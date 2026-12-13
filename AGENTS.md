@@ -212,6 +212,7 @@ forward, never silence a warning with a flag.
 
 ### GitHub issues
 
+- Picking backlog work? Use `tools/oww.py queue --claim auto` and [release the claim](docs/retail-measurement.md#queue).
 - Before creating a GitHub issue, check available labels with `gh label list`.
 - When creating issues, assign appropriate labels (e.g. `enhancement`, `bug`, `renderer`, `ui`).
 - If a needed label doesn't exist, create it first with `gh label create`.

@@ -170,7 +170,7 @@ BZ_ABILITY_PROC(CAbilityFaerieFire) {
     case A_EXECUTE: melee_status_execute(ent, target, call ? call->item : NULL); return true;
     case A_AUTOCAST_ON: return ent && ent->unit_state->autocast == code;
     case A_AUTOCAST_SET: return true;
-    case A_AUTOCAST_ACQUIRE: return S_AutocastAcquireUnit(ent, code, false, false, 900.0f);
+    case A_AUTOCAST_ACQUIRE: return S_AutocastAcquireSensed(ent, code, S_AutocastFoeSense);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }
@@ -354,7 +354,7 @@ BZ_ABILITY_PROC(CAbilityCurse) {
     case A_EXECUTE: melee_status_execute(ent, target, call ? call->item : NULL); return true;
     case A_AUTOCAST_ON: return ent && ent->unit_state->autocast == code;
     case A_AUTOCAST_SET: return true;
-    case A_AUTOCAST_ACQUIRE: return S_AutocastAcquireUnit(ent, code, false, false, 900.0f);
+    case A_AUTOCAST_ACQUIRE: return S_AutocastAcquireSensed(ent, code, S_AutocastFoeSense);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }

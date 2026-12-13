@@ -1848,6 +1848,13 @@ static bool G_FowPlayerFogDisabled(uint32_t player) {
     return client && (client->ps.rdflags & RDF_NOFOG);
 }
 
+/* Units are seen everywhere with fog off, and under iseedeadpeople though a script turned fog back on: 1.29.2's
+ * IsUnitVisible answered true there while the ground stayed fogged (#623, docs/games/warcraft-3/chat-cheats.md). */
+static bool G_FowPlayerSeesUnits(uint32_t player) {
+    gameClient_t *client = G_GetPlayerClientByNumber(player);
+    return client && ((client->ps.rdflags & RDF_NOFOG) || client->cheat_see_all);
+}
+
 /* war3map.w3i flag 0x0010, World Editor's "Masked areas are partially visible": never-explored ground draws dimmed,
  * not black, and the minimap shows the map's mines, neutral buildings and creep camps on it (issue #513). Every melee
  * map sets it (WESTRING_NOTMELEE_NODARKMASK). */
@@ -1909,7 +1916,7 @@ bool G_FowPlayerCanHoverEntity(uint32_t player, edict_t const *ent) {
     /* Sight of the afflicted unit is not area reveal or true sight. */
     if (!world_item && !S_UnitIsHiddenFromPlayer(ent, player) &&
         G_FowFaerieFireRevealsUnit(player, ent)) return true;
-    if (G_FowPlayerFogDisabled(player)) {
+    if (G_FowPlayerSeesUnits(player)) {
         return true;
     }
     x = G_FowWorldToCellX(ent->s.origin.x);
@@ -1946,7 +1953,7 @@ bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent) {
     /* Sight of the afflicted unit is not area reveal or true sight. */
     if (!world_item && !S_UnitIsHiddenFromPlayer(ent, player) &&
         G_FowFaerieFireRevealsUnit(player, ent)) return true;
-    if (G_FowPlayerFogDisabled(player)) {
+    if (G_FowPlayerSeesUnits(player)) {
         return true;
     }
     x = G_FowWorldToCellX(ent->s.origin.x);

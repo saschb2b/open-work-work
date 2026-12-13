@@ -2570,10 +2570,19 @@ static int SCR_LayoutModalLayer(void) {
 
 bool SCR_LayoutModalActive(void) { return SCR_LayoutModalLayer() >= 0; }
 
-static void SCR_LayoutApplyOrderQueueModifier(uiFrame_t const *frame, char *command, size_t size,
-                                              bool shift_held) {
-    if (!shift_held || !frame || !(frame->flagsvalue & UIFLAG_ORDER_QUEUEABLE)) return;
-    strlcat(command, " queue", size);
+/* The words held modifiers (KEY_MOD_*) add to an order: Shift queues it, " queue"; Ctrl narrows it to the selection's
+ * Tab subgroup, " subgroup", always last, when the player turned Subgroup order modifier key on (cl_subgroup_order),
+ * as 1.29.2 does (docs/games/warcraft-3/selection-rules.md#subgroup-orders). The game decides what both mean. */
+cstring_t CL_OrderModifierWords(uint32_t mods) {
+    bool const sub = (mods & KEY_MOD_CTRL) && Cvar_Integer("cl_subgroup_order", 0);
+    return mods & KEY_MOD_SHIFT ? (sub ? " queue subgroup" : " queue") : sub ? " subgroup" : "";
+}
+
+/* A command button's order takes the held modifiers' words (CL_OrderModifierWords): Shift only where the game marked
+ * the button queueable, Ctrl's subgroup on any, as a 1.29.2 Ctrl-click on Stop stops only the Tab subgroup. */
+static void SCR_LayoutApplyOrderModifiers(uiFrame_t const *frame, char *command, size_t size, uint32_t mods) {
+    if (!frame || frame->flags.type != FT_COMMANDBUTTON) return;
+    strlcat(command, CL_OrderModifierWords(frame->flagsvalue & UIFLAG_ORDER_QUEUEABLE ? mods : mods & ~KEY_MOD_SHIFT), size);
 }
 
 bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
@@ -2581,7 +2590,7 @@ bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
     int const x = mouse_event->x;
     int const y = mouse_event->y;
     int32_t const param = mouse_event->param;
-    bool const shift_held = mouse_event->shift_held;
+    uint32_t const mods = mouse_event->mods;
     vec2_t const point = SCR_ScreenToUI(x, y);
     uiFrame_t const *hovered_frame = NULL;
     int const modal_layer = SCR_LayoutModalLayer();
@@ -2695,7 +2704,7 @@ bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
             if (Rect_contains(SCR_LayoutRect(frame), &point)) {
                 char command[CMDARG_LEN * 2];
                 SCR_LayoutFormatOnClickCommand(frame->onclick, command, sizeof(command));
-                SCR_LayoutApplyOrderQueueModifier(frame, command, sizeof(command), shift_held);
+                SCR_LayoutApplyOrderModifiers(frame, command, sizeof(command), mods);
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
                 SZ_Printf(&cls.netchan.message, "%s", command);
                 return false;
@@ -2706,7 +2715,7 @@ bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
 }
 
 /* Dispatch a command-button hotkey the same way a mouse click on that */
-bool SCR_LayoutKeyEvent(int key, bool shift_held) {
+bool SCR_LayoutKeyEvent(int key, uint32_t mods) {
     int const upper = toupper(key);
     int const modal_layer = SCR_LayoutModalLayer();
 
@@ -2723,7 +2732,7 @@ bool SCR_LayoutKeyEvent(int key, bool shift_held) {
             if (is_cancel || (frame->hotkey && toupper(frame->hotkey) == upper)) {
                 char command[CMDARG_LEN * 2];
                 SCR_LayoutFormatOnClickCommand(frame->onclick, command, sizeof(command));
-                SCR_LayoutApplyOrderQueueModifier(frame, command, sizeof(command), shift_held);
+                SCR_LayoutApplyOrderModifiers(frame, command, sizeof(command), mods);
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
                 SZ_Printf(&cls.netchan.message, "%s", command);
                 return true;

@@ -190,12 +190,12 @@ static bool group_immediate_order(ggroup_t const *whichGroup, uint32_t order) {
         any |= G_IssueImmediateOrderById(whichGroup->units[i], order);
     return any;
 }
+/* A group's move stands it in 1.29.2's grid round the point rather than giving every unit the point (#682). */
 static bool group_point_order(ggroup_t const *whichGroup, uint32_t order, vec2_t const *dest) {
-    bool any = false;
+    bool any;
     if (!G_JassGroupValid(whichGroup) || !dest) return false;
     CM_BeginPathingBatch();
-    FOR_LOOP(i, whichGroup->num_units)
-        any |= G_IssuePointOrderById(whichGroup->units[i], order, dest);
+    any = S_MoveScriptGroupOrder(whichGroup->units, whichGroup->num_units, order, dest);
     CM_EndPathingBatch();
     return any;
 }

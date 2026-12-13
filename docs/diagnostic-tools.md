@@ -128,7 +128,7 @@ echo 'units hfoo' > build/play/cmd      # UNIT <entity> <rawcode> player=<n> x= 
 |---|---|
 | `units [rawcode]` | Lists living units (cheat): the entity numbers the other commands take |
 | `players` | Prints every map player's gold, lumber and food as `PLAYER <n> gold= lumber= food=<used>/<cap>` (cheat): bounty, costs and refunds in a scripted run |
-| `status` | `STATUS map= t= player= ui=game\|cinematic control= paused= result= score=`, then `DIALOG <dialog> <button> <text>` per button of each script dialog you see (cheat); answers on the score screen too |
+| `status` | `STATUS map= t= player= ui=game\|cinematic control= paused= result= score= observer=`, then `DIALOG <dialog> <button> <text>` per button of each script dialog you see (cheat); answers on the score screen too |
 | `roster [own\|friend\|neutral\|enemy]`, `roster destructable <rawcode>...` | `ROSTER <entity> <rawcode> player= rel= kind= x= y= hidden= inv= life= [items=]` per living unit or destructable, then `ROSTER_END <count>` (cheat; the lines go to stderr) |
 | `fog on\|off`, `god all on\|off` | See the whole map; make every unit you own invulnerable (cheats) |
 | `select <entity>` | Selects one of your units |

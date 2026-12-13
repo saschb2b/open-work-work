@@ -6,10 +6,12 @@
  * sets mapPlayer_t.lobbyObserver), and G_InitMapPlayer turns that into the player's PLAYER_STATE_OBSERVER, which
  * IsPlayerObserver, GetPlayerState and Blizzard.j's melee end read. As 1.29.2 measured: an observer sees every player's
  * sight together over a map that starts explored, owns nothing and so orders nothing, and its slot is not a playing
- * one, so the melee start gives it no units and the score screen no row.
+ * one, so the melee start gives it no units and the score screen no row. Under Observers on Defeat a defeated player
+ * becomes one too (G_ObserveOnDefeat) and keeps its own economy and score row.
  */
 
 #include "g_local.h"
+#include "common/game_options.h"
 
 /* The client that plays `player`, or NULL; G_GetPlayerClientByNumber answers the last client for a number no client
  * has, which would make a missing number an observer whenever that client is one. */
@@ -23,14 +25,30 @@ bool G_PlayerIsObserver(uint32_t player) {
     return client && client->ps.stats[PLAYERSTATE_OBSERVER];
 }
 
+/* Whether `client` watches since its defeat (Observers on Defeat) rather than since the lobby: it played, so its bar
+ * keeps its own economy and the score screen its row. */
+bool G_ObservesSinceDefeat(gameClient_t const *client) {
+    return client->ps.stats[PLAYERSTATE_OBSERVER] && client->jass.removed && client->ps.stats[PLAYERSTATE_GAME_RESULT] == 1;
+}
+
+/* A player removed with PLAYER_GAME_RESULT_DEFEAT (1) under MAP_OBSERVERS_ON_DEATH, which Observers on Defeat and
+ * Full Observers set, watches from then on: 1.29.2 answered IsPlayerObserver and PLAYER_STATE_OBSERVER for it right
+ * after MeleeDoDefeat, before Blizzard.j's dialog offered Continue Observing (measured, observers.md). It stayed a
+ * player before, so Continue Observing left it its own fogged view. A computer's is not measured. */
+void G_ObserveOnDefeat(gameClient_t *client, uint32_t result) {
+    if (result == 1 && (level.setup.map_flags & WC3_MAP_OBSERVERS_ON_DEATH)) client->ps.stats[PLAYERSTATE_OBSERVER] = 1;
+}
+
 /* Whose economy `client`'s resource bar shows: a player's own; an observer's, as 1.29.2 measured, the selected unit's
- * owner while that owner plays, else nobody's (NULL: 0/0/0 under the observer's own name). A neutral unit selected
- * is not measured and reads as nothing selected. */
+ * owner while that owner plays, else nobody's (NULL: 0/0/0 under the observer's own name), or a defeated observer's
+ * own (500, 150, 0, No Upkeep in the measured game). A neutral unit selected is not measured and reads as nothing
+ * selected. */
 gameClient_t *G_ResourceBarClient(gameClient_t *client) {
     edict_t *unit;
     if (!client->ps.stats[PLAYERSTATE_OBSERVER]) return client;
     unit = G_GetMainSelectedUnit(client);
-    if (!unit || unit->s.player >= PLAYER_NEUTRAL_AGGRESSIVE || G_PlayerIsObserver(unit->s.player)) return NULL;
+    if (!unit || unit->s.player >= PLAYER_NEUTRAL_AGGRESSIVE || G_PlayerIsObserver(unit->s.player))
+        return G_ObservesSinceDefeat(client) ? client : NULL;
     return G_ObserverClient(unit->s.player);
 }
 

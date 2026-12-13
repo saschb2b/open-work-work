@@ -55,6 +55,63 @@ its record stayed for `--cleanup`.
 Write the measured values into the subsystem's doc under a "Measured in 1.29.2" heading, with the probe described
 well enough to repeat it, and the open questions as `needs-measurement` issues.
 
+## Queue
+
+When choosing backlog work, start in a worktree of your own. The queue reads all open GitHub issues and PRs
+through authenticated `gh api` on each list or claim. It never writes to GitHub.
+
+```bash
+python3 tools/oww.py queue
+python3 tools/oww.py queue --claim auto
+python3 tools/oww.py queue --release
+```
+
+- Claim the next group with `auto`, or stay on one subsystem with `ui`, `jass`, `ai`, `gameplay`, `network`,
+  `tools` or `other`. `measure` takes `needs-measurement` work separately. Each issue appears once. Among
+  equally ranked groups, automatic dispatch favours less occupied areas. Initial weights are UI 30, JASS 20,
+  gameplay including AI 20, measurement 15, network 10 and tools 5. High priority comes first.
+- Read the issues before editing. A shared probe or source filename suggests a common investigation. Combine
+  fixes only where they share a cause and can be verified together. A partial fix still needs its issue open.
+  Use `Part of #N` or `Fixes #N` for each issue in the PR. The queue skips issues claimed that way by open PRs
+  (including drafts) or assigned on GitHub. See `build/logs/parity-queue.log` for the groups and exclusions.
+- Claims live in the main checkout's `build/parity-queue.sqlite`. One worktree holds one group. Repeat the claim
+  to renew before two hours pass. Release after opening the PR or putting work back. Abandoned claims expire.
+  Separate clones do not share leases, so check GitHub before starting and use a draft PR for cross-machine work.
+- Measure an unknown before fixing it. Record the evidence in the subsystem doc and update the issue's
+  measurement status when settled. Search existing reports before filing a newly observed difference.
+
+## Repeatable comparisons
+
+Use the full 1.29.2 install on Linux for recording. Build once, record the same probe twice with one command,
+then rerun only the native side as needed. For example, the idle-order probe checks a Footman's order before,
+during and after a 200-unit move on the open lane of Lost Temple.
+
+```bash
+python3 tools/oww.py build
+python3 tools/oww.py parity tools/parity/probes/current-order.j --record
+python3 tools/oww.py parity tools/parity/probes/current-order.j
+```
+
+The command splices `// globals` through `// endglobals` and `Probe_Start()` into a temporary copy of
+`Maps/(4)LostTemple.w3m` (override with `--stock` relative to the data folder). The route harness supplies the
+splice. Use a stock melee map with the same script layout. Both engines play the same file with TFT data.
+Emit ordered `Preload("PROBE ...")` observations, a final `PROBE done S end` and one literal
+`PreloadGenEnd("name.txt")`. The [file format](games/warcraft-3/preload-files.md) includes unrelated engine loads.
+Only probe rows count. Leave probes with variable events or intermediate writes to their specialized comparisons.
+
+`--record` uses the managed retail runner twice. Only complete, identical observations become a local regression
+fixture under the main checkout's `build/parity/references/`. The key hashes the packed map and file sizes and
+modification times for the retail executable and main archives. Record again after changing data, even if a copy
+preserved timestamps. Replay makes no Wine calls. The engine uses a scratch home, a hidden window and fast forward.
+It receives `quit` once the trace appears, with hard limits of 1,800 frames and 180 seconds.
+
+`build/parity/<probe>/comparison.json` points to the fixture and gives native rows, first positions and counts
+of each distinct mismatch. The comparison preserves order and ignores only trailing zeroes in decimal fields
+(`R2S` writes three places in retail and six here). Exit 0 means equal, 1 means different, 2 signals a tool or
+input error. Investigate variation between runs before attributing a difference to a game rule. Keep maps and
+captures out of Git. Turn a confirmed difference into a failing in-engine test with generated data so CI can
+guard the fix without retail.
+
 ## Wine
 
 The command takes `$OWW_WINE`, else the newest GE-Proton under Steam's `compatibilitytools.d`, else `wine` on `PATH`,

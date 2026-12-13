@@ -186,6 +186,7 @@ bool G_RemovePlayerWithResult(uint32_t player_num, uint32_t game_result) {
     fprintf(stderr, "WC3: player %u removed: %s\n", (unsigned)player_num,
             (cstring_t[]){ "victory", "defeat", "tie", "neutral" }[game_result]);
     client->jass.removed = true;
+    G_ObserveOnDefeat(client, game_result); /* Observers on Defeat: the defeated watches from now on */
     client->jass.pending_game_result = 0;
     client->jass.pending_game_result_event = level.events.read;
     G_BotRequestStop(player_num);
