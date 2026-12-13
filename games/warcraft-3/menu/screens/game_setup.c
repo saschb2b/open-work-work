@@ -122,6 +122,8 @@ typedef struct {
     uint32_t scroll;     /* first line shown at the top of TeamSetupContainer (GameSetup_Scroll, the scrollbar) */
     uint32_t teams;      /* a guest's: how many teams the host's lobby offers (svc_lobby_setup) */
     uint32_t options;    /* a guest's lobby options from svc_lobby_setup; the host reads its own (advanced_options.c) */
+    uint32_t watch_at;   /* the host's first observer row (GameSetup_PopulateSlots appends them after the map's, so
+                          * never row 0), 0: none */
     gameSetupLine_t lines[MAX_PLAYERS * 2]; /* every slot, each force with a slot under its name */
     uint32_t num_lines;
     frameDef_t *headers[MAX_PLAYERS]; /* a force's name over its slots, by force; spawned when first shown */
@@ -310,11 +312,9 @@ static cstring_t GameSetup_WatcherName(void) {
     return UI_GetString(GameSetup_Options() & WC3_MAP_REFEREES ? "REFEREE" : "OBSERVER");
 }
 
-/* A row past the map's players, on a map player the map does not use: whoever takes it only watches. */
-static bool GameSetup_WatchRow(uint32_t slot) {
-    uint32_t const player = setup.configs[slot].map_player;
-    return player >= MAX_PLAYERS || !setup.map_info.players[player].used;
-}
+/* A row the host's lobby appended past the map's players: whoever takes it only watches. Counted from the rows the
+ * lobby made, not from the map's players, so a lobby without map info has none. */
+static bool GameSetup_WatchRow(uint32_t slot) { return setup.watch_at && slot >= setup.watch_at; }
 
 /* A row's popups as 1.29.2's LAN lobby enables them (measured, issue #572): each player its own race, team, colour
  * and handicap where the map leaves them open (GameSetup_MayPick), the host also every computer's and the name popup
@@ -951,7 +951,7 @@ static void GameSetup_PopulateSlots(void) {
 
     GameSetup_ClearSlots();
     memset(setup.configs, 0, sizeof(setup.configs));
-    setup.local_slot = MAX_PLAYERS;
+    setup.local_slot = MAX_PLAYERS, setup.watch_at = 0;
     setup.scroll = 0;
     if (!setup.have_map_info) {
         GameSetup_DrawSlotConfigs(); /* no slots: the last map's force names and scrollbar go too */
@@ -996,6 +996,7 @@ static void GameSetup_PopulateSlots(void) {
         visible++;
     }
     /* Then the observer rows, open, each on a map player the map does not use, up to GAME_SETUP_WATCH_ROWS rows. */
+    if (GameSetup_Watches() && visible < GAME_SETUP_WATCH_ROWS) setup.watch_at = visible;
     for (uint32_t p = 0; GameSetup_Watches() && visible < GAME_SETUP_WATCH_ROWS && p < MAP_WIDE_PLAYER_SLOTS; p++) {
         if (!setup.map_info.players[p].used)
             setup.configs[visible++] = MAKE(gameSetupSlotConfig_t, .visible = true, .map_player = p,
