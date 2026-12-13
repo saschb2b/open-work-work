@@ -2476,6 +2476,7 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
         case PLAYER_CONNECTION_GONE:
             if (client->jass.left) return;
             client->jass.left = true;
+            G_SetClientConnected(pent, false); /* a loaded save's player nobody took was saved connected */
             G_PublishEvent(pent, EVENT_PLAYER_LEAVE);
             snprintf(line, sizeof(line), "%s has left the game.", name);
             break;
@@ -3846,6 +3847,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.SaveGame = WriteGame;
     globals.LoadGame = ReadGame;
     globals.GetSaveMap = G_GetSaveMap;
+    globals.GetSaveLobby = G_GetSaveLobby;
     globals.Checkpoint = G_Checkpoint;
     globals.GetWorldBounds = CM_GetWorldBounds;
     globals.PathingEntityIsIgnored = entity_is_pathing_ignored;

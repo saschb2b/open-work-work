@@ -941,6 +941,15 @@ uint32_t FS_ListSaves(string_t out, uint32_t out_size) {
     return buffer.written;
 }
 
+/* The multiplayer saves the LAN screen's Load Game lists, as FS_ListSaves the single-player ones. */
+uint32_t FS_ListMultiplayerSaves(string_t out, uint32_t out_size) {
+    if (!out || !out_size) return 0;
+    out[0] = '\0';
+    fsSaveNameBuffer_t buffer = { .out = out, .size = out_size };
+    FS_VisitMultiplayerSaveNames(FS_AppendSaveName, &buffer);
+    return buffer.written;
+}
+
 /* The same list of a folder below the user's home: the replays the menu offers, the .owr files in <home>/replays. */
 uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size) {
     PATHSTR dir;
@@ -2326,6 +2335,18 @@ static void Com_LoadGame_f(void) {
         CL_ControlGroupsLoad(Cmd_Argv(1));
 }
 
+/* mpload <name>: a LAN lobby made from a multiplayer save starts it, at the countdown's last step (sv_lobby_load.c). */
+static void Com_LoadMultiplayerGame_f(void) {
+    saveLobby_t lobby;
+    if (Cmd_Argc() != 2) { fprintf(stderr, "usage: mpload <name>\n"); return; }
+    if (!SV_ReadMultiplayerSave(Cmd_Argv(1), &lobby)) return;
+    if (!Cvar_Integer("dedicated", 0)) {
+        CL_SetGameplayBindings();
+        CL_BeginLoadingMap(lobby.map);
+    }
+    if (!SV_LoadMultiplayerGame(Cmd_Argv(1), lobby.map)) fprintf(stderr, "mpload: cannot load %s\n", Cmd_Argv(1));
+}
+
 /* Run the in-engine test registry and exit with the failure count.  Tests are
  * compiled into the game module only when it is built with -DBZ_TESTS; in a
  * production build the registry is empty and this reports zero tests. */
@@ -2351,6 +2372,7 @@ void Com_Init(int argc, cstring_t *argv) {
     Key_Init();
     Cmd_AddCommand("map", Com_Map_f);
     Cmd_AddCommand("load", Com_LoadGame_f);
+    Cmd_AddCommand("mpload", Com_LoadMultiplayerGame_f);
     Cmd_AddCommand("maps", Com_Maps_f);
     Cmd_AddCommand("path", Com_Path_f);
     Cmd_AddCommand("dir", Com_Dir_f);
