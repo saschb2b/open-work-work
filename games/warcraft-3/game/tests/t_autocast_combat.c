@@ -57,7 +57,7 @@ static acWorld_t ac_begin(void) {
     acWorld_t w = { parse_slk_string(ac_abilities), NULL };
     reset_entities();
     setup_test_world();
-    level.time = 1000;
+    level.time = 5000; /* ms; past the 3 s a debuff caster waits after it was made (issue #737) */
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
