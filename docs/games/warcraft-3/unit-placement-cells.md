@@ -123,9 +123,23 @@ Wintermaul DV 4's left lane, median y of its Shades (`wm.w3m`, the dump describe
 | 75 s | 4092 | -67 | 2720 |
 
 Before, 19 Shades shared a spot by 66 s. Now all 490 hold distinct spots through 75 s, as in 1.29.2. The lane still
-gains about 160 units a second where 1.29.2's gains about 60. Here a walker stands aside only once another steps
-round it, at contact. In 1.29.2 it stands as soon as the other's path comes near
-([move-yield.md](move-yield.md#not-matched-yet)), so a dense column stands more often there.
+gains about 160 units a second where 1.29.2's gains about 60. These figures predate the change to overtaking
+below. Equal-speed crowds still use the [contact rule](move-yield.md#not-matched-yet).
+
+### Overtaking before contact
+
+`tools/parity/probes/move-yield-gap.j` measures the x separation at the last moving sample before the
+slower Shade stands. At 150 and 200 speed, from 128, 136, 144, 152 and 160 apart on the same line,
+1.29.2 gave 64, 61, 59, 64 and 63. Open Work Work gave 25, no pause, 26, 24 and 25 before the
+change and 63, 61, 64, 62 and 60 after it. At 150 and 350 speed the gap closes by 20 per sample and the
+faster Shade is already turning aside when the slower one stops. The five readings were 47, 41, 42,
+50 and 36. Parallel lines 32 apart let both pass without a stand.
+
+`move_yield_ahead` in `skills/s_move.c` looks up to 64 units beyond a clear step for a slower walker
+of the same owner going the same way, within the pair's 26-unit corridor. It uses the existing 600 ms
+stand. The actual collision check still covers one step. The extra check applies only to pairs of
+zero-collision walkers. Equal-speed pairs 64, 80 and 96 apart kept walking throughout the 6.5-second
+probe. Closer pairs sometimes changed lanes or paused later, which this rule does not predict.
 
 ## What still differs
 
@@ -152,6 +166,11 @@ build/bin/maptool -script flat-col0.w3x -data "$D/War3.mpq" -data "$D/War3x.mpq"
     -j tools/parity/probes/zero-collision-cells.j -save cells.w3x
 python3 tools/oww.py retail cells.w3x --result cells.txt
 ```
+
+`move-yield-gap.j` uses the generated script of the [flat map](move-unreachable-goal.md#running-it).
+Apply `-obj 'ushd.ucol=0' -obj 'ushd.uabi='` to that map, splice the probe with `route_probe.splice`
+without a map name and pack it with `maptool -script`. Use `python3 tools/oww.py retail MAP --result gap.txt`.
+Each row gives the pair index, decisecond, two x coordinates and two y offsets.
 
 `zero-collision-crowd.j` runs on a flat map whose Shade has collision 0 and no abilities:
 `-obj 'ushd.ucol=0' -obj 'ushd.uabi='` in place of the three edits above. Its rows read

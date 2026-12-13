@@ -64,7 +64,8 @@ tie. A unit that is not walking is not made to stand aside (w9).
 
 - **When the stand starts.** In 1.29.2 the faster walker is still 90 to 130 away when the slower one stops (w1, w6,
   w7), and a Footman whose line is 60 aside, which never touches the Peasant, still stops it (w3): the stand follows
-  its path, not its contact. Open Work Work's starts when the side step is taken, at contact (50 to 70 apart).
+  its path, not its contact. Open Work Work's starts when the side step is taken, at contact (50 to 70 apart),
+  except for [overtakes between walkers of collision zero](unit-placement-cells.md#overtaking-before-contact).
 - **Allies and enemies.** Only walkers of one player were measured; the rule leaves other players' walkers alone.
 - **s2, the block by `GroupPointOrder`**, was still 1.1 s early (19.6 s against 20.7 s) with this rule alone: 9 of
   1.29.2's 12 Footmen stop together for about 2 s, 7.8 to 9.9 s after the order, while the west column catches up.

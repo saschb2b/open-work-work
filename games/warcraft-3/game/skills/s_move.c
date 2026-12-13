@@ -32,6 +32,7 @@
 #define MOVE_GROUP_RANK_ROW 4u // units; in a group of several formation ranks, a rank of up to this many stands one row and a larger one the fewest columns that hold it in two rows, at most this many: 1.29.2's 5 or 6 stood three across, 7 to 10 four (#855)
 #define MOVE_YIELD_TIME 600 // ms; a walker another one steps round stands this long: 1.29.2's stood 0.5 to 0.7 s (#718)
 #define MOVE_YIELD_REST 300 // ms; it walks at least this long before it stands again, so a walker boxed in behind it cannot hold it for good
+#define MOVE_YIELD_AHEAD 64.0f // units; a zero-collision walker overtaken at 200 stands 59..64 ahead in 1.29.2 (#969)
 #define MOVE_REGROUP_AFTER 3500 // ms; a group's leg walks this long before a member waits: 1.29.2's first stood 3.5 s after the order, whatever the gap (#718)
 #define MOVE_REGROUP_GAP 490.0f // world units; a member waits while a groupmate is this much farther from its slot: 1.29.2's walked on at 482 to 494 in seven scenes (#718)
 #define MOVE_REGROUP_REACH 1300.0f // world units; a groupmate farther off is not waited for: 1.29.2's waited at 1201, not at 1431 (#718)
@@ -1181,6 +1182,36 @@ static float move_step_round(edict_t const *self, edict_t *b, float angle) {
     return angle;
 }
 
+/* #969: an overtaken walker used to stand only at contact. Look along the clear step's continuation for the
+ * nearest slower walker in the same lane. Keep the actual swept test short so a clear step stays legal.
+ * Only the zero-collision pair has a measured lead distance (move-yield-gap.j). */
+static void move_yield_ahead(edict_t *self, vec2_t const *step, float angle) {
+    float const reach = MOVE_YIELD_AHEAD + 2 * MOVE_ZERO_COLLISION_WALK;
+    box2_t const box = { { step->x - reach, step->y - reach }, { step->x + reach, step->y + reach } };
+    vec2_t const dir = { cosf(angle), sinf(angle) };
+    edict_t *first = NULL;
+    float best = MIN(MOVE_YIELD_AHEAD, Vector2_distance(step, &self->goalentity->s.origin2));
+    trymove_self = self;
+    uint32_t const count = gi.BoxEdicts(&box, trymove_colliders, MAX_MOVE_COLLIDERS, filter_blockers);
+    FOR_LOOP(i, count) {
+        edict_t *b = trymove_colliders[i];
+        if (b->collision || b->s.player != self->s.player || !move_is_active_order_walk(b) || !b->goalentity ||
+            G_UnitHasFlag(b, UNIT_FLAG_NO_PATHING))
+            continue;
+        vec2_t const off = Vector2_sub(&b->s.origin2, step);
+        float const ahead = Vector2_dot(&dir, &off);
+        if (ahead <= 0 || ahead > best || fabsf(dir.x * off.y - dir.y * off.x) >= 2 * MOVE_ZERO_COLLISION_WALK)
+            continue;
+        vec2_t const path = Vector2_sub(&b->goalentity->s.origin2, &b->s.origin2);
+        if (Vector2_dot(&dir, &path) <= 0 || unit_current_speed(b) >= unit_current_speed(self))
+            continue;
+        if (CM_LineIsPathableForRadiusFlags(step, &b->s.origin2, self->collision, M_UnitStaticPathingFlags(self)))
+            first = b, best = ahead;
+    }
+    if (first)
+        move_step_round(self, first, angle);
+}
+
 /* Pick the heading the unit actually wants to move along this tick.  Generic
  * units retain speed-priority block-and-slide; resource workers use the
  * queue/pass-right policy above. */
@@ -1194,8 +1225,12 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
                                          &MAKE(vec2_t, cosf(goal_angle), sinf(goal_angle)));
     if (policy == MOVE_AVOID_RESOURCE_WORKER)
         return unit_worker_desired_heading(self, goal_angle, dist);
-    if (move_is_valid_policy(self, &straight, collision_policy, true))
+    if (move_is_valid_policy(self, &straight, collision_policy, true)) {
+        if (!self->collision && self->goalentity && collision_policy == MOVE_COLLIDE_UNITS && move_is_active_order_walk(self) &&
+            !G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING) && !(self->runtime.flags & UNIT_BALANCE_GHOST_VISIBLE))
+            move_yield_ahead(self, &straight, goal_angle);
         return goal_angle;
+    }
 
     int max_rings = MOVE_SLIDE_RINGS;
     edict_t *const b = trymove_blocker;
