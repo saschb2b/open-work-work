@@ -69,7 +69,7 @@ typedef struct {
     w3ObjData_t data[W3O_KINDS];
     char (*labels[W3O_KINDS])[ED_OBJ_LABEL];       /* each field's "Category - Name", by the data's field order */
     uint16_t *named[W3O_KINDS];                   /* bytes of each label before its Name: the category and " - " */
-    uint32_t *order[W3O_KINDS];                   /* the fields by label */
+    uint32_t *order[W3O_KINDS];                   /* common fields first, then by label */
     char (*choices)[ED_MAX_STRING];               /* every choice's string, the enums' types and choices in order */
     uint32_t num_choices;
     char text[W3O_KINDS][OK_COUNT][ED_MAX_STRING], shared[OT_COUNT][ED_MAX_STRING];
@@ -123,10 +123,14 @@ void Ed_ObjName(w3ObjKind_t kind, uint32_t id, uint32_t base, char *out, size_t 
 bool Ed_ObjColumn(w3ObjKind_t kind, edObj_t const *o, cstring_t column, char *out, size_t size);
 uint8_t Ed_ObjUse(w3UnitKind_t kind);
 void Ed_ObjLabel(uint32_t field, uint32_t level, char *out, size_t size);
+/* Supply ED_OBJ_LABEL + ED_MAX_STRING bytes of scratch space for a resolved effect label. */
+cstring_t Ed_ObjBaseLabel(w3ObjKind_t k, edObj_t const *o, uint32_t field, char *out);
 bool Ed_ObjValue(edObj_t const *o, w3ObjField_t const *f, uint32_t level, char *out, size_t size);
 void Ed_ObjShown(w3ObjField_t const *f, cstring_t value, char *out, size_t size);
 bool Ed_ObjModified(edObj_t const *o, w3ObjField_t const *f, uint32_t level);
 bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f);
+bool Ed_ObjFieldFor(w3ObjKind_t kind, edObj_t const *o, w3ObjField_t const *f);
+uint32_t Ed_ObjLevelsFor(w3ObjKind_t kind, edObj_t const *o);
 uint32_t Ed_ObjLevels(edObj_t const *o);
 bool Ed_ObjTft(void);
 void Ed_ObjFill(char *out, size_t size, cstring_t fmt, cstring_t arg);

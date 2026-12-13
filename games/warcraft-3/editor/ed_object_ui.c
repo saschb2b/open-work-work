@@ -14,6 +14,7 @@
 #include "ed_object_newid.h"
 #include "ed_object_filter.h"
 #include "ed_object_mark.h"
+#include "ed_object_names.h"
 
 /* TODO: World Editor 1.29.2's Object Editor is a window of its own code: its tree's indent, the share of the tree and
  * the field list (ED_OBJ_TREE), the colour of a changed value and its keys are not in its data, and these are not
@@ -398,7 +399,7 @@ static void Ed_ObjFields(void) {
     FOR_LOOP(r, n) {
         w3ObjField_t const *f = &d->fields[ed_obj_rows[r][0]];
         uint32_t const level = ed_obj_rows[r][1];
-        char label[3 * ED_MAX_STRING + 8], value[W3O_MAX_VALUE], shown[W3O_MAX_VALUE];
+        char label[3 * ED_MAX_STRING + 8], value[W3O_MAX_VALUE];
         bool const chosen = edoe.field == (int32_t)ed_obj_rows[r][0] && edoe.level == level;
         bool const mod = Ed_ObjModified(o, f, level);
         Ed_ObjFieldCells(h);
@@ -406,12 +407,10 @@ static void Ed_ObjFields(void) {
         bool const twice = nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_DOUBLE, at);
         Ed_ObjFieldText(ed_obj_rows[r][0], level, label, sizeof(label));
         if (!Ed_ObjValue(o, f, level, value, sizeof(value))) value[0] = '\0';
-        Ed_ObjValueText(f, value, shown, sizeof(shown));
         if (nk_select_label(nk, label, NK_TEXT_LEFT, chosen) != chosen || twice)
             edoe.field = (int32_t)ed_obj_rows[r][0], edoe.level = level;
         nk_layout_row_push(nk, val);
-        if (mod) nk_label_colored(nk, shown, NK_TEXT_LEFT, changed);
-        else nk_label(nk, shown, NK_TEXT_LEFT);
+        Ed_ObjDrawValue(f, value, mod ? changed : nk->style.text.color);
         /* An unchanged row leaves the cell undrawn: nk_spacing in a row's last cell begins a row of its own, and every
          * unchanged field took two rows. */
         if (mod) nk_layout_row_push(nk, h);

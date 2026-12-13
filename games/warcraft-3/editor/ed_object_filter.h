@@ -20,6 +20,7 @@ typedef enum {
 } edObjFilterText_t;
 
 void Ed_ObjFilterLoad(void);
+void Ed_ObjFilterClear(void);
 cstring_t Ed_ObjFilterText(edObjFilterText_t t);
 /* The row above the panes: the tree's switch over the tree, the filter's field and the list's switch over the list.
  * Called in the window, between the tabs and the panes; the pixels of height it took. */

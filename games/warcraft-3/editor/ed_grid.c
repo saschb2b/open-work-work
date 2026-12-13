@@ -63,13 +63,15 @@ void Ed_LoadGrid(stbIniCache_t const *ini) {
 }
 
 void Ed_SetGrid(edGrid_t size, bool bounds) { edg.size = size, edg.bounds = bounds; }
+cstring_t Ed_GridName(edGrid_t size) { return edg.text[T_NONE + size]; }
+void Ed_GridChoose(edGrid_t size) { edg.size = size; }
 edGridDrawn_t const *Ed_GridDrawn(void) { return &edg.drawn; }
 
 void Ed_GridMenu(void) {
     nk_layout_row_dynamic(ed.nk, nk_widget_height(ed.nk), 1);
     nk_label(ed.nk, edg.text[T_GRID], NK_TEXT_LEFT);
-    FOR_LOOP(i, GRID_COUNT) if (nk_option_label(ed.nk, edg.text[T_NONE + i], edg.size == (edGrid_t)i))
-        edg.size = (edGrid_t)i;
+    FOR_LOOP(i, GRID_COUNT) if (nk_option_label(ed.nk, Ed_GridName(i), edg.size == (edGrid_t)i))
+        Ed_GridChoose(i);
     nk_checkbox_label(ed.nk, edg.text[T_BOUNDS], &edg.bounds);
 }
 

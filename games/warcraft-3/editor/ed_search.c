@@ -9,6 +9,7 @@
 #include "ed_search.h"
 #include "ed_workspace.h"
 #include "ed_object.h"
+#include "ed_object_filter.h"
 #include "ed_outliner.h"
 #include "ed_viewsel.h"
 #include "ed_trigger_local.h"
@@ -60,6 +61,7 @@ static struct {
 typedef struct {
     edSearchKind_t kind;
     uint32_t at;
+    edSearchObject_t object;
     char label[EDP_CMD_TEXT_MAX];
     char detail[EDP_CMD_ID_MAX];
 } edSearchItem_t;
@@ -98,6 +100,7 @@ static void Ed_SearchObjects(void) {
         edoe.tab = (w3ObjKind_t)k, edoe.sel = -1, Ed_ObjList();
         FOR_EACH_ARRAY(edObj_t, o, edoe.objs) {
             edSearchItem_t *it = Ed_SearchAdd((edSearchKind_t)(SK_UNIT + k), o->id, o->name);
+            if (it) it->object = (edSearchObject_t){ k, o->id, o->base, o->use };
             if (it && o->custom) snprintf(it->detail, sizeof(it->detail), "%.4s of %.4s", (char const *)&o->id, (char const *)&o->base);
             else if (it) snprintf(it->detail, sizeof(it->detail), "%.4s", (char const *)&o->id);
         }
@@ -151,15 +154,16 @@ static void Ed_SearchIndex(void *user) {
     Ed_SearchTriggers();
 }
 
-static void Ed_SearchPickObject(w3ObjKind_t kind, uint32_t id) {
-    if (!Ed_ObjCan()) return;
+bool Ed_SearchPickObject(w3ObjKind_t kind, uint32_t id) {
+    if (!Ed_ObjCan()) return false;
     Ed_ObjTab(kind), Ed_ObjOpen();
     FOR_LOOP(i, ARRAY_COUNT(edoe.objs)) {
         if (edoe.objs[i].id != id) continue;
-        Ed_ObjSelect((int32_t)i), Ed_ObjReveal();
-        return;
+        Ed_ObjFilterClear(), Ed_ObjSelect((int32_t)i), Ed_ObjReveal();
+        return true;
     }
     fprintf(stderr, "editor: the Object Editor no longer lists %.4s\n", (char const *)&id);
+    return false;
 }
 
 /* A placed thing chosen as a click on it chooses it, the Inspector showing it and the camera on it. */
@@ -201,12 +205,18 @@ static struct nk_color Ed_SearchTint(edSearchTone_t tone) {
 static void Ed_SearchRun(cstring_t query, edpPaletteHit_t *out, uint32_t *count, uint32_t max, void *user) {
     (void)user;
     if (!query || !*query) return;
+    edSearchResults_t results = { out, count, max };
+    if (ed.doc.open) Ed_SearchExtras(&results, query);
     FOR_EACH_ARRAY(edSearchItem_t, it, eds.items) {
         int32_t score = Edp_FuzzyScore(query, it->label);
-        if (it->kind <= SK_UPGRADE) score = MAX(score, Edp_FuzzyScore(query, it->detail));
+        if (it->kind <= SK_UPGRADE) {
+            score = MAX(score, Edp_FuzzyScore(query, it->detail));
+            if (edoe.labels[it->kind] && edoe.named[it->kind]) Ed_SearchFields(&results, query, &it->object, it->label);
+        }
         if (score < 0) continue;
         edpPaletteHit_t h = { .score = score + ed_search_kinds[it->kind].bonus, .run = Ed_SearchPick,
                               .index = (uint32_t)(it - eds.items), .tint = Ed_SearchTint(ed_search_kinds[it->kind].tone) };
+        h.icon = it->kind <= SK_UPGRADE ? EDP_ICON_OBJECT : it->kind <= SK_CAMERA ? EDP_ICON_POINT : EDP_ICON_TEXT;
         snprintf(h.category, sizeof(h.category), "%s", ed_search_kinds[it->kind].chip);
         snprintf(h.label, sizeof(h.label), "%s", it->label);
         snprintf(h.detail, sizeof(h.detail), "%s", it->detail);

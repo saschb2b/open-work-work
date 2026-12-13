@@ -18,8 +18,14 @@ right).
 | An edit's name | `OWWSTRING_OE_UNDO_FIELD` (`%s: %s %s -> %s`: object, field, was, now), `OWWSTRING_OE_UNDO_OBJECT` (`%s: %s`: the Edit menu's item, object) |
 | The reset button's icon and tooltip | `[WorldEditArt]` `ToolBarIcon_Undo` of `UI\WorldEditData.txt` (World Editor's own Undo); `WESTRING_MENU_OE_RESETFIELD` |
 | The names in an id list | each id's object as the tree names it (`Ed_ObjName`: the map's name, the tables', the editor suffix) |
+| Common fields | `[Common]` in `UI\OpenWorkWorkCommonFields.txt`, keyed by each tab's map file name |
 
 ## The filter
+
+At metadata load, `Ed_ObjPinFields` moves the listed ids to the front of the tab's sorted field indices.
+For units this puts Name, Gold Cost and Abilities near the top. Each eligible row occurs once, the remaining
+fields stay in localized order, and keyboard navigation follows that same list. A field absent from the
+edition or inapplicable to the selected object takes no space. Levels still form their own groups.
 
 - **The row above the field list**: the tree's switch "Modified objects" over the tree's width, then the filter's
   field, a button that empties it while it holds text, and the list's switch "Show only modified".
@@ -94,13 +100,14 @@ of the map first, then the tables):
 | `upgradeCode`, `upgradeList` | Upgrades |
 | `techList` | Units, Upgrades, Items |
 
-**TODO:** World Editor tells these apart in its code; the table is its types' names. Icons beside the names are not
-drawn.
+Visible lists use the first image in each object's `Art` column, including map overrides. Icons take at most
+half the value cell so the names still have room. Hover a clipped value for its text. Raw data and undo labels
+skip texture lookups.
 
 ## Opening a field from elsewhere
 
-`Ed_ObjEditField(id, level)` (`ed_object.h`) is how another module reaches a value, as Ctrl+K's search
-([search](search.md)) is to open "Footman: Gold Cost": after `Ed_ObjTab`, `Ed_ObjOpen` and `Ed_ObjSelect`, it scrolls
+`Ed_ObjEditField(id, level)` (`ed_object.h`) opens a value from another module, including a
+[Ctrl+K search](search.md) for `footman gold`. After `Ed_ObjTab`, `Ed_ObjOpen` and `Ed_ObjSelect`, it scrolls
 the list to the field of that id and opens its value dialog, as a double click on the row. It returns false, and opens
 nothing, when no object is chosen, the tab has no such field, the field is not one the object shows (a unit field of
 a building) or the level is not a row the list has: a plain field's row is 0, a field's columns and levels count from
@@ -126,5 +133,6 @@ a building) or the level is not a row the list has: a plain field's row is 0, a 
   more than half a row left of the text at every depth), `editor.object_editor_shows_object_ids_by_their_names`
   (`test_editor_object_names.c`: an upgrade's techList requirements as `Kaserne-R (Ost-R), Ritter-R`, raw data as
   `hXbl,hXca`). `editor.object_editor_edits_are_undoable_and_save_as_world_editor_does` clicks Undo by its name.
-- **Not yet.** A pinned "Common" set of fields from a shipped data file; a model or icon path drawn red when the file
-  is not in the game data; icons in id lists; the filter and switches kept per tab or across starts.
+- `editor_field_search.common_fields_and_list_icons` checks that Hit Points precedes Defense Type exactly once,
+  both requirements have distinct icons and raw view keeps the ids without icons in both editions.
+- **Not yet.** Highlighting missing asset paths and retaining the filter and switches per tab or across starts.

@@ -12,5 +12,6 @@
  * of an object the tables or the map's object data have by that object's name (Ed_ObjName), any other as it is,
  * joined by ", ". False, out untouched, for a field of any other type. */
 bool Ed_ObjIdsShown(w3ObjField_t const *f, cstring_t value, char *out, size_t size);
+void Ed_ObjDrawValue(w3ObjField_t const *f, cstring_t value, struct nk_color color);
 
 #endif
