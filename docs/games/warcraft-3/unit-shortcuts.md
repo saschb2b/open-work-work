@@ -36,7 +36,13 @@ is separate from this shortcut subsystem.
 
 Dead Heroes remain in the roster because Warcraft Hero identity survives death and Open Work Work keeps the Hero edict for revival. A dead Hero cannot become normal selection, but its shortcut can still center the camera on its current location.
 
-Hero slots use the same stable Warcraft selection ordering as the multiselect status panel: unit-type priority descending, unit level descending, then canonical Warcraft rawcode descending, with entity scan order preserved for equal entries. This keeps a group of selected Heroes in the same top-to-bottom order in both presentations. F1-F7 address the first seven Heroes in that ordered roster; the HUD itself is not artificially capped.
+Hero slots follow the order the Heroes came into play, top first (`G_CompareHeroShortcutOrder` in `g_shortcuts.c`:
+the edict's `spawn_time`, then its index, which in one frame follows creation). Measured 2026-12-13 in 1.29.2
+([#797](https://github.com/saschb2b/open-work-work/issues/797)): a script created Paladin copies H002, H000, H003,
+H001, H004, a stock Paladin and H004 again, then set H003 to level 3, and the buttons stacked in exactly that order;
+level, type and rawcode do not move a Hero, and the multiselect panel's order (priority, level, rawcode) is not the
+buttons'. A revived Hero keeps its edict and so its place (not measured). F1-F7 address the first seven Heroes in
+that ordered roster; the HUD itself is not artificially capped.
 
 The button art uses `UnitProfile.art`, the same unit icon source used by train/revive presentation. This keeps the shortcut race/unit-specific without introducing a hard-coded asset path.
 
@@ -55,10 +61,12 @@ probe found the Hero buttons stacked in the opposite order to retail's
 
 - is alive, visible, in use, and a monster unit;
 - is not a building or training-queue entity;
-- has worker capability from authored unit data: a non-empty construction list, `Ahar` for harvest-only/custom workers,
-  or the Worker classification (`peon` in UnitBalance's `type`, `UNIT_TYPE_PEON`). Hero Line Wars 9.3's Wisp has only
-  the last (its map clears its abilities and build list) and 1.29.2 lists it on the button, count 1, while it stands.
-  Whether a builder or harvester without the classification counts in 1.29.2 is not measured.
+- is classified Worker (`peon` in UnitBalance's `type`, `UNIT_TYPE_PEON`; `G_UnitIsWorker`), whatever it can build
+  or harvest. 1.29.2 lists Hero Line Wars 9.3's Wisp (classification kept, abilities and build list cleared by the
+  map) and a Footman a probe map classified Worker, and leaves out Wintermaul DV 4's builder (build list,
+  classification cleared), the probe's Peasant with its classification cleared and a stock Ghoul (Harvest only). A
+  build list or `Ahar` made a worker before. Probe: BootyBay with a `war3map.w3u` setting hpea `utyp ""` and hfoo
+  `utyp "peon"`, and a script that creates the Peasant, the Ghoul and the Footman for Player 1 in turn.
   Test: `wc3_idle_worker_classification.*`;
 - is not inside a Gold Mine;
 - is not holding position;
@@ -100,7 +108,7 @@ The generic free path calls the invalidation hook, but the hook rejects non-mons
 
 Shortcut activations may perform bounded entity scans because those happen only in response to user input. Hero HUD clicks and F1-F7 then enter the same-Hero 500 ms activation tracker, so input source does not change single-vs-double activation semantics:
 
-- F1-F7 finds the requested Hero slot using the same ordering as the visible Hero-button roster and multiselect panel;
+- F1-F7 finds the requested Hero slot using the same ordering as the visible Hero-button roster;
 - idle-worker cycling finds the next qualifying worker after the saved entity-number cursor.
 
 A dirty HUD rebuild uses one combined entity pass to collect and stably order Hero buttons while also counting idle workers and choosing the next worker icon. The temporary Hero pointer list exists only during that dirty rebuild; there is still no per-frame roster scan. Repeated rapid clicks remain correct even if the previous dirty layout has not reached the client yet: the server rejects the previously selected worker as a stale button hint and advances from `last_idle_worker`.
@@ -199,7 +207,7 @@ Unit tests cover the idle-worker predicate, shortcut dirty invalidation, Hero ba
 1. Start a map with one Hero and several Peasants.
 2. Confirm the Hero icon is below the upper menu and the worker icon/count is above the minimap.
 3. Click the Hero icon once from another selection; only selection should move to that Hero. Double-click the Hero icon; the second click should center the camera. A later isolated click must not center it. Arm a unit-target healing or positive-buff ability and click a top-left Hero icon, including one outside the current selection; confirm the ability targets that Hero and rejected targets leave targeting active.
-4. With multiple Heroes, select them together and confirm the persistent Hero icons appear in the same order as those Heroes in the status-panel multiselect grid; F1-F7 must address that same order.
+4. With multiple Heroes, confirm the persistent Hero icons appear in the order the Heroes were made or trained; F1-F7 must address that same order.
 5. Press F1 once from another selection; only selection should change. Press F1 again within 500 ms to center. After waiting longer than 500 ms, another isolated F1 press must not move the camera even though the Hero is already selected.
 6. Leave three Peasants idle; confirm count `3`.
 7. Repeatedly click the worker button or press F8; each activation should select/center a different idle Peasant and wrap.
@@ -213,7 +221,7 @@ Unit tests cover the idle-worker predicate, shortcut dirty invalidation, Hero ba
 15. Damage/heal a Hero and spend/regenerate mana while it is not selected; confirm the green/cyan bars update directly underneath its top-left icon without requiring a selection or shortcut rebuild.
 16. Confirm multiple Hero bars do not overlap adjacent icons at both 4:3 and widescreen resolutions; verify a Hero without mana shows only the green bar, and a dead Hero shows an empty health bar until revived.
 
-The dedicated headless regressions include `wc3_shortcuts.hero_button_targets_visible_hero_during_entity_targeting`, `wc3_shortcuts.hero_buttons_match_multiselect_order`, `wc3_shortcuts.hud_buttons_share_full_canvas_left_root`, `wc3_shortcuts.controlled_hero_vitals_are_delta_sent_without_vision_and_follow_mana_pool`, `client_layout.hero_statusbars_decode_out_of_view_vitals_and_mana_pool_changes`, and `client_layout.hero_statusbars_clear_roster_on_reuse_and_ignore_malformed_packets`. Static checks cannot verify framebuffer pixels, real network behaviour or ROC/TFT art availability; verify the bars in both game variants at 4:3 and widescreen after building.
+The dedicated headless regressions include `wc3_shortcuts.hero_button_targets_visible_hero_during_entity_targeting`, `wc3_shortcuts.hero_buttons_follow_creation_not_multiselect_order`, `wc3_hero_button_order.*`, `wc3_shortcuts.hud_buttons_share_full_canvas_left_root`, `wc3_shortcuts.controlled_hero_vitals_are_delta_sent_without_vision_and_follow_mana_pool`, `client_layout.hero_statusbars_decode_out_of_view_vitals_and_mana_pool_changes`, and `client_layout.hero_statusbars_clear_roster_on_reuse_and_ignore_malformed_packets`. Static checks cannot verify framebuffer pixels, real network behaviour or ROC/TFT art availability; verify the bars in both game variants at 4:3 and widescreen after building.
 
 ## See Also
 

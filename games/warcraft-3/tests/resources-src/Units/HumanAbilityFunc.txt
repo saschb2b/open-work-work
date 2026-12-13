@@ -51,8 +51,8 @@ Hotkey=R
 
 [Amic]
 Art=TestUI\Textures\call-to-arms.blp
-Buttonpos=1,1
+Buttonpos=1,2
 Hotkey=C
 Unart=TestUI\Textures\back-to-work.blp
-UnButtonpos=2,1
+UnButtonpos=2,2
 Unhotkey=W

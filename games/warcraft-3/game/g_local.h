@@ -820,6 +820,14 @@ typedef struct {
  * player's first chat or chat box, which fixes its allies or everyone; chatto picks another. */
 typedef enum { CHAT_TO_UNSET, CHAT_TO_ALL, CHAT_TO_ALLIES, CHAT_TO_OBSERVERS, CHAT_TO_PLAYER, CHAT_TO_COUNT } chatTo_t;
 
+/* What a player's Messaging dialog offers (G_ChatChoices for hud_chat.c): Enter's target, the Send to Player popup's
+ * players by number (the other humans who play) and the one it shows, and whether the player only watches. */
+typedef struct {
+    chatTo_t to;
+    uint32_t players[MAX_PLAYERS], count, shown;
+    bool watches;
+} chatChoices_t;
+
 /* Game-owned player state and HUD authoring caches; the universal client receives only authored results. */
 struct client_s {
     player_t ps;
@@ -3178,6 +3186,14 @@ typedef struct {
     uint32_t menu_main;        /* bit per client index: its game menu was last written on the main panel */
 } playerPause_t;
 
+/* Save Game in a multiplayer game (g_mp_save.c, issue #554): who saved, each player once, and the "Saving Game..."
+ * box. Lives in level_locals_t and not in the save, so a loaded game's players may save again (1.29.2 not measured). */
+typedef struct {
+    uint32_t saved;  /* bit per player number: saved once, its Save Game stays disabled */
+    uint32_t splash; /* level.framenum + 1 the box went up on; 0 while it is down */
+    char asked[MAX_PLAYERS][CMDARG_LEN]; /* the name each player number asked to save, until it is written */
+} playerSave_t;
+
 struct level_locals {
     jass_t *vm;
     ggroup_t **groups;
@@ -3255,6 +3271,7 @@ struct level_locals {
     bool quest_paused;
     bool modal_paused;
     playerPause_t pause;
+    playerSave_t mp_save;
     jassDialog_t dialogs[MAX_JASS_DIALOGS];
     jassDialogButton_t dialog_buttons[MAX_JASS_DIALOG_BUTTONS];
     uint32_t dialog_count, dialog_button_count; /* high-water slot counts; free slots below are reused */
@@ -3623,12 +3640,23 @@ void G_ObserversAfterConfig(void);
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
 void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]);
+#define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused or saving: 1.29.2's fell to 0.40 of its pixels
+bool G_PauseReferee(gameClient_t const *client);
 bool G_PauseAllowed(gameClient_t const *client);
 bool G_PauseRefuses(edict_t const *ent, cstring_t command);
 void G_PauseGame(edict_t *ent);
 void G_ResumeGame(edict_t *ent);
 void G_PauseFlushMessages(void);
 void G_PauseMenuShown(edict_t const *ent, bool main);
+
+// g_mp_save.c
+bool G_MultiplayerSaveAllowed(gameClient_t const *client);
+void G_MultiplayerSave(edict_t *ent, cstring_t name);
+void G_RunSaveSplash(void);
+void G_EndSaveSplash(void);
+void G_MultiplayerSaveWritten(cstring_t name);
+void UI_ShowSaveSplash(edict_t *ent, bool saver);
+void UI_HideSaveSplash(edict_t *ent);
 
 // skills/s_creep_sleep.c — JASS natural-sleep interface
 bool G_UnitCanSleep(edict_t const *);
@@ -4188,7 +4216,7 @@ bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slo
 #define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
 #define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
 uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button);
-void G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
+uint8_t G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
 uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildAllEnabled(void);
 bool G_WorkerCanBuild(edict_t *worker, uint32_t building_id);
@@ -4322,6 +4350,7 @@ void G_InvalidateUnitShortcutsForUnit(edict_t *ent);
 void G_AlertHeroShortcutDamage(edict_t *ent);
 void G_ActivateHeroButton(edict_t *clent, uint32_t number);
 void G_ActivateHeroKey(edict_t *clent, uint32_t slot);
+int32_t G_CompareHeroShortcutOrder(edict_t const *, edict_t const *);
 void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number);
 void G_UpdateClientUnitShortcuts(void);
 void G_ClearUnitShortcutVitals(gameClient_t *client);
@@ -4743,6 +4772,9 @@ bool G_ChatCheatOn(chatCheatFlag_t flag); /* any player's: for the natives that 
 float G_PlayerWorkRate(uint32_t player); /* warpten's 16, else 1: how fast the player's production advances */
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
+void G_ChatChoices(gameClient_t *client, chatChoices_t *out);
+cstring_t G_ChatToName(chatTo_t to);
+void UI_WriteChatDialog(edict_t *ent, bool refresh);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);
 cstring_t G_CurrentSyncPrefix(void);
 cstring_t G_CurrentSyncData(void);

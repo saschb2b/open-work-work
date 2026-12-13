@@ -57,10 +57,11 @@ void SV_RequestSession(sessionAction_t action, cstring_t arg) {
         strlcpy(pending.arg, arg, sizeof(pending.arg));
         break;
     case SESSION_SAVE_NAMED:
+    case SESSION_SAVE_MULTIPLAYER:
 #ifndef TOOL_COMMON_NO_MPQ
         /* Checkpointing is synchronous, like the console save; it never
          * changes the active world while a game callback is on the stack. */
-        SV_SaveNamed(arg);
+        SV_SaveNamed(arg, action == SESSION_SAVE_MULTIPLAYER);
 #endif
         return;
     case SESSION_LOAD:

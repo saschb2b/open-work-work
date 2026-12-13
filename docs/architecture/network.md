@@ -678,12 +678,12 @@ The message box has two prompts, one per line editor: `UI_STAT_CLIENT_MESSAGE_TE
 the editor (0 for Enter's `messagemode`, 1 for Shift+Enter's `messagemode2`, which sends `say_all`). The game sends a
 chat line only to its recipients' clients. Retail's targets and the flow are in [chat targets](../games/warcraft-3/chat.md).
 
-## Tooltip detail (protocol 52)
+## Tooltip detail (protocol 53)
 
 A frame's tooltip text may hold `UI_TOOLTIP_DETAIL_BEGIN` and `UI_TOOLTIP_DETAIL_END` (bytes 0x0e and 0x0f) around the
 part the client hides while the player's `cl_enhanced_tooltips` is 0 ([Enhanced
 Tooltips](../gameplay-and-sound-options.md#enhanced-tooltips)). The game writes both forms in one text, so each
-player's client chooses for itself and the server needs no setting of the player's. A v51 client draws the bytes as
+player's client chooses for itself and the server needs no setting of the player's. A v52 client draws the bytes as
 boxes and shows the detail.
 
 ## Window refresh (protocol 49)
@@ -693,6 +693,16 @@ drops the packet when none is open, so the server can update a dialog another pl
 reopening one its player closed. A multiplayer pause uses it to turn every open game menu's Pause Game into Resume
 Game ([multiplayer pause](../games/warcraft-3/pause-and-modal-ui.md#multiplayer-pause)). A v48 client would open the
 window instead.
+
+## Save transfer (protocol 52)
+
+The host sends a multiplayer save to another machine with `svc_save_offer` (`[byte gameStorageKind_t] [string name]`)
+on that client's reliable stream; the client fetches the bytes with the connectionless `getsave <protocol> <offset>`,
+answered with `savedata\n` pieces shaped as the map transfer's below (`SV_XferSend`, one receiver in
+`client/cl_mapxfer.c`), and says `saveready <crc32>` when it has stored them whole. The game decides who gets which
+save (`gi.SendStorage`); the flow, retail's rule and the tests are in
+[multiplayer save and load](../games/warcraft-3/multiplayer-save-load.md#copies-on-the-other-machines). A v51 client
+would stop at the message.
 
 ## LAN map transfer (protocol 27)
 

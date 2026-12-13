@@ -89,6 +89,7 @@ enum svc_ops {
     svc_loading_screen,          // [long total] [long offset] [long size] [size bytes of zlib loading layout]
     svc_ui_entity_stats,         // [byte clear] [byte count] [count * (short entity, byte hp, mana, has_mana)]
     svc_rejoin,                  // [string game] [string token] [string name] what a LAN player keeps to rejoin
+    svc_save_offer,              // [byte gameStorageKind_t] [string name] a stored file to fetch with "getsave"
 };
 
 // client to server
@@ -201,6 +202,7 @@ bool FS_MapDataPath(cstring_t name, string_t out, uint32_t out_size);
 bool FS_CreateDirectoryPath(cstring_t dir);
 void FS_ConfigPath(cstring_t rel, string_t out, uint32_t out_size);
 void FS_SavePath(cstring_t rel, string_t out, uint32_t out_size);
+void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size); /* <save dir>/multiplayer/<rel>.sav */
 /* JASS-only filesystem API: engine-scoped sandbox, not the manual save area. */
 void FS_ResetScriptSaveScope(void);
 bool FS_BindScriptSaveScope(cstring_t manual_name);
@@ -216,6 +218,7 @@ bool FS_ScriptRemoveDirectory(cstring_t name);
 uint32_t FS_ListSaves(string_t out, uint32_t out_size);
 uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size); /* NUL-delimited, newest first */
 bool FS_DeleteSave(cstring_t rel);
+bool FS_DeleteMultiplayerSave(cstring_t rel);
 void FS_Shutdown(void);
 BOMStatus PF_TextRemoveBom(string_t buffer);
 
@@ -289,6 +292,7 @@ handle_t FS_FindFirstFile(cstring_t mask, sfileFindData_t *findData);
 bool FS_FindNextFile(handle_t find, sfileFindData_t *findData);
 bool FS_FindClose(handle_t find);
 uint32_t FS_VisitSaveNames(fsMapListFunc_t func, void *userData);
+uint32_t FS_VisitMultiplayerSaveNames(fsMapListFunc_t func, void *userData);
 uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData);
 void FS_AddUserMapsDirectory(void);
 bool FS_UserMapPathValid(cstring_t path);
@@ -302,6 +306,10 @@ bool FS_IsMapHeader(cstring_t disk_path);
 bool FS_ImportUserMap(cstring_t src_disk_path, cstring_t subdir, string_t out_rel_path, uint32_t out_size);
 /* <home>/<path> for a path FS_UserMapPathValid accepts, its folders created (the editor's Save As). */
 bool FS_UserMapDiskPath(cstring_t path, string_t out, uint32_t out_size);
+/* A file received in pieces: FS_CreatePartFile opens <path>.part for writing; FS_ClosePartFile closes it and, with
+ * keep, renames it to <path> (false when that fails), else deletes it. */
+FILE *FS_CreatePartFile(cstring_t path);
+bool FS_ClosePartFile(cstring_t path, FILE *file, bool keep);
 /* A received map is written to <home>/<path>.part as it arrives and renamed into place only once complete, so a
  * broken transfer never looks like a map. NULL for a path FS_UserMapPathValid refuses or a file that cannot be made. */
 FILE *FS_CreateUserMap(cstring_t path);

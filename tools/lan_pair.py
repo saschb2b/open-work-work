@@ -194,6 +194,10 @@ class Instance:
             time.sleep(1)
         return False
 
+    def shots(self) -> list[Path]:
+        """This native instance's screenshots, oldest first."""
+        return sorted((self.dir / "screenshots").glob("shot*.jpg"))
+
     def screenshot(self, out: Path, suffix: str = "") -> Path | None:
         self.command("screenshot")
         time.sleep(3)
@@ -201,7 +205,7 @@ class Instance:
         if self.remote:
             subprocess.run(["scp", "-q", f"{self.remote}:{self.rdir}/screenshots/shot0000.jpg", str(target)])
         else:
-            shots = sorted((self.dir / "screenshots").glob("shot*.jpg"))
+            shots = self.shots()
             if shots:
                 shutil.copy(shots[-1], target)
         return target if target.exists() else None
@@ -459,13 +463,27 @@ def chat_to_targets(host: Instance, ally: Instance, enemy: Instance, run_dir: Pa
     time.sleep(4)
     for inst in (host, ally, enemy):
         print(f"     screenshot {inst.name} after the chat: {inst.screenshot(run_dir, '-chat') or 'none'}")
+    # F12 (the Chat button's log command) opens the Messaging dialog: Send to Player checked, the enemy in its popup.
+    host.command("cmd log")
+    time.sleep(2)
+    print(f"     screenshot {host.name}'s Messaging dialog: {host.screenshot(run_dir, '-messaging') or 'none'}")
+    # Its controls at 1280x720: the popup opens and closes, Send to Everyone runs chatto all, OK closes; Enter's next
+    # line then reaches everyone.
+    host.command("click_at 715 193")
+    time.sleep(1)
+    print(f"     screenshot {host.name}'s player popup: {host.screenshot(run_dir, '-messaging-popup') or 'none'}")
+    host.command("click_at 715 193", "click_at 461 271")
+    time.sleep(1)
+    print(f"     screenshot {host.name} picked Everyone: {host.screenshot(run_dir, '-messaging-everyone') or 'none'}")
+    host.command("click_at 640 564", "cmd say lanpair-dialog")
+    time.sleep(3)
     host.stop()  # the game ends: LastReplay.owr.part is closed as LastReplay.owr
     replays = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
     if not check("the host closed the game's replay", bool(replays)):
         return
     sent = replay_events(replays[0])
     lines = {"lanpair-allies": {host.name, ally.name}, "lanpair-everyone": {host.name, ally.name, enemy.name},
-             "lanpair-private": {host.name, enemy.name}}
+             "lanpair-private": {host.name, enemy.name}, "lanpair-dialog": {host.name, ally.name, enemy.name}}
     for line, recipients in lines.items():
         for inst in (host, ally, enemy):
             got = line.encode() in sent.get(inst.name, b"")
@@ -548,6 +566,51 @@ def pause_and_resume(host: Instance, guest: Instance, run_dir: Path, check) -> N
     print(f"     screenshot {guest.name} resumed: {shot or 'none'}")
 
 
+SAVE_BURST = 40  # screenshots per instance, a client frame apart: the box lasts about one 100 ms server frame
+SAVE_COPY_SECONDS = 180  # s; a save copied to another machine (tens of MB in pieces of the map transfer) has arrived
+
+
+def mp_save(inst: Instance, name: str) -> Path | None:
+    """The multiplayer save `name` in this native instance's user folder, if it is there."""
+    found = list((inst.dir / "home").glob(f"**/saves/multiplayer/{name}.sav"))
+    return found[0] if found else None
+
+
+def wait_until(probe, seconds: float):
+    """probe()'s first truthy answer within `seconds`, else its last."""
+    deadline = time.time() + seconds
+    while not (found := probe()) and time.time() < deadline:
+        time.sleep(1)
+    return found
+
+
+def save_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """The host saves from its game menu's panel (issue #554): every screen shows the "Saving Game..." box for a
+    moment, white on the host's and green on the guest's, and the save lands in both machines' multiplayer saves
+    folders, as 1.29.2 wrote the host's on each. Then the guest saves, and that one stays on the guest's machine.
+    Each instance takes a burst of screenshots around the host's save; the run keeps them as <name>-saving-<n>.jpg."""
+    burst = [line for _ in range(SAVE_BURST) for line in ("wait", "screenshot")]
+    before = {inst.name: len(inst.shots()) for inst in (host, guest)}
+    guest.command(*burst)
+    host.command("cmd menu_save_named lanpair-save", *burst)
+    time.sleep(8)
+    saved = mp_save(host, "lanpair-save")
+    check("the host's save is in its multiplayer saves folder", bool(saved))
+    for inst in (host, guest):
+        for n, shot in enumerate(inst.shots()[before[inst.name]:]):
+            shutil.copy(shot, run_dir / f"{inst.name}-saving-{n:02d}.jpg")
+        print(f"     screenshots {inst.name} saving: {run_dir}/{inst.name}-saving-*.jpg")
+    if not saved:
+        return
+    # a copy is written as a .part file and renamed once whole, so the name appears with every byte in
+    copy = wait_until(lambda: mp_save(guest, "lanpair-save"), SAVE_COPY_SECONDS)
+    check(f"{guest.name} received the host's save, byte for byte",
+          bool(copy) and copy.read_bytes() == saved.read_bytes())
+    guest.command("cmd menu_save_named lanpair-guest")
+    own = wait_until(lambda: mp_save(guest, "lanpair-guest"), SAVE_COPY_SECONDS)
+    check(f"{guest.name}'s own save is on its machine alone", bool(own) and not mp_save(host, "lanpair-guest"))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--guest", action="append", default=[], help="native, wine or ssh:USER@HOST (repeatable)")
@@ -576,11 +639,14 @@ def main() -> int:
                          "hall, and watches once Continue Observing is pressed")
     ap.add_argument("--chat", action="store_true",
                     help="a 2v2 (the host and the first guest against the second and a computer): the host chats to "
-                         "its allies, to everyone and to the second guest alone, and its replay shows which client "
-                         "was sent which line")
+                         "its allies, to everyone and to the second guest alone, opens the Messaging dialog (F12), "
+                         "and its replay shows which client was sent which line")
     ap.add_argument("--pause", action="store_true",
                     help="the first guest pauses from its game menu, the host resumes, and the game time stops "
                          "in between")
+    ap.add_argument("--save", action="store_true",
+                    help="the host saves from its game menu: the save lands in its multiplayer saves folder, and a "
+                         "burst of screenshots from each instance shows the Saving Game... box (native guest)")
     ap.add_argument("--host-blue", action="store_true",
                     help="the host takes blue, the colour of the first open slot, before the guests join; the first "
                          "guest must join on red, the first free colour")
@@ -704,6 +770,8 @@ def main() -> int:
             print(f"     screenshot {inst.name}: {shot or 'none'}")
         if args.pause and guests:
             pause_and_resume(host, guests[0], run_dir, check)
+        if args.save and guests:
+            save_game(host, guests[0], run_dir, check)
         if args.projector and guests:
             check_projector(host, guests[0], run_dir, check)
         elif args.observer and guests:
