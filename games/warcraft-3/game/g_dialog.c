@@ -5,6 +5,13 @@
 #include "generated/script_dialog.h"
 #include "generated/script_dialog_button.h"
 
+/* A script dialog's layout in 1.29.2 (#537, tools/parity/probes/dialog-heights.j at 1024x576, 960 px per UI unit). */
+#define DIALOG_TILE 0.048f // UI units; ScriptDialog.fdf's BackdropCornerSize, the box grows by whole tiles (46 px steps)
+#define DIALOG_MARGIN 0.03f // UI units; space the height keeps above and below the content (fits all 17 probes)
+#define DIALOG_ROW_GAP 0.003f // UI units; between rows, measured as a 36.5 px pitch of 0.035 buttons
+#define DIALOG_TITLE_GAP 0.010f // UI units; from a title line's box to the first row (block less rows: 0.025)
+#define DIALOG_UNTITLED_TOP 0.025f // UI units; box top to the first row without a title (14 px between gold borders)
+
 /* Common initial sequence of jassDialog_t and jassDialogButton_t, so one allocator serves both pools. */
 typedef struct {
     bool inuse;
@@ -281,14 +288,41 @@ static bool DialogApplyBackdrop(frameDef_t *root, frameDef_t *backdrop) {
     return true;
 }
 
-/* ScriptDialog.fdf has no row anchors. With no message, 1.29.2 starts the choices 0.0375 below
- * the frame top (#537). Hanging them below an empty line put all the spare space above them.
- * The minimum box height still reserves the same space, now below the choices. */
+/* 1.29.2 sizes a script dialog in whole tiles of ScriptDialog.fdf's BackdropCornerSize, the least that hold its
+ * content (title and rows) with DIALOG_MARGIN above and below; the FDF's 0.112 is no minimum (one untitled row: 0.096).
+ * Measured with tools/parity/probes/dialog-heights.j, 1-8 rows with a title and without (#537). We kept 0.112 as the
+ * minimum and added the content and 0.016. */
+float G_DialogBoxHeight(float block) {
+    return DIALOG_TILE * ceilf((block + 2.0f * DIALOG_MARGIN) / DIALOG_TILE - 0.001f);
+}
+
+/* The title's lines the game can count, each |n or newline; a line the client wraps it adds itself. */
+static uint32_t DialogTitleLines(cstring_t text) {
+    uint32_t lines = 1;
+    for (; *text; text++) lines += *text == '\n' || (*text == '|' && (text[1] == 'n' || text[1] == 'N'));
+    return lines;
+}
+
+/* ScriptDialog.fdf has no row anchors. 1.29.2 hangs rows DIALOG_ROW_GAP apart, the first DIALOG_TITLE_GAP below a
+ * title, or DIALOG_UNTITLED_TOP below the box's top without one (#537; it was 0.004, 0.016 and 0.0375). Returns what
+ * the row adds to the dialog's content. */
 static float DialogPlaceRow(frameDef_t *button, frameDef_t const *previous, frameDef_t const *message) {
-    float const gap = previous ? 0.004f : 0.016f;
-    if (!previous && message->hidden) UI_SetPoint(button, FRAMEPOINT_TOP, button->Parent, FRAMEPOINT_TOP, 0, -0.0375f);
+    float const gap = previous ? DIALOG_ROW_GAP : message->hidden ? 0.0f : DIALOG_TITLE_GAP;
+    if (!previous && message->hidden)
+        UI_SetPoint(button, FRAMEPOINT_TOP, button->Parent, FRAMEPOINT_TOP, 0, -DIALOG_UNTITLED_TOP);
     else UI_SetPoint(button, FRAMEPOINT_TOP, previous ? previous : message, FRAMEPOINT_BOTTOM, 0, -gap);
     return gap + button->Height;
+}
+
+/* 1.29.2 centres a title and its rows in the box (top and bottom gaps grow together); untitled rows stay at the top.
+ * The title box is one line: the client adds its |n lines, which the height already counts, and grows the dialog
+ * only past DIALOG_MARGIN of bottom space, for lines it wraps. */
+static void DialogFitBox(frameDef_t *root, frameDef_t *message, float block) {
+    float const height = G_DialogBoxHeight(block);
+    if (!message->hidden) UI_SetPoint(message, FRAMEPOINT_TOP, root, FRAMEPOINT_TOP, 0, -(height - block) / 2.0f);
+    root->Value = DIALOG_MARGIN;
+    root->ui_flags |= UIFLAG_SIZE_TO_CONTENT;
+    UI_SetSize(root, root->Width, height);
 }
 
 /* Client windows accept a server-authored FDF frame tree. The ScriptDialog
@@ -298,7 +332,7 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
     ScriptDialog_t dialog_frames, clone_frames;
     ScriptDialogButton_t button_template = { 0 }, button_frames = { 0 };
     bool stock_dialog, stock_button;
-    float content_height;
+    float block;
     uint32_t n = 0, omitted = 0;
     if (!ent || !ent->client || !dialog) return;
     DialogDebug("ui_show dialog=%u player=%u message=\"%s\"", dialog->id,
@@ -352,7 +386,7 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
         UI_SetPoint(message, FRAMEPOINT_TOP, root, FRAMEPOINT_TOP, 0, -0.03f);
     DialogTitleBox(root, message);
     UI_SetHidden(message, !dialog->message[0]);
-    content_height = -message->Points.y[FPP_MIN].offset + message->Height;
+    block = message->hidden ? 0.0f : DialogTitleLines(dialog->message) * message->Height;
     FOR_LOOP(i, level.dialog_button_count) {
         jassDialogButton_t const *entry = &level.dialog_buttons[i];
         frameDef_t *button, *text;
@@ -376,7 +410,7 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
             /* TODO: this fallback applies only when no button dimensions exist in the loaded stock FDF. */
             UI_SetSize(button, 0.159f, 0.031f);
         }
-        content_height += DialogPlaceRow(button, previous, message);
+        block += DialogPlaceRow(button, previous, message);
         previous = button;
         text = stock_button ? button_frames.ScriptDialogButtonText : NULL;
         if (!text) text = UI_Spawn(FT_TEXT, button);
@@ -398,12 +432,7 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
         ++n;
     }
     if (omitted) fprintf(stderr, "WC3 JASS dialog %u: omitted %u button(s); UI capacity is %d\n", dialog->id, omitted, MAX_JASS_DIALOG_UI_BUTTONS);
-    /* TODO: #537's exact height steps still need measurement. Keep the one-line minimum even without a title. The
-     * client grows it further by the title's measured extra lines, keeping the same bottom padding below the last
-     * row (0.004 row gap and 0.012 margin). */
-    root->Value = 0.016f;
-    root->ui_flags |= UIFLAG_SIZE_TO_CONTENT;
-    UI_SetSize(root, root->Width, MAX(root->Height, content_height + root->Value));
+    DialogFitBox(root, message, block);
     DialogDebug("ui_build dialog=%u player=%u stock_dialog=%u stock_button=%u buttons=%u omitted=%u size=%.3fx%.3f",
         dialog->id, ent->client->ps.number, stock_dialog, stock_button, n, omitted, root->Width, root->Height);
     UI_SetCurrentClient(ent->client);

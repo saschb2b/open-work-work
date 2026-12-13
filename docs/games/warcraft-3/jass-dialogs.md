@@ -91,9 +91,10 @@ Quests and the Log share the dim and so the noon light. Test: `wc3_dialog_light.
 `UI\FrameDef\UI\ScriptDialog.fdf` (identical in War3.mpq and War3x.mpq): a
 0.288 x 0.112 `DIALOG`, its backdrop, and `ScriptDialogText` (inherits
 `EscMenuTitleTextTemplate`, 0.015 font, `SetPoint TOP, "ScriptDialog", TOP, 0.0,
--0.03`, no width or height). Rows are cloned `ScriptDialogButton`s, the first
-hung 0.016 below the title's bottom, the next 0.004 apart. With an empty message the first row hangs directly
-from the dialog's top at −0.0375, leaving the spare space below the last choice. The first choice opens with
+-0.03`, no width or height). Rows are cloned `ScriptDialogButton`s (0.035 tall), the first hung 0.010 below the
+title's bottom, the next 0.003 apart. With an empty message the first row hangs from the dialog's top at −0.025,
+leaving the spare space below the last choice. A title moves to the top at half the spare space, so the title and
+its rows are centred. The box height is described in [Box height](#box-height). The first choice opens with
 `EscMenuButtonTextTemplate`'s `FontHighlightColor` (white), the rest with `FontColor` (gold). A map's inline
 colours still apply. This sets the initial appearance only.
 
@@ -110,21 +111,53 @@ four commands while the dialog shows. This selects the FDF's disabled art and pl
 only the enabled `KEY_*` strings and shows stock names under a vote. Fight Of Characters overrides `QUESTS` too.
 Test with `wc3_dialog_choices.*`.
 
-The box height rule remains open (#537). At 1024×576, titled dialogs with 2, 3, 4 and 5 buttons measured
-155, 201, 201 and 247 px between gold borders in 1.29.2. Untitled dialogs with 2 and 5 measured 109 and 247 px.
-The one-line minimum still applies to both here (115 and 227 px for 2 and 5).
+### Box height
+
+1.29.2 sizes the box in whole tiles of the backdrop's `BackdropCornerSize` (0.048; the width 0.288 is six). It
+uses the fewest tiles that hold the content with 0.03 above and below it (`G_DialogBoxHeight`). The content is
+the title (0.015 per line plus 0.010 to the first row, none without a title) and the rows (0.035 each, 0.003
+apart). The FDF's 0.112 is not a minimum: one untitled row gets two tiles (0.096).
+
+| Rows | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| One-line title | 109 | 155 | 201 | 201 | 247 | 293 | 339 | 385 |
+| No title | 63 | 109 | 155 | 201 | 247 | 247 | 293 | 339 |
+
+The figures are pixels between the gold borders at 1024×576 (960 px per UI unit), read at x = 420. That is the
+box less 0.015 of border inset on each side. The title row for 8 rows is computed: that box reaches past the
+console, where the scan stops. A two-line title with three rows measured 201 px, the same as one line, and its
+title and rows moved down by half a line. Every value in 0.0265..0.0305 for the margin fits all 17 probes; 0.03
+is the FDF's own title offset.
+
+The game counts a title's `|n` and newline breaks for the height, and the title box stays one line: the client
+adds those lines when it lays out the dialog, and they push the rows down. `frame.value` is 0.03, so the client
+grows the box only for lines it wraps (`UIFLAG_SIZE_TO_CONTENT`), and such a box is not tile-rounded. Retail's
+wrap rule for a long title is not measured.
+
+Measured with `tools/parity/probes/dialog-heights.j`. A shown dialog pauses single player and stops its timers,
+so each dialog's first row carries hotkey A, and `tools/parity/probes/dialog-heights-driver.py` takes a frame,
+then presses A:
+
+```sh
+D=$(python3 -c "import sys; sys.path.insert(0,'tools'); import oww; print(oww.data_dir())")
+build/bin/maptool -newmap -data "$D/War3.mpq" -data "$D/War3x.mpq" -data "$D/War3xLocal.mpq" -save flat.w3x
+build/bin/maptool -script flat.w3x -data "$D/War3.mpq" -data "$D/War3x.mpq" -j tools/parity/probes/dialog-heights.j -save dialog.w3x
+STEP_SHOTS=shots STEP_COUNT=17 python3 tools/oww.py retail dialog.w3x --result dialog-heights.txt \
+    --clicks dialog-clicks.txt --fullscreen --size 1024x576 --driver "python3 tools/parity/probes/dialog-heights-driver.py"
+```
+
+Tests: `wc3_dialog_heights.*` (the 17 measurements and the written frames), `wc3_dialog.title_lines_*`.
 
 The title is measured by the client, the only side with font metrics:
 
 | Frame | Authored by the game | The client adds |
 |---|---|---|
 | Title (`FT_TEXT`) | one-line box: font size tall, the dialog width less the title's 0.03 top inset on each side (0.228), centred | one line advance per further line: each `\|n` or `\n`, and each wrap at the box width; colour codes (`\|cAARRGGBB`, `\|r`) take no width |
-| Dialog (`FT_DIALOG`) | its height for a one-line title (at least the FDF's 0.112), `frame.value` = 0.016 bottom padding | grows to its top-anchored content (title and rows) plus the padding, centred where it was; the backdrop follows its corners |
+| Dialog (`FT_DIALOG`) | its tile-rounded height counting the title's `\|n` lines, `frame.value` = 0.03 bottom space | grows to its top-anchored content (title and rows) plus that space, centred where it was, which only a wrapped title needs; the backdrop follows its corners |
 
 Both frames carry `UIFLAG_SIZE_TO_CONTENT` (see
 [client-measured sizes](../../architecture/ui-payloads.md#client-measured-structural-widths)).
-A one-line title keeps exactly the geometry it had; an older client draws
-that geometry for every title.
+A title without wraps keeps exactly the geometry the game authored.
 
 ### Script text is shown as written
 
