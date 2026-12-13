@@ -1125,12 +1125,17 @@ static void R_W3SetRingColors(stbIniCache_t const *misc) {
 
 /* 1.29.2's minimap contact colours, UI\MiscData.txt [FogOfWar] (#1096): FogColorPlayer the viewer's own contacts,
  * FogColorAlly and FogColorEnemy with ally colours on, FogColorCreepNormal the neutral players' (FogColorCreepAllied is
- * the same in 1.29.2) and FogColorFogMaskAlpha the share of its colour a building remembered in fog keeps. Set at
- * registration with the rings (R_W3LoadMiscColors); read by the minimap's contact colours. */
-typedef struct { color32_t self, ally, enemy, creep; uint8_t fogged; } minimapMisc_t;
-/* RGBA self, ally, enemy, creep, then the fogged alpha: 1.29.2's [FogOfWar] values, for data without them. */
-#define R_MINIMAP_STOCK { { 255, 255, 255, 255 }, { 0, 255, 210, 255 }, { 255, 0, 0, 255 }, { 0, 0, 50, 255 }, 192 }
+ * the same in 1.29.2) and FogColorFogMaskAlpha the share of its colour a building remembered in fog keeps; and
+ * [Minimap] MinimapColorBorder, the edge of a map that does not fill the minimap. Set at registration with the rings
+ * (R_W3LoadMiscColors); read by the minimap's contact colours and R_DrawMinimapLetterbox. */
+typedef struct { color32_t self, ally, enemy, creep, border; uint8_t fogged; } minimapMisc_t;
+/* RGBA self, ally, enemy, creep and border, then the fogged alpha: 1.29.2's values, for data without them. */
+#define R_MINIMAP_STOCK { { 255, 255, 255, 255 }, { 0, 255, 210, 255 }, { 255, 0, 0, 255 }, { 0, 0, 50, 255 }, \
+                          { 60, 60, 70, 255 }, 192 }
 static minimapMisc_t minimap_misc = R_MINIMAP_STOCK;
+/* TODO: 1.29.2's exact cutoff is unmeasured (#1265): it edged short/long side ratios 0.921 and 0.929 (Battleships
+ * Crossfire, Footman Frenzy) and not 0.955, 0.967 or 0.983 (Fight of Characters, Cube Defense, DotA). */
+#define R_MINIMAP_EDGE_SQUARE 0.94f // playable short/long side ratio; at or above it no edge lines; middle of the bracket
 
 /* HACK: as WC3_MiscColor, data without a key (the test fixtures) gets 1.29.2's value, and the gap is logged. */
 static void R_W3SetMinimapColors(stbIniCache_t const *misc) {
@@ -1142,6 +1147,7 @@ static void R_W3SetMinimapColors(stbIniCache_t const *misc) {
         .ally = WC3_MiscColor(misc, "FogOfWar", "FogColorAlly", stock.ally),
         .enemy = WC3_MiscColor(misc, "FogOfWar", "FogColorEnemy", stock.enemy),
         .creep = WC3_MiscColor(misc, "FogOfWar", "FogColorCreepNormal", stock.creep),
+        .border = WC3_MiscColor(misc, "Minimap", "MinimapColorBorder", stock.border),
         .fogged = stock.fogged,
     };
     if (fogged && sscanf(fogged, "%u", &alpha) == 1 && alpha <= 255) minimap_misc.fogged = (uint8_t)alpha;
@@ -1410,6 +1416,24 @@ static void R_DrawMinimapEntityMarkers(void) {
     R_FlushMinimapMarkerBatch();
 }
 
+/* 1.29.2 edges a map that does not fill the minimap with MinimapColorBorder, one line on each side of `content` across
+ * the frame: a wide map's top and bottom, a tall map's left and right, none for a square or nearly square one (#1205;
+ * 1.29.2 shots of 16 maps). We drew none; before 2026-12-06 a light grey outline went round the whole frame. */
+static void R_DrawMinimapLetterbox(rect_t const *frame, rect_t const *content) {
+    if (frame->w <= 0.0f || frame->h <= 0.0f) return;
+    float const sx = content->w / frame->w, sy = content->h / frame->h;
+    float const x1 = content->x + content->w, y1 = content->y + content->h;
+    bool const wide = sy < sx;
+    if (MIN(sx, sy) >= R_MINIMAP_EDGE_SQUARE) return;
+    FOR_LOOP(i, 2) {
+        float const x = i ? x1 : content->x, y = i ? y1 : content->y;
+        vertex_t line[2] = { { .color = minimap_misc.border }, { .color = minimap_misc.border } };
+        line[0].position = wide ? (vec3_t){ content->x, y, 0 } : (vec3_t){ x, content->y, 0 };
+        line[1].position = wide ? (vec3_t){ x1, y, 0 } : (vec3_t){ x, y1, 0 };
+        R_DrawUILineStrip(line, 2);
+    }
+}
+
 void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain) {
     if (map) { draw_preview(screen, map); return; }
     texture_t const *tex = terrain ? terrain : (tr.minimap ? tr.minimap : tr.texture[TEX_WHITE]);
@@ -1446,6 +1470,7 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain
         }
     }
 
+    R_DrawMinimapLetterbox(screen, &content);
     /* Contacts draw over the fog texture after the game/server has already
      * decided which entities this recipient is allowed to know about. */
     R_DrawMinimapEntityMarkers();
