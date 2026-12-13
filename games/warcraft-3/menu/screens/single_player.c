@@ -862,13 +862,15 @@ static bool SinglePlayer_ShowMission(singlePlayerCampaign_t const *campaign, uin
 }
 
 static void SinglePlayer_LaunchMission(singlePlayerCampaign_t const *campaign, uint32_t mission_index) {
-    char command[MAX_PATHLEN + 7];
+    /* Scope the marker to this synchronous map command. A later direct launch can use the very same map. */
+    static char const launch[] = "set " WC3_CAMPAIGN_LAUNCH_CVAR " 1\nmap \"%s\"\nset " WC3_CAMPAIGN_LAUNCH_CVAR " 0";
+    char command[MAX_PATHLEN + sizeof(launch)];
     cstring_t map_path;
 
     if (!campaign || mission_index >= campaign->num_missions) return;
     map_path = campaign->missions[mission_index].map_path;
     if (!map_path[0]) return;
-    snprintf(command, sizeof(command), "map \"%s\"", map_path);
+    snprintf(command, sizeof(command), campaign == &custom_campaign ? "map \"%s\"" : launch, map_path);
     UI_QueueCommand(command);
 }
 

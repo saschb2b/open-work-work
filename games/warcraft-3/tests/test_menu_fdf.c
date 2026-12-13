@@ -4591,8 +4591,8 @@ static void test_single_player_campaign_profile(bool tft) {
     T_STREQ(captured_cvar_value, "");
     T_STREQ(captured_command,
             tft
-                ? "map \"Maps\\FrozenThrone\\Campaign\\HumanX02.w3x\""
-                : "map \"Maps\\Campaign\\Human02.w3m\"");
+                ? "set wc3_campaign_launch 1\nmap \"Maps\\FrozenThrone\\Campaign\\HumanX02.w3x\"\nset wc3_campaign_launch 0"
+                : "set wc3_campaign_launch 1\nmap \"Maps\\Campaign\\Human02.w3m\"\nset wc3_campaign_launch 0");
 
     remove(test_campaign_progress_path);
     hide_expansion_campaign_file = false;

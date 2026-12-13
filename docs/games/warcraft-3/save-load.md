@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 206 (browser 66) saves `setup.campaign_session` with the current and default difficulty. The same mission
+can start directly or through Campaign. Its path alone cannot restore the [Gameplay options](../../gameplay-and-sound-options.md#in-game-options)
+Difficulty row after a load.
+
 Version 205 (browser 65) counts a JASS timer's `duration` and `remaining` (`gtimer_s`) in tenths of a millisecond,
 64 bits wide, where they were 32-bit milliseconds. 1.29.2 runs a periodic timer as often as every 0.1 ms
 ([the period floor](jass-timers.md#measured-in-1292)), so a loaded timer keeps the tenth it had left; 32 bits of
