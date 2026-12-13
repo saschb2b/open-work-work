@@ -26,6 +26,18 @@ owns `/play/`. Run it before assembly. For the complete site, run `make font` an
 `/open-work-work/` prefix so the game-scoped service worker can enable cross-origin isolation.
 If the optional engine build fails, the browser path offers desktop downloads.
 
+## Product page colors
+
+The shared palette in `web/assets/site.css` pairs dark button text (`--accent-ink`) with ice blue or amber
+(`--accent-bright`). Reserve the edition color for actions, links and selected controls. Use neutral separators
+and spacing instead of colored borders or glows. The parity charts use fixed category colors so switching to
+amber leaves the recorded and uncertain counts distinct.
+
+On the download page, `download.js` copies the selected platform into `#best`. When that panel is visible,
+the platform list uses secondary buttons. Check both the recommended and unrecognized platform layouts.
+On the homepage, inspect the performance cards at four, two and one column. Keep padding on every side
+and room between the number, label and supporting text.
+
 ## Animated homepage backgrounds
 
 The homepage runs original WebGL 2 scenes without starting the [browser engine](platform/browser-github-pages.md)

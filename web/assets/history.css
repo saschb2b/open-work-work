@@ -5,7 +5,7 @@
 
 .history h2 {
   margin: 0;
-  font: 700 1.4rem/1.3 var(--font-display);
+  font: 600 1.4rem/1.3 var(--font-sans);
 }
 
 .history p {
@@ -26,7 +26,7 @@
   font: 500 1.8rem var(--font-mono);
 }
 
-.history .recorded { color: #77c2ff; }
+.history .recorded { color: var(--recorded); }
 .history .gap { color: #ff958d; }
 .history .changed { color: #d3acff; }
 .history .matched { color: var(--green); }
