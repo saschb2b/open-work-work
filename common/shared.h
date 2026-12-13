@@ -1499,6 +1499,7 @@ typedef struct particle_s {
     uint16_t uv_mid;
     uint16_t uv_end;
     bool use_uv_curve;
+    int32_t priority;   /* authored draw order: a lower value draws first, under a higher one */
     float size_value_scale;
     float size_time_scale;
     float time;
