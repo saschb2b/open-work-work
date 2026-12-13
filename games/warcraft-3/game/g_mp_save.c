@@ -88,7 +88,8 @@ uint32_t G_MultiplayerSaveRows(lobbySlot_t rows[MAX_PLAYERS]) {
                                          player->playerType == kPlayerTypeComputer)))) continue;
         rows[count] = MAKE(lobbySlot_t, .visible = true, .client = MAX_CLIENTS, .map_player = client->ps.number,
             .type = player->playerType == kPlayerTypeComputer && !watch ? LOBBY_SLOT_COMPUTER : LOBBY_SLOT_HUMAN,
-            .race = (playerRace_t)client->ps.race, .team = watch ? LOBBY_TEAM_OBSERVER : client->ps.team,
+            /* the lobby's pick, Random for a drawn race: 1.29.2's load lobby showed "Random", not what was drawn */
+            .race = player->playerRace, .team = watch ? LOBBY_TEAM_OBSERVER : client->ps.team,
             .color = client->ps.color, .difficulty = client->jass.ai_difficulty,
             .handicap = (uint32_t)MIN(MAX(lroundf(client->jass.handicap * 100.0f), 1L), 100L));
         strlcpy(rows[count++].name, client->jass.name, sizeof(rows[0].name));

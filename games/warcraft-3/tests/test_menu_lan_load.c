@@ -118,14 +118,16 @@ TEST(menu_lan_load, load_game_hosts_the_saves_lobby_with_its_rows_fixed) {
     snprintf(line, sizeof(line), "lobby_options 0x%x\n", (unsigned)WC3_MAP_RANDOM_RACES);
     T_NOT_NULL(strstr(captured_command, line)); /* the saved game's options */
     mll_read(MLL_SAVE, &lobby);
-    row = lobby.slots[0], row.type = LOBBY_SLOT_OPEN; /* Bob's row is open for him to join */
+    row = lobby.slots[0], row.type = LOBBY_SLOT_OPEN, row.race = kPlayerRaceNone; /* Bob's row is open for him */
     mll_slot_line(line, sizeof(line), 0, &row, "Fixture Open");
     T_NOT_NULL(strstr(captured_command, line));
-    mll_slot_line(line, sizeof(line), 1, &lobby.slots[1], "Alice"); /* the host plays its own saved player */
+    row = lobby.slots[1], row.race = kPlayerRaceNone;
+    mll_slot_line(line, sizeof(line), 1, &row, "Alice"); /* the host plays its own saved player */
     T_NOT_NULL(strstr(captured_command, line));
-    mll_slot_line(line, sizeof(line), 2, &lobby.slots[2], "Fixture Computer (Insane)"); /* the race stays the drawn one */
+    row = lobby.slots[2], row.race = kPlayerRaceNone; /* the saved game's Random Races: every row Random */
+    mll_slot_line(line, sizeof(line), 2, &row, "Fixture Computer (Insane)");
     T_NOT_NULL(strstr(captured_command, line));
-    row = lobby.slots[3], row.type = LOBBY_SLOT_OPEN;
+    row = lobby.slots[3], row.type = LOBBY_SLOT_OPEN, row.race = kPlayerRaceNone;
     mll_slot_line(line, sizeof(line), 3, &row, "Fixture Open");
     T_NOT_NULL(strstr(captured_command, line));
     T_NOT_NULL(strstr(captured_command, " 0x0 0x0 0x0 0x0\n")); /* nobody may change a row */

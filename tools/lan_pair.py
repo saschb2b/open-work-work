@@ -614,8 +614,9 @@ def save_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
 def load_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
     """Both leave the saved game for the main menu. The host opens LAN, Load Game and hosts the lobby of the save it
     wrote (issue #554 part 3): the saved players' rows, fixed, the host in its own. The guest joins through the LAN
-    list into its saved player's row, the host starts, and both are back in the saved game with nobody gone. A
-    "-load-lobby" screenshot of the host's lobby and one of each instance in the loaded game."""
+    list into its saved player's row, the host starts, and both are back in the saved game with nobody gone (a melee
+    save fails to load until issue #816 is fixed). Screenshots: the host's "-lan", "-load-screen" and "-load-lobby",
+    and each instance "-loaded"."""
     if not mp_save(host, "lanpair-save"):
         return
     spawned, begun = host.log().count("G_ClientBegin: "), guest.log().count("CL_SendBegin: sending begin")
@@ -623,9 +624,12 @@ def load_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
     for inst in (guest, host):
         inst.command("disconnect")
     check("both back at the main menu", all(inst.wait(r"UI_SetScreen: .* -> main$", 60, count=2) for inst in (host, guest)))
-    check("the host opened LAN, Load Game", host.click("LocalAreaNetworkButton") and host.click("LoadButton"))
+    check("the host opened LAN", host.click("LocalAreaNetworkButton"))
+    print(f"     screenshot Host's LAN screen: {host.screenshot(run_dir, '-lan') or 'none'}")
+    check("the host opened Load Game", host.click("LoadButton"))
     host.command("menu_lan_load_select 0")
     time.sleep(1)
+    print(f"     screenshot Host's Load Game: {host.screenshot(run_dir, '-load-screen') or 'none'}")
     host.click("OKButton")
     if not check("the host's lobby loads lanpair-save", host.wait(r"lobby_load: the lobby loads lanpair-save", 20)):
         return

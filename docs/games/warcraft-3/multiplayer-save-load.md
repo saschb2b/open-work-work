@@ -20,7 +20,7 @@ Measured 2026-12-13 with two 1.29.2 instances under Wine (host "ahosty", guest "
 | How often | after one save that player's Save Game stayed disabled (still four minutes later) |
 | Load Game in the game menu | disabled in a multiplayer game |
 | Load on the LAN screen | "Load Game" beside Create Game opens "Load Multiplayer Saved Game" (`LOAD_MULTIPLAYER_SAVED_GAME`): the saves with their map's preview, Load Game and Back |
-| The lobby a save makes | the saved rows, every popup locked: the host's own row, the other saved player's row "Open" |
+| The lobby a save makes | the saved rows, every popup locked: the host's own row, the other saved player's row "Open"; each race as it was picked ("Random" for both, whose races had been drawn) |
 | On the LAN list | "Local Game (ahosty) (1/2)", no tag |
 | Start with a saved player missing | allowed: the countdown runs, the save loads, the missing player "has left the game." (the host won the melee at once) |
 
@@ -90,10 +90,10 @@ The LAN screen's Load Game makes a lobby from a save; its Start loads the save i
 
 | What | Where |
 |---|---|
-| Each multiplayer save's header holds its players as fixed lobby rows (map player, Human or Computer, race, team or the observers' team, colour, AI level, handicap, name) and the lobby's options: the players a map uses (an empty slot was made type none at the start) and every watcher | `G_MultiplayerSaveRows` (`g_mp_save.c`), `saveHeader_t.lobby` (`g_save.c`, save version 200) |
+| Each multiplayer save's header holds its players as fixed lobby rows (map player, Human or Computer, the race picked in the lobby, Random for a drawn one, team or the observers' team, colour, AI level, handicap, name) and the lobby's options: the players a map uses (an empty slot was made type none at the start) and every watcher | `G_MultiplayerSaveRows` (`g_mp_save.c`), `saveHeader_t.lobby` (`g_save.c`, save version 200) |
 | The engine reads them without loading the game: `game_export.GetSaveLobby` into a `saveLobby_t` (`common/shared.h`) | `G_GetSaveLobby` (`g_save.c`), `SV_ReadMultiplayerSave` (`server/sv_lobby_load.c`) |
 | Load Game (`LoadButton`) opens `LocalMultiplayerLoad.fdf`: the saves' folder in its file list, newest first, and the selected save's map in the map pane; Load Game, Return or a double click hosts the lobby, Back returns. A save whose map is not on this computer cannot be loaded (retail's "map not found" text) | `screens/lan_load.c` (`menu_lan_load`, `menu_lan_load_select`, `menu_lan_load_ok`), `mi.ListMultiplayerSaves`, `mi.ReadMultiplayerSave` |
-| The host's lobby is on the save's map with the save's rows and options: the host in the saved player of its own name, else the first saved player; each other saved player's row Open, a computer still a computer; the races as drawn (Random Races shows no Random); every popup locked, the host's name popups too | `GameSetup_SetLoad`, `GameSetup_PopulateSavedSlots`, `GameSetup_SlotPicks` (`screens/game_setup.c`) |
+| The host's lobby is on the save's map with the save's rows and options: the host in the saved player of its own name, else the first saved player; each other saved player's row Open, a computer still a computer; every popup locked, the host's name popups too | `GameSetup_SetLoad`, `GameSetup_PopulateSavedSlots`, `GameSetup_SlotPicks` (`screens/game_setup.c`) |
 | The host publishes the lobby as any other, picks all zero, then `lobby_load "<name>"`; the server checks that the save is a game on the lobby's map and keeps its name (`lobbyState_t.load`, server only: guests get the rows as any lobby's) | `GameSetup_PublishLobby`, `SV_LobbyLoad` (`server/sv_lobby_load.c`) |
 | A guest joins through the LAN list into the first Open row, its saved player's when one is open; the server maps a client to its game player by player number, so it plays the units of that row | `SV_LobbyAssignClient` (`server/sv_lobby.c`) |
 | At the countdown's end the server queues `mpload "<name>"` in place of `map`: the loading screen of the save's map, `SV_Map` with the lobby's players, the game read from the save, `GAME_CHECKPOINT_USER_RESTORED` (the map's game-loaded triggers) | `SV_LobbyCountdownFrame` (`server/sv_lobby_countdown.c`), `Com_LoadMultiplayerGame_f` (`common/common.c`), `SV_LoadMultiplayerGame` (`server/sv_init.c`) |
@@ -109,6 +109,9 @@ joins the guest and starts it.
 
 Not done, or not measurable in 1.29.2 under Wine:
 
+- The load itself fails on a melee map: the game's loader refuses a save once a unit the map's `main()` registered
+  events on is gone, single player too ([#816](https://github.com/saschb2b/open-work-work/issues/816)). Until then
+  `lan_pair.py --load` passes up to the Start and fails at "both players spawned in the loaded game".
 - How 1.29.2 matches a joining guest to a saved row (by name, or the first open one) could not be measured: its guest
   left a loaded game's lobby at once every time. Here a guest takes the first Open row, which may be another saved
   player's.

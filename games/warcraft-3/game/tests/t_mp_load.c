@@ -29,7 +29,8 @@ TEST(wc3_mp_load, a_save_keeps_its_players_as_fixed_lobby_rows) {
         slot->playerType = i == 3 ? kPlayerTypeNone : i == 2 ? kPlayerTypeComputer : kPlayerTypeHuman;
         slot->lobbyObserver = i == 3;
         client->mapplayer = slot;
-        client->ps.number = i, client->ps.race = (uint8_t)(kPlayerRaceHuman + i % 4), client->ps.team = i % 2;
+        slot->playerRace = i == 1 ? kPlayerRaceNone : (playerRace_t)(kPlayerRaceHuman + i % 4); /* the guest's Random */
+        client->ps.number = i, client->ps.race = kPlayerRaceOrc, client->ps.team = i % 2; /* what was drawn */
         client->ps.color = 6 + i, client->jass.handicap = i == 1 ? 0.7f : 1.0f;
         client->jass.ai_difficulty = i == 2 ? WC3_AI_DIFFICULTY_INSANE : WC3_AI_DIFFICULTY_NORMAL;
         strlcpy(client->jass.name, ml_names[i], sizeof(client->jass.name));
@@ -47,7 +48,7 @@ TEST(wc3_mp_load, a_save_keeps_its_players_as_fixed_lobby_rows) {
         T_EQ(row->client, (uint32_t)MAX_CLIENTS);
         T_EQ(row->map_player, i);
         T_EQ(row->type, i == 2 ? LOBBY_SLOT_COMPUTER : LOBBY_SLOT_HUMAN);
-        T_EQ(row->race, (playerRace_t)(kPlayerRaceHuman + i % 4));
+        T_EQ(row->race, i == 1 ? kPlayerRaceNone : (playerRace_t)(kPlayerRaceHuman + i % 4));
         T_EQ(row->team, i == 3 ? (uint32_t)LOBBY_TEAM_OBSERVER : i % 2);
         T_EQ(row->color, 6 + i);
         T_EQ(row->handicap, i == 1 ? 70u : 100u);
