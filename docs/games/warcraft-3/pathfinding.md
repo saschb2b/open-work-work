@@ -103,11 +103,22 @@ order reset and save/load; the pool layout change bumps save format to 125.
 
 `movement_t.local_route` retains up to 16 collision-validated turns produced by
 `CM_FindBoundedPath()` while the current travel order remains active. The unit
-advances its cursor only on reaching a turn; a newly ready shared flow field
-must not abruptly discard a still-safe local segment. A direct traversable
-line may replace the retained route. The router's `PARTIAL` output supplies
-progress but **never** signals gameplay arrival. An unfinished prefix can
-hand off to the shared field when exhausted.
+advances its cursor only on reaching a turn. A direct traversable line may
+replace the retained route. A ready shared field preserves complete local
+routes and detours around stationary units. For a point order, a `PARTIAL`
+route whose navigation goal differs from the request waits for the field.
+If the field reaches the walker, it supersedes the partial route. Otherwise
+the walker can still use the local turns. A partial route never signals arrival.
+
+On (4)LostTemple, the bounded search from (−1500, 1232) toward (−2384, 1232)
+can run out of nodes on the near side of the pit. Its first turn is legal
+but leads northwest into a dead end. With the three trees at x = −1920 in
+place, taking that turn cost 4366 units of walking. Following the field
+southwest takes 3582, against 3580 in 1.29.2. Removing the trees at y = 1216,
+704 and 576 gives 3582 in both builds and retail. To repeat the comparison,
+splice `tools/parity/probes/pit-tree.j` into the map. The two walks clear
+non-structures from all player slots first, including Neutral Hostile
+([#1119](https://github.com/saschb2b/open-work-work/issues/1119)).
 
 The route is invalidated on goal-entity incarnation change, movement of its
 requested destination by half a path cell, mover radius/pathing-mask change,

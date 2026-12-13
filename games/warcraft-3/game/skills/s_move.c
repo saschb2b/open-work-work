@@ -1670,6 +1670,7 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
         self->movement->nav_state = MOVE_NAV_MOVING;
         dir = to_goal;
     } else {
+        wc3LocalRoute_t const *local = &self->movement->local_route;
         uint32_t heatmap = M_RefreshHeatmapForMover(self, self->goalentity, radius);
         self->movement->flow_generation = heatmap;
         if (!heatmap) {
@@ -1677,6 +1678,13 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
                 if (!move_route_resume(self, self->goalentity, radius, blocked_flags, &dir))
                     return; /* long incremental route is still building; keep the order */
                 self->movement->route_resume_active = true;
+            } else if (local->status == CM_ROUTE_PARTIAL && unit_routes_to_location(self) &&
+                       Vector2_distance(&local->navigation_goal, &local->requested_goal) > 0.01f) {
+                /* The search ran out before finding the goal. Keep its result for a disconnected
+                 * field, but don't start toward a possible dead end while the field builds (#1119). */
+                self->movement->path.valid = false;
+                self->movement->nav_state = MOVE_NAV_WAITING;
+                return;
             }
             /* path_valid resolves the heading while the shared field builds;
              * this is not a direct line to the requested destination. */
@@ -1685,7 +1693,11 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
                 move_route_resume_save(self, self->goalentity, radius, blocked_flags, &dir);
             return;
         }
-        /* Prefer a still-safe local turn over an abrupt flow-field switch. */
+        /* A partial search can head into a dead end (#1119). Once the field reaches this walker,
+         * following that prefix to its last turn only makes it double back. Keep complete local routes. */
+        if (local->valid && local->status == CM_ROUTE_PARTIAL && !local->dynamic_detour &&
+            unit_routes_to_location(self) && CM_FlowCanReach(heatmap, self->s.origin.x, self->s.origin.y))
+            move_local_route_clear(self);
         if (move_local_route_direction(self, &self->goalentity->s.origin2,
                                        radius, blocked_flags, &dir)) {
             unit_apply_heading(self, &dir, policy);
