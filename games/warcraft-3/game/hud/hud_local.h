@@ -135,7 +135,7 @@ typedef struct {
     /* ScoreScreen.fdf authors chrome; player rows/cells are dynamic. */
     ScoreScreen_t score;
     struct {
-        frameDef_t *root, *backdrop, *border, *icon, *name;
+        frameDef_t *root, *backdrop, *border, *icon, *team, *name;
         frameDef_t *cells[5];
         frameDef_t *hero_icons[WC3_SCORE_HERO_PORTRAITS];
         frameDef_t *hero_levels[WC3_SCORE_HERO_PORTRAITS];
