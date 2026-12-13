@@ -300,6 +300,12 @@ cstring_t SCR_GetStringValue(uiFrame_t const *frame) {
     if (frame->stat == UI_STAT_LOADING_STATUS_TEXT)
         return (cl.loading_waiting || cl.loading_alternate) && frame->tooltip && *frame->tooltip
             ? frame->tooltip : frame->text ? frame->text : "";
+    if (frame->stat == UI_STAT_GAME_CLOCK_TEXT) {
+        uint32_t const seconds = cl.playerstate.stats[UI_PLAYERSTAT_GAME_CLOCK];
+        snprintf(text, sizeof(text), "%u:%02u:%02u", (unsigned)(seconds / 3600u), (unsigned)(seconds / 60u % 60u),
+                 (unsigned)(seconds % 60u));
+        return text;
+    }
     if (frame->stat == UI_STAT_SELECTION_HEALTH_TEXT) {
         snprintf(text, sizeof(text), "%u / %u",
                  (unsigned)cl.playerstate.stats[UI_PLAYERSTAT_SELECTION_HEALTH],

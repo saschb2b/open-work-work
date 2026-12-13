@@ -4,10 +4,11 @@
  * Editor's "Edit %s", which opens the Object Editor on the type. A unit's owner is a drop-down of World Editor's player
  * names in their colours (ed_names.c); Hit Points and Mana show the unit's own value with a Default toggle where
  * war3mapUnits.doo keeps W3_UNIT_OWN; Level shows for a hero and Gold Amount for a gold mine, as Unit Properties shows
- * them and with its labels. Every change is a full W3_CopyRecord copy committed through Ed_Modify: one edit, which undo
+ * them and with its labels; Items Dropped lists what it drops by name (ed_drops.c). Every change is a full W3_CopyRecord copy committed through Ed_Modify: one edit, which undo
  * takes back whole and which keeps models, pathing and shadows consistent.
  */
 #include "ed_inspector.h"
+#include "ed_drops.h"
 #include "ed_names.h"
 #include "ed_object.h"
 #include "ed_objprops.h"
@@ -34,7 +35,7 @@ typedef struct {
     w3ObjKind_t kind;
 } edInspType_t;
 
-static struct { bool xform, props; } edi_p = { true, true }; /* the sections' disclosure, kept across selections */
+static struct { bool xform, props, drops; } edi_p = { true, true, true }; /* the sections' disclosure, kept across selections */
 
 static bool Ed_CommitUnit(uint32_t idx, dooUnit_t const *orig, dooUnit_t const *edited) {
     dooUnit_t copy;
@@ -154,6 +155,9 @@ void Ed_InspectUnit(struct nk_context *nk, uint32_t idx) {
         if (W3_UnitHas(row, ED_ABIL_GOLD) && Edp_PropInt(nk, edo.text[O_GOLD], &gold, 500, 0, ED_GOLD_MAX))
             u.gold = (uint32_t)gold, changed = true;
     }
+    /* drawn before the commit, which frees the record's sets */
+    edDropSrc_t const drops = { f->subver >= 11 ? u.dropTable : (uint32_t)W3_NO_INDEX, u.drops, ARRAY_COUNT(u.drops) };
+    if (kind <= W3_UK_HERO) Ed_InspectDrops(nk, &drops, &edi_p.drops); /* the properties dialog's living kinds */
     if (changed) Ed_CommitUnit(idx, orig, &u);
     Ed_InspFooter(nk);
 }
@@ -190,6 +194,8 @@ void Ed_InspectDoodad(struct nk_context *nk, uint32_t idx) {
         if (dest && Edp_PropInt(nk, edo.text[O_DLIFE], &life, 5, 0, W3_UNIT_FULL))
             d.life = (uint8_t)life, changed = true;
     }
+    edDropSrc_t const drops = { f->version >= 8 ? d.dropTable : (uint32_t)W3_NO_INDEX, d.drops, ARRAY_COUNT(d.drops) };
+    if (dest) Ed_InspectDrops(nk, &drops, &edi_p.drops); /* a destructable alone drops, as Doodad Properties shows */
     if (changed) Ed_CommitDoodad(idx, orig, &d);
     Ed_InspFooter(nk);
 }

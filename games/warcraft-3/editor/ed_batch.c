@@ -68,6 +68,10 @@ void Ed_BatchEnd(void) {
     free(cmds);
 }
 
+void Ed_BatchEndReq(uint32_t req) {
+    if (Ed_BatchOpen() && edb.req == req) Ed_BatchEnd();
+}
+
 void Ed_BatchBegin(void) {
     if (edb.depth && !Ed_BatchOpen()) Ed_BatchEnd(); /* never: ed_tabs.c ends a batch before its document leaves */
     if (!edb.depth) edb.req = Ed_AgentReq(), edb.name = S_COUNT; /* whose batch it is (a request, the user), unnamed */
@@ -80,7 +84,7 @@ void Ed_BatchBegin(void) {
 cstring_t Ed_BatchText(edCmd_t const *cmd, cstring_t name) {
     static char text[ED_GROUP_LABEL + 2 * ED_MAX_STRING]; /* the label or the name, the prefix and the count */
     edCmdGroup_t const *g = cmd->kind == CMD_GROUP ? cmd->rec.group : NULL;
-    cstring_t const own = g && g->label[0] ? g->label : name, ai = cmd->req ? "AI: " : "";
+    cstring_t const own = g && g->label[0] ? g->label : name, ai = cmd->req ? ED_BATCH_AI : "";
     uint32_t const n = g ? ARRAY_COUNT(g->cmds) : 1;
     if (!cmd->req && own == name) return name;
     if (!g) snprintf(text, sizeof(text), "%s%s", ai, own);

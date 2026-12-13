@@ -195,13 +195,18 @@ void CL_ParseTEnt(sizeBuf_t *msg) {
             break;
         case TE_FLOATING_TEXT:
             {
-                floatingText_t *text = CL_AllocFloatingText();
+                /* Decoded into a local first: a text the viewer's option hides (CL_OptionText) takes no slot, so it
+                 * never evicts a live text from the full pool. */
+                floatingText_t tmp = { 0 }, *text = &tmp;
+                char raw[sizeof(text->text)];
+                cstring_t shown;
                 uint32_t packed;
                 int32_t font, lifetime, fade_start;
 
-                memset(text, 0, sizeof(*text));
                 MSG_ReadPos(msg, &text->origin);
-                MSG_ReadStringN(msg, text->text, sizeof(text->text));
+                MSG_ReadStringN(msg, raw, sizeof(raw));
+                shown = CL_OptionText(raw);
+                snprintf(text->text, sizeof(text->text), "%s", shown ? shown : "");
                 packed = (uint32_t)MSG_ReadLong(msg);
                 text->color = MAKE(color32_t,
                     packed & 0xffu, (packed >> 8) & 0xffu,
@@ -217,6 +222,7 @@ void CL_ParseTEnt(sizeBuf_t *msg) {
                 text->velocity_y = MSG_ReadFloat(msg);
                 text->starttime = cl.time;
                 text->active = text->text[0] && text->lifetime > 0;
+                if (text->active) *CL_AllocFloatingText() = tmp;
             }
             break;
         case TE_TEXT_TAG:

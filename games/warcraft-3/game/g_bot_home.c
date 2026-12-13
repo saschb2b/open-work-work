@@ -167,8 +167,9 @@ static bool G_BotDropHome(edict_t *unit) {
 void G_BotClearRemovedGuards(bot_t *bot) {
     if (!bot->vm) ARRAY_COUNT(bot->homing) = 0;
     if (bot->removed_guards) gi.MemFree(bot->removed_guards);
-    bot->removed_guards = NULL;
-    ARRAY_COUNT(bot->removed_guards) = 0;
+    if (bot->gatherers) gi.MemFree(bot->gatherers);
+    bot->removed_guards = bot->gatherers = NULL;
+    ARRAY_COUNT(bot->removed_guards) = ARRAY_COUNT(bot->gatherers) = 0;
 }
 
 static bool G_BotGoldWorker(edict_t *unit) {
@@ -176,36 +177,64 @@ static bool G_BotGoldWorker(edict_t *unit) {
     return client && client->jass.controller == BOT_CONTROL_COMPUTER && G_UnitIsWorker(unit) && S_HarvestCanGold(unit);
 }
 
-/* Remember only the exceptions. Recycle restores a removed guard and skips its first stop. */
-static bool G_BotSetGuardRemoved(edict_t *unit, bool remove) {
-    bot_t *bot = &level.bots[unit->s.player];
+/* Add or drop the unit in one of the bot's runtime lists, pruning dead and reused edicts; true when it was there. */
+static bool G_BotListSet(botHoming_t **list, uint32_t *count, edict_t *unit, bool add) {
     bool found = false;
     uint32_t kept = 0;
-    FOR_EACH_ARRAY(botHoming_t, it, bot->removed_guards) {
-        if (!it->unit->inuse || it->unit->spawn_time != it->spawn_time) continue;
-        if (it->unit == unit) {
+    FOR_LOOP(i, *count) {
+        botHoming_t const it = (*list)[i];
+        if (!it.unit->inuse || it.unit->spawn_time != it.spawn_time) continue;
+        if (it.unit == unit) {
             found = true;
-            if (!remove) continue;
+            if (!add) continue;
         }
-        bot->removed_guards[kept++] = *it;
+        (*list)[kept++] = it;
     }
-    if (remove && !found) {
-        botHoming_t *list = gi.MemAlloc((kept + 1) * sizeof(*list));
-        if (kept) memcpy(list, bot->removed_guards, kept * sizeof(*list));
-        if (bot->removed_guards) gi.MemFree(bot->removed_guards);
-        bot->removed_guards = list;
-        list[kept++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time);
+    if (add && !found) {
+        botHoming_t *grown = gi.MemAlloc((kept + 1) * sizeof(*grown));
+        if (kept) memcpy(grown, *list, kept * sizeof(*grown));
+        if (*list) gi.MemFree(*list);
+        *list = grown;
+        grown[kept++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time);
     }
-    ARRAY_COUNT(bot->removed_guards) = kept;
+    *count = kept;
     return found;
 }
 
+/* Remember only the exceptions. Recycle restores a removed guard and skips its first stop. */
+static bool G_BotSetGuardRemoved(edict_t *unit, bool remove) {
+    bot_t *bot = &level.bots[unit->s.player];
+    return G_BotListSet(&bot->removed_guards, &ARRAY_COUNT(bot->removed_guards), unit, remove);
+}
+
+/* 1.29.2's harvest passes count only workers the AI itself sent to work: one the map or a recycle ordered to the
+ * mine is assigned again (#1170). Without a target, asks whether the AI sent the unit. With one, marks it, and for
+ * a Peasant without cargo publishes 851974 then smart on the tree or harvest on the mine, as 1.29.2 did; the old
+ * silent start left map triggers without either. False leaves the order to the caller. */
+bool G_BotGatherer(edict_t *unit, edict_t *target) {
+    bot_t *bot = &level.bots[unit->s.player];
+    bool const wood = target && target->targtype == TARG_TREE;
+    if (!target) {
+        FOR_EACH_ARRAY(botHoming_t, it, bot->gatherers) if (it->unit == unit && it->spawn_time == unit->spawn_time) return true;
+        return false;
+    }
+    G_BotListSet(&bot->gatherers, &ARRAY_COUNT(bot->gatherers), unit, true);
+    if ((unit->harvest && (unit->harvest->gold || unit->harvest->lumber)) ||
+        !(wood ? S_HarvestCanLumber(unit) : !S_GoldMineIsOverlay(target) && S_HarvestCanGold(unit))) return false;
+    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+    G_EndCurrentOrder(unit);
+    return unit_issuetargetorder(unit, wood ? "smart" : "harvest", target);
+}
+
 /* In 1.29.2 a Peasant or Peon recycled with or without a script takes two guard assignments, each
- * followed by a harvest if the town still has a mine. Leave the script's harvester reservations alone. */
+ * followed by a harvest if the town still has a mine. Leave the script's harvester reservations alone, but the
+ * worker is no longer one the AI sent: its next harvest pass assigns it again, a woodcutter back to a tree. */
 static void G_BotRecycleGoldWorker(edict_t *unit) {
     player_t *player = &G_GetPlayerClientByNumber(unit->s.player)->ps;
     int32_t town = G_BotTownWithMine(player);
     edict_t *mine = town >= 0 ? G_BotTownMine(player, town) : NULL;
+    bot_t *bot = &level.bots[unit->s.player];
+    G_BotListSet(&bot->gatherers, &ARRAY_COUNT(bot->gatherers), unit, false);
     if (!G_BotSetGuardRemoved(unit, false)) unit_issueimmediateorder(unit, "stop");
     G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
     G_EndCurrentOrder(unit);

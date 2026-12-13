@@ -1,6 +1,6 @@
 // Hold each landscape for nine seconds, then dissolve over four. Use the
 // renderer clock so pause, background tabs and scrolling freeze the whole scene.
-function stormWeight(time) {
+export function stormWeight(time) {
   const hold = 9, fade = 4;
   const half = hold + fade;
   const t = Math.max(0, (time % half - hold) / fade);

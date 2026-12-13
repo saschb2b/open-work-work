@@ -23,7 +23,10 @@ void attack_melee_cooldown(edict_t *ent);
 void attack_ranged(edict_t *ent);
 void attack_ranged_cooldown(edict_t *ent);
 void order_attack(edict_t *self, edict_t *target);
-static void order_attack_internal(edict_t *self, edict_t *target, bool retaliation);
+/* Who chose an attack's target, for order_attack_internal: a player's or script's order, or the unit itself by
+ * acquisition or by answering a hit. Only the unit's own choices fire EVENT_UNIT_ACQUIRED_TARGET (#1216). */
+typedef enum { ATTACK_ORDERED, ATTACK_ACQUIRED, ATTACK_RETALIATION } attackOrigin_t;
+static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t origin);
 
 static void ai_melee_cooldown(edict_t *ent);
 static void ai_ranged_cooldown(edict_t *ent);
@@ -918,7 +921,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         S_SpellIsEnemy(target, attacker)) {
         if (!S_UnitAbilityEvent(target, A_NO_RETALIATE)) {
             S_UnitAbilityEvent(target, A_AUTO_COMBAT_START);
-            order_attack_internal(target, attacker, true);
+            order_attack_internal(target, attacker, ATTACK_RETALIATION);
             if (target->goalentity == attacker && target->currentmove &&
                 target->currentmove->proc == CAbilityAttack) {
                 if (turn) G_CreepGuardExplicitOrder(target);
@@ -1836,9 +1839,9 @@ void attack_walk(edict_t *self) {
 }
 
 /* Set the attack target and start walking toward attack range. */
-static void order_attack_internal(edict_t *self, edict_t *target, bool retaliation) {
+static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t origin) {
     if (!self || S_UnitIsCycloned(self) || S_GoldMineWorkerIsInside(self) ||
-        !(retaliation ? attack_can_retaliate(self, target) : S_AttackCanTarget(self, target))) {
+        !(origin == ATTACK_RETALIATION ? attack_can_retaliate(self, target) : S_AttackCanTarget(self, target))) {
         return;
     }
     /* Fix: an automatic attack (retaliation, acquisition, a camp's or a player's call for help, a computer's assault
@@ -1852,6 +1855,9 @@ static void order_attack_internal(edict_t *self, edict_t *target, bool retaliati
      * hold-fire state before installing the attack behavior. */
     S_ShadowMeldBreak(self);
     self->orders->explicit_allied_attack = false;
+    /* Fix (#1216): nothing published ACQUIRED_TARGET. 1.29.2 fires it when the unit picks the target itself (standing,
+     * attack-move, a camp's alert, a hit from 900 away), before the attack order; an Attack order never fires it. */
+    if (origin != ATTACK_ORDERED) G_PublishEventWithSource(self, EVENT_UNIT_ACQUIRED_TARGET, target);
     unit_entercombat(self, target);
     self->goalentity = target;
     self->unit_state->attack_target_spawn_time = target->spawn_time;
@@ -1861,9 +1867,7 @@ static void order_attack_internal(edict_t *self, edict_t *target, bool retaliati
     attack_walk(self);
 }
 
-void order_attack(edict_t *self, edict_t *target) {
-    order_attack_internal(self, target, false);
-}
+void order_attack(edict_t *self, edict_t *target) { order_attack_internal(self, target, ATTACK_ACQUIRED); }
 
 /* Player orders replace retained movement; automatic acquisition keeps it so combat can resume Follow/Patrol. */
 bool S_OrderAttack(edict_t *self, edict_t *target) {
@@ -1878,7 +1882,7 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     self->orders->patrol_resume_pending = false;
     self->orders->chase_unreachable_since = 0;
     self->orders->holding_position = false;
-    order_attack(self, target);
+    order_attack_internal(self, target, ATTACK_ORDERED);
     self->orders->explicit_allied_attack = G_PlayerTreatsPlayerAsAlly(self->s.player, target->s.player);
     return true;
 }
@@ -1947,10 +1951,12 @@ void attack_melee_cooldown(edict_t *self) {
     if (self->wait <= 0.0f && attack_faces_target(self)) attack_melee(self); /* else ai_melee_cooldown turns first */
 }
 
-/* A swing starting is what JASS calls "attacked"; GetAttacker() reads the event source. */
+/* A swing starting is what JASS calls "attacked"; GetAttacker() reads the event source. 1.29.2 fires the
+ * attacker's TARGET_IN_RANGE on the same tick at every swing, ordered or acquired (#1216). */
 static void attack_publish_attacked(edict_t *self) {
     edict_t *target = self->goalentity;
     if (!target || !target->inuse || !(target->svflags & SVF_MONSTER)) return;
+    G_PublishEventWithSource(self, EVENT_UNIT_TARGET_IN_RANGE, target);
     G_PublishEventWithSource(target, EVENT_UNIT_ATTACKED, self);
     G_PublishEventWithSource(target, EVENT_PLAYER_UNIT_ATTACKED, self);
 }

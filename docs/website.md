@@ -55,6 +55,35 @@ the storm frame to texture unit 2, draws the ice, then blends the storm back thr
 Noise and water reflections use units 0 and 1. At the midpoint `editionchange` tells `site.js` to
 update the poster, launcher screenshot and lightbox link. There is no stored edition preference.
 
+The composition follows the open part of the retail 1.29.2 menus at 1024 × 768. On the frozen
+island, three chain runs reach left and two reach right. The heavy loop passes in front of the
+spiral. In the storm, the banner hangs to the left of the diagonal track and the shield leans
+into the water at lower right. Keep the plank coordinates in `boards` aligned with the two
+shield axes in `storm-mesh.js`. To inspect the reference framing with local game data, run
+`python3 tools/oww.py shot menu --size 1024x768` with and without `--roc`.
+
+`hero-weather.mjs` uses that same clock for strikes at 14.20 and 20.25 seconds in each 26-second cycle.
+The `thunder` uniform carries the camera offset in units of canvas height, the flash intensity and the
+signed bolt intensity. The sign selects the side of the sky. Apply the offset to both the sky and the
+projected geometry. It starts 220 ms after the light and leaves the page controls stationary.
+
+Check the grass at 14.28 and 20.33 seconds. Each blade is one triangle with two roots and a tip,
+in that order. The vertex shader uses the corner index for the wind and the root-to-tip gradient.
+Vary the base angle so the blades catch different amounts of light. Keep the soil out of the wet
+rock highlight or it shines through the grass. The flag uses the wind-deformed surface normal and
+an approximation of light absorption through dyed fabric. The seams and embroidery transmit less.
+The shield mesh gives the boards, iron and brass separate faces so only metal reflects the sky sharply.
+
+For the flag, the mesh stores local coordinates and a resting depth just ahead of the widest band.
+`clothPoint` keeps the top seam at that depth and smoothly limits backward motion for the rest
+of the fabric. The same constraint applies to the samples used to compute the fold normal.
+Check the strong gust at 15.03 seconds. Both wind frequencies repeat together after 20π seconds.
+
+At four seconds check the summit glow, chain bevels and moving reflection. The spiral has a snow top,
+a clear ice lip with icicles and a rock underside. The ice shader estimates thickness from the material
+and cracks. Both scenes use the same orbit for view-dependent highlights. In the water pass, mirror the
+camera height too so glints line up with the reflected geometry.
+
 `hero-motion.mjs` waits until the hero is visible and caps rendering at 30 frames per second. It stops while
 offscreen or in a hidden tab. Reduced motion skips WebGL setup. Context loss and shader failures reveal
 the ice JPEG. Keep `hero-tft.jpg` and `hero-roc.jpg` aligned with the canvas by capturing each scene at
