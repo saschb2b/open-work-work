@@ -3146,6 +3146,7 @@ typedef struct {
     ARRAY(botHoming_t, removed_guards); /* guard removals on units outside the combat gathering list */
     ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
     ARRAY(botHoming_t, homing); /* units the AI gathers at its home, in the order they came into play */
+    ARRAY(botHoming_t, gatherers); /* workers the AI's own harvest passes sent to work, across ClearHarvestAI */
     botMode_t mode, pending_mode;
     uint32_t flags;
     int32_t replacement_count;
@@ -3576,6 +3577,7 @@ void G_BotReturnGuardPosts(player_t *);
 void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
+bool G_BotGatherer(edict_t *, edict_t *target);
 void G_BotMoveEnded(edict_t *);
 void G_BotIdleCast(edict_t *);
 void G_BotRemoveHome(edict_t *);
