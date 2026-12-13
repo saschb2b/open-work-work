@@ -79,6 +79,27 @@ the target's machine shows it in 1.29.2 (`G_TextReachesMachine`, `api_player.h`)
 `GetCameraField(...)` to `Player(0)` showed one line with Player 0's values; we showed one line per player, each with
 that player's values, and Element TD 3.0's per-player setup texts repeated. Test: `wc3_display_text_lanes.*`.
 
+### Game-cache stores and SyncStored*
+
+In 1.29.2 a `Store*` into a game cache made in one player's context reaches only that machine's cache, and
+`SyncStored*` then gives every machine the host's value. The server's one cache stands in for the host machine's, so
+`StoreInteger`, `StoreReal`, `StoreBoolean`, `StoreString` and `StoreUnit` in a player's context land only when that
+player's client is the server's own (`gi.ClientIsLocal`, the loopback client); a guest's store is left out, and
+`StoreString`/`StoreUnit` still answer true for it (`G_GameCacheStoreLands`, `api_misc.h`). `SyncStored*` and
+`TriggerSync*` stay no-ops. A store in the shared context lands as before. A dedicated server has no host machine,
+so there a store made in a player's context lands nowhere.
+
+This is the GetHost idiom many custom maps use: store `GetPlayerId(GetLocalPlayer()) + 1`, sync it, read it back,
+and every machine has the host's player. Troll And Elves 9.0 VN picks its map chooser that way. Retail named the host
+(Player 1), while ours named "Player 28": every lane's store landed and the last lane, `Player(27)`, won, so nobody
+could choose the map. Without a sync, retail machines read different values (a desync); ours answers the host's.
+The map asks 0.01 s in, before the host's client has spawned, so `gi.ClientIsLocal` answers from the client's
+connect on (`SV_ClientIsLocal`, `server/sv_send.c`); it used to ask only spawned clients, and then no lane was the
+host's. Tests: `wc3_gamecache_host_sync.*`, `server_client_local.*` (`test-server-net`).
+
+Ours has no arrow-key player events (`EVENT_PLAYER_ARROW_*`) yet (#865), so the host still cannot step through
+Troll And Elves' maps with the arrow keys.
+
 ## Saves
 
 The JASS snapshot (`jass_writesnapshot`, since `BZ_JASS_SNAPSHOT_VERSION` 12) writes a per-player value with the
