@@ -1,0 +1,98 @@
+/*
+ * hud_menu_gameplay.c — the in-game Options dialog's Gameplay page (Esc, Options), with the main menu's rows
+ * (docs/gameplay-and-sound-options.md#in-game-options).
+ *
+ * EscMenuOptionsPanel.fdf's GameplayPanel has the Game Speed slider, the two scroll sliders, Disable Mouse Scroll, four
+ * checkboxes (Enhanced Tooltips, Subgroup order, Formation toggle, Health Bars) and two read-only rows (Custom
+ * Keyboard Shortcuts, Difficulty). Each live control names the client cvar it edits and how (local_cvar_slider,
+ * local_cvar_checkbox, docs/architecture/client-windows.md), from the table both Options screens share
+ * (common/options_controls.h). Rows with nothing behind them are hidden, and the rows below take their places
+ * (UI_TakePlace). A window resolves an anchor only to a frame it wrote before, so what hangs below a copy is copied
+ * after it: Automatically Save Replays is a copy of Health Bars, Difficulty a copy of itself below that, and the
+ * client's popup rows (gameplay_rows) copies of Difficulty's label and the Shadows popup below it.
+ */
+#include "hud_local.h"
+#include "common/video_options.h"
+#include "common/options_controls.h"
+
+/* The control's action: the cvar it edits, with the values the client stores (docs/architecture/client-windows.md). */
+void UI_SetGameMenuOptionsControl(frameDef_t *frame, optionsControl_t const *row) {
+    if (!frame) {
+        fprintf(stderr, "WC3 menu: no control for the Options setting %s\n", row->cvar);
+        return;
+    }
+    if (row->kind == OPT_SPEED)
+        UI_SetOnClick(frame, UI_WINDOW_CVAR_SLIDER_PREFIX "%s 0:%g 1:%g", row->cvar, OPTIONS_SCROLL_SLOW, OPTIONS_SCROLL_FAST);
+    else
+        UI_SetOnClick(frame, UI_WINDOW_CVAR_CHECKBOX_PREFIX "%s%s", row->cvar, row->kind == OPT_UNCHECK ? " 1 0" : "");
+    UI_SetEnabled(frame, true);
+}
+
+/* A copy of `source` on the page, in `slot`'s place with its anchors on `from` moved to `to`. */
+static frameDef_t *EscGameplayCopy(EscMenuOptionsPanel_t *o, frameDef_t const *source, frameDef_t const *slot,
+                                   frameDef_t const *from, frameDef_t const *to) {
+    frameDef_t *copy = source ? UI_CloneFrameTree(source, o->GameplayPanel) : NULL;
+    if (!copy) {
+        fprintf(stderr, "WC3 menu: could not copy %s for the Gameplay page\n", source ? source->Name : "a frame");
+        return NULL;
+    }
+    UI_TakePlace(copy, slot, from, to);
+    return copy;
+}
+
+/* Health Bars in Enhanced Tooltips' place, Automatically Save Replays below it in Subgroup's, and Difficulty below
+ * that in Custom Keys' place: the copy then stands for Difficulty (o->DifficultyLabel) so the popup rows follow. */
+static void EscGameplayCheckBoxes(EscMenuOptionsPanel_t *o) {
+    frameDef_t *box, *text, *label, *value;
+    if (!o->TooltipsCheckBox || !o->SubgroupCheckBox || !o->HealthBarsCheckBox || !o->HealthBarsLabel ||
+        !o->CustomKeysLabel || !o->DifficultyLabel || !o->DifficultyValue) {
+        fprintf(stderr, "WC3 menu: GameplayPanel has no checkbox rows to place Automatically Save Replays among\n");
+        return;
+    }
+    UI_TakePlace(o->HealthBarsCheckBox, o->TooltipsCheckBox, NULL, NULL);
+    UI_SetGameMenuOptionsControl(o->HealthBarsCheckBox, &options_controls[OPTC_HEALTH_BARS]);
+    if (!(box = EscGameplayCopy(o, o->HealthBarsCheckBox, o->SubgroupCheckBox, o->TooltipsCheckBox, o->HealthBarsCheckBox)) ||
+        !(text = EscGameplayCopy(o, o->HealthBarsLabel, o->HealthBarsLabel, o->HealthBarsCheckBox, box)) ||
+        !(label = EscGameplayCopy(o, o->DifficultyLabel, o->CustomKeysLabel, o->HealthBarsCheckBox, box)) ||
+        !(value = EscGameplayCopy(o, o->DifficultyValue, o->DifficultyValue, o->DifficultyLabel, label)))
+        return;
+    UI_SetGameMenuOptionsControl(box, &options_controls[OPTC_AUTOSAVE_REPLAYS]);
+    UI_SetText(text, "%s", UI_GetString(options_controls[OPTC_AUTOSAVE_REPLAYS].label));
+    UI_SetHidden(o->DifficultyLabel, true), UI_SetHidden(o->DifficultyValue, true);
+    o->DifficultyLabel = label, o->DifficultyValue = value;
+}
+
+/* Gameplay page, once per load of the Esc FDF (UI_LoadHudMenu). gameplay_rows (HUD Layout, Player Colors), the
+ * client's popups, go below Difficulty: each a copy of DifficultyLabel and of EscOptionsShadowsMenu (race-themed art),
+ * made before UI_ConfigureGameMenuVideo places that popup, hanging one step below the row above it. */
+void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *o) {
+    frameDef_t *const dead[] = { /* nothing behind them yet (docs/gameplay-and-sound-options.md#removed-retail-rows) */
+        o->TooltipsCheckBox, o->TooltipsLabel, o->SubgroupCheckBox, o->SubgroupLabel, o->FormationToggleCheckBox,
+        o->FormationToggleLabel, o->CustomKeysLabel, o->CustomKeysValue,
+    };
+    frameDef_t *above;
+    UI_SetEnabled(o->GameSpeedSlider, false); /* the game's speed: a server setting, not a client cvar */
+    FOR_LOOP(i, sizeof(dead) / sizeof(*dead)) UI_SetHidden(dead[i], true);
+    UI_SetGameMenuOptionsControl(o->MouseScrollSlider, &options_controls[OPTC_MOUSE_SCROLL]);
+    UI_SetGameMenuOptionsControl(o->MouseScrollDisable, &options_controls[OPTC_EDGE_SCROLL]);
+    UI_SetGameMenuOptionsControl(o->KeyScrollSlider, &options_controls[OPTC_KEY_SCROLL]);
+    EscGameplayCheckBoxes(o);
+    hud.options_gameplay_rows = 0;
+    if (!o->GameplayPanel || !(above = o->DifficultyLabel) || !o->EscOptionsShadowsMenu) return;
+    FOR_LOOP(i, GAMEPLAY_ROW_COUNT) {
+        frameDef_t *label = UI_CloneFrameTree(o->DifficultyLabel, o->GameplayPanel);
+        frameDef_t *popup = UI_CloneFrameTree(o->EscOptionsShadowsMenu, o->GameplayPanel);
+        if (!label || !popup) {
+            fprintf(stderr, "WC3 menu: could not copy DifficultyLabel and EscOptionsShadowsMenu for %s\n", gameplay_rows[i].cvar);
+            return;
+        }
+        snprintf(label->Name, sizeof(label->Name), "EscOptionsGameplayRow%uLabel", (unsigned)i);
+        snprintf(popup->Name, sizeof(popup->Name), "EscOptionsGameplayRow%uMenu", (unsigned)i);
+        memset(&label->Points, 0, sizeof(label->Points));
+        memset(&popup->Points, 0, sizeof(popup->Points));
+        UI_SetPoint(label, FRAMEPOINT_TOPLEFT, above, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.015f);
+        UI_SetPoint(popup, FRAMEPOINT_LEFT, label, FRAMEPOINT_LEFT, 0.0785f, 0.0f);
+        UI_SetGameMenuOptionsRow(label, popup, &gameplay_rows[i]);
+        above = label, hud.options_gameplay_rows++;
+    }
+}

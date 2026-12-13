@@ -200,8 +200,8 @@ static void CL_WindowSetCvar(windowCvar_t const *binding, float value) {
 
     if (!binding) return;
     CL_WindowCvarRemember(binding->name);
-    if (binding->kind == WINDOW_CVAR_CHECKBOX)
-        snprintf(text, sizeof(text), "%u", value >= 0.5f ? 1u : 0u);
+    if (binding->kind == WINDOW_CVAR_CHECKBOX) /* unchecked is position 0, checked 1: "<cvar> 1 0" inverts */
+        snprintf(text, sizeof(text), "%g", (double)CL_WindowCvarValueAt(binding, value >= 0.5f ? 1.0f : 0.0f));
     else if (binding->kind == WINDOW_CVAR_POPUP)
         snprintf(text, sizeof(text), "%g", (double)CL_WindowCvarValueAt(binding, (float)(int)value));
     else
@@ -216,7 +216,9 @@ static void CL_WindowApplyCvarBindings(void) {
         windowCvar_t binding;
 
         if (!CL_WindowCvarBinding(frame, &binding)) continue;
-        if (binding.kind == WINDOW_CVAR_CHECKBOX)
+        if (binding.kind == WINDOW_CVAR_CHECKBOX && binding.count)
+            frame->value = CL_WindowCvarPosOf(&binding, Cvar_Value(binding.name, 0.0f)) >= 0.5f ? 1.0f : 0.0f;
+        else if (binding.kind == WINDOW_CVAR_CHECKBOX)
             frame->value = Cvar_Integer(binding.name, 0) != 0 ? 1.0f : 0.0f;
         else if (binding.kind == WINDOW_CVAR_SLIDER)
             frame->value = MIN(1.0f, MAX(0.0f, CL_WindowCvarPosOf(&binding, Cvar_Value(binding.name, 0.0f))));

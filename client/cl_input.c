@@ -2017,9 +2017,7 @@ static void CL_RegisterCameraControls(void) {
     Cmd_AddCommand("+camsouth", IN_CamSouthDown);
     Cmd_AddCommand("-camsouth", IN_CamSouthUp);
     Cmd_AddCommand("camera", CL_Camera_f);
-    Cvar_Get("cl_camera_edge_scroll", "0", CVAR_ARCHIVE);
-    Cvar_Get("cl_camera_scroll_speed", "0", CVAR_ARCHIVE);
-    Cvar_Get("cl_camera_mouse_scroll_speed", "1400", CVAR_ARCHIVE);
+    /* cl_camera_edge_scroll and the two scroll speeds are Options rows, registered with CVAR_UI by Cvar_Init */
     Cvar_Get("cl_camera_edge_margin", "6", CVAR_ARCHIVE);
     Cvar_Get("cl_camera_far_edge_margin", "2", CVAR_ARCHIVE);
     Cvar_Get("cl_camera_pan_plane", "0", 0);
@@ -2991,7 +2989,6 @@ void CL_InitInput(void) {
     Cvar_Get("cl_same_type_select", "0", 0);
     Cvar_Get("cl_group_focus", "1", 0);
     Cvar_Get("cl_hover_health_only", "1", 0);
-    Cvar_Get("cl_entity_overlay_default", "0", CVAR_ARCHIVE);
     Cmd_AddCommand("+entityoverlaya", IN_OverlayADown); Cmd_AddCommand("-entityoverlaya", IN_OverlayAUp);
     Cmd_AddCommand("+entityoverlayb", IN_OverlayBDown); Cmd_AddCommand("-entityoverlayb", IN_OverlayBUp);
     Cmd_AddCommand("+entityoverlayall", IN_OverlayAllDown); Cmd_AddCommand("-entityoverlayall", IN_OverlayAllUp);

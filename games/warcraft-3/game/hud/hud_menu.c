@@ -1,7 +1,6 @@
 /* hud_menu.c — Server-authored in-game pause menu using Blizzard's Esc FDF. */
 
 #include "hud_local.h"
-#include "common/video_options.h"
 #include <time.h>
 #include <stddef.h>
 
@@ -215,42 +214,6 @@ static bool MenuAnySaveExists(void) {
         if (MenuSaveNameSafe(name)) return true;
     }
     return false;
-}
-
-/* Gameplay page: gameplay_rows (HUD Layout, Player Colors), the client's live preferences, below Difficulty. Each row
- * is a copy of DifficultyLabel and of EscOptionsShadowsMenu (race-themed art), made before UI_ConfigureGameMenuVideo
- * places that popup, and hangs one step below the row above it as HUD Layout hangs below Difficulty. */
-void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *o) {
-    frameDef_t *const disabled[] = {
-        o->GameSpeedSlider,
-        o->MouseScrollSlider,
-        o->MouseScrollDisable,
-        o->KeyScrollSlider,
-        o->TooltipsCheckBox,
-        o->SubgroupCheckBox,
-        o->FormationToggleCheckBox,
-        o->HealthBarsCheckBox,
-    };
-    frameDef_t *above = o->DifficultyLabel;
-    FOR_LOOP(i, sizeof(disabled) / sizeof(*disabled)) UI_SetEnabled(disabled[i], false);
-    hud.options_gameplay_rows = 0;
-    if (!o->GameplayPanel || !above || !o->EscOptionsShadowsMenu) return;
-    FOR_LOOP(i, GAMEPLAY_ROW_COUNT) {
-        frameDef_t *label = UI_CloneFrameTree(o->DifficultyLabel, o->GameplayPanel);
-        frameDef_t *popup = UI_CloneFrameTree(o->EscOptionsShadowsMenu, o->GameplayPanel);
-        if (!label || !popup) {
-            fprintf(stderr, "WC3 menu: could not copy DifficultyLabel and EscOptionsShadowsMenu for %s\n", gameplay_rows[i].cvar);
-            return;
-        }
-        snprintf(label->Name, sizeof(label->Name), "EscOptionsGameplayRow%uLabel", (unsigned)i);
-        snprintf(popup->Name, sizeof(popup->Name), "EscOptionsGameplayRow%uMenu", (unsigned)i);
-        memset(&label->Points, 0, sizeof(label->Points));
-        memset(&popup->Points, 0, sizeof(popup->Points));
-        UI_SetPoint(label, FRAMEPOINT_TOPLEFT, above, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.015f);
-        UI_SetPoint(popup, FRAMEPOINT_LEFT, label, FRAMEPOINT_LEFT, 0.0785f, 0.0f);
-        UI_SetGameMenuOptionsRow(label, popup, &gameplay_rows[i]);
-        above = label, hud.options_gameplay_rows++;
-    }
 }
 
 static void MenuConfigureMainSaveLoad(void) {
@@ -570,6 +533,7 @@ static void MenuSelectOptionsPanel(menuOptionsPanel_t panel) {
             ? hud.options.OptionsPanel->Height
             : (hud.menu.MainPanel ? hud.menu.MainPanel->Height : 0.384f);
         if (panel == MENU_OPTIONS_GAMEPLAY) height += HUD_OPTIONS_GAMEPLAY_ROW_HEIGHT * hud.options_gameplay_rows;
+        if (panel == MENU_OPTIONS_SOUND) height += hud.options_sound_grow;
         UI_SetSize(hud.menu.EscMenuMainPanel, width, height);
         UI_SetSize(hud.menu.EscMenuBackdrop, width, height);
     }
