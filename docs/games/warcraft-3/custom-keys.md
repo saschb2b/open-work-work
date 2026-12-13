@@ -7,9 +7,8 @@ keeps it for the player; tests: `games/warcraft-3/game/tests/t_custom_keys.c` an
 (`tools/oww.py test wc3-engine 'wc3_custom_keys*'`), `client_user_text.*` (wc3-engine) and `server_user_text.*`
 (server-net).
 
-The test's storage stub maps the game's normal `CustomKeyBindings/CustomKeys.txt` lookup to
-`Test_TempPath("t_custom_keys.txt")`. Setup, read and teardown use the same process-private path, so parallel
-Reign of Chaos and Frozen Throne shards cannot delete each other's fixture.
+`t_custom_keys.c` hands the file's text to the game through `ClientUserText`, as a client does before begin
+(`CK_Send`), so it writes no file and the parallel Reign of Chaos and Frozen Throne shards share nothing.
 
 ## The file
 

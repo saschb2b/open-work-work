@@ -28,9 +28,12 @@
 #define MAX_FONT_FALLBACKS 8 // fonts; a game names one per script family it draws (Hangul, Han, kana), well under 8
 #define FIRST_FALLBACK_CODE 0x80 // code point; ASCII always draws from the text's own font, even where it lacks one
 
+/* One baked page of 256 code points. ink holds each glyph's glyf box, xMin and xMax, in the page's baked pixels (both 0
+ * for a glyph without an outline), which R_RunAdvance rounds out to whole screen pixels. */
 typedef struct {
     texture_t *image;
     stbtt_bakedchar glyphs[MAX_GLYPHSET];
+    float ink[MAX_GLYPHSET][2];
 } glyphSet_t;
 
 /* One font file at one size. Every size of a file shares the first size's file data (borrowed), so a 6 MB CJK
@@ -57,6 +60,7 @@ typedef struct {
     font_t *fb[MAX_FONT_FALLBACKS];
     uint32_t count;
     font_t *pick;
+    float pixels; // screen pixels per baked glyph pixel, 0 with no screen yet (the font tests): what steps round to
 } textRun_t;
 
 static font_t *r_fonts;
@@ -117,8 +121,8 @@ retry:
     }
 
     /* Lift glyphs onto the baseline and step each by its ink box. 1.29.2 sets a glyph by its glyf box, xMin to xMax,
-     * drawn from the pen, not by its advance; only a glyph without an outline, a space, steps by its advance
-     * (#905, #953; docs/text-glyph-spacing.md). Every glyph stepped by its advance here, so FRIZQT text ran 5-10 %
+     * drawn from the pen, not by its advance; only a glyph without an outline, a space, steps by its advance; both
+     * in whole screen pixels (R_RunAdvance; #905, #953; docs/text-glyph-spacing.md). Every glyph stepped by its advance here, so FRIZQT text ran 5-10 %
      * wider than 1.29.2's and each digit took a 640-unit cell where '1' has 282 units of ink. */
     float const scale = stbtt_ScaleForPixelHeight(&font->stbfont, px_height);
     for (int i = 0; i < 256; i++) {
@@ -127,9 +131,7 @@ retry:
         g->yoff += font->ascent;
         stbtt_GetGlyphBox(&font->stbfont, stbtt_FindGlyphIndex(&font->stbfont, idx * 256 + i), &x0, NULL, &x1, NULL);
         if (x1 > x0)
-            g->xoff -= x0 * scale, g->xadvance = (x1 - x0) * scale;
-        else
-            g->xadvance = floor(g->xadvance);
+            g->xoff -= x0 * scale, g->xadvance = (x1 - x0) * scale, set->ink[i][0] = x0 * scale, set->ink[i][1] = x1 * scale;
     }
     if (idx == 0) {
         /* make tab and newline glyphs invisible */
@@ -281,7 +283,9 @@ static void R_LoadRunFallbacks(textRun_t *run) {
 
 /* text's fonts: font, and only when text has a glyph font lacks, the fallbacks and the one that has most of them. */
 static textRun_t R_TextRun(font_t *font, cstring_t text) {
+    rect_t const scene = R_UISceneRect();
     textRun_t run = { .font = font };
+    if (scene.w > 0.0f) run.pixels = tr.drawableSize.width / scene.w / (FONT_SCALE * UI_FONT_COORD_SCALE);
     uint32_t hits[MAX_FONT_FALLBACKS] = { 0 }, best = 0;
     bool loaded = false;
     for (cstring_t p = text; p && *p;) {
@@ -316,15 +320,22 @@ static stbtt_bakedchar *R_RunGlyph(textRun_t const *run, unsigned cp, glyphSet_t
     return &(*set)->glyphs[cp & 0xff];
 }
 
-/* The pen's step past cp when next follows it: cp's ink box (R_LoadGlyphSet), moved by the font's kern for the pair
- * where both glyphs come from it, as 1.29.2 kerns FRIZQT's "11" and "AV". A colour code or line break between two
- * glyphs ends the pair. */
+/* The pen's step past cp when next follows it: cp's ink box (R_LoadGlyphSet) rounded out to whole screen pixels,
+ * ceil(xMax) - floor(xMin), the width of its bitmap on screen, as 1.29.2 steps a glyph, or the advance of a glyph
+ * without an outline floored to them (a size 20 space: 8.57 px, 8 there); moved by the font's kern for the pair where
+ * both glyphs come from it, as 1.29.2 kerns FRIZQT's "11" and "AV". A colour code or line break between two glyphs
+ * ends the pair. With no screen yet the ink box is not rounded and an advance floors to whole baked pixels. */
 static float R_RunAdvance(textRun_t const *run, unsigned cp, cstring_t next) {
     glyphSet_t *set;
     font_t *from;
     unsigned nc;
     int kern;
     float step = R_RunGlyph(run, cp, &set, &from)->xadvance;
+    float const px = run->pixels > 0.0f ? run->pixels : 1.0f, *ink = set->ink[cp & 0xff];
+    if (ink[1] <= ink[0])
+        step = floorf(step * px) / px;
+    else if (run->pixels > 0.0f)
+        step = (ceilf(ink[1] * px) - floorf(ink[0] * px)) / px;
     if (*next && *next != '|' && (utf8_to_codepoint(next, &nc), R_GlyphFont(run, nc) == from) &&
         (kern = stbtt_GetCodepointKernAdvance(&from->stbfont, (int)cp, (int)nc)))
         step += kern * stbtt_ScaleForMappingEmToPixels(&from->stbfont, from->size);

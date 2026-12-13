@@ -54,7 +54,9 @@ Warcraft III assets and game data, plus the repository's own checks.
     [retail measurement](../docs/retail-measurement.md)). `tests/test_oww_retail.py`. `--clicks NAME` clicks what
     the map asks for in its PreloadGenEnd file NAME (`oww_clicks.py`). `tests/test_oww_clicks.py`.
     `retail [MAP] --lan --driver CMD`: a host and a guest instance on one LAN, each in a network namespace of its own
-    ([two instances](../docs/retail-measurement.md#two-instances-on-one-lan)).
+    ([two instances](../docs/retail-measurement.md#two-instances-on-one-lan)). `--video FILE` and `--audio FILE`
+    record the screen (ffmpeg) and the game's sound (a PipeWire sink of the run's own)
+    ([recording](../docs/retail-measurement.md#recording-the-screen-and-the-sound)).
 - `oww_editor.py`: cross-platform client for the map editor's live AI bridge (`session.json`, `request.cmd` ->
   `response.json`), used by `oww.py editor` and `oww_mcp.py`. `tests/test_oww_editor.py`.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
