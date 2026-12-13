@@ -968,7 +968,7 @@ void SCR_LayoutSimpleButton(uiFrame_t const *frame, rect_t const *screen) {
         .textWidth = screen->w));
 }
 
-void SCR_LayoutDrawBackdrop2(uiFrame_t const *frame, rect_t const *screen, uiBackdrop_t const *bd) {
+static void SCR_LayoutDrawBackdrop2(color32_t tint, rect_t const *screen, uiBackdrop_t const *bd) {
     texture_t const *background, *edge;
     if (!bd || !screen || screen->w <= 0 || screen->h <= 0) return;
     background = SCR_LayoutPic(bd->Background);
@@ -977,10 +977,10 @@ void SCR_LayoutDrawBackdrop2(uiFrame_t const *frame, rect_t const *screen, uiBac
     re.DrawBackdrop(&MAKE(drawBackdrop_t,
         .screen        = *screen,
         .bg.texture    = background,
-        .bg.color      = frame->color,
+        .bg.color      = tint,
         .backgroundSize = bd->BackgroundSize,
         .edge.texture  = edge,
-        .edge.color    = frame->color,
+        .edge.color    = tint,
         .corner.flags  = bd->CornerFlags,
         .corner.size   = bd->CornerSize,
         .insets.right  = bd->BackgroundInsets[0],
@@ -993,7 +993,7 @@ void SCR_LayoutDrawBackdrop2(uiFrame_t const *frame, rect_t const *screen, uiBac
 }
 
 void SCR_LayoutDrawBackdrop(uiFrame_t const *frame, rect_t const *screen) {
-    SCR_LayoutDrawBackdrop2(frame, screen, frame->buffer.data);
+    SCR_LayoutDrawBackdrop2(frame->color, screen, frame->buffer.data);
 }
 
 static bool SCR_LayoutBackdropHasArt(uiBackdrop_t const *bd) {
@@ -1002,7 +1002,7 @@ static bool SCR_LayoutBackdropHasArt(uiBackdrop_t const *bd) {
 
 static void SCR_LayoutDrawBackdropPart(uiFrame_t const *frame, rect_t const *screen, uiBackdrop_t const *bd) {
     if (SCR_LayoutBackdropHasArt(bd) && screen->w > 0 && screen->h > 0)
-        SCR_LayoutDrawBackdrop2(frame, screen, bd);
+        SCR_LayoutDrawBackdrop2(frame->color, screen, bd);
 }
 
 /* Sliders with compact cropped textures skip backdrop drawing; FDF scrollbars keep it. */
@@ -1241,7 +1241,7 @@ static void SCR_LayoutCheckBox(uiFrame_t const *frame, rect_t const *screen) {
         ? (pushed ? &cb->pushed : &cb->normal)
         : (pushed ? &cb->disabledPushed : &cb->disabled);
 
-    SCR_LayoutDrawBackdrop2(frame, screen, bd);
+    SCR_LayoutDrawBackdrop2(frame->color, screen, bd);
     if (frame->value >= 0.5f)
         SCR_LayoutDrawHighlightData(enabled ? &cb->checked : &cb->disabledChecked, screen);
     if (enabled && SCR_LayoutFrameIsHovered(frame))
@@ -1255,7 +1255,7 @@ void SCR_LayoutGlueTextButton(uiFrame_t const *frame, rect_t const *screen) {
     uiBackdrop_t const *bd = enabled
         ? (pushed ? &gb->pushed : &gb->normal)
         : (pushed ? &gb->disabledPushed : &gb->disabled);
-    SCR_LayoutDrawBackdrop2(frame, screen, bd);
+    SCR_LayoutDrawBackdrop2(frame->color, screen, bd);
 }
 
 static void SCR_LayoutDrawGlueTextButtonHighlight(uiFrame_t const *frame) {
@@ -1646,7 +1646,7 @@ void SCR_LayoutDrawNameTag(uiFrame_t const *frame, rect_t const *screen) {
     rect_t text = { screen->x + tag->padding_x, screen->y + tag->padding_y,
                   screen->w - tag->padding_x * 2, screen->h - tag->padding_y * 2 };
     drawText_t dt = SCR_GetDrawText(frame, text.w, SCR_GetStringValue(frame), &tag->text);
-    SCR_LayoutDrawBackdrop2(frame, screen, &tag->background);
+    SCR_LayoutDrawBackdrop2(frame->color, screen, &tag->background);
     dt.rect = text; dt.flags |= DRAW_WORD_WRAP; re.DrawText(&dt);
 }
 
@@ -1726,7 +1726,8 @@ void SCR_LayoutDrawEditBox(uiFrame_t const *frame, rect_t const *screen) {
     rect_t text_rect;
 
     if (!edit || frame->buffer.size < sizeof(*edit)) return;
-    SCR_LayoutDrawBackdrop2(frame, screen, &edit->background);
+    /* The edit's colour is its selection highlight. An unset highlight made the entire box transparent. */
+    SCR_LayoutDrawBackdrop2(COLOR32_WHITE, screen, &edit->background);
 
     FOR_LOOP(i, SCR_NumFrames()) {
         uiFrame_t const *child = SCR_Frame(i);
@@ -1818,7 +1819,7 @@ void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen) {
     uint32_t scrollOffset = 0;
     char items[MAX_LISTBOX_TEXT];
 
-    SCR_LayoutDrawBackdrop2(frame, screen, &lb->background);
+    SCR_LayoutDrawBackdrop2(frame->color, screen, &lb->background);
 
     uiFrame_t const *scrollbar = NULL;
     FOR_LOOP(i, SCR_NumFrames()) {
