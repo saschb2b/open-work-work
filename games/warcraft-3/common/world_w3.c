@@ -244,15 +244,10 @@ bool CL_GameBuildCursorBlocked(vec3_t const *origin) {
 }
 
 void CL_GameModifyBuildPathing(vec2_t const *point, uint8_t *flags) {
-    uint32_t x, y;
-
     if (!point || !flags || !cl.terrain_mask.cells) return;
-    if (!TerrainMask_CellForPoint(cl.terrain_mask.origin, cl.terrain_mask.cell_size, cl.terrain_mask.width, cl.terrain_mask.height, point, &x, &y)) {
-        *flags &= ~WC3_PATH_BLIGHTED;
-        return;
-    }
-    if (cl.terrain_mask.cells[x + y * cl.terrain_mask.width]) *flags |= WC3_PATH_BLIGHTED;
-    else *flags &= ~WC3_PATH_BLIGHTED;
+    /* Fix (#932): the four corners of the point's tile, as the server's IsPointBlighted reads; the cell under the
+     * point gave a blighted corner one tile's worth instead of the four round it. */
+    *flags = WC3_IsBlightedAt(&cl.terrain_mask, point) ? *flags | WC3_PATH_BLIGHTED : *flags & ~WC3_PATH_BLIGHTED;
 }
 
 /* The cursor renderer asks the active game to interpret its authored placement
