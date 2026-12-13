@@ -254,6 +254,14 @@ void UI_WriteTimerDialogs(edict_t *ent);
 float UI_TimerDialogLeaderboardOffset(uint32_t client_num);
 float UI_BoardsBelowTimerOffset(gameClient_t const *client);
 bool UI_TimerDialogsOnTop(edict_t *ent, bool from_dialogs);
+/* The four 0.085-wide upper buttons end at x=0.342.  The resource bar starts
+ * at x=0.46171875, leaving the retail clock/mouse-listener strip between them. */
+#define TIME_OF_DAY_HOVER_X 0.342f // FDF units; the clock strip's left edge, the clock's listener and the game timer
+#define TIME_OF_DAY_HOVER_Y 0.0f // FDF units down from the top; the strip starts at the screen's top
+#define TIME_OF_DAY_HOVER_W 0.11971875f // FDF units; up to the resource bar's 0.46171875
+#define TIME_OF_DAY_HOVER_H 0.060f // FDF units; the clock dial's height; the game timer hangs below it
+/* hud_game_timer.c: the optional elapsed-game timer under the clock (issue #564), after the clock's frames */
+void UI_WriteGameTimer(gameClient_t const *client, uint32_t parent);
 void UI_LoadHudLeaderboards(void);
 void UI_WriteLeaderboard(edict_t *ent);
 void UI_LoadHudCorner(void);

@@ -1,0 +1,86 @@
+/* cl_userinfo.c — the player's own preferences the game is told (CVAR_USERINFO, as Quake 2's userinfo cvars): each goes
+ * to the server as "userinfo <name> <value>" before begin and again whenever it changes in a game, so what the game
+ * authors can follow a choice of the player's own (Warcraft III: the elapsed-game timer, cl_game_timer, issue #564).
+ * The client names none of them: the flag on the cvar decides what is sent, the game what each means. */
+#include "client.h"
+
+#define CL_USERINFO_MAX 8 // cvars; CVAR_USERINFO preferences whose last sent value is kept (one is registered)
+
+static struct {
+    char name[64], value[64];
+} cl_userinfo[CL_USERINFO_MAX]; /* each preference's value as last sent */
+static uint32_t cl_userinfo_count;
+
+/* One cvar: its line goes out when it has the flag and its value is not the one last sent. Runs under cvar_lock. */
+static void CL_UserinfoVisit(cstring_t name, void *unused) {
+    static bool full_said;
+    cstring_t value;
+    uint32_t i = 0;
+
+    (void)unused;
+    if (!(Cvar_Flags(name) & CVAR_USERINFO)) return;
+    value = Cvar_String(name, "");
+    while (i < cl_userinfo_count && strcmp(cl_userinfo[i].name, name)) i++;
+    if (i == CL_USERINFO_MAX || strlen(name) >= sizeof(cl_userinfo[i].name)) {
+        if (!full_said) fprintf(stderr, "CL_SendUserinfo: %s is not sent; raise CL_USERINFO_MAX\n", name);
+        full_said = true;
+        return;
+    }
+    if (i < cl_userinfo_count && !strcmp(cl_userinfo[i].value, value)) return;
+    if (i == cl_userinfo_count) strlcpy(cl_userinfo[cl_userinfo_count++].name, name, sizeof(cl_userinfo[i].name));
+    strlcpy(cl_userinfo[i].value, value, sizeof(cl_userinfo[i].value));
+    MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
+    SZ_Printf(&cls.netchan.message, "userinfo %s \"%s\"", name, cl_userinfo[i].value);
+}
+
+/* Before begin every preference goes, since a new map, a loaded game or another server knows none; in a game, each
+ * frame, only one that changed (the Options rows edit them live). */
+void CL_SendUserinfo(bool begin) {
+    if (begin) cl_userinfo_count = 0;
+    else if (cls.state != ca_active) return;
+    Cvar_ForEachVariable(CL_UserinfoVisit, NULL);
+}
+
+#ifdef BZ_TESTS
+#include "test.h"
+
+/* The line for cl_game_timer in msg, from its start; NULL when none went. */
+static char const *cl_userinfo_line(sizeBuf_t const *msg) {
+    FOR_LOOP(i, msg->cursize) {
+        if (msg->data[i] != clc_stringcmd) continue;
+        if (!strncmp((char const *)msg->data + i + 1, "userinfo cl_game_timer ", 23)) return (char const *)msg->data + i + 1;
+    }
+    return NULL;
+}
+
+/* Begin sends the preference whatever its value; in a game only a change goes, once, and nothing while not active. */
+TEST(client_userinfo, preferences_go_before_begin_and_on_change) {
+    static uint8_t data[512];
+    sizeBuf_t const kept = cls.netchan.message;
+    connstate_t const state = cls.state;
+    char saved[16];
+
+    T_ASSERT(Cvar_Flags("cl_game_timer") & CVAR_USERINFO);
+    strlcpy(saved, Cvar_String("cl_game_timer", "0"), sizeof(saved));
+    Cvar_Set("cl_game_timer", "0");
+    SZ_Init(&cls.netchan.message, data, sizeof(data));
+    CL_SendUserinfo(true);
+    T_STREQ(cl_userinfo_line(&cls.netchan.message), "userinfo cl_game_timer \"0\"");
+    SZ_Clear(&cls.netchan.message);
+    cls.state = ca_active;
+    CL_SendUserinfo(false);
+    T_NULL(cl_userinfo_line(&cls.netchan.message));
+    Cvar_Set("cl_game_timer", "1");
+    CL_SendUserinfo(false);
+    T_STREQ(cl_userinfo_line(&cls.netchan.message), "userinfo cl_game_timer \"1\"");
+    SZ_Clear(&cls.netchan.message);
+    CL_SendUserinfo(false);
+    T_NULL(cl_userinfo_line(&cls.netchan.message));
+    cls.state = ca_connected;
+    Cvar_Set("cl_game_timer", "0");
+    CL_SendUserinfo(false);
+    T_EQ(cls.netchan.message.cursize, 0u);
+    Cvar_Set("cl_game_timer", saved);
+    cls.netchan.message = kept, cls.state = state;
+}
+#endif
