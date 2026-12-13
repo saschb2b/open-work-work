@@ -231,7 +231,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 
-- [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [hero cost](player-ai-hero-cost.md) and [campaign natives](player-ai-campaign-natives.md).
+- [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [hero cost](player-ai-hero-cost.md), [campaign natives](player-ai-campaign-natives.md) and [a computer's units walking to its town](player-ai-unit-homing.md).
 - [Spell cast phases](spell-cast-phases.md): the turn, cast point and backswing of every cast as 1.29.2 has them, and which spells are instant.
 - [Shockwave](shockwave.md): the travelling wave as measured in 1.29.2, its reach on each tick and how the cap splits.
 - [Raise Dead's corpse search](raise-dead.md): how far Raise Dead looks for its corpse, measured in 1.29.2.
