@@ -614,6 +614,29 @@ static uint32_t G_LocalMapPlayerNumber(mapInfo_t const *mapinfo) {
     return 0;
 }
 
+static bool G_MeleeTestMap(mapInfo_t const *info) {
+    return (info->flags & melee_map) && !(info->flags & fixed_player_setting_for_custom_forces);
+}
+
+/* With no lobby, -loadfile takes the first User slot. On an adjustable melee map it seats one Normal
+ * opponent in the first remaining playable slot. Fixed settings keep authored computers and leave the
+ * other users empty, as on Element TD. Loading and spawning both need this roster. */
+void G_ResolveMapPlayers(mapInfo_t *info) {
+    gi.ApplyLobbySettings(info);
+    FOR_LOOP(i, MAX_PLAYERS) if (info->players[i].lobbyResolved) return;
+    uint32_t const local = G_LocalMapPlayerNumber(info);
+    if (info->players[local].playerType != kPlayerTypeHuman) return;
+    bool const melee = G_MeleeTestMap(info);
+    bool opponent = melee;
+    FOR_LOOP(i, MAX_PLAYERS) {
+        mapPlayer_t *player = info->players + i;
+        if (i == local || !player->used) continue;
+        if (player->playerType != kPlayerTypeHuman && !(melee && player->playerType == kPlayerTypeComputer)) continue;
+        player->playerType = opponent ? kPlayerTypeComputer : kPlayerTypeNone;
+        opponent = false;
+    }
+}
+
 static uint32_t G_ClientSlotMapPlayerNumber(mapInfo_t const *mapinfo, uint32_t slot, uint32_t local_player) {
     uint32_t count = 1;
 
@@ -925,12 +948,17 @@ void G_RunMapConfig(void) {
     /* config() controllers are the slot defaults offered to the lobby. A slot
      * the lobby resolved for this load keeps the lobby's choice, so a lobby
      * Computer slot stays MAP_CONTROL_COMPUTER and MeleeStartingAI can start
-     * its AI. Slots without a lobby assignment (direct launches, campaign
-     * maps, neutral players the lobby does not offer) keep config()'s value. */
+     * its AI. Test Map's melee opponent also replaces a User default (#1123). */
     FOR_LOOP(i, MAX_PLAYERS) {
         gameClient_t *client = game.clients + i;
-        if (client->mapplayer && client->mapplayer->lobbyResolved)
-            client->jass.controller = G_MapControl(client->mapplayer);
+        mapPlayer_t const *player = client->mapplayer;
+        if (!player) continue;
+        if (player->lobbyResolved) client->jass.controller = G_MapControl(player);
+        else if (player->playerType == kPlayerTypeComputer && G_MeleeTestMap(level.mapinfo)) {
+            client->jass.controller = G_MapControl(player);
+            client->ps.team = 1;
+            G_PlayerSlotName(client, player, UI_GetString("COMPUTER_NORMAL"));
+        }
     }
     G_GameOptionsAfterConfig();
 }

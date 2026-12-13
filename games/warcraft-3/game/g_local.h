@@ -3745,6 +3745,7 @@ void G_BindEntityRuntime(edict_t *);
 void G_FillMapPlacedUnitMana(edict_t *);
 void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield);
 void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernum);
+void G_ResolveMapPlayers(mapInfo_t *info);
 void G_RunMapConfig(void);
 uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum);
 #ifdef BZ_TESTS

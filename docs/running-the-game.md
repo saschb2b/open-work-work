@@ -55,10 +55,16 @@ running. Set `+set com_exit_with_parent 0` only for a run meant to outlive its s
 
 - **Fast-forward bounded simulations explicitly.** `com_frame_limit` counts main-loop iterations, not 10 Hz server ticks. For AI and other long simulation diagnostics, pass `-com_fast_forward` (or `+set com_fast_forward 1`) together with `+com_frame_limit N`; each loop then advances one fixed `FRAMETIME` (100 ms) server tick without wall-clock pacing. Example: `build/bin/openwarcraft3 -data 'data/Warcraft III' -roc -com_fast_forward +map 'Maps/(2)Rivercross.w3m' +com_frame_limit 10000`. Do not use fast-forward for rendering, input, networking, or frame-pacing validation.
 - **SDL display modes are opt-in diagnostics.** Pass `-vid_modes` (or `+set vid_modes 1`) to log the available SDL display modes during renderer startup; normal startup omits the list. It is not saved automatically. Plural `vid_modes` controls logging; singular `vid_mode` selects resolution. See [video modes](build-and-renderer-platforms.md#video-modes).
-- **`map` starts a single-player game with no lobby**, as 1.29.2's `-loadfile` (World Editor's Test Map) does: you
-  take the map's first User slot, its other User slots stay empty (`GetPlayerSlotState` says EMPTY), and its Computer
-  slots play with their AI. The editor's test-play starts maps this way. For computers in User slots, or a LAN game,
-  set up a lobby first (`lobby_start_local`, `lobby_slot`; [X Hero Siege](games/warcraft-3/hero-siege.md#driving-a-run)).
+- **`map` starts a single-player game with no lobby.** The editor's test-play starts maps this way too.
+  You take the first User slot. A melee map with adjustable player settings seats one Normal computer opposite
+  you. Maps with fixed settings keep their authored computers and leave the other User slots empty.
+  For a different roster or LAN play, set up a lobby first (`lobby_start_local`, `lobby_slot`,
+  [X Hero Siege](games/warcraft-3/hero-siege.md#driving-a-run)).
+  In a 1.29.2 `-loadfile` Lost Temple probe, logging slot state, controller, difficulty, name and team before
+  any melee triggers ran showed WorldEdit on team 0 and Computer (Normal) on team 1. Players 2 and 3 were empty.
+  Setting the W3I fixed player settings bit left only WorldEdit. The controller set by `config()` is a default,
+  so the Test Map opponent must keep its computer controller through that call for `MeleeStartingAI` in `main()`.
+  [#1139](https://github.com/saschb2b/open-work-work/issues/1139) tracks non-melee maps with adjustable settings.
 - The `+` prefix (e.g. `+map`, `+menu_main`) is for **command-line arguments only**. It tells `Cbuf_AddLateCommands` to strip the `+` and queue the command for startup execution.
 - **A command line holds at most 1024 arguments** (`MAX_NUM_ARGVS`): about 250 `+screenshot N +wait N` steps. A longer line is refused with `too many arguments` and exit status 1; put a longer tour into a config file and run it with `+exec <file>` ([runtime](architecture/runtime.md#command-line-arguments)).
 - In code, use the bare command name when calling `Cbuf_AddText` or `mi.Cmd_ExecuteText`: `"map ..."` not `"+map ..."`.
