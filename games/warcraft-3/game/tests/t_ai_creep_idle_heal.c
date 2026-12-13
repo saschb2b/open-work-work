@@ -16,7 +16,7 @@
 #define IH_MANA 500.0f // mana; every unit's pool
 #define IH_LIFE 1000.0f // hit points; every unit's maximum
 #define IH_LIGHT_COST 67.0f // mana; the fixture's Holy Light, not the stock 65
-#define IH_REGEN 10.0f // hit points; more than a fixture unit's own regeneration over IH_QUIET
+#define IH_REGEN 10.0f // hit points or mana; more than a fixture unit's own regeneration over IH_QUIET
 #define IH_QUIET 120 // frames; the probes' 12 s scenes
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -109,14 +109,13 @@ TEST(wc3_ai_creep_idle_heal, shadow_hunter_sends_no_wave_out_of_a_fight) {
     ih_end(w);
 }
 
-/* A creep Paladin beside a camp mate at 40% lights it. Retail's lit it once, to 50%, and not again in the 6 s left
- * after the cooldown; the engine may light it again (#946). */
+/* A creep Paladin beside a camp mate at 40% lights it, once: its Holy Light waits for its full mana (#946). */
 TEST(wc3_ai_creep_idle_heal, paladin_lights_a_wounded_camp_mate) {
     ihWorld_t w = ih_begin();
     edict_t *mate, *paladin = ih_camp(IH('H', 'p', 'a', 'l'), IH_LIGHT, 0.4f, &mate);
     ih_run(IH_QUIET);
-    T_ASSERT(paladin->mana.value < IH_MANA - IH_LIGHT_COST + 0.5f);
-    T_ASSERT(mate->health.value > IH_LIFE * 0.4f + 200.0f);
+    T_FEQ(paladin->mana.value, IH_MANA - IH_LIGHT_COST, IH_REGEN);
+    T_FEQ(mate->health.value, IH_LIFE * 0.4f + 210.0f, IH_REGEN);
     ih_end(w);
 }
 
