@@ -10,6 +10,7 @@
 #include "../menu_screen.h"
 #include "options_local.h"
 #include "common/sound_options.h"
+#include "common/options_controls.h"
 
 #define SOUND_COPY "SoundRows" // frame-name prefix; the Sound page's copies of the Video rows are SoundRows<name>
 #define SOUND_ROWS (1 + OPT_SLOTS) // rows; Display's row and the seven popup rows below it
@@ -84,8 +85,8 @@ static bool OptionsSound_Build(OptionsMenu_t const *m) {
     }
     OptionsSound_Place(m, panel);
     FOR_LOOP(r, SOUND_VOLUME_COUNT) sound_page.slider[r] = OptionsSound_Slider(m, panel, r);
-    UI_SetText(m->EnviroLabel, "Mono Audio");
-    UI_SetText(m->PositionalLabel, "Sound in Background");
+    UI_SetText(m->EnviroLabel, options_controls[OPTC_MONO].label);
+    UI_SetText(m->PositionalLabel, options_controls[OPTC_BACKGROUND].label);
     return true;
 }
 

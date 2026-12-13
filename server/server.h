@@ -217,6 +217,7 @@ cstring_t SV_UserinfoValue(cstring_t userinfo, cstring_t key, string_t out, uint
 void SV_UserinfoName(cstring_t userinfo, string_t out, uint32_t out_size);
 void SV_LobbyRemoveClient(uint32_t clientnum);
 bool SV_LobbyAssignClient(uint32_t clientnum, bool host);
+bool SV_LobbyAssignClientToSlot(uint32_t clientnum, uint32_t slotnum);
 void SV_ApplyLobbySettings(mapInfo_t *info);
 void SV_LobbyBroadcastSetup(void);
 void SV_LobbyWriteSetup(client_t *cl);
@@ -229,6 +230,7 @@ bool SV_LobbyCountdownAllows(lobbySlot_t const *old, lobbySlot_t const *config);
 /* Each player's own slot (sv_lobby_picks.c): what the host's game leaves open, a guest's lobby_pick. */
 void SV_LobbySetPicks(uint32_t teams, uint32_t const *picks, uint32_t count);
 bool SV_LobbyPick(uint32_t clientnum, lobbySlot_t const *pick);
+uint32_t SV_LobbyFreeColor(uint32_t slotnum);
 void SV_LobbyPicks_f(void);
 void SV_LobbyPickClient_f(client_t *cl, int argc, cstring_t *argv);
 void SV_BuildClientFrame(client_t *client);

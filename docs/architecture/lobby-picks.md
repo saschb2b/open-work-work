@@ -35,8 +35,9 @@ The host's lobby screen works out, per slot, what that slot's own player may cha
 lobby_picks <teams> <picks of slot 0> <picks of slot 1> ...
 ```
 
-Each `picks` is a `LOBBY_PICK_*` mask (`common/shared.h`): race `0x1`, team `0x2`, colour `0x4`, handicap `0x8`. A
-free map gives every bit. Fixed Player Settings leaves the handicap, and the race where the W3I player has the race
+Each `picks` is a `LOBBY_PICK_*` mask (`common/shared.h`): race `0x1`, team `0x2`, colour `0x4`, handicap `0x8`,
+observe `0x10` ([observers](../games/warcraft-3/observers.md)), seat `0x20` ([moving between forces](#moving-between-forces-protocol-50)). A
+free map gives the first four. Fixed Player Settings leaves the handicap, and the race where the W3I player has the race
 selectable flag (the same rule `w3_jassgen.c` follows). The lobby's Random Races ([lobby options](../games/warcraft-3/lobby-options.md))
 takes the race away from everyone. Custom forces keep the team, which the force decides.
 
@@ -67,8 +68,36 @@ a guest's screen enables the same popups the server will accept.
 - `tools/lan_pair.py --guest native` has the first guest pick Orc, then the next team, on its own slot and checks
   that the host's lobby shows each (`client lobby slot N: ... race=orc team=...` in the host's log).
 
-## Not yet
+## A new player's colour and team
 
-- Retail's team popup under custom forces lists the forces and moves the player to an open slot of the one picked;
-  here that button stays disabled.
-- A joining guest keeps the colour and team the host's slot had; retail gives it the next free colour and team.
+Retail (Adrenaline, the #572 run): the host on red, a joining guest got blue and Team 2; after the guest moved to teal,
+a computer added in the fourth slot got the freed blue and Team 4. So a new player takes the first colour no playing
+slot shows, and the team of the slot it takes (Team 2 and Team 4 are those slots' own; a "next free team" would have
+given the computer Team 2).
+
+Here an open slot shows a colour another player may have taken meanwhile (the host may pick it: an open slot holds
+none). When a client takes an open slot, `SV_LobbyAssignClientToSlot` (`server/sv_lobby.c`) gives it
+`SV_LobbyFreeColor`, the first colour `SV_LobbyColorHeld` does not find; the host's `GameSetup_SetSlotType` does the
+same for a computer seated in an open or closed slot (`GameSetup_FreeColor`). A slot without `LOBBY_PICK_COLOR`
+(Fixed Player Settings) keeps its map player's colour, and an observer row has none. Tests:
+`server_lobby_join.*` (`make test-server-net`), `menu_lobby_join.*` (`make test-menu`).
+
+## Moving between forces (protocol 50)
+
+On a map with custom forces the lobby lists each force's slots under its name, and a slot's team is its force. The
+host marks every slot there `LOBBY_PICK_SEAT` (`0x20`) with `LOBBY_PICK_TEAM`, and `lobby_picks` counts the forces as
+the teams. The team button of a player's own slot steps to the next force with an open slot (`GameSetup_NextTeam`);
+with every other force full it does nothing, as retail refuses a full force. The pick goes to the server as
+`lobby_pick` from the host as well, since a move changes two slots and the player's seat: the host is the server's
+client 0. `SV_LobbyMoveSeat` (`server/sv_lobby_picks.c`) seats the player in that force's first open slot and opens
+its old one. The new slot keeps the race, colour and handicap the host set for it. A computer's and an open slot's
+team button stay disabled: nobody is there to move.
+
+Not measured in retail: whether a player's race and handicap travel with it to the new slot, and whether the host can
+move a computer to another force.
+
+Tests: `server_lobby_seats.*` (`make test-server-net`) and `menu_lobby_seats.*` (`make test-menu`), on
+`Maps\SlotList-forces.w3m`; `tools/lan_pair.py --guest native --forces` hosts TFT's
+`(10)ExtremeCandyWar2004` (The Horde and The Alliance, five players and a computer each) and has the guest move to
+the other force (`client lobby slot N: occupied=1 ... team=M ... name="Guest1"` in the host's log). WarChasers'
+second force is one computer, so there a guest has nowhere to move.

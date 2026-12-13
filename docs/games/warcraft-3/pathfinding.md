@@ -212,7 +212,8 @@ Attack range against a building is measured from the attacker's collision edge t
 
 Lumber's unreachable-interior-tree detection is the narrower exception: `unit_changeangle_for_radius()` uses the Peasant's collision radius so Harvest can identify when the best legal approach to a blocked tree has genuinely been exhausted outside `HARVEST_RANGE`. Do not use that route-end signal for building interactions unless the route request also carries the behavior's interaction range.
 
-Plain right-click movement is different from an interaction order: `move_selectlocation()` already assigns a collision-safe final waypoint, so `ai_move_walk()` may safely route that order with the mover's real collision radius. A distant temporary block does not cancel a plain move order. The unit keeps the order and retries local movement while the static route remains reachable; the existing near-goal settle rule is retained for an occupied final slot. If a completed collision-sized flow field reports the mover's component unreachable, the move may stop.
+Plain right-click movement is different from an interaction order: `move_selectlocation()` already assigns a collision-safe final waypoint, so `ai_move_walk()` may safely route that order with the mover's real collision radius. A distant temporary block does not cancel a plain move order. The unit keeps the order and retries local movement while the static route remains reachable; the existing near-goal settle rule is retained for an occupied final slot, and a point
+order whose point a crowd already stands on ends at that crowd ([arriving at a crowd](move-crowd-arrival.md)). If a completed collision-sized flow field reports the mover's component unreachable, the move may stop.
 
 ## Steering, live speed and mid-route recovery (PF-06)
 
@@ -432,8 +433,8 @@ remain permissive, matching the existing no-map movement behavior.
 ## Routes measured against 1.29.2
 
 Traced on stock melee maps with `tools/parity/route_probe.py` ([routes traced against 1.29.2](route-traces.md)): up to
-the goal the routes match within 1% of length and a second; arrival in a crowd
-([#681](https://github.com/saschb2b/open-work-work/issues/681)), group-order spread
+the goal the routes match within 1% of length and a second, and units stop at a crowd on their point as 1.29.2's do
+([arriving at a crowd](move-crowd-arrival.md)); group-order spread
 ([#682](https://github.com/saschb2b/open-work-work/issues/682)), unreachable points
 ([#685](https://github.com/saschb2b/open-work-work/issues/685)) and crossing groups
 ([#686](https://github.com/saschb2b/open-work-work/issues/686)) differ.

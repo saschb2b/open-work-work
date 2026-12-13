@@ -238,6 +238,18 @@ def pick_own_slot(host: Instance, guest: Instance, check) -> None:
           host.wait(rf'client lobby slot {slot}: .* race=orc team=(?!{team}\b)\d+ .*name="{guest.name}"', 15))
 
 
+def move_force(host: Instance, guest: Instance, check) -> None:
+    """On a map with custom forces the guest's team button moves it to an open slot of the next force (issue #634):
+    the host's lobby shows the guest on another slot of another force."""
+    own = re.findall(rf'client lobby slot (\d+) local: .* team=(\d+) .*name="{guest.name}"', guest.log())
+    if not check(f"{guest.name} sees its own slot", bool(own)):
+        return
+    slot, team = own[-1]
+    guest.command(f"menu_game_setup_slot_team_next {slot}")
+    check(f"the host sees {guest.name} move from force {int(team) + 1} to another force's slot",
+          host.wait(rf'client lobby slot (?!{slot}\b)\d+: occupied=1 .* team=(?!{team}\b)\d+ .*name="{guest.name}"', 15))
+
+
 def watch_own_slot(host: Instance, guest: Instance, check) -> None:
     """Under Full Observers the guest steps its team button to Observer (issue #556) and the host's lobby shows it;
     the host seats a computer in the next open row, so two players play while the guest watches."""
@@ -264,6 +276,17 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
     check(f"{guest.name} entered as an observer", bool(re.search(rf'G_ClientBegin: .* observer=1 name="{name}"',
                                                                   host.log())))
     check(f"{guest.name} has no unit to order", not controls_units(host, guest))
+    print(f"     screenshot {guest.name} watching: {guest.screenshot(run_dir, '-watching') or 'none'}")
+    # The roster cheat lists the host's units (in the host's log, where the server runs); selecting one shows its
+    # owner's gold, lumber, food and name in the observer's resource bar.
+    guest.command("cmd roster")
+    time.sleep(2)
+    units = re.findall(r"ROSTER (\d+) \w{4} player=0 \S+ kind=unit ", host.log())
+    if check("the roster lists a unit of the host", bool(units)):
+        guest.command(f"cmd select {units[-1]}")
+        time.sleep(2)
+        print(f"     screenshot {guest.name} with a unit of the host selected: "
+              f"{guest.screenshot(run_dir, '-selected') or 'none'}")
     host.command("cmd lose")
     time.sleep(6)
     print(f"     screenshot {guest.name} at the end: {guest.screenshot(run_dir, '-end') or 'none'}")
@@ -454,8 +477,9 @@ def pause_and_resume(host: Instance, guest: Instance, run_dir: Path, check) -> N
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--guest", action="append", default=[], help="native, wine or ssh:USER@HOST (repeatable)")
-    ap.add_argument("--map", default=str(Path(oww.data_dir()) / "Maps" / "(4)LostTemple.w3m"),
-                    help="map the host serves; it is renamed so no guest already has it")
+    ap.add_argument("--map", help="map the host serves (default (4)LostTemple, with --forces TFT's "
+                                  "(10)ExtremeCandyWar2004, two forces of five players); it is renamed so no guest "
+                                  "already has it")
     ap.add_argument("--wine", default=default_wine())
     ap.add_argument("--wine-prefix", default="~/Games/open-work-work-win/prefix")
     ap.add_argument("--win-dir", default="~/Games/open-work-work-win")
@@ -478,7 +502,17 @@ def main() -> int:
     ap.add_argument("--pause", action="store_true",
                     help="the first guest pauses from its game menu, the host resumes, and the game time stops "
                          "in between")
+    ap.add_argument("--host-blue", action="store_true",
+                    help="the host takes blue, the colour of the first open slot, before the guests join; the first "
+                         "guest must join on red, the first free colour")
+    ap.add_argument("--forces", action="store_true",
+                    help="a map with custom forces: the first guest's team button moves it to an open slot of the "
+                         "next force")
     args = ap.parse_args()
+    maps = Path(oww.data_dir()) / "Maps"
+    # WarChasers has custom forces too, but its second force is one computer: nowhere for a guest to move.
+    forces_map = maps / "FrozenThrone" / "Scenario" / "(10)ExtremeCandyWar2004.w3x"
+    args.map = args.map or str(forces_map if args.forces else maps / "(4)LostTemple.w3m")
     if not args.guest:
         args.guest = ["native"]
     if args.chat:
@@ -513,6 +547,9 @@ def main() -> int:
         if not check(f"host lobby on Maps\\Download\\{lan_map.name}",
                      host.wait(re.escape(f'map="Maps\\Download\\{lan_map.name}"'), 20)):
             return 1
+        if args.host_blue:  # the host's colour button steps red to blue, the open slot's colour (issue #635)
+            host.command("menu_game_setup_slot_color_next 0")
+            check("the host took blue", host.wait(r'client lobby slot 0 local: .* color=1 .*name="Host"', 15))
         for guest in guests:
             guest.start()
         for guest in guests:
@@ -522,6 +559,9 @@ def main() -> int:
         for guest in guests:
             guest.click("JoinButton")
             check(f"{guest.name} found the game and joined", host.wait(rf'name="{guest.name}"', 30))
+        if args.host_blue and guests:
+            check(f"{guests[0].name} joined on red, the first free colour",
+                  host.wait(rf'client lobby slot \d+: occupied=1 .* color=0 .*name="{guests[0].name}"', 15))
         pending = [g.name for g in guests if f"{g.name} has the map." not in host.log()]
         if pending:
             host.command("click StartGameButton")
@@ -535,7 +575,7 @@ def main() -> int:
         if args.chat:
             team_up(host, guests[0], guests[1], check)
         elif guests:
-            (watch_own_slot if args.observer else pick_own_slot)(host, guests[0], check)
+            (watch_own_slot if args.observer else move_force if args.forces else pick_own_slot)(host, guests[0], check)
         host.click("StartGameButton")
         # Start counts down first, as retail 1.29.2 does (issue #517): the server sends the same 5..1 to every lobby.
         if check("the host's lobby counts down", host.wait(r"starting=1 countdown=4\b", 10)):

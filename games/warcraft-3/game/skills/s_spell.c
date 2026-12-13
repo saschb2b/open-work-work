@@ -41,6 +41,10 @@ typedef struct {
  * the caster into range, turns it to its target, waits out its cast point, then holds its backswing. */
 typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING } castPhase_t;
 
+/* How a cast's effect went (the spell_execute_* functions): refused (an item whose use failed, which takes no order),
+ * cut by its EFFECT triggers (spell_effect_due: the order stands, the cast ends with ENDCAST alone) or taken. */
+typedef enum { SPELL_REFUSED, SPELL_CUT, SPELL_TOOK } spellTake_t;
+
 /* An accepted cast the order paths hand to spell_cast_begin and spell_begin_target_approach: who casts what at a
  * unit or tree `target`, at a `point` or at nothing, from which inventory `item`; `clent` only for an item's cursor. */
 typedef struct {
@@ -55,6 +59,9 @@ static umove_t spell_turn_move = { "stand", ai_idle, NULL, NULL };
 static umove_t spell_cast_move = { "spell", ai_idle, NULL, NULL };
 /* The unit whose casts interrupt its current order for the length of one call (S_SpellInterrupt). */
 static edict_t *spell_interrupter;
+/* The thinker whose cast point just ended, while its effect runs (S_SpellTargetApproachThink); NULL while an instant
+ * cast's does (spell_cast_now). An EFFECT trigger that cuts this cast stops its effect (spell_effect_due). */
+static edict_t *spell_effect_cast;
 
 /* The unit form of a player-unit spell event: common.j lists the five SPELL events (CHANNEL, CAST, EFFECT, FINISH,
  * ENDCAST) in the same order in both families. */
@@ -590,6 +597,26 @@ static uint32_t spell_channel_options(uint32_t code, uint32_t level) {
     return spell && spell->proc == CAbilityChannel ? (uint32_t)S_SpellData(code, level, 3) : 0;
 }
 
+/* Does a cast of `ability` reach a spell-immune `target`? Non-magical abilities (Devour, Taunt, Cleaving Attack,
+ * Ensnare and Web while EnsnareIsMagic and WebIsMagic are 0) and Level 6 Hero ultimates on anyone (1.29.2's
+ * MiscGame.txt), and an ally's Heal, Holy Light, Rejuvenation and Healing Wave: 1.29.2 took and landed those on a
+ * Spell Breaker and on an Avatar while refusing Inner Fire, Bloodlust, Abolish Magic and Purge there
+ * (spell-immunity.md). The heals were refused before (issue #717). */
+static bool spell_pierces_immunity(ability_t const *ability, edict_t *caster, edict_t *target) {
+    static abilityProc_t const anyone[] = {
+        CAbilityDevour, CAbilityTaunt, CAbilityCleavingAttack, CAbilityDoom, CAbilityDeathAndDecay,
+        CAbilityEarthquake, CAbilityLocustSwarm, CAbilityMassTeleport, CAbilityWhirlwind, CAbilityDreadLordInferno,
+        CAbilityInferno, CAbilityTornado, CAbilityTornadoSpin, CAbilityTornadoDamage,
+    };
+    static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave };
+    if (!ability) return false;
+    if ((ability->proc == CAbilityEnsnare && !spell_misc_flag("EnsnareIsMagic")) ||
+        (ability->proc == CAbilityWeb && !spell_misc_flag("WebIsMagic"))) return true;
+    FOR_LOOP(i, sizeof(anyone) / sizeof(*anyone)) if (ability->proc == anyone[i]) return true;
+    FOR_LOOP(i, sizeof(heals) / sizeof(*heals)) if (ability->proc == heals[i]) return S_SpellIsFriend(caster, target);
+    return false;
+}
+
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     uint32_t const options = spell_channel_options(code, S_SpellLevel(caster, code));
     cstring_t targets;
@@ -611,20 +638,7 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
           abilityitem_t item = S_AbilityItem(code);
           ability = item.ability;
       }
-      /* Non-magical abilities (Devour, Taunt, Cleaving Attack, Ensnare/Web when
-       * EnsnareIsMagic/WebIsMagic=0) and Level 6 Hero Ultimates bypass Magic Immunity
-       * (retail 1.29.2 MiscGame.txt). */
-      bool const ensnare_pierces = ability && ability->proc == CAbilityEnsnare && !spell_misc_flag("EnsnareIsMagic");
-      bool const web_pierces = ability && ability->proc == CAbilityWeb && !spell_misc_flag("WebIsMagic");
-      if (!(options & CHANNEL_UNIVERSAL) && (!ability || (!ensnare_pierces && !web_pierces &&
-                        ability->proc != CAbilityDevour && ability->proc != CAbilityTaunt &&
-                        ability->proc != CAbilityCleavingAttack &&
-                        ability->proc != CAbilityDoom && ability->proc != CAbilityDeathAndDecay &&
-                        ability->proc != CAbilityEarthquake && ability->proc != CAbilityLocustSwarm &&
-                        ability->proc != CAbilityMassTeleport && ability->proc != CAbilityWhirlwind &&
-                        ability->proc != CAbilityDreadLordInferno && ability->proc != CAbilityInferno &&
-                        ability->proc != CAbilityTornado && ability->proc != CAbilityTornadoSpin &&
-                        ability->proc != CAbilityTornadoDamage)) &&
+      if (!(options & CHANNEL_UNIVERSAL) && !spell_pierces_immunity(ability, caster, target) &&
           S_UnitSpellImmune(target)) return false; }
     ability_level = S_SpellLevel(caster, code);
     targets = G_AbilityLevel(code, ability_level)->targs;
@@ -1039,8 +1053,8 @@ static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t co
     cast->point = cast->has_point ? st->point : MAKE(vec2_t, 0);
 }
 
-/* Pre-execute common work at the cast point: spend mana, start cooldown, then Mana Flare probes. The cast replaced
- * the caster's older pending casts when it was accepted (spell_cast_thinker, spell_cast_now), not here, so an
+/* Pre-execute common work at the cast point, once the mana is paid: start cooldown, then Mana Flare probes. The cast
+ * replaced the caster's older pending casts when it was accepted (spell_cast_thinker, spell_cast_now), not here, so an
  * ability committing from inside its own effect (Couple Instant) cannot free the thinker running it. */
 static void spell_commit(edict_t *caster, uint32_t code, uint32_t level, edict_t *source_item) {
     abilityitem_t committed = S_AbilityItem(code);
@@ -1052,7 +1066,6 @@ static void spell_commit(edict_t *caster, uint32_t code, uint32_t level, edict_t
     S_UnitStatusAbilityEvent(caster, A_SPELL_COMMIT, &call);
     if (code != MAKEFOURCC('A', 's', 'h', 'm') && code != MAKEFOURCC('A', 'h', 'i', 'd'))
         S_ShadowMeldBreak(caster);
-    S_SpellSpendMana(caster, code, level);
     if (!committed.ability || !(committed.ability->flags & AB_COOLDOWN_ON_STATUS_REMOVE)) {
         if (source_item) G_StartItemCooldown(caster, source_item, code, level);
         else S_SpellStartCooldown(caster, code, level);
@@ -1065,7 +1078,15 @@ static void spell_commit(edict_t *caster, uint32_t code, uint32_t level, edict_t
  * first accepted. */
 void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level) {
     if (!caster || !code) return;
+    S_SpellSpendMana(caster, code, level);
     spell_commit(caster, code, level, NULL);
+}
+
+/* The mana a cast's effect costs, paid after its EFFECT triggers ran and whatever they did: down to 0 at most, never
+ * refused. 1.29.2: a trigger that left the caster 10 mana at EFFECT saw Divine Shield (25) and Holy Light (65) leave
+ * it 0 and take effect; the caster it killed or stopped paid too. */
+static void spell_pay(edict_t *caster, uint32_t code, uint32_t level) {
+    caster->mana.value = MAX(0.0f, caster->mana.value - MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_COST, level)));
 }
 
 /* Warcraft exposes spell response data only while dispatching the spell event.
@@ -1141,34 +1162,65 @@ static void spell_cancel_target_approaches(edict_t *caster, edict_t *except) {
     if (stop_move) unit_stand(caster);
 }
 
-/* Commit a validated unit-target spell at the point where its cast range is reached. */
-static bool spell_execute_unit_target(spellUnitTargetParams_t const *params) {
+static bool spell_cast_holds(edict_t const *caster);
+
+/* The cast point ended: SPELL_EFFECT fires and its triggers run now, inside the cast, before the mana, the cooldown
+ * and the effect, as 1.29.2 runs them (spell-cast-phases.md#trigger-events; the engine ran them a frame after the
+ * effect, issue #643). True when the effect still happens: not when a trigger killed or removed the caster, or cut a
+ * cast-point cast (spell_effect_cast) with another order, which ends that cast with ENDCAST alone. 1.29.2 left no
+ * effect and no cooldown in both cases; an instant spell's survive a stop. The caller pays the mana either way. */
+static bool spell_effect_due(edict_t *caster, uint32_t code, spellTarget_t const *st) {
+    edict_t *thinker = spell_effect_cast;
+    bool alive, held;
+
+    spell_publish_effect(caster, code, *st);
+    G_RunEventsNow();
+    alive = caster->inuse && !M_IsDead(caster) && !G_IsDeferredFree(caster);
+    if (!thinker) return alive;
+    held = alive && thinker->inuse && spell_cast_holds(caster) && caster->goalentity == spell_cast_goal(thinker);
+    if (!held && thinker->inuse) spell_cast_drop(thinker);
+    return held;
+}
+
+/* A unit target the EFFECT triggers removed, or killed when the spell does not take the dead: the cast goes on, its
+ * mana and cooldown spent, with nothing to land on. 1.29.2: Storm Bolt at a target removed at EFFECT cost its mana and
+ * started its cooldown. */
+static bool spell_target_gone(uint32_t code, edict_t *caster, edict_t *target) {
+    return !target->inuse || G_IsDeferredFree(target) || (M_IsDead(target) && !S_SpellAllowsTarget(code, caster, target));
+}
+
+/* Commit a validated unit-target spell at the point where its cast range is reached. A spell shield takes it before
+ * its EFFECT, which then fires no event; the cast is still paid and committed. */
+static spellTake_t spell_execute_unit_target(spellUnitTargetParams_t const *params) {
     spellTarget_t st = { .type = SPELL_TARGET_UNIT, .entity = params->target };
     abilityitem_t item = { .code = params->code, .ability = params->spell };
     abilityCall_t call = MAKE(abilityCall_t, .item = &item, .target = &st,
                               .source_item = params->source_item,
                               .source_item_spawn_time = params->source_item_spawn_time);
-
-    spell_commit(params->caster, params->code, params->level, params->source_item);
     bool const blocked = !S_SpellShieldImpactDeferred(params->code) &&
         S_TryBlockSpellShield(params->caster, params->code, params->target);
-    if (!blocked && (params->spell->flags & AB_CHANNEL))
+    bool const held = blocked || spell_effect_due(params->caster, params->code, &st);
+
+    spell_pay(params->caster, params->code, params->level);
+    if (!held) return SPELL_CUT;
+    spell_commit(params->caster, params->code, params->level, params->source_item);
+    bool const landed = !blocked && !spell_target_gone(params->code, params->caster, params->target);
+    if (landed && (params->spell->flags & AB_CHANNEL))
         spell_begin_channel(params->caster, params->code, &st);
-    if (!blocked) spell_publish_effect(params->caster, params->code, st);
-    bool const executed = blocked || S_AbilityMessage(params->caster, A_EXECUTE, &call);
+    bool const executed = !landed || S_AbilityMessage(params->caster, A_EXECUTE, &call);
     if (executed && params->source_item) G_CompleteItemUse(params->caster, params->source_item);
     /* Existing unit spells historically accepted the order once validation and
      * commit succeeded even if a handler returned false from A_EXECUTE. Item
      * casts additionally need a positive execution result before consuming. */
-    return params->source_item ? executed : true;
+    return !params->source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
 /* Commit a validated point-target spell, optionally completing its carried
  * item only after the ability has successfully executed. */
-static bool spell_execute_point_target(edict_t *clent, edict_t *caster, uint32_t code,
-                                       uint32_t level, ability_t const *spell,
-                                       vec2_t const *point, edict_t *entity_target,
-                                       edict_t *source_item, uint32_t source_item_spawn_time) {
+static spellTake_t spell_execute_point_target(edict_t *clent, edict_t *caster, uint32_t code,
+                                              uint32_t level, ability_t const *spell,
+                                              vec2_t const *point, edict_t *entity_target,
+                                              edict_t *source_item, uint32_t source_item_spawn_time) {
     spellTarget_t st = (entity_target && spell_is_tree_interaction(spell)) ?
                        MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = entity_target) :
                        MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *point);
@@ -1176,11 +1228,13 @@ static bool spell_execute_point_target(edict_t *clent, edict_t *caster, uint32_t
     abilityCall_t call = MAKE(abilityCall_t, .item = &item, .target = &st,
                               .source_item = source_item,
                               .source_item_spawn_time = source_item_spawn_time);
+    bool const held = spell_effect_due(caster, code, &st);
 
+    spell_pay(caster, code, level);
+    if (!held) return SPELL_CUT;
     spell_commit(caster, code, level, source_item);
     if (spell->flags & AB_CHANNEL)
         spell_begin_channel(caster, code, &st);
-    spell_publish_effect(caster, code, st);
     bool const executed = S_AbilityMessage(caster, A_EXECUTE, &call);
     if (executed && source_item) {
         G_CompleteItemUse(caster, source_item);
@@ -1190,23 +1244,25 @@ static bool spell_execute_point_target(edict_t *clent, edict_t *caster, uint32_t
             clent->client->menu.ability_item_spawn_time = 0;
         }
     }
-    return source_item ? executed : true;
+    return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
-/* Commit and run a validated no-target spell. Couple Instant can require an approach: its handler commits only once
- * the rider has been created. */
-static bool spell_execute_no_target(edict_t *caster, uint32_t code, uint32_t level, edict_t *source_item) {
+/* Commit and run a validated no-target spell. Couple Instant can require an approach: its handler pays and commits
+ * only once the rider has been created (S_SpellCommitCast). */
+static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint32_t level, edict_t *source_item) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     abilityitem_t item = { .code = code, .ability = spell };
     spellTarget_t st = { .type = SPELL_TARGET_NONE };
+    bool const couple = spell->proc == CAbilityCoupleInstant, held = spell_effect_due(caster, code, &st);
     bool executed;
 
-    if (spell->proc != CAbilityCoupleInstant) spell_commit(caster, code, level, source_item);
+    if (!couple) spell_pay(caster, code, level);
+    if (!held) return SPELL_CUT;
+    if (!couple) spell_commit(caster, code, level, source_item);
     if (spell->flags & AB_CHANNEL) spell_begin_channel(caster, code, &st);
-    spell_publish_effect(caster, code, st);
     executed = spell_message(caster, A_EXECUTE, &item, &st);
     if (executed && source_item) G_CompleteItemUse(caster, source_item);
-    return source_item ? executed : true;
+    return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
 /* The caster's cast point or backswing in ms: its UnitWeapons castpt or castbsw (The Frozen Throne), else its
@@ -1376,25 +1432,31 @@ static bool spell_cast_now(spellCast_t const *c) {
     spellTarget_t const st = c->point ? MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *c->point) :
         c->target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = c->target) :
         MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+    edict_t *const outer = spell_effect_cast;
     umove_t const *move;
-    bool took;
+    spellTake_t take;
 
     spell_cancel_target_approaches(caster, NULL);
     S_SpellCancelChannel(caster);
     move = caster->currentmove;
     spell_publish_begin(caster, c->code, &st);
+    spell_effect_cast = NULL; /* an instant cast's effect survives a stop in its EFFECT triggers */
     if (c->point || (c->target && spell_is_tree_interaction(spell)))
-        took = spell_execute_point_target(c->clent, caster, c->code, level, spell, c->point ? c->point : &c->target->s.origin2, c->target, c->item, c->item_spawn);
+        take = spell_execute_point_target(c->clent, caster, c->code, level, spell, c->point ? c->point : &c->target->s.origin2, c->target, c->item, c->item_spawn);
     else if (c->target)
-        took = spell_execute_unit_target(&MAKE(spellUnitTargetParams_t, .caster = caster, .code = c->code, .level = level, .spell = spell, .target = c->target, .source_item = c->item, .source_item_spawn_time = c->item_spawn));
+        take = spell_execute_unit_target(&MAKE(spellUnitTargetParams_t, .caster = caster, .code = c->code, .level = level, .spell = spell, .target = c->target, .source_item = c->item, .source_item_spawn_time = c->item_spawn));
     else
-        took = spell_execute_no_target(caster, c->code, level, c->item);
+        take = spell_execute_no_target(caster, c->code, level, c->item);
+    spell_effect_cast = outer;
     if (caster->inuse && !M_IsDead(caster) && caster->currentmove == move && spell_interrupter != caster &&
         !(spell->flags & AB_CHANNEL))
         unit_stand(caster);
-    /* A channel's end fires its own (spell_channel_close); an item whose use failed was cut. */
-    if (caster->inuse && !(spell->flags & AB_CHANNEL)) spell_publish_end(caster, c->code, took ? NULL : &st);
-    return took;
+    /* A channel's end fires its own (spell_channel_close), unless its EFFECT triggers cut it before it began; an item
+     * whose use failed, or a cast its EFFECT triggers cut, was cut. A cut cast's order stands: 1.29.2's
+     * IssueImmediateOrder returned true for a caster its EFFECT trigger killed. */
+    if (caster->inuse && (!(spell->flags & AB_CHANNEL) || take == SPELL_CUT))
+        spell_publish_end(caster, c->code, take == SPELL_TOOK ? NULL : &st);
+    return take != SPELL_REFUSED;
 }
 
 /* Every accepted cast within range starts here (an approach starts its own at range, spell_cast_start): one with
@@ -1618,7 +1680,10 @@ void S_SpellTargetApproachThink(edict_t *thinker) {
         return;
     }
     if (!spell_cast_think(thinker, caster, true)) return;
+    edict_t *const outer = spell_effect_cast;
+    spell_effect_cast = thinker; /* its EFFECT triggers can cut it (spell_effect_due) */
     spell_cast_resolve(thinker, false);
+    spell_effect_cast = outer;
     /* A cast whose effect could not happen any more freed its thinker: its caster leaves the cast pose. */
     if (!thinker->inuse && caster->inuse && !M_IsDead(caster) && spell_cast_holds(caster)) unit_stand(caster);
 }

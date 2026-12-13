@@ -135,7 +135,8 @@ static void phoenix_fire_impact(edict_t *missile) {
                 slot = unit_applystatus(target, &app);
                 if (slot) slot->next_tick = G_Time() + PHOENIX_FIRE_TICK_MS;
             }
-            G_SpawnAbilityEffectTarget(FS_SLKKey(buff), WC3_EFFECT_TARGET, 0, target, NULL, true);
+            /* Bpxf's TargetArt burns on the target while the status lasts (unit_applystatus); a second one-shot copy
+             * of the same model on every hit drew it twice. */
         }
     }
     G_FreeEdict(missile);

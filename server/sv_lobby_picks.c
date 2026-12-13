@@ -32,6 +32,13 @@ static bool SV_LobbyColorHeld(uint32_t slotnum, uint32_t color) {
     return false;
 }
 
+/* The first player colour no other slot plays, for a slot that gets a new player; its own when all are taken. */
+uint32_t SV_LobbyFreeColor(uint32_t slotnum) {
+    FOR_LOOP(color, MAP_WIDE_PLAYER_SLOTS)
+        if (!SV_LobbyColorHeld(slotnum, color)) return color;
+    return svs.lobby.slots[slotnum].color;
+}
+
 /* Whether the slot's player may move to `team`: one of the lobby's teams with LOBBY_PICK_TEAM, the observers' with
  * LOBBY_PICK_OBSERVE. */
 static bool SV_LobbyMayJoinTeam(lobbySlot_t const *slot, uint32_t team) {
@@ -62,6 +69,25 @@ static cstring_t SV_LobbyPickRefusal(uint32_t clientnum, uint32_t slotnum, lobby
     return NULL;
 }
 
+/* A team that belongs to its slots (LOBBY_PICK_SEAT, a map's custom forces): the player moves to the team's first open
+ * slot and leaves its own open, as 1.29.2 does on WarChasers (issue #634); a team without an open slot is refused, and
+ * so is any move once Start locked the lobby. The new slot keeps the race, colour and handicap the host set for it. */
+static bool SV_LobbyMoveSeat(uint32_t clientnum, uint32_t from, uint32_t team) {
+    lobbySlot_t *own = &svs.lobby.slots[from];
+
+    FOR_LOOP(i, svs.lobby.starting ? 0 : svs.lobby.slot_count) {
+        if (!svs.lobby.slots[i].visible || svs.lobby.slots[i].type != LOBBY_SLOT_OPEN || svs.lobby.slots[i].team != team)
+            continue;
+        own->occupied = false, own->client = MAX_CLIENTS, own->type = LOBBY_SLOT_OPEN;
+        snprintf(own->name, sizeof(own->name), "Open");
+        svs.lobby.revision++;
+        return SV_LobbyAssignClientToSlot(clientnum, i);
+    }
+    fprintf(stderr, "SV_LobbyPick: client %u's move refused: team %u has no open slot%s\n", (unsigned)clientnum,
+            (unsigned)team, svs.lobby.starting ? " while the game starts" : "");
+    return false;
+}
+
 /* A guest's own race, team, colour and handicap. SV_LobbySetSlot still checks the handicap's range and the start
  * countdown's locks; a refused pick leaves the slot as it was, and the guest's screen keeps showing what it got. */
 bool SV_LobbyPick(uint32_t clientnum, lobbySlot_t const *pick) {
@@ -73,6 +99,8 @@ bool SV_LobbyPick(uint32_t clientnum, lobbySlot_t const *pick) {
         fprintf(stderr, "SV_LobbyPick: client %u's pick refused: %s\n", (unsigned)clientnum, refusal);
         return false;
     }
+    if (pick->team != svs.lobby.slots[slotnum].team && (svs.lobby.slots[slotnum].picks & LOBBY_PICK_SEAT))
+        return SV_LobbyMoveSeat(clientnum, slotnum, pick->team);
     config = svs.lobby.slots[slotnum];
     config.race = pick->race, config.team = pick->team, config.color = pick->color, config.handicap = pick->handicap;
     SV_LobbySetSlot(slotnum, &config);

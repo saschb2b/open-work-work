@@ -167,10 +167,33 @@ Choices the data does not settle:
   sale event is published: no unit is sold.
 - **A cap of 0 means free**, read as written ("Max awaken (tavern) cost of a hero").
 
-Not done: the `awaken` order (`852466`) for scripts (`IssueNeutralTargetOrder`), and a building that carries `Aawa` but sells no units: the customer rule is the unit
-shop's, so such a building offers nothing.
+Not done: the `awaken` order (`852466`) and the Altar's `revive` order (`852039`) for scripts (issue #692), and a
+building that carries `Aawa` but sells no units: the customer rule is the unit shop's, so such a building offers
+nothing.
 
 Tests: `games/warcraft-3/game/tests/t_tavern_awaken.c` (`tools/oww.py test wc3-engine 'wc3_tavern_awaken.*'`).
+
+## Food
+
+A dead Hero holds no food (`unit_die` clears it). Bringing it back needs the Hero's `fused` free, measured in 1.29.2
+with `tools/parity/probes/revive-food.j` (Paladin, 5 food, a Town Hall's 12):
+
+| At | Altar revive | Tavern awaken | `ReviveHero` (trigger action) |
+| --- | --- | --- | --- |
+| 12 of 12 | refused, nothing charged, no queue | refused, nothing charged | the Hero stands: 17 of 12 |
+| 6 of 12 | queued: food 11 at once, 170 gold | the Hero stands: 11 of 12 | |
+
+- **The Altar takes the food as the revival queues**, not when the Hero stands: `G_QueueHeroRevive` reserves it
+  with `G_ReserveTrainingFood`, as a trained unit's queue entry does, and shows the training's food error
+  (`G_FoodCommandErrorKey`). `G_CancelHeroRevive` gives it back with the gold; completion's `G_ActivateUnitFood`
+  finds it already taken.
+- **The Tavern checks** `G_PlayerHasFoodFor` in `G_AwakenHero`, and greys its button with "Not enough food.", as a
+  hire does.
+- **A Hero set to use no food** (`SetUnitUseFood` false before it died) is refused at the cap all the same: 1.29.2
+  checks the type's food.
+- `ReviveHero` and the other script revivals (`G_ReviveHero`) check nothing and may go over the cap.
+
+Tests: `games/warcraft-3/game/tests/t_revive_food.c` (`tools/oww.py test wc3-engine 'wc3_revive_food.*'`).
 
 ## Computer players
 

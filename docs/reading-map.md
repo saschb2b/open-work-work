@@ -28,6 +28,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | The map editor, one page per feature (codecs, the shell, terrain, placement, the Object Editor, the script, scripted control and the rest): the Pages table of [docs/editor.md](editor.md#pages) lists them all, so a new editor page adds its row there and none here | [docs/editor/](editor/codecs.md) |
 | What to run for each kind of change (Checks by change), what each lint check and baseline holds back, what CI runs | [docs/checks.md](checks.md) |
 | Starting the game from a script: `tools/oww.py shot`, command-line conventions (`+` commands, `com_frame_limit`, fast-forward, `screenshot N`), the config and user-data layout | [docs/running-the-game.md](running-the-game.md) |
+| Measuring retail 1.29.2: `tools/oww.py retail` (its own Xvfb and Wine prefix, nothing left behind), probe maps, `--driver` for clicks | [docs/retail-measurement.md](retail-measurement.md) |
 | The rules by path (C style, engine boundary, game module, UI, tests, editor, tools, docs), loaded by Claude Code (`.claude/rules/`) and Antigravity (`.agents/rules/`, with skills registered in `.agents/skills.json`) when a matching file is opened | [.claude/rules/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules) |
 | Changelog entries, one file per pull request, and the release's fold into `CHANGELOG.md` | [changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md) |
 | The map browser: epicwar.com search, sort and player filters, previews, downloads into `Maps/epicwar/<map>/`, `index.txt` and duplicate checks, how the site is reached, `OWW_MAPSITE_FEED` | [docs/map-browser.md](map-browser.md) |
@@ -175,6 +176,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 pathfinding, flow fields, collision-sized routing, unreachable lumber targets | [docs/games/warcraft-3/pathfinding.md](games/warcraft-3/pathfinding.md) |
 | How many free pathing cells a mover of a given collision needs, where a blocked point order stops (1.29.2 measured) | [docs/games/warcraft-3/pathing-footprint.md](games/warcraft-3/pathing-footprint.md) |
 | Routes, arrival, group spread, gaps and structure snapping traced against 1.29.2 with `route_probe.py`, and what differs | [docs/games/warcraft-3/route-traces.md](games/warcraft-3/route-traces.md) |
+| How a point Move ends at the crowd already standing on its point (1.29.2 measured) | [docs/games/warcraft-3/move-crowd-arrival.md](games/warcraft-3/move-crowd-arrival.md) |
 | WC3 Way Gates, JASS destination/activation state, explicit Smart traversal, portal-routing gap | [docs/games/warcraft-3/way-gates.md](games/warcraft-3/way-gates.md) |
 | WC3 unit altitude, `moveHeight`, water/bridge support surfaces, fly-height natives, projectile impact Z | [docs/games/warcraft-3/unit-altitude.md](games/warcraft-3/unit-altitude.md) |
 | WC3 runtime unit spawn, `CreateUnit` birth ownership, immediate stand state, and stale birth waits | [docs/games/warcraft-3/unit-spawn-lifecycle.md](games/warcraft-3/unit-spawn-lifecycle.md) |
@@ -198,6 +200,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 poison on-hit buff state (`Aven`/`Apoi`/`Apo2`), data-driven periodic DPS | [docs/games/warcraft-3/poison-attacks.md](games/warcraft-3/poison-attacks.md) |
 | WC3 Anti-Magic Shell Bams immunity vs Bam2 DataC absorption, Aam2/ACam aliases | [docs/games/warcraft-3/anti-magic-shell.md](games/warcraft-3/anti-magic-shell.md) |
 | WC3 Dispel Magic / Disenchant / Devour Magic DataB vs DataE and per-buff heals | [docs/games/warcraft-3/dispel-magic.md](games/warcraft-3/dispel-magic.md) |
+| WC3 spell immunity and Divine Shield in spell targeting: what pierces, measured 1.29.2 table | [docs/games/warcraft-3/spell-immunity.md](games/warcraft-3/spell-immunity.md) |
 | WC3 illusions: Mirror Image and Wand of Illusion damage factors, timed life, dispel death | [docs/games/warcraft-3/illusions.md](games/warcraft-3/illusions.md) |
 | WC3 Cyclone organic-enemy lock, BuffID fallback, and attack/move/spell gates | [docs/games/warcraft-3/cyclone.md](games/warcraft-3/cyclone.md) |
 | WC3 Soul Burn BNso drain/reduction and cast silence shared with BNsi | [docs/games/warcraft-3/soul-burn.md](games/warcraft-3/soul-burn.md) |

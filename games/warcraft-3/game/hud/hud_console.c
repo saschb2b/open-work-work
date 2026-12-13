@@ -280,9 +280,25 @@ void UI_LoadHudConsole(void) {
     UI_SetSize(hud.res.ResourceBarGoldText, hud.res.ResourceBarUpkeepText->Width, hud.res.ResourceBarGoldText->Height);
     UI_SetSize(hud.res.ResourceBarLumberText, hud.res.ResourceBarUpkeepText->Width, hud.res.ResourceBarLumberText->Height);
     UI_SetSize(hud.res.ResourceBarSupplyText, hud.res.ResourceBarUpkeepText->Width, hud.res.ResourceBarSupplyText->Height);
-    hud.res.ResourceBarGoldText->Stat = PLAYERSTATE_RESOURCE_GOLD;
-    hud.res.ResourceBarLumberText->Stat = PLAYERSTATE_RESOURCE_LUMBER;
-    hud.res.ResourceBarSupplyText->Stat = PLAYERSTATE_RESOURCE_FOOD_USED;
+}
+
+/* A player's gold, lumber and food texts are bound to its own replicated stats. An observer's bar shows another
+ * player's economy, which no stat of its own holds, so its values go as text (the client draws a Stat-less frame's
+ * text, its tooltip's {value} too) and the upkeep slot names that player in white: 0/0/0 under the observer's own
+ * name while no player's unit is selected (1.29.2, docs/games/warcraft-3/observers.md). */
+static void UI_SetResourceTexts(gameClient_t *client, int32_t food_used, int32_t food_cap) {
+    frameDef_t *const texts[3] = { hud.res.ResourceBarGoldText, hud.res.ResourceBarLumberText, hud.res.ResourceBarSupplyText };
+    uint32_t const stats[3] = { PLAYERSTATE_RESOURCE_GOLD, PLAYERSTATE_RESOURCE_LUMBER, PLAYERSTATE_RESOURCE_FOOD_USED };
+    bool const observer = client->ps.stats[PLAYERSTATE_OBSERVER];
+    gameClient_t const *view = G_ResourceBarClient(client), *named = view ? view : client;
+
+    FOR_LOOP(i, 3) texts[i]->Stat = observer ? 0 : stats[i], UI_SetTextPointer(texts[i], NULL);
+    if (!observer) return;
+    FOR_LOOP(i, 2) UI_SetText(texts[i], "%d", view ? (int32_t)view->ps.stats[stats[i]] : 0);
+    if (food_cap) UI_SetText(texts[2], "%d/%d", food_used, food_cap);
+    else UI_SetText(texts[2], "%d", food_used);
+    UI_SetTextPointer(hud.res.ResourceBarUpkeepText, named->jass.name[0] ? named->jass.name : named->ps.name);
+    hud.res.ResourceBarUpkeepText->Font.Color = COLOR32_WHITE;
 }
 
 static void UI_WriteTimeOfDayIndicator(gameClient_t *client, uint32_t parent) {
@@ -468,6 +484,7 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
     cstring_t upkeep_text;
     color32_t upkeep_color;
     int32_t gold_rate;
+    gameClient_t *view;
 
     /* Keep symbolic DecorateFileNames keys in the payload; the local WC3 UI
      * resolves them for the recipient's race when the image configstring loads. */
@@ -484,10 +501,11 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
             hud.upper.UpperButtonBarAlliesButton,
             hud.upper.UpperButtonBarChatButton,
         };
-        bool const single = G_IsSinglePlayer();
+        bool const single = G_IsSinglePlayer(), observer = client->ps.stats[PLAYERSTATE_OBSERVER];
         /* 1.29.2 greys Quests while the log is empty and Allies when no other human plays (an empty OnClick
-         * writes the FDF's DisabledText), and alone F12 opens the message log, so it reads KEY_LOG, not KEY_CHAT. */
-        bool const live[4] = { UI_QuestsAvailable(), true, !single, true };
+         * writes the FDF's DisabledText), both always for an observer (observers.md), and alone F12 opens the
+         * message log, so it reads KEY_LOG, not KEY_CHAT. */
+        bool const live[4] = { UI_QuestsAvailable() && !observer, true, !single && !observer, true };
         /* Hovering each button shows GlobalStrings' UPPER_BUTTON_*_TIP over its _UBER line in 1.29.2, and maps
          * rename them through war3mapSkin.txt [FrameDef]; the buttons used to be sent with no tooltip at all. */
         cstring_t const tips[4][2] = {
@@ -507,9 +525,13 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
         }
     }
 
-    gold_rate = (int32_t)client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE];
+    /* The upkeep tooltip follows the player the bar shows (observers.md: what retail's observer hovers is not
+     * measured); an observer with nobody's unit selected owns nothing, so its own reads No Upkeep. */
+    view = G_ResourceBarClient(client);
+    view = view ? view : client;
+    gold_rate = (int32_t)view->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE];
 
-    upkeep_tier = G_GetPlayerUpkeepTier(client);
+    upkeep_tier = G_GetPlayerUpkeepTier(view);
     upkeep_text = UI_UpkeepLabel(upkeep_tier);
     upkeep_color = upkeep_tier > 1 ? MAKE(color32_t, 255, 64, 64, 255)
                  : upkeep_tier == 1 ? MAKE(color32_t, 255, 200, 64, 255)
@@ -521,6 +543,7 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
     hud.res.ResourceBarSupplyText->Font.Color = food_cap > 0 && food_used > food_cap
         ? MAKE(color32_t, 255, 64, 64, 255)
         : COLOR32_WHITE;
+    UI_SetResourceTexts(client, food_used, food_cap);
 
     /* Resource-bar tooltip listeners follow these named value frames. Their
      * headings contain a client-side {value} token so hover text always uses

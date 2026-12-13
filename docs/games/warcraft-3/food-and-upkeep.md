@@ -42,7 +42,7 @@ Destroying providers may therefore leave `Food Used > Food Cap`. Existing units 
 
 `unit_die()` and `G_FreeEdict()` clear the edict's accounted Food Used and Food Made immediately. Food is therefore released at the death transition rather than corpse decay. `G_SetUnitPlayer()` transfers any accounted contribution from the old owner to the new owner without re-reading type data, so Charm and `SetUnitOwner` preserve the exact runtime contribution.
 
-Hero revival reactivates the revived hero's unit-data food contribution. Trigger/native revival is a forced lifecycle transition; altar-specific queue/cost policy remains a separate production feature.
+Hero revival reactivates the revived hero's unit-data food contribution. Trigger/native revival (`ReviveHero`) is a forced lifecycle transition and may go over the cap, as in 1.29.2. An Altar's revival and a Tavern's awakening need the Hero's food free, and the Altar takes it as the revival queues: [Hero revival: Food](hero-revival.md#food).
 
 ## Training Queue Reservation
 
@@ -158,7 +158,6 @@ The JASS rawcode natives `GetFoodMade(unitId)` and `GetFoodUsed(unitId)` read ge
 ## Known Gaps
 
 - Queue cancellation now covers ordinary trained-unit entries and producer death/removal. Research/upgrade queues and altar-specific Hero revival are separate production systems and still need their own cancellation/cost lifecycles.
-- Hero altar production/revival still needs its command-specific food validation/reservation and displayed revival cost; direct `G_ReviveHero()` only restores the live unit's accounting.
 - Food-block feedback now resolves `Nofood`/`Maxsupply` through `Units\CommandStrings.txt` and the active race skin, using the dedicated replacing command-error HUD layer without entering Message Log history.
 - `PLAYERSTATE_GOLD_GATHERED` / `PLAYERSTATE_LUMBER_GATHERED` remain storage/API states. This patch does not guess whether their Warcraft-compatible cumulative semantics are gross harvested or net credited.
 - Retail clamps a `FoodCeiling` read from Misc data to 1..999 and reads ten entries of each upkeep list whenever the key exists (missing entries become 0). Open Work Work takes the Misc values as written: a `FoodCeiling=0` still means no limit, and a short list keeps its length.

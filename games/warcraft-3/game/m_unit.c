@@ -1745,6 +1745,17 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     return false;
 }
 
+/* Is `order` the cast order of a spell 1.29.2 lets no script order (AB_NO_SCRIPT_ORDER: Raise Dead, Carrion Beetles,
+ * Cannibalize)? Its natives returned false in every form, with a corpse in reach, while the button and autocast cast
+ * it (raise-dead.md#script-orders). Only the cast order: an autocast's on and off orders are other orders. The three
+ * ById entries below are the natives' and nobody else's; a script cast these as the button does before (#656). */
+static bool unit_script_order_refused(edict_t *self, cstring_t order) {
+    uint32_t const code = unit_spell_code_for_order(self, order);
+    abilityitem_t const item = S_AbilityItem(code);
+    cstring_t const own = item.ability && (item.ability->flags & AB_NO_SCRIPT_ORDER) ? S_AbilityOrder(self, code) : NULL;
+    return own && G_OrderId(own) == G_OrderId(order);
+}
+
 /* The ById order natives, and through G_StringOrderId the string ones. An order-table id runs its named order; any
  * other id is a production order carrying the produced type's rawcode, as on retail's train, upgrade and research
  * buttons, so GetIssuedOrderId() reads 'hfoo' after a Footman is queued. On a shop it is the sale of that rawcode
@@ -1753,7 +1764,7 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
     cstring_t const order = G_OrderId2String(id);
     bool accepted;
 
-    if (order) return unit_issueimmediateorder(self, order);
+    if (order) return !unit_script_order_refused(self, order) && unit_issueimmediateorder(self, order);
     if (!self || M_IsDead(self)) return false;
     accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
         G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
@@ -1767,7 +1778,8 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
  * order table, so it takes the construction path rather than the order router. */
 bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
     if (!self || !point) return false;
-    return G_UnitIsBuilding(id) ? G_IssueBuildOrder(self, id, point) : unit_issueorder(self, G_OrderId2String(id), point);
+    if (G_UnitIsBuilding(id)) return G_IssueBuildOrder(self, id, point);
+    return !unit_script_order_refused(self, G_OrderId2String(id)) && unit_issueorder(self, G_OrderId2String(id), point);
 }
 
 /* Blizzard.j's IssueBuildOrderByIdLocBJ sends a Haunted Gold Mine as a target order on the gold mine it found: the
@@ -1776,7 +1788,7 @@ bool G_IssueTargetOrderById(edict_t *self, uint32_t id, edict_t *target) {
     if (!self) return false;
     if (id == BZ_WC3_UNIT_HAUNTED_GOLD_MINE && target && target->class_id == BZ_WC3_UNIT_GOLD_MINE)
         return G_IssueBuildOrder(self, id, &target->s.origin2);
-    return unit_issuetargetorder(self, G_OrderId2String(id), target);
+    return !unit_script_order_refused(self, G_OrderId2String(id)) && unit_issuetargetorder(self, G_OrderId2String(id), target);
 }
 
 /* Create a new runtime unit; explicit JASS creation must not reuse a nearby
@@ -2008,8 +2020,7 @@ void unit_statusdeath(edict_t *ent) {
      * attached target art must not keep following the dead unit. */
     FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *slot = ent->unit_state->statuses + i;
-        if (slot->level && (slot->buff_flags & WC3_STATUS_BUFF_TARGET_ART))
-            G_DestroyStatusEffectTarget(slot->code, ent);
+        if (slot->level) G_DestroyStatusEffectTarget(slot->code, ent);
     }
 }
 
@@ -2040,6 +2051,10 @@ static uint32_t unit_builtin_status_states(uint32_t code) {
     case MAKEFOURCC('B','H','b','n'):
         return WC3_STATUS_STATE_ETHEREAL;
     case MAKEFOURCC('B','H','d','s'):
+        /* Divine Shield answers spell targeting as spell immunity: 1.29.2 refused Abolish Magic and an enemy's
+         * Death Coil on it as on an Avatar, and took them on a unit SetUnitInvulnerable or a potion made
+         * invulnerable (spell-immunity.md). It was invulnerability alone (issue #660). */
+        return WC3_STATUS_STATE_INVULNERABLE | WC3_STATUS_STATE_MAGIC_IMMUNE;
     case MAKEFOURCC('B','O','v','d'): /* Big Bad Voodoo invulnerability */
     case MAKEFOURCC('B','U','s','t'): /* Sleep initial invulnerability grace */
     case MAKEFOURCC('B','v','u','l'): /* Item Invulnerability */
@@ -2287,18 +2302,20 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
     origin = status->source_ability ? status->source_ability : status->data;
     UnitDispatchStatus(ent, status, origin, A_STATUS_REMOVE, reason);
     /* Callback can remove its own TargetArt; this second cleanup is safe and
-     * ensures ordinary expiry/dispel/replacement also retires owned visuals. */
-    if (status->buff_flags & WC3_STATUS_BUFF_TARGET_ART) FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
+     * ensures ordinary expiry/dispel/replacement also retires owned visuals.
+     * The art's status tag is its ownership: a producer that rewrites buff_flags after applying (Faerie Fire)
+     * must not leave the art on the unit, so the flag no longer gates the cleanup. */
+    FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *other = ent->unit_state->statuses + i;
         if (other != status && other->level && other->code == status->code &&
-            (other->buff_flags & WC3_STATUS_BUFF_TARGET_ART) &&
             (!other->timestamp || other->timestamp > G_Time())) {
             other_targetart_owner = true;
             break;
         }
     }
-    if ((status->buff_flags & WC3_STATUS_BUFF_TARGET_ART) && !other_targetart_owner)
-        G_DestroyStatusEffectTarget(status->code, ent);
+    /* A replacement is the same buff again (Earthquake reapplies BOeq every second): its art keeps playing for the
+     * new instance instead of dying and being born anew each time. */
+    if (!other_targetart_owner && reason != STATUS_REMOVE_REPLACED) G_DestroyStatusEffectTarget(status->code, ent);
     memset(status, 0, sizeof(*status));
     unit_status_track_timed_slot(ent, status);
     status_removal_stack = guard.previous;
@@ -2532,6 +2549,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
             }
             unit_status_track_timed_slot(ent, status);
             if (status_replaced) S_HumanStatusApplied(ent, status);
+            if (G_BuffHasTargetArt(status->code)) status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
             if (status->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
                 G_SpawnStatusEffectTarget(status->code, ent, "origin");
             unit_refreshstatusflags(ent);
@@ -2564,6 +2582,9 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
     slot->next_tick = 0;
     unit_status_track_timed_slot(ent, slot);
     S_HumanStatusApplied(ent, slot);
+    /* 1.29.2 shows every buff's authored TargetArt while it lasts, whichever ability applied it; only buffs whose
+     * producer asked for it with unit_status_enabletargetart showed it here, so Earthquake's BOeq showed nothing. */
+    if (G_BuffHasTargetArt(slot->code)) slot->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
     if (slot->buff_flags & WC3_STATUS_BUFF_TARGET_ART)
         G_SpawnStatusEffectTarget(slot->code, ent, "origin");
     unit_refreshstatusflags(ent);

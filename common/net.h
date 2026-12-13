@@ -12,7 +12,10 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 49 // v49: a window's flags may hold UI_WINDOW_REFRESH, which updates the open window and
+#define BZ_PROTOCOL_VERSION 50 // v50: a slot's picks may hold LOBBY_PICK_SEAT, and its lobby_pick of another team then
+                               // moves the player to an open slot of it (custom forces, issue #634); a v49 guest
+                               // would leave its team button disabled;
+                               // v49: a window's flags may hold UI_WINDOW_REFRESH, which updates the open window and
                                // never opens one (a multiplayer pause's menus, issue #554); a v48 client would open it;
                                // v48: the chat box has a prompt frame per line editor (UI_STAT_CLIENT_MESSAGE_TEXT,
                                // value 0 or 1) and messagemode2 sends say_all (issue #571); a v47 client would draw

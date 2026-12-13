@@ -67,6 +67,9 @@ Targetattach=origin
 [BEim]
 Buffart=ReplaceableTextures\CommandButtons\BTNImmolationOn.blp
 Targetart=TestUI\Models\anim_pulse.mdx
+// The burn on each unit a pulse damages (t_immolation_damage_art.c); retail names ImmolationDamage.mdl at head.
+Specialart=TestUI\Models\anim_oneshot.mdx
+Specialattach=head
 
 // Custom Fan of Knives art fixture: independent, finite Birth effects.
 [A0fk]

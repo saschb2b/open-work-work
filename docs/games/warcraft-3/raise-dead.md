@@ -43,9 +43,42 @@ the corpse.
 | Meat Wagon (1150, 48) | Footman 1100, 1200 | both |
 
 Not measured: a caster whose `acquire` is 0 (Shade, Wisp) and a corpse carried in a Meat Wagon.
-`IssueImmediateOrder(u, "raisedead")` returned false in every probe, even with a corpse at 300, so a trigger
-cannot cast it by hand; Open Work Work does not model that refusal
-([#656](https://github.com/saschb2b/open-work-work/issues/656)).
+
+## Script orders
+
+A script cannot order the spells that pick their own corpse. Measured in 1.29.2 with probe maps (`ims.j` to
+`ims4.j` in the spells workers' notes, run as in [pathing footprint](pathing-footprint.md#measured-in-1292)), each
+order given once at 1 s with a Footman corpse at 150 to 300 and the caster's mana full:
+
+| Order | Native | Returned | What happened |
+|---|---|---|---|
+| `raisedead` (Necromancer) | `IssueImmediateOrder`, by name and by id 852197 | false | nothing |
+| `raisedead`, autocast switched on first | `IssueImmediateOrder` | false | nothing |
+| `raisedead` | `IssueTargetOrder` on the corpse, `IssuePointOrder` at it | false | nothing |
+| `carrionscarabs` (Crypt Lord) | `IssueImmediateOrder`, `IssueTargetOrder`, `IssuePointOrder` | false | nothing |
+| `cannibalize` (a hurt Ghoul) | `IssueImmediateOrder` | false | nothing |
+| Rod of Necromancy (`rnec`) | `UnitUseItem` | false | nothing |
+| `raisedeadon` | `IssueImmediateOrder` | true | autocast on; the corpse is raised by it |
+| `animatedead` (Death Knight) | `IssueImmediateOrder` | true | cast |
+| `replenishlife`, `replenishmana` (Obsidian Statue) | `IssueImmediateOrder` | true | cast as a channel |
+| `heal`, `innerfire`, `autodispel` | `IssueImmediateOrder` (no target) | false | nothing |
+| `slow` | `IssueImmediateOrder` (no target) | true | nothing: no event, order stays 0 |
+| `replenishlife` | `IssueTargetOrder` | false | nothing |
+
+The command card's button (`ForceUIKey`) and autocast raise the same corpses.
+
+**The engine.** The registry rows of Raise Dead (`Arai`, `ACrd`), Carrion Beetles (`AUcb`) and Cannibalize
+(`Acan`, `ACcn`) carry `AB_NO_SCRIPT_ORDER`. `unit_script_order_refused` (`m_unit.c`) refuses an order that
+resolves to such a spell and is its cast order (`S_AbilityOrder`), so its autocast on and off orders stay other
+orders. It runs in `G_IssueImmediateOrderById`, `G_IssueTargetOrderById` and `G_IssuePointOrderById`, which only
+the order natives (and the group natives through them) call; the command card (`S_AbilityCommand`), autocast and the
+SC2API agent (`unit_issueimmediateorder` directly) still cast. Before issue #656 a script cast all three as the
+button does. Test: `games/warcraft-3/game/tests/t_raise_dead_order.c`.
+
+Still different: a script's `raisedeadon` is refused
+([#709](https://github.com/saschb2b/open-work-work/issues/709)), `UnitUseItem` of a Rod of Necromancy raises
+([#710](https://github.com/saschb2b/open-work-work/issues/710)), and `slow` without a target returns false
+([#711](https://github.com/saschb2b/open-work-work/issues/711)).
 
 ## The engine
 
