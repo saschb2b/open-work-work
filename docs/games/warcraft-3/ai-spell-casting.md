@@ -126,6 +126,19 @@ A target is taken only when everything the order checks holds for it (`ai_cast_e
 the spell's cast range from where the caster stands, `S_SpellAllowsTarget` (the `targs` list, magic immunity,
 invulnerability, visibility) and the ability's own `A_VALIDATE`; and when the cast would not be wasted.
 
+**Shared interval for neutral bolts (#1174).** Isolate fights when measuring AI spell choices.
+At fixed noon put two Neutral Hostile Rock Golems 4000 apart. For each golem, put a separate
+paused enemy Footman 585 east with current and maximum HP 220. Have each Footman deal 10 normal
+damage to its golem. In 1.29.2 the second golem issued no Hurl Boulder order at a hit spacing
+of 0.999 or 1.000 s. From 1.001 through 1.010 s both ordered, each 0.001 s after its hit.
+
+Removing the first caster, even killing it before the effect, did not release the second one.
+An order issued by the script or a first golem without mana left the second one free to cast.
+At 0.600 s spacing, replacing either bolt with Firebolt (`ACfb`) or giving Hurl Boulder (`ACtb`)
+to a Grunt as the second caster still suppressed the second order. Both cast at 1.200 s.
+The AI order path stores the interval on Neutral Hostile's player edict, separate from the
+caster's own cooldown. These controls cover only those two spells and that owner.
+
 **Hurl Boulder on a passing unit (#1125).** Give a lone unit a Move from (1600, -6400) toward (3728, -7024)
 on Lost Temple with TFT data. Leave the Rock Golem (`ngst`) at (1538, -7131) and its camp intact. In separate
 1.29.2 runs the golem chose these attacks. Times are seconds from creation to the first spell effect or melee hit.

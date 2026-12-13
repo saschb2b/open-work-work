@@ -3067,6 +3067,7 @@ void G_BotStop(uint32_t player) {
     if (bot->guards) gi.MemFree(bot->guards);
     if (bot->towns) gi.MemFree(bot->towns);
     if (bot->homing) gi.MemFree(bot->homing);
+    G_BotClearRemovedGuards(bot);
     memset(bot, 0, sizeof(*bot));
 }
 

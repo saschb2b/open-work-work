@@ -3143,6 +3143,7 @@ typedef struct {
     ARRAY(botCommand_t, commands);
     ARRAY(edict_t *, harvesters);
     ARRAY(botGuardPost_t, guards);
+    ARRAY(botHoming_t, removed_guards); /* guard removals on units outside the combat gathering list */
     ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
     ARRAY(botHoming_t, homing); /* units the AI gathers at its home, in the order they came into play */
     botMode_t mode, pending_mode;
@@ -3579,6 +3580,7 @@ void G_BotMoveEnded(edict_t *);
 void G_BotIdleCast(edict_t *);
 void G_BotRemoveHome(edict_t *);
 void G_BotRecycleHome(edict_t *);
+void G_BotClearRemovedGuards(bot_t *);
 void G_BotGatherHome(bot_t *);
 bool G_BotPushCommand(player_t *, int32_t, int32_t);
 uint32_t G_BotCommandsWaiting(player_t *);
