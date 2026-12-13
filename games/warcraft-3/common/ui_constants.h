@@ -29,6 +29,7 @@
 #define WC3_MODAL_CLIENT (1u << 1) // modal owner bit; tracks whether the client has any open modal window
 #define WC3_MODAL_DIALOG (1u << 2) // modal owner bit; a script dialog is shown to this player (g_dialog.c)
 #define WC3_DIALOG_DIM_ALPHA 157 // 0-255; black over the world behind a script dialog, 1.29.2 kept 0.38 of it (#835)
+#define WC3_DIALOG_LIGHT_HOURS 12.0f // hours; 1.29.2 lit the world under that dim as at noon, its clock unchanged
 #define WC3_LAYER_COMMAND_ERROR LAYER_GAME_2 // command-failure overlay; independent of ordinary messages/transmissions
 #define WC3_CAMERA_DEFAULT_FOV 50.0f // degrees; vertical FOV; spawn, ResetToGameCamera, CL_GameDefaultCamera
 #define WC3_CAMERA_MIN_DISTANCE 1250.0f // world units; Reforged interactive zoom lower bound unless map-forced

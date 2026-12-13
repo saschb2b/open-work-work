@@ -202,7 +202,7 @@ tests cover the real resync implementation without linking the game-import wrapp
 Low fixed configstrings may also carry compact references to resources already owned by a normal precache pool. For example, the
 optional generic environment-light slots `CS_TERRAIN_LIGHT_MODEL` and `CS_ENTITY_LIGHT_MODEL` contain decimal `CS_MODELS` indices;
 they do not duplicate model paths or create a second loader. The client resolves those references to model handles and copies the
-generic `UI_PLAYERSTAT_ENV_PHASE` clock onto `viewDef_t`. It does not include a game header to do that. The active game renderer
+generic `UI_PLAYERSTAT_LIGHT_PHASE` (`stats[30]`, the phase the game lights the world at) onto `viewDef_t`. It does not include a game header to do that. The active game renderer
 evaluates those optional inputs into `ENVIRONLIGHT` samples (`terrainLight` / `entityLight`); draw paths consume the samples, not
 the MDX handles. See [Environment Lighting](environment-lighting.md).
 

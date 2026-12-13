@@ -140,9 +140,9 @@ static void V_UpdateSceneFog(viewDef_t *view, bool world) {
     view->fogColor = (vec3_t){ red, green, blue };
 }
 
-/* Client copies sampling inputs and the day-phase stat. The game renderer
- * evaluates those into viewDef.terrainLight / entityLight; this path must
- * not include a game header or compile-guard the clock slot. */
+/* Client copies sampling inputs and the light-phase stat, which the game may hold apart from the clock it shows. The
+ * game renderer evaluates those into viewDef.terrainLight / entityLight; this path must not include a game header or
+ * compile-guard the clock slot. */
 static void V_UpdateEnvironmentLighting(viewDef_t *view, bool world) {
     if (!view) return;
     view->terrainLight = (environLight_t){0};
@@ -160,7 +160,7 @@ static void V_UpdateEnvironmentLighting(viewDef_t *view, bool world) {
     view->entityLightModel = V_ConfigLightModel(CS_ENTITY_LIGHT_MODEL);
     view->skyModel = V_ConfigSkyModel();
     view->environmentPhase =
-        (float)cl.playerstate.stats[UI_PLAYERSTAT_ENV_PHASE] / (float)USHRT_MAX;
+        (float)cl.playerstate.stats[UI_PLAYERSTAT_LIGHT_PHASE] / (float)USHRT_MAX;
 }
 
 vec3_t lightAngles = {-40,0,60};

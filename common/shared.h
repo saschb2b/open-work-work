@@ -621,6 +621,8 @@ typedef enum {
     UI_PLAYERSTAT_CURSOR_IMAGE, /* registered game-owned cursor image; zero clears it */
     UI_PLAYERSTAT_CURSOR_FLAGS, /* generic pointer input policies */
     UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL = 29, /* full 16-bit registered model index; 0 = none */
+    UI_PLAYERSTAT_LIGHT_PHASE = 30, /* normalized 0..USHRT_MAX day phase the world is lit at; the game may hold it apart
+                                     * from ENV_PHASE, whose clock the HUD shows */
 } UIPLAYERSTAT;
 
 typedef enum {
@@ -690,6 +692,7 @@ _Static_assert(UI_PLAYERSTAT_CURSOR_FLAGS < MAX_STATS,
                "presentation stats must fit playerState.stats[]");
 _Static_assert(UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL < MAX_STATS,
                "cinematic portrait model index must fit playerState.stats[]");
+_Static_assert(UI_PLAYERSTAT_LIGHT_PHASE < MAX_STATS, "the light phase must fit playerState.stats[]");
 
 /* Controller input is independent of whether the player edict has a visible model. */
 #define BZ_INPUT_MAX_MSEC 250 // milliseconds; bounds one controller movement sample after stalls
