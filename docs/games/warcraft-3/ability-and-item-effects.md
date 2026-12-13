@@ -113,6 +113,31 @@ Persistent effects try `birth`, transition to looping `stand`, and remain until 
 
 The generic game-side attachment implementation currently recognizes only `"overhead"`, represented as a vertical offset while following the target. Other attachment strings are accepted by JASS but currently fall back to the target origin. Full MDX attachment-token matching (`origin`, `chest`, `hand,left`, and similar) is intentionally deferred until the renderer/model attachment contract is implemented generically.
 
+### Buff target art
+
+Every buff shows its `TargetArt` at its `Targetattach` while it lasts, whichever ability applied it, as 1.29.2 does
+(117 buff sections of the 1.29.2 `Units\*AbilityFunc.txt` name one; Earthquake's `BOeq` marker is one that no
+ability code draws). `unit_applystatus` (`m_unit.c`) sets `WC3_STATUS_BUFF_TARGET_ART` when `G_BuffHasTargetArt`
+(`g_effects.c`) finds one, and `G_SpawnStatusEffectTarget` spawns it, one model (or one per `Targetattachcount`) per
+buff and unit, tagged with the buff in `status_effect_code`:
+
+- **An ability rawcode is no buff.** Some abilities keep their own rawcode as a status marker; its section's
+  `TargetArt` is the spell's one-shot impact art, so `G_BuffHasTargetArt` skips every code with an `AbilityData` row.
+- **Only `TargetArt` counts.** A buff's `EffectArt` is a one-shot: 17 buffs name only that, most of them a summon's
+  expiry puff (`feralspiritdone.mdl` on `BOsf`). An empty or `_` entry names none (`Bdet`, `BHav`).
+- **Removal is by the tag.** Expiry, dispel, transfer and death (`unit_statusdeath`) destroy the buff's tagged art
+  unless another live slot of the same buff remains. The flag does not gate it: producers that rewrite `buff_flags`
+  after applying (Faerie Fire) left their art behind otherwise.
+- **Applying the same buff again keeps the model playing.** Earthquake reapplies `BOeq` every second; destroying the
+  art on that replacement restarted its birth animation each time.
+- **Producers that still ask** (`unit_status_enabletargetart`, about 30 call sites) find the existing model and get
+  no second one. Producers that drew the buff's model themselves no longer do: Unsummon's `Buns` and Phoenix Fire's
+  `Bpxf` per-hit copy. Life Drain draws `Bdcl`/`Bdtl` through its channel without applying those buffs.
+- **Saves** keep the effect edict with its tag, so a loaded buff's art still leaves with it.
+
+`games/warcraft-3/game/tests/t_buff_target_art.c` covers it (fixture sections in the test archive's
+`Units/OrcAbilityFunc.txt`).
+
 ## Production Callers
 
 The following existing abilities now use the common resolver rather than owning separate art-path lookup code:
@@ -277,7 +302,7 @@ For in-game visual checking, active Earthquake ticks also emit provisional `Terr
 
 For the generic event parser and renderer contracts, see [MDX Event Objects](mdx-event-objects.md); this Earthquake chain uses its `PRE2`, `SND`, and `UBR` paths and does not exercise `SPN`, `SPL`, or `FPT`.
 
-`BOeq` is a buff class (`CBuffEarthquake`) and authors `TargetArt=Abilities\\Spells\\Orc\\StasisTrap\\StasisTotemTarget.mdl` with `Targetattach=overhead`; `BOea` is a buff class (`CBuffEarthquakeAoe`) listed alongside `BOeq` on `AOeq`, but has no corresponding art fields in the inspected Func data. Those authored buff-target fields are distinct from the `XOeq` area model. Generic status-to-`TargetArt` lifetime binding is not implemented, so the current Earthquake effect chain does not claim that this overhead art is displayed. `XOeq` is an effect class (`CEffectEarthquake` in extracted retail class metadata), not a buff rawcode; its `EffectArt` selects the model whose `UBR` events resolve terrain decals. These facts establish an effect-object-to-model-to-UberSplat data chain, but do not establish whether the executable also treats `XOeq` as gameplay state, how it owns the model's lifetime, or whether it reads `Oeq4`.
+`BOeq` is a buff class (`CBuffEarthquake`) and authors `TargetArt=Abilities\\Spells\\Orc\\StasisTrap\\StasisTotemTarget.mdl` with `Targetattach=overhead`; `BOea` is a buff class (`CBuffEarthquakeAoe`) listed alongside `BOeq` on `AOeq`, but has no corresponding art fields in the inspected Func data. Those authored buff-target fields are distinct from the `XOeq` area model. Each unit slowed by `BOeq` shows that overhead model while the slow lasts, through the generic [buff target art](#buff-target-art). `XOeq` is an effect class (`CEffectEarthquake` in extracted retail class metadata), not a buff rawcode; its `EffectArt` selects the model whose `UBR` events resolve terrain decals. These facts establish an effect-object-to-model-to-UberSplat data chain, but do not establish whether the executable also treats `XOeq` as gameplay state, how it owns the model's lifetime, or whether it reads `Oeq4`.
 
 ### Earthquake data questions still open
 
@@ -303,14 +328,10 @@ The following are deliberately outside this implementation slice:
 - attachment points beyond the first case-insensitive prefix match, the model's own `overhead` point (a fixed height
   offset is used) and team colour for effects placed on the ground; unit-attached effects and missiles are team-coloured
   (`g_effects.c`);
-- generic binding of buff lifetime to persistent world-art ownership and non-stacking FX
-  beyond explicitly owned lifecycles such as natural creep sleep;
 - `EffectSound` and `EffectSoundLooped` outside the abilities whose code plays them; neither the generic spell path
   (`spell_execute_unit_target`/`spell_execute_point_target` in `s_spell.c`) nor buff application plays them;
 - Ghost (`Agho`) uses the player-aware invisibility path (`s_wards.c`); Ghost (Visible) (`Aeth`) is still a no-op; Shadow Meld now uses dedicated saved state and the same owner/shared-vision/detector visibility query as the implemented `Apiv`/`Binv`/`BOwk`/ward mechanics;
 - Earthquake `Oeq4`/`Final Area` semantics, the retail meaning of `UberSplatData.BlendMode=1`, `BOea`'s contribution, and overlapping-Earthquake stacking remain unverified;
-- buff `TargetArt`/`Targetattach` for plain timed buffs: timed target buffs bind and release their art (`s_spell.c`,
-  `m_unit.c`), but buffs without such a path show none, including the authored `BOeq` overhead model;
 - automatic `powerup` acquisition/use outside the implemented Speed (`AIsp`/`AIsa`/`APsa`), Gold (`AIgo`), Lumber (`AIlu`), Area Healing (`AIha`), and Area Mana (`AImr`/`APmr`/`APmg`) families;
 - spell cast-point/backswing timing changes;
 - a fully generalized missile-art/arc object separate from existing projectile simulation.

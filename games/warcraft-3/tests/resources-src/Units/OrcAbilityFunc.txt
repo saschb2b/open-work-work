@@ -1,0 +1,9 @@
+// Earthquake's slow marker: a buff no ability code draws, shown only because its section names TargetArt
+// (t_buff_target_art.c). Chest instead of retail's overhead so the attachment comes from here.
+[BOeq]
+Targetart=TestUI\Models\anim_pulse.mdx
+Targetattach=chest
+
+// A summon's expiry art: EffectArt is a one-shot, so a buff that names only EffectArt shows no lasting model.
+[BOsf]
+Effectart=TestUI\Models\anim_pulse.mdx
