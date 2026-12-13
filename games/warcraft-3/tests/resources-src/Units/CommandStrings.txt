@@ -38,6 +38,10 @@ Notenemy=Unable to target enemy units.
 Notinvulnerable=That target is invulnerable.
 Notmechanical=Must target organic units.
 UnitHPmaxed=Already at full health.
+Nohero=Unable to target Heroes.
+Notfriendly=Unable to target friendly units.
+Notneutral=Unable to target neutral units.
+Targetair=Must target an air unit.
 TestTrigstr=TRIGSTR_0
 [Acan]
 Art=TestUI\\CommandButtons\\BTN-Acan.blp
