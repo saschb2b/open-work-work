@@ -2051,6 +2051,10 @@ static uint32_t unit_builtin_status_states(uint32_t code) {
     case MAKEFOURCC('B','H','b','n'):
         return WC3_STATUS_STATE_ETHEREAL;
     case MAKEFOURCC('B','H','d','s'):
+        /* Divine Shield answers spell targeting as spell immunity: 1.29.2 refused Abolish Magic and an enemy's
+         * Death Coil on it as on an Avatar, and took them on a unit SetUnitInvulnerable or a potion made
+         * invulnerable (spell-immunity.md). It was invulnerability alone (issue #660). */
+        return WC3_STATUS_STATE_INVULNERABLE | WC3_STATUS_STATE_MAGIC_IMMUNE;
     case MAKEFOURCC('B','O','v','d'): /* Big Bad Voodoo invulnerability */
     case MAKEFOURCC('B','U','s','t'): /* Sleep initial invulnerability grace */
     case MAKEFOURCC('B','v','u','l'): /* Item Invulnerability */
