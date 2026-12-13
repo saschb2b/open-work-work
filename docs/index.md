@@ -1,5 +1,9 @@
 # Open Work Work Documentation
 
+[Project home](https://saschb2b.github.io/open-work-work/) ·
+[Download Open Work Work](https://saschb2b.github.io/open-work-work/download/) ·
+[First-run setup](first-run-setup.md)
+
 Open Work Work is a Quake-style engine and game implementation for Warcraft III data,
 forked from [OpenRealm](https://github.com/corepunch/open-realm). The repository
 [README](https://github.com/saschb2b/open-work-work/blob/main/README.md) contains build,

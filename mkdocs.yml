@@ -1,5 +1,5 @@
 site_name: Open Work Work
-site_url: https://saschb2b.github.io/open-work-work/
+site_url: https://saschb2b.github.io/open-work-work/docs/
 site_description: Open-source reimplementation of the Warcraft III engine in C, for Linux, Windows, macOS, the Steam Deck and other handhelds. A Warcraft III–only fork of OpenRealm.
 site_author: Open Work Work contributors
 repo_url: https://github.com/saschb2b/open-work-work
@@ -29,7 +29,8 @@ theme:
     - content.code.copy
 
 nav:
-  - Home: index.md
+  - Download Open Work Work: https://saschb2b.github.io/open-work-work/download/
+  - Documentation: index.md
   - Reading Map: reading-map.md
   - Launcher and First-Run Setup: first-run-setup.md
   - The Map Browser: map-browser.md
@@ -85,6 +86,7 @@ nav:
     - Sound: https://github.com/saschb2b/open-work-work/blob/main/architecture/sound.md
     - Fog of War Algorithms: architecture/fog-of-war-algorithms.md
   - Build And Packaging:
+    - Website and Downloads: website.md
     - Build And Renderer Platforms: build-and-renderer-platforms.md
     - Pull Requests: pull-requests.md
     - What to Run Before a Change Is Done: checks.md

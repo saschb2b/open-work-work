@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en" data-edition="tft">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download Open Work Work · Windows, Linux, Steam Deck &amp; macOS</title>
+  <meta name="description" content="Free downloads of Open Work Work, the open-source Warcraft III engine in C: Windows installer & portable zip, Linux & Steam Deck AppImage, and macOS Apple Silicon DMG. Bring your own Warcraft III archives.">
+  <link rel="canonical" href="https://saschb2b.github.io/open-work-work/download/">
+  <meta property="og:site_name" content="Open Work Work">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://saschb2b.github.io/open-work-work/download/">
+  <meta property="og:title" content="Download Open Work Work">
+  <meta property="og:description" content="Free downloads for Windows, Linux, Steam Deck, and macOS (Apple Silicon). Offline-first, cross-OS LAN parties, and AI-collaborative map editing.">
+  <meta property="og:image" content="https://saschb2b.github.io/open-work-work/images/launcher-tft.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#0b0d11">
+  <link rel="icon" href="../images/open-work-work-icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="../images/open-work-work-icon.png">
+  <link rel="preconnect" href="https://api.github.com">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/download.css">
+  <script defer async src="https://umami.saschb2b.com/script.js" data-website-id="36f41165-fdc5-492d-8d50-a4403efc5134"
+    data-domains="saschb2b.github.io" data-exclude-hash="true" data-exclude-search="true"></script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="../">
+      <img class="brand-icon" src="../images/open-work-work-icon.png" alt="Open Work Work emblem" width="34" height="34">
+      <span class="brand-name">Open Work Work</span>
+      <span class="brand-ver" data-live-version>__LATEST_TAG__</span>
+    </a>
+
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="../#features">Features</a>
+      <a href="../#performance">Performance</a>
+      <a href="../#editor">Map Editor</a>
+      <a href="../#compare">Compare</a>
+      <a href="../#gallery">Gallery</a>
+      <a href="../docs/">Docs</a>
+      <a href="https://github.com/saschb2b/open-work-work" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+
+    <div class="header-controls">
+      <div class="edition-switch" role="group" aria-label="Launcher accent theme">
+        <button class="edition-btn" type="button" data-set-edition="tft" aria-pressed="true" title="The Frozen Throne (Northrend Ice)">
+          <i class="edition-dot tft" aria-hidden="true"></i><span>TFT</span>
+        </button>
+        <button class="edition-btn" type="button" data-set-edition="roc" aria-pressed="false" title="Reign of Chaos (Lordaeron Gold)">
+          <i class="edition-dot roc" aria-hidden="true"></i><span>RoC</span>
+        </button>
+      </div>
+      <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-nav">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="dl-hero">
+    <div class="wrap">
+      <div class="dl-head">
+        <div>
+          <div class="section-kicker">Free &amp; open source</div>
+          <h1>Download Open Work Work</h1>
+          <p>Includes the launcher, game engine and map editor preview.</p>
+        </div>
+        <div class="release-pill" id="release-hint">
+          Latest release: <a href="https://github.com/saschb2b/open-work-work/releases/latest" target="_blank" rel="noopener">__LATEST_TAG__</a>
+        </div>
+      </div>
+
+      <!-- Requirements callout -->
+      <div class="glass-card req-box">
+        <p>
+          <strong>Requires Warcraft III 1.29.2 Legacy.</strong> Bring your own game files.
+          Original discs and Reforged installations won’t work.
+        </p>
+        <details>
+          <summary>Game files &amp; system requirements</summary>
+          <p>Reign of Chaos needs <code>War3.mpq</code> and <code>War3Local.mpq</code>.
+            The Frozen Throne also needs <code>War3x.mpq</code> and <code>War3xLocal.mpq</code>.
+            <a href="../docs/first-run-setup/">Find your game folder →</a></p>
+          <p>
+            Use OpenGL 3.1 on Windows and Linux, OpenGL 3.2 on macOS, or OpenGL ES 3.0 on Linux handhelds.<br>
+            For multiplayer, everyone should use the same Open Work Work release.
+          </p>
+        </details>
+      </div>
+
+      <!-- Auto-detected Best Pick -->
+      <div class="glass-card crowned best-panel" id="best" hidden>
+        <div class="best-bar">
+          <span class="tag-badge gold" id="best-title">Recommended for your system</span>
+          <span class="best-elsewhere"><a href="#systems">All platforms ↓</a></span>
+        </div>
+        <ul class="best-slot"></ul>
+      </div>
+
+      <!-- All Operating Systems -->
+      <div class="glass-card crowned systems-panel" id="systems">
+        <h2 class="group-title">Desktop &amp; Handheld Operating Systems</h2>
+        <ul class="os-list">
+          <!-- Windows -->
+          <li class="os-row" data-os="windows">
+            <div class="os-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zm8.6-1.3L21 2.8v8.7h-9.4V4.2zM3 12.6h7.5v7.1L3 18.6v-6zm8.6 0H21v8.6l-9.4-1.3v-7.3z"/></svg>
+            </div>
+            <div class="os-info">
+              <span class="os-name">Windows <span class="tag-badge">64-bit</span></span>
+              <span class="os-desc">Windows 10 or 11. Installs for your user and adds Start menu shortcuts.</span>
+              <span class="os-also">
+                Also: <a data-download-trigger data-asset-pattern="^open-work-work-.*-windows-x64\.zip$" href="https://github.com/saschb2b/open-work-work/releases/download/__LATEST_TAG__/open-work-work-__VERSION__-windows-x64.zip">Portable ZIP</a> (for USB sticks &amp; RecompLauncher)
+              </span>
+              <span class="os-meta">__LATEST_TAG__ · Setup.exe</span>
+            </div>
+            <div class="os-action">
+              <a class="btn btn-primary primary-dl" data-download-trigger data-asset-pattern="^Open-Work-Work-.*-Setup\.exe$" href="https://github.com/saschb2b/open-work-work/releases/download/__LATEST_TAG__/Open-Work-Work-__VERSION__-Setup.exe">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.59l2.3-2.3a1 1 0 1 1 1.4 1.42l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.42l2.3 2.3V4a1 1 0 0 1 1-1zM5 19a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1z"/></svg>
+                Download Installer
+              </a>
+            </div>
+            <details class="os-how">
+              <summary>How to install</summary>
+              <ol>
+                <li>Run the downloaded installer, or unzip the portable archive anywhere.</li>
+                <li>Community builds are unsigned. Check the <a href="#sha256sums-link">release checksums</a> before installation.</li>
+                <li>Start <b>Open Work Work</b> — the launcher finds your Warcraft III folder automatically. Pick an edition and press <b>Play</b> or <b>Editor</b>.</li>
+              </ol>
+            </details>
+          </li>
+
+          <!-- Linux -->
+          <li class="os-row" data-os="linux">
+            <div class="os-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 2.5L7 14M12 14h4M8 21h8"/></svg>
+            </div>
+            <div class="os-info">
+              <span class="os-name">Linux <span class="tag-badge">x86_64</span></span>
+              <span class="os-desc">Self-contained AppImage for x86-64 Linux. Playing on a <a href="#deck">Steam Deck</a>?</span>
+              <span class="os-also">
+                Also: <a data-download-trigger data-asset-pattern="^open-work-work-.*-linux-x86_64\.tar\.gz$" href="https://github.com/saschb2b/open-work-work/releases/download/__LATEST_TAG__/open-work-work-__VERSION__-linux-x86_64.tar.gz">Portable Tarball (.tar.gz)</a>
+              </span>
+              <span class="os-meta">__LATEST_TAG__ · AppImage</span>
+            </div>
+            <div class="os-action">
+              <a class="btn btn-primary primary-dl" data-download-trigger data-asset-pattern="^Open-Work-Work-.*-x86_64\.AppImage$" href="https://github.com/saschb2b/open-work-work/releases/download/__LATEST_TAG__/Open-Work-Work-__VERSION__-x86_64.AppImage">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.59l2.3-2.3a1 1 0 1 1 1.4 1.42l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.42l2.3 2.3V4a1 1 0 0 1 1-1zM5 19a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1z"/></svg>
+                Download AppImage
+              </a>
+            </div>
+            <details class="os-how">
+              <summary>How to install</summary>
+              <ol>
+                <li>Make the AppImage executable (<b>Properties → Permissions → Allow executing</b>, or <code>chmod +x Open-Work-Work-*.AppImage</code>).</li>
+                <li>Double-click to start. The launcher offers updates when a new release is available.</li>
+                <li>The launcher scans Wine, Proton, Lutris, Heroic, Bottles, and <code>~/Games</code> for your Warcraft III folder — or drop the folder onto the window.</li>
+              </ol>
+            </details>
+          </li>
+
+          <!-- Steam Deck -->
+          <li class="os-row" data-os="deck">
+            <div class="os-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M7 10v4M5 12h4"/><circle cx="16.5" cy="10.5" r="1" fill="currentColor"/><circle cx="18.5" cy="12.5" r="1" fill="currentColor"/></svg>
+            </div>
+            <div class="os-info">
+              <span class="os-name">Steam Deck <span class="tag-badge">SteamOS</span></span>
+              <span class="os-desc">Use the Linux AppImage in Game Mode with controller menus and the SteamOS keyboard.</span>
+              <span class="os-also">
+                Also: <a data-download-trigger data-asset-pattern="^open-work-work-.*-linux-x86_64\.tar\.gz$" href="https://github.com/saschb2b/open-work-work/releases/download/__LATEST_TAG__/open-work-work-__VERSION__-linux-x86_64.tar.gz">Tarball (.tar.gz)</a> ·
+                <a href="../docs/flatpak-steam-deck/">Steam Deck Guide</a>
+              </span>
+              <span class="os-meta">__LATEST_TAG__ · AppImage</span>
+            </div>
+            <div class="os-action">
+              <a class="btn btn-primary primary-dl" data-download-trigger data-asset-pattern="^Open-Work-Work-.*-x86_64\.AppImage$" href="https://github.com/saschb2b/open-work-work/releases/download/__LATEST_TAG__/Open-Work-Work-__VERSION__-x86_64.AppImage">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.59l2.3-2.3a1 1 0 1 1 1.4 1.42l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.42l2.3 2.3V4a1 1 0 0 1 1-1zM5 19a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1z"/></svg>
+                Download AppImage
+              </a>
+            </div>
+            <details class="os-how">
+              <summary>How to install</summary>
+              <ol>
+                <li>Switch to <b>Desktop Mode</b>, download the AppImage, right-click it → <b>Properties → Permissions → Is executable</b>.</li>
+                <li>Right-click the AppImage and choose <b>Add to Steam</b>, then return to <b>Game Mode</b>.</li>
+                <li>Launch it — the built-in controller folder browser automatically scans your internal storage and SD card (<code>/run/media/</code>) for Warcraft III.</li>
+              </ol>
+            </details>
+          </li>
+
+          <!-- macOS -->
+          <li class="os-row" data-os="macos">
+            <div class="os-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.6-1.3-.1-2.5.8-3.2.8-.7 0-1.7-.7-2.8-.7-1.4 0-2.7.8-3.4 2.1-1.5 2.5-.4 6.3 1 8.4.7 1 1.5 2.1 2.6 2.1 1 0 1.4-.7 2.7-.7 1.3 0 1.6.7 2.7.7 1.1 0 1.8-1 2.5-2 .8-1.1 1.1-2.2 1.1-2.3-.1 0-2-.8-2-3.6zM14.3 6.3c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 1.9-.5 2.5-1.2z"/></svg>
+            </div>
+            <div class="os-info">
+              <span class="os-name">macOS <span class="tag-badge">Apple Silicon · macOS 13+</span></span>
+              <span class="os-desc">For Macs with an M-series chip. Drag the app into Applications.</span>
+              <span class="os-also">
+                Also: <a data-download-trigger data-asset-pattern="^open-work-work-.*-macos-arm64\.zip$" href="https://github.com/saschb2b/open-work-work/releases/download/__LATEST_TAG__/open-work-work-__VERSION__-macos-arm64.zip">Portable / RecompLauncher ZIP</a> ·
+                <a href="../docs/macos-build/">macOS Notes</a>
+              </span>
+              <span class="os-meta">__LATEST_TAG__ · DMG</span>
+            </div>
+            <div class="os-action">
+              <a class="btn btn-primary primary-dl" data-download-trigger data-asset-pattern="^Open-Work-Work-.*-macos-arm64\.dmg$" href="https://github.com/saschb2b/open-work-work/releases/download/__LATEST_TAG__/Open-Work-Work-__VERSION__-macos-arm64.dmg">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.59l2.3-2.3a1 1 0 1 1 1.4 1.42l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.42l2.3 2.3V4a1 1 0 0 1 1-1zM5 19a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1z"/></svg>
+                Download DMG
+              </a>
+            </div>
+            <details class="os-how">
+              <summary>How to install</summary>
+              <ol>
+                <li>Open the downloaded <code>.dmg</code> and drag <b>Open Work Work.app</b> into your <b>Applications</b> folder.</li>
+                <li>The app is ad-hoc signed and isn’t notarized. See the <a href="../docs/macos-build/">macOS notes</a> for first launch.</li>
+                <li>Select your Warcraft III folder in the launcher (or install via <b>RecompLauncher</b> using the <code>.zip</code>).</li>
+              </ol>
+            </details>
+          </li>
+        </ul>
+
+        <h2 class="group-title">Other Ways to Run</h2>
+        <ul class="os-list">
+          <li class="os-row" data-os="recomplauncher">
+            <div class="os-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 1 16 0A8 8 0 0 1 4 12z"/><path d="m10 8 6 4-6 4V8z"/></svg>
+            </div>
+            <div class="os-info">
+              <span class="os-name">RecompLauncher</span>
+              <span class="os-desc">Install and keep Open Work Work up to date through RecompLauncher with Easy Setup archive verification, edition toggles, and automatic save backups.</span>
+              <span class="os-also"><a href="../docs/recomplauncher/">How RecompLauncher works with Open Work Work</a></span>
+            </div>
+            <div class="os-action">
+              <a class="btn btn-pill" href="https://recomplauncher.com" target="_blank" rel="noopener">Get RecompLauncher</a>
+            </div>
+          </li>
+
+          <li class="os-row" data-os="browser">
+            <div class="os-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+            </div>
+            <div class="os-info">
+              <span class="os-name">Experimental Browser Build</span>
+              <span class="os-desc">Test the WebAssembly port right in a modern desktop browser — your Warcraft III archives stay locally inside your browser's OPFS storage and are never uploaded.</span>
+              <span class="os-also"><a href="../docs/platform/browser-github-pages/">Browser port notes</a></span>
+            </div>
+            <div class="os-action">
+              <a class="btn btn-pill" href="../play/">Open Browser Port</a>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Secondary Info: Verification & Community -->
+      <div class="more-grid">
+        <div class="glass-card more-card">
+          <h2>Verification &amp; Source</h2>
+          <ul class="link-rows">
+            <li>
+              <a class="link-row" id="sha256sums-link" href="https://github.com/saschb2b/open-work-work/releases/download/__LATEST_TAG__/SHA256SUMS.txt" target="_blank" rel="noopener">
+                <span class="row-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+                <span>
+                  <b>SHA-256 Checksums</b>
+                  <small>Verify every installer, AppImage, DMG, and archive with <code>sha256sum -c SHA256SUMS.txt</code></small>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="link-row" href="https://github.com/saschb2b/open-work-work/releases" target="_blank" rel="noopener">
+                <span class="row-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v10l4-4M12 12 8 8"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
+                <span>
+                  <b>All Releases &amp; Changelogs</b>
+                  <small>Browse older versions, full player release notes, and bundled LGPL FFmpeg source</small>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="link-row" href="../docs/first-run-setup/">
+                <span class="row-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+                <span>
+                  <b>Launcher &amp; First-Run Guide</b>
+                  <small>Folder detection, edition switching, settings, and Steam Deck tips</small>
+                </span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div class="glass-card more-card">
+          <h2>Support &amp; Community</h2>
+          <ul class="link-rows">
+            <li>
+              <a class="link-row coffee-row" href="https://buymeacoffee.com/saschb2b" target="_blank" rel="noopener">
+                <span class="row-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><path d="M6 2v3M10 2v3M14 2v3"/></svg></span>
+                <span>
+                  <b>Buy Me a Coffee</b>
+                  <small>Free and open source forever — coffees help fuel late-night engine &amp; editor work</small>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="link-row" href="https://github.com/saschb2b/open-work-work" target="_blank" rel="noopener">
+                <span class="row-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 2 3.1 6.3L22 9.3l-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z"/></svg></span>
+                <span>
+                  <b>Star on GitHub</b>
+                  <small>Helps other classic Warcraft III players &amp; mapmakers discover the project</small>
+                </span>
+              </a>
+            </li>
+            <li>
+              <a class="link-row" href="https://github.com/saschb2b/open-work-work/issues/new/choose" target="_blank" rel="noopener">
+                <span class="row-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg></span>
+                <span>
+                  <b>Report a Bug or Parity Gap</b>
+                  <small>Tell us which map or mission behaved differently from 1.29.2</small>
+                </span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <a class="brand" href="../">
+        <img class="brand-icon" src="../images/open-work-work-icon.png" alt="" width="30" height="30">
+        <span class="brand-name">Open Work Work</span>
+      </a>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="../">Home</a>
+        <a href="../docs/">Documentation</a>
+        <a href="../docs/editor/">Map Editor</a>
+        <a href="https://github.com/saschb2b/open-work-work/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/saschb2b/open-work-work/issues/new/choose" target="_blank" rel="noopener">Report a Bug</a>
+        <a href="https://github.com/saschb2b/open-work-work" target="_blank" rel="noopener">GitHub Source</a>
+        <a href="../LICENSE.txt">MIT License</a>
+        <a class="coffee-link" href="https://buymeacoffee.com/saschb2b" target="_blank" rel="noopener">Buy Me a Coffee</a>
+      </nav>
+    </div>
+    <p class="footer-legal">
+      Open Work Work ships no copyrighted game data — it reads the archives of a Warcraft III copy you own
+      (1.29.2 Legacy). This project is independent of Blizzard Entertainment.
+    </p>
+  </div>
+</footer>
+
+<!-- Thank-you dialog shown after every download click (download.js) -->
+<dialog class="thanks-dialog" id="thanks" aria-labelledby="thanks-title" aria-describedby="thanks-text">
+  <div class="glass-card crowned thanks-panel">
+    <div class="thanks-header">
+      <div class="thanks-from">
+        <img src="../images/open-work-work-icon.png" alt="" width="28" height="28">
+        <span>From Sascha (saschb2b)</span>
+      </div>
+      <button class="thanks-close" type="button">Close</button>
+    </div>
+    <div class="thanks-body">
+      <h2 id="thanks-title">Work, work! Thanks for downloading.</h2>
+      <div class="thanks-file" id="thanks-file" hidden></div>
+      <p id="thanks-text">
+        I hope you enjoy your next game. Open Work Work is free and open source.
+        If you’d like to support my work on the engine and editor, you can buy me a coffee.
+      </p>
+
+      <a class="btn btn-gold thanks-coffee" href="https://buymeacoffee.com/saschb2b" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><path d="M6 2v3M10 2v3M14 2v3"/></svg>
+        <span>Buy Me a Coffee<span class="sr-only"> (opens in a new tab)</span></span>
+      </a>
+
+      <h3 class="thanks-sublabel">While it downloads</h3>
+      <ul class="link-rows">
+        <li>
+          <a class="link-row" href="https://github.com/saschb2b/open-work-work" target="_blank" rel="noopener">
+            <span class="row-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 2 3.1 6.3L22 9.3l-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z"/></svg></span>
+            <span><b>Star the repository on GitHub</b><small>Helps other Warcraft III players discover Open Work Work</small></span>
+          </a>
+        </li>
+        <li>
+          <a class="link-row" href="../docs/first-run-setup/" target="_blank" rel="noopener">
+            <span class="row-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+            <span><b>First-Run &amp; Launcher Setup Guide</b><small>Where the launcher looks for War3.mpq and LAN tips</small></span>
+          </a>
+        </li>
+        <li>
+          <a class="link-row" href="https://github.com/saschb2b/open-work-work/issues/new/choose" target="_blank" rel="noopener">
+            <span class="row-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg></span>
+            <span><b>Report a bug or share an idea</b><small>Open an issue on GitHub anytime</small></span>
+          </a>
+        </li>
+      </ul>
+    </div>
+  </div>
+</dialog>
+
+<script src="../assets/analytics.js"></script>
+<script src="../assets/site.js"></script>
+<script src="../assets/download.js"></script>
+</body>
+</html>

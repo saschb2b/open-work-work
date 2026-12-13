@@ -5,6 +5,9 @@ on:
     branches: ["main"]
     paths:
       - "README.md"
+      - "web/**"
+      - "LICENSE"
+      - "CHANGELOG.md"
       - "docs/**"
       - "games/**"
       - "client/**"
@@ -55,10 +58,14 @@ jobs:
         run: make web-warcraft3-engine
       - name: Build with MkDocs
         # Broken navigation and document links must fail before publication.
-        run: mkdocs build --strict
+        run: mkdocs build --strict -d site/docs
       - name: Package browser game into Pages artifact
         if: steps.web.outcome == 'success'
         run: python3 port/web/publish-pages.py build/web/engine site/play
+      - name: Assemble product pages and check links
+        run: |
+          python3 tools/build_site.py site
+          SITE_DOCS=site/docs python3 tests/test_site.py
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

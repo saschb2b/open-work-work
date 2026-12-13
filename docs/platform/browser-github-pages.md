@@ -12,7 +12,7 @@ the page*. Initial navigation cannot rely on a not-yet-installed worker.
 
 1. The GitHub Actions workflow prepares the embedded font, builds the
    **engine** (not the foundation smoke test) with Emscripten, and runs
-   `mkdocs build`.
+   `mkdocs build --strict -d site/docs` for the [website](../website.md).
 2. `port/web/publish-pages.py` copies allowed runtime assets to `site/play/`
    before uploading the Pages artifact. It excludes generated unity C and
    object files. Do not publish Blizzard MPQs or imported disc contents.
@@ -44,8 +44,8 @@ sample worker remains a separate reference for a cache-enabled deployment.
 ## Diagnosing a failed docs build
 
 The `Deploy Docs / build` job compiles the browser engine before running
-MkDocs. A compiler or linker failure therefore skips both documentation
-generation and the dependent deploy job. Inspect the first failed step with
+MkDocs. The engine step can fail independently, leaving the website and
+documentation available without a playable build. Inspect the first failed step with
 `gh run view <run-id> --repo saschb2b/open-work-work --log-failed` before changing
 Pages permissions or Markdown.
 
