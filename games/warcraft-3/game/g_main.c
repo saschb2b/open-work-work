@@ -854,23 +854,6 @@ void G_ApplyTilesetWaterHeight(mapInfo_t const *info) {
     CM_W3SetWaterHeight(row->height);
 }
 
-/* Who plays this start: the lobby's roster (gi.ApplyLobbySettings) or, with no lobby (`map` from the command line,
- * the editor's test-play), what 1.29.2's -loadfile, World Editor's Test Map, gives: the local player takes the first
- * User slot and the other User slots stay empty. Every User slot played before, as a player nobody controlled, so
- * Element TD 3.0, which lists the PLAYING slots, showed eight players where retail shows one. Computer slots keep
- * their AI and config() still sets each controller (G_RunMapConfig). */
-static void G_ResolveMapPlayers(mapInfo_t *info) {
-    bool lobby = false, local = false;
-    gi.ApplyLobbySettings(info);
-    FOR_LOOP(i, MAX_PLAYERS) lobby |= info->players[i].lobbyResolved;
-    FOR_LOOP(i, MAX_PLAYERS) {
-        mapPlayer_t *player = info->players + i;
-        if (lobby || !player->used || player->playerType != kPlayerTypeHuman) continue;
-        if (local) player->playerType = kPlayerTypeNone;
-        local = true;
-    }
-}
-
 static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     double const map_start = GAME_MAP_LOAD_NOW();
     double stage_start = map_start;
