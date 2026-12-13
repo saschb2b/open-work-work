@@ -40,6 +40,8 @@
 /* BZ_COMPAT_GUESS: how many wounded friends retail's computer hero wants inside an area restore item's reach is in
  * no data file or script; three is the smallest group the area spells' own rule (AI_CAST_AREA_UNITS) beats. */
 #define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
+#define BOT_FIGURINE_ENEMIES 3 // enemies; 1.29.2 kept the Book against two even at 20% life
+#define BOT_FIGURINE_RADIUS 500.0f // world units; BZ_COMPAT_GUESS: a Paladin reached 531-532 including collision
 #define BOT_DEFEND_PLAYER_SCAN_MS 500u // BZ_COMPAT_GUESS: retail defense response cadence is unknown
 
 #ifdef WC3_TRACE_AI
@@ -81,6 +83,7 @@ typedef enum {
     BOT_ITEM_RESTORE, /* when it misses what the item gives back, at its class's moment (G_BotUseRestoreItem) */
     BOT_ITEM_BUFF, /* in a fight, while no status of the class runs on it: with no target, or on itself */
     BOT_ITEM_FOE, /* in a fight, on the enemy it attacks, or where it stands for an item aimed at a point */
+    BOT_ITEM_FIGURINE, /* summon when the enemy has enough units and the Hero's side has no numerical advantage */
     BOT_ITEM_ESCAPE, /* under BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION of its life, seen by an enemy near, with no target */
     BOT_ITEM_HOME, /* the same moment, on its primary hall when that is farther than BOT_HERO_PORTAL_MIN_DISTANCE */
     BOT_ITEM_LAST, /* in a fight, under BOT_HERO_LAST_LIFE hit points, with no target */
@@ -100,9 +103,8 @@ typedef struct {
 /* Never used, as in 1.29.2's measured games: Scroll of Town Portal (AItp), Anti-magic Potion (Aami), Potion of Speed
  * (AIsp), Wands of Negation (AIdi) and Illusion (AIil), Staff of Sanctuary (ANsa); the Potions of Mana and Mana Stone
  * (AIma) and Scroll of Mana (AImr), kept by lone Mountain Kings and Paladins at 5% mana, in a fight and out of one
- * (the engine drank them under a quarter of its mana until #580's measurement). Retail used Scroll of Restoration
- * (AIra) and Healing Wards (Ahwd) beside an army, not for a hero alone or with three Footmen; when is not measured,
- * nor what decides the moments of the summoning items (Demonic Figurine, Spiked Collar, Red Drake Egg). */
+ * (the engine drank them under a quarter of its mana until #580's measurement). The triggers for Scroll of
+ * Restoration (AIra) and Healing Wards (Ahwd) remain open in #580. */
 static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','h','e'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
     { MAKEFOURCC('A','I','r','e'), BOT_ITEM_LAST }, /* ItemRestore: Potion of Restoration */
@@ -114,6 +116,7 @@ static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','l','s','h'), BOT_ITEM_BUFF }, /* Lightning Shield: Wand of Lightning Shield */
     { MAKEFOURCC('A','c','y','c'), BOT_ITEM_FOE }, /* Cyclone: Wand of the Wind */
     { MAKEFOURCC('A','U','i','n'), BOT_ITEM_FOE }, /* Inferno: Inferno Stone (AIin) */
+    { MAKEFOURCC('A','I','f','s'), BOT_ITEM_FIGURINE }, /* Book of the Dead, figurines and Red Drake Egg */
     { MAKEFOURCC('A','I','v','u'), BOT_ITEM_ESCAPE }, /* ItemInvul: Potion of Invulnerability */
     { MAKEFOURCC('A','I','v','i'), BOT_ITEM_ESCAPE }, /* ItemInvis: Potion of Invisibility */
     { MAKEFOURCC('A','H','m','t'), BOT_ITEM_HOME }, /* Mass Teleport: Staff of Teleportation */
@@ -2775,6 +2778,18 @@ static bool G_BotUseRestoreItem(edict_t *hero, bool quiet) {
     return best > 0.0f && (G_BotUseItem(hero, slot, NULL) || G_BotUseItem(hero, slot, hero));
 }
 
+/* Figurines used to stay in the pack. In 1.29.2 a Paladin summoned against three Footmen with up to two
+ * Priests beside him, and against four with three. Count the Hero too. Items share their normal cooldown. */
+static bool G_BotNeedsSummon(player_t *player, edict_t *hero) {
+    uint32_t enemies = 0, friends = 0;
+    FILTER_EDICTS(unit, G_BotUnitAlive(unit) && (unit->svflags & SVF_MONSTER) &&
+                  Vector2_distance(&hero->s.origin2, &unit->s.origin2) <= BOT_FIGURINE_RADIUS + hero->collision) {
+        if (G_BotIsHostile(player, unit)) enemies++;
+        else if (S_SpellIsFriend(hero, unit)) friends++;
+    }
+    return enemies >= BOT_FIGURINE_ENEMIES && enemies >= friends;
+}
+
 /* The hero uses the first carried item, in slot order, of a class that restores nothing whose moment has come; one
  * item a scan. Fix: these items stayed in the pack. 1.29.2's computer Paladin read its Scrolls of the Beast,
  * Protection and Speed and the Wands of Lightning Shield and the Wind within 0.2 to 9 s of a fight's start, at full
@@ -2799,6 +2814,9 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
             break;
         case BOT_ITEM_FOE:
             if (fight && foe && (G_BotUseItem(hero, slot, foe) || G_BotUseItemAt(hero, slot, foe))) return true;
+            break;
+        case BOT_ITEM_FIGURINE:
+            if (fight && G_BotNeedsSummon(player, hero) && G_BotUseItem(hero, slot, NULL)) return true;
             break;
         case BOT_ITEM_ESCAPE:
             if (escape && G_BotUseItem(hero, slot, NULL)) return true;
