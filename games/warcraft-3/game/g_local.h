@@ -14,6 +14,7 @@
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/asset_names.h"
 #include "games/warcraft-3/common/difficulty.h"
+#include "games/warcraft-3/common/command_card.h"
 #include "games/warcraft-3/common/w3_models.h"
 #include "common/stb_fdf.h"
 #include "common/stb_slk.h"
@@ -2693,6 +2694,9 @@ struct edict_s {
      * Unlike spawn_time (0 for every map-init unit and queue entry) it is unique, so a JASS handle records it
      * (jassref_t.serial) and stops naming the slot once it changed. */
     uint32_t serial;
+    /* 1 + the minimap tier of the creep camp this creep stood in when main() ended (G_StampInitialCreepCamps), 0 for
+     * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). */
+    uint8_t camp_tier;
     wander_t *wander;
     routeCache_t *route;
     visibility_t *vision; /* optional forced/shared sight and invisibility reveal deadline */
@@ -4318,9 +4322,6 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
 bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t level, gameCommandButton_t *button);
 void G_DisableCommandButton(gameCommandButton_t *button, gameClient_t *client, cstring_t reason);
 bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slot, gameCommandButton_t *button);
-#define COMMAND_CARD_COLUMNS 4 // cells; the command card's width, Buttonpos x 0-3
-#define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
-#define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
 uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button);
 uint8_t G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
 uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);

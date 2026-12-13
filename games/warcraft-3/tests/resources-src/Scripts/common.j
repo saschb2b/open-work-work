@@ -321,6 +321,7 @@ native ConvertPlayerGameResult  takes integer i returns playergameresult
 native RemovePlayer             takes player whichPlayer, playergameresult gameResult returns nothing
 native Player                   takes integer number returns player
 native GetPlayerNeutralPassive  takes nothing returns integer
+native GetPlayerNeutralAggressive takes nothing returns integer
 
 // Stock Blizzard.j drop helpers: authoritative game-side item creation and
 // position queries, with itemtype's value-handle enum used by stock filters.
@@ -457,6 +458,7 @@ globals
     constant playerunitevent EVENT_PLAYER_UNIT_USE_ITEM = ConvertPlayerUnitEvent(50)
     constant unitevent EVENT_UNIT_SELL_ITEM = ConvertUnitEvent(291)
     constant integer PLAYER_NEUTRAL_PASSIVE = GetPlayerNeutralPassive()
+    constant integer PLAYER_NEUTRAL_AGGRESSIVE = GetPlayerNeutralAggressive()
     constant gameevent EVENT_GAME_VICTORY = ConvertGameEvent(0)
     constant gameevent EVENT_GAME_STATE_LIMIT = ConvertGameEvent(3)
     constant gameevent EVENT_GAME_TIMER_EXPIRED = ConvertGameEvent(4)

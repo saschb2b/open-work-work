@@ -165,6 +165,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 CustomKeys.txt: the player's own hotkeys, button positions and tips, precedence over map edits, measured 1.29.2 | [docs/games/warcraft-3/custom-keys.md](games/warcraft-3/custom-keys.md) |
 | WC3 Deny Indicator: a floating "Denied" over a unit killed by its own side, fog, the per-player option (`UI_TEXT_OPTION`), not measured against Reforged | [docs/games/warcraft-3/deny-indicator.md](games/warcraft-3/deny-indicator.md) |
 | WC3 command card: buttons that share a Buttonpos cell, where each goes, which is not shown, measured 1.29.2 | [docs/games/warcraft-3/command-card-layout.md](games/warcraft-3/command-card-layout.md) |
+| WC3 Options Hotkeys page: Classic, Grid and Custom layouts, rebinding a card's buttons, conflicts, the CustomKeys.txt it writes | [docs/games/warcraft-3/hotkey-editor.md](games/warcraft-3/hotkey-editor.md) |
 | WC3 building construction: the index of the construction pages below | [docs/games/warcraft-3/building-construction.md](games/warcraft-3/building-construction.md) |
 | WC3 build menu authority, `wc3_build_all`, tech maxima, training queues | [docs/games/warcraft-3/building-construction/build-menu.md](games/warcraft-3/building-construction/build-menu.md) |
 | WC3 in-place `uupt` structure upgrades, unit-to-unit upgrades, upgrade cancel and occupant displacement | [docs/games/warcraft-3/building-construction/structure-upgrades.md](games/warcraft-3/building-construction/structure-upgrades.md) |
@@ -242,6 +243,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Anti-Magic Shell Bams immunity vs Bam2 DataC absorption, Aam2/ACam aliases | [docs/games/warcraft-3/anti-magic-shell.md](games/warcraft-3/anti-magic-shell.md) |
 | WC3 Dispel Magic / Disenchant / Devour Magic DataB vs DataE and per-buff heals | [docs/games/warcraft-3/dispel-magic.md](games/warcraft-3/dispel-magic.md) |
 | WC3 spell immunity and Divine Shield in spell targeting: what pierces, measured 1.29.2 table | [docs/games/warcraft-3/spell-immunity.md](games/warcraft-3/spell-immunity.md) |
+| WC3 refused spell target clicks: the CommandStrings error line and sound per reason, measured 1.29.2 table | [docs/games/warcraft-3/spell-target-refusals.md](games/warcraft-3/spell-target-refusals.md) |
 | WC3 illusions: Mirror Image and Wand of Illusion damage factors, timed life, dispel death | [docs/games/warcraft-3/illusions.md](games/warcraft-3/illusions.md) |
 | WC3 Cyclone organic-enemy lock, BuffID fallback, and attack/move/spell gates | [docs/games/warcraft-3/cyclone.md](games/warcraft-3/cyclone.md) |
 | WC3 Soul Burn BNso drain/reduction and cast silence shared with BNsi | [docs/games/warcraft-3/soul-burn.md](games/warcraft-3/soul-burn.md) |

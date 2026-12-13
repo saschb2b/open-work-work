@@ -15,6 +15,8 @@
 #include "ed_region.h"
 #include "ed_select.h"
 #include "ed_clip.h"
+#include "ed_brushsize.h"
+#include "ed_sym.h"
 #include "ed_unit.h"
 #include <math.h>
 #include <stdarg.h>
@@ -316,9 +318,11 @@ static void Ed_State_f(void) {
 void Ed_ControlInit(void) {
     FOR_LOOP(i, sizeof(ed_commands) / sizeof(*ed_commands)) ed.ei.AddCommand(ed_commands[i].name, ed_commands[i].func);
     Ed_AIInit();
+    Ed_SymInit(), Ed_BrushSizeInit(); /* after World Editor's strings, which name their Command Palette rows */
 }
 
 void Ed_ControlShutdown(void) {
     Ed_AIShutdown();
+    Ed_SymShutdown();
     FOR_LOOP(i, sizeof(ed_commands) / sizeof(*ed_commands)) ed.ei.RemoveCommand(ed_commands[i].name);
 }

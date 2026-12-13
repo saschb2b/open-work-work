@@ -248,7 +248,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 75: gameClient_t.chat_cheats includes whoisjohngalt (native 215). */
 /* Browser version 76: map flags and direct launch random stream (native 216). */
 /* Browser version 77: the creep camp discs players remember after the creeps went (native 217). */
-static uint32_t const save_version = 77;
+/* Browser version 78: edict_t.camp_tier, the creep camp rank a creep kept from map start (native 218). */
+static uint32_t const save_version = 78;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -363,7 +364,8 @@ static uint32_t const save_version = 77;
 /* Version 215 adds the whoisjohngalt toggle to gameClient_t.chat_cheats (#623). */
 /* Version 216 keeps map flags and the next direct launch draw across a load (#1176). */
 /* Version 217 stores the creep camp discs players remember after the creeps went, after the FOW (#1197). */
-static uint32_t const save_version = 217;
+/* Version 218 adds edict_t.camp_tier: the creep camp rank a creep kept from the end of main() (#1096). */
+static uint32_t const save_version = 218;
 
 #endif
 

@@ -1,0 +1,170 @@
+/* test_hotkeys.c — the Options' Hotkeys page's game knowledge (games/warcraft-3/common/hotkeys.c,
+ * docs/games/warcraft-3/hotkey-editor.md): the Grid layout, edits of a CustomKeys.txt text and a unit's cards. The
+ * data is a few profile sections in the shape of the retail files, so no archive is read. */
+#include <stdlib.h>
+#include <string.h>
+
+#include "test.h"
+#include "games/warcraft-3/common/hotkeys.h"
+
+static cstring_t const th_data =
+    "[Ahar]\nButtonpos=0,1\nUnButtonpos=3,2\n"
+    "[Arep]\nButtonpos=0,1\n"
+    "[Agyv]\nButtonpos=0,2\n"
+    "[CmdCancel]\nButtonpos=3,2\n"
+    "[CmdMove]\nButtonpos=0,0\n"
+    "[CmdStop]\nButtonpos=1,0\n"
+    "[CmdBuildHuman]\nButtonpos=0,2\n"
+    "[hbar]\nButtonpos=1,0\n"
+    "[AHhb]\nButtonpos=0,2\nResearchbuttonpos=0,0\n"
+    "[Rhme]\nButtonpos=1,2\n"
+    /* the Strings files, as a later file of the same sections */
+    "[Ahar]\nName=Harvest\nTip=|cffffcc00G|rather\nHotkey=G\nUntip=|cffffcc00R|return Resources\nUnhotkey=R\n"
+    "[Arep]\nName=Repair\nTip=|cffffcc00R|repair\nHotkey=R\n"
+    "[Agyv]\nName=True Sight\n"
+    "[CmdCancel]\nTip=Cancel (|cffffcc00ESC|r)\nHotkey=512\n"
+    "[CmdMove]\nTip=|cffffcc00M|rove\nHotkey=M\n"
+    "[CmdStop]\nTip=|cffffcc00S|rtop\nHotkey=S\n"
+    "[CmdBuildHuman]\nTip=|cffffcc00B|ruild Structure\nHotkey=B\n"
+    "[hbar]\nName=Barracks\nTip=Build |cffffcc00B|rarracks\nHotkey=B\n"
+    "[AHhb]\nName=Holy Light\nResearchhotkey=T\nHotkey=T\n"
+    "Researchtip=\"Learn Holy |cffffcc00L|right - [|cffffcc00Level %d|r]\"\n"
+    "[Rhme]\nName=Iron Forged Swords\nHotkey=W,W,W\nTip=\"Upgrade to Iron Forged |cffffcc00S|rwords\",\"Upgrade to Steel\"\n";
+
+static stbIniCache_t th_load(cstring_t text) {
+    stbIniCache_t ini = { 0 };
+    T_ASSERT(Stb_IniCacheLoadBuffer(&ini, text));
+    return ini;
+}
+
+TEST(hotkeys, grid_key_is_qwer_asdf_zxcv_by_row) {
+    T_EQ(Hotkeys_GridKey(0), 'Q');
+    T_EQ(Hotkeys_GridKey(3), 'R');
+    T_EQ(Hotkeys_GridKey(5), 'S');
+    T_EQ(Hotkeys_GridKey(8), 'Z');
+    T_EQ(Hotkeys_GridKey(11), 'V');
+    T_EQ(Hotkeys_GridKey(12), 0);
+    T_EQ(Hotkeys_GridKey(-1), 0);
+}
+
+/* Every button with a key gets its cell's letter, in its tooltip too; Esc and buttons without a key keep theirs. */
+TEST(hotkeys, grid_gives_every_button_its_cells_letter) {
+    stbIniCache_t data = th_load(th_data), grid = { 0 };
+    char *text = Hotkeys_Grid(&data);
+    T_NOT_NULL(text);
+    T_ASSERT(text && !strncmp(text, HOTKEYS_MARK "Grid\n", strlen(HOTKEYS_MARK "Grid\n")));
+    T_ASSERT(Stb_IniCacheLoadBuffer(&grid, text));
+    T_STREQ(Stb_IniCacheFind(&grid, "Ahar", "Hotkey"), "A");
+    T_STREQ(Stb_IniCacheFind(&grid, "Ahar", "Unhotkey"), "V");
+    T_STREQ(Stb_IniCacheFind(&grid, "Ahar", "Tip"), "Gather (|cffffcc00A|r)");
+    T_STREQ(Stb_IniCacheFind(&grid, "Ahar", "Untip"), "Return Resources (|cffffcc00V|r)");
+    T_STREQ(Stb_IniCacheFind(&grid, "CmdMove", "Hotkey"), "Q");
+    T_STREQ(Stb_IniCacheFind(&grid, "AHhb", "Researchhotkey"), "Q");
+    T_STREQ(Stb_IniCacheFind(&grid, "AHhb", "Hotkey"), "Z");
+    T_STREQ(Stb_IniCacheFind(&grid, "AHhb", "Researchtip"),
+            "\"Learn Holy Light - [|cffffcc00Level %d|r] (|cffffcc00Q|r)\"");
+    T_STREQ(Stb_IniCacheFind(&grid, "Rhme", "Hotkey"), "X,X,X");
+    T_STREQ(Stb_IniCacheFind(&grid, "Rhme", "Tip"),
+            "\"Upgrade to Iron Forged Swords (|cffffcc00X|r)\",\"Upgrade to Steel (|cffffcc00X|r)\"");
+    T_NULL(Stb_IniCacheFind(&grid, "CmdCancel", "Hotkey"));
+    T_NULL(Stb_IniCacheFind(&grid, "Agyv", "Hotkey"));
+    free(text);
+    Stb_IniCacheFree(&grid);
+    Stb_IniCacheFree(&data);
+}
+
+/* One key of a CustomKeys.txt text: replaced where the section has it, else added to the section, else a new section;
+ * the rest of the text is kept as the player wrote it. */
+TEST(hotkeys, set_replaces_adds_or_appends_one_key) {
+    cstring_t text = "// mine\n[hpea]\nhotkey=P\nTip=Peasant\n\n[Amil]\nTip=Call\n";
+    char *a = Hotkeys_Set(text, "hpea", "Hotkey", "K"), *b = Hotkeys_Set(a, "Amil", "Hotkey", "C"),
+         *c = Hotkeys_Set(b, "Rhme", "Hotkey", "W"), *d = Hotkeys_Set("", "hfoo", "Hotkey", "F");
+    T_STREQ(a, "// mine\n[hpea]\nhotkey=K\nTip=Peasant\n\n[Amil]\nTip=Call\n");
+    T_STREQ(b, "// mine\n[hpea]\nhotkey=K\nTip=Peasant\n\n[Amil]\nHotkey=C\nTip=Call\n");
+    T_STREQ(c, "// mine\n[hpea]\nhotkey=K\nTip=Peasant\n\n[Amil]\nHotkey=C\nTip=Call\n\n[Rhme]\nHotkey=W\n");
+    T_STREQ(d, "[hfoo]\nHotkey=F\n");
+    free(a), free(b), free(c), free(d);
+}
+
+TEST(hotkeys, tip_marks_the_new_key) {
+    char *a = Hotkeys_Tip("Train |cffffcc00F|rootman", 'Q'), *b = Hotkeys_Tip("\"One |cffffcc00O|r\",\"Two\"", 'W');
+    T_STREQ(a, "Train Footman (|cffffcc00Q|r)");
+    T_STREQ(b, "\"One O (|cffffcc00W|r)\",\"Two (|cffffcc00W|r)\"");
+    free(a), free(b);
+}
+
+/* A worker's command card: the commands, then its abilities; Repair names Gather's cell and takes the next free one,
+ * as on the game's card. Its build menu holds what it builds, beside the menu's Cancel. */
+TEST(hotkeys, a_units_cards_as_the_data_lays_them_out) {
+    stbIniCache_t data = th_load(th_data);
+    hotkeysUnit_t const in = { .data = &data, .unit = "hpea", .abilities = "Ahar,Arep,Agyv", .build = "hbar",
+                               .cmdbuild = "CmdBuildHuman" };
+    hotkeysButton_t card[HOTKEYS_MAX_BUTTONS];
+    uint32_t n = Hotkeys_Card(&in, HOTKEYS_CARD_COMMANDS, card);
+    T_EQ(n, 5u); /* CmdMove, CmdStop, CmdBuildHuman, Ahar, Arep; True Sight is passive, with no key to bind */
+    T_STREQ(card[0].section, "CmdMove");
+    T_EQ(card[0].cell, 0);
+    T_STREQ(card[2].section, "CmdBuildHuman");
+    T_EQ(card[2].cell, 8);
+    T_STREQ(card[3].section, "Ahar");
+    T_EQ(card[3].cell, 4);
+    T_STREQ(card[4].section, "Arep");
+    T_EQ(card[4].cell, 5);
+    T_EQ(Hotkeys_Card(&in, HOTKEYS_CARD_LEARN, card), 0u);
+    n = Hotkeys_Card(&in, HOTKEYS_CARD_BUILD, card);
+    T_EQ(n, 1u);
+    T_STREQ(card[0].section, "hbar");
+    T_EQ(card[0].cell, 1);
+    Stb_IniCacheFree(&data);
+}
+
+/* A hero's learn card uses each hero ability's research keys. */
+TEST(hotkeys, a_heros_learn_card_uses_the_research_keys) {
+    stbIniCache_t data = th_load(th_data);
+    hotkeysUnit_t const in = { .data = &data, .unit = "Hpal", .heroabil = "AHhb" };
+    hotkeysButton_t card[HOTKEYS_MAX_BUTTONS];
+    T_EQ(Hotkeys_Card(&in, HOTKEYS_CARD_LEARN, card), 1u);
+    T_STREQ(card[0].keys->hotkey, "Researchhotkey");
+    T_EQ(card[0].cell, 0);
+    Stb_IniCacheFree(&data);
+}
+
+/* A key two buttons of one card share is a conflict, the player's file before the data; the other button is named. */
+TEST(hotkeys, a_key_two_buttons_share_is_a_conflict) {
+    stbIniCache_t data = th_load(th_data), custom = th_load("[Arep]\nHotkey=M\n");
+    hotkeysUnit_t in = { .data = &data, .unit = "hpea", .abilities = "Ahar,Arep" };
+    hotkeysButton_t card[HOTKEYS_MAX_BUTTONS];
+    char name[64];
+    uint32_t n = Hotkeys_Card(&in, HOTKEYS_CARD_COMMANDS, card);
+    T_EQ(n, 4u);
+    T_STREQ(card[3].section, "Arep");
+    T_EQ(Hotkeys_Conflict(&in, card, n, 3), -1);
+    in.custom = &custom;
+    T_EQ(Hotkeys_Conflict(&in, card, n, 3), 0);
+    Hotkeys_Name(&in, card[0].section, name, sizeof(name));
+    T_STREQ(name, "Move");
+    Hotkeys_Name(&in, "Arep", name, sizeof(name));
+    T_STREQ(name, "Repair");
+    Stb_IniCacheFree(&custom);
+    Stb_IniCacheFree(&data);
+}
+
+/* Rebinding one button sets every level of its key and rewrites its tooltip from the data's, not from the file's. */
+TEST(hotkeys, bind_sets_every_level_and_the_tip) {
+    stbIniCache_t data = th_load(th_data);
+    char *a = Hotkeys_Bind("", &data, "Rhme", &hotkeys_keys[0], 'K');
+    char *b = Hotkeys_Bind(a, &data, "Rhme", &hotkeys_keys[0], 'J');
+    /* a key the section lacks goes below its header, so the tooltip set second stands first */
+    T_STREQ(b, "[Rhme]\nTip=\"Upgrade to Iron Forged Swords (|cffffcc00J|r)\",\"Upgrade to Steel (|cffffcc00J|r)\"\n"
+               "Hotkey=J,J,J\n");
+    free(a), free(b);
+    Stb_IniCacheFree(&data);
+}
+
+TEST(hotkeys, the_layout_a_file_holds) {
+    T_EQ(Hotkeys_LayoutOf(HOTKEYS_MARK "Grid\n[CmdMove]\nHotkey=Q\n", true), HOTKEYS_GRID);
+    T_EQ(Hotkeys_LayoutOf(HOTKEYS_MARK "Grid\n[CmdMove]\nHotkey=Q\n", false), HOTKEYS_CLASSIC);
+    T_EQ(Hotkeys_LayoutOf(HOTKEYS_MARK "Custom\n", true), HOTKEYS_CUSTOM);
+    T_EQ(Hotkeys_LayoutOf("[hpea]\nHotkey=P\n", true), HOTKEYS_CUSTOM);
+    T_EQ(Hotkeys_LayoutOf(NULL, true), HOTKEYS_CUSTOM);
+}

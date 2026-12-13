@@ -19,7 +19,9 @@ all the others, in the first free cell from 0,0, so it never takes an authored c
 such a button at 255,255 for this; it used to give it the cell of its index on the card, which could land on an
 authored one.
 
-`G_ResolveCommandButtonCollisions` (`games/warcraft-3/game/hud/hud_unit.c`) applies this to every card: the unit
+`CommandCard_Place` (`games/warcraft-3/common/command_card.h`) is the rule, shared with the Options' Hotkeys page
+([hotkey editor](hotkey-editor.md)); `G_ResolveCommandButtonCollisions` (`games/warcraft-3/game/hud/hud_unit.c`)
+applies it to every card: the unit
 card at each return of `G_GetCommandButtons`, and the build menu (`G_BuildMenuButtons`, `skills/s_build.c`), where
 Cancel's cell counts as taken first. It returns the count of buttons left, packed at the front in card order.
 

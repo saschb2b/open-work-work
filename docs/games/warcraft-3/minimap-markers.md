@@ -182,7 +182,26 @@ For ordinary unit/building contacts:
 - state `0` leaves non-local contacts in their already-resolved presentation
   team colour (`renderEntity_t.team`), except Neutral Hostile's, which are dark blue (0,0,50);
 - states `1` and `2` use relationship colours for non-local contacts: ally teal,
-  hostile red, and the neutral player slots (24-27) dark blue (0,0,50), `WC3_MINIMAP_NEUTRAL_RGB`.
+  hostile red, and the neutral player slots (24-27) dark blue (0,0,50).
+
+The white, teal, red, dark blue and the fog share are 1.29.2's `UI\MiscData.txt` `[FogOfWar]` keys, read by
+`R_W3SetMinimapColors` (`r_game.c`) at registration with the selection rings:
+
+| Key | 1.29.2 (A,R,G,B) | Drawn for |
+|---|---|---|
+| `FogColorPlayer` | 255,255,255,255 | the viewer's own contacts |
+| `FogColorAlly` | 255,0,255,210 | allies, states `1` and `2`, Classic palette |
+| `FogColorEnemy` | 255,255,0,0 | enemies, states `1` and `2`, Classic palette |
+| `FogColorCreepNormal` | 255,0,0,50 | the neutral players (`FogColorCreepAllied` has the same value; not told apart) |
+| `FogColorFogMaskAlpha` | 192 | a building remembered in fog keeps 192/255 of its colour |
+
+With the **Reforged** Player Colors palette ([team colours](team-colors.md#player-color-setting)) allies and enemies
+take its player colours 2 and 0 instead, (26,228,181) and (248,4,2). Not drawn yet: `FogColorResource`
+(32,128,128), `FogColorItem` (240,240,0), `FogColorHero` (255,255,128), `FogColorDestructable` (0,160,128),
+`FogColorDarkMaskAlpha` 96 and `FogColorBlackMaskAlpha` 0. The same file's `[Minimap]` has `MinimapColorBorder`
+(60,60,70). **Look a colour up in the data first** (`mpqtool -mpq War3x.mpq grep Color "UI\MiscData.txt"`) before
+measuring it: the red, the dark blue and the 192 below were measured from shots before they were found here, and our
+teal was a palette colour that is not retail's.
 
 A game starts in state `1`. Measured 2026-12-13 in 1.29.2 (#824; probes mm4 to mm6: Farms and paused Footmen of
 Players 2, 13, 14, 21 and 9, Neutral Hostile and Neutral Passive, fog off, the state set with
@@ -197,14 +216,14 @@ Players 2, 13, 14, 21 and 9, Neutral Hostile and Neutral Passive, fog off, the s
 Units and buildings take the same colour. Ours started in state `0`, drew Neutral Passive light grey there (its colour
 was forced to 8; `GetPlayerColor(Player(27))` is 27 in 1.29.2) and the neutrals black in states `1` and `2`; Pudge
 Wars' Neutral Passive lamps were grey squares where retail drew dark blue ones. Not measured: Neutral Victim and
-Extra (25 and 26 keep their black colours in state `0`) and whether retail's enemy red follows the
-Player Colors palette (ours does: palette entry 0). Test: `wc3_minimap_neutral_color.*`.
+Extra (25 and 26 keep their black colours in state `0`). Tests: `wc3_minimap_neutral_color.*`,
+`renderer_game.minimap_colours_come_from_fog_of_war_data` (`make test-renderer-model`).
 
 In the [startup reveal probe](fog-and-cinematics.md#measured-in-1292) a visible Barracks was (255,0,0)
 and both enemy Barracks in fog were (192,0,0). `R_MinimapBuildingColor` samples the snapshot fog grid
-at the building centre and applies that ratio to the selected palette. The default Reforged palette gives
-(248,4,2) and (187,3,2). For #1096 lossless DotA 6.83c pixels give ally teal (26,228,181) here versus
-(0,248,208) in the retail capture. These are [palette choices](team-colors.md), independent of JPEG encoding.
+at the building centre and applies `FogColorFogMaskAlpha`/255 to the contact's colour. For #1096 lossless DotA 6.83c
+pixels gave our ally teal (26,228,181), the Reforged palette's colour 2, against (0,248,208) in the retail capture,
+`FogColorAlly` (0,255,210) at the edge of a small dot.
 
 `G_SelectionRelation()` and `EF_NEUTRAL` retain their selection/hover meaning:
 an allied player without shared control can still be selection-neutral. The
@@ -271,8 +290,26 @@ that is not a structure belongs to a camp, at its guard position (`creep_guard_o
 Creeps whose guard positions lie within `CreepCampPathingCellDistance` cells of each other, chained, form one camp.
 The camp's level is the sum of its creeps' levels (a hero's hero level); at or above the tough threshold it is red
 on the large disc, at or above the middle threshold orange on the small disc scaled by `MinimapMiddleCampScale`,
-else green on the small disc. The marker sits at the camp's centre. Level and colour follow the living creeps
-every frame. When the last creep dies or is removed, the disc stays for every player who did not see the spot then
+else green on the small disc. The marker sits at the camp's centre and follows the living creeps every frame.
+
+**The rank is set as `main()` ends** (#1096, measured 2026-12-14; `tools/parity/probes/camp-tier.j` and
+`camp-tier-spot.j` on 64-tile `-newmap` maps). 1.29.2 drew:
+
+| Camp | Disc |
+|---|---|
+| 3 Doom Guards made in `main()` | red |
+| the same from a 0 s timer started in `main()` | green |
+| a Gnoll made in `main()`, 2 Doom Guards from a 1 s timer beside it | green |
+| 2 Doom Guards and a Gnoll made in `main()`, the Doom Guards killed out of sight | orange, before and after |
+| 3 Doom Guards made and removed in `main()`, 3 more there at 1 s | a red remembered disc under a green one |
+
+So only the creeps standing as `main()` returns are summed, the rank stays when they die, and creeps made later
+(even by a 0 s timer, which fires in the same frame) rank weak and add nothing. DotA 6.83c makes its camps from the
+script, so they are all green. `G_StartScripts` calls `G_StampInitialCreepCamps` right after `main()`, before
+`G_RunTimers`: each creep gets `edict_t.camp_tier`, 1 + its camp's tier then (saved with the edict, save 218). Every
+later pass ranks a camp by the highest `camp_tier` among its living creeps, weak if none. Until `main()` returns (and
+before the first frame) the levels are summed directly and creeps waiting for their deferred free still count, so a
+camp made and removed inside `main()`, even one creep after another, keeps its whole rank in memory. Not measured: whether a creep killed in sight lowers the rank. When the last creep dies or is removed, the disc stays for every player who did not see the spot then
 (below). A gold mine's or a neutral building's marker goes when the building dies.
 
 **A camp gone out of sight keeps its disc.** Measured 2026-12-13 in 1.29.2 (#1096; `tools/parity/probes/camp-memory.j`
@@ -289,8 +326,10 @@ screen):
 So the disc stands for the last camp the player knew of, until the player sees the spot. DotA 6.83c relies on it:
 its `main()` makes and removes a creep at each camp's spawn rect, so the camps have discs before the first creeps come,
 30 s after the pre-game countdown. Ours keeps a marker whose creeps went (`mm_remember`): a bit per player who did not
-see its spot, cleared as each one sees it; a live camp within the link distance takes the spot over, which also
-keeps one disc when a camp's first creep dies. A creep made since the last rebuild (`edict_t.serial` past the
+see its spot, cleared as each one sees it. A live camp within the link distance takes the spot over only if it holds
+a creep the marker already knew (`mmWanted_t.oldest` at or below `mmMarker_t.known`, the edict serial when the
+marker was last kept), or while `main()` runs: that keeps one disc when a camp's first creep dies, while later
+creeps draw their own disc over the remembered one, as in the table above. A creep made since the last rebuild (`edict_t.serial` past the
 rebuild's) makes `RemoveUnit` (`G_DeferFreeEdict`) or `G_FreeEdict` run the rebuild before the creep goes
 (`G_MinimapMarkersUnitRemoved`), so one made and removed between two frames still marks its camp; a creep waiting for
 its deferred free is no camp member. Nothing counts as seen before the map's first fog update (`level.fow.updates`):
