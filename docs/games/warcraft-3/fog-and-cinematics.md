@@ -74,6 +74,22 @@ Open Work Work:
 The operations reuse the existing server fog-grid resolution and dirty-row network path. They do not maintain a second cinematic
 exploration map. With `useSharedVision`, the same state is also applied to viewers receiving the source player's shared vision.
 
+An enemy building needs its own sight history (#1108). Pack `tools/parity/probes/unseen-building.j` onto
+`(4)Borderlands.w3m` and capture the Barracks every three seconds after `unseen-ready.txt`.
+In 1.29.2 the model and its minimap square agree at all seven steps.
+
+| State | Enemy Barracks |
+| --- | --- |
+| Initial mask, then `FogMaskEnable(false)`, then mask restored and direct `FOGGED` | Hidden throughout |
+| `VISIBLE` after sight expires, then direct `FOGGED` | Remembered in both |
+| Direct `MASKED`, then `FOGGED` | Hidden, then remembered again |
+
+A control that wrote `VISIBLE` and immediately overwrote it with `FOGGED` left the Barracks unknown.
+`G_FowUpdate` records viewers in the building's `vision->seen` just before retiring the previous sight
+plane. Replacing the building on the same explored cell starts with no viewers. Only a remembered
+enemy building follows the explored plane in fog. Neutral Passive landmarks keep their terrain rule.
+Hover still requires current sight.
+
 ## Per-Unit Shared Vision
 
 `UnitShareVision(unit, player, true)` adds that player to the unit's persistent `shared_vision` recipient mask. During

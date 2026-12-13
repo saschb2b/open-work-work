@@ -2627,6 +2627,7 @@ typedef struct {
 typedef struct {
     uint16_t forced[MAX_PLAYERS]; /* forced references by capture/reveal owner */
     uint32_t shared; /* explicit recipients of this unit's ordinary sight */
+    uint32_t seen; /* players who have seen this building, independent of terrain exploration */
     uint32_t reveal_until; /* Apiv server-time deadline after spawn/attack/cast */
 } visibility_t;
 /* Carried-resource transaction state; an empty worker needs no record. */

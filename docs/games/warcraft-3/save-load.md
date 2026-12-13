@@ -96,6 +96,10 @@ corner, which the terrain texture draws. Each cell held its nearest corner's Bli
 read back would be wrong; its size is unchanged.
 `wc3_pathfinding.blight_world_state_uses_wpm_seed_and_survives_static_rebuild` round-trips it.
 
+Version 214 (browser 74) saves the player mask `visibility_t.seen` for each remembered building (#1108).
+Explored ground alone cannot reconstruct [which buildings a player saw](fog-and-cinematics.md#direct-trigger-reveals).
+The sparse pool round trip checks this mask independently of shared sight.
+
 Version 207 (browser 67) changes what a classic map's saved JASS values mean: its script now numbers players as 1.29
 does, the neutrals at 24-27 rather than 12-15 ([player slots](reforged-maps.md#player-slots)), so a player id an
 older save holds in a global would name another player. Nothing in the layout moved.
