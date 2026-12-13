@@ -661,8 +661,12 @@ void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size) {
     PATHSTR dir;
     if (!out || !out_size) return;
     out[0] = '\0';
-    if (rel && FS_MultiplayerSaveDirectory(dir, sizeof(dir)))
-        snprintf(out, out_size, "%s/%s%s", dir, rel, FS_PathHasExtension(rel, ".sav") ? "" : ".sav");
+    if (!rel || !FS_MultiplayerSaveDirectory(dir, sizeof(dir))) return;
+    /* a cut path would name another file: none is given (MinGW's -Werror build refused the unchecked call) */
+    if (snprintf(out, out_size, "%s/%s%s", dir, rel, FS_PathHasExtension(rel, ".sav") ? "" : ".sav") >= (int)out_size) {
+        fprintf(stderr, "FS_MultiplayerSavePath: the path of %s is too long\n", rel);
+        out[0] = '\0';
+    }
 }
 
 #include "script_save_impl.inc"
