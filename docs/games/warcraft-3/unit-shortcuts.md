@@ -40,6 +40,15 @@ Hero slots use the same stable Warcraft selection ordering as the multiselect st
 
 The button art uses `UnitProfile.art`, the same unit icon source used by train/revive presentation. This keeps the shortcut race/unit-specific without introducing a hard-coded asset path.
 
+**An icon named `.tga` draws the `.blp` of the same name**, in 1.29.2 as here (the renderer's `.tga` retry,
+`UI_TextureAssetExists`). Measured 2026-12-13 ([#651](https://github.com/saschb2b/open-work-work/issues/651)) with
+four Paladin copies whose Art - Icon was the stock `BTNDruidOfTheClaw` and an imported `.blp`, each named once
+`.tga` and once `.blp`: retail drew all four icons, none of them the missing-texture one, on the Hero buttons and on
+an Altar's train buttons, and so does Open Work Work. Tree Tag 6.94's `EC29` ("Protector of Nature", Art - Icon
+`ReplaceableTextures\CommandButtons\BTNDruidOfTheClaw.tga`) spawned here shows the Druid of the Claw icon. The same
+probe found the Hero buttons stacked in the opposite order to retail's
+([#797](https://github.com/saschb2b/open-work-work/issues/797)).
+
 ## Idle Worker Definition
 
 `G_UnitIsIdleWorker()` deliberately uses gameplay state instead of animation alone. A unit is an idle worker only when it:
