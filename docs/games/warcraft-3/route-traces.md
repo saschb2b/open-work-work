@@ -58,13 +58,13 @@ for a 32-wide gap got none.
   in Open Work Work; the groups of eight in s5 184 and 183 against 194 and 206
   ([how a group order spreads](group-order-spread.md), [#682](https://github.com/saschb2b/open-work-work/issues/682)).
   Ordered one by one: 86 against 117.
+- **Structures snap.** All 24 structures of s6 stand where 1.29.2 put them: a Farm (4x4 cells) asked for at
+  (-3560, -3256) at (-3520, -3200), a Ziggurat (6x6) asked for at (-3152, -2928) at (-3168, -2912), and a Lumber Mill
+  whose snapped place overlapped unbuildable ground at (-3936, -2656) from (-3968, -2560)
+  ([where CreateUnit puts a structure](create-structure-snap.md), [#684](https://github.com/saschb2b/open-work-work/issues/684)).
 
 ## What differs
 
-- **Structures snap** ([#684](https://github.com/saschb2b/open-work-work/issues/684)). 1.29.2 keeps the corners of
-  the footprint on the 64 grid, rounding the centre up: a Farm (4x4 cells) asked for at (-3560, -3256) stands at
-  (-3520, -3200), a Ziggurat (6x6) asked for at (-3152, -2928) at (-3168, -2912). A Lumber Mill whose snapped place
-  overlapped unwalkable ground was moved to (-3936, -2656) from (-3968, -2560). Open Work Work keeps the asked point.
 - **Unreachable points** ([#685](https://github.com/saschb2b/open-work-work/issues/685)). Into the pit, retail stops
   after 7.6 s and 1369 units, 916 from the point; Open Work Work walks 5237 units and is still walking at 30 s. Into
   deep water: 2.3 s and 401 units against 6.9 s and 1240. Retail does not end at the closest reachable point. On a

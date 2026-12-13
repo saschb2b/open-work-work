@@ -3652,6 +3652,10 @@ bool G_TestMapObjectCreatedByMapScript(uint32_t id);
 #endif
 bool SP_FindEmptySpaceAround(edict_t *, uint32_t, vec2_t *, float *);
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out);
+/* Whether a free-spot search may place its subject at SPOT; CTX is the search's subject. */
+typedef bool (*freeSpotFits_t)(void *ctx, vec2_t const *spot);
+bool G_WalkFreeSpotRings(vec2_t const *centre, float step, freeSpotFits_t fits, void *ctx, vec2_t *out);
+void G_PlaceCreatedStructure(uint32_t building_id, vec2_t *point);
 bool SP_FindUnitExitPosition(edict_t *producer, edict_t *unit, vec2_t *out, float *angle);
 edict_t *SP_SpawnAtLocation(uint32_t, uint32_t, vec2_t const *);
 edict_t *SP_SpawnAtLocationNoBirth(uint32_t, uint32_t, vec2_t const *);
@@ -4222,6 +4226,9 @@ bool G_ChargeBuilding(gameClient_t *client, uint32_t building_id);
 void G_RefundBuilding(gameClient_t *client, uint32_t building_id);
 void G_SnapBuildingPoint(uint32_t building_id, vec2_t *point);
 void G_GetBuildPlacementPathingFlags(uint32_t building_id, uint8_t *prevented, uint8_t *required);
+uint8_t G_PlacementFlags(cstring_t list);
+bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool shallow_water);
+bool G_PlacementPathingRequired(uint8_t pathing, uint8_t required);
 buildPlacementResult_t G_EvaluateBuildPlacement(edict_t *builder, uint32_t building_id, vec2_t const *requested, vec2_t *snapped);
 buildPlacementResult_t G_EvaluateRootPlacement(edict_t *unit, vec2_t const *requested, vec2_t *snapped);
 bool G_DisplaceBuildOccupants(edict_t *builder, edict_t *building);
