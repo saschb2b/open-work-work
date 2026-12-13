@@ -5676,7 +5676,7 @@ TEST(wc3_movement, gold_miner_inside_defers_orders_and_unregisters_once) {
     T_ASSERT(unit_issueorder(worker, "move", &point));
     T_EQ(G_UnitQueuedOrderCount(worker), 1u);
     vec2_t const group_goal = {120, 100};
-    T_ASSERT(G_IssueGroupMoveOrder(worker, &point, false, 0, 190, 42, &group_goal));
+    T_ASSERT(G_IssueGroupPointOrder(worker, "move", &point, false, 0, 190, 42, &group_goal));
     T_EQ(G_UnitQueuedOrderCount(worker), 1u);
     unitOrder_t const *entry = &worker->orders->queue.entries[worker->orders->queue.head];
     T_EQ(entry->group_move_id, 42u);

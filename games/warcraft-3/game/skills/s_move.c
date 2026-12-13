@@ -277,6 +277,10 @@ static float unit_apply_earthquake_speed(edict_t const *unit, float speed) {
     return MIN(speed, MAX(EARTHQUAKE_MIN_MOVE_SPEED, speed * (1.0f - reduction)));
 }
 
+/* A unit on its group's leg: walking a move, or an attack-move toward its point, since 1.29.2 keeps formation on a
+ * player's attack-move too (#792, docs/games/warcraft-3/formation-movement.md). A member that stops to fight leaves it. */
+static bool move_on_group_leg(edict_t const *ent) { return move_is_active_order_walk(ent) || S_AttackMoveWalking(ent); }
+
 /* Group-cap refresh uses the live Move leg rather than original selection.
  * A member that finished, died, or started another order stops contributing.
  * Refresh the entire group together at most once per 100 simulation ms;
@@ -286,14 +290,14 @@ static void move_refresh_group_speed(edict_t *self) {
     uint32_t count = 0;
     float slowest = 0;
     uint32_t const now = G_Time();
-    if (!movement || !movement->group_move_id || !move_is_active_order_walk(self)) return;
+    if (!movement || !movement->group_move_id || !move_on_group_leg(self)) return;
     if (movement->group_speed_checked &&
         (uint32_t)(now - movement->group_speed_checked_at) < 100u) return;
 
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *member = globals.edicts + i;
         if (!member->inuse || !member->movement || M_IsDead(member) ||
-            !move_is_active_order_walk(member) ||
+            !move_on_group_leg(member) ||
             member->movement->group_move_id != movement->group_move_id) continue;
         float const speed = unit_effective_speed(member);
         if (speed <= 0) continue;
@@ -306,7 +310,7 @@ static void move_refresh_group_speed(edict_t *self) {
         edict_t *member = globals.edicts + i;
         if (!member->inuse || !member->movement ||
             member->movement->group_move_id != movement->group_move_id ||
-            !move_is_active_order_walk(member)) continue;
+            !move_on_group_leg(member)) continue;
         member->movement->group_speed = count > 1 ? slowest : 0;
         member->movement->group_last_effective_speed = unit_effective_speed(member);
         member->movement->group_speed_checked_at = now;
@@ -326,7 +330,9 @@ static float unit_current_speed(edict_t const *self) {
             self->movement->group_speed_checked = false;
         move_refresh_group_speed((edict_t *)self);
     }
-    if (self->movement && self->movement->group_speed > 0 && self->movement->group_speed < speed && unit_is_walking(self))
+    /* #792: an attack-moving member walks at the group's pace too; only a move's walk took the cap. */
+    if (self->movement && self->movement->group_speed > 0 && self->movement->group_speed < speed &&
+        (unit_is_walking(self) || S_AttackMoveWalking(self)))
         speed = self->movement->group_speed;
     return MAX(0.0f, speed);
 }
@@ -2956,16 +2962,17 @@ void order_move(edict_t *self, edict_t *target) {
     unit_setanimation(self, "stand");
 }
 
-/* Handle a right-click move command from the client.
- * Creates a shared waypoint at the clicked map position, issues move orders
- * to all currently selected units, and sends a move-confirmation effect back
- * to the commanding client (svc_temp_entity / TE_MOVE_CONFIRMATION). */
-bool move_selectlocation(edict_t *clent, vec2_t const *location) {
+/* A player's group move or attack-move ("move" or "attack") to a point: every selected unit that can walk gets its
+ * slot round the point, and the group walks in formation while the player's preference says so. 1.29.2 treats both
+ * orders alike (#792): an attack-moving group walked at its slowest member's speed and ended in the move's slots. A
+ * move's walk shares one route field to the point; the attack-move goes through the ordinary point order. */
+bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t order) {
     edict_t *units[MAX_SELECTED_ENTITIES];
     moveSlot_t reserved[MAX_SELECTED_ENTITIES];
     vec2_t center;
     bool issued = false;
     uint32_t num_units = move_collect_selected(clent->client, units, MAX_SELECTED_ENTITIES, &center);
+    bool const direct = !clent->client->menu.order_queued && !strcmp(order, "move");
     edict_t *route_waypoint;
 
     if (num_units == 0) {
@@ -2988,7 +2995,7 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
         group_id = ++level.next_group_move_id;
         if (!group_id) group_id = ++level.next_group_move_id;
     }
-    route_waypoint = clent->client->menu.order_queued ? NULL : Waypoint_add(location);
+    route_waypoint = direct ? Waypoint_add(location) : NULL;
 
     FOR_LOOP(i, num_units) {
         edict_t *ent = units[i];
@@ -3010,12 +3017,12 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
             CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
         }
         reserved[i] = (moveSlot_t){ target, ent->collision };
-        if (clent->client->menu.order_queued) {
+        if (!direct) {
             /* Queued units may reach this leg at different times, so retain the
              * resolved per-unit slot and speed in the unit's own FIFO. */
-            if (G_IssueGroupMoveOrder(ent, &target, true,
-                                      clent->client->ps.number, group_speed,
-                                      group_id, location)) {
+            if (G_IssueGroupPointOrder(ent, order, &target, clent->client->menu.order_queued,
+                                       clent->client->ps.number, group_speed,
+                                       group_id, location)) {
                 issued = true;
             }
         } else {
@@ -3033,6 +3040,13 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
             issued = true;
         }
     }
+    return issued;
+}
+
+/* Handle a right-click move command from the client: the group's move, and a move-confirmation effect back to the
+ * commanding client (svc_temp_entity / TE_MOVE_CONFIRMATION). */
+bool move_selectlocation(edict_t *clent, vec2_t const *location) {
+    bool const issued = S_MovePlayerGroupOrder(clent, location, "move");
     if (issued) G_SendPointConfirmation(clent, location, false);
     return issued;
 }
@@ -3081,7 +3095,7 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
         if (!move_find_reserved_slot(point, &preferred, units[i]->collision, flags, form.spacing, n, reserved, i, &target))
             CM_ClosestPathablePointForRadiusFlags(point, units[i]->collision, flags, &target);
         reserved[i] = (moveSlot_t){ target, units[i]->collision };
-        any |= G_IssueGroupMoveOrder(units[i], &target, false, units[i]->s.player, speed, group_id, point);
+        any |= G_IssueGroupPointOrder(units[i], "move", &target, false, units[i]->s.player, speed, group_id, point);
     }
     return any;
 }
