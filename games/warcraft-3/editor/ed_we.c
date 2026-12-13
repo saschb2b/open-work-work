@@ -35,8 +35,10 @@
 #include "ed_misc.h"
 #include "ed_status.h"
 #include "ed_object.h"
+#include "ed_object_pick.h"
 #include "ed_import.h"
 #include "ed_sound.h"
+#include "ed_testmap.h"
 #include "common/stb_slk.h"
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another key
@@ -167,6 +169,8 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_GAMEINTERFACE] = "WESTRING_MENU_GAMEINTERFACE",
     [S_MISCDATA] = "WESTRING_MISCDATADLG_TITLE",
     [S_SKINDATA] = "WESTRING_SKINDATADLG_TITLE",
+    [S_UNDO_TERRAIN_FLIP] = "WESTRING_UNDO_TERRAIN_FLIP",
+    [S_UNDO_TERRAIN_ROTATE] = "WESTRING_UNDO_TERRAIN_ROTATE",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
     [S_MENU_CAMERAS] = "WESTRING_MENU_CAMERAS",
@@ -521,6 +525,7 @@ static void Ed_LoadData(stbIniCache_t const *strings) {
     if (ok) Ed_LoadTerrainData(&ini, strings), Ed_LoadCategories(&ini, strings), Ed_DoodadDefault(&ini);
     Ed_LoadModels(ok ? &ini : NULL);
     Ed_LoadUnits(strings, ok ? &ini : NULL);
+    Ed_PickLoad(ok ? &ini : NULL, strings);
     Ed_LoadTilesets(ok ? text : NULL, strings);
     Stb_IniCacheFree(&ini);
     free(text);
@@ -620,6 +625,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadRegions(ini);
     Ed_LoadObjProps(ini);
     Ed_LoadNames(ini);
+    Ed_LoadTestMap(ini);
     Ed_LoadCamps();
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
@@ -682,6 +688,7 @@ void Ed_LoadWorldEdit(void) {
 void Ed_FreeWorldEdit(void) {
     Ed_FreeObjEditor(), Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels(), Ed_FreeScen(), Ed_FreeSound(), Ed_FreeMisc();
     Stb_IniCacheFree(&ed_strings), free(ed_strings_text), ed_strings_text = NULL;
+    Ed_PickFree();
     free(ed.tiles), free(ed.cliffs);
     ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0, ed.cliffs = NULL, ARRAY_COUNT(ed.cliffs) = 0;
 }

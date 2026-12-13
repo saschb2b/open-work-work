@@ -218,3 +218,10 @@ text=WESTRING_OE_CAT_TEXT
 [MusicFiles]
 00=Sound\Music\Fixture\Dirge.mp3
 01=Sound\Music\Fixture\March.mp3,1
+
+// The Object Editor's asset picker (docs/editor/asset-picker.md): World Editor's own icons and models first.
+[ExtraIcons]
+00=0,ReplaceableTextures\WorldEditUI\TestStart-R.blp,WESTRING_STARTLOCATION
+
+[ExtraModels]
+00=0,Objects\Test\StartLocation-R,WESTRING_STARTLOCATION

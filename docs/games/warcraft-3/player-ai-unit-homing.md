@@ -17,6 +17,13 @@ folder of the AI workers' notes, with their logs.
   play, after its default autocast order (`healon` for a Priest): inside `CreateUnit`, when its training ends (a
   Footman from a Barracks), when its construction ends (a Farm, an Altar of Kings), with or without an AI script
   (`walk-noai`). A creep does the same ([autocast](autocast.md)); a user's unit issues nothing.
+- **A new worker takes its job around those orders** (#1191, `workerskinds` with and without `MeleeStartingAI`): a
+  Peasant or Peon issues 851974, `harvest` on the town's Gold Mine, `stop`, 851974, `harvest`; a Wisp the same with
+  `smart` on a tree (retail named a second tree the second time, #1226); an Acolyte with no Haunted Mine 851974,
+  `stop`, 851974. A Peasant with no mine left gives 851974, `stop`, 851974. A Footman or Ghoul keeps `stop`, 851974.
+  `G_BotSendHome` gives a worker this sequence through `G_BotWorkerOrders`, the same as a recycled gold worker
+  ([recycling](#recycling-a-gold-worker)); a town whose mine is Haunted or Entangled was not measured and keeps the plain pair.
+  `t_ai_worker_create.c` covers each kind.
 - **With its AI running, a unit then issues `move` (851986) and walks home**, still inside `CreateUnit` or at the end
   of its training. The move is a target-order event whose target is a widget that is no unit, no item and no
   destructable (`GetOrderTargetUnit` null, `GetOrderPointX` 0) standing at the home.

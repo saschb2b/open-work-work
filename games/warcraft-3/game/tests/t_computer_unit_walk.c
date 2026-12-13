@@ -81,6 +81,9 @@ static void cuw_begin(bool ai) {
         "function Guarded takes nothing returns nothing\n"
         "  call Expect(\"851972 851974 \")\n"
         "endfunction\n"
+        "function Harvesting takes nothing returns nothing\n"
+        "  call Expect(\"851974 852018:512,576 851972 851974 852018:512,576 \")\n"
+        "endfunction\n"
         "function Walking takes nothing returns nothing\n"
         "  call Expect(\"851972 851974 851986:256,288 \")\n"
         "endfunction\n"
@@ -188,8 +191,9 @@ TEST(wc3_computer_unit_walk, a_worker_and_artillery_are_not_sent_home) {
     edict_t *unit;
     float before;
     cuw_begin(true);
+    /* 1.29.2 at this spot, with and without a script: 851974, harvest, stop, 851974, harvest (#1191). */
     cuw_call("Peasant");
-    cuw_expect("Guarded");
+    cuw_expect("Harvesting");
     cuw_call("Footman");
     cuw_expect("Guarded");
     unit = cuw_made(MAKEFOURCC('h','f','o','o'));

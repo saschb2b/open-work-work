@@ -20,6 +20,10 @@ bool Ed_ImportShortcut(SDL_Event const *e);
 void Ed_ImportFrame(void);
 /* The module's dialog, while DLG_MODULE is up; false when it has none up. */
 bool Ed_ImportDialog(void);
+/* A disk file into the map under war3mapImported\ by its name, as Import File puts it, one edit of whole files
+ * (several in an open batch are one entry of the history: a drop, ed_dropfile.c); false with World Editor's error on
+ * the status bar and in the log when it does not join. */
+bool Ed_ImportDisk(cstring_t disk);
 /* The Sound Editor's too (ed_sound.c): a file of the map as the list names it, its entry's path in the archive. */
 uint32_t Ed_ImportCount(void);
 void Ed_ImportPath(uint32_t index, char *out, size_t size);

@@ -399,6 +399,8 @@ void GameSetup_AddChatMessage(cstring_t text, bool own) {
  * RANDOM, HUMAN, ORC, UNDEAD, NIGHT_ELF, the playerRace_t order the row index carries. */
 static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
     uint32_t const index = (uint32_t)(slot - setup.slots);
+    frameDef_t *const button = slot ? slot->frames.TeamButton : NULL;
+    frameDef_t *team;
 
     if (!slot || !slot->frames.PlayerSlot) {
         return;
@@ -427,7 +429,14 @@ static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
         UI_SetOnClick(slot->frames.HandicapPopupMenuMenu, "menu_game_setup_slot_handicap %u", (unsigned)index);
         UI_SetHidden(slot->frames.HandicapPopupMenuMenu, true);
     }
-    UI_SetOnClick(slot->frames.TeamButton, "menu_game_setup_slot_team_next %u", (unsigned)index);
+    /* PlayerSlot.fdf's TeamButton is a BUTTON; 1.29.2 opens a list of the teams from it (#1204). Its list is a copy of
+     * the name popup's menu, owned by the button (Popup.MenuFrame), and its rows carry the team. */
+    if (button && slot->frames.NamePopupMenuMenu && (team = UI_CloneFrameTree(slot->frames.NamePopupMenuMenu, button))) {
+        snprintf(team->Name, sizeof(team->Name), "TeamPopupMenuMenu");
+        snprintf(button->Popup.MenuFrame, sizeof(button->Popup.MenuFrame), "%s", team->Name);
+        UI_SetOnClick(team, "menu_game_setup_slot_team %u %%u", (unsigned)index);
+    }
+    UI_SetOnClick(button, "menu_game_setup_slot_team_menu %u", (unsigned)index);
     UI_SetOnClick(slot->frames.ColorButton, "menu_game_setup_slot_color_next %u", (unsigned)index);
 }
 
@@ -869,34 +878,9 @@ static uint32_t GameSetup_FreeColor(uint32_t slot) {
     return setup.configs[slot].color;
 }
 
-/* Whether the team (a force) has an open player slot to move into. */
-static bool GameSetup_OpenSeat(uint32_t team) {
-    FOR_LOOP(i, MAX_PLAYERS)
-        if (setup.configs[i].visible && setup.configs[i].type == GAME_SETUP_SLOT_OPEN && setup.configs[i].team == team)
-            return true;
-    return false;
-}
-
-/* The team after the slot's: the map's next, then the observers' for a player where the lobby has them (1.29.2's team
- * popup lists them last, for a human and never for a computer), then the first again. Under forces the next force
- * with an open slot, the observers' among them, or the slot's own when every other is full (1.29.2 refuses a full
- * force). */
-static uint32_t GameSetup_NextTeam(uint32_t slot) {
-    gameSetupSlotConfig_t const *config = &setup.configs[slot];
-    bool const watch = config->type == GAME_SETUP_SLOT_HUMAN && (GameSetup_SlotPicks(slot) & LOBBY_PICK_OBSERVE);
-    uint32_t const count = GameSetup_TeamCount(), cycle = count + watch; /* the observers' after the last force */
-    uint32_t const at = config->team == LOBBY_TEAM_OBSERVER ? count : config->team;
-
-    if (GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT) {
-        FOR_LOOP(step, cycle - 1) {
-            uint32_t const next = (at + 1 + step) % cycle, team = next < count ? next : LOBBY_TEAM_OBSERVER;
-            if (GameSetup_OpenSeat(team)) return team;
-        }
-        return config->team;
-    }
-    if (config->team == LOBBY_TEAM_OBSERVER) return 0;
-    return config->team + 1 < GameSetup_TeamCount() || !watch ? (config->team + 1) % GameSetup_TeamCount()
-                                                               : LOBBY_TEAM_OBSERVER;
+/* Whether the slot's team popup lists the observers' too, last: 1.29.2 offers them to a human and never to a computer. */
+static bool GameSetup_ListsWatch(uint32_t slot) {
+    return setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN && (GameSetup_SlotPicks(slot) & LOBBY_PICK_OBSERVE);
 }
 
 /* lobby_picks: the teams there are and what each slot's own player may change, for the server to check a guest's
@@ -1610,14 +1594,12 @@ void GameSetup_SetSlotType(uint32_t slot, uint32_t row) {
 }
 
 /* A slot's new race, team, colour or handicap. The host's screen sets and publishes it; a guest's asks the server
- * (lobby_pick), whose echo redraws the slot, or leaves it as it was when the server refuses the pick. A move to
- * another force (LOBBY_PICK_SEAT) changes two slots and the player's seat, so the host asks the server too, as the
- * client it is. */
+ * (lobby_pick), whose echo redraws the slot, or leaves it as it was when the server refuses the pick. A move between
+ * forces is GameSetup_SetSlotTeam's lobby_seat. */
 static void GameSetup_Pick(uint32_t slot, gameSetupSlotConfig_t const *want) {
-    bool const move = want->team != setup.configs[slot].team && (GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT);
     char command[64];
 
-    if (GameSetup_IsHost() && !move) {
+    if (GameSetup_IsHost()) {
         setup.configs[slot] = *want;
         GameSetup_DrawSlotConfig(slot);
         GameSetup_PublishSlot(slot);
@@ -1656,15 +1638,48 @@ void GameSetup_SetSlotRace(uint32_t slot, uint32_t value) {
     GameSetup_Pick(slot, &want);
 }
 
-void GameSetup_CycleSlotTeam(uint32_t slot) {
-    gameSetupSlotConfig_t want;
+/* The team button: 1.29.2 opens a list of the lobby's teams under it, the observers' last where the slot's player may
+ * watch (GameSetup_ListsWatch). Under forces it lists every force, a full one too, and picking that is refused. */
+void GameSetup_OpenTeamMenu(uint32_t slot) {
+    frameDef_t *button = slot < MAX_PLAYERS ? setup.slots[slot].frames.TeamButton : NULL;
+    frameDef_t *menu = button ? UI_PopupMenuFrame(button) : NULL;
+    char name[32];
 
-    if (!GameSetup_MayPick(slot, LOBBY_PICK_TEAM)) {
+    if (!menu || !GameSetup_MayPick(slot, LOBBY_PICK_TEAM)) {
         return;
     }
-    want = setup.configs[slot], want.team = GameSetup_NextTeam(slot);
-    if (want.team == setup.configs[slot].team)
-        return; /* no other team to take: one team, or every other force full */
+    UI_MenuClearItems(menu);
+    FOR_LOOP(team, GameSetup_TeamCount()) {
+        snprintf(name, sizeof(name), UI_GetString("TEAM_FORMAT"), (int)team + 1);
+        UI_MenuAddItem(menu, name, (int32_t)team);
+    }
+    if (GameSetup_ListsWatch(slot)) UI_MenuAddItem(menu, GameSetup_WatcherName(), LOBBY_TEAM_OBSERVER);
+    UI_SetSize(menu, button->Width, (float)menu->Menu.ItemCount * menu->Menu.Item.Height + menu->Menu.Border * 2.0f);
+    UI_SetPoint(menu, FRAMEPOINT_TOPLEFT, button, FRAMEPOINT_BOTTOMLEFT, 0.0f, 0.0f);
+    UI_TogglePopup(button);
+}
+
+/* A team popup row: a team, or LOBBY_TEAM_OBSERVER. Under forces (LOBBY_PICK_SEAT) the team belongs to its slots, so
+ * the player asks the server for a seat in it, the host as the client it is: 1.29.2 (#1204, host's popup on WarChasers
+ * and Extreme Candy War 2004) gives another force's first open slot, and the own force's next open slot after the
+ * player's own, wrapping; the own force is a pick of its own even while another has room. Elsewhere the slot takes
+ * the team. */
+void GameSetup_SetSlotTeam(uint32_t slot, uint32_t team) {
+    bool const listed = team == LOBBY_TEAM_OBSERVER ? slot < MAX_PLAYERS && GameSetup_ListsWatch(slot) :
+                                                      team < GameSetup_TeamCount();
+    gameSetupSlotConfig_t want;
+    char command[32];
+
+    if (!listed || !GameSetup_MayPick(slot, LOBBY_PICK_TEAM)) {
+        return;
+    }
+    if (GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT) {
+        snprintf(command, sizeof(command), "lobby_seat %u\n", (unsigned)team);
+        mi.ServerCommand(command);
+        return;
+    }
+    if (team == setup.configs[slot].team) return;
+    want = setup.configs[slot], want.team = team;
     /* An observer held no colour: back on a team it takes the next free one if another player took its own. */
     if (setup.configs[slot].team == LOBBY_TEAM_OBSERVER && GameSetup_ColorHeld(slot, want.color))
         want.color = GameSetup_NextFreeColor(slot);
@@ -1692,7 +1707,9 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
     }
     changed_map = strcmp(setup.map_path, state->map_path) != 0;
     setup.applying_lobby = true;
-    if (changed_map || !setup.ready) {
+    /* A guest's download lands at the lobby's own path, so the setup after "mapready" names the same map: read it
+     * while its info is missing, not only when the path changes (#1203 kept the unknown map until Start). */
+    if (changed_map || !setup.ready || !setup.have_map_info) {
         GameSetup_LoadMap(state->map_path);
     }
     snprintf(setup.map_path, sizeof(setup.map_path), "%s", state->map_path);

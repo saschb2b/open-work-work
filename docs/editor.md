@@ -210,6 +210,7 @@ at the same place conflict.
 | [Variation and scale in the Doodad palette](editor/palette-variation.md) | Place Random Variation with the list of variations, Random Scale |
 | [The Doodad palette's first category and its tileset list](editor/doodad-palette.md) | The palette opens on `DefaultDoodadCategory`; a drop-down of `[TileSets]` lists another tileset's doodads |
 | [Cut, copy and paste](editor/clipboard.md) | Edit > Cut, Copy and Paste of placed doodads and units, the toolbar's three buttons, a paste put down at the pointer as one edit; what of it is World Editor's data |
+| [Symmetry and brush size keys](editor/symmetry.md) | The Symmetry tool: a half or a quarter mirrored or turned over the rest of a melee map, terrain, doodads and units, owners by start location, one edit; `[` and `]` for the brush size; `ed_symmetry` |
 | [Units and items](editor/units-and-items.md) | The Unit palette: units, buildings, heroes, items and start locations for a player |
 | [Click helpers](editor/click-helpers.md) | World Editor's helper model on the types too small or too high to click; the View menu's switch |
 | [Exact positions](editor/exact-placement.md) | Where a placement lands, what World Editor 1.29.2 offers for an exact position (no snapping for units, no position field), a script's `ed_place x y` |
@@ -241,9 +242,10 @@ at the same place conflict.
 | [Object Editor: a new object's id](editor/object-new-id.md) | The new object dialog shows the id World Editor's rule gives and takes a typed one |
 | [Abilities and Buffs/Effects](editor/abilities.md) | The Object Editor's Abilities and Buffs/Effects tabs over `w3a` and `w3h`: each ability's own Data fields, levels and data pointers, what the retail files hold |
 | [Object Editor: colour codes previewed](editor/object-tooltip-preview.md) | A text with the game's colour and line codes drawn under the value dialog as the game draws it |
+| [Object Editor: the asset picker](editor/asset-picker.md) | An icon or a model field chosen from the map's imports or the game data: tabs, filter, icon grid, the path field |
 | [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
-| [Test Map options (not built)](editor/test-map-options.md) | What World Editor's Preferences offer for a test run and what the game lacks for speed, fog, victory and player presets |
+| [Test Map options and the Play tab](editor/test-map-options.md) | The slots, speed, fog and victory options of a test run, as the AI Editor's Test Configuration has them, and the test game's log in the bottom dock |
 | [M6: The generated script](editor/map-script.md) | `war3map.j` written from the map's files and default triggers as World Editor writes it; `maptool -jassgen` |
 | [M6: The Trigger Editor](editor/triggers.md) | `war3map.wtg` and `war3map.wct`, the Trigger Editor's window and tree, its edits, the script written from the triggers |
 | [Trigger Editor: Variables](editor/trigger-variables.md) | Creating, editing and deleting global `udg_*` variables in `[VariablesDialog]` and `[VariableDialog]` with undo/redo |
@@ -253,6 +255,8 @@ at the same place conflict.
 | [Trigger Editor: Find References](editor/trigger-references.md) | Every use of a variable, generated global, object id or function in the triggers; the References tab; a variable's uses counted, renamed and asked about on delete |
 | [Trigger Editor: search and trigger text](editor/trigger-search.md) | The tree's filter, the function picker's ranked search, a new function after the chosen row, strings and `<gen>` names in the trigger text |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
+| [Dropping files onto the editor](editor/drop-import.md) | Files dragged onto the window imported into the open map as one undoable edit; a dropped map opens |
+| [Imported assets](editor/imported-assets.md) | The open map's files read before the game data: an imported model, texture or sound draws and plays at once after an import, a move, a delete, an undo |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |
 | [A map's atmosphere for the AI bridge](editor/ai-atmosphere.md) | `ed_atmosphere`: terrain fog, global weather, light and sound environments, water tint |
 | [Ponds and seas for the AI bridge](editor/ai-ponds.md) | `ed_terrain ... pond` and `sea`: water in smooth basins under one surface, without cliffs, on a bed tile |
@@ -268,6 +272,7 @@ at the same place conflict.
 | [One undo step per AI request](editor/ai-batch.md) | `ed_begin` and `ed_end`: the edits of a bridge request are one entry of the undo history |
 | [Working beside the user](editor/ai-changes.md) | `ed_changes`, `ed_expect` and `#N`: the map's revision, what the user and the AI changed since one, and placed records named by creation number |
 | [The Agent panel](editor/agent-panel.md) | Watching, reviewing and steering AI requests: a card per request with chips, Show, Revert, Restore and Keep; the "AI working..." pill; named undo steps; `ed_undo` sparing the user's edits; `ed_context` and Pin selection |
+| [The History panel](editor/history-panel.md) | Every undo step newest first with an AI or You badge, the undone ones marked; a click undoes or redoes to a step |
 
 ## Testing
 

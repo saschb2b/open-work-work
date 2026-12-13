@@ -22,6 +22,7 @@ static struct {
     uint32_t cap, depth, req;
     void const *owner;
     char label[ED_GROUP_LABEL];
+    edString_t name; /* Ed_BatchName's: the Edit menu's name of the group, S_COUNT for its first edit's */
 } edb;
 
 bool Ed_BatchOpen(void) { return edb.depth && edb.owner == ed.doc.w3e; }
@@ -50,14 +51,15 @@ void Ed_BatchEnd(void) {
     if (!Ed_BatchOpen()) return;
     uint32_t const n = ARRAY_COUNT(edb.cmds), req = edb.req;
     edCmd_t *cmds = edb.cmds;
-    bool const named = edb.label[0], group = n > 1 || (n && named); /* a named batch keeps its name, one edit or many */
+    edString_t const name = edb.name;
+    bool const named = edb.label[0] || name != S_COUNT, group = n > 1 || (n && named); /* keeps its name */
     edCmdGroup_t *g = group ? calloc(1, sizeof(*g)) : NULL;
     if (g) memcpy(g->label, edb.label, sizeof(g->label));
     edb.cmds = NULL, ARRAY_COUNT(edb.cmds) = 0, edb.cap = edb.depth = edb.req = 0, edb.owner = NULL; /* the history takes them now */
     edb.label[0] = '\0';
     /* Ed_History, not Ed_Push: each edit got its revision when it was made (ed_changes.c), joining adds none */
     if (g) {
-        g->cmds = cmds, ARRAY_COUNT(g->cmds) = n, g->name = S_COUNT; /* named after its first edit, as a selection's */
+        g->cmds = cmds, ARRAY_COUNT(g->cmds) = n, g->name = name; /* S_COUNT: named after its first edit */
         return Ed_History(&(edCmd_t){ .kind = CMD_GROUP, .layer = cmds[0].layer, .rec.group = g, .req = req });
     }
     /* HACK: no memory for the group: each edit goes into the history alone, in order, rather than being lost */
@@ -66,9 +68,13 @@ void Ed_BatchEnd(void) {
     free(cmds);
 }
 
+void Ed_BatchEndReq(uint32_t req) {
+    if (Ed_BatchOpen() && edb.req == req) Ed_BatchEnd();
+}
+
 void Ed_BatchBegin(void) {
     if (edb.depth && !Ed_BatchOpen()) Ed_BatchEnd(); /* never: ed_tabs.c ends a batch before its document leaves */
-    if (!edb.depth) edb.req = Ed_AgentReq(); /* the request (or the user) whose batch it is, for its group */
+    if (!edb.depth) edb.req = Ed_AgentReq(), edb.name = S_COUNT; /* whose batch it is (a request, the user), unnamed */
     edb.owner = ed.doc.w3e, edb.depth++;
 }
 
@@ -78,12 +84,16 @@ void Ed_BatchBegin(void) {
 cstring_t Ed_BatchText(edCmd_t const *cmd, cstring_t name) {
     static char text[ED_GROUP_LABEL + 2 * ED_MAX_STRING]; /* the label or the name, the prefix and the count */
     edCmdGroup_t const *g = cmd->kind == CMD_GROUP ? cmd->rec.group : NULL;
-    cstring_t const own = g && g->label[0] ? g->label : name, ai = cmd->req ? "AI: " : "";
+    cstring_t const own = g && g->label[0] ? g->label : name, ai = cmd->req ? ED_BATCH_AI : "";
     uint32_t const n = g ? ARRAY_COUNT(g->cmds) : 1;
     if (!cmd->req && own == name) return name;
     if (!g) snprintf(text, sizeof(text), "%s%s", ai, own);
     else snprintf(text, sizeof(text), "%s%s (%u edit%s)", ai, own, n, n == 1 ? "" : "s");
     return text;
+}
+
+void Ed_BatchName(edString_t name) {
+    if (Ed_BatchOpen() && edb.depth == 1) edb.name = name; /* inside another batch the outer one keeps its name */
 }
 
 void Ed_BatchClose(void) {

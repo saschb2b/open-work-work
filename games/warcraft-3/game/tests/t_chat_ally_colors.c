@@ -12,10 +12,10 @@ void setup_test_world(void);
 
 #define CAC_PLAYERS 4 // players; host 0 and ally 1 against foe 2, observer 3 watching
 #define CAC_OBSERVER 3 // player number; the lobby's observer
-#define CAC_GREEN "20bd00" // RGB; colour 6, the host's player colour in the default palette
-#define CAC_BLUE "0041f8" // RGB; colour 1, retail's ColorIndexPlayer
-#define CAC_TEAL "1ae4b5" // RGB; colour 2, retail's ColorIndexAlly
-#define CAC_RED "f80402" // RGB; colour 0, retail's ColorIndexEnemy
+#define CAC_GREEN "20c000" // RGB; colour 6, the host's player colour in the default (Classic) palette
+#define CAC_BLUE "0042ff" // RGB; colour 1, retail's ColorIndexPlayer
+#define CAC_TEAL "1ce6b9" // RGB; colour 2, retail's ColorIndexAlly
+#define CAC_RED "ff0303" // RGB; colour 0, retail's ColorIndexEnemy
 
 static mapInfo_t const *cac_saved_mapinfo;
 static stbIniCache_t cac_saved_misc;
@@ -93,9 +93,9 @@ TEST(wc3_chat_ally_colors, the_colours_are_team_color_filter_indices) {
     cac_seat("[TeamColorFilter]\nColorIndexPlayer=9\nColorIndexAlly=7\nColorIndexEnemy=4\n");
     FOR_LOOP(i, 3) cac_mode(i, WC3_MINIMAP_ALLY_COLOR_WORLD);
     cac_say_all("gg");
-    T_STREQ(cac_line(0, 0), CAC_HOST("7abdea", "gg"));
-    T_STREQ(cac_line(1, 0), CAC_HOST("dd5aaa", "gg"));
-    T_STREQ(cac_line(2, 0), CAC_HOST("f8f900", "gg"));
+    T_STREQ(cac_line(0, 0), CAC_HOST("7ebff1", "gg"));
+    T_STREQ(cac_line(1, 0), CAC_HOST("e55bb0", "gg"));
+    T_STREQ(cac_line(2, 0), CAC_HOST("fffc00", "gg"));
     cac_end();
 }
 

@@ -737,6 +737,8 @@ static cstring_t const fixture_maps[] = {
     "Maps\\Codec\\F33.w3x",
     "Maps\\Editor\\Pathing.w3m",
     "Maps\\Editor\\Pathing.w3x",
+    "Maps\\Editor\\Imported.w3m",
+    "Maps\\Editor\\Imported.w3x",
 };
 
 static void count_fixture_map(cstring_t path, void *userData) {

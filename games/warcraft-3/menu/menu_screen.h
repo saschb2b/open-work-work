@@ -67,6 +67,8 @@ void OptionsMenu_ShowGameplay(void);
 void OptionsMenu_ShowVideo(void);
 void OptionsMenu_ShowSound(void);
 void OptionsMenu_ShowGraphics(void);
+void OptionsMenu_ShowHotkeys(void);
+void OptionsMenu_Hotkeys(void); /* menu_hotkeys <row> <value>: the Hotkeys page's picks and clicks (options_hotkeys.c) */
 void OptionsMenu_SoundDevice(uint32_t value); /* menu_sound_device: the Output Device popup's pick (options_sound.c) */
 void OptionsMenu_ShowKeys(void);
 void OptionsMenu_Apply(void);
@@ -174,7 +176,8 @@ void GameSetup_AddChatMessage(cstring_t text, bool own);
 void GameSetup_SetSlotType(uint32_t slot, uint32_t row);
 void GameSetup_SetSlotHandicap(uint32_t slot, uint32_t row);
 void GameSetup_SetSlotRace(uint32_t slot, uint32_t value);
-void GameSetup_CycleSlotTeam(uint32_t slot);
+void GameSetup_OpenTeamMenu(uint32_t slot);
+void GameSetup_SetSlotTeam(uint32_t slot, uint32_t team);
 void GameSetup_CycleSlotColor(uint32_t slot);
 void GameSetup_ShowAdvancedOptions(uint32_t show);
 

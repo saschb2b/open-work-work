@@ -497,31 +497,17 @@ uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button) {
         1u << (button->y * COMMAND_CARD_COLUMNS + button->x) : 0;
 }
 
-/* Buttons that share a cell, or name none, laid out as 1.29.2 does on every card (measured 2026-12-13, #723): in
- * card order the first keeps its cell, each later one takes the first free cell after its own, row by row to the
- * card's end, then the nearest free cell before it; one with no free cell is not shown (twelve Paladin copies on one
- * Altar cell show eleven). Stock producers reuse a Buttonpos across trained units, a map's towers keep their base
- * tower's (Wintermaul's Fire Minion), Legion TD's Race Picker puts ten races at 0,0, the Storm and Earth elementals
- * reuse one across abilities, and CustomKeys.txt can move any button onto another's cell. taken marks cells already
- * used (the build menu's Cancel). Buttons that name no cell (data with no Buttonpos, as the test fixtures' commands)
- * are placed after the rest, from 0,0, so they never take an authored cell. Returns the buttons left, packed at the
- * front in card order. */
+/* Buttons that share a cell laid out as 1.29.2 does (CommandCard_Place, command_card.h). Stock producers reuse a
+ * Buttonpos across trained units, a map's towers keep their base tower's (Wintermaul's Fire Minion), Legion TD's Race
+ * Picker puts ten races at 0,0, the Storm and Earth elementals reuse one across abilities, and CustomKeys.txt can move
+ * any button onto another's cell; data with no Buttonpos (the test fixtures' commands) names none. taken marks cells
+ * already used (the build menu's Cancel). Returns the buttons left, packed at the front in card order. */
 uint8_t G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken) {
-    int8_t cells[UINT8_MAX + 1];
+    int8_t from[UINT8_MAX + 1], cells[UINT8_MAX + 1];
     uint8_t kept = 0;
-    FOR_LOOP(pass, 2) FOR_LOOP(i, count) {
-        gameCommandButton_t const *b = &buttons[i];
-        bool const named = G_CommandButtonCellBit(b) != 0;
-        int32_t const from = named ? b->y * COMMAND_CARD_COLUMNS + b->x : 0;
-        int32_t cell = from;
-
-        if (named == (pass == 1)) continue;
-        while (cell < COMMAND_CARD_CELLS && taken & (1u << cell)) cell++;
-        if (cell == COMMAND_CARD_CELLS) cell = from - 1;
-        while (cell >= 0 && cell < from && taken & (1u << cell)) cell--;
-        cells[i] = (int8_t)cell;
-        if (cell >= 0) taken |= 1u << cell;
-    }
+    FOR_LOOP(i, count)
+        from[i] = G_CommandButtonCellBit(&buttons[i]) ? (int8_t)(buttons[i].y * COMMAND_CARD_COLUMNS + buttons[i].x) : -1;
+    CommandCard_Place(from, cells, count, taken);
     FOR_LOOP(i, count) {
         int32_t const cell = cells[i];
         if (cell < 0) continue;

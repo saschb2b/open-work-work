@@ -1,6 +1,6 @@
 /* The Player Colors setting (r_player_colors, Options, Gameplay; issue #490): the game's renderer gives a team colour
  * index the RGB of the palette the player picked, read at every call so a change applies on the next frame. Classic is
- * 1.29.2's (its TeamColor00-27.blp), Reforged the default. Runs in test-renderer-model, which compiles r_game.c
+ * 1.29.2's (its TeamColor00-27.blp) and the default. Runs in test-renderer-model, which compiles r_game.c
  * (test_renderer_game.c). */
 #include "test.h"
 #include "renderer/r_local.h"
@@ -35,10 +35,10 @@ TEST(renderer_player_colors, the_cvar_switches_the_palette_at_once) {
     T_ASSERT(player_colors_is(4, 248, 249, 0));
     T_ASSERT(player_colors_is(12, 152, 0, 0));
 
-    /* Unset or unknown: Reforged, the default. */
+    /* Unset or unknown: Classic, the default, so the first start draws 1.29.2's colours. */
     player_colors_cvar[0] = '\0';
-    T_ASSERT(player_colors_is(0, 248, 4, 2));
+    T_ASSERT(player_colors_is(0, 255, 3, 3));
     snprintf(player_colors_cvar, sizeof(player_colors_cvar), "7");
-    T_ASSERT(player_colors_is(1, 0, 65, 248));
+    T_ASSERT(player_colors_is(1, 0, 66, 255));
     ri.CvarString = saved;
 }

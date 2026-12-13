@@ -450,7 +450,7 @@ bool R_MinimapCameraBounds(rect_t const *screen, line3_t const rays[4], rect_t *
     return true;
 }
 
-static void R_DrawUILineStrip(vertex_t const *vertices, uint32_t count) {
+void R_DrawUILineStrip(vertex_t const *vertices, uint32_t count) {
     mat4_t ui_matrix, model_matrix;
     rect_t const scene = R_UISceneRect();
 

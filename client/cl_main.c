@@ -289,13 +289,24 @@ static int CL_UI_ReadFile(cstring_t fileName, void **buf) {
 }
 
 /* Write a local file by path (relative to CWD, same as share/ configs). */
-static void CL_UI_WriteFile(cstring_t path, void const *data, int size) {
+/* A file of the player's folder (the Options' Hotkeys page's CustomKeys.txt), its folder made first. It used to fail
+ * silently when the folder was missing; now it makes the folder and reports a failure to the caller and on stderr. */
+static bool CL_UI_WriteFile(cstring_t path, void const *data, int size) {
+    PATHSTR dir;
+    string_t slash;
     FILE *f;
-    if (!path || !data || size <= 0) return;
-    f = fopen(path, "wb");
-    if (!f) return;
-    fwrite(data, 1, (size_t)size, f);
-    fclose(f);
+    bool ok;
+    if (!path || !data || size < 0) return false;
+    snprintf(dir, sizeof(dir), "%s", path);
+    if ((slash = strrchr(dir, '/'))) *slash = '\0', FS_CreateDirectoryPath(dir);
+    if (!(f = fopen(path, "wb"))) {
+        fprintf(stderr, "cannot write %s\n", path);
+        return false;
+    }
+    ok = fwrite(data, 1, (size_t)size, f) == (size_t)size;
+    ok = !fclose(f) && ok;
+    if (!ok) fprintf(stderr, "cannot write all of %s\n", path);
+    return ok;
 }
 
 static bool CL_UI_HasExtension(cstring_t name, cstring_t extension) {
@@ -531,8 +542,41 @@ static uint8_t const cl_online_maps[] = {
     [ONLINE_MAP_UNSAFE] = MENU_GAME_MAP_UNSAFE,
 };
 
+/* The Internet list's rejoin row: the newest Internet game this player holds a token for (CL_RejoinOnline), read at
+ * each search and listed after the service's rooms. A game in progress is private, so no search finds it; a stored
+ * game that ended is forgotten when its rejoin fails (CL_RejoinFailed). game[0] is empty for none. */
+static clRejoin_t cl_online_rejoin;
+
+static void CL_OnlineRefresh(bool full, bool rescan) {
+    if (!CL_RejoinOnline(&cl_online_rejoin)) memset(&cl_online_rejoin, 0, sizeof(cl_online_rejoin));
+    Online_Refresh(full, rescan);
+}
+
+static uint32_t CL_OnlineNumGames(void) { return Online_NumGames() + (cl_online_rejoin.game[0] != '\0'); }
+
+/* The rejoin row as the menu's game: its map, which downloads on rejoining when it is not here (CL_RejoinSignon). */
+static bool CL_OnlineRejoinGame(menuLanGame_t *out) {
+    cstring_t const map = cl_online_rejoin.map;
+    *out = (menuLanGame_t){ .rejoin = true, .map = FS_FileExists(map) ? MENU_GAME_MAP_SAME :
+                            FS_UserMapPathValid(map) ? MENU_GAME_MAP_MISSING : MENU_GAME_MAP_UNSAFE };
+    snprintf(out->address, sizeof(out->address), "%s", cl_online_rejoin.host);
+    snprintf(out->game, sizeof(out->game), "%s", cl_online_rejoin.game);
+    /* an Internet host's map path is under 80 bytes (Online_Host refuses longer ones); refuse rather than cut one */
+    return snprintf(out->mapname, sizeof(out->mapname), "%s", map) < (int)sizeof(out->mapname);
+}
+
+static void CL_OnlineJoin(uint32_t index) {
+    if (index != Online_NumGames() || !cl_online_rejoin.game[0]) {
+        Online_Join(index);
+        return;
+    }
+    Cvar_Set("connect", cl_online_rejoin.host);
+    CL_ConnectRejoin(cl_online_rejoin.host, 0, &cl_online_rejoin);
+}
+
 static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out) {
     onlineGame_t game;
+    if (out && index == Online_NumGames() && cl_online_rejoin.game[0]) return CL_OnlineRejoinGame(out);
     if (!out || !Online_Game(index, &game)) return false;
     /* The menu API owns its public structure; copy fields across that boundary. */
     snprintf(out->address, sizeof(out->address), "%s", game.address);
@@ -1825,10 +1869,10 @@ void CL_Init(void) {
         .Online_Status = Online_Status,
         .Online_Ready = Online_Ready,
         .Online_HostReady = Online_HostReady,
-        .Online_Refresh = Online_Refresh,
-        .Online_NumGames = Online_NumGames,
+        .Online_Refresh = CL_OnlineRefresh,
+        .Online_NumGames = CL_OnlineNumGames,
         .Online_Game = CL_OnlineGame,
-        .Online_Join = Online_Join,
+        .Online_Join = CL_OnlineJoin,
         .Online_Leave = CL_OnlineLeave,
         .GetRenderer = CL_UIGetRenderer,
         .Printf = CON_printf,
@@ -1898,9 +1942,13 @@ void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
     }
     /* The host refused this connect (a rejoin it does not accept): say why instead of timing out. */
     if (!strcmp(command, "client_reject")) {
-        if (protocol != BZ_PROTOCOL_VERSION || cls.state != ca_connecting || attempt != cl_connect_attempt ||
+        /* a connect over EOS carries no attempt (CL_SendConnectRequest), so the host's refusal names attempt 0; it
+         * used to be ignored, and an Internet guest waited for the timeout instead of reading the reason */
+        uint32_t const want = cls.netchan.remote_address.type == NA_IP ? cl_connect_attempt : 0;
+        if (protocol != BZ_PROTOCOL_VERSION || cls.state != ca_connecting || attempt != want ||
             !NET_CompareAdr(from, &cls.netchan.remote_address)) return;
         info = strchr(payload, '\n');
+        CL_RejoinFailed();
         Cvar_Set("cl_reject_reason", info && info[1] ? info + 1 : "The host refused the connection.");
         CL_Disconnect(Cvar_String("cl_reject_reason", ""), true);
         return;
@@ -2194,6 +2242,53 @@ TEST(client_session, rejoin_refusal_disconnects_with_the_hosts_reason) {
     memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
 }
 
+/* The Internet list offers the newest kept Internet game as a rejoin row after the service's rooms, and Join on it
+ * rejoins. Its host's refusal over EOS (attempt 0: an EOS connect carries none) ends the connect with the reason and
+ * forgets the game, so the row goes. */
+TEST(client_session, internet_list_offers_a_rejoin_and_a_refusal_forgets_it) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    uint32_t const old_attempt = cl_connect_attempt;
+    void (*old_register_map)(cstring_t) = re.RegisterMap;
+    clRejoin_t entry = { .game = "00000000000000e1", .token = "00000000000000e2", .name = "Eve",
+                         .host = "eos:0002dddddddddddddddddddddddddddd", .map = "Maps\\Download\\Rejoin.w3x" };
+    PATHSTR old_home;
+    menuLanGame_t row;
+    uint8_t bytes[256]; sizeBuf_t msg;
+
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    re.RegisterMap = CL_TestRegisterMap;
+    strlcpy(old_home, FS_HomePath(), sizeof(old_home));
+    FS_SetHomeDirectory(Test_TempPath("online-rejoin-home"));
+    CL_RejoinStore(&entry);
+    CL_OnlineRefresh(false, false);
+    T_EQ(CL_OnlineNumGames(), Online_NumGames() + 1);
+    T_ASSERT(CL_OnlineGame(Online_NumGames(), &row));
+    T_ASSERT(row.rejoin); T_STREQ(row.address, entry.host); T_STREQ(row.game, entry.game);
+    T_STREQ(row.mapname, entry.map); T_EQ(row.map, MENU_GAME_MAP_MISSING); /* it downloads on rejoining */
+
+    /* as Join's rejoin leaves the connect when the transport has a room for it (this build has no EOS) */
+    CL_RejoinSelect(&entry);
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    T_ASSERT(NET_StringToAdr(entry.host, 0, &cls.netchan.remote_address));
+    cls.state = ca_connecting; cl_connect_attempt = 42;
+    SZ_Init(&msg, bytes, sizeof(bytes)); MSG_WriteLong(&msg, -1);
+    MSG_WriteString(&msg, "client_reject " BZ_XSTR(BZ_PROTOCOL_VERSION) " 0\nThis game has ended.");
+    CL_ConnectionlessPacket(&cls.netchan.remote_address, &msg);
+    T_EQ(cls.state, ca_disconnected);
+    T_STREQ(Cvar_String("cl_reject_reason", ""), "This game has ended.");
+    T_ASSERT(!CL_RejoinFind(entry.game, NULL));
+    CL_OnlineRefresh(false, false);
+    T_EQ(CL_OnlineNumGames(), Online_NumGames());
+
+    Cvar_Set("cl_reject_reason", "");
+    CL_RejoinSelect(NULL);
+    FS_SetHomeDirectory(old_home);
+    CL_OnlineRefresh(false, false);
+    re.RegisterMap = old_register_map; cl_connect_attempt = old_attempt;
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+
 /* A rejoin whose map is not here asks for it (getmap) before it asks for the game; "new" follows the download. With
  * the map here, it asks for the game at once, like an ordinary join. */
 TEST(client_session, rejoin_without_the_map_downloads_it_before_new) {
@@ -2349,6 +2444,7 @@ static void CL_SendConnectRequest(netadr_t address) {
 static void CL_ResendConnect(void) {
     if (cls.state != ca_connecting || cls.netchan.remote_address.type == NA_LOOPBACK) return;
     if (cl_realtime - cl_connect_started > CL_TIMEOUT_MSEC) {
+        CL_RejoinFailed();
         CL_Disconnect(cls.netchan.remote_address.type == NA_EOS ? "Internet host connection timed out." : "Connection to host timed out.", true);
     } else if (cl_realtime - cl_connect_retry >= 1000) {
         cl_connect_retry = cl_realtime;
@@ -2367,8 +2463,9 @@ static void CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t con
     }
     // Loopback (localhost) needs no UDP socket — packets go through the
     // in-memory ring buffer.  Only open the socket for remote addresses.
-    if (adr.type == NA_EOS && (!Online_Ready() || !Online_InLobby())) {
-        fprintf(stderr, "CL_Connect: join an Internet room before connecting to its host\n");
+    /* An Internet rejoin reaches its host without a room: the room went private when the game started. */
+    if (adr.type == NA_EOS && !(rejoin ? Online_Rejoin(&adr) : Online_Ready() && Online_InLobby())) {
+        fprintf(stderr, "CL_Connect: %s\n", rejoin ? "cannot rejoin the Internet game now" : "join an Internet room before connecting to its host");
         return;
     }
     if (adr.type == NA_IP || adr.type == NA_BROADCAST) {

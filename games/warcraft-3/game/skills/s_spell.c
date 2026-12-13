@@ -622,6 +622,34 @@ static bool spell_pierces_immunity(ability_t const *ability, edict_t *caster, ed
     return false;
 }
 
+/* Whether `target`'s spell immunity turns away `code`: S_SpellAllowsAreaTarget's test, and its refusal's message. */
+static bool spell_immunity_blocks(uint32_t code, edict_t *caster, edict_t *target) {
+    ability_t const *ability = S_SpellAbilityForCode(code);
+    /* Area target masks are also shared by non-spell mechanics such as Cleaving Attack; resolve their registered
+     * parent class too. Devour is a physical swallowing ability, not a magic projectile. */
+    if (!ability) ability = S_AbilityItem(code).ability;
+    return !(spell_channel_options(code, S_SpellLevel(caster, code)) & CHANNEL_UNIVERSAL) &&
+           !spell_pierces_immunity(ability, caster, target) && S_UnitSpellImmune(target);
+}
+
+/* The CommandStrings [Errors] key 1.29.2 shows when a click on `target` is refused by `code`'s targs (#1211,
+ * spell-target-refusals.md), in its order: self before the mask, a building before its owner. NULL for a reason
+ * not measured yet: a hero or nonhero, a ward, an ally or a neutral side, or an air-only spell on a ground unit. */
+static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *target) {
+    abilityLevel_t const *row = G_AbilityLevel(code, S_SpellLevel(caster, code));
+    cstring_t const targs = row ? row->targs : NULL;
+    if (!target || !targs) return NULL;
+    if (target == caster && !S_SpellTargetHasToken(targs, "self", NULL)) return "Notself";
+    if (spell_immunity_blocks(code, caster, target)) return "Immunetomagic";
+    if (S_UnitInvulnerable(target) && !S_SpellTargetHasToken(targs, "invu", "invulnerable")) return "Notinvulnerable";
+    if (G_UnitIsStructure(target) && !strstr(targs, "structure")) return "Nostructure";
+    if (G_UnitTargetType(target) == TARG_AIR && !strstr(targs, "air") && strstr(targs, "ground")) return "Targetground";
+    if (strstr(targs, "organic") && G_UnitIsMechanical(target)) return "Notmechanical";
+    if (caster && target->s.player == caster->s.player && !strstr(targs, "player") && !strstr(targs, "friend"))
+        return "Notowned";
+    return S_SpellIsEnemy(caster, target) && !strstr(targs, "enemy") ? "Notenemy" : NULL;
+}
+
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     uint32_t const options = spell_channel_options(code, S_SpellLevel(caster, code));
     cstring_t targets;
@@ -635,16 +663,7 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
      * one (1.29.2, a banished and a spell-immune Footman). */
     if ((options & CHANNEL_PHYSICAL) && unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) return false;
     if (S_ImpaleIsAirborne(target) && !S_ImpaleAirborneVulnerable(target)) return false;
-    /* Devour is a physical swallowing ability, not a magic projectile. */
-    { ability_t const *ability = S_SpellAbilityForCode(code);
-      /* Area target masks are also shared by non-spell mechanics such as
-       * Cleaving Attack; resolve their registered parent class too. */
-      if (!ability) {
-          abilityitem_t item = S_AbilityItem(code);
-          ability = item.ability;
-      }
-      if (!(options & CHANNEL_UNIVERSAL) && !spell_pierces_immunity(ability, caster, target) &&
-          S_UnitSpellImmune(target)) return false; }
+    if (spell_immunity_blocks(code, caster, target)) return false;
     ability_level = S_SpellLevel(caster, code);
     targets = G_AbilityLevel(code, ability_level)->targs;
     if (!targets) return !S_UnitInvulnerable(target);
@@ -802,6 +821,7 @@ void S_SpellCursorSplat(edict_t *clent, float radius) {
     } else {
         radius = 0.0f;
     }
+    G_QuickCastArea(clent, radius);
     gi.Write(PF_BYTE, &(int32_t){ svc_cursor_splat });
     gi.Write(PF_SHORT, &image);
     gi.Write(PF_FLOAT, &radius);
@@ -1872,10 +1892,13 @@ static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
     if (!spell_validate(clent, caster, code, level, target, 0.0f, source_item)) {
         return false;
     }
+    /* Fix (#1211): a refused click said nothing. 1.29.2 shows the reason and keeps the cursor; an ability's own
+     * validation names its reason through the player it is given as the call's entity (Holy Light, Death Coil). */
     if (!S_SpellAllowsTarget(code, caster, target)) {
+        G_ShowCommandErrorKey(clent, spell_refusal_key(code, caster, target), NULL);
         return false;
     }
-    if (!spell_message(caster, A_VALIDATE, &item, &st)) {
+    if (!S_AbilityMessage(caster, A_VALIDATE, &MAKE(abilityCall_t, .item = &item, .entity = clent, .target = &st))) {
         return false;
     }
 
@@ -2002,6 +2025,13 @@ static bool spell_point_or_entity_target_selected(edict_t *clent, vec2_t const *
     return true;
 }
 
+/* A ground click while a unit-only spell is armed: 1.29.2 refuses it with this line and keeps the cursor (#1211). */
+static bool spell_unit_point_refused(edict_t *clent, vec2_t const *point) {
+    (void)point;
+    G_ShowCommandErrorKey(clent, "Targetunit", NULL);
+    return false;
+}
+
 /* Called when user clicks a location for a POINT-target spell. */
 static bool spell_point_target_selected(edict_t *clent, vec2_t const *point) {
     return spell_point_or_entity_target_selected(clent, point, NULL);
@@ -2021,6 +2051,15 @@ static bool spell_ability_entity_target_selected(edict_t *clent, edict_t *target
 bool S_SpellPointTargetMode(edict_t *clent) {
     return clent && clent->client && !clent->client->menu.on_entity_selected &&
            clent->client->menu.on_location_selected == spell_point_target_selected;
+}
+
+/* Whether the open target mode is one spell_cmd opened (a spell's or an item's), the only kind Quick Cast finishes
+ * (g_quick_cast.c): Attack, Move, the harvest and build commands keep their click. */
+bool S_SpellTargetModeOpen(edict_t const *clent) {
+    menu_t const *menu = clent && clent->client ? &clent->client->menu : NULL;
+    return menu && (menu->on_entity_selected == spell_unit_target_selected ||
+                    menu->on_entity_selected == spell_ability_entity_target_selected ||
+                    menu->on_location_selected == spell_point_target_selected);
 }
 
 bool S_SpellEntityTargetMode(edict_t *clent) {
@@ -2848,6 +2887,7 @@ void spell_cmd(edict_t *clent) {
     case SPELL_TARGET_UNIT:
         UI_AddCancelButton(clent);
         clent->client->menu.on_entity_selected = spell_unit_target_selected;
+        clent->client->menu.on_location_selected = spell_unit_point_refused;
         if (spell->proc == CAbilityChannel) spell_cursor_area(clent, caster, &item);
         break;
     case SPELL_TARGET_POINT: {

@@ -749,7 +749,9 @@ static void Cvar_InitOptions(void) {
               "1=holding Ctrl gives an order only to the selection's highlighted (Tab) subgroup");
     Cvar_GetD("cl_custom_keys",   "0",                 CVAR_ARCHIVE | CVAR_UI,
               "1=read the player's own hotkeys and button positions (CustomKeys.txt) at each map load");
-    Cvar_GetD("r_player_colors",  "1",                 CVAR_ARCHIVE | CVAR_UI,
+    Cvar_GetD("cl_quick_cast",    "0",                 CVAR_ARCHIVE | CVAR_UI,
+              "1=a targeted spell's hotkey casts at the cursor; an area spell casts when the key is let go");
+    Cvar_GetD("r_player_colors",  "0",                 CVAR_ARCHIVE | CVAR_UI,
               "player colour palette of tinted names and markers: 0=classic (1.29.2), 1=reforged; each player's own");
     Cvar_GetD("cl_game_timer",    "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "1=the elapsed game time under the day/night clock (Reforged 2.0's timer; /time flips it for a game)");

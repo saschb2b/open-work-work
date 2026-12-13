@@ -13,7 +13,7 @@ void setup_test_world(void);
 
 #define CD_PLAYERS 5 // players; host 0 and ally 1 against human 2 and computer 3, observer 4 watching
 #define CD_OBSERVER 4 // player number; the lobby's observer
-#define CD_HOST "|cfff80402Host|r" // Host's chat name: player 0 in the default palette's red
+#define CD_HOST "|cffff0303Host|r" // Host's chat name: player 0 in the default palette's red
 
 static mapInfo_t const *cd_saved_mapinfo;
 static mapInfo_t cd_info;

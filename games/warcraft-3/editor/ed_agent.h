@@ -33,5 +33,7 @@ void Ed_AgentChanged(edCmd_t const *cmd, edChangeAct_t act);
  * Agent panel to the front when clicked; an empty cell while none runs */
 float Ed_AgentPillWidth(void);
 void Ed_AgentPill(struct nk_context *nk);
+/* A chip, text on a rounded fill in the row's next cell: a card's badge and chips, the History panel's AI / You */
+void Ed_AgentChip(struct nk_context *nk, cstring_t text, struct nk_color fg, struct nk_color bg);
 
 #endif

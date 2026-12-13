@@ -14,6 +14,7 @@
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/asset_names.h"
 #include "games/warcraft-3/common/difficulty.h"
+#include "games/warcraft-3/common/command_card.h"
 #include "games/warcraft-3/common/w3_models.h"
 #include "common/stb_fdf.h"
 #include "common/stb_slk.h"
@@ -2693,6 +2694,9 @@ struct edict_s {
      * Unlike spawn_time (0 for every map-init unit and queue entry) it is unique, so a JASS handle records it
      * (jassref_t.serial) and stops naming the slot once it changed. */
     uint32_t serial;
+    /* 1 + the minimap tier of the creep camp this creep stood in when main() ended (G_StampInitialCreepCamps), 0 for
+     * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). */
+    uint8_t camp_tier;
     wander_t *wander;
     routeCache_t *route;
     visibility_t *vision; /* optional forced/shared sight and invisibility reveal deadline */
@@ -3463,6 +3467,7 @@ cstring_t G_LevelString(cstring_t);
 cstring_t G_MapString(mapInfo_t const *info, cstring_t name);
 cstring_t G_UnitName(uint32_t);
 cstring_t G_UnitDisplayName(edict_t const *ent);
+cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size);
 cstring_t G_HeroDisplayName(edict_t const *ent);
 void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name);
 bool G_SkipCutscene(void);
@@ -3542,6 +3547,7 @@ edict_t *G_BotTown(player_t *, int32_t);
 int32_t G_BotTownUnitCount(player_t *, uint32_t, int32_t, bool);
 bool G_BotUnitCountsAs(edict_t const *, uint32_t, bool);
 edict_t *G_BotTownMine(player_t *, int32_t);
+edict_t *G_BotTownTree(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
 edict_t *G_BotExpansionMine(player_t *);
@@ -4319,9 +4325,6 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
 bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t level, gameCommandButton_t *button);
 void G_DisableCommandButton(gameCommandButton_t *button, gameClient_t *client, cstring_t reason);
 bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slot, gameCommandButton_t *button);
-#define COMMAND_CARD_COLUMNS 4 // cells; the command card's width, Buttonpos x 0-3
-#define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
-#define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
 uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button);
 uint8_t G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
 uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
@@ -4788,6 +4791,10 @@ bool G_CheatsEnabled(void);
 /* A cheat's result line: stderr, and the issuer's console when connected (g_commands.c). */
 void G_CheatPrintf(edict_t *clent, cstring_t fmt, ...);
 void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+/* Quick Cast (g_quick_cast.c): a hotkey's press and release with the cursor's target, and the cursor area sent. */
+void CMD_QuickCast(edict_t *clent, uint32_t argc, cstring_t argv[]);
+void CMD_QuickCastRelease(edict_t *clent, uint32_t argc, cstring_t argv[]);
+void G_QuickCastArea(edict_t const *clent, float radius);
 void CMD_Roster(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_Fog(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_GameSpeed(edict_t *clent, uint32_t argc, cstring_t argv[]); /* hud/hud_menu_speed.c */
@@ -4875,6 +4882,14 @@ void G_PlayerChat(edict_t *ent, cstring_t text, bool all); /* Enter's target, or
 void G_CameraKeyCommand(edict_t *ent, uint32_t argc, cstring_t argv[]); /* `camera key`: EVENT_PLAYER_ARROW_* */
 void G_ChatDeliver(edict_t *ent, cstring_t text, bool all);
 bool G_ChatCheat(edict_t *ent, cstring_t text); /* g_chat_cheats.c: a single-player game's cheat code */
+void G_SeeAll(gameClient_t *client, bool on); /* g_chat_cheats.c: iseedeadpeople's effect, on or off */
+/* g_test_map.c: the editor's Test Map switches (w3_testmap.h). Players: each slot's control and race, false when the
+ * switch is not given or refused; Start: after main(), the user's cheats; TextLine: a DisplayText line for stderr
+ * while the log switch is on; Text: it written. */
+bool G_TestMapPlayers(mapInfo_t *info);
+void G_TestMapStart(void);
+bool G_TestMapTextLine(char *out, size_t size, cstring_t text, cstring_t func);
+void G_TestMapText(jass_t *j, cstring_t text);
 /* The chat cheat codes that stay on until typed again, bits of gameClient_t.chat_cheats (g_chat_cheats.c); read by
  * fog of war, damage and spell costs through G_PlayerChatCheat. */
 typedef enum {

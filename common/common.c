@@ -110,6 +110,11 @@ static handle_t archives[MAX_ARCHIVES] = { 0 };
 static PATHSTR archiveNames[MAX_ARCHIVES];
 static PATHSTR gameDirs[MAX_GAME_DIRS]; /* set at start-up and by the setup screen, before any server thread runs */
 static handle_t priority_archive; /* optional session overlay; searched before archives[] */
+/* FS_SetOverlay's: files a program holds in memory, read before everything mounted (the map editor's open map) */
+static struct {
+    fsOverlay_t read;
+    void *user;
+} fs_overlay;
 /* The archive file the current map is stored in (Campaigns\\X.w3n\\Map.w3x): searched after the map and before
  * archives[], so the map sees what the file shares with its other maps (FS_SetMapContainer). */
 static handle_t container_archive;
@@ -1340,6 +1345,9 @@ bool FS_LooseFileTime(cstring_t fileName, int64_t *mtime) {
 }
 
 bool FS_FileExists(cstring_t fileName) {
+    void const *data;
+    uint32_t size;
+    if (fs_overlay.read && fs_overlay.read(fileName, &data, &size, fs_overlay.user)) return true;
     handle_t file = FS_OpenFile(fileName);
     if (file) {
         FS_CloseFile(file);
@@ -1501,8 +1509,18 @@ static handle_t FS_ReadFileLayered(cstring_t filename, uint32_t *size, bool over
     return buffer;
 }
 
+void FS_SetOverlay(fsOverlay_t read, void *user) { fs_overlay.read = read, fs_overlay.user = user; }
+
+/* The overlay's bytes are the caller's to keep: they are copied, with the terminator every read buffer has, so the
+ * buffer goes back through FS_FreeFile as any other. */
 handle_t FS_ReadFile(cstring_t filename, uint32_t *size) {
-    return FS_ReadFileLayered(filename, size, true);
+    void const *data;
+    if (!fs_overlay.read || !fs_overlay.read(filename, &data, size, fs_overlay.user))
+        return FS_ReadFileLayered(filename, size, true);
+    string_t buffer = MemAlloc(*size + 1);
+    if (!buffer) return fprintf(stderr, "FS_ReadFile: out of memory for %s (%u bytes)\n", filename, *size), NULL;
+    memcpy(buffer, data, *size), buffer[*size] = '\0';
+    return buffer;
 }
 
 void FS_FreeFile(void *buf) {
