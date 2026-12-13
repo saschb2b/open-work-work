@@ -73,6 +73,12 @@ Version 218 (browser 78) adds `edict_t.camp_tier`, the creep camp rank a creep k
 (#1096, [minimap markers](minimap-markers.md)); it rides the raw edict record, so a camp keeps its rank across a
 load and creeps made after the load stay unranked.
 
+Version 217 (browser 77) saves the creep camp discs players remember after the creeps went (#1197), right after the
+FOW exploration: a count, then one `campMemory_t` each (spot, scale, tint, per-player remember bits, tough model,
+owner). `WriteGame` first runs `G_RunMinimapMarkers` so a camp cleared in the saved frame is among them; `ReadGame`
+makes them again as sourceless markers after `G_MinimapMarkersReset`, and the next frame keeps each for the players
+who have not seen its spot. The other minimap markers still come back from the units.
+
 Version 216 (browser 76) saves the script-visible map flags and the direct launch generator's enabled bit,
 accumulator and four phases (#1176). Loading continues with the next draw, even after `SetRandomSeed`.
 Lobby games and external sessions keep this generator disabled.

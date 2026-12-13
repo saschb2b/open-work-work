@@ -247,6 +247,7 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 74: players who remember each building (native 214). */
 /* Browser version 75: gameClient_t.chat_cheats includes whoisjohngalt (native 215). */
 /* Browser version 76: map flags and direct launch random stream (native 216). */
+/* Browser version 77: the creep camp discs players remember after the creeps went (native 217). */
 /* Browser version 78: edict_t.camp_tier, the creep camp rank a creep kept from map start (native 218). */
 static uint32_t const save_version = 78;
 #else
@@ -362,6 +363,7 @@ static uint32_t const save_version = 78;
 /* Version 214: visibility_t.seen preserves building knowledge separately from the explored terrain. */
 /* Version 215 adds the whoisjohngalt toggle to gameClient_t.chat_cheats (#623). */
 /* Version 216 keeps map flags and the next direct launch draw across a load (#1176). */
+/* Version 217 stores the creep camp discs players remember after the creeps went, after the FOW (#1197). */
 /* Version 218 adds edict_t.camp_tier: the creep camp rank a creep kept from the end of main() (#1096). */
 static uint32_t const save_version = 218;
 
@@ -2768,6 +2770,23 @@ static bool WriteFow(FILE *f) {
     return SaveBytes(f, level.fow.omniscience_until, sizeof(level.fow.omniscience_until));
 }
 
+/* A camp disc a player remembers after its creeps went is that player's knowledge: the units cannot rebuild it, so
+ * it rides the save beside the explored ground (G_MinimapCampMemory, #1197). The other markers do not. */
+static bool WriteCampMemory(FILE *f) {
+    static campMemory_t camps[WC3_MINIMAP_MARKERS_MAX];
+    uint32_t const count = G_MinimapCampMemory(camps);
+    return SaveBytes(f, &count, sizeof(count)) && SaveBytes(f, camps, sizeof(camps[0]) * count);
+}
+
+static bool ReadCampMemory(FILE *f, campMemory_t *camps, uint32_t *count) {
+    if (!LoadBytes(f, count, sizeof(*count))) return false;
+    if (*count > WC3_MINIMAP_MARKERS_MAX) {
+        fprintf(stderr, "WC3 LoadGame: %u remembered creep camps exceed %u\n", *count, WC3_MINIMAP_MARKERS_MAX);
+        return false;
+    }
+    return LoadBytes(f, camps, sizeof(camps[0]) * *count);
+}
+
 static bool ReadFow(FILE *f) {
     uint32_t width, height;
     if (!LoadBytes(f, &width, sizeof(width)) || !LoadBytes(f, &height, sizeof(height))) return false;
@@ -2985,6 +3004,9 @@ static FILE *G_OpenSaveTemporary(cstring_t filename, PATHSTR temporary) {
 }
 
 bool WriteGame(cstring_t filename) {
+    /* The markers as the next frame would make them from the units saved here, so a camp cleared in this frame is
+     * remembered in the save; it may spawn or free marker edicts, so it runs before the header counts them. */
+    G_RunMinimapMarkers();
     PATHSTR temporary = { 0 };
     FILE *f = NULL;
     saveHeader_t header = {
@@ -3013,13 +3035,14 @@ bool WriteGame(cstring_t filename) {
     if (!WriteBlight(f)) { fprintf(stderr, "WC3 SaveGame: failed at blight state\n"); goto done; }
     if (!WriteTerrainPaths(f)) { fprintf(stderr, "WC3 SaveGame: failed at terrain pathing edits\n"); goto done; }
     if (!WriteFow(f)) { fprintf(stderr, "WC3 SaveGame: failed at FOW exploration state\n"); goto done; }
+    if (!WriteCampMemory(f)) { fprintf(stderr, "WC3 SaveGame: failed at remembered creep camps\n"); goto done; }
     if (!WriteGroups(f)) goto done;
     FOR_LOOP(i, game.max_clients) {
         if (!WriteClient(f, game.clients + i)) { fprintf(stderr, "WC3 SaveGame: failed at client %d\n", i); goto done; }
     }
     FOR_LOOP(i, globals.num_edicts) {
         /* Minimap markers are derived from the units each frame: the save stores the slot as free and the first
-         * frame after the load builds them again. */
+         * frame after the load builds them again. Remembered camp discs went into WriteCampMemory instead. */
         bool used = g_edicts[i].inuse && G_MinimapMarkerContact(g_edicts + i) == WC3_MINIMAP_CONTACT_NONE;
         if (!SaveBytes(f, &used, sizeof(used))) { fprintf(stderr, "WC3 SaveGame: failed at edict %d inuse\n", i); goto done; }
         if (used && !SaveBytes(f, &i, sizeof(i))) { fprintf(stderr, "WC3 SaveGame: failed at edict %d index\n", i); goto done; }
@@ -3089,7 +3112,8 @@ bool ReadGame(cstring_t filename) {
     saveHeader_t header = { 0 };
     /* One past the generation of each non-region slot main() left live, else 0; static: 64 KB, one load at a time. */
     static uint32_t main_generation[MAX_EVENTS];
-    uint32_t index;
+    static campMemory_t camps[WC3_MINIMAP_MARKERS_MAX]; /* static: 14 KB, one load at a time */
+    uint32_t index, camp_count = 0;
     int targets[MAX_CLIENTS];
 
     if (!f) { fprintf(stderr, "WC3 LoadGame: cannot open %s\n", filename); return false; }
@@ -3184,6 +3208,9 @@ bool ReadGame(cstring_t filename) {
     if (!ReadFow(f)) {
         fprintf(stderr, "WC3 LoadGame: failed at FOW exploration state\n"); fclose(f); return false;
     }
+    if (!ReadCampMemory(f, camps, &camp_count)) {
+        fprintf(stderr, "WC3 LoadGame: failed at remembered creep camps\n"); fclose(f); return false;
+    }
     G_ResetJassGroupDebug();
     if (!ReadGroups(f, header.groups)) { fclose(f); return false; }
     /* Restore the Q2-style server tick before the next frame; all persisted deadlines use it. */
@@ -3247,8 +3274,10 @@ bool ReadGame(cstring_t filename) {
      * a gate opened before saving). Rebuild once after every saved entity has
      * been rebound, rather than retaining the pre-load blocking cells. */
     CM_BakeStaticObstacles();
-    /* The restored edicts replaced whatever markers the reloaded map had made; the next frame makes them anew. */
+    /* The restored edicts replaced whatever markers the reloaded map had made; the next frame makes them anew from the
+     * units, beside the remembered camps the save kept (#1197). */
     G_MinimapMarkersReset();
+    G_RestoreMinimapCampMemory(camps, camp_count);
     fclose(f);
     /* Cinefilters are transient client presentation, not part of the save
      * contract. Map reload can leave its baseline black filter displayed;

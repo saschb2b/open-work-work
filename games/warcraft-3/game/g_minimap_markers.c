@@ -5,7 +5,8 @@
  * frame, before any of the map is explored, on a map with the dark mask (war3map.w3i flag 0x0010, every melee map). The units themselves stay behind the fog of war, so each of these is a
  * marker edict of its own: the skin's minimap model (war3skins.txt MinimapResource, MinimapNeutral, MinimapCreepCamp,
  * MinimapCreepCampTough), hidden from the world (RF_HIDDEN, EF_NOT_SELECTABLE) and published to the snapshot as a
- * minimap contact only. The markers are derived from the units every frame and never saved.
+ * minimap contact only. The markers are derived from the units every frame and never saved, except a camp's disc
+ * remembered after its creeps went, which is the players' knowledge (G_MinimapCampMemory).
  *
  * A camp is a group of Neutral Hostile creeps; its colour and size come from the sum of its creeps' levels against
  * UI\MiscData.txt [Minimap]. docs/games/warcraft-3/minimap-markers.md, "Strategic markers", has the rules and what
@@ -13,7 +14,6 @@
  */
 #include "g_minimap_markers.h"
 
-#define WC3_MINIMAP_MARKERS_MAX 512 // markers; one map's mines, neutral buildings and creep camps
 #define WC3_MINIMAP_CAMP_CREEPS_MAX 2048 // creeps; Neutral Hostile units grouped into camps per frame
 #define WC3_PATHING_CELL_SIZE 32.0f // world units per pathing cell (a quarter of a 128-unit tile)
 
@@ -25,8 +25,8 @@ typedef struct {
     uint32_t source_spawn;    /* the source's spawn_time: a recycled slot is another source */
     wc3MinimapContact_t contact;
     color32_t tint;           /* a camp's difficulty colour; unused for mines and neutral buildings */
-    /* A camp whose creeps went: bit p while player p has not seen its spot since (mm_remember).
-     * TODO: not saved, as the markers are not (g_save.c): a load forgets these discs (#1197). */
+    /* A camp whose creeps went: bit p while player p has not seen its spot since (mm_remember). The save keeps
+     * these markers alone (G_MinimapCampMemory, #1197); the others come back from the units. */
     uint32_t remember;
     uint32_t known;           /* level.edict_serial when a rebuild last kept it: a creep past it came later */
     bool kept;                /* matched by this frame's rebuild */
@@ -299,23 +299,24 @@ static uint32_t mm_want_camps(mmData_t const *data, uint32_t count, bool stamp) 
     return count;
 }
 
+/* A marker edict stands at its spot with its look, hidden from the world and never selected. */
+static void mm_place(edict_t *ent, vec2_t spot, uint32_t model, float scale, uint32_t player) {
+    ent->s.origin = MAKE(vec3_t, spot.x, spot.y, 0.0f);
+    ent->s.model = (uint16_t)model;
+    ent->s.scale = scale;
+    ent->s.player = player;
+    ent->s.renderfx |= RF_HIDDEN;
+    ent->s.flags |= EF_NOT_SELECTABLE;
+}
+
 static void mm_apply(mmMarker_t *marker, mmWanted_t const *wanted) {
-    edict_t *ent = marker->ent;
     marker->source = wanted->source;
     marker->source_spawn = wanted->source->spawn_time;
     marker->contact = wanted->contact;
     marker->tint = wanted->tint;
     marker->known = level.edict_serial;
     marker->kept = true;
-    ent->s.origin2 = wanted->origin;
-    ent->s.origin.x = wanted->origin.x;
-    ent->s.origin.y = wanted->origin.y;
-    ent->s.origin.z = 0.0f;
-    ent->s.model = (uint16_t)wanted->model;
-    ent->s.scale = wanted->scale;
-    ent->s.player = wanted->source->s.player;
-    ent->s.renderfx |= RF_HIDDEN;
-    ent->s.flags |= EF_NOT_SELECTABLE;
+    mm_place(marker->ent, wanted->origin, wanted->model, wanted->scale, wanted->source->s.player);
 }
 
 static mmMarker_t *mm_match(mmWanted_t const *wanted) {
@@ -403,4 +404,40 @@ void G_RunMinimapMarkers(void) {
         kept++;
     }
     mm_marker_count = kept;
+}
+
+/* The camp discs players remember after the creeps went, for the save (#1197): the markers the units cannot rebuild.
+ * WriteGame brings the markers up to its units first, so a camp cleared in the frame being saved is among them. */
+uint32_t G_MinimapCampMemory(campMemory_t *out) {
+    uint32_t count = 0;
+    FOR_LOOP(i, mm_marker_count) {
+        mmMarker_t const *marker = &mm_markers[i];
+        if (!marker->ent || marker->source || !marker->remember) continue;
+        out[count++] = (campMemory_t){ marker->ent->s.origin2, marker->ent->s.scale, marker->tint, marker->remember,
+                                       marker->ent->s.model == mm_data.tough_model, marker->ent->s.player };
+    }
+    return count;
+}
+
+/* After a load's reset, the remembered discs come back as markers with no source: the next rebuild keeps each for the
+ * players who have not seen its spot, as it would have without the save (mm_remember). */
+void G_RestoreMinimapCampMemory(campMemory_t const *in, uint32_t count) {
+    mmData_t const *data = mm_load();
+    if (count && !data->valid) {
+        fprintf(stderr, "WC3 minimap: %u remembered creep camps dropped: no camp marker data\n", count);
+        return;
+    }
+    FOR_LOOP(i, count) {
+        mmMarker_t *marker;
+        edict_t *ent = mm_marker_count < WC3_MINIMAP_MARKERS_MAX ? G_Spawn() : NULL;
+        if (!ent) {
+            fprintf(stderr, "WC3 minimap: %u remembered creep camps dropped: no marker slot\n", count - i);
+            return;
+        }
+        marker = &mm_markers[mm_marker_count++];
+        *marker = (mmMarker_t){ .ent = ent, .contact = WC3_MINIMAP_CONTACT_CREEP_CAMP, .tint = in[i].tint,
+                                .remember = in[i].remember };
+        mm_place(ent, in[i].spot, in[i].tough ? data->tough_model : data->small_model, in[i].scale, in[i].player);
+        mm_slot[ent - g_edicts] = (uint16_t)mm_marker_count;
+    }
 }

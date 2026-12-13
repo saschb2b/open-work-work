@@ -1820,6 +1820,7 @@ static void G_StartScripts(void) {
     jass_runevents(level.vm);
     g_running_main = false;
     G_StampInitialCreepCamps();
+    G_TestMapStart(); /* after main(): a script's own FogEnable there would turn the test's reveal back */
 
     /* Optional offline capture for map-runtime research. The game module opens
      * the configured path after map initialization. */
@@ -2538,10 +2539,11 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
         case PLAYER_CONNECTION_LOST:
             /* A player whose game was already decided only leaves; there is nothing to come back to. */
             if (client->jass.removed) snprintf(line, sizeof(line), "%s has left the game.", name);
-            else if (waiting) snprintf(line, sizeof(line), "Paused for %s to rejoin from Local Area Network. "
+            /* "the game list": LAN and Internet games hold slots alike (the LAN list or the Internet list) */
+            else if (waiting) snprintf(line, sizeof(line), "Paused for %s to rejoin from the game list. "
                                        "Waiting up to %u min. Choose Resume Game to play on.", name, (unsigned)hold_minutes);
             else snprintf(line, sizeof(line), "%s has lost the connection. Their slot is held for %u minutes; they can "
-                          "rejoin from the Local Area Network game list.", name, (unsigned)hold_minutes);
+                          "rejoin from the game list.", name, (unsigned)hold_minutes);
             break;
         case PLAYER_CONNECTION_RETURNED:
             G_CameraToStartLocation(client);

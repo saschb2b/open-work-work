@@ -19,6 +19,8 @@ void Ed_History(edCmd_t const *cmd);
 /* The open batch, every level of ed_begin, goes into the history as one edit (none for an empty batch, the edit
  * itself for one edit). Nothing for a batch of another document, which ed_tabs.c closed when it left. */
 void Ed_BatchEnd(void);
+/* ed_agent.c, as a bridge request ends: its batch, if it left one open, goes into the history as Ed_BatchEnd does */
+void Ed_BatchEndReq(uint32_t req);
 bool Ed_BatchOpen(void);
 /* The open batch's last edit, the one Undo's menu names and an AI command reports; NULL for no batch or none yet. */
 edCmd_t const *Ed_BatchLast(void);
@@ -26,6 +28,10 @@ edCmd_t const *Ed_BatchLast(void);
  * ed_end, and a command that makes many edits as one (ed_scatter), inside a request's batch or alone. */
 void Ed_BatchBegin(void);
 void Ed_BatchClose(void);
+/* The open batch's name in the Edit menu, World Editor's string (ed_sym.c's "Mirror Terrain"), when it is the
+ * outermost level; otherwise the group is named after its first edit. */
+void Ed_BatchName(edString_t name);
+#define ED_BATCH_AI "AI: " /* what an AI request's edit's name starts with; the History panel's badge says it instead */
 /* ed_ui.c: an edit's name as the Edit menu shows it, given the name of its first edit: "AI: Shop area (3 edits)" */
 cstring_t Ed_BatchText(edCmd_t const *cmd, cstring_t name);
 void Ed_BatchInit(void);
