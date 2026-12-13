@@ -35,7 +35,7 @@ typedef struct {
 #define AI_WALKER_BEAT 2000 // ms; with or without a corpse or an enemy, ethereal Walkers turned solid at two seconds
 #define AI_STONE_WOUND 100 // missing HP; idle Gargoyles transformed at 310/410 and 900/1000
 #define AI_STONE_LIFE 150 // remaining HP; in combat both maximum lives gave the same cutoff
-#define AI_BEAR_RADIUS 300.0f // units; BZ_COMPAT_GUESS: a Druid counted a mate at 331 but not 335, including collision
+#define AI_BEAR_RADIUS 300.0f // units before collision: 332 at size 32, 316 at size 16 (#581)
 #define AI_BOULDER_MIN 150 // HP; a supported Rock Golem threw at a passing Footman with 150 life but not 149
 #define AI_BOULDER_MAX 250 // HP; the same Footman at 250 drew a boulder and at 251 did not
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
@@ -487,7 +487,7 @@ static bool ai_cast_bear(edict_t *unit, abilityitem_t const *item, uint32_t leve
 /* #581. Both spells were skipped. Retail issued an immediate order then the same order targeting the corpse.
  * The Walker stopped after the first order if the corpse did not fit. Cannibalize's command owns the approach. */
 static bool ai_use_corpse(edict_t *unit, abilityitem_t const *item, bool eat) {
-    edict_t *corpse = eat ? S_CannibalizeCorpse(unit, item) : S_AncestralSpiritTarget(unit, item);
+    edict_t *corpse = eat ? S_CannibalizeCorpse(unit, item) : S_AncestralSpiritTarget(unit, item, true);
     cstring_t order = S_AbilityOrder(unit, item->code);
     spellTarget_t aim = { .type = SPELL_TARGET_NONE };
     abilityCall_t const call = { .item = item };
@@ -497,21 +497,22 @@ static bool ai_use_corpse(edict_t *unit, abilityitem_t const *item, bool eat) {
     if (!eat) {
         food_t const *food = G_GetFood(corpse);
         if (!corpse->data.UnitBalance || ((!food || !food->nofood) &&
-            !G_PlayerHasFoodFor(G_GetPlayerClientByNumber(unit->s.player), corpse->data.UnitBalance->foodUsed)))
+            !G_PlayerHasFoodFor(G_GetPlayerClientByNumber(unit->s.player), corpse->data.UnitBalance->foodUsed))) {
+            if (S_UnitAttackTarget(unit)) unit_stand(unit);
             return false;
+        }
     }
     aim = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = corpse);
     S_SpellPublishOrder(unit, item->code, order, &aim);
     S_SpellIssues(NULL); /* Both orders have already been published. */
-    cast = eat ? S_AbilityMessage(unit, A_COMMAND, &call) != 0 : S_CastNoTargetSpell(unit, item->code);
+    cast = eat ? S_AbilityMessage(unit, A_COMMAND, &call) != 0 : S_CastUnitTargetSpell(unit, item->code, corpse);
     S_SpellIssues(unit);
     return cast;
 }
 
 static bool ai_cast_corpse(edict_t *unit, abilityitem_t const *item, uint32_t level) {
-    bool const eat = item->ability->proc == CAbilityCannibalize;
-    if (eat && ai_life(unit) > (S_UnitAttackTarget(unit) ? AI_EAT_FIGHT : AI_EAT_LIFE)) return false;
-    return ai_cast_beat(unit, AI_CORPSE_BEAT) && ai_use_corpse(unit, item, eat);
+    if (ai_life(unit) > (S_UnitAttackTarget(unit) ? AI_EAT_FIGHT : AI_EAT_LIFE)) return false;
+    return ai_cast_beat(unit, AI_CORPSE_BEAT) && ai_use_corpse(unit, item, true);
 }
 
 /* Corpse spells (Resurrection, Animate Dead): when they can raise as many corpses as one cast raises (DataA). 1.29.2's
@@ -651,7 +652,6 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityHealingSpray, SPELL_TARGET_POINT, ai_cast_heal_spray },
     { CAbilityResurrection, SPELL_TARGET_NONE, ai_cast_raise },
     { CAbilityAnimateDead, SPELL_TARGET_NONE, ai_cast_raise },
-    { CAbilityAncestralSpirit, SPELL_TARGET_NONE, ai_cast_corpse },
     { CAbilityCannibalize, SPELL_TARGET_NONE, ai_cast_corpse },
 };
 
@@ -815,6 +815,24 @@ static bool ai_cast_any(edict_t *unit, bool idle, float hit_life) {
 static bool ai_cast_policy_unit(edict_t const *unit) {
     return unit && unit->unit_state && unit->s.player < MAX_PLAYERS && !(unit->aiflags & AI_ILLUSION) &&
         (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE || level.bots[unit->s.player].vm);
+}
+
+/* #581. The Walker tries every two seconds, even in an attack windup. Acquisition turns can miss
+ * the whole window, so take this turn in the ability update, before the attack advances. */
+void S_AIAncestralSpirit(edict_t *unit) {
+    if (!ai_cast_policy_unit(unit) || !unit->currentmove) return;
+    uint32_t const age = level.time - MAX(unit->spawn_time, unit->unit_state->unpaused);
+    if (age < AI_CORPSE_BEAT || age % AI_CORPSE_BEAT >= FRAMETIME ||
+        (unit->currentmove->think != ai_stand && !S_UnitAttackTarget(unit)) ||
+        M_IsDead(unit) || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || G_UnitIsSleeping(unit) ||
+        unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED) || S_SpellIsChanneling(unit)) return;
+    abilityAliasRef_t const ref = S_ResolveAbilityAlias(unit, MAKEFOURCC('A','a','s','t'));
+    if (!ref.level) return;
+    abilityitem_t const item = S_AbilityItem(ref.alias);
+    if (!ai_cast_usable(unit, &item, ref.level)) return;
+    S_SpellIssues(unit);
+    ai_use_corpse(unit, &item, false);
+    S_SpellIssues(NULL);
 }
 
 /* #581, #1109. Mana Shield and Ethereal Form react to life before the blow, so crossing 100
