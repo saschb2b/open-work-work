@@ -3515,6 +3515,7 @@ void G_PublishMessage(edict_t *, GAMEMSGTYPE, edict_t *);
 
 // g_bot.c
 bool G_BotStart(player_t *, cstring_t, botMode_t);
+void G_BotRunNow(player_t *);
 void G_BotStop(uint32_t);
 void G_BotRequestStop(uint32_t);
 void G_BotShutdown(void);
