@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
+#include "g_tournament.h"
 #include <stdint.h>
 #ifdef _WIN32
 #include <io.h>
@@ -2548,6 +2549,8 @@ static bool WriteClient(FILE *f, gameClient_t const *client) {
         return false;
     }
     *temp = *client;
+    if (client->ps.stats[PLAYERSTATE_OBSERVER] && client->ps.client_ui_state == CLIENT_UI_GAME)
+        temp->ps.uiflags &= ~TV_HIDE_HUD;
 
     /* Client pointers and callbacks are process-owned; text storage remains inline in GAMECLIENT. */
     ClearRuntimeFields(temp, client_fields, FIELD_RUNTIME);
@@ -3139,6 +3142,7 @@ bool ReadGame(cstring_t filename) {
     }
     G_ResetSelectionSoundState();
     G_CommandErrorReset();
+    G_TournamentReset();
     FOR_LOOP(i, game.max_clients) g_edicts[i].client = game.clients + i;
     FOR_LOOP(i, game.max_clients) game.clients[i].camera.target_controller = targets[i] < 0 ? NULL : g_edicts + targets[i];
     FOR_LOOP(i, globals.num_edicts) {

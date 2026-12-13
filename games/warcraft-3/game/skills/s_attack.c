@@ -15,6 +15,7 @@
  * is killed.
  */
 #include "s_skills.h"
+#include "../g_tournament.h"
 
 void attack_walk(edict_t *ent);
 void attack_melee(edict_t *ent);
@@ -865,6 +866,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     }
     /* Only real post-mitigation unit damage should refresh the owning Hero shortcut's transient attack warning. */
     G_AlertHeroShortcutDamage(target);
+    G_TournamentHit(target, attacker, damage);
     FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
         if (target->unit_state->statuses[i].level && target->unit_state->statuses[i].code == MAKEFOURCC('B','U','s','l'))
             unit_removestatus(target, target->unit_state->statuses + i, STATUS_REMOVE_SCRIPT);

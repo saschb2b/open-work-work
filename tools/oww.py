@@ -666,6 +666,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor", help="what this machine has: toolchain, game data, what is built")
+    cast = sub.add_parser("broadcast", help="mirror a chosen observer window to a browser or OBS")
+    cast.add_argument("--delay", type=int, default=30, help="seconds behind live play (0 to 120)")
+    cast.add_argument("--port", type=int, default=8791)
+    cast.add_argument("--lan", help="also accept viewers on this machine's private LAN IPv4 address")
     b = sub.add_parser("build", help="run make and print only the complaints")
     b.add_argument("what", nargs="*", default=["build"],
                    help=f"one of {', '.join(sorted(MAKE_TARGETS))}, or any make arguments (targets, VAR=VALUE)")
@@ -725,6 +729,12 @@ def main() -> int:
         return 0 if ok else 1
     extra = argv[argv.index("--") + 1:] if "--" in argv else []
     args = ap.parse_args(argv[:argv.index("--")] if "--" in argv else argv)
+    if args.cmd == "broadcast":
+        import oww_broadcast
+        try:
+            return oww_broadcast.run(args)
+        except (ValueError, OSError) as exc:
+            ap.error(str(exc))
     if args.cmd in ("doctor", "build", "test", "docs"):
         ok, text = (doctor() if args.cmd == "doctor" else run_make(*args.what) if args.cmd == "build"
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))

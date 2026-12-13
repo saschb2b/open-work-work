@@ -25,6 +25,7 @@
  */
 #include "common/common.h"
 #include "g_local.h"
+#include "g_tournament.h"
 #include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
@@ -1652,6 +1653,13 @@ static void G_RunClients(void) {
             client->camera.state.position = client->camera.pan.destination;
             G_ClearCameraPan(client);
         }
+        /* Compose after the ordinary camera. A director never takes ownership
+         * of scripted pans, the player's zoom or a manual camera target. */
+        vec2_t shot;
+        if (G_TournamentShot(client, &shot)) {
+            client->ps.vieworigin = G_MakeCameraOrigin(client, shot.x, shot.y, 0);
+            client->ps.distance = MAX(client->ps.distance, 2200.0f);
+        }
         if (client_ent) client_ent->s.origin = client->ps.vieworigin;
         /* Transmission scene and voice lifetimes are independent. Blizzard.j
          * keeps the portrait scene alive past the voice, so Portrait Talk must
@@ -2557,6 +2565,8 @@ static void G_ClientBegin(edict_t *edict) {
     client->last_spell_caster = 0;
     client->last_spell_caster_spawn_time = 0;
     client->last_spell_code = 0;
+    if (client->ps.stats[PLAYERSTATE_OBSERVER] && client->ps.name && !strcmp(client->ps.name, "Projector"))
+        G_TournamentCommand(edict, 2, (cstring_t[]){ "tournament", "cinema" });
     UI_WriteUnitShortcutLayer(edict);
     G_SendUnitShortcutVitals(edict, true);
 

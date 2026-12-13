@@ -277,6 +277,10 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
                                                                   host.log())))
     check(f"{guest.name} has no unit to order", not controls_units(host, guest))
     print(f"     screenshot {guest.name} watching: {guest.screenshot(run_dir, '-watching') or 'none'}")
+    for tab in ("stats", "army", "cinema", "close"):
+        guest.command(f"cmd tournament {tab}")
+        time.sleep(2)
+        print(f"     screenshot {guest.name} {tab}: {guest.screenshot(run_dir, '-' + tab) or 'none'}")
     # The roster cheat lists the host's units (in the host's log, where the server runs); selecting one shows its
     # owner's gold, lumber, food and name in the observer's resource bar.
     guest.command("cmd roster")
@@ -291,6 +295,24 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
     time.sleep(6)
     print(f"     screenshot {guest.name} at the end: {guest.screenshot(run_dir, '-end') or 'none'}")
     print(f"     screenshot {host.name} at the end: {host.screenshot(run_dir, '-end') or 'none'}")
+
+
+def check_projector(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """A ninth machine watches a full eight-player game, with no command to turn the director on."""
+    check("the projector has an observer seat", host.wait(r'G_ClientBegin: .* observer=1 name="Projector"', 5))
+    time.sleep(9)
+    print(f"     screenshot next shot: {guest.screenshot(run_dir, '-next') or 'none'}")
+    guest.command("cmd tournament stats")
+    time.sleep(2)
+    print(f"     screenshot all players: {guest.screenshot(run_dir, '-stats') or 'none'}")
+    host.stop()
+    replays = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
+    if not check("the host closed the game's replay", bool(replays)):
+        return
+    sent = replay_events(replays[0])
+    for label in (b"LIVE   /", b"tournament vision"):
+        recipients = {name for name, events in sent.items() if label in events}
+        check(f"only the projector received {label.decode()}", recipients == {guest.name})
 
 
 REPLAY_HEADER = 8192  # bytes; BZ_REPLAY_HEADER_SIZE, where the raw-deflate stream of records starts
@@ -495,6 +517,8 @@ def main() -> int:
     ap.add_argument("--observer", action="store_true",
                     help="Full Observers: the first guest watches the host and a computer, and the host's defeat "
                          "ends the game, which shows the guest Game over")
+    ap.add_argument("--projector", action="store_true",
+                    help="fill eight seats first, then join as Projector and check the recorded observer feed")
     ap.add_argument("--chat", action="store_true",
                     help="a 2v2 (the host and the first guest against the second and a computer): the host chats to "
                          "its allies, to everyone and to the second guest alone, and its replay shows which client "
@@ -512,6 +536,9 @@ def main() -> int:
     maps = Path(oww.data_dir()) / "Maps"
     # WarChasers has custom forces too, but its second force is one computer: nowhere for a guest to move.
     forces_map = maps / "FrozenThrone" / "Scenario" / "(10)ExtremeCandyWar2004.w3x"
+    if args.projector:
+        args.observer = True
+        args.map = args.map or str(maps / "(8)GardenOfWar.w3m")
     args.map = args.map or str(forces_map if args.forces else maps / "(4)LostTemple.w3m")
     if not args.guest:
         args.guest = ["native"]
@@ -524,7 +551,8 @@ def main() -> int:
     lan_map = run_dir / f"LAN-{source.stem.replace('(', '').replace(')', '')}{source.suffix}"
     shutil.copy(source, lan_map)
     host = Instance("Host", "native", run_dir, args)
-    guests = [Instance(f"Guest{i + 1}", kind, run_dir, args) for i, kind in enumerate(args.guest)]
+    guests = [Instance("Projector" if args.projector and not i else f"Guest{i + 1}", kind, run_dir, args)
+              for i, kind in enumerate(args.guest)]
     results: list[tuple[str, bool]] = []
 
     def check(label: str, ok: bool) -> bool:
@@ -550,6 +578,11 @@ def main() -> int:
         if args.host_blue:  # the host's colour button steps red to blue, the open slot's colour (issue #635)
             host.command("menu_game_setup_slot_color_next 0")
             check("the host took blue", host.wait(r'client lobby slot 0 local: .* color=1 .*name="Host"', 15))
+        if args.projector:
+            for slot in range(1, 8):
+                host.command(f"menu_game_setup_slot_type {slot} 2")
+                if not check(f"computer in seat {slot}", host.wait(rf'client lobby slot {slot}: .* type=computer ', 15)):
+                    return 1
         for guest in guests:
             guest.start()
         for guest in guests:
@@ -576,7 +609,7 @@ def main() -> int:
             check(f"{guest.name} downloaded the map", host.wait(rf"{guest.name} has the map\.", 180))
         if args.chat:
             team_up(host, guests[0], guests[1], check)
-        elif guests:
+        elif guests and not args.projector:
             (watch_own_slot if args.observer else move_force if args.forces else pick_own_slot)(host, guests[0], check)
         host.click("StartGameButton")
         # Start counts down first, as retail 1.29.2 does (issue #517): the server sends the same 5..1 to every lobby.
@@ -612,7 +645,9 @@ def main() -> int:
             print(f"     screenshot {inst.name}: {shot or 'none'}")
         if args.pause and guests:
             pause_and_resume(host, guests[0], run_dir, check)
-        if args.observer and guests:
+        if args.projector and guests:
+            check_projector(host, guests[0], run_dir, check)
+        elif args.observer and guests:
             watch_to_the_end(host, guests[0], run_dir, check)
         if args.chat:
             chat_to_targets(host, guests[0], guests[1], run_dir, check)
