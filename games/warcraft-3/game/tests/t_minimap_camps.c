@@ -372,4 +372,29 @@ TEST(wc3_minimap_camps, markers_stay_out_of_saves_and_come_back_after_a_load) {
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
     mmc_end(&f);
 }
+/* 1.29.2 keeps a camp's circle while any of its creeps is out of the player's sight and drops it once the player sees
+ * them all, the creeps then showing as dots of their own: a probe with vision on one creep of a three-creep BootyBay
+ * camp kept the circle, vision on the whole camp removed it. Legend Of The Dragon turns fog off and showed some
+ * eighty camp circles that retail does not draw (issue #848). */
+TEST(wc3_minimap_camps, a_camp_the_player_sees_whole_has_no_marker) {
+    static UnitBalance_t b3 = { .level = 3 };
+    vec2_t const at[] = { { 600.0f, 600.0f }, { 800.0f, 600.0f }, { 600.0f, 800.0f } };
+    mmcFixture_t f;
+
+    mmc_begin(&f);
+    mmc_scout(0);
+    mmc_scout(1);
+    FOR_LOOP(i, 3) mmc_creep(&b3, at[i].x, at[i].y);
+    mmc_frame();
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
+    FOR_LOOP(i, 3) {
+        edict_t *eye = mmc_unit(MAKEFOURCC('h','f','o','o'), 0, at[i].x, at[i].y);
+        eye->runtime.sight_radius.day = eye->runtime.sight_radius.night = 64.0f;
+        mmc_frame();
+        mmc_frame();
+        T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), i < 2 ? 1 : 0);
+    }
+    T_EQ(mmc_count(1, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1); /* the other player sees none of the camp */
+    mmc_end(&f);
+}
 #endif

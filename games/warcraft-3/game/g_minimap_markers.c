@@ -25,6 +25,7 @@ typedef struct {
     uint32_t source_spawn;    /* the source's spawn_time: a recycled slot is another source */
     wc3MinimapContact_t contact;
     color32_t tint;           /* a camp's difficulty colour; unused for mines and neutral buildings */
+    uint32_t seen;            /* a camp's: bit p set when player p sees every one of its creeps this frame */
     bool kept;                /* matched by this frame's rebuild */
 } mmMarker_t;
 
@@ -35,6 +36,7 @@ typedef struct {
     uint32_t model;
     float scale;
     color32_t tint;
+    uint32_t seen;            /* mmMarker_t.seen */
 } mmWanted_t;
 
 typedef struct {
@@ -84,15 +86,17 @@ bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out) {
     return true;
 }
 
-/* The snapshot's visibility: a camp marker for every player who has the camp display on, a mine or neutral building
- * marker for every player who does not know the building itself (whose own contact is sent once it is explored). A
- * building drawn dimmed on never-explored ground under the dark mask is not known: its marker stays the contact. */
+/* The snapshot's visibility: a camp marker for every player who has the camp display on and does not see every creep
+ * of the camp, a mine or neutral building marker for every player who does not know the building itself (whose own
+ * contact is sent once it is explored). A building drawn dimmed on never-explored ground under the dark mask is not
+ * known: its marker stays the contact. The camp rule is measured in 1.29.2 (minimap-markers.md, "Strategic markers"):
+ * vision on one creep of three kept the circle, vision on all three removed it, and fog off shows no camp at all. */
 bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
     mmMarker_t const *marker = mm_marker(ent);
     if (ent && (ent->s.flags & EF_SOUND_EVERYWHERE)) return true; /* the map's ambience (G_SetAmbientLoop) */
     if (!marker) return G_FowPlayerCanSeeEntity(player, ent) || G_FowPlayerSeesMasked(player, ent);
     if (player >= MAX_PLAYERS) return false;
-    if (marker->contact == WC3_MINIMAP_CONTACT_CREEP_CAMP) return !mm_camps_hidden[player];
+    if (marker->contact == WC3_MINIMAP_CONTACT_CREEP_CAMP) return !mm_camps_hidden[player] && !(marker->seen & (1u << player));
     return !G_FowPlayerCanSeeEntity(player, marker->source);
 }
 
@@ -211,6 +215,7 @@ static uint32_t mm_want_camps(mmData_t const *data, uint32_t count) {
     static edict_t const *creeps[WC3_MINIMAP_CAMP_CREEPS_MAX];
     static uint32_t parent[WC3_MINIMAP_CAMP_CREEPS_MAX];
     static int32_t levels[WC3_MINIMAP_CAMP_CREEPS_MAX], members[WC3_MINIMAP_CAMP_CREEPS_MAX];
+    static uint32_t seen[WC3_MINIMAP_CAMP_CREEPS_MAX];
     static vec2_t sums[WC3_MINIMAP_CAMP_CREEPS_MAX];
     uint32_t n = 0;
     float const link_sq = data->link * data->link;
@@ -239,11 +244,13 @@ static uint32_t mm_want_camps(mmData_t const *data, uint32_t count) {
     memset(levels, 0, sizeof(levels[0]) * n);
     memset(members, 0, sizeof(members[0]) * n);
     memset(sums, 0, sizeof(sums[0]) * n);
+    memset(seen, 0xff, sizeof(seen[0]) * n);
     FOR_LOOP(i, n) {
         uint32_t const root = mm_find(parent, i);
         vec2_t const home = mm_creep_home(creeps[i]);
         levels[root] += mm_creep_level(creeps[i]);
         members[root]++;
+        FOR_LOOP(p, MAX_PLAYERS) if (!G_FowPlayerCanSeeEntity(p, creeps[i])) seen[root] &= ~(1u << p);
         sums[root].x += home.x;
         sums[root].y += home.y;
     }
@@ -260,6 +267,7 @@ static uint32_t mm_want_camps(mmData_t const *data, uint32_t count) {
             .model = tier == MM_CAMP_TOUGH ? data->tough_model : data->small_model,
             .scale = tier == MM_CAMP_MIDDLE ? data->middle_scale : 1.0f,
             .tint = data->color[tier],
+            .seen = seen[root],
         };
         members[root] = 0;
     }
@@ -272,6 +280,7 @@ static void mm_apply(mmMarker_t *marker, mmWanted_t const *wanted) {
     marker->source_spawn = wanted->source->spawn_time;
     marker->contact = wanted->contact;
     marker->tint = wanted->tint;
+    marker->seen = wanted->seen;
     marker->kept = true;
     ent->s.origin2 = wanted->origin;
     ent->s.origin.x = wanted->origin.x;

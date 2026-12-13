@@ -252,7 +252,14 @@ the building dies.
 visibility goes through `G_SnapshotCanSeeEntity` (`globals.CanSeeEntity`): a mine or neutral-building marker is sent
 to a player who cannot see the building itself, so the real building's contact takes over once explored (a Neutral
 Passive building sent only to be drawn dimmed under the dark mask carries no contact, so the icon is not doubled); a camp
-marker is sent to every player whose camp switch is on (default on). No state struct grew. The renderer draws a
+marker is sent to every player whose camp switch is on (default on) and who does not see every creep of the camp
+(`mmMarker_t.seen`, worked out each frame from `G_FowPlayerCanSeeEntity`). No state struct grew.
+
+**A camp in sight has no marker**, measured in 1.29.2 with probe `mm3.w3m` (BootyBay, fog on, mask off). Vision on one
+creep of a three-creep camp (`CreateFogModifierRadius`, 80 units) kept the circle; vision on the whole camp (700 units)
+removed it, and the creeps showed as dots of their own. With fog off (`FogEnable(false)`), no camp has a circle
+(issue #848). Not measured: two creeps of three in sight. Legend Of The Dragon v1000 turns fog off and showed some
+eighty camp circles in ours; retail draws none. The renderer draws a
 camp from `entity->model`'s first texture, tinted and scaled, at `wc3_minimap_contact_size(CREEP_CAMP)` (0.0155
 canvas units, measured against a 1.29.2 capture).
 
@@ -360,7 +367,8 @@ Automated coverage is intentionally split by ownership:
 - `games/warcraft-3/game/tests/t_minimap_camps.c` verifies the strategic markers: mines and neutral buildings
   outside vision, one marker per camp coloured by its total level from `MiscData` values, the tint datagram,
   grouping by `CreepCampPathingCellDistance`, removal when a camp is cleared or a mine dies, the per-player
-  camp switch through `SetCreepCampFilterState`, and that markers stay out of saves and come back after a load.
+  camp switch through `SetCreepCampFilterState`, that markers stay out of saves and come back after a load, and that
+  a camp the player sees whole has no marker (`a_camp_the_player_sees_whole_has_no_marker`).
 - `games/warcraft-3/tests/test_server_net.c` verifies that a game-prioritized
   minimap contact survives ordinary entity snapshot saturation.
 
