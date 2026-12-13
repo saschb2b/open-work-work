@@ -22,3 +22,8 @@ int Box2_containsPoint(box2_t const *box, vec2_t const *point) {
     if (point->y >= box->max.y) return 0;
     return 1;
 }
+
+/* Whether two boxes share area, each half-open like Box2_containsPoint: boxes that only touch do not. */
+int Box2_intersects(box2_t const *a, box2_t const *b) {
+    return a->min.x < b->max.x && b->min.x < a->max.x && a->min.y < b->max.y && b->min.y < a->max.y;
+}

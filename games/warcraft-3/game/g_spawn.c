@@ -1332,21 +1332,58 @@ static bool SP_CanPlaceUnitAt(edict_t *unit, vec2_t const *point) {
     return true;
 }
 
+/* The center of the 32-unit pathing cell holding POINT, cells counted from the map minimum as 1.29.2's free-spot
+ * search counts them. */
+static vec2_t G_UnstuckCellCenter(vec2_t const *point) {
+    vec2_t const min = CM_GetWorldBounds().min;
+    return MAKE(vec2_t, min.x + (floorf((point->x - min.x) / UNSTUCK_CELL) + 0.5f) * UNSTUCK_CELL,
+                        min.y + (floorf((point->y - min.y) / UNSTUCK_CELL) + 0.5f) * UNSTUCK_CELL);
+}
+
+/* The pathing cells a unit standing on POINT takes in 1.29.2's placement: the square of CM_FootprintCells(collision)
+ * cells round the cell holding POINT, one cell further west and south than east and north when even
+ * (docs/games/warcraft-3/pathing-footprint.md). Collision 0 takes the unit's own cell. */
+static box2_t G_FootprintBox(vec2_t const *point, float collision) {
+    vec2_t const min = CM_GetWorldBounds().min;
+    int const cells = CM_FootprintCells(collision);
+    vec2_t const lo = { min.x + (floorf((point->x - min.x) / UNSTUCK_CELL) - (float)(cells / 2)) * UNSTUCK_CELL,
+                        min.y + (floorf((point->y - min.y) / UNSTUCK_CELL) - (float)(cells / 2)) * UNSTUCK_CELL };
+    return MAKE(box2_t, .min = lo, .max = { lo.x + (float)cells * UNSTUCK_CELL, lo.y + (float)cells * UNSTUCK_CELL });
+}
+
+/* 1.29.2 keeps a unit placed by CreateUnit or SetUnitPosition off other walking units by their squares of pathing
+ * cells, not their circles (#703). A unit with collision 0 still holds its cell: ten such Peasants made on one point
+ * took ten cells, and Wintermaul's 490 Shades 490 spots where we made 14 stacks of 35. Ten stock Footmen (16) took
+ * every other cell, where circles had put them side by side, and a Ghoul (31) was moved from a point 15.25 beside a
+ * held cell. SetUnitPathing(u, false) keeps the square held; a structure holds its pathing footprint instead. */
+static bool G_UnitSquaresOverlap(edict_t const *other, edict_t const *unit, vec2_t const *point) {
+    box2_t const held = G_FootprintBox(&other->s.origin2, other->collision), want = G_FootprintBox(point, unit->collision);
+    return Box2_intersects(&held, &want);
+}
+
 /* The old per-candidate full edict scan made crowded CreateUnit spawns costly.
  * BoxEdicts bounds include each linked entity's collision radius; keep the
- * same precise circle/layer rules while querying only nearby units. */
+ * same precise square/circle/layer rules while querying only nearby units. */
 static bool G_RepositionBlocker(edict_t const *other) {
     float dx, dy, reach;
     edict_t *unit = reposition_unit;
     if (other == unit) return false;
     item_t const *rec = G_ItemState(unit);
-    if ((rec && other == rec->carrier) ||
-        IS_HOLLOW(other) || other->collision <= 0.0f ||
-        !M_UnitsShareCollisionDomain(other, unit)) return false;
-    dx = other->s.origin2.x - reposition_point->x;
-    dy = other->s.origin2.y - reposition_point->y;
-    reach = unit->collision + other->collision;
-    return dx * dx + dy * dy < reach * reach;
+    if ((rec && other == rec->carrier) || IS_HOLLOW(other) || !M_UnitsShareCollisionDomain(other, unit)) return false;
+    if ((other->svflags & SVF_MONSTER) && (unit->svflags & SVF_MONSTER) && !G_UnitIsStructure(other)) {
+        if (!G_UnitSquaresOverlap(other, unit, reposition_point)) return false;
+    } else {
+        /* An item placed off a unit, or a unit off a structure's circle: not measured against 1.29.2 yet. */
+        dx = other->s.origin2.x - reposition_point->x;
+        dy = other->s.origin2.y - reposition_point->y;
+        reach = unit->collision + other->collision;
+        if (other->collision <= 0.0f || dx * dx + dy * dy >= reach * reach) return false;
+    }
+    /* 1.29.2 made ten units on one point with Ghost or Ghost (Visible), Footmen of collision 16 too, or with Locust,
+     * and all ten stayed on it (#703): such units hold no place. The mover's own Ghost does not count: a Shade made on
+     * a Peasant moved off it. */
+    return !(other->runtime.flags & (UNIT_BALANCE_GHOST_INVISIBLE | UNIT_BALANCE_GHOST_VISIBLE)) &&
+           !G_ActorHasSkill(other, "Aloc");
 }
 
 static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
@@ -1364,7 +1401,9 @@ static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
      * still nudged. */
     if (G_UnitIsStructure(unit)) return true;
     if (!CM_PointIsPathableForRadiusFlags(point, unit->collision, M_UnitStaticPathingFlags(unit))) return false;
-    radius = MAX(0.0f, unit->collision);
+    /* Three cells wider than the mover's circle: a unit links by its circle, and its square and the mover's each reach
+     * up to a cell and a half past their circles (collision 16 on the far edge of its cell takes the cell below). */
+    radius = MAX(0.0f, unit->collision) + 3.0f * UNSTUCK_CELL;
     area = MAKE(box2_t, .min = { point->x - radius, point->y - radius },
                       .max = { point->x + radius, point->y + radius });
     reposition_unit = unit; reposition_point = point;
@@ -1383,12 +1422,10 @@ static bool G_UnitFitsAt(void *unit, vec2_t const *spot) { return G_CanRepositio
  * kept and the unit is created overlapping. This replaced a Warsmash 300-point, 64-unit spiral that reached about
  * 544 units and picked other spots than retail. */
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out) {
-    vec2_t const min = CM_GetWorldBounds().min;
     if (!unit || !requested || !out) return false;
     *out = *requested;
     if (G_CanRepositionUnitAt(unit, requested)) return true;
-    vec2_t const cell = { min.x + (floorf((requested->x - min.x) / UNSTUCK_CELL) + 0.5f) * UNSTUCK_CELL,
-                          min.y + (floorf((requested->y - min.y) / UNSTUCK_CELL) + 0.5f) * UNSTUCK_CELL };
+    vec2_t const cell = G_UnstuckCellCenter(requested);
     return G_WalkFreeSpotRings(&cell, UNSTUCK_CELL, G_UnitFitsAt, unit, out);
 }
 

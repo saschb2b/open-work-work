@@ -226,6 +226,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 - [Building construction](building-construction.md) — shared build/train tech availability, placement validation, Human construction, and power building.
 - [Where CreateUnit puts a structure](create-structure-snap.md) — the 64-grid snap and the ring search off blocked ground, measured in 1.29.2.
+- [Where CreateUnit puts a unit next to units](unit-placement-cells.md) — squares of pathing cells, collision 0, Ghost and Locust, measured in 1.29.2.
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 

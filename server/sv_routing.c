@@ -531,6 +531,9 @@ static int footprint_cells(float radius) {
     return MIN(PATH_FOOTPRINT_MAX_CELLS, 1 + (int)floorf(MAX(0.f, radius) / (pathmap_cell_world_size() * 0.5f)));
 }
 
+/* The same square for the game, whose free-spot search keeps placed units apart by these squares, not circles. */
+int CM_FootprintCells(float radius) { return footprint_cells(radius); }
+
 
 static bool pathtex_pixel_blocks_walk(pathTex_t const *pt, int x, int y) {
     if (!pt || x < 0 || y < 0 || x >= (int)pt->width || y >= (int)pt->height)
