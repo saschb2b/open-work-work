@@ -139,6 +139,18 @@ TEST(process_map_launch, random_race_becomes_a_race_at_start) {
     T_EQ(race, kPlayerRaceNone);
 }
 
+TEST(process_map_launch, adjustable_seats_one_computer_in_main) {
+    T_ASSERT(!svs.lobby.active);
+    SV_Map("Maps/Launch-adjustable.w3m");
+    T_EQ(sv.state, ss_game);
+    expect_launched_player(0, LAUNCH_USER, false);
+    expect_launched_player(1, LAUNCH_COMPUTER, true);
+    expect_launched_slot(1, 1.0f, 1);
+    expect_launched_player(2, LAUNCH_USER, false);
+    expect_launched_player(3, LAUNCH_USER, false);
+    expect_launched_player(4, LAUNCH_CREEP, false);
+}
+
 TEST(process_map_launch, direct_launch_keeps_config_controllers_in_main) {
     cstring_t map = "Maps/Launch-direct.w3m";
 
