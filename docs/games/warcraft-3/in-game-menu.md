@@ -242,7 +242,9 @@ and Tips, lh3 for the Log; the lh3 shot is of a 1024x768 screen, 14.7 px there):
 | Message Log (`LogArea`) | 0.01 + 0.0015 | 11.5 px | the font's own advance |
 
 Without `TextAreaLineHeight` the field is 0 and the renderer's own advance for the font applies. The Log keeps
-`DisplayTextToPlayer` text shown from a timer, not text shown from the map's `Init`, nor cheat confirmations (lh2, lh1).
+the six `DisplayTextToPlayer` lines from a one-second timer (1.29.2 probe lh3). The same six lines during map
+initialization (lh2) and cheat confirmations (lh1) only appear on screen. For single player, `UI_ShowText` skips
+the history write while `G_RunningMapMain()` is true. The probes do not establish an elapsed-time cutoff.
 
 Tests: `t_menu_help_tips.c` (Help and Tips enabled, Help's text, Tips wrapping both ways and kept, Load Game with no
 save), `test_client_textarea_backdrop.c` (a TEXTAREA's backdrop under its text, none without one),

@@ -4,6 +4,7 @@
     wc3fixturegen.py <dir>                 two-player transport map
     wc3fixturegen.py <dir> fixed           the transport map with Fixed Player Settings, an Orc and a Night Elf
     wc3fixturegen.py <dir> forces          four players in two named forces, two users and two computers
+    wc3fixturegen.py <dir> fixedcpu        two users against two computers under Fixed Player Settings
     wc3fixturegen.py <dir> plain           the transport map without Use Custom Forces
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> scenario        two-player map whose war3map.j is in World Editor's form, for maptool -scenario
@@ -653,8 +654,19 @@ if __name__ == "__main__":
         generate(target, "Two-player transport fixture", (1, 1), TRANSPORT_SCRIPT)
     elif kind == "fixed":
         # The transport map under Fixed Player Settings (0x20): the lobby must keep the W3I races, Orc and Night Elf;
-        # the Orc player is race selectable (flag 2), as WarChasers' players are, so its race stays the player's pick.
+        # the Orc player is race selectable (flag 2), so its race stays the player's pick.
         generate(target, "Fixed player settings fixture", (1, 1), TRANSPORT_SCRIPT, 0x60, (2, 4), player_flags=(3, 1))
+    elif kind == "fixedcpu":
+        # WarChasers shape, plus a computer whose script locks the race its W3I leaves open.
+        script = ("function InitCustomPlayerSlots takes nothing returns nothing\n"
+                  "    call SetPlayerRaceSelectable( Player(2), true )\n"
+                  "    call SetPlayerRaceSelectable( Player(3), false )\nendfunction\n"
+                  "function config takes nothing returns nothing\n    call InitCustomPlayerSlots(  )\n"
+                  "    call SetPlayerRaceSelectable(Player(0), true)\nendfunction\n"
+                  "function main takes nothing returns nothing\n"
+                  "    call SetPlayerRaceSelectable(Player(3), true)\nendfunction\n")
+        generate(target, "Fixed computer", (1, 1, 2, 2), script, 0x60, (1, 2, 4, 3),
+                 teams=(("Heroes", 3), ("Denizens", 12)), player_flags=(1, 1, 1, 3))
     elif kind == "forces":
         # Two User slots in the force "Defenders" and two Computer slots (W3I type 2) in "Spawns", for the lobby's
         # slot list, which names each force over its slots.

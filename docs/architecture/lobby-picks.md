@@ -19,7 +19,8 @@ and on WarChasers (W3I flags `0x1feb`: Fixed Player Settings and custom forces).
 | A computer's row and its own, for the host | every popup |
 | A guest picks Orc, team 1, teal, 50% | the host sees each at once; Lock Teams (on by default) does not stop it |
 | A colour another slot shows (a player's or a computer's) | refused without a message, for the guest and the host alike |
-| Fixed Player Settings (WarChasers) | a player can change its handicap and pick the race allowed by `config()`. Colour is disabled for everyone |
+| Fixed Player Settings (WarChasers) | a player's handicap stays open and config permits race selection. Colour is disabled for everyone |
+| Dungeon Denizens (#1010) | the host can pick the computer's race. Computer (Normal) and 100% have no arrow |
 | Custom forces (WarChasers) | the team popup lists the forces; a force without an open slot is refused |
 | A popup the player cannot change (#827) | a plain box without its arrow: the guest's own name, every other row and Open slot on a guest's screen, every row of a saved game's lobby |
 
@@ -38,24 +39,23 @@ lobby_picks <teams> <picks of slot 0> <picks of slot 1> ...
 
 Each `picks` is a `LOBBY_PICK_*` mask (`common/shared.h`): race `0x1`, team `0x2`, colour `0x4`, handicap `0x8`,
 observe `0x10` ([observers](../games/warcraft-3/observers.md)), seat `0x20` ([moving between forces](#moving-between-forces-protocol-50)). A
-free map gives the first four. Fixed Player Settings leaves the handicap and any race pick the map allows.
+free map gives the first four. Under Fixed Player Settings, distinguish the W3I Computer type from a host adding
+a computer to a User slot. Only the former locks the name and handicap. WarChasers' fifth row is map player 11
+(`maptool -scenario`), whose W3I flags are 1. Its `config` calls `InitCustomPlayerSlots`, which explicitly enables
+the race for player 11. For fixed maps the lobby reads literal `SetPlayerRaceSelectable(Player(n), true/false)`
+calls in these two functions in call order. This covers World Editor output without executing JASS in the menu.
+The lobby reads `war3map.j`, then `scripts\war3map.j` if absent. Folder browsing skips this read.
+The reader skips branches and loops and stops at a top-level return. Otherwise even a call under `if false`
+could undo a choice. Computed arguments and other helpers remain outside this reader (#1019).
+Unspecified choices keep the W3I bit. W3I still supplies the initial race.
+An open User row shows the choice once occupied. Test with `menu_lobby_fixed_cpu.*`.
 The lobby's Random Races ([lobby options](../games/warcraft-3/lobby-options.md))
 takes the race away from everyone. Custom forces keep the team, which the force decides.
 
-For fixed settings, `UI_ReadLobbyMapInfo` reads `war3map.j` (then `scripts\war3map.j` if absent) when the lobby
-opens a map. The folder list skips this read. World Editor writes literal `SetPlayerRaceSelectable(Player(n), true)`
-or `false` calls in `InitCustomPlayerSlots`. The menu reads those at the call from `config()` and direct calls there
-in order. It does not execute JASS or evaluate branches, loops or computed arguments. Players without an explicit
-literal keep W3I flag `0x2`. The initial race still comes from the W3I.
-
-WarChasers (#1019) has only flag `0x1` (fixed start) on every version 18 player record. Its script enables races
-for players 0, 1, 5, 6 and 11. Use map player numbers, since lobby row 4 is player 11, the Dungeon Denizens computer.
-With default options the five masks are `0x2b` each. An Open row keeps its race pick for whoever joins, with no
-arrow for the host until the row is occupied by a computer.
-
-Across the 187 shipped 1.29.2 maps, 11 use fixed settings. Comparing the player flags from `maptool -scenario`
-with `mpqtool -mpq <map> cat war3map.j` gave 97 players. The eight disagreements were all five in WarChasers and
-all three in TheDeathSheep, both version 18. The other nine maps use version 25 and agree for every player.
+Across 187 shipped 1.29.2 maps, 11 use fixed settings. Comparing `maptool -scenario` with
+`mpqtool -mpq <map> cat war3map.j` gave 97 players. The eight disagreements were all five in WarChasers
+(players 0, 1, 5, 6 and 11) and all three in TheDeathSheep, both version 18. The other nine maps use version 25
+and agree for every player.
 
 A guest's popups send its pick as a client command, `lobby_pick <race> <team> <color> <handicap>`, with its slot's
 other choices as they are. The screen does not change until the server's `svc_lobby_setup` comes back.

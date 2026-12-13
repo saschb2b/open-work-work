@@ -6,15 +6,16 @@
 #include "test.h"
 #include "renderer/r_local.h"
 
-#define FB_FONT_BYTES 512 // bytes; a 7-table font with two glyphs and a few cmap groups fits with room to spare
+#define FB_FONT_BYTES 512 // bytes; an 8-table font with two glyphs and a few cmap groups fits with room to spare
 #define FB_TABLES 7       // tables; cmap, glyf, head, hhea, hmtx, loca, maxp: what stb_truetype reads of a TrueType font
+#define FB_KERN_TABLE 7   // table index; kern, an eighth table only a font with a kern value has
 #define FB_MAX_CODES 4    // code points one test font maps to its box glyph
 #define FB_SIZE 16        // pixels; the requested size of every font in these suites
 
 /* One synthetic font: which code points draw its box glyph, in ascending order (stb_truetype binary-searches the cmap
  * groups), how wide the box advances, how high it ascends, and how many glyphs maxp claims (0: its two real ones),
- * the breadth a tie between fallbacks is decided by. A font R_LoadFont has read stays cached under its name, so no
- * two suites' tables may share a name. */
+ * the breadth a tie between fallbacks is decided by; kern, when not 0, kerns two box glyphs side by side by that many
+ * units. A font R_LoadFont has read stays cached under its name, so no two suites' tables may share a name. */
 typedef struct {
     cstring_t name;
     unsigned codes[FB_MAX_CODES];
@@ -22,6 +23,7 @@ typedef struct {
     uint16_t glyphs;
     uint8_t data[FB_FONT_BYTES];
     uint32_t size;
+    int16_t kern;
 } fbFont_t;
 
 static fbFont_t *fb_table;
@@ -32,11 +34,12 @@ static void fb_put(uint8_t *p, uint32_t value, int bytes) {
 }
 
 /* Build f->data: cmap (format 13, every code to glyph 1), glyf (an empty .notdef, one box), head, hhea, hmtx, loca,
- * maxp. */
+ * maxp, and kern when the font has a kern value. */
 static void fb_build(fbFont_t *f) {
-    static char const tags[FB_TABLES][5] = { "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp" };
-    uint8_t tables[FB_TABLES][128] = { { 0 } };
-    uint32_t lens[FB_TABLES], ncodes = 0, off = 12 + FB_TABLES * 16;
+    static char const tags[FB_TABLES + 1][5] = { "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "kern" };
+    uint8_t tables[FB_TABLES + 1][128] = { { 0 } };
+    uint32_t const count = FB_TABLES + (f->kern != 0);
+    uint32_t lens[FB_TABLES + 1], ncodes = 0, off = 12 + count * 16;
     while (ncodes < FB_MAX_CODES && f->codes[ncodes]) ncodes++;
     uint8_t *t = tables[0]; /* cmap: one Windows full-Unicode subtable */
     fb_put(t + 2, 1, 2), fb_put(t + 4, 3, 2), fb_put(t + 6, 10, 2), fb_put(t + 8, 12, 4);
@@ -66,9 +69,13 @@ static void fb_build(fbFont_t *f) {
     t = tables[6]; /* maxp 0.5: the glyph count alone */
     fb_put(t, 0x5000, 4), fb_put(t + 4, f->glyphs ? f->glyphs : 2, 2);
     lens[6] = 6;
+    t = tables[FB_KERN_TABLE]; /* kern: one horizontal format 0 subtable, one pair, box glyph then box glyph */
+    fb_put(t + 2, 1, 2), fb_put(t + 6, 20, 2), fb_put(t + 8, 1, 2), fb_put(t + 10, 1, 2);
+    fb_put(t + 18, 1, 2), fb_put(t + 20, 1, 2), fb_put(t + 22, (uint16_t)f->kern, 2);
+    lens[FB_KERN_TABLE] = 24;
     memset(f->data, 0, sizeof(f->data));
-    fb_put(f->data, 0x10000, 4), fb_put(f->data + 4, FB_TABLES, 2);
-    FOR_LOOP(i, FB_TABLES) {
+    fb_put(f->data, 0x10000, 4), fb_put(f->data + 4, count, 2);
+    FOR_LOOP(i, count) {
         uint8_t *rec = f->data + 12 + 16 * i;
         memcpy(rec, tags[i], 4), fb_put(rec + 8, off, 4), fb_put(rec + 12, lens[i], 4);
         memcpy(f->data + off, tables[i], lens[i]);

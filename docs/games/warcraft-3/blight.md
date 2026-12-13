@@ -86,9 +86,32 @@ frames and 5 in others, 800 units a second as in 1.29.2, and paints the last rad
 and set the next an interval after that frame, 640 a second. `games/warcraft-3/game/tests/t_blight_growth_cadence.c`
 asserts 448 after 0.5 s and the 768 cap after 1 s.
 
+## Blight Dispel keeps a living source's Blight
+
+A Blight Dispel step (`DataB` 0: `Abds` on the Farm, Lumber Mill and Barracks, `Abdl` on the Town Hall) and magical
+dispel clear through `G_DispelBlightRadius`. It clears the corners of `SetBlight`'s circle for its radius but keeps
+every corner that a living Blight Growth source (`DataB` non-zero) still paints. The sources are gathered once per
+call (`G_BlightKeepers`), not once per corner.
+
+Measured with `create-dispel-grid.j` ([#984](https://github.com/saschb2b/open-work-work/issues/984)):
+
+- A Farm made 512 from a Ziggurat whose Blight had grown clears none of it, in its creating frame or in the 2 s it
+  stands. Blight Dispel steps cleared their whole circle until #984, so a Farm made beside a Ziggurat ate its Blight.
+- A Lumber Mill made where a Ziggurat was made and removed earlier in the same frame keeps that Ziggurat's corner.
+  `RemoveUnit` frees the unit only at the frame's deferred frees (`G_DeferFreeEdict`), so it still counts as living.
+  This is `structure.j`'s "zero" scene ([CreateUnit snap](create-structure-snap.md#measured)).
+- One second later, a Lumber Mill made at that point clears the corner.
+
+A dispeller's first step comes in its creating frame, as a creator's does (`A_UNIT_STAND`). 1.29.2 removes Blight per
+pathing cell: removing a corner clears the four tiles round it even where a neighbour corner stays blighted
+([#1029](https://github.com/saschb2b/open-work-work/issues/1029)). Ours clears the corner alone, so a dispeller's
+first visible hole comes at radius 192 instead of 64, and its circle ends one corner short. The same holds for
+`SetBlight(..., false)` and `SetBlightPoint(..., false)`. `games/warcraft-3/game/tests/t_create_dispel.c` covers the
+living source, the source removed in the same frame, and the source that is gone.
+
 ## Measured in 1.29.2
 
-Three probes in `tools/parity/probes/`, each packed into a flat map and run in retail ([measuring retail](../../retail-measurement.md)):
+Probes in `tools/parity/probes/`, each packed into a flat map and run in retail ([measuring retail](../../retail-measurement.md)):
 
 ```sh
 D=$(python3 -c "import sys; sys.path.insert(0,'tools'); import oww; print(oww.data_dir())")
@@ -102,6 +125,11 @@ Each row walks `IsPointBlighted` along the four axes from a point and gives the 
 - **`create-blight.j`**: a Ziggurat, a Necropolis and a Haunted Gold Mine made by `CreateUnit`, and a second Ziggurat made and removed at once. In the creating frame each has the Blight of its nearest terrain corner: 128 / 144 / 128 / 144 (+x / -x / +y / -y, 16-unit steps) round the Necropolis at a corner, 160 / 112 / 96 / 176 round the Ziggurat 32 units off one. The removed Ziggurat's Blight stays. Nothing changes through 0.12 s; from 0.16 s it reaches one more corner every 0.16 s, up to Area.
 - **`build-blight.j`**: an Acolyte starts a Necropolis on unblighted ground. Its site has no Blight at the construct-start event, nor in the 10 s after.
 - **`blight-raster.j`**: `SetBlight` and `SetBlightPoint` once per site. One blighted corner reads blighted over the four tiles round it, and `SetBlight` radii up to 128 take only the nearest corner. Open Work Work read one tile's worth until [#932](https://github.com/saschb2b/open-work-work/issues/932); it grew 64 per 100 ms server frame instead of per 0.08 s until [#933](https://github.com/saschb2b/open-work-work/issues/933).
+- **`create-dispel.j`**: a Lumber Mill, a Farm and a Town Hall made by `CreateUnit` on `SetBlight` discs, and a second
+  Lumber Mill made and removed at once. It walks the hole each one clears, every 0.04 s: the first in the creating
+  frame, then one more corner every 0.16 s.
+- **`create-dispel-grid.j`**: every 32-unit cell round Blight Dispel structures, `SetBlight(..., false)` and
+  `SetBlightPoint(..., false)` ([Blight Dispel keeps a living source's Blight](#blight-dispel-keeps-a-living-sources-blight)).
 - **`blight-grid.j`**: the tiles `SetBlight` radii 0 to 1200 and `SetBlightPoint` blight, on and off a corner, at a corner on each side of world 0 ([What one corner covers](#what-one-corner-covers)). It has its own `main`, so it is packed with `maptool -script` as above, without a splice.
 
 ## Placement and regeneration

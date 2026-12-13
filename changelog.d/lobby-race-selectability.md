@@ -1,2 +1,2 @@
-- **WarChasers players can pick their race in the lobby.** The host can also change the Dungeon Denizens
-  computer's race. Open slots leave that choice to the player who joins.
+- **The lobby keeps race choices set by a map's startup script.** A race setting inside a skipped branch
+  can no longer undo the choice the map gives a player.

@@ -255,17 +255,18 @@ void R_DrawImageBatch(texture_t const *texture,
  * fills exactly the 3D view and later 2D UI stays on top. */
 void R_DrawViewBlend(void) {
     vertex_t quad[6];
-    rect_t const screen = R_UISceneRect();
+    rect_t const *area = &tr.viewDef.blend.rect;
+    rect_t const screen = area->w > 0.0f && area->h > 0.0f ? *area : R_UISceneRect();
 
-    if (!tr.viewDef.blendColor.a) return;
-    R_AddQuad(quad, &screen, &tr.viewDef.blendUV, tr.viewDef.blendColor, 0);
+    if (!tr.viewDef.blend.color.a) return;
+    R_AddQuad(quad, &screen, &tr.viewDef.blend.uv, tr.viewDef.blend.color, 0);
     R_DrawImageBatchEx(&(drawImageBatchParams_t){
-        .texture = tr.viewDef.blendTexture,
+        .texture = tr.viewDef.blend.texture,
         .shader = SHADER_UI,
-        .alphamode = tr.viewDef.blendMode,
+        .alphamode = tr.viewDef.blend.mode,
         .vertices = quad,
         .vertexCount = 6,
-        .wrap = tr.viewDef.blendWrap,
+        .wrap = tr.viewDef.blend.wrap,
     });
 }
 

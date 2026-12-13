@@ -8,7 +8,7 @@
  * last issued order (851986, move) for good.
  *
  * Covered (real G_RunFrame scheduler and the JASS natives): a Footman's move reads 851986 while it walks and 0 once
- * it stands, while the issued order GetIssuedOrderId and GetOrderPointX read stays; a Peasant reads 0
+ * it stands, while the unit keeps its last issued order; a Peasant reads 0
  * once its Repair has mended the building; a Shift-queued order still reads as the current order when the first ends.
  */
 
@@ -54,8 +54,7 @@ static void co_call(cstring_t function) {
     T_ASSERT(!jass_rterror_pending(level.vm));
 }
 
-/* The issue's case: a Footman ordered to move 200 reads 851986 while walking and 0 once it stands. The issued order
- * a trigger's response reads (GetIssuedOrderId, GetOrderPointX) stays as it was. */
+/* A Footman ordered to move 200 reads 851986 while walking and 0 once it stands. Its last issued order stays. */
 TEST(wc3_current_order_idle, a_finished_move_reads_zero) {
     edict_t *foot;
     int tick;
@@ -88,7 +87,7 @@ TEST(wc3_current_order_idle, a_finished_move_reads_zero) {
         co_run_frame();
     T_ASSERT(tick < CO_WALK_TICKS);
     co_call("coIdle");
-    T_EQ(G_GetIssuedOrderId(foot), CO_MOVE_ID); /* GetIssuedOrderId and GetOrderPoint* read this record */
+    T_EQ(G_GetIssuedOrderId(foot), CO_MOVE_ID);
     T_EQ(G_GetCurrentOrderId(foot), 0u);
 }
 

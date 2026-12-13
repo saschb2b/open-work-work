@@ -8,6 +8,7 @@
 #include "../menu_local.h"
 #include "../menu_screen.h"
 #include "../generated/advanced_options_pane.h"
+#include "../generated/advanced_options_display.h"
 #include "common/game_options.h"
 
 /* The pane and the options it shows. options lives for the process: leaving and reopening a create screen keeps the
@@ -38,10 +39,26 @@ static frameDef_t *AdvancedOptions_CheckBox(uint32_t index) {
     return index < WC3_OPT_CHECKS ? boxes[index] : NULL;
 }
 
-/* A popup's title reads its chosen row, as UI_PopupSelectItem writes it when the row is clicked. */
-static void AdvancedOptions_ShowRow(frameDef_t *popup, cstring_t key) {
-    frameDef_t *title = popup ? UI_PopupTitleTextFrame(popup) : NULL;
-    if (title) UI_SetText(title, "%s", UI_GetString(key));
+/* The editable popup titles and read-only lobby values use the same localized row names. */
+static void AdvancedOptions_Rows(uint32_t bits, frameDef_t *observers, frameDef_t *visibility) {
+    FOR_LOOP(i, sizeof(wc3_option_observers) / sizeof(*wc3_option_observers)) {
+        if ((bits & WC3_MAP_OBSERVER_MASK) == wc3_option_observers[i].flags)
+            UI_SetText(observers, "%s", UI_GetString(wc3_option_observers[i].key));
+    }
+    FOR_LOOP(i, sizeof(wc3_option_visibility) / sizeof(*wc3_option_visibility)) {
+        if ((bits & WC3_MAP_FOG_MASK) == wc3_option_visibility[i].flags)
+            UI_SetText(visibility, "%s", UI_GetString(wc3_option_visibility[i].key));
+    }
+}
+
+/* The lobby shows the host's transmitted flags independently of the local create screen's checkboxes. */
+void AdvancedOptions_Summary(AdvancedOptionsDisplay_t const *display, uint32_t bits) {
+    FOR_LOOP(i, WC3_OPT_CHECKS) {
+        wc3GameOptionCheck_t const *check = &wc3_option_checks[i];
+        frameDef_t *value = UI_FindChildFrame(display->AdvancedOptionsDisplay, check->label);
+        UI_SetText(value, "%s", UI_GetString((bits & check->flags) == check->flags ? "YES" : "NO"));
+    }
+    AdvancedOptions_Rows(bits, display->ObserversValue, display->MapVisibilityValue);
 }
 
 /* Shows the options in the controls. Single player's custom game disables Random Races and the Observers popup and
@@ -59,14 +76,8 @@ static void AdvancedOptions_Show(void) {
         UI_SetEnabled(box, adv.multiplayer || !wc3_option_checks[i].lan_only);
         UI_SetOnClick(box, "menu_advanced_check %u", (unsigned)i);
     }
-    FOR_LOOP(i, sizeof(wc3_option_observers) / sizeof(*wc3_option_observers)) {
-        if ((bits & WC3_MAP_OBSERVER_MASK) == wc3_option_observers[i].flags)
-            AdvancedOptions_ShowRow(adv.pane.ObserversMenu, wc3_option_observers[i].key);
-    }
-    FOR_LOOP(i, sizeof(wc3_option_visibility) / sizeof(*wc3_option_visibility)) {
-        if ((bits & WC3_MAP_FOG_MASK) == wc3_option_visibility[i].flags)
-            AdvancedOptions_ShowRow(adv.pane.MapVisibilityMenu, wc3_option_visibility[i].key);
-    }
+    frameDef_t *obs = UI_PopupTitleTextFrame(adv.pane.ObserversMenu);
+    AdvancedOptions_Rows(bits, obs, UI_PopupTitleTextFrame(adv.pane.MapVisibilityMenu));
     /* Full Observers and Referees give the lobby its observer rows (game_setup.c); Observers on Defeat is the game's. */
     UI_SetEnabled(adv.pane.ObserversMenu, adv.multiplayer);
     UI_SetEnabled(adv.pane.MapVisibilityMenu, true);

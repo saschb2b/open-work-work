@@ -218,9 +218,16 @@ before it returned:
 `G_ApplyDefaultAutocast` (`s_skills.c`), the last step of a unit's spawn, publishes the on order once it has switched
 the autocast on, and ends it at once (`G_EndCurrentOrder`): `GetIssuedOrderId` reads it, `GetUnitCurrentOrder`
 reads 0. Units placed with the map are made the same way; a trigger registered after them does not hear it
-([a trigger registered late](trigger-events.md#a-trigger-registered-late)). Not done: a creep's `stop` and the
-nameless order (its id was not logged, #982), and whether a trained or summoned unit issues it too (not measured).
-Test: `t_autocast_birth_order.c`.
+([a trigger registered late](trigger-events.md#a-trigger-registered-late)). Test: `t_autocast_birth_order.c`.
+
+A creep is then made issuing `stop` (851972) and order 851974, which has no name in the order table (#982): the last
+step of the spawn (`g_monster.c`) publishes both for a unit that guards its camp (`creep_guard_enabled`: Neutral
+Hostile, not a building) and ends each at once. Measured on Lost Temple (`ai-heal-beat-2.j`, scene 7): an Ogre, a
+Shadow Priest after its `creephealon`, and an Ogre then given `UnitAddSleepPerm(false)` (which issued nothing) each
+had no current order after `CreateUnit`; a player's Footman and a Neutral Passive Sheep issued nothing. A computer
+player's units issued 851974 too, each time the move its AI script gave them ended; the engine does not (#1006). Not
+measured: a trained or summoned unit, and a unit given to Neutral Hostile later. `t_creep_birth_orders.c`
+(`'wc3_creep_birth_orders.*'`) counts a creep's two orders and none for the others; it failed before #982.
 
 ### The creeps' Heal orders
 

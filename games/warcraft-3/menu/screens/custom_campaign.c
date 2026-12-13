@@ -19,7 +19,6 @@
 #define CUSTOM_CAMPAIGN_NAME_Y 0.0075f // UI units below the pane top: the name row's centre in 1.29.2 at 800x600
 #define CUSTOM_CAMPAIGN_ICON_GAP 0.0025f // UI units; the FDF's AuthIcon offset right of the name
 #define CUSTOM_CAMPAIGN_SEAL "UI\\Widgets\\Glues\\Icon-Map-Authenticated.blp" // the plain scroll 1.29.2 puts by the name
-#define CUSTOM_CAMPAIGN_NO_PICTURE "UI\\Widgets\\Glues\\Minimap-Unknown.blp" // 1.29.2's "?" for a w3f without one
 
 static CustomCampaignMenu_t cc_frames;
 static MapListBox_t cc_list_art;
@@ -97,7 +96,7 @@ void CustomCampaign_SelectIndex(uint32_t index) {
     UI_SetText(cc_frames.DifficultyValue, "%s", variable ? UI_GetString("VARIABLE") : text);
     UI_SetHidden(cc_frames.DifficultyPanel, !variable);
     /* World Editor writes the picture without the .blp UI_LoadTexture adds ("...\\Minimap-CustomCampaign-Orc") */
-    UI_ShowMapPreview(cc_frames.MinimapImage, info && info->minimap[0] ? info->minimap : CUSTOM_CAMPAIGN_NO_PICTURE);
+    UI_ShowMapPreview(cc_frames.MinimapImage, info && info->minimap[0] ? info->minimap : BZ_MAP_UNKNOWN);
     UI_SetText(cc_frames.NumMissionsValue, "%u", info ? (unsigned)ARRAY_COUNT(info->buttons) : 0u);
     UI_ResolveMapInfoString(&strings, info ? info->description : "", text, sizeof(text));
     UI_SetText(cc_frames.MapDescValue, "%s", text);
@@ -210,7 +209,8 @@ static cstring_t const custom_campaign_lft[] = {
 uiScreen_t customCampaignScreen = {
     .name = "custom-campaign",
     .left = custom_campaign_lft,
-    .glue = { .panel = UI_GLUE_SINGLE_PLAYER, .tab = 1 },
+    /* Create lowers one pane behind FileListFrame. Skirmish split it across the campaign rows (#977). */
+    .glue = { .panel = UI_GLUE_BATTLENET_CUSTOM, .tab = 1 },
     .load = CustomCampaign_Load,
     .init = CustomCampaign_Init,
     .draw = CustomCampaign_Draw,

@@ -83,7 +83,10 @@ static bool blight_growth_step(edict_t *ent, blightGrowth_t *growth) {
         uint32_t const step = (uint32_t)(interval * 1000.0f);
         do growth->radius = MIN(max_radius, growth->radius + expansion), growth->next_update += step;
         while (growth->radius < max_radius && now >= growth->next_update);
-        G_SetBlightRadius(&ent->s.origin2, growth->radius, creates);
+        /* Fix (#984): a dispel step keeps the Blight a living Blight Growth source paints, as 1.29.2 does
+         * (create-dispel-grid.j); it cleared its whole circle, so a Farm made by a Ziggurat ate its Blight. */
+        if (creates) G_SetBlightRadius(&ent->s.origin2, growth->radius, true);
+        else G_DispelBlightRadius(&ent->s.origin2, growth->radius);
         BLIGHT_LOG("growth tick radius=%.3f max=%.3f\n", growth->radius, max_radius);
     }
     if (now >= growth->next_update) growth->next_update = now + (uint32_t)(interval * 1000.0f);
