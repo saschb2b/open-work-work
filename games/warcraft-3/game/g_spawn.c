@@ -746,7 +746,8 @@ void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernu
         }
     }
     clent->client->mapplayer = player;
-    clent->client->jass.controller = G_MapControl(player);
+    /* Built-in neutrals start with MAP_CONTROL_CREEP. Their empty W3I rows gave NONE before config() (#1089). */
+    clent->client->jass.controller = playernum >= PLAYER_NEUTRAL_AGGRESSIVE ? 4 : G_MapControl(player);
     clent->client->jass.race_pref = G_RacePreference(player);
     clent->client->jass.race_selectable = true;
     G_InitMapPlayerSlot(clent->client, player);

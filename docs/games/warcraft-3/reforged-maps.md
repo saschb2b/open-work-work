@@ -62,6 +62,12 @@ JASS meet the engine:
   violet. A map's 1.29.2 `common.j` reads the neutral constants from `GetPlayerNeutralAggressive` and
   `GetPlayerNeutralPassive`, so those natives decide them (`wc3_classic_map_neutral_numbers.*`,
   `wc3_classic_map_player_numbers.*`, `wc3_reforged.jass_*`).
+- **Built-in neutrals start playing under creep control.** The classic probes above read slot state 1 and
+  controller 4 for both sets of neutral ids (#1089). The lobby never seats them. `G_InitMapPlayer` gives
+  engine players 24-27 `MAP_CONTROL_CREEP` before `config()` so a script can still set their controller.
+  `G_PlayerSlotState` checks for LEFT first, then recognizes these players by engine number. An ordinary
+  W3I slot of type Neutral is separate. `ForceEnumPlayers` still stops before the neutrals.
+  See `wc3_jass_neutral_slots.*`.
 - Natives given a null player do nothing (`SetPlayerTeam`, `GetPlayerState`, `TriggerRegisterPlayer*Event`, fog
   modifiers); a fog modifier for a null player used to fall back to player 0 and reveal for Red.
 - Placements owned by slots 16-23 of a classic map are skipped with one summary line.
