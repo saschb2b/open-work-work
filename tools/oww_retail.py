@@ -18,12 +18,16 @@ running for hours after the scripts that started them were gone):
 With `--lan` a second instance, the guest, runs beside the host in a prefix and on an Xvfb of its own (see
 lan_namespaces): both start at the main menu, with MAP in their Maps/Download folder, for a LAN game between them.
 
+With `--video FILE` and `--audio FILE` (a Capture) the run records the host's screen with ffmpeg and its sound from a
+PipeWire null sink of the run's own (see start_video and start_audio); both stop, and the sink goes, on every way out.
+
 Linux only for now: on Windows `Warcraft III.exe` runs as it is, and macOS has neither Xvfb nor PR_SET_PDEATHSIG.
 """
 
 from __future__ import annotations
 
 import ctypes
+from dataclasses import dataclass
 import glob
 import json
 import os
@@ -49,6 +53,9 @@ WINE_STOP_S = 30          # seconds `wineserver -k` may take to end a prefix's p
 POLL_S = 0.5              # seconds between looks at the result file and the children
 NS_READY_S = 10           # seconds a namespace holder may take to unshare and become `sleep`; it takes milliseconds
 LAN_NET = "10.66.0"       # the veth pair's /24, host .1 and guest .2; the namespaces reach no other network
+CAPTURE_FPS = 30          # frames a second of --video unless --video-fps; 1.29.2 animates at up to its frame rate
+CAPTURE_READY_S = 10      # seconds the run's null sink may take to appear; PipeWire makes it within milliseconds
+CAPTURE_STOP_S = 10       # seconds ffmpeg and pw-record may take to finish their files once asked to stop
 
 
 def linux() -> bool:
@@ -297,9 +304,111 @@ def wait_for(prefix: Path, result: str, games: list[subprocess.Popen], driver: s
     return None, f"no {result} after {timeout:.0f}s" if result else f"ran {timeout:.0f}s"
 
 
+@dataclass
+class Capture:
+    """What a run records beside the game, the host's only in a --lan run: its screen as video and its sound."""
+    video: str = ""          # ffmpeg's output file; the container follows the extension (.mkv survives a kill)
+    crop: str = ""           # WxH+X+Y of the run's screen to record; the whole screen when empty
+    fps: int = CAPTURE_FPS
+    audio: str = ""          # the game's sound as a WAV file
+
+
+@dataclass
+class Recorder:
+    """A child a capture started: `what` names it in the run's answer, `out` is the file it writes (none: the sink)."""
+    what: str
+    proc: subprocess.Popen
+    out: Path | None = None
+
+
+def video_area(size: str, crop: str) -> tuple[str, str]:
+    """ffmpeg's -video_size and the display's +X,Y offset: the crop's WxH+X+Y, else the whole screen."""
+    found = re.fullmatch(r"(\d+)x(\d+)\+(\d+)\+(\d+)", crop) if crop else None
+    if crop and not found:
+        raise SystemExit(f"retail: --video-crop {crop}: want WxH+X+Y, for example 400x300+400+0")
+    return (f"{found[1]}x{found[2]}", f"+{found[3]},{found[4]}") if found else (size, "+0,0")
+
+
+def start_video(cap: Capture, display: str, size: str, recorders: list[Recorder]) -> None:
+    """ffmpeg records the run's Xvfb (x11grab) until a `q` on its input; odd crops are padded to even sizes, which
+    H.264 in 4:2:0 needs."""
+    area, offset = video_area(size, cap.crop)
+    out = Path(cap.video).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [os.environ.get("OWW_FFMPEG", "ffmpeg"), "-loglevel", "error", "-y", "-f", "x11grab", "-framerate",
+           str(cap.fps), "-video_size", area, "-i", f"{display}{offset}", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+           "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p", str(out)]
+    with open(oww.LOGS / "retail-video.log", "w", encoding="utf-8") as log:
+        try:
+            recorders.append(Recorder("video", owned(cmd, stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+                                                     text=True), out))
+        except FileNotFoundError:
+            raise SystemExit("retail: --video needs ffmpeg (or OWW_FFMPEG)")
+
+
+def sink_exists(name: str) -> bool:
+    listing = subprocess.run([os.environ.get("OWW_PW_CLI", "pw-cli"), "ls", "Node"], capture_output=True, text=True,
+                             timeout=CAPTURE_READY_S).stdout
+    return f'node.name = "{name}"' in listing
+
+
+def start_audio(cap: Capture, recorders: list[Recorder]) -> dict[str, str]:
+    """A null sink of the run's own, which pw-record records: an interactive pw-cli makes it without object.linger, so
+    PipeWire removes it when that client goes, at the end of its input or when the kernel kills it with the tool
+    (SIGKILL). The game's Wine is a libpulse client (winepulse) and plays into the sink named by PULSE_SINK, never the
+    desktop's speakers. Returns what the game's environment needs."""
+    name, out = f"oww-retail-{os.getpid()}", Path(cap.audio).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(oww.LOGS / "retail-audio.log", "w", encoding="utf-8") as log:
+        try:
+            cli = owned([os.environ.get("OWW_PW_CLI", "pw-cli")], stdin=subprocess.PIPE, stdout=log,
+                        stderr=subprocess.STDOUT, text=True)
+        except FileNotFoundError:
+            raise SystemExit("retail: --audio needs PipeWire's pw-cli and pw-record")
+        recorders.append(Recorder("sink", cli))
+        cli.stdin.write(f"create-node adapter {{ factory.name=support.null-audio-sink node.name={name} "
+                        "media.class=Audio/Sink object.linger=false audio.position=[FL FR] }\n")
+        cli.stdin.flush()  # the input stays open while the run lasts: pw-cli ends at its end
+        deadline = time.monotonic() + CAPTURE_READY_S
+        while not sink_exists(name):  # pw-record with no such target would record the default source instead
+            if cli.poll() is not None or time.monotonic() > deadline:
+                raise SystemExit(f"retail: PipeWire made no sink {name}; see {log.name}")
+            time.sleep(0.05)
+        recorders.append(Recorder("audio", owned([os.environ.get("OWW_PW_RECORD", "pw-record"), "--target", name, "-P",
+                                                  "{ stream.capture.sink=true }", str(out)],
+                                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT), out))
+    return {"PULSE_SINK": name}
+
+
+def stop_recorders(recorders: list[Recorder]) -> list[str]:
+    """Last started first, so the recorders finish their files before the sink goes: ffmpeg at a `q`, pw-record at
+    SIGINT, the sink's pw-cli at the end of its input; whatever does not end in CAPTURE_STOP_S is killed. Answers a
+    line for each file."""
+    lines = []
+    for rec in reversed(recorders):
+        early = rec.proc.poll()
+        try:
+            if early is None and rec.proc.stdin:
+                rec.proc.stdin.write("q" if rec.what == "video" else "")
+                rec.proc.stdin.close()
+            elif early is None:
+                rec.proc.send_signal(signal.SIGINT)
+            rec.proc.wait(CAPTURE_STOP_S)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        oww.stop_child(rec.proc)
+        if rec.out:
+            size = rec.out.stat().st_size if rec.out.exists() else 0
+            log = oww.LOGS / f"retail-{rec.what}.log"
+            lines.append(f"retail: {rec.what} {rec.out} ({size} bytes)" + (
+                f"; it ended early (exit {early}), see {log}" if early is not None or not size else ""))
+    return lines
+
+
 def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "", size: str = "1024x768",
         fullscreen: bool = False, driver: str = "", game_args: list[str] | None = None,
-        out: str = "", clicks: str = "", lan: bool = False, guest_prefix: str = "") -> tuple[bool, str]:
+        out: str = "", clicks: str = "", lan: bool = False, guest_prefix: str = "",
+        capture: Capture | None = None) -> tuple[bool, str]:
     """One retail run; see the module's text. Answers whether the result came (or the time ran out with no result
     asked for) and what to read."""
     if not linux():
@@ -330,6 +439,7 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
     wineserver, logs = find_wineserver(wine), [oww.LOGS / "retail.log", oww.LOGS / "retail-guest.log"][:len(pfxs)]
     logs[0].parent.mkdir(parents=True, exist_ok=True)
     holders, xvfbs, envs, records, games = [], [], [], [], []
+    recorders: list[Recorder] = []
     drv = clicker = None
     started = time.monotonic()
     try:
@@ -348,6 +458,10 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
             old.unlink()
         if lan:  # the driver reaches the guest through these
             envs[0].update(OWW_RETAIL_GUEST_DISPLAY=envs[1]["DISPLAY"], OWW_RETAIL_GUEST_PREFIX=str(pfxs[1]))
+        if capture and capture.audio:  # before the game, whose Wine takes the sink from its environment
+            envs[0].update(start_audio(capture, recorders))
+        if capture and capture.video:
+            start_video(capture, envs[0]["DISPLAY"], size, recorders)
         for n, env in enumerate(envs):
             cmd = [*(in_namespace(holders[n].pid) if lan else []), str(wine), GAME_EXE,
                    *([] if fullscreen else ["-window"]), "-graphicsapi", "OpenGL2",
@@ -369,6 +483,7 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(found, target)
     finally:
+        captured = stop_recorders(recorders)  # first: ffmpeg needs the Xvfb to finish its file
         for p in pfxs[:len(games)]:
             end_wine(wineserver, str(p))
         for game in games:
@@ -385,7 +500,8 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
     head = [f"retail: stopped what {len(left)} ended runs left"] if left else []
     log = " and ".join(map(str, logs))
     if target:
-        return True, "\n".join([*head, f"retail: {target} after {time.monotonic() - started:.0f}s; game log {log}"])
+        return True, "\n".join([*head, f"retail: {target} after {time.monotonic() - started:.0f}s; game log {log}",
+                                *captured])
     # Without a result to wait for, a run is good when its time ran out or its driver finished cleanly.
     ok = not result and (why.startswith("ran ") or (drv is not None and drv.returncode == 0))
-    return ok, "\n".join([*head, f"retail: {why}; game log {log}"])
+    return ok, "\n".join([*head, f"retail: {why}; game log {log}", *captured])

@@ -1,6 +1,6 @@
-/* How far apart glyphs are set (issues #905, #953). 1.29.2 steps a glyph by its ink box, the glyf xMin to xMax, and
- * draws that box from the pen; a glyph with no outline, a space, steps by its advance; the font's kern table moves a
- * pair closer. The renderer stepped by the advance and never kerned, so FRIZQT text ran 5-10 % wider and every
+/* How far apart glyphs are set (issues #905, #953). 1.29.2 steps a glyph by its ink box, the glyf xMin to xMax,
+ * rounded out to whole screen pixels, and draws that box from the pen; a glyph with no outline, a space, steps by its
+ * advance; the font's kern table moves a pair closer. The renderer stepped by the advance and never kerned, so FRIZQT text ran 5-10 % wider and every
  * digit took the same room (docs/text-glyph-spacing.md). The fonts' one glyph is a box from x 50 to 450 of 1000. */
 #include "tests/test_font_build.h"
 #include "common/ui_constants.h"
@@ -13,6 +13,7 @@
 
 extern rect_t font_test_quads[64]; /* test_renderer_font.c's R_AddQuad records each drawn glyph's screen rect */
 extern uint32_t font_test_quad_count;
+extern rect_t font_test_scene; /* test_renderer_font.c's R_UISceneRect */
 
 static fbFont_t spacing_fonts[] = {
     { "spacing-wide.ttf", { 'A' }, 1000, 800 }, /* advances 1000, two and a half times its ink */
@@ -29,6 +30,23 @@ static float spacing_width(cstring_t font, cstring_t text) {
 TEST(renderer_font_spacing, a_glyph_steps_by_its_ink_box_not_its_advance) {
     T_FEQ(spacing_width("spacing-wide.ttf", "AAAA"), 4 * SPACING_BOX * SPACING_UNIT, SPACING_EPS);
     T_FEQ(spacing_width("spacing-tight.ttf", "AAAA"), 4 * SPACING_BOX * SPACING_UNIT, SPACING_EPS);
+}
+
+TEST(renderer_font_spacing, on_a_screen_a_glyph_steps_by_its_ink_in_whole_pixels) {
+    size2_t const saved_size = tr.drawableSize;
+    rect_t const saved_scene = font_test_scene;
+    float const pixel = 0.8f / 1100; /* UI units; one pixel of an 1100-pixel-wide screen showing the 0.8-wide UI */
+
+    tr.drawableSize = (size2_t){ 1100, 825 };
+    font_test_scene = (rect_t){ 0.0f, 0.0f, 0.8f, 0.6f };
+    /* The box's ink spans pixels 1.1 to 9.9 there, 8.8 pixels: its bitmap is 9 whole pixels, from 1 to 10. */
+    T_FEQ(spacing_width("spacing-wide.ttf", "AAAA"), 4 * 9 * pixel, SPACING_EPS);
+    /* The empty .notdef's 300 units are 6.6 pixels there: it steps 6, floored as 1.29.2 floors a space. */
+    T_FEQ(spacing_width("spacing-wide.ttf", "ABA") - spacing_width("spacing-wide.ttf", "AA"), 6 * pixel, SPACING_EPS);
+    /* The kern is not rounded. */
+    T_FEQ(spacing_width("spacing-kern.ttf", "AA"), 2 * 9 * pixel - 100 * SPACING_UNIT, SPACING_EPS);
+    tr.drawableSize = saved_size;
+    font_test_scene = saved_scene;
 }
 
 TEST(renderer_font_spacing, a_glyph_without_an_outline_steps_by_its_advance) {

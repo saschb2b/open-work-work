@@ -128,6 +128,7 @@ void LAN_JoinSelectedGame(void);
 void LAN_ApplyPlayerName(void);
 bool LAN_IsSinglePlayerCreate(void);
 void LAN_PickMap(cstring_t map_path);
+uint32_t LAN_CountMapPlayers(mapInfo_t const *info);
 bool LAN_ParseMapInfo(uiMapListItem_t *item);
 
 void OnlineBrowser_Select(uint32_t index);
@@ -178,6 +179,8 @@ void GameSetup_ShowAdvancedOptions(uint32_t show);
 
 // advanced_options.c: the Advanced Options pane of the custom game and LAN/Internet create screens
 bool AdvancedOptions_Load(void);
+struct AdvancedOptionsDisplay_s;
+void AdvancedOptions_Summary(struct AdvancedOptionsDisplay_s const *display, uint32_t bits);
 void AdvancedOptions_Bind(frameDef_t *container, bool multiplayer);
 uint32_t AdvancedOptions_Bits(void);
 void AdvancedOptions_Check(uint32_t index);

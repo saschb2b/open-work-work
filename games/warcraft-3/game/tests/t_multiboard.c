@@ -800,8 +800,8 @@ TEST(wc3_multiboard, blank_unsized_row_does_not_bloat_board_width) {
     UI_WriteMultiboard(viewer);
     mb_restore_capture(saved);
 
-    /* Fixture: 0.005 left/right backdrop insets, 0.026 square button, 0.0061 strip overlap. */
-    expected_strip = expected_list + 0.010f - 0.026f + 0.0061f;
+    /* Two measured 0.012 margins, fixture's 0.026 square button and 0.0061 strip overlap. */
+    expected_strip = expected_list + 0.024f - 0.026f + 0.0061f;
     T_FEQ(mb_min_strip_width, expected_strip, 0.0005f);
 }
 

@@ -2061,3 +2061,5 @@ TEST(renderer_rings, colours_come_from_selection_circle_data) {
     Stb_IniCacheFree(&misc);
     memcpy(tr.ring_color, saved, sizeof(saved));
 }
+
+#include "test_renderer_minimap_ping.inc" /* needs cursor_drawn above */

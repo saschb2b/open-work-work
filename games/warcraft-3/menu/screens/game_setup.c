@@ -21,6 +21,7 @@
 #include "../menu_local.h"
 #include "../menu_screen.h"
 #include "../generated/game_chatroom.h"
+#include "../generated/advanced_options_display.h"
 #include "../generated/map_info_pane.h"
 #include "../generated/map_list_box.h"
 #include "../generated/player_slot.h"
@@ -95,6 +96,7 @@ typedef struct {
     TeamSetup_t team_setup; /* TeamSetup.fdf over TeamSetupContainer: its scrollbar moves the slot list */
     PlayerSlot_t slot_template;
     MapInfoPane_t map_info_template;
+    AdvancedOptionsDisplay_t summary;
     MapInfoPane_t map_info_pane;
     MapListBox_t list_template;
     MapListBox_t list_box;
@@ -172,6 +174,7 @@ static bool GameSetup_LoadScreen(void) {
         memset(&setup, 0, sizeof(setup));
     }
     ok = GameChatroom_Load(&setup.frames) && ok;
+    ok = AdvancedOptionsDisplay_Load(&setup.summary) && ok;
     ok = TeamSetup_Load(&setup.team_setup) && ok;
     ok = PlayerSlot_Load(&setup.slot_template) && ok;
     ok = MapInfoPane_Load(&setup.map_info_template) && ok;
@@ -808,10 +811,11 @@ static uint32_t GameSetup_SlotPicks(uint32_t slot) {
            ((team || seat) && GameSetup_Watches() ? LOBBY_PICK_OBSERVE : 0);
 }
 
-/* Whether this player makes the slot's choices: a guest its own slot, the host every slot but another player's. */
+/* Whether this player makes the slot's choices: each player its own slot, the host also every computer's. Nobody
+ * picks for an Open or a Closed slot (1.29.2, measured #930; the host here once set an Open slot's handicap and race):
+ * its player, once one takes it, picks for it. */
 static bool GameSetup_ChoosesFor(uint32_t slot) {
-    bool const other = setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN && slot != setup.local_slot;
-    return GameSetup_IsHost() ? !other : slot == setup.local_slot;
+    return slot == setup.local_slot || (GameSetup_IsHost() && setup.configs[slot].type == GAME_SETUP_SLOT_COMPUTER);
 }
 
 /* Whether this player may change the slot's `pick` now: its choice, left open by the map, and not yet locked by the
@@ -1002,6 +1006,13 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
                  (unsigned)(config->color % GAME_SETUP_COLORS));
         GameSetup_SetBackdropTexture(row->frames.ColorButtonValue, watcher ? GAME_SETUP_WATCH_ICON : color_path, false);
     }
+    /* 1.29.2 shows an Open or a Closed row as its name popup alone, unless Fixed Player Settings give its slot a race,
+     * team and colour, which it then shows (measured on Booty Bay and WarChasers, #930). */
+    bool const bare = (config->type == GAME_SETUP_SLOT_OPEN || config->type == GAME_SETUP_SLOT_CLOSED) &&
+                      !GameSetup_FixedPlayerSettings();
+    frameDef_t *const picks[] = { row->frames.RaceMenu, row->frames.TeamButton, row->frames.ColorButton,
+                                  row->frames.HandicapMenu };
+    FOR_LOOP(i, sizeof(picks) / sizeof(picks[0])) UI_SetHidden(picks[i], bare);
     GameSetup_UpdateSlotControlState(row);
     UI_SetHidden(row->frames.PlayerSlot, false);
 }
@@ -1170,6 +1181,8 @@ static void GameSetup_UpdateMapInfo(void) {
     char value[512];
     cstring_t tileset;
 
+    /* GameChatroom left the summary container empty. The lobby's options also cover a guest and a loaded game. */
+    if (!setup.skirmish) AdvancedOptions_Summary(&setup.summary, GameSetup_Options());
     if (!setup.have_map_info) {
         if (setup.map_info_pane.MinimapImage) {
             UI_SetHidden(setup.map_info_pane.MinimapImage, true);
@@ -1192,7 +1205,8 @@ static void GameSetup_UpdateMapInfo(void) {
         return;
     }
 
-    GameSetup_SetTextIfPresent(setup.map_info_pane.MaxPlayersValue, "%u", (unsigned)GameSetup_CountPlayers(&setup.map_info));
+    /* The team count included map computers, giving WarChasers five places on a four-player badge. */
+    GameSetup_SetTextIfPresent(setup.map_info_pane.MaxPlayersValue, "%u", (unsigned)LAN_CountMapPlayers(&setup.map_info));
     GameSetup_SetTextIfPresent(setup.map_info_pane.MapNameValue, "%s", setup.map_name[0] ? setup.map_name : setup.map_path);
     UI_ShowMapInfoAuth(&setup.map_info_pane, setup.map_info.strongSigned);
 
@@ -1221,7 +1235,11 @@ static void GameSetup_UpdateMapInfo(void) {
     if (setup.map_info_pane.MinimapImage) {
         PATHSTR preview = "";
 
-        UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview)); /* "" when the W3I hides it */
+        /* A hidden map still has a picture in the lobby (#1011). An empty preview hid the question mark too. */
+        if (!setup.skirmish && (setup.map_info.flags & hide_minimap_in_preview_screens))
+            strlcpy(preview, BZ_MAP_UNKNOWN, sizeof(preview));
+        else
+            UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview));
         UI_ShowMapPreview(setup.map_info_pane.MinimapImage, preview);
     }
 }
@@ -1388,6 +1406,7 @@ static void GameSetup_ApplyLayout(void) {
     UI_SetHidden(setup.frames.ChatScrollBar, skirmish);
     UI_SetHidden(setup.frames.GameNameLabel, skirmish);
     UI_SetHidden(setup.frames.GameNameValue, skirmish);
+    UI_SetHidden(setup.frames.AdvancedOptionsContainer, skirmish);
     GameSetup_SwapMapPanels(false); /* each visit opens on the map info, as in retail */
 }
 
@@ -1432,6 +1451,8 @@ static void GameSetup_BuildFrames(void) {
     UI_SetPoint(setup.team_setup.TeamSetup, FRAMEPOINT_TOPLEFT, setup.team_container, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
     UI_SetPoint(setup.team_setup.TeamSetup, FRAMEPOINT_BOTTOMRIGHT, setup.team_container, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
     GameSetup_BindMapInfoPane(setup.frames.MapInfoPaneContainer);
+    UI_SetParent(setup.summary.AdvancedOptionsDisplay, setup.frames.AdvancedOptionsContainer);
+    UI_SetAllPoints(setup.summary.AdvancedOptionsDisplay);
     GameSetup_BindAdvancedOptions();
 
     GameSetup_UpdateStartButton();
