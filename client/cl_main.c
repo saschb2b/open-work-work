@@ -592,6 +592,7 @@ update:
     game->rejoin = rejoin;
     CL_InfoValue(info, "hostname", game->hostname, sizeof(game->hostname));
     CL_InfoValue(info, "mapname", game->mapname, sizeof(game->mapname));
+    CL_InfoValue(info, "host", game->host, sizeof(game->host));
     CL_InfoValue(info, "players", value, sizeof(value));
     game->players = (uint32_t)atoi(value);
     CL_InfoValue(info, "maxplayers", value, sizeof(value));
@@ -2075,6 +2076,26 @@ TEST(client_session, lan_list_shows_running_games_only_as_rejoins) {
     T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].hostname, "Ours");
     T_ASSERT(cl_lan_servers[0].rejoin); T_STREQ(cl_lan_servers[0].game, "00000000000000aa");
     FS_SetHomeDirectory(old_home);
+    cls = old_cls; cl_num_lan_servers = old_count;
+    memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
+}
+
+/* A LAN reply names its host player ("host", issue #730), after whom the game's browser names the game; a reply
+ * without the key, from a host before it, names no one. */
+TEST(client_session, lan_reply_names_its_host_player) {
+    struct client_static old_cls = cls;
+    uint32_t old_count = cl_num_lan_servers;
+    menuLanGame_t *saved = malloc(sizeof(cl_lan_servers));
+    netadr_t a = { .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28120) };
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, cl_lan_servers, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+    cls.state = ca_disconnected;
+    CL_TestLanInfo(&a, "info\n\\hostname\\Twin Rivers\\mapname\\Test.w3m\\host\\hosty");
+    T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].host, "hosty");
+    T_STREQ(cl_lan_servers[0].hostname, "Twin Rivers");
+    CL_TestLanInfo(&a, "info\n\\hostname\\Twin Rivers\\mapname\\Test.w3m");
+    T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].host, "");
     cls = old_cls; cl_num_lan_servers = old_count;
     memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
 }
