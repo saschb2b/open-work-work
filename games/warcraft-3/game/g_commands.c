@@ -3346,7 +3346,11 @@ CLIENTCOMMAND(Camera) {
     gameClient_t *client = clent ? clent->client : NULL;
 
     if (!client || argc < 2) {
-        fprintf(stderr, "usage: camera <move <x> <y>|selected>\n");
+        fprintf(stderr, "usage: camera <move <x> <y>|selected|key <dir> <1|0>>\n");
+        return;
+    }
+    if (!strcasecmp(argv[1], "key")) {
+        G_CameraKeyCommand(clent, argc, argv);
         return;
     }
     if (!strcasecmp(argv[1], "move")) {
@@ -3370,7 +3374,7 @@ CLIENTCOMMAND(Camera) {
         client->camera.target_mode = CAMERA_TARGET_FOLLOW;
         return;
     }
-    fprintf(stderr, "usage: camera <move <x> <y>|selected>\n");
+    fprintf(stderr, "usage: camera <move <x> <y>|selected|key <dir> <1|0>>\n");
 }
 
 /* Remove nearby non-building enemy units around the selected friendly unit so

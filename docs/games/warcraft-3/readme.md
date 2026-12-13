@@ -116,6 +116,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Observers and referees](observers.md): the lobby's observer rows, an observer's vision, orders and end in 1.29.2
 - [Chat targets](chat.md): Enter to allies, Shift+Enter to everyone, observers and private lines, who receives each
 - [Chat cheat codes](chat-cheats.md): the codes a single-player game takes in chat, measured in 1.29.2
+- [Arrow key events](arrow-key-events.md): `EVENT_PLAYER_ARROW_*` for each press and release, measured in 1.29.2
 - [Click And Box Selection Rules](selection-rules.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
