@@ -682,6 +682,7 @@ uint32_t S_SpellCurrentCode(edict_t *clent, uint32_t fallback);
 bool S_SpellPointTargetMode(edict_t *clent);
 bool S_SpellPointTargetEntity(edict_t *clent, edict_t *target);
 bool S_SpellEntityTargetMode(edict_t *clent);
+bool S_SpellTargetModeOpen(edict_t const *clent);
 bool S_SpellEntityTarget(edict_t *clent, edict_t *target);
 void S_AbilityTargetModeExit(edict_t *clent);
 ability_t const *S_SpellAbilityForCode(uint32_t code);

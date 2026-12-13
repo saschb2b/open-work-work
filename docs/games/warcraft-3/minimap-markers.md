@@ -296,8 +296,8 @@ rebuild's) makes `RemoveUnit` (`G_DeferFreeEdict`) or `G_FreeEdict` run the rebu
 its deferred free is no camp member. Nothing counts as seen before the map's first fog update (`level.fow.updates`):
 DotA's `main()` creates and destroys a whole-map `FOG_OF_WAR_VISIBLE` modifier for each base owner after removing its
 camp creeps, and what a modifier writes at creation stays in the visible planes until that update, while 1.29.2 kept
-the discs (and answers masked to fog queries inside `main()`). The remembered discs are not saved: a load forgets
-them (#1197).
+the discs (and answers masked to fog queries inside `main()`). The remembered discs are saved (save version 217,
+#1197): a load keeps each for the players who had not seen its spot, and seeing it after the load still clears it.
 Tests: `t_minimap_camp_memory.inc`.
 
 **A camp in sight has no disc.** Measured 2026-12-13 in 1.29.2 (#848; probes mc1 to mc3 on a dark-masked map: two
@@ -332,7 +332,10 @@ The variant value 2 meant `BUILDING` before and means `CREEP_CAMP` now. The bit 
 `BZ_PROTOCOL_VERSION` was not bumped; a client from before this change would draw camp markers as buildings.
 
 **Saves.** The markers are not saved: `WriteGame` writes their slots as unused, and `ReadGame` and `G_LoadMap` drop
-the table, so the next frame rebuilds them from the units. The camp switch is not saved either; a load keeps the
+the table, so the next frame rebuilds them from the units. The exception is a camp disc remembered after its creeps
+went, which the units cannot rebuild: `G_MinimapCampMemory` hands those to `WriteCampMemory` (spot, scale, tint,
+remember bits, tough model, owner), after `WriteGame` has run the marker pass once so a camp cleared in the saved
+frame counts, and `G_RestoreMinimapCampMemory` spawns them again after the load's reset (#1197). The camp switch is not saved either; a load keeps the
 current value, a new map turns it back on.
 
 ## Marker size calibration
@@ -469,7 +472,8 @@ Automated coverage is intentionally split by ownership:
 - `games/warcraft-3/game/tests/t_minimap_camps.c` verifies the strategic markers: mines and neutral buildings
   outside vision, one marker per camp coloured by its total level from `MiscData` values, the tint datagram,
   grouping by `CreepCampPathingCellDistance`, removal when a camp is cleared or a mine dies, the per-player
-  camp switch through `SetCreepCampFilterState`, and that markers stay out of saves and come back after a load.
+  camp switch through `SetCreepCampFilterState`, and that markers stay out of saves and come back after a load;
+  `t_minimap_camp_memory_save.inc` that remembered discs survive a load per player and clear on sight after it.
 - `games/warcraft-3/tests/test_server_net.c` verifies that a game-prioritized
   minimap contact survives ordinary entity snapshot saturation.
 

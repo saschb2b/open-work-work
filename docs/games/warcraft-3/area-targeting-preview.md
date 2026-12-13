@@ -57,6 +57,10 @@ baked pathing textures (`SP_SpawnDestructable`). Do **not** use the destructible
 `collision` field as the visual radius. This is conservative circle overlap,
 not exact rectangular building pathing or pixel-art boundaries.
 
+With [Quick Cast](quick-cast.md) on, an area spell's hotkey opens this preview while the key is held and casts on
+release. The game learns that the target mode has an area from the radius `S_SpellCursorSplat` sends
+(`G_QuickCastArea`); the client's preview is the same decal either way.
+
 ## Known limitations and retail verification
 
 The green blend (25% authored RGB + 75% green) is a provisional visual match, not a
