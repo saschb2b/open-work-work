@@ -1492,6 +1492,8 @@ TEST(renderer_model, animated_mdx_light_colors_follow_warsmash_rgb_order) {
     T_FEQ(sampled.ambient.z, authored_bgr.x, 0.001f);
 }
 
+#include "test_renderer_particle_light.inc"
+
 /* Retail UI PRE2 has fractional sizes, distinct pivots, and Both (2) head/tail emission. */
 TEST(renderer_model, mdx_ui_particles_preserve_pivot_sizes_and_both_quads) {
     mdxParticleEmitter_t emitter = { .node.node_id = 0, .LifeSpan = 1, .EmissionRate = 50,
