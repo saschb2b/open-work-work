@@ -68,6 +68,16 @@ An arrow's click at a unit issues the arrow's target order (`blackarrow`, `flami
 `IssueTargetOrder` and `IssueTargetOrderById` fire one arrow; see
 [Arrow target orders](ability-procedures.md#arrow-target-orders) (issue #494). Tests: `wc3_spell.arrow_*`.
 
+## Smart on a ground item
+
+Measured in 1.29.2 on Lost Temple (#997): `IssueTargetOrder(hero, "smart", item)` on a Potion of Healing 512 away
+from a Paladin with an empty inventory returned true. The player's issued-target-order event (40) and the Hero's
+unit event (77) each ran once, with `GetIssuedOrderId()` 851971 (`smart`, not a pickup order), `GetOrderTarget()`
+and `GetOrderTargetItem()` the item and `GetOrderTargetUnit()` null. The Paladin walked to it and picked it up
+1.16 s later with no order event between. The same order on an allied Footman gave the Footman for
+`GetOrderTarget()` and `GetOrderTargetUnit()` and null for `GetOrderTargetItem()`. Open Work Work matches; run
+`tools/oww.py test wc3-engine 'wc3_smart_item_walk.*'` for the walk and the pickup.
+
 ## Known limitations
 
 - An item's inventory click issues its slot's order (`useslot1`..6) in retail; it publishes no issued-order event
