@@ -20,7 +20,7 @@ TEST(wc3_force_enum, allies_include_the_player_and_enemies_exclude_it) {
         "    call ForceEnumEnemies(enemies, Player(0), null)\n"
         "    call BJassAssert(IsPlayerInForce(Player(0), allies), \"Player 0 is in its allies\")\n"
         "    call BJassAssert(not IsPlayerInForce(Player(0), enemies), \"Player 0 is not in its enemies\")\n"
-        "    call BJassAssert(IsPlayerInForce(Player(12), enemies), \"creeps stay enemies\")\n"
+        "    call BJassAssert(IsPlayerInForce(Player(24), enemies), \"creeps stay enemies\")\n"
         "endfunction\n"));
 }
 

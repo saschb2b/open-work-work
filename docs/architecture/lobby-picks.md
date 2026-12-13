@@ -23,6 +23,8 @@ and on WarChasers (W3I flags `0x1feb`: Fixed Player Settings and custom forces).
 | Dungeon Denizens (#1010) | the host can pick the computer's race. Computer (Normal) and 100% have no arrow |
 | Custom forces (WarChasers) | the team popup lists the forces; a force without an open slot is refused |
 | A popup the player cannot change (#827) | a plain box without its arrow: the guest's own name, every other row and Open slot on a guest's screen, every row of a saved game's lobby |
+| An Open or a Closed row (#930, 2026-12-13) | nobody picks for it, the host neither; on a free map (Booty Bay, Full Observers or not) only its name popup shows, on the host's screen and a guest's; under Fixed Player Settings (WarChasers) also the race, team, colour and handicap the map gives the slot, each a plain box |
+| A computer under Fixed Player Settings (WarChasers, #927's and #930's pictures) | its race where the map makes it selectable; team, colour and handicap plain; the map's own computer (Dungeon Denizens) also a plain name (not matched yet: [#1028](https://github.com/saschb2b/open-work-work/issues/1028)) |
 
 Retail's two instances need separate network namespaces: the LAN list always listens on UDP 6112, so setting
 `netgameport` alone leaves the second instance with "Could not connect to the network". Each instance runs in its own
@@ -61,7 +63,11 @@ other choices as they are. The screen does not change until the server's `svc_lo
 - the start countdown has locked the field: everything at Start, the race from line 2.
 
 A disabled popup, and the team and colour buttons when disabled, hide their arrow (`GameSetup_UpdateArrow`), as do the
-race popups under Random Races and an observer's race. The host's screen leaves a guest's choices to the guest. Its own colour button also skips the colours other slots
+race popups under Random Races and an observer's race. Nobody picks for an Open or a Closed slot
+(`GameSetup_ChoosesFor`: each player its own slot, the host also the computers'); its `picks` are published for whoever
+takes it. Without Fixed Player Settings such a row hides its race, team, colour and handicap (`GameSetup_DrawSlotConfig`).
+Every 1.29.2 map with Fixed Player Settings also has custom forces and none has forces alone, so retail cannot say which
+of the two shows them; the code keys on Fixed Player Settings, which give the slot the race and colour it shows. The host's screen leaves a guest's choices to the guest. Its own colour button also skips the colours other slots
 show. `svc_lobby_setup` carries `[byte teams]` after the countdown and each slot's `picks` byte after its handicap, so
 a guest's screen enables the same popups the server will accept.
 
@@ -75,6 +81,8 @@ a guest's screen enables the same popups the server will accept.
   which popups each side enables, what a guest's clicks send and what the host publishes for
   `Maps\Transport.w3m` and `Maps\FixedSettings.w3m`.
 - `menu_lobby_arrows.*` (`make test-menu`) checks which arrows a guest, the host and a saved game's lobby show.
+- `menu_lobby_open_rows.*` (`make test-menu`) checks that an Open or Closed row shows its name alone on a free map and
+  plain picks under Fixed Player Settings.
 - `tools/lan_pair.py --guest native` has the first guest pick Orc, then the next team, on its own slot and checks
   that the host's lobby shows each (`client lobby slot N: ... race=orc team=...` in the host's log).
 

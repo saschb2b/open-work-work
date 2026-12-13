@@ -166,13 +166,9 @@ static bool PF_AccessAsset(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *
 /* A replay in the replays folder's top level (GAME_STORAGE_REPLAY): a plain name, its extension optional; the folder
  * is made for a replay about to be written. */
 static bool PF_ReplayPath(cstring_t name, bool write, string_t out, uint32_t size) {
-    PATHSTR dir;
-    size_t const len = strlen(name), ext = strlen(BZ_REPLAY_EXTENSION);
-    bool const has_ext = len > ext && !strcasecmp(name + len - ext, BZ_REPLAY_EXTENSION);
     if (!*name || !strcmp(name, ".") || !strcmp(name, "..") || strpbrk(name, "/\\:")) return false;
-    FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
-    if (write) FS_CreateDirectoryPath(dir);
-    return snprintf(out, size, "%s/%s%s", dir, name, has_ext ? "" : BZ_REPLAY_EXTENSION) < (int)size;
+    FS_ReplayPath(name, write, out, size);
+    return out[0] != '\0';
 }
 
 /* GAME_CATALOG_REPLAYS: the top level's replays; its folders are left out (FS_ListUserFiles ends them with '/'). */
