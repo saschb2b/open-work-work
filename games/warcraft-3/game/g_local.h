@@ -2707,6 +2707,7 @@ struct edict_s {
     TARGTYPE targtype;
     edict_t *goalentity; /* current behavior target: attacks, spells, missiles and travel share this lifecycle slot */
     edict_t *combatentity;
+    uint32_t hurt_time; /* level.time of the last damage taken (T_Damage), 0 never: the AI heals the friend hit last */
     edict_t *owner;
     edict_t *build;
     animation_t const *animation;

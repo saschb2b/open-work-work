@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 202 (browser 62) adds `edict_t.hurt_time`: the `level.time` of the last damage a unit took, 0 never. The AI's
+heal goes to the friend hit last ([who gets the heal](ai-spell-casting.md#who-gets-the-heal)), so a loaded game keeps
+it in the raw edict record.
+
 Version 201 (browser 61) adds `movement_t.yield_until`: the `level.time` a walker stands until while another of its
 owner's walkers steps round it ([walkers standing aside](move-yield.md)). It is saved with the movement record, so a
 loaded game keeps a stand that was under way.
