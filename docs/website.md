@@ -1,6 +1,7 @@
 # Website and downloads
 
-The [homepage](https://saschb2b.github.io/open-work-work/) and
+The [homepage](https://saschb2b.github.io/open-work-work/),
+[parity report](https://saschb2b.github.io/open-work-work/parity/) and
 [downloads](https://saschb2b.github.io/open-work-work/download/) are static files from `web/`.
 The Pages workflow publishes from `main` or a manual run. Merging into `dev` alone does not deploy.
 
@@ -15,11 +16,34 @@ SITE_DOCS=site/docs python3 tests/test_site.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-Open the server root and `/download/`. For the project-prefixed 404 page, serve the parent of an output folder
+Open the server root, `/parity/` and `/download/`. For the project-prefixed 404 page, serve the parent of an output folder
 named `open-work-work`. MkDocs cleans its own destination. Pointing it at the root would erase the other pages.
 The assembler copies the screenshots listed in `IMAGES` from the wiki and writes redirects for the old wiki
 page paths, preserving query strings and headings. The [browser publisher](platform/browser-github-pages.md)
 owns `/play/`. Run it before assembly. If the optional engine build fails, that path offers desktop downloads.
+
+## Parity evidence
+
+The Pages job takes a snapshot at publication. To reproduce it locally, run these commands after building the wiki.
+
+```sh
+gh api --paginate --slurp 'repos/saschb2b/open-work-work/issues?labels=parity&state=all&per_page=100&direction=asc&sort=created' > parity.json
+python3 tools/build_site.py site --issues parity.json
+```
+
+Keep the API response outside the published directory. Without `--issues`, the offline build links readers
+to GitHub and omits the chart and matrix. A supplied file must parse successfully.
+
+`tools/site_parity.py` excludes pull requests and counts the same open issues on both pages. Areas and
+priority or measurement labels overlap. The chart reconstructs filing and latest closure times for issues
+currently labelled `parity`. Reopened issues lose their previous closure in this view. A closure alone says
+nothing about whether a particular test matched Warcraft III.
+
+The [campaign audit](games/warcraft-3/map-audit.md#completion-results) supplies the final mission table.
+The assembler stops if it encounters an unfamiliar result so the text can explain it. The game code count
+covers `BZ_COMPAT_GUESS:` markers in production C sources under `games/warcraft-3/game/`. A marker identifies
+an assumption and cannot estimate the number of undiscovered differences. Keep the example spell results
+in `web/parity/index.html` pinned to the commit that records their measurements.
 
 ## Release links
 
@@ -40,7 +64,7 @@ Keep the data requirement aligned with [first-run setup](first-run-setup.md), co
 
 ## Umami events
 
-The homepage, download page and 404 page use the Open Work Work website ID on `umami.saschb2b.com`.
+The homepage, parity page, download page and 404 page use the Open Work Work website ID on `umami.saschb2b.com`.
 Page views are limited to `saschb2b.github.io` and omit queries and fragments. The wiki and browser engine
 are separate builds. The product pages count links to them without adding tracking inside the game.
 

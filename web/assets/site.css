@@ -236,7 +236,7 @@ code {
 }
 
 .site-nav a {
-  padding: 7px 12px;
+  padding: 7px 8px;
   border-radius: var(--radius-sm);
   color: var(--text-body);
   font-size: 0.9rem;
