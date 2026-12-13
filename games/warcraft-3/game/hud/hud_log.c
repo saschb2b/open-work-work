@@ -30,7 +30,8 @@ void UI_MessageLogAppend(edict_t *ent, cstring_t text) {
     snprintf(client->message_log.entries[index], WC3_MESSAGE_LOG_ENTRY_SIZE, "%s", text);
 }
 
-static cstring_t MessageLogText(gameClient_t *client) {
+/* The log oldest first, entries apart by `separator`: the Log's blank line, the Messaging dialog's history's line. */
+cstring_t UI_MessageLogText(gameClient_t const *client, cstring_t separator) {
     size_t used = 0;
 
     hud.log_text[0] = '\0';
@@ -38,9 +39,8 @@ static cstring_t MessageLogText(gameClient_t *client) {
 
     for (uint32_t i = 0; i < client->message_log.count; i++) {
         uint32_t index = (client->message_log.first + i) % WC3_MESSAGE_LOG_MAX_ENTRIES;
-        cstring_t separator = i ? "|n|n" : "";
         int written = snprintf(hud.log_text + used, sizeof(hud.log_text) - used,
-                               "%s%s", separator, client->message_log.entries[index]);
+                               "%s%s", i ? separator : "", client->message_log.entries[index]);
         if (written < 0) break;
         if ((size_t)written >= sizeof(hud.log_text) - used) {
             used = sizeof(hud.log_text) - 1;
@@ -62,7 +62,7 @@ static void UI_WriteLogWindow(edict_t *ent) {
         return;
     }
 
-    UI_SetTextPointer(hud.log.LogArea, MessageLogText(client));
+    UI_SetTextPointer(hud.log.LogArea, UI_MessageLogText(client, "|n|n"));
     UI_SetOnClick(hud.log.LogOkButton, UI_WINDOW_CLOSE_NOTIFY_ACTION);
     UI_WriteWindow(ent, hud.log.LogDialog, &MAKE(uiWindowDef_t,
         .id = BZ_WC3_WINDOW_LOG, .class_id = BZ_WC3_WINDOW_LOG,

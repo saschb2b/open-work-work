@@ -2381,8 +2381,10 @@ CLIENTCOMMAND(Players) {
     }
 }
 
+/* F12 and the Chat button: a single-player game's Message Log, a multiplayer game's Messaging dialog (1.29.2). */
 CLIENTCOMMAND(Log) {
-    UI_ShowLog(clent);
+    if (G_IsSinglePlayer()) UI_ShowLog(clent);
+    else UI_WriteChatDialog(clent, false);
 }
 
 CLIENTCOMMAND(HideGameResult) {
