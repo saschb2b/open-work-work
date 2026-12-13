@@ -252,7 +252,7 @@ static void ScoreScreenSetHeaders(ScoreScreen_t *score, uint32_t tab,
         {
             frameDef_t *button = wide ? score->ScoreScreen5ColumnButton[i]
                                       : score->ScoreScreen4ColumnButton[i];
-            button->CheckBox.Checked = view && view->column == i;
+            button->CheckBox.Checked = view && !view->teams && view->column[tab] == i;
         }
     }
 }
