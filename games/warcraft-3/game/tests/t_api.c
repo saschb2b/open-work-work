@@ -7264,7 +7264,7 @@ TEST(wc3_api, pause_all_units_bj_includes_neutral_hostile) {
         "  unit neutralCreep = null\n"
         "endglobals\n"
         "function main takes nothing returns nothing\n"
-        "  set neutralCreep = CreateUnit(Player(12), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "  set neutralCreep = CreateUnit(Player(24), 'hfoo', 0.0, 0.0, 0.0)\n" /* Neutral Hostile on every map (#899) */
         "  call PauseAllUnitsBJ(true)\n"
         "  call BJassAssert(IsUnitPaused(neutralCreep), \"PauseAllUnitsBJ skipped Neutral Hostile\")\n"
         "endfunction\n"));

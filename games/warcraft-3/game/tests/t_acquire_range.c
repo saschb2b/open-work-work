@@ -41,7 +41,7 @@ static void acquire_setup(acquireFix_t *fix) {
         "  unit p = null\n"
         "endglobals\n"
         "function main takes nothing returns nothing\n"
-        "  set c = CreateUnit(Player(12), 'hfoo', 0.0, 0.0, 0.0)\n" /* Neutral Hostile on a 12-player map */
+        "  set c = CreateUnit(Player(24), 'hfoo', 0.0, 0.0, 0.0)\n" /* Neutral Hostile, on every map (#899) */
         "  set p = CreateUnit(Player(0), 'hpea', 300.0, 0.0, 0.0)\n"
         "  call BJassAssert(GetUnitDefaultAcquireRange(c) == 450.0, \"the default is the type's acquire cell\")\n"
         "  call SetUnitAcquireRange(c, 200.0)\n"
