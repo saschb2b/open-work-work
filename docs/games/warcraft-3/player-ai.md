@@ -820,6 +820,7 @@ script are never touched.
   | `Aroa`, `AIda`, `AIsa`, `Alsh` | Scrolls of the Beast, Protection and Speed, Wand of Lightning Shield | in a fight, while its buff is not on the Hero: no target, or the Hero |
   | `Acyc` Cyclone | Wand of the Wind | in a fight, on the enemy the Hero attacks |
   | `AUin` Inferno | Inferno Stone (`AIin`) | in a fight, on the ground where the enemy the Hero attacks stands |
+  | `AIfs` Figurine | Book of the Dead, Red Drake Egg, Spiked Collar, Demonic Figurine | in a fight with at least three nearby enemies and at least as many enemies as friends including the Hero |
   | `AIvu`, `AIvi` | Potions of Invulnerability and Invisibility | under 30% of its life, seen by an enemy within 800, not invulnerable |
   | `AHmt` Mass Teleport | Staff of Teleportation | the same moment, on the primary hall when that is farther than 1024 |
 
@@ -863,7 +864,7 @@ script are never touched.
   (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
 - **Not used.** The Potions of Mana and Greater Mana, Mana Stone and Scroll of Mana, kept by the measured Heroes.
   Scroll of Restoration (`AIra`) and Healing Wards (`Ahwd`), which retail used beside an army and not for a Hero
-  alone, and the summoning items. Units other than Heroes use no items.
+  alone. Units other than Heroes use no items.
 - **Summoning and offensive items, measured** (#580; a Plunder Isle splice, a computer Paladin of 1200 life beside
   its start with the items in his pack, every use and order logged). Quiet, 20 s at 40% life: nothing used. A fight
   at full life with three Footmen of 3000 life: the Inferno Stone 0.1 s in, on the fight, then the Wand of the Wind's
@@ -872,8 +873,18 @@ script are never touched.
   (18.4 s in), Healing Wards at 28% and again at 24% (22.0 s, 37.0 s), the Spiked Collar at 25% (39.3 s), the Red
   Drake Egg at 38% (59.5 s); the Scroll of Restoration, the Book of the Dead and the third ward never in 60 s. The
   engine uses the Inferno Stone as the Wand of the Wind (`BOT_ITEM_FOE`, aimed at the ground for a point-target
-  item: `G_BotUseItemAt`; test `t_bot_items_inferno.c`). Not settled: what decides the summons' moments, whether a
-  live ward holds the next back, and whether Restoration needs wounded units around the Hero.
+  item: `G_BotUseItemAt`; test `t_bot_items_inferno.c`).
+- **Figurines and Book of the Dead** (#580, 1.29.2). Give each script-made Human computer Paladin just one item
+  under the melee AI. Place one to four hostile Footmen, Peasants or Knights by each, order them to attack it,
+  and hold the Hero at 100%, 60% and 20% for six seconds each. Log `EVENT_PLAYER_UNIT_USE_ITEM`. Against three
+  or four the Book went at full life within 0.6 s. Against one or two it stayed throughout. The three other items
+  also went at full life against four and stayed against one even down to 10%. Add Priests within 250 of the
+  Paladin. Against three Footmen the Figurine went with two Priests and stayed with three, against four it went
+  with three and stayed with four, against five it went with four and stayed with five.
+  With two Footmen beside the Paladin and a third enemy paused farther out, the last distance that counted was
+  531 for a Footman and 532 for a Knight. `G_BotNeedsSummon` uses 500 plus Hero collision as an approximation.
+  The spacing between uses follows `ItemData.cooldownID` (all four share `AIfs`, 20 seconds). The summons live
+  longer and still count toward the friendly force. Test `wc3_bot_items_summon.*` shortens the Egg's cooldown.
 - **Open.** The Scroll's wait before the jump is the row's `DataB` (1 second in 1.29.2) in `CAbilityMassTeleport`,
   not checked against retail here. The inventory path does not ask whether the Hero is stunned, for a player's
   click either.
