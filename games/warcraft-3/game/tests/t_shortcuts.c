@@ -162,7 +162,7 @@ static void shortcut_test_write(pfWriteType_t type, void const *value) {
             shortcut_bar_y[kind][shortcut_vital_counts[kind]] = frame->points.y[FPP_MIN].offset;
             shortcut_vital_entities[kind][shortcut_vital_counts[kind]++] = (uint32_t)frame->value;
         }
-    } else if (frame->flags.type == FT_STRING) {
+    } else if (frame->flags.type == FT_TEXT) { /* the count's digit, an overlay caption over its box */
         shortcut_count_parented = true;
         if (frame->text && !strcmp(frame->text, "2")) shortcut_skill_count_seen = true;
     }

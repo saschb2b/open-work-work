@@ -174,7 +174,7 @@ TEST(wc3_hud_retail, idle_worker_count_sits_in_the_number_overlay_box) {
     T_ASSERT(box_index);
     FOR_LOOP(i, hcap.count) {
         if (hcap.frames[i].flags.type == FT_TEXTURE && hcap.frames[i].tex.index == box_index) box = &hcap.frames[i];
-        if (hcap.frames[i].flags.type == FT_STRING && !strcmp(hcap.text[i], "1")) count = &hcap.frames[i];
+        if (hcap.frames[i].flags.type == FT_TEXT && !strcmp(hcap.text[i], "1")) count = &hcap.frames[i];
     }
     T_NOT_NULL(box);
     T_NOT_NULL(count);

@@ -39,15 +39,18 @@ static void UI_SetShortcutRect(uiFrame_t *frame, uint32_t parent,
 
 /* Retail frames a button's count in the skin's CommandButtonNumberOverlay, a 32-texel box drawn 0.0135 square flush
  * in the button's bottom-right corner (its gold edge 3 texels in), with the digit centred inside. The count used to
- * be bare text right-aligned on the icon. */
+ * be bare text right-aligned on the icon. The box is an overlay texture and the digit an overlay caption, so the
+ * client paints icon, box, digit: as a plain texture the box went in the background pass under the icon and only the
+ * digit showed (#652, docs/games/warcraft-3/unit-shortcuts.md#count-box). */
 static void UI_WriteShortcutNumber(uint32_t parent, float x, float y, float w, float h, uint32_t number) {
     float const size = 0.0135f;
     uiFrame_t box = { .flags.type = FT_TEXTURE, .flags.alphaMode = BLEND_MODE_BLEND, .color = COLOR32_WHITE };
-    uiFrame_t frame = { .flags.type = FT_STRING, .color = COLOR32_WHITE };
+    uiFrame_t frame = { .flags.type = FT_TEXT, .color = COLOR32_WHITE };
     uiLabel_t label = { .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE };
     char text[16];
 
     if (!number) return;
+    box.flagsvalue |= UIFLAG_TEXTURE_OVERLAY, frame.flagsvalue |= UIFLAG_TEXT_OVERLAY; /* flagsvalue shares flags' bits */
     /* A proxy frame registers a file path: resolve the skin key for this recipient first. */
     box.tex.index = GI_ImageIndex(&gi, UI_ThemeImagePath("CommandButtonNumberOverlay"));
     box.tex.coord[1] = box.tex.coord[3] = 0xff;

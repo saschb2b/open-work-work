@@ -121,8 +121,8 @@ No `entityState_t` or `playerState_t` network fields are added.
   more workers aren't earning their keep."), which a map's `war3mapSkin.txt` `[FrameDef]` may rename (Castle Fight:
   "Your Builder (F8)" / "Jump to your Builder"). It was a fixed "Select Idle Worker"
   (`wc3_idle_worker_tooltip.idle_worker_button_reads_idle_peon_strings`).
-- The idle-worker count is drawn in the skin's `CommandButtonNumberOverlay` box, `0.0135` square, flush in the button's bottom-right corner, with the digit centred in it (retail's framed count). It used to be bare text on the icon.
-- A Hero with unspent skill points uses the same number box, showing the current `hero.skillpoints` value and omitting it at zero.
+- The idle-worker count is drawn in the skin's `CommandButtonNumberOverlay` box, `0.0135` square, flush in the button's bottom-right corner, with the digit centred in it (retail's framed count; [Count Box](#count-box)).
+- A Hero with unspent skill points uses the same number box, showing the current `hero.skillpoints` value and omitting it at zero: the count is the unspent points, not the level.
 - Each Hero icon has a health bar coloured by its life fraction (red at 0%, yellow at 50%, green at 100%), followed by a cyan mana bar when the Hero has a mana pool. The vertical slot spacing accommodates both without overlapping the next portrait. Dead Heroes keep their icon and display an empty health fill.
 - During an active unit-target command, a Hero icon can be clicked as a target even when that Hero is not in the current selection. The server validates it through the active game target callback; rejected targets leave targeting active. A target click does not count toward Hero select/double-click camera activation.
 - Real damage to an owned Hero refreshes a transient red pulse on that Hero shortcut. The server rebuilds the shortcut once with an absolute expiry timestamp; the client animates the tint locally until expiry, so there is no per-frame shortcut serialization.
@@ -130,6 +130,20 @@ No `entityState_t` or `playerState_t` network fields are added.
 The shortcut layer emits an invisible `FT_SIMPLEFRAME` root with `UIFLAG_EXTEND_WIDESCREEN_X`. Hero buttons and their passive bars, the idle-worker button, and its count are parented to that root. On 4:3 the root is still `0.8 x 0.6`; the Hero slot stride is now `0.046` (formerly `0.037`) to make space for the two bars, while the first Hero's top-left anchor and the idle-worker button are unchanged. On a wider display only the root expands to the full UI canvas, putting the shortcuts against the physical left edge while ConsoleUI remains centered in its 4:3 safe area.
 
 Both buttons use `FT_COMMANDBUTTON`, so they share the existing server-authored click/tooltip path rather than adding client-specific gameplay widgets.
+
+### Count Box
+
+The count box is the skin's `CommandButtonNumberOverlay` (`human-button-lvls-overlay.blp`, a 32-texel gold frame with
+a dark inside) as an `FT_TEXTURE` with `UIFLAG_TEXTURE_OVERLAY`, and its digit an `FT_TEXT` with
+`UIFLAG_TEXT_OVERLAY` (`UI_WriteShortcutNumber`), so the client paints icon, box, digit in that order
+(`SCR_LayoutDrawOverlay` paints plain textures first, then buttons and strings, then overlay textures, then overlay
+captions). Until #652 the box was a plain texture, painted under the icon, and only the bare digit showed. Set those
+flags with `|=` after the initializer: `flagsvalue` shares its low bits with `flags.type`, so `.flagsvalue = ...` in a
+designated initializer clears the frame type and the frame draws nothing.
+
+Measured in 1.29.2: a probe map gave player 1 a level 3 Paladin that had learned three skills (0 points) and a level
+4 Archmage that had learned one (3 points), read with `GetHeroLevel` and `GetHeroSkillPoints`. The Archmage's button
+shows "3" in the box, the Paladin's no box: the count is the unspent skill points, as `hero.skillpoints` is here.
 
 ### Shared Health Bar Colouring
 
