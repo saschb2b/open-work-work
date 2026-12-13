@@ -49,6 +49,12 @@ Growth is suspended while the unit carries a construction component (`G_GetConst
 
 The first step is due when the unit is made, and the next one Duration later. CreateUnit stands the unit it made, and the stand takes the due step (`A_UNIT_STAND` in `CAbilityBlightGrowth`), so a Ziggurat made and removed in one trigger leaves its first step's Blight, as in 1.29.2. A construction site lays none until it is finished: its stand comes at completion. A map-placed unit takes its first step at its first update. `games/warcraft-3/game/tests/t_create_blight.c` covers both steps.
 
+Each step is due Duration after the one before, and an update takes every step it owes
+([#933](https://github.com/saschb2b/open-work-work/issues/933)): stock `Abgs` (0.08 s) takes 4 steps in some 100 ms
+frames and 5 in others, 800 units a second as in 1.29.2, and paints the last radius once. It took one step a frame
+and set the next an interval after that frame, 640 a second. `games/warcraft-3/game/tests/t_blight_growth_cadence.c`
+asserts 448 after 0.5 s and the 768 cap after 1 s.
+
 ## Measured in 1.29.2
 
 Three probes in `tools/parity/probes/`, each packed into a flat map and run in retail ([measuring retail](../../retail-measurement.md)):
@@ -64,7 +70,7 @@ Each row walks `IsPointBlighted` along the four axes from a point and gives the 
 
 - **`create-blight.j`**: a Ziggurat, a Necropolis and a Haunted Gold Mine made by `CreateUnit`, and a second Ziggurat made and removed at once. In the creating frame each has the Blight of its nearest terrain corner: 128 / 144 / 128 / 144 (+x / -x / +y / -y, 16-unit steps) round the Necropolis at a corner, 160 / 112 / 96 / 176 round the Ziggurat 32 units off one. The removed Ziggurat's Blight stays. Nothing changes through 0.12 s; from 0.16 s it reaches one more corner every 0.16 s, up to Area.
 - **`build-blight.j`**: an Acolyte starts a Necropolis on unblighted ground. Its site has no Blight at the construct-start event, nor in the 10 s after.
-- **`blight-raster.j`**: `SetBlight` and `SetBlightPoint` once per site. One blighted corner reads blighted over the four tiles round it, and `SetBlight` radii up to 128 take only the nearest corner. Open Work Work reads one tile's worth ([#932](https://github.com/saschb2b/open-work-work/issues/932)) and grows 64 per 100 ms server frame instead of per 0.08 s ([#933](https://github.com/saschb2b/open-work-work/issues/933)).
+- **`blight-raster.j`**: `SetBlight` and `SetBlightPoint` once per site. One blighted corner reads blighted over the four tiles round it, and `SetBlight` radii up to 128 take only the nearest corner. Open Work Work reads one tile's worth ([#932](https://github.com/saschb2b/open-work-work/issues/932)); it grew 64 per 100 ms server frame instead of per 0.08 s until [#933](https://github.com/saschb2b/open-work-work/issues/933).
 
 ## Placement and regeneration
 
