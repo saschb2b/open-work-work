@@ -1026,6 +1026,10 @@ static uiFrame_t const *SCR_LayoutTextAreaScrollBar(uiFrame_t const *frame) {
     return NULL;
 }
 
+/* How a TEXTAREA's text is drawn and measured: its font, top-left, lines its lineheight apart (#965). */
+#define SCR_TextAreaLabel(ta) (uiLabel_t){ .font = (ta)->font, .lineheight = (ta)->lineheight, \
+    .textalignx = FONT_JUSTIFYLEFT, .textaligny = FONT_JUSTIFYTOP }
+
 static rect_t SCR_LayoutTextAreaView(uiFrame_t const *frame, rect_t const *screen) {
     uiTextArea_t const *ta = frame && frame->buffer.data ? frame->buffer.data : NULL;
     float inset = ta ? ta->inset : 0.0f;
@@ -1051,8 +1055,7 @@ float SCR_LayoutTextAreaMaxScroll(uiFrame_t const *frame) {
     view = SCR_LayoutTextAreaView(frame, SCR_LayoutRect(frame));
     if (view.w <= 0.0f || view.h <= 0.0f) return 0.0f;
     value = SCR_GetStringValue(frame);
-    measure = SCR_GetDrawText(frame, view.w, value ? value : "", &(uiLabel_t){
-        .font = ta->font, .textalignx = FONT_JUSTIFYLEFT, .textaligny = FONT_JUSTIFYTOP });
+    measure = SCR_GetDrawText(frame, view.w, value ? value : "", &SCR_TextAreaLabel(ta));
     measure.flags |= DRAW_WORD_WRAP;
     return MAX(0.0f, re.GetTextSize(&measure).y - view.h);
 }
@@ -1651,8 +1654,7 @@ void SCR_LayoutDrawTextArea(uiFrame_t const *frame, rect_t const *screen) {
     uiTextArea_t const *ta = frame->buffer.data;
     cstring_t value = SCR_GetStringValue(frame);
     rect_t view = SCR_LayoutTextAreaView(frame, screen);
-    drawText_t dt = SCR_GetDrawText(frame, view.w, value ? value : "", &(uiLabel_t){
-        .font = ta->font, .textalignx = FONT_JUSTIFYLEFT, .textaligny = FONT_JUSTIFYTOP });
+    drawText_t dt = SCR_GetDrawText(frame, view.w, value ? value : "", &SCR_TextAreaLabel(ta));
     float full_height = view.h;
     float max_scroll = 0.0f;
 

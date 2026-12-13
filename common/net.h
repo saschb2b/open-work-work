@@ -12,7 +12,10 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 58 // v58: uiTextArea_t carries the TEXTAREA's ControlBackdrop art (issue #929); a v57
+#define BZ_PROTOCOL_VERSION 59 // v59: uiTextArea_t.lineheight, a TEXTAREA's TextAreaLineHeight + TextAreaLineGap, fills
+                               // the padding after its font (issue #965); a v58 client spaces those lines by the
+                               // font's own advance;
+                               // v58: uiTextArea_t carries the TEXTAREA's ControlBackdrop art (issue #929); a v57
                                // client reads the longer payload's first fields and draws no box behind the text;
                                // v57: uiLabel_t.flags may hold UILABEL_HIDE_OVERFLOW, a text not drawn when wider
                                // than its frame (issue #732); a v56 client draws it cut at both ends;
