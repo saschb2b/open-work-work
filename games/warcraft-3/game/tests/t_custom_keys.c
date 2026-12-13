@@ -25,12 +25,15 @@ static char const ck_file[] =
 static bool ck_local = true;
 static cstring_t ck_option = "1";
 
+/* RoC and TFT shards run together. A shared file let one teardown remove another shard's keys before it read them. */
+static cstring_t CK_Path(void) { return Test_TempPath("t_custom_keys.txt"); }
+
 static bool CK_ClientIsLocal(edict_t *ent) { return ent && ent->client && ck_local; }
 static cstring_t CK_Cvar(cstring_t name, cstring_t fallback) { return !strcmp(name, "cl_custom_keys") ? ck_option : fallback; }
 static bool CK_Storage(gameStorageKind_t kind, gameStorageAccess_t access, cstring_t name, string_t out, uint32_t size) {
     (void)access;
     return kind == GAME_STORAGE_USER && !strcmp(name, "CustomKeyBindings/CustomKeys.txt") &&
-           snprintf(out, size, "build/tests/t_custom_keys.txt") > 0;
+           snprintf(out, size, "%s", CK_Path()) > 0;
 }
 
 typedef struct {
@@ -45,7 +48,7 @@ typedef struct {
 static ckFix_t CK_Setup(mapInfo_t const *mapinfo) {
     static mapInfo_t blank; /* a map that edits nothing */
     ckFix_t f = { .saved = gi, .mapinfo = level.mapinfo, .ui_client = ui_current_client };
-    FILE *file = fopen("build/tests/t_custom_keys.txt", "wb");
+    FILE *file = fopen(CK_Path(), "wb");
     if (file) fwrite(ck_file, 1, sizeof(ck_file) - 1, file), fclose(file);
     reset_entities(); setup_test_world();
     gi.ClientIsLocal = CK_ClientIsLocal, gi.CvarString = CK_Cvar, gi.StoragePath = CK_Storage;
@@ -73,7 +76,7 @@ static void CK_Teardown(ckFix_t *f) {
     G_LoadCustomKeys(); /* the option off, as the next test finds it */
     gi = f->saved;
     ck_option = "1";
-    remove("build/tests/t_custom_keys.txt");
+    remove(CK_Path());
     g_edicts[0].client = NULL;
     reset_entities(); setup_test_world();
 }
