@@ -10,12 +10,17 @@ typedef struct {
 } mdx_pctx_t;
 
 static color32_t MDLX_GetEmitterColor(mdxParticleEmitter_t const *emitter, uint32_t seg) {
-    return (color32_t) {
+    color32_t const color = {
         emitter->SegmentColor[seg*3+0] * 0xff,
         emitter->SegmentColor[seg*3+1] * 0xff,
         emitter->SegmentColor[seg*3+2] * 0xff,
         emitter->Alpha[seg],
     };
+    /* Classic shades PRE2 with the unit day/night light (#1162).
+     * Enhanced lighting is applied later by the particle shader. */
+    if (tr.scene.mode != LIGHTING_CLASSIC || (tr.viewDef.rdflags & RDF_NOWORLDMODEL) ||
+        (emitter->node.flags & MDLXNODE_Unshaded_EmitterUsesMdl)) return color;
+    return R_W3LitColor(&tr.viewDef.entityLight, color);
 }
 
 static void mdx_spawn_particle(void *raw) {

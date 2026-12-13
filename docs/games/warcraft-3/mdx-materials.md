@@ -50,6 +50,20 @@ Bezier from 0.45 down to 0.13 and back. 1.29.2 shows the rune star plainly at ev
 of eight shots. Pillow's BLP reader decodes this texture's JPEG as raw inverted CMYK unless converted to RGB: read it
 through `renderer/r_blp1.c`'s decode, which matches retail, before blaming the texture.
 
+## Particle lighting (#1162)
+
+The Shade's `BlizParticle01` is a shaded PRE2 emitter. Its first two colour segments are
+neutral grey. In 1.29.2 the smoke changes from grey at noon to dark blue at midnight.
+Freeze the clock with `SuspendTimeOfDay` and compare the two arguments of `SetDayNightModels`
+separately. Keeping only the Lordaeron unit model preserves the blue on black ground.
+Keeping only the terrain model gives black smoke on lit ground. The effect survives
+without a group, with the Shade idle, and before encoding the capture as a GIF.
+
+Classic lighting tints the three RGB keys at emission with the unit light. The cine filter
+uses the corresponding terrain light. The particle alpha keys, unshaded emitters, UI views
+and Enhanced's shader lighting stay independent. The long black flashes across the ground
+were a separate ribbon camera problem (#1161).
+
 ## Particle priority planes (#940)
 
 A `PRE2` emitter's `PriorityPlane` is a signed draw order: lower draws first, behind. BloodElfBall names it with

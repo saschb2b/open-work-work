@@ -1453,7 +1453,7 @@ void R_RegisterMap(cstring_t mapFileName) {
  * sun's height + ambient x its intensity), clamped. A white filter read (125, 176, 234) at 21:00 on Lordaeron, the
  * terrain light's value with the sun 0.616 high, and the unit light's 0.3 ambient missed (cinefilter-tint.j, #1005).
  * Without a light the colour stays as authored. */
-color32_t R_W3LitViewBlend(environLight_t const *light, color32_t color) {
+color32_t R_W3LitColor(environLight_t const *light, color32_t color) {
     uint8_t *rgb[3] = { &color.r, &color.g, &color.b };
     if (!light->valid) return color;
     float const sun = MAX(0.0f, light->dir.z) * light->intensity, amb = light->ambient_intensity;
@@ -1473,7 +1473,7 @@ void R_SetupEnvironmentLighting(void) {
         tr.viewDef.entityLight = R_EnvironLightFromModel(&light);
     /* Fix (#1005): the filter drew at its authored colour, where 1.29.2 darkens and tints it with the time of day.
      * tr.viewDef is this view's own copy, so the colour is lit once a view. */
-    tr.viewDef.blend.color = R_W3LitViewBlend(&tr.viewDef.terrainLight, tr.viewDef.blend.color);
+    tr.viewDef.blend.color = R_W3LitColor(&tr.viewDef.terrainLight, tr.viewDef.blend.color);
 }
 
 /* Matrix reuse is independent of MDX pose reuse: opaque-only entities and
