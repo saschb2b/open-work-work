@@ -13,6 +13,7 @@
 #include "ed_ghost.h"
 #include "ed_select.h"
 #include "ed_clip.h"
+#include "ed_sym.h"
 #include "ed_eyedrop.h"
 #include "ed_pan.h"
 #include <math.h>
@@ -254,7 +255,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawMarkers(out, LAYER_CAMERAS, &budget);
         Ed_DrawObjects(out);
         Ed_DrawSelection(out);
-        Ed_DrawPasting(out);
+        Ed_DrawPasting(out), Ed_DrawSymmetry(out);
         Ed_DrawBrush(out);
         Ed_DrawGhost(out);
         Ed_DrawPlacing(out), Ed_DrawUnitPlacing(out);
@@ -342,6 +343,7 @@ void Ed_ViewEvent(SDL_Event const *e) {
     switch (e->type) {
     case SDL_MOUSEBUTTONDOWN:
         if (Ed_ClipPress(e)) break; /* the pointer carries the clipboard: the click puts it down */
+        if (Ed_SymPress(e)) break;  /* the Symmetry tool is armed: the click picks the part it copies */
         if (e->button.button == SDL_BUTTON_LEFT && (SDL_GetModState() & KMOD_ALT) &&
             Ed_EyedropClick((float)e->button.x, (float)e->button.y, (uint16_t)SDL_GetModState()))
             break;
