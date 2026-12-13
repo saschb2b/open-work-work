@@ -3621,7 +3621,7 @@ void G_ObserversAfterConfig(void);
 
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
-void G_PlayerColorName(gameClient_t const *client, char *out, size_t size);
+void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]);
 bool G_PauseAllowed(gameClient_t const *client);
 bool G_PauseRefuses(edict_t const *ent, cstring_t command);
 void G_PauseGame(edict_t *ent);
@@ -3935,6 +3935,8 @@ void G_SetUnitPlayer(edict_t *unit, uint32_t player);
 uint32_t G_GetUnitTeamColor(edict_t const *unit);
 void G_SetEntityTeamColor(entityState_t *state, uint32_t color);
 uint32_t G_PlayerTeamColor(uint32_t player); /* the player's configured color, clamped to the entity payload */
+bool G_TeamColorFilter(cstring_t key, uint32_t *index); /* MiscData's [TeamColorFilter] index; logs a missing one */
+uint32_t G_ViewedTeamColor(gameClient_t const *viewer, gameClient_t const *player);
 void G_SetUnitTeamColor(edict_t *unit, uint32_t color);
 void G_InheritUnitTeamColor(edict_t *entity, edict_t const *source);
 void G_InitializeUnitTeamColor(edict_t *unit);
