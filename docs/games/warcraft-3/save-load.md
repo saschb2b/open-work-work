@@ -69,9 +69,13 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 207 (browser 67) saves `setup.campaign_session` with the current and default difficulty. The same mission
+Version 208 (browser 68) saves `setup.campaign_session` with the current and default difficulty. The same mission
 can start directly or through Campaign. Its path alone cannot restore the [Gameplay options](../../gameplay-and-sound-options.md#in-game-options)
 Difficulty row after a load.
+
+Version 207 (browser 67) changes what a classic map's saved JASS values mean: its script now numbers players as 1.29
+does, the neutrals at 24-27 rather than 12-15 ([player slots](reforged-maps.md#player-slots)), so a player id an
+older save holds in a global would name another player. Nothing in the layout moved.
 
 Version 206 (browser 66) requires pending issued-order events and their JASS contexts to retain the order ID
 and any point at acceptance (#981). Older saves left these fields empty. The queue and coroutine serializers

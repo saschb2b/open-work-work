@@ -282,7 +282,7 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
         }
         FOR_LOOP(layerID, material->num_layers) {
             mdxMaterialLayer_t const *layer = &material->layers[layerID];
-            float alpha;
+            float alpha, fade;
             if (MDLX_IsBlendedLayer(layer) != !solid) continue;
             if (layer->alpha || material->alpha) {
                 alpha = MDLX_EvaluateLayerAlpha(model, material, layer, entity->frame);
@@ -290,13 +290,14 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
                 alpha = isfinite(layer->staticAlpha) ? MIN(MAX(layer->staticAlpha, 0.0f), 1.0f) : 1.0f;
             }
             if (alpha < EPSILON) continue;
+            fade = MDLX_LayerColorFade(layer->blendMode, alpha);
             mdxTexture_t const *modeltex = &model->textures[layer->textureId];
             if (!MDLX_InstanceQueue(&MAKE(mdxInstanceDraw_t, .model = model, .geoset = geoset,
                     .material = material, .layer = layerID, .base = base, .palette = palette, .seq = inst.seq++,
                     .unshaded = force_unshaded || (layer->flags & MODEL_GEO_UNSHADED),
                     .texture = MDLX_GetTexture(model, TEAM_INDEX(entity->team), layer->textureId,
                                                modeltex->replaceableID, skin, skin_slot),
-                    .color = { geoset_color.x * alpha, geoset_color.y * alpha, geoset_color.z * alpha,
+                    .color = { geoset_color.x * fade, geoset_color.y * fade, geoset_color.z * fade,
                                geoset_color.w * alpha })))
                 return true; /* allocation failure is logged; the entity's remaining layers are lost */
         }

@@ -117,8 +117,13 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   TriggerStrings calls it "% of the total screen width": BattleShips' 10/5.5/3.3/3.7 % columns are
   0.10/0.055/0.033/0.037. A cell never sized is 0.03 wide on its own. Each row lays its cells out by its own widths,
   but only row 0's widths size the board; wider rows below run past its border. The title strip is as wide as the title
-  (client-measured, padded by the strip's `BackdropCornerSize` each side) or as wide as row 0 plus the border/list
-  insets: `hud.multiboard_width`, a native frame sized to the title text, carries the strip's left edge.
+  (client-measured, padded by the strip's `BackdropCornerSize` each side) or wide enough for the body to span row 0
+  and both margins. The native frame `hud.multiboard_width` carries the strip's left edge.
+- **Side margins** (#531). At 800×600, probe `mb1` has 160 px of cells in row 0 and a 178 px gold border. Text
+  starts 9 px inside that border. Allowing 3 px of art outside the gold gives 0.012 per side from the frame edge.
+  The first icon on the 1800 px/unit probe also starts about 15 px inside the gold. Subtract the list container's
+  own left anchor when positioning both kinds of cell. The 0.005 background inset alone left only 2 px inside the
+  gold. Tests include `wc3_multiboard_insets.*` and `wc3_multiboard_layout.*`.
 - **How the widths were measured.** Three 4x4 probe boards ("rc" in each cell) on a copy of `(2)BootyBay.w3m`, run in
   1.29.2 on a hidden display ([retail camera tracing](retail-camera-tracing.md#a-scripted-probe-on-a-hidden-display),
   framebuffer read with Xvfb `-fbdir`) at 1024x576, 962 px per FDF unit. Unsized cells step 30 px; 0.10, 0.06 and
@@ -134,8 +139,7 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   the row less 0.001 above and below. `MultiboardMeasure` uses those constants (`BZ_WC3_MB_ROW_HEIGHT`,
   `BZ_WC3_MB_ROW_GAP`, `BZ_WC3_MB_LIST_TOP`, `BZ_WC3_MB_BODY_PAD`): row 0 starts 0.001 inside the list container, row
   `r` at `0.001 + r * 0.014`. We had 1.25 title fonts a row (0.01375) and the larger of list offset and the 0.005 border
-  inset on top and bottom, 0.0031 short on a 4-row board. Left and right still take the larger of the list offset and
-  the border inset. Test: `wc3_multiboard_body_height.*`.
+  inset on top and bottom, 0.0031 short on a 4-row board. Test: `wc3_multiboard_body_height.*`.
 - **How the height was measured.** Probe boards of 1, 4, 8, 16 and 24 rows (4 columns of "rc") on `(2)BootyBay.w3m`,
   one map stepping `MultiboardSetRowCount` every 8 s, read from Xvfb's `-fbdir` file in a private Wine prefix. Scanning
   one column inside the board for its gold border rows, the body's bottom border ends at 0.0644 + (rows - 1) * 0.0140
@@ -147,9 +151,28 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   and the list's vtable (`0xe9ad98`) slots 0x13c, 0x140 and 0x144 store the insets (+0x210..+0x21c), row height
   (+0x240) and gap (+0x244).
 - **Cells.** Icons (`MultiboardDefaultIcon` when the style shows an icon the map never set) fill the row height less
-  0.001 above and below; text is one line in the title's font, the cell's `MultiboardSetItemValueColor` or white. The
-  client wraps any text it is given a width for, which split "Deaths" in BattleShips' 3.7 % column, so cells send no
-  width; a 1.29.2 capture confirms retail also lets overflowing cell text run on without clipping.
+  0.001 above and below; text is one line in the title's font, the cell's `MultiboardSetItemValueColor` or white.
+  The text ends at the cell's right edge
+  ([#974](https://github.com/saschb2b/open-work-work/issues/974)): it is the first line the text wraps to in the
+  rest of the cell's width, and a word wider than that is cut at its first letter that does not fit. The game sends
+  the text frame that width with `UILABEL_CUT_AT_WRAP` (`MultiboardCell`), as the leaderboard's labels do. Probe
+  `mb1` (8x3 board of label, "54", "Z" rows on qm1, 1.29.2 at 800x600, 2026-12-13) drew:
+
+  | Label | Cell | Retail drew |
+  |---|---|---|
+  | `Free Time Before Waves:` | 0.10 | `Free Time Before` |
+  | `Gold Income` | 0.04 | `Gold` |
+  | `Aa Bb Cccccccccccc` | 0.05 | `Aa Bb` |
+  | `Deathsdeathsdeaths` | 0.03 | `Death`, up against the next cell's "54" |
+  | `Last Column Wide Label`, last column | 0.03 | `Last`, although the board had room |
+  | `Lots of tiny words in a row here` | 0.06 | `Lots of tiny` |
+  | `Free Time Before Waves:` | 0.30 | all of it, 124 px (ours 115 px) |
+
+  Ours drew every label whole over the next cells. The doc used to say retail lets cell text run on: that was
+  BattleShips' "Deaths" in a 3.7 % column, which fits once widths are FDF units, not the 0.8 share it was cut to
+  then. Team Resources' name column is an estimate (`BZ_WC3_MB_NAME_CHAR_WIDTH` per byte, at least
+  `BZ_WC3_MB_NAME_MIN_WIDTH`), so a name of wide letters past it is cut at the column rather than running into the
+  gold column. Test: `wc3_multiboard_cell_clip.*`.
 - **Title color.** `MultiboardSetTitleTextColor` is still a stub, so the FDF's gold `FontColor` stands.
 - **Minimize.** The button folds the board the clicker sees to its strip, for that player only, through the state
   `MultiboardMinimize` sets (`G_SetMultiboardMinimized`); with no map board it folds Team Resources
@@ -232,7 +255,7 @@ which ends every other session's game in that prefix too.
 ## Presentation Gaps
 
 - **Multiboard HUD:** see [HUD](#hud). Single-board ownership is per client; showing a custom board replaces the previous custom board. Custom boards take precedence over Team Resources, and suppression hides both without changing requested visibility; see [Team Resources and Advanced Shared Control](team-resources.md).
-- **Retail parity gaps:** cell widths, the 0.03 default, row 0's board width and the 16:9 placement are measured (see [HUD](#hud)); the body's height and row pitch come from 1.29.2's executable and are measured (see [HUD](#hud)); unclipped cell text overflow is confirmed against a 1.29.2 capture. Boards beside timer dialogs follow [Boards and timer dialogs](#boards-and-timer-dialogs). Open: the remaining dialog's move into the board column after another dialog hides.
+- **Retail parity gaps:** cell widths, the 0.03 default, row 0's board width and the 16:9 placement are measured (see [HUD](#hud)); the body's height and row pitch come from 1.29.2's executable and are measured (see [HUD](#hud)); cell text ending at the cell's right edge is measured (probe `mb1`, see [HUD](#hud)). Boards beside timer dialogs follow [Boards and timer dialogs](#boards-and-timer-dialogs). Open: the remaining dialog's move into the board column after another dialog hides.
 - **TextTag coordinates:** `SetTextTagPos` stores world X/Y and a terrain-relative height offset and detaches any previous unit anchor. `SetTextTagPosUnit` retains its unit-following behavior; both reuse the existing keyed text-tag presentation and saved state.
 - **TextTag draw:** JASS texttags publish keyed `TE_TEXT_TAG` create/update/remove events with resolved text, colour, font, anchor, visibility, motion and lifetime. The generic client updates one active label per texttag handle, follows a unit anchor, and draws it with the same world-text renderer as one-shot `TE_FLOATING_TEXT`. Resource-gain labels remain independent one-shot events ([resource-gain-text.md](resource-gain-text.md)).
 
@@ -255,11 +278,12 @@ with `tools/parity/probes/texttag-layout.j` on Lost Temple at 1280x720 (issue #7
 ([resource-gain-text.md](resource-gain-text.md)) still hangs from its position on one line. Before #781 a text tag
 hung from its position unwrapped, its left edge on it.
 
-One difference remains, in the shared text renderer: 1.29.2 keeps on the line the glyph of a long word that crosses
-the wrap width, where `R_WrapBefore` moves it to the next line (#906). Until #905 our FRIZQT glyphs also stepped 1-2 px
-further each, by their advance rather than their ink box ([text glyph spacing](../../text-glyph-spacing.md)), so a
-line ran about 4.5 % longer ("Pick The Hero Of" at size 15: 183 px there, 192 here) and a size 20 "Of Your Choice!"
-wrapped once more; together they put 11 letters of a size 20 word on a line where 1.29.2 puts 13. To measure again, pack the probe into a map and run it with a driver that grabs a frame a second:
+Two differences that put 11 letters of a size 20 word on a line where 1.29.2 puts 13 are gone. Until #905 our FRIZQT
+glyphs stepped 1-2 px further each, by their advance rather than their ink box
+([text glyph spacing](../../text-glyph-spacing.md)), so a line ran about 4.5 % longer ("Pick The Hero Of" at size 15:
+183 px there, 192 here) and a size 20 "Of Your Choice!" wrapped once more. Until #906 `R_WrapBefore` also moved the
+glyph of a long word that crosses the wrap width to the next line, where 1.29.2 keeps it
+([text line breaking](../../text-line-breaking.md)). To measure again, pack the probe into a map and run it with a driver that grabs a frame a second:
 
 ```bash
 build/bin/maptool -script "$WC3DATA/Maps/(4)LostTemple.w3m" -data "$WC3DATA/War3.mpq" -data "$WC3DATA/War3x.mpq" \

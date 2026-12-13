@@ -566,7 +566,8 @@ host address across refreshes while that host remains listed.
 The `info` reply (`SV_LanInfoText`, `server/sv_lan.c`) is `info\n` and a `\key\value` list: `hostname`, `mapname`,
 `players`, `maxplayers`, `speed`, `slots`, `options` (the lobby's game options word, which only the game's browser
 reads, for the [observers tag](../games/warcraft-3/observers.md); 0 for a running game), `host` (the host player's
-name, the loopback client's, after whom the game's browser names the game; empty on a dedicated server), and for a
+name, the loopback client's, after whom the game's browser names the game; empty on a dedicated server), `open` (the
+lobby's Open rows, from which the game's browser counts the taken slots; 0 for a running game), and for a
 running game `game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name and a missing one reads
 as 0, so a key is added without a protocol bump: an older client skips it and an older host's games read as 0.
 
@@ -717,7 +718,9 @@ answered with `savedata\n` pieces shaped as the map transfer's below (`SV_XferSe
 `client/cl_mapxfer.c`), and says `saveready <crc32>` when it has stored them whole. The game decides who gets which
 save (`gi.SendStorage`); the flow, retail's rule and the tests are in
 [multiplayer save and load](../games/warcraft-3/multiplayer-save-load.md#copies-on-the-other-machines). A v51 client
-would stop at the message.
+would stop at the message. The same offer carries the game's replay (`GAME_STORAGE_REPLAY` "LastReplay"), which a
+guest stores as its `<home>/replays/LastReplay.owr` ([replays](replays.md#what-is-recorded)); a client that knows only
+multiplayer saves logs the offer and refuses it, so the kind needed no protocol bump.
 
 ## User text (protocol 54)
 

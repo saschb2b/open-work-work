@@ -37,6 +37,8 @@
 #define LAN_PLAYER_NAME_DEFAULT "Player"
 #define LAN_PLAYER_NAME_MAX_CHARS 20
 #define LAN_REFRESH_MSEC 2000 // milliseconds; how often an open LAN game list re-queries the network
+#define LAN_WATCH_SLOTS 24 // slots; 1.29.2 counts a LAN game with Full Observers or Referees out of 24, the most
+                          // players it has, whatever its rows ("(13/24)" with the host alone, measured #730)
 #define LAN_TAG_GOLD "|cfffcd312" // the glue gold (FontColor 0.99 0.827 0.0705) of a LAN row's tags, as 1.29.2's
 
 typedef enum {
@@ -193,11 +195,11 @@ static void LAN_SetMapDisplayName(uiMapListItem_t *item,
     }
 }
 
-static uint32_t LAN_CountMapPlayers(mapInfo_t const *info) {
+/* The map list and lobby badges both show the map's User slots. */
+uint32_t LAN_CountMapPlayers(mapInfo_t const *info) {
     uint32_t count = 0;
 
     FOR_LOOP(i, MAX_PLAYERS) {
-        /* The list badge counts user slots only; computer and neutral slots are not selectable players. */
         if (info && info->players[i].used && info->players[i].playerType == kPlayerTypeHuman) {
             count++;
         }
@@ -214,7 +216,7 @@ bool LAN_ParseMapInfo(uiMapListItem_t *item) {
     if (!item) {
         return false;
     }
-    if (!UI_ReadMapInfo(item->path, &info)) {
+    if (!UI_ReadMapInfo(item->path, &info, false)) {
         return false;
     }
 
@@ -721,9 +723,20 @@ static cstring_t LAN_ObserverTag(uint32_t options) {
     return options & WC3_MAP_REFEREES ? "GAMELIST_REFEREES" : options & WC3_MAP_OBSERVERS ? "GAMELIST_OBSERVERS" : NULL;
 }
 
+/* 1.29.2 writes after a LAN game's name how many of its slots are taken, in gold: all but the Open rows, out of the
+ * lobby's rows; under Full Observers or Referees out of LAN_WATCH_SLOTS, the slots beyond the twelve rows taken
+ * ("(13/24)" with the host alone; measured, issue #730). GlobalStrings has no key for it. A running game listed for a
+ * rejoin has no lobby to count. */
+static void LAN_CountText(menuLanGame_t const *game, string_t out, uint32_t size) {
+    uint32_t const total = LAN_ObserverTag(game->options) ? LAN_WATCH_SLOTS : game->slots;
+    out[0] = '\0';
+    if (game->slots && !game->game[0])
+        snprintf(out, size, LAN_TAG_GOLD " (%u/%u)|r", (unsigned)(total - MIN(game->open, total)), (unsigned)total);
+}
+
 static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint32_t index) {
     cstring_t const key = LAN_ObserverTag(game->options);
-    char tag[64] = "", name[sizeof(item->name)];
+    char tag[96] = "", name[sizeof(item->name)];
     PATHSTR path;
     bool path_changed;
 
@@ -741,7 +754,8 @@ static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint3
     path_changed = strcmp(item->path, path) != 0;
     snprintf(item->path, sizeof(item->path), "%s", path);
     /* A running game is only listed to a player who can rejoin it (client/cl_rejoin.c); the row says so. */
-    if (key) snprintf(tag, sizeof(tag), LAN_TAG_GOLD "%s|r", UI_GetString(key));
+    LAN_CountText(game, tag, sizeof(tag));
+    if (key) snprintf(tag + strlen(tag), sizeof(tag) - strlen(tag), LAN_TAG_GOLD "%s|r", UI_GetString(key));
     /* 1.29.2 names a LAN game after its host, GlobalStrings' GAMENAME ("Local Game (hosty)", measured, issue #730); a
      * host that does not say its name (before the LAN reply's "host" key) keeps the game's own. */
     if (game->host[0]) snprintf(name, sizeof(name), UI_GetString("GAMENAME"), game->host);

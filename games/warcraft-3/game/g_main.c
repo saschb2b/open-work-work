@@ -256,10 +256,13 @@ void G_ScoreTransitionShow(edict_t *player) {
 }
 
 /* The replay ends with the score screen just sent (gi.FinishReplay), so what follows is not in it and a replay's own
- * score screen shows OK only, as 1.29.2's did; each player on this machine is then offered Save Replay (#843).
- * TODO: a LAN guest records no replay of its own (#948), so its score screen offers none. */
+ * score screen shows OK only, as 1.29.2's did; it goes to the players on other machines as their LastReplay (#948),
+ * and each player on this machine is offered Save Replay (#843).
+ * TODO: a LAN guest's score screen offers no Save Replay (#948): its panel lists and writes the guest's own replays
+ * folder, which the game on the host cannot see. */
 static void G_OfferScoreReplay(void) {
     if (!gi.FinishReplay()) return;
+    G_SendScoreReplay();
     FOR_LOOP(i, game.max_clients) {
         edict_t *ent = G_GetPlayerEntityByNumber(game.clients[i].ps.number);
         if (!score_transition.awaiting[i] || !game.clients[i].connected || !ent || !gi.ClientIsLocal(ent)) continue;
@@ -2185,9 +2188,9 @@ gameClient_t *G_GetPlayerClientByNumber(uint32_t number) {
 //    return NULL;
 }
 
-/* Map data and JASS name players by the map's own slot numbers (MapInfo_NeutralSlot); the engine numbers them as 1.29
- * does, 24 players and the neutrals at 24-27. Placement owners 24-27 are the neutrals in either layout. Slots 16-23 of
- * a classic map have no player: false. */
+/* Map data names players by the map's own slot numbers (MapInfo_NeutralSlot); the engine and JASS number them as 1.29
+ * does, 24 players and the neutrals at 24-27 (Player in api_player.h). Placement owners 24-27 are the neutrals in
+ * either layout. Slots 16-23 of a classic map have no player: false. */
 bool G_MapSlotPlayer(uint32_t slot, uint32_t *number) {
     return W3_SlotPlayer(slot, MapInfo_NeutralSlot(level.mapinfo), number);
 }
@@ -2749,7 +2752,9 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
     if ((state->flags & EF_RESOURCE_SOURCE) && S_GoldMineIsMine(ent))
         return WC3_MINIMAP_CONTACT_GOLD_MINE;
 
-    if (ui && ui->neutralBuildingMinimapIcon)
+    /* Only Neutral Passive's: probes nbm and nbm2 drew a player's, Neutral Hostile's and the other neutrals' merchants
+     * and taverns as plain squares in 1.29.2; ours gave every nbmmIcon unit the house (BattleShips PRO's Red shops). */
+    if (ui && ui->neutralBuildingMinimapIcon && ent->s.player == PLAYER_NEUTRAL_PASSIVE)
         return WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING;
 
     /* A structure is an ordinary contact too: its snapshot's EF_BUILDING gives the renderer the building size. */

@@ -44,7 +44,12 @@ The missing contract was not a trigger-queue or coroutine failure: Open Work Wor
 
 ## Target orders
 
-`G_IssueUnitTargetOrder()` publishes accepted movement/combat/repair target orders at submission time. The event source preserves the selected target for `GetOrderTarget()`, `GetOrderTargetUnit()`, and `GetOrderTargetDestructable()`. Shift-queued target orders likewise publish once at insertion rather than again when they execute.
+`G_IssueUnitTargetOrder()` publishes accepted target orders at submission time. The event source preserves the selected target for `GetOrderTarget()`, `GetOrderTargetUnit()`, `GetOrderTargetItem()` and `GetOrderTargetDestructable()`. Shift-queued target orders likewise publish once at insertion rather than again when they execute.
+
+For a Smart order on a ground item, both issued-target events (40 and 77) carry the item even if another order
+replaces the Hero's goal before the callbacks run. `GetOrderTargetItem()` checks the event type before using
+the same source and item check as `GetManipulatedItem()`. A pickup also carries an item in the source but has
+no order target. Run `tools/oww.py test wc3-engine 'wc3_order_target_item.*'` to exercise both scopes and pickup.
 
 ## Command-card spell clicks
 
@@ -67,6 +72,16 @@ An arrow's click at a unit issues the arrow's target order (`blackarrow`, `flami
 `poisonarrowstarg`) with that unit as the order target, once the shot is armed, and the same orders from
 `IssueTargetOrder` and `IssueTargetOrderById` fire one arrow; see
 [Arrow target orders](ability-procedures.md#arrow-target-orders) (issue #494). Tests: `wc3_spell.arrow_*`.
+
+## Smart on a ground item
+
+Measured in 1.29.2 on Lost Temple (#997): `IssueTargetOrder(hero, "smart", item)` on a Potion of Healing 512 away
+from a Paladin with an empty inventory returned true. The player's issued-target-order event (40) and the Hero's
+unit event (77) each ran once, with `GetIssuedOrderId()` 851971 (`smart`, not a pickup order), `GetOrderTarget()`
+and `GetOrderTargetItem()` the item and `GetOrderTargetUnit()` null. The Paladin walked to it and picked it up
+1.16 s later with no order event between. The same order on an allied Footman gave the Footman for
+`GetOrderTarget()` and `GetOrderTargetUnit()` and null for `GetOrderTargetItem()`. Open Work Work matches; run
+`tools/oww.py test wc3-engine 'wc3_smart_item_walk.*'` for the walk and the pickup.
 
 ## Known limitations
 
