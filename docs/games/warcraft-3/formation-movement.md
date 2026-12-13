@@ -47,8 +47,10 @@ unit's distance from its start 1 to 5 seconds after the order (December 2026):
 
 - Script group orders (`GroupPointOrder`, [group spread](group-order-spread.md)) always keep formation; the player's
   preference applies to the orders a player gives.
-- Formation applies to move orders here, not to attack-move, whose units walk at their own speed.
-- `FORMATION_TOOLTIP_UBER` says melee units go in front and ranged ones behind. The slots here do not sort by range.
+- Formation applies to move orders here, not to attack-move, whose units walk at their own speed
+  ([#792](https://github.com/saschb2b/open-work-work/issues/792)).
+- `FORMATION_TOOLTIP_UBER` says melee units go in front and ranged ones behind. The slots here do not sort by range
+  ([#793](https://github.com/saschb2b/open-work-work/issues/793)).
 - Whether 1.29.2 keeps the preference between games (an unwritten registry value `formations` exists in the
   executable) is not measured.
 
