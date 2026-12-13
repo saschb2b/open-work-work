@@ -1689,8 +1689,7 @@ static bool attack_swing_again(edict_t *ent) {
 
 /* Weapon cooldown advances independently of the owning think callback; recovery remains move-local. */
 static bool attack_cooldown_elapsed(edict_t *ent) {
-    float const step = FRAMETIME / 1000.0f;
-    ent->wait = MAX(0.0f, ent->wait - step);
+    ent->wait = unit_waittick(ent->wait); /* whole ticks of its value (#923) */
     return !attack_is_cooling_down(ent) && ent->wait <= 0.0f;
 }
 

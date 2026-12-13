@@ -95,15 +95,18 @@ void unit_setmove(edict_t *self, umove_t *move) {
     if (was_standing != (move->think == ai_stand)) G_InvalidateUnitCommands(self);
 }
 
+/* A wait in seconds one tick on: 0 once it runs out within the tick. Fix (#923): compared in whole milliseconds. The
+ * float countdown drifted, so a 0.3 s damage point still had 0.0000000075 s left after its third tick and landed on
+ * the fourth, and a 0.6 s recovery took seven ticks: a missile weapon of 1.0 s cooldown shot every 1.1 s. */
+float unit_waittick(float wait) {
+    return lroundf(wait * 1000.0f) > FRAMETIME ? wait - FRAMETIME / 1000.0f : 0.0f;
+}
+
 void unit_runwait(edict_t *self, void (*callback)(edict_t * )) {
     if (self->wait <= 0)
         return;
-    if (self->wait > FRAMETIME / 1000.f) {
-        self->wait -= FRAMETIME / 1000.f;
-    } else {
-        self->wait = 0;
+    if ((self->wait = unit_waittick(self->wait)) <= 0)
         callback(self);
-    }
 }
 
 void ai_idle(edict_t *self) {
