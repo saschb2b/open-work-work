@@ -111,8 +111,24 @@ held into detail and puts the line before it (a requirement list) or after it (a
 reason), and the formatter keeps an ubertip that marks its own detail. Tests:
 `games/warcraft-3/game/tests/t_tooltip_detail.c`, `tests/test_net_tooltip_detail.c`.
 
-Not yet as in 1.29.2: the short form shows in the same box as the long one where 1.29.2 draws it beside the hovered
-button ([#778](https://github.com/saschb2b/open-work-work/issues/778)).
+### Where the short form goes
+
+With the option off, 1.29.2 draws the short form in a box of its own, as wide as its text: the box's bottom-left
+sits on the hovered button's top-right, and at the screen's edge it moves left (or down) only as far as it must to
+stay on the screen. Measured at 800x600 (issue [#778](https://github.com/saschb2b/open-work-work/issues/778)):
+
+| Hovered | Button | Box |
+|---|---|---|
+| Train Footman | 618..656 x 462..500 | 658..738 x 438..465 |
+| Ankh of Reincarnation (inventory) | 554..589 x 485..520 | 589..727 x 441..485 |
+| Set Rally Point (card's right column) | 750..788 x 513..550 | 718..798 x 493..509, moved left |
+| Idle workers, info-panel attack icon | | the same rule |
+
+With the option on, every tooltip fills the bottom of the fixed box above the command card, as before.
+`SCR_LayoutUpdateFrame` keeps the hovered frame's rect beside its text, and `CL_BriefTooltipRect` (`client/cl_scrn.c`)
+puts the box there, wrapped at the authored box's width. The gamepad radial has no hovered frame and keeps the fixed
+box. The client needs no wire change, because the box's place depends only on the player's own setting. Test:
+`tests/test_net_brief_tooltip.c`.
 
 ### Unmet requirements
 
