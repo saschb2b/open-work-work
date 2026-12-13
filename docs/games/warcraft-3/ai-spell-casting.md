@@ -258,8 +258,11 @@ enter "stand ready" at release (`throw_missile`) and always had it. Test: `t_ai_
 
 After the cast, `tools/parity/probes/ai-cast-wind-walk-after.j` (one Footman, the Blademaster held at 30%, recorded
 twice): 1.29.2's Blademaster lands one more hit in that second and then, for the 33 s left, has no order, keeps the
-Wind Walk buff, stands where he was, hits nothing and casts nothing. The engine's takes his attack up again, breaks
-the Wind Walk and casts it again each 5 s cooldown ([#875](https://github.com/saschb2b/open-work-work/issues/875)).
+Wind Walk buff, stands where he was, hits nothing and casts nothing. The engine's took his attack up again, broke
+the Wind Walk and cast it again each 5 s cooldown, until the cast ended his attack and Wind Walk held his acquisition
+([invisibility](invisibility.md#wind-walk-lifecycle), #875). `tools/parity/probes/wind-walk-acquire.j` found the
+same of a player's Blademaster: no order after a Wind Walk cast mid-attack, and no attack on a creep Footman that came
+150 from him while it lasted.
 The same probe has the engine's Blademaster missing a hit every sixth second, his swing waiting for its animation
 ([#874](https://github.com/saschb2b/open-work-work/issues/874)); and 1.29.2 publishes each AI cast as an issued
 order first (`order windwalk`), the engine does not ([#872](https://github.com/saschb2b/open-work-work/issues/872)).
@@ -385,9 +388,9 @@ Known rough edges of the supporting class:
   although that is Holy Light's `Rng`; the engine's range check would.
 - Dispel Magic's area also strips the buffs of the caster's own units beside its target, and Anti-magic Shell
   dispels its bearer's own positive buffs before it shields; neither is weighed.
-- Wind Walk is cast at low life, and the restored attack then breaks the invisibility with its bonus damage; 1.29.2's
-  creep Blademaster stands invisible instead ([#875](https://github.com/saschb2b/open-work-work/issues/875)). The
-  computer's retreat (`g_bot.c`) decides whether the hero then flees.
+- After a Wind Walk the caster stands invisible, as 1.29.2's creep Blademaster did
+  ([invisibility](invisibility.md#wind-walk-lifecycle)); the computer's retreat (`g_bot.c`) decides whether the hero
+  then flees.
 - Holy Light's and Death Coil's hostile use is tried only on the attack target, after no friend needs healing.
 - A summon's "out" check reads `owner`, which a recycled caster slot could match; the Phoenix's own replacement uses
   `phoenix_owner_spawn_time` for that.

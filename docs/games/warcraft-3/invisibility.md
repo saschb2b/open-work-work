@@ -43,6 +43,15 @@ Gameplay-invisible friendly units continue to reveal fog for their owner and sha
 
 `CAbilityWindWalk` declares cooldown-on-status-removal and active-status event dispatch in its registry row. The shared spell processor reads the cooldown policy without checking Wind Walk rawcodes; cooldown begins when `BOwk` ends. Generic status policy events are sent only to abilities that opt into them, and the Wind Walk procedure verifies that the event's status is `BOwk`. This matters because `heroabilitystatus_t.data` may instead hold an ability-specific numeric payload, such as Anti-Magic Shell absorption. The Wind Walk procedure owns movement collision policy, attack damage/break behavior, spell-commit breaks, and cleanup.
 
+The cast ends the caster's attack, and while `BOwk` is active the caster acquires no enemy by itself
+(`A_NO_SELF_ACQUIRE`, asked by `ai_stand` and a creep's `creep_guard_reacquire`; an enemy that sees him may still
+acquire him, so not `A_NO_ACQUIRE`). Measured in 1.29.2 with `tools/parity/probes/wind-walk-acquire.j` and
+`ai-cast-wind-walk-after.j` (#875): a player's Blademaster ordered to cast it in the middle of an attack had no order
+afterwards and hit nothing for the 16 s left; one that cast it idle left a creep Footman that appeared 150 from him
+alone for 18 s; a creep Blademaster that cast it mid-fight stood invisible for the 33 s left. The engine used to take
+the attack up again (an AI cast resumes the order it interrupts) or acquire at once, and break the Wind Walk at the
+first hit. Whether he hits back at an enemy that sees him is not measured. Test: `t_wind_walk_hold.c`.
+
 While `BOwk` is active, both steering and final movement commits ignore dynamic unit collision but retain static terrain/building pathing. `S_StatusIsUndispellable()` treats `BOwk` as non-dispellable. The breaking attack reads Data C from the rawcode saved in `BOwk.data`, rather than assuming `AOwk`. Wind Walk and temporary Invisibility share `RF_HIDDEN`; removing either effect preserves the flag while the other remains active.
 
 ## Item invisibility data flow
@@ -141,6 +150,7 @@ Focused automated coverage lives in:
 
 - `games/warcraft-3/game/tests/t_spell.c`: authored Wind Walk duration/cooldown, `AOwk`/`ANwk` procedure coverage, undispellable `BOwk`, applying-rawcode save/load, overlapping Wind Walk/temporary-invisibility expiry, and Ghost aura exclusion through the shared gameplay-invisibility contract.
 - `games/warcraft-3/game/tests/t_collision.c`: Wind Walk movement through a live unit while retaining the normal movement order path.
+- `games/warcraft-3/game/tests/t_wind_walk_hold.c`: the cast ends an attack (ordered, and a creep's own cast, once), and an idle Blademaster under it acquires no enemy until it ends.
 - `games/warcraft-3/game/tests/t_items.c`: non-stock `AIvi` Dur/HeroDur/BuffID, selection/control while active, timed expiry/recast and break cleanup, invalid dead-carrier use, and rejection without visibility changes when the status table is full.
 - `games/warcraft-3/game/tests/t_spell.c`: non-stock `Aivs` BuffID, temporary-invisibility break/expiry ownership, and Wind Walk overlap in both expiry orders.
 - `games/warcraft-3/game/tests/t_shadowmeld.c`: owner ghost alpha for timed invisibility.

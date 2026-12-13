@@ -279,8 +279,9 @@ void ai_stand(edict_t *self) {
 
     /* A_NO_ACQUIRE applies both to this unit as an acquisition candidate and
      * to its own voluntary acquisition. Explicit Hide must hold fire after the
-     * stop order leaves the unit in its ordinary idle stand behavior. */
-    if (S_UnitAbilityEvent(self, A_NO_ACQUIRE))
+     * stop order leaves the unit in its ordinary idle stand behavior.
+     * A_NO_SELF_ACQUIRE only to the latter (Wind Walk, #875). */
+    if (S_UnitAbilityEvent(self, A_NO_ACQUIRE) || S_UnitAbilityEvent(self, A_NO_SELF_ACQUIRE))
         return;
 
     /* Autocast gets the first acquisition opportunity. Its ability owns target
@@ -628,8 +629,10 @@ static bool creep_guard_reacquire(edict_t *unit) {
     float const radius = creep_guard_misc("CreepCallForHelp", 600.0f);
     float dist, best_dist = FLT_MAX;
     edict_t *best;
+    /* A creep under Wind Walk (A_NO_SELF_ACQUIRE) took the attack up again here as its cast ended it; 1.29.2's stood
+     * invisible beside the Footman it had fought (#875). Whether it hits back at an enemy that sees it is unmeasured. */
     if ((unit->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(unit) || !unit_has_attack(unit) ||
-        S_UnitAbilityEvent(unit, A_NO_ACQUIRE)) return false;
+        S_UnitAbilityEvent(unit, A_NO_ACQUIRE) || S_UnitAbilityEvent(unit, A_NO_SELF_ACQUIRE)) return false;
     best = G_FindNearestEnemy(unit, G_AcquisitionRange(unit));
     FOR_LOOP(i, best || S_UnitAbilityEvent(unit, A_NO_RETALIATE) ? 0 : globals.num_edicts) {
         if (!creep_guard_is_assailant(unit, g_edicts + i, radius)) continue;
