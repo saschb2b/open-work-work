@@ -1,6 +1,7 @@
 #ifndef jparser_h
 #define jparser_h
 
+#include "jass_api.h"
 #include "jlex.h"
 
 #define JASS_DELIMITERS ",;()[]+-/*=<>!" // single-character JASS tokens; jlex pairs ==, <=, >=, !=
@@ -60,5 +61,8 @@ extern jassParseError_t jass_parse_error;
 
 token_t *JASS_ParseTokens(wordExtractor_t *p);
 void JASS_FreeTokens(token_t *tokens);
+bool jass_checknames(jass_t *vm, token_t const *program, jassCheckError_t *error);
+bool jass_hasglobal(jass_t *vm, cstring_t name);
+bool jass_hasnative(jass_t *vm, cstring_t name);
 
 #endif

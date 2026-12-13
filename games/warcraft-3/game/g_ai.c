@@ -172,10 +172,6 @@ static bool unit_has_attack(edict_t const *self) {
             (S_UnitAttackSlotEnabled(self, 1) && self->unit_state->attack2.cooldown > 0.0f && (self->unit_state->attack2.damageBase > 0 || self->unit_state->attack2.numberOfDice > 0)));
 }
 
-/* Throttle target re-acquisition: units scan only a few times per second,
- * staggered by entity index, instead of every sim tick. */
-#define AI_ACQUIRE_INTERVAL 300 /* ms */
-
 bool G_ShouldAcquireThisFrame(edict_t const *self) {
     if (S_SpellIsChanneling((edict_t *)self)) return false;
     uint32_t const stagger = (uint32_t)(self - g_edicts) % AI_ACQUIRE_INTERVAL;

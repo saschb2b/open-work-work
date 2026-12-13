@@ -12,6 +12,10 @@ the record pools, the registries and every `static` cache outlive a test. `reset
 `games/warcraft-3/game/tests/t_utils.c` runs before each test and returns that state to the fixture's starting point;
 `reset_entities` and `setup_test_world` do the same inside a test.
 
+The build compiles the files in `games/warcraft-3/game/tests/` together as one translation unit. Give even
+`static` helpers names specific to their test, such as `CaptureDialogChoices`. Two files that both define
+`capture` will fail to compile when their branches meet on `dev`.
+
 test-core (`build/bin/test_openwarcraft3`) links the client files against `test_client_stubs.c`. Its before-each hook,
 `test_client_reset` in `games/warcraft-3/tests/test_client_reset.c`, clears what `CL_ClearState` clears in the game
 (windows, minimap pings, layout layers and resources, frame history, the map transfer, control groups) and then calls
@@ -91,6 +95,19 @@ State that outlived a test and broke another, and where it is reset now:
 | `cl.selection`, read as the "unchanged" value before `test_client_stubs_init()` zeroed it | `net.set_selection_rejects_*` compared against a stale count | the tests set a selection after the reset and assert what the message leaves |
 | Maps saved into the editor's home folder (test-play's `Maps\Test\TFT.w3x`), listed once a test mounted that folder with `FS_AddUserMapsDirectory` | File > Open listed two maps for `tft.w3x` in `editor.saves_an_unchanged_map_byte_for_byte` (issue #454) | `TE_Fresh` in `test_editor.c`, before each test of `test_commands`: an empty `editor-home` |
 | `ed_recent.c`'s `seta ed_recent_N` lines, queued by a test that calls `ex.Init` and `Ed_SaveAs` without the host's loop | they ran in the next test's first frame, over the recent maps `editor.recent_maps_*` had cleared | `TE_Fresh`: `Cbuf_Clear` |
+
+**JASS fixture declarations.** `run_test_jass`, `run_test_jass_error` and `run_test_jass_reforged` check map names
+before evaluating global initializers or calling `main`. A message such as
+`war3map.j:2 UNDECLARED_IDENTIFIER EVENT_NOT_DECLARED_ANYWHERE` points into the test's script, including code
+that never runs. Check spelling and declaration order first. Add missing Warcraft declarations to
+`games/warcraft-3/tests/resources-src/Scripts/common.j` using the matching values from `common.j`. A missing
+event constant used to pass null to the registration and make a negative assertion pass for the wrong reason.
+
+`JASS_MODE_CHECK_NAMES` reuses the editor's identifier checks with the globals and functions in the fixture VM,
+including the optional Reforged additions. Direct calls can also name a native registered by the host, as in
+`VM_EvalCall`. A `function Name` reference needs a script declaration. Runtime argument checks still run in the VM.
+Ordinary map loading keeps its existing mode. Run `python3 tools/oww.py test wc3-engine 'wc3_jass_identifiers.*'`
+to check the harness.
 
 ## Commands and editor tests
 

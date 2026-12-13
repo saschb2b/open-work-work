@@ -516,6 +516,7 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
             hud.upper.UpperButtonBarChatButton,
         };
         bool const single = G_IsSinglePlayer(), observer = client->ps.stats[PLAYERSTATE_OBSERVER];
+        bool const blocked = client->modal_flags & WC3_MODAL_DIALOG;
         /* 1.29.2 greys Quests while the log is empty and Allies when no other human plays (an empty OnClick
          * writes the FDF's DisabledText), both always for an observer (observers.md), and alone F12 opens the
          * message log, so it reads KEY_LOG, not KEY_CHAT. */
@@ -529,10 +530,13 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
             { single ? "UPPER_BUTTON_LOG_TIP" : "UPPER_BUTTON_CHAT_TIP", single ? "UPPER_BUTTON_LOG_UBER" : "UPPER_BUTTON_CHAT_UBER" },
         };
         FOR_LOOP(i, 4) {
-            UI_SetOnClick(buttons[i], "%s", live[i] ? hud.upper_cmds[i] : "");
+            UI_SetOnClick(buttons[i], "%s", !blocked && live[i] ? hud.upper_cmds[i] : "");
             buttons[i]->Tip = UI_OptionalGlobalString(tips[i][0]);
             buttons[i]->Ubertip = UI_OptionalGlobalString(tips[i][1]);
         }
+        /* F12 shares the Chat frame. Its disabled label needs the plain Log key in single player (#537). */
+        buttonText_t *disabled = &buttons[3]->Button.DisabledText;
+        strlcpy(disabled->text, single ? "LOG" : "CHAT", sizeof(disabled->text));
         FOR_LOOP(i, 2) {
             buttonText_t *text = i ? &buttons[3]->Button.HighlightText : &buttons[3]->Button.NormalText;
             strlcpy(text->text, single ? "KEY_LOG" : "KEY_CHAT", sizeof(text->text));

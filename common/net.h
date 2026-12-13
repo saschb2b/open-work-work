@@ -12,7 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 60 // v60: UI_WINDOW_ESCAPE_BACK, a window whose Escape the client sends to the game as
+#define BZ_PROTOCOL_VERSION 61 // v61: UILABEL_ICONS enables inline images. A v60 client consumes literal map text
+                               // as image tags even on unmarked labels (#534).
+                               // v60: UI_WINDOW_ESCAPE_BACK, a window whose Escape the client sends to the game as
                                // UI_WINDOW_ESCAPE_COMMAND (issue #966); a v59 client closes it;
                                // v59: uiTextArea_t.lineheight, a TEXTAREA's TextAreaLineHeight + TextAreaLineGap, fills
                                // the padding after its font (issue #965); a v58 client spaces those lines by the
