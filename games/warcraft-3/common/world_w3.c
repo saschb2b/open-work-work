@@ -801,7 +801,7 @@ static void W3_TestPutStr(w3TestBlob_t *b, cstring_t text) { W3_TestPut(b, text,
 static void W3_TestInfoBlob(w3TestBlob_t *b, uint32_t format, uint32_t const *players, uint32_t count) {
     static float const camera[8] = { -2816, -3328, 2816, 2816, -2816, 2816, 2816, -3328 };
     b->size = 0;
-    W3_PUT(b, format, 11681, 6117);
+    W3_PUT(b, format, 11681, format >= 28 ? 6117 : 6052); /* a classic format is a map saved before 1.29's editor */
     if (format >= 28) W3_PUT(b, 2, 0, 4, 23745);
     FOR_LOOP(i, 4) W3_TestPutStr(b, "TRIGSTR_001");
     W3_TestPut(b, camera, sizeof(camera));
