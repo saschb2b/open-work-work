@@ -1,10 +1,12 @@
 /* test_net_subgroup_order.c — Ctrl adds "subgroup" to a command button's order, after Shift's "queue", only while the
  * player has Subgroup order modifier key on (cl_subgroup_order), as 1.29.2's Ctrl narrows an order to the Tab subgroup
  * (docs/games/warcraft-3/selection-rules.md#subgroup-orders). */
+#include <SDL2/SDL.h>
 #include "test.h"
 #include "../client/client.h"
 #include "../client/ui_layout.h"
 
+void CL_ParseLayout(sizeBuf_t *msg);
 void test_client_stubs_init(void);
 void test_client_stubs_set_cvar(cstring_t name, cstring_t value);
 
