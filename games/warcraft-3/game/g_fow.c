@@ -1266,6 +1266,34 @@ static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t vie
     if (g_fow_perf_enabled) g_fow_perf_active_type = UINT32_MAX;
 }
 
+static void G_FowRefreshBlockers(void) {
+    if (!G_FowBlockersChanged()) return;
+    if (++g_fow_blocker_generation == 0) g_fow_blocker_generation = 1;
+    G_FowRebuildBlockers();
+}
+
+static uint32_t G_FowTerrainViewers(void) {
+    /* A computer or even an absent slot can receive sight (#1143, terrain-viewers.j).
+     * The four neutral owners do not get ordinary terrain sight. */
+    uint32_t viewers = (1u << MAP_WIDE_PLAYER_SLOTS) - 1u;
+    FOR_LOOP(player, MAX_PLAYERS)
+        if (level.fow.players[player].client_connected) viewers |= 1u << player;
+    return viewers;
+}
+
+/* CreateUnit gives sight before returning to JASS. Do not advance the rest of the
+ * fog grid here: movement and removal take effect on the next regular pass (#1136). */
+void G_FowRevealCreatedUnit(edict_t *unit) {
+    if (!G_FowReady() || !G_FowEntityCanRevealToOwner(unit) ||
+        (unit->svflags & SVF_NOCLIENT) || M_IsDead(unit)) return;
+    uint32_t viewers = G_FowTerrainViewers();
+    FOR_LOOP(viewer, MAX_PLAYERS)
+        if (!G_FowPlayersShareVision(viewer, unit->s.player)) viewers &= ~(1u << viewer);
+    if (!viewers) return;
+    G_FowRefreshBlockers();
+    G_FowRevealForViewers(unit, G_FowEntitySightRadius(unit, G_IsNight()), viewers);
+}
+
 /* --- Fog modifiers ------------------------------------------------------- *
  * Direct state writes and started modifiers use the same three-state cell
  * contract. Modifiers are applied after unit sight so their state persists. */
@@ -1781,9 +1809,7 @@ void G_FowUpdate(void) {
     uint32_t shared_viewers[MAX_PLAYERS] = { 0 };
     uint8_t *saved_dirty[MAX_PLAYERS] = { 0 };
     edict_t const *far_sights[FOW_MAX_FAR_SIGHT_THINKERS];
-    /* A computer or even an absent slot can receive sight (#1143, terrain-viewers.j).
-     * The four neutral owners do not get ordinary terrain sight. */
-    uint32_t viewers = (1u << MAP_WIDE_PLAYER_SLOTS) - 1u, num_far_sights = 0;
+    uint32_t num_far_sights = 0;
     bool far_sight_overflow;
 
     g_fow_perf_enabled = gi.CvarString && atoi(gi.CvarString("wc3_perf_log", "0"));
@@ -1797,8 +1823,7 @@ void G_FowUpdate(void) {
     if (!G_FowReady()) return;
     double const perf_update_start = g_fow_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
 
-    FOR_LOOP(player, MAX_PLAYERS)
-        if (level.fow.players[player].client_connected) viewers |= 1u << player;
+    uint32_t const viewers = G_FowTerrainViewers();
 #ifdef WC3_FOW_PACKED_MASK
     g_fow_fast = atoi(gi.CvarString("wc3_fow_fast", "0"));
 #endif
@@ -1814,10 +1839,7 @@ void G_FowUpdate(void) {
 #ifdef BZ_TESTS
     double test_phase_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
 #endif
-    if (G_FowBlockersChanged()) {
-        if (++g_fow_blocker_generation == 0) g_fow_blocker_generation = 1;
-        G_FowRebuildBlockers();
-    }
+    G_FowRefreshBlockers();
 #ifdef BZ_TESTS
     if (g_fow_test_perf_enabled) {
         g_fow_test_perf_blockers_ms += gi.MonotonicMilliseconds() - test_phase_start;
