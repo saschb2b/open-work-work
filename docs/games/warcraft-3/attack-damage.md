@@ -263,6 +263,7 @@ that lands at the miss factor ([Missed area attacks](#missed-area-attacks)).
 | The word, `MISS "miss"` | Data: `UI\FrameDef\GlobalStrings.fdf`, read with `UI_GetString("MISS")`, so a localized install shows its own word |
 | The color, `MissTextColor=255,255,0,0` (alpha, red, green, blue: opaque red) | Data: `UI\MiscData.txt`, "missile 'miss' text tag data" |
 | The lifetime and the fade, `MissTextLifetime=3`, `MissTextFadeStart=1` (seconds) | Data: `UI\MiscData.txt` |
+| The rise, `MissTextVelocity=0,0.03,100` | Data: `UI\MiscData.txt`; [its unit](#combat-text-velocity) is measured |
 | The text is over the unit that attacked, not over the unit it missed | Established behavior, not data: Warsmash's `CUnitAttack.runPreDamageListeners` spawns the tag on the attacker |
 | Every player who sees the attacker sees the text, its owner or not | Established behavior, not data |
 | An area weapon that lands at the damage factor shows it too | Established behavior: Blizzard's [combat guide](https://classic.battle.net/war3/basics/combat.shtml) says splash units that get a "Miss!" deal 1/2 damage |
@@ -276,15 +277,39 @@ Open Work Work's own choices, not retail evidence:
 
 - "Sees the attacker" is `G_FowPlayerCanSeeEntity` when the hit resolves, for each connected player; the text is
   sent to those players only, so a player in the fog is not told where the unit stands. Observers see every one.
-- The rise is the gold text's 60 pixels a second and the size its 0.024 UI units: `MissTextVelocity=0,0.03,100` is
-  the same triple as `GoldTextVelocity`, which the shared writer does not read either, and the data has no
-  `MissTextHeight`.
+- The size is the gold text's 0.024 UI units: the data has no `MissTextHeight`.
 - The text stays where the attacker stood, like the gold text; it does not follow the unit.
 
 `wc3_miss_text.*` (`games/warcraft-3/game/tests/t_miss_text.c`) captures the network writes around the real resolver,
 with a Misc table and a `MISS` string of its own and then the stock block: each of the five sources and the artillery
 case send one message to each of two players at the attacker's place; a landed hit, a table without the keys, a player
 who cannot see the attacker under fog and a disconnected player get none.
+
+### Combat text velocity
+
+Every floating text of `UI\MiscData.txt` (`Miss`, `CriticalStrike`, `ShadowStrike`, `ManaBurn`, `Gold`, `Lumber`,
+`Bounty`) rises at its own `<name>TextVelocity`, read by `G_MiscFloatingText` (`hud/hud_resource_text.c`) and sent in
+`TE_FLOATING_TEXT` as it stands. A combat text without the key shows nothing, as one without its color does.
+
+| Measured in 1.29.2 (1600x900 window, 30 frames a second) | Key | Rise |
+|---|---|---|
+| A Blademaster's critical strike, `90!` in red over the target | `CriticalStrikeTextVelocity=0,0.04,100` | 35 px/s |
+| A JASS text tag, `SetTextTagVelocity(t, 0, 0.04)` | | 35 px/s |
+| A bounty's `+10` in gold | `BountyTextVelocity=0,0.03,100` | 26 px/s |
+
+So x and y are the share of the viewport's height crossed per second (0.04 × 900 = 36; the game clock under Wine ran
+about 2.5% behind the wall clock, from the 2-second JASS timer's spacing). The client multiplies by the canvas height
+(`UI_BASE_HEIGHT`, `client/cl_tent.c`). The third value is 100 in every key and was not measured. The horizontal unit
+is taken to be the same as the vertical one; every stock key has x = 0.
+
+A Mountain King's Bash (`AHbh` with the chance at 100%: 25 bonus damage and a stun on every hit) showed **no** text in
+the same run, although the data has `BashTextColor=255,0,0,255` (opaque blue) and the other `BashText*` keys: Bash
+sends none. The probe was a script spliced into Echo Isles (`tools/maptool -objects ... -obj AHbh.Hbh1:1=100
+-obj AOcr.Ocr1:1=100`), the targets healed every 0.2 seconds, captured with `ffmpeg -f x11grab` from Xvfb.
+
+`wc3_combat_text.*` (`games/warcraft-3/game/tests/t_combat_text.c`) captures the writes: a table's own critical strike
+velocity, both components; retail's critical strike (0.04) and miss (0.03); no text without the key; the gold text's
+key and its 0.03 fallback; and a certain bash that lands its bonus with no text.
 
 ## Gameplay Constants
 
@@ -620,8 +645,6 @@ The current implementation intentionally does not invent the larger Warsmash com
 
 - attacker pre-damage listeners (critical strike, bash, Wind Walk, attack replacement/orbs);
 - a miss roll for Attack Ground, which has no aimed unit ([Missed area attacks](#missed-area-attacks));
-- the other text tags of `UI\MiscData.txt` (`CriticalStrike`, `ShadowStrike`, `ManaBurn`, `Bash`): only `Miss`,
-  `Gold`, `Lumber` and `Bounty` are shown;
 - target damage-taken and final-damage listeners;
 - generic distinction between attack type and damage type / numeric-armor bypass for abilities (script damage has it; see above);
 - `MSPLASH` and `MBOUNCE` damage behavior; `ARTILLERY` has projectile/min-range/three-band splash, damage-point target snapshotting, and Attack Ground gameplay, and `MLINE`/`ALINE` their band behind the target ([Line weapons](#line-weapons)), whose geometry is not measured against retail;
