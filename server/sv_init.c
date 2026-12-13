@@ -58,18 +58,21 @@ static bool SV_NotifyCheckpoint(gameCheckpointPhase_t phase, cstring_t name) {
     return !ge->Checkpoint || ge->Checkpoint(phase, name);
 }
 
-void SV_SaveNamed(cstring_t requested_name) {
+/* A multiplayer game's save goes to the multiplayer saves' folder and is the game alone: the local control groups and
+ * the campaign zone storage a single-player save keeps beside it belong to one player's machine. */
+void SV_SaveNamed(cstring_t requested_name, bool multiplayer) {
     PATHSTR path, name;
 
     if (sv.state != ss_game || !requested_name || strlcpy(name, requested_name, sizeof(name)) >= sizeof(name) ||
         !SV_SavePath(name, path)) return;
-    if (!ge || !ge->SaveGame ||
+    if (multiplayer) FS_MultiplayerSavePath(name, path, sizeof(path));
+    if (!path[0] || !ge || !ge->SaveGame ||
         !SV_NotifyCheckpoint(GAME_CHECKPOINT_BEFORE_SAVE, name) ||
         !ge->SaveGame(path))
         fprintf(stderr, "save: failed to write %s\n", path);
     else {
-        Com_CommitLocalCheckpoint(name);
-        if (!FS_BindScriptSaveScope(name))
+        if (!multiplayer) Com_CommitLocalCheckpoint(name);
+        if (!multiplayer && !FS_BindScriptSaveScope(name))
             fprintf(stderr, "save: saved game but could not bind campaign zone storage\n");
         SV_NotifyCheckpoint(GAME_CHECKPOINT_SAVE_COMMITTED, name);
     }
@@ -77,7 +80,7 @@ void SV_SaveNamed(cstring_t requested_name) {
 
 static void SV_SaveGame_f(void) {
     if (Cmd_Argc() != 2) { fprintf(stderr, "usage: save <name>\n"); return; }
-    SV_SaveNamed(Cmd_Argv(1));
+    SV_SaveNamed(Cmd_Argv(1), false);
 }
 
 #ifdef BZ_TESTS
@@ -157,6 +160,37 @@ TEST(server_session, named_save_vetoes_or_commits_without_presentation) {
     T_ASSERT(FS_DeleteSave(name));
 
     Cvar_Set("dedicated", dedicated ? "1" : "0");
+    ge = old_game;
+    sv.state = old_state;
+}
+
+/* A multiplayer game's save lands in the multiplayer saves' folder, which the single-player list never shows. */
+static void SV_TestCountSave(cstring_t name, void *context) { *(uint32_t *)context += !strcmp(name, "mp-folder-save"); }
+static bool SV_TestFileExists(cstring_t path) {
+    FILE *file = fopen(path, "rb");
+    return file && fclose(file) == 0;
+}
+TEST(server_session, multiplayer_save_writes_its_own_folder) {
+    struct game_export api = { .SaveGame = SV_TestNamedSaveWrite, .Checkpoint = SV_TestNamedSaveCheckpoint };
+    struct game_export *old_game = ge;
+    serverState_t const old_state = sv.state;
+    PATHSTR single, multi;
+    uint32_t in_single = 0, in_multi = 0;
+    ge = &api;
+    sv.state = ss_game;
+    sv_named_save_veto = sv_named_save_fail = false;
+    sv_named_save_steps[0] = '\0';
+    SV_RequestSession(SESSION_SAVE_MULTIPLAYER, "mp-folder-save");
+    T_STREQ(sv_named_save_steps, "BWA");
+    FS_SavePath("mp-folder-save", single, sizeof(single));
+    FS_MultiplayerSavePath("mp-folder-save", multi, sizeof(multi));
+    T_ASSERT(strstr(multi, "/multiplayer/mp-folder-save.sav") != NULL);
+    T_ASSERT(SV_TestFileExists(multi) && !SV_TestFileExists(single));
+    FS_VisitSaveNames(SV_TestCountSave, &in_single);
+    FS_VisitMultiplayerSaveNames(SV_TestCountSave, &in_multi);
+    T_EQ(in_single, 0u);
+    T_EQ(in_multi, 1u);
+    T_ASSERT(remove(multi) == 0);
     ge = old_game;
     sv.state = old_state;
 }
