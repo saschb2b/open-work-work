@@ -55,10 +55,11 @@ on each case for 5 s with 3 s of quiet between, music and the unit, movement, co
 | A Wisp's Renew (`Aren`) on a Moon Well at 20% | `WispRenewLoop` while it works | the worker sounds it (#756) |
 | An Acolyte's Restore (`Arst`) on a Ziggurat at 20% | `AcolyteRestoreLoop` while it works | the worker sounds it (#756) |
 | A Fountain of Health (`nfoh`, `ANrl`) created in view | nothing | nothing |
-| A Haunted Gold Mine (`ugol`, `Abgm`) created in view | nothing | nothing |
+| A Haunted Gold Mine (`ugol`, `Abgm`) created in view, nobody mining it | nothing | nothing |
 
-So `FountainOfLifeLoop` and `MineDomeLoop`, though their abilities name them, play nowhere that a created fountain or
-mine shows. Each loop's onset was matched to the probe's log through the video, which shares the audio's clock.
+So a created fountain plays its `FountainOfLifeLoop` nowhere, and a mine that nobody works keeps its `MineDomeLoop`
+quiet (a second probe found it playing while an Acolyte mines; #756). Each loop's onset was matched to the probe's
+log through the video, which shares the audio's clock.
 Tests: `t_repair_loop_sound.c` (`wc3_repair_loop_sound.*`: Renew sounds while working and stops when the building is
 whole or on Stop; Human repair, whose rows name no loop, sounds none) and `t_drain_loop_sound.c`
 (`wc3_drain_loop_sound.*`).
