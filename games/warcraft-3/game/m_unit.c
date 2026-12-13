@@ -2293,7 +2293,9 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
             break;
         }
     }
-    if (!other_targetart_owner) G_DestroyStatusEffectTarget(status->code, ent);
+    /* A replacement is the same buff again (Earthquake reapplies BOeq every second): its art keeps playing for the
+     * new instance instead of dying and being born anew each time. */
+    if (!other_targetart_owner && reason != STATUS_REMOVE_REPLACED) G_DestroyStatusEffectTarget(status->code, ent);
     memset(status, 0, sizeof(*status));
     unit_status_track_timed_slot(ent, status);
     status_removal_stack = guard.previous;

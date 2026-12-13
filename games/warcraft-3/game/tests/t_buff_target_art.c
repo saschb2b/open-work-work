@@ -70,9 +70,13 @@ TEST(wc3_buff_art, plain_buff_shows_its_target_art_at_its_attachment_until_expir
         T_ASSERT(art->s.flags & EF_NAMED_ATTACHMENT);
         T_EQ(art->s.name, G_NameConfigstring("Chest"));
     }
-    /* A refresh keeps the one model. */
+    /* Applying it again (Earthquake does every second) keeps the same model playing instead of a new birth. */
     T_ASSERT(unit_addtimedstatus(fix.unit, "BOeq", 1, 5.0f));
-    T_EQ(buff_art_count(fix.unit, TA_BOEQ, NULL), 1u);
+    {
+        edict_t *again = NULL;
+        T_EQ(buff_art_count(fix.unit, TA_BOEQ, &again), 1u);
+        T_ASSERT(again == art);
+    }
     level.time += 5001; unit_updatestatuses(fix.unit);
     T_NULL(unit_findstatus(fix.unit, TA_BOEQ));
     T_EQ(buff_art_count(fix.unit, TA_BOEQ, NULL), 0u);
