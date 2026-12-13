@@ -586,10 +586,17 @@ static void LAN_UpdateGameSpeed(void) {
     LAN_SetTextIfPresent(lan.game_speed_value, "%s", LAN_GameSpeedText());
 }
 
+/* Whether `clone`, a template's copy this screen made in `container`, is still there. M_Shutdown clears every frame
+ * at a map load (CL_SuspendMenu); a pointer kept from before then names a cleared slot, and the screens skipped
+ * cloning anew on it, so after a game the LAN list and Create Game came back without their lists and map panes. */
+static bool LAN_Cloned(frameDef_t const *clone, frameDef_t const *container, cstring_t name) {
+    return clone && clone->Parent == container && !strcmp(clone->Name, name);
+}
+
 static void LAN_BindMapInfoPane(frameDef_t *container, MapInfoPane_t *pane) {
     frameDef_t *root;
 
-    if (!pane || pane->MapInfoPane || !container) {
+    if (!pane || !container || LAN_Cloned(pane->MapInfoPane, container, "MapInfoPane")) {
         return;
     }
 
@@ -614,7 +621,7 @@ static void LAN_CreateMapListFrame(frameDef_t *container,
                                    uint32_t visible_rows) {
     frameDef_t *root;
 
-    if (!list_box || !state || list_box->MapListBox || !container) {
+    if (!list_box || !state || !container || LAN_Cloned(list_box->MapListBox, container, "MapListBox")) {
         return;
     }
     if (!lan.map_list_template.MapListBox) {

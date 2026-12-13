@@ -23,6 +23,14 @@ static bool mlan_server(uint32_t index, menuLanGame_t *out) {
     return true;
 }
 static uint32_t mlan_count(void) { return MLAN_GAMES; }
+
+/* `child` of `parent` in the LAN list's own frame tree: the create screen has frames of the same names
+ * (MapInfoPaneContainer), so a search starts at the list's root. */
+static frameDef_t *mlan_frame(cstring_t parent, cstring_t child) {
+    frameDef_t *root = UI_FindFrame("LocalMultiplayerJoin");
+    root = root ? UI_FindChildFrame(root, parent) : NULL;
+    return root ? UI_FindChildFrame(root, child) : NULL;
+}
 static void mlan_refresh(void) {}
 
 TEST(menu_lan_options, the_lan_list_tags_observers_and_referees) {
@@ -33,8 +41,10 @@ TEST(menu_lan_options, the_lan_list_tags_observers_and_referees) {
     test_glue_setup();
     mi.LAN_RefreshServers = mlan_refresh, mi.LAN_NumServers = mlan_count, mi.LAN_Server = mlan_server;
     Cmd_ExecuteString("menu_joinserver");
+    test_glue_tick(667);
     test_glue_tick(1000);
-    box = UI_FindChildFrame(UI_FindFrame("GameListContainer"), "MapListBox");
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    box = mlan_frame("GameListContainer", "MapListBox");
     T_NOT_NULL(box);
     list = box ? box->MapListControl.State : NULL;
     T_NOT_NULL(list);
@@ -50,7 +60,7 @@ TEST(menu_lan_options, the_lan_list_tags_observers_and_referees) {
     test_glue_tick(100);
     T_NOT_NULL(creator = UI_FindFrame("GameCreatorValue"));
     if (creator) T_STREQ(creator->Text, "hosty");
-    T_NOT_NULL(title = UI_FindChildFrame(UI_FindFrame("MapInfoPaneContainer"), "MapNameValue"));
+    T_NOT_NULL(title = mlan_frame("MapInfoPaneContainer", "MapNameValue"));
     if (title) T_STREQ(title->Text, "hosty");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
