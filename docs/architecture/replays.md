@@ -181,8 +181,8 @@ list the `MapListBox` chooser the game menu's Save panel uses (`hud/hud_file_lis
 | Cancel, the box's No | `close_window` | closes the panel, or only the box |
 
 Not done yet (#843's second part): the `Autosaved` folder and "(up one level)" in the list, Save greyed until a name
-is typed and Delete until a row is selected, and Enter in the name box saving. The list and the name box draw no
-border, as the game menu's Save panel's do not (#952).
+is typed and Delete until a row is selected, and Enter in the name box saving. For the shared chooser's borders
+and initial selection see [the in-game menu](../games/warcraft-3/in-game-menu.md).
 
 ### Save Replay in 1.29.2
 
