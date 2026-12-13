@@ -2411,8 +2411,15 @@ void G_SetScriptPaused(bool paused) {
 
 void G_SetClientModal(edict_t *player, uint32_t modal, bool open) {
     if (!player || !player->client || !modal) return;
+    uint32_t const old = player->client->modal_flags;
     if (open) player->client->modal_flags |= modal;
     else player->client->modal_flags &= ~modal;
+    /* The console caches the upper buttons. A choice pauses immediately, so waiting for a resource change
+     * left the enabled hotkey labels behind the dialog (#537). Refresh just this viewer on either edge. */
+    if (((old ^ player->client->modal_flags) & WC3_MODAL_DIALOG) && player->client->connected) {
+        player->client->resourcebar.gold = -1;
+        G_RefreshResourceBar(player);
+    }
     G_WriteClientCineFilter(player->client);
     G_RefreshQuestPause();
 }

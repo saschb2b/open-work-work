@@ -69,7 +69,11 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 208 (browser 68) changes it back for a map saved before 1.29's World Editor (w3i editor version below 6060):
+Version 208 (browser 68) adds `unitState_t.unpaused`: the `level.time` a script's `PauseUnit` last let the unit go,
+0 never. A creep's or a computer's idle Holy Light comes on a 3 s beat counted from the unit's creation or from that
+release ([ai-spell-casting](ai-spell-casting.md#when-a-unit-gets-its-turn)), so a loaded game keeps it.
+
+Version 209 (browser 69) changes it back for a map saved before 1.29's World Editor (w3i editor version below 6060):
 its script has its neutrals at 12-15 again, as 1.29.2 numbers them ([player slots](reforged-maps.md#player-slots)).
 Nothing in the layout moved.
 

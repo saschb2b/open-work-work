@@ -156,9 +156,9 @@ bool LT_DrawnPart(cstring_t part) {
     return false;
 }
 
-/* The chooser is open: its title is "Select Warcraft III", or "Warcraft III Not Found" on a machine without an
+/* The chooser is open: its title is "Select Warcraft III", or "Find Warcraft III" on a machine without an
  * install (CI's), since its search also looks at the machine's own folders. */
-bool LT_Chooser(void) { return LT_DrawnPart("Select Warcraft III") || LT_DrawnPart("Warcraft III Not Found"); }
+bool LT_Chooser(void) { return LT_DrawnPart("Select Warcraft III") || LT_DrawnPart("Find Warcraft III"); }
 
 bool LT_Off(cstring_t label) {
     ltText_t const *t = LT_Find(label);

@@ -238,8 +238,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 65: gtimer_s duration and remaining in 64-bit tenths of a millisecond (native 205). */
 /* Browser version 66: queued orders and their JASS contexts carry the accepted order ID and point (native 206). */
 /* Browser version 67: a classic map's saved JASS player ids are 1.29's, the neutrals 24-27 (native 207). */
-/* Browser version 68: a map saved before 1.29's editor has its neutrals' JASS ids at 12-15 again (native 208). */
-static uint32_t const save_version = 68;
+/* Browser version 68: unitState_t.unpaused, the time PauseUnit last let a unit go (native 208). */
+/* Browser version 69: a map saved before 1.29's editor has its neutrals' JASS ids at 12-15 again (native 209). */
+static uint32_t const save_version = 69;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -342,9 +343,10 @@ static uint32_t const save_version = 68;
 /* Version 206 requires the accepted ID and point in pending order events and their JASS contexts (#981). */
 /* Version 207: a classic map's script numbers players as 1.29 does, so the player ids its saved JASS values hold
  * (GetPlayerId results, Player(n) arguments) mean other players than before: the neutrals are 24-27 (#899). */
-/* Version 208: only a map saved by 1.29's editor (w3i editor 6060+) numbers players so; one saved before has its
+/* Version 208 adds unitState_t.unpaused: the time PauseUnit last let a unit go, which its idle beat counts from. */
+/* Version 209: only a map saved by 1.29's editor (w3i editor 6060+) numbers players so; one saved before has its
  * neutrals at 12-15 again, as 1.29.2 numbers them, so its saved JASS player ids change meaning back. */
-static uint32_t const save_version = 208;
+static uint32_t const save_version = 209;
 
 #endif
 
@@ -1349,6 +1351,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, temporary_mana_bonus, F_FLOAT),
     TF(unitState_t, health_regen_bonus, F_FLOAT),
     TF(unitState_t, pause_count, F_INT),
+    TF(unitState_t, unpaused, F_INT),
     TF(unitState_t, mana_regen_bonus, F_FLOAT),
     TF(unitState_t, proper_name, F_ANIMSTRING),
     TF(unitState_t, name, F_ANIMSTRING),
