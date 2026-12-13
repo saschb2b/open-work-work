@@ -464,7 +464,7 @@ TEST(wc3_score, score_table_scroll_clamps_to_visible_player_range) {
 
 TEST(wc3_score, score_sort_is_stable_and_uses_frozen_values) {
     wc3ScoreSnapshot_t snapshot = { 0 };
-    wc3ScoreView_t view = { .column = WC3_SCORE_NO_SORT };
+    wc3ScoreView_t view = { .column = { WC3_SCORE_NO_SORT } };
     uint8_t order[MAX_PLAYERS] = { 0 };
     snapshot.count = 4;
     snapshot.players[0].values[WC3_PLAYER_SCORE_UNIT_TOTAL] = 30;
@@ -474,14 +474,14 @@ TEST(wc3_score, score_sort_is_stable_and_uses_frozen_values) {
     WC3_ScoreOrderedPlayers(&snapshot, 0, &view, order);
     T_EQ(order[0], 0); T_EQ(order[1], 1);
     WC3_ScoreSortColumn(&view, 0, 0);
-    T_ASSERT(view.descending);
+    T_EQ(view.column[0], 0);
     WC3_ScoreOrderedPlayers(&snapshot, 0, &view, order);
     T_EQ(order[0], 0); T_EQ(order[1], 2); T_EQ(order[2], 3); T_EQ(order[3], 1);
-    /* Selecting the active column again reverses the ordering, ties stable. */
+    /* A second click keeps the highest score first, including the original order of ties (#1156). */
     WC3_ScoreSortColumn(&view, 0, 0);
-    T_ASSERT(!view.descending);
+    T_EQ(view.column[0], 0);
     WC3_ScoreOrderedPlayers(&snapshot, 0, &view, order);
-    T_EQ(order[0], 1); T_EQ(order[1], 3); T_EQ(order[2], 0); T_EQ(order[3], 2);
+    T_EQ(order[0], 0); T_EQ(order[1], 2); T_EQ(order[2], 3); T_EQ(order[3], 1);
     /* Reordering is a view: it must never rearrange the frozen source. */
     T_EQ(snapshot.players[0].values[WC3_PLAYER_SCORE_UNIT_TOTAL], 30);
     T_EQ(snapshot.players[1].values[WC3_PLAYER_SCORE_UNIT_TOTAL], 10);
@@ -489,7 +489,7 @@ TEST(wc3_score, score_sort_is_stable_and_uses_frozen_values) {
 
 TEST(wc3_score, score_sort_unavailable_values_last_and_groups_teams) {
     wc3ScoreSnapshot_t snapshot = { 0 };
-    wc3ScoreView_t view = { .column = WC3_SCORE_NO_SORT };
+    wc3ScoreView_t view = { 0 };
     uint8_t order[MAX_PLAYERS] = { 0 };
     snapshot.count = 4;
     snapshot.players[0].number = 3;
@@ -510,7 +510,7 @@ TEST(wc3_score, score_sort_unavailable_values_last_and_groups_teams) {
     WC3_ScoreSortColumn(&view, 2, 1); /* Heroes Killed, not missing Heroes Used. */
     WC3_ScoreOrderedPlayers(&snapshot, 2, &view, order);
     T_EQ(order[0], 0); T_EQ(order[1], 2); T_EQ(order[2], 1); T_EQ(order[3], 3);
-    view.teams = true; /* GUESS: team id groups before score order. */
+    view.teams = true;
     WC3_ScoreOrderedPlayers(&snapshot, 2, &view, order);
     T_EQ(order[0], 1); T_EQ(order[1], 3); T_EQ(order[2], 0); T_EQ(order[3], 2);
     /* Ally colours are relative to the viewer, even for one-player teams. */
@@ -525,7 +525,7 @@ TEST(wc3_score, score_sort_unavailable_values_last_and_groups_teams) {
     WC3_ScoreOrderedPlayers(&snapshot, 2, &view, order);
     T_EQ(order[0], 0); T_EQ(order[1], 1); T_EQ(order[2], 2); T_EQ(order[3], 3);
     WC3_ScoreSortColumn(&view, 1, 5); /* Units tab has five columns, indexed 0..4. */
-    T_EQ(view.column, 0);
+    T_EQ(view.column[1], 0);
 }
 
 /* Retail 1.29.2 Heroes Used renders portraits at their current levels.
