@@ -389,13 +389,23 @@ def chat_to_targets(host: Instance, ally: Instance, enemy: Instance, run_dir: Pa
     host.command("cmd log")
     time.sleep(2)
     print(f"     screenshot {host.name}'s Messaging dialog: {host.screenshot(run_dir, '-messaging') or 'none'}")
+    # Its controls at 1280x720: the popup opens and closes, Send to Everyone runs chatto all, OK closes; Enter's next
+    # line then reaches everyone.
+    host.command("click_at 715 193")
+    time.sleep(1)
+    print(f"     screenshot {host.name}'s player popup: {host.screenshot(run_dir, '-messaging-popup') or 'none'}")
+    host.command("click_at 715 193", "click_at 461 271")
+    time.sleep(1)
+    print(f"     screenshot {host.name} picked Everyone: {host.screenshot(run_dir, '-messaging-everyone') or 'none'}")
+    host.command("click_at 640 564", "cmd say lanpair-dialog")
+    time.sleep(3)
     host.stop()  # the game ends: LastReplay.owr.part is closed as LastReplay.owr
     replays = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
     if not check("the host closed the game's replay", bool(replays)):
         return
     sent = replay_events(replays[0])
     lines = {"lanpair-allies": {host.name, ally.name}, "lanpair-everyone": {host.name, ally.name, enemy.name},
-             "lanpair-private": {host.name, enemy.name}}
+             "lanpair-private": {host.name, enemy.name}, "lanpair-dialog": {host.name, ally.name, enemy.name}}
     for line, recipients in lines.items():
         for inst in (host, ally, enemy):
             got = line.encode() in sent.get(inst.name, b"")
