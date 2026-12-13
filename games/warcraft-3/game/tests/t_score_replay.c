@@ -110,6 +110,7 @@ static void svr_end(void) {
 
 /* Share the real score transition and the rows captured at unicast with the folder tests. */
 void Test_ReplayPanelBegin(void) { svr_begin(true, true); }
+void Test_ReplayGuestBegin(void) { svr_begin(true, false); }
 void Test_ReplayPanelEnd(void) { svr_end(); }
 cstring_t Test_ReplayRows(void) { return svr_rows; }
 

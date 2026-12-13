@@ -51,3 +51,16 @@ TEST(server_save_transfer, a_stalled_guest_cannot_hold_the_host_forever) {
     T_ASSERT(SV_TakeSessionTransition(&request));
     Test_EndReplayOffer();
 }
+
+TEST(server_save_transfer, transfer_progress_keeps_a_guest_alive_until_disconnect) {
+    sessionRequest_t request;
+    Test_OfferReplay();
+    SV_RequestSession(SESSION_MENU, "menu_main");
+    svs.realtime += 20000;
+    SV_StorageTransferRequest(&svs.clients[1].netchan.remote_address, 1024);
+    svs.realtime += 20000;
+    T_ASSERT(!SV_TakeSessionTransition(&request));
+    SV_StorageTransferDrop(&svs.clients[1]);
+    T_ASSERT(SV_TakeSessionTransition(&request));
+    Test_EndReplayOffer();
+}

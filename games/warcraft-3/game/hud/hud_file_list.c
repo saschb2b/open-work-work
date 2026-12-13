@@ -2,6 +2,7 @@
  * cloned into the panel's empty list frame, as the game menu's Save/Load panel (hud_menu.c) and the score screen's
  * Save Replay panel (hud_save_replay.c) show their files; and the names such a panel accepts. */
 #include "hud_local.h"
+#include "common/replay_chooser.h"
 
 /* `in->list` becomes the FT_LISTBOX named in->name filling in->slot; a click on a row puts its value into in->edit.
  * The list is a FRAMEDEF of the caller's, not a pooled frame: write it and its scrollbar after the panel. */
@@ -36,16 +37,4 @@ bool UI_MakeFileList(uiFileList_t const *in) {
 
 /* A name a panel may save as or delete: one file in its folder, which every platform can store, and one that fits a
  * quoted command argument. */
-bool UI_FileNameSafe(cstring_t name) {
-    uint32_t len;
-
-    if (!name || !*name) return false;
-    len = (uint32_t)strlen(name);
-    if (len >= CMDARG_LEN || !strcmp(name, ".") || !strcmp(name, "..") ||
-        name[len - 1] == '.') return false;
-    for (uint32_t i = 0; name[i]; i++) {
-        unsigned char ch = (unsigned char)name[i];
-        if (ch < 0x20 || strchr("\\/:*?\"<>|\t\r\n", ch)) return false;
-    }
-    return true;
-}
+bool UI_FileNameSafe(cstring_t name) { return UI_ChooserName(name); }

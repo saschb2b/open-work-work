@@ -134,9 +134,9 @@ static void CL_MapXferReset(void) {
     cl_mapxfer_confirmed[0] = '\0';
 }
 
-/* A new connection or none: neither file is coming any more. */
 bool CL_ReceivedReplay(void) { return cl_received_replay; }
 
+/* A new connection or none: neither file is coming any more. */
 void CL_MapTransferReset(void) {
     cl_received_replay = false;
     CL_MapXferReset();

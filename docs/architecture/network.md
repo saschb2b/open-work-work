@@ -722,6 +722,13 @@ would stop at the message. The same offer carries the game's replay (`GAME_STORA
 guest stores as its `<home>/replays/LastReplay.owr` ([replays](replays.md#what-is-recorded)); a client that knows only
 multiplayer saves logs the offer and refuses it, so the kind needed no protocol bump.
 
+Protocol 65 adds the [guest's local replay chooser](replays.md#save-replay). A v64 client would forward its actions.
+Only `LastReplay` is a valid replay offer. A matching receipt releases the offer and calls `ge->ClientStorageReady`
+for that player. While leaving the score screen, `SV_TakeSessionTransition` keeps a transition queued until every
+replay offer completes, the recipient disconnects or its requests stop advancing for 30 seconds of server real time.
+Ordinary save transfers never hold the transition. The shared download writer discards stale partial files and
+creates a fresh `.part` file exclusively so a link cannot redirect the incoming bytes into an existing replay.
+
 ## User text (protocol 54)
 
 A game may give the universal client a text of the player's own to send before `begin`: `CL_GameUserText` returns

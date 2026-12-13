@@ -365,8 +365,26 @@ def replay_to_guest(host: Instance, guest: Instance, check) -> None:
         return
     mine = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
     theirs = sorted((guest.dir / "home").glob("**/replays/LastReplay.owr"))
-    check(f"{guest.name}'s LastReplay.owr is the host's ({mine[0].stat().st_size if mine else 0} bytes)",
-          bool(mine and theirs) and mine[0].read_bytes() == theirs[0].read_bytes())
+    if not check(f"{guest.name}'s LastReplay.owr is the host's ({mine[0].stat().st_size if mine else 0} bytes)",
+                 bool(mine and theirs) and mine[0].read_bytes() == theirs[0].read_bytes()):
+        return
+    # Only the guest owns this older replay. No name from the host should replace it on arrival.
+    older = theirs[0].with_name("GuestOnly.owr")
+    older.write_bytes(b"previous game")
+    time.sleep(2)
+    print(f"     guest score: {guest.screenshot(guest.dir.parent, '-score')}")
+    guest.command("click_at 653 666")
+    time.sleep(2)
+    print(f"     guest panel: {guest.screenshot(guest.dir.parent, '-panel')}")
+    guest.command("click_at 490 262", "wait 5", "click_at 492 475")
+    time.sleep(2)
+    print(f"     guest overwrite: {guest.screenshot(guest.dir.parent, '-overwrite')}")
+    check("the guest waits for confirmation", older.read_bytes() == b"previous game")
+    guest.command("click_at 548 429")
+    time.sleep(2)
+    print(f"     guest saved: {guest.screenshot(guest.dir.parent, '-saved')}")
+    check("the guest saved its own named copy", older.read_bytes() == mine[0].read_bytes())
+    check("the host has no copy under the guest's name", not mine[0].with_name(older.name).exists())
 
 
 def check_projector(host: Instance, guest: Instance, run_dir: Path, check) -> None:
