@@ -1,0 +1,3 @@
+StringList {
+    NETERROR_NOGAMESPECIFIED "Fixture select a game",
+}

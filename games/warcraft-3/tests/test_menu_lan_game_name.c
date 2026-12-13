@@ -18,7 +18,7 @@ static cstring_t (*mgn_cvar)(cstring_t name, cstring_t fallback);
 
 static bool mgn_server(uint32_t index, menuLanGame_t *out) {
     if (index >= MGN_GAMES) return false;
-    *out = (menuLanGame_t){ .hostname = "Twin Rivers", .mapname = "Maps\\Melee\\TwinRivers.w3m", .maxPlayers = 2 };
+    *out = (menuLanGame_t){ .hostname = "Twin Rivers", .mapname = MGN_MAP, .maxPlayers = 2 };
     snprintf(out->host, sizeof(out->host), "%s", index ? "" : "hosty");
     snprintf(out->address, sizeof(out->address), "192.0.2.%u:6112", (unsigned)index + 1);
     return true;

@@ -561,11 +561,21 @@ An open LAN game list (`LANJoin_Refresh`, `games/warcraft-3/menu/screens/lan_joi
 `LAN_REFRESH_MSEC` (2 s). `CL_LANRefreshServers` (`client/cl_main.c`) ages listed hosts instead of wiping the list on
 each probe and drops any host that misses `CL_LAN_MAX_MISSED` (3) consecutive replies, so answering games do not
 flicker and cancelled games leave an open list without reopening it. `LAN_LoadGames` keeps the player's selection by
-host address across refreshes while that host remains listed.
+host address across refreshes while that host remains listed. Discovery leaves the selection empty. In 1.29.2
+Join Game stays enabled even on an empty list and shows NetworkStrings' `NETERROR_NOGAMESPECIFIED` until a row
+is chosen. Up and Down leave the initial name edit alone. After a click the arrows, Home and End move the
+highlight and Return joins that game. The LAN pair driver explicitly selects a row before pressing Join.
+
+The list row counts occupied lobby slots. The selected game's player badge, suggested players, size, tileset and
+preview come from the guest's copy of the map, read on selection and again when the screen reopens after a download.
+In 1.29.2, selecting Lost Temple shows "FFA or 2v2", "Small" and "Lordaeron Summer". A path missing on the guest
+shows its filename including extension, the unknown preview and three question marks. The Advanced Options
+summary comes from the host in both cases.
+To measure this with a single instance, advertise both paths to the LAN list on loopback and select each in turn.
 
 The `info` reply (`SV_LanInfoText`, `server/sv_lan.c`) is `info\n` and a `\key\value` list: `hostname`, `mapname`,
 `players`, `maxplayers`, `speed`, `slots`, `options` (the lobby's game options word, which only the game's browser
-reads, for the [observers tag](../games/warcraft-3/observers.md); 0 for a running game), `host` (the host player's
+reads for the [observers tag](../games/warcraft-3/observers.md) and options summary, 0 for a running game), `host` (the host player's
 name, the loopback client's, after whom the game's browser names the game; empty on a dedicated server), `open` (the
 lobby's Open rows, from which the game's browser counts the taken slots; 0 for a running game), and for a
 running game `game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name and a missing one reads

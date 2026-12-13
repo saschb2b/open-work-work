@@ -17,7 +17,7 @@ void test_glue_tick(uint32_t msec);
 /* One game per Observers popup row, in AdvancedOptionsPane.fdf's order, each hosted by "hosty". */
 static bool mlan_server(uint32_t index, menuLanGame_t *out) {
     if (index >= MLAN_GAMES) return false;
-    *out = (menuLanGame_t){ .hostname = "hosty", .mapname = "Maps\\Melee\\TwinRivers.w3m", .maxPlayers = 2,
+    *out = (menuLanGame_t){ .hostname = "hosty", .mapname = "Maps\\SlotList-plain.w3m", .maxPlayers = 2,
                             .options = wc3_option_observers[index].flags };
     snprintf(out->address, sizeof(out->address), "192.0.2.%u:6112", (unsigned)index + 1);
     return true;
