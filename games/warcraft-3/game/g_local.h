@@ -3629,7 +3629,7 @@ void G_ObserversAfterConfig(void);
 
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
-void G_PlayerColorName(gameClient_t const *client, char *out, size_t size);
+void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]);
 #define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused or saving: 1.29.2's fell to 0.40 of its pixels
 bool G_PauseReferee(gameClient_t const *client);
 bool G_PauseAllowed(gameClient_t const *client);
@@ -3953,6 +3953,8 @@ void G_SetUnitPlayer(edict_t *unit, uint32_t player);
 uint32_t G_GetUnitTeamColor(edict_t const *unit);
 void G_SetEntityTeamColor(entityState_t *state, uint32_t color);
 uint32_t G_PlayerTeamColor(uint32_t player); /* the player's configured color, clamped to the entity payload */
+bool G_TeamColorFilter(cstring_t key, uint32_t *index); /* MiscData's [TeamColorFilter] index; logs a missing one */
+uint32_t G_ViewedTeamColor(gameClient_t const *viewer, gameClient_t const *player);
 void G_SetUnitTeamColor(edict_t *unit, uint32_t color);
 void G_InheritUnitTeamColor(edict_t *entity, edict_t const *source);
 void G_InitializeUnitTeamColor(edict_t *unit);
@@ -4744,8 +4746,12 @@ typedef enum {
     CHAT_CHEAT_GOD = 1u << 1, /* whosyourdaddy: the player's attacks kill in one hit, attacks on its units do nothing */
     CHAT_CHEAT_NO_MANA = 1u << 2, /* thereisnospoon: the player's spells cost no mana */
     CHAT_CHEAT_COOLDOWNS = 1u << 3, /* thedudeabides: on or off only; turning it on ended every running cooldown */
+    CHAT_CHEAT_FAST = 1u << 4, /* warpten: training, construction, research and building upgrades 16 times faster */
+    CHAT_CHEAT_FOOD = 1u << 5, /* pointbreak: training goes past the food cap */
+    CHAT_CHEAT_TECH = 1u << 6, /* synergy: a unit's or building's own requirements are lifted */
 } chatCheatFlag_t;
 bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag);
+float G_PlayerWorkRate(uint32_t player); /* warpten's 16, else 1: how fast the player's production advances */
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);

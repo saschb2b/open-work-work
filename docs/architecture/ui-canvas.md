@@ -61,7 +61,8 @@ window bottom, instead of wall art. Repeating the retail side tiles (and, for cl
   lands on the pixel the plain view gave it. The client keeps the (viewport, projection) pair for picking, hover
   projection and the selection marquee; inside the renderer `tr.viewDef` holds the widened pair, which traces the
   same rays. `tr.view_image` keeps the camera image for the minimap's camera outline.
-- **The HUD root keeps its black bands.** `SCR_DrawWorldMask` (`client/cl_scrn.c`), between the world and the HUD,
+- **The HUD root keeps its black bands while the background layer is visible.** Hiding `LAYER_BACKGROUND` also
+  hides the mask, so a full-screen observer camera sees the entire world. `SCR_DrawWorldMask` (`client/cl_scrn.c`), between the world and the HUD,
   fills the root's columns above and below the camera image black, so the console's transparent holes show no
   terrain. At 4:3 the root is the whole scene and the frame looks as it always did.
 - **The marquee clamps only over the console.** `SCR_LayoutClampSelectionRect` takes the camera image's bottom

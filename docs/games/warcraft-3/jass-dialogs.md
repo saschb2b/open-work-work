@@ -66,6 +66,15 @@ Both frames carry `UIFLAG_SIZE_TO_CONTENT` (see
 A one-line title keeps exactly the geometry it had; an older client draws
 that geometry for every title.
 
+### Script text is shown as written
+
+The title and button texts are the script's strings, never looked up as `GlobalStrings.fdf` keys. Hero Line Wars 9.3
+adds the buttons "EASY", "NORMAL", "HARD" and "INSANE", which are all keys there ("Easy", ...), and 1.29.2 draws them in
+capitals; a probe map (BootyBay with `DialogSetMessage "NORMAL"` and `DialogAddButton "EASY"`) showed both as written.
+`UI_JassDialogShow` therefore points the frames at the dialog's own text (`UI_SetTextPointer`); `UI_SetText` would
+look its text up. Leaderboard titles follow the same rule ([leaderboards](leaderboards.md#hud)). Test:
+`wc3_script_text_literal.*`.
+
 ### Button text alignment (retail 1.29.2)
 
 Verified against a 1920x1080 retail 1.29.2 capture of 1-, 2-, and 3-line

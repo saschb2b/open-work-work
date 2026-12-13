@@ -66,9 +66,9 @@ the codes bracket when each code was typed, since a code fires no chat trigger.
 | `thereisnospoon` | Holy Light took no mana (200.5 before, 202.3 after); the mana was not filled |
 | `thedudeabides` | on: the running Holy Light cooldown ended at once; casts after it still cooled down 5 s, on or off. Typed again: `Cheat disabled!` |
 | `warpten` | training, construction, research and building upgrades 16 times faster, work in progress too: footman 1.26 s (20 s), farm 2.2 s (35 s), Keep upgrade 8.75 s (140 s), Defend finished 2.4 s after it with 38 s left |
-| `pointbreak` | a footman trained at 7 food used of a cap of 0, refused before; the food states did not change |
-| `synergy` | a Knight trained from a lone Barracks, refused before |
-| `sharpandshiny` | every upgrade with a stat effect went up one level at once, the one in progress finished: Iron Forged Swords to level 1 of 3 though a Castle stood, Animal War Training, Long Rifles, Storm Hammers. Defend, Backpack, Flare, Control Magic and Cloud stayed at 0 |
+| `pointbreak` | a footman trained at 7 food used of a cap of 0, refused before; the cap did not change, the used food went to 9 |
+| `synergy` | a Knight trained from a lone Barracks and a Keep upgraded to a Castle without an Altar, both refused before |
+| `sharpandshiny` | every upgrade with an `effect1` in UpgradeData went up one level, every race's (Rome, Rume, Resm too): Iron Forged Swords to level 1 of 3 though a Castle stood, Animal War Training, Long Rifles, Storm Hammers. Four typings (`ch9.j`) took Rhme, Rhar and Rome to 3, Rhlh, Rhst and Rhpt to their 2, Rhan, Rhri, Rhhb and Rhgb to their 1; `Cheat enabled!` each time. Defend, Backpack, Flare, Control Magic and Cloud, whose `effect1` is `_`, stayed at 0. The Defend research that finished early in `ch8.j` was `warpten`'s |
 | `whoisjohngalt` | `Cheat enabled!`, but research took its full time: what it does is not measured |
 
 ## In the engine
@@ -86,15 +86,21 @@ a line whose first word is a code runs it and is consumed: no recipient, no trig
 | `whosyourdaddy` | toggles `CHAT_CHEAT_GOD`: `T_DamageInternal` (`s_attack.c`) makes the player's attacks lethal, as the `instant kill` console cheat does, and ignores attacks on its units; spell damage, not measured, is untouched |
 | `thereisnospoon` | toggles `CHAT_CHEAT_NO_MANA`: `S_SpellSpendMana` and `spell_pay` (`s_spell.c`) take no mana; mana drains of other kinds still run |
 | `thedudeabides` | toggles `CHAT_CHEAT_COOLDOWNS`; on runs `S_SpellResetCooldowns` on each of the player's units |
+| `warpten` | toggles `CHAT_CHEAT_FAST`: `G_PlayerWorkRate` is 16, and training (`ai_train_build`), research, building upgrades (`G_RunBuildingUpgradeFrame`) and construction (`s_repair.c` for Human, `g_building.c` for the others) advance by it each frame; a hero's revival, not measured, keeps its time |
+| `pointbreak` | toggles `CHAT_CHEAT_FOOD`: `G_PlayerHasFoodFor` (`g_food.c`) answers yes, and the trained unit's food is still counted |
+| `synergy` | toggles `CHAT_CHEAT_TECH`: `G_RequirementsSatisfied` (`g_building.c`) skips the type's own `Requires`; the hero limit and hero tiers, not measured, still hold |
+| `sharpandshiny` | `G_AddPlayerTechResearched` by 1 on each UpgradeData row whose `effect1` is not `_` and whose level is below its `maxlevel`; a map's own new upgrade types, not measured, are not walked |
 
-The codes that stay on are bits of `gameClient_t.chat_cheats` (`chatCheatFlag_t`, saved, version 197), read through
+The codes that stay on are bits of `gameClient_t.chat_cheats` (`chatCheatFlag_t`, saved, version 198), read through
 `G_PlayerChatCheat`. While `CHAT_CHEAT_SEE_ALL` is on, `G_FowPlayerCanSeeEntity` and `G_FowPlayerCanHoverEntity` answer true for every unit not
 invisible to the player, as with fog off (`G_FowPlayerSeesUnits` in `g_fow.c`). `G_FowPointIsVisible` follows the
 script's fog. The `fog` console cheat (`g_cmd_status.c`) sets the script's flags, not this one.
 
-Not yet taken: `warpten`, `pointbreak`, `synergy` and `sharpandshiny` (measured above),
-`allyourbasearebelongtous`, `somebodysetupusthebomb`, `strengthandhonor`, `itvexesme`, `iocainepowder`,
+Not yet taken: `allyourbasearebelongtous`, `somebodysetupusthebomb`, `strengthandhonor`, `itvexesme`, `iocainepowder`,
 `motherland`, `whoisjohngalt`, `tenthleveltaurenchieftain`. Typed now they are chat. The developer console's own
 `warpten` (`g_commands.c`) is instant build, not retail's 16 times.
 
-Tests: `games/warcraft-3/game/tests/t_chat_cheats.c`, `t_iseedeadpeople.c`, `t_chat_cheats_spells.c`.
+`warpten`, `pointbreak`, `synergy` and `thedudeabides` print `Cheat disabled!` when typed again (`ch9.j`).
+
+Tests: `games/warcraft-3/game/tests/t_chat_cheats.c`, `t_iseedeadpeople.c`, `t_chat_cheats_spells.c`,
+`t_chat_cheats_production.c`, `t_sharpandshiny.c`.

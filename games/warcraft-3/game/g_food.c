@@ -83,7 +83,8 @@ bool G_PlayerHasFoodFor(gameClient_t *client, int32_t food_cost) {
     int32_t used, cap;
 
     if (!client) return false;
-    if (food_cost <= 0 || !G_FoodLimitsEnabled()) return true;
+    /* pointbreak: training past the cap, the food still counted (1.29.2: 9 used of 0, issue #623). */
+    if (food_cost <= 0 || !G_FoodLimitsEnabled() || G_PlayerChatCheat(client->ps.number, CHAT_CHEAT_FOOD)) return true;
     used = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED];
     cap = G_GetEffectiveFoodCap(client);
     return used <= cap && food_cost <= cap - used;

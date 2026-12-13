@@ -226,7 +226,9 @@ void UI_WriteLeaderboard(edict_t *ent) {
 
     if (title) {
         UI_SetHidden(title, !layout.has_title);
-        UI_SetText(title, "%s", board->label[0] ? board->label : " ");
+        /* The script's label as written (1.29.2 shows CreateLeaderboardBJ "HARD" so; UI_SetText looked it up and showed
+         * GlobalStrings' "Hard"). The board is set again before each write, as the multiboard title is. */
+        UI_SetTextPointer(title, board->label[0] ? board->label : " ");
         title->Font.Color = board->label_color_set
             ? board->label_color : hud.leaderboard_default_title_color;
         /* The FDF's TOPLEFT, and the board's right edge to cut an over-long title at (UI_LoadHudLeaderboards). */

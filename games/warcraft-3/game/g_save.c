@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
+#include "g_tournament.h"
 #include <stdint.h>
 #ifdef _WIN32
 #include <io.h>
@@ -228,7 +229,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 55: construction_t.damage, what a site's cancel refund loses (native 195). */
 /* Browser version 56: gameClient_t.cheat_see_all, the iseedeadpeople chat cheat (native 196). */
 /* Browser version 57: gameClient_t.chat_cheats, the chat cheat codes' bits, in place of cheat_see_all (native 197). */
-static uint32_t const save_version = 57;
+/* Browser version 58: chat_cheats' warpten, pointbreak and synergy bits (native 198). */
+static uint32_t const save_version = 58;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -317,7 +319,8 @@ static uint32_t const save_version = 57;
 /* Version 196 adds gameClient_t.cheat_see_all: iseedeadpeople keeps every unit seen through a script's fog (#623). */
 /* Version 197 replaces gameClient_t.cheat_see_all with chat_cheats, the bits of the chat cheat codes that stay on:
  * iseedeadpeople, whosyourdaddy, thereisnospoon and thedudeabides (#623). */
-static uint32_t const save_version = 197;
+/* Version 198 adds the warpten, pointbreak and synergy bits to gameClient_t.chat_cheats (#623). */
+static uint32_t const save_version = 198;
 
 #endif
 
@@ -2553,6 +2556,8 @@ static bool WriteClient(FILE *f, gameClient_t const *client) {
         return false;
     }
     *temp = *client;
+    if (client->ps.stats[PLAYERSTATE_OBSERVER] && client->ps.client_ui_state == CLIENT_UI_GAME)
+        temp->ps.uiflags &= ~TV_HIDE_HUD;
 
     /* Client pointers and callbacks are process-owned; text storage remains inline in GAMECLIENT. */
     ClearRuntimeFields(temp, client_fields, FIELD_RUNTIME);
@@ -3144,6 +3149,7 @@ bool ReadGame(cstring_t filename) {
     }
     G_ResetSelectionSoundState();
     G_CommandErrorReset();
+    G_TournamentReset();
     FOR_LOOP(i, game.max_clients) g_edicts[i].client = game.clients + i;
     FOR_LOOP(i, game.max_clients) game.clients[i].camera.target_controller = targets[i] < 0 ? NULL : g_edicts + targets[i];
     FOR_LOOP(i, globals.num_edicts) {

@@ -49,14 +49,16 @@ bool G_PauseReferee(gameClient_t const *client) {
     return client->ps.stats[PLAYERSTATE_OBSERVER] && (level.setup.map_flags & WC3_MAP_REFEREES);
 }
 
-/* The name in its player's colour, as 1.29.2 drew it in chat and in the pause lines; an observer's stays plain.
+/* The name in the colour `viewer` sees its player in (G_ViewedTeamColor; its player colour without a viewer), as
+ * 1.29.2 drew it in chat and in the pause lines; an observer's stays plain.
  * TODO: the colour is the default palette's, so a player on r_player_colors Classic sees Reforged's shade of it. */
-void G_PlayerColorName(gameClient_t const *client, char *out, size_t size) {
+void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]) {
     cstring_t const name = client->ps.name && *client->ps.name ? client->ps.name : "Player";
+    uint32_t const color = viewer ? G_ViewedTeamColor(viewer, client) : client->ps.color;
     if (client->ps.stats[PLAYERSTATE_OBSERVER])
-        snprintf(out, size, "%s", name);
+        snprintf(out, G_COLOR_NAME_LEN, "%s", name);
     else
-        snprintf(out, size, "|cff%06x%s|r", WC3_PlayerColorRGB(WC3_PLAYER_COLORS_DEFAULT, client->ps.color), name);
+        snprintf(out, G_COLOR_NAME_LEN, "|cff%06x%s|r", WC3_PlayerColorRGB(WC3_PLAYER_COLORS_DEFAULT, color), name);
 }
 
 /* Whether `client` may press the menu's Pause Game, or its Resume Game while a pause holds. */
@@ -75,10 +77,11 @@ bool G_PauseRefuses(edict_t const *ent, cstring_t command) {
     return false;
 }
 
-/* GlobalStrings' line with the player's coloured name (and the timeouts left), to every player. */
+/* GlobalStrings' line with the player's coloured name (and the timeouts left), to every player. The name keeps its
+ * player colour for every viewer: whether Ally Color Mode recoloured it in 1.29.2 is not measured. */
 static void G_PauseAnnounce(gameClient_t const *client, cstring_t key, uint32_t left) {
     char name[G_COLOR_NAME_LEN], line[256];
-    G_PlayerColorName(client, name, sizeof(name));
+    G_PlayerColorName(client, NULL, name);
     UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
     snprintf(line, sizeof(line), UI_GetString(key), name, left);
     FOR_LOOP(i, game.max_clients) {
