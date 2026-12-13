@@ -837,7 +837,7 @@ struct client_s {
     bool no_control, no_ui;
     bool cheat_instant_build; /* developer cheat: owner construction/training/research completes on next work tick */
     bool cheat_instant_kill; /* developer cheat: owner damage lethally hits units/buildings/destructables */
-    bool cheat_see_all; /* iseedeadpeople (g_chat_cheats.c): every unit seen, though a script turns fog back on */
+    uint32_t chat_cheats; /* chatCheatFlag_t bits: the chat cheat codes the player turned on (g_chat_cheats.c) */
     uint32_t modal_flags;
     bool quest_dialog_open;
     uint32_t quest_until; /* FlashQuestDialogButton deadline in simulation milliseconds. */
@@ -4719,6 +4719,15 @@ extern char g_chat_text[256], g_chat_match[256]; /* last chat line, read by GetE
 void G_PlayerChat(edict_t *ent, cstring_t text, bool all); /* Enter's target, or everyone (Shift+Enter) */
 void G_ChatDeliver(edict_t *ent, cstring_t text, bool all);
 bool G_ChatCheat(edict_t *ent, cstring_t text); /* g_chat_cheats.c: a single-player game's cheat code */
+/* The chat cheat codes that stay on until typed again, bits of gameClient_t.chat_cheats (g_chat_cheats.c); read by
+ * fog of war, damage and spell costs through G_PlayerChatCheat. */
+typedef enum {
+    CHAT_CHEAT_SEE_ALL = 1u << 0, /* iseedeadpeople: every unit seen, though a script turns fog back on */
+    CHAT_CHEAT_GOD = 1u << 1, /* whosyourdaddy: the player's attacks kill in one hit, attacks on its units do nothing */
+    CHAT_CHEAT_NO_MANA = 1u << 2, /* thereisnospoon: the player's spells cost no mana */
+    CHAT_CHEAT_COOLDOWNS = 1u << 3, /* thedudeabides: on or off only; turning it on ended every running cooldown */
+} chatCheatFlag_t;
+bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag);
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);
