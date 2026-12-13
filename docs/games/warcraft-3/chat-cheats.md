@@ -73,7 +73,14 @@ the codes bracket when each code was typed, since a code fires no chat trigger.
 | `pointbreak` | a footman trained at 7 food used of a cap of 0, refused before; the cap did not change, the used food went to 9 |
 | `synergy` | a Knight trained from a lone Barracks and a Keep upgraded to a Castle without an Altar, both refused before |
 | `sharpandshiny` | every upgrade with an `effect1` in UpgradeData went up one level, every race's (Rome, Rume, Resm too): Iron Forged Swords to level 1 of 3 though a Castle stood, Animal War Training, Long Rifles, Storm Hammers. Four typings (`ch9.j`) took Rhme, Rhar and Rome to 3, Rhlh, Rhst and Rhpt to their 2, Rhan, Rhri, Rhhb and Rhgb to their 1; `Cheat enabled!` each time. Defend, Backpack, Flare, Control Magic and Cloud, whose `effect1` is `_`, stayed at 0. The Defend research that finished early in `ch8.j` was `warpten`'s |
-| `whoisjohngalt` | a toggle (`Cheat enabled!`, then `Cheat disabled!`); research took its full time, and a Blacksmith with no Keep was still refused Steel Forged Swords: what it does is not measured |
+| `whoisjohngalt` | a toggle (`Cheat enabled!`, then `Cheat disabled!`). Research took its full time, and a Blacksmith with no Keep was still refused Steel Forged Swords |
+
+With the toggle on and zero gold and wood, a Blacksmith refused Iron Forged Swords and a Barracks refused a
+Footman. Given 1000 of each, the two orders left 765 gold and 950 lumber. The Footman still took 20 s.
+In a second run the code was typed during research. The player's `Rhme` count was still zero 49.5 game seconds
+after the order. In paired runs with the toggle off and on, Defend and Iron Forged Swords both started at 15 s
+and finished at 60 and 75 s respectively. Together they cost 250 gold and 150 lumber in both runs. The toggle's
+effect beyond its confirmation is unknown.
 
 ### Game end and decay
 
@@ -90,7 +97,28 @@ corpse was gone (`GetUnitTypeId` 0, read every 0.02 s). Chat lines `v` and `d` r
 | `itvexesme` | a toggle. While on, `v` showed no dialog (without it: `Victory!` with Continue and Quit Campaign); `allyourbasearebelongtous` still fired its event |
 | `strengthandhonor` | a toggle. While on, `d` showed no dialog (without it: the text with Restart, Reduce Difficulty, Load Game and Quit Campaign); `somebodysetupusthebomb` still fired its event |
 | `iocainepowder` | a toggle. A footman whose death animation (3.04 s) ended while it was on was gone 5.63 s later in place of 90 s (`DecayTime` 2 plus `BoneDecayTime` 88), a farm 1.86 s after its 2.33 s one in place of 30 s (`StructureDecayTime`): 16 times faster. It held when the code was turned off during the decay. Corpses already decaying when it went on, the bone phase too, kept their time. The death animation kept its length |
-| `tenthleveltaurenchieftain` | no message at all, and not chat; it is said to play a song, which a run on Xvfb cannot hear |
+
+### Music and campaign jumps
+
+Both codes consume the line silently. For the music probe, stop map music, record with
+`tools/oww.py retail --audio` and cross-correlate the PCM with the local expansion track. The first four seconds
+of `Sound\Music\mp3Music\PH1.mp3` matched at 21.18 s in the recording, just after entering
+`tenthleveltaurenchieftain`. The chat trigger saw only the ordinary lines around it.
+
+Enter the campaign from the single-player menu to measure `motherland`. On the custom probe map
+`motherland human 2` gave no message, no chat event and no jump. The Frozen Throne campaign runs gave these
+loading screens, including a change of race from the Sentinels campaign.
+
+| Code | Destination | CampaignStrings_exp.txt |
+|---|---|---|
+| `motherland nightelf 2` | The Broken Isles | NightElf, Mission1 |
+| `motherland human 2` | A Dark Covenant | Human, Mission1 |
+| `motherland human 4` | The Crossing (secret level) | Human, Mission3 |
+| `motherland human 5` | The Dusts of Outland (interlude) | Human, Mission4 |
+
+The number is the one-based mission row. Both of the last two filenames start with `HumanX03`.
+The campaign menu also offered the missions reached by the earlier jumps when reopened. The destination
+map can unlock itself through its script, as NightElfX02 does with `SetMissionAvailableBJ`.
 
 ## In the engine
 
@@ -114,18 +142,20 @@ a line whose first word is a code runs it and is consumed: no recipient, no trig
 | `itvexesme`, `strengthandhonor` | toggle `CHAT_CHEAT_NO_VICTORY` and `CHAT_CHEAT_NO_DEFEAT`, which the natives `IsNoVictoryCheat` and `IsNoDefeatCheat` report (`G_ChatCheatOn`) to Blizzard.j's `AllowVictoryDefeat` |
 | `iocainepowder` | toggles `CHAT_CHEAT_DECAY`; `unit_begin_decay` (`m_unit.c`) sets or clears the corpse's `AI_CORPSE_FAST_DECAY` from it, and each phase of such a corpse is 1/16 of its Misc time to the end; a Hero's dissipation, not measured, keeps its time |
 | `sharpandshiny` | `G_AddPlayerTechResearched` by 1 on each UpgradeData row whose `effect1` is not `_` and whose level is below its `maxlevel`; a map's own new upgrade types, not measured, are not walked |
+| `whoisjohngalt` | toggles `CHAT_CHEAT_JOHN_GALT` and reports its state |
+| `tenthleveltaurenchieftain` | `G_MusicPlay` starts the expansion track from the beginning |
+| `motherland race N` | `G_CampaignJump` looks up mission N minus one in the campaign strings used for victory progress. It requests a level change without a score screen in a stock campaign session |
 
-The codes that stay on are bits of `gameClient_t.chat_cheats` (`chatCheatFlag_t`, saved, version 199), read through
+The codes that stay on are bits of `gameClient_t.chat_cheats` (`chatCheatFlag_t`, saved, version 215), read through
 `G_PlayerChatCheat`. While `CHAT_CHEAT_SEE_ALL` is on, `G_FowPlayerCanSeeEntity` and `G_FowPlayerCanHoverEntity` answer true for every unit not
 invisible to the player, as with fog off (`G_FowPlayerSeesUnits` in `g_fow.c`). `G_FowPointIsVisible` follows the
 script's fog. The `fog` console cheat (`g_cmd_status.c`) sets the script's flags, not this one.
 
-Not yet taken: `whoisjohngalt` (its effect unknown), `tenthleveltaurenchieftain` (its song unheard) and `motherland`
-(a campaign's level jump, not measured). Typed now they are chat. The developer console's own
-`warpten` (`g_commands.c`) is instant build, not retail's 16 times.
+The developer console's own `warpten` (`g_commands.c`) is instant build.
 
 `warpten`, `pointbreak`, `synergy` and `thedudeabides` print `Cheat disabled!` when typed again (`ch9.j`), as do
 `itvexesme`, `strengthandhonor`, `iocainepowder` and `whoisjohngalt` (`ge9.j`).
 
 Tests: `games/warcraft-3/game/tests/t_chat_cheats.c`, `t_iseedeadpeople.c`, `t_chat_cheats_spells.c`,
-`t_chat_cheats_production.c`, `t_sharpandshiny.c`, `t_chat_cheats_game_end.c`, `t_iocainepowder.c`.
+`t_chat_cheats_production.c`, `t_sharpandshiny.c`, `t_chat_cheats_game_end.c`, `t_iocainepowder.c`,
+`t_campaign_chat_codes.c`.

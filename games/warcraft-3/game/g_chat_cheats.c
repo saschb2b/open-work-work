@@ -1,7 +1,7 @@
 /*
  * g_chat_cheats.c - the cheat codes 1.29.2 takes typed into a single-player game's chat (issue #623, measured in
  * docs/games/warcraft-3/chat-cheats.md). A code is the line's first word, in any case. Its line reaches no one and no
- * EVENT_PLAYER_CHAT trigger; the player reads "name: Cheat enabled!" (GlobalStrings CHEATENABLED), or "Cheat
+ * EVENT_PLAYER_CHAT trigger; most codes show "name: Cheat enabled!" (GlobalStrings CHEATENABLED), or "Cheat
  * disabled!" (CHEATDISABLED) when a toggle went off, as a chat line of its own. A multiplayer game's line is chat.
  */
 
@@ -163,6 +163,12 @@ static bool cheat_decay(edict_t *ent, uint32_t number, bool typed) {
     return cheat_toggle(ent, CHAT_CHEAT_DECAY);
 }
 
+/* No change to research time, requirements or costs was observed with this toggle (#623). */
+static bool cheat_galt(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_JOHN_GALT);
+}
+
 static chatCheat_t const chat_cheats[] = {
     { "allyourbasearebelongtous", cheat_victory },
     { "daylightsavings", cheat_daylight },
@@ -182,6 +188,7 @@ static chatCheat_t const chat_cheats[] = {
     { "thedudeabides", cheat_cooldowns },
     { "thereisnospoon", cheat_mana },
     { "warpten", cheat_fast },
+    { "whoisjohngalt", cheat_galt },
     { "whosyourdaddy", cheat_god },
 };
 
@@ -202,6 +209,15 @@ bool G_ChatCheat(edict_t *ent, cstring_t text) {
     char code[32];
     int skip = 0;
     if (!G_IsSinglePlayer() || sscanf(text, " %31s%n", code, &skip) != 1) return false;
+    /* These two codes consume the line without a confirmation. The song matches PH1 in a 1.29.2 capture. */
+    if (!strcasecmp(code, "motherland")) {
+        G_CampaignJump(text + skip);
+        return true;
+    }
+    if (!strcasecmp(code, "tenthleveltaurenchieftain")) {
+        G_MusicPlay("Sound\\Music\\mp3Music\\PH1.mp3", 0, 0);
+        return true;
+    }
     FOR_LOOP(i, sizeof(chat_cheats) / sizeof(*chat_cheats)) {
         bool typed;
         uint32_t number;

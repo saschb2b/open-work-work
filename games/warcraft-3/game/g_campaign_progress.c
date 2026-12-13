@@ -83,12 +83,42 @@ bool G_CampaignProgressSetMissionAvailable(int32_t campaign, int32_t mission, bo
     return G_CampaignProgressCommit();
 }
 
+/* A loaded custom CampaignFile is authoritative for both a jump and a victory. */
+static handle_t G_CampaignStrings(uint32_t edition, uint32_t *size) {
+    cstring_t file = Theme_String("CampaignFile", "Default");
+    handle_t data = NULL;
+    if (file && strcmp(file, "CampaignFile") && strcmp(file, "Default")) data = Game_ReadFile(file, size);
+    if (!data && edition == WC3_CAMPAIGN_EDITION_TFT) data = Game_ReadFile("UI\\CampaignStrings_exp.txt", size);
+    return data ? data : Game_ReadFile("UI\\CampaignStrings.txt", size);
+}
+
+/* 1.29.2 counts every MissionN, including secrets and interludes. Jump without awarding a victory (#623). */
+void G_CampaignJump(cstring_t args) {
+    char race[16], number[4], extra[2];
+    PATHSTR target;
+    uint32_t size = 0;
+    if (!level.setup.campaign_session || !WC3_IsCampaignMap(level.map_path) ||
+        sscanf(args, "%15s %3[0-9] %1s", race, number, extra) != 2) return;
+    uint32_t edition = G_CampaignProgressEdition();
+    int32_t campaign = wc3_campaign_progress_campaign_index(edition, race);
+    uint32_t mission = (uint32_t)atoi(number);
+    if (campaign < 0 || !mission || mission > WC3_CAMPAIGN_PROGRESS_MISSIONS) return;
+    wc3CampaignProgressKey_t key = { edition, (uint32_t)campaign, mission - 1 };
+    handle_t data = G_CampaignStrings(edition, &size);
+    if (!data) {
+        fprintf(stderr, "motherland: cannot read campaign strings\n");
+        return;
+    }
+    bool found = wc3_campaign_mission_map(key, data, size, target);
+    gi.MemFree(data);
+    if (found) G_RequestChangeLevel(target, false);
+}
+
 /* Only an accepted authored victory for a human-controlled, map-backed stock
  * campaign mission awards progress. The developer win command does not call
  * this entry point; it uses G_RemovePlayerWithResult directly. */
 bool G_CampaignProgressRecordVictory(uint32_t player_num) {
     wc3CampaignProgressKey_t key;
-    cstring_t campaign_file;
     uint32_t edition, size = 0;
     handle_t data = NULL;
     gameClient_t *client;
@@ -110,26 +140,10 @@ bool G_CampaignProgressRecordVictory(uint32_t player_num) {
     }
 
     edition = G_CampaignProgressEdition();
-    campaign_file = Theme_String("CampaignFile", "Default");
-    if (campaign_file && strcmp(campaign_file, "CampaignFile") &&
-        strcmp(campaign_file, "Default")) {
-        data = Game_ReadFile(campaign_file, &size);
-        if (data) {
-            found = wc3_campaign_progress_resolve_map(edition, level.map_path, data, size, &key);
-            gi.MemFree(data);
-            /* A loaded custom CampaignFile is authoritative; never fall back
-             * to stock metadata and award a similarly named map by mistake. */
-            if (!found) return false;
-        }
-    }
-    if (!found) {
-        if (edition == WC3_CAMPAIGN_EDITION_TFT)
-            data = Game_ReadFile("UI\\CampaignStrings_exp.txt", &size);
-        if (!data) data = Game_ReadFile("UI\\CampaignStrings.txt", &size);
-        if (!data) return false;
-        found = wc3_campaign_progress_resolve_map(edition, level.map_path, data, size, &key);
-        gi.MemFree(data);
-    }
+    data = G_CampaignStrings(edition, &size);
+    if (!data) return false;
+    found = wc3_campaign_progress_resolve_map(edition, level.map_path, data, size, &key);
+    gi.MemFree(data);
     if (!found) return false;
     G_CampaignProgressEnsureLoaded();
     if (!wc3_campaign_progress_complete_mission(&campaign_progress, key, level.setup.difficulty)) return false;

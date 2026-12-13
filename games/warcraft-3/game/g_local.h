@@ -3437,6 +3437,7 @@ void G_RequestLoadGameNamed(cstring_t name);
 void G_RequestCampaignSelect(void);
 void G_CampaignProgressResetRuntime(void);
 bool G_CampaignProgressRecordVictory(uint32_t player_num);
+void G_CampaignJump(cstring_t args);
 bool G_CampaignProgressSetTutorialCleared(bool cleared);
 bool G_CampaignProgressSetCampaignAvailable(int32_t campaign, bool available);
 bool G_CampaignProgressSetMissionAvailable(int32_t campaign, int32_t mission, bool available);
@@ -4857,6 +4858,7 @@ typedef enum {
     CHAT_CHEAT_NO_VICTORY = 1u << 7, /* itvexesme: IsNoVictoryCheat, which Blizzard.j's AllowVictoryDefeat reads */
     CHAT_CHEAT_NO_DEFEAT = 1u << 8, /* strengthandhonor: IsNoDefeatCheat, read the same way */
     CHAT_CHEAT_DECAY = 1u << 9, /* iocainepowder: a corpse that begins to decay gets AI_CORPSE_FAST_DECAY (m_unit.c) */
+    CHAT_CHEAT_JOHN_GALT = 1u << 10, /* whoisjohngalt: only the toggle itself is measured (#623) */
 } chatCheatFlag_t;
 #define CHAT_CHEAT_RATE 16.0f // times; 1.29.2's warpten (production) and iocainepowder (corpse decay), both measured
 bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag);

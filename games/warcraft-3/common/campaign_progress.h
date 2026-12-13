@@ -60,5 +60,6 @@ bool wc3_campaign_progress_resolve_map(uint32_t edition, cstring_t map_path,
                                         cstring_t campaign_strings, size_t size,
                                         wc3CampaignProgressKey_t *key);
 int32_t wc3_campaign_progress_campaign_index(uint32_t edition, cstring_t key);
+bool wc3_campaign_mission_map(wc3CampaignProgressKey_t key, cstring_t data, size_t size, PATHSTR target);
 
 #endif
