@@ -366,6 +366,9 @@ the client slot after the two-second zombie grace period. The host and other
 clients keep running. A member waiting for its first P2P connection is not
 considered lost; established/reestablished notifications clear the closed bit.
 EOS handles temporary interruptions before a permanent-close notification.
+A guest lost mid-game keeps its slot and can come back: the host holds its Product User ID outside the room
+(`Online_HoldPeer`) and the guest reconnects by the host's ID alone (`Online_Rejoin`); see
+[Internet rejoin](internet-rejoin.md).
 
 Engine messages can reach 256 KiB, while EOS P2P accepts 1170-byte packets.
 `common/online_packet.c` adds a 12-byte little-endian message-ID/total/offset
