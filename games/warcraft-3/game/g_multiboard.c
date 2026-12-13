@@ -236,12 +236,23 @@ static uint32_t texttag_color_bits(color32_t color) {
 
 void G_TextTagPresentation(texttag_t *tag, bool remove) {
     int32_t index = texttag_index(tag);
+    uint32_t visible_players = 0;
+    if (index < 0) return;
+    FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
+        uint32_t player = game.clients[i].ps.number;
+        if ((tag->visible_clients & (1u << i)) && player < 32)
+            visible_players |= 1u << player;
+    }
+    G_SendTextTag(tag, index, visible_players, remove);
+}
+
+void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t visible_players, bool remove) {
     vec3_t origin = { 0 };
     int32_t attached = -1;
-    int32_t font, id;
-    uint32_t visible_players = 0, lifetime_ms, fade_ms;
+    int32_t font;
+    uint32_t lifetime_ms, fade_ms;
     float lifetime, fadepoint;
-    if (index < 0 || !gi.Write || !gi.multicast) return;
+    if (!gi.Write || !gi.multicast) return;
     if (!remove && (!tag->has_text || !tag->has_position || !tag->text[0] ||
                     !gi.RegisterMedia || tag->height <= 0.0f)) return;
 
@@ -253,11 +264,6 @@ void G_TextTagPresentation(texttag_t *tag, bool remove) {
         origin.x = tag->x;
         origin.y = tag->y;
         origin.z = CM_GetHeightAtPoint(tag->x, tag->y) + tag->height_offset;
-    }
-    FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
-        uint32_t player = game.clients[i].ps.number;
-        if ((tag->visible_clients & (1u << i)) && player < 32)
-            visible_players |= 1u << player;
     }
     /* The height is a share of the viewport's height, and 1.29.2 drew the font that tall: lines of size 15 (0.0345)
      * were 25-26 px apart at 720 lines. The factor was 500 font coordinates, 5/6 of the canvas (issue #781). */
@@ -272,7 +278,6 @@ void G_TextTagPresentation(texttag_t *tag, bool remove) {
     fade_ms = (uint32_t)(fadepoint * 1000.0f + 0.5f);
     gi.Write(PF_BYTE, &(int32_t){ svc_temp_entity });
     gi.Write(PF_BYTE, &(int32_t){ TE_TEXT_TAG });
-    id = index;
     gi.Write(PF_SHORT, &id);
     gi.Write(PF_LONG, &(int32_t){ (int32_t)tag->generation });
     gi.Write(PF_BYTE, &(int32_t){ remove ? 0 : 1 });

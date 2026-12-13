@@ -35,6 +35,7 @@ static void UI_SetGameTimer(edict_t *ent, bool on) {
 void G_UserinfoCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     if (!ent || !ent->client || argc < 3) return;
     if (!strcmp(argv[1], GAME_TIMER_CVAR)) UI_SetGameTimer(ent, atoi(argv[2]) != 0);
+    else if (!strcmp(argv[1], "cl_mine_workers")) G_SetMineWorkers(ent, atoi(argv[2]) != 0); /* hud_mine_workers.c */
     else fprintf(stderr, "userinfo: player %u sent %s, which the game does not use\n", (unsigned)ent->client->ps.number, argv[1]);
 }
 

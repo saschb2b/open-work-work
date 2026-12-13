@@ -240,6 +240,22 @@ bool S_GoldMineWorkerIsInside(edict_t const *worker) {
     return worker && gmine && gmine->mine != NULL;
 }
 
+/* The mine a worker harvests, as the Gold Mine Workers label counts it (issue #565): every worker assigned to it, not
+ * the occupants (goldMine_t occupants admits one at a time). A Peasant or Peon on its gold cycle (walking, waiting,
+ * inside or carrying gold back) and an Acolyte walking to or working a Haunted Gold Mine name it by the mine their
+ * order remembers; a Wisp inside an Entangled Gold Mine by its hold, one walking to board it by its order. */
+edict_t *S_GoldMineOfWorker(edict_t const *worker) {
+    edict_t *mine = worker && worker->inuse && !M_IsDead(worker) ? S_CargoTransportForUnit(worker) : NULL;
+    abilityProc_t proc;
+    if (mine) return S_GoldMineIsOverlay(mine) ? mine : NULL;
+    if (!worker || !worker->inuse || M_IsDead(worker) || !worker->currentmove || !worker->orders) return NULL;
+    mine = worker->orders->resource_goal, proc = worker->currentmove->proc;
+    if (!mine || !mine->inuse || M_IsDead(mine)) return NULL;
+    if (proc == CAbilityGoldMine)
+        return S_HarvestRememberedGoalValid(worker, mine) && S_GoldMineIsMine(mine) ? mine : NULL;
+    return (proc == CAbilityAcolyteHarvest || proc == CAbilityBattlestations) && S_GoldMineIsOverlay(mine) ? mine : NULL;
+}
+
 void S_GoldMineInitUnit(edict_t *mine) {
     uint32_t maximum;
 
