@@ -666,6 +666,12 @@ Under Full Observers or Referees a slot's team byte may be `LOBBY_TEAM_OBSERVER`
 the game makes it an observer. Retail's behaviour and the flow are in
 [observers and referees](../games/warcraft-3/observers.md).
 
+## Chat targets (protocol 48)
+
+The message box has two prompts, one per line editor: `UI_STAT_CLIENT_MESSAGE_TEXT` strings whose frame value names
+the editor (0 for Enter's `messagemode`, 1 for Shift+Enter's `messagemode2`, which sends `say_all`). The game sends a
+chat line only to its recipients' clients. Retail's targets and the flow are in [chat targets](../games/warcraft-3/chat.md).
+
 ## LAN map transfer (protocol 27)
 
 A LAN game works like the original: a player who joins a lobby without its map downloads it from the host, and the

@@ -815,6 +815,10 @@ typedef struct {
     uint32_t count;
 } messageLog_t;
 
+/* Who a player's Enter chat line reaches (g_chat.c, issue #571): the targets of 1.29.2's chat dialog. UNSET until the
+ * player's first chat or chat box, which fixes its allies or everyone; chatto picks another. */
+typedef enum { CHAT_TO_UNSET, CHAT_TO_ALL, CHAT_TO_ALLIES, CHAT_TO_OBSERVERS, CHAT_TO_PLAYER, CHAT_TO_COUNT } chatTo_t;
+
 /* Game-owned player state and HUD authoring caches; the universal client receives only authored results. */
 struct client_s {
     player_t ps;
@@ -853,6 +857,7 @@ struct client_s {
     edict_t *rally_indicator;
     playerMessage_t message;
     messageLog_t message_log;
+    struct { uint8_t to, player; } chat; /* Enter's chatTo_t and a private line's player number; saved raw */
     wc3MusicState_t music; /* client-local Warcraft music semantics; synced on ClientBegin */
     uint32_t cinematic_end_time;       /* game time (ms) when current SetCinematicScene expires, 0 = none */
     uint32_t cinematic_voice_end_time; /* game time (ms) when Portrait Talk becomes Portrait, 0 = not talking */
@@ -4651,7 +4656,10 @@ cstring_t G_MapItemText(cstring_t category, cstring_t field);
 bool G_MapItemHasInstantRestock(uint32_t id);
 extern bool g_common_events_legacy; /* loaded common.j predates the mouse-event renumbering */
 extern char g_chat_text[256], g_chat_match[256]; /* last chat line, read by GetEventPlayerChatString* */
-void G_PlayerChat(edict_t *ent, cstring_t text);
+void G_PlayerChat(edict_t *ent, cstring_t text, bool all); /* Enter's target, or everyone (Shift+Enter) */
+void G_ChatDeliver(edict_t *ent, cstring_t text, bool all);
+void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
+void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);
 cstring_t G_CurrentSyncPrefix(void);
 cstring_t G_CurrentSyncData(void);

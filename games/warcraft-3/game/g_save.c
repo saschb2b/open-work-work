@@ -223,7 +223,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 50: channel_t's target, point and has_point, what a cut channel's SPELL_ENDCAST names (native 190). */
 /* Browser version 51: Aeth's two runtime.flags bits, Ghost (Visible) collision and placement (native 191). */
 /* Browser version 52: a Monster Lure buff's next_tick is its next pull, never parked (native 192). */
-static uint32_t const save_version = 52;
+/* Browser version 53: gameClient_t.chat, the target Enter chats to (native 193). */
+static uint32_t const save_version = 53;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -303,7 +304,9 @@ static uint32_t const save_version = 52;
  * holder lets units through and buildings over it (#596). */
 /* Version 192: a Monster Lure ward's BImo next_tick is the time of its next pull, which repeats every DataC; it was
  * parked at the buff's end after the one pull (#598). */
-static uint32_t const save_version = 192;
+/* Version 193 adds gameClient_t.chat, raw in the saved client: the target a player's Enter chats to, allies, everyone,
+ * the observers or one player (#571). */
+static uint32_t const save_version = 193;
 
 #endif
 

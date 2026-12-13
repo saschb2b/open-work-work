@@ -614,7 +614,8 @@ typedef enum {
      * inside the reserved high-byte range and below 251 so the established
      * selection/context bindings retain their values. */
     UI_STAT_LOADING_PLAYER_PROGRESS = 223, /* 223..246: loading progress of player 0..23 (CS_LOADING_PROGRESS) */
-    UI_STAT_CLIENT_MESSAGE_TEXT = 247, /* frame text prefix followed by the local message editor */
+    UI_STAT_CLIENT_MESSAGE_TEXT = 247, /* frame text prefix followed by the local message editor value names (0
+                                        * messagemode, 1 messagemode2); drawn only while that editor is open */
     UI_STAT_LOADING_STATUS_TEXT = 248, /* text while busy, tooltip text while awaiting acknowledgement */
     UI_STAT_LOADING_PROGRESS = 249, /* client-local normalized resource registration progress */
     UI_STAT_SELECTION_TIMED_STATUS = 250, /* statusbar binding; reads normalized selected-unit timer player stat */
