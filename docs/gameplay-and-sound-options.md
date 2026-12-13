@@ -226,7 +226,12 @@ The Gameplay page (`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the m
 - **Read-only rows.** Custom Keyboard Shortcuts and Difficulty are copied below Automatically Save Replays into their
   own places, because a window resolves an anchor only to a frame written before it and the copy is written after the
   original. The copies become `hud.options.CustomKeysValue` and `hud.options.DifficultyLabel`, so HUD Layout and Player
-  Colors hang below Difficulty. Custom Keyboard Shortcuts reads `On` or `Off` (GlobalStrings `ON`, `OFF`), set for
+  Colors hang below Difficulty. Difficulty shows only in a campaign mission, stock or custom (`G_IsCampaignMapPath`),
+  with the game's difficulty (GlobalStrings `EASY`, `NORMAL`, `HARD`, `INSANE`). Elsewhere it is hidden and HUD Layout
+  takes its place, as 1.29.2 has no such row in a melee game
+  ([#706](https://github.com/saschb2b/open-work-work/issues/706)). `UI_ShowGameMenuDifficulty` decides as the dialog
+  is written, because the map is known only after the HUD loads. The campaign row is unmeasured: a campaign mission's
+  intro does not skip under Wine. Custom Keyboard Shortcuts reads `On` or `Off` (GlobalStrings `ON`, `OFF`), set for
   each player as the dialog is written (`UI_ShowGameMenuCustomKeys`): the option as their map loaded, `Off` for a
   player at another machine, whose card keeps the data ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)).
   The option takes effect at the next map, so a game cannot change it, as in 1.29.2.

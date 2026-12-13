@@ -3,8 +3,8 @@
  * t_move_converging_column.c — a block of Footmen each ordered to one point loses the time 1.29.2's does while it
  * files into a column (issue #718, docs/games/warcraft-3/move-yield.md).
  *
- * Measured in 1.29.2 on a flat map (tools/parity/probes/move-yield.j, scene v1): 12 Footmen in a 4 x 3 block 72 apart
- * round (-1500, 0), each ordered on its own to (2000, 0): 9 come within 300 of it after 11.6 to 14.6 s, 13.2 s on
+ * Measured in 1.29.2 on a flat map (tools/parity/probes/move-converge.j, scene v1): 12 Footmen in a 4 x 3 block 72
+ * apart round (-1500, 0), each ordered on its own to (2000, 0): 9 come within 300 of it after 11.6 to 14.6 s, 13.2 s on
  * average, and three stop in the crowd short of that. On the way 10 of them stand 0.4 to 0.7 s, some again and again,
  * while another steps round them. Open Work Work's never stood, and came within 300 after 12.2 s on average.
  *

@@ -75,6 +75,21 @@ void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *o, gameClient_t const *cli
     if (o->CustomKeysValue) UI_SetText(o->CustomKeysValue, "%s", UI_GetString(G_CustomKeysOn(client) ? "ON" : "OFF"));
 }
 
+/* The read-only Difficulty row, at each open: the map is known only after the HUD loads (G_LoadMap). 1.29.2 shows none
+ * in a melee game (issue #706); a campaign mission's shows the difficulty it plays at (GetGameDifficulty). The first
+ * popup row takes its place where it is hidden, since a window resolves no anchor on a hidden frame. */
+void UI_ShowGameMenuDifficulty(EscMenuOptionsPanel_t *o) {
+    static cstring_t const names[] = { "EASY", "NORMAL", "HARD", "INSANE" }; /* GlobalStrings, by gamedifficulty */
+    /* TODO: a campaign mission's row is unmeasured: its intro does not skip under Wine (#706); this is the guess. */
+    bool const shown = G_IsCampaignMapPath(level.map_path);
+    frameDef_t *row = o->GameplayPanel ? UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow0Label") : NULL;
+    if (!o->DifficultyLabel || !o->DifficultyValue || !o->CustomKeysLabel) return;
+    UI_SetHidden(o->DifficultyLabel, !shown), UI_SetHidden(o->DifficultyValue, !shown);
+    if (shown) UI_SetText(o->DifficultyValue, "%s", UI_GetString(names[MIN(level.setup.difficulty, 3u)]));
+    if (row)
+        UI_SetPoint(row, FRAMEPOINT_TOPLEFT, shown ? o->DifficultyLabel : o->CustomKeysLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.015f);
+}
+
 /* Gameplay page, once per load of the Esc FDF (UI_LoadHudMenu). gameplay_rows (HUD Layout, Player Colors), the
  * client's popups, go below Difficulty: each a copy of DifficultyLabel and of EscOptionsShadowsMenu (race-themed art),
  * made before UI_ConfigureGameMenuVideo places that popup, hanging one step below the row above it. */

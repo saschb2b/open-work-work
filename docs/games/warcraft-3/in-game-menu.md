@@ -109,7 +109,11 @@ and manual camera movement; transport remains live so submenu and close commands
 client forwards the server-owned restart request and immediately releases the menu's modal/pause ownership while the deferred map
 reload is pending. Quit uses the same close-and-forward pattern with `menu_quit_game`: Warcraft game code still owns whether the
 outgoing world is a campaign mission, and `G_RequestQuitGame()` selects `menu_single_player_campaign` for classic or Frozen Throne
-campaign map paths while preserving `menu_main` for non-campaign games. The generic `disconnect_game` client action remains a
+campaign map paths and `menu_game_ended` for any other game. A single-player game's Quit Mission shows the score
+screen first, as 1.29.2's does for a custom game too (#844). `menu_game_ended` goes back to the screen the game was
+made on, which only the menu knows: `M_Shutdown` remembers the lobby as the map load suspends the menu (a custom
+game's Start, which clears its lobby first, remembers it there), and the command returns once to Custom Game, the LAN
+screen or an Internet room's list, else the main menu (`menu_after_game.*`). The generic `disconnect_game` client action remains a
 main-menu-only session boundary and must not be used for WC3 Quit Mission because it has no campaign context. Neither path may call
 `CL_Disconnect()` and immediately show the menu while the campaign server/game module is still alive, because game teardown owns
 FDF/template state that the front-end must rebuild afterward.

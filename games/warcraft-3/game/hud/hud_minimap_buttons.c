@@ -30,11 +30,13 @@ static cstring_t const minimap_tooltip_keys[MINIMAP_BUTTON_COUNT] = {
 };
 /* Tops in UI units from a 2560x1440 retail capture (2400 px per unit); the formation socket is round and lower. */
 static float const minimap_button_top[MINIMAP_BUTTON_COUNT] = { 0.4567f, 0.4788f, 0.5008f, 0.5229f, 0.5504f };
-/* The ally filter's three modes. Player colours is Inactive: the capture of retail's default state matches it. */
+/* The ally filter's three modes, as 1.29.2 drew them after SetAllyColorFilterState 0, 1 and 2 (#824): player colours
+ * the crossed axes (Off), minimap ally colours, the state a game starts in, the handshake (Inactive), minimap and world
+ * the handshake under a magnifier (Active). Inactive was taken for player colours while the start state was 0. */
 static cstring_t const minimap_ally_stem[] = {
-    [WC3_MINIMAP_ALLY_COLOR_PLAYERS] = "MiniMapAllyButtonInactive",
-    [WC3_MINIMAP_ALLY_COLOR_MINIMAP] = "MiniMapAllyButtonActive",
-    [WC3_MINIMAP_ALLY_COLOR_WORLD] = "MiniMapAllyButtonOff",
+    [WC3_MINIMAP_ALLY_COLOR_PLAYERS] = "MiniMapAllyButtonOff",
+    [WC3_MINIMAP_ALLY_COLOR_MINIMAP] = "MiniMapAllyButtonInactive",
+    [WC3_MINIMAP_ALLY_COLOR_WORLD] = "MiniMapAllyButtonActive",
 };
 static char minimap_tooltips[MINIMAP_BUTTON_COUNT][MINIMAP_TOOLTIP_SIZE];
 

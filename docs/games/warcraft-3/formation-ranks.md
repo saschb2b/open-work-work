@@ -15,10 +15,12 @@ grid of [how a group order spreads the group](group-order-spread.md); the code i
   The game reads it as `UnitData->formationRank`.
 - **Each rank starts rows of its own.** 9 Footmen and 3 Riflemen stand rows of 4, 4 and 1 Footmen, the ninth alone in
   the middle, and the Riflemen behind it; a Rifleman never shares the ninth Footman's row.
-- **Columns.** `ceil(sqrt(n))`, one row for two or three units, as for one kind; then one more column while the
-  rows outnumber the columns (`move_formation_rows`). 4 Footmen and 4 Riflemen would make rows of 3, 1, 3 and 1 in
-  three columns, so they stand two rows of four; 1 Footman and 7 Riflemen take four columns; 6 Footmen and 2
-  Riflemen keep three.
+- **Columns.** A group of one rank takes `ceil(sqrt(n))`, one row for two or three units. In a group of several, each
+  rank wants one row for up to four units and otherwise the fewest columns that hold it in two rows, at most four:
+  three for 5 or 6, four for 7 and more (`move_rank_cols`, [#855](https://github.com/saschb2b/open-work-work/issues/855)).
+  The group takes its widest rank's columns (`move_ranks_cols`) and each rank stands rows of its own width. 5 Footmen
+  and 5 Riflemen stand three columns, rows of 3, 2, 3 and 2; 5 Footmen and 4 Riflemen four, the Footmen in rows of 3
+  and 2 across the Riflemen's 4; 3 Footmen and 4 Riflemen four, a row each; 4 and 4 two rows of four.
 - **Across:** `4c + 64` apart for the group's largest collision `c`, unchanged; a short row stands on the full row's
   places.
 - **Along:** the rows of one rank stand `2c + 80` apart for that rank's own largest collision (Headhunters 141 apart
@@ -47,17 +49,20 @@ Each row's mean distance along the travel from the click once the units stopped 
 | 5 Sorceresses, 2 Peasants | 104, -10 / -186 | 114, 2 / -174 |
 | 2 Tauren, 5 Headhunters | 156 / -23, -164 | 167 / -9, -153 |
 | 5 Footmen; 7 Footmen | 43, -95; 89, -53, -198 | 57, -85; 101, -41, -183 |
-| 5 Footmen, 5 Riflemen | 205, 64 / -113, -259 (three columns) | 188, 46 / -130, -274 (four columns) |
+| 5 Footmen, 5 Riflemen | 205, 64 / -113, -259 (three columns) | 216, 74 / -102, -246 |
+| 5 Footmen, 6 Riflemen | 226, 85 / -91, -234 (three columns) | 239, 97 / -79, -223 |
+| 5 Footmen, 4 Riflemen | 162, 20 / -157 (four columns) | 173, 31 / -145 |
+| 3 Footmen, 4 Riflemen | 87 / -88 (four columns) | 101 / -75 |
 | 4 Tauren, 4 Headhunters | 184, 12 / -165 (Tauren in rows of 3 and 1) | 88 / -88 |
 
-A slash parts the ranks. `t_formation_ranks.c` checks the slots of eight of these through both entry points, and
-`t_group_move_player_spread.c` the grid of one kind.
+A slash parts the ranks. `t_formation_ranks.c` checks the slots of eight of these through both entry points,
+`t_formation_columns.c` four of the column counts, and `t_group_move_player_spread.c` the grid of one kind.
+
+Columns 1.29.2 stood Footmen and Riflemen in (`tools/parity/probes/formation-columns.j`, scenes c1 to c14): three
+for 3+3, 5+5, 6+6, 5+3, 3+5, 5+6 and 6+5; four for 7+7, 5+4, 4+5, 6+4, 4+6, 3+4 and 10 Footmen alone.
 
 ## Not matched yet
 
-- **5 Footmen and 5 Riflemen** stood three columns (rows of 3, 2, 3 and 2) where the rule above takes four (4, 1, 4
-  and 1). No rule found fits this scene and the twelve others
-  ([#855](https://github.com/saschb2b/open-work-work/issues/855)).
 - **Collisions that differ across the ranks.** 4 Tauren (48) and 4 Headhunters (32) stood the Headhunters 192 apart,
   as their own collision, and only three Tauren in a row of the same width (about 271 apart), the fourth in a row
   behind; with 2 Tauren and 5 Headhunters the Tauren stood on the Headhunters' outer places. Open Work Work spaces
@@ -68,8 +73,9 @@ A slash parts the ranks. `t_formation_ranks.c` checks the slots of eight of thes
 
 ## Running it
 
-`tools/parity/probes/formation-rank.j` (the q scenes: Footmen, Riflemen and Peasants) and
-`tools/parity/probes/formation-rank-sizes.j` (the r scenes: other collisions, and one kind's centre) are spliced into
+`tools/parity/probes/formation-rank.j` (the q scenes: Footmen, Riflemen and Peasants),
+`tools/parity/probes/formation-rank-sizes.j` (the r scenes: other collisions, and one kind's centre) and
+`tools/parity/probes/formation-columns.j` (the c scenes: columns; the d scenes: widths) are spliced into
 the flat map as the [unreachable-point probe](move-unreachable-goal.md#running-it) is, and run with a right-click
 each scene asks for ([measuring retail](../../retail-measurement.md)):
 

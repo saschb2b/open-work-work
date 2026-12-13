@@ -1652,7 +1652,6 @@ typedef struct {
 
 #define WC3_UNIT_COLOR_OVERRIDE_FLAG 0x80000000u // bit; distinguishes explicit PLAYER_COLOR_RED from the zero/default owner-color state
 #define WC3_UNIT_COLOR_VALUE_MASK 0x0000001fu // five-bit playercolor payload; effect_flags reserves zero for "no published override"
-#define WC3_PLAYER_COLOR_LIGHT_GRAY 8 // playercolor index; canonical Neutral Passive presentation color
 
 /* Serializable unit progression snapshot used by campaign StoreUnit/RestoreUnit. */
 typedef struct {
@@ -2464,6 +2463,7 @@ typedef struct {
     vec2_t egress_target;        /* nearest static-pathable point while leaving a blocked footprint */
     bool egress_valid;           /* mover stands inside blocked static pathing and must step out first */
     uint32_t yield_until;        /* level.time (ms) a walker stands until while another steps round it (#718) */
+    uint32_t leg_started;        /* level.time (ms) the leg began; a group waits for a straggler 3.5 s in (#718) */
 } movement_t;
 
 /* Orders survive stationary pauses and combat detours; consumed by Move, Patrol, guard and interaction abilities. */
@@ -3354,6 +3354,7 @@ bool G_RemovePlayerWithResult(uint32_t player_num, uint32_t game_result);
 bool G_GameResultDebugEnabled(void);
 void G_GameResultDebug(cstring_t format, ...);
 bool G_IsSinglePlayer(void);
+bool G_IsCampaignMapPath(cstring_t path); /* a stock or custom campaign's mission: the difficulty row, EndGame's menu */
 void G_RequestEndGame(bool do_score_screen);
 void G_FlushScoreTransition(void);
 void G_FlushPausedScoreTransition(void);
@@ -3687,6 +3688,7 @@ void G_BindEntityData(edict_t *);
 void G_BindEntityRuntime(edict_t *);
 void G_FillMapPlacedUnitMana(edict_t *);
 void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield);
+void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernum);
 void G_RunMapConfig(void);
 uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum);
 #ifdef BZ_TESTS

@@ -170,13 +170,31 @@ Creep camps draw first, every other contact after (`wc3_minimap_contact_layer` i
 neutral building's icon over the camp guarding it, and on (2)BootyBay the camps' discs hid the Goblin Laboratory
 icons until the order changed (issue 513).
 
+### Ordinary contact colours
+
 For ordinary unit/building contacts:
 
 - the local player's contacts are white in every ally-filter state;
 - state `0` leaves non-local contacts in their already-resolved presentation
-  team colour (`renderEntity_t.team`);
+  team colour (`renderEntity_t.team`), except Neutral Hostile's, which are dark blue (0,0,50);
 - states `1` and `2` use relationship colours for non-local contacts: ally teal,
-  hostile red, and neutral player slots/creeps black.
+  hostile red, and the neutral player slots (24-27) dark blue (0,0,50), `WC3_MINIMAP_NEUTRAL_RGB`.
+
+A game starts in state `1`. Measured 2026-12-13 in 1.29.2 (#824; probes mm4 to mm6: Farms and paused Footmen of
+Players 2, 13, 14, 21 and 9, Neutral Hostile and Neutral Passive, fog off, the state set with
+`SetAllyColorFilterState` from arrow keys, PNG shots at 800x600):
+
+| State | Other players | Neutral Hostile | Neutral Passive |
+|---|---|---|---|
+| at the start, `GetAllyColorFilterState()` 1 | (255,0,0), all enemies here | (0,0,50) | (0,0,50) |
+| `0` | their colours: 0042FF, 9B0000, 0000C3, 282828, 959697 | (0,0,50) | (0,0,0), its colour 27 |
+| `1` and `2` | (255,0,0) | (0,0,50) | (0,0,50) |
+
+Units and buildings take the same colour. Ours started in state `0`, drew Neutral Passive light grey there (its colour
+was forced to 8; `GetPlayerColor(Player(27))` is 27 in 1.29.2) and the neutrals black in states `1` and `2`; Pudge
+Wars' Neutral Passive lamps were grey squares where retail drew dark blue ones. Not measured: Neutral Victim and
+Extra (25 and 26 keep their black colours in state `0`), an ally's colour, and whether retail's enemy red follows the
+Player Colors palette (ours does: palette entry 0). Test: `wc3_minimap_neutral_color.*`.
 
 `G_SelectionRelation()` and `EF_NEUTRAL` retain their selection/hover meaning:
 an allied player without shared control can still be selection-neutral. The
@@ -193,7 +211,8 @@ colour.
 `WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR` (the WC3 meaning of the generic
 `UI_PLAYERSTAT_GAME_VARIANT`). `currentplayer` calls affect only that player's
 value; calls outside a local-player context update all clients. Values are
-clamped to the three WC3 states `0..2`. State `2` currently has the same minimap
+clamped to the three WC3 states `0..2`; every player starts a map at `1` (`G_InitMapPlayer`,
+[measured](#ordinary-contact-colours)). State `2` currently has the same minimap
 result as state `1`; retail's separate world-model recolouring for state `2` is
 not implemented by this marker work. The player cycles the same value with the
 Ally Color Mode button beside the minimap or Alt-A
@@ -280,13 +299,32 @@ The current screenshot-calibrated FDF sizes are therefore:
 | ordinary building (`RF_BUILDING`) | 0.005 x 0.005 |
 | creep camp, times the marker's `scale` | 0.0155 x 0.0155 |
 | Gold/Entangled/Haunted/neutral special | 0.0105 x 0.0105 |
-| Hero | 0.014 x 0.014 |
+| Hero | 1.13 / the map's tiles, each side (`wc3_minimap_hero_size`) |
 
 `wc3_minimap_marker_size()` and `wc3_minimap_marker_rect()` own the size and
 centered-rectangle path used by the renderer. `wc3_minimap.marker_sizes_match_retail_capture_calibration`
 locks the values and rectangle geometry into an automated test. These values are capture-derived Open Work Work
 calibration, not independently recovered retail engine constants; like-for-like
 retail captures may refine them later without changing the snapshot contract.
+
+### The Hero marker follows the map's size
+
+Measured 2026-12-13 in 1.29.2 (#825; probe mm3: one Paladin on copies of one map resized with
+`maptool -props -resize` to 32, 64 and 128 tiles a side, PNG shots at 800x600, four 0.3 s apart on each):
+
+| Map | Retail's lit diamond | Ours before (0.014 quad) | Ours after |
+|---|---:|---:|---:|
+| 32 tiles | 24 px | 10 px | 25 px |
+| 64 tiles | 12 px | 9 px | 11 px |
+| 128 tiles | 6 px | 8 px | about 7 px |
+
+The diamond's width times the map's width in tiles is constant, 0.768 UI units. It counts the whole terrain, margins
+included: the three maps had 20, 52 and 116 playable tiles, which would not give 4:2:1, and in this probe retail showed
+the same minimap area on all three while the Hero still shrank. Our `MinimapHeroTexture` lights about 0.68 of its quad,
+so the quad is 1.13 over the tiles (`WC3_MINIMAP_HERO_SPAN`, the renderer passing the terrain's larger side). On
+Pudge Wars (about 44 tiles with margins) that gives retail's 0.018 lit. The size does not pulse: the four shots on
+each map caught it white and in its player's red at one size. Test: `wc3_minimap_hero_size.*`. Not measured: a
+map that is not square (ours takes the larger side), and the blink's timing.
 
 `wc3_minimap.ordinary_color_policy_keeps_self_white` likewise records the second
 visual regression found during comparison: self contacts must stay white instead

@@ -2122,7 +2122,8 @@ TEST(wc3_jass_map, force_campaign_select_defers_until_endgame) {
     gi.RequestSession = old_menu_action;
 }
 
-TEST(wc3_jass_map, endgame_without_campaign_select_returns_to_main_menu) {
+/* Back to the screen the game was made on, which the menu remembers (#844). */
+TEST(wc3_jass_map, endgame_without_campaign_select_returns_to_where_the_game_was_made) {
     void (*old_menu_action)(sessionAction_t, cstring_t) = gi.RequestSession;
     mapInfo_t const *old_mapinfo = level.mapinfo;
     bool old_campaign_select = level.campaign_select_on_end;
@@ -2139,7 +2140,7 @@ TEST(wc3_jass_map, endgame_without_campaign_select_returns_to_main_menu) {
     G_RequestEndGame(false);
 
     T_STREQ(victory_menu_action, "menu");
-    T_STREQ(victory_menu_arg, "menu_main");
+    T_STREQ(victory_menu_arg, "menu_game_ended");
 
     level.mapinfo = old_mapinfo;
     level.campaign_select_on_end = old_campaign_select;
@@ -2267,11 +2268,13 @@ TEST(wc3_jass_map, escape_menu_quit_frozen_throne_campaign_returns_to_campaign_s
     gi.RequestSession = old_menu_action;
 }
 
-TEST(wc3_jass_map, escape_menu_quit_non_campaign_returns_to_main_menu) {
+/* A custom game's Quit Mission shows the score screen, as a campaign's does, and goes back where it was made (#844). */
+TEST(wc3_jass_map, escape_menu_quit_custom_game_shows_scores_then_returns_where_it_was_made) {
     void (*old_menu_action)(sessionAction_t, cstring_t) = gi.RequestSession;
     mapInfo_t const *old_mapinfo = level.mapinfo;
     cstring_t command[] = { "menu_quit_game" };
     char old_map[MAX_PATHLEN];
+    uint32_t const clients = game.max_clients;
 
     strlcpy(old_map, level.map_path, sizeof(old_map));
     victory_menu_action[0] = '\0';
@@ -2279,14 +2282,19 @@ TEST(wc3_jass_map, escape_menu_quit_non_campaign_returns_to_main_menu) {
     level.mapinfo = NULL;
     strlcpy(level.map_path, "Maps\\FrozenThrone\\Scenario\\Monolith.w3x", sizeof(level.map_path));
     gi.RequestSession = capture_victory_menu_action;
+    game.max_clients = 0; /* no score-screen recipient: the destination follows at once */
 
     G_ClientCommand(&g_edicts[0], 1, command);
+    T_STREQ(victory_menu_action, "");
+    T_ASSERT(G_ScoreTransitionPending());
+    G_FlushScoreTransition();
 
     T_STREQ(victory_menu_action, "menu");
-    T_STREQ(victory_menu_arg, "menu_main");
+    T_STREQ(victory_menu_arg, "menu_game_ended");
 
     level.mapinfo = old_mapinfo;
     strlcpy(level.map_path, old_map, sizeof(level.map_path));
+    game.max_clients = clients;
     gi.RequestSession = old_menu_action;
 }
 
