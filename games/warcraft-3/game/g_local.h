@@ -4747,6 +4747,11 @@ bool G_IssuePointOrderById(edict_t *, uint32_t, vec2_t const *); /* an order id,
 bool G_IssueTargetOrderById(edict_t *, uint32_t, edict_t *); /* an order id, or 'ugol' on a gold mine */
 bool G_TransformUnitType(edict_t *, uint32_t);
 bool G_IssueUnitPointOrder(edict_t *, cstring_t, vec2_t const *, bool, uint32_t, float);
+/* Formation movement (g_formation.c): the player's preference and the order Alt flips it for. */
+void G_SetFormationOn(int32_t player, bool on); /* player < 0: every player */
+bool G_FormationOn(uint32_t player);
+gameClient_t const *G_SetFormationFlip(gameClient_t const *client);
+bool G_OrderKeepsFormation(gameClient_t const *client);
 /* Preserve a group's pre-reserved member slot through Shift FIFO activation. */
 bool G_IssueGroupMoveOrder(edict_t *, vec2_t const *slot, bool queued,
                            uint32_t issuer_player, float group_speed,

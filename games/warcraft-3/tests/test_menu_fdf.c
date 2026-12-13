@@ -2649,7 +2649,7 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
     };
     static cstring_t const dead[] = {
-        "TooltipsCheckBox", "TooltipsLabel", "FormationToggleCheckBox", "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
+        "TooltipsCheckBox", "TooltipsLabel", "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
         "ProviderLabel", "ProviderBackdrop", "SoundCheckBox", "SoundVolumeSlider", "MusicCheckBox", "MusicVolumeSlider",
     };
     static struct { cstring_t frame, cvar, value; } const live[] = {
@@ -2657,6 +2657,7 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         { "MouseScrollDisableCheckBox", "cl_camera_edge_scroll", "0" },
         { "KeyScrollSlider", "cl_camera_scroll_speed", "2600" },
         { "SubgroupCheckBox", "cl_subgroup_order", "1" },
+        { "FormationToggleCheckBox", "cl_formation_toggle", "0" },
         { "CustomKeysCheckBox", "cl_custom_keys", "1" },
         { "HealthBarsCheckBox", "cl_entity_overlay_default", "1" },
         { "AutosaveReplayCheckBox", "sv_replay_autosave", "1" },
@@ -2691,12 +2692,15 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         frameDef_t const *frame = UI_FindFrame(dead[i]);
         T_ASSERT(frame && frame->hidden);
     }
-    /* Subgroup order modifier key takes Enhanced Tooltips' slot below Keyboard Scroll, Custom Keyboard Shortcuts the
-     * Formation toggle's below it; Health Bars, Automatically Save Replays and Game Port follow as in the FDF. On the
+    /* Subgroup order modifier key takes Enhanced Tooltips' slot below Keyboard Scroll; the Formation toggle, Custom
+     * Keyboard Shortcuts, Health Bars, Automatically Save Replays and Game Port follow as in the FDF. On the
      * Sound page Mono Audio follows the last row, Subtitles follows it, with Unit Responses beside it. */
     T_ASSERT(test_hangs_below(UI_FindFrame("SubgroupCheckBox"), UI_FindFrame("KeyScrollLabel")));
     T_ASSERT(!UI_FindFrame("SubgroupCheckBox")->hidden && !UI_FindFrame("SubgroupLabel")->hidden);
-    T_ASSERT(test_hangs_below(UI_FindFrame("CustomKeysCheckBox"), UI_FindFrame("SubgroupCheckBox")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("FormationToggleCheckBox"), UI_FindFrame("SubgroupCheckBox")));
+    T_ASSERT(!UI_FindFrame("FormationToggleCheckBox")->hidden && !UI_FindFrame("FormationToggleLabel")->hidden);
+    T_ASSERT(UI_FindFrame("FormationToggleCheckBox")->ui_flags & UIFLAG_CHECKED); /* on unless the player turned it off */
+    T_ASSERT(test_hangs_below(UI_FindFrame("CustomKeysCheckBox"), UI_FindFrame("FormationToggleCheckBox")));
     T_ASSERT(!UI_FindFrame("CustomKeysCheckBox")->hidden);
     T_ASSERT(test_hangs_below(health, UI_FindFrame("CustomKeysCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("AutosaveReplayCheckBox"), health));

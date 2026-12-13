@@ -737,6 +737,8 @@ static void Cvar_InitOptions(void) {
               "arrow keys' and gamepad stick's scroll speed, world units per second; config.cfg sets 1400");
     Cvar_GetD("cl_camera_mouse_scroll_speed", "1400",  CVAR_ARCHIVE | CVAR_UI, "screen edge scroll speed, world units per second");
     Cvar_GetD("cl_entity_overlay_default", "0",        CVAR_ARCHIVE | CVAR_UI, "1=always show health bars");
+    Cvar_GetD("cl_formation_toggle", "1",              CVAR_ARCHIVE | CVAR_UI,
+              "1=holding Alt on a move order flips formation movement for that order");
     Cvar_GetD("cl_subgroup_order", "0",                CVAR_ARCHIVE | CVAR_UI,
               "1=holding Ctrl gives an order only to the selection's highlighted (Tab) subgroup");
     Cvar_GetD("cl_custom_keys",   "0",                 CVAR_ARCHIVE | CVAR_UI,
