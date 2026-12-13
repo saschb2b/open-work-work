@@ -179,6 +179,25 @@ unit). Tests:
 `games/warcraft-3/game/tests/t_main_unit_order.c`. The probes (`uc4.j`, `uc5.j`) use the Preload harness of
 [measuring retail](../../retail-measurement.md#a-probe-map) with a custom Channel `A000` (Visible and Unique Cast).
 
+### After the cast
+
+When a cast's order ends, 1.29.2 runs the caster's acquisition 2 to 10 ms later, whether the cast was ordered,
+autocast or a computer's or creep's own. It acquires an enemy within its reach, firing `EVENT_UNIT_ACQUIRED_TARGET`,
+or stands when there is none. It does not take up an acquired attack its cast interrupted (issue #1247; probes
+`recast.j`, `recast2.j`, `recast3.j`, with the current order sampled every 10 ms):
+
+| Caster, cast | Order ends after the effect | Then |
+| --- | --- | --- |
+| Rock Golem, Hurl Boulder at a Peasant 550 or 600 away (camp alert) | +0.569 s (castbsw 0.56) | stands: no chase, no swing |
+| Sorceress, ordered Slow, Footman 300 away | +1.088 s (castbsw 1.08) | acquires it 2 ms later |
+| Priest, autocast Heal, Footman 500 or 550 away | +1.014 s | acquires it 6 ms later, next Heal 10 ms later |
+| Priest, Footman 700 (outside 600) | +1.014 s | next Heal, no acquisition |
+| Forest Troll Shadow Priest, creep Heal | +1.02 s | the same as the Priest |
+
+Heal holds its order for its 1 s cooldown rather than its castbsw (0.67 and 0.5), so the Priest never swings between
+heals; the engine ends it at the backswing (not modelled). An attack the player or a script ordered, and an
+attack-move, are not measured.
+
 ### Not yet modelled
 
 - During the turn the caster plays its stand animation, and its cast pose is always `spell`, not the ability's
@@ -218,7 +237,11 @@ by its own spell) counts as run out, unmeasured.
 
 A computer's cast or an autocast in the middle of an attack interrupts it: `S_TryUnitAICast` and
 `G_TryUnitCombatAutocast` wrap the cast in `S_SpellInterrupt`, and the thinker keeps the caster's move and goal in
-`channel_t.resume`. After the backswing the caster takes up the attack again, while its target lives.
+`channel_t.resume` when the attack was an issued order (`G_GetCurrentOrderId`, read in `S_SpellInterrupt`). After
+the backswing the caster takes up that order again, while its target lives (unmeasured). Any other caster stands at
+the end of its backswing and takes its acquisition turn at once (`G_UnitAcquire`, the part of `ai_stand` after its
+staggered 300 ms gate), as [after the cast](#after-the-cast) measured. Test:
+`games/warcraft-3/game/tests/t_post_cast_acquire.c`.
 
 All of it is in the save: the thinker, the caster's cast move and the phase fields (save version 188), and a
 channeling caster's target (version 190).
