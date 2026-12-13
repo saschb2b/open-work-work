@@ -1,0 +1,107 @@
+/* test_net_quick_cast.c — Quick Cast's client half (cl_quick_cast.c, issue #569): with cl_quick_cast on, a command
+ * button's hotkey goes as "quickcast <entity> <x> <y> <command>", the cursor's target first, and letting the key go
+ * sends "-quickcast <entity> <x> <y>". Off, the hotkey sends its command alone and the release nothing. The game
+ * decides what to finish (games/warcraft-3/game/tests/t_quick_cast.c). */
+#include <SDL2/SDL.h>
+#include "test.h"
+#include "../client/client.h"
+#include "../client/ui_layout.h"
+
+void CL_ParseLayout(sizeBuf_t *msg);
+void test_client_stubs_init(void);
+void test_client_stubs_set_cvar(cstring_t name, cstring_t value);
+
+static uint32_t qct_entity; /* the entity the stub trace hits, 0 for none */
+static vec3_t qct_ground;   /* the ground point it hits */
+
+static bool qct_trace_entity(viewDef_t const *view, float x, float y, uint32_t *number) {
+    (void)view, (void)x, (void)y;
+    *number = qct_entity;
+    return qct_entity != 0;
+}
+
+static bool qct_trace_location(viewDef_t const *view, float x, float y, vec3_t *point) {
+    (void)view, (void)x, (void)y;
+    *point = qct_ground;
+    return true;
+}
+
+/* A command button over the canvas' top left whose hotkey 'S' sends `command`. */
+static void qct_install(cstring_t command) {
+    uint8_t buf[256];
+    sizeBuf_t sb;
+    uiFrame_t empty = { 0 }, frame = { .number = 1, .flags = { .type = FT_COMMANDBUTTON }, .onclick = command, .hotkey = 'S' };
+    SZ_Init(&sb, buf, sizeof(buf));
+    frame.size.width = frame.size.height = 0.20f;
+    frame.points.x[FPP_MIN] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MIN);
+    frame.points.y[FPP_MIN] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MIN);
+    MSG_WriteByte(&sb, LAYER_COMMANDBAR);
+    MSG_WriteDeltaUIFrame(&sb, &empty, &frame, true);
+    MSG_WriteByte(&sb, 0);
+    MSG_WriteLong(&sb, 0);
+    MSG_WriteShort(&sb, 0);
+    sb.readcount = 0;
+    CL_ParseLayout(&sb);
+}
+
+/* The one string command sent since the buffer was reset, "" for none. */
+static cstring_t qct_sent(void) {
+    static char command[128];
+    command[0] = '\0';
+    cls.netchan.message.readcount = 0;
+    if (cls.netchan.message.cursize && MSG_ReadByte(&cls.netchan.message) == clc_stringcmd)
+        MSG_ReadString(&cls.netchan.message, command);
+    return command;
+}
+
+/* Press and let go of 'S' with the cursor at x,y; the ground point moves between the two. */
+static void qct_press(uint8_t *buf, size_t size, float x, float y) {
+    mouse.origin = (vec2_t){ x, y };
+    SZ_Init(&cls.netchan.message, buf, size);
+    T_ASSERT(SCR_LayoutKeyEvent('S', 0));
+}
+
+static void qct_release(uint8_t *buf, size_t size, int key, uint32_t mods) {
+    qct_ground = (vec3_t){ 320, 60, 0 };
+    SZ_Init(&cls.netchan.message, buf, size);
+    CL_QuickCastRelease(key, mods);
+}
+
+TEST(client_screen, quick_cast_hotkey_carries_the_cursor_target_only_when_on) {
+    uint8_t buf[256];
+    test_client_stubs_init();
+    re.TraceEntity = qct_trace_entity, re.TraceLocation = qct_trace_location;
+    FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
+    qct_install("button AHtb");
+
+    /* Off: the command alone, and the release sends nothing. */
+    test_client_stubs_set_cvar("cl_quick_cast", "0");
+    qct_entity = 42, qct_ground = (vec3_t){ 300, 40, 0 };
+    qct_press(buf, sizeof(buf), 700, 500);
+    T_STREQ(qct_sent(), "button AHtb");
+    qct_release(buf, sizeof(buf), 'S', 0);
+    T_STREQ(qct_sent(), "");
+
+    /* On over the world: the unit and the ground under the cursor; the release the cursor again, Shift's word. */
+    test_client_stubs_set_cvar("cl_quick_cast", "1");
+    qct_ground = (vec3_t){ 300, 40, 0 };
+    qct_press(buf, sizeof(buf), 700, 500);
+    T_STREQ(qct_sent(), "quickcast 42 300 40 button AHtb");
+    qct_release(buf, sizeof(buf), 'D', 0);
+    T_STREQ(qct_sent(), "");
+    qct_release(buf, sizeof(buf), 'S', KEY_MOD_SHIFT);
+    T_STREQ(qct_sent(), "-quickcast 42 320 60 queue");
+    qct_release(buf, sizeof(buf), 'S', 0);
+    T_STREQ(qct_sent(), "");
+
+    /* Over the ground only, then over the HUD: what the cursor does not hit is "-". */
+    qct_entity = 0, qct_ground = (vec3_t){ 300, 40, 0 };
+    qct_press(buf, sizeof(buf), 700, 500);
+    T_STREQ(qct_sent(), "quickcast - 300 40 button AHtb");
+    qct_entity = 42;
+    qct_press(buf, sizeof(buf), 10, 10);
+    T_STREQ(qct_sent(), "quickcast - - - button AHtb");
+
+    test_client_stubs_set_cvar("cl_quick_cast", "0");
+    re.TraceEntity = NULL, re.TraceLocation = NULL;
+}
