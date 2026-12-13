@@ -71,7 +71,7 @@ wounded only at 1.5 s or a script ordered it to `stop` at 1.5 s, at 7.008 s when
 kept full at 3.008, 9.008, 15.008 and 21.008 s, each after the 5 s cooldown; the computer's Paladin lit at 6.008 s
 and, its mana set full, at 12.008 s. Not done: the computer's Paladin lit nothing at 3.008 s, only after its AI
 script had ordered it to move at 4.008 s, and healed nothing at all in 14 s when it got no order; here it lights on
-the first beat. The other idle casts keep the acquisition cadence: the creep Alchemist sprayed at 10.0 and 21.7 s
+the first beat (#1008). The other idle casts keep the acquisition cadence: the creep Alchemist sprayed at 10.0 and 21.7 s
 in one scene and not at all in 25 s in another, and the Paladin raised six corpses at 2.0 s and two at no time in
 20 s, so neither follows the 3 s beat.
 A healer with an enemy in acquisition range engages it instead and heals from the fight's turn. Only a unit that
