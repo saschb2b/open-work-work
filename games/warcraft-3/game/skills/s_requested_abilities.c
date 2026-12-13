@@ -1194,7 +1194,18 @@ static void animate_dead_execute(edict_t *caster, spellTarget_t st, abilityitem_
     }
 }
 BZ_VALIDATED_SPELL_PROC(AbilityAnimateDead, animate_dead_validate, animate_dead_execute)
-BZ_VALIDATED_SPELL_PROC(AbilityDeathCoil, death_coil_validate, death_coil_execute)
+/* Death Coil names the wrong side or kind of a click's target to its player, the call's entity, which the shared
+ * validated-spell macro's validator cannot reach (#1211, spell-target-refusals.md). TODO: a full friendly undead's
+ * line is not measured yet; silent. */
+BZ_ABILITY_PROC(CAbilityDeathCoil) {
+    if (msg != A_VALIDATE && msg != A_EXECUTE) return CAbilitySimpleSpell(ent, msg, call);
+    spellTarget_t const st = call && call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+    if (msg == A_EXECUTE) return death_coil_execute(ent, st, call ? call->item : NULL), true;
+    if (death_coil_validate(ent, st, call ? call->item : NULL)) return true;
+    if (call && S_SpellIsAliveTarget(st.entity) && st.entity != ent && S_SpellIsFriend(ent, st.entity) != G_UnitIsUndead(st.entity))
+        G_ShowCommandErrorKey(call->entity, "Deathcoiltarget", NULL);
+    return false;
+}
 /* Name=Death Pact
  * Ubertip="Sacrifices a friendly undead unit to restore the Death Knight's life and mana."
  */
