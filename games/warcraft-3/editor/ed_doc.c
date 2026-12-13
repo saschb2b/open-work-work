@@ -18,6 +18,7 @@
 #include "ed_import.h"
 #include "ed_sound.h"
 #include "ed_group.h"
+#include "ed_testmap.h"
 #include "ed_batch.h"
 #include "ed_changes.h"
 #include "ed_select.h"
@@ -432,15 +433,16 @@ void Ed_Modify(edLayer_t layer, uint32_t index, void const *rec) {
 }
 
 /* Test-play's arguments for the game: the data in use, the edition the map needs (a .w3x is The Frozen Throne's, a
- * .w3m plays in the edition the editor runs) and the map. They point into static storage. */
+ * .w3m plays in the edition the editor runs), the map, then Test Map's options (ed_testmap.c: +set applies before the
+ * map loads wherever it stands). They point into static storage. */
 bool Ed_TestPlayArgs(cstring_t map, cstring_t const **args, uint32_t *count) {
-    static cstring_t list[5];
+    static cstring_t list[5 + ED_TESTMAP_ARGS];
     cstring_t const data = ed.ei.CvarString("data", "");
     size_t const len = strlen(map);
     bool const w3x = len > 4 && !strcasecmp(map + len - 4, ".w3x");
     if (!*data) return Ed_Fail(S_ERROR_CANTEXECUTE, map, "no game data folder is set (the data cvar)"), false;
     bool const tft = w3x || atoi(ed.ei.CvarString("fs_expansion", "0"));
     list[0] = "-data", list[1] = data, list[2] = tft ? "-tft" : "-roc", list[3] = "+map", list[4] = map;
-    *args = list, *count = sizeof(list) / sizeof(*list);
+    *args = list, *count = 5 + Ed_TestMapArgs(list + 5);
     return true;
 }

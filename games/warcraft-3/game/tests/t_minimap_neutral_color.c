@@ -36,7 +36,7 @@ TEST(wc3_minimap_neutral_color, neutral_players_are_dark_blue_except_passive_in_
         T_EQ(mnc_kind(PLAYER_NEUTRAL_PASSIVE, filter, false), WC3_MINIMAP_COLOR_NEUTRAL);
         T_EQ(mnc_kind(3, filter, true), WC3_MINIMAP_COLOR_ENEMY_RED);
     }
-    T_EQ(WC3_MINIMAP_NEUTRAL_RGB, 0x000032u);
+    /* The dark blue is MiscData's FogColorCreepNormal: renderer_game.minimap_colours_come_from_fog_of_war_data. */
 }
 
 #endif

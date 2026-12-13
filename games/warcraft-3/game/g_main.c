@@ -1819,6 +1819,7 @@ static void G_StartScripts(void) {
     level.scriptsStarted = true;
     jass_runevents(level.vm);
     g_running_main = false;
+    G_TestMapStart(); /* after main(): a script's own FogEnable there would turn the test's reveal back */
 
     /* Optional offline capture for map-runtime research. The game module opens
      * the configured path after map initialization. */
@@ -2537,10 +2538,11 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
         case PLAYER_CONNECTION_LOST:
             /* A player whose game was already decided only leaves; there is nothing to come back to. */
             if (client->jass.removed) snprintf(line, sizeof(line), "%s has left the game.", name);
-            else if (waiting) snprintf(line, sizeof(line), "Paused for %s to rejoin from Local Area Network. "
+            /* "the game list": LAN and Internet games hold slots alike (the LAN list or the Internet list) */
+            else if (waiting) snprintf(line, sizeof(line), "Paused for %s to rejoin from the game list. "
                                        "Waiting up to %u min. Choose Resume Game to play on.", name, (unsigned)hold_minutes);
             else snprintf(line, sizeof(line), "%s has lost the connection. Their slot is held for %u minutes; they can "
-                          "rejoin from the Local Area Network game list.", name, (unsigned)hold_minutes);
+                          "rejoin from the game list.", name, (unsigned)hold_minutes);
             break;
         case PLAYER_CONNECTION_RETURNED:
             G_CameraToStartLocation(client);
@@ -2798,6 +2800,23 @@ static bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     return G_WC3_MinimapMarkerForEntity(ent, &state) != WC3_MINIMAP_CONTACT_NONE;
 }
 
+/* A destructable type's Name, for the hover and GetDestructableName: a WESTRING_ key resolves through
+ * WorldEditStrings, whose cached values keep their authored quotes; a map's own name is kept. NULL without one. */
+cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size) {
+    cstring_t name = ent->data.DestructableData ? ent->data.DestructableData->displayName : NULL;
+    if (name && !strncmp(name, "WESTRING_", 9)) {
+        cstring_t resolved = FindConfigValue("WorldEditStrings", name);
+        if (resolved) name = resolved;
+        else fprintf(stderr, "WC3: unresolved destructable name %s\n", name);
+    }
+    size_t len = name ? strlen(name) : 0;
+    if (len >= 2 && name[0] == '"' && name[len - 1] == '"') {
+        snprintf(buf, size, "%.*s", (int)(len - 2), name + 1);
+        name = buf;
+    }
+    return name;
+}
+
 /* Selection voices are local feedback; suppress them in snapshots for clients
  * that did not select this entity while leaving world sounds unchanged. */
 static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t *state) {
@@ -2874,19 +2893,7 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
             !(state->flags & EF_NOT_SELECTABLE) &&
             !(state->renderfx & RF_HIDDEN) && G_FowPlayerCanHoverEntity(player, ent)) {
             char localized[MAX_PATHLEN];
-            cstring_t name = ent->data.DestructableData->displayName;
-            if (name && !strncmp(name, "WESTRING_", 9)) {
-                cstring_t resolved = FindConfigValue("WorldEditStrings", name);
-                if (resolved) name = resolved;
-                else fprintf(stderr, "WC3: unresolved destructable name %s\n", name);
-            }
-            /* INI cache values retain their authored surrounding quotes. */
-            size_t len = name ? strlen(name) : 0;
-            if (len >= 2 && name[0] == '"' && name[len - 1] == '"') {
-                snprintf(localized, sizeof(localized), "%.*s", (int)(len - 2), name + 1);
-                name = localized;
-            }
-            state->name = G_NameConfigstring(G_LevelString(name));
+            state->name = G_NameConfigstring(G_LevelString(G_DestructableName(ent, localized, sizeof(localized))));
             state->stats[ENT_HEALTH] = compress_stat(&ent->health);
             state->flags |= EF_NEUTRAL;
             /* TFT authors breakable selectability explicitly. ROC predates

@@ -59,6 +59,11 @@ bool Online_TakeConnection(netadr_t *address);
 void Online_Leave(void);
 void Online_Host(cstring_t map, cstring_t name, uint32_t players, uint32_t slots, uint32_t speed);
 void Online_CloseAdmission(void);
+/* Internet rejoin (docs/architecture/internet-rejoin.md). A host holds (or releases) a player of the
+ * running game, whom its P2P transport then admits even after it left the room, as a crashed game does. A guest
+ * rejoins a host by its Product User ID alone: the room is private once the game started. */
+void Online_HoldPeer(netadr_t const *address, bool hold);
+bool Online_Rejoin(netadr_t const *host);
 void Online_Send(NETSOURCE source, int length, void const *data, netadr_t const *to);
 int Online_Receive(NETSOURCE source, netadr_t *from, sizeBuf_t *message);
 #else
@@ -81,6 +86,10 @@ static inline void Online_Host(cstring_t map, cstring_t name, uint32_t players, 
     (void)map; (void)name; (void)players; (void)slots; (void)speed;
 }
 static inline void Online_CloseAdmission(void) {}
+static inline void Online_HoldPeer(netadr_t const *address, bool hold) { (void)address; (void)hold; }
+static inline bool Online_Rejoin(netadr_t const *host) {
+    (void)host; fprintf(stderr, "Online_Rejoin: this build has no EOS transport\n"); return false;
+}
 static inline void Online_Send(NETSOURCE source, int length, void const *data, netadr_t const *to) {
     (void)source; (void)length; (void)data; (void)to;
     fprintf(stderr, "Online_Send: this build has no EOS transport\n");

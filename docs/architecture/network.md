@@ -793,6 +793,9 @@ lobby traffic. An Internet game uses the same messages over EOS P2P, with its ow
    not the lobby map Y"); a different CRC is announced ("has a different version of this map").
    `SV_LobbyUpdateWaiting` refreshes the `sv_lobby_waiting` cvar before every lobby broadcast. While it is above
    zero, the host's setup screen keeps Start disabled. `SV_Map` refuses a lobby start as a safety net.
+6. The broadcast after `mapready` names the same path the guest's screen already shows. `GameSetup_UpdateLobbySetup`
+   reads the map again while it has no map info, not only when the path changes. Before #1203 a guest kept the
+   unknown map's empty preview, question marks, missing force headings and bare Open rows until Start.
 
 **Map size.** Neither side holds the map in memory, and the wire fields are 32-bit, so the only bound is
 `BZ_MAPXFER_MAX_SIZE` (2 GiB − 1). It is a sanity check, not a limit on real maps, which reach a few hundred MB: a
@@ -914,7 +917,7 @@ a manual or scripted pause. The table describes the default setting.
 
 | Report | What the players see | Game state |
 |---|---|---|
-| `LOST` | "X has lost the connection. Their slot is held for N minutes; they can rejoin from the Local Area Network game list." (a player already defeated or victorious: "X has left the game.") | The slot stays a playing slot. Units keep their orders and keep fighting; nothing is handed to allies; `GetPlayerSlotState` stays `PLAYER_SLOT_STATE_PLAYING`; no `EVENT_PLAYER_LEAVE` |
+| `LOST` | "X has lost the connection. Their slot is held for N minutes; they can rejoin from the game list." (a player already defeated or victorious: "X has left the game.") | The slot stays a playing slot. Units keep their orders and keep fighting; nothing is handed to allies; `GetPlayerSlotState` stays `PLAYER_SLOT_STATE_PLAYING`; no `EVENT_PLAYER_LEAVE` |
 | `RETURNED` | "X has rejoined the game." | The returning player's camera goes to its start location |
 | `GONE` | "X has left the game." | `playerScript_t.left`: `GetPlayerSlotState` says `PLAYER_SLOT_STATE_LEFT`, and `EVENT_PLAYER_LEAVE` runs the map's own leave rules (Blizzard.j melee shares units with allies or defeats the player; Footmen Frenzy and the like do their own thing) |
 
@@ -924,9 +927,9 @@ counts players by slot state sees a player who is away as still playing. `player
 version 157).
 
 **Not covered.** A host crash ends the game for everyone (the host runs the simulation); a rejoin needs the host that
-started the game. Saved multiplayer games do not keep tokens: a loaded game starts a new game id. Internet (EOS)
-games do not hold slots. A player cannot rejoin from a different player name, and a token file lost with the user
-folder cannot be recovered.
+started the game. Saved multiplayer games do not keep tokens: a loaded game starts a new game id. A player cannot
+rejoin from a different player name, and a token file lost with the user folder cannot be recovered. Internet (EOS)
+games hold slots the same way since December 2026; what differs for them is in [Internet rejoin](internet-rejoin.md).
 
 Tests: `server_net.silent_playing_guest_times_out_and_its_slot_is_held`,
 `server_net.rejoin_with_token_restores_slot_netchan_and_full_frame`,

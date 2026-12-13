@@ -6,6 +6,7 @@
  * what takes it answers in the next frame, where Nuklear's pop-ups and the dialogs' buttons are.
  */
 #include "ed_escape.h"
+#include "ed_testmap.h"
 
 /* What the Escape of this frame's events is for, until the frame's end. */
 typedef enum { ESC_NONE, ESC_POPUP, ESC_DIALOG } edEscape_t;
@@ -21,6 +22,7 @@ static bool Ed_PopupOpen(nk_flags kinds) {
 }
 
 bool Ed_EscapeKey(void) {
+    if (Ed_TestMapShown()) return Ed_TestMapClose(), true; /* Test Map's options close as a drop-down does */
     ed_esc = Ed_PopupOpen(NK_PANEL_MENU | NK_PANEL_COMBO | NK_PANEL_CONTEXTUAL) ? ESC_POPUP
            : ed.dialog != DLG_NONE                                                ? ESC_DIALOG
                                                                                   : ESC_NONE;
@@ -40,4 +42,6 @@ void Ed_EscapeFrame(void) { ed_esc = ESC_NONE; }
  * placed the chosen object: aiming at an entry of the Unit palette's player menu and missing below the palette window
  * put a unit there. TODO: World Editor 1.29.2 is not compared; an open menu still lets the press through, as Windows
  * replays a press that dismisses a menu. */
-bool Ed_DropDownTakes(SDL_Event const *e) { return e->type == SDL_MOUSEBUTTONDOWN && Ed_PopupOpen(NK_PANEL_COMBO); }
+bool Ed_DropDownTakes(SDL_Event const *e) {
+    return e->type == SDL_MOUSEBUTTONDOWN && (Ed_PopupOpen(NK_PANEL_COMBO) || Ed_TestMapShown()); /* ed_testmap.c's too */
+}

@@ -565,7 +565,7 @@ void SV_ReplyConnect(client_t const *cl) {
         Netchan_OutOfBandPrint(NS_SERVER, cl->netchan.remote_address, "client_connect %d", BZ_PROTOCOL_VERSION);
 }
 
-/* A LAN player taking its slot back mid-game (sv_lan.c checks the claim). Its old connection, which the server may
+/* A LAN or Internet player taking its slot back mid-game (sv_lan.c checks the claim). Its old connection, which the server may
  * not have noticed is dead yet, gives way, and the new client_t starts the ordinary signon (loading screen,
  * configstrings, baselines, begin) as that map player, with a fresh netchan and a full first snapshot. */
 static void SV_RejoinConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt) {
@@ -613,7 +613,8 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
 
     if (!from) return;
     SV_ReapZombieClients();
-    if (from->type == NA_IP && SV_RejoinRequested(userinfo)) {
+    /* before the Internet admission rule below: a rejoin is the one connect a running Internet game takes */
+    if (SV_RejoinRemote(from) && SV_RejoinRequested(userinfo)) {
         SV_RejoinConnect(from, userinfo, attempt);
         return;
     }
