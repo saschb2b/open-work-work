@@ -62,9 +62,22 @@ static bool cheat_daylight(edict_t *ent, uint32_t number, bool typed) {
     return true;
 }
 
+/* iseedeadpeople on turns fog and the black mask off, as FogEnable(false) and FogMaskEnable(false) do, explores the
+ * whole map and shows every unit, though a script turns fog back on (g_fow.c). Off turns fog and mask on, whatever
+ * the script had set, and leaves the map explored. */
+static bool cheat_seeall(edict_t *ent, uint32_t number, bool typed) {
+    gameClient_t *client = ent->client;
+    bool const on = client->cheat_see_all = !client->cheat_see_all;
+    (void)number; (void)typed;
+    SET_FLAG(client->ps.rdflags, RDF_NOFOG | RDF_NOFOGMASK, on);
+    if (on) G_FowSetStateRect(&(fogWrite_t){ client->ps.number, WC3_FOG_STATE_VISIBLE, false }, &level.fow.bounds);
+    return on;
+}
+
 static chatCheat_t const chat_cheats[] = {
     { "daylightsavings", cheat_daylight },
     { "greedisgood", cheat_greed },
+    { "iseedeadpeople", cheat_seeall },
     { "keysersoze", cheat_gold },
     { "leafittome", cheat_lumber },
     { "lightsout", cheat_dusk },
