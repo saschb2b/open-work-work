@@ -31,7 +31,8 @@ typedef struct {
 #define AI_EAT_LIFE 0.5f // fraction of maximum life; idle and hit at 170/340 and 587.5/1175, never one HP higher
 #define AI_EAT_FIGHT 0.25f // fraction of maximum life; fighting a paused enemy at 85/340 and 293.75/1175
 #define AI_IMMOLATION_HIT 5000 // ms; 1.29.2 issued unimmolation exactly five seconds after the last damage (#581)
-#define AI_SHIELD_LIFE 100 // HP before the hit; Sea Witches shielded at 100 and not 101 with 925 or 2000 maximum
+#define AI_DEFENSIVE_LIFE 100 // HP before the hit; Sea Witches and Spirit Walkers reacted at 100 and not 101
+#define AI_WALKER_BEAT 2000 // ms; with or without a corpse or an enemy, ethereal Walkers turned solid at two seconds
 #define AI_STONE_WOUND 100 // missing HP; idle Gargoyles transformed at 310/410 and 900/1000
 #define AI_STONE_LIFE 150 // remaining HP; in combat both maximum lives gave the same cutoff
 #define AI_BEAR_RADIUS 300.0f // units; BZ_COMPAT_GUESS: a Druid counted a mate at 331 but not 335, including collision
@@ -418,6 +419,13 @@ static bool ai_cast_beat(edict_t const *unit, uint32_t period) {
     return t >= period && t % period < AI_ACQUIRE_INTERVAL;
 }
 
+/* #1109. Both Walker forms carry Acpf. Only the ethereal one turns solid on its own, and the inverse
+ * spell's cooldown remains on Acpf until the Walker can turn solid again. */
+static bool ai_cast_walker(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    return unit->class_id == MAKEFOURCC('o','s','p','m') && ai_cast_beat(unit, AI_WALKER_BEAT) &&
+        S_CastNoTargetSpell(unit, item->code);
+}
+
 /* #581. Gargoyles never took Stone Form. The two thresholds are absolute HP, even with a changed maximum. */
 static bool ai_cast_stone(edict_t *unit, abilityitem_t const *item, uint32_t level) {
     if (!ai_cast_beat(unit, AI_STONE_BEAT)) return false;
@@ -599,6 +607,7 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityWindWalk, SPELL_TARGET_NONE, ai_cast_save },
     { CAbilityMetamorphosis, SPELL_TARGET_NONE, ai_cast_bear },
     { CAbilityStoneForm, SPELL_TARGET_NONE, ai_cast_stone },
+    { CAbilitySpiritWalkerForm, SPELL_TARGET_NONE, ai_cast_walker },
     { CAbilityWaterElemental, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilitySpiritWolf, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilitySpiritBeast, SPELL_TARGET_NONE, ai_cast_summon },
@@ -698,7 +707,7 @@ static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t ra
     return false;
 }
 
-/* Does the ability heal, raise corpses or let a wounded Gargoyle recover in Stone Form?
+/* Does the ability heal, use corpses or change form while idle?
  * The only spells an idle unit casts (S_TryUnitAIIdleCast): 1.29.2's creep Alchemist
  * sprayed, its Paladin lit a wounded camp mate and its Paladin and Death Knight raised with no enemy near (#581).
  * Fix (#904): Healing Wave (left out of the list) and Rejuvenation wait for a fight; 1.29.2's creep Shadow Hunter and
@@ -719,7 +728,7 @@ static bool ai_cast_idle(edict_t const *unit, ability_t const *ability) {
         if (ai_support_classes[i].proc == ability->proc)
             return cast == ai_cast_heal || cast == ai_cast_holy_light || cast == ai_cast_heal_ward ||
                 cast == ai_cast_heal_area || cast == ai_cast_heal_spray || cast == ai_cast_raise ||
-                cast == ai_cast_stone || cast == ai_cast_corpse;
+                cast == ai_cast_stone || cast == ai_cast_corpse || cast == ai_cast_walker;
     }
     return false;
 }
@@ -743,7 +752,7 @@ static bool ai_cast_hit(edict_t *unit, uint32_t code, float life) {
     if (item.ability->proc == CAbilityCannibalize)
         return life <= unit->health.max_value * AI_EAT_LIFE && ai_cast_usable(unit, &item, G_UnitAbilityLevel(unit, code)) &&
             ai_use_corpse(unit, &item, true);
-    if (item.ability->proc == CAbilityManaShield && life <= AI_SHIELD_LIFE && unit->mana.value > 0) {
+    if (item.ability->proc == CAbilityManaShield && life <= AI_DEFENSIVE_LIFE && unit->mana.value > 0) {
         abilityCall_t const call = { .item = &item };
         uint32_t const rank = G_UnitAbilityLevel(unit, code);
         return rank && !S_AbilityMessage(unit, A_TOGGLE_ON, &call) && G_UnitAbilityResearchAvailable(unit, code) &&
@@ -782,11 +791,17 @@ static bool ai_cast_policy_unit(edict_t const *unit) {
         (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE || level.bots[unit->s.player].vm);
 }
 
-/* #581. Mana Shield never went up. The damage event sees the life before the blow, so crossing 100
+/* #581, #1109. Mana Shield and Ethereal Form react to life before the blow, so crossing 100
  * on this hit is too late. Leave the hit itself and its mitigation to the normal damage path. */
 void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit) {
     if (!ai_cast_policy_unit(unit) || !attacker || !S_SpellIsEnemy(unit, attacker) || S_SpellIsChanneling(unit)) return;
-    if (life_before_hit <= AI_SHIELD_LIFE || life_before_hit <= unit->health.max_value * AI_EAT_LIFE)
+    /* A Footman dealing scripted magic damage still provoked the change. A Sorceress dealing
+     * the same damage never did. The attacker matters, even when the hit is not a weapon strike. */
+    if (life_before_hit <= AI_DEFENSIVE_LIFE && unit->class_id == MAKEFOURCC('o','s','p','w') &&
+        attacker->unit_state && S_UnitAttackSlotEnabled(attacker, 0) &&
+        attacker->unit_state->attack1.type != ATK_MAGIC && G_UnitAbilityLevel(unit, MAKEFOURCC('A','e','t','f')) &&
+        unit_issueimmediateorder(unit, "uncorporealform")) return;
+    if (life_before_hit <= AI_DEFENSIVE_LIFE || life_before_hit <= unit->health.max_value * AI_EAT_LIFE)
         ai_cast_any(unit, false, life_before_hit);
 }
 
