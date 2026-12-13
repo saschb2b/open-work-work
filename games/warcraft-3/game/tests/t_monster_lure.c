@@ -2,16 +2,17 @@
 #include "test.h"
 #include "../skills/s_skills.h"
 
-/* Monster Lure (AImo): the ward pulls Neutral Hostile creeps from the row's Area once its DataB activation delay
- * has passed, and a creep attacking the ward is not leashed home. The stock row is Area1=1750, DataB1=5, Dur1=60,
+/* Monster Lure (AImo): the ward first pulls Neutral Hostile creeps from the row's Area once its DataB activation delay
+ * and one DataC interval have passed (measured in 1.29.2; t_monster_lure_repeat.c has the repeats), and a creep
+ * attacking the ward is not leashed home. The stock row is Area1=1750, DataB1=5, Dur1=60,
  * BuffID1=BImo (Warcraft III 1.29.2 Units\AbilityData.slk); the fixture archive has no nlur, so the ward is hfoo. */
 
 #define BZ_AIMO MAKEFOURCC('A', 'I', 'm', 'o') // Monster Lure
 #define BZ_BIMO MAKEFOURCC('B', 'I', 'm', 'o') // the ward's Monster Lure buff
 #define BZ_HFOO MAKEFOURCC('h', 'f', 'o', 'o') // fixture ward UnitID (stock nlur)
 #define BZ_LURE_X -900.0f // world units; the ward's place, leaving 1924 units of the test world to its east
-#define BZ_STOCK_DELAY 5000u // milliseconds; stock DataB1=5
-#define BZ_ODD_DELAY 2000u // milliseconds; the non-stock row's DataB1=2
+#define BZ_STOCK_DELAY 7000u // milliseconds; stock DataB1=5 plus DataC1=2: the first pull, measured in 1.29.2
+#define BZ_ODD_DELAY 4000u // milliseconds; the non-stock row's DataB1=2 plus DataC1=2: its first pull
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -140,8 +141,9 @@ TEST(wc3_monster_lure, area_and_delay_come_from_the_ability_row) {
     lure_done(&fix);
 }
 
-/* The pull happens once: a creep that walks into the area afterwards is left alone. */
-TEST(wc3_monster_lure, pulls_once_at_activation) {
+/* The pull repeats every DataC: a creep that walks into the area afterwards is drawn at the next one. It used to be
+ * left alone (one pull); 1.29.2 draws it. */
+TEST(wc3_monster_lure, pulls_again_at_the_next_interval) {
     lureFix_t fix; edict_t *late;
     lure_setup(&fix, lure_stock_slk);
     late = lure_creep(1800);
@@ -151,7 +153,7 @@ TEST(wc3_monster_lure, pulls_once_at_activation) {
     lure_tick(BZ_STOCK_DELAY);
     lure_place(late, BZ_LURE_X + 1100.0f);
     lure_tick(BZ_STOCK_DELAY);
-    T_ASSERT(!lure_attacked_by(fix.lure, late));
+    T_ASSERT(lure_attacked_by(fix.lure, late));
     lure_done(&fix);
 }
 
