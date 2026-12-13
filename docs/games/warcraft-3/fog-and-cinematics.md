@@ -191,6 +191,18 @@ the existing paths: Ultravision is **not** true sight and does not reveal invisi
 
 ## Asking the fog from JASS
 
+`IsUnitVisible` has a special case for the four neutral viewers (#1117). Pack
+`tools/parity/probes/neutral-sight.j` onto `(4)LostTemple.w3m` and run
+`python3 tools/oww.py retail MAP --fullscreen --size 800x600 --result neutral-grid.txt`.
+The first bit is the Forest Troll Berserker's sleep state. Each group that follows gives
+unit visibility for a near and a distant Peasant, then terrain visibility at the same two
+points. The groups are for players 0, 1, 2 and 24 through 27.
+
+In 1.29.2 all neutral groups read `1100` from creation through sleep, waking, transfer to
+slot 25, removal of the only Troll and hiding the distant Peasant with `ShowUnit`.
+The owner's `1111` becomes `1010` on hiding. Players 1 and 2 read `0000` throughout.
+This exception belongs to the unit query. It gives no terrain sight or combat orders.
+
 `IsVisibleToPlayer`, `IsFoggedToPlayer`, `IsMaskedToPlayer` and their `IsLocation*` forms read
 `G_FowPointState` (`games/warcraft-3/game/g_fow.c`), which gives each point exactly one `WC3_FOG_STATE_*` for a
 player:

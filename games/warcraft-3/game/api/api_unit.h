@@ -1097,6 +1097,10 @@ uint32_t IsUnitVisible(jass_t *j) {
     uint32_t viewer;
     if (!whichUnit || !whichUnit->inuse || !whichPlayer) return jass_pushboolean(j, 0);
     viewer = PLAYER_NUM(whichPlayer);
+    /* Neutral viewers see even a hidden unit without a sight source. Their terrain queries
+     * still read the fog grid (neutral-sight.j, #1117). */
+    if (viewer >= PLAYER_NEUTRAL_AGGRESSIVE && viewer <= PLAYER_NEUTRAL_PASSIVE)
+        return jass_pushboolean(j, 1);
     /* The native asks for current unit visibility, not remembered buildings
      * in explored fog. This includes Faerie Fire's target-only sight. */
     return jass_pushboolean(j, !S_UnitIsHiddenFromPlayer(whichUnit, viewer) &&
