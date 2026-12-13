@@ -302,6 +302,10 @@ about 2.5% behind the wall clock, from the 2-second JASS timer's spacing). The c
 (`UI_BASE_HEIGHT`, `client/cl_tent.c`). The third value is 100 in every key and was not measured. The horizontal unit
 is taken to be the same as the vertical one; every stock key has x = 0.
 
+A text tag travels in `TE_TEXT_TAG`, whose velocities the client draws in canvas units a second, so
+`G_TextTagPresentation` (`g_multiboard.c`) writes `SetTextTagVelocity`'s values times `UI_BASE_HEIGHT`. It sent them
+as they stood until issue #739, and text tags rose 1/0.6 times too fast (`wc3_texttag_velocity.*`).
+
 A Mountain King's Bash (`AHbh` with the chance at 100%: 25 bonus damage and a stun on every hit) showed **no** text in
 the same run, although the data has `BashTextColor=255,0,0,255` (opaque blue) and the other `BashText*` keys: Bash
 sends none. The probe was a script spliced into Echo Isles (`maptool -objects ... -obj AHbh.Hbh1:1=100

@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "common/ui_constants.h"
 
 static int32_t multiboard_index(multiboard_t const *board) {
     uintptr_t ptr = (uintptr_t)board, base = (uintptr_t)level.multiboards;
@@ -283,8 +284,10 @@ void G_TextTagPresentation(texttag_t *tag, bool remove) {
         gi.Write(PF_SHORT, &font);
         gi.Write(PF_LONG, &(int32_t){ (int32_t)lifetime_ms });
         gi.Write(PF_LONG, &(int32_t){ (int32_t)fade_ms });
-        gi.Write(PF_FLOAT, &tag->xvel);
-        gi.Write(PF_FLOAT, &tag->yvel);
+        /* The client draws these in canvas units a second; a JASS velocity is the share of the viewport's height a
+         * second (1.29.2: 0.04 rose 35 px/s at 900 lines, issue #739). Sent as it stood, it rose 1/0.6 too fast. */
+        gi.Write(PF_FLOAT, &(float){ tag->xvel * UI_BASE_HEIGHT });
+        gi.Write(PF_FLOAT, &(float){ tag->yvel * UI_BASE_HEIGHT });
         gi.Write(PF_BYTE, &(int32_t){ tag->permanent });
     }
     gi.multicast(&origin, MULTICAST_ALL);
