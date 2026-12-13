@@ -334,6 +334,7 @@ test-update-manifest:
 .PHONY: test-pr-merge
 test-pr-merge:
 	python3 tests/test_pr_merge.py
+	python3 tests/test_ci_policy.py
 
 # Retail runs under Wine (tools/oww_retail.py) leave no Xvfb or Wine process behind, against fake Xvfb and Wine.
 .PHONY: test-oww-retail
@@ -581,7 +582,7 @@ $(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMP
 # a test must not lean on what a test in another file left behind.
 TEST_EDITOR_SRCS := $(sort $(wildcard $(WC3_TEST_DIR)/test_editor*.c))
 TEST_LAUNCHER_SRCS := $(sort $(wildcard $(WC3_TEST_DIR)/test_launcher*.c)) client/cl_launcher_statistics.c client/cl_statistics.c
-$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c tests/test_home.c tests/test_sys_log.c tests/test_wc3prepare.c tests/test_map_data_path.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_startup.c $(WC3_TEST_DIR)/test_gameplay_options_cvars.c $(WC3_TEST_DIR)/test_argv_limit.c $(WC3_TEST_DIR)/test_com_error.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_replay_list.c $(WC3_TEST_DIR)/test_replay_folders.c $(WC3_TEST_DIR)/test_wc3data.c $(TEST_LAUNCHER_SRCS) $(TEST_EDITOR_SRCS) $(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c common/wc3prepare.c client/cl_screenshot.c client/cl_launcher.c client/cl_launcher_draw.c client/cl_launcher_pad.c client/cl_launcher_skin.c client/cl_editor.c client/cl_editor_input.c client/cl_editor_bridge.c common/sys_parent.c common/sys_log.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -ljass -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
+include $(WC3_DIR)/commands.mk
 $(eval $(call test_schema,test-sound,$(CLIENT_HEADERS) $(COMMON_HEADERS) sound/s_local.h vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(CFLAGS) -I$(WC3_DIR) -DBZ_TESTS -DTRUE=1 -DFALSE=0,$(BIN_DIR)/test_sound$(EXE_EXT),tests/test_runner.c tests/test_sound.c tests/test_sound_menu_ambient.c tests/test_sound_mix.c client/cl_sound.c sound/s_sound.c sound/s_mp3.c shared/test.c,$(LIBS) -lm,))
 # The MP3 fallback decoder is what this suite tests, so it builds without BZ_FFMPEG even when FFMPEG=1.
 $(eval $(call test_schema,test-music-mp3,client/cl_music.c vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS -ffunction-sections -fdata-sections,$(BIN_DIR)/test_music_mp3$(EXE_EXT),tests/test_runner.c tests/test_music_mp3.c sound/s_mp3.c shared/test.c,$(TEST_GC_SECTIONS) $(LIBS) -lm,))
@@ -956,6 +957,7 @@ $(eval $(call test_schema,test-renderer-shadow-pixels,$(RENDERER_LIB) $(SHARED_L
 .PHONY: test-test-build
 test-test-build:
 	@python3 tests/test_test_build.py
+	@python3 tests/test_ci_throughput.py
 
 # maptool -roundtrip includes the map-file codecs (games/warcraft-3/common/w3_*.c) directly, as tools include mpq.c.
 $(BIN_DIR)/maptool$(EXE_EXT): $(wildcard $(WC3_DIR)/common/w3_*.[ch]) tools/maptool_minimap.inc tools/maptool_models.inc tools/maptool_script.inc tools/maptool_regions.inc tools/maptool_newmap.inc tools/maptool_mapscript.inc tools/maptool_jassgen.inc tools/maptool_objects.inc tools/maptool_props.inc tools/maptool_imports.inc tools/maptool_misc.inc tools/maptool_usage.inc

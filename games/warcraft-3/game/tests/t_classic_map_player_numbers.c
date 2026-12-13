@@ -1,9 +1,10 @@
 /*
- * t_classic_map_player_numbers.c - a classic map's script numbers players as 1.29 does (#899). On two classic maps
- * (w3i version 25, one of them with 12 player slots) 1.29.2 answered Player(n) for every n 0-27 with GetPlayerId n,
- * CreateUnit made a Footman for each, PLAYER_NEUTRAL_AGGRESSIVE was 24 and PLAYER_NEUTRAL_PASSIVE 27, bj_MAX_PLAYERS
- * 24 and bj_MAX_PLAYER_SLOTS 28, and players 12-23 were empty slots
- * (tools/parity/probes/player-numbers.j). Here Player(16-23) was null and the neutrals were 12-15.
+ * t_classic_map_player_numbers.c - a map 1.29's World Editor saved in the classic w3i format numbers players as 1.29
+ * does (#899). On two such maps (w3i version 25, editor 6060, one of them with 12 player slots) 1.29.2 answered
+ * Player(n) for every n 0-27 with GetPlayerId n, CreateUnit made a Footman for each, PLAYER_NEUTRAL_AGGRESSIVE was 24
+ * and PLAYER_NEUTRAL_PASSIVE 27, bj_MAX_PLAYERS 24 and bj_MAX_PLAYER_SLOTS 28, and players 12-23 were empty slots
+ * (tools/parity/probes/player-numbers.j). Here Player(16-23) was null and the neutrals were 12-15. A map saved by an
+ * older editor keeps its neutrals at 12-15 (t_classic_map_neutral_numbers.c).
  * docs/games/warcraft-3/reforged-maps.md#player-slots
  */
 #include "../g_local.h"
@@ -22,9 +23,10 @@ static edict_t *cmpn_find_unit(uint32_t class_id, uint32_t player) {
     return NULL;
 }
 
-TEST(wc3_classic_map_player_numbers, a_classic_map_script_numbers_players_as_1_29_does) {
+TEST(wc3_classic_map_player_numbers, a_1_29_editor_map_script_numbers_players_as_1_29_does) {
+    static mapInfo_t saved = { .fileFormat = 25, .editorVersion = 6060 }; /* the probe maps' war3map.w3i */
     setup_test_world();
-    T_EQ(MapInfo_NeutralSlot(level.mapinfo), 12u); /* the test map is a classic one */
+    level.mapinfo = &saved;
     T_ASSERT(run_test_jass_reforged(
         "function main takes nothing returns nothing\n"
         "  local integer n = 0\n"

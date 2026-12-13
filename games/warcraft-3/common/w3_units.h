@@ -20,8 +20,6 @@
 #define W3_UNIT_RANDLEVEL 1    // war3mapUnits.doo random word (random 0) of every placement that is no random unit
 #define W3_NO_INDEX (-1)       // war3mapUnits.doo custom colour and waygate target: none
 #define W3_UNIT_EPSILON 0.01f  // world units and radians; how far a stored float may lie from a rule and still keep it
-#define W3_WIDE_EDITOR 6060    // war3map.w3i editor version of 1.29's World Editor: every 1.29.2 map saved by it numbers
-                               // its neutrals 24 to 27, every one saved before 12 to 15
 #define W3_PASSIVE (PLAYER_NEUTRAL_PASSIVE - PLAYER_NEUTRAL_AGGRESSIVE) // player numbers from Neutral Hostile to
                                // Neutral Passive, Victim and Extra between, in either numbering
 

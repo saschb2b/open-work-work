@@ -12,6 +12,10 @@ the record pools, the registries and every `static` cache outlive a test. `reset
 `games/warcraft-3/game/tests/t_utils.c` runs before each test and returns that state to the fixture's starting point;
 `reset_entities` and `setup_test_world` do the same inside a test.
 
+The build compiles the files in `games/warcraft-3/game/tests/` together as one translation unit. Give even
+`static` helpers names specific to their test, such as `CaptureDialogChoices`. Two files that both define
+`capture` will fail to compile when their branches meet on `dev`.
+
 test-core (`build/bin/test_openwarcraft3`) links the client files against `test_client_stubs.c`. Its before-each hook,
 `test_client_reset` in `games/warcraft-3/tests/test_client_reset.c`, clears what `CL_ClearState` clears in the game
 (windows, minimap pings, layout layers and resources, frame history, the map transfer, control groups) and then calls
@@ -104,6 +108,23 @@ including the optional Reforged additions. Direct calls can also name a native r
 `VM_EvalCall`. A `function Name` reference needs a script declaration. Runtime argument checks still run in the VM.
 Ordinary map loading keeps its existing mode. Run `python3 tools/oww.py test wc3-engine 'wc3_jass_identifiers.*'`
 to check the harness.
+
+## Commands and editor tests
+
+`python3 tools/oww.py test commands` runs four processes inside one runner. Each writes a separate
+`test-commands-N.xml`. Pass a pattern for a single focused run. Setting `TEST_ORDER` or `TEST_SHARD` explicitly
+keeps the single-process diagnostic path. Use `TEST_ORDER=source` to run the entire suite sequentially.
+`TEST_SLOW_MS=100` reports individual cases taking at least 100 ms in the full log.
+
+`games/warcraft-3/commands.mk` compiles the suite into separate objects with header dependencies. The linker
+reads the ordered object list from `link.rsp` so removing a wildcard source also relinks. A missing dependency
+file rebuilds its object. The recipe uses `ccache` when installed. Set `CCACHE=` to measure without it.
+
+Only test copies of the editor and launcher frame loops and their input and skin code use
+`tests/test_ui_clock.h`. A frame delay advances the clock by the requested milliseconds. The renderer,
+events, frame limits and elapsed-time logic still run. Worker threads use real timers. Keep scratch paths
+process-local and restore mounted archives and settings that affect later tests. Running the suite in reverse
+exposed a mounted installer archive, a cursor override and a theme change that leaked into later cases.
 
 ## Tests on real UDP sockets
 

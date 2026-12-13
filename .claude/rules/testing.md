@@ -17,6 +17,9 @@ The harness, fixtures and worked examples are in `CONTRIBUTING.md` and
 - **A new test goes in a new file.** `games/warcraft-3/game/tests/t_<topic>.c` (in-engine) and
   `games/warcraft-3/tests/test_editor_<topic>.c` (the editor) are found by name: no makefile line, no list to
   extend. Adding to a file that other open pull requests also add to is what makes them conflict.
+- **Prefix a test file's `static` names** (`mbi_capture`, `cmnn_find_unit`): the in-engine test library is one unity
+  build, so every `t_*.c` shares one file scope. Two pull requests that each add a `static void capture` pass alone
+  and break `dev` together.
 - **Run only what you are writing.** `tools/oww.py test wc3-engine 'wc3_save.rejects*'` builds the test program and
   runs the matching tests (The Frozen Throne's data; `--roc` for Reign of Chaos);
   `tools/oww.py test commands 'editor.*'` does the same for a unit suite. The answer is the failing assertions with
@@ -66,7 +69,7 @@ The harness, fixtures and worked examples are in `CONTRIBUTING.md` and
 
 ## Running the suites
 
-- **`make test` is the umbrella target** CI runs on every push: unit suites (`test-core`, `test-commands`, `test-server-net`, `test-menu`, ...), the renderer and JASS suites, and `test-wc3-engine` (in-engine WC3 tests). Locally, run the suites for what you touched (see [Checks by change](../../docs/checks.md#checks-by-change)). Documentation-only edits need text, link, and diff checks, not builds, game launches, or the full test suite.
+- **`make test` is the umbrella target** for Linux CI on code PRs and integrated `dev` builds. It runs the unit, renderer, JASS and in-engine WC3 suites. Locally, run the suites for what you touched (see [Checks by change](../../docs/checks.md#checks-by-change)). Documentation-only edits need text, link, and diff checks, not builds, game launches, or the full test suite.
 - **In-engine WC3 tests** live in `games/warcraft-3/game/tests/` and run headlessly against the generated fixture MPQ via `make test-wc3-engine` (or `build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test '*'`). They exercise production game code without an interactive gameplay session or a developer's installed archives.
 - **Compile affected code and run tests before finishing implementation work.** Start with the regression reproducer,
   verify it fails before the fix and passes afterward, then run the suites for what you touched; CI runs `make test`.

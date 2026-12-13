@@ -26,14 +26,22 @@ TEST(video_modes, steam_deck_mode_is_appended_without_renumbering_existing_modes
     T_EQ(video_mode_get((int)steam_deck_mode)->height, (uint32_t)800);
 }
 
+/* The shipped game overrides the engine's cursor. Leave the engine default intact for the commands tests. */
+static void LoadVideoDefaults(void) {
+    PATHSTR cursor;
+    snprintf(cursor, sizeof(cursor), "%s", Cvar_String("r_cursor", ""));
+    T_ASSERT(Cvar_LoadConfig("games/warcraft-3/share/config.cfg"));
+    Cbuf_Execute();
+    Cvar_Set("r_cursor", cursor);
+}
+
 TEST(video_modes, wc3_defaults_to_native_fullscreen_with_vid_mode_fallback) {
     test_commands_setup();
     Cvar_Set("vid_native", "0");
     Cvar_Set("vid_fullscreen", "0");
     Cvar_Set("vid_mode", "0");
 
-    Cvar_LoadConfig("games/warcraft-3/share/config.cfg");
-    Cbuf_Execute();
+    LoadVideoDefaults();
 
     T_STREQ(Cvar_String("vid_native", NULL), "1");
     T_STREQ(Cvar_String("vid_fullscreen", NULL), "1");
@@ -47,8 +55,7 @@ TEST(video_modes, shipped_defaults_allow_explicit_override) {
 
     test_commands_setup();
     Cvar_Set("vid_mode", "0");
-    Cvar_LoadConfig("games/warcraft-3/share/config.cfg");
-    Cbuf_Execute();
+    LoadVideoDefaults();
     T_STREQ(Cvar_String("vid_mode", NULL), "4");
     COM_InitArgv(4, args);
     Cbuf_AddEarlyCommands(true);
@@ -198,7 +205,8 @@ TEST(commands, roc_setup_mpq_maps_are_discovered_and_loaded_without_campaigns) {
                                     absent_campaign, sizeof(absent_campaign) - 1));
     free(nested_data);
     T_ASSERT(SFileCloseArchive(setup_archive));
-    T_ASSERT(FS_AddArchive(setup_path) != NULL);
+    handle_t mounted = FS_AddArchive(setup_path);
+    T_NOT_NULL(mounted);
 
     FS_RegisterArchiveMapSource("Setup.mpq", "SetupDat\\maps.lst", "Maps\\", "Files100\\Maps\\");
     FS_RegisterArchiveMapSource("Setup.mpq", "SetupDat\\Scenario.lst", "Maps\\Scenario\\",
@@ -216,6 +224,7 @@ TEST(commands, roc_setup_mpq_maps_are_discovered_and_loaded_without_campaigns) {
         T_ASSERT(!memcmp(read_data, map_info, sizeof(map_info)));
         FS_FreeFile(read_data);
     }
+    if (mounted) FS_RemoveArchive(mounted); /* later map lists must not include the two installer maps */
     remove(nested_path);
 }
 #endif
