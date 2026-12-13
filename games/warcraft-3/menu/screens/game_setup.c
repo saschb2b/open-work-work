@@ -1175,7 +1175,8 @@ static void GameSetup_UpdateMapInfo(void) {
         return;
     }
 
-    GameSetup_SetTextIfPresent(setup.map_info_pane.MaxPlayersValue, "%u", (unsigned)GameSetup_CountPlayers(&setup.map_info));
+    /* The team count included map computers, giving WarChasers five places on a four-player badge. */
+    GameSetup_SetTextIfPresent(setup.map_info_pane.MaxPlayersValue, "%u", (unsigned)LAN_CountMapPlayers(&setup.map_info));
     GameSetup_SetTextIfPresent(setup.map_info_pane.MapNameValue, "%s", setup.map_name[0] ? setup.map_name : setup.map_path);
     UI_ShowMapInfoAuth(&setup.map_info_pane, setup.map_info.strongSigned);
 
