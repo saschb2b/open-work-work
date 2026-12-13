@@ -23,7 +23,7 @@ display by a small XTest program, and the window was captured after each line.
 | `daylightsavings 3` | the clock at 3:00 |
 | `daylightsavings 25`, `30`, `12.5`, `abc` | the clock at 0:00 |
 | `daylightsavings` | the clock stops; the second time it runs again |
-| `iseedeadpeople` | the map revealed; the second time hidden again |
+| `iseedeadpeople` | the map revealed; the second time fogged again ([below](#iseedeadpeople)) |
 | `hello there` | an ordinary chat line, and the chat trigger fired |
 
 - No cheat line fired the chat trigger, and the code was not shown. The player read a line of its own,
@@ -31,6 +31,27 @@ display by a small XTest program, and the window was captured after each line.
   going off read `Cheat disabled!` (GlobalStrings `CHEATENABLED`, `CHEATDISABLED`).
 - The number is the second word's digits: a minus sign, letters and a decimal point are dropped (`12.5` is 125, past
   the day's last hour). A third word leaves no number.
+
+### iseedeadpeople
+
+Probe maps `ide.j` and `ide2.j` logged, every 0.02 s, `IsVisibleToPlayer`, `IsFoggedToPlayer` and
+`IsMaskedToPlayer` at a far point (the engine's natives are stubs: [#762](https://github.com/saschb2b/open-work-work/issues/762)), `IsUnitVisible` of a far enemy and `IsFogEnabled`/`IsFogMaskEnabled`. The typed
+lines `fogon` and `fogoff` ran a chat trigger calling `FogEnable` and `FogMaskEnable`.
+
+| Typed, in order | Far point | Far unit | `IsFogEnabled`, `IsFogMaskEnabled` |
+|---|---|---|---|
+| (start) | masked | hidden | true, true |
+| `iseedeadpeople` | visible | seen | false, false |
+| `fogon` (script fog on) | fogged | seen | true, true |
+| `iseedeadpeople` (off) | fogged | hidden | true, true |
+| `fogoff`, `iseedeadpeople`, `iseedeadpeople` (off) | fogged | hidden | true, true |
+| `fogoff`, `fogon` without the cheat | masked | hidden | true, true |
+
+- On, the cheat turns fog and mask off as `FogEnable(false)` and `FogMaskEnable(false)` do, and explores the whole
+  map: a script's fog off and on alone leaves the far point masked again, after the cheat it is fogged.
+- A script's `FogEnable(true)` brings the fog back on the main view, but every unit stays seen. In that state the
+  minimap draws no fog at all ([#761](https://github.com/saschb2b/open-work-work/issues/761)).
+- Off, fog and mask come back on, though a script had turned them off; the map stays explored.
 
 ## In the engine
 
@@ -43,11 +64,15 @@ a line whose first word is a code runs it and is consumed: no recipient, no trig
 | `greedisgood`, `keysersoze`, `leafittome` | `G_AddResource` on the player's gold, lumber or both, clamped as any change |
 | `riseandshine`, `lightsout` | `G_SetTimeOfDay` to Misc `DawnTimeGameHours` and `DuskTimeGameHours` |
 | `daylightsavings` | `G_SetTimeOfDay(N)`, 0 at or past `GameDayHours`; alone, `G_SuspendTimeOfDay` toggles the script's own flag |
+| `iseedeadpeople` | toggles `gameClient_t.cheat_see_all` (saved, version 196); on sets `RDF_NOFOG` and `RDF_NOFOGMASK` and writes the whole map visible once (`G_FowSetStateRect`), which marks it explored; off clears both flags |
 
-Not yet taken: `iseedeadpeople` (it keeps a flag of its own that a script's `FogEnable(true)` does not undo; the
-`fog` console cheat in `g_cmd_status.c` sets the script's), `whosyourdaddy`, `thereisnospoon`, `pointbreak`,
+While `cheat_see_all` is on, `G_FowPlayerCanSeeEntity` and `G_FowPlayerCanHoverEntity` answer true for every unit not
+invisible to the player, as with fog off (`G_FowPlayerSeesUnits` in `g_fow.c`). `G_FowPointIsVisible` follows the
+script's fog. The `fog` console cheat (`g_cmd_status.c`) sets the script's flags, not this one.
+
+Not yet taken: `whosyourdaddy`, `thereisnospoon`, `pointbreak`,
 `warpten`, `allyourbasearebelongtous`, `somebodysetupusthebomb`, `strengthandhonor`, `itvexesme`, `iocainepowder`,
 `motherland`, `thedudeabides`, `sharpandshiny`, `whoisjohngalt`, `synergy`, `tenthleveltaurenchieftain`. Typed now
 they are chat.
 
-Tests: `games/warcraft-3/game/tests/t_chat_cheats.c`.
+Tests: `games/warcraft-3/game/tests/t_chat_cheats.c`, `t_iseedeadpeople.c`.

@@ -136,7 +136,7 @@ if (NAME) { \
 FILTER_EDICTS(ENT, G_IsEntitySelected(client_t, ENT))
 
 #define FOR_CONTROLLABLE_SELECTED_UNITS(client_t, ENT) \
-FILTER_EDICTS(ENT, G_IsEntitySelected(client_t, ENT) && G_UnitCanControl(client_t, ENT))
+FILTER_EDICTS(ENT, G_IsEntitySelected(client_t, ENT) && G_UnitCanControl(client_t, ENT) && G_OrderSubgroupAdmits(client_t, ENT))
 
 struct jass_function;
 KNOWN_AS(jass_s, jass_t);
@@ -837,6 +837,7 @@ struct client_s {
     bool no_control, no_ui;
     bool cheat_instant_build; /* developer cheat: owner construction/training/research completes on next work tick */
     bool cheat_instant_kill; /* developer cheat: owner damage lethally hits units/buildings/destructables */
+    bool cheat_see_all; /* iseedeadpeople (g_chat_cheats.c): every unit seen, though a script turns fog back on */
     uint32_t modal_flags;
     bool quest_dialog_open;
     uint32_t quest_until; /* FlashQuestDialogButton deadline in simulation milliseconds. */
@@ -4602,6 +4603,7 @@ bool G_CycleSelectionSubgroupBackward(gameClient_t *);
 void G_ResetSelectionFocus(gameClient_t *);
 bool G_UnitCanBeSelected(gameClient_t *, edict_t const *);
 bool G_UnitCanControl(gameClient_t *, edict_t const *);
+bool G_OrderSubgroupAdmits(gameClient_t const *, edict_t const *);
 /* How a "select" command was made, parsed from its tokens by CLIENTCOMMAND(Select) for G_SelectRules. A drag box
  * narrows structures to one type; a control-group recall sends the same command without "box" and keeps them all. */
 typedef enum {

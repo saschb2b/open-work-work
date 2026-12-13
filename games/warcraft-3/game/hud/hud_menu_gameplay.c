@@ -41,19 +41,23 @@ static frameDef_t *EscGameplayCopy(EscMenuOptionsPanel_t *o, frameDef_t const *s
     return copy;
 }
 
-/* Health Bars in Enhanced Tooltips' place, Automatically Save Replays below it in Subgroup's, then Custom Keyboard
- * Shortcuts and Difficulty in their own places below that: the copies then stand for the originals
- * (o->CustomKeysValue, o->DifficultyLabel) so the player's value and the popup rows follow. */
+/* Subgroup order in Enhanced Tooltips' place, Health Bars below it in Subgroup's (the Formation toggle's slot, which
+ * hangs from Subgroup), Automatically Save Replays below that, then Custom Keyboard Shortcuts and Difficulty in their
+ * own places below: the copies then stand for the originals (o->CustomKeysValue, o->DifficultyLabel) so the player's
+ * value and the popup rows follow. */
 static void EscGameplayCheckBoxes(EscMenuOptionsPanel_t *o) {
     frameDef_t *box, *text, *keys, *kval, *label, *value;
-    if (!o->TooltipsCheckBox || !o->SubgroupCheckBox || !o->HealthBarsCheckBox || !o->HealthBarsLabel ||
+    if (!o->TooltipsCheckBox || !o->SubgroupCheckBox || !o->FormationToggleCheckBox || !o->HealthBarsCheckBox ||
+        !o->HealthBarsLabel ||
         !o->CustomKeysLabel || !o->CustomKeysValue || !o->DifficultyLabel || !o->DifficultyValue) {
         fprintf(stderr, "WC3 menu: GameplayPanel has no checkbox rows to place Automatically Save Replays among\n");
         return;
     }
-    UI_TakePlace(o->HealthBarsCheckBox, o->TooltipsCheckBox, NULL, NULL);
+    UI_TakePlace(o->SubgroupCheckBox, o->TooltipsCheckBox, NULL, NULL);
+    UI_TakePlace(o->HealthBarsCheckBox, o->FormationToggleCheckBox, NULL, NULL);
+    UI_SetGameMenuOptionsControl(o->SubgroupCheckBox, &options_controls[OPTC_SUBGROUP_ORDER]);
     UI_SetGameMenuOptionsControl(o->HealthBarsCheckBox, &options_controls[OPTC_HEALTH_BARS]);
-    if (!(box = EscGameplayCopy(o, o->HealthBarsCheckBox, o->SubgroupCheckBox, o->TooltipsCheckBox, o->HealthBarsCheckBox)) ||
+    if (!(box = EscGameplayCopy(o, o->HealthBarsCheckBox, o->FormationToggleCheckBox, o->SubgroupCheckBox, o->HealthBarsCheckBox)) ||
         !(text = EscGameplayCopy(o, o->HealthBarsLabel, o->HealthBarsLabel, o->HealthBarsCheckBox, box)) ||
         !(keys = EscGameplayCopy(o, o->CustomKeysLabel, o->CustomKeysLabel, o->HealthBarsCheckBox, box)) ||
         !(kval = EscGameplayCopy(o, o->CustomKeysValue, o->CustomKeysValue, o->CustomKeysLabel, keys)) ||
@@ -77,8 +81,7 @@ void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *o, gameClient_t const *cli
  * made before UI_ConfigureGameMenuVideo places that popup, hanging one step below the row above it. */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *o) {
     frameDef_t *const dead[] = { /* nothing behind them yet (docs/gameplay-and-sound-options.md#removed-retail-rows) */
-        o->TooltipsCheckBox, o->TooltipsLabel, o->SubgroupCheckBox, o->SubgroupLabel, o->FormationToggleCheckBox,
-        o->FormationToggleLabel,
+        o->TooltipsCheckBox, o->TooltipsLabel, o->FormationToggleCheckBox, o->FormationToggleLabel,
     };
     frameDef_t *above;
     UI_SetEnabled(o->GameSpeedSlider, false); /* the game's speed: a server setting, not a client cvar */
