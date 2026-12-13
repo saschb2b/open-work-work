@@ -59,6 +59,7 @@ not seen; their units were ([team colours](team-colors.md#ally-color-mode-in-the
 | The Messaging dialog (`ChatDialog.fdf`): a radio button per target, Enter's checked, each running `chatto`; Send to Player's names the player its popup shows | `UI_WriteChatDialog` in `game/hud/hud_chat.c`, `G_ChatChoices` |
 | The Send to Player popup: the other humans who play, rows `name<TAB>number`, action `command_popup chatto player` (the client sends `chatto player N`); its title is the private target while Enter chats to it, else the first player | `ChatPlayerPopup`, [command popups](../../architecture/client-windows.md#server-authored-cvar-controls) |
 | The history is the player's message log, a line each (the Log puts a blank line between entries); OK closes | `UI_MessageLogText` in `game/hud/hud_log.c` |
+| A chat line enters that log in a multiplayer game only: a single-player game's log is the Message Log, which 1.29.2 kept for the game's text (#786) | `G_ChatDeliver` (`UI_ShowTransientText`); test `t_message_log_chat.c` |
 | An observer's dialog takes only Send to Observers; the other buttons and the popup are disabled | `UI_WriteChatDialog` |
 | `chatto` authors the dialog again with `UI_WINDOW_REFRESH`, so a client without it open drops the window | `UI_WriteChatDialog(ent, true)` |
 | The line (tag from `CHAT_RECIPIENT_*`) goes to each connected recipient's message area only, written for that recipient: the name in the colour it sees the sender in | `G_ChatDeliver` |
@@ -100,5 +101,4 @@ format string.
   an observer's own dialog (only Send to Observers enabled here, as its chat reaches only the observers).
 - The name's colour is the default palette's RGB, so a player on `r_player_colors` Classic sees Reforged's shade of
   it (1.29.2 has one palette). The pause lines keep player colours in every mode (not measured).
-- The single-player Message Log lists chat lines too ([#786](https://github.com/saschb2b/open-work-work/issues/786)).
 - Squelch.

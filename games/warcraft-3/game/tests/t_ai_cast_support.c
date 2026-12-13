@@ -273,22 +273,20 @@ TEST(wc3_ai_cast_support, creep_furbolg_shaman_rejuvenates_a_wounded_furbolg) {
     as_end(w);
 }
 
-/* The computer's Paladin keeps Divine Shield while his life is high and raises it when his life is low. */
-TEST(wc3_ai_cast_support, divine_shield_only_at_low_life) {
+/* The computer's Paladin raises Divine Shield as his fight starts, at full life, as 1.29.2's does (#677,
+ * t_ai_cast_divine_shield.c), and not again while it lasts. */
+TEST(wc3_ai_cast_support, divine_shield_as_the_fight_starts) {
     asWorld_t w = as_begin();
     edict_t *paladin = as_hero_with(AS('H', 'p', 'a', 'l'), 0, AS_BOT, AS_SHIELD), *enemy = as_enemy();
 
-    paladin->health.value = AS_LIFE * 0.6f;
-    T_ASSERT(as_first_hit(paladin, enemy));
-    as_run(AS_FIGHT);
-    T_FEQ(paladin->mana.value, AS_MANA, 0.001f);
-    T_NULL(unit_findstatus(paladin, AS('B', 'H', 'd', 's')));
-
-    paladin->health.value = AS_LIFE * 0.1f;
     T_ASSERT(as_spent(paladin, AS_MANA));
+    T_ASSERT(paladin->health.value > AS_LIFE * 0.95f);
     T_FEQ(paladin->mana.value, AS_MANA - AS_SHIELD_COST, 0.5f);
     T_NOT_NULL(unit_findstatus(paladin, AS('B', 'H', 'd', 's')));
     T_ASSERT(G_UnitHasFlag(paladin, UNIT_FLAG_INVULNERABLE));
+    as_run(AS_FIGHT);
+    T_FEQ(paladin->mana.value, AS_MANA - AS_SHIELD_COST, 0.5f);
+    T_ASSERT(as_attacks(paladin, enemy));
     as_end(w);
 }
 

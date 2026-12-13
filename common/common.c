@@ -648,9 +648,43 @@ void FS_SavePath(cstring_t rel, string_t out, uint32_t out_size) {
     snprintf(out, out_size, "%s/%s%s", fs_save_dir, rel, extension);
 }
 
+/* A multiplayer game's saves keep a folder of their own below the save directory, as 1.29.2 kept
+ * Saved Games\Warcraft III\Multiplayer apart: a single-player Load never lists them, nor the reverse. */
+static bool FS_MultiplayerSaveDirectory(string_t out, uint32_t out_size) {
+    if (!FS_EnsureSaveDirectory() || snprintf(out, out_size, "%s/multiplayer", fs_save_dir) >= (int)out_size) return false;
+    if (FS_CreateDirectoryPath(out)) return true;
+    fprintf(stderr, "FS_MultiplayerSavePath: cannot create %s\n", out);
+    return false;
+}
+
+void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size) {
+    PATHSTR dir;
+    if (!out || !out_size) return;
+    out[0] = '\0';
+    if (!rel || !FS_MultiplayerSaveDirectory(dir, sizeof(dir))) return;
+    /* a cut path would name another file: none is given (MinGW's -Werror build refused the unchecked call) */
+    if (snprintf(out, out_size, "%s/%s%s", dir, rel, FS_PathHasExtension(rel, ".sav") ? "" : ".sav") >= (int)out_size) {
+        fprintf(stderr, "FS_MultiplayerSavePath: the path of %s is too long\n", rel);
+        out[0] = '\0';
+    }
+}
+
 #include "script_save_impl.inc"
 #include "script_scope_checkpoint.inc"
 #include "script_scope_binding.inc"
+
+/* A multiplayer save sent to the player who made it leaves the host's folder (it has no companions). */
+bool FS_DeleteMultiplayerSave(cstring_t rel) {
+    PATHSTR path;
+    if (!rel || !*rel || !strcmp(rel, ".") || !strcmp(rel, "..") || strpbrk(rel, "/\\")) {
+        fprintf(stderr, "FS_DeleteMultiplayerSave: invalid save basename\n");
+        return false;
+    }
+    FS_MultiplayerSavePath(rel, path, sizeof(path));
+    if (path[0] && !remove(path)) return true;
+    fprintf(stderr, "FS_DeleteMultiplayerSave: cannot remove %s: %s\n", path, strerror(errno));
+    return false;
+}
 
 /* Delete one resolved save slot without exposing unrestricted filesystem removal to game modules. */
 bool FS_DeleteSave(cstring_t rel) {
@@ -872,6 +906,11 @@ static uint32_t FS_VisitDiskNames(cstring_t dir, cstring_t ext, fsMapListFunc_t 
 
 uint32_t FS_VisitSaveNames(fsMapListFunc_t visit, void *context) {
     return FS_EnsureSaveDirectory() ? FS_VisitDiskNames(fs_save_dir, ".sav", visit, context) : 0;
+}
+
+uint32_t FS_VisitMultiplayerSaveNames(fsMapListFunc_t visit, void *context) {
+    PATHSTR dir;
+    return FS_MultiplayerSaveDirectory(dir, sizeof(dir)) ? FS_VisitDiskNames(dir, ".sav", visit, context) : 0;
 }
 
 typedef struct {
@@ -1837,21 +1876,33 @@ bool FS_UserMapDiskPath(cstring_t path, string_t out, uint32_t out_size) {
 
 /* The LAN map transfer writes each piece as it arrives: a map of hundreds of MB is never held in memory. This used
  * to be FS_WriteUserMap, which took the whole map as one buffer. */
+FILE *FS_CreatePartFile(cstring_t path) {
+    PATHSTR part;
+    return snprintf(part, sizeof(part), "%s.part", path) < (int)sizeof(part) ? fopen(part, "wb") : NULL;
+}
+
+bool FS_ClosePartFile(cstring_t path, FILE *file, bool keep) {
+    PATHSTR part;
+    bool const named = snprintf(part, sizeof(part), "%s.part", path) < (int)sizeof(part);
+    keep = fclose(file) == 0 && keep && named;
+    if (keep) remove(path); /* rename does not replace an existing file on Windows */
+    if (keep && !rename(part, path)) return true;
+    if (named) remove(part);
+    return false;
+}
+
 FILE *FS_CreateUserMap(cstring_t path) {
     PATHSTR file, part;
     string_t slash;
     if (!FS_UserMapFiles(path, file, part)) return NULL;
-    if ((slash = strrchr(file, '/'))) *slash = '\0', FS_CreateDirectoryPath(file);
-    return fopen(part, "wb");
+    if ((slash = strrchr(file, '/'))) *slash = '\0', FS_CreateDirectoryPath(file), *slash = '/';
+    return FS_CreatePartFile(file);
 }
 
 bool FS_CloseUserMap(cstring_t path, FILE *part, bool keep) {
     PATHSTR file, name;
-    bool const named = FS_UserMapFiles(path, file, name);
-    keep = fclose(part) == 0 && keep && named;
-    if (keep) remove(file); /* rename does not replace an existing file on Windows */
-    if (keep && !rename(name, file)) return true;
-    if (named) remove(name);
+    if (FS_UserMapFiles(path, file, name)) return FS_ClosePartFile(file, part, keep);
+    fclose(part);
     return false;
 }
 

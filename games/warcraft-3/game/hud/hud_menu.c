@@ -126,9 +126,14 @@ static void MenuAppendSaveName(cstring_t name, void *context) {
     list->names[list->used] = '\0';
 }
 
+/* A multiplayer game's panel lists the multiplayer saves' folder only, as 1.29.2's listed its Multiplayer folder. */
+static gameStorageKind_t MenuSaveStorage(void) {
+    return G_IsSinglePlayer() ? GAME_STORAGE_SAVE : GAME_STORAGE_MULTIPLAYER_SAVE;
+}
+
 static void MenuListSaveNames(string_t names, uint32_t size) {
     menuSaveNames_t list = { .names = names, .size = size };
-    gi.VisitCatalog(GAME_CATALOG_SAVES, MenuAppendSaveName, &list);
+    gi.VisitCatalog(G_IsSinglePlayer() ? GAME_CATALOG_SAVES : GAME_CATALOG_MULTIPLAYER_SAVES, MenuAppendSaveName, &list);
 }
 
 /* Build the authored LISTBOX payload as `display\thidden-value` rows. The
@@ -159,7 +164,7 @@ static uint32_t MenuBuildSaveList(void) {
                 fprintf(stderr, "WC3_SAVE_MENU enumerate skip name=\"%s\" reason=unsafe\n", name);
             continue;
         }
-        Game_StoragePath(&gi, GAME_STORAGE_SAVE, GAME_STORAGE_READ, name, path, sizeof(path));
+        Game_StoragePath(&gi, MenuSaveStorage(), GAME_STORAGE_READ, name, path, sizeof(path));
         if (!path[0]) {
             if (MenuSaveDebugLevel())
                 fprintf(stderr, "WC3_SAVE_MENU enumerate skip name=\"%s\" reason=no-path\n", name);
@@ -216,10 +221,13 @@ static bool MenuAnySaveExists(void) {
     return false;
 }
 
-static void MenuConfigureMainSaveLoad(void) {
-    bool available = MenuSavePanelReady() && G_IsSinglePlayer();
+/* Save Game and Load Game for `client`'s menu (NULL while the menu loads). A multiplayer game enables Save Game for a
+ * player or a referee who has not saved yet (g_mp_save.c) and keeps Load Game disabled, as 1.29.2's did. */
+static void MenuConfigureMainSaveLoad(gameClient_t const *client) {
+    bool const ready = MenuSavePanelReady(), available = ready && G_IsSinglePlayer();
+    bool const save = available || (ready && client && G_MultiplayerSaveAllowed(client));
 
-    MenuSetButton(hud.menu.SaveGameButton, available, "menu_save_game");
+    MenuSetButton(hud.menu.SaveGameButton, save, "menu_save_game");
     {
         bool any_save = MenuAnySaveExists();
         MenuSetButton(hud.menu.LoadGameButton,
@@ -228,7 +236,7 @@ static void MenuConfigureMainSaveLoad(void) {
         if (MenuSaveDebugLevel())
             fprintf(stderr,
                     "WC3_SAVE_MENU main-buttons available=%d anySave=%d saveEnabled=%d loadEnabled=%d\n",
-                    available, any_save, available, available && any_save);
+                    available, any_save, save, available && any_save);
     }
 }
 /* Localized GlobalStrings label (with its hotkey colour codes), English fallback. */
@@ -314,7 +322,7 @@ void UI_LoadHudMenu(void) {
      * unsupported Delete/overwrite-confirm behavior disabled for now.
      * Restart is backed by the same deferred current-map reload used by the
      * JASS RestartGame native and the game-result dialog. */
-    MenuConfigureMainSaveLoad();
+    MenuConfigureMainSaveLoad(NULL);
     MenuSetButton(hud.menu.OptionsButton, hud.options.EscMenuOptionsPanel != NULL,
                   hud.options.EscMenuOptionsPanel
                       ? UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "wc3_menu_options"
@@ -373,10 +381,10 @@ void UI_LoadHudMenu(void) {
     }
 }
 
-static void MenuSelectPanel(menuPanel_t panel) {
+static void MenuSelectPanel(gameClient_t const *client, menuPanel_t panel) {
     frameDef_t *active = MenuPanel(panel);
 
-    MenuConfigureMainSaveLoad();
+    MenuConfigureMainSaveLoad(client);
     UI_SetHidden(hud.menu.EscMenuMainPanel, false);
     UI_SetHidden(hud.menu.EscMenuBackdrop, false);
     UI_SetHidden(hud.menu.MainPanel, panel != MENU_PANEL_MAIN);
@@ -440,7 +448,7 @@ static void MenuWrite(edict_t *ent, menuPanel_t panel, uint32_t extra) {
      * and enforce the same policy again in the command handler. */
     UI_SetEnabled(hud.menu.RestartButton, G_IsSinglePlayer());
     UI_SetEnabled(hud.menu.ReturnButton, !MenuReturnLocked(ent));
-    MenuSelectPanel(panel);
+    MenuSelectPanel(ent->client, panel);
     MenuConfigurePause(ent);
     G_PauseMenuShown(ent, panel == MENU_PANEL_MAIN);
     UI_WriteWindow(ent, hud.menu.EscMenuMainPanel, &MAKE(uiWindowDef_t,
@@ -475,7 +483,8 @@ static void MenuSelectSavePanel(menuSavePanel_t panel) {
     UI_CenterFrame(hud.menu.EscMenuMainPanel);
     UI_CenterFrame(hud.menu.EscMenuBackdrop);
 
-    if (saving) {
+    /* 1.29.2's multiplayer panel offered an empty name */
+    if (saving && G_IsSinglePlayer()) {
         MenuDefaultSaveName(default_name, sizeof(default_name));
         UI_SetText(hud.save_menu.SaveGameFileEditBoxText, "%s", default_name);
     }
@@ -489,7 +498,8 @@ static void MenuSelectSavePanel(menuSavePanel_t panel) {
     MenuSetButton(hud.save_menu.LoadGameLoadButton, !saving && can_load, can_load ? load_command : NULL);
     /* Cancel replaces the unique window with the main page, whose flags re-derive the result lock. */
     MenuSetButton(hud.save_menu.LoadGameCancelButton, true, "menu");
-    MenuSetButton(hud.save_menu.SaveGameDeleteButton, saving && saves > 0,
+    /* TODO: Delete in a multiplayer game's panel was not measured; menu_delete_named refuses there. */
+    MenuSetButton(hud.save_menu.SaveGameDeleteButton, G_IsSinglePlayer() && saving && saves > 0,
                   saving && saves > 0 ? "menu_delete_named \"{SaveFileList}\"" : NULL);
 
     if (MenuSaveDebugLevel())
@@ -505,8 +515,8 @@ static void MenuSelectSavePanel(menuSavePanel_t panel) {
 }
 
 static bool MenuWriteSavePanel(edict_t *ent, menuSavePanel_t panel) {
-    if (!ent || !ent->client || !ent->client->connected ||
-        !G_IsSinglePlayer() || !MenuSavePanelReady()) return false;
+    if (!ent || !ent->client || !ent->client->connected || !MenuSavePanelReady()) return false;
+    if (!G_IsSinglePlayer() && (panel != MENU_SAVE_PANEL_SAVE || !G_MultiplayerSaveAllowed(ent->client))) return false;
 
     UI_SetCurrentClient(ent->client);
     MenuSelectSavePanel(panel);
