@@ -95,9 +95,8 @@ clears it and nothing brings it back, a morph or an illusion goes through the
 same spawn ([Illusions](#illusions)), and a hero that learns such an ability
 later is not switched on, because the default is applied at spawn only.
 
-Raise Dead's autocast looks for corpses within the caster's acquisition range (`raise_dead_search_range` in
-`s_undead_abilities.c`: 600 for the Necromancer), not within the row's `Area1` (900). Whether 1.29.2 searches the
-one or the other is not measured.
+Raise Dead's autocast looks for corpses whose edge is within the caster type's acquire of its own edge, not within
+the row's `Area1` (900), as 1.29.2 does ([Raise Dead's corpse search](raise-dead.md)).
 
 Not in the table, and still off until the player switches them on: Carrion
 Beetles `AUcb` ([Carrion Beetles](carrion-beetles.md)), Essence of Blight `Arpl`

@@ -790,6 +790,8 @@ jassModule_t jass_funcs[] = {
     { "SetTutorialCleared", SetTutorialCleared },
     { "SetMissionAvailable", SetMissionAvailable },
     { "SetCampaignAvailable", SetCampaignAvailable },
+    { "SetCustomCampaignButtonVisible", SetCustomCampaignButtonVisible },
+    { "GetCustomCampaignButtonVisible", GetCustomCampaignButtonVisible },
     { "SetOpCinematicAvailable", SetOpCinematicAvailable },
     { "SetEdCinematicAvailable", SetEdCinematicAvailable },
     { "GetDefaultDifficulty", GetDefaultDifficulty },

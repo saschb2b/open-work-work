@@ -13,5 +13,8 @@ void Ed_TrigVarsStrings(stbIniCache_t const *ini, stbIniCache_t const *art);
 void Ed_TrigVarsLayout(stbIniCache_t const *ini);
 void Ed_TrigVarsReset(void);
 void Ed_TrigVarsDialog(void);
+/* The Variables dialog up with variable var of edt.t.vars chosen and scrolled to, its filter emptied so it shows:
+ * Ctrl+K's pick of a variable (ed_search.c). */
+void Ed_TrigVarsChoose(uint32_t var);
 
 #endif

@@ -25,6 +25,7 @@
  */
 #include "common/common.h"
 #include "g_local.h"
+#include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 #ifdef WC3_SC2API
@@ -1824,6 +1825,11 @@ void G_GameResultDebug(cstring_t format, ...) {
 }
 
 static bool G_IsCampaignMapPath(cstring_t path);
+#define CUSTOM_CAMPAIGN_MISSIONS "menu_single_player_custom_campaign_missions" /* menu_main.c reopens the campaign */
+static bool G_IsCustomCampaignMap(cstring_t path) {
+    PATHSTR campaign;
+    return W3N_CampaignOfMap(path, campaign, sizeof(campaign));
+}
 
 /* SetCampaignMenuRace is the legacy map-selected destination after a campaign
  * session. Resolve it in the game module and dispatch only generic menu names. */
@@ -1836,6 +1842,7 @@ static cstring_t G_CampaignMenuTarget(void) {
         "menu_single_player_campaign_night_elf"
     };
     int32_t race = level.campaign_menu_race;
+    if (G_IsCustomCampaignMap(level.map_path)) return CUSTOM_CAMPAIGN_MISSIONS;
     if (race < 1 || race > 4) race = 0;
     return targets[race];
 }
@@ -1860,6 +1867,7 @@ void G_RequestEndGame(bool do_score_screen) {
 
 static bool G_IsCampaignMapPath(cstring_t path) {
     if (!path) return false;
+    if (G_IsCustomCampaignMap(path)) return true; /* a custom campaign's map returns to that campaign's missions */
     /* Campaign prefixes identify single-player maps that should return to the campaign selector. */
     FOR_LOOP(i, sizeof(wc3_campaign_paths) / sizeof(wc3_campaign_paths[0]))
         if (!strncasecmp(path, wc3_campaign_paths[i], strlen(wc3_campaign_paths[i]))) return true;
@@ -1875,7 +1883,7 @@ void G_RequestQuitGame(void) {
     /* Quit Mission returns to the selector. A race-specific command opens
      * the mission list and is reserved for EndGame's legacy campaign route. */
     cstring_t target = single && G_IsCampaignMapPath(map)
-        ? "menu_single_player_campaign"
+        ? (G_IsCustomCampaignMap(map) ? CUSTOM_CAMPAIGN_MISSIONS : "menu_single_player_campaign")
         : "menu_main";
 
     /* Retail campaign Quit Mission presents the outgoing scores before
@@ -1889,7 +1897,9 @@ void G_RequestQuitGame(void) {
 }
 
 void G_RequestChangeLevel(cstring_t map, bool do_score_screen) {
+    PATHSTR inside;
     if (G_ScoreTransitionOwnsExit()) return;
+    if (G_CustomCampaignLevel(map, inside, sizeof(inside))) map = inside; /* the next map of a custom campaign */
     BZ_WC3_SCORE_LOG("request ChangeLevel map=%s score_screen=%u", map ? map : "(null)", (unsigned)do_score_screen);
     if (!map || !*map || strlen(map) >= MAX_PATHLEN) return;
     if (script_save_rejected || script_standalone_load[0] || script_save_request.load_game) {

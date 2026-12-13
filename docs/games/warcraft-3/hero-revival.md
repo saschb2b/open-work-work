@@ -167,8 +167,7 @@ Choices the data does not settle:
   sale event is published: no unit is sold.
 - **A cap of 0 means free**, read as written ("Max awaken (tavern) cost of a hero").
 
-Not done: the `awaken` order (`852466`) for scripts (`IssueNeutralTargetOrder`), computer players (their scripts
-ask an Altar, see below), and a building that carries `Aawa` but sells no units: the customer rule is the unit
+Not done: the `awaken` order (`852466`) for scripts (`IssueNeutralTargetOrder`), and a building that carries `Aawa` but sells no units: the customer rule is the unit
 shop's, so such a building offers nothing.
 
 Tests: `games/warcraft-3/game/tests/t_tavern_awaken.c` (`tools/oww.py test wc3-engine 'wc3_tavern_awaken.*'`).
@@ -178,7 +177,8 @@ Tests: `games/warcraft-3/game/tests/t_tavern_awaken.c` (`tools/oww.py test wc3-e
 A computer player's script has no revive call. Its request for a Hero type (`SetProduce`) of which the player owns a
 dead Hero is the revival: `G_BotProduce` passes that Hero to `G_QueueHeroRevive` at one of the player's finished
 Altars, so price, queue and refund are the ones above, and no second Hero of the type is trained while the first
-waits. See [Hero Revival And New Heroes](player-ai.md#hero-revival-and-new-heroes) for the retail evidence and the
+waits. It never awakens a Hero at a Tavern, as 1.29.2's computers do not (measured: a computer without an Altar left
+its Paladin dead beside a Tavern in its base for 324 s with 2000 gold and more). See [Hero Revival And New Heroes](player-ai.md#hero-revival-and-new-heroes) for the retail evidence and the
 counts the scripts read.
 
 ## Remaining gaps

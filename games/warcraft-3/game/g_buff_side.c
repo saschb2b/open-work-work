@@ -31,6 +31,10 @@ static buffSideOverride_t const buff_side_overrides[] = {
     { MAKEFOURCC('B','m','l','c'), WC3_STATUS_BUFF_POSITIVE }, /* "MagicLeashCaster": Amls lists whom it shackles */
     { MAKEFOURCC('B','d','i','g'), WC3_STATUS_BUFF_POSITIVE }, /* "Digesting", the Kodo's: Adev lists whom it eats */
     { MAKEFOURCC('B','N','s','t'), WC3_STATUS_BUFF_POSITIVE }, /* Stampede, the channeller's: ANst lists whom it hits */
+    { MAKEFOURCC('B','H','b','n'), WC3_STATUS_BUFF_NEGATIVE }, /* Banish: measured, an ally's Abolish takes it */
+    { MAKEFOURCC('B','U','h','f'), WC3_STATUS_BUFF_POSITIVE }, /* Unholy Frenzy: measured, an enemy's Abolish takes it */
+    { MAKEFOURCC('B','u','h','f'), WC3_STATUS_BUFF_POSITIVE }, /* Unholy Frenzy (item AIuf), as BUhf */
+    { MAKEFOURCC('B','P','S','E'), 0 },                        /* Storm Bolt's stun: measured, Abolish leaves it */
     { MAKEFOURCC('B','N','i','n'), 0 },                        /* "This Infernal is mighty": on the summon */
     { MAKEFOURCC('B','N','l','m'), 0 },                        /* Lava Spawn: on the spawned unit */
     { MAKEFOURCC('B','t','d','g'), 0 },                        /* "TornadoDamageAoe": on the Tornado itself */

@@ -12,6 +12,7 @@
 #include "ed_outliner.h"
 #include "ed_viewsel.h"
 #include "ed_trigger_local.h"
+#include "ed_trigvars.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -169,16 +170,15 @@ static void Ed_SearchPickPlaced(edLayer_t layer, uint32_t index) {
     Ed_CmdViewSelection();
 }
 
-/* The Trigger Editor up on a trigger or a category, as a click in its tree chooses one, or with its Variables dialog.
- * A map whose script is its author's own shows that script as text instead (Ed_TrigOpen says so). */
+/* The Trigger Editor up on a trigger or a category, its category opened and the tree scrolled to it, or with its
+ * Variables dialog on the variable. A map whose script is its author's own shows that script as text instead
+ * (Ed_TrigOpen says so). */
 static void Ed_SearchPickTrigger(edSearchKind_t kind, uint32_t at) {
     if (!Ed_TrigShown()) Ed_CmdScripts();
     if (!Ed_TrigShown()) return;
-    int32_t const sel = kind == SK_CATEGORY ? ED_TRIG_CATEGORY + (int32_t)at : (int32_t)at;
     edt.focus = true;
-    if (kind == SK_VARIABLE) return Ed_TrigAskVariables();
-    if (sel != edt.sel) Ed_TrigEndRun();
-    edt.sel = sel;
+    if (kind == SK_VARIABLE) return Ed_TrigVarsChoose(at);
+    Ed_TrigReveal(kind == SK_CATEGORY ? ED_TRIG_CATEGORY + (int32_t)at : (int32_t)at);
 }
 
 static void Ed_SearchPick(void *user, uint32_t index) {

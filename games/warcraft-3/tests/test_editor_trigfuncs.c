@@ -148,11 +148,13 @@ static void TF_Step(void) {
         break;
     case 3:
         if (ed.dialog != DLG_TRIGGER || !TE_Find(TF_T("Neues Ereignis-#"))) break;
-        /* Switch function dropdown from MapInitializationEvent to TriggerRegisterTimerEventSingle. */
-        if (TE_Click(TF_T("Beim Kartenstart-#"))) te.stage++;
+        /* The picker's field has the caret: typing a word of the timer event's text chooses it, the only match
+         * (ed_trigsearch.c), in place of the old category and function drop-downs. */
+        TE_Type("Sekunden"), te.stage++;
         break;
     case 4:
-        if (TE_Click(TF_T("Nach Time Sekunden-#"))) te.stage++;
+        /* the map initialization event's list name is gone from the picker (its words stay in the trigger behind) */
+        te.stage += TE_Find("Zeit") != NULL && !TE_Find("Kartenstart");
         break;
     case 5:
         te.stage += TE_Click(TF_T("OK-#"));
@@ -171,10 +173,11 @@ static void TF_Step(void) {
     }
     case 7:
         if (ed.dialog != DLG_TRIGGER || !TE_Find(TF_T("Neue Bedingung-#"))) break;
-        if (TE_Click("Value Operator Value")) te.stage++;
+        /* a function without TriggerStrings is found by its script name */
+        TE_Type("CompareInteger"), te.stage++;
         break;
     case 8:
-        if (TE_Click("OperatorCompareInteger")) te.stage++;
+        te.stage += TE_Find("OperatorCompareInteger") != NULL && !TE_Find("Vergleich");
         break;
     case 9:
         te.stage += TE_Click(TF_T("OK-#"));

@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "common/w3_campaign.h"
 
 #include <errno.h>
 
@@ -114,6 +115,7 @@ static bool G_GameCachePath(cstring_t campaign, string_t out, uint32_t out_size,
     cstring_t base;
     char safe[MAX_PATHLEN];
     char rel[MAX_PATHLEN];
+    PATHSTR owner, own, tail;
     size_t len;
 
     if (!campaign || !*campaign || !out || !out_size) {
@@ -147,7 +149,16 @@ static bool G_GameCachePath(cstring_t campaign, string_t out, uint32_t out_size,
      * materialize disk storage. A retail campaign map's cache lives in the user folder, as 1.29.2 keeps
      * Campaigns.w3v in the profile: the session sandbox was reset by the menu start between The Founding of
      * Durotar's acts, so Act Two lost the Heroes and stash Act One stored (#625). Any other map stays in the
-     * sandbox, so a custom map can neither read nor overwrite a campaign's cache. */
+     * sandbox, so a custom map can neither read nor overwrite a campaign's cache. A custom campaign's map (#575) is
+     * started from its campaign screen as a retail one is, so its cache lasts in the user folder too, under its
+     * campaign's name (W3N_UserFile), apart from the retail campaigns' and every other custom campaign's. */
+    if (W3N_CampaignOfMap(level.map_path, owner, sizeof(owner))) {
+        if (snprintf(tail, sizeof(tail), "-%s", rel) >= (int)sizeof(tail) || !W3N_UserFile(owner, tail, own, sizeof(own))) {
+            fprintf(stderr, "Game cache: no user file name for '%s' of %s\n", campaign, owner);
+            return false;
+        }
+        return Game_StoragePath(&gi, GAME_STORAGE_USER, create ? GAME_STORAGE_WRITE : GAME_STORAGE_READ, own, out, out_size);
+    }
     return Game_StoragePath(&gi, WC3_IsCampaignMap(level.map_path) ? GAME_STORAGE_USER : GAME_STORAGE_SCRIPT_CACHE,
                             create ? GAME_STORAGE_WRITE : GAME_STORAGE_READ, rel, out, out_size);
 }

@@ -153,6 +153,9 @@ static bool PF_AccessAsset(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *
         if (!io->visit) return false;
         FS_ReadFileAll(path, io->visit, io->context);
         return true;
+    case GAME_ASSET_CONTAINER:
+        io->bytes = FS_GetMapContainer(path);
+        return io->bytes != NULL;
     default:
         return false;
     }

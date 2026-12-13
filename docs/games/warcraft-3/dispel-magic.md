@@ -94,18 +94,43 @@ item's carrier. `buff_side_overrides[]` in `g_buff_side.c` makes those positive:
 Immolation `BNpi`/`Bpig`, Cloak of Flames `BIcf`, Vampiric Potion `BIpv`, Mana Flare `Bmfl`, Wind Walk `BOwk`,
 Bladestorm `BOww`, Shockwave and Carrion Swarm (Caster) `BOsh`/`BUcs`, Aerial Shackles (Caster) `Bmlc`, Devour's
 `Bdig`, Stampede `BNst`; and gives no side to buffs on what the spell creates: Infernal `BNin`, Lava Spawn `BNlm`,
-Tornado `Btdg`. Each row's comment names its source (the `comments` column or the Buffubertip).
+Tornado `Btdg`. Each row's comment names its source (the `comments` column or the Buffubertip). The rows for Banish
+`BHbn` (negative), Unholy Frenzy `BUhf`/`Buhf` (positive) and Storm Bolt's `BPSE` (no side) come from the
+[measurement](#measured-in-1292).
 
 With 1.29.2's data the rule and the table give 48 buff and effect codes a positive side and 39 a negative one, for
 example Inner Fire, Bloodlust,
 Frost Armor, Roar, Rejuvenation, Heal, Anti-magic Shell, Spirit Link, the auras, Invisibility and Speed Bonus
 positive; Slow, Curse, Cripple, Faerie Fire, Entangling Roots, Hex, Polymorph, Sleep, Silence, Parasite, Soul Burn,
 Drunken Haze, Acid Bomb, Black Arrow, Shadow Strike, Ensnare, Web, Cyclone, Frost (`Bfro`), Impale and Stasis Trap
-negative. No side, so Abolish Magic leaves them: Unholy Frenzy (`targs` without a side; its producer marks it
-negative), Berserk `Bbsk`, Purge's `Bprg`, Banish `BHbn`, the runtime stun `Bstu` of Storm Bolt and the other stuns (in no row; the
-data's `BPSE` is negative but the engine never applies it), poisons (`Bpoi`, `Bpsd`, physical by their producers),
-Divine Shield, Avatar and other rows whose lists name no side. Auras stay anyway: they have no end, and only timed
-statuses are dispelled.
+negative. No side, so Abolish Magic leaves them: Berserk `Bbsk`, Purge's `Bprg`, the runtime stun `Bstu` of Storm
+Bolt and the other stuns (in no row; Storm Bolt's `BPSE` too, which the engine never applies), Slow Poison `Bspo`,
+poisons (`Bpoi`, `Bpsd`, physical by their producers), and other rows whose lists name no side. Auras stay anyway:
+they have no end, and only timed statuses are dispelled.
+
+### Measured in 1.29.2
+
+Probe maps gave player 1's units each buff through its own spell (Troll Berserkers' Berserk, a Blood Mage's Banish,
+a Shaman's Purge, a Mountain King's Storm Bolt, a Necromancer's Unholy Frenzy, Divine Shield, Avatar, a Dryad's Slow
+Poison, Venom Spears given to a Footman), then a Dryad of player 1 and one of player 0 cast Abolish Magic
+(`autodispel`, `Resi` researched) on twin targets; `GetUnitAbilityLevel(unit, buff)` read whether the buff stayed.
+
+| Buff | An ally's Abolish | An enemy's Abolish | Side |
+|---|---|---|---|
+| Banish `BHbn` | removed | stays | negative |
+| Unholy Frenzy `BUhf` | stays | removed | positive |
+| Berserk `Bbsk` | stays | stays | none |
+| Purge `Bprg` | stays | stays | none |
+| Storm Bolt's stun `BPSE` | stays | stays | none |
+| Slow Poison `Bspo` | stays | stays | none |
+| Venom Spears `Bpsd` | stays | stays | none (physical) |
+| Divine Shield `BHds`, Avatar `BHav` | order refused | order refused | |
+
+Abolish Magic was accepted on a Paladin without the shield, on a Footman made invulnerable by `SetUnitInvulnerable`
+and on a bare Footman, so Divine Shield refuses it on its own; the engine still accepts it
+([#660](https://github.com/saschb2b/open-work-work/issues/660)). Divine Shield also removed a Slow the Paladin had.
+Unholy Frenzy's producer (`s_melee_spells.c`) marked it negative and Berserk's (`CAbilityFrenzy`) positive; both now
+set the measured side. Tests: `games/warcraft-3/game/tests/t_buff_side_measured.c`.
 
 Not decided by the data: whether retail Abolish Magic removes Impale's `BUim` or Stasis Trap's `Bsta` from an ally
 (the rule says negative, and both lock the unit like a stun); whether retail Dispel Magic and Purge remove the

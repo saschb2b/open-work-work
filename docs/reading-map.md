@@ -60,6 +60,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Dark Ranger Silence, Charm, Black Arrow and Life Drain: targeting, summon/attack lifecycle, authored effects and beam/audio cleanup | [docs/games/warcraft-3/dark-ranger.md](games/warcraft-3/dark-ranger.md) |
 | WC3 Fan of Knives (`AEfk`) target cap, enhanced-physical damage, cast-model FX, and retail parity gaps | [docs/games/warcraft-3/fan-of-knives.md](games/warcraft-3/fan-of-knives.md) |
 | WC3 Shockwave travelling wave measured in 1.29.2: hit timing, reach, lateral width, the cap split per tick | [docs/games/warcraft-3/shockwave.md](games/warcraft-3/shockwave.md) |
+| WC3 Raise Dead corpse search radius measured in 1.29.2: edge to edge by the caster type's acquire | [docs/games/warcraft-3/raise-dead.md](games/warcraft-3/raise-dead.md) |
 | WC3 Carrion Swarm / Crushing Wave finite sweep, optional missile art, damage-cap order, persistence and tests | [docs/games/warcraft-3/carrion-wave.md](games/warcraft-3/carrion-wave.md) |
 | WC3 Pit Lord Howl/Cleave art, Rain of Fire waves/burns and Doom persistent damage/death summon | [docs/games/warcraft-3/pit-lord.md](games/warcraft-3/pit-lord.md) |
 | WC3 Wisp Detonate point cast, area dispel/mana/summons, Blight protection and remaining parity gaps | [docs/games/warcraft-3/detonate.md](games/warcraft-3/detonate.md) |
@@ -94,6 +95,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 campaign game cache, persisted Hero progression, `StoreUnit`/`RestoreUnit` | [docs/games/warcraft-3/campaign-game-cache.md](games/warcraft-3/campaign-game-cache.md) |
 | WC3 Human09 cinematic lifecycle, selection/region diagnostics, and campaign failure evidence | [docs/games/warcraft-3/human09-cinematic-lifecycle.md](games/warcraft-3/human09-cinematic-lifecycle.md) |
 | WC3 campaign unlocks, completed-difficulty tracking, ORCP migration, selector visibility | [docs/games/warcraft-3/campaign-progress.md](games/warcraft-3/campaign-progress.md) |
+| WC3 custom campaigns: the `.w3n` file, war3campaign.w3f, its object data, button unlocks | [docs/games/warcraft-3/file-docs/w3n.md](games/warcraft-3/file-docs/w3n.md) |
 | WC3 difficulty preference, fresh-map initialization and JASS difficulty state | [docs/games/warcraft-3/game-difficulty.md](games/warcraft-3/game-difficulty.md) |
 | WC3 optional travel/waypoints, retained orders, player records, interned animation strings and ability payload | [docs/games/warcraft-3/state-review.md](games/warcraft-3/state-review.md) |
 | WC3 sparse edict state and components: lookup, allocation, release and persistence | [docs/games/warcraft-3/pooled-entity-state.md](games/warcraft-3/pooled-entity-state.md) |

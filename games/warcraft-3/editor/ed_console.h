@@ -13,6 +13,9 @@
 void Ed_ConsoleInit(void);
 void Ed_ConsoleClear(void);
 void Ed_ConsoleLog(edpToastKind_t kind, cstring_t msg);
+/* A row's link: a click on the row calls jump(a, b) (ed_trigrefs.c's Ed_TrigGoto opens a trigger at a function). */
+typedef bool (*edConsoleJump_t)(int32_t a, int32_t b);
+void Ed_ConsoleLogAt(edpToastKind_t kind, cstring_t msg, edConsoleJump_t jump, int32_t a, int32_t b);
 uint32_t Ed_ConsoleCount(void);
 void Ed_ConsolePanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds);
 

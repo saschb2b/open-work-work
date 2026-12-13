@@ -39,7 +39,7 @@ guest and computers, then with the guest on the Observer team ([observers](obser
 | `chatto all\|allies\|observers\|player N` sets the target, as the Messaging dialog will, and authors the prompts again | `G_ChatToCommand` |
 | The line (tag from `CHAT_RECIPIENT_*`, the name in its player colour) goes to each connected recipient's message area only | `G_ChatLine`, `G_ChatDeliver` |
 | Chat triggers (`TriggerRegisterPlayerChatEvent`) fire for every target | `G_PlayerChat` |
-| The target is saved with the client (`gameClient_t.chat`, save version 191) | `g_save.c` |
+| The target is saved with the client (`gameClient_t.chat`, save version 192) | `g_save.c` |
 
 A lobby observer makes the game multiplayer (`G_IsSinglePlayer` counts it), as the host beside an observer chatted
 "To Allies:" in 1.29.2.

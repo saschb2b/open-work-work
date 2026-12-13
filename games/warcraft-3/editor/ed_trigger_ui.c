@@ -11,6 +11,9 @@
 #include "ed_trigger_local.h"
 #include "ed_trigfuncs.h"
 #include "ed_trigvars.h"
+#include "ed_trigcheck.h"
+#include "ed_trigrefs.h"
+#include "ed_trigsearch.h"
 #include "ed_chrome.h"
 #include "ed_escape.h"
 #include "ed_object.h"
@@ -56,12 +59,16 @@ static struct {
     int32_t press, hover;       /* the row the left button went down on, and the row under the pointer */
     struct nk_rect tree, funcs; /* the tree's and function list's places, for their right-click menus */
     int32_t menu;               /* 1: tree menu, 2: function list menu (Nuklear keeps one contextual popup per window) */
+    bool reveal;                /* the chosen row was chosen from outside: the tree scrolls to it this frame */
+    uint32_t rows, at;          /* rows the tree drew this frame, and the chosen one's number among them */
+    uint32_t lines, fat;        /* rows the function list drew, and the number of the one it scrolls to */
+    int32_t want;               /* the function the list scrolls to this frame, -1 for none */
 } tui = { .active = -1, .press = ED_TUI_NONE, .hover = ED_TUI_NONE };
 
 bool Ed_TrigTyping(void) {
     if (!Ed_TrigShown()) return false;
     FOR_LOOP(f, TF_COUNT) if (tui.init && tui.edit[f].active) return true;
-    return tui.renaming;
+    return tui.renaming || Ed_TrigFilterTyping();
 }
 
 static void Ed_TuiSelect(int32_t sel) {
@@ -143,6 +150,12 @@ static void Ed_TuiToggle(uint32_t id) {
     if (tui.num_shut < ED_TUI_SHUT) tui.shut[tui.num_shut++] = id;
 }
 
+void Ed_TrigReveal(int32_t sel) {
+    wtgTrigger_t const *g = sel >= 0 && sel < ED_TRIG_CATEGORY && (uint32_t)sel < ARRAY_COUNT(edt.t.triggers) ? &edt.t.triggers[sel] : NULL;
+    if (g && Ed_TuiIsShut(g->category)) Ed_TuiToggle(g->category);
+    Ed_TuiSelect(sel), tui.reveal = true;
+}
+
 /* An icon's cell: the texture, or the gap where the data names none. */
 static void Ed_TuiIcon(uint32_t gl) {
     if (gl) nk_image(ed.nk, nk_image_id((int)gl));
@@ -158,8 +171,11 @@ static void Ed_TuiRow(uint32_t depth, uint32_t icon, cstring_t text, int32_t id,
     struct nk_style_button flat = nk->style.button;
     float const h = (float)ed.lay[LAY_LABEL].height, pad = nk->style.selectable.padding.x;
     bool const chosen = edt.sel == id, field = chosen && tui.renaming;
+    cstring_t const badge = id >= 0 && id < ED_TRIG_CATEGORY ? Ed_TrigCheckBadge(id) : NULL; /* not in the script */
     flat.border = 0, flat.normal = flat.hover = flat.active = nk_style_item_color(nk->style.window.background);
-    nk_layout_row_begin(nk, NK_STATIC, h, 4);
+    if (chosen) tui.at = tui.rows;
+    tui.rows++;
+    nk_layout_row_begin(nk, NK_STATIC, h, badge ? 5 : 4);
     nk_layout_row_push(nk, (float)depth * ED_TUI_ICON + 1), nk_spacing(nk, 1);
     nk_layout_row_push(nk, ED_TUI_ICON);
     if (shut < 0) nk_spacing(nk, 1);
@@ -177,6 +193,7 @@ static void Ed_TuiRow(uint32_t depth, uint32_t icon, cstring_t text, int32_t id,
         if (got & NK_EDIT_COMMITED) tui.renaming = !Ed_TrigRename(tui.name);
         else if (got & NK_EDIT_DEACTIVATED) tui.renaming = false;
     } else if (nk_select_label(nk, text, NK_TEXT_LEFT, chosen) != chosen) Ed_TuiSelect(id);
+    if (badge) Ed_TrigCheckMark(badge);
     nk_layout_row_end(nk);
 }
 
@@ -196,18 +213,29 @@ static uint32_t Ed_TuiTriggerIcon(wtgTrigger_t const *g) {
     return edt.icons[g->comment ? TI_COMMENT : !g->enabled ? TI_TRIGGER_DISABLED : g->off ? TI_TRIGGER_OFF : TI_TRIGGER];
 }
 
-/* The tree: the map, each category in the file's order and under an open one its triggers in the file's order. A
- * trigger whose category the file does not list is logged when the triggers are read and not shown. */
+/* Whether a category holds a trigger the filter lets through. */
+static bool Ed_TuiCatShown(wtgCategory_t const *cat) {
+    if (Ed_TrigFilterMatch(cat->name)) return true;
+    FOR_EACH_ARRAY(wtgTrigger_t, g, edt.t.triggers) if (g->category == cat->id && Ed_TrigFilterMatch(g->name)) return true;
+    return false;
+}
+
+/* The tree: the filter field, the map, each category in the file's order and under an open one its triggers in the
+ * file's order. While the filter holds a name, only the triggers and categories it matches show, all open. A trigger
+ * whose category the file does not list is logged when the triggers are read and not shown. */
 static void Ed_TuiTree(void) {
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
+    bool const filter = Ed_TrigFilterBox();
+    tui.rows = 0;
     Ed_TuiRow(0, 0, back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path, ED_TRIG_ROOT, -1, 0);
     FOR_LOOP(c, ARRAY_COUNT(edt.t.categories)) {
         wtgCategory_t const *cat = &edt.t.categories[c];
-        bool const shut = Ed_TuiIsShut(cat->id);
+        bool const shut = !filter && Ed_TuiIsShut(cat->id), all = !filter || Ed_TrigFilterMatch(cat->name);
+        if (filter && !Ed_TuiCatShown(cat)) continue;
         Ed_TuiRow(0, edt.icons[shut ? TI_CATEGORY : TI_CATEGORY_OPEN], cat->name, ED_TRIG_CATEGORY + (int32_t)c, shut, cat->id);
         FOR_LOOP(i, shut ? 0 : ARRAY_COUNT(edt.t.triggers)) {
             wtgTrigger_t const *g = &edt.t.triggers[i];
-            if (g->category != cat->id) continue;
+            if (g->category != cat->id || (!all && !Ed_TrigFilterMatch(g->name))) continue;
             if (!g->enabled) Ed_TuiGrey(true);
             Ed_TuiRow(1, Ed_TuiTriggerIcon(g), g->name, (int32_t)i, -1, 0);
             if (!g->enabled) Ed_TuiGrey(false);
@@ -230,7 +258,7 @@ static void Ed_TuiMenu(void) {
     wtgTrigger_t *g = Ed_TrigSel();
     bool const row = g || Ed_TrigSelCategory(), trig = g && !g->comment;
     float const h = (float)ed.lay[LAY_LABEL].height + ed.nk->style.window.spacing.y;
-    if (!nk_contextual_begin(ed.nk, 0, nk_vec2(ED_TUI_MENU_W, 8 * h + 2 * ed.nk->style.window.padding.y), tui.tree)) return;
+    if (!nk_contextual_begin(ed.nk, 0, nk_vec2(ED_TUI_MENU_W, 9 * h + 2 * ed.nk->style.window.padding.y), tui.tree)) return;
     Ed_EscapePopup();
     if (Ed_TuiItem(TS_CM_CATEGORY, true)) Ed_TrigNewCategory();
     if (Ed_TuiItem(TS_CM_TRIGGER, row)) Ed_TrigNewTrigger(false);
@@ -240,12 +268,14 @@ static void Ed_TuiMenu(void) {
     if (Ed_TuiItem(TS_CM_ENABLED, trig)) Ed_TrigToggle(&g->enabled);
     if (Ed_TuiItem(TS_CM_INIT_ON, trig && !g->custom)) Ed_TrigToggle(&g->off);
     if (Ed_TuiItem(TS_TO_TEXT, Ed_TrigCanConvert())) Ed_TrigConvert();
+    Ed_TrigRefsMenuItem(g);
     nk_contextual_end(ed.nk);
 }
 
 /* One row of a trigger's functions: indented, its icon, its text as wide as it is. */
 static void Ed_TuiLine(uint32_t depth, uint32_t icon, cstring_t text) {
     struct nk_context *nk = ed.nk;
+    tui.lines++;
     nk_layout_row_begin(nk, NK_STATIC, (float)ed.lay[LAY_LABEL].height, 3);
     nk_layout_row_push(nk, (float)depth * ED_TUI_ICON + 1), nk_spacing(nk, 1);
     nk_layout_row_push(nk, ED_TUI_ICON), Ed_TuiIcon(icon);
@@ -263,7 +293,8 @@ static void Ed_TuiFunc(wtgTrigger_t *owner, uint32_t idx, wtgFunc_t const *f, ui
     uint32_t const icon = own ? own : edt.icons[kinds[MIN(f->kind, WTG_KINDS - 1u)]];
     Ed_TrigFuncText(f, text, sizeof(text));
     if (!f->enabled) Ed_Grey(true);
-    if (owner) Ed_TrigFuncsRow(owner, idx, depth, icon, text);
+    if (owner && (int32_t)idx == tui.want) tui.fat = tui.lines;
+    if (owner) tui.lines++, Ed_TrigFuncsRow(owner, idx, depth, icon, text);
     else Ed_TuiLine(depth, icon, text);
     if (!f->enabled) Ed_Grey(false);
     if (!ARRAY_COUNT(f->subs)) return;
@@ -317,7 +348,9 @@ static void Ed_TuiPane(float h) {
     nk_layout_row_dynamic(nk, rest - lab - gap, 1);
     tui.funcs = nk_widget_bounds(nk);
     nk_flags const ro = ed.dialog != DLG_NONE || Edp_PaletteIsOpen() ? NK_WINDOW_ROM : 0;
+    tui.lines = 0, tui.fat = UINT32_MAX, tui.want = Ed_TrigFuncsReveal();
     if (nk_group_begin(nk, "te_funcs", NK_WINDOW_BORDER | ro)) Ed_TuiFuncs(g), nk_group_end(nk);
+    if (tui.fat != UINT32_MAX) Ed_TuiScroll("te_funcs", tui.fat, rest - lab - gap);
 }
 
 /* A toolbar button with its tooltip; true when clicked and it may be. */
@@ -327,6 +360,12 @@ static bool Ed_TuiTool(edTrigIcon_t icon, edTrigString_t tip, bool can) {
     bool const hit = edt.icons[icon] ? nk_button_image(nk, nk_image_id((int)edt.icons[icon])) : nk_button_label(nk, "");
     if (nk_input_is_mouse_hovering_rect(&nk->input, b)) nk_tooltip(nk, edt.text[tip]);
     return hit && can;
+}
+
+/* Group id scrolled so its row'th row stands a third down its h pixels (a row chosen from outside the list). */
+void Ed_TuiScroll(cstring_t id, uint32_t row, float h) {
+    float const y = (float)row * ((float)ed.lay[LAY_LABEL].height + ed.nk->style.window.spacing.y);
+    nk_group_set_scroll(ed.nk, id, 0, (nk_uint)MAX(0.0f, y - h / 3));
 }
 
 /* The icons as the renderer's textures, once: a missing file is the renderer's placeholder, which it logs. */
@@ -379,6 +418,7 @@ void Ed_TrigFrame(void) {
         nk_layout_row(nk, NK_DYNAMIC, h, 2, (float[]){ ED_TUI_TREE, 1.0f - ED_TUI_TREE });
         tui.tree = nk_widget_bounds(nk);
         if (nk_group_begin(nk, "te_tree", NK_WINDOW_BORDER | ro)) Ed_TuiTree(), nk_group_end(nk);
+        if (tui.reveal) Ed_TuiScroll("te_tree", tui.at + 1, h), tui.reveal = false; /* + 1: the filter field's row */
         if (nk_group_begin(nk, "te_pane", NK_WINDOW_NO_SCROLLBAR | ro)) {
             Ed_TuiPane(h - 2 * nk->style.window.group_padding.y);
             nk_group_end(nk);
@@ -399,6 +439,7 @@ void Ed_TrigFrame(void) {
 
 /* The Variables dialog (ed_trigvars.c) or Function editor dialog (ed_trigfuncs.c). */
 void Ed_TrigDialog(void) {
-    if (Ed_TrigFuncsOpen()) Ed_TrigFuncsDialog();
+    if (Ed_TrigCheckAsking()) Ed_TrigCheckDialog();
+    else if (Ed_TrigFuncsOpen()) Ed_TrigFuncsDialog();
     else Ed_TrigVarsDialog();
 }

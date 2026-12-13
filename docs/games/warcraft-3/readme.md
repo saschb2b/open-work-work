@@ -95,6 +95,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Warcraft III File Format Specifications](file-docs/readme.md)
 - [MPQ Archive Format](file-docs/mpq.md)
 - [W3M / W3X Map Container](file-docs/w3x-w3m.md)
+- [W3N Custom Campaign](file-docs/w3n.md)
 - [war3map.w3e Terrain](file-docs/w3e.md)
 - [war3map.doo Doodads](file-docs/doo.md)
 - [war3map.shd / war3map.wpm](file-docs/shd-wpm.md)
@@ -204,6 +205,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [hero cost](player-ai-hero-cost.md) and [campaign natives](player-ai-campaign-natives.md).
 - [Spell cast phases](spell-cast-phases.md): the turn, cast point and backswing of every cast as 1.29.2 has them, and which spells are instant.
 - [Shockwave](shockwave.md): the travelling wave as measured in 1.29.2, its reach on each tick and how the cap splits.
+- [Raise Dead's corpse search](raise-dead.md): how far Raise Dead looks for its corpse, measured in 1.29.2.
 - [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.
 - [Creep Ability Sandbox Map](creep-ability-sandbox.md) — generate and launch the local retail creep inspection map.

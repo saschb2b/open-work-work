@@ -87,6 +87,8 @@ static void do_restore(doRows_t r) {
  * idle on the ordinary thinker with mana to cast. The two calls are SP_CallSpawn's, which skips the second for a
  * class the fixture archive has no model for. */
 static edict_t *do_spawn(uint32_t class_id, float x) {
+    /* 1.29.2's acquire for the Necromancer, which Raise Dead searches by; the fixture archive has no UnitWeapons. */
+    static UnitWeapons_t const weapons = { .acquisitionRange = 600.0f };
     edict_t *unit = alloc_test_unit(class_id, x, 0);
     unit->s.player = 0;
     SP_SpawnUnit(unit);
@@ -94,6 +96,7 @@ static edict_t *do_spawn(uint32_t class_id, float x) {
     unit->health.value = unit->health.max_value = 300;
     unit->mana.value = unit->mana.max_value = 200;
     unit->runtime.acquisition_range = 600.0f;
+    unit->data.UnitWeapons = (UnitWeapons_t *)&weapons;
     gi.LinkEntity(unit);
     return unit;
 }

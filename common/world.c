@@ -1022,13 +1022,53 @@ static void CM_MergeObjectOverrides(uint32_t *num_dst, unitData_t **dst,
     MemFree(src);
 }
 
+string_t FS_ReadArchiveFileIntoString(handle_t archive, cstring_t filename);
+
+/* A campaign's object data names its texts as TRIGSTR_ of war3campaign.wts, numbered from 0 as the map's own are, so
+ * they are resolved here, before the map's records join them and only war3map.wts is left to look them up in. */
+static void CM_ResolveCampaignStrings(handle_t container, uint32_t num_objects, unitData_t *objects) {
+    string_t text = num_objects ? FS_ReadArchiveFileIntoString(container, "war3campaign.wts") : NULL;
+    mapInfo_t strings = { 0 };
+    if (!text) return;
+    PF_TextRemoveBom(text);
+    CM_ParseStrings(text, &strings);
+    FOR_LOOP(i, num_objects) FOR_LOOP(j, objects[i].numbeOfModifications) {
+        unitModification_t *mod = &objects[i].modifications[j];
+        uint32_t id;
+        char trailing;
+        if (mod->type != mod_string || sscanf(mod->data, "TRIGSTR_%u%c", &id, &trailing) != 1) continue;
+        FOR_EACH_LIST(mapTrigStr_t, entry, strings.strings) {
+            if (entry->id != id) continue;
+            MemFree(mod->data);
+            mod->data = MemAlloc(strlen(entry->text) + 1);
+            strcpy(mod->data, entry->text);
+            break;
+        }
+    }
+    CM_FreeMapInfo(&strings);
+    MemFree(text);
+}
+
+/* Layers of one kind of object data, each merged onto the one below: a custom campaign's (war3campaign.w3u from the
+ * archive the map is stored in, FS_SetMapContainer), the map's own, then its skin file (1.32+). */
 static void CM_ReadObjectDataWithSkin(handle_t archive, cstring_t filename, cstring_t skin_filename,
                                       cmObjectLayout_t layout,
                                       uint32_t *num_original, unitData_t **original,
                                       uint32_t *num_custom, unitData_t **custom) {
-    uint32_t skin_orig_count = 0, skin_custom_count = 0;
-    unitData_t *skin_orig = NULL, *skin_custom = NULL;
-    CM_ReadObjectData(archive, filename, layout, num_original, original, num_custom, custom);
+    handle_t const container = FS_GetMapContainer(cm_loaded_map);
+    char campaign[MAX_PATHLEN];
+    uint32_t map_orig_count = 0, map_custom_count = 0, skin_orig_count = 0, skin_custom_count = 0;
+    unitData_t *map_orig = NULL, *map_custom = NULL, *skin_orig = NULL, *skin_custom = NULL;
+    *num_original = *num_custom = 0, *original = *custom = NULL;
+    if (container && !strncmp(filename, "war3map", 7)) {
+        snprintf(campaign, sizeof(campaign), "war3campaign%s", filename + 7);
+        CM_ReadObjectData(container, campaign, layout, num_original, original, num_custom, custom);
+        CM_ResolveCampaignStrings(container, *num_original, *original);
+        CM_ResolveCampaignStrings(container, *num_custom, *custom);
+    }
+    CM_ReadObjectData(archive, filename, layout, &map_orig_count, &map_orig, &map_custom_count, &map_custom);
+    CM_MergeObjectOverrides(num_original, original, map_orig_count, map_orig);
+    CM_MergeObjectOverrides(num_custom, custom, map_custom_count, map_custom);
     CM_ReadObjectData(archive, skin_filename, layout, &skin_orig_count, &skin_orig, &skin_custom_count, &skin_custom);
     CM_MergeObjectOverrides(num_original, original, skin_orig_count, skin_orig);
     CM_MergeObjectOverrides(num_custom, custom, skin_custom_count, skin_custom);

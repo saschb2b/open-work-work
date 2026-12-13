@@ -26,6 +26,7 @@
 #include "ed_recent.h"
 #include "ed_tabs.h"
 #include "ed_console.h"
+#include "ed_trigcheck.h"
 #include "ed_agent.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -244,6 +245,7 @@ bool Ed_SaveAs(cstring_t path) {
     if (!ed.doc.open) return false;
     if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
         return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps, such as Maps\\MyMap.w3x"), false;
+    Ed_TrigCheckSaveAs(path); /* Yes to the trigger check's question saves here, not at the document's path */
     if (!Ed_Write(disk, true)) return false;
     snprintf(ed.doc.path, sizeof(ed.doc.path), "%s", path);
     snprintf(ed.doc.disk, sizeof(ed.doc.disk), "%s", disk);
