@@ -1745,6 +1745,17 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     return false;
 }
 
+/* Is `order` the cast order of a spell 1.29.2 lets no script order (AB_NO_SCRIPT_ORDER: Raise Dead, Carrion Beetles,
+ * Cannibalize)? Its natives returned false in every form, with a corpse in reach, while the button and autocast cast
+ * it (raise-dead.md#script-orders). Only the cast order: an autocast's on and off orders are other orders. The three
+ * ById entries below are the natives' and nobody else's; a script cast these as the button does before (#656). */
+static bool unit_script_order_refused(edict_t *self, cstring_t order) {
+    uint32_t const code = unit_spell_code_for_order(self, order);
+    abilityitem_t const item = S_AbilityItem(code);
+    cstring_t const own = item.ability && (item.ability->flags & AB_NO_SCRIPT_ORDER) ? S_AbilityOrder(self, code) : NULL;
+    return own && G_OrderId(own) == G_OrderId(order);
+}
+
 /* The ById order natives, and through G_StringOrderId the string ones. An order-table id runs its named order; any
  * other id is a production order carrying the produced type's rawcode, as on retail's train, upgrade and research
  * buttons, so GetIssuedOrderId() reads 'hfoo' after a Footman is queued. On a shop it is the sale of that rawcode
@@ -1753,7 +1764,7 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
     cstring_t const order = G_OrderId2String(id);
     bool accepted;
 
-    if (order) return unit_issueimmediateorder(self, order);
+    if (order) return !unit_script_order_refused(self, order) && unit_issueimmediateorder(self, order);
     if (!self || M_IsDead(self)) return false;
     accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
         G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
@@ -1767,7 +1778,8 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
  * order table, so it takes the construction path rather than the order router. */
 bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
     if (!self || !point) return false;
-    return G_UnitIsBuilding(id) ? G_IssueBuildOrder(self, id, point) : unit_issueorder(self, G_OrderId2String(id), point);
+    if (G_UnitIsBuilding(id)) return G_IssueBuildOrder(self, id, point);
+    return !unit_script_order_refused(self, G_OrderId2String(id)) && unit_issueorder(self, G_OrderId2String(id), point);
 }
 
 /* Blizzard.j's IssueBuildOrderByIdLocBJ sends a Haunted Gold Mine as a target order on the gold mine it found: the
@@ -1776,7 +1788,7 @@ bool G_IssueTargetOrderById(edict_t *self, uint32_t id, edict_t *target) {
     if (!self) return false;
     if (id == BZ_WC3_UNIT_HAUNTED_GOLD_MINE && target && target->class_id == BZ_WC3_UNIT_GOLD_MINE)
         return G_IssueBuildOrder(self, id, &target->s.origin2);
-    return unit_issuetargetorder(self, G_OrderId2String(id), target);
+    return !unit_script_order_refused(self, G_OrderId2String(id)) && unit_issuetargetorder(self, G_OrderId2String(id), target);
 }
 
 /* Create a new runtime unit; explicit JASS creation must not reuse a nearby

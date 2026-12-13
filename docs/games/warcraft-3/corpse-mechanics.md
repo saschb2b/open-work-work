@@ -54,7 +54,8 @@ at the holder's current position; if the caster must approach one, movement targ
 while the consuming thinker continues to own the actual hidden corpse entity. A successful cast reserves the
 corpse for the entire channel by setting `AI_CORPSE_RESERVED` and installing the
 ability-alias targeting status used by the Warsmash behavior definition. Other corpse
-consumers therefore cannot claim the same remains.
+consumers therefore cannot claim the same remains. A script cannot order it: 1.29.2 refuses
+`cannibalize` from the order natives ([Raise Dead's script orders](raise-dead.md#script-orders)).
 
 `DataA` is HP restored per second. Open Work Work applies that amount continuously on the
 simulation cadence while the shared channel remains valid. The channel ends when:

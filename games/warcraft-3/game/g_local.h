@@ -944,6 +944,7 @@ typedef enum {
 #define AB_POWERUP      (1u << 14) // bit 14; item ability consumed on pickup without an inventory slot
 #define AB_INSTANT      (1u << 15) // bit 15; retail's instant spells: no turn or cast point (s_spell.c cast phases)
 #define AB_SEPARATE_OFF (1u << 16) // bit 16; preserves the existing explicit off-button policy; used in ability flags
+#define AB_NO_SCRIPT_ORDER (1u << 17) // bit 17; 1.29.2 refuses a script's order of this cast (raise-dead.md); m_unit.c
 
 /* Spell target types: maps to WarSmash's unit-target / point-target / no-target
  * base classes.  SPELL_TARGET_UNIT_OR_POINT allows either (e.g. Carrion Swarm). */
