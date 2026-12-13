@@ -111,7 +111,13 @@ Temporary effects try `birth`, then `stand`, and free when that sequence complet
 
 Persistent effects try `birth`, transition to looping `stand`, and remain until `G_DestroyEffect`. Destruction detaches the effect and attempts `death`; if no death sequence exists, the edict is freed immediately.
 
-The generic game-side attachment implementation currently recognizes only `"overhead"`, represented as a vertical offset while following the target. Other attachment strings are accepted by JASS but currently fall back to the target origin. Full MDX attachment-token matching (`origin`, `chest`, `hand,left`, and similar) is intentionally deferred until the renderer/model attachment contract is implemented generically.
+`G_EffectSetAttachment` turns every attachment string but `origin` into a socket name (`hand,left` becomes
+`Hand Left`) and sends it with `EF_NAMED_ATTACHMENT`, the parent's entity number in `hover_value` and the name in
+`s.name`. The renderer (`R_W3ResolveAttachmentMatrix` in `r_game.c`) places the effect at the parent model's first
+visible attachment whose name starts with it, case-insensitively, so `Overhead` finds Footman's `OverHead Ref`.
+`overhead` also keeps its old height in the effect's own origin (the unit's radius x 2.5), which the renderer uses
+when the parent model has no such attachment or is not in the scene. Covered by `t_effect_overhead_attach.c` and
+`renderer_game.overhead_art_sits_at_the_parents_overhead_ref`.
 
 ### Buff target art
 
@@ -325,8 +331,7 @@ Persistent ability state stays in its owning procedure: `CAbilityPermanentInvisi
 
 The following are deliberately outside this implementation slice:
 
-- attachment points beyond the first case-insensitive prefix match, the model's own `overhead` point (a fixed height
-  offset is used) and team colour for effects placed on the ground; unit-attached effects and missiles are team-coloured
+- attachment points beyond the first case-insensitive prefix match and team colour for effects placed on the ground; unit-attached effects and missiles are team-coloured
   (`g_effects.c`);
 - `EffectSound` and `EffectSoundLooped` outside the abilities whose code plays them; neither the generic spell path
   (`spell_execute_unit_target`/`spell_execute_point_target` in `s_spell.c`) nor buff application plays them;
