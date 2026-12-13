@@ -212,10 +212,7 @@ static uint32_t PF_VisitCatalog(gameCatalogKind_t kind, gameCatalogVisit_t visit
     }
 }
 
-static bool PF_ClientIsLocal(edict_t *ent) {
-    client_t const *client = SV_ClientForEdictRecipient(ent);
-    return client && client->netchan.remote_address.type == NA_LOOPBACK;
-}
+static bool PF_ClientIsLocal(edict_t *ent) { return SV_ClientIsLocal(ent); }
 
 void SV_InitGameProgs(void) {
     struct game_import import = { 0 };

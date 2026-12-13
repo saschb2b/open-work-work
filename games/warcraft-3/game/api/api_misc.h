@@ -1293,29 +1293,40 @@ uint32_t SaveGameCache(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
     return jass_pushboolean(j, G_GameCacheSave(cache));
 }
+/* A game-cache store made in one player's context (a GetLocalPlayer() branch, or a run per player for a per-player
+ * argument) went into that machine's own cache in 1.29.2, and SyncStored* then gave every machine the host's value.
+ * The server's one cache stands in for the host machine's, so such a store lands only from the host's context, the
+ * player whose client is the server's own; a guest's store stays on the guest's machine. Every lane's store used to
+ * land and the last, Player(27)'s, won: the GetHost idiom (store GetPlayerId(GetLocalPlayer()) + 1, sync, read) named
+ * "Player 28" Troll And Elves' map chooser where retail named the host. A dedicated server has no host machine. */
+static bool G_GameCacheStoreLands(void) {
+    edict_t *ent = currentplayer ? PLAYER_ENT(currentplayer) : NULL;
+    return !currentplayer || (ent && gi.ClientIsLocal(ent));
+}
 uint32_t StoreInteger(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    G_GameCacheStoreInteger(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkinteger(j, 4));
+    if (G_GameCacheStoreLands()) G_GameCacheStoreInteger(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkinteger(j, 4));
     return 0;
 }
 uint32_t StoreReal(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    G_GameCacheStoreReal(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checknumber(j, 4));
+    if (G_GameCacheStoreLands()) G_GameCacheStoreReal(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checknumber(j, 4));
     return 0;
 }
 uint32_t StoreBoolean(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    G_GameCacheStoreBoolean(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkboolean(j, 4));
+    if (G_GameCacheStoreLands()) G_GameCacheStoreBoolean(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkboolean(j, 4));
     return 0;
 }
+/* StoreUnit and StoreString answer whether the store succeeded; a guest's store succeeds on the guest's machine. */
 uint32_t StoreUnit(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
     edict_t *unit = jass_checkhandle(j, 4, "unit");
-    return jass_pushboolean(j, G_GameCacheStoreUnit(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), unit));
+    return jass_pushboolean(j, !G_GameCacheStoreLands() || G_GameCacheStoreUnit(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), unit));
 }
 uint32_t StoreString(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    return jass_pushboolean(j, G_GameCacheStoreString(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkstring(j, 4)));
+    return jass_pushboolean(j, !G_GameCacheStoreLands() || G_GameCacheStoreString(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkstring(j, 4)));
 }
 uint32_t SyncStoredInteger(jass_t *j) {
     (void)jass_checkhandle(j, 1, "gamecache");
