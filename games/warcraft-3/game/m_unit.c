@@ -18,6 +18,7 @@ bool G_UnitIsHero(edict_t const *ent);
 #define UNIT_DEATH_TYPE_RAISE (1 << 0)
 #define UNIT_DEATH_TYPE_DECAY (1 << 1)
 #define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
+#define ORDER_ID_CANCEL 851976 // order id; 1.29.2's Cancel button (IssueImmediateOrderById(site, 851976), issue #700)
 
 /* One strongest-only family while unit_status_modifier_total resolves a channel. */
 typedef struct {
@@ -1819,6 +1820,9 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
 
     if (order) return !unit_script_order_refused(self, order) && unit_issueimmediateorder(self, order);
     if (!self || M_IsDead(self)) return false;
+    /* The Cancel button's order has an id but no name in 1.29.2's table. A building under construction takes it as
+     * the button: refunded and removed; it was refused and the site kept building (issue #700). */
+    if (id == ORDER_ID_CANCEL) return G_CancelStructureConstruction(self);
     accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
         G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
         G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :
