@@ -200,11 +200,21 @@ A choice is one-shot per `DialogDisplay` call. Re-display is allowed and does no
 recreate the JASS handles. A new dialog shown to the same player replaces the
 previous active choice and clears its authoritative visible bit.
 
+**Quit buttons measured in 1.29.2.** On a single-player Lost Temple probe, a three-second timer called
+`RemovePlayer(Player(0), PLAYER_GAME_RESULT_DEFEAT)` and `MeleeDefeatDialogBJ(Player(0), false)`.
+Clicking Quit Game opened Overview with Save Replay and OK. OK returned to the main menu for this direct map
+launch. A second probe displaying a single `DialogAddQuitButton(d, false, "Leave", 0)` went straight to the
+menu. Run each with `python3 tools/oww.py retail probe.w3m --fullscreen --size 800x600 --driver …` and click
+the only button at (402, 258).
+
+Blizzard.j registers the melee quit button with an empty trigger. The game must act on the accepted click
+itself. `G_JassDialogClick` remembers both flags before paused callbacks can recycle the button slot, then
+calls `G_RequestEndGame` in single player. Tests live in `t_dialog_quit.c`.
+
 ## Deliberate remaining compatibility work
 
-* `DialogAddQuitButton` creates an ordinary selectable button carrying the
-  quit and score-screen metadata. The retail-specific quit/end-game transition
-  and score-screen policy are not implemented here.
+* A LAN player's quit still needs a per-player exit (#1049). The existing score transition affects the entire
+  session, including opponents still playing.
 * Button hotkeys are stored, but the generic `svc_window` keyboard shortcut
   routing is not implemented. Mouse input is supported.
 * UI emits at most 12 buttons in a window; omitted choices are reported to
