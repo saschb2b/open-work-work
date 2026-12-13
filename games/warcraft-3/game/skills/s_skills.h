@@ -581,6 +581,10 @@ void S_ResolveMissileSplashHitWithArrow(edict_t *attacker, edict_t *primary, vec
 void S_ResolveArtilleryPointHitWithArrow(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,
                                          struct artillery_s const *profile, uint32_t arrow_code, uint32_t arrow_level);
 bool S_OrderAttackGround(edict_t *unit, vec2_t const *point);
+/* The unit walks its attack-move toward the point (s_attack.c), not fighting on the way: its group's pace holds. */
+bool S_AttackMoveWalking(edict_t const *unit);
+/* A player's group "move" or "attack" to a point: slots round it, formation as the player's preference says (s_move.c). */
+bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t order);
 bool S_ReincarnationOnDeath(edict_t *unit);
 void S_SpawnReincarnationReturnEffect(edict_t *unit, uint32_t ability_id, wc3EffectType_t effect_type);
 bool S_HumanCanAttack(edict_t const *unit);

@@ -4808,10 +4808,10 @@ void G_SetFormationOn(int32_t player, bool on); /* player < 0: every player */
 bool G_FormationOn(uint32_t player);
 gameClient_t const *G_SetFormationFlip(gameClient_t const *client);
 bool G_OrderKeepsFormation(gameClient_t const *client);
-/* Preserve a group's pre-reserved member slot through Shift FIFO activation. */
-bool G_IssueGroupMoveOrder(edict_t *, vec2_t const *slot, bool queued,
-                           uint32_t issuer_player, float group_speed,
-                           uint32_t group_move_id, vec2_t const *group_goal);
+/* A group member's move or attack-move to its pre-reserved slot, kept through Shift FIFO activation. */
+bool G_IssueGroupPointOrder(edict_t *, cstring_t order, vec2_t const *slot, bool queued,
+                            uint32_t issuer_player, float group_speed,
+                            uint32_t group_move_id, vec2_t const *group_goal);
 bool G_IssueUnitTargetOrder(edict_t *, cstring_t, edict_t *, bool, uint32_t);
 bool G_QueueUnitOrder(edict_t *, cstring_t, unitOrderTargetType_t, vec2_t const *, edict_t *, uint32_t, float, uint32_t);
 bool G_UnitHasActiveOrder(edict_t const *);

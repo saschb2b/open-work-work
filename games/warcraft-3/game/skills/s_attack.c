@@ -2181,6 +2181,8 @@ static void ai_attackmove_walk(edict_t *ent) {
 
 static umove_t attackmove_move_walk = { "walk", ai_attackmove_walk, NULL, CAbilityAttack, .travel = true };
 
+bool S_AttackMoveWalking(edict_t const *unit) { return unit && unit->currentmove == &attackmove_move_walk; }
+
 /* Begin (or resume, after a kill) attack-moving toward a waypoint. */
 void order_attackmove(edict_t *self, edict_t *waypoint) {
     if (S_GoldMineWorkerIsInside(self) || !waypoint)
@@ -2200,21 +2202,11 @@ void order_attackmove(edict_t *self, edict_t *waypoint) {
     unit_setmove(self, &attackmove_move_walk);
 }
 
+/* The Attack button's ground click: 1.29.2 attack-moves the group in formation, in the move's slots (#792,
+ * docs/games/warcraft-3/formation-movement.md). Each unit used to attack-move to the point itself at its own speed. */
 static bool attackmove_selectlocation(edict_t *clent, vec2_t const *location) {
-    bool any = false;
+    bool const any = S_MovePlayerGroupOrder(clent, location, "attack");
 
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
-        vec2_t target = *location;
-        if ((ent->aiflags & AI_IMMOBILE) || ent->data.UnitBalance->speed <= 0) {
-            continue;
-        }
-        CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
-        if (G_IssueUnitPointOrder(ent, "attack", &target,
-                                  clent->client->menu.order_queued,
-                                  clent->client->ps.number, 0.0f)) {
-            any = true;
-        }
-    }
     if (any) {
         G_QueueAttackOrderSound(G_GetMainControllableUnit(clent->client));
         G_SendPointConfirmation(clent, location, true);

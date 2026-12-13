@@ -1224,6 +1224,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     }
     if (!strcmp(order, "attack")) {
         order_attackmove(self, waypoint);
+        self->movement->group_speed = group_speed; /* #792: a group's attack-move keeps formation; it dropped the cap */
         return true;
     }
     return false;
@@ -1439,10 +1440,10 @@ bool G_IssueUnitPointOrder(edict_t *self, cstring_t order, vec2_t const *point,
                                   group_speed, 0, NULL);
 }
 
-bool G_IssueGroupMoveOrder(edict_t *self, vec2_t const *slot, bool queue,
-                           uint32_t issuer_player, float group_speed,
-                           uint32_t group_move_id, vec2_t const *group_goal) {
-    return group_goal && unit_issue_point_order(self, "move", slot, queue, issuer_player,
+bool G_IssueGroupPointOrder(edict_t *self, cstring_t order, vec2_t const *slot, bool queue,
+                            uint32_t issuer_player, float group_speed,
+                            uint32_t group_move_id, vec2_t const *group_goal) {
+    return group_goal && unit_issue_point_order(self, order, slot, queue, issuer_player,
                                                group_speed, group_move_id, group_goal);
 }
 
@@ -1453,7 +1454,7 @@ static bool unit_start_next_queued_order(edict_t *self) {
     while (unit_queue_pop(self, &queued)) {
         if (queued.target_type == UNIT_ORDER_TARGET_POINT) {
             if (unit_issueorder_now(self, queued.order, &queued.point, queued.group_speed)) {
-                if (!strcmp(queued.order, "move") && self->movement) {
+                if ((!strcmp(queued.order, "move") || !strcmp(queued.order, "attack")) && self->movement) {
                     self->movement->group_move_id = queued.group_move_id;
                     self->movement->group_goal = queued.group_goal;
                     self->movement->group_speed_checked = false;
