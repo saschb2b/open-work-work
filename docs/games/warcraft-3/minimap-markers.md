@@ -246,13 +246,31 @@ else green on the small disc. The marker sits at the camp's centre. Level and co
 every frame, and the marker goes when the last creep dies. A gold mine's or a neutral building's marker goes when
 the building dies.
 
+**A camp in sight has no disc.** Measured 2026-12-13 in 1.29.2 (#848; probes mc1 to mc3 on a dark-masked map: two
+camps of three paused Frost Wolves 300 apart, a `FOG_OF_WAR_VISIBLE` fog modifier over some of them, PNG shots):
+
+| In sight | 1.29.2's disc |
+|---|---|
+| nothing | shown |
+| the third creep made, or the second | shown; the seen creep is its own dot |
+| the first creep made, alone or with the second, or the whole camp | gone |
+| nothing again (the modifier stopped) | back, over the explored ground |
+| everything, with `FogEnable(false)` (Hero Arena X) | none on the whole map |
+
+So the disc stands for the camp while its first creep is out of sight, as a mine's or neutral building's marker does
+for its building, except that a creep under fog is not remembered, so the disc comes back. Ours takes the first creep
+in edict order, which is creation order unless a freed slot was reused. Retail's disc sat about 110 units from the
+first creep toward the others, not on the camp's centre 300 units away; not changed. Test:
+`wc3_minimap_camps.a_camp_marker_hides_while_its_first_creep_is_in_sight`.
+
 **How it travels.** Each marker is an edict of its own with the marker's skin model, `RF_HIDDEN` and
 `EF_NOT_SELECTABLE` (never drawn in the world, never picked), its contact in the variant bits, its size in
 `s.scale` and, for a camp, its colour in the per-frame entity tint datagram (`G_WriteClientDatagram`). Snapshot
 visibility goes through `G_SnapshotCanSeeEntity` (`globals.CanSeeEntity`): a mine or neutral-building marker is sent
 to a player who cannot see the building itself, so the real building's contact takes over once explored (a Neutral
 Passive building sent only to be drawn dimmed under the dark mask carries no contact, so the icon is not doubled); a camp
-marker is sent to every player whose camp switch is on (default on). No state struct grew. The renderer draws a
+marker is sent to every player whose camp switch is on (default on) and who does not see the camp's first creep in
+edict order (its `source`). No state struct grew. The renderer draws a
 camp from `entity->model`'s first texture, tinted and scaled, at `wc3_minimap_contact_size(CREEP_CAMP)` (0.0155
 canvas units, measured against a 1.29.2 capture).
 
