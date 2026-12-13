@@ -683,6 +683,7 @@ uint32_t S_SpellLevel(edict_t const *caster, uint32_t code);
 float S_SpellNumber(uint32_t code, abilityNumber_t field, uint32_t level);
 cstring_t S_SpellString(uint32_t code, cstring_t field, uint32_t level);
 float S_SpellData(uint32_t code, uint32_t level, uint32_t index);
+uint32_t S_CorpseSpellTargets(edict_t *caster, abilityitem_t const *spell);
 uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
 float S_SpellRange(uint32_t code, uint32_t level);
