@@ -1825,6 +1825,7 @@ void G_BotRecycleGuardPosition(edict_t *unit) {
     if (!unit) return;
     bot = G_BotState(unit->s.player);
     if (!bot) return;
+    G_BotRecycleHome(unit);
     FOR_EACH_ARRAY(botGuardPost_t, post, bot->guards) {
         if (post->unit != unit) continue;
         /* Permit regular FillGuardPosts logic to reclaim a spare or train a

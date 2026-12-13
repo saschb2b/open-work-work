@@ -22,6 +22,12 @@ folder of the AI workers' notes, with their logs.
   destructable (`GetOrderTargetUnit` null, `GetOrderPointX` 0) standing at the home.
 - **The home is the middle of the main hall and its town's Gold Mine**: (256, 288) here, and (-320, -224) with the
   two start locations swapped and the mine at (-640, -448) (`startb`). No melee script calls `SetCaptainHome`.
+  Setting separate homes in the Human script sent a Footman and a Priest to the defence captain at
+  (300, -500), with the attack captain at (-500, 250). Killing the hall at 1 s and creating a completed
+  replacement at the other start at 7 s left the destination at (256, 288) at 2, 6, 8 and 13 s.
+- **The other melee scripts** also sent Ghoul, Shade, Kodo Beast, Grunt, Archer and Crypt Fiend walking.
+  Peon, Acolyte and Wisp did not walk. Orc used (256, 288). Night Elf used (288, 352) with its Tree of Life
+  at (64, 128). Undead gathered at (256, 288) but the walk widget stood at (240, 336) (#1165).
 - **Which units walk**: Footman, Knight, Rifleman, Priest, Sorceress, Paladin, Gryphon Rider, Siege Engine, Flying
   Machine, Water Elemental, a Grunt and a Sheep given to the Human computer. Not a Peasant or Militia: the AI sends them to harvest instead (a new Peasant issues
   851974, `harvest`, `stop`, 851974, `harvest` on the mine). Not artillery: a Mortar Team, Catapult, Meat Wagon or
@@ -41,7 +47,9 @@ The walk is the AI's guard position: the natives that remove it end the walk.
   from home (`guard` s1, s3). The same during the walk, at 1.5 s, stops it too, and a later script move does not end
   in a walk back (s4).
 - **`RecycleGuardPosition` right after `CreateUnit`** issues `stop`, `undefend`, `stop`, 851974 and `move`: the walk
-  starts again (s2).
+  starts again (s2). A Footman stopped at 0.5 s and recycled at 1.5 s gave the same sequence. Removing
+  the guard first omitted the leading stop. Paladin and Grunt omitted `undefend`, and the Mortar Team
+  issued two stops and 851974 without a walk.
 - **`RemoveAllGuardPositions(Player 2)`** before `CreateUnit` changes nothing: the unit walks and is gathered (s11).
 
 ### Gathering at the home
@@ -55,6 +63,8 @@ The walk is the AI's guard position: the natives that remove it end the walk.
   at 0.008 s overrides the script's move.
 - **A paused unit of the computer that is on its walk holds the gathering back**: while one is paused no unit gets
   `AImove` (`take` s22, `back` s14, `guard` s9). A paused unit whose guard position was removed does not (s10).
+- **An arrived Footman stays gathered.** Moving it 400 or 900 away at 4 s gave no further `AImove` for
+  11 s. Recycling it at 4 s instead gave a new `AImove` at 4.008 s and two more 851974 at 4.359 s.
 
 ### When an order ends
 
@@ -119,18 +129,12 @@ and marks it `home_valid`, as `SetCaptainHome` does. With no hall and mine the A
 The stock `common.ai` calls `CreateCaptains` during `StandardAI`. Clearing their orders and membership erased
 both destinations, so `G_BotCreateCaptains` must initialise the town home again. The old `test_idle.ai`
 fixture skipped that call. `test_create_captains.ai` exercises it.
-`G_BotRemoveGuardPosition` stops a unit on its way home and drops it from `homing` (`G_BotRemoveHome`). The bot's
-state is not saved.
+`G_BotRemoveGuardPosition` stops a unit on its way home and drops it from `homing` (`G_BotRemoveHome`).
+`G_BotRecycleHome` drops the old assignment before sending the unit home again, so it can be gathered
+again exactly once. Workers remain under harvest control. The bot's state is not saved.
 
 Tests: `t_computer_unit_walk.c` (no AI, AI walk, worker and artillery, `RemoveGuardPosition`, trained, built),
 `t_computer_unit_gather.c` (range and the second tick, arrival, a worker, a paused unit with and without its guard
 position), `t_computer_unit_walk_back.c` (issued orders on open and blocked ground) and `t_ai_guard_return.c`
 (captain creation, Heroes, the two Footman moves, Patrol, attack-move and both sources of Holy Light).
-
-## Not settled
-
-- `RecycleGuardPosition` restarting the walk (its `stop`, `undefend`, `stop`, 851974, `move`) is not in the bot. What a
-  gathered unit does when a script orders it elsewhere, and whether an arrived one is ever gathered again, is
-  unmeasured: the engine gathers each unit once.
-- Which captain's home the walk reads (both are the same in melee), whether the home follows a lost or rebuilt main
-  hall, and what a Wisp, Acolyte or Peon does (only Human units were measured).
+`t_ai_recycle_guard.c` checks stopped, removed and arrived guards with separate captain homes.

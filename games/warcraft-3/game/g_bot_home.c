@@ -83,20 +83,36 @@ void G_BotSendHome(edict_t *unit) {
     G_BotWalkHome(unit, captain);
 }
 
+static bool G_BotDropHome(edict_t *unit) {
+    bot_t *bot = &level.bots[unit->s.player];
+    bool found = false;
+    uint32_t kept = 0;
+    FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
+        if (it->unit != unit) bot->homing[kept++] = *it;
+        else if (it->spawn_time == unit->spawn_time) found = true;
+    }
+    ARRAY_COUNT(bot->homing) = kept;
+    return found;
+}
+
 /* RemoveGuardPosition: 1.29.2 stopped a computer's new unit on its walk home, near or far, and the AI never gathered
  * it (guard probe s1, s3, s4); a paused one no longer held the gathering back (s10). */
 void G_BotRemoveHome(edict_t *unit) {
     botCaptain_t const *captain = unit ? G_BotHomeCaptain(unit) : NULL;
-    bot_t *bot;
-    uint32_t kept = 0;
     if (!captain) return;
     if (unit->currentmove && unit->currentmove->proc == CAbilityMove && unit->goalentity &&
         Vector2_distance(&unit->goalentity->s.origin2, &captain->home) <= 1.0f)
         unit_issueimmediateorder(unit, "stop");
-    bot = &level.bots[unit->s.player];
-    FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
-        if (it->unit != unit) bot->homing[kept++] = *it;
-    ARRAY_COUNT(bot->homing) = kept;
+    G_BotDropHome(unit);
+}
+
+/* RecycleGuardPosition starts a fresh walk even after arrival. A removed guard skips the first stop.
+ * The Footman lowers Defend before taking the new guard position, even when it was already down. */
+void G_BotRecycleHome(edict_t *unit) {
+    if (!G_BotUnitAlive(unit) || !G_BotHomeCaptain(unit) || G_UnitIsStructure(unit) || G_UnitIsWorker(unit)) return;
+    if (G_BotDropHome(unit)) unit_issueimmediateorder(unit, "stop");
+    if (S_UnitAbilityForOrder(unit, "undefend", true)) unit_issueimmediateorder(unit, "undefend");
+    G_BotSendHome(unit);
 }
 
 /* The AI's walk back and gathering, run every frame.
