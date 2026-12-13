@@ -6,8 +6,9 @@ the renderer stepped every glyph by its advance, so FRIZQT text ran 5-10 % wider
 
 ## The rule
 
-1. A glyph steps by its ink box, the glyf table's `xMin` to `xMax`, rounded out to whole screen pixels:
-   `ceil(xMax * s) - floor(xMin * s)` at `s` pixels per font unit, the width of the glyph's bitmap. It draws that box
+1. A label steps by the width of the glyph bitmap. Round the on-screen em to the nearest pixel, scale the glyf
+   table's `xMin` and `xMax` to that em and round each to 1/64 pixel (26.6 fixed point). The step is then
+   `ceil(right) - floor(left)`. The renderer draws that box
    from the pen. Its advance and side bearings play no part: FRIZQT's `1` advances 640 of 1000 units but its ink spans
    282, `I` 200 for 304.
 2. A glyph without an outline, a space, steps by its advance floored to whole screen pixels.
@@ -20,7 +21,10 @@ portrait's cut-off follows ([portrait hit points](games/warcraft-3/portrait-hit-
 
 `R_LoadGlyphSet` in `renderer/r_font.c` rewrites each baked glyph when its page is baked: `xadvance` becomes the
 glyf box width (`stbtt_GetGlyphBox`) at the page's scale, `glyphSet_t.ink` keeps the box's `xMin` and `xMax` in
-baked pixels, and `xoff` moves left by `xMin`, so the box starts at the pen. `R_RunAdvance` rounds the box out to
+baked pixels, and `xoff` moves left by `xMin`, so the box starts at the pen. `textRun_t.subpixels` converts those
+edges to units of 1/64 pixel at the rounded em. This reproduces the [portrait digit steps](games/warcraft-3/portrait-hit-points.md#the-texts-size)
+without running font hinting instructions. `tests/test_renderer_font_spacing_pixels.c` checks both measurement
+and drawn positions with synthetic boxes. `R_RunAdvance` rounds the box out to
 whole screen pixels, or floors the advance of a glyph whose box is empty, with `textRun_t.pixels`, the screen pixels
 per baked pixel that `R_TextRun` takes from `tr.drawableSize` and `R_UISceneRect`. With no screen yet (the font
 tests), the box is not rounded and an advance floors to a baked pixel. So a text's width follows the screen's
