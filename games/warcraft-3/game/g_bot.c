@@ -80,7 +80,7 @@ typedef enum {
 typedef enum {
     BOT_ITEM_RESTORE, /* when it misses what the item gives back, at its class's moment (G_BotUseRestoreItem) */
     BOT_ITEM_BUFF, /* in a fight, while no status of the class runs on it: with no target, or on itself */
-    BOT_ITEM_FOE, /* in a fight, on the enemy it attacks */
+    BOT_ITEM_FOE, /* in a fight, on the enemy it attacks, or where it stands for an item aimed at a point */
     BOT_ITEM_ESCAPE, /* under BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION of its life, seen by an enemy near, with no target */
     BOT_ITEM_HOME, /* the same moment, on its primary hall when that is farther than BOT_HERO_PORTAL_MIN_DISTANCE */
     BOT_ITEM_LAST, /* in a fight, under BOT_HERO_LAST_LIFE hit points, with no target */
@@ -101,7 +101,8 @@ typedef struct {
  * (AIsp), Wands of Negation (AIdi) and Illusion (AIil), Staff of Sanctuary (ANsa); the Potions of Mana and Mana Stone
  * (AIma) and Scroll of Mana (AImr), kept by lone Mountain Kings and Paladins at 5% mana, in a fight and out of one
  * (the engine drank them under a quarter of its mana until #580's measurement). Retail used Scroll of Restoration
- * (AIra) and Healing Wards (Ahwd) beside an army, not for a hero alone or with three Footmen; when is not measured. */
+ * (AIra) and Healing Wards (Ahwd) beside an army, not for a hero alone or with three Footmen; when is not measured,
+ * nor what decides the moments of the summoning items (Demonic Figurine, Spiked Collar, Red Drake Egg). */
 static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','h','e'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
     { MAKEFOURCC('A','I','r','e'), BOT_ITEM_LAST }, /* ItemRestore: Potion of Restoration */
@@ -112,6 +113,7 @@ static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','s','a'), BOT_ITEM_BUFF }, /* ItemSpeedAoe: Scroll of Speed */
     { MAKEFOURCC('A','l','s','h'), BOT_ITEM_BUFF }, /* Lightning Shield: Wand of Lightning Shield */
     { MAKEFOURCC('A','c','y','c'), BOT_ITEM_FOE }, /* Cyclone: Wand of the Wind */
+    { MAKEFOURCC('A','U','i','n'), BOT_ITEM_FOE }, /* Inferno: Inferno Stone (AIin) */
     { MAKEFOURCC('A','I','v','u'), BOT_ITEM_ESCAPE }, /* ItemInvul: Potion of Invulnerability */
     { MAKEFOURCC('A','I','v','i'), BOT_ITEM_ESCAPE }, /* ItemInvis: Potion of Invisibility */
     { MAKEFOURCC('A','H','m','t'), BOT_ITEM_HOME }, /* Mass Teleport: Staff of Teleportation */
@@ -2630,6 +2632,12 @@ static bool G_BotUseItem(edict_t *hero, uint32_t slot, edict_t *target) {
     return G_OrderUseItem(hero, G_InventoryItem(hero, slot), &aim);
 }
 
+/* Uses the point-target item in `slot` on the ground where `target` stands, as a click there does. */
+static bool G_BotUseItemAt(edict_t *hero, uint32_t slot, edict_t const *target) {
+    spellTarget_t const aim = MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = target->s.origin2);
+    return G_OrderUseItem(hero, G_InventoryItem(hero, slot), &aim);
+}
+
 /* Is the unit inside a teleport's cast (Scroll of Town Portal, Staff of Teleportation, Mass Teleport)? Neither the
  * flee order nor an item order may break it. */
 static bool G_BotReadingPortal(edict_t const *unit) {
@@ -2770,8 +2778,8 @@ static bool G_BotUseRestoreItem(edict_t *hero, bool quiet) {
  * life, and drank its Potion of Invulnerability or Invisibility or used its Staff of Teleportation at 14% to 20% of
  * its life once an enemy came at it, having walked 25 s that hurt with nothing near; invisible, it kept its
  * Invulnerability until it was found again, so an escape waits while no enemy near sees the hero or it is
- * invulnerable. BZ_COMPAT_GUESS: the fraction and the danger radius it is read with are
- * the flee policy's, not measured. */
+ * invulnerable. It used its Inferno Stone 0.1 s after three Footmen came at it, at full life, on the fight (#580).
+ * BZ_COMPAT_GUESS: the fraction and the danger radius it is read with are the flee policy's, not measured. */
 static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
     bool const danger = G_BotHostileNear(player, hero, false), fight = danger && unit_affectingcombat(hero);
     bool const escape = hero->health.value < hero->health.max_value * BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION &&
@@ -2787,7 +2795,7 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
                 (G_BotUseItem(hero, slot, NULL) || G_BotUseItem(hero, slot, hero))) return true;
             break;
         case BOT_ITEM_FOE:
-            if (fight && foe && G_BotUseItem(hero, slot, foe)) return true;
+            if (fight && foe && (G_BotUseItem(hero, slot, foe) || G_BotUseItemAt(hero, slot, foe))) return true;
             break;
         case BOT_ITEM_ESCAPE:
             if (escape && G_BotUseItem(hero, slot, NULL)) return true;
