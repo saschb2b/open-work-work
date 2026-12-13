@@ -1,15 +1,12 @@
 /*
- * t_computer_unit_walk_back.c -- a computer's new unit walks home again once when a script's order ends (#1006).
- * Measured in 1.29.2 on Plunder Isle with Player 2 a Human computer running the melee AI, Footmen made 1780 from its
- * home (p8 back and walkback probes, in the AI workers' notes): one moved 200 by a script at 1.2 s, while its walk
- * home was still its order at the AI's look at 1.102 s, issued 851974 and the walk's "move" on the home widget again
- * as the move ended, and a second move after that ended in nothing. A move at 1.0 s or 1.102 s, before the look, ended
- * in nothing; so did a move at 2.0 s after a stop at 1.0 s, while a stop at 1.2 s ended in nothing itself and its
- * move at 2.0 s in the walk. The engine never walked back.
+ * The original 1.29.2 walkback probe moved east by 200. At 1 s the point was in the open, at 1.2 s among
+ * trees. The fixed-point probe separates them. Keep the timings and order sequences, but include the terrain
+ * that decided which move ended in a return. The old fixture sent both moves south on an empty map (#1006).
  */
 #ifdef BZ_TESTS
 #include "test.h"
 #include "../g_local.h"
+#include "guard_terrain.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -29,6 +26,7 @@ static void cwb_begin(void) {
     edict_t *hall, *mine;
     reset_entities();
     setup_test_world();
+    guard_terrain();
     level.time = 1000;
     ((mapInfo_t *)level.mapinfo)->players[CWB_BOT].playerType = kPlayerTypeComputer;
     game.clients[CWB_BOT].jass.controller = 1; /* MAP_CONTROL_COMPUTER */
@@ -52,10 +50,13 @@ static void cwb_begin(void) {
         "  set log = log + \" \"\n"
         "endfunction\n"
         "function Make takes nothing returns nothing\n"
-        "  set made = CreateUnit(Player(2), 'hfoo', -1500., 0., 0.)\n"
+        "  set made = CreateUnit(Player(2), 'hfoo', -1500., 500., 0.)\n"
         "endfunction\n"
         "function Away takes nothing returns nothing\n"
-        "  call IssuePointOrder(made, \"move\", GetUnitX(made), GetUnitY(made) - 200.)\n"
+        "  call IssuePointOrder(made, \"move\", -1300., 200.)\n"
+        "endfunction\n"
+        "function Trees takes nothing returns nothing\n"
+        "  call IssuePointOrder(made, \"move\", -998., 426.)\n"
         "endfunction\n"
         "function Halt takes nothing returns nothing\n"
         "  call IssueImmediateOrder(made, \"stop\")\n"
@@ -120,11 +121,11 @@ static void cwb_make(void) {
     cwb_call("Clear");
 }
 
-TEST(wc3_computer_unit_walk_back, a_move_after_the_ais_look_ends_in_the_walk_once) {
+TEST(wc3_computer_unit_walk_back, a_blocked_move_then_an_open_move_returns_once) {
     cwb_begin();
     cwb_make();
     cwb_until(1200);
-    cwb_call("Away");
+    cwb_call("Trees");
     cwb_until(1200 + CWB_MOVE_FRAMES * FRAMETIME);
     cwb_call("Back");
     cwb_call("Away");
@@ -133,7 +134,7 @@ TEST(wc3_computer_unit_walk_back, a_move_after_the_ais_look_ends_in_the_walk_onc
     cwb_end();
 }
 
-TEST(wc3_computer_unit_walk_back, a_move_before_the_ais_look_ends_in_nothing) {
+TEST(wc3_computer_unit_walk_back, a_move_to_open_ground_ends_in_nothing) {
     cwb_begin();
     cwb_make();
     cwb_until(1000);
@@ -143,20 +144,20 @@ TEST(wc3_computer_unit_walk_back, a_move_before_the_ais_look_ends_in_nothing) {
     cwb_end();
 }
 
-TEST(wc3_computer_unit_walk_back, a_stop_after_the_look_keeps_the_walk_for_the_next_move) {
+TEST(wc3_computer_unit_walk_back, a_stop_before_a_blocked_move_keeps_the_walk) {
     cwb_begin();
     cwb_make();
     cwb_until(1200);
     cwb_call("Halt");
     cwb_until(2000);
     cwb_call("Halted");
-    cwb_call("Away");
+    cwb_call("Trees");
     cwb_until(2000 + CWB_MOVE_FRAMES * FRAMETIME);
     cwb_call("Back");
     cwb_end();
 }
 
-TEST(wc3_computer_unit_walk_back, a_stop_before_the_look_drops_it) {
+TEST(wc3_computer_unit_walk_back, a_stop_before_an_open_move_leaves_the_unit_there) {
     cwb_begin();
     cwb_make();
     cwb_until(1000);

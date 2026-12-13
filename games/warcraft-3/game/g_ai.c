@@ -304,7 +304,7 @@ void ai_stand(edict_t *self) {
      * quiet after a fight, which used to heal nobody. */
     edict_t *best = unit_has_attack(self) ? G_FindNearestEnemy(self, G_AcquisitionRange(self)) : NULL;
     if (!best) {
-        S_TryUnitAIIdleCast(self);
+        if (S_TryUnitAIIdleCast(self)) G_BotIdleCast(self);
         return;
     }
     S_UnitAbilityEvent(self, A_AUTO_COMBAT_START);

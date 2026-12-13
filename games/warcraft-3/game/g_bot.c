@@ -127,6 +127,7 @@ static bot_t *G_BotState(uint32_t player) {
 }
 
 static int32_t G_BotTownCount(player_t *);
+static void G_BotTownHome(bot_t *);
 static edict_t *G_BotMainHall(player_t *);
 
 #ifdef WC3_TRACE_AI
@@ -1432,6 +1433,8 @@ void G_BotCreateCaptains(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     if (!bot) return;
     G_BotClearCaptains(bot);
+    /* common.ai recreates the captains after startup, which erased the destination of every new unit. */
+    if (bot->vm) G_BotTownHome(bot);
 }
 
 /* Captain members remain in TownCount, so common.ai adds this count when requesting their replacements. */

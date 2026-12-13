@@ -8,11 +8,8 @@
 #define BOT_CONTROL_COMPUTER 1 // JASS mapcontrol; common.j's MAP_CONTROL_COMPUTER, as gameClient_t.jass.controller holds it
 #define BOT_GATHER_RANGE 856.0f // world units from the home; 1.29.2 gathered a Footman 855 away, not one 858 away
 #define BOT_ORDER_HOME 851974 // order id; nameless, issued twice by a gathered unit as it arrives home
-#define BOT_LOOK_PHASE 102 // ms into a game second; when 1.29.2's AI looked at its units (its Militia's harvest orders)
-#define BOT_LOOK_FRAME 100 // ms into a game second; the frame that holds BOT_LOOK_PHASE in FRAMETIME steps
 
-/* The captain whose home a computer's new unit walks to while its AI runs: the defence captain's. Melee scripts
- * never set a home, and G_BotStart gives both captains the town's, so which one 1.29.2 reads is unmeasured. */
+/* A melee script with separate captain homes sent its Footman and Priest to the defence captain. */
 static botCaptain_t const *G_BotHomeCaptain(edict_t const *unit) {
     bot_t const *bot = unit->s.player < MAX_PLAYERS ? &level.bots[unit->s.player] : NULL;
     return bot && bot->vm && bot->captains[BOT_CAPTAIN_DEFENSE].home_valid ? &bot->captains[BOT_CAPTAIN_DEFENSE] : NULL;
@@ -26,11 +23,38 @@ static void G_BotWalkHome(edict_t *unit, botCaptain_t const *captain) {
     order_move(unit, home);
 }
 
-/* Whether the unit's order is that walk, or a move a script aimed at the home itself. */
-static bool G_BotOnWalkHome(edict_t const *unit, botCaptain_t const *captain) {
-    edict_t const *target = G_GetIssuedOrderTarget(unit);
-    return G_GetIssuedOrderId(unit) == G_OrderId("move") && target &&
-           Vector2_distance(&target->s.origin2, &captain->home) <= 1.0f;
+/* The Paladin resumes after its own idle Holy Light, but the same spell ordered by script ends in place. */
+void G_BotIdleCast(edict_t *unit) {
+    if (!G_UnitIsHero(unit) || !G_BotHomeCaptain(unit)) return;
+    bot_t *bot = &level.bots[unit->s.player];
+    FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
+        if (it->unit == unit && it->spawn_time == unit->spawn_time && it->state == BOT_HOMING_OUT)
+            it->idle_order = G_GetIssuedOrderId(unit);
+}
+
+/* The old timer mistook a move into trees for a late order. Removing the trees at the same point removed
+ * the return for Move and Patrol, and one of the two returns for attack-move. Patrol turns at the end of
+ * its first leg without ending the order. The home walk itself is a target order and has no issued point. */
+static void G_BotWalkBack(botHoming_t *it, botCaptain_t const *captain) {
+    edict_t *unit = it->unit;
+    uint32_t const id = G_GetIssuedOrderId(unit);
+    bool const patrol = id == G_OrderId("patrol");
+    bool const attack = id == G_OrderId("attack");
+    vec2_t point;
+    if (it->idle_order != id) it->idle_order = 0;
+    if (patrol) {
+        if (!unit->orders->patrol_a || unit->orders->patrol_target != unit->orders->patrol_a) return;
+    } else if (G_GetCurrentOrderId(unit)) return;
+    if (!it->idle_order && !attack && !patrol && id != G_OrderId("move")) return;
+    bool const blocked = G_GetIssuedOrderPoint(unit, &point) && !G_UnitHasFlag(unit, UNIT_FLAG_NO_PATHING) &&
+        !CM_PointIsPathableForRadiusFlags(&point, unit->collision, M_UnitStaticPathingFlags(unit));
+    uint32_t const count = (attack || it->idle_order) + blocked;
+    it->idle_order = 0;
+    FOR_LOOP(i, count) {
+        G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+        G_EndCurrentOrder(unit);
+        G_BotWalkHome(unit, captain);
+    }
 }
 
 /* A computer player's unit or building coming into play, made by CreateUnit, trained or finished, issues "stop" and
@@ -52,10 +76,7 @@ void G_BotSendHome(edict_t *unit) {
         botHoming_t *list = gi.MemAlloc((ARRAY_COUNT(bot->homing) + 1) * sizeof(*list));
         if (bot->homing) memcpy(list, bot->homing, ARRAY_COUNT(bot->homing) * sizeof(*list)), gi.MemFree(bot->homing);
         bot->homing = list;
-        /* the AI's second look after the unit came into play: at 1.102 s for one made at 0.0 s, 2.102 s at 0.5 s */
-        uint32_t const look = ((level.time + 1000 - BOT_LOOK_PHASE) / 1000 + 1) * 1000 + BOT_LOOK_FRAME;
-        bot->homing[ARRAY_COUNT(bot->homing)++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time,
-                                                       .look = look);
+        bot->homing[ARRAY_COUNT(bot->homing)++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time);
     }
     weapon = unit->unit_state->attack1.weapon;
     if (S_HarvestGathers(unit, RETURN_RESOURCE_GOLD) || weapon == WPN_ARTILLERY || weapon == WPN_ALINE) return;
@@ -79,10 +100,6 @@ void G_BotRemoveHome(edict_t *unit) {
 }
 
 /* The AI's walk back and gathering, run every frame.
- * Walk back (#1006): at its look the AI marks a unit, not a Hero, still on its walk home; when its next order that is
- * no "stop" ends, the unit issues 851974 and walks home again, once (p8 back s15 to s20, walkback). Heroes are left
- * out: a Paladin walked back after a move at 0.5 s, before the look, and not after a script's Holy Light. A gathered
- * unit is done with walking back.
  * Gathering: a gathered unit that has arrived issues 851974 twice; one ordered elsewhere since is done. On the first
  * frame of each game second (1.29.2's tick came at whole seconds + 0.008) every unit not yet gathered and within
  * BOT_GATHER_RANGE of the home gets AImove to it, whatever its order: it overrode a script's move. While one of those
@@ -95,15 +112,7 @@ void G_BotGatherHome(bot_t *bot) {
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         edict_t *unit = it->unit;
         if (!unit->inuse || unit->spawn_time != it->spawn_time || M_IsDead(unit)) continue;
-        if (it->look && level.time >= it->look)
-            it->back = !G_UnitIsHero(unit) && G_GetCurrentOrderId(unit) && G_BotOnWalkHome(unit, captain), it->look = 0;
-        if (it->back && !G_GetCurrentOrderId(unit) && G_GetIssuedOrderId(unit) != G_OrderId("stop") &&
-            G_GetIssuedOrderId(unit) != BOT_ORDER_HOME && !G_BotOnWalkHome(unit, captain)) {
-            G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
-            G_EndCurrentOrder(unit);
-            G_BotWalkHome(unit, captain);
-            it->back = false;
-        }
+        if (it->state == BOT_HOMING_OUT && captain->home_valid) G_BotWalkBack(it, captain);
         if (it->state == BOT_HOMING_GATHERED && G_GetIssuedOrderId(unit) != aimove) it->state = BOT_HOMING_HOME;
         if (it->state == BOT_HOMING_GATHERED && !G_GetCurrentOrderId(unit)) {
             FOR_LOOP(i, 2) G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, ""), G_EndCurrentOrder(unit);
@@ -120,6 +129,5 @@ void G_BotGatherHome(bot_t *bot) {
         G_PublishIssuedPointOrder(it->unit, aimove, &captain->home, it->unit->s.player, "AImove");
         order_move(it->unit, Waypoint_addShared(&captain->home));
         it->state = BOT_HOMING_GATHERED;
-        it->back = false;
     }
 }
