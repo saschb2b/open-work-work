@@ -118,6 +118,7 @@ static edict_t *trymove_colliders[MAX_MOVE_COLLIDERS];
 static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy_t policy);
 static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy);
 static bool move_displacement_steer(edict_t *self, moveAvoidPolicy_t policy);
+static bool move_cell_walker(edict_t const *unit);
 static void move_local_route_clear(edict_t *self);
 
 #define MOVE_ROUTE_RESUME_MS 500u
@@ -802,6 +803,24 @@ static bool move_lumber_reverses_step(edict_t const *self, vec2_t const *point, 
         Vector2_distance(&self->s.origin2, &self->goalentity->s.origin2) - 0.01f;
 }
 
+/* #969: a zero-collision walker that walks into another one of collision 0 walks up to it instead of standing the
+ * whole tick. 1.29.2's centred wave of 35 Shades took a short step on 24% of its walking ticks and stood one to four
+ * ticks far more often than for a yield. Halve the interval between the free and the blocked length five times. */
+static bool move_partial_step(edict_t *self, float dist, moveCollisionPolicy_t policy) {
+    vec2_t const dir = { cosf(self->movement->heading), sinf(self->movement->heading) };
+    float lo = 0, hi = dist;
+    FOR_LOOP(i, 5) {
+        float const mid = (lo + hi) * 0.5f;
+        vec2_t const at = Vector2_mad(&self->s.origin2, mid, &dir);
+        if (move_is_valid_policy(self, &at, policy, true)) lo = mid;
+        else hi = mid;
+    }
+    if (lo < 1.0f) return false;
+    vec2_t const to = Vector2_mad(&self->s.origin2, lo, &dir);
+    unit_commit_step(self, &to);
+    return true;
+}
+
 static void unit_moveindirection_policy(edict_t *self,
                                         moveCollisionPolicy_t collision_policy) {
     if (self->aiflags & AI_IMMOBILE) return;
@@ -918,6 +937,9 @@ static void unit_moveindirection_policy(edict_t *self,
     if (!move_lumber_reverses_step(self, &by_heading, dist) &&
         move_is_valid_policy(self, &by_heading, collision_policy, true)) {
         unit_commit_step(self, &by_heading);
+        move_route_wait_diag(self, false, MOVE_DIAG_NONE);
+    } else if (move_cell_walker(self) && trymove_blocker && move_cell_walker(trymove_blocker) &&
+               move_partial_step(self, dist, collision_policy)) {
         move_route_wait_diag(self, false, MOVE_DIAG_NONE);
     } else {
         /* The resolved heading is blocked by the crowd or the contact boundary
@@ -1190,14 +1212,18 @@ static bool move_cell_walker(edict_t const *unit) {
 }
 
 /* #969: look along the clear step's continuation. Equal-speed walkers used to stay exactly in line.
- * The follower changes lanes even at 64 apart. In a column the walkers also stand aside. */
+ * The follower changes lanes even at 64 apart, drifting by 12 to 16 degrees in 1.29.2's centred wave (the
+ * lane over at twice the yield reach; it swung 27 to 45 degrees here). Only a walker of the current lane is
+ * the one passed, and it stands only when the lane the follower moves into has traffic ahead or beside it:
+ * counting the passed walker as traffic stood the 35 Shades 142 times on the way, 1.29.2's 56 times. */
 static float move_yield_ahead(edict_t *self, vec2_t const *step, float angle) {
     float const reach = MOVE_YIELD_AHEAD + 2 * MOVE_ZERO_COLLISION_WALK;
     box2_t const box = { { step->x - reach, step->y - reach }, { step->x + reach, step->y + reach } };
     vec2_t const dir = { cosf(angle), sinf(angle) };
     edict_t *first = NULL;
+    float const lane_width = 2 * MOVE_ZERO_COLLISION_WALK;
     float best = MIN(reach, Vector2_distance(step, &self->goalentity->s.origin2));
-    int neighbours = 0;
+    int left = 0, right = 0;
     float side = 0;
     trymove_self = self;
     uint32_t const count = gi.BoxEdicts(&box, trymove_colliders, MAX_MOVE_COLLIDERS, filter_blockers);
@@ -1209,11 +1235,13 @@ static float move_yield_ahead(edict_t *self, vec2_t const *step, float angle) {
         float const ahead = Vector2_dot(&dir, &off);
         float const across = dir.x * off.y - dir.y * off.x;
         vec2_t const path = Vector2_sub(&b->goalentity->s.origin2, &b->s.origin2);
-        if (Vector2_dot(&dir, &path) <= 0 || fabsf(across) >= 2 * MOVE_ZERO_COLLISION_WALK)
+        if (Vector2_dot(&dir, &path) <= 0 || fabsf(across) >= lane_width + CM_PathCellWorldSize())
             continue;
         if (!CM_LineIsPathableForRadiusFlags(step, &b->s.origin2, self->collision, M_UnitStaticPathingFlags(self)))
             continue;
-        neighbours++;
+        if (across > MOVE_ZERO_COLLISION_WALK) left++;
+        if (across < -MOVE_ZERO_COLLISION_WALK) right++;
+        if (fabsf(across) >= lane_width) continue;
         if (ahead > 0 && ahead <= best && unit_current_speed(b) <= unit_current_speed(self))
             first = b, best = ahead, side = across;
     }
@@ -1222,11 +1250,11 @@ static float move_yield_ahead(edict_t *self, vec2_t const *step, float angle) {
     float const gain = unit_movedistance(self) - unit_movedistance(first);
     if (gain > 0)
         return best + gain * 0.5f <= MOVE_YIELD_AHEAD ? move_step_round(self, first, angle) : angle;
-    float const turn = atan2f(CM_PathCellWorldSize(), best);
+    float const turn = atan2f(CM_PathCellWorldSize(), 2 * MOVE_YIELD_AHEAD);
     float const lane = angle + (side > 0 ? -turn : turn);
     vec2_t const next = Vector2_mad(&self->s.origin2, unit_movedistance(self), &MAKE(vec2_t, cosf(lane), sinf(lane)));
     if (!move_is_valid(self, &next)) return angle;
-    return neighbours > 1 ? move_step_round(self, first, lane) : lane;
+    return (side > 0 ? right : left) > 0 ? move_step_round(self, first, lane) : lane;
 }
 
 /* Pick the heading the unit actually wants to move along this tick.  Generic
@@ -1251,6 +1279,12 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
 
     int max_rings = MOVE_SLIDE_RINGS;
     edict_t *const b = trymove_blocker;
+    /* #969: behind a zero-collision ally walking the same way and no slower, close up on it along the line
+     * (move_partial_step). A faster walker still steps round a slower one. */
+    vec2_t const along = b && b->goalentity ? Vector2_sub(&b->goalentity->s.origin2, &b->s.origin2) : (vec2_t){ 0 };
+    if (b && move_cell_walker(self) && move_cell_walker(b) && move_is_active_order_walk(b) &&
+        unit_current_speed(b) >= unit_current_speed(self) && cosf(goal_angle) * along.x + sinf(goal_angle) * along.y > 0)
+        return goal_angle;
     /* A walker standing aside for this one (move_step_round) is passed as a standing unit is, not waited behind. */
     if (b && unit_is_walking(self) && unit_is_walking(b) && !(b->movement && b->movement->yield_until > level.time) &&
         unit_current_speed(self) > unit_current_speed(b)) {
@@ -2905,7 +2939,8 @@ static void move_finish_arrival(edict_t *ent) {
 
 /* A collision-zero walker can pass straight through an idle one, but cannot end its point order in
  * the same cell (#969). Keep the shared waypoint intact. Stop on the approach in a free cell of the
- * nearest available ring, or walk out to a free cell if the current one is already taken. */
+ * nearest available ring. In a deep crowd a walker already inside the ring keeps going out to a
+ * free spot. It still yields on the way and turns back towards the click before standing. */
 static bool move_cell_arrival(edict_t *ent, float distance, float step) {
     vec2_t const *goal = &ent->goalentity->s.origin2, *at = &ent->s.origin2;
     vec2_t spot, here;
@@ -2914,9 +2949,19 @@ static bool move_cell_arrival(edict_t *ent, float distance, float step) {
     if (!CM_LineIsPathableForRadiusFlags(at, goal, 0, M_UnitStaticPathingFlags(ent)) ||
         !G_FindUnitUnstuckPosition(ent, goal, &spot) || Vector2_distance(&spot, goal) < 0.01f)
         return false;
-    if (distance > Vector2_distance(&spot, goal) + step) return false;
-    if (G_FindUnitUnstuckPosition(ent, at, &here) && Vector2_distance(at, &here) < 0.01f) {
-        move_finish_arrival(ent);
+    float const ring = Vector2_distance(&spot, goal);
+    if (distance > ring + step) return false;
+    if ((ring <= CM_PathCellWorldSize() + step || distance >= ring - MOVE_ZERO_COLLISION_WALK) &&
+        G_FindUnitUnstuckPosition(ent, at, &here) && Vector2_distance(at, &here) < 0.01f) {
+        unit_facegoal(ent);
+        if (fabsf(angle_wrap(atan2f(goal->y - at->y, goal->x - at->x) - ent->s.angle)) > EPSILON)
+            move_stand_without_translation(ent);
+        else
+            move_finish_arrival(ent);
+        return true;
+    }
+    if (ent->movement->yield_until > level.time) {
+        move_stand_without_translation(ent);
         return true;
     }
     unit_changeangle_towards_point(ent, &spot);

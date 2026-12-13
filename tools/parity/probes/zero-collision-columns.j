@@ -2,7 +2,11 @@
 // 0..17: nine equal-speed pairs spaced 32..64. 18..41: columns of six along the line of travel at
 // 32, 48, 64 or 80 apart. 42..55: an idle unit at x 0 and a walker ordered to x 0, 8, 16, 24 or 32,
 // then the first two targets again with Ghost and Locust. COL gives index, decisecond, x, y and order.
+// traffic > 0 adds that many Shades 128 apart west of x -1300, after the others; trafficWalks orders each 1200 north
+// in the same loop. They never meet the columns, so a change in the columns comes from shared path work.
 // globals
+// integer traffic = 0
+// boolean trafficWalks = true
 // unit array walkers
 // integer tick = 0
 // integer count = 0
@@ -39,6 +43,7 @@ function Probe_Start takes nothing returns nothing
     local real y
     local integer j
     local integer ability = 0
+    local unit u
     call PreloadGenClear()
     call PreloadGenStart()
     loop
@@ -70,6 +75,16 @@ function Probe_Start takes nothing returns nothing
         endif
         call Walker(0.,y,200.,0.,ability)
         call Walker(-1024.,y,200.,ModuloInteger(i,5)*8.,ability)
+        set i = i+1
+    endloop
+    set i = 0
+    loop
+        exitwhen i >= traffic
+        set u = CreateUnit(Player(0),'ushd',-3100.+ModuloInteger(i,15)*128.,-2900.+(i/15)*128.,90.)
+        call SetUnitMoveSpeed(u,200.)
+        if trafficWalks then
+            call IssuePointOrder(u,"move",GetUnitX(u),GetUnitY(u)+1200.)
+        endif
         set i = i+1
     endloop
     call ColumnSample()
