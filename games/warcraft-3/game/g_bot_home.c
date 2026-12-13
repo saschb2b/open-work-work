@@ -32,6 +32,28 @@ void G_BotIdleCast(edict_t *unit) {
             it->idle_order = G_GetIssuedOrderId(unit);
 }
 
+static bool G_BotBlockedPoint(edict_t const *unit) {
+    vec2_t point;
+    return G_GetIssuedOrderPoint(unit, &point) && !G_UnitHasFlag(unit, UNIT_FLAG_NO_PATHING) &&
+        !CM_PointIsPathableForRadiusFlags(&point, unit->collision, M_UnitStaticPathingFlags(unit));
+}
+
+/* A blocked move gives a creep or computer 851974 even without a guard. Leave an active walk to
+ * G_BotWalkBack, which publishes the pair after the stand transition has finished (#1164). */
+void G_BotMoveEnded(edict_t *unit) {
+    gameClient_t const *client = unit->s.player < MAX_PLAYERS ? G_GetPlayerClientByNumber(unit->s.player) : NULL;
+    if (!(unit->orders && unit->orders->creep_guard_enabled) &&
+        (!client || client->jass.controller != BOT_CONTROL_COMPUTER)) return;
+    if (!G_BotBlockedPoint(unit)) return;
+    if (G_BotHomeCaptain(unit)) {
+        bot_t const *bot = &level.bots[unit->s.player];
+        FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
+            if (it->unit == unit && it->spawn_time == unit->spawn_time && it->state == BOT_HOMING_OUT) return;
+    }
+    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+    G_EndCurrentOrder(unit);
+}
+
 /* The old timer mistook a move into trees for a late order. Removing the trees at the same point removed
  * the return for Move and Patrol, and one of the two returns for attack-move. Patrol turns at the end of
  * its first leg without ending the order. The home walk itself is a target order and has no issued point. */
@@ -40,15 +62,12 @@ static void G_BotWalkBack(botHoming_t *it, botCaptain_t const *captain) {
     uint32_t const id = G_GetIssuedOrderId(unit);
     bool const patrol = id == G_OrderId("patrol");
     bool const attack = id == G_OrderId("attack");
-    vec2_t point;
     if (it->idle_order != id) it->idle_order = 0;
     if (patrol) {
         if (!unit->orders->patrol_a || unit->orders->patrol_target != unit->orders->patrol_a) return;
     } else if (G_GetCurrentOrderId(unit)) return;
     if (!it->idle_order && !attack && !patrol && id != G_OrderId("move")) return;
-    bool const blocked = G_GetIssuedOrderPoint(unit, &point) && !G_UnitHasFlag(unit, UNIT_FLAG_NO_PATHING) &&
-        !CM_PointIsPathableForRadiusFlags(&point, unit->collision, M_UnitStaticPathingFlags(unit));
-    uint32_t const count = (attack || it->idle_order) + blocked;
+    uint32_t const count = (attack || it->idle_order) + G_BotBlockedPoint(unit);
     it->idle_order = 0;
     FOR_LOOP(i, count) {
         G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
