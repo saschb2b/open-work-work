@@ -44,11 +44,33 @@ first wave is 490 Shades from 14 spawns, created in one frame at 62 s:
 | --- | --- | --- | --- |
 | 1.29.2 | 490 | 1 | |
 | Circles (before) | 14 | 35 | 14 |
-| Squares (now) | 490 | 1 | 480 |
+| Squares | 490 | 1 | 480 |
+| Squares on one cliff level (now) | 490 | 1 | 490 |
 
-The 10 that differ are the last five of the two east spawns. We put them in the ring's east column at x=5072. 1.29.2
-skips that column, though the map's pathing (`war3map.wpm`) marks it walkable and no doodad or placed unit stands
-there ([#968](https://github.com/saschb2b/open-work-work/issues/968)).
+With squares alone, 10 Shades differed: the last five of each east spawn went to the ring's east column at x=5072.
+That column is the top of a ramp, on the next cliff level down
+([#968](https://github.com/saschb2b/open-work-work/issues/968), [the cliff level](#the-search-keeps-to-one-cliff-level)).
+
+## The search keeps to one cliff level
+
+The free-spot search takes no cell whose cliff level differs from that of the point it starts from. The level of a
+spot is its nearest terrain corner's. A requested point that is free is kept on any level.
+
+December 2026, `tools/parity/probes/free-spot-cliff-level.j` in Wintermaul DV 4's own script. A ramp runs east of
+its east spawn (4960,-592): terrain corner x=4992 is cliff level 2, x=5120 level 1, and the height falls 8 every 16
+units from x=5008. `GetTerrainCliffLevel` read 2 up to x=5040 and 1 from x=5056, so it rounds to the nearest
+corner. Ours floors to the corner below
+([#1076](https://github.com/saschb2b/open-work-work/issues/1076)); the search rounds as 1.29.2 does.
+
+- **Pile A**, twelve Shades made on (5040,-592), 48 east of the level 2 corner, took the cells round it in ring
+  order but skipped every cell at x=5072. Such a cell is 16 lower than the point. The cells at x=5008, also 16 off
+  in height but on level 2, were taken.
+- **Pile B**, on (5072,-592), level 1, skipped every cell at x=5040 and took the ring's east side and then ring 2.
+- **Pile C**, on flat level 4 ground, took the rings in order.
+- One Shade made on (5072,-592) or (5104,-592) with no other unit there stayed on its point.
+
+The rule is `G_UnitFitsAt` (`games/warcraft-3/game/g_spawn.c`), and its test `t_free_spot_cliff_level.c` stacks piles
+A and B on a test map with a cliff edge.
 
 ## In the engine
 
