@@ -142,6 +142,7 @@ static void test_command_imports(void) {
     mi.StopMusic = test_stop_music;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
     mi.FS_FileTime = test_fs_file_time;
+    mi.MapHeaderName = FS_MapHeaderName;
     mi.FontIndex = test_font_index;
     mi.AudioDevice = test_audio_device;
     mi.SetTextInput = test_set_text_input;
@@ -443,7 +444,8 @@ static void test_render_frame(viewDef_t const *view) {
     captured_glue_view = *view;
     captured_glue_views++;
 }
-static refExport_t *test_get_renderer(void) {
+/* The suite's renderer: records what the menu loads and draws (test_menu_custom_campaign_screen.c uses it too). */
+refExport_t *test_get_renderer(void) {
     static refExport_t renderer = {
         .LoadTexture = test_load_texture,
         .ReleaseTexture = test_release_texture,

@@ -59,6 +59,12 @@ static void mcc_user_path(cstring_t rel, string_t out, uint32_t size) {
     else mcc_user(rel, out, size);
 }
 
+/* Duo.w3n is packed without the HM3W header World Editor writes before a campaign, which the list names it by. */
+static bool mcc_header(cstring_t file, string_t out, uint32_t size) {
+    snprintf(out, size, "%s", "Duo Header");
+    return !strcmp(file, "Campaigns\\Duo.w3n");
+}
+
 static cstring_t mcc_cvar_string(cstring_t name, cstring_t fallback) { return strcmp(name, "map") ? mcc_cvar(name, fallback) : mcc_map; }
 static handle_t mcc_alloc(long size) { return calloc(1, (size_t)size); }
 static void mcc_free(handle_t ptr) { free(ptr); }
@@ -67,7 +73,7 @@ static void mcc_setup(void) {
     test_glue_setup();
     mcc_read = mi.FS_ReadFile, mcc_user = mi.UserPath, mcc_cvar = mi.Cvar_String, mcc_map = "";
     mi.FS_ReadFile = mcc_read_file, mi.UserPath = mcc_user_path, mi.Cvar_String = mcc_cvar_string;
-    mi.FS_GetFileList = mcc_list, mi.MemAlloc = mcc_alloc, mi.MemFree = mcc_free;
+    mi.FS_GetFileList = mcc_list, mi.MemAlloc = mcc_alloc, mi.MemFree = mcc_free, mi.MapHeaderName = mcc_header;
     remove(MCC_BUTTONS);
 }
 
