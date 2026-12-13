@@ -3576,6 +3576,7 @@ void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
 void G_BotIdleCast(edict_t *);
 void G_BotRemoveHome(edict_t *);
+void G_BotRecycleHome(edict_t *);
 void G_BotGatherHome(bot_t *);
 bool G_BotPushCommand(player_t *, int32_t, int32_t);
 uint32_t G_BotCommandsWaiting(player_t *);
