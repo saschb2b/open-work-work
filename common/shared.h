@@ -1066,7 +1066,7 @@ typedef enum {
 #define UIFLAG_GAMEPAD_STATUS_ICON (1u << 27) // clickable shortcut is included in gamepad status-panel navigation
 #define UIFLAG_GAMEPAD_QUEUE_ITEM (1u << 28) // clickable queue entry is included in gamepad queue navigation
 #define UIFLAG_GAMEPAD_HUD_SHORTCUT (1u << 29) // clickable persistent HUD shortcut stays visible during radial menus
-#define UIFLAG_CLIP_CHILDREN (1u << 30) // flag bit; the text of this frame's FT_TEXT/FT_STRING children is cut to its rect
+#define UIFLAG_CLIP_CHILDREN (1u << 30) // flag bit; this frame's FT_TEXT/FT_STRING children draw only if they fit in it whole
 /* UIFLAG_TEAM_COLOR: an FT_TEXT/FT_STRING frame's color.r is a team colour index, not red; the viewer's renderer gives
  * its RGB (re.TeamColor) and color.a stays, so each player sees the palette they chose (protocol 41). */
 #define UIFLAG_TEAM_COLOR (1u << 31) // flag bit; text drawn in the viewer's colour of team color.r
