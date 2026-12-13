@@ -134,6 +134,7 @@ void G_JassDialogClear(jassDialog_t *dialog) {
         if (number < 32 && (dialog->visible_players & (1u << number))) {
             edict_t *ent = G_GetPlayerEntityByNumber(number);
             if (ent && ent->client) UI_JassDialogHide(ent);
+            G_SetClientModal(ent, WC3_MODAL_DIALOG, false);
         }
     }
     dialog->visible_players = 0;
@@ -178,9 +179,14 @@ void G_JassDialogDisplay(player_t *player, jassDialog_t *dialog, bool visible) {
             level.dialogs[i].visible_players &= ~(1u << index);
         dialog->visible_players |= 1u << index;
         if (ent && ent->client) UI_JassDialogShow(ent, dialog);
-    } else {
+        /* 1.29.2 pauses a single-player game while its player has a script dialog (probe dp.w3m: the clock and a
+         * timer dialog stopped the moment it showed). Ours ran on, so Gem TD sent its first wave under the mode
+         * dialog. The modal path gives the pause only to a game with one connected client. */
+        G_SetClientModal(ent, WC3_MODAL_DIALOG, true);
+    } else if (was_visible) {
         dialog->visible_players &= ~(1u << index);
-        if (was_visible && ent && ent->client) UI_JassDialogHide(ent);
+        if (ent && ent->client) UI_JassDialogHide(ent);
+        G_SetClientModal(ent, WC3_MODAL_DIALOG, false);
     }
 }
 
@@ -197,6 +203,7 @@ void G_JassDialogClick(edict_t *ent, uint32_t dialog_id, uint32_t button_id) {
     }
     DialogDebug("click dialog=%u button=%u player=%u label=\"%s\"", dialog_id, button_id, player, button->text);
     dialog->visible_players &= ~(1u << player); /* reject duplicate commands */
+    G_SetClientModal(ent, WC3_MODAL_DIALOG, false);
     uint32_t published = 0;
     FOR_EACH_EVENT(registration) {
         if (!registration->trigger || registration->dialog_id != dialog_id) continue;
@@ -411,6 +418,7 @@ void UI_JassDialogRestore(edict_t *ent) {
         jassDialog_t *dialog = &level.dialogs[i];
         if (dialog->inuse && (dialog->visible_players & (1u << player))) {
             UI_JassDialogShow(ent, dialog);
+            G_SetClientModal(ent, WC3_MODAL_DIALOG, true); /* modal flags are not saved: a load pauses again */
             return;
         }
     }
