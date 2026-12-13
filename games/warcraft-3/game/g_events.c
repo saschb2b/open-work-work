@@ -235,7 +235,11 @@ bool G_RemovePlayerWithResult(uint32_t player_num, uint32_t game_result) {
     return true;
 }
 
-static void G_ExecuteEvent(gameEvent_t *evt) {
+/* Runs the triggers of the queued event `ordinal`. Fix (#937): a trigger registered after the event was queued ran for
+ * it once the queue was drained. 1.29.2 runs a trigger when its event happens, so one registered later never hears of
+ * it: a trigger registered in main after a Footman's "stop", and one registered in a timer right after another
+ * "stop", ran for neither (trigger-events.md#a-trigger-registered-late). */
+static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
     edict_t *subject = evt->edict;
     bool misha_summon_event = false;
     bool result_event = evt->type == EVENT_PLAYER_VICTORY || evt->type == EVENT_PLAYER_DEFEAT;
@@ -271,7 +275,7 @@ static void G_ExecuteEvent(gameEvent_t *evt) {
 
     for (uint32_t event_index = 0; event_index < G_EventRegistryHighWater(); ++event_index) {
         event_t *e = &level.events.handlers[event_index];
-        if (!e->inuse) continue;
+        if (!e->inuse || (int32_t)(ordinal - e->since) < 0) continue;
         if (!G_EventSubjectIsCurrent(e)) continue;
         switch (e->type) {
             case EVENT_DIALOG_CLICK:
@@ -664,7 +668,7 @@ static void events_drain(void) {
         /* A copy: a trigger condition that publishes can grow the queue and move every slot. The slot gets the
          * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
         gameEvent_t evt = *G_QueuedEvent(n);
-        G_ExecuteEvent(&evt);
+        G_ExecuteEvent(&evt, n);
         *G_QueuedEvent(n) = evt;
     }
 }
