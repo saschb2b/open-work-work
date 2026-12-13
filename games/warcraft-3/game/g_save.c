@@ -224,7 +224,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 51: Aeth's two runtime.flags bits, Ghost (Visible) collision and placement (native 191). */
 /* Browser version 52: a Monster Lure buff's next_tick is its next pull, never parked (native 192). */
 /* Browser version 53: gameClient_t.chat, the target Enter chats to (native 193). */
-static uint32_t const save_version = 53;
+/* Browser version 54: the boards' and timer dialogs' serial and level.board_serial (native 194). */
+static uint32_t const save_version = 54;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -306,7 +307,9 @@ static uint32_t const save_version = 53;
  * parked at the buff's end after the one pull (#598). */
 /* Version 193 adds gameClient_t.chat, raw in the saved client: the target a player's Enter chats to, allies, everyone,
  * the observers or one player (#571). */
-static uint32_t const save_version = 193;
+/* Version 194 adds gmultiboard_s and gtimerdialog_s serial and level.board_serial: 1.29.2 draws the later created of
+ * a multiboard and a timer dialog on top. */
+static uint32_t const save_version = 194;
 
 #endif
 
@@ -499,6 +502,7 @@ static field_t const jass_dialog_button_fields[] = {
 static field_t const timer_dialog_fields[] = {
     F(gtimerdialog_s, timer, F_TIMER, 0, FIELD_NONE),
     F(gtimerdialog_s, inuse, F_INT),
+    F(gtimerdialog_s, serial, F_INT),
     F(gtimerdialog_s, title_set, F_INT),
     F(gtimerdialog_s, title_color_set, F_INT),
     F(gtimerdialog_s, time_color_set, F_INT),
@@ -664,6 +668,7 @@ static field_t const multiboard_cell_fields[] = {
 
 static field_t const multiboard_fields[] = {
     F(gmultiboard_s, inuse, F_INT),
+    F(gmultiboard_s, serial, F_INT),
     F(gmultiboard_s, displayed_clients, F_INT),
     F(gmultiboard_s, laid_out_clients, F_INT),
     F(gmultiboard_s, minimized_clients, F_INT),
@@ -814,6 +819,7 @@ static field_t const level_fields[] = {
     F(level_locals, multiboard_suppressed_clients, F_INT),
     F(level_locals, team_resources_collapsed_clients, F_INT),
     F(level_locals, boards_below_timer_clients, F_INT),
+    F(level_locals, board_serial, F_INT),
     F(level_locals, multiboard_items, F_STRUCT, MAX_MULTIBOARD_ITEMS, multiboard_item_fields),
     F(level_locals, texttags, F_STRUCT, MAX_TEXTTAGS, texttag_fields),
     F(level_locals, hashtables, F_STRUCT, MAX_HASHTABLES, hashtable_fields),

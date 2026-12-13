@@ -174,6 +174,9 @@ static void reset_test_state(void) {
     /* The frame write list starts NULL and keeps the frames an earlier test wrote, stack frames included: a test that
      * built a frame without UI_WriteStart crashed when it ran alone and could match another test's dead pointer. */
     UI_ResetFrameWriteList();
+    /* Which of the multiboard and the timer dialogs each client last got on top, cleared per map with the rest of hud:
+     * a test that left a dialog over a board made the next test's first HUD write resend the board as well. */
+    hud.timers_on_top_clients = 0;
     /* The game's animation cache keeps a filename per model index. A test that installs game_test_media.ModelIndex
      * hands out its own indices, so the cache kept names the server never registered there, and a later test's
      * model at that index got another model's sequences (wc3_doodad.spawn_enters_nonzero_stand_*, the

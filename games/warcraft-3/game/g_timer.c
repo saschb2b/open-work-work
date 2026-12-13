@@ -61,6 +61,7 @@ timerdialog_t *G_AllocTimerDialog(gtimer_t *timer) {
         timerdialog_t *dialog = &level.timer_dialogs[i];
         memset(dialog, 0, sizeof(*dialog));
         dialog->inuse = true;
+        dialog->serial = ++level.board_serial;
         dialog->timer = timer;
         WC3_TIMERDIALOG_LOG("create dialog=%ld timer=%p running=%d remaining=%u\n",
                             (long)i, (void *)timer, timer ? timer->running : 0,

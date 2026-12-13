@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 194 (browser 54) adds `serial` to each multiboard and timer dialog and `level.board_serial`: after loading,
+the later created of a board and a dialog still draws on top
+([boards and timer dialogs](multiboard-and-texttag.md#boards-and-timer-dialogs)).
+
 Version 193 (browser 53) adds `gameClient_t.chat`: the target a player's Enter chats to, allies, everyone, the
 observers or one player, kept raw in the saved client ([chat targets](chat.md)).
 

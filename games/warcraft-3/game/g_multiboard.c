@@ -60,6 +60,7 @@ multiboard_t *G_AllocMultiboard(void) {
         multiboard_t *board = &level.multiboards[i];
         memset(board, 0, sizeof(*board));
         board->inuse = true;
+        board->serial = ++level.board_serial;
         return board;
     }
     return NULL;

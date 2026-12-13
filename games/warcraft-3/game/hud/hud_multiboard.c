@@ -159,7 +159,7 @@ static float MultiboardHeight(multiboardView_t const *view) {
 
 /* Retail places the board in game code: the Multiboard frame (the minimize button's square) hangs from the board
  * column flush with the resource bar's right edge; MultiBoard.fdf lays the title strip, backdrop and list around it. */
-static void MultiboardWrite(edict_t *ent, multiboardView_t const *view) {
+static void MultiboardWrite(edict_t *ent, multiboardView_t const *view, uint32_t layer) {
     MultiBoard_t *mb = &hud.multiboard;
     multiboardMetrics_t const m = MultiboardMeasure(view);
     float const top = MultiboardTop(ent->client);
@@ -175,7 +175,7 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view) {
     UI_SetTextPointer(mb->MultiboardTitle, view->title[0] ? view->title : " ");
     body->Height = m.body;
 
-    UI_WriteStart(WC3_LAYER_MULTIBOARD);
+    UI_WriteStart(layer);
     UI_WriteBoardColumn(ent->client);
     UI_WriteFrame(mb->Multiboard);
     UI_WriteFrame(mb->MultiboardMinimizeButton);
@@ -318,18 +318,19 @@ float UI_MultiboardBottom(gameClient_t *client) {
 void UI_WriteMultiboard(edict_t *ent) {
     gameClient_t *client;
     multiboardView_t view;
-    uint32_t index;
+    uint32_t index, layer;
     float bottom = 0.0f;
 
     if (!ent || !(client = ent->client)) return;
     index = (uint32_t)(client - game.clients);
+    layer = UI_TimerDialogsOnTop(ent, false) ? WC3_LAYER_TIMERDIALOG : WC3_LAYER_MULTIBOARD;
     /* Skin keys (the icons, the minimize arrows) resolve for this viewer's race. */
     UI_SetCurrentClient(client);
     if (MultiboardViewFor(client, &view)) {
-        MultiboardWrite(ent, &view);
+        MultiboardWrite(ent, &view, layer);
         bottom = MultiboardTop(client) + MultiboardHeight(&view);
     } else {
-        UI_ClearLayer(ent, WC3_LAYER_MULTIBOARD);
+        UI_ClearLayer(ent, layer);
     }
     /* A board that grew, shrank, moved or went re-anchors the leaderboard below it; the same height does not. */
     if (index < MAX_CLIENTS && hud.multiboard_bottom[index] != bottom) {

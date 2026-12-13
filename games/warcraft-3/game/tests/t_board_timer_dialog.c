@@ -134,11 +134,15 @@ TEST(wc3_board_timer_dialog, destroying_the_dialog_draws_the_waiting_boards) {
 /* A dialog shown over boards already drawn leaves them where they are (it overlaps the board in 1.29.2), and so does
  * displaying those boards again, or hiding and redisplaying them, while it shows. */
 TEST(wc3_board_timer_dialog, a_later_dialog_overlaps_boards_already_drawn) {
-    float const stacked = HUD_MULTIBOARD_TOP_Y + btd_board_height() + HUD_BOARD_STACK_GAP;
     btdWorld_t w;
+    float top, stacked;
     btd_bind(&w);
     btd_show_boards(&w, true);
-    T_FEQ(btd_leaderboard_top(&w), stacked, BTD_EPS); /* the frame that lays them out */
+    top = btd_leaderboard_top(&w); /* the frame that lays them out */
+    /* Read after that layout sized the board's frames for this board: read before it, the height was the FDF's or
+     * whatever board the test before laid out, so the test passed or failed by the order it ran in. */
+    stacked = HUD_MULTIBOARD_TOP_Y + btd_board_height() + HUD_BOARD_STACK_GAP;
+    T_FEQ(top, stacked, BTD_EPS);
     G_SetTimerDialogVisible(w.dialogs[0], NULL, true);
     T_FEQ(btd_leaderboard_top(&w), stacked, BTD_EPS);
     btd_show_boards(&w, true);

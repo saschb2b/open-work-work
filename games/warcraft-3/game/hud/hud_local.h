@@ -133,6 +133,9 @@ typedef struct {
     /* Runtime-only, by client slot: where the multiboard last written for that viewer ends (0 for none), so a board
      * that grew, shrank or went re-anchors the leaderboard below it. */
     float multiboard_bottom[MAX_CLIENTS];
+    /* Runtime-only: client slots whose timer dialogs were last written into the multiboard's layer, over the board,
+     * and the board into theirs (UI_TimerDialogsOnTop). */
+    uint32_t timers_on_top_clients;
     LeaderBoard_t leaderboard;
     color32_t leaderboard_default_title_color;
     color32_t leaderboard_default_item_color;
@@ -216,6 +219,7 @@ void UI_LoadHudTimerDialogs(void);
 void UI_WriteTimerDialogs(edict_t *ent);
 float UI_TimerDialogLeaderboardOffset(uint32_t client_num);
 float UI_BoardsBelowTimerOffset(gameClient_t const *client);
+bool UI_TimerDialogsOnTop(edict_t *ent, bool from_dialogs);
 void UI_LoadHudLeaderboards(void);
 void UI_WriteLeaderboard(edict_t *ent);
 void UI_LoadHudCorner(void);
