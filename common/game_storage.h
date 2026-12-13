@@ -30,7 +30,7 @@ typedef enum {
     GAME_STORAGE_MAP_DATA, /* <home>/CustomMapData/<name>, Documents\Warcraft III\CustomMapData: files a map's script
                             * writes (PreloadGenEnd), subfolders created; write only */
     GAME_STORAGE_MULTIPLAYER_SAVE, /* a multiplayer game's save, <save dir>/multiplayer/<name>.sav */
-    GAME_STORAGE_REPLAY, /* <home>/replays/<name>.owr, the replays folder's top level (Save Replay): READ/WRITE give
+    GAME_STORAGE_REPLAY, /* <home>/replays/<name>.owr, including subfolders (Save Replay): READ/WRITE give
                           * the path; COPY copies the replay `name` to `destination`, REMOVE deletes it */
 } gameStorageKind_t;
 
@@ -50,7 +50,7 @@ typedef enum {
     GAME_CATALOG_MAPS,
     GAME_CATALOG_SAVES,
     GAME_CATALOG_MULTIPLAYER_SAVES,
-    GAME_CATALOG_REPLAYS, /* the replays in <home>/replays' top level, newest first, without their extension */
+    GAME_CATALOG_REPLAYS, /* relative dir or "" for root, folders with trailing / then replay stems newest first */
 } gameCatalogKind_t;
 
 typedef void (*gameCatalogVisit_t)(cstring_t name, void *context);

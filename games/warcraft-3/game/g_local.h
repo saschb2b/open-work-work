@@ -3718,7 +3718,7 @@ void G_EndSaveSplash(void);
 void G_MultiplayerSaveWritten(cstring_t name);
 void UI_ShowSaveSplash(edict_t *ent, bool saver);
 void UI_HideSaveSplash(edict_t *ent);
-bool UI_ShowSaveReplay(edict_t *ent, cstring_t name); /* hud/hud_save_replay.c: the score screen's Save Replay */
+bool UI_ShowSaveReplay(edict_t *ent, cstring_t dir); /* hud/hud_save_replay.c: the score screen's Save Replay */
 void UI_HideSaveReplay(edict_t *ent);
 bool UI_AskSaveReplay(edict_t *ent, cstring_t key, cstring_t name, cstring_t yes);
 
@@ -3745,6 +3745,7 @@ uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum);
 bool G_TestMapObjectCreatedByMapScript(uint32_t id);
 #endif
 bool SP_FindEmptySpaceAround(edict_t *, uint32_t, vec2_t *, float *);
+int32_t G_NearestCliffLevel(vec2_t const *p);
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out);
 /* Whether a free-spot search may place its subject at SPOT; CTX is the search's subject. */
 typedef bool (*freeSpotFits_t)(void *ctx, vec2_t const *spot);

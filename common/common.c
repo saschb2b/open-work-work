@@ -670,18 +670,53 @@ void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size) {
     }
 }
 
-/* A replay in the replays folder's top level, its extension optional in `name`, the folder made when `create`: the
- * game's replays (PF_ReplayPath), and the LastReplay the host sends a guest (sv_savexfer.c reads it, cl_mapxfer.c
- * stores it). The name is the caller's to check; out is empty when the path would not fit. */
+/* Existing chooser entries must be plain files or directories. A link could redirect Save or Delete outside home. */
+static bool FS_ReplayEntry(cstring_t path, bool directory) {
+#ifdef _WIN32
+    DWORD attr = GetFileAttributesA(path);
+    if (attr == INVALID_FILE_ATTRIBUTES) return !directory && GetLastError() == ERROR_FILE_NOT_FOUND;
+    return !(attr & FILE_ATTRIBUTE_REPARSE_POINT) && !!(attr & FILE_ATTRIBUTE_DIRECTORY) == directory;
+#else
+    struct stat st;
+    if (lstat(path, &st)) return !directory && errno == ENOENT;
+    return directory ? S_ISDIR(st.st_mode) : S_ISREG(st.st_mode) && st.st_nlink == 1;
+#endif
+}
+
+/* A chooser directory is empty or a sequence of child names ending in '/'. Check every ancestor before use. */
+bool FS_ReplayDirectory(cstring_t dir, string_t rel, uint32_t size) {
+    PATHSTR path;
+    cstring_t end;
+    if (strlcpy(rel, BZ_REPLAY_DIR, size) >= size || strpbrk(dir, "\\:")) return false;
+    for (;;) {
+        FS_UserPath(rel, path, sizeof(path));
+        if (strlen(path) + 1 >= sizeof(path) || !FS_ReplayEntry(path, true)) return false;
+        if (!*dir) return true;
+        end = strchr(dir, '/');
+        if (!end || end == dir || *dir == '.' || end[-1] == '.' || end[-1] == ' ') return false;
+        size_t used = strlen(rel);
+        if (snprintf(rel + used, size - used, "/%.*s", (int)(end - dir), dir) >= (int)(size - used)) return false;
+        dir = end + 1;
+    }
+}
+
+/* Only create the root. A chooser can save in an existing child but cannot manufacture a path. */
 void FS_ReplayPath(cstring_t name, bool create, string_t out, uint32_t out_size) {
-    PATHSTR dir;
+    PATHSTR dir, rel, parent;
+    cstring_t leaf = strrchr(name, '/');
+    leaf = leaf ? leaf + 1 : name;
     cstring_t const ext = FS_PathHasExtension(name, BZ_REPLAY_EXTENSION) ? "" : BZ_REPLAY_EXTENSION;
+    out[0] = '\0';
+    if (!*leaf || !strcmp(leaf, ".") || !strcmp(leaf, "..") || strpbrk(leaf, "\\:") ||
+        (size_t)(leaf - name) >= sizeof(parent)) return;
+    snprintf(parent, sizeof(parent), "%.*s", (int)(leaf - name), name);
     FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
-    if (create) FS_CreateDirectoryPath(dir);
+    if (create && !FS_CreateDirectoryPath(dir)) return;
+    if (!FS_ReplayDirectory(parent, rel, sizeof(rel))) return;
     if (snprintf(out, out_size, "%s/%s%s", dir, name, ext) >= (int)out_size) {
         fprintf(stderr, "FS_ReplayPath: the path of %s is too long\n", name);
         out[0] = '\0';
-    }
+    } else if (!FS_ReplayEntry(out, false)) out[0] = '\0';
 }
 
 #include "script_save_impl.inc"

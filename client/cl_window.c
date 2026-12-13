@@ -27,6 +27,8 @@ typedef struct {
 typedef struct {
     uint32_t frame;
     int16_t selected;
+    bool clicked;
+    uint32_t click_ms; /* real time, since a modal panel can pause simulation */
 } clientWindowList_t;
 
 typedef struct {
@@ -550,6 +552,7 @@ static clientWindowList_t *CL_WindowListValue(clientWindow_t *window, uiFrame_t 
     wire = frame->buffer.data && frame->buffer.size >= sizeof(uiListBox_t)
         ? (uiListBox_t const *)frame->buffer.data : NULL;
     value = &window->list_values[window->num_list_values++];
+    value->clicked = false; /* a refreshed window reuses slots, never the first half of a double click */
     value->frame = frame->number;
     value->selected = wire ? wire->selectedIndex : -1;
     return value;
@@ -570,7 +573,7 @@ static void CL_WindowFocusEdit(clientWindow_t *window, uiFrame_t const *edit) {
 }
 
 static cstring_t CL_WindowListSelectedText(uiFrame_t const *frame, int16_t selected, windowTextOut_t *out) {
-    char items[2048];
+    char items[MAX_LIST_FETCH_TEXT];
     char *save = NULL, *line;
     int index = 0;
 
@@ -588,14 +591,31 @@ static cstring_t CL_WindowListSelectedText(uiFrame_t const *frame, int16_t selec
     return out->data;
 }
 
-/* A chooser may bind its selected hidden value to an edit control so an existing name can be amended or overwritten. */
-static void CL_WindowListApplyEdit(clientWindow_t *window, uiFrame_t const *frame, int16_t selected) {
-    uiListBox_t const *wire;
-    char selected_text[CMDARG_LEN];
+/* Only a chooser with a fetch command treats a trailing slash as navigation, never as an editable file. */
+static bool CL_WindowFolder(uiFrame_t const *frame, int16_t row, char name[CMDARG_LEN]) {
+    uiListBox_t const *list = frame->buffer.data;
+    CL_WindowListSelectedText(frame, row, &MAKE(windowTextOut_t, .data = name, .size = CMDARG_LEN));
+    return list->fetchCommand[0] && *name && name[strlen(name) - 1] == '/';
+}
 
-    if (!window || !frame || !frame->buffer.data || frame->buffer.size < sizeof(uiListBox_t)) return;
-    wire = frame->buffer.data;
-    if (!wire->editTarget || !CL_WindowListSelectedText(frame, selected, &MAKE(windowTextOut_t, .data = selected_text, .size = sizeof(selected_text)))) return;
+/* A picked file fills the edit box. A folder opens on the second click in the same window, as in menu lists. */
+static void CL_WindowPickRow(clientWindow_t *window, uiFrame_t const *frame, clientWindowList_t *pick, int16_t row) {
+    uiListBox_t const *wire = frame->buffer.data;
+    char selected_text[CMDARG_LEN];
+    uint32_t const now = SDL_GetTicks();
+    bool const twice = pick->clicked && pick->selected == row && now - pick->click_ms < 500;
+    pick->selected = row;
+    pick->clicked = !twice;
+    pick->click_ms = now;
+    if (CL_WindowFolder(frame, row, selected_text)) {
+        if (twice) {
+            char cmd[sizeof(wire->fetchCommand) + CMDARG_LEN + 4];
+            snprintf(cmd, sizeof(cmd), "%s \"%s\"", wire->fetchCommand, selected_text);
+            Cmd_ForwardToServer(cmd);
+        }
+        return;
+    }
+    if (!wire->editTarget) return;
     FOR_LOOP(i, SCR_NumFrames()) {
         uiFrame_t *edit = SCR_Frame(i);
         clientWindowEdit_t *value;
@@ -607,7 +627,7 @@ static void CL_WindowListApplyEdit(clientWindow_t *window, uiFrame_t const *fram
         value->cursor = value->anchor = (uint32_t)strlen(value->text);
         return;
     }
-    fprintf(stderr, "CL_WindowListApplyEdit: unresolved edit frame %u\n", (unsigned)wire->editTarget);
+    fprintf(stderr, "CL_WindowPickRow: unresolved edit frame %u\n", (unsigned)wire->editTarget);
 }
 
 static bool CL_WindowControlValue(clientWindow_t *window, cstring_t id, windowTextOut_t *out) {
@@ -866,7 +886,9 @@ static void CL_WindowApplyGates(void) {
         } else if (frame && frame->flags.type == FT_LISTBOX && frame->buffer.data &&
                    frame->buffer.size >= sizeof(uiListBox_t)) {
             uiListBox_t const *list = frame->buffer.data;
+            char name[CMDARG_LEN];
             target = list->enables, open = list->selectedIndex >= 0 && frame->text && *frame->text;
+            if (target && open && list->fetchCommand[0] && CL_WindowFolder(frame, list->selectedIndex, name)) open = false;
         }
         if (!target || !(button = SCR_Frame(target))) continue;
         if (!pass) button->flagsvalue &= ~UIFRAME_DISABLED;
@@ -1520,10 +1542,7 @@ bool CL_WindowMouseEventWithMods(menuMouseEvent_t event, int x, int y, int32_t p
                         ? (int)lroundf(MIN(MAX(list->value, 0.0f), 1.0f) * max_scroll)
                         : 0;
                     row += scroll_offset;
-                    if (row >= 0 && row < count) {
-                        value->selected = (int16_t)row;
-                        CL_WindowListApplyEdit(window, list, value->selected);
-                    }
+                    if (row >= 0 && row < count) CL_WindowPickRow(window, list, value, (int16_t)row);
                 }
                 SCR_LayoutSetPointer(window->layout, 0, true);
                 return true;

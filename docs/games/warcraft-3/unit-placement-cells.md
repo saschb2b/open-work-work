@@ -59,8 +59,10 @@ spot is its nearest terrain corner's. A requested point that is free is kept on 
 December 2026, `tools/parity/probes/free-spot-cliff-level.j` in Wintermaul DV 4's own script. A ramp runs east of
 its east spawn (4960,-592): terrain corner x=4992 is cliff level 2, x=5120 level 1, and the height falls 8 every 16
 units from x=5008. `GetTerrainCliffLevel` read 2 up to x=5040 and 1 from x=5056, so it rounds to the nearest
-corner. Ours floors to the corner below
-([#1076](https://github.com/saschb2b/open-work-work/issues/1076)); the search rounds as 1.29.2 does.
+corner. The native and the search share `G_NearestCliffLevel`, which adds half a tile on each axis before
+`CM_GetCliffLevelAtPoint` floors. The x midpoint takes the eastern corner. The same rule on y is inferred
+(`wc3_jass_cliff_corner.*`, [#1076](https://github.com/saschb2b/open-work-work/issues/1076)).
+Fog of war and high-ground misses keep the direct, floored query because their boundaries were not measured.
 
 - **Pile A**, twelve Shades made on (5040,-592), 48 east of the level 2 corner, took the cells round it in ring
   order but skipped every cell at x=5072. Such a cell is 16 lower than the point. The cells at x=5008, also 16 off

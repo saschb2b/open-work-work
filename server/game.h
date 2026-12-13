@@ -111,7 +111,7 @@ struct game_import {
                         cstring_t name, string_t out, uint32_t out_size);
     bool (*EditStorage)(gameStorageKind_t kind, gameStorageEdit_t edit,
                         cstring_t name, cstring_t destination);
-    uint32_t (*VisitCatalog)(gameCatalogKind_t kind, gameCatalogVisit_t visit, void *context);
+    uint32_t (*VisitCatalog)(gameCatalogKind_t kind, cstring_t dir, gameCatalogVisit_t visit, void *context);
     /* Copy a stored file (GAME_STORAGE_MULTIPLAYER_SAVE) to the machines of the clients in the mask, a bit per client
      * index: each fetches it from this host, which reads it once now. A client on this machine is skipped, the file
      * being here already. Returns how many transfers began. */

@@ -665,7 +665,7 @@ bool UI_BuildFrameForWrite(frameDef_t const *frame,
             strlcpy(data.id, frame->Name, sizeof(data.id));
             strlcpy(data.fetchCommand, frame->ListBox.FetchCommand, sizeof(data.fetchCommand));
             /* Save choosers wait for a click to fill the edit. Load hides it and keeps its first row selected. */
-            data.selectedIndex = !data.editTarget && frame->Text && *frame->Text ? 0 : -1;
+            data.selectedIndex = (!data.editTarget || frame->ListBox.SelectFirst) && frame->Text && *frame->Text ? 0 : -1;
             if (buf.cursize + sizeof(data) <= buf.maxsize) {
                 memcpy(buf.data + buf.cursize, &data, sizeof(data));
                 buf.cursize += sizeof(data);

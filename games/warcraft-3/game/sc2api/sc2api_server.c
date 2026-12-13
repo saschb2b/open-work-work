@@ -335,7 +335,7 @@ static bool sc2_send_available_maps(uint32_t id) {
 
     if (!sc2_ensure_response_buffer()) return false;
     mark = sc2_response_begin(&writer, 17);
-    if (gi.VisitCatalog) gi.VisitCatalog(GAME_CATALOG_MAPS, sc2_write_available_map, &writer);
+    if (gi.VisitCatalog) gi.VisitCatalog(GAME_CATALOG_MAPS, "", sc2_write_available_map, &writer);
     return sc2_response_finish(&writer, mark, id, NULL);
 }
 

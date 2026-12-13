@@ -340,7 +340,6 @@ void SCR_UpdateScreen(uint32_t msec) {
  * was misleading — this is general-purpose layout, not unit-specific.
  * -------------------------------------------------------------------------- */
 
-#define MAX_LISTBOX_TEXT 2048
 
 static void SCR_GamepadDrawOverlay(void);
 static cstring_t active_tooltip = NULL;
@@ -1832,7 +1831,7 @@ void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen) {
     float item_height = lb->itemHeight > 0 ? lb->itemHeight : 0.018f;
     int16_t selectedIndex = lb->selectedIndex;
     uint32_t scrollOffset = 0;
-    char items[MAX_LISTBOX_TEXT];
+    char items[MAX_LIST_FETCH_TEXT];
 
     SCR_LayoutDrawBackdrop2(frame->color, screen, &lb->background);
 

@@ -92,6 +92,7 @@ typedef struct wc3ScoreView_s {
     bool teams;
     bool ally_colors;
     uint8_t replay;     /* wc3ScoreReplay_t */
+    PATHSTR folder;     /* Save Replay, relative to replays, empty or ending in '/' */
 } wc3ScoreView_t;
 #define WC3_SCORE_NO_SORT UINT8_MAX
 
