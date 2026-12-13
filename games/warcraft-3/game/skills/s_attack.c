@@ -1740,7 +1740,12 @@ static void ai_attack_walk(edict_t *ent) {
             return;
         }
         if (!S_UnitCanTranslate(ent)) return;
-        if (ent->goalentity->targtype == TARG_WALL)
+        /* Fix (#629): a gate's field is seeded at the stand cell nearest its centre, which for a gate four cells deep
+         * and a 3x3-cell mover lay inside the room the gate closes (NightElfX01's prison), so every Archer and
+         * Rifleman outside read the gate as unreachable and stood for good; only walls took the path below, which
+         * then walks to the reachable point nearest the target. Every destructable sits on its own blocked
+         * footprint and takes it now; a unit across water still waits on its side. */
+        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity))
             unit_changeangle(ent);
         else
             unit_changeangle_for_radius(ent, ent->collision);
