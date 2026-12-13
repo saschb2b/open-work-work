@@ -136,7 +136,7 @@ if (NAME) { \
 FILTER_EDICTS(ENT, G_IsEntitySelected(client_t, ENT))
 
 #define FOR_CONTROLLABLE_SELECTED_UNITS(client_t, ENT) \
-FILTER_EDICTS(ENT, G_IsEntitySelected(client_t, ENT) && G_UnitCanControl(client_t, ENT))
+FILTER_EDICTS(ENT, G_IsEntitySelected(client_t, ENT) && G_UnitCanControl(client_t, ENT) && G_OrderSubgroupAdmits(client_t, ENT))
 
 struct jass_function;
 KNOWN_AS(jass_s, jass_t);
@@ -4584,6 +4584,7 @@ bool G_CycleSelectionSubgroupBackward(gameClient_t *);
 void G_ResetSelectionFocus(gameClient_t *);
 bool G_UnitCanBeSelected(gameClient_t *, edict_t const *);
 bool G_UnitCanControl(gameClient_t *, edict_t const *);
+bool G_OrderSubgroupAdmits(gameClient_t const *, edict_t const *);
 /* How a "select" command was made, parsed from its tokens by CLIENTCOMMAND(Select) for G_SelectRules. A drag box
  * narrows structures to one type; a control-group recall sends the same command without "box" and keeps them all. */
 typedef enum {
