@@ -20,6 +20,9 @@ The main menu's Battle.net button (`menu_online`) opens a screen of its own for 
 | Refresh | A new search that also reads the listed maps from disk again (a map added while the screen was open). |
 | Status | The label above the list shows the service's state (signing in, searching, no games, an error) until games are listed, then `Games: 5 of 8`. The line under Internet Game Setup always shows the service's status. In the lobby, a guest's status line says how it reaches the host: `Connected to the host (direct connection).` or `(relayed connection)`. |
 
+After the service's rooms, the list shows the newest Internet game this player holds a rejoin token for as
+`<map file> (in progress - rejoin)`; Join on it rejoins that game ([Internet rejoin](architecture/internet-rejoin.md)).
+
 The list searches again every 15 seconds while the screen is open (`OB_REFRESH_MSEC`), and once when signing in
 finishes. It keeps the selected game selected across refreshes and re-sorts by its address.
 
