@@ -1,0 +1,74 @@
+// The Allies dialog's frames as 1.29.2's UI\FrameDef\UI\AllianceDialog.fdf names and places them, with plain inline
+// fonts instead of its EscMenuTemplates (t_allies_race.c binds them through generated/alliance_dialog.h).
+Frame "DIALOG" "AllianceDialog" {
+    Width 0.576f,
+    Height 0.48f,
+    Frame "BACKDROP" "AllianceBackdrop" {
+        BackdropBackground "TestUI\Textures\solid_white.blp",
+    }
+    Frame "TEXT" "AllianceTitle" {
+        SetPoint TOPLEFT, "AllianceDialog", TOPLEFT, 0.03375, -0.03,
+        FrameFont "MasterFont", 0.013, "",
+        Text "ALLIANCES",
+    }
+    Frame "TEXT" "ResourceTradingTitle" {
+        SetPoint TOPRIGHT, "AllianceDialog", TOPRIGHT, -0.045, -0.03,
+        FrameFont "MasterFont", 0.013, "",
+    }
+    Frame "TEXT" "PlayersHeader" {
+        SetPoint TOPLEFT, "AllianceDialog", TOPLEFT, 0.03625, -0.060875,
+        FrameFont "MasterFont", 0.011, "",
+        Text "PLAYERS",
+    }
+    Frame "TEXT" "AllyHeader" {
+        Width 0.0375,
+        SetPoint BOTTOMLEFT, "PlayersHeader", BOTTOMRIGHT, 0.196, 0.0,
+        FrameFont "MasterFont", 0.011, "",
+    }
+    Frame "TEXT" "VisionHeader" {
+        Width 0.0375,
+        SetPoint BOTTOMLEFT, "AllyHeader", BOTTOMRIGHT, 0.003, 0.0,
+        FrameFont "MasterFont", 0.011, "",
+    }
+    Frame "TEXT" "UnitsHeader" {
+        Width 0.0375,
+        SetPoint BOTTOMLEFT, "VisionHeader", BOTTOMRIGHT, 0.003, 0.0,
+        FrameFont "MasterFont", 0.011, "",
+    }
+    Frame "TEXT" "GoldHeader" {
+        Width 0.0375,
+        SetPoint BOTTOMLEFT, "UnitsHeader", BOTTOMRIGHT, 0.03625, 0.0,
+        FrameFont "MasterFont", 0.011, "",
+    }
+    Frame "TEXT" "LumberHeader" {
+        Width 0.05,
+        SetPoint BOTTOMLEFT, "GoldHeader", BOTTOMRIGHT, 0.01375, 0.0,
+        FrameFont "MasterFont", 0.011, "",
+    }
+    Frame "GLUETEXTBUTTON" "AllianceAcceptButton" {
+        Width 0.13, Height 0.035,
+        SetPoint BOTTOMRIGHT, "AllianceDialog", BOTTOM, -0.003, 0.03,
+        ButtonText "AllianceAcceptButtonText",
+        Frame "TEXT" "AllianceAcceptButtonText" {
+            FrameFont "MasterFont", 0.011, "",
+            Text "ACCEPT",
+        }
+    }
+    Frame "GLUETEXTBUTTON" "AllianceCancelButton" {
+        Width 0.13, Height 0.035,
+        SetPoint LEFT, "AllianceAcceptButton", RIGHT, 0.005, 0.0,
+        ButtonText "AllianceCancelButtonText",
+        Frame "TEXT" "AllianceCancelButtonText" {
+            FrameFont "MasterFont", 0.011, "",
+            Text "CANCEL",
+        }
+    }
+    Frame "GLUECHECKBOX" "AlliedVictoryCheckBox" {
+        Width 0.024, Height 0.024,
+        SetPoint BOTTOM, "AllianceDialog", BOTTOM, -0.056875, 0.06875,
+    }
+    Frame "TEXT" "AlliedVictoryLabel" {
+        SetPoint LEFT, "AlliedVictoryCheckBox", RIGHT, 0.01, 0.0,
+        FrameFont "MasterFont", 0.013, "",
+    }
+}

@@ -120,6 +120,31 @@ Retail exposes the clock input region separately from the model as a `Day Time C
 structure with an invisible `FT_FRAME` covering the strip between the upper-button bar and resource bar. The existing `FT_SPRITE`
 therefore remains render-only; generic passive-frame hover handling owns the standard tooltip.
 
+## Game timer
+
+An optional elapsed-game timer, h:mm:ss, centred under the clock dial (issue #564). 1.29.2 has none; Reforged 2.0
+added one, toggled in Options or with `/time`. It is off by default, so the HUD stays retail's, and each player's own:
+
+- **The choice.** Options, Gameplay, Game Timer sets the client's `cl_game_timer` (`gameplay_rows`, both Options
+  screens). The cvar is `CVAR_USERINFO`, so the client sends `userinfo cl_game_timer "<0|1>"` before `begin` and at
+  each change ([runtime flags](../../architecture/runtime.md#flags)). `/time` typed into chat (any case, alone) flips
+  it for the rest of the game and is no chat: no one gets the line and no `EVENT_PLAYER_CHAT` trigger fires. The
+  Options row stays what each game starts with. The game keeps the choice in `game_timer_clients`
+  (`hud/hud_game_timer.c`), a bit per client that is never saved, since the client sends it again before each begin.
+- **The frame.** For a player with it on, `UI_WriteConsoleBackdrop` writes one `FT_TEXT` under the clock (classic
+  and Modern HUD alike): the clock strip's width (`TIME_OF_DAY_HOVER_*`, `hud_local.h`), right below its 0.06 height,
+  in `ResourceBarGoldText`'s font and shadow. Turning it on or off makes `G_RefreshResourceBar` write the console
+  again. Placement through the game-design skill's interface pages: a non-diegetic overlay beside the information of
+  the same kind, where the player already looks for the time.
+- **The value.** `UI_UpdateGameTimers` (each `G_RunFrame`, after the clock) puts `level.framenum * FRAMETIME / 1000`
+  into `UI_PLAYERSTAT_GAME_CLOCK` (`stats[31]`, 32-bit) for those players and 0 for the rest. Simulation frames,
+  not wall time: the score screen's game length counts the same, so the timer follows game speed, stands still while
+  the server is paused, and a loaded game shows the time it was saved at (`level.framenum` is in the save). The
+  client's `UI_STAT_GAME_CLOCK_TEXT` binding draws the stat as `%u:%02u:%02u`, so the layout is sent once.
+
+Tests: `wc3_game_timer.*` (`games/warcraft-3/game/tests/t_game_timer.c`: off by default, the option, `/time`, a save,
+the in-game row), `client_layout.game_clock_text_is_h_mm_ss` and `client_userinfo.*` (`client/cl_userinfo.c`).
+
 ## DNC Lighting
 
 Warsmash keeps two hidden Day/Night Cycle MDX instances: one for terrain and one for units. Generated Warcraft map scripts call

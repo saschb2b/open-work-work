@@ -6,6 +6,7 @@
 #include "test.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
+#include "common/video_options.h"
 
 void setup_test_world(void);
 
@@ -94,7 +95,7 @@ TEST(wc3_player_color_palette, ingame_gameplay_page_offers_player_colors) {
     popup = UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow1Menu");
     menu = UI_PopupMenuFrame(popup);
 
-    T_EQ(hud.options_gameplay_rows, GAMEPLAY_ROW_COUNT); /* every row of gameplay_rows, Quick Cast's after it */
+    T_EQ(hud.options_gameplay_rows, GAMEPLAY_ROW_COUNT); /* every row of the table, Player Colors the second */
     T_NOT_NULL(hud_label);
     T_NOT_NULL(label);
     T_NOT_NULL(menu);

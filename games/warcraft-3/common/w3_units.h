@@ -36,6 +36,7 @@ typedef struct {
     uint32_t version, hostile;
     int32_t color;               /* UnitUI.slk teamColor: the player colour it wears whoever owns it; -1 its owner's */
     uint32_t hp, mana, stats[3]; /* stats: strength, agility, intelligence, as war3mapUnits.doo orders them */
+    uint32_t level;              /* UnitBalance.slk level: what a creep adds to its camp's level (ed_camps.c) */
     bool campaign, special, inEditor, hidden, building;
 } w3UnitRow_t;
 

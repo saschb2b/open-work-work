@@ -751,4 +751,6 @@ static void Cvar_InitOptions(void) {
               "1=a targeted spell's hotkey casts at the cursor; an area spell casts when the key is let go");
     Cvar_GetD("r_player_colors",  "1",                 CVAR_ARCHIVE | CVAR_UI,
               "player colour palette of tinted names and markers: 0=classic (1.29.2), 1=reforged; each player's own");
+    Cvar_GetD("cl_game_timer",    "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "1=the elapsed game time under the day/night clock (Reforged 2.0's timer; /time flips it for a game)");
 }

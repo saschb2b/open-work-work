@@ -1,0 +1,58 @@
+// One Allies dialog row as 1.29.2's UI\FrameDef\UI\AllianceSlot.fdf names and places it, with plain inline fonts
+// instead of its EscMenuTemplates (t_allies_race.c binds it through generated/alliance_slot.h).
+Frame "FRAME" "AllianceSlot" {
+    Height 0.024,
+    Width  0.528,
+    Frame "BACKDROP" "ColorBackdrop" {
+        SetPoint LEFT, "AllianceSlot", LEFT, 0.015, 0.0,
+        Height 0.016,
+        Width 0.016,
+        Frame "BACKDROP" "ColorBorder" {
+            SetAllPoints,
+            BackdropBackground "TestUI\Textures\panel_border_32x32.blp",
+        }
+    }
+    Frame "TEXT" "PlayerNameLabel" {
+        SetPoint LEFT, "ColorBackdrop", RIGHT, 0.00625, 0.0,
+        FrameFont "MasterFont", 0.013, "",
+    }
+    Frame "GLUECHECKBOX" "AllyCheckBox" {
+        SetPoint LEFT, "ColorBackdrop", RIGHT, 0.22, 0.0,
+        Height 0.024,
+        Width 0.024,
+    }
+    Frame "GLUECHECKBOX" "VisionCheckBox" {
+        SetPoint LEFT, "AllyCheckBox", RIGHT, 0.01625, 0.0,
+        Height 0.024,
+        Width 0.024,
+    }
+    Frame "GLUECHECKBOX" "UnitsCheckBox" {
+        SetPoint LEFT, "VisionCheckBox", RIGHT, 0.01625, 0.0,
+        Height 0.024,
+        Width 0.024,
+    }
+    Frame "BACKDROP" "GoldBackdrop" {
+        Height 0.024,
+        Width 0.048,
+        SetPoint LEFT, "UnitsCheckBox", RIGHT, 0.04, 0.0,
+        BackdropBackground "TestUI\Textures\solid_white.blp",
+        Frame "TEXT" "GoldText" {
+            SetPoint RIGHT, "GoldBackdrop", RIGHT, -0.007, -0.001,
+            Height 0.024,
+            Width 0.048,
+            FrameFont "MasterFont", 0.011, "",
+        }
+    }
+    Frame "BACKDROP" "LumberBackdrop" {
+        Height 0.024,
+        Width 0.048,
+        SetPoint LEFT, "GoldBackdrop", RIGHT, 0.01, 0.0,
+        BackdropBackground "TestUI\Textures\solid_white.blp",
+        Frame "TEXT" "LumberText" {
+            SetPoint RIGHT, "LumberBackdrop", RIGHT, -0.007, -0.001,
+            Height 0.024,
+            Width 0.048,
+            FrameFont "MasterFont", 0.011, "",
+        }
+    }
+}
