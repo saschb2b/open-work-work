@@ -153,6 +153,13 @@ rebuilds the view with a world-up `lookAt`. The client holds no waveform, rate o
 `client_camera.server_view_offsets_interpolate_onto_target_and_eye` and
 `net.playerinfo_view_offsets_roundtrip_into_camera_sample`.
 
+Without offsets the orbit view is also rebuilt with a world-up `lookAt` (`CL_GameCameraUsesWorldUp`), which keeps low
+shots upright. A camera looking straight down (Warcraft III's angle of attack 270, pitch -360 on the wire) leaves that
+basis no horizontal direction: the eye's float noise chose the facing, and probe tg1 showed the scene turned 180
+degrees where 1.29.2 shows the authored rotation up (#957). Within 0.001 of the distance of vertical the client keeps
+the orbit quaternion's own view, which already holds the yaw. Covered by
+`client_camera.straight_down_keeps_the_rotation_facing_up`.
+
 Regression coverage: `net.camera_prediction_preserves_terrain_offsets` exercises repeated predictions and pending/acknowledged
 packets; `client_camera.terrain_offsets_interpolate` checks the actual projection and absolute-height path;
 `client_camera.rendered_eye_tracks_orbit_distance` locks the derived eye used by camera-relative rendering;
