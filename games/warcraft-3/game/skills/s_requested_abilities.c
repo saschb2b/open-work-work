@@ -1735,6 +1735,16 @@ static void resurrection_execute(edict_t *caster, spellTarget_t st, abilityitem_
 }
 
 BZ_VALIDATED_SPELL_PROC(AbilityResurrection, resurrection_validate, resurrection_execute)
+
+/* How many corpses Resurrection or Animate Dead (`spell`) can raise for `caster` now, by the spell's own choice of
+ * corpse: what the computer's and the creep's cast rule counts (s_ai_cast.c). 0 for any other spell. */
+uint32_t S_CorpseSpellTargets(edict_t *caster, abilityitem_t const *spell) {
+    bool (*target)(edict_t *, edict_t *, abilityitem_t const *) = spell->ability->proc == CAbilityResurrection ?
+        resurrection_target : spell->ability->proc == CAbilityAnimateDead ? animate_dead_target : NULL;
+    uint32_t count = 0;
+    FILTER_EDICTS(unit, target && target(caster, unit, spell)) count++;
+    return count;
+}
 /* Name=Breath of Fire
  * Ubertip="Breathes a cone of fire at enemy units, dealing <ANcf,DataA1> initial damage."
  */
