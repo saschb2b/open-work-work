@@ -30,6 +30,11 @@
 #define MOVE_GROUP_ROW_MAX 3u // units; 1.29.2 stands two or three units of a group move in one row across the travel, four in two rows
 #define MOVE_YIELD_TIME 600 // ms; a walker another one steps round stands this long: 1.29.2's stood 0.5 to 0.7 s (#718)
 #define MOVE_YIELD_REST 300 // ms; it walks at least this long before it stands again, so a walker boxed in behind it cannot hold it for good
+#define MOVE_REGROUP_AFTER 3500 // ms; a group's leg walks this long before a member waits: 1.29.2's first stood 3.5 s after the order, whatever the gap (#718)
+#define MOVE_REGROUP_GAP 490.0f // world units; a member waits while a groupmate is this much farther from its slot: 1.29.2's walked on at 482 to 494 in seven scenes (#718)
+#define MOVE_REGROUP_REACH 1300.0f // world units; a groupmate farther off is not waited for: 1.29.2's waited at 1201, not at 1431 (#718)
+#define MOVE_REGROUP_HOLD 100 // ms; one group refresh: a waiting walker's own step refreshes its group (unit_movedistance) before it reads the stand, so the wait ends on the first refresh that finds no laggard; 200 stood a tick too long, 54 units of gap short of 1.29.2's
+#define MOVE_REGROUP_STUCK 10 // ticks of 100 ms; not measured: a laggard blocked this long is not waited for, so a member that cannot get on does not hold the group for good
 #define MOVE_ARRIVE_TOLERANCE 4.0f
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
@@ -288,15 +293,40 @@ static float unit_apply_earthquake_speed(edict_t const *unit, float speed) {
  * player's attack-move too (#792, docs/games/warcraft-3/formation-movement.md). A member that stops to fight leaves it. */
 static bool move_on_group_leg(edict_t const *ent) { return move_is_active_order_walk(ent) || S_AttackMoveWalking(ent); }
 
+/* How far a unit on a leg is from its own goal: its slot, so formation ranks do not count as lagging. */
+static float move_leg_left(edict_t const *ent) {
+    return ent->goalentity ? Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2) : 0.0f;
+}
+
+/* 1.29.2 (#718, docs/games/warcraft-3/formation-movement.md#waiting-for-a-straggler): once a group's leg has walked
+ * MOVE_REGROUP_AFTER, a member stands while a groupmate within MOVE_REGROUP_REACH of it is more than MOVE_REGROUP_GAP
+ * farther from its slot, and walks on once that one has closed to the gap. Four Footmen with a fifth 1000 behind stood
+ * 0.7 to 1.9 s 3.5 s into the walk; with it 1500 behind they never waited. Open Work Work's group never waited. The
+ * stand is the walker's yield stand (move_step_round), renewed by every group refresh that still finds a laggard. */
+static void move_regroup(edict_t *const *members, uint32_t n, uint32_t now) {
+    FOR_LOOP(a, n) {
+        float lag = 0.0f;
+        if (now - members[a]->movement->leg_started < MOVE_REGROUP_AFTER)
+            continue;
+        FOR_LOOP(b, n)
+            if (members[b]->movement->blocked_frames < MOVE_REGROUP_STUCK &&
+                Vector2_distance(&members[a]->s.origin2, &members[b]->s.origin2) <= MOVE_REGROUP_REACH)
+                lag = MAX(lag, move_leg_left(members[b]) - move_leg_left(members[a]));
+        if (lag > MOVE_REGROUP_GAP)
+            members[a]->movement->yield_until = MAX(members[a]->movement->yield_until, now + MOVE_REGROUP_HOLD);
+    }
+}
+
 /* Group-cap refresh uses the live Move leg rather than original selection.
  * A member that finished, died, or started another order stops contributing.
  * Refresh the entire group together at most once per 100 simulation ms;
  * do not retain a second physical-group registry or scan every move tick. */
 static void move_refresh_group_speed(edict_t *self) {
     movement_t *movement = self->movement;
-    uint32_t count = 0;
+    uint32_t count = 0, n = 0;
     float slowest = 0;
     uint32_t const now = G_Time();
+    edict_t *members[MAX_SELECTED_ENTITIES];
     if (!movement || !movement->group_move_id || !move_on_group_leg(self)) return;
     if (movement->group_speed_checked &&
         (uint32_t)(now - movement->group_speed_checked_at) < 100u) return;
@@ -322,7 +352,10 @@ static void move_refresh_group_speed(edict_t *self) {
         member->movement->group_last_effective_speed = unit_effective_speed(member);
         member->movement->group_speed_checked_at = now;
         member->movement->group_speed_checked = true;
+        if (n < MAX_SELECTED_ENTITIES)
+            members[n++] = member;
     }
+    move_regroup(members, n, now);
 }
 
 static float unit_current_speed(edict_t const *self) {
@@ -2285,6 +2318,7 @@ void move_reset_progress(edict_t *self) {
     self->movement->egress_valid = false;
     self->movement->group_speed = 0;  /* single-unit/default: travel at own speed */
     self->movement->group_move_id = 0;
+    self->movement->leg_started = level.time;
     self->movement->group_goal = (vec2_t){ 0, 0 };
     self->movement->group_speed_checked_at = 0;
     self->movement->group_last_effective_speed = 0;

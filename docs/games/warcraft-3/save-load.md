@@ -69,6 +69,11 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 202 (browser 62) adds `movement_t.leg_started`: the `level.time` the unit's current leg began. A group
+waits for a member far behind only once its leg has walked 3.5 s
+([waiting for a straggler](formation-movement.md#waiting-for-a-straggler)), so a loaded game keeps that clock
+instead of starting it again.
+
 Version 201 (browser 61) adds `movement_t.yield_until`: the `level.time` a walker stands until while another of its
 owner's walkers steps round it ([walkers standing aside](move-yield.md)). It is saved with the movement record, so a
 loaded game keeps a stand that was under way.
