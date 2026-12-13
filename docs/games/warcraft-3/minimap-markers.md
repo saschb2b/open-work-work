@@ -394,7 +394,7 @@ The current screenshot-calibrated FDF sizes are therefore:
 | ordinary unit | 0.002 x 0.002 |
 | ordinary building (`RF_BUILDING`) | 0.005 x 0.005 |
 | creep camp, times the marker's `scale` | its model's quad: 0.012 (weak, middle) or 0.016 (tough) |
-| Gold/Entangled/Haunted/neutral special | 0.0105 x 0.0105 |
+| Gold/Entangled/Haunted/neutral special | 0.139375 / 16 = 0.0087, each side (`WC3_MINIMAP_SPECIAL_SIZE`) |
 | Hero | 1.13 / the map's tiles, each side (`wc3_minimap_hero_size`) |
 
 `wc3_minimap_marker_size()` and `wc3_minimap_marker_rect()` own the size and
@@ -418,8 +418,22 @@ had matched the tough disc (0.043 of the minimap's width against retail's 0.044)
 wide (0.035 against 0.025). Test: `renderer_game.minimap_camp_discs_take_their_models_size` (`make
 test-renderer-model`).
 
+### Mines and neutral buildings are 16 texels on 256
+
 The other skin models are quads too: `MiniMap-Goldmine.mdx` spans -0.003..0.003 and `MiniMap-NeutralBuilding.mdx`
--0.006..0.006. Those markers draw their own textures at 0.0105 instead (`minimap_special`), not from the models.
+-0.006..0.006, with no scale keys. 1.29.2 does not draw these two at those sizes. Its gold-mine disc and neutral-building
+house are both about 8.4 px across in a 134 px minimap (at 960 px per UI unit), on maps of 64 to 192 tiles (Footman
+Frenzy, Battleships PRO, Hero Arena, the BootyBay probe): their 16x16 textures (`minimap-gold.blp`,
+`minimap-neutralbuilding.blp`) drawn texel for texel on the 256-texel map picture, as World Editor's map preview
+draws its icons (`BZ_MMP_ICON_SIZE` on `BZ_MMP_CANVAS`). We draw them at `WC3_MINIMAP_SPECIAL_SIZE`, the frame's
+0.139375 over 16 (`minimap_special` textures, not the models).
+
+How it was measured: our shot and retail's of the same map have the same scale per UI unit (the spacing of two mines
+was 140 and 112 px, 1200 and 960 px per unit), so the same colour threshold on the same texture compares directly. Our
+0.0105 drew the house 11 px wide at 1200 px per unit (0.0092) against retail's 7 px at 960 (0.0073), and the mine disc
+8.9 px (0.0074) against about 6 (0.0063). The house's outline fills 0.87 of its quad under that threshold, and the
+mine's 0.70, so retail's quads are about 8.0 and 8.9 px. The colours to count: R >= 150, G >= 120, B < 90. Test:
+`wc3_minimap.marker_sizes_match_retail_capture_calibration`.
 
 ### The Hero marker follows the map's size
 
