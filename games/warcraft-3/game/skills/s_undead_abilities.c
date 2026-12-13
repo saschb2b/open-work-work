@@ -344,7 +344,7 @@ static void show_no_usable_corpse(edict_t *caster) {
                           "Cantfindcorpse", "There are no usable corpses nearby.");
 }
 
-static edict_t *cannibalize_corpse(edict_t *caster, abilityitem_t const *spell) {
+edict_t *S_CannibalizeCorpse(edict_t *caster, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float range = S_SpellData(spell->code, level, 2), best = FLT_MAX;
     edict_t *corpse = NULL;
@@ -436,7 +436,7 @@ static bool cannibalize_command(edict_t *caster, edict_t *clent, abilityitem_t c
         G_ShowCommandErrorKey(clent, "UnitHPmaxed", "Already at full health.");
         return false;
     }
-    corpse = cannibalize_corpse(caster, spell);
+    corpse = S_CannibalizeCorpse(caster, spell);
     if (!corpse) {
         show_no_usable_corpse(caster);
         return false;
@@ -507,7 +507,7 @@ static bool cannibalize_validate(edict_t *caster, abilityitem_t const *spell) {
                               "UnitHPmaxed", "Already at full health.");
         return false;
     }
-    if (caster && spell && cannibalize_corpse(caster, spell)) return true;
+    if (caster && spell && S_CannibalizeCorpse(caster, spell)) return true;
     if (caster && spell) show_no_usable_corpse(caster);
     return false;
 }
@@ -524,7 +524,7 @@ BZ_ABILITY_PROC(CAbilityCannibalize) {
         edict_t *corpse, *thinker;
         if (!ent || !spell) return false;
         level = S_SpellLevel(ent, spell->code);
-        corpse = cannibalize_corpse(ent, spell);
+        corpse = S_CannibalizeCorpse(ent, spell);
         if (!corpse) {
             S_SpellCancelChannel(ent); return false;
         }

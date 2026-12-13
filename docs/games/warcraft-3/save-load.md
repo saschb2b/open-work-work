@@ -69,7 +69,7 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 214 (browser 74) assigns a bit in `gameClient_t.chat_cheats` to `whoisjohngalt` (#623).
+Version 215 (browser 75) assigns a bit in `gameClient_t.chat_cheats` to `whoisjohngalt` (#623).
 After loading, typing it again switches the saved toggle off.
 
 Version 212 (browser 72) expands each multiboard cell's `value` from 96 to 1024 bytes
@@ -98,6 +98,10 @@ which removing a corner clears for the four tiles round it, and the cell on a ti
 corner, which the terrain texture draws. Each cell held its nearest corner's Blight before, so a version 212 raster
 read back would be wrong; its size is unchanged.
 `wc3_pathfinding.blight_world_state_uses_wpm_seed_and_survives_static_rebuild` round-trips it.
+
+Version 214 (browser 74) saves the player mask `visibility_t.seen` for each remembered building (#1108).
+Explored ground alone cannot reconstruct [which buildings a player saw](fog-and-cinematics.md#direct-trigger-reveals).
+The sparse pool round trip checks this mask independently of shared sight.
 
 Version 207 (browser 67) changes what a classic map's saved JASS values mean: its script now numbers players as 1.29
 does, the neutrals at 24-27 rather than 12-15 ([player slots](reforged-maps.md#player-slots)), so a player id an

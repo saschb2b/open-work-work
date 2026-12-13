@@ -78,9 +78,9 @@ the codes bracket when each code was typed, since a code fires no chat trigger.
 With the toggle on and zero gold and wood, a Blacksmith refused Iron Forged Swords and a Barracks refused a
 Footman. Given 1000 of each, the two orders left 765 gold and 950 lumber. The Footman still took 20 s.
 In a second run the code was typed during research. The player's `Rhme` count was still zero 49.5 game seconds
-after the order. With the toggle enabled before issuing both orders together, Defend and Iron Forged Swords
-finished 45 and 60 s later, respectively. Together they cost 250 gold and 150 lumber. The toggle's effect
-beyond its confirmation is unknown.
+after the order. In paired runs with the toggle off and on, Defend and Iron Forged Swords both started at 15 s
+and finished at 60 and 75 s respectively. Together they cost 250 gold and 150 lumber in both runs. The toggle's
+effect beyond its confirmation is unknown.
 
 ### Game end and decay
 
@@ -146,7 +146,7 @@ a line whose first word is a code runs it and is consumed: no recipient, no trig
 | `tenthleveltaurenchieftain` | `G_MusicPlay` starts the expansion track from the beginning |
 | `motherland race N` | `G_CampaignJump` looks up mission N minus one in the campaign strings used for victory progress. It requests a level change without a score screen in a stock campaign session |
 
-The codes that stay on are bits of `gameClient_t.chat_cheats` (`chatCheatFlag_t`, saved, version 214), read through
+The codes that stay on are bits of `gameClient_t.chat_cheats` (`chatCheatFlag_t`, saved, version 215), read through
 `G_PlayerChatCheat`. While `CHAT_CHEAT_SEE_ALL` is on, `G_FowPlayerCanSeeEntity` and `G_FowPlayerCanHoverEntity` answer true for every unit not
 invisible to the player, as with fog off (`G_FowPlayerSeesUnits` in `g_fow.c`). `G_FowPointIsVisible` follows the
 script's fog. The `fog` console cheat (`g_cmd_status.c`) sets the script's flags, not this one.

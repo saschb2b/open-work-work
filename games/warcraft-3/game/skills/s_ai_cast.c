@@ -10,8 +10,8 @@
  * This file is that decision. Autocast (s_skills.c) stays what the unit's one autocast slot does; everything here
  * is for the spells without one.
  *
- * A spell is classified by its data and its registry row, never by rawcode, so a map's own abilities are cast
- * like the stock ones. Each class is one row of ai_cast_classes. docs/games/warcraft-3/ai-spell-casting.md has
+ * A spell is classified by its data and its registry row. Bear Form also checks the code, as its shared
+ * procedure does. Each class is one row of ai_cast_classes. docs/games/warcraft-3/ai-spell-casting.md has
  * the rules and what is left out. */
 
 /* One class of spell the policy knows how to use, owned by this file and tried in table order by S_TryUnitAICast
@@ -26,6 +26,15 @@ typedef struct {
 #define AI_CAST_IMMOLATION_UNITS 3 // units; 1.29.2's creep Demon Hunter lit Immolation beside 3 and 6 Footmen, never beside 1 or 2 (#581); enemies inside its Area
 #define AI_CAST_SPRAY_LIFE 0.6f // fraction of max life; 1.29.2's creep Alchemist sprayed a Footman of its camp stepped to 59% within 1 s, and never one held at 60% for 3 s, alone or one of four (#581); a friend under it gets Healing Spray
 #define AI_IDLE_BEAT 3000 // ms; 1.29.2's idle Holy Light came 3.008 s after its creep Paladin was made and on 3 s multiples after (#946); the idle turn's beat
+#define AI_STONE_BEAT 1000 // ms; a Gargoyle first ordered Stone Form one second after creation (#581)
+#define AI_CORPSE_BEAT 2000 // ms; idle Cannibalize and Ancestral Spirit with a ready corpse (#581)
+#define AI_EAT_LIFE 0.5f // fraction of maximum life; idle and hit at 170/340 and 587.5/1175, never one HP higher
+#define AI_EAT_FIGHT 0.25f // fraction of maximum life; fighting a paused enemy at 85/340 and 293.75/1175
+#define AI_IMMOLATION_HIT 5000 // ms; 1.29.2 issued unimmolation exactly five seconds after the last damage (#581)
+#define AI_SHIELD_LIFE 100 // HP before the hit; Sea Witches shielded at 100 and not 101 with 925 or 2000 maximum
+#define AI_STONE_WOUND 100 // missing HP; idle Gargoyles transformed at 310/410 and 900/1000
+#define AI_STONE_LIFE 150 // remaining HP; in combat both maximum lives gave the same cutoff
+#define AI_BEAR_RADIUS 300.0f // units; BZ_COMPAT_GUESS: a Druid counted a mate at 331 but not 335, including collision
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
 #define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light and Healing Wave below); a friend must have lost this much before a heal is spent on it
 #define AI_CAST_SAVE_LIFE (1.0f / 3.0f) // fraction of max life; 1.29.2's creep Blademaster cast Wind Walk at 33.1-33.2%, never at 33.5% or 34% (#678); at or under it a caster raises its self-preservation spell
@@ -403,6 +412,74 @@ static bool ai_cast_save(edict_t *caster, abilityitem_t const *item, uint32_t le
     return ai_life(caster) <= AI_CAST_SAVE_LIFE && ai_cast_self(caster, item, level);
 }
 
+/* The acquisition turns are staggered. One turn falls in this window after each multiple of the spell's period. */
+static bool ai_cast_beat(edict_t const *unit, uint32_t period) {
+    uint32_t const t = level.time - MAX(unit->spawn_time, unit->unit_state->unpaused);
+    return t >= period && t % period < AI_ACQUIRE_INTERVAL;
+}
+
+/* #581. Gargoyles never took Stone Form. The two thresholds are absolute HP, even with a changed maximum. */
+static bool ai_cast_stone(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    if (!ai_cast_beat(unit, AI_STONE_BEAT)) return false;
+    if (unit->class_id == S_SpellUnitId(item->code, level)) {
+        bool cast;
+        if (unit->health.value < unit->health.max_value) return false;
+        S_SpellIssues(NULL); /* The explicit inverse order publishes itself. */
+        cast = unit_issueimmediateorder(unit, "unstoneform");
+        S_SpellIssues(unit);
+        return cast;
+    }
+    if (unit->class_id != S_SpellDataId(item->code, level, 1)) return false;
+    if (S_UnitAttackTarget(unit) ? unit->health.value > AI_STONE_LIFE :
+        unit->health.max_value - unit->health.value < AI_STONE_WOUND) return false;
+    if (!S_CastNoTargetSpell(unit, item->code)) return false;
+    /* A heal to full let a statue turn back after three seconds. The 30 s cooldown belongs to leaving. */
+    S_SpellEndCooldown(unit, item->code);
+    return true;
+}
+
+/* Bear Form shares a procedure with unrelated transformations. As each Druid changes type it stops counting
+ * toward the next Druid's decision, leaving a caster in a close group. */
+static bool ai_cast_bear(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    if (item->code != MAKEFOURCC('A','b','r','f') || unit->class_id != S_SpellDataId(item->code, level, 1))
+        return false;
+    FILTER_EDICTS(mate, mate != unit && mate->class_id == unit->class_id && mate->s.player == unit->s.player &&
+                  S_SpellIsAliveTarget(mate) &&
+                  Vector2_distance(&unit->s.origin2, &mate->s.origin2) <= AI_BEAR_RADIUS + unit->collision)
+        return S_CastNoTargetSpell(unit, item->code);
+    return false;
+}
+
+/* #581. Both spells were skipped. Retail issued an immediate order then the same order targeting the corpse.
+ * The Walker stopped after the first order if the corpse did not fit. Cannibalize's command owns the approach. */
+static bool ai_use_corpse(edict_t *unit, abilityitem_t const *item, bool eat) {
+    edict_t *corpse = eat ? S_CannibalizeCorpse(unit, item) : S_AncestralSpiritTarget(unit, item);
+    cstring_t order = S_AbilityOrder(unit, item->code);
+    spellTarget_t aim = { .type = SPELL_TARGET_NONE };
+    abilityCall_t const call = { .item = item };
+    bool cast;
+    if (!corpse) return false;
+    S_SpellPublishOrder(unit, item->code, order, &aim);
+    if (!eat) {
+        food_t const *food = G_GetFood(corpse);
+        if (!corpse->data.UnitBalance || ((!food || !food->nofood) &&
+            !G_PlayerHasFoodFor(G_GetPlayerClientByNumber(unit->s.player), corpse->data.UnitBalance->foodUsed)))
+            return false;
+    }
+    aim = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = corpse);
+    S_SpellPublishOrder(unit, item->code, order, &aim);
+    S_SpellIssues(NULL); /* Both orders have already been published. */
+    cast = eat ? S_AbilityMessage(unit, A_COMMAND, &call) != 0 : S_CastNoTargetSpell(unit, item->code);
+    S_SpellIssues(unit);
+    return cast;
+}
+
+static bool ai_cast_corpse(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    bool const eat = item->ability->proc == CAbilityCannibalize;
+    if (eat && ai_life(unit) > (S_UnitAttackTarget(unit) ? AI_EAT_FIGHT : AI_EAT_LIFE)) return false;
+    return ai_cast_beat(unit, AI_CORPSE_BEAT) && ai_use_corpse(unit, item, eat);
+}
+
 /* Corpse spells (Resurrection, Animate Dead): when they can raise as many corpses as one cast raises (DataA). 1.29.2's
  * creep Paladin and Death Knight cast them 2 s in beside six corpses, in a fight and out of one, and never beside one
  * to five in 20 s (#581). */
@@ -520,6 +597,8 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityAvatar, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityDivineShield, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityWindWalk, SPELL_TARGET_NONE, ai_cast_save },
+    { CAbilityMetamorphosis, SPELL_TARGET_NONE, ai_cast_bear },
+    { CAbilityStoneForm, SPELL_TARGET_NONE, ai_cast_stone },
     { CAbilityWaterElemental, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilitySpiritWolf, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilitySpiritBeast, SPELL_TARGET_NONE, ai_cast_summon },
@@ -537,6 +616,8 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityHealingSpray, SPELL_TARGET_POINT, ai_cast_heal_spray },
     { CAbilityResurrection, SPELL_TARGET_NONE, ai_cast_raise },
     { CAbilityAnimateDead, SPELL_TARGET_NONE, ai_cast_raise },
+    { CAbilityAncestralSpirit, SPELL_TARGET_NONE, ai_cast_corpse },
+    { CAbilityCannibalize, SPELL_TARGET_NONE, ai_cast_corpse },
 };
 
 /* Spells that support the caster's side: heals, buffs, summons, dispels and self-preservation. The registered
@@ -592,39 +673,33 @@ static bool ai_toggle_crowd(edict_t *unit, abilityitem_t const *item, uint32_t l
 }
 
 /* The toggles (AB_TOGGLE) a unit switches on by itself in a fight, each with the rule that says when, read by
- * ai_cast_toggle. A toggle that is not a row (Mana Shield, Bear Form, Stone Form) is never switched. */
+ * ai_cast_toggle. Mana Shield instead reacts to damage in S_TryUnitAIHitCast. */
 static aiToggleClass_t const ai_toggle_classes[] = {
     { CAbilityDefend, ai_toggle_pierced },
     { CAbilityImmolation, ai_toggle_crowd },
 };
 
-/* A toggle's turn: switched on with its own order (retail's "defend"), so the order events fire, while it is off and
- * its row's rule holds; the order checks the research and the mana it needs. Never switched off: 1.29.2's creep kept
- * Defend on to the end of the fight (it re-issued "undefend" and "defend" at one instant, which this leaves out).
- * TODO: when retail puts Immolation out is not measured (#581); here only its mana running out does. True when the
- * toggle went on. */
-static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+/* #581. Immolation used to burn until the mana ran out. In 1.29.2 even three paused enemies did not light it
+ * until one hurt the caster. Five seconds without another hit put it out even with all three still beside him.
+ * Defend stays on. Use the toggle's orders so the usual events and requirements apply. */
+static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t rank, bool idle) {
     abilityCall_t const call = { .item = item };
+    if (!rank) return false;
+    if (item->ability->proc == CAbilityImmolation &&
+        (!unit->hurt_time || level.time - unit->hurt_time >= AI_IMMOLATION_HIT))
+        return unit->hurt_time && S_AbilityMessage(unit, A_TOGGLE_ON, &call) &&
+            G_IssueImmediateOrderById(unit, G_OrderId(S_ToggleOrder(item->code, false)));
+    if (idle) return false;
     FOR_LOOP(i, sizeof(ai_toggle_classes) / sizeof(*ai_toggle_classes))
         if (ai_toggle_classes[i].proc == item->ability->proc)
-            return level && !S_AbilityMessage(unit, A_TOGGLE_ON, &call) &&
-                ai_toggle_classes[i].on(unit, item, level) &&
+            return !S_AbilityMessage(unit, A_TOGGLE_ON, &call) &&
+                ai_toggle_classes[i].on(unit, item, rank) &&
                 G_IssueImmediateOrderById(unit, G_OrderId(S_ToggleOrder(item->code, true)));
     return false;
 }
 
-/* Is it the unit's idle beat: a whole number of AI_IDLE_BEAT since it was made or a script let it go, and not 0?
- * The idle turn comes on the acquisition frames (ai_stand), one in each AI_ACQUIRE_INTERVAL, so exactly one falls in
- * the window. Fix (#946): 1.29.2's creep Paladin ordered its idle light 3.008 s after it was made, also when its mate
- * was wounded at 1.5 s or a script stopped it then, and with its mana kept full at 9.008, 15.008 and 21.008 s; a
- * computer's at 6.008 and 12.008 s. The engine lit at its first scan, then after each cooldown. */
-static bool ai_idle_beat(edict_t const *unit) {
-    uint32_t const t = level.time - MAX(unit->spawn_time, unit->unit_state->unpaused);
-    return t >= AI_IDLE_BEAT && t % AI_IDLE_BEAT < AI_ACQUIRE_INTERVAL;
-}
-
-/* Is the ability's support class one that heals (a friend, through a ward's aura or a spray, around a channelling
- * caster) or raises corpses? The only spells an idle unit casts (S_TryUnitAIIdleCast): 1.29.2's creep Alchemist
+/* Does the ability heal, raise corpses or let a wounded Gargoyle recover in Stone Form?
+ * The only spells an idle unit casts (S_TryUnitAIIdleCast): 1.29.2's creep Alchemist
  * sprayed, its Paladin lit a wounded camp mate and its Paladin and Death Knight raised with no enemy near (#581).
  * Fix (#904): Healing Wave (left out of the list) and Rejuvenation wait for a fight; 1.29.2's creep Shadow Hunter and
  * Furbolg Shaman left a camp mate at half its life for 12 s, where the engine healed it at once.
@@ -636,13 +711,15 @@ static bool ai_idle_beat(edict_t const *unit) {
  * Hunter after a fight too, and its Paladin lit the Footman at full mana and not at half. */
 static bool ai_cast_idle(edict_t const *unit, ability_t const *ability) {
     if (ability && ability->proc == CAbilityRejuvination) return false;
-    if (ability && ability->proc == CAbilityHolyBolt && (unit->mana.value < unit->mana.max_value || !ai_idle_beat(unit)))
+    if (ability && ability->proc == CAbilityHolyBolt &&
+        (unit->mana.value < unit->mana.max_value || !ai_cast_beat(unit, AI_IDLE_BEAT)))
         return false;
     FOR_LOOP(i, ability ? sizeof(ai_support_classes) / sizeof(*ai_support_classes) : 0) {
         bool (*cast)(edict_t *, abilityitem_t const *, uint32_t) = ai_support_classes[i].cast;
         if (ai_support_classes[i].proc == ability->proc)
             return cast == ai_cast_heal || cast == ai_cast_holy_light || cast == ai_cast_heal_ward ||
-                cast == ai_cast_heal_area || cast == ai_cast_heal_spray || cast == ai_cast_raise;
+                cast == ai_cast_heal_area || cast == ai_cast_heal_spray || cast == ai_cast_raise ||
+                cast == ai_cast_stone || cast == ai_cast_corpse;
     }
     return false;
 }
@@ -651,7 +728,7 @@ static bool ai_cast_idle(edict_t const *unit, ability_t const *ability) {
 static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const level = G_UnitAbilityLevel(unit, code);
-    if (!idle && item.ability && (item.ability->flags & AB_TOGGLE)) return ai_cast_toggle(unit, &item, level);
+    if (item.ability && (item.ability->flags & AB_TOGGLE)) return ai_cast_toggle(unit, &item, level, idle);
     if ((idle && !ai_cast_idle(unit, item.ability)) || !ai_cast_usable(unit, &item, level)) return false;
     if (idle) return ai_cast_support(unit, &item, level);
     FOR_LOOP(i, sizeof(ai_cast_classes) / sizeof(*ai_cast_classes))
@@ -659,9 +736,25 @@ static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
     return false;
 }
 
+/* A hit gives Cannibalize the same threshold as an idle turn, even during a fight. */
+static bool ai_cast_hit(edict_t *unit, uint32_t code, float life) {
+    abilityitem_t const item = S_AbilityItem(code);
+    if (!item.ability) return false;
+    if (item.ability->proc == CAbilityCannibalize)
+        return life <= unit->health.max_value * AI_EAT_LIFE && ai_cast_usable(unit, &item, G_UnitAbilityLevel(unit, code)) &&
+            ai_use_corpse(unit, &item, true);
+    if (item.ability->proc == CAbilityManaShield && life <= AI_SHIELD_LIFE && unit->mana.value > 0) {
+        abilityCall_t const call = { .item = &item };
+        uint32_t const rank = G_UnitAbilityLevel(unit, code);
+        return rank && !S_AbilityMessage(unit, A_TOGGLE_ON, &call) && G_UnitAbilityResearchAvailable(unit, code) &&
+            S_SpellCanActivate(unit, code, rank, false) && unit_issueimmediateorder(unit, "manashieldon");
+    }
+    return false;
+}
+
 /* The unit's spells in the order it carries them: the unit type's list, abilities added at run time, then a
- * hero's learned skills. */
-static bool ai_cast_any(edict_t *unit, bool idle) {
+ * hero's learned skills. A positive hit_life selects damage reactions instead of the ordinary cast turn. */
+static bool ai_cast_any(edict_t *unit, bool idle, float hit_life) {
     uint32_t codes[MAX_ABILITIES * 2 + MAX_HERO_ABILITIES], count = 0;
     uint32_t const capacity = sizeof(codes) / sizeof(*codes), *added = unit->unit_state->overrides.added;
     bool cast = false;
@@ -676,7 +769,7 @@ static bool ai_cast_any(edict_t *unit, bool idle) {
         if (unit->unit_state->ranks[i].level && count < capacity) codes[count++] = unit->unit_state->ranks[i].code;
     S_SpellIssues(unit); /* its casts issue their orders first, as 1.29.2's do (#872) */
     FOR_LOOP(i, count)
-        if ((cast = ai_cast_code(unit, codes[i], idle))) break;
+        if ((cast = hit_life > 0 ? ai_cast_hit(unit, codes[i], hit_life) : ai_cast_code(unit, codes[i], idle))) break;
     S_SpellIssues(NULL);
     return cast;
 }
@@ -689,12 +782,20 @@ static bool ai_cast_policy_unit(edict_t const *unit) {
         (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE || level.bots[unit->s.player].vm);
 }
 
-/* The idle turn of such a unit: the healing and corpse classes only (ai_cast_idle), so after a fight its healers top
+/* #581. Mana Shield never went up. The damage event sees the life before the blow, so crossing 100
+ * on this hit is too late. Leave the hit itself and its mitigation to the normal damage path. */
+void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit) {
+    if (!ai_cast_policy_unit(unit) || !attacker || !S_SpellIsEnemy(unit, attacker) || S_SpellIsChanneling(unit)) return;
+    if (life_before_hit <= AI_SHIELD_LIFE || life_before_hit <= unit->health.max_value * AI_EAT_LIFE)
+        ai_cast_any(unit, false, life_before_hit);
+}
+
+/* The idle turn of such a unit: the rules in ai_cast_idle only, so after a fight its healers top
  * the army or the creep camp up with the same choice of target and the same "wounded enough" rule as in the fight. Called from ai_stand
  * at its acquisition cadence when there is no enemy to engage, so only a unit that stands idle gets it: one under an
  * order, on a script's move, on Hold Position, asleep or walking back to its camp does not. Fix: healing ran only
  * in a fight, and a computer's Paladin stood beside wounded allies once it was over. True when a cast was made. */
-bool S_TryUnitAIIdleCast(edict_t *unit) { return ai_cast_policy_unit(unit) && ai_cast_any(unit, true); }
+bool S_TryUnitAIIdleCast(edict_t *unit) { return ai_cast_policy_unit(unit) && ai_cast_any(unit, true, 0); }
 
 /* The cast turn of a fighting unit that no player micro-manages (ai_cast_policy_unit). Called from
  * G_TryUnitCombatAutocast, so at the autocast cadence, between two swings or shots of an attack. True when a cast
@@ -707,7 +808,7 @@ bool S_TryUnitAICast(edict_t *unit) {
 
     if (!ai_cast_policy_unit(unit) || !S_UnitAttackTarget(unit)) return false;
     S_SpellInterrupt(unit);
-    cast = ai_cast_any(unit, false);
+    cast = ai_cast_any(unit, false, 0);
     S_SpellInterrupt(NULL);
     return cast;
 }

@@ -1745,6 +1745,25 @@ static void G_FowPerfRecordUpdate(uint32_t viewers, double perf_update_start) {
     g_fow_perf_update_ms = g_fow_perf_update_max_ms = 0.0;
 }
 
+/* Record buildings in sight before a new fog pass retires temporary reveals. FOGGED alone
+ * explores terrain without identifying a building (#1108, unseen-building.j). */
+static void G_FowRememberBuildings(uint32_t viewers) {
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ent = &g_edicts[i];
+        if (!ent->inuse || (ent->svflags & SVF_NOCLIENT) || ent->s.player == PLAYER_NEUTRAL_PASSIVE ||
+            !(ent->runtime.flags & UNIT_BALANCE_BUILDING)) continue;
+        uint32_t pending = viewers & ~(ent->vision ? ent->vision->seen : 0u);
+        while (pending) {
+            uint32_t const viewer = __builtin_ctz(pending);
+            pending &= pending - 1;
+            if (!G_FowPointIsVisible(viewer, &ent->s.origin2) ||
+                S_UnitIsHiddenFromPlayer(ent, viewer) || !G_FowPlayerCanHoverEntity(viewer, ent)) continue;
+            G_InitVisibility(ent);
+            ent->vision->seen |= 1u << viewer;
+        }
+    }
+}
+
 void G_FowUpdate(void) {
     uint32_t owner_viewers[MAX_PLAYERS] = { 0 };
     uint32_t shared_viewers[MAX_PLAYERS] = { 0 };
@@ -1792,6 +1811,7 @@ void G_FowUpdate(void) {
         test_phase_start = gi.MonotonicMilliseconds();
     }
 #endif
+    G_FowRememberBuildings(viewers);
     bool const diff_dirty =
 #ifdef WC3_FOW_PACKED_MASK
         !g_fow_fast;
@@ -1971,8 +1991,6 @@ bool G_FowPlayerCanHoverEntity(uint32_t player, edict_t const *ent) {
 }
 
 bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent) {
-    uint32_t x, y, index;
-    fowPlayerGrid_t const *grid;
     bool const world_item = G_IsItem(ent);
 
     if (!ent || player >= MAX_PLAYERS || !G_FowReady()) {
@@ -1993,26 +2011,10 @@ bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent) {
     if (G_FowPlayerSeesUnits(player)) {
         return true;
     }
-    x = G_FowWorldToCellX(ent->s.origin.x);
-    y = G_FowWorldToCellY(ent->s.origin.y);
-    if (x == FOW_INVALID_CELL || y == FOW_INVALID_CELL) {
-        return false;
-    }
-    index = y * level.fow.width + x;
-    grid = &level.fow.players[player];
-    /* Explored scenery stays shrouded after sight leaves; sending unexplored map-wide doodads saturated snapshots. */
-    if ((ent->svflags & SVF_STATIC_SCENERY) || (ent->runtime.flags & UNIT_BALANCE_BUILDING)) {
-#ifdef WC3_FOW_PACKED_MASK
-        if (g_fow_fast)
-            return G_FowPackedAt(grid->packed_explored, grid, x, y);
-#endif
-        return grid->explored && grid->explored[index] != 0;
-    }
-#ifdef WC3_FOW_PACKED_MASK
-    if (g_fow_fast)
-        return G_FowPackedAt(grid->packed_visible, grid, x, y);
-#endif
-    return grid->visible && grid->visible[index] != 0;
+    /* Scenery and Neutral Passive landmarks follow terrain. Enemy buildings need prior sight. */
+    bool const known = (ent->runtime.flags & UNIT_BALANCE_BUILDING) &&
+                       (ent->s.player == PLAYER_NEUTRAL_PASSIVE || (ent->vision && (ent->vision->seen & (1u << player))));
+    return G_FowPointCell(player, &ent->s.origin2, (ent->svflags & SVF_STATIC_SCENERY) || known);
 }
 
 static uint8_t *G_FowPlaneForFlags(fowPlayerGrid_t *grid, uint32_t flags, uint32_t plane) {
