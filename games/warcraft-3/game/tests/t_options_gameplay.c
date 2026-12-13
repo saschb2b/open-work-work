@@ -43,6 +43,26 @@ static char const opt_gameplay_fdf[] =
 
 #define OPT_GAMEPLAY_FRAME(NAME) .NAME = UI_FindFrame(#NAME)
 
+/* Parses the fixture and points `o` at its frames, as UI_LoadHudMenu does; t_difficulty_row.c shares it. */
+bool opt_gameplay_load(EscMenuOptionsPanel_t *o) {
+    char fdf[sizeof(opt_gameplay_fdf)];
+    UI_ClearTemplates();
+    memcpy(fdf, opt_gameplay_fdf, sizeof(fdf)); /* the parser writes into its buffer */
+    if (!UI_ParseFDF_Buffer("t_options_gameplay.fdf", fdf)) return false;
+    *o = (EscMenuOptionsPanel_t){
+        OPT_GAMEPLAY_FRAME(EscMenuOptionsPanel), OPT_GAMEPLAY_FRAME(GameplayPanel), OPT_GAMEPLAY_FRAME(GameSpeedSlider),
+        OPT_GAMEPLAY_FRAME(MouseScrollSlider), OPT_GAMEPLAY_FRAME(MouseScrollDisable),
+        OPT_GAMEPLAY_FRAME(KeyScrollSlider), OPT_GAMEPLAY_FRAME(TooltipsCheckBox), OPT_GAMEPLAY_FRAME(TooltipsLabel),
+        OPT_GAMEPLAY_FRAME(SubgroupCheckBox), OPT_GAMEPLAY_FRAME(SubgroupLabel),
+        OPT_GAMEPLAY_FRAME(FormationToggleCheckBox), OPT_GAMEPLAY_FRAME(FormationToggleLabel),
+        OPT_GAMEPLAY_FRAME(HealthBarsCheckBox), OPT_GAMEPLAY_FRAME(HealthBarsLabel),
+        OPT_GAMEPLAY_FRAME(CustomKeysLabel), OPT_GAMEPLAY_FRAME(CustomKeysValue),
+        OPT_GAMEPLAY_FRAME(DifficultyLabel), OPT_GAMEPLAY_FRAME(DifficultyValue),
+        OPT_GAMEPLAY_FRAME(EscOptionsShadowsMenu),
+    };
+    return true;
+}
+
 /* The shown frame under root whose action is `action`. */
 static frameDef_t *opt_gameplay_action(frameDef_t const *root, cstring_t action) {
     frameDef_t const *tree[128];
@@ -82,24 +102,10 @@ static bool opt_gameplay_below(frameDef_t const *frame, frameDef_t const *above)
 TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     EscMenuOptionsPanel_t old_options = hud.options, *o = &hud.options;
     uint32_t old_rows = hud.options_gameplay_rows;
-    char fdf[sizeof(opt_gameplay_fdf)];
     frameDef_t *mouse, *edge, *keys, *tips, *subs, *form, *health, *replays, *popup, *diff;
 
     setup_test_world();
-    UI_ClearTemplates();
-    memcpy(fdf, opt_gameplay_fdf, sizeof(fdf)); /* the parser writes into its buffer */
-    T_ASSERT(UI_ParseFDF_Buffer("t_options_gameplay.fdf", fdf));
-    *o = (EscMenuOptionsPanel_t){
-        OPT_GAMEPLAY_FRAME(EscMenuOptionsPanel), OPT_GAMEPLAY_FRAME(GameplayPanel), OPT_GAMEPLAY_FRAME(GameSpeedSlider),
-        OPT_GAMEPLAY_FRAME(MouseScrollSlider), OPT_GAMEPLAY_FRAME(MouseScrollDisable),
-        OPT_GAMEPLAY_FRAME(KeyScrollSlider), OPT_GAMEPLAY_FRAME(TooltipsCheckBox), OPT_GAMEPLAY_FRAME(TooltipsLabel),
-        OPT_GAMEPLAY_FRAME(SubgroupCheckBox), OPT_GAMEPLAY_FRAME(SubgroupLabel),
-        OPT_GAMEPLAY_FRAME(FormationToggleCheckBox), OPT_GAMEPLAY_FRAME(FormationToggleLabel),
-        OPT_GAMEPLAY_FRAME(HealthBarsCheckBox), OPT_GAMEPLAY_FRAME(HealthBarsLabel),
-        OPT_GAMEPLAY_FRAME(CustomKeysLabel), OPT_GAMEPLAY_FRAME(CustomKeysValue),
-        OPT_GAMEPLAY_FRAME(DifficultyLabel), OPT_GAMEPLAY_FRAME(DifficultyValue),
-        OPT_GAMEPLAY_FRAME(EscOptionsShadowsMenu),
-    };
+    T_ASSERT(opt_gameplay_load(o));
 
     UI_ConfigureGameMenuGameplay(o);
     UI_SetGameMenuOptionsPage(o, MENU_OPTIONS_GAMEPLAY);

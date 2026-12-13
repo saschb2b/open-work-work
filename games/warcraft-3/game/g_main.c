@@ -1847,7 +1847,6 @@ void G_GameResultDebug(cstring_t format, ...) {
 #endif
 }
 
-static bool G_IsCampaignMapPath(cstring_t path);
 #define CUSTOM_CAMPAIGN_MISSIONS "menu_single_player_custom_campaign_missions" /* menu_main.c reopens the campaign */
 static bool G_IsCustomCampaignMap(cstring_t path) {
     PATHSTR campaign;
@@ -1888,7 +1887,7 @@ void G_RequestEndGame(bool do_score_screen) {
     else gi.RequestSession(SESSION_MENU, "menu_main");
 }
 
-static bool G_IsCampaignMapPath(cstring_t path) {
+bool G_IsCampaignMapPath(cstring_t path) {
     if (!path) return false;
     if (G_IsCustomCampaignMap(path)) return true; /* a custom campaign's map returns to that campaign's missions */
     /* Campaign prefixes identify single-player maps that should return to the campaign selector. */
