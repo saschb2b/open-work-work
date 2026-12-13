@@ -1,5 +1,5 @@
 //===========================================================================
-// PROBE (issue #899): which Player(n), 0-27, a classic map (w3i version 25, 12 player slots) has in 1.29.2, and
+// PROBE (issue #899): which Player(n), 0-27, a map has in 1.29.2 (it depends on the w3i's editor version), and
 // whether CreateUnit makes a Footman for it. Per number one line
 // "PR n=<n> null=<0|1> id=<GetPlayerId> unit=<0|1> owner=<owner's id> ctl=<controller> slot=<slot state>
 // color=<color> ally0=<IsPlayerAlly(Player(0), p)> same=<number of the lowest n whose Player(n) is this one>", then

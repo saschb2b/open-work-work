@@ -10,7 +10,7 @@
  */
 #include "g_local.h"
 
-#define ORDER_ID_CREEP_MADE 851974 // order id; nameless in 1.29.2's order table, issued by a creep after "stop" as it is made (#982)
+#define ORDER_ID_GUARD_MADE 851974 // order id; nameless in 1.29.2's order table, issued after "stop" by a new creep (#982) or computer's unit (#1008)
 
 cstring_t attack_type[] = {
     "none",
@@ -627,8 +627,14 @@ void SP_SpawnUnit(edict_t *self) {
     /* Fix (#982): a creep that guards its camp is made issuing "stop" and then the nameless order 851974, after its
      * autocast's on order, and carries neither out. 1.29.2's Neutral Hostile Ogre and Shadow Priest did inside
      * CreateUnit and had no current order after; a player's Footman and a Neutral Passive Sheep issued nothing. */
-    FOR_LOOP(i, self->orders && self->orders->creep_guard_enabled ? 2 : 0) {
-        uint32_t const order_id = i ? ORDER_ID_CREEP_MADE : G_OrderId("stop");
+    if (self->orders && self->orders->creep_guard_enabled) G_PublishGuardOrders(self);
+}
+
+/* "stop" and then the nameless order 851974, each ended at once: what 1.29.2's units issue as they take a guard
+ * position, a creep as it is made (#982) and a computer player's unit or building as it comes into play (#1008). */
+void G_PublishGuardOrders(edict_t *self) {
+    FOR_LOOP(i, 2) {
+        uint32_t const order_id = i ? ORDER_ID_GUARD_MADE : G_OrderId("stop");
         G_PublishIssuedImmediateOrder(self, order_id, self->s.player, i ? "" : "stop");
         G_EndCurrentOrder(self);
     }

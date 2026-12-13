@@ -200,9 +200,10 @@ Key points:
 
 ## Build and Linking
 
-[ci.yml](.github/workflows/ci.yml) runs on every push to `main` or `dev` and on every pull request. Its jobs are `scripts`
-(shellcheck and actionlint), `lint` (`make lint`), `test` (a `WERROR=1` build and `make test` on ubuntu-24.04) and `windows`
-(an MSYS2 release build, then `make test-windows`, the suites listed in [Windows build](docs/windows-build.md#tests-on-windows)). The Linux CI jobs and the Linux job in [release.yml](.github/workflows/release.yml) install exactly the
+[ci.yml](.github/workflows/ci.yml) runs script, lint and docs checks on PRs. Code PRs and integrated `dev`
+builds run `make test` on Linux with `WERROR=1`. Build and platform PRs, nightly runs and manual runs add
+WebAssembly and Linux, Windows and macOS release builds. See [CI checks](docs/checks.md#ci-is-the-gate).
+The Linux CI jobs and the Linux job in [release.yml](.github/workflows/release.yml) install exactly the
 Ubuntu 24.04 packages listed in `tools/ci/apt-packages.txt` with `--no-install-recommends`. Keep Linux build dependencies in that
 file rather than installing them in individual jobs or relying on software preinstalled on the GitHub-hosted runner.
 `tools/ci/Dockerfile` bakes the same list into a local image (`docker build -f tools/ci/Dockerfile -t open-work-work-ci .`), so a
