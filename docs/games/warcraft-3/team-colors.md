@@ -141,7 +141,9 @@ palette (`re.TeamColor`, `R_TeamColor` in `games/warcraft-3/renderer/r_game.c`):
   (`client/cl_layout.c`) swaps in the palette's colour and keeps the frame's alpha. Leaderboard rows
   (`hud_leaderboard.c`) and the Team Resources multiboard's names (`hud_multiboard.c`, the cell's
   `value_team_color`) use it. This needed protocol 42.
-- **Minimap Ally Color Mode**: the ally teal and enemy red markers are palette entries 2 and 0.
+- **Minimap Ally Color Mode**: with Reforged the ally teal and enemy red markers are its entries 2 and 0; with
+  Classic they are 1.29.2's own minimap colours, `UI\MiscData.txt` `FogColorAlly` and `FogColorEnemy`
+  ([ordinary contact colours](minimap-markers.md#ordinary-contact-colours)), which are not player colours.
 - **The gamepad's radial menu** and **the editor's Scenario player boxes** (`Ed_SCColor`) ask `re.TeamColor` directly.
 
 The setting does not change what comes from the game data: unit and building `TeamColor`/`TeamGlow` textures,
