@@ -140,4 +140,7 @@ class SiteTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    # Pages and the docs CI job both invoke this file directly.
+    from test_site_release import ReleaseParityTest
+
     unittest.main()
