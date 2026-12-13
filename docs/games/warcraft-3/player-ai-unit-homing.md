@@ -77,7 +77,8 @@ Removing the guard at 0.25 s skipped the first stop. Removing the mine instead l
 `stop` and 851974. All three controls gave the same orders with `MeleeStartingAI` disabled (#1170).
 
 `G_BotRecycleGoldWorker` asks the town for its mine and orders the worker directly. It does not change
-the script's harvester reservations or add the worker to the combat gathering list. The runtime list of
+the script's harvester reservations or add the worker to the combat gathering list. It drops the worker from
+`bot->gatherers`, so the next harvest pass assigns it again ([gathering](player-ai-gathering.md)). The runtime list of
 removed guards checks the edict's spawn time. Bot shutdown and a successful load clear the list, since
 loading can restore the same edict address and spawn time. `t_ai_worker_recycle.c` exercises both resets.
 
