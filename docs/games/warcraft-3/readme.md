@@ -204,6 +204,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Cinematics](cinematics.md)
 - [Time Of Day](time-of-day.md)
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
+- [JASS Timers](jass-timers.md)
 - [Leaderboards And Counted Objective HUDs](leaderboards.md)
 - [Hero Revival](hero-revival.md)
 - [Hero Tokens](hero-tokens.md)

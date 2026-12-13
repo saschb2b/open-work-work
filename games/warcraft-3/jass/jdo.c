@@ -1490,11 +1490,13 @@ bool jass_calltriggerevent_now(jass_t *j, trigger_t *trigger, gameEvent_t const 
     return jass_calltriggerevent_ex(j, trigger, event, true);
 }
 
+/* A timer's expiry triggers run their actions now, at the expiry's own moment in the frame (G_RunTimers): 1.29.2's
+ * expiries each saw their own game time (issue #811); queued, they all ran at the frame's end. */
 bool jass_calltriggerwithtimer(jass_t *j, trigger_t *trigger, handle_t timer) {
     bool queued;
     jassTriggerContextParams_t params = { .trigger = trigger, .timer = timer, .timer_pending = true };
     currenttimer = timer;
-    queued = jass_calltriggercontext(j, &params);
+    queued = jass_calltriggercontext_ex(j, &params, true);
     currenttimer = NULL;
     return queued;
 }
