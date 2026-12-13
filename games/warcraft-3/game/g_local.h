@@ -3284,6 +3284,7 @@ struct level_locals {
         char name[MAX_PATHLEN], description[MAX_TRIGSTR_LENGTH];
         uint32_t teams, players, game_types, game_type, map_flags;
         uint32_t placement, speed, difficulty, default_difficulty, resource_density, creature_density;
+        bool campaign_session; /* keeps the Gameplay difficulty row across mission changes and saves */
         uint32_t forced_start_locations;
         startLocationPriorities_t start_prio[MAX_PLAYERS], enemy_start_prio[MAX_PLAYERS];
     } setup;
@@ -3386,7 +3387,7 @@ bool G_RemovePlayerWithResult(uint32_t player_num, uint32_t game_result);
 bool G_GameResultDebugEnabled(void);
 void G_GameResultDebug(cstring_t format, ...);
 bool G_IsSinglePlayer(void);
-bool G_IsCampaignMapPath(cstring_t path); /* a stock or custom campaign's mission: the difficulty row, EndGame's menu */
+bool G_IsCampaignMapPath(cstring_t path); /* a stock or custom campaign's mission for EndGame's menu */
 void G_RequestEndGame(bool do_score_screen);
 void G_FlushScoreTransition(void);
 void G_FlushPausedScoreTransition(void);
@@ -3423,6 +3424,7 @@ void G_RequestRestartGame(bool do_score_screen);
 /* A one-shot map replacement carries difficulty only for a scripted level
  * transition or restart. Fresh menu launches use their profile preference. */
 bool G_HasPendingDifficultyTransition(void);
+void G_InitMapDifficulty(cstring_t map);
 bool G_TakeDifficultyTransition(cstring_t map, uint32_t *current, uint32_t *original_default);
 void G_RequestLoadGameMenu(void);
 void G_RequestLoadGameNamed(cstring_t name);

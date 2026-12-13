@@ -356,10 +356,11 @@ void G_FlushScoreTransition(void) {
 
 
 /* SV_Map keeps game.dll alive across ordinary map replacements, while
- * G_SpawnEntities clears the old level. Capture only the two difficulty
- * scalars; never retain pointers into a destroyed level or JASS VM. */
+ * G_SpawnEntities clears the old level. Capture the difficulty and campaign
+ * session without retaining pointers into a destroyed level or JASS VM. */
 typedef struct {
     bool pending;
+    bool campaign_session;
     char target[MAX_PATHLEN];
     uint32_t current;
     uint32_t original_default;
@@ -391,6 +392,7 @@ static bool G_StageDifficultyTransition(cstring_t map) {
     strlcpy(difficulty_transition.target, resolved, sizeof(difficulty_transition.target));
     difficulty_transition.current = current;
     difficulty_transition.original_default = original_default;
+    difficulty_transition.campaign_session = level.setup.campaign_session;
     difficulty_transition.pending = true;
     return true;
 }
@@ -420,6 +422,7 @@ bool G_TakeDifficultyTransition(cstring_t map, uint32_t *current, uint32_t *orig
         return false;
     *current = staged.current;
     *original_default = staged.original_default;
+    level.setup.campaign_session = staged.campaign_session;
     return true;
 }
 
@@ -1891,6 +1894,14 @@ void G_GameResultDebug(cstring_t format, ...) {
 static bool G_IsCustomCampaignMap(cstring_t path) {
     PATHSTR campaign;
     return W3N_CampaignOfMap(path, campaign, sizeof(campaign));
+}
+
+void G_InitMapDifficulty(cstring_t map) {
+    if (G_TakeDifficultyTransition(map, &level.setup.difficulty, &level.setup.default_difficulty)) return;
+    level.setup.difficulty = level.setup.default_difficulty = G_StartDifficulty(map);
+    /* Direct stock maps keep their script difficulty but have no campaign row (#1014). Keep W3N behaviour. */
+    level.setup.campaign_session = G_IsCustomCampaignMap(map) ||
+        (WC3_IsCampaignMap(map) && atoi(gi.CvarString(WC3_CAMPAIGN_LAUNCH_CVAR, "0")) != 0);
 }
 
 /* SetCampaignMenuRace is the legacy map-selected destination after a campaign

@@ -73,6 +73,10 @@ Version 208 (browser 68) adds `unitState_t.unpaused`: the `level.time` a script'
 0 never. A creep's or a computer's idle Holy Light comes on a 3 s beat counted from the unit's creation or from that
 release ([ai-spell-casting](ai-spell-casting.md#when-a-unit-gets-its-turn)), so a loaded game keeps it.
 
+Version 210 (browser 70) saves `setup.campaign_session` with the current and default difficulty. The same mission
+can start directly or through Campaign. Its path alone cannot restore the [Gameplay options](../../gameplay-and-sound-options.md#in-game-options)
+Difficulty row after a load.
+
 Version 209 (browser 69) changes it back for a map saved before 1.29's World Editor (w3i editor version below 6060):
 its script has its neutrals at 12-15 again, as 1.29.2 numbers them ([player slots](reforged-maps.md#player-slots)).
 Nothing in the layout moved.
