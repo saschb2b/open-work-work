@@ -2,9 +2,9 @@
 #include "jass/jass.h"
 
 /* A countdown never starts or reloads below this, so a callback that restarts its timer at 0 s cannot stall the
- * frame. 1.29.2 floors a period at 0.1 ms (a 0.0 s and a 0.00005 s periodic timer both expired 10002 times a second,
- * measured for issue #811); the countdown here counts whole milliseconds. */
-#define TIMER_MIN_PERIOD 1 // ms; the smallest countdown step; TODO: 0.1 ms, as 1.29.2, needs a finer countdown unit (#879)
+ * frame. 1.29.2 floors a period at 0.1 ms: a 0.0 s and a 0.00005 s periodic timer both expired 10002 times a second,
+ * as a 0.0001 s one did (measured for issue #811). Counting whole milliseconds fired them 1000 times (#879). */
+#define TIMER_MIN_PERIOD 1 // ticks; one TIMER_TICKS_PER_MS tick, 0.1 ms, the smallest period 1.29.2 runs
 
 static uint32_t TimerDialogPlayerMask(void) {
     uint32_t mask = 0;
@@ -16,8 +16,8 @@ static uint32_t TimerDialogPlayerMask(void) {
 }
 
 static uint32_t TimerDialogDisplaySeconds(gtimer_t const *timer) {
-    uint32_t millis = G_TimerRemaining(timer);
-    return millis / 1000u + (millis % 1000u != 0);
+    uint64_t const ticks = G_TimerRemaining(timer), second = 1000u * TIMER_TICKS_PER_MS;
+    return (uint32_t)(ticks / second + (ticks % second != 0));
 }
 
 /* Players who see a dialog whose whole second changed since it was last shown. Every displayed dialog is drawn in one
@@ -68,9 +68,9 @@ timerdialog_t *G_AllocTimerDialog(gtimer_t *timer) {
         dialog->inuse = true;
         dialog->serial = ++level.board_serial;
         dialog->timer = timer;
-        WC3_TIMERDIALOG_LOG("create dialog=%ld timer=%p running=%d remaining=%u\n",
+        WC3_TIMERDIALOG_LOG("create dialog=%ld timer=%p running=%d remaining=%llu\n",
                             (long)i, (void *)timer, timer ? timer->running : 0,
-                            (unsigned)G_TimerRemaining(timer));
+                            (unsigned long long)G_TimerRemaining(timer));
         return dialog;
     }
     return NULL;
@@ -100,11 +100,11 @@ void G_SetTimerDialogVisible(timerdialog_t *dialog, player_t *player, bool visib
     level.timer_dialog_dirty_clients |= mask;
     G_TimerDialogsHidden(old_mask & ~dialog->visible_clients);
     G_TimerDialogsShown(dialog->visible_clients & ~old_mask);
-    WC3_TIMERDIALOG_LOG("display dialog=%ld player=%d visible=%d clients=0x%08x->0x%08x timer_running=%d remaining=%u\n",
+    WC3_TIMERDIALOG_LOG("display dialog=%ld player=%d visible=%d clients=0x%08x->0x%08x timer_running=%d remaining=%llu\n",
                         (long)(dialog - level.timer_dialogs), player ? (int)PLAYER_NUM(player) : -1,
                         visible, (unsigned)old_mask, (unsigned)dialog->visible_clients,
                         dialog->timer ? dialog->timer->running : 0,
-                        (unsigned)G_TimerRemaining(dialog->timer));
+                        (unsigned long long)G_TimerRemaining(dialog->timer));
 }
 
 bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player) {
@@ -131,16 +131,21 @@ void G_FormatTimerDialogValue(gtimer_t const *timer, string_t out, size_t out_si
              (unsigned)(seconds % 60u));
 }
 
-uint32_t G_TimerRemaining(gtimer_t const *timer) { return timer ? timer->remaining : 0; }
+uint64_t G_TimerRemaining(gtimer_t const *timer) { return timer ? timer->remaining : 0; }
 
-void G_TimerStart(gtimer_t *timer, uint32_t timeout, bool periodic, jassFunc_t const *handler) {
+/* A script's seconds as ticks, to the nearest one: 0.0002f is 1.9999999 ticks and must stay 2. */
+uint64_t G_TimerTicks(float seconds) { return (uint64_t)llroundf(MAX(0.0f, seconds) * 1000.0f * TIMER_TICKS_PER_MS); }
+
+float G_TimerSeconds(uint64_t ticks) { return (float)((double)ticks / (1000.0 * TIMER_TICKS_PER_MS)); }
+
+void G_TimerStart(gtimer_t *timer, uint64_t ticks, bool periodic, jassFunc_t const *handler) {
     if (!timer) return;
     timer->generation++;
-    timer->handler = handler; timer->duration = timeout; timer->remaining = MAX(timeout, TIMER_MIN_PERIOD);
+    timer->handler = handler; timer->duration = ticks; timer->remaining = MAX(ticks, TIMER_MIN_PERIOD);
     timer->periodic = periodic; timer->paused = false; timer->running = true;
     FOR_LOOP(i, MAX_TIMERDIALOGS) if (level.timer_dialogs[i].inuse && level.timer_dialogs[i].timer == timer)
-        WC3_TIMERDIALOG_LOG("start dialog=%d duration=%u periodic=%d visible=0x%08x\n",
-                            i, (unsigned)timeout, periodic,
+        WC3_TIMERDIALOG_LOG("start dialog=%d duration=%llu periodic=%d visible=0x%08x\n",
+                            i, (unsigned long long)ticks, periodic,
                             (unsigned)level.timer_dialogs[i].visible_clients);
 }
 
@@ -209,9 +214,9 @@ static void G_TimerExpire(gtimer_t *timer) {
     jass_settimercontext(NULL);
 }
 
-/* The counting timer that expires first within `left` ms, the lowest slot on a tie (1.29.2 fires the timer started
+/* The counting timer that expires first within `left` ticks, the lowest slot on a tie (1.29.2 fires the timer started
  * first), or NULL. */
-static gtimer_t *G_NextTimer(uint32_t left) {
+static gtimer_t *G_NextTimer(uint64_t left) {
     gtimer_t *next = NULL;
     FOR_LOOP(i, level.num_timers) {
         gtimer_t *timer = &level.timers[i];
@@ -221,11 +226,11 @@ static gtimer_t *G_NextTimer(uint32_t left) {
     return next;
 }
 
-/* Count every running timer down by `ms`. */
-static void G_AdvanceTimers(uint32_t ms) {
+/* Count every running timer down by `ticks`. */
+static void G_AdvanceTimers(uint64_t ticks) {
     FOR_LOOP(i, level.num_timers) {
         gtimer_t *timer = &level.timers[i];
-        if (timer->running && !timer->paused) timer->remaining = timer->remaining > ms ? timer->remaining - ms : 0;
+        if (timer->running && !timer->paused) timer->remaining = timer->remaining > ticks ? timer->remaining - ticks : 0;
     }
 }
 
@@ -236,10 +241,10 @@ static void G_AdvanceTimers(uint32_t ms) {
  * starts, pauses or resumes counts from that moment. Countdown rather than a level.time deadline: a save carries no
  * clock-absolute state, so a loaded timer resumes with exactly the time it had left. */
 void G_RunTimers(void) {
-    uint32_t left = FRAMETIME;
+    uint64_t left = (uint64_t)FRAMETIME * TIMER_TICKS_PER_MS;
     gtimer_t *timer;
     while ((timer = G_NextTimer(left))) {
-        uint32_t const at = timer->remaining;
+        uint64_t const at = timer->remaining;
         G_AdvanceTimers(at);
         left -= at;
         G_TimerExpire(timer);

@@ -446,6 +446,8 @@ static void test_render_frame(viewDef_t const *view) {
     captured_glue_view = *view;
     captured_glue_views++;
 }
+/* The last scene the menu drew through the suite's renderer (test_menu_custom_campaign_fog.c reads its fog). */
+viewDef_t const *test_glue_view(void) { return &captured_glue_view; }
 /* The suite's renderer: records what the menu loads and draws (test_menu_custom_campaign_screen.c uses it too). */
 refExport_t *test_get_renderer(void) {
     static refExport_t renderer = {

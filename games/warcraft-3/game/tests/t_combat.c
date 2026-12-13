@@ -4246,9 +4246,10 @@ TEST(wc3_combat, blight_growth_uses_authored_expansion_and_availability) {
     T_FEQ(G_GetBlightGrowth(unit)->radius, 73.0f, 0.001f);
     T_ASSERT(G_IsPointBlighted(&first_ring)); T_ASSERT(!G_IsPointBlighted(&second_ring));
 
+    /* 146 is still one corner, round(146 / 128); 219 takes two round it (#932). */
     level.time = 200; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(unit)->radius, 146.0f, 0.001f);
-    T_ASSERT(G_IsPointBlighted(&second_ring));
+    T_ASSERT(!G_IsPointBlighted(&second_ring));
 
     G_SetPlayerAbilityAvailable(&game.clients[0], code, false);
     level.time = 400; G_RunEntities();
@@ -4256,6 +4257,7 @@ TEST(wc3_combat, blight_growth_uses_authored_expansion_and_availability) {
     G_SetPlayerAbilityAvailable(&game.clients[0], code, true);
     G_RunEntities();
     T_FEQ(G_GetBlightGrowth(unit)->radius, 219.0f, 0.001f);
+    T_ASSERT(G_IsPointBlighted(&second_ring));
 
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }

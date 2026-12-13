@@ -69,9 +69,14 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 205 (browser 65) changes what a classic map's saved JASS values mean: its script now numbers players as 1.29
+Version 206 (browser 66) changes what a classic map's saved JASS values mean: its script now numbers players as 1.29
 does, the neutrals at 24-27 rather than 12-15 ([player slots](reforged-maps.md#player-slots)), so a player id an
 older save holds in a global would name another player. Nothing in the layout moved.
+
+Version 205 (browser 65) counts a JASS timer's `duration` and `remaining` (`gtimer_s`) in tenths of a millisecond,
+64 bits wide, where they were 32-bit milliseconds. 1.29.2 runs a periodic timer as often as every 0.1 ms
+([the period floor](jass-timers.md#measured-in-1292)), so a loaded timer keeps the tenth it had left; 32 bits of
+tenths would hold only 119 hours.
 
 Version 204 (browser 64) adds `event_t.since`: the event queue's `write` ordinal when a trigger event was
 registered. An event queued before it never reaches that registration

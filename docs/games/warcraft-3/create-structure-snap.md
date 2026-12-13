@@ -46,13 +46,15 @@ structure spawns, so its own footprint is not baked under the search. The ring w
 
 The four "zero" rows that differ are Ziggurats. In 1.29.2 they went to Blight that the grid scene's Ziggurats had left
 about 1000 away, although each was removed the moment it was created. Open Work Work lays that first step of Blight
-too ([#768](https://github.com/saschb2b/open-work-work/issues/768)), but reads one blighted corner over one tile where
-1.29.2 reads the four tiles round it, so a Ziggurat does not fit on it and keeps its snapped centre
-([#932](https://github.com/saschb2b/open-work-work/issues/932)).
+too ([#768](https://github.com/saschb2b/open-work-work/issues/768)) and reads it over the four tiles round its corner,
+so a Ziggurat fits on it ([#932](https://github.com/saschb2b/open-work-work/issues/932); the test's
+`a_blight_structure_goes_to_blight` is that row). But the grid scene's Lumber Mills, made on the same spots, take
+their first Blight Dispel step when they are made and clear it, where 1.29.2 keeps it
+([#984](https://github.com/saschb2b/open-work-work/issues/984)).
 
 ## Not matched yet
 
-- **The Blight one corner covers** ([#932](https://github.com/saschb2b/open-work-work/issues/932)), above.
+- **Blight Dispel at creation** ([#984](https://github.com/saschb2b/open-work-work/issues/984)), above.
 - **Not measured:** a structure that fits nowhere (kept at its snapped centre, as a unit is), Naga structures in
   shallow water (the player's build check exempts them; this one does not), and a structure on a build-on target (a
   Haunted Gold Mine without a mine stands where it snapped in both games).

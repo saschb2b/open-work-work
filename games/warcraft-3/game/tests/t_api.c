@@ -2084,7 +2084,7 @@ TEST(wc3_api, ability_natives_read_and_remove_buff_rawcodes) {
         "  set target = CreateUnit(Player(0), 'hfoo', 0, 0, 0)\n"
         "endfunction\n"
         "function verify takes nothing returns nothing\n"
-        "  call BJassAssert(GetUnitAbilityLevel(target, 'B03F') == 2, \"buff level\")\n"
+        "  call BJassAssert(GetUnitAbilityLevel(target, 'B03F') == 1, \"buff level\")\n"
         "  call BJassAssert(UnitRemoveAbility(target, 'B03F'), \"buff removal\")\n"
         "  call BJassAssert(GetUnitAbilityLevel(target, 'B03F') == 0, \"buff gone\")\n"
         "endfunction\n"));

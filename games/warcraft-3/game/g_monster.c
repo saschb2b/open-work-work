@@ -495,9 +495,9 @@ void SP_SpawnUnit(edict_t *self) {
     }
     self->svflags |= SVF_MONSTER;
     G_CreepGuardInit(self);
-    /* Buildings use a single immobility contract so smart orders, combat, and
-     * future movement paths cannot rotate or translate them independently. */
-    if (self->runtime.flags & UNIT_BALANCE_BUILDING) self->aiflags |= AI_IMMOBILE;
+    /* Clearing umvt leaves the unit's speed intact. Apply the same movement lock as buildings without
+     * giving a ward or other stationary unit a building's collision domain. */
+    if ((self->runtime.flags & UNIT_BALANCE_BUILDING) || M_UnitMoveDisabled(self)) self->aiflags |= AI_IMMOBILE;
     /* Cache the air/ground collision layer once. Flyers ('movetp' == "fly")
      * never collide with ground units and vice-versa. */
     {

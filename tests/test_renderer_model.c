@@ -1497,7 +1497,7 @@ TEST(renderer_model, mdx_ui_particles_preserve_pivot_sizes_and_both_quads) {
     mdxParticleEmitter_t emitter = { .node.node_id = 0, .LifeSpan = 1, .EmissionRate = 50,
         .Speed = 0.02f, .FrameFlags = 2, .TailLength = 0.3f, .Time = 0.5f,
         .Alpha = {255, 255, 0}, .ParticleScaling = {0.01f, 0.004f, 0.002f},
-        .SegmentColor = {1,1,1, 1,1,0, 0,0,0}, .Rows = 1, .Columns = 1, .FilterMode = 1 };
+        .SegmentColor = {1,1,1, 1,1,0, 0,0,0}, .Rows = 1, .Columns = 1, .FilterMode = 1, .PriorityPlane = -100 };
     vec3_t pivot = {0.005f, 0.02f, 0.018f};
     mdxModel_t model = { .emitters = &emitter, .pivots = &pivot, .num_pivots = 1 };
     renderEntity_t entity = { .frame = 833, .oldframe = 833 };
@@ -1511,6 +1511,7 @@ TEST(renderer_model, mdx_ui_particles_preserve_pivot_sizes_and_both_quads) {
     T_FEQ(emitted[0].org.y, pivot.y, 0.00001f);
     T_FEQ(emitted[0].size[0] * emitted[0].size_value_scale, 0.01f, 0.0001f);
     T_FEQ(emitted[1].tail.z, 0.006f, 0.00001f);
+    T_EQ(emitted[0].priority, -100); T_EQ(emitted[1].priority, -100); /* head and tail draw under plane 0 (#940) */
     tr.viewDef = saved;
 }
 

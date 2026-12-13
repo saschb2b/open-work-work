@@ -1543,6 +1543,12 @@ bool CL_WindowMouseEvent(menuMouseEvent_t event, int x, int y, int32_t param) {
     return CL_WindowMouseEventWithMods(event, x, y, param, 0);
 }
 
+/* The server command Escape sends for a window the game takes back itself (UI_WINDOW_ESCAPE_BACK). */
+static bool CL_WindowEscapeCommand(clientWindow_t const *window, char *out, size_t size) {
+    return (window->flags & UI_WINDOW_ESCAPE_BACK) &&
+           snprintf(out, size, "%s %u", UI_WINDOW_ESCAPE_COMMAND, (unsigned)window->id) < (int)size;
+}
+
 bool CL_WindowKeyEvent(int key, uint32_t mods) {
     clientWindow_t *window = CL_WindowModal();
     int upper = toupper(key);
@@ -1584,11 +1590,15 @@ bool CL_WindowKeyEvent(int key, uint32_t mods) {
     /* Quake II pops the active menu on Escape. Dismiss locally first, then
      * release only the server-side pause owner associated with this window. */
     if (key == K_ESCAPE) {
+        char command[64];
         if (window->flags & UI_WINDOW_NO_ESCAPE)
             return (window->flags & UI_WINDOW_MODAL) != 0;
         /* Dismissing an options page is a Cancel: live edits must not survive as a silent Accept. */
         if (CL_WindowOwnsCvarTransaction(window)) CL_WindowFinishCvarTransaction(true);
-        CL_WindowClose(window->id);
+        /* A page the game takes back itself stays until the game writes where it goes (#966); closing it here sent
+         * 1.29.2's Game Menu pages out of the menu instead of back to its main panel. */
+        if (CL_WindowEscapeCommand(window, command, sizeof(command))) Cmd_ForwardToServer(command);
+        else CL_WindowClose(window->id);
         return true;
     }
     root = CL_WindowRoot(window);
@@ -1752,5 +1762,25 @@ TEST(client_windows, blackout_survives_late_refresh_but_not_new_window) {
     T_ASSERT(!CL_WindowRetainsBlackout(NULL, &same_id));
     old.blackout = false;
     T_ASSERT(!CL_WindowRetainsBlackout(&old, &same_id));
+}
+
+/* Escape on a UI_WINDOW_ESCAPE_BACK window keeps it open and asks the game to go back, as 1.29.2's Game Menu pages go
+ * back to the main panel (#966); without the flag Escape closes the window as before. */
+TEST(client_windows, escape_back_asks_the_game_and_keeps_the_window) {
+    clientWindow_t *old_first = cl_windows.first, *old_last = cl_windows.last, *old_focus = cl_windows.focus;
+    clientWindow_t *page = MemAlloc(sizeof(*page));
+    char command[64];
+
+    *page = (clientWindow_t){ .id = 7u, .flags = UI_WINDOW_MODAL | UI_WINDOW_ESCAPE_BACK };
+    cl_windows.first = cl_windows.last = cl_windows.focus = page;
+    T_ASSERT(CL_WindowEscapeCommand(page, command, sizeof(command)));
+    T_STREQ(command, UI_WINDOW_ESCAPE_COMMAND " 7");
+    T_ASSERT(CL_WindowKeyEvent(K_ESCAPE, 0));
+    T_ASSERT(CL_WindowById(7u) == page);
+    page->flags = UI_WINDOW_MODAL;
+    T_ASSERT(!CL_WindowEscapeCommand(page, command, sizeof(command)));
+    T_ASSERT(CL_WindowKeyEvent(K_ESCAPE, 0));
+    T_ASSERT(!CL_WindowById(7u));
+    cl_windows.first = old_first, cl_windows.last = old_last, cl_windows.focus = old_focus;
 }
 #endif

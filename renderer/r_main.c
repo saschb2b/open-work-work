@@ -1156,12 +1156,14 @@ void R_RenderView(void) {
     R_DrawEntities();
     tr.render_phase = RENDER_PHASE_ALPHA;
     R_ProfileStage(RP_ALPHA);
+    bool const particles = !(tr.viewDef.rdflags & RDF_NOPARTICLES);
+    if (particles) R_OpenParticlePass(); /* the alpha pass may draw the particles behind its blended layers */
     R_DrawAlphaSurfaces();
     /* Water and walkable destructable surfaces must not cover rings drawn at
      * their support height. Flush those selection/hover/indicator overlays
      * after the terrain alpha pass. */
     R_DrawSupportedEntityOverlays();
-    if (!(tr.viewDef.rdflags & RDF_NOPARTICLES)) {
+    if (particles) {
         R_ProfileStage(RP_PARTICLES);
         R_DrawParticles();
     }
