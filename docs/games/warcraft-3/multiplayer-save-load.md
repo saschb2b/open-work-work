@@ -24,10 +24,18 @@ Measured 2026-12-13 with two 1.29.2 instances under Wine (host "ahosty", guest "
 | On the LAN list | "Local Game (ahosty) (1/2)", no tag |
 | Start with a saved player missing | allowed: the countdown runs, the save loads, the missing player "has left the game." (the host won the melee at once) |
 
-Not measured: a guest joining a loaded game's lobby. Under Wine the guest joined and left at once every time ("aguesty
-has joined the game. / aguesty has left the game." in the host's lobby), also with the host's save file copied over its
-own. Whether the guest's own copy matters, how a row is matched to a player (by name?) and whether pause timeouts
-survive a load are open.
+After a load (measured 2026-12-13 with `tools/oww.py retail --lan`, #884; the host paused once and then saved, then
+loaded that save and started without the guest):
+
+| What | 1.29.2 |
+|---|---|
+| Pause timeouts | counted afresh: the host's first pause after the load showed "<2 timeouts remaining>" again, as its first pause before the save had |
+| Save Game | enabled again for the host, who had saved once before the load |
+
+Not measured: a guest joining a loaded game's lobby. Under Wine the guest starts into the lobby and leaves at once
+every time ("aguest has joined the game. / aguest has left the game." in the host's lobby): with its own copy of the
+save (written when the host saved, 2.4 KB bigger than the host's), with the host's copy over it, and with the same
+player name as its saved row. How 1.29.2 matches a joining player to a saved row is therefore still open.
 
 ## What Open Work Work does
 
@@ -43,7 +51,7 @@ survive a load are open.
 | Once written, the host's save goes to every other connected machine, observers' too, and a guest's to that guest's machine, then leaves the host's folder | `G_MultiplayerSaveWritten` (`g_mp_save.c`, from `G_NotifySaveCommitted`), `gi.SendStorage`, `gi.EditStorage` |
 
 `level.mp_save` lives in `level_locals_t` and is not saved: each map starts with nobody having saved, and a loaded game
-lets every player save again (1.29.2 not measured). A quick save (`menu_save_quick`) works in single player only.
+lets every player save again, as 1.29.2's does. A quick save (`menu_save_quick`) works in single player only.
 
 ### Copies on the other machines
 
@@ -116,11 +124,11 @@ Not done, or not measurable in 1.29.2 under Wine:
   left a loaded game's lobby at once every time. Here a guest takes the first Open row, which may be another saved
   player's.
 - The guest's copy of the save plays no part here: the host's server loads its own.
-- Whether a loaded game lets each player save again, and whether pause time limits carry over, were not measured;
-  here both start afresh (`level.mp_save` and the pause state are not saved).
+- A loaded game lets each player save again and counts pause timeouts afresh, as 1.29.2 does (measured above):
+  `level.mp_save` and the pause state are not saved.
 
 ## How to measure it again
 
-Two retail instances on one machine, each with its own Wine prefix, network namespace and Xvfb display (the method in
-[lobby picks](../../architecture/lobby-picks.md#what-retail-does)): both enter Local Area Network, the host creates a
+`tools/oww.py retail --lan --fullscreen --driver CMD` runs the two instances, each with its own Wine prefix, network
+namespace and Xvfb ([measuring retail](../../retail-measurement.md)): both enter Local Area Network, the host creates a
 game, the guest joins, the host starts. In game: Menu (F10), then Save Game, a name, Save. After the game: the LAN screen's Load Game.
