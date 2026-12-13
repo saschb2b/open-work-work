@@ -61,6 +61,7 @@ nav:
         - Click And Box Selection Rules: games/warcraft-3/selection-rules.md
         - Pathfinding And Harvest Reachability: games/warcraft-3/pathfinding.md
         - Long Spawn Games: games/warcraft-3/long-spawn-games.md
+        - Server Tick Budget: games/warcraft-3/server-tick.md
         - Inventory And World Items: games/warcraft-3/inventory-and-items.md
         - Using An Item From A Script: games/warcraft-3/script-item-use.md
         - Random Item Natives: games/warcraft-3/random-item-natives.md

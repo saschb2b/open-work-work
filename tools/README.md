@@ -33,6 +33,10 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `shot [menu|menu_<scene>|Maps/...]`: a frame with your own data (`.wc3data` or `WC3DATA`); `--home DIR` runs it
     with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
     (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
+  - `tick Maps/... [--ticks N] [--runs N] [--budget-ms MS]`: the server tick of one map, tick by tick, in the release
+    build with `-com_fast_forward`: mean, p50, p95, p99 and max of the tick and of each part (JASS, entities,
+    pathing, fog, snapshots, ...), a CSV in `build/logs/`, exit 1 over the budget (`oww_tick.py`,
+    [server tick](../docs/games/warcraft-3/server-tick.md)). `tests/test_oww_tick.py`.
   - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data, with the data's
     archives so `war3map.wtg` and `war3map.wct` decode; its last line counts the maps whose triggers came back byte
     for byte and their variables, triggers, functions and parameters (`build/logs/roundtrip-triggers.log`).

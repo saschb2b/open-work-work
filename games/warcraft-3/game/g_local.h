@@ -5361,7 +5361,7 @@ void G_PoolsDescribe(string_t out, size_t out_size);
 
 /* Game-frame sections timed by wc3_frame_profile (g_perf.c), in G_RunFrame order. */
 typedef enum {
-    G_PERF_SCRIPTS, G_PERF_CLIENTS, G_PERF_ENTITIES, G_PERF_PATH, G_PERF_UI, G_PERF_COLLIDE, G_PERF_FREES,
+    G_PERF_SCRIPTS, G_PERF_AI, G_PERF_CLIENTS, G_PERF_ENTITIES, G_PERF_PATH, G_PERF_UI, G_PERF_COLLIDE, G_PERF_FREES,
     G_PERF_FOW, G_PERF_SELECT, G_PERF_COUNT
 } gPerfSection_t;
 void G_PerfBeginFrame(void);

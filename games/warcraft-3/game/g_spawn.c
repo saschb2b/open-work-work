@@ -157,6 +157,7 @@ void G_InitJassHost(void) {
         .CoroutineTrace = G_JassCoroutineTrace,
         .FunctionTrace = G_JassFunctionTrace,
         .VariableChanged = G_JassVariableChanged,
+        .Clock = gi.MonotonicMilliseconds, /* wc3_frame_profile's jass column (g_perf.c) */
     ));
 }
 
