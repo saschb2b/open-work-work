@@ -37,6 +37,11 @@ Read a map's sizes with `mpqtool -mpq <map> cat war3map.j` (or `scripts\war3map.
   shown and empty, and refuses (logged) only more than `MAX_MULTIBOARD_CELLS`, the most cells one `MemAlloc(long)`
   block holds where `long` is 32 bits (Windows), about 5.6 million. `G_FreeMultiboard` and
   `G_ClearMultiboardRegistry` (map replacement, shutdown) release it.
+- A cell's value holds 1023 bytes with its colour codes (`MAX_MULTIBOARD_VALUE`); a longer one keeps its first bytes
+  and is logged. Probe `mbv3.w3m` (2026-12-13): 1.29.2 drew a 26-letter gradient (338 bytes) and values of 101 to
+  1015 bytes in full; a probe whose script had 2047- and 4807-byte string literals did not load. Battleships X v2.7
+  colours every letter of its Vote-Board labels (`|c00rrggbbX|r`, 13 bytes a letter), so "Accelerated" is 119 bytes;
+  ours stored 95 and drew "Accelerat". Test: `wc3_multiboard_long_value.*`.
 - An item view stores its row and column; after a shrink it resolves to no cell (`G_MultiboardCell` bounds-checks).
 
 ### HUD budget

@@ -1329,7 +1329,10 @@ typedef struct {
                              // limit until Sheep Tag made a board per rescue
 #define MAX_LEADERBOARD_ITEMS 24 // rows; covers classic player/campaign boards
 #define MAX_MULTIBOARDS 16 // handles; DotA/scoreboard boards stay well under this
-#define MAX_MULTIBOARD_VALUE 96 // chars; scoreboard cell text, not TRIGSTR blobs
+#define MAX_MULTIBOARD_VALUE 1024 // bytes; a cell's text with its colour codes. Was 96: Battleships X's per-letter
+                                  // gradient "Accelerated" (119) drew "Accelerat"; 1.29.2 drew 1015 whole (probe mbv3),
+                                  // and a map with 2047-byte literals did not load there
+#define MAX_TEXTTAG_TEXT 96 // bytes; a texttag's text, the size it shared with multiboard cells until they grew
 #define MAX_MULTIBOARD_ITEMS 256 // views; MultiboardGetItem refcounted cell handles
 #define MAX_TEXTTAGS 100 // handles; retail-ish floating-text pool
 #define MAX_HASHTABLES 256 // handles; DotA uses many tables but not thousands; overflow logs to stderr
@@ -1545,7 +1548,7 @@ struct gtexttag_s {
     float age, lifespan, fadepoint;
     color32_t color;
     edict_t *unit; /* SetTextTagPosUnit anchor; NULL when unset */
-    char text[MAX_MULTIBOARD_VALUE];
+    char text[MAX_TEXTTAG_TEXT];
 };
 
 /* JASS hashtable value discriminator preserving typed handle/scalar semantics. */
