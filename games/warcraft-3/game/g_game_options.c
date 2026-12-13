@@ -102,6 +102,15 @@ static void G_GroupByTeam(uint32_t *order, uint32_t count) {
     memcpy(order, grouped, count * sizeof(*order));
 }
 
+/* A seated player begins at its start location as config() left it, view and camera: DefineStartLocation may have
+ * moved it from the W3I's place, where G_SpawnEntities put the camera (DotA v6.78c moves every one to its taverns). */
+static void G_StartAt(gameClient_t *client, mapInfo_t const *mapinfo, uint32_t loc) {
+    vec2_t const pos = mapinfo->players[loc].startingPosition;
+    client->ps.start_location = (int32_t)loc;
+    client->ps.vieworigin = G_MakeServerOrigin(pos.x, pos.y, 0.0f);
+    client->camera.state.position = pos;
+}
+
 /* 1.29.2 draws a lobby game's start locations: a melee map's players (config(): SetGamePlacement Teams Together)
  * started on random ones in every measured run, whatever its SetPlayerStartLocation said. Teams Together seats each
  * team on locations the map ranks as near (G_PickStartLoc). */
@@ -112,10 +121,12 @@ static void G_PlaceStartLocations(mapInfo_t const *mapinfo) {
     FOR_LOOP(i, MAX_PLAYERS) if (mapinfo->players[i].used && mapinfo->players[i].playerType != kPlayerTypeNeutral)
         free_loc[i] = true, locs = i + 1;
     FOR_LOOP(i, game.max_clients) {
-        gameClient_t const *client = game.clients + i;
+        gameClient_t *client = game.clients + i;
         if (!G_LobbySeated(client)) continue;
         if (G_StartLocFixed(mapinfo, client->ps.number)) {
-            if ((uint32_t)client->ps.start_location < MAX_PLAYERS) free_loc[client->ps.start_location] = false;
+            /* A kept location moves the camera too; it stayed at the W3I's place before. */
+            if ((uint32_t)client->ps.start_location < MAX_PLAYERS)
+                free_loc[client->ps.start_location] = false, G_StartAt(client, mapinfo, (uint32_t)client->ps.start_location);
             placed[i] = true;
             continue;
         }
@@ -140,10 +151,7 @@ static void G_PlaceStartLocations(mapInfo_t const *mapinfo) {
             continue;
         }
         free_loc[loc] = false, placed[order[i]] = true;
-        client->ps.start_location = (int32_t)loc;
-        client->ps.vieworigin = G_MakeServerOrigin(mapinfo->players[loc].startingPosition.x,
-                                                   mapinfo->players[loc].startingPosition.y, 0.0f);
-        client->camera.state.position = mapinfo->players[loc].startingPosition;
+        G_StartAt(client, mapinfo, loc);
     }
 }
 
