@@ -3149,6 +3149,7 @@ typedef struct {
     ARRAY(botHoming_t, removed_guards); /* guard removals on units outside the combat gathering list */
     ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
     ARRAY(botHoming_t, homing); /* units the AI gathers at its home, in the order they came into play */
+    ARRAY(botHoming_t, gatherers); /* workers the AI's own harvest passes sent to work, across ClearHarvestAI */
     botMode_t mode, pending_mode;
     uint32_t flags;
     int32_t replacement_count;
@@ -3581,6 +3582,7 @@ void G_BotReturnGuardPosts(player_t *);
 void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
+bool G_BotGatherer(edict_t *, edict_t *target);
 void G_BotMoveEnded(edict_t *);
 void G_BotReturnToSpawn(bot_t *);
 void G_BotIdleCast(edict_t *);
@@ -3877,6 +3879,13 @@ multiboard_t *G_MultiboardItemBoard(multiboardItem_t const *item);
 texttag_t *G_AllocTextTag(void);
 void G_FreeTextTag(texttag_t *tag);
 void G_TextTagPresentation(texttag_t *tag, bool remove);
+/* One text tag message: id names it on the client (the script's below MAX_TEXTTAGS, the game's own above), players
+ * is the mask of player numbers that see it. */
+void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t players, bool remove);
+/* hud_mine_workers.c: the Gold Mine Workers labels (docs/games/warcraft-3/economy-and-unit-presentation.md). */
+void G_UpdateMineWorkerLabels(void);
+void G_ResendMineWorkerLabels(void);
+void G_SetMineWorkers(edict_t *ent, bool on);
 void G_SetTextTagVisible(texttag_t *tag, player_t *player, bool visible);
 bool G_IsTextTagVisible(texttag_t const *tag, player_t const *player);
 hashtable_t *G_AllocHashtable(void);
@@ -5102,6 +5111,7 @@ float S_GoldMineMiningDuration(edict_t const *);
 uint32_t S_GoldMineCapacity(edict_t const *);
 bool S_GoldMineCanHarvest(edict_t const *);
 bool S_GoldMineWorkerIsInside(edict_t const *);
+edict_t *S_GoldMineOfWorker(edict_t const *);
 bool S_MilitiaTargetOrder(edict_t *, cstring_t, edict_t *);
 void S_CancelMilitiaPairing(edict_t *);
 void S_MilitiaExpire(edict_t *);

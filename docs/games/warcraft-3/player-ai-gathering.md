@@ -62,7 +62,18 @@ or `harvest_start` at a tree, `S_AcolyteHarvestOrder` or `S_CargoOrderBoard` at 
 `harvest_gold_order` at a free Gold Mine. It answers false when no ability of the worker takes the target (an
 Acolyte at a Gold Mine nobody has haunted); the worker stays reserved for that pass and idle.
 
-A unit counts as already at work (`G_BotHarvesting`), and is reserved without a new order, when its move belongs to
+1.29.2 counts only the workers its own passes sent (#1170). `bot->gatherers` remembers them across
+`ClearHarvestAI`, by edict and spawn time; bot shutdown and a load clear it, and `RecycleGuardPosition` drops the
+worker. A worker the map or a recycle ordered to the mine is assigned again at the next pass. Plunder Isle, custom
+script `ClearHarvestAI` + `HarvestWood(0, 20)` every second: the starting Peasants, harvesting gold from their
+creation orders, all went to trees at the first pass, and a recycled woodcutter took the two mine orders, then
+851974 and `smart` on a tree at the next pass. With `HarvestGold(0, 20)` the recycled worker got a third 851974 and
+`harvest`. A Peasant without cargo is ordered through `G_BotGatherer`: 851974, then `smart` on the tree or
+`harvest` on the mine, which map triggers see. Other workers and a worker carrying resources keep the silent start
+below; their published orders were not measured. Native passes run at whole seconds + 0.2 s, retail's at whole
+seconds. `t_ai_recycled_wood.c` covers both resources, a map-ordered worker, shutdown, slot reuse and a load.
+
+A member counts as already at work (`G_BotHarvesting`), and is reserved without a new order, when its move belongs to
 `CAbilityGoldMine` or `CAbilityAcolyteHarvest` (gold), `CAbilityHarvest` or `CAbilityWispHarvest` (lumber), or when
 it is a Wisp inside an overlay mine (`S_CargoTransportForUnit`, looked up only for hidden units) or walking to board
 one (`CAbilityBattlestations` with the mine as `orders->resource_goal`). Giving such a Wisp a new order every pass

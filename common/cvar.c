@@ -755,4 +755,6 @@ static void Cvar_InitOptions(void) {
               "player colour palette of tinted names and markers: 0=classic (1.29.2), 1=reforged; each player's own");
     Cvar_GetD("cl_game_timer",    "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
               "1=the elapsed game time under the day/night clock (Reforged 2.0's timer; /time flips it for a game)");
+    Cvar_GetD("cl_mine_workers",  "0",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "1=the number of your workers on each mine they harvest, over the mine (Reforged 2.0's counter)");
 }
