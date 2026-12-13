@@ -224,11 +224,24 @@ Both text areas inherit `EscMenuTextAreaTemplate`, the only TEXTAREA template th
 `FrameFont` (its `FrameFont` line is commented out in the FDF). The layout's `uiTextArea_t` carries that backdrop
 (`background`, protocol v58) and `SCR_LayoutDrawTextArea` draws it under the text; a TEXTAREA without a font gets
 MasterFont at `HUD_TEXTAREA_FONT` (0.013), which sets 1.29.2's Tip1 in the same six lines (about 5.9 px a character at
-800x600; 0.011 set 5.1 px). Our lines still sit 21 px apart where 1.29.2 keeps `TextAreaLineHeight` 0.015, 15 px: the
-TEXTAREA does not send its line height yet (#965).
+800x600; 0.011 set 5.1 px).
+
+A TEXTAREA's lines sit `TextAreaLineHeight` + `TextAreaLineGap` apart: `uiTextArea_t.lineheight` (protocol v59, #965),
+which `SCR_LayoutDrawTextArea` and the scroll range both use. Measured in 1.29.2 at 800x600 (probes ht1/ht2 for Help
+and Tips, lh3 for the Log; the lh3 shot is of a 1024x768 screen, 14.7 px there):
+
+| Text area | `TextAreaLineHeight` + gap | 1.29.2 | Before v59 |
+|---|---|---|---|
+| Help, Tips (`EscMenuTextAreaTemplate`) | 0.015 | 15 px; Tip1 fits without a scrollbar, Help shows down to "Alt-F4" | 21 px |
+| Message Log (`LogArea`) | 0.01 + 0.0015 | 11.5 px | the font's own advance |
+
+Without `TextAreaLineHeight` the field is 0 and the renderer's own advance for the font applies. The Log keeps
+`DisplayTextToPlayer` text shown from a timer, not text shown from the map's `Init`, nor cheat confirmations (lh2, lh1).
 
 Tests: `t_menu_help_tips.c` (Help and Tips enabled, Help's text, Tips wrapping both ways and kept, Load Game with no
-save) and `test_client_textarea_backdrop.c` (a TEXTAREA's backdrop under its text, none without one).
+save), `test_client_textarea_backdrop.c` (a TEXTAREA's backdrop under its text, none without one),
+`t_textarea_line_height.c` (the payload's line height plus gap) and `test_client_textarea_line_height.c` (drawn and
+measured that far apart).
 
 
 ### Save/Load chooser layout

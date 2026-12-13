@@ -688,6 +688,14 @@ void UI_WriteWindowEnd(edict_t *ent) {
     gi.unicast(ent);
 }
 
+/* Close this player's window `id`, if it is open. */
+void UI_CloseWindow(edict_t *ent, uint32_t id) {
+    gi.Write(PF_BYTE, &(int32_t){svc_window});
+    gi.Write(PF_BYTE, &(int32_t){UI_WINDOW_CLOSE});
+    gi.Write(PF_LONG, &id);
+    gi.unicast(ent);
+}
+
 void UI_UpdateCursorPresentation(gameClient_t *client) {
     cstring_t path;
     edict_t *item;

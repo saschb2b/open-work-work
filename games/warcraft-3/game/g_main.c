@@ -211,7 +211,7 @@ void G_ScoreTransitionSelectTab(edict_t *player, uint32_t tab) {
 
 /* All score controls validate the same recipient ownership as Continue.
  * An untrusted client cannot change another player's view or navigation. */
-static wc3ScoreView_t *G_ScoreViewer(edict_t *player, uint32_t *slot) {
+wc3ScoreView_t *G_ScoreViewer(edict_t *player, uint32_t *slot) {
     uint32_t index;
     if (!score_transition.pending || !score_transition.shown ||
         !player || !player->client) return NULL;
@@ -244,8 +244,28 @@ void G_ScoreTransitionToggleAllyColors(edict_t *player) {
     wc3ScoreView_t *view = G_ScoreViewer(player, &slot);
     if (!view) return;
     view->ally_colors = !view->ally_colors;
-    UI_ShowScoreScreen(player, &score_transition.frozen, score_transition.tab[slot],
-                       score_transition.scroll[slot], view);
+    G_ScoreTransitionShow(player);
+}
+
+/* Write this viewer's score screen again as it stands: its page, scroll and view. */
+void G_ScoreTransitionShow(edict_t *player) {
+    uint32_t slot;
+    wc3ScoreView_t *view = G_ScoreViewer(player, &slot);
+    if (view)
+        UI_ShowScoreScreen(player, &score_transition.frozen, score_transition.tab[slot], score_transition.scroll[slot], view);
+}
+
+/* The replay ends with the score screen just sent (gi.FinishReplay), so what follows is not in it and a replay's own
+ * score screen shows OK only, as 1.29.2's did; each player on this machine is then offered Save Replay (#843).
+ * TODO: a LAN guest records no replay of its own (#948), so its score screen offers none. */
+static void G_OfferScoreReplay(void) {
+    if (!gi.FinishReplay()) return;
+    FOR_LOOP(i, game.max_clients) {
+        edict_t *ent = G_GetPlayerEntityByNumber(game.clients[i].ps.number);
+        if (!score_transition.awaiting[i] || !game.clients[i].connected || !ent || !gi.ClientIsLocal(ent)) continue;
+        score_transition.view[i].replay = WC3_SCORE_REPLAY_OFFER;
+        G_ScoreTransitionShow(ent);
+    }
 }
 
 void G_ScoreTransitionScroll(edict_t *player, float position) {
@@ -286,6 +306,7 @@ void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); G_ResetDifficu
 void G_TestPresentScoreTransition(void) {
     G_FreezePendingScoreSnapshot();
     score_transition.shown = score_transition.awaiting[0] = true;
+    G_OfferScoreReplay();
     G_EnterScorePresentation();
 }
 #endif
@@ -322,6 +343,7 @@ void G_FlushScoreTransition(void) {
     }
     if (presented) {
         score_transition.shown = true;
+        G_OfferScoreReplay();
         G_EnterScorePresentation();
     } else {
         /* No retail FDF, no recipient, or no root: never strand the level. */

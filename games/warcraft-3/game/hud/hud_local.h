@@ -29,6 +29,7 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #include "../generated/alliance_dialog.h"
 #include "../generated/game_result_dialog.h"
 #include "../generated/score_screen.h"
+#include "../generated/save_replay_panel.h"
 #include "../generated/cinematic_panel.h"
 #include "../generated/loading_screen.h"
 #include "../generated/timer_dialog.h"
@@ -120,6 +121,9 @@ typedef struct {
     EscMenuSaveGamePanel_t save_menu;
     MapListBox_t save_list_art;
     FRAMEDEF save_list;
+    SaveReplayPanel_t replay_panel; /* the score screen's Save Replay panel (hud_save_replay.c), bound on first use */
+    MapListBox_t replay_list_art;
+    FRAMEDEF replay_list;
     AllianceDialog_t allies;
     GameResultDialog_t result;
     /* ScoreScreen.fdf authors chrome; player rows/cells are dynamic. */
@@ -200,6 +204,18 @@ void UI_WriteEnd(edict_t *ent);
 void UI_WriteWindow(edict_t *ent, frameDef_t const *root, uiWindowDef_t const *def);
 void UI_WriteWindowStart(uiWindowDef_t const *def);
 void UI_WriteWindowEnd(edict_t *ent);
+void UI_CloseWindow(edict_t *ent, uint32_t id);
+/* A panel's file chooser (hud_file_list.c): the game menu's Save/Load and the score screen's Save Replay. */
+typedef struct {
+    FRAMEDEF *list;    /* the caller's frame, made the FT_LISTBOX */
+    MapListBox_t *art; /* MapListBox.fdf's chooser, cloned for this list */
+    frameDef_t *slot;  /* the panel's empty list frame the chooser fills */
+    frameDef_t *edit;  /* the name box a click on a row fills */
+    frameDef_t *text;  /* the name box's text, whose font the rows take; may be NULL */
+    cstring_t name;    /* the list's frame name, which a command's {name} placeholder reads */
+} uiFileList_t;
+bool UI_MakeFileList(uiFileList_t const *in);
+bool UI_FileNameSafe(cstring_t name);
 uint32_t UI_WindowTextOffset(cstring_t text);
 void UI_ResetFrameWriteList(void);
 void UI_CenterFrame(frameDef_t *frame);

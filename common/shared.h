@@ -1308,6 +1308,7 @@ typedef struct {
 /* A TEXTAREA's layout payload (hud.c writes it, SCR_LayoutDrawTextArea draws it). */
 typedef struct {
     RESOURCE font;
+    uint16_t lineheight; /* TextAreaLineHeight + TextAreaLineGap in UI_FRAMEPOINT_SCALE units; 0 = the font's (#965) */
     float inset;
     uiBackdrop_t background; /* its ControlBackdrop art, drawn over its whole rectangle under the text (#929) */
 } uiTextArea_t;
