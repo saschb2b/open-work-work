@@ -29,6 +29,7 @@ for f in Campaign Common Human Item Neutral NightElf Orc Undead; do build/bin/mp
 | `Effectsound` | the cast ability | once, when the cast takes effect: after its `EVENT_PLAYER_UNIT_SPELL_EFFECT` triggers, unless they cut the cast | `spell_effect_due` (`skills/s_spell.c`) calls `G_CastEffectSound` (`g_ability_sound.c`) |
 | `Effectsoundlooped` | a buff | from the buff's art entity (`s.sound`) while the buff lasts, or from an effect on its holder that shows nothing when the buff has no `TargetArt`; it stops with the buff | `G_BuffHasLastingEffect`, `G_SpawnStatusEffectTarget` (`g_effects.c`) |
 | both | effect objects, areas, channels | where each ability's code plays them (Blizzard's waves, Rain of Fire, Earthquake, Death and Decay, Siphon Mana, Locust Swarm, Stampede, Wisp harvest) | the `skills/s_*.c` handlers |
+| `Effectsoundlooped` | natural creep sleep (`ACsp`, `Asla`) | from the sleep's overhead overlay while the creep sleeps, on the ambient bus when the row is from `AmbienceSounds.slk` (`EF_SOUND_AMBIENT`, `G_AbilityLoopSoundFlags`) | `add_creep_sleep_overlay` (`skills/s_creep_sleep.c`) |
 
 The one-shot plays at the unit target, else the point target, else the caster: where the handlers that played it
 before put it (Disenchant at its point, Chain Lightning at its target). 1.29.2's place and moment are not measured.
@@ -45,12 +46,20 @@ this way. Of the stock buffs only four name a loop and no `TargetArt` in their `
 `Bcyc`/`Bcy2` (whose art is `AbilityBuffData.slk`'s), Tornado's `BNto` on the Tornado (`TornadoLoop`) and Aerial
 Shackles' caster marker `Bmlc`; an art-less buff sounds from a model-less effect (issue #756).
 
+**Creep sleep, measured 2026-12-13** (`tools/oww.py retail MAP --audio F.wav --video F.mkv`: a Furbolg created at
+midnight with time suspended, woken by `UnitWakeUp` 12 s later; music and the unit, movement, combat and fire volume
+groups at 0): it falls asleep about 3 s after it is created and snores `CreepSleepSnoreLoop` (`CreepSleepLoop1.wav`,
+4.96 s, its swells 4.7 to 5 s apart) exactly while its Zzz shows; the snore stops when it wakes and starts again when
+it falls back asleep 4 s later. An earlier probe with the ambient group muted too heard no snore: the row is in
+`AmbienceSounds.slk` (channel 10, Looping Ambient), not `AbilitySounds.slk`, so the loop takes the player's ambient
+volume. Sleep's `BUsl` names the same row and sounds through its buff art on the effects bus (not measured).
+
 ## Not played yet
 
 - **Aerial Shackles' caster marker** `Bmlc` (`AerialShacklesLoop`): the channel applies only the target's `Bmlt`
   (`aerial_shackles_execute`), so the caster carries nothing to sound from.
-- **Loops on abilities** that no handler plays: Drain (`ANdr`/`ACdr`, `DrainLoop`), creep Sleep (`Asla`/`ACsp`),
-  Renew (`Aren`), Restore (`Arst`), the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
+- **Loops on abilities** that no handler plays: Drain (`ANdr`/`ACdr`, `DrainLoop`), Renew (`Aren`), Restore
+  (`Arst`), the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
 - **Abilities that are not cast:** item powerups used on pickup (`A_ITEM_USE`, `PowerupSound`, `ReceiveGold`),
   loading and unloading (`LoadUnload`), Acolyte mining.
 - **A buff's one-shot** (`BNsl`, `SoulPreservation`).
@@ -60,4 +69,5 @@ Shackles' caster marker `Bmlc`; an art-less buff sounds from a model-less effect
 `games/warcraft-3/game/tests/t_ability_effect_sound.c` (`wc3_ability_effect_sound.*`): a cast plays its one-shot
 once and its buff's loop sounds until expiry; Disenchant, whose handler plays its own, plays it once; rows that name
 nothing play nothing. `t_buff_loop_without_art.c` (`wc3_buff_loop_without_art.*`): a buff with a loop and no art
-sounds it from an effect without a model until it expires.
+sounds it from an effect without a model until it expires. `t_creep_sleep_snore.c` (`wc3_creep_sleep_snore.*`): a
+creep asleep at night snores on the ambient bus until it wakes.

@@ -4592,6 +4592,7 @@ uint32_t G_SoundIndexDuration(int);
 int G_UISoundIndex(cstring_t);
 void G_PlayUISoundForPlayer(edict_t *, cstring_t);
 int G_AbilityEffectSoundIndex(uint32_t ability_id, bool looped);
+uint32_t G_AbilityLoopSoundFlags(uint32_t ability_id);
 void G_PlayAbilityEffectSound(uint32_t ability_id, vec2_t const *point);
 void G_CastEffectSound(edict_t *caster, uint32_t code, spellTarget_t const *st); /* g_ability_sound.c */
 bool G_CastEffectSoundPlayed(uint32_t code);
