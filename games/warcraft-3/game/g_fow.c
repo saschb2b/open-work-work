@@ -1852,7 +1852,7 @@ static bool G_FowPlayerFogDisabled(uint32_t player) {
  * IsUnitVisible answered true there while the ground stayed fogged (#623, docs/games/warcraft-3/chat-cheats.md). */
 static bool G_FowPlayerSeesUnits(uint32_t player) {
     gameClient_t *client = G_GetPlayerClientByNumber(player);
-    return client && ((client->ps.rdflags & RDF_NOFOG) || client->cheat_see_all);
+    return client && ((client->ps.rdflags & RDF_NOFOG) || (client->chat_cheats & CHAT_CHEAT_SEE_ALL));
 }
 
 /* war3map.w3i flag 0x0010, World Editor's "Masked areas are partially visible": never-explored ground draws dimmed,

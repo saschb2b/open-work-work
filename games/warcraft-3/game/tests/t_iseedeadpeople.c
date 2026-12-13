@@ -27,7 +27,7 @@ static isWorld_t is_begin(void) {
     G_FowInit();
     G_FowConnectPlayer(0);
     game.clients[0].ps.rdflags &= ~(RDF_NOFOG | RDF_NOFOGMASK);
-    game.clients[0].cheat_see_all = false;
+    game.clients[0].chat_cheats = 0;
     T_ASSERT(run_test_jass(
         "function fog_on takes nothing returns nothing\n"
         "  call FogEnable(true)\n"
@@ -54,7 +54,7 @@ static void is_end(void) {
     G_FowShutdown();
     reset_entities();
     game.clients[0].ps.rdflags &= ~(RDF_NOFOG | RDF_NOFOGMASK);
-    game.clients[0].cheat_see_all = false;
+    game.clients[0].chat_cheats = 0;
     level.started = level.scriptsStarted = false;
 }
 
@@ -121,9 +121,9 @@ TEST(wc3_iseedeadpeople, a_save_keeps_it_on) {
     is_say("iseedeadpeople");
     is_script("fog_on");
     T_ASSERT(WriteGame(filename));
-    game.clients[0].cheat_see_all = false;
+    game.clients[0].chat_cheats = 0;
     T_ASSERT(ReadGame(filename));
-    T_ASSERT(game.clients[0].cheat_see_all);
+    T_ASSERT(game.clients[0].chat_cheats & CHAT_CHEAT_SEE_ALL);
     T_ASSERT(is_sees(w.foe));
     is_end();
     remove(filename);

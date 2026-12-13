@@ -1819,7 +1819,11 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
     /* CreateUnit returns an immediately usable unit. SP_SpawnAtLocation's
      * presentation birth is for callers that own a spawn lifecycle; applying
      * it here left a stale birth wait behind the explicit stand transition. */
-    edict_t *unit = SP_SpawnAtLocationNoBirth(unitid, player, location);
+    /* A structure snaps to the build grid and moves off blocked ground before it spawns, so its own footprint is not
+     * baked under the search; the asked point was kept exactly before #684. */
+    vec2_t at = *location;
+    G_PlaceCreatedStructure(unitid, &at);
+    edict_t *unit = SP_SpawnAtLocationNoBirth(unitid, player, &at);
     if (!unit) {
         return NULL;
     }
@@ -1835,7 +1839,7 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
      * used to log every such spawn, one line per footman in Footmen Frenzy's crowded bases; log the first per map so
      * the gap stays visible. */
     vec2_t position;
-    if (G_FindUnitUnstuckPosition(unit, location, &position)) {
+    if (G_FindUnitUnstuckPosition(unit, &at, &position)) {
         unit->s.origin2 = position;
         unit->s.origin.x = position.x;
         unit->s.origin.y = position.y;

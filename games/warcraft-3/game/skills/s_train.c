@@ -652,7 +652,7 @@ void ai_train_build(edict_t *ent) {
             CompleteResearch(ent, research);
             return;
         }
-        study->progress += (float)FRAMETIME / 1000.0f;
+        study->progress += (float)FRAMETIME / 1000.0f * G_PlayerWorkRate(ent->s.player); /* warpten: 16 times */
         if (study->progress >= study->duration) {
             CompleteResearch(ent, research);
         }
@@ -668,7 +668,7 @@ void ai_train_build(edict_t *ent) {
     if (!ReserveTrainingFood(ent, ent->build)) return;
     {
         float const duration = MAX(1.0f, (float)ent->build->data.UnitBalance->buildTime * 1000.0f);
-        float const k = (float)FRAMETIME / duration;
+        float const k = (float)FRAMETIME * G_PlayerWorkRate(ent->s.player) / duration; /* warpten: 16 times */
         edictStat_s *hp = &ent->build->health;
         if (G_PlayerInstantBuild(ent->s.player)) hp->value = hp->max_value;
         else hp->value += hp->max_value * k;

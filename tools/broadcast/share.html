@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Work Work · Broadcast</title>
+<style>
+body { background:#10191e; color:#f5f4ed; font:18px/1.5 system-ui; margin:9vh auto; width:min(90%,40rem) }
+small { color:#e8c378; letter-spacing:.14em }
+h1 { margin:.4em 0; line-height:1.15 }
+p { color:#c0d0d6 }
+button { padding:.8em 1.2em; border:0; border-radius:.4em; background:#93e7ca; font:inherit; cursor:pointer }
+button:disabled { opacity:.5 }
+video { display:block; margin-top:1.4em; width:100%; max-height:44vh }
+</style>
+<small>OPEN WORK WORK</small>
+<h1>Share the observer window</h1>
+<p>Choose the game window only. Everyone with the viewing link can see what appears in it, including chat.
+Audio stays on this computer.</p>
+<button id="share">Choose window</button>
+<button id="stop" disabled>Stop sharing</button>
+<p role="status" id="state">Waiting for a window</p>
+<video muted playsinline></video>
+<script>
+const share = document.querySelector('#share'), stopButton = document.querySelector('#stop')
+const video = document.querySelector('video'), state = document.querySelector('#state')
+const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')
+let track, sending
+async function finish(message) {
+    stopButton.disabled = true
+    track?.stop()
+    track = null
+    video.srcObject = null
+    state.textContent = message
+    try {
+        await sending?.catch(() => {})
+        await fetch(location.pathname, {method:'DELETE', keepalive:true})
+    } catch { state.textContent = 'Feed disconnected. Stop the broadcast command to clear the queue.' }
+    share.disabled = false
+}
+async function publish(source) {
+    if (source !== track) return
+    try {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+        const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.72))
+        if (source !== track) return
+        sending = fetch(location.pathname, {method:'POST', body:jpeg})
+        const response = await sending
+        if (!response.ok) throw Error('Could not send this frame.')
+        if (track === source) setTimeout(() => publish(source), Number(response.headers.get('X-Frame-Interval')))
+    } catch (error) { if (track === source) finish(error.message) }
+}
+share.onclick = async () => {
+    share.disabled = true
+    try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'window'}, audio:false})
+        track = stream.getVideoTracks()[0]
+        if (track.getSettings().displaySurface !== 'window') {
+            return finish('Choose a single window in a browser that supports window capture.')
+        }
+        video.srcObject = stream
+        await video.play()
+        canvas.width = Math.min(1280, video.videoWidth)
+        canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth)
+        track.onended = () => finish('Window sharing ended')
+        stopButton.disabled = false
+        state.textContent = 'Sharing this window. Keep this tab open.'
+        publish(track)
+    } catch (error) { finish(error.message) }
+}
+stopButton.onclick = () => finish('Sharing stopped')
+window.addEventListener('pagehide', () => { if (track) finish('Sharing stopped') })
+</script>
+</html>

@@ -19,6 +19,8 @@ Warcraft III assets and game data, plus the repository's own checks.
   out, Ctrl-C and SIGTERM included; other scripts get the same from `oww.run_owned` and `oww.stop_on_signals`
   (`tests/test_oww_owned.py`):
   - `doctor`: what this machine has (toolchain, game data, what is built);
+  - `broadcast` (`oww_broadcast.py`) shares a window selected in a browser as a delayed video feed for OBS or
+    late LAN viewers. See [Tournament and Cinema](../docs/games/warcraft-3/observers.md#tournament-and-cinema).
   - `build [build|check|check-<module>|test|lint|release|<any make arguments>]`: `check` runs every module through
     the compiler's front end only (seconds), `release` is CI's `-O2 -Werror` build in `build/release/`, which leaves
     the debug tree as it is;

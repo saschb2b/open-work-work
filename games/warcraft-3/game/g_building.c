@@ -111,7 +111,7 @@ void G_ClearBuildPreview(edict_t *builder) {
 #define ID_UPGRADE_EFFECT_ARMOR_TYPE MAKEFOURCC('r', 'a', 'r', 't') // fourcc; "Armor Type", steps up the defType order
 #define WC3_DEFENSE_TYPES 8 // count; small, medium, large, fort, normal, hero, divine, none; bounds a researched type
 
-static uint8_t G_PlacementFlags(cstring_t list) {
+uint8_t G_PlacementFlags(cstring_t list) {
     uint8_t flags = 0;
     cstring_t p = list;
 
@@ -153,7 +153,7 @@ static uint8_t G_PlacementFlags(cstring_t list) {
     return flags;
 }
 
-static bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool shallow_water) {
+bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool shallow_water) {
     uint8_t simple = prevented & (uint8_t)~(WC3_PATH_UNAMPH | WC3_PATH_NAGA_SHALLOW);
 
     /* Some shallow-water WPM cells carry UNBUILDABLE without the same
@@ -168,7 +168,7 @@ static bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool
            (pathing & CM_PATHING_UNSWIMMABLE);
 }
 
-static bool G_PlacementPathingRequired(uint8_t pathing, uint8_t required) {
+bool G_PlacementPathingRequired(uint8_t pathing, uint8_t required) {
     uint8_t const simple = required & (uint8_t)~WC3_PATH_UNAMPH;
     if ((pathing & simple) != simple) return false;
     if (!(required & WC3_PATH_UNAMPH)) return true;
@@ -1344,7 +1344,10 @@ static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, stri
     uint32_t hero_count, tier_count, tier, hero_limit;
     int32_t max_allowed;
 
-    if (!G_RequirementsListSatisfied(client, type_id, profile->requires, profile->requiresAmount,
+    /* synergy lifts the type's own requirements (1.29.2: a Knight and a Castle without theirs, issue #623); the hero
+     * limit and the hero tiers below were not measured under it and still hold. */
+    if (!G_PlayerChatCheat(client->ps.number, CHAT_CHEAT_TECH) &&
+        !G_RequirementsListSatisfied(client, type_id, profile->requires, profile->requiresAmount,
                                      reason, reason_size)) return false;
     if (!G_UnitTypeIsHero(type_id)) return true;
     hero_count = G_PlayerHeroCount(client) + G_PlayerTrainingHeroCount(client);
@@ -1782,7 +1785,7 @@ void G_RunBuildingUpgradeFrame(edict_t *building) {
         G_CompleteBuildingUpgrade(building);
         return;
     }
-    study->progress += (float)FRAMETIME / 1000.0f;
+    study->progress += (float)FRAMETIME / 1000.0f * G_PlayerWorkRate(building->s.player); /* warpten: 16 times */
     G_UpdateBuildingUpgradeAnimation(building);
     if (study->progress >= study->duration)
         G_CompleteBuildingUpgrade(building);
@@ -2459,9 +2462,9 @@ void G_RunConstructionFrame(edict_t *building) {
         G_ReleaseConstructionWorker(building, false);
     }
 
-    site->progress += (float)FRAMETIME;
+    site->progress += (float)FRAMETIME * G_PlayerWorkRate(building->s.player); /* warpten: 16 times */
     hp_gain = (hp->max_value - MAX(1.0f, hp->max_value * WC3_BUILD_START_LIFE)) *
-              ((float)FRAMETIME / duration);
+              ((float)FRAMETIME * G_PlayerWorkRate(building->s.player) / duration);
     hp->value = MIN(hp->max_value, hp->value + MAX(0.0f, hp_gain));
     G_UpdateConstructionAnimation(building);
     if (site->progress >= duration) G_CompleteConstruction(building);
