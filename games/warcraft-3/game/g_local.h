@@ -2694,6 +2694,9 @@ struct edict_s {
      * Unlike spawn_time (0 for every map-init unit and queue entry) it is unique, so a JASS handle records it
      * (jassref_t.serial) and stops naming the slot once it changed. */
     uint32_t serial;
+    /* 1 + the minimap tier of the creep camp this creep stood in when main() ended (G_StampInitialCreepCamps), 0 for
+     * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). */
+    uint8_t camp_tier;
     wander_t *wander;
     routeCache_t *route;
     visibility_t *vision; /* optional forced/shared sight and invisibility reveal deadline */
