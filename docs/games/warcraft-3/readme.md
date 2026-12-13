@@ -133,6 +133,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
   gate, and how a chase onto a destructable reaches its outer face.
+- [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not
+  at the attack animation's end.
 - [How a group order spreads the group](group-order-spread.md): the grid 1.29.2 stands a `GroupPointOrder` group and a
   player's right-clicked selection in.
 - [How flying units push each other apart](flyer-repulse.md): idle flyers drift to 150 or 205 apart (`repulse`).

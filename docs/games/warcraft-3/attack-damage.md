@@ -128,7 +128,7 @@ A swing starts only once the attacker faces its target within `Units\MiscData.tx
 
 Before melee damage or a projectile is committed at damage point, the target is rechecked against the **true**, unbuffered weapon range and minimum range. A target that escapes during windup cancels the pending launch and returns the attacker to chase; a projectile already launched remains owned by the projectile system.
 
-Runtime attacks now retain the authored `backSw1`/`backSw2` value as `backswingPoint`. Direct Attack and Attack Ground post-damage recovery wait for whichever gate is longer: remaining weapon cooldown (`cooldown - damagePoint`) or authored backswing. This prevents custom data with backswing longer than the remaining cooldown from starting the next swing early. Animation presentation is still driven by the existing model-sequence state machine; this change does not introduce a separate global surround or combat-animation scheduler. Attack profile timing/range fields and the active cooldown marker and timer are included in game saves.
+Runtime attacks now retain the authored `backSw1`/`backSw2` value as `backswingPoint`. Direct Attack and Attack Ground post-damage recovery wait for whichever gate is longer: remaining weapon cooldown (`cooldown - damagePoint`) or authored backswing. This prevents custom data with backswing longer than the remaining cooldown from starting the next swing early. The attack animation's end does not hold the next swing: a melee swing whose animation outlasts both gates starts the next one when they run out ([how often a unit swings](attack-swing-rate.md)). Attack profile timing/range fields and the active cooldown marker and timer are included in game saves.
 
 The displayed permanent range is:
 
