@@ -1860,10 +1860,16 @@ static bool G_FowPlayerSeesUnits(uint32_t player) {
  * map sets it (WESTRING_NOTMELEE_NODARKMASK). */
 bool G_FowDarkMask(void) { return level.mapinfo && (level.mapinfo->flags & masked_area_are_partially_visible); }
 
-/* Every view of the map is told each frame, so a load or a map change can never keep another map's mask. */
+/* Every view of the map is told each frame, so a load or a map change can never keep another map's mask. Under
+ * iseedeadpeople 1.29.2's minimap draws no fog, also once a script's FogEnable(true) fogs the main view again
+ * (issue #761); it was drawn from RDF_NOFOG alone, so it fogged with the main view. */
 void G_FowAuthorMask(void) {
     bool const dark = G_FowDarkMask();
-    FOR_LOOP(i, game.max_clients) SET_FLAG(game.clients[i].ps.rdflags, RDF_DARKMASK, dark);
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t *client = &game.clients[i];
+        SET_FLAG(client->ps.rdflags, RDF_DARKMASK, dark);
+        SET_FLAG(client->ps.rdflags, RDF_NOMINIMAPFOG, client->chat_cheats & CHAT_CHEAT_SEE_ALL);
+    }
 }
 
 /* Drawn, not known: where a player's never-explored ground is not black (the dark mask or FogMaskEnable(false)),

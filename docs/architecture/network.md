@@ -679,6 +679,12 @@ The message box has two prompts, one per line editor: `UI_STAT_CLIENT_MESSAGE_TE
 the editor (0 for Enter's `messagemode`, 1 for Shift+Enter's `messagemode2`, which sends `say_all`). The game sends a
 chat line only to its recipients' clients. Retail's targets and the flow are in [chat targets](../games/warcraft-3/chat.md).
 
+## Minimap without fog (protocol 56)
+
+`playerState_t.rdflags` may hold `RDF_NOMINIMAPFOG`: the minimap draws no fog while the world view keeps it. Warcraft
+III sets it under `iseedeadpeople` ([chat cheats](../games/warcraft-3/chat-cheats.md#iseedeadpeople)). A v55 client
+fogs its minimap there.
+
 ## Tooltip detail (protocol 55)
 
 A frame's tooltip text may hold `UI_TOOLTIP_DETAIL_BEGIN` and `UI_TOOLTIP_DETAIL_END` (bytes 0x0e and 0x0f) around the

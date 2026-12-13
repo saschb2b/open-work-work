@@ -284,6 +284,9 @@ enum {
     /* Never-explored ground draws dimmed, not black: the map's war3map.w3i flag 0x0010 ("Masked areas are partially
      * visible"), which the game sets on every view of such a map. RDF_NOFOGMASK (FogMaskEnable(false)) outranks it. */
     FLAG(RDF_DARKMASK, 9),
+    /* The minimap draws no fog though the world view keeps it; the game sets it where its rules say the minimap is
+     * clear (Warcraft III: a see-all cheat that outlasts a script turning fog back on). */
+    FLAG(RDF_NOMINIMAPFOG, 10),
 };
 
 #define MAX_COMMANDS 12

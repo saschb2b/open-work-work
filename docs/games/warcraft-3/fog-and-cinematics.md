@@ -44,12 +44,14 @@ update, which is why the probe used a modifier.
 Open Work Work:
 
 - **Game.** `G_FowDarkMask()` reads the flag from `level.mapinfo`; `G_FowAuthorMask()` (every frame, before
-  `G_FowUpdate`) sets `RDF_DARKMASK` on every view, so a load or another map never keeps a stale mask.
+  `G_FowUpdate`) sets `RDF_DARKMASK` on every view, so a load or another map never keeps a stale mask. It also sets
+  `RDF_NOMINIMAPFOG` while the player's `iseedeadpeople` is on ([chat cheats](chat-cheats.md#iseedeadpeople)).
   `G_FowPlayerSeesMasked()` lets the snapshot (`G_SnapshotCanSeeEntity`) carry static scenery and Neutral Passive
   buildings on never-explored ground when the view's mask is dark or `RDF_NOFOGMASK`; targeting, selection and
   triggers keep `G_FowPlayerCanSeeEntity`. Such a building carries no minimap contact (its marker is the contact), and
   the markers themselves (`G_RunMinimapMarkers`) exist only on a map with the flag.
-- **Renderer.** `R_FogMaskMode(rdflags)` gives `u_fogMask`: `RDF_NOFOGMASK` wins and draws masked ground as fogged
+- **Renderer.** `R_SelectMinimapFogTexture` draws the minimap without fog under `RDF_NOFOG` or `RDF_NOMINIMAPFOG`
+  (protocol 56). `R_FogMaskMode(rdflags)` gives `u_fogMask`: `RDF_NOFOGMASK` wins and draws masked ground as fogged
   (0), `RDF_DARKMASK` dims it (2), else black with models discarded (1). The levels live in `BZ_FOW_TERRAIN_GLSL`,
   `BZ_FOW_OBJECT_GLSL` and `sd_minimap_fog`.
 - **Snapshot cost.** On a flagged map every doodad is a snapshot candidate from the start, as on a fully explored map;

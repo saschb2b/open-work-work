@@ -59,6 +59,7 @@ TEST(renderer_fow, minimap_fog_texture_honors_nofog_flag) {
     T_EQ(R_SelectMinimapFogTexture(RDF_NOFOGMASK, 55, 7), 55u);
     T_EQ(R_SelectMinimapFogTexture(RDF_NOFOG, 55, 7), 7u);
     T_EQ(R_SelectMinimapFogTexture(RDF_NOFOG | RDF_NOFOGMASK, 55, 7), 7u);
+    T_EQ(R_SelectMinimapFogTexture(RDF_NOMINIMAPFOG, 55, 7), 7u); /* iseedeadpeople after a script's fog (#761) */
     T_EQ(R_SelectMinimapFogTexture(0, 0, 7), 7u);
 }
 
