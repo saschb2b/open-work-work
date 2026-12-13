@@ -17,8 +17,8 @@ location S unless said otherwise (`order-ends-computer.j` to `-4.j` in the AI-he
 - **On that walk it casts nothing on its own**: the Priest passed its mate at 40% life and healed it never (#1008). A
   script's `stop` right after `CreateUnit` keeps it in place, and the Priest then healed at 0.023 s and every 1.53 s.
 - **The AI gathers units near its town** at its captain home, (256, 288) here, with `AImove` (851988). It checks once a
-  second, at whole seconds + 0.008 s after the unit was made, and took units between 833 and about 1000 from the home:
-  at 0.008 s one made at (-369, 275), at 2.008 s one walking in from (1500, -500), at 4.008 s one from (-1500, 500).
+  second, at whole seconds + 0.008 s after the unit was made, and takes a unit once it is nearer the home than some
+  distance between 833 and about 1000: at 0.008 s one made at (-369, 275), at 2.008 s one walking in from (1500, -500), at 4.008 s one from (-1500, 500).
   On arrival the unit issues 851974 twice. The walking Priest was never taken.
 - **When an order of a computer's unit ends** away from home, the unit may issue 851974 and `move` and walk back
   toward the town (#1006). A Paladin did after a script's move ordered at 0.5 s or 1.2 s and after its own idle Holy
