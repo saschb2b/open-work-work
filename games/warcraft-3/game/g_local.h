@@ -1067,6 +1067,7 @@ typedef enum {
     A_UNIT_REMOVE,      /* Before freeing the edict: release behavior-owned resources. */
     A_NO_ACQUIRE,       /* Target query: return true to suppress automatic enemy acquisition. */
     A_NO_RETALIATE,     /* Damage query: return true to suppress automatic counter-attacks. */
+    A_NO_SELF_ACQUIRE,  /* Self query: true when the unit acquires no enemy itself; others may still acquire it. */
     A_CANCEL,           /* Explicit cancellation: return to the unit's ordinary idle behavior. */
     A_TARGET_MODE_EXIT, /* Target-selection UI is being cleared; owning ability releases its cursor presentation. */
     A_DEATH,            /* unit_die: ability-owned death behavior on the dying unit. */

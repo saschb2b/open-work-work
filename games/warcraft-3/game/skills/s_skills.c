@@ -1072,7 +1072,7 @@ bool S_UnitAbilityEventWithCall(edict_t *ent, abilityMsg_t msg, abilityCall_t co
     if (msg == A_MOVE_LEAVE || msg == A_DEATH || msg == A_UNIT_REMOVE)
         return unit_dispatch_authored_abilities(ent, msg, payload, false,
                                                  msg != A_DEATH, msg == A_MOVE_LEAVE) != 0;
-    if (msg == A_NATURAL_MANA_REGEN_BLOCKED)
+    if (msg == A_NATURAL_MANA_REGEN_BLOCKED || msg == A_NO_SELF_ACQUIRE) /* a learned Wind Walk is no innate ability */
         return unit_dispatch_authored_abilities(ent, msg, payload, true, false, false) != 0;
 
     FOR_LOOP(i, num_innate) {
