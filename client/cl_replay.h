@@ -8,6 +8,7 @@
 #define CL_REPLAY_BACK_MSEC 10000 // game ms; the viewer's "jump back" and "jump ahead" step
 #define CL_REPLAY_NUM_SPEEDS 5    // entries of cl_replay_speeds: 0.5x, 1x, 2x, 4x, 8x
 #define CL_REPLAY_NORMAL_SPEED 1  // index of 1x in cl_replay_speeds
+#define CL_REPLAY_EXIT_MSEC 1000  // real ms the end holds before Single Player; 1.29.2: 1000-1120 at 1x and 4x (#845)
 
 /* The playback state; written by cl_replay.c, read by the controls. Lives from CL_ReplayStart to CL_ReplayStop. */
 typedef struct {
@@ -20,6 +21,7 @@ typedef struct {
     uint32_t half;                /* half milliseconds carried over at 0.5x */
     uint32_t cursor;              /* next rp.entries index Replay_Advance applies */
     uint32_t speed;               /* index into cl_replay_speeds */
+    uint32_t held;                /* real ms the end has shown, to CL_REPLAY_EXIT_MSEC */
 } clReplay_t;
 
 extern clReplay_t cl_replay;
