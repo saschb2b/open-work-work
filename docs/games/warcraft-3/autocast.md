@@ -221,11 +221,12 @@ Hold Position has stable persistent no-chase state, channel interruption, queue 
 
 A unit that is fighting gets the same opportunity as an idle one. Until this was added, a caster that had acquired a target attacked until the target died and only then had one autocast turn, and an army that travelled by attack-move, as every computer army does (`g_bot.c`), cast nothing on the way.
 
-`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 300 ms, staggered by entity) and is called from four thinkers in `s_attack.c`:
+`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 300 ms, staggered by entity) and is called from five thinkers in `s_attack.c`:
 
 | Thinker | When | After a cast |
 | --- | --- | --- |
 | `ai_melee_cooldown`, `ai_ranged_cooldown` | between two swings or shots, whatever started the attack: acquisition, retaliation, attack-move, Patrol, Follow, Hold Position or the player's Attack order | the tick ends; the target, the weapon cooldown and the retained attack-move, Patrol or Follow are untouched, and the next swing follows |
+| `ai_melee` | in a swing once its hit is dealt: a unit whose swing animation outlasts its weapon cooldown chains its swings and never enters "stand ready" (#819) | as between two swings; the rest of the swing's animation is not played |
 | `ai_attack_walk` | while chasing a target beyond its weapon's reach, whatever started the attack | the tick ends; the chase goes on with the same target and order |
 | `ai_attackmove_walk` | while walking, before the enemy scan, as `ai_stand` orders it | the tick ends; the unit walks on, and the next acquisition slot scans for enemies |
 
@@ -263,7 +264,7 @@ swings. Measured in 1.29.2 with probe maps `aq.j`, `aq2.j` and `aq3.j` (in the s
 
 A Priest ordered to attack a Footman 2500 away healed the wounded Footman beside her every 1.5 s, as in the chase
 above; whether a Sorceress slows while she chases was not settled (the probe's chase did not happen).
-`G_TryUnitSwingAutocast` (`s_skills.c`), called by `ai_melee_cooldown` and `ai_ranged_cooldown`, skips the
+`G_TryUnitSwingAutocast` (`s_skills.c`), called by `ai_melee_cooldown`, `ai_ranged_cooldown` and `ai_melee`, skips the
 autocast while the unit's current order (`G_GetCurrentOrderId`) is `attack` or `smart` and its issued target
 (`G_GetIssuedOrderTarget`) is the unit it attacks; a target it acquired after the ordered one died, attack-move and
 Patrol (whose orders are other or carry a point) keep the turn, and so does `S_TryUnitAICast`. Before issue #736

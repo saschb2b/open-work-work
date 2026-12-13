@@ -24,8 +24,9 @@ Not touched, by design:
 ## When a unit gets its turn
 
 `G_TryUnitCombatAutocast` (`s_skills.c`) is the cast turn of a fighting unit: every 300 ms, staggered by entity,
-between two swings or shots (`ai_melee_cooldown`, `ai_ranged_cooldown` in `s_attack.c`) and on the attack-move walk.
-It first gives the turn to the unit's autocast, then calls `S_TryUnitAICast`, which acts only when all hold:
+between two swings or shots (`ai_melee_cooldown`, `ai_ranged_cooldown` in `s_attack.c`, and `ai_melee` once its hit is
+dealt) and on the attack-move walk. It first gives the turn to the unit's autocast, then calls `S_TryUnitAICast`, which
+acts only when all hold:
 
 1. the owner is Neutral Hostile (`PLAYER_NEUTRAL_AGGRESSIVE`) or a player with a running bot;
 2. the unit is attacking a live unit: its move belongs to `CAbilityAttack`, its goal is a unit and
@@ -249,8 +250,19 @@ Footmen of 50000 life, which outlast a scene (a first try with 1500-life Footmen
 
 So the line is a third of his life, whatever the number of enemies. The probe's 30 s form for
 `python3 tools/oww.py parity tools/parity/probes/ai-cast-wind-walk.j --record` gave the same twice (33.1%, 32.9%,
-33.1%). Natively the Blademaster does not cast there: he gets his cast turn only as a fight starts (#819), so the unit
-tests (`t_ai_cast_wind_walk.c`) set his life before the fight.
+33.1%). The engine's Blademaster once got his cast turn only as a fight started (#819): his swing animation outlasts
+his weapon cooldown, so `attack_melee_cooldown` starts the next swing from the animation's end and the "stand ready"
+move, where the turn was, never ran. The turn now also comes in the swing once its hit is dealt (`ai_melee`), which is
+time between two swings as well; a swing's windup, before the hit, still has none (not measured). Ranged attackers
+enter "stand ready" at release (`throw_missile`) and always had it. Test: `t_ai_cast_swing_chain.c`.
+
+After the cast, `tools/parity/probes/ai-cast-wind-walk-after.j` (one Footman, the Blademaster held at 30%, recorded
+twice): 1.29.2's Blademaster lands one more hit in that second and then, for the 33 s left, has no order, keeps the
+Wind Walk buff, stands where he was, hits nothing and casts nothing. The engine's takes his attack up again, breaks
+the Wind Walk and casts it again each 5 s cooldown ([#875](https://github.com/saschb2b/open-work-work/issues/875)).
+The same probe has the engine's Blademaster missing a hit every sixth second, his swing waiting for its animation
+([#874](https://github.com/saschb2b/open-work-work/issues/874)); and 1.29.2 publishes each AI cast as an issued
+order first (`order windwalk`), the engine does not ([#872](https://github.com/saschb2b/open-work-work/issues/872)).
 
 ## After the cast
 
@@ -373,7 +385,8 @@ Known rough edges of the supporting class:
   although that is Holy Light's `Rng`; the engine's range check would.
 - Dispel Magic's area also strips the buffs of the caster's own units beside its target, and Anti-magic Shell
   dispels its bearer's own positive buffs before it shields; neither is weighed.
-- Wind Walk is cast at low life, and the restored attack then breaks the invisibility with its bonus damage; the
+- Wind Walk is cast at low life, and the restored attack then breaks the invisibility with its bonus damage; 1.29.2's
+  creep Blademaster stands invisible instead ([#875](https://github.com/saschb2b/open-work-work/issues/875)). The
   computer's retreat (`g_bot.c`) decides whether the hero then flees.
 - Holy Light's and Death Coil's hostile use is tried only on the attack target, after no friend needs healing.
 - A summon's "out" check reads `owner`, which a recycled caster slot could match; the Phoenix's own replacement uses
@@ -455,6 +468,10 @@ at 62% and sprays one at 58%, in a fight and out of one.
 
 `games/warcraft-3/game/tests/t_ai_cast_wind_walk.c` (`'wc3_ai_cast_wind_walk.*'`): a creep Blademaster held at 34%
 of his life for 3 s of a fight casts no Wind Walk, and at 33% casts it at once.
+
+`games/warcraft-3/game/tests/t_ai_cast_swing_chain.c` (`'wc3_ai_cast_swing_chain.*'`): with a swing animation longer
+than the weapon cooldown, so the swings chain, a creep Blademaster whose life is set to 33% mid-fight casts Wind Walk
+within 0.6 s, and at 34% none in 3 s; a creep Paladin heals a fellow creep wounded mid-fight by 400.
 
 `games/warcraft-3/game/tests/t_ai_cast_support.c` does the same for the supporting class
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_support.*'`):
