@@ -137,9 +137,29 @@ Unique Cast (bit 16) decides who casts from the command card. Measured with prob
 | Three Paladins, Channel Visible | one: each hero is a subgroup of its own |
 | Three Mountain Giants, stock Taunt | one |
 
-Targeting Image (bit 2) and Art Duration (DataD) act on the cursor and the effect art, which a probe map cannot read
-back; they are still to be measured by hand in the game
-([#647](https://github.com/saschb2b/open-work-work/issues/647)).
+Targeting Image (DataC bit 2) and Art Duration (DataD) were measured in 1.29.2 with
+`tools/oww.py retail --fullscreen --size 800x600 --clicks park.txt --video channel.mkv --video-fps 15`.
+Park the pointer on open ground with `CLICK 1 1 480 260`, select one Footman and press its custom Channel hotkey
+with `ForceUIKey`. With Area 250, DataC 1 showed a crosshair and 3 showed the blue area circle. This held for
+unit, point and unit-or-point alike. Clicking empty ground still required a unit for DataB 1. The command card
+in `s_spell.c` sends the radius separately from the callbacks that accept the click.
+
+Order three Footmen to channel together with 5 s follow-through and Thunder Clap's caster burst as CasterArt.
+Each fired one SPELL_EFFECT at 12.300 after orders at 12.000. Relative to that effect, the bursts were:
+
+| Art Duration (seconds) | Bursts (seconds) |
+|---|---|
+| 0 | 0 |
+| 1 | 0, 1, 2, 3, 4, 5 |
+| 2 | 0, 2, 4 |
+
+At 2 s follow-through the last burst still played exactly at ENDCAST (EFFECT at 2.300, ENDCAST at 4.300).
+Moving the same burst to TargetArt and targeting three Peasants reproduced the intervals on the Peasants.
+For point casts only EffectArt appeared at the point when TargetArt, EffectArt and SpecialArt were tested
+separately. A no-target cast with just TargetArt or EffectArt showed neither. `S_ChannelThink` in `s_channel.c`
+uses the follow-through deadline to replay the art on the first tick across each interval, without repeating
+the cast. Zero plays once. The caster's stored target generation guards against a reused unit slot.
+Tests in `games/warcraft-3/game/tests/t_channel_art.c`.
 
 The engine: `S_SpellOrdersLocked` (`s_spell.c`) holds while the caster's channel, or its cast in its cast point, is
 a Channel with DataE set. The order entries of `m_unit.c` (`unit_issueimmediateorder`, which takes the stop and does

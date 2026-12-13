@@ -2729,6 +2729,17 @@ bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point
     return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .point = point));
 }
 
+/* Channel's Targeting Image controls the circle independently of the legal clicks. Previously all
+ * point casts showed it and unit casts never did, even with identical Options and Area (#647). */
+static void spell_cursor_area(edict_t *clent, edict_t *caster, abilityitem_t const *item) {
+    uint32_t const code = item->code, level = S_SpellLevel(caster, code);
+    uint32_t const display = item->ability->target_type == SPELL_TARGET_POINT ? S_TinkerVariant(caster, code) : code;
+    float area = S_SpellNumber(display, ABILITY_NUMBER_AREA, display == code ? level : 1);
+    if (item->ability->proc == CAbilityChannel && !(spell_channel_options(code, level) & CHANNEL_TARGET_IMAGE))
+        area = 0;
+    S_SpellCursorSplat(clent, area);
+}
+
 /* Shared command entry point for all spell abilities.  Sets up the appropriate
  * target-selection UI based on ability_t.target_type, or executes
  * immediately for no-target spells. */
@@ -2803,6 +2814,7 @@ void spell_cmd(edict_t *clent) {
     case SPELL_TARGET_UNIT:
         UI_AddCancelButton(clent);
         clent->client->menu.on_entity_selected = spell_unit_target_selected;
+        if (spell->proc == CAbilityChannel) spell_cursor_area(clent, caster, &item);
         break;
     case SPELL_TARGET_POINT: {
         /* Resolve the Tiny cursor before opening target mode: the Cancel
@@ -2821,12 +2833,7 @@ void spell_cmd(edict_t *clent) {
         if (entity_target) {
             clent->client->menu.on_location_selected = NULL;
             clent->client->menu.on_entity_selected = spell_ability_entity_target_selected;
-        } else if (!spell_is_tiny_structure(spell)) {
-            uint32_t const display_code = S_TinkerVariant(caster, code);
-            uint32_t const display_level = display_code == code ? S_SpellLevel(caster, code) : 1;
-            float area = S_SpellNumber(display_code, ABILITY_NUMBER_AREA, display_level);
-            S_SpellCursorSplat(clent, area);
-        }
+        } else if (!spell_is_tiny_structure(spell)) spell_cursor_area(clent, caster, &item);
         if (!entity_target)
             clent->client->menu.on_location_selected = spell_point_target_selected;
         break;
@@ -2834,12 +2841,11 @@ void spell_cmd(edict_t *clent) {
     case SPELL_TARGET_UNIT_OR_POINT: {
         /* Clicking a unit targets it; clicking the ground targets the point
          * (Carrion Swarm, Shockwave, Channel with DataB 3). */
-        uint32_t const level = S_SpellLevel(caster, code);
         UI_AddCancelButton(clent);
         clent->client->menu.ability_code = code;
         clent->client->menu.on_entity_selected = spell_unit_target_selected;
         clent->client->menu.on_location_selected = spell_point_target_selected;
-        S_SpellCursorSplat(clent, S_SpellNumber(code, ABILITY_NUMBER_AREA, level));
+        spell_cursor_area(clent, caster, &item);
         break;
     }
     }
