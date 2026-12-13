@@ -1,9 +1,10 @@
 # How a group order spreads the group
 
-What 1.29.2 does with a group given one `GroupPointOrder` "move", measured on a flat map (December 2026,
-[#682](https://github.com/saschb2b/open-work-work/issues/682)), and how Open Work Work matches it
-(`S_MoveScriptGroupOrder` in `games/warcraft-3/game/skills/s_move.c`, called by `group_point_order` in
-`games/warcraft-3/game/api/api_group.h`).
+What 1.29.2 does with a group given one `GroupPointOrder` "move" and with a player's selection right-clicked on the
+ground, measured on a flat map (December 2026, [#682](https://github.com/saschb2b/open-work-work/issues/682) and
+[#753](https://github.com/saschb2b/open-work-work/issues/753)), and how Open Work Work matches it: both build their
+slots in `move_setup_formation` in `games/warcraft-3/game/skills/s_move.c`, through `S_MoveScriptGroupOrder` (called
+by `group_point_order` in `games/warcraft-3/game/api/api_group.h`) and `move_selectlocation`, the right-click.
 
 ## The rule
 
@@ -54,14 +55,44 @@ other ([#751](https://github.com/saschb2b/open-work-work/issues/751), measured w
 - Open Work Work's group keeps the add order and takes its first 12 (`GROUP_ORDER_MAX` in
   `games/warcraft-3/game/api/api_group.h`); `t_group_order_cap.c` checks each order kind.
 
+## A player's move
+
+A selection right-clicked on the ground (the `smart` order, 851971) stands in the same grid as `GroupPointOrder`'s,
+and every unit's issued point is the click. Mean distance from the click once the units stopped, ordered from 2500
+west of it; Open Work Work's columns are its slots' mean, which its units stop on (12 Footmen's walk ends within 10 %
+of it in the test):
+
+| Selection | Player's right-click | `GroupPointOrder` | Open Work Work's slots before | after |
+| --- | ---: | ---: | ---: | ---: |
+| 4 Footmen, 2 x 2: 188 across, 144 along | 119 | 119 | 49 | 118 |
+| 8 Footmen: rows of 3, 3 and 2 | 183 | 184 | 71 | 183 |
+| 12 Footmen, 4 x 3, or in one column across | 225, 224 | 225 | 91 | 225 |
+| 2 Footmen and 2 Knights, spaced as Knights | 121 | 121 | 51 | 120 |
+| 4 Gryphon Riders | 106 | 106 | 17 | 68, then [pushed apart](flyer-repulse.md) |
+| 1 Footman | 8 | 15 | 0 | 0 |
+
+Open Work Work gave a player's move compact slots `2c + 8` apart (70 for Footmen) before #753; it now builds the same
+grid for both. `t_group_move_player_spread.c` checks the slots through `move_selectlocation` and the walk of 12.
+
 ## Not matched yet
 
-- **A player's selection move** keeps its own compact slots (`move_selectlocation`); whether 1.29.2 spreads it the same
-  is not measured ([#753](https://github.com/saschb2b/open-work-work/issues/753)).
+- **Melee in front, ranged behind:** a player's 4 Footmen and 4 Riflemen stand in two ranks, the Footmen in front
+  (about 1078 east) and the Riflemen behind (about 900), four across 191 apart, mean 216 from the click; the grid
+  stands the eight in three rows ([#793](https://github.com/saschb2b/open-work-work/issues/793)).
 
 ## Running it
 
-`tools/parity/probes/group-order.j` holds the scenes, spliced into the flat map as the
+`tools/parity/probes/group-order.j` holds the script scenes, spliced into the flat map as the
 [unreachable-point probe](move-unreachable-goal.md#running-it) is (`group-order.j` for `unreachable.j`, result
 `group-flat.txt`). It logs each unit's path, its end point and every issued point order (`I` lines with
 `GetOrderPointX/Y`).
+
+`tools/parity/probes/player-move.j` holds the player's scenes: it selects each block, puts the camera on the click's
+point and asks the run for a right-click with a `CLICK` line, which `--clicks` does
+([measuring retail](../../retail-measurement.md)):
+
+```bash
+python3 tools/oww.py retail player.w3x --fullscreen --size 800x600 --clicks player-click.txt --result player-flat.txt
+```
+
+The screen point (400, 250) lands on (1000, -13.6) with that camera; the `I` lines give the point each time.
