@@ -1184,7 +1184,7 @@ static void G_FowRebuildBlockers(void) {
     }
 }
 
-/* Reveal directly into connected viewer grids; occluded sources shadowcast once across all viewers. */
+/* Reveal directly into viewer grids. Occluded sources shadowcast once across all viewers. */
 static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t viewers) {
     uint32_t perf_type = UINT32_MAX;
     uint32_t cx, cy;
@@ -1582,7 +1582,7 @@ void G_FowInit(void) {
     }
 }
 
-/* Mark a player grid as consumed before its first authoritative update. */
+/* Only connected clients need network deltas. */
 void G_FowConnectPlayer(uint32_t player) {
     if (player < MAX_PLAYERS)
         level.fow.players[player].client_connected = true;
@@ -1769,7 +1769,9 @@ void G_FowUpdate(void) {
     uint32_t shared_viewers[MAX_PLAYERS] = { 0 };
     uint8_t *saved_dirty[MAX_PLAYERS] = { 0 };
     edict_t const *far_sights[FOW_MAX_FAR_SIGHT_THINKERS];
-    uint32_t viewers = 0, num_far_sights = 0;
+    /* A computer or even an absent slot can receive sight (#1143, terrain-viewers.j).
+     * The four neutral owners do not get ordinary terrain sight. */
+    uint32_t viewers = (1u << MAP_WIDE_PLAYER_SLOTS) - 1u, num_far_sights = 0;
     bool far_sight_overflow;
 
     g_fow_perf_enabled = gi.CvarString && atoi(gi.CvarString("wc3_perf_log", "0"));
@@ -1785,7 +1787,6 @@ void G_FowUpdate(void) {
 
     FOR_LOOP(player, MAX_PLAYERS)
         if (level.fow.players[player].client_connected) viewers |= 1u << player;
-    if (!viewers) return;
 #ifdef WC3_FOW_PACKED_MASK
     g_fow_fast = atoi(gi.CvarString("wc3_fow_fast", "0"));
 #endif
