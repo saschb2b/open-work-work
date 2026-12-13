@@ -648,8 +648,10 @@ static void G_EffectSetAttachment(edict_t *effect, edict_t *target, cstring_t at
     char socket[64];
     size_t out = 0;
     bool capitalize = true;
-    if (!effect || !target || !attach_point || !*attach_point ||
-        !strcasecmp(attach_point, "origin") || !strcasecmp(attach_point, "overhead")) return;
+    /* "overhead" names a socket too: unit models carry their own ("OverHead Ref" in Footman.mdx), and art there sat
+     * at the unit's radius x 2.5 instead, too high on short models and inside tall ones (issue #605). The caller keeps
+     * that height in the effect's origin, where the renderer leaves it on a model without the socket. */
+    if (!effect || !target || !attach_point || !*attach_point || !strcasecmp(attach_point, "origin")) return;
     for (size_t i = 0; attach_point[i] && out + 1 < sizeof(socket); i++) {
         unsigned char c = (unsigned char)attach_point[i];
         if (c == ',') c = ' ';
