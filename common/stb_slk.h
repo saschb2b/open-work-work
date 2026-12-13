@@ -61,6 +61,9 @@ cstring_t Stb_IniCacheFind(stbIniCache_t const *cache, cstring_t section, cstrin
  * [DoodadCategories] letters); the first loaded table holding the section answers. Returns how many the section has,
  * *out one block of them the caller frees (NULL for none). The strings live as long as the cache. */
 uint32_t Stb_IniCacheKeys(stbIniCache_t const *cache, cstring_t section, stbIniPair_t **out);
+/* Every key = value line of every section, in file order, for a reader that checks a whole file (CustomKeys.txt). */
+typedef void (*stbIniVisit_t)(cstring_t section, cstring_t key, cstring_t value, void *context);
+void Stb_IniCacheVisit(stbIniCache_t const *cache, stbIniVisit_t visit, void *context);
 /* Release parsed INI tables and clear the cache; safe for a zero-initialized cache. */
 void Stb_IniCacheFree(stbIniCache_t *cache);
 

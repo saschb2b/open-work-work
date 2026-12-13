@@ -4092,7 +4092,17 @@ bool G_TryUnitCombatAutocast(edict_t *ent);
 
 // g_metadata.c
 cstring_t FindConfigValue(cstring_t, cstring_t);
+/* FindConfigValue without the player's CustomKeys.txt: what a map's composed texts start from, kept for every player */
+cstring_t G_DataConfigValue(cstring_t, cstring_t);
+bool G_ProfileKnows(cstring_t section); /* the data or the map has an object or command by this name */
 cstring_t G_AbilityProfileText(uint32_t, cstring_t); /* the profile files' text, never a map's */
+
+/* g_custom_keys.c: CustomKeys.txt, the player's own hotkeys, button positions and tips (custom-keys.md) */
+void G_LoadCustomKeys(void);
+uint32_t G_SetCustomKeys(cstring_t text);
+cstring_t G_CustomKeyValue(cstring_t section, cstring_t key);
+cstring_t G_CustomKeyText(cstring_t section, cstring_t key);
+cstring_t G_CustomKeyUnitText(uint32_t unit, cstring_t key, uint32_t map_field);
 #ifdef BZ_TESTS
 bool G_TestPushAbilityConfig(cstring_t);
 void G_TestPopAbilityConfig(void);

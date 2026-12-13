@@ -2840,6 +2840,7 @@ void InitUnitData(void) {
 uint32_t G_AbilityDataGeneration(void) { return ability_data_generation; }
 
 void ShutdownUnitData(void) {
+    G_SetCustomKeys(NULL);
     G_SetMapUnitOverrides(NULL);
     G_SetMapAbilityOverrides(NULL);
     G_SetMapUpgradeOverrides(NULL);
@@ -2967,7 +2968,9 @@ static cstring_t MapBuffText(cstring_t category, cstring_t field, uint32_t *pare
     return NULL;
 }
 
-cstring_t FindConfigValue(cstring_t category, cstring_t field) {
+/* A profile text, layer by layer: the map's edit of the field, the player's CustomKeys.txt (keys, for the player
+ * the HUD is written for: measured, a map's edit still wins), the profile files, a custom item's base. */
+static cstring_t ConfigValueLayers(cstring_t category, cstring_t field, bool keys) {
     cstring_t value;
     uint32_t buff_parent = 0;
 
@@ -2978,8 +2981,9 @@ cstring_t FindConfigValue(cstring_t category, cstring_t field) {
     if (buff_parent) {
         char parent[5] = { 0 };
         memcpy(parent, &buff_parent, 4);
-        if ((value = FindConfigValue(parent, field))) return value;
+        if ((value = ConfigValueLayers(parent, field, keys))) return value;
     }
+    if (keys && (value = G_CustomKeyText(category, field))) return value;
 
     if (!strncmp(category, "Cmd", 3)) {
         if (commandFuncConfig) {
@@ -3009,7 +3013,24 @@ cstring_t FindConfigValue(cstring_t category, cstring_t field) {
     char parent[5] = { 0 };
     if (strlen(category) != 4 || (memcpy(&id, category, 4), base = G_ItemBaseID(id)) == id) return NULL;
     memcpy(parent, &base, 4);
-    return FindConfigValue(parent, field);
+    return ConfigValueLayers(parent, field, keys);
+}
+
+cstring_t FindConfigValue(cstring_t category, cstring_t field) { return ConfigValueLayers(category, field, true); }
+cstring_t G_DataConfigValue(cstring_t category, cstring_t field) { return ConfigValueLayers(category, field, false); }
+
+/* CustomKeys.txt's check of its sections: a profile file has the section, or a unit, ability or upgrade has the
+ * rawcode (a map's custom ones included). */
+bool G_ProfileKnows(cstring_t section) {
+    uint32_t const id = FS_SLKKey(section);
+    FOR_LOOP(i, abilityConfigTableCount) {
+        stbIniPair_t *pairs = NULL;
+        uint32_t const n = Stb_IniCacheKeys(abilityConfigTables + i, section, &pairs);
+        free(pairs);
+        if (n) return true;
+    }
+    return strlen(section) == 4 && (G_UnitProfile(id)->id == id || G_AbilityData(id)->id == id ||
+                                    G_UpgradeData(id)->id == id);
 }
 
 /* An ability's text as the profile files give it, skipping a map's: the order an ability answers is its stock
