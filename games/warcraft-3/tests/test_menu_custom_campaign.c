@@ -100,7 +100,10 @@ TEST(menu_custom_campaign, lists_w3n_files_and_opens_their_missions) {
     if (frame) T_STREQ(frame->OnClick, "menu_single_player_custom_campaign");
 
     Cmd_ExecuteString("menu_single_player_custom_campaign");
+    test_glue_tick(667); /* SinglePlayer Death finishes before the two list panels enter. */
+    T_ASSERT(M_IsTransitioning());
     test_glue_tick(1000);
+    T_ASSERT(!M_IsTransitioning());
     T_ASSERT(UI_GetCurrentScreen() == &customCampaignScreen);
     T_STREQ(CustomCampaign_Selected(), "Campaigns\\Duo.w3n");
     if ((frame = UI_FindFrame("CampaignNameValue"))) T_STREQ(frame->Text, "Duo Campaign"); /* TRIGSTR_002 */

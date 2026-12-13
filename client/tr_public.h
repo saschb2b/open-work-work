@@ -43,6 +43,7 @@ enum {
 };
 
 #include "tr_text.h"
+#include "tr_view_blend.h"
 
 /* Image drawing parameters */
 typedef struct drawImage_s {
@@ -220,13 +221,7 @@ typedef struct {
     vec3_t fogColor;
     /* Generic runtime tint consumed by renderers that draw water surfaces. */
     vec4_t waterBaseColor;
-    /* Optional overlay drawn after the scene, inside the viewport and below
-     * 2D UI. Alpha 0 disables it; a NULL texture draws the tint untextured. */
-    texture_t const *blendTexture;
-    color32_t blendColor;
-    BLEND_MODE blendMode;
-    rect_t blendUV;
-    TEXMAP_FLAGS blendWrap;
+    viewBlend_t blend;  /* optional overlay over the world, below 2D UI (tr_view_blend.h) */
 } viewDef_t;
 
 struct modelInfo_s {

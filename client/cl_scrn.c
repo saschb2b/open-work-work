@@ -163,25 +163,33 @@ void SCR_EndLoadingPlaque(void) {
     cls.disable_screen = 0;
 }
 
+/* The overlay covers the scene's width between the game's view-blend edges. Fix (#949): it covered the whole
+ * window, so a picture's lower part lay behind the console, where 1.29.2 fits it above it. */
+rect_t SCR_ViewBlendRect(rect_t const *scene) {
+    float const k = scene->h / UI_BASE_HEIGHT, top = UI_VIEW_BLEND_TOP * k;
+    return MAKE(rect_t, scene->x, scene->y + top, scene->w, UI_VIEW_BLEND_BOTTOM * k - top);
+}
+
 /* Server-authored screen overlay: the textured filter wins; cinefade is the
  * untextured black overlay for games that only publish a fade alpha. */
 void SCR_SetupViewBlend(viewDef_t *view, player_t const *ps, texture_t const *const *pics) {
     uint32_t const image = ps->cinefilter_image;
 
-    view->blendTexture = NULL;
-    view->blendColor = MAKE(color32_t, 0, 0, 0, 0);
-    view->blendMode = BLEND_MODE_BLEND;
-    view->blendUV = MAKE(rect_t, 0, 0, 1, 1);
-    view->blendWrap = TEXMAP_FLAG_NONE;
+    view->blend.texture = NULL;
+    view->blend.color = MAKE(color32_t, 0, 0, 0, 0);
+    view->blend.mode = BLEND_MODE_BLEND;
+    view->blend.uv = MAKE(rect_t, 0, 0, 1, 1);
+    view->blend.wrap = TEXMAP_FLAG_NONE;
+    view->blend.rect = SCR_ViewBlendRect(&CL_Canvas()->scene);
     if (ps->cinefilter_color.a > 0) {
         box2_t const uv = ps->cinefilter_uv;
-        view->blendTexture = image > 0 && image < MAX_IMAGES ? pics[image] : NULL;
-        view->blendColor = ps->cinefilter_color;
-        view->blendMode = (BLEND_MODE)ps->cinefilter_blendmode;
-        view->blendUV = MAKE(rect_t, uv.min.x, uv.min.y, uv.max.x - uv.min.x, uv.max.y - uv.min.y);
-        view->blendWrap = (TEXMAP_FLAGS)(ps->cinefilter_texmapflags & TEXMAP_FLAG_WRAP_UV);
+        view->blend.texture = image > 0 && image < MAX_IMAGES ? pics[image] : NULL;
+        view->blend.color = ps->cinefilter_color;
+        view->blend.mode = (BLEND_MODE)ps->cinefilter_blendmode;
+        view->blend.uv = MAKE(rect_t, uv.min.x, uv.min.y, uv.max.x - uv.min.x, uv.max.y - uv.min.y);
+        view->blend.wrap = (TEXMAP_FLAGS)(ps->cinefilter_texmapflags & TEXMAP_FLAG_WRAP_UV);
     } else if (ps->cinefade > 0) {
-        view->blendColor.a = (uint8_t)(MIN(ps->cinefade, 1.0f) * 255);
+        view->blend.color.a = (uint8_t)(MIN(ps->cinefade, 1.0f) * 255);
     }
 }
 
@@ -968,7 +976,7 @@ void SCR_LayoutSimpleButton(uiFrame_t const *frame, rect_t const *screen) {
         .textWidth = screen->w));
 }
 
-void SCR_LayoutDrawBackdrop2(uiFrame_t const *frame, rect_t const *screen, uiBackdrop_t const *bd) {
+static void SCR_LayoutDrawBackdrop2(color32_t tint, rect_t const *screen, uiBackdrop_t const *bd) {
     texture_t const *background, *edge;
     if (!bd || !screen || screen->w <= 0 || screen->h <= 0) return;
     background = SCR_LayoutPic(bd->Background);
@@ -977,10 +985,10 @@ void SCR_LayoutDrawBackdrop2(uiFrame_t const *frame, rect_t const *screen, uiBac
     re.DrawBackdrop(&MAKE(drawBackdrop_t,
         .screen        = *screen,
         .bg.texture    = background,
-        .bg.color      = frame->color,
+        .bg.color      = tint,
         .backgroundSize = bd->BackgroundSize,
         .edge.texture  = edge,
-        .edge.color    = frame->color,
+        .edge.color    = tint,
         .corner.flags  = bd->CornerFlags,
         .corner.size   = bd->CornerSize,
         .insets.right  = bd->BackgroundInsets[0],
@@ -993,7 +1001,7 @@ void SCR_LayoutDrawBackdrop2(uiFrame_t const *frame, rect_t const *screen, uiBac
 }
 
 void SCR_LayoutDrawBackdrop(uiFrame_t const *frame, rect_t const *screen) {
-    SCR_LayoutDrawBackdrop2(frame, screen, frame->buffer.data);
+    SCR_LayoutDrawBackdrop2(frame->color, screen, frame->buffer.data);
 }
 
 static bool SCR_LayoutBackdropHasArt(uiBackdrop_t const *bd) {
@@ -1002,7 +1010,7 @@ static bool SCR_LayoutBackdropHasArt(uiBackdrop_t const *bd) {
 
 static void SCR_LayoutDrawBackdropPart(uiFrame_t const *frame, rect_t const *screen, uiBackdrop_t const *bd) {
     if (SCR_LayoutBackdropHasArt(bd) && screen->w > 0 && screen->h > 0)
-        SCR_LayoutDrawBackdrop2(frame, screen, bd);
+        SCR_LayoutDrawBackdrop2(frame->color, screen, bd);
 }
 
 /* Sliders with compact cropped textures skip backdrop drawing; FDF scrollbars keep it. */
@@ -1241,7 +1249,7 @@ static void SCR_LayoutCheckBox(uiFrame_t const *frame, rect_t const *screen) {
         ? (pushed ? &cb->pushed : &cb->normal)
         : (pushed ? &cb->disabledPushed : &cb->disabled);
 
-    SCR_LayoutDrawBackdrop2(frame, screen, bd);
+    SCR_LayoutDrawBackdrop2(frame->color, screen, bd);
     if (frame->value >= 0.5f)
         SCR_LayoutDrawHighlightData(enabled ? &cb->checked : &cb->disabledChecked, screen);
     if (enabled && SCR_LayoutFrameIsHovered(frame))
@@ -1255,7 +1263,7 @@ void SCR_LayoutGlueTextButton(uiFrame_t const *frame, rect_t const *screen) {
     uiBackdrop_t const *bd = enabled
         ? (pushed ? &gb->pushed : &gb->normal)
         : (pushed ? &gb->disabledPushed : &gb->disabled);
-    SCR_LayoutDrawBackdrop2(frame, screen, bd);
+    SCR_LayoutDrawBackdrop2(frame->color, screen, bd);
 }
 
 static void SCR_LayoutDrawGlueTextButtonHighlight(uiFrame_t const *frame) {
@@ -1646,7 +1654,7 @@ void SCR_LayoutDrawNameTag(uiFrame_t const *frame, rect_t const *screen) {
     rect_t text = { screen->x + tag->padding_x, screen->y + tag->padding_y,
                   screen->w - tag->padding_x * 2, screen->h - tag->padding_y * 2 };
     drawText_t dt = SCR_GetDrawText(frame, text.w, SCR_GetStringValue(frame), &tag->text);
-    SCR_LayoutDrawBackdrop2(frame, screen, &tag->background);
+    SCR_LayoutDrawBackdrop2(frame->color, screen, &tag->background);
     dt.rect = text; dt.flags |= DRAW_WORD_WRAP; re.DrawText(&dt);
 }
 
@@ -1726,7 +1734,8 @@ void SCR_LayoutDrawEditBox(uiFrame_t const *frame, rect_t const *screen) {
     rect_t text_rect;
 
     if (!edit || frame->buffer.size < sizeof(*edit)) return;
-    SCR_LayoutDrawBackdrop2(frame, screen, &edit->background);
+    /* The edit's colour is its selection highlight. An unset highlight made the entire box transparent. */
+    SCR_LayoutDrawBackdrop2(COLOR32_WHITE, screen, &edit->background);
 
     FOR_LOOP(i, SCR_NumFrames()) {
         uiFrame_t const *child = SCR_Frame(i);
@@ -1818,7 +1827,7 @@ void SCR_LayoutDrawListBox(uiFrame_t const *frame, rect_t const *screen) {
     uint32_t scrollOffset = 0;
     char items[MAX_LISTBOX_TEXT];
 
-    SCR_LayoutDrawBackdrop2(frame, screen, &lb->background);
+    SCR_LayoutDrawBackdrop2(frame->color, screen, &lb->background);
 
     uiFrame_t const *scrollbar = NULL;
     FOR_LOOP(i, SCR_NumFrames()) {

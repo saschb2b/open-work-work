@@ -29,7 +29,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | The map editor, one page per feature (codecs, the shell, terrain, placement, the Object Editor, the script, scripted control and the rest): the Pages table of [docs/editor.md](editor.md#pages) lists them all, so a new editor page adds its row there and none here | [docs/editor/](editor/codecs.md) |
 | What to run for each kind of change (Checks by change), what each lint check and baseline holds back, what CI runs | [docs/checks.md](checks.md) |
 | Starting the game from a script: `tools/oww.py shot`, command-line conventions (`+` commands, `com_frame_limit`, fast-forward, `screenshot N`), the config and user-data layout | [docs/running-the-game.md](running-the-game.md) |
-| Coordinating bug and parity work, recording and replaying probes, measuring retail 1.29.2 under Wine, `--driver` for clicks | [docs/retail-measurement.md](retail-measurement.md) |
+| Coordinating bug and parity work, recording and replaying probes, measuring retail 1.29.2 under Wine, `--driver` for clicks, two instances on one LAN (`--lan`) | [docs/retail-measurement.md](retail-measurement.md) |
 | The rules by path (C style, engine boundary, game module, UI, tests, editor, tools, docs), loaded by Claude Code (`.claude/rules/`) and Antigravity (`.agents/rules/`, with skills registered in `.agents/skills.json`) when a matching file is opened | [.claude/rules/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules) |
 | Changelog entries, one file per pull request, and the release's fold into `CHANGELOG.md` | [changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md) |
 | The map browser: epicwar.com search, sort and player filters, previews, downloads into `Maps/epicwar/<map>/`, `index.txt` and duplicate checks, how the site is reached, `OWW_MAPSITE_FEED` | [docs/map-browser.md](map-browser.md) |
@@ -123,6 +123,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 mutable Blight world state, what one corner covers (SetBlight's circle, the four-tile read), Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |
 | WC3 Barkskin modal autocast, authored armor status, expiry/death inverse | [docs/games/warcraft-3/barkskin.md](games/warcraft-3/barkskin.md) |
 | WC3 camera viewport/bounds, cinematic camera state, world-overlay clipping | [docs/games/warcraft-3/cinematics.md](games/warcraft-3/cinematics.md) |
+| WC3 cine filter and fades: game, client and renderer roles, the rectangle 1.29.2 fits it in | [docs/games/warcraft-3/cine-filter.md](games/warcraft-3/cine-filter.md) |
 | WC3 Reforged player camera zoom, W3I force min/default/max policy, F5/reset controls | [docs/games/warcraft-3/camera-zoom.md](games/warcraft-3/camera-zoom.md) |
 | WC3 triggered dialogue, gameplay/cinematic presentation split, message and transmission lifetimes | [docs/games/warcraft-3/triggered-dialogue.md](games/warcraft-3/triggered-dialogue.md) |
 | WC3 pre-rendered movies, optional FFmpeg backend, `PlayCinematic` lifecycle, campaign camera rows | [docs/games/warcraft-3/pre-rendered-movies.md](games/warcraft-3/pre-rendered-movies.md) |
@@ -290,6 +291,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Font fallback: Hangul and Han from MiscUI.txt `[ChatFonts]`, the per-run pick, shared font data | [docs/font-fallback.md](font-fallback.md) |
 | Text line breaks: `\n`, `\r`, `\r\n` and `\|n` as retail 1.29.2's text tokenizer reads them, CRLF in map strings | [docs/text-line-breaks.md](text-line-breaks.md) |
 | Word wrap: 1.29.2 breaks only at spaces and breaks an over-long word at its overflowing character, which wraps Chinese and Japanese; the retail probe | [docs/text-line-breaking.md](text-line-breaking.md) |
+| Glyph spacing: 1.29.2 steps a glyph by its ink box, a space by its advance, and kerns pairs; the retail probe | [docs/text-glyph-spacing.md](text-glyph-spacing.md) |
 | `<` and `>` in text: 1.29.2 draws them all, the renderer's one `<Icon,N>` tag, where tooltips' `<ABCD,Field>` references are resolved | [docs/text-angle-brackets.md](text-angle-brackets.md) |
 | `CS_SKY`, WC3 `SetSkyModel`, camera-relative sky models, sequence-0 animation, cross-game producer gaps | [docs/architecture/skybox-and-cs-sky.md](architecture/skybox-and-cs-sky.md) |
 | The launcher every start shows (install, edition, Play, Update, What's New, Settings, Editor) and its install chooser: finding the player's Warcraft III files, folder picker, test hooks | [first-run-setup.md](first-run-setup.md) |

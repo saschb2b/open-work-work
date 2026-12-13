@@ -2546,17 +2546,17 @@ TEST(client_screen, view_blend_maps_cinefade_to_untextured_black) {
 
     ps.cinefade = 1.0f;
     SCR_SetupViewBlend(&view, &ps, pics);
-    T_NULL(view.blendTexture);
-    T_EQ(view.blendColor.r, 0);
-    T_EQ(view.blendColor.a, 255);
-    T_EQ(view.blendMode, BLEND_MODE_BLEND);
+    T_NULL(view.blend.texture);
+    T_EQ(view.blend.color.r, 0);
+    T_EQ(view.blend.color.a, 255);
+    T_EQ(view.blend.mode, BLEND_MODE_BLEND);
 
-    T_FEQ(view.blendUV.w, 1.0f, 0.0001f);
-    T_EQ(view.blendWrap, TEXMAP_FLAG_NONE);
+    T_FEQ(view.blend.uv.w, 1.0f, 0.0001f);
+    T_EQ(view.blend.wrap, TEXMAP_FLAG_NONE);
 
     ps.cinefade = 0.0f;
     SCR_SetupViewBlend(&view, &ps, pics);
-    T_EQ(view.blendColor.a, 0);
+    T_EQ(view.blend.color.a, 0);
 }
 
 TEST(client_screen, view_blend_prefers_textured_filter) {
@@ -2570,27 +2570,27 @@ TEST(client_screen, view_blend_prefers_textured_filter) {
     ps.cinefilter_color = MAKE(color32_t, 28, 84, 173, 96);
     ps.cinefilter_blendmode = BLEND_MODE_MODULATE;
     SCR_SetupViewBlend(&view, &ps, pics);
-    T_EQ((uintptr_t)view.blendTexture, 513);
-    T_EQ(view.blendColor.r, 28);
-    T_EQ(view.blendColor.g, 84);
-    T_EQ(view.blendColor.b, 173);
-    T_EQ(view.blendColor.a, 96);
-    T_EQ(view.blendMode, BLEND_MODE_MODULATE);
+    T_EQ((uintptr_t)view.blend.texture, 513);
+    T_EQ(view.blend.color.r, 28);
+    T_EQ(view.blend.color.g, 84);
+    T_EQ(view.blend.color.b, 173);
+    T_EQ(view.blend.color.a, 96);
+    T_EQ(view.blend.mode, BLEND_MODE_MODULATE);
 
     ps.cinefilter_uv = MAKE(box2_t, .min = { 0.5f, 0.25f }, .max = { 2.5f, 1.25f });
     ps.cinefilter_texmapflags = TEXMAP_FLAG_WRAP_U;
     SCR_SetupViewBlend(&view, &ps, pics);
-    T_FEQ(view.blendUV.x, 0.5f, 0.0001f);
-    T_FEQ(view.blendUV.y, 0.25f, 0.0001f);
-    T_FEQ(view.blendUV.w, 2.0f, 0.0001f);
-    T_FEQ(view.blendUV.h, 1.0f, 0.0001f);
-    T_EQ(view.blendWrap, TEXMAP_FLAG_WRAP_U);
+    T_FEQ(view.blend.uv.x, 0.5f, 0.0001f);
+    T_FEQ(view.blend.uv.y, 0.25f, 0.0001f);
+    T_FEQ(view.blend.uv.w, 2.0f, 0.0001f);
+    T_FEQ(view.blend.uv.h, 1.0f, 0.0001f);
+    T_EQ(view.blend.wrap, TEXMAP_FLAG_WRAP_U);
 
     /* Out-of-range images still draw the tint rather than indexing past pics. */
     ps.cinefilter_image = MAX_IMAGES;
     SCR_SetupViewBlend(&view, &ps, pics);
-    T_NULL(view.blendTexture);
-    T_EQ(view.blendColor.a, 96);
+    T_NULL(view.blend.texture);
+    T_EQ(view.blend.color.a, 96);
 }
 
 TEST(net, layout_widescreen_extension_flag_reaches_full_canvas) {

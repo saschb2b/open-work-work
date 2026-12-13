@@ -29,6 +29,8 @@ display by a small XTest program, and the window was captured after each line.
 - No cheat line fired the chat trigger, and the code was not shown. The player read a line of its own,
   `name: Cheat enabled!` with the name in its colour and no `[All]` tag, though the map's chat lines had one. A toggle
   going off read `Cheat disabled!` (GlobalStrings `CHEATENABLED`, `CHEATDISABLED`).
+  These confirmations use the transient text lane. In 1.29.2 probe lh1, all six single-player cheats
+  showed a confirmation on screen and the Message Log (F12) stayed empty.
 - The number is the second word's digits: a minus sign, letters and a decimal point are dropped (`12.5` is 125, past
   the day's last hour). A third word leaves no number.
 
