@@ -138,6 +138,8 @@ echo 'units hfoo' > build/play/cmd      # UNIT <entity> <rawcode> player=<n> x= 
 | `jass <function>` | Runs a map's zero-argument JASS function (cheat) |
 | `camera selected`, `camera move <x> <y>` | Moves the view before a `screenshot` |
 | `click_at <x> <y>` | Clicks window pixels, e.g. a map's dialog buttons (needs `OWW_UI_TEST=1`) |
+| `mouse_at <x> <y>` | Moves the pointer to window pixels without a click, e.g. to aim a spell's preview (needs `OWW_UI_TEST=1`) |
+| `key_press <key> <1\|0>` | Presses (1) or lets go (0) of a letter or digit key through the real key path: hotkeys, Quick Cast's release (needs `OWW_UI_TEST=1`) |
 
 A plain `+map` keeps every user slot of the map as a human player, so a map that removes the units of empty slots
 keeps them all. To start as the single-player Custom Game screen does, run its lobby commands
