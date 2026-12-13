@@ -673,7 +673,8 @@ void Cvar_Init(void) {
     Cvar_GetD("com_maxfps",       "0",                 CVAR_ARCHIVE | CVAR_UI, "maximum client frame rate; 0=unlimited");
 #endif
     Cvar_GetD("com_fast_forward", "0",                 0,            "run one fixed server tick per main-loop frame");
-    Cvar_GetD("scr_showfps",      "1",                 CVAR_ARCHIVE, "show FPS counter on screen");
+    Cvar_GetD("scr_showfps",      "0",                 CVAR_ARCHIVE | CVAR_UI,
+              "FPS display: 0=off, 1=simple, 2=medium, 3=full");
     Cvar_GetD("skip_cutscene",    "0",                 0,            "skip intro cutscene on startup");
     Cvar_GetD("vid_mode",         "0",                 CVAR_ARCHIVE, "resolution index: 0=640x480, 1=800x600, 2=1024x768, ...");
     Cvar_GetD("vid_native",       "0",                 CVAR_ARCHIVE, "use the current desktop resolution instead of vid_mode");

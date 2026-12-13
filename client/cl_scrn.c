@@ -9,8 +9,6 @@
 bool scr_initialized;
 static void SCR_GamepadDrawOverlay(void);
 
-#define SCR_FPS_HEIGHT 8
-#define SCR_FPS_BOTTOM_MARGIN 4
 #define SCR_ALERT_PULSE_HALF_MS 250 // milliseconds; triangle-wave half period for transient command-button alert tint
 #define SCR_ALERT_PULSE_MIN_GB 80 // color channel value; preserves portrait detail at the red peak of a transient alert
 #define UI_CLIP_FIT_EPS 0.0005f // UI units; a third of a 0.015 message line: float slack when 16 lines exactly fill the box
@@ -34,37 +32,6 @@ vec2_t SCR_ScreenToUI(int x, int y) {
     }
 
     return MAKE(vec2_t, nx * canvas->scene.w, ny * canvas->scene.h);
-}
-
-static void SCR_DrawString(int x, int y, cstring_t string) {
-    if (string) re.DrawString(x, y, string);
-}
-
-static void SCR_DrawFPS(uint32_t msec) {
-    static uint32_t elapsed = 0;
-    static uint32_t frames_drawn = 0;
-    static uint32_t fps = 0;
-    char text[64];
-    size2_t window = re.GetWindowSize();
-    uint32_t inset = SCR_FPS_HEIGHT + SCR_FPS_BOTTOM_MARGIN;
-    uint32_t y = window.height > inset ? window.height - inset : 0;
-
-    elapsed += msec;
-    frames_drawn++;
-    if (elapsed >= 500) {
-        fps = frames_drawn * 1000 / elapsed;
-        elapsed = 0;
-        frames_drawn = 0;
-    } else if (!fps && msec > 0) {
-        fps = 1000 / msec;
-    }
-
-    if (fps) {
-        snprintf(text, sizeof(text), "FPS %u  Drawcalls %u", (unsigned)fps, (unsigned)re.GetDrawCalls());
-    } else {
-        snprintf(text, sizeof(text), "FPS --  Drawcalls %u", (unsigned)re.GetDrawCalls());
-    }
-    SCR_DrawString(10, y, text);
 }
 
 /* Pair with com_profile's stage timings so bounded gameplay runs emit usable
@@ -91,7 +58,7 @@ static void SCR_ProfileFPS(void) {
         frames = 0;
     }
     frames++;
-    drawcalls += re.GetDrawCalls();
+    drawcalls += re.GetFrameStats().draws;
     Uint64 const frequency = SDL_GetPerformanceFrequency();
     Uint64 const elapsed = now - start;
     if (frequency && elapsed >= frequency) {
@@ -273,7 +240,7 @@ void SCR_DrawScreenField(uint32_t msec) {
                 char line[256];
                 size2_t const size = re.GetWindowSize();
                 snprintf(line, sizeof(line), "> %s_", CL_ChatText());
-                SCR_DrawString(10, (int)(size.height * 0.68f), line);
+                re.DrawString(10, (int)(size.height * 0.68f), line);
             }
 #endif
         }
@@ -282,9 +249,7 @@ void SCR_DrawScreenField(uint32_t msec) {
 
     CON_DrawConsole();
     SCR_ProfileFPS();
-    if (Cvar_Integer("scr_showfps", 0)) {
-        SCR_DrawFPS(msec);
-    }
+    SCR_DrawFPS(msec);
 
     SCR_GamepadDrawOverlay();
 

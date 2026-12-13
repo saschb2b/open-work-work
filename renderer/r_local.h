@@ -497,7 +497,6 @@ void R_SetupScissor(rect_t const *r);
 void R_RevertSettings(void);
 void R_SetAlphaKeyState(bool enabled);
 void R_StatsDraw(GLenum mode, uint32_t count, uint32_t instances);
-uint32_t R_GetFrameDrawCalls(void);
 
 // r_ents.c
 bool R_TraceEntity(viewDef_t const *viewdef, float x, float y, uint32_t *number);

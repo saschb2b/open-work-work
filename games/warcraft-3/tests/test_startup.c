@@ -117,13 +117,14 @@ TEST(commands, renderer_profile_is_registered_and_not_archived) {
  * owner offered to such UI (CVAR_UI), so each of them carries the flag (docs/video-and-graphics-options.md). */
 TEST(commands, video_and_graphics_options_cvars_are_offered_to_ui) {
     static cstring_t const names[] = {
-        "r_gamma", "com_maxfps", "r_vsync", "r_render_scale", "r_upscale",
+        "r_gamma", "com_maxfps", "r_vsync", "r_render_scale", "r_upscale", "scr_showfps",
         "r_particles", "r_unit_shadows", "r_lighting", "r_water", "r_fxaa", "r_anisotropy", "r_sharpen",
     };
     test_commands_setup();
     Cvar_Init();
     FOR_LOOP(i, sizeof(names) / sizeof(*names)) T_ASSERT((Cvar_Flags(names[i]) & (CVAR_UI | CVAR_ARCHIVE)) == (CVAR_UI | CVAR_ARCHIVE));
     T_ASSERT(!(Cvar_Flags("r_profile") & CVAR_UI));
+    T_STREQ(Cvar_String("scr_showfps", NULL), "0");
     Cvar_EndConfig();
 }
 

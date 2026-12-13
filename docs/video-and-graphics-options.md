@@ -14,6 +14,7 @@ offers the same rows except Display ([In-game Options](#in-game-options)). The G
 | Video | Vertical Sync | `r_vsync` | Off, On |
 | Video | Render Scale | `r_render_scale` | 100, 90, 80, 75, 67, 50 percent (Android: its Display row) |
 | Video | Upscaling | `r_upscale` | Bilinear (0), FSR 1 (1) |
+| Video | FPS Display | `scr_showfps` | Off (0, default), Simple (1), Medium (2), Full (3) |
 | Graphics | Particles | `r_particles` | Low (0), Medium (1), High (2) |
 | Graphics | Unit Shadows | `r_unit_shadows` | Off, Classic, Real-time |
 | Graphics | Lighting | `r_lighting` | Classic (0), Enhanced (1) |
@@ -25,7 +26,17 @@ offers the same rows except Display ([In-game Options](#in-game-options)). The G
 The row tables are `video_rows` and `graphics_rows` in `games/warcraft-3/common/video_options.h`, shared by the main
 menu (`options_graphics.c`) and the in-game dialog (`hud_menu_video.c`); a new setting is one `OPT_ROW` line there and
 needs `CVAR_UI` where its cvar is registered (`common/cvar.c`) for the in-game dialog to set it. The main menu's pages
-have seven popup slots, all of them used by Graphics; the in-game Video page has four and Graphics seven (`ESC_ROWS`).
+have seven popup slots. In game, Video uses five rows and Graphics uses seven (`ESC_ROWS`).
+
+**FPS Display** shows local performance in the bottom left. Simple shows frames per second. Medium adds average
+frame time in milliseconds and draw calls. Full also shows the slowest frame in the sample and submitted vertices,
+triangles and instances. The setting is independent of FPS Limit. An existing config with `scr_showfps 1` selects
+Simple on upgrade.
+
+`SCR_DrawFPS` in `client/cl_fps.c` displays the first timed frame immediately, then updates timing every half
+second. Turning it off clears the sample. The renderer counts are for the current frame at the point the client
+calls `re.GetFrameStats()`, before the overlay and cursor. They include world and UI work. Indexed draws count
+submitted indices and instanced draws multiply the vertex and triangle counts by the number of instances.
 
 ## Removed retail rows
 
@@ -194,8 +205,9 @@ sets carries `CVAR_UI`.
 
 - **Video.** `EscMenuOptionsPanel.fdf`'s `VideoPanel` has Gamma, four popup rows (`<slot>Label` and
   `EscOptions<slot>Menu`, slots Particles, Lights, Shadows, Occlusion) and five read-only text rows (Resolution, Model
-  Detail, Animation Quality, Texture Quality, Spell Filter), which are hidden. The popups take `video_rows`; on Android,
-  without Render Scale, the fourth slot is hidden.
+  Detail, Animation Quality, Texture Quality, Spell Filter), which are hidden. The popups take `video_rows`.
+  The fifth row copies Occlusion below the fourth, as on Graphics. On Android the four original slots suffice
+  because Display handles Render Scale.
 - **Gamma.** `local_cvar_slider r_gamma 0:0.5 <notch>:1 1:2.2`: the main menu's scale, with the notch share read from
   `GammaNotch`'s offset over `GammaSlider`'s width (`OptionsGammaNotch`, 0.027125 / 0.125 in the TFT FDF).
 - **Popups.** `local_cvar_popup <cvar> <value per row>`, e.g. `local_cvar_popup com_maxfps 30 60 64 120 144 165 240 0`.
@@ -225,6 +237,7 @@ Two rules of the wire layout shape this, and the test checks them on every page:
 - `tools/oww.py test wc3-engine 'wc3_options_video.*'` (and `--roc`): the in-game rows' actions, the Graphics page and
   tab, anchors that resolve on the wire, and `wc3_menu_options_graphics`.
 - `tools/oww.py test core 'net.window_cvar*'`: the client stores popup values and maps slider stops.
+- `tools/oww.py test core 'screen.fps*'` checks the overlay levels, frame timing and reset through `SCR_UpdateScreen`.
 - `tools/oww.py test commands 'commands.video_and_graphics*'`: the cvars carry `CVAR_UI`.
 - `tools/oww.py test renderer-model 'renderer_post.*'`, `'renderer_texture.anisotropy*'`,
   `'renderer_model.particle_quality*'`.
