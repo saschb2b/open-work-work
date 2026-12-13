@@ -68,3 +68,23 @@ TEST(renderer_font_cut_at_wrap, a_line_break_starts_a_line_of_its_own) {
     T_FEQ(font_test_quads[4].x, font_test_quads[0].x, 0.0001f);
     T_ASSERT(font_test_quads[4].y > font_test_quads[3].y);
 }
+
+/* A label with no room for its first letter draws nothing: 1.29.2's leaderboard squeezed below a timer dialog shows a
+ * row's value and none of its label (Map Tong Hop's "Team 1", #521). The line's first glyph drew whatever the room,
+ * so its "T" sat over the value. Without the cut, a line still keeps its first glyph, so wrapping always advances. */
+TEST(renderer_font_cut_at_wrap, a_line_with_no_room_for_its_first_letter_draws_nothing) {
+    font_t *font = cut_font();
+    float const rooms[] = { 0.5f * cut_box(font).x, 0.0f, -2.0f * cut_box(font).x }; /* a negative span too */
+    FOR_LOOP(i, sizeof(rooms) / sizeof(*rooms)) {
+        drawText_t dt = cut_text(font, "AB|nA");
+        dt.rect.w = dt.textWidth = rooms[i];
+        T_FEQ(R_GetTextSize(&dt).x, 0.0f, 0.0001f);
+        font_test_quad_count = 0;
+        R_DrawText(&dt);
+        T_EQ(font_test_quad_count, 0u);
+        dt.flags &= ~DRAW_CUT_AT_WRAP;
+        font_test_quad_count = 0;
+        R_DrawText(&dt);
+        T_ASSERT(font_test_quad_count >= 2u); /* plain word wrap: one glyph a line at least */
+    }
+}
