@@ -1,8 +1,14 @@
 #include "g_local.h"
 #include "games/warcraft-3/common/minimap.h"
+#include "games/warcraft-3/common/player_colors.h"
 
 #define WC3_DEFAULT_MINIMAP_INDICATOR "UI\\Minimap\\Minimap-Ping.mdl"
-#define WC3_DEFAULT_ALERT_PING_DURATION 1.0f
+/* Measured in 1.29.2 at 30 frames a second (alerts-and-minimap-pings.md#measured-in-1292): each ping stayed visible
+ * about 0.2 s past its duration (PingMinimap at 1 and 3 seconds showed 1.2 and 3.17), so these are the visible times
+ * less that. All three were one second, an unmeasured default (issue #574). */
+#define WC3_BUILD_PING_DURATION 1.35f  // seconds; a finished Farm's ping showed 1.53
+#define WC3_ATTACK_PING_DURATION 2.8f  // seconds; an attacked Footman's showed 2.95, twice
+#define WC3_SIGNAL_PING_DURATION 5.0f  // seconds; an Alt-click's showed 5.13
 
 /* Serialize transient minimap presentation for one connected client. */
 void G_SendMinimapPing(gameClient_t *client, vec2_t const *position, float duration, color32_t color, uint32_t flags) {
@@ -18,6 +24,19 @@ void G_SendMinimapPing(gameClient_t *client, vec2_t const *position, float durat
     gi.MinimapPing(clent, position, duration, color.a ? color : COLOR32_WHITE, flags);
 }
 
+/* A [PingColor] key of UI\MiscData.txt (alpha, red, green, blue, as every Misc color); retail's own value where the
+ * data has none. 1.29.2 drew a finished building's and PingMinimap's ping in PingColor (green) and an attack alert in
+ * PingAttackColor (red) with the player recoloured blue, so neither follows the player's colour. */
+color32_t G_MinimapPingColor(cstring_t key) {
+    cstring_t value = Stb_IniCacheFind(&game.config.misc, "PingColor", key);
+    int v[4];
+    if (value && sscanf(value, "%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3]) == 4) {
+        FOR_LOOP(i, 4) v[i] = MAX(0, MIN(255, v[i]));
+        return MAKE(color32_t, (uint8_t)v[1], (uint8_t)v[2], (uint8_t)v[3], (uint8_t)v[0]);
+    }
+    return strcmp(key, "PingAttackColor") ? MAKE(color32_t, 0, 255, 0, 255) : MAKE(color32_t, 255, 0, 0, 255);
+}
+
 /* Derive owner alerts from the completed entity so no alert state enters save/load. */
 void G_SendOwnerMinimapAlert(edict_t *ent) {
     gameClient_t *client;
@@ -25,8 +44,8 @@ void G_SendOwnerMinimapAlert(edict_t *ent) {
     if (!ent || ent->s.player >= MAX_PLAYERS) return;
     client = G_GetPlayerClientByNumber(ent->s.player);
     if (!client || client->ps.number != ent->s.player) return;
-    G_SendMinimapPing(client, &ent->s.origin2, WC3_DEFAULT_ALERT_PING_DURATION,
-                      COLOR32_WHITE, MINIMAP_PING_REMEMBER);
+    /* Measured for a finished building; training and research share the alert, unmeasured. */
+    G_SendMinimapPing(client, &ent->s.origin2, WC3_BUILD_PING_DURATION, G_MinimapPingColor("PingColor"), MINIMAP_PING_REMEMBER);
 }
 
 
@@ -136,17 +155,11 @@ static void G_AttackAlertPlaySound(gameClient_t *recipient, bool allied, bool to
 }
 
 static void G_AttackAlertNotify(gameClient_t *recipient, edict_t *victim, bool allied, bool town) {
-    /* BZ_COMPAT_GUESS: retail exposes a dedicated attacked-signal color, but the raw
-     * MiscData key and exact signal lifetime have not yet been recovered in-tree.
-     * Use the observed red attack signal and the existing one-second alert lifetime;
-     * keep both confined here so data-backed values can replace them without changing
-     * contacts, combat, or the generic minimap wire contract. */
-    color32_t const attacked_signal = MAKE(color32_t, 255, 0, 0, 255);
+    color32_t const color = G_MinimapPingColor("PingAttackColor");
     if (!recipient || !victim || !G_AttackAlertCanNotify(recipient, &victim->s.origin2)) return;
     G_AttackAlertPlaySound(recipient, allied, town);
     G_AttackAlertShowAdvisor(recipient, G_GetPlayerClientByNumber(victim->s.player), allied, town);
-    G_SendMinimapPing(recipient, &victim->s.origin2, WC3_DEFAULT_ALERT_PING_DURATION,
-                      attacked_signal, MINIMAP_PING_REMEMBER);
+    G_SendMinimapPing(recipient, &victim->s.origin2, WC3_ATTACK_PING_DURATION, color, MINIMAP_PING_REMEMBER);
     G_AttackAlertCommitCooldown(recipient);
 }
 
@@ -214,6 +227,8 @@ uint32_t G_SignalColorImage(gameClient_t *client) {
 bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     gameClient_t *client = ent ? ent->client : NULL;
     vec2_t position;
+    color32_t color;
+    uint32_t rgb;
     if (!client || !argc) return false;
     if (!strcmp(argv[0], "signal")) {
         client->cursor_signal = true;
@@ -234,11 +249,14 @@ bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
         position = g_edicts[number].s.origin2;
     } else return false;
     client->cursor_signal = false;
+    /* 1.29.2 drew an Alt-click in the pinging player's own colour (blue after SetPlayerColor(Player(0), blue)); it was
+     * white for one second (issue #574). */
+    rgb = WC3_PlayerColorRGB(WC3_PLAYER_COLORS_DEFAULT, G_PlayerTeamColor(client->ps.number));
+    color = MAKE(color32_t, (uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255);
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *recipient = game.clients + i;
         if (recipient == client || G_GetPlayerAlliance(&client->ps, &recipient->ps, ALLIANCE_PASSIVE))
-            G_SendMinimapPing(recipient, &position, WC3_DEFAULT_ALERT_PING_DURATION,
-                             COLOR32_WHITE, MINIMAP_PING_REMEMBER);
+            G_SendMinimapPing(recipient, &position, WC3_SIGNAL_PING_DURATION, color, MINIMAP_PING_REMEMBER);
     }
     return true;
 }

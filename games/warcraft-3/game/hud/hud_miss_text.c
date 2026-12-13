@@ -4,13 +4,15 @@
 
 /* Retail's floating "miss" over a unit whose attack just missed (the hit resolver in skills/s_attack.c calls this for
  * Evasion, Drunken Brawler, Drunken Haze, Curse and the high-ground miss). The word is GlobalStrings.fdf's MISS and
- * the color, lifetime and fade are UI\MiscData.txt's "missile 'miss' text tag data"; a data set without those three
- * keys shows nothing, and no stock value stands in. That the text is over the attacker, and that every player who
- * sees the attacker sees it, is established behavior, not data: a player who cannot see the unit is not told where
- * it stands. */
-/* Retail combat floating text (CriticalStrike, ShadowStrike, ManaBurn, Miss) driven by UI\MiscData.txt. */
+ * the color, velocity, lifetime and fade are UI\MiscData.txt's "missile 'miss' text tag data"; a data set without
+ * those four keys shows nothing, and no stock value stands in. That the text is over the attacker, and that every
+ * player who sees the attacker sees it, is established behavior, not data: a player who cannot see the unit is not
+ * told where it stands. */
+/* Retail combat floating text (CriticalStrike, ShadowStrike, ManaBurn, Miss) driven by UI\MiscData.txt. Bash has
+ * BashText* keys too, but 1.29.2 showed no text over a Mountain King's bashes (measured, issue #591): none is sent. */
 void G_CombatFloatingText(edict_t const *unit, cstring_t name, cstring_t text) {
-    char key_color[48], key_life[48], key_fade[48];
+    static cstring_t const keys[] = { "Color", "Velocity", "Lifetime", "FadeStart" };
+    char key[48];
     miscText_t const tag = {
         .name = name,
         .text = text,
@@ -21,12 +23,10 @@ void G_CombatFloatingText(edict_t const *unit, cstring_t name, cstring_t text) {
     uint32_t viewer_count = 0;
 
     if (!unit || !name || !text || !*text) return;
-    snprintf(key_color, sizeof(key_color), "%sTextColor", name);
-    snprintf(key_life, sizeof(key_life), "%sTextLifetime", name);
-    snprintf(key_fade, sizeof(key_fade), "%sTextFadeStart", name);
-    if (!Stb_IniCacheFind(&game.config.misc, "Misc", key_color) ||
-        !Stb_IniCacheFind(&game.config.misc, "Misc", key_life) ||
-        !Stb_IniCacheFind(&game.config.misc, "Misc", key_fade)) return;
+    FOR_LOOP(i, sizeof(keys) / sizeof(*keys)) {
+        snprintf(key, sizeof(key), "%sText%s", name, keys[i]);
+        if (!Stb_IniCacheFind(&game.config.misc, "Misc", key)) return;
+    }
     FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
         gameClient_t *client = &game.clients[i];
         edict_t *ent = client->connected ? G_GetPlayerEntityByNumber(client->ps.number) : NULL;

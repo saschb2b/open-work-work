@@ -13,7 +13,7 @@ and current order every 0.02 s (`PreloadGenEnd`), the method of
 | Phase | What 1.29.2 does |
 |---|---|
 | Turn | A caster facing away from its target turns at its `turnRate`, which is radians per 0.03 s movement update. The cast starts on the update that brings its facing within **11.7 degrees** of the target: 11.6 degrees cast at once and 11.8 turned first. The tolerance was the same at turn rates 0.3, 0.5 and 0.6. It is not the attack's half angle. A caster already within it starts inside the order call. |
-| Cast point | The effect comes the caster's `castpt` after the cast starts: Paladin 0.5 s, Archmage 0.3 s, Mountain King and Lich 0.4 s. A caster still outside the tolerance keeps turning meanwhile. |
+| Cast point | The effect comes the caster's `castpt` after the cast starts: Paladin 0.5 s, Archmage 0.3 s, Mountain King and Lich 0.4 s. A caster still outside the tolerance keeps turning meanwhile. Blink waits its own `Dur1` instead ([Blink](#blink)). |
 | Effect | The `SPELL_EFFECT` triggers run, then the mana is spent and the cooldown starts and the effect lands, not at the order ([what an EFFECT trigger sees](#what-an-effect-trigger-sees-and-does)). |
 | Backswing | The order stays the spell's for the caster's `castbsw` after the effect: Paladin 1.67 s, Mountain King 0.5 s, Lich 1.1 s. Then the caster stands and its order is 0. |
 | A stop or a new order in the cast point | No effect, no mana spent. |
@@ -94,6 +94,22 @@ Taunt has one of 0 s from the Mountain Giant's `castpt` and a 3 s backswing.
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
 every instant caster measured.
 
+### Blink
+
+Blink's cast point is the ability's `Dur1`, not its caster's `castpt`. Measured with Wardens (`castpt` 0.5,
+`castbsw` 0.83) blinking 400 to the east or west (probe map `blink.j`):
+
+| Case | `SPELL_CHANNEL` | `SPELL_EFFECT` and the move | `SPELL_FINISH` |
+|---|---|---|---|
+| Facing the point, stock `AEbl` (`Dur1` 0.33) | at the order | 0.336 s later | 0.828 s after the effect |
+| Facing away | 0.25 s after the order, once turned | 0.336 s after `CHANNEL` | 0.828 s after the effect |
+| A map's Blink with `Dur1` 0.8 | at the order | 0.805 s later | 0.828 s after the effect |
+
+`HeroDur1` is 0 in the stock rows; Dur1 is 0.33 at every level of `AEbl`, the Beastmaster's bear's `ANbl` and the
+item's `AIbk` (an item's use has no cast point, unmeasured for this one). The engine: `spell_cast_ms` (`s_spell.c`)
+returns `Dur1` at the caster's level as the cast point of every `CAbilityBlink`; the backswing stays the caster's.
+Test: `games/warcraft-3/game/tests/t_blink_delay.c`.
+
 ### Channel options
 
 Channel (`ANcl`), the base custom maps build dummy and trigger spells on, has options that change its cast. Measured
@@ -107,20 +123,34 @@ Base Order ID, and unit-target ones cast at a spell-immune Footman (`ACmi`) and 
 | Universal Spell (DataC bit 8) | Targets the spell-immune Footman, which a plain Channel and a Physical one could not. |
 | Physical Spell (DataC bit 4) | Cannot target the banished Footman, which a plain Channel and a Universal one could. |
 
-Unique Cast (bit 16), Targeting Image (bit 2) and Art Duration (DataD) act on the command card, the cursor and the
-effect art, which a probe map cannot read
+Unique Cast (bit 16) decides who casts from the command card. Measured with probe maps that select units with
+`SelectUnit` and press the button's hotkey with `ForceUIKey`, a no-target Channel with a 1 s follow-through:
+
+| Selected, button pressed | Who cast (`SPELL_CHANNEL`) |
+|---|---|
+| Three Footmen, Channel Visible (DataC 1) | all three, in the same frame |
+| Three Footmen, Channel Visible and Unique Cast (DataC 17) | one, the first made (B0), whether selected first or last |
+| B1 and B2 of them, Unique Cast | B1 |
+| Three Paladins, Channel Visible | one: each hero is a subgroup of its own |
+| Three Mountain Giants, stock Taunt | one |
+
+Targeting Image (bit 2) and Art Duration (DataD) act on the cursor and the effect art, which a probe map cannot read
+back; they are still to be measured by hand in the game
 ([#647](https://github.com/saschb2b/open-work-work/issues/647)).
 
 The engine: `S_SpellOrdersLocked` (`s_spell.c`) holds while the caster's channel, or its cast in its cast point, is
 a Channel with DataE set. The order entries of `m_unit.c` (`unit_issueimmediateorder`, which takes the stop and does
 nothing, `G_IssueUnitTargetOrder`, `unit_issue_point_order`), the player's move (`move_collect_selected`) and every
 new cast (`spell_cast_begin`, `spell_begin_target_approach`, which items, autocasts and computer casts go through)
-refuse it. `S_SpellAllowsAreaTarget` reads the two target bits (`channelOption_t`, `s_skills.h`). Tests:
-`games/warcraft-3/game/tests/t_channel_options.c`.
+refuse it. `S_SpellAllowsAreaTarget` reads the two target bits (`channelOption_t`, `s_skills.h`). The command card's
+no-target cast (`spell_no_target_execute`) goes to the main selected unit, and for a Channel without Unique Cast to
+every other controllable selected unit of its type that has it, never to another hero; it went to the main unit alone
+before. The main unit is the first selected, not retail's first made
+([#743](https://github.com/saschb2b/open-work-work/issues/743)). Tests:
+`games/warcraft-3/game/tests/t_channel_options.c`, `games/warcraft-3/game/tests/t_channel_unique_cast.c`.
 
 ### Not yet modelled
 
-- Blink took effect 0.33 s after the order, its `Dur1`, not the Warden's 0.5 s `castpt`.
 - During the turn the caster plays its stand animation, and its cast pose is always `spell`, not the ability's
   `Animnames`.
 - An instant spell whose `SPELL_EFFECT` handler stops its caster fires `FINISH` and `ENDCAST` after its effect;

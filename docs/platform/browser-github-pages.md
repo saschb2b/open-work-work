@@ -1,6 +1,9 @@
 # Host the experimental Warcraft III browser build on GitHub Pages
 
-**Status: deployed by the repository's GitHub Pages workflow.**
+The [product page](../website.md) links to the experimental engine at
+`/open-work-work/play/`. See [import game data](browser-run.md#import-game-data)
+for the steps from a local installation to a custom match.
+
 Open Work Work's `python3 port/web/serve.py` is a convenient local test server that
 adds `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp`. GitHub Pages is a static host and
@@ -42,6 +45,12 @@ rule. The deploy workflow uses the game-scoped worker described below; the
 sample worker remains a separate reference for a cache-enabled deployment.
 
 ## Diagnosing a failed docs build
+
+CI links and packages the full engine for code changes. Run `make test-browser`
+to check the import UI and the list of shared parser and world functions.
+Game, menu and engine objects share one WebAssembly module, so each new
+export of a duplicated implementation needs a matching entry in
+`port/web/src/web_fdf_namespace.h`. The real link is the final check.
 
 The `Deploy Docs / build` job compiles the browser engine before running
 MkDocs. The engine step can fail independently, leaving the website and

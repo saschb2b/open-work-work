@@ -246,6 +246,7 @@ typedef struct {
     uint32_t skin_slot;
     uint32_t start_time; /* Animation epoch; zero keeps the shared scene clock. */
     void const *id, *scope; /* Stable UI owner and layout identities; separate instances sharing one model. */
+    color32_t tint; /* Multiplies the model's colour; zero alpha draws it untinted. */
 } drawSprite_t;
 
 typedef struct {

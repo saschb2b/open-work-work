@@ -1,0 +1,109 @@
+/* Self-contained launcher, also served by the standalone engine build. */
+:root {
+  color-scheme: dark;
+  --line: #394556;
+  --muted: #a7b6c9;
+  --ice: #81c9ff;
+}
+body {
+  min-height: 100dvh;
+  background: linear-gradient(180deg, #050b1666, #070a10f5 88%), url(backdrop.jpg) 52% 38% / max(200vw, 1800px) auto fixed #070a10;
+  line-height: 1.5;
+}
+body.ios-game-playing { background: #080e17; }
+header, .brand, .actions, .mode { display: flex; align-items: center; gap: .75rem; }
+header {
+  background: #080d15f2;
+  justify-content: space-between;
+  border-bottom: 1px solid #ffffff20;
+  padding: .65rem max(4%, calc((100% - 1120px) / 2));
+}
+.brand { font: bold 1.15rem Georgia, serif; font-variant: small-caps; color: white; text-decoration: none; }
+header span, .picker small {
+  color: var(--ice);
+  text-transform: uppercase;
+  letter-spacing: .13em;
+  font-size: .73rem;
+  font-weight: 700;
+}
+main { margin: 0 auto; padding: 1.25rem 1rem; }
+.intro { text-align: center; margin: 1.6rem 0; }
+h1 { margin: 0; font: bold clamp(2.2rem, 5vw, 3.5rem)/1.1 Georgia, serif; font-variant: small-caps; text-shadow: 0 2px 12px #020508; }
+.intro p { color: white; text-shadow: 0 1px 5px #000; }
+p { margin: .55rem 0; color: #c9d5e4; overflow-wrap: anywhere; }
+.setup {
+  margin: auto;
+  max-width: 720px;
+  padding: 1.3rem 1.7rem;
+  background: linear-gradient(#182131f7, #0d111bf7);
+  border: 1px solid var(--line);
+  border-top: 2px solid #5cb3ff;
+  border-radius: .65rem;
+  box-shadow: inset 0 10px 24px -24px #80ccff, 0 15px 50px #0007;
+}
+summary { font-size: 1.15rem; font-weight: 700; cursor: pointer; }
+summary::marker { color: var(--ice); }
+.picker { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.picker label { font-weight: 700; }
+.picker small { margin-left: .5rem; }
+.picker p { font-size: .94rem; }
+strong { color: white; }
+.picker .hint, .hint, #data-status, #selection-summary, #status, .mode small {
+  color: var(--muted);
+  font-size: .875rem;
+}
+.hint, #status { text-align: center; margin: 1rem 0 0; }
+.picker .hint { margin: .4rem 0 0; text-align: left; }
+#status { margin: 0 0 .6rem; color: var(--ice); }
+#status:empty, #selection-summary:empty, #cancel-install:disabled, progress[value="0"] { display: none; }
+input[type=file] { display: block; width: 100%; margin: .75rem 0 0; font: inherit; color: var(--muted); }
+input::file-selector-button, .setup button, select {
+  font: inherit;
+  font-size: .95rem;
+  font-weight: 600;
+  color: white;
+  border-radius: .35rem;
+  border: 1px solid #506079;
+  padding: .62rem 1rem;
+  background: #263246;
+  cursor: pointer;
+  margin: 0;
+}
+input::file-selector-button { margin-right: .9rem; }
+:is(button, select):enabled:hover, input:enabled::file-selector-button:hover { filter: brightness(1.2); }
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 3px; }
+.actions, .mode { flex-wrap: wrap; }
+.actions { margin: 1rem 0 .6rem; }
+#install-data, #play-game {
+  background: linear-gradient(#277fd0, #16569b);
+  border-color: #57abef;
+  padding: .72rem 1.5rem;
+}
+#install-data.has-selection, #play-game { box-shadow: 0 0 18px #259eff57; }
+#remove-data { margin-left: auto; background: transparent; color: #fbb; }
+#play-game { width: 100%; margin-top: .5rem; font-size: 1.15rem; }
+#archive-list { max-height: 9rem; overflow: auto; overflow-wrap: anywhere; }
+progress { accent-color: var(--ice); }
+#early-map-loading small { color: var(--muted); margin: .6rem 1rem; }
+.mode, body.ios-game-playing .intro { display: none; }
+body.ios-game-playing .mode { display: flex; }
+body.ios-game-playing .setup {
+  max-width: none;
+  padding: .75rem 1rem;
+  margin-bottom: .85rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+#data-panel[open] { width: 100%; }
+@media (max-width: 680px) {
+  header span { max-width: 6rem; text-align: right; }
+  .brand { font-size: 1rem; gap: .4rem; }
+  .setup { padding: 1rem; }
+  .intro { margin: .5rem 0 1.25rem; }
+  #remove-data { margin-left: 0; }
+  #install-data { width: 100%; }
+  .picker small { font-size: .65rem; }
+}

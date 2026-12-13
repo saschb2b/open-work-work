@@ -86,10 +86,17 @@ game data using the controls above the game canvas.
 
 ## Import game data
 
-Select one or more `.iso`, `.mpq`, `.w3m` or `.w3x` files, then choose **Import
-selected files**. The page shows files it recognizes, their source and copy
-progress. The active installation is replaced only after a successful import;
-each import must include the base `War3.mpq` archive.
+1. In **Game archives**, select `War3.mpq` and `War3Local.mpq` together from
+   your Warcraft III 1.29.2 installation. Include `War3x.mpq` and `War3xLocal.mpq`
+   for The Frozen Throne. You can also select supported disc images.
+2. In **Custom maps**, optionally choose one or more `.w3m` or `.w3x` files
+   from another folder. They appear together in the game's `Maps/` directory.
+3. Choose **Import selected files**. Check the detected files and copy progress,
+   then select **Play Game**. A successful import replaces the previous set.
+   Include the base archives again when you change the selected maps.
+4. Choose the matching **Edition** above the game. A switch restarts the engine.
+   Under **Single Player**, create or select a profile, then open **Custom Game**,
+   select your map and start the match. The fullscreen button expands the play area.
 
 - To install retail RoC and TFT together, select both discs in the same import.
   Imports do not merge with the previous installation.
@@ -100,7 +107,7 @@ each import must include the base `War3.mpq` archive.
 - The documented September 2002 demo ISO is supported separately. The page
   labels it as a limited demo installation; do not combine it with retail ISOs
   or standalone MPQs. Other demo disc layouts are not recognized.
-- Direct MPQ uploads and loose maps are supported. `Setup.mpq` is installer
+- Direct MPQ imports and loose maps are supported. `Setup.mpq` is installer
   data and is not installed as a game archive.
 
 On older Safari (including iPadOS 17), the installer uses synchronous OPFS
@@ -171,6 +178,12 @@ flows may still fail because the engine and browser filesystem path have not
 been verified across all retail game data.
 
 ## Current capabilities and limits
+
+The browser preview supports single-player games. The shared menu still shows
+the multiplayer buttons. It cannot discover, host or join LAN games, even by
+direct IP. The native LAN protocol uses UDP and the browser has no UDP bridge.
+The WebAssembly build also omits the native [Epic Online Services SDK](../architecture/epic-online-services.md).
+Use the desktop release for multiplayer.
 
 The browser target statically links the engine, renders through WebGL 2,
 embeds Warcraft III default configuration, imports supported media into OPFS,

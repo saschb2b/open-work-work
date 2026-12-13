@@ -563,6 +563,12 @@ each probe and drops any host that misses `CL_LAN_MAX_MISSED` (3) consecutive re
 flicker and cancelled games leave an open list without reopening it. `LAN_LoadGames` keeps the player's selection by
 host address across refreshes while that host remains listed.
 
+The `info` reply (`SV_LanInfoText`, `server/sv_lan.c`) is `info\n` and a `\key\value` list: `hostname`, `mapname`,
+`players`, `maxplayers`, `speed`, `slots`, `options` (the lobby's game options word, which only the game's browser
+reads, for the [observers tag](../games/warcraft-3/observers.md); 0 for a running game), and for a running game
+`game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name and a missing one reads
+as 0, so a key is added without a protocol bump: an older client skips it and an older host's games read as 0.
+
 Known gaps: `SV_Shutdown` sends `svc_disconnect` once.
 
 Tests: `menu_fdf.lan_host_lobby_exits_end_the_game_and_keep_their_destinations`,

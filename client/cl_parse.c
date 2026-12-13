@@ -15,6 +15,7 @@
 
 #include "client.h"
 #include "cl_replay.h"
+#include "cl_statistics.h"
 #include "sound/s_local.h"
 #include "ui_layout.h"
 
@@ -472,6 +473,8 @@ void CL_ParseFrame(sizeBuf_t *msg) {
     
     if (cls.state != ca_active && cl.refresh_prepped) {
         cls.state = ca_active;
+        CL_StatisticsEvent(CL_ReplayActive() ? STATS_REPLAY :
+                           cls.netchan.remote_address.type == NA_LOOPBACK ? STATS_LOCAL : STATS_REMOTE);
         /* Our client becomes active on its first snapshot, after begin; forwarding is safe here. */
         Cbuf_InsertFromDefer();
         cl.playerstate.client_ui_state = CLIENT_UI_GAME;

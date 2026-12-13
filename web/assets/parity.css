@@ -1,0 +1,244 @@
+.parity {
+  max-width: 1080px;
+  padding-block: clamp(36px, 6vw, 78px);
+}
+
+.parity h1 {
+  font-size: clamp(2rem, 4vw, 3.25rem);
+}
+
+.parity .section-lead,
+.unknown p {
+  max-width: 760px;
+}
+
+.parity-preview,
+.reports,
+.evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 24px;
+}
+
+.parity-preview,
+.reports,
+.evidence-grid article,
+.unknown {
+  padding: clamp(20px, 3vw, 36px);
+}
+
+.parity-preview,
+.reports {
+  align-items: center;
+  gap: clamp(24px, 4vw, 56px);
+}
+
+.parity-preview h3,
+.parity h3,
+.reports h2 {
+  font: 700 1.4rem/1.3 var(--font-display);
+  margin: 0;
+}
+
+.parity p,
+.parity-preview p {
+  color: var(--text-body);
+}
+
+.parity small,
+.parity-preview small,
+.reports p,
+.parity .fine,
+.plot-dates {
+  color: var(--text-muted);
+  font-size: .83rem;
+}
+
+.report-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-block: 18px;
+}
+
+.report-counts a {
+  color: var(--text-body);
+  font-size: .87rem;
+  line-height: 1.35;
+  padding-right: 8px;
+}
+
+.report-counts a + a {
+  border-left: 1px solid var(--border);
+  padding-left: clamp(10px, 1.5vw, 22px);
+}
+
+.report-counts strong {
+  display: block;
+  color: var(--accent-bright);
+  font: 500 2rem/1.4 var(--font-mono);
+}
+
+.report-counts a:nth-child(2) strong,
+.parity .gap {
+  color: #ff958d;
+}
+
+.report-counts a:nth-child(3) strong,
+.parity .uncertain {
+  color: var(--gold);
+}
+
+.report-counts a:hover,
+.parity td a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.plot {
+  display: block;
+  width: 100%;
+  height: 150px;
+  margin: 10px 0;
+  background: repeating-linear-gradient(to top, var(--border-subtle) 0 1px, transparent 1px 25%);
+}
+
+.plot path {
+  fill: none;
+  stroke: var(--accent-bright);
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.plot path + path {
+  stroke: var(--green);
+  stroke-dasharray: 6 3;
+}
+
+.plot-key,
+.plot-dates {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.plot-key {
+  color: var(--accent-bright);
+  font-size: .93rem;
+}
+
+.plot-key b + b,
+.match {
+  color: var(--green);
+}
+
+.report-areas {
+  table-layout: fixed;
+  margin-top: 24px;
+}
+
+.report-areas a {
+  display: block;
+  padding: 4px 8px;
+  background: linear-gradient(90deg, var(--bar) var(--share), transparent var(--share));
+  font: 500 .9rem var(--font-mono);
+}
+
+.parity .report-areas td a {
+  --bar: var(--accent-wash);
+  color: var(--accent-bright);
+  text-decoration: none;
+}
+
+.parity .report-areas td:nth-child(3) a {
+  --bar: #ff958d1a;
+  color: #ff958d;
+}
+
+.parity .report-areas td:nth-child(4) a {
+  --bar: #ffce4a1a;
+  color: var(--gold);
+}
+
+.report-areas a:hover {
+  outline: 1px solid currentColor;
+}
+
+.parity section + section,
+.parity #evidence {
+  margin-top: 54px;
+}
+
+.campaign-bar {
+  display: flex;
+  gap: 3px;
+  height: 16px;
+  margin: 24px 0 10px;
+}
+
+.campaign-bar span {
+  background: var(--accent-bright);
+}
+
+.campaign-bar span + span {
+  background: repeating-linear-gradient(120deg, var(--green) 0 4px, #279557 4px 7px);
+}
+
+.parity table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: .9rem;
+  margin-bottom: 20px;
+}
+
+.parity th,
+.parity td {
+  padding: 8px 5px 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.parity thead {
+  color: var(--text-muted);
+}
+
+.unknown {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: linear-gradient(100deg, var(--bg-elevated) 20%, transparent),
+    repeating-linear-gradient(125deg, var(--border-subtle) 0 1px, transparent 1px 10px);
+}
+
+@media (max-width: 940px) {
+  .parity-preview,
+  .reports,
+  .evidence-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .report-counts a {
+    font-size: .76rem;
+    overflow-wrap: anywhere;
+    padding-right: 3px;
+  }
+
+  .report-counts strong {
+    font-size: 1.55rem;
+  }
+
+  .parity table,
+  .plot-dates {
+    font-size: .77rem;
+  }
+
+  .report-areas th {
+    overflow-wrap: anywhere;
+  }
+
+  .report-areas th:first-child {
+    width: 32%;
+  }
+}

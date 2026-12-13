@@ -2851,7 +2851,7 @@ bool R_GetModelAnimationDuration(model_t const *model, cstring_t anim, uint32_t 
 }
 
 void R_DrawSprite(drawSprite_t const *sprite) {
-    MDLX_DrawSpriteInstance(sprite, COLOR32_WHITE);
+    MDLX_DrawSpriteInstance(sprite, sprite->tint); /* zero alpha draws untinted */
 }
 
 /* Warcraft III can replace the platform cursor with its authored animated MDX cursor. */

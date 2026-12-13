@@ -159,7 +159,8 @@ void R_DrawImageBatchEx(drawImageBatchParams_t const *params)
     shader->state.activeGlow = params->activeGlow;
     shader->state.radialShade = params->radialShade;
     uint32_t first_vertex = 0;
-#ifndef BZ_GLSL_120
+    /* WebGL cannot map unsynchronized ranges. Use the direct upload below. */
+#if !defined(BZ_GLSL_120) && !defined(__EMSCRIPTEN__)
     bool uploaded = false;
     if (params->vertexCount <= UI_RING_VERTICES) {
         if (!ui_ring_buf) {

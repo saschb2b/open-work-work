@@ -19,6 +19,7 @@
 #endif
 #include "client.h"
 #include "cl_update.h"
+#include "cl_statistics.h"
 #include "cl_mapsite.h"
 #include "cl_control_groups.h"
 #include "cl_input_local.h"
@@ -599,6 +600,8 @@ update:
     game->speed = (uint32_t)atoi(value);
     CL_InfoValue(info, "slots", value, sizeof(value));
     game->slots = (uint32_t)atoi(value);
+    CL_InfoValue(info, "options", value, sizeof(value));
+    game->options = (uint32_t)strtoul(value, NULL, 10);
     if (!game->hostname[0]) {
         snprintf(game->hostname, sizeof(game->hostname), "%s", "OpenWarcraft3");
     }
@@ -1725,7 +1728,7 @@ bool CL_QueryDisplayBounds(size2_t *out) {
  * Native Wayland, macOS and Windows scale logical points themselves, so they stay 1. */
 float CL_DisplayScale(void) {
     float dpi = 0;
-#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#ifdef SDL_VIDEO_DRIVER_X11
     cstring_t const drv = SDL_GetCurrentVideoDriver();
     void *x11 = drv && !strcmp(drv, "x11") ? SDL_LoadObject("libX11.so.6") : NULL;
     void *(*xopen)(char const *) = x11 ? (void *(*)(char const *))SDL_LoadFunction(x11, "XOpenDisplay") : NULL;
@@ -1845,6 +1848,7 @@ void CL_Init(void) {
     cls.state = ca_disconnected;
     scr_initialized = true;
     CL_MenuCommand(Cvar_String("cl_start_menu", "menu_main"));
+    CL_StatisticsEvent(STATS_GAME);
 }
 
 void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
@@ -2409,6 +2413,7 @@ TEST(client_session, udp_connect_request_is_resent_until_answered) {
 /* Quitting (the window closed, Alt+F4, "quit") tells the server too, as Q2's CL_Quit_f does: a LAN guest that quit
  * from the host's lobby used to keep its slot until the host's lobby timeout. */
 void CL_Shutdown(void) {
+    CL_StatisticsShutdown();
     CL_UpdateShutdown();
     CL_MapSiteShutdown();
     CL_SendDisconnect();

@@ -287,8 +287,8 @@ TEST(wc3_miss_text, an_area_weapon_that_lands_at_the_factor_shows_miss) {
     mt_end(&fix);
 }
 
-/* Retail's own block: opaque red, three seconds, fading after the first; and the engine's rise, the same as the
- * gold text's, whose GoldTextVelocity is the same 0,0.03,100. */
+/* Retail's own block: opaque red, three seconds, fading after the first, rising MissTextVelocity's 0.03 of the
+ * viewport's height a second. */
 TEST(wc3_miss_text, the_stock_values_are_red_for_three_seconds) {
     mtFix_t fix;
     edict_t *attacker, *target;
@@ -304,7 +304,7 @@ TEST(wc3_miss_text, the_stock_values_are_red_for_three_seconds) {
     T_EQ(mt.fade, 1000);
     T_STREQ(mt.word, MT_WORD);
     T_FEQ(mt.velocity_x, 0.0f, 0.001f);
-    T_FEQ(mt.velocity_y, 60.0f, 0.001f);
+    T_FEQ(mt.velocity_y, 0.03f, 0.0001f);
     mt_end(&fix);
 }
 

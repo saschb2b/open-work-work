@@ -48,6 +48,7 @@ typedef struct {
     char host[32];              /* the host player's name (Internet rows); "" when the host did not say */
     uint32_t created;           /* Unix seconds the game was created (Internet rows); 0 when unknown */
     uint8_t map;                /* menuGameMap_t: whether this player has the host's map */
+    uint32_t options;           /* the host's game options word (LAN "options" key), which the game's menu reads */
 } menuLanGame_t;
 
 /* What joining a listed game does about its map (onlineMap_t in common/online.h, copied by client/cl_main.c). */

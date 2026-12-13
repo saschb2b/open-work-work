@@ -2,6 +2,8 @@
 (function () {
   'use strict';
   const fileInput = document.getElementById('game-files');
+  const mapInput = document.getElementById('map-files');
+  const selectedFiles = () => [...fileInput.files, ...(mapInput?.files || [])];
   const install = document.getElementById('install-data');
   const cancel = document.getElementById('cancel-install');
   const play = document.getElementById('play-game');
@@ -17,6 +19,8 @@
     status.textContent = 'OPFS, Web Workers and Web Locks are required to install files safely in this browser.';
     install.disabled = true;
     fileInput.disabled = true;
+    if (mapInput) mapInput.disabled = true;
+    if (dataPanel) dataPanel.open = true;
     remove.disabled = true;
     return;
   }
@@ -38,8 +42,9 @@
     operation = value;
     const busy = value !== null;
     fileInput.disabled = busy;
+    if (mapInput) mapInput.disabled = busy;
     install.disabled = busy;
-    install.classList.toggle('has-selection', value !== 'import' && !!(fileInput.files && fileInput.files.length));
+    install.classList.toggle('has-selection', !busy && selectedFiles().length > 0);
     cancel.disabled = value !== 'import';
     remove.disabled = busy;
     if (play) play.disabled = busy || !playable;
@@ -52,6 +57,7 @@
     if (play) {
       play.hidden = !playable;
       play.disabled = operation !== null || !playable;
+      remove.hidden = !playable;
     }
   }
   function clearDiscovery() {
@@ -67,14 +73,14 @@
       : '';
   }
   function showSelection() {
-    const files = Array.from(fileInput.files || []);
+    const files = selectedFiles();
     install.classList.toggle('has-selection', files.length > 0);
     const isos = files.filter(file => /\.iso$/i.test(file.name)).length;
     const direct = files.length - isos;
     selection.textContent = files.length
       ? `Selected ${isos} ISO image(s) and ${direct} standalone archive/map file(s). ` +
         'The selected files will replace the active installation.'
-      : 'No files selected.';
+      : '';
   }
   worker.onmessage = ({data}) => {
     if (data.type === 'notice' && operation === 'import') {
@@ -112,10 +118,12 @@
         data.manifest.completeness === 'partial-expansion'
         ? 'Partial Frozen Throne installation: expansion localization archives are missing. ' : '') +
         `Stored ${data.manifest.files.length} game file(s) locally ` +
-        `(${sizeLabel(data.manifest.bytes)}). Reload this page to use the new data.` +
+        `(${sizeLabel(data.manifest.bytes)}). Reload this page with Play Game to use the new files.` +
         (warnings.length ? ' Note: ' + warnings.join(' | ') : '');
       fileInput.value = '';
+      if (mapInput) mapInput.value = '';
       showSelection();
+      if (playable) play?.focus?.();
     } else if (data.type === 'list') {
       if (operation === 'remove' && pendingRemoval) {
         sessionStorage.removeItem(REMOVE_ON_RELOAD);
@@ -133,6 +141,7 @@
         : 'No game data installed.';
       if (!manifest) clearDiscovery();
     } else if (data.type === 'error') {
+      if (dataPanel) dataPanel.open = true;
       if (pendingRemoval) sessionStorage.removeItem(REMOVE_ON_RELOAD);
       setOperation(null);
       status.textContent = data.message === 'Import cancelled'
@@ -141,14 +150,16 @@
     }
   };
   worker.onerror = () => {
+    if (dataPanel) dataPanel.open = true;
     if (pendingRemoval) sessionStorage.removeItem(REMOVE_ON_RELOAD);
     setOperation(null);
     status.textContent = 'Game-data worker failed. Reload the page before retrying.';
   };
   fileInput.addEventListener('change', showSelection);
+  mapInput?.addEventListener('change', showSelection);
   install.addEventListener('click', () => {
     if (operation) return;
-    const files = Array.from(fileInput.files || []);
+    const files = selectedFiles();
     if (!files.length) { status.textContent = 'Choose Warcraft III ISO or game archive files first.'; return; }
     clearDiscovery();
     warnings = [];

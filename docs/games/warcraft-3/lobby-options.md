@@ -63,7 +63,11 @@ the mouse wrongly), a copy of `(4)Adrenaline.w3x` whose `war3map.j` adds a 5 s p
 - `G_PlaceStartLocations`: a seated player whose location `config()` did not fix (`ForcePlayerStartLocation`, the
   W3I fixed start flag, placement Fixed or Use Map Settings) draws a free one. Teams Together seats one team after
   another and gives each player the free location its placed teammates rank highest (high before low), a random one
-  among equals. Players no lobby seated keep what `config()` gave them.
+  among equals. Players no lobby seated keep what `config()` gave them. Every seated player, drawn or fixed, then has
+  its view and camera at its location's position as `config()` left it (`G_StartAt`): `DefineStartLocation` may have
+  moved it from the W3I's place, where `G_SpawnEntities` put the camera. DotA v6.78c's W3I starts the Sentinel at its
+  base and its `config()` moves every location to the taverns, where 1.29.2's camera starts; a fixed location left
+  ours at the base (`wc3_forced_start_camera.*`).
 - `G_ApplyStartVisibility`: Always Visible sets `RDF_NOFOG | RDF_NOFOGMASK` for every player; Map Explored marks every
   fog cell explored.
 - `G_AdvancedControlGranted` (`g_commands.c`): with Full Shared Unit Control, a basic shared-control grant counts as

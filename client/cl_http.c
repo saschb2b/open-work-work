@@ -1,5 +1,5 @@
 /*
- * cl_http.c — HTTPS GET for the updater (docs/updates.md) and the map browser (docs/map-browser.md): libcurl on
+ * cl_http.c — HTTPS for the updater, map browser and optional statistics: libcurl on
  * Linux, loaded by name at the first request (no build needs its headers and a system without it simply has no
  * updates or online maps), WinHTTP on Windows.
  *
@@ -44,7 +44,9 @@ enum {
     CURLOPT_REDIR_PROTOCOLS = 182,
     CURLOPT_WRITEDATA = 10001,
     CURLOPT_URL = 10002,
+    CURLOPT_POSTFIELDS = 10015,
     CURLOPT_USERAGENT = 10018,
+    CURLOPT_HTTPHEADER = 10023,
     CURLOPT_XFERINFODATA = 10057,
     CURLOPT_WRITEFUNCTION = 20011,
     CURLOPT_XFERINFOFUNCTION = 20219,
@@ -64,6 +66,8 @@ static struct {
     int (*easy_getinfo)(CURL *, int, ...);
     void (*easy_cleanup)(CURL *);
     char const *(*easy_strerror)(int);
+    void *(*slist_append)(void *, char const *);
+    void (*slist_free_all)(void *);
 } curl;
 #endif
 
@@ -79,7 +83,7 @@ typedef struct {
 /* Only a 200's body is kept; a redirect's or an error page's is dropped. */
 static bool HTTP_Write(httpSink_t *sink, void const *data, size_t size) {
     httpRequest_t *req = sink->req;
-    if (sink->code != 200) return true;
+    if (sink->code != 200 || req->json) return true;
     if (req->file) {
         if (fwrite(data, 1, size, req->file) != size) return false;
     } else if (req->len + size >= req->cap) {
@@ -116,9 +120,12 @@ static bool HTTP_LoadCurlLocked(void) {
     HTTP_FN(easy_getinfo, "curl_easy_getinfo");
     HTTP_FN(easy_cleanup, "curl_easy_cleanup");
     HTTP_FN(easy_strerror, "curl_easy_strerror");
+    HTTP_FN(slist_append, "curl_slist_append");
+    HTTP_FN(slist_free_all, "curl_slist_free_all");
 #undef HTTP_FN
     if (curl.global_init && curl.easy_init && curl.easy_setopt && curl.easy_perform && curl.easy_getinfo &&
-        curl.easy_cleanup && curl.easy_strerror && curl.global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK)
+        curl.easy_cleanup && curl.easy_strerror && curl.slist_append && curl.slist_free_all &&
+        curl.global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK)
         return true;
     SDL_UnloadObject(curl.lib);
     curl.lib = NULL;
@@ -197,9 +204,12 @@ static bool HTTP_Hop(HINTERNET session, cstring_t url, httpRequest_t *req, uint3
     }
     WinHttpSetTimeouts(session, (int)conn_ms, (int)conn_ms, (int)stall_ms, (int)stall_ms);
     connect = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
-    if (connect) request = WinHttpOpenRequest(connect, L"GET", parts.lpszUrlPath, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
-    if (request) WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off));
-    if (request && WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+    if (connect) request = WinHttpOpenRequest(connect, req->json ? L"POST" : L"GET", parts.lpszUrlPath, NULL,
+                                              WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    DWORD const len = req->json ? (DWORD)strlen(req->json) : 0;
+    LPCWSTR headers = req->json ? L"Content-Type: application/json\r\n" : WINHTTP_NO_ADDITIONAL_HEADERS;
+    if (request && WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off)) &&
+        WinHttpSendRequest(request, headers, headers ? (DWORD)-1 : 0, (void *)req->json, len, len, 0) &&
         WinHttpReceiveResponse(request, NULL) &&
         WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX)) {
         sink.code = *code = (long)status;
@@ -237,19 +247,30 @@ bool HTTP_Available(void) {
 #endif
 }
 
-/* GET url into req, following up to HTTP_MAX_HOPS redirects, each checked against the allowed hosts. */
-bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
+/* Only GET may follow a redirect, and every destination must pass the request's allowlist. */
+static bool HTTP_Run(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
 #if defined(HTTP_CURL) || defined(_WIN32)
     char at[UPD_URL_MAX], next[UPD_URL_MAX];
     bool (*allowed)(cstring_t) = req->allowed ? req->allowed : UPD_UrlAllowed;
     uint32_t const start_ms = SDL_GetTicks(), total_ms = req->total_s * 1000u;
     long code = 0;
     bool ok = false;
+    cstring_t const ua = req->json ? "Mozilla/5.0 OpenWorkWork/" BZ_VERSION : HTTP_USER_AGENT;
     if (!HTTP_Available()) return snprintf(err, errsz, "no HTTPS client (libcurl) on this system"), false;
 #ifdef HTTP_CURL
     CURL *sess = curl.easy_init();
     if (!sess) return snprintf(err, errsz, "libcurl could not start a request"), false;
-    curl.easy_setopt(sess, CURLOPT_USERAGENT, HTTP_USER_AGENT);
+    void *headers = NULL;
+    if (req->json) {
+        headers = curl.slist_append(NULL, "Content-Type: application/json");
+        if (!headers || curl.easy_setopt(sess, CURLOPT_HTTPHEADER, headers) != CURLE_OK ||
+            curl.easy_setopt(sess, CURLOPT_POSTFIELDS, req->json) != CURLE_OK) {
+            curl.slist_free_all(headers);
+            curl.easy_cleanup(sess);
+            return snprintf(err, errsz, "cannot prepare JSON request"), false;
+        }
+    }
+    curl.easy_setopt(sess, CURLOPT_USERAGENT, ua);
     curl.easy_setopt(sess, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
     curl.easy_setopt(sess, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
     curl.easy_setopt(sess, CURLOPT_FOLLOWLOCATION, 0L);
@@ -262,7 +283,7 @@ bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
     curl.easy_setopt(sess, CURLOPT_XFERINFOFUNCTION, HTTP_CurlProgress);
 #else
     wchar_t agent[160];
-    MultiByteToWideChar(CP_UTF8, 0, HTTP_USER_AGENT, -1, agent, 160);
+    MultiByteToWideChar(CP_UTF8, 0, ua, -1, agent, 160);
     HINTERNET sess = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!sess) return snprintf(err, errsz, "WinHTTP could not start a session (error %lu)", GetLastError()), false;
 #endif
@@ -280,6 +301,11 @@ bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
         req->len = 0, req->total = 0;
         if (req->file && (fflush(req->file) || fseek(req->file, 0, SEEK_SET))) { snprintf(err, errsz, "cannot rewind the download"); break; }
         if (!HTTP_Hop(sess, at, req, rem_ms, next, err, errsz, &code)) break;
+        if (req->json) {
+            ok = code >= 200 && code < 300;
+            if (!ok) snprintf(err, errsz, "the server answered %ld", code);
+            break;
+        }
         if (code == 200) { ok = true; break; }
         if (code < 300 || code >= 400 || !next[0]) { snprintf(err, errsz, "the server answered %ld", code); break; }
         strlcpy(at, next, sizeof(at));
@@ -287,6 +313,7 @@ bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
     }
 #ifdef HTTP_CURL
     curl.easy_cleanup(sess);
+    curl.slist_free_all(headers);
 #else
     WinHttpCloseHandle(sess);
 #endif
@@ -295,4 +322,14 @@ bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
     (void)url, (void)req;
     return snprintf(err, errsz, "no HTTPS client on this platform"), false;
 #endif
+}
+
+bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
+    req->json = NULL;
+    return HTTP_Run(url, req, err, errsz);
+}
+
+bool HTTP_PostJSON(cstring_t url, httpRequest_t *req, char err[256]) {
+    if (!req->json || !req->allowed) return snprintf(err, 256, "missing JSON or destination policy"), false;
+    return HTTP_Run(url, req, err, 256);
 }

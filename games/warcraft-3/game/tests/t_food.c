@@ -365,7 +365,7 @@ TEST(wc3_food, credited_gold_emits_net_resource_gain_world_text) {
     T_EQ(resource_gain_capture.types[8], PF_FLOAT);
     T_FEQ(resource_gain_capture.real[8], 0.0f, 0.001f);
     T_EQ(resource_gain_capture.types[9], PF_FLOAT);
-    T_FEQ(resource_gain_capture.real[9], 60.0f, 0.001f);
+    T_FEQ(resource_gain_capture.real[9], 0.03f, 0.0001f);
     T_STREQ(resource_gain_capture.font_name, "Fonts\\FRIZQT__.TTF");
     T_EQ(resource_gain_capture.font_size, 12);
     T_EQ(resource_gain_capture.multicast_count, 0);

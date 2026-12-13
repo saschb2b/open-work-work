@@ -1839,12 +1839,14 @@ uint32_t PingMinimap(jass_t *j) {
     float duration = jass_checknumber(j, 3);
     vec2_t position = { x, y };
 
+    color32_t const color = G_MinimapPingColor("PingColor"); /* 1.29.2's is green, not white (issue #574) */
+
     if (duration <= 0.0f) return 0;
     if (currentplayer) {
-        G_SendMinimapPing(PLAYER_CLIENT(currentplayer), &position, duration, COLOR32_WHITE, 0);
+        G_SendMinimapPing(PLAYER_CLIENT(currentplayer), &position, duration, color, 0);
     } else {
         FOR_LOOP(i, game.max_clients)
-            G_SendMinimapPing(&game.clients[i], &position, duration, COLOR32_WHITE, 0);
+            G_SendMinimapPing(&game.clients[i], &position, duration, color, 0);
     }
     return 0;
 }

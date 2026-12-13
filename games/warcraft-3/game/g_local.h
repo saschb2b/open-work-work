@@ -4153,6 +4153,7 @@ typedef struct {
     color32_t fallback_color;
     float fallback_lifetime, fallback_fade_start; /* seconds */
     float fallback_height;                         /* WC3 UI units */
+    vec2_t fallback_velocity;                      /* share of the viewport's height per second; +y rises */
 } miscText_t;
 void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t viewer_count);
 void G_AttackMissEvent(edict_t const *attacker);
@@ -4554,6 +4555,7 @@ void G_QueueOwnerUISound(edict_t *, cstring_t);
 void G_SendMinimapPing(gameClient_t *, vec2_t const *, float, color32_t, uint32_t);
 void G_SetMinimapAllyColor(gameClient_t *client, uint32_t mode);
 wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *, entityState_t const *);
+color32_t G_MinimapPingColor(cstring_t key); /* a [PingColor] key of UI\MiscData.txt */
 void G_SendOwnerMinimapAlert(edict_t *);
 void G_ResetAttackAlerts(void);
 void G_WC3_AttackAlert(edict_t *victim, edict_t *attacker);

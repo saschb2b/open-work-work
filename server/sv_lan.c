@@ -37,11 +37,7 @@ static void SV_LanSanitizeValue(cstring_t in, string_t out, size_t out_size) {
 }
 
 static void SV_LanInfo(netadr_t const *from) {
-    char mapname[80];
-    char hostname[80];
-    char speed[16];
-    char slots[16];
-    char rejoin[64] = "";
+    char text[512];
 
     if ((sv.state != ss_lobby && sv.state != ss_game) || !from) {
         if (from) {
@@ -53,6 +49,18 @@ static void SV_LanInfo(netadr_t const *from) {
         return;
     }
     if (sv.state == ss_lobby && svs.lobby.starting) return; /* a starting game leaves the LAN lists, as retail's */
+    SV_LanInfoText(text, sizeof(text));
+    Netchan_OutOfBandPrint(NS_SERVER, *from, "%s", text);
+}
+
+/* The LAN info reply ("info\n" and its \key\value pairs) for the lobby or the running game, which a browser lists. */
+void SV_LanInfoText(char *out, size_t size) {
+    char mapname[80];
+    char hostname[80];
+    char speed[16];
+    char slots[16];
+    char rejoin[64] = "";
+
     if (svs.lobby.active) {
         SV_LanSanitizeValue(svs.lobby.map_path, mapname, sizeof(mapname));
         SV_LanSanitizeValue(svs.lobby.map_name, hostname, sizeof(hostname));
@@ -71,16 +79,13 @@ static void SV_LanInfo(netadr_t const *from) {
         FOR_LOOP(i, MAX_PLAYERS) away += svs.rejoin.players[i].away;
         snprintf(rejoin, sizeof(rejoin), "\\game\\%016llx\\away\\%u", (unsigned long long)svs.rejoin.game, (unsigned)away);
     }
-    Netchan_OutOfBandPrint(NS_SERVER,
-                           *from,
-                           "info\n\\hostname\\%s\\mapname\\%s\\players\\%u\\maxplayers\\%u\\speed\\%s\\slots\\%s%s",
-                           hostname[0] ? hostname : "OpenWarcraft3",
-                           mapname,
-                           (unsigned)SV_LanPlayerCount(),
-                           (unsigned)(ge ? ge->max_clients : MAX_CLIENTS),
-                           speed,
-                           slots,
-                           rejoin);
+    /* "options" is the host's game options word as the lobby carries it (svc_lobby_setup); the server forwards it
+     * unread, and the browser's game module tags the row from it (1.29.2's "(observers)"). A browser that knows no
+     * such key skips it, as it skips any. */
+    snprintf(out, size, "info\n\\hostname\\%s\\mapname\\%s\\players\\%u\\maxplayers\\%u\\speed\\%s\\slots\\%s"
+             "\\options\\%u%s", hostname[0] ? hostname : "OpenWarcraft3", mapname, (unsigned)SV_LanPlayerCount(),
+             (unsigned)(ge ? ge->max_clients : MAX_CLIENTS), speed, slots,
+             (unsigned)(svs.lobby.active ? svs.lobby.options : 0), rejoin);
 }
 
 void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {

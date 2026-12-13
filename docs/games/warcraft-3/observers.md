@@ -27,7 +27,15 @@ guest and a Computer (Easy). Measured on 2026-12-13.
 | Chat (observer) | only "Send to Observers" takes; the line reads `[Observers] name: text` |
 | The end | the host's defeat: "Computer (Easy) was victorious.", then the observer's "Game over." over one OK button |
 | Score screen | lists only the players, never an observer |
-| LAN list | the game's line ends in "(observers)" |
+| LAN list | the game's line ends in "(observers)" under Full Observers, "(referees)" under Referees, in gold; Observers on Defeat and No Observers add nothing |
+
+The LAN list's tag: the host's LAN reply carries the lobby's options word (the `options` key, `SV_LanInfoText` in
+`server/sv_lan.c`, read by no one on the server), the client keeps it in `menuLanGame_t.options` (`CL_AddLANServer`
+in `client/cl_main.c`), and the browser ends the row in GlobalStrings' `GAMELIST_OBSERVERS` or `GAMELIST_REFEREES`
+in the glue gold (`LAN_ObserverTag` in `games/warcraft-3/menu/screens/lan_join.c`). Game Creator and the map pane's
+title name the host alone. Not matched yet: retail names the row "Local Game (hosty)" (`GAMENAME`) and adds the players count in gold,
+"(1/2)" on Booty Bay, "(13/24)" under Full Observers or Referees with one player in; the row here names the map
+([#730](https://github.com/saschb2b/open-work-work/issues/730)).
 
 ## Data flow
 
@@ -82,8 +90,8 @@ was not measured. Tests: `games/warcraft-3/game/tests/t_observers_on_defeat.c`; 
 ## Not done yet
 
 The issue's checklist keeps what remains: the observer's and referee's game menu Save and Load (with multiplayer saves,
-[#554](https://github.com/saschb2b/open-work-work/issues/554)), Observers on Defeat in game, the LAN list's "(observers)", and two things not measured yet: whether Start refuses a
-game with fewer than two players (`NEED_AT_LEAST_TWO`), and whether a map with fixed player settings offers the
+[#554](https://github.com/saschb2b/open-work-work/issues/554)), Observers on Defeat in game, and two things not
+measured yet: whether Start refuses a game with fewer than two players (`NEED_AT_LEAST_TWO`), and whether a map with fixed player settings offers the
 Observer team.
 
 ## Tests
@@ -94,4 +102,5 @@ Observer team.
 | `games/warcraft-3/tests/test_server_lobby_picks.c` (`a_guest_watches_where_the_host_lets_it`, `the_lobby_seats_observers_on_their_map_players`) | the server's checks and the seating at load |
 | `games/warcraft-3/game/tests/t_lobby_observers.c` | vision, the explored map, `IsPlayerObserver`, no control, "Game over." and the score screen |
 | `games/warcraft-3/game/tests/t_observer_resource_bar.c` | the observer's 0/0/0 and name, the selected unit's owner's economy through the per-frame refresh, Quests and Allies disabled, a player's bar still bound to its stats |
-| `tools/lan_pair.py --guest native --observer` | a LAN game whose guest watches the host and a computer to the end |
+| `games/warcraft-3/tests/test_server_lan_options.c`, `test_menu_lan_options.c` | the LAN reply's options word; the row's tag for each Observers popup row, Game Creator and the map pane without it |
+| `tools/lan_pair.py --guest native --observer` | a LAN game whose guest watches the host and a computer to the end; the guest's LAN list with the tag |

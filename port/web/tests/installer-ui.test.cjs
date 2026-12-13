@@ -37,7 +37,7 @@ class Element {
   removeAttribute(name) { if (name === 'value') this.value = undefined; }
 }
 function harness({storage = true, session = new Map()} = {}) {
-  const ids = ['game-files', 'install-data', 'cancel-install', 'remove-data',
+  const ids = ['game-files', 'map-files', 'install-data', 'cancel-install', 'remove-data',
     'data-status', 'install-progress', 'selection-summary', 'discovered-files', 'archive-list',
     'installation-edition', 'play-game', 'data-panel'];
   const elements = Object.fromEntries(ids.map(id => [id, new Element(id)]));
@@ -81,6 +81,19 @@ test('both browser pages expose ISO/mixed selection and detected archive list', 
       assert.ok(html.includes(`id="${id}"`), `${name}: missing ${id}`);
     assert.match(html, /<script src="installer\.js"><\/script>/);
   }
+});
+
+test('choosing maps in a different folder preserves the archives in the same import', () => {
+  const {elements:e, worker} = harness();
+  e['game-files'].files = [{name:'War3.mpq'}];
+  e['map-files'].files = [{name:'(2)Island.w3x'}];
+  e['map-files'].fire('change');
+  e['install-data'].fire('click');
+  assert.deepEqual(Array.from(worker.messages.at(-1).files, f => f.name), ['War3.mpq', '(2)Island.w3x']);
+  assert.equal(e['map-files'].disabled, true);
+  worker.send({type:'done', manifest:{bytes:64, files:[{name:'War3.mpq'}]}});
+  assert.equal(e['map-files'].disabled, false);
+  assert.equal(e['map-files'].value, '');
 });
 
 test('multi-disc selection, validated discovery, copying and final UI states', () => {
