@@ -12,7 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 59 // v59: uiTextArea_t.lineheight, a TEXTAREA's TextAreaLineHeight + TextAreaLineGap, fills
+#define BZ_PROTOCOL_VERSION 60 // v60: UI_WINDOW_ESCAPE_BACK, a window whose Escape the client sends to the game as
+                               // UI_WINDOW_ESCAPE_COMMAND (issue #966); a v59 client closes it;
+                               // v59: uiTextArea_t.lineheight, a TEXTAREA's TextAreaLineHeight + TextAreaLineGap, fills
                                // the padding after its font (issue #965); a v58 client spaces those lines by the
                                // font's own advance;
                                // v58: uiTextArea_t carries the TEXTAREA's ControlBackdrop art (issue #929); a v57
