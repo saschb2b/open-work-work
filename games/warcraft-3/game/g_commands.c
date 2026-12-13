@@ -2581,6 +2581,10 @@ CLIENTCOMMAND(MenuTips) {
     UI_ShowGameMenuTips(clent, argc > 1 ? atoi(argv[1]) : 0);
 }
 
+CLIENTCOMMAND(WindowEscape) {
+    if (argc > 1) UI_GameMenuEscape(clent, (uint32_t)strtoul(argv[1], NULL, 10));
+}
+
 CLIENTCOMMAND(MenuSaveGame) {
     (void)argc; (void)argv;
     UI_ShowGameMenuSave(clent);
@@ -3729,6 +3733,7 @@ clientCommand_t clientCommands[] = {
     { "menu_confirm_exit", CMD_MenuConfirmExit },
     { "menu_help", CMD_MenuHelp },
     { "menu_tips", CMD_MenuTips },
+    { UI_WINDOW_ESCAPE_COMMAND, CMD_WindowEscape },
     { "menu_save_game", CMD_MenuSaveGame },
     { "menu_load_game", CMD_MenuLoadGame },
     { "menu_save_named", CMD_MenuSaveNamed },
