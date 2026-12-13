@@ -12,7 +12,10 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 51 // v51: TE_FLOATING_TEXT's two velocities are a share of the viewport's height per
+#define BZ_PROTOCOL_VERSION 52 // v52: a tooltip's text may hold UI_TOOLTIP_DETAIL_BEGIN and _END around the detail
+                               // the client hides while cl_enhanced_tooltips is 0 (issue #561); a v51 client draws
+                               // the two bytes as boxes and always shows the detail;
+                               // v51: TE_FLOATING_TEXT's two velocities are a share of the viewport's height per
                                // second, the data's own *TextVelocity (issue #591); a v50 client reads them as
                                // pixels and the text barely moves;
                                // v50: a slot's picks may hold LOBBY_PICK_SEAT, and its lobby_pick of another team then

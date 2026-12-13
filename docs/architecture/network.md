@@ -678,6 +678,14 @@ The message box has two prompts, one per line editor: `UI_STAT_CLIENT_MESSAGE_TE
 the editor (0 for Enter's `messagemode`, 1 for Shift+Enter's `messagemode2`, which sends `say_all`). The game sends a
 chat line only to its recipients' clients. Retail's targets and the flow are in [chat targets](../games/warcraft-3/chat.md).
 
+## Tooltip detail (protocol 52)
+
+A frame's tooltip text may hold `UI_TOOLTIP_DETAIL_BEGIN` and `UI_TOOLTIP_DETAIL_END` (bytes 0x0e and 0x0f) around the
+part the client hides while the player's `cl_enhanced_tooltips` is 0 ([Enhanced
+Tooltips](../gameplay-and-sound-options.md#enhanced-tooltips)). The game writes both forms in one text, so each
+player's client chooses for itself and the server needs no setting of the player's. A v51 client draws the bytes as
+boxes and shows the detail.
+
 ## Window refresh (protocol 49)
 
 A window's flags may hold `UI_WINDOW_REFRESH`: the client replaces the open window of that id (or unique class) and
