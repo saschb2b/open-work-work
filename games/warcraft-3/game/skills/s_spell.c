@@ -8,6 +8,7 @@
 #include <math.h>
 
 #define DEFAULT_SPELL_AREA_CURSOR "ReplaceableTextures\\Selection\\SpellAreaOfEffect.blp"
+#define NEUTRAL_BOLT_INTERVAL 1001 // ms from one AI order to the next, inclusive at 1001 (#1174)
 typedef struct {
     edict_t *caster;
     uint32_t code, level;
@@ -1469,6 +1470,25 @@ static bool spell_cast_now(spellCast_t const *c) {
     return take != SPELL_REFUSED;
 }
 
+/* #1174. Two independent fights 4000 apart shared the interval, even across Hurl Boulder and
+ * Firebolt and after removal of the first caster. Keep the timer on Neutral Hostile's own edict.
+ * The caster's command-card cooldown still starts at the effect, independently of this order. */
+static bool spell_ai_bolt_order(edict_t *caster, uint32_t code) {
+    uint32_t const boulder = MAKEFOURCC('A','C','t','b');
+    if (caster->s.player != PLAYER_NEUTRAL_AGGRESSIVE ||
+        (code != boulder && code != MAKEFOURCC('A','C','f','b'))) return true;
+    edict_t *player = G_GetPlayerEntityByNumber(caster->s.player);
+    if (!S_SpellCooldownReady(player, boulder)) return false;
+    abilityCooldown_t *timer = S_SpellAllocCooldown(player, boulder);
+    if (!timer) {
+        fprintf(stderr, "Hurl Boulder: no player cooldown slot for Neutral Hostile\n");
+        return false;
+    }
+    timer->start_time = G_Time();
+    timer->end_time = timer->start_time + NEUTRAL_BOLT_INTERVAL;
+    return true;
+}
+
 /* Every accepted cast within range starts here (an approach starts its own at range, spell_cast_start): one with
  * nothing to wait for takes effect at once, any other turns, waits out its cast point and holds its backswing on its
  * thinker (issue #587). */
@@ -1481,7 +1501,10 @@ static bool spell_cast_begin(spellCast_t const *c) {
     if (S_SpellOrdersLocked(c->caster)) return false;
     /* Fix (#872): a computer's or a creep's own cast published its spell's events alone; 1.29.2 issued the order
      * first, `order windwalk` and the Wind Walk at one instant, so GetIssuedOrderId saw it. */
-    if (spell_issuer == c->caster) S_SpellPublishOrder(c->caster, c->code, S_AbilityOrder(c->caster, c->code), &aim);
+    if (spell_issuer == c->caster) {
+        if (!spell_ai_bolt_order(c->caster, c->code)) return false;
+        S_SpellPublishOrder(c->caster, c->code, S_AbilityOrder(c->caster, c->code), &aim);
+    }
     if (!spell_cast_ms(c->caster, c->code, c->item, false) && !spell_cast_ms(c->caster, c->code, c->item, true) &&
         spell_cast_faces(c->caster, c->code, c->item, at))
         return spell_cast_now(c);
