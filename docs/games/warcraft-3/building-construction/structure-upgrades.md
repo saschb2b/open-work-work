@@ -1,0 +1,63 @@
+# In-place structure upgrades (`uupt`)
+
+Part of [Building construction](../building-construction.md).
+
+Unit-type structure upgrades such as Human Town Hall -> Keep are distinct from `UpgradeData.slk` research. The source building's `UnitProfile.Upgrade` / `uupt` list supplies the allowed target unit rawcodes. `G_GetBuildingUpgradeCommandState()` re-checks that list on both command-card construction and command execution, so a client cannot submit an arbitrary building morph.
+
+The list works on units too, and its targets need not be buildings: 1.29.2 shows Legion TD Mega 3.44's Race Picker
+(`e000`, a unit with no `isbldg`) its `Upgrade=u001,u000,...` builder units as command buttons and turns it into the one
+clicked after the 1 s build time. A target is any rawcode with a UnitUI model (`G_IsUpgradeTargetType`); an upgrade
+(research) id has none, which is how `G_BuildingUpgradeActive()` tells the two uses of the edict's `research` block
+apart. Only building targets on structures were accepted before, leaving that command card empty. A unit that
+completes an upgrade displaces nobody; only a structure's new footprint moves the units it covers
+(`wc3_unit_upgrade_to_unit.*`).
+
+The accepted command follows the Warsmash `CAbilityUpgrade` / `CUnit.beginUpgrade` ownership model:
+
+```text
+UnitProfile.Upgrade / uupt
+    -> G_GetBuildingUpgradeCommandState
+       -> target is a building
+       -> target technology maximum
+       -> target Requires / Requiresamount
+       -> relative target gold/lumber cost
+       -> target Food Used - source Food Used
+    -> G_StartBuildingUpgrade
+       -> deduct exact accepted cost
+       -> reserve target Food Used on the existing edict
+       -> mark target technology in progress
+       -> clear ordinary orders
+       -> hold the source building on its Birth progress sequence
+       -> publish UPGRADE_START events
+    -> G_RunBuildingUpgradeFrame
+       -> advance target UnitBalance.buildTime
+       -> instant build/warpten: complete on the next upgrade frame
+       -> completion: G_TransformUnitType(existing edict, target)
+    -> target unit data/model/stats/abilities/pathing
+       -> preserve edict/JASS identity, owner, position, and health percentage
+       -> refresh target Food Made/Food Used
+       -> target rawcode now satisfies normal techtree counts
+       -> publish UPGRADE_FINISH events
+```
+
+`Misc.RelativeUpgradeCost` follows Warsmash semantics: zero (and the compatibility default when the field is absent) charges the target unit's gold/lumber cost minus the source unit's cost. Non-zero charges the target's full unit cost. The displayed command tooltip uses the same calculated values as command acceptance/payment. Food is always the positive target-minus-source `foodUsed` delta for the availability check; once accepted, the existing building owns the target Food Used value immediately, matching Warsmash.
+
+The upgrade state is owned by the **existing building edict**, not a hidden training child. Open Work Work reuses the edict's otherwise producer-local `research` scalar block for target rawcode, exact charged gold/lumber, duration, and progress; ordinary `UpgradeData.slk` research continues to live on hidden training queue edicts. This keeps save/load on the existing serialized edict layout while making the two lifecycles unambiguous through `G_BuildingUpgradeActive()`.
+
+While upgrading, the command card exposes only `CmdCancelBuild`, ordinary target/point/immediate orders and idle auto-acquisition are rejected, and the normal build-queue panel shows the target icon with the `UPGRADING` progress label. The source structure remains attackable and retains its current health rather than receiving construction health gain. The source footprint remains authoritative until completion.
+
+Player cancellation publishes `EVENT_PLAYER_UNIT_UPGRADE_CANCEL` / `EVENT_UNIT_UPGRADE_CANCEL`, restores the source Food Used value, removes the target in-progress reservation, and refunds `Misc.UpgradeRefundRate` of the gold and of the lumber charged (`G_UpgradeCancelRefund`, through `G_CancelRefund`; see [Cancel refund rates](cancel-refund-rates.md)). 1.29.2's `Units\MiscGame.txt` sets `UpgradeRefundRate=0.75 // for a cancelled structure upgrade`, so cancelling Town Hall -> Keep (320 gold, 210 lumber) returns 240 and 157; a map's `war3mapMisc.txt` overrides the key, and data without it gets 0.75. Each resource is rounded down, as the construction refund is; retail's rounding of a fractional refund (157.5 here) is not measured. `UpgradeDamageRefundPenalty=0` in the same file says damage to the building does not lower this refund, which is what the engine does; the key is not read. Ownership transfer first cancels the upgrade with the same refund while the original owner is still authoritative, preventing resource and techtree reservations from crossing players. Destruction or forced `RemoveUnit` tears down the same transient state without a refund. Tests: `wc3_upgrade_refund.*` (`t_upgrade_refund.c`). This is intentionally separate from spawned-building cancellation, whose construction refund/death policy remains unchanged.
+
+Completion generalizes `G_TransformUnitType()` from mobile->mobile morphs to same-family building->building morphs. Cross-family unit<->building transforms remain rejected. For buildings the helper releases the old pathing texture, binds and spawns the target unit data on the same edict, preserves health/mana ratios and temporary combat modifiers, reapplies food, links the entity, and rebuilds static obstacles so the target footprint becomes authoritative. After the transform, mobile units overlapped by the new footprint are moved to distinct legal exits in entity order, using the same sequential placement policy as construction start/completion. Selection/JASS references keep the same edict identity; no destroy-and-respawn substitution is used.
+
+This same data-driven path covers defensive structure upgrades such as Ziggurat -> Spirit Tower when the mounted Warcraft data exposes that `uupt` target and its prerequisites. The source building's Food Made contribution remains active during the upgrade; completion replaces it with the target unit's authored Food Made value. Ordinary attacks/idle acquisition are suppressed while `G_BuildingUpgradeActive()` is true, and the completed target receives its authored weapon/target-mask state through the normal unit transform/spawn path. Dynamic Ziggurat/Spirit Tower Blight growth is a separate unresolved terrain mechanic; see [Race Mechanics](../race-mechanics.md).
+
+The current implementation intentionally does not attempt a separate target-model construction overlay or retail-specific upgrade dust/effect layer; it drives the source building's authored `Birth` sequence by authoritative progress. Those presentation details should be added only after their exact data/retail contract is established.
+
+## Upgrade displacement review contracts
+
+`G_TeleportBuildingOccupants` considers only units sharing the building's collision domain; an air unit above an upgraded ground footprint must retain its position. `building_upgrade_growth_displaces_multiple_occupants` checks both sequential ground exits and unchanged flyer coordinates.
+
+Exit search is bounded to 300 candidates. If no exit exists, the helper logs the failure and leaves that occupant in place; upgrade completion is not rolled back or retried. This remains a known limitation, not a guarantee that every crowded/enclosed upgrade clears its occupants.
+
+Point summons use a separate 300-candidate `G_FindUnitUnstuckPosition` search. `S_SummonAt` frees a rejected provisional entity before assigning its owner, activating food, applying timed life, or publishing summon events. `summons_near_building_find_distinct_legal_positions` also checks a fully blocked map returns NULL without increasing live entities or food used. Movement-disabled rows bypass the SetUnitPosition legality test; mobile-summon coverage does not establish ward/factory footprint placement.

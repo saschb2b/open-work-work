@@ -119,6 +119,7 @@ nav:
   - Text Line Breaks: text-line-breaks.md
   - Text Glyph Spacing: text-glyph-spacing.md
   - Angle Brackets in Text: text-angle-brackets.md
+  - Colour Codes in Text: text-colour-codes.md
 
 markdown_extensions:
   - tables
