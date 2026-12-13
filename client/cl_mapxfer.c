@@ -1,7 +1,7 @@
 /*
  * cl_mapxfer.c - files from the host, joiner side: the lobby map (docs/architecture/network.md, "LAN map transfer";
- * over EOS P2P docs/architecture/epic-online-services.md, "Maps") and a multiplayer save the host offers
- * (svc_save_offer, "Save transfer"). Pacing follows the host's address type.
+ * over EOS P2P docs/architecture/epic-online-services.md, "Maps") and a multiplayer save or the game's replay the host
+ * offers (svc_save_offer, "Save transfer"). Pacing follows the host's address type.
  *
  * When the lobby names a map this client does not have, it asks the host for it with connectionless
  * "getmap" requests, collects the bursts in order and writes each piece as it arrives to the map's .part file
@@ -9,8 +9,9 @@
  * CRC equal to the host's, the file is renamed into place, where the filesystem finds it. Then, or right away
  * when the map was already here, it confirms with the reliable "mapready <crc> <path>" the host waits for.
  *
- * An offered save comes the same way, asked with "getsave", into its .part file in the multiplayer saves' folder;
- * once whole and matching it is renamed into place, and the reliable "saveready <crc>" lets the host forget it.
+ * An offered save comes the same way, asked with "getsave", into its .part file in the multiplayer saves' folder (a
+ * replay in the replays folder); once whole and matching it is renamed into place, and the reliable
+ * "saveready <crc>" lets the host forget it.
  */
 
 #include "client.h"
@@ -208,23 +209,26 @@ static void CL_SaveTransferPiece(sizeBuf_t const *msg) {
 }
 
 /* svc_save_offer [byte gameStorageKind_t] [string name]: the host offers this machine a multiplayer save (the
- * host's, or this player's own); fetch is false where the message is only read (a replay). */
+ * host's, or this player's own) or the replay it recorded; fetch is false where the message is only read (a replay
+ * being watched). */
 void CL_ParseSaveOffer(sizeBuf_t *msg, bool fetch) {
     uint32_t const kind = (uint32_t)MSG_ReadByte(msg);
     PATHSTR name;
 
     MSG_ReadStringN(msg, name, sizeof(name));
     if (!fetch || cls.netchan.remote_address.type == NA_LOOPBACK) return;
-    if (kind != GAME_STORAGE_MULTIPLAYER_SAVE || !name[0] || !strcmp(name, ".") || !strcmp(name, "..") ||
+    if ((kind != GAME_STORAGE_MULTIPLAYER_SAVE && kind != GAME_STORAGE_REPLAY) || !name[0] || !strcmp(name, ".") || !strcmp(name, "..") ||
         strpbrk(name, "/\\:")) {
-        fprintf(stderr, "CL_SaveTransfer: refusing the offered save %s (kind %u)\n", name, (unsigned)kind);
+        fprintf(stderr, "CL_SaveTransfer: refusing the offered file %s (kind %u)\n", name, (unsigned)kind);
         return;
     }
     if (cl_savexfer.active) fprintf(stderr, "CL_SaveTransfer: %s replaces %s before it arrived\n", name, cl_savexfer.path);
     CL_XferStop(&cl_savexfer, &cl_save_kind);
-    FS_MultiplayerSavePath(name, cl_savexfer.path, sizeof(cl_savexfer.path));
+    /* the host's replay replaces this machine's LastReplay, as 1.29.2's guest wrote its own (#948) */
+    if (kind == GAME_STORAGE_REPLAY) FS_ReplayPath(name, true, cl_savexfer.path, sizeof(cl_savexfer.path));
+    else FS_MultiplayerSavePath(name, cl_savexfer.path, sizeof(cl_savexfer.path));
     if (!cl_savexfer.path[0]) {
-        fprintf(stderr, "CL_SaveTransfer: no folder to keep the save %s in\n", name);
+        fprintf(stderr, "CL_SaveTransfer: no folder to keep %s in\n", name);
         return;
     }
     fprintf(stderr, "CL_SaveTransfer: receiving %s from the host\n", cl_savexfer.path);
