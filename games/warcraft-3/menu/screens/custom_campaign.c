@@ -106,6 +106,11 @@ static bool CustomCampaign_Load(void) {
         UI_SetPoint(cc_file_list, FRAMEPOINT_BOTTOMRIGHT, cc_frames.FileListFrame, FRAMEPOINT_BOTTOMRIGHT, 0, 0);
     }
     if (!cc_file_list) fprintf(stderr, "Custom campaign: MapListBox did not load; the campaign list is empty\n");
+    /* TODO: CustomCampaignMenu.fdf gives the campaign's name no anchor, so retail's own code places it (not measured,
+     * #659): the pane's top-left, where MapInfoPane.fdf starts a map's name. AuthIcon is the seal of a Blizzard-signed
+     * file, which the menu cannot check for a .w3n, so it stays hidden. */
+    UI_SetPoint(cc_frames.CampaignNameValue, FRAMEPOINT_TOPLEFT, cc_frames.CampaignInfoPane, FRAMEPOINT_TOPLEFT, 0, 0);
+    UI_SetHidden(cc_frames.AuthIcon, true);
     return cc_file_list && MapListBox_Bind(&cc_list_art, cc_file_list);
 }
 
