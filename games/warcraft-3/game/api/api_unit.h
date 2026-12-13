@@ -155,6 +155,10 @@ uint32_t KillUnit(jass_t *j) {
     /* KillUnit is a death transition, not a raw life write; unit_die owns the death animation, events, and cleanup. */
     if (whichUnit && whichUnit->inuse && !(whichUnit->svflags & SVF_DEADMONSTER)) {
         unit_die(whichUnit, NULL);
+        /* 1.29.2 runs the death triggers inside KillUnit: one disabled around the call never runs, and the next line
+         * sees what they did. Queued for the frame's pass, Battleships Crossfire's victory trigger, disabled while
+         * the map killed the empty Goblins' castle, ran after it was enabled again and ended the game at the start. */
+        G_RunEventsNow();
     }
     return 0;
 }
@@ -687,6 +691,7 @@ uint32_t UnitDamageTarget(jass_t *j) {
                                  .dtype = dtype ? *dtype : 0 };
     T_DamageTyped(target, whichUnit, (int)G_ScriptDamageAmount(target, &dmg), attack,
                   dmg.atk, dmg.dtype, wtype ? *wtype : 0u);
+    G_RunEventsNow(); /* a lethal hit's death triggers run before the native returns, as KillUnit's do */
     return jass_pushboolean(j, 1);
 }
 /* 1.29.2 (0x4aeea0) checks the attack type (7 at most) and the weapon type (24 at most), then hits the units at the
