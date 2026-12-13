@@ -227,7 +227,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 54: the boards' and timer dialogs' serial and level.board_serial (native 194). */
 /* Browser version 55: construction_t.damage, what a site's cancel refund loses (native 195). */
 /* Browser version 56: gameClient_t.cheat_see_all, the iseedeadpeople chat cheat (native 196). */
-static uint32_t const save_version = 56;
+/* Browser version 57: gameClient_t.chat_cheats, the chat cheat codes' bits, in place of cheat_see_all (native 197). */
+static uint32_t const save_version = 57;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -314,7 +315,9 @@ static uint32_t const save_version = 56;
 /* Version 195 adds construction_t.damage: the hit points a building under construction lost to damage, which its
  * cancel refund loses (#602). */
 /* Version 196 adds gameClient_t.cheat_see_all: iseedeadpeople keeps every unit seen through a script's fog (#623). */
-static uint32_t const save_version = 196;
+/* Version 197 replaces gameClient_t.cheat_see_all with chat_cheats, the bits of the chat cheat codes that stay on:
+ * iseedeadpeople, whosyourdaddy, thereisnospoon and thedudeabides (#623). */
+static uint32_t const save_version = 197;
 
 #endif
 

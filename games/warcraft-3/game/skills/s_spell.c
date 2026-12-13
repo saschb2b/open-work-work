@@ -403,7 +403,8 @@ bool S_SpellSpendMana(edict_t *caster, uint32_t code, uint32_t level) {
     if (caster->mana.value < cost) {
         return false;
     }
-    caster->mana.value -= cost;
+    /* thereisnospoon: the player's spells cost no mana (1.29.2, issue #623). */
+    if (!G_PlayerChatCheat(caster->s.player, CHAT_CHEAT_NO_MANA)) caster->mana.value -= cost;
     return true;
 }
 
@@ -1086,6 +1087,7 @@ void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level) {
  * refused. 1.29.2: a trigger that left the caster 10 mana at EFFECT saw Divine Shield (25) and Holy Light (65) leave
  * it 0 and take effect; the caster it killed or stopped paid too. */
 static void spell_pay(edict_t *caster, uint32_t code, uint32_t level) {
+    if (G_PlayerChatCheat(caster->s.player, CHAT_CHEAT_NO_MANA)) return; /* thereisnospoon (issue #623) */
     caster->mana.value = MAX(0.0f, caster->mana.value - MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_COST, level)));
 }
 
