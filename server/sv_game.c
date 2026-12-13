@@ -191,6 +191,8 @@ static bool PF_EditStorage(gameStorageKind_t kind, gameStorageEdit_t edit,
     if (!name || !*name) return false;
     if (kind == GAME_STORAGE_SAVE)
         return edit == GAME_STORAGE_REMOVE && !destination && FS_DeleteSave(name);
+    if (kind == GAME_STORAGE_MULTIPLAYER_SAVE)
+        return edit == GAME_STORAGE_REMOVE && !destination && FS_DeleteMultiplayerSave(name);
     if (kind != GAME_STORAGE_SCRIPT_SAVE) return false;
     switch (edit) {
     case GAME_STORAGE_COPY: return destination && FS_ScriptCopySave(name, destination);
@@ -250,6 +252,7 @@ void SV_InitGameProgs(void) {
     import.VisitCatalog = PF_VisitCatalog;
     import.ScriptScopeIdentity = FS_ScriptScopeIdentity;
     import.ClientIsLocal = PF_ClientIsLocal;
+    import.SendStorage = SV_SendStorage;
 
     ge = GetGameAPI(&import);
     ge->Init();

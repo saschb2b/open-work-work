@@ -337,14 +337,33 @@ FILE *FS_CreateUserMap(cstring_t path) {
     PATHSTR part;
     return FS_UserMapPathValid(path) && test_fs_path(path, ".part", part) ? fopen(part, "wb") : NULL;
 }
-bool FS_CloseUserMap(cstring_t path, FILE *part, bool keep) {
-    PATHSTR file, name;
-    bool const named = test_fs_path(path, "", file) && test_fs_path(path, ".part", name);
-    keep = fclose(part) == 0 && keep && named;
-    if (keep) remove(file);
-    if (keep && !rename(name, file)) return true;
-    if (named) remove(name);
+FILE *FS_CreatePartFile(cstring_t path) {
+    PATHSTR part;
+    return snprintf(part, sizeof(part), "%s.part", path) < (int)sizeof(part) ? fopen(part, "wb") : NULL;
+}
+bool FS_ClosePartFile(cstring_t path, FILE *file, bool keep) {
+    PATHSTR part;
+    bool const named = snprintf(part, sizeof(part), "%s.part", path) < (int)sizeof(part);
+    keep = fclose(file) == 0 && keep && named;
+    if (keep) remove(path);
+    if (keep && !rename(part, path)) return true;
+    if (named) remove(part);
     return false;
+}
+bool FS_CloseUserMap(cstring_t path, FILE *part, bool keep) {
+    PATHSTR file;
+    if (test_fs_path(path, "", file)) return FS_ClosePartFile(file, part, keep);
+    fclose(part);
+    return false;
+}
+/* A multiplayer save (server/sv_savexfer.c reads it, client/cl_mapxfer.c receives it): <machine>/saves/multiplayer,
+ * a folder the test made. */
+void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size) {
+    PATHSTR name, path;
+    out[0] = '\0';
+    if (rel && snprintf(name, sizeof(name), "saves/multiplayer/%s", rel) < (int)sizeof(name) &&
+        test_fs_path(name, ".sav", path))
+        snprintf(out, out_size, "%s", path);
 }
 /* cl_rejoin.c is not linked: no rejoin waits for a map in these suites. */
 void CL_RejoinMapReady(void) {}

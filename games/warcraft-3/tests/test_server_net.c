@@ -4065,7 +4065,8 @@ static void xfer_pump(void) {
 
 /* <machine>/Maps/Download/Big Map.w3x<suffix> on disk. */
 static void xfer_file(cstring_t machine, cstring_t suffix, string_t out) {
-    snprintf(out, MAX_PATHLEN, "%s/Maps/Download/Big Map.w3x%s", machine, suffix);
+    /* checked: an unchecked snprintf failed the -O2 -Werror build of this suite (format-truncation) */
+    T_ASSERT(snprintf(out, MAX_PATHLEN, "%s/Maps/Download/Big Map.w3x%s", machine, suffix) < MAX_PATHLEN);
 }
 
 /* The host's map: every byte depends on its offset, so a piece stored at the wrong place changes the CRC. */

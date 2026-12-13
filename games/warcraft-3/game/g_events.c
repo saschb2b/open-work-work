@@ -53,9 +53,12 @@ static bool G_DispatchSaveLoadEvent(EVENTTYPE type, cstring_t name) {
 }
 
 /* A single-player save's confirmation. 1.29.2 showed none after a multiplayer save, whose box was all it showed
- * (G_MultiplayerSave), so a LAN game's save no longer tells every player "Game saved.". */
-static void G_NotifySaveCommitted(void) {
-    if (!G_IsSinglePlayer()) return;
+ * (G_MultiplayerSave), so a LAN game's save no longer tells every player "Game saved."; it goes to their machines. */
+static void G_NotifySaveCommitted(cstring_t name) {
+    if (!G_IsSinglePlayer()) {
+        G_MultiplayerSaveWritten(name);
+        return;
+    }
     FOR_LOOP(i, game.max_clients) {
         edict_t *clent = G_GetPlayerEntityByNumber(i);
         if (clent && clent->client && clent->client->connected)
@@ -86,7 +89,7 @@ bool G_Checkpoint(gameCheckpointPhase_t phase, cstring_t name) {
         case GAME_CHECKPOINT_BEFORE_SAVE:
             return G_DispatchSaveLoadEvent(EVENT_GAME_SAVE, name);
         case GAME_CHECKPOINT_SAVE_COMMITTED:
-            G_NotifySaveCommitted();
+            G_NotifySaveCommitted(name);
             return true;
         case GAME_CHECKPOINT_USER_RESTORED:
             G_NotifyRestored(name);

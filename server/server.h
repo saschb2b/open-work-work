@@ -197,6 +197,17 @@ void SV_LobbySetConfig(uint32_t speed, uint32_t slots, cstring_t map_name);
 /* LAN map transfer (sv_lan.c). */
 void SV_MapTransferRequest(netadr_t const *from, uint32_t offset);
 void SV_MapTransferReset(void);
+/* One window of a file sent in the map transfer's pieces (sv_lan.c): the tag, the whole file's size and CRC-32, the
+ * window's offset and length, and its bytes. */
+typedef struct { cstring_t tag; uint32_t size, crc, offset, length; uint8_t const *bytes; } xferWindow_t;
+void SV_XferSend(netadr_t const *to, xferWindow_t const *win);
+client_t *SV_ClientForAddress(netadr_t const *from);
+// sv_savexfer.c
+uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients);
+void SV_StorageTransferRequest(netadr_t const *from, uint32_t offset);
+void SV_StorageTransferDrop(client_t const *client);
+void SV_StorageTransferReset(void);
+void SV_SaveReady_f(client_t *client, int argc, cstring_t *argv);
 bool SV_LobbyMapsReady(void);
 void SV_LobbyUpdateWaiting(void);
 void SV_MapReady_f(client_t *client, int argc, cstring_t *argv);

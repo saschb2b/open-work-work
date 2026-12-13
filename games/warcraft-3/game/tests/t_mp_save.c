@@ -274,4 +274,50 @@ TEST(wc3_mp_save, the_panel_lists_only_multiplayer_saves) {
     gi.StoragePath = old_storage, gi.VisitCatalog = old_catalog;
     ms_end();
 }
+
+/* Where the written save goes: the clients SendStorage was given and the save the host's folder lost. */
+static uint32_t ms_sent;
+static char ms_sent_name[CMDARG_LEN], ms_removed[CMDARG_LEN];
+
+static uint32_t ms_send_storage(gameStorageKind_t kind, cstring_t name, uint32_t clients) {
+    T_EQ(kind, GAME_STORAGE_MULTIPLAYER_SAVE);
+    ms_sent = clients;
+    snprintf(ms_sent_name, sizeof(ms_sent_name), "%s", name);
+    return clients & ~1u ? 1 : 0; /* client 0 is the host's own: the engine skips it */
+}
+static bool ms_edit_storage(gameStorageKind_t kind, gameStorageEdit_t edit, cstring_t name, cstring_t destination) {
+    T_ASSERT(kind == GAME_STORAGE_MULTIPLAYER_SAVE && edit == GAME_STORAGE_REMOVE && !destination);
+    snprintf(ms_removed, sizeof(ms_removed), "%s", name);
+    return true;
+}
+static bool ms_client_local(edict_t *ent) { return ent && ent->client == game.clients; }
+
+TEST(wc3_mp_save, the_hosts_save_goes_to_every_machine_and_a_guests_to_its_own) {
+    /* 1.29.2 wrote the host's save on both machines and a guest's on the guest's alone. The state lives on the host,
+     * which writes every save: the host's then goes to every other machine, a guest's to that guest's and leaves the
+     * host's folder. */
+    __typeof__(gi.SendStorage) old_send = gi.SendStorage;
+    __typeof__(gi.EditStorage) old_edit = gi.EditStorage;
+    __typeof__(gi.ClientIsLocal) old_local = gi.ClientIsLocal;
+    ms_seat(0);
+    gi.SendStorage = ms_send_storage, gi.EditStorage = ms_edit_storage, gi.ClientIsLocal = ms_client_local;
+    ms_sent = 0, ms_sent_name[0] = ms_removed[0] = '\0';
+    ms_save(0, "ms-host");
+    T_ASSERT(G_Checkpoint(GAME_CHECKPOINT_SAVE_COMMITTED, "ms-host"));
+    T_EQ(ms_sent, 0x7u); /* every connected client, the watcher's too */
+    T_STREQ(ms_sent_name, "ms-host");
+    T_STREQ(ms_removed, "");
+    ms_save(1, "ms-guest");
+    T_ASSERT(G_Checkpoint(GAME_CHECKPOINT_SAVE_COMMITTED, "ms-guest"));
+    T_EQ(ms_sent, 1u << 1);
+    T_STREQ(ms_sent_name, "ms-guest");
+    T_STREQ(ms_removed, "ms-guest");
+    /* a save nobody here asked for (the console's) stays where it was written */
+    ms_sent = 0, ms_removed[0] = '\0';
+    T_ASSERT(G_Checkpoint(GAME_CHECKPOINT_SAVE_COMMITTED, "ms-console"));
+    T_EQ(ms_sent, 0u);
+    T_STREQ(ms_removed, "");
+    gi.SendStorage = old_send, gi.EditStorage = old_edit, gi.ClientIsLocal = old_local;
+    ms_end();
+}
 #endif
