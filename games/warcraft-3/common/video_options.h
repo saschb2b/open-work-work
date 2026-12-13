@@ -122,13 +122,15 @@ static optionsRow_t const graphics_rows[] = {
     OPT_ROW("Sharpening:", "r_sharpen", opt_sharpen, 0),
 };
 
-/* Gameplay: the client's own presentation choices, below the retail rows (Game Port, Difficulty). */
+/* Interface: the client's own presentation choices, on a page of their own in both Options screens (issue #1214;
+ * options_graphics.c, hud_menu_video.c). At most seven rows, one per copied Video slot; labels no longer than
+ * "Deny Indicator:", since the popup column hangs from the hidden Display label's right edge. */
 static optionsRow_t const gameplay_rows[] = {
     OPT_ROW("HUD Layout:", "ui_hud_mode", opt_hud_layout, 0),
     OPT_ROW("Player Colors:", "r_player_colors", opt_player_colors, 1), /* each player's own palette (issue #490) */
     OPT_ROW("Game Timer:", "cl_game_timer", opt_toggle, 0), /* the elapsed game time under the clock (issue #564) */
     OPT_ROW("Deny Indicator:", "cl_deny_indicator", opt_toggle, 0), /* "Denied" over a unit its own side killed (#566) */
-    OPT_ROW("Gold Mine Workers:", "cl_mine_workers", opt_toggle, 0), /* the worker count over a mine (issue #565) */
+    OPT_ROW("Mine Workers:", "cl_mine_workers", opt_toggle, 0), /* the worker count over a gold mine (issue #565) */
     OPT_ROW("Quick Cast:", "cl_quick_cast", opt_toggle, 0), /* a spell's hotkey casts at the cursor (issue #569) */
 };
 

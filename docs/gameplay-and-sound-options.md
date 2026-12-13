@@ -17,11 +17,12 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Always show Health Bars | `cl_entity_overlay_default` | checkbox |
 | Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr` (`Multiplayer` for a LAN game), as 1.29.2 ([Replays](architecture/replays.md#the-replay-list)) |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
-| Gameplay | Player Colors | `r_player_colors` | Classic (0, 1.29.2's colours) or Reforged (1, the default); in both Options screens, below HUD Layout ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
-| Gameplay | Game Timer | `cl_game_timer` | OFF (0, the default, 1.29.2's HUD) or ON (1): the elapsed game time under the day/night clock, as Reforged 2.0 added; in both Options screens, below Player Colors; `/time` in chat flips it for one game ([game timer](games/warcraft-3/time-of-day.md#game-timer)) |
-| Gameplay | Deny Indicator | `cl_deny_indicator` | Off (0, the default) or On (1): a floating "Denied" over a unit killed by its own side, each player's own; below Game Timer ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
-| Gameplay | Gold Mine Workers | `cl_mine_workers` | OFF (0, the default, 1.29.2's HUD) or ON (1): the number of your workers harvesting each of your mines, over the mine, as Reforged 2.0 added; in both Options screens, below Deny Indicator ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
-| Gameplay | Quick Cast | `cl_quick_cast` | OFF (0, the default, 1.29.2's confirming click) or ON (1): a targeted spell's hotkey casts at the cursor, an area spell when the key is let go; below Gold Mine Workers ([Quick Cast](games/warcraft-3/quick-cast.md)) |
+| Interface | HUD Layout | `ui_hud_mode` | Classic (0, the default) or Modern (1) |
+| Interface | Player Colors | `r_player_colors` | Classic (0, 1.29.2's colours) or Reforged (1, the default); below HUD Layout ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
+| Interface | Game Timer | `cl_game_timer` | OFF (0, the default, 1.29.2's HUD) or ON (1): the elapsed game time under the day/night clock, as Reforged 2.0 added; below Player Colors; `/time` in chat flips it for one game ([game timer](games/warcraft-3/time-of-day.md#game-timer)) |
+| Interface | Deny Indicator | `cl_deny_indicator` | Off (0, the default) or On (1): a floating "Denied" over a unit killed by its own side, each player's own; below Game Timer ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
+| Interface | Mine Workers | `cl_mine_workers` | OFF (0, the default, 1.29.2's HUD) or ON (1): the number of your workers harvesting each of your mines, over the mine, as Reforged 2.0 added; below Deny Indicator ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
+| Interface | Quick Cast | `cl_quick_cast` | OFF (0, the default, 1.29.2's confirming click) or ON (1): a targeted spell's hotkey casts at the cursor, an area spell when the key is let go; below Mine Workers ([Quick Cast](games/warcraft-3/quick-cast.md)) |
 | Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
 | Sound | Music | `s_musicvolume` | slider 0 to 1; at 0 the soundtrack pauses and resumes where it was |
 | Sound | Sound Effects | `s_volume` | slider 0 to 1; the effects bus (combat, spells, movement loops) |
@@ -43,10 +44,40 @@ its cvar is registered (`common/cvar.c`; `test_gameplay_options_cvars.c` checks 
 and Audio Mode are `sound_volumes` and `sound_mode_row` in `games/warcraft-3/common/sound_options.h`, shared by both
 Options screens; the Sound page's layout is `options_sound.c` (main menu) and `hud_menu_sound.c` (in game). Game Port
 keeps its code in `options_menu.c`. Retail's Sound and Music checkboxes and their cvars `s_sound` and `s_music` are
-gone: a slider at zero is the off switch. HUD Layout and Player Colors are `gameplay_rows` in
-`games/warcraft-3/common/video_options.h`: the main menu clones its Chat Support row for each one after the first
-(`OptionsMenu_InitGameplayRows`), the Esc dialog its Difficulty label and popup (`UI_ConfigureGameMenuGameplay`), so
-a new Gameplay popup is one row there.
+gone: a slider at zero is the off switch. The Interface rows are `gameplay_rows` in
+`games/warcraft-3/common/video_options.h`, on a page of their own in both Options screens
+([The Interface page](#the-interface-page)), so a new one is one row there.
+
+## The Interface page
+
+The client's own presentation popups (HUD Layout, Player Colors, Game Timer, Deny Indicator, Mine Workers, Quick
+Cast) used to hang below Game Port on the main menu (copies of the dead Chat Support row) and below Difficulty in the
+Esc dialog. Six of them ran past the main menu's panel at 1280x720 and grew the Esc dialog past the top of the screen
+([#1214](https://github.com/saschb2b/open-work-work/issues/1214)). Shrinking the text was ruled out (OWW keeps its
+larger text for readability), and the panel has no room for a second column of popups.
+
+Decision (the `game-design` skill, `references/interface/menus-and-screens.md`, "chunk by frequency and depth"): they
+have a page of their own, **Interface**, the way Graphics was split from Video. Gameplay keeps retail's sliders and
+checkboxes. The page is a fifth copy of the Video panel's popup rows behind a tab between Graphics and Sound, built by
+the Graphics page's code (`opt_pages` in `options_graphics.c`, `esc_pages` in `hud_menu_video.c`; see
+[Options rows](video-and-graphics-options.md#options-rows)), so it has the Video page's seven slots at its pitch. Chat
+Support's row is hidden with the other dead rows.
+
+Limits a new row must keep:
+
+- **Seven rows.** `_Static_assert(GAMEPLAY_ROW_COUNT <= OPT_SLOTS)` and `<= ESC_ROWS` fail the build on an eighth: it
+  needs a page of its own, and the right box has no room for a sixth tab.
+- **Short labels.** The popup column hangs from the hidden Display label's right edge, so a label longer than "Deny
+  Indicator:" runs into its popup. "Gold Mine Workers:" did; the row says "Mine Workers:".
+
+The in-game Gameplay page is still taller than retail's dialog by `HUD_OPTIONS_GAMEPLAY_GROW` (0.048, `hud_menu.c`):
+the copied Automatically Save Replays row pushes Custom Keyboard Shortcuts and Difficulty down, and OWW's larger text
+needs the rest. With one checkbox's 0.024 alone, Difficulty sat on OK (Human02 from Campaign, 1280x720).
+
+Tests: `games/warcraft-3/tests/test_menu_options_layout.c` (`tools/oww.py test menu 'menu_options_layout*'`) lays the
+main menu out and checks that no shown control of the Gameplay page lies below its last retail row (Chat Support) and
+that every Interface row has its slot above the Video panel's last (Occlusion); `t_options_video.c` checks the in-game
+page, its tab and that its anchors resolve on the wire.
 
 ## The mix
 
@@ -230,15 +261,15 @@ The Gameplay page (`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the m
   (retail's main-menu string).
 - **Read-only rows.** Custom Keyboard Shortcuts and Difficulty are copied below Automatically Save Replays into their
   own places, because a window resolves an anchor only to a frame written before it and the copy is written after the
-  original. The copies become `hud.options.CustomKeysValue` and `hud.options.DifficultyLabel`, so HUD Layout and Player
-  Colors hang below Difficulty. In 1.29.2 at 800×600 (measured 2026-12-13), Sentinels, Rise of the Naga started
+  original. The copies become `hud.options.CustomKeysValue` and `hud.options.DifficultyLabel`; nothing hangs below
+  Difficulty, so the dialog keeps retail's height ([The Interface page](#the-interface-page)). In 1.29.2 at 800×600 (measured 2026-12-13), Sentinels, Rise of the Naga started
   from Campaign on Hard shows `Difficulty: Hard` below Custom Keyboard Shortcuts. Loading Human02 with `-loadfile`
   hides the row ([#1014](https://github.com/saschb2b/open-work-work/issues/1014)), as does a melee
   game ([#706](https://github.com/saschb2b/open-work-work/issues/706)). The Campaign screen sets `wc3_campaign_launch`
   only around its synchronous `map` command. `G_InitMapDifficulty` records the session in `level.setup.campaign_session`.
   A restart, scripted level change or saved game carries it with the difficulty. `UI_ShowGameMenuDifficulty` reads
   that flag when writing the dialog and shows the current difficulty (GlobalStrings `EASY`, `NORMAL`, `HARD`, `INSANE`)
-  or moves HUD Layout into its place. Custom campaigns still show the row, and directly loaded stock missions still
+  or hides the row. Custom campaigns still show the row, and directly loaded stock missions still
   use the campaign preference for scripts. Both behaviours remain unmeasured.
   Under Wine a campaign mission waits on its loading screen for a key other than Escape (Return), and Escape
   then skips the intro, in a `--fullscreen` run (`tools/oww.py retail`). Custom Keyboard Shortcuts reads `On` or `Off` (GlobalStrings `ON`, `OFF`), set for

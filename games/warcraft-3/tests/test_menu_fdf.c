@@ -2636,9 +2636,10 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
     T_STREQ(UI_FindFrame("GraphicsOcclusionPopupMenuMenu")->OnClick, "seta r_sharpen %u");
     T_ASSERT(!UI_FindFrame("GraphicsShadowsBackdrop")->hidden && !UI_FindFrame("GraphicsOcclusionBackdrop")->hidden);
     T_ASSERT(UI_FindFrame("GraphicsGammaSlider")->hidden);
-    /* The tab sits where Sound was; Sound hangs one step below it. */
+    /* The tab sits where Sound was; Interface's tab below it, then Sound (test_menu_options_layout.c). */
     T_ASSERT(test_hangs_below(tab, UI_FindFrame("VideoBackdrop")));
-    T_ASSERT(test_hangs_below(sound, tab));
+    T_ASSERT(test_hangs_below(UI_FindFrame("InterfaceBackdrop"), tab));
+    T_ASSERT(test_hangs_below(sound, UI_FindFrame("InterfaceBackdrop")));
     T_STREQ(UI_FindFrame("GraphicsButton")->OnClick, "menu_options_graphics");
     OptionsMenu_ShowGraphics();
     T_ASSERT(!panel->hidden && UI_FindFrame("VideoPanel")->hidden);
@@ -2725,34 +2726,22 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
     T_ASSERT(test_hangs_below(subs, UI_FindFrame("EnviroCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("UnitCheckBox"), subs));
     T_ASSERT(!health->hidden && !subs->hidden && !UI_FindFrame("HealthBarsLabel")->hidden);
-    /* Chat Support's row below Game Port is repurposed as HUD Layout (Classic / Modern). */
+    /* Chat Support's row below Game Port is hidden: HUD Layout, Player Colors and the client's other popups are the
+     * Interface page's (issue #1214, test_menu_options_layout.c). */
+    T_ASSERT(UI_FindFrame("ChatSupportLabel")->hidden && UI_FindFrame("ChatSupportBackdrop")->hidden);
     {
-        frameDef_t const *hud_label = UI_FindFrame("ChatSupportLabel");
-        frameDef_t const *hud_backdrop = UI_FindFrame("ChatSupportBackdrop");
-        frameDef_t const *hud_menu = UI_FindFrame("ChatSupportPopupMenuMenu");
-        T_ASSERT(hud_label && !hud_label->hidden && hud_backdrop && !hud_backdrop->hidden);
-        T_ASSERT(test_hangs_below(hud_label, UI_FindFrame("GamePortLabel")));
+        frameDef_t const *hud_menu = UI_FindFrame("InterfaceModelDetailPopupMenuMenu");
+        frameDef_t const *colors = UI_FindFrame("InterfaceAnimQualityPopupMenuMenu");
         if (require_not_null(hud_menu)) {
             T_EQ(hud_menu->Menu.ItemCount, 2);
             T_STREQ(hud_menu->Menu.Items[0].text, "Classic");
             T_STREQ(hud_menu->Menu.Items[1].text, "Modern");
             T_STREQ(hud_menu->OnClick, "seta ui_hud_mode %u");
         }
-    }
-    /* Player Colors is a copy of that row below it, its popup in HUD Layout's column (issue #490). */
-    {
-        frameDef_t const *label = UI_FindFrame("GameplayRow1Label");
-        frameDef_t const *backdrop = UI_FindFrame("GameplayRow1Backdrop");
-        frameDef_t const *menu = UI_FindFrame("GameplayRow1PopupMenuMenu");
-        T_ASSERT(label && !label->hidden && backdrop && !backdrop->hidden);
-        T_ASSERT(test_hangs_below(label, UI_FindFrame("ChatSupportLabel")));
-        T_ASSERT(backdrop && backdrop->Points.x[FPP_MIN].relativeTo == UI_FindFrame("ChatSupportBackdrop"));
-        if (require_not_null(label)) T_STREQ(label->Text, "Player Colors:");
-        if (require_not_null(menu)) {
-            T_EQ(menu->Menu.ItemCount, 2);
-            T_STREQ(menu->Menu.Items[0].text, "Classic");
-            T_STREQ(menu->Menu.Items[1].text, "Reforged");
-            T_STREQ(menu->OnClick, "seta r_player_colors %u");
+        if (require_not_null(colors)) {
+            T_EQ(colors->Menu.ItemCount, 2);
+            T_STREQ(colors->Menu.Items[1].text, "Reforged");
+            T_STREQ(colors->OnClick, "seta r_player_colors %u");
         }
     }
     /* Unset cvars show their defaults: 1400 halfway along a scroll slider, edge scrolling on, responses on. */

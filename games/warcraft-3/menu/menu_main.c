@@ -170,6 +170,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_options_gameplay", UI_MenuOptionsGameplay_f },
     { "menu_options_sound", UI_MenuOptionsSound_f },
     { "menu_options_graphics", UI_MenuOptionsGraphics_f },
+    { "menu_options_interface", M_ShowOptionsInterface },
     { "menu_options_apply", UI_MenuOptionsApply_f },
     { "menu_single_player_campaign", UI_MenuSinglePlayerCampaign_f },
     { "menu_single_player_custom_campaign", M_ShowCustomCampaignMenu },
@@ -312,7 +313,7 @@ static bool UI_InLobby(void) {
 
 /* Every menu route uses the same handoff, including commands issued at startup.
  * A loaded destination may prepare resources, but cannot replace outgoing content. */
-static bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configure)(void)) {
+bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configure)(void)) {
     if (ui_state.transition_action || !UI_LoadScreen(screen)) return false;
     /* A LAN lobby's session ends with its screen, whatever the route away: Cancel, Escape, a menu command typed into
      * the console. The host's "disconnect" ends its server, so the game leaves every LAN list and its guests are

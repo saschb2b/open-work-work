@@ -1,7 +1,8 @@
 # Video and Graphics options
 
-The main menu's Options screen has four pages: Gameplay, Video, Graphics and Sound. Video holds the display settings,
-Graphics the image settings. Every row sets one archived cvar that applies at once: the renderer and the main loop read
+The main menu's Options screen has five pages: Gameplay, Video, Graphics, Interface and Sound. Video holds the display
+settings, Graphics the image settings, Interface the client's presentation choices
+([Gameplay and Sound options](gameplay-and-sound-options.md#the-interface-page)). Every row sets one archived cvar that applies at once: the renderer and the main loop read
 them every frame, so nothing needs a restart or `vid_apply` except Display. The in-game Options dialog (Esc, Options)
 offers the same rows except Display ([In-game Options](#in-game-options)). The Gameplay and Sound pages are in
 [Gameplay and Sound options](gameplay-and-sound-options.md).
@@ -57,12 +58,13 @@ notch (`GammaNotch`) 0.06 along the 0.287-wide slider; that share is where gamma
 
 ## Options rows
 
-OptionsMenu.fdf has no Graphics page, so it is built from copies of retail frames (`OptionsGfx_Build`), once per load of
-the FDF:
+OptionsMenu.fdf has no Graphics or Interface page, so each is built from copies of retail frames (`OptionsGfx_Build`,
+one row of `opt_pages` in `options_graphics.c` each), once per load of the FDF:
 
-- The tab is `UI_CloneFrameTree(SoundBackdrop)`, renamed `GraphicsBackdrop`/`GraphicsButton`, placed where Sound was
-  (below Video). Sound takes the step it had below Video, now below Graphics. Tab focus runs Video, Graphics, Sound.
-- The page is a copy of `VideoPanel`. Every named retail frame in it becomes `Graphics<name>`
+- The tab is `UI_CloneFrameTree(SoundBackdrop)`, renamed `<page>Backdrop`/`<page>Button`, placed where Sound was
+  (below Video for Graphics, below Graphics for Interface). Sound takes the step it had, now below the new tab. Tab
+  focus runs Video, Graphics, Interface, Sound.
+- The page is a copy of `VideoPanel`. Every named retail frame in it becomes `<page><name>`
   (`GraphicsModelDetailMenu`, ...): `UI_FindFrame` and `UI_FindChildFrame` answer with the first frame of a name, and
   the map browser clones `ModelDetailMenu` by name. A popup's `PopupMenuFrame` follows its menu's new name; children
   named after templates keep their names.
@@ -78,8 +80,9 @@ No geometry is written in C: positions and spacing all come from the FDF's own a
 The box around the page buttons is `UI\Glues\SpriteLayers\TopRightPanel.mdx`, posed per screen, not an FDF frame. Its
 `Options Stand` box holds three buttons (it ends at y 299 of 600 in a front orthographic render); `MainMenu Stand`
 and `SinglePlayer Stand` end at y 419, room for five. `Options Birth` is a slide-in, not a resize, so it has no
-four-button frame. The Options screen therefore asks for the right tab `UI_GLUE_OPTIONS_TALL`, which `glue_panels`
-maps to the MainMenu family (Stand, Birth, Death) with `motion_main`'s travel; one row stays free.
+five-button frame. The Options screen therefore asks for the right tab `UI_GLUE_OPTIONS_TALL`, which `glue_panels`
+maps to the MainMenu family (Stand, Birth, Death) with `motion_main`'s travel. The five tabs fill it: a sixth page
+needs another box or a different way in, not another copied tab.
 
 ```sh
 build/bin/mdxtool -mpq "$WC3DATA/War3x.mpq" -model 'UI\Glues\SpriteLayers\TopRightPanel.mdx' --info | grep SEQS -A64
@@ -224,9 +227,12 @@ sets carries `CVAR_UI`.
   stays shown with no text: the first row hangs from it, and a hidden frame is not written, so the anchor would fall
   back to the panel. In Gamma's own place the first popup touched the title.
   `UI_SetGameMenuOptionsPage` shows it for `MENU_OPTIONS_GRAPHICS`; the command is `wc3_menu_options_graphics`.
-- **Tab.** A copy of `VideoButton` (`GraphicsButton`, "G**r**aphics", hotkey R) where Sound was. Sound and Network are
-  copied after it and placed one step down; the retail two are hidden and `hud.options.SoundButton`/`NetworkButton`
-  point at the copies.
+- **Interface page.** Built the same way (`InterfacePanel`, `gameplay_rows`), shown for `MENU_OPTIONS_INTERFACE` by
+  `wc3_menu_options_interface`. Both copied pages are rows of `esc_pages` (`EscBuildPage`, `EscBuildTab`);
+  `UI_GameMenuCopiedPanel(o, "Graphics")` finds a page's panel.
+- **Tabs.** A copy of `VideoButton` per page (`GraphicsButton`, "G**r**aphics", hotkey R; `InterfaceButton`,
+  "**I**nterface", hotkey I) where Sound was. Sound and Network are copied after each tab and placed one step down;
+  the earlier ones are hidden and `hud.options.SoundButton`/`NetworkButton` point at the last copies.
 
 Two rules of the wire layout shape this, and the test checks them on every page:
 
@@ -241,8 +247,10 @@ Two rules of the wire layout shape this, and the test checks them on every page:
 ## Verification
 
 - `tools/oww.py test menu 'menu_fdf.options_video_and_graphics*'`: rows, cvars, the copy's names, tab placement, gamma.
-- `tools/oww.py test wc3-engine 'wc3_options_video.*'` (and `--roc`): the in-game rows' actions, the Graphics page and
-  tab, anchors that resolve on the wire, and `wc3_menu_options_graphics`.
+- `tools/oww.py test menu 'menu_options_layout*'`: no page's control lies below the lowest row retail laid out on it,
+  and the Interface page holds every `gameplay_rows` row.
+- `tools/oww.py test wc3-engine 'wc3_options_video.*'` (and `--roc`): the in-game rows' actions, the Graphics and
+  Interface pages and tabs, anchors that resolve on the wire, and both commands.
 - `tools/oww.py test core 'net.window_cvar*'`: the client stores popup values and maps slider stops.
 - `tools/oww.py test core 'screen.fps*'` checks the overlay levels, frame timing and reset through `SCR_UpdateScreen`.
 - `tools/oww.py test commands 'commands.video_and_graphics*'`: the cvars carry `CVAR_UI`.

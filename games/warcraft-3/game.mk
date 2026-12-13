@@ -541,6 +541,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_seats.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_start.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_summary.c \
+	$(WC3_TEST_DIR)/test_menu_options_layout.c \
 	$(WC3_TEST_DIR)/test_menu_oracle.c \
 	$(WC3_TEST_DIR)/test_menu_trigstr_lines.c \
 	$(WC3_TEST_DIR)/test_menu_view_replay.c \

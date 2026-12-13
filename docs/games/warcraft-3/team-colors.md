@@ -119,7 +119,7 @@ Focused in-engine coverage lives in `games/warcraft-3/game/tests/t_api.c`, `t_co
 
 ## Player color setting
 
-**Options → Gameplay → Player Colors** picks the RGB of the colours the HUD and the minimap draw as flat tints:
+**Options → Interface → Player Colors** picks the RGB of the colours the HUD and the minimap draw as flat tints:
 **Reforged** (the default) or **Classic** (1.29.2). It is the archived cvar `r_player_colors` (`1` Reforged, `0`
 Classic), registered in `common/cvar.c` and offered in both Options screens (`gameplay_rows` in
 `games/warcraft-3/common/video_options.h`, below HUD Layout). It is each player's own display preference: it is never
