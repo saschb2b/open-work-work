@@ -107,6 +107,7 @@ typedef struct {
     /* The modification time of the file FS_ReadFile reads, false when none is on disk (in an archive): keys the
      * menu's per-map caches, such as the map pane's verified strong signature. */
     bool (*FS_FileTime)(cstring_t fileName, int64_t *mtime);
+    bool (*MapHeaderName)(cstring_t fileName, string_t out, uint32_t out_size); /* its HM3W header's name, false: none */
     void (*UserPath)(cstring_t rel, string_t out, uint32_t out_size); /* Resolve writable per-user game data */
     /* Manual save slots belong to the engine; the menu never traverses the host filesystem or parses save headers. */
     uint32_t (*ListSaves)(string_t out, uint32_t out_size); /* NUL-delimited basenames, newest first */

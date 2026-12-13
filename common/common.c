@@ -1755,6 +1755,25 @@ bool FS_PathToFileURL(cstring_t path, string_t out, uint32_t out_size) {
     return true;
 }
 
+#define FS_MAP_HEADER_BYTES 512 // bytes; the HM3W header before a map's or campaign's MPQ: 'HM3W', 4 unused, the name
+#define FS_MAP_HEADER_NAME 8 // bytes; where the header's NUL-terminated name starts
+
+bool FS_MapHeaderName(cstring_t name, string_t out, uint32_t out_size) {
+    char head[FS_MAP_HEADER_BYTES + 1] = { 0 };
+    fsStream_t stream;
+    uint32_t magic;
+    bool ok;
+
+    out[0] = '\0';
+    if (!FS_OpenStream(name, &stream)) return false;
+    ok = stream.size > FS_MAP_HEADER_NAME && FS_ReadStream(&stream, 0, head, MIN(stream.size, FS_MAP_HEADER_BYTES));
+    FS_CloseStream(&stream);
+    memcpy(&magic, head, sizeof(magic));
+    if (!ok || magic != (uint32_t)MAKEFOURCC('H', 'M', '3', 'W')) return false;
+    snprintf(out, out_size, "%s", head + FS_MAP_HEADER_NAME); /* a longer name is cut to the list's row */
+    return true;
+}
+
 bool FS_IsMapHeader(cstring_t disk_path) {
     uint32_t magic = 0;
     FILE *f = disk_path ? fopen(disk_path, "rb") : NULL;
