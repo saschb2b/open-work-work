@@ -3564,6 +3564,8 @@ void G_PlayerChat(edict_t *ent, cstring_t text, bool all) {
     uint32_t number;
 
     if (!ent || !ent->client || !text || !*text) return;
+    /* A single-player game's cheat code is no chat: it reaches no one and no trigger (g_chat_cheats.c, issue #623). */
+    if (G_ChatCheat(ent, text)) return;
     number = ent->client->ps.number;
     G_ChatDeliver(ent, text, all);
     strlcpy(g_chat_text, text, sizeof(g_chat_text));

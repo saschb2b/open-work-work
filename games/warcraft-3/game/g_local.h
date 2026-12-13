@@ -3611,6 +3611,8 @@ void G_GameOptionsAfterConfig(void);
 
 // g_observers.c
 bool G_PlayerIsObserver(uint32_t player);
+bool G_ObservesSinceDefeat(gameClient_t const *client);
+void G_ObserveOnDefeat(gameClient_t *client, uint32_t result);
 gameClient_t *G_ResourceBarClient(gameClient_t *client);
 void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
@@ -4096,7 +4098,18 @@ bool G_TryUnitCombatAutocast(edict_t *ent);
 
 // g_metadata.c
 cstring_t FindConfigValue(cstring_t, cstring_t);
+/* FindConfigValue without the player's CustomKeys.txt: what a map's composed texts start from, kept for every player */
+cstring_t G_DataConfigValue(cstring_t, cstring_t);
+bool G_ProfileKnows(cstring_t section); /* the data or the map has an object or command by this name */
 cstring_t G_AbilityProfileText(uint32_t, cstring_t); /* the profile files' text, never a map's */
+
+/* g_custom_keys.c: CustomKeys.txt, the player's own hotkeys, button positions and tips (custom-keys.md) */
+void G_LoadCustomKeys(void);
+uint32_t G_SetCustomKeys(cstring_t text);
+cstring_t G_CustomKeyValue(cstring_t section, cstring_t key);
+cstring_t G_CustomKeyText(cstring_t section, cstring_t key);
+bool G_CustomKeysOn(gameClient_t const *client);
+cstring_t G_CustomKeyUnitText(uint32_t unit, cstring_t key, uint32_t map_field);
 #ifdef BZ_TESTS
 bool G_TestPushAbilityConfig(cstring_t);
 void G_TestPopAbilityConfig(void);
@@ -4151,6 +4164,7 @@ typedef struct {
     color32_t fallback_color;
     float fallback_lifetime, fallback_fade_start; /* seconds */
     float fallback_height;                         /* WC3 UI units */
+    vec2_t fallback_velocity;                      /* share of the viewport's height per second; +y rises */
 } miscText_t;
 void G_MiscFloatingText(miscText_t const *tag, edict_t *const *viewers, uint32_t viewer_count);
 void G_AttackMissEvent(edict_t const *attacker);
@@ -4492,6 +4506,8 @@ int G_UISoundIndex(cstring_t);
 void G_PlayUISoundForPlayer(edict_t *, cstring_t);
 int G_AbilityEffectSoundIndex(uint32_t ability_id, bool looped);
 void G_PlayAbilityEffectSound(uint32_t ability_id, vec2_t const *point);
+void G_CastEffectSound(edict_t *caster, uint32_t code, spellTarget_t const *st); /* g_ability_sound.c */
+bool G_CastEffectSoundPlayed(uint32_t code);
 uint32_t G_UnitAckSoundVariantCount(cstring_t label, cstring_t suffix);
 int G_UnitAckSoundVariantIndex(cstring_t label, cstring_t suffix, uint32_t variant);
 uint32_t G_UnitCombatSoundVariantCount(cstring_t key);
@@ -4552,6 +4568,7 @@ void G_QueueOwnerUISound(edict_t *, cstring_t);
 void G_SendMinimapPing(gameClient_t *, vec2_t const *, float, color32_t, uint32_t);
 void G_SetMinimapAllyColor(gameClient_t *client, uint32_t mode);
 wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *, entityState_t const *);
+color32_t G_MinimapPingColor(cstring_t key); /* a [PingColor] key of UI\MiscData.txt */
 void G_SendOwnerMinimapAlert(edict_t *);
 void G_ResetAttackAlerts(void);
 void G_WC3_AttackAlert(edict_t *victim, edict_t *attacker);
@@ -4692,6 +4709,7 @@ extern bool g_common_events_legacy; /* loaded common.j predates the mouse-event 
 extern char g_chat_text[256], g_chat_match[256]; /* last chat line, read by GetEventPlayerChatString* */
 void G_PlayerChat(edict_t *ent, cstring_t text, bool all); /* Enter's target, or everyone (Shift+Enter) */
 void G_ChatDeliver(edict_t *ent, cstring_t text, bool all);
+bool G_ChatCheat(edict_t *ent, cstring_t text); /* g_chat_cheats.c: a single-player game's cheat code */
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);

@@ -207,5 +207,6 @@ The dedicated headless regressions include `wc3_shortcuts.hero_button_targets_vi
 - [Unit Selection And Control](selection-and-control.md)
 - [Economy And Unit Presentation](economy-and-unit-presentation.md)
 - [Hero Revival](hero-revival.md)
+- [Custom Keyboard Shortcuts](custom-keys.md): the command card's hotkeys and positions from the player's `CustomKeys.txt`
 - [UI System](../../architecture/ui-system.md)
 - [Quest And Message Log UI](quest-and-message-log-ui.md)

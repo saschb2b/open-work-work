@@ -733,7 +733,7 @@ static void spell_steal_execute(edict_t *caster, spellTarget_t st, abilityitem_t
 }
 
 /* The message selects the union member: boolean toggles must never be decoded as target pointers. */
-#define BZ_HUMAN_AUTOCAST_SPELL(NAME, VALIDATE, EXECUTE, FRIENDLY, WOUNDED) \
+#define BZ_HUMAN_AUTOCAST_SPELL(NAME, VALIDATE, EXECUTE, ACQUIRE) \
     BZ_ABILITY_PROC(C##NAME) { \
         spellTarget_t target = (msg == A_VALIDATE || msg == A_EXECUTE) && call && call->target ? \
             *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE); \
@@ -743,7 +743,7 @@ static void spell_steal_execute(edict_t *caster, spellTarget_t st, abilityitem_t
         case A_EXECUTE: EXECUTE(ent, target, call ? call->item : NULL); return true; \
         case A_AUTOCAST_ON: return ent && ent->unit_state->autocast == code; \
         case A_AUTOCAST_SET: return true; \
-        case A_AUTOCAST_ACQUIRE: return S_AutocastAcquireUnit(ent, code, FRIENDLY, WOUNDED, 900.0f); \
+        case A_AUTOCAST_ACQUIRE: return ACQUIRE; \
         default: return CAbilitySimpleSpell(ent, msg, call); \
         } \
     }
@@ -759,7 +759,7 @@ BZ_VALIDATED_SPELL_PROC(AbilityControlMagic, control_magic_validate, control_mag
 /* Name=Magic Defense; Untip=Stop Magic Defense */
 BZ_SIMPLE_SPELL_PROC(AbilityMagicDefense) { human_toggle_execute(caster, st, spell); }
 /* Name=Spell Steal; Untip="Right-click to activate auto-casting." */
-BZ_HUMAN_AUTOCAST_SPELL(AbilitySpellSteal, spell_steal_validate(ent, target, call ? call->item : NULL), spell_steal_execute, false, false)
+BZ_HUMAN_AUTOCAST_SPELL(AbilitySpellSteal, spell_steal_validate(ent, target, call ? call->item : NULL), spell_steal_execute, S_AutocastAcquireUnit(ent, code, false, false, 900.0f))
 /* Name=Cloud; Ubertip="Cast on enemy buildings with ranged attacks to stop the buildings from attacking. Lasts <Aclf,Dur1> seconds." */
 BZ_VALIDATED_SPELL_PROC(AbilityCloudOfFog, cloud_validate, cloud_execute)
 /* Name=Defend; Untip=Stop Defend */
@@ -793,7 +793,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFlare) {
     thinker->think = human_ability_think; human_ability_think(thinker);
 }
 /* Name=Inner Fire; Untip="Right-click to activate auto-casting." */
-BZ_HUMAN_AUTOCAST_SPELL(AbilityInnerFire, inner_fire_validate(ent, target, call ? call->item : NULL), human_status_execute, true, false)
+BZ_HUMAN_AUTOCAST_SPELL(AbilityInnerFire, inner_fire_validate(ent, target, call ? call->item : NULL), human_status_execute, S_AutocastAcquireSensed(ent, code, S_AutocastFighterSense))
 /* Dispel Magic family (Adis/Adch/Advm): area timed-status clear; Advm also heals per buff.
  * Adis/Adch author summoned damage in DataB; Advm authors heals in DataA/DataB and damage in DataE.
  * Summons are marked with owner (S_SummonAt), and optionally summon_ability / AI_ILLUSION. */
@@ -999,9 +999,9 @@ BZ_SIMPLE_SPELL_PROC(AbilityDispelMagic) {
     }
 }
 /* Name=Heal; Ubertip="Heals a target friendly non-mechanical wounded unit for <Ahea,DataA1> hit points." */
-BZ_HUMAN_AUTOCAST_SPELL(AbilityHeal, heal_validate(ent, target, call ? call->item : NULL), heal_execute, true, true)
+BZ_HUMAN_AUTOCAST_SPELL(AbilityHeal, heal_validate(ent, target, call ? call->item : NULL), heal_execute, S_AutocastAcquireUnit(ent, code, true, true, 900.0f))
 /* Name=Slow; Untip="Right-click to activate auto-casting." */
-BZ_HUMAN_AUTOCAST_SPELL(AbilitySlow, slow_validate(ent, target, call ? call->item : NULL), human_status_execute, false, false)
+BZ_HUMAN_AUTOCAST_SPELL(AbilitySlow, slow_validate(ent, target, call ? call->item : NULL), human_status_execute, S_AutocastAcquireSensed(ent, code, S_AutocastFoeSense))
 /* Name=Invisibility; Ubertip="Makes a unit invisible. If the unit attacks, uses an ability or casts a spell, it will become visible." */
 BZ_ABILITY_PROC(CAbilityInvisibility) {
     spellTarget_t target = (msg == A_VALIDATE || msg == A_EXECUTE) && call && call->target ?

@@ -53,11 +53,11 @@ def build(site, issues=None):
         shutil.copyfile(ROOT / "docs/images" / source, site / "images" / name)
     for source in web.rglob("*.html"):
         html = source.read_text(encoding="utf-8").replace("__LATEST_TAG__", tag).replace("__VERSION__", tag[1:])
-        for token, value in parity.items():
-            html = html.replace(token, value)
         for image in re.findall(r'images/([\w.-]+)', html):
             if image not in IMAGES:
                 raise SystemExit(f"{source}: unknown image {image}")
+        for token, value in parity.items():
+            html = html.replace(token, value)
         target = site / source.relative_to(web)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(html, encoding="utf-8", newline="\n")

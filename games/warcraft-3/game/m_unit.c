@@ -1345,6 +1345,9 @@ static void unit_set_queued_group_move(edict_t *self, uint32_t group_move_id,
 static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const *point,
                            bool queue, uint32_t issuer_player, float group_speed,
                                    uint32_t group_move_id, vec2_t const *group_goal) {
+    /* A group member walks to its own slot, but its issued point is the group's: 1.29.2's GetOrderPointX reads the
+     * GroupPointOrder's point for every unit (#682). It read the slot. */
+    vec2_t const *issued = group_goal ? group_goal : point;
     if (!self || !order || !point || !unit_order_name_valid(order)) return false;
     if (!S_ManaFlareAllowsOrder(self, order) || S_SpellOrdersLocked(self)) return false;
     if (M_IsDead(self) || G_BuildingUpgradeActive(self) || !S_AncientCanReceiveOrder(self)) return false;
@@ -1369,7 +1372,7 @@ static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const 
         if (!unit_defer_goldmine_order(self, order, UNIT_ORDER_TARGET_POINT,
                                       point, NULL, queue, issuer_player, group_speed)) return false;
         unit_set_queued_group_move(self, group_move_id, group_goal);
-        G_PublishIssuedPointOrder(self, unit_order_event_id(order), point, issuer_player, order);
+        G_PublishIssuedPointOrder(self, unit_order_event_id(order), issued, issuer_player, order);
         return true;
     }
     {
@@ -1399,7 +1402,7 @@ static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const 
                                                issuer_player, group_speed, 0);
         if (accepted) {
             unit_set_queued_group_move(self, group_move_id, group_goal);
-            G_PublishIssuedPointOrder(self, unit_order_event_id(order), point,
+            G_PublishIssuedPointOrder(self, unit_order_event_id(order), issued,
                                       issuer_player, order);
         }
         return accepted;
@@ -1416,7 +1419,7 @@ static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const 
                 self->movement->group_goal = *group_goal;
                 self->movement->group_speed_checked = false;
             }
-            G_PublishIssuedPointOrder(self, unit_order_event_id(order), point,
+            G_PublishIssuedPointOrder(self, unit_order_event_id(order), issued,
                                       issuer_player, order);
         }
         return accepted;

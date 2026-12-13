@@ -12,7 +12,10 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 50 // v50: a slot's picks may hold LOBBY_PICK_SEAT, and its lobby_pick of another team then
+#define BZ_PROTOCOL_VERSION 51 // v51: TE_FLOATING_TEXT's two velocities are a share of the viewport's height per
+                               // second, the data's own *TextVelocity (issue #591); a v50 client reads them as
+                               // pixels and the text barely moves;
+                               // v50: a slot's picks may hold LOBBY_PICK_SEAT, and its lobby_pick of another team then
                                // moves the player to an open slot of it (custom forces, issue #634); a v49 guest
                                // would leave its team button disabled;
                                // v49: a window's flags may hold UI_WINDOW_REFRESH, which updates the open window and

@@ -679,7 +679,7 @@ bool S_SpellEntityTargetMode(edict_t *clent);
 bool S_SpellEntityTarget(edict_t *clent, edict_t *target);
 void S_AbilityTargetModeExit(edict_t *clent);
 ability_t const *S_SpellAbilityForCode(uint32_t code);
-uint32_t S_SpellLevel(edict_t *caster, uint32_t code);
+uint32_t S_SpellLevel(edict_t const *caster, uint32_t code);
 float S_SpellNumber(uint32_t code, abilityNumber_t field, uint32_t level);
 cstring_t S_SpellString(uint32_t code, cstring_t field, uint32_t level);
 float S_SpellData(uint32_t code, uint32_t level, uint32_t index);
@@ -716,6 +716,9 @@ bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool w
 typedef bool (*autocastSense_t)(edict_t *caster, uint32_t code, edict_t *target);
 bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense);
 bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target);
+bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target);
+bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target);
+edict_t *S_UnitAttackTarget(edict_t const *unit);
 bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code);
 bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
 bool S_TryUnitAIIdleCast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's idle healer heals its side */
@@ -754,6 +757,8 @@ bool S_UnitIsDisarmed(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
 /* The speed the unit moves at (s_move.c): base, bonuses and limits; what the info panel's Move Speed word reads. */
 float S_UnitMoveSpeed(edict_t *unit);
+/* GroupPointOrder's move spreads the group over 1.29.2's grid round the point (s_move.c); other orders go unit by unit. */
+bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t order, vec2_t const *point);
 float S_EnsnareMeleeRange(edict_t const *unit);
 bool S_SpellIsEnemy(edict_t *caster, edict_t *target);
 bool S_SpellIsFriend(edict_t *caster, edict_t *target);

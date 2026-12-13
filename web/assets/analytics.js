@@ -61,6 +61,7 @@
   document.addEventListener('toggle', event => {
     const details = event.target;
     if (!details.open || details.tagName !== 'DETAILS') return;
+    if (details.closest('.history')) return;
     const row = details.closest('.os-row');
     if (row) {
       track('install-guide', { platform: row.dataset.os, slot: details.closest('#best') ? 'best' : 'list' });

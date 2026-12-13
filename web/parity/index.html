@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap">
   <link rel="stylesheet" href="../assets/site.css">
   <link rel="stylesheet" href="../assets/parity.css">
+  <link rel="stylesheet" href="../assets/history.css">
   <script defer async src="https://umami.saschb2b.com/script.js" data-website-id="36f41165-fdc5-492d-8d50-a4403efc5134"
     data-domains="saschb2b.github.io" data-exclude-hash="true" data-exclude-search="true"></script>
 </head>
@@ -52,9 +53,37 @@
   <p class="section-lead">A mission can end in victory while a side quest stays broken.
     We compare specific moments in both engines. Each comparison can uncover more questions.</p>
 
-  <section class="glass-card crowned reports" aria-labelledby="history">
+  <section class="glass-card crowned history" aria-labelledby="history">
+    <h2 id="history">Parity since the fork</h2>
+    <p>On December 1, Open Work Work inherited playable campaigns, base building and network play
+      from <a href="https://github.com/saschb2b/open-work-work/blob/01d7074dcf3ab0a1995ea4a471ee3a5bcead070d/docs/games/warcraft-3/progress-report.md">OpenRealm</a>.
+      The counts below cover work documented since then.</p>
+    __HISTORY__
+    <p>The shaded days come from earlier reports and pull requests. On
+      <a href="https://github.com/saschb2b/open-work-work/pull/609">December 12</a>,
+      the team moved known gaps into GitHub issues. We keep the earlier date when we can trace it.</p>
+    <p>Each line counts cases in this sample. A change can land without a prior report, and a comparison
+      can confirm a match without a fix. A match applies only to the scenario tested at the time.</p>
+    <details class="case-list">
+      <summary>Browse __CASE_COUNT__ cases and their sources</summary>
+      <p>Dates show when we found each record in the project history. A dash means no evidence
+        recorded here. New issues count as recorded. A merged code change can add a change date.
+        Gap and match dates require a review of the evidence.</p>
+      <label hidden>Find a case <input type="search" placeholder="Spell, area or #issue"></label>
+      <output aria-live="polite"></output>
+      <div class="case-scroll" tabindex="0" role="region" aria-label="Parity evidence by case">
+        <table>
+          <thead><tr><th>Area</th><th>Behavior</th><th>Recorded</th><th>Gap</th>
+            <th>Changed</th><th>Matched</th><th>Sources</th></tr></thead>
+          <tbody>__CASES__</tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="glass-card reports" aria-labelledby="reports">
     <div>
-      <h2 id="history">Parity reports</h2>
+      <h2 id="reports">GitHub reports</h2>
       __REPORTS__
       <p>High priority and measurement counts can overlap. More reports can mean more testing.</p>
     </div>
@@ -125,5 +154,6 @@
 </footer>
 <script src="../assets/analytics.js"></script>
 <script src="../assets/site.js"></script>
+<script src="../assets/history.js"></script>
 </body>
 </html>

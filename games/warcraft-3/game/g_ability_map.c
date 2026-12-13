@@ -126,8 +126,9 @@ void G_SetMapAbilityTexts(mapInfo_t const *info) {
 }
 
 /* The base's value of a profile key: a custom ability's base's, a changed standard ability's own from the profile
- * files. */
-static cstring_t AbilityBaseText(mapAbilityText_t const *a, cstring_t key) {
+ * files. find is FindConfigValue for a key read as it is, G_DataConfigValue for one composed with the map's edits:
+ * the composition is kept for every player, so the player's own CustomKeys.txt must not be in it. */
+static cstring_t AbilityBaseText(mapAbilityText_t const *a, cstring_t key, cstring_t (*find)(cstring_t, cstring_t)) {
     char code[5] = { 0 };
     uint32_t const was = map_ability_asking;
     cstring_t value;
@@ -137,7 +138,7 @@ static cstring_t AbilityBaseText(mapAbilityText_t const *a, cstring_t key) {
     }
     memcpy(code, &a->base, 4);
     if (a->base == a->id) map_ability_asking = a->base;
-    map_ability_depth++, value = FindConfigValue(code, key), map_ability_depth--;
+    map_ability_depth++, value = find(code, key), map_ability_depth--;
     map_ability_asking = was;
     return value;
 }
@@ -153,11 +154,11 @@ static cstring_t AbilityTextValue(mapAbilityText_t *a, uint32_t t) {
     mod = G_MapObjectMod(a->record, text->mod[0], -1);
     if (text->kind == ABILITY_TEXT_POS) {
         if (!mod && !G_MapObjectMod(a->record, text->mod[1], -1)) return NULL;
-        compose.base = AbilityBaseText(a, text->key);
+        compose.base = AbilityBaseText(a, text->key, G_DataConfigValue);
         G_MapPosText(&compose, number, sizeof(number));
     } else if (text->kind == ABILITY_TEXT_LEVELS) {
         if (!mod) return NULL;
-        compose.levels = (uint32_t)MAX(1, G_AbilityData(a->id)->levels), compose.base = AbilityBaseText(a, text->key);
+        compose.levels = (uint32_t)MAX(1, G_AbilityData(a->id)->levels), compose.base = AbilityBaseText(a, text->key, G_DataConfigValue);
         return G_MapLevelList(&compose, &a->texts[t]);
     } else if (!mod) return NULL;
     else if (UnitModificationString(mod)) return G_LevelString((cstring_t)mod->data);
@@ -183,5 +184,5 @@ cstring_t G_MapAbilityText(cstring_t category, cstring_t field) {
     if (id == map_ability_asking || !(a = FindMapAbilityText(id))) return NULL;
     FOR_LOOP(t, sizeof(ability_texts) / sizeof(*ability_texts))
         if (!strcasecmp(field, ability_texts[t].key)) { value = AbilityTextValue(a, t); break; }
-    return value || a->base == id ? value : AbilityBaseText(a, field);
+    return value || a->base == id ? value : AbilityBaseText(a, field, FindConfigValue);
 }

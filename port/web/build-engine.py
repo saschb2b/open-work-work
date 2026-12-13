@@ -64,6 +64,8 @@ def main():
     # platform-specific binding out of the shared native defaults.
     web_share = out / "warcraft-3-share"
     shutil.copytree(wc3_share, web_share, dirs_exist_ok=True)
+    # Match make install-share so map scripts see the same bundled declarations.
+    shutil.copy2(ROOT / wc3 / "game/common.txt", web_share / "Scripts/common.txt")
     config = web_share / "config.cfg"
     config_text = config.read_text(encoding="utf-8")
     config_text, replacements = re.subn(
@@ -170,6 +172,9 @@ def main():
     shutil.copy2(ROOT / "port/web/site/fullscreen-resize.js", out / "fullscreen-resize.js")
     shutil.copy2(ROOT / "port/web/site/ios-home-screen.js", out / "ios-home-screen.js")
     shutil.copy2(ROOT / "port/web/site/manifest.webmanifest", out / "manifest.webmanifest")
+    shutil.copy2(ROOT / "port/web/site/play.css", out / "play.css")
+    shutil.copy2(ROOT / "docs/images/open-work-work-icon.png", out / "crest.png")
+    shutil.copy2(ROOT / "docs/images/oww-tft-main-menu.jpg", out / "backdrop.jpg")
     (out / "icons").mkdir(parents=True, exist_ok=True)
     for size in (180, 192, 512):
         name = f"openrealm-{size}.png"

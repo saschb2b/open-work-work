@@ -158,7 +158,7 @@ ability_t const *S_SpellAbilityForCode(uint32_t code) {
     return ability && (ability->flags & AB_SPELL) && ability->proc ? ability : NULL;
 }
 
-uint32_t S_SpellLevel(edict_t *caster, uint32_t code) {
+uint32_t S_SpellLevel(edict_t const *caster, uint32_t code) {
     if (!caster) {
         return 1;
     }
@@ -1176,9 +1176,9 @@ static bool spell_effect_due(edict_t *caster, uint32_t code, spellTarget_t const
     spell_publish_effect(caster, code, *st);
     G_RunEventsNow();
     alive = caster->inuse && !M_IsDead(caster) && !G_IsDeferredFree(caster);
-    if (!thinker) return alive;
-    held = alive && thinker->inuse && spell_cast_holds(caster) && caster->goalentity == spell_cast_goal(thinker);
-    if (!held && thinker->inuse) spell_cast_drop(thinker);
+    held = alive && (!thinker || (thinker->inuse && spell_cast_holds(caster) && caster->goalentity == spell_cast_goal(thinker)));
+    if (thinker && !held && thinker->inuse) spell_cast_drop(thinker);
+    if (held) G_CastEffectSound(caster, code, st); /* the ability's Effectsound, which only some handlers played */
     return held;
 }
 
@@ -1268,7 +1268,7 @@ static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint3
 /* The caster's cast point or backswing in ms: its UnitWeapons castpt or castbsw (The Frozen Throne), else its
  * UnitData's (Reign of Chaos). Measured in 1.29.2 (spell-cast-phases.md): an item's use has neither; an instant
  * spell has no cast point, and a backswing only when its profile names a cast animation (Fan of Knives' spell,slam,
- * not Divine Shield). */
+ * not Divine Shield); Blink's cast point is its own Dur1 (0.33 s), not the Warden's 0.5 s castpt (issue #620). */
 static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t const *item, bool backswing) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     UnitWeapons_t const *w = caster->data.UnitWeapons;
@@ -1283,6 +1283,8 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
         anim = FindConfigValue(name, "Animnames");
         if (!backswing || !anim || !*anim) return 0;
     }
+    if (spell && spell->proc == CAbilityBlink && !backswing)
+        return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, S_SpellLevel(caster, code))) * 1000.0f + 0.5f);
     if (sec == 0.0f && d) sec = backswing ? d->castBackSwing : d->castPoint;
     return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
 }
@@ -2217,6 +2219,31 @@ static bool autocast_acquire(autocastPick_t const *pick) {
 
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range) {
     return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded));
+}
+
+/* The unit `unit` is attacking now, chasing or swinging, by an order or an acquisition; NULL otherwise: an
+ * attack-move's waypoint and a stale goal are no target. Was s_ai_cast.c's own; autocast asks it too. */
+edict_t *S_UnitAttackTarget(edict_t const *unit) {
+    edict_t *goal = unit->goalentity;
+    if (!unit->unit_state || !unit->currentmove || unit->currentmove->proc != CAbilityAttack || !S_SpellIsAliveTarget(goal)) return NULL;
+    return unit->unit_state->attack_target_spawn_time == goal->spawn_time ? goal : NULL;
+}
+
+/* Slow's, Curse's and Faerie Fire's reason to autocast: an enemy attacking a unit of the caster's own or an allied
+ * player. Measured in 1.29.2 (autocast.md#who-a-debuff-goes-to): a Sorceress slowed a Footman attacking her, her
+ * Peasant, her farm or an ally's Peasant, also while it walked there under an Attack order, and never one that walked
+ * by, stood, held or attacked another player's or a neutral unit. Any enemy in range was slowed (issue #622). */
+bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target) {
+    edict_t *victim = S_UnitAttackTarget(target);
+    (void)code;
+    return victim && !S_SpellIsFriend(caster, target) && S_SpellIsFriend(caster, victim);
+}
+
+/* Inner Fire's: a friend that is attacking; a Priest passed over a Footman walking by. Never the caster, as the side
+ * filter it replaces did. BZ_COMPAT_GUESS: a friend still walking to its target counts; not measured. */
+bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target) {
+    (void)code;
+    return target != caster && S_SpellIsFriend(caster, target) && S_UnitAttackTarget(target);
 }
 
 /* The same acquisition for an ability whose reason to cast is not one side: `sense` says, for autocast only, which

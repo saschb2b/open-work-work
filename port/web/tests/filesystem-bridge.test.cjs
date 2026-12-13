@@ -77,6 +77,7 @@ test('launcher accepts a validated version-3 map under Maps/', async () => {
   const {starts, status} = await launch('Maps/(4)LostTemple.w3m');
   assert.equal(starts.length, 1);
   assert.equal(starts[0][0], '+oww-data=/opfs/oww/game-data/wc3/install-abcd-1234');
+  assert.deepEqual(Array.from(starts[0].slice(1, 4)), ['+set', 'vid_fullscreen', '0']);
   assert.match(status.textContent, /Validated/);
 });
 test('launcher rejects path traversal in a version-3 manifest', async () => {
