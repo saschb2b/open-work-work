@@ -300,6 +300,7 @@ struct uiFrameDef_s {
         float Border;
         UINAME ScrollBar;
         UINAME FetchCommand;
+        bool SelectFirst; /* preselect the first row even with an edit target */
         frameDef_t const *EditTarget;
         frameDef_t const *Enables; /* a button enabled only while a row is selected (uiListBox_t.enables) */
     } ListBox;

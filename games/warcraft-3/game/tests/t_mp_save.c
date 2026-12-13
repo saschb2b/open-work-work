@@ -237,7 +237,8 @@ static bool ms_storage(gameStorageKind_t kind, gameStorageAccess_t access, cstri
     snprintf(out, size, "%s", Test_TempPath(leaf));
     return true;
 }
-static uint32_t ms_catalog(gameCatalogKind_t kind, gameCatalogVisit_t visit, void *context) {
+static uint32_t ms_catalog(gameCatalogKind_t kind, cstring_t dir, gameCatalogVisit_t visit, void *context) {
+    (void)dir;
     if (kind != GAME_CATALOG_SAVES && kind != GAME_CATALOG_MULTIPLAYER_SAVES) return 0;
     visit(kind == GAME_CATALOG_SAVES ? "ms-single" : "ms-multi", context);
     return 1;

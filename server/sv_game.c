@@ -163,21 +163,22 @@ static bool PF_AccessAsset(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *
     }
 }
 
-/* A replay in the replays folder's top level (GAME_STORAGE_REPLAY): a plain name, its extension optional; the folder
- * is made for a replay about to be written. */
+/* Save Replay can descend into an existing directory, never outside the replay tree. */
 static bool PF_ReplayPath(cstring_t name, bool write, string_t out, uint32_t size) {
-    if (!*name || !strcmp(name, ".") || !strcmp(name, "..") || strpbrk(name, "/\\:")) return false;
+    if (!name || !*name || name[strlen(name) - 1] == '/') return false;
     FS_ReplayPath(name, write, out, size);
     return out[0] != '\0';
 }
 
-/* GAME_CATALOG_REPLAYS: the top level's replays; its folders are left out (FS_ListUserFiles ends them with '/'). */
-static uint32_t PF_VisitReplays(gameCatalogVisit_t visit, void *context) {
+/* Keep the folder markers that the menu and the in-game chooser both use. */
+static uint32_t PF_VisitReplays(cstring_t dir, gameCatalogVisit_t visit, void *context) {
     char names[MAX_REPLAY_LIST];
+    PATHSTR rel;
     uint32_t count = 0;
-    FS_ListUserFiles(BZ_REPLAY_DIR, BZ_REPLAY_EXTENSION, names, sizeof(names));
+    if (!dir || !FS_ReplayDirectory(dir, rel, sizeof(rel))) return 0;
+    FS_ListUserFiles(rel, BZ_REPLAY_EXTENSION, names, sizeof(names));
     for (cstring_t name = names; *name; name += strlen(name) + 1)
-        if (name[strlen(name) - 1] != '/') visit(name, context), count++;
+        visit(name, context), count++;
     return count;
 }
 
@@ -231,13 +232,13 @@ static bool PF_EditStorage(gameStorageKind_t kind, gameStorageEdit_t edit,
     }
 }
 
-static uint32_t PF_VisitCatalog(gameCatalogKind_t kind, gameCatalogVisit_t visit,
+static uint32_t PF_VisitCatalog(gameCatalogKind_t kind, cstring_t dir, gameCatalogVisit_t visit,
                                 void *context) {
     switch (kind) {
     case GAME_CATALOG_MAPS: return FS_ListMaps(visit, context);
     case GAME_CATALOG_SAVES: return FS_VisitSaveNames(visit, context);
     case GAME_CATALOG_MULTIPLAYER_SAVES: return FS_VisitMultiplayerSaveNames(visit, context);
-    case GAME_CATALOG_REPLAYS: return PF_VisitReplays(visit, context);
+    case GAME_CATALOG_REPLAYS: return PF_VisitReplays(dir, visit, context);
     default: return 0;
     }
 }

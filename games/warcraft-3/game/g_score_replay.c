@@ -55,9 +55,9 @@ static void ReplayFind(cstring_t name, void *context) {
 
 /* Whether a replay has this name, case aside as on 1.29.2's Windows; `name` becomes that replay's spelling, so a
  * save over it replaces it where a folder tells the cases apart. */
-static bool ReplayExists(string_t name, uint32_t size) {
+static bool ReplayExists(cstring_t dir, string_t name, uint32_t size) {
     replayFind_t find = { .name = name, .size = size };
-    gi.VisitCatalog(GAME_CATALOG_REPLAYS, ReplayFind, &find);
+    gi.VisitCatalog(GAME_CATALOG_REPLAYS, dir, ReplayFind, &find);
     return find.found;
 }
 
@@ -70,10 +70,29 @@ static void ReplayAsk(edict_t *ent, cstring_t key, cstring_t command, cstring_t 
 
 static bool ReplayConfirmed(uint32_t argc, cstring_t argv[]) { return argc > 2 && !strcmp(argv[2], REPLAY_YES); }
 
-/* scorescreen_replay: the score screen's Save Replay button. */
+/* Start at the root on every visit. Navigation takes one listed child or strips one component locally.
+ * The parent row is never passed to storage as a path. */
 void CMD_ScoreScreenReplay(edict_t *clent, uint32_t argc, cstring_t argv[]) {
-    (void)argc; (void)argv;
-    if (ReplayViewer(clent)) UI_ShowSaveReplay(clent, "");
+    wc3ScoreView_t *view = ReplayViewer(clent);
+    char child[CMDARG_LEN];
+    if (!view) return;
+    if (argc == 1) view->folder[0] = '\0';
+    else if (!strcmp(argv[1], "../")) {
+        if (!*view->folder) return;
+        view->folder[strlen(view->folder) - 1] = '\0';
+        char *last = strrchr(view->folder, '/');
+        *(last ? last + 1 : view->folder) = '\0';
+    } else {
+        size_t n = strlcpy(child, argv[1], sizeof(child));
+        if (n < 2 || n >= sizeof(child) || child[n - 1] != '/' || strlen(view->folder) + n >= sizeof(view->folder))
+            return;
+        child[n - 1] = '\0';
+        if (!UI_FileNameSafe(child) || child[0] == '.' || child[n - 2] == ' ') return;
+        child[n - 1] = '/';
+        if (!ReplayExists(view->folder, child, sizeof(child))) return;
+        strcat(view->folder, child);
+    }
+    UI_ShowSaveReplay(clent, view->folder);
 }
 
 /* scorescreen_replay_save "name" [yes]: the panel's Save, and Yes in its "overwrite?" box. */
@@ -81,11 +100,13 @@ void CMD_ScoreScreenReplaySave(edict_t *clent, uint32_t argc, cstring_t argv[]) 
     wc3ScoreView_t *view = ReplayViewer(clent);
     char name[CMDARG_LEN];
     if (!view || !ReplayName(argc, argv, name, sizeof(name))) return;
-    if (ReplayExists(name, sizeof(name)) && !ReplayConfirmed(argc, argv)) {
+    if (ReplayExists(view->folder, name, sizeof(name)) && !ReplayConfirmed(argc, argv)) {
         ReplayAsk(clent, "OVERWRITE_REPLAY_MESSAGE", "scorescreen_replay_save", name);
         return;
     }
-    if (!gi.EditStorage(GAME_STORAGE_REPLAY, GAME_STORAGE_COPY, REPLAY_LAST_NAME, name)) {
+    PATHSTR path;
+    if (snprintf(path, sizeof(path), "%s%s", view->folder, name) >= (int)sizeof(path) ||
+        !gi.EditStorage(GAME_STORAGE_REPLAY, GAME_STORAGE_COPY, REPLAY_LAST_NAME, path)) {
         fprintf(stderr, "WC3 replay: could not save the replay as \"%s\"\n", name);
         return;
     }
@@ -96,9 +117,10 @@ void CMD_ScoreScreenReplaySave(edict_t *clent, uint32_t argc, cstring_t argv[]) 
 
 /* scorescreen_replay_delete "name" [yes]: the panel's Delete, and Yes in its "delete?" box. */
 void CMD_ScoreScreenReplayDelete(edict_t *clent, uint32_t argc, cstring_t argv[]) {
+    wc3ScoreView_t *view = ReplayViewer(clent);
     char name[CMDARG_LEN];
-    if (!ReplayViewer(clent) || !ReplayName(argc, argv, name, sizeof(name))) return;
-    if (!ReplayExists(name, sizeof(name))) {
+    if (!view || !ReplayName(argc, argv, name, sizeof(name))) return;
+    if (!ReplayExists(view->folder, name, sizeof(name))) {
         fprintf(stderr, "WC3 replay: no replay \"%s\" to delete\n", name);
         return;
     }
@@ -106,6 +128,8 @@ void CMD_ScoreScreenReplayDelete(edict_t *clent, uint32_t argc, cstring_t argv[]
         ReplayAsk(clent, "DELETE_REPLAY_MESSAGE", "scorescreen_replay_delete", name);
         return;
     }
-    if (!gi.EditStorage(GAME_STORAGE_REPLAY, GAME_STORAGE_REMOVE, name, NULL)) return;
-    UI_ShowSaveReplay(clent, "");
+    PATHSTR path;
+    if (snprintf(path, sizeof(path), "%s%s", view->folder, name) >= (int)sizeof(path) ||
+        !gi.EditStorage(GAME_STORAGE_REPLAY, GAME_STORAGE_REMOVE, path, NULL)) return;
+    UI_ShowSaveReplay(clent, view->folder);
 }

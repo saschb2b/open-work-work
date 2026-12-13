@@ -31,7 +31,8 @@ static void mesc_write(pfWriteType_t type, void const *data) {
         mesc_flags = (uint32_t)value, mesc_windows++, mesc_state = 0;
 }
 static void mesc_unicast(edict_t *ent) { (void)ent; }
-static uint32_t mesc_no_saves(gameCatalogKind_t kind, gameCatalogVisit_t visit, void *context) {
+static uint32_t mesc_no_saves(gameCatalogKind_t kind, cstring_t dir, gameCatalogVisit_t visit, void *context) {
+    (void)dir;
     (void)kind; (void)visit; (void)context;
     return 0;
 }

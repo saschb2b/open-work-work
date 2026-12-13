@@ -3718,7 +3718,7 @@ void G_EndSaveSplash(void);
 void G_MultiplayerSaveWritten(cstring_t name);
 void UI_ShowSaveSplash(edict_t *ent, bool saver);
 void UI_HideSaveSplash(edict_t *ent);
-bool UI_ShowSaveReplay(edict_t *ent, cstring_t name); /* hud/hud_save_replay.c: the score screen's Save Replay */
+bool UI_ShowSaveReplay(edict_t *ent, cstring_t dir); /* hud/hud_save_replay.c: the score screen's Save Replay */
 void UI_HideSaveReplay(edict_t *ent);
 bool UI_AskSaveReplay(edict_t *ent, cstring_t key, cstring_t name, cstring_t yes);
 
