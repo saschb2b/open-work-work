@@ -762,6 +762,7 @@ bool S_UnitIsDisarmed(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
 /* The speed the unit moves at (s_move.c): base, bonuses and limits; what the info panel's Move Speed word reads. */
 float S_UnitMoveSpeed(edict_t *unit);
+float S_UnitSetMoveSpeed(edict_t const *unit, float speed);
 /* GroupPointOrder's move spreads the group over 1.29.2's grid round the point (s_move.c); other orders go unit by unit. */
 bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t order, vec2_t const *point);
 /* Idle flyers with UnitBalance's repulse step apart, once a frame after every unit moved (s_move_repulse.c). */

@@ -117,6 +117,12 @@ before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without 
   executable tests is not in the data: 43 of those `.w3m` were saved by editor builds 6030 to 6060, the editor that
   shipped with The Frozen Throne, and only two by older builds, so "the map's format" is our reading of "a Reign of
   Chaos version of the editor". The building minimum and both maximums are the same on every map.
+- **`SetUnitMoveSpeed` holds the speed it sets** to the same limits, without the Reign of Chaos 25
+  (`S_UnitSetMoveSpeed`, [#900](https://github.com/saschb2b/open-work-work/issues/900)). 1.29.2 on (4)LostTemple.w3m,
+  a format 18 map (`tools/parity/probes/set-unit-move-speed.j`): a Footman set to 0, 50, 100 or 149 reads 150 from
+  `GetUnitMoveSpeed` and walks 150 a second; 450, 522 or 600 read and walk 400; 200, 270 and 400 stay. The setter
+  stored the number as it came, so a Footman set to 0 read 0 and walked on at its type's 270. Whether a slowed unit
+  on such a map goes below 150 is not measured. A type without a speed keeps the number it is given (not measured).
 - **A unit that cannot move keeps 0.** The minimum is not applied to a unit without a speed (a building), nor to one
   an effect holds through its speed: Aerial Shackles' `Bmlt` and Purge's pause make the product 0 while
   `S_UnitCanTranslate` is false. A unit that is only slowed to nothing (modifiers of -100% or more) can still
