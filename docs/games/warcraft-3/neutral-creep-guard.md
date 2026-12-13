@@ -214,10 +214,9 @@ A unit scans for targets within `runtime.acquisition_range` (`G_AcquisitionRange
 `UnitWeapons.acquire` (half the day sight radius when the cell is 0, and never more than the day sight radius) and
 is kept by the save as a plain value in `edict_t.runtime`.
 
-The acquire cell is not what a melee camp uses. The World Editor writes each placed unit's acquisition range into
-`war3map.j`, and every retail melee map sets its creeps to the "Camp" value:
-`call SetUnitAcquireRange( u, 200.0 )` (all 64 creeps of `(2)EchoIsles.w3x`), against a cell of 500 for
-`nomg`/`nogr`/`ngnb`/`nmrl` and 600 for `ngna`/`nhar`/`nrdk`. A camp therefore wakes and attacks at 200.
+The World Editor can set a placed creep's acquisition range in `war3map.j` with
+`call SetUnitAcquireRange( u, 200.0 )` (all 64 creeps of `(2)EchoIsles.w3x`). The shore camp on
+`(4)LostTemple.w3m` keeps the type's 500 for the golem and three trolls.
 
 `SetUnitAcquireRange` and `GetUnitAcquireRange` write and read `runtime.acquisition_range`, the same value the
 Reforged unit field `uacq` reaches. `GetUnitDefaultAcquireRange` returns the unit type's `UnitWeapons.acquire`,
@@ -226,6 +225,34 @@ whatever the setter stored. The setter stores the script's value as given, witho
 The range limits only what an idle creep picks by itself. Retaliation (`T_Damage`), the camp's call for help, a
 started construction and Monster Lure do not go through acquisition, so a creep hit from 300 away answers although
 it acquires at 200.
+
+### Measured in 1.29.2
+
+Splice `tools/parity/probes/shore-attack.j` into (4)LostTemple and run the copy with
+`python3 tools/oww.py retail MAP --result shore-attack.txt`. A Peasant heads from (1600, -6400) toward
+(3728, -7024) at night. All three trolls are asleep and the golem is awake. At 1.8 s all three trolls are
+awake. The first swing comes at 1.85 s, the first hit at 2.39 s, and the Peasant dies at 5.30 s.
+Previously all three trolls slept through the walk here and the Peasant kept all 220 life. They now
+wake by 2.0 s and the Peasant takes a lethal hit at 5.0 s. The golem casts Hurl Boulder here
+([#1125](https://github.com/saschb2b/open-work-work/issues/1125)).
+
+`guard-range.j` on a [flat map](move-unreachable-goal.md#running-it) isolates the first scan. Pause the
+target, keep an awake guard at x = 0 and a sleeping troll at x = -384, and check their positions a second
+later. Use `--result guard-range.txt`. At acquisition 500 the last target centre that triggers pursuit is
+exactly 500 plus both collision radii.
+
+| Guard | Target | Last pursuit | First ignored |
+| --- | --- | ---: | ---: |
+| Golem (32) | Peasant (16) | 548 | 549 |
+| Golem | Footman (31) | 563 | 564 |
+| Golem | Knight (32) | 564 | 565 |
+| Ogre (48) | Peasant | 564 | 565 |
+
+With the golem set to 200 the Peasant boundary becomes 248/249. With the Peasant at 520 and the golem
+back at 500, moving the sleeping troll west to x = -831 still wakes it. At -832 it sleeps. This fits
+`CreepCampPathingCellDistance` (26 cells of 32 units), distinct from the 600-unit call on damage.
+`ai_stand` alerts the guard's idle neighbours once on taking the target. Responders do not relay the alert.
+`t_creep_first_contact.c` checks both boundaries through the scheduler before the first hit.
 
 ## Neutral building sales
 
