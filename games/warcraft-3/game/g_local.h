@@ -3462,6 +3462,7 @@ cstring_t G_LevelString(cstring_t);
 cstring_t G_MapString(mapInfo_t const *info, cstring_t name);
 cstring_t G_UnitName(uint32_t);
 cstring_t G_UnitDisplayName(edict_t const *ent);
+cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size);
 cstring_t G_HeroDisplayName(edict_t const *ent);
 void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name);
 bool G_SkipCutscene(void);
