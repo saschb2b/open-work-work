@@ -10,12 +10,14 @@ vec3 meteor(vec2 p, float phase, float scale) {
   vec2 q = (p - vec2(.58, .66) + vec2(.66, .76)*phase) / scale;
   vec2 trail = vec2(dot(q, vec2(.66,.76)), dot(q, vec2(-.76,.66)));
   float fire = noiseAt(trail * 80. - vec2(time*8.,0.));
-  float tail = smoothstep(-.01,.01,trail.x) * exp(-12.*abs(trail.x));
-  float streak = tail * exp(-abs(trail.y)*110.) * (1. + 4.*fire);
+  float tail = smoothstep(-.01,.01,trail.x) * exp(-13.*abs(trail.x));
+  float streak = tail * exp(-abs(trail.y)*225.) * (1. + 4.*fire);
   float flare = exp(-abs(q.y)*490. - abs(q.x)*24.);
   float r = length(q);
-  return vec3(.55,1.,.12) * (streak + 1.4*exp(-r*36.)) +
-         vec3(1.,.94,.56) * (2.5*exp(-r*100.) + .9*flare);
+  float smoke = smoothstep(.06,.2,trail.x) * exp(-abs(trail.y)*49. - abs(trail.x)*3.1);
+  return -vec3(.11,.18,.13)*smoke*(.46 + fire) +
+         vec3(.55,1.,.12) * (streak + .87*exp(-r*54.)) +
+         vec3(1.,.94,.56) * (2.5*exp(-r*155.) + .55*flare);
 }
 
 // Sample a fixed fracture along its height. Branches share the trunk at
@@ -53,13 +55,13 @@ void main() {
   float billows = clouds(p*vec2(5.,11.) - vec2(t,.1*t));
   float cloud = clouds(p*vec2(10.,19.) + billows - vec2(1.7*t,0.));
   float gap = smoothstep(.33,.75, cloud * .6 + billows * .4);
-  vec3 c = mix(vec3(.018,.021,.06), vec3(.22,.44,.38), gap);
+  vec3 c = mix(vec3(.012,.036,.034), vec3(.19,.36,.29), gap);
   c *= .43 + .7 * billows;
   // A break in the cloud deck backlights the ruined ridge.
   float haze = exp(-4.8*abs(p.y-.09));
   float shafts = noiseAt(vec2(31.*(p.x - .52*p.y) + t, .2*t));
-  c += vec3(.24,.69,.32) * haze * (.44 + .55 * gap + .32 * shafts);
-  c += vec3(.73,.44,.09) * exp(-5.*length(p-vec2(.13,.12)));
+  c += vec3(.12,.54,.39) * haze * (.4 + .55 * gap + .24 * shafts);
+  c += vec3(.61,.5,.12) * exp(-8.*length(p-vec2(.1,.088)));
   c += lightning(p, billows);
   c += meteor(p, mod(.42 + time*.29, 1.4), 1.35);
   c += meteor(p-vec2(.16,.18), mod(.38 + time*.41, 1.25), .7);
@@ -80,8 +82,8 @@ vec3 clothPoint(float u, float v) {
   // lets folds settle against the pole without snapping or crossing it.
   float drift = v*(.31 + .21*sin(wave) + .17*gust) + .05*sin(17.*u)*smoothstep(0.,.16,v);
   float lift = .5 * (drift + length(vec2(drift,.035*v)));
-  return vec3(-1.4 + u*1.15 + v*(.78 + .19*gust),
-              4.72 - .092*u - 3.17*v + .1*v*sin(wave),
+  return vec3(-2.11 + u*.84 + v*(.49 + .19*gust),
+              3.99 - .042*u - 2.46*v + .1*v*sin(wave),
               vertex.z + lift);
 }
 void main() {
@@ -117,12 +119,18 @@ vec3 banner(vec2 p, vec3 flashDir) {
   vec2 q = vec2(p.x, (p.y-.39)*2.65);
   float r = length(q);
   float angle = atan(q.y,q.x);
-  float rays = .53 + .16 * pow(abs(cos(6.*angle)), 12.);
-  float gold = step(.41,r)*step(r,rays) + step(abs(r-.34),.023);
-  gold += step(abs(q.x)*1.9 + abs(q.y)*.87, .23);
-  gold += step(abs(abs(q.x)-.88),.016) + step(abs(abs(q.x)-.94),.01);
+  float rays = .51 + .19 * pow(abs(cos(6.*angle)), 6.);
+  float gold = step(.43,r)*step(r,rays) + step(abs(r-.72),.025);
+  // Broken peaks interrupt the lower half of the embroidered sun.
+  float peak = min(abs(q.x+.34)*1.67-.08,abs(q.x-.08)*2.12-.32);
+  peak = min(peak,abs(q.x-.43)*2.43-.02);
+  float crest = min(q.y - peak, .69 - q.y - .15*abs(q.x));
+  float mountain = smoothstep(.0,.026,crest);
+  gold = mix(gold,1.,step(-.034,crest));
+  gold += step(abs(abs(q.x)-.91),.012);
   gold = clamp(gold,0.,1.);
   vec3 cloth = mix(vec3(.63,.023,.04), vec3(1.,.72,.24), gold);
+  cloth = mix(cloth,vec3(.095,.023,.012),mountain);
   float seam = smoothstep(.86, .94, abs(p.x));
   float threads = .96 + .04 * sin(p.x*270.) * sin(p.y*390.);
   vec3 n = normalize(fold);
@@ -139,10 +147,11 @@ vec3 banner(vec2 p, vec3 flashDir) {
   return (front + scatter) * threads + vec3(.13,.04,.01)*seam;
 }
 
-vec3 boards(vec2 p, float light) {
-  vec2 q = (p - vec2(1.32,1.01)) / vec2(1.,.78);
+vec3 boards(float light) {
+  vec3 p = world - vec3(1.32,.43,3.82);
+  vec2 q = vec2(dot(p,vec3(.96,.28,0.)),dot(p,vec3(-.12,.41,-.9)));
   float r = length(q);
-  float plank = fract((q.x - .38*q.y) * 3.);
+  float plank = fract((q.x - .52*q.y) * 3.);
   vec3 c = vec3(.59,.245,.052) * (.54 + clouds(vec2(45.*plank,3.*q.y)));
   c *= smoothstep(.0,.055,plank);
   float occlusion = .55 + .45*smoothstep(.0,.078,min(r-.34,.80-r));
@@ -187,12 +196,16 @@ void main() {
   float haze = smoothstep(0.,11.,-world.z);
   vec3 c = vec3(.045,.065,.067) + vec3(.12,.19,.14)*light*detail;
   vec3 flashDir = normalize(vec3(thunder.w > 0. ? 2. : -4., 7., -9.) - world);
-  if (material == 1.) c = vec3(.095,.12,.048) * detail * (1. + .48*thunder.z);
+  if (material == 1.) {
+    float track = abs(world.z + world.x*.62 - .16) + .36*detail;
+    float soil = 1. - smoothstep(1.05,1.99,track);
+    c = mix(vec3(.095,.12,.048),vec3(.34,.258,.17),soil) * detail * (1. + .34*thunder.z);
+  }
   if (material == 2.) c = grass(n, detail, flashDir);
   if (material == 3.) c = vec3(.34,.18,.08) * (light+.3+.23*thunder.z)*detail;
   if (material == 4. || material == 8.) c = metal(n, view, flashDir, detail);
   if (material == 5.) c = banner(local, flashDir);
-  if (material == 6.) c = boards(local,light);
+  if (material == 6.) c = boards(light);
   float drift = clouds(world.xz*.58 + vec2(time*.23,0.));
   float mist = smoothstep(.3,.82,drift) * exp(-1.65*abs(world.y - 1.1));
   c = mix(c, vec3(.12,.27,.25), .71*haze);
@@ -208,6 +221,15 @@ void main() {
   if (material == 7.) {
     float fog = .23 + .38*haze + .23*mist + .07*thunder.z;
     c = mix(vec3(.014,.028,.052), vec3(.19,.36,.25), fog);
+  }
+  if (material == 9.) {
+    vec2 p = world.xz * vec2(1.6,4.5);
+    float wave = clouds(p + vec2(time*.31,time*.53));
+    float foam = clouds(p*2.7 - vec2(time*.61,time*.42));
+    float spec = smoothstep(.47,.88,wave*.63 + foam*.37);
+    float reflection = exp(-1.6*abs(world.x-.4+wave-.5));
+    c = vec3(.018,.063,.105) + vec3(.12,.27,.39)*wave + skyLight*spec*(.33 + thunder.z);
+    c += vec3(.16,.29,.2) * reflection * wave;
   }
   color = vec4(c,1.);
 }`;

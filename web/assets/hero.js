@@ -8,9 +8,9 @@ uniform float time;
 uniform sampler2D grain;
 uniform vec4 thunder;
 const float aspect = 16. / 9.;
-const float horizon = .435;
-const float eye = 1.94;
-const float lens = 1.56;
+const float horizon = .396;
+const float eye = 1.64;
+const float lens = 1.365;
 const vec3 summit = vec3(0., 5.42, 0.);
 
 float orbit() {
@@ -108,7 +108,8 @@ void main() {
   float haze = smoothstep(0., 8., -world.z);
   float bank = clouds(vec2(world.x*.7 - time*.25, world.y*2.7 + world.z*.6));
   float mist = exp(-1.9 * abs(world.y - .48)) * smoothstep(.24,.79,bank);
-  c = mix(c, vec3(.17,.38,.72) + vec3(.18,.24,.33)*bank, .79*haze);
+  c = mix(c, vec3(.29,.38,.63) + vec3(.24,.26,.34)*bank, .85*haze);
+  c = mix(c, vec3(.62,.71,.97), .14*smoothstep(.35,4.,world.y));
   c += vec3(.18,.46,.73) * mist * (1. - smoothstep(1.,4.,world.z));
   c += vec3(.24,.62,1.) * (.25 + .045*sin(time*1.8)) / (.07 + dot(world-summit, world-summit));
   color = vec4(c, 1.);
@@ -132,15 +133,16 @@ void main() {
   float r = length(q);
   float sky = clouds(p * vec2(6., 11.) + vec2(t, 0.));
   float veil = clouds(p * vec2(12., 3.) - vec2(.7*t, t));
-  vec3 c = mix(vec3(.026,.034,.145), vec3(.16,.42,.78), sky * .94 + .21 - p.y);
-  c += vec3(.17,.26,.44) * pow(veil, 2.);
-  c += vec3(.32,.44,.69) * exp(-abs(p.y - .13) * 6.);
+  vec3 c = mix(vec3(.072,.086,.22), vec3(.32,.47,.77), sky * .94 + .24 - p.y);
+  c += vec3(.21,.25,.4) * pow(veil, 2.);
+  c += vec3(.48,.49,.69) * exp(-abs(p.y - .13) * 5.);
+  c += vec3(.19,.16,.29) * exp(-3.3*r);
   // Wind folds the luminous curtains above the mountains.
   float x = p.x - p.y * .24 + .046 * sin(8.*p.x + t);
   float silk = noiseAt(vec2(78.*x + t, t*.6)) * noiseAt(vec2(9.*x, t));
   float fold = p.y - .33 - .065*sin(x*9.+t) - .026*sin(x*21.-t);
   float curtain = smoothstep(-.04,.02,fold) * exp(-5.*abs(fold));
-  c += vec3(.045,.76,.61) * curtain * (.22 + 1.17*silk);
+  c += vec3(.045,.57,.53) * curtain * (.19 + 1.12*silk);
   c += vec3(.22,.09,.43) * silk * smoothstep(.24,.55,p.y);
   float a = atan(q.y, q.x);
   float ray = pow(abs(cos(3.*a + t)), 28.) + pow(abs(cos(4.*a - .6*t)), 52.);
@@ -159,6 +161,8 @@ void main() {
     float gleam = exp(-abs(p.x + ripple.x) * 14.) * smoothstep(.42,.85,wave + .24*foam);
     c += vec3(.22,.69,.97) * gleam;
     c += vec3(.22,.65,.95) * smoothstep(.7,.95,wave*.65 + foam*.35);
+    float fog = clouds(p*vec2(4.,44.) + vec2(t,.1*t));
+    c += vec3(.32,.39,.55) * smoothstep(.38,.83,fog) * exp(-abs(p.y+.15)*14.);
   }
   color = vec4(c, 1.);
 }`;

@@ -55,6 +55,13 @@ the storm frame to texture unit 2, draws the ice, then blends the storm back thr
 Noise and water reflections use units 0 and 1. At the midpoint `editionchange` tells `site.js` to
 update the poster, launcher screenshot and lightbox link. There is no stored edition preference.
 
+The composition follows the open part of the retail 1.29.2 menus at 1024 × 768. On the frozen
+island, three chain runs reach left and two reach right. The heavy loop passes in front of the
+spiral. In the storm, the banner hangs to the left of the diagonal track and the shield leans
+into the water at lower right. Keep the plank coordinates in `boards` aligned with the two
+shield axes in `storm-mesh.js`. To inspect the reference framing with local game data, run
+`python3 tools/oww.py shot menu --size 1024x768` with and without `--roc`.
+
 `hero-weather.mjs` uses that same clock for strikes at 14.20 and 20.25 seconds in each 26-second cycle.
 The `thunder` uniform carries the camera offset in units of canvas height, the flash intensity and the
 signed bolt intensity. The sign selects the side of the sky. Apply the offset to both the sky and the
