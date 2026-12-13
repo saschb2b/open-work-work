@@ -1,0 +1,30 @@
+// Minimal test hierarchy for the read-only lobby summary.
+Frame "FRAME" "AdvancedOptionsDisplay" {
+    Frame "TEXT" "AdvancedOptionsTitleLabel" {
+        Frame "TEXT" "AdvancedOptionsTitleValue" {}
+    }
+    Frame "TEXT" "LockTeamsLabel" {
+        Height 0.012,
+        SetPoint TOPLEFT, "AdvancedOptionsDisplay", TOPLEFT, 0.0, -0.02,
+        SetPoint TOPRIGHT, "AdvancedOptionsDisplay", TOPRIGHT, 0.0, -0.02,
+        Frame "TEXT" "LockTeamsValue" { SetAllPoints, }
+    }
+    Frame "TEXT" "TeamsTogetherLabel" {
+        Frame "TEXT" "TeamsTogetherValue" {}
+    }
+    Frame "TEXT" "AdvSharedControlLabel" {
+        Frame "TEXT" "AdvSharedControlValue" {}
+    }
+    Frame "TEXT" "RandomRacesLabel" {
+        Frame "TEXT" "RandomRacesValue" {}
+    }
+    Frame "TEXT" "RandomHeroLabel" {
+        Frame "TEXT" "RandomHeroValue" {}
+    }
+    Frame "TEXT" "ObserversLabel" {
+        Frame "TEXT" "ObserversValue" {}
+    }
+    Frame "TEXT" "MapVisibilityLabel" {
+        Frame "TEXT" "MapVisibilityValue" {}
+    }
+}
