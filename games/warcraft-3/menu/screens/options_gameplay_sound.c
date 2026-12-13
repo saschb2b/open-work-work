@@ -11,35 +11,26 @@
 
 #include "../menu_screen.h"
 #include "options_local.h"
+#include "common/options_controls.h"
 
-#define OPTIONS_SCROLL_SLOW 200.0f // world units per second at a scroll slider's Slow end
-#define OPTIONS_SCROLL_FAST 2600.0f // at its Fast end; config.cfg's 1400 sits in the middle
-
-typedef enum {
-    OPT_CHECK,   /* checked is 1 */
-    OPT_UNCHECK, /* checked is 0: "Disable Mouse Scroll" over cl_camera_edge_scroll */
-    OPT_SPEED,   /* slider from OPTIONS_SCROLL_SLOW to OPTIONS_SCROLL_FAST */
-} optionsControlKind_t;
-
+/* One control on this screen: its frame and its row of options_controls. */
 typedef struct {
-    size_t control;           /* the frame's member in OptionsMenu_t */
-    cstring_t cvar;
-    optionsControlKind_t kind;
-    float fallback;           /* the cvar's value when it is unset */
-} optionsControl_t;
+    size_t control; /* the frame's member in OptionsMenu_t */
+    optionsControl_t const *row;
+} optionsMenuControl_t;
 
-#define OPT_CONTROL(MEMBER, CVAR, KIND, FALLBACK) { offsetof(OptionsMenu_t, MEMBER), CVAR, KIND, FALLBACK }
+#define OPT_CONTROL(MEMBER, ID) { offsetof(OptionsMenu_t, MEMBER), &options_controls[ID] }
 
-static optionsControl_t const option_controls[] = {
-    OPT_CONTROL(MouseScrollSlider, "cl_camera_mouse_scroll_speed", OPT_SPEED, 1400),
-    OPT_CONTROL(MouseScrollDisableCheckBox, "cl_camera_edge_scroll", OPT_UNCHECK, 1),
-    OPT_CONTROL(KeyScrollSlider, "cl_camera_scroll_speed", OPT_SPEED, 1400),
-    OPT_CONTROL(HealthBarsCheckBox, "cl_entity_overlay_default", OPT_CHECK, 0),
-    OPT_CONTROL(AutosaveReplayCheckBox, "sv_replay_autosave", OPT_CHECK, 0),
-    OPT_CONTROL(SubtitlesCheckBox, "cl_subtitles", OPT_CHECK, 1),
-    OPT_CONTROL(UnitCheckBox, "s_responses", OPT_CHECK, 1),
-    OPT_CONTROL(EnviroCheckBox, "s_mono", OPT_CHECK, 0),           /* relabelled Mono Audio (options_sound.c) */
-    OPT_CONTROL(PositionalCheckBox, "s_background", OPT_CHECK, 1), /* relabelled Sound in Background */
+static optionsMenuControl_t const option_controls[] = {
+    OPT_CONTROL(MouseScrollSlider, OPTC_MOUSE_SCROLL),
+    OPT_CONTROL(MouseScrollDisableCheckBox, OPTC_EDGE_SCROLL),
+    OPT_CONTROL(KeyScrollSlider, OPTC_KEY_SCROLL),
+    OPT_CONTROL(HealthBarsCheckBox, OPTC_HEALTH_BARS),
+    OPT_CONTROL(AutosaveReplayCheckBox, OPTC_AUTOSAVE_REPLAYS),
+    OPT_CONTROL(SubtitlesCheckBox, OPTC_SUBTITLES),
+    OPT_CONTROL(UnitCheckBox, OPTC_RESPONSES),
+    OPT_CONTROL(EnviroCheckBox, OPTC_MONO),             /* relabelled Mono Audio (options_sound.c) */
+    OPT_CONTROL(PositionalCheckBox, OPTC_BACKGROUND),   /* relabelled Sound in Background */
 };
 
 #define OPT_CONTROLS (sizeof(option_controls) / sizeof(*option_controls))
@@ -113,30 +104,32 @@ void OptionsMenu_InitPages(OptionsMenu_t const *m) {
     }
     OptionsPage_CloseGaps(m);
     FOR_LOOP(i, OPT_CONTROLS) {
+        optionsControl_t const *row = option_controls[i].row;
         frameDef_t *frame = OptionsPage_Frame(m, option_controls[i].control);
         if (!frame) {
-            mi.Printf("Options: no control for %s\n", option_controls[i].cvar);
+            mi.Printf("Options: no control for %s\n", row->cvar);
             continue;
         }
-        if (option_controls[i].kind == OPT_SPEED && frame->Slider.MaxValue <= frame->Slider.MinValue) {
-            mi.Printf("Options: %s's slider has no range\n", option_controls[i].cvar);
+        if (row->kind == OPT_SPEED && frame->Slider.MaxValue <= frame->Slider.MinValue) {
+            mi.Printf("Options: %s's slider has no range\n", row->cvar);
             continue;
         }
-        OptionsPage_Show(frame, option_controls + i);
-        option_shown[i] = OptionsPage_ControlValue(frame, option_controls[i].kind);
+        OptionsPage_Show(frame, row);
+        option_shown[i] = OptionsPage_ControlValue(frame, row->kind);
     }
 }
 
 /* Every frame the options screen is up: a control the player changed sets its cvar. */
 void OptionsMenu_RefreshPages(OptionsMenu_t const *m) {
     FOR_LOOP(i, OPT_CONTROLS) {
+        optionsControl_t const *row = option_controls[i].row;
         frameDef_t const *frame = OptionsPage_Frame(m, option_controls[i].control);
-        bool const flat = option_controls[i].kind == OPT_SPEED && frame && frame->Slider.MaxValue <= frame->Slider.MinValue;
+        bool const flat = row->kind == OPT_SPEED && frame && frame->Slider.MaxValue <= frame->Slider.MinValue;
         float value;
         if (!frame || flat) continue;
-        value = OptionsPage_ControlValue(frame, option_controls[i].kind);
+        value = OptionsPage_ControlValue(frame, row->kind);
         if (value == option_shown[i]) continue;
         option_shown[i] = value;
-        OptionsPage_Write(frame, option_controls + i, value);
+        OptionsPage_Write(frame, row, value);
     }
 }

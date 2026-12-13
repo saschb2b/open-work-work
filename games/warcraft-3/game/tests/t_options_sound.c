@@ -34,7 +34,9 @@ static char const opt_sound_fdf[] =
     "    Frame \"TEXT\" \"SubtitlesLabel\" { SetPoint LEFT, \"SubtitlesCheckBox\", RIGHT, 0.005, 0.0, }\n"
     "    Frame \"TEXT\" \"ProviderLabel\" { SetPoint TOPLEFT, \"SubtitlesCheckBox\", BOTTOMLEFT, 0.0, -0.004, }\n"
     "    Frame \"GLUECHECKBOX\" \"EnviroCheckBox\" { SetPoint TOPLEFT, \"ProviderLabel\", BOTTOMLEFT, 0.0, -0.005, }\n"
+    "    Frame \"TEXT\" \"EnviroLabel\" { Text \"Environmental Effects\", SetPoint LEFT, \"EnviroCheckBox\", RIGHT, 0.005, 0.0, }\n"
     "    Frame \"GLUECHECKBOX\" \"PositionalCheckBox\" { SetPoint TOPLEFT, \"EnviroCheckBox\", BOTTOMLEFT, 0.0, 0.0, }\n"
+    "    Frame \"TEXT\" \"PositionalLabel\" { Text \"3D Positional Audio\", SetPoint LEFT, \"PositionalCheckBox\", RIGHT, 0.005, 0.0, }\n"
     "  }\n"
     "}\n";
 
@@ -69,7 +71,15 @@ static bool opt_sound_below(frameDef_t const *frame, frameDef_t const *above) {
     return false;
 }
 
-/* Esc, Options, Sound: the six volume sliders and Audio Mode in one labelled column, Subtitles and Unit Responses
+/* The text centred beside a checkbox: its label. */
+static frameDef_t *opt_sound_label(frameDef_t const *root, frameDef_t const *box) {
+    frameDef_t const *tree[128];
+    uint32_t const count = UI_CollectFrameTree(root, tree, 128);
+    FOR_LOOP(i, count) if (tree[i]->Type == FT_TEXT && tree[i]->Points.y[FPP_MID].used && tree[i]->Points.y[FPP_MID].relativeTo == box) return (frameDef_t *)tree[i];
+    return NULL;
+}
+
+/* Esc, Options, Sound: the six volume sliders and Audio Mode in one labelled column, the main menu's four checkboxes
  * below them; each control names its client cvar, every anchor resolves in the window, and retail's page is hidden. */
 TEST(wc3_options_sound, ingame_sound_rows_set_live_cvars) {
     static cstring_t const sliders[] = {
@@ -77,7 +87,7 @@ TEST(wc3_options_sound, ingame_sound_rows_set_live_cvars) {
     };
     EscMenuOptionsPanel_t old_options = hud.options, *o = &hud.options;
     char fdf[sizeof(opt_sound_fdf)], action[64];
-    frameDef_t *page, *retail, *subs, *unit, *mode, *prev = NULL;
+    frameDef_t *page, *retail, *subs, *unit, *mono, *back, *mode, *prev = NULL;
 
     setup_test_world();
     UI_ClearTemplates();
@@ -89,7 +99,8 @@ TEST(wc3_options_sound, ingame_sound_rows_set_live_cvars) {
         .UnitCheckBox = UI_FindFrame("UnitCheckBox"), .UnitLabel = UI_FindFrame("UnitLabel"),
         .SubtitlesCheckBox = UI_FindFrame("SubtitlesCheckBox"), .SubtitlesLabel = UI_FindFrame("SubtitlesLabel"),
         .ProviderLabel = UI_FindFrame("ProviderLabel"), .EnviroCheckBox = UI_FindFrame("EnviroCheckBox"),
-        .PositionalCheckBox = UI_FindFrame("PositionalCheckBox"),
+        .PositionalCheckBox = UI_FindFrame("PositionalCheckBox"), .EnviroLabel = UI_FindFrame("EnviroLabel"),
+        .PositionalLabel = UI_FindFrame("PositionalLabel"),
     };
 
     UI_ConfigureGameMenuSound(o);
@@ -115,7 +126,14 @@ TEST(wc3_options_sound, ingame_sound_rows_set_live_cvars) {
     T_NOT_NULL(subs);
     T_NOT_NULL(unit);
     T_ASSERT(opt_sound_below(unit, subs));
-    T_ASSERT(opt_sound_action(page, UI_WINDOW_CVAR_CHECKBOX_PREFIX "s_mono") == NULL); /* the main menu's alone */
+    /* Mono Audio and Sound in Background, on retail's Environmental and Positional boxes, above Subtitles as in the
+     * main menu. */
+    mono = opt_sound_action(page, UI_WINDOW_CVAR_CHECKBOX_PREFIX "s_mono");
+    back = opt_sound_action(page, UI_WINDOW_CVAR_CHECKBOX_PREFIX "s_background");
+    T_ASSERT(mono && back && !mono->disabled && !back->disabled);
+    T_ASSERT(opt_sound_below(back, mono) && opt_sound_below(subs, back));
+    T_STREQ(opt_sound_label(page, mono) ? opt_sound_label(page, mono)->Text : "", "Mono Audio");
+    T_STREQ(opt_sound_label(page, back) ? opt_sound_label(page, back)->Text : "", "Sound in Background");
     T_STREQ(UI_FindChildFrame(page, "VideoTitleText")->Text, "Sound Options");
     T_STREQ(UI_FindChildFrame(page, "ParticlesLabel")->Text, "Master:");
     T_ASSERT(UI_FindChildFrame(page, "EscOptionsParticlesMenu")->hidden && UI_FindChildFrame(page, "GammaSlider")->hidden);

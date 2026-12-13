@@ -1,0 +1,55 @@
+#ifndef OPTIONS_CONTROLS_H
+#define OPTIONS_CONTROLS_H
+
+/* The Gameplay and Sound pages' checkboxes and scroll sliders both Options screens offer: the main menu's
+ * (menu/screens/options_gameplay_sound.c) and the in-game Esc dialog's (game/hud/hud_menu_gameplay.c,
+ * hud_menu_sound.c). One table, so the two set the same cvars the same way (docs/gameplay-and-sound-options.md). */
+
+#include "common/shared.h"
+
+#define OPTIONS_SCROLL_SLOW 200.0f // world units per second at a scroll slider's Slow end
+#define OPTIONS_SCROLL_FAST 2600.0f // at its Fast end; config.cfg's 1400 sits in the middle
+
+/* How a control maps to its cvar. */
+typedef enum {
+    OPT_CHECK,   /* checked is 1 */
+    OPT_UNCHECK, /* checked is 0: "Disable Mouse Scroll" over cl_camera_edge_scroll */
+    OPT_SPEED,   /* slider from OPTIONS_SCROLL_SLOW to OPTIONS_SCROLL_FAST */
+} optionsControlKind_t;
+
+/* One control: its cvar and the value shown while the cvar is unset. label is the GlobalStrings key or text of a row
+ * whose retail frame says something else or that the in-game dialog copies; NULL where the FDF's own text stays. */
+typedef struct optionsControl_s {
+    cstring_t cvar;
+    optionsControlKind_t kind;
+    float fallback;
+    cstring_t label;
+} optionsControl_t;
+
+/* The rows, as the main menu lists them. */
+typedef enum {
+    OPTC_MOUSE_SCROLL,
+    OPTC_EDGE_SCROLL,
+    OPTC_KEY_SCROLL,
+    OPTC_HEALTH_BARS,
+    OPTC_AUTOSAVE_REPLAYS,
+    OPTC_SUBTITLES,
+    OPTC_RESPONSES,
+    OPTC_MONO,
+    OPTC_BACKGROUND,
+    OPTC_COUNT
+} optionsControlId_t;
+
+static optionsControl_t const options_controls[OPTC_COUNT] = {
+    [OPTC_MOUSE_SCROLL] = { "cl_camera_mouse_scroll_speed", OPT_SPEED, 1400, NULL },
+    [OPTC_EDGE_SCROLL] = { "cl_camera_edge_scroll", OPT_UNCHECK, 1, NULL },
+    [OPTC_KEY_SCROLL] = { "cl_camera_scroll_speed", OPT_SPEED, 1400, NULL },
+    [OPTC_HEALTH_BARS] = { "cl_entity_overlay_default", OPT_CHECK, 0, NULL },
+    [OPTC_AUTOSAVE_REPLAYS] = { "sv_replay_autosave", OPT_CHECK, 0, "AUTOSAVE_REPLAY" },
+    [OPTC_SUBTITLES] = { "cl_subtitles", OPT_CHECK, 1, NULL },
+    [OPTC_RESPONSES] = { "s_responses", OPT_CHECK, 1, NULL },
+    [OPTC_MONO] = { "s_mono", OPT_CHECK, 0, "Mono Audio" },                    /* on retail's Environmental Effects box */
+    [OPTC_BACKGROUND] = { "s_background", OPT_CHECK, 1, "Sound in Background" }, /* on 3D Positional Audio's */
+};
+
+#endif

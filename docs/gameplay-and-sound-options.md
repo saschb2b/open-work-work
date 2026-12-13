@@ -1,7 +1,8 @@
 # Gameplay and Sound options
 
 The main menu's Options screen keeps only the Gameplay and Sound rows that change something. Every row sets one
-archived cvar that the client reads every frame, so a change applies at once; OK writes the config. The Video and
+archived cvar that the client reads every frame, so a change applies at once; OK writes the config. The in-game Esc
+dialog offers the same rows except Game Port and Output Device ([In-game Options](#in-game-options)). The Video and
 Graphics pages are in [Video and Graphics options](video-and-graphics-options.md).
 
 | Page | Row | Cvar | Values |
@@ -21,13 +22,16 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Sound | Interface | `s_uivolume` | slider 0 to 1; clicks, alerts, error sounds |
 | Sound | Output Device | `s_device` | System Default (`""`) or a device by name; main menu only |
 | Sound | Audio Mode | `s_dynamics` | Wide (0, retail's mix), Normal (1), Night (2, for quiet listening) |
-| Sound | Mono Audio | `s_mono` | checked: both ears hear the same mono mix; main menu only |
-| Sound | Sound in Background | `s_background` | unchecked: silence while the window is not focused; main menu only |
+| Sound | Mono Audio | `s_mono` | checked: both ears hear the same mono mix |
+| Sound | Sound in Background | `s_background` | unchecked: silence while the window is not focused |
 | Sound | Subtitles | `cl_subtitles` | unchecked: cinematic and transmission dialogue text stays blank; the speaker's name still shows |
 | Sound | Unit Responses | `s_responses` | unchecked: a unit's spoken reply to its player's selection or order is not played |
 
-The checkbox and scroll-slider rows are the table `option_controls` in
-`games/warcraft-3/menu/screens/options_gameplay_sound.c`; a new one is one `OPT_CONTROL` line there. The volume sliders
+The checkbox and scroll-slider rows are the table `options_controls` in `games/warcraft-3/common/options_controls.h`,
+shared by both Options screens: each row's cvar, how the control maps to it (checked is 1, checked is 0, or a scroll
+speed from 200 to 2600) and the label of a relabelled or copied row. A new one is a row there, one `OPT_CONTROL` line in
+`games/warcraft-3/menu/screens/options_gameplay_sound.c` for its main-menu frame, its frame in game, and `CVAR_UI` where
+its cvar is registered (`common/cvar.c`; `test_gameplay_options_cvars.c` checks every row). The volume sliders
 and Audio Mode are `sound_volumes` and `sound_mode_row` in `games/warcraft-3/common/sound_options.h`, shared by both
 Options screens; the Sound page's layout is `options_sound.c` (main menu) and `hud_menu_sound.c` (in game). Game Port
 keeps its code in `options_menu.c`. Retail's Sound and Music checkboxes and their cvars `s_sound` and `s_music` are
@@ -145,12 +149,35 @@ and `PositionalCheckBox` relabelled, one row step below the last row; Subtitles 
 
 ## In-game Options
 
-The Esc dialog's Sound page (`hud_menu_sound.c`) offers the six sliders, Audio Mode, Subtitles and Unit Responses.
+Each control's action names its cvar (`local_cvar_slider`, `local_cvar_popup`, `local_cvar_checkbox`), built from
+`options_controls` by `UI_SetGameMenuOptionsControl` (`hud_menu_gameplay.c`); the client shows and sets it, and Cancel
+restores it ([Server-authored cvar controls](architecture/client-windows.md#server-authored-cvar-controls)).
+
+The Gameplay page (`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the main menu's rows:
+
+- **Scroll sliders.** `MouseScrollSlider` and `KeyScrollSlider` carry `local_cvar_slider <cvar> 0:200 1:2600`, the main
+  menu's linear scale, so either screen shows what the other set.
+- **Disable Mouse Scroll** carries `local_cvar_checkbox cl_camera_edge_scroll 1 0`: checked stores 0.
+- **Checkboxes.** Enhanced Tooltips, Subgroup order and Formation toggle are hidden ([Removed retail
+  rows](#removed-retail-rows)); Always show Health Bars takes Enhanced Tooltips' place. Automatically Save Replays is
+  a copy of Health Bars in Subgroup's place, its label `AUTOSAVE_REPLAY` (retail's main-menu string).
+- **Read-only rows.** Custom Keyboard Shortcuts is hidden; Difficulty is copied below Automatically Save Replays into
+  its place, because a window resolves an anchor only to a frame written before it and the copy is written after the
+  original. The copy becomes `hud.options.DifficultyLabel`, so HUD Layout and Player Colors hang below it.
+- **Game Speed** stays disabled: it is the game's speed, not a client cvar.
+- Game Port is the main menu's alone: it binds the listening socket at startup.
+
+The Sound page (`hud_menu_sound.c`) offers the six sliders, Audio Mode, then the main menu's four checkboxes in its
+order: Mono Audio and Sound in Background (copies of retail's Environmental Effects and 3D Positional Audio boxes,
+relabelled), Subtitles and Unit Responses. The page is taller than retail's dialog by the two added rows
+(`hud.options_sound_grow`).
 Retail's SoundPanel stacks "checkbox, label, slider below" rows, too tall for six sliders, so the page is a copy of
 VideoPanel: its four labels and three copies at Lights' pitch, the first in Gamma's place. Each control sits where the
 FDF puts a read-only value (`ResolutionValue`: right-aligned 0.216 from its label's left edge), so the column lines up
 whatever the labels say; labels stay short ("Master:") to clear it. A window resolves an anchor only to a shown frame
 written before it, so every control is copied after the label it hangs from, and the page replaces
-`EscMenuOptionsPanel_t.SoundPanel` (retail's is hidden). Each control's action names its cvar
-(`local_cvar_slider`, `local_cvar_popup`, `local_cvar_checkbox`); the client shows and sets it, and Cancel restores it.
-Test: `games/warcraft-3/game/tests/t_options_sound.c`.
+`EscMenuOptionsPanel_t.SoundPanel` (retail's is hidden).
+
+Tests: `games/warcraft-3/game/tests/t_options_gameplay.c` and `t_options_sound.c` (`tools/oww.py test wc3-engine
+'wc3_options_*'`); the inverted checkbox in `tests/test_net_window_checkbox.c` (`tools/oww.py test core
+'net.window_cvar*'`).
