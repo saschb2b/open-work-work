@@ -244,7 +244,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 71: playerScript_t.no_creep_sleep, separate from the cursor (native 211). */
 /* Browser version 72: a multiboard cell's value holds 1024 bytes, a texttag's text keeps 96 (native 212). */
 /* Browser version 73: Blight cells hold each tile's read, the cell on a tile's south-west corner that corner (213). */
-static uint32_t const save_version = 73;
+/* Browser version 74: gameClient_t.chat_cheats includes whoisjohngalt (native 214). */
+static uint32_t const save_version = 74;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -355,7 +356,8 @@ static uint32_t const save_version = 73;
 /* Version 212 grows gmultiboardcell_s.value to 1024 bytes (MAX_MULTIBOARD_VALUE). gtexttag_s.text keeps its 96. */
 /* Version 213 stores Blight cells as each tile's read, the cell on a tile's south-west corner that corner, where each
  * cell held its nearest corner's Blight (#1029). */
-static uint32_t const save_version = 213;
+/* Version 214 adds the whoisjohngalt toggle to gameClient_t.chat_cheats (#623). */
+static uint32_t const save_version = 214;
 
 #endif
 

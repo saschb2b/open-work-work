@@ -69,6 +69,9 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 214 (browser 74) assigns a bit in `gameClient_t.chat_cheats` to `whoisjohngalt` (#623).
+After loading, typing it again switches the saved toggle off.
+
 Version 212 (browser 72) expands each multiboard cell's `value` from 96 to 1024 bytes
 (`MAX_MULTIBOARD_VALUE`, [size and storage](multiboard-and-texttag.md#size-and-storage)).
 A texttag's `text` keeps 96 bytes, now `MAX_TEXTTAG_TEXT`.

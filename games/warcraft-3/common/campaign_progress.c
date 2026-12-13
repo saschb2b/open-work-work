@@ -186,12 +186,12 @@ static bool campaign_progress_same_map(cstring_t a, cstring_t b) {
 /* Both retail CampaignStrings schemas are supported: newer MissionN has a third
  * quoted map path; 1.00-era MissionN only has a title and FileN supplies the
  * map basename. Cinematics never have either map-backed row. */
-bool wc3_campaign_progress_resolve_map(uint32_t edition, cstring_t map_path,
-                                        cstring_t campaign_strings, size_t size,
-                                        wc3CampaignProgressKey_t *out) {
+static bool campaign_progress_lookup(uint32_t edition, cstring_t map_path,
+                                     cstring_t campaign_strings, size_t size,
+                                     wc3CampaignProgressKey_t *key_out, PATHSTR target) {
     size_t pos = 0;
     int32_t campaign = -1;
-    if (!out || !map_path || !campaign_strings ||
+    if (!key_out || (!map_path && !target) || !campaign_strings ||
         edition >= WC3_CAMPAIGN_PROGRESS_EDITIONS) return false;
     while (pos < size) {
         char line[2048], path[MAX_PATHLEN], *key, *value, *eq;
@@ -230,13 +230,30 @@ bool wc3_campaign_progress_resolve_map(uint32_t edition, cstring_t map_path,
                 continue;
             }
         } else continue;
+        if (target) {
+            if ((uint32_t)campaign != key_out->campaign || mission != key_out->mission) continue;
+            cstring_t ext = strrchr(path, '.');
+            if (!ext || (strcasecmp(ext, ".w3m") && strcasecmp(ext, ".w3x"))) return false;
+            strlcpy(target, path, MAX_PATHLEN);
+            return true;
+        }
         if (campaign_progress_same_map(path, map_path)) {
-            *out = MAKE(wc3CampaignProgressKey_t,
+            *key_out = MAKE(wc3CampaignProgressKey_t,
                         .edition = edition, .campaign = (uint32_t)campaign, .mission = mission);
             return true;
         }
     }
     return false;
+}
+
+bool wc3_campaign_progress_resolve_map(uint32_t edition, cstring_t map_path,
+                                        cstring_t campaign_strings, size_t size,
+                                        wc3CampaignProgressKey_t *out) {
+    return campaign_progress_lookup(edition, map_path, campaign_strings, size, out, NULL);
+}
+
+bool wc3_campaign_mission_map(wc3CampaignProgressKey_t key, cstring_t data, size_t size, PATHSTR target) {
+    return campaign_progress_lookup(key.edition, NULL, data, size, &key, target);
 }
 
 int32_t wc3_campaign_progress_campaign_index(uint32_t edition, cstring_t key) {
