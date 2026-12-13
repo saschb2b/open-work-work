@@ -45,10 +45,17 @@ this way. Of the stock buffs only four name a loop and no `TargetArt` in their `
 `Bcyc`/`Bcy2` (whose art is `AbilityBuffData.slk`'s), Tornado's `BNto` on the Tornado (`TornadoLoop`) and Aerial
 Shackles' caster marker `Bmlc`; an art-less buff sounds from a model-less effect (issue #756).
 
+**Aerial Shackles, measured 2026-12-13** (`tools/oww.py retail MAP --audio F.wav`: a Dragonhawk Rider shackling a
+paused Wind Rider, told to Stop 10 s later; music and the unit, movement, combat, fire and ambient volume groups at
+0): during the channel `GetUnitAbilityLevel(caster, 'Bmlc')` is 1 beside the victim's `Bmlt`, and
+`MagicLariatLoop1.wav` (3.23 s, its period plain in the loudness) loops from about 1.5 s after the cast's one-shot
+until about 1 s after Stop. So `aerial_shackles_execute` puts the `BuffID` pair's first buff on the caster for the
+channel's duration with its target art enabled, and the art-less marker sounds the loop; `shackles_unmark` takes it
+off when the channel ends, unless a replacing cast of the same caster still channels. Only `Bmlt` locks movement and
+attacks (`S_HumanCanAttack`, `S_HumanMoveFactor`).
+
 ## Not played yet
 
-- **Aerial Shackles' caster marker** `Bmlc` (`AerialShacklesLoop`): the channel applies only the target's `Bmlt`
-  (`aerial_shackles_execute`), so the caster carries nothing to sound from.
 - **Loops on abilities** that no handler plays: Drain (`ANdr`/`ACdr`, `DrainLoop`), creep Sleep (`Asla`/`ACsp`),
   Renew (`Aren`), Restore (`Arst`), the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
 - **Abilities that are not cast:** item powerups used on pickup (`A_ITEM_USE`, `PowerupSound`, `ReceiveGold`),
@@ -60,4 +67,6 @@ Shackles' caster marker `Bmlc`; an art-less buff sounds from a model-less effect
 `games/warcraft-3/game/tests/t_ability_effect_sound.c` (`wc3_ability_effect_sound.*`): a cast plays its one-shot
 once and its buff's loop sounds until expiry; Disenchant, whose handler plays its own, plays it once; rows that name
 nothing play nothing. `t_buff_loop_without_art.c` (`wc3_buff_loop_without_art.*`): a buff with a loop and no art
-sounds it from an effect without a model until it expires.
+sounds it from an effect without a model until it expires. `t_shackles_caster_loop.c`
+(`wc3_shackles_caster_loop.*`): the caster carries `Bmlc` and its loop until the channel ends, and a replacing cast
+keeps its marker when the old thinker ends.
