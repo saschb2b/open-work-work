@@ -38,6 +38,7 @@ one by one to one point end in a cluster of mean radius 86 round it.
 | s2, Open Work Work | 1.0 to 2.3 | 5462 mean | 117 |
 
 s2's cluster differs because `GroupPointOrder` gives every unit the same point
-([#682](https://github.com/saschb2b/open-work-work/issues/682)). In s7, 1.29.2's Footmen also reach 300 from the point
-3.7 s later on average (21.9 s against 18.2 s) over the same path length, so their stops come later too; that gap is
-in the walk there, not in the arrival.
+([#682](https://github.com/saschb2b/open-work-work/issues/682)). In s7, 1.29.2's Footmen also reached 300 from the point
+3.7 s later on average (21.9 s against 18.2 s) over the same path length. That gap was in the walk there, not in the
+arrival: retail's Footmen stand aside while another steps round them, which Open Work Work's now do too (22.3 s,
+[walkers standing aside](move-yield.md)).
