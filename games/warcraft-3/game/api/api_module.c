@@ -484,6 +484,7 @@ jassModule_t jass_funcs[] = {
     { "IsDestructableInvulnerable", IsDestructableInvulnerable },
     { "EnumDestructablesInRect", EnumDestructablesInRect },
     { "GetDestructableTypeId", GetDestructableTypeId },
+    { "GetDestructableName", GetDestructableName },
     { "GetDestructableX", GetDestructableX },
     { "GetDestructableY", GetDestructableY },
     { "SetDestructableLife", SetDestructableLife },
