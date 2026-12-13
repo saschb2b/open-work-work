@@ -1848,6 +1848,8 @@ void G_GameResultDebug(cstring_t format, ...) {
 }
 
 #define CUSTOM_CAMPAIGN_MISSIONS "menu_single_player_custom_campaign_missions" /* menu_main.c reopens the campaign */
+/* Any other game goes back to the screen it was made on, which only the menu knows (menu_main.c; measured, #844). */
+#define GAME_ENDED_MENU "menu_game_ended"
 static bool G_IsCustomCampaignMap(cstring_t path) {
     PATHSTR campaign;
     return W3N_CampaignOfMap(path, campaign, sizeof(campaign));
@@ -1883,8 +1885,8 @@ void G_RequestEndGame(bool do_score_screen) {
         else gi.RequestSession(SESSION_MENU, G_CampaignMenuTarget());
         return;
     }
-    if (do_score_screen) G_QueueScoreTransition(SESSION_MENU, "menu_main");
-    else gi.RequestSession(SESSION_MENU, "menu_main");
+    if (do_score_screen) G_QueueScoreTransition(SESSION_MENU, GAME_ENDED_MENU);
+    else gi.RequestSession(SESSION_MENU, GAME_ENDED_MENU);
 }
 
 bool G_IsCampaignMapPath(cstring_t path) {
@@ -1906,13 +1908,13 @@ void G_RequestQuitGame(void) {
      * the mission list and is reserved for EndGame's legacy campaign route. */
     cstring_t target = single && G_IsCampaignMapPath(map)
         ? (G_IsCustomCampaignMap(map) ? CUSTOM_CAMPAIGN_MISSIONS : "menu_single_player_campaign")
-        : "menu_main";
+        : GAME_ENDED_MENU;
 
-    /* Retail campaign Quit Mission presents the outgoing scores before
-     * returning to campaign selection. Do not bypass the deferred controller;
-     * a missing/invalid FDF still falls through to the destination safely.
-     * Exit Program and non-campaign quit are deliberately separate paths. */
-    if (single && G_IsCampaignMapPath(map))
+    /* Retail Quit Mission presents the outgoing scores before returning to campaign selection, or from a custom game
+     * (a local map against computers, retail-score-experiments.md; #844) to its Custom Game screen: only campaigns
+     * had it before. Do not bypass the deferred controller; a missing/invalid FDF still falls through to the
+     * destination safely. A multiplayer game's Quit Mission keeps its path. */
+    if (single)
         G_QueueScoreTransition(SESSION_MENU, target);
     else
         gi.RequestSession(SESSION_MENU, target);

@@ -51,6 +51,10 @@ void M_ShowOptionsMenu(void);
 void M_ShowCreditsMenu(void);
 void M_ShowLanCreateMenu(void);
 void M_ShowLanBrowserMenu(void);
+void M_ShowSinglePlayerSkirmishMenu(void); /* Custom Game: the single-player lobby with its map list */
+void M_ShowOnlineBrowserMenu(void);
+void M_RememberAfterGame(bool lobby); /* menu_after_game.c: where menu_game_ended returns (#844) */
+void M_GameEnded_f(void);
 void M_ShowGameSetupMenu(void);
 
 void MainMenu_ShowMainPanel(void);
