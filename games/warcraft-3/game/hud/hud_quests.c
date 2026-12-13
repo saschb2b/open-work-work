@@ -156,6 +156,17 @@ static void QuestWarnMissingIcon(cstring_t path) {
     snprintf(warned[next++ % (sizeof(warned) / sizeof(warned[0]))], sizeof(PATHSTR), "%s", path);
 }
 
+/* 1.29.2 draws a discovered quest's icon it cannot load, a path naming no file or no path at all, as a plain green
+ * square (probes qm1, qm4); only an undiscovered quest shows UndiscoveredQuestIcon's "?". Ours drew the "?" for a quest
+ * without an icon path and the renderer's checker for a missing file (#877). */
+static void QuestSetIcon(frameDef_t *icon, quest_t const *quest, cstring_t path) {
+    bool const found = path && *path && Game_FileExists(path);
+    if (path && *path && !found) QuestWarnMissingIcon(path);
+    icon->Backdrop.Background = !quest->discovered ? UI_LoadTexture("UndiscoveredQuestIcon", true)
+        : UI_LoadTexture(found ? path : "Textures\\white.blp", false);
+    icon->Color = !quest->discovered || found ? COLOR32_WHITE : MAKE(color32_t, 0, 255, 0, 255);
+}
+
 uint32_t UI_QuestIndex(quest_t const *quest) {
     uint32_t index = 0;
     FOR_EACH_QUEST(q) {
@@ -295,16 +306,7 @@ static void PopulateQuestList(frameDef_t *container, bool required, quest_t cons
                     disabled_backdrop->Backdrop.TileBackground = true;
             }
         }
-        /* 1.29.2 draws a discovered quest's icon it cannot load, a path naming no file or no path at all, as a plain
-         * green square (probes qm1, qm4); only an undiscovered quest shows UndiscoveredQuestIcon's "?". Ours drew the
-         * "?" for a quest without an icon path and the renderer's checker for a missing file (#877). */
-        if (icon_container && icon_container->Type == FT_BACKDROP) {
-            bool const found = icon_path && *icon_path && Game_FileExists(icon_path);
-            if (icon_path && *icon_path && !found) QuestWarnMissingIcon(icon_path);
-            icon_container->Backdrop.Background = !quest->discovered ? UI_LoadTexture("UndiscoveredQuestIcon", true)
-                : UI_LoadTexture(found ? icon_path : "Textures\\white.blp", false);
-            icon_container->Color = !quest->discovered || found ? COLOR32_WHITE : MAKE(color32_t, 0, 255, 0, 255);
-        }
+        if (icon_container && icon_container->Type == FT_BACKDROP) QuestSetIcon(icon_container, quest, icon_path);
         QuestDebugText(quest_index, "list_title", quest->title, title_text);
         if (QuestDebugEnabled()) {
             char icon_raw[512], icon_resolved[512];
