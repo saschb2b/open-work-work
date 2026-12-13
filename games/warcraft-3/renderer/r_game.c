@@ -1408,7 +1408,7 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain
     R_DrawMinimapEntityMarkers();
     /* No outline around the content: 1.29.2 draws none, and the grey line this drew framed it inside the console's
      * own border. */
-    R_DrawMinimapCameraRect(&content);
+    R_DrawMinimapCameraRect(screen);
 }
 
 void R_RegisterMap(cstring_t mapFileName) {

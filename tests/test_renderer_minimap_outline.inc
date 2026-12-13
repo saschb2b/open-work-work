@@ -25,6 +25,7 @@ TEST(renderer_minimap, outline_tracks_target_distance_and_rotation) {
     tr.viewDef.minimapWorld = MAKE(rect_t, -2688, -2688, 5376, 5376);
     tr.viewDef.target = (vec3_t){ 0, 0, 74 };
     rect_t const screen = { 256.5f, 818.5f, 251, 249 };
+    tr.minimapRect = screen;
     line3_t rays[4];
     rect_t box;
     float const distances[] = { 1650, 825, 2475, 1650 };
