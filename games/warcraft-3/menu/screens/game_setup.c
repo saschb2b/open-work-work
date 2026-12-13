@@ -819,15 +819,18 @@ static bool GameSetup_ChoosesFor(uint32_t slot) {
  * start countdown (everything at Start, the race from the BZ_LOBBY_COUNTDOWN_RACE_LOCK line). An observer has only
  * its team button (1.29.2: race, colour and handicap show Observer, the eye and N/A). */
 static bool GameSetup_MayPick(uint32_t slot, uint32_t pick) {
+    if (slot >= MAX_PLAYERS || !setup.configs[slot].visible) return false;
+    /* Open rows used to let the host set a future player's handicap. Keep the pick for when they join (#930). */
+    if (pick == LOBBY_PICK_HANDICAP && setup.configs[slot].type == GAME_SETUP_SLOT_OPEN) return false;
     bool const locked = pick == LOBBY_PICK_RACE ? GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_RACE_LOCK) : setup.starting;
-    bool const watching = slot < MAX_PLAYERS && setup.configs[slot].team == LOBBY_TEAM_OBSERVER;
+    bool const watching = setup.configs[slot].team == LOBBY_TEAM_OBSERVER;
     /* A fixed User row offers its scripted race choice only once someone takes the seat. */
-    if (pick == LOBBY_PICK_RACE && GameSetup_FixedPlayerSettings() && slot < MAX_PLAYERS &&
+    if (pick == LOBBY_PICK_RACE && GameSetup_FixedPlayerSettings() &&
         setup.configs[slot].type == GAME_SETUP_SLOT_OPEN) return false;
     /* A move between forces needs a player in the slot: an open slot or a computer has nobody to move. */
     bool const seated = pick != LOBBY_PICK_TEAM || !(GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT) ||
                         setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN;
-    return slot < MAX_PLAYERS && setup.configs[slot].visible && !locked && GameSetup_ChoosesFor(slot) &&
+    return !locked && GameSetup_ChoosesFor(slot) &&
            (GameSetup_SlotPicks(slot) & pick) && (!watching || pick == LOBBY_PICK_TEAM) && seated;
 }
 
