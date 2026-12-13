@@ -597,6 +597,26 @@ static uint32_t spell_channel_options(uint32_t code, uint32_t level) {
     return spell && spell->proc == CAbilityChannel ? (uint32_t)S_SpellData(code, level, 3) : 0;
 }
 
+/* Does a cast of `ability` reach a spell-immune `target`? Non-magical abilities (Devour, Taunt, Cleaving Attack,
+ * Ensnare and Web while EnsnareIsMagic and WebIsMagic are 0) and Level 6 Hero ultimates on anyone (1.29.2's
+ * MiscGame.txt), and an ally's Heal, Holy Light, Rejuvenation and Healing Wave: 1.29.2 took and landed those on a
+ * Spell Breaker and on an Avatar while refusing Inner Fire, Bloodlust, Abolish Magic and Purge there
+ * (spell-immunity.md). The heals were refused before (issue #717). */
+static bool spell_pierces_immunity(ability_t const *ability, edict_t *caster, edict_t *target) {
+    static abilityProc_t const anyone[] = {
+        CAbilityDevour, CAbilityTaunt, CAbilityCleavingAttack, CAbilityDoom, CAbilityDeathAndDecay,
+        CAbilityEarthquake, CAbilityLocustSwarm, CAbilityMassTeleport, CAbilityWhirlwind, CAbilityDreadLordInferno,
+        CAbilityInferno, CAbilityTornado, CAbilityTornadoSpin, CAbilityTornadoDamage,
+    };
+    static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave };
+    if (!ability) return false;
+    if ((ability->proc == CAbilityEnsnare && !spell_misc_flag("EnsnareIsMagic")) ||
+        (ability->proc == CAbilityWeb && !spell_misc_flag("WebIsMagic"))) return true;
+    FOR_LOOP(i, sizeof(anyone) / sizeof(*anyone)) if (ability->proc == anyone[i]) return true;
+    FOR_LOOP(i, sizeof(heals) / sizeof(*heals)) if (ability->proc == heals[i]) return S_SpellIsFriend(caster, target);
+    return false;
+}
+
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     uint32_t const options = spell_channel_options(code, S_SpellLevel(caster, code));
     cstring_t targets;
@@ -618,20 +638,7 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
           abilityitem_t item = S_AbilityItem(code);
           ability = item.ability;
       }
-      /* Non-magical abilities (Devour, Taunt, Cleaving Attack, Ensnare/Web when
-       * EnsnareIsMagic/WebIsMagic=0) and Level 6 Hero Ultimates bypass Magic Immunity
-       * (retail 1.29.2 MiscGame.txt). */
-      bool const ensnare_pierces = ability && ability->proc == CAbilityEnsnare && !spell_misc_flag("EnsnareIsMagic");
-      bool const web_pierces = ability && ability->proc == CAbilityWeb && !spell_misc_flag("WebIsMagic");
-      if (!(options & CHANNEL_UNIVERSAL) && (!ability || (!ensnare_pierces && !web_pierces &&
-                        ability->proc != CAbilityDevour && ability->proc != CAbilityTaunt &&
-                        ability->proc != CAbilityCleavingAttack &&
-                        ability->proc != CAbilityDoom && ability->proc != CAbilityDeathAndDecay &&
-                        ability->proc != CAbilityEarthquake && ability->proc != CAbilityLocustSwarm &&
-                        ability->proc != CAbilityMassTeleport && ability->proc != CAbilityWhirlwind &&
-                        ability->proc != CAbilityDreadLordInferno && ability->proc != CAbilityInferno &&
-                        ability->proc != CAbilityTornado && ability->proc != CAbilityTornadoSpin &&
-                        ability->proc != CAbilityTornadoDamage)) &&
+      if (!(options & CHANNEL_UNIVERSAL) && !spell_pierces_immunity(ability, caster, target) &&
           S_UnitSpellImmune(target)) return false; }
     ability_level = S_SpellLevel(caster, code);
     targets = G_AbilityLevel(code, ability_level)->targs;
