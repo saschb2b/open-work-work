@@ -731,6 +731,14 @@ edict_t *G_SpawnAbilityEffectTarget(uint32_t ability_id, wc3EffectType_t type, u
     return G_SpawnModelEffect(G_AbilityEffectArt(ability_id, type, index), NULL, target, attach_point, temporary);
 }
 
+/* A buff's Specialart is the one-shot on a unit its holder hurts: 1.29.2's Immolation (BEim) and Cloak of Flames
+ * (BIcf) name ImmolationDamage.mdl at Specialattach=head, shown on each unit a pulse damages (issue #607). */
+edict_t *G_SpawnBuffSpecialArt(uint32_t buff_id, edict_t *target) {
+    char name[5] = { 0 };
+    memcpy(name, &buff_id, 4);
+    return G_SpawnAbilityEffectTarget(buff_id, WC3_EFFECT_SPECIAL, 0, target, FindConfigValue(name, "Specialattach"), true);
+}
+
 /* Persistent buff/status visuals are presentation entities owned by the
  * status identity, not by the casting ability. Keep one live target effect per
  * status rawcode and target generation so refresh/reapplication cannot stack
