@@ -720,8 +720,9 @@ static uint32_t GameSetup_SlotLine(uint32_t slot) {
     return setup.num_lines;
 }
 
+/* The teams there are: a plain list's one per player row, a map's forces where it groups its slots by them. */
 static uint32_t GameSetup_SelectableTeamCount(void) {
-    uint32_t count = GameSetup_PlayerRowCount();
+    uint32_t count = GameSetup_GroupsByForce() ? MIN(setup.map_info.num_teams, MAX_PLAYERS) : GameSetup_PlayerRowCount();
 
     if (count == 0 && setup.have_map_info) {
         count = GameSetup_CountPlayers(&setup.map_info);
@@ -735,22 +736,23 @@ static uint32_t GameSetup_TeamCount(void) { return GameSetup_IsHost() ? GameSetu
 /* What a slot's own player may change (LOBBY_PICK_*), as 1.29.2 decides it from the map: everything on a free map;
  * under Fixed Player Settings the handicap, and the race where the W3I marks the player race-selectable (as
  * w3_jassgen.c's race_selectable); under the lobby's Random Races no race. Under a force's name the team is the
- * force's: the button only shows its number (TODO: retail's team popup lists the forces and moves the player to an
- * open slot of the one picked, issue #634). Under Full Observers or Referees a player who picks its team may also
- * watch (TODO: where the map fixes the team, retail's offer of the observers' entry is not measured; such a map's
+ * slot's force, and picking another moves the player to an open slot of it (LOBBY_PICK_SEAT; 1.29.2 on WarChasers,
+ * fixed settings or not, issue #634). Under Full Observers or Referees a player who picks its team may also watch
+ * (TODO: where the map fixes the team, retail's offer of the observers' entry is not measured; such a map's
  * observers take the observer rows). An observer row's player only watches. The host's screen works it out and
- * publishes it (lobby_picks); a guest's has it from the server. */
+ * publishes it (lobby_picks) for whoever takes the slot; a guest's has it from the server. */
 static uint32_t GameSetup_SlotPicks(uint32_t slot) {
     gameSetupSlotConfig_t const *config = &setup.configs[slot];
     mapPlayer_t const *player = config->map_player < MAX_PLAYERS ? &setup.map_info.players[config->map_player] : NULL;
-    bool const fixed = GameSetup_FixedPlayerSettings();
+    bool const fixed = GameSetup_FixedPlayerSettings(), seat = GameSetup_GroupsByForce();
     bool const race = !GameSetup_RandomRaces() && (!fixed || (player && player->flags & race_selectable));
-    bool const team = !fixed && !GameSetup_GroupsByForce();
+    bool const team = !fixed && !seat;
 
     if (!GameSetup_IsHost()) return config->picks;
     if (GameSetup_WatchRow(slot)) return 0;
     return LOBBY_PICK_HANDICAP | (race ? LOBBY_PICK_RACE : 0) | (fixed ? 0 : LOBBY_PICK_COLOR) |
-           (team ? LOBBY_PICK_TEAM : 0) | (team && GameSetup_Watches() ? LOBBY_PICK_OBSERVE : 0);
+           (team || seat ? LOBBY_PICK_TEAM : 0) | (seat ? LOBBY_PICK_SEAT : 0) |
+           (team && GameSetup_Watches() ? LOBBY_PICK_OBSERVE : 0);
 }
 
 /* Whether this player makes the slot's choices: a guest its own slot, the host every slot but another player's. */
@@ -765,8 +767,11 @@ static bool GameSetup_ChoosesFor(uint32_t slot) {
 static bool GameSetup_MayPick(uint32_t slot, uint32_t pick) {
     bool const locked = pick == LOBBY_PICK_RACE ? GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_RACE_LOCK) : setup.starting;
     bool const watching = slot < MAX_PLAYERS && setup.configs[slot].team == LOBBY_TEAM_OBSERVER;
+    /* A move between forces needs a player in the slot: an open slot or a computer has nobody to move. */
+    bool const seated = pick != LOBBY_PICK_TEAM || !(GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT) ||
+                        setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN;
     return slot < MAX_PLAYERS && setup.configs[slot].visible && !locked && GameSetup_ChoosesFor(slot) &&
-           (GameSetup_SlotPicks(slot) & pick) && (!watching || pick == LOBBY_PICK_TEAM);
+           (GameSetup_SlotPicks(slot) & pick) && (!watching || pick == LOBBY_PICK_TEAM) && seated;
 }
 
 /* Whether another playing slot (a player's or a computer's) shows the colour; an observer plays no colour. */
@@ -790,13 +795,29 @@ static uint32_t GameSetup_NextFreeColor(uint32_t slot) {
     return setup.configs[slot].color;
 }
 
+/* Whether the team (a force) has an open player slot to move into. */
+static bool GameSetup_OpenSeat(uint32_t team) {
+    FOR_LOOP(i, MAX_PLAYERS)
+        if (setup.configs[i].visible && setup.configs[i].type == GAME_SETUP_SLOT_OPEN && setup.configs[i].team == team)
+            return true;
+    return false;
+}
+
 /* The team after the slot's: the map's next, then the observers' for a player where the lobby has them (1.29.2's team
- * popup lists them last, for a human and never for a computer), then the first again. */
+ * popup lists them last, for a human and never for a computer), then the first again. Under forces the next force
+ * with an open slot, or the slot's own when every other is full (1.29.2 refuses a full force). */
 static uint32_t GameSetup_NextTeam(uint32_t slot) {
     gameSetupSlotConfig_t const *config = &setup.configs[slot];
     bool const watch = config->type == GAME_SETUP_SLOT_HUMAN && (GameSetup_SlotPicks(slot) & LOBBY_PICK_OBSERVE);
 
     if (config->team == LOBBY_TEAM_OBSERVER) return 0;
+    if (GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT) {
+        FOR_LOOP(step, GameSetup_TeamCount() - 1) {
+            uint32_t const team = (config->team + 1 + step) % GameSetup_TeamCount();
+            if (GameSetup_OpenSeat(team)) return team;
+        }
+        return config->team;
+    }
     return config->team + 1 < GameSetup_TeamCount() || !watch ? (config->team + 1) % GameSetup_TeamCount()
                                                                : LOBBY_TEAM_OBSERVER;
 }
@@ -1425,11 +1446,14 @@ void GameSetup_SetSlotType(uint32_t slot, uint32_t row) {
 }
 
 /* A slot's new race, team, colour or handicap. The host's screen sets and publishes it; a guest's asks the server
- * (lobby_pick), whose echo redraws the slot, or leaves it as it was when the server refuses the pick. */
+ * (lobby_pick), whose echo redraws the slot, or leaves it as it was when the server refuses the pick. A move to
+ * another force (LOBBY_PICK_SEAT) changes two slots and the player's seat, so the host asks the server too, as the
+ * client it is. */
 static void GameSetup_Pick(uint32_t slot, gameSetupSlotConfig_t const *want) {
+    bool const move = want->team != setup.configs[slot].team && (GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT);
     char command[64];
 
-    if (GameSetup_IsHost()) {
+    if (GameSetup_IsHost() && !move) {
         setup.configs[slot] = *want;
         GameSetup_DrawSlotConfig(slot);
         GameSetup_PublishSlot(slot);
@@ -1475,6 +1499,8 @@ void GameSetup_CycleSlotTeam(uint32_t slot) {
         return;
     }
     want = setup.configs[slot], want.team = GameSetup_NextTeam(slot);
+    if (want.team == setup.configs[slot].team)
+        return; /* no other team to take: one team, or every other force full */
     /* An observer held no colour: back on a team it takes the next free one if another player took its own. */
     if (setup.configs[slot].team == LOBBY_TEAM_OBSERVER && GameSetup_ColorHeld(slot, want.color))
         want.color = GameSetup_NextFreeColor(slot);

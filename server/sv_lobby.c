@@ -230,7 +230,8 @@ void SV_LobbyRemoveClient(uint32_t clientnum) {
     }
 }
 
-static bool SV_LobbyAssignClientToSlot(uint32_t clientnum, uint32_t slotnum) {
+/* Seats a client in a slot as its human player; the caller has freed the client's old slot. */
+bool SV_LobbyAssignClientToSlot(uint32_t clientnum, uint32_t slotnum) {
     client_t *cl;
     lobbySlot_t *slot;
 
