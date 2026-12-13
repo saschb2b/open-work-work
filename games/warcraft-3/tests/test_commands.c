@@ -583,6 +583,7 @@ TEST(commands, dash_cvars_are_not_command_line_cvars) {
     Cvar_ApplyCommandLine(2, argv);
 
     T_STREQ(Cvar_String("scr_showfps", NULL), "1");
+    Cvar_Set("scr_showfps", "0");
 }
 
 TEST(commands, display_modes_require_explicit_flag) {
@@ -622,7 +623,6 @@ TEST(commands, plus_cvars_apply_immediately) {
 
     T_STREQ(Cvar_String("game_port", NULL), "28010");
     T_STREQ(Cvar_String("scr_showfps", NULL), "0");
-    Cvar_Set("scr_showfps", "1");
 }
 
 TEST(commands, obsolete_r_module_is_ignored) {
