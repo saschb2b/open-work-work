@@ -462,7 +462,7 @@ static ability_t abilitylist[] = {
     { "Arng", CAbilityRevenge, AB_PASSIVE },  /* Revenge */
     { "Atol", CAbilityTreeOfLife, AB_PASSIVE },  /* Tree of Life upgrade ability */
     { "Awrp", CAbilityWarp, AB_PASSIVE | AB_INNATE },  /* Waygate ability */
-    { "ANsl", CAbilityResurrection, AB_SPELL, SPELL_TARGET_NONE },  /* Soul Preservation */
+    { "ANsl", CAbilitySoulPreservation, AB_SPELL, SPELL_TARGET_UNIT },  /* Soul Preservation */
     { "ANfd", CAbilityFingerOfDeath, AB_SPELL, SPELL_TARGET_UNIT },  /* Finger of Death */
     { "ANdp", CAbilityDarkPortal, AB_SPELL, SPELL_TARGET_POINT },  /* Dark Portal */
     { "ANrc", CAbilityRainOfChaos, AB_SPELL, SPELL_TARGET_POINT },  /* Rain of Chaos */

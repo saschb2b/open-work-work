@@ -884,6 +884,10 @@ static regenerationAuraInfo_t regen_aura_info_uncached(edict_t *unit, uint32_t b
             result.amount = amount;
             result.alias = ability.alias;
             result.buff = aura_buff_code(buff_id);
+            /* ANre has no BuffID and the stock sheet omits its Aarm base row. The mana aura's Barm
+             * owns the recipient effect in NeutralAbilityFunc.txt, including FountainOfLifeLoop. */
+            if (!result.buff && ability.alias == MAKEFOURCC('A','N','r','e'))
+                result.buff = MAKEFOURCC('B','a','r','m');
         }
     }
     return result;
@@ -960,6 +964,9 @@ static void sync_regen_aura_overlay(edict_t *unit, uint32_t base_code, regenerat
              * each regeneration family own exactly one recipient overlay. */
             effect->owner = unit;
             effect->summon_ability = base_code;
+            /* Regeneration bypasses the status art path, leaving both fountains silent while restoring units. */
+            effect->s.sound = (uint16_t)G_AbilityEffectSoundIndex(effect_code, true);
+            if (effect->s.sound) effect->s.flags |= G_AbilityLoopSoundFlags(effect_code);
             regen_overlays[unit->s.number][family] = effect;
         }
     }

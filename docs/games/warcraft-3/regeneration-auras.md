@@ -109,12 +109,17 @@ while the aura affects the unit, not spawned again on every HP/mana regeneration
 `Aoar`, `Aabr`, and `Aarm` own independent presentation slots, while duplicate sources
 of one family still collapse to the strongest source selected by gameplay.
 
+The recipient effect carries the buff's `Effectsoundlooped` while that resource is below its maximum.
+`ACnr` inherits `Boar` from `Aoar`. Stock `ANre` leaves BuffID blank and names `Aarm` as its base, but
+AbilityData has no separate `Aarm` row. In that case the mana fountain uses the mana aura's `Barm` section
+in NeutralAbilityFunc.txt. Both buffs name `FountainOfLifeLoop`
+([recording](ability-effect-sounds.md#measured-in-1292)). Destroying the overlay stops its sound.
+
 ## Known Gaps
 
 This change still does not add:
 
 - recipient buff icons or general persistent buff handles;
-- restoration looping sound ownership/lifetime;
 - a generic engine-wide non-stacking stat-modifier system;
 - full Warcraft target-classification parity beyond the categories above.
 
