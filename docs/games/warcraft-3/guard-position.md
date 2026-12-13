@@ -59,8 +59,11 @@ the death check, so a killing blow calls too. Both read the live `[Misc]` table,
 changes the radius and 0 turns the call off.
 
 `G_UnitCallForHelp(victim, attacker)`: when a unit of a non-neutral player (human or computer) is hit by an enemy,
-every unit of **the same player** within `CallForHelp` of the victim that is idle gets the attack its own idle scan
-(`ai_stand`) would give it: `A_AUTO_COMBAT_START`, then `order_attack`. A unit that stands under a Stop guard point
+every idle unit within `CallForHelp` of the victim that belongs to **the same player, or to an ally that answers its
+help requests** (`call_for_help_answers`: `ALLIANCE_HELP_REQUEST` from the victim's owner to the ally and
+`ALLIANCE_HELP_RESPONSE` from the ally to the victim's owner, which `SetPlayerAllianceStateBJ`'s allied states and
+the melee alliances set) gets the attack its own idle scan (`ai_stand`) would give it: `A_AUTO_COMBAT_START`, then
+`order_attack`. A unit that stands under a Stop guard point
 therefore fights as a guard detour and walks back afterwards, exactly as after an ordinary acquisition; a unit
 without a Stop point stays where the fight ends, also as after an ordinary acquisition.
 
@@ -70,9 +73,10 @@ Who answers:
   Shift-queued order, a unit already attacking, a Stop guard return in progress and a worker that is gathering,
   returning resources or building all have another move and are never overridden.
 - **Able to attack by itself**: an enabled weapon (`unit_has_attack`, so the `renw` weapon mask and transports
-  count), not `AI_IMMOBILE` (a tower acquires what is in its range by itself), an acquisition range above 0 (a
-  script's `SetUnitAcquireRange(u, 0)` stays passive), and no ability vetoing with `A_NO_ACQUIRE` or
-  `A_NO_RETALIATE` (Shadowmeld, Wander).
+  count), not `AI_IMMOBILE` (a tower acquires what is in its range by itself), not a worker (classified
+  `UNIT_TYPE_PEON`, the Peasant's UnitBalance `type`, or given it by `UnitAddType`), and no ability vetoing with
+  `A_NO_ACQUIRE` or `A_NO_RETALIATE` (Shadowmeld, Wander). The helper's acquisition range does not limit it: a
+  script's `SetUnitAcquireRange(u, 0)` keeps a unit from acquiring by itself, not from answering.
 - **The attacker is a target its idle scan would take**: `filter_sight`, the same filter `G_FindNearestEnemy` uses:
   an enemy of the unit's player, visible to it, not invulnerable, and legal for its weapons
   (`S_AttackCanAutoAcquire`: target flags, the Magic-attack and spell-immunity rule of
@@ -82,10 +86,29 @@ The call is one fan-out per hit and never recursive: a helper is not a victim, s
 unit that was hit only. The scan is one pass over the edicts whose first tests are the owner and the idle move, so
 a hit on a unit in the middle of a battle (everyone already fighting) costs two comparisons per edict.
 
-**Not established:** the data gives only the radius. That allies' units do not answer, that an idle armed worker
-answers like any other idle unit (the engine's idle scan lets workers acquire too), and that the call is not
-limited by the helper's own acquisition range are this engine's reading, not verified retail behavior. Regression
-coverage: `games/warcraft-3/game/tests/t_player_call_for_help.c`.
+**Measured in 1.29.2** (2026-12-13), with the method of [pathing footprint](pathing-footprint.md#measured-in-1292):
+a scripted flat map (five players: the user, a computer player and three empty slots) had a Rifleman of player 2,
+ordered onto a held Footman of player 0 from 480 south, shoot it while each candidate stood idle 400 and 700 from
+the victim on the far side, 800 to 1200 from the Rifleman and beyond its acquisition range; `GetUnitCurrentOrder`,
+position and facing were logged every 0.1 s. Every unit that answered started towards the Rifleman within 0.1 s of
+the first hit; no unit at 700 moved.
+
+| Candidate at 400 | Answered |
+|---|---|
+| Footman of player 0 | yes |
+| Footman of player 0 with `SetUnitAcquireRange(u, 0)` | yes |
+| Idle Peasant of player 0 | no |
+| Peasant of player 0 gathering gold | no, kept `harvest`/`resumeharvesting` |
+| Footman of the computer ally, `bj_ALLIANCE_ALLIED_VISION` both ways (help request and response set) | yes |
+| The same with `bj_ALLIANCE_ALLIED_ADVUNITS` (shared control) from the ally | yes |
+| The same ally set to `bj_ALLIANCE_NEUTRAL_VISION` (passive and vision, no help flags) | no; it set off once the allied state came back while the Rifleman still fired |
+| Footman of an empty-slot ally, `bj_ALLIANCE_ALLIED_VISION` | yes |
+
+The measurement set both help flags or neither; that one without the other calls no ally is the reading of their
+names (`common.j`: the victim's owner requests, the ally responds), not measured. That a worker is a unit
+classified `UNIT_TYPE_PEON`, rather than one with Harvest, is the classification `UnitAddType(u, UNIT_TYPE_PEON)`
+maps use to keep a unit from attacking by itself. Regression coverage:
+`games/warcraft-3/game/tests/t_player_call_for_help.c` and `t_ally_call_for_help.c`.
 
 ## Retail guard-system follow-up
 
