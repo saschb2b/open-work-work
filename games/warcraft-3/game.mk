@@ -525,6 +525,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_after_game.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_arrows.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_badge.c \
+	$(WC3_TEST_DIR)/test_menu_lobby_computer.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_countdown.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_fixed_cpu.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_handicap.c \
