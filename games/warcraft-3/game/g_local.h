@@ -3114,7 +3114,9 @@ typedef enum {
 typedef struct {
     edict_t *unit;
     uint32_t spawn_time; /* the unit's, so a reused edict is never taken for it */
+    uint32_t look; /* level.time of the AI's first look at the unit; 0 once looked */
     botHomingState_t state;
+    bool back; /* walking home at that look: the next order of its own that ends sends it home again */
 } botHoming_t;
 
 /* Per-player AI script/runtime ownership with captains, towns, production and queued commands. */
