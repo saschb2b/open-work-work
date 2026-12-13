@@ -258,25 +258,24 @@ void SV_ReplayFrame(void) {
     if (flush) Replay_Flush(&sv_replay.writer); /* a crash keeps everything up to the last keyframe */
 }
 
-/* Automatically Save Replays (sv_replay_autosave, Options' Gameplay page): a copy of the finished replay named by its
- * date and map, beside LastReplay.owr, which the next game replaces. */
+/* Automatically Save Replays (sv_replay_autosave, Options' Gameplay page): a copy of the finished replay where 1.29.2
+ * keeps one, Replay\Autosaved\Custom for a game on this computer and ...\Multiplayer for a LAN game (one whose server
+ * opened the network port), named Replay_YYYY_MM_DD_HHMM by when it is saved, not when the game began (measured:
+ * games that began a minute earlier were named by the minute they ended). */
 static void SV_ReplayAutosave(void) {
-    time_t const date = (time_t)sv_replay.header.date;
-    cstring_t map = sv_replay.header.map, dot;
-    char stamp[32], buf[16384];
+    time_t const date = time(NULL);
+    char stamp[32], buf[16384], rel[64];
     PATHSTR dir, copy;
     FILE *in, *out;
     size_t n;
     bool ok;
     if (!Cvar_Integer("sv_replay_autosave", 0)) return;
-    for (cstring_t p = sv_replay.header.map; *p; p++)
-        if (*p == '/' || *p == '\\') map = p + 1; /* the map file's name, without its folder */
-    dot = strrchr(map, '.');
-    strftime(stamp, sizeof(stamp), "%Y-%m-%d %H.%M.%S", localtime(&date));
-    FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
-    if (snprintf(copy, sizeof(copy), "%s/%s %.*s%s", dir, stamp, (int)(dot ? dot - map : (ptrdiff_t)strlen(map)), map,
-                 BZ_REPLAY_EXTENSION) >= (int)sizeof(copy)) {
-        fprintf(stderr, "SV_Replay: no autosaved copy: %s is too long a folder\n", dir);
+    strftime(stamp, sizeof(stamp), "Replay_%Y_%m_%d_%H%M", localtime(&date));
+    snprintf(rel, sizeof(rel), "%s/Autosaved/%s", BZ_REPLAY_DIR, NET_IsConfigured(NS_SERVER) ? "Multiplayer" : "Custom");
+    FS_UserPath(rel, dir, sizeof(dir));
+    if (!FS_CreateDirectoryPath(dir) ||
+        snprintf(copy, sizeof(copy), "%s/%s%s", dir, stamp, BZ_REPLAY_EXTENSION) >= (int)sizeof(copy)) {
+        fprintf(stderr, "SV_Replay: no autosaved copy: cannot make %s or a file in it\n", dir);
         return;
     }
     if (!(in = fopen(sv_replay.path, "rb")))

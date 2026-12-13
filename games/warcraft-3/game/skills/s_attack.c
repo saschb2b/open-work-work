@@ -1681,8 +1681,9 @@ static void ai_melee_cooldown(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
-    /* Between two swings the attacker has its autocast turn; it used to get none until the target died. */
-    if (G_TryUnitCombatAutocast(ent)) return;
+    /* Between two swings the attacker has its autocast turn, unless it attacks on an order (G_TryUnitSwingAutocast);
+     * it used to get none until the target died. */
+    if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn(ent); /* follow the target between swings; the next one waits for the turn */
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
@@ -1706,7 +1707,7 @@ static void ai_ranged_cooldown(edict_t *ent) {
         return;
     }
     /* The same autocast turn between two shots as between two swings (ai_melee_cooldown). */
-    if (G_TryUnitCombatAutocast(ent)) return;
+    if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn(ent); /* as ai_melee_cooldown: turn between shots, fire only when facing */
     if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
@@ -1740,7 +1741,12 @@ static void ai_attack_walk(edict_t *ent) {
             return;
         }
         if (!S_UnitCanTranslate(ent)) return;
-        if (ent->goalentity->targtype == TARG_WALL)
+        /* Fix (#629): a gate's field is seeded at the stand cell nearest its centre, which for a gate four cells deep
+         * and a 3x3-cell mover lay inside the room the gate closes (NightElfX01's prison), so every Archer and
+         * Rifleman outside read the gate as unreachable and stood for good; only walls took the path below, which
+         * then walks to the reachable point nearest the target. Every destructable sits on its own blocked
+         * footprint and takes it now; a unit across water still waits on its side. */
+        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity))
             unit_changeangle(ent);
         else
             unit_changeangle_for_radius(ent, ent->collision);

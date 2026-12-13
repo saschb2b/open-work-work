@@ -215,7 +215,14 @@ static void CL_SendDisconnect(void) {
 
 static void CL_CancelCinematicSession(void);
 
+/* The menu's screen after leaving: the disconnect notice, the one the menu returns to after a replay (1.29.2's Single
+ * Player menu, where View Replay is), or the main menu. */
+static cstring_t CL_DisconnectMenu(bool notify, bool replay) {
+    return notify ? "menu_disconnected" : replay ? "menu_replay_ended" : "menu_main";
+}
+
 static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu) {
+    bool const replay = CL_ReplayActive();
     Sys_UpdateLoadingPresentation(false, 1.0f, true);
     CL_CancelCinematicSession();
     Cbuf_ClearDefer();
@@ -240,11 +247,7 @@ static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu
     }
     Cvar_Set("map", "");
     CL_ResumeMenu();
-    if (notify) {
-        CL_MenuCommand("menu_disconnected");
-    } else {
-        CL_MenuCommand("menu_main");
-    }
+    CL_MenuCommand(CL_DisconnectMenu(notify, replay));
 }
 
 void CL_UseLoopback(void) {
@@ -592,6 +595,7 @@ update:
     game->rejoin = rejoin;
     CL_InfoValue(info, "hostname", game->hostname, sizeof(game->hostname));
     CL_InfoValue(info, "mapname", game->mapname, sizeof(game->mapname));
+    CL_InfoValue(info, "host", game->host, sizeof(game->host));
     CL_InfoValue(info, "players", value, sizeof(value));
     game->players = (uint32_t)atoi(value);
     CL_InfoValue(info, "maxplayers", value, sizeof(value));
@@ -1644,6 +1648,13 @@ TEST(client_session, menu_rebuild_defaults_to_main_menu_target) {
             "menu_single_player_campaign");
 }
 
+/* Leaving a replay returns to the menu's screen for it (1.29.2's Single Player menu), a game to the main menu. */
+TEST(client_session, leaving_a_replay_returns_to_the_menus_replay_screen) {
+    T_STREQ(CL_DisconnectMenu(false, true), "menu_replay_ended");
+    T_STREQ(CL_DisconnectMenu(false, false), "menu_main");
+    T_STREQ(CL_DisconnectMenu(true, true), "menu_disconnected");
+}
+
 TEST(client_session, menu_rebuild_clears_world_scope_before_returning_to_menu) {
     clMenuLife_t old_life = cl_menu_life;
     cl_menu_life = CL_MENU_READY;
@@ -2075,6 +2086,26 @@ TEST(client_session, lan_list_shows_running_games_only_as_rejoins) {
     T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].hostname, "Ours");
     T_ASSERT(cl_lan_servers[0].rejoin); T_STREQ(cl_lan_servers[0].game, "00000000000000aa");
     FS_SetHomeDirectory(old_home);
+    cls = old_cls; cl_num_lan_servers = old_count;
+    memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
+}
+
+/* A LAN reply names its host player ("host", issue #730), after whom the game's browser names the game; a reply
+ * without the key, from a host before it, names no one. */
+TEST(client_session, lan_reply_names_its_host_player) {
+    struct client_static old_cls = cls;
+    uint32_t old_count = cl_num_lan_servers;
+    menuLanGame_t *saved = malloc(sizeof(cl_lan_servers));
+    netadr_t a = { .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28120) };
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, cl_lan_servers, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+    cls.state = ca_disconnected;
+    CL_TestLanInfo(&a, "info\n\\hostname\\Twin Rivers\\mapname\\Test.w3m\\host\\hosty");
+    T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].host, "hosty");
+    T_STREQ(cl_lan_servers[0].hostname, "Twin Rivers");
+    CL_TestLanInfo(&a, "info\n\\hostname\\Twin Rivers\\mapname\\Test.w3m");
+    T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].host, "");
     cls = old_cls; cl_num_lan_servers = old_count;
     memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
 }

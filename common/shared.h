@@ -594,6 +594,10 @@ _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER ne
 /* A popup whose pick is a server command: "<prefix><command>" sends "<command> <value>", the value being the picked
  * row's hidden text after a tab (as a list row's) or else its label. Its title shows what the server authored. */
 #define UI_WINDOW_COMMAND_POPUP_PREFIX "command_popup "
+/* A slider whose pick is a server command: "<prefix><command> <position>:<value>..." rests on the nearest of its stops
+ * and sends "<command> <value>" when released. It shows the server's value until the player moves it, then the stop
+ * picked while the window stays open: the server answers a change it accepts by writing the window again. */
+#define UI_WINDOW_COMMAND_SLIDER_PREFIX "command_slider "
 
 typedef struct {
     uint32_t id, class_id, flags;
@@ -1062,6 +1066,11 @@ typedef enum {
 #define UIFLAG_TEXT_RANK_SHIFT 22
 #define UIFLAG_TEXT_RANK_MASK (3u << UIFLAG_TEXT_RANK_SHIFT)
 #define UIFLAG_TEXTURE_OVERLAY (1 << 19) // flag bit; draws a texture after the containing layout artwork
+/* A tooltip's detail: the text between these two bytes shows only while the player has Enhanced Tooltips on
+ * (cl_enhanced_tooltips); a BEGIN with no END runs to the text's end, and one inside a detail nests. The game writes
+ * both forms in one text, the client drops the detail (CL_TooltipText), and a tooltip left empty is not drawn. */
+#define UI_TOOLTIP_DETAIL_BEGIN '\x0e' // text byte, ASCII Shift Out: no authored or localized string uses it
+#define UI_TOOLTIP_DETAIL_END '\x0f' // text byte, ASCII Shift In
 #define UIFLAG_MINIMAP_PREVIEW (1 << 15) // flag bit; frame text names a static map preview; excludes fog, camera and input
 #define UIFLAG_ALERT_RED_PULSE (1 << 14) // flag bit; command-button art pulses red until frame.value absolute milliseconds; used for transient alerts
 /* Generic disabled-control state carried in the high bits of uiFrame_t.flagsvalue.

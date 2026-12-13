@@ -58,6 +58,7 @@ bool SCR_LayoutScrollTextAreaAt(handle_t layout, vec2_t const *point, int wheel_
 float SCR_LayoutTextAreaMaxScroll(uiFrame_t const *frame);
 bool SCR_LayoutKeyEvent(int key, uint32_t mods);
 cstring_t CL_OrderModifierWords(uint32_t mods);
+cstring_t CL_TooltipText(cstring_t text, bool details);
 
 /* Gamepad presentation reuses server-authored command frames and modal hit targets. */
 void SCR_GamepadBeginUIFrame(void);
