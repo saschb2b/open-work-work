@@ -1805,26 +1805,9 @@ uint32_t SetWaterDeforms(jass_t *j) {
     //bool val = jass_checkboolean(j, 1);
     return 0;
 }
+/* The map script owns the DNC asset choice; G_StartScripts gives Lordaeron's to a script that never calls this. */
 uint32_t SetDayNightModels(jass_t *j) {
-    cstring_t terrainDNCFile = jass_checkstring(j, 1);
-    cstring_t unitDNCFile = jass_checkstring(j, 2);
-    int terrain_model = 0, unit_model = 0;
-    char value[16];
-
-    /* The map script owns the DNC asset choice. Register both models through
-     * the ordinary model configstring pool, then publish only their compact
-     * indices. The generic client turns those indices back into model handles
-     * and the WC3 renderer samples their first animated lights. */
-    if (gi.RegisterMedia) {
-        if (terrainDNCFile && *terrainDNCFile) terrain_model = GI_ModelIndex(&gi, terrainDNCFile);
-        if (unitDNCFile && *unitDNCFile) unit_model = GI_ModelIndex(&gi, unitDNCFile);
-    }
-    if (gi.configstring) {
-        snprintf(value, sizeof(value), "%d", terrain_model);
-        gi.configstring(CS_TERRAIN_LIGHT_MODEL, value);
-        snprintf(value, sizeof(value), "%d", unit_model);
-        gi.configstring(CS_ENTITY_LIGHT_MODEL, value);
-    }
+    G_SetDayNightModels(jass_checkstring(j, 1), jass_checkstring(j, 2));
     return 0;
 }
 uint32_t SetSkyModel(jass_t *j) {
