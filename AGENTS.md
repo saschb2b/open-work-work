@@ -51,9 +51,9 @@ the same commands as tools and returns pictures inline.
    errors and warnings in seconds), then `tools/oww.py test <suite> '<pattern>'` (builds that suite's program and
    runs only the matching tests), then `tools/oww.py build lint`. Do not iterate with `BUILD=release`, `WERROR=1`
    or `make clean`: each costs a full rebuild of several minutes per edit.
-5. **Before pushing, once**: the suites for what you touched ([docs/checks.md](docs/checks.md)) and
-   `tools/oww.py build release`, CI's `-O2 -Werror` build in a tree of its own (`build/release/`), which leaves the
-   debug tree as it is. Then push for the required CI checks.
+5. **Before pushing**, run the suites for what you touched ([docs/checks.md](docs/checks.md)). For build rules,
+   platform code, dependencies, packaging or release changes also run `tools/oww.py build release` once
+   (`-O2 -Werror` in `build/release/`). Then push for the required CI checks.
 
 ### Rules that hold everywhere
 

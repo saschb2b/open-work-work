@@ -18,12 +18,13 @@ SHA = "a" * 40
 
 
 class Routing(unittest.TestCase):
-    def scope(self, event, files="", count=1):
+    def scope(self, event, files="", count=1, draft=False):
         # Run the actual filter step under Actions' bash flags with the API response stubbed.
         script = CI.split("      - id: filter\n")[1].split("        run: |\n")[1].split("\n  scripts:")[0]
         result = subprocess.run(
             ["bash", "-eo", "pipefail", "-c", 'gh() { printf "%s\\n" "$FILES"; }\n' + textwrap.dedent(script)],
-            env=dict(os.environ, EVENT=event, CHANGED=str(count), FILES=files, GITHUB_OUTPUT="/dev/stdout"),
+            env=dict(os.environ, EVENT=event, DRAFT=str(draft).lower(), CHANGED=str(count), FILES=files,
+                     GITHUB_OUTPUT="/dev/stdout"),
             capture_output=True, text=True, check=True)
         return dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
 
@@ -51,10 +52,22 @@ class Routing(unittest.TestCase):
             section = CI.split(f"\n  {job}:\n")[1].split("    runs-on:")[0]
             if job == "test":
                 self.assertIn("!cancelled() && (github.event_name == 'push' || needs.changes.outputs.code", section)
-            elif job in ("changes", "scripts", "lint", "docs"):
+            elif job in ("changes", "lint"):
                 self.assertIn("if: github.event_name != 'push'", section)
             else:
                 self.assertIn("if: needs.changes.outputs.full == 'true'", section)
+
+    def test_draft_builds_resume_when_ready(self):
+        self.assertEqual(self.scope("pull_request", "Makefile", draft=True), {"code": "false", "full": "false"})
+        self.assertEqual(self.scope("pull_request", "Makefile", draft=False), {"code": "true", "full": "true"})
+        self.assertIn("github.event.pull_request.draft && 'deferred on draft' || 'build and test (Linux)'", CI)
+
+    def test_lightweight_checks_share_the_lint_runner_only_for_routine_prs(self):
+        lint = CI.split("\n  lint:\n")[1].split("\n  docs:\n")[0]
+        for job in ("scripts", "docs"):
+            action = f"uses: ./.github/actions/check-{job}"
+            self.assertIn(f"{action}\n        if: needs.changes.outputs.full == 'false'", lint)
+            self.assertEqual(CI.count(action), 2)
 
     def test_nightly_failures_do_not_block_ordinary_merges(self):
         def gh(*args):

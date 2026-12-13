@@ -5,6 +5,7 @@ on:
   push:
     branches: [dev]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   schedule:
     - cron: '37 2 * * *'
   workflow_dispatch:
@@ -34,9 +35,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
           PR: ${{ github.event.pull_request.number }}
           CHANGED: ${{ github.event.pull_request.changed_files }}
         run: |
+          if [ "$DRAFT" = true ]; then
+            printf 'code=false\nfull=false\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # The PR files API caps results at 3000. Include both sides of renames.
           if [ "$EVENT" != "pull_request" ] || [ "${CHANGED:-3000}" -ge 3000 ]; then
             printf 'code=true\nfull=true\n' >> "$GITHUB_OUTPUT"
@@ -61,25 +67,18 @@ jobs:
 
   scripts:
     name: scripts (shellcheck, actionlint)
-    if: github.event_name != 'push'
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: shellcheck
-        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
-      - name: actionlint
-        run: |
-          version=1.7.12
-          curl -sSfL -o actionlint.tar.gz \
-            "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
-          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz" | sha256sum -c -
-          tar -xzf actionlint.tar.gz actionlint
-          ./actionlint -color
+      - uses: ./.github/actions/check-scripts
 
   lint:
     name: lint (make lint)
+    needs: changes
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     steps:
@@ -89,33 +88,22 @@ jobs:
       - uses: ./.github/actions/linux-deps
       - name: make lint
         run: make lint
+      # On routine PRs share one runner and checkout. Full CI reports each required check separately.
+      - uses: ./.github/actions/check-scripts
+        if: needs.changes.outputs.full == 'false'
+      - uses: ./.github/actions/check-docs
+        if: needs.changes.outputs.full == 'false'
 
   docs:
     name: docs (mkdocs --strict)
-    if: github.event_name != 'push'
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-docs.txt
-      - run: python -m pip install -r requirements-docs.txt
-      - name: Build the docs site (broken nav or links fail)
-        run: mkdocs build --strict -d site/docs
-      - name: Check product pages against the built wiki
-        run: SITE_DOCS=site/docs python3 tests/test_site.py
-      - name: Check website interactions without sending analytics
-        run: node --test tests/test_site_*.cjs
-      - name: Check browser startup, file import and Pages packaging
-        run: |
-          make test-browser
-          python3 -m unittest discover -s port/web/tests -p 'test_*.py'
-          cc -std=c11 -Wall -Wextra -Werror port/web/tests/test_archive_reads.c -o "$RUNNER_TEMP/archive-reads"
-          "$RUNNER_TEMP/archive-reads"
+      - uses: ./.github/actions/check-docs
 
   browser:
     name: browser (WebAssembly)
@@ -136,16 +124,32 @@ jobs:
           python3 port/web/publish-pages.py build/web/engine site/play
 
   test:
-    name: build and test (Linux)
+    # A skipped draft job must not satisfy the ready PR's required Linux check.
+    name: ${{ github.event.pull_request.draft && 'deferred on draft' || 'build and test (Linux)' }}
     needs: changes
     # The classifier is skipped on dev pushes, which always test the integrated tree.
     if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
+    env:
+      CCACHE: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_COMPILERCHECK: content
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
+      # One shared snapshot per day bounds storage even when dev merges hundreds of PRs.
+      - id: day
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore compiled test objects
+        id: objects
+        uses: actions/cache/restore@v6
+        with:
+          path: build/ccache
+          key: commands-v1-${{ runner.arch }}-${{ steps.day.outputs.date }}
+          restore-keys: commands-v1-${{ runner.arch }}-
       - name: Build
         run: make -j"$(nproc)" WERROR=1 FFMPEG=1 build
       # The AI diagnostics live behind #ifdefs no other build defines; the compiler's front end alone keeps them
@@ -154,6 +158,14 @@ jobs:
         run: make -j"$(nproc)" WERROR=1 FFMPEG=1 WC3_DEBUG_AI=1 WC3_TRACE_AI=1 check-game check-jass
       - name: Test
         run: make WERROR=1 FFMPEG=1 test
+      - name: Report compiler cache hits
+        run: ccache --show-stats
+      - name: Share the default branch cache with future PRs
+        if: github.event_name == 'push' && steps.objects.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/ccache
+          key: ${{ steps.objects.outputs.cache-primary-key }}
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -227,9 +239,9 @@ jobs:
             zip
             unzip
             diffutils
-      # The release's LGPL FFmpeg, not MSYS2's GPL build (dist-scripts/ffmpeg/build.sh).
-      - name: LGPL FFmpeg
-        run: bash dist-scripts/ffmpeg/build.sh
+      - uses: ./.github/actions/ffmpeg
+        with:
+          shell: msys2 {0}
       - name: Build (BUILD=release, MinGW warns where Linux GCC doesn't)
         run: PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
       - name: Package the installer and the zip, as a release does
@@ -273,9 +285,7 @@ jobs:
           key: macos-deps-arm64-${{ hashFiles('dist-scripts/macos/deps.sh') }}
       - name: Pinned shared SDL2
         run: bash dist-scripts/macos/deps.sh
-      # Use the release's LGPL FFmpeg.
-      - name: LGPL FFmpeg
-        run: bash dist-scripts/ffmpeg/build.sh
+      - uses: ./.github/actions/ffmpeg
       - name: Build (BUILD=release, Apple Clang warns where GCC doesn't)
         run: >-
           MACOS_DEPS="$PWD/build/macos-deps" PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig"

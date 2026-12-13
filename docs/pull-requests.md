@@ -114,7 +114,8 @@ the first and settle the second once per pull request.
   auto-merge with a merge commit, and GitHub merges once the checks of the head commit pass. The repository ruleset
   "dev: CI must pass" requires seven checks (changes, scripts, lint, docs, Linux build and test, Linux and Windows
   release builds). [Conditional jobs](checks.md#ci-is-the-gate) report skipped when unnecessary, which satisfies
-  the rule. macOS and WebAssembly run on platform PRs and are mandatory for release.
+  the rule. Routine PRs run script and documentation checks inside lint. Drafts get the build checks when
+  marked ready. macOS and WebAssembly run on platform PRs and are mandatory for release.
   "Require branches to be up to date" is off. So
   auto-merge waits for the last push's checks, however late they come, and nobody has to stay to press merge. A
   later push keeps it armed and starts the wait again. An open pull request that is not a draft counts as finished:

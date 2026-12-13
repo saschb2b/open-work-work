@@ -92,6 +92,23 @@ State that outlived a test and broke another, and where it is reset now:
 | Maps saved into the editor's home folder (test-play's `Maps\Test\TFT.w3x`), listed once a test mounted that folder with `FS_AddUserMapsDirectory` | File > Open listed two maps for `tft.w3x` in `editor.saves_an_unchanged_map_byte_for_byte` (issue #454) | `TE_Fresh` in `test_editor.c`, before each test of `test_commands`: an empty `editor-home` |
 | `ed_recent.c`'s `seta ed_recent_N` lines, queued by a test that calls `ex.Init` and `Ed_SaveAs` without the host's loop | they ran in the next test's first frame, over the recent maps `editor.recent_maps_*` had cleared | `TE_Fresh`: `Cbuf_Clear` |
 
+## Commands and editor tests
+
+`python3 tools/oww.py test commands` runs four processes inside one runner. Each writes a separate
+`test-commands-N.xml`. Pass a pattern for a single focused run. Setting `TEST_ORDER` or `TEST_SHARD` explicitly
+keeps the single-process diagnostic path. Use `TEST_ORDER=source` to run the entire suite sequentially.
+`TEST_SLOW_MS=100` reports individual cases taking at least 100 ms in the full log.
+
+`games/warcraft-3/commands.mk` compiles the suite into separate objects with header dependencies. The linker
+reads the ordered object list from `link.rsp` so removing a wildcard source also relinks. A missing dependency
+file rebuilds its object. The recipe uses `ccache` when installed. Set `CCACHE=` to measure without it.
+
+Only test copies of the editor and launcher frame loops and their input and skin code use
+`tests/test_ui_clock.h`. A frame delay advances the clock by the requested milliseconds. The renderer,
+events, frame limits and elapsed-time logic still run. Worker threads use real timers. Keep scratch paths
+process-local and restore mounted archives and settings that affect later tests. Running the suite in reverse
+exposed a mounted installer archive, a cursor override and a theme change that leaked into later cases.
+
 ## Tests on real UDP sockets
 
 Several copies of one test program run at once: worktrees, CI shards, `make -j`, agents. A test that binds a fixed
