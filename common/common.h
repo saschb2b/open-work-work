@@ -219,7 +219,8 @@ bool FS_ScriptCopySave(cstring_t source, cstring_t target);
 bool FS_ScriptRenameDirectory(cstring_t source, cstring_t target);
 bool FS_ScriptRemoveDirectory(cstring_t name);
 uint32_t FS_ListSaves(string_t out, uint32_t out_size);
-uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size); /* NUL-delimited, newest first */
+/* NUL-delimited: the folder's folders by name, each with a trailing '/', then its files newest first */
+uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size);
 bool FS_DeleteSave(cstring_t rel);
 bool FS_DeleteMultiplayerSave(cstring_t rel);
 void FS_Shutdown(void);

@@ -51,7 +51,6 @@ static void UI_MenuOnlineSort_f(void);
 static void UI_MenuOnlineSlots_f(void);
 static void UI_MenuOnlineMaps_f(void);
 static void M_ShowViewReplay(void);
-static void UI_MenuReplaySelect_f(void);
 static void UI_MenuLanLoadSelect_f(void);
 static void M_ShowLanLoad(void);
 
@@ -246,8 +245,6 @@ static const menucommand_t menu_commands[] = {
     { "menu_online_refresh", OnlineBrowser_RefreshNow },
     { "menu_online_join", OnlineBrowser_Join },
     { "menu_view_replay", M_ShowViewReplay },
-    { "menu_replay_select", UI_MenuReplaySelect_f },
-    { "menu_replay_watch", ViewReplay_Watch },
 };
 
 /* Some classic/pre-widescreen skin tables expose only one of the paired
@@ -534,6 +531,7 @@ void UI_RegisterMenuCommands(void) {
     if (ui_menu_commands_registered) return;
     FOR_LOOP(i, sizeof(menu_commands) / sizeof(menu_commands[0]))
         mi.Cmd_AddCommand(menu_commands[i].name, menu_commands[i].func);
+    ViewReplay_RegisterCommands();
     ui_menu_commands_registered = true;
 }
 
@@ -834,7 +832,7 @@ static bool UI_MenuNumbers(uint32_t *nums, int count) {
     return false;
 }
 
-static void UI_MenuIndex(void (*func)(uint32_t)) {
+void UI_MenuIndex(void (*func)(uint32_t)) {
     uint32_t num;
     if (UI_MenuNumbers(&num, 1)) func(num);
 }
@@ -879,7 +877,6 @@ static void UI_MenuOnlineSelect_f(void) { UI_MenuIndex(OnlineBrowser_Select); }
 static void UI_MenuOnlineSort_f(void) { UI_MenuIndex(OnlineBrowser_Sort); }
 static void UI_MenuOnlineSlots_f(void) { UI_MenuIndex(OnlineBrowser_SetSlots); }
 static void UI_MenuOnlineMaps_f(void) { UI_MenuIndex(OnlineBrowser_SetMaps); }
-static void UI_MenuReplaySelect_f(void) { UI_MenuIndex(ViewReplay_Select); }
 static void UI_MenuLanLoadSelect_f(void) { UI_MenuIndex(LanLoad_Select); }
 static void UI_MenuSlotTeam_f(void) { UI_MenuIndex(GameSetup_CycleSlotTeam); }
 static void UI_MenuSlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }

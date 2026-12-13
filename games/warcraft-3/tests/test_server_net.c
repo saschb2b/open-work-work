@@ -808,7 +808,7 @@ static unsigned short use_free_game_port(void) {
 
 /* Opens both UDP sockets, the server's on a free port; returns that port, or 0 when the server socket did not open.
  * Another process can take the free port before the server binds it, so that is tried again with another one. */
-static unsigned short bind_server_socket(void) {
+unsigned short bind_server_socket(void) { /* also test_server_replay_autosave.c's LAN game */
     FOR_LOOP(attempt, 8) {
         unsigned short const port = use_free_game_port();
         if (!port) continue;
