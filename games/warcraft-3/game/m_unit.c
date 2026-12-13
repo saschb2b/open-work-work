@@ -1657,6 +1657,22 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     return ABILITY_ORDER_ACCEPTED;
 }
 
+/* A unit- or point-target spell ordered with no target ("slow", "heal", "dispel"). 1.29.2 casts nothing and spends
+ * nothing, but takes the order when the spell could be cast now (researched, off cooldown, paid for) and the unit
+ * stops: a walking Sorceress given "slow" stood and GetUnitCurrentOrder read 0. A unit already on that order keeps
+ * it, as a Priest healing by autocast given "heal" did (raise-dead.md#script-orders). The engine refused every such
+ * order before issue #711, as it still refuses one the spell could not cast. */
+static bool unit_targetless_spell_order(edict_t *self, uint32_t code, cstring_t order) {
+    if (!G_UnitAbilityResearchAvailable(self, code) || !S_SpellCanActivate(self, code, S_SpellLevel(self, code), false))
+        return false;
+    if (G_GetCurrentOrderId(self) == G_OrderId(order)) return true;
+    G_ClearUnitOrderQueue(self);
+    order_stop(self);
+    G_ClearActiveUnitOrder(self);
+    G_EndCurrentOrder(self);
+    return true;
+}
+
 bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
 //    printf("%.4s %s\n", &self->class_id, order);
     if (!self || !order) {
@@ -1734,6 +1750,8 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
                     spell_code ? (cstring_t)&spell_code : "----",
                     self->mana.value, self->mana.max_value);
         }
+        if (spell_code && S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
+            return unit_targetless_spell_order(self, spell_code, order);
         if (spell_code) {
             bool const accepted = S_CastNoTargetSpell(self, spell_code);
             if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))

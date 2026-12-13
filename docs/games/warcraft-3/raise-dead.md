@@ -61,7 +61,7 @@ order given once at 1 s with a Footman corpse at 150 to 300 and the caster's man
 | `raisedeadon` | `IssueImmediateOrder` | true | autocast on; the corpse is raised by it |
 | `animatedead` (Death Knight) | `IssueImmediateOrder` | true | cast |
 | `replenishlife`, `replenishmana` (Obsidian Statue) | `IssueImmediateOrder` | true | cast as a channel |
-| `heal`, `innerfire`, `autodispel` | `IssueImmediateOrder` (no target) | false | nothing |
+| `heal`, `innerfire`, `autodispel` | `IssueImmediateOrder` (no target) | false | nothing (see below) |
 | `slow` | `IssueImmediateOrder` (no target) | true | nothing: no event, order stays 0 |
 | `replenishlife` | `IssueTargetOrder` | false | nothing |
 
@@ -83,8 +83,27 @@ does. Test: `games/warcraft-3/game/tests/t_rod_script_use.c`.
 Their autocast on and off orders are not refused: `raisedeadon` from a script returned true in 1.29.2 and turned
 the autocast on, and does so here ([script orders](autocast.md#script-orders)); it was refused before issue #709.
 
-Still different: `slow` without a target returns false
-([#711](https://github.com/saschb2b/open-work-work/issues/711)).
+### A target spell ordered without a target
+
+`slow` is not special. Probes `aq.j`, `ims5.j` and `ims6.j` (run through `tools/oww.py retail`) gave every
+unit-target or point-target spell `IssueImmediateOrder` with no target:
+
+| Case | Returned | Then |
+|---|---|---|
+| The spell can be cast now: `slow`, `polymorph`, `invisibility`, `heal`, `innerfire`, `dispel`, `curse`, `faeriefire`, `bloodlust`, `lightningshield`, `purge`, `cripple`, `unholyfrenzy` | true | nothing cast, no mana spent; the unit stops (a walking Sorceress stood, `GetUnitCurrentOrder` 0) |
+| The unit already carries out that order (a Priest healing by autocast given `heal`) | true | its order goes on |
+| Before the spell's research (`innerfire`, `polymorph`, `invisibility`, `bloodlust`, `lightningshield`, the Dryad's `autodispel`) | false | nothing |
+| On cooldown (a Priest 0.4 s after her autocast Heal) | false | nothing |
+| At 0 mana (`slow`) | false | nothing |
+
+So the false of `heal`, `innerfire` and `autodispel` in the first probe came from Heal's cooldown after an autocast
+and from research not done. Whether an order event fires was not measured.
+
+`unit_issueimmediateorder` (`m_unit.c`) hands a spell whose target type is not `SPELL_TARGET_NONE` to
+`unit_targetless_spell_order`: `G_UnitAbilityResearchAvailable` and `S_SpellCanActivate` (alive, not stunned or
+silenced, off cooldown, paid for) decide the answer, and a taken order clears the queue and stops the unit as `stop`
+does, without its event, unless the unit's current order is that one. Before issue #711 every such order returned
+false. Test: `games/warcraft-3/game/tests/t_targetless_spell_order.c`.
 
 ## The engine
 
