@@ -3651,6 +3651,7 @@ uint32_t G_FowWorldToCellY(float y);
 float G_GetTimeOfDay(void);
 void G_SetTimeOfDay(float value);
 void G_SuspendTimeOfDay(bool suspended);
+void G_SetDayNightModels(cstring_t terrain, cstring_t unit);
 void G_SetFalseTimeOfDay(int32_t hour, int32_t minute, float duration);
 bool G_IsFalseTimeOfDay(void);
 void G_UpdateTimeOfDay(void);

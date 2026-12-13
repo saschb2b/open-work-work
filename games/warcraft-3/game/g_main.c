@@ -60,6 +60,9 @@ static void InitConstants(void);
 static void G_ApplyMapGameDataSet(mapInfo_t const *mapinfo);
 
 #define WC3_CHEAT_STARTING_RESOURCE_BONUS 5000 /* gold/lumber units added once when map gameplay becomes controllable */
+/* The day/night models 1.29.2 lights a map with when its script never calls SetDayNightModels (#1041). */
+#define DNC_DEFAULT_TERRAIN "Environment\\DNC\\DNCLordaeron\\DNCLordaeronTerrain\\DNCLordaeronTerrain.mdl"
+#define DNC_DEFAULT_UNIT "Environment\\DNC\\DNCLordaeron\\DNCLordaeronUnit\\DNCLordaeronUnit.mdl"
 /* Pending scripted save and dependent map change are transient and deliberately
  * excluded from the full-game snapshot. A restored zone must not execute its
  * old outgoing ChangeLevel a second time. */
@@ -698,6 +701,25 @@ void G_SetTimeOfDay(float value) {
 
 void G_SuspendTimeOfDay(bool suspended) {
     level.timeofday.suspended = suspended;
+}
+
+/* The day/night models that light the terrain and the units (SetDayNightModels). Both go through the ordinary model
+ * configstring pool; only their compact indices are published, and the client turns them back into model handles
+ * whose first animated lights the WC3 renderer samples. An empty path publishes no light. */
+void G_SetDayNightModels(cstring_t terrain, cstring_t unit) {
+    int terrain_model = 0, unit_model = 0;
+    char value[16];
+
+    if (gi.RegisterMedia) {
+        if (terrain && *terrain) terrain_model = GI_ModelIndex(&gi, terrain);
+        if (unit && *unit) unit_model = GI_ModelIndex(&gi, unit);
+    }
+    if (gi.configstring) {
+        snprintf(value, sizeof(value), "%d", terrain_model);
+        gi.configstring(CS_TERRAIN_LIGHT_MODEL, value);
+        snprintf(value, sizeof(value), "%d", unit_model);
+        gi.configstring(CS_ENTITY_LIGHT_MODEL, value);
+    }
 }
 
 static void G_SetFalseTimeOfDayValue(float value) {
@@ -1802,6 +1824,10 @@ static void G_StartScripts(void) {
      */
     G_SetDestructableScriptBinding(true);
 
+    /* 1.29.2 lights a map whose script never calls SetDayNightModels with Lordaeron's models, whatever its tileset
+     * (#1041, tools/parity/probes/default-dnc-tint.j on Felwood terrain); we published none, so DotA stayed unlit.
+     * World Editor's main() calls it first, so a script's own call replaces these. */
+    G_SetDayNightModels(DNC_DEFAULT_TERRAIN, DNC_DEFAULT_UNIT);
     g_running_main = true; /* main() is a coroutine: it runs in jass_runevents, not in jass_callbyname */
     jass_callbyname(level.vm, "main", true);
     level.scriptsStarted = true;
