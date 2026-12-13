@@ -1652,7 +1652,6 @@ typedef struct {
 
 #define WC3_UNIT_COLOR_OVERRIDE_FLAG 0x80000000u // bit; distinguishes explicit PLAYER_COLOR_RED from the zero/default owner-color state
 #define WC3_UNIT_COLOR_VALUE_MASK 0x0000001fu // five-bit playercolor payload; effect_flags reserves zero for "no published override"
-#define WC3_PLAYER_COLOR_LIGHT_GRAY 8 // playercolor index; canonical Neutral Passive presentation color
 
 /* Serializable unit progression snapshot used by campaign StoreUnit/RestoreUnit. */
 typedef struct {
@@ -3686,6 +3685,7 @@ void G_BindEntityData(edict_t *);
 void G_BindEntityRuntime(edict_t *);
 void G_FillMapPlacedUnitMana(edict_t *);
 void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield);
+void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernum);
 void G_RunMapConfig(void);
 uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum);
 #ifdef BZ_TESTS

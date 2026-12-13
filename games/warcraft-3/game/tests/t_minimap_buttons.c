@@ -120,7 +120,7 @@ TEST(wc3_minimap_buttons, console_write_authors_five_buttons_with_race_skin_art)
     mm_setup();
     client->connected = true;
     client->ps.race = kPlayerRaceOrc;
-    client->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] = WC3_MINIMAP_ALLY_COLOR_PLAYERS;
+    client->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] = WC3_MINIMAP_ALLY_COLOR_MINIMAP; /* a game's start state */
     mm_write_console(ent);
     mm_assert_rects();
 
@@ -139,7 +139,7 @@ TEST(wc3_minimap_buttons, console_write_authors_five_buttons_with_race_skin_art)
     T_ASSERT(mm_art(mm.buttons[4].pushed, "formation-on-down.blp"));
     T_ASSERT(mm_art(mm.buttons[4].disabled, "formation-on-disabled.blp"));
     T_STREQ(mm.buttons[4].onclick, "formation"); /* formation movement is on by default (t_formation.c) */
-    /* Player colours (mode 0) is the Inactive art, as the retail capture shows by default. */
+    /* Minimap ally colours (mode 1), the start state, is the Inactive art, as 1.29.2 shows it (#824). */
     T_ASSERT(mm_art(mm.buttons[2].normal, "minimap-ally-inactive.blp"));
     T_ASSERT(mm_art(mm.buttons[2].pushed, "minimap-ally-inactive-down.blp"));
     T_STREQ(mm.buttons[2].onclick, "allycolors");
@@ -152,7 +152,7 @@ TEST(wc3_minimap_buttons, console_write_authors_five_buttons_with_race_skin_art)
 TEST(wc3_minimap_buttons, ally_colors_command_cycles_filter_and_rewrites_button_art) {
     edict_t *ent = &g_edicts[0];
     gameClient_t *client = ent->client;
-    cstring_t const art[] = { "minimap-ally-active.blp", "minimap-ally-off.blp", "minimap-ally-inactive.blp" };
+    cstring_t const art[] = { "minimap-ally-inactive.blp", "minimap-ally-active.blp", "minimap-ally-off.blp" };
     uint32_t const mode[] = { WC3_MINIMAP_ALLY_COLOR_MINIMAP, WC3_MINIMAP_ALLY_COLOR_WORLD,
                               WC3_MINIMAP_ALLY_COLOR_PLAYERS };
     mm_setup();
@@ -189,7 +189,7 @@ TEST(wc3_minimap_buttons, script_filter_change_rewrites_button_art_on_next_frame
     globals.RunFrame();
     T_EQ(mm.console_layouts, 1);
     mm_assert_rects();
-    T_ASSERT(mm_art(mm.buttons[2].normal, "minimap-ally-off.blp"));
+    T_ASSERT(mm_art(mm.buttons[2].normal, "minimap-ally-active.blp")); /* state 2: the handshake under a magnifier */
     mm_teardown();
 }
 

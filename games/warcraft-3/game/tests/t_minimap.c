@@ -63,11 +63,11 @@ TEST(wc3_minimap, ordinary_color_policy_keeps_self_white) {
 
     p.owner = PLAYER_NEUTRAL_AGGRESSIVE;
     p.hostile = false;
-    T_EQ(wc3_minimap_ordinary_color_kind(&p), WC3_MINIMAP_COLOR_NEUTRAL_BLACK);
+    T_EQ(wc3_minimap_ordinary_color_kind(&p), WC3_MINIMAP_COLOR_NEUTRAL);
 
     p.owner = PLAYER_NEUTRAL_PASSIVE;
     p.hostile = true;
-    T_EQ(wc3_minimap_ordinary_color_kind(&p), WC3_MINIMAP_COLOR_NEUTRAL_BLACK);
+    T_EQ(wc3_minimap_ordinary_color_kind(&p), WC3_MINIMAP_COLOR_NEUTRAL);
 }
 
 TEST(wc3_minimap, passive_ally_customization_keeps_minimap_ally_color) {
@@ -104,7 +104,7 @@ TEST(wc3_minimap, passive_ally_customization_keeps_minimap_ally_color) {
     params.owner = PLAYER_NEUTRAL_PASSIVE;
     globals.CustomizeEntity(0, &ally, &state);
     params.hostile = (state.flags & EF_HOSTILE) != 0;
-    T_EQ(wc3_minimap_ordinary_color_kind(&params), WC3_MINIMAP_COLOR_NEUTRAL_BLACK);
+    T_EQ(wc3_minimap_ordinary_color_kind(&params), WC3_MINIMAP_COLOR_NEUTRAL);
 
     ally.s.player = 0;
     state.flags = 0;
