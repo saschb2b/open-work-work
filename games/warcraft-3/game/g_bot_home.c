@@ -18,7 +18,7 @@ static botCaptain_t const *G_BotHomeCaptain(edict_t const *unit) {
 /* The walk: a script's "move" on a widget that is no unit is refused (unit_issuetargetorder_now), so the AI's own order
  * publishes its event and walks as the captains' other moves do. */
 static void G_BotWalkHome(edict_t *unit, botCaptain_t const *captain) {
-    edict_t *home = Waypoint_addShared(&captain->home);
+    edict_t *home = Waypoint_addShared(&captain->home_widget);
     G_PublishIssuedTargetOrder(unit, G_OrderId("move"), home, unit->s.player, "move");
     order_move(unit, home);
 }
@@ -120,7 +120,7 @@ void G_BotRemoveHome(edict_t *unit) {
     botCaptain_t const *captain = unit ? G_BotHomeCaptain(unit) : NULL;
     if (!captain) return;
     if (unit->currentmove && unit->currentmove->proc == CAbilityMove && unit->goalentity &&
-        Vector2_distance(&unit->goalentity->s.origin2, &captain->home) <= 1.0f)
+        Vector2_distance(&unit->goalentity->s.origin2, &captain->home_widget) <= 1.0f)
         unit_issueimmediateorder(unit, "stop");
     G_BotDropHome(unit);
 }

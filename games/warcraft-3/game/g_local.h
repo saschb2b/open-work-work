@@ -3042,6 +3042,7 @@ typedef struct {
     ARRAY(edict_t *, units);
     ARRAY(botCaptainRoute_t, routes);
     vec2_t home, goal;
+    vec2_t home_widget; /* walk target placed when the captain gets its home, independent of the gathering point */
     vec2_t position; /* TeleportCaptain logical control position, not world unit coordinates */
     bool position_valid;
     bool home_valid; /* home is the town's (G_BotStart) or a script's SetCaptainHome, not the unset (0, 0) */
