@@ -39,9 +39,30 @@ The renderer spaces glyphs by their ink box too ([text glyph spacing](../../text
 [issue #953](https://github.com/saschb2b/open-work-work/issues/953) it spaced them by their advance, so every
 `NNNNN / NNNNN` was as wide as every other (87 pixels) and every `NNNNNN / NNNNNN` 103: it showed all five-digit pairs,
 `20000 / 20000` too, and dropped all six-digit ones, `111111 / 111111` too. Now `111111 / 111111` shows and the
-other six-digit texts drop, as in 1.29.2, but the label's font is about 10 % smaller than 1.29.2's (`19999 / 19999` 80
-pixels at 1024x768, `20000 / 20000` 91), so it still shows `20000 / 20000`, `50000 / 50000`, `88888 / 88888` and
-`99999 / 99999` ([#1035](https://github.com/saschb2b/open-work-work/issues/1035)).
+other six-digit texts drop, as in 1.29.2.
+
+## The text's size
+
+The portrait texts are 0.011 of the UI height (`HUD_PORTRAIT_FONT_SIZE` in `games/warcraft-3/game/hud/hud_local.h`),
+larger than the 0.010 of the rest of the HUD. That is 14 pixels to the em at 1024x768. No FDF names this text in
+1.29.2. The size comes from its frames: each glyph's step, from one glyph's left ink edge to the next, at 1024x768:
+
+| Pair | 1.29.2 | 0.010 (before) | 0.011 (now) |
+| --- | --- | --- | --- |
+| `00`, `65`, `99` | 9 | 8 | 9 |
+| `33`, `35`, `36` | 8 | 8 | 8 |
+| `53`, `55` | 7 | 8 | 9 |
+
+Digits are 10 pixels tall in 1.29.2 and 9 to 10 here. At 0.010, `20000 / 20000` was 91 pixels, so `20000 / 20000`, `50000 / 50000`,
+`88888 / 88888` and `99999 / 99999` showed where 1.29.2 drops them
+([#1035](https://github.com/saschb2b/open-work-work/issues/1035)). Now they drop. `10000 / 10000` is 90 pixels
+(1.29.2 92), `19999 / 19999` 89 and `33333 / 33333` 91 (1.29.2 93).
+
+One glyph still differs: 1.29.2 steps `5` by 7 pixels, its ink 5 pixels wide, though its glyf box rounds out to 9.
+So `65535 / 65535` and `65536 / 65536`, which 1.29.2 draws 93 pixels wide, are too wide for the bar here and drop
+([#1083](https://github.com/saschb2b/open-work-work/issues/1083)). Sizes are whole thousandths of the UI height. Every other
+pair steps as 1.29.2's at 0.011, so the `5` is most likely 1.29.2's hinting at 14 pixels, not a size between 0.010
+and 0.011.
 
 ## How it was measured
 
