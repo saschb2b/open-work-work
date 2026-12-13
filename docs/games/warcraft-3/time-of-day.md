@@ -133,8 +133,9 @@ Open Work Work now follows that ownership contract:
    resources and late calls use the existing reliable configstring resynchronization path.
 2. The native publishes the resulting model indices through `CS_TERRAIN_LIGHT_MODEL` and `CS_ENTITY_LIGHT_MODEL`; these small
    configstrings contain decimal model indices, not duplicated paths.
-3. The generic client resolves those indices to loaded model handles and copies `UI_PLAYERSTAT_ENV_PHASE` onto `viewDef_t` without a
-   Warcraft include. `R_SetupEnvironmentLighting` samples sequence 0 of each DNC model and writes evaluated `ENVIRONLIGHT` samples.
+3. The generic client resolves those indices to loaded model handles and copies `UI_PLAYERSTAT_LIGHT_PHASE` onto `viewDef_t` without a
+   Warcraft include. The game writes the clock's phase there, or noon behind a dialog's dim
+   ([JASS dialogs](jass-dialogs.md)); the HUD clock keeps reading `UI_PLAYERSTAT_ENV_PHASE`. `R_SetupEnvironmentLighting` samples sequence 0 of each DNC model and writes evaluated `ENVIRONLIGHT` samples.
 4. Terrain consumes `viewDef.terrainLight` through `R_SetDefaultLighting`. Non-portrait MDX entities prepend `viewDef.entityLight`
    before any model-local lights.
 5. Missing/unloaded DNC models or DNC models without a light leave `valid == 0`, so the previous fixed terrain/unit lighting remains.

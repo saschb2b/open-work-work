@@ -227,15 +227,17 @@ The Gameplay page (`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the m
 - **Read-only rows.** Custom Keyboard Shortcuts and Difficulty are copied below Automatically Save Replays into their
   own places, because a window resolves an anchor only to a frame written before it and the copy is written after the
   original. The copies become `hud.options.CustomKeysValue` and `hud.options.DifficultyLabel`, so HUD Layout and Player
-  Colors hang below Difficulty. In 1.29.2, Rise of the Naga started from Campaign on Hard shows Hard. Loading
-  Human02 directly hides the row ([#1014](https://github.com/saschb2b/open-work-work/issues/1014)), as does a melee
+  Colors hang below Difficulty. In 1.29.2 at 800×600 (measured 2026-12-13), Sentinels, Rise of the Naga started
+  from Campaign on Hard shows `Difficulty: Hard` below Custom Keyboard Shortcuts. Loading Human02 with `-loadfile`
+  hides the row ([#1014](https://github.com/saschb2b/open-work-work/issues/1014)), as does a melee
   game ([#706](https://github.com/saschb2b/open-work-work/issues/706)). The Campaign screen sets `wc3_campaign_launch`
   only around its synchronous `map` command. `G_InitMapDifficulty` records the session in `level.setup.campaign_session`.
   A restart, scripted level change or saved game carries it with the difficulty. `UI_ShowGameMenuDifficulty` reads
   that flag when writing the dialog and shows the current difficulty (GlobalStrings `EASY`, `NORMAL`, `HARD`, `INSANE`)
   or moves HUD Layout into its place. Custom campaigns still show the row, and directly loaded stock missions still
   use the campaign preference for scripts. Both behaviours remain unmeasured.
-  Custom Keyboard Shortcuts reads `On` or `Off` (GlobalStrings `ON`, `OFF`), set for
+  Under Wine a campaign mission waits on its loading screen for a key other than Escape (Return), and Escape
+  then skips the intro, in a `--fullscreen` run (`tools/oww.py retail`). Custom Keyboard Shortcuts reads `On` or `Off` (GlobalStrings `ON`, `OFF`), set for
   each player as the dialog is written (`UI_ShowGameMenuCustomKeys`): the option as their map loaded, `Off` for a
   player at another machine, whose card keeps the data ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)).
   The option takes effect at the next map, so a game cannot change it, as in 1.29.2.

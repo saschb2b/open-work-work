@@ -80,6 +80,7 @@ void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *o, gameClient_t const *cli
  * popup row takes its place where it is hidden, since a window resolves no anchor on a hidden frame. */
 void UI_ShowGameMenuDifficulty(EscMenuOptionsPanel_t *o) {
     static cstring_t const names[] = { "EASY", "NORMAL", "HARD", "INSANE" }; /* GlobalStrings, by gamedifficulty */
+    /* Retail shows the row after Campaign and hides it on a direct load of a campaign map (#1014). */
     bool const shown = level.setup.campaign_session;
     frameDef_t *row = o->GameplayPanel ? UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow0Label") : NULL;
     if (!o->DifficultyLabel || !o->DifficultyValue || !o->CustomKeysLabel) return;
