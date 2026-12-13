@@ -31,7 +31,7 @@ LINE = re.compile(r'PROBE t=\s*([-\d.]+) (\S+) (\S) (.*)')
 NEAR = 300.0  # world units; "near the goal": a 12-Footman block's members all stand within this of their point
 
 
-def splice(script: str, probe: str, name: str) -> str:
+def splice(script: str, probe: str, name: str | None = None) -> str:
     """The map's war3map.j with the probe in: its globals, its functions before main, main without the melee
     triggers and ending in Route_Start(name)."""
     block = re.search(r'^// globals\n(.*?)^// endglobals', probe, re.S | re.M)
@@ -42,7 +42,8 @@ def splice(script: str, probe: str, name: str) -> str:
     head, main = script.split("\nfunction main takes", 1)
     body, rest = main.split("\nendfunction", 1)
     body = re.sub(r'\n\s*call (InitCustomTriggers|RunInitializationTriggers)\(\s*\)', "", body)
-    return head + "\n" + probe + "\nfunction main takes" + body + f'\n    call Route_Start("{name}")' + \
+    start = 'Probe_Start()' if name is None else f'Route_Start("{name}")'
+    return head + "\n" + probe + "\nfunction main takes" + body + f'\n    call {start}' + \
         "\nendfunction" + rest
 
 
