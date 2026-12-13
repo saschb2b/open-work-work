@@ -4241,16 +4241,17 @@ TEST(wc3_combat, blight_growth_uses_authored_expansion_and_availability) {
     T_FEQ(G_GetBlightGrowth(unit)->radius, 0.0f, 0.001f);
     T_ASSERT(!G_IsPointBlighted(&first_ring));
 
-    level.time = 200; G_RunEntities();
+    /* The first step is due at once (#768) and an update takes every step it owes (#933). */
+    level.time = 0; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(unit)->radius, 73.0f, 0.001f);
     T_ASSERT(G_IsPointBlighted(&first_ring)); T_ASSERT(!G_IsPointBlighted(&second_ring));
 
-    level.time = 400; G_RunEntities();
+    level.time = 200; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(unit)->radius, 146.0f, 0.001f);
     T_ASSERT(G_IsPointBlighted(&second_ring));
 
     G_SetPlayerAbilityAvailable(&game.clients[0], code, false);
-    level.time = 600; G_RunEntities();
+    level.time = 400; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(unit)->radius, 146.0f, 0.001f);
     G_SetPlayerAbilityAvailable(&game.clients[0], code, true);
     G_RunEntities();
@@ -4284,7 +4285,7 @@ TEST(wc3_combat, blight_growth_reads_roc_data_columns) {
     unit = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.0f, 0.0f);
     unit->s.player = 0; unit->unit_state->overrides.added[0] = code; ARRAY_COUNT(unit->unit_state->overrides.added) = 1;
     T_ASSERT(S_UnitAbilityEvent(unit, A_UNIT_INIT));
-    level.time = 200; S_RunAbilityUpdates(unit);
+    level.time = 0; S_RunAbilityUpdates(unit); /* the first step is due at once */
     T_FEQ(G_GetBlightGrowth(unit)->radius, 73.0f, 0.001f);
     T_ASSERT(G_IsPointBlighted(&first_ring));
 
