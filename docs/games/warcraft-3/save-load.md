@@ -69,6 +69,14 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 198 (browser 58) adds the `warpten`, `pointbreak` and `synergy` bits to `gameClient_t.chat_cheats`.
+
+Version 197 (browser 57) replaces `gameClient_t.cheat_see_all` with `chat_cheats`, a bit for each chat cheat code that
+stays on until typed again (`chatCheatFlag_t`: `iseedeadpeople`, `whosyourdaddy`, `thereisnospoon`, `thedudeabides`).
+
+Version 196 (browser 56) adds `gameClient_t.cheat_see_all`: a loaded single-player game keeps the `iseedeadpeople`
+chat cheat on ([chat cheat codes](chat-cheats.md)).
+
 Version 195 (browser 55) adds `construction_t.damage`: the hit points a building under construction lost to damage,
 which its cancel refund loses ([cancel refund rates](building-construction.md#cancel-refund-rates)).
 

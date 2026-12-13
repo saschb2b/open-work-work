@@ -19,6 +19,8 @@ Warcraft III assets and game data, plus the repository's own checks.
   out, Ctrl-C and SIGTERM included; other scripts get the same from `oww.run_owned` and `oww.stop_on_signals`
   (`tests/test_oww_owned.py`):
   - `doctor`: what this machine has (toolchain, game data, what is built);
+  - `broadcast` (`oww_broadcast.py`) shares a window selected in a browser as a delayed video feed for OBS or
+    late LAN viewers. See [Tournament and Cinema](../docs/games/warcraft-3/observers.md#tournament-and-cinema).
   - `build [build|check|check-<module>|test|lint|release|<any make arguments>]`: `check` runs every module through
     the compiler's front end only (seconds), `release` is CI's `-O2 -Werror` build in `build/release/`, which leaves
     the debug tree as it is;
@@ -42,6 +44,11 @@ Warcraft III assets and game data, plus the repository's own checks.
     `war3mapSkin.txt` and prints the maps with a key the editor's text edit would lose.
   - `editor [--launch] [--shot] CMD ...`: drives a live map editor window over its atomic AI bridge mailbox
     (`oww_editor.py`, [AI bridge](../docs/editor/ai-bridge.md)).
+  - `queue [--claim auto|AREA | --release]`: group GitHub bugs and parity work, reserve a batch across local
+    worktrees (`oww_queue.py`). [Queue](../docs/retail-measurement.md#queue).
+  - `parity PROBE.j [--record]`: run both engines on one generated map or replay the saved retail observations
+    (`oww_parity.py`). [Comparison](../docs/retail-measurement.md#repeatable-comparisons).
+    `tests/test_parity_workflow.py` covers both commands in `make test-render-harness`.
   - `retail MAP [--result NAME] [--driver CMD]`, `retail --cleanup`: retail 1.29.2 under Wine on an Xvfb and in a
     Wine prefix of its own, stopped on every way out (`oww_retail.py`,
     [retail measurement](../docs/retail-measurement.md)). `tests/test_oww_retail.py`.

@@ -1194,6 +1194,7 @@ void _W3M_DrawWorld(void) {
     bool const cull_ground_segments = R_CvarEnabled("r_ground_cull", "1");
     R_PrepareGroundVisibility(cull_ground_segments &&
                               !(tr.viewDef.rdflags & RDF_NOFRUSTUMCULL));
+    tr.shader_default.state.surface = SURFACE_ATLAS;
     FOR_EACH_LIST(maplayer_t, layer, g_groundLayers) {
         if (layer == g_groundLayers) {
             R_Call(glDisable, GL_BLEND);
@@ -1216,6 +1217,7 @@ void _W3M_DrawWorld(void) {
     R_Call(glEnable, GL_BLEND);
     R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     R_DrawBlightLayer();
+    tr.shader_default.state.surface = SURFACE_PLAIN;
     R_Call(glDepthMask, GL_TRUE);
 
     FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {

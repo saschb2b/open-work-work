@@ -29,7 +29,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | The map editor, one page per feature (codecs, the shell, terrain, placement, the Object Editor, the script, scripted control and the rest): the Pages table of [docs/editor.md](editor.md#pages) lists them all, so a new editor page adds its row there and none here | [docs/editor/](editor/codecs.md) |
 | What to run for each kind of change (Checks by change), what each lint check and baseline holds back, what CI runs | [docs/checks.md](checks.md) |
 | Starting the game from a script: `tools/oww.py shot`, command-line conventions (`+` commands, `com_frame_limit`, fast-forward, `screenshot N`), the config and user-data layout | [docs/running-the-game.md](running-the-game.md) |
-| Measuring retail 1.29.2: `tools/oww.py retail` (its own Xvfb and Wine prefix, nothing left behind), probe maps, `--driver` for clicks | [docs/retail-measurement.md](retail-measurement.md) |
+| Coordinating bug and parity work, recording and replaying probes, measuring retail 1.29.2 under Wine, `--driver` for clicks | [docs/retail-measurement.md](retail-measurement.md) |
 | The rules by path (C style, engine boundary, game module, UI, tests, editor, tools, docs), loaded by Claude Code (`.claude/rules/`) and Antigravity (`.agents/rules/`, with skills registered in `.agents/skills.json`) when a matching file is opened | [.claude/rules/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules) |
 | Changelog entries, one file per pull request, and the release's fold into `CHANGELOG.md` | [changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md) |
 | The map browser: epicwar.com search, sort and player filters, previews, downloads into `Maps/epicwar/<map>/`, `index.txt` and duplicate checks, how the site is reached, `OWW_MAPSITE_FEED` | [docs/map-browser.md](map-browser.md) |
@@ -158,6 +158,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 persistent Hero and idle-worker HUD shortcuts, event-driven invalidation, F1-F8 cycling | [docs/games/warcraft-3/unit-shortcuts.md](games/warcraft-3/unit-shortcuts.md) |
 | WC3 CustomKeys.txt: the player's own hotkeys, button positions and tips, precedence over map edits, measured 1.29.2 | [docs/games/warcraft-3/custom-keys.md](games/warcraft-3/custom-keys.md) |
 | WC3 building menu, placement validation, Human construction and power building | [docs/games/warcraft-3/building-construction.md](games/warcraft-3/building-construction.md) |
+| Where CreateUnit puts a structure in 1.29.2: grid snap, placement flags, the ring search off blocked ground | [docs/games/warcraft-3/create-structure-snap.md](games/warcraft-3/create-structure-snap.md) |
 | WC3 race-specific construction strategies and remaining Human/Orc/Undead/Night Elf mechanic gaps | [docs/games/warcraft-3/race-mechanics.md](games/warcraft-3/race-mechanics.md) |
 | WC3 research queues, player tech state, attack/armor/movement effects, Night Elf Nature’s Blessing | [docs/games/warcraft-3/research-and-upgrades.md](games/warcraft-3/research-and-upgrades.md) |
 | WC3 research effects `rats` (attack speed), `rart` (armor type), `raud` (War Drums), `rauv` (Ultravision), `rlum` (lumber per trip), and which `UpgradeData.slk` effect codes are applied | [docs/games/warcraft-3/research-effect-coverage.md](games/warcraft-3/research-effect-coverage.md) |
@@ -181,6 +182,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | How a point Move ends at the crowd already standing on its point (1.29.2 measured) | [docs/games/warcraft-3/move-crowd-arrival.md](games/warcraft-3/move-crowd-arrival.md) |
 | Where a unit ordered to an unreachable point stops, measured in 1.29.2 on a flat map, and what is open | [docs/games/warcraft-3/move-unreachable-goal.md](games/warcraft-3/move-unreachable-goal.md) |
 | How 1.29.2 spreads a group given one GroupPointOrder (grid, spacing per collision, speed) and how it is matched | [docs/games/warcraft-3/group-order-spread.md](games/warcraft-3/group-order-spread.md) |
+| How two groups crossing head-on pass each other: the side a blocked walker takes, measured against 1.29.2 | [docs/games/warcraft-3/group-crossing.md](games/warcraft-3/group-crossing.md) |
 | WC3 Way Gates, JASS destination/activation state, explicit Smart traversal, portal-routing gap | [docs/games/warcraft-3/way-gates.md](games/warcraft-3/way-gates.md) |
 | WC3 unit altitude, `moveHeight`, water/bridge support surfaces, fly-height natives, projectile impact Z | [docs/games/warcraft-3/unit-altitude.md](games/warcraft-3/unit-altitude.md) |
 | WC3 runtime unit spawn, `CreateUnit` birth ownership, immediate stand state, and stale birth waits | [docs/games/warcraft-3/unit-spawn-lifecycle.md](games/warcraft-3/unit-spawn-lifecycle.md) |

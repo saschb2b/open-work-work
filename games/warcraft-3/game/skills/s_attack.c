@@ -15,6 +15,7 @@
  * is killed.
  */
 #include "s_skills.h"
+#include "../g_tournament.h"
 
 void attack_walk(edict_t *ent);
 void attack_melee(edict_t *ent);
@@ -814,12 +815,15 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         S_UnitIsCycloned(target) || M_IsDead(target)) {
         return false;
     }
+    /* whosyourdaddy: an attack on the player's unit does nothing (1.29.2, issue #623). */
+    if (is_attack && G_PlayerChatCheat(target->s.player, CHAT_CHEAT_GOD)) return false;
     /* Instant-kill follows the same combat path for units and attackable destructables; the old
      * SVF_MONSTER target gate accidentally excluded gates, trees, and crates from the cheat. */
     instant_kill = attacker && (attacker->svflags & SVF_MONSTER) &&
                    ((target->svflags & SVF_MONSTER) ||
                     (G_IsDestructable(target) && G_DestructableCanBeAttackedBy(attacker, target))) &&
-                   G_PlayerInstantKill(attacker->s.player);
+                   (G_PlayerInstantKill(attacker->s.player) ||
+                    (is_attack && G_PlayerChatCheat(attacker->s.player, CHAT_CHEAT_GOD)));
     /* An illusion's damage dealt factor scales all it deals (primary hit, splash, bonuses included) rather than
      * adding to the percent auras; stock 0 deals nothing, so no on-hit effect follows either. */
     if (attacker && !instant_kill)
@@ -865,6 +869,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     }
     /* Only real post-mitigation unit damage should refresh the owning Hero shortcut's transient attack warning. */
     G_AlertHeroShortcutDamage(target);
+    G_TournamentHit(target, attacker, damage);
     FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
         if (target->unit_state->statuses[i].level && target->unit_state->statuses[i].code == MAKEFOURCC('B','U','s','l'))
             unit_removestatus(target, target->unit_state->statuses + i, STATUS_REMOVE_SCRIPT);

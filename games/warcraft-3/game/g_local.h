@@ -136,7 +136,7 @@ if (NAME) { \
 FILTER_EDICTS(ENT, G_IsEntitySelected(client_t, ENT))
 
 #define FOR_CONTROLLABLE_SELECTED_UNITS(client_t, ENT) \
-FILTER_EDICTS(ENT, G_IsEntitySelected(client_t, ENT) && G_UnitCanControl(client_t, ENT))
+FILTER_EDICTS(ENT, G_IsEntitySelected(client_t, ENT) && G_UnitCanControl(client_t, ENT) && G_OrderSubgroupAdmits(client_t, ENT))
 
 struct jass_function;
 KNOWN_AS(jass_s, jass_t);
@@ -837,6 +837,7 @@ struct client_s {
     bool no_control, no_ui;
     bool cheat_instant_build; /* developer cheat: owner construction/training/research completes on next work tick */
     bool cheat_instant_kill; /* developer cheat: owner damage lethally hits units/buildings/destructables */
+    uint32_t chat_cheats; /* chatCheatFlag_t bits: the chat cheat codes the player turned on (g_chat_cheats.c) */
     uint32_t modal_flags;
     bool quest_dialog_open;
     uint32_t quest_until; /* FlashQuestDialogButton deadline in simulation milliseconds. */
@@ -3651,6 +3652,10 @@ bool G_TestMapObjectCreatedByMapScript(uint32_t id);
 #endif
 bool SP_FindEmptySpaceAround(edict_t *, uint32_t, vec2_t *, float *);
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out);
+/* Whether a free-spot search may place its subject at SPOT; CTX is the search's subject. */
+typedef bool (*freeSpotFits_t)(void *ctx, vec2_t const *spot);
+bool G_WalkFreeSpotRings(vec2_t const *centre, float step, freeSpotFits_t fits, void *ctx, vec2_t *out);
+void G_PlaceCreatedStructure(uint32_t building_id, vec2_t *point);
 bool SP_FindUnitExitPosition(edict_t *producer, edict_t *unit, vec2_t *out, float *angle);
 edict_t *SP_SpawnAtLocation(uint32_t, uint32_t, vec2_t const *);
 edict_t *SP_SpawnAtLocationNoBirth(uint32_t, uint32_t, vec2_t const *);
@@ -4221,6 +4226,9 @@ bool G_ChargeBuilding(gameClient_t *client, uint32_t building_id);
 void G_RefundBuilding(gameClient_t *client, uint32_t building_id);
 void G_SnapBuildingPoint(uint32_t building_id, vec2_t *point);
 void G_GetBuildPlacementPathingFlags(uint32_t building_id, uint8_t *prevented, uint8_t *required);
+uint8_t G_PlacementFlags(cstring_t list);
+bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool shallow_water);
+bool G_PlacementPathingRequired(uint8_t pathing, uint8_t required);
 buildPlacementResult_t G_EvaluateBuildPlacement(edict_t *builder, uint32_t building_id, vec2_t const *requested, vec2_t *snapped);
 buildPlacementResult_t G_EvaluateRootPlacement(edict_t *unit, vec2_t const *requested, vec2_t *snapped);
 bool G_DisplaceBuildOccupants(edict_t *builder, edict_t *building);
@@ -4601,6 +4609,7 @@ bool G_CycleSelectionSubgroupBackward(gameClient_t *);
 void G_ResetSelectionFocus(gameClient_t *);
 bool G_UnitCanBeSelected(gameClient_t *, edict_t const *);
 bool G_UnitCanControl(gameClient_t *, edict_t const *);
+bool G_OrderSubgroupAdmits(gameClient_t const *, edict_t const *);
 /* How a "select" command was made, parsed from its tokens by CLIENTCOMMAND(Select) for G_SelectRules. A drag box
  * narrows structures to one type; a control-group recall sends the same command without "box" and keeps them all. */
 typedef enum {
@@ -4710,6 +4719,19 @@ extern char g_chat_text[256], g_chat_match[256]; /* last chat line, read by GetE
 void G_PlayerChat(edict_t *ent, cstring_t text, bool all); /* Enter's target, or everyone (Shift+Enter) */
 void G_ChatDeliver(edict_t *ent, cstring_t text, bool all);
 bool G_ChatCheat(edict_t *ent, cstring_t text); /* g_chat_cheats.c: a single-player game's cheat code */
+/* The chat cheat codes that stay on until typed again, bits of gameClient_t.chat_cheats (g_chat_cheats.c); read by
+ * fog of war, damage and spell costs through G_PlayerChatCheat. */
+typedef enum {
+    CHAT_CHEAT_SEE_ALL = 1u << 0, /* iseedeadpeople: every unit seen, though a script turns fog back on */
+    CHAT_CHEAT_GOD = 1u << 1, /* whosyourdaddy: the player's attacks kill in one hit, attacks on its units do nothing */
+    CHAT_CHEAT_NO_MANA = 1u << 2, /* thereisnospoon: the player's spells cost no mana */
+    CHAT_CHEAT_COOLDOWNS = 1u << 3, /* thedudeabides: on or off only; turning it on ended every running cooldown */
+    CHAT_CHEAT_FAST = 1u << 4, /* warpten: training, construction, research and building upgrades 16 times faster */
+    CHAT_CHEAT_FOOD = 1u << 5, /* pointbreak: training goes past the food cap */
+    CHAT_CHEAT_TECH = 1u << 6, /* synergy: a unit's or building's own requirements are lifted */
+} chatCheatFlag_t;
+bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag);
+float G_PlayerWorkRate(uint32_t player); /* warpten's 16, else 1: how fast the player's production advances */
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);

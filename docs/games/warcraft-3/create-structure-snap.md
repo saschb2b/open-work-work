@@ -1,0 +1,68 @@
+# Where CreateUnit puts a structure
+
+Where `CreateUnit` (and every native that ends in `unit_create`: `CreateUnitAtLoc`, `BlzCreateUnitWithSkin`,
+`CreateUnitByName`) places a structure, measured in 1.29.2 on a flat map and on (4)LostTemple (December 2026,
+[#684](https://github.com/saschb2b/open-work-work/issues/684)). Open Work Work now places it the same way; before, it
+kept the asked point exactly. A player's build order snaps through `G_SnapBuildingPoint` and its own placement check
+([building construction](building-construction.md)); this page is the script path only.
+
+## The rule
+
+1. **Snap.** Each axis of the asked centre is truncated toward zero to a multiple of 64. On an axis whose path texture
+   is an odd number of 64-unit steps wide (6 or 10 texels: Ziggurat, Lumber Mill) it then moves 32 further from zero,
+   so the footprint's corners stay on the 64 grid; 0 counts as positive. A Farm (4x4) asked for at (-1016, 1087) stands
+   at (-960, 1024), a Ziggurat (6x6) at (-992, 1056), a Ziggurat asked for at (0, 0) at (32, 32).
+2. **Fit.** The footprint fits where every used texel's 32-unit cell is clear of the type's `preventPlace` and carries
+   its `requirePlace` (UnitBalance, or UnitUI), and no ground unit's collision circle reaches into the footprint's
+   rectangle. Another structure blocks through the cells its footprint stamps unbuildable; footprints that only touch
+   do not block. Every stock structure prevents "unbuildable" only, so unwalkable but buildable ground keeps a Farm;
+   Undead structures but the Necropolis also require "blighted". A flyer does not block, nor does a unit with
+   "Does Not Block Buildings".
+3. **Search.** When the snapped centre does not fit, rings of 64-unit steps round it are walked in the order of the
+   unit free-spot search ([pathing footprint](pathing-footprint.md)): each ring from its south-west corner east along
+   the south row, north up the east column, west along the north row and south down the west column, testing each spot
+   after its step. The first spot that fits is taken: (0, -64), (64, -64), (64, 0), (64, 64), (0, 64), (-64, 64),
+   (-64, 0), (-64, -64), then the second ring from (-64, -128).
+4. **No spot.** Up to 31 rings, as the unit search. A structure that fits nowhere keeps the snapped centre: a Ziggurat
+   on a map without Blight stands where it snapped.
+
+`G_PlaceCreatedStructure` (`games/warcraft-3/game/g_create_structure.c`) does this in `unit_create` before the
+structure spawns, so its own footprint is not baked under the search. The ring walk is `G_WalkFreeSpotRings`
+(`games/warcraft-3/game/g_spawn.c`), shared with the unit search. The test is
+`games/warcraft-3/game/tests/t_create_structure_snap.c`.
+
+## Measured
+
+| Scene | What | 1.29.2 | Rows that match now |
+| --- | --- | --- | --- |
+| grid | Farm, Ziggurat, Lumber Mill, Barracks, Town Hall at offsets 0 to 63 from a multiple of 64, both signs | the rule's snap | 90 of 90 |
+| zero | Farm and Ziggurat near 0; Necropolis, Haunted Gold Mine, Gold Mine, Guard Tower | the same snap for every type | 7 of 11 |
+| blocked | a 128x128 unbuildable patch on each side of a Farm and a Lumber Mill | the rule's ring order | 11 of 11 |
+| kind | the centre patch unwalkable only, then unbuildable only | stays, then moves to (-64, -128) | 2 of 2 |
+| building | a Farm beside a Farm at (0, 0) | (64, 0) goes to (128, -64), (128, 0) stays | 2 of 2 |
+| unit, units | a Footman at 0, 70, 90 and 100 from the Farm's centre, a Gryphon Rider at 0 | moves while the circle reaches in, the flyer does not block | 6 of 6 |
+| a to d | a night elf melee start beside a Gold Mine, four layouts | Tree of Life 448 to 480 from the mine, mine entangled | 4 of 4 |
+| s6 of the [route traces](route-traces.md) | 24 Farms, Ziggurats and Lumber Mills on (4)LostTemple | snapped, a Lumber Mill moved off a cliff | 24 of 24 |
+
+The four "zero" rows that differ are Ziggurats. In 1.29.2 they went to Blight that the grid scene's Ziggurats had left
+about 1000 away, although each was removed the moment it was created. Open Work Work grows a structure's Blight from
+radius 0 on a timer, so there is none, and the Ziggurat keeps its snapped centre
+([#768](https://github.com/saschb2b/open-work-work/issues/768)).
+
+## Not matched yet
+
+- **Blight at creation** ([#768](https://github.com/saschb2b/open-work-work/issues/768)), above.
+- **The Gold Mine under an entangled mine** is listed by `GroupEnumUnitsInRange` in Open Work Work, not in 1.29.2
+  ([#769](https://github.com/saschb2b/open-work-work/issues/769)).
+- **Not measured:** a structure that fits nowhere (kept at its snapped centre, as a unit is), Naga structures in
+  shallow water (the player's build check exempts them; this one does not), and a structure on a build-on target (a
+  Haunted Gold Mine without a mine stands where it snapped in both games).
+
+## Running it
+
+`tools/parity/probes/structure.j` holds the scenes. It is spliced into the flat map as the
+[unreachable-point probe](move-unreachable-goal.md#running-it) is (`structure.j` for `unreachable.j`, result
+`structure-flat.txt`). A `C` line is one structure created and removed again: type, asked point, placed point. `B`
+names the patch of the next line, `A` and `U` a structure or unit left standing for the next lines, `M` a gold mine and
+the night elf start beside it, `N` a unit within 900 of that mine 4 s later. Pair the `C`, `A` and `U` lines of the two
+traces by order and compare the last two numbers.

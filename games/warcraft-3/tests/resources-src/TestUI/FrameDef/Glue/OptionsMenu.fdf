@@ -96,6 +96,10 @@ Frame "FRAME" "OptionsMenu" {
             Frame "CHECKBOX" "SubgroupCheckBox" {
                 SetPoint TOPLEFT, "TooltipsCheckBox", BOTTOMLEFT, 0.0, -0.005,
             }
+            Frame "TEXT" "SubgroupLabel" {
+                SetPoint LEFT, "SubgroupCheckBox", RIGHT, 0.01, 0.0,
+                Text "SUBGROUP_MODIFIER",
+            }
             Frame "CHECKBOX" "FormationToggleCheckBox" {
                 SetPoint TOPLEFT, "SubgroupCheckBox", BOTTOMLEFT, 0.0, -0.005,
             }
