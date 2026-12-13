@@ -289,8 +289,9 @@ void UI_LoadHudConsole(void) {
 static void UI_SetResourceTexts(gameClient_t *client, int32_t food_used, int32_t food_cap) {
     frameDef_t *const texts[3] = { hud.res.ResourceBarGoldText, hud.res.ResourceBarLumberText, hud.res.ResourceBarSupplyText };
     uint32_t const stats[3] = { PLAYERSTATE_RESOURCE_GOLD, PLAYERSTATE_RESOURCE_LUMBER, PLAYERSTATE_RESOURCE_FOOD_USED };
-    bool const observer = client->ps.stats[PLAYERSTATE_OBSERVER];
     gameClient_t const *view = G_ResourceBarClient(client), *named = view ? view : client;
+    /* The bar shows another's economy, or nobody's; a defeated observer's own is a player's bar (observers.md). */
+    bool const observer = view != client;
 
     FOR_LOOP(i, 3) texts[i]->Stat = observer ? 0 : stats[i], UI_SetTextPointer(texts[i], NULL);
     if (!observer) return;

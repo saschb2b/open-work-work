@@ -263,10 +263,61 @@ def watch_own_slot(host: Instance, guest: Instance, check) -> None:
         if host.wait(watching, 5):
             break
     check(f"the host sees {guest.name} watch", bool(re.search(watching, host.log())))
+    seat_computer(host, check)
+
+
+def seat_computer(host: Instance, check) -> None:
+    """The host seats a computer in the last open player row, so the game goes on without the guest."""
     open_rows = re.findall(r'client lobby slot (\d+): .* type=open race=\S+ team=(?!255\b)\d+ ', host.log())
     if check("the host has an open player row for a computer", bool(open_rows)):
         host.command(f"menu_game_setup_slot_type {open_rows[-1]} 2")
         check("the host seats a computer", host.wait(rf'client lobby slot {open_rows[-1]}: .* type=computer ', 15))
+
+
+def defeat_and_watch(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """Under Observers on Defeat the guest destroys its own town hall (the kill cheat), and Blizzard.j's melee check
+    defeats it while the host and a computer play on; its dialog offers Continue Observing, and pressed, the guest
+    watches every player's sight with the bar of whatever it selects (issue #556)."""
+    begun = re.search(rf'G_ClientBegin: edict=\d+ player=(\d+) .* observer=0 name="{re.escape(guest.name)}"',
+                      host.log())
+    if not check(f"{guest.name} entered as a player", bool(begun)):
+        return
+    player = begun.group(1)
+    guest.command("cmd roster")
+    time.sleep(2)
+    halls = dict.fromkeys(re.findall(rf"ROSTER (\d+) \w{{4}} player={player} \S+ kind=structure ", host.log()))
+    if not check(f"the roster lists {guest.name}'s town hall", bool(halls)):
+        return
+    for hall in halls:
+        guest.command(f"cmd select {hall}", "cmd kill")
+    if not check(f"{guest.name} was defeated", host.wait(rf"WC3: player {player} removed: defeat", 30)):
+        return
+    time.sleep(3)
+    print(f"     screenshot {guest.name} defeated: {guest.screenshot(run_dir, '-defeated') or 'none'}")
+    guest.command("cmd status")  # lists the script dialog's buttons (DIALOG id button text) in the host's log
+    time.sleep(2)
+    # The hotkey letter is coloured: "Continue |CFFFFFFFFO|Rbserving".
+    keep = [b for b in re.findall(r"DIALOG (\d+) (\d+) (.*)", host.log())
+            if "Observing" in re.sub(r"\|[cC][0-9a-fA-F]{8}|\|[rR]", "", b[2])]
+    if check("the defeat dialog offers Continue Observing", bool(keep)):
+        # A script dialog is a server-authored window, which `click` (menu frames by name) cannot reach, and the
+        # `jassdialog` command answers the server but leaves the client's window open. The first button sits on the
+        # window's centre column, 300 of 720 pixels down (vid_mode 4).
+        guest.command("click_at 640 300")
+        time.sleep(2)
+        mark = len(host.log())
+        guest.command("cmd status")
+        time.sleep(2)
+        check("Continue Observing closed the dialog", "DIALOG " not in host.log()[mark:])
+        print(f"     screenshot {guest.name} observing: {guest.screenshot(run_dir, '-observing') or 'none'}")
+    guest.command("cmd roster")
+    time.sleep(2)
+    units = re.findall(r"ROSTER (\d+) \w{4} player=0 \S+ kind=unit ", host.log())
+    if check("the roster lists a unit of the host", bool(units)):
+        guest.command(f"cmd select {units[-1]}", "cmd camera selected")  # the host's base, which an observer sees
+        time.sleep(2)
+        print(f"     screenshot {guest.name} with a unit of the host selected: "
+              f"{guest.screenshot(run_dir, '-selected') or 'none'}")
 
 
 def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> None:
@@ -495,6 +546,9 @@ def main() -> int:
     ap.add_argument("--observer", action="store_true",
                     help="Full Observers: the first guest watches the host and a computer, and the host's defeat "
                          "ends the game, which shows the guest Game over")
+    ap.add_argument("--on-defeat", action="store_true",
+                    help="Observers on Defeat: the first guest plays the host and a computer, destroys its own town "
+                         "hall, and watches once Continue Observing is pressed")
     ap.add_argument("--chat", action="store_true",
                     help="a 2v2 (the host and the first guest against the second and a computer): the host chats to "
                          "its allies, to everyone and to the second guest alone, and its replay shows which client "
@@ -533,12 +587,14 @@ def main() -> int:
         return ok
 
     try:
-        cheats = args.rejoin or args.rejoin_without_map or args.observer or args.pause
+        cheats = args.rejoin or args.rejoin_without_map or args.observer or args.on_defeat or args.pause
         host.start(lan_map, extra=["+set", "sv_cheats", "1"] if cheats else None)
         check("host at the main menu", host.wait(r"UI_SetScreen: \(null\) -> main", 60))
         check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
         if args.observer:  # the create screen's Advanced Options, Observers popup row 0: Full Observers
             host.command("menu_lan_advanced 1", "menu_advanced_observers 0", "menu_lan_advanced 0")
+        if args.on_defeat:  # row 1: Observers on Defeat
+            host.command("menu_lan_advanced 1", "menu_advanced_observers 1", "menu_lan_advanced 0")
         # Pick the map by path: rows depend on the data folder's own Maps folders, and one sorting ahead of
         # Download (an install's "compat") once made the tool open the wrong folder and wait at a disabled Play.
         host.command(f'menu_lan_pick "Maps\\Download\\{lan_map.name}"', "menu_lan_refresh")
@@ -574,6 +630,8 @@ def main() -> int:
             check(f"{guest.name} downloaded the map", host.wait(rf"{guest.name} has the map\.", 180))
         if args.chat:
             team_up(host, guests[0], guests[1], check)
+        elif args.on_defeat and guests:
+            seat_computer(host, check)
         elif guests:
             (watch_own_slot if args.observer else move_force if args.forces else pick_own_slot)(host, guests[0], check)
         host.click("StartGameButton")
@@ -612,6 +670,8 @@ def main() -> int:
             pause_and_resume(host, guests[0], run_dir, check)
         if args.observer and guests:
             watch_to_the_end(host, guests[0], run_dir, check)
+        if args.on_defeat and guests:
+            defeat_and_watch(host, guests[0], run_dir, check)
         if args.chat:
             chat_to_targets(host, guests[0], guests[1], run_dir, check)
         if args.rejoin or args.rejoin_without_map:

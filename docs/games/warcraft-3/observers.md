@@ -55,6 +55,30 @@ would read team 255, hence protocol 47.
 
 The observer stat is saved with the client, so a save keeps who watches without a new save version.
 
+## Observers on Defeat
+
+Measured on 2026-12-13 with the method above on `(4)LostTemple.w3m` with a timer that runs Blizzard.j's
+`MeleeDoDefeat` on the guest after 45 seconds (host, guest and a Computer (Easy); Observers on Defeat), and a JASS
+report before and after.
+
+| What | 1.29.2 |
+|---|---|
+| The defeat | "guesty was defeated." for everyone; the guest's dialog "You failed to achieve victory." with Continue Observing and Quit Game (Blizzard.j's `MeleeDefeatDialogBJ`, Continue Observing only under `MAP_OBSERVERS_ON_DEATH` while the game goes on) |
+| JASS, right after `MeleeDoDefeat` | `IsPlayerObserver` true, `PLAYER_STATE_OBSERVER` 1, slot `PLAYER_SLOT_STATE_LEFT`, gold kept; the host's `ALLIANCE_SHARED_VISION` to it false |
+| After Continue Observing: vision | every player's sight together; its own former base (given to Neutral Passive) fogged |
+| Resource bar | nothing selected: its own gold and lumber, food "0", "No Upkeep"; a player's unit selected: that owner's, as a lobby observer's |
+| Buttons, menu, chat | Quests and Allies greyed, Menu and Chat live; the command card empty; Pause, Save and Load greyed; Enter opens "To Observers:" |
+
+The engine makes the player an observer in `RemovePlayer` itself, before the dialog: `G_ObserveOnDefeat` in
+`g_observers.c`, called from `G_RemovePlayerWithResult`, sets `PLAYERSTATE_OBSERVER` for a defeat
+(`PLAYER_GAME_RESULT_DEFEAT`) while the options word has `WC3_MAP_OBSERVERS_ON_DEATH`, which Full Observers sets too.
+From there the lobby observer's code applies: vision through `G_ObserverSharesVision`, chat to observers, no pause, the
+disabled buttons. Two things set the defeated apart (`G_ObservesSinceDefeat`): its bar with nothing of a player's
+selected is its own (`G_ResourceBarClient` returns the client, so `UI_SetResourceTexts` binds its own stats), and it
+keeps its score screen row (`G_ScorePlayerEligible`). A defeated computer becomes an observer the same way; retail's
+was not measured. Tests: `games/warcraft-3/game/tests/t_observers_on_defeat.c`; the whole path is
+`tools/lan_pair.py --guest native --on-defeat`, where the guest destroys its own town hall.
+
 ## Not done yet
 
 The issue's checklist keeps what remains: the observer's and referee's game menu Save and Load (with multiplayer saves,
