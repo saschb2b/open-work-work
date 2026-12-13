@@ -5792,7 +5792,7 @@ TEST(menu_fdf, lobby_lists_slots_under_their_force_names) {
 
 /* A 1.29 map's 24 players need more lines than TeamSetupContainer holds (15 of PlayerSlot's 0.025 in its 0.39):
  * TeamSetup.fdf's scrollbar shows at the container's right edge and its buttons and thumb move the list, the wheel
- * over the list scrolls it a line at a time, the first shown line sits at the container's top, and a slot's colour
+ * over the list scrolls it a line at a time, the first shown line sits at the container's top, and a computer's colour
  * steps through all 24 player colours (TeamColor00-23) before it wraps. */
 TEST(menu_fdf, lan_lobby_scrolls_24_slots_and_cycles_24_colours) {
     menuImport_t saved = mi;
@@ -5805,6 +5805,9 @@ TEST(menu_fdf, lan_lobby_scrolls_24_slots_and_cycles_24_colours) {
     FOR_LOOP(i, 24) {
         echo.slots[i] = MAKE(lobbySlot_t, .visible = true, .type = LOBBY_SLOT_OPEN, .map_player = i, .team = i, .color = i);
     }
+    /* Slots 15 and 23 hold computers, whose colours the host steps: nobody picks for an Open slot (1.29.2, #930). */
+    echo.slots[15].type = echo.slots[23].type = LOBBY_SLOT_COMPUTER;
+    echo.slots[15].occupied = echo.slots[23].occupied = true;
     test_glue_setup();
     mi.FS_GetFileList = test_menu_map_list_transport;
     mi.Cvar_Set = test_cvar_set;
