@@ -10,7 +10,7 @@
 #include "../g_local.h"
 
 void setup_test_world(void);
-cstring_t UI_MessageLogText(gameClient_t const *client, cstring_t separator);
+cstring_t UI_MessageLogText(gameClient_t const *client);
 
 static mapInfo_t const *mlc_saved_mapinfo;
 static mapInfo_t mlc_info;
@@ -49,7 +49,7 @@ TEST(wc3_message_log_chat, single_player_log_keeps_game_text_not_chat) {
     T_ASSERT(strstr(game.clients[0].message.lines[0].text, "gg") != NULL);
     UI_ShowText(G_GetPlayerEntityByNumber(0), &MAKE(vec2_t, 0, 0), "Quest updated", 5.0f);
     MLC_SayAll("wp");
-    T_STREQ(UI_MessageLogText(&game.clients[0], "\n"), "Quest updated");
+    T_STREQ(UI_MessageLogText(&game.clients[0]), "Quest updated");
     MLC_End();
 }
 
@@ -57,8 +57,8 @@ TEST(wc3_message_log_chat, multiplayer_chat_history_keeps_chat_lines) {
     MLC_Seat(2);
     T_ASSERT(!G_IsSinglePlayer());
     MLC_SayAll("gg");
-    T_ASSERT(strstr(UI_MessageLogText(&game.clients[1], "\n"), "gg") != NULL);
-    T_ASSERT(strstr(UI_MessageLogText(&game.clients[0], "\n"), "gg") != NULL);
+    T_ASSERT(strstr(UI_MessageLogText(&game.clients[1]), "gg") != NULL);
+    T_ASSERT(strstr(UI_MessageLogText(&game.clients[0]), "gg") != NULL);
     MLC_End();
 }
 

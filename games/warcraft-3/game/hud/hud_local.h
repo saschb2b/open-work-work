@@ -287,7 +287,7 @@ void UI_ShowQuests(edict_t *ent);
 
 /* Message log (hud_log.c) */
 void UI_MessageLogAppend(edict_t *ent, cstring_t text);
-cstring_t UI_MessageLogText(gameClient_t const *client, cstring_t separator);
+cstring_t UI_MessageLogText(gameClient_t const *client);
 void UI_ShowLog(edict_t *ent);
 void UI_ShowAllies(edict_t *ent);
 void UI_AlliesToggle(edict_t *ent, uint32_t target, PLAYERALLIANCE type);
