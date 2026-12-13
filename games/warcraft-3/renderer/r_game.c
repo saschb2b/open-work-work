@@ -1313,6 +1313,11 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
 
     if (!entity || !entity->number || contact == WC3_MINIMAP_CONTACT_NONE) return;
     world = MAKE(vec2_t, entity->origin.x, entity->origin.y);
+    /* A unit dot stays at the tile's low edge even across the origin (#1187). */
+    if (contact == WC3_MINIMAP_CONTACT_UNIT && !(entity->flags & RF_BUILDING)) {
+        world.x = floorf(world.x / TILE_SIZE) * TILE_SIZE;
+        world.y = floorf(world.y / TILE_SIZE) * TILE_SIZE;
+    }
     if (!R_WorldToMinimap(&world, &point)) return;
 
     size = wc3_minimap_contact_size(contact);
