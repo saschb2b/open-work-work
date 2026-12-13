@@ -808,6 +808,7 @@ script are never touched.
   | `AIha` ItemAreaHeal | Scroll of Healing | `DataA`: hit points to each friend in `Area` |
   | `Aroa`, `AIda`, `AIsa`, `Alsh` | Scrolls of the Beast, Protection and Speed, Wand of Lightning Shield | in a fight, while its buff is not on the Hero: no target, or the Hero |
   | `Acyc` Cyclone | Wand of the Wind | in a fight, on the enemy the Hero attacks |
+  | `AUin` Inferno | Inferno Stone (`AIin`) | in a fight, on the ground where the enemy the Hero attacks stands |
   | `AIvu`, `AIvi` | Potions of Invulnerability and Invisibility | under 30% of its life, seen by an enemy within 800, not invulnerable |
   | `AHmt` Mass Teleport | Staff of Teleportation | the same moment, on the primary hall when that is farther than 1024 |
 
@@ -851,7 +852,17 @@ script are never touched.
   (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
 - **Not used.** The Potions of Mana and Greater Mana, Mana Stone and Scroll of Mana, kept by the measured Heroes.
   Scroll of Restoration (`AIra`) and Healing Wards (`Ahwd`), which retail used beside an army and not for a Hero
-  alone, summoning items and the offensive items not probed. Units other than Heroes use no items.
+  alone, and the summoning items. Units other than Heroes use no items.
+- **Summoning and offensive items, measured** (#580; a Plunder Isle splice, a computer Paladin of 1200 life beside
+  its start with the items in his pack, every use and order logged). Quiet, 20 s at 40% life: nothing used. A fight
+  at full life with three Footmen of 3000 life: the Inferno Stone 0.1 s in, on the fight, then the Wand of the Wind's
+  three charges at 1.1, 2.8 and 5.7 s; his life never fell under 99% and the Red Drake Egg, Wand of Negation, Healing
+  Wards and Scroll of Restoration stayed for 50 s. A fight from 70% with four Footmen: the Demonic Figurine at 34%
+  (18.4 s in), Healing Wards at 28% and again at 24% (22.0 s, 37.0 s), the Spiked Collar at 25% (39.3 s), the Red
+  Drake Egg at 38% (59.5 s); the Scroll of Restoration, the Book of the Dead and the third ward never in 60 s. The
+  engine uses the Inferno Stone as the Wand of the Wind (`BOT_ITEM_FOE`, aimed at the ground for a point-target
+  item: `G_BotUseItemAt`; test `t_bot_items_inferno.c`). Not settled: what decides the summons' moments, whether a
+  live ward holds the next back, and whether Restoration needs wounded units around the Hero.
 - **Open.** The Scroll's wait before the jump is the row's `DataB` (1 second in 1.29.2) in `CAbilityMassTeleport`,
   not checked against retail here. The inventory path does not ask whether the Hero is stunned, for a player's
   click either.
