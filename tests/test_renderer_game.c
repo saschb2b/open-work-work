@@ -1983,6 +1983,43 @@ TEST(renderer_game, attachment_parents_resolve_through_the_scene_number_index) {
     tr = saved;
 }
 
+/* Issue #605: art attached at "overhead" names the Overhead socket. The parent's "OverHead Ref" places it, matched
+ * case-insensitively by prefix as Footman.mdx spells it; a parent without one leaves the art at its own origin, which
+ * the game raised by the unit's radius x 2.5. */
+TEST(renderer_game, overhead_art_sits_at_the_parents_overhead_ref) {
+    struct render_globals saved = tr;
+    mdxAttachment_t origin = { 0 }, head = { 0 };
+    vec3_t pivots[] = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 140.0f } };
+    mdxModel_t mdx = { .attachments = &origin, .pivots = pivots, .num_pivots = 2 };
+    model_t model = { .modeltype = ID_MDLX, .mdx = &mdx };
+    renderEntity_t entities[2] = {
+        { .origin = { 100.0f, 200.0f, 10.0f }, .model = &model, .number = 5, .scale = 1.0f },
+        { .origin = { 100.0f, 200.0f, 90.0f }, .number = 6, .scale = 1.0f, .attachment_entity = 5,
+          .attachment_name = "Overhead" },
+    };
+    mat4_t matrix;
+
+    origin.node.node_id = 0; origin.node.parent_id = UINT32_MAX; origin.next = &head;
+    snprintf(origin.node.name, sizeof(origin.node.name), "Origin Ref");
+    head.node.node_id = 1; head.node.parent_id = UINT32_MAX;
+    snprintf(head.node.name, sizeof(head.node.name), "OverHead Ref");
+    mdx.nodes[0] = mdx.node_list[0] = &origin.node;
+    mdx.nodes[1] = mdx.node_list[1] = &head.node;
+    mdx.num_nodes = 2;
+    tr.viewDef.entities = entities; tr.viewDef.num_entities = 2; tr.viewDef.time = 4321;
+    T_ASSERT(R_W3ResolveAttachmentMatrix(&entities[1], &matrix));
+    T_FEQ(matrix.v[12], 100.0f, 0.001f);
+    T_FEQ(matrix.v[13], 200.0f, 0.001f);
+    T_FEQ(matrix.v[14], 150.0f, 0.001f);
+
+    /* A model without the socket: the art keeps the height the game gave its origin. */
+    origin.next = NULL;
+    T_ASSERT(!R_W3ResolveAttachmentMatrix(&entities[1], &matrix));
+    R_W3GetViewEntityMatrix(&entities[1], &matrix);
+    T_FEQ(matrix.v[14], 90.0f, 0.001f);
+    tr = saved;
+}
+
 /* The engine's entity pass ends with the game's deferred draws (WC3: instanced unit batches). */
 TEST(renderer_game, entity_pass_finishes_with_deferred_game_draws) {
     struct render_globals saved = tr;

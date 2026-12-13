@@ -184,9 +184,11 @@ Showing a dialog lays nothing out. So (#485):
   and redisplaying them, while the dialog shows keeps them drawn where they were. This is what a map that shows its
   board at start and a timer later (a respawn or round timer) looks like.
 - **A leaderboard alone hangs from the dialog row.** With no multiboard drawn, a leaderboard whose viewer sees a timer
-  dialog draws below the dialog row, its left edge at the row's left end and its right edge where it was. At 16:9 the
-  row stands right of the board column, so the board shrinks to its title's first letters and its values (Map Tong
-  Hop's "zMidouz" under "Duel in:"; probe: board at 2 s, dialog at 12 s, dialog hidden at 31 s). It moves there when
+  dialog draws below the dialog row, its left edge at the row's left end and its right edge on the board column's
+  edge, without the 0.006 inset it has alone at the top (its border 7 px further right at 1280 x 720 than the
+  board's at the top, in Burbenog TD and Map Tong Hop). At 16:9 the row stands right of the board column, so the board
+  shrinks to its title's first letters and its values (Map Tong Hop's "zMidouz" under "Duel in:"; probe: board at
+  2 s, dialog at 12 s, dialog hidden at 31 s). It moves there when
   the dialog shows, does not wait when first displayed under one (#521's probe 11), and goes back to the stock top at
   LeaderBoard.fdf's width when the last dialog hides.
 - **A relayout while another dialog shows stacks.** With two dialogs and waiting boards, hiding one drew the boards

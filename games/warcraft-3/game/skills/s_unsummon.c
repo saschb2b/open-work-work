@@ -16,16 +16,6 @@ static void unsummon_add_status(edict_t *building) {
     unit_addstatus(building, "Buns", 1);
 }
 
-static void unsummon_end_effect(edict_t *thinker) {
-    if (!thinker) return;
-    edict_t *target = G_GetUnsummon(thinker)->target;
-    FILTER_EDICTS(effect, effect->inuse && effect->owner == thinker && effect->goalentity == target &&
-                  (effect->s.flags & EF_NOT_SELECTABLE)) {
-        effect->owner = NULL;
-        G_DestroyEffect(effect);
-    }
-}
-
 static bool unsummon_in_range(edict_t *worker, edict_t *building) {
     float footprint;
 
@@ -160,7 +150,6 @@ void unsummon_think(edict_t *thinker) {
     if (job->approaching) return;
     if (!unsummon_thinker_target_valid(thinker, building) || M_IsDead(building)) {
         if (S_SpellChannelTarget(thinker) == building) unsummon_remove_status(building);
-        unsummon_end_effect(thinker);
         S_SpellEndChannel(thinker);
         return;
     }
@@ -168,7 +157,6 @@ void unsummon_think(edict_t *thinker) {
     damage = MAX(0.0f, S_SpellData(thinker->class_id, thinker->resources, 2)) * ((float)FRAMETIME / 1000.0f);
     if (damage <= 0.0f) {
         unsummon_remove_status(building);
-        unsummon_end_effect(thinker);
         S_SpellEndChannel(thinker);
         return;
     }
@@ -177,7 +165,6 @@ void unsummon_think(edict_t *thinker) {
     G_AddHealth(building, -removed);
     if (building->health.value <= 0.0f) {
         unsummon_remove_status(building);
-        unsummon_end_effect(thinker);
         unit_die(building, caster && caster->inuse ? caster : NULL);
         S_SpellEndChannel(thinker);
     }
@@ -198,10 +185,9 @@ static void unsummon_start(edict_t *worker, edict_t *thinker) {
     worker->goalentity = NULL;
     unit_setmove(worker, &unsummon_move_channel);
     job->starting = false;
+    /* Buns names UnsummonTarget as its TargetArt, so the status shows it while it lasts; the channel also spawned
+     * its own copy, which drew the model twice. */
     unsummon_add_status(building);
-    {
-        G_SpawnOwnedAbilityEffectTarget(thinker, ID_UNSUMMON_BUFF, WC3_EFFECT_TARGET, 0, building, NULL);
-    }
 }
 
 static void ai_unsummon_walk(edict_t *worker) {

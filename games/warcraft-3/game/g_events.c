@@ -9,6 +9,13 @@ bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit);
  * operation, not a physical filesystem path or a script-selectable scope. */
 static char save_basic_filename[MAX_PATHLEN];
 static bool save_event_dispatching;
+static bool events_now; /* G_RunEventsNow: a trigger's actions run inside the dispatch, not on the frame's pass */
+
+/* A queued event reaches one of its triggers: the actions run on the frame's jass_runevents pass, or at once from
+ * G_RunEventsNow, as retail runs them inside the call that caused them. */
+static bool event_call(trigger_t *trigger, gameEvent_t const *evt) {
+    return events_now ? jass_calltriggerevent_now(level.vm, trigger, evt) : jass_calltriggerevent(level.vm, trigger, evt);
+}
 
 cstring_t G_GetSaveBasicFilename(void) { return save_basic_filename; }
 
@@ -264,42 +271,42 @@ static void G_ExecuteEvent(gameEvent_t *evt) {
             case EVENT_DIALOG_BUTTON_CLICK:
                 if (evt->responseTo == e && evt->dialog_id == e->dialog_id &&
                     (!e->button_id || evt->button_id == e->button_id))
-                    jass_calltriggerevent(level.vm, e->trigger, evt);
+                    event_call(e->trigger, evt);
                 break;
             case EVENT_GAME_SAVE:
             case EVENT_GAME_LOADED:
                 /* Game events are global, with no unit/player subject. */
                 if (evt->type == e->type && !evt->responseTo)
-                    jass_calltriggerevent(level.vm, e->trigger, evt);
+                    event_call(e->trigger, evt);
                 break;
             case EVENT_GAME_VICTORY:
                 break;
             case EVENT_GAME_END_LEVEL:
                 break;
             case EVENT_GAME_VARIABLE_LIMIT:
-                if (evt->responseTo == e) jass_calltriggerevent(level.vm, e->trigger, evt);
+                if (evt->responseTo == e) event_call(e->trigger, evt);
                 break;
             case EVENT_PLAYER_STATE_LIMIT:
             case EVENT_GAME_STATE_LIMIT:
                 if (evt->responseTo == e) {
-                    jass_calltriggerevent(level.vm, e->trigger, evt);
+                    event_call(e->trigger, evt);
                 }
                 break;
             case EVENT_GAME_TIMER_EXPIRED:
                 break;
             case EVENT_GAME_ENTER_REGION:
                 if (evt->responseTo == e) {
-                    jass_calltriggerevent(level.vm, e->trigger, evt);
+                    event_call(e->trigger, evt);
                 }
                 break;
             case EVENT_GAME_LEAVE_REGION:
                 if (evt->responseTo == e) {
-                    jass_calltriggerevent(level.vm, e->trigger, evt);
+                    event_call(e->trigger, evt);
                 }
                 break;
             case EVENT_UNIT_IN_RANGE:
                 if (evt->responseTo == e) {
-                    jass_calltriggerevent(level.vm, e->trigger, evt);
+                    event_call(e->trigger, evt);
                 }
                 break;
             case EVENT_GAME_TRACKABLE_HIT:
@@ -385,7 +392,7 @@ static void G_ExecuteEvent(gameEvent_t *evt) {
                                 e->trigger ? (int)e->trigger->disabled : -1);
                     }
                     if (direct || owner_match) {
-                        bool queued = jass_calltriggerevent(level.vm, e->trigger, evt);
+                        bool queued = event_call(e->trigger, evt);
                         if (misha_summon_event)
                             fprintf(stderr, "WC3_MISHA summon-handler-result event=%u trigger=%ld queued=%u enabled=%u\n",
                                     (unsigned)evt->type, (long)quest_trigger_ordinal,
@@ -642,17 +649,44 @@ bool G_HasPendingDeathEvent(edict_t const *ent) {
 
 static bool events_running;
 
+/* Dispatch every queued event in order. Each is taken off the queue before its triggers see it, so G_RunEventsNow
+ * from inside one of them goes on with the next and never dispatches it twice. */
+static void events_drain(void) {
+    for (levelEvents_t *e = &level.events; e->read < e->write;) {
+        uint32_t const n = e->read++;
+        /* A copy: a trigger condition that publishes can grow the queue and move every slot. The slot gets the
+         * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
+        gameEvent_t evt = *G_QueuedEvent(n);
+        G_ExecuteEvent(&evt);
+        *G_QueuedEvent(n) = evt;
+    }
+}
+
 void G_RunEvents(void) {
     if (events_running) return; /* a handler's damage stays queued for this same pass */
     events_running = true;
-    for (levelEvents_t *e = &level.events; e->read < e->write; e->read++) {
-        /* A copy: a trigger condition that publishes can grow the queue and move every slot. The slot gets the
-         * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
-        gameEvent_t evt = *G_QueuedEvent(e->read);
-        G_ExecuteEvent(&evt);
-        *G_QueuedEvent(e->read) = evt;
-    }
+    events_drain();
     events_running = false;
+}
+
+#define MAX_EVENTS_NOW_DEPTH 16 // nested G_RunEventsNow calls; a spell an EFFECT trigger casts runs its own, and a
+                                // map that casts again from each would recurse until the C stack ran out
+
+/* Run the queued events' triggers now, their actions too, from inside a cast: a spell's SPELL_EFFECT triggers run
+ * before its mana is spent and its effect lands (spell-cast-phases.md#trigger-events). Earlier queued events go
+ * first, so an instant spell's CHANNEL and CAST still come before its EFFECT. */
+void G_RunEventsNow(void) {
+    static uint32_t depth;
+    bool const was = events_now;
+
+    if (!level.vm) return; /* no script, no trigger: the queue keeps its events for the frame's pass */
+    if (depth >= MAX_EVENTS_NOW_DEPTH) {
+        fprintf(stderr, "G_RunEventsNow: %u nested casts from triggers; the rest run on the frame's pass\n", depth);
+        return;
+    }
+    depth++, events_now = true;
+    events_drain();
+    events_now = was, depth--;
 }
 
 /* Retail runs EVENT_UNIT_DAMAGED before the damage lands, and maps rely on it to save a unit from a

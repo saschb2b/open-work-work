@@ -99,7 +99,9 @@ static void bs_end(bsWorld_t w) {
 /* A timed buff applied as most producers apply one: no side, no magical or physical kind. */
 static void bs_buff(edict_t *unit, cstring_t buff) {
     T_ASSERT(unit_addtimedstatus(unit, buff, 1, BS_TIME));
-    T_EQ(unit_findstatus(unit, FS_SLKKey(buff))->buff_flags, 0);
+    /* Side and kind only: the status also owns its TargetArt where the buff names one (WC3_STATUS_BUFF_TARGET_ART). */
+    T_EQ(unit_findstatus(unit, FS_SLKKey(buff))->buff_flags & (WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_NEGATIVE |
+         WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_PHYSICAL), 0);
 }
 
 /* Every buff of the tests on one unit: three negative, three positive, an aura (a status with no end) and a stun. */
