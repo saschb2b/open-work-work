@@ -2,8 +2,9 @@
 
 Open Work Work plays the player's own copy of Warcraft III, and nobody should need a terminal to tell the game where
 those files are. Every start opens the launcher (`client/cl_launcher.c`): one page with the install in use and its
-edition, Play, the updater, the latest release's news and the start-up settings. When no usable Warcraft III folder
-is remembered, the install chooser (`client/cl_setup.c`) opens over it first. The launcher is a program of its own,
+edition, Play, the updater, the latest release's news and the start-up settings. The first launcher visit asks about
+optional usage statistics. When no usable Warcraft III folder is remembered, the install chooser
+(`client/cl_setup.c`) opens after that question. The launcher is a program of its own,
 as a game launcher is: Play starts the game and Editor the editor, each in a process and window of their own
 (`openwarcraft3 -play` or `-editor` with the install and the edition, `CL_StartSelf` in `client/cl_process.c`), and
 the launcher stays open until its window is closed.
@@ -99,13 +100,40 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
 
 ![The settings dialog](images/launcher-settings.jpg)
 
-**Settings** holds the launcher's own choice, written when a game starts or the launcher closes:
+**Settings** saves the launcher's cvars when a game starts or the launcher closes. Usage statistics saves immediately.
 
-| Row | Cvar | Values |
+| Row | Storage | Values |
 |---|---|---|
 | Start the game directly | `cl_launcher` | On (`0`): the next start opens the main menu; `-launcher` shows the page again |
 | Music | `cl_launcher_music` | On (`1`): plays the edition's main-menu music while the launcher is focused |
 | Check for updates | `cl_update_check` | On (`1`): checks GitHub releases on startup (toggling On checks immediately) |
+| Usage statistics | `<home>/statistics` | Off until the player selects **Allow**. Opens the explanation again. |
+
+**Usage statistics** follow the same first-launch and Settings flow as CyberWorld Endless. **No thanks** has
+initial focus. Escape or controller B declines the first time and cancels a settings change later. Closing the
+window leaves an unanswered question for the next launcher visit. Direct starts skip the question and respect
+the saved answer. Use `-launcher` to change it. Update checks and online map requests have separate controls.
+
+Only the launcher writes the answer. The file beside `config.cfg` must contain exactly one byte, `1` for yes or
+`0` for no. Missing, unreadable and malformed files give no permission. Keeping it outside the cvars prevents a
+running game's configuration write from restoring stale permission. Both processes check before queuing and
+the worker checks again before sending. A request already in flight may finish. No queue survives exit.
+
+`client/cl_statistics.c` sends [Umami custom events](https://docs.umami.is/docs/api/sending-stats) to
+`https://umami.saschb2b.com/api/send` over HTTPS without redirects. In Umami, filter Events by the fixed
+hostname `open-work-work`. Event data contains only `version` and `platform`. The service receives the connection
+IP and user agent. The client supplies no player identifier, chat, map name, path, save or replay contents.
+
+| URL | Event | Counted when |
+|---|---|---|
+| `/launcher` | `launcher-open` | Launcher opens with permission or the player allows sharing at the initial prompt |
+| `/launcher` | `play-start`, `editor-start` | The launcher successfully starts the corresponding process |
+| `/game` | `game-open` | The game client finishes initialization, including a direct start |
+| `/game` | `local-session`, `remote-session`, `replay-start` | First active snapshot. Local includes a multiplayer host. Remote counts joining a host. Replay takes precedence over connection type. |
+
+Run `python3 tools/oww.py test commands 'launcher.statistics*'` to exercise the modal and capture requests
+without sending them. `python3 tools/oww.py test core 'replay_playback.*'` checks that playing many snapshots
+counts a single start.
 
 The display is the game's, not the launcher's (owner decision, 2026-12-07): the game's own Options, Video, Display
 sets a window of a fixed size or **Borderless** ([build and renderer platforms](build-and-renderer-platforms.md)).

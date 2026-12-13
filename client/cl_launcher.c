@@ -14,13 +14,14 @@
 #include "client/cl_editor.h"
 #include "client/cl_launcher.h"
 #include "client/cl_process.h"
+#include "client/cl_statistics.h"
 
 /* The launcher page's controls, in Tab order. */
 typedef enum {
     LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_NOTES, LN_COFFEE, NUM_LN
 } launcherItem_t;
 /* The settings dialog's rows. */
-typedef enum { LS_DIRECT, LS_MUSIC, LS_UPDATES, LS_DONE, NUM_LS } launcherSetting_t;
+typedef enum { LS_DIRECT, LS_MUSIC, LS_UPDATES, LS_STATS, LS_DONE, NUM_LS } launcherSetting_t;
 enum { MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT };
 
 /* The start's command line as the launcher reads it. */
@@ -81,6 +82,7 @@ static cstring_t const launcher_setting_names[NUM_LS] = {
     "Start the game directly",
     "Music",
     "Check for updates",
+    "Usage statistics",
     "Done",
 };
 
@@ -224,6 +226,10 @@ static void CL_LauncherChangeSetting(int row, int dir) {
     static cstring_t const vars[LS_DONE] = { "cl_launcher", "cl_launcher_music", "cl_update_check" };
     (void)dir; /* on/off rows: either way flips them */
     CL_SkinClick();
+    if (row == LS_STATS) {
+        CL_StatsOpen(false);
+        return;
+    }
     if (row == LS_DONE) {
         ln.settings = false;
         return;
@@ -239,6 +245,7 @@ static void CL_LauncherChangeSetting(int row, int dir) {
 }
 
 static bool CL_LauncherSettingOn(int row) {
+    if (row == LS_STATS) return CL_StatsEnabled();
     if (row == LS_DIRECT) return !Cvar_Integer("cl_launcher", 1);
     if (row == LS_MUSIC) return Cvar_Integer("cl_launcher_music", 1) != 0;
     return Cvar_Integer("cl_update_check", 1) != 0;
@@ -258,8 +265,10 @@ static void CL_LauncherStart(bool editor) {
     Cvar_Set("data", ln.install.path);
     Cmd_ExecuteString("writeconfig"), ln.dirty = false;
     ln.notice[0] = '\0';
-    if (CL_StartSelf(args, sizeof(args) / sizeof(*args))) ln.started = SDL_GetTicks() | 1, ln.started_editor = editor;
-    else
+    if (CL_StartSelf(args, sizeof(args) / sizeof(*args))) {
+        ln.started = SDL_GetTicks() | 1, ln.started_editor = editor;
+        CL_StatisticsEvent(editor ? STATS_EDITOR : STATS_PLAY);
+    } else
         snprintf(ln.notice, sizeof(ln.notice), "%s did not start. The log says why.", editor ? "The editor" : "The game");
 }
 
@@ -543,7 +552,7 @@ static void CL_LauncherDraw(void) {
     float W;
     if (!CL_SetupLayout(re.GetWindowSize())) return;
     W = look.wf;
-    ln.page = !ln.chooser && !ln.settings;
+    ln.page = !ln.chooser && !ln.settings && !CL_StatsVisible();
     CL_UpdateStatus(&status);
     CL_LauncherUpdateView(&status, &view);
     ln.banner = view.banner;
@@ -556,7 +565,8 @@ static void CL_LauncherDraw(void) {
     CL_LauncherDrawPage(W);
     CL_LauncherDrawNews(W, CL_LauncherDrawUpdateBanner(W, &status, &view), &status);
     if (ln.modal_a > 0.01f) CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 5, 7, 11, (uint8_t)(175 * ln.modal_a) });
-    if (!CL_SetupDrawPage(W) && ln.settings) CL_LauncherDrawSettings(W);
+    if (CL_StatsVisible()) CL_StatsDraw(W);
+    else if (!CL_SetupDrawPage(W) && ln.settings) CL_LauncherDrawSettings(W);
     CL_LauncherDrawBar(W); /* last: the title bar stays lit over a dialog's dimming */
     CL_SkinCursor(ln.mx, ln.my, ln.inside); /* over everything */
 }
@@ -754,6 +764,10 @@ void CL_LauncherEvent(SDL_Event const *event) {
     default:
         break;
     }
+    if (CL_StatsVisible()) {
+        CL_StatsInput(event);
+        return;
+    }
     if (CL_SetupEvent(event)) return;
     if (ln.settings) CL_LauncherSettingsEvent(event);
     else CL_LauncherPageEvent(event);
@@ -850,6 +864,7 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
         if (!Cmd_Exists(commands[i].name)) Cmd_AddCommand(commands[i].name, commands[i].func);
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     launcher_active = true;
+    CL_StatsOpen(true);
     ln.focus = LN_PLAY, ln.hover = ln.shover = ln.whover = -1;
     CL_LauncherStickReset(&ln.stick);
     CL_LauncherWindow();
@@ -868,8 +883,8 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
 
 /* The hand over an enabled control (page, settings, install chooser, folder browser, or window buttons), arrow elsewhere. */
 static void CL_LauncherCursor(void) {
-    bool const over = ln.whover >= 0 || (ln.page && ln.hover >= 0 && CL_LauncherEnabled(ln.hover)) ||
-                      (ln.settings && ln.shover >= 0) || CL_SetupHovering();
+    bool const over = ln.whover >= 0 || (CL_StatsVisible() ? CL_StatsHover() :
+        (ln.page && ln.hover >= 0 && CL_LauncherEnabled(ln.hover)) || (ln.settings && ln.shover >= 0) || CL_SetupHovering());
     if (over == ln.over) return;
     if (!ln.hand) ln.hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
     ln.over = over;
@@ -921,6 +936,7 @@ static void CL_LauncherFrame(void) {
         /* Start the deferred update check after controller/audio init so WinHTTP/TLS DLL loads never contend with
          * startup on the Windows loader lock. */
         CL_UpdateStartPending();
+        CL_StatsStartPending();
     }
     /* Sleep only the remaining frame budget so vsynced windows run at native 60 fps instead of halving to 30 fps. */
     uint32_t const target = skip_draw && !ln.hidden ? LN_BG_MS : (ln.idle || ln.hidden ? LN_IDLE_MS : LN_FRAME_MS);
@@ -933,6 +949,7 @@ static void CL_LauncherFrame(void) {
 static launchResult_t CL_LauncherEnd(void) {
     bool const moved = ln.install.roc && strcmp(Cvar_String("data", ""), ln.install.path);
     launcher_active = false;
+    CL_StatisticsShutdown();
     if (ln.hand) SDL_SetCursor(SDL_GetDefaultCursor()), SDL_FreeCursor(ln.hand), ln.hand = NULL;
     CL_SetupClose();
     CL_SkinUnload();

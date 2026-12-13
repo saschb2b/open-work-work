@@ -21,6 +21,7 @@
 
 #include "client/cl_process.h"
 #include "test_launcher.h"
+#include "client/cl_statistics.h"
 
 ltState_t lt;
 
@@ -216,6 +217,8 @@ void LT_Install(cstring_t name, bool tft, string_t out) {
 void LT_Begin(ltStep_t step) {
     static bool started;
     test_commands_setup();
+    FS_SetHomeDirectory(Test_TempPath("launcher-home"));
+    T_ASSERT(CL_StatisticsSave(false)); /* returning player unless the test asks for first start */
     if (!started) {
         snprintf(lt.feed, sizeof(lt.feed), "%s", Test_TempPath("launcher-feed"));
         lt_mkdir(lt.feed);
@@ -536,6 +539,7 @@ static void LT_StepSettings(void) {
         break;
     case 4:
         T_STREQ(Cvar_String("cl_update_check", ""), "0");
+        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN); /* Usage statistics */
         LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Done */
         lt.stage++;
         break;
