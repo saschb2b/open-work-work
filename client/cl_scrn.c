@@ -1656,6 +1656,7 @@ void SCR_LayoutDrawTextArea(uiFrame_t const *frame, rect_t const *screen) {
     float full_height = view.h;
     float max_scroll = 0.0f;
 
+    SCR_LayoutDrawBackdropPart(frame, screen, &ta->background);
     dt.flags |= DRAW_WORD_WRAP;
     if (re.GetTextSize && view.w > 0.0f && view.h > 0.0f) {
         full_height = MAX(view.h, re.GetTextSize(&dt).y);

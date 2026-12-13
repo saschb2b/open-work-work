@@ -589,7 +589,15 @@ bool UI_BuildFrameForWrite(frameDef_t const *frame,
             break;
         }
         case FT_TEXTAREA: {
-            uiTextArea_t data = { .font = UI_LiveFont(frame->Font.Index), .inset = frame->TextArea.Inset };
+            /* EscMenuTextAreaTemplate (the Game Menu's Help and Tips) names a ControlBackdrop and no FrameFont; 1.29.2
+             * draws that box, and its text in MasterFont at HUD_TEXTAREA_FONT's size (probes ht1, ht2, #929). */
+            uiTextArea_t data = {
+                .font = UI_LiveFont(frame->Font.Index),
+                .inset = frame->TextArea.Inset,
+                .background = MakeButtonBackdrop(frame, frame->Control.Backdrop.Normal),
+            };
+            if (!data.font && gi.RegisterMedia)
+                data.font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_TEXTAREA_FONT);
             if (buf.cursize + sizeof(data) <= buf.maxsize) {
                 memcpy(buf.data + buf.cursize, &data, sizeof(data));
                 buf.cursize += sizeof(data);

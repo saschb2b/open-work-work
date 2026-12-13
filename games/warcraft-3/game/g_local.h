@@ -4419,6 +4419,8 @@ void UI_ShowGameMenuOptionsGraphics(edict_t *);
 void UI_ShowGameMenuOptionsSound(edict_t *);
 void UI_ShowGameMenuEndGame(edict_t *);
 void UI_ShowGameMenuConfirmExit(edict_t *);
+void UI_ShowGameMenuHelp(edict_t *);
+void UI_ShowGameMenuTips(edict_t *, int32_t step);
 void UI_ShowGameMenuSave(edict_t *);
 bool UI_ShowGameMenuLoad(edict_t *);
 void UI_ShowRealmSelect(edict_t *, bool);
