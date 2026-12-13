@@ -24,7 +24,7 @@ typedef struct {
 #define AI_CAST_AREA_UNITS 2 // units; 1.29.2 cast Flame Strike on 2 and not on 1 (#584); BZ_COMPAT_GUESS for the classes not measured; enemies an area spell must reach
 #define AI_CAST_STOMP_UNITS 3 // units; 1.29.2's creep Tauren Chieftain never stomped 1 or 2 Footmen in 40 s and stomped 3, 4 and 5 at once (#674)
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
-#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light #675, Healing Wave #676); a friend must have lost this much before a heal is spent on it
+#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light below, Healing Wave #676); a friend must have lost this much before a heal is spent on it
 #define AI_CAST_SAVE_LIFE (1.0f / 3.0f) // fraction of max life; 1.29.2's creep Blademaster cast Wind Walk at 33.1-33.2%, never at 33.5% or 34% (#678); at or under it a caster raises its self-preservation spell
 
 /* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
@@ -289,18 +289,41 @@ static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint3
 
 static float ai_life(edict_t const *unit) { return unit->health.max_value > 0.0f ? unit->health.value / unit->health.max_value : 1.0f; }
 
-/* Heals: the friend, the caster too where the row allows it, that has lost AI_CAST_HEAL_MISSING of its life and has
- * the least left. A row that names no side is for enemies too, and the ability's own validation says which (Holy
- * Light hurts the undead, Death Coil all others): with no friend to heal, the unit the caster is attacking takes it
- * when that validation lets it. BZ_COMPAT_GUESS: retail's threshold and choice are not known. */
-static bool ai_cast_heal(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+/* Has `target` lost enough life for the heal `item` to be spent on it? One rule per heal class, as 1.29.2 differs per
+ * spell (#584). */
+typedef bool (*aiHealNeed_t)(edict_t const *target, abilityitem_t const *item, uint32_t level);
+
+/* BZ_COMPAT_GUESS: AI_CAST_HEAL_MISSING of its life, for the heals not measured (Death Coil, Rejuvenation). */
+static bool ai_heal_share(edict_t const *target, abilityitem_t const *item, uint32_t level) {
+    (void)item; (void)level;
+    return ai_life(target) <= 1.0f - AI_CAST_HEAL_MISSING;
+}
+
+/* Holy Light: the whole heal, DataA (#675). 1.29.2's creep Paladin, 600 a light, lit no Footman of its camp stepped
+ * down to 29% (298 missing at most) nor a 2000-life one at 80% (400 missing), and lit that one at once at 60%. */
+static bool ai_heal_whole(edict_t const *target, abilityitem_t const *item, uint32_t level) {
+    return target->health.max_value - target->health.value >= S_SpellData(item->code, level, 1);
+}
+
+/* Heals: the friend, the caster too where the row allows it, that `need` says is worth the heal and has the least
+ * life left. A row that names no side is for enemies too, and the ability's own validation says which (Holy Light
+ * hurts the undead, Death Coil all others): with no friend to heal, the unit the caster is attacking takes it when
+ * that validation lets it. BZ_COMPAT_GUESS: which friend retail picks among several is not known. */
+static bool ai_cast_heal_if(edict_t *caster, abilityitem_t const *item, uint32_t level, aiHealNeed_t need) {
     edict_t *best = NULL, *goal = S_UnitAttackTarget(caster);
-    FILTER_EDICTS(target, ai_life(target) <= 1.0f - AI_CAST_HEAL_MISSING &&
-                  ai_cast_target_valid(caster, item, level, target, false))
+    FILTER_EDICTS(target, need(target, item, level) && ai_cast_target_valid(caster, item, level, target, false))
         if (!best || ai_life(target) < ai_life(best)) best = target;
     if (!best && !ai_targs_name_side(G_AbilityLevel(item->code, level)->targs) &&
         ai_cast_target_valid(caster, item, level, goal, true)) best = goal;
     return best && S_CastUnitTargetSpell(caster, item->code, best);
+}
+
+static bool ai_cast_heal(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    return ai_cast_heal_if(caster, item, level, ai_heal_share);
+}
+
+static bool ai_cast_holy_light(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    return ai_cast_heal_if(caster, item, level, ai_heal_whole);
 }
 
 /* Buffs on a friend (Anti-magic Shell): the nearest of the caster and the friends that are fighting, that does not
@@ -428,7 +451,7 @@ static bool ai_cast_dispel(edict_t *caster, abilityitem_t const *item, uint32_t 
  * Dispel Magic's names no side, and `friend` is Invisibility's as much as Rejuvenation's. `type` is the target shape
  * the rule casts with; an alias of another shape is not cast. Left out, with the reasons, in the doc. */
 static aiSupportClass_t const ai_support_classes[] = {
-    { CAbilityHolyBolt, SPELL_TARGET_UNIT, ai_cast_heal },
+    { CAbilityHolyBolt, SPELL_TARGET_UNIT, ai_cast_holy_light },
     { CAbilityDeathCoil, SPELL_TARGET_UNIT, ai_cast_heal },
     { CAbilityHealingWave, SPELL_TARGET_UNIT, ai_cast_heal },
     { CAbilityRejuvination, SPELL_TARGET_UNIT, ai_cast_heal },
@@ -492,7 +515,8 @@ static bool ai_cast_heals(ability_t const *ability) {
     FOR_LOOP(i, ability ? sizeof(ai_support_classes) / sizeof(*ai_support_classes) : 0) {
         bool (*cast)(edict_t *, abilityitem_t const *, uint32_t) = ai_support_classes[i].cast;
         if (ai_support_classes[i].proc == ability->proc)
-            return cast == ai_cast_heal || cast == ai_cast_heal_ward || cast == ai_cast_heal_area;
+            return cast == ai_cast_heal || cast == ai_cast_holy_light || cast == ai_cast_heal_ward ||
+                cast == ai_cast_heal_area;
     }
     return false;
 }
