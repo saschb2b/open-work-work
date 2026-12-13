@@ -317,13 +317,22 @@ static string_t UI_MapText(handle_t archive, cstring_t path) {
  * when called, in order. Never run map code in the menu or take calls from main or triggers. */
 static void UI_RaceCalls(mapInfo_t *info, cstring_t body, cstring_t slots) {
     char line[256], value[6];
-    unsigned p;
+    unsigned p, depth = 0;
 
     while (body && *body) {
         int end = 0;
         UI_ReadLine(&body, line, sizeof(line));
         cstring_t const s = UI_SkipSpace(line);
         if (!strncmp(s, "endfunction", 11)) break;
+        /* TODO: Computed choices need a config evaluator. Never apply both branches as unconditional picks. */
+        if (!strncmp(s, "if", 2) || !strncmp(s, "loop", 4)) depth++;
+        if (depth && (!strncmp(s, "endif", 5) || !strncmp(s, "endloop", 7))) depth--;
+        if (depth) {
+            if (strstr(s, "SetPlayerRaceSelectable") || strstr(s, "InitCustomPlayerSlots"))
+                mi.Printf("UI_RaceCalls: cannot evaluate conditional race setting in config()\n");
+            continue;
+        }
+        if (!strncmp(s, "return", 6)) break;
         if (slots) sscanf(s, "call InitCustomPlayerSlots ( )%n", &end);
         if (end) {
             UI_RaceCalls(info, slots, NULL);

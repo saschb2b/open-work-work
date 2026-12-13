@@ -532,6 +532,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_join.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_observers.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_picks.c \
+	$(WC3_TEST_DIR)/test_menu_lobby_races.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_seats.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_start.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_summary.c \
@@ -685,6 +686,8 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@set --; for f in $(TESTS_RES_DIR)/FixedMap/*; do \
 		set -- "$$@" "$$f" "$${f##*/}"; done; \
 	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/FixedSettings.w3m pack "$$@"
+	@$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/TestUI/RaceConfig.w3m pack \
+		$(TESTS_RES_DIR)/FixedMap/war3map.w3i war3map.w3i $(TESTS_SRC_DIR)/TestUI/RaceConfig.j war3map.j
 	@# The lobby's slot list: Forces.w3m names two forces over their slots, Plain.w3m has none (wc3fixturegen.py).
 	@for kind in forces fixedcpu plain; do \
 		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/SlotListMap-$$kind $$kind || exit 1; \
