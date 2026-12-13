@@ -108,6 +108,11 @@ static void svr_end(void) {
     FOR_LOOP(i, 3) gi.EditStorage(GAME_STORAGE_REPLAY, GAME_STORAGE_REMOVE, ((cstring_t[]){ SVR_OLD, "Mine", SVR_LAST })[i], NULL);
 }
 
+/* Share the real score transition and the rows captured at unicast with the folder tests. */
+void Test_ReplayPanelBegin(void) { svr_begin(true, true); }
+void Test_ReplayPanelEnd(void) { svr_end(); }
+cstring_t Test_ReplayRows(void) { return svr_rows; }
+
 TEST(wc3_score_replay, save_replay_opens_the_panel_with_the_replays_and_an_empty_name) {
     cstring_t open[] = { "scorescreen_replay" };
     svr_begin(true, true);

@@ -206,6 +206,7 @@ bool FS_CreateDirectoryPath(cstring_t dir);
 void FS_ConfigPath(cstring_t rel, string_t out, uint32_t out_size);
 void FS_SavePath(cstring_t rel, string_t out, uint32_t out_size);
 void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size); /* <save dir>/multiplayer/<rel>.sav */
+bool FS_ReplayDirectory(cstring_t dir, string_t rel, uint32_t size);
 void FS_ReplayPath(cstring_t name, bool create, string_t out, uint32_t out_size); /* <home>/replays/<name>.owr */
 /* JASS-only filesystem API: engine-scoped sandbox, not the manual save area. */
 void FS_ResetScriptSaveScope(void);

@@ -61,7 +61,7 @@ static inline size_t bz_strlcat(char *destination, char const *source, size_t si
 #define BZ_TICK_MSEC_MIN 20u // ms; fastest real-time tick interval CS_TICK_MSEC may select (50 Hz cap)
 #define BZ_TICK_MSEC_MAX 1000u // ms; slowest real-time tick interval CS_TICK_MSEC may select (1 Hz floor)
 #define MAX_LAYOUT_OBJECTS 1024
-#define MAX_LIST_FETCH_TEXT 2048
+#define MAX_LIST_FETCH_TEXT 8192 // bytes; a file chooser's labels, inline icons and hidden names, also used for picking
 #define MAX_LIST_FETCH_ROWS 32
 #define MIN(x, y) (((x)<(y))?(x):(y))
 #define MAX(x, y) (((x)>(y))?(x):(y))

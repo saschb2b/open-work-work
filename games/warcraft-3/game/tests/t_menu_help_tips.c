@@ -25,7 +25,8 @@ static __typeof__(gi.VisitCatalog) mht_old_catalog;
 
 static void mht_write(pfWriteType_t type, void const *data) { (void)type; (void)data; }
 static void mht_unicast(edict_t *ent) { (void)ent; }
-static uint32_t mht_no_saves(gameCatalogKind_t kind, gameCatalogVisit_t visit, void *context) {
+static uint32_t mht_no_saves(gameCatalogKind_t kind, cstring_t dir, gameCatalogVisit_t visit, void *context) {
+    (void)dir;
     (void)kind; (void)visit; (void)context;
     return 0;
 }

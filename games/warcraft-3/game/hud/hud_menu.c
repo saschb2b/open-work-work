@@ -149,7 +149,7 @@ static gameStorageKind_t MenuSaveStorage(void) {
 
 static void MenuListSaveNames(string_t names, uint32_t size) {
     menuSaveNames_t list = { .names = names, .size = size };
-    gi.VisitCatalog(G_IsSinglePlayer() ? GAME_CATALOG_SAVES : GAME_CATALOG_MULTIPLAYER_SAVES, MenuAppendSaveName, &list);
+    gi.VisitCatalog(G_IsSinglePlayer() ? GAME_CATALOG_SAVES : GAME_CATALOG_MULTIPLAYER_SAVES, "", MenuAppendSaveName, &list);
 }
 
 /* Build the authored LISTBOX payload as `display\thidden-value` rows. The

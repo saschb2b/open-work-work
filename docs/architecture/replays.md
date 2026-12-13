@@ -199,14 +199,18 @@ list the `MapListBox` chooser the game menu's Save panel uses (`hud/hud_file_lis
 | Control | Command | What |
 |---|---|---|
 | Save Replay | `scorescreen_replay` | the panel, its list the replays folder's replays (`GAME_CATALOG_REPLAYS`, newest first), its name box empty |
-| a row | (client) | fills the name box (`EditTarget`); none is selected when the panel opens |
+| a replay | (client) | fills the name box (`EditTarget`), with no selection when the panel opens |
+| a folder | `scorescreen_replay "Autosaved/"` or `scorescreen_replay "../"` | double click enters one listed child or goes up once. Inside a folder the first row is the selected `UP_ONE_LEVEL`. A directory never fills the box or enables Delete |
 | the name box, the list | (client) | Save is greyed until the box holds a name and Delete until a row is selected; Enter in the box clicks Save ([gated buttons](client-windows.md)) |
-| Save | `scorescreen_replay_save "<name>"` | copies `LastReplay.owr` to `<name>.owr` (`GAME_STORAGE_REPLAY`, the replays folder's top level only); a name a replay has, its case aside, asks first in Glue\DialogWar3.fdf's box (`OVERWRITE_REPLAY_MESSAGE`, `BZ_WC3_WINDOW_REPLAY_ASK`), whose Yes sends the command again with `yes` and saves over that replay's own spelling; then the panel closes and the score screen shows Replay Saved, greyed |
+| Save | `scorescreen_replay_save "<name>"` | copies the root `LastReplay.owr` to `<name>.owr` in the current folder. A matching name asks first in Glue\DialogWar3.fdf's box (`OVERWRITE_REPLAY_MESSAGE`, `BZ_WC3_WINDOW_REPLAY_ASK`), whose Yes sends the command again with `yes` and saves over that replay's own spelling. The panel closes and the score screen shows Replay Saved, greyed |
 | Delete | `scorescreen_replay_delete "<name>"` | asks (`DELETE_REPLAY_MESSAGE`), then removes the replay and shows the panel again with an empty name box |
 | Cancel, the box's No | `close_window` | closes the panel, or only the box |
 
-Not done yet (#843's second part): the `Autosaved` folder and "(up one level)" in the list, a double click opening a
-folder, and the rows' folder and replay icons. For the shared chooser's borders and initial selection see
+Each score viewer owns a relative folder ending in `/` or empty at the root. The game resolves the parent itself.
+`FS_ReplayDirectory` checks every directory component for links before listing or editing. The chooser uses the same
+icons as View Replay, with `UILABEL_ICONS` on the visible label only. Its hidden value keeps the trailing slash.
+Protocol 64 gives a list with a fetch command two clicks on that value within 500 ms to request its children.
+For the shared chooser's borders and initial selection see
 [the in-game menu](../games/warcraft-3/in-game-menu.md).
 
 ### Save Replay in 1.29.2

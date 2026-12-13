@@ -15,7 +15,7 @@ extern char test_forwarded_command[128];
  * the rows 0.22 and 0.27; Save's text (7) is white and greys to WG_GREY while Save is disabled. */
 #define WG_GREY MAKE(color32_t, 128, 128, 128, 255) // the Save button's disabledText, its FDF FontDisabledColor
 
-static void wg_send(uint32_t id) {
+void Test_WindowChooser(uint32_t id, cstring_t rows, cstring_t fetch) {
     uint8_t buf[4096], arena[256] = { 0 };
     sizeBuf_t sb;
     uiFrame_t empty = { 0 };
@@ -24,7 +24,8 @@ static void wg_send(uint32_t id) {
     uiEditBox_t edit = { .textColor = COLOR32_WHITE, .cursorColor = COLOR32_WHITE, .maxChars = 63, .enterTarget = 2,
                          .enables = 2 };
     uiListBox_t list = { .itemHeight = 0.05f, .selectedIndex = -1, .editTarget = 4, .enables = 3 };
-    cstring_t const strings[] = { "save \"{GateEditBox}\"", "delete \"{GateList}\"", "", "alpha\nbeta" };
+    cstring_t const strings[] = { "save \"{GateEditBox}\"", "delete \"{GateList}\"", "", rows };
+    strlcpy(list.fetchCommand, fetch, sizeof(list.fetchCommand));
     uint32_t at[4], used = 1;
     FOR_LOOP(i, 4) at[i] = used, used += (uint32_t)strlcpy((string_t)arena + used, strings[i], sizeof(arena) - used) + 1;
     strlcpy(edit.id, "GateEditBox", sizeof(edit.id)), strlcpy(list.id, "GateList", sizeof(list.id));
@@ -60,12 +61,15 @@ static void wg_send(uint32_t id) {
 }
 
 /* A click at canvas (0.15, y), 1280 pixels a canvas unit; the command it sent, "" for none. */
-static cstring_t wg_click(float y) {
+cstring_t Test_WindowChooserClick(float y) {
     test_forwarded_command[0] = '\0';
     CL_WindowMouseEvent(MENU_MOUSE_DOWN, 192, (int)(y * 1280.0f), 1);
     CL_WindowMouseEvent(MENU_MOUSE_UP, 192, (int)(y * 1280.0f), 1);
     return test_forwarded_command;
 }
+
+static void wg_send(uint32_t id) { Test_WindowChooser(id, "alpha\nbeta", ""); }
+static cstring_t wg_click(float y) { return Test_WindowChooserClick(y); }
 
 enum { SAVE = 2, DELETE = 3 }; /* the gated buttons' frame numbers */
 

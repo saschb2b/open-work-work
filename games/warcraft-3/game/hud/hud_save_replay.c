@@ -8,24 +8,30 @@
 #include "hud_local.h"
 #include "../generated/dialog_war3.h"
 
-#define REPLAY_LIST_TEXT 8192 // bytes; the panel's `name\tname` rows, some 120 names of 32 characters
 #define REPLAY_ASK_ICON "UI\\Widgets\\Glues\\dialogbox-question.blp" // DialogWar3's icon for a question, as the glue's
 
 typedef struct {
-    char text[REPLAY_LIST_TEXT];
+    char text[MAX_LIST_FETCH_TEXT];
     uint32_t used;
+    uint32_t file, folder, up;
 } replayRows_t;
 
-/* One row per replay, its name shown and submitted; the folders (Autosaved) are left to #843's second part. */
+/* Keep the slash on the hidden value only. The client never edits a folder or sends it to Delete. */
 static void ReplayAddRow(cstring_t name, void *context) {
     replayRows_t *rows = context;
+    bool const folder = name[strlen(name) - 1] == '/', up = !strcmp(name, "../");
+    char label[CMDARG_LEN];
+    uint32_t icon = up ? rows->up : folder ? rows->folder : rows->file;
     uint32_t const room = sizeof(rows->text) - rows->used;
     int written;
-    if (!UI_FileNameSafe(name)) {
+    size_t n = strlcpy(label, name, sizeof(label));
+    if (folder && n < sizeof(label)) label[n - 1] = '\0';
+    if (n >= sizeof(label) || (!up && !UI_FileNameSafe(label))) {
         fprintf(stderr, "WC3 replay: the Save Replay list leaves out \"%s\", not a name it can submit\n", name);
         return;
     }
-    written = snprintf(rows->text + rows->used, room, "%s%s\t%s", rows->used ? "\n" : "", name, name);
+    cstring_t text = up ? UI_GetString("UP_ONE_LEVEL") : label;
+    written = snprintf(rows->text + rows->used, room, "%s<Icon,%u> %s\t%s", rows->used ? "\n" : "", icon, text, name);
     if (written < 0 || (uint32_t)written >= room) {
         rows->text[rows->used] = '\0';
         fprintf(stderr, "WC3 replay: the Save Replay list is full; \"%s\" left out\n", name);
@@ -54,11 +60,13 @@ static bool ReplayPanelReady(void) {
      * saved; the client keeps both up to date as the viewer types and picks (uiEditBox_t, uiListBox_t). */
     p->SaveReplayFileEditBox->Edit.EnterTarget = p->SaveReplayFileEditBox->Edit.Enables = p->SaveReplaySaveButton;
     hud.replay_list.ListBox.Enables = p->SaveReplayDeleteButton;
+    hud.replay_list.Font.LabelFlags |= UILABEL_ICONS;
+    strlcpy(hud.replay_list.ListBox.FetchCommand, "scorescreen_replay", sizeof(hud.replay_list.ListBox.FetchCommand));
     return true;
 }
 
-/* The panel over the viewer's score screen with the replays as they are now and `name` in its name box. */
-bool UI_ShowSaveReplay(edict_t *ent, cstring_t name) {
+/* The first row inside a folder is the selected parent. The root opens without a selection. */
+bool UI_ShowSaveReplay(edict_t *ent, cstring_t dir) {
     replayRows_t rows = { 0 };
     if (!ent || !ent->client) return false;
     UI_SetCurrentClient(ent->client); /* its decorated EscMenu art follows the viewer's race, as the game menu's */
@@ -66,15 +74,25 @@ bool UI_ShowSaveReplay(edict_t *ent, cstring_t name) {
         UI_SetCurrentClient(NULL);
         return false;
     }
-    gi.VisitCatalog(GAME_CATALOG_REPLAYS, ReplayAddRow, &rows);
-    UI_SetText(&hud.replay_list, "%s", rows.text);
-    UI_SetText(hud.replay_panel.SaveReplayFileEditBoxText, "%s", name ? name : "");
+    rows.file = UI_LoadTexture("ui\\widgets\\glues\\icon-file-melee.blp", false);
+    rows.folder = UI_LoadTexture("ui\\widgets\\glues\\icon-folder.blp", false);
+    hud.replay_list.ListBox.SelectFirst = *dir != '\0';
+    if (*dir) {
+        UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
+        rows.up = UI_LoadTexture("ui\\widgets\\glues\\icon-folder-up.blp", false);
+        ReplayAddRow("../", &rows);
+    }
+    gi.VisitCatalog(GAME_CATALOG_REPLAYS, dir, ReplayAddRow, &rows);
+    /* UI_SetText formats into 1024 bytes and cut longer lists in the middle of a name. */
+    UI_SetTextPointer(&hud.replay_list, rows.text);
+    UI_SetText(hud.replay_panel.SaveReplayFileEditBoxText, "%s", "");
     UI_WriteWindowStart(&MAKE(uiWindowDef_t, .id = BZ_WC3_WINDOW_SAVE_REPLAY, .class_id = BZ_WC3_WINDOW_SAVE_REPLAY,
         .flags = UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | UI_WINDOW_PRESENTATION | UI_WINDOW_FREE_CURSOR));
     UI_WriteFrameWithChildren(hud.replay_panel.SaveReplayPanel, NULL);
     UI_WriteFrame(&hud.replay_list);
     UI_WriteFrameWithChildren(hud.replay_list_art.MapListScrollBar, &hud.replay_list);
     UI_WriteWindowEnd(ent);
+    UI_SetTextPointer(&hud.replay_list, NULL);
     UI_SetCurrentClient(NULL);
     return true;
 }
