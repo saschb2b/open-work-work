@@ -55,7 +55,7 @@ static bool G_PauseReferee(gameClient_t const *client) {
  * TODO: the colour is the default palette's, so a player on r_player_colors Classic sees Reforged's shade of it. */
 void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]) {
     cstring_t const name = client->ps.name && *client->ps.name ? client->ps.name : "Player";
-    uint32_t const color = viewer ? G_ViewedTeamColor(viewer, client) : client->ps.color;
+    uint32_t const color = viewer ? G_ViewedTeamColor(viewer, client->ps.number, client->ps.color) : client->ps.color;
     if (client->ps.stats[PLAYERSTATE_OBSERVER])
         snprintf(out, G_COLOR_NAME_LEN, "%s", name);
     else

@@ -3945,7 +3945,7 @@ uint32_t G_GetUnitTeamColor(edict_t const *unit);
 void G_SetEntityTeamColor(entityState_t *state, uint32_t color);
 uint32_t G_PlayerTeamColor(uint32_t player); /* the player's configured color, clamped to the entity payload */
 bool G_TeamColorFilter(cstring_t key, uint32_t *index); /* MiscData's [TeamColorFilter] index; logs a missing one */
-uint32_t G_ViewedTeamColor(gameClient_t const *viewer, gameClient_t const *player);
+uint32_t G_ViewedTeamColor(gameClient_t const *viewer, uint32_t owner, uint32_t color);
 void G_SetUnitTeamColor(edict_t *unit, uint32_t color);
 void G_InheritUnitTeamColor(edict_t *entity, edict_t const *source);
 void G_InitializeUnitTeamColor(edict_t *unit);

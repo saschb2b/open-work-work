@@ -44,7 +44,7 @@ for the single-player rows above. Measured on 2026-12-13.
 | The single-player Message Log (F12) | the game's text (`DisplayTextToPlayer`), never a chat line |
 
 One instance has no other player to chat, so an ally's and an enemy's names (teal and red by the same filter) were
-not seen.
+not seen; their units were ([team colours](team-colors.md#ally-color-mode-in-the-world)).
 
 ## Data flow
 
