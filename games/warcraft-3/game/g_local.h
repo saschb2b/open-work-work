@@ -4141,9 +4141,10 @@ bool G_ProfileKnows(cstring_t section); /* the data or the map has an object or 
 cstring_t G_AbilityProfileText(uint32_t, cstring_t); /* the profile files' text, never a map's */
 
 /* g_custom_keys.c: CustomKeys.txt, the player's own hotkeys, button positions and tips (custom-keys.md) */
-void G_LoadCustomKeys(void);
-uint32_t G_SetCustomKeys(cstring_t text);
-cstring_t G_CustomKeyValue(cstring_t section, cstring_t key);
+void G_ResetCustomKeys(void);
+uint32_t G_SetCustomKeys(uint32_t player, cstring_t text);
+void G_ClientUserText(edict_t *ent, cstring_t text);
+cstring_t G_CustomKeyValue(uint32_t player, cstring_t section, cstring_t key);
 cstring_t G_CustomKeyText(cstring_t section, cstring_t key);
 bool G_CustomKeysOn(gameClient_t const *client);
 cstring_t G_CustomKeyUnitText(uint32_t unit, cstring_t key, uint32_t map_field);

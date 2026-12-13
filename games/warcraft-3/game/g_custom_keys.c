@@ -4,16 +4,14 @@
  *
  * 1.29.2 reads Documents\Warcraft III\CustomKeyBindings\CustomKeys.txt when the Gameplay option Custom Keyboard
  * Shortcuts is on: [rawcode] sections of units, abilities, upgrades and the Cmd* commands set eleven profile keys,
- * and a map's own edit of a key still wins, field by field. Each map load reads <home>/CustomKeyBindings/
- * CustomKeys.txt, else CustomKeys.txt beside the data, when cl_custom_keys is on. FindConfigValue asks it after the
- * map's edits and before the profile files; a unit's button asks G_CustomKeyUnitText. The file is this machine's, so
- * it answers only while the HUD is written for a player who plays here (gi.ClientIsLocal).
+ * and a map's own edit of a key still wins, field by field. Each machine read its own file, so here, where the
+ * host's game authors every card, each client sends its player's file before begin (CL_GameUserText, clc_user_text)
+ * and the game keeps one set per player, forgotten at each map load. FindConfigValue asks the set of the player the
+ * HUD is written for after the map's edits and before the profile files; a unit's button asks G_CustomKeyUnitText.
  */
 #include "g_local.h"
 #include "hud/hud_local.h"
 
-#define CUSTOM_KEYS_HOME "CustomKeyBindings/CustomKeys.txt" // under <home>, as retail's Documents\Warcraft III\...
-#define CUSTOM_KEYS_DATA "CustomKeys.txt" // beside the Warcraft III data, where releases before 1.28 read it
 #define CUSTOM_KEYS_ESCAPE "512" // CustomKeyInfo.txt's key code for Esc, which every Cancel button already answers
 
 /* What a key's value is checked as before it is kept. */
@@ -54,8 +52,14 @@ static customKeyField_t const custom_key_fields[] = {
     { "Awakentip", CUSTOM_KEY_TIP },
 };
 
-static stbIniCache_t custom_keys; /* the kept lines; empty when the option is off or there is no file */
-static bool custom_keys_on; /* cl_custom_keys when the map loaded: the option takes effect at the next map */
+/* One player's CustomKeys.txt, as its client sent it before begin (G_ClientUserText); forgotten at each map load, so
+ * the option and the file take effect at the next map, as in 1.29.2. */
+typedef struct {
+    stbIniCache_t keys; /* the kept lines; empty for a file with none */
+    bool on;            /* the player's Custom Keyboard Shortcuts option: its client sent a text, "" without a file */
+} customKeys_t;
+
+static customKeys_t custom_keys[MAX_PLAYERS];
 
 static customKeyField_t const *CustomKeyField(cstring_t key) {
     FOR_LOOP(i, sizeof(custom_key_fields) / sizeof(*custom_key_fields))
@@ -102,13 +106,15 @@ static void CustomKeysVisit(cstring_t section, cstring_t key, cstring_t value, v
     read->kept++;
 }
 
-/* The file's text in place of the last one's (NULL forgets it): the lines naming a known object and key with a
- * value the card can use are kept, the rest logged. Returns how many lines are kept. */
-uint32_t G_SetCustomKeys(cstring_t text) {
+/* A player's file in place of the last one (NULL forgets it and turns the option off): the lines naming a known
+ * object and key with a value the card can use are kept, the rest logged. Returns how many lines are kept. */
+uint32_t G_SetCustomKeys(uint32_t player, cstring_t text) {
     stbIniCache_t raw = { 0 };
     customKeysRead_t read = { .size = text ? 2 * strlen(text) + 64 : 0 };
-    Stb_IniCacheFree(&custom_keys);
-    if (!text || !Stb_IniCacheLoadBuffer(&raw, text)) return 0;
+    customKeys_t *ck = player < MAX_PLAYERS ? &custom_keys[player] : NULL;
+    if (!ck) return 0;
+    Stb_IniCacheFree(&ck->keys);
+    if (!(ck->on = text != NULL) || !Stb_IniCacheLoadBuffer(&raw, text)) return 0;
     if (!(read.out = malloc(read.size))) {
         fprintf(stderr, "CustomKeys.txt: out of memory for %u bytes\n", (unsigned)read.size);
         Stb_IniCacheFree(&raw);
@@ -117,66 +123,38 @@ uint32_t G_SetCustomKeys(cstring_t text) {
     read.out[0] = '\0';
     Stb_IniCacheVisit(&raw, CustomKeysVisit, &read);
     Stb_IniCacheFree(&raw);
-    if (read.kept) Stb_IniCacheLoadBuffer(&custom_keys, read.out);
+    if (read.kept) Stb_IniCacheLoadBuffer(&ck->keys, read.out);
     free(read.out);
     return read.kept;
 }
 
-/* A file in the player's home, NULL when it is not there. */
-static char *CustomKeysReadHome(cstring_t name) {
-    PATHSTR path;
-    FILE *f;
-    long size;
-    char *text = NULL;
-    if (!Game_StoragePath(&gi, GAME_STORAGE_USER, GAME_STORAGE_READ, name, path, sizeof(path)) || !(f = fopen(path, "rb")))
-        return NULL;
-    if (!fseek(f, 0, SEEK_END) && (size = ftell(f)) >= 0 && !fseek(f, 0, SEEK_SET) && (text = malloc((size_t)size + 1))) {
-        text[fread(text, 1, (size_t)size, f)] = '\0';
-        fprintf(stderr, "CustomKeys.txt: reading %s\n", path);
-    } else fprintf(stderr, "CustomKeys.txt: cannot read %s\n", path);
-    fclose(f);
-    return text;
+/* At each map load, after the map's objects are known, and at shutdown: every client sends its file again. */
+void G_ResetCustomKeys(void) {
+    FOR_LOOP(i, MAX_PLAYERS) G_SetCustomKeys(i, NULL);
 }
 
-/* At each map load: the file when Custom Keyboard Shortcuts is on, after the map's objects are known. */
-void G_LoadCustomKeys(void) {
-    uint32_t size = 0;
-    char *home, *data, *text;
-    if (!(custom_keys_on = atoi(gi.CvarString("cl_custom_keys", "0")) != 0)) {
-        G_SetCustomKeys(NULL);
-        return;
-    }
-    home = CustomKeysReadHome(CUSTOM_KEYS_HOME);
-    data = home ? NULL : Game_ReadAsset(&gi, CUSTOM_KEYS_DATA, GAME_ASSET_READ, &size);
-    if (data && (text = malloc(size + 1))) memcpy(text, data, size), text[size] = '\0';
-    else text = home;
-    if (data) gi.MemFree(data);
-    if (!text) {
-        fprintf(stderr, "CustomKeys.txt: Custom Keyboard Shortcuts is on but neither <home>/%s nor %s beside the data "
-                        "is there\n", CUSTOM_KEYS_HOME, CUSTOM_KEYS_DATA);
-        G_SetCustomKeys(NULL);
-        return;
-    }
-    fprintf(stderr, "CustomKeys.txt: %u keys\n", G_SetCustomKeys(text));
-    free(text);
+/* The game export: the text a player's client sent before begin, its CustomKeys.txt ("" with the option on and no
+ * file); a client whose option is off sends none. */
+void G_ClientUserText(edict_t *ent, cstring_t text) {
+    if (!ent || !ent->client || !text) return;
+    fprintf(stderr, "CustomKeys.txt: player %u, %u keys\n", (unsigned)ent->client->ps.number,
+            G_SetCustomKeys(ent->client->ps.number, text));
 }
 
-/* The file's value of a key, whoever asks. */
-cstring_t G_CustomKeyValue(cstring_t section, cstring_t key) {
-    return custom_keys.source && CustomKeyField(key) ? Stb_IniCacheFind(&custom_keys, section, key) : NULL;
+/* A player's value of a key, whoever asks. */
+cstring_t G_CustomKeyValue(uint32_t player, cstring_t section, cstring_t key) {
+    customKeys_t const *ck = player < MAX_PLAYERS ? &custom_keys[player] : NULL;
+    return ck && ck->keys.source && CustomKeyField(key) ? Stb_IniCacheFind(&ck->keys, section, key) : NULL;
 }
 
-/* Whether the option was on at this map's load for a client's player: only one who plays on this machine, whose option
- * and file these are (the in-game Options' read-only row shows it). */
+/* Whether a client's player had the option on when it began this map (the in-game Options' read-only row shows it). */
 bool G_CustomKeysOn(gameClient_t const *client) {
-    if (!custom_keys_on || !client) return false;
-    FOR_LOOP(i, MAX_PLAYERS) if (g_edicts[i].client == client) return gi.ClientIsLocal(g_edicts + i);
-    return false;
+    return client && client->ps.number < MAX_PLAYERS && custom_keys[client->ps.number].on;
 }
 
-/* The file's value for the player the HUD is written for; NULL for anyone else, and outside HUD writing. */
+/* The value for the player the HUD is written for; NULL outside HUD writing. */
 cstring_t G_CustomKeyText(cstring_t section, cstring_t key) {
-    return CustomKeyField(key) && G_CustomKeysOn(ui_current_client) ? G_CustomKeyValue(section, key) : NULL;
+    return G_CustomKeysOn(ui_current_client) ? G_CustomKeyValue(ui_current_client->ps.number, section, key) : NULL;
 }
 
 /* Whether the map edits a unit's field: its own record, else a custom unit's base's (whose edits it inherits). */

@@ -12,7 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 52 // v52: svc_save_offer, and a multiplayer save's bytes fetched with "getsave" and
+#define BZ_PROTOCOL_VERSION 53 // v53: clc_user_text, a player's own CustomKeys.txt sent before begin (issue #724);
+                               // a v52 server would stop at the message;
+                               // v52: svc_save_offer, and a multiplayer save's bytes fetched with "getsave" and
                                // sent as BZ_SAVEXFER_TAG pieces (issue #554); a v51 client would stop at the message;
                                // v51: TE_FLOATING_TEXT's two velocities are a share of the viewport's height per
                                // second, the data's own *TextVelocity (issue #591); a v50 client reads them as

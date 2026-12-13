@@ -847,7 +847,7 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     G_SetMapUnitOverrides(CM_GetMapInfo());
     G_SetMapAbilityOverrides(CM_GetMapInfo());
     G_SetMapUpgradeOverrides(CM_GetMapInfo());
-    G_LoadCustomKeys(); /* after the map's objects, which its sections may name */
+    G_ResetCustomKeys(); /* each client sends its file before begin, after the map's objects its sections may name */
     /* SV_Map already wiped CS_IMAGES/CS_FONTS. Bind every panel once so write
      * paths do not parse FDF on first use. */
     UI_LoadHud();
@@ -3830,6 +3830,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.ClientEntity = G_ClientEntity;
     globals.ClientCommand = G_ClientCommand;
     globals.ClientInput = G_ClientInput;
+    globals.ClientUserText = G_ClientUserText;
     globals.PrepareMap = G_PrepareMap;
     globals.ClientBegin = G_ClientBegin;
     globals.ClientDisconnect = G_ClientDisconnect;
