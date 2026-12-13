@@ -381,7 +381,8 @@ def replay_to_guest(host: Instance, guest: Instance, check) -> None:
     guest.command("click_at 653 666")
     time.sleep(2)
     print(f"     guest panel: {guest.screenshot(guest.dir.parent, '-panel')}")
-    guest.command("click_at 490 262", "wait 5", "click_at 492 475")
+    # The list's first row (y 262) is the Autosaved folder the guest's own recording made; GuestOnly is the next.
+    guest.command("click_at 490 286", "wait 5", "click_at 492 475")
     time.sleep(2)
     print(f"     guest overwrite: {guest.screenshot(guest.dir.parent, '-overwrite')}")
     check("the guest waits for confirmation", older.read_bytes() == b"previous game")
