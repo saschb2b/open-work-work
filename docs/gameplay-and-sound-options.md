@@ -107,13 +107,29 @@ player's own client decides, so a LAN guest's setting works without the host kno
 The game marks: the ubertip in `UI_FormatTooltipLevel` (`hud_commands.c`; commands, items, shops), the whole of each
 resource tooltip (`hud_console.c`, a BEGIN with no END runs to the end), the type descriptions and each attribute
 effect (`hud_infopanel.c`). A requirement line stays outside: `UI_AppendTooltipRequirement` turns what the ubertip
-held into detail and puts the line before it (a missing research, as 1.29.2 lists it) or after it (a locked Hero level,
-a disable reason), and the formatter keeps an ubertip that marks its own detail. Tests:
+held into detail and puts the line before it (a requirement list) or after it (a locked Hero level, another disable
+reason), and the formatter keeps an ubertip that marks its own detail. Tests:
 `games/warcraft-3/game/tests/t_tooltip_detail.c`, `tests/test_net_tooltip_detail.c`.
 
 Not yet as in 1.29.2: the short form shows in the same box as the long one where 1.29.2 draws it beside the hovered
-button ([#778](https://github.com/saschb2b/open-work-work/issues/778)), and a button with an unmet requirement keeps its
-cost line ([#779](https://github.com/saschb2b/open-work-work/issues/779)).
+button ([#778](https://github.com/saschb2b/open-work-work/issues/778)).
+
+### Unmet requirements
+
+1.29.2 lists every requirement a command lacks under its name and draws no cost line, with the option on and off.
+Measured at 800x600: a Barracks with nothing else gave Train Knight "Requires:", " - Lumber Mill", " - Castle",
+" - Blacksmith" (its `Requires=hlum,hcas,hbla` order; a building the player has drops out), then the description; a
+Priest's Dispel Magic and Inner Fire, their training missing, showed "Requires:" and " - Priest Adept Training" or
+" - Priest Master Training" and no mana line, where Heal showed its 5 mana. The heading is GlobalStrings.fdf's
+`REQUIRESTOOLTIP` (`|Cffffff00Requires:`, ROC and TFT), whose yellow the lines share.
+
+The command card (`G_DisableCommandButton`, `hud_unit.c`; trained units, buildings in the build menu, researches,
+building upgrades) asks `G_UnmetRequirements` (`g_building.c`) for the list, which walks the same Requires fields as
+`G_RequirementsSatisfied` without stopping at the first; a research-locked ability lists its research the same way
+(`G_AddResearchRequirementTooltip`). Either sets the button's `unmet`, and `UI_FormatCommandTooltip` leaves the cost
+line out. Another reason (the Hero limit, a busy building) still follows the description, and an order's error still
+names the first missing requirement ("Requires Lumber Mill"). An amount above one shows as " x2", unmeasured. Tests:
+`games/warcraft-3/game/tests/t_requirements_tooltip.c`.
 
 ## Ambient and movement sounds
 

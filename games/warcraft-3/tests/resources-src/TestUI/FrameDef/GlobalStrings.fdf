@@ -61,4 +61,5 @@ StringList {
     COLON_MESSAGE_SINGLEPLAYER "Message:",
     CHEATENABLED "Fixture Cheat enabled!",
     CHEATDISABLED "Fixture Cheat disabled!",
+    REQUIRESTOOLTIP "|Cffffff00Requires:",
 }
