@@ -3156,6 +3156,16 @@ typedef struct {
     bool valid, initialized;
 } clientCameraPreference_t;
 
+/* Pause Game in a multiplayer game's menu (g_pause.c, issue #554): who holds the pause, the pauses each player has
+ * taken and whose game menu shows its main panel, the menus a pause or a resume rewrites. Lives in level_locals_t, so
+ * each map starts with none taken; not in the save, so a loaded game starts unpaused. */
+typedef struct {
+    uint8_t by;                /* player number + 1 of the player holding the pause; 0 while no player pause holds */
+    bool referee;              /* a referee holds it: no timeout was counted and only a referee may resume */
+    uint8_t used[MAX_PLAYERS]; /* pauses each player number has taken, out of WC3_PAUSE_TIMEOUTS */
+    uint32_t menu_main;        /* bit per client index: its game menu was last written on the main panel */
+} playerPause_t;
+
 struct level_locals {
     jass_t *vm;
     ggroup_t **groups;
@@ -3231,6 +3241,7 @@ struct level_locals {
     bool script_paused;
     bool quest_paused;
     bool modal_paused;
+    playerPause_t pause;
     jassDialog_t dialogs[MAX_JASS_DIALOGS];
     jassDialogButton_t dialog_buttons[MAX_JASS_DIALOG_BUTTONS];
     uint32_t dialog_count, dialog_button_count; /* high-water slot counts; free slots below are reused */
@@ -3342,6 +3353,7 @@ bool G_CustomCampaignSetButtonVisible(int32_t button, bool visible);
 bool G_CustomCampaignButtonVisible(int32_t button);
 bool G_CustomCampaignLevel(cstring_t map, string_t out, uint32_t size);
 void G_SetScriptPaused(bool paused);
+void G_RefreshPauseState(void);
 void G_SetClientModal(edict_t *player, uint32_t modal, bool open);
 void G_SetQuestDialogOpen(edict_t *player, bool open);
 TARGTYPE G_GetTargetType(cstring_t);
@@ -3584,6 +3596,15 @@ void G_GameOptionsAfterConfig(void);
 bool G_PlayerIsObserver(uint32_t player);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
 void G_ObserversAfterConfig(void);
+
+// g_pause.c
+void G_PlayerColorName(gameClient_t const *client, char *out, size_t size);
+bool G_PauseAllowed(gameClient_t const *client);
+bool G_PauseRefuses(edict_t const *ent, cstring_t command);
+void G_PauseGame(edict_t *ent);
+void G_ResumeGame(edict_t *ent);
+void G_PauseFlushMessages(void);
+void G_PauseMenuShown(edict_t const *ent, bool main);
 
 // skills/s_creep_sleep.c — JASS natural-sleep interface
 bool G_UnitCanSleep(edict_t const *);
@@ -4278,6 +4299,7 @@ void UI_WriteDialoguePresentation(edict_t *);
 cstring_t GetBuildCommand(unitRace_t);
 void UI_RenderRoute(edict_t *, cstring_t);
 void UI_ShowMainMenu(edict_t *);
+void UI_RefreshMainMenu(edict_t *);
 void UI_ShowGameMenuOptions(edict_t *);
 void UI_ShowGameMenuOptionsGameplay(edict_t *);
 void UI_ShowGameMenuOptionsVideo(edict_t *);

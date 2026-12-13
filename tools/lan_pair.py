@@ -305,6 +305,44 @@ def rejoin(host: Instance, guest: Instance, run_dir: Path, check, drop_map: str 
         print(f"     screenshot {inst.name} after the rejoin: {inst.screenshot(run_dir, '-after-rejoin') or 'none'}")
 
 
+STATUS = re.compile(r"STATUS map=\S+ t=([\d.]+) player=\d+ ui=\w+ control=\d+ paused=(\d)")
+
+
+def game_status(host: Instance, asker: Instance) -> tuple[float, bool] | None:
+    """Ask the game for `status` through `asker`'s client and read the answer, (time, paused), in the host's log,
+    where the game prints it."""
+    done = len(STATUS.findall(host.log()))
+    asker.command("cmd status")
+    end = time.time() + 15
+    while time.time() < end:
+        found = STATUS.findall(host.log())
+        if len(found) > done:
+            return float(found[-1][0]), found[-1][1] == "1"
+        time.sleep(0.5)
+    return None
+
+
+def pause_and_resume(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """The guest pauses from its game menu, the game time stops for everyone, the host resumes and it runs again
+    (issue #554)."""
+    guest.command("cmd menu_pause_game")
+    time.sleep(2)
+    first = game_status(host, guest)
+    if not check(f"{guest.name} paused the game", bool(first and first[1])):
+        return
+    for inst in (host, guest):
+        shot = inst.screenshot(run_dir, "-paused")
+        print(f"     screenshot {inst.name} paused: {shot or 'none'}")
+    later = game_status(host, host)
+    check("the game time stood still while paused", bool(later and later[1] and later[0] == first[0]))
+    host.command("cmd menu_resume_game")
+    time.sleep(3)
+    after = game_status(host, guest)
+    check(f"the host resumed {guest.name}'s pause", bool(after and not after[1] and after[0] > first[0]))
+    shot = guest.screenshot(run_dir, "-resumed")
+    print(f"     screenshot {guest.name} resumed: {shot or 'none'}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--guest", action="append", default=[], help="native, wine or ssh:USER@HOST (repeatable)")
@@ -325,6 +363,9 @@ def main() -> int:
     ap.add_argument("--observer", action="store_true",
                     help="Full Observers: the first guest watches the host and a computer, and the host's defeat "
                          "ends the game, which shows the guest Game over")
+    ap.add_argument("--pause", action="store_true",
+                    help="the first guest pauses from its game menu, the host resumes, and the game time stops "
+                         "in between")
     args = ap.parse_args()
     if not args.guest:
         args.guest = ["native"]
@@ -344,7 +385,7 @@ def main() -> int:
         return ok
 
     try:
-        cheats = args.rejoin or args.rejoin_without_map or args.observer
+        cheats = args.rejoin or args.rejoin_without_map or args.observer or args.pause
         host.start(lan_map, extra=["+set", "sv_cheats", "1"] if cheats else None)
         check("host at the main menu", host.wait(r"UI_SetScreen: \(null\) -> main", 60))
         check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
@@ -411,6 +452,8 @@ def main() -> int:
         for inst in [host, *guests]:
             shot = inst.screenshot(run_dir)
             print(f"     screenshot {inst.name}: {shot or 'none'}")
+        if args.pause and guests:
+            pause_and_resume(host, guests[0], run_dir, check)
         if args.observer and guests:
             watch_to_the_end(host, guests[0], run_dir, check)
         if args.rejoin or args.rejoin_without_map:

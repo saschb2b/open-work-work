@@ -2637,6 +2637,10 @@ CLIENTCOMMAND(Pause) {
     G_SetClientModal(clent, WC3_MODAL_CLIENT, atoi(argv[1]) != 0);
 }
 
+/* The multiplayer menu's Pause Game and Resume Game (g_pause.c); `pause` above is a modal window's own signal. */
+CLIENTCOMMAND(MenuPauseGame) { (void)argc; (void)argv; G_PauseGame(clent); }
+CLIENTCOMMAND(MenuResumeGame) { (void)argc; (void)argv; G_ResumeGame(clent); }
+
 CLIENTCOMMAND(Allies) {
     (void)argc;
     (void)argv;
@@ -3680,6 +3684,8 @@ clientCommand_t clientCommands[] = {
     { "menu_load_quick", CMD_MenuLoadQuick },
     { "resume", CMD_Resume },
     { "pause", CMD_Pause },
+    { "menu_pause_game", CMD_MenuPauseGame },
+    { "menu_resume_game", CMD_MenuResumeGame },
     { "ui_hud", CMD_UIHud },
     { "multiboard_minimize", CMD_MultiboardMinimize },
     { "allies", CMD_Allies },
@@ -3704,6 +3710,8 @@ void G_ClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
           strcmp(argv[0], "scorescreen_scroll") &&
           strcmp(argv[0], "scorescreen_teams") &&
           strcmp(argv[0], "scorescreen_allycolors")))) return;
+    /* A multiplayer pause takes no order and no selection, as 1.29.2's took no click into the world (g_pause.c). */
+    if (argc && argv && G_PauseRefuses(ent, argv[0])) return;
     /* Victory/defeat buttons can execute synchronous Blizzard.j after the
      * server has already paused, with no further G_RunFrame to flush scores.
      * Remember the entry state: the authored callback may unpause itself. */
@@ -3724,6 +3732,7 @@ void G_ClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
             if (client) UI_UpdateCursorPresentation(client);
             if (was_paused || level.script_paused || level.modal_paused)
                 G_FlushPausedScoreTransition();
+            G_PauseFlushMessages();
             return;
         }
     }

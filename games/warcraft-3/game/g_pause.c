@@ -1,0 +1,145 @@
+/*
+ * g_pause.c - Pause Game in a multiplayer game's menu (issue #554, docs/games/warcraft-3/pause-and-modal-ui.md).
+ *
+ * As 1.29.2 measured on LAN: a player pauses up to three times ("<2 timeouts remaining>", then 1, then 0) and then
+ * finds Pause Game disabled; a referee pauses with no count and only a referee resumes that pause; an observer does
+ * neither. Any other player resumes any player's pause, even one with no timeouts left. While a pause holds, every
+ * world is dimmed under the HUD, no order and no selection takes, and chat and the menus still work. level.pause holds
+ * it and G_RefreshPauseState turns it into the server's pause; a single-player game pauses with its open menu instead.
+ */
+
+#include "g_local.h"
+#include "common/game_options.h"
+#include "common/player_colors.h"
+
+#define WC3_PAUSE_TIMEOUTS 3 // pauses; each player's in a multiplayer game, 1.29.2's <2, <1, <0 timeouts remaining>
+#define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused: 1.29.2's world pixels fell to 0.40 of theirs
+
+/* What orders or selects, which a paused game refuses: 1.29.2 took no click into the world while paused. */
+static cstring_t const pause_refused[] = {
+    "autocast",
+    "button",
+    "cancel",
+    "canceltrain",
+    "cargounload",
+    "cyclesubgroup",
+    "cyclesubgroupback",
+    "dropitem",
+    "focus",
+    "gamepadarmy",
+    "gamepadbase",
+    "gamepadrally",
+    "herobutton",
+    "herokey",
+    "idleworker",
+    "inventory",
+    "itemdrag",
+    "orderqueuerelease",
+    "point",
+    "repeatlastspell",
+    "research",
+    "select",
+    "smart",
+    "smartpoint",
+    "upgrade",
+    NULL
+};
+
+/* A referee: an observer of a lobby whose Observers popup said Referees. */
+static bool G_PauseReferee(gameClient_t const *client) {
+    return client->ps.stats[PLAYERSTATE_OBSERVER] && (level.setup.map_flags & WC3_MAP_REFEREES);
+}
+
+/* The name in its player's colour, as 1.29.2 drew it in chat and in the pause lines; an observer's stays plain.
+ * TODO: the colour is the default palette's, so a player on r_player_colors Classic sees Reforged's shade of it. */
+void G_PlayerColorName(gameClient_t const *client, char *out, size_t size) {
+    cstring_t const name = client->ps.name && *client->ps.name ? client->ps.name : "Player";
+    if (client->ps.stats[PLAYERSTATE_OBSERVER])
+        snprintf(out, size, "%s", name);
+    else
+        snprintf(out, size, "|cff%06x%s|r", WC3_PlayerColorRGB(WC3_PLAYER_COLORS_DEFAULT, client->ps.color), name);
+}
+
+/* Whether `client` may press the menu's Pause Game, or its Resume Game while a pause holds. */
+bool G_PauseAllowed(gameClient_t const *client) {
+    bool const referee = G_PauseReferee(client);
+    if (G_IsSinglePlayer() || client->ps.number >= MAX_PLAYERS || (client->ps.stats[PLAYERSTATE_OBSERVER] && !referee))
+        return false;
+    if (level.pause.by) return referee || !level.pause.referee;
+    return referee || level.pause.used[client->ps.number] < WC3_PAUSE_TIMEOUTS;
+}
+
+/* True when a player pause holds and `command` would order or select (G_ClientCommand drops it). */
+bool G_PauseRefuses(edict_t const *ent, cstring_t command) {
+    if (!level.pause.by || !ent || !ent->client || !command) return false;
+    for (cstring_t const *name = pause_refused; *name; name++) if (!strcmp(*name, command)) return true;
+    return false;
+}
+
+/* GlobalStrings' line with the player's coloured name (and the timeouts left), to every player. */
+static void G_PauseAnnounce(gameClient_t const *client, cstring_t key, uint32_t left) {
+    char name[96], line[256];
+    G_PlayerColorName(client, name, sizeof(name));
+    UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
+    snprintf(line, sizeof(line), UI_GetString(key), name, left);
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t const *other = game.clients + i;
+        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
+    }
+}
+
+/* Starts or ends the pause: the server's pause, every world's dim and every open main menu's Pause/Resume button. */
+static void G_PauseSet(gameClient_t const *by) {
+    level.pause.by = by ? (uint8_t)(by->ps.number + 1) : 0;
+    level.pause.referee = by && G_PauseReferee(by);
+    FOR_LOOP(i, game.max_clients) game.clients[i].ps.cinefade = by ? WC3_PAUSE_DIM : 0.0f;
+    G_RefreshPauseState();
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t const *other = game.clients + i;
+        if (other->connected && (level.pause.menu_main & (1u << i)))
+            UI_RefreshMainMenu(G_GetPlayerEntityByNumber(other->ps.number));
+    }
+}
+
+/* menu_pause_game: the Pause Game button. A click that lost a race (another player paused first, the timeouts ran
+ * out) does nothing. */
+void G_PauseGame(edict_t *ent) {
+    gameClient_t *client = ent ? ent->client : NULL;
+    if (!client || level.pause.by || !G_PauseAllowed(client)) return;
+    if (G_PauseReferee(client)) {
+        G_PauseAnnounce(client, "PAUSE_GAME_NOTIFY_NO_TIMEOUT", 0);
+    } else {
+        level.pause.used[client->ps.number]++;
+        G_PauseAnnounce(client, "PAUSE_GAME_NOTIFY", WC3_PAUSE_TIMEOUTS - level.pause.used[client->ps.number]);
+    }
+    G_PauseSet(client);
+}
+
+/* menu_resume_game: the Resume Game button, which any player may press unless a referee holds the pause. */
+void G_ResumeGame(edict_t *ent) {
+    gameClient_t *client = ent ? ent->client : NULL;
+    if (!client || !level.pause.by || !G_PauseAllowed(client)) return;
+    G_PauseAnnounce(client, "RESUME_GAME_NOTIFY", 0);
+    G_PauseSet(NULL);
+}
+
+/* A paused game runs no frame, and the frame writes each player's messages (G_RunFrame), so a line given while a
+ * player pause holds, the pause line or chat, is written after the command that gave it: 1.29.2 showed both while
+ * paused. */
+void G_PauseFlushMessages(void) {
+    if (!level.pause.by) return;
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t *client = game.clients + i;
+        edict_t *ent = G_GetPlayerEntityByNumber(client->ps.number);
+        if (!client->connected || !client->presentation_dirty || !ent) continue;
+        UI_WriteDialoguePresentation(ent);
+        client->presentation_dirty = false;
+    }
+}
+
+/* The game menu was written for `ent`: on its main panel (where Pause Game is) or on another one. A menu the player
+ * closed keeps its bit, which costs only a refresh the client drops (UI_WINDOW_REFRESH). */
+void G_PauseMenuShown(edict_t const *ent, bool main) {
+    uint32_t const bit = ent && ent->client ? 1u << (uint32_t)(ent->client - game.clients) : 0;
+    level.pause.menu_main = main ? level.pause.menu_main | bit : level.pause.menu_main & ~bit;
+}

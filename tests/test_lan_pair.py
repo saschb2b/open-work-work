@@ -19,6 +19,26 @@ def instance(run_dir: Path, keep: bool = False) -> lan_pair.Instance:
     return lan_pair.Instance("Host", "native", run_dir, argparse.Namespace(slow_guest=0, keep=keep))
 
 
+class GameStatus(unittest.TestCase):
+    def test_reads_the_newest_status_answer(self):
+        """--pause reads the game time and the pause from `status` (g_cmd_status.c), which the host's game prints
+        for whichever player asked; only an answer after the ask counts."""
+        with tempfile.TemporaryDirectory() as tmp:
+            host = instance(Path(tmp))
+            guest = lan_pair.Instance("Guest1", "native", Path(tmp), argparse.Namespace(slow_guest=0, keep=False))
+            old = "STATUS map=Maps\\A.w3m t=12.3 player=1 ui=game control=1 paused=0 result=-1 score=0\n"
+            (host.dir / "log.txt").write_text(old, encoding="utf-8", newline="\n")
+            def game_answers():
+                time.sleep(0.6)
+                os.remove(guest.dir / "cmd")
+                with open(host.dir / "log.txt", "a", encoding="utf-8", newline="\n") as log:
+                    log.write(old.replace("t=12.3", "t=45.6").replace("paused=0", "paused=1"))
+            thread = threading.Thread(target=game_answers)
+            thread.start()
+            self.assertEqual(lan_pair.game_status(host, guest), (45.6, True))
+            thread.join()
+
+
 class CommandFile(unittest.TestCase):
     def test_waits_until_the_game_took_the_last_file(self):
         """The game deletes the file after running it; replacing an unread one dropped its commands."""

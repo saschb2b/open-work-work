@@ -1083,6 +1083,11 @@ void CL_WindowOpen(uiWindowDef_t const *def, handle_t layout) {
     bool old_blackout_command_sent = false;
     char old_blackout_command[CMDARG_LEN * 4] = { 0 };
     if (!window && (def->flags & UI_WINDOW_UNIQUE)) window = CL_WindowByClass(def->class_id);
+    /* A refresh updates a window the player still has open and never reopens one the player closed. */
+    if (!window && (def->flags & UI_WINDOW_REFRESH)) {
+        MemFree(layout);
+        return;
+    }
     retain_blackout = CL_WindowRetainsBlackout(window, def);
     if (retain_blackout) {
         old_blackout_start_ms = window->blackout_start_ms;

@@ -666,6 +666,14 @@ Under Full Observers or Referees a slot's team byte may be `LOBBY_TEAM_OBSERVER`
 the game makes it an observer. Retail's behaviour and the flow are in
 [observers and referees](../games/warcraft-3/observers.md).
 
+## Window refresh (protocol 48)
+
+A window's flags may hold `UI_WINDOW_REFRESH`: the client replaces the open window of that id (or unique class) and
+drops the packet when none is open, so the server can update a dialog another player's action changed without
+reopening one its player closed. A multiplayer pause uses it to turn every open game menu's Pause Game into Resume
+Game ([multiplayer pause](../games/warcraft-3/pause-and-modal-ui.md#multiplayer-pause)). A v47 client would open the
+window instead.
+
 ## LAN map transfer (protocol 27)
 
 A LAN game works like the original: a player who joins a lobby without its map downloads it from the host, and the
