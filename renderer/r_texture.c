@@ -313,6 +313,28 @@ static void R_FreeCacheEntry(rImageCacheEntry_t **link) {
     ri.MemFree(entry);
 }
 
+/* A file of that name has new bytes (the map editor's import, R_ForgetFile): the name no longer finds what was cached
+ * under it, so the next load reads the file again. An alias or the placeholder only leaves the cache; a texture the
+ * entry owns stays allocated under no name for whoever still draws with it (a model loaded before), and the cache
+ * frees it at shutdown as every other. */
+void R_ForgetTexture(cstring_t name) {
+    for (rImageCacheEntry_t **pp = &r_image_cache; *pp;) {
+        rImageCacheEntry_t *entry = *pp;
+        if (!entry->name[0] || strcasecmp(entry->name, name)) {
+            pp = &entry->next;
+            continue;
+        }
+        if (!entry->owns_texture) {
+            R_FreeCacheEntry(pp);
+            continue;
+        }
+        rImageCacheEntry_t **hp = &r_image_hash[R_TextureNameHash(entry->name) % BZ_IMAGE_CACHE_BUCKETS];
+        while (*hp && *hp != entry) hp = &(*hp)->hash_next;
+        if (*hp) *hp = entry->hash_next;
+        entry->name[0] = '\0', entry->hash_next = NULL, pp = &entry->next;
+    }
+}
+
 /* Free streamable textures not referenced within the last keep_recent generations.
    Non-streamed / pinned / built-in textures are never touched.  World geometry is
    rebuilt on every window slide, so any live reference re-stamps its texture the

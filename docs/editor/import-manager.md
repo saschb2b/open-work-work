@@ -18,7 +18,8 @@ lists the imported sounds.
 
 The list shows each file's name, type, size in KB and full path; the bar below it counts the files and their size
 (`WESTRING_IM_INFOBAR`). Every change is one edit: Undo takes an import back, file and entry, and Redo brings it
-again. A save writes the files into the archive with `war3map.imp`.
+again. A save writes the files into the archive with `war3map.imp`. An imported model, texture or sound is used by
+the editor at once, before the save ([imported assets](imported-assets.md)).
 
 **The path.** A file without a custom path lies below `war3mapImported\` and its entry holds the rest of the path with
 flag 8; with "use custom path" the field becomes editable, the path is written whole and the flag is 13 (maps of older

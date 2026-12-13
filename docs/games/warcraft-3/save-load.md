@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 218 (browser 78) adds `edict_t.camp_tier`, the creep camp rank a creep kept from the end of `main()`
+(#1096, [minimap markers](minimap-markers.md)); it rides the raw edict record, so a camp keeps its rank across a
+load and creeps made after the load stay unranked.
+
 Version 217 (browser 77) saves the creep camp discs players remember after the creeps went (#1197), right after the
 FOW exploration: a count, then one `campMemory_t` each (spot, scale, tint, per-player remember bits, tough model,
 owner). `WriteGame` first runs `G_RunMinimapMarkers` so a camp cleared in the saved frame is among them; `ReadGame`

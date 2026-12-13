@@ -47,12 +47,11 @@ variable is renamed in the regions that play it, and a name another sound has is
 `FS_FindFiles`, which lists the mounted data by a path's beginning or, for a mask that begins with a star (`*.wav`),
 by its end; the host sorts the paths and leaves out repeats (an archive lists a file once per locale). The editor
 starts the mixer after the module (`S_Init` in `CL_EditorRun`); without a sound device it logs that and plays
-nothing. 1.29.2 lists about 13,000 sound files; they are listed once, when the window first opens.
+nothing. 1.29.2 lists about 13,000 sound files; they are listed once, when the window first opens. An imported
+sound plays from the open map, saved or not, as the game reads it ([imported assets](imported-assets.md)).
 
 ## What differs from World Editor
 
-- **A file inside the map does not play in the editor**: the mixer reads the mounted data, and the open map is a
-  document, not a mounted archive. Play on an imported sound shows `WESTRING_ERROR_CANTOPEN` (TODO).
 - **Not built:** the window's Import, Export, Remove and Replace Sound (the Import Manager imports), Rename (the
   properties dialog renames), Sort, Move Up and Down and Find.
 - **A renamed variable is not renamed in triggers**: the map's trigger files stay raw until the Trigger Editor.

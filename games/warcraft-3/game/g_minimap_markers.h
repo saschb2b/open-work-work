@@ -24,6 +24,7 @@ void G_MinimapMarkersReset(void);
 uint32_t G_MinimapCampMemory(campMemory_t *out); /* fills at most WC3_MINIMAP_MARKERS_MAX */
 void G_RestoreMinimapCampMemory(campMemory_t const *in, uint32_t count); /* after G_MinimapMarkersReset */
 void G_RunMinimapMarkers(void);
+void G_StampInitialCreepCamps(void); /* G_StartScripts, as main() returns */
 void G_MinimapMarkersUnitRemoved(edict_t const *ent); /* G_FreeEdict, before the unit goes */
 wc3MinimapContact_t G_MinimapMarkerContact(edict_t const *ent);
 bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out);
