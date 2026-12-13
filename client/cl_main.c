@@ -599,6 +599,8 @@ update:
     game->speed = (uint32_t)atoi(value);
     CL_InfoValue(info, "slots", value, sizeof(value));
     game->slots = (uint32_t)atoi(value);
+    CL_InfoValue(info, "options", value, sizeof(value));
+    game->options = (uint32_t)strtoul(value, NULL, 10);
     if (!game->hostname[0]) {
         snprintf(game->hostname, sizeof(game->hostname), "%s", "OpenWarcraft3");
     }

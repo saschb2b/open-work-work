@@ -29,6 +29,7 @@
 #include "../generated/local_multiplayer_create.h"
 #include "../generated/map_list_box.h"
 #include "../generated/map_info_pane.h"
+#include "common/game_options.h"
 
 #define LAN_VISIBLE_MAPS 14
 #define LAN_VISIBLE_GAMES 11
@@ -36,6 +37,7 @@
 #define LAN_PLAYER_NAME_DEFAULT "Player"
 #define LAN_PLAYER_NAME_MAX_CHARS 20
 #define LAN_REFRESH_MSEC 2000 // milliseconds; how often an open LAN game list re-queries the network
+#define LAN_TAG_GOLD "|cfffcd312" // the glue gold (FontColor 0.99 0.827 0.0705) of a LAN row's tags, as 1.29.2's
 
 typedef enum {
     LAN_MODE_BROWSER,
@@ -706,7 +708,15 @@ static void LAN_CopyGameMapInfo(uiMapListItem_t *item, menuLanGame_t const *game
     snprintf(item->tileset, sizeof(item->tileset), "%s", UI_GetString("UNKNOWNMAP_TILESET"));
 }
 
+/* 1.29.2 ends a LAN game's row with what its Observers option lets people do, measured: Full Observers
+ * GAMELIST_OBSERVERS, Referees GAMELIST_REFEREES; Observers on Defeat and No Observers nothing. */
+static cstring_t LAN_ObserverTag(uint32_t options) {
+    return options & WC3_MAP_REFEREES ? "GAMELIST_REFEREES" : options & WC3_MAP_OBSERVERS ? "GAMELIST_OBSERVERS" : NULL;
+}
+
 static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint32_t index) {
+    cstring_t const key = LAN_ObserverTag(game->options);
+    char tag[64] = "";
     PATHSTR path;
     bool path_changed;
 
@@ -724,8 +734,9 @@ static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint3
     path_changed = strcmp(item->path, path) != 0;
     snprintf(item->path, sizeof(item->path), "%s", path);
     /* A running game is only listed to a player who can rejoin it (client/cl_rejoin.c); the row says so. */
-    snprintf(item->name, sizeof(item->name), game->rejoin ? "%s (in progress - rejoin)" : "%s",
-             game->hostname[0] ? game->hostname : game->address);
+    if (key) snprintf(tag, sizeof(tag), LAN_TAG_GOLD "%s|r", UI_GetString(key));
+    snprintf(item->name, sizeof(item->name), game->rejoin ? "%s (in progress - rejoin)%s" : "%s%s",
+             game->hostname[0] ? game->hostname : game->address, tag);
     item->players = game->slots ? game->slots : game->maxPlayers;
     item->flags = index;
 
@@ -818,14 +829,18 @@ static void LAN_UpdateBrowserControls(void) {
     item = &lan.games.items[lan.games.selected];
     LAN_SetTextIfPresent(lan.join_frames.GameCreatorValue, "%s", item->name);
     LAN_SetTextIfPresent(lan.join_frames.GameSpeedValue, "%s", LAN_GameSpeedValueText(2));
+    LAN_UpdateMapInfo(&lan.game_map_info_pane, &lan.games);
     {
         menuLanGame_t game;
 
         if (LAN_Game(item->flags, &game)) {
+            cstring_t const host = game.hostname[0] ? game.hostname : game.address;
+            /* The row carries its tags (LAN_CopyGame); Game Creator and the map pane's title name the host alone. */
+            LAN_SetTextIfPresent(lan.join_frames.GameCreatorValue, "%s", host);
+            LAN_SetTextIfPresent(lan.game_map_info_pane.MapNameValue, "%s", host);
             LAN_SetTextIfPresent(lan.join_frames.GameSpeedValue, "%s", LAN_GameSpeedValueText(game.speed));
         }
     }
-    LAN_UpdateMapInfo(&lan.game_map_info_pane, &lan.games);
 }
 
 static void LAN_UpdateControls(void) {

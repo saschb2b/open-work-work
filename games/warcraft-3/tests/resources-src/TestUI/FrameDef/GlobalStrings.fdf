@@ -37,6 +37,8 @@ StringList {
     KEY_ADVANCED_OPTIONS "Fixture Advanced Options",
     KEY_MAP_INFO "Fixture Map Info",
     NO_OBSERVERS "Fixture No Observers",
+    GAMELIST_OBSERVERS " (fixture observers)",
+    GAMELIST_REFEREES " (fixture referees)",
     OBSERVER "Fixture Observer",
     REFEREE "Fixture Referee",
     NA "Fixture N/A",

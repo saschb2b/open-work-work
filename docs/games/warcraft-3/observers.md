@@ -27,7 +27,14 @@ guest and a Computer (Easy). Measured on 2026-12-13.
 | Chat (observer) | only "Send to Observers" takes; the line reads `[Observers] name: text` |
 | The end | the host's defeat: "Computer (Easy) was victorious.", then the observer's "Game over." over one OK button |
 | Score screen | lists only the players, never an observer |
-| LAN list | the game's line ends in "(observers)" |
+| LAN list | the game's line ends in "(observers)" under Full Observers, "(referees)" under Referees, in gold; Observers on Defeat and No Observers add nothing |
+
+The LAN list's tag: the host's LAN reply carries the lobby's options word (the `options` key, `SV_LanInfoText` in
+`server/sv_lan.c`, read by no one on the server), the client keeps it in `menuLanGame_t.options` (`CL_AddLANServer`
+in `client/cl_main.c`), and the browser ends the row in GlobalStrings' `GAMELIST_OBSERVERS` or `GAMELIST_REFEREES`
+in the glue gold (`LAN_ObserverTag` in `games/warcraft-3/menu/screens/lan_join.c`). Game Creator names the host
+alone. Not matched yet: retail names the row "Local Game (hosty)" (`GAMENAME`) and adds the players count in gold,
+"(1/2)" on Booty Bay, "(13/24)" under Full Observers or Referees with one player in; the row here names the map.
 
 ## Data flow
 
