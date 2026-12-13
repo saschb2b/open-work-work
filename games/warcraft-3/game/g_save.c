@@ -233,7 +233,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 60: the header's lobby rows and options, a multiplayer save's load lobby (native 200). */
 /* Browser version 61: movement_t.yield_until, a walker standing aside while another steps round it (native 201). */
 /* Browser version 62: movement_t.leg_started, when a group's leg began, for its wait for a straggler (native 202). */
-static uint32_t const save_version = 62;
+/* Browser version 63: edict_t.hurt_time, the last damage a unit took, whom the AI heals (native 203). */
+static uint32_t const save_version = 63;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -329,7 +330,8 @@ static uint32_t const save_version = 62;
  * round it (#718). */
 /* Version 202 adds movement_t.leg_started: the time the current leg began; a group waits for a member far behind only
  * once its leg has walked 3.5 s (#718). */
-static uint32_t const save_version = 202;
+/* Version 203 adds edict_t.hurt_time: the level.time of a unit's last damage, the friend the AI heals first (#804). */
+static uint32_t const save_version = 203;
 
 #endif
 

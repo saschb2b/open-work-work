@@ -10,6 +10,10 @@
 #define UI_MIN_ASPECT  (4.0f / 3.0f) // ratio; authored WC3 canvas aspect
 #define UI_FRAMEPOINT_SCALE 32767.0 // signed wire units per FDF unit; packs layout anchor offsets
 #define UI_FONT_COORD_SCALE 1000.0f // font coordinates per FDF unit; converts authored font heights
+#define UI_TEXTTAG_INDENT 0.027f // FDF units; 1.29.2 drew a text tag's left edge 33 px right of its position at 720
+                                // lines, at any size and camera distance (issue #781); CL_FloatingTextLayout's indent
+#define UI_TEXTTAG_WRAP 0.197f // FDF units; 1.29.2 kept a 222 px line of words and wrapped a 238 px one, and began no
+                              // glyph past 235 px, at 720 lines (issue #781); CL_FloatingTextLayout's wrap
 #define UI_PIXEL_ASPECT (UI_MIN_ASPECT * UI_BASE_HEIGHT / UI_BASE_WIDTH) // y/x; square authored pixels in UI coordinates
 #define BZ_WC3_WINDOW_QUEST MAKEFOURCC('Q','U','S','T') // opaque class/instance ID; identifies the singleton Quest window
 #define BZ_WC3_WINDOW_LOG   MAKEFOURCC('L','O','G',' ') // opaque class/instance ID; identifies the singleton Message Log window
