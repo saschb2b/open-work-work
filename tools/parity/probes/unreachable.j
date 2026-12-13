@@ -28,6 +28,12 @@
 //   c30                the bar, a Knight from (0, -900)
 //   c31 c32            the ring, a Peasant from (1200, 0) and (0, -1200)
 //   c33 c34            the 24x24 square, a Peasant ordered to the cell centre (16, 16), from (-1200, 0) and (1200, 0)
+// Part 3 (is the walk round bounded by its length?):
+//   c35 .. c40         a Knight from (0, -900) to (0, 0); bars 8 cells tall (y -128 .. 128), 8, 16, 24, 32, 40, 48
+//                      cells long
+//   c41 .. c46         the same bars, a Peasant from (0, -900) to (0, 96): the north face is the nearer
+//   c47 .. c51         a Knight from 816 west of a solid square to (0, 0); squares 32, 40, 48, 56, 64 cells wide
+// route_first skips the scenes before it (0: all of them), for a run of one part.
 // Lines as routes.j's: "PROBE t=<s> <scene> P|O|E ...", written at each scene's end to unreachable-part.txt and
 // after the last to unreachable-<map>.txt; route_probe.py compare reads them.
 //
@@ -43,6 +49,7 @@
 //         real array route_shape
 //         real route_gx = 0.0
 //         real route_gy = 0.0
+//         integer route_first = 0
 // endglobals
 //===========================================================================
 function Route_Log takes string s returns nothing
@@ -206,6 +213,26 @@ function Route_Setup2 takes integer k returns nothing
     endif
 endfunction
 
+// Part 3's scenes (k 34 .. 50), as listed at the top.
+function Route_Setup3 takes integer k returns nothing
+    local integer i = k - 34
+    local real h
+    if i < 12 then
+        set h = 128.0 * (ModuloInteger(i, 6) + 1)
+        if i < 6 then
+            call Route_Scene("c" + I2S(k + 1), 'hkni', 0.0, -900.0)
+        else
+            call Route_Scene("c" + I2S(k + 1), 'hpea', 0.0, -900.0)
+            set route_gy = 96.0
+        endif
+        call Route_Shape(-h, -128.0, h, 128.0, 0)
+    else
+        set h = 512.0 + (i - 12) * 128.0
+        call Route_Scene("c" + I2S(k + 1), 'hkni', -h - 816.0, 0.0)
+        call Route_Shape(-h, -h, h, h, 0)
+    endif
+endfunction
+
 // Scene k sets up at step 26k + 1, orders a second later and ends at 26k + 25.
 function Route_Setup takes integer k returns nothing
     if k == 0 then
@@ -244,18 +271,20 @@ function Route_Setup takes integer k returns nothing
     elseif k == 11 then
         call Route_Scene("c12", 'hkni', -1200.0, 0.0)
         call Route_Shape(-384.0, -384.0, 384.0, 384.0, 0)
-    else
+    elseif k < 34 then
         call Route_Setup2(k)
+    else
+        call Route_Setup3(k)
     endif
 endfunction
 
 function Route_Step takes nothing returns nothing
     local integer s = route_step
-    local integer k = (s - 1) / 26
+    local integer k = (s - 1) / 26 + route_first
     set route_step = route_step + 1
     if s < 1 then
         return
-    elseif k > 33 then
+    elseif k > 50 then
         set route_scene = "done"
         call Route_Log("S end")
         call PreloadGenEnd("unreachable-" + route_map + ".txt")
