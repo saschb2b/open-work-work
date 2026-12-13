@@ -788,9 +788,10 @@ static uint32_t unit_spell_code_for_order(edict_t *unit, cstring_t order) {
         G_OrderDefinitionInfo(i, NULL, &name, &code);
         /* A toggle whose registry row names no orders answers its table rows itself: its on and off orders through
          * unit_toggle_order (A_ORDER) and an arrow's target order through A_ISSUED_TARGET_ORDER. A cast here would
-         * flip it whatever the order says (Cold Arrows' "coldarrows", "uncoldarrows", "coldarrowstarg"; issue #510). */
+         * flip it whatever the order says (Cold Arrows' "coldarrows", "uncoldarrows", "coldarrowstarg"; issue #510).
+         * An autocast's on and off rows are no cast either: unit_toggle_order switches it ("creephealoff", #873). */
         if (code && !strcmp(order, name) && (owner = S_SpellAbilityForCode(code)) &&
-            (!(owner->flags & AB_TOGGLE) || owner->orders)) {
+            (!(owner->flags & AB_TOGGLE) || owner->orders) && S_ToggleOrderState(code, order) < 0) {
             uint32_t const resolved = unit_spell_code_for_base(unit, G_AbilityCode(code));
             if (resolved && S_SpellAbilityForCode(resolved)) return resolved;
         }

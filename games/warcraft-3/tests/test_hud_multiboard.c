@@ -164,13 +164,17 @@ TEST(wc3_multiboard_layout, cells_clear_backdrop_border_insets) {
     T_FEQ(body.y + body.h - (last.y + last.h), MB_BODY_PAD + MB_PITCH - MB_LIST_Y - MB_LIST_TOP - MB_ROW, MB_EPS);
 }
 
-/* A minimized board keeps its title strip and button in place and writes no backdrop below. */
+/* A minimized board keeps its button in place and writes no backdrop below; its title strip still ends inside the
+ * button but is as wide as the title, not the cells (1.29.2 probe mb.w3m: "AB" in a strip of its own size over
+ * three 0.06 cells, the cells' width again once opened). Four 0.05 cells are wider than this title. */
 TEST(wc3_multiboard_layout, minimized_board_keeps_the_strip_in_the_corner) {
+    float const title = strlen("Battle Ships - Normal Play") * MB_TEXT_W + 2.0f * MB_CORNER_ART;
     rect_t open[MB_FRAMES], folded[MB_FRAMES];
     T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 4, false, false, open));
     T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 4, true, false, folded));
-    T_FEQ(folded[MB_STRIP].x, open[MB_STRIP].x, MB_EPS);
-    T_FEQ(folded[MB_STRIP].w, open[MB_STRIP].w, MB_EPS);
+    T_ASSERT(open[MB_STRIP].w > title + MB_EPS);
+    T_FEQ(mb_right(folded[MB_STRIP]), mb_right(open[MB_STRIP]), MB_EPS);
+    T_FEQ(folded[MB_STRIP].w, title, MB_EPS);
     T_FEQ(mb_right(folded[MB_ROOT]), mb_right(open[MB_ROOT]), MB_EPS);
     T_FEQ(folded[MB_BODY].w, 0.0f, MB_EPS);
     T_FEQ(folded[MB_BODY].h, 0.0f, MB_EPS);

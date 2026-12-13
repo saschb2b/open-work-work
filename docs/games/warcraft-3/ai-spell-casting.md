@@ -310,6 +310,19 @@ the cast poses of Thunder Bolt and Holy Light, which are gone.
 A cast can end the caster (Possession) or take the target out of the fight (Cyclone, Devour, Charm); the attack then
 ends through its usual target check and the unit acquires again.
 
+### The order it issues
+
+Each cast, in a fight or idle, issues the spell's order before the cast begins, as a player's click does
+([issued-order events](issued-target-order-events.md#command-card-spell-clicks)). `ai_cast_any` wraps its turn in
+`S_SpellIssues`, so `spell_cast_begin` (`s_spell.c`) publishes the immediate, target or point event with
+`S_AbilityOrder`'s order, once the cast is accepted. 1.29.2's creep Blademaster logged `order windwalk` and then
+`cast Wind Walk` at one instant, three times (`tools/parity/probes/ai-cast-wind-walk.j`). Its creep Paladin,
+Shadow Hunter and Shadow Priest logged `holybolt`, `healingwave` and `creepheal` at their targets, 0.3 to 0.9 s
+before each heal took effect (`tools/parity/probes/ai-heal-timing.j`). Before (#872), only the spell's own events
+fired, so a trigger on `GetIssuedOrderId` missed every computer's and creep's spell. A toggle goes on through its
+order native, which publishes its own event. Not measured: what `GetUnitCurrentOrder` reads once the caster has
+taken its attack back up. Here it reads the spell's order until the unit stands idle.
+
 ### Holding a channel
 
 A channelled spell (`AB_CHANNEL`) puts its caster to stand (`spell_begin_channel` in `s_spell.c`), which ends the
@@ -481,6 +494,10 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 - Silence lands on the attack target and its neighbour inside `Area`, and is not cast again while they are silenced,
   with its cooldown over;
 - a creep's channelled Blizzard is cast and held instead of its attack.
+
+`games/warcraft-3/game/tests/t_ai_cast_order_event.c` (`'wc3_ai_cast_order_event.*'`): a creep Blademaster's Wind
+Walk, a creep Paladin's Holy Light and a creep Archmage's Blizzard each fire their immediate, target or point
+issued-order event, with the spell's order and target, before the spell's effect.
 
 `games/warcraft-3/game/tests/t_ai_cast_area_count.c` (`'wc3_ai_cast_area_count.*'`): a creep Tauren Chieftain does
 not stomp two Footmen and stomps three; a creep Blood Mage casts Flame Strike on two.

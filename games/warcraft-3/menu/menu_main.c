@@ -201,6 +201,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_lan_load_ok", LanLoad_Accept },
     { "menu_lan_load_select", UI_MenuLanLoadSelect_f },
     { "menu_game_setup_start", UI_MenuGameSetupStart_f },
+    { "menu_game_setup_start_ok", GameSetup_StartOk_f },
     { "menu_ingame", UI_ClearScreen },
     { "menu_edition", MainMenu_BeginEditionSwitch },
     { "menu_single_player_campaign_back", SinglePlayerMenu_BackCampaign },

@@ -202,6 +202,31 @@ right-click publishes it. The unit keeps its current order. Raise Dead's and Car
 on and off orders pass, though a script cannot cast them ([script orders](raise-dead.md#script-orders)). Before
 issue #709 a script's autocast orders returned false and changed nothing. Test: `t_script_autocast_order.c`.
 
+### The creeps' Heal orders
+
+The creeps' Heal (`Anhe`, and `Anh1` and `Anh2`, whose AbilityData `code` is `Anhe`) has orders of its own,
+`creepheal`, `creephealon` and `creephealoff` (852248 to 852250), although its profile in `NeutralAbilityFunc.txt`
+names the Priest's `heal`, `healon` and `healoff`. Measured in 1.29.2 on Lost Temple with probe map `ai-heal-off.j`
+(in the AI workers' notes, `parity-ai-heal/`, run through `tools/oww.py retail`), Forest Troll Shadow Priests and
+High Priests of Neutral Hostile made by `CreateUnit` beside a wounded Ogre:
+
+| What | Result |
+| --- | --- |
+| `CreateUnit` | each priest issued `creephealon` as it was made (its default autocast) |
+| `IssueImmediateOrder(u, "healoff")` | false, nothing issued, the priest healed on (every 1.53 s, `creepheal` on the Ogre) |
+| `"autodispeloff"`, `"innerfireoff"` on a High Priest | false |
+| `IssueImmediateOrder(u, "creephealoff")` | true, `creephealoff` issued; the priest still healed every 1.53 s |
+
+So the order table's rows bind the class (their owner column is `Anhe` in `g_orders.c`), and
+`ability_profile_order` (`s_skills.c`) passes over a profile order that is none of the rows the table gives the
+ability's class: `S_AbilityOrder`, `S_ToggleOrder` and `S_ArrowTargetOrder` then read the rows, as for Cold Arrows.
+Among the stock abilities only the creeps' Heal has both a profile order and class rows that differ. An autocast's
+on and off rows are no cast (`unit_spell_code_for_order` leaves them to `unit_toggle_order`). Lost Temple's own
+script sends `healoff` to its Shadow Priests in `main`; the engine took it, switched their Heal off and published
+the order (#873). Not settled: why a `creephealoff` that retail takes leaves the creep healing (the engine switches
+the autocast off), and whether the High Priest's `false` for `innerfireoff` means "already off".
+Test: `t_creep_heal_orders.c`.
+
 ## Acquisition ordering
 
 `ai_stand()` retains the existing staggered acquisition cadence. At an acquisition slot it now performs:
