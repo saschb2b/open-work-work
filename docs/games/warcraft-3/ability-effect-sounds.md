@@ -28,7 +28,8 @@ for f in Campaign Common Human Item Neutral NightElf Orc Undead; do build/bin/mp
 |---|---|---|---|
 | `Effectsound` | the cast ability | once, when the cast takes effect: after its `EVENT_PLAYER_UNIT_SPELL_EFFECT` triggers, unless they cut the cast | `spell_effect_due` (`skills/s_spell.c`) calls `G_CastEffectSound` (`g_ability_sound.c`) |
 | `Effectsoundlooped` | a buff | from the buff's art entity (`s.sound`) while the buff lasts, or from an effect on its holder that shows nothing when the buff has no `TargetArt`; it stops with the buff | `G_BuffHasLastingEffect`, `G_SpawnStatusEffectTarget` (`g_effects.c`) |
-| both | effect objects, areas, channels | where each ability's code plays them (Blizzard's waves, Rain of Fire, Earthquake, Death and Decay, Siphon Mana, Locust Swarm, Stampede, Wisp harvest) | the `skills/s_*.c` handlers |
+| both | effect objects, areas, channels | where each ability's code plays them (Blizzard's waves, Rain of Fire, Earthquake, Death and Decay, Siphon Mana, Life Drain, Locust Swarm, Stampede, Wisp harvest) | the `skills/s_*.c` handlers |
+| `Effectsoundlooped` | a repair ability (Renew `Aren`, Restore `Arst`) | from the worker (`s.sound`) while it works on the building; walking back into range, finishing, Stop and any other order end it | `repair_loop_sound` (`skills/s_repair.c`) |
 
 The one-shot plays at the unit target, else the point target, else the caster: where the handlers that played it
 before put it (Disenchant at its point, Chain Lightning at its target). 1.29.2's place and moment are not measured.
@@ -45,12 +46,28 @@ this way. Of the stock buffs only four name a loop and no `TargetArt` in their `
 `Bcyc`/`Bcy2` (whose art is `AbilityBuffData.slk`'s), Tornado's `BNto` on the Tornado (`TornadoLoop`) and Aerial
 Shackles' caster marker `Bmlc`; an art-less buff sounds from a model-less effect (issue #756).
 
+**Ability loops, measured 2026-12-13** (`tools/oww.py retail MAP --audio F.wav --video F.mkv`, 800x600, the camera
+on each case for 5 s with 3 s of quiet between, music and the unit, movement, combat and fire volume groups at 0):
+
+| Case | 1.29.2 | Ours |
+|---|---|---|
+| Dark Ranger's Life Drain (`ANdr`) on a Footman | `DrainLoop` (`LifeDrain.wav`, a 2.5 s swell) repeating while the beam shows | the channel's thinker sounds it (`siphon_mana_begin_presentation`); the issue's "silent" was wrong |
+| A Wisp's Renew (`Aren`) on a Moon Well at 20% | `WispRenewLoop` while it works | the worker sounds it (#756) |
+| An Acolyte's Restore (`Arst`) on a Ziggurat at 20% | `AcolyteRestoreLoop` while it works | the worker sounds it (#756) |
+| A Fountain of Health (`nfoh`, `ANrl`) created in view | nothing | nothing |
+| A Haunted Gold Mine (`ugol`, `Abgm`) created in view | nothing | nothing |
+
+So `FountainOfLifeLoop` and `MineDomeLoop`, though their abilities name them, play nowhere that a created fountain or
+mine shows. Each loop's onset was matched to the probe's log through the video, which shares the audio's clock.
+Tests: `t_repair_loop_sound.c` (`wc3_repair_loop_sound.*`: Renew sounds while working and stops when the building is
+whole or on Stop; Human repair, whose rows name no loop, sounds none) and `t_drain_loop_sound.c`
+(`wc3_drain_loop_sound.*`).
+
 ## Not played yet
 
 - **Aerial Shackles' caster marker** `Bmlc` (`AerialShacklesLoop`): the channel applies only the target's `Bmlt`
   (`aerial_shackles_execute`), so the caster carries nothing to sound from.
-- **Loops on abilities** that no handler plays: Drain (`ANdr`/`ACdr`, `DrainLoop`), creep Sleep (`Asla`/`ACsp`),
-  Renew (`Aren`), Restore (`Arst`), the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
+- **Creep Sleep's snore** (`Asla`/`ACsp`, `CreepSleepSnoreLoop`): not measured; no handler plays it.
 - **Abilities that are not cast:** item powerups used on pickup (`A_ITEM_USE`, `PowerupSound`, `ReceiveGold`),
   loading and unloading (`LoadUnload`), Acolyte mining.
 - **A buff's one-shot** (`BNsl`, `SoulPreservation`).
