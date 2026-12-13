@@ -1,3 +1,9 @@
+/* Keep report categories distinguishable when the site accent turns amber. */
+.parity,
+.parity-preview {
+  --recorded: #91c9ef;
+}
+
 .parity {
   max-width: 1080px;
   padding-block: clamp(36px, 6vw, 78px);
@@ -5,6 +11,7 @@
 
 .parity h1 {
   font-size: clamp(2rem, 4vw, 3.25rem);
+  font-family: var(--font-display);
 }
 
 .parity .section-lead,
@@ -37,7 +44,7 @@
 .parity-preview h3,
 .parity h3,
 .reports h2 {
-  font: 700 1.4rem/1.3 var(--font-display);
+  font: 600 1.4rem/1.3 var(--font-sans);
   margin: 0;
 }
 
@@ -69,13 +76,12 @@
 }
 
 .report-counts a + a {
-  border-left: 1px solid var(--border);
   padding-left: clamp(10px, 1.5vw, 22px);
 }
 
 .report-counts strong {
   display: block;
-  color: var(--accent-bright);
+  color: var(--recorded);
   font: 500 2rem/1.4 var(--font-mono);
 }
 
@@ -105,7 +111,7 @@
 
 .plot path {
   fill: none;
-  stroke: var(--accent-bright);
+  stroke: var(--recorded);
   stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
 }
@@ -124,7 +130,7 @@
 }
 
 .plot-key {
-  color: var(--accent-bright);
+  color: var(--recorded);
   font-size: .93rem;
 }
 
@@ -146,8 +152,8 @@
 }
 
 .parity .report-areas td a {
-  --bar: var(--accent-wash);
-  color: var(--accent-bright);
+  --bar: #91c9ef1a;
+  color: var(--recorded);
   text-decoration: none;
 }
 
@@ -162,7 +168,7 @@
 }
 
 .report-areas a:hover {
-  outline: 1px solid currentColor;
+  outline: 1px solid var(--border);
 }
 
 .parity section + section,
@@ -178,7 +184,7 @@
 }
 
 .campaign-bar span {
-  background: var(--accent-bright);
+  background: var(--recorded);
 }
 
 .campaign-bar span + span {
@@ -204,10 +210,9 @@
 }
 
 .unknown {
-  border: 1px dashed var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: linear-gradient(100deg, var(--bg-elevated) 20%, transparent),
-    repeating-linear-gradient(125deg, var(--border-subtle) 0 1px, transparent 1px 10px);
+  background: var(--bg-elevated);
 }
 
 @media (max-width: 940px) {
