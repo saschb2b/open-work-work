@@ -30,9 +30,12 @@ line height square. Every other `<` and `>` is a glyph, drawn, measured for cent
 (`will_word_fit`) like any letter. `icon_tag_len` is the one place that recognises the tag; `renderer_font_tags.*`
 tests it.
 
-The client hands the HUD's icon table to every layout text, so a map's own literal `<Icon,1>` in a quest or loading
-text still draws as an icon, where 1.29.2 draws the characters. No retail or tested custom map writes one
-([#534](https://github.com/saschb2b/open-work-work/issues/534)).
+Since protocol 61, the client supplies the icon table only when the game sets `UILABEL_ICONS` on a label.
+`UI_WriteTooltipFrame` sets it on the shared tooltip presentation so cost images survive in both tooltip modes.
+The flag covers the whole tooltip. Ordinary messages, quests, loading text and list rows leave it clear.
+Previously `SCR_GetDrawText` and the separate list row draw path always passed `cl.pics`, making the probe's
+`<Icon,1>` a placeholder square ([#534](https://github.com/saschb2b/open-work-work/issues/534)).
+Tests include `client_layout.literal_icon*` and `wc3_tooltip_icons.*`.
 
 ## Tooltip references
 
