@@ -53,7 +53,9 @@ its record stayed for `--cleanup`.
    for one with sixteen custom footmen.
 2. Write the probe as `war3map.j`: create the units, issue the orders, and log what happens with `Preload(text)` lines
    and the game time. End with `PreloadGenEnd("probe.txt")`, which writes the file the command waits for. The file's
-   format is in [Preload files](games/warcraft-3/preload-files.md).
+   format is in [Preload files](games/warcraft-3/preload-files.md). The script needs a `config` function too
+   (`SetPlayers`, a start location, the player slot; copy the one at the end of `tools/parity/probes/buff-level.j`):
+   without it 1.29.2 drops the map at load and sits at the main menu until the run times out.
 3. Put the script in: `build/bin/maptool -script new.w3x -data War3.mpq -data War3x.mpq -j war3map.j -save probe.w3x`
    checks the script and packs it.
 4. Run it and read the result: `grep -o 'PR [^"]*' build/retail/probe.txt` when each `Preload` line starts with `PR`.
