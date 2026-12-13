@@ -142,6 +142,49 @@ and `UnitShareVision` viewer masks propagate the improved sight without awarding
 allies. Terrain blockers, current-versus-explored fog, and invisibility/detection continue to use
 the existing paths: Ultravision is **not** true sight and does not reveal invisible enemies.
 
+## Asking the fog from JASS
+
+`IsVisibleToPlayer`, `IsFoggedToPlayer`, `IsMaskedToPlayer` and their `IsLocation*` forms read
+`G_FowPointState` (`games/warcraft-3/game/g_fow.c`), which gives each point exactly one `WC3_FOG_STATE_*` for a
+player:
+
+- **Visible**: the cell is in the player's current sight; or the point is known and `FogEnable(false)` is on.
+- **Fogged**: the point is known and out of sight with fog on.
+- **Masked**: the point is not known.
+
+A point is **known** once explored or while `FogMaskEnable(false)` is on. `FogEnable(false)` alone leaves
+never-explored ground masked. A point outside the fog grid is never explored, though `G_FowWorldToCellX` clamps
+such a point to the edge cell for every other caller. The dark mask (`masked_area_are_partially_visible`) only
+changes the picture: Lost Temple sets it and still answered masked. Fog flags are per client
+(`RDF_NOFOG`, `RDF_NOFOGMASK`); a player with no client reads its grid alone.
+
+Measured in 1.29.2 on Lost Temple with `tools/parity/probes/fog-state-natives.j` (issue #762). One footman sat at
+(0, 0); F = (2000, 2000) was never seen, and O was 1000 past `GetWorldBounds()`. Each cell gives
+visible/fogged/masked; the `IsLocation*` forms agreed every time.
+
+| Step | F | Footman's point | O |
+| --- | --- | --- | --- |
+| start | masked | visible | masked |
+| `FogMaskEnable(false)` | fogged | visible | fogged |
+| mask on, `FogEnable(false)` | masked | visible | masked |
+| both off | visible | visible | visible |
+| both on | masked | visible | masked |
+| a VISIBLE fog modifier over F | visible | visible | masked |
+| modifier stopped and destroyed | fogged | visible | masked |
+| explored, `FogMaskEnable(false)` | fogged | visible | fogged |
+| explored, mask on, `FogEnable(false)` | visible | visible | masked |
+
+```bash
+D=$(cat .wc3data)
+build/bin/maptool -script "$D/Maps/(4)LostTemple.w3m" -data "$D/War3.mpq" -data "$D/War3x.mpq" -j tools/parity/probes/fog-state-natives.j -save fog-state-natives.w3x
+python3 tools/oww.py retail fog-state-natives.w3x --result fog-state-natives.txt --timeout 180
+grep -o 'PR [^"]*' build/retail/fog-state-natives.txt
+```
+
+The probe's own `main` sets no camera bounds, so `bj_mapInitialPlayableArea` is only 512 by 256 there: place
+probe points by coordinates or `GetWorldBounds()`, not by the playable area. Test:
+`games/warcraft-3/game/tests/t_fog_state_natives.c`.
+
 ## Known Gaps
 
 This change intentionally does not alter unrelated compatibility areas that need broader evidence:

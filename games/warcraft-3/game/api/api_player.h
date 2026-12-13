@@ -244,38 +244,26 @@ uint32_t IsPlayerObserver(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     return jass_pushboolean(j, whichPlayer && whichPlayer->stats[PLAYERSTATE_OBSERVER]);
 }
-uint32_t IsVisibleToPlayer(jass_t *j) {
-    //float x = jass_checknumber(j, 1);
-    //float y = jass_checknumber(j, 2);
-    //handle_t whichPlayer = jass_checkhandle(j, 3, "player");
-    return jass_pushboolean(j, 0);
+/* Whether a point has this fog state for a player (G_FowPointState, issue #762); they all answered false before. */
+static uint32_t PointFogIs(jass_t *j, vec2_t const *point, player_t const *who, uint32_t state) {
+    return jass_pushboolean(j, point && who && G_FowPointState(PLAYER_NUM(who), point) == state);
 }
+/* The (x, y, player) forms. */
+static uint32_t XYFogIs(jass_t *j, uint32_t state) {
+    vec2_t const point = { .x = jass_checknumber(j, 1), .y = jass_checknumber(j, 2) };
+    return PointFogIs(j, &point, jass_checkhandle(j, 3, "player"), state);
+}
+uint32_t IsVisibleToPlayer(jass_t *j) { return XYFogIs(j, WC3_FOG_STATE_VISIBLE); }
 uint32_t IsLocationVisibleToPlayer(jass_t *j) {
-    //handle_t whichLocation = jass_checkhandle(j, 1, "location");
-    //handle_t whichPlayer = jass_checkhandle(j, 2, "player");
-    return jass_pushboolean(j, 0);
+    return PointFogIs(j, jass_checkhandle(j, 1, "location"), jass_checkhandle(j, 2, "player"), WC3_FOG_STATE_VISIBLE);
 }
-uint32_t IsFoggedToPlayer(jass_t *j) {
-    //float x = jass_checknumber(j, 1);
-    //float y = jass_checknumber(j, 2);
-    //handle_t whichPlayer = jass_checkhandle(j, 3, "player");
-    return jass_pushboolean(j, 0);
-}
+uint32_t IsFoggedToPlayer(jass_t *j) { return XYFogIs(j, WC3_FOG_STATE_FOGGED); }
 uint32_t IsLocationFoggedToPlayer(jass_t *j) {
-    //handle_t whichLocation = jass_checkhandle(j, 1, "location");
-    //handle_t whichPlayer = jass_checkhandle(j, 2, "player");
-    return jass_pushboolean(j, 0);
+    return PointFogIs(j, jass_checkhandle(j, 1, "location"), jass_checkhandle(j, 2, "player"), WC3_FOG_STATE_FOGGED);
 }
-uint32_t IsMaskedToPlayer(jass_t *j) {
-    //float x = jass_checknumber(j, 1);
-    //float y = jass_checknumber(j, 2);
-    //handle_t whichPlayer = jass_checkhandle(j, 3, "player");
-    return jass_pushboolean(j, 0);
-}
+uint32_t IsMaskedToPlayer(jass_t *j) { return XYFogIs(j, WC3_FOG_STATE_MASKED); }
 uint32_t IsLocationMaskedToPlayer(jass_t *j) {
-    //handle_t whichLocation = jass_checkhandle(j, 1, "location");
-    //handle_t whichPlayer = jass_checkhandle(j, 2, "player");
-    return jass_pushboolean(j, 0);
+    return PointFogIs(j, jass_checkhandle(j, 1, "location"), jass_checkhandle(j, 2, "player"), WC3_FOG_STATE_MASKED);
 }
 uint32_t GetPlayerRace(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
