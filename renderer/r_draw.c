@@ -437,12 +437,15 @@ bool R_MinimapCameraBounds(rect_t const *screen, line3_t const rays[4], rect_t *
         }
         points[i] = (vec2_t){ delta.x, delta.y };
     }
-    /* Centre the upright outline before clipping it against the playable area. */
-    rect_t const span = Rect_bounds(points, 4);
-    vec3_t const low = { target.x - span.w * 0.5f, target.y - span.h * 0.5f, 0 };
-    vec3_t const high = { target.x + span.w * 0.5f, target.y + span.h * 0.5f, 0 };
-    if (!R_MinimapPointForWorld(&low, screen, &points[0]) ||
-        !R_MinimapPointForWorld(&high, screen, &points[1])) return false;
+    /* Centre the upright outline on the overlay's scale, then clip it to the whole picture: on a letterboxed
+     * narrow map 1.29.2 draws it out to the picture's edges, where clamping to the playable band hid a dot (#1199). */
+    rect_t const span = Rect_bounds(points, 4), area = R_MinimapWorld(), r = tr.minimapRect;
+    if (area.w <= 0.0f || area.h <= 0.0f) return false;
+    vec2_t const scale = { r.w / area.w, r.h / area.h };
+    float const x0 = r.x + (target.x - area.x - span.w * 0.5f) * scale.x;
+    float const y1 = r.y + r.h - (target.y - area.y - span.h * 0.5f) * scale.y;
+    points[0] = (vec2_t){ MAX(screen->x, x0), MAX(screen->y, y1 - span.h * scale.y) };
+    points[1] = (vec2_t){ MIN(screen->x + screen->w, x0 + span.w * scale.x), MIN(screen->y + screen->h, y1) };
     *box = Rect_bounds(points, 2);
     return true;
 }

@@ -174,7 +174,8 @@ TEST(wc3_ai_cast, computer_mountain_king_throws_storm_bolt) {
     ca_end(w);
 }
 
-/* A Granite Golem of Neutral Hostile does the same with Hurl Boulder, and stays in its guard's combat phase. */
+/* #1125. The lone Rock Golem used to stun even an unarmed Footman at 5000 HP. In 1.29.2
+ * it opens with melee and throws when a Footman in the measured life band strikes back. */
 TEST(wc3_ai_cast, creep_golem_hurls_boulder_and_stays_in_combat) {
     caWorld_t w = ca_begin(false);
     edict_t *golem = ca_unit(CA('n', 'g', 's', 't'), 0, PLAYER_NEUTRAL_AGGRESSIVE, true, &ca_golem);
@@ -183,6 +184,10 @@ TEST(wc3_ai_cast, creep_golem_hurls_boulder_and_stays_in_combat) {
 
     G_CreepGuardInit(golem);
     T_ASSERT(ca_first_hit(golem, enemy));
+    T_ASSERT(!unit_findstatus(enemy, CA_STUN));
+    T_FEQ(golem->mana.value, CA_MANA, 0.5f);
+    enemy->health.value = enemy->health.max_value = 220;
+    T_Damage(golem, enemy, 10);
     T_ASSERT(ca_stunned(enemy));
     T_FEQ(golem->mana.value, CA_MANA - CA_HURL_COST, 0.5f);
     T_EQ(golem->orders->creep_guard_phase, CREEP_GUARD_COMBAT);

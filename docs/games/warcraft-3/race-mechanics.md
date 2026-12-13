@@ -38,7 +38,7 @@ Open Work Work stores an explicit `constructionType_t` on the unfinished buildin
 
 All strategies begin at 10% maximum life and hold the Birth animation to authoritative construction progress. Human remains paused unless a valid Human Repair participant advances it. Orc, Undead, Night Elf, and Naga construction advance once per simulation frame through `G_RunConstructionFrame()` and add the corresponding fraction of `(max_life - start_life)` rather than deriving HP from absolute progress; damage to an unfinished building therefore remains damage.
 
-`skills/s_build.c` honours Warcraft's authored Naga build ability before race fallback: a worker that owns `AGbu`, including a custom alias whose base resolves to `AGbu`, enters `CONSTRUCTION_NAGA` even when `UnitData.race` is not Naga. Otherwise `UnitData.race` picks the strategy: a Human-race builder always starts `CONSTRUCTION_HUMAN` and becomes its primary builder only if it has Repair (without it the foundation waits at start life, as in retail; see [Building Construction](building-construction.md#human-construction-and-power-building)), while unknown/custom workers without a recognized construction style retain the legacy construction fallback.
+`skills/s_build.c` honours Warcraft's authored Naga build ability before race fallback: a worker that owns `AGbu`, including a custom alias whose base resolves to `AGbu`, enters `CONSTRUCTION_NAGA` even when `UnitData.race` is not Naga. Otherwise `UnitData.race` picks the strategy: a Human-race builder always starts `CONSTRUCTION_HUMAN` and becomes its primary builder only if it has Repair (without it the foundation waits at start life, as in retail; see [Human construction and power building](building-construction/human-power-building.md)), while unknown/custom workers without a recognized construction style retain the legacy construction fallback.
 
 ## Worker ownership and lifetime
 
@@ -88,7 +88,7 @@ Do not infer Ancient status from rawcodes or model names.
 
 Only `CONSTRUCTION_HUMAN` may use Human Repair as a construction clock. Standard Repair and Human `Arep` must reject active Orc, Undead, Night Elf, and Naga construction so Repair cannot accidentally become a second progress source.
 
-Completed buildings continue through the ordinary Repair behavior documented in [Building Construction](building-construction.md).
+Completed buildings continue through the ordinary Repair behavior documented in [Repair orders](building-construction/repair-orders.md).
 
 ## Save/load
 
@@ -182,7 +182,7 @@ The fields are ratios, not per-cast caps. A full-health friendly target with mis
 
 ## Undead defensive tower upgrades
 
-Ziggurat -> Spirit Tower/Nerubian Tower does not require a dedicated race-specific morph path. The shared `UnitProfile.Upgrade` / `uupt` building-upgrade lifecycle preserves the existing edict, source Food Made contribution during progress, owner/position/health ratio, and then binds the completed target's authored unit/weapon data. See [Building Construction](building-construction.md).
+Ziggurat -> Spirit Tower/Nerubian Tower does not require a dedicated race-specific morph path. The shared `UnitProfile.Upgrade` / `uupt` building-upgrade lifecycle preserves the existing edict, source Food Made contribution during progress, owner/position/health ratio, and then binds the completed target's authored unit/weapon data. See [In-place structure upgrades](building-construction/structure-upgrades.md).
 
 The ordinary Attack ability now enforces Attack 1's authored target mask for unit targets as well as destructables, allows enemy structures to participate in acquisition when the weapon permits them, and prevents `AI_IMMOBILE` defensive buildings from automatically locking onto targets outside actual weapon range that they cannot chase. See [Attack Damage](attack-damage.md).
 

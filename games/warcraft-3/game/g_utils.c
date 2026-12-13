@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 
 typedef struct {
@@ -81,6 +82,7 @@ void G_FreeEdict(edict_t *ent) {
      * freed in place: the producer named a freed slot, the next entry spawned there was linked after itself, and the
      * queue walks never ended (Footmen Frenzy froze). */
     if (G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && G_CancelQueuedEntry(ent)) return;
+    G_MinimapMarkersUnitRemoved(ent); /* a creep made and removed between frames still marks its camp (#1096) */
     static_footprint = ent->inuse && !(ent->s.renderfx & RF_HIDDEN) &&
         ((ent->s.flags & EF_BUILDING) ||
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f)));
@@ -153,6 +155,7 @@ void G_DeferFreeEdict(edict_t *ent) {
         fprintf(stderr, "WC3: deferred unit removal queue exhausted\n");
         return;
     }
+    G_MinimapMarkersUnitRemoved(ent); /* RemoveUnit takes the creep from its camp now, not at the free (#1096) */
     static_footprint = !(ent->s.renderfx & RF_HIDDEN) &&
         ((ent->s.flags & EF_BUILDING) ||
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f)));

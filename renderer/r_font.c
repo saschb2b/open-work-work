@@ -532,6 +532,14 @@ static int icon_tag_len(drawText_t const *arg, cstring_t p, uint32_t *icon) {
     return arg->icons && *p == '<' && sscanf(p, "<Icon,%u>%n", icon, &n) == 1 ? n : 0;
 }
 
+/* Bytes of the colour code "|cAARRGGBB" at p, 0 when there is none, with its colour in *c. Only a "|c" with eight hex
+ * digits after it is a code; a shorter one draws as text (what 1.29.2 draws there is unmeasured, issue #1070). The
+ * layout used to step ten bytes past any "|c", so text ending in one ("Text|c", "|cffff") ran past its NUL. */
+static int colour_code_len(cstring_t p, color32_t *c) {
+    bool const code = *p == '|' && (p[1] == 'c' || p[1] == 'C') && strspn(p + 2, "0123456789abcdefABCDEF") >= 8;
+    return code && sscanf(p + 2, "%8x", (uint32_t *)c) == 1 ? 10 : 0;
+}
+
 /* Paint the icon of the tag at the cursor, one line-size square, and step past it. */
 static void draw_icon(drawText_t const *arg, textBatch_t *batch, vec2_t *cursor, vec2_t linesize, uint32_t icon) {
     if (batch && icon < MAX_IMAGES && arg->icons[icon]) {
@@ -557,6 +565,7 @@ static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t lines
     bool word_start = true; /* a tag or colour code starts a word too, as in process_text */
     float w = 0.0f;
     uint32_t icon;
+    color32_t c;
     while (*p && !line_break_len(p)) {
         int const tag = icon_tag_len(arg, p, &icon);
         if (tag) {
@@ -566,9 +575,10 @@ static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t lines
             continue;
         }
         if (!strncmp(p, "|r", 2) || !strncmp(p, "|R", 2)) { word_start = true; p += 2; continue; }
-        if (!strncmp(p, "|c", 2) || !strncmp(p, "|C", 2)) {
+        int const code = colour_code_len(p, &c);
+        if (code) {
             word_start = true;
-            for (int i = 0; i < 10 && *p; i++) p++;
+            p += code;
             continue;
         }
         if (word_wrap) {
@@ -658,9 +668,9 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             p += 2;
             continue;
         }
-        if (!strncmp(p, "|c", 2) || !strncmp(p, "|C", 2)) {
-            color32_t c;
-            sscanf(p+2, "%08x", (uint32_t *)&c);
+        color32_t c;
+        int const code = colour_code_len(p, &c);
+        if (code) {
             /* Maps write |c00rrggbb everywhere; the game ignores this alpha, so it must not hide the text. The
              * text's own alpha scales a code's alpha: a fading game message fades its coloured words too (a
              * |cffrrggbb word used to stay opaque while the rest of the line faded). */
@@ -669,7 +679,7 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             color.g = c.g;
             color.r = c.b;
             word_start = true;
-            p += 10;
+            p += code;
             continue;
         }
         if (word_wrap && !cut) {

@@ -1313,6 +1313,11 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
 
     if (!entity || !entity->number || contact == WC3_MINIMAP_CONTACT_NONE) return;
     world = MAKE(vec2_t, entity->origin.x, entity->origin.y);
+    /* A unit dot stays at the tile's low edge even across the origin (#1187). */
+    if (contact == WC3_MINIMAP_CONTACT_UNIT && !(entity->flags & RF_BUILDING)) {
+        world.x = floorf(world.x / TILE_SIZE) * TILE_SIZE;
+        world.y = floorf(world.y / TILE_SIZE) * TILE_SIZE;
+    }
     if (!R_WorldToMinimap(&world, &point)) return;
 
     size = wc3_minimap_contact_size(contact);
@@ -1403,7 +1408,7 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map, texture_t const *terrain
     R_DrawMinimapEntityMarkers();
     /* No outline around the content: 1.29.2 draws none, and the grey line this drew framed it inside the console's
      * own border. */
-    R_DrawMinimapCameraRect(&content);
+    R_DrawMinimapCameraRect(screen);
 }
 
 void R_RegisterMap(cstring_t mapFileName) {

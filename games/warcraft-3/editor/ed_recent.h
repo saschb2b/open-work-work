@@ -16,6 +16,8 @@ bool Ed_RecentAdd(cstring_t path);
 /* How many the File menu lists, for the menu's height; the rows themselves, a click opening the map. */
 uint32_t Ed_RecentCount(void);
 void Ed_RecentMenu(float row);
+/* The i-th recent map's game path, i below Ed_RecentCount (ed_start.c's rows). */
+cstring_t Ed_RecentPath(uint32_t i);
 /* Open's list of count paths put in order: the recent maps as they are recent, then the maps of the user's own
  * folder, then the rest, each group as it was listed. */
 void Ed_RecentOrder(PATHSTR *maps, uint32_t count);
