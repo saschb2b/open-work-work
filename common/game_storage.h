@@ -27,6 +27,8 @@ typedef enum {
     GAME_STORAGE_SAVE,
     GAME_STORAGE_SCRIPT_SAVE,
     GAME_STORAGE_SCRIPT_CACHE,
+    GAME_STORAGE_MAP_DATA, /* <home>/CustomMapData/<name>, Documents\Warcraft III\CustomMapData: files a map's script
+                            * writes (PreloadGenEnd), subfolders created; write only */
 } gameStorageKind_t;
 
 typedef enum {

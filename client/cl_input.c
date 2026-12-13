@@ -2194,7 +2194,7 @@ static uint32_t CL_BindMods(SDL_Keymod m) {
     return mods;
 }
 
-static void CL_ChatOpen(void);
+static void CL_ChatOpen(uint32_t mode);
 static void CL_ChatClose(bool send);
 static void CL_ChatTextInput(cstring_t text);
 static void CL_ChatKey(SDL_Keycode sym);
@@ -2553,34 +2553,41 @@ void CL_Input(void) {
 bool CL_InputFocused(void) { return input.focus; }
 
 static char chat_text[200];
+/* The open line editor, as Quake 2's two: 0 messagemode sends the line with say, 1 messagemode2 with say_all. The
+ * game gives each its own prompt (UI_STAT_CLIENT_MESSAGE_TEXT, whose value names the editor). */
+static uint32_t chat_mode;
 
 bool CL_ChatActive(void) { return cls.key_dest == key_message; }
 cstring_t CL_ChatText(void) { return chat_text; }
+uint32_t CL_ChatMode(void) { return chat_mode; }
 
 static void CL_SetSDLTextInput(bool enabled);
 static void CL_SetSDLTextInputRect(rect_t const *rect);
 static bool cl_menu_text_input;
 
-static void CL_ChatOpen(void) {
+static void CL_ChatOpen(uint32_t mode) {
     size2_t const win = CL_Canvas()->window;
     rect_t const bar = { 0.0f, (float)win.height * 0.85f, (float)win.width, (float)win.height * 0.15f };
     chat_text[0] = '\0';
+    chat_mode = mode;
     cls.key_dest = key_message;
     CL_SetSDLTextInputRect(&bar);
     CL_SetSDLTextInput(true);
 }
 
-/* Games opt into the generic message editor through their own key bindings. */
-static void CL_ChatOpen_f(void) {
+/* Games opt into the generic message editors through their own key bindings. */
+static void CL_ChatOpenMode(uint32_t mode) {
     if (cls.state != ca_active || cls.key_dest != key_game ||
         CL_WindowTextInputActive() || CL_WindowPresentationActive()) return;
-    CL_ChatOpen();
+    CL_ChatOpen(mode);
 }
+static void CL_ChatOpen_f(void) { CL_ChatOpenMode(0); }
+static void CL_ChatOpen2_f(void) { CL_ChatOpenMode(1); }
 
 static void CL_ChatClose(bool send) {
     if (send && chat_text[0] && cls.state == ca_active) {
         MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-        SZ_Printf(&cls.netchan.message, "say %s", chat_text);
+        SZ_Printf(&cls.netchan.message, "%s %s", chat_mode ? "say_all" : "say", chat_text);
     }
     chat_text[0] = '\0';
     cls.key_dest = key_game;
@@ -2939,6 +2946,7 @@ void CL_InitInput(void) {
     Cmd_AddCommand("zoomkey", CL_ZoomKey_f);
     Cmd_AddCommand("zoomdefault", CL_ZoomDefault_f);
     Cmd_AddCommand("messagemode", CL_ChatOpen_f);
+    Cmd_AddCommand("messagemode2", CL_ChatOpen2_f);
 #ifndef __EMSCRIPTEN__
     /* Raw SDL joystick mappings are native-only; browsers use Web_Gamepad. */
     Cvar_Get("in_joystick", "1", CVAR_ARCHIVE);
@@ -3444,6 +3452,40 @@ TEST(client_input, message_mode_is_opened_by_game_binding) {
     T_EQ(CL_SDLKeyToKeyCode(SDLK_KP_ENTER), K_ENTER);
     Key_SetBinding(K_ENTER, 0, old_binding);
     if (add_command) Cmd_RemoveCommand("messagemode");
+    cls.state = old_state; cls.key_dest = old_dest; cl.playerstate.client_ui_state = old_ui;
+    input.focus = old_focus;
+}
+
+/* Shift+Enter opens the second editor (messagemode2): only the prompt the game authored for it (value 1) shows, and
+ * the line leaves as say_all, as Enter's leaves as say (issue #571). */
+TEST(client_input, message_mode_two_has_its_own_prompt_and_command) {
+    int old_state = cls.state, old_dest = cls.key_dest, old_ui = cl.playerstate.client_ui_state;
+    bool old_focus = input.focus, add_command = !Cmd_Exists("messagemode2");
+    sizeBuf_t old_msg = cls.netchan.message;
+    uint8_t data[64];
+    char old_binding[80];
+    uiFrame_t const enter = { .stat = UI_STAT_CLIENT_MESSAGE_TEXT, .text = "To Allies: " };
+    uiFrame_t const shift = { .stat = UI_STAT_CLIENT_MESSAGE_TEXT, .text = "To All: ", .value = 1 };
+
+    strlcpy(old_binding, Key_GetBinding(K_ENTER, KEY_MOD_SHIFT), sizeof(old_binding));
+    if (add_command) Cmd_AddCommand("messagemode2", CL_ChatOpen2_f);
+    cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
+    input.focus = true;
+    SZ_Init(&cls.netchan.message, data, sizeof(data));
+    Key_SetBinding(K_ENTER, KEY_MOD_SHIFT, "messagemode2");
+    CL_InputKeyEvent(K_ENTER, KEY_MOD_SHIFT, true, 10);
+    T_ASSERT(CL_ChatActive());
+    CL_ChatTextInput("gg");
+    T_STREQ(SCR_GetStringValue(&shift), "To All: gg_");
+    T_STREQ(SCR_GetStringValue(&enter), "");
+    CL_ChatKey(SDLK_RETURN);
+    T_ASSERT(!CL_ChatActive());
+    T_EQ(data[0], clc_stringcmd);
+    T_STREQ((char const *)data + 1, "say_all gg");
+    CL_InputKeyEvent(K_ENTER, KEY_MOD_SHIFT, false, 11);
+    Key_SetBinding(K_ENTER, KEY_MOD_SHIFT, old_binding);
+    if (add_command) Cmd_RemoveCommand("messagemode2");
+    cls.netchan.message = old_msg;
     cls.state = old_state; cls.key_dest = old_dest; cl.playerstate.client_ui_state = old_ui;
     input.focus = old_focus;
 }
