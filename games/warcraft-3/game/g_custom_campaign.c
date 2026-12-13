@@ -61,3 +61,14 @@ bool G_CustomCampaignLevel(cstring_t map, string_t out, uint32_t size) {
         return false;
     return snprintf(out, size, "%s\\%s", campaign, map) < (int)size && Game_FileExists(out);
 }
+
+/* The difficulty a map starts at when no level transition carries one. A custom campaign's mission plays at what the
+ * Custom Campaign screen set when it opened the campaign (WC3_CUSTOM_CAMPAIGN_DIFFICULTY_CVAR), which 1.29.2 keeps
+ * apart from the Campaign screen's (measured, #859); a retail campaign's map at the Campaign screen's; any other at
+ * Normal. */
+uint32_t G_StartDifficulty(cstring_t map) {
+    PATHSTR campaign;
+    if (W3N_CampaignOfMap(map, campaign, sizeof(campaign)))
+        return WC3_CampaignDifficultyOrNormal(gi.CvarString(WC3_CUSTOM_CAMPAIGN_DIFFICULTY_CVAR, WC3_CAMPAIGN_DIFFICULTY_DEFAULT));
+    return WC3_InitialGameDifficulty(map, WC3_IsCampaignMap(map) ? gi.CvarString(WC3_CAMPAIGN_DIFFICULTY_CVAR, WC3_CAMPAIGN_DIFFICULTY_DEFAULT) : WC3_CAMPAIGN_DIFFICULTY_DEFAULT);
+}

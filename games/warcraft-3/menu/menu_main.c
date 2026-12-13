@@ -116,7 +116,6 @@ static void UI_MenuOptionsApply_f(void);
 static void UI_MenuRenderScale_f(void);
 static void UI_MenuSoundDevice_f(void);
 static void UI_MenuSinglePlayerCampaign_f(void);
-static void UI_MenuCustomCampaignSelect_f(void);
 static void UI_MenuCustomCampaignPlay_f(void);
 static void UI_MenuCustomCampaignMissions_f(void);
 static void UI_MenuGameSetupStart_f(void);
@@ -175,7 +174,6 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_campaign", UI_MenuSinglePlayerCampaign_f },
     { "menu_single_player_custom_campaign", M_ShowCustomCampaignMenu },
     { "menu_single_player_custom_campaign_missions", UI_MenuCustomCampaignMissions_f },
-    { "menu_custom_campaign_select", UI_MenuCustomCampaignSelect_f },
     { "menu_custom_campaign_play", UI_MenuCustomCampaignPlay_f },
     { "menu_single_player_saved_games", SinglePlayerMenu_ShowSavedGames },
     { "menu_single_player_save_select", UI_MenuSaveSelect_f },
@@ -502,6 +500,7 @@ void M_ShowCustomCampaignMenu(void) { UI_RequestScreen(&customCampaignScreen, cu
 /* OK on the Custom Campaign screen: the selected campaign's missions on the campaign screen. */
 static void UI_MenuCustomCampaignPlay_f(void) {
     if (!CustomCampaign_Selected()) return;
+    CustomCampaign_SetMissionDifficulty();
     SinglePlayerMenu_SetCustomCampaign(CustomCampaign_Selected());
     UI_RequestScreen(&singlePlayerMenuScreen, (glueDest_t){0}, SinglePlayerMenu_ShowCustomCampaign);
 }
@@ -533,6 +532,7 @@ void UI_RegisterMenuCommands(void) {
     FOR_LOOP(i, sizeof(menu_commands) / sizeof(menu_commands[0]))
         mi.Cmd_AddCommand(menu_commands[i].name, menu_commands[i].func);
     ViewReplay_RegisterCommands();
+    CustomCampaign_RegisterCommands();
     ui_menu_commands_registered = true;
 }
 
@@ -856,7 +856,6 @@ static void UI_MenuVideoMode(uint32_t value) {
 }
 
 static void UI_MenuVideoMode_f(void) { UI_MenuIndex(UI_MenuVideoMode); }
-static void UI_MenuCustomCampaignSelect_f(void) { UI_MenuIndex(CustomCampaign_SelectIndex); }
 static void UI_MenuRenderScale(uint32_t value) {
     static unsigned const scales[] = {100, 75, 67};
     char command[64];

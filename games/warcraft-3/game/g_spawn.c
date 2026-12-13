@@ -973,13 +973,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     level.setup.game_type = 4;
     G_GameSpeedInitMap();
     G_GameOptionsInitMap(mapinfo); /* before the players: G_StartRace reads Random Races */
-    if (!G_TakeDifficultyTransition(map_path, &difficulty, &original_default)) {
-        difficulty = WC3_InitialGameDifficulty(map_path,
-            WC3_IsCampaignMap(map_path) && gi.CvarString
-                ? gi.CvarString(WC3_CAMPAIGN_DIFFICULTY_CVAR, WC3_CAMPAIGN_DIFFICULTY_DEFAULT)
-                : WC3_CAMPAIGN_DIFFICULTY_DEFAULT);
-        original_default = difficulty;
-    }
+    if (!G_TakeDifficultyTransition(map_path, &difficulty, &original_default))
+        original_default = difficulty = G_StartDifficulty(map_path);
     level.setup.difficulty = difficulty;
     level.setup.default_difficulty = original_default;
     level.setup.resource_density = level.setup.creature_density = 2;

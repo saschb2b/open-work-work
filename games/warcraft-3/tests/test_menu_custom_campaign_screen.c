@@ -2,8 +2,8 @@
  * tools/oww.py retail at 800x600): the list names each .w3n by its HM3W header, sorted by that name, with the file icon,
  * and leaves out a .w3n without the header; the pane shows the w3f's name with the plain scroll beside it, the w3f's
  * picture (written without its .blp) or the "?" without one, and "Variable" for a campaign whose player picks the
- * difficulty, the only kind that shows the difficulty pop-up, whose pick is the campaign difficulty; the campaign
- * screen opens on the scene World Editor's [CampaignScreens] row of the w3f names (fixture UI\WorldEditData.txt).
+ * difficulty, the only kind that shows the difficulty pop-up, the screen's own, whose pick that campaign's missions
+ * play at (#859); the campaign screen opens on the scene World Editor's [CampaignScreens] row of the w3f names (fixture UI\WorldEditData.txt).
  * docs/games/warcraft-3/file-docs/w3n.md. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +21,7 @@ refExport_t *test_get_renderer(void);
 
 static int (*mcs_read)(cstring_t, void **);
 static cstring_t (*mcs_cvar)(cstring_t, cstring_t);
-static char mcs_difficulty[8] = "1";
+static char mcs_difficulty[8] = "1", mcs_custom[8] = "1"; /* the Campaign screen's; the one Play Campaign sets */
 
 /* Zeta.w3n is "Header Alpha" by its header, Probe.w3n "Probe Campaign", and Bare.w3n has no header. */
 static int mcs_list(cstring_t path, cstring_t ext, string_t out, int size) {
@@ -58,21 +58,24 @@ static int mcs_read_file(cstring_t name, void **buf) {
 }
 
 static cstring_t mcs_cvar_string(cstring_t name, cstring_t fallback) {
-    return strcmp(name, WC3_CAMPAIGN_DIFFICULTY_CVAR) ? mcs_cvar(name, fallback) : mcs_difficulty;
+    return !strcmp(name, WC3_CAMPAIGN_DIFFICULTY_CVAR) ? mcs_difficulty
+         : !strcmp(name, WC3_CUSTOM_CAMPAIGN_DIFFICULTY_CVAR) ? mcs_custom : mcs_cvar(name, fallback);
 }
 static void mcs_cvar_set(cstring_t name, cstring_t value) {
     if (!strcmp(name, WC3_CAMPAIGN_DIFFICULTY_CVAR)) snprintf(mcs_difficulty, sizeof(mcs_difficulty), "%s", value);
+    if (!strcmp(name, WC3_CUSTOM_CAMPAIGN_DIFFICULTY_CVAR)) snprintf(mcs_custom, sizeof(mcs_custom), "%s", value);
 }
 static handle_t mcs_alloc(long size) { return calloc(1, (size_t)size); }
 static void mcs_free(handle_t ptr) { free(ptr); }
 
-static void mcs_open(void) {
+/* The screen, with the Campaign screen's difficulty at `campaign`. */
+static void mcs_open(cstring_t campaign) {
     test_glue_setup();
     mcs_read = mi.FS_ReadFile, mcs_cvar = mi.Cvar_String;
     mi.FS_ReadFile = mcs_read_file, mi.FS_GetFileList = mcs_list, mi.MapHeaderName = mcs_header;
     mi.Cvar_String = mcs_cvar_string, mi.Cvar_Set = mcs_cvar_set, mi.GetRenderer = test_get_renderer;
     mi.MemAlloc = mcs_alloc, mi.MemFree = mcs_free;
-    snprintf(mcs_difficulty, sizeof(mcs_difficulty), "1");
+    snprintf(mcs_difficulty, sizeof(mcs_difficulty), "%s", campaign), snprintf(mcs_custom, sizeof(mcs_custom), "1");
     Cmd_ExecuteString("menu_single_player_custom_campaign");
     test_glue_tick(1000);
 }
@@ -84,12 +87,14 @@ static cstring_t mcs_text(cstring_t frame) {
 
 static frameDef_t *mcs_frame(cstring_t frame) { return UI_FindChildFrame(UI_FindFrame("CustomCampaignMenu"), frame); }
 
+static cstring_t mcs_pick(void) { return mcs_text("CampaignPopupMenuTitleTextTemplate"); }
+
 TEST(menu_custom_campaign_screen, lists_campaigns_by_their_header_name) {
     menuImport_t saved = mi;
     uiMapListState_t const *list;
     frameDef_t *frame;
 
-    mcs_open();
+    mcs_open("1");
     T_ASSERT(UI_GetCurrentScreen() == &customCampaignScreen);
     T_NOT_NULL(frame = UI_FindFrame("CustomCampaignList"));
     T_NOT_NULL(list = frame ? frame->MapListControl.State : NULL);
@@ -109,7 +114,7 @@ TEST(menu_custom_campaign_screen, a_fixed_campaign_shows_its_text_and_no_difficu
     menuImport_t saved = mi;
     frameDef_t *frame;
 
-    mcs_open();
+    mcs_open("1");
     T_STREQ(mcs_text("CampaignNameValue"), "Info Alpha");
     T_STREQ(mcs_text("DifficultyValue"), "Fixed Text");
     T_ASSERT((frame = mcs_frame("DifficultyPanel")) && frame->hidden);
@@ -126,7 +131,7 @@ TEST(menu_custom_campaign_screen, a_variable_campaign_offers_the_difficulty_its_
     frameDef_t *frame;
     char scene[MAX_PATHLEN];
 
-    mcs_open();
+    mcs_open("1");
     Cmd_ExecuteString("menu_custom_campaign_select 1");
     T_STREQ(mcs_text("CampaignNameValue"), "Probe Campaign");
     T_STREQ(mcs_text("DifficultyValue"), "Fixture Variable");
@@ -134,9 +139,9 @@ TEST(menu_custom_campaign_screen, a_variable_campaign_offers_the_difficulty_its_
     T_ASSERT((frame = mcs_frame("MinimapImage")) && !frame->hidden);
     if (frame) T_STREQ(UI_TextureName(frame->Texture.Image), "UI\\Widgets\\Glues\\Minimap-CustomCampaign-Orc.blp");
     T_ASSERT((frame = mcs_frame("CampaignPopupMenuMenu")) && frame->Menu.ItemCount == 3);
-    if (frame) T_STREQ(frame->OnClick, "menu_single_player_difficulty %u");
-    Cmd_ExecuteString("menu_single_player_difficulty 2"); /* Hard, as the pop-up's third row sends it */
-    T_STREQ(mcs_difficulty, "2");
+    if (frame) T_STREQ(frame->OnClick, "menu_custom_campaign_difficulty %u");
+    Cmd_ExecuteString("menu_custom_campaign_difficulty 2"); /* Hard, as the pop-up's third row sends it */
+    T_STREQ(mcs_pick(), UI_GetString("HARD"));
 
     /* Play Campaign: the campaign screen on the Orc scene the w3f's background 2 names. */
     Cmd_ExecuteString("menu_custom_campaign_play");
@@ -149,6 +154,35 @@ TEST(menu_custom_campaign_screen, a_variable_campaign_offers_the_difficulty_its_
     T_ASSERT(CustomCampaign_Scene(&(w3nInfo_t){ .background = -1, .bgpath = "Own\\Scene.mdl" }, scene, sizeof(scene)));
     T_STREQ(scene, "Own\\Scene.mdl");
     T_ASSERT(!CustomCampaign_Scene(&(w3nInfo_t){ .background = 9, .bgpath = "" }, scene, sizeof(scene)));
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* The pop-up is the screen's own, as 1.29.2's is (measured, #859): it opens at Normal whatever the Campaign screen's
+ * difficulty, its pick leaves that alone, and Play Campaign gives the missions the pick for a campaign of variable
+ * difficulty and Normal for one of fixed difficulty, a pick made on another campaign notwithstanding. */
+TEST(menu_custom_campaign_screen, its_difficulty_is_its_own_and_only_a_variable_campaign_plays_the_pick) {
+    menuImport_t saved = mi;
+
+    mcs_open("2"); /* the Campaign screen on Hard */
+    Cmd_ExecuteString("menu_custom_campaign_select 1");
+    T_STREQ(mcs_pick(), UI_GetString("NORMAL"));
+    Cmd_ExecuteString("menu_custom_campaign_difficulty 0"); /* Easy */
+    T_STREQ(mcs_pick(), UI_GetString("EASY"));
+    T_STREQ(mcs_difficulty, "2");
+    Cmd_ExecuteString("menu_custom_campaign_play");
+    T_STREQ(mcs_custom, "0");
+    T_STREQ(mcs_difficulty, "2");
+    test_glue_tick(1000); /* on the campaign screen */
+
+    Cmd_ExecuteString("menu_single_player_custom_campaign"); /* back to the list: Normal again */
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_custom_campaign_select 1");
+    T_STREQ(mcs_pick(), UI_GetString("NORMAL"));
+    Cmd_ExecuteString("menu_custom_campaign_difficulty 2");
+    Cmd_ExecuteString("menu_custom_campaign_select 0"); /* Header Alpha, a fixed difficulty */
+    Cmd_ExecuteString("menu_custom_campaign_play");
+    T_STREQ(mcs_custom, "1");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }

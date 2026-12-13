@@ -93,12 +93,15 @@ void SinglePlayerMenu_LaunchMissionIndex(uint32_t index);
 void SinglePlayerMenu_SetDifficulty(uint32_t difficulty);
 void SinglePlayerMenu_SetCustomCampaign(cstring_t campaign); /* the .w3n ShowCustomCampaign opens */
 void SinglePlayerMenu_ShowCustomCampaign(void);
-void SinglePlayerMenu_BindDifficulty(frameDef_t *select); /* a campaign difficulty pop-up's items and title */
+void SinglePlayerMenu_BindDifficulty(frameDef_t *select, cstring_t command, uint32_t difficulty); /* items, title */
+void SinglePlayerMenu_ShowDifficulty(frameDef_t *select, uint32_t difficulty); /* the pop-up's title */
 
 /* custom_campaign.c: the Custom Campaign screen (#575) */
 w3nInfo_t *UI_ReadCustomCampaign(cstring_t campaign, mapInfo_t *strings);
 void CustomCampaign_SelectIndex(uint32_t index);
 cstring_t CustomCampaign_Selected(void);
+void CustomCampaign_SetMissionDifficulty(void); /* what the selected campaign's missions play at, for the game */
+void CustomCampaign_RegisterCommands(void); /* its list's and difficulty pop-up's */
 bool CustomCampaign_Scene(w3nInfo_t const *info, string_t out, uint32_t size); /* its campaign screen's model */
 void M_ShowCustomCampaignMenu(void);
 
