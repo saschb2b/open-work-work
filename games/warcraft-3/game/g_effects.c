@@ -823,7 +823,11 @@ edict_t *G_SpawnStatusEffectTarget(uint32_t status_id, edict_t *target, cstring_
     loop = G_AbilityEffectSoundIndex(status_id, true);
     if (!effect && loop && (effect = G_SpawnModelEffect("", NULL, target, "origin", false)))
         effect->status_effect_code = status_id;
-    if (effect) effect->s.sound = (uint16_t)loop;
+    if (effect && loop) {
+        effect->s.sound = (uint16_t)loop;
+        /* Sleep's BUsl uses the same ambient snore as natural sleep. It used to ignore the ambient slider. */
+        effect->s.flags |= G_AbilityLoopSoundFlags(status_id);
+    }
     return effect;
 }
 

@@ -76,7 +76,9 @@ groups at 0): it falls asleep about 3 s after it is created and snores `CreepSle
 4.96 s, its swells 4.7 to 5 s apart) exactly while its Zzz shows; the snore stops when it wakes and starts again when
 it falls back asleep 4 s later. An earlier probe with the ambient group muted too heard no snore: the row is in
 `AmbienceSounds.slk` (channel 10, Looping Ambient), not `AbilitySounds.slk`, so the loop takes the player's ambient
-volume. Sleep's `BUsl` names the same row and sounds through its buff art on the effects bus (not measured).
+volume. Sleep's `BUsl` names the same row and takes the ambient volume too. With a Dreadlord casting Sleep on a
+paused Footman at 3 s, muting only ambient sounds from 10 to 16 s silenced the snore between two audible swells.
+`GetUnitAbilityLevel` reported `BUsl` throughout. The buff art takes `G_AbilityLoopSoundFlags` just like natural sleep.
 The tests in `t_creep_sleep_snore.c` (`wc3_creep_sleep_snore.*`) check that a creep snores on the ambient bus
 while asleep at night and stops when it wakes.
 
@@ -97,10 +99,10 @@ on each case for 5 s with 3 s of quiet between, music and the unit, movement, co
 | Dark Ranger's Life Drain (`ANdr`) on a Footman | `DrainLoop` (`LifeDrain.wav`, a 2.5 s swell) repeating while the beam shows | the channel's thinker sounds it (`siphon_mana_begin_presentation`); the issue's "silent" was wrong |
 | A Wisp's Renew (`Aren`) on a Moon Well at 20% | `WispRenewLoop` while it works | the worker sounds it (#756) |
 | An Acolyte's Restore (`Arst`) on a Ziggurat at 20% | `AcolyteRestoreLoop` while it works | the worker sounds it (#756) |
-| A Fountain of Health (`nfoh`, `ANrl`) created in view | nothing | nothing |
+| A Fountain of Health (`nfoh`, `ACnr`) created in view without a patient | nothing | nothing |
 | A Haunted Gold Mine (`ugol`, `Abgm`) created in view, nobody mining it | nothing | nothing |
 
-So a created fountain plays its `FountainOfLifeLoop` nowhere, and a mine that nobody works keeps its `MineDomeLoop`
+So an idle fountain stays quiet, and a mine that nobody works keeps its `MineDomeLoop`
 quiet (a second probe found it playing while an Acolyte mines; #756). Each loop's onset was matched to the probe's
 log through the video, which shares the audio's clock.
 Tests: `t_repair_loop_sound.c` (`wc3_repair_loop_sound.*`: Renew sounds while working and stops when the building is
@@ -111,12 +113,27 @@ For the measured playback rules, see [creep sleep](https://github.com/saschb2b/o
 and [loading, unloading and mining](https://github.com/saschb2b/open-work-work/pull/1068). The table above
 lists the handlers present in this build.
 
-## Not played yet
+## Measured in 1.29.2
 
-- The Fountain of Life auras (`ANrl` and `ANrm`) have no loop handler.
-- **A buff's one-shot** (`BNsl`, `SoulPreservation`).
+The recipient probes used `tools/oww.py retail MAP --audio F.wav --video F.mkv` with music, movement, unit,
+combat and fire groups muted. The camera stayed on the two units, 200 units apart.
+
+- A Footman at 110 HP beside `nfoh`, then a Paladin at zero mana beside `nmoo`, each produced the same
+  `FountainOfLifeLoop` swell while gaining the missing resource. The two sources own `ACnr` and `ANre`.
+  The `ANrl` and `ANrm` sections in NeutralAbilityFunc.txt have no matching AbilityData rows.
+  See [regeneration auras](regeneration-auras.md#presentation) for the actual sound owners.
+- Mal'Ganis (`Umal`, level 10, `SelectHeroSkill` with `ANsl`) accepted `IssueTargetOrder` with
+  `soulpreservation` (852242) on a living Zombie (`nzom`) of his own or Neutral Passive. A Footman and a Villager
+  were refused. Sampling every 0.1 s after the order at 2 s, `BNsl` first registered at 3.5 s, with one
+  `SoulPreservation` swell. The Zombie kept 240 HP until 6.5 s when the buff disappeared and HP went to zero.
+  `UnitAddAbility` with the buff itself failed. `CAbilitySoulPreservation` checks the spell's `UnitID`, applies
+  its timed `BuffID`, plays the buff's one-shot at the recipient and kills it on expiry. The previous Resurrection
+  handler looked for corpses and never applied a buff (#1116).
 
 ## Tests
+
+`t_recipient_sound.c` checks Sleep's ambient flag, both fountain loops and their removal, and Soul Preservation's
+target, one-shot and expiry with a two-second duration.
 
 `games/warcraft-3/game/tests/t_ability_effect_sound.c` (`wc3_ability_effect_sound.*`): a cast plays its one-shot
 once and its buff's loop sounds until expiry; Disenchant, whose handler plays its own, plays it once; rows that name
