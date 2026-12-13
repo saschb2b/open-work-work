@@ -17,7 +17,7 @@
 
 /* The launcher page's controls, in Tab order. */
 typedef enum {
-    LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_NOTES, NUM_LN
+    LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_NOTES, LN_COFFEE, NUM_LN
 } launcherItem_t;
 /* The settings dialog's rows. */
 typedef enum { LS_DIRECT, LS_MUSIC, LS_UPDATES, LS_DONE, NUM_LS } launcherSetting_t;
@@ -45,7 +45,8 @@ static launcherItem_t const launcher_moves[NUM_LN][4] = {
     [LN_UPDATE] = { LN_PLAY, LN_UPDATE, LN_UPDATE, LN_NOTES },
     [LN_EDITOR] = { LN_EDITOR, LN_NOTES, LN_ROC, LN_CHANGE },
     [LN_CHANGE] = { LN_CHANGE, LN_NOTES, LN_EDITOR, LN_CHANGE },
-    [LN_NOTES] = { LN_CHANGE, LN_NOTES, LN_PLAY, LN_NOTES },
+    [LN_NOTES] = { LN_CHANGE, LN_NOTES, LN_PLAY, LN_COFFEE },
+    [LN_COFFEE] = { LN_CHANGE, LN_COFFEE, LN_NOTES, LN_COFFEE },
 };
 
 static launcherItem_t const launcher_banner_moves[NUM_LN][4] = {
@@ -56,7 +57,8 @@ static launcherItem_t const launcher_banner_moves[NUM_LN][4] = {
     [LN_UPDATE] = { LN_CHANGE, LN_NOTES, LN_TFT, LN_UPDATE },
     [LN_EDITOR] = { LN_EDITOR, LN_UPDATE, LN_ROC, LN_CHANGE },
     [LN_CHANGE] = { LN_CHANGE, LN_UPDATE, LN_EDITOR, LN_CHANGE },
-    [LN_NOTES] = { LN_UPDATE, LN_NOTES, LN_PLAY, LN_NOTES },
+    [LN_NOTES] = { LN_UPDATE, LN_NOTES, LN_PLAY, LN_COFFEE },
+    [LN_COFFEE] = { LN_UPDATE, LN_COFFEE, LN_NOTES, LN_COFFEE },
 };
 
 /* The window's own controls in the title bar, right to left: close, maximise (restore while maximised), minimise. */
@@ -278,6 +280,7 @@ static void CL_LauncherActivate(int item) {
     case LN_CHANGE: ln.notice[0] = '\0', ln.hover = -1, CL_SetupOpen(NULL, ln.install.roc), ln.chooser = true; break;
     case LN_UPDATE: CL_LauncherUpdateAction(); break;
     case LN_NOTES: CL_LauncherOpenNotes(); break;
+    case LN_COFFEE: Sys_OpenURL("https://buymeacoffee.com/saschb2b"); break;
     case LN_SETTINGS: ln.notice[0] = '\0', ln.hover = -1, ln.settings = true, ln.sfocus = LS_DIRECT, ln.shover = -1; break;
     }
 }
@@ -511,6 +514,9 @@ static void CL_LauncherDrawNews(float W, float y, updateStatus_t const *status) 
         .has_news = CL_UpdateNews(&news), .news = &news, .status = status, .notes_state = st,
         .notes_hover = ln.anim[LN_NOTES], .notes_press = ln.press[LN_NOTES], .notes_rect = &ln.rects[LN_NOTES],
     });
+    rect_t const r = ln.rects[LN_NOTES];
+    ln.rects[LN_COFFEE] = (rect_t){ r.x + r.w + SETUP_PX(8), r.y, SETUP_PX(132), r.h };
+    CL_LauncherButton(LN_COFFEE, "Buy me a coffee", SB_ON | SB_GHOST);
 }
 
 static void CL_LauncherDrawSettings(float W) {
