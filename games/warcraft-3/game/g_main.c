@@ -1417,15 +1417,8 @@ static void G_ReclampClientCamera(gameClient_t *client) {
 
 void G_SetCameraBounds(float const bounds[8]) {
     if (!bounds) return;
-    level.camera_bounds = MAKE(box2_t,
-        .min = {
-            MIN(MIN(bounds[0], bounds[2]), MIN(bounds[4], bounds[6])),
-            MIN(MIN(bounds[1], bounds[3]), MIN(bounds[5], bounds[7])),
-        },
-        .max = {
-            MAX(MAX(bounds[0], bounds[2]), MAX(bounds[4], bounds[6])),
-            MAX(MAX(bounds[1], bounds[3]), MAX(bounds[5], bounds[7])),
-        });
+    level.camera_bounds = G_CameraBoundsRect(bounds);
+    G_PublishMinimapBounds();
     FOR_LOOP(i, game.max_clients)
         G_ReclampClientCamera(game.clients + i);
 }

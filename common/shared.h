@@ -327,6 +327,7 @@ enum {
     CS_LOADING_PROGRESS = 15,
     /* Real-time milliseconds between simulation ticks; empty or out-of-range defaults to FRAMETIME. */
     CS_TICK_MSEC = 16,
+    CS_MINIMAP_WORLD = 17, // optional world rectangle "x y width height", "default" restores the map projection
     CS_MAXCLIENTS = 30,
     CS_MAPCHECKSUM = 31,        // for catching cheater maps
     CS_MODELS = 32,

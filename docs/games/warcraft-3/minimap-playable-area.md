@@ -9,6 +9,31 @@ letterbox of a map that is not square) the picture shows as authored, with no fo
 See also [minimap markers](minimap-markers.md), [fog and cinematics](fog-and-cinematics.md) and
 [alerts and minimap pings](alerts-and-minimap-pings.md).
 
+## Scripted camera bounds
+
+The playable rectangle is the default. When `SetCameraBounds` changes the camera limits, 1.29.2 keeps
+each original `GetCameraMargin` inset and moves that edge of the minimap projection by the same amount.
+The map picture stays fixed. Contacts, the camera outline, pings and inverse clicks use `R_MinimapWorld`.
+The fog UVs express that same rectangle relative to the whole terrain, with the north edge first.
+
+For #1106, pack `tools/parity/probes/minimap-bounds.j` onto `(4)Borderlands.w3m`. With
+`tools/oww.py retail` at 800×600, use `tools/parity/probes/step-shots-driver.py` with
+`STEP_READY=bounds-ready.txt STEP_SECONDS=3 STEP_COUNT=4` and a scratch `STEP_SHOTS` directory.
+The target stays at (0,0). The left upper Barracks stays at (-1800,1800).
+
+| Bounds in world units | Overlay rectangle (x, y, width, height) | Retail Barracks centre in pixels |
+| --- | --- | --- |
+| Original | -4480, -4480, 8960, 8960 | 50.5, 496.5 |
+| ±6000 on both axes | -6512, -6256, 13024, 12512 | 58.5, 504 |
+| (-2400,-1600) to (4000,2400) | -2912, -1856, 7424, 4512 | 30, 496.5 |
+| Original restored | -4480, -4480, 8960, 8960 | 50.5, 496.5 |
+
+`games/warcraft-3/game/g_minimap_bounds.c` publishes that rectangle through the optional
+`CS_MINIMAP_WORLD` configstring. The value `default` restores the original projection during play.
+`SV_QueuePendingConfigStrings` skips empty strings, so sending an empty reset left clients zoomed in. The client
+copies the four world coordinates into `viewDef_t.minimapWorld`. Loading republishes the rectangle
+from the saved camera bounds. Neither the W3I nor the authored map picture changes.
+
 ## How it was measured
 
 Issue #509. `(2)BootyBay.w3m` (terrain 192x96 tiles from (-12544, -6400), margins 18 14 8 16, playable 160x72,

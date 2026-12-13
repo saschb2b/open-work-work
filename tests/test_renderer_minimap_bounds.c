@@ -24,6 +24,8 @@ static size_t test_w3i(uint8_t *out, uint32_t format, int32_t const margins[4], 
     return at + 4;
 }
 
+#include "test_renderer_minimap_world.inc"
+
 TEST(renderer_minimap, w3i_margins_are_read_in_both_layouts) {
     int32_t const margins[4] = { 18, 14, 8, 16 };
     uint8_t w3i[TEST_W3I_SIZE];
