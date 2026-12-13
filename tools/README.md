@@ -49,6 +49,10 @@ Warcraft III assets and game data, plus the repository's own checks.
   `make test-pr-merge`.
 - `lan_pair.py`: a LAN game between a native host and native, Wine or SSH guests, checked end to end
   (browser join, map download, Start gate, spawn) with a screenshot from every player.
+- `wc3_campaign_complete.py`: plays every retail campaign mission to its end, headless with cheats and
+  fast-forward, and reports per mission whether it finished or what blocked it
+  ([campaign completion](../docs/games/warcraft-3/campaign-completion.md)). `make audit-wc3-campaign-complete`,
+  `make test-wc3-campaign-complete`.
 - `make_stress_map.py`: a Footmen Frenzy-style stress map from your own install, or with `--bench N` a fixed
   render scene of N units ([long spawn games](../docs/games/warcraft-3/long-spawn-games.md#measuring-it)).
 - `make_app_icon.py`: generates `dist-scripts/windows/open-work-work.ico`, `dist-scripts/linux/open-work-work.png`, and

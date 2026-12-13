@@ -69,8 +69,12 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 192 (browser 52) adds `gameClient_t.chat`: the target a player's Enter chats to, allies, everyone, the
+Version 193 (browser 53) adds `gameClient_t.chat`: the target a player's Enter chats to, allies, everyone, the
 observers or one player, kept raw in the saved client ([chat targets](chat.md)).
+
+Version 192 (browser 52) changes what a Monster Lure ward's `BImo` `next_tick` means: the time of its next pull,
+which repeats every Lure Interval; it was parked at the buff's end after the one pull
+([Monster Lure](neutral-creep-guard.md#monster-lure)).
 
 Version 191 (browser 51) gives `runtime.flags` two bits, `UNIT_BALANCE_GHOST_VISIBLE` and
 `UNIT_BALANCE_NO_BUILD_BLOCK`: a Ghost (Visible) holder lets units through and buildings over it

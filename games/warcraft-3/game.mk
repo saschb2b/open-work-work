@@ -265,6 +265,13 @@ audit-wc3-maps: $(BINARY) mpqtool
 test-wc3-map-audit:
 	python3 tests/test_wc3_map_audit.py
 
+WC3_CAMPAIGN_ARGS ?=
+audit-wc3-campaign-complete: $(BINARY) mpqtool
+	python3 tools/wc3_campaign_complete.py --data "$(subst \,,$(WC3DATA))" --binary "$(BINARY)" --mpqtool "$(BIN_DIR)/mpqtool$(EXE_EXT)" $(WC3_CAMPAIGN_ARGS)
+
+test-wc3-campaign-complete:
+	python3 tests/test_wc3_campaign_complete.py
+
 WC3_HERO_SAVELOAD_ARGS ?=
 audit-wc3-hero-saveload: $(BINARY) mpqtool
 	python3 tools/wc3_hero_saveload_audit.py --data "$(subst \,,$(WC3DATA))" --binary "$(BINARY)" --mpqtool "$(BIN_DIR)/mpqtool$(EXE_EXT)" $(WC3_HERO_SAVELOAD_ARGS)
@@ -509,7 +516,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-mkdocs-editor-nav test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-menu-boundary test-game-abi-boundary test-wire-abi test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-mkdocs-editor-nav test-wc3-map-audit test-wc3-campaign-complete test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-menu-boundary test-game-abi-boundary test-wire-abi test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		$(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas test-renderer-fow \
 		test-menu test-wc3-engine test-wc3-map-launch test-exit-with-parent test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
@@ -833,7 +840,7 @@ $(ZIP_FILE):
 	curl -L -o $(ZIP_FILE) $(ZIP_URL)
 
 WC3_PHONY := wc3-build jass-tool jass sheet renderer game menu editor openwarcraft3 run run-demo run-map dump-wc3-jass wc3-sc2api-proto \
-	audit-wc3-maps test-wc3-map-audit audit-wc3-hero-saveload test-wc3-hero-saveload-audit test-jass-rawcodes test \
+	audit-wc3-maps test-wc3-map-audit audit-wc3-campaign-complete test-wc3-campaign-complete audit-wc3-hero-saveload test-wc3-hero-saveload-audit test-jass-rawcodes test \
 	test-gl-shader test-commands test-server-net test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-renderer-fow test-menu test-mpq-compat test-assets test-render-golden \
 	update-render-golden openwarcraft3-tests test-wc3-engine download
 

@@ -135,7 +135,7 @@ started construction provokes eligible nearby creeps, by day and by night, using
 `[Misc] BuildingPlacementNotifyRadius` (`Units\MiscData.txt`, "Radius of creep notification when a new building gets
 placed", 600 in 1.29.2 and the fallback), measured from the building to both the creep's anchor and its position.
 
-Every notice (call for help, sale, construction) hands each eligible creep to one helper,
+Every notice (call for help, sale, construction, Monster Lure) hands each eligible creep to one helper,
 `creep_guard_provoke` in `g_ai.c`, which keeps one order:
 
 1. A creep under Sleep cast as a spell (`BUsl`, `WC3_STATUS_STATE_SLEEPING`) is left asleep: only damage ends it.
@@ -160,22 +160,41 @@ The TFT Monster Lure (item `lure`, ability `AImo`) is read from its row in `Unit
 | `Dur1` | 60 | Duration | the ward's timed life |
 | `BuffID1` | `BImo` | Buffs | the ward's buff, "Monster Lure" |
 | `Area1` | 1750 | Area of Effect | how far from the ward creeps are drawn |
-| `DataB1` | 5 | Activation Delay | seconds from placement to the pull |
-| `DataA1` | 1 | Number of Lures | not read |
-| `DataC1` | 2 | Lure Interval (seconds) | not read |
+| `DataB1` | 5 | Activation Delay | seconds from placement until the pulls begin |
+| `DataA1` | 1 | Number of Lures | how many wards the cast places |
+| `DataC1` | 2 | Lure Interval (seconds) | seconds between pulls; the first comes one interval after the delay |
 
 There is no `[Misc]` key for the lure: `CreepLureRadius` is in no file of any 1.29.2 archive
 (`mpqtool -data <dir> grep CreepLureRadius` finds nothing), so the radius is the row's Area.
 
-`CAbilityMonsterLure` (`skills/s_wards.c`) summons the ward and gives it the row's buff for the ward's duration.
-That buff is the saved owner of the delay: its `next_tick` is the activation time, so a save taken while the ward
-waits resumes the countdown without a thinker or a save field of its own. When the tick arrives
-(`A_STATUS_TICK`), `G_CreepGuardLure(lure, Area)` orders every eligible guard within Area of the ward to attack
-it. A naturally sleeping creep is not drawn: `G_CreepGuardLure` asks `A_NO_ACQUIRE` before it would wake the creep,
-and natural sleep answers it (the camp notices wake first through `creep_guard_provoke`; the lure does not use
-it yet). Eligible means idle at its camp: queued, scripted, returning, fighting and
-immobile creeps keep their orders, as with camp assistance. A row without a `BuffID` cannot hold the delay; the
-lure then pulls at placement and says so on `stderr`.
+### Measured in 1.29.2
+
+Probe maps placed a lure (`UnitUseItemPoint` of item `lure` at a Paladin's feet) among Forest Trolls of Neutral
+Hostile, by day (`GAME_STATE_TIME_OF_DAY` 12) and by night (0, all of them asleep), with more trolls created at set
+times after it; a troll counted as drawn once it moved 25 from its spawn (its order was then `attack`).
+
+| Row | Ward placed | Pulls | After the ward |
+|---|---|---|---|
+| stock (DataA 1, DataB 5, DataC 2) | 1 ward, at 10.0 s | 17.1, 19.2, ... 27.2, ... 47.2 s: every 2 s from 7 s after placement | it expired at 70.0 s; a troll at 71.5 s stayed |
+| DataB 1, DataC 5 | 1 ward | 16.1, 21.2, 26.1, 46.2 s: every 5 s from 6 s after placement | |
+| DataA 3 | 3 wards, at the point and beside it | as stock | |
+
+The first pull is DataB + DataC after placement; nothing is drawn at DataB alone. Trolls that came into Area after a
+pull were drawn at the next one, all the ward's life. At night every troll in Area woke and came, one put to sleep by
+`UnitAddSleepPerm` too; one outside Area (1900) stayed asleep. Not measured: a creep under the Sleep spell, a creep
+already fighting or returning, and what the creeps do once at the ward.
+
+### In the engine
+
+`CAbilityMonsterLure` (`skills/s_wards.c`) summons DataA wards and gives each the row's buff for the ward's
+duration. That buff is the saved owner of the pulls: its `next_tick` is the next pull, DataB + DataC after placement
+and then DataC after the last, so a save resumes the beat without a thinker or a save field of its own. When the
+tick arrives (`A_STATUS_TICK`), `G_CreepGuardLure(lure, Area)` hands every eligible guard within Area of the ward to
+`creep_guard_provoke`, which wakes a naturally sleeping creep before asking `A_NO_ACQUIRE` and leaves one under the
+Sleep spell down. Eligible means idle or asleep at its camp: queued, scripted, returning, fighting and immobile
+creeps keep their orders, as with camp assistance. A row with no interval pulls once. A row without a `BuffID`
+cannot hold the delay; the lure then pulls at placement and says so on `stderr`. Tests:
+`games/warcraft-3/game/tests/t_monster_lure_repeat.c` and `t_monster_lure.c`.
 
 A lured creep is further than `MaxGuardDistance` from its camp before it reaches the ward, and nothing hits it on
 the way, so both leashes would turn it around. `G_CreepGuardTick` skips them while the creep's attack target is a
@@ -183,14 +202,11 @@ living lure ward. When the ward dies or expires the attack ends and the creep wa
 
 Open, because the data does not settle it:
 
-- **Number of Lures and Lure Interval.** The labels allow two readings: one pull in total (the interval then has
-  no effect in the stock row), or a pull every 2 seconds that takes one creep or camp each time. The engine pulls
-  once, at activation, and takes every eligible creep in the area; a creep that becomes eligible later (it was
-  fighting, or returning) is not drawn.
 - **Other targets near the ward.** A lured creep that turns on a unit attacking it is leashed like any creep that
   far from its camp, so it goes home. Whether retail keeps it at the ward is not known.
 - **What the creeps do at the ward.** Here they attack it (`nlur` is a 200 HP ward and creep weapons list `ward`
-  among their targets). That retail does the same, rather than moving the camp to the ward, is not confirmed.
+  among their targets). In 1.29.2 a drawn creep's order is `attack` (measured); whether it targets the ward or
+  attack-moves to its point is not known.
 
 ## Acquisition range
 

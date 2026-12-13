@@ -3310,6 +3310,7 @@ void G_RequestEndGame(bool do_score_screen);
 void G_FlushScoreTransition(void);
 void G_FlushPausedScoreTransition(void);
 bool G_ScoreTransitionTerminal(void);
+bool G_ScoreTransitionAwaiting(edict_t const *player); /* the score screen waits for this player's Continue */
 void G_ScoreTransitionContinue(edict_t *player);
 void G_ScoreTransitionSelectTab(edict_t *player, uint32_t tab);
 void G_ScoreTransitionScroll(edict_t *player, float position);
@@ -3676,6 +3677,7 @@ void G_SetTimerDialogVisible(timerdialog_t *dialog, player_t *player, bool visib
 /* g_board_layout.c: boards beside timer dialogs (#485). */
 void G_LayOutDisplayedBoards(void); /* once a frame: lays out boards displayed while their viewer sees no dialog */
 void G_TimerDialogsHidden(uint32_t players); /* lays out again the boards of players who lost a timer dialog */
+void G_TimerDialogsShown(uint32_t players); /* re-sends the leaderboards of players who gained a timer dialog */
 bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player);
 bool G_RunningMapMain(void);
 void G_MarkTimerDialogDirty(timerdialog_t const *dialog);
@@ -3842,6 +3844,7 @@ bool M_MoveIsValid(edict_t *self, vec2_t const *pos);
 bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
+uint32_t unit_turn_lag(edict_t const *self, float off, float tol);
 bool unit_canface(edict_t const *self);
 void unit_setanimation(edict_t *, cstring_t);
 void unit_setmove(edict_t *, umove_t *);
@@ -4565,6 +4568,12 @@ void G_QueueSelectionSound(edict_t *, bool);
 void G_QueueAttackOrderSound(edict_t *);
 void G_ClientCommand(edict_t *, uint32_t, cstring_t[]);
 bool G_CheatsEnabled(void);
+/* A cheat's result line: stderr, and the issuer's console when connected (g_commands.c). */
+void G_CheatPrintf(edict_t *clent, cstring_t fmt, ...);
+void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+void CMD_Roster(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+void CMD_Fog(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+bool G_RosterLine(char *out, size_t size, uint32_t viewer, edict_t const *ent);
 bool G_ReadRawcode(cstring_t s, uint32_t *out);
 void G_ClientSetCameraPosition(edict_t *, vec2_t const *);
 

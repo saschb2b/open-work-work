@@ -242,4 +242,6 @@ inspection.
 - `probes/` — JASS probes spliced into a copy of a melee map to measure retail 1.29.2 (`ai-hero-cost.j`: what a
   computer pays for its Hero, [player-ai-hero-cost.md](../../docs/games/warcraft-3/player-ai-hero-cost.md#measured-in-1292);
   `ai-tavern-awaken.j`: whether a computer awakens its dead Hero at a Tavern,
-  [player-ai.md](../../docs/games/warcraft-3/player-ai.md#hero-revival-and-new-heroes)).
+  [player-ai.md](../../docs/games/warcraft-3/player-ai.md#hero-revival-and-new-heroes);
+  `ai-cast-friends.j`: how creep casters weigh their own units,
+  [ai-spell-casting.md](../../docs/games/warcraft-3/ai-spell-casting.md#an-area-of-enemies-ai_cast_enemy_area)).

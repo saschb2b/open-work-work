@@ -546,14 +546,10 @@ void G_CreepGuardLure(edict_t *lure, float radius) {
             (creep->currentmove->think != ai_stand && !G_UnitIsSleeping(creep)) ||
             !unit_has_attack(creep) ||
             Vector2_distance(&creep->s.origin2, &lure->s.origin2) > radius ||
-            !S_SpellIsEnemy(creep, lure) || !S_AttackCanTarget(creep, lure) ||
-            S_UnitAbilityEvent(creep, A_NO_RETALIATE) || S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) continue;
-        if (G_UnitIsSleeping(creep)) G_UnitWakeUp(creep);
-        S_UnitAbilityEvent(creep, A_AUTO_COMBAT_START);
-        order_attack(creep, lure);
-        if (creep->goalentity == lure && creep->currentmove &&
-            creep->currentmove->proc == CAbilityAttack)
-            G_CreepGuardAutoCombat(creep);
+            !S_SpellIsEnemy(creep, lure) || !S_AttackCanTarget(creep, lure)) continue;
+        /* 1.29.2's lure woke a camp asleep at night and drew it; this asked A_NO_ACQUIRE first, which natural sleep
+         * answers, so sleepers stayed. The camp notices' helper wakes before it asks. */
+        creep_guard_provoke(creep, lure);
     }
 }
 

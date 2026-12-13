@@ -23,6 +23,16 @@ float UI_TimerDialogLeaderboardOffset(uint32_t client_num) {
     return hud.timer_dialog.TimerDialog->Height + BZ_WC3_HUD_TIMER_DIALOG_STACK_GAP;
 }
 
+/* How far the viewer's dialog row reaches in from the screen's right edge (hud.corner), 0 when it sees none: each
+ * dialog stands a whole width left of the one before (UI_WriteTimerDialog). */
+float UI_TimerDialogRowWidth(uint32_t player_num) {
+    uint32_t count = 0;
+    if (player_num >= MAX_CLIENTS || !hud.timer_dialog.TimerDialog) return 0.0f;
+    FOR_LOOP(i, MAX_TIMERDIALOGS)
+        count += level.timer_dialogs[i].inuse && (level.timer_dialogs[i].visible_clients & (1u << player_num));
+    return count ? HUD_HERO_SHORTCUT_EDGE_X + count * hud.timer_dialog.TimerDialog->Width : 0.0f;
+}
+
 /* 1.29.2 hangs the boards below the dialog row only when it laid them out while a dialog showed; a dialog shown over
  * boards already drawn overlaps them (#485, g_board_layout.c). */
 float UI_BoardsBelowTimerOffset(gameClient_t const *client) {
