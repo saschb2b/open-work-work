@@ -1496,22 +1496,25 @@ uint32_t RestoreUnit(jass_t *j) {
 uint32_t GetRandomInt(jass_t *j) {
     int32_t lowBound = jass_checkinteger(j, 1);
     int32_t highBound = jass_checkinteger(j, 2);
-    if (lowBound >= highBound) return jass_pushinteger(j, lowBound);
+    /* 1.29.2 (#1198): equal bounds draw nothing; reversed ones draw once, counting up from the low bound. Native used
+     * to return the low bound for both without drawing, which shifted every later draw. */
+    if (lowBound == highBound) return jass_pushinteger(j, lowBound);
     if (level.setup.direct_random) return jass_pushinteger(j, G_DirectInteger(lowBound, highBound));
-    return jass_pushinteger(j, lowBound + G_Rand() % (highBound - lowBound + 1));
+    return jass_pushinteger(j, (int32_t)((uint32_t)lowBound + (uint32_t)(G_Rand() % G_RandomWidth(lowBound, highBound))));
 }
 uint32_t GetRandomReal(jass_t *j) {
     float lowBound = jass_checknumber(j, 1);
     float highBound = jass_checknumber(j, 2);
-    if (lowBound >= highBound) return jass_pushnumber(j, lowBound);
+    /* As GetRandomInt: reversed bounds draw once and count up from the low bound by |high - low| (1.29.2, #1198). */
+    if (lowBound == highBound) return jass_pushnumber(j, lowBound);
     if (level.setup.direct_random) {
         /* Real draws use the same word's low 23 mantissa bits. Retail truncates each real operation. */
         double const fraction = (G_DirectDraw() & 0x7fffffu) / 8388608.0;
-        double const range = G_TruncFloat((double)highBound - lowBound);
+        double const range = fabs(G_TruncFloat((double)highBound - lowBound));
         return jass_pushnumber(j, (float)G_TruncFloat(lowBound + G_TruncFloat(fraction * range)));
     }
     float t = (float)G_Rand() / (float)G_RAND_MAX;
-    return jass_pushnumber(j, lowBound + t * (highBound - lowBound));
+    return jass_pushnumber(j, lowBound + t * fabsf(highBound - lowBound));
 }
 uint32_t CreateUnitPool(jass_t *j) {
     return jass_pushnullhandle(j, "unitpool");
