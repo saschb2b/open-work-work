@@ -360,10 +360,11 @@ checks a guest's titles.
 
 - **A map with custom forces** (W3I `use_custom_forces` without `melee_map`) lists its slots under each force's
   name, in the W3I's force order: one line with the name (resolved through the map's strings), then that force's
-  slots. A force without a slot gets no line. The team is the force's, so `TeamButton` shows the number and is
-  disabled, and `GameSetup_CycleSlotTeam` does nothing. The original has no FDF for the name line; it is a text
+  slots. A force without a slot gets no line. The team is the force's: `TeamButton` shows its number, and a
+  player's own button opens the list of forces, whose rows move the player between slots
+  ([the team popup](../../../architecture/lobby-picks.md#the-team-popup)). The original has no FDF for the name line; it is a text
   frame `CreateGameForce<n>` with `StandardLabelTextTemplate`'s font, one slot row high, at the container's left.
-- **Any other map** is one plain list whose host steps each slot's team (`TEAM_FORMAT`).
+- **Any other map** is one plain list; each slot's team popup lists the teams (`TEAM_FORMAT`).
 - A slot whose player is in no force (only a lobby echo that names more slots than the map has) follows the forces
   without a name line.
 

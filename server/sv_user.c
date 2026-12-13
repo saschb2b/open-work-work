@@ -209,6 +209,7 @@ ucmd_t ucmds[] = {
     { "disconnect", SV_Disconnect_f },
     { "lobby_say", SV_LobbySayClient_f },
     { "lobby_pick", SV_LobbyPickClient_f },
+    { "lobby_seat", SV_LobbySeatClient_f },
     { "mapready", SV_MapReady_f },
     { "mapprogress", SV_MapProgress_f },
     { "saveready", SV_SaveReady_f },
