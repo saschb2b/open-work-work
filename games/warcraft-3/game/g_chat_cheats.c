@@ -9,6 +9,7 @@
 
 #define CHEAT_AMOUNT 500 // gold or lumber; what greedisgood, keysersoze and leafittome give without a number (measured)
 #define CHEAT_WORK_RATE 16.0f // times; 1.29.2's warpten: footman 20 s in 1.26 s, farm 35 s in 2.2 s, Keep 140 s in 8.75
+#define CHEAT_NO_EFFECT MAKEFOURCC('_', 0, 0, 0) // code; UpgradeData's "_" effect1, an upgrade sharpandshiny skips
 #define CHEAT_DIGITS 9 // digits; the most of a number read, below INT32_MAX; 1.29.2 gave 1000000, more not measured
 
 /* A code's effect, given the number typed after it and whether one was. Returns whether its message is "enabled". */
@@ -118,6 +119,20 @@ static bool cheat_tech(edict_t *ent, uint32_t number, bool typed) {
     return cheat_toggle(ent, CHAT_CHEAT_TECH);
 }
 
+/* sharpandshiny: every upgrade with an effect1, every race's, one level up to its maxlevel each typing (1.29.2: four
+ * typings took Rhme to 3, Rhlh to 2, Rhan to 1 and Rome to 3; Rhde and Rhpm, whose effect1 is "_", stayed 0).
+ * TODO: a map's own new upgrade types are not walked; retail was not measured with one (issue #623). */
+static bool cheat_upgrades(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    FOR_LOOP(i, g_UpgradeDataCount) {
+        UpgradeData_t const *up = G_UpgradeData(g_UpgradeData[i].id);
+        if (up->effect[0] && up->effect[0] != CHEAT_NO_EFFECT &&
+            G_GetPlayerTechResearchedLevel(ent->client, up->id) < up->maxLevel)
+            G_AddPlayerTechResearched(ent->client, up->id, 1);
+    }
+    return true;
+}
+
 static chatCheat_t const chat_cheats[] = {
     { "daylightsavings", cheat_daylight },
     { "greedisgood", cheat_greed },
@@ -127,6 +142,7 @@ static chatCheat_t const chat_cheats[] = {
     { "lightsout", cheat_dusk },
     { "pointbreak", cheat_food },
     { "riseandshine", cheat_dawn },
+    { "sharpandshiny", cheat_upgrades },
     { "synergy", cheat_tech },
     { "thedudeabides", cheat_cooldowns },
     { "thereisnospoon", cheat_mana },
@@ -158,7 +174,11 @@ bool G_ChatCheat(edict_t *ent, cstring_t text) {
         number = cheat_number(text + skip, &typed);
         UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
         cstring_t const key = chat_cheats[i].run(ent, number, typed) ? "CHEATENABLED" : "CHEATDISABLED";
-        G_ChatDeliver(ent, UI_GetString(key), false);
+        /* 1.29.2's "name: Cheat enabled!" to the player alone and with no [All] tag, which its chat lines have. */
+        char name[G_COLOR_NAME_LEN], line[160];
+        G_PlayerColorName(ent->client, ent->client, name);
+        snprintf(line, sizeof(line), "%s: %s", name, UI_GetString(key));
+        UI_ShowText(ent, &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
         return true;
     }
     return false;

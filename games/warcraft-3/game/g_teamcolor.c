@@ -13,6 +13,30 @@ uint32_t G_PlayerTeamColor(uint32_t player) {
     return G_ClampTeamColor(player);
 }
 
+/* Ally Color Mode's colours are MiscData's (ColorIndexPlayer, ColorIndexAlly, ColorIndexEnemy, ColorIndexCreep);
+ * nothing replaces a missing one, so the caller keeps the player colour and the gap is logged. */
+bool G_TeamColorFilter(cstring_t key, uint32_t *index) {
+    cstring_t const text = Stb_IniCacheFind(&game.config.misc, "TeamColorFilter", key);
+    if (!text || !*text) {
+        fprintf(stderr, "WC3 team color: missing TeamColorFilter.%s\n", key);
+        return false;
+    }
+    *index = (uint32_t)strtoul(text, NULL, 10);
+    return true;
+}
+
+/* The colour `viewer` sees `player` in: its player colour, or with Ally Color Mode in the world (mode 2) the filter's
+ * colour for the viewer itself, an ally or an enemy, as 1.29.2 drew a chat line's name (blue for its own). The
+ * minimap-only mode keeps player colours, as measured; an observer, with no allies or enemies, keeps them too. */
+uint32_t G_ViewedTeamColor(gameClient_t const *viewer, gameClient_t const *player) {
+    uint32_t index = player->ps.color;
+    if (viewer->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] != WC3_MINIMAP_ALLY_COLOR_WORLD ||
+        viewer->ps.stats[PLAYERSTATE_OBSERVER]) return index;
+    cstring_t const key = viewer == player ? "ColorIndexPlayer"
+        : G_GetPlayerAlliance(&viewer->ps, &player->ps, ALLIANCE_PASSIVE) ? "ColorIndexAlly" : "ColorIndexEnemy";
+    return G_TeamColorFilter(key, &index) ? index : player->ps.color;
+}
+
 /* Return whether authored unit data owns the resolved color instead of the player slot. */
 static bool G_UnitTeamColorIsAuthored(edict_t const *unit) {
     UnitUI_t const *ui = unit ? unit->data.UnitUI : NULL;

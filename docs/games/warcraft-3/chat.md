@@ -27,7 +27,24 @@ guest and computers, then with the guest on the Observer team ([observers](obser
 | Ally chat and an observer | an observer never sees `[Allies]` lines; it sees `[All]` lines |
 | The Send to Player popup | lists the other players, never an observer |
 | The dialog with no other human playing (the host against a computer, an observer watching; the [pause](pause-and-modal-ui.md#multiplayer-pause) measurement's game) | Send to Player and its empty popup greyed; Allies, Observers and Everyone enabled, Everyone checked |
-| A single-player game | Enter opens "Message:", the line has no tag |
+| A single-player game | Enter and Shift+Enter open "Message:"; the line reads `[All] name: text` all the same (a cheat's confirmation alone has no tag, [chat cheats](chat-cheats.md)) |
+
+### Ally Color Mode and the name's colour
+
+Method: one retail instance through `tools/oww.py retail --fullscreen --size 800x600 --driver`, the probe map's
+player in green with two footmen, the mode set by `SetAllyColorFilterState` from `-mini` and `-ally` chat triggers
+(Alt+A sent by XTest did not reach the game). Then Single Player, Custom Game, `(2)BootyBay.w3m` against a computer
+for the single-player rows above. Measured on 2026-12-13.
+
+| What | 1.29.2 |
+|---|---|
+| A line arriving with ally colours in the world (mode 2) | the player's own name blue, as its footmen turned: `TeamColorFilter`'s `ColorIndexPlayer` (MiscData: Player 1, Ally 2, Enemy 0) |
+| A line arriving with ally colours on the minimap only (mode 1) | the name in its player colour (green), the footmen green |
+| A line already on screen when the mode changes | keeps its colour |
+| The single-player Message Log (F12) | the game's text (`DisplayTextToPlayer`), never a chat line |
+
+One instance has no other player to chat, so an ally's and an enemy's names (teal and red by the same filter) were
+not seen.
 
 ## Data flow
 
@@ -44,7 +61,8 @@ guest and computers, then with the guest on the Observer team ([observers](obser
 | The history is the player's message log, a line each (the Log puts a blank line between entries); OK closes | `UI_MessageLogText` in `game/hud/hud_log.c` |
 | An observer's dialog takes only Send to Observers; the other buttons and the popup are disabled | `UI_WriteChatDialog` |
 | `chatto` authors the dialog again with `UI_WINDOW_REFRESH`, so a client without it open drops the window | `UI_WriteChatDialog(ent, true)` |
-| The line (tag from `CHAT_RECIPIENT_*`, the name in its player colour) goes to each connected recipient's message area only | `G_ChatLine`, `G_ChatDeliver` |
+| The line (tag from `CHAT_RECIPIENT_*`) goes to each connected recipient's message area only, written for that recipient: the name in the colour it sees the sender in | `G_ChatDeliver` |
+| That colour: the player colour, or with the viewer's Ally Color Mode in the world MiscData's `TeamColorFilter` index for itself, an ally (passive) or an enemy; an observer keeps player colours (not measured) | `G_PlayerColorName` in `g_pause.c`, `G_ViewedTeamColor` in `g_teamcolor.c` |
 | Chat triggers (`TriggerRegisterPlayerChatEvent`) fire for every target | `G_PlayerChat` |
 | The target is saved with the client (`gameClient_t.chat`, save version 193) | `g_save.c` |
 
@@ -59,6 +77,9 @@ format string.
 
 - `wc3_chat_targets.*` in `game/tests/t_chat_targets.c`: who receives each target's line, the prompts each key gets,
   an observer's chat, and an observer making the game multiplayer.
+- `wc3_chat_ally_colors.*` in `game/tests/t_chat_ally_colors.c`: the name as self, ally or enemy in mode 2, the
+  filter's indices from MiscData, mode 1 and a shown line keeping player colours.
+- `wc3_chat_cheats.other_lines_stay_chat`: a single-player chat line is tagged `[All]`.
 - `wc3_save.chat_target_round_trips`: a private target survives a save.
 - `client_input.message_mode_two_has_its_own_prompt_and_command`: Shift+Enter's editor draws its own prompt and sends
   `say_all`.
@@ -77,6 +98,9 @@ format string.
   has no Cancel, only OK, and Escape was not tried); a pick in the popup also checks Send to Player; whether the Chat
   History lists the game's text messages (`DisplayTextToPlayer`) besides chat lines, as the single-player Log does; and
   an observer's own dialog (only Send to Observers enabled here, as its chat reaches only the observers).
-- The name's colour comes from the default palette; a viewer with Ally Color Mode on sees it in that palette in
-  retail.
+- The name's colour is the default palette's RGB, so a player on `r_player_colors` Classic sees Reforged's shade of
+  it (1.29.2 has one palette). The pause lines keep player colours in every mode (not measured).
+- Ally Color Mode recolours chat names and the minimap but not yet the units in the world
+  ([#785](https://github.com/saschb2b/open-work-work/issues/785)).
+- The single-player Message Log lists chat lines too ([#786](https://github.com/saschb2b/open-work-work/issues/786)).
 - Squelch.

@@ -6,7 +6,8 @@
  * say_all) to everyone. The target starts as the player's allies when it has one, a computer ally too, else everyone;
  * chatto picks another, a player for a private line. An observer reaches only the observers, with either key. A line
  * goes only into its recipients' message areas, so no other client is ever sent it, and reads "[target] name: text"
- * with the name in its player's colour (an observer's plain). A single-player game keeps "name: text" and "Message:".
+ * with the name in the colour the viewer sees its player in (an observer's plain). A single-player game's prompt is
+ * "Message:"; its lines read "[All] name: text" all the same.
  */
 
 #include "g_local.h"
@@ -76,25 +77,20 @@ static bool G_ChatReaches(gameClient_t const *sender, chatTo_t to, gameClient_t 
     }
 }
 
-/* "[Allies] name: text", the name as G_PlayerColorName gives it (g_pause.c); single player shows no target tag. */
-static void G_ChatLine(gameClient_t const *sender, chatTo_t to, cstring_t text, char *line, size_t size) {
-    char name[G_COLOR_NAME_LEN];
-    G_PlayerColorName(sender, name, sizeof(name));
-    if (G_IsSinglePlayer())
-        snprintf(line, size, "%s: %s", name, text);
-    else
-        snprintf(line, size, "%s %s: %s", G_ChatString(chat_targets[to].tag), name, text);
-}
-
+/* "[Allies] name: text" to each recipient, the name as G_PlayerColorName gives it to that viewer (g_pause.c): 1.29.2
+ * coloured it by the viewer's Ally Color Mode when the line came, and a shown line kept its colour. A single-player
+ * game's lines are tagged "[All]" too; only its prompt differs. */
 void G_ChatDeliver(edict_t *ent, cstring_t text, bool all) {
     gameClient_t *sender = ent->client;
     chatTo_t const to = G_ChatWatches(sender) ? CHAT_TO_OBSERVERS : all ? CHAT_TO_ALL : G_ChatTarget(sender);
-    char line[400];
-    G_ChatLine(sender, to, text, line, sizeof(line));
+    cstring_t const tag = G_ChatString(chat_targets[to].tag);
+    char name[G_COLOR_NAME_LEN], line[400];
     FOR_LOOP(i, game.max_clients) {
         gameClient_t const *other = game.clients + i;
-        if (other->connected && G_ChatReaches(sender, to, other))
-            UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
+        if (!other->connected || !G_ChatReaches(sender, to, other)) continue;
+        G_PlayerColorName(sender, other, name);
+        snprintf(line, sizeof(line), "%s %s: %s", tag, name, text);
+        UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
     }
 }
 

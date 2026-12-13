@@ -1,0 +1,1 @@
+make check: ok in 29s; log /tmp/claude-1000/s/662987578304/scratchpad/wt767/build/logs/make-check.log
