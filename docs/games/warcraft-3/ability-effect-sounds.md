@@ -1,0 +1,60 @@
+# Ability Effect Sounds
+
+An ability's, buff's or effect object's `Effectsound` and `Effectsoundlooped` ("Effect Sound" and "Effect Sound
+(Looping)", object fields `aefs`/`aefl`) name a row of `UI\SoundInfo\AbilitySounds.slk`. This page says where Open
+Work Work plays them. Art is in [Ability And Item Effects](ability-and-item-effects.md); sounds that a model carries
+as `SND` events are in [MDX event objects](mdx-event-objects.md).
+
+## Lookup
+
+`G_AbilitySoundAlias` (`games/warcraft-3/game/g_sound.c`) resolves a rawcode's field in this order:
+
+1. the rawcode's section (`FindConfigValue`: map object text, then `Units\*AbilityFunc.txt`);
+2. the section of its `AbilityData` `code`, when that differs;
+3. the `AbilityBuffData` row of that rawcode (buffs and effect objects such as `XHbz`), then that row's `code`.
+
+An empty value, `-` or `_` names nothing. `G_AbilityEffectSoundIndex` registers the `AbilitySounds.slk` row (its
+`FileNames`, `DirectoryBase` and `Volume`, out of 127); `G_PlayAbilityEffectSound` plays the one-shot at a point.
+
+To list the 1.29.2 sections that name a sound:
+
+```sh
+for f in Campaign Common Human Item Neutral NightElf Orc Undead; do build/bin/mpqtool -data "$WC3DATA" cat "Units/${f}AbilityFunc.txt"; done | tr -d '\r' | awk '/^\[/{s=$0} tolower($0)~/^effectsound(looped)?=[^-_]/{print s, $0}'
+```
+
+## Where they play
+
+| Field | Of | Plays | Code |
+|---|---|---|---|
+| `Effectsound` | the cast ability | once, when the cast takes effect: after its `EVENT_PLAYER_UNIT_SPELL_EFFECT` triggers, unless they cut the cast | `spell_effect_due` (`skills/s_spell.c`) calls `G_CastEffectSound` (`g_ability_sound.c`) |
+| `Effectsoundlooped` | a buff with lasting art | from the buff's art entity (`s.sound`) while the buff lasts; it stops with the art | `G_SpawnStatusEffectTarget` (`g_effects.c`) |
+| both | effect objects, areas, channels | where each ability's code plays them (Blizzard's waves, Rain of Fire, Earthquake, Death and Decay, Siphon Mana, Locust Swarm, Stampede, Wisp harvest) | the `skills/s_*.c` handlers |
+
+The one-shot plays at the unit target, else the point target, else the caster: where the handlers that played it
+before put it (Disenchant at its point, Chain Lightning at its target). 1.29.2's place and moment are not measured.
+
+**A handler that plays the same one-shot is not a second play.** Twelve skill files play their ability's sound
+themselves, most in `A_EXECUTE`, just after the cast path played it. `G_CastEffectSound` remembers the ability, frame
+and time it played; the next `G_PlayAbilityEffectSound` of that ability in the same frame and time is that sound and
+plays nothing. A second cast of the same ability in the frame clears the memory first, so it plays its own.
+
+**A buff's loop follows its art.** Applying the buff again finds the same art and keeps the loop playing;
+`G_DestroyEffect` clears `s.sound` when expiry, dispel or death removes it. Banish's `BHbn` (`BanishLoop`), Liquid
+Fire's `Bliq`, Cyclone's `Bcyc`, Mana Flare's `Bmfl`, Sleep's `BUsl` and the Fountain auras' `Barm`/`Boar` play
+this way.
+
+## Not played yet
+
+- **Buffs without lasting art:** Aerial Shackles' `Bmlc` (`AerialShacklesLoop`) and Tornado's `BNto` (`TornadoLoop`)
+  have no `TargetArt` to sound from.
+- **Loops on abilities** that no handler plays: Drain (`ANdr`/`ACdr`, `DrainLoop`), creep Sleep (`Asla`/`ACsp`),
+  Renew (`Aren`), Restore (`Arst`), the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
+- **Abilities that are not cast:** item powerups used on pickup (`A_ITEM_USE`, `PowerupSound`, `ReceiveGold`),
+  loading and unloading (`LoadUnload`), Acolyte mining.
+- **A buff's one-shot** (`BNsl`, `SoulPreservation`).
+
+## Tests
+
+`games/warcraft-3/game/tests/t_ability_effect_sound.c` (`wc3_ability_effect_sound.*`): a cast plays its one-shot
+once and its buff's loop sounds until expiry; Disenchant, whose handler plays its own, plays it once; rows that name
+nothing play nothing.

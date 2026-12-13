@@ -137,6 +137,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Human07 Mission Troubleshooting](human07-troubleshooting.md): mission-end, AI assault, removal, spawn, collision, and Birth regressions.
 - [Neutral Shops And Mercenary Camps](neutral-shops.md)
 - [Ability And Item Effects](ability-and-item-effects.md)
+- [Ability Effect Sounds](ability-effect-sounds.md): `Effectsound` at the cast's effect, a buff's `Effectsoundlooped` from its art.
 - [Eight Item Retail Behavior](eight-item-retail-behavior.md): invulnerability potion, item Immolation, Lion Horn aura, chain dispel, runes, and quest item caveats.
 - [Cyclone](cyclone.md): organic-enemy action lock, ROC BuffID fallback, TFT `organic` targs.
 - [Illusions](illusions.md): Mirror Image and Wand of Illusion; damage dealt/taken factors on the illusion's buff, timed life, dispel death.

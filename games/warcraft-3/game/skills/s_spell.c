@@ -1176,9 +1176,9 @@ static bool spell_effect_due(edict_t *caster, uint32_t code, spellTarget_t const
     spell_publish_effect(caster, code, *st);
     G_RunEventsNow();
     alive = caster->inuse && !M_IsDead(caster) && !G_IsDeferredFree(caster);
-    if (!thinker) return alive;
-    held = alive && thinker->inuse && spell_cast_holds(caster) && caster->goalentity == spell_cast_goal(thinker);
-    if (!held && thinker->inuse) spell_cast_drop(thinker);
+    held = alive && (!thinker || (thinker->inuse && spell_cast_holds(caster) && caster->goalentity == spell_cast_goal(thinker)));
+    if (thinker && !held && thinker->inuse) spell_cast_drop(thinker);
+    if (held) G_CastEffectSound(caster, code, st); /* the ability's Effectsound, which only some handlers played */
     return held;
 }
 
