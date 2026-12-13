@@ -30,7 +30,7 @@ That path takes the caster from the selection of the owner's command client (`G_
 ability's target prompt (`menu.on_entity_selected` / `on_location_selected`) on that client. `G_OrderUseItem`
 therefore selects the unit alone on its owner's client, runs the click, answers the prompt with its own unit
 (`S_SpellEntityTarget`) or point, cancels a prompt left armed, and puts back the selection, the focused unit and the
-client's `menu` as they were. The computer player's heroes use their potions and Town Portal scrolls through the same
+client's `menu` as they were. The computer player's heroes use their potions, scrolls, wands and Staff of Teleportation through the same
 function (`G_BotUseItem` in `g_bot.c`, [player AI](player-ai.md)).
 
 ## When it returns false

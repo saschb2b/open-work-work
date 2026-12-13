@@ -2,9 +2,9 @@
 
 /* 1.29.2's AI scripts make a computer player's heroes take and buy items (common.ai: SetHeroesTakeItems(true),
  * SetHeroesBuyItems(not isNewbie), "gold_buffer = 0 // usually for potion money") and contain no call that uses one:
- * drinking the potion and reading the Town Portal scroll is the engine's part. The engine only picked up and bought,
- * so a computer hero died with its potions, walked home through the enemy with a scroll in its pack, and with six
- * items left every tome on the ground. */
+ * drinking the potion is the engine's part. The engine only picked up and bought, so a computer hero died with its
+ * potions and with six items left every tome on the ground. Reading the Town Portal scroll is not: retail's computer
+ * heroes kept it through six measured flights (t_bot_items_combat.c has the other items). */
 
 #include "../g_local.h"
 #include "../skills/s_skills.h"
@@ -211,30 +211,27 @@ TEST(wc3_bot_items, second_potion_waits_for_the_cooldown_group) {
     bi_restore(f);
 }
 
-/* The hero-flee policy sends a badly hurt hero home. With a Town Portal scroll it reads the scroll at its hall
- * and arrives there with the scroll used up, instead of walking. */
-TEST(wc3_bot_items, fleeing_hero_reads_its_town_portal_scroll) {
+/* The hero-flee policy sends a badly hurt hero home. With a Town Portal scroll in its pack it still walks there
+ * and keeps the scroll: 1.29.2's Paladin did at a fifth of its life 1990 from its hall with four Ogres at it. */
+TEST(wc3_bot_items, fleeing_hero_keeps_its_town_portal_scroll) {
     biFix_t f = bi_install();
-    edict_t *hall = bi_hall(-800, BI_BOT), *hero = bi_hero(600, BI_BOT), *foe = bi_unit(BI_FOE, 700, BI_ENEMY);
+    edict_t *hall = bi_hall(-1600, BI_BOT), *hero = bi_hero(600, BI_BOT), *foe = bi_unit(BI_FOE, 700, BI_ENEMY);
     edict_t *scroll = bi_give(hero, &bi_portal);
-    uint32_t frames = 0;
 
     T_NOT_NULL(scroll);
     T_NOT_NULL(foe);
     hero->health.value = BI_LIFE * 0.2f;
-    T_ASSERT(bi_run(3));
-    T_NOT_NULL(G_GetChannel(hero));
-    if (G_GetChannel(hero)) T_EQ(G_GetChannel(hero)->code, MAKEFOURCC('A','I','t','p'));
-    T_ASSERT(!hero->currentmove || hero->currentmove->proc != CAbilityMove);
-    T_FEQ(hero->s.origin2.x, 600.0f, 0.001f);
-    while (frames++ < 100 && hero->s.origin2.x > 0)
-        T_ASSERT(bi_run(1));
-    T_ASSERT(Vector2_distance(&hero->s.origin2, &hall->s.origin2) < 400.0f);
-    T_ASSERT(!bi_carries(hero, scroll));
+    T_ASSERT(bi_run(30));
+    T_ASSERT(!G_GetChannel(hero) || !G_GetChannel(hero)->code);
+    T_NOT_NULL(hero->currentmove);
+    if (hero->currentmove) T_EQ(hero->currentmove->proc, CAbilityMove);
+    T_NOT_NULL(hero->goalentity);
+    if (hero->goalentity) T_ASSERT(Vector2_distance(&hero->goalentity->s.origin2, &hall->s.origin2) < 1.0f);
+    T_ASSERT(bi_carries(hero, scroll));
     bi_restore(f);
 }
 
-/* Without a scroll the hero still walks home, as before. */
+/* Without a scroll the hero walks home the same way. */
 TEST(wc3_bot_items, fleeing_hero_without_a_scroll_walks_home) {
     biFix_t f = bi_install();
     edict_t *hall = bi_hall(-800, BI_BOT), *hero = bi_hero(600, BI_BOT), *foe = bi_unit(BI_FOE, 700, BI_ENEMY);
