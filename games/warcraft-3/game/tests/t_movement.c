@@ -374,13 +374,13 @@ TEST(wc3_movement, runtime_added_call_to_arms_exposes_on_and_off_buttons) {
         if (!strcmp(buttons[i].command, "Amic")) {
             found_on = true;
             T_STREQ(buttons[i].tooltip, "Call to Arms");
-            T_EQ(buttons[i].x, 1);
-            T_EQ(buttons[i].y, 1);
+            T_EQ(buttons[i].x, 1); /* Buttonpos=1,2, as 1.29.2's; Repair holds 1,1 */
+            T_EQ(buttons[i].y, 2);
         } else if (!strcmp(buttons[i].command, "Amic:off")) {
             found_off = true;
             T_STREQ(buttons[i].tooltip, "Back to Work");
-            T_EQ(buttons[i].x, 2);
-            T_EQ(buttons[i].y, 1);
+            T_EQ(buttons[i].x, 2); /* UnButtonpos=2,2 */
+            T_EQ(buttons[i].y, 2);
         }
     }
     T_ASSERT(found_on);

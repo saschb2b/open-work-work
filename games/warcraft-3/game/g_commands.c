@@ -2381,8 +2381,10 @@ CLIENTCOMMAND(Players) {
     }
 }
 
+/* F12 and the Chat button: a single-player game's Message Log, a multiplayer game's Messaging dialog (1.29.2). */
 CLIENTCOMMAND(Log) {
-    UI_ShowLog(clent);
+    if (G_IsSinglePlayer()) UI_ShowLog(clent);
+    else UI_WriteChatDialog(clent, false);
 }
 
 CLIENTCOMMAND(HideGameResult) {
@@ -2603,13 +2605,12 @@ static bool MenuNormalizeSaveName(cstring_t input, string_t out, uint32_t out_si
 CLIENTCOMMAND(MenuSaveNamed) {
     char name[CMDARG_LEN] = { 0 };
 
-    (void)clent;
-    if (!G_IsSinglePlayer() || argc < 2 ||
-        !MenuNormalizeSaveName(argv[1], name, sizeof(name))) {
+    if (argc < 2 || !MenuNormalizeSaveName(argv[1], name, sizeof(name))) {
         fprintf(stderr, "WC3 menu: invalid save name\n");
         return;
     }
-    gi.RequestSession(SESSION_SAVE_NAMED, name);
+    if (!G_IsSinglePlayer()) G_MultiplayerSave(clent, name);
+    else gi.RequestSession(SESSION_SAVE_NAMED, name);
 }
 
 CLIENTCOMMAND(MenuLoadNamed) {
@@ -2638,7 +2639,8 @@ CLIENTCOMMAND(MenuDeleteNamed) {
 
 CLIENTCOMMAND(MenuSaveQuick) {
     cstring_t args[] = { "menu_save_named", "Quick Save" };
-    CMD_MenuSaveNamed(clent, 2, args);
+    /* A multiplayer game saves only through its menu's panel: a quick save there was not measured in 1.29.2. */
+    if (G_IsSinglePlayer()) CMD_MenuSaveNamed(clent, 2, args);
 }
 
 CLIENTCOMMAND(MenuLoadQuick) {

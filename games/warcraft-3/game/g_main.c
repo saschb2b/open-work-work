@@ -2014,6 +2014,7 @@ static void G_RunFrame(void) {
 
     level.framenum++;
     level.time = gi.GetTime();
+    G_RunSaveSplash();
 
     G_PerfBeginFrame();
     G_StartScripts();

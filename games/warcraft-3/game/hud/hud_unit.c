@@ -487,13 +487,8 @@ static void G_AddCommandButton(edict_t *ent,
     if (!buttons || !count || *count >= max_buttons) {
         return;
     }
-    if (G_BuildCommandButton(ent, code, research, level, &buttons[*count])) {
-        if (buttons[*count].x == 255 || buttons[*count].y == 255) {
-            buttons[*count].x = *count % 4;
-            buttons[*count].y = *count / 4;
-        }
-        (*count)++;
-    }
+    /* A button that names no cell keeps 255: G_ResolveCommandButtonCollisions places it after the authored ones. */
+    if (G_BuildCommandButton(ent, code, research, level, &buttons[*count])) (*count)++;
 }
 
 /* The card cell a button's Buttonpos names, as a bit of a COMMAND_CARD_CELLS mask; 0 when it is off the card (unset). */
@@ -502,71 +497,38 @@ uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button) {
         1u << (button->y * COMMAND_CARD_COLUMNS + button->x) : 0;
 }
 
-/* Buttons that share a cell, or name none: the first keeps its cell and each later one moves to the first free cell,
- * row by row, so every command stays reachable. Stock producers reuse a Buttonpos across trained units, and a map's
- * towers keep their base tower's (Wintermaul's Fire Minion builds four on the Watch Tower's cell). taken marks cells
- * already used (the build menu's Cancel). On a full card the rest stay where they are. */
-void G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken) {
-    FOR_LOOP(i, count) {
-        uint32_t const bit = G_CommandButtonCellBit(&buttons[i]);
-        uint32_t cell = 0;
+/* Buttons that share a cell, or name none, laid out as 1.29.2 does on every card (measured 2026-12-13, #723): in
+ * card order the first keeps its cell, each later one takes the first free cell after its own, row by row to the
+ * card's end, then the nearest free cell before it; one with no free cell is not shown (twelve Paladin copies on one
+ * Altar cell show eleven). Stock producers reuse a Buttonpos across trained units, a map's towers keep their base
+ * tower's (Wintermaul's Fire Minion), Legion TD's Race Picker puts ten races at 0,0, the Storm and Earth elementals
+ * reuse one across abilities, and CustomKeys.txt can move any button onto another's cell. taken marks cells already
+ * used (the build menu's Cancel). Buttons that name no cell (data with no Buttonpos, as the test fixtures' commands)
+ * are placed after the rest, from 0,0, so they never take an authored cell. Returns the buttons left, packed at the
+ * front in card order. */
+uint8_t G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken) {
+    int8_t cells[UINT8_MAX + 1];
+    uint8_t kept = 0;
+    FOR_LOOP(pass, 2) FOR_LOOP(i, count) {
+        gameCommandButton_t const *b = &buttons[i];
+        bool const named = G_CommandButtonCellBit(b) != 0;
+        int32_t const from = named ? b->y * COMMAND_CARD_COLUMNS + b->x : 0;
+        int32_t cell = from;
 
-        if (bit && !(taken & bit)) {
-            taken |= bit;
-            continue;
-        }
+        if (named == (pass == 1)) continue;
         while (cell < COMMAND_CARD_CELLS && taken & (1u << cell)) cell++;
-        if (cell == COMMAND_CARD_CELLS) continue;
-        buttons[i].x = (uint8_t)(cell % COMMAND_CARD_COLUMNS), buttons[i].y = (uint8_t)(cell / COMMAND_CARD_COLUMNS);
-        taken |= 1u << cell;
+        if (cell == COMMAND_CARD_CELLS) cell = from - 1;
+        while (cell >= 0 && cell < from && taken & (1u << cell)) cell--;
+        cells[i] = (int8_t)cell;
+        if (cell >= 0) taken |= 1u << cell;
     }
-}
-
-/* Trains and Upgrade lists both reuse one Buttonpos across their units. Legion TD's Race Picker has only an Upgrade
- * list, ten races at 0,0, and 1.29.2 shows all ten in the free cells; only Trains lists were spread before. */
-static void G_ResolveProducerCommandButtonCollisions(edict_t *ent, gameCommandButton_t *buttons, uint8_t count) {
-    UnitProfile_t const *profile = ent ? ent->data.UnitProfile : NULL;
-    if (profile && (profile->trains || profile->upgrade)) G_ResolveCommandButtonCollisions(buttons, count, 0);
-}
-
-/* Neutral-elemental ability data reuses button positions across abilities
- * that are simultaneously present (Storm: Adsm/ANwk; Earth: ACpv/ANta). Keep
- * each command reachable by moving only the later duplicate to a free cell,
- * preferring the same bottom-row ability area. */
-static void G_ResolveBrewmasterButtonCollisions(edict_t *ent,
-                                                gameCommandButton_t *buttons,
-                                                uint8_t count) {
-    if (!ent || (ent->class_id != MAKEFOURCC('n','p','n','2') &&
-                 ent->class_id != MAKEFOURCC('n','p','n','3'))) return;
-
     FOR_LOOP(i, count) {
-        bool collision = false;
-        FOR_LOOP(j, i) {
-            if (buttons[i].x == buttons[j].x && buttons[i].y == buttons[j].y) {
-                collision = true;
-                break;
-            }
-        }
-        if (!collision) continue;
-
-        bool placed = false;
-        for (int y = 2; y >= 0 && !placed; y--) {
-            FOR_LOOP(x, 4) {
-                bool occupied = false;
-                FOR_LOOP(j, count) {
-                    if (i != j && buttons[j].x == x && buttons[j].y == y) {
-                        occupied = true;
-                        break;
-                    }
-                }
-                if (occupied) continue;
-                buttons[i].x = (uint8_t)x;
-                buttons[i].y = (uint8_t)y;
-                placed = true;
-                break;
-            }
-        }
+        int32_t const cell = cells[i];
+        if (cell < 0) continue;
+        buttons[kept] = buttons[i], buttons[kept].x = (uint8_t)(cell % COMMAND_CARD_COLUMNS);
+        buttons[kept++].y = (uint8_t)(cell / COMMAND_CARD_COLUMNS);
     }
+    return kept;
 }
 
 static bool G_IsImplementedAbility(cstring_t code) {
@@ -937,12 +899,7 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
     }
     if (!(ability->flags & AB_SEPARATE_OFF) || *count >= max_buttons) return;
     if (G_BuildCommandButtonState(ent, code, false, 0, 1, &buttons[*count])) {
-        size_t used;
-        if (buttons[*count].x == 255 || buttons[*count].y == 255) {
-            buttons[*count].x = *count % 4;
-            buttons[*count].y = *count / 4;
-        }
-        used = strlen(buttons[*count].command);
+        size_t used = strlen(buttons[*count].command);
         snprintf(buttons[*count].command + used, sizeof(buttons[*count].command) - used, ":off");
         if (!researched) buttons[*count].disabled = 1;
         (*count)++;
@@ -1036,7 +993,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
     if (G_BuildingIsUnsummoning(ent)) {
         if (G_UnitHasRally(ent))
             G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdRally, false, 0);
-        return count;
+        return G_ResolveCommandButtonCollisions(buttons, count, 0);
     }
 
     /* In-place structure upgrades expose only Cancel while the existing edict
@@ -1044,14 +1001,14 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
      * lock without treating the building as newly constructed. */
     if (G_BuildingUpgradeActive(ent)) {
         G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdCancelBuild, false, 0);
-        return count;
+        return G_ResolveCommandButtonCollisions(buttons, count, 0);
     }
 
     /* Construction has its own command-card state.  Returning no buttons for
      * every birth move made spawned Human buildings impossible to cancel. */
     if (G_GetConstruction(ent)) {
         G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdCancelBuild, false, 0);
-        return count;
+        return G_ResolveCommandButtonCollisions(buttons, count, 0);
     }
     /* Map-start buildings play their Birth move even though they are already
      * complete and usable. Only suppress the ordinary unit command card for
@@ -1280,8 +1237,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
         G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdCancel, false, 0);
     }
 
-    G_ResolveProducerCommandButtonCollisions(ent, buttons, count);
-    G_ResolveBrewmasterButtonCollisions(ent, buttons, count);
+    count = G_ResolveCommandButtonCollisions(buttons, count, 0);
     if (S_ManaFlareActive(ent)) {
         FOR_LOOP(i, count) {
             /* Keep only the active Mana Flare toggle usable until Bmfl ends. */

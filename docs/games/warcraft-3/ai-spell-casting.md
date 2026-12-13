@@ -127,9 +127,11 @@ Where the cast goes:
   `S_ShockwaveExecute` sends the wave its full `DataC` distance along that direction, wherever the cast point lies,
   as retail's wave does.
 
-`BZ_COMPAT_GUESS`: how many units retail wants in an area is not known. The rule (`ai_area_worth`): the area holds
-`AI_CAST_AREA_UNITS` (2) units that count, or one hero. A creep's War Stomp on a lone hero is what is seen in play;
-one footman is not worth a Thunder Clap. For a line the count is taken in the corridor of length `Rng`.
+How many units retail wants in an area differs per spell, and no data or script states it (`ai_area_worth`): the
+area holds the class's `units` that count, or one hero. War Stomp (`CAbilityStomp`, `CAbilityWarStompCampaign`) wants
+`AI_CAST_STOMP_UNITS` (3), measured (#674); Flame Strike `AI_CAST_AREA_UNITS` (2), measured. `BZ_COMPAT_GUESS`: the
+classes not measured take `AI_CAST_AREA_UNITS`, and the lone hero, which is what a creep's War Stomp on a lone hero
+shows in play; one footman is not worth a Thunder Clap. For a line the count is taken in the corridor of length `Rng`.
 
 Five spells burn the caster's side too and are marked `own` in `ai_area_classes`: Flame Strike (`CAbilityFlameStrike`,
 `CAbilityFlameStrikeNeutral`), Blizzard, Rain of Fire, Death and Decay and Volcano. For them `ai_area_worth` also
@@ -201,7 +203,7 @@ paused Footman of the caster's side stood 300 from the fight with its life set, 
 
 | Guess | Engine | Retail | Issue |
 | --- | --- | --- | --- |
-| `AI_CAST_AREA_UNITS`, War Stomp (`AOws`) | 2 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | #674 |
+| `AI_CAST_STOMP_UNITS`, War Stomp (`AOws`) | 3 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | matches (#674) |
 | `AI_CAST_AREA_UNITS`, Flame Strike (`AHfs`) | 2 units | none on 1 Footman; on 2 at once (1.7 s in) | matches |
 | `AI_CAST_HEAL_MISSING`, Holy Light (`AHhb`, heals 600) | a quarter of its life lost | none on a Footman stepped from 94% to 29% (298 missing at most), nor on a 2000-life Footman at 80% (400 missing); at once on one at 60% (800 missing): the friend misses the whole heal | #675 |
 | `AI_CAST_HEAL_MISSING`, Healing Wave (`AOhw`) | a quarter lost | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | #676 |
@@ -370,8 +372,8 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 `games/warcraft-3/game/tests/t_ai_cast_area.c` does the same for the area class
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_area.*'`):
 
-- a Neutral Hostile Centaur Khan with two enemy land units inside its War Stomp stuns both, pays the row's cost and
-  stays in `CREEP_GUARD_COMBAT` with its attack;
+- a Neutral Hostile Centaur Khan with three enemy land units inside its War Stomp stuns all three, pays the row's cost
+  and stays in `CREEP_GUARD_COMBAT` with its attack;
 - a computer's Tauren Chieftain sends Shockwave through the hero he fights: the unit 310 behind the hero on the same
   line takes the row's damage, the unit beside the line none;
 - with only flyers in the fight neither War Stomp nor Shockwave is cast;
@@ -380,6 +382,9 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 - Silence lands on the attack target and its neighbour inside `Area`, and is not cast again while they are silenced,
   with its cooldown over;
 - a creep's channelled Blizzard is cast and held instead of its attack.
+
+`games/warcraft-3/game/tests/t_ai_cast_area_count.c` (`'wc3_ai_cast_area_count.*'`): a creep Tauren Chieftain does
+not stomp two Footmen and stomps three; a creep Blood Mage casts Flame Strike on two.
 
 `games/warcraft-3/game/tests/t_ai_cast_support.c` does the same for the supporting class
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_support.*'`):
