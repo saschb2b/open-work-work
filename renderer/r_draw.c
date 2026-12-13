@@ -421,22 +421,30 @@ static bool R_MinimapPointForWorld(vec3_t const *world, rect_t const *screen, ve
     return true;
 }
 
-static bool R_TraceViewportCornerToMinimap(float x, float y, rect_t const *screen, vec2_t *out, vec3_t *world_out) {
-    vec3_t world;
-    line3_t line;
-    plane3_t ground = {
-        .normal = { 0.0f, 0.0f, 1.0f },
-        .distance = 0.0f,
-    };
-
-    line = R_LineForScreenPoint(&tr.viewDef, x, y);
-    if (!Line3_intersect_plane3(&line, &ground, &world)) {
-        return false;
+bool R_MinimapCameraBounds(rect_t const *screen, line3_t const rays[4], rect_t *box) {
+    vec2_t points[4];
+    vec3_t const target = tr.viewDef.target;
+    plane3_t const ground = { .normal = { 0, 0, 1 }, .distance = -target.z };
+    /* Measure each corner's travel from its own ray origin. A corner clipped
+     * before reaching the target plane contributes the vector back to the eye. */
+    FOR_LOOP(i, 4) {
+        vec3_t hit, delta;
+        if (rays[i].b.z > target.z)
+            delta = Vector3_sub(&tr.viewDef.camerastate[0].eye, &rays[i].b);
+        else {
+            if (!Line3_intersect_plane3(&rays[i], &ground, &hit)) return false;
+            delta = Vector3_sub(&hit, &rays[i].a);
+        }
+        points[i] = (vec2_t){ delta.x, delta.y };
     }
-    if (world_out) {
-        *world_out = world;
-    }
-    return R_MinimapPointForWorld(&world, screen, out);
+    /* Centre the upright outline before clipping it against the playable area. */
+    rect_t const span = Rect_bounds(points, 4);
+    vec3_t const low = { target.x - span.w * 0.5f, target.y - span.h * 0.5f, 0 };
+    vec3_t const high = { target.x + span.w * 0.5f, target.y + span.h * 0.5f, 0 };
+    if (!R_MinimapPointForWorld(&low, screen, &points[0]) ||
+        !R_MinimapPointForWorld(&high, screen, &points[1])) return false;
+    *box = Rect_bounds(points, 2);
+    return true;
 }
 
 static void R_DrawUILineStrip(vertex_t const *vertices, uint32_t count) {
@@ -483,15 +491,13 @@ void R_DrawMinimapCameraRect(rect_t const *screen) {
         return;
     }
 
-    if (!R_TraceViewportCornerToMinimap(left, top, screen, &corners[0], NULL) ||
-        !R_TraceViewportCornerToMinimap(right, top, screen, &corners[1], NULL) ||
-        !R_TraceViewportCornerToMinimap(right, bottom, screen, &corners[2], NULL) ||
-        !R_TraceViewportCornerToMinimap(left, bottom, screen, &corners[3], NULL)) {
-        return;
-    }
-    /* Retail 1.29.2 outlines the view with an upright rectangle as wide as the far edge, not the perspective
-     * trapezoid of the four ground points this drew before; corners were already clamped to the map. */
-    box = Rect_bounds(corners, 4);
+    line3_t const rays[4] = {
+        R_LineForScreenPoint(&tr.viewDef, left, top),
+        R_LineForScreenPoint(&tr.viewDef, right, top),
+        R_LineForScreenPoint(&tr.viewDef, right, bottom),
+        R_LineForScreenPoint(&tr.viewDef, left, bottom),
+    };
+    if (!R_MinimapCameraBounds(screen, rays, &box)) return;
     corners[0] = (vec2_t){ box.x, box.y }; corners[1] = (vec2_t){ box.x + box.w, box.y };
     corners[2] = (vec2_t){ box.x + box.w, box.y + box.h }; corners[3] = (vec2_t){ box.x, box.y + box.h };
     FOR_LOOP(i, 5) {
