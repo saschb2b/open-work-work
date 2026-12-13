@@ -359,7 +359,8 @@ static uiBackdrop_t MessageBackdrop(void) {
     );
 }
 
-/* The client edits text locally; the game owns its position, prompt and art. */
+/* The client edits text locally; the game owns its position, prompts and art. Each of the client's two line editors
+ * has its prompt (frame value 0 for Enter's messagemode, 1 for Shift+Enter's messagemode2), named by g_chat.c. */
 void UI_WriteMessageInputLayout(edict_t *ent) {
     frameDef_t const *style = hud.leaderboard.LeaderboardBackdrop, *font = hud.leaderboard.LeaderboardTitle;
     uiFrame_t root = { .flags.type = FT_SIMPLEFRAME };
@@ -367,8 +368,10 @@ void UI_WriteMessageInputLayout(edict_t *ent) {
     uiFrame_t panel = { .flags.type = FT_BACKDROP }, frame = { .flags.type = FT_STRING };
     uiBackdrop_t backdrop = MessageBackdrop();
     uiLabel_t label = { .textalignx = FONT_JUSTIFYLEFT, .textaligny = FONT_JUSTIFYMIDDLE };
+    char prompts[2][128];
     uint32_t number;
     if (!ent || !ent->client || !ent->client->connected) return;
+    G_ChatPrompts(ent->client, prompts[0], prompts[1], sizeof(prompts[0]));
     UI_WriteStart(LAYER_CLIENT_MESSAGE);
     number = ui_next_frame_number;
     UI_SetFrameRect(&root, 0, 0, UI_BASE_WIDTH, UI_BASE_HEIGHT);
@@ -379,13 +382,16 @@ void UI_WriteMessageInputLayout(edict_t *ent) {
     panel.points.x[FPP_MIN].relativeTo = panel.points.y[FPP_MIN].relativeTo = UI_PARENT;
     UI_WriteProxyFrame(&panel, &backdrop, sizeof(backdrop));
     frame.stat = UI_STAT_CLIENT_MESSAGE_TEXT;
-    frame.text = "Message: ";
     frame.color = COLOR32_WHITE;
     label.font = font ? UI_LiveFont(font->Font.Index) : 0;
     if (!label.font) label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
-    UI_SetFrameRect(&frame, 0.19f, 0.294f, 0.42f, 0.028f);
-    frame.points.x[FPP_MIN].relativeTo = frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
-    UI_WriteProxyFrame(&frame, &label, sizeof(label));
+    FOR_LOOP(editor, 2) {
+        uiFrame_t prompt = frame;
+        prompt.text = prompts[editor], prompt.value = (float)editor;
+        UI_SetFrameRect(&prompt, 0.19f, 0.294f, 0.42f, 0.028f);
+        prompt.points.x[FPP_MIN].relativeTo = prompt.points.y[FPP_MIN].relativeTo = UI_PARENT;
+        UI_WriteProxyFrame(&prompt, &label, sizeof(label));
+    }
     UI_WriteEnd(ent);
 }
 

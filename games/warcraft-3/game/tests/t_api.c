@@ -1933,10 +1933,10 @@ TEST(wc3_api, player_chat_fires_matching_triggers) {
     jass_runevents(level.vm);
     ent = G_GetPlayerEntityByNumber(0);
     T_ASSERT(ent != NULL);
-    G_PlayerChat(ent, "-arx");
+    G_PlayerChat(ent, "-arx", false);
     jass_runevents(level.vm);
     T_EQ(human->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 0);
-    G_PlayerChat(ent, "-AR");
+    G_PlayerChat(ent, "-AR", false);
     jass_runevents(level.vm);
     T_ASSERT(!jass_rterror_pending(level.vm));
     T_EQ(human->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 3);
@@ -1945,10 +1945,11 @@ TEST(wc3_api, player_chat_fires_matching_triggers) {
     jass_runevents(level.vm);
     T_EQ(human->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 5);
     human->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 0;
-    G_PlayerChat(ent, "prefix -LV");
+    G_PlayerChat(ent, "prefix -LV", false);
     jass_runevents(level.vm);
     T_EQ(human->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
-    G_PlayerChat(ent, "prefix -LvL max");
+    /* A line to everyone (Shift+Enter) fires the chat event too. */
+    G_PlayerChat(ent, "prefix -LvL max", true);
     jass_runevents(level.vm);
     T_EQ(human->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 5);
 }
@@ -1988,7 +1989,7 @@ TEST(wc3_api, large_event_table_dispatch_and_reuse) {
     player = G_GetPlayerEntityByNumber(0);
     T_NOT_NULL(player);
     if (!player) return;
-    G_PlayerChat(player, "hi");
+    G_PlayerChat(player, "hi", false);
     jass_runevents(level.vm);
     T_ASSERT(!jass_rterror_pending(level.vm));
     T_EQ(game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 123);

@@ -1789,9 +1789,11 @@ bool G_IsSinglePlayer(void) {
     uint32_t humans = 0;
 
     if (!level.mapinfo) return true;
+    /* A lobby's observer is a human too, though its slot plays nothing: 1.29.2's host beside one chatted "To Allies:"
+     * and had the chat dialog, a multiplayer game's (issue #571). */
     FOR_LOOP(i, MAX_PLAYERS) {
         mapPlayer_t const *player = level.mapinfo->players + i;
-        if (player->used && player->playerType == kPlayerTypeHuman) humans++;
+        if ((player->used && player->playerType == kPlayerTypeHuman) || player->lobbyObserver) humans++;
     }
     return humans <= 1;
 }

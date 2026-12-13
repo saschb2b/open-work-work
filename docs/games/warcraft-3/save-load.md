@@ -69,6 +69,9 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 191 (browser 51) adds `gameClient_t.chat`: the target a player's Enter chats to, allies, everyone, the
+observers or one player, kept raw in the saved client ([chat targets](chat.md)).
+
 Version 190 (browser 50) adds `channel_t.target`, `point` and `has_point`: a channeling caster keeps its target, which
 the `SPELL_ENDCAST` of a cut channel names ([spell cast phases](spell-cast-phases.md#trigger-events)).
 
