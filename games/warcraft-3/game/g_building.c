@@ -1674,13 +1674,18 @@ bool G_StartBuildingUpgrade(edict_t *building, uint32_t unit_id) {
     return true;
 }
 
+/* A number from the [Misc] table (MiscGame.txt, then a map's war3mapMisc.txt over it). */
+static double G_MiscRate(cstring_t key, double stock) {
+    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", key);
+    /* BZ_HARDCODED_DATA_FALLBACK: the stock value, only when the active data set leaves the key out. */
+    return value && *value ? atof(value) : stock;
+}
+
 /* What a cancel gives back of one charged resource: the Misc refund rate named by key of it (MiscGame.txt's
  * "// refund rates" block; a map's war3mapMisc.txt overrides each key), rounded down per resource. Construction,
  * training, research, revival and structure upgrades all refund through here so they round alike. */
 int32_t G_CancelRefund(cstring_t key, double stock, int32_t paid) {
-    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", key);
-    /* BZ_HARDCODED_DATA_FALLBACK: the stock rate, only when the active data set leaves the key out. */
-    double rate = value && *value ? atof(value) : stock;
+    double rate = G_MiscRate(key, stock);
     return paid > 0 && rate > 0.0 ? (int32_t)((double)paid * rate + WC3_REFUND_EPSILON) : 0;
 }
 
@@ -2494,7 +2499,24 @@ void G_StopConstruction(edict_t *building) {
     building->s.flags &= ~(EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED);
 }
 
-static int32_t G_ConstructionCancelRefund(int32_t paid) { return G_CancelRefund("ConstructionRefundRate", WC3_CONSTRUCTION_REFUND_RATE, paid); }
+/* ConstructionDamageRefundPenalty (1.29.2: 1) takes the share of the site's full life that damage took while it was
+ * built off the refund: paid * ConstructionRefundRate * (1 - damage / max life), the share in single precision and the
+ * product rounded down once, as tools/parity/probes/construct-refund.j measured: a Barracks (160 gold, 60 lumber,
+ * 1500 life) hit for 300 gives back 95 and 35, not the exact 96 and 36. A damaged site used to refund as an undamaged
+ * one. */
+static int32_t G_ConstructionCancelRefund(edict_t const *building, construction_t const *site, int32_t paid) {
+    float const share = building->health.max_value > 0.0f ? site->damage / building->health.max_value : 0.0f;
+    if (share <= 0.0f || G_MiscRate("ConstructionDamageRefundPenalty", 1.0) == 0.0)
+        return G_CancelRefund("ConstructionRefundRate", WC3_CONSTRUCTION_REFUND_RATE, paid);
+    return paid > 0 ? (int32_t)MAX(0.0, paid * G_MiscRate("ConstructionRefundRate", WC3_CONSTRUCTION_REFUND_RATE) * (1.0 - share)) : 0;
+}
+
+/* The hit points a building under construction loses to damage count against its cancel refund, healed or not; a
+ * script setting its life lower (SetWidgetLife) takes nothing (1.29.2, the probe above). */
+void G_ConstructionDamaged(edict_t *building, int damage) {
+    construction_t *site = G_GetConstruction(building);
+    if (site && damage > 0) site->damage += (float)damage;
+}
 
 /* A player cancellation is distinct from destruction: publish the Warcraft
  * construct-cancel events and refund only the recorded base construction
@@ -2515,10 +2537,9 @@ bool G_CancelStructureConstruction(edict_t *building) {
 #endif
 
     /* A fixed 75% before, so a map's ConstructionRefundRate (Units\MiscGame.txt: "for cancelled construction")
-     * changed nothing. TODO: ConstructionDamageRefundPenalty=1 is a bool whose label and comment give no formula,
-     * so a damaged site still refunds as an undamaged one (docs/games/warcraft-3/building-construction.md). */
-    gold = site->paid ? G_ConstructionCancelRefund(site->gold) : 0;
-    lumber = site->paid ? G_ConstructionCancelRefund(site->lumber) : 0;
+     * changed nothing. */
+    gold = site->paid ? G_ConstructionCancelRefund(building, site, site->gold) : 0;
+    lumber = site->paid ? G_ConstructionCancelRefund(building, site, site->lumber) : 0;
     payer = G_GetPlayerClientByNumber(site->payer);
 
     G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL);

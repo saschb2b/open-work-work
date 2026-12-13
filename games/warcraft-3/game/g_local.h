@@ -2042,6 +2042,7 @@ typedef struct {
     bool paid;
     uint32_t payer;
     int32_t gold, lumber;
+    float damage; /* hit points damage took while building, never given back; ConstructionDamageRefundPenalty */
 } construction_t;
 
 /* Producer-owned queued research progress and authored upgrade identity. */
@@ -4221,6 +4222,7 @@ void G_SetConstructionProgress(edict_t *building, float fraction);
 void G_UpdateConstructionAnimation(edict_t *building);
 void G_StopConstruction(edict_t *building);
 bool G_CancelStructureConstruction(edict_t *building);
+void G_ConstructionDamaged(edict_t *building, int damage);
 void G_CompleteConstruction(edict_t *building);
 bool G_UnitHasHumanRepair(edict_t *ent);
 bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred);

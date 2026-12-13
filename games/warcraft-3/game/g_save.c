@@ -225,7 +225,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 52: a Monster Lure buff's next_tick is its next pull, never parked (native 192). */
 /* Browser version 53: gameClient_t.chat, the target Enter chats to (native 193). */
 /* Browser version 54: the boards' and timer dialogs' serial and level.board_serial (native 194). */
-static uint32_t const save_version = 54;
+/* Browser version 55: construction_t.damage, what a site's cancel refund loses (native 195). */
+static uint32_t const save_version = 55;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -309,7 +310,9 @@ static uint32_t const save_version = 54;
  * the observers or one player (#571). */
 /* Version 194 adds gmultiboard_s and gtimerdialog_s serial and level.board_serial: 1.29.2 draws the later created of
  * a multiboard and a timer dialog on top. */
-static uint32_t const save_version = 194;
+/* Version 195 adds construction_t.damage: the hit points a building under construction lost to damage, which its
+ * cancel refund loses (#602). */
+static uint32_t const save_version = 195;
 
 #endif
 
