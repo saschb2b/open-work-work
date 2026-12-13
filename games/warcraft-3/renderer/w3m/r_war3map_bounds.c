@@ -38,6 +38,7 @@ rect_t R_MinimapWorld(void) {
     int32_t const *m = w3_map_info.margins;
     vec2_t const at = R_WorldOrigin(), size = R_WorldSize();
     if (!tr.world) return (rect_t){ 0 };
+    if (tr.viewDef.minimapWorld.w > 0 && tr.viewDef.minimapWorld.h > 0) return tr.viewDef.minimapWorld;
     return MAKE(rect_t, at.x + m[0] * TILE_SIZE, at.y + m[2] * TILE_SIZE, size.x - (m[0] + m[1]) * TILE_SIZE,
                 size.y - (m[2] + m[3]) * TILE_SIZE);
 }
@@ -45,7 +46,9 @@ rect_t R_MinimapWorld(void) {
 /* The playable part of the fog grid, which spans the whole terrain. The minimap fog shader flips v, so uv's top is
  * the north edge: the top margin. */
 rect_t R_W3MinimapFogUV(void) {
-    int32_t const *m = w3_map_info.margins;
-    float const cols = tr.world ? tr.world->width - 1.0f : 1.0f, rows = tr.world ? tr.world->height - 1.0f : 1.0f;
-    return MAKE(rect_t, m[0] / cols, m[3] / rows, (cols - m[0] - m[1]) / cols, (rows - m[2] - m[3]) / rows);
+    rect_t const area = R_MinimapWorld();
+    vec2_t const at = R_WorldOrigin(), size = R_WorldSize();
+    if (size.x <= 0 || size.y <= 0) return MAKE(rect_t, 0, 0, 1, 1);
+    return MAKE(rect_t, (area.x - at.x) / size.x, 1 - (area.y + area.h - at.y) / size.y,
+                area.w / size.x, area.h / size.y);
 }

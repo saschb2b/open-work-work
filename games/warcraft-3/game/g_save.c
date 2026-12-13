@@ -3245,6 +3245,7 @@ bool ReadGame(cstring_t filename) {
      * restored authoritative scene fog before client-side presentation resumes. */
     G_EnvironmentFogPublish();
     G_WaterBaseColorPublish();
+    G_PublishMinimapBounds();
     G_GameSpeedPublish();
     /* Client-side decoders are presentation state, not part of the save file.
      * Re-emit the restored semantic music state for clients that remained

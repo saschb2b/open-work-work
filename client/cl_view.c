@@ -119,6 +119,15 @@ static void V_UpdateEnvironmentLighting(viewDef_t *view, bool world) {
     view->entityLight = (environLight_t){0};
     V_UpdateSceneFog(view, world);
     V_UpdateSceneWaterColor(view, world);
+    view->minimapWorld = (rect_t){0};
+    if (world && *cl.configstrings[CS_MINIMAP_WORLD] && strcmp(cl.configstrings[CS_MINIMAP_WORLD], "default")) {
+        rect_t area;
+        if (sscanf(cl.configstrings[CS_MINIMAP_WORLD], "%f %f %f %f", &area.x, &area.y, &area.w, &area.h) == 4 &&
+            isfinite(area.x) && isfinite(area.y) && isfinite(area.w) && isfinite(area.h) && area.w > 0 && area.h > 0)
+            view->minimapWorld = area;
+        else
+            fprintf(stderr, "Invalid minimap world rectangle: %s\n", cl.configstrings[CS_MINIMAP_WORLD]);
+    }
     if (!world) {
         view->terrainLightModel = NULL;
         view->entityLightModel = NULL;

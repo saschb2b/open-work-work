@@ -219,6 +219,7 @@ typedef struct {
     vec3_t fogColor;
     /* Generic runtime tint consumed by renderers that draw water surfaces. */
     vec4_t waterBaseColor;
+    rect_t minimapWorld; /* world units, zero for the map's own projection */
     viewBlend_t blend;  /* optional overlay over the world, below 2D UI (tr_view_blend.h) */
 } viewDef_t;
 
