@@ -60,6 +60,31 @@ holds it.
 
 `SetUnitOwner(unit, player, changeColor)` always transfers gameplay ownership. When `changeColor` is true, the unit is recolored to the new owner's configured player color. When false, its current visible color is preserved independently of the new owner.
 
+## Ally Color Mode in the world
+
+Ally Color Mode's third state (Alt+A, the minimap button, `SetAllyColorFilterState(2)`) draws units and buildings in
+MiscData's `[TeamColorFilter]` colours for the player who chose it; the other players see their own choice. Measured
+2026-12-13 in 1.29.2 ([#785](https://github.com/saschb2b/open-work-work/issues/785)) on a probe map: Player 1 (red) with paused footmen of players 1, 6, 7, 8, 9,
+Neutral Hostile and Neutral Passive and two Barracks, fog off, the state set by script; shots before and after it.
+
+| Owner, as the viewer sees it | 1.29.2 in the world mode |
+|---|---|
+| The viewer itself, units and buildings | blue, `ColorIndexPlayer` 1 |
+| The viewer's unit after `SetUnitColor(u, PLAYER_COLOR_PURPLE)` | blue as well |
+| A player the viewer is passive toward, whether or not it is passive back | teal, `ColorIndexAlly` 2 |
+| A player passive toward the viewer only, an enemy, its buildings | red, `ColorIndexEnemy` 0 |
+| Neutral Hostile (`PLAYER_NEUTRAL_AGGRESSIVE`) | maroon (150, 0, 0 in the shot), `ColorIndexCreep` 12 |
+| Neutral Passive | its own colour |
+| The minimap-only mode (1) | every unit in its player colour |
+
+`G_CustomizeEntity` (`g_main.c`) rewrites a unit's colour in each viewer's snapshot with `G_ViewedTeamColor`
+(`g_teamcolor.c`), the rule chat names also use ([chat](chat.md#ally-color-mode-and-the-names-colour)); the unit
+keeps its own colour on the server. Not measured, so kept in the unit's colour: Neutral Victim and Extra, effects
+that take a unit's colour (summon and death art, `G_InheritUnitTeamColor`), the portrait, the selection circle and
+the health bar. Test: `games/warcraft-3/game/tests/t_ally_color_world.c`. The probe sets the state at 20 s from a
+0.02 s periodic timer; ours fires such a timer once per 100 ms frame
+([#811](https://github.com/saschb2b/open-work-work/issues/811)), so our shots set it at once.
+
 ## Lobby behavior
 
 The game-setup lobby transports team and color independently. Maps with Fixed Player Settings disable both team and color controls; their slot colors cannot be cycled by the host.
