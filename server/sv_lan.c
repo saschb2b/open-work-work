@@ -13,6 +13,17 @@ static uint32_t SV_LanPlayerCount(void) {
     return count;
 }
 
+/* The lobby's Open rows for the LAN reply's "open" key (issue #730): rows it shows that no player, no computer and no
+ * Closed holds. The browser's game module counts the taken slots from them; a running game has no lobby. */
+static uint32_t SV_LanOpenRows(void) {
+    uint32_t open = 0;
+    FOR_LOOP(i, svs.lobby.active ? svs.lobby.slot_count : 0) {
+        lobbySlot_t const *slot = &svs.lobby.slots[i];
+        open += slot->visible && !slot->occupied && slot->type == LOBBY_SLOT_OPEN;
+    }
+    return open;
+}
+
 /* The host player's name for the LAN reply's "host" key (issue #730): the loopback client, which a listen server
  * connects before any guest (sv_init.c); a dedicated server has none and names no one. */
 static cstring_t SV_LanHostName(void) {
@@ -96,11 +107,11 @@ void SV_LanInfoText(char *out, size_t size) {
      * (hosty)"); "hostname" stays the game's own name, the map's, which the browser shows as the map pane's title.
      * "options" is the host's game options word as the lobby carries it (svc_lobby_setup); the server forwards it
      * unread, and the browser's game module tags the row from it (1.29.2's "(observers)"). A browser that knows no
-     * such key skips it, as it skips any. */
+     * such key skips it, as it skips any. "open" counts the lobby's Open rows (SV_LanOpenRows). */
     snprintf(out, size, "info\n\\hostname\\%s\\mapname\\%s\\players\\%u\\maxplayers\\%u\\speed\\%s\\slots\\%s"
-             "\\options\\%u\\host\\%s%s", hostname[0] ? hostname : "OpenWarcraft3", mapname,
+             "\\options\\%u\\host\\%s\\open\\%u%s", hostname[0] ? hostname : "OpenWarcraft3", mapname,
              (unsigned)SV_LanPlayerCount(), (unsigned)(ge ? ge->max_clients : MAX_CLIENTS), speed, slots,
-             (unsigned)(svs.lobby.active ? svs.lobby.options : 0), host, rejoin);
+             (unsigned)(svs.lobby.active ? svs.lobby.options : 0), host, (unsigned)SV_LanOpenRows(), rejoin);
 }
 
 void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {

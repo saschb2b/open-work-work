@@ -43,9 +43,22 @@ the host. A host from before the key, or a dedicated server, names no one, and i
 lobby a guest takes the host from the row of client 0 (`GameSetup_ShowGameName` in `game_setup.c`). Tests:
 `server_lan_host.*`, `client_session.lan_reply_names_its_host_player`, `menu_lan_game_name.*`.
 
-Not matched yet: retail adds the players count in gold, "(1/2)" on Booty Bay and "(1/4)" on a four-player map with
-the host alone, "(13/24)" under Full Observers or Referees. What counts (a computer, a closed slot) needs a
-two-instance measurement ([#730](https://github.com/saschb2b/open-work-work/issues/730)).
+After the name, in gold, the taken slots, as 1.29.2 writes them (measured 2026-12-13 with `tools/oww.py retail --lan`,
+[#730](https://github.com/saschb2b/open-work-work/issues/730)):
+
+| Lobby, the host alone unless said | 1.29.2's row |
+|---|---|
+| Booty Bay | `Local Game (ahost) (1/2)` |
+| Booty Bay, the other row Computer (Easy) | `(2/2)` |
+| Booty Bay, the other row Closed | `(2/2)` |
+| A four-player map | `(1/4)` |
+| Full Observers or Referees (twelve rows) | `(13/24) (observers)` / `(13/24) (referees)` |
+
+So every row but an Open one counts, out of the lobby's rows; under Full Observers or Referees out of 24, with the
+slots beyond the twelve rows counted as taken (13 = 24 - 11 Open rows; it fits the one value measured). The reply's
+`open` key counts the Open rows (`SV_LanOpenRows`), the client keeps it in `menuLanGame_t.open` and the browser
+writes the count (`LAN_CountText`); a running game listed for a rejoin shows none. Tests: `server_lan_count.*`,
+`menu_lan_count.*`.
 
 ## Data flow
 
