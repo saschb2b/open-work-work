@@ -111,9 +111,12 @@ void CL_RejoinSelect(clRejoin_t const *entry) {
     cl_rejoin_waiting = false;
 }
 
-/* The connect request's userinfo. A rejoin sends the game and token with the name the host knew it by. */
+/* The connect request's userinfo. A rejoin sends the game and token with the name the host knew it by; a game joined
+ * without a token is one the host lets people watch (CL_LANConnectServer), and the connect asks to observe it. */
 void CL_RejoinUserinfo(cstring_t name, string_t out, uint32_t size) {
-    if (cl_rejoin.game[0])
+    if (cl_rejoin.game[0] && !cl_rejoin.token[0])
+        snprintf(out, size, "\\name\\%s\\game\\%s\\observe\\1", name, cl_rejoin.game);
+    else if (cl_rejoin.game[0])
         snprintf(out, size, "\\name\\%s\\game\\%s\\rejoin\\%s", cl_rejoin.name, cl_rejoin.game, cl_rejoin.token);
     else
         snprintf(out, size, "\\name\\%s", name);
@@ -234,5 +237,17 @@ TEST(client_rejoin, connect_userinfo_carries_the_token_only_for_a_rejoin) {
     CL_RejoinSelect(NULL);
     CL_RejoinUserinfo("Renamed", info, sizeof(info));
     T_STREQ(info, "\\name\\Renamed");
+}
+
+/* A running game joined without a token (the host lets people watch it, issue #557) asks to observe it under the
+ * current name; with the map here it asks for the game at once, as a rejoin does. */
+TEST(client_rejoin, a_game_joined_without_a_token_asks_to_observe) {
+    clRejoin_t const watch = { .game = "00112233aabbccdd", .map = "Maps\\Watch.w3m" };
+    char info[256];
+
+    CL_RejoinSelect(&watch);
+    CL_RejoinUserinfo("Caster", info, sizeof(info));
+    T_STREQ(info, "\\name\\Caster\\game\\00112233aabbccdd\\observe\\1");
+    CL_RejoinSelect(NULL);
 }
 #endif

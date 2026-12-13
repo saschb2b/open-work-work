@@ -224,6 +224,12 @@ void SV_RejoinClaim(uint32_t player, uint32_t clientnum);
 void SV_RejoinBegin(client_t *cl);
 void SV_RejoinDrop(client_t *cl);
 void SV_RejoinFrame(void);
+/* Joining a running game to watch it (sv_observe.c); the client_t a remote connect gets, and its reply (sv_init.c). */
+uint32_t SV_ObserverNumber(void);
+bool SV_ObserveRequested(cstring_t userinfo);
+void SV_ObserveConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt);
+client_t *SV_RemoteClient(netadr_t const *from, cstring_t userinfo, uint32_t attempt);
+void SV_ReplyConnect(client_t const *cl);
 void SV_LobbySetSlot(uint32_t slot, lobbySlot_t const *config);
 void SV_LobbySetOptions(uint32_t options);
 void SV_LobbyInit(cstring_t mapFilename);
