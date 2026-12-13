@@ -55,6 +55,7 @@ static customKeyField_t const custom_key_fields[] = {
 };
 
 static stbIniCache_t custom_keys; /* the kept lines; empty when the option is off or there is no file */
+static bool custom_keys_on; /* cl_custom_keys when the map loaded: the option takes effect at the next map */
 
 static customKeyField_t const *CustomKeyField(cstring_t key) {
     FOR_LOOP(i, sizeof(custom_key_fields) / sizeof(*custom_key_fields))
@@ -141,7 +142,7 @@ static char *CustomKeysReadHome(cstring_t name) {
 void G_LoadCustomKeys(void) {
     uint32_t size = 0;
     char *home, *data, *text;
-    if (!atoi(gi.CvarString("cl_custom_keys", "0"))) {
+    if (!(custom_keys_on = atoi(gi.CvarString("cl_custom_keys", "0")) != 0)) {
         G_SetCustomKeys(NULL);
         return;
     }
@@ -165,16 +166,17 @@ cstring_t G_CustomKeyValue(cstring_t section, cstring_t key) {
     return custom_keys.source && CustomKeyField(key) ? Stb_IniCacheFind(&custom_keys, section, key) : NULL;
 }
 
-/* The player the HUD is being written for plays on this machine, so this machine's file is theirs. */
-static bool CustomKeysForCurrentClient(void) {
-    if (!custom_keys.source || !ui_current_client) return false;
-    FOR_LOOP(i, MAX_PLAYERS) if (g_edicts[i].client == ui_current_client) return gi.ClientIsLocal(g_edicts + i);
+/* Whether the option was on at this map's load for a client's player: only one who plays on this machine, whose option
+ * and file these are (the in-game Options' read-only row shows it). */
+bool G_CustomKeysOn(gameClient_t const *client) {
+    if (!custom_keys_on || !client) return false;
+    FOR_LOOP(i, MAX_PLAYERS) if (g_edicts[i].client == client) return gi.ClientIsLocal(g_edicts + i);
     return false;
 }
 
 /* The file's value for the player the HUD is written for; NULL for anyone else, and outside HUD writing. */
 cstring_t G_CustomKeyText(cstring_t section, cstring_t key) {
-    return CustomKeyField(key) && CustomKeysForCurrentClient() ? G_CustomKeyValue(section, key) : NULL;
+    return CustomKeyField(key) && G_CustomKeysOn(ui_current_client) ? G_CustomKeyValue(section, key) : NULL;
 }
 
 /* Whether the map edits a unit's field: its own record, else a custom unit's base's (whose edits it inherits). */

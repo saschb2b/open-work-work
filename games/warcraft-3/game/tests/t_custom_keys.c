@@ -69,9 +69,10 @@ static void CK_Teardown(ckFix_t *f) {
     ui_current_client = f->ui_client;
     G_SetMapUnitOverrides(NULL);
     level.mapinfo = f->mapinfo;
+    ck_local = true, ck_option = "0";
+    G_LoadCustomKeys(); /* the option off, as the next test finds it */
     gi = f->saved;
-    ck_local = true, ck_option = "1";
-    G_SetCustomKeys(NULL);
+    ck_option = "1";
     remove("build/tests/t_custom_keys.txt");
     g_edicts[0].client = NULL;
     reset_entities(); setup_test_world();
@@ -150,6 +151,30 @@ TEST(wc3_custom_keys, map_edit_wins_field_by_field) {
         T_EQ(b.x, 1); T_EQ(b.y, 2); T_EQ(b.hotkey, 'X');
         T_STREQ(b.tooltip, "Train CK Peasant (Z)");
     }
+    CK_Teardown(&f);
+}
+
+/* Esc, Options, Gameplay: the read-only Custom Keyboard Shortcuts row says On for the player here while the option was
+ * on at the map's load, and Off for a player elsewhere, whose card keeps the data, and after a map loads with it off. */
+TEST(wc3_custom_keys, ingame_options_row_shows_the_players_option) {
+    ckFix_t f = CK_Setup(NULL);
+    EscMenuOptionsPanel_t o = { 0 };
+    char fdf[] = "Frame \"TEXT\" \"CustomKeysValue\" { }\n";
+    UI_ClearTemplates();
+    T_ASSERT(UI_ParseFDF_Buffer("t_custom_keys.fdf", fdf));
+    if ((o.CustomKeysValue = UI_FindFrame("CustomKeysValue"))) {
+        G_LoadCustomKeys();
+        UI_ShowGameMenuCustomKeys(&o, ui_current_client);
+        T_STREQ(o.CustomKeysValue->Text, UI_GetString("ON"));
+        ck_local = false;
+        UI_ShowGameMenuCustomKeys(&o, ui_current_client);
+        T_STREQ(o.CustomKeysValue->Text, UI_GetString("OFF"));
+        ck_local = true, ck_option = "0";
+        G_LoadCustomKeys();
+        UI_ShowGameMenuCustomKeys(&o, ui_current_client);
+        T_STREQ(o.CustomKeysValue->Text, UI_GetString("OFF"));
+    }
+    UI_ClearTemplates();
     CK_Teardown(&f);
 }
 

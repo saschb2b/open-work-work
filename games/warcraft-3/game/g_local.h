@@ -4106,6 +4106,7 @@ void G_LoadCustomKeys(void);
 uint32_t G_SetCustomKeys(cstring_t text);
 cstring_t G_CustomKeyValue(cstring_t section, cstring_t key);
 cstring_t G_CustomKeyText(cstring_t section, cstring_t key);
+bool G_CustomKeysOn(gameClient_t const *client);
 cstring_t G_CustomKeyUnitText(uint32_t unit, cstring_t key, uint32_t map_field);
 #ifdef BZ_TESTS
 bool G_TestPushAbilityConfig(cstring_t);
