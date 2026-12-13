@@ -44,7 +44,12 @@ The missing contract was not a trigger-queue or coroutine failure: Open Work Wor
 
 ## Target orders
 
-`G_IssueUnitTargetOrder()` publishes accepted movement/combat/repair target orders at submission time. The event source preserves the selected target for `GetOrderTarget()`, `GetOrderTargetUnit()`, and `GetOrderTargetDestructable()`. Shift-queued target orders likewise publish once at insertion rather than again when they execute.
+`G_IssueUnitTargetOrder()` publishes accepted target orders at submission time. The event source preserves the selected target for `GetOrderTarget()`, `GetOrderTargetUnit()`, `GetOrderTargetItem()` and `GetOrderTargetDestructable()`. Shift-queued target orders likewise publish once at insertion rather than again when they execute.
+
+For a Smart order on a ground item, both issued-target events (40 and 77) carry the item even if another order
+replaces the Hero's goal before the callbacks run. `GetOrderTargetItem()` checks the event type before using
+the same source and item check as `GetManipulatedItem()`. A pickup also carries an item in the source but has
+no order target. Run `tools/oww.py test wc3-engine 'wc3_order_target_item.*'` to exercise both scopes and pickup.
 
 ## Command-card spell clicks
 
