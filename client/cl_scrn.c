@@ -336,6 +336,7 @@ void SCR_UpdateScreen(uint32_t msec) {
 
 static void SCR_GamepadDrawOverlay(void);
 static cstring_t active_tooltip = NULL;
+static rect_t active_tooltip_source; /* the hovered frame that owns active_tooltip, where a brief tooltip goes */
 
 #define GAMEPAD_RADIAL_SLOTS 10
 #define GAMEPAD_RADIAL_PAGES 6
@@ -1889,10 +1890,21 @@ cstring_t CL_TooltipText(cstring_t text, bool details) {
     return strspn(out, " \n") == n ? NULL : out;
 }
 
+/* Where a brief tooltip goes: with Enhanced Tooltips off 1.29.2 puts its box's bottom-left on the hovered frame's
+ * top-right, and moves it left or down only as far as it must to stay on the screen (issue #778). */
+rect_t CL_BriefTooltipRect(rect_t const *source, vec2_t size, vec2_t canvas) {
+    return (rect_t){ .x = MIN(source->x + source->w, canvas.x - size.x), .y = MAX(0.0f, source->y - size.y),
+                     .w = size.x, .h = size.y };
+}
+
 /* Same renderer for ordinary mouse hover and focused radial-menu commands.
- * The tooltip's image/font/layout still originate from WC3's authored frame. */
-static void SCR_DrawAuthoredTooltip(uiFrame_t const *frame, rect_t const *scrn, cstring_t tooltip) {
-    tooltip = CL_TooltipText(tooltip, Cvar_Integer("cl_enhanced_tooltips", 1)); /* registered in Cvar_InitOptions */
+ * The tooltip's image/font/layout still originate from WC3's authored frame. The detail shown, the text fills the
+ * bottom of the authored box; hidden, it gets a box of its own as wide as its text beside the hovered `source`, wrapped
+ * at the authored box's width. The radial menu has no source and keeps the authored box. */
+static void SCR_DrawAuthoredTooltip(uiFrame_t const *frame, rect_t const *scrn, rect_t const *source,
+                                    cstring_t tooltip) {
+    bool const details = Cvar_Integer("cl_enhanced_tooltips", 1); /* registered in Cvar_InitOptions */
+    tooltip = CL_TooltipText(tooltip, details);
     if (!tooltip || !frame || !frame->buffer.data || frame->buffer.size < sizeof(uiTooltip_t)) return;
     uiTooltip_t const *tt = frame->buffer.data;
     float const PAD = 0.005f;
@@ -1901,8 +1913,13 @@ static void SCR_DrawAuthoredTooltip(uiFrame_t const *frame, rect_t const *scrn, 
     dt.flags |= DRAW_WORD_WRAP;
     vec2_t tsz = re.GetTextSize(&dt);
     tsz.y    += PAD * 2;
-    screen.y += screen.h - tsz.y;
-    screen.h  = tsz.y;
+    if (!details && source) {
+        screen = CL_BriefTooltipRect(source, MAKE(vec2_t, tsz.x + PAD * 2, tsz.y),
+                                     MAKE(vec2_t, SCR_UICanvasWidth(), UI_BASE_HEIGHT));
+    } else {
+        screen.y += screen.h - tsz.y;
+        screen.h  = tsz.y;
+    }
     rect_t text = Rect_inset(&screen, PAD);
     SCR_LayoutDrawBackdrop(frame, &screen);
     dt = SCR_GetDrawText(frame, text.w, tooltip, &tt->text);
@@ -1921,7 +1938,7 @@ void SCR_LayoutDrawTooltip(uiFrame_t const *frame, rect_t const *scrn) {
     } else if (layout_current_window || layout_current_layer != layout_hovered_layer) {
         return;
     }
-    SCR_DrawAuthoredTooltip(frame, scrn, active_tooltip);
+    SCR_DrawAuthoredTooltip(frame, scrn, &active_tooltip_source, active_tooltip);
 }
 
 typedef struct { FRAMETYPE type; void (*func)(uiFrame_t const *, rect_t const *); } drawer_t;
@@ -1989,8 +2006,10 @@ void SCR_LayoutUpdateFrame(uiFrame_t const *frame) {
     /* Tooltip ownership is a generic frame contract, not a command-button
      * behavior. Resource-bar labels/icons and other passive HUD frames may
      * carry tooltip text without becoming clickable controls. */
-    if (SCR_LayoutFrameIsHovered(frame) && frame->tooltip && *frame->tooltip)
+    if (SCR_LayoutFrameIsHovered(frame) && frame->tooltip && *frame->tooltip) {
         active_tooltip = SCR_GetTooltipText(frame);
+        active_tooltip_source = *screen;
+    }
 
     FOR_LOOP(j, sizeof(updaters)/sizeof(*updaters)) {
         if (updaters[j].type == frame->flags.type) {
@@ -2349,7 +2368,7 @@ static void SCR_GamepadRadialDraw(void) {
             tip.y = canvas->scene.y + center.y * ui_scale_y - tip.h * 0.5f;
             tip.y = MAX(canvas->scene.y + margin_y,
                         MIN(canvas->scene.y + canvas->scene.h - tip.h - margin_y, tip.y));
-            SCR_DrawAuthoredTooltip(&gamepad_radial_tooltip.frame, &tip, tooltip);
+            SCR_DrawAuthoredTooltip(&gamepad_radial_tooltip.frame, &tip, NULL, tooltip);
         }
     }
 }
