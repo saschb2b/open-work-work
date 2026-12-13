@@ -3855,10 +3855,11 @@ TEST(wc3_api, createunit_avoids_live_unit_collision) {
     T_NOT_NULL(first); T_NOT_NULL(second);
     if (first && second) {
         T_FEQ(first->s.origin.x, 256.0f, 0.001f);
-        /* The first ring's first cell (center 272,240) still touches the first peasant; its second, east of it,
-         * is clear. */
-        T_FEQ(second->s.origin.x, 304.0f, 0.001f);
-        T_FEQ(second->s.origin.y, 240.0f, 0.001f);
+        /* 1.29.2 keeps units apart by squares of pathing cells: the second of two collision-16 units made on one
+         * point takes the second ring's first cell, (-16,-48) from it (docs/games/warcraft-3/unit-placement-cells.md).
+         * It was (+48,-16) by collision circles. */
+        T_FEQ(second->s.origin.x, 240.0f, 0.001f);
+        T_FEQ(second->s.origin.y, 208.0f, 0.001f);
     }
 }
 

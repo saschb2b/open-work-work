@@ -414,6 +414,8 @@ Where a crowded wave lands follows 1.29.2's free-spot search, which `CreateUnit`
   minimum corner, are walked from each ring's south-west corner east, north, west and south; the first free cell
   takes the unit on its center.
 - With no free cell the unit is created overlapping at the requested point.
+- Units are kept apart by their squares of pathing cells, and a unit of collision 0 holds its own cell
+  ([where CreateUnit puts a unit next to units](unit-placement-cells.md)).
 
 The retail path: `CreateUnit` `0x48ee00` → `0x687ca0`, and `SetUnitPosition` `0x4aba00` → unit vtable `0x180`
 (`0x66bef0` → `0x6bdf50`), both reach unit vtable `0xdc` (`0x66c240`) → `0x6be040` → `0x7fce70` (32 tries, the point

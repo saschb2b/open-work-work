@@ -95,6 +95,7 @@ bool CM_ClosestReachablePointWithinForRadiusFlags(vec2_t const *from, vec2_t con
 uint32_t CM_StaticRegionForRadius(vec2_t const *location, float radius);
 bool CM_PointIsPathableForRadius(vec2_t const *location, float radius);
 bool CM_PointIsPathableForRadiusFlags(vec2_t const *location, float radius, uint8_t blocked_flags);
+int CM_FootprintCells(float radius);
 bool CM_LineIsWalkable(vec2_t const *a, vec2_t const *b);
 /* Optional byte-mask pathing sample used by generic local presentation.
  * Backends without a compatible cell mask return false and clear flags. */
