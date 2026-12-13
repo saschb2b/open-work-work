@@ -2800,6 +2800,18 @@ static void NormalizeArmorTypes(void) {
         g_DestructableData[i].armor = G_NormalizeArmorType(g_DestructableData[i].armorSoundType, g_DestructableData[i].armor);
 }
 
+/* A profile Name written as one quoted string (DotA v6.78c quotes every one: [Harf] Name="Omniknight") is read without
+ * its quotes, as 1.29.2 shows it in GetObjectName text and as a unit's name; the INI cache keeps authored quotes for
+ * comma lists, so a Name holding a list ("Forged, Iron",Steel Forged Swords) stays as it is. The quotes used to show. */
+static void UnquoteProfileNames(void) {
+    FOR_LOOP(i, g_UnitProfileCount) {
+        string_t name = (string_t)g_UnitProfile[i].name;
+        size_t len = name ? strlen(name) : 0;
+        if (len >= 2 && name[0] == '"' && name[len - 1] == '"' && !memchr(name + 1, '"', len - 2))
+            memmove(name, name + 1, len - 2), name[len - 2] = '\0';
+    }
+}
+
 void InitUnitData(void) {
     stbIniCache_t profile_ini = { 0 };
 
@@ -2821,6 +2833,7 @@ void InitUnitData(void) {
     Stb_IniCacheLoadFiles(&profile_ini, profile_files);
     g_UnitProfileCount = Stb_IniDecode(&profile_ini, profile_schema, (void **)&g_UnitProfile, sizeof(*g_UnitProfile));
     Stb_IniCacheFree(&profile_ini);
+    UnquoteProfileNames();
     FS_SLKBuildIndex(&profile_idx, g_UnitProfile, g_UnitProfileCount, sizeof(*g_UnitProfile));
 
     FOR_LOOP(i, sizeof(slk_stores) / sizeof(*slk_stores)) {

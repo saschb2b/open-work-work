@@ -6,3 +6,6 @@ Name=Test Mercenary
 Art=TestUI\Textures\solid_white.blp
 Tip=Hire Test Mercenary
 Ubertip=Test neutral unit stock.
+
+[nquo]
+Name="Test Quoted, Unit"
