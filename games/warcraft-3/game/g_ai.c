@@ -1,6 +1,9 @@
 #include <float.h>
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "games/warcraft-3/common/w3_pathing.h"
+
+static void creep_guard_alert(edict_t *guard, edict_t *enemy, bool first_contact);
 
 void unit_setanimation(edict_t *self, cstring_t anim) {
     /* Walk is requested every movement tick. Keep the selected numbered walk
@@ -218,14 +221,19 @@ static uint32_t ai_bot_target_priority(edict_t const *self, edict_t const *targe
 }
 
 edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
+    /* A standing guard in 1.29.2 acquires on contact between the two collision edges (#1114).
+     * BoxEdicts already includes the target's bounds. The old centre test missed passing workers. */
+    bool const guard = self->orders && self->orders->creep_guard_enabled && self->currentmove &&
+        self->currentmove->think == ai_stand && radius > 0;
+    float const reach = guard ? radius + self->collision : radius;
     ai_current_entity = self;
     box2_t const sightbox = {
-        { self->s.origin2.x - radius, self->s.origin2.y - radius },
-        { self->s.origin2.x + radius, self->s.origin2.y + radius },
+        { self->s.origin2.x - reach, self->s.origin2.y - reach },
+        { self->s.origin2.x + reach, self->s.origin2.y + reach },
     };
     uint32_t numents = gi.BoxEdicts(&sightbox, sight_entities, MAX_SIGHT_ENTITIES, filter_sight);
     edict_t *best = NULL;
-    float best_dist = radius;
+    float best_dist = FLT_MAX;
     uint32_t best_priority = 2;
     FOR_LOOP(i, numents) {
         edict_t *ent = sight_entities[i];
@@ -239,7 +247,7 @@ edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
         uint32_t const priority = self->orders && self->orders->creep_guard_enabled &&
             self->s.player == PLAYER_NEUTRAL_AGGRESSIVE ?
             ai_creep_target_priority(self, ent) : ai_bot_target_priority(self, ent);
-        if (d >= radius) continue;
+        if (guard ? d > reach + ent->collision : d >= radius) continue;
         if (priority < best_priority || (priority == best_priority && d < best_dist)) {
             best_priority = priority;
             best_dist = d;
@@ -301,8 +309,11 @@ void ai_stand(edict_t *self) {
     }
     S_UnitAbilityEvent(self, A_AUTO_COMBAT_START);
     order_attack(self, best);
-    if (self->goalentity == best && self->currentmove && self->currentmove->proc == CAbilityAttack)
+    if (self->goalentity == best && self->currentmove && self->currentmove->proc == CAbilityAttack) {
         G_CreepGuardAutoCombat(self);
+        if (self->orders && self->orders->creep_guard_enabled)
+            creep_guard_alert(self, best, true);
+    }
     /* Fix (#912): a computer's or a creep's first cast turn of a fight came once its own first swing had hit, after
      * the enemy's first hit as often as not. 1.29.2's creep healers ordered their first heal 0.04 to 0.45 s into the
      * fight, before anyone was hit: the fight's first turn is the one that takes the enemy on. */
@@ -412,17 +423,16 @@ static void creep_guard_provoke(edict_t *creep, edict_t *target) {
         G_CreepGuardAutoCombat(creep);
 }
 
-/* Stage B: assistance is triggered by a concrete surviving unit's damage, not
- * by each AI think. Compare permanent guard anchors so pursuing creeps cannot
- * merge adjacent camps into an unbounded alert chain. The exact retail camp
- * clustering algorithm remains unresolved; this is a bounded local fallback. */
-void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
+/* The first acquisition wakes camp mates before any damage (#1114). The measured last distance is
+ * 831, just inside 26 pathing cells. Hits keep their separate CreepCallForHelp radius. */
+static void creep_guard_alert(edict_t *victim, edict_t *attacker, bool first_contact) {
     float radius;
     if (!victim || !attacker || (!victim->orders || !victim->orders->creep_guard_enabled) ||
         victim->s.player != PLAYER_NEUTRAL_AGGRESSIVE || M_IsDead(victim) ||
         !attacker->inuse || M_IsDead(attacker) ||
         !S_SpellIsEnemy(victim, attacker)) return;
-    radius = creep_guard_misc("CreepCallForHelp", 600.0f);
+    radius = first_contact ? creep_guard_misc("CreepCampPathingCellDistance", 26) * W3_PATH_CELL :
+        creep_guard_misc("CreepCallForHelp", 600.0f);
     if (radius <= 0.0f) return;
     /* One event fan-out, never recursive: each responder receives an ordinary
      * automatic combat order, not a second camp notification. */
@@ -435,14 +445,17 @@ void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
             G_UnitQueuedOrderCount(ally) ||
             !ally->currentmove ||
             (ally->currentmove->think != ai_stand && !G_UnitIsSleeping(ally)) ||
-            !unit_has_attack(ally) ||
-            Vector2_distance(&ally->orders->creep_guard_origin,
-                             &victim->orders->creep_guard_origin) > radius ||
-            Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
-            !S_SpellIsEnemy(ally, attacker) ||
-            !S_AttackCanTarget(ally, attacker)) continue;
+            !unit_has_attack(ally)) continue;
+        float const home = Vector2_distance(&ally->orders->creep_guard_origin, &victim->orders->creep_guard_origin);
+        if (first_contact ? home >= radius : home > radius) continue;
+        if (!first_contact && Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius) continue;
+        if (!S_SpellIsEnemy(ally, attacker) || !S_AttackCanTarget(ally, attacker)) continue;
         creep_guard_provoke(ally, attacker);
     }
+}
+
+void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
+    creep_guard_alert(victim, attacker, false);
 }
 
 /* The players' call for help: Units\MiscGame.txt has CallForHelp ("Combat - Call For Help Range", 600 in 1.29.2)
