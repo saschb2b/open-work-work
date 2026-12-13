@@ -14,7 +14,8 @@ What 1.29.2 does with a group given one `GroupPointOrder` "move", measured on a 
   three rows (two in the back row, on the row's outer places), 9 in 3 x 3, 12 in 4 columns of 3.
 - **Spacing**, for the group's largest collision `c` (`UnitBalance.slk`): `4c + 64` across the travel, `2c + 80`
   along it. Peasant (16): 128 and 112; Footman (31): 188 and 142; Knight (32): 193 and 145; Tauren and Abomination
-  (48): 257 and 176. A Footman and Knight group is spaced as the Knights.
+  (48): 257 and 176. A Footman and Knight group is spaced as the Knights. Flyers (collision 8) arrive 96 apart and
+  then [push each other apart](flyer-repulse.md) to 150 or 205.
 - **Speed:** the group walks at its slowest member's speed; Knights with Footmen keep to 269. A player's own group
   moves do so only while their [formation movement](formation-movement.md) is on.
 - **The issued point** a trigger reads (`GetOrderPointX`, `GetOrderPointY`) is the group's point for every unit, not
@@ -41,8 +42,6 @@ On the stock maps of the [route traces](route-traces.md) the group rows now read
 
 ## Not matched yet
 
-- **Flying units:** four Gryphon Riders stand 150 apart both ways, which the formula does not give
-  ([#752](https://github.com/saschb2b/open-work-work/issues/752)).
 - **At most 12 units:** of a group of 24, 1.29.2 moved 12, not the first 12 added
   ([#751](https://github.com/saschb2b/open-work-work/issues/751)).
 - **A player's selection move** keeps its own compact slots (`move_selectlocation`); whether 1.29.2 spreads it the same

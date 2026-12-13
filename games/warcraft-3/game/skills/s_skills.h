@@ -759,6 +759,8 @@ bool S_UnitCanTranslate(edict_t const *unit);
 float S_UnitMoveSpeed(edict_t *unit);
 /* GroupPointOrder's move spreads the group over 1.29.2's grid round the point (s_move.c); other orders go unit by unit. */
 bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t order, vec2_t const *point);
+/* Idle flyers with UnitBalance's repulse step apart, once a frame after every unit moved (s_move_repulse.c). */
+void S_MoveRepulse(void);
 float S_EnsnareMeleeRange(edict_t const *unit);
 bool S_SpellIsEnemy(edict_t *caster, edict_t *target);
 bool S_SpellIsFriend(edict_t *caster, edict_t *target);
