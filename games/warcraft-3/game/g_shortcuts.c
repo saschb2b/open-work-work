@@ -121,6 +121,14 @@ edict_t *G_GetNextIdleWorker(gameClient_t *client, uint32_t after) {
     return NULL;
 }
 
+/* Hero buttons and F1-F7 follow the order the Heroes came into play, as 1.29.2 does (measured 2026-12-13, #797): not
+ * level, type or rawcode, and not the multiselect panel's order. spawn_time is the game time of the edict's spawn; in
+ * one frame edicts are taken in index order, and a revived Hero keeps its edict and so its place. */
+int32_t G_CompareHeroShortcutOrder(edict_t const *a, edict_t const *b) {
+    if (a->spawn_time != b->spawn_time) return a->spawn_time < b->spawn_time ? -1 : 1;
+    return a < b ? -1 : a > b;
+}
+
 static edict_t *G_GetHeroShortcut(gameClient_t *client, uint32_t slot) {
     edict_t *ordered[WC3_HERO_FUNCTION_KEYS] = { 0 };
     uint32_t seen = 0;
@@ -132,7 +140,7 @@ static edict_t *G_GetHeroShortcut(gameClient_t *client, uint32_t slot) {
         if (seen < WC3_HERO_FUNCTION_KEYS) {
             insert = seen;
             ordered[insert] = ent;
-        } else if (G_CompareSelectionOrder(ent, ordered[WC3_HERO_FUNCTION_KEYS - 1]) < 0) {
+        } else if (G_CompareHeroShortcutOrder(ent, ordered[WC3_HERO_FUNCTION_KEYS - 1]) < 0) {
             insert = WC3_HERO_FUNCTION_KEYS - 1;
             ordered[insert] = ent;
         } else {
@@ -140,7 +148,7 @@ static edict_t *G_GetHeroShortcut(gameClient_t *client, uint32_t slot) {
             continue;
         }
 
-        while (insert > 0 && G_CompareSelectionOrder(ordered[insert], ordered[insert - 1]) < 0) {
+        while (insert > 0 && G_CompareHeroShortcutOrder(ordered[insert], ordered[insert - 1]) < 0) {
             edict_t *swap = ordered[insert - 1];
             ordered[insert - 1] = ordered[insert];
             ordered[insert] = swap;
