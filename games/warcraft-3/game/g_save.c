@@ -221,7 +221,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 48: channel_t's cast phase, phase end and resume move, the spell cast point and backswing (native 188). */
 /* Browser version 49: shockwave_wave_think, Shockwave's travelling wave on a carrionWave_t (native 189). */
 /* Browser version 50: channel_t's target, point and has_point, what a cut channel's SPELL_ENDCAST names (native 190). */
-static uint32_t const save_version = 50;
+/* Browser version 51: Aeth's two runtime.flags bits, Ghost (Visible) collision and placement (native 191). */
+static uint32_t const save_version = 51;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -297,7 +298,9 @@ static uint32_t const save_version = 50;
  * its presentation-only missile move is gone (#589). */
 /* Version 190 adds channel_t.target, point and has_point: a channeling caster keeps its target, which SPELL_ENDCAST
  * names when the channel is cut (#595). */
-static uint32_t const save_version = 190;
+/* Version 191 gives unitbalance_t.flags UNIT_BALANCE_GHOST_VISIBLE and UNIT_BALANCE_NO_BUILD_BLOCK: a Ghost (Visible)
+ * holder lets units through and buildings over it (#596). */
+static uint32_t const save_version = 191;
 
 #endif
 
