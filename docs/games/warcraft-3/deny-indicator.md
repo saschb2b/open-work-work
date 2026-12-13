@@ -16,7 +16,7 @@ readability floor and accessibility page's rule never to carry information on co
 |---|---|---|
 | Deny Indicator (Options, Gameplay, both screens) | `cl_deny_indicator` | Off (0, the default) or On (1); each player's own |
 
-It is a popup row in `gameplay_rows` (`games/warcraft-3/common/video_options.h`), below Player Colors, so the main
+It is a popup row in `gameplay_rows` (`games/warcraft-3/common/video_options.h`), below Game Timer, so the main
 menu and the Esc dialog both show it ([Gameplay and Sound options](../../gameplay-and-sound-options.md)).
 
 ## What decides a deny

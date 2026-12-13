@@ -4508,6 +4508,10 @@ void UI_LoadHud(void);
 void UI_LoadHudLoading(void);
 void UI_LoadHudTimerDialogs(void);
 void UI_WriteTimerDialogs(edict_t *ent);
+/* hud_game_timer.c: the optional elapsed-game timer (issue #564) */
+void G_UserinfoCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
+bool UI_ChatGameTimer(edict_t *ent, cstring_t text);
+void UI_UpdateGameTimers(void);
 void UI_LoadHudLeaderboards(void);
 void UI_WriteLeaderboard(edict_t *ent);
 void UI_WriteLoadingLayout(edict_t *ent, mapInfo_t const *info);

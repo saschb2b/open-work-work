@@ -20,6 +20,7 @@
 #include "ed_miniwin.h"
 #include "ed_objprops.h"
 #include "ed_names.h"
+#include "ed_camps.h"
 #include "ed_props.h"
 #include "ed_region.h"
 #include "ed_scen.h"
@@ -619,6 +620,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadRegions(ini);
     Ed_LoadObjProps(ini);
     Ed_LoadNames(ini);
+    Ed_LoadCamps();
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
     Ed_LoadNudge(ini);

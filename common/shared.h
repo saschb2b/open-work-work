@@ -634,12 +634,14 @@ typedef enum {
     UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL = 29, /* full 16-bit registered model index; 0 = none */
     UI_PLAYERSTAT_LIGHT_PHASE = 30, /* normalized 0..USHRT_MAX day phase the world is lit at; the game may hold it apart
                                      * from ENV_PHASE, whose clock the HUD shows */
+    UI_PLAYERSTAT_GAME_CLOCK = 31, /* whole seconds a game-authored elapsed clock shows (UI_STAT_GAME_CLOCK_TEXT) */
 } UIPLAYERSTAT;
 
 typedef enum {
     /* uiFrame_t.stat is NFT_BYTE on the wire. Keep generic special bindings
      * inside the reserved high-byte range and below 251 so the established
      * selection/context bindings retain their values. */
+    UI_STAT_GAME_CLOCK_TEXT = 222, /* UI_PLAYERSTAT_GAME_CLOCK's seconds as h:mm:ss */
     UI_STAT_LOADING_PLAYER_PROGRESS = 223, /* 223..246: loading progress of player 0..23 (CS_LOADING_PROGRESS) */
     UI_STAT_CLIENT_MESSAGE_TEXT = 247, /* frame text prefix followed by the local message editor value names (0
                                         * messagemode, 1 messagemode2); drawn only while that editor is open */
@@ -704,6 +706,7 @@ _Static_assert(UI_PLAYERSTAT_CURSOR_FLAGS < MAX_STATS,
 _Static_assert(UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL < MAX_STATS,
                "cinematic portrait model index must fit playerState.stats[]");
 _Static_assert(UI_PLAYERSTAT_LIGHT_PHASE < MAX_STATS, "the light phase must fit playerState.stats[]");
+_Static_assert(UI_PLAYERSTAT_GAME_CLOCK < MAX_STATS, "the game clock must fit playerState.stats[]");
 
 /* Controller input is independent of whether the player edict has a visible model. */
 #define BZ_INPUT_MAX_MSEC 250 // milliseconds; bounds one controller movement sample after stalls
