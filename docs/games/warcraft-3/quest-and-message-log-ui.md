@@ -277,8 +277,22 @@ descriptions and message history are not constrained by the one-byte typed paylo
 
 ## Modal Behavior
 
-`QuestDialog` and `LogDialog` are centered on the UI root when their FDF is
-loaded. The dialogs do not currently pause the simulation. An earlier attempt
+`QuestDialog` is centered on the UI root when its FDF is loaded. `LogDialog` is
+centered and lifted 0.0485 (`UI_LoadHudLog`, test `t_log_dialog_position.c`, #815).
+Neither FDF anchors its dialog; 1.29.2 places each in code, and each differently.
+Measured 2026-12-13 at 800x600 (probe ml3, each dialog's visible edges against a
+shot without it):
+
+| Dialog (FDF size) | 1.29.2's box, y top to bottom | Its centre above the screen's |
+|---|---|---|
+| Message Log, F12 (0.384 x 0.432) | 38 to 464 | 49 px |
+| Quests, F9 (0.48 x 0.41875) | 31 to 444 | 62 px |
+| Game Menu, F10 (0.288 x 0.384) | 52 to 430 | 59 px |
+
+No one anchor (a top offset or a centre lift) fits all three. Ours draws the Quests
+dialog centred (#876).
+
+The dialogs do not currently pause the simulation. An earlier attempt
 paused by changing the server frame clock; that broke normal network/frame
 cadence, could trigger disconnect timeouts during a long-open dialog, and could
 crash/freeze when Done/OK resumed the server. Do not reintroduce UI pause by
