@@ -35,7 +35,7 @@ display by a small XTest program, and the window was captured after each line.
 ### iseedeadpeople
 
 Probe maps `ide.j` and `ide2.j` logged, every 0.02 s, `IsVisibleToPlayer`, `IsFoggedToPlayer` and
-`IsMaskedToPlayer` at a far point (the engine's natives are stubs: [#762](https://github.com/saschb2b/open-work-work/issues/762)), `IsUnitVisible` of a far enemy and `IsFogEnabled`/`IsFogMaskEnabled`. The typed
+`IsMaskedToPlayer` at a far point (the engine answers them as [asking the fog from JASS](fog-and-cinematics.md#asking-the-fog-from-jass) says), `IsUnitVisible` of a far enemy and `IsFogEnabled`/`IsFogMaskEnabled`. The typed
 lines `fogon` and `fogoff` ran a chat trigger calling `FogEnable` and `FogMaskEnable`.
 
 | Typed, in order | Far point | Far unit | `IsFogEnabled`, `IsFogMaskEnabled` |

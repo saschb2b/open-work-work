@@ -3569,6 +3569,7 @@ void G_FowInit(void);
 void G_FowShutdown(void);
 void G_FowConnectPlayer(uint32_t player);
 bool G_FowPointIsVisible(uint32_t player, vec2_t const *point);
+uint32_t G_FowPointState(uint32_t player, vec2_t const *point);
 void G_FowUpdate(void);
 bool G_FowDarkMask(void);
 void G_FowAuthorMask(void);
