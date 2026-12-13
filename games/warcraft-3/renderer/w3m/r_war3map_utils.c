@@ -105,14 +105,20 @@ void SetTileUV(war3mapVertex_t const *mv, uint32_t tile, vertex_t *vertices, tex
     }
 }
 
+/* The atlas cell a ground layer draws in one terrain cell, 0 for none. 1.29.2 draws the cell's lowest ground whole and
+ * every other ground only at the corners that hold it. The old mask (corners >= layer) also drew each layer between a
+ * cell's grounds: Legend Of The Dragon's Dalaran Grass (layer 6) bloomed under every Grass Trim (7) corner and joined
+ * the trim diamonds into X-shaped arms (issue #911). Layer 0 still covers every cell: the ground pass draws it first,
+ * opaque and writing depth, and blends the others over it, so the cell's lowest ground hides it with its full cell. */
 uint32_t GetTile(war3mapVertex_t const *mv, uint32_t ground) {
-    if (ground == 0)
+    uint32_t const low = MIN(MIN(mv[0].ground, mv[1].ground), MIN(mv[2].ground, mv[3].ground));
+    if (ground == 0 || ground == low)
         return 15;
     return
-        (mv[0].ground >= ground ? 4 : 0) +
-        (mv[1].ground >= ground ? 8 : 0) +
-        (mv[2].ground >= ground ? 1 : 0) +
-        (mv[3].ground >= ground ? 2 : 0);
+        (mv[0].ground == ground ? 4 : 0) +
+        (mv[1].ground == ground ? 8 : 0) +
+        (mv[2].ground == ground ? 1 : 0) +
+        (mv[3].ground == ground ? 2 : 0);
 }
 
 float GetWar3MapVertexHeight(war3mapVertex_t const *vert) {
