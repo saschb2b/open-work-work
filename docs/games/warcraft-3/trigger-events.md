@@ -145,6 +145,23 @@ GetAttacker()    = attacker
 The attacked unit is `GAMEEVENT.edict`; the attacker is `GAMEEVENT.source`.
 Destructable attacks do not synthesize unit-attacked events.
 
+## Death events from a script kill
+
+`KillUnit` and a lethal `UnitDamageTarget` run the unit's death triggers (`EVENT_UNIT_DEATH`,
+`EVENT_PLAYER_UNIT_DEATH`) before the native returns, through `G_RunEventsNow` (`api_unit.h`). A trigger disabled
+around the call never runs, and one enabled only for the call does. A 1.29.2 probe map, with four kills and a log
+line after each:
+
+```text
+1.29.2:            1 2 3 | B 4 | C 5 | E 6
+ours, before:      1 2 3 | 4 | 5 | 6 A B E    (A was disabled during its kill; C was enabled only for its kill)
+```
+
+Battleships Crossfire depends on this. When nobody plays the Goblins, it kills their castle with its victory trigger
+disabled. Ours queued the death for the frame's pass, after the trigger was enabled again, so the South Alliance won
+at the start. A death in the simulation (combat, spells) still queues for the frame's pass. Test:
+`wc3_kill_unit_events_now.*`.
+
 ## Spell events
 
 The five spell events fire on the [cast phases](spell-cast-phases.md#trigger-events), each in its player form and

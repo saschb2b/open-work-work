@@ -9536,10 +9536,11 @@ TEST(wc3_api, death_events_reject_a_reused_subject_slot) {
         "  call TriggerRegisterDeathEvent(t, victim)\n"
         "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_DEATH, null)\n"
         "  call TriggerAddAction(t, function on_death)\n"
-        "  call KillUnit(victim)\n"
         "endfunction\n"));
     victim = find_test_unit(MAKEFOURCC('h','f','o','o'));
     T_NOT_NULL(victim);
+    /* A death in the simulation queues its events for the frame's pass; KillUnit runs them inside the native. */
+    unit_die(victim, NULL);
     G_FreeEdict(victim);
     level.time += 2000;
     replacement = SP_SpawnAtLocation(MAKEFOURCC('h','p','e','a'), 0, &MAKE(vec2_t, 64, 64));
