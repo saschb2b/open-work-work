@@ -95,7 +95,9 @@ and every machine has the host's player. Troll And Elves 9.0 VN picks its map ch
 could choose the map. Without a sync, retail machines read different values (a desync); ours answers the host's.
 The map asks 0.01 s in, before the host's client has spawned, so `gi.ClientIsLocal` answers from the client's
 connect on (`SV_ClientIsLocal`, `server/sv_send.c`); it used to ask only spawned clients, and then no lane was the
-host's. Tests: `wc3_gamecache_host_sync.*`, `server_client_local.*` (`test-server-net`).
+host's. A game started without a lobby (`map`, `+map`, `tools/oww.py shot`) leaves the host's client with no lobby
+player; it is player 0, as signon plays it, and was nobody's until #1007. Tests: `wc3_gamecache_host_sync.*`,
+`server_client_local.*` (`test-server-net`).
 
 Ours has no arrow-key player events (`EVENT_PLAYER_ARROW_*`) yet (#865), so the host still cannot step through
 Troll And Elves' maps with the arrow keys.
