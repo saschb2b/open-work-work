@@ -19,6 +19,13 @@ applies some of them itself between `config()` and `main()`. Open Work Work does
 The pane is one frame tree: each screen moves it into its own `AdvancedOptionsPaneContainer` when it opens. The
 options live for the process; whether 1.29.2 keeps them between games is not measured.
 
+The read-only lobby summary is a separate tree. `GameChatroom.fdf` supplies an empty `AdvancedOptionsContainer`
+below the map. Bind `AdvancedOptionsDisplay.fdf` there and fill it from `GameSetup_Options()` on each map or lobby
+update so guests and saved lobbies see the host's settings. Checkbox values use GlobalStrings' YES and NO.
+Observers and Visibility use the same localized rows as the create screen. Single-player Custom Game hides the
+container. In the lobby a W3I with `hide_minimap_in_preview_screens` shows `Minimap-Unknown.blp` in the preview
+frame even when the map contains a picture (WarChasers, #1011). See `menu_lobby_summary.*`.
+
 ## Measured in 1.29.2
 
 Method: `Warcraft III.exe` 1.29.2 under Wine (private prefix, Xvfb at 800x600, run fullscreen: the windowed mode maps
@@ -79,8 +86,6 @@ the mouse wrongly), a copy of `(4)Adrenaline.w3x` whose `war3map.j` adds a 5 s p
 
 ## Not matched yet
 
-- Observer and referee slots (issue #556): the Observers popup only sets its flags.
-- The LAN lobby's `AdvancedOptionsDisplay` summary pane, and refusing Start with every player on one team.
 - The order in which 1.29.2 places teams and breaks ties between equally ranked locations (`TODO` in
   `G_PickStartLoc`).
 

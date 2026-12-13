@@ -23,7 +23,7 @@ game-owned config
   WC3: SetDayNightModels → CS_TERRAIN_LIGHT_MODEL / CS_ENTITY_LIGHT_MODEL
         |
         v
-playerState.stats[UI_PLAYERSTAT_ENV_PHASE]   (normalized clock; 0 if unused)
+playerState.stats[UI_PLAYERSTAT_LIGHT_PHASE]   (normalized phase the world is lit at; 0 if unused)
         |
         v
 client copies optional model handles + phase onto viewDef  (no game #ifdef)
@@ -48,7 +48,8 @@ that is the same shared-dispatcher mistake as camera `#ifdef WC3` (see
 | | Owner | Channel |
 |---|---|---|
 | Authored source (DNC MDX) | `games/warcraft-3/` | configstrings |
-| Normalized day phase | server game module | `UI_PLAYERSTAT_ENV_PHASE` (`stats[16]`) |
+| Normalized day phase (the HUD clock) | server game module | `UI_PLAYERSTAT_ENV_PHASE` (`stats[16]`) |
+| Phase the world is lit at | server game module | `UI_PLAYERSTAT_LIGHT_PHASE` (`stats[30]`); the clock's, or WC3's noon behind a dialog |
 | Environment presentation variant | server game module | `UI_PLAYERSTAT_ENV_VARIANT` (`stats[23]`) |
 | Evaluated sample | game renderer hook | `viewDef` `ENVIRONLIGHT` |
 

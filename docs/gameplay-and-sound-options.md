@@ -231,8 +231,12 @@ The Gameplay page (`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the m
   with the game's difficulty (GlobalStrings `EASY`, `NORMAL`, `HARD`, `INSANE`). Elsewhere it is hidden and HUD Layout
   takes its place, as 1.29.2 has no such row in a melee game
   ([#706](https://github.com/saschb2b/open-work-work/issues/706)). `UI_ShowGameMenuDifficulty` decides as the dialog
-  is written, because the map is known only after the HUD loads. The campaign row is unmeasured: a campaign mission's
-  intro does not skip under Wine. Custom Keyboard Shortcuts reads `On` or `Off` (GlobalStrings `ON`, `OFF`), set for
+  is written, because the map is known only after the HUD loads. Measured 2026-12-13 in 1.29.2 at 800x600: a mission
+  started from the Campaign screen (Sentinels, Rise of the Naga, Hard) shows `Difficulty:` `Hard` as the page's last
+  row, below Custom Keyboard Shortcuts; the same kind of map loaded with `-loadfile` (`Maps\Campaign\Human02.w3m`)
+  shows no Difficulty row ([#1014](https://github.com/saschb2b/open-work-work/issues/1014) for our direct `map`
+  route). Under Wine a campaign mission waits on its loading screen for a key other than Escape (Return), and Escape
+  then skips the intro, in a `--fullscreen` run (`tools/oww.py retail`). Custom Keyboard Shortcuts reads `On` or `Off` (GlobalStrings `ON`, `OFF`), set for
   each player as the dialog is written (`UI_ShowGameMenuCustomKeys`): the option as their map loaded, `Off` for a
   player at another machine, whose card keeps the data ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)).
   The option takes effect at the next map, so a game cannot change it, as in 1.29.2.

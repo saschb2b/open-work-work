@@ -154,7 +154,11 @@ uint32_t GetManipulatedItem(jass_t *j) {
     return item && G_IsItem(item) ? jass_pushlighthandle(j, item, "item") : jass_pushnullhandle(j, "item");
 }
 uint32_t GetOrderTargetItem(jass_t *j) {
-    return jass_pushnullhandle(j, "item");
+    /* The stub discarded the target. Only issued target orders use the source as an order widget. */
+    int32_t type = jass_getcontext(j)->eventType;
+    if (type != EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER && type != EVENT_UNIT_ISSUED_TARGET_ORDER)
+        return jass_pushnullhandle(j, "item");
+    return GetManipulatedItem(j);
 }
 uint32_t GetFilterItem(jass_t *j) {
     extern edict_t *currentenumitem;

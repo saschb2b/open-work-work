@@ -28,6 +28,7 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
+- [Open Work Work 0.10.0](v0.10.0.md): Observers and saves for LAN games, custom campaigns, and play in your browser.
 - [Open Work Work 0.9.0](v0.9.0.md): Watch your replays, Advanced Options that play, and spells with a cast point.
 - [Open Work Work 0.8.0](v0.8.0.md): Korean and Chinese maps you can read, timers and scoreboards as in 1.29.2, and an AI-assisted map editor.
 - [Open Work Work 0.7.1](v0.7.1.md): macOS (Apple Silicon) releases, RecompLauncher Easy Setup verification, and Steam Deck LAN polish.

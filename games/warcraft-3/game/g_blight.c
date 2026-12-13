@@ -239,9 +239,11 @@ void G_SetBlightRadius(vec2_t const *point, float radius, bool add) {
     }
 }
 
-/* Whether a living Abli source that creates Blight keeps corner i, j: it is in the circle the source paints. */
-static bool G_BlightCornerMaintained(int32_t i, int32_t j) {
-    int32_t lo, hi;
+/* The circles of the living Abli sources that create Blight and reach the area: the corners a dispel there keeps.
+ * Gathered once a dispel, as a dispel step walks up to a hundred corners. A unit RemoveUnit took this frame still
+ * counts until the frame's deferred frees, as in 1.29.2 (#984). */
+static uint32_t G_BlightKeepers(blightCircle_t const *area, blightCircle_t *out) {
+    uint32_t count = 0;
     FILTER_EDICTS(source, source->inuse && !M_IsDead(source)) {
         blightGrowth_t const *growth = G_GetBlightGrowth(source);
         blightCircle_t c;
@@ -251,25 +253,34 @@ static bool G_BlightCornerMaintained(int32_t i, int32_t j) {
             S_SpellData(growth->ability, MAX(1u, G_UnitAbilityLevel(source, growth->ability)), 2) == 0.0f)
             continue;
         c = G_BlightCircle(&source->s.origin2, growth->radius);
-        if (G_BlightCircleSpan(&c, j, &lo, &hi) && i >= lo && i <= hi) return true;
+        if (abs(c.cx - area->cx) <= c.n + area->n && abs(c.cy - area->cy) <= c.n + area->n) out[count++] = c;
     }
+    return count;
+}
+
+/* Whether one of the keepers' circles takes corner i, j. */
+static bool G_BlightCornerKept(blightCircle_t const *keepers, uint32_t count, int32_t i, int32_t j) {
+    int32_t lo, hi;
+    FOR_LOOP(k, count)
+        if (G_BlightCircleSpan(&keepers[k], j, &lo, &hi) && i >= lo && i <= hi) return true;
     return false;
 }
 
-/* Magical dispel clears loose Blight over the corners a SetBlight of its radius would take. Unlike a blind
- * G_SetBlightRadius(false), preserve corners still maintained by a living Abli source. The raster has no source
- * provenance, so unmaintained pre-placed Blight shares the loose-blight rule; strict Sacrificial Skull-only removal
- * needs authored source tracking. */
+/* Dispel clears loose Blight over the corners a SetBlight of its radius would take, keeping the corners a living
+ * Abli source that creates Blight still paints: magical dispel, and the steps of Blight Dispel (Abds, Abdl). The
+ * raster has no source provenance, so unmaintained pre-placed Blight shares the loose-blight rule; strict Sacrificial
+ * Skull-only removal needs authored source tracking. */
 void G_DispelBlightRadius(vec2_t const *point, float radius) {
+    static blightCircle_t keepers[MAX_ENTITIES]; // one per edict at most; static, as a dispel runs on the game thread
     blightCircle_t c;
     int32_t lo, hi;
-    uint32_t mask;
+    uint32_t mask, count;
     if (!point || !level.blight.cells || !(radius >= 0.0f)) return;
-    mask = G_BlightConnectedMask(); c = G_BlightCircle(point, radius);
+    mask = G_BlightConnectedMask(); c = G_BlightCircle(point, radius); count = G_BlightKeepers(&c, keepers);
     for (int32_t j = c.cy - c.n; j <= c.cy + c.n; j++)
         if (G_BlightCircleSpan(&c, j, &lo, &hi))
             for (int32_t i = lo; i <= hi; i++)
-                if (!G_BlightCornerMaintained(i, j)) G_SetBlightCornerAt(i, j, false, mask);
+                if (!G_BlightCornerKept(keepers, count, i, j)) G_SetBlightCornerAt(i, j, false, mask);
 }
 
 void G_SetBlightRect(box2_t const *rect, bool add) {
