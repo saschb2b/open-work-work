@@ -152,7 +152,17 @@ adding another modal layout layer.
 
 ## Time Semantics
 
-Global pause freezes anything that depends on server simulation advancement because `ge->RunFrame()` is not called and `sv.time` is unchanged. In particular, WC3 systems using `gi.GetTime()` see a frozen clock, including `TriggerSleepAction` scheduling and spell/camera/message deadlines.
+Global pause freezes anything that depends on server simulation advancement because `ge->RunFrame()` is not called and `sv.time` is unchanged. In particular, WC3 systems using `gi.GetTime()` see a frozen clock, including `TriggerSleepAction` scheduling and spell/camera deadlines.
+
+Text messages are the exception: 1.29.2 times them out on real time whatever paused the game (#809). Measured
+2026-12-13: Footman Frenzy's victory dialog after `PauseGame(true)` (its opening lines gone at 35 s), a script
+dialog's pause (probe `dp.w3m`, #833) and the F10 menu (probe pz1: a 25 s `DisplayTimedTextToPlayer` line gone after
+30 s in the menu). Instead the server calls `ge->PausedFrame(msec)` every `FRAMETIME` of real time while paused
+(never under an external clock), and `G_PausedFrame` (`g_pause.c`) moves each showing line's `end_time` back by the
+time stood still (`UI_AgeTextMessages`), then writes the faded layer. Early in a game an end may move before time 0;
+`MessageAlpha` compares by wrap-around, and a faded line stops moving. Tests: `server_paused_frame.*`
+(`test_server_paused_frame.c`), `wc3_paused_messages.*` (`t_paused_messages.c`). Not measured: a multiplayer pause,
+and whether game speed scales a message's own duration.
 
 `PauseTimer` / `ResumeTimer` remain separate JASS timer work; their native bodies are still stubs in `games/warcraft-3/game/api/api_misc.h`. Global pause does not make those object-level natives implemented.
 

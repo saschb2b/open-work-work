@@ -129,8 +129,7 @@ void G_ResumeGame(edict_t *ent) {
 /* A paused game runs no frame, and the frame writes each player's messages (G_RunFrame), so a line given while a
  * player pause holds, the pause line or chat, is written after the command that gave it: 1.29.2 showed both while
  * paused. */
-void G_PauseFlushMessages(void) {
-    if (!level.pause.by) return;
+static void PauseWriteMessages(void) {
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         edict_t *ent = G_GetPlayerEntityByNumber(client->ps.number);
@@ -138,6 +137,16 @@ void G_PauseFlushMessages(void) {
         UI_WriteDialoguePresentation(ent);
         client->presentation_dirty = false;
     }
+}
+void G_PauseFlushMessages(void) { if (level.pause.by) PauseWriteMessages(); }
+
+/* The server's call every FRAMETIME of real time while paused (game_export PausedFrame). 1.29.2 times its text
+ * messages out on real time whatever paused the game: PauseGame, a script dialog, the F10 menu (#809). They used to
+ * stay up for the whole pause, since the game ran nothing then. */
+void G_PausedFrame(uint32_t msec) {
+    FOR_LOOP(i, game.max_clients)
+        if (UI_AgeTextMessages(game.clients + i, msec)) game.clients[i].presentation_dirty = true;
+    PauseWriteMessages();
 }
 
 /* The game menu was written for `ent`: on its main panel (where Pause Game is) or on another one. A menu the player

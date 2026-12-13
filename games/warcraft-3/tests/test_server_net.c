@@ -64,6 +64,7 @@ bool FS_FindClose(handle_t find) {
 
 static void test_run_frame(void) {
 }
+static void test_paused_frame(uint32_t msec) { (void)msec; }
 
 static cstring_t test_theme_value(cstring_t filename) {
     return filename;
@@ -282,6 +283,7 @@ static void reset_server_state(int max_players) {
     test_ge.edicts = test_edicts;
     test_ge.num_edicts = max_players;
     test_ge.RunFrame = test_run_frame;
+    test_ge.PausedFrame = test_paused_frame;
     test_ge.ClientEntity = test_client_entity;
     test_ge.ClientInput = test_set_camera;
     test_ge.GetThemeValue = test_theme_value;

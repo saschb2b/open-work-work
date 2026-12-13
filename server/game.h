@@ -306,6 +306,10 @@ struct game_export {
     void (*Init)(void);
     void (*Shutdown)(void);
     void (*RunFrame)(void);
+    /* Every FRAMETIME of real time while the simulation is paused (never under an external clock): `msec` real
+     * milliseconds stood still since the last call. Presentation only, such as text that times out on real time;
+     * the simulation clock does not move. */
+    void (*PausedFrame)(uint32_t msec);
     /*Optional external-controller hooks. The server polls ExternalFrame even
      *while the simulation clock is externally owned; returned steps are
      *advanced by the server through the normal RunFrame boundary. */
