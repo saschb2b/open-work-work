@@ -36,7 +36,8 @@ Current inheritance paths are:
 - gameplay/cinematic transmission portraits already carry the explicit `SetCinematicScene` playercolor through `UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR`;
 - the build-placement cursor publishes the configured owner `playerState_t.color` in its cursor entity, matching Warsmash's build-cursor behavior;
 - the rally destination indicator publishes the owning player's configured color;
-- automatic ordinary minimap unit/building contacts render the local player's contacts white in every ally-filter state; in state `0`, non-local contacts use `renderEntity_t.team` so they inherit the resolved unit presentation color instead of re-deriving a player-slot color, while states `1` and `2` use relationship colours for non-local contacts (ally teal, hostile red, neutral/passive black);
+- automatic ordinary minimap unit/building contacts render the local player's contacts white in every ally-filter state; in state `0`, non-local contacts use `renderEntity_t.team` so they inherit the resolved unit presentation color instead of re-deriving a player-slot color, while states `1` (the start state) and `2` use relationship colours for non-local contacts (ally teal, hostile red, the neutral players dark blue), and Neutral Hostile is dark blue in state `0` too ([measured](minimap-markers.md#ordinary-contact-colours));
+- Neutral Passive's colour is 27, black, as 1.29.2's `GetPlayerColor(Player(27))` returns; it was forced to light grey (8) before #824;
 - renderer-created authored attachment children and building-damage fire already inherit their parent `renderEntity_t.team`.
 
 These values are sampled when the transient/derived visual is created. Existing projectile/effect instances are not recolored retroactively if the unit's color changes later.

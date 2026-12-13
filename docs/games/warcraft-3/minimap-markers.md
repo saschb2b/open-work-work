@@ -170,13 +170,31 @@ Creep camps draw first, every other contact after (`wc3_minimap_contact_layer` i
 neutral building's icon over the camp guarding it, and on (2)BootyBay the camps' discs hid the Goblin Laboratory
 icons until the order changed (issue 513).
 
+### Ordinary contact colours
+
 For ordinary unit/building contacts:
 
 - the local player's contacts are white in every ally-filter state;
 - state `0` leaves non-local contacts in their already-resolved presentation
-  team colour (`renderEntity_t.team`);
+  team colour (`renderEntity_t.team`), except Neutral Hostile's, which are dark blue (0,0,50);
 - states `1` and `2` use relationship colours for non-local contacts: ally teal,
-  hostile red, and neutral player slots/creeps black.
+  hostile red, and the neutral player slots (24-27) dark blue (0,0,50), `WC3_MINIMAP_NEUTRAL_RGB`.
+
+A game starts in state `1`. Measured 2026-12-13 in 1.29.2 (#824; probes mm4 to mm6: Farms and paused Footmen of
+Players 2, 13, 14, 21 and 9, Neutral Hostile and Neutral Passive, fog off, the state set with
+`SetAllyColorFilterState` from arrow keys, PNG shots at 800x600):
+
+| State | Other players | Neutral Hostile | Neutral Passive |
+|---|---|---|---|
+| at the start, `GetAllyColorFilterState()` 1 | (255,0,0), all enemies here | (0,0,50) | (0,0,50) |
+| `0` | their colours: 0042FF, 9B0000, 0000C3, 282828, 959697 | (0,0,50) | (0,0,0), its colour 27 |
+| `1` and `2` | (255,0,0) | (0,0,50) | (0,0,50) |
+
+Units and buildings take the same colour. Ours started in state `0`, drew Neutral Passive light grey there (its colour
+was forced to 8; `GetPlayerColor(Player(27))` is 27 in 1.29.2) and the neutrals black in states `1` and `2`; Pudge
+Wars' Neutral Passive lamps were grey squares where retail drew dark blue ones. Not measured: Neutral Victim and
+Extra (25 and 26 keep their black colours in state `0`), an ally's colour, and whether retail's enemy red follows the
+Player Colors palette (ours does: palette entry 0). Test: `wc3_minimap_neutral_color.*`.
 
 `G_SelectionRelation()` and `EF_NEUTRAL` retain their selection/hover meaning:
 an allied player without shared control can still be selection-neutral. The
@@ -193,7 +211,8 @@ colour.
 `WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR` (the WC3 meaning of the generic
 `UI_PLAYERSTAT_GAME_VARIANT`). `currentplayer` calls affect only that player's
 value; calls outside a local-player context update all clients. Values are
-clamped to the three WC3 states `0..2`. State `2` currently has the same minimap
+clamped to the three WC3 states `0..2`; every player starts a map at `1` (`G_InitMapPlayer`,
+[measured](#ordinary-contact-colours)). State `2` currently has the same minimap
 result as state `1`; retail's separate world-model recolouring for state `2` is
 not implemented by this marker work. The player cycles the same value with the
 Ally Color Mode button beside the minimap or Alt-A

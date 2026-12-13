@@ -689,7 +689,7 @@ static void G_InitMapPlayerSlot(gameClient_t *client, mapPlayer_t const *player)
     }
 }
 
-static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernum) {
+void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernum) {
     mapPlayer_t const *player = mapinfo ? mapinfo->players + playernum : NULL;
     cstring_t name = player && player->playerName ? G_LevelString(player->playerName) : NULL;
     player_t *ps = &clent->client->ps;
@@ -705,8 +705,8 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     memset(ps, 0, sizeof(player_t));
     ps->number = playernum;
     ps->team = G_MapPlayerTeam(mapinfo, playernum);
+    /* Neutral Passive was forced to light grey (8); 1.29.2's GetPlayerColor(Player(27)) is 27, black (#824). */
     ps->color = player ? player->color : playernum;
-    if (playernum == PLAYER_NEUTRAL_PASSIVE) ps->color = WC3_PLAYER_COLOR_LIGHT_GRAY;
     ps->race = G_StartRace(player);
     ps->name = (string_t)name;
     ps->start_location = player ? (int32_t)playernum : -1;
@@ -714,6 +714,8 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     ps->stats[PLAYERSTATE_FOOD_CAP_CEILING] = (uint32_t)MAX(0, game.constants.foodCeiling);
     ps->stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 100;
     ps->stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = 100;
+    /* 1.29.2 starts a game with ally colours on the minimap (GetAllyColorFilterState() 1); ours started at 0 (#824). */
+    ps->stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] = WC3_MINIMAP_ALLY_COLOR_MINIMAP;
     /* Neutral Hostile awards creep bounty by default; maps may override via SetPlayerState. */
     ps->stats[PLAYERSTATE_GIVES_BOUNTY] = (playernum == PLAYER_NEUTRAL_AGGRESSIVE);
     ps->vieworigin = G_MakeServerOrigin(player ? player->startingPosition.x : 0.0f, player ? player->startingPosition.y : 0.0f, 0.0f);

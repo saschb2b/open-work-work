@@ -47,15 +47,17 @@ their own. The frames stay in the 4:3 area like the minimap; they do not extend 
 |---|---|---|
 | Signal | `MiniMapSignalButton` | `signal`: the minimap signal overlay, as Alt-G ([alerts and pings](alerts-and-minimap-pings.md)) |
 | Terrain | `MiniMapTerrainButtonActive`, disabled | none: the minimap always draws terrain; there is no toggle yet |
-| Ally Color Mode | by `WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR` | `allycolors`, also Alt-A: players, minimap, world, players |
+| Ally Color Mode | by `WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR` | `allycolors`, also Alt-A: minimap (the start), world, players, minimap |
 | Creep Display | `MiniMapCreepButtonActive` while camps show, `MiniMapCreepButtonInactive` while hidden | `creepcamps`, also Alt-R: hides or shows this player's [creep camp markers](minimap-markers.md) |
 | Formation | `MiniMapFormationOnButton` while formation movement is on, `MiniMapFormationOffButton` while off | `formation`, also Alt-F: turns this player's [formation movement](formation-movement.md) off or on |
 
-The ally filter's art: player colours (mode 0) is `MiniMapAllyButtonInactive`, minimap ally colours (1) is
-`MiniMapAllyButtonActive` and minimap and world (2) is `MiniMapAllyButtonOff`. Mode 0 against Inactive is measured:
-the retail capture's default button matches the Inactive icon far better than the other two. The order of the
-other two is inferred from the art (a handshake for ally colours on the minimap, crossed axes for the whole world)
-and from the score screen, which also shows Inactive for player colours.
+The ally filter's art, measured 2026-12-13 in 1.29.2 by setting each state with `SetAllyColorFilterState` (#824):
+player colours (mode 0) is `MiniMapAllyButtonOff`, the crossed axes; minimap ally colours (1) is
+`MiniMapAllyButtonInactive`, the handshake; minimap and world (2) is `MiniMapAllyButtonActive`, the handshake under a
+magnifier. A game starts in mode 1 (`GetAllyColorFilterState()` returned 1), which is why the default button is the
+Inactive art. Ours took Inactive for player colours and started in mode 0 until then. The Alt-A order after the start
+state is not measured (XTest's Alt+A does not reach the game). The score screen's ally button
+(`hud_score_screen.c`) is a different control and keeps its Inactive and Active art.
 
 `G_SetMinimapAllyColor` (game/g_minimap.c) is the one writer of the filter: the `allycolors` command and the JASS
 native `SetAllyColorFilterState` both go through it. It drops the console cache (`resourcebar.gold = -1`), so the
