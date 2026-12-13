@@ -103,6 +103,10 @@ Frame "FRAME" "OptionsMenu" {
             Frame "CHECKBOX" "FormationToggleCheckBox" {
                 SetPoint TOPLEFT, "SubgroupCheckBox", BOTTOMLEFT, 0.0, -0.005,
             }
+            Frame "TEXT" "FormationToggleLabel" {
+                SetPoint LEFT, "FormationToggleCheckBox", RIGHT, 0.01, 0.0,
+                Text "FORMATION_TOGGLE",
+            }
             Frame "CHECKBOX" "CustomKeysCheckBox" {
                 SetPoint TOPLEFT, "FormationToggleCheckBox", BOTTOMLEFT, 0.0, -0.005,
             }

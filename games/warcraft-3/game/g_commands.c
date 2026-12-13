@@ -2487,6 +2487,13 @@ CLIENTCOMMAND(MinimapAllyColors) {
     G_RefreshResourceBar(clent);
 }
 
+/* Alt-F and the Formation button: turn this player's formation movement off or on (g_formation.c). */
+CLIENTCOMMAND(Formation) {
+    (void)argc; (void)argv;
+    G_SetFormationOn((int32_t)clent->client->ps.number, !G_FormationOn(clent->client->ps.number));
+    G_RefreshResourceBar(clent);
+}
+
 /* Alt-R and the Creep Display button: show or hide this player's creep camps on the minimap. */
 CLIENTCOMMAND(MinimapCreepCamps) {
     (void)argc; (void)argv;
@@ -3688,6 +3695,7 @@ clientCommand_t clientCommands[] = {
     { "scorescreen_allycolors", CMD_ScoreScreenAllyColors },
     { "allycolors", CMD_MinimapAllyColors },
     { "creepcamps", CMD_MinimapCreepCamps },
+    { "formation", CMD_Formation },
     { "jassdialog", CMD_JassDialogChoice },
     { "debugspawn", CMD_DebugSpawn },
     { "enemiesclear", CMD_EnemiesClear },
@@ -3729,16 +3737,21 @@ clientCommand_t clientCommands[] = {
 static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
 
 /* The client ends an order in "subgroup" when Ctrl is held and its Subgroup order modifier key option is on
- * (cl_subgroup_order); the handlers never see the word, they see the narrowed selection through
- * FOR_CONTROLLABLE_SELECTED_UNITS for this one command. */
+ * (cl_subgroup_order), and before that in "formation" when Alt is held and its Formation toggle option is on
+ * (cl_formation_toggle). The handlers never see the words: they see the narrowed selection through
+ * FOR_CONTROLLABLE_SELECTED_UNITS and the flipped formation through G_OrderKeepsFormation, for this one command. */
 void G_ClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     bool const narrow = argc > 1 && argv && argv[argc - 1] && !strcmp(argv[argc - 1], "subgroup");
+    uint32_t const rest = narrow ? argc - 1 : argc;
+    bool const flip = rest > 1 && argv[rest - 1] && !strcmp(argv[rest - 1], "formation");
     edict_t *main = narrow && ent && ent->client ? G_GetMainSelectedUnit(ent->client) : NULL;
     orderSubgroup_t const outer = order_subgroup; /* a command a command runs keeps the outer one's narrowing */
+    gameClient_t const *outer_flip = G_SetFormationFlip(flip && ent ? ent->client : NULL);
 
     if (main) order_subgroup.client = ent->client, order_subgroup.class_id = main->class_id;
-    G_DispatchClientCommand(ent, narrow ? argc - 1 : argc, argv);
+    G_DispatchClientCommand(ent, flip ? rest - 1 : rest, argv);
     order_subgroup = outer;
+    G_SetFormationFlip(outer_flip);
 }
 
 static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {

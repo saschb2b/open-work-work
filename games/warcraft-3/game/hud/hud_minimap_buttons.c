@@ -96,9 +96,8 @@ void UI_WriteMinimapButtons(gameClient_t *client) {
         { minimap_ally_stem[mode], "Pushed", "allycolors" },
         { G_CreepCampMarkersShown(client->ps.number) ? "MiniMapCreepButtonActive" : "MiniMapCreepButtonInactive",
           "Pushed", "creepcamps" },
-        /* TODO: no formation-movement preference yet (Alt-F); group moves always keep formation, so that state is
-         * drawn disabled. */
-        { "MiniMapFormationOnButton", "EnabledPushed", NULL },
+        { G_FormationOn(client->ps.number) ? "MiniMapFormationOnButton" : "MiniMapFormationOffButton", "EnabledPushed",
+          "formation" },
     };
     FOR_LOOP(i, MINIMAP_BUTTON_COUNT) UI_WriteMinimapButton(client, i, &art[i]);
 }

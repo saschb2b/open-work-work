@@ -686,6 +686,14 @@ reopening one its player closed. A multiplayer pause uses it to turn every open 
 Game ([multiplayer pause](../games/warcraft-3/pause-and-modal-ui.md#multiplayer-pause)). A v48 client would open the
 window instead.
 
+## Minimap ping kinds (protocol 53)
+
+`svc_minimap_ping`'s flags byte may hold `MINIMAP_PING_ALERT` (an attack alert), and a signal ping now carries
+`MINIMAP_PING_EXTRA_EFFECTS` as `PingMinimapEx(..., true)`'s does. The client hands both to `re.DrawMinimapPing`, whose
+game renderer picks the ping model's sequences
+([the ping's model](../games/warcraft-3/alerts-and-minimap-pings.md#the-pings-model)). A v52 client opens both as
+plain pings.
+
 ## Save transfer (protocol 52)
 
 The host sends a multiplayer save to another machine with `svc_save_offer` (`[byte gameStorageKind_t] [string name]`)

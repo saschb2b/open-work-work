@@ -67,6 +67,9 @@ MiniMapCreepButtonInactiveDisabled=TestUI\Textures\minimap-creep-inactive-disabl
 MiniMapFormationOnButtonEnabled=TestUI\Textures\formation-on.blp
 MiniMapFormationOnButtonEnabledPushed=TestUI\Textures\formation-on-down.blp
 MiniMapFormationOnButtonDisabled=TestUI\Textures\formation-on-disabled.blp
+MiniMapFormationOffButtonEnabled=TestUI\Textures\formation-off.blp
+MiniMapFormationOffButtonEnabledPushed=TestUI\Textures\formation-off-down.blp
+MiniMapFormationOffButtonDisabled=TestUI\Textures\formation-off-disabled.blp
 
 [Human]
 ConsoleInventoryCoverTexture=TestUI\Textures\human-inventory-cover.blp

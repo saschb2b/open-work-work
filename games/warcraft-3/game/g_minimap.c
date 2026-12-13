@@ -159,7 +159,9 @@ static void G_AttackAlertNotify(gameClient_t *recipient, edict_t *victim, bool a
     if (!recipient || !victim || !G_AttackAlertCanNotify(recipient, &victim->s.origin2)) return;
     G_AttackAlertPlaySound(recipient, allied, town);
     G_AttackAlertShowAdvisor(recipient, G_GetPlayerClientByNumber(victim->s.player), allied, town);
-    G_SendMinimapPing(recipient, &victim->s.origin2, WC3_ATTACK_PING_DURATION, color, MINIMAP_PING_REMEMBER);
+    /* An alert opens with the converging wedges (MINIMAP_PING_ALERT, measured, #749); it opened as a plain ping. */
+    uint32_t const flags = MINIMAP_PING_REMEMBER | MINIMAP_PING_ALERT;
+    G_SendMinimapPing(recipient, &victim->s.origin2, WC3_ATTACK_PING_DURATION, color, flags);
     G_AttackAlertCommitCooldown(recipient);
 }
 
@@ -248,10 +250,12 @@ bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
      * white for one second (issue #574). */
     rgb = WC3_PlayerColorRGB(WC3_PLAYER_COLORS_DEFAULT, G_PlayerTeamColor(client->ps.number));
     color = MAKE(color32_t, (uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255);
+    /* It opens with the "!" and the expanding circle, as PingMinimapEx's extra effects (#749); it opened plain. */
+    uint32_t const flags = MINIMAP_PING_REMEMBER | MINIMAP_PING_EXTRA_EFFECTS;
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *recipient = game.clients + i;
         if (recipient == client || G_GetPlayerAlliance(&client->ps, &recipient->ps, ALLIANCE_PASSIVE))
-            G_SendMinimapPing(recipient, &position, WC3_SIGNAL_PING_DURATION, color, MINIMAP_PING_REMEMBER);
+            G_SendMinimapPing(recipient, &position, WC3_SIGNAL_PING_DURATION, color, flags);
     }
     return true;
 }

@@ -1,9 +1,9 @@
 # Moving to an unreachable point
 
 Where a unit ordered to a point it cannot reach stops, measured in 1.29.2 on a flat map (December 2026,
-[#685](https://github.com/saschb2b/open-work-work/issues/685)). The rule is not settled yet, so Open Work Work keeps
-its own: the open questions are at the end. On stock maps the pit and water scenes of the
-[route traces](route-traces.md) differ too.
+[#685](https://github.com/saschb2b/open-work-work/issues/685)), and [the rule](#the-rule) Open Work Work follows
+from it: 48 of the probe's 51 scenes end within 16 units of 1.29.2. Three squares and the pit and water scenes of the
+[route traces](route-traces.md) still differ ([open](#open)).
 
 ## Running it
 
@@ -26,7 +26,7 @@ from `Maps/` of a private home, as `route_probe.py oww` does. `route_probe.py co
 ## Measured
 
 A Peasant (collision 16) unless noted, ordered to (0, 0); the end point after 13 s, and the order then (0 when it
-had stopped):
+had stopped). The Open Work Work columns of parts 1 to 3 are from before [the rule](#the-rule):
 
 | Scene | Shape around the point | Start | 1.29.2 | Open Work Work |
 | --- | --- | --- | --- | --- |
@@ -55,10 +55,10 @@ The Open Work Work column is from the same run, where no unit is still walking a
   the north face although the west face faces it and the Peasant from the same start stops there.
 - **Faces on the + side sit one cell farther.** The Peasant stops 23 to 30 from a west or south face, 48 from the
   bar's north face.
-- **Open Work Work** snaps the point to the nearest pathable cell, scanning from low y and low x, whatever the start:
-  the south face for the Peasant, the east face for the Knight (`CM_ClosestPathablePointForRadiusFlags` in
-  `server/sv_routing.c`). Inside the closed ring the point is pathable, so the unit takes the reachable fallback
-  (`CM_ClosestReachablePointForRadiusFlags`), which scans the same way.
+- **Open Work Work snapped** the point to the nearest pathable cell, scanning from low y and low x, whatever the
+  start: the south face for the Peasant, the east face for the Knight (`CM_ClosestPathablePointForRadiusFlags` in
+  `server/sv_routing.c`). Inside the closed ring the point is pathable, so the unit took the router's partial route,
+  whose ties went to the longer walk.
 
 ### Part 2: sizes, sides, the bar off its axis
 
@@ -109,17 +109,62 @@ What part 2 settles and what it suggests:
   east point (480) fits four cells.
 - **Measured from the goal cell's centre (16, 16) the two faces tie**: 432 for a Peasant's -416 and 448. That fits
   "the face toward the start wins a tie", and the bar from its own axis (c6, a tie by path as well) takes the north.
-- **The Knight does not fit yet.** It walks round the square to the + side from the west (c12) and the south (c19),
-  but stays south of the bar (c30, which would cost a 1600-unit walk round). A search bounded by its cost, which
-  would also explain the stock-map cases below, is the next thing to test.
+- **The Knight's walk round is bounded.** It walks round the square to the + side from the west (c12) and the south
+  (c19), but stays south of the bar (c30, which would cost a 1600-unit walk round). Part 3 measures the bound.
+
+### Part 3: bars and squares of growing length
+
+Scenes c35 to c51 (December 2026). The bars are 8 cells tall (y -128 to 128); the Knight's goal is (0, 0), the
+Peasant's (0, 96), a cell nearer the north face. The squares are solid, the Knight starts 816 west of their face.
+
+| Scene | Shape | Unit, start | 1.29.2 | Open Work Work before | now |
+| --- | --- | --- | --- | --- | --- |
+| c35 | bar 8 | Knight, (0, -900) | (176, 0), the east end | (176, -16) | (176, 16) |
+| c36 | bar 16 | Knight | (22, 176), round to the north | (-16, 176) | (16, 176) |
+| c37 | bar 24 | Knight | (23, 176), north | (-16, 176) | (16, 176) |
+| c38 | bar 32 | Knight | (16, -183), stays south | (-16, 176) | (16, -176) |
+| c39, c40 | bars 40, 48 | Knight | (16, -183), south | (-16, 176) | (16, -176) |
+| c41 | bar 8 | Peasant, (0, -900) | (29, 175), north | (-16, 176) | (16, 176) |
+| c42 to c44 | bars 16 to 32 | Peasant | (1, 176), north | (-16, 176) | (16, 176) |
+| c45, c46 | bars 40, 48 | Peasant | (16, -157), south | (-16, 176) | (16, -144) |
+| c47 | square 32 | Knight, (-1328, 0) | (5, 560), north | (560, -16) | (16, 560) |
+| c48 | square 40 | Knight, (-1456, 0) | (-688, 4), west | (688, -16) | (16, 688) |
+| c49 | square 48 | Knight, (-1584, 0) | (1, 816), north | (816, -16) | (16, 816) |
+| c50, c51 | squares 56, 64 | Knight | (-945, 3), (-1072, 3), west | east | north |
+
+The Knight and the Peasant face the same bars and walk round the same distance, yet at bar 32 the Knight stays south
+and the Peasant goes north: whatever bounds the walk counts the straight distance to the goal, which is 96 shorter
+for the Peasant. Where 1.29.2 walks round, it ends at the face's middle, never at the bar's corner, which rules out a
+bound on each cell's own walk (that picks the nearest corner cell the bound still lets in).
+
+## The rule
+
+`M_MoveStandPoint` (`games/warcraft-3/game/skills/s_move_stand.c`) resolves a Move order's point, from JASS and from
+a single unit's click, and `CM_ClosestReachablePointWithinForRadiusFlags` (`server/sv_routing.c`) does the search:
+
+1. A point the unit can stand on is kept as it is.
+2. Otherwise the target is the **stand cell nearest the goal's cell**, distance measured from the goal cell's centre
+   with the unit's footprint (`1 + floor(collision / 16)` cells, `x - n/2 .. x + (n-1)/2`). From the goal cell's
+   centre a square's faces then tie for an even footprint (Peasant, Footman, Tauren) and the + side is a cell nearer
+   for the Knight's three, which is why the Knight alone walks round. A tie goes to the cell nearer the centre of the
+   unit's own cell, then the higher y, then the higher x.
+3. An A* search from the unit heads there, capped at **twice the straight distance from the unit to the goal**: a
+   cell is searched while its walk plus its straight distance to that stand cell stays within the cap. Reached, the
+   stand cell is the point.
+4. Not reached, the point is the searched cell nearest the goal's cell, with the same ties: the face toward the start.
+
+The cap was fitted on a walk model of the probe (octile walk on 32-unit cells with the same footprint): every bar and
+face scene fits 1.86 to 2.03 times the straight distance, so 2.0. A pathable goal inside a closed ring has no stand
+cell in reach, and the router's partial route (`path_search_bounded_filtered`) takes it to the explored cell nearest
+the goal; its tie now goes to the shorter walk, so the unit stops at the face toward it (c5, c31, c32).
+`games/warcraft-3/game/tests/t_move_unreachable_goal.c` asserts parts 1 to 3 except the three squares below.
 
 ## Open
 
-- The rule, from part 2's leads: the three-cell footprint and the corner it stands on, the tie measured from the
-  goal cell's centre, and why the Knight walks round the square and not round the bar. Bars and squares of growing
-  length, with the Knight and the Peasant, would show whether the walk round is bounded by its cost.
-- The stock-map scenes: into the enclosed pit on (4)LostTemple 1.29.2 stops 916 from the point after 7.6 s, farther
-  than its start (884); the nearest point it can reach is about 272 from it. Into deep water it stops 1947 from the
-  point after 401 units; the nearest point it can reach, with the trees, is about 1406 from it. Neither is the
-  nearest reachable point ([route traces](route-traces.md)).
-- Then `t_move_unreachable_goal.c` asserting the rule.
+- **Squares of 40, 56 and 64 cells** (c48, c50, c51): 1.29.2 stays on the west face, but walks round the 32- and
+  48-cell squares to the north. No bound on the walk, on the walk plus the distance left, or on each cell's walk fits
+  that order; the rule takes the north face for all five.
+- **The stock-map scenes.** Into the enclosed pit on (4)LostTemple 1.29.2 stops 916 from the point after 7.6 s and
+  1369 units, farther than its start (884); Open Work Work walks 3971 units (5237 before the rule) and is still
+  walking at 30 s, at (-2011, 1440). Into deep water 1.29.2 stops 1953 from the point after 401 units at
+  (1803, -6735); Open Work Work walks 1240 units to (2352, -7312), as before ([route traces](route-traces.md)).
