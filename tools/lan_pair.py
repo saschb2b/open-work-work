@@ -194,6 +194,10 @@ class Instance:
             time.sleep(1)
         return False
 
+    def shots(self) -> list[Path]:
+        """This native instance's screenshots, oldest first."""
+        return sorted((self.dir / "screenshots").glob("shot*.jpg"))
+
     def screenshot(self, out: Path, suffix: str = "") -> Path | None:
         self.command("screenshot")
         time.sleep(3)
@@ -201,7 +205,7 @@ class Instance:
         if self.remote:
             subprocess.run(["scp", "-q", f"{self.remote}:{self.rdir}/screenshots/shot0000.jpg", str(target)])
         else:
-            shots = sorted((self.dir / "screenshots").glob("shot*.jpg"))
+            shots = self.shots()
             if shots:
                 shutil.copy(shots[-1], target)
         return target if target.exists() else None
@@ -526,6 +530,26 @@ def pause_and_resume(host: Instance, guest: Instance, run_dir: Path, check) -> N
     print(f"     screenshot {guest.name} resumed: {shot or 'none'}")
 
 
+SAVE_BURST = 40  # screenshots per instance, a client frame apart: the box lasts about one 100 ms server frame
+
+
+def save_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """The host saves from its game menu's panel (issue #554): every screen shows the "Saving Game..." box for a
+    moment, white on the host's and green on the guest's, and the save lands in the host's multiplayer saves folder.
+    Each instance takes a burst of screenshots around the save; the run keeps every one as <name>-saving-<n>.jpg."""
+    burst = [line for _ in range(SAVE_BURST) for line in ("wait", "screenshot")]
+    before = {inst.name: len(inst.shots()) for inst in (host, guest)}
+    guest.command(*burst)
+    host.command("cmd menu_save_named lanpair-save", *burst)
+    time.sleep(8)
+    saves = list((host.dir / "home").glob("**/saves/multiplayer/lanpair-save.sav"))
+    check("the host's save is in its multiplayer saves folder", bool(saves))
+    for inst in (host, guest):
+        for n, shot in enumerate(inst.shots()[before[inst.name]:]):
+            shutil.copy(shot, run_dir / f"{inst.name}-saving-{n:02d}.jpg")
+        print(f"     screenshots {inst.name} saving: {run_dir}/{inst.name}-saving-*.jpg")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--guest", action="append", default=[], help="native, wine or ssh:USER@HOST (repeatable)")
@@ -557,6 +581,9 @@ def main() -> int:
     ap.add_argument("--pause", action="store_true",
                     help="the first guest pauses from its game menu, the host resumes, and the game time stops "
                          "in between")
+    ap.add_argument("--save", action="store_true",
+                    help="the host saves from its game menu: the save lands in its multiplayer saves folder, and a "
+                         "burst of screenshots from each instance shows the Saving Game... box (native guest)")
     ap.add_argument("--host-blue", action="store_true",
                     help="the host takes blue, the colour of the first open slot, before the guests join; the first "
                          "guest must join on red, the first free colour")
@@ -671,6 +698,8 @@ def main() -> int:
             print(f"     screenshot {inst.name}: {shot or 'none'}")
         if args.pause and guests:
             pause_and_resume(host, guests[0], run_dir, check)
+        if args.save and guests:
+            save_game(host, guests[0], run_dir, check)
         if args.observer and guests:
             watch_to_the_end(host, guests[0], run_dir, check)
         if args.on_defeat and guests:

@@ -172,8 +172,9 @@ static bool PF_StoragePath(gameStorageKind_t kind, gameStorageAccess_t access,
     switch (kind) {
     case GAME_STORAGE_USER: FS_UserPath(name, out, size); return out[0] != '\0';
     case GAME_STORAGE_SAVE:
+    case GAME_STORAGE_MULTIPLAYER_SAVE:
         if (!strcmp(name, ".") || !strcmp(name, "..") || strpbrk(name, "/\\")) return false;
-        FS_SavePath(name, out, size);
+        (kind == GAME_STORAGE_SAVE ? FS_SavePath : FS_MultiplayerSavePath)(name, out, size);
         return out[0] != '\0';
     case GAME_STORAGE_SCRIPT_SAVE:
         return access == GAME_STORAGE_WRITE && FS_ScriptSavePath(name, out, size);
@@ -204,6 +205,7 @@ static uint32_t PF_VisitCatalog(gameCatalogKind_t kind, gameCatalogVisit_t visit
     switch (kind) {
     case GAME_CATALOG_MAPS: return FS_ListMaps(visit, context);
     case GAME_CATALOG_SAVES: return FS_VisitSaveNames(visit, context);
+    case GAME_CATALOG_MULTIPLAYER_SAVES: return FS_VisitMultiplayerSaveNames(visit, context);
     default: return 0;
     }
 }

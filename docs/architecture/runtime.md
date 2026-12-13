@@ -80,7 +80,7 @@ When neither a usable `$XDG_DATA_HOME` nor `$HOME` is available (portable/read-o
 LAN rejoin tokens live in `<fs_homepath>/rejoin.txt`: one tab-separated line per game (game id, token, host, name,
 map), newest first, at most eight games ([LAN rejoin](network.md#lan-rejoin-protocol-29)).
 
-Gameplay saves resolve under the same home directory: `$XDG_DATA_HOME/<game>/saves/<name>.sav` when set to an absolute path, otherwise `~/.local/share/<game>/saves/<name>.sav` on Unix; `%APPDATA%\<game>\saves\<name>.sav` on Windows; else `share/<game>/saves/`. See [Warcraft III Save/Load](../games/warcraft-3/save-load.md).
+Gameplay saves resolve under the same home directory: `$XDG_DATA_HOME/<game>/saves/<name>.sav` when set to an absolute path, otherwise `~/.local/share/<game>/saves/<name>.sav` on Unix; `%APPDATA%\<game>\saves\<name>.sav` on Windows; else `share/<game>/saves/`. A multiplayer game's saves go to a `multiplayer` folder inside it (`FS_MultiplayerSavePath`). See [Warcraft III Save/Load](../games/warcraft-3/save-load.md).
 
 After step 6, `map` and `connect` cvars are explicitly cleared, then re-populated from command-line arguments in steps 7–8.
 

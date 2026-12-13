@@ -201,6 +201,7 @@ bool FS_MapDataPath(cstring_t name, string_t out, uint32_t out_size);
 bool FS_CreateDirectoryPath(cstring_t dir);
 void FS_ConfigPath(cstring_t rel, string_t out, uint32_t out_size);
 void FS_SavePath(cstring_t rel, string_t out, uint32_t out_size);
+void FS_MultiplayerSavePath(cstring_t rel, string_t out, uint32_t out_size); /* <save dir>/multiplayer/<rel>.sav */
 /* JASS-only filesystem API: engine-scoped sandbox, not the manual save area. */
 void FS_ResetScriptSaveScope(void);
 bool FS_BindScriptSaveScope(cstring_t manual_name);
@@ -289,6 +290,7 @@ handle_t FS_FindFirstFile(cstring_t mask, sfileFindData_t *findData);
 bool FS_FindNextFile(handle_t find, sfileFindData_t *findData);
 bool FS_FindClose(handle_t find);
 uint32_t FS_VisitSaveNames(fsMapListFunc_t func, void *userData);
+uint32_t FS_VisitMultiplayerSaveNames(fsMapListFunc_t func, void *userData);
 uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData);
 void FS_AddUserMapsDirectory(void);
 bool FS_UserMapPathValid(cstring_t path);

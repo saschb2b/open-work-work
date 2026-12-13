@@ -13,7 +13,6 @@
 #include "common/player_colors.h"
 
 #define WC3_PAUSE_TIMEOUTS 3 // pauses; each player's in a multiplayer game, 1.29.2's <2, <1, <0 timeouts remaining>
-#define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused: 1.29.2's world pixels fell to 0.40 of theirs
 
 /* What orders or selects, which a paused game refuses: 1.29.2 took no click into the world while paused. */
 static cstring_t const pause_refused[] = {
@@ -46,7 +45,7 @@ static cstring_t const pause_refused[] = {
 };
 
 /* A referee: an observer of a lobby whose Observers popup said Referees. */
-static bool G_PauseReferee(gameClient_t const *client) {
+bool G_PauseReferee(gameClient_t const *client) {
     return client->ps.stats[PLAYERSTATE_OBSERVER] && (level.setup.map_flags & WC3_MAP_REFEREES);
 }
 
@@ -92,6 +91,7 @@ static void G_PauseAnnounce(gameClient_t const *client, cstring_t key, uint32_t 
 static void G_PauseSet(gameClient_t const *by) {
     level.pause.by = by ? (uint8_t)(by->ps.number + 1) : 0;
     level.pause.referee = by && G_PauseReferee(by);
+    G_EndSaveSplash(); /* no frame runs while paused to take the box down; the pause's dim replaces the save's */
     FOR_LOOP(i, game.max_clients) game.clients[i].ps.cinefade = by ? WC3_PAUSE_DIM : 0.0f;
     G_RefreshPauseState();
     FOR_LOOP(i, game.max_clients) {

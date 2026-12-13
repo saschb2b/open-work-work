@@ -1,0 +1,16 @@
+// Synthetic fixture shaped as 1.29.2's: the "Saving Game..." box a multiplayer save shows (t_mp_save.c).
+
+Frame "TEXT" "GameSaveSplashTextTemplate" { FrameFont "MasterFont", 0.013, "", }
+
+Frame "DIALOG" "GameSaveSplashDialog" {
+    Width 0.192,
+    Height 0.096,
+    DialogBackdrop "GameSaveSplashBackdrop",
+    Frame "BACKDROP" "GameSaveSplashBackdrop" {
+        BackdropBackground "TestUI\Textures\solid_white.blp",
+    }
+    Frame "TEXT" "GameSaveSplashText" INHERITS "GameSaveSplashTextTemplate" {
+        SetPoint CENTER, "GameSaveSplashDialog", CENTER, 0.0, 0.0,
+        Text "SAVING_GAME",
+    }
+}
