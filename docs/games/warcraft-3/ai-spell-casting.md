@@ -52,8 +52,12 @@ after the unit's autocast turn and when it finds no enemy to engage, calls `S_Tr
 `ai_cast_heal_ward`, `ai_cast_heal_area`, `ai_cast_heal_spray`, `ai_cast_raise`) with the same targets and the same
 "wounded enough" rule as in a fight; 1.29.2's creep Alchemist sprayed and its Paladin and Death Knight raised the
 dead with no enemy near (#581).
-So after a fight a computer's Paladin lights the wounded, a Shadow Hunter sends his Healing Wave, a Keeper channels
-Tranquility and a creep camp's Furbolg Shaman rejuvenates the camp, until nobody near has lost a quarter of its life.
+So after a fight a computer's Paladin lights the wounded, a Shadow Hunter sends his Healing Wave and a Keeper channels
+Tranquility, until nobody near has lost a quarter of its life. A creep casts no Healing Wave and no Rejuvenation
+idle (#904): with a camp mate at 40% or 50% and no enemy near, 1.29.2's creep Shadow Hunter
+(`tools/parity/probes/ai-heal-pick-4.j`) and Furbolg Shaman (`ai-heal-timing.j`) cast nothing in 12 s, where its
+Paladin lit the mate 3.008 s in, once, to 50% (the beat and the idle threshold are #946). A computer player's healers
+after a fight are not measured and keep the idle turn.
 A healer with an enemy in acquisition range engages it instead and heals from the fight's turn. Only a unit that
 stands idle under `ai_stand` gets the idle turn: a unit under an order or on a script's move, on Hold
 Position, asleep (`AI_SLEEPING`) or walking back to its camp (`CREEP_GUARD_RETURNING`) is never interrupted, and a
@@ -266,8 +270,8 @@ Y, 30 scenes, each heal logged with every unit's life.
 - Hit last, a Paladin cannot light himself (`notself`): he lit X at 50%, not Y at 57% whom another Footman was
   hitting. Of two friends both under attack either took the later heal (Y at 37% once, X at 62% once): whoever was
   hit last.
-- With X and Y at 50% and no enemy near, the Shadow Hunter cast nothing in 12 s; the engine heals from an idle
-  stand (#904).
+- With X and Y at 50% and no enemy near, the Shadow Hunter cast nothing in 12 s; the engine healed from an idle
+  stand until #904.
 
 1.29.2 decides a heal on each hit a friend takes once the spell is ready (`ai-heal-timing.j`: each later wave and
 light was ordered at the instant of a hit, 0.0 to 0.01 s after it), the first at the fight's start; the engine decides
@@ -599,8 +603,10 @@ The first two failed before this change.
 - after a fight is won, a computer's Paladin lights the ally that came out of it wounded once, and spends nothing more
   once that ally is above three quarters of its life;
 - the same Paladin on a move order walks on past a wounded ally, and a human player's Paladin heals nobody by himself;
-- an idle Neutral Hostile Furbolg Shaman rejuvenates the wounded Furbolg of its camp once, stays where it is, and casts
-  no second Rejuvenation after the first has healed it.
+- an idle Neutral Hostile Furbolg Shaman leaves the wounded Furbolg of its camp be and stays where it is.
+
+`games/warcraft-3/game/tests/t_ai_creep_idle_heal.c` (`'wc3_ai_creep_idle_heal.*'`): a creep Shadow Hunter sends no
+Healing Wave in 12 s to a camp mate at half its life (it did before #904), and a creep Paladin lights one at 40%.
 
 The same file holds the computer heroes' regeneration items ([player AI](player-ai.md#heroes-use-their-items)).
 

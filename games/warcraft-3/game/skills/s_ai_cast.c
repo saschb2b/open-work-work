@@ -614,8 +614,12 @@ static bool ai_cast_toggle(edict_t *unit, abilityitem_t const *item, uint32_t le
 
 /* Is the ability's support class one that heals (a friend, through a ward's aura or a spray, around a channelling
  * caster) or raises corpses? The only spells an idle unit casts (S_TryUnitAIIdleCast): 1.29.2's creep Alchemist
- * sprayed and its Paladin and Death Knight raised with no enemy near (#581). */
-static bool ai_cast_idle(ability_t const *ability) {
+ * sprayed, its Paladin lit a wounded camp mate and its Paladin and Death Knight raised with no enemy near (#581).
+ * Fix (#904): a creep's Healing Wave and Rejuvenation wait for a fight; 1.29.2's creep Shadow Hunter and Furbolg
+ * Shaman left a camp mate at half its life for 12 s, where the engine healed it at once. */
+static bool ai_cast_idle(edict_t const *unit, ability_t const *ability) {
+    if (ability && unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE &&
+        (ability->proc == CAbilityHealingWave || ability->proc == CAbilityRejuvination)) return false;
     FOR_LOOP(i, ability ? sizeof(ai_support_classes) / sizeof(*ai_support_classes) : 0) {
         bool (*cast)(edict_t *, abilityitem_t const *, uint32_t) = ai_support_classes[i].cast;
         if (ai_support_classes[i].proc == ability->proc)
@@ -631,7 +635,7 @@ static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const level = G_UnitAbilityLevel(unit, code);
     if (!idle && item.ability && (item.ability->flags & AB_TOGGLE)) return ai_cast_toggle(unit, &item, level);
-    if ((idle && !ai_cast_idle(item.ability)) || !ai_cast_usable(unit, &item, level)) return false;
+    if ((idle && !ai_cast_idle(unit, item.ability)) || !ai_cast_usable(unit, &item, level)) return false;
     if (idle) return ai_cast_support(unit, &item, level);
     FOR_LOOP(i, sizeof(ai_cast_classes) / sizeof(*ai_cast_classes))
         if (ai_cast_classes[i].cast(unit, &item, level)) return true;
