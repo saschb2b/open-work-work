@@ -488,6 +488,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_fonts.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_chat.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_countdown.c \
+	$(WC3_TEST_DIR)/test_menu_lobby_observers.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_picks.c \
 	$(WC3_TEST_DIR)/test_menu_oracle.c \
 	$(WC3_TEST_DIR)/test_menu_trigstr_lines.c \

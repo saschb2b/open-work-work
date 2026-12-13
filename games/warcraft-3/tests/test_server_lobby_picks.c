@@ -222,3 +222,58 @@ TEST(server_lobby_picks, forbidden_picks_are_refused) {
     T_EQ(svs.lobby.slots[2].race, kPlayerRaceUndead);
     slp_teardown(&a, &b);
 }
+
+/* Observers (issue #556): a guest takes the observers' team where the host's game offers it (LOBBY_PICK_OBSERVE) and
+ * gives up its colour while it watches; back on a team it needs a colour nobody plays. */
+TEST(server_lobby_picks, a_guest_watches_where_the_host_lets_it) {
+    uint32_t const picks[] = { SLP_ALL, SLP_ALL | LOBBY_PICK_OBSERVE, SLP_ALL, SLP_ALL };
+    slpGuest_t a, b;
+    client_t *alice, *bob;
+
+    T_ASSERT(slp_lobby());
+    T_NOT_NULL(alice = slp_join(&a, "Alice"));
+    T_NOT_NULL(bob = slp_join(&b, "Bob"));
+    SV_LobbySetPicks(4, picks, 4);
+    slp_command(bob, "lobby_pick 0 255 2 100"); /* Bob's slot offers no observing */
+    T_EQ(svs.lobby.slots[2].team, 2);
+    slp_command(alice, "lobby_pick 0 255 1 100");
+    T_EQ(svs.lobby.slots[1].team, LOBBY_TEAM_OBSERVER);
+    slp_command(bob, "lobby_pick 0 2 1 100"); /* Alice's colour, which nobody plays while she watches */
+    T_EQ(svs.lobby.slots[2].color, 1);
+    slp_command(alice, "lobby_pick 0 0 1 100"); /* back on a team in Bob's colour */
+    T_EQ(svs.lobby.slots[1].team, LOBBY_TEAM_OBSERVER);
+    slp_command(alice, "lobby_pick 0 0 4 100");
+    T_EQ(svs.lobby.slots[1].team, 0);
+    T_EQ(svs.lobby.slots[1].color, 4);
+    slp_teardown(&a, &b);
+}
+
+/* The game starts with an observer on its own map player: the map's row of a player who chose to watch, or a player
+ * the map does not use for an observer row. Neither spawns anything (type none, in no team); the game reads
+ * lobbyObserver, and the client plays the slot's map player. */
+TEST(server_lobby_picks, the_lobby_seats_observers_on_their_map_players) {
+    uint32_t const picks[] = { SLP_ALL, SLP_ALL | LOBBY_PICK_OBSERVE, 0, SLP_ALL };
+    mapInfo_t info = { 0 };
+    slpGuest_t a, b;
+    client_t *alice, *bob;
+    lobbySlot_t row;
+
+    T_ASSERT(slp_lobby());
+    T_NOT_NULL(alice = slp_join(&a, "Alice"));
+    T_NOT_NULL(bob = slp_join(&b, "Bob"));
+    row = svs.lobby.slots[2], row.map_player = 5, row.team = LOBBY_TEAM_OBSERVER; /* the host's observer row */
+    SV_LobbySetSlot(2, &row);
+    SV_LobbySetPicks(4, picks, 4);
+    slp_command(alice, "lobby_pick 0 255 1 100");
+    FOR_LOOP(i, 4) info.players[i] = (mapPlayer_t){ .used = true, .playerType = kPlayerTypeHuman };
+    SV_ApplyLobbySettings(&info);
+    T_ASSERT(!info.players[0].lobbyObserver && info.players[0].playerType == kPlayerTypeHuman);
+    T_ASSERT(info.players[1].lobbyObserver && info.players[1].playerType == kPlayerTypeNone);
+    T_STREQ(info.players[1].playerName, "Alice");
+    T_ASSERT(info.players[5].lobbyObserver && info.players[5].playerType == kPlayerTypeNone);
+    T_STREQ(info.players[5].playerName, "Bob");
+    T_ASSERT(!info.players[3].lobbyObserver); /* an open row watches nothing */
+    T_EQ(bob ? bob->playernum : 0, 5);
+    FOR_LOOP(i, MAX_PLAYERS) SAFE_DELETE(info.players[i].playerName, MemFree);
+    slp_teardown(&a, &b);
+}

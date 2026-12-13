@@ -12,7 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 46 // v46: svc_lobby_setup carries the team count ([byte teams] after the countdown) and
+#define BZ_PROTOCOL_VERSION 47 // v47: a slot's team byte may be LOBBY_TEAM_OBSERVER and its picks LOBBY_PICK_OBSERVE,
+                               // the observer and referee slots (issue #556); a v46 peer would read team 255;
+                               // v46: svc_lobby_setup carries the team count ([byte teams] after the countdown) and
                                // each slot's picks byte, and a guest sets its own slot with lobby_pick (issue #572);
                                // v45: svc_lobby_setup carries the host's game options ([long options] after the
                                // speed: Warcraft III's Advanced Options as 1.29.2's map flags), so every guest's lobby

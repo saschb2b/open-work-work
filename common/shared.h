@@ -1521,6 +1521,12 @@ typedef struct lobbySlot_s {
 #define LOBBY_PICK_TEAM 0x2 // bit; the slot's team, one of lobbyState_t.teams
 #define LOBBY_PICK_COLOR 0x4 // bit; the slot's colour, one no other playing slot holds
 #define LOBBY_PICK_HANDICAP 0x8 // bit; the slot's handicap, 1..100 percent
+#define LOBBY_PICK_OBSERVE 0x10 // bit; the slot may take LOBBY_TEAM_OBSERVER as its team (a game's observers)
+
+/* The team of a slot that watches instead of playing: it gets no map player's units, and the game that set
+ * LOBBY_PICK_OBSERVE decides what such a player sees and may do (Warcraft III: observers and referees, issue #556).
+ * SV_ApplyLobbySettings marks its map player mapPlayer_t.lobbyObserver. One byte on the wire, as every team. */
+#define LOBBY_TEAM_OBSERVER 255 // lobby team; past any team a map has (at most MAX_PLAYERS), the byte's last value
 
 /* The start countdown of a network lobby, as retail 1.29.2's LAN lobby runs it (measured, issue #517): Start locks the
  * lobby, a step later the first "Game starting in" line, one a step down to 1, and a step after it the map loads. */

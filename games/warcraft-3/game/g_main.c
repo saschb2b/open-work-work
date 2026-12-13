@@ -2496,7 +2496,8 @@ static void G_ClientBegin(edict_t *edict) {
     }
     G_ApplyClientCameraPreference(client);
     fprintf(stderr,
-            "G_ClientBegin: edict=%u player=%u team=%u race=%u color=%u start_location=%ld origin=(%.1f %.1f) name=\"%s\"\n",
+            "G_ClientBegin: edict=%u player=%u team=%u race=%u color=%u start_location=%ld origin=(%.1f %.1f) "
+            "observer=%u name=\"%s\"\n",
             (unsigned)(edict - globals.edicts),
             (unsigned)client->ps.number,
             (unsigned)client->ps.team,
@@ -2505,6 +2506,7 @@ static void G_ClientBegin(edict_t *edict) {
             (long)client->ps.start_location,
             client->ps.vieworigin.x,
             client->ps.vieworigin.y,
+            (unsigned)client->ps.stats[PLAYERSTATE_OBSERVER],
             client->ps.name ? client->ps.name : "");
     level.started = true;
     G_StartScripts();

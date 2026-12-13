@@ -123,7 +123,8 @@ uint32_t G_PlayerScoreScriptedXP(uint32_t player) {
  * neutral and script/rescue slots are not. Defeated players remain eligible. */
 bool G_ScorePlayerEligible(gameClient_t const *client) {
     mapPlayer_t const *mapplayer;
-    if (!client || client->ps.number >= MAX_PLAYERS) return false;
+    /* 1.29.2's score screen lists only the players, never an observer (measured, issue #556). */
+    if (!client || client->ps.number >= MAX_PLAYERS || client->ps.stats[PLAYERSTATE_OBSERVER]) return false;
     if (client->jass.on_score_screen_set)
         return client->jass.on_score_screen;
     mapplayer = client->mapplayer;
