@@ -242,6 +242,10 @@ static bool SV_LobbyAssignClientToSlot(uint32_t clientnum, uint32_t slotnum) {
     if (!slot->visible || slot->map_player >= MAX_PLAYERS) {
         return false;
     }
+    /* A player taking an open slot gets the first colour nobody plays, as 1.29.2 gives a joining guest (issue #635):
+     * the colour the open slot showed may be another player's by now. A map that fixes the colours keeps the slot's. */
+    if (slot->type == LOBBY_SLOT_OPEN && (slot->picks & LOBBY_PICK_COLOR) && slot->team != LOBBY_TEAM_OBSERVER)
+        slot->color = SV_LobbyFreeColor(slotnum);
     slot->occupied = true;
     slot->client = clientnum;
     slot->type = LOBBY_SLOT_HUMAN;
