@@ -485,7 +485,9 @@ void UI_WriteMinimapFrame(void) {
     frame.tex.index = level.minimap_terrain_image;
     frame.tex.coord[1] = 0xff;
     frame.tex.coord[3] = 0xff;
-    UI_SetFrameRect(&frame, 0.0070f, 0.4525f, 0.1395f, 0.1395f);
+    /* The console opening is 223 by 221 at (15, 728) on a 1280 by 960 canvas.
+     * The picture and click mapping share this slightly wider frame (#1126). */
+    UI_SetFrameRect(&frame, 0.009375f, 0.455f, 0.139375f, 0.138125f);
     if (wide_root) {
         frame.parent = wide_root;
         frame.points.x[FPP_MIN].relativeTo = UI_PARENT;
