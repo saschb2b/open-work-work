@@ -28,6 +28,7 @@
 #define MOVE_GROUP_DEPTH_BASE 80.0f // world units; that spacing's constant
 #define MOVE_GROUP_RANK_GAP 176.0f // world units; the next formation rank (UnitData formation) stands this far behind the last row of the one before, whatever the collisions: 1.29.2 measured 171 to 179 for Sorceresses and Peasants (16), Footmen and Riflemen (32), Tauren and Headhunters (48) (#793)
 #define MOVE_GROUP_ROW_MAX 3u // units; 1.29.2 stands two or three units of a group move in one row across the travel, four in two rows
+#define MOVE_GROUP_RANK_ROW 4u // units; in a group of several formation ranks, a rank of up to this many stands one row and a larger one the fewest columns that hold it in two rows, at most this many: 1.29.2's 5 or 6 stood three across, 7 to 10 four (#855)
 #define MOVE_YIELD_TIME 600 // ms; a walker another one steps round stands this long: 1.29.2's stood 0.5 to 0.7 s (#718)
 #define MOVE_YIELD_REST 300 // ms; it walks at least this long before it stands again, so a walker boxed in behind it cannot hold it for good
 #define MOVE_ARRIVE_TOLERANCE 4.0f
@@ -2106,19 +2107,26 @@ static float move_unit_lateral(edict_t const *ent, vec2_t const *center, vec2_t 
     return Vector2_dot(&rel, right);
 }
 
+/* The columns one formation rank of n units wants in a group of several ranks (#855, 1.29.2 measured): one row up to
+ * MOVE_GROUP_RANK_ROW, else the fewest columns that hold it in two rows, at most MOVE_GROUP_RANK_ROW. */
+static uint32_t move_rank_cols(uint32_t n) { return n <= MOVE_GROUP_RANK_ROW ? n : MIN(MOVE_GROUP_RANK_ROW, (n + 1) / 2); }
+
 /* The row of slot index in a formation sorted front rank first (#793, 1.29.2 measured): each formation rank starts
- * rows of its own, form->cols wide; a rank's rows stand 2c + 80 apart for that rank's largest collision c (Headhunters
- * 141 behind Tauren), and the next rank MOVE_GROUP_RANK_GAP behind its last row. Ranks shared rows before, so 9
- * Footmen and 3 Riflemen put a Rifleman beside the ninth Footman. */
+ * rows of its own; a rank's rows stand 2c + 80 apart for that rank's largest collision c (Headhunters 141 behind
+ * Tauren), and the next rank MOVE_GROUP_RANK_GAP behind its last row. Ranks shared rows before, so 9 Footmen and 3
+ * Riflemen put a Rifleman beside the ninth Footman. A group of one rank fills form->cols; a rank among several fills
+ * rows as wide as it wants (move_rank_cols, #855): 5 Footmen before 4 Riflemen stood rows of 3 and 2 across the
+ * Riflemen's four. */
 static moveFormationRow_t move_formation_row(moveFormation_t const *form, edict_t *const *units, uint32_t index) {
     moveFormationRow_t row = { 0 };
     for (uint32_t s = 0, e; s < form->count; s = e) {
         int32_t const rank = move_unit_formation_rank(units[s]);
         float c = 0;
         for (e = s; e < form->count && move_unit_formation_rank(units[e]) == rank; e++) c = MAX(c, units[e]->collision);
-        for (uint32_t r = s; r < e; r += form->cols) {
+        uint32_t const width = !s && e == form->count ? form->cols : MIN(form->cols, move_rank_cols(e - s));
+        for (uint32_t r = s; r < e; r += width) {
             if (r) row.back += r == s ? MOVE_GROUP_RANK_GAP : MOVE_GROUP_DEPTH_SCALE * c + MOVE_GROUP_DEPTH_BASE;
-            row.start = r, row.len = MIN(form->cols, e - r);
+            row.start = r, row.len = MIN(width, e - r);
             if (index < r + row.len) return row;
         }
     }
@@ -2162,31 +2170,35 @@ static void move_sort_formation(edict_t **units, moveFormation_t *form, vec2_t c
     }
 }
 
-/* Rows of a formation cols wide when each formation rank starts rows of its own: a unit starts a row when the units
- * of its rank before it fill whole rows. */
-static uint32_t move_formation_rows(edict_t *const *units, uint32_t count, uint32_t cols) {
-    uint32_t rows = 0;
+/* The columns of a group of several formation ranks, its widest rank's (move_rank_cols); 0 for a group of one rank. */
+static uint32_t move_ranks_cols(edict_t *const *units, uint32_t count) {
+    uint32_t cols = 0;
+    bool mixed = false;
     FOR_LOOP(i, count) {
-        uint32_t ahead = 0;
-        FOR_LOOP(j, i) ahead += move_unit_formation_rank(units[j]) == move_unit_formation_rank(units[i]);
-        rows += ahead % cols == 0;
+        uint32_t same = 0;
+        FOR_LOOP(j, count) same += move_unit_formation_rank(units[j]) == move_unit_formation_rank(units[i]);
+        mixed |= same < count, cols = MAX(cols, move_rank_cols(same));
     }
-    return rows;
+    return mixed ? cols : 0;
 }
 
 /* 1.29.2's group move stands the group in a grid round the point whatever shape it started in, the same for
  * GroupPointOrder (#682) and a player's right-click (#753; docs/games/warcraft-3/group-order-spread.md): up to three
  * in one row across the travel and then ceil(sqrt(n)) columns, 4c + 64 apart across and 2c + 80 along for the
  * group's largest collision c. A player's move used compact slots 2c + 8 apart, so 12 Footmen stood about 70 apart
- * where 1.29.2 stands them 188 by 142. A group of several formation ranks takes more columns while its rows outnumber
- * them (#793): 4 Footmen and 4 Riflemen stand two rows of four, not four rows of 3, 1, 3 and 1. */
+ * where 1.29.2 stands them 188 by 142. A group of several formation ranks takes its widest rank's columns (#793,
+ * #855): 4 Footmen and 4 Riflemen stand two rows of four, 5 Footmen and 5 Riflemen four rows of three and two. */
 static moveFormation_t move_setup_formation(edict_t *const *units, uint32_t count, vec2_t const *loc) {
     moveFormation_t form = { .loc = *loc, .count = count };
     float radius = 0;
     FOR_LOOP(i, count) radius = MAX(radius, units[i]->collision);
     form.spacing = MOVE_GROUP_SIDE_SCALE * radius + MOVE_GROUP_SIDE_BASE;
-    form.cols = count <= MOVE_GROUP_ROW_MAX ? MAX(count, 1u) : (uint32_t)ceilf(sqrtf((float)count));
-    while (count > MOVE_GROUP_ROW_MAX && move_formation_rows(units, count, form.cols) > form.cols) form.cols++;
+    /* #855: a group of several ranks took ceil(sqrt(n)) columns and one more while its rows outnumbered them, so 5
+     * Footmen and 5 Riflemen stood four columns where 1.29.2 stands three, and 3 Footmen and 4 Riflemen three where
+     * it stands four. Its widest rank's columns fit every scene measured (formation-ranks.md). */
+    form.cols = move_ranks_cols(units, count);
+    if (!form.cols)
+        form.cols = count <= MOVE_GROUP_ROW_MAX ? MAX(count, 1u) : (uint32_t)ceilf(sqrtf((float)count));
     return form;
 }
 
