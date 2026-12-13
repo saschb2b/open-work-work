@@ -26,6 +26,23 @@ owns `/play/`. Run it before assembly. For the complete site, run `make font` an
 `/open-work-work/` prefix so the game-scoped service worker can enable cross-origin isolation.
 If the optional engine build fails, the browser path offers desktop downloads.
 
+## Animated homepage backgrounds
+
+The homepage runs original WebGL 2 scenes without starting the [browser engine](platform/browser-github-pages.md)
+or accessing local game files. Under `web/assets/`, `hero.js` owns the camera, shader setup and ice scene.
+`storm.js` draws the windblown banner, rain and meteors. The two mesh modules build geometry once per edition.
+`site.js` selects the corresponding still and signals `editionchange` to redraw even when paused.
+
+`hero-motion.mjs` waits until the hero is visible and caps rendering at 30 frames per second. It stops while
+offscreen or in a hidden tab. Reduced motion skips WebGL setup. Context loss and shader failures reveal
+the edition's JPEG. Keep `hero-tft.jpg` and `hero-roc.jpg` aligned with the canvas by capturing the first
+1280 × 720 frame at time zero with `canvas.toDataURL('image/jpeg', 0.89)` immediately after drawing, before
+the browser clears the buffer. Capture the canvas alone so the page gradients apply only once.
+
+Run `node --test tests/test_site_*.cjs` and check both editions on desktop and phone. Switch editions while
+paused and with reduced motion enabled. With WebGL disabled the still should fill the same space and the
+playback control should stay hidden.
+
 ## Parity evidence
 
 The Pages job takes a snapshot at publication. To reproduce it locally, run these commands after building the wiki.

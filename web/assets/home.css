@@ -1,6 +1,6 @@
 /* Open Work Work — Landing page styles (home.css) */
 
-/* Keep the column of ice in view and the original menu controls outside the frame. */
+/* Keep the still and the live camera aligned as the hero resizes. */
 .hero {
   position: relative;
   overflow: hidden;
@@ -15,19 +15,44 @@
   pointer-events: none;
 }
 
-.hero-backdrop img {
+.hero-backdrop :is(canvas, img) {
   position: absolute;
-  top: 38%;
   left: 73%;
-  transform: translate(-41%, -40%);
-  width: clamp(1060px, 115%, 1840px);
+  transform: translateX(-50%);
+  width: auto;
   max-width: none;
-  mask-image: linear-gradient(90deg, transparent 22%, black 38%, black 61%, transparent 75%);
-  filter: saturate(1.55) contrast(1.14);
+  height: 100%;
+  mask-image: linear-gradient(90deg, transparent, black 24%, black 79%, transparent);
 }
 
-[data-edition="roc"] .hero-backdrop img {
-  filter: sepia(.96) saturate(1.8) contrast(1.18);
+.hero-backdrop canvas:not([hidden]) + img,
+.hero-motion:not(.paused) path:last-child,
+.hero-motion.paused path:first-child {
+  display: none;
+}
+
+.hero-motion {
+  position: absolute;
+  z-index: 1;
+  right: 20px;
+  bottom: 76px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-body);
+  background: var(--bg-bar);
+  cursor: pointer;
+}
+
+.hero-motion svg {
+  vertical-align: middle;
+}
+
+.hero-motion:hover {
+  color: white;
+  border-color: var(--accent-bright);
 }
 
 .hero-backdrop::after {
@@ -35,10 +60,14 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, #070e18 23%, rgba(7,14,24,.94) 32%, transparent 70%),
+    linear-gradient(90deg, #070e18 23%, rgba(7,14,24,.94) 39%, rgba(7,14,24,.56) 52%, transparent 69%),
     linear-gradient(0deg, #0b111c, transparent 38%, transparent 75%, rgba(6,10,19,.35)),
     linear-gradient(90deg, transparent 90%, rgba(7,14,24,.55)),
     var(--hero-bloom);
+}
+
+[data-edition="roc"] .hero-backdrop {
+  --hero-bloom: rgba(32, 18, 8, .06);
 }
 
 .hero-inner {
@@ -658,6 +687,16 @@
   }
 }
 
+@media (min-width: 641px) and (max-width: 1000px) {
+  .hero-backdrop :is(canvas, img) {
+    left: 82%;
+  }
+
+  .hero h1 {
+    font-size: min(5.8vw, 3.2rem);
+  }
+}
+
 @media (max-width: 640px) {
   .hero-inner {
     padding: 225px 0 86px;
@@ -665,11 +704,14 @@
     min-height: 0;
   }
 
-  .hero-backdrop img {
-    width: 760px;
+  .hero-backdrop :is(canvas, img) {
     left: 50%;
-    top: -34px;
-    transform: translateX(-41%);
+    height: 282px;
+  }
+
+  .hero-motion {
+    top: 16px;
+    right: 16px;
   }
 
   .hero-backdrop::after {

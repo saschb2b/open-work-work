@@ -67,7 +67,7 @@
     </nav>
 
     <div class="header-controls">
-      <div class="edition-switch" role="group" aria-label="Launcher accent theme">
+      <div class="edition-switch" role="group" aria-label="Edition theme and background">
         <button class="edition-btn" type="button" data-set-edition="tft" aria-pressed="true" title="The Frozen Throne (Northrend Ice)">
           <i class="edition-dot tft" aria-hidden="true"></i><span>TFT</span>
         </button>
@@ -87,8 +87,16 @@
   <!-- HERO -->
   <section class="hero">
     <div class="hero-backdrop" aria-hidden="true">
-      <img src="images/hero-tft.jpg" alt="" width="1280" height="720">
+      <canvas width="1280" height="720" hidden></canvas>
+      <img src="assets/hero-tft.jpg" data-tft-src="assets/hero-tft.jpg" data-roc-src="assets/hero-roc.jpg"
+        alt="" width="1280" height="720">
     </div>
+    <button class="hero-motion" type="button" aria-label="Pause background animation" hidden>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M3 2h3v12H3zm7 0h3v12h-3z"/>
+        <path d="M4 1 15 8 4 15Z"/>
+      </svg>
+    </button>
     <div class="wrap hero-inner">
       <div class="hero-copy">
         <div class="hero-kicker">Open-source Warcraft III engine</div>
@@ -471,5 +479,6 @@
 
 <script src="assets/analytics.js"></script>
 <script src="assets/site.js"></script>
+<script type="module" src="assets/hero.js"></script>
 </body>
 </html>

@@ -96,7 +96,7 @@ jobs:
       - name: Check product pages against the built wiki
         run: SITE_DOCS=site/docs python3 tests/test_site.py
       - name: Check website interactions without sending analytics
-        run: node --test tests/test_site_analytics.cjs
+        run: node --test tests/test_site_*.cjs
       - name: Check browser startup, file import and Pages packaging
         run: |
           make test-browser
