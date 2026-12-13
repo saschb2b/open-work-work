@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import oww_tick  # noqa: E402
@@ -71,7 +72,10 @@ class Stats(unittest.TestCase):
 
 class Command(unittest.TestCase):
     def test_runs_fast_forward_with_both_profiles_and_a_bounded_frame_count(self):
-        cmd = oww_tick.command(Path("game"), "Maps/x.w3m", 100, 10, False, ["+set", "a", "1"])
+        # CI has no game data, so the data folder is made up rather than looked for (oww.data_dir exits without one)
+        with mock.patch.object(oww_tick.oww, "data_dir", return_value=Path("wc3")):
+            cmd = oww_tick.command(Path("game"), "Maps/x.w3m", 100, 10, False, ["+set", "a", "1"])
+        self.assertEqual(cmd[cmd.index("-data") + 1], "wc3")
         self.assertIn("-com_fast_forward", cmd)
         self.assertEqual(cmd[cmd.index("com_profile") + 1], "2")
         self.assertLess(float(cmd[cmd.index("wc3_frame_profile") + 1]), 0.001)
