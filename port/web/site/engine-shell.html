@@ -9,8 +9,8 @@
 <meta name="theme-color" content="#0b1220">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/openrealm-180.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/openrealm-192.png">
-<title>Open Work Work</title>
+<link rel="icon" type="image/png" href="crest.png">
+<title>Play in browser · Open Work Work</title>
 <style>
 body { background: #0b1220; color: #e6ecf4; font: 16px system-ui, sans-serif; margin: 0; }
 main { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
@@ -129,23 +129,24 @@ body.ios-web-app #game-fullscreen { display: none; }
 #status { margin: 1rem 0; }
 #browser-unsupported { padding: 1rem; border: 1px solid #b84b4b; border-radius: .4rem; }
 #page-content[hidden], #browser-unsupported[hidden] { display: none; }
-#play-game-row { display: flex; justify-content: center; margin: .9rem 0; }
-#play-game { margin: .3rem; padding: .8rem 2.4rem; border: 1px solid #16803c;
-  border-radius: .4rem; background: #16803c; color: #fff; font: 700 1.25rem system-ui, sans-serif;
-  cursor: pointer; }
-#play-game:hover, #play-game:focus-visible { background: #116b32; }
-#install-data.has-selection { border-color: #16803c; background: #16803c; color: #fff; }
-#install-data.has-selection:hover, #install-data.has-selection:focus-visible { background: #116b32; }
 </style>
+<link rel="stylesheet" href="play.css">
 </head>
 <body>
+<header>
+  <a href="../" class="brand"><img src="crest.png" width="46" height="46" alt="">Open Work Work</a>
+  <span>Single player · Preview</span>
+</header>
 <main>
 <section id="browser-unsupported" role="alert" hidden>
   <h1>Browser not supported</h1>
   <p id="browser-unsupported-message">Open Work Work requires WebGL 2 and OffscreenCanvas support.</p>
 </section>
 <div id="page-content" hidden>
-<h1>Open Work Work</h1>
+<div class="intro">
+  <h1>Play in browser</h1>
+  <p>Bring your own Warcraft III Legacy files. They stay in this browser on this device.</p>
+</div>
 <section id="ios-app-guide" aria-labelledby="ios-app-guide-title" hidden>
   <h2 id="ios-app-guide-title">Play fullscreen on iPhone or iPad</h2>
   <p>Safari cannot make this game's canvas fullscreen in a normal tab. Add Open Work Work
@@ -161,28 +162,31 @@ body.ios-web-app #game-fullscreen { display: none; }
     need to be imported again in the Home Screen app because its storage can be separate.</p>
   <button id="ios-app-guide-dismiss" type="button">Continue in Safari</button>
 </section>
-<p id="status" role="status">Checking browser-local Warcraft III data…</p>
-<details id="data-panel">
-<summary id="data-heading">Local Warcraft III data (experimental)</summary>
-<ul>
-  <li>MPQ files from Warcraft III version 1.29 are the most tested</li>
-  <li>When importing files it is possible to select multiple</li>
-  <li>Select standalone MPQ/W3M/W3X files from a local installation (e.g. Warcraft III - Legacy TFT 1.29 installed by Battle.Net)</li>
-  <li>OR</li>
-  <li>Select a Reign of Chaos ISO, optionally with a Frozen Throne ISO. Selecting RoC and TFT together installs both editions.</li>
-  <li>Reforged is not supported</li>
-  <li>Demo files are not yet supported</li>
-  <li>Files are stored locally in your browser; nothing is uploaded</li>
-</ul>
-<input id="game-files" type="file" accept=".iso,.mpq,.w3m,.w3x" multiple aria-label="Warcraft III ISO images and game data files">
-<p id="selection-summary">No files selected.</p>
+<p id="status" role="status"></p>
+<div class="setup">
+<details id="data-panel" open>
+<summary id="data-heading">Local game files</summary>
+<div class="picker">
+  <label for="game-files">Game archives</label>
+  <p>Select <strong>War3.mpq</strong> and <strong>War3Local.mpq</strong> together from your 1.29.2 installation.
+    For The Frozen Throne, include <strong>War3x.mpq</strong> and <strong>War3xLocal.mpq</strong>.</p>
+  <input id="game-files" type="file" accept=".iso,.mpq,.w3m,.w3x" multiple aria-label="Warcraft III ISO images and game data files">
+  <p class="hint">Original disc images (.iso) also work. Reforged files are unsupported.</p>
+</div>
+<div class="picker">
+  <label for="map-files">Custom maps <small>Optional</small></label>
+  <p>Choose .w3m or .w3x files from your Maps folder for Single Player → Custom Game.</p>
+  <input id="map-files" type="file" accept=".w3m,.w3x" multiple>
+</div>
+<p id="selection-summary" aria-live="polite"></p>
+<div class="actions">
 <button id="install-data" type="button">Import selected files</button>
 <button id="cancel-install" type="button" disabled>Cancel</button>
-<button id="remove-data" type="button">Remove local data</button>
+<button id="remove-data" type="button" hidden>Remove local data</button>
+</div>
 <progress id="install-progress" max="1" value="0" aria-label="Game data import progress"></progress>
+<p id="data-status" role="status">Checking local storage…</p>
 <div id="play-game-row"><button id="play-game" type="button" hidden>Play Game</button></div>
-
-  <p id="data-status" role="status">Checking local storage…</p>
 <p id="installation-edition" role="note" hidden></p>
 <div id="discovered-files" hidden>
 <h3>Detected game files</h3>
@@ -190,19 +194,19 @@ body.ios-web-app #game-fullscreen { display: none; }
 </div>
 </details>
 
-<section aria-labelledby="mode-heading">
-  <h2 id="mode-heading">Game edition</h2>
-  <label for="game-edition">Launch mode</label>
+<section class="mode">
+  <label for="game-edition">Edition</label>
   <select id="game-edition" disabled aria-label="Warcraft III game edition">
     <option value="roc">Reign of Chaos</option>
     <option value="tft">The Frozen Throne</option>
   </select>
-  <p>Changing edition restarts the browser game. The Frozen Throne requires War3x.mpq.</p>
+  <small>Changing edition restarts the game.</small>
 </section>
+</div>
 <div id="game-container" hidden>
   <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="0"></canvas>
   <div id="early-map-loading" hidden role="status" aria-live="polite">
-    <span class="spinner" aria-hidden="true"></span>Preparing map…
+    <span class="spinner" aria-hidden="true"></span>Preparing map…<small>Loading can take several minutes. Keep this tab open.</small>
   </div>
   <div id="game-controls" aria-label="Game controls">
     <button id="game-escape" type="button" aria-label="Send Escape to game" title="Escape / skip cinematic">Esc</button>
@@ -268,7 +272,8 @@ body.ios-web-app #game-fullscreen { display: none; }
     <button id="game-fullscreen" type="button" aria-label="Enter fullscreen" title="Toggle fullscreen">⛶</button>
   </div>
 </div>
-<p>Experimental Open Work Work browser runtime. Imported archives are read directly from OPFS through WasmFS. Engine compatibility is experimental.</p>
+<p class="hint">Use Chrome or Edge with WebGL 2. Clearing site data removes your local copies.<br>
+  For LAN parties or Epic Online Services multiplayer, <a href="https://saschb2b.github.io/open-work-work/download/">download the desktop game</a>.</p>
 </div>
 </main>
 <script src="pages-isolation.js"></script>

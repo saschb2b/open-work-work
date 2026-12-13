@@ -75,6 +75,8 @@ class SiteTest(unittest.TestCase):
 
     def test_showcase(self):
         tags = self.pages["index.html"].tags
+        self.assertIn('href="play/"', self.pages["index.html"].html)
+        self.assertIn('href="../play/"', self.pages["download/index.html"].html)
         tabs = [attrs for _, attrs in tags if attrs.get("role") == "tab"]
         panels = {attrs["id"]: attrs for _, attrs in tags if attrs.get("role") == "tabpanel"}
         self.assertEqual(len(tabs), 4)

@@ -1725,7 +1725,7 @@ bool CL_QueryDisplayBounds(size2_t *out) {
  * Native Wayland, macOS and Windows scale logical points themselves, so they stay 1. */
 float CL_DisplayScale(void) {
     float dpi = 0;
-#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#ifdef SDL_VIDEO_DRIVER_X11
     cstring_t const drv = SDL_GetCurrentVideoDriver();
     void *x11 = drv && !strcmp(drv, "x11") ? SDL_LoadObject("libX11.so.6") : NULL;
     void *(*xopen)(char const *) = x11 ? (void *(*)(char const *))SDL_LoadFunction(x11, "XOpenDisplay") : NULL;

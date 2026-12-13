@@ -120,15 +120,16 @@ installation. It supports selected ISO 9660 images, loose MPQ/W3M/W3X
 files and validated nested `Maps/` outputs from recognized original RoC
 `Setup.mpq` archives; it does not offer general-purpose installer extraction,
 CASC or ZIP support. The experimental engine uses a WasmFS OPFS mount to expose the
-selected archive directory to the native MPQ reader; this needs browser
-runtime validation. Interrupted commits can leave orphan files,
+selected archive directory to the native MPQ reader. The browser build reads
+ahead up to 64 KiB per archive under the archive lock. Adjacent compressed
+sectors can then share a single asynchronous browser read. Larger reads go
+directly into the caller's buffer. Interrupted commits can leave orphan files,
 and replacing an existing installation is not a fully atomic transaction;
 the engine must not trust file presence without validating a manifest and
 actual archive contents. Avoid importing over an active game session.
 
-The existing experimental WasmFS mount uses seekable reads; end-to-end
-browser verification and complete installation validation remain necessary.
-The probe remains only a probe.
+For a browser smoke test, [import local archives and a melee map](browser-run.md#import-game-data),
+start a custom match and select a unit. Check for script or WebGL errors in the browser console.
 
 ## Phase 4 — experimental static engine link
 
@@ -427,8 +428,8 @@ The `.github/workflows/docs.yml` workflow also builds the Emscripten engine and
 copies runtime assets only to `site/play/` before uploading the Pages artifact.
 `port/web/publish-pages.py` excludes generated unity C and object files. The
 installed Warcraft III MPQs are never committed or uploaded; the browser
-installer continues to use local OPFS. No documentation navigation or Play
-link is added.
+installer continues to use local OPFS. The product and download pages both
+link to the game through **Play in browser**.
 
 GitHub Pages does not provide the required COOP/COEP headers. The game registers
 `coi-serviceworker.js` at `/open-work-work/play/` with that exact scope; its fetch

@@ -14,7 +14,7 @@ RUNTIME_SUFFIXES = {
     '.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico',
     '.woff', '.woff2', '.ttf', '.ogg', '.mp3',
 }
-REQUIRED = ('index.html', 'index.js', 'index.wasm',
+REQUIRED = ('index.html', 'index.js', 'index.wasm', 'crest.png', 'backdrop.jpg', 'play.css', 'install-worker.js',
             'filesystem-bridge.js', 'installer.js', 'fullscreen-controls.js',
             'ios-home-screen.js',
             'manifest.webmanifest', 'icons/openrealm-180.png',

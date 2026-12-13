@@ -53,6 +53,7 @@ test('separate a hero visit, a wiki link and a coffee click from the dialog', ()
   const { click, events } = site();
   for (const [url, container] of [
     ['https://saschb2b.github.io/open-work-work/download/#linux', '.hero'],
+    ['https://saschb2b.github.io/open-work-work/play/', '.hero'],
     ['https://saschb2b.github.io/open-work-work/docs/editor/', 'footer'],
     ['https://buymeacoffee.com/saschb2b', '#thanks'],
   ]) {
@@ -64,6 +65,7 @@ test('separate a hero visit, a wiki link and a coffee click from the dialog', ()
   }
   assert.deepEqual(events, [
     ['go-download', { from: 'hero', platform: 'linux' }],
+    ['go-play', { from: 'hero' }],
     ['go-wiki', { from: 'footer', page: 'editor/' }],
     ['outbound', { from: 'thanks', to: 'coffee' }],
   ]);
