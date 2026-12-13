@@ -298,6 +298,9 @@ cadence, could trigger disconnect timeouts during a long-open dialog, and could
 crash/freeze when Done/OK resumed the server. Do not reintroduce UI pause by
 mutating `SV_Frame` scheduling.
 
+While Quests or the Log is open, 1.29.2 darkens the world to 0.39 (#922); ours does it through the modal bit the
+client sends ([JASS dialogs](jass-dialogs.md)).
+
 On the client, an active Quest/Log window consumes gameplay hit testing across
 the world. Mouse and layout-key dispatch are restricted to the topmost modal window, lower
 HUD tooltips are suppressed, and `LAYER_WORLD_HOVER` is not rendered until the

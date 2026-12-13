@@ -1,9 +1,9 @@
 /*
  * t_dialog_dim.c -- 1.29.2 darkens the world behind a script dialog (#835). Measured 2026-12-13 (probes tod12 and
  * dlg1 on flat Lordaeron ground at noon, 800x600 PNG): with DialogDisplay up, every world pixel was 0.38 to 0.39 of
- * its value without it, the HUD and the minimap unchanged. PauseGame(true) alone and the F10 game menu left the world
- * as it was. BK's Gem TD v4.0 opens on its difficulty and mode dialogs, so its terrain looked 2.5 times brighter in
- * ours than in retail.
+ * its value without it, the HUD and the minimap unchanged. BK's Gem TD v4.0 opens on its difficulty and mode dialogs,
+ * so its terrain looked 2.5 times brighter in ours than in retail. The Game Menu, Quests and the Log dim alike (#922,
+ * probes qm1 and qm2); the chat entry box does not, nor PauseGame(true), nor the Game Menu over a PauseGame (dlg2).
  */
 #ifdef BZ_TESTS
 #include "shared/test.h"
@@ -86,11 +86,21 @@ TEST(wc3_dialog_dim, a_shown_dialog_darkens_only_its_players_world) {
     dd_frame();
     T_EQ(game.clients[0].ps.cinefilter_color.a, 0);
 
-    /* The game menu (F10) is a modal too, and leaves the world as it is. */
+    /* The Game Menu, Quests and the Log pause through the client's modal signal and dim the same way (#922). */
     G_SetClientModal(g_edicts, WC3_MODAL_CLIENT, true);
+    T_ASSERT(dd_dimmed(0));
     dd_frame();
+    T_ASSERT(dd_dimmed(0));
+    T_EQ(game.clients[1].ps.cinefilter_color.a, 0);
+    G_SetClientModal(g_edicts, WC3_MODAL_CLIENT, false);
+    T_EQ(game.clients[0].ps.cinefilter_color.a, 0);
+
+    /* Under PauseGame(true) 1.29.2's Game Menu dimmed nothing (probe dlg2). */
+    G_SetScriptPaused(true);
+    G_SetClientModal(g_edicts, WC3_MODAL_CLIENT, true);
     T_EQ(game.clients[0].ps.cinefilter_color.a, 0);
     G_SetClientModal(g_edicts, WC3_MODAL_CLIENT, false);
+    G_SetScriptPaused(false);
 
     G_SetClientConnected(g_edicts, false);
     G_SetClientConnected(g_edicts + 1, false);
