@@ -167,12 +167,26 @@ PlayerSlot.fdf's `PERCENT_100` ... `PERCENT_50` rows, or set by `SetPlayerHandic
 (Blizzard.j's `SetPlayerHandicapBJ` passes `percent * 0.01`, `GetPlayerHandicapBJ` multiplies by 100). It lives in
 `playerScript_t.handicap` (1.0 without a lobby, saved with the client record):
 
-- `SP_SpawnUnit` gives a new unit `UnitBalance.maxHealth * handicap`; `G_RecomputeHeroStats` scales a Hero's base and
-  Strength hit points the same way (`G_UnitHandicap`, `m_unit.c`).
-- `SetPlayerHandicap` (`G_SetPlayerHandicap`) rescales the player's living units at once and keeps their life
-  fraction.
-- TODO: item, upgrade and ability hit point bonuses are added whole; whether retail scales them as well has not been
-  measured.
+What it scales was measured in 1.29.2 (December 2026, #573) with `tools/parity/probes/handicap.j` on
+`(4)LostTemple.w3m`, players at 50%, 75% and 100%, one moved from 100% to 50% afterwards. `G_HandicapLife`
+(`m_unit.c`) applies the rule: each share below is rounded to whole hit points, to the nearest, when it applies.
 
-`wc3_api.player_handicap_scales_unit_hit_points` and `process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai`
-cover the native and the lobby path.
+| Hit points from | Scaled | 1.29.2 |
+|---|---|---|
+| The unit type (`SP_SpawnUnit`) | yes | Knight 835: 418 at 50%, 626 at 75% (of 626.25); Paladin 650: 488 at 75% |
+| A Hero's strength over its base (`G_RecomputeHeroStats`) | yes, rounded apart from the base | +10 strength at 75%: 488 + 188 = 676, not 675 of the whole 900 |
+| Upgrades, flat (`rhpx`) and percent (`rhpo`, of the type's own) | yes, at the handicap they apply under | Animal War Training: +75 at 50%; Imbued Masonry on an Arcane Vault (485): +49 at 100%, +24 at 50% |
+| Items and abilities (Periapt of Vitality, `AIlf`, Avatar) | no | Periapt +150 and Avatar +500 at any handicap |
+
+`SetPlayerHandicap` (`G_SetPlayerHandicap`) moves only the type's share of a living unit, keeping its life fraction:
+a Knight at 100% with Animal War Training (985) set to 50% has 568 (418 + the whole 150), an Arcane Vault with
+Imbued Masonry 292 (243 + 49); a Hero is worked out again (a Paladin with ten more strength and a Periapt, 1050, has
+600). TODO: a level taken back after a handicap change removes its share at the new handicap; retail is not measured
+there.
+
+The probe also showed a run setting that matters for every comparison: retail's `Warcraft III.exe` plays every map,
+a Reign of Chaos `.w3m` too, with The Frozen Throne's data (a Knight has 835 hit points, not Reign of Chaos's 800), so
+an Open Work Work run to compare with it takes `-tft`.
+
+`wc3_handicap_bonuses` asserts the measured figures; `wc3_api.player_handicap_scales_unit_hit_points` and
+`process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai` cover the native and the lobby path.
