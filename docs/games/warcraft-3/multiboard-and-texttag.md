@@ -279,11 +279,12 @@ with `tools/parity/probes/texttag-layout.j` on Lost Temple at 1280x720 (issue #7
 ([resource-gain-text.md](resource-gain-text.md)) still hangs from its position on one line. Before #781 a text tag
 hung from its position unwrapped, its left edge on it.
 
-One difference remains, in the shared text renderer: 1.29.2 keeps on the line the glyph of a long word that crosses
-the wrap width, where `R_WrapBefore` moves it to the next line (#906). Until #905 our FRIZQT glyphs also stepped 1-2 px
-further each, by their advance rather than their ink box ([text glyph spacing](../../text-glyph-spacing.md)), so a
-line ran about 4.5 % longer ("Pick The Hero Of" at size 15: 183 px there, 192 here) and a size 20 "Of Your Choice!"
-wrapped once more; together they put 11 letters of a size 20 word on a line where 1.29.2 puts 13. To measure again, pack the probe into a map and run it with a driver that grabs a frame a second:
+Two differences that put 11 letters of a size 20 word on a line where 1.29.2 puts 13 are gone. Until #905 our FRIZQT
+glyphs stepped 1-2 px further each, by their advance rather than their ink box
+([text glyph spacing](../../text-glyph-spacing.md)), so a line ran about 4.5 % longer ("Pick The Hero Of" at size 15:
+183 px there, 192 here) and a size 20 "Of Your Choice!" wrapped once more. Until #906 `R_WrapBefore` also moved the
+glyph of a long word that crosses the wrap width to the next line, where 1.29.2 keeps it
+([text line breaking](../../text-line-breaking.md)). To measure again, pack the probe into a map and run it with a driver that grabs a frame a second:
 
 ```bash
 build/bin/maptool -script "$WC3DATA/Maps/(4)LostTemple.w3m" -data "$WC3DATA/War3.mpq" -data "$WC3DATA/War3x.mpq" \

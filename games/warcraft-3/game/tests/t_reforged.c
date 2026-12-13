@@ -170,25 +170,23 @@ TEST(wc3_reforged, jass_plays_all_24_slots_of_a_1_29_map) {
     if (footman) T_EQ(G_GetUnitTeamColor(footman), 22u); /* past TeamColor15, in the entity's 5-bit colour field */
 }
 
-/* A classic map keeps its 12-slot numbering: neutrals 12-15, 12 players for Blizzard.j's loops, no players 17-24.
- * Its Neutral Hostile is the engine's player 24 (process_map_launch.direct* checks it takes TeamColor24). */
-TEST(wc3_reforged, jass_keeps_a_classic_maps_12_slot_numbering) {
+/* A classic map's script numbers players as 1.29 does (t_classic_map_player_numbers.c): its Neutral Hostile is
+ * Player(24), the engine's 24 (process_map_launch.direct* checks it takes TeamColor24). A number past the neutrals is
+ * null, and natives given null do nothing. */
+TEST(wc3_reforged, jass_natives_given_no_player_do_nothing) {
     edict_t *creep;
     setup_test_world();
     T_ASSERT(run_test_jass_reforged(
         "function main takes nothing returns nothing\n"
         "  call CreateUnit(Player(PLAYER_NEUTRAL_AGGRESSIVE), 'hfoo', 0.0, 0.0, 0.0)\n"
-        "  call BJassAssert(PLAYER_NEUTRAL_AGGRESSIVE == 12 and PLAYER_NEUTRAL_PASSIVE == 15, \"classic neutrals\")\n"
-        "  call BJassAssert(GetBJMaxPlayers() == 12 and GetBJMaxPlayerSlots() == 16, \"classic slot counts\")\n"
-        "  call BJassAssert(GetPlayerId(Player(12)) == 12 and GetPlayerId(Player(15)) == 15, \"neutral id round trip\")\n"
-        "  call BJassAssert(Player(16) == null and Player(23) == null, \"no players 17 to 24\")\n"
-        "  call SetPlayerTeam(Player(17), 4)\n"
-        "  call BJassAssert(GetPlayerTeam(Player(17)) == 0, \"null player team\")\n"
-        "  call TriggerRegisterPlayerUnitEvent(CreateTrigger(), Player(18), EVENT_PLAYER_UNIT_DEATH, null)\n"
-        "  call BJassAssert(CreateFogModifierRect(Player(16), FOG_OF_WAR_VISIBLE, Rect(0.0, 0.0, 64.0, 64.0), true, false) == null, \"fog modifier for no player\")\n"
+        "  call BJassAssert(Player(28) == null and Player(-1) == null, \"no players past the neutrals\")\n"
+        "  call SetPlayerTeam(Player(28), 4)\n"
+        "  call BJassAssert(GetPlayerTeam(Player(28)) == 0, \"null player team\")\n"
+        "  call TriggerRegisterPlayerUnitEvent(CreateTrigger(), Player(28), EVENT_PLAYER_UNIT_DEATH, null)\n"
+        "  call BJassAssert(CreateFogModifierRect(Player(28), FOG_OF_WAR_VISIBLE, Rect(0.0, 0.0, 64.0, 64.0), true, false) == null, \"fog modifier for no player\")\n"
         "endfunction\n"));
     creep = reforged_find_unit(MAKEFOURCC('h','f','o','o'), PLAYER_NEUTRAL_AGGRESSIVE);
-    T_NOT_NULL(creep); /* the script's Player(12) owns it as the engine's 24 */
+    T_NOT_NULL(creep);
 }
 
 /* SetPlayerHandicapReviveTimeBJ takes a percentage; the native scales the owner's Hero revive time. */

@@ -3,7 +3,7 @@
  * draws and measures text that way; 0 leaves it uncapped. */
 #include "tests/test_font_build.h"
 
-#define CAP_CHARS 4.5f // box advances; the wrap width of every test: room for four boxes, not five
+#define CAP_CHARS 4.5f // box advances; the wrap width of every test: a long word keeps the fifth box, which begins inside
 
 extern rect_t font_test_quads[64]; /* test_renderer_font.c's R_AddQuad records each drawn glyph's screen rect */
 extern uint32_t font_test_quad_count;
@@ -44,10 +44,10 @@ TEST(renderer_font_max_lines, line_breaks_past_the_cap_are_dropped) {
 TEST(renderer_font_max_lines, wrapped_lines_count) {
     font_t *font = cap_font();
     vec2_t const box = cap_box(font);
-    /* Ten A wrap into AAAA, AAAA, AA; two lines keep eight boxes, and the B after the break is gone too. */
-    drawText_t const dt = cap_text(font, "AAAAAAAAAA|nB", 2);
+    /* Twelve A wrap into AAAAA, AAAAA, AA; two lines keep ten boxes, and the B after the break is gone too. */
+    drawText_t const dt = cap_text(font, "AAAAAAAAAAAA|nB", 2);
     T_FEQ(R_GetTextSize(&dt).y, 2.0f * box.y, 0.0001f);
     font_test_quad_count = 0;
     R_DrawText(&dt);
-    T_EQ(font_test_quad_count, 8u);
+    T_EQ(font_test_quad_count, 10u);
 }

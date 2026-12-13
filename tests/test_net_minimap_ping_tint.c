@@ -10,7 +10,7 @@ void test_client_stubs_init(void);
 static uint32_t mpt_draws;
 static drawMinimapPing_t mpt_ping;
 
-static void mpt_draw(drawMinimapPing_t const *ping) { mpt_draws++; mpt_ping = *ping; }
+static bool mpt_draw(drawMinimapPing_t const *ping) { mpt_draws++; mpt_ping = *ping; return true; }
 static bool mpt_to_minimap(vec2_t const *world, vec2_t *out) { *out = *world; return true; }
 static void mpt_minimap(rect_t const *screen, cstring_t map, texture_t const *terrain) {
     (void)screen; (void)map; (void)terrain;

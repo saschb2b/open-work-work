@@ -31,7 +31,7 @@ Every object seen so far has one set with flag 0. A set with another flag is app
 layout: players 0-23, then `PLAYER_NEUTRAL_AGGRESSIVE` 24, `_VICTIM` 25, `_EXTRA` 26 and `_PASSIVE` 27
 (`common/mapinfo.h`), `MAX_PLAYERS` 28, and a game client for every number (`MAX_CLIENTS`). A map uses the 24-slot
 layout when its w3i is format 28+ or lists a player past slot 11 (`MapInfo_NeutralSlot`, `mapInfo_t.wideSlots`). A
-classic map keeps its own 12-slot numbers, translated where map data and JASS meet the engine:
+classic map's data keeps its own 12-slot numbers, translated where it meets the engine; its script does not (below):
 
 | Map slot | 12-slot map | 24-slot map |
 |---|---|---|
@@ -43,11 +43,17 @@ classic map keeps its own 12-slot numbers, translated where map data and JASS me
 - `G_MapSlotPlayer` / `G_PlayerMapSlot` (`g_main.c`) and `W3_SlotPlayer` (map tools, editor) translate.
   `G_PlayerInMap` says whether an engine player is one of the map's, so `ForceEnumPlayers*` skip players 12-23 of a
   classic map. Tests: `wc3_reforged.map_slots_*`, `client_world.reads_w3i_format_33_with_24_player_slots`.
-- JASS answers in the map's numbering. On a classic map `Player(16)`-`Player(23)` are null, `GetBJMaxPlayers` is 12
-  and the neutrals are 12-15; on a 1.29 map `Player(12)`-`Player(23)` are players and `GetBJMaxPlayers` is 24
-  (`wc3_reforged.jass_*`). Natives given a null player do nothing (`SetPlayerTeam`, `GetPlayerState`,
-  `TriggerRegisterPlayer*Event`, fog modifiers); a fog modifier for a null player used to fall back to player 0 and
-  reveal for Red.
+- **JASS numbers players as 1.29 does on every map**: `Player(n)` is the engine's player n for 0-27, the neutrals are
+  24-27, `GetBJMaxPlayers` is 24 and `GetBJMaxPlayerSlots` 28, classic map or not. 1.29.2 answered so on two classic
+  maps (w3i version 25, one with 12 player slots): `GetPlayerId(Player(n))` was n for all 28, `CreateUnit` made a
+  Footman for each, players 12-23 were empty slots (`PLAYER_SLOT_STATE_EMPTY`, `MAP_CONTROL_NONE`) and the neutrals'
+  constants were 24 and 27 (issue #899, `tools/parity/probes/player-numbers.j` packed with `maptool -script` onto
+  the map, `tools/oww.py retail MAP --result player-numbers.txt`). Until then a classic map's script saw its own
+  numbering here: `Player(16)`-`Player(23)` null and the neutrals at 12-15. A map's 1.29.2 `common.j` reads the
+  neutral constants from `GetPlayerNeutralAggressive` and `GetPlayerNeutralPassive`, so those natives decide them
+  (`wc3_classic_map_player_numbers.*`, `wc3_reforged.jass_*`).
+- Natives given a null player do nothing (`SetPlayerTeam`, `GetPlayerState`, `TriggerRegisterPlayer*Event`, fog
+  modifiers); a fog modifier for a null player used to fall back to player 0 and reveal for Red.
 - Placements owned by slots 16-23 of a classic map are skipped with one summary line.
 - W3I tech availabilities name players by map-slot bit, so they are tested with `G_PlayerMapSlot`.
 - Team colours are TeamColor00-27 as 1.29 ships them. Without a lobby each player keeps its number's colour, so
