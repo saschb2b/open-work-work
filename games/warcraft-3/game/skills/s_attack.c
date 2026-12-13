@@ -802,6 +802,19 @@ static bool t_damage_dispatch_hook(jassDamageEvent_t *ev, edict_t **attacker, in
     return *damage > 0;
 }
 
+/* Only a survivor reacts to the hit. A killing blow goes straight to die(), otherwise Awan could
+ * start a flee Move that death tears down. AI reactions use the life just before the damage. */
+static void attack_survived_hit(edict_t *target, edict_t *attacker, int damage) {
+    float const life_before_hit = target->health.value;
+    abilityCall_t call = MAKE(abilityCall_t, .entity = attacker);
+    G_AddHealth(target, -damage);
+    target->hurt_time = level.time;
+    G_ConstructionDamaged(target, damage);
+    G_CreepGuardDamaged(target);
+    S_UnitAbilityEventWithCall(target, A_DAMAGED, &call);
+    S_TryUnitAIHitCast(target, attacker, life_before_hit);
+}
+
 static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, bool primary_attack,
                              bool is_attack, uint32_t arrow_code, uint32_t arrow_level,
                              uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type) {
@@ -896,16 +909,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         attack_finish_after_combat(attacker, target, "target_killed");
         return true;
     }
-    G_AddHealth(target, -damage);
-    target->hurt_time = level.time;
-    G_ConstructionDamaged(target, damage);
-    G_CreepGuardDamaged(target);
-    /* Only a survivor reacts to the hit. A killing blow goes straight to die();
-     * dispatching first would let Awan start a flee Move that death tears down. */
-    {
-        abilityCall_t call = MAKE(abilityCall_t, .entity = attacker);
-        S_UnitAbilityEventWithCall(target, A_DAMAGED, &call);
-    }
+    attack_survived_hit(target, attacker, damage);
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);

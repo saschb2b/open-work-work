@@ -688,6 +688,8 @@ float S_SpellNumber(uint32_t code, abilityNumber_t field, uint32_t level);
 cstring_t S_SpellString(uint32_t code, cstring_t field, uint32_t level);
 float S_SpellData(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_CorpseSpellTargets(edict_t *caster, abilityitem_t const *spell);
+edict_t *S_AncestralSpiritTarget(edict_t *caster, abilityitem_t const *spell);
+edict_t *S_CannibalizeCorpse(edict_t *caster, abilityitem_t const *spell);
 uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
 float S_SpellRange(uint32_t code, uint32_t level);
@@ -727,6 +729,7 @@ bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target);
 edict_t *S_UnitAttackTarget(edict_t const *unit);
 bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code);
 bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
+void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit);
 bool S_TryUnitAIIdleCast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's idle healer heals its side */
 bool S_AIChannelSpent(edict_t *unit); /* s_ai_cast.c: a computer's or creep's area channel has no enemy left in it */
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);
