@@ -108,7 +108,11 @@ bool G_ChatCheat(edict_t *ent, cstring_t text) {
         number = cheat_number(text + skip, &typed);
         UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
         cstring_t const key = chat_cheats[i].run(ent, number, typed) ? "CHEATENABLED" : "CHEATDISABLED";
-        G_ChatDeliver(ent, UI_GetString(key), false);
+        /* 1.29.2's "name: Cheat enabled!" to the player alone and with no [All] tag, which its chat lines have. */
+        char name[G_COLOR_NAME_LEN], line[160];
+        G_PlayerColorName(ent->client, ent->client, name);
+        snprintf(line, sizeof(line), "%s: %s", name, UI_GetString(key));
+        UI_ShowText(ent, &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
         return true;
     }
     return false;
