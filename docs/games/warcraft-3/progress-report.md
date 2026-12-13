@@ -8,12 +8,13 @@ behave differently.
 ## What plays
 
 - Both campaigns, The Founding of Durotar, and the Exodus of the Horde prologue (Tutorial, in the Reign of Chaos
-  edition). Not every mission has been played to the end; see [campaign status](#campaign-status).
+  edition); an automated run has played every mission to its end, see [campaign status](#campaign-status).
+- Custom campaigns (`.w3n`) from your Campaigns folder, through Single Player's Custom Campaign.
 - Skirmish against computer players, with all four races.
 - Custom maps, including maps saved by the Reforged World Editor, played on 1.29.2 data
   ([Reforged maps](reforged-maps.md)).
-- LAN games between Linux, Windows, macOS and the Steam Deck, with map download in the lobby and
-  [rejoin after a crash](../../architecture/network.md#lan-rejoin-protocol-29).
+- LAN games between Linux, Windows, macOS and the Steam Deck, with map download in the lobby, observers and
+  referees, pause, save and load, and [rejoin after a crash](../../architecture/network.md#lan-rejoin-protocol-29).
 - Internet games through [Epic Online Services](../../architecture/epic-online-services.md), with the
   [internet game list](../../internet-game-list.md) and map download from the host; no Epic account is needed.
 - Single-player save and load, cinematics, music, unit voices and the score screen.
@@ -57,10 +58,14 @@ gathered in the [roadmap](https://github.com/saschb2b/open-work-work/issues/577)
   and its open work is labelled
   [editor](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aeditor). Maps made with
   Blizzard's World Editor play.
-- The browser and Android builds inherited from OpenRealm are still in the source but are not part of the releases.
+- The browser build is not a release download: an experimental preview on the website plays single-player custom
+  games from your own files, without LAN ([the browser build](../../platform/browser-run.md)). The Android build
+  inherited from OpenRealm is still in the source but is not part of the releases.
 
 ## Campaign status
 
-Nobody has confirmed that every mission can be finished: the automated map audit only checks that a map runs for 60
-simulated seconds without an error ([map audit](map-audit.md)). Playing every mission to its end, starting with the
-missions that have known open questions, is [#576](https://github.com/saschb2b/open-work-work/issues/576).
+The [campaign completion check](campaign-completion.md) has played every mission of both campaigns, the prologue and
+The Founding of Durotar to its end: all 84 maps finished and handed over to the next one or the menu, 51 by their own
+victory and 33 by a scripted win where the run's plan fell short, and none is blocked by the game
+([completion results](map-audit.md#completion-results)). A scripted win checks the hand-over to the next mission, not
+the mission's objectives, so those 33 have not yet been won by playing them.

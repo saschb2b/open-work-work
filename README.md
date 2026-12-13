@@ -45,6 +45,9 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
   <img src="docs/images/v0.3.0/launcher-after.jpg" width="640" alt="The launcher with The Frozen Throne selected, the blue Play button, and the Editor and Change Folder buttons" />
 </p>
 
+To try it without installing anything, the experimental [browser build](https://saschb2b.github.io/open-work-work/play/)
+plays a single-player custom game from your own 1.29.2 files in Chrome or Edge; LAN games need the desktop game.
+
 The launcher also offers each new release when it is out and checks the download against its SHA-256. Everyone in a
 LAN game needs the same network protocol. You need OpenGL 3.1 on Linux/Windows, OpenGL 3.2 on macOS, or OpenGL ES 3.0
 on Linux handhelds.
@@ -132,6 +135,8 @@ It also does what the original never did:
 - A player whose game crashes restarts and rejoins into their own slot, with their units, gold and buildings. The
   host holds the slot for ten minutes ([LAN rejoin](docs/architecture/network.md#lan-rejoin-protocol-29)).
 - It plays with mouse and keyboard or a controller; on the Steam Deck in Game Mode no keyboard is needed.
+- An observer who joins a LAN game as Projector directs it on a big screen: Cinema follows the fighting, and
+  Tournament shows live statistics, production and armies.
 
 Not everything matches the original yet. Computer players, pathfinding and some abilities behave differently, and
 Reforged-only units and UI are missing. [What plays and what differs](docs/games/warcraft-3/progress-report.md) says
