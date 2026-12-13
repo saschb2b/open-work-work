@@ -220,6 +220,22 @@ def controls_units(host: Instance, guest: Instance) -> bool:
     return False
 
 
+def pick_own_slot(host: Instance, guest: Instance, check) -> None:
+    """The guest picks Orc, then the next team, on its own slot, and the host's lobby shows each (issue #572). One
+    pick at a time: a pick carries the slot's other choices as the guest last saw them."""
+    own = re.findall(rf'client lobby slot (\d+) local: .* team=(\d+) .*name="{guest.name}"', guest.log())
+    if not check(f"{guest.name} sees its own slot", bool(own)):
+        return
+    slot, team = own[-1]
+    guest.command(f"menu_game_setup_slot_race {slot} 2")
+    check(f"the host sees {guest.name} pick Orc",
+          host.wait(rf'client lobby slot {slot}: .* race=orc .*name="{guest.name}"', 15))
+    guest.wait(rf'client lobby slot {slot} local: .* race=orc ', 15)
+    guest.command(f"menu_game_setup_slot_team_next {slot}")
+    check(f"the host sees {guest.name} move from team {int(team) + 1}",
+          host.wait(rf'client lobby slot {slot}: .* race=orc team=(?!{team}\b)\d+ .*name="{guest.name}"', 15))
+
+
 def rejoin(host: Instance, guest: Instance, run_dir: Path, check, drop_map: str = "") -> None:
     """Kill the guest's game mid-game, restart it with the same user folder and rejoin through the LAN list. With
     drop_map the guest's downloaded copy of that map is deleted first, so the rejoin has to fetch it again."""
@@ -323,6 +339,8 @@ def main() -> int:
             print("     (every download finished before Start could be tried; the gate was not exercised)")
         for guest in guests:
             check(f"{guest.name} downloaded the map", host.wait(rf"{guest.name} has the map\.", 180))
+        if guests:
+            pick_own_slot(host, guests[0], check)
         host.click("StartGameButton")
         # Start counts down first, as retail 1.29.2 does (issue #517): the server sends the same 5..1 to every lobby.
         if check("the host's lobby counts down", host.wait(r"starting=1 countdown=4\b", 10)):

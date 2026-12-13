@@ -173,11 +173,13 @@ NEWMAP_SCRIPT = (
     "endfunction\n")
 
 
-def generate(directory, name, players, script, flags=0x40, races=None, force=3, teams=None, weather=None):
+def generate(directory, name, players, script, flags=0x40, races=None, force=3, teams=None, weather=None,
+             player_flags=None):
     directory.mkdir(parents=True, exist_ok=True)
     # ROC W3I v18, 32x32 tiles, one team holding every player. flags 0x40 is Use Custom Forces; races default to Human;
     # force is the team's flags (3: allied, allied victory). weather writes TFT's format 25 instead, whose global
     # weather is that rawcode, with no loading or prologue model, fog, sound or light environment or water tint.
+    # player_flags are each player's W3I flags (1: fixed start position, 2: race selectable); 1 for all without it.
     tft = weather is not None
     info = pack("3I", 25 if tft else 18, 1, 6072 if tft else 6060)
     for value in (name, "Open Work Work", "Generated test map", str(len(players))):
@@ -190,7 +192,8 @@ def generate(directory, name, players, script, flags=0x40, races=None, force=3, 
         info += pack("I3f4BI", 0, 0, 0, 0, 0, 0, 0, 0, fourcc(weather)) + b"\0\0" + pack("4B", 0, 0, 0, 0)
     info += pack("I", len(players))
     for number, player_type in enumerate(players):
-        info += pack("4I", number, player_type, races[number] if races else 1, 1) + string(f"Player {number + 1}")
+        info += pack("4I", number, player_type, races[number] if races else 1,
+                     player_flags[number] if player_flags else 1) + string(f"Player {number + 1}")
         info += pack("2f2I", -256 + number * 512, 0, 0, 0)
     mask = (1 << len(players)) - 1
     # Format 18 ends with the upgrade, tech and random unit tables: no random item tables (that count is 25+). An
@@ -612,8 +615,9 @@ if __name__ == "__main__":
     if kind == "transport":
         generate(target, "Two-player transport fixture", (1, 1), TRANSPORT_SCRIPT)
     elif kind == "fixed":
-        # The transport map under Fixed Player Settings (0x20): the lobby must keep the W3I races, Orc and Night Elf.
-        generate(target, "Fixed player settings fixture", (1, 1), TRANSPORT_SCRIPT, 0x60, (2, 4))
+        # The transport map under Fixed Player Settings (0x20): the lobby must keep the W3I races, Orc and Night Elf;
+        # the Orc player is race selectable (flag 2), as WarChasers' players are, so its race stays the player's pick.
+        generate(target, "Fixed player settings fixture", (1, 1), TRANSPORT_SCRIPT, 0x60, (2, 4), player_flags=(3, 1))
     elif kind == "forces":
         # Two User slots in the force "Defenders" and two Computer slots (W3I type 2) in "Spawns", for the lobby's
         # slot list, which names each force over its slots.
