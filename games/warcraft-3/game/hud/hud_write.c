@@ -257,6 +257,7 @@ void UI_WriteTooltipFrame(void) {
     tooltip.text.font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_FONT_SIZE);
     tooltip.text.textalignx = FONT_JUSTIFYLEFT;
     tooltip.text.textaligny = FONT_JUSTIFYTOP;
+    tooltip.text.flags = UILABEL_ICONS; /* UI_FormatTooltip writes inline images for the cost line. */
     if (UI_IsModernHud()) {
         frame.parent = UI_EnsureWideRoot();
         frame.size.width = 0.220f;
