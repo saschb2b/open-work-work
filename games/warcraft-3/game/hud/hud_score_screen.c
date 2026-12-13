@@ -1,19 +1,15 @@
-/* Retail Warcraft III score screen: FDF controls/models + runtime score rows.
- * Player-row templates do not exist in the extracted FDF inventory, so their
- * geometry remains provisional. No Blizzard artwork is bundled. */
+/* Retail Warcraft III score screen: FDF controls/models + runtime score rows. */
 #include "hud_local.h"
 #include "score_screen_table.h"
 
 #define WC3_SCORE_TABS 4
-/* PRESENTATION GUESSES: approximate row geometry from the retail 4:3
- * screenshot. Verify against retail's runtime row controller. All coordinates
- * below use the same 0.8x0.6 normalized space as ScoreScreen.fdf. */
-#define SCORE_ROW_X       0.009f
+/* Five Monolith rows in 1.29.2 span y=115..274 at 800x600. They start at the left edge of the
+ * 0.8x0.6 canvas, including on widescreen (x=160 at 1280x720). */
 #define SCORE_ROW_Y      -0.116f
 #define SCORE_ROW_W       0.733f
 #define SCORE_ROW_H       0.031f
-#define SCORE_ROW_STEP    0.034f
-#define SCORE_ROW_ICON    0.025f
+#define SCORE_ROW_STEP    0.0315f
+#define SCORE_ROW_ICON    0.032f
 
 static void ScoreScreenUseSprite(frameDef_t *frame) {
     frame->Type = FT_SPRITE;
@@ -60,10 +56,10 @@ static void ScoreScreenPlace(frameDef_t *frame, frameDef_t *parent,
 static bool ScoreScreenMakeRow(uint32_t slot) {
     ScoreScreen_t *score = &hud.score;
     frameDef_t *root = ScoreScreenSpawn(score->ScoreScreenFrame, FT_FRAME);
-    frameDef_t *backdrop, *border, *icon, *name;
+    frameDef_t *backdrop, *border, *icon, *team, *name;
     if (!root) return false;
     hud.score_rows[slot].root = root;
-    ScoreScreenPlace(root, score->ScoreScreenFrame, SCORE_ROW_X,
+    ScoreScreenPlace(root, score->ScoreScreenFrame, 0,
                      SCORE_ROW_Y - slot * SCORE_ROW_STEP, SCORE_ROW_W, SCORE_ROW_H);
 
     /* Retail score bars are MDX meshes with grayscale art and animated
@@ -71,11 +67,13 @@ static bool ScoreScreenMakeRow(uint32_t slot) {
     backdrop = ScoreScreenSpawn(root, FT_SPRITE);
     border = ScoreScreenSpawn(root, FT_TEXTURE);
     icon = ScoreScreenSpawn(root, FT_TEXTURE);
+    team = ScoreScreenSpawn(root, FT_TEXT);
     name = ScoreScreenSpawn(root, FT_TEXT);
-    if (!backdrop || !border || !icon || !name) return false;
+    if (!backdrop || !border || !icon || !team || !name) return false;
     hud.score_rows[slot].backdrop = backdrop;
     hud.score_rows[slot].border = border;
     hud.score_rows[slot].icon = icon;
+    hud.score_rows[slot].team = team;
     hud.score_rows[slot].name = name;
     /* Sprite coordinates are set by ScoreScreenSetRowBar to match each
      * model's native 0.032-height mesh (rather than scaling a BLP). */
@@ -85,8 +83,15 @@ static bool ScoreScreenMakeRow(uint32_t slot) {
      * visible bevel. Keep the model bar, portrait and label unchanged. */
     ScoreScreenPlace(border, root, 0, 0.008f, 0.198f, 0.053f);
     UI_SetTexture(border, "UI\\Glues\\ScoreScreen\\scorescreen-silverbannerborder.blp", false);
-    ScoreScreenPlace(icon, root, 0.005f, -0.003f, SCORE_ROW_ICON, SCORE_ROW_ICON);
-    ScoreScreenPlace(name, root, 0.034f, -0.003f, 0.111f, SCORE_ROW_H-0.005f);
+    /* The black field at the right of the race texture holds the one-based team number. */
+    ScoreScreenPlace(icon, root, -0.001f, 0, SCORE_ROW_ICON, SCORE_ROW_ICON);
+    ScoreScreenPlace(team, root, 0.015f, 0, 0.013f, SCORE_ROW_H);
+    team->Font = score->ScoreScreen4ColumnHeader[0]->Font;
+    team->Font.Size = 0.009f;
+    team->Font.Color = MAKE(color32_t, 255, 215, 48, 255);
+    team->Font.Justification.Horizontal = FONT_JUSTIFYCENTER;
+    team->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
+    ScoreScreenPlace(name, root, 0.030f, -0.003f, 0.115f, SCORE_ROW_H-0.005f);
     name->Font = score->ScoreScreen4ColumnHeader[0]->Font;
     name->Font.Size = 0.011f; /* PRESENTATION GUESS */
     name->Font.Justification.Horizontal = FONT_JUSTIFYLEFT;
@@ -112,8 +117,8 @@ static bool ScoreScreenMakeRow(uint32_t slot) {
         hud.score_rows[slot].hero_levels[h] = level;
         /* Keep each portrait and its level side-by-side, inside the first
          * column.  Advance by the combined pair width, not portrait width. */
-        ScoreScreenPlace(portrait, root, 0.158f + h * 0.025f, -0.007f, 0.018f, 0.021f);
-        ScoreScreenPlace(level, root, 0.177f + h * 0.025f, -0.007f, 0.006f, 0.021f);
+        ScoreScreenPlace(portrait, root, 0.167f + h * 0.025f, -0.007f, 0.018f, 0.021f);
+        ScoreScreenPlace(level, root, 0.186f + h * 0.025f, -0.007f, 0.006f, 0.021f);
         level->Font = score->ScoreScreen4ColumnHeader[0]->Font;
         level->Font.Size = 0.009f; /* runtime hero badge: visual matching pending */
         level->Font.Color = MAKE(color32_t, 255, 215, 48, 255);
@@ -124,7 +129,7 @@ static bool ScoreScreenMakeRow(uint32_t slot) {
     }
     hud.score_rows[slot].hero_overflow = ScoreScreenSpawn(root, FT_TEXT);
     if (!hud.score_rows[slot].hero_overflow) return false;
-    ScoreScreenPlace(hud.score_rows[slot].hero_overflow, root, 0.258f, -0.003f, 0.020f, 0.024f);
+    ScoreScreenPlace(hud.score_rows[slot].hero_overflow, root, 0.267f, -0.003f, 0.020f, 0.024f);
     hud.score_rows[slot].hero_overflow->Font = score->ScoreScreen4ColumnHeader[0]->Font;
     hud.score_rows[slot].hero_overflow->Font.Size = 0.008f;
     hud.score_rows[slot].hero_overflow->Font.Justification.Horizontal = FONT_JUSTIFYCENTER;
@@ -378,6 +383,7 @@ static void ScoreScreenFillRow(uint32_t slot, uint32_t tab,
     UI_SetHidden(hud.score_rows[slot].border, false);
     UI_SetHidden(hud.score_rows[slot].icon, !icon);
     if (icon) UI_SetTexture(hud.score_rows[slot].icon, icon, false);
+    UI_SetText(hud.score_rows[slot].team, "%u", (unsigned)player->team + 1);
     UI_SetText(hud.score_rows[slot].name, "%s", player->name);
     /* Every tab reuses these row frames. Hide stale portraits when switching
      * away from Heroes or changing the sorted/scrolled player in this slot. */
@@ -408,10 +414,9 @@ static void ScoreScreenFillRow(uint32_t slot, uint32_t tab,
         UI_SetHidden(cell, c >= count || (tab == 2 && c == 0));
         if (c >= count || (tab == 2 && c == 0)) continue;
         UI_SetSize(cell, width, SCORE_ROW_H - 0.006f);
-        /* Column offsets are the *retail FDF header centers*, in a canvas
-         * of width 0.8. The row start subtracts its independent left inset. */
+        /* Column offsets are the retail FDF header centers on a canvas of width 0.8. */
         UI_SetPoint(cell, FRAMEPOINT_TOP, root, FRAMEPOINT_TOPLEFT,
-                    0.400f + (count == 5 ? cols5[c] : cols4[c]) - SCORE_ROW_X, -0.003f);
+                    0.400f + (count == 5 ? cols5[c] : cols4[c]), -0.003f);
         if (!has_value) strlcpy(text, "-", sizeof(text));
         else if (tab == 3 && c == 2) /* Provisional gold/lumber trade direction. */
             snprintf(text, sizeof(text), "%d/%d",
@@ -505,6 +510,14 @@ bool UI_ShowScoreScreen(edict_t *ent, wc3ScoreSnapshot_t const *snapshot,
 
 #ifdef BZ_TESTS
 #include "shared/test.h"
+
+/* The fixture FDF has only the replay panel. Exercise the same runtime rows without the rest of the window. */
+bool G_TestScoreRow(uint32_t slot, wc3ScorePlayerSnapshot_t const *player) {
+    int32_t const peaks[5] = { 0 };
+    if (!hud.score_rows[slot].root && !ScoreScreenMakeRow(slot)) return false;
+    ScoreScreenFillRow(slot, 0, player, peaks, player->color, 5);
+    return true;
+}
 
 TEST(wc3_score_postgame, continue_button_blacks_out_presentation) {
     frameDef_t button = { 0 };

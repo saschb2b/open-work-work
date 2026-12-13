@@ -108,11 +108,18 @@ The retail FDF creates the background, header banks, tabs and scrollbar but **no
 player score rows. Patch 2 constructs a bounded viewport of ten runtime rows.
 Every row owns a stock team-colour bar model (TopBar, CenterBar or BottomBar
 according to its position), silver banner art,
-original `scorescreen-player-{race}.blp` icon where supported, name, and up to
-five separately positioned numeric cells. Numeric-cell centers reuse the
-**exact FDF header offsets** for 4-/5-column pages, while row start,
-height/spacing, text size, tint and icon placement remain **PRESENTATION
-GUESSES** pending retail runtime verification. The bar models select one of
+original `scorescreen-player-{race}.blp` icon where supported, team number, name and up to
+five separately positioned numeric cells. Numeric centers follow the FDF headers.
+The first bar starts at the left edge of the 4:3 canvas, x = 0 at 800×600 and x = 160 at 1280×720.
+The right edge is at x = 733 or x = 1040 respectively. The five rows span about 158 pixels at
+800×600, with the names starting 30 pixels from the left. Font sizes and tints are approximate.
+
+The gold number on the icon is the frozen team plus one. In a Monolith probe, players 0, 4, 5, 6 and 7
+had teams 2, 5, 5, 0 and 2. Retail 1.29.2 showed badges 1, 6, 3, 3, 6 in score order (6, 4, 7, 0, 5).
+Sorting by Unit Score moved player 7 to the first row with badge 3. Team grouping put both 3s together.
+The same row frames are reused as players move, so the badge updates with the name.
+
+The bar models select one of
 their twelve stock colour sequences by sequence index, because animation names
 do not follow the player-colour order. The original FDF's separate `ScoreScreenBarTop`
 is hidden because it was painting over the column headings. The player ordering is the
