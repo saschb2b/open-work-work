@@ -711,8 +711,7 @@ uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_
         count++;
     }
     if (G_BuildCommandButton(ent, STR_CmdCancel, false, 0, &cancel)) taken = G_CommandButtonCellBit(&cancel);
-    G_ResolveCommandButtonCollisions(buttons, count, taken);
-    return count;
+    return G_ResolveCommandButtonCollisions(buttons, count, taken);
 }
 
 void ui_builds(gameClient_t *client) {

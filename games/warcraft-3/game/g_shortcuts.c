@@ -27,21 +27,12 @@ static bool G_ShortcutIsControlledMonster(gameClient_t *client, edict_t const *e
         G_UnitCanControl(client, ent);
 }
 
-bool G_UnitIsWorker(edict_t const *ent) {
-    cstring_t builds;
-
-    if (!ent || !ent->data.UnitProfile) return false;
-    builds = ent->data.UnitProfile->builds;
-    /* Standard workers expose a construction list. Ahar additionally covers
-     * harvest-capable custom workers without a build menu. This avoids
-     * hard-coding race/unit rawcodes while keeping combat-only resource
-     * gatherers out unless their data explicitly makes them builders.
-     * A unit classified Worker ("peon") is one too: Hero Line Wars 9.3's Wisp has neither, its map clears them, and
-     * 1.29.2 still lists it on the idle-worker button; ours did not.
-     * TODO: measure whether a builder or harvester without the Worker classification counts in 1.29.2. */
-    return (builds && *builds) || G_ActorHasSkill((edict_t *)ent, "Ahar") ||
-        G_UnitHasClassification(ent, WC3_UNIT_TYPE_PEON);
-}
+/* A worker is a unit classified Worker ("peon" in its type list, UNIT_TYPE_PEON), whatever it can build or harvest,
+ * as 1.29.2's idle-worker button counts them: Hero Line Wars 9.3's Wisp, its build list and abilities cleared by the
+ * map, is listed; Wintermaul DV 4's builder (a build list, classification cleared), a probe map's Peasant with its
+ * classification cleared and a Ghoul (Harvest only) are not; a Footman classified Worker is. A build list or Ahar
+ * made a worker here before. */
+bool G_UnitIsWorker(edict_t const *ent) { return G_UnitHasClassification(ent, WC3_UNIT_TYPE_PEON); }
 
 bool G_UnitShowsHeroShortcut(gameClient_t *client, edict_t const *ent) {
     return G_ShortcutIsControlledMonster(client, ent) && ent->data.UnitBalance &&
@@ -121,6 +112,14 @@ edict_t *G_GetNextIdleWorker(gameClient_t *client, uint32_t after) {
     return NULL;
 }
 
+/* Hero buttons and F1-F7 follow the order the Heroes came into play, as 1.29.2 does (measured 2026-12-13, #797): not
+ * level, type or rawcode, and not the multiselect panel's order. spawn_time is the game time of the edict's spawn; in
+ * one frame edicts are taken in index order, and a revived Hero keeps its edict and so its place. */
+int32_t G_CompareHeroShortcutOrder(edict_t const *a, edict_t const *b) {
+    if (a->spawn_time != b->spawn_time) return a->spawn_time < b->spawn_time ? -1 : 1;
+    return a < b ? -1 : a > b;
+}
+
 static edict_t *G_GetHeroShortcut(gameClient_t *client, uint32_t slot) {
     edict_t *ordered[WC3_HERO_FUNCTION_KEYS] = { 0 };
     uint32_t seen = 0;
@@ -132,7 +131,7 @@ static edict_t *G_GetHeroShortcut(gameClient_t *client, uint32_t slot) {
         if (seen < WC3_HERO_FUNCTION_KEYS) {
             insert = seen;
             ordered[insert] = ent;
-        } else if (G_CompareSelectionOrder(ent, ordered[WC3_HERO_FUNCTION_KEYS - 1]) < 0) {
+        } else if (G_CompareHeroShortcutOrder(ent, ordered[WC3_HERO_FUNCTION_KEYS - 1]) < 0) {
             insert = WC3_HERO_FUNCTION_KEYS - 1;
             ordered[insert] = ent;
         } else {
@@ -140,7 +139,7 @@ static edict_t *G_GetHeroShortcut(gameClient_t *client, uint32_t slot) {
             continue;
         }
 
-        while (insert > 0 && G_CompareSelectionOrder(ordered[insert], ordered[insert - 1]) < 0) {
+        while (insert > 0 && G_CompareHeroShortcutOrder(ordered[insert], ordered[insert - 1]) < 0) {
             edict_t *swap = ordered[insert - 1];
             ordered[insert - 1] = ordered[insert];
             ordered[insert] = swap;
