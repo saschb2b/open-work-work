@@ -216,12 +216,24 @@ block of 35 still leaves faster: all are past x −2300 by 4.2 s there and by 6.
 under their Move orders and turning in place, while the front settles. Nothing here makes that heap.
 
 For Wintermaul DV 4, keep the 70 spawn indices in the left lane at 63 s. A later x filter includes
-walkers from other lanes. Their median y:
+walkers from other lanes. Their y at 105 s (90 s in brackets):
 
-| Seconds | Before | After | 1.29.2 |
+| Left lane | Before | After | 1.29.2 |
 |---|---:|---:|---:|
-| 90 | 2009 | 2553 | 3852 |
-| 105 | 212 | −83 | 3319 |
+| Front | −2747 (−794) | −2009 (−793) | 509 (1750) |
+| Mean | −175 (1590) | 303 (2076) | 3007 (3616) |
+| Median | 212 (2009) | −84 (2553) | 3319 (3852) |
+| Rear | 1478 (2756) | 2304 (3587) | 4124 (4400) |
+| Middle half's width in x | 55 (66) | 23 (13) | 639 (638) |
+
+The median at 105 s is no measure of progress here: half the lane bunches near y −800, at the lane's
+first turn, so it falls between two groups. Front, mean and rear are all nearer 1.29.2 than before.
+The lane is narrower, though, nearly single file, where 1.29.2's heaps fill 640 of its width.
+
+An earlier version of this change closed walkers up on any ally ahead. At that turn the leader was
+pinned against the lane's edge, the followers packed round it filled its slide ring, and the whole
+lane stood there from 78 s on. A walker now closes up only on an ally blocked for less than 2 s
+(`MOVE_CLOSE_UP_PINNED`, `t_zero_collision_pinned.c`).
 
 ### Path requests
 

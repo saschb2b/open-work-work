@@ -33,6 +33,7 @@
 #define MOVE_YIELD_TIME 600 // ms; a walker another one steps round stands this long: 1.29.2's stood 0.5 to 0.7 s (#718)
 #define MOVE_YIELD_REST 300 // ms; it walks at least this long before it stands again, so a walker boxed in behind it cannot hold it for good
 #define MOVE_YIELD_AHEAD 64.0f // units; a zero-collision walker overtaken at 200 stands 59..64 ahead in 1.29.2 (#969)
+#define MOVE_CLOSE_UP_PINNED 20 // ticks; a zero-collision walker closes up only on an ally blocked fewer ticks than this: followers packed behind a leader pinned against Wintermaul's lane edge held it there for good; after 2 s they step round it as before (#969)
 #define MOVE_REGROUP_AFTER 3500 // ms; a group's leg walks this long before a member waits: 1.29.2's first stood 3.5 s after the order, whatever the gap (#718)
 #define MOVE_REGROUP_GAP 490.0f // world units; a member waits while a groupmate is this much farther from its slot: 1.29.2's walked on at 482 to 494 in seven scenes (#718)
 #define MOVE_REGROUP_REACH 1300.0f // world units; a groupmate farther off is not waited for: 1.29.2's waited at 1201, not at 1431 (#718)
@@ -1280,10 +1281,15 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     int max_rings = MOVE_SLIDE_RINGS;
     edict_t *const b = trymove_blocker;
     /* #969: behind a zero-collision ally walking the same way and no slower, close up on it along the line
-     * (move_partial_step). A faster walker still steps round a slower one. */
+     * (move_partial_step). A faster walker still steps round a slower one. Only an ally ahead, and not one pinned
+     * for MOVE_CLOSE_UP_PINNED: packed up behind a leader stuck against the lane's edge at Wintermaul's first turn,
+     * the followers filled its slide ring and the whole lane stood there for good. */
+    vec2_t const fwd = { cosf(goal_angle), sinf(goal_angle) };
     vec2_t const along = b && b->goalentity ? Vector2_sub(&b->goalentity->s.origin2, &b->s.origin2) : (vec2_t){ 0 };
+    vec2_t const ahead = b ? Vector2_sub(&b->s.origin2, &self->s.origin2) : (vec2_t){ 0 };
     if (b && move_cell_walker(self) && move_cell_walker(b) && move_is_active_order_walk(b) &&
-        unit_current_speed(b) >= unit_current_speed(self) && cosf(goal_angle) * along.x + sinf(goal_angle) * along.y > 0)
+        b->movement->blocked_frames < MOVE_CLOSE_UP_PINNED && unit_current_speed(b) >= unit_current_speed(self) &&
+        Vector2_dot(&fwd, &along) > 0 && Vector2_dot(&fwd, &ahead) > 0)
         return goal_angle;
     /* A walker standing aside for this one (move_step_round) is passed as a standing unit is, not waited behind. */
     if (b && unit_is_walking(self) && unit_is_walking(b) && !(b->movement && b->movement->yield_until > level.time) &&
