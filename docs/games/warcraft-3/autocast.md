@@ -220,10 +220,7 @@ chasing in between. Test: `t_autocast_chase.c`.
 
 A buff is not cast again on a unit that carries it ([Not on a unit that has the buff](#not-on-a-unit-that-has-the-buff)), so a Sorceress in a fight slows each enemy once and moves on.
 
-Measured in the same probe: a Sorceress's Slow on autocast (its default too) went only to Footmen that were already
-fighting in melee, 0.5 to 1.6 s after they arrived, never to a Footman walking toward her, fleeing, or attacking a
-farm inside Slow's 700 range, whether she stood, chased or had an Attack order. This engine slows any enemy in range
-([#622](https://github.com/saschb2b/open-work-work/issues/622)).
+Which enemy a Sorceress slows is the subject of [Who a debuff goes to](#who-a-debuff-goes-to).
 
 ## The shared acquisition
 
@@ -231,10 +228,47 @@ farm inside Slow's 700 range, whether she stood, chased or had an Attack order. 
 
 | Entry | Which units | Used by |
 | --- | --- | --- |
-| `S_AutocastAcquireUnit(caster, code, friendly, wounded, fallback)` | one side, optionally only wounded units | Heal, Inner Fire, Slow, Spell Steal, Faerie Fire, Curse, Frenzy, Replenish, Web |
-| `S_AutocastAcquireSensed(caster, code, sense)` | the units the ability's `sense(caster, code, target)` accepts | Abolish Magic, Frost Armor, Parasite |
+| `S_AutocastAcquireUnit(caster, code, friendly, wounded, fallback)` | one side, optionally only wounded units | Heal, Spell Steal, Frenzy, Replenish, Web |
+| `S_AutocastAcquireSensed(caster, code, sense)` | the units the ability's `sense(caster, code, target)` accepts | Abolish Magic, Frost Armor, Parasite, Slow, Curse, Faerie Fire, Inner Fire |
 
 A sense is the ability's reason to cast by itself, and only autocast asks it: "a unit with something to dispel", "a friendly unit". A player's cast is not held to it.
+
+### Who a debuff goes to
+
+Slow, Curse and Faerie Fire go only to an enemy attacking a unit of the caster's own player or of an ally;
+Inner Fire only to a friend that is attacking. Measured in 1.29.2 with JASS probe maps (`sl1.j` to `sl4.j` in the
+spells workers' notes; 0.02 s timer, damage events, `GetUnitCurrentOrder`), a Sorceress with Slow on by default and
+no attack of her own beside Footmen with acquisition range 0:
+
+| The enemy Footman | Slowed |
+| --- | --- |
+| attacking her Peasant, her house or her own Footman (melee, also through an attack-move that acquired it) | yes |
+| attacking an allied player's Peasant | yes |
+| attacking her | yes |
+| walking to her Peasant 2800 away under an Attack order, as it passed her | yes, before its first swing |
+| standing, holding position, or attacked by her and not hitting back | no |
+| walking past under a Move order | no |
+| attacking another player's Peasant, a hostile or a passive neutral's | no |
+
+A Banshee's Curse and a Druid of the Talon's Faerie Fire went to the Footman attacking her Peasant and not to an
+enemy Footman holding position nearer. A Priest with Inner Fire put it on a Footman of hers fighting, and not on
+one walking past under a Move order inside 500 while she was off cooldown; it went on that one after its first
+swing. Heal is not held to this: a wounded friend is healed whatever it is doing.
+
+`S_AutocastFoeSense` (Slow, Curse, Faerie Fire and their creep aliases) asks `S_UnitAttackTarget(target)`, the
+unit it chases or swings at by an order or an acquisition, and takes the enemy when that unit is a friend of the
+caster (`S_SpellIsFriend`: her own player or an ally). `S_AutocastFighterSense` (Inner Fire) takes a friend other
+than the caster with an attack target. The engine took any unit of the side in range
+([#622](https://github.com/saschb2b/open-work-work/issues/622)).
+
+- Not measured: whether a friend still walking to its target counts for Inner Fire (the engine counts it,
+  `BZ_COMPAT_GUESS` at `S_AutocastFighterSense`), and whether Spell Steal, Frenzy, Replenish and Web follow the
+  rule (they keep the side filter).
+- The cast follows quickly: a Sorceress made 0.5, 1.0 or 2.0 s into the game slowed a Footman ordered to attack
+  her Peasant 0.1 s after the order; after a Slow she slowed the next enemy as soon as its 1 s cooldown allowed.
+- Still different: a Sorceress under a player's Attack order slowed nobody, not even the Footman she attacked
+  that was attacking her Peasant ([#736](https://github.com/saschb2b/open-work-work/issues/736)); one made in the
+  map's initialization first slowed at 3.1 s ([#737](https://github.com/saschb2b/open-work-work/issues/737)).
 
 ### Not on a unit that has the buff
 
@@ -379,6 +413,10 @@ Sorceress's Slow off an ally and not casting again; an enemy's buff and an enemy
 point and reaching one unit; a creep shaman's Frost Armor on itself and an ally, once each; a Lich with two points
 in `AUfu`; Parasite on each enemy once; and a Quilbeast's Frenzy on itself, which a player cannot put on its
 neighbour.
+
+`games/warcraft-3/game/tests/t_autocast_slow_target.c` covers [who a debuff goes to](#who-a-debuff-goes-to): Slow,
+Curse and Faerie Fire passing over an idle enemy and one attacking another player's unit, and reaching one attacking
+the caster's Peasant, an ally's Peasant or walking to attack; Inner Fire reaching a friend once it attacks.
 
 `games/warcraft-3/game/tests/t_autocast_no_rebuff.c` covers the buff rule with stock-shaped rows, one case per
 autocast buff class and its creep alias (Slow, Inner Fire, Curse, Faerie Fire, Web, Frost Armor, Parasite and a

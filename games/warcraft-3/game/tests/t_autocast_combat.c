@@ -191,13 +191,17 @@ TEST(wc3_autocast_combat, priest_with_autocast_off_only_attacks) {
 }
 
 /* A Sorceress on attack-move meets a flyer her ground attack cannot reach: she slows it and walks on, the
- * attack-move still hers. Further on she meets a ground unit: slowed too, and attacked as attack-move does. */
+ * attack-move still hers. Further on she meets a ground unit: slowed too, and attacked as attack-move does. Each
+ * enemy attacks a Peasant of hers, as Slow goes to no other enemy (t_autocast_slow_target.c). */
 TEST(wc3_autocast_combat, sorceress_slows_on_attack_move_and_goes_on) {
     acWorld_t w = ac_begin();
     edict_t *sorc = ac_unit(AC_START, 0, WPN_MISSILE, &ac_sorceress), *flyer = ac_unit(AC_FLYER, 1, WPN_NONE, NULL);
-    edict_t *walker = ac_unit(AC_WALKER, 1, WPN_NONE, NULL), *goal = Waypoint_add(&MAKE(vec2_t, AC_GOAL, 0));
+    edict_t *walker = ac_unit(AC_WALKER, 1, WPN_NORMAL, NULL), *goal = Waypoint_add(&MAKE(vec2_t, AC_GOAL, 0));
 
     flyer->targtype = TARG_AIR;
+    flyer->unit_state->attack1 = walker->unit_state->attack1;
+    order_attack(flyer, ac_unit(AC_FLYER + 60.0f, 0, WPN_NONE, NULL));
+    order_attack(walker, ac_unit(AC_WALKER + 60.0f, 0, WPN_NONE, NULL));
     T_ASSERT(G_SetUnitAutocast(sorc, AC_SLOW, true));
     order_attackmove(sorc, goal);
     ac_run(AC_WAIT);
