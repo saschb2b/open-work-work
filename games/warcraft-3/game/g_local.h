@@ -3801,6 +3801,8 @@ bool G_HashtableIndex(hashtable_t const *table, uint32_t *index);
 bool G_HashtableReserve(hashtable_t *table, uint32_t need);
 void G_ClearSaveRegistries(void);
 bool G_GetSaveMap(cstring_t filename, string_t map, uint32_t map_size);
+bool G_GetSaveLobby(cstring_t filename, saveLobby_t *out);
+uint32_t G_MultiplayerSaveRows(lobbySlot_t rows[MAX_PLAYERS]);
 void G_HeroSaveLoadAuditFrame(void);
 void G_FormatHeroSaveSnap(edict_t const *hero, string_t out, uint32_t out_size);
 void G_RunTimers(void);
@@ -3966,7 +3968,7 @@ uint32_t G_GetUnitTeamColor(edict_t const *unit);
 void G_SetEntityTeamColor(entityState_t *state, uint32_t color);
 uint32_t G_PlayerTeamColor(uint32_t player); /* the player's configured color, clamped to the entity payload */
 bool G_TeamColorFilter(cstring_t key, uint32_t *index); /* MiscData's [TeamColorFilter] index; logs a missing one */
-uint32_t G_ViewedTeamColor(gameClient_t const *viewer, gameClient_t const *player);
+uint32_t G_ViewedTeamColor(gameClient_t const *viewer, uint32_t owner, uint32_t color);
 void G_SetUnitTeamColor(edict_t *unit, uint32_t color);
 void G_InheritUnitTeamColor(edict_t *entity, edict_t const *source);
 void G_InitializeUnitTeamColor(edict_t *unit);
@@ -4162,7 +4164,7 @@ bool G_AbilityStringLevelField(uint32_t id, uint32_t field, uint32_t level, cstr
 cstring_t G_AbilityEffectArt(uint32_t ability_id, wc3EffectType_t type, uint32_t index);
 cstring_t G_AbilityEffectString(uint32_t ability_id, wc3EffectType_t type, int32_t index);
 cstring_t G_AbilityBuffArt(uint32_t buff_id);
-bool G_BuffHasTargetArt(uint32_t buff_id);
+bool G_BuffHasLastingEffect(uint32_t buff_id);
 uint32_t G_AbilityEffectCode(uint32_t ability_id, uint32_t level);
 uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation);
 void G_StopTerrainDeformation(uint32_t id, uint32_t fade_ms);

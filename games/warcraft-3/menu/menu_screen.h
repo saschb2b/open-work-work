@@ -39,6 +39,7 @@ extern uiScreen_t mapBrowserScreen;
 extern uiScreen_t onlineBrowserScreen;
 extern uiScreen_t customCampaignScreen;
 extern uiScreen_t viewReplayScreen;
+extern uiScreen_t lanLoadScreen;
 
 cstring_t LAN_SelectedMapPath(void);
 cstring_t LAN_SelectedMapName(void);
@@ -113,6 +114,7 @@ uiMapListState_t *LAN_MapListState(void);
 bool LAN_MapListKeyEvent(int key);
 void LAN_AnimateMapList(int msec);
 void LAN_StartSelectedMap(void);
+void LAN_HostSavedGame(void);
 void LAN_JoinSelectedGame(void);
 void LAN_ApplyPlayerName(void);
 bool LAN_IsSinglePlayerCreate(void);
@@ -138,6 +140,8 @@ frameDef_t *MapBrowser_OpenButton(frameDef_t *parent);
 
 void ViewReplay_Select(uint32_t index);
 void ViewReplay_Watch(void);
+void LanLoad_Select(uint32_t index);
+void LanLoad_Accept(void);
 
 bool GameSetup_StartGame(void);
 bool GameSetup_IsSkirmish(void);
@@ -145,6 +149,7 @@ bool GameSetup_IsLanLobby(void);
 bool GameSetup_IsLanGuest(void);
 void GameSetup_MapSelectionChanged(void);
 void GameSetup_LoadMap(cstring_t map_path);
+void GameSetup_SetLoad(cstring_t name, saveLobby_t const *lobby);
 void GameSetup_UpdateLobbySetup(lobbyState_t const *state);
 void GameSetup_AddChatMessage(cstring_t text, bool own);
 void GameSetup_SetSlotType(uint32_t slot, uint32_t row);

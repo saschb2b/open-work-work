@@ -650,5 +650,6 @@ void SV_LobbyAddCommands(void) {
     Cmd_AddCommand("lobby_picks", SV_LobbyPicks_f);
     Cmd_AddCommand("lobby_say", SV_LobbySay_f);
     Cmd_AddCommand("lobby_countdown", SV_LobbyCountdown_f);
+    Cmd_AddCommand("lobby_load", SV_LobbyLoad_f);
 #endif
 }

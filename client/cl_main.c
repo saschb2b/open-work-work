@@ -1779,6 +1779,8 @@ void CL_Init(void) {
         .UserPath = FS_UserPath,
         .ListSaves = FS_ListSaves,
         .GetSaveMap = SV_GetSaveMap,
+        .ListMultiplayerSaves = FS_ListMultiplayerSaves,
+        .ReadMultiplayerSave = SV_ReadMultiplayerSave,
         .DeleteSave = FS_DeleteSave,
         .LoadSavedGame = CL_UI_LoadSavedGame,
         .ListReplays = CL_ReplayList,

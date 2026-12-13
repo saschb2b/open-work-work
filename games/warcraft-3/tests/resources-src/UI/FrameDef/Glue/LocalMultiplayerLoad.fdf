@@ -1,0 +1,52 @@
+// Test fixture: the frames games/warcraft-3/menu/screens/lan_load.c binds, named as 1.29.2's
+// UI\FrameDef\Glue\LocalMultiplayerLoad.fdf names them (games/warcraft-3/menu/generated/local_multiplayer_load.h).
+
+IncludeFile "UI\FrameDef\Glue\StandardTemplates.fdf",
+
+Frame "FRAME" "LocalMultiplayerLoad" INHERITS "StandardFrameTemplate" {
+    SetAllPoints,
+
+    Frame "FRAME" "GameSettingsPanel" {
+        Frame "TEXT" "LocalMultiplayerLoadTitle" INHERITS "StandardTitleTextTemplate" {
+            SetPoint TOPLEFT, "LocalMultiplayerLoad", TOPLEFT, 0.03, -0.04,
+            Text "LOAD_GAME",
+        }
+        Frame "FRAME" "FileListFrame" {
+            SetPoint TOPLEFT, "LocalMultiplayerLoadTitle", BOTTOMLEFT, 0.0, -0.01,
+            Width 0.37,
+            Height 0.32,
+        }
+    }
+
+    Frame "FRAME" "MapInfoPaneContainer" {
+        Width 0.27,
+        Height 0.22,
+        SetPoint TOP, "LocalMultiplayerLoad", TOPRIGHT, -0.18, -0.04,
+    }
+
+    Frame "BACKDROP" "OKBackdrop" INHERITS "StandardMenuButtonBaseBackdrop" {
+        Width 0.24,
+        SetPoint TOPRIGHT, "LocalMultiplayerLoad", BOTTOMRIGHT, -0.015, 0.125,
+        Frame "GLUETEXTBUTTON" "OKButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+            Width 0.168,
+            SetPoint TOPRIGHT, "OKBackdrop", TOPRIGHT, -0.012, -0.0165,
+            ButtonText "OKButtonText",
+            Frame "TEXT" "OKButtonText" INHERITS "StandardButtonTextTemplate" {
+                Text "KEY_LOAD_GAME",
+            }
+        }
+    }
+
+    Frame "BACKDROP" "CancelBackdrop" INHERITS "StandardMenuButtonBaseBackdrop" {
+        Width 0.24,
+        SetPoint TOPRIGHT, "OKBackdrop", BOTTOMRIGHT, 0.0, 0.03,
+        Frame "GLUETEXTBUTTON" "CancelButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+            Width 0.168,
+            SetPoint TOPRIGHT, "CancelBackdrop", TOPRIGHT, -0.012, -0.0165,
+            ButtonText "CancelButtonText",
+            Frame "TEXT" "CancelButtonText" INHERITS "StandardButtonTextTemplate" {
+                Text "KEY_BACK",
+            }
+        }
+    }
+}
