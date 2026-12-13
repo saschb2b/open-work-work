@@ -668,6 +668,7 @@ BZ_ABILITY_PROC(CAbilityGoldMine) {
 /* ---- Racial Gold Mine overlays ------------------------------------------ */
 
 static void haunted_mine_remove_effects(edict_t *mine);
+static void haunted_mine_dome(edict_t *mine, bool on);
 static void entangle_remove_caster_effects(edict_t *overlay);
 
 /* Validate and return a mine's live parent, clearing stale saved relationships. */
@@ -888,6 +889,7 @@ void S_MineOverlayRelease(edict_t *overlay) {
      * removal and mine death. Do this before clearing the overlay identity so
      * the effect-owner markers remain available to the cleanup scan. */
     haunted_mine_remove_effects(overlay);
+    haunted_mine_dome(overlay, false); /* the dome loop ends with the Acolytes released below, at death too */
     entangle_remove_caster_effects(overlay);
     /* A Haunted Mine owns fixed Acolyte relationships. Retiring the mine must
      * free those slots before its edict can be reused. */
@@ -1031,6 +1033,17 @@ static void haunted_mine_remove_effects(edict_t *mine) {
     }
 }
 
+/* 1.29.2 sounds Abgm's Effectsoundlooped (MineDomeLoop) from the mine while Acolytes work it and not while it stands
+ * alone (#756, measured); nothing played it before. The slot is the building's, which its construction loop also
+ * uses, so only the dome's own index is taken or cleared. */
+static void haunted_mine_dome(edict_t *mine, bool on) {
+    uint16_t loop;
+    if (on ? mine->s.sound != 0 : !mine->s.sound) return;
+    loop = (uint16_t)G_AbilityEffectSoundIndex(haunted_mine_alias(mine), true);
+    if (on) mine->s.sound = loop;
+    else if (mine->s.sound == loop) mine->s.sound = 0;
+}
+
 /* Test whether an Acolyte already owns a particular mining-ring slot. */
 static bool haunted_slot_occupied(edict_t *mine, int32_t slot) {
     FILTER_EDICTS(worker, worker->inuse) {
@@ -1142,6 +1155,9 @@ static void ai_acolyte_harvest_walk(edict_t *worker) {
             return;
         }
         acolyte_snap_to_slot(worker);
+        /* 1.29.2 plays Gather's Effectsound (AcolyteMining) once as the Acolyte takes its place (#756, measured);
+         * nothing played it before, as Gather is never cast. */
+        G_PlayAbilityEffectSound(goldmine_actor_ability_alias(worker, MAKEFOURCC('A','a','h','a')), &worker->s.origin2);
         unit_setmove(worker, &acolyte_harvest_move_work);
         return;
     }
@@ -1221,13 +1237,14 @@ void blight_mine_think(edict_t *mine) {
      * the authoritative mine thinker gives preplaced, constructed, and loaded
      * mines the same presentation without a second unit-lifecycle hook. */
     haunted_mine_ensure_effects(mine);
+    active = haunted_active_miners(mine);
+    haunted_mine_dome(mine, active > 0);
     if (G_GetConstruction(mine) || !(alias = haunted_mine_alias(mine))) return;
     parent = mineoverlay_parent(mine);
     if (!parent) return;
     if (parent->resources == 0) { unit_die(mine, NULL); return; }
     player = G_GetPlayerByNumber(mine->s.player);
     maximum = haunted_mine_max_miners(mine);
-    active = haunted_active_miners(mine);
     if (!player || !maximum || !active) return;
 
     /* Retail 1.29.2 Haunted Gold Mine scales linearly with active Acolytes

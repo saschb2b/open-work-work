@@ -31,10 +31,21 @@ for f in Campaign Common Human Item Neutral NightElf Orc Undead; do build/bin/mp
 | `Effectsoundlooped` | a buff | from the buff's art entity (`s.sound`) while the buff lasts, or from an effect on its holder that shows nothing when the buff has no `TargetArt`; it stops with the buff | `G_BuffHasLastingEffect`, `G_SpawnStatusEffectTarget` (`g_effects.c`) |
 | both | effect objects, areas, channels | where each ability's code plays them (Blizzard's waves, Rain of Fire, Earthquake, Death and Decay, Siphon Mana, Life Drain, Locust Swarm, Stampede, Wisp harvest) | the `skills/s_*.c` handlers |
 | `Effectsoundlooped` | a repair ability (Renew `Aren`, Restore `Arst`) | from the worker (`s.sound`) while it works on the building; walking back into range, finishing, Stop and any other order end it | `repair_loop_sound` (`skills/s_repair.c`) |
+| both | a cargo hold (`Acar`, `Abun`, `Amtc`), Gather (`Aaha`), the Haunted Gold Mine (`Abgm`) | the hold's one-shot at the transport for each unit it takes in or lets out; Gather's once at the Acolyte as it takes its place at the mine; the mine's loop from the mine while an Acolyte works it, ending when the last stops or the mine dies, and never taking or clearing the construction loop that shares the slot | `cargo_add_unit`, `cargo_drop_unit` (`skills/s_cargo.c`); `ai_acolyte_harvest_walk`, `haunted_mine_dome` from `blight_mine_think` and `S_MineOverlayRelease` (`skills/s_goldmine.c`) |
 
 The one-shot plays at the unit target, else the point target, else the caster: where the handlers that played it
 before put it (Disenchant at its point, Chain Lightning at its target). 1.29.2's place and moment for a cast are not
 measured.
+
+**Loading and mining, measured 2026-12-13** (`tools/oww.py retail MAP --audio F.wav --video F.mkv`: a Zeppelin told
+to load a Footman beside it and to unload it 6 s later, then an Acolyte told to mine a Haunted Gold Mine created
+beside it; music and the unit, movement, combat, fire and ambient volume groups at 0): the load and the unload each
+sound once at the Zeppelin (`LoadUnload`, `Loading.wav`, 0.74 s). The Acolyte taking its place starts
+`AcolyteMining.wav` once (a 4.2 s swell), and from then until the mine is removed the mine sounds
+`MineDomeLoop1.wav` steadily (its 1.87 s period shows in the loudness; volume 60), while the dome's swirl shows; a
+mine nobody works is silent. The sounds were told apart by length, envelope and zero crossings per second: 387 in the
+capture's steady part against 384 for the dome loop and 777 for the Acolyte's swell, whose part of the capture has
+729.
 
 **Powerups, measured 2026-12-13** (`tools/oww.py retail MAP --audio F.wav`, a Paladin told to pick up Gold Coins,
 Bundle of Lumber and Glyph of Ultravision four seconds apart, music and the unit, ambient and combat volume groups at
@@ -85,11 +96,13 @@ Tests: `t_repair_loop_sound.c` (`wc3_repair_loop_sound.*`: Renew sounds while wo
 whole or on Stop; Human repair, whose rows name no loop, sounds none) and `t_drain_loop_sound.c`
 (`wc3_drain_loop_sound.*`).
 
+For the measured playback rules, see [creep sleep](https://github.com/saschb2b/open-work-work/pull/1075)
+and [loading, unloading and mining](https://github.com/saschb2b/open-work-work/pull/1068). The table above
+lists the handlers present in this build.
+
 ## Not played yet
 
-- **Creep Sleep's snore** (`Asla`/`ACsp`, `CreepSleepSnoreLoop`): not measured; no handler plays it.
-- **Loops on abilities** that no handler plays: the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
-- **Abilities that are not cast:** loading and unloading (`LoadUnload`), Acolyte mining (`Aaha`, `AcolyteMining`).
+- The Fountain of Life auras (`ANrl` and `ANrm`) have no loop handler.
 - **A buff's one-shot** (`BNsl`, `SoulPreservation`).
 
 ## Tests
@@ -99,6 +112,8 @@ once and its buff's loop sounds until expiry; Disenchant, whose handler plays it
 nothing play nothing. `t_buff_loop_without_art.c` (`wc3_buff_loop_without_art.*`): a buff with a loop and no art
 sounds it from an effect without a model until it expires. `t_item_use_effect_sound.c`
 (`wc3_item_use_effect_sound.*`): Gold Coins picked up, and an item with the same ability used from the inventory,
-play its one-shot once at the unit; a powerup whose rows name nothing plays none. `t_shackles_caster_loop.c`
+play its one-shot once at the unit; a powerup whose rows name nothing plays none. `t_cargo_mine_sound.c` (`wc3_cargo_mine_sound.*`): a
+transport sounds each load and unload at itself; an Acolyte sounds its start once and the mine its dome while mined,
+until the Acolyte stops or the mine runs dry and dies. `t_shackles_caster_loop.c`
 (`wc3_shackles_caster_loop.*`): the caster carries `Bmlc` and its loop until the channel ends, and a replacing cast
 keeps its marker when the old thinker ends.
