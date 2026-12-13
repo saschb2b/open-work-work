@@ -3,7 +3,7 @@
 
 refImport_t ri;
 struct render_globals tr;
-static rect_t font_test_scene;
+rect_t font_test_scene; /* test_renderer_font_spacing.c sets it with tr.drawableSize to lay text out on a screen */
 static bool font_test_enabled;
 
 static cstring_t font_test_cvar(cstring_t name, cstring_t fallback) {
