@@ -44,14 +44,15 @@ TEST(wc3_blight_retail, growth_expands_by_dataA_and_creates_by_dataB) {
     T_ASSERT(S_UnitAbilityEvent(ziggurat, A_UNIT_INIT));
     T_FEQ(G_GetBlightGrowth(ziggurat)->radius, 0.0f, 0.001f);
 
-    /* One 0.08s tick must grow by DataA1=64 (not DataB1=1). */
-    level.time = 80; G_RunEntities();
+    /* One 0.08s tick must grow by DataA1=64 (not DataB1=1). The first step is due at once (#768); a frame takes every
+     * step it owes (#933), so the first update runs at 0. */
+    level.time = 0; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(ziggurat)->radius, 64.0f, 0.001f);
     T_ASSERT(G_IsPointBlighted(&near_pt));
     T_ASSERT(!G_IsPointBlighted(&mid_pt));
 
     /* Two ticks reach 128 and paint the adjacent terrain corner. */
-    level.time = 160; G_RunEntities();
+    level.time = 80; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(ziggurat)->radius, 128.0f, 0.001f);
     T_ASSERT(G_IsPointBlighted(&mid_pt));
 
@@ -75,13 +76,13 @@ TEST(wc3_blight_retail, dispel_clears_blight_and_does_not_protect_corners) {
     farm->unit_state->overrides.added[0] = abds; ARRAY_COUNT(farm->unit_state->overrides.added) = 1;
     T_ASSERT(S_UnitAbilityEvent(farm, A_UNIT_INIT));
 
-    /* Abds has DataA1=64, DataB1=0: each 0.08s tick dispels 64 more radius. */
-    level.time = 80; G_RunEntities();
+    /* Abds has DataA1=64, DataB1=0: each 0.08s tick dispels 64 more radius, the first at once. */
+    level.time = 0; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(farm)->radius, 64.0f, 0.001f);
     T_ASSERT(!G_IsPointBlighted(&center));
     T_ASSERT(G_IsPointBlighted(&ring));
 
-    level.time = 160; G_RunEntities();
+    level.time = 80; G_RunEntities();
     T_FEQ(G_GetBlightGrowth(farm)->radius, 128.0f, 0.001f);
     T_ASSERT(!G_IsPointBlighted(&ring));
 

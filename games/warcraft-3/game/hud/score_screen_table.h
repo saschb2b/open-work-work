@@ -76,11 +76,20 @@ static inline bool WC3_ScoreCellValue(wc3ScorePlayerSnapshot_t const *p,
  * unknown/dash values always sort after known values. Teams groups by numeric
  * team id before sorting within each team, with the snapshot order as a stable
  * tie break. Never mutate the outgoing immutable snapshot. */
+/* The score screen's replay button for one viewer (g_score_replay.c, docs/architecture/replays.md): set when the
+ * replay ends with the score screen, so the score screen inside a replay shows OK only. */
+typedef enum {
+    WC3_SCORE_REPLAY_NONE,  /* no button: the game was not recorded here, or a replay's own score screen */
+    WC3_SCORE_REPLAY_OFFER, /* Save Replay, which opens the Save Replay panel */
+    WC3_SCORE_REPLAY_SAVED, /* Replay Saved, greyed, after the panel saved one */
+} wc3ScoreReplay_t;
+
 typedef struct wc3ScoreView_s {
     uint8_t column;     /* 0..4, or WC3_SCORE_NO_SORT */
     bool descending;
     bool teams;
     bool ally_colors;
+    uint8_t replay;     /* wc3ScoreReplay_t */
 } wc3ScoreView_t;
 #define WC3_SCORE_NO_SORT UINT8_MAX
 

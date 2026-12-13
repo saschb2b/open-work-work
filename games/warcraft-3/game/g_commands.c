@@ -2571,6 +2571,16 @@ CLIENTCOMMAND(MenuConfirmExit) {
     UI_ShowGameMenuConfirmExit(clent);
 }
 
+CLIENTCOMMAND(MenuHelp) {
+    (void)argc; (void)argv;
+    UI_ShowGameMenuHelp(clent);
+}
+
+/* menu_tips [step]: the Game Menu's Tips page, `step` tips on from the last one seen (Next 1, Back -1). */
+CLIENTCOMMAND(MenuTips) {
+    UI_ShowGameMenuTips(clent, argc > 1 ? atoi(argv[1]) : 0);
+}
+
 CLIENTCOMMAND(MenuSaveGame) {
     (void)argc; (void)argv;
     UI_ShowGameMenuSave(clent);
@@ -3697,6 +3707,9 @@ clientCommand_t clientCommands[] = {
     { "scorescreen_sort", CMD_ScoreScreenSort },
     { "scorescreen_teams", CMD_ScoreScreenTeams },
     { "scorescreen_allycolors", CMD_ScoreScreenAllyColors },
+    { "scorescreen_replay", CMD_ScoreScreenReplay },
+    { "scorescreen_replay_save", CMD_ScoreScreenReplaySave },
+    { "scorescreen_replay_delete", CMD_ScoreScreenReplayDelete },
     { "allycolors", CMD_MinimapAllyColors },
     { "creepcamps", CMD_MinimapCreepCamps },
     { "formation", CMD_Formation },
@@ -3717,6 +3730,8 @@ clientCommand_t clientCommands[] = {
     { "menu_restart", CMD_MenuRestart },
     { "menu_quit_game", CMD_MenuQuitGame },
     { "menu_confirm_exit", CMD_MenuConfirmExit },
+    { "menu_help", CMD_MenuHelp },
+    { "menu_tips", CMD_MenuTips },
     { "menu_save_game", CMD_MenuSaveGame },
     { "menu_load_game", CMD_MenuLoadGame },
     { "menu_save_named", CMD_MenuSaveNamed },
@@ -3766,12 +3781,7 @@ static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[
      * The read-only `status` stays: a scripted driver must see the score screen to pass it. */
     if (G_ScoreTransitionTerminal() &&
         (!argc || !argv || !argv[0] ||
-         (strcmp(argv[0], "scorescreen_continue") && strcmp(argv[0], "status") &&
-          strcmp(argv[0], "scorescreen_tab") &&
-          strcmp(argv[0], "scorescreen_sort") &&
-          strcmp(argv[0], "scorescreen_scroll") &&
-          strcmp(argv[0], "scorescreen_teams") &&
-          strcmp(argv[0], "scorescreen_allycolors")))) return;
+         (strncmp(argv[0], "scorescreen_", strlen("scorescreen_")) && strcmp(argv[0], "status")))) return;
     /* A multiplayer pause takes no order and no selection, as 1.29.2's took no click into the world (g_pause.c). */
     if (argc && argv && G_PauseRefuses(ent, argv[0])) return;
     /* Victory/defeat buttons can execute synchronous Blizzard.j after the

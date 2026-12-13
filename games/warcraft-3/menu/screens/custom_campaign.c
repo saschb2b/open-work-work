@@ -3,6 +3,7 @@
 #include "../generated/map_list_box.h"
 #include "../generated/custom_campaign_menu.h"
 #include "common/w3_campaign.h"
+#include "common/difficulty.h"
 #include "common/stb_slk.h"
 #include <stdlib.h>
 #include <strings.h>
@@ -24,6 +25,8 @@ static CustomCampaignMenu_t cc_frames;
 static MapListBox_t cc_list_art;
 static frameDef_t *cc_file_list;
 static uiMapListState_t cc_files;
+static uint32_t cc_difficulty; /* the pop-up's pick, Normal each time the screen opens */
+static bool cc_variable; /* the selected campaign's player picks its difficulty */
 
 /* A campaign's war3campaign.w3f, its texts through war3campaign.wts into `strings` (the caller frees both with
  * W3N_FreeInfo and UI_FreeMapInfo); NULL, logged, when the file is no campaign. */
@@ -85,7 +88,7 @@ void CustomCampaign_SelectIndex(uint32_t index) {
     if (index >= cc_files.count) return;
     cc_files.selected = index;
     info = UI_ReadCustomCampaign(cc_files.items[index].path, &strings);
-    variable = info && info->flags & W3N_VARIABLE_DIFFICULTY;
+    cc_variable = variable = info && info->flags & W3N_VARIABLE_DIFFICULTY;
     UI_ResolveMapInfoString(&strings, info ? info->name : cc_files.items[index].name, text, sizeof(text));
     UI_SetText(cc_frames.CampaignNameValue, "%s", text);
     UI_ResolveMapInfoString(&strings, info ? info->author : "", text, sizeof(text));
@@ -160,11 +163,37 @@ static bool CustomCampaign_Load(void) {
     return cc_file_list && MapListBox_Bind(&cc_list_art, cc_file_list);
 }
 
-/* The difficulty pop-up is the campaign screen's: its pick is the campaign difficulty the missions play at. */
+/* The difficulty pop-up is the screen's own, apart from the Campaign screen's, and opens at Normal, as 1.29.2's does
+ * (measured, #859). */
+static void CustomCampaign_SetDifficulty(uint32_t difficulty) {
+    if (difficulty > WC3_CAMPAIGN_DIFFICULTY_HARD) return;
+    cc_difficulty = difficulty;
+    SinglePlayerMenu_ShowDifficulty(cc_frames.DifficultySelect, difficulty);
+}
+
+/* Play Campaign: the selected campaign's missions play at the pick for a campaign of variable difficulty and at
+ * Normal for one of fixed difficulty, whatever was picked on another (1.29.2, measured #859); the game reads it when
+ * a mission starts (G_StartDifficulty), and it lasts while the player plays on from the campaign screen. */
+void CustomCampaign_SetMissionDifficulty(void) {
+    char value[8];
+    snprintf(value, sizeof(value), "%u", (unsigned)(cc_variable ? cc_difficulty : WC3_CAMPAIGN_DIFFICULTY_NORMAL));
+    mi.Cvar_Set(WC3_CUSTOM_CAMPAIGN_DIFFICULTY_CVAR, value);
+}
+
+static void CustomCampaign_Select_f(void) { UI_MenuIndex(CustomCampaign_SelectIndex); }
+static void CustomCampaign_Difficulty_f(void) { UI_MenuIndex(CustomCampaign_SetDifficulty); }
+
+/* The list's and the difficulty pop-up's commands, registered once per process by UI_RegisterMenuCommands. */
+void CustomCampaign_RegisterCommands(void) {
+    mi.Cmd_AddCommand("menu_custom_campaign_select", CustomCampaign_Select_f);
+    mi.Cmd_AddCommand("menu_custom_campaign_difficulty", CustomCampaign_Difficulty_f);
+}
+
 static void CustomCampaign_Init(void) {
     CustomCampaign_List();
     UI_BindMapList(cc_file_list, &cc_files, NULL, CUSTOM_CAMPAIGN_ROWS, "menu_custom_campaign_select %u");
-    SinglePlayerMenu_BindDifficulty(cc_frames.DifficultySelect);
+    cc_difficulty = WC3_CAMPAIGN_DIFFICULTY_NORMAL;
+    SinglePlayerMenu_BindDifficulty(cc_frames.DifficultySelect, "menu_custom_campaign_difficulty %u", cc_difficulty);
     UI_SetOnClick(cc_frames.OKButton, "menu_custom_campaign_play");
     UI_SetOnClick(cc_frames.CancelButton, "menu_game");
     UI_SetEnabled(cc_frames.OKButton, false);

@@ -63,7 +63,8 @@ def main():
     for table, budget, data, forbidden in (
         # 31: ClientIsLocal, whether a player plays at this machine (a multiplayer save's copy on it).
         # 32: SendStorage, a multiplayer save copied to the guests' machines, as 1.29.2 wrote the host's on each.
-        ("game_import", 32, (), FORBIDDEN_IMPORTS),
+        # 33: FinishReplay, the replay ended once the score screen is sent, so Save Replay keeps it whole as 1.29.2's.
+        ("game_import", 33, (), FORBIDDEN_IMPORTS),
         # 29: PlayerConnection (LAN rejoin), one export for the lost/returned/gone family, as Checkpoint is for saves.
         # 30: GetSaveLobby, a multiplayer save's players read for the lobby that loads it, as 1.29.2's load lobby.
         # 31: ClientUserText, a player's own CustomKeys.txt from its client, as 1.29.2 read each machine's own.

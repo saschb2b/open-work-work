@@ -36,6 +36,7 @@ perspective; full vision shows their units.
 | `SV_SendClientMessages` (`server/sv_main.c`), at its end | `SV_ReplayFrame`: taps every connected client; on a new server frame writes a TICK and both views of every playing perspective |
 | first data a spawned client is sent | the file opens (`LastReplay.owr.part`) with the signon, and that client's perspective begins (BEGIN) |
 | `SV_DropClientNotify` | `SV_ReplayDropClient`: the perspective ends before `svc_disconnect` |
+| the score screen sent (`G_FlushScoreTransition`) | `gi.FinishReplay` (`SV_ReplayFinish`): each client's reliable data still queued, the score screen, is recorded, then `SV_ReplayStop` runs at once, so the replay is whole while the score screen shows and what the game sends after (Save Replay, its panel) is not in it; it answers whether this game's replay is `LastReplay.owr` |
 | `SV_Map` (next map) and `SV_Shutdown` | `SV_ReplayStop`: the header is completed and `.part` renamed to `LastReplay.owr`; with `sv_replay_autosave 1` (Options, Automatically Save Replays) it is also copied to `Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr`, or `Autosaved/Multiplayer/...` when the server opened the network port (a LAN game), named by the local time it is saved, which the next game does not replace ([measured in 1.29.2](#automatically-saved-replays-in-1292)) |
 
 A player who rejoins keeps the perspective of their player number; their new BEGIN starts it again. Everything runs
@@ -137,8 +138,9 @@ client.
 Leaving a replay returns to the Single Player menu, as in 1.29.2: `CL_Disconnect` runs `menu_replay_ended` instead of
 `menu_main` when a replay was playing (`CL_DisconnectMenu`), and the menu shows Single Player for it.
 
-A replay of a game that ended on the score screen ends on that score screen, recorded like any window, with OK only
-(the game hides Save Replay), as 1.29.2's does (#845). The replay's controls take every input, but while a
+A replay of a game that ended on the score screen ends on that score screen, recorded like any window, with OK only,
+as 1.29.2's does (#845): the replay ends with the score screen ([Save Replay](#save-replay)), before the game sends
+Save Replay. The replay's controls take every input, but while a
 presentation window is open its mouse goes to the window (`CL_ReplayWindowMouse`), never to the HUD or the world. OK
 fades to black like in the game; with no server to take the next step, `CL_WindowDraw` queues `disconnect` instead of
 forwarding `scorescreen_continue`, and the replay returns to Single Player. A replay of a game that ended without a
@@ -161,6 +163,44 @@ Measured with `tools/oww.py retail` (2026-12-13), what the replay list follows:
 
 Not measured: the folder of a campaign mission's replay.
 
+## Save Replay
+
+Once the replay has ended with the score screen, the game shows Save Replay on the score screen of each player whose
+client is on this machine (`G_OfferScoreReplay` in `g_main.c`, the per-viewer `wc3ScoreView_t.replay`); a LAN guest
+records no replay and gets none (#948). The panel is ScoreScreen.fdf's `SaveReplayPanel` in a window of its own
+(`hud/hud_save_replay.c`, `BZ_WC3_WINDOW_SAVE_REPLAY`, a presentation window, so it draws over the score screen), its
+list the `MapListBox` chooser the game menu's Save panel uses (`hud/hud_file_list.c`). The commands are
+`g_score_replay.c`'s and answer only the viewer the button was offered to:
+
+| Control | Command | What |
+|---|---|---|
+| Save Replay | `scorescreen_replay` | the panel, its list the replays folder's replays (`GAME_CATALOG_REPLAYS`, newest first), its name box empty |
+| a row | (client) | fills the name box (`EditTarget`) |
+| Save | `scorescreen_replay_save "<name>"` | copies `LastReplay.owr` to `<name>.owr` (`GAME_STORAGE_REPLAY`, the replays folder's top level only); a name a replay has, its case aside, asks first in Glue\DialogWar3.fdf's box (`OVERWRITE_REPLAY_MESSAGE`, `BZ_WC3_WINDOW_REPLAY_ASK`), whose Yes sends the command again with `yes` and saves over that replay's own spelling; then the panel closes and the score screen shows Replay Saved, greyed |
+| Delete | `scorescreen_replay_delete "<name>"` | asks (`DELETE_REPLAY_MESSAGE`), then removes the replay and shows the panel again with an empty name box |
+| Cancel, the box's No | `close_window` | closes the panel, or only the box |
+
+Not done yet (#843's second part): the `Autosaved` folder and "(up one level)" in the list, Save greyed until a name
+is typed and Delete until a row is selected, and Enter in the name box saving. The list and the name box draw no
+border, as the game menu's Save panel's do not (#952).
+
+### Save Replay in 1.29.2
+
+Measured with `tools/oww.py retail` (2026-12-13) after Quit Mission in a custom game:
+
+| What | 1.29.2 |
+|---|---|
+| Score screen | Save Replay left of OK; the game's replay was already complete (`Autosaved/Custom/Replay_...w3g` written) |
+| The panel | title "Save Replay"; the list shows the folders (Autosaved) first, then the replays; the name box is empty; Save and Delete greyed, Cancel not |
+| A row | fills the name box and enables Save and Delete |
+| Typing a name | enables Save only |
+| Save, a new name | the panel closes; the button becomes Replay Saved, greyed and inert; the file is `Replay\<name>.w3g` |
+| Save, a name a replay has | "Are you sure you want to overwrite the existing replay file '<name>'?", Yes and No; No leaves the panel as it was |
+| Delete | "Are you sure you want to delete the replay '<name>'?", Yes and No; Yes refreshes the list with the name box empty and Save and Delete greyed |
+| Double click on Autosaved | opens it: "(up one level)" selected, then Custom and Multiplayer and its replays |
+| Enter in the name box | saves |
+| Cancel | closes the panel; Save Replay stays |
+
 ## Tests
 
 `games/warcraft-3/tests/test_client_replay.c` (`tools/oww.py test core 'replay_playback.*'`) writes a replay of two
@@ -178,6 +218,12 @@ back up, watches a replay in a folder and returns to Single Player after a repla
 `test_replay_folders.c` (`test commands 'replay_list.*'`) check `FS_ListUserFiles`; `test_server_replay_autosave.c`
 (`test server-net 'server_replay_autosave.*'`) records a game on this computer, a LAN game (the server's port open)
 and one without Automatically Save Replays.
+
+`games/warcraft-3/tests/test_server_replay_finish.c` (`test server-net 'server_replay_finish.*'`) ends a recording
+with the score screen queued and checks that the score screen is in `LastReplay.owr` and what is sent after is not.
+`games/warcraft-3/game/tests/t_score_replay.c` (`tools/oww.py test wc3-engine 'wc3_score_replay.*'`) drives the Save
+Replay panel through the real commands and the replays folder: its rows, a save, the overwrite and delete boxes, a
+refused name, and no panel without a replay or for another machine's player.
 
 `games/warcraft-3/tests/test_server_replay.c` (`tools/oww.py test server-net 'server_replay.*'`) runs a game through
 `SV_Frame` with one loopback client, decodes the client's own stream alongside, and checks that seeks forward, back

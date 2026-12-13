@@ -258,7 +258,9 @@ TEST(wc3_boolexpr, region_filter_error_leaves_the_root_state) {
     T_ASSERT(!jass_rterror_pending(level.vm));
 }
 
-/* The per-candidate cost of a filter: one GroupEnumUnitsInRect over 300 footmen through a one-line filter. */
+/* The per-candidate cost of a filter: one GroupEnumUnitsInRect over 300 footmen through a one-line filter. CreateUnit
+ * spreads them as 1.29.2 does, each on two cells by two (unit-placement-cells.md), so the rect covers about 1100 units
+ * square round the 480 by 160 they are asked for. */
 TEST(wc3_perf, boolexpr_filter_enumeration) {
     reset_entities();
     setup_test_world();
@@ -284,7 +286,7 @@ TEST(wc3_perf, boolexpr_filter_enumeration) {
         "function main takes nothing returns nothing\n"
         "  local integer i = 0\n"
         "  set g = CreateGroup()\n"
-        "  set r = Rect(-100.0, -100.0, 600.0, 400.0)\n"
+        "  set r = Rect(-1024.0, -1024.0, 1536.0, 1280.0)\n"
         "  loop\n"
         "    exitwhen i == 300\n"
         "    call CreateUnit(Player(0), 'hfoo', 16.0 * (i - i / 30 * 30), 16.0 * (i / 30), 0.0)\n"

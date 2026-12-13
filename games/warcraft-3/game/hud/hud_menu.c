@@ -8,11 +8,14 @@
 #define MENU_SAVE_ENUM_TEXT 4096 // bytes; bounded double-NUL file list; used for save-directory enumeration
 #define HUD_OPTIONS_GAMEPLAY_ROW_HEIGHT 0.048f // FDF units; the dialog grows this much per Gameplay row below Difficulty
                                                // so OK and Cancel stay clear of the row's popup
+#define MENU_TIP_TEXT 1024 // bytes; one tip without its quotes; TipStrings.txt's longest 1.29.2 line is 450
 
 typedef enum {
     MENU_PANEL_MAIN,
     MENU_PANEL_END_GAME,
     MENU_PANEL_CONFIRM_QUIT,
+    MENU_PANEL_HELP,
+    MENU_PANEL_TIPS,
 } menuPanel_t;
 
 typedef enum {
@@ -34,6 +37,8 @@ static frameDef_t *MenuPanel(menuPanel_t panel) {
     switch (panel) {
         case MENU_PANEL_END_GAME: return hud.menu.EndGamePanel;
         case MENU_PANEL_CONFIRM_QUIT: return hud.menu.ConfirmQuitPanel;
+        case MENU_PANEL_HELP: return hud.menu.HelpPanel;
+        case MENU_PANEL_TIPS: return hud.menu.TipsPanel;
         case MENU_PANEL_MAIN:
         default: return hud.menu.MainPanel;
     }
@@ -81,20 +86,6 @@ static bool MenuSavePanelReady(void) {
            hud.save_menu.SaveGameFileEditBox && hud.save_menu.SaveGameFileEditBoxText &&
            hud.save_menu.SaveGameSaveButton && hud.save_menu.SaveGameCancelButton &&
            hud.save_menu.LoadGameLoadButton && hud.save_menu.LoadGameCancelButton;
-}
-
-static bool MenuSaveNameSafe(cstring_t name) {
-    uint32_t len;
-
-    if (!name || !*name) return false;
-    len = (uint32_t)strlen(name);
-    if (len >= CMDARG_LEN || !strcmp(name, ".") || !strcmp(name, "..") ||
-        name[len - 1] == '.') return false;
-    for (uint32_t i = 0; name[i]; i++) {
-        unsigned char ch = (unsigned char)name[i];
-        if (ch < 0x20 || strchr("\\/:*?\"<>|\t\r\n", ch)) return false;
-    }
-    return true;
 }
 
 static bool MenuAppendSaveRow(menuSaveRows_t *rows, cstring_t display, cstring_t value) {
@@ -159,7 +150,7 @@ static uint32_t MenuBuildSaveList(void) {
         PATHSTR map = { 0 };
         cstring_t display;
 
-        if (!MenuSaveNameSafe(name)) {
+        if (!UI_FileNameSafe(name)) {
             if (MenuSaveDebugLevel())
                 fprintf(stderr, "WC3_SAVE_MENU enumerate skip name=\"%s\" reason=unsafe\n", name);
             continue;
@@ -207,37 +198,18 @@ static void MenuSetButton(frameDef_t *button, bool enabled, cstring_t command) {
     else UI_SetOnClick(button, "");
 }
 
-/* Main-menu availability is intentionally independent of the authored list
- * control and save-header parser. A save directory entry is enough to offer
- * the Load panel; that panel performs the stricter readable-save filtering
- * before enabling its Load action. */
-static bool MenuAnySaveExists(void) {
-    char names[MENU_SAVE_ENUM_TEXT] = { 0 };
-
-    MenuListSaveNames(names, sizeof(names));
-    for (cstring_t name = names; *name; name += strlen(name) + 1) {
-        if (MenuSaveNameSafe(name)) return true;
-    }
-    return false;
-}
-
 /* Save Game and Load Game for `client`'s menu (NULL while the menu loads). A multiplayer game enables Save Game for a
- * player or a referee who has not saved yet (g_mp_save.c) and keeps Load Game disabled, as 1.29.2's did. */
+ * player or a referee who has not saved yet (g_mp_save.c) and keeps Load Game disabled, as 1.29.2's did. A
+ * single-player game offers Load Game with no save at all, an empty list whose Load is disabled (probe ht1, #929); it
+ * used to stay greyed until a save existed. */
 static void MenuConfigureMainSaveLoad(gameClient_t const *client) {
     bool const ready = MenuSavePanelReady(), available = ready && G_IsSinglePlayer();
     bool const save = available || (ready && client && G_MultiplayerSaveAllowed(client));
 
     MenuSetButton(hud.menu.SaveGameButton, save, "menu_save_game");
-    {
-        bool any_save = MenuAnySaveExists();
-        MenuSetButton(hud.menu.LoadGameButton,
-                      available && any_save,
-                      "menu_load_game");
-        if (MenuSaveDebugLevel())
-            fprintf(stderr,
-                    "WC3_SAVE_MENU main-buttons available=%d anySave=%d saveEnabled=%d loadEnabled=%d\n",
-                    available, any_save, save, available && any_save);
-    }
+    MenuSetButton(hud.menu.LoadGameButton, available, "menu_load_game");
+    if (MenuSaveDebugLevel())
+        fprintf(stderr, "WC3_SAVE_MENU main-buttons available=%d saveEnabled=%d\n", available, save);
 }
 /* Localized GlobalStrings label (with its hotkey colour codes), English fallback. */
 static cstring_t HudMenuString(cstring_t key, cstring_t fallback) {
@@ -273,34 +245,10 @@ void UI_LoadHudMenu(void) {
      * the rest of the pause menu. Retail Warcraft data provides this panel. */
     EscMenuSaveGamePanel_Load(&hud.save_menu);
     EscMenuOptionsPanel_Load(&hud.options);
-    if (hud.save_menu.FileListFrame && MapListBox_Load(&hud.save_list_art)) {
-        frameDef_t *root = UI_CloneFrameTree(hud.save_list_art.MapListBox, hud.save_menu.FileListFrame);
-        if (!root || !MapListBox_Bind(&hud.save_list_art, root)) {
-            fprintf(stderr, "WC3 menu: failed to instantiate MapListBox in FileListFrame\n");
-        } else {
-            UI_SetPoint(root, FRAMEPOINT_TOPLEFT, hud.save_menu.FileListFrame, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
-            UI_SetPoint(root, FRAMEPOINT_BOTTOMRIGHT, hud.save_menu.FileListFrame, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-            /* Retail supplies list state inside this chooser; using only the empty slot lost its backdrop and scrollbar. */
-            UI_InitFrame(&hud.save_list, FT_LISTBOX);
-            snprintf(hud.save_list.Name, sizeof(hud.save_list.Name), "SaveFileList");
-            UI_SetParent(&hud.save_list, root);
-            UI_SetPoint(&hud.save_list, FRAMEPOINT_TOPLEFT, root, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
-            /* The native chooser stops above the adjacent filename box; the old full-height child left only a 0.002 gap. */
-            UI_SetPoint(&hud.save_list, FRAMEPOINT_BOTTOMRIGHT, root, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.010f);
-            /* CONTROL art is embedded during serialization, so copy its authored backdrop onto the native list payload. */
-            hud.save_list.Texture = hud.save_list_art.MapListBoxBackdrop->Texture;
-            FOR_LOOP(i, 4)
-                hud.save_list.ListBox.Border = MAX(hud.save_list.ListBox.Border,
-                                                   hud.save_list_art.MapListBoxBackdrop->Backdrop.BackgroundInsets[i]);
-            hud.save_list.ListBox.EditTarget = hud.save_menu.SaveGameFileEditBox;
-            UI_SetParent(hud.save_list_art.MapListScrollBar, &hud.save_list);
-            /* MapListBox.fdf supplies only TOPRIGHT; retail list setup stretches the scrollbar to the chooser height. */
-            UI_SetPoint(hud.save_list_art.MapListScrollBar, FRAMEPOINT_TOPRIGHT, &hud.save_list, FRAMEPOINT_TOPRIGHT, 0.0f, 0.0f);
-            UI_SetPoint(hud.save_list_art.MapListScrollBar, FRAMEPOINT_BOTTOMRIGHT, &hud.save_list, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-            if (hud.save_menu.SaveGameFileEditBoxText)
-                hud.save_list.Font = hud.save_menu.SaveGameFileEditBoxText->Font;
-        }
-    }
+    if (hud.save_menu.FileListFrame)
+        UI_MakeFileList(&MAKE(uiFileList_t, .list = &hud.save_list, .art = &hud.save_list_art,
+                              .slot = hud.save_menu.FileListFrame, .edit = hud.save_menu.SaveGameFileEditBox,
+                              .text = hud.save_menu.SaveGameFileEditBoxText, .name = "SaveFileList"));
 
     UI_SetParent(hud.menu.EscMenuBackdrop, hud.menu.EscMenuMainPanel);
     /* The separate backdrop root loads after the panels. Nest all Esc-menu
@@ -327,8 +275,6 @@ void UI_LoadHudMenu(void) {
                   hud.options.EscMenuOptionsPanel
                       ? UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "wc3_menu_options"
                       : NULL);
-    UI_SetEnabled(hud.menu.HelpButton, false);
-    UI_SetEnabled(hud.menu.TipsButton, false);
 
     if (hud.options.EscMenuOptionsPanel) {
         UI_SetOnClick(hud.options.OptionsPreviousButton, "menu");
@@ -394,13 +340,21 @@ static void MenuSelectPanel(gameClient_t const *client, menuPanel_t panel) {
     frameDef_t *active = MenuPanel(panel);
 
     MenuConfigureMainSaveLoad(client);
+    /* 1.29.2 enables Help and Tips (probe ht1, a single-player game; a multiplayer one was not measured, #929); both
+     * were greyed. Tips' Back and Next step one tip (UI_ShowGameMenuTips); each page's OK goes back to this menu. */
+    MenuSetButton(hud.menu.HelpButton, true, "menu_help");
+    MenuSetButton(hud.menu.TipsButton, true, "menu_tips");
+    MenuSetButton(hud.menu.HelpOKButton, true, "menu");
+    MenuSetButton(hud.menu.TipsBackButton, true, "menu_tips -1");
+    MenuSetButton(hud.menu.TipsNextButton, true, "menu_tips 1");
+    MenuSetButton(hud.menu.TipsOKButton, true, "menu");
     UI_SetHidden(hud.menu.EscMenuMainPanel, false);
     UI_SetHidden(hud.menu.EscMenuBackdrop, false);
     UI_SetHidden(hud.menu.MainPanel, panel != MENU_PANEL_MAIN);
     UI_SetHidden(hud.menu.EndGamePanel, panel != MENU_PANEL_END_GAME);
     UI_SetHidden(hud.menu.ConfirmQuitPanel, panel != MENU_PANEL_CONFIRM_QUIT);
-    UI_SetHidden(hud.menu.HelpPanel, true);
-    UI_SetHidden(hud.menu.TipsPanel, true);
+    UI_SetHidden(hud.menu.HelpPanel, panel != MENU_PANEL_HELP);
+    UI_SetHidden(hud.menu.TipsPanel, panel != MENU_PANEL_TIPS);
     UI_SetHidden(hud.save_menu.EscMenuSaveGamePanel, true);
     if (hud.options.EscMenuOptionsPanel) UI_SetHidden(hud.options.EscMenuOptionsPanel, true);
 
@@ -607,6 +561,57 @@ void UI_ShowGameMenuConfirmExit(edict_t *ent) {
     MenuWrite(ent, MENU_PANEL_CONFIRM_QUIT, 0);
 }
 
+/* A Help or Tips text area's text as given: no string-table lookup and no UI_SetText 1024-byte cut (1.29.2's
+ * HelpStrings.txt has 3791 bytes). */
+static void MenuSetAreaText(frameDef_t *area, cstring_t text) {
+    UI_SetTextPointer(area, NULL);
+    UI_AddText(area, text);
+}
+
+/* Help shows UI\HelpStrings.txt, colour codes and all, in its scrolling text area, as 1.29.2 does (probe ht1). */
+void UI_ShowGameMenuHelp(edict_t *ent) {
+    uint32_t size = 0;
+    string_t text = Game_ReadFile("UI\\HelpStrings.txt", &size);
+
+    if (!text) fprintf(stderr, "UI_ShowGameMenuHelp: no UI\\HelpStrings.txt\n");
+    MenuSetAreaText(hud.menu.HelpTextArea, text ? text : "");
+    if (text) gi.MemFree(text);
+    MenuWrite(ent, MENU_PANEL_HELP, 0);
+}
+
+/* Tips shows the tip `step` on from the one `ent` saw last (Next 1, Back -1, 0 to open), wrapping at either end of
+ * UI\TipStrings.txt's [General] TipCount: 1.29.2 opens on Tip1, Back there shows Tip60 and Next from Tip60 Tip1, and
+ * a reopened Tips shows the tip last seen (probes ht2, ht3). Each tip is one quoted string. */
+void UI_ShowGameMenuTips(edict_t *ent, int32_t step) {
+    stbIniCache_t ini = { 0 };
+    char key[16], text[MENU_TIP_TEXT] = { 0 };
+    cstring_t value;
+    int32_t count;
+    uint16_t *tip;
+    size_t len;
+
+    if (!ent || !ent->client) return;
+    tip = hud.menu_tip + (ent->client - game.clients);
+    Stb_IniCacheLoad(&ini, "UI\\TipStrings.txt");
+    value = Stb_IniCacheFind(&ini, "General", "TipCount");
+    count = value ? MIN(atoi(value), UINT16_MAX) : 0;
+    if (count > 0) {
+        *tip = (uint16_t)(((int32_t)*tip % count + step % count + count) % count);
+        snprintf(key, sizeof(key), "Tip%d", *tip + 1);
+        value = Stb_IniCacheFind(&ini, "General", key);
+        len = value ? strlen(value) : 0;
+        if (len >= 2 && value[0] == '"' && value[len - 1] == '"') value++, len -= 2;
+        if (len >= sizeof(text)) fprintf(stderr, "UI_ShowGameMenuTips: %s cut to %u bytes\n", key, MENU_TIP_TEXT - 1);
+        if (!value) fprintf(stderr, "UI_ShowGameMenuTips: UI\\TipStrings.txt has no %s\n", key);
+        else snprintf(text, sizeof(text), "%.*s", (int)MIN(len, sizeof(text) - 1), value);
+    } else {
+        fprintf(stderr, "UI_ShowGameMenuTips: UI\\TipStrings.txt has no [General] TipCount\n");
+    }
+    Stb_IniCacheFree(&ini);
+    MenuSetAreaText(hud.menu.TipsTextArea, text);
+    MenuWrite(ent, MENU_PANEL_TIPS, 0);
+}
+
 void UI_ShowGameMenuSave(edict_t *ent) {
     MenuWriteSavePanel(ent, MENU_SAVE_PANEL_SAVE);
 }
@@ -650,9 +655,9 @@ TEST(wc3_menu, save_default_uses_map_basename_without_extension) {
 }
 
 TEST(wc3_menu, save_names_with_spaces_are_valid) {
-    T_ASSERT(MenuSaveNameSafe("Night Elf 04 custom save"));
-    T_ASSERT(MenuSaveNameSafe("NightElf04_2026-09-20_21-30-30"));
-    T_ASSERT(!MenuSaveNameSafe("../outside"));
+    T_ASSERT(UI_FileNameSafe("Night Elf 04 custom save"));
+    T_ASSERT(UI_FileNameSafe("NightElf04_2026-09-20_21-30-30"));
+    T_ASSERT(!UI_FileNameSafe("../outside"));
 }
 
 TEST(wc3_menu, options_page_switcher_reveals_gameplay_panel_only_for_gameplay) {

@@ -29,6 +29,7 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #include "../generated/alliance_dialog.h"
 #include "../generated/game_result_dialog.h"
 #include "../generated/score_screen.h"
+#include "../generated/save_replay_panel.h"
 #include "../generated/cinematic_panel.h"
 #include "../generated/loading_screen.h"
 #include "../generated/timer_dialog.h"
@@ -39,6 +40,9 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #define HUD_FONT_SIZE 10
 #define HUD_SMALL_FONT_SIZE 8
 #define HUD_TITLE_FONT_SIZE 12
+#define HUD_TEXTAREA_FONT 13 // thousandths of the UI height; a TEXTAREA without FrameFont (EscMenuTextAreaTemplate):
+                             // 1.29.2's Tips set about 5.9 px a character at 800x600 (probe ht2), which 0.013 matches
+                             // and 0.011 (5.1 px) did not; its lines then break where retail's do (#929)
 
 /* Persistent top-edge HUD controls share these authored screen offsets. */
 #define HUD_HERO_SHORTCUT_EDGE_X 0.0060f
@@ -111,9 +115,15 @@ typedef struct {
      * selected unit's owner, MAX_PLAYERS for none), so selecting another player's unit re-authors the bar. A load
      * re-authors every bar anyway, so gameClient_t and the save stay as they are. */
     uint8_t res_view[MAX_CLIENTS];
+    /* Runtime-only, by client slot: the Game Menu tip (from 0) that client's Tips page shows, kept while the menu is
+     * closed as 1.29.2 keeps it (UI_ShowGameMenuTips). */
+    uint16_t menu_tip[MAX_CLIENTS];
     EscMenuSaveGamePanel_t save_menu;
     MapListBox_t save_list_art;
     FRAMEDEF save_list;
+    SaveReplayPanel_t replay_panel; /* the score screen's Save Replay panel (hud_save_replay.c), bound on first use */
+    MapListBox_t replay_list_art;
+    FRAMEDEF replay_list;
     AllianceDialog_t allies;
     GameResultDialog_t result;
     /* ScoreScreen.fdf authors chrome; player rows/cells are dynamic. */
@@ -194,6 +204,18 @@ void UI_WriteEnd(edict_t *ent);
 void UI_WriteWindow(edict_t *ent, frameDef_t const *root, uiWindowDef_t const *def);
 void UI_WriteWindowStart(uiWindowDef_t const *def);
 void UI_WriteWindowEnd(edict_t *ent);
+void UI_CloseWindow(edict_t *ent, uint32_t id);
+/* A panel's file chooser (hud_file_list.c): the game menu's Save/Load and the score screen's Save Replay. */
+typedef struct {
+    FRAMEDEF *list;    /* the caller's frame, made the FT_LISTBOX */
+    MapListBox_t *art; /* MapListBox.fdf's chooser, cloned for this list */
+    frameDef_t *slot;  /* the panel's empty list frame the chooser fills */
+    frameDef_t *edit;  /* the name box a click on a row fills */
+    frameDef_t *text;  /* the name box's text, whose font the rows take; may be NULL */
+    cstring_t name;    /* the list's frame name, which a command's {name} placeholder reads */
+} uiFileList_t;
+bool UI_MakeFileList(uiFileList_t const *in);
+bool UI_FileNameSafe(cstring_t name);
 uint32_t UI_WindowTextOffset(cstring_t text);
 void UI_ResetFrameWriteList(void);
 void UI_CenterFrame(frameDef_t *frame);

@@ -90,6 +90,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Team Resources HUD, multiboard sharing and advanced shared-control permission boundary | [docs/games/warcraft-3/team-resources.md](games/warcraft-3/team-resources.md) |
 | WC3 multiboard/texttag JASS registries, single visible board, suppression, HUD limitations | [docs/games/warcraft-3/multiboard-and-texttag.md](games/warcraft-3/multiboard-and-texttag.md) |
 | WC3 campaign map bulk runtime and static difficulty-source audit, per-map reports, commands | [docs/games/warcraft-3/map-audit.md](games/warcraft-3/map-audit.md) |
+| WC3 campaign screen ambient sound: CampaignStrings `AmbientSound`, AmbienceSounds.slk, the menu's loop | [docs/games/warcraft-3/campaign-ambient.md](games/warcraft-3/campaign-ambient.md) |
 | WC3 campaign completion check: playing every mission to its end headless, plans, results, the driver's cheats | [docs/games/warcraft-3/campaign-completion.md](games/warcraft-3/campaign-completion.md) |
 | WC3 custom-map sweep: running popular maps in bulk, what was fixed, open gaps | [docs/games/warcraft-3/custom-map-compatibility.md](games/warcraft-3/custom-map-compatibility.md) |
 | WC3 hero siege maps (X Hero Siege): steps from hero pick to victory, castle damage, the end-game chain, driving a run | [docs/games/warcraft-3/hero-siege.md](games/warcraft-3/hero-siege.md) |
@@ -163,6 +164,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 command card: buttons that share a Buttonpos cell, where each goes, which is not shown, measured 1.29.2 | [docs/games/warcraft-3/command-card-layout.md](games/warcraft-3/command-card-layout.md) |
 | WC3 building menu, placement validation, Human construction and power building | [docs/games/warcraft-3/building-construction.md](games/warcraft-3/building-construction.md) |
 | Where CreateUnit puts a structure in 1.29.2: grid snap, placement flags, the ring search off blocked ground | [docs/games/warcraft-3/create-structure-snap.md](games/warcraft-3/create-structure-snap.md) |
+| Where CreateUnit puts a unit next to units: squares of pathing cells, collision 0, Ghost and Locust (1.29.2 measured) | [docs/games/warcraft-3/unit-placement-cells.md](games/warcraft-3/unit-placement-cells.md) |
 | WC3 race-specific construction strategies and remaining Human/Orc/Undead/Night Elf mechanic gaps | [docs/games/warcraft-3/race-mechanics.md](games/warcraft-3/race-mechanics.md) |
 | WC3 research queues, player tech state, attack/armor/movement effects, Night Elf Nature’s Blessing | [docs/games/warcraft-3/research-and-upgrades.md](games/warcraft-3/research-and-upgrades.md) |
 | WC3 research effects `rats` (attack speed), `rart` (armor type), `raud` (War Drums), `rauv` (Ultravision), `rlum` (lumber per trip), and which `UpgradeData.slk` effect codes are applied | [docs/games/warcraft-3/research-effect-coverage.md](games/warcraft-3/research-effect-coverage.md) |

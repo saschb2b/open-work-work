@@ -1,0 +1,5 @@
+[General]
+TipCount=3
+Tip1="First fixture tip."
+Tip2="|Cfffed312SECOND|r fixture tip."
+Tip3="Third fixture tip."

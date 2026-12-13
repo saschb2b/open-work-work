@@ -1275,11 +1275,6 @@ _Static_assert(offsetof(uiLabel_t, shadow) == 14, "uiLabel_t.shadow must sit at 
 _Static_assert(sizeof(uiLabel_t) == 20, "uiLabel_t must stay 20 bytes on the wire");
 
 typedef struct {
-    RESOURCE font;
-    float inset;
-} uiTextArea_t;
-
-typedef struct {
     RESOURCE alphaFile;
     BLEND_MODE alphaMode;
 } uiHighlight_t;
@@ -1309,6 +1304,14 @@ typedef struct {
     bool Opaque:1; /* background ignores texture alpha; zero keeps Q2 Draw_Pic blending */
     bool Mirrored:1;
 } uiBackdrop_t;
+
+/* A TEXTAREA's layout payload (hud.c writes it, SCR_LayoutDrawTextArea draws it). */
+typedef struct {
+    RESOURCE font;
+    uint16_t lineheight; /* TextAreaLineHeight + TextAreaLineGap in UI_FRAMEPOINT_SCALE units; 0 = the font's (#965) */
+    float inset;
+    uiBackdrop_t background; /* its ControlBackdrop art, drawn over its whole rectangle under the text (#929) */
+} uiTextArea_t;
 
 /* Optional buffer for FT_TEXTURE frames that need float-precision UV or flip.
  * When present, SCR_LayoutDrawTexture uses these values instead of tex.coord. */

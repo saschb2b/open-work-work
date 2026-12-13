@@ -180,6 +180,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Implemented Ability Verification Review](ability-verification-review.md): reproduced failures, lifecycle fixes, and permanent regression coverage.
 - [Wave Spell Timing](wave-spell-timing.md): Blizzard and Rain of Fire waves one `Cast` apart, channel length, the other wave spells' intervals.
 - [Campaign Map Audit](map-audit.md): bounded bulk runtime sweeps with per-map errors and retained logs.
+- [Campaign screen ambient sound](campaign-ambient.md): each campaign's AmbientSound loop on its screen.
 - [Campaign completion check](campaign-completion.md): every mission played to its end headless, per-mission result.
 - [Save/Load](save-load.md): versioned game serializer, Hero walk/save/load campaign diagnostic.
 - [Preload files](preload-files.md): what `Preload`/`PreloadGenEnd` write to CustomMapData, 1.29.2's text measured.
@@ -226,6 +227,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 - [Building construction](building-construction.md) — shared build/train tech availability, placement validation, Human construction, and power building.
 - [Where CreateUnit puts a structure](create-structure-snap.md) — the 64-grid snap and the ring search off blocked ground, measured in 1.29.2.
+- [Where CreateUnit puts a unit next to units](unit-placement-cells.md) — squares of pathing cells, collision 0, Ghost and Locust, measured in 1.29.2.
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 

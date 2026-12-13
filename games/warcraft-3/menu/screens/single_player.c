@@ -71,6 +71,7 @@ typedef struct {
     UINAME header;
     UINAME name;
     UINAME background;
+    UINAME ambient; /* AmbientSound: the AmbienceSounds.slk loop its screen plays (#857) */
     bool default_open, fog_set;
     float fog_style, fog_start, fog_end;
     color32_t fog_color;
@@ -92,6 +93,7 @@ static singlePlayerCampaignField_t const campaign_fields[] = {
     CAMPAIGN_FIELD("Header", header, BZ_FIELD_CHAR_ARRAY),
     CAMPAIGN_FIELD("Name", name, BZ_FIELD_CHAR_ARRAY),
     CAMPAIGN_FIELD("Background", background, BZ_FIELD_CHAR_ARRAY),
+    CAMPAIGN_FIELD("AmbientSound", ambient, BZ_FIELD_CHAR_ARRAY),
     CAMPAIGN_FIELD("Cursor", race, BZ_FIELD_U32),
     CAMPAIGN_FIELD("DefaultOpen", default_open, BZ_FIELD_BOOL),
     CAMPAIGN_FIELD("BackgroundFogStyle", fog_style, BZ_FIELD_FLOAT),
@@ -154,6 +156,7 @@ static uint32_t campaign_order_count;
 static uiMapListState_t campaign_list;
 static uiMapListState_t mission_list;
 static uint32_t campaign_background_model = 0;
+static singlePlayerCampaign_t const *campaign_backdrop; /* whose scene the campaign screen shows, and whose AmbientSound */
 static uiBirthSequence_t campaign_background_birth;
 static bool campaign_background_has_render_time;
 static uint32_t campaign_background_last_render_time;
@@ -708,9 +711,11 @@ static void SinglePlayer_SetView(singlePlayerView_t view) {
     SinglePlayer_SetHidden(single_player.MissionSelectFrame, view != SINGLE_PLAYER_VIEW_MISSION_SELECT);
     SinglePlayer_HideAuthoredRows();
     SinglePlayer_SetHidden(single_player.SlidingDoors, true);
+    UI_PlayAmbient(show_campaign && campaign_backdrop ? campaign_backdrop->ambient : NULL);
 }
 
 static void SinglePlayer_SetCampaignBackdrop(singlePlayerCampaign_t const *campaign) {
+    campaign_backdrop = campaign;
     if (campaign && !campaign->background[0])
         SinglePlayer_Warn("campaign '%s' has no backdrop model; the campaign screen will be black", campaign->key);
     if (single_player.CampaignBackdrop_2 && campaign && campaign->background[0]) {
@@ -1593,14 +1598,14 @@ static cstring_t SinglePlayer_DifficultyName(uint32_t difficulty) {
 
 /* The difficulty a campaign pop-up (CampaignPopupMenuTemplate: the campaign screen's, the Custom Campaign screen's)
  * shows in its title. */
-static void SinglePlayer_UpdateDifficultyTitle(frameDef_t *select, uint32_t difficulty) {
+void SinglePlayerMenu_ShowDifficulty(frameDef_t *select, uint32_t difficulty) {
     frameDef_t *title = select ? UI_FindChildFrame(select, "CampaignPopupMenuTitleTextTemplate") : NULL;
     if (title) UI_SetText(title, "%s", SinglePlayer_DifficultyName(difficulty));
 }
 
-/* A campaign difficulty pop-up: Easy, Normal and Hard, whose pick is the campaign difficulty its missions play at
- * (menu_single_player_difficulty), its title the difficulty set now. */
-void SinglePlayerMenu_BindDifficulty(frameDef_t *select) {
+/* A campaign difficulty pop-up: Easy, Normal and Hard, whose pick runs `command` with the difficulty (the Campaign
+ * screen's menu_single_player_difficulty, the Custom Campaign screen's own), its title `difficulty`. */
+void SinglePlayerMenu_BindDifficulty(frameDef_t *select, cstring_t command, uint32_t difficulty) {
     frameDef_t *menu = select ? UI_FindChildFrame(select, "CampaignPopupMenuMenu") : NULL;
 
     if (menu) {
@@ -1608,11 +1613,11 @@ void SinglePlayerMenu_BindDifficulty(frameDef_t *select) {
         UI_MenuAddItem(menu, UI_GetString("EASY"), 0);
         UI_MenuAddItem(menu, UI_GetString("NORMAL"), 1);
         UI_MenuAddItem(menu, UI_GetString("HARD"), 2);
-        /* Escape %%u so UI_SetOnClick keeps the "%u" placeholder for UI_PopupSelectItem instead of reading varargs. */
-        UI_SetOnClick(menu, "menu_single_player_difficulty %%u");
+        /* Through "%s" so UI_SetOnClick keeps the command's "%u" placeholder for UI_PopupSelectItem. */
+        UI_SetOnClick(menu, "%s", command);
         UI_SetHidden(menu, true);
     }
-    SinglePlayer_UpdateDifficultyTitle(select, WC3_CampaignDifficultyOrNormal(mi.Cvar_String(WC3_CAMPAIGN_DIFFICULTY_CVAR, WC3_CAMPAIGN_DIFFICULTY_DEFAULT)));
+    SinglePlayerMenu_ShowDifficulty(select, difficulty);
 }
 
 static void SinglePlayer_BindCampaignMenu(void) {
@@ -1626,7 +1631,7 @@ static void SinglePlayer_BindCampaignMenu(void) {
     UI_SetOnClick(single_player.UndeadButton, "menu_single_player_campaign_undead");
     UI_SetOnClick(single_player.NightElfButton, "menu_single_player_campaign_night_elf");
     UI_SetOnClick(single_player.TutorialButton, "menu_single_player_campaign_tutorial");
-    SinglePlayerMenu_BindDifficulty(single_player.DifficultySelect);
+    SinglePlayerMenu_BindDifficulty(single_player.DifficultySelect, "menu_single_player_difficulty %u", WC3_CampaignDifficultyOrNormal(mi.Cvar_String(WC3_CAMPAIGN_DIFFICULTY_CVAR, WC3_CAMPAIGN_DIFFICULTY_DEFAULT)));
 }
 
 static void SinglePlayerMenu_Init(void) {
@@ -1658,6 +1663,7 @@ static void SinglePlayerMenu_Init(void) {
 
 static void SinglePlayerMenu_Shutdown(void) {
     SinglePlayer_ReleaseCampaignBackdropState();
+    UI_PlayAmbient(NULL);
     UI_DialogWar3Hide(&saved_game_delete_dialog);
 }
 
@@ -1841,7 +1847,7 @@ void SinglePlayerMenu_SetDifficulty(uint32_t difficulty) {
     if (difficulty > WC3_CAMPAIGN_DIFFICULTY_HARD) {
         return;
     }
-    SinglePlayer_UpdateDifficultyTitle(single_player.DifficultySelect, difficulty);
+    SinglePlayerMenu_ShowDifficulty(single_player.DifficultySelect, difficulty);
     if (mi.Cvar_Set) {
         snprintf(value, sizeof(value), "%u", (unsigned)difficulty);
         mi.Cvar_Set(WC3_CAMPAIGN_DIFFICULTY_CVAR, value);

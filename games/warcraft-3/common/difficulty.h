@@ -8,6 +8,10 @@
 
 #define WC3_CAMPAIGN_DIFFICULTY_CVAR "wc3_campaign_difficulty"
 #define WC3_CAMPAIGN_DIFFICULTY_DEFAULT "1"
+/* The difficulty a custom campaign's missions (Campaigns\X.w3n\Map.w3x) start at, which the Custom Campaign screen sets
+ * when it opens a campaign: its own pop-up's pick for a campaign of variable difficulty, Normal for any other, apart
+ * from the Campaign screen's (1.29.2, measured #859). Not archived: the screen opens at Normal every time. */
+#define WC3_CUSTOM_CAMPAIGN_DIFFICULTY_CVAR "wc3_custom_campaign_difficulty"
 
 enum {
     WC3_CAMPAIGN_DIFFICULTY_EASY = 0,

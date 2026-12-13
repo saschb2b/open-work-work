@@ -107,6 +107,7 @@ void Replay_Flush(replayWriter_t *w);
 bool Replay_Close(replayWriter_t *w, replayHeader_t const *hdr);
 
 bool Replay_ReadHeader(cstring_t path, replayHeader_t *hdr);
+bool Replay_Copy(cstring_t from, cstring_t to);
 bool Replay_Load(replay_t *rp, cstring_t path);
 void Replay_Free(replay_t *rp);
 uint32_t Replay_Seek(replay_t const *rp, uint32_t perspective, uint32_t view, uint32_t time, replayVisit_t visit,

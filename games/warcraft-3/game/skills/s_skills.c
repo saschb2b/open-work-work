@@ -1459,16 +1459,34 @@ bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code) {
 }
 
 /* UnitAbilities.slk `auto` (object field `udaa`) names the base rawcode even where abilList carries an alias of it
- * with the same AbilityData `code`: Kobold Geomancer has `auto=Aslo` and carries ACsw. Select the ability the unit
- * actually has, so the alias's own cost, range and data are what the autocast uses. */
+ * with the same AbilityData `code`: Kobold Geomancer has `auto=Aslo` and carries ACsw. The ability the unit
+ * actually has, so the alias's own cost, range and data are what the autocast uses; 0 for none. */
+static uint32_t G_UnitAutoAbility(edict_t *ent) {
+    uint32_t const code = ent->data.UnitAbilities ? ent->data.UnitAbilities->defaultActiveAbility : 0;
+    return !code || G_UnitAbilityLevel(ent, code) ? code : S_ResolveAbilityAlias(ent, G_AbilityCode(code)).alias;
+}
+
+/* The autocast the unit casts: the one switched on. Fix (#939): a Neutral Hostile unit also casts its `auto` one
+ * switched off. 1.29.2's creep Shadow Priest took "creephealoff" (true, then false a second time) and healed on every
+ * 1.53 s, and its Kobold Geomancer slowed after "slowoff", where player 0's Shadow Priest healed nobody; the engine
+ * left the creep's spell unused. */
+static uint32_t G_UnitAutocastCode(edict_t *ent) {
+    if (ent->aiflags & AI_AUTOCAST_ACTIVE) return ent->unit_state->autocast;
+    return ent->s.player == PLAYER_NEUTRAL_AGGRESSIVE && ent->unit_state ? G_UnitAutoAbility(ent) : 0;
+}
+
 void G_ApplyDefaultAutocast(edict_t *ent) {
-    uint32_t code = ent->data.UnitAbilities ? ent->data.UnitAbilities->defaultActiveAbility : 0;
-    if (code && !G_UnitAbilityLevel(ent, code)) code = S_ResolveAbilityAlias(ent, G_AbilityCode(code)).alias;
+    uint32_t code = G_UnitAutoAbility(ent);
     /* Raise Dead and Replenish used to start off, as only `auto` was read. A unit has one autocast slot, so an
      * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
     FOR_LOOP(i, code ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes))
         if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
-    if (code) G_SetUnitAutocast(ent, code, true);
+    if (!code || !G_SetUnitAutocast(ent, code, true)) return;
+    /* Fix (#938): the unit is made issuing its autocast's on order, which it does not carry out. 1.29.2's Shadow
+     * Priests issued `creephealon`, a player's Priest `healon` and Sorceress `slowon` inside CreateUnit; the engine
+     * issued nothing. A trigger registered later does not hear it (#937). */
+    G_PublishIssuedImmediateOrder(ent, G_OrderId(S_ToggleOrder(code, true)), ent->s.player, S_ToggleOrder(code, true));
+    G_EndCurrentOrder(ent);
 }
 
 /* Keeping the alias through the UI and scheduler preserves authored cost, range and effect data. */
@@ -1502,10 +1520,12 @@ bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled) {
 
 /* Dispatch the selected alias directly, including runtime-added abilities absent from UnitAbilities. */
 bool G_TryUnitAutocast(edict_t *ent) {
-    if (!ent || !(ent->aiflags & AI_AUTOCAST_ACTIVE)) return false;
-    abilityitem_t item = S_AbilityItem(ent->unit_state->autocast);
+    uint32_t const code = ent ? G_UnitAutocastCode(ent) : 0;
+    abilityitem_t item = S_AbilityItem(code);
     abilityCall_t call = MAKE(abilityCall_t, .item = &item);
-    return G_UnitAutocastIsOn(ent, item.code) && S_AbilityMessage(ent, A_AUTOCAST_ACQUIRE, &call);
+    if (!code || !item.ability) return false;
+    return (code == ent->unit_state->autocast ? G_UnitAutocastIsOn(ent, code) : (item.ability->flags & AB_AUTOCAST) &&
+        G_UnitAbilityResearchAvailable(ent, code)) && S_AbilityMessage(ent, A_AUTOCAST_ACQUIRE, &call);
 }
 
 /* The autocast turn of a unit that is attacking or attack-moving, at ai_stand's staggered acquisition cadence.
@@ -1518,8 +1538,9 @@ bool G_TryUnitAutocast(edict_t *ent) {
  * (S_TryUnitAICast): they were never cast by anyone. */
 bool G_TryUnitCombatAutocast(edict_t *ent) {
     if (!ent || !G_ShouldAcquireThisFrame(ent)) return false;
-    if (ent->aiflags & AI_AUTOCAST_ACTIVE) {
-        abilityitem_t item = S_AbilityItem(ent->unit_state->autocast);
+    uint32_t const code = G_UnitAutocastCode(ent);
+    if (code) {
+        abilityitem_t item = S_AbilityItem(code);
         bool cast = false;
         if (item.ability && (item.ability->flags & AB_SPELL)) {
             S_SpellInterrupt(ent);
