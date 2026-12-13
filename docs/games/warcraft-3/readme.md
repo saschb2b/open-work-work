@@ -120,6 +120,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Shift Order Queue](order-queue.md)
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
 - [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md)
+- [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
 - [Pathfinding And Harvest Reachability](pathfinding.md)
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
