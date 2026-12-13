@@ -40,6 +40,9 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #define HUD_FONT_SIZE 10
 #define HUD_SMALL_FONT_SIZE 8
 #define HUD_TITLE_FONT_SIZE 12
+#define HUD_PORTRAIT_FONT_SIZE 11 // thousandths of the UI height; the hit point and mana texts under the portrait:
+                                  // 1.29.2's digits step 9, 8, 9 px for 0, 3, 9 at 1024x768 as these do, where 10
+                                  // stepped 8, 8, 8 and `20000 / 20000` fit the bar 1.29.2 drops it from (#1035)
 #define HUD_TEXTAREA_FONT 13 // thousandths of the UI height; a TEXTAREA without FrameFont (EscMenuTextAreaTemplate):
                              // 1.29.2's Tips set about 5.9 px a character at 800x600 (probe ht2), which 0.013 matches
                              // and 0.011 (5.1 px) did not; its lines then break where retail's do (#929)
