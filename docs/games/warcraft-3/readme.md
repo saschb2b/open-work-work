@@ -106,6 +106,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Warcraft III Data Version History](data-version-history.md): selected units and ability changes added after the 1.07 TFT baseline.
 - [Terrain Deformation](terrain-deformation.md)
 - [Economy And Unit Presentation](economy-and-unit-presentation.md)
+- [Portrait Hit Points](portrait-hit-points.md): when the portrait's hit points and mana show.
 - [Call to Arms And Militia](call-to-arms-and-militia.md)
 - [Timed Status Presentation](timed-status-presentation.md)
 - [Unit Vertex Color](unit-vertex-color.md)

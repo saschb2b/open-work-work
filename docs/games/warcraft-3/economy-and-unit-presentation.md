@@ -430,13 +430,10 @@ frame text. These labels remain data-driven rather than hardcoded English. Retai
 without requiring commas, so the parser consumes one quoted value token per key while still accepting an optional comma. The
 parser-owned registry is cleared with the FDF template lifecycle so stale strings cannot leak between UI loads.
 
-### Portrait hit points of invulnerable units
+### Portrait hit points
 
-The hit points under the portrait show for invulnerable units too, as in 1.29.2: a probe map's Footman with `Avul` added
-and one made invulnerable by `SetUnitInvulnerable` both read `420 / 420` above the red `Invulnerable` armor line, and
-Element TD 3.0's Builder (an Acolyte with `Avul`) reads `220 / 220`. A gold mine (`Agld`) shows none. They used to be
-hidden for every invulnerable unit. Whether other invulnerable neutral buildings (shops, the Fountain) show theirs is not
-measured. Test: `wc3_portrait_invulnerable_health.*`.
+When the hit points and mana under the portrait show, and when they are too wide to show:
+[portrait hit points](portrait-hit-points.md).
 
 ### Armor icon of units without an armor upgrade
 
