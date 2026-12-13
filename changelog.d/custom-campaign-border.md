@@ -1,0 +1,1 @@
+- **Custom Campaigns shows the list in one panel.** The riveted border no longer runs through the campaign rows.
