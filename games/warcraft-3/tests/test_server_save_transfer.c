@@ -131,17 +131,22 @@ static void sx_offer_reaches_the_guest(void) {
     SZ_Clear(stream);
 }
 
-/* The guest's copy: its size and CRC-32, 0 and 0 when it is not there. */
-static void sx_guest_copy(uint32_t *size, uint32_t *crc) {
+/* A file's size and CRC-32, 0 and 0 when it is not there. */
+static void sx_copy(cstring_t path, uint32_t *size, uint32_t *crc) {
     static uint8_t bytes[SX_SIZE + 1];
-    PATHSTR path;
     FILE *f;
-    sx_file(sx.guest, "", path);
     *size = *crc = 0;
     if (!(f = fopen(path, "rb"))) return;
     *size = (uint32_t)fread(bytes, 1, sizeof(bytes), f);
     *crc = (uint32_t)crc32(crc32(0, NULL, 0), bytes, *size);
     fclose(f);
+}
+
+/* The guest's copy of the save. */
+static void sx_guest_copy(uint32_t *size, uint32_t *crc) {
+    PATHSTR path;
+    sx_file(sx.guest, "", path);
+    sx_copy(path, size, crc);
 }
 
 TEST(server_save_transfer, the_hosts_save_reaches_the_guests_machine_whole) {
@@ -209,5 +214,35 @@ TEST(server_save_transfer, a_dropped_guests_offer_is_not_the_next_clients) {
     /* nor does a kind other than a multiplayer save, or a name with a folder in it, go anywhere */
     T_EQ(SV_SendStorage(GAME_STORAGE_SAVE, SX_SAVE, 1u << 1), 0u);
     T_EQ(SV_SendStorage(GAME_STORAGE_MULTIPLAYER_SAVE, "../" SX_SAVE, 1u << 1), 0u);
+    T_EQ(SV_SendStorage(GAME_STORAGE_REPLAY, "../LastReplay", 1u << 1), 0u);
+    sx_end();
+}
+
+/* The game's replay (#948): 1.29.2's guest kept the game's LastReplay.w3g. Here the host sends the LastReplay it
+ * recorded, every player's view in it, and it becomes the guest's LastReplay.owr in place of the guest's last one. */
+TEST(server_save_transfer, the_hosts_replay_becomes_the_guests_last_replay) {
+    uint32_t const crc = sx_begin();
+    uint32_t size, got;
+    char replay[2][MAX_PATHLEN + 32];
+    PATHSTR save;
+    FILE *f;
+
+    FOR_LOOP(i, 2) {
+        snprintf(replay[i], sizeof(replay[i]), "%s/replays", i ? sx.guest : sx.host), mkdir(replay[i], 0755);
+        snprintf(replay[i], sizeof(replay[i]), "%s/replays/LastReplay.owr", i ? sx.guest : sx.host);
+    }
+    sx_file(sx.host, "", save);
+    T_EQ(rename(save, replay[0]), 0);
+    T_NOT_NULL(f = fopen(replay[1], "wb"));
+    if (f) fputs("the guest's last game", f), fclose(f);
+    test_client_stubs_set_fs_root(sx.host);
+    T_EQ(SV_SendStorage(GAME_STORAGE_REPLAY, "LastReplay", 0x3u), 1u); /* the host's own player is skipped */
+    T_EQ(svs.clients[0].netchan.message.cursize, 0u);
+    sx_offer_reaches_the_guest();
+    sx_pump();
+    sx_copy(replay[1], &size, &got);
+    T_EQ(size, (uint32_t)SX_SIZE);
+    T_EQ(got, crc);
+    FOR_LOOP(i, 2) remove(replay[i]);
     sx_end();
 }

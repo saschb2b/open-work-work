@@ -386,12 +386,15 @@ static bool will_word_fit(cstring_t text, float width, textRun_t const *run) {
 
 /* Whether word wrap starts a new line before the glyph at p, with room left on the line. 1.29.2 breaks a line only at
  * a space: a word that does not fit the rest of the line moves to the next one, measured whole where it starts, and
- * a word wider than a whole line breaks before its first glyph that does not fit. Chinese and Japanese have no
- * spaces, so that last rule is what wraps them (docs/text-line-breaking.md). This used to measure the rest of the
- * word at every glyph, which put an over-long word on one line per glyph. */
-static bool R_WrapBefore(cstring_t p, float room, bool word_start, textRun_t const *run) {
+ * a word wider than a whole line breaks after its glyph that crosses the line's end: a glyph that begins inside the
+ * line stays on it, as 1.29.2's game messages and text tags keep it (#906). Chinese and Japanese have no spaces, so
+ * that last rule is what wraps them (docs/text-line-breaking.md). A cut line (DRAW_CUT_AT_WRAP) ends before its first
+ * glyph that does not fit whole, as 1.29.2's leaderboard cuts a label. This used to measure the rest of the word at
+ * every glyph, which put an over-long word on one line per glyph, and then moved the crossing glyph on too. */
+static bool R_WrapBefore(cstring_t p, float room, bool word_start, bool cut, textRun_t const *run) {
     unsigned codepoint;
     if (word_start) return !will_word_fit(p, room, run);
+    if (!cut) return room <= 0.0f;
     cstring_t const next = utf8_to_codepoint(p, &codepoint);
     return !R_TextFitsWidth(room - R_RunAdvance(run, codepoint, next));
 }
@@ -400,8 +403,9 @@ static bool R_WrapBefore(cstring_t p, float room, bool word_start, textRun_t con
  * whatever the room, so plain wrapping always advances; a cut line keeps it only where it fits, as 1.29.2's squeezed
  * leaderboard shows no letter of a label (#521): its first glyph drew whatever the room before. */
 static bool R_LineEndsBefore(drawText_t const *arg, cstring_t p, float used, bool word_start, textRun_t const *run) {
-    if (used <= 0.0f) return (arg->flags & DRAW_CUT_AT_WRAP) && R_WrapBefore(p, arg->textWidth, false, run);
-    return R_WrapBefore(p, arg->textWidth - used, word_start, run);
+    bool const cut = arg->flags & DRAW_CUT_AT_WRAP;
+    if (used <= 0.0f) return cut && R_WrapBefore(p, arg->textWidth, false, true, run);
+    return R_WrapBefore(p, arg->textWidth - used, word_start, cut, run);
 }
 
 static vec2_t get_position(drawText_t const *arg) {
@@ -560,7 +564,8 @@ static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t lines
         }
         if (word_wrap) {
             bool const sep = isspace((unsigned char)*p) || *p == '|';
-            if (w > 0.0f && R_WrapBefore(p, arg->textWidth - w, sep || word_start, &run)) break;
+            if (w > 0.0f && R_WrapBefore(p, arg->textWidth - w, sep || word_start, arg->flags & DRAW_CUT_AT_WRAP, &run))
+                break;
             word_start = sep;
         }
         unsigned codepoint;

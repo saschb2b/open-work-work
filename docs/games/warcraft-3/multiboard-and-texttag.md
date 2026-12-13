@@ -117,8 +117,13 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   TriggerStrings calls it "% of the total screen width": BattleShips' 10/5.5/3.3/3.7 % columns are
   0.10/0.055/0.033/0.037. A cell never sized is 0.03 wide on its own. Each row lays its cells out by its own widths,
   but only row 0's widths size the board; wider rows below run past its border. The title strip is as wide as the title
-  (client-measured, padded by the strip's `BackdropCornerSize` each side) or as wide as row 0 plus the border/list
-  insets: `hud.multiboard_width`, a native frame sized to the title text, carries the strip's left edge.
+  (client-measured, padded by the strip's `BackdropCornerSize` each side) or wide enough for the body to span row 0
+  and both margins. The native frame `hud.multiboard_width` carries the strip's left edge.
+- **Side margins** (#531). At 800×600, probe `mb1` has 160 px of cells in row 0 and a 178 px gold border. Text
+  starts 9 px inside that border. Allowing 3 px of art outside the gold gives 0.012 per side from the frame edge.
+  The first icon on the 1800 px/unit probe also starts about 15 px inside the gold. Subtract the list container's
+  own left anchor when positioning both kinds of cell. The 0.005 background inset alone left only 2 px inside the
+  gold. Tests include `wc3_multiboard_insets.*` and `wc3_multiboard_layout.*`.
 - **How the widths were measured.** Three 4x4 probe boards ("rc" in each cell) on a copy of `(2)BootyBay.w3m`, run in
   1.29.2 on a hidden display ([retail camera tracing](retail-camera-tracing.md#a-scripted-probe-on-a-hidden-display),
   framebuffer read with Xvfb `-fbdir`) at 1024x576, 962 px per FDF unit. Unsized cells step 30 px; 0.10, 0.06 and
@@ -134,8 +139,7 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   the row less 0.001 above and below. `MultiboardMeasure` uses those constants (`BZ_WC3_MB_ROW_HEIGHT`,
   `BZ_WC3_MB_ROW_GAP`, `BZ_WC3_MB_LIST_TOP`, `BZ_WC3_MB_BODY_PAD`): row 0 starts 0.001 inside the list container, row
   `r` at `0.001 + r * 0.014`. We had 1.25 title fonts a row (0.01375) and the larger of list offset and the 0.005 border
-  inset on top and bottom, 0.0031 short on a 4-row board. Left and right still take the larger of the list offset and
-  the border inset. Test: `wc3_multiboard_body_height.*`.
+  inset on top and bottom, 0.0031 short on a 4-row board. Test: `wc3_multiboard_body_height.*`.
 - **How the height was measured.** Probe boards of 1, 4, 8, 16 and 24 rows (4 columns of "rc") on `(2)BootyBay.w3m`,
   one map stepping `MultiboardSetRowCount` every 8 s, read from Xvfb's `-fbdir` file in a private Wine prefix. Scanning
   one column inside the board for its gold border rows, the body's bottom border ends at 0.0644 + (rows - 1) * 0.0140
@@ -274,11 +278,12 @@ with `tools/parity/probes/texttag-layout.j` on Lost Temple at 1280x720 (issue #7
 ([resource-gain-text.md](resource-gain-text.md)) still hangs from its position on one line. Before #781 a text tag
 hung from its position unwrapped, its left edge on it.
 
-One difference remains, in the shared text renderer: 1.29.2 keeps on the line the glyph of a long word that crosses
-the wrap width, where `R_WrapBefore` moves it to the next line (#906). Until #905 our FRIZQT glyphs also stepped 1-2 px
-further each, by their advance rather than their ink box ([text glyph spacing](../../text-glyph-spacing.md)), so a
-line ran about 4.5 % longer ("Pick The Hero Of" at size 15: 183 px there, 192 here) and a size 20 "Of Your Choice!"
-wrapped once more; together they put 11 letters of a size 20 word on a line where 1.29.2 puts 13. To measure again, pack the probe into a map and run it with a driver that grabs a frame a second:
+Two differences that put 11 letters of a size 20 word on a line where 1.29.2 puts 13 are gone. Until #905 our FRIZQT
+glyphs stepped 1-2 px further each, by their advance rather than their ink box
+([text glyph spacing](../../text-glyph-spacing.md)), so a line ran about 4.5 % longer ("Pick The Hero Of" at size 15:
+183 px there, 192 here) and a size 20 "Of Your Choice!" wrapped once more. Until #906 `R_WrapBefore` also moved the
+glyph of a long word that crosses the wrap width to the next line, where 1.29.2 keeps it
+([text line breaking](../../text-line-breaking.md)). To measure again, pack the probe into a map and run it with a driver that grabs a frame a second:
 
 ```bash
 build/bin/maptool -script "$WC3DATA/Maps/(4)LostTemple.w3m" -data "$WC3DATA/War3.mpq" -data "$WC3DATA/War3x.mpq" \

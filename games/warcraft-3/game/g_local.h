@@ -4724,6 +4724,7 @@ void CMD_GameSpeed(edict_t *clent, uint32_t argc, cstring_t argv[]); /* hud/hud_
 void CMD_ScoreScreenReplay(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_score_replay.c */
 void CMD_ScoreScreenReplaySave(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_score_replay.c */
 void CMD_ScoreScreenReplayDelete(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_score_replay.c */
+void G_SendScoreReplay(void); /* g_score_replay.c: the ended replay to the other machines */
 bool G_RosterLine(char *out, size_t size, uint32_t viewer, edict_t const *ent);
 bool G_ReadRawcode(cstring_t s, uint32_t *out);
 void G_ClientSetCameraPosition(edict_t *, vec2_t const *);

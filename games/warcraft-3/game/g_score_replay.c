@@ -20,6 +20,15 @@ typedef struct {
     bool found;
 } replayFind_t;
 
+/* The replay just ended goes to every player's machine as its LastReplay (#948): 1.29.2's guests recorded their own,
+ * and the one recorded here holds every player's view. SendStorage skips this machine's own clients. */
+void G_SendScoreReplay(void) {
+    uint32_t clients = 0;
+    FOR_LOOP(i, game.max_clients)
+        if (game.clients[i].connected) clients |= 1u << i;
+    gi.SendStorage(GAME_STORAGE_REPLAY, REPLAY_LAST_NAME, clients);
+}
+
 /* The viewer whose score screen offers Save Replay: the panel and its box answer to them alone. */
 static wc3ScoreView_t *ReplayViewer(edict_t *ent) {
     wc3ScoreView_t *view = G_ScoreViewer(ent, NULL);
