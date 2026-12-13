@@ -15,8 +15,8 @@ edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 
 #define LP_PLAYERS 3 // players; host 0 and guest 1 play, player 2 watches
 #define LP_WATCHER 2 // player number; an observer, a referee when the lobby set Referees
-#define LP_HOST "|cfff80402Host|r" // Host in player 0's colour, the default palette's red
-#define LP_GUEST "|cff0041f8Guest|r" // Guest in player 1's colour, the default palette's blue
+#define LP_HOST "|cffff0303Host|r" // Host in player 0's colour, the default palette's red
+#define LP_GUEST "|cff0042ffGuest|r" // Guest in player 1's colour, the default palette's blue
 
 static mapInfo_t const *lp_saved_mapinfo;
 static mapInfo_t lp_info;

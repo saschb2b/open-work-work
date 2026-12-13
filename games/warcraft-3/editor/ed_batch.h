@@ -28,6 +28,9 @@ edCmd_t const *Ed_BatchLast(void);
  * ed_end, and a command that makes many edits as one (ed_scatter), inside a request's batch or alone. */
 void Ed_BatchBegin(void);
 void Ed_BatchClose(void);
+/* The open batch's name in the Edit menu, World Editor's string (ed_sym.c's "Mirror Terrain"), when it is the
+ * outermost level; otherwise the group is named after its first edit. */
+void Ed_BatchName(edString_t name);
 #define ED_BATCH_AI "AI: " /* what an AI request's edit's name starts with; the History panel's badge says it instead */
 /* ed_ui.c: an edit's name as the Edit menu shows it, given the name of its first edit: "AI: Shop area (3 edits)" */
 cstring_t Ed_BatchText(edCmd_t const *cmd, cstring_t name);

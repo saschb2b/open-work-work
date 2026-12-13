@@ -62,7 +62,7 @@ static void ct_say(uint32_t player, cstring_t command, cstring_t text) {
 }
 
 /* Host's line in Host's colour (player 0, the default palette's red) after the target's tag, as 1.29.2 writes it. */
-#define CT_HOST "|cfff80402Host|r"
+#define CT_HOST "|cffff0303Host|r"
 
 TEST(wc3_chat_targets, enter_chats_to_allies_and_shift_enter_to_everyone) {
     ct_seat(true);
@@ -84,7 +84,7 @@ TEST(wc3_chat_targets, a_player_without_an_ally_chats_to_all) {
     FOR_LOOP(i, CT_PLAYERS) if (i != 3) T_STREQ(ct_last(i), "[Fixture All] " CT_HOST ": anyone");
     ct_seat(true);
     ct_say(2, "say", "with my computer");
-    T_STREQ(ct_last(2), "[Fixture Allies] |cff1ae4b5Foe|r: with my computer");
+    T_STREQ(ct_last(2), "[Fixture Allies] |cff1ce6b9Foe|r: with my computer");
     T_STREQ(ct_last(0), "");
     ct_end();
 }

@@ -289,13 +289,24 @@ static int CL_UI_ReadFile(cstring_t fileName, void **buf) {
 }
 
 /* Write a local file by path (relative to CWD, same as share/ configs). */
-static void CL_UI_WriteFile(cstring_t path, void const *data, int size) {
+/* A file of the player's folder (the Options' Hotkeys page's CustomKeys.txt), its folder made first. It used to fail
+ * silently when the folder was missing; now it makes the folder and reports a failure to the caller and on stderr. */
+static bool CL_UI_WriteFile(cstring_t path, void const *data, int size) {
+    PATHSTR dir;
+    string_t slash;
     FILE *f;
-    if (!path || !data || size <= 0) return;
-    f = fopen(path, "wb");
-    if (!f) return;
-    fwrite(data, 1, (size_t)size, f);
-    fclose(f);
+    bool ok;
+    if (!path || !data || size < 0) return false;
+    snprintf(dir, sizeof(dir), "%s", path);
+    if ((slash = strrchr(dir, '/'))) *slash = '\0', FS_CreateDirectoryPath(dir);
+    if (!(f = fopen(path, "wb"))) {
+        fprintf(stderr, "cannot write %s\n", path);
+        return false;
+    }
+    ok = fwrite(data, 1, (size_t)size, f) == (size_t)size;
+    ok = !fclose(f) && ok;
+    if (!ok) fprintf(stderr, "cannot write all of %s\n", path);
+    return ok;
 }
 
 static bool CL_UI_HasExtension(cstring_t name, cstring_t extension) {

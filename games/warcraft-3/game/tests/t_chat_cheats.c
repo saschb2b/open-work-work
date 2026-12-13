@@ -12,7 +12,7 @@ void setup_test_world(void);
 bool run_test_jass(cstring_t src);
 
 #define CC_START 1000 // gold and lumber; each test's start, so an addition shows
-#define CC_HOST "|cfff80402Host|r" // player 0's name in its colour, the default palette's red
+#define CC_HOST "|cffff0303Host|r" // player 0's name in its colour, the default palette's red
 
 static mapInfo_t const *cc_saved_mapinfo;
 static mapInfo_t cc_info;

@@ -376,7 +376,7 @@ static bool R_W3EventWarningShouldLog(cstring_t kind, cstring_t name);
 static void R_W3ClearEventWarnings(void);
 static void R_W3ClearCameraSpawns(model_t const *source_model, uintptr_t source_instance_id);
 static void R_W3ClearCameraEventStates(void);
-static void R_W3LoadRingColors(void);
+static void R_W3LoadMiscColors(void);
 
 _Static_assert(RING_NEUTRAL == (int)WC3_RING_NEUTRAL && RING_HOSTILE == (int)WC3_RING_ENEMY,
                "the renderer's ring palette follows [SelectionCircle]'s relation order");
@@ -919,7 +919,7 @@ void R_LoadAssets(void) {
     FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
         tr.texture[TEX_SELECTION_CIRCLE+i] = R_LoadTexture(selCirclesNames[i]);
     }
-    R_W3LoadRingColors();
+    R_W3LoadMiscColors();
     FOR_LOOP(team, MAX_TEAMS) {
         PATHSTR glowFilename, colorFilename;
         snprintf(glowFilename, sizeof(glowFilename), "ReplaceableTextures\\TeamGlow\\TeamGlow%02d.blp", team);
@@ -1123,11 +1123,38 @@ static void R_W3SetRingColors(stbIniCache_t const *misc) {
     }
 }
 
-static void R_W3LoadRingColors(void) {
+/* 1.29.2's minimap contact colours, UI\MiscData.txt [FogOfWar] (#1096): FogColorPlayer the viewer's own contacts,
+ * FogColorAlly and FogColorEnemy with ally colours on, FogColorCreepNormal the neutral players' (FogColorCreepAllied is
+ * the same in 1.29.2) and FogColorFogMaskAlpha the share of its colour a building remembered in fog keeps. Set at
+ * registration with the rings (R_W3LoadMiscColors); read by the minimap's contact colours. */
+typedef struct { color32_t self, ally, enemy, creep; uint8_t fogged; } minimapMisc_t;
+/* RGBA self, ally, enemy, creep, then the fogged alpha: 1.29.2's [FogOfWar] values, for data without them. */
+#define R_MINIMAP_STOCK { { 255, 255, 255, 255 }, { 0, 255, 210, 255 }, { 255, 0, 0, 255 }, { 0, 0, 50, 255 }, 192 }
+static minimapMisc_t minimap_misc = R_MINIMAP_STOCK;
+
+/* HACK: as WC3_MiscColor, data without a key (the test fixtures) gets 1.29.2's value, and the gap is logged. */
+static void R_W3SetMinimapColors(stbIniCache_t const *misc) {
+    minimapMisc_t const stock = R_MINIMAP_STOCK;
+    cstring_t const fogged = Stb_IniCacheFind(misc, "FogOfWar", "FogColorFogMaskAlpha");
+    unsigned alpha;
+    minimap_misc = (minimapMisc_t){
+        .self = WC3_MiscColor(misc, "FogOfWar", "FogColorPlayer", stock.self),
+        .ally = WC3_MiscColor(misc, "FogOfWar", "FogColorAlly", stock.ally),
+        .enemy = WC3_MiscColor(misc, "FogOfWar", "FogColorEnemy", stock.enemy),
+        .creep = WC3_MiscColor(misc, "FogOfWar", "FogColorCreepNormal", stock.creep),
+        .fogged = stock.fogged,
+    };
+    if (fogged && sscanf(fogged, "%u", &alpha) == 1 && alpha <= 255) minimap_misc.fogged = (uint8_t)alpha;
+    else fprintf(stderr, "WC3: invalid or missing FogOfWar.FogColorFogMaskAlpha; using stock %u\n", stock.fogged);
+}
+
+/* UI\MiscData.txt's colours the renderer draws itself: the selection rings and the minimap's contacts. */
+static void R_W3LoadMiscColors(void) {
     stbIniCache_t misc = {0};
     if (R_LoadIniCache(&misc, "UI\\MiscData.txt") != WC3_INI_LOADED)
-        fprintf(stderr, "WC3: UI\\MiscData.txt unreadable; selection rings take the stock colours\n");
+        fprintf(stderr, "WC3: UI\\MiscData.txt unreadable; rings and minimap contacts take the stock colours\n");
     R_W3SetRingColors(&misc);
+    R_W3SetMinimapColors(&misc);
     Stb_IniCacheFree(&misc);
 }
 
@@ -1198,22 +1225,25 @@ static color32_t R_ColorRGB(uint32_t rgb) { return MAKE(color32_t, rgb >> 16 & 2
 
 /* A team colour index's RGB in the palette the player picked (r_player_colors, docs/games/warcraft-3/team-colors.md),
  * read at every call so a change shows on the next frame: the names the game marks UIFLAG_TEAM_COLOR, the gamepad
- * radial, the editor's player boxes and the minimap's ally colours. Each LAN player's own, never sent to the server. */
-color32_t R_TeamColor(uint32_t team) {
+ * radial, the editor's player boxes and, with Reforged's, the minimap's ally colours. Each LAN player's own, never sent
+ * to the server. An unset or unknown value is the default palette. */
+static wc3PlayerColors_t R_PlayerColors(void) {
     cstring_t const name = ri.CvarString("r_player_colors", "");
-    return R_ColorRGB(WC3_PlayerColorRGB(*name ? (wc3PlayerColors_t)atoi(name) : WC3_PLAYER_COLORS_DEFAULT, team));
+    uint32_t const palette = *name ? (uint32_t)atoi(name) : WC3_PLAYER_COLORS_DEFAULT;
+    return palette < WC3_PLAYER_COLORS_COUNT ? (wc3PlayerColors_t)palette : WC3_PLAYER_COLORS_DEFAULT;
 }
+color32_t R_TeamColor(uint32_t team) { return R_ColorRGB(WC3_PlayerColorRGB(R_PlayerColors(), team)); }
 
-/* Ally Color Mode's enemy red and ally teal: Player 1's and Player 3's colours, taken once per minimap draw that uses
+/* Ally Color Mode's enemy red and ally teal in the palette the player picked, taken once per minimap draw that uses
  * them (R_DrawMinimapEntityMarkers). */
 static color32_t minimap_enemy_color, minimap_ally_color;
 
 static color32_t R_MinimapAllianceColor(renderEntity_t const *entity) {
     wc3MinimapColorKind_t const kind = R_MinimapColorKind(entity);
     switch (kind) {
-    case WC3_MINIMAP_COLOR_SELF_WHITE: return COLOR32_WHITE;
+    case WC3_MINIMAP_COLOR_SELF_WHITE: return minimap_misc.self;
     case WC3_MINIMAP_COLOR_ENEMY_RED: return minimap_enemy_color;
-    case WC3_MINIMAP_COLOR_NEUTRAL: return R_ColorRGB(WC3_MINIMAP_NEUTRAL_RGB); /* black until #824 */
+    case WC3_MINIMAP_COLOR_NEUTRAL: return minimap_misc.creep; /* black until #824, then a measured 0x000032 */
     case WC3_MINIMAP_COLOR_ALLY_TEAL: return minimap_ally_color;
     case WC3_MINIMAP_COLOR_TEAM:
     default:
@@ -1221,9 +1251,9 @@ static color32_t R_MinimapAllianceColor(renderEntity_t const *entity) {
     }
 }
 
-/* The fog quad is already down when contacts draw. A remembered Barracks keeps 192/255 of its colour
- * (#1096, minimap-start.j). Sample the authoritative terrain grid at its centre so the whole square
- * has one shade, including where a sight edge crosses it. */
+/* The fog quad is already down when contacts draw. A remembered Barracks keeps FogColorFogMaskAlpha (192)/255 of its
+ * colour (#1096, minimap-start.j; the 192 was measured before it was found in the data). Sample the authoritative
+ * terrain grid at its centre so the whole square has one shade, including where a sight edge crosses it. */
 static color32_t R_MinimapBuildingColor(renderEntity_t const *entity, color32_t color) {
     uint32_t const width = tr.viewDef.fow_width, height = tr.viewDef.fow_height;
     if (!(entity->flags & RF_BUILDING) || !tr.world || !tr.viewDef.fow_data || !width || !height ||
@@ -1232,9 +1262,9 @@ static color32_t R_MinimapBuildingColor(renderEntity_t const *entity, color32_t 
     if (uv.x < 0 || uv.y < 0 || uv.x >= 1 || uv.y >= 1) return color;
     uint32_t const cell = (uint32_t)(uv.y * height) * width + (uint32_t)(uv.x * width);
     if (tr.viewDef.fow_data[cell] == 128) {
-        color.r = (color.r * 192 + 127) / 255;
-        color.g = (color.g * 192 + 127) / 255;
-        color.b = (color.b * 192 + 127) / 255;
+        color.r = (color.r * minimap_misc.fogged + 127) / 255;
+        color.g = (color.g * minimap_misc.fogged + 127) / 255;
+        color.b = (color.b * minimap_misc.fogged + 127) / 255;
     }
     return color;
 }
@@ -1364,7 +1394,12 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
 static void R_DrawMinimapEntityMarkers(void) {
     minimap_marker_batch_texture = NULL;
     minimap_marker_batch_count = 0;
-    if (R_MinimapUsesAllianceColors()) minimap_enemy_color = R_TeamColor(0), minimap_ally_color = R_TeamColor(2);
+    if (R_MinimapUsesAllianceColors()) {
+        /* Classic draws 1.29.2's [FogOfWar] colours, Reforged its player colours 0 and 2; both took 0 and 2 (#1096). */
+        bool const classic = R_PlayerColors() == WC3_PLAYER_COLORS_CLASSIC;
+        minimap_enemy_color = classic ? minimap_misc.enemy : R_TeamColor(0);
+        minimap_ally_color = classic ? minimap_misc.ally : R_TeamColor(2);
+    }
     if (tr.viewDef.entities) {
         FOR_LOOP(layer, 2) FOR_LOOP(i, tr.viewDef.num_entities) {
             renderEntity_t const *entity = &tr.viewDef.entities[i];
