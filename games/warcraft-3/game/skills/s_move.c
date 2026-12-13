@@ -33,7 +33,7 @@
 #define MOVE_YIELD_TIME 600 // ms; a walker another one steps round stands this long: 1.29.2's stood 0.5 to 0.7 s (#718)
 #define MOVE_YIELD_REST 300 // ms; it walks at least this long before it stands again, so a walker boxed in behind it cannot hold it for good
 #define MOVE_YIELD_AHEAD 64.0f // units; a zero-collision walker overtaken at 200 stands 59..64 ahead in 1.29.2 (#969)
-#define MOVE_CLOSE_UP_PINNED 20 // ticks; a zero-collision walker closes up only on an ally blocked fewer ticks than this: followers packed behind a leader pinned against Wintermaul's lane edge held it there for good; after 2 s they step round it as before (#969)
+#define MOVE_CLOSE_UP_PINNED 20 // ticks; a zero-collision walker closes up only on an ally blocked fewer ticks than this: followers packed behind a leader pinned against Wintermaul's lane edge held it there for good; after 2 s they step round it as before (#969); HACK: native anti-stall threshold, not measured in 1.29.2
 #define MOVE_REGROUP_AFTER 3500 // ms; a group's leg walks this long before a member waits: 1.29.2's first stood 3.5 s after the order, whatever the gap (#718)
 #define MOVE_REGROUP_GAP 490.0f // world units; a member waits while a groupmate is this much farther from its slot: 1.29.2's walked on at 482 to 494 in seven scenes (#718)
 #define MOVE_REGROUP_REACH 1300.0f // world units; a groupmate farther off is not waited for: 1.29.2's waited at 1201, not at 1431 (#718)

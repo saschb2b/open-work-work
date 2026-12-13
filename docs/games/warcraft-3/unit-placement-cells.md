@@ -233,7 +233,8 @@ The lane is narrower, though, nearly single file, where 1.29.2's heaps fill 640 
 An earlier version of this change closed walkers up on any ally ahead. At that turn the leader was
 pinned against the lane's edge, the followers packed round it filled its slide ring, and the whole
 lane stood there from 78 s on. A walker now closes up only on an ally blocked for less than 2 s
-(`MOVE_CLOSE_UP_PINNED`, `t_zero_collision_pinned.c`).
+(`MOVE_CLOSE_UP_PINNED`, `t_zero_collision_pinned.c`). The 2 s is a native anti-stall threshold, not a
+measured 1.29.2 value.
 
 ### Path requests
 
