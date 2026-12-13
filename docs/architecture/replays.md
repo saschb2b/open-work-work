@@ -28,6 +28,15 @@ Who is recorded: the players whose clients are in the game on the machine that r
 every human player; a LAN guest records nothing (its game runs on the host). AI players have no client and so no
 perspective; full vision shows their units.
 
+A LAN guest still ends up with the game's replay, as 1.29.2's guest wrote its own `LastReplay.w3g` (measured with
+`tools/oww.py retail --lan`, #948): once the replay has ended with the score screen, the game sends the host's
+`LastReplay.owr` to every player's machine (`G_SendScoreReplay` in `g_score_replay.c`, `gi.SendStorage` with
+`GAME_STORAGE_REPLAY`), where it replaces that machine's `LastReplay.owr`. It goes as a multiplayer save does
+([save transfer](network.md#save-transfer-protocol-52)): the guest fetches it while its score screen or end dialog shows.
+A guest that leaves before the last piece keeps its previous `LastReplay.owr`; the host's copy holds every player's
+view, so the guest watches it from its own seat as the host would. `tools/lan_pair.py --guest native --replay` checks
+it end to end (the host loses, quits to its score screen, and the guest's file must equal the host's).
+
 ## Lifecycle
 
 | Where | What |
@@ -167,7 +176,8 @@ Not measured: the folder of a campaign mission's replay.
 
 Once the replay has ended with the score screen, the game shows Save Replay on the score screen of each player whose
 client is on this machine (`G_OfferScoreReplay` in `g_main.c`, the per-viewer `wc3ScoreView_t.replay`); a LAN guest
-records no replay and gets none (#948). The panel is ScoreScreen.fdf's `SaveReplayPanel` in a window of its own
+gets the replay (see [who is recorded](#what-is-recorded)) but no Save Replay yet: its panel would list and write the
+guest's own replays folder, which the game on the host cannot see (#948). The panel is ScoreScreen.fdf's `SaveReplayPanel` in a window of its own
 (`hud/hud_save_replay.c`, `BZ_WC3_WINDOW_SAVE_REPLAY`, a presentation window, so it draws over the score screen), its
 list the `MapListBox` chooser the game menu's Save panel uses (`hud/hud_file_list.c`). The commands are
 `g_score_replay.c`'s and answer only the viewer the button was offered to:
@@ -219,6 +229,11 @@ back up, watches a replay in a folder and returns to Single Player after a repla
 `test_replay_folders.c` (`test commands 'replay_list.*'`) check `FS_ListUserFiles`; `test_server_replay_autosave.c`
 (`test server-net 'server_replay_autosave.*'`) records a game on this computer, a LAN game (the server's port open)
 and one without Automatically Save Replays.
+
+A guest's copy: `games/warcraft-3/game/tests/t_score_replay_guests.c` (`test wc3-engine 'wc3_score_replay_guests.*'`)
+checks the game sends `LastReplay` to every player's machine once a recorded game's score screen is up, and nothing
+for an unrecorded one; `test_server_save_transfer.c` (`test server-net 'server_save_transfer.the_hosts_replay*'`)
+carries the host's replay to the guest's machine through the real server and client, over the guest's last one.
 
 `games/warcraft-3/tests/test_server_replay_finish.c` (`test server-net 'server_replay_finish.*'`) ends a recording
 with the score screen queued and checks that the score screen is in `LastReplay.owr` and what is sent after is not.

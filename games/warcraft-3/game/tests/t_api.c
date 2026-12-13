@@ -5894,9 +5894,14 @@ TEST(wc3_api, customize_entity_publishes_automatic_minimap_contacts) {
     T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_NONE);
     ui.hideOnMinimap = false;
 
+    /* The neutral-building icon is Neutral Passive's alone (wc3_minimap_neutral_building_owner.*). */
     ui.neutralBuildingMinimapIcon = true;
     globals.CustomizeEntity(3, &ent, &state);
+    T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_UNIT);
+    ent.s.player = PLAYER_NEUTRAL_PASSIVE;
+    globals.CustomizeEntity(3, &ent, &state);
     T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING);
+    ent.s.player = 3;
 
     ui.neutralBuildingMinimapIcon = false;
     state.flags = 0;
