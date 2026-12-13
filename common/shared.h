@@ -569,6 +569,8 @@ typedef enum {
 #define UI_WINDOW_NO_ESCAPE (1u << 4) // flag bit; Escape is consumed without dismissing the window; used by mandatory result/decision windows
 #define UI_WINDOW_PRESENTATION (1u << 5) // replaces gameplay world/HUD and other windows while active; client owns generic render isolation
 #define UI_WINDOW_FREE_CURSOR (1u << 6) // flag bit; lets the pointer leave the game window; game menu and result screens
+#define UI_WINDOW_REFRESH (1u << 7) // flag bit; replaces the open window of its id or unique class, dropped when
+                                    // none is open; another player's action changed a dialog (protocol 49)
 #define MAX_LAYOUT_LAYERS 18
 _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER needs a client layout slot");
 #define UI_WINDOW_CLOSE_ACTION "close_window" // client action; closes the owning window without a server command
@@ -1523,6 +1525,8 @@ typedef struct lobbySlot_s {
 #define LOBBY_PICK_COLOR 0x4 // bit; the slot's colour, one no other playing slot holds
 #define LOBBY_PICK_HANDICAP 0x8 // bit; the slot's handicap, 1..100 percent
 #define LOBBY_PICK_OBSERVE 0x10 // bit; the slot may take LOBBY_TEAM_OBSERVER as its team (a game's observers)
+#define LOBBY_PICK_SEAT 0x20 // bit; with LOBBY_PICK_TEAM the team belongs to the slot: picking another moves the
+                             // player to an open slot of that team (Warcraft III's custom forces, issue #634)
 
 /* The team of a slot that watches instead of playing: it gets no map player's units, and the game that set
  * LOBBY_PICK_OBSERVE decides what such a player sees and may do (Warcraft III: observers and referees, issue #556).

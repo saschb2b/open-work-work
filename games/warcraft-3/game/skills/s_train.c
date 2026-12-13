@@ -751,6 +751,14 @@ bool G_QueueHeroRevive(edict_t *altar, edict_t *hero) {
     gold = cost.gold, lumber = cost.lumber;
     if (gold >client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] ||
         lumber > client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]) return false;
+    /* 1.29.2 refuses a revival the player has no food for and takes the Hero's food as the revival queues, before
+     * it stands (tools/parity/probes/revive-food.j); a cancel gives it back. The Altar used to charge only gold and
+     * lumber, and the Hero took its food when it stood, over the cap. */
+    if (!G_ReserveTrainingFood(hero)) {
+        edict_t *clent = G_GetPlayerEntityByNumber(altar->s.player);
+        if (clent && client->connected) G_ShowCommandErrorKey(clent, G_FoodCommandErrorKey(client, hero->data.UnitBalance->foodUsed), NULL);
+        return false;
+    }
 
     revival_t *revival = G_AddRevival(hero);
     *revival = (revival_t){ .component = revival->component, .awaiting = revival->awaiting, .reviving = true,
@@ -780,6 +788,7 @@ bool G_CancelHeroRevive(edict_t *altar, edict_t *hero) {
     if (prev) ProductionSetNext(prev, next);
     else altar->build = next;
     RefundHeroRevive(altar, hero);
+    G_SetUnitFoodUsed(hero, 0); /* the food G_QueueHeroRevive took; the dead Hero holds none */
     *revival = (revival_t){ .component = revival->component, .awaiting = revival->awaiting }; /* The corpse still awaits revival. */
     G_PublishEventWithSource(hero, EVENT_PLAYER_HERO_REVIVE_CANCEL, altar);
     G_PublishEventWithSource(hero, EVENT_UNIT_HERO_REVIVE_CANCEL, altar);

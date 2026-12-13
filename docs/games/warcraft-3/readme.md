@@ -111,6 +111,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Unit Vertex Color](unit-vertex-color.md)
 - [Undead07 Shield Zones](undead07-shield-zones.md)
 - [Unit Selection And Control](selection-and-control.md)
+- [Saving and loading a multiplayer game](multiplayer-save-load.md): what 1.29.2 does on LAN, measured; still to come
 - [Lobby Advanced Options](lobby-options.md): the map flags each control sets in 1.29.2 and what the game applies
 - [Observers and referees](observers.md): the lobby's observer rows, an observer's vision, orders and end in 1.29.2
 - [Chat targets](chat.md): Enter to allies, Shift+Enter to everyone, observers and private lines, who receives each

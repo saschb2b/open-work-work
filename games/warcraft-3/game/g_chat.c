@@ -10,7 +10,6 @@
  */
 
 #include "g_local.h"
-#include "common/player_colors.h"
 
 /* Each target's chatto word, the GlobalStrings tag before its lines and its chat box prompt ("To %s:" a player's). */
 static struct { cstring_t name, tag, prompt; } const chat_targets[CHAT_TO_COUNT] = {
@@ -77,17 +76,14 @@ static bool G_ChatReaches(gameClient_t const *sender, chatTo_t to, gameClient_t 
     }
 }
 
-/* "[Allies] name: text", the name in its player's colour; an observer's name is plain, as 1.29.2 drew it.
- * TODO: the colour is the default palette's, so a player on r_player_colors Classic sees Reforged's shade of it
- * here; a text code naming a team colour would let each client draw its own. */
+/* "[Allies] name: text", the name as G_PlayerColorName gives it (g_pause.c); single player shows no target tag. */
 static void G_ChatLine(gameClient_t const *sender, chatTo_t to, cstring_t text, char *line, size_t size) {
-    cstring_t const name = sender->ps.name ? sender->ps.name : "Player", tag = G_ChatString(chat_targets[to].tag);
+    char name[G_COLOR_NAME_LEN];
+    G_PlayerColorName(sender, name, sizeof(name));
     if (G_IsSinglePlayer())
         snprintf(line, size, "%s: %s", name, text);
-    else if (G_ChatWatches(sender))
-        snprintf(line, size, "%s %s: %s", tag, name, text);
     else
-        snprintf(line, size, "%s |cff%06x%s|r: %s", tag, WC3_PlayerColorRGB(WC3_PLAYER_COLORS_DEFAULT, sender->ps.color), name, text);
+        snprintf(line, size, "%s %s: %s", G_ChatString(chat_targets[to].tag), name, text);
 }
 
 void G_ChatDeliver(edict_t *ent, cstring_t text, bool all) {
