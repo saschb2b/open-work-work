@@ -10,6 +10,16 @@
 
 #define UI_DISABLED_ICON_SHADE 96 // 0-255 colour multiply; about the brightness of retail DISBTN art; tints an enabled icon standing in for missing DIS art
 
+/* What UI_FormatTooltipLevel writes a tooltip from: the command's type (its prices), its texts, the level and producer
+ * that price a research or a building upgrade, and `unpriced` for a button listing unmet requirements. */
+typedef struct {
+    cstring_t code, tip, ubertip;
+    float manacost;
+    int32_t level;
+    edict_t const *producer;
+    bool building_upgrade, unpriced;
+} tooltipFormat_t;
+
 uint32_t UI_ClassIdFromCode(cstring_t code) {
     uint32_t class_id = 0;
 
@@ -19,8 +29,13 @@ uint32_t UI_ClassIdFromCode(cstring_t code) {
     return class_id;
 }
 
-static void UI_FormatTooltipLevel(cstring_t code, cstring_t tip, cstring_t ubertip, float manacost, int32_t level,
-                                   edict_t const *producer, bool building_upgrade, string_t out, uint32_t out_size) {
+static void UI_FormatTooltipLevel(tooltipFormat_t const *f, string_t out, uint32_t out_size) {
+    cstring_t const code = f->code, tip = f->tip;
+    cstring_t ubertip = f->ubertip;
+    float const manacost = f->manacost;
+    int32_t const level = f->level;
+    edict_t const *producer = f->producer;
+    bool const building_upgrade = f->building_upgrade;
     uint32_t class_id = UI_ClassIdFromCode(code);
     UnitBalance_t const *balance = class_id ? G_UnitBalance(class_id) : NULL;
     ItemData_t const *item = class_id ? G_ItemData(class_id) : NULL;
@@ -74,6 +89,8 @@ static void UI_FormatTooltipLevel(cstring_t code, cstring_t tip, cstring_t ubert
      * by a unit type, so its tooltip showed no price at all. */
     if (G_HeroReturnCommandCost(code, &gold_cost, &lumber_cost)) food_cost = 0;
     uint32_t mana_cost = (uint32_t)(manacost + 0.5f);
+    /* 1.29.2 drew no gold, lumber, food or mana line under a Knight's or a Dispel Magic's "Requires:" (issue #779). */
+    if (f->unpriced) gold_cost = lumber_cost = food_cost = mana_cost = 0;
     uint32_t gold_icon = 0;
     uint32_t lumber_icon = 0;
     uint32_t mana_icon = 0;
@@ -148,14 +165,17 @@ void UI_AppendTooltipRequirement(gameCommandButton_t *button, cstring_t line, bo
 }
 
 void UI_FormatTooltip(cstring_t code, cstring_t tip, cstring_t ubertip, float manacost, string_t out, uint32_t out_size) {
-    UI_FormatTooltipLevel(code, tip, ubertip, manacost, 0, NULL, false, out, out_size);
+    tooltipFormat_t const f = { .code = code, .tip = tip, .ubertip = ubertip, .manacost = manacost };
+    UI_FormatTooltipLevel(&f, out, out_size);
 }
 
-static void UI_FormatCommandTooltip(gameCommandButton_t const *button, string_t out, uint32_t out_size) {
-    edict_t *producer = ui_current_client ? G_GetMainSelectedUnit(ui_current_client) : NULL;
-    UI_FormatTooltipLevel(button->command, button->tooltip, button->ubertip, button->manacost,
-                          button->research ? (int32_t)button->level : 0, producer,
-                          button->building_upgrade != 0, out, out_size);
+void UI_FormatCommandTooltip(gameCommandButton_t const *button, string_t out, uint32_t out_size) {
+    tooltipFormat_t const f = {
+        .code = button->command, .tip = button->tooltip, .ubertip = button->ubertip, .manacost = button->manacost,
+        .level = button->research ? (int32_t)button->level : 0,
+        .producer = ui_current_client ? G_GetMainSelectedUnit(ui_current_client) : NULL,
+        .building_upgrade = button->building_upgrade != 0, .unpriced = button->unmet != 0 };
+    UI_FormatTooltipLevel(&f, out, out_size);
 }
 
 static void UI_WriteCommandButtonNumber(uint32_t parent, float w, float h, uint32_t number) {

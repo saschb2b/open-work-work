@@ -179,6 +179,15 @@ typedef struct {
     uint32_t reason_size;
 } buildingUpgradeCommandParams_t;
 
+/* What a requirement walk (g_building.c) writes of what a player lacks: the first missing requirement as an order's
+ * error ("Requires Castle"), or, `list`ing, every missing one as a command tooltip's line ("|n - Castle"), which the
+ * command card (hud_unit.c) puts under the button's name. */
+typedef struct {
+    string_t out;
+    uint32_t size;
+    bool list;
+} requirementNote_t;
+
 /* Placement rejection categories shared by construction validation and cursor feedback. */
 typedef enum {
     PLACE_OK,
@@ -4215,6 +4224,7 @@ void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_st
 // hud/hud_unit.c
 uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t level, gameCommandButton_t *button);
+void G_DisableCommandButton(gameCommandButton_t *button, gameClient_t *client, cstring_t reason);
 bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slot, gameCommandButton_t *button);
 #define COMMAND_CARD_COLUMNS 4 // cells; the command card's width, Buttonpos x 0-3
 #define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
@@ -4233,6 +4243,7 @@ void G_GetBuildingUpgradeCosts(buildingUpgradeCostParams_t const *params);
 buildCommandState_t G_GetBuildCommandState(gameClient_t *client, edict_t *worker, uint32_t building_id, string_t reason, uint32_t reason_size);
 buildCommandState_t G_GetTrainCommandState(gameClient_t *client, edict_t *producer, uint32_t unit_id, string_t reason, uint32_t reason_size);
 bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t reason, uint32_t reason_size);
+bool G_UnmetRequirements(gameClient_t *client, uint32_t type_id, int32_t level, requirementNote_t const *note);
 bool G_HeroTokenPays(player_t const *player, uint32_t type_id);
 float G_HeroTierXPBonus(gameClient_t *client, uint32_t hero_id);
 bool G_UnitTypeIsHero(uint32_t type_id);
