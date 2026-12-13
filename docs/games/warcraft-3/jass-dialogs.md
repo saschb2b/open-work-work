@@ -44,6 +44,28 @@ and clears it on a click, `DialogDisplay(false)` of the shown dialog, `DialogCle
 exactly one client is connected, so a LAN game with two players runs on. The click's event runs on
 the next frame, which the cleared bit allows. Test: `wc3_dialog_pause.*`.
 
+**A shown dialog darkens the world behind it.** Measured 2026-12-13 in 1.29.2 (#835; probes `tod12` and `dlg1`:
+flat Lordaeron ground at noon with fog and the dark mask off, 800x600 PNG, with and without `DialogDisplay`):
+
+| Shown | World pixels | HUD, minimap |
+|---|---|---|
+| a script dialog | 0.38 to 0.39 of their value without it, evenly across the brightness range | unchanged |
+| `PauseGame(true)` alone | unchanged | unchanged |
+| the F10 game menu | unchanged | unchanged |
+
+Ours draws it as the player's cinefilter: `G_WriteClientCineFilter` (`g_main.c`) sends black at
+`WC3_DIALOG_DIM_ALPHA` (157 of 255, 0.384 left) with `BLEND_MODE_BLEND` while the player's `WC3_MODAL_DIALOG`
+bit is set and the map shows no filter of its own, so it covers the 3D view only and stays under every HUD layer
+([cinematics](cinematics.md)). It is written every frame and also by `G_SetClientModal`, because a dialog pauses a
+single-player game on the same call and no frame runs after it; the paused server still sends player states. A
+map's own filter wins over the dim (how 1.29.2 stacks the two is not measured), and so does a skipped cutscene's
+hidden one. Whether retail fades the dim in was not measured; ours shows it at once. This was BK's Gem TD v4.0 at
+its start (#835): its difficulty and mode dialogs made retail's Sunken Ruins ground 46,45,25 where ours drew
+114,113,65. Its `main` runs `SetTimeOfDay(12)` and `UseTimeOfDayBJ(false)` through
+`ConditionalTriggerExecute` before the first frame, and both games start at 0:00 without it
+(`GetFloatGameState(GAME_STATE_TIME_OF_DAY)` read 0.000 in both), so the clock was not the cause.
+Test: `wc3_dialog_dim.*`.
+
 ## Layout
 
 `UI_JassDialogShow` (`games/warcraft-3/game/g_dialog.c`) clones the stock

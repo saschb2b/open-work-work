@@ -1294,6 +1294,19 @@ static box2_t G_CineFilterUV(void) {
                 .max = { LerpNumber(a.max.x, b.max.x, k), LerpNumber(a.max.y, b.max.y, k) });
 }
 
+/* The map's filter, or with none the dim 1.29.2 drew over the world behind a script dialog (#835: 0.38 of the world
+ * stayed; PauseGame and the F10 menu dimmed nothing). Ours drew the world at full brightness under the dialog.
+ * Written each frame and when a dialog opens or closes, as a dialog pauses a single-player game on the same call. */
+static void G_WriteClientCineFilter(gameClient_t *client) {
+    color32_t const color = G_CineFilterColor();
+    bool const dim = !color.a && (client->modal_flags & WC3_MODAL_DIALOG);
+    client->ps.cinefilter_image = color.a ? level.cinefilter.texture : 0;
+    client->ps.cinefilter_color = dim ? MAKE(color32_t, 0, 0, 0, WC3_DIALOG_DIM_ALPHA) : color;
+    client->ps.cinefilter_blendmode = dim ? BLEND_MODE_BLEND : level.cinefilter.blendmode;
+    client->ps.cinefilter_uv = G_CineFilterUV();
+    client->ps.cinefilter_texmapflags = dim ? TEXMAP_FLAG_NONE : level.cinefilter.texmapflags;
+}
+
 bool G_SkipCutscene(void) {
     cstring_t value;
 
@@ -1598,9 +1611,6 @@ static vec3_t G_CameraNoiseOffset(gameClient_t const *client, cameraNoiseSlot_t 
 }
 
 static void G_RunClients(void) {
-    color32_t const cinefilter_color = G_CineFilterColor();
-    uint32_t const cinefilter_image = cinefilter_color.a ? level.cinefilter.texture : 0;
-    box2_t const cinefilter_uv = G_CineFilterUV();
     G_UpdateUnitResponsePresentation();
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients+i;
@@ -1686,11 +1696,7 @@ static void G_RunClients(void) {
             client->presentation_dirty = false;
         }
         if (client->connected) UI_UpdateCursorPresentation(client);
-        client->ps.cinefilter_image = cinefilter_image;
-        client->ps.cinefilter_color = cinefilter_color;
-        client->ps.cinefilter_blendmode = level.cinefilter.blendmode;
-        client->ps.cinefilter_uv = cinefilter_uv;
-        client->ps.cinefilter_texmapflags = level.cinefilter.texmapflags;
+        G_WriteClientCineFilter(client);
     }
     G_CameraTraceFrame();
 }
@@ -2375,6 +2381,7 @@ void G_SetClientModal(edict_t *player, uint32_t modal, bool open) {
     if (!player || !player->client || !modal) return;
     if (open) player->client->modal_flags |= modal;
     else player->client->modal_flags &= ~modal;
+    G_WriteClientCineFilter(player->client);
     G_RefreshQuestPause();
 }
 
