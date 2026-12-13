@@ -2,7 +2,7 @@
 #define W3_REGIONS_H
 
 #include "games/warcraft-3/common/w3_mapfiles.h"
-#include <math.h>
+#include "games/warcraft-3/common/ui_constants.h"
 
 /* A region (war3map.w3r) and a camera (war3map.w3c) as World Editor 1.29.2 makes them: where a drawn region's edges
  * go, the name, index and colour a new one takes, and what a new camera keeps of the view it is made from
@@ -17,17 +17,11 @@
 #define W3_FIRST_CAMERA 1u      // the number of a map's first new camera: its cameras' names count from "Camera 001",
                                 // its regions' from their index, 0
 #define W3_REGION_EPSILON 0.01f // world units; how far a stored edge may lie from the grid and still keep the rule
-#define W3_CAMERA_ASPECT 1.66f  // horizontal over vertical extent of Warcraft III's camera: war3map.w3c's and the
-                                // camera natives' field of view is horizontal, a view's vertical (the game's
-                                // api_camera.h and the editor convert with it)
 
-/* A camera's horizontal field of view (war3map.w3c, the natives) as a view's vertical one, and back; degrees. */
-static inline float W3_CameraVerticalFov(float horizontal) {
-    return 2.0f * atanf(tanf(horizontal * (float)M_PI / 360.0f) / W3_CAMERA_ASPECT) * 180.0f / (float)M_PI;
-}
-static inline float W3_CameraHorizontalFov(float vertical) {
-    return 2.0f * atanf(tanf(vertical * (float)M_PI / 360.0f) * W3_CAMERA_ASPECT) * 180.0f / (float)M_PI;
-}
+/* 1.29.2 scales the authored angle itself. Treating it as a horizontal angle and dividing its tangent by
+ * 1.66 showed too much ground at every zoom (fog-exp.j, #1058). Widescreen retains the same vertical angle. */
+static inline float W3_CameraVerticalFov(float authored) { return authored * WC3_CAMERA_VERTICAL_SHARE; }
+static inline float W3_CameraAuthoredFov(float vertical) { return vertical / WC3_CAMERA_VERTICAL_SHARE; }
 
 /* A new region's colour as war3map.w3r stores it (blue, green, red, end byte): red 128, green 128, blue 255, which
  * 92 of the 108 regions of the 1.29.2 maps still named "Region NNN" have (the others, all of one map, white). */

@@ -16,7 +16,7 @@ cyan one at the top.
 
 | Code | What it holds |
 |---|---|
-| `games/warcraft-3/common/w3_regions.c`, `w3_regions.h` | What World Editor 1.29.2 gives a new region and camera, measured on the retail maps (below): the 32-unit grid (`W3_RegionSnap`, `W3_RegionRect`), a new region (`W3_NewRegion`) and camera (`W3_NewCamera`), names "word NNN" (`W3_NameNumber`), the rules a map's keep (`W3_RegionCheck`, `W3_CameraCheck`), and the horizontal field of view the game's `api_camera.h` shares (`W3_CameraVerticalFov`, `W3_CameraHorizontalFov`) |
+| `games/warcraft-3/common/w3_regions.c`, `w3_regions.h` | What World Editor 1.29.2 gives a new region and camera, measured on the retail maps (below): the 32-unit grid (`W3_RegionSnap`, `W3_RegionRect`), a new region (`W3_NewRegion`) and camera (`W3_NewCamera`), names "word NNN" (`W3_NameNumber`), the rules a map's keep (`W3_RegionCheck`, `W3_CameraCheck`), and the [field of view](../games/warcraft-3/environmental-fog.md#measured-in-1292) the game's `api_camera.h` shares (`W3_CameraVerticalFov`, `W3_CameraAuthoredFov`) |
 | `games/warcraft-3/editor/ed_region.c`, `ed_region.h` | The Region palette, the mouse on the map while it is shown (`Ed_ObjectEvent`, `Ed_ObjectEnd`), `RegionPropsDialog`, `ColorDialog`; the lists, their context menu and the rename dialog both palettes share (`Ed_ObjectList`); the strings, parts and numbers both read (`Ed_LoadRegions`: DDX tables over `WorldEditStrings.txt` and `WorldEditLayout.txt`) |
 | `games/warcraft-3/editor/ed_camera.c` | The Camera palette (Create Camera, View Selected Camera, Set Camera to Current View), a camera's target dragged, the cameras' lines, `CameraPropsDialog` with its preview |
 | `ed_doc.c` | `Ed_Modify` (`CMD_MODIFY`): a record of the list replaced, self-inverse, as one edit (the properties dialogs use it too); `ed_places` gains the two files |
@@ -46,7 +46,7 @@ cyan one at the top.
   Rename (a name dialog with the same two warnings, `WESTRING_REGIONSPACES` and `WESTRING_REGIONEXISTS`) and Delete,
   for cameras their `WESTRING_CAMERA_CM_*` texts. It opens leftward when it would run off the window, as Windows does.
 - **Cameras.** Create Camera makes a camera of the view: its target, rotation (90 minus the view's yaw), angle of
-  attack (270 minus its pitch), distance, roll and horizontal field of view; far clipping the editor's 5000. A press
+  attack (270 minus its pitch), distance, roll and authored field of view; far clipping the editor's 5000. A press
   on a camera's target marker selects it and drags its target. View Selected Camera turns the view to it; Set Camera
   to Current View gives it the view's values, its name and near clipping kept. A double click on a camera's marker or its list row, or Edit Properties with it
   selected, opens `CameraPropsDialog`, which edits the name and

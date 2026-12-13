@@ -77,8 +77,7 @@ result  = mix(fogColor, shadedColor, clarity)
 
 A zero-length range is guarded in the shader so malformed `start == end` input cannot produce a division-by-zero NaN/Inf.
 The exponential curves ignore start and end. Enhanced lighting reshapes the linear ramp's corners only. The depth is
-`gl_FragCoord.z / gl_FragCoord.w`, which is not 1.29.2's eye depth; with the game camera's framing it is
-[#1058](https://github.com/saschb2b/open-work-work/issues/1058).
+planar eye depth, `1 / gl_FragCoord.w`. Multiplying by window depth made the result depend on the clip planes.
 
 MDX layers apply environmental fog only when all of these are true:
 
@@ -114,6 +113,26 @@ STEP_SHOTS=build/fog STEP_READY=fog-ready.txt STEP_SECONDS=2 STEP_COUNT=15 \
 ```
 
 The probe needs `FogMaskEnable(false)`: without it the unexplored ground is black and the ratios are noise.
+
+## Measured in 1.29.2
+
+For [#1058](https://github.com/saschb2b/open-work-work/issues/1058) repeat the probe above with the default
+camera and linear fog 1000..2500. Pair a clear frame and a red frame at each authored field of view (40°, 70°,
+100°). Sum green and blue across each row, skipping 80 pixels at either edge. The ratio of fogged to clear
+gives visibility, so `depth = 2500 - 1500 * visibility`. Use lossless pixels. JPEG errors swamp small changes.
+
+On the flat map `GetLocationZ` and target Z both read 0, eye Z 1367.912, distance 1650, angle of attack 304°.
+Fit reciprocal depth against pixel centre y between 10% and 71% of the window height.
+`depth = 1650 / (1 + (y - centre) * tan(34°) / focal)` gives centre 245 at 800×600 and focal lengths
+1303, 729 and 494 px. At 1280×720 and 70° the centre is 294 and focal length 875 px.
+These centres match the view blend band's midpoint. Its 450 px height at 800×600 gives a vertical angle
+of `2 * atan(225 / focal)`, or 0.49 times each authored angle. Widescreen preserves vertical framing.
+The old conversion divided the half-angle tangent by 1.66 and lowered the target 48 units.
+
+With the original 0..6000 ramp at rows 80, 160, 240, 320 and 400 the same row sums yield
+1947, 1789, 1655, 1541 and 1436 in 1.29.2 versus 1947, 1789, 1657, 1542 and 1441 here.
+The game's captures used a temporary lossless copy of the screenshot RGB buffer before JPEG encoding.
+The centre row in the earlier table was an estimate at y=240. The narrower ramp above locates it at y=245.
 
 ## Ground Shadow Composition
 
@@ -151,8 +170,6 @@ format version bump.
 - `SetTerrainFog` remains a placeholder. The supplied Warsmash implementation does not implement that legacy native, so this patch does
   not infer its contract.
 - `SetUnitFog` remains unrelated and unimplemented.
-- The fog depth and the game camera's vertical framing differ from 1.29.2: ours reads 1257..1936 down the probe's
-  rows where 1.29.2 reads 1436..1951 ([#1058](https://github.com/saschb2b/open-work-work/issues/1058)).
 - Generic `cparticle_t` particles/ribbons do not yet carry an authored MDX `Unfogged` bit or environmental-fog state. Extending that
   path requires a deliberate generic particle contract rather than WC3-specific fields in engine particle structures.
 - W3I environmental-fog fields remain parsed metadata rather than an independent runtime source until precedence is established.

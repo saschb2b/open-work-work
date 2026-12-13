@@ -55,7 +55,7 @@ window bottom, instead of wall art. Repeating the retail side tiles (and, for cl
   images are never registered ([below](#hidden-chrome-and-memory)). The top resource bar therefore ends with the 4:3
   HUD as well.
 - **The world view fills the window with the camera image's framing.** `V_RenderView` (`client/cl_view.c`) keeps
-  the camera image `viewport = {0, 0.22, 1, 0.76}` (the area above the console), sets `scissor` to the whole window
+  the camera image between the view blend edges (0.02 to 0.47 from the top in UI units), sets `scissor` to the whole window
   and adds `RDF_FILL_SCISSOR`. The renderer (`R_FillScissor` in `renderer/r_view.c`) premultiplies the projection
   with the clip-space remap from the viewport's NDC to the scissor's and draws into the scissor, so every world point
   lands on the pixel the plain view gave it. The client keeps the (viewport, projection) pair for picking, hover

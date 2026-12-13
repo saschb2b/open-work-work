@@ -414,7 +414,8 @@ float CL_GameLerpDegrees(float a, float b, float fraction) {
     return a + delta * fraction;
 }
 float CM_GetCameraHeightOffset(void) {
-    return -48.0f; // world units; retail target reference is 48 below sampled terrain
+    /* On flat ground 1.29.2 reports target Z equal to GetLocationZ. The old -48 lowered the whole orbit. */
+    return 0.0f;
 }
 
 #ifdef BZ_TESTS

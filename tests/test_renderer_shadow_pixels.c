@@ -87,7 +87,8 @@ TEST(renderer_shadow_pixels, transparent_sampler_border_fades_without_changing_i
         R_LoadTextureMipLevel(texture, &(texMip_t){pixels,9,5,0,PIXEL_RGBA});
         tr.viewDef.fogEnable = fog;
         tr.viewDef.fogColor = (vec3_t){0.4f,0.4f,0.4f};
-        tr.viewDef.fogStart = 0; tr.viewDef.fogEnd = 1;
+        /* The orthographic test quad has clip w = 1. Keep the shadow halfway into linear fog. */
+        tr.viewDef.fogStart = 0; tr.viewDef.fogEnd = 2;
         splat_shader_t *shader = R_W3ShadowShader(texture);
         R_InvalidateSplatGeometryCache();
         FOR_LOOP(pass, 3) {

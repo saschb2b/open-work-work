@@ -35,7 +35,8 @@
 #define WC3_DIALOG_DIM_ALPHA 157 // 0-255; black over the world behind a script dialog, 1.29.2 kept 0.38 of it (#835)
 #define WC3_DIALOG_LIGHT_HOURS 12.0f // hours; 1.29.2 lit the world under that dim as at noon, its clock unchanged
 #define WC3_LAYER_COMMAND_ERROR LAYER_GAME_2 // command-failure overlay; independent of ordinary messages/transmissions
-#define WC3_CAMERA_DEFAULT_FOV 50.0f // degrees; vertical FOV; spawn, ResetToGameCamera, CL_GameDefaultCamera
+#define WC3_CAMERA_VERTICAL_SHARE 0.49f // angle fraction; 1.29.2's 800x450 world height over its diagonal (#1058)
+#define WC3_CAMERA_DEFAULT_FOV (70.0f * WC3_CAMERA_VERTICAL_SHARE) // degrees; reset reads 70 in JASS (#618)
 #define WC3_CAMERA_MIN_DISTANCE 1250.0f // world units; Reforged interactive zoom lower bound unless map-forced
 #define WC3_CAMERA_DEFAULT_DISTANCE 1650.0f // world units; orbit distance; spawn, ResetToGameCamera, CL_GameDefaultCamera
 #define WC3_CAMERA_MAX_DISTANCE 3000.0f // world units; Reforged interactive zoom upper bound unless map-forced

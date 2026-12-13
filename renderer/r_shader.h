@@ -33,11 +33,12 @@
  * terrain, then lands on exactly the shadowed terrain's fogged colour. u_fogParams is (start, end, density, equation):
  * fogEquation_t 0 is linear from start to end, 1 exp(-density depth), 2 exp(-(density depth)^2), the curves 1.29.2
  * draws for SetTerrainFogEx styles 0, 1 and 2 at the same depth (fog-exp.j, #991). Enhanced reshapes the linear ramp's
- * corners only; the exponential curves have none. */
+ * corners only; the exponential curves have none. Fragment w is reciprocal eye depth. Multiplying by window z
+ * made the fog depend on the clip planes (#1058). */
 #define BZ_SCENE_FOG_GLSL \
     "  if (u_fogEnable) {\n" \
     "    float fogRange = u_fogParams.y - u_fogParams.x;\n" \
-    "    float depth = gl_FragCoord.z / gl_FragCoord.w;\n" \
+    "    float depth = 1.0 / gl_FragCoord.w;\n" \
     "    float fogDense = u_fogParams.z * depth;\n" \
     "    float fogFactor = u_fogParams.w > 1.5 ? exp(-fogDense * fogDense) : u_fogParams.w > 0.5 ? exp(-fogDense) :\n" \
     "      abs(fogRange) > 0.0001 ? clamp((u_fogParams.y - depth) / fogRange, 0.0, 1.0) :\n" \

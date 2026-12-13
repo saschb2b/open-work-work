@@ -20,11 +20,6 @@ static gameClient_t *G_CurrentCameraClient(cstring_t func) {
     return G_GetPlayerClientByNumber(PLAYER_NUM(currentplayer));
 }
 
-/* The camera natives' field of view is war3map.w3c's, horizontal; the view's is vertical (w3_regions.h, which the
- * map editor shares). */
-static float G_CameraHorizontalToVerticalFov(float horizontal) { return W3_CameraVerticalFov(horizontal); }
-static float G_CameraVerticalToHorizontalFov(float vertical) { return W3_CameraHorizontalFov(vertical); }
-
 static float G_CameraDegreesToRadians(float value) { return value * (float)M_PI / 180.0f; }
 
 /* Sample all interpolated camera fields so a new transition can rebase from the in-flight state. */
@@ -117,7 +112,7 @@ static float G_GetCameraStateField(camerasetup_t const *camera, CAMERAFIELD fiel
         case CAMERA_FIELD_FARZ: return camera->far_z;
         case CAMERA_FIELD_NEARZ: return camera->near_z;
         case CAMERA_FIELD_ANGLE_OF_ATTACK: return G_CameraPitchToAuthored(camera->viewangles.x);
-        case CAMERA_FIELD_FIELD_OF_VIEW: return G_CameraVerticalToHorizontalFov(camera->fov);
+        case CAMERA_FIELD_FIELD_OF_VIEW: return W3_CameraAuthoredFov(camera->fov);
         case CAMERA_FIELD_ROLL: return camera->viewangles.y;
         case CAMERA_FIELD_ROTATION: return G_CameraYawToAuthored(camera->viewangles.z, camera->viewangles.x);
         case CAMERA_FIELD_ZOFFSET: return camera->z_offset;
@@ -144,7 +139,7 @@ static bool G_SetCameraStateField(camerasetup_t *camera, CAMERAFIELD field, floa
             camera->viewangles.z = G_CameraAuthoredToYaw(rotation, camera->viewangles.x);
             break;
         }
-        case CAMERA_FIELD_FIELD_OF_VIEW: camera->fov = G_CameraHorizontalToVerticalFov(value); break;
+        case CAMERA_FIELD_FIELD_OF_VIEW: camera->fov = W3_CameraVerticalFov(value); break;
         case CAMERA_FIELD_ROLL: camera->viewangles.y = value; break;
         case CAMERA_FIELD_ROTATION: camera->viewangles.z = G_CameraAuthoredToYaw(value, camera->viewangles.x); break;
         case CAMERA_FIELD_ZOFFSET: camera->z_offset = value; break;
@@ -327,7 +322,7 @@ void G_CameraTraceSnapshotForClient(gameClient_t *gc, cstring_t label) {
             p->vieworigin.x, p->vieworigin.y, p->vieworigin.z, eye.x, eye.y, eye.z,
             dist, G_CameraDegreesToRadians(G_CameraPitchToAuthored(ang->x)),
             G_CameraDegreesToRadians(G_CameraYawToAuthored(ang->z, ang->x)),
-            G_CameraDegreesToRadians(G_CameraVerticalToHorizontalFov(fov)),
+            G_CameraDegreesToRadians(W3_CameraAuthoredFov(fov)),
             G_CameraDegreesToRadians(roll), zoff, farz, terrain, sample_height, gc->camera.target_height,
             realized_base, composed_z, gc->camera.state.position.x, gc->camera.state.position.y, k);
 }
@@ -650,7 +645,7 @@ uint32_t CameraSetupSetField(jass_t *j) {
             whichSetup->viewangles.z = G_CameraAuthoredToYaw(rotation, whichSetup->viewangles.x);
             break;
         }
-        case CAMERA_FIELD_FIELD_OF_VIEW: whichSetup->fov = G_CameraHorizontalToVerticalFov(value); break;
+        case CAMERA_FIELD_FIELD_OF_VIEW: whichSetup->fov = W3_CameraVerticalFov(value); break;
         case CAMERA_FIELD_ROLL: whichSetup->viewangles.y = value; break;
         case CAMERA_FIELD_ROTATION: whichSetup->viewangles.z = G_CameraAuthoredToYaw(value, whichSetup->viewangles.x); break;
         case CAMERA_FIELD_ZOFFSET: whichSetup->z_offset = value; break;
@@ -672,7 +667,7 @@ uint32_t CameraSetupGetField(jass_t *j) {
         case CAMERA_FIELD_FARZ: value = whichSetup->far_z; break;
         case CAMERA_FIELD_NEARZ: value = whichSetup->near_z; break;
         case CAMERA_FIELD_ANGLE_OF_ATTACK: value = G_CameraPitchToAuthored(whichSetup->viewangles.x); break;
-        case CAMERA_FIELD_FIELD_OF_VIEW: value = G_CameraVerticalToHorizontalFov(whichSetup->fov); break;
+        case CAMERA_FIELD_FIELD_OF_VIEW: value = W3_CameraAuthoredFov(whichSetup->fov); break;
         case CAMERA_FIELD_ROLL: value = whichSetup->viewangles.y; break;
         case CAMERA_FIELD_ROTATION: value = G_CameraYawToAuthored(whichSetup->viewangles.z, whichSetup->viewangles.x); break;
         case CAMERA_FIELD_ZOFFSET: value = whichSetup->z_offset; break;
@@ -893,7 +888,7 @@ uint32_t GetCameraField(jass_t *j) {
         case CAMERA_FIELD_ANGLE_OF_ATTACK:
             value = G_CameraDegreesToRadians(G_CameraPitchToAuthored(playerstate->viewangles.x)); break;
         case CAMERA_FIELD_FIELD_OF_VIEW:
-            value = G_CameraDegreesToRadians(G_CameraVerticalToHorizontalFov(playerstate->fov)); break;
+            value = G_CameraDegreesToRadians(W3_CameraAuthoredFov(playerstate->fov)); break;
         case CAMERA_FIELD_ROLL: value = G_CameraDegreesToRadians(playerstate->viewangles.y); break;
         case CAMERA_FIELD_ROTATION: {
             /* 1.29.2 reads the field as last set under SetCameraRotateMode's turn, not the turned view (#414). */
