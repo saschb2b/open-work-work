@@ -178,6 +178,7 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
         if (renderer->DrawImageEx && item->kind != UI_MAP_ITEM_TEXT) {
             cstring_t const icon_path = item->kind == UI_MAP_ITEM_FOLDER ? "ui\\widgets\\glues\\icon-folder.blp"
                                       : item->kind == UI_MAP_ITEM_PARENT ? "ui\\widgets\\glues\\icon-folder-up.blp"
+                                      : item->kind == UI_MAP_ITEM_FILE ? "ui\\widgets\\glues\\icon-file.blp"
                                                                          : "ui\\widgets\\glues\\icon-file-melee.blp";
             uint32_t const icon = UI_LoadTexture(icon_path, false);
             texture_t const *icon_texture = UI_GetTexture(icon);

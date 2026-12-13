@@ -762,7 +762,8 @@ def main() -> int:
             check(f"{guest.name} ({guest.kind}) at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
             guest.click("LocalAreaNetworkButton")
         time.sleep(4)
-        if args.observer and guests:  # under Full Observers the row ends in "(observers)", as 1.29.2's does
+        # The row reads "Local Game (Host)", as 1.29.2's does, and under Full Observers ends in "(observers)".
+        if guests:
             print(f"     screenshot {guests[0].name}'s LAN list: {guests[0].screenshot(run_dir, '-lan-list') or 'none'}")
         for guest in guests:
             guest.click("JoinButton")

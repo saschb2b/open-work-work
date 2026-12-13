@@ -219,7 +219,8 @@ bool FS_ScriptCopySave(cstring_t source, cstring_t target);
 bool FS_ScriptRenameDirectory(cstring_t source, cstring_t target);
 bool FS_ScriptRemoveDirectory(cstring_t name);
 uint32_t FS_ListSaves(string_t out, uint32_t out_size);
-uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size); /* NUL-delimited, newest first */
+/* NUL-delimited: the folder's folders by name, each with a trailing '/', then its files newest first */
+uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size);
 bool FS_DeleteSave(cstring_t rel);
 bool FS_DeleteMultiplayerSave(cstring_t rel);
 void FS_Shutdown(void);
@@ -331,6 +332,9 @@ bool FS_OpenStream(cstring_t name, fsStream_t *out);
 bool FS_ReadStream(fsStream_t *stream, uint32_t offset, void *buf, uint32_t len); /* false unless all len bytes came */
 bool FS_CrcStream(fsStream_t *stream, uint32_t *crc); /* CRC-32 (zlib's) of the whole file */
 void FS_CloseStream(fsStream_t *stream);
+/* The name in the 512-byte HM3W header World Editor writes before a map's or a campaign's archive, read through a
+ * stream as FS_OpenStream finds the file; false, out empty, for a file without one (1.29.2 lists no such .w3n). */
+bool FS_MapHeaderName(cstring_t name, string_t out, uint32_t out_size);
 void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userData);
 uint32_t FS_GameDirectories(PATHSTR *out, uint32_t max);
 fsMapResolve_t FS_ResolveMapPath(cstring_t name, string_t out, uint32_t out_size);

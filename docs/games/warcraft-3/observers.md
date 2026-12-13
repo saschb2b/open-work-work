@@ -32,10 +32,18 @@ guest and a Computer (Easy). Measured on 2026-12-13.
 The LAN list's tag: the host's LAN reply carries the lobby's options word (the `options` key, `SV_LanInfoText` in
 `server/sv_lan.c`, read by no one on the server), the client keeps it in `menuLanGame_t.options` (`CL_AddLANServer`
 in `client/cl_main.c`), and the browser ends the row in GlobalStrings' `GAMELIST_OBSERVERS` or `GAMELIST_REFEREES`
-in the glue gold (`LAN_ObserverTag` in `games/warcraft-3/menu/screens/lan_join.c`). Game Creator and the map pane's
-title name the host alone. Not matched yet: retail names the row "Local Game (hosty)" (`GAMENAME`) and adds the players count in gold,
-"(1/2)" on Booty Bay, "(13/24)" under Full Observers or Referees with one player in; the row here names the map
-([#730](https://github.com/saschb2b/open-work-work/issues/730)).
+in the glue gold (`LAN_ObserverTag` in `games/warcraft-3/menu/screens/lan_join.c`).
+
+The row's name is 1.29.2's: GlobalStrings' `GAMENAME` with the host player's name, "Local Game (hosty)", and the
+lobby's Game Name reads the same. The LAN reply's `host` key names the loopback client, the host's own
+(`SV_LanHostName`); `hostname` stays the map's name, which the map pane shows as its title, and Game Creator names
+the host. A host from before the key, or a dedicated server, names no one, and its row keeps the map's name. In the
+lobby a guest takes the host from the row of client 0 (`GameSetup_ShowGameName` in `game_setup.c`). Tests:
+`server_lan_host.*`, `client_session.lan_reply_names_its_host_player`, `menu_lan_game_name.*`.
+
+Not matched yet: retail adds the players count in gold, "(1/2)" on Booty Bay and "(1/4)" on a four-player map with
+the host alone, "(13/24)" under Full Observers or Referees. What counts (a computer, a closed slot) needs a
+two-instance measurement ([#730](https://github.com/saschb2b/open-work-work/issues/730)).
 
 ## Data flow
 

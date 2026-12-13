@@ -57,7 +57,7 @@ static acWorld_t ac_begin(void) {
     acWorld_t w = { parse_slk_string(ac_abilities), NULL };
     reset_entities();
     setup_test_world();
-    level.time = 1000;
+    level.time = 5000; /* ms; past the 3 s a debuff caster waits after it was made (issue #737) */
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
@@ -116,15 +116,15 @@ static bool ac_first_hit(edict_t *unit, edict_t *target) {
 }
 
 /* A Priest that acquired an enemy by itself heals an ally that is wounded during the fight, and keeps attacking
- * its target. `weapon` picks the attack loop: both cooldown thinkers have the opportunity. */
-static void ac_priest_heals(weaponType_t weapon, bool ordered) {
+ * its target. `weapon` picks the attack loop: both cooldown thinkers have the opportunity. On a player's Attack
+ * order she heals nobody between her shots (t_autocast_attack_order.c, issue #736). */
+static void ac_priest_heals(weaponType_t weapon) {
     acWorld_t w = ac_begin();
     edict_t *priest = ac_unit(0, 0, weapon, &ac_priest), *ally = ac_unit(-80, 0, WPN_NONE, NULL);
     edict_t *enemy = ac_unit(90, 1, WPN_NONE, NULL);
     float hits;
 
     T_ASSERT(G_SetUnitAutocast(priest, AC_HEAL, true));
-    if (ordered) T_ASSERT(S_OrderAttack(priest, enemy));
     T_ASSERT(ac_first_hit(priest, enemy));
     T_FEQ(ally->health.value, AC_LIFE, 0.001f);
 
@@ -142,10 +142,8 @@ static void ac_priest_heals(weaponType_t weapon, bool ordered) {
     ac_end(w);
 }
 
-TEST(wc3_autocast_combat, priest_heals_between_missile_attacks) { ac_priest_heals(WPN_MISSILE, false); }
-TEST(wc3_autocast_combat, priest_heals_between_melee_attacks) { ac_priest_heals(WPN_NORMAL, false); }
-/* The player's own Attack order is not taken from the Priest by the cast: the same target, the next shot. */
-TEST(wc3_autocast_combat, priest_on_an_attack_order_heals_and_keeps_its_target) { ac_priest_heals(WPN_MISSILE, true); }
+TEST(wc3_autocast_combat, priest_heals_between_missile_attacks) { ac_priest_heals(WPN_MISSILE); }
+TEST(wc3_autocast_combat, priest_heals_between_melee_attacks) { ac_priest_heals(WPN_NORMAL); }
 
 /* Auto Repair answers its turn with a Repair order, which would replace the attack: a worker that is fighting
  * keeps fighting beside a damaged building, and takes the building at its next idle turn. */

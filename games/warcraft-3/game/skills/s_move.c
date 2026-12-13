@@ -22,12 +22,14 @@
 #define MOVE_BLOCKED_FRAMES 24
 #define MOVE_SETTLE_FRAMES 8
 #define MOVE_SLOT_MARGIN 8.0f
-#define MOVE_MIN_SLOT_SPACING 16.0f
-#define MOVE_GROUP_SIDE_SCALE 4.0f // per unit of the largest collision; 1.29.2's GroupPointOrder sets columns 4c + 64 apart across the travel: Peasant (16) 128, Footman (31) 188, Knight (32) 193, Tauren and Abomination (48) 257 (#682)
+#define MOVE_GROUP_SIDE_SCALE 4.0f // per unit of the largest collision; 1.29.2's group move, GroupPointOrder's (#682) and a player's right-click (#753) alike, sets columns 4c + 64 apart across the travel: Peasant (16) 128, Footman (31) 188, Knight (32) 193, Tauren and Abomination (48) 257
 #define MOVE_GROUP_SIDE_BASE 64.0f // world units; that spacing's constant
-#define MOVE_GROUP_DEPTH_SCALE 2.0f // per unit of the largest collision; and rows 2c + 80 apart along it: Peasant 112, Footman 142, Knight 145, Tauren 176
+#define MOVE_GROUP_DEPTH_SCALE 2.0f // per unit of the formation rank's largest collision (#793); and rows 2c + 80 apart along it: Peasant 112, Footman 142, Knight 145, Tauren 176
 #define MOVE_GROUP_DEPTH_BASE 80.0f // world units; that spacing's constant
-#define MOVE_GROUP_ROW_MAX 3u // units; 1.29.2 stands two or three units of a group order in one row across the travel, four in two rows
+#define MOVE_GROUP_RANK_GAP 176.0f // world units; the next formation rank (UnitData formation) stands this far behind the last row of the one before, whatever the collisions: 1.29.2 measured 171 to 179 for Sorceresses and Peasants (16), Footmen and Riflemen (32), Tauren and Headhunters (48) (#793)
+#define MOVE_GROUP_ROW_MAX 3u // units; 1.29.2 stands two or three units of a group move in one row across the travel, four in two rows
+#define MOVE_YIELD_TIME 600 // ms; a walker another one steps round stands this long: 1.29.2's stood 0.5 to 0.7 s (#718)
+#define MOVE_YIELD_REST 300 // ms; it walks at least this long before it stands again, so a walker boxed in behind it cannot hold it for good
 #define MOVE_ARRIVE_TOLERANCE 4.0f
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
@@ -42,14 +44,19 @@ typedef struct {
 } moveSlot_t;
 
 /* Group formation frame: centered on the clicked point, oriented along travel. spacing parts the columns across the
- * travel, depth the rows along it; spread puts a short back row on the full row's places, as 1.29.2's script group
- * orders do, instead of centring it. */
+ * travel; front is how far ahead of the point the front row stands, set once the units are sorted
+ * (move_sort_formation). */
 typedef struct {
     vec2_t loc, fwd, right;
-    float spacing, depth;
-    uint32_t count, cols, rows;
-    bool spread;
+    float spacing, front;
+    uint32_t count, cols;
 } moveFormation_t;
+
+/* One row of a sorted formation: its first slot index, how many stand in it, how far behind the front row. */
+typedef struct {
+    uint32_t start, len;
+    float back;
+} moveFormationRow_t;
 
 #define MOVE_SLIDE_STEP BZ_ROUTE_SLIDE_STEP
 #define MOVE_SLIDE_RINGS BZ_ROUTE_SLIDE_RINGS
@@ -277,6 +284,10 @@ static float unit_apply_earthquake_speed(edict_t const *unit, float speed) {
     return MIN(speed, MAX(EARTHQUAKE_MIN_MOVE_SPEED, speed * (1.0f - reduction)));
 }
 
+/* A unit on its group's leg: walking a move, or an attack-move toward its point, since 1.29.2 keeps formation on a
+ * player's attack-move too (#792, docs/games/warcraft-3/formation-movement.md). A member that stops to fight leaves it. */
+static bool move_on_group_leg(edict_t const *ent) { return move_is_active_order_walk(ent) || S_AttackMoveWalking(ent); }
+
 /* Group-cap refresh uses the live Move leg rather than original selection.
  * A member that finished, died, or started another order stops contributing.
  * Refresh the entire group together at most once per 100 simulation ms;
@@ -286,14 +297,14 @@ static void move_refresh_group_speed(edict_t *self) {
     uint32_t count = 0;
     float slowest = 0;
     uint32_t const now = G_Time();
-    if (!movement || !movement->group_move_id || !move_is_active_order_walk(self)) return;
+    if (!movement || !movement->group_move_id || !move_on_group_leg(self)) return;
     if (movement->group_speed_checked &&
         (uint32_t)(now - movement->group_speed_checked_at) < 100u) return;
 
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *member = globals.edicts + i;
         if (!member->inuse || !member->movement || M_IsDead(member) ||
-            !move_is_active_order_walk(member) ||
+            !move_on_group_leg(member) ||
             member->movement->group_move_id != movement->group_move_id) continue;
         float const speed = unit_effective_speed(member);
         if (speed <= 0) continue;
@@ -306,7 +317,7 @@ static void move_refresh_group_speed(edict_t *self) {
         edict_t *member = globals.edicts + i;
         if (!member->inuse || !member->movement ||
             member->movement->group_move_id != movement->group_move_id ||
-            !move_is_active_order_walk(member)) continue;
+            !move_on_group_leg(member)) continue;
         member->movement->group_speed = count > 1 ? slowest : 0;
         member->movement->group_last_effective_speed = unit_effective_speed(member);
         member->movement->group_speed_checked_at = now;
@@ -326,7 +337,9 @@ static float unit_current_speed(edict_t const *self) {
             self->movement->group_speed_checked = false;
         move_refresh_group_speed((edict_t *)self);
     }
-    if (self->movement && self->movement->group_speed > 0 && self->movement->group_speed < speed && unit_is_walking(self))
+    /* #792: an attack-moving member walks at the group's pace too; only a move's walk took the cap. */
+    if (self->movement && self->movement->group_speed > 0 && self->movement->group_speed < speed &&
+        (unit_is_walking(self) || S_AttackMoveWalking(self)))
         speed = self->movement->group_speed;
     return MAX(0.0f, speed);
 }
@@ -1105,6 +1118,20 @@ static int move_crossing_side(edict_t const *self, edict_t const *b, float goal_
     return fwd.x * off.y - fwd.y * off.x > 0.0f ? -1 : 1;
 }
 
+/* 1.29.2 (#718, docs/games/warcraft-3/move-yield.md): a walker whose step is blocked by another of its owner's walkers
+ * and that steps round it makes that one stand still for MOVE_YIELD_TIME while it passes. A Peasant a Footman
+ * overtakes stands 0.6 s, so does a Footman a Knight overtakes and the first of two Footmen at a crossing; a 4 x 3
+ * block filing into a column stood 22 times on the way. Open Work Work's walkers never stood, so the block arrived
+ * 3.7 s before 1.29.2's. A faster walker never stands for a slower one: the overtaken Peasant stepping back round
+ * the Footman passing it did not stop the Footman. Only a point Move stands (ai_move_walk); a follow or an approach
+ * walks on. Returns angle, the heading the stepping walker took. */
+static float move_step_round(edict_t const *self, edict_t *b, float angle) {
+    if (b && b->movement && b->s.player == self->s.player && move_is_active_order_walk(b) && G_UnitIsMoving(b) &&
+        unit_current_speed(b) <= unit_current_speed(self) && level.time >= b->movement->yield_until + MOVE_YIELD_REST)
+        b->movement->yield_until = level.time + MOVE_YIELD_TIME;
+    return angle;
+}
+
 /* Pick the heading the unit actually wants to move along this tick.  Generic
  * units retain speed-priority block-and-slide; resource workers use the
  * queue/pass-right policy above. */
@@ -1123,7 +1150,8 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
 
     int max_rings = MOVE_SLIDE_RINGS;
     edict_t *const b = trymove_blocker;
-    if (b && unit_is_walking(self) && unit_is_walking(b) &&
+    /* A walker standing aside for this one (move_step_round) is passed as a standing unit is, not waited behind. */
+    if (b && unit_is_walking(self) && unit_is_walking(b) && !(b->movement && b->movement->yield_until > level.time) &&
         unit_current_speed(self) > unit_current_speed(b)) {
         max_rings = MOVE_SLIDE_RINGS_YIELD;
     }
@@ -1154,7 +1182,7 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
         slide.rings = last - held;
         float const angle = CM_SlideRoute(&slide);
         if (angle != slide.angle)
-            return angle;
+            return move_step_round(self, b, angle);
         slide.angle = goal_angle;
         slide.side = 0;
     }
@@ -1170,7 +1198,7 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
         slide.rings = wide;
         angle = CM_SlideRoute(&slide);
     }
-    return angle;
+    return angle == goal_angle ? angle : move_step_round(self, b, angle);
 }
 
 static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy_t policy) {
@@ -1986,14 +2014,6 @@ float M_DistanceToGoal(edict_t *ent) {
     }
 }
 
-static float move_slot_spacing(edict_t *const *units, uint32_t count) {
-    float max_radius = 0;
-    FOR_LOOP(i, count) {
-        max_radius = MAX(max_radius, units[i]->collision);
-    }
-    return MAX(MOVE_MIN_SLOT_SPACING, max_radius * 2 + MOVE_SLOT_MARGIN);
-}
-
 static bool move_slot_overlaps(vec2_t const *point,
                                float radius,
                                moveSlot_t const *reserved,
@@ -2086,9 +2106,30 @@ static float move_unit_lateral(edict_t const *ent, vec2_t const *center, vec2_t 
     return Vector2_dot(&rel, right);
 }
 
-/* Order frontline ranks ahead of backline ranks, then sort each row left to
- * right along the formation axis so parallel movers do not cross paths. */
-static void move_sort_formation(edict_t **units, moveFormation_t const *form, vec2_t const *center) {
+/* The row of slot index in a formation sorted front rank first (#793, 1.29.2 measured): each formation rank starts
+ * rows of its own, form->cols wide; a rank's rows stand 2c + 80 apart for that rank's largest collision c (Headhunters
+ * 141 behind Tauren), and the next rank MOVE_GROUP_RANK_GAP behind its last row. Ranks shared rows before, so 9
+ * Footmen and 3 Riflemen put a Rifleman beside the ninth Footman. */
+static moveFormationRow_t move_formation_row(moveFormation_t const *form, edict_t *const *units, uint32_t index) {
+    moveFormationRow_t row = { 0 };
+    for (uint32_t s = 0, e; s < form->count; s = e) {
+        int32_t const rank = move_unit_formation_rank(units[s]);
+        float c = 0;
+        for (e = s; e < form->count && move_unit_formation_rank(units[e]) == rank; e++) c = MAX(c, units[e]->collision);
+        for (uint32_t r = s; r < e; r += form->cols) {
+            if (r) row.back += r == s ? MOVE_GROUP_RANK_GAP : MOVE_GROUP_DEPTH_SCALE * c + MOVE_GROUP_DEPTH_BASE;
+            row.start = r, row.len = MIN(form->cols, e - r);
+            if (index < r + row.len) return row;
+        }
+    }
+    return row;
+}
+
+/* Order frontline ranks ahead of backline ranks, then sort each row left to right along the formation axis so
+ * parallel movers do not cross paths. Then put the point on the slots' mean, as 1.29.2 does (#793): 7 Footmen in rows
+ * of 3, 3 and 1 stood 89, -53 and -198 along from the click, about 12 short of slots at 101, -41 and -183; rows
+ * centred on the click would be 142, 0 and -142. */
+static void move_sort_formation(edict_t **units, moveFormation_t *form, vec2_t const *center) {
     for (uint32_t i = 1; i < form->count; i++) {
         edict_t *key = units[i];
         int32_t rank = move_unit_formation_rank(key);
@@ -2101,8 +2142,11 @@ static void move_sort_formation(edict_t **units, moveFormation_t const *form, ve
         }
         units[j] = key;
     }
-    for (uint32_t start = 0; start < form->count; start += form->cols) {
-        uint32_t end = MIN(form->count, start + form->cols);
+    form->front = 0;
+    for (uint32_t start = 0, end; start < form->count; start = end) {
+        moveFormationRow_t const row = move_formation_row(form, units, start);
+        end = start + row.len;
+        form->front += row.back * (float)row.len / (float)form->count;
         for (uint32_t i = start + 1; i < end; i++) {
             edict_t *key = units[i];
             float lat = move_unit_lateral(key, center, &form->right);
@@ -2118,11 +2162,31 @@ static void move_sort_formation(edict_t **units, moveFormation_t const *form, ve
     }
 }
 
+/* Rows of a formation cols wide when each formation rank starts rows of its own: a unit starts a row when the units
+ * of its rank before it fill whole rows. */
+static uint32_t move_formation_rows(edict_t *const *units, uint32_t count, uint32_t cols) {
+    uint32_t rows = 0;
+    FOR_LOOP(i, count) {
+        uint32_t ahead = 0;
+        FOR_LOOP(j, i) ahead += move_unit_formation_rank(units[j]) == move_unit_formation_rank(units[i]);
+        rows += ahead % cols == 0;
+    }
+    return rows;
+}
+
+/* 1.29.2's group move stands the group in a grid round the point whatever shape it started in, the same for
+ * GroupPointOrder (#682) and a player's right-click (#753; docs/games/warcraft-3/group-order-spread.md): up to three
+ * in one row across the travel and then ceil(sqrt(n)) columns, 4c + 64 apart across and 2c + 80 along for the
+ * group's largest collision c. A player's move used compact slots 2c + 8 apart, so 12 Footmen stood about 70 apart
+ * where 1.29.2 stands them 188 by 142. A group of several formation ranks takes more columns while its rows outnumber
+ * them (#793): 4 Footmen and 4 Riflemen stand two rows of four, not four rows of 3, 1, 3 and 1. */
 static moveFormation_t move_setup_formation(edict_t *const *units, uint32_t count, vec2_t const *loc) {
     moveFormation_t form = { .loc = *loc, .count = count };
-    form.spacing = form.depth = move_slot_spacing(units, count);
-    form.cols = count > 1 ? (uint32_t)ceilf(sqrtf((float)count)) : 1;
-    form.rows = (count + form.cols - 1) / form.cols;
+    float radius = 0;
+    FOR_LOOP(i, count) radius = MAX(radius, units[i]->collision);
+    form.spacing = MOVE_GROUP_SIDE_SCALE * radius + MOVE_GROUP_SIDE_BASE;
+    form.cols = count <= MOVE_GROUP_ROW_MAX ? MAX(count, 1u) : (uint32_t)ceilf(sqrtf((float)count));
+    while (count > MOVE_GROUP_ROW_MAX && move_formation_rows(units, count, form.cols) > form.cols) form.cols++;
     return form;
 }
 
@@ -2139,15 +2203,16 @@ static void move_orient_formation(moveFormation_t *form, edict_t *const *units, 
     form->right = MAKE(vec2_t, form->fwd.y, -form->fwd.x);
 }
 
-static vec2_t move_formation_slot(moveFormation_t const *form, uint32_t index) {
+/* Slot index of a sorted formation (move_sort_formation). */
+static vec2_t move_formation_slot(moveFormation_t const *form, edict_t *const *units, uint32_t index) {
     if (form->count <= 1) return form->loc;
-    uint32_t row = index / form->cols;
-    uint32_t col = index % form->cols;
-    uint32_t row_cols = MIN(form->cols, form->count - row * form->cols);
-    float const place = !form->spread ? (float)col + (float)(form->cols - row_cols) * 0.5f :
-        row_cols > 1 ? (float)col * (float)(form->cols - 1) / (float)(row_cols - 1) : (float)(form->cols - 1) * 0.5f;
-    float depth = ((float)(form->rows - 1) * 0.5f - (float)row) * form->depth;
-    float side = (place - (float)(form->cols - 1) * 0.5f) * form->spacing;
+    moveFormationRow_t const row = move_formation_row(form, units, index);
+    uint32_t const col = index - row.start;
+    /* A short row stands on the full row's outer places, as 1.29.2's do, not centred. */
+    float const place = row.len > 1 ? (float)col * (float)(form->cols - 1) / (float)(row.len - 1) :
+        (float)(form->cols - 1) * 0.5f;
+    float const depth = form->front - row.back;
+    float const side = (place - (float)(form->cols - 1) * 0.5f) * form->spacing;
     return MAKE(vec2_t, form->loc.x + form->fwd.x * depth + form->right.x * side,
                         form->loc.y + form->fwd.y * depth + form->right.y * side);
 }
@@ -2771,6 +2836,15 @@ static void ai_move_walk(edict_t *ent) {
             ent->movement->last_distance >= 0 && distance > ent->movement->last_distance - MAX(1.0f, move_distance * 0.05f) &&
             move_at_goal_crowd(ent, distance);
         blocked = move_count_blocked(ent, distance, move_distance, crowd);
+        /* Another walker is stepping round this one (move_step_round): stand and keep the order. The stand counts as
+         * a stalled step does, so one standing at the crowd on its goal settles there as a blocked one would. */
+        if (ent->movement->yield_until > level.time) {
+            if (blocked && crowd)
+                move_finish_arrival(ent);
+            else
+                move_stand_without_translation(ent);
+            return;
+        }
 
         /* Plain Move owns a private destination, so location-aware steering
          * uses the mover footprint and retargets a disconnected click before
@@ -2956,16 +3030,17 @@ void order_move(edict_t *self, edict_t *target) {
     unit_setanimation(self, "stand");
 }
 
-/* Handle a right-click move command from the client.
- * Creates a shared waypoint at the clicked map position, issues move orders
- * to all currently selected units, and sends a move-confirmation effect back
- * to the commanding client (svc_temp_entity / TE_MOVE_CONFIRMATION). */
-bool move_selectlocation(edict_t *clent, vec2_t const *location) {
+/* A player's group move or attack-move ("move" or "attack") to a point: every selected unit that can walk gets its
+ * slot round the point, and the group walks in formation while the player's preference says so. 1.29.2 treats both
+ * orders alike (#792): an attack-moving group walked at its slowest member's speed and ended in the move's slots. A
+ * move's walk shares one route field to the point; the attack-move goes through the ordinary point order. */
+bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t order) {
     edict_t *units[MAX_SELECTED_ENTITIES];
     moveSlot_t reserved[MAX_SELECTED_ENTITIES];
     vec2_t center;
     bool issued = false;
     uint32_t num_units = move_collect_selected(clent->client, units, MAX_SELECTED_ENTITIES, &center);
+    bool const direct = !clent->client->menu.order_queued && !strcmp(order, "move");
     edict_t *route_waypoint;
 
     if (num_units == 0) {
@@ -2988,11 +3063,11 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
         group_id = ++level.next_group_move_id;
         if (!group_id) group_id = ++level.next_group_move_id;
     }
-    route_waypoint = clent->client->menu.order_queued ? NULL : Waypoint_add(location);
+    route_waypoint = direct ? Waypoint_add(location) : NULL;
 
     FOR_LOOP(i, num_units) {
         edict_t *ent = units[i];
-        vec2_t preferred = move_formation_slot(&form, i);
+        vec2_t preferred = move_formation_slot(&form, units, i);
         vec2_t target;
 
         if (num_units == 1) {
@@ -3010,12 +3085,12 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
             CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
         }
         reserved[i] = (moveSlot_t){ target, ent->collision };
-        if (clent->client->menu.order_queued) {
+        if (!direct) {
             /* Queued units may reach this leg at different times, so retain the
              * resolved per-unit slot and speed in the unit's own FIFO. */
-            if (G_IssueGroupMoveOrder(ent, &target, true,
-                                      clent->client->ps.number, group_speed,
-                                      group_id, location)) {
+            if (G_IssueGroupPointOrder(ent, order, &target, clent->client->menu.order_queued,
+                                       clent->client->ps.number, group_speed,
+                                       group_id, location)) {
                 issued = true;
             }
         } else {
@@ -3033,31 +3108,36 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
             issued = true;
         }
     }
+    return issued;
+}
+
+/* Handle a right-click move command from the client: the group's move, and a move-confirmation effect back to the
+ * commanding client (svc_temp_entity / TE_MOVE_CONFIRMATION). */
+bool move_selectlocation(edict_t *clent, vec2_t const *location) {
+    bool const issued = S_MovePlayerGroupOrder(clent, location, "move");
     if (issued) G_SendPointConfirmation(clent, location, false);
     return issued;
 }
 
 /* GroupPointOrder's move (1.29.2 measured on a flat map, docs/games/warcraft-3/group-order-spread.md, #682): the group
- * stands in a grid round the point whatever shape it started in, up to three in one row across the travel and then
- * ceil(sqrt(n)) columns, columns 4c + 64 and rows 2c + 80 apart for its largest collision c, a short back row on the
- * full row's places. It walks at its slowest member's speed, and every unit's issued point, as triggers read it, is the
- * group's. A unit that cannot walk with the group (immobile, inside a gold mine, past MAX_SELECTED_ENTITIES), and every
- * other order, is issued to the point unit by unit as before. */
+ * stands in move_setup_formation's grid, walks at its slowest member's speed, and every unit's issued point, as
+ * triggers read it, is the group's. A unit that cannot walk with the group (immobile, inside a gold mine, past
+ * MAX_SELECTED_ENTITIES), and every other order, is issued to the point unit by unit as before. */
 bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t order, vec2_t const *point) {
     edict_t *units[MAX_SELECTED_ENTITIES];
     moveSlot_t reserved[MAX_SELECTED_ENTITIES];
     bool member[MAX_SELECTED_ENTITIES] = { false };
     vec2_t center = { 0, 0 };
     uint32_t n = 0, group_id;
-    float radius = 0, speed;
     moveFormation_t form;
+    float speed;
     bool any = false;
 
     FOR_LOOP(i, order == G_StringOrderId("move") ? MIN(count, MAX_SELECTED_ENTITIES) : 0)
         member[i] = group[i] && !M_IsDead(group[i]) && move_group_member(group[i]);
     FOR_LOOP(i, MIN(count, MAX_SELECTED_ENTITIES)) {
         if (!member[i]) continue;
-        units[n++] = group[i], radius = MAX(radius, group[i]->collision);
+        units[n++] = group[i];
         center = Vector2_add(&center, &group[i]->s.origin2);
     }
     FOR_LOOP(i, count)
@@ -3065,23 +3145,19 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
     if (n < 2) return any;
     center = Vector2_scale(&center, 1.0f / (float)n);
     form = move_setup_formation(units, n, point);
-    form.spacing = MOVE_GROUP_SIDE_SCALE * radius + MOVE_GROUP_SIDE_BASE;
-    form.depth = MOVE_GROUP_DEPTH_SCALE * radius + MOVE_GROUP_DEPTH_BASE;
-    form.cols = n <= MOVE_GROUP_ROW_MAX ? n : form.cols, form.rows = (n + form.cols - 1) / form.cols;
-    form.spread = true;
     move_orient_formation(&form, units, &center);
     move_sort_formation(units, &form, &center);
     speed = move_group_speed(units, n);
     group_id = ++level.next_group_move_id;
     if (!group_id) group_id = ++level.next_group_move_id;
     FOR_LOOP(i, n) {
-        vec2_t const preferred = move_formation_slot(&form, i);
+        vec2_t const preferred = move_formation_slot(&form, units, i);
         uint8_t const flags = M_UnitStaticPathingFlags(units[i]);
         vec2_t target = *point;
         if (!move_find_reserved_slot(point, &preferred, units[i]->collision, flags, form.spacing, n, reserved, i, &target))
             CM_ClosestPathablePointForRadiusFlags(point, units[i]->collision, flags, &target);
         reserved[i] = (moveSlot_t){ target, units[i]->collision };
-        any |= G_IssueGroupMoveOrder(units[i], &target, false, units[i]->s.player, speed, group_id, point);
+        any |= G_IssueGroupPointOrder(units[i], "move", &target, false, units[i]->s.player, speed, group_id, point);
     }
     return any;
 }

@@ -17,6 +17,7 @@
 #define AST_WAIT 12 // frames; four 300 ms acquisition slots, the "few scheduler intervals" a cast may take
 #define AST_ALLY 2 // player; allied with the caster's player 0 in every test
 #define AST_OTHER 3 // player; an enemy of players 0 and 1 alike
+#define AST_START 5000 // ms; the game clock, past the 3 s a debuff caster waits after it was made (issue #737)
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -56,7 +57,7 @@ typedef struct { slkTestData_t *abils, *old; } astWorld_t;
 
 static astWorld_t ast_begin(void) {
     astWorld_t w = { parse_slk_string(ast_abilities) };
-    reset_entities(); setup_test_world(); level.time = 1000;
+    reset_entities(); setup_test_world(); level.time = AST_START;
     FOR_LOOP(i, 4) ((mapInfo_t *)level.mapinfo)->players[i].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
     level.alliances[0][AST_ALLY] = level.alliances[AST_ALLY][0] = 1u << ALLIANCE_PASSIVE;

@@ -3,14 +3,22 @@
 #include "../generated/map_list_box.h"
 #include "../generated/custom_campaign_menu.h"
 #include "common/w3_campaign.h"
+#include "common/stb_slk.h"
+#include <stdlib.h>
+#include <strings.h>
 
-/* The Custom Campaign screen (UI\FrameDef\Glue\CustomCampaignMenu.fdf, #575): the .w3n files of every Campaigns folder
- * in the glue MapListBox that fills the FDF's empty FileListFrame, as retail fills it at runtime; the selected
- * campaign's name, author, difficulty, mission count and description from its war3campaign.w3f; and OK, which opens
- * its missions on the campaign screen (single_player.c). docs/games/warcraft-3/file-docs/w3n.md. */
+/* The Custom Campaign screen (UI\FrameDef\Glue\CustomCampaignMenu.fdf, #575, #659): the .w3n files of every Campaigns
+ * folder in the glue MapListBox that fills the FDF's empty FileListFrame, as retail fills it at runtime, each under its
+ * HM3W header's name; the selected campaign's name, picture, author, difficulty, mission count and description from its
+ * war3campaign.w3f, with the difficulty pop-up for a campaign whose player picks it; and OK, which opens its missions
+ * on the campaign screen (single_player.c) before the scene the w3f names. docs/games/warcraft-3/file-docs/w3n.md. */
 
 #define CUSTOM_CAMPAIGN_ROWS 15 // rows; FileListFrame's 0.3 height / 0.019 per row, less the MapListBox insets
 #define CUSTOM_CAMPAIGN_LIST_BYTES 16384 // bytes; the NUL-separated names FS_GetFileList returns
+#define CUSTOM_CAMPAIGN_NAME_Y 0.0075f // UI units below the pane top: the name row's centre in 1.29.2 at 800x600
+#define CUSTOM_CAMPAIGN_ICON_GAP 0.0025f // UI units; the FDF's AuthIcon offset right of the name
+#define CUSTOM_CAMPAIGN_SEAL "UI\\Widgets\\Glues\\Icon-Map-Authenticated.blp" // the plain scroll 1.29.2 puts by the name
+#define CUSTOM_CAMPAIGN_NO_PICTURE "UI\\Widgets\\Glues\\Minimap-Unknown.blp" // 1.29.2's "?" for a w3f without one
 
 static CustomCampaignMenu_t cc_frames;
 static MapListBox_t cc_list_art;
@@ -44,21 +52,49 @@ w3nInfo_t *UI_ReadCustomCampaign(cstring_t campaign, mapInfo_t *strings) {
     return info;
 }
 
-/* The selected campaign's pane; OK only with a campaign to open. */
+/* The model of the campaign screen 1.29.2 shows for a custom campaign: the one World Editor's [CampaignScreens] row
+ * `background` names in UI\WorldEditData.txt ("expansion,WESTRING_CAMPAIGNSCREEN_*,0,model"; 1 the Human campaign's
+ * scene, 2 the Orc one's, as measured), else, at -1, the w3f's own bgpath; false, logged, when neither names one. */
+bool CustomCampaign_Scene(w3nInfo_t const *info, string_t out, uint32_t size) {
+    stbIniCache_t ini = { 0 };
+    void *buffer = NULL;
+    char key[16];
+    cstring_t row = NULL, model;
+
+    if (info->background >= 0 && mi.FS_ReadFile("UI\\WorldEditData.txt", &buffer) > 0 && buffer) {
+        Stb_IniCacheLoadBuffer(&ini, buffer);
+        snprintf(key, sizeof(key), "%02d", (int)info->background);
+        row = Stb_IniCacheFind(&ini, "CampaignScreens", key);
+    }
+    model = row ? strrchr(row, ',') : NULL;
+    snprintf(out, size, "%s", model ? model + 1 : info->background < 0 ? info->bgpath : "");
+    Stb_IniCacheFree(&ini);
+    if (buffer) mi.FS_FreeFile(buffer);
+    if (!out[0]) fprintf(stderr, "Custom campaign: background %d names no model in UI\\WorldEditData.txt\n", (int)info->background);
+    return out[0] != '\0';
+}
+
+/* The selected campaign's pane, as 1.29.2 shows it: "Variable" for a campaign whose player picks the difficulty, the
+ * only kind with the difficulty pop-up; OK only with a campaign to open. */
 void CustomCampaign_SelectIndex(uint32_t index) {
     mapInfo_t strings;
     w3nInfo_t *info;
     char text[1024];
+    bool variable;
 
     if (index >= cc_files.count) return;
     cc_files.selected = index;
     info = UI_ReadCustomCampaign(cc_files.items[index].path, &strings);
+    variable = info && info->flags & W3N_VARIABLE_DIFFICULTY;
     UI_ResolveMapInfoString(&strings, info ? info->name : cc_files.items[index].name, text, sizeof(text));
     UI_SetText(cc_frames.CampaignNameValue, "%s", text);
     UI_ResolveMapInfoString(&strings, info ? info->author : "", text, sizeof(text));
     UI_SetText(cc_frames.AuthorValue, "%s", text);
     UI_ResolveMapInfoString(&strings, info ? info->difficulty : "", text, sizeof(text));
-    UI_SetText(cc_frames.DifficultyValue, "%s", text);
+    UI_SetText(cc_frames.DifficultyValue, "%s", variable ? UI_GetString("VARIABLE") : text);
+    UI_SetHidden(cc_frames.DifficultyPanel, !variable);
+    /* World Editor writes the picture without the .blp UI_LoadTexture adds ("...\\Minimap-CustomCampaign-Orc") */
+    UI_ShowMapPreview(cc_frames.MinimapImage, info && info->minimap[0] ? info->minimap : CUSTOM_CAMPAIGN_NO_PICTURE);
     UI_SetText(cc_frames.NumMissionsValue, "%u", info ? (unsigned)ARRAY_COUNT(info->buttons) : 0u);
     UI_ResolveMapInfoString(&strings, info ? info->description : "", text, sizeof(text));
     UI_SetText(cc_frames.MapDescValue, "%s", text);
@@ -71,7 +107,12 @@ cstring_t CustomCampaign_Selected(void) {
     return cc_files.selected < cc_files.count ? cc_files.items[cc_files.selected].path : NULL;
 }
 
-/* Every Campaigns folder's .w3n files, sorted by the filesystem; a name comes back with or without its folder. */
+static int CustomCampaign_Compare(void const *a, void const *b) {
+    return strcasecmp(((uiMapListItem_t const *)a)->name, ((uiMapListItem_t const *)b)->name);
+}
+
+/* Every Campaigns folder's .w3n files under their HM3W header's names, sorted by them, as 1.29.2 lists them: a .w3n
+ * without the header is left out there, logged here. A name comes back from the filesystem with or without its folder. */
 static void CustomCampaign_List(void) {
     char names[CUSTOM_CAMPAIGN_LIST_BYTES];
     int count = mi.FS_GetFileList(W3N_CAMPAIGNS_DIR, ".w3n", names, sizeof(names));
@@ -88,9 +129,13 @@ static void CustomCampaign_List(void) {
             fprintf(stderr, "Custom campaign: %s is too long a path; it is not listed\n", name);
             continue;
         }
-        UI_DefaultMapName(item->path, item->name, sizeof(item->name));
-        item->kind = UI_MAP_ITEM_TEXT, cc_files.count++;
+        if (!mi.MapHeaderName(item->path, item->name, sizeof(item->name))) {
+            fprintf(stderr, "Custom campaign: %s has no HM3W header; 1.29.2 does not list it\n", item->path);
+            continue;
+        }
+        item->kind = UI_MAP_ITEM_FILE, cc_files.count++;
     }
+    qsort(cc_files.items, cc_files.count, sizeof(cc_files.items[0]), CustomCampaign_Compare);
     cc_files.generation++;
 }
 
@@ -106,20 +151,20 @@ static bool CustomCampaign_Load(void) {
         UI_SetPoint(cc_file_list, FRAMEPOINT_BOTTOMRIGHT, cc_frames.FileListFrame, FRAMEPOINT_BOTTOMRIGHT, 0, 0);
     }
     if (!cc_file_list) fprintf(stderr, "Custom campaign: MapListBox did not load; the campaign list is empty\n");
-    /* TODO: CustomCampaignMenu.fdf gives the campaign's name no anchor, so retail's own code places it (not measured,
-     * #659): the pane's top-left, where MapInfoPane.fdf starts a map's name. AuthIcon is the seal of a Blizzard-signed
-     * file, which the menu cannot check for a .w3n, so it stays hidden. */
-    UI_SetPoint(cc_frames.CampaignNameValue, FRAMEPOINT_TOPLEFT, cc_frames.CampaignInfoPane, FRAMEPOINT_TOPLEFT, 0, 0);
-    UI_SetHidden(cc_frames.AuthIcon, true);
+    /* CustomCampaignMenu.fdf gives the campaign's name no anchor: 1.29.2 centres the name and the AuthIcon right of it
+     * as one row under the pane's top (measured at 800x600, #659), and draws the plain scroll there, not the FDF's
+     * Battle.net logo, for a campaign it cannot check, as for every .w3n measured. */
+    UI_SetPoint(cc_frames.CampaignNameValue, FRAMEPOINT_CENTER, cc_frames.CampaignInfoPane, FRAMEPOINT_TOP,
+                -(cc_frames.AuthIcon->Width + CUSTOM_CAMPAIGN_ICON_GAP) * 0.5f, -CUSTOM_CAMPAIGN_NAME_Y);
+    cc_frames.AuthIcon->Backdrop.Background = UI_LoadTexture(CUSTOM_CAMPAIGN_SEAL, false);
     return cc_file_list && MapListBox_Bind(&cc_list_art, cc_file_list);
 }
 
-/* TODO: the difficulty pop-up (campaigns with W3N_VARIABLE_DIFFICULTY) is hidden: a custom campaign's maps play on
- * the campaign difficulty only once the game knows the campaign allows a choice (#659). */
+/* The difficulty pop-up is the campaign screen's: its pick is the campaign difficulty the missions play at. */
 static void CustomCampaign_Init(void) {
     CustomCampaign_List();
     UI_BindMapList(cc_file_list, &cc_files, NULL, CUSTOM_CAMPAIGN_ROWS, "menu_custom_campaign_select %u");
-    UI_SetHidden(cc_frames.DifficultyPanel, true);
+    SinglePlayerMenu_BindDifficulty(cc_frames.DifficultySelect);
     UI_SetOnClick(cc_frames.OKButton, "menu_custom_campaign_play");
     UI_SetOnClick(cc_frames.CancelButton, "menu_game");
     UI_SetEnabled(cc_frames.OKButton, false);

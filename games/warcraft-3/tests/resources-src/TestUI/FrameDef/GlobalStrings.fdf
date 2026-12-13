@@ -39,6 +39,7 @@ StringList {
     KEY_MAP_INFO "Fixture Map Info",
     NO_OBSERVERS "Fixture No Observers",
     GAMELIST_OBSERVERS " (fixture observers)",
+    GAMENAME "Fixture Local Game (%s)",
     GAMELIST_REFEREES " (fixture referees)",
     OBSERVER "Fixture Observer",
     REFEREE "Fixture Referee",
@@ -50,6 +51,7 @@ StringList {
     COLON_GAME_TIME "Fixture Game Time:",
     UNKNOWNMAP_DESCRIPTION "Fixture map not found",
     REPLAY_CONFIRM "Fixture Incompatible Replay!",
+    UP_ONE_LEVEL "Fixture (up one level)",
     CHAT_RECIPIENT_ALL "[Fixture All]",
     CHAT_RECIPIENT_ALLIES "[Fixture Allies]",
     CHAT_RECIPIENT_OBSERVERS "[Fixture Observers]",
@@ -62,4 +64,5 @@ StringList {
     CHEATENABLED "Fixture Cheat enabled!",
     CHEATDISABLED "Fixture Cheat disabled!",
     REQUIRESTOOLTIP "|Cffffff00Requires:",
+    VARIABLE "Fixture Variable",
 }

@@ -2462,6 +2462,7 @@ typedef struct {
     bool worker_avoid_active;    /* resource-worker corridor is constraining lateral sidesteps */
     vec2_t egress_target;        /* nearest static-pathable point while leaving a blocked footprint */
     bool egress_valid;           /* mover stands inside blocked static pathing and must step out first */
+    uint32_t yield_until;        /* level.time (ms) a walker stands until while another steps round it (#718) */
 } movement_t;
 
 /* Orders survive stationary pauses and combat detours; consumed by Move, Patrol, guard and interaction abilities. */
@@ -4143,6 +4144,7 @@ bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled);
 void G_ApplyDefaultAutocast(edict_t *ent);
 bool G_TryUnitAutocast(edict_t *ent);
 bool G_TryUnitCombatAutocast(edict_t *ent);
+bool G_TryUnitSwingAutocast(edict_t *ent);
 
 // g_metadata.c
 cstring_t FindConfigValue(cstring_t, cstring_t);
@@ -4688,6 +4690,7 @@ void G_CheatPrintf(edict_t *clent, cstring_t fmt, ...);
 void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_Roster(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
 void CMD_Fog(edict_t *clent, uint32_t argc, cstring_t argv[]); /* g_cmd_status.c */
+void CMD_GameSpeed(edict_t *clent, uint32_t argc, cstring_t argv[]); /* hud/hud_menu_speed.c */
 bool G_RosterLine(char *out, size_t size, uint32_t viewer, edict_t const *ent);
 bool G_ReadRawcode(cstring_t s, uint32_t *out);
 void G_ClientSetCameraPosition(edict_t *, vec2_t const *);
@@ -4821,10 +4824,10 @@ void G_SetFormationOn(int32_t player, bool on); /* player < 0: every player */
 bool G_FormationOn(uint32_t player);
 gameClient_t const *G_SetFormationFlip(gameClient_t const *client);
 bool G_OrderKeepsFormation(gameClient_t const *client);
-/* Preserve a group's pre-reserved member slot through Shift FIFO activation. */
-bool G_IssueGroupMoveOrder(edict_t *, vec2_t const *slot, bool queued,
-                           uint32_t issuer_player, float group_speed,
-                           uint32_t group_move_id, vec2_t const *group_goal);
+/* A group member's move or attack-move to its pre-reserved slot, kept through Shift FIFO activation. */
+bool G_IssueGroupPointOrder(edict_t *, cstring_t order, vec2_t const *slot, bool queued,
+                            uint32_t issuer_player, float group_speed,
+                            uint32_t group_move_id, vec2_t const *group_goal);
 bool G_IssueUnitTargetOrder(edict_t *, cstring_t, edict_t *, bool, uint32_t);
 bool G_QueueUnitOrder(edict_t *, cstring_t, unitOrderTargetType_t, vec2_t const *, edict_t *, uint32_t, float, uint32_t);
 bool G_UnitHasActiveOrder(edict_t const *);

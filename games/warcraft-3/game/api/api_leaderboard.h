@@ -14,18 +14,20 @@ static int leaderboard_compare_items(struct gleaderboarditem_s const *x,
     if (key == 1) return (x->player > y->player) - (x->player < y->player);
     return strcmp(x->label, y->label);
 }
+/* 1.29.2's sort does not keep tied rows in order: it is a selection sort that fills the board from its last row,
+ * swapping into row p the first row of 0..p that belongs last (the first largest ascending, the first smallest
+ * descending). Probes lb.w3m and lb2.w3m: ten boards matched it, e.g. five tied rows A-E come out B C D E A. This
+ * was a stable insertion sort, which kept ties in the order they were added (Cube Defense's 0-0 board upside down). */
 static void leaderboard_sort(leaderboard_t *board, int key, bool ascending) {
     if (!board || !board->inuse) return;
-    for (uint32_t i = 1; i < board->item_count; i++) {
-        struct gleaderboarditem_s item = board->items[i];
-        uint32_t j = i;
-        while (j) {
-            int cmp = leaderboard_compare_items(&board->items[j - 1], &item, key);
-            if (ascending ? cmp <= 0 : cmp >= 0) break;
-            board->items[j] = board->items[j - 1];
-            j--;
+    for (uint32_t p = board->item_count; p-- > 1;) {
+        uint32_t m = 0;
+        for (uint32_t i = 1; i <= p; i++) {
+            int cmp = leaderboard_compare_items(&board->items[i], &board->items[m], key);
+            if (ascending ? cmp > 0 : cmp < 0) m = i;
         }
-        board->items[j] = item;
+        struct gleaderboarditem_s item = board->items[p];
+        board->items[p] = board->items[m], board->items[m] = item;
     }
     G_MarkLeaderboardDirty(board);
 }

@@ -127,12 +127,17 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
+- [Walkers standing aside](move-yield.md): a walker stands 0.6 s while a faster one of its owner steps round it.
 - [Moving to an unreachable point](move-unreachable-goal.md): where 1.29.2 stops a unit that cannot reach its point,
   and the rule Open Work Work follows.
-- [How a group order spreads the group](group-order-spread.md): the grid 1.29.2 stands a `GroupPointOrder` group in.
+- [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
+  gate, and how a chase onto a destructable reaches its outer face.
+- [How a group order spreads the group](group-order-spread.md): the grid 1.29.2 stands a `GroupPointOrder` group and a
+  player's right-clicked selection in.
 - [How flying units push each other apart](flyer-repulse.md): idle flyers drift to 150 or 205 apart (`repulse`).
 - [Formation movement](formation-movement.md): the group's shared speed, the minimap button and Alt-F that turn it off,
   and Alt flipping it for one order.
+- [Formation ranks](formation-ranks.md): melee in front, ranged behind; the rows each `formation` rank stands in.
 - [Groups crossing](group-crossing.md): how two walkers meeting head-on pass each other.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)

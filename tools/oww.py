@@ -13,7 +13,7 @@
   tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
   tools/oww.py misc [MAP ...]                       maptool -misc over maps; sum their gameplay constants and interface
   tools/oww.py editor [--bridge DIR] [--shot] CMD   send live AI bridge commands to the running map editor
-  tools/oww.py retail MAP [--result NAME] [--driver CMD] [--timeout S]  retail 1.29.2 under Wine on its own Xvfb
+  tools/oww.py retail MAP [--result NAME] [--driver CMD] [--clicks NAME] [--timeout S]  retail 1.29.2 under Wine
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
   tools/oww.py parity PROBE [--record]              check a deterministic probe against retail
   tools/oww.py queue [--claim AREA | --release]     coordinate parity and bug work across worktrees
@@ -726,6 +726,8 @@ def main() -> int:
     w.add_argument("--driver", default="",
                    help="shell command run beside the game with DISPLAY and WINEPREFIX set (clicks, screenshots); "
                         "the run ends when it does")
+    w.add_argument("--clicks", default="",
+                   help="PreloadGenEnd file whose CLICK lines the run clicks (tools/oww_clicks.py; use --fullscreen)")
     w.add_argument("--timeout", type=float, default=120.0, help="seconds before the run is stopped")
     w.add_argument("--prefix", default="", help="Wine prefix (default build/retail/wine, one run at a time)")
     w.add_argument("--size", default="1024x768", help="the Xvfb screen")
@@ -770,7 +772,8 @@ def main() -> int:
         if not args.cleanup and not args.map:
             ap.error("retail needs a MAP or --cleanup")
         ok, text = oww_retail.cleanup_text() if args.cleanup else oww_retail.run(
-            args.map, args.result, args.timeout, args.prefix, args.size, args.fullscreen, args.driver, extra, args.out)
+            args.map, args.result, args.timeout, args.prefix, args.size, args.fullscreen, args.driver, extra, args.out,
+            args.clicks)
         print(text)
         return 0 if ok else 1
     if args.cmd == "editor":

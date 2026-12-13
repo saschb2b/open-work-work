@@ -309,6 +309,7 @@ void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options); /* hud_menu_vide
 /* hud_menu_gameplay.c: the Gameplay page, its rows and the popup rows below Difficulty; hud.options_gameplay_rows */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *options);
 void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *options, gameClient_t const *client);
+void UI_ShowGameMenuGameSpeed(EscMenuOptionsPanel_t *options); /* hud_menu_speed.c: the Game Speed slider */
 struct optionsControl_s; /* common/options_controls.h */
 /* hud_menu_gameplay.c: a checkbox's or scroll slider's action naming the cvar it sets on the client. */
 void UI_SetGameMenuOptionsControl(frameDef_t *frame, struct optionsControl_s const *row);

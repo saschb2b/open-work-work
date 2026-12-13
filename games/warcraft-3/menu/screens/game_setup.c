@@ -108,6 +108,7 @@ typedef struct {
     bool ready;
     PATHSTR map_path;
     UINAME map_name;
+    UINAME host;         /* a guest's: the host player's name, the lobby's client-0 row (svc_lobby_setup); "" for none */
     mapInfo_t map_info;
     bool have_map_info;
     frameDef_t *root;
@@ -274,6 +275,15 @@ bool GameSetup_IsLanLobby(void) {
 
 /* A LAN guest's lobby exits (Cancel, Escape) return to the game list; the host's lead where they always did. */
 bool GameSetup_IsLanGuest(void) { return GameSetup_IsLanLobby() && !GameSetup_IsHost(); }
+
+/* 1.29.2 names a LAN game after its host, GlobalStrings' GAMENAME ("Local Game (ahosty)" in its lobby, measured, issue
+ * #730). The host is its own player; a guest reads the host from the lobby's client-0 row, the host's loopback client
+ * (sv_init.c). Without a host to name (a dedicated server) the game keeps the map's name, as before. */
+static void GameSetup_ShowGameName(void) {
+    cstring_t const host = GameSetup_IsHost() ? mi.Cvar_String("name", "Player") : setup.host;
+    if (host[0]) GameSetup_SetTextIfPresent(setup.game_name, UI_GetString("GAMENAME"), host);
+    else GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
+}
 
 static bool GameSetup_CanStart(void) {
     bool const internet = !strcmp(mi.Cvar_String("online_mode", "0"), "1");
@@ -1231,7 +1241,7 @@ void GameSetup_LoadMap(cstring_t map_path) {
         return;
     }
     GameSetup_ReadMap(map_path);
-    GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
+    GameSetup_ShowGameName();
     GameSetup_UpdateMapInfo();
     GameSetup_PopulateSlots();
     GameSetup_PublishLobby();
@@ -1354,7 +1364,7 @@ void GameSetup_MapSelectionChanged(void) {
         return; /* same map (or still no map): keep the edited slots */
     }
     GameSetup_LoadSelectedMap();
-    GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
+    GameSetup_ShowGameName();
     GameSetup_UpdateMapInfo();
     GameSetup_PopulateSlots();
     GameSetup_UpdateStartButton();
@@ -1405,7 +1415,7 @@ static void GameSetup_Init(void) {
     UI_SetOnClick(setup.cancel_button, GameSetup_IsLanGuest() ? "menu_lobby_leave" : setup.skirmish ? "menu_game" : "menu_startserver");
     if (setload.name[0]) GameSetup_ReadMap(setload.lobby.map);
     else GameSetup_LoadSelectedMap();
-    GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
+    GameSetup_ShowGameName();
     GameSetup_UpdateMapInfo();
     GameSetup_PopulateSlots();
     GameSetup_UpdateStartButton();
@@ -1606,11 +1616,13 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
     strlcpy(setup.map_name,
             state->map_name[0] ? state->map_name : GameSetup_BaseName(state->map_path),
             sizeof(setup.map_name));
-    GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
     memset(setup.configs, 0, sizeof(setup.configs));
     setup.local_slot = state->local_slot, setup.teams = state->teams, setup.options = state->options;
+    setup.host[0] = '\0';
     FOR_LOOP(i, state->slot_count) {
         lobbySlot_t const *slot = &state->slots[i];
+
+        if (slot->occupied && !slot->client) GameSetup_CopyString(setup.host, sizeof(setup.host), slot->name);
 
         setup.configs[i].visible = slot->visible;
         setup.configs[i].map_player = slot->map_player;
@@ -1623,6 +1635,7 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
         setup.configs[i].picks = slot->picks;
         GameSetup_CopyString(setup.configs[i].name, sizeof(setup.configs[i].name), slot->name);
     }
+    GameSetup_ShowGameName();
     if (state->starting && state->countdown && state->countdown != setup.countdown)
         GameSetup_CountdownLine(state->countdown);
     setup.starting = state->starting, setup.countdown = state->countdown;

@@ -101,29 +101,44 @@ uint32_t CL_ReplayViewFlags(void) {
     return cl_replay.active && cl_replay.view == REPLAY_VIEW_FULL ? RDF_NOFOG | RDF_NOFOGMASK : 0;
 }
 
-/* A replay's file: a name is one in <home>/replays, with or without its extension; anything with a folder is a path. */
+/* A name in <home>/replays, its folders included ("Autosaved/Custom/Replay_2026_12_13_0901"): relative, folders
+ * separated by '/', never "..". An absolute path, a Windows one and one that climbs out are not. */
+static bool CL_ReplayInFolder(cstring_t name) {
+    return name && *name && name[0] != '/' && !strchr(name, '\\') && !strchr(name, ':') && !strstr(name, "..");
+}
+
+/* A replay's file: a name in <home>/replays (CL_ReplayInFolder), with or without its extension; anything else is a
+ * path. A relative path with a folder was a path before View Replay opened folders; now it names one of them. */
 static bool CL_ReplayPath(cstring_t name, string_t out, uint32_t size) {
     PATHSTR dir;
     size_t const len = strlen(name), ext = strlen(BZ_REPLAY_EXTENSION);
     bool const has_ext = len > ext && !strcasecmp(name + len - ext, BZ_REPLAY_EXTENSION);
-    if (strchr(name, '/') || strchr(name, '\\')) return snprintf(out, size, "%s", name) < (int)size;
+    if (!CL_ReplayInFolder(name)) return snprintf(out, size, "%s", name) < (int)size;
     FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
     return snprintf(out, size, "%s/%s%s", dir, name, has_ext ? "" : BZ_REPLAY_EXTENSION) < (int)size;
 }
 
-/* The menu's list (mi.ListReplays): the replays in <home>/replays, newest first, without their extension. */
-uint32_t CL_ReplayList(string_t out, uint32_t out_size) {
-    return FS_ListUserFiles(BZ_REPLAY_DIR, BZ_REPLAY_EXTENSION, out, out_size);
+/* The menu's list (mi.ListReplays): dir's folders, then its replays newest first, without their extension; dir is
+ * "" for <home>/replays or one of its folders. */
+uint32_t CL_ReplayList(cstring_t dir, string_t out, uint32_t out_size) {
+    PATHSTR rel;
+    out[0] = '\0';
+    if ((*dir && !CL_ReplayInFolder(dir)) ||
+        snprintf(rel, sizeof(rel), "%s%s%s", BZ_REPLAY_DIR, *dir ? "/" : "", dir) >= (int)sizeof(rel)) {
+        fprintf(stderr, "CL_Replay: %s is not a folder of %s\n", dir, BZ_REPLAY_DIR);
+        return 0;
+    }
+    return FS_ListUserFiles(rel, BZ_REPLAY_EXTENSION, out, out_size);
 }
 
-/* The menu's replay pane (mi.ReadReplay): one listed replay's header; a name, never a path. */
+/* The menu's replay pane (mi.ReadReplay): one listed replay's header; a name in the replays folder, never a path. */
 bool CL_ReplayReadHeader(cstring_t name, replayHeader_t *hdr) {
     PATHSTR path;
-    if (!name || !*name || strchr(name, '/') || strchr(name, '\\') || strstr(name, "..")) return false;
+    if (!CL_ReplayInFolder(name)) return false;
     return CL_ReplayPath(name, path, sizeof(path)) && Replay_ReadHeader(path, hdr);
 }
 
-/* `replay [file]`: watch a replay, a name from <home>/replays or a path; LastReplay.owr without one. */
+/* `replay [file]`: watch a replay, a name in <home>/replays (its folders too) or a path; LastReplay.owr without one. */
 bool CL_ReplayStart(cstring_t name) {
     PATHSTR path;
     if (cls.state != ca_disconnected || SV_IsActive()) {
