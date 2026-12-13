@@ -62,9 +62,19 @@ where the Paladins lit the mate. Holy Light waits for its full mana out of a fig
 at 229, 190 or 127 mana, and a second time only once its mana was set full again, on its next idle beat after the
 cooldown; the computer's Paladin (`ai-heal-computer-3.j`) lit its Footman at 40% at full mana and nothing in 16 s at
 half. So it lights once after a fight and keeps the rest of its mana. Its life rule is the fight's (a whole light
-missing). Its Alchemist sprayed 11.7 s after its first idle spray, so Healing Spray needs no full mana. Not settled
-(#946): the idle beat, 3 s from the Paladin's creation (3.008, 6.008, 9.008 s; 3.508 s made at 0.5 s), where the
-Alchemist sprayed at 10.0 s and the Paladin raised at 2.0 s; here the idle turn runs at the acquisition cadence.
+missing). Its Alchemist sprayed 11.7 s after its first idle spray, so Healing Spray needs no full mana.
+The idle Holy Light comes on a 3 s beat (`AI_IDLE_BEAT`, `ai_idle_beat`, #946), counted from the Paladin's creation
+or from the moment a script's `PauseUnit` let it go (`unitState_t.unpaused`, set by `G_PauseUnit`): on the first
+acquisition frame at or after each whole multiple, never at 0. On Lost Temple (`ai-heal-beat-2.j`, `-3.j`) the creep
+Paladin ordered its light 3.008 s after it was made, 3.508 s when made at 0.5 s, 3.008 s too when its mate was
+wounded only at 1.5 s or a script ordered it to `stop` at 1.5 s, at 7.008 s when paused until 4 s, and with its mana
+kept full at 3.008, 9.008, 15.008 and 21.008 s, each after the 5 s cooldown; the computer's Paladin lit at 6.008 s
+and, its mana set full, at 12.008 s. Not done: made far from its town, the computer's Paladin lit nothing at
+3.008 s, because 1.29.2 sends a computer's new unit walking to its town at once
+([a computer's units walk to its town](player-ai-unit-homing.md), #1008); here it stands and lights on the first
+beat. The other idle casts keep the acquisition cadence: the creep Alchemist sprayed at 10.0 and 21.7 s
+in one scene and not at all in 25 s in another, and the Paladin raised six corpses at 2.0 s and two at no time in
+20 s, so neither follows the 3 s beat.
 A healer with an enemy in acquisition range engages it instead and heals from the fight's turn. Only a unit that
 stands idle under `ai_stand` gets the idle turn: a unit under an order or on a script's move, on Hold
 Position, asleep (`AI_SLEEPING`) or walking back to its camp (`CREEP_GUARD_RETURNING`) is never interrupted, and a
@@ -617,6 +627,9 @@ Healing Wave in 12 s to a camp mate at half its life (it did before #904), and a
 `t_ai_creep_idle_mana.c` (`'wc3_ai_creep_idle_mana.*'`): the creep Paladin at nine tenths of its mana lights nobody,
 at full mana lights the mate once in 12 s, and lights it again once its mana is full again; all three failed before
 #946.
+`t_ai_idle_beat.c` (`'wc3_ai_idle_beat.*'`): a creep Paladin lights its mate 3 s after it was made and not before,
+also when the mate was wounded at 1.5 s, lights again on the 9 s beat after the cooldown and not at 8 s, and, paused
+until 4 s, lights at 7 s and not at 6; all four failed before #946. A fifth round-trips `unitState_t.unpaused`.
 `t_ai_computer_idle_heal.c` (`'wc3_ai_computer_idle_heal.*'`): a computer's Shadow Hunter and Furbolg Shaman heal
 nobody in 14 s beside its Footman at 40%, and its Paladin lights the Footman once at full mana and not at half; all
 four failed before #904's last part.

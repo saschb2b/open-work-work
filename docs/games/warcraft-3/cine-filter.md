@@ -13,6 +13,8 @@ textured overlay over the world, under the HUD.
   `UI_VIEW_BLEND_BOTTOM` (`games/warcraft-3/common/ui_constants.h`) of its height.
 - **Renderer.** `R_DrawViewBlend` (`renderer/r_draw.c`) draws one quad over `viewDef.blend.rect` after the world and
   before the 2D UI; an empty rectangle covers the whole UI scene.
+- **Game renderer.** `R_SetupEnvironmentLighting` (`games/warcraft-3/renderer/r_game.c`) lights the view's copy of
+  `blend.color` with the terrain light (`R_W3LitViewBlend`) before the view draws.
 
 ## The rectangle 1.29.2 uses
 
@@ -38,15 +40,45 @@ STEP_SHOTS=build/cine-800 STEP_READY=cine-ready.txt STEP_SECONDS=3 STEP_COUNT=1 
 tools/oww.py shot Maps/cine.w3x --home HOME --size 800x600 --frame 300   # the map in HOME/warcraft-3/Maps
 ```
 
+## The colour under the day/night light
+
+1.29.2 draws the filter's colour lit as flat ground under the terrain DNC light
+([#1005](https://github.com/saschb2b/open-work-work/issues/1005)):
+
+colour × (sun colour × intensity × the sun's height + ambient colour × ambient intensity), clamped to 255,
+
+where the sun's height is the z of the direction toward the light. DNCLordaeronTerrain has intensity 1.3, ambient
+intensity 0.2, and a sun 0.616 high. In MDX, `KLAC` is the light's colour track and `KLBC` its ambient colour track. An
+opaque white filter on `White_mask.blp` (`tools/parity/probes/cinefilter-tint.j`, Lordaeron, 800x600):
+
+| Time of day | 1.29.2 | Open Work Work | Before #1005 |
+| --- | --- | --- | --- |
+| 0:00 | 79, 135, 203 | 81, 135, 205 | 254, 254, 254 |
+| 12:00 | 245, 245, 252 | 246, 247, 252 | 254, 254, 254 |
+| 18:00 | 235, 230, 249 | 236, 231, 251 | 254, 254, 254 |
+| 21:00 | 125, 176, 234 | 125, 177, 235 | 254, 254, 254 |
+
+Ours reads a JPEG shot, so a step or two of noise is expected. The unit light (ambient intensity 0.3) would give (88, 150, 224)
+at midnight, so the terrain light is the one used. A black fade stays black at any hour; a white fade at night turns blue. The
+probe calls `SetDayNightModels` itself: 1.29.2 lights a map whose script sets no models with Lordaeron's, ours with
+none ([#1041](https://github.com/saschb2b/open-work-work/issues/1041)).
+
+```sh
+STEP_SHOTS=build/tint STEP_READY=tint-ready.txt STEP_SECONDS=2 STEP_COUNT=4 \
+  tools/oww.py retail tint.w3x --fullscreen --size 800x600 --result tint-done.txt \
+  --driver "python3 tools/parity/probes/step-shots-driver.py"
+```
+
 ## Not matched or not measured
 
 - The world's own camera viewport is still `{0, 0.22, 1, 0.76}` (`client/cl_view.c`), 0.012 to 0.468 of the canvas
   from the top, against the filter's 0.02 to 0.47. Whether 1.29.2's camera uses the same world frame is unmeasured.
 - Cinematic mode (letterbox) was not measured; the filter keeps the same rectangle there.
-- 1.29.2 tints the filter, apparently by the scene's light: the red mask reads (82, 0, 0) where ours reads (254, 0, 0)
-  ([#1005](https://github.com/saschb2b/open-work-work/issues/1005)).
 
 ## Tests
 
 `tests/test_net_view_blend_area.c` (`tools/oww.py test core 'client_screen.view_blend*'`) checks the rectangle at 4:3
 and on a widened 16:9 scene against the measured rows, and that the filter and the plain fade both publish it.
+`tests/test_renderer_view_blend_light.c` (`tools/oww.py test renderer-model 'renderer_view_blend.*'`) checks the lit
+colour against 1.29.2's 21:00 and noon values, the clamp, a view without a light, and that the environment hook lights
+the view's own copy.

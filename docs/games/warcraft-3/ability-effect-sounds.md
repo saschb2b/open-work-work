@@ -68,10 +68,17 @@ mine nobody works is silent. The sounds were told apart by length, envelope and 
 capture's steady part against 384 for the dome loop and 777 for the Acolyte's swell, whose part of the capture has
 729.
 
+**Aerial Shackles, measured 2026-12-13** (`tools/oww.py retail MAP --audio F.wav`: a Dragonhawk Rider shackling a
+paused Wind Rider, told to Stop 10 s later; music and the unit, movement, combat, fire and ambient volume groups at
+0): during the channel `GetUnitAbilityLevel(caster, 'Bmlc')` is 1 beside the victim's `Bmlt`, and
+`MagicLariatLoop1.wav` (3.23 s, its period plain in the loudness) loops from about 1.5 s after the cast's one-shot
+until about 1 s after Stop. So `aerial_shackles_execute` puts the `BuffID` pair's first buff on the caster for the
+channel's duration with its target art enabled, and the art-less marker sounds the loop; `shackles_unmark` takes it
+off when the channel ends, unless a replacing cast of the same caster still channels. Only `Bmlt` locks movement and
+attacks (`S_HumanCanAttack`, `S_HumanMoveFactor`).
+
 ## Not played yet
 
-- **Aerial Shackles' caster marker** `Bmlc` (`AerialShacklesLoop`): the channel applies only the target's `Bmlt`
-  (`aerial_shackles_execute`), so the caster carries nothing to sound from.
 - **Loops on abilities** that no handler plays: Drain (`ANdr`/`ACdr`, `DrainLoop`), creep Sleep (`Asla`/`ACsp`),
   Renew (`Aren`), Restore (`Arst`), the Fountain of Life auras (`ANrl`/`ANrm`).
 - **A buff's one-shot** (`BNsl`, `SoulPreservation`).
@@ -85,4 +92,6 @@ sounds it from an effect without a model until it expires. `t_item_use_effect_so
 (`wc3_item_use_effect_sound.*`): Gold Coins picked up, and an item with the same ability used from the inventory,
 play its one-shot once at the unit; a powerup whose rows name nothing plays none. `t_cargo_mine_sound.c` (`wc3_cargo_mine_sound.*`): a
 transport sounds each load and unload at itself; an Acolyte sounds its start once and the mine its dome while mined,
-until the Acolyte stops or the mine runs dry and dies.
+until the Acolyte stops or the mine runs dry and dies. `t_shackles_caster_loop.c`
+(`wc3_shackles_caster_loop.*`): the caster carries `Bmlc` and its loop until the channel ends, and a replacing cast
+keeps its marker when the old thinker ends.

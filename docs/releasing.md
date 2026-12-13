@@ -44,6 +44,7 @@ archives are what copies update themselves from, and stay for copies unpacked fr
 | Asset | Contents |
 | --- | --- |
 | `Open-Work-Work-X.Y.Z-x86_64.AppImage` | **Linux and Steam Deck download.** One executable file: the tarball's files plus SDL2, `AppRun`, the menu entry and icon, in a zstd SquashFS behind the pinned [type2 runtime](https://github.com/AppImage/type2-runtime) (no FUSE library needed). Updates itself by replacing the file ([AppImage](updates.md#an-appimage)) |
+| `Open-Work-Work-X.Y.Z-x86_64.AppImage.zsync` | The AppImage's zsync description, which its embedded update information names: AppImageUpdate, AppImageLauncher and Gear Lever update the file from it ([AppImage](updates.md#an-appimage)) |
 | `Open-Work-Work-X.Y.Z-Setup.exe` | **Windows download.** Installs for the current user without an administrator prompt, with Start menu and desktop shortcuts and an uninstaller in Settings > Apps ([installer](windows-build.md#installer)) |
 | `Open-Work-Work-X.Y.Z-macos-arm64.dmg` | **macOS (Apple Silicon) download.** Drag-to-Applications disk image holding the ad-hoc signed `Open Work Work.app` bundle (bundled SDL2, LGPL FFmpeg, map editor preview and optional EOS; [macOS build](macos-build.md)) |
 | `open-work-work-X.Y.Z-linux-x86_64.tar.gz` | `bin/`, `lib/` with [the release's FFmpeg](#ffmpeg), `share/`, and `licenses/` (the end-user license `EULA.txt`, FFmpeg's LGPL and source note); with [internet play](#internet-play) also the EOS runtime, `eos.cfg` and `licenses/EOS/`. ustar format, which the game's updater unpacks |
