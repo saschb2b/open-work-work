@@ -233,6 +233,36 @@ which ends every other session's game in that prefix too.
 
 Do not widen `entityState_t` / `playerState_t` for either widget.
 
+## Text tag layout
+
+1.29.2 draws a text tag in screen space, the same size at every camera distance, standing on its position. Measured
+with `tools/parity/probes/texttag-layout.j` on Lost Temple at 1280x720 (issue #781); pixels are at 720 lines, so 1200 px make one canvas unit:
+
+| What | 1.29.2 | Here |
+|---|---|---|
+| Font | `TextTagSize2Height(s)` = `s * 0.023 / 10` of the viewport's height: lines 17, 25-26 and 33 px apart at sizes 10, 15 and 20 | registered at `height * 0.6 * 1000` font coordinates (`G_TextTagPresentation`); it was `height * 500`, 5/6 as tall |
+| Line pitch | one em | `lineAdvance` = the registered em (`CL_FontEm`) |
+| Left edge | 33-34 px right of the position, at sizes 10 and 20 and camera distances 1650 and 2500 | `UI_TEXTTAG_INDENT` 0.027 |
+| Bottom | the last line's descenders on the position; more lines grow upwards | `FONT_JUSTIFYBOTTOM` on the position |
+| Wrap | words wrap at about 236 px: a 222 px line of words stayed, 238 px wrapped; a word longer than a line breaks mid-word, and no glyph began past 235 px | `UI_TEXTTAG_WRAP` 0.197, `DRAW_WORD_WRAP` |
+
+`CL_FloatingTextLayout` in `client/cl_tent.c` lays out `TE_TEXT_TAG` labels that way; `TE_FLOATING_TEXT`
+([resource-gain-text.md](resource-gain-text.md)) still hangs from its position on one line. Before #781 a text tag
+hung from its position unwrapped, its left edge on it.
+
+Two differences remain, both in the shared text renderer: our FRIZQT glyphs are as wide as 1.29.2's but advance 1-2 px
+more each, so a line runs about 4.5 % longer ("Pick The Hero Of" at size 15: 183 px there, 192 here) and a size 20
+"Of Your Choice!" wraps once more; and 1.29.2 keeps on the line the glyph of a long word that crosses the wrap width,
+where `R_WrapBefore` moves it to the next line (#905, #906). Together they put 11 letters of a size 20 word on a line
+where 1.29.2 puts 13. To measure again, pack the probe into a map and run it with a driver that grabs a frame a second:
+
+```bash
+build/bin/maptool -script "$WC3DATA/Maps/(4)LostTemple.w3m" -data "$WC3DATA/War3.mpq" -data "$WC3DATA/War3x.mpq" \
+    -j tools/parity/probes/texttag-layout.j -save build/texttag-layout.w3x
+python3 tools/oww.py retail build/texttag-layout.w3x --result texttag-layout.txt --timeout 120 --size 1280x720 \
+    --fullscreen --driver "ffmpeg -f x11grab -video_size 1280x720 -framerate 1 -i \$DISPLAY -t 75 build/ttl/f%03d.png"
+```
+
 A multiboard displayed while the map's `main()` runs stays hidden, as in 1.29.2; see
 [Map Initialization](leaderboards.md#map-initialization).
 

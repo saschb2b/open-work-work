@@ -55,7 +55,9 @@ When active data omits a field, the implementation has narrow stock-compatible f
 | Gold | `255,220,0,255` | 2.0 s | 1.0 s | 0.024 UI |
 | Lumber | `0,200,80,255` | 2.0 s | 1.0 s | 0.024 UI |
 
-The font-size conversion mirrors Warsmash's built-in text-tag path: Warsmash renders at `TextHeight * 0.5` UI height, while Open Work Work fonts are registered in authored thousandths, so `0.024 * 500 = 12` pixels for stock data.
+The font-size conversion mirrors Warsmash's built-in text-tag path: Warsmash renders at `TextHeight * 0.5` UI height, while Open Work Work fonts are registered in authored thousandths, so `0.024 * 500 = 12` pixels for stock data. JASS text tags no longer share it: 1.29.2 draws them their whole
+height tall, `height * 600` ([Text tag layout](multiboard-and-texttag.md#text-tag-layout)); the gain text is not
+measured yet.
 
 `*TextVelocity` is `x,y,?`: x and y are the share of the viewport's height the text crosses in a second, so the rise
 looks the same at every resolution; the third value, 100 in every stock key, is not measured and not read. A key that is

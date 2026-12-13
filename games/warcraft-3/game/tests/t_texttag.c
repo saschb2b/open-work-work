@@ -257,7 +257,7 @@ TEST(wc3_api, texttag_updates_and_removal_match_client_wire_contract) {
     T_EQ(texttag_capture.types[16], PF_BYTE);
     T_EQ(texttag_capture.integral[16], 0);
     T_STREQ(texttag_capture.font_name, "Fonts\\FRIZQT__.TTF");
-    T_EQ(texttag_capture.font_size, 12);
+    T_EQ(texttag_capture.font_size, 14); /* 0.024 of a 600-coordinate canvas (#781) */
     T_EQ(texttag_capture.multicast_count, 1);
     T_EQ(texttag_capture.multicast_to, MULTICAST_ALL);
     T_FEQ(texttag_capture.multicast_origin.z, 43.0f, 0.001f);
