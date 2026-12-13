@@ -678,12 +678,12 @@ The message box has two prompts, one per line editor: `UI_STAT_CLIENT_MESSAGE_TE
 the editor (0 for Enter's `messagemode`, 1 for Shift+Enter's `messagemode2`, which sends `say_all`). The game sends a
 chat line only to its recipients' clients. Retail's targets and the flow are in [chat targets](../games/warcraft-3/chat.md).
 
-## Tooltip detail (protocol 53)
+## Tooltip detail (protocol 54)
 
 A frame's tooltip text may hold `UI_TOOLTIP_DETAIL_BEGIN` and `UI_TOOLTIP_DETAIL_END` (bytes 0x0e and 0x0f) around the
 part the client hides while the player's `cl_enhanced_tooltips` is 0 ([Enhanced
 Tooltips](../gameplay-and-sound-options.md#enhanced-tooltips)). The game writes both forms in one text, so each
-player's client chooses for itself and the server needs no setting of the player's. A v52 client draws the bytes as
+player's client chooses for itself and the server needs no setting of the player's. A v53 client draws the bytes as
 boxes and shows the detail.
 
 ## Window refresh (protocol 49)
@@ -693,6 +693,14 @@ drops the packet when none is open, so the server can update a dialog another pl
 reopening one its player closed. A multiplayer pause uses it to turn every open game menu's Pause Game into Resume
 Game ([multiplayer pause](../games/warcraft-3/pause-and-modal-ui.md#multiplayer-pause)). A v48 client would open the
 window instead.
+
+## Minimap ping kinds (protocol 53)
+
+`svc_minimap_ping`'s flags byte may hold `MINIMAP_PING_ALERT` (an attack alert), and a signal ping now carries
+`MINIMAP_PING_EXTRA_EFFECTS` as `PingMinimapEx(..., true)`'s does. The client hands both to `re.DrawMinimapPing`, whose
+game renderer picks the ping model's sequences
+([the ping's model](../games/warcraft-3/alerts-and-minimap-pings.md#the-pings-model)). A v52 client opens both as
+plain pings.
 
 ## Save transfer (protocol 52)
 
