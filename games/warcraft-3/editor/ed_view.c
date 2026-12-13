@@ -15,6 +15,7 @@
 #include "ed_clip.h"
 #include "ed_eyedrop.h"
 #include "ed_pan.h"
+#include "ed_camps.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -252,6 +253,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawMarkers(out, LAYER_DOODADS, &budget);
         Ed_DrawMarkers(out, LAYER_UNITS, &budget);
         Ed_DrawMarkers(out, LAYER_CAMERAS, &budget);
+        Ed_DrawCamps(out);
         Ed_DrawObjects(out);
         Ed_DrawSelection(out);
         Ed_DrawPasting(out);

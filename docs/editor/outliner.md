@@ -14,7 +14,8 @@ rows on screen (`Edp_ListClipCompute`), or for every record while the search fie
 thousands of doodads costs a few hundred `snprintf` per frame.
 
 The line over the list reads `N items`, or `M of N` while a search filters (`M` matched of the `N` records the shown
-layers hold). `Ed_OutlinerCount()` and `Ed_OutlinerRow(i, &pick)` give the rows to code and tests.
+layers hold); `N` counts records only, so a [creep camp](creep-camps.md)'s row is not in it, while `M` counts every
+row the search shows, a camp's row matched by its label too. `Ed_OutlinerCount()` and `Ed_OutlinerRow(i, &pick)` give the rows to code and tests.
 
 ## What a row says
 
@@ -24,6 +25,7 @@ layers hold). `Ed_OutlinerCount()` and `Ed_OutlinerRow(i, &pick)` give the rows 
 | Doodad, destructable | `D`, green | The Doodad palette's name and the id |
 | Region | `R`, amber | The region's name |
 | Camera | `C`, violet | The camera's name |
+| [Creep camp](creep-camps.md) | The number of its creeps, on the minimap's difficulty colour | `Level 7 · Items Dropped: Level 2`; its creeps follow it indented, and a click selects them all |
 
 The search matches the text with the Command Palette's fuzzy scorer (`Edp_FuzzyScore`), so a name or an id finds a
 row. `Ed_OutFormat` writes badge and text for both; the Command Palette's search reads the same function, so its

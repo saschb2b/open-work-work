@@ -1,2 +1,8 @@
 [Light]
 Direction=0.4,0.2,-0.5
+[Minimap]
+MinimapMiddleCampThreshold=4
+MinimapToughCampThreshold=8
+MinimapWeakCampColor=255,10,190,20
+MinimapMiddleCampColor=255,240,130,10
+MinimapToughCampColor=255,210,20,30
