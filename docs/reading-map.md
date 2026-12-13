@@ -311,5 +311,6 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Word wrap: 1.29.2 breaks only at spaces and breaks an over-long word at its overflowing character, which wraps Chinese and Japanese; the retail probe | [docs/text-line-breaking.md](text-line-breaking.md) |
 | Glyph spacing: 1.29.2 steps a glyph by its ink box, a space by its advance, and kerns pairs; the retail probe | [docs/text-glyph-spacing.md](text-glyph-spacing.md) |
 | `<` and `>` in text: 1.29.2 draws them all, the renderer's one `<Icon,N>` tag, where tooltips' `<ABCD,Field>` references are resolved | [docs/text-angle-brackets.md](text-angle-brackets.md) |
+| `\|c` and `\|r` colour codes in text: what counts as a code, a short `\|c` drawn as text | [docs/text-colour-codes.md](text-colour-codes.md) |
 | `CS_SKY`, WC3 `SetSkyModel`, camera-relative sky models, sequence-0 animation, cross-game producer gaps | [docs/architecture/skybox-and-cs-sky.md](architecture/skybox-and-cs-sky.md) |
 | The launcher every start shows (install, edition, Play, Update, What's New, Settings, Editor) and its install chooser: finding the player's Warcraft III files, folder picker, test hooks | [first-run-setup.md](first-run-setup.md) |
