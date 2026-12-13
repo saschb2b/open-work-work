@@ -42,6 +42,15 @@ TEST(menu_lobby_computer, fixed_user_slot_keeps_its_name_popup) {
     T_STREQ(UI_PopupTitleTextFrame(handicap)->Text, "Fixture 100%");
     Cmd_ExecuteString("menu_game_setup_slot_type 1 0");
     T_NOT_NULL(strstr(captured_command, "lobby_slot 1 1 1 0 "));
+    /* A race-selectable seat still offers the race to a computer, but only once occupied. */
+    row = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "RaceMenu");
+    Cmd_ExecuteString("menu_game_setup_slot_type 0 1");
+    T_ASSERT(row->disabled && UI_FindChildFrame(row, row->Popup.ArrowFrame)->hidden);
+    captured_command[0] = '\0';
+    Cmd_ExecuteString("menu_game_setup_slot_race 0 1");
+    T_STREQ(captured_command, "");
+    Cmd_ExecuteString("menu_game_setup_slot_type 0 2");
+    T_ASSERT(!row->disabled && !UI_FindChildFrame(row, row->Popup.ArrowFrame)->hidden);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
