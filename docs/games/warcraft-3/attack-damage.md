@@ -223,14 +223,27 @@ nobody takes damage or an on-hit effect.
 | A single-target weapon that misses deals nothing | Established retail behavior |
 | An area weapon that misses through Evasion, Drunken Brawler, Drunken Haze or Curse lands at the factor | Blizzard's [combat guide](https://classic.battle.net/war3/basics/combat.shtml), "Misses": splash units that get a "Miss!" from them "deal 1/2 damage to targets". This guide is the only evidence; the game's strings do not say it |
 | The factor applies to the rings as to the aimed unit | The same guide: the 1/2 is "to targets", plural |
+| Attack Ground never rolls, up a cliff as on level ground | Measured in 1.29.2, below |
+
+Measured in 1.29.2 (2026-12-13), with the method of [pathing footprint](pathing-footprint.md#measured-in-1292): a
+scripted copy of `(4)LostTemple.w3x` found cliff edges with `GetTerrainCliffLevel` and placed eight Mortar Teams of
+player 0 on cliff level 2, 450 to 820 from a paused Knight of player 1 on level 3; fog off. Every hit was logged from
+`EVENT_UNIT_DAMAGED` (`GetEventDamage`) and the Knight healed every 0.1 s.
+
+| Group | Hits | Halved hits | Mean damage |
+|---|---:|---:|---:|
+| `attackground` on the Knight's point, uphill | 240 | 0 | 44.70 |
+| `attack` on the Knight, uphill | 240 | 62 (25.8%) | 39.09 |
+| `attackground` on level ground (both on level 3) | 240 | 0 | 44.41 |
+
+A full hit dealt 40 to 49 and a halved one 20 to 24, so the target attack's misses are the 0.25 chance at the 0.5
+factor, and a shot at a point never misses. `resolve_splash_point_hit` rolls only against an aimed unit, which
+matches.
 
 Open Work Work's own choices, not retail evidence:
 
 - The roll is made against the aimed unit wherever it now stands, also when an artillery shell lands at a point it
   has left and its rings reach only others. A dead aimed unit makes no roll, and the shell lands whole.
-- Attack Ground never rolls. `ChanceToMiss`'s comment ("missile chance to miss if target is moving or on high ground")
-  and its World Editor label ("Combat - Chance to Miss (moving or high ground)") speak of a target only, and nothing
-  establishes a roll at a point without a unit.
 
 `wc3_area_miss.*` (`games/warcraft-3/game/tests/t_area_miss.c`) covers it through the real splash resolver with a
 ring factor of its own: an artillery shell evaded and one fired uphill deal half to the aimed unit and half the ring's

@@ -211,7 +211,8 @@ TEST(wc3_area_miss, a_zero_factor_makes_the_missed_area_hit_deal_nothing) {
     am_end(&fix);
 }
 
-/* Attack Ground up the cliff has no aimed unit, so nothing rolls: every unit at the point takes the whole blast. */
+/* Attack Ground up the cliff has no aimed unit, so nothing rolls: every unit at the point takes the whole blast, as
+ * 1.29.2's 240 measured shells did (attack-damage.md, Missed area attacks). */
 TEST(wc3_area_miss, attack_ground_never_rolls) {
     amFix_t fix;
     edict_t *mortar, *centre, *ring;

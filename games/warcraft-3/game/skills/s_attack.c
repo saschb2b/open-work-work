@@ -1241,7 +1241,8 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
      * Drunken Haze, Curse, high ground) still lands, and the aimed unit, everyone in the rings and a line's band
      * behind it all take the same share. Before, only the aimed unit's own hit rolled, so Evasion cancelled it, the
      * high ground halved it, and the rings took everything either way.
-     * TODO: Attack Ground (no aimed unit) never rolls; ChanceToMiss's comment and label speak of a target only. */
+     * Attack Ground (no aimed unit) never rolls: 1.29.2's Mortar Teams shelling a point up a cliff landed 240 of 240
+     * whole (attack-damage.md, Missed area attacks). */
     if (primary && primary != attacker && attack_hit_valid(attacker, primary))
         share = attack_hit_share(attacker, primary, true);
     if (share <= 0.0f) return;
