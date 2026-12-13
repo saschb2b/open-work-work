@@ -11,7 +11,19 @@ See also [minimap markers](minimap-markers.md), [fog and cinematics](fog-and-cin
 
 ## Scripted camera bounds
 
-The playable rectangle is the default. When `SetCameraBounds` changes the camera limits, 1.29.2 keeps
+Maps without a script use the playable rectangle. On scripted maps, the generated `main` normally sets
+the editor bounds before `InitBlizzard`. Until that call all four camera bounds are zero, while
+`GetCameraMargin` still reports the map's insets. On a flat TFT map with no call, the initial playable area
+and minimap cover just (-512,-256) to (512,256). Calling `SetCameraBounds` later changes the minimap but
+leaves the rectangle already saved in `bj_mapInitialPlayableArea` alone.
+
+For #1187, pack `tools/parity/probes/stationary-contacts.j` as described in its header. At 800×600 the
+seven stationary Shades span 105 pixels horizontally. Unit dots use the lower 128-unit tile edge on each
+axis, including negative positions. Moving every Shade by (+48,+48) leaves all seven dots where they were.
+At (+96,+96), only the four starting halfway up a tile move up a row. The same holds after setting the
+camera bounds to (−512,−256)..(512,256), when the horizontal span drops to 53 pixels.
+
+When `SetCameraBounds` changes the camera limits, 1.29.2 keeps
 each original `GetCameraMargin` inset and moves that edge of the minimap projection by the same amount.
 The map picture stays fixed. Contacts, the camera outline, pings and inverse clicks use `R_MinimapWorld`.
 The fog UVs express that same rectangle relative to the whole terrain, with the north edge first.
