@@ -39,6 +39,9 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #define HUD_FONT_SIZE 10
 #define HUD_SMALL_FONT_SIZE 8
 #define HUD_TITLE_FONT_SIZE 12
+#define HUD_TEXTAREA_FONT 13 // thousandths of the UI height; a TEXTAREA without FrameFont (EscMenuTextAreaTemplate):
+                             // 1.29.2's Tips set about 5.9 px a character at 800x600 (probe ht2), which 0.013 matches
+                             // and 0.011 (5.1 px) did not; its lines then break where retail's do (#929)
 
 /* Persistent top-edge HUD controls share these authored screen offsets. */
 #define HUD_HERO_SHORTCUT_EDGE_X 0.0060f
@@ -111,6 +114,9 @@ typedef struct {
      * selected unit's owner, MAX_PLAYERS for none), so selecting another player's unit re-authors the bar. A load
      * re-authors every bar anyway, so gameClient_t and the save stay as they are. */
     uint8_t res_view[MAX_CLIENTS];
+    /* Runtime-only, by client slot: the Game Menu tip (from 0) that client's Tips page shows, kept while the menu is
+     * closed as 1.29.2 keeps it (UI_ShowGameMenuTips). */
+    uint16_t menu_tip[MAX_CLIENTS];
     EscMenuSaveGamePanel_t save_menu;
     MapListBox_t save_list_art;
     FRAMEDEF save_list;
