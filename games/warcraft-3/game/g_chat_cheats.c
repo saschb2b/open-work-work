@@ -8,7 +8,6 @@
 #include "g_local.h"
 
 #define CHEAT_AMOUNT 500 // gold or lumber; what greedisgood, keysersoze and leafittome give without a number (measured)
-#define CHEAT_WORK_RATE 16.0f // times; 1.29.2's warpten: footman 20 s in 1.26 s, farm 35 s in 2.2 s, Keep 140 s in 8.75
 #define CHEAT_NO_EFFECT MAKEFOURCC('_', 0, 0, 0) // code; UpgradeData's "_" effect1, an upgrade sharpandshiny skips
 #define CHEAT_DIGITS 9 // digits; the most of a number read, below INT32_MAX; 1.29.2 gave 1000000, more not measured
 
@@ -133,16 +132,52 @@ static bool cheat_upgrades(edict_t *ent, uint32_t number, bool typed) {
     return true;
 }
 
+/* allyourbasearebelongtous and somebodysetupusthebomb fire the player's EVENT_PLAYER_VICTORY and EVENT_PLAYER_DEFEAT
+ * and nothing else (1.29.2: no dialog, the player not removed, the game going on), so a map's own triggers decide:
+ * melee's MeleeTriggerActionPlayerDefeated, a campaign's victory trigger. itvexesme and strengthandhonor are toggles
+ * the natives IsNoVictoryCheat and IsNoDefeatCheat report (api_misc.h): with them on, Blizzard.j's
+ * CustomVictoryBJ and CustomDefeatBJ showed no dialog, while the two codes' events still fired. */
+static bool cheat_victory(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    G_PublishEvent(ent, EVENT_PLAYER_VICTORY);
+    return true;
+}
+static bool cheat_defeat(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    G_PublishEvent(ent, EVENT_PLAYER_DEFEAT);
+    return true;
+}
+static bool cheat_no_victory(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_NO_VICTORY);
+}
+static bool cheat_no_defeat(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_NO_DEFEAT);
+}
+
+/* iocainepowder: corpses that begin to decay while it is on decay 16 times faster (m_unit.c); 1.29.2's footman went
+ * 5.6 s after its 3 s death animation in place of 90 s, a farm 1.9 s in place of 30 s. */
+static bool cheat_decay(edict_t *ent, uint32_t number, bool typed) {
+    (void)number; (void)typed;
+    return cheat_toggle(ent, CHAT_CHEAT_DECAY);
+}
+
 static chatCheat_t const chat_cheats[] = {
+    { "allyourbasearebelongtous", cheat_victory },
     { "daylightsavings", cheat_daylight },
     { "greedisgood", cheat_greed },
+    { "iocainepowder", cheat_decay },
     { "iseedeadpeople", cheat_seeall },
+    { "itvexesme", cheat_no_victory },
     { "keysersoze", cheat_gold },
     { "leafittome", cheat_lumber },
     { "lightsout", cheat_dusk },
     { "pointbreak", cheat_food },
     { "riseandshine", cheat_dawn },
     { "sharpandshiny", cheat_upgrades },
+    { "somebodysetupusthebomb", cheat_defeat },
+    { "strengthandhonor", cheat_no_defeat },
     { "synergy", cheat_tech },
     { "thedudeabides", cheat_cooldowns },
     { "thereisnospoon", cheat_mana },
@@ -189,4 +224,10 @@ bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag) {
     return client && (client->chat_cheats & flag);
 }
 
-float G_PlayerWorkRate(uint32_t player) { return G_PlayerChatCheat(player, CHAT_CHEAT_FAST) ? CHEAT_WORK_RATE : 1.0f; }
+/* Only a single-player game's one human can type a code, so any player's is the game's. */
+bool G_ChatCheatOn(chatCheatFlag_t flag) {
+    FOR_LOOP(i, MAX_PLAYERS) if (G_PlayerChatCheat(i, flag)) return true;
+    return false;
+}
+
+float G_PlayerWorkRate(uint32_t player) { return G_PlayerChatCheat(player, CHAT_CHEAT_FAST) ? CHAT_CHEAT_RATE : 1.0f; }

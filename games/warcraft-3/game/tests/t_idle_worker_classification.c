@@ -1,10 +1,12 @@
 #ifdef BZ_TESTS
 /*
- * t_idle_worker_classification.c — a unit classified Worker is an idle worker without a build list or Harvest.
+ * t_idle_worker_classification.c — the idle-worker button lists the units classified Worker, nothing else.
  *
  * Hero Line Wars 9.3 gives each player a Wisp (ewsp) whose map data clears its abilities, build list and upgrades but
  * keeps the Wisp's Worker ("peon") classification. 1.29.2 shows the idle-worker button with a count of 1 for it while
- * it stands; ours showed none, because a worker had to have a build list or Harvest (Ahar).
+ * it stands; ours showed none, because a worker had to have a build list or Harvest (Ahar). The other way round,
+ * Wintermaul DV 4's builder (a build list, classification cleared) gets no button in 1.29.2, and neither do a probe
+ * map's Peasant with its classification cleared or a Ghoul (Harvest only); a Footman the probe classified Worker does.
  */
 #include "test.h"
 #include "../g_local.h"
@@ -32,13 +34,14 @@ TEST(wc3_idle_worker_classification, a_standing_worker_without_builds_or_harvest
     T_NOT_NULL(wisp->data.UnitAbilities);
     if (!wisp->data.UnitProfile || !wisp->data.UnitBalance || !wisp->data.UnitAbilities) return;
     profile = *wisp->data.UnitProfile, balance = *wisp->data.UnitBalance, abilities = *wisp->data.UnitAbilities;
-    profile.builds = "", abilities.abilList = "", balance.type = "";
+    profile.builds = "hhou", abilities.abilList = "Ahar", balance.type = "";
     wisp->data.UnitProfile = &profile, wisp->data.UnitBalance = &balance, wisp->data.UnitAbilities = &abilities;
     wisp->stand = unit_stand;
     unit_stand(wisp);
-    /* Neither a builder nor a harvester nor a Worker: no button, as before. */
+    /* A builder and harvester that is not classified Worker (Wintermaul's builder, the probe's Peasant): no button. */
     T_ASSERT(!G_UnitShowsIdleWorkerShortcut(client, wisp));
-    balance.type = "peon";
+    /* Classified Worker with neither (Hero Line Wars' Wisp): the button. */
+    profile.builds = "", abilities.abilList = "", balance.type = "peon";
     T_ASSERT(G_UnitShowsIdleWorkerShortcut(client, wisp));
 }
 #endif

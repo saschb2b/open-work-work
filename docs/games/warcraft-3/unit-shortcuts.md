@@ -40,16 +40,27 @@ Hero slots use the same stable Warcraft selection ordering as the multiselect st
 
 The button art uses `UnitProfile.art`, the same unit icon source used by train/revive presentation. This keeps the shortcut race/unit-specific without introducing a hard-coded asset path.
 
+**An icon named `.tga` draws the `.blp` of the same name**, in 1.29.2 as here (the renderer's `.tga` retry,
+`UI_TextureAssetExists`). Measured 2026-12-13 ([#651](https://github.com/saschb2b/open-work-work/issues/651)) with
+four Paladin copies whose Art - Icon was the stock `BTNDruidOfTheClaw` and an imported `.blp`, each named once
+`.tga` and once `.blp`: retail drew all four icons, none of them the missing-texture one, on the Hero buttons and on
+an Altar's train buttons, and so does Open Work Work. Tree Tag 6.94's `EC29` ("Protector of Nature", Art - Icon
+`ReplaceableTextures\CommandButtons\BTNDruidOfTheClaw.tga`) spawned here shows the Druid of the Claw icon. The same
+probe found the Hero buttons stacked in the opposite order to retail's
+([#797](https://github.com/saschb2b/open-work-work/issues/797)).
+
 ## Idle Worker Definition
 
 `G_UnitIsIdleWorker()` deliberately uses gameplay state instead of animation alone. A unit is an idle worker only when it:
 
 - is alive, visible, in use, and a monster unit;
 - is not a building or training-queue entity;
-- has worker capability from authored unit data: a non-empty construction list, `Ahar` for harvest-only/custom workers,
-  or the Worker classification (`peon` in UnitBalance's `type`, `UNIT_TYPE_PEON`). Hero Line Wars 9.3's Wisp has only
-  the last (its map clears its abilities and build list) and 1.29.2 lists it on the button, count 1, while it stands.
-  Whether a builder or harvester without the classification counts in 1.29.2 is not measured.
+- is classified Worker (`peon` in UnitBalance's `type`, `UNIT_TYPE_PEON`; `G_UnitIsWorker`), whatever it can build
+  or harvest. 1.29.2 lists Hero Line Wars 9.3's Wisp (classification kept, abilities and build list cleared by the
+  map) and a Footman a probe map classified Worker, and leaves out Wintermaul DV 4's builder (build list,
+  classification cleared), the probe's Peasant with its classification cleared and a stock Ghoul (Harvest only). A
+  build list or `Ahar` made a worker before. Probe: BootyBay with a `war3map.w3u` setting hpea `utyp ""` and hfoo
+  `utyp "peon"`, and a script that creates the Peasant, the Ghoul and the Footman for Player 1 in turn.
   Test: `wc3_idle_worker_classification.*`;
 - is not inside a Gold Mine;
 - is not holding position;
