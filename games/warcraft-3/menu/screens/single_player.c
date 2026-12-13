@@ -71,7 +71,8 @@ typedef struct {
     UINAME header;
     UINAME name;
     UINAME background;
-    UINAME ambient; /* AmbientSound: the AmbienceSounds.slk loop its screen plays (#857) */
+    PATHSTR ambient; /* AmbientSound row or a custom campaign's imported sound path */
+    bool imported_sound;
     bool default_open, fog_set;
     float fog_style, fog_start, fog_end, fog_density;
     color32_t fog_color;
@@ -712,7 +713,9 @@ static void SinglePlayer_SetView(singlePlayerView_t view) {
     SinglePlayer_SetHidden(single_player.MissionSelectFrame, view != SINGLE_PLAYER_VIEW_MISSION_SELECT);
     SinglePlayer_HideAuthoredRows();
     SinglePlayer_SetHidden(single_player.SlidingDoors, true);
-    UI_PlayAmbient(show_campaign && campaign_backdrop ? campaign_backdrop->ambient : NULL);
+    if (show_campaign && campaign_backdrop && campaign_backdrop->imported_sound && campaign_backdrop->ambient[0])
+        mi.PlayAmbient(campaign_backdrop->ambient, 1.0f);
+    else UI_PlayAmbient(show_campaign && campaign_backdrop ? campaign_backdrop->ambient : NULL);
 }
 
 static void SinglePlayer_SetCampaignBackdrop(singlePlayerCampaign_t const *campaign) {
@@ -1844,6 +1847,8 @@ void SinglePlayerMenu_ShowCustomCampaign(void) {
         snprintf(custom_campaign.background, sizeof(custom_campaign.background), "%s", scene->background);
         fprintf(stderr, "Custom campaign: %s names no scene; showing %s\n", custom_campaign_path, scene->background);
     }
+    custom_campaign.imported_sound = info->ambient == -1;
+    CustomCampaign_Ambient(info, custom_campaign_path, custom_campaign.ambient);
     /* The scene takes the w3f's fog whatever its style, from its start to its end distance, its bytes blue, green, red,
      * alpha; style 3 draws linear as 0 does (1.29.2, measured #857). Before, the scene had no fog at all. Fix (#991):
      * styles 1 and 2 draw their exponential curves in the density; they were left out. */

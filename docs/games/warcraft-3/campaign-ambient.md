@@ -29,17 +29,31 @@ All in `Sound\Ambient\`, flagged `LOOPING`; `Volume` is on the SLK's 0..127 scal
 | The loop | `CL_MenuAmbient`, `CL_MenuAmbientFrame` (`client/cl_sound.c`) | `menu.h` `PlayAmbient`: the client feeds the mixer's loop table (`S_UpdateLoopingSound`, key `CL_MENU_AMBIENT_ENTITY`) every frame, unpositioned on the ambient bus (`s_ambientvolume`) |
 | Stops | the same | Leaving the campaign views or the screen (`SinglePlayerMenu_Shutdown`), a load or a world (`CL_MenuActive`), the menu suspended for a game (`CL_SuspendMenu`), and a movie (`CL_MovieActive`), as the music is suspended |
 
-## Not measured
+## Custom campaigns in 1.29.2
 
-- `tools/oww.py retail` records no sound, so retail's loop itself is not compared; the data above is the spec.
-- Whether retail keeps the loop under a campaign cinematic; Open Work Work silences it with the music.
-- A custom campaign's loop (`war3campaign.w3f`'s `ambient`): World Editor's `[AmbientSounds]` rows of
-  `UI\WorldEditData.txt` name the presets (`00` Tutorial to `07` Expansion Undead), but whether the w3f's `1` is row
-  `00` or `01` is open, as is `-1`'s imported sound and the w3f's fog ([w3n](file-docs/w3n.md)). A custom campaign
-  plays none yet.
+The [w3f](file-docs/w3n.md) selects the sound independently of the scene. To measure it (#857), open generated
+campaigns with the same Human backdrop and different ambient fields. Record the mission screens with
+`tools/oww.py retail --audio` and cross-correlate the recording with the local sound files.
+
+| Ambient | Match in the capture |
+|---|---|
+| 0 | Tutorial wind, `BattleNetWindStereoLoop1.wav` |
+| 1 | `HumanGlueScreenLoop1.wav` |
+| 2 | `OrcGlueScreenLoop1.wav` |
+| 7 | Expansion Undead, `ScourgeGlueScreen.wav` |
+| -1 | An imported half-second 1234 Hz tone followed by half a second of silence, repeating every second |
+
+`CustomCampaign_Ambient` uses that zero-based number as the two-digit key under `[AmbientSounds]` in
+`UI\WorldEditData.txt`. The last column names the SLK row. At -1 the sound path is relative to the campaign
+archive, so the client gets a path like `Campaigns\Example.w3n\Music\Wind.wav`. An empty path stops the loop.
+The tone probe established repetition only. Imported files use unit gain on the ambient bus.
+
+Whether retail keeps the loop under a campaign cinematic remains unmeasured. Open Work Work silences it with the music.
 
 ## Tests
 
+- `games/warcraft-3/tests/test_menu_custom_campaign_ambient.c` exercises the preset number, the path inside a
+  campaign and the missing-row stop through the mission screen.
 - `games/warcraft-3/tests/test_menu_campaign_ambient.c` (`tools/oww.py test menu 'menu_campaign_ambient*'`): each
   campaign's row on the selector and its mission list, a missing row and none stop it, leaving the screen stops it.
   Fixture `UI\SoundInfo\AmbienceSounds.slk` and the `AmbientSound` keys of `TestUI\CampaignStrings.txt`.
