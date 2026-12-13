@@ -21,6 +21,9 @@
 #include <stdbool.h>
 #include <zlib.h>
 #include "vendor/blast/blast.h"
+#ifdef __EMSCRIPTEN__
+#include "port/web/src/web_archive.h"
+#endif
 
 #ifndef true
 #define true 1
@@ -344,6 +347,9 @@ struct mpq_cache_entry;
 typedef struct {
     sysMutex_t lock;
     FILE *fp;
+#ifdef __EMSCRIPTEN__
+    webArchive_t window;
+#endif
     uint8_t const *memory;
     uint32_t memory_size;
     uint32_t memory_pos;
@@ -1138,7 +1144,13 @@ static bool MpqSeek(mpqArchive_t *mpq, uint32_t offset)
         mpq->memory_pos = pos;
         return true;
     }
+#ifdef __EMSCRIPTEN__
+    /* Seek only on a cache miss. An actual fseek discards the buffered sectors. */
+    mpq->window.pos = pos;
+    return mpq->fp != NULL;
+#else
     return mpq->fp && fseek(mpq->fp, pos, SEEK_SET) == 0;
+#endif
 }
 
 static size_t MpqRead(mpqArchive_t *mpq, void *buffer, size_t size)
@@ -1160,7 +1172,11 @@ static size_t MpqRead(mpqArchive_t *mpq, void *buffer, size_t size)
         mpq->memory_pos += (uint32_t)size;
         return size;
     }
+#ifdef __EMSCRIPTEN__
+    return mpq->fp ? Web_ReadArchive(&mpq->window, mpq->fp, buffer, size) : 0;
+#else
     return mpq->fp ? fread(buffer, 1, size, mpq->fp) : 0;
+#endif
 }
 
 static void MpqFreeReadArchive(mpqArchive_t *mpq)

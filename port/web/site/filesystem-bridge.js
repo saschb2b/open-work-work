@@ -24,8 +24,7 @@
       for (const segment of MANIFEST_PATH)
         dir = await dir.getDirectoryHandle(segment);
     } catch (error) {
-      if (error && error.name === 'NotFoundError')
-        throw new Error('No Warcraft III files are installed in this browser. Import the official game MPQs first.');
+      if (error && error.name === 'NotFoundError') return null;
       throw error;
     }
     const text = await (await (await dir.getFileHandle('installation.json')).getFile()).text();
@@ -96,6 +95,10 @@
       throw new Error('Web Locks API is required to protect installed game data');
     await navigator.locks.request(COMMIT_LOCK, {mode:'shared'}, async () => {
       const installation = await validate();
+      if (!installation) {
+        status('');
+        return;
+      }
       const selector = document.getElementById('game-edition');
       const requested = sessionStorage.getItem(MODE_KEY);
       const mode = requested === 'tft' && installation.hasExpansion &&
@@ -114,6 +117,8 @@
                 : 'Validated browser installation; starting engine…');
               const started = await window.owwStartEngine([
                 '+oww-data=' + installation.path,
+                // Only the page button should request fullscreen. SDL would consume the first canvas click.
+                '+set', 'vid_fullscreen', '0',
                 '+set', 'fs_expansion', mode === 'tft' ? '1' : '0']);
               if (!started) {
                 const error = new Error('Browser support or cross-origin isolation is unavailable.');
@@ -145,7 +150,7 @@
     const message = error && error.message || String(error);
     status(error && error.code === 'OWW_STARTUP_UNAVAILABLE'
       ? 'Cannot start Open Work Work: ' + message
-      : 'Cannot start Open Work Work: ' + message + ' Import the game files above, then reload this page.');
+      : 'Cannot start Open Work Work: ' + message + ' Check your local files and try again.');
   });
   // The previous IDBFS save directory is intentionally left untouched.
   // A follow-up migration is required before claiming old saves are accessible.

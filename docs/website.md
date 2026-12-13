@@ -20,7 +20,11 @@ Open the server root, `/parity/` and `/download/`. For the project-prefixed 404 
 named `open-work-work`. MkDocs cleans its own destination. Pointing it at the root would erase the other pages.
 The assembler copies the screenshots listed in `IMAGES` from the wiki and writes redirects for the old wiki
 page paths, preserving query strings and headings. The [browser publisher](platform/browser-github-pages.md)
-owns `/play/`. Run it before assembly. If the optional engine build fails, that path offers desktop downloads.
+owns `/play/`. Run it before assembly. For the complete site, run `make font` and
+`make web-warcraft3-engine` with the pinned Emscripten SDK, then
+`python3 port/web/publish-pages.py build/web/engine site/play`. Serve the result under the
+`/open-work-work/` prefix so the game-scoped service worker can enable cross-origin isolation.
+If the optional engine build fails, the browser path offers desktop downloads.
 
 ## Parity evidence
 
