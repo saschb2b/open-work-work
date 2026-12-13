@@ -143,8 +143,22 @@ as 1.29.2's does (#845): the replay ends with the score screen ([Save Replay](#s
 Save Replay. The replay's controls take every input, but while a
 presentation window is open its mouse goes to the window (`CL_ReplayWindowMouse`), never to the HUD or the world. OK
 fades to black like in the game; with no server to take the next step, `CL_WindowDraw` queues `disconnect` instead of
-forwarding `scorescreen_continue`, and the replay returns to Single Player. A replay of a game that ended without a
-score screen still stops, paused, at its end; 1.29.2 went back to Single Player within seconds (not timed yet).
+forwarding `scorescreen_continue`, and the replay returns to Single Player.
+
+A replay of a game that ended without a score screen (`EndGame(false)`, a dropped host) stops, paused, at its last
+frame, holds it `CL_REPLAY_EXIT_MSEC` (1000 ms) of real time whatever the speed, and returns to Single Player
+(`CL_ReplayFrame` calls `CL_Disconnect`). A seek back starts the hold again from the next end; an open presentation
+window (the score screen) holds the replay until its OK. Measured in 1.29.2 with `tools/oww.py retail` (2026-12-13) on
+a copy of Lost Temple whose `main` starts a 20 s timer that calls `EndGame(false)`, its replay captured at 25 frames a
+second:
+
+| Speed | Last advancing frame to the first Single Player frame | Fade |
+|---|---|---|
+| 1x (two runs) | 1000 ms, 1040 ms | none: a hard cut to the menu's backdrop, its panel then slides in (buttons usable about 1 s later) |
+| 4x | 1120 ms | none |
+
+The hold is real time: at 4x it is not a quarter of 1x's. The replay's clock stops at the game's last second and the
+last frame does not move during the hold.
 
 ### Automatically saved replays in 1.29.2
 
@@ -158,7 +172,7 @@ Measured with `tools/oww.py retail` (2026-12-13), what the replay list follows:
 | View Replay list | folders first with the folder icon, then replays by name without the extension, with the map icon; the first row is selected and a folder shows an empty map pane |
 | Opening a folder | double click; its first row "(up one level)" (`icon-folder-up`) is selected |
 | Delete | none on View Replay (its FDF has only View Replay and Back; Delete does nothing); deleting is in the score screen's Save Replay panel |
-| After a replay | its end shows the score screen with OK only; OK leads to the Single Player menu |
+| After a replay | its end shows the score screen with OK only; OK leads to the Single Player menu. Without a score screen (`EndGame(false)`) the last frame holds about 1 s, then Single Player |
 | After a game | the score screen's OK leads back to where the game was made: Custom Game, or the LAN screen |
 
 Not measured: the folder of a campaign mission's replay.
@@ -210,6 +224,9 @@ also that the menu's imports list the replays folder and read a header by name o
 (`test core 'replay_playback.*'`) lists, reads and plays a replay in `Autosaved/Custom` by its name there and refuses
 a folder that leaves the replays folder. `test_client_replay_score.c` (`test core 'replay_playback.the_score*'`)
 clicks the score screen's OK through the replay's input: in a replay it disconnects, in a game it tells the server.
+`test_client_replay_exit.c` (`test core 'replay_playback.*'`) plays a replay to its end at 8x and checks that it
+leaves `CL_REPLAY_EXIT_MSEC` later and not a millisecond before, that a seek back starts the hold again, and that a
+replay ending on its score screen stays.
 
 `games/warcraft-3/tests/test_menu_view_replay.c` (`tools/oww.py test menu 'menu_view_replay.*'`) opens the View Replay
 screen from Single Player with two replays, checks the rows of the selected one, OK and double click, and that a
