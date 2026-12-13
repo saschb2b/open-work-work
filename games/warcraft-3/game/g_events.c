@@ -174,6 +174,10 @@ bool G_RemovePlayerWithResult(uint32_t player_num, uint32_t game_result) {
     }
 
     client->ps.stats[PLAYERSTATE_GAME_RESULT] = (uint16_t)game_result;
+    /* Lifecycle: the player's game ended. A credits map's CustomVictoryBJ(p, false, false) returns to the menu in
+     * the same frame, so a scripted run learns the result from this line, not from a later look (#576). */
+    fprintf(stderr, "WC3: player %u removed: %s\n", (unsigned)player_num,
+            (cstring_t[]){ "victory", "defeat", "tie", "neutral" }[game_result]);
     client->jass.removed = true;
     client->jass.pending_game_result = 0;
     client->jass.pending_game_result_event = level.events.read;

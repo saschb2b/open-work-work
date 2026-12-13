@@ -1,0 +1,32 @@
+{
+  "NightElfX01.w3x": {
+    "note": "The start is closed by an Elven Gate (LTe1) the script creates at 20% life: the player breaks it first. Then the issue's route: both villages, the waterfall, the two Watcher prisons (their gates DTg1 and DTg3 are destructables whose death frees the prisoners), the Naga town, then every unit of the Naga (Player 3): the victory fires when the last of the Naga victory group dies. The harbour (Building_Naga_Area), where the Naga attack the ships, lies across water; the ships must survive until the victory, and the ships quest completes then.",
+    "steps": [
+      {"destroy": "destructables", "rawcodes": ["LTe1"]},
+      {"goto": "village one", "rect": "gg_rct_Village01ActivateMurguls"},
+      {"destroy": "units", "players": [7]},
+      {"goto": "village two", "rect": "gg_rct_Dialogue_Village02"},
+      {"goto": "waterfall", "rect": "gg_rct_Waterfall_Area"},
+      {"destroy": "destructables", "rawcodes": ["DTg1", "DTg3"], "patience": 240},
+      {"goto": "Naga town", "rect": "gg_rct_Town03Area"},
+      {"destroy": "all", "players": [3]}
+    ]
+  },
+  "OrcX01.w3x": {
+    "note": "Rexxar's stash: Rexxar meets Thrall, the stash (h003, Player 4) is shown in the Meet Thrall cleanup, the driver puts three items into it, then the mission ends. Its own victory needs the Summit quest across the zone maps, which the plan does not play: the scripted win runs the map's Victory Cheat trigger, which runs the same Next Level Prep that stores the stash's items for OrcX02.",
+    "idle_limit": 30,
+    "steps": [
+      {"goto": "Thrall", "rect": "gg_rct_MeetThrall_TripwireA", "unit": "Orex"},
+      {"give": "h003", "items": ["ratc", "rde1", "pghe"]},
+      {"expect": "h003", "items": ["ratc", "rde1", "pghe"], "timeout": 20}
+    ]
+  },
+  "OrcX02.w3x": {
+    "note": "The stash OrcX01 filled must come back with its items (restored from the game cache key Stash of OrcX02).",
+    "steps": [
+      {"expect": "h003", "items": ["ratc", "rde1", "pghe"], "timeout": 120},
+      {"destroy": "structures"},
+      {"destroy": "units"}
+    ]
+  }
+}
