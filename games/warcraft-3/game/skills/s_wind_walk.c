@@ -71,6 +71,9 @@ static void wind_walk_execute(edict_t *unit, abilityitem_t const *spell) {
     }
     status->data = spell->code;
     unit->s.renderfx |= RF_HIDDEN;
+    /* Fix: the cast ends the caster's attack. A computer's or a creep's cast (S_SpellInterrupt) used to take the
+     * attack up again and end the Wind Walk at the first hit; 1.29.2's Blademaster had no order after it (#875). */
+    if (unit->currentmove && unit->currentmove->proc == CAbilityAttack) unit_stand(unit);
 }
 
 BZ_ABILITY_PROC(CAbilityWindWalk) {
@@ -89,6 +92,10 @@ BZ_ABILITY_PROC(CAbilityWindWalk) {
         return true;
     case A_MOVE_COLLISION_QUERY:
         return wind_walk_event_status(call);
+    case A_NO_SELF_ACQUIRE:
+        /* Under it the Blademaster leaves the enemies in reach alone: 1.29.2's left a creep Footman 150 from him for
+         * 18 s. An enemy that sees him (true sight) may still attack him, so not A_NO_ACQUIRE (#875). */
+        return wind_walk_status(ent) != NULL;
     case A_ATTACK_DAMAGE_BONUS:
         if (!wind_walk_event_status(call)) return 0;
         status = call->status.slot;

@@ -108,6 +108,7 @@ typedef struct {
     bool ready;
     PATHSTR map_path;
     UINAME map_name;
+    UINAME host;         /* a guest's: the host player's name, the lobby's client-0 row (svc_lobby_setup); "" for none */
     mapInfo_t map_info;
     bool have_map_info;
     frameDef_t *root;
@@ -275,6 +276,15 @@ bool GameSetup_IsLanLobby(void) {
 /* A LAN guest's lobby exits (Cancel, Escape) return to the game list; the host's lead where they always did. */
 bool GameSetup_IsLanGuest(void) { return GameSetup_IsLanLobby() && !GameSetup_IsHost(); }
 
+/* 1.29.2 names a LAN game after its host, GlobalStrings' GAMENAME ("Local Game (ahosty)" in its lobby, measured, issue
+ * #730). The host is its own player; a guest reads the host from the lobby's client-0 row, the host's loopback client
+ * (sv_init.c). Without a host to name (a dedicated server) the game keeps the map's name, as before. */
+static void GameSetup_ShowGameName(void) {
+    cstring_t const host = GameSetup_IsHost() ? mi.Cvar_String("name", "Player") : setup.host;
+    if (host[0]) GameSetup_SetTextIfPresent(setup.game_name, UI_GetString("GAMENAME"), host);
+    else GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
+}
+
 static bool GameSetup_CanStart(void) {
     bool const internet = !strcmp(mi.Cvar_String("online_mode", "0"), "1");
     /* A LAN host starts when every joined player has the map (sv_lobby_waiting, kept by the server). */
@@ -327,6 +337,13 @@ static cstring_t GameSetup_WatcherName(void) {
  * lobby made, not from the map's players, so a lobby without map info has none. */
 static bool GameSetup_WatchRow(uint32_t slot) { return setup.watch_at && slot >= setup.watch_at; }
 
+/* 1.29.2 draws a popup the player cannot change as a plain box, without its arrow (measured, #827): its own name, the
+ * other players' rows and the Open rows on a guest's screen, every row of a saved game's lobby; and a race under
+ * Random Races or an observer's. `arrow` is the popup's own (PopupArrowFrame) when NULL. */
+static void GameSetup_UpdateArrow(frameDef_t *popup, frameDef_t *arrow, bool hide) {
+    if (popup) UI_SetHidden(arrow ? arrow : UI_FindChildFrame(popup, popup->Popup.ArrowFrame), popup->disabled || hide);
+}
+
 /* A row's popups as 1.29.2's LAN lobby enables them (measured, issue #572): each player its own race, team, colour
  * and handicap where the map leaves them open (GameSetup_MayPick), the host also every computer's and the name popup
  * of every slot but its own (open, close, kick). Another player's choices are disabled for the host too. */
@@ -342,11 +359,16 @@ static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     index = (uint32_t)(row - setup.slots), local = index == setup.local_slot;
     /* Retail shows the player's own slot as a plain name field: the disabled backdrop without the arrow. */
     UI_SetEnabled(name, GameSetup_IsHost() && !setup.starting && !local && !setload.name[0]); /* a save's rows are fixed */
-    UI_SetHidden(UI_FindChildFrame(name, name->Popup.ArrowFrame), local);
     UI_SetEnabled(row->frames.RaceMenu, GameSetup_MayPick(index, LOBBY_PICK_RACE));
     UI_SetEnabled(row->frames.TeamButton, GameSetup_MayPick(index, LOBBY_PICK_TEAM));
     UI_SetEnabled(row->frames.ColorButton, GameSetup_MayPick(index, LOBBY_PICK_COLOR));
     UI_SetEnabled(row->frames.HandicapMenu, GameSetup_MayPick(index, LOBBY_PICK_HANDICAP));
+    GameSetup_UpdateArrow(name, NULL, false);
+    GameSetup_UpdateArrow(row->frames.RaceMenu, NULL,
+                          GameSetup_RandomRaces() || setup.configs[index].team == LOBBY_TEAM_OBSERVER);
+    GameSetup_UpdateArrow(row->frames.TeamButton, row->frames.TeamButtonArrow, false);
+    GameSetup_UpdateArrow(row->frames.ColorButton, row->frames.ColorButtonArrow, false);
+    GameSetup_UpdateArrow(row->frames.HandicapMenu, NULL, false);
 }
 
 /* One line into GameChatroom's TEXTAREA, which keeps its TextAreaMaxLines (128) and scrolls them (issue #524: a TEXT
@@ -939,9 +961,6 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
                                GameSetup_SlotTypeName(config->type, config->difficulty, config->name));
     GameSetup_SetTextIfPresent(row->race_text, "%s", watcher ? GameSetup_WatcherName() :
                                GameSetup_RaceName(row, GameSetup_RandomRaces() ? kPlayerRaceNone : config->race));
-    if (row->frames.RaceMenu)
-        UI_SetHidden(UI_FindChildFrame(row->frames.RaceMenu, row->frames.RaceMenu->Popup.ArrowFrame),
-                     GameSetup_RandomRaces() || watcher);
     GameSetup_SetTextIfPresent(row->handicap_text, "%s",
                                watcher ? UI_GetString("NA") : GameSetup_HandicapName(row, config->handicap));
     GameSetup_SetTextIfPresent(row->frames.TeamButtonTitle, "%s", team);
@@ -1231,7 +1250,7 @@ void GameSetup_LoadMap(cstring_t map_path) {
         return;
     }
     GameSetup_ReadMap(map_path);
-    GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
+    GameSetup_ShowGameName();
     GameSetup_UpdateMapInfo();
     GameSetup_PopulateSlots();
     GameSetup_PublishLobby();
@@ -1354,7 +1373,7 @@ void GameSetup_MapSelectionChanged(void) {
         return; /* same map (or still no map): keep the edited slots */
     }
     GameSetup_LoadSelectedMap();
-    GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
+    GameSetup_ShowGameName();
     GameSetup_UpdateMapInfo();
     GameSetup_PopulateSlots();
     GameSetup_UpdateStartButton();
@@ -1405,7 +1424,7 @@ static void GameSetup_Init(void) {
     UI_SetOnClick(setup.cancel_button, GameSetup_IsLanGuest() ? "menu_lobby_leave" : setup.skirmish ? "menu_game" : "menu_startserver");
     if (setload.name[0]) GameSetup_ReadMap(setload.lobby.map);
     else GameSetup_LoadSelectedMap();
-    GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
+    GameSetup_ShowGameName();
     GameSetup_UpdateMapInfo();
     GameSetup_PopulateSlots();
     GameSetup_UpdateStartButton();
@@ -1606,11 +1625,13 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
     strlcpy(setup.map_name,
             state->map_name[0] ? state->map_name : GameSetup_BaseName(state->map_path),
             sizeof(setup.map_name));
-    GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
     memset(setup.configs, 0, sizeof(setup.configs));
     setup.local_slot = state->local_slot, setup.teams = state->teams, setup.options = state->options;
+    setup.host[0] = '\0';
     FOR_LOOP(i, state->slot_count) {
         lobbySlot_t const *slot = &state->slots[i];
+
+        if (slot->occupied && !slot->client) GameSetup_CopyString(setup.host, sizeof(setup.host), slot->name);
 
         setup.configs[i].visible = slot->visible;
         setup.configs[i].map_player = slot->map_player;
@@ -1623,6 +1644,7 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
         setup.configs[i].picks = slot->picks;
         GameSetup_CopyString(setup.configs[i].name, sizeof(setup.configs[i].name), slot->name);
     }
+    GameSetup_ShowGameName();
     if (state->starting && state->countdown && state->countdown != setup.countdown)
         GameSetup_CountdownLine(state->countdown);
     setup.starting = state->starting, setup.countdown = state->countdown;

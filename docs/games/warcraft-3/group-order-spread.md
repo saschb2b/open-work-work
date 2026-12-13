@@ -21,8 +21,11 @@ by `group_point_order` in `games/warcraft-3/game/api/api_group.h`) and `move_sel
   moves do so only while their [formation movement](formation-movement.md) is on.
 - **The issued point** a trigger reads (`GetOrderPointX`, `GetOrderPointY`) is the group's point for every unit, not
   its slot.
-- Each unit stops 10 to 15 short of its slot along the travel, so the grid's centre lies about 12 behind the point;
-  a lone Footman stops 15 short. Open Work Work stops on the slot.
+- **The slots' mean is the point**, not the middle of the rows: 7 Footmen's rows of 3, 3 and 1 stand 101, -41 and
+  -183 along ([formation ranks](formation-ranks.md)). Each unit stops 10 to 15 short of its slot along the travel,
+  so the units average about 12 behind the point; a lone Footman stops 15 short. Open Work Work stops on the slot.
+- **Several kinds** stand in ranks, melee in front: each `UnitData` `formation` rank in rows of its own, with more
+  columns where the ranks' rows would outnumber them ([formation ranks](formation-ranks.md)).
 
 ## Measured
 
@@ -73,12 +76,6 @@ of it in the test):
 
 Open Work Work gave a player's move compact slots `2c + 8` apart (70 for Footmen) before #753; it now builds the same
 grid for both. `t_group_move_player_spread.c` checks the slots through `move_selectlocation` and the walk of 12.
-
-## Not matched yet
-
-- **Melee in front, ranged behind:** a player's 4 Footmen and 4 Riflemen stand in two ranks, the Footmen in front
-  (about 1078 east) and the Riflemen behind (about 900), four across 191 apart, mean 216 from the click; the grid
-  stands the eight in three rows ([#793](https://github.com/saschb2b/open-work-work/issues/793)).
 
 ## Running it
 

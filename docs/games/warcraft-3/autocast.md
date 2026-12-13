@@ -177,6 +177,31 @@ The server toggles all controllable selected units that carry the requested auth
 
 JASS/string immediate orders `repairon` and `repairoff` use the same toggle path. The canonical order table also exposes `repair=852024`, `repairon=852025`, and `repairoff=852026`, so numeric `IssueTargetOrderById` / `IssueImmediateOrderById` resolve through the same ordinary order paths.
 
+### Script orders
+
+A spell's `Orderon` and `Orderoff` from a script switch its autocast as the right-click does. Measured in 1.29.2
+with probe maps `ims2.j` and `aq.j` (in the spells workers' notes, run through `tools/oww.py retail`), each order by
+`IssueImmediateOrder` on a unit of player 0 with the research done:
+
+| Order | Returned | Then |
+| --- | --- | --- |
+| `raisedeadon` (Necromancer) | true | raised a corpse by autocast |
+| `slowoff` at 0 s, `slowon` at 6 s (Sorceress beside two enemy Footmen) | true, true | no Slow until 6.48 s, then every 1.6 s |
+| `healoff` at 0 s, `healon` at 5 s (Priest beside a wounded Footman) | true, true | no Heal until 5.52 s, then every 1.5 s |
+| `curseoff`/`curseon`, `faeriefireoff`/`faeriefireon`, `bloodlustoff`/`bloodluston`, `innerfireon` | true | the spell cast by autocast within 4 s |
+| `healon` (Priest, Heal on from birth), `innerfireoff` (Inner Fire off) | false | nothing (probe `aq2.j`) |
+
+Each order that returned true changed the state: the units' `auto` cell turns Slow, Heal, Curse, Faerie Fire and
+Bloodlust on at birth, and Inner Fire and Raise Dead start off. One that would change nothing is refused.
+
+`unit_issueimmediateorder` (`m_unit.c`) hands an order no spell casts to `unit_toggle_order`, which finds the unit's
+toggle or `AB_SPELL` autocast that names it on or off (`S_UnitAbilityForOrder` with `toggle`, `S_ToggleOrder`). A
+toggle's own procedure answers it; an autocast is refused when `G_UnitAutocastIsOn` already answers as the order
+asks, and otherwise goes to `G_SetUnitAutocast`, the right-click's switch, and the order is published as the
+right-click publishes it. The unit keeps its current order. Raise Dead's and Carrion Beetles'
+on and off orders pass, though a script cannot cast them ([script orders](raise-dead.md#script-orders)). Before
+issue #709 a script's autocast orders returned false and changed nothing. Test: `t_script_autocast_order.c`.
+
 ## Acquisition ordering
 
 `ai_stand()` retains the existing staggered acquisition cadence. At an acquisition slot it now performs:
@@ -196,11 +221,12 @@ Hold Position has stable persistent no-chase state, channel interruption, queue 
 
 A unit that is fighting gets the same opportunity as an idle one. Until this was added, a caster that had acquired a target attacked until the target died and only then had one autocast turn, and an army that travelled by attack-move, as every computer army does (`g_bot.c`), cast nothing on the way.
 
-`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 300 ms, staggered by entity) and is called from four thinkers in `s_attack.c`:
+`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 300 ms, staggered by entity) and is called from five thinkers in `s_attack.c`:
 
 | Thinker | When | After a cast |
 | --- | --- | --- |
 | `ai_melee_cooldown`, `ai_ranged_cooldown` | between two swings or shots, whatever started the attack: acquisition, retaliation, attack-move, Patrol, Follow, Hold Position or the player's Attack order | the tick ends; the target, the weapon cooldown and the retained attack-move, Patrol or Follow are untouched, and the next swing follows |
+| `ai_melee` | in a swing once its hit is dealt: a unit whose swing animation outlasts its weapon cooldown chains its swings and never enters "stand ready" (#819) | as between two swings; the rest of the swing's animation is not played |
 | `ai_attack_walk` | while chasing a target beyond its weapon's reach, whatever started the attack | the tick ends; the chase goes on with the same target and order |
 | `ai_attackmove_walk` | while walking, before the enemy scan, as `ai_stand` orders it | the tick ends; the unit walks on, and the next acquisition slot scans for enemies |
 
@@ -221,6 +247,28 @@ chasing in between. Test: `t_autocast_chase.c`.
 A buff is not cast again on a unit that carries it ([Not on a unit that has the buff](#not-on-a-unit-that-has-the-buff)), so a Sorceress in a fight slows each enemy once and moves on.
 
 Which enemy a Sorceress slows is the subject of [Who a debuff goes to](#who-a-debuff-goes-to).
+
+### On an attack order
+
+A unit that attacks the unit its player's or a script's Attack or right-click named casts no autocast between its
+swings. Measured in 1.29.2 with probe maps `aq.j`, `aq2.j` and `aq3.j` (in the spells workers' notes, run through
+`tools/oww.py retail`), each caster of player 0 beside two enemy Footmen, 12 s a scene:
+
+| Caster, autocast | On `IssueTargetOrder` "attack" onto an enemy in reach | Target acquired by itself |
+| --- | --- | --- |
+| Sorceress, Slow | none (also on "smart", the right-click) | Slow every 1.6 s |
+| Banshee, Curse; Druid of the Talon, Faerie Fire; Shaman, Bloodlust | none | cast from 1.6-3.7 s |
+| Priest, Inner Fire; Priest, Heal on a Footman at 50% | none | cast every 1.5 s |
+| Necromancer, Raise Dead beside two corpses; Lich, Frost Armor | none | cast at 0.6 s, 1.4 s |
+| Sorceress on attack-move or Patrol | Slow at 0.7 s on both | |
+
+A Priest ordered to attack a Footman 2500 away healed the wounded Footman beside her every 1.5 s, as in the chase
+above; whether a Sorceress slows while she chases was not settled (the probe's chase did not happen).
+`G_TryUnitSwingAutocast` (`s_skills.c`), called by `ai_melee_cooldown`, `ai_ranged_cooldown` and `ai_melee`, skips the
+autocast while the unit's current order (`G_GetCurrentOrderId`) is `attack` or `smart` and its issued target
+(`G_GetIssuedOrderTarget`) is the unit it attacks; a target it acquired after the ordered one died, attack-move and
+Patrol (whose orders are other or carry a point) keep the turn, and so does `S_TryUnitAICast`. Before issue #736
+every attack had it. Test: `t_autocast_attack_order.c`.
 
 ## The shared acquisition
 
@@ -264,11 +312,28 @@ than the caster with an attack target. The engine took any unit of the side in r
 - Not measured: whether a friend still walking to its target counts for Inner Fire (the engine counts it,
   `BZ_COMPAT_GUESS` at `S_AutocastFighterSense`), and whether Spell Steal, Frenzy, Replenish and Web follow the
   rule (they keep the side filter).
-- The cast follows quickly: a Sorceress made 0.5, 1.0 or 2.0 s into the game slowed a Footman ordered to attack
-  her Peasant 0.1 s after the order; after a Slow she slowed the next enemy as soon as its 1 s cooldown allowed.
-- Still different: a Sorceress under a player's Attack order slowed nobody, not even the Footman she attacked
-  that was attacking her Peasant ([#736](https://github.com/saschb2b/open-work-work/issues/736)); one made in the
-  map's initialization first slowed at 3.1 s ([#737](https://github.com/saschb2b/open-work-work/issues/737)).
+- After a Slow she slowed the next enemy as soon as its 1 s cooldown allowed.
+- A Sorceress under a player's Attack order slowed nobody, not even the Footman she attacked that was attacking her
+  Peasant: [On an attack order](#on-an-attack-order).
+
+#### Not in the caster's first 3 s
+
+A caster orders no Slow, Curse or Faerie Fire autocast in its first 3 s. Measured with probe maps `aq2.j` and
+`aq4.j` (run through `tools/oww.py retail`): each caster of player 0 had two enemy Footmen made 0.3 or 0.5 s after it,
+which it fought from then on, and the effect time minus the caster's cast point (`castpt`) is when the cast was ordered:
+
+| Caster, made at | First effect | Cast point | Ordered after it was made |
+| --- | --- | --- | --- |
+| Sorceress, at initialization (three of them) | 3.48 s | 0.45 s | 3.03 s |
+| Banshee, Curse, at initialization | 3.52 s | 0.5 s | 3.02 s |
+| Druid of the Talon, Faerie Fire, at initialization | 3.73 s | 0.7 s | 3.03 s |
+| Sorceress at 0.5, 1, 2, 3 s | 3.98, 4.48, 5.52, 6.52 s | 0.45 s | 3.03-3.07 s |
+
+Friendly autocasts were not held: a Priest made at initialization healed at 0.52 s, a Shaman's Bloodlust went out at
+1.67 s, and the units fought from 0.4-1.0 s on. `S_AutocastFoeSense` (`s_spell.c`) takes no target before
+`AUTOCAST_FOE_AGE` (3000 ms) after the caster's `spawn_time`; units placed with the map are made at 0. Before issue
+#737 the first acquisition slot cast. Not measured: Frost Armor, Abolish Magic, Parasite and Web, which keep no wait.
+Test: `t_autocast_birth_delay.c`.
 
 ### Not on a unit that has the buff
 

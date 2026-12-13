@@ -56,6 +56,25 @@ Before this, the client merged a Shift-drag into its own copy of the selection a
 hit when none was controllable, so a box over an ally's army selected all of it. A box over a Barracks and a Farm
 selected both.
 
+## The panel's order within one type
+
+The multiselect panel sorts by priority, level and type (`G_CompareSelectionOrder` in `g_commands.c`); units of one
+type keep their creation order. Measured 2026-12-13 in 1.29.2 (#806; probes ms1 and ms2: Footmen in a row, each
+with its own life, read from the panel's health bars at 800x600):
+
+| Probe | 1.29.2's panel |
+|---|---|
+| Five made in the order p3 p1 p4 p0 p2, selected by `SelectUnit` in four orders, or by a box drawn either way | p3 p1 p4 p0 p2 every time: creation order, which was also handle order |
+| p4 removed, a new p4 made (a new, highest handle), all selected | p3 p1 p4 p0 p2: the new unit takes the removed one's place |
+| Then p5 made (the next handle) | p3 p1 p4 p5 p0 p2: it goes after the new p4 |
+| #743's probe: B0 made, a unit removed, B1 (the removed unit's handle) and B2 made | B1 B2 B0 |
+
+So the order is where retail allocated the unit, not its handle: the units made after a removal fill the removed
+unit's place, twice in both probes. Ours is edict order, which is creation order with a freed edict reused
+(`G_Spawn`, a second after it was freed): the first unit made after a removal takes its place as in retail (test
+`t_multiselect_order.c`), the second goes to the end, where retail put it after the first. That second unit's place
+follows retail's allocator, which this engine does not model.
+
 ## Subgroup orders
 
 The Gameplay options' **Subgroup order modifier key** (`cl_subgroup_order`, off by default as in 1.29.2) makes Ctrl

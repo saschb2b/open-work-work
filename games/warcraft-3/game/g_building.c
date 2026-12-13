@@ -1263,40 +1263,46 @@ static int32_t G_UpgradeRequirementAmount(uint32_t upgrade_id, int32_t level_val
     return G_RequirementAmount(amounts, index);
 }
 
+/* Note one requirement the player lacks: as an order's error only the first ("Requires Castle", "Requires Altar of
+ * Kings x2"), as a command tooltip's list each on a line of its own, in the Requires field's order, as 1.29.2 lists a
+ * Knight's " - Lumber Mill", " - Castle", " - Blacksmith" (issue #779). True when the walk goes on to the next one. */
+static bool G_NoteRequirement(requirementNote_t const *note, gameClient_t *client, uint32_t rawcode, int32_t required) {
+    cstring_t const name = G_RequirementDisplayName(client, rawcode);
+    size_t const len = note && note->list ? strlen(note->out) : 0;
+    char count[16] = "";
+
+    if (!note || !note->size) return false;
+    if (required > 1) snprintf(count, sizeof(count), " x%d", required);
+    if (note->list) return snprintf(note->out + len, note->size - len, "|n - %s%s", name, count), true;
+    snprintf(note->out, note->size, "Requires %s%s", name, count);
+    return false;
+}
+
 static bool G_UpgradeRequirementsSatisfied(gameClient_t *client, uint32_t upgrade_id, int32_t level_value,
-                                           string_t reason, uint32_t reason_size) {
+                                           requirementNote_t const *note) {
     cstring_t requirements = G_UpgradeLevelField(upgrade_id, "Requires", level_value);
     char requirement[64];
+    bool met = true;
 
     if (!requirements || !*requirements || !strcmp(requirements, "_")) return true;
     for (uint32_t i = 0; G_CsvToken(requirements, i, requirement, sizeof(requirement)); i++) {
         uint32_t rawcode;
         int32_t required;
-        cstring_t name;
 
         if (strlen(requirement) != 4) continue;
         memcpy(&rawcode, requirement, sizeof(rawcode));
         required = G_UpgradeRequirementAmount(upgrade_id, level_value, i);
         if (G_PlayerRequirementCount(client, rawcode) >= required) continue;
-
-        if (reason && reason_size) {
-            name = G_RequirementDisplayName(client, rawcode);
-            if (required > 1) {
-                snprintf(reason, reason_size, "Requires %s x%d",
-                         name && *name ? name : requirement, required);
-            } else {
-                snprintf(reason, reason_size, "Requires %s",
-                         name && *name ? name : requirement);
-            }
-        }
-        return false;
+        met = false;
+        if (!G_NoteRequirement(note, client, rawcode, required)) return false;
     }
-    return true;
+    return met;
 }
 
 static bool G_RequirementsListSatisfied(gameClient_t *client, uint32_t type_id, cstring_t requirements,
-                                        cstring_t amounts, string_t reason, uint32_t reason_size) {
+                                        cstring_t amounts, requirementNote_t const *note) {
     char requirement[64];
+    bool met = true;
 
     for (uint32_t i = 0; G_CsvToken(requirements, i, requirement, sizeof(requirement)); i++) {
         uint32_t rawcode;
@@ -1312,21 +1318,11 @@ static bool G_RequirementsListSatisfied(gameClient_t *client, uint32_t type_id, 
             /* A DependencyOr alias such as TALT/TWN2 has no concrete unit row;
              * one matching race building satisfies its ordinary single-count requirement. */
             if (required == 1 && G_PlayerRequirementSatisfied(client, rawcode)) continue;
-            if (reason && reason_size) {
-                cstring_t name = G_RequirementDisplayName(client, rawcode);
-                if (required > 1) {
-                    snprintf(reason, reason_size, "Requires %s x%d",
-                             name && *name ? name : requirement, required);
-                } else {
-                    snprintf(reason, reason_size, "Requires %s",
-                             name && *name ? name : requirement);
-                }
-            }
-            return false;
+            met = false;
+            if (!G_NoteRequirement(note, client, rawcode, required)) return false;
         }
     }
-
-    return true;
+    return met;
 }
 
 /* Count the owner's heroes currently queued/training so Altar queues cannot bypass tier or hero caps. */
@@ -1339,7 +1335,7 @@ static uint32_t G_PlayerTrainingHeroCount(gameClient_t *client) {
     return count;
 }
 
-static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, string_t reason, uint32_t reason_size) {
+static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, requirementNote_t const *note) {
     UnitProfile_t const *profile = G_UnitProfile(type_id);
     uint32_t hero_count, tier_count, tier, hero_limit;
     int32_t max_allowed;
@@ -1347,14 +1343,15 @@ static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, stri
     /* synergy lifts the type's own requirements (1.29.2: a Knight and a Castle without theirs, issue #623); the hero
      * limit and the hero tiers below were not measured under it and still hold. */
     if (!G_PlayerChatCheat(client->ps.number, CHAT_CHEAT_TECH) &&
-        !G_RequirementsListSatisfied(client, type_id, profile->requires, profile->requiresAmount,
-                                     reason, reason_size)) return false;
+        !G_RequirementsListSatisfied(client, type_id, profile->requires, profile->requiresAmount, note)) return false;
     if (!G_UnitTypeIsHero(type_id)) return true;
     hero_count = G_PlayerHeroCount(client) + G_PlayerTrainingHeroCount(client);
     max_allowed = G_GetPlayerTechMaxAllowed(client, MAKEFOURCC('H','E','R','O'));
     hero_limit = max_allowed >= 0 ? (uint32_t)max_allowed : WC3_PLAYER_HERO_LIMIT;
     if (hero_count >= hero_limit) {
-        if (reason && reason_size) snprintf(reason, reason_size, "Maximum of %u Heroes reached.", hero_limit);
+        /* The Hero limit is no requirement: a tooltip's list leaves it out, and the button keeps its disable reason. */
+        if (note && note->size && !note->list)
+            snprintf(note->out, note->size, "Maximum of %u Heroes reached.", hero_limit);
         return false;
     }
     if (!profile->requiresCount) return true;
@@ -1363,8 +1360,7 @@ static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, stri
     if (!hero_count || hero_count > tier_count) return true;
     tier = hero_count;
     if (!profile->requiresLevel[tier - 1] || !*profile->requiresLevel[tier - 1]) return true;
-    return G_RequirementsListSatisfied(client, type_id, profile->requiresLevel[tier - 1], NULL,
-                                       reason, reason_size);
+    return G_RequirementsListSatisfied(client, type_id, profile->requiresLevel[tier - 1], NULL, note);
 }
 
 /* The extra share of experience a kill gives one of `client`'s heroes of type `hero_id` while the player has few
@@ -1388,7 +1384,7 @@ float G_HeroTierXPBonus(gameClient_t *client, uint32_t hero_id) {
         cstring_t const needs = from ? profile->requiresLevel[from - 1] : profile->requires;
         cstring_t list;
 
-        if (!G_RequirementsListSatisfied(client, hero_id, needs, from ? NULL : profile->requiresAmount, NULL, 0)) break;
+        if (!G_RequirementsListSatisfied(client, hero_id, needs, from ? NULL : profile->requiresAmount, NULL)) break;
         section[3] = (char)('1' + tier);
         list = FindConfigValue(section, "XPFactor");
         for (uint32_t i = 0; i < heroes && G_CsvToken(list, i, entry, sizeof(entry)); i++) {
@@ -1410,7 +1406,19 @@ bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t r
             return false;
         }
     }
-    return G_RequirementsSatisfied(client, hero_id, reason, reason_size);
+    return G_RequirementsSatisfied(client, hero_id, &(requirementNote_t){ reason, reason_size });
+}
+
+/* Every requirement of a unit or building type, or of a research at `level`, that the player lacks, as the command
+ * tooltip's lines (`note` lists); false when none is missing, so a button disabled for another reason keeps it. */
+bool G_UnmetRequirements(gameClient_t *client, uint32_t type_id, int32_t level, requirementNote_t const *note) {
+    UpgradeData_t const *upgrade = G_UpgradeData(type_id);
+
+    note->out[0] = '\0';
+    if (!client || G_BuildAllEnabled()) return false;
+    if (upgrade && upgrade->id == type_id) G_UpgradeRequirementsSatisfied(client, type_id, level, note);
+    else G_RequirementsSatisfied(client, type_id, note);
+    return note->out[0] != '\0';
 }
 
 static bool G_ProductionResourcesAvailable(gameClient_t *client, uint32_t type_id, string_t reason, uint32_t reason_size) {
@@ -1448,7 +1456,7 @@ buildCommandState_t G_GetBuildCommandState(gameClient_t *client, edict_t *worker
     if (maximum >= 0 && G_GetPlayerTechCountValue(client, building_id) >= maximum) {
         return BUILD_COMMAND_HIDDEN;
     }
-    if (!G_RequirementsSatisfied(client, building_id, reason, reason_size)) {
+    if (!G_RequirementsSatisfied(client, building_id, &(requirementNote_t){ reason, reason_size })) {
         return BUILD_COMMAND_DISABLED;
     }
     if (!G_ProductionResourcesAvailable(client, building_id, reason, reason_size)) {
@@ -1469,7 +1477,7 @@ buildCommandState_t G_GetTrainCommandState(gameClient_t *client, edict_t *produc
         if (maximum >= 0 && G_GetPlayerTechCountValue(client, unit_id) >= maximum) {
             return BUILD_COMMAND_HIDDEN;
         }
-        if (!G_RequirementsSatisfied(client, unit_id, reason, reason_size)) {
+        if (!G_RequirementsSatisfied(client, unit_id, &(requirementNote_t){ reason, reason_size })) {
             return BUILD_COMMAND_DISABLED;
         }
     }
@@ -1507,7 +1515,7 @@ buildCommandState_t G_GetResearchCommandState(gameClient_t *client, edict_t *pro
     if (next_level) *next_level = level_value;
 
     if (!G_BuildAllEnabled() &&
-        !G_UpgradeRequirementsSatisfied(client, upgrade_id, level_value, reason, reason_size)) {
+        !G_UpgradeRequirementsSatisfied(client, upgrade_id, level_value, &(requirementNote_t){ reason, reason_size })) {
         return BUILD_COMMAND_DISABLED;
     }
     if (G_UpgradeGoldCost(upgrade_id, level_value) > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD]) {
@@ -1547,7 +1555,7 @@ buildCommandState_t G_GetBuildingUpgradeCommandState(buildingUpgradeCommandParam
             G_GetPlayerTechCountValue(client, unit_id) + G_GetPlayerTechInProgress(client, unit_id) >= maximum) {
             return BUILD_COMMAND_HIDDEN;
         }
-        if (!G_RequirementsSatisfied(client, unit_id, reason, reason_size)) {
+        if (!G_RequirementsSatisfied(client, unit_id, &(requirementNote_t){ reason, reason_size })) {
             return BUILD_COMMAND_DISABLED;
         }
     }

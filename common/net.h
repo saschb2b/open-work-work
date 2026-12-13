@@ -12,7 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 55 // v55: a tooltip's text may hold UI_TOOLTIP_DETAIL_BEGIN and _END around the detail
+#define BZ_PROTOCOL_VERSION 56 // v56: playerState_t.rdflags may hold RDF_NOMINIMAPFOG, a minimap without fog under a
+                               // fogged world view (issue #761); a v55 client fogs its minimap there;
+                               // v55: a tooltip's text may hold UI_TOOLTIP_DETAIL_BEGIN and _END around the detail
                                // the client hides while cl_enhanced_tooltips is 0 (issue #561); a v54 client draws
                                // the two bytes as boxes and always shows the detail;
                                // v54: clc_user_text, a player's own CustomKeys.txt sent before begin (issue #724);

@@ -33,7 +33,7 @@ void CL_ReplaySeek(uint32_t time);
 bool CL_ReplaySetView(uint32_t perspective, replayView_t view);
 uint32_t CL_ReplayEnd(void);
 uint32_t CL_ReplayViewFlags(void);
-uint32_t CL_ReplayList(string_t out, uint32_t out_size);
+uint32_t CL_ReplayList(cstring_t dir, string_t out, uint32_t out_size);
 bool CL_ReplayReadHeader(cstring_t name, replayHeader_t *hdr);
 static inline bool CL_ReplayActive(void) { return cl_replay.active; }
 

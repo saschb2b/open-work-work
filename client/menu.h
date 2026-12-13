@@ -45,7 +45,7 @@ typedef struct {
     uint32_t slots;
     char game[17];              /* a running game's id (LAN "game" key); empty for a lobby */
     bool rejoin;                /* running, and this player holds a token for it (client/cl_rejoin.c) */
-    char host[32];              /* the host player's name (Internet rows); "" when the host did not say */
+    char host[32];              /* the host player's name (Internet rows, LAN "host" key); "" when the host did not say */
     uint32_t created;           /* Unix seconds the game was created (Internet rows); 0 when unknown */
     uint8_t map;                /* menuGameMap_t: whether this player has the host's map */
     uint32_t options;           /* the host's game options word (LAN "options" key), which the game's menu reads */
@@ -107,6 +107,7 @@ typedef struct {
     /* The modification time of the file FS_ReadFile reads, false when none is on disk (in an archive): keys the
      * menu's per-map caches, such as the map pane's verified strong signature. */
     bool (*FS_FileTime)(cstring_t fileName, int64_t *mtime);
+    bool (*MapHeaderName)(cstring_t fileName, string_t out, uint32_t out_size); /* its HM3W header's name, false: none */
     void (*UserPath)(cstring_t rel, string_t out, uint32_t out_size); /* Resolve writable per-user game data */
     /* Manual save slots belong to the engine; the menu never traverses the host filesystem or parses save headers. */
     uint32_t (*ListSaves)(string_t out, uint32_t out_size); /* NUL-delimited basenames, newest first */
@@ -117,7 +118,9 @@ typedef struct {
     uint32_t (*ListMultiplayerSaves)(string_t out, uint32_t out_size); /* NUL-delimited basenames, newest first */
     bool (*ReadMultiplayerSave)(cstring_t name, saveLobby_t *out);      /* false for an unreadable save */
     /* Replays are listed and read by the engine as saves are (docs/architecture/replays.md); `replay <name>` plays. */
-    uint32_t (*ListReplays)(string_t out, uint32_t out_size); /* NUL-delimited names in <home>/replays, newest first */
+    /* NUL-delimited names in dir, a folder of <home>/replays ("" for itself): its folders first, each with a trailing
+     * '/', then its replays newest first */
+    uint32_t (*ListReplays)(cstring_t dir, string_t out, uint32_t out_size);
     bool (*ReadReplay)(cstring_t name, replayHeader_t *out);  /* false for an unreadable file or another version */
     
     /* Memory allocation */

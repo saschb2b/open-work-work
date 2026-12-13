@@ -850,32 +850,38 @@ void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userDa
 typedef struct {
     PATHSTR name;
     time_t modified;
+    bool folder; /* a subfolder, listed first by name with a trailing '/' */
 } fsSaveListEntry_t;
 
 typedef struct {
     fsSaveListEntry_t *entries;
     uint32_t count;
     cstring_t ext; /* the files collected: ".sav" for saves, ".owr" for replays */
+    bool folders;  /* also the subfolders, as View Replay lists Autosaved */
 } fsSaveListCollect_t;
+
+static fsSaveListCollect_t const fs_save_files = { .ext = ".sav" }; /* a saves folder's list: its saves only */
 
 /* FS_EnumerateDiskDirectory owns this five-argument callback ABI, so it cannot use a local parameter struct. */
 static void FS_CollectSaveEntry(cstring_t name, cstring_t path, bool isDirectory, bool isFile, void *userData) {
     fsSaveListCollect_t *collect = userData;
     fsSaveListEntry_t *next;
-    size_t len;
+    size_t len, cut;
+    bool folder;
 
-    (void)isDirectory;
-    if (!collect || !name || !path || !isFile || !FS_HasExtension(name, collect->ext)) return;
-    len = strlen(name);
-    if (len <= strlen(collect->ext)) return;
+    if (!collect || !name || !path) return;
+    folder = collect->folders && isDirectory && name[0] != '.'; /* a hidden folder stays hidden */
+    if (!folder && (!isFile || !FS_HasExtension(name, collect->ext))) return;
+    len = strlen(name), cut = folder ? 0 : strlen(collect->ext);
+    if (len <= cut) return;
     next = realloc(collect->entries, (collect->count + 1) * sizeof(*next));
     if (!next) {
         fprintf(stderr, "FS_ListSaves: cannot grow save-entry list for %s\n", name);
         return;
     }
     collect->entries = next;
-    snprintf(collect->entries[collect->count].name, sizeof(PATHSTR),
-             "%.*s", (int)(len - strlen(collect->ext)), name);
+    snprintf(collect->entries[collect->count].name, sizeof(PATHSTR), "%.*s%s", (int)(len - cut), name, folder ? "/" : "");
+    collect->entries[collect->count].folder = folder;
     collect->entries[collect->count].modified = 0;
     FS_FileModifiedTime(path, &collect->entries[collect->count].modified);
     collect->count++;
@@ -885,15 +891,16 @@ static int FS_CompareSaveEntries(void const *a, void const *b) {
     fsSaveListEntry_t const *left = a;
     fsSaveListEntry_t const *right = b;
 
+    if (left->folder != right->folder) return left->folder ? -1 : 1;
+    if (left->folder) return strcasecmp(left->name, right->name);
     if (left->modified > right->modified) return -1;
     if (left->modified < right->modified) return 1;
     return strcasecmp(left->name, right->name);
 }
 
-/* The names of a folder's files with one extension, without it. Newest first; equal mtimes use a deterministic
- * case-insensitive sort. */
-static uint32_t FS_VisitDiskNames(cstring_t dir, cstring_t ext, fsMapListFunc_t visit, void *context) {
-    fsSaveListCollect_t collect = { .ext = ext };
+/* The names of a folder's files with collect.ext, without it, newest first (equal mtimes in a deterministic
+ * case-insensitive order); with collect.folders its subfolders before them, by name. */
+static uint32_t FS_VisitDiskNames(cstring_t dir, fsSaveListCollect_t collect, fsMapListFunc_t visit, void *context) {
     FS_ForEachDiskEntry(dir, FS_CollectSaveEntry, &collect);
     if (collect.count > 1)
         qsort(collect.entries, collect.count, sizeof(*collect.entries), FS_CompareSaveEntries);
@@ -905,12 +912,12 @@ static uint32_t FS_VisitDiskNames(cstring_t dir, cstring_t ext, fsMapListFunc_t 
 }
 
 uint32_t FS_VisitSaveNames(fsMapListFunc_t visit, void *context) {
-    return FS_EnsureSaveDirectory() ? FS_VisitDiskNames(fs_save_dir, ".sav", visit, context) : 0;
+    return FS_EnsureSaveDirectory() ? FS_VisitDiskNames(fs_save_dir, fs_save_files, visit, context) : 0;
 }
 
 uint32_t FS_VisitMultiplayerSaveNames(fsMapListFunc_t visit, void *context) {
     PATHSTR dir;
-    return FS_MultiplayerSaveDirectory(dir, sizeof(dir)) ? FS_VisitDiskNames(dir, ".sav", visit, context) : 0;
+    return FS_MultiplayerSaveDirectory(dir, sizeof(dir)) ? FS_VisitDiskNames(dir, fs_save_files, visit, context) : 0;
 }
 
 typedef struct {
@@ -950,14 +957,15 @@ uint32_t FS_ListMultiplayerSaves(string_t out, uint32_t out_size) {
     return buffer.written;
 }
 
-/* The same list of a folder below the user's home: the replays the menu offers, the .owr files in <home>/replays. */
+/* The same list of a folder below the user's home, its subfolders first: the replays and folders View Replay offers
+ * in <home>/replays. */
 uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size) {
     PATHSTR dir;
     if (!out || !out_size) return 0;
     out[0] = '\0';
     fsSaveNameBuffer_t buffer = { .out = out, .size = out_size };
     FS_UserPath(rel, dir, sizeof(dir));
-    FS_VisitDiskNames(dir, ext, FS_AppendSaveName, &buffer);
+    FS_VisitDiskNames(dir, (fsSaveListCollect_t){ .ext = ext, .folders = true }, FS_AppendSaveName, &buffer);
     return buffer.written;
 }
 
@@ -1744,6 +1752,25 @@ bool FS_PathToFileURL(cstring_t path, string_t out, uint32_t out_size) {
         }
     }
     out[n] = '\0';
+    return true;
+}
+
+#define FS_MAP_HEADER_BYTES 512 // bytes; the HM3W header before a map's or campaign's MPQ: 'HM3W', 4 unused, the name
+#define FS_MAP_HEADER_NAME 8 // bytes; where the header's NUL-terminated name starts
+
+bool FS_MapHeaderName(cstring_t name, string_t out, uint32_t out_size) {
+    char head[FS_MAP_HEADER_BYTES + 1] = { 0 };
+    fsStream_t stream;
+    uint32_t magic;
+    bool ok;
+
+    out[0] = '\0';
+    if (!FS_OpenStream(name, &stream)) return false;
+    ok = stream.size > FS_MAP_HEADER_NAME && FS_ReadStream(&stream, 0, head, MIN(stream.size, FS_MAP_HEADER_BYTES));
+    FS_CloseStream(&stream);
+    memcpy(&magic, head, sizeof(magic));
+    if (!ok || magic != (uint32_t)MAKEFOURCC('H', 'M', '3', 'W')) return false;
+    snprintf(out, out_size, "%s", head + FS_MAP_HEADER_NAME); /* a longer name is cut to the list's row */
     return true;
 }
 

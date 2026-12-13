@@ -71,6 +71,7 @@ nav:
         - Map Renderer: games/warcraft-3/architecture/map-renderer.md
         - Cinematics: games/warcraft-3/cinematics.md
         - Timer Dialogs And Mission Countdowns: games/warcraft-3/timer-dialogs.md
+        - JASS Timers: games/warcraft-3/jass-timers.md
         - Leaderboards And Counted Objective HUDs: games/warcraft-3/leaderboards.md
         - Sounds: https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/sounds.md
   - Architecture:

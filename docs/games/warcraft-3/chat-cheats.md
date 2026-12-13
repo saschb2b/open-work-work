@@ -35,7 +35,7 @@ display by a small XTest program, and the window was captured after each line.
 ### iseedeadpeople
 
 Probe maps `ide.j` and `ide2.j` logged, every 0.02 s, `IsVisibleToPlayer`, `IsFoggedToPlayer` and
-`IsMaskedToPlayer` at a far point (the engine's natives are stubs: [#762](https://github.com/saschb2b/open-work-work/issues/762)), `IsUnitVisible` of a far enemy and `IsFogEnabled`/`IsFogMaskEnabled`. The typed
+`IsMaskedToPlayer` at a far point (the engine answers them as [asking the fog from JASS](fog-and-cinematics.md#asking-the-fog-from-jass) says), `IsUnitVisible` of a far enemy and `IsFogEnabled`/`IsFogMaskEnabled`. The typed
 lines `fogon` and `fogoff` ran a chat trigger calling `FogEnable` and `FogMaskEnable`.
 
 | Typed, in order | Far point | Far unit | `IsFogEnabled`, `IsFogMaskEnabled` |
@@ -50,7 +50,9 @@ lines `fogon` and `fogoff` ran a chat trigger calling `FogEnable` and `FogMaskEn
 - On, the cheat turns fog and mask off as `FogEnable(false)` and `FogMaskEnable(false)` do, and explores the whole
   map: a script's fog off and on alone leaves the far point masked again, after the cheat it is fogged.
 - A script's `FogEnable(true)` brings the fog back on the main view, but every unit stays seen. In that state the
-  minimap draws no fog at all ([#761](https://github.com/saschb2b/open-work-work/issues/761)).
+  minimap draws no fog at all; typed again, the minimap is fogged outside the sight circle. The game sets
+  `RDF_NOMINIMAPFOG` on the player's view each frame while the cheat is on (`G_FowAuthorMask`, issue #761), and the
+  renderer draws the minimap without fog under it ([minimap](fog-and-cinematics.md#the-black-mask-and-the-dark-mask)).
 - Off, fog and mask come back on, though a script had turned them off; the map stays explored.
 
 ### Spells, combat and production

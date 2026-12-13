@@ -1,6 +1,7 @@
 /* test_server_replay_autosave.c — Automatically Save Replays (sv_replay_autosave, server/sv_replay.c): when a
- * recorded game ends, LastReplay.owr gets a copy named by the game's date and map, which the next game does not
- * replace; with the option off there is none. A small game runs through the real server frame as in test_server_replay.c. */
+ * recorded game ends, LastReplay.owr gets a copy in replays/Autosaved, as 1.29.2 keeps one in Replay\Autosaved:
+ * Custom for a game on this computer, Multiplayer for a LAN game, named Replay_YYYY_MM_DD_HHMM by when it was saved;
+ * with the option off there is none. A small game runs through the real server frame as in test_server_replay.c. */
 #include <string.h>
 #include <time.h>
 
@@ -10,6 +11,7 @@
 #include "server/server.h"
 
 void test_client_stubs_clear_cvars(void);
+unsigned short bind_server_socket(void); /* test_server_net.c: the server's UDP socket on a free port, or 0 */
 
 #define SRA_EDICTS 3 // edicts of the test game: 0 world, 1 the player, 2 a unit
 #define SRA_TICKS 30 // server frames run: three seconds of game
@@ -85,38 +87,74 @@ static cstring_t sra_path(cstring_t name) {
     return path;
 }
 
-TEST(server_replay_autosave, a_finished_game_is_copied_under_its_date_and_map) {
-    replayHeader_t hdr;
-    char stamp[32], name[96];
+
+/* The autosaved copy in Autosaved/<folder>, named by a time from `before` to `after` (a minute may turn while the
+ * game is saved), or "" when there is none. */
+static cstring_t sra_autosaved(cstring_t folder, time_t before, time_t after) {
+    static char name[96];
+    char stamp[32];
+    long size = 0;
+    time_t const when[2] = { before, after };
+    uint8_t *data;
+    FOR_LOOP(i, 2) {
+        strftime(stamp, sizeof(stamp), "Replay_%Y_%m_%d_%H%M", localtime(&when[i]));
+        snprintf(name, sizeof(name), "Autosaved/%s/%s%s", folder, stamp, BZ_REPLAY_EXTENSION);
+        if ((data = sra_read(sra_path(name), &size))) return free(data), name;
+    }
+    return "";
+}
+
+/* The copy is LastReplay.owr byte for byte; it is removed after. */
+static void sra_check_copy(cstring_t name) {
     long last_size = 0, copy_size = 0;
-    uint8_t *last, *copy;
-    test_client_stubs_clear_cvars();
-    Cvar_Set("sv_replay_autosave", "1");
-    sra_record_game();
-    T_ASSERT(Replay_ReadHeader(sra_path(BZ_REPLAY_LAST), &hdr));
-    time_t const date = (time_t)hdr.date;
-    strftime(stamp, sizeof(stamp), "%Y-%m-%d %H.%M.%S", localtime(&date));
-    snprintf(name, sizeof(name), "%s (2)Autosave%s", stamp, BZ_REPLAY_EXTENSION);
-    last = sra_read(sra_path(BZ_REPLAY_LAST), &last_size);
-    copy = sra_read(sra_path(name), &copy_size);
+    uint8_t *last = sra_read(sra_path(BZ_REPLAY_LAST), &last_size), *copy = sra_read(sra_path(name), &copy_size);
     T_NOT_NULL(last);
     T_NOT_NULL(copy);
     T_EQ(copy_size, last_size);
     T_ASSERT(last && copy && !memcmp(last, copy, (size_t)last_size));
     free(last), free(copy);
     remove(sra_path(name));
+}
+
+TEST(server_replay_autosave, a_game_on_this_computer_is_copied_to_autosaved_custom) {
+    time_t before, after;
+    cstring_t name;
+    test_client_stubs_clear_cvars();
+    Cvar_Set("sv_replay_autosave", "1");
+    before = time(NULL);
+    sra_record_game();
+    after = time(NULL);
+    T_STREQ(sra_autosaved("Multiplayer", before, after), "");
+    name = sra_autosaved("Custom", before, after);
+    T_ASSERT(name[0]);
+    if (name[0]) sra_check_copy(name);
+    test_client_stubs_clear_cvars();
+}
+
+/* A LAN game opened the server's network port: its copy goes to Autosaved/Multiplayer. */
+TEST(server_replay_autosave, a_lan_game_is_copied_to_autosaved_multiplayer) {
+    time_t before, after;
+    cstring_t name;
+    test_client_stubs_clear_cvars();
+    T_ASSERT(bind_server_socket());
+    Cvar_Set("sv_replay_autosave", "1");
+    before = time(NULL);
+    sra_record_game();
+    after = time(NULL);
+    NET_Config(false);
+    T_STREQ(sra_autosaved("Custom", before, after), "");
+    name = sra_autosaved("Multiplayer", before, after);
+    T_ASSERT(name[0]);
+    if (name[0]) sra_check_copy(name);
     test_client_stubs_clear_cvars();
 }
 
 TEST(server_replay_autosave, off_keeps_only_the_last_replay) {
-    replayHeader_t hdr;
-    char stamp[32], name[96];
-    long size = 0;
+    time_t before, after;
     test_client_stubs_clear_cvars();
+    before = time(NULL);
     sra_record_game();
-    T_ASSERT(Replay_ReadHeader(sra_path(BZ_REPLAY_LAST), &hdr));
-    time_t const date = (time_t)hdr.date;
-    strftime(stamp, sizeof(stamp), "%Y-%m-%d %H.%M.%S", localtime(&date));
-    snprintf(name, sizeof(name), "%s (2)Autosave%s", stamp, BZ_REPLAY_EXTENSION);
-    T_NULL(sra_read(sra_path(name), &size));
+    after = time(NULL);
+    T_STREQ(sra_autosaved("Custom", before, after), "");
+    T_STREQ(sra_autosaved("Multiplayer", before, after), "");
 }

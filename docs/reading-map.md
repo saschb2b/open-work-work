@@ -85,6 +85,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 JASS `GetLocalPlayer()`, per-player values (lanes), local-player `if` chains, their snapshot encoding and limits | [docs/games/warcraft-3/jass-local-player.md](games/warcraft-3/jass-local-player.md) |
 | WC3 JASS choice dialogs, modal input, event context, remaining retail gaps | [docs/games/warcraft-3/jass-dialogs.md](games/warcraft-3/jass-dialogs.md) |
 | WC3 timer-dialog mission countdowns, stock FDF HUD, local visibility, save/load identity | [docs/games/warcraft-3/timer-dialogs.md](games/warcraft-3/timer-dialogs.md) |
+| WC3 JASS timers: countdown, expiry order within a frame, periods shorter than a frame, measured 1.29.2 period floor | [docs/games/warcraft-3/jass-timers.md](games/warcraft-3/jass-timers.md) |
 | WC3 leaderboards, counted-objective HUDs, per-player assignment, save/load identity | [docs/games/warcraft-3/leaderboards.md](games/warcraft-3/leaderboards.md) |
 | WC3 Team Resources HUD, multiboard sharing and advanced shared-control permission boundary | [docs/games/warcraft-3/team-resources.md](games/warcraft-3/team-resources.md) |
 | WC3 multiboard/texttag JASS registries, single visible board, suppression, HUD limitations | [docs/games/warcraft-3/multiboard-and-texttag.md](games/warcraft-3/multiboard-and-texttag.md) |
@@ -181,12 +182,15 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | How many free pathing cells a mover of a given collision needs, where a blocked point order stops (1.29.2 measured) | [docs/games/warcraft-3/pathing-footprint.md](games/warcraft-3/pathing-footprint.md) |
 | Routes, arrival, group spread, gaps and structure snapping traced against 1.29.2 with `route_probe.py`, and what differs | [docs/games/warcraft-3/route-traces.md](games/warcraft-3/route-traces.md) |
 | How a point Move ends at the crowd already standing on its point (1.29.2 measured) | [docs/games/warcraft-3/move-crowd-arrival.md](games/warcraft-3/move-crowd-arrival.md) |
+| Which of two walkers of one player stands aside while the other steps round it, and for how long (1.29.2 measured) | [docs/games/warcraft-3/move-yield.md](games/warcraft-3/move-yield.md) |
 | Where a unit ordered to an unreachable point stops, measured in 1.29.2 on a flat map, and what is open | [docs/games/warcraft-3/move-unreachable-goal.md](games/warcraft-3/move-unreachable-goal.md) |
 | How 1.29.2 spreads a group given one GroupPointOrder or a player's right-click (grid, spacing per collision, speed) and how it is matched | [docs/games/warcraft-3/group-order-spread.md](games/warcraft-3/group-order-spread.md) |
 | Where a unit ordered to an unreachable point stops, measured in 1.29.2 on a flat map, the rule Open Work Work follows, and what is open | [docs/games/warcraft-3/move-unreachable-goal.md](games/warcraft-3/move-unreachable-goal.md) |
+| Why a chase onto a gate that closes a room stood still (field rooted inside the room), and how a destructable target is reached now | [docs/games/warcraft-3/attack-enclosed-gate.md](games/warcraft-3/attack-enclosed-gate.md) |
 | How 1.29.2 spreads a group given one GroupPointOrder (grid, spacing per collision, speed) and how it is matched | [docs/games/warcraft-3/group-order-spread.md](games/warcraft-3/group-order-spread.md) |
 | How idle flyers push each other apart (UnitBalance repulse, 150 or 205 by repulseParam), measured in 1.29.2 | [docs/games/warcraft-3/flyer-repulse.md](games/warcraft-3/flyer-repulse.md) |
 | Formation movement: the player's on/off preference (minimap button, Alt-F), Alt flipping one order, the Options toggle row | [docs/games/warcraft-3/formation-movement.md](games/warcraft-3/formation-movement.md) |
+| Formation ranks: where each UnitData formation rank of a mixed group stands (melee in front), columns, rank gap, centre, measured in 1.29.2 | [docs/games/warcraft-3/formation-ranks.md](games/warcraft-3/formation-ranks.md) |
 | How two groups crossing head-on pass each other: the side a blocked walker takes, measured against 1.29.2 | [docs/games/warcraft-3/group-crossing.md](games/warcraft-3/group-crossing.md) |
 | WC3 Way Gates, JASS destination/activation state, explicit Smart traversal, portal-routing gap | [docs/games/warcraft-3/way-gates.md](games/warcraft-3/way-gates.md) |
 | WC3 unit altitude, `moveHeight`, water/bridge support surfaces, fly-height natives, projectile impact Z | [docs/games/warcraft-3/unit-altitude.md](games/warcraft-3/unit-altitude.md) |

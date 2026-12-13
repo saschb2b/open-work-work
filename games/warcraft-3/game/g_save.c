@@ -231,7 +231,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 57: gameClient_t.chat_cheats, the chat cheat codes' bits, in place of cheat_see_all (native 197). */
 /* Browser version 59: chat_cheats' itvexesme, strengthandhonor and iocainepowder bits, AI_CORPSE_FAST_DECAY (199). */
 /* Browser version 60: the header's lobby rows and options, a multiplayer save's load lobby (native 200). */
-static uint32_t const save_version = 60;
+/* Browser version 61: movement_t.yield_until, a walker standing aside while another steps round it (native 201). */
+static uint32_t const save_version = 61;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -323,7 +324,9 @@ static uint32_t const save_version = 60;
 /* Version 199 adds the itvexesme, strengthandhonor and iocainepowder bits to gameClient_t.chat_cheats and the
  * edict's AI_CORPSE_FAST_DECAY (#623). */
 /* Version 200 adds the header's lobby rows and options: the players a multiplayer save's load lobby shows (#554). */
-static uint32_t const save_version = 200;
+/* Version 201 adds movement_t.yield_until: the time a walker stands until while another of its owner's walkers steps
+ * round it (#718). */
+static uint32_t const save_version = 201;
 
 #endif
 
@@ -3039,7 +3042,8 @@ bool ReadGame(cstring_t filename) {
     FILE *f = fopen(filename, "rb");
     if (f) setvbuf(f, NULL, _IOFBF, SAVE_STREAM_BUFFER);
     saveHeader_t header = { 0 };
-    bool current_nonregion_event_slots[MAX_EVENTS] = { 0 };
+    /* One past the generation of each non-region slot main() left live, else 0; static: 64 KB, one load at a time. */
+    static uint32_t main_generation[MAX_EVENTS];
     uint32_t index;
     int targets[MAX_CLIENTS];
 
@@ -3084,16 +3088,21 @@ bool ReadGame(cstring_t filename) {
         }
     }
     FOR_LOOP(i, MAX_EVENTS) {
-        event_t *event = &level.events.handlers[i];
-        current_nonregion_event_slots[i] = event->inuse &&
-            event->type != EVENT_GAME_ENTER_REGION && event->type != EVENT_GAME_LEAVE_REGION;
+        event_t const *event = &level.events.handlers[i];
+        main_generation[i] = event->inuse && event->type != EVENT_GAME_ENTER_REGION &&
+            event->type != EVENT_GAME_LEAVE_REGION ? event->handle_generation + 1 : 0;
     }
     if (!ReadMappedFields(f, level_fields, (uint8_t *)&level)) {
         fprintf(stderr, "WC3 LoadGame: failed at level state\n"); fclose(f); return false;
     }
     G_RebuildEventRegistryCache();
-    FOR_LOOP(i, MAX_EVENTS) if (current_nonregion_event_slots[i] && !level.events.handlers[i].inuse) {
-        fprintf(stderr, "WC3 LoadGame: saved event registry dropped live non-region slot %u\n", (unsigned)i);
+    /* A slot main() filled is live in the save, or the game retired it since (G_RetireEvent moves the generation on):
+     * main()'s unit, trigger or timer went in play. Only region events were let through before, so any save past a
+     * unit main() had registered on was refused (#816). Free at main()'s generation, the save is not this main()'s. */
+    FOR_LOOP(i, MAX_EVENTS) {
+        event_t const *saved = &level.events.handlers[i];
+        if (!main_generation[i] || saved->inuse || saved->generation_exhausted || saved->handle_generation + 1 != main_generation[i]) continue;
+        fprintf(stderr, "WC3 LoadGame: saved event registry dropped live slot %u without retiring it\n", (unsigned)i);
         fclose(f); return false;
     }
     if (ActiveEventCount() != header.events) {

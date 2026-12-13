@@ -1860,10 +1860,16 @@ static bool G_FowPlayerSeesUnits(uint32_t player) {
  * map sets it (WESTRING_NOTMELEE_NODARKMASK). */
 bool G_FowDarkMask(void) { return level.mapinfo && (level.mapinfo->flags & masked_area_are_partially_visible); }
 
-/* Every view of the map is told each frame, so a load or a map change can never keep another map's mask. */
+/* Every view of the map is told each frame, so a load or a map change can never keep another map's mask. Under
+ * iseedeadpeople 1.29.2's minimap draws no fog, also once a script's FogEnable(true) fogs the main view again
+ * (issue #761); it was drawn from RDF_NOFOG alone, so it fogged with the main view. */
 void G_FowAuthorMask(void) {
     bool const dark = G_FowDarkMask();
-    FOR_LOOP(i, game.max_clients) SET_FLAG(game.clients[i].ps.rdflags, RDF_DARKMASK, dark);
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t *client = &game.clients[i];
+        SET_FLAG(client->ps.rdflags, RDF_DARKMASK, dark);
+        SET_FLAG(client->ps.rdflags, RDF_NOMINIMAPFOG, client->chat_cheats & CHAT_CHEAT_SEE_ALL);
+    }
 }
 
 /* Drawn, not known: where a player's never-explored ground is not black (the dark mask or FogMaskEnable(false)),
@@ -1877,21 +1883,44 @@ bool G_FowPlayerSeesMasked(uint32_t player, edict_t const *ent) {
         ((ent->runtime.flags & UNIT_BALANCE_BUILDING) && ent->s.player == PLAYER_NEUTRAL_PASSIVE);
 }
 
+/* One cell of a player's grid under a world point: the visible plane, or the explored one; false off the map. Reads
+ * the packed planes in fast mode, where the byte planes are not kept. */
+static bool G_FowPointCell(uint32_t player, vec2_t const *point, bool explored) {
+    uint32_t const x = G_FowWorldToCellX(point->x), y = G_FowWorldToCellY(point->y);
+    fowPlayerGrid_t const *grid = &level.fow.players[player];
+    uint8_t const *plane = explored ? grid->explored : grid->visible;
+    if (x == FOW_INVALID_CELL || y == FOW_INVALID_CELL) return false;
+#ifdef WC3_FOW_PACKED_MASK
+    if (g_fow_fast) return G_FowPackedAt(explored ? grid->packed_explored : grid->packed_visible, grid, x, y);
+#endif
+    return plane && plane[y * level.fow.width + x];
+}
+
 /* External observations use this same authoritative grid when retiring a
  * remembered building after its last observed location becomes visible. */
 bool G_FowPointIsVisible(uint32_t player, vec2_t const *point) {
-    uint32_t x, y;
-    fowPlayerGrid_t const *grid;
     if (!point || player >= MAX_PLAYERS) return false;
     if (!G_FowReady() || G_FowPlayerFogDisabled(player)) return true;
-    x = G_FowWorldToCellX(point->x);
-    y = G_FowWorldToCellY(point->y);
-    if (x == FOW_INVALID_CELL || y == FOW_INVALID_CELL) return false;
-    grid = &level.fow.players[player];
-#ifdef WC3_FOW_PACKED_MASK
-    if (g_fow_fast) return G_FowPackedAt(grid->packed_visible, grid, x, y);
-#endif
-    return grid->visible && grid->visible[y * level.fow.width + x] != 0;
+    return G_FowPointCell(player, point, false);
+}
+
+/* The one WC3_FOG_STATE_* a point has for a player, which IsVisibleToPlayer, IsFoggedToPlayer and IsMaskedToPlayer
+ * read (issue #762). 1.29.2 (probe fog-state-natives.j): a point is known once explored or with the black mask off
+ * (FogMaskEnable(false)); a known point is visible in sight or with fog off (FogEnable(false)), else fogged. Fog off
+ * alone leaves never-explored ground masked, and a point off the map is never explored. The dark mask
+ * (masked_area_are_partially_visible) only draws: Lost Temple sets it and answered masked. No grid, no fog. */
+uint32_t G_FowPointState(uint32_t player, vec2_t const *point) {
+    gameClient_t const *client = player < MAX_PLAYERS ? G_GetPlayerClientByNumber(player) : NULL;
+    uint32_t const flags = client ? client->ps.rdflags : 0;
+    box2_t const *map = &level.fow.bounds;
+    bool on_map;
+    if (!G_FowReady()) return WC3_FOG_STATE_VISIBLE;
+    if (player >= MAX_PLAYERS || !point) return WC3_FOG_STATE_MASKED;
+    /* G_FowWorldToCell clamps to the edge cell; a point past it is no cell at all. */
+    on_map = point->x >= map->min.x && point->x < map->max.x && point->y >= map->min.y && point->y < map->max.y;
+    if (on_map && G_FowPointCell(player, point, false)) return WC3_FOG_STATE_VISIBLE;
+    if (!(flags & RDF_NOFOGMASK) && !(on_map && G_FowPointCell(player, point, true))) return WC3_FOG_STATE_MASKED;
+    return flags & RDF_NOFOG ? WC3_FOG_STATE_VISIBLE : WC3_FOG_STATE_FOGGED;
 }
 
 /* Hover information is interactive gameplay state, so unlike explored

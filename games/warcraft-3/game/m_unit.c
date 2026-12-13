@@ -1643,16 +1643,37 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
 }
 
 /* A toggle's on or off order ("immolation", "undefend"), answered by the toggle's own procedure, which turns it that
- * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. It is instant: the unit keeps
- * its current order. Unhandled when the unit has no toggle with that order. Refused before (issue #480). */
+ * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. An autocast spell's on or off
+ * order ("raisedeadon", "slowoff") switches its autocast as the command card's right-click does (G_SetUnitAutocast),
+ * as 1.29.2 takes them from a script, and is refused when the autocast already is so: "healon" on a Priest, whose
+ * Heal is on from birth, returned false (autocast.md#script-orders). It is instant: the unit keeps its current order.
+ * Unhandled when the unit has neither with that order. Toggles were refused before issue #480, autocasts before #709. */
 static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     uint32_t const toggle = S_UnitAbilityForOrder(self, order, true);
     abilityitem_t const item = S_AbilityItem(toggle);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
+    bool const on = S_ToggleOrderState(toggle, order) == 1;
     if (!toggle) return ABILITY_ORDER_UNHANDLED;
-    if (!S_AbilityMessage(self, A_ORDER, &call)) return ABILITY_ORDER_REJECTED;
+    if (item.ability->flags & AB_TOGGLE ? !S_AbilityMessage(self, A_ORDER, &call) :
+        G_UnitAutocastIsOn(self, toggle) == on || !G_SetUnitAutocast(self, toggle, on)) return ABILITY_ORDER_REJECTED;
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     return ABILITY_ORDER_ACCEPTED;
+}
+
+/* A unit- or point-target spell ordered with no target ("slow", "heal", "dispel"). 1.29.2 casts nothing and spends
+ * nothing, but takes the order when the spell could be cast now (researched, off cooldown, paid for) and the unit
+ * stops: a walking Sorceress given "slow" stood and GetUnitCurrentOrder read 0. A unit already on that order keeps
+ * it, as a Priest healing by autocast given "heal" did (raise-dead.md#script-orders). The engine refused every such
+ * order before issue #711, as it still refuses one the spell could not cast. */
+static bool unit_targetless_spell_order(edict_t *self, uint32_t code, cstring_t order) {
+    if (!G_UnitAbilityResearchAvailable(self, code) || !S_SpellCanActivate(self, code, S_SpellLevel(self, code), false))
+        return false;
+    if (G_GetCurrentOrderId(self) == G_OrderId(order)) return true;
+    G_ClearUnitOrderQueue(self);
+    order_stop(self);
+    G_ClearActiveUnitOrder(self);
+    G_EndCurrentOrder(self);
+    return true;
 }
 
 bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
@@ -1732,6 +1753,8 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
                     spell_code ? (cstring_t)&spell_code : "----",
                     self->mana.value, self->mana.max_value);
         }
+        if (spell_code && S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
+            return unit_targetless_spell_order(self, spell_code, order);
         if (spell_code) {
             bool const accepted = S_CastNoTargetSpell(self, spell_code);
             if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))

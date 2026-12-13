@@ -10,7 +10,9 @@ BZ_ABILITY_PROC(CAbilityHolyBolt) {
 
         if (!st || target == ent) return false;
         if (!S_SpellIsAliveTarget(target)) return false;
-        if (S_SpellIsEnemy(ent, target)) return G_UnitIsUndead(target);
+        /* targs' "invu" serves the heal; 1.29.2 refused Holy Light on an invulnerable undead enemy (spell-immunity.md),
+         * which was taken before issue #725. */
+        if (S_SpellIsEnemy(ent, target)) return G_UnitIsUndead(target) && !S_UnitInvulnerable(target);
         return S_SpellIsFriend(ent, target) && !G_UnitIsUndead(target) &&
                target->health.value < target->health.max_value;
     }

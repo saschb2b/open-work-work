@@ -216,6 +216,7 @@ bool UI_FrameContainsPoint(frameDef_t const *frame, float fdf_x, float fdf_y);
 bool UI_FrameLaidOutRect(frameDef_t const *frame, rect_t *out);
 bool UI_FrameCanReceiveClick(frameDef_t const *frame);
 void UI_RegisterMenuCommands(void);
+void UI_MenuIndex(void (*func)(uint32_t)); /* a command's one unsigned argument to func, or logged */
 
 /* menu_uidump.c — console diagnostics: uidump always, click only when OWW_UI_TEST=1 at startup. */
 void UI_RegisterDiagnosticCommands(void);

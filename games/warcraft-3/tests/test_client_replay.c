@@ -42,7 +42,7 @@ void FS_UserPath(cstring_t rel, string_t out, uint32_t out_size) {
     snprintf(out, out_size, "%s/%s", Test_TempPath("replay-home"), rel);
 }
 /* common.c's listing (tested in test_menu_view_replay.c): what the client asked for, and one name. */
-static char tcr_listed[64];
+char tcr_listed[64]; /* also test_client_replay_folders.c */
 uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size) {
     snprintf(tcr_listed, sizeof(tcr_listed), "%s *%s", rel, ext);
     return snprintf(out, out_size, "Named Game%c", 0) > 0;
@@ -94,7 +94,8 @@ static void tcr_events(replayWriter_t *w, uint32_t p, uint32_t t) {
     Replay_Write(w, REPLAY_REC_EVENTS, p, 0, msg.data, msg.cursize);
 }
 
-static cstring_t tcr_write(void) {
+/* A replay of two players' TCR_TICKS frames; also test_client_replay_folders.c's. */
+cstring_t tcr_write(void) {
     static PATHSTR path;
     replayHeader_t hdr = { .version = BZ_REPLAY_VERSION, .protocol = BZ_PROTOCOL_VERSION, .flags = REPLAY_FLAG_COMPLETE,
                            .start = 100, .duration = (TCR_TICKS - 1) * 100, .ticks = TCR_TICKS, .num_perspectives = 2,
@@ -223,7 +224,7 @@ TEST(replay_playback, the_menu_lists_and_reads_replays_by_name) {
     char list[64], path[MAX_PATHLEN + 32];
     replayHeader_t hdr;
     FILE *in, *out;
-    T_EQ(CL_ReplayList(list, sizeof(list)), 1u);
+    T_EQ(CL_ReplayList("", list, sizeof(list)), 1u);
     T_STREQ(tcr_listed, BZ_REPLAY_DIR " *" BZ_REPLAY_EXTENSION);
     T_STREQ(list, "Named Game");
     FS_UserPath("", dir, sizeof(dir));

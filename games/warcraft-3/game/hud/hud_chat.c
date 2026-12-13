@@ -69,7 +69,7 @@ void UI_WriteChatDialog(edict_t *ent, bool refresh) {
     if (c.count) snprintf(commands[CHAT_TO_PLAYER], sizeof(*commands), "chatto player %u", c.shown);
     FOR_LOOP(to, CHAT_TO_COUNT) if (radios[to]) ChatRadio(radios[to], c.to == to, commands[to]);
     ChatPlayerPopup(&c);
-    UI_SetTextPointer(hud.chat.ChatHistoryDisplay, UI_MessageLogText(client, "|n"));
+    UI_SetTextPointer(hud.chat.ChatHistoryDisplay, UI_MessageLogText(client));
     UI_SetOnClick(hud.chat.ChatAcceptButton, UI_WINDOW_CLOSE_NOTIFY_ACTION);
     UI_WriteWindow(ent, hud.chat.ChatDialog, &MAKE(uiWindowDef_t, .id = BZ_WC3_WINDOW_CHAT,
         .class_id = BZ_WC3_WINDOW_CHAT,

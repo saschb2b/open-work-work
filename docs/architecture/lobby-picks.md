@@ -21,6 +21,7 @@ and on WarChasers (W3I flags `0x1feb`: Fixed Player Settings and custom forces).
 | A colour another slot shows (a player's or a computer's) | refused without a message, for the guest and the host alike |
 | Fixed Player Settings (WarChasers) | the handicap stays open; the race where the W3I marks the player race selectable; colour disabled for everyone |
 | Custom forces (WarChasers) | the team popup lists the forces; a force without an open slot is refused |
+| A popup the player cannot change (#827) | a plain box without its arrow: the guest's own name, every other row and Open slot on a guest's screen, every row of a saved game's lobby |
 
 Retail's two instances need separate network namespaces: the LAN list always listens on UDP 6112, so setting
 `netgameport` alone leaves the second instance with "Could not connect to the network". Each instance runs in its own
@@ -52,7 +53,8 @@ other choices as they are. The screen does not change until the server's `svc_lo
 - another playing slot shows the colour;
 - the start countdown has locked the field: everything at Start, the race from line 2.
 
-The host's screen leaves a guest's choices to the guest. Its own colour button also skips the colours other slots
+A disabled popup, and the team and colour buttons when disabled, hide their arrow (`GameSetup_UpdateArrow`), as do the
+race popups under Random Races and an observer's race. The host's screen leaves a guest's choices to the guest. Its own colour button also skips the colours other slots
 show. `svc_lobby_setup` carries `[byte teams]` after the countdown and each slot's `picks` byte after its handicap, so
 a guest's screen enables the same popups the server will accept.
 
@@ -65,6 +67,7 @@ a guest's screen enables the same popups the server will accept.
   `menu_lobby_picks.the_host_leaves_a_guests_choices_to_the_guest_and_publishes_them` (`make test-menu`) check
   which popups each side enables, what a guest's clicks send and what the host publishes for
   `Maps\Transport.w3m` and `Maps\FixedSettings.w3m`.
+- `menu_lobby_arrows.*` (`make test-menu`) checks which arrows a guest, the host and a saved game's lobby show.
 - `tools/lan_pair.py --guest native` has the first guest pick Orc, then the next team, on its own slot and checks
   that the host's lobby shows each (`client lobby slot N: ... race=orc team=...` in the host's log).
 

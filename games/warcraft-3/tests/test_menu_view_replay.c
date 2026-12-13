@@ -16,7 +16,8 @@ extern char captured_command[8192];
 #define MVR_DATE 1796938200 // seconds since the epoch; 2026-12-11, when the replay was "played"
 
 /* Two replays, newest first; the second was recorded by another version. */
-static uint32_t mvr_list(string_t out, uint32_t size) {
+static uint32_t mvr_list(cstring_t dir, string_t out, uint32_t size) {
+    (void)dir;
     static char const names[] = "2026-12-12 21.30.00 (2)Rivercross\0Old Game\0";
     T_ASSERT(size >= sizeof(names));
     memcpy(out, names, sizeof(names));
@@ -82,7 +83,7 @@ TEST(menu_view_replay, lists_the_replays_and_watches_the_selected_one) {
     captured_command[0] = '\0';
     Cmd_ExecuteString("menu_replay_watch");
     T_STREQ(captured_command, "replay \"2026-12-12 21.30.00 (2)Rivercross\"\n");
-    T_STREQ(list->MapListControl.ActivateCommand, "menu_replay_watch"); /* a double click watches too */
+    T_STREQ(list->MapListControl.ActivateCommand, "menu_replay_open"); /* a double click watches a replay too */
 
     /* another version: no rows, and OK cannot watch it */
     Cmd_ExecuteString("menu_replay_select 1");

@@ -284,6 +284,9 @@ enum {
     /* Never-explored ground draws dimmed, not black: the map's war3map.w3i flag 0x0010 ("Masked areas are partially
      * visible"), which the game sets on every view of such a map. RDF_NOFOGMASK (FogMaskEnable(false)) outranks it. */
     FLAG(RDF_DARKMASK, 9),
+    /* The minimap draws no fog though the world view keeps it; the game sets it where its rules say the minimap is
+     * clear (Warcraft III: a see-all cheat that outlasts a script turning fog back on). */
+    FLAG(RDF_NOMINIMAPFOG, 10),
 };
 
 #define MAX_COMMANDS 12
@@ -594,6 +597,10 @@ _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER ne
 /* A popup whose pick is a server command: "<prefix><command>" sends "<command> <value>", the value being the picked
  * row's hidden text after a tab (as a list row's) or else its label. Its title shows what the server authored. */
 #define UI_WINDOW_COMMAND_POPUP_PREFIX "command_popup "
+/* A slider whose pick is a server command: "<prefix><command> <position>:<value>..." rests on the nearest of its stops
+ * and sends "<command> <value>" when released. It shows the server's value until the player moves it, then the stop
+ * picked while the window stays open: the server answers a change it accepts by writing the window again. */
+#define UI_WINDOW_COMMAND_SLIDER_PREFIX "command_slider "
 
 typedef struct {
     uint32_t id, class_id, flags;

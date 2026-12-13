@@ -77,8 +77,6 @@ Distance from the start 5 s after the order:
 - An attack-moving unit that stops to fight leaves the group's pace, and attack-moves on at its own speed after the
   fight (`order_attackmove` starts a fresh leg). What 1.29.2 does after a fight is not measured.
 - The back row's one-second wait with formation on is not modelled: everyone starts at once.
-- `FORMATION_TOOLTIP_UBER` says melee units go in front and ranged ones behind. The slots here do not sort by range
-  ([#793](https://github.com/saschb2b/open-work-work/issues/793)).
 - Whether 1.29.2 keeps the preference between games (an unwritten registry value `formations` exists in the
   executable) is not measured.
 

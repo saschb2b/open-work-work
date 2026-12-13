@@ -260,6 +260,7 @@ cstring_t G_CommandButtonValue(cstring_t normal, cstring_t alternate, bool toggl
 cstring_t G_UIArtPath(cstring_t art);
 bool G_CommandButtonToggleOn(edict_t *ent, abilityitem_t const *item, bool research, int toggle_state);
 void UI_FormatTooltip(cstring_t code, cstring_t tip, cstring_t ubertip, float manacost, string_t out, uint32_t out_size);
+void UI_FormatCommandTooltip(gameCommandButton_t const *button, string_t out, uint32_t out_size);
 uint32_t UI_ClassIdFromCode(cstring_t code);
 void UI_WriteBuildQueue(edict_t *ent, gameClient_t *viewer);
 void UI_AddCancelButton(edict_t *ent);
@@ -286,7 +287,7 @@ void UI_ShowQuests(edict_t *ent);
 
 /* Message log (hud_log.c) */
 void UI_MessageLogAppend(edict_t *ent, cstring_t text);
-cstring_t UI_MessageLogText(gameClient_t const *client, cstring_t separator);
+cstring_t UI_MessageLogText(gameClient_t const *client);
 void UI_ShowLog(edict_t *ent);
 void UI_ShowAllies(edict_t *ent);
 void UI_AlliesToggle(edict_t *ent, uint32_t target, PLAYERALLIANCE type);
@@ -309,6 +310,7 @@ void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options); /* hud_menu_vide
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *options);
 void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *options, gameClient_t const *client);
 void UI_ShowGameMenuDifficulty(EscMenuOptionsPanel_t *options);
+void UI_ShowGameMenuGameSpeed(EscMenuOptionsPanel_t *options); /* hud_menu_speed.c: the Game Speed slider */
 struct optionsControl_s; /* common/options_controls.h */
 /* hud_menu_gameplay.c: a checkbox's or scroll slider's action naming the cvar it sets on the client. */
 void UI_SetGameMenuOptionsControl(frameDef_t *frame, struct optionsControl_s const *row);
