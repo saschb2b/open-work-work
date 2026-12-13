@@ -32,7 +32,10 @@ JASS SetUnitVertexColor
 
 The transport deliberately does **not** widen `entityState_t`. `AGENTS.md` treats that structure as a bandwidth-sensitive network contract; the game datagram is the existing extension path for WC3 presentation state that must converge for reconnects and dropped packets.
 
-The datagram's existing weather count reserves its high bit (`BZ_GAME_DATAGRAM_ENTITY_TINTS`) to indicate a following tint section. That section is a `USHORT` count followed by repeated `USHORT entity number + COLOR32` records. If the complete visible tint set would not fit `MAX_GAME_DATAGRAM_SIZE`, the extension is omitted for that frame rather than producing a truncated authoritative set.
+The datagram's weather count reserves its high bit (`BZ_GAME_DATAGRAM_ENTITY_TINTS`) for a following tint section.
+That section is a `USHORT` count followed by repeated `USHORT entity number + COLOR32` records. If the complete
+visible tint set exceeds `MAX_GAME_DATAGRAM_SIZE`, all ordinary tints are omitted for that frame. The complete
+set of [camp colours](weather.md#client-datagram-tint-packing) can still travel on its own.
 
 ## Alpha-Zero Sentinel
 

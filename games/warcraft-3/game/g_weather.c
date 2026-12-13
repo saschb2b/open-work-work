@@ -105,6 +105,30 @@ static bool G_ClientVertexColor(edict_t *client_ent, edict_t const *unit, color3
     return true;
 }
 
+/* Keep the whole set in edict order. If unit tints overflow, the camp-only pass skips unit colour and
+ * detection queries. DotA 6.83c otherwise lost every camp's difficulty colour (#1096). */
+static uint32_t G_StageTints(edict_t *ent, uint8_t *data, uint32_t capacity, bool camps_only) {
+    uint32_t count = 0;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *unit = &g_edicts[i];
+        color32_t color;
+        if (G_MinimapMarkerTint(unit, &color)) {
+            if (ent && ent->client && !G_SnapshotCanSeeEntity(ent->client->ps.number, unit)) continue;
+        } else if (camps_only || (!G_TargetTintColor(ent, unit, &color) && !G_ClientVertexColor(ent, unit, &color))) {
+            continue;
+        }
+        if (count < capacity) {
+            uint16_t number = (uint16_t)unit->s.number;
+            memcpy(data, &number, sizeof(number));
+            data += sizeof(number);
+            memcpy(data, &color, sizeof(color));
+            data += sizeof(color);
+        }
+        count++;
+    }
+    return count;
+}
+
 /* Serialize authoritative weather and vertex-colour state, plus this recipient's Smart destructable tints, so dropped
  * frames converge without widening entityState_t. */
 uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
@@ -142,8 +166,7 @@ uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
     /* Stage tint entries at their final wire offset in the caller's buffer.
      * Reserving the terrain minimum preserves the old all-or-nothing fit rule
      * without allocating a 16K-entity scratch array or running FoW twice.
-     * If they do not all fit, omit the tint section; the terrain writer may
-     * overwrite these staged bytes as it did before. */
+     * Camps and ordinary tints each travel as a complete set. */
     tint_offset = base + (emit_lightning ? lightning_need : 0);
     tint_capacity = 0;
     if (tint_offset <= size &&
@@ -151,27 +174,16 @@ uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
         tint_capacity = (size - tint_offset - sizeof(uint16_t) -
                          (emit_terrain_mask ? mask_min : 0)) / tint_wire_size;
     }
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t const *unit = &g_edicts[i];
-        color32_t color;
-        /* A creep camp marker's colour is its difficulty, sent to the players whose snapshot holds it. */
-        bool const marker = G_MinimapMarkerTint(unit, &color);
-        if (marker && !(ent && ent->client && G_SnapshotCanSeeEntity(ent->client->ps.number, unit))) continue;
-        if (!marker && !G_TargetTintColor(ent, unit, &color) && !G_ClientVertexColor(ent, unit, &color)) continue;
-        if (tint_count < tint_capacity) {
-            uint16_t number = (uint16_t)unit->s.number;
-            uint32_t offset = tint_offset + sizeof(uint16_t) + tint_count * tint_wire_size;
-            memcpy(data + offset, &number, sizeof(number));
-            memcpy(data + offset + sizeof(number), &color, sizeof(color));
-        }
-        tint_count++;
-    }
+    uint8_t *entries = tint_capacity ? data + tint_offset + sizeof(uint16_t) : NULL;
+    tint_count = G_StageTints(ent, entries, tint_capacity, false);
     tint_need = sizeof(uint16_t) + tint_count * tint_wire_size;
     emit_tints = tint_offset <= size &&
         tint_need + (emit_terrain_mask ? mask_min : 0) <= size - tint_offset;
     if (!emit_tints && tint_count) {
-        fprintf(stderr, "G_WriteClientDatagram: tint snapshot needs %u bytes, buffer has %u; omitting tints\n",
-            (unsigned)(base + (emit_lightning ? lightning_need : 0) + tint_need), (unsigned)size);
+        tint_count = tint_capacity ? G_StageTints(ent, entries, tint_capacity, true) : 0;
+        emit_tints = tint_count && tint_count <= tint_capacity;
+        fprintf(stderr, "G_WriteClientDatagram: tint snapshot needs %u bytes, buffer has %u; %s\n",
+            (unsigned)(tint_offset + tint_need), (unsigned)size, emit_tints ? "sending only camp tints" : "omitting tints");
     }
     wire_count = (uint16_t)weather_count |
         (emit_lightning ? BZ_GAME_DATAGRAM_LIGHTNING : 0) |
