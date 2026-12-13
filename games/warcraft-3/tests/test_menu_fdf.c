@@ -2610,11 +2610,16 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
         mi = saved;
         return;
     }
-    /* Video: FPS Limit in the first slot, Unlimited its last entry; the slots past Upscaling hidden. */
+    /* Video: FPS Limit in the first slot, FPS Display in the fifth, the remaining slots hidden. */
     T_STREQ(UI_FindFrame("ModelDetailLabel")->Text, "FPS Limit:");
     T_STREQ(frame_menu->OnClick, "seta com_maxfps %u");
     T_EQ(frame_menu->Menu.Items[frame_menu->Menu.ItemCount - 1].value, 0);
-    T_ASSERT(UI_FindFrame("LightsBackdrop")->hidden);
+    T_ASSERT(!UI_FindFrame("LightsBackdrop")->hidden && UI_FindFrame("ShadowsBackdrop")->hidden);
+    T_STREQ(UI_FindFrame("LightsLabel")->Text, "FPS Display:");
+    frameDef_t *fps = UI_FindFrame("LightsPopupMenuMenu");
+    T_STREQ(fps->OnClick, "seta scr_showfps %u");
+    T_EQ(fps->Menu.ItemCount, 4);
+    FOR_LOOP(i, fps->Menu.ItemCount) T_EQ(fps->Menu.Items[i].value, i);
     /* Graphics: Particles in its first slot, Lighting the third, Water the fourth, Sharpening the last of all seven. */
     T_STREQ(particles->OnClick, "seta r_particles %u");
     T_EQ(particles->Menu.ItemCount, 3);
@@ -2649,13 +2654,14 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
     };
     static cstring_t const dead[] = {
-        "TooltipsCheckBox", "TooltipsLabel", "SubgroupCheckBox", "FormationToggleCheckBox", "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
+        "TooltipsCheckBox", "TooltipsLabel", "FormationToggleCheckBox", "ChatSupportInfoText", "AmbientCheckBox", "MovementCheckBox",
         "ProviderLabel", "ProviderBackdrop", "SoundCheckBox", "SoundVolumeSlider", "MusicCheckBox", "MusicVolumeSlider",
     };
     static struct { cstring_t frame, cvar, value; } const live[] = {
         { "MouseScrollSlider", "cl_camera_mouse_scroll_speed", "2600" },
         { "MouseScrollDisableCheckBox", "cl_camera_edge_scroll", "0" },
         { "KeyScrollSlider", "cl_camera_scroll_speed", "2600" },
+        { "SubgroupCheckBox", "cl_subgroup_order", "1" },
         { "CustomKeysCheckBox", "cl_custom_keys", "1" },
         { "HealthBarsCheckBox", "cl_entity_overlay_default", "1" },
         { "AutosaveReplayCheckBox", "sv_replay_autosave", "1" },
@@ -2690,10 +2696,12 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         frameDef_t const *frame = UI_FindFrame(dead[i]);
         T_ASSERT(frame && frame->hidden);
     }
-    /* Custom Keyboard Shortcuts takes Enhanced Tooltips' slot below Keyboard Scroll; Health Bars, Automatically Save
-     * Replays and Game Port follow it as in the FDF. On the Sound page Mono Audio follows the last row, Subtitles
-     * follows it, with Unit Responses beside it. */
-    T_ASSERT(test_hangs_below(UI_FindFrame("CustomKeysCheckBox"), UI_FindFrame("KeyScrollLabel")));
+    /* Subgroup order modifier key takes Enhanced Tooltips' slot below Keyboard Scroll, Custom Keyboard Shortcuts the
+     * Formation toggle's below it; Health Bars, Automatically Save Replays and Game Port follow as in the FDF. On the
+     * Sound page Mono Audio follows the last row, Subtitles follows it, with Unit Responses beside it. */
+    T_ASSERT(test_hangs_below(UI_FindFrame("SubgroupCheckBox"), UI_FindFrame("KeyScrollLabel")));
+    T_ASSERT(!UI_FindFrame("SubgroupCheckBox")->hidden && !UI_FindFrame("SubgroupLabel")->hidden);
+    T_ASSERT(test_hangs_below(UI_FindFrame("CustomKeysCheckBox"), UI_FindFrame("SubgroupCheckBox")));
     T_ASSERT(!UI_FindFrame("CustomKeysCheckBox")->hidden);
     T_ASSERT(test_hangs_below(health, UI_FindFrame("CustomKeysCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("AutosaveReplayCheckBox"), health));

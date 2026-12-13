@@ -128,7 +128,8 @@ for (type *property = name; property - name < ARRAY_COUNT(name); property++)
 #define DEG2RAD(ANGLE) ((ANGLE) / 180.0 * M_PI)
 #define RAD2DEG(ANGLE) ((ANGLE) / M_PI * 180.0)
 
-#define SET_FLAG(VAR, FLAG, VALUE) if (VALUE) { VAR |= FLAG; } else { VAR &= ~FLAG; }
+/* FLAG is parenthesised: `~A | B` cleared only A, so SET_FLAG(x, A | B, false) left B set. */
+#define SET_FLAG(VAR, FLAG, VALUE) if (VALUE) { (VAR) |= (FLAG); } else { (VAR) &= ~(FLAG); }
 
 #define PUSH_BACK(TYPE, VAR, LIST) \
 if (LIST) { \
@@ -589,6 +590,9 @@ _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER ne
 #define UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "local_cvar_begin_command "
 #define UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "local_cvar_accept_command "
 #define UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "local_cvar_cancel_command "
+/* A popup whose pick is a server command: "<prefix><command>" sends "<command> <value>", the value being the picked
+ * row's hidden text after a tab (as a list row's) or else its label. Its title shows what the server authored. */
+#define UI_WINDOW_COMMAND_POPUP_PREFIX "command_popup "
 
 typedef struct {
     uint32_t id, class_id, flags;

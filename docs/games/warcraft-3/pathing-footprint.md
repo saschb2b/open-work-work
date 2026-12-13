@@ -24,7 +24,8 @@ wall at 512).
 Every search that takes a mover size uses the same square: point-order destinations
 (`CM_ClosestPathablePointForRadiusFlags`), move-time steps (`CM_PointIsPathableForRadiusFlags`), routing fields and
 the bounded A*, connected regions, footprint approach points, and `CreateUnit`/`SetUnitPosition`'s free-spot search
-(`G_FindUnitUnstuckPosition`).
+(`G_FindUnitUnstuckPosition`). A structure walks the same rings in 64-unit steps round its snapped centre and tests its
+footprint instead ([where CreateUnit puts a structure](create-structure-snap.md)).
 
 Return Resources' innermost ring (`CM_FindInnerApproachPointToFootprintForRadius`) ranks a cell by the closest cell
 of the mover's whole square to the building, not by its own cell. Ranked by its own cell, the innermost cells of an

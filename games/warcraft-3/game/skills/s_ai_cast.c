@@ -21,10 +21,11 @@ typedef struct {
     bool (*cast)(edict_t *caster, abilityitem_t const *item, uint32_t level);
 } aiCastClass_t;
 
-#define AI_CAST_AREA_UNITS 2 // units; BZ_COMPAT_GUESS: 1.29.2 cast Flame Strike on 2 but War Stomp only on 3 (#584, #674); enemies an area spell must reach
+#define AI_CAST_AREA_UNITS 2 // units; 1.29.2 cast Flame Strike on 2 and not on 1 (#584); BZ_COMPAT_GUESS for the classes not measured; enemies an area spell must reach
+#define AI_CAST_STOMP_UNITS 3 // units; 1.29.2's creep Tauren Chieftain never stomped 1 or 2 Footmen in 40 s and stomped 3, 4 and 5 at once (#674)
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
 #define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light #675, Healing Wave #676); a friend must have lost this much before a heal is spent on it
-#define AI_CAST_SAVE_LIFE 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2 raised Divine Shield at full life (#677), Wind Walk at 32% (#678); at or under it a caster raises its self-preservation spell
+#define AI_CAST_SAVE_LIFE 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2 cast Wind Walk at 32% (#678, one sample); at or under it a caster raises its self-preservation spell
 
 /* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
  * of the cast and which units a cast would reach. */
@@ -34,7 +35,8 @@ typedef enum {
     AI_AREA_LINE,   /* from the caster through the cast point, half-width Area (Shockwave, Carrion Swarm) */
 } aiAreaShape_t;
 
-/* One behaviour class whose effect is an area that harms enemies, read by ai_cast_enemy_area. AbilityData cannot
+/* One behaviour class whose effect is an area that harms enemies, read by ai_cast_enemy_area. `units`, when set, is
+ * how many enemies the area must reach, measured for the class; AI_CAST_AREA_UNITS otherwise. AbilityData cannot
  * say this: War Stomp's target list is `ground`, Blizzard's is empty like Far Sight's, and Flame Strike names
  * `friend` and `self` because it burns them too. The registered procedure can, and every alias of a class, a
  * map's own included, is cast with it. `own` marks an effect that burns the caster's side as well, which then
@@ -44,6 +46,7 @@ typedef struct {
     abilityProc_t proc;
     aiAreaShape_t shape;
     bool own;
+    uint32_t units;
 } aiAreaClass_t;
 
 /* The area one cast would reach: `from` is the caster for a line and the centre otherwise; `dir` and `len`
@@ -53,6 +56,7 @@ typedef struct {
     vec2_t from, dir;
     float len, radius;
     bool own;
+    uint32_t units;
 } aiArea_t;
 
 /* One behaviour class of unit-target spell whose row names no side although its effect is hostile, read by
@@ -74,8 +78,8 @@ typedef struct {
 } aiSupportClass_t;
 
 static aiAreaClass_t const ai_area_classes[] = {
-    { CAbilityStomp, AI_AREA_CASTER },
-    { CAbilityWarStompCampaign, AI_AREA_CASTER },
+    { CAbilityStomp, AI_AREA_CASTER, false, AI_CAST_STOMP_UNITS },
+    { CAbilityWarStompCampaign, AI_AREA_CASTER, false, AI_CAST_STOMP_UNITS },
     { CAbilityThunderClap, AI_AREA_CASTER },
     { CAbilityFanOfKnives, AI_AREA_CASTER },
     { CAbilityHowlOfTerror, AI_AREA_CASTER },
@@ -226,10 +230,10 @@ static bool ai_area_own(edict_t *caster, abilityitem_t const *item, edict_t *uni
         S_SpellAllowsAreaTarget(item->code, caster, unit);
 }
 
-/* BZ_COMPAT_GUESS: how many units retail wants inside an area before it casts is not known; no data or script
- * states it. The rule here: AI_CAST_AREA_UNITS targets, or one hero, which is what a creep's War Stomp on a lone
- * hero shows in play. Fix: the caster's own side was not counted, and a Blood Mage burned his Footmen with the
- * enemy's. An effect that burns its own side (area->own) is cast only on more enemies than own units, the caster
+/* How many units retail wants inside an area before it casts differs per spell, and no data or script states it:
+ * War Stomp 3, Flame Strike 2 (area->units, measured, #674). BZ_COMPAT_GUESS: the classes not measured take
+ * AI_CAST_AREA_UNITS, and one hero is enough, which is what a creep's War Stomp on a lone hero shows in play.
+ * Fix: the caster's own side was not counted, and a Blood Mage burned his Footmen with the enemy's. An effect that burns its own side (area->own) is cast only on more enemies than own units, the caster
  * included: 1.29.2's creep Blood Mage cast Flame Strike on 6 enemies beside 2 of its camp and on 3 beside 2, and
  * not in 35 s on 2 enemies fighting 6 of its camp. */
 static bool ai_area_worth(edict_t *caster, abilityitem_t const *item, uint32_t level, aiArea_t const *area) {
@@ -239,7 +243,7 @@ static bool ai_area_worth(edict_t *caster, abilityitem_t const *item, uint32_t l
         if (ai_area_target(caster, item, level, unit)) count++, hero |= G_UnitIsHero(unit);
         else if (area->own && ai_area_own(caster, item, unit)) own++;
     }
-    return (hero || count >= AI_CAST_AREA_UNITS) && own < count;
+    return (hero || count >= area->units) && own < count;
 }
 
 /* Area spells that harm enemies: the registered procedure is a row of ai_area_classes and the registry row's
@@ -265,6 +269,7 @@ static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint3
     }
     area.shape = row->shape;
     area.own = row->own;
+    area.units = row->units ? row->units : AI_CAST_AREA_UNITS;
     if (row->shape == AI_AREA_CASTER)
         return ai_area_worth(caster, item, level, &area) && S_CastNoTargetSpell(caster, item->code);
     if (!ai_area_target(caster, item, level, goal)) return false;
@@ -326,13 +331,16 @@ static bool ai_cast_ally_buff(edict_t *caster, abilityitem_t const *item, uint32
     return best && S_CastUnitTargetSpell(caster, item->code, best);
 }
 
-/* Buffs the caster casts around or on itself (Berserk, Roar, Avatar): while it does not carry the buff yet. A row
+/* Buffs the caster casts around or on itself (Berserk, Roar, Avatar, Divine Shield): while it does not carry the buff
+ * yet. A row
  * without a BuffID (Avatar's) is held back by the ability's own validation while it lasts. */
 static bool ai_cast_self(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     return !ai_cast_wasted(item->code, level, caster) && S_CastNoTargetSpell(caster, item->code);
 }
 
-/* Self-preservation (Divine Shield, Wind Walk): the same, only at or under AI_CAST_SAVE_LIFE of the caster's life. */
+/* Self-preservation (Wind Walk): the same, only at or under AI_CAST_SAVE_LIFE of the caster's life. Divine Shield is
+ * not one: 1.29.2's creep Paladin raised it at full life, 1.2 to 1.3 s into a fight with six Footmen and with one
+ * (#677), so it is cast as the self buffs are. */
 static bool ai_cast_save(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     return ai_life(caster) <= AI_CAST_SAVE_LIFE && ai_cast_self(caster, item, level);
 }
@@ -431,7 +439,7 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilityRoar, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityBattleRoar, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityAvatar, SPELL_TARGET_NONE, ai_cast_self },
-    { CAbilityDivineShield, SPELL_TARGET_NONE, ai_cast_save },
+    { CAbilityDivineShield, SPELL_TARGET_NONE, ai_cast_self },
     { CAbilityWindWalk, SPELL_TARGET_NONE, ai_cast_save },
     { CAbilityWaterElemental, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilitySpiritWolf, SPELL_TARGET_NONE, ai_cast_summon },

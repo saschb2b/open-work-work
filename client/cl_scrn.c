@@ -9,8 +9,6 @@
 bool scr_initialized;
 static void SCR_GamepadDrawOverlay(void);
 
-#define SCR_FPS_HEIGHT 8
-#define SCR_FPS_BOTTOM_MARGIN 4
 #define SCR_ALERT_PULSE_HALF_MS 250 // milliseconds; triangle-wave half period for transient command-button alert tint
 #define SCR_ALERT_PULSE_MIN_GB 80 // color channel value; preserves portrait detail at the red peak of a transient alert
 #define UI_CLIP_FIT_EPS 0.0005f // UI units; a third of a 0.015 message line: float slack when 16 lines exactly fill the box
@@ -34,37 +32,6 @@ vec2_t SCR_ScreenToUI(int x, int y) {
     }
 
     return MAKE(vec2_t, nx * canvas->scene.w, ny * canvas->scene.h);
-}
-
-static void SCR_DrawString(int x, int y, cstring_t string) {
-    if (string) re.DrawString(x, y, string);
-}
-
-static void SCR_DrawFPS(uint32_t msec) {
-    static uint32_t elapsed = 0;
-    static uint32_t frames_drawn = 0;
-    static uint32_t fps = 0;
-    char text[64];
-    size2_t window = re.GetWindowSize();
-    uint32_t inset = SCR_FPS_HEIGHT + SCR_FPS_BOTTOM_MARGIN;
-    uint32_t y = window.height > inset ? window.height - inset : 0;
-
-    elapsed += msec;
-    frames_drawn++;
-    if (elapsed >= 500) {
-        fps = frames_drawn * 1000 / elapsed;
-        elapsed = 0;
-        frames_drawn = 0;
-    } else if (!fps && msec > 0) {
-        fps = 1000 / msec;
-    }
-
-    if (fps) {
-        snprintf(text, sizeof(text), "FPS %u  Drawcalls %u", (unsigned)fps, (unsigned)re.GetDrawCalls());
-    } else {
-        snprintf(text, sizeof(text), "FPS --  Drawcalls %u", (unsigned)re.GetDrawCalls());
-    }
-    SCR_DrawString(10, y, text);
 }
 
 /* Pair with com_profile's stage timings so bounded gameplay runs emit usable
@@ -91,7 +58,7 @@ static void SCR_ProfileFPS(void) {
         frames = 0;
     }
     frames++;
-    drawcalls += re.GetDrawCalls();
+    drawcalls += re.GetFrameStats().draws;
     Uint64 const frequency = SDL_GetPerformanceFrequency();
     Uint64 const elapsed = now - start;
     if (frequency && elapsed >= frequency) {
@@ -225,6 +192,9 @@ void SCR_DrawWorldMask(void) {
     rect_t const root = SCR_LayoutSceneRect(), view = cl.viewDef.viewport;
     float const top = (1.0f - view.y - view.h) * UI_BASE_HEIGHT, bottom = (1.0f - view.y) * UI_BASE_HEIGHT;
     if (!(cl.viewDef.rdflags & RDF_FILL_SCISSOR) || CL_Canvas()->full_width) return;
+    /* The backing belongs to the background layer. Keeping it when that layer
+     * was hidden left black rectangles across an otherwise full-screen world. */
+    if (cl.playerstate.uiflags & (1u << LAYER_BACKGROUND)) return;
     re.DrawFill(&MAKE(rect_t, root.x, 0.0f, root.w, top), COLOR32_BLACK);
     re.DrawFill(&MAKE(rect_t, root.x, bottom, root.w, UI_BASE_HEIGHT - bottom), COLOR32_BLACK);
 }
@@ -273,7 +243,7 @@ void SCR_DrawScreenField(uint32_t msec) {
                 char line[256];
                 size2_t const size = re.GetWindowSize();
                 snprintf(line, sizeof(line), "> %s_", CL_ChatText());
-                SCR_DrawString(10, (int)(size.height * 0.68f), line);
+                re.DrawString(10, (int)(size.height * 0.68f), line);
             }
 #endif
         }
@@ -282,9 +252,7 @@ void SCR_DrawScreenField(uint32_t msec) {
 
     CON_DrawConsole();
     SCR_ProfileFPS();
-    if (Cvar_Integer("scr_showfps", 0)) {
-        SCR_DrawFPS(msec);
-    }
+    SCR_DrawFPS(msec);
 
     SCR_GamepadDrawOverlay();
 
@@ -2605,10 +2573,19 @@ static int SCR_LayoutModalLayer(void) {
 
 bool SCR_LayoutModalActive(void) { return SCR_LayoutModalLayer() >= 0; }
 
-static void SCR_LayoutApplyOrderQueueModifier(uiFrame_t const *frame, char *command, size_t size,
-                                              bool shift_held) {
-    if (!shift_held || !frame || !(frame->flagsvalue & UIFLAG_ORDER_QUEUEABLE)) return;
-    strlcat(command, " queue", size);
+/* The words held modifiers (KEY_MOD_*) add to an order: Shift queues it, " queue"; Ctrl narrows it to the selection's
+ * Tab subgroup, " subgroup", always last, when the player turned Subgroup order modifier key on (cl_subgroup_order),
+ * as 1.29.2 does (docs/games/warcraft-3/selection-rules.md#subgroup-orders). The game decides what both mean. */
+cstring_t CL_OrderModifierWords(uint32_t mods) {
+    bool const sub = (mods & KEY_MOD_CTRL) && Cvar_Integer("cl_subgroup_order", 0);
+    return mods & KEY_MOD_SHIFT ? (sub ? " queue subgroup" : " queue") : sub ? " subgroup" : "";
+}
+
+/* A command button's order takes the held modifiers' words (CL_OrderModifierWords): Shift only where the game marked
+ * the button queueable, Ctrl's subgroup on any, as a 1.29.2 Ctrl-click on Stop stops only the Tab subgroup. */
+static void SCR_LayoutApplyOrderModifiers(uiFrame_t const *frame, char *command, size_t size, uint32_t mods) {
+    if (!frame || frame->flags.type != FT_COMMANDBUTTON) return;
+    strlcat(command, CL_OrderModifierWords(frame->flagsvalue & UIFLAG_ORDER_QUEUEABLE ? mods : mods & ~KEY_MOD_SHIFT), size);
 }
 
 bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
@@ -2616,7 +2593,7 @@ bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
     int const x = mouse_event->x;
     int const y = mouse_event->y;
     int32_t const param = mouse_event->param;
-    bool const shift_held = mouse_event->shift_held;
+    uint32_t const mods = mouse_event->mods;
     vec2_t const point = SCR_ScreenToUI(x, y);
     uiFrame_t const *hovered_frame = NULL;
     int const modal_layer = SCR_LayoutModalLayer();
@@ -2730,7 +2707,7 @@ bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
             if (Rect_contains(SCR_LayoutRect(frame), &point)) {
                 char command[CMDARG_LEN * 2];
                 SCR_LayoutFormatOnClickCommand(frame->onclick, command, sizeof(command));
-                SCR_LayoutApplyOrderQueueModifier(frame, command, sizeof(command), shift_held);
+                SCR_LayoutApplyOrderModifiers(frame, command, sizeof(command), mods);
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
                 SZ_Printf(&cls.netchan.message, "%s", command);
                 return false;
@@ -2741,7 +2718,7 @@ bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
 }
 
 /* Dispatch a command-button hotkey the same way a mouse click on that */
-bool SCR_LayoutKeyEvent(int key, bool shift_held) {
+bool SCR_LayoutKeyEvent(int key, uint32_t mods) {
     int const upper = toupper(key);
     int const modal_layer = SCR_LayoutModalLayer();
 
@@ -2758,7 +2735,7 @@ bool SCR_LayoutKeyEvent(int key, bool shift_held) {
             if (is_cancel || (frame->hotkey && toupper(frame->hotkey) == upper)) {
                 char command[CMDARG_LEN * 2];
                 SCR_LayoutFormatOnClickCommand(frame->onclick, command, sizeof(command));
-                SCR_LayoutApplyOrderQueueModifier(frame, command, sizeof(command), shift_held);
+                SCR_LayoutApplyOrderModifiers(frame, command, sizeof(command), mods);
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
                 SZ_Printf(&cls.netchan.message, "%s", command);
                 return true;

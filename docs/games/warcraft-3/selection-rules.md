@@ -10,7 +10,8 @@ the 12/24 limit is in [Selection Limit](selection-limit.md).
 "Controllable" means the player owns the unit, or its owner shares control with the player: the owner called
 `SetPlayerAlliance(owner, player, ALLIANCE_SHARED_CONTROL, true)` (or checked Share Units for that player in the
 Allies dialog). The player's own grant to the owner does not count. "Main unit" is the focused unit of the current
-selection. A unit and a structure are different kinds.
+selection: the lowest handle of the focused subgroup, whatever the order the units were selected in, by a box or
+by script ([which unit acts](spell-cast-phases.md#channel-options)). A unit and a structure are different kinds.
 
 | The player | Retail 1.29.2 selects |
 |---|---|
@@ -55,6 +56,28 @@ Before this, the client merged a Shift-drag into its own copy of the selection a
 hit when none was controllable, so a box over an ally's army selected all of it. A box over a Barracks and a Farm
 selected both.
 
+## Subgroup orders
+
+The Gameplay options' **Subgroup order modifier key** (`cl_subgroup_order`, off by default as in 1.29.2) makes Ctrl
+narrow an order to the selection's Tab subgroup: the units of the focused unit's type, the group the command card
+shows. Off, Ctrl does nothing to an order.
+
+| Input with Ctrl held | Measured in 1.29.2 with the option on | Command |
+|---|---|---|
+| right-click on the ground | only the Tab subgroup moves | `smartpoint X Y subgroup` |
+| right-click on a widget (a tree) | only the Tab subgroup goes | `smart N [X Y] subgroup` |
+| a target click after Move (M) | only the Tab subgroup moves; Ctrl on the button itself and a plain target click move everyone | `point X Y subgroup` |
+| a command button click, Stop | only the Tab subgroup stops | `button CmdStop subgroup` |
+| a command hotkey, Ctrl+S | only the Tab subgroup stops | `button CmdStop subgroup` |
+
+The client adds the word after Shift's `queue` (`CL_OrderModifierWords`); the game drops it before the command's
+handler runs and, for that one command, lets `FOR_CONTROLLABLE_SELECTED_UNITS` reach only units of the focused
+unit's type (`G_OrderSubgroupAdmits`, g_commands.c). The selection stays as it was. A target click on a unit sends
+`select N` and takes no word: whether Ctrl narrows it in 1.29.2 is not measured.
+
+Measured on a BootyBay probe with three Footmen, three Riflemen and a Knight selected, Footmen focused, the option
+toggled through `HKCU\Software\Blizzard Entertainment\Warcraft III\Gameplay\subgrouporder`.
+
 ## Where retail does it
 
 `Warcraft III.exe` 1.29.2 (image base 0x400000), read through its RTTI vtables:
@@ -90,7 +113,9 @@ enemy and neutral passive units: boxes, clicks, Shift-clicks and Shift-boxes.
 buildings. `client_input.marquee_submits_*` and `client_input.shift_marquee_*` check the commands a drag and a
 Shift-drag send. `t_shared_control_direction.c` grants shared control one way only and checks that the grantee
 commands, box-selects, sees green and (with advanced control) spends and sees Team Resources, and that the granting
-owner gets none of that over the grantee's units.
+owner gets none of that over the grantee's units. `t_subgroup_orders.c` gives right-click, Stop and a Move target
+click the word and checks that only the focused type takes the order; `client_screen.ctrl_adds_subgroup_*` and the
+minimap Smart test in `cl_input.c` check the words the client sends.
 
 ```bash
 tools/oww.py test wc3-engine 'wc3_selection_*'

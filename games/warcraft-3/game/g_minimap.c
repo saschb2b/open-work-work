@@ -207,12 +207,7 @@ uint32_t G_SignalColorImage(gameClient_t *client) {
     }
     color %= count;
     if (client->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] == WC3_MINIMAP_ALLY_COLOR_WORLD) {
-        cstring_t index = Stb_IniCacheFind(&game.config.misc, "TeamColorFilter", "ColorIndexPlayer");
-        if (!index || !*index) {
-            fprintf(stderr, "WC3 signal: missing TeamColorFilter.ColorIndexPlayer\n");
-            return 0;
-        }
-        color = strtoul(index, NULL, 10);
+        if (!G_TeamColorFilter("ColorIndexPlayer", &color)) return 0;
         if (color >= count) {
             fprintf(stderr, "WC3 signal: ColorIndexPlayer %u exceeds TeamColors %u\n", color, count);
             return 0;

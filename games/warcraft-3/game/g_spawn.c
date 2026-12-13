@@ -1369,6 +1369,8 @@ static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
     return gi.BoxEdicts(&area, blockers, MAX_REPOSITION_BLOCKERS, G_RepositionBlocker) == 0;
 }
 
+static bool G_UnitFitsAt(void *unit, vec2_t const *spot) { return G_CanRepositionUnitAt(unit, spot); }
+
 /* The free-spot search of 1.29.2's CreateUnit and SetUnitPosition, which share it: CreateUnit through
  * 0x687ca0 and SetUnitPosition through unit vtable 0x180 (0x66bef0 -> 0x6bdf50) both reach unit vtable 0xdc
  * (0x66c240 -> 0x6be040 -> 0x7fce70 -> 0x8bf620). A free requested point is kept exactly. Otherwise up to 31 rings of
@@ -1379,22 +1381,28 @@ static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
  * kept and the unit is created overlapping. This replaced a Warsmash 300-point, 64-unit spiral that reached about
  * 544 units and picked other spots than retail. */
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out) {
-    static int const step[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
     vec2_t const min = CM_GetWorldBounds().min;
     if (!unit || !requested || !out) return false;
     *out = *requested;
     if (G_CanRepositionUnitAt(unit, requested)) return true;
+    vec2_t const cell = { min.x + (floorf((requested->x - min.x) / UNSTUCK_CELL) + 0.5f) * UNSTUCK_CELL,
+                          min.y + (floorf((requested->y - min.y) / UNSTUCK_CELL) + 0.5f) * UNSTUCK_CELL };
+    return G_WalkFreeSpotRings(&cell, UNSTUCK_CELL, G_UnitFitsAt, unit, out);
+}
+
+/* The ring walk of 0x8bf620 (scanner 0x8c06e0, mode 2), shared by the unit search above in 32-unit cells and by
+ * CreateUnit's structures in 64-unit steps (G_PlaceCreatedStructure, #684): up to UNSTUCK_RINGS rings round CENTRE,
+ * each from its south-west corner east along the south row, north up the east column, west along the north row and
+ * south down the west column, testing each spot after its step. OUT is written only when a spot fits. */
+bool G_WalkFreeSpotRings(vec2_t const *centre, float step, freeSpotFits_t fits, void *ctx, vec2_t *out) {
+    static int const dir[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
     for (int ring = 1; ring <= UNSTUCK_RINGS; ring++) {
-        int x = (int)floorf((requested->x - min.x) / UNSTUCK_CELL) - ring;
-        int y = (int)floorf((requested->y - min.y) / UNSTUCK_CELL) - ring;
+        int x = -ring, y = -ring;
         FOR_LOOP(side, 4) FOR_LOOP(i, 2 * ring) {
-            vec2_t cell;
-            x += step[side][0], y += step[side][1];
-            cell = MAKE(vec2_t, min.x + (x + 0.5f) * UNSTUCK_CELL, min.y + (y + 0.5f) * UNSTUCK_CELL);
-            if (G_CanRepositionUnitAt(unit, &cell)) {
-                *out = cell;
-                return true;
-            }
+            vec2_t spot;
+            x += dir[side][0], y += dir[side][1];
+            spot = MAKE(vec2_t, centre->x + (float)x * step, centre->y + (float)y * step);
+            if (fits(ctx, &spot)) return *out = spot, true;
         }
     }
     return false;

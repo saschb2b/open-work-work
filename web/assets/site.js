@@ -40,6 +40,7 @@ window.OWW = (() => {
     }
     if (persist) {
       try { localStorage.setItem(EDITION_KEY, ed); } catch (_) { /* storage unavailable */ }
+      document.dispatchEvent(new Event('editionchange'));
     }
   }
 

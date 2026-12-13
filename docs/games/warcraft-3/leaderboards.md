@@ -42,7 +42,9 @@ whatever its text, as 1.29.2 does ([#496](https://github.com/saschb2b/open-work-
 text frames parented to `LeaderboardListContainer`, written value first: the value right-aligned at its own
 client-measured width, then the label, which runs from the board's left inset to just before that value and carries
 `UILABEL_CUT_AT_WRAP`, so the client draws only the first line it would wrap to there. Row height follows the title
-font (`Font.Size * 1.25`) with a fallback.
+font (`Font.Size * 1.25`) with a fallback. The title is the script's label as written, never a `GlobalStrings.fdf` key
+lookup: 1.29.2 draws `CreateLeaderboardBJ(..., "HARD")` as "HARD" though GlobalStrings has HARD "Hard" (probe map,
+test `wc3_script_text_literal.*`), as it does script dialog texts ([JASS dialogs](jass-dialogs.md)).
 
 The geometry, measured in retail on probe maps at 960 px per UI unit (constants in `hud_leaderboard.c`):
 
