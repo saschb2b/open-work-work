@@ -693,7 +693,10 @@ static uint32_t G_RacePreference(mapPlayer_t const *player) {
  * sheep instead of a base. It now plays one of the four races, drawn at the start. The map player's playerRace stays
  * Random, so the loading screen shows Random and G_RacePreference keeps RACE_PREF_RANDOM. The lobby's Random Races
  * draws every seated player's race (the host's setup screen publishes every slot as Random, as 1.29.2's lobby shows). */
-static playerRace_t G_StartRace(mapPlayer_t const *player) {
+static playerRace_t G_StartRace(mapPlayer_t const *player, uint32_t number) {
+    /* Test Map draws even unused ordinary slots. Skipping them shifted the map script's first draw. */
+    if (level.setup.direct_random && number < PLAYER_NEUTRAL_AGGRESSIVE && player && !player->playerRace)
+        return (playerRace_t)G_DirectInteger(kPlayerRaceHuman, kPlayerRaceNightElf);
     if (!G_RaceDrawn(player)) return player ? player->playerRace : kPlayerRaceNone;
     return (playerRace_t)(kPlayerRaceHuman + G_Rand() % (kPlayerRaceNightElf - kPlayerRaceHuman + 1));
 }
@@ -731,9 +734,10 @@ void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernu
     ps->team = G_MapPlayerTeam(mapinfo, playernum);
     /* Neutral Passive was forced to light grey (8); 1.29.2's GetPlayerColor(Player(27)) is 27, black (#824). */
     ps->color = player ? player->color : playernum;
-    ps->race = G_StartRace(player);
+    ps->race = G_StartRace(player, playernum);
     ps->name = (string_t)name;
-    ps->start_location = player ? (int32_t)playernum : -1;
+    /* Empty users keep their script location, but Echo Isles' unused slots have none. */
+    ps->start_location = player && (!level.setup.direct_random || player->used) ? (int32_t)playernum : -1;
     ps->stats[PLAYERSTATE_OBSERVER] = player && player->lobbyObserver; /* g_observers.c */
     ps->stats[PLAYERSTATE_FOOD_CAP_CEILING] = (uint32_t)MAX(0, game.constants.foodCeiling);
     ps->stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 100;
@@ -997,8 +1001,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     if (mapinfo) FOR_LOOP(i, MAX_PLAYERS) level.setup.players += mapinfo->players[i].used;
     level.setup.game_type = 4;
     G_GameSpeedInitMap();
-    G_GameOptionsInitMap(mapinfo); /* before the players: G_StartRace reads Random Races */
     G_InitMapDifficulty(map_path);
+    G_GameOptionsInitMap(mapinfo); /* before the players: G_StartRace reads Random Races */
     level.setup.resource_density = level.setup.creature_density = 2;
     if (mapinfo) {
         strlcpy(level.setup.name, G_LevelString(mapinfo->mapName ? mapinfo->mapName : ""), sizeof(level.setup.name));
