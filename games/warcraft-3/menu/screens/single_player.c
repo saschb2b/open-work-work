@@ -73,7 +73,7 @@ typedef struct {
     UINAME background;
     UINAME ambient; /* AmbientSound: the AmbienceSounds.slk loop its screen plays (#857) */
     bool default_open, fog_set;
-    float fog_style, fog_start, fog_end;
+    float fog_style, fog_start, fog_end, fog_density;
     color32_t fog_color;
     singlePlayerMission_t missions[SINGLE_PLAYER_MAX_MISSIONS];
     uint32_t num_missions;
@@ -99,6 +99,7 @@ static singlePlayerCampaignField_t const campaign_fields[] = {
     CAMPAIGN_FIELD("BackgroundFogStyle", fog_style, BZ_FIELD_FLOAT),
     CAMPAIGN_FIELD("BackgroundFogStart", fog_start, BZ_FIELD_FLOAT),
     CAMPAIGN_FIELD("BackgroundFogEnd", fog_end, BZ_FIELD_FLOAT),
+    CAMPAIGN_FIELD("BackgroundFogDensity", fog_density, BZ_FIELD_FLOAT),
     CAMPAIGN_FIELD("BackgroundFogColor", fog_color, BZ_FIELD_COLOR32_ARGB),
 };
 
@@ -786,10 +787,15 @@ static void SinglePlayer_DrawCampaignBackdrop(void) {
         singlePlayerCampaign_t const *campaign = SinglePlayer_SelectedCampaign();
         campaign = campaign ? campaign : SinglePlayer_DefaultCampaign();
         if (campaign) {
-            viewdef.fogEnable = campaign->fog_style == 0 && isfinite(campaign->fog_start) &&
-                isfinite(campaign->fog_end) && campaign->fog_end > campaign->fog_start;
+            /* Styles 1 and 2 thin in the density alone (fogEquation_t), so their start and end gate nothing. */
+            bool const linear = campaign->fog_style == FOG_LINEAR;
+            viewdef.fogEnable = (linear || campaign->fog_style == FOG_EXP || campaign->fog_style == FOG_EXP2) &&
+                (linear ? isfinite(campaign->fog_start) && isfinite(campaign->fog_end) &&
+                 campaign->fog_end > campaign->fog_start : isfinite(campaign->fog_density));
+            viewdef.fogEquation = viewdef.fogEnable ? (fogEquation_t)campaign->fog_style : FOG_LINEAR;
             viewdef.fogStart = campaign->fog_start;
             viewdef.fogEnd = campaign->fog_end;
+            viewdef.fogDensity = campaign->fog_density;
             viewdef.fogColor = (vec3_t){BYTE2FLOAT(campaign->fog_color.r), BYTE2FLOAT(campaign->fog_color.g), BYTE2FLOAT(campaign->fog_color.b)};
         }
         viewdef.rdflags = RDF_NOWORLDMODEL | RDF_NOFRUSTUMCULL |
@@ -1837,13 +1843,12 @@ void SinglePlayerMenu_ShowCustomCampaign(void) {
         fprintf(stderr, "Custom campaign: %s names no scene; showing %s\n", custom_campaign_path, scene->background);
     }
     /* The scene takes the w3f's fog whatever its style, from its start to its end distance, its bytes blue, green, red,
-     * alpha; style 3 draws linear as 0 does (1.29.2, measured #857). Before, the scene had no fog at all. */
+     * alpha; style 3 draws linear as 0 does (1.29.2, measured #857). Before, the scene had no fog at all. Fix (#991):
+     * styles 1 and 2 draw their exponential curves in the density; they were left out. */
     custom_campaign.fog_style = info->fog == 3 ? 0 : (float)info->fog;
     custom_campaign.fog_start = info->fogz[0], custom_campaign.fog_end = info->fogz[1];
+    custom_campaign.fog_density = info->density;
     custom_campaign.fog_color = (color32_t){ info->fogcolor[2], info->fogcolor[1], info->fogcolor[0], info->fogcolor[3] };
-    /* TODO: exponential fog (styles 1 and 2, #991): the renderer draws linear fog only, so these scenes show none. */
-    if (info->fog == 1 || info->fog == 2)
-        fprintf(stderr, "Custom campaign: %s's exponential fog (style %u) is not drawn\n", custom_campaign_path, info->fog);
     W3N_FreeInfo(info);
     UI_FreeMapInfo(&strings);
     SinglePlayer_SelectCampaign(&custom_campaign);

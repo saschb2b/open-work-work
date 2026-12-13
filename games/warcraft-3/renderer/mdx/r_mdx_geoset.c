@@ -890,9 +890,10 @@ void MDX_RenderModel(renderEntity_t const *entity,
         sceneLight_t scene;
         bool fogEnable;
         vec3_t fogColor;
-        float fogStart, fogEnd;
+        vec4_t fogParams;
     } last;
     static bool last_valid = false;
+    vec4_t const fog = R_SceneFogParams(&tr.viewDef);
     bool const view_changed = !last_valid
         || memcmp(last.vp, viewProjectionMatrix, sizeof(last.vp)) != 0
         || memcmp(&last.tex, &tr.viewDef.textureMatrix, sizeof(last.tex)) != 0
@@ -901,8 +902,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
         || last.fogEnable != tr.viewDef.fogEnable
         || (tr.viewDef.fogEnable &&
             (memcmp(&last.fogColor, &tr.viewDef.fogColor, sizeof(last.fogColor)) != 0
-             || last.fogStart != tr.viewDef.fogStart
-             || last.fogEnd != tr.viewDef.fogEnd));
+             || memcmp(&last.fogParams, &fog, sizeof(fog)) != 0));
     if (view_changed) {
         MDLX_SetViewState(shader);
         shader->state.firstBoneLookupIndex = 0.0f;
@@ -912,8 +912,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
         last.scene = tr.scene;
         last.fogEnable = tr.viewDef.fogEnable;
         last.fogColor = tr.viewDef.fogColor;
-        last.fogStart = tr.viewDef.fogStart;
-        last.fogEnd = tr.viewDef.fogEnd;
+        last.fogParams = fog;
         last_valid = true;
     }
     /* Not part of the cached view key: a portrait can share the world camera's matrices but never its depth map. */

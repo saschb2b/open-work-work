@@ -1,7 +1,7 @@
 /* test_menu_custom_campaign_fog.c — a custom campaign's scene takes war3campaign.w3f's terrain fog, as 1.29.2's does
  * (measured with tools/oww.py retail, #857): whatever its style, from its start to its end distance, in the colour its
- * bytes give in blue, green, red, alpha order; style 3 draws linear as 0 does, and the exponential styles 1 and 2 are
- * not drawn yet (the renderer has linear fog only). docs/games/warcraft-3/file-docs/w3n.md. */
+ * bytes give in blue, green, red, alpha order; style 3 draws linear as 0 does, and styles 1 and 2 draw their exponential
+ * curves in the w3f's density (#991). docs/games/warcraft-3/file-docs/w3n.md. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -79,8 +79,14 @@ TEST(menu_custom_campaign_fog, the_scene_takes_the_w3f_fog_in_blue_green_red_ord
         T_FEQ(view->fogColor.z, 79 / 255.0f, .001f);
         Cmd_ExecuteString("menu_ingame");
     }
-    T_ASSERT(!mcf_play(2, 2017)->fogEnable); /* TODO: exponential (#991); the renderer draws linear fog only */
-    Cmd_ExecuteString("menu_ingame");
+    FOR_LOOP(i, 2) { /* styles 1 and 2 thin in the density alone: an end at the start still fogs (#991) */
+        viewDef_t const *view = mcf_play(i + 1, 17);
+        T_ASSERT(view->fogEnable);
+        T_EQ(view->fogEquation, i ? FOG_EXP2 : FOG_EXP);
+        T_FEQ(view->fogDensity, 0.5f, .0001f);
+        T_FEQ(view->fogColor.x, 3 / 255.0f, .001f);
+        Cmd_ExecuteString("menu_ingame");
+    }
     T_ASSERT(!mcf_play(0, 17)->fogEnable); /* an end at its start fogs nothing */
     Cmd_ExecuteString("menu_ingame");
     UI_ResetGlueSceneModels();
