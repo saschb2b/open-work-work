@@ -446,10 +446,15 @@ void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
  * range fought alone while they stood idle beside it. A hit by an enemy on a unit of a non-neutral player now gives
  * that player's idle units within the radius the attack their own idle scan would give them, Stop guard return
  * included. Standing under ai_stand is what idle means: Hold Position, any running or queued order, a fight and a
- * gathering or building worker all have another move and are left alone, and so is a unit whose acquisition range
- * is 0 (a script's SetUnitAcquireRange), which never attacks by itself. One fan-out per hit, never recursive.
- * The data gives only the radius; that allies' units do not answer is this engine's limit, not established retail
- * behavior (docs/games/warcraft-3/guard-position.md). */
+ * gathering or building worker all have another move and are left alone. One fan-out per hit, never recursive.
+ * Measured in 1.29.2 (docs/games/warcraft-3/guard-position.md): an ally's units answer too when the victim's owner
+ * asks that ally for help and the ally answers it (call_for_help_answers); an idle worker (UNIT_TYPE_PEON) never
+ * answers; a unit whose acquisition range a script set to 0 answers. The engine had called the victim's own units
+ * only, workers included, and none with acquisition range 0. */
+static bool call_for_help_answers(uint32_t owner, uint32_t helper) {
+    return helper == owner || (helper < MAX_PLAYERS && (level.alliances[owner][helper] & (1u << ALLIANCE_HELP_REQUEST)) && (level.alliances[helper][owner] & (1u << ALLIANCE_HELP_RESPONSE)));
+}
+
 void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
     float radius;
     if (!victim || !attacker || !attacker->inuse || M_IsDead(attacker) || M_IsDead(victim) ||
@@ -460,10 +465,11 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
     if (radius <= 0.0f) return;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ally = g_edicts + i;
-        if (ally == victim || !ally->inuse || ally->s.player != victim->s.player || !ally->currentmove ||
-            ally->currentmove->think != ai_stand || !(ally->svflags & SVF_MONSTER) || M_IsDead(ally) ||
-            (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
-            G_AcquisitionRange(ally) <= 0.0f || Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
+        if (ally == victim || !ally->inuse || !call_for_help_answers(victim->s.player, ally->s.player) ||
+            !ally->currentmove || ally->currentmove->think != ai_stand || !(ally->svflags & SVF_MONSTER) ||
+            M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
+            G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
+            Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
             S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE)) continue;
         /* The attacker must be a target this unit's own idle scan would take: filter_sight asks for `ally`. */
         ai_current_entity = ally;
