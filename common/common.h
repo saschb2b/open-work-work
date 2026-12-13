@@ -285,6 +285,11 @@ bool FS_FileExists(cstring_t fileName);
 bool FS_ResolveLoosePath(cstring_t fileName, string_t out, uint32_t out_size);
 bool FS_LooseFileTime(cstring_t fileName, int64_t *mtime);
 handle_t FS_ReadFile(cstring_t filename, uint32_t *size);
+/* Files read before every mounted one: a program that holds files in memory (the map editor's open map) answers
+ * FS_ReadFile and FS_FileExists with its bytes, which FS_ReadFile copies. NULL clears. Set only by a program whose
+ * files are read on one thread: the overlay is called without the file system's lock. */
+typedef bool (*fsOverlay_t)(cstring_t name, void const **data, uint32_t *size, void *user);
+void FS_SetOverlay(fsOverlay_t read, void *user);
 handle_t FS_ReadPriorityFile(cstring_t filename, uint32_t *size);
 void FS_ReadFileAll(cstring_t filename, void (*callback)(handle_t buf, uint32_t size, void *ud), void *ud);
 

@@ -242,12 +242,10 @@ static void Ed_SnUse(bool music) {
 static void Ed_SnCmdUseSound(void) { Ed_SnUse(false); }
 static void Ed_SnCmdUseMusic(void) { Ed_SnUse(true); }
 
-/* The chosen sound's file, or the tree's chosen file, through the engine's mixer. TODO: a file of the map itself (an
- * imported sound) is not in the data the mixer reads from, so it does not play here; it plays in the game. */
+/* The chosen sound's file, or the tree's chosen file, through the engine's mixer, which reads a file of the map (an
+ * imported sound) before the game data as the game does (ed_assets.c). */
 static void Ed_SnCmdPlay(void) {
-    cstring_t const path = Ed_SnHasSel() ? Ed_SoundFile()->sounds[edsn.sel].path : edsn.file;
-    if (W3Map_Find(&ed.doc.map, path)) return Ed_Fail(S_ERROR_CANTOPEN, path, "the editor does not play a file of the map yet");
-    ed.ei.PlaySound(path);
+    ed.ei.PlaySound(Ed_SnHasSel() ? Ed_SoundFile()->sounds[edsn.sel].path : edsn.file);
 }
 
 /* The regions that play a sound, their names after one another; how many. */
