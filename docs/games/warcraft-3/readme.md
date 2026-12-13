@@ -136,6 +136,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [How flying units push each other apart](flyer-repulse.md): idle flyers drift to 150 or 205 apart (`repulse`).
 - [Formation movement](formation-movement.md): the group's shared speed, the minimap button and Alt-F that turn it off,
   and Alt flipping it for one order.
+- [Formation ranks](formation-ranks.md): melee in front, ranged behind; the rows each `formation` rank stands in.
 - [Groups crossing](group-crossing.md): how two walkers meeting head-on pass each other.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)

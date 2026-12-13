@@ -1,0 +1,81 @@
+# Melee in front, ranged behind: a group's formation ranks
+
+Where 1.29.2 stands each kind of unit of a mixed group on a group move, measured on a flat map with a player's
+selection right-clicked 2500 east, formation on (December 2026,
+[#793](https://github.com/saschb2b/open-work-work/issues/793)), and how Open Work Work matches it. It refines the
+grid of [how a group order spreads the group](group-order-spread.md); the code is `move_setup_formation`,
+`move_formation_rows`, `move_formation_row`, `move_sort_formation` and `move_formation_slot` in
+`games/warcraft-3/game/skills/s_move.c`, behind both the right-click and `GroupPointOrder`.
+
+## The rule
+
+- **Ranks.** `UnitData.slk`'s `formation` column sorts the group front to back, the lowest first: Footman, Knight,
+  Tauren, Grunt, Abomination, Ghoul and Huntress 0; Rifleman, Mortar Team, Headhunter, Shaman, Witch Doctor, Archer,
+  Dryad, Sorceress, Necromancer, Crypt Fiend and Gyrocopter, among others, 2; Catapult and Meat Wagon 3; Peasant 4.
+  The game reads it as `UnitData->formationRank`.
+- **Each rank starts rows of its own.** 9 Footmen and 3 Riflemen stand rows of 4, 4 and 1 Footmen, the ninth alone in
+  the middle, and the Riflemen behind it; a Rifleman never shares the ninth Footman's row.
+- **Columns.** `ceil(sqrt(n))`, one row for two or three units, as for one kind; then one more column while the
+  rows outnumber the columns (`move_formation_rows`). 4 Footmen and 4 Riflemen would make rows of 3, 1, 3 and 1 in
+  three columns, so they stand two rows of four; 1 Footman and 7 Riflemen take four columns; 6 Footmen and 2
+  Riflemen keep three.
+- **Across:** `4c + 64` apart for the group's largest collision `c`, unchanged; a short row stands on the full row's
+  places.
+- **Along:** the rows of one rank stand `2c + 80` apart for that rank's own largest collision (Headhunters 141 apart
+  behind Tauren, Sorceresses 113); the next rank stands 176 behind the last row of the one before, whatever the
+  collisions (171 to 179 measured with collisions 16, 32 and 48).
+- **Centre:** the slots' mean is the click. Each unit then stops 10 to 13 short of its slot, so every scene's units
+  averaged 10 to 13 behind it. 7 Footmen in rows of 3, 3 and 1 stood 89, -53 and -198 along: slots 101, -41 and
+  -183, where rows centred on the click would be 142, 0 and -142. One kind keeps this rule too.
+
+## Measured
+
+Each row's mean distance along the travel from the click once the units stopped (1.29.2), and Open Work Work's slots;
+1.29.2's units stop about 12 short of theirs.
+
+| Group | 1.29.2 rows | Open Work Work slots |
+| --- | --- | --- |
+| 6 Footmen, 2 Riflemen | 124, -22 / -195 | 133, -9 / -185 |
+| 2 Footmen, 6 Riflemen | 172 / -1, -145 | 186 / 10, -134 |
+| 8 Footmen, 4 Riflemen | 142, 0 / -176 | 153, 11 / -165 |
+| 9 Footmen, 3 Riflemen | 175, 35, -110 / -288 | 186, 44, -98 / -274 |
+| 4 Footmen, 4 Riflemen, 2 Peasants | 127 / -48 / -223 | 141 / -35 / -211 |
+| 1 Footman, 7 Riflemen | 194 / 22, -122 | 208 / 32, -112 |
+| 2 Footmen, 2 Riflemen | 73 / -101 | 88 / -88 |
+| 4 Footmen, 4 Riflemen in any start order | 78 / -99 | 88 / -88 |
+| 4 Sorceresses, 4 Peasants | 78 / -100 | 88 / -88 |
+| 5 Sorceresses, 2 Peasants | 104, -10 / -186 | 114, 2 / -174 |
+| 2 Tauren, 5 Headhunters | 156 / -23, -164 | 167 / -9, -153 |
+| 5 Footmen; 7 Footmen | 43, -95; 89, -53, -198 | 57, -85; 101, -41, -183 |
+| 5 Footmen, 5 Riflemen | 205, 64 / -113, -259 (three columns) | 188, 46 / -130, -274 (four columns) |
+| 4 Tauren, 4 Headhunters | 184, 12 / -165 (Tauren in rows of 3 and 1) | 88 / -88 |
+
+A slash parts the ranks. `t_formation_ranks.c` checks the slots of eight of these through both entry points, and
+`t_group_move_player_spread.c` the grid of one kind.
+
+## Not matched yet
+
+- **5 Footmen and 5 Riflemen** stood three columns (rows of 3, 2, 3 and 2) where the rule above takes four (4, 1, 4
+  and 1). No rule found fits this scene and the twelve others
+  ([#855](https://github.com/saschb2b/open-work-work/issues/855)).
+- **Collisions that differ across the ranks.** 4 Tauren (48) and 4 Headhunters (32) stood the Headhunters 192 apart,
+  as their own collision, and only three Tauren in a row of the same width (about 271 apart), the fourth in a row
+  behind; with 2 Tauren and 5 Headhunters the Tauren stood on the Headhunters' outer places. Open Work Work spaces
+  every column at the Tauren's 256. Which rank sets the width is not measured
+  ([#856](https://github.com/saschb2b/open-work-work/issues/856)).
+- **The back ranks wait** about a second before they walk ([formation movement](formation-movement.md#not-matched-yet));
+  Open Work Work starts every rank at once.
+
+## Running it
+
+`tools/parity/probes/formation-rank.j` (the q scenes: Footmen, Riflemen and Peasants) and
+`tools/parity/probes/formation-rank-sizes.j` (the r scenes: other collisions, and one kind's centre) are spliced into
+the flat map as the [unreachable-point probe](move-unreachable-goal.md#running-it) is, and run with a right-click
+each scene asks for ([measuring retail](../../retail-measurement.md)):
+
+```bash
+python3 tools/oww.py retail rank.w3x --fullscreen --size 800x600 --clicks fm-ask.txt --result fm-flat.txt
+```
+
+The trace's `E` lines give each unit's end point; turn them into the travel's frame (the issued point is in the `I`
+lines) and group them into rows by their distance along it.
