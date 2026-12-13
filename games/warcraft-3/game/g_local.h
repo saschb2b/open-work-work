@@ -251,6 +251,7 @@ enum {
     AI_DEVOURING = 1 << 16, /* owns an active Devour digestion thinker */
     AI_DEVOURED = 1 << 17, /* swallowed living unit: off-world until release or digestion */
     AI_TRANSMUTE_NO_BOUNTY = 1 << 18, /* transient death-policy bit set only during Transmute conversion */
+    AI_CORPSE_FAST_DECAY = 1 << 19, /* corpse lifecycle; iocainepowder was on when decay began: each phase 16x shorter */
 };
 
 /* Authored damage category indexing combat armor multipliers; values match WC3 table order. */
@@ -4731,8 +4732,13 @@ typedef enum {
     CHAT_CHEAT_FAST = 1u << 4, /* warpten: training, construction, research and building upgrades 16 times faster */
     CHAT_CHEAT_FOOD = 1u << 5, /* pointbreak: training goes past the food cap */
     CHAT_CHEAT_TECH = 1u << 6, /* synergy: a unit's or building's own requirements are lifted */
+    CHAT_CHEAT_NO_VICTORY = 1u << 7, /* itvexesme: IsNoVictoryCheat, which Blizzard.j's AllowVictoryDefeat reads */
+    CHAT_CHEAT_NO_DEFEAT = 1u << 8, /* strengthandhonor: IsNoDefeatCheat, read the same way */
+    CHAT_CHEAT_DECAY = 1u << 9, /* iocainepowder: a corpse that begins to decay gets AI_CORPSE_FAST_DECAY (m_unit.c) */
 } chatCheatFlag_t;
+#define CHAT_CHEAT_RATE 16.0f // times; 1.29.2's warpten (production) and iocainepowder (corpse decay), both measured
 bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag);
+bool G_ChatCheatOn(chatCheatFlag_t flag); /* any player's: for the natives that name none (IsNoVictoryCheat) */
 float G_PlayerWorkRate(uint32_t player); /* warpten's 16, else 1: how fast the player's production advances */
 void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
 void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);

@@ -69,7 +69,24 @@ the codes bracket when each code was typed, since a code fires no chat trigger.
 | `pointbreak` | a footman trained at 7 food used of a cap of 0, refused before; the cap did not change, the used food went to 9 |
 | `synergy` | a Knight trained from a lone Barracks and a Keep upgraded to a Castle without an Altar, both refused before |
 | `sharpandshiny` | every upgrade with an `effect1` in UpgradeData went up one level, every race's (Rome, Rume, Resm too): Iron Forged Swords to level 1 of 3 though a Castle stood, Animal War Training, Long Rifles, Storm Hammers. Four typings (`ch9.j`) took Rhme, Rhar and Rome to 3, Rhlh, Rhst and Rhpt to their 2, Rhan, Rhri, Rhhb and Rhgb to their 1; `Cheat enabled!` each time. Defend, Backpack, Flare, Control Magic and Cloud, whose `effect1` is `_`, stayed at 0. The Defend research that finished early in `ch8.j` was `warpten`'s |
-| `whoisjohngalt` | `Cheat enabled!`, but research took its full time: what it does is not measured |
+| `whoisjohngalt` | a toggle (`Cheat enabled!`, then `Cheat disabled!`); research took its full time, and a Blacksmith with no Keep was still refused Steel Forged Swords: what it does is not measured |
+
+### Game end and decay
+
+Probe map `ge.j`, run twelve times with `tools/oww.py retail` and the lines of `ge1.lines` to `ge12.lines` typed,
+logged the player's `EVENT_PLAYER_VICTORY`,
+`EVENT_PLAYER_DEFEAT` and `EVENT_PLAYER_LEAVE`, its slot state, each unit's death and decay events and the moment a
+corpse was gone (`GetUnitTypeId` 0, read every 0.02 s). Chat lines `v` and `d` ran Blizzard.j's
+`CustomVictoryBJ(Player(0), true, true)` and `CustomDefeatBJ(Player(0), "probe defeat")`.
+
+| Code | 1.29.2 |
+|---|---|
+| `allyourbasearebelongtous` | `Cheat enabled!`; the player's `EVENT_PLAYER_VICTORY` fired. No dialog in 20 s, the slot stayed playing, the game went on |
+| `somebodysetupusthebomb` | `Cheat enabled!`; the player's `EVENT_PLAYER_DEFEAT` fired, and nothing else |
+| `itvexesme` | a toggle. While on, `v` showed no dialog (without it: `Victory!` with Continue and Quit Campaign); `allyourbasearebelongtous` still fired its event |
+| `strengthandhonor` | a toggle. While on, `d` showed no dialog (without it: the text with Restart, Reduce Difficulty, Load Game and Quit Campaign); `somebodysetupusthebomb` still fired its event |
+| `iocainepowder` | a toggle. A footman whose death animation (3.04 s) ended while it was on was gone 5.63 s later in place of 90 s (`DecayTime` 2 plus `BoneDecayTime` 88), a farm 1.86 s after its 2.33 s one in place of 30 s (`StructureDecayTime`): 16 times faster. It held when the code was turned off during the decay. Corpses already decaying when it went on, the bone phase too, kept their time. The death animation kept its length |
+| `tenthleveltaurenchieftain` | no message at all, and not chat; it is said to play a song, which a run on Xvfb cannot hear |
 
 ## In the engine
 
@@ -89,18 +106,22 @@ a line whose first word is a code runs it and is consumed: no recipient, no trig
 | `warpten` | toggles `CHAT_CHEAT_FAST`: `G_PlayerWorkRate` is 16, and training (`ai_train_build`), research, building upgrades (`G_RunBuildingUpgradeFrame`) and construction (`s_repair.c` for Human, `g_building.c` for the others) advance by it each frame; a hero's revival, not measured, keeps its time |
 | `pointbreak` | toggles `CHAT_CHEAT_FOOD`: `G_PlayerHasFoodFor` (`g_food.c`) answers yes, and the trained unit's food is still counted |
 | `synergy` | toggles `CHAT_CHEAT_TECH`: `G_RequirementsSatisfied` (`g_building.c`) skips the type's own `Requires`; the hero limit and hero tiers, not measured, still hold |
+| `allyourbasearebelongtous`, `somebodysetupusthebomb` | `G_PublishEvent` of the player's `EVENT_PLAYER_VICTORY` or `EVENT_PLAYER_DEFEAT`; the player is not removed, so a map's own triggers decide (melee's `MeleeTriggerActionPlayerDefeated`) |
+| `itvexesme`, `strengthandhonor` | toggle `CHAT_CHEAT_NO_VICTORY` and `CHAT_CHEAT_NO_DEFEAT`, which the natives `IsNoVictoryCheat` and `IsNoDefeatCheat` report (`G_ChatCheatOn`) to Blizzard.j's `AllowVictoryDefeat` |
+| `iocainepowder` | toggles `CHAT_CHEAT_DECAY`; `unit_begin_decay` (`m_unit.c`) sets or clears the corpse's `AI_CORPSE_FAST_DECAY` from it, and each phase of such a corpse is 1/16 of its Misc time to the end; a Hero's dissipation, not measured, keeps its time |
 | `sharpandshiny` | `G_AddPlayerTechResearched` by 1 on each UpgradeData row whose `effect1` is not `_` and whose level is below its `maxlevel`; a map's own new upgrade types, not measured, are not walked |
 
-The codes that stay on are bits of `gameClient_t.chat_cheats` (`chatCheatFlag_t`, saved, version 198), read through
+The codes that stay on are bits of `gameClient_t.chat_cheats` (`chatCheatFlag_t`, saved, version 199), read through
 `G_PlayerChatCheat`. While `CHAT_CHEAT_SEE_ALL` is on, `G_FowPlayerCanSeeEntity` and `G_FowPlayerCanHoverEntity` answer true for every unit not
 invisible to the player, as with fog off (`G_FowPlayerSeesUnits` in `g_fow.c`). `G_FowPointIsVisible` follows the
 script's fog. The `fog` console cheat (`g_cmd_status.c`) sets the script's flags, not this one.
 
-Not yet taken: `allyourbasearebelongtous`, `somebodysetupusthebomb`, `strengthandhonor`, `itvexesme`, `iocainepowder`,
-`motherland`, `whoisjohngalt`, `tenthleveltaurenchieftain`. Typed now they are chat. The developer console's own
+Not yet taken: `whoisjohngalt` (its effect unknown), `tenthleveltaurenchieftain` (its song unheard) and `motherland`
+(a campaign's level jump, not measured). Typed now they are chat. The developer console's own
 `warpten` (`g_commands.c`) is instant build, not retail's 16 times.
 
-`warpten`, `pointbreak`, `synergy` and `thedudeabides` print `Cheat disabled!` when typed again (`ch9.j`).
+`warpten`, `pointbreak`, `synergy` and `thedudeabides` print `Cheat disabled!` when typed again (`ch9.j`), as do
+`itvexesme`, `strengthandhonor`, `iocainepowder` and `whoisjohngalt` (`ge9.j`).
 
 Tests: `games/warcraft-3/game/tests/t_chat_cheats.c`, `t_iseedeadpeople.c`, `t_chat_cheats_spells.c`,
-`t_chat_cheats_production.c`, `t_sharpandshiny.c`.
+`t_chat_cheats_production.c`, `t_sharpandshiny.c`, `t_chat_cheats_game_end.c`, `t_iocainepowder.c`.
