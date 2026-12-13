@@ -1830,6 +1830,14 @@ void SinglePlayerMenu_ShowCustomCampaign(void) {
         snprintf(custom_campaign.background, sizeof(custom_campaign.background), "%s", scene->background);
         fprintf(stderr, "Custom campaign: %s names no scene; showing %s\n", custom_campaign_path, scene->background);
     }
+    /* The scene takes the w3f's fog whatever its style, from its start to its end distance, its bytes blue, green, red,
+     * alpha; style 3 draws linear as 0 does (1.29.2, measured #857). Before, the scene had no fog at all. */
+    custom_campaign.fog_style = info->fog == 3 ? 0 : (float)info->fog;
+    custom_campaign.fog_start = info->fogz[0], custom_campaign.fog_end = info->fogz[1];
+    custom_campaign.fog_color = (color32_t){ info->fogcolor[2], info->fogcolor[1], info->fogcolor[0], info->fogcolor[3] };
+    /* TODO: exponential fog (styles 1 and 2, #991): the renderer draws linear fog only, so these scenes show none. */
+    if (info->fog == 1 || info->fog == 2)
+        fprintf(stderr, "Custom campaign: %s's exponential fog (style %u) is not drawn\n", custom_campaign_path, info->fog);
     W3N_FreeInfo(info);
     UI_FreeMapInfo(&strings);
     SinglePlayer_SelectCampaign(&custom_campaign);
