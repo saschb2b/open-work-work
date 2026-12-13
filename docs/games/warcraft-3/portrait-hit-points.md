@@ -38,7 +38,10 @@ drew it centred and cut at both ends, in a frame 0.0835 wide. The flag is protoc
 The renderer spaces glyphs by their ink box too ([text glyph spacing](../../text-glyph-spacing.md)). Before
 [issue #953](https://github.com/saschb2b/open-work-work/issues/953) it spaced them by their advance, so every
 `NNNNN / NNNNN` was as wide as every other (87 pixels) and every `NNNNNN / NNNNNN` 103: it showed all five-digit pairs,
-`20000 / 20000` too, and dropped all six-digit ones, `111111 / 111111` too.
+`20000 / 20000` too, and dropped all six-digit ones, `111111 / 111111` too. Now `111111 / 111111` shows and the
+other six-digit texts drop, as in 1.29.2, but the label's font is about 10 % smaller than 1.29.2's (`19999 / 19999` 80
+pixels at 1024x768, `20000 / 20000` 91), so it still shows `20000 / 20000`, `50000 / 50000`, `88888 / 88888` and
+`99999 / 99999` ([#1035](https://github.com/saschb2b/open-work-work/issues/1035)).
 
 ## How it was measured
 
