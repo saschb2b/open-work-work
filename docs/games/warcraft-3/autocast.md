@@ -311,12 +311,28 @@ than the caster with an attack target. The engine took any unit of the side in r
 - Not measured: whether a friend still walking to its target counts for Inner Fire (the engine counts it,
   `BZ_COMPAT_GUESS` at `S_AutocastFighterSense`), and whether Spell Steal, Frenzy, Replenish and Web follow the
   rule (they keep the side filter).
-- The cast follows quickly: a Sorceress made 0.5, 1.0 or 2.0 s into the game slowed a Footman ordered to attack
-  her Peasant 0.1 s after the order; after a Slow she slowed the next enemy as soon as its 1 s cooldown allowed.
+- After a Slow she slowed the next enemy as soon as its 1 s cooldown allowed.
 - A Sorceress under a player's Attack order slowed nobody, not even the Footman she attacked that was attacking her
   Peasant: [On an attack order](#on-an-attack-order).
-- Still different: one made in the map's initialization first slowed at 3.1 s
-  ([#737](https://github.com/saschb2b/open-work-work/issues/737)).
+
+#### Not in the caster's first 3 s
+
+A caster orders no Slow, Curse or Faerie Fire autocast in its first 3 s. Measured with probe maps `aq2.j` and
+`aq4.j` (run through `tools/oww.py retail`): each caster of player 0 had two enemy Footmen made 0.3 or 0.5 s after it,
+which it fought from then on, and the effect time minus the caster's cast point (`castpt`) is when the cast was ordered:
+
+| Caster, made at | First effect | Cast point | Ordered after it was made |
+| --- | --- | --- | --- |
+| Sorceress, at initialization (three of them) | 3.48 s | 0.45 s | 3.03 s |
+| Banshee, Curse, at initialization | 3.52 s | 0.5 s | 3.02 s |
+| Druid of the Talon, Faerie Fire, at initialization | 3.73 s | 0.7 s | 3.03 s |
+| Sorceress at 0.5, 1, 2, 3 s | 3.98, 4.48, 5.52, 6.52 s | 0.45 s | 3.03-3.07 s |
+
+Friendly autocasts were not held: a Priest made at initialization healed at 0.52 s, a Shaman's Bloodlust went out at
+1.67 s, and the units fought from 0.4-1.0 s on. `S_AutocastFoeSense` (`s_spell.c`) takes no target before
+`AUTOCAST_FOE_AGE` (3000 ms) after the caster's `spawn_time`; units placed with the map are made at 0. Before issue
+#737 the first acquisition slot cast. Not measured: Frost Armor, Abolish Magic, Parasite and Web, which keep no wait.
+Test: `t_autocast_birth_delay.c`.
 
 ### Not on a unit that has the buff
 
