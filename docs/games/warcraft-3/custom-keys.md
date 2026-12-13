@@ -51,7 +51,7 @@ above is.
 The file is this machine's. It answers only while the HUD is written for a player whose client plays on this machine
 (`gi.ClientIsLocal`, the loopback connection; `ui_current_client` names the player). A LAN guest's card keeps the
 data's keys: retail reads each player's own file on their own machine, and a guest's file does not reach the host
-yet (a parity issue).
+yet ([#724](https://github.com/saschb2b/open-work-work/issues/724)).
 
 ## Measured in 1.29.2
 
@@ -67,6 +67,6 @@ with `maptool -obj hpea.ubpx=1 -obj hpea.uhot=X`; the file in the prefix's
 | `[Amil] Buttonpos=2,1` | Call to Arms at 2,1 |
 | `[CmdStop] Buttonpos=3,2` | Stop at 3,2 |
 | `[CmdRally] Buttonpos=1,2` | no change on the Town Hall: its Rally button is the `ARal` ability's (`Buttonpos=3,1` in `CommonAbilityFunc.txt`) |
-| `[Ahar] Buttonpos=0,2` (Build's cell) with Stop moved away | Gather at 1,2 and Call to Arms (1,2 in the data) at 2,2, leaving 1,0 free: a colliding button takes the next free cell to its right, not the card's first free cell |
+| `[Ahar] Buttonpos=0,2` (Build's cell) with Stop moved away | Gather at 1,2 and Call to Arms (1,2 in the data) at 2,2, leaving 1,0 free: a colliding button takes the next free cell to its right, not the card's first free cell ([#723](https://github.com/saschb2b/open-work-work/issues/723)) |
 
 The in-game Options' Gameplay page shows the option as a read-only `Custom Keyboard Shortcuts: Off/On` row.
