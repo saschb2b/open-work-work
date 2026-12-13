@@ -14,6 +14,7 @@
   tools/oww.py misc [MAP ...]                       maptool -misc over maps; sum their gameplay constants and interface
   tools/oww.py editor [--bridge DIR] [--shot] CMD   send live AI bridge commands to the running map editor
   tools/oww.py retail MAP [--result NAME] [--driver CMD] [--clicks NAME] [--timeout S]  retail 1.29.2 under Wine
+  tools/oww.py retail [MAP] --lan --driver CMD      a host and a guest on one LAN, both at the main menu
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
   tools/oww.py parity PROBE [--record]              check a deterministic probe against retail
   tools/oww.py queue [--claim AREA | --release]     coordinate parity and bug work across worktrees
@@ -733,6 +734,10 @@ def main() -> int:
     w.add_argument("--size", default="1024x768", help="the Xvfb screen")
     w.add_argument("--fullscreen", action="store_true", help="without -window: clicks land 1:1 on the screen")
     w.add_argument("--cleanup", action="store_true", help="only stop what ended retail runs left behind")
+    w.add_argument("--lan", action="store_true",
+                   help="a second instance, the guest, on a LAN with the host: both at the main menu with MAP in "
+                        "Maps/Download; the driver gets OWW_RETAIL_GUEST_DISPLAY and OWW_RETAIL_GUEST_PREFIX")
+    w.add_argument("--guest-prefix", default="", help="the guest's Wine prefix (default: the host's with -guest)")
     argv = sys.argv[1:]
     if argv[:1] in (["build"], ["linux"]) and not {"-h", "--help"} & set(argv):  # make's flags (-n, -k, -B) pass through
         more = [arg for arg in argv[1:] if arg != "--reset"] or ["build"]
@@ -769,11 +774,11 @@ def main() -> int:
             return 2
     if args.cmd == "retail":
         import oww_retail
-        if not args.cleanup and not args.map:
-            ap.error("retail needs a MAP or --cleanup")
+        if not args.cleanup and not args.map and not args.lan:
+            ap.error("retail needs a MAP, --lan or --cleanup")
         ok, text = oww_retail.cleanup_text() if args.cleanup else oww_retail.run(
-            args.map, args.result, args.timeout, args.prefix, args.size, args.fullscreen, args.driver, extra, args.out,
-            args.clicks)
+            args.map or "", args.result, args.timeout, args.prefix, args.size, args.fullscreen, args.driver, extra,
+            args.out, args.clicks, args.lan, args.guest_prefix)
         print(text)
         return 0 if ok else 1
     if args.cmd == "editor":

@@ -2,7 +2,9 @@
 """tools/oww_retail.py: a retail run under Wine leaves nothing behind (docs/retail-measurement.md). Fake Xvfb, wine
 and wineserver stand in for the real ones, so CI needs neither Wine nor game data: the fake Xvfb hands out a display,
 the fake game writes its PreloadGenEnd result and starts a detached "explorer.exe" as Wine's desktop process does,
-and the fake wineserver -k ends the prefix's processes. make test-oww-retail runs this."""
+and the fake wineserver -k ends the prefix's processes; fake unshare and nsenter log what --lan asks of them and run
+the rest of their command line, while NamespaceTest uses the real ones where user namespaces are allowed.
+make test-oww-retail runs this."""
 import json
 import os
 from pathlib import Path
@@ -20,12 +22,14 @@ import oww_retail  # noqa: E402
 
 GONE_S = 10  # seconds a stopped process may take to vanish under CI load
 
-# Xvfb: writes display 57 to the -displayfd pipe, then serves until it is killed.
+# Xvfb: notes its pid, writes display 57 (58 for a second one) to the -displayfd pipe, then serves until it is killed.
 FAKE_XVFB = """
 import os, sys, time
+log = os.environ["FAKE_LOG"] + ".xvfb"
+n = len(open(log).read().split()) if os.path.exists(log) else 0
+open(log, "a").write(f"{os.getpid()}\\n")
 fd = int(sys.argv[sys.argv.index("-displayfd") + 1])
-os.write(fd, b"57\\n"); os.close(fd)
-open(os.environ["FAKE_LOG"] + ".xvfb", "w").write(str(os.getpid()))
+os.write(fd, f"{57 + n}\\n".encode()); os.close(fd)
 while True: time.sleep(1)
 """
 
@@ -35,8 +39,11 @@ FAKE_WINE = """
 import os, subprocess, sys, time
 prefix = os.environ["WINEPREFIX"]
 if sys.argv[1] == "wineboot":
-    os.makedirs(os.path.join(prefix, "drive_c"), exist_ok=True); sys.exit(0)
-open(os.environ["FAKE_LOG"] + ".display", "w").write(os.environ["DISPLAY"] + " " + os.environ.get("WAYLAND_DISPLAY", "-"))
+    for user in ("steamuser", "Public"):
+        os.makedirs(os.path.join(prefix, "drive_c", "users", user, "Documents"), exist_ok=True)
+    sys.exit(0)
+open(os.path.join(prefix, "display"), "w").write(os.environ["DISPLAY"] + " " + os.environ.get("WAYLAND_DISPLAY", "-"))
+open(os.path.join(prefix, "argv"), "w").write(" ".join(sys.argv[1:]))
 desk = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], start_new_session=True)
 open(os.path.join(prefix, "pids"), "a").write(f"{desk.pid}\\n")
 name = os.environ.get("FAKE_RESULT")
@@ -58,14 +65,27 @@ if sys.argv[1:] == ["-k"] and os.path.exists(pids):
     os.remove(pids)
 """
 
-# A tool process: runs oww_retail.run until it is killed.
+# unshare and nsenter: log their options (and nsenter's `sh -c` script, which only `ip` would carry out) under their
+# pid, which the command they exec keeps, then run the rest of the command line.
+FAKE_NS = """
+import os, sys
+args = sys.argv[1:]
+cut = args.index("--")
+rest = args[cut + 1:]
+what = rest[2] if rest[0] == "sh" else rest[0]
+open(os.environ["FAKE_LOG"] + ".ns", "a").write(f"{os.path.basename(sys.argv[0])} {os.getpid()} {' '.join(args[:cut])} | {what}\\n")
+if rest[0] == "sh": sys.exit(0)
+os.execvp(rest[0], rest)
+"""
+
+# A tool process: runs oww_retail.run until it is killed (with --lan when a fifth argument says so).
 TOOL = """
 import sys
 sys.path.insert(0, sys.argv[1])
 import oww_retail
 from pathlib import Path
 oww_retail.RETAIL = Path(sys.argv[2]); oww_retail.RUNS = oww_retail.RETAIL / "runs"
-oww_retail.run(sys.argv[3], timeout=600, prefix=sys.argv[4])
+oww_retail.run(sys.argv[3], timeout=600, prefix=sys.argv[4], lan=len(sys.argv) > 5)
 """
 
 
@@ -96,16 +116,19 @@ class RetailRunTest(unittest.TestCase):
         data.mkdir()
         for name in (oww_retail.GAME_EXE, "War3.mpq"):  # oww.data_dir() takes a folder holding War3.mpq
             (data / name).write_text("", encoding="utf-8")
-        for name, body in (("Xvfb", FAKE_XVFB), ("wine", FAKE_WINE), ("wineserver", FAKE_WINESERVER)):
+        for name, body in (("Xvfb", FAKE_XVFB), ("wine", FAKE_WINE), ("wineserver", FAKE_WINESERVER),
+                           ("unshare", FAKE_NS), ("nsenter", FAKE_NS)):
             path = bin_dir / name
             path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8", newline="\n")
             path.chmod(0o755)
         self.map = self.tmp / "probe.w3x"
         self.map.write_text("", encoding="utf-8")
         self.prefix = self.tmp / "wine"
+        self.guest = self.tmp / "wine-guest"
         self.log = str(self.tmp / "fake")
         self.env = {"OWW_XVFB": str(bin_dir / "Xvfb"), "OWW_WINE": str(bin_dir / "wine"), "WC3DATA": str(data),
-                    "FAKE_LOG": self.log, "WAYLAND_DISPLAY": "wayland-0"}
+                    "FAKE_LOG": self.log, "WAYLAND_DISPLAY": "wayland-0",
+                    "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
         self.saved = {k: os.environ.get(k) for k in [*self.env, "FAKE_RESULT"]}
         os.environ.update(self.env)
         self.retail = (oww_retail.RETAIL, oww_retail.RUNS)
@@ -116,19 +139,30 @@ class RetailRunTest(unittest.TestCase):
         for key, value in self.saved.items():
             os.environ.pop(key, None) if value is None else os.environ.__setitem__(key, value)
         # A failed test leaves no fakes running either.
-        xvfb = Path(f"{self.log}.xvfb")
-        for pid in [*self.desktop_pids(), *([int(xvfb.read_text())] if xvfb.exists() else [])]:
+        for pid in [*self.desktop_pids(), *self.desktop_pids(self.guest), *self.pids("xvfb"), *self.holders()]:
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def pid(self, what: str) -> int:
-        return int(Path(f"{self.log}.{what}").read_text())
+    def pids(self, what: str) -> list[int]:
+        path = Path(f"{self.log}.{what}")
+        return [int(p) for p in path.read_text().split()] if path.exists() else []
 
-    def desktop_pids(self) -> list[int]:
-        pids = self.prefix / "pids"
+    def pid(self, what: str) -> int:
+        return self.pids(what)[0]
+
+    def ns_lines(self) -> list[str]:
+        path = Path(f"{self.log}.ns")
+        return path.read_text().splitlines() if path.exists() else []
+
+    def holders(self) -> list[int]:
+        """The namespace holders: the `sleep`s the fake unshare became."""
+        return [int(line.split()[1]) for line in self.ns_lines() if line.startswith("unshare ")]
+
+    def desktop_pids(self, prefix: Path | None = None) -> list[int]:
+        pids = (prefix or self.prefix) / "pids"
         return [int(p) for p in pids.read_text().split()] if pids.exists() else []
 
     def assert_nothing_left(self, desktops: list[int]):
@@ -158,7 +192,8 @@ class RetailRunTest(unittest.TestCase):
 
     def test_game_runs_on_its_own_display_never_wayland(self):
         oww_retail.run(str(self.map), timeout=1, prefix=str(self.prefix))
-        self.assertEqual(Path(f"{self.log}.display").read_text(), ":57 -")
+        self.assertEqual((self.prefix / "display").read_text(), ":57 -")
+        self.assertEqual(self.ns_lines(), [], "a run without --lan uses no namespace")
 
     def test_timeout_without_result_stops_everything(self):
         os.environ.pop("FAKE_RESULT", None)
@@ -189,6 +224,63 @@ class RetailRunTest(unittest.TestCase):
         self.assertTrue(gone(desktops[0]), "cleanup did not end the prefix's Wine processes")
         self.assertEqual(oww_retail.leftover_records(), [])
 
+    def test_lan_runs_a_guest_beside_the_host_and_leaves_nothing(self):
+        seen = self.tmp / "driver-env"
+        driver = (f"while [ ! -f '{self.prefix}/argv' ] || [ ! -f '{self.guest}/argv' ]; do sleep 0.05; done; "
+                  f"env > '{seen}'")
+        ok, text = oww_retail.run(str(self.map), timeout=30, prefix=str(self.prefix), driver=driver, lan=True)
+        self.assertTrue(ok, text)
+        self.assertEqual((self.prefix / "display").read_text(), ":57 -")
+        self.assertEqual((self.guest / "display").read_text(), ":58 -", "the guest needs an Xvfb of its own")
+        for prefix in (self.prefix, self.guest):
+            self.assertNotIn("-loadfile", (prefix / "argv").read_text(), "a LAN game starts at the main menu")
+            maps = prefix / "drive_c" / "users" / "steamuser" / "Documents" / "Warcraft III" / "Maps" / "Download"
+            self.assertTrue((maps / self.map.name).exists(), f"the map is not in {prefix}'s LAN list")
+            self.assertFalse((prefix / "drive_c" / "users" / "Public" / "Documents" / "Warcraft III").exists())
+        env = dict(line.split("=", 1) for line in seen.read_text().splitlines() if "=" in line)
+        self.assertEqual((env["DISPLAY"], env["OWW_RETAIL_GUEST_DISPLAY"]), (":57", ":58"))
+        self.assertEqual((env["WINEPREFIX"], env["OWW_RETAIL_GUEST_PREFIX"]), (str(self.prefix), str(self.guest)))
+        lines, holders = self.ns_lines(), self.holders()
+        self.assertEqual(len(holders), 2, lines)
+        self.assertIn("--map-current-user", lines[0], "Wine must run as the user, not as root, in the namespace")
+        nets = [line for line in lines if "ip addr add" in line]
+        self.assertTrue(any("10.66.0.1/24" in line and f"peer name oww1 netns {holders[1]}" in line for line in nets))
+        self.assertTrue(any("10.66.0.2/24" in line for line in nets), lines)
+        games = [line for line in lines if line.endswith("| " + os.environ["OWW_WINE"])]
+        self.assertEqual(sorted(line.split()[2] for line in games), sorted(f"--target={pid}" for pid in holders),
+                         "each game in a namespace of its own")
+        for pid in [*self.pids("xvfb"), *holders]:
+            self.assertTrue(gone(pid), f"{pid} outlived the run")
+        self.assertEqual(list(oww_retail.RUNS.glob("*.json")), [], "a record stayed")
+
+    def test_killed_lan_tool_takes_its_namespaces_and_xvfbs(self):
+        tool = subprocess.Popen([sys.executable, "-c", TOOL, str(TOOLS), str(oww_retail.RETAIL), str(self.map),
+                                 str(self.prefix), "lan"])
+        try:
+            deadline = time.monotonic() + 30
+            while not self.desktop_pids(self.guest) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(self.desktop_pids(self.guest), "the fake guest never started")
+            tool.kill()  # SIGKILL: no finally runs
+            tool.wait()
+        finally:
+            tool.kill()
+        for pid in [*self.pids("xvfb"), *self.holders()]:
+            self.assertTrue(gone(pid), f"{pid} outlived a SIGKILLed tool (PR_SET_PDEATHSIG)")
+        self.assertEqual(len(oww_retail.leftover_records()), 2, "one record for each instance")
+        oww_retail.cleanup()
+        for pid in [*self.desktop_pids(), *self.desktop_pids(self.guest)]:
+            self.assertTrue(gone(pid), "cleanup did not end a prefix's Wine processes")
+
+    def test_a_map_never_lands_outside_the_prefix(self):
+        outside = self.tmp / "home-documents"
+        outside.mkdir()
+        users = self.prefix / "drive_c" / "users"
+        (users / "login").mkdir(parents=True)
+        (users / "login" / "Documents").symlink_to(outside)  # plain Wine links Documents to the user's own
+        self.assertEqual(oww_retail.place_map(self.prefix, self.map), [])
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_cleanup_leaves_a_live_run_alone(self):
         oww_retail.RUNS.mkdir(parents=True)
         record = {"owner": os.getpid(), "owner_start": oww_retail.started_at(os.getpid()), "xvfb": os.getpid(),
@@ -206,6 +298,53 @@ class RetailRunTest(unittest.TestCase):
             ok, text = oww_retail.run(str(self.map), timeout=1, prefix=str(self.prefix))
         self.assertFalse(ok)
         self.assertIn("another run uses the prefix", text)
+
+
+def namespaces_allowed() -> bool:
+    try:
+        return subprocess.run(["unshare", "--user", "--map-current-user", "--net", "--", "true"],
+                              capture_output=True, timeout=10).returncode == 0 and shutil.which("ip") is not None
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+# Inside the guest's namespace: binds UDP 6112 as 1.29.2's LAN list does, says so, and prints what reaches it.
+LISTEN = """
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("", 6112)); s.settimeout(10)
+print("ready", flush=True); print(s.recvfrom(64)[0].decode(), flush=True)
+"""
+
+# Inside the host's namespace: binds its own UDP 6112 too and broadcasts until the listener has its datagram.
+SEND = """
+import socket, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("", 6112))
+s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+for _ in range(20): s.sendto(b"oww-lan", ("255.255.255.255", 6112)); time.sleep(0.1)
+"""
+
+
+@unittest.skipUnless(sys.platform.startswith("linux") and namespaces_allowed(), "no unprivileged user namespaces")
+class NamespaceTest(unittest.TestCase):
+    def test_host_broadcast_reaches_the_guest_both_on_6112_as_the_user(self):
+        holders = oww_retail.lan_namespaces()
+        listen = send = None
+        try:
+            listen = subprocess.Popen([*oww_retail.in_namespace(holders[1].pid), sys.executable, "-c", LISTEN],
+                                      stdout=subprocess.PIPE, text=True)
+            self.assertEqual(listen.stdout.readline().strip(), "ready")
+            send = subprocess.Popen([*oww_retail.in_namespace(holders[0].pid), sys.executable, "-c", SEND])
+            self.assertEqual(listen.stdout.readline().strip(), "oww-lan")
+            uid = subprocess.run([*oww_retail.in_namespace(holders[0].pid), "id", "-u"], capture_output=True,
+                                 text=True, timeout=10).stdout.strip()
+            self.assertEqual(uid, str(os.getuid()), "Wine would look for another user's wineserver")
+        finally:
+            for child in (listen, send, *holders):
+                if child:
+                    child.kill()
+                    child.wait()
+            if listen:
+                listen.stdout.close()
 
 
 class PathsTest(unittest.TestCase):
