@@ -2325,7 +2325,9 @@ uint32_t BlzGetItemExtendedTooltip(jass_t *j) {
     return jass_pushstring(j, tip ? tip : "");
 }
 uint32_t GetTerrainCliffLevel(jass_t *j) {
-    return jass_pushinteger(j, CM_GetCliffLevelAtPoint(jass_checknumber(j, 1), jass_checknumber(j, 2)));
+    /* The native changes level halfway across a tile. The direct CM query floored until the next corner. */
+    vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
+    return jass_pushinteger(j, G_NearestCliffLevel(&at));
 }
 uint32_t IsItemIdSellable(jass_t *j) {
     return jass_pushboolean(j, G_ItemData((uint32_t)jass_checkinteger(j, 1))->sellable);

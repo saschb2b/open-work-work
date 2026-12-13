@@ -3745,6 +3745,7 @@ uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum);
 bool G_TestMapObjectCreatedByMapScript(uint32_t id);
 #endif
 bool SP_FindEmptySpaceAround(edict_t *, uint32_t, vec2_t *, float *);
+int32_t G_NearestCliffLevel(vec2_t const *p);
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out);
 /* Whether a free-spot search may place its subject at SPOT; CTX is the search's subject. */
 typedef bool (*freeSpotFits_t)(void *ctx, vec2_t const *spot);

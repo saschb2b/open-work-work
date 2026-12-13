@@ -1409,7 +1409,7 @@ typedef struct {
 
 /* The cliff level 1.29.2 reads at a point: its nearest terrain corner's. GetTerrainCliffLevel on Wintermaul DV 4 read
  * level 2 at 48 east of a level 2 corner and level 1 at 64 east of it, the level 1 corner 128 east. */
-static int32_t G_NearestCliffLevel(vec2_t const *p) {
+int32_t G_NearestCliffLevel(vec2_t const *p) {
     return CM_GetCliffLevelAtPoint(p->x + TILE_SIZE / 2, p->y + TILE_SIZE / 2);
 }
 
