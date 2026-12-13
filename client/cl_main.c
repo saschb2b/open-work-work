@@ -40,7 +40,8 @@ menuExport_t menu;
 struct client_static cls;
 struct client_state cl;
 
-#define CL_TIMEOUT_MSEC 10000
+#define CL_TIMEOUT_MSEC 10000 // ms; a host silent this long in the lobby or the game is gone (connect retries too)
+#define CL_LOADING_TIMEOUT_MSEC 120000 // ms; on the loading plaque: Q2's cl_timeout and the plaque's own guard (cl_scrn.c)
 #define CL_LOADING_PUMP_MSEC 16 // milliseconds; one 60 Hz platform pump; bounds checkpoint overhead during loading
 
 typedef struct { cstring_t name; xcommand_t call; } clMenuCommand_t;
@@ -2270,15 +2271,34 @@ void CL_SendCmd(void) {
     Netchan_Transmit(NS_CLIENT, &cls.netchan);
 }
 
-static void CL_CheckTimeout(void) {
-    if (cls.state < ca_connected || cl_last_packet_time == 0) {
-        return;
-    }
-    if (cl_realtime - cl_last_packet_time <= CL_TIMEOUT_MSEC) {
-        return;
-    }
-    CL_Disconnect("Connection to host timed out.", true);
+/* A host loading the map, and a saved game after it, sends nothing until it is done: on a busy or slow machine that
+ * passed 10 s and every guest left the starting game (#883). On the loading plaque a guest waits as the plaque does. */
+static bool CL_HostTimedOut(void) {
+    uint32_t const limit = cls.disable_screen ? CL_LOADING_TIMEOUT_MSEC : CL_TIMEOUT_MSEC;
+    return cls.state >= ca_connected && cl_last_packet_time && cl_realtime - cl_last_packet_time > limit;
 }
+
+static void CL_CheckTimeout(void) {
+    if (CL_HostTimedOut()) CL_Disconnect("Connection to host timed out.", true);
+}
+
+#ifdef BZ_TESTS
+TEST(client_session, a_loading_guest_waits_for_a_host_still_loading) {
+    struct client_static old_cls = cls;
+    uint32_t old_time = cl_last_packet_time, old_real = cl_realtime;
+    cls.state = ca_connected, cls.disable_screen = 1, cl_last_packet_time = 1000;
+    cl_realtime = cl_last_packet_time + CL_TIMEOUT_MSEC + 5000; /* the host is still loading a save */
+    T_ASSERT(!CL_HostTimedOut());
+    cl_realtime = cl_last_packet_time + CL_LOADING_TIMEOUT_MSEC + 1;
+    T_ASSERT(CL_HostTimedOut());
+    cls.state = ca_active, cls.disable_screen = 0; /* in the game, 10 s of silence still ends it */
+    cl_realtime = cl_last_packet_time + CL_TIMEOUT_MSEC + 1;
+    T_ASSERT(CL_HostTimedOut());
+    cl_realtime = cl_last_packet_time + CL_TIMEOUT_MSEC;
+    T_ASSERT(!CL_HostTimedOut());
+    cls = old_cls, cl_last_packet_time = old_time, cl_realtime = old_real;
+}
+#endif
 
 /* Set up the netchan to point at a remote server and send an initial
  * connection request.  The server will respond with an out-of-band
