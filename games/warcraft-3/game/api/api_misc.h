@@ -140,8 +140,52 @@ uint32_t UnitId2String(jass_t *j) {
     return name ? jass_pushstring(j, name) : jass_pushnullhandle(j, "string");
 }
 MATH_FUNC(AbilityId2String, GetClassName, integer, string);
+/* x as a float, truncated toward zero: every step of 1.29.2's S2R truncates. */
+static double G_TruncFloat(double x) {
+    float const f = (float)x;
+    return fabs(f) > fabs(x) ? nextafterf(f, 0.0f) : f;
+}
+/* A string as 1.29.2's S2R reads it, measured on tools/parity/probes/string-to-real.j (2026-12-13,
+ * custom-map-script-contracts.md): an optional sign, digits and one '.', up to the first other character, with no
+ * space before it ("  1.5" is 0, "2.5abc" 2.5, "1e3" and "1,5" 1). It keeps nine significant digits, a whole digit
+ * past them multiplying by 10 and a decimal past them dropped, and scales the digits by its own tenth for the
+ * decimals kept, each step truncated to float, so S2R("1.5") is 1.50000012 and S2R("0.1") differs from
+ * S2R("0.10"). Past float's range, and past 37 decimals, it reads 0. This used atoi: S2R("1.5") was 1 (#973). */
+static float G_StringToReal(cstring_t s) {
+    /* float bits of 1.29.2's tenths, 10^-n for n = 0..37 decimals, each read from S2R("0.0...01"): 0 to 6 ulps
+     * above the nearest float */
+    static uint32_t const tenths[] = {
+        0x3f800000, 0x3dccccce, 0x3c23d70b, 0x3a83126f, 0x38d1b718, 0x3727c5ae, 0x358637be, 0x33d6bf97,
+        0x322bcc78, 0x30897060, 0x2edbe701, 0x2d2fec01, 0x2b8cbccd, 0x29e12e16, 0x283424df, 0x26901d7d,
+        0x24e69598, 0x233877ad, 0x219392f0, 0x1fec1e50, 0x1e3ce50c, 0x1c971da2, 0x1af1c906, 0x19416d9e,
+        0x179abe17, 0x15f7968d, 0x1446120b, 0x129e74d5, 0x10fd87b9, 0x0f4ad2fd, 0x0da24263, 0x0c01ceb5,
+        0x0a4fb123, 0x08a6274e, 0x0704ec3f, 0x0554ad34, 0x03aa2428, 0x02081cec,
+    };
+    bool const neg = *s == '-';
+    bool point = false;
+    uint32_t v = 0, sig = 0, decimals = 0, scale = 0;
+    float tenth;
+    double x;
+    s += *s == '-' || *s == '+';
+    for (; isdigit((unsigned char)*s) || (*s == '.' && !point); s++) {
+        if (*s == '.')
+            point = true;
+        else if (sig == 9)
+            scale += !point;
+        else
+            sig += v || *s != '0', v = v * 10 + (uint32_t)(*s - '0'), decimals += point;
+    }
+    if (decimals >= sizeof(tenths) / sizeof(*tenths)) return 0.0f;
+    for (x = G_TruncFloat(v); scale; scale--) {
+        if (x * 10 > FLT_MAX) return 0.0f;
+        x = G_TruncFloat(x * 10);
+    }
+    memcpy(&tenth, &tenths[decimals], sizeof(tenth));
+    x = G_TruncFloat(x * tenth);
+    return (float)(neg ? -x : x);
+}
 MATH_FUNC(S2I, atoi, string, integer);
-MATH_FUNC(S2R, atoi, string, number);
+MATH_FUNC(S2R, G_StringToReal, string, number);
 
 uint32_t I2S(jass_t *j) {
     int32_t i = jass_checkinteger(j, 1);
