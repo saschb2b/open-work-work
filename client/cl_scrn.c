@@ -192,6 +192,9 @@ void SCR_DrawWorldMask(void) {
     rect_t const root = SCR_LayoutSceneRect(), view = cl.viewDef.viewport;
     float const top = (1.0f - view.y - view.h) * UI_BASE_HEIGHT, bottom = (1.0f - view.y) * UI_BASE_HEIGHT;
     if (!(cl.viewDef.rdflags & RDF_FILL_SCISSOR) || CL_Canvas()->full_width) return;
+    /* The backing belongs to the background layer. Keeping it when that layer
+     * was hidden left black rectangles across an otherwise full-screen world. */
+    if (cl.playerstate.uiflags & (1u << LAYER_BACKGROUND)) return;
     re.DrawFill(&MAKE(rect_t, root.x, 0.0f, root.w, top), COLOR32_BLACK);
     re.DrawFill(&MAKE(rect_t, root.x, bottom, root.w, UI_BASE_HEIGHT - bottom), COLOR32_BLACK);
 }

@@ -7,6 +7,7 @@
  * events rather than simulation hot paths.
  */
 #include "g_local.h"
+#include "g_tournament.h"
 
 #define WC3_HERO_FUNCTION_KEYS 7
 #define WC3_HERO_BUTTON_DOUBLE_CLICK_MS 500 // milliseconds; matches the existing Hero shortcut double-activation window
@@ -357,6 +358,7 @@ static void G_SendUnitShortcutVitalSweep(edict_t *clent) {
 }
 
 void G_UpdateClientUnitShortcuts(void) {
+    G_TournamentFrame();
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         edict_t *clent;

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Work Work · Match</title>
+<style>
+body { margin:0; display:grid; background:#0b1115; color:#e8c378; font:18px system-ui; place-items:center }
+img, p { grid-area:1/1; margin:0 }
+img { width:100vw; height:100vh; object-fit:contain }
+</style>
+<p>Waiting for the broadcast</p>
+<img hidden alt="">
+<script>
+const screenImage = document.querySelector('img'), message = document.querySelector('p')
+async function update() {
+    try {
+        const response = await fetch(location.pathname + '/frame')
+        if (response.status !== 200) throw Error('Waiting for the broadcast')
+        const url = URL.createObjectURL(await response.blob())
+        URL.revokeObjectURL(screenImage.src)
+        screenImage.src = url
+        screenImage.hidden = false
+        message.hidden = true
+    } catch {
+        screenImage.hidden = true
+        message.hidden = false
+    }
+    setTimeout(update, screenImage.hidden ? 500 : 65)
+}
+update()
+</script>
+</html>
