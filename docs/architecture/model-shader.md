@@ -252,7 +252,14 @@ R_RenderView        colour pass reuses the depth pass's poses
   (`R_ViewGroundQuad`, at most 6,000 units out), widened by 384 units above, below and around for hills, and bounded in
   light space. The extent grows in 256-unit steps and the window snaps to whole texels, so panning moves the map by
   exact texels instead of resampling it (no shimmer). The depth range reaches 2,048 units toward the light for casters
-  outside the view. `SHADOW_TEXSIZE` is 2048 (24-bit depth, nearest filtering, 3×3 PCF in the shader).
+  outside the view. `SHADOW_TEXSIZE` is 2048 (24-bit depth, nearest filtering).
+- **Filtering.** Classic lighting averages a 3×3 square of depth comparisons. Enhanced lighting uses
+  `enh_shadow` in `renderer/r_enhanced.h` for both terrain and models. One 5×5 pass measures the mean depth
+  gap to blockers and accumulates two circular filters with radii of 1.25 and 2.5 texels. The gap blends
+  from the tight contact edge to the wider canopy edge over 0.003 to 0.045 of the fitted light depth range.
+  Weights follow the receiver's fractional texel position so panning across a texel boundary introduces a
+  new tap at zero weight. This approximates a penumbra at the current zoom without another shadow map.
+  `python3 tools/oww.py test renderer-shadow-pixels` needs a GL display and checks both filters on the driver.
 - **Casters.** `R_DrawEntity` in `RENDER_PHASE_LIGHTS` draws `R_RenderModel` only, for entities without
   `RF_NO_SHADOW`. `MDLX_SetLayerBlend` skips blended layers (glows, smoke, water sheets). Particles, ribbons, model
   events and building-fire attachments are colour-pass only. Cliffs cast (`_W3M_DrawShadowCasters`); ground tiles only
