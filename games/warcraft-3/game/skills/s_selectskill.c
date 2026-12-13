@@ -45,10 +45,9 @@ void ui_selectskill(gameClient_t *client) {
             button.disabled = 1;
         }
         if (state == HERO_SKILL_LEVEL_LOCKED) {
-            size_t const used = strlen(button.ubertip);
-            snprintf(button.ubertip + used, sizeof(button.ubertip) - used,
-                     "%s|cffffcc00Requires: Level %u|r",
-                     used ? "|n" : "", (unsigned)required_level);
+            char line[64];
+            snprintf(line, sizeof(line), "|cffffcc00Requires: Level %u|r", (unsigned)required_level);
+            UI_AppendTooltipRequirement(&button, line, false);
         }
         UI_WriteCommandButtonFrame(&button);
     }

@@ -568,10 +568,22 @@ static bool G_HasCommandRawcode(gameCommandButton_t const *buttons, uint8_t coun
     return false;
 }
 
+/* The "Requires:" list under a button's name, in place of its cost line, with Enhanced Tooltips on and off: 1.29.2
+ * lists a Knight's three buildings and a Priest's Dispel Magic's training so, with no gold or mana line (issue #779).
+ * `lines` holds "|n - <name>" for each requirement; the heading opens the yellow they share. */
+static void G_ListRequirements(gameCommandButton_t *button, cstring_t lines) {
+    char text[sizeof(button->ubertip)];
+
+    UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
+    snprintf(text, sizeof(text), "%s%s|r", UI_GetString("REQUIRESTOOLTIP"), lines);
+    button->unmet = 1;
+    UI_AppendTooltipRequirement(button, text, true);
+}
+
 static void G_AddResearchRequirementTooltip(gameCommandButton_t *button, uint32_t research,
                                             int32_t required_level) {
     char code[5] = {0};
-    char description[sizeof(button->ubertip)];
+    char line[256];
     cstring_t name;
 
     if (!button || !research) return;
@@ -580,16 +592,8 @@ static void G_AddResearchRequirementTooltip(gameCommandButton_t *button, uint32_
     if (!name || !*name) name = FindConfigValue(code, STR_TIP);
     if (!name || !*name) name = code;
     name = G_CleanTooltipString(G_StringForLevel(name, (uint32_t)MAX(1, required_level)), 0);
-    strlcpy(description, button->ubertip, sizeof(description));
-    button->ubertip[0] = '\0';
-    strlcpy(button->ubertip, "|cffffcc00Requires:|r|n|cffffcc00 - ",
-            sizeof(button->ubertip));
-    strlcat(button->ubertip, name, sizeof(button->ubertip));
-    strlcat(button->ubertip, "|r", sizeof(button->ubertip));
-    if (description[0]) {
-        strlcat(button->ubertip, "|n", sizeof(button->ubertip));
-        strlcat(button->ubertip, description, sizeof(button->ubertip));
-    }
+    snprintf(line, sizeof(line), "|n - %s", name);
+    G_ListRequirements(button, line);
 }
 
 static void G_AddMagicSentryIndicator(edict_t *ent, gameCommandButton_t *buttons,
@@ -906,15 +910,22 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
     }
 }
 
-static void G_DisableCommandButton(gameCommandButton_t *button, cstring_t reason) {
-    size_t used;
+/* A build, train, research or upgrade command the player may not give yet. Unmet requirements are listed under its
+ * name (G_ListRequirements); any other reason (the Hero limit, a busy building) follows its description. */
+void G_DisableCommandButton(gameCommandButton_t *button, gameClient_t *client, cstring_t reason) {
+    char line[256];
+    requirementNote_t const list = { line, sizeof(line), true };
+    uint32_t type_id;
 
-    if (!button) return;
     button->disabled = 1;
+    memcpy(&type_id, button->command, sizeof(type_id));
+    if (G_UnmetRequirements(client, type_id, (int32_t)button->level, &list)) {
+        G_ListRequirements(button, line);
+        return;
+    }
     if (!reason || !*reason) return;
-    used = strlen(button->ubertip);
-    snprintf(button->ubertip + used, sizeof(button->ubertip) - used,
-             "%s|cffffcc00%s|r", used ? "|n" : "", reason);
+    snprintf(line, sizeof(line), "|cffffcc00%s|r", reason);
+    UI_AppendTooltipRequirement(button, line, false);
 }
 
 /* One dead Hero's button on an Altar's card (its Revivetip, "revive:<entity>") or a Tavern's (its Awakentip,
@@ -1177,7 +1188,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
             G_AddCommandButton(ent, buttons, max_buttons, &count, upgrade_code, false, 0);
             if (count > idx) {
                 buttons[idx].building_upgrade = 1;
-                if (state == BUILD_COMMAND_DISABLED) G_DisableCommandButton(&buttons[idx], reason);
+                if (state == BUILD_COMMAND_DISABLED) G_DisableCommandButton(&buttons[idx], client, reason);
             }
         }
     }
@@ -1197,9 +1208,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
             if (state == BUILD_COMMAND_ABSENT || state == BUILD_COMMAND_HIDDEN) continue;
             idx = count;
             G_AddCommandButton(ent, buttons, max_buttons, &count, unit_code, false, 0);
-            if (state == BUILD_COMMAND_DISABLED && count > idx) {
-                G_DisableCommandButton(&buttons[idx], reason);
-            }
+            if (state == BUILD_COMMAND_DISABLED && count > idx) G_DisableCommandButton(&buttons[idx], client, reason);
         }
     }
     if (G_UnitProfile(ent->class_id)->researches) {
@@ -1219,9 +1228,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
             if (state == BUILD_COMMAND_ABSENT || state == BUILD_COMMAND_HIDDEN) continue;
             idx = count;
             G_AddCommandButton(ent, buttons, max_buttons, &count, research_code, true, (uint32_t)next_level);
-            if (state == BUILD_COMMAND_DISABLED && count > idx) {
-                G_DisableCommandButton(&buttons[idx], reason);
-            }
+            if (state == BUILD_COMMAND_DISABLED && count > idx) G_DisableCommandButton(&buttons[idx], client, reason);
         }
     }
     if (G_UnitCanReviveHeroes(ent)) {

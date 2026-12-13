@@ -1062,6 +1062,11 @@ typedef enum {
 #define UIFLAG_TEXT_RANK_SHIFT 22
 #define UIFLAG_TEXT_RANK_MASK (3u << UIFLAG_TEXT_RANK_SHIFT)
 #define UIFLAG_TEXTURE_OVERLAY (1 << 19) // flag bit; draws a texture after the containing layout artwork
+/* A tooltip's detail: the text between these two bytes shows only while the player has Enhanced Tooltips on
+ * (cl_enhanced_tooltips); a BEGIN with no END runs to the text's end, and one inside a detail nests. The game writes
+ * both forms in one text, the client drops the detail (CL_TooltipText), and a tooltip left empty is not drawn. */
+#define UI_TOOLTIP_DETAIL_BEGIN '\x0e' // text byte, ASCII Shift Out: no authored or localized string uses it
+#define UI_TOOLTIP_DETAIL_END '\x0f' // text byte, ASCII Shift In
 #define UIFLAG_MINIMAP_PREVIEW (1 << 15) // flag bit; frame text names a static map preview; excludes fog, camera and input
 #define UIFLAG_ALERT_RED_PULSE (1 << 14) // flag bit; command-button art pulses red until frame.value absolute milliseconds; used for transient alerts
 /* Generic disabled-control state carried in the high bits of uiFrame_t.flagsvalue.

@@ -39,6 +39,7 @@ StringList {
     KEY_MAP_INFO "Fixture Map Info",
     NO_OBSERVERS "Fixture No Observers",
     GAMELIST_OBSERVERS " (fixture observers)",
+    GAMENAME "Fixture Local Game (%s)",
     GAMELIST_REFEREES " (fixture referees)",
     OBSERVER "Fixture Observer",
     REFEREE "Fixture Referee",
@@ -61,4 +62,5 @@ StringList {
     COLON_MESSAGE_SINGLEPLAYER "Message:",
     CHEATENABLED "Fixture Cheat enabled!",
     CHEATDISABLED "Fixture Cheat disabled!",
+    REQUIRESTOOLTIP "|Cffffff00Requires:",
 }

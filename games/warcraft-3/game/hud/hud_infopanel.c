@@ -538,10 +538,18 @@ static void AppendHeroAttributeLine(char *body, size_t body_size, cstring_t line
     snprintf(body + used, body_size - used, "%s - %s", used ? "\n" : "", line);
 }
 
+/* An attribute's effect is detail: with Enhanced Tooltips off 1.29.2 lists the attributes alone. */
 static void AppendHeroBonusLine(char *body, size_t body_size, cstring_t line) {
     size_t const used = strlen(body);
     if (!line || !*line || used >= body_size) return;
-    snprintf(body + used, body_size - used, "%s%s", used ? "\n" : "", line);
+    snprintf(body + used, body_size - used, "%c%s%s%c", UI_TOOLTIP_DETAIL_BEGIN, used ? "\n" : "", line,
+             UI_TOOLTIP_DETAIL_END);
+}
+
+/* One tooltip detail marker at the end of `body`. */
+static void InfoPanelAppendMark(char *body, size_t body_size, char mark) {
+    size_t const used = strlen(body);
+    if (used + 1 < body_size) body[used] = mark, body[used + 1] = '\0';
 }
 
 static void FormatHeroAttributesTooltip(char *tip, size_t tip_size, char *body,
@@ -885,11 +893,15 @@ static void FormatArmorTooltip(char *tip, size_t tip_size, char *body, size_t bo
     }
     /* A changed table replaces the stock text with the multipliers, unless the map wrote its own text for this type
      * (war3mapSkin.txt [FrameDef]): 1.29.2 shows that text, and Pokemon Defense's describes its renamed types. */
+    /* The armor type's description is detail: with Enhanced Tooltips off 1.29.2 shows the stat lines only. */
+    InfoPanelAppendMark(body, body_size, UI_TOOLTIP_DETAIL_BEGIN);
+    used = strlen(body);
     if (!InfoPanelArmorMatchupsAreDefault(type) && !G_MapSkinText("FrameDef", armor_tip_key))
         InfoPanelAppendArmorMatchups(body, body_size, type);
     else if (armor_tip_fallback && *armor_tip_fallback && used < body_size)
         snprintf(body + used, body_size - used, "\n\n%s",
                  InfoPanelString(armor_tip_key, armor_tip_fallback));
+    InfoPanelAppendMark(body, body_size, UI_TOOLTIP_DETAIL_END);
 }
 
 static void SetArmorTooltip(frameDef_t *icon, edict_t *ent, uint32_t armor_type,
@@ -989,11 +1001,15 @@ static void FormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t b
                  InfoPanelString("COLON_UPGRADE", "Upgrade:"), upgrade);
         used = strlen(body);
     }
+    /* The attack type's description is detail, as the armor type's. */
+    InfoPanelAppendMark(body, body_size, UI_TOOLTIP_DETAIL_BEGIN);
+    used = strlen(body);
     if (!InfoPanelDamageMatchupsAreDefault(type) && !G_MapSkinText("FrameDef", damage_tip_key))
         InfoPanelAppendDamageMatchups(body, body_size, type);
     else if (damage_tip_fallback && *damage_tip_fallback && used < body_size)
         snprintf(body + used, body_size - used, "\n\n%s",
                  InfoPanelString(damage_tip_key, damage_tip_fallback));
+    InfoPanelAppendMark(body, body_size, UI_TOOLTIP_DETAIL_END);
 }
 
 static void SetDamageTooltip(frameDef_t *icon, edict_t *ent, attackType_t type,

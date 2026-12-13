@@ -13,6 +13,17 @@ static uint32_t SV_LanPlayerCount(void) {
     return count;
 }
 
+/* The host player's name for the LAN reply's "host" key (issue #730): the loopback client, which a listen server
+ * connects before any guest (sv_init.c); a dedicated server has none and names no one. */
+static cstring_t SV_LanHostName(void) {
+    FOR_LOOP(i, svs.num_clients) {
+        client_t const *cl = &svs.clients[i];
+        if ((cl->state == cs_connected || cl->state == cs_spawned) && cl->netchan.remote_address.type == NA_LOOPBACK)
+            return cl->name;
+    }
+    return "";
+}
+
 static void SV_LanSanitizeValue(cstring_t in, string_t out, size_t out_size) {
     size_t write = 0;
 
@@ -57,6 +68,7 @@ static void SV_LanInfo(netadr_t const *from) {
 void SV_LanInfoText(char *out, size_t size) {
     char mapname[80];
     char hostname[80];
+    char host[sizeof(svs.clients[0].name)];
     char speed[16];
     char slots[16];
     char rejoin[64] = "";
@@ -79,13 +91,16 @@ void SV_LanInfoText(char *out, size_t size) {
         FOR_LOOP(i, MAX_PLAYERS) away += svs.rejoin.players[i].away;
         snprintf(rejoin, sizeof(rejoin), "\\game\\%016llx\\away\\%u", (unsigned long long)svs.rejoin.game, (unsigned)away);
     }
-    /* "options" is the host's game options word as the lobby carries it (svc_lobby_setup); the server forwards it
+    SV_LanSanitizeValue(SV_LanHostName(), host, sizeof(host));
+    /* "host" names the host player, after whom the browser's game module names the game (1.29.2's "Local Game
+     * (hosty)"); "hostname" stays the game's own name, the map's, which the browser shows as the map pane's title.
+     * "options" is the host's game options word as the lobby carries it (svc_lobby_setup); the server forwards it
      * unread, and the browser's game module tags the row from it (1.29.2's "(observers)"). A browser that knows no
      * such key skips it, as it skips any. */
     snprintf(out, size, "info\n\\hostname\\%s\\mapname\\%s\\players\\%u\\maxplayers\\%u\\speed\\%s\\slots\\%s"
-             "\\options\\%u%s", hostname[0] ? hostname : "OpenWarcraft3", mapname, (unsigned)SV_LanPlayerCount(),
-             (unsigned)(ge ? ge->max_clients : MAX_CLIENTS), speed, slots,
-             (unsigned)(svs.lobby.active ? svs.lobby.options : 0), rejoin);
+             "\\options\\%u\\host\\%s%s", hostname[0] ? hostname : "OpenWarcraft3", mapname,
+             (unsigned)SV_LanPlayerCount(), (unsigned)(ge ? ge->max_clients : MAX_CLIENTS), speed, slots,
+             (unsigned)(svs.lobby.active ? svs.lobby.options : 0), host, rejoin);
 }
 
 void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {

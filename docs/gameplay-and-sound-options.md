@@ -10,6 +10,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Mouse Scroll | `cl_camera_mouse_scroll_speed` | slider: Slow 200 to Fast 2600 world units per second, 1400 in the middle |
 | Gameplay | Disable Mouse Scroll | `cl_camera_edge_scroll` | checked is `0`: the screen edge does not scroll |
 | Gameplay | Keyboard Scroll | `cl_camera_scroll_speed` | slider as Mouse Scroll; the arrow keys and the gamepad stick |
+| Gameplay | Enhanced Tooltips | `cl_enhanced_tooltips` | checkbox, on by default: off shows each tooltip's short form, as 1.29.2 does ([Enhanced Tooltips](#enhanced-tooltips)) |
 | Gameplay | Subgroup order modifier key | `cl_subgroup_order` | checkbox, off by default: holding Ctrl gives a right-click, a target click or a command only to the Tab subgroup ([Subgroup orders](games/warcraft-3/selection-rules.md#subgroup-orders)) |
 | Gameplay | Enable Formation Movement toggle | `cl_formation_toggle` | checkbox, on by default: holding Alt on a move order flips formation movement for that order ([Formation movement](games/warcraft-3/formation-movement.md)) |
 | Gameplay | Custom Keyboard Shortcuts | `cl_custom_keys` | checkbox, off by default: the player's `CustomKeys.txt`, read at each map load ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)); read-only in a game |
@@ -82,6 +83,54 @@ a new Gameplay popup is one row there.
   Death sounds and the Ready sound of a trained unit carry no request and still play. The flag travels in the existing
   16-bit policy flags of the sound message, so the wire format is unchanged; an older client ignores the bit.
 
+## Enhanced Tooltips
+
+1.29.2 (registry `Gameplay\tooltips`, a probe map with a Barracks and no Blacksmith, a Paladin with items) shows
+each tooltip in a short form while the option is off:
+
+| Tooltip | Off | On adds |
+|---|---|---|
+| Command button | name and cost line | the description |
+| Button with an unmet requirement | name and `Requires:` list, no cost line in either form | the description |
+| Item | name, sell price, "Drop item on shop to sell", "Left-Click to Use" | the description |
+| Resource bar (gold, lumber, food, upkeep) | none | the whole tooltip |
+| Attack and armor icons | the stat lines | the attack or armor type's description |
+| Hero attributes | "Hero Attributes:" and the names, the primary one marked | each attribute's effects |
+| Hero button, idle workers | the same text | nothing |
+
+The game writes both forms in one text: the detail sits between `UI_TOOLTIP_DETAIL_BEGIN` and `UI_TOOLTIP_DETAIL_END`
+(`common/shared.h`, bytes 0x0e and 0x0f), and `CL_TooltipText` (`client/cl_scrn.c`) drops it while
+`cl_enhanced_tooltips` is 0 and only the two bytes while it is 1; a tooltip left blank is not drawn. Every hover
+tooltip, the gamepad radial's included, passes through `SCR_DrawAuthoredTooltip`, so this is the one place. Each
+player's own client decides, so a LAN guest's setting works without the host knowing it.
+
+The game marks: the ubertip in `UI_FormatTooltipLevel` (`hud_commands.c`; commands, items, shops), the whole of each
+resource tooltip (`hud_console.c`, a BEGIN with no END runs to the end), the type descriptions and each attribute
+effect (`hud_infopanel.c`). A requirement line stays outside: `UI_AppendTooltipRequirement` turns what the ubertip
+held into detail and puts the line before it (a requirement list) or after it (a locked Hero level, another disable
+reason), and the formatter keeps an ubertip that marks its own detail. Tests:
+`games/warcraft-3/game/tests/t_tooltip_detail.c`, `tests/test_net_tooltip_detail.c`.
+
+Not yet as in 1.29.2: the short form shows in the same box as the long one where 1.29.2 draws it beside the hovered
+button ([#778](https://github.com/saschb2b/open-work-work/issues/778)).
+
+### Unmet requirements
+
+1.29.2 lists every requirement a command lacks under its name and draws no cost line, with the option on and off.
+Measured at 800x600: a Barracks with nothing else gave Train Knight "Requires:", " - Lumber Mill", " - Castle",
+" - Blacksmith" (its `Requires=hlum,hcas,hbla` order; a building the player has drops out), then the description; a
+Priest's Dispel Magic and Inner Fire, their training missing, showed "Requires:" and " - Priest Adept Training" or
+" - Priest Master Training" and no mana line, where Heal showed its 5 mana. The heading is GlobalStrings.fdf's
+`REQUIRESTOOLTIP` (`|Cffffff00Requires:`, ROC and TFT), whose yellow the lines share.
+
+The command card (`G_DisableCommandButton`, `hud_unit.c`; trained units, buildings in the build menu, researches,
+building upgrades) asks `G_UnmetRequirements` (`g_building.c`) for the list, which walks the same Requires fields as
+`G_RequirementsSatisfied` without stopping at the first; a research-locked ability lists its research the same way
+(`G_AddResearchRequirementTooltip`). Either sets the button's `unmet`, and `UI_FormatCommandTooltip` leaves the cost
+line out. Another reason (the Hero limit, a busy building) still follows the description, and an order's error still
+names the first missing requirement ("Requires Lumber Mill"). An amount above one shows as " x2", unmeasured. Tests:
+`games/warcraft-3/game/tests/t_requirements_tooltip.c`.
+
 ## Ambient and movement sounds
 
 The game authors every loop as an entity's `s.sound` (the client loops it while the entity is in the snapshot), its
@@ -126,10 +175,8 @@ volume as `s.sound_damp` (protocol 36), and every one-shot's bus as a policy fla
 
 ## Removed retail rows
 
-Retail rows that set nothing the engine has are hidden, and the rows below take their FDF slots with
-`UI_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)): Subgroup order modifier key takes
-Enhanced Tooltips' slot below Keyboard Scroll; the Formation toggle, Custom Keyboard Shortcuts, Always show Health
-Bars, Automatically Save Replays and Game Port hang below it in the FDF and follow.
+Retail rows that set nothing the engine has are hidden. Every Gameplay row is live and keeps its FDF place; the Sound
+page places its own rows with `UI_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)).
 
 The main menu's Sound page lists its settings as the Video page does, "Label: control" per row. Its rows are a copy of
 the Video page's (`OptionsGfx_CopyVideoPanel`, renamed `SoundRows<name>`): Display's row moved into Gamma's place,
@@ -139,7 +186,6 @@ and `PositionalCheckBox` relabelled, one row step below the last row; Subtitles 
 
 | Row | Why it is gone |
 |---|---|
-| Enhanced Tooltips | The HUD's tooltips are the game's "tip, then ubertip" text; a short form would need the game to author it per player. Comes back with that. |
 | Chat Support | Picked an IME language for 2002's chat box; read nowhere. Its cvar `ui_chat_support` is deleted. |
 | Ambient Sounds | An on/off switch; the Ambience slider replaces it ([Ambient and movement sounds](#ambient-and-movement-sounds)). |
 | Movement Sounds | Movement loops always play, on the effects bus; the Sound Effects slider covers them. |
@@ -158,10 +204,9 @@ The Gameplay page (`hud_menu_gameplay.c`) is retail's `GameplayPanel` with the m
 - **Scroll sliders.** `MouseScrollSlider` and `KeyScrollSlider` carry `local_cvar_slider <cvar> 0:200 1:2600`, the main
   menu's linear scale, so either screen shows what the other set.
 - **Disable Mouse Scroll** carries `local_cvar_checkbox cl_camera_edge_scroll 1 0`: checked stores 0.
-- **Checkboxes.** Enhanced Tooltips is hidden ([Removed retail rows](#removed-retail-rows)); Subgroup order
-  modifier key takes its place, and the Formation toggle and Always show Health Bars keep theirs below it.
-  Automatically Save Replays is a copy of Health Bars below it, its label `AUTOSAVE_REPLAY` (retail's main-menu
-  string).
+- **Checkboxes.** Enhanced Tooltips, Subgroup order modifier key, the Formation toggle and Always show Health Bars
+  keep their places. Automatically Save Replays is a copy of Health Bars below it, its label `AUTOSAVE_REPLAY`
+  (retail's main-menu string).
 - **Read-only rows.** Custom Keyboard Shortcuts and Difficulty are copied below Automatically Save Replays into their
   own places, because a window resolves an anchor only to a frame written before it and the copy is written after the
   original. The copies become `hud.options.CustomKeysValue` and `hud.options.DifficultyLabel`, so HUD Layout and Player
