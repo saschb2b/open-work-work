@@ -156,15 +156,22 @@ WriteStoredMessageLayer-> the box (FT_FRAME, UIFLAG_CLIP_CHILDREN), then one FT_
 ```
 
 The client grows each message frame to its wrapped lines, so a two-line message pushes the older ones up by two
-lines, and draws only what lies inside the box, as retail drops lines scrolled above its top. Newest first matters:
-an anchor resolves only to a frame already written in the layer.
+lines, and draws a message only while it fits in the box whole (`layout_text`, `client/cl_scrn.c`). Newest first
+matters: an anchor resolves only to a frame already written in the layer.
+
+Retail drops an older message whole as soon as newer ones push any of its lines above the 16: measured with
+`DisplayTimedTextToPlayer` probes in 1.29.2, 12 + 4 lines show both messages, 13 + 4 and 15 + 3 only the newer one.
+Burbenog TD's welcome wraps to 14 lines, so its 4-line vote result removes it at once; cutting only the lines above
+the top left most of it on screen for its whole 68 s. A single message taller than the box is the exception: retail
+puts its first line at the box's top and lets the rest run on under the console (a 20-line message shows lines 1
+and 2); here it stays on the box's bottom, cut to the box.
 
 | Duration | Retail (`0x88b570`, `0x88bc30`) | Here |
 |---|---|---|
 | > 0 | opaque for the duration, then `alpha = remaining / 3.0 * 255` for 3 s, then removed | the same; the faded line stays as an alpha-0 spacer until 16 newer lines push it out or `ClearTextMessages` |
 | 0 | never removed | `end_time = WC3_MESSAGE_PERMANENT` (0 used to clear every message) |
 | < 0 | starts fading at once | `end_time = now` |
-| `DisplayTextToPlayer` | `StringLength * 0.1 + 3.0` s | `UI_MessageDuration` |
+| `DisplayTextToPlayer` | `StringLength * 0.1 + 3.0` s (measured: 10, 100, 250, 400 and 656 characters) | `UI_MessageDuration` |
 
 An expired retail line leaves its slot empty and nothing moves down until the next message; the spacer keeps that.
 Retail's 16 is lines, not messages (`trunc(0.25 / line height)`, `0x88b9be`): a wrapped message takes several, and
