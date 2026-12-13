@@ -7,6 +7,7 @@
  * dialog for a variable.
  */
 #include "ed_search.h"
+#include "ed_start.h"
 #include "ed_workspace.h"
 #include "ed_object.h"
 #include "ed_object_filter.h"
@@ -227,6 +228,7 @@ static void Ed_SearchRun(cstring_t query, edpPaletteHit_t *out, uint32_t *count,
 static bool Ed_SearchHasMap(void *user) { (void)user; return ed.doc.open; }
 static void Ed_SearchCmdOpen(void *user) { (void)user, Ed_CmdOpen(); }
 static void Ed_SearchCmdSaveAs(void *user) { (void)user, Ed_CmdSaveAs(); }
+static void Ed_SearchCmdOpenFile(void *user) { (void)user, Ed_StartPick(); } /* a map anywhere on disk (ed_start.c) */
 static bool Ed_SearchPathingOn(void *user) { (void)user; return ed.layers[LAYER_PATHING]; }
 static void Ed_SearchCmdPathing(void *user) { (void)user, ed.layers[LAYER_PATHING] = !ed.layers[LAYER_PATHING]; }
 
@@ -236,6 +238,7 @@ void Ed_SearchInit(void) {
      * does for file.save, and P the pathing view's (ed_tools.c): one key, one handler. */
     static edpCmd_t const cmds[] = {
         { "file.open", "File", "Open Map...", 0, 0, false, Ed_SearchCmdOpen },
+        { "file.open_file", "File", ED_START_OPENFILE, 0, 0, false, Ed_SearchCmdOpenFile },
         { "file.save_as", "File", "Save Map As...", SDLK_s, KMOD_CTRL | KMOD_SHIFT, false, Ed_SearchCmdSaveAs, Ed_SearchHasMap },
         { "view.pathing", "View", "Toggle Pathing View", 0, 0, false, Ed_SearchCmdPathing, Ed_SearchHasMap, Ed_SearchPathingOn },
     };

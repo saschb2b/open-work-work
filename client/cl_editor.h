@@ -18,6 +18,10 @@ int CL_Editor(cstring_t map);
 int CL_EditorRun(getEditorAPI_t get, cstring_t map);
 /* editorImport_t.FS_FindFiles: every path of the mounted data a mask finds, once, sorted; how many. */
 uint32_t CL_EditorFindFiles(cstring_t mask, void (*callback)(cstring_t path, void *user), void *user);
+/* editorImport_t.PickMapFile and ImportMap: the system's picker for a map file, and that file put into the user's
+ * Maps folder as a map dropped onto the game's menu is (FS_ImportUserMap). */
+bool CL_EditorPickMap(string_t out, uint32_t size);
+bool CL_EditorImportMap(cstring_t disk, string_t out, uint32_t size);
 /* Scripted input (cl_editor_input.c, docs/editor/scripted-control.md): Init adds ed_move, ed_click, ed_key, ed_type,
  * ed_paste and the rest and forgets what an earlier run queued; Frame hands the editor what the frame's commands
  * queued, in order, after the window's own events. */
