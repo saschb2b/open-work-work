@@ -383,8 +383,9 @@ typedef struct {
     /* A team colour index's RGB in the palette the player chose (alpha 255): what a UIFLAG_TEAM_COLOR text, the
      * gamepad radial's sector and the editor's player boxes draw. Last, so the members before it keep their offsets. */
     color32_t (*TeamColor)(uint32_t team);
-    /* One minimap ping (tr_minimap.h). Last, so the members before it keep their offsets. */
-    void (*DrawMinimapPing)(drawMinimapPing_t const *ping);
+    /* One minimap ping (tr_minimap.h); answers whether anything of it was left to draw, which past its end_time is
+     * the game's fade-out. Last, so the members before it keep their offsets. */
+    bool (*DrawMinimapPing)(drawMinimapPing_t const *ping);
 } refExport_t;
 
 
