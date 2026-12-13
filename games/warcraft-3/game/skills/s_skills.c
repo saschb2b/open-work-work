@@ -1188,14 +1188,15 @@ cstring_t S_ArrowTargetOrder(uint32_t code) {
 }
 
 /* One ability of S_UnitAbilityForOrder: its rawcode when the unit has the spell and it answers the order, compared
- * by id as retail resolves the string. A spell answers S_AbilityOrder's; a toggle (`toggle`) its on and its off
- * order (S_ToggleOrder), which its own procedure answers (A_ORDER) since a cast would flip a toggle already on. */
+ * by id as retail resolves the string. A spell answers S_AbilityOrder's; for `toggle` a toggle or an autocast spell
+ * its on and its off order (S_ToggleOrder): a toggle's own procedure answers them (A_ORDER) since a cast would flip
+ * one already on, an autocast's switch them as its right-click does. Before issue #709 only a toggle answered. */
 static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t code, bool toggle) {
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const id = G_OrderId(order);
-    uint32_t const kind = toggle ? AB_SPELL | AB_TOGGLE : AB_SPELL;
+    uint32_t const flags = item.ability ? item.ability->flags : 0;
     cstring_t own;
-    if (!id || !item.ability || (item.ability->flags & (AB_SPELL | AB_TOGGLE)) != kind ||
+    if (!id || !(flags & AB_SPELL) || (toggle ? !(flags & (AB_TOGGLE | AB_AUTOCAST)) : (flags & AB_TOGGLE)) ||
         !G_UnitAbilityLevel(ent, code)) return 0;
     if (toggle) return S_ToggleOrderState(code, order) >= 0 ? code : 0;
     own = S_AbilityOrder(ent, code);
