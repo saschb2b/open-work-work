@@ -158,6 +158,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Campaign Map Audit](map-audit.md): bounded bulk runtime sweeps with per-map errors and retained logs.
 - [Campaign completion check](campaign-completion.md): every mission played to its end headless, per-mission result.
 - [Save/Load](save-load.md): versioned game serializer, Hero walk/save/load campaign diagnostic.
+- [Preload files](preload-files.md): what `Preload`/`PreloadGenEnd` write to CustomMapData, 1.29.2's text measured.
 - [JASS location-handle lifecycle](jass-location-lifecycle.md): safe removal, alias invalidation and snapshot treatment.
 - [Score Screen](score-screen.md): authoritative player-score accounting, `GetPlayerScore`, save contract, and remaining retail-FDF/result-transition work.
 - [Score Debug Build](score-debug-build.md): `WC3_DEBUG_SCORE=1` plus runtime cvar, compiled-out logging and regression coverage.

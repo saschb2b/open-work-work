@@ -1220,6 +1220,7 @@ static void G_ShutdownGame(void) {
     G_PoolsReportPeaks();
     G_ResetSelectionSoundState();
     G_CommandErrorReset();
+    G_PreloadReset();
     UI_ResetHud();
     gi.SetPaused(false);
     G_BotShutdown();
