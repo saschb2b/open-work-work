@@ -137,14 +137,14 @@ TEST(wc3_autocast_slow_target, a_debuff_goes_to_an_enemy_attacking_its_side) {
 /* An attack on an ally's unit, and one still walking to the caster's unit under an Attack order, count too. */
 TEST(wc3_autocast_slow_target, slow_goes_to_an_enemy_attacking_an_ally_or_walking_to_attack) {
     astWorld_t w = ast_begin();
-    edict_t *caster = ast_caster(ast_debuffs), *ally = ast_unit(AST_NEAR + 60.0f, 0, AST_ALLY, NULL);
-    edict_t *brawler = ast_unit(AST_NEAR, 0, 1, NULL);
+    ast_caster(ast_debuffs);
+    edict_t *ally = ast_unit(AST_NEAR + 60.0f, 0, AST_ALLY, NULL), *brawler = ast_unit(AST_NEAR, 0, 1, NULL);
     order_attack(brawler, ally);
     ast_run(AST_WAIT);
     T_ASSERT(ast_has(brawler, "Bslo"));
     ast_end(w);
     w = ast_begin();
-    caster = ast_caster(ast_debuffs);
+    ast_caster(ast_debuffs);
     edict_t *far = ast_unit(-2000.0f, 0, 0, NULL), *walker = ast_unit(AST_FAR, 0, 1, NULL);
     order_attack(walker, far);
     ast_run(AST_WAIT);
