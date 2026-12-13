@@ -186,25 +186,28 @@ TEST(wc3_bot_items, healthy_hero_keeps_its_potions) {
     bi_restore(f);
 }
 
-/* A hero out of mana drinks its mana potion and leaves the healing potion beside it alone. */
-TEST(wc3_bot_items, hero_low_on_mana_drinks_its_mana_potion) {
+/* A hero out of mana keeps its mana potion, as 1.29.2's lone Mountain Kings and Paladins did at 5% mana; the engine
+ * drank it under a quarter of its mana until #580's measurement (t_bot_items_restore.c has the fight). */
+TEST(wc3_bot_items, hero_low_on_mana_keeps_its_mana_potion) {
     biFix_t f = bi_install();
     edict_t *hero = bi_hero(0, BI_BOT), *potion = bi_give(hero, &bi_heal), *mana = bi_give(hero, &bi_mana);
 
     hero->mana.value = BI_POOL * 0.1f;
     T_ASSERT(bi_run(12));
     T_ASSERT(bi_carries(hero, potion));
-    T_ASSERT(!bi_carries(hero, mana));
-    T_FEQ(hero->mana.value, BI_POOL * 0.1f + BI_MANA, 0.001f);
+    T_ASSERT(bi_carries(hero, mana));
+    T_FEQ(hero->mana.value, BI_POOL * 0.1f, 0.001f);
     bi_restore(f);
 }
 
-/* Two potions of one cooldown group are not emptied in one go: the second waits for the group's cooldown. */
+/* Two potions of one cooldown group are not emptied in one go in a fight: the second waits for the group's cooldown. */
 TEST(wc3_bot_items, second_potion_waits_for_the_cooldown_group) {
     biFix_t f = bi_install();
     edict_t *hero = bi_hero(0, BI_BOT), *first = bi_give(hero, &bi_heal), *second = bi_give(hero, &bi_heal);
 
     hero->health.value = BI_LIFE * 0.1f;
+    hero->combatentity = bi_unit(BI_FOE, 100, BI_ENEMY);
+    T_ASSERT(unit_affectingcombat(hero));
     T_ASSERT(bi_run(30)); /* three seconds of the row's twenty */
     T_ASSERT(bi_carries(hero, first) != bi_carries(hero, second));
     T_FEQ(hero->health.value, BI_LIFE * 0.1f + BI_HEAL, 0.001f);
