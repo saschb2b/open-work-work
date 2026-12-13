@@ -101,8 +101,9 @@ static void CL_DrawMinimapPings(void) {
         if ((int32_t)(cl.time - ping->end_time) >= 0) { ping->active = false; continue; }
         if (!re.WorldToMinimap(&ping->position, &screen)) continue;
         if (cl.minimap_model) {
-            /* Tinted as 1.29.2 tints the plain-textured Minimap-Ping.mdl; it was drawn untinted (issue #574). */
-            re.DrawSprite(&MAKE(drawSprite_t, .model = cl.minimap_model, .anim = "Stand", .x = screen.x, .y = screen.y, .id = &cl.minimap_model, .tint = ping->color));
+            /* Tinted as 1.29.2 tints the plain-textured Minimap-Ping.mdl (issue #574); the game's renderer picks the
+             * sequences from the flags (#749). One id per slot, so two pings keep their own animation. */
+            re.DrawMinimapPing(&MAKE(drawMinimapPing_t, .model = cl.minimap_model, .x = screen.x, .y = screen.y, .tint = ping->color, .flags = ping->flags, .start_time = ping->start_time, .id = ping));
             continue;
         }
         pulse = 3.0f + (float)((cl.time - ping->start_time) % 500) / 250.0f;

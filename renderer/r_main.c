@@ -1486,5 +1486,6 @@ refExport_t R_GetAPI(refImport_t imp) {
         .UpdateMapFile = R_UpdateMapFile,
         .UpdateMapFilePart = R_UpdateMapFilePart,
         .TeamColor = R_TeamColor,
+        .DrawMinimapPing = R_DrawMinimapPing,
     };
 }
