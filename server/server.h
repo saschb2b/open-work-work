@@ -299,6 +299,7 @@ void SV_InitGameProgs(void);
 void PF_error(cstring_t fmt, ...) __attribute__((noreturn, format(printf, 1, 2))); /* the game module's gi.error */
 
 // sv_main.c
+cstring_t SV_ConfigStringValue(uint32_t index);
 uint32_t SV_ConfigStringWireSize(uint32_t index);
 void SV_WriteConfigString(sizeBuf_t *msg, uint32_t i);
 void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i);

@@ -41,6 +41,8 @@ void Cmd_ExecuteString(cstring_t text) { (void)text; }
 void FS_UserPath(cstring_t rel, string_t out, uint32_t out_size) {
     snprintf(out, out_size, "%s/%s", Test_TempPath("replay-home"), rel);
 }
+/* A guest's recorder makes its folder (common/replay_record.c); no game here records. */
+bool FS_CreateDirectoryPath(cstring_t dir) { return !tcr_mkdir(dir); }
 /* common.c's listing (tested in test_menu_view_replay.c): what the client asked for, and one name. */
 char tcr_listed[64]; /* also test_client_replay_folders.c */
 uint32_t FS_ListUserFiles(cstring_t rel, cstring_t ext, string_t out, uint32_t out_size) {

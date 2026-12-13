@@ -137,18 +137,23 @@ class SaveGame(unittest.TestCase):
 
 
 class ReplayToGuest(unittest.TestCase):
-    def run_replay(self, run: Path, guest_bytes: bytes):
-        """replay_to_guest against two made-up games: the host's log has the offer, the guest's the received replay;
-        each home holds a LastReplay.owr. Only Yes on the guest replaces its named file."""
+    def run_replay(self, run: Path, guest_bytes: bytes, guest_flags: int = lan_pair.REPLAY_FLAG_GUEST | 1):
+        """replay_to_guest against two made-up games: the host's log has the offer, the guest's its own recording
+        saved and the received replay; each home holds a LastReplay.owr, the guest's its autosaved recording with
+        `guest_flags`. Only Yes on the guest replaces its named file."""
         host = instance(run)
         guest = lan_pair.Instance("Guest1", "native", run, argparse.Namespace(slow_guest=0, keep=False))
         (host.dir / "log.txt").write_text("SV_SendStorage: offering LastReplay (4 bytes) to Guest1\n",
                                           encoding="utf-8", newline="\n")
-        (guest.dir / "log.txt").write_text("CL_SaveTransfer: received /h/replays/LastReplay.owr (4 bytes, crc 0)\n",
+        (guest.dir / "log.txt").write_text("Replay: saved /h/replays/LastReplay.owr (3 s)\n"
+                                           "CL_SaveTransfer: received /h/replays/LastReplay.owr (4 bytes, crc 0)\n",
                                            encoding="utf-8", newline="\n")
         for inst, data in ((host, b"game"), (guest, guest_bytes)):
             (inst.dir / "home" / "warcraft-3" / "replays").mkdir(parents=True)
             (inst.dir / "home" / "warcraft-3" / "replays" / "LastReplay.owr").write_bytes(data)
+        own = guest.dir / "home/warcraft-3/replays/Autosaved/Multiplayer/Replay_2026_12_13_0901.owr"
+        own.parent.mkdir(parents=True)
+        own.write_bytes(struct.pack("<4I", 0x5052574F, 2, 1, guest_flags))
         taken = []
 
         def game_runs(seconds):
@@ -171,13 +176,19 @@ class ReplayToGuest(unittest.TestCase):
         """--replay: the host ends the game to the score screen, and the guest's file must be the host's."""
         with tempfile.TemporaryDirectory() as tmp:
             results, taken = self.run_replay(Path(tmp), b"game")
-            self.assertEqual(results, [True, True, True, True, True, True])
+            self.assertEqual(results, [True, True, True, True, True, True, True])
             self.assertEqual(taken, [["cmd gameresult_quit"]])
 
     def test_another_replay_on_the_guest_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             results, _ = self.run_replay(Path(tmp), b"older")
-            self.assertEqual(results, [True, True, False])
+            self.assertEqual(results, [True, True, True, False])
+
+    def test_a_guest_copy_of_the_hosts_replay_is_not_its_own(self):
+        """The autosaved file must be the guest's own recording (REPLAY_FLAG_GUEST), not a host's replay."""
+        with tempfile.TemporaryDirectory() as tmp:
+            results, _ = self.run_replay(Path(tmp), b"game", guest_flags=1)
+            self.assertEqual(results[:3], [True, False, True])
 
 
 class CommandFile(unittest.TestCase):

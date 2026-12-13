@@ -90,6 +90,7 @@ void CL_ClientCommand(cstring_t cmd) {
 }
 
 void CL_ClearState(void) {
+    CL_RecordStop(); /* a guest's recording of the game it leaves becomes LastReplay.owr */
     S_StopAllSounds();
     S_ClearSoundEvents();
     CL_MusicReset();
@@ -2572,6 +2573,7 @@ void CL_Shutdown(void) {
     CL_UpdateShutdown();
     CL_MapSiteShutdown();
     CL_SendDisconnect();
+    CL_RecordStop();
     cls.state = ca_disconnected;
     Sys_UpdateLoadingPresentation(false, 1.0f, true);
     CL_CancelCinematicSession();

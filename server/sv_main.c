@@ -209,24 +209,16 @@ void SV_SetConfigString(uint32_t index, cstring_t value, uint32_t len) {
     sv.syncstrings[index] = sv.state == ss_loading;
 }
 
-/* Batch bounds must account for fixed binary slots as well as theme-decorated strings. */
-uint32_t SV_ConfigStringWireSize(uint32_t index) {
-    if (index == CS_STATUSBAR) {
-        return 1 + 2 + sizeof(*sv.configstrings);
-    }
-    return 1 + 2 + (uint32_t)strlen(ge->GetThemeValue(sv.configstrings[index])) + 1;
+/* What a client is sent for configstring i: the binary CS_STATUSBAR slot as it is, every other string themed. */
+cstring_t SV_ConfigStringValue(uint32_t index) {
+    return index == CS_STATUSBAR ? sv.configstrings[index] : ge->GetThemeValue(sv.configstrings[index]);
 }
 
-/* Write configstring i without marking it synced: the replay recorder copies the table without consuming updates. */
-void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i) {
-    MSG_WriteByte(msg, svc_configstring);
-    MSG_WriteShort(msg, i);
-    if (i == CS_STATUSBAR) {
-        MSG_Write(msg, sv.configstrings[i], sizeof(*sv.configstrings));
-    } else {
-        MSG_WriteString(msg, ge->GetThemeValue(sv.configstrings[i]));
-    }
-}
+/* Batch bounds must account for fixed binary slots as well as theme-decorated strings. */
+uint32_t SV_ConfigStringWireSize(uint32_t index) { return MSG_ConfigStringWireSize(index, SV_ConfigStringValue(index)); }
+
+/* Write configstring i without marking it synced. */
+void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i) { MSG_WriteConfigString(msg, i, SV_ConfigStringValue(i)); }
 
 static bool SV_QueueConfigString(client_t *client, uint32_t i) {
     uint32_t size = SV_ConfigStringWireSize(i);
