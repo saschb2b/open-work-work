@@ -1604,7 +1604,8 @@ struct gquest_s {
     bool inuse;
 };
 
-/* Quest rows are present in the journal only while both server visibility gates are enabled. */
+/* A quest shows its own title and description only while both server visibility gates are enabled; an enabled one
+ * not yet discovered is listed and selectable as "Undiscovered Quest" (hud_quests.c). */
 static inline bool QuestIsVisible(quest_t const *quest) { return quest && quest->enabled && quest->discovered; }
 
 /* Mutable per-unit balance overrides used when abilities/JASS diverge from authored tables. */
