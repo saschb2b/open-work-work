@@ -29,7 +29,8 @@ for f in Campaign Common Human Item Neutral NightElf Orc Undead; do build/bin/mp
 | `Effectsound` | the cast ability | once, when the cast takes effect: after its `EVENT_PLAYER_UNIT_SPELL_EFFECT` triggers, unless they cut the cast | `spell_effect_due` (`skills/s_spell.c`) calls `G_CastEffectSound` (`g_ability_sound.c`) |
 | `Effectsound` | an item ability used without a cast (`A_ITEM_USE`) | once, at the unit, when a powerup is picked up or an instant item is used from the inventory and its use succeeds | `G_PickupItem`, `G_UseItemWithController` (`g_items.c`) call `G_CastEffectSound` |
 | `Effectsoundlooped` | a buff | from the buff's art entity (`s.sound`) while the buff lasts, or from an effect on its holder that shows nothing when the buff has no `TargetArt`; it stops with the buff | `G_BuffHasLastingEffect`, `G_SpawnStatusEffectTarget` (`g_effects.c`) |
-| both | effect objects, areas, channels | where each ability's code plays them (Blizzard's waves, Rain of Fire, Earthquake, Death and Decay, Siphon Mana, Locust Swarm, Stampede, Wisp harvest) | the `skills/s_*.c` handlers |
+| both | effect objects, areas, channels | where each ability's code plays them (Blizzard's waves, Rain of Fire, Earthquake, Death and Decay, Siphon Mana, Life Drain, Locust Swarm, Stampede, Wisp harvest) | the `skills/s_*.c` handlers |
+| `Effectsoundlooped` | a repair ability (Renew `Aren`, Restore `Arst`) | from the worker (`s.sound`) while it works on the building; walking back into range, finishing, Stop and any other order end it | `repair_loop_sound` (`skills/s_repair.c`) |
 
 The one-shot plays at the unit target, else the point target, else the caster: where the handlers that played it
 before put it (Disenchant at its point, Chain Lightning at its target). 1.29.2's place and moment for a cast are not
@@ -66,10 +67,28 @@ channel's duration with its target art enabled, and the art-less marker sounds t
 off when the channel ends, unless a replacing cast of the same caster still channels. Only `Bmlt` locks movement and
 attacks (`S_HumanCanAttack`, `S_HumanMoveFactor`).
 
+**Ability loops, measured 2026-12-13** (`tools/oww.py retail MAP --audio F.wav --video F.mkv`, 800x600, the camera
+on each case for 5 s with 3 s of quiet between, music and the unit, movement, combat and fire volume groups at 0):
+
+| Case | 1.29.2 | Ours |
+|---|---|---|
+| Dark Ranger's Life Drain (`ANdr`) on a Footman | `DrainLoop` (`LifeDrain.wav`, a 2.5 s swell) repeating while the beam shows | the channel's thinker sounds it (`siphon_mana_begin_presentation`); the issue's "silent" was wrong |
+| A Wisp's Renew (`Aren`) on a Moon Well at 20% | `WispRenewLoop` while it works | the worker sounds it (#756) |
+| An Acolyte's Restore (`Arst`) on a Ziggurat at 20% | `AcolyteRestoreLoop` while it works | the worker sounds it (#756) |
+| A Fountain of Health (`nfoh`, `ANrl`) created in view | nothing | nothing |
+| A Haunted Gold Mine (`ugol`, `Abgm`) created in view, nobody mining it | nothing | nothing |
+
+So a created fountain plays its `FountainOfLifeLoop` nowhere, and a mine that nobody works keeps its `MineDomeLoop`
+quiet (a second probe found it playing while an Acolyte mines; #756). Each loop's onset was matched to the probe's
+log through the video, which shares the audio's clock.
+Tests: `t_repair_loop_sound.c` (`wc3_repair_loop_sound.*`: Renew sounds while working and stops when the building is
+whole or on Stop; Human repair, whose rows name no loop, sounds none) and `t_drain_loop_sound.c`
+(`wc3_drain_loop_sound.*`).
+
 ## Not played yet
 
-- **Loops on abilities** that no handler plays: Drain (`ANdr`/`ACdr`, `DrainLoop`), creep Sleep (`Asla`/`ACsp`),
-  Renew (`Aren`), Restore (`Arst`), the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
+- **Creep Sleep's snore** (`Asla`/`ACsp`, `CreepSleepSnoreLoop`): not measured; no handler plays it.
+- **Loops on abilities** that no handler plays: the Fountain of Life auras (`ANrl`/`ANrm`), the mine dome (`Abgm`).
 - **Abilities that are not cast:** loading and unloading (`LoadUnload`), Acolyte mining (`Aaha`, `AcolyteMining`).
 - **A buff's one-shot** (`BNsl`, `SoulPreservation`).
 

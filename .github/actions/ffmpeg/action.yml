@@ -1,0 +1,29 @@
+name: CI FFmpeg
+description: Reuse the pinned LGPL build on identical hosted runner toolchains.
+inputs:
+  shell:
+    description: Run under the same compiler environment as the game.
+    default: bash
+runs:
+  using: composite
+  steps:
+    - id: compiler
+      shell: ${{ inputs.shell }}
+      run: |
+        set -eo pipefail
+        # pkg-config records an absolute prefix. Include the checkout location in the key.
+        key=$( { printf '%s\n' "$PWD" "$ImageVersion"; gcc --version; gcc -dumpmachine; } | cksum | cut -d' ' -f1)
+        echo "id=$key" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.id }}-${{ hashFiles('dist-scripts/ffmpeg/build.sh', '.github/actions/ffmpeg/action.yml') }}
+        path: |
+          build/ffmpeg
+          build/lib/av*.dll
+          build/lib/sw*.dll
+          build/lib/libav*.dylib
+          build/lib/libsw*.dylib
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: ${{ inputs.shell }}
+      run: bash dist-scripts/ffmpeg/build.sh
