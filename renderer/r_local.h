@@ -174,13 +174,13 @@ typedef enum {
     WATER_COUNT,
 } waterMode_t;
 
-/* u_surface of the default program: what Enhanced lighting makes of the surface drawn. Plain is ground tiles and
- * splats (no painted relief: its taps would cross atlas tiles), relief is rock (cliffs) and water gets the water
- * response. Set per layer by the game renderer; Classic ignores it. */
+/* u_surface of the default program, set per layer. Splats stay plain. Relief uses a smoother mip for rock,
+ * while atlas relief must stay within the colour sample's footprint. Classic lighting ignores both. */
 typedef enum {
     SURFACE_PLAIN,
     SURFACE_RELIEF,
     SURFACE_WATER,
+    SURFACE_ATLAS,
 } surfaceKind_t;
 
 /* How never-explored ground draws, as u_fogMask in the world, model, particle and minimap fog programs. The game
