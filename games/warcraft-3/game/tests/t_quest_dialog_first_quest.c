@@ -51,14 +51,20 @@ TEST(wc3_quest_dialog, opens_on_the_first_required_quest) {
     first_quest_frame(FT_TEXT, hud.quest_item, "QuestItemListItemTitle");
     gi.Write = first_quest_write; gi.unicast = first_quest_unicast;
 
+    /* The selected quest's title labels its description box (#877). */
     UI_ShowQuests(&g_edicts[0]);
-    T_STREQ(hud.quest.QuestTitleValue->Text, "Mode Selection");
+    T_STREQ(hud.quest.QuestDetailsTitle->Text, "Mode Selection");
 
-    /* With no required quest discovered, the first optional one opens. */
+    /* Not yet discovered, the first required quest still opens, as "Undiscovered Quest" (1.29.2, probe qm4). */
     FOR_LOOP(i, 3) level.quests[i].discovered = false;
+    UI_ShowQuests(&g_edicts[0]);
+    T_STREQ(hud.quest.QuestDetailsTitle->Text, UI_GetString("UNDISCOVERED_QUEST"));
+
+    /* With no required quest listed, the first optional one opens. */
+    FOR_LOOP(i, 3) level.quests[i].enabled = false;
     level.quests[4] = level.quests[3], level.quests[4].title = "Later side";
     UI_ShowQuests(&g_edicts[0]);
-    T_STREQ(hud.quest.QuestTitleValue->Text, "Side");
+    T_STREQ(hud.quest.QuestDetailsTitle->Text, "Side");
 
     gi.Write = old_write; gi.unicast = old_unicast;
     g_edicts[0].client = NULL; game.clients[0].connected = false;

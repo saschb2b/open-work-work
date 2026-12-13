@@ -133,8 +133,8 @@ static void QuestDebugText(uint32_t quest_index, cstring_t field, cstring_t raw,
             (unsigned)quest_index, field ? field : "?", raw_text, resolved_text);
 }
 
-/* Retail lists enabled undiscovered quests as placeholders; only discovered
- * quests can be selected into the detail pane. */
+/* Retail lists enabled undiscovered quests as placeholders and selects them too: the detail pane then reads
+ * "Undiscovered Quest" over "Quest Not Yet Discovered" (probe qm4, #877). */
 static bool QuestIsListVisible(quest_t const *quest) {
     return quest && quest->enabled;
 }
@@ -142,9 +142,18 @@ static bool QuestIsListVisible(quest_t const *quest) {
 static bool QuestIsVisibleMember(quest_t const *quest) {
     if (!quest) return false;
     FOR_EACH_QUEST(q) {
-        if (q == quest) return QuestIsVisible(q);
+        if (q == quest) return QuestIsListVisible(q);
     }
     return false;
+}
+
+/* A quest icon path that names no file, logged once per path: the dialog is rebuilt at every quest change. */
+static void QuestWarnMissingIcon(cstring_t path) {
+    static PATHSTR warned[8]; // the last missing paths logged
+    static uint32_t next;
+    FOR_LOOP(i, sizeof(warned) / sizeof(warned[0])) if (!strcmp(warned[i], path)) return;
+    fprintf(stderr, "WC3 HUD: quest icon %s not found; drawing 1.29.2's green square\n", path);
+    snprintf(warned[next++ % (sizeof(warned) / sizeof(warned[0]))], sizeof(PATHSTR), "%s", path);
 }
 
 uint32_t UI_QuestIndex(quest_t const *quest) {
@@ -286,9 +295,15 @@ static void PopulateQuestList(frameDef_t *container, bool required, quest_t cons
                     disabled_backdrop->Backdrop.TileBackground = true;
             }
         }
+        /* 1.29.2 draws a discovered quest's icon it cannot load, a path naming no file or no path at all, as a plain
+         * green square (probes qm1, qm4); only an undiscovered quest shows UndiscoveredQuestIcon's "?". Ours drew the
+         * "?" for a quest without an icon path and the renderer's checker for a missing file (#877). */
         if (icon_container && icon_container->Type == FT_BACKDROP) {
-            icon_container->Backdrop.Background = icon_path && *icon_path
-                ? UI_LoadTexture(icon_path, false) : UI_LoadTexture("UndiscoveredQuestIcon", true);
+            bool const found = icon_path && *icon_path && Game_FileExists(icon_path);
+            if (icon_path && *icon_path && !found) QuestWarnMissingIcon(icon_path);
+            icon_container->Backdrop.Background = !quest->discovered ? UI_LoadTexture("UndiscoveredQuestIcon", true)
+                : UI_LoadTexture(found ? icon_path : "Textures\\white.blp", false);
+            icon_container->Color = !quest->discovered || found ? COLOR32_WHITE : MAKE(color32_t, 0, 255, 0, 255);
         }
         QuestDebugText(quest_index, "list_title", quest->title, title_text);
         if (QuestDebugEnabled()) {
@@ -351,37 +366,37 @@ static void PopulateQuestItems(frameDef_t *container, quest_t const *quest) {
 }
 
 void UI_ShowQuest(edict_t *ent, quest_t const *quest) {
-    cstring_t title, description, subtitle;
+    cstring_t title, description, head, subtitle;
+    bool named;
 
-    if (!ent || !ent->client || (quest && !QuestIsVisibleMember(quest))) return;
+    if (!ent || !ent->client || !QuestIsVisibleMember(quest)) return;
     UI_SetCurrentClient(ent->client);
     if (!hud.quest.QuestDialog || !hud.quest_row || !hud.quest_item) {
         UI_SetCurrentClient(NULL);
         return;
     }
 
-    title = quest ? UI_LevelStringSafe(quest->title) : " ";
-    description = quest ? UI_LevelStringSafe(quest->description) : " ";
-    UI_SetText(hud.quest.QuestTitleValue, "%s", title);
+    /* 1.29.2 heads the dialog with the map's loading-screen title over its subtitle when both are set, and with
+     * "Quests" alone otherwise; the selected quest's title labels its description, "Undiscovered Quest" over "Quest
+     * Not Yet Discovered" for one not yet discovered (probes qm1, qm3, qm4, qm6). Ours put the quest's title at the
+     * top, the loading-screen title under it and "Quest Description" over the box (#877). */
+    title = QuestIsVisible(quest) ? UI_LevelStringSafe(quest->title) : UI_GetString("UNDISCOVERED_QUEST");
+    description = QuestIsVisible(quest) ? UI_LevelStringSafe(quest->description) : UI_GetString("QUESTNOTDISCOVERED");
+    head = level.mapinfo ? UI_LevelStringSafe(level.mapinfo->loadingScreenTitle) : " ";
+    subtitle = level.mapinfo ? UI_LevelStringSafe(level.mapinfo->loadingScreenSubtitle) : " ";
+    named = head[strspn(head, " ")] && subtitle[strspn(subtitle, " ")];
+    UI_SetText(hud.quest.QuestTitleValue, "%s", named ? head : " ");
     hud.quest.QuestTitleValue->Font.Color = MAKE(color32_t, 252, 210, 18, 255);
+    UI_SetText(hud.quest.QuestSubtitleValue, "%s", named ? subtitle : UI_GetString("QUESTS"));
     UI_SetTextPointer(hud.quest.QuestDisplay, description);
-    if (hud.quest.QuestDetailsTitle)
-        UI_SetText(hud.quest.QuestDetailsTitle, "%s", quest ? UI_GetString("QUESTDESCRIPTION") : " ");
-
-    subtitle = level.mapinfo ? UI_LevelStringSafe(level.mapinfo->loadingScreenTitle) : NULL;
-    if (subtitle && *subtitle) {
-        UI_SetText(hud.quest.QuestSubtitleValue, "%s", subtitle);
-    } else {
-        UI_SetText(hud.quest.QuestSubtitleValue, " ");
-        subtitle = " ";
-    }
+    if (hud.quest.QuestDetailsTitle) UI_SetText(hud.quest.QuestDetailsTitle, "%s", title);
 
     if (quest) {
         QuestDebugText(UI_QuestIndex(quest), "title", quest->title, title);
         QuestDebugText(UI_QuestIndex(quest), "description", quest->description, description);
     }
     if (quest) QuestDebugText(UI_QuestIndex(quest), "subtitle",
-                   level.mapinfo ? level.mapinfo->loadingScreenTitle : NULL, subtitle);
+                   level.mapinfo ? level.mapinfo->loadingScreenSubtitle : NULL, subtitle);
     if (quest && QuestDebugEnabled()) {
         QuestDebugText(UI_QuestIndex(quest), "required_heading",
                        hud.quest.QuestMainTitle ? hud.quest.QuestMainTitle->Text : NULL,
@@ -412,22 +427,16 @@ void UI_ShowQuest(edict_t *ent, quest_t const *quest) {
 }
 
 void UI_ShowQuests(edict_t *ent) {
-    quest_t const *quest = NULL, *placeholder = NULL;
+    quest_t const *quest = NULL, *any = NULL;
 
     if (!ent || !ent->client) return;
     ent->client->quest_until = 0;
     /* FOR_EACH_QUEST is two nested loops, so a `break` here only ended the inner one and the scan kept the last
-     * match: the dialog opened on the last required quest. Keep the first match instead. */
+     * match: the dialog opened on the last required quest. Keep the first match instead. 1.29.2 opens on the first
+     * listed required quest even when it is not yet discovered (probe qm4, #877); ours skipped to a discovered one. */
     FOR_EACH_QUEST(q) {
-        if (!placeholder && q->enabled) placeholder = q;
-        if (!quest && q->required && QuestIsVisible(q)) quest = q;
+        if (!any && QuestIsListVisible(q)) any = q;
+        if (!quest && q->required && QuestIsListVisible(q)) quest = q;
     }
-    if (!quest) {
-        FOR_EACH_QUEST(q) {
-            if (!quest && QuestIsVisible(q)) quest = q;
-        }
-    }
-    if (quest) {
-        UI_ShowQuest(ent, quest);
-    } else if (placeholder) UI_ShowQuest(ent, NULL);
+    UI_ShowQuest(ent, quest ? quest : any);
 }

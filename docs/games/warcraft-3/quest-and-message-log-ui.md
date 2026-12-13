@@ -60,8 +60,9 @@ quest->enabled && quest->discovered
 ```
 
 Required and optional quests are rendered into separate authored containers.
-`UI_ShowQuests` chooses the first visible required quest, then the first visible
-optional quest. `UI_ShowQuest` populates the authored tree and sends one complete
+`UI_ShowQuests` chooses the first listed (enabled) required quest, then the first
+listed optional quest, discovered or not: 1.29.2 opened on a required quest not
+yet discovered (probe qm4, 2026-12-13). `UI_ShowQuest` populates the authored tree and sends one complete
 window snapshot; the server does not retain client-window open or selection state.
 
 Each quest section shows at most three complete quest rows. Its scrollbar sits
@@ -79,11 +80,25 @@ important because FDF frames live in a fixed `MAX_UI_CLASSES` pool; cloning a
 new row tree on every quest click/refresh permanently consumes frame slots.
 Unused cached rows are hidden before serialization.
 
-The selected quest renders:
+The dialog's head and the selected quest render as 1.29.2 fills them (probes
+qm1, qm3, qm4 and qm6, 800x600, 2026-12-13; test `wc3_quest_dialog_text.*`, #877):
 
-- its title in `QuestTitleValue`;
-- its description in `QuestDisplay`;
-- its `QuestSetIconPath` art in each visible `QuestListItemIconContainer`;
+| Frame | 1.29.2 shows |
+|---|---|
+| `QuestTitleValue` (small, gold) | the map's loading-screen title, only when its loading-screen subtitle is set too; else nothing |
+| `QuestSubtitleValue` (larger, white) | that subtitle when both are set; else `QUESTS` ("Quests"), whichever one alone is set |
+| `QuestDetailsTitle` (gold, over the box) | the selected quest's title; `UNDISCOVERED_QUEST` for one not yet discovered. The FDF's "A Quest" says "filled in by game code" |
+| `QuestDisplay` | its description; `QUESTNOTDISCOVERED` ("Quest Not Yet Discovered") for one not yet discovered |
+| `QuestListItemIconContainer` | the `QuestSetIconPath` art; a plain green square (0,255,0) for a discovered quest with no icon path or one naming no file; `UndiscoveredQuestIcon`'s "?" only for an undiscovered quest |
+
+The map's name is never shown. Ours draws the green square as `Textures\white.blp`
+tinted through the frame's colour, after `Game_FileExists` finds no file (logged
+once per path). Before #877 ours put the quest's title at the top, the
+loading-screen title under it, "Quest Description" over the box and the "?" for
+any quest without an icon.
+
+The selected quest also renders:
+
 - its objectives in `QuestItemListContainer`;
 - authored selected/completed/failed row highlights when those named children
   exist in the retail FDF.
@@ -423,7 +438,7 @@ Manual checks:
 8. Confirm F9 and F12 open the same Quest/Log routes as the corresponding mouse
    buttons; F10/F11 should reach the current Menu/Allies command stubs without
    falling back to screenshot or an unknown command.
-9. Confirm visible quest rows use `QuestSetIconPath` art. If any quest wording is
+9. Confirm visible quest rows use `QuestSetIconPath` art (a green square where it names no file). If any quest wording is
    wrong, rerun with `+set wc3_quest_debug 1` and capture the corresponding
    `WC3_QUEST_TEXT` / `WC3_QUEST_STATE` lines.
 
