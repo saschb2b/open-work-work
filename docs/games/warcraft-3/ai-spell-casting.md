@@ -124,6 +124,31 @@ A target is taken only when everything the order checks holds for it (`ai_cast_e
 the spell's cast range from where the caster stands, `S_SpellAllowsTarget` (the `targs` list, magic immunity,
 invulnerability, visibility) and the ability's own `A_VALIDATE`; and when the cast would not be wasted.
 
+**Hurl Boulder on a passing unit (#1125).** Give a lone unit a Move from (1600, -6400) toward (3728, -7024)
+on Lost Temple with TFT data. Leave the Rock Golem (`ngst`) at (1538, -7131) and its camp intact. In separate
+1.29.2 runs the golem chose these attacks. Times are seconds from creation to the first spell effect or melee hit.
+
+| Target | Midnight | Noon | Noon with the other creeps removed |
+| --- | --- | --- | --- |
+| Peasant | melee 3.440 and 5.300, no spell | boulder 1.750 | melee 3.380, no spell |
+| Footman | melee 2.870, boulder 6.391 after retaliation | melee 2.510, boulder 6.361 after retaliation | melee 2.870, no spell in 12 s |
+| Paladin | boulder 1.780 | boulder 1.270 | melee 2.750, boulder 5.845 after retaliation |
+
+On an empty map, start a Footman 585 east of the golem and send it northwest past three Forest Troll
+Berserkers. With its maximum set to match its current HP, it drew a boulder at 150 and 250 but neither
+149 nor 251. With normal regeneration and 420 maximum, 249 drew one and 250 had already climbed past
+the cutoff. Changing the number of supporting trolls from zero to one was enough for a Peasant or a
+Paladin to draw a boulder. Disabling the trolls' sleep at midnight reproduced the noon orders.
+
+With the same three trolls, order Attack on the golem or Hold Position instead of Move. For either order
+the Footman drew a boulder at 150, 220 and 250 HP. At 103, 149, 251 and 420 it drew none in three seconds.
+
+`ai_boulder_target` checks this life band for a neutral Rock Golem's `ACtb` on a non-Hero moving, holding
+or in combat. During Move the golem also looks for camp mates attacking that same unit. For a non-Hero
+it approximates which mates were awake before the alert from their sleep permission and the hour. The
+support check ends with Move so even a lone golem can stun a Hero fighting back. `wc3_ai_cast_boulder.*`
+covers the orders, support and HP boundaries.
+
 `BZ_COMPAT_GUESS`: which unit retail picks, and when, is not known. No table or script states it, so the rule above
 is only the simplest one that matches what is seen in play. Tests assert "casts when valid, not when invalid" and
 nothing about the choice between two valid targets beyond the order above.

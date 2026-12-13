@@ -35,6 +35,8 @@ typedef struct {
 #define AI_STONE_WOUND 100 // missing HP; idle Gargoyles transformed at 310/410 and 900/1000
 #define AI_STONE_LIFE 150 // remaining HP; in combat both maximum lives gave the same cutoff
 #define AI_BEAR_RADIUS 300.0f // units; BZ_COMPAT_GUESS: a Druid counted a mate at 331 but not 335, including collision
+#define AI_BOULDER_MIN 150 // HP; a supported Rock Golem threw at a passing Footman with 150 life but not 149
+#define AI_BOULDER_MAX 250 // HP; the same Footman at 250 drew a boulder and at 251 did not
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
 #define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light and Healing Wave below); a friend must have lost this much before a heal is spent on it
 #define AI_CAST_SAVE_LIFE (1.0f / 3.0f) // fraction of max life; 1.29.2's creep Blademaster cast Wind Walk at 33.1-33.2%, never at 33.5% or 34% (#678); at or under it a caster raises its self-preservation spell
@@ -184,11 +186,35 @@ static aiHostileClass_t const *ai_hostile_class(abilityProc_t proc) {
     return NULL;
 }
 
+/* #1125. The shore Rock Golem stunned a passing Peasant before its first swing. In 1.29.2 it opened
+ * with melee alone. The same life band held on Move, Attack and Hold Position. Once fighting back,
+ * the target can draw a boulder even from a lone golem.
+ * BZ_COMPAT_GUESS: a camp mate attacking the same unit stands for support. The alert already woke
+ * sleepers, so use their permission to sleep at night to distinguish them from an already awake ally. */
+static bool ai_boulder_target(edict_t *caster, edict_t *target) {
+    bool const passing = unit_is_walking(target);
+    bool const hero = G_UnitIsHero(target);
+    if (!passing && !S_UnitAttackTarget(target) && !(target->orders && target->orders->holding_position) &&
+        !(target->hurt_time && unit_affectingcombat(target))) return true;
+    if (!hero && (target->health.value < AI_BOULDER_MIN || target->health.value > AI_BOULDER_MAX)) return false;
+    if (!passing) return true;
+    FILTER_EDICTS(ally, ally != caster && ally->inuse && ally->s.player == caster->s.player &&
+                  S_UnitAttackTarget(ally) == target && S_SpellIsAliveTarget(ally)) {
+        if (hero || !G_IsNight() || !G_UnitCanSleep(ally) ||
+            (game.clients && PLAYER_NEUTRAL_AGGRESSIVE < game.max_clients &&
+             game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep)) return true;
+    }
+    return false;
+}
+
 /* An enemy the spell can be cast on now, and for a hostile class one its rule finds worth it. */
 static bool ai_cast_enemy_valid(edict_t *caster, abilityitem_t const *item, uint32_t level, edict_t *target,
                                 aiHostileClass_t const *hostile) {
-    return ai_cast_target_valid(caster, item, level, target, true) &&
-        (!hostile || !hostile->worth || hostile->worth(caster, item->code, target));
+    if (!ai_cast_target_valid(caster, item, level, target, true)) return false;
+    if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && caster->class_id == MAKEFOURCC('n','g','s','t') &&
+        G_AbilityCode(item->code) == MAKEFOURCC('A','C','t','b'))
+        return ai_boulder_target(caster, target);
+    return !hostile || !hostile->worth || hostile->worth(caster, item->code, target);
 }
 
 /* Spells that target one enemy unit: the registry row takes a unit target and the row's target list names
