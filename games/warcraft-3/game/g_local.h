@@ -3611,6 +3611,8 @@ void G_GameOptionsAfterConfig(void);
 
 // g_observers.c
 bool G_PlayerIsObserver(uint32_t player);
+bool G_ObservesSinceDefeat(gameClient_t const *client);
+void G_ObserveOnDefeat(gameClient_t *client, uint32_t result);
 gameClient_t *G_ResourceBarClient(gameClient_t *client);
 void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);

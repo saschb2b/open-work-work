@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 /* The `status` cheat and `god all`: what tools/wc3_campaign_complete.py reads and sets while it plays a campaign
- * mission headless. STATUS carries the map, time, player, cinematic mode, control, pause, result and score screen;
+ * mission headless. STATUS carries the map, time, player, cinematic mode, control, pause, result, score screen and
+ * whether the player observes;
  * one DIALOG line per button of each script dialog the issuer sees gives the ids `jassdialog` takes.
  * See docs/games/warcraft-3/campaign-completion.md. */
 #include "shared/test.h"
@@ -66,6 +67,7 @@ TEST(wc3_cmd_status, reports_cinematic_control_dialog_buttons_and_result) {
     T_ASSERT(strstr(st_text, "STATUS map=") == st_text);
     T_ASSERT(strstr(st_text, " player=0 ui=cinematic control=0 ") != NULL);
     T_ASSERT(strstr(st_text, " result=-1 score=0") != NULL);
+    T_ASSERT(strstr(st_text, " observer=0\n") != NULL); /* lan_pair.py --on-defeat reads who watches */
     FOR_LOOP(i, level.dialog_count) if (level.dialogs[i].inuse) dialog = &level.dialogs[i];
     T_NOT_NULL(dialog);
     FOR_LOOP(b, level.dialog_button_count) {
