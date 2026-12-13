@@ -353,6 +353,22 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
     print(f"     screenshot {host.name} at the end: {host.screenshot(run_dir, '-end') or 'none'}")
 
 
+def replay_to_guest(host: Instance, guest: Instance, check) -> None:
+    """The host ends the game with the result dialog's Quit (gameresult_quit), which shows every player the score
+    screen and so ends the replay; the host then sends the LastReplay.owr it recorded to the guest, which keeps it as
+    its own, as 1.29.2's guest wrote its own (issue #948)."""
+    host.command("cmd gameresult_quit")
+    if not check("the host offered its replay to the guest",
+                 host.wait(rf"SV_SendStorage: offering LastReplay \(\d+ bytes\) to {re.escape(guest.name)}", 30)):
+        return
+    if not check(f"{guest.name} received the replay", guest.wait(r"CL_SaveTransfer: received .*LastReplay\.owr", 30)):
+        return
+    mine = sorted((host.dir / "home").glob("**/replays/LastReplay.owr"))
+    theirs = sorted((guest.dir / "home").glob("**/replays/LastReplay.owr"))
+    check(f"{guest.name}'s LastReplay.owr is the host's ({mine[0].stat().st_size if mine else 0} bytes)",
+          bool(mine and theirs) and mine[0].read_bytes() == theirs[0].read_bytes())
+
+
 def check_projector(host: Instance, guest: Instance, run_dir: Path, check) -> None:
     """A ninth machine watches a full eight-player game, with no command to turn the director on."""
     check("the projector has an observer seat", host.wait(r'G_ClientBegin: .* observer=1 name="Projector"', 5))
@@ -694,6 +710,9 @@ def main() -> int:
     ap.add_argument("--host-blue", action="store_true",
                     help="the host takes blue, the colour of the first open slot, before the guests join; the first "
                          "guest must join on red, the first free colour")
+    ap.add_argument("--replay", action="store_true",
+                    help="the host ends the game to the score screen, which ends the replay; the first guest (native) "
+                         "must then hold the host's LastReplay.owr as its own (issue #948)")
     ap.add_argument("--forces", action="store_true",
                     help="a map with custom forces: the first guest's team button moves it to an open slot of the "
                          "next force")
@@ -838,6 +857,8 @@ def main() -> int:
             watch_to_the_end(host, guests[0], run_dir, check)
         if args.on_defeat and guests:
             defeat_and_watch(host, guests[0], run_dir, check)
+        if args.replay and guests and guests[0].kind == "native":
+            replay_to_guest(host, guests[0], check)
         if args.chat:
             chat_to_targets(host, guests[0], guests[1], run_dir, check)
         if args.rejoin or args.rejoin_without_map:
