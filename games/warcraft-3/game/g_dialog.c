@@ -202,6 +202,8 @@ void G_JassDialogClick(edict_t *ent, uint32_t dialog_id, uint32_t button_id) {
         return;
     }
     DialogDebug("click dialog=%u button=%u player=%u label=\"%s\"", dialog_id, button_id, player, button->text);
+    /* A paused callback can clear the dialog and reuse the button slot before we return. */
+    bool const quit = button->quit && G_IsSinglePlayer(), scores = button->score_screen;
     dialog->visible_players &= ~(1u << player); /* reject duplicate commands */
     G_SetClientModal(ent, WC3_MODAL_DIALOG, false);
     uint32_t published = 0;
@@ -228,8 +230,9 @@ void G_JassDialogClick(edict_t *ent, uint32_t dialog_id, uint32_t button_id) {
         G_RunEvents();
         jass_runevents(level.vm);
     }
-    /* Quit buttons are tracked as distinct choices; retail end-game policy
-     * must be implemented separately, not guessed from a client UI callback. */
+    /* MeleeDefeatDialogBJ registers no action, so publishing the click alone left the game running.
+     * TODO: #1049 needs a per-player LAN exit. EndGame would take every player to the scores. */
+    if (quit) G_RequestEndGame(scores);
 }
 
 static void DialogStyleText(frameDef_t *frame) {
