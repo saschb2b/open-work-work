@@ -27,15 +27,15 @@ location overlaps static pathing. If the bounded search finds none,
 `CreateUnit` preserves its handle contract by retaining the requested point and
 logs a warning with the unit, player, and coordinates.
 
-Movement-disabled units keep the requested point. Warsmash resolves `movetp`
-through `PathingGrid.getMovementType()`; a value that names no movement type
-becomes `MovementType.DISABLED`, which `isPathable()` accepts everywhere and
-`intersectsAnythingOtherThan()` never collides. Retail `Units\UnitData.slk`
-authors `_` on all 136 building and scenery rows (farms, towers, the `nfrm`
-Frostmourne pedestal) and one of `foot`/`horse`/`fly`/`hover`/`float`/`amph` on
-everything else. `M_UnitMoveDisabled()` in `skills/s_move.c` is that class, and
-`G_CanRepositionUnitAt()` consults it, so `CreateUnit`, `SetUnitPosition` and
-`SetUnitPositionLoc` agree. A row with no `movetp` cell at all stays mobile.
+Movement-disabled units keep the requested point. A map that clears `umvt` writes an empty string to
+`UnitData.moveTypeName`, equivalent to the stock `movetp` value `_` on buildings and wards. Only a missing
+cell (`NULL` in a partial row) defaults to ground movement. `unit_movement_class` in `skills/s_move.c`
+used to treat both cases as foot movement ([probe batches K and M](unit-placement-cells.md#measured-in-1292)).
+
+`SP_SpawnUnit` sets `AI_IMMOBILE` even if the map kept a positive speed. `G_CanRepositionUnitAt` uses
+`M_UnitMoveDisabled` for `CreateUnit`, `SetUnitPosition` and `SetUnitPositionLoc`. A disabled unit has no
+collision domain unless it is a structure. `unit_collision_domains` checks `EF_BUILDING` first so a
+building still blocks ground and sea units alongside its static footprint.
 
 Structures keep the requested point too. A rooted Ancient (Tree of Life, Ancient of War, ...) authors `foot` for its
 uprooted walk, so it is no movement-disabled row, but while rooted it carries `EF_BUILDING`

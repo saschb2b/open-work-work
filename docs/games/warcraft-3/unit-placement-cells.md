@@ -29,9 +29,11 @@ December 2026, `tools/parity/probes/zero-collision-cells.j` (batch letters in br
   east and 12 north of its north-east corner, is moved (Z). A Ghoul made on the Peasant takes the cell south of it, its square
   touching the held cell (H).
 - **What holds no place:** a unit with Ghost (`Agho`), Ghost (Visible) (`Aeth`) or Locust (`Aloc`), whatever its
-  collision: ten made on one point all stay there (G, V, F, E, L). A unit that cannot move holds nothing either (M).
+  collision: ten made on one point all stay there (G, V, F, E, L).
   The stock Shade has Ghost, so stock Shades stack (S). The mover's own Ghost does not matter: a Shade made on a
   Peasant moves off it (N).
+- **Movement type None** (#964) leaves the cell free. Ten Knights with `umvt` cleared and collision 0 all
+  stay on the same point (K). A Peasant created on such a Knight keeps the point too (M).
 - **What still holds:** `SetUnitPathing(u, false)` keeps the square held (U).
 
 Wintermaul DV 4 sets its Shades' collision to 0 and clears their abilities, so they have no Ghost. Issue
@@ -59,7 +61,8 @@ Not measured yet, so still circles: an item placed off a unit, and a unit off a 
 structure also holds its pathing footprint in the static map). Flying units use the same squares among themselves;
 1.29.2's air placement is not measured.
 
-Tests: `games/warcraft-3/game/tests/t_zero_collision_cells.c`.
+Tests in `games/warcraft-3/game/tests/` include `t_zero_collision_cells.c` and `t_no_movement_type.c`.
+The latter applies the map edits to a Footman because the fixture has no Knight row.
 
 ## What still differs
 
@@ -67,8 +70,6 @@ Tests: `games/warcraft-3/game/tests/t_zero_collision_cells.c`.
   between 65 s and 120 s, at a move speed of 200, in heaps of 5 to 8. Ours walk through each other at full speed: at
   75 s the lane's median is at y=-2056, 1.29.2's at y=4092
   ([#969](https://github.com/saschb2b/open-work-work/issues/969)).
-- **A unit whose movement type is empty** (none) is a foot unit to us. Ten made on one point spread and hold cells;
-  1.29.2 keeps them on the point, K ([#964](https://github.com/saschb2b/open-work-work/issues/964)).
 - **Order timing.** In 1.29.2, ten stock Shades given `IssuePointOrder` "attack" one by one walk as two stacks 21
   units apart, because two start a frame late; here they walk as one stack. "move" gives one stack in both games, and
   one `GroupPointOrder` spreads them into a formation in both (`zero-collision-walk.j`).
