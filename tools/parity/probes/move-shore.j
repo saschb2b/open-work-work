@@ -1,6 +1,6 @@
 // #685. Splice into (4)LostTemple. A lone Peasant heads for the deep water from routes.j s4.
 // Scenes 0..4 bring the goal west in 384-unit steps, 5..8 move the start south in 224-unit steps,
-// 9 and 10 start at the earlier retail and native stops. Log scene, second, x, y and current order.
+// 9 and 10 start at the earlier retail and native endpoints. Log scene, second, x, y, order and life.
 // See docs/games/warcraft-3/move-unreachable-goal.md.
 // globals
 // unit peon = null
@@ -39,7 +39,7 @@ function CheckShore takes nothing returns nothing
         set tick = tick+1
     endif
     if peon != null then
-        call Preload("PROBE " + I2S(scene) + " " + I2S(tick) + " " + I2S(R2I(GetUnitX(peon))) + " " + I2S(R2I(GetUnitY(peon))) + " " + I2S(GetUnitCurrentOrder(peon)))
+        call Preload("PROBE " + I2S(scene) + " " + I2S(tick) + " " + I2S(R2I(GetUnitX(peon))) + " " + I2S(R2I(GetUnitY(peon))) + " " + I2S(GetUnitCurrentOrder(peon)) + " " + R2S(GetWidgetLife(peon)))
         if tick == 12 or (tick > 0 and GetUnitCurrentOrder(peon)==0) then
             call RemoveUnit(peon)
             set peon = null
@@ -51,7 +51,7 @@ function Probe_Start takes nothing returns nothing
     local integer p = 0
     local group g = CreateGroup()
     loop
-        exitwhen p >= 16
+        exitwhen p >= bj_MAX_PLAYER_SLOTS
         call GroupEnumUnitsOfPlayer(g, Player(p), null)
         call ForGroup(g, function Wipe)
         call GroupClear(g)

@@ -110,8 +110,7 @@ def parse(path: Path) -> dict:
 
 
 def parse_text(text: str) -> dict:
-    """scene -> unit -> {"pos": [(t, x, y)], "orders": [(t, x, y)], "end": (x, y, order)}; a building's place is its
-    "end". Lines other than the probe's (retail records the engine's own loads too) are skipped."""
+    """Read positions, orders and ends by scene and unit. Older E rows omit life."""
     scenes: dict = {}
     for line in text.splitlines():
         m = LINE.search(line)
@@ -127,6 +126,8 @@ def parse_text(text: str) -> dict:
             unit["orders"].append((t, float(rest[1]), float(rest[2])))
         elif kind == "E":
             unit["end"] = (float(rest[1]), float(rest[2]), int(rest[3]))
+            if len(rest) > 4:
+                unit["life"] = float(rest[4])
         elif kind == "B":
             unit["end"] = (float(rest[1]), float(rest[2]), 0)
     return scenes
@@ -172,6 +173,7 @@ def spread(legs_: list) -> float:
 def compare(args) -> int:
     """retail/oww per leg; a building's place; per group of units given one order, the spread where they ended."""
     retail, ours = parse(args.retail), parse(args.oww)
+    failed = False
     print(f"retail/oww; near: seconds to come within {NEAR:.0f} of the ordered point; arrive: to the leg's last move; "
           "gap: widest distance between the two paths")
     print(f"{'scene':6} {'unit':14} {'near s':>11} {'arrive s':>11} {'length':>13} {'end retail':>17} {'end oww':>17} "
@@ -184,6 +186,11 @@ def compare(args) -> int:
                 print(f"{scene:6} {name:14} only in {'retail' if name in r_units else 'oww'}")
                 continue
             r_u, o_u = r_units[name], o_units[name]
+            dead = [side for side, unit in (("retail", r_u), ("oww", o_u)) if "life" in unit and unit["life"] <= 0.405]
+            if dead:
+                print(f"{scene:6} {name:14} dead in {' and '.join(dead)}")
+                failed = True
+                continue
             if not r_u["orders"]:
                 (rx, ry, _), (ox, oy, _) = r_u["end"], o_u["end"]
                 print(f"{scene:6} {name:14} {'placed':>37} {rx:8.0f},{ry:<8.0f} {ox:8.0f},{oy:<8.0f} "
@@ -203,7 +210,7 @@ def compare(args) -> int:
             if len(rg) > 1:
                 print(f"{scene:6} {'spread':14} {spread(rg):7.0f}/{spread(og):<7.0f} {len(rg)} units ordered at "
                       f"{t0:.1f} s to {tx:.0f},{ty:.0f} (mean distance from their centre)")
-    return 0
+    return int(failed)
 
 
 def main() -> int:

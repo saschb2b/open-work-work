@@ -18,8 +18,7 @@
 //     s2  12 Footmen in a 3x4 block out of the start-0 base to the south island (-3712, -2240)
 //     s7  the same, each Footman ordered on its own (IssuePointOrder) to the same point
 // Lines: "PROBE t=<s> <scene> <what> ...": P (position), O (order), E (scene end), B (building placed).
-// Every line also goes to Preload at once and the file is written at each scene's end (routes-<map>.txt), so a cut
-// run keeps what it measured. tools/parity/route_probe.py compare reads two such files.
+// Each scene saves routes-<map>-part.txt. Only the last writes routes-<map>.txt so the managed runner waits.
 //
 // globals
 //         timer route_clock = null
@@ -116,19 +115,19 @@ function Route_Tick takes nothing returns nothing
     set u = null
 endfunction
 
-// Each unit's last place and order, then the scene's units go and the file is written.
+// Include life because a dead unit also reports order zero.
 function Route_End takes nothing returns nothing
     local integer i = 0
     loop
         exitwhen i >= route_n
-        call Route_Log("E " + route_name[i] + " " + Route_XY(GetUnitX(route_unit[i]), GetUnitY(route_unit[i])) + " " + I2S(GetUnitCurrentOrder(route_unit[i])))
+        call Route_Log("E " + route_name[i] + " " + Route_XY(GetUnitX(route_unit[i]), GetUnitY(route_unit[i])) + " " + I2S(GetUnitCurrentOrder(route_unit[i])) + " " + R2S(GetWidgetLife(route_unit[i])))
         call RemoveUnit(route_unit[i])
         set route_unit[i] = null
         set i = i + 1
     endloop
     set route_n = 0
     call GroupClear(route_group)
-    call PreloadGenEnd("routes-" + route_map + ".txt")
+    call PreloadGenEnd("routes-" + route_map + "-part.txt")
 endfunction
 
 function Route_Block takes string prefix, real cx, real cy returns nothing
@@ -320,7 +319,7 @@ function Route_Start takes string map returns nothing
     call TimerStart(route_clock, 100000.0, false, null)
     call SetGameSpeed(MAP_SPEED_FASTEST)
     loop
-        exitwhen p >= 16
+        exitwhen p >= bj_MAX_PLAYER_SLOTS
         call GroupEnumUnitsOfPlayer(g, Player(p), null)
         call ForGroup(g, function Route_Clear)
         call GroupClear(g)

@@ -33,7 +33,7 @@ function CheckShore takes nothing returns nothing
             call IssuePointOrder(people[3],"move",-4912.,-1040.)
         endif
     endif
-    call Preload("PROBE " + I2S(scene) + " " + I2S(tick) + " " + I2S(R2I(GetUnitX(people[2]))) + " " + I2S(R2I(GetUnitY(people[2]))) + " " + I2S(GetUnitCurrentOrder(people[2])))
+    call Preload("PROBE " + I2S(scene) + " " + I2S(tick) + " " + I2S(R2I(GetUnitX(people[2]))) + " " + I2S(R2I(GetUnitY(people[2]))) + " " + I2S(GetUnitCurrentOrder(people[2])) + " " + R2S(GetWidgetLife(people[2])))
     set tick = tick+1
     if tick >= 11 then
         loop
@@ -57,7 +57,7 @@ function Probe_Start takes nothing returns nothing
     local integer p = 0
     local group g = CreateGroup()
     loop
-        exitwhen p >= 16
+        exitwhen p >= bj_MAX_PLAYER_SLOTS
         call GroupEnumUnitsOfPlayer(g, Player(p), null)
         call ForGroup(g, function Wipe)
         call GroupClear(g)

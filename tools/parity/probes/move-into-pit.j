@@ -7,7 +7,7 @@
 //     q2  from the north-east (-2000, 1900) to (-2384, 1232)
 //     q3  from the south-east (-1600, 700) to (-2384, 1232)
 //     q4  from the east (-1500, 1232) to (-2700, 900), the pit's south-west end; its nearest ground is (-2704, 624)
-// Each logs its position, rounded to 8, every second from the order on. Results:
+// Each logs position rounded to 8, order and life every second from the order on. Results:
 // docs/games/warcraft-3/move-unreachable-goal.md, "The walled pit".
 //
 // globals
@@ -28,7 +28,7 @@ function Probe_Round takes real v returns string
 endfunction
 
 function Probe_Log takes nothing returns nothing
-    call Preload("PROBE q" + I2S(probe_scene + 1) + " t=" + I2S(probe_tick) + " " + Probe_Round(GetUnitX(probe_unit)) + " " + Probe_Round(GetUnitY(probe_unit)))
+    call Preload("PROBE q" + I2S(probe_scene + 1) + " t=" + I2S(probe_tick) + " " + Probe_Round(GetUnitX(probe_unit)) + " " + Probe_Round(GetUnitY(probe_unit)) + " " + I2S(GetUnitCurrentOrder(probe_unit)) + " " + R2S(GetWidgetLife(probe_unit)))
 endfunction
 
 function Probe_Next takes nothing returns nothing
@@ -60,8 +60,18 @@ function Probe_Tick takes nothing returns nothing
     endif
 endfunction
 
+function Probe_Clear takes nothing returns nothing
+    if not IsUnitType(GetEnumUnit(), UNIT_TYPE_STRUCTURE) then
+        call RemoveUnit(GetEnumUnit())
+    endif
+endfunction
+
 function Probe_Start takes nothing returns nothing
     local integer i = 0
+    local group g = CreateGroup()
+    call GroupEnumUnitsOfPlayer(g, Player(PLAYER_NEUTRAL_AGGRESSIVE), null)
+    call ForGroup(g, function Probe_Clear)
+    call DestroyGroup(g)
     call PreloadGenClear()
     call PreloadGenStart()
     call SetFloatGameState(GAME_STATE_TIME_OF_DAY, 12.0)
