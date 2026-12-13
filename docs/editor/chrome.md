@@ -17,7 +17,7 @@ button's colour.
 | Toolbar | World Editor's groups with a 1-pixel rule between them (`Edp_ToolbarSeparator`); Test Map, World Editor's last button, at the bar's centre on a green-tinted button with its label, where Unity and Unreal put Play; the Outliner, Inspector and Console toggles right-aligned | `ed_chrome.c`, `ed_tools.c` |
 | Chosen button | World Editor's `SelectedButtonOverlay` over it, as before, now with rounded corners and an accent outline (`Ed_ChromeMark`) | `ed_chrome.c` |
 | Terrain palette | The whole docked column and height; its buttons reflow to as many to a line as the column holds (at least the widest brush section's), a scrollbar's room kept | `ed_ui.c`, `ed_workspace.c` |
-| Outliner | Zebra rows and a badge tinted by layer: units the accent, doodads green, regions amber, cameras violet | `ed_outliner.c` |
+| Outliner | Zebra rows and a badge tinted by layer: units their owner's colour with the owner's badge ([the Scene Outliner](outliner.md#the-owner-badge)), doodads green, regions amber, cameras violet | `ed_outliner.c` |
 | Minimap | The Left Dock's whole width, the picture centred, the Outliner ending where its title starts (`Ed_MiniHeight`) | `ed_miniwin.c`, `ed_workspace.c` |
 | Inspector | Category headers with a filled disclosure triangle; number fields' step arrows are quiet glyphs, bright under the pointer | `edp_inspect.c`, `edp_theme.c` |
 | Status bar | A hairline on top; a dot before the map's path, amber with unsaved edits and green once saved | `ed_ui.c`, `ed_chrome.c` |

@@ -35,6 +35,7 @@ static optionsControl_t const option_controls[] = {
     OPT_CONTROL(MouseScrollDisableCheckBox, "cl_camera_edge_scroll", OPT_UNCHECK, 1),
     OPT_CONTROL(KeyScrollSlider, "cl_camera_scroll_speed", OPT_SPEED, 1400),
     OPT_CONTROL(HealthBarsCheckBox, "cl_entity_overlay_default", OPT_CHECK, 0),
+    OPT_CONTROL(AutosaveReplayCheckBox, "sv_replay_autosave", OPT_CHECK, 0),
     OPT_CONTROL(SubtitlesCheckBox, "cl_subtitles", OPT_CHECK, 1),
     OPT_CONTROL(UnitCheckBox, "s_responses", OPT_CHECK, 1),
     OPT_CONTROL(EnviroCheckBox, "s_mono", OPT_CHECK, 0),           /* relabelled Mono Audio (options_sound.c) */
@@ -49,7 +50,6 @@ static size_t const option_dead[] = {
     offsetof(OptionsMenu_t, SubgroupCheckBox), offsetof(OptionsMenu_t, SubgroupLabel),
     offsetof(OptionsMenu_t, FormationToggleCheckBox), offsetof(OptionsMenu_t, FormationToggleLabel),
     offsetof(OptionsMenu_t, CustomKeysCheckBox), offsetof(OptionsMenu_t, CustomKeysLabel),
-    offsetof(OptionsMenu_t, AutosaveReplayCheckBox), offsetof(OptionsMenu_t, AutosaveReplayLabel),
     offsetof(OptionsMenu_t, ChatSupportInfoText),
     offsetof(OptionsMenu_t, AmbientCheckBox), offsetof(OptionsMenu_t, AmbientLabel),
     offsetof(OptionsMenu_t, MovementCheckBox), offsetof(OptionsMenu_t, MovementLabel),
@@ -99,11 +99,10 @@ static void OptionsPage_Write(frameDef_t const *frame, optionsControl_t const *r
     mi.Cvar_Set(row->cvar, text);
 }
 
-/* The rows below a hidden one take its slot: Health Bars goes where Enhanced Tooltips was, Game Port follows it.
- * The Sound page places its own rows (options_sound.c). */
+/* The rows below a hidden one take its slot: Health Bars goes where Enhanced Tooltips was; Automatically Save
+ * Replays and Game Port hang below it in the FDF and follow. The Sound page places its own rows (options_sound.c). */
 static void OptionsPage_CloseGaps(OptionsMenu_t const *m) {
     UI_TakePlace(m->HealthBarsCheckBox, m->TooltipsCheckBox, NULL, NULL);
-    UI_TakePlace(m->GamePortLabel, m->GamePortLabel, m->AutosaveReplayCheckBox, m->HealthBarsCheckBox);
 }
 
 /* Each live control shows its cvar; dead rows are hidden. Placing again on a later visit changes nothing. */

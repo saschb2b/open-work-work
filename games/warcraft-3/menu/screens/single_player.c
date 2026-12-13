@@ -1557,7 +1557,7 @@ static void SinglePlayer_BindMainMenu(void) {
     UI_SetOnClick(single_player.CampaignButton, "menu_single_player_campaign");
     UI_SetOnClick(single_player.LoadSavedButton, "menu_single_player_saved_games");
     UI_SetEnabled(single_player.LoadSavedButton, true);
-    UI_SetOnClick(single_player.ViewReplayButton, "");
+    UI_SetOnClick(single_player.ViewReplayButton, "menu_view_replay");
     UI_SetOnClick(single_player.SkirmishButton, "menu_single_player_skirmish");
     UI_SetOnClick(single_player.ProfileButton, "menu_single_player_profile");
     UI_SetOnClick(single_player.CancelButton, "menu_main");

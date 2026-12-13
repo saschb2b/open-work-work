@@ -216,15 +216,23 @@ and `BUILD_COMMAND_DISABLED` for Workshop, Sanctum, and Aviary. The Aviary reaso
 in ROC. The traces were removed after verification. `BUILD_COMMAND_UNAFFORDABLE` remains visible/clickable
 so the attempted command can report a resource shortage, matching Warsmash's resource-preview behavior.
 
-Disabled command buttons follow Warsmash's `AbilityDataUI.disable()`: `UI_CommandButtonImage()` resolves
+Disabled command buttons follow Warsmash's `AbilityDataUI.disable()`: `UI_SetCommandButtonImage()` resolves
 the recipient's `CommandButtonDisabledArtPath` skin field and appends `DIS` plus the normal art basename
 (for example `DISBTNWorkshop.blp`). The directory comes from `UI\war3skins.txt`, not a hardcoded path.
 `UI_WriteCommandButtonFrame()` sends that texture with white modulation, replacing the previous normal
 texture/gray tint, and retains the disabled click/hotkey behavior. Enabled buttons keep their original art.
 Missing skin data or an overlong derived path produces an explicit diagnostic instead of substituting
-enabled artwork; missing texture assets follow the ordinary image-registration diagnostics.
-The `wc3_building.disabled_command_button*` tests cover texture selection, basename-only art, unchanged
-input gating, and invalid skin/path handling in both editions.
+enabled artwork.
+
+**A map without the DIS art.** Custom maps often give a unit a model texture or an imported icon as its icon and ship
+no `DIS` version (Battle Tanks' tanks use `Vulture.blp`, `SiegeTank.blp`, `Wraith.blp`, `GoliathFire2.blp`). When
+`Game_FileExists` does not find the derived path, the button sends the enabled art multiplied by
+`UI_DISABLED_ICON_SHADE` (96 of 255) and logs `UI_CommandButtonImage: no <path>; dimming the enabled icon` once per
+path. Before, the client failed to load the path and drew its magenta missing-texture checkerboard. 1.29.2 draws its
+own missing texture there; 1.32 generates every disabled icon from the enabled one, which this follows for the
+missing case only. The `wc3_building.disabled_command_button*` tests cover texture selection, basename-only art,
+unchanged input gating, and invalid skin/path handling in both editions (they stub the DIS art as present: the
+fixture archive has none); `wc3_command_button_dis_art.*` covers the missing case.
 
 ## Placement
 

@@ -14,6 +14,35 @@ OWWSTRING_OE_LIMIT_MAX=(%s or less)
 OWWSTRING_OE_LIMITS_NONE=(no limits)
 // The Trigger Editor's script window, the first time a map with GUI triggers (war3map.wtg, war3map.wct) is edited.
 OWWSTRING_WARNING_GUITRIGGERS=This map's triggers were made in World Editor's Trigger Editor. This editor saves your script and keeps them unchanged, but World Editor writes war3map.j again from them each time it saves the map, and would undo these edits.
+// The References tab of the bottom dock and the Trigger Editor's Find References (docs/editor/trigger-references.md);
+// a function's place in its trigger, "Action 3".
+OWWSTRING_REFS_TITLE=References
+OWWSTRING_REFS_HINT=Variable, region, trigger or object ID...
+OWWSTRING_REFS_COUNT=Uses: %u, places: %u
+OWWSTRING_REFS_NONE=No uses
+OWWSTRING_REFS_CODE=Custom Script Code
+OWWSTRING_REFS_LINE=Line %u
+OWWSTRING_REFS_FIND=Find References
+OWWSTRING_TRIG_EVENT=Event
+OWWSTRING_TRIG_CONDITION=Condition
+OWWSTRING_TRIG_ACTION=Action
+// The trigger tree's filter and the function dialog's search (docs/editor/trigger-search.md).
+OWWSTRING_TRIG_FILTER=Filter triggers...
+OWWSTRING_TRIG_PICK=Search functions by name, words or ID...
+// Triggers war3map.j cannot be written from, and where a script error's line is (docs/editor/trigger-check.md).
+OWWSTRING_TRIGCHECK_TITLE=Triggers Not in the Script
+OWWSTRING_TRIGCHECK_SAVE=Functions of the changed triggers that cannot be written to war3map.j: %u. The map keeps its old script, and these changes do not play. Save anyway?
+OWWSTRING_TRIGCHECK_TEST=Functions of the changed triggers that cannot be written to war3map.j: %u. The test runs the old script, without these changes. Test anyway?
+OWWSTRING_TRIGCHECK_ROW=Trigger %s, %s
+OWWSTRING_TRIGCHECK_STATUS=Trigger functions not written to war3map.j: %u. The map keeps its old script.
+OWWSTRING_TRIGCHECK_MARK=!
+OWWSTRING_SCRIPTERR_TRIGGER=Trigger %s
+OWWSTRING_SCRIPTERR_LINE=, line %u
+OWWSTRING_VALIDATE_PASSED=war3map.j passes the check: no errors.
+// The Variables dialog's filter and Uses column, and a rename's note (docs/editor/trigger-variables.md).
+OWWSTRING_VARS_USES=Uses
+OWWSTRING_VARS_FILTER=Filter variables...
+OWWSTRING_VARS_RENAMED=%s is now %s. Uses changed: %u.
 // The new object dialog, beside the ID field, while the typed id cannot be used (docs/editor/object-new-id.md).
 OWWSTRING_OE_NEWID_FORM=An ID is four letters or digits.
 OWWSTRING_OE_NEWID_HERO=A hero's ID begins with a capital letter, any other unit's with a small one.
@@ -21,6 +50,18 @@ OWWSTRING_OE_NEWID_TAKEN=Another object has this ID.
 // The status bar, when a terrain brush stroke ended without changing the map (ed_brushmark.c).
 OWWSTRING_STROKE_NOTHING=The brush changed nothing: the ground under it already is what this brush makes it.
 OWWSTRING_STROKE_NORAMP=No ramp made: a ramp needs a cliff one level high under the brush.
+// The Object Editor's field filter over the field list, its Edit menu item (Ctrl+F), the switches that keep only the
+// changed fields and the changed objects, and the list's line when the filter keeps no field
+// (docs/editor/object-filter.md).
+OWWSTRING_OE_FILTER=Filter fields by name or ID...
+OWWSTRING_OE_FILTERMENU=Filter Fields
+OWWSTRING_OE_MODIFIEDONLY=Show only modified
+OWWSTRING_OE_TREEMODIFIED=Modified objects
+OWWSTRING_OE_NOMATCH=No field matches the filter.
+// An Object Editor edit's name in the Edit menu's Undo and Redo: a field's (the object, the field, the value before
+// and after) and a whole object's (the Edit menu item, the object). The editor's font has no arrow, hence "->".
+OWWSTRING_OE_UNDO_FIELD=%s: %s %s -> %s
+OWWSTRING_OE_UNDO_OBJECT=%s: %s
 // Palette search box placeholder (ed_filter.c).
 OWWSTRING_PALETTE_FILTER=Filter by name or ID...
 // Status bar confirmation when Alt+Click picks from the viewport (ed_eyedrop.c).

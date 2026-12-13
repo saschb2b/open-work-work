@@ -2330,8 +2330,13 @@ typedef struct {
     uint32_t code;     // ability code being channeled (0 = none)
     uint32_t serial;   // cast identity; old thinkers cannot continue or cancel a replacement cast
     uint32_t owner_spawn_time; // thinker copy of caster identity; rejects reused owner slots
-    uint32_t target_spawn_time; // thinker copy of target identity; rejects reused target slots
+    uint32_t target_spawn_time; // thinker copy of target identity; rejects reused target slots; on a channeling caster, its target's
     vec2_t origin; // position when channel started (movement cancels channel)
+    /* A channeling caster's target, which SPELL_ENDCAST names when the channel is cut (spell_channel_close, s_spell.c):
+     * the unit, or the point when has_point is set. */
+    edict_t *target;
+    vec2_t point;
+    bool has_point;
     edict_t *source_item; /* pending spell-approach thinker owns this inventory origin */
     uint32_t source_item_spawn_time;
     /* A cast thinker's phase (S_SpellTargetApproachThink, s_spell.c): castPhase_t, and the simulation ms its cast
@@ -3716,6 +3721,7 @@ void G_RunTimers(void);
 void G_StartProjectilePresentation(edict_t *ent);
 void G_AdvanceProjectilePresentation(edict_t *ent);
 void carrion_wave_think(edict_t *wave);
+void shockwave_wave_think(edict_t *wave);
 void impale_wave_think(edict_t *wave);
 void locust_swarm_think(edict_t *controller);
 void locust_member_think(edict_t *member);

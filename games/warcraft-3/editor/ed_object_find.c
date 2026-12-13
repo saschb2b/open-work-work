@@ -12,6 +12,7 @@
  * the implicit int declaration cut the pointer it returns; common/shared.h supplies it on Windows. */
 #define _GNU_SOURCE
 #include "ed_object_find.h"
+#include "ed_object_names.h"
 
 #define ED_OBJ_STATE_KEY 32 // bytes; one of ed_state's keys with a number or an id after it (" oe_level=4294967295")
 
@@ -44,11 +45,12 @@ void Ed_ObjFieldText(uint32_t field, uint32_t level, char *out, size_t size) {
     else snprintf(out, size, "%s", label);
 }
 
-/* A field's value as the list shows it: World Editor's text for it (Ed_ObjShown), in raw data the value as stored: a
- * choice's data, a bool's 0 or 1, a WESTRING_ key (a war3map.wts reference shows its text in both). */
+/* A field's value as the list shows it: World Editor's text for it (Ed_ObjShown), object ids by their objects' names
+ * (ed_object_names.c), in raw data the value as stored: a choice's data, a bool's 0 or 1, a WESTRING_ key, the ids (a
+ * war3map.wts reference shows its text in both). */
 void Ed_ObjValueText(w3ObjField_t const *f, cstring_t value, char *out, size_t size) {
     if (edoe.raw) snprintf(out, size, "%s", value);
-    else Ed_ObjShown(f, value, out, size);
+    else if (!Ed_ObjIdsShown(f, value, out, size)) Ed_ObjShown(f, value, out, size);
 }
 
 void Ed_ObjToggleRaw(void) { edoe.raw = !edoe.raw; }

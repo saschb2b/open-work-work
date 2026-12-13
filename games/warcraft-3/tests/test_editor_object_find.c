@@ -154,16 +154,16 @@ static int32_t TF_Match(cstring_t text, int32_t from, int32_t step) {
     return -1;
 }
 
-/* Ctrl+F asks for a text in [FindDialog] with World Editor's strings; Enter chooses the first object of the tab whose
- * name holds it, whatever its case, and opens the tree down to it; Ctrl+G and the Edit menu's Find Next choose the
- * next one, Ctrl+Shift+G the one before. With the case box ticked "wache" finds nothing and the choice stays; "Wache"
+/* Ctrl+Shift+F (Ctrl+F filters the field list) asks for a text in [FindDialog] with World Editor's strings; Enter
+ * chooses the first object of the tab whose name holds it, whatever its case, and opens the tree down to it; Ctrl+G
+ * and the Edit menu's Find Next choose the next one, Ctrl+Shift+G the one before. With the case box ticked "wache" finds nothing and the choice stays; "Wache"
  * finds the map's custom unit, which raw data shows as "h001:hXft (Wache)". In raw data an id finds its object. */
 static void TF_StepFind(void) {
     int32_t const first = ARRAY_COUNT(edoe.objs) ? TF_Match("er", 0, 1) : -1;
     int32_t const second = first >= 0 ? TF_Match("er", first + 1, 1) : -1;
     switch (te.stage) {
     case 0: if (ed.doc.open && TF_Walk(tf_open)) te.stage++; break;
-    case 1: if (TE_Find(TF_T("Standard-Einheiten-#"))) TE_Key(SDLK_f, KMOD_LCTRL), te.stage++; break;
+    case 1: if (TE_Find(TF_T("Standard-Einheiten-#"))) TE_Key(SDLK_f, KMOD_LCTRL | KMOD_LSHIFT), te.stage++; break;
     case 2:
         if (ed.dialog != DLG_OBJECT || !TE_Find(TF_T("Objekt suchen-#"))) break;
         T_ASSERT(TE_Find(TF_T("Suchtext:-#")) && TE_Find(TF_T("Groß und klein-#")));
@@ -189,7 +189,7 @@ static void TF_StepFind(void) {
         if (TE_Click(TF_T("Bearbeiten-#"))) te.stage++;
         break;
     case 7: if (TE_Click(TF_T("Nächstes suchen-#"))) te.stage++; break;
-    case 8: if (TF_SelId() == TF_HXCA) TE_Key(SDLK_f, KMOD_LCTRL), te.stage++; break;
+    case 8: if (TF_SelId() == TF_HXCA) TE_Key(SDLK_f, KMOD_LCTRL | KMOD_LSHIFT), te.stage++; break;
     case 9:
         if (ed.dialog != DLG_OBJECT) break;
         T_STREQ(edoe.value, "ER"); /* the dialog keeps the last text */
@@ -201,7 +201,7 @@ static void TF_StepFind(void) {
     case 13:
         if (ed.dialog != DLG_NONE) break;
         T_EQ(TF_SelId(), (uint32_t)TF_HXCA); /* nothing found: the choice stays */
-        TE_Key(SDLK_f, KMOD_LCTRL), te.stage++;
+        TE_Key(SDLK_f, KMOD_LCTRL | KMOD_LSHIFT), te.stage++;
         break;
     case 14: if (ed.dialog == DLG_OBJECT) TE_Key(SDLK_a, KMOD_LCTRL), te.stage++; break;
     case 15: TE_Type("Wache"), te.stage++; break;
@@ -215,7 +215,7 @@ static void TF_StepFind(void) {
     case 18:
         if (!TE_Find(TF_T("h001:hXft (Wache-#)"))) break;
         T_ASSERT(TF_Begins(TF_T("uico (Grafik-# - Symbol-#)"), TF_T("ReplaceableTextures\\CommandButtons\\BTNWache-#.blp")));
-        TE_Key(SDLK_f, KMOD_LCTRL), te.stage++;
+        TE_Key(SDLK_f, KMOD_LCTRL | KMOD_LSHIFT), te.stage++;
         break;
     case 19: if (ed.dialog == DLG_OBJECT) TE_Key(SDLK_a, KMOD_LCTRL), te.stage++; break;
     case 20: TE_Type("hXsp"), te.stage++; break;

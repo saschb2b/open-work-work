@@ -3811,10 +3811,12 @@ TEST(wc3_spell, mirror_image_immediate_order_spawns_summoned_illusion) {
 	T_ASSERT(image->aiflags & AI_ILLUSION);
 	T_EQ((int)image->unit_state->hero.level, (int)caster->unit_state->hero.level);
 	T_ASSERT(image->unit_state->hero.suspend_xp);
-	T_EQ((int)level.events.queue[2].type, (int)EVENT_PLAYER_UNIT_SUMMON);
-	T_ASSERT(level.events.queue[2].edict == caster);
-	T_ASSERT(level.events.queue[2].source == image);
-	T_EQ((int)level.events.queue[3].type, (int)EVENT_UNIT_SUMMON);
+	/* SPELL_CHANNEL, SPELL_CAST and SPELL_EFFECT come first, each player form then unit form (issue #595). */
+	T_EQ((int)level.events.queue[4].type, (int)EVENT_PLAYER_UNIT_SPELL_EFFECT);
+	T_EQ((int)level.events.queue[6].type, (int)EVENT_PLAYER_UNIT_SUMMON);
+	T_ASSERT(level.events.queue[6].edict == caster);
+	T_ASSERT(level.events.queue[6].source == image);
+	T_EQ((int)level.events.queue[7].type, (int)EVENT_UNIT_SUMMON);
 
 	G_SetSLKRows("AbilityData", old);
 	free_slk_rows(rows);
@@ -8506,10 +8508,12 @@ TEST(wc3_spell, target_order_name_routes_chain_lightning_through_spell_pipeline)
     T_FEQ(target->health.value, 400.0f, 0.001f);
     T_FEQ(caster->mana.value, 225.0f, 0.001f);
     T_EQ(G_GetIssuedOrderId(caster), 852119);
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
-    T_EQ(level.events.queue[1].type, EVENT_UNIT_SPELL_EFFECT);
-    T_EQ((uint32_t)level.events.queue[0].value, MAKEFOURCC('A','O','c','l'));
-    T_ASSERT(level.events.queue[0].source == target);
+    /* SPELL_CHANNEL and SPELL_CAST, each player form then unit form, come before the effect (issue #595). */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[5].type, EVENT_UNIT_SPELL_EFFECT);
+    T_EQ((uint32_t)level.events.queue[4].value, MAKEFOURCC('A','O','c','l'));
+    T_ASSERT(level.events.queue[4].source == target);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
@@ -8543,11 +8547,13 @@ TEST(wc3_spell, point_order_name_routes_blink_and_carries_spell_point) {
     T_FEQ(caster->s.origin.x, point.x, 0.001f);
     T_FEQ(caster->s.origin.y, point.y, 0.001f);
     T_EQ(G_GetIssuedOrderId(caster), 852525);
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
-    T_EQ(level.events.queue[1].type, EVENT_UNIT_SPELL_EFFECT);
-    T_ASSERT(level.events.queue[0].has_point);
-    T_FEQ(level.events.queue[0].point.x, point.x, 0.001f);
-    T_FEQ(level.events.queue[0].point.y, point.y, 0.001f);
+    /* SPELL_CHANNEL and SPELL_CAST, each player form then unit form, come before the effect (issue #595). */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[5].type, EVENT_UNIT_SPELL_EFFECT);
+    T_ASSERT(level.events.queue[4].has_point);
+    T_FEQ(level.events.queue[4].point.x, point.x, 0.001f);
+    T_FEQ(level.events.queue[4].point.y, point.y, 0.001f);
     T_EQ((uint32_t)level.events.queue[0].value, MAKEFOURCC('A','E','b','l'));
 
     G_SetSLKRows("AbilityData", old);
@@ -10671,10 +10677,12 @@ TEST(wc3_spell, dark_conversion_consumes_target_and_publishes_zombie_summon) {
     T_EQ(summon->class_id, MAKEFOURCC('n','z','o','m'));
     T_EQ(summon->s.player, PLAYER_NEUTRAL_PASSIVE);
     T_FEQ(summon->s.origin2.x, 64, 0.001f); T_FEQ(summon->s.origin2.y, 0, 0.001f);
-    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_SUMMON);
-    T_ASSERT(level.events.queue[2].edict == caster);
-    T_ASSERT(level.events.queue[2].source == summon);
-    T_EQ(level.events.queue[3].type, EVENT_UNIT_SUMMON);
+    /* SPELL_CHANNEL, SPELL_CAST and SPELL_EFFECT come first, each player form then unit form (issue #595). */
+    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[6].type, EVENT_PLAYER_UNIT_SUMMON);
+    T_ASSERT(level.events.queue[6].edict == caster);
+    T_ASSERT(level.events.queue[6].source == summon);
+    T_EQ(level.events.queue[7].type, EVENT_UNIT_SUMMON);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);

@@ -101,18 +101,39 @@ uint32_t CL_ReplayViewFlags(void) {
     return cl_replay.active && cl_replay.view == REPLAY_VIEW_FULL ? RDF_NOFOG | RDF_NOFOGMASK : 0;
 }
 
+/* A replay's file: a name is one in <home>/replays, with or without its extension; anything with a folder is a path. */
+static bool CL_ReplayPath(cstring_t name, string_t out, uint32_t size) {
+    PATHSTR dir;
+    size_t const len = strlen(name), ext = strlen(BZ_REPLAY_EXTENSION);
+    bool const has_ext = len > ext && !strcasecmp(name + len - ext, BZ_REPLAY_EXTENSION);
+    if (strchr(name, '/') || strchr(name, '\\')) return snprintf(out, size, "%s", name) < (int)size;
+    FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
+    return snprintf(out, size, "%s/%s%s", dir, name, has_ext ? "" : BZ_REPLAY_EXTENSION) < (int)size;
+}
+
+/* The menu's list (mi.ListReplays): the replays in <home>/replays, newest first, without their extension. */
+uint32_t CL_ReplayList(string_t out, uint32_t out_size) {
+    return FS_ListUserFiles(BZ_REPLAY_DIR, BZ_REPLAY_EXTENSION, out, out_size);
+}
+
+/* The menu's replay pane (mi.ReadReplay): one listed replay's header; a name, never a path. */
+bool CL_ReplayReadHeader(cstring_t name, replayHeader_t *hdr) {
+    PATHSTR path;
+    if (!name || !*name || strchr(name, '/') || strchr(name, '\\') || strstr(name, "..")) return false;
+    return CL_ReplayPath(name, path, sizeof(path)) && Replay_ReadHeader(path, hdr);
+}
+
 /* `replay [file]`: watch a replay, a name from <home>/replays or a path; LastReplay.owr without one. */
-bool CL_ReplayStart(cstring_t path) {
-    PATHSTR dir, full;
+bool CL_ReplayStart(cstring_t name) {
+    PATHSTR path;
     if (cls.state != ca_disconnected || SV_IsActive()) {
         CON_printf("Leave the game before watching a replay.");
         return false;
     }
-    FS_UserPath(BZ_REPLAY_DIR, dir, sizeof(dir));
-    if (!path || !*path) path = BZ_REPLAY_LAST;
-    if (!strchr(path, '/') && !strchr(path, '\\') &&
-        snprintf(full, sizeof(full), "%s/%s", dir, path) < (int)sizeof(full))
-        path = full;
+    if (!CL_ReplayPath(name && *name ? name : BZ_REPLAY_LAST, path, sizeof(path))) {
+        CON_printf("Cannot play the replay %s: its path is too long.", name);
+        return false;
+    }
     CL_ReplayStop();
     if (!Replay_Load(&cl_replay.rp, path) || !cl_replay.rp.header.num_perspectives) {
         CON_printf("Cannot play the replay %s.", path);

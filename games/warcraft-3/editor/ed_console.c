@@ -6,9 +6,12 @@
 #include <stdio.h>
 #include <string.h>
 
+/* One row: its kind, its text and, for a row that names a place, what a click on it opens (jump with a and b). */
 typedef struct {
     edpToastKind_t kind;
     char text[ED_CONSOLE_LINE];
+    edConsoleJump_t jump;
+    int32_t a, b;
 } edConsoleEntry_t;
 
 static struct {
@@ -21,16 +24,18 @@ void Ed_ConsoleInit(void) { memset(&edc, 0, sizeof(edc)); }
 void Ed_ConsoleClear(void) { edc.count = 0; }
 uint32_t Ed_ConsoleCount(void) { return edc.count; }
 
-void Ed_ConsoleLog(edpToastKind_t kind, cstring_t msg) {
+void Ed_ConsoleLogAt(edpToastKind_t kind, cstring_t msg, edConsoleJump_t jump, int32_t a, int32_t b) {
     if (!msg || !*msg) return;
     if (edc.count == ED_CONSOLE_MAX) {
         memmove(&edc.entries[0], &edc.entries[1], (ED_CONSOLE_MAX - 1) * sizeof(*edc.entries));
         edc.count--;
     }
-    edc.entries[edc.count].kind = kind;
+    edc.entries[edc.count] = (edConsoleEntry_t){ .kind = kind, .jump = jump, .a = a, .b = b };
     snprintf(edc.entries[edc.count].text, sizeof(edc.entries[edc.count].text), "%s", msg);
     edc.count++;
 }
+
+void Ed_ConsoleLog(edpToastKind_t kind, cstring_t msg) { Ed_ConsoleLogAt(kind, msg, NULL, 0, 0); }
 
 static struct nk_color Ed_ConsoleColor(edpToastKind_t kind) {
     edpTheme_t const *t = Edp_Theme();
@@ -78,7 +83,8 @@ void Ed_ConsolePanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rec
                 if (edc.filter == 2 && e->kind != EDP_TOAST_ERROR) continue;
                 nk_layout_row(nk, NK_STATIC, 20.0f, 2, (float[]){ 44.0f, MAX(120.0f, bounds.w - 76.0f) });
                 nk_label_colored(nk, Ed_ConsoleTag(e->kind), NK_TEXT_LEFT, Ed_ConsoleColor(e->kind));
-                nk_label_colored(nk, e->text, NK_TEXT_LEFT, e->kind == EDP_TOAST_ERROR ? t->danger : t->text);
+                if (!e->jump) nk_label_colored(nk, e->text, NK_TEXT_LEFT, e->kind == EDP_TOAST_ERROR ? t->danger : t->text);
+                else if (nk_select_label(nk, e->text, NK_TEXT_LEFT, nk_false)) e->jump(e->a, e->b); /* opens its place */
             }
             nk_group_end(nk);
         }

@@ -39,6 +39,8 @@ typedef struct {
     bool run;                 /* the history's last edit is the run of typing under way */
     int32_t sel;              /* ED_TRIG_ROOT, a trigger's index, or ED_TRIG_CATEGORY plus a category's */
     uint32_t gen;             /* adds one whenever t is read again: the window's text fields load from it */
+    uint32_t edits;           /* adds one at every commit, a run of typing's growth too: what the tools' caches
+                               * (ed_trigrefs.c, ed_trigcheck.c) were worked out for, with gen */
     w3Triggers_t t;
     stbIniCache_t data, words; /* UI\TriggerData.txt and UI\TriggerStrings.txt */
     char *data_text, *words_text;
@@ -72,5 +74,10 @@ uint32_t Ed_TrigFuncIcon(wtgFunc_t const *f);
 cstring_t Ed_TrigTypeName(cstring_t type, char *out);
 void Ed_TrigAskRename(void);
 void Ed_TrigAskVariables(void);
+/* A row chosen from outside the tree (References, the Console, the Command Palette): its category opened, the tree
+ * scrolled to it on the next frame (ed_trigger_ui.c). */
+void Ed_TrigReveal(int32_t sel);
+/* Group id scrolled so its row'th row of LAY_LABEL rows stands a third down its h pixels (ed_trigger_ui.c). */
+void Ed_TuiScroll(cstring_t id, uint32_t row, float h);
 
 #endif

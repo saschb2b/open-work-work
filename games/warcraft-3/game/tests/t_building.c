@@ -64,6 +64,18 @@ static int building_test_image_index(cstring_t name) {
     return 1;
 }
 
+/* The fixture archive ships no CommandButtonsDisabled art, and a disabled button uses its DIS art only where it
+ * exists; the tests that check that authored DIS art is chosen say that it exists. */
+static bool (*building_real_access)(cstring_t, gameAssetMode_t, gameAssetIO_t *);
+static bool building_dis_art_access(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *io) {
+    if (mode == GAME_ASSET_PROBE && strstr(path, "CommandButtonsDisabled\\DIS")) return true;
+    return building_real_access && building_real_access(path, mode, io);
+}
+static void building_use_dis_art(bool on) {
+    if (on) building_real_access = gi.AccessAsset, gi.AccessAsset = building_dis_art_access;
+    else gi.AccessAsset = building_real_access;
+}
+
 static void building_capture_write(pfWriteType_t type, void const *value) {
     if (!value) return;
     if (type == PF_UIFRAME) {
@@ -181,6 +193,7 @@ TEST(wc3_building, meat_wagon_research_indicators_are_borderless_and_dim_until_u
     G_SelectEntity(client, wagon);
     gi.Write = building_capture_write;
     game_test_media.ImageIndex = building_test_image_index;
+    building_use_dis_art(true);
     building_command_frame_seen = false;
     UI_WriteCommandButtonFrame(&disease);
     T_ASSERT(building_command_frame_seen);
@@ -205,6 +218,7 @@ TEST(wc3_building, meat_wagon_research_indicators_are_borderless_and_dim_until_u
     UI_WriteCommandButtonFrame(&exhume);
     T_STREQ(building_image_path, exhume.art);
 
+    building_use_dis_art(false);
     gi.Write = old_write;
     game_test_media.ImageIndex = old_image_index;
     UI_SetCurrentClient(old_ui_client);
@@ -4495,7 +4509,9 @@ static void shared_check_build_menu_button(bool advanced) {
     shared_reset_capture();
     gi.Write = shared_capture_write;
     game_test_media.ImageIndex = shared_image_index;
+    building_use_dis_art(true);
     Get_Commands_f(f.viewer_ent);
+    building_use_dis_art(false);
     gi.Write = old_write;
     game_test_media.ImageIndex = old_image_index;
 
@@ -4617,6 +4633,7 @@ TEST(wc3_building, disabled_command_button_is_inert_and_available_button_is_clic
 
     gi.Write = building_capture_write;
     game_test_media.ImageIndex = building_test_image_index;
+    building_use_dis_art(true);
 
     building_command_frame_seen = false;
     button.disabled = 1;
@@ -4645,6 +4662,7 @@ TEST(wc3_building, disabled_command_button_is_inert_and_available_button_is_clic
     UI_WriteCommandButtonFrame(&button);
     T_STREQ(building_image_path, "ReplaceableTextures\\CommandButtonsDisabled\\DISBTNWorkshop.blp");
 
+    building_use_dis_art(false);
     gi.Write = old_write;
     game_test_media.ImageIndex = old_image_index;
 }

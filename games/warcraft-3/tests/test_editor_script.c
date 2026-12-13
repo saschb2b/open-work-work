@@ -229,10 +229,12 @@ static void TSC_StepErrors(void) {
         T_ASSERT(a && b && b->rect.y - a->rect.y == tsc_editions[tsc_ed].info && b->rect.x == a->rect.x);
         a = TE_Find(TSC_T("Zeile-#:")), b = TE_Find(line == 2 ? "2" : "3");
         T_ASSERT(a && b && b->rect.x > a->rect.x && fabsf(b->rect.y - a->rect.y) <= 2);
-        T_ASSERT(TE_Find(TSC_T("Symbol nicht deklariert-#")) != NULL);
+        /* the row names the symbol after World Editor's message (ed_script.c); Reign of Chaos also lacks the native */
+        T_ASSERT(TE_Find(TSC_T("Symbol nicht deklariert-#: Missing")) != NULL);
+        T_ASSERT(tsc_ed || TE_Find("Symbol nicht deklariert-R: FrozenThroneFixtureNative") != NULL);
         T_ASSERT(TE_Find(line == 2 ? "call FrozenThroneFixtureNative()" : "call Missing()") != NULL);
         if (tsc_ed) te.stage += 2;
-        else if (TE_Click("Symbol nicht deklariert-R")) te.stage++; /* the last row: Missing's */
+        else if (TE_Click("Symbol nicht deklariert-R: Missing")) te.stage++; /* the last row: Missing's */
         break;
     case 7:
         a = TE_Find("Zeile-R:"), b = TE_Find("3");

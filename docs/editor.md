@@ -180,6 +180,8 @@ at the same place conflict.
 | [The generalized editor platform](editor/platform.md) | Game-neutral `editor/` platform: Obsidian Dark / Light themes, dockable workspace & presets, Command Palette (`Ctrl+K`), Scene Outliner, Live Inspector, Console drawer, multi-tab maps, polymorphic undo stack, 32-bit AA GL backend |
 | [Search everywhere (Ctrl+K)](editor/search.md) | The Command Palette finds object types, placed things, triggers, variables and commands by name, each row with its kind; word starts rank first, no cap |
 | [The workspace chrome](editor/chrome.md) | Flush docks with hairlines, tabs that join their panel, segmented workspace switcher, search field, toolbar groups with Test Map at the centre, reflowing palette, Outliner badges, status bar's saved dot |
+| [The Scene Outliner](editor/outliner.md) | Every placed record listed by its palette name, owner badges cut from World Editor's player names in the player's colour, click, Ctrl and Shift selection that brings the Inspector forward |
+| [The Inspector of a placed object](editor/inspector.md) | The type's icon and name with Edit opening the Object Editor on it, the owner as a drop-down of player names and colours, Default in place of `-1`, only the fields Unit Properties shows for the kind |
 | [Return and Tab in the dialogs](editor/dialog-keys.md) | Return presses a dialog's OK, Tab and Shift+Tab walk its fields with the text selected |
 | [Texts that fit](editor/fit.md) | Tooltips kept inside the window, Map Properties' tabs as wide as their texts; what is still cut |
 | [The toolbar's Selection Brush and module buttons](editor/toolbar.md) | The buttons between Redo and Test Map from `[WorldEditArt]`, the marked one, P for the pathing view |
@@ -230,6 +232,7 @@ at the same place conflict.
 | [Object Editor: a typed value](editor/object-value.md) | The value dialog for a number or a text: the old value selected, a number's limits shown, a number past them corrected before OK |
 | [Object Editor: what a changed field costs](editor/object-edit-cost.md) | The pause after a value changed, measured, and what an edit builds again: models, the tree, the Unit palette |
 | [Object Editor: raw data and Find](editor/object-find.md) | View > Display Values As Raw Data, Edit > Find, the Object Editor's keys in `ed_state`, a custom unit's name and icon in the Unit palette |
+| [Object Editor: the field filter, changed values and edit names](editor/object-filter.md) | The filter over the field list and Ctrl+F, the changed bar and reset button, Show only modified and Modified objects, Undo's names, id lists as names |
 | [Object Editor: limits and the edit without them](editor/object-limits.md) | A number field's `minVal` and `maxVal` named in the value dialog; Shift+Enter and Modify Field Without Limits; the editor's own strings file |
 | [Upgrades](editor/upgrades.md) | The Object Editor's Upgrades tab over `w3q`: a value per level, effects, what a retail `w3q` holds |
 | [Object Editor: a new object's id](editor/object-new-id.md) | The new object dialog shows the id World Editor's rule gives and takes a typed one |
@@ -243,6 +246,9 @@ at the same place conflict.
 | [Trigger Editor: Variables](editor/trigger-variables.md) | Creating, editing and deleting global `udg_*` variables in `[VariablesDialog]` and `[VariableDialog]` with undo/redo |
 | [Trigger Editor: GUI functions](editor/trigger-functions.md) | Adding, editing, toggling, and deleting GUI Events, Conditions, and Actions and generating their `war3map.j` script |
 | [Trigger Editor: nested functions](editor/trigger-callbacks.md) | The functions World Editor writes out of filters, operands, code parameters and blocks: their names, forms and order; `maptool -jassgen`'s GUI sections |
+| [Trigger Editor: triggers the script cannot be written from](editor/trigger-check.md) | The tree's mark, Console rows that open the function, the question before Save and Test Map, Validate's answer, a script error's trigger and line |
+| [Trigger Editor: Find References](editor/trigger-references.md) | Every use of a variable, generated global, object id or function in the triggers; the References tab; a variable's uses counted, renamed and asked about on delete |
+| [Trigger Editor: search and trigger text](editor/trigger-search.md) | The tree's filter, the function picker's ranked search, a new function after the chosen row, strings and `<gen>` names in the trigger text |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |
 | [A map's atmosphere for the AI bridge](editor/ai-atmosphere.md) | `ed_atmosphere`: terrain fog, global weather, light and sound environments, water tint |
