@@ -1,4 +1,5 @@
 #include "client.h"
+#include "cl_replay.h"
 #include "menu_text_input.h"
 #include <ctype.h>
 #include <SDL2/SDL.h>
@@ -1297,7 +1298,10 @@ void CL_WindowDraw(void) {
             re.DrawFill(&screen, MAKE(color32_t, 0, 0, 0, alpha));
             if (alpha == 255 && !window->blackout_command_sent) {
                 window->blackout_command_sent = true;
-                Cmd_ForwardToServer(window->blackout_command);
+                /* A replay has no server to take the presentation's next step: its OK leaves the replay, which
+                 * returns to the Single Player menu, as 1.29.2's score screen at a replay's end does (#845). */
+                if (CL_ReplayActive()) Cbuf_AddText("disconnect\n");
+                else Cmd_ForwardToServer(window->blackout_command);
             }
         }
     }

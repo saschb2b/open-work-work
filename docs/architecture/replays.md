@@ -137,6 +137,13 @@ client.
 Leaving a replay returns to the Single Player menu, as in 1.29.2: `CL_Disconnect` runs `menu_replay_ended` instead of
 `menu_main` when a replay was playing (`CL_DisconnectMenu`), and the menu shows Single Player for it.
 
+A replay of a game that ended on the score screen ends on that score screen, recorded like any window, with OK only
+(the game hides Save Replay), as 1.29.2's does (#845). The replay's controls take every input, but while a
+presentation window is open its mouse goes to the window (`CL_ReplayWindowMouse`), never to the HUD or the world. OK
+fades to black like in the game; with no server to take the next step, `CL_WindowDraw` queues `disconnect` instead of
+forwarding `scorescreen_continue`, and the replay returns to Single Player. A replay of a game that ended without a
+score screen still stops, paused, at its end; 1.29.2 went back to Single Player within seconds (not timed yet).
+
 ### Automatically saved replays in 1.29.2
 
 Measured with `tools/oww.py retail` (2026-12-13), what the replay list follows:
@@ -161,7 +168,8 @@ players as the recorder does and plays it through the real parser: the first pla
 end, a seek back that clears a configstring set later and plays no sound, full vision, and a player who joined late;
 also that the menu's imports list the replays folder and read a header by name only. `test_client_replay_folders.c`
 (`test core 'replay_playback.*'`) lists, reads and plays a replay in `Autosaved/Custom` by its name there and refuses
-a folder that leaves the replays folder.
+a folder that leaves the replays folder. `test_client_replay_score.c` (`test core 'replay_playback.the_score*'`)
+clicks the score screen's OK through the replay's input: in a replay it disconnects, in a game it tells the server.
 
 `games/warcraft-3/tests/test_menu_view_replay.c` (`tools/oww.py test menu 'menu_view_replay.*'`) opens the View Replay
 screen from Single Player with two replays, checks the rows of the selected one, OK and double click, and that a

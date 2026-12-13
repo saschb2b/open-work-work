@@ -216,7 +216,8 @@ void CL_MusicSetThematicPosition(int32_t millisecs) { (void)millisecs; }
 void Cmd_ForwardToServer(cstring_t text) {
     snprintf(test_forwarded_command, sizeof(test_forwarded_command), "%s", text ? text : "");
 }
-unsigned int SDL_GetTicks(void) { return 0; }
+unsigned int test_sdl_ticks; /* the wall clock a test sets: a window's fade to black (cl_window.c) */
+unsigned int SDL_GetTicks(void) { return test_sdl_ticks; }
 int SDL_ShowCursor(int toggle) { (void)toggle; return 1; }
 _Thread_local jmp_buf *com_abortframe;
 _Thread_local char com_errormsg[MAXPRINTMSG];
@@ -246,6 +247,7 @@ void test_client_stubs_init(void) {
     test_client_realtime = test_cursor_time = 0;
     test_cursor_tint = COLOR32_WHITE;
     test_forwarded_command[0] = '\0';
+    test_sdl_ticks = 0;
     test_menu_return_requests = 0;
     test_console_message[0] = '\0';
     test_existing_file[0] = '\0';
