@@ -405,7 +405,9 @@ static void MDLX_RenderGeoset(mdxModel_t const *model,
         alpha = MDLX_EvaluateLayerAlpha(model, material, layer, frame);
         if (alpha < EPSILON)
             continue;
-        shader->state.layerAlpha = alpha;
+        /* u_layerAlpha fades colour and alpha; a blend weighing by source alpha gets the rest in alpha alone. */
+        shader->state.layerAlpha = MDLX_LayerColorFade(layer->blendMode, alpha);
+        shader->state.geosetColor.w = geosetColor.w * alpha / shader->state.layerAlpha;
         shader->state.uvMatrix = MDLX_LayerUVMatrix(model, layer, frame);
         uint32_t textureId = MDLX_EvaluateLayerTextureId(model, layer, frame);
         mdxTexture_t const *modeltex = &model->textures[textureId];

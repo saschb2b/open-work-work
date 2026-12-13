@@ -213,7 +213,7 @@ bool G_ChatCheat(edict_t *ent, cstring_t text) {
         char name[G_COLOR_NAME_LEN], line[160];
         G_PlayerColorName(ent->client, ent->client, name);
         snprintf(line, sizeof(line), "%s: %s", name, UI_GetString(key));
-        UI_ShowText(ent, &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
+        UI_ShowTransientText(ent, &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
         return true;
     }
     return false;

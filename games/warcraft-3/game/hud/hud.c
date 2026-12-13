@@ -610,8 +610,7 @@ bool UI_BuildFrameForWrite(frameDef_t const *frame,
         case FT_EDITBOX:
         case FT_GLUEEDITBOX:
         case FT_SLASHCHATBOX: {
-            /* The existing frame tint is unused by edit drawing. Reuse it
-             * for optional skin selection colour without changing the wire schema. */
+            /* An edit's colour carries the selection highlight only. Its backdrop draws untinted. */
             out->color = frame->Edit.HighlightColor;
             frameDef_t const *text_frame = frame->Edit.TextFrame[0]
                 ? UI_FindFrameNear(frame, frame->Edit.TextFrame)
@@ -657,11 +656,12 @@ bool UI_BuildFrameForWrite(frameDef_t const *frame,
                 .text = label,
                 .border = frame->ListBox.Border,
                 .itemHeight = frame->Font.Size > 0.0f ? frame->Font.Size * 1.33f : 0.018f,
-                .selectedIndex = frame->Text && *frame->Text ? 0 : -1,
+                .editTarget = FindFrameNumber(frame->ListBox.EditTarget, 0),
             };
             strlcpy(data.id, frame->Name, sizeof(data.id));
             strlcpy(data.fetchCommand, frame->ListBox.FetchCommand, sizeof(data.fetchCommand));
-            data.editTarget = FindFrameNumber(frame->ListBox.EditTarget, 0);
+            /* Save choosers wait for a click to fill the edit. Load hides it and keeps its first row selected. */
+            data.selectedIndex = !data.editTarget && frame->Text && *frame->Text ? 0 : -1;
             if (buf.cursize + sizeof(data) <= buf.maxsize) {
                 memcpy(buf.data + buf.cursize, &data, sizeof(data));
                 buf.cursize += sizeof(data);

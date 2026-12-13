@@ -236,6 +236,7 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 63: edict_t.hurt_time, the last damage a unit took, whom the AI heals (native 203). */
 /* Browser version 64: event_t.since, the queue ordinal a trigger registration starts at (native 204). */
 /* Browser version 65: gtimer_s duration and remaining in 64-bit tenths of a millisecond (native 205). */
+/* Browser version 66: queued orders and their JASS contexts carry the accepted order ID and point (native 206). */
 /* Browser version 67: unitState_t.unpaused, the time PauseUnit last let a unit go (native 207). */
 static uint32_t const save_version = 67;
 #else
@@ -337,6 +338,7 @@ static uint32_t const save_version = 67;
 /* Version 204 adds event_t.since: the event queue's ordinal when a trigger event was registered; an event queued
  * before it never reaches it (#937). */
 /* Version 205 counts gtimer_s duration and remaining in 64-bit tenths of a millisecond, 1.29.2's period floor (#879). */
+/* Version 206 requires the accepted ID and point in pending order events and their JASS contexts (#981). */
 /* Version 207 adds unitState_t.unpaused: the time PauseUnit last let a unit go, which its idle beat counts from. */
 static uint32_t const save_version = 207;
 

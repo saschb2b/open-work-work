@@ -195,6 +195,11 @@ panel. SinglePlayerSkirmish has a Morph family, whereas BattlenetCustomCreate us
 and BattlenetAdvancedOptions lack a Stand sequence and hold their authored Morph endpoint at `@1.0000`.
 See [the extracted sequence inventory](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/menu/panels.txt).
 
+Custom Campaigns (#977) uses BattlenetCustom tab 1. In TopLeftPanel, `BattlenetCustomCreate Stand` lowers
+node 13 alone, matching the single pane above the open background in 1.29.2. The base pose also lowers node 16
+below it. Skirmish lowers nodes 7 and 8, putting a seam across FileListFrame. The right side stays on
+`BattlenetCustom Stand` for the campaign details. Check with `tools/oww.py shot menu_single_player_custom_campaign`.
+
 Changing Options pages plays left Morph Alternate followed by Morph while the right remains at Stand. Reselecting the
 same page does nothing to the model. Repeated/reversed requests retain the running sequence clock and select the latest
 requested page when it completes. Switching between non-default poses leaves through the base pose first. Full-screen

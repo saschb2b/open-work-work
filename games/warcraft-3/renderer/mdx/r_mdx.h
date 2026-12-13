@@ -679,6 +679,13 @@ mat3_t MDLX_LayerUVMatrix(mdxModel_t const *model, mdxMaterialLayer_t const *lay
 mdxMaterial_t *MDLX_GetMaterialAtIndex(mdxGeoset_t const *geoset, mdxModel_t const *model);
 bool MDLX_MaterialHasPass(mdxMaterial_t const *material, bool blendedPass);
 bool MDLX_IsBlendedLayer(mdxMaterialLayer_t const *layer);
+/* The share of a layer's alpha its colour takes. Blend and Add Alpha weigh the colour by the source alpha in the
+ * blend itself (GL_SRC_ALPHA, MDLX_SetLayerBlend), so their colour keeps 1 and only the alpha fades; fading both
+ * squared the layer alpha, and Circle of Power's Add Alpha rune star at KMTA 0.13 added 0.13 squared of its colour
+ * where 1.29.2 shows it plainly (#959). The other modes have no source alpha in their blend: the colour fades. */
+static inline float MDLX_LayerColorFade(BLEND_MODE mode, float alpha) {
+    return mode == BLEND_MODE_BLEND || mode == BLEND_MODE_ADDALPHA ? 1.0f : alpha;
+}
 vec4_t MDLX_EvaluateGeosetColor(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t frame);
 float MDLX_EvaluateLayerAlpha(mdxModel_t const *model, mdxMaterial_t const *material,
                               mdxMaterialLayer_t const *layer, uint32_t frame);

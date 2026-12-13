@@ -14,6 +14,10 @@
                                 // lines, at any size and camera distance (issue #781); CL_FloatingTextLayout's indent
 #define UI_TEXTTAG_WRAP 0.197f // FDF units; 1.29.2 kept a 222 px line of words and wrapped a 238 px one, and began no
                               // glyph past 235 px, at 720 lines (issue #781); CL_FloatingTextLayout's wrap
+#define UI_VIEW_BLEND_TOP 0.02f // FDF units from the top; 1.29.2's cine filter starts under the top bar (#949):
+                                // BSCFX.blp's rows at v 0.092 and 0.893 drew at y 61 and 422 of 600, a span of 19.5-470
+#define UI_VIEW_BLEND_BOTTOM 0.47f // FDF units from the top; it ends at the console's top, 0.13 above the bottom, full
+                                   // width, at 800x600 and 1280x720 (cinefilter-rect.j, #949)
 #define UI_PIXEL_ASPECT (UI_MIN_ASPECT * UI_BASE_HEIGHT / UI_BASE_WIDTH) // y/x; square authored pixels in UI coordinates
 #define BZ_WC3_WINDOW_QUEST MAKEFOURCC('Q','U','S','T') // opaque class/instance ID; identifies the singleton Quest window
 #define BZ_WC3_WINDOW_LOG   MAKEFOURCC('L','O','G',' ') // opaque class/instance ID; identifies the singleton Message Log window
@@ -29,6 +33,7 @@
 #define WC3_MODAL_CLIENT (1u << 1) // modal owner bit; tracks whether the client has any open modal window
 #define WC3_MODAL_DIALOG (1u << 2) // modal owner bit; a script dialog is shown to this player (g_dialog.c)
 #define WC3_DIALOG_DIM_ALPHA 157 // 0-255; black over the world behind a script dialog, 1.29.2 kept 0.38 of it (#835)
+#define WC3_DIALOG_LIGHT_HOURS 12.0f // hours; 1.29.2 lit the world under that dim as at noon, its clock unchanged
 #define WC3_LAYER_COMMAND_ERROR LAYER_GAME_2 // command-failure overlay; independent of ordinary messages/transmissions
 #define WC3_CAMERA_DEFAULT_FOV 50.0f // degrees; vertical FOV; spawn, ResetToGameCamera, CL_GameDefaultCamera
 #define WC3_CAMERA_MIN_DISTANCE 1250.0f // world units; Reforged interactive zoom lower bound unless map-forced

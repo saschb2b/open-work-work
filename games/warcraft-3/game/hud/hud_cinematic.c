@@ -319,7 +319,9 @@ static void UI_ShowTextInternal(edict_t *ent, vec2_t const *pos, cstring_t text,
 }
 
 void UI_ShowText(edict_t *ent, vec2_t const *pos, cstring_t text, float duration) {
-    UI_ShowTextInternal(ent, pos, text, duration, true);
+    /* 1.29.2 shows map initialization text on screen but leaves it out of the single-player Log. */
+    bool const transient = G_RunningMapMain() && G_IsSinglePlayer();
+    UI_ShowTextInternal(ent, pos, text, duration, !transient);
 }
 
 void UI_ShowTransientText(edict_t *ent, vec2_t const *pos, cstring_t text, float duration) {

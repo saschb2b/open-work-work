@@ -810,7 +810,7 @@ static uint32_t issued_order_target_numbers[MAX_ENTITIES];
 static uint32_t issued_order_target_spawn_times[MAX_ENTITIES];
 static bool issued_order_target_valid[MAX_ENTITIES];
 /* The issued order above has ended and the unit stands idle: GetUnitCurrentOrder reads 0 (1.29.2 measured, #683)
- * while the issued record stays for the event responses (GetIssuedOrderId, GetOrderPointX). Set by
+ * while the unit keeps its last issued order independently of the queued event responses. Set by
  * G_EndCurrentOrder, cleared by every published order. */
 static bool issued_order_ended[MAX_ENTITIES];
 
@@ -979,8 +979,12 @@ void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *p
                 (cstring_t)&self->class_id, debug_order ? debug_order : "",
                 (unsigned)order_id, point->x, point->y);
     }
-    G_PublishEvent(self, EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER);
-    G_PublishEvent(self, EVENT_UNIT_ISSUED_POINT_ORDER);
+    /* A later order can overwrite the unit's record before dispatch. Copy the accepted order into both events. */
+    gameEventPointParams_t evt = { .edict = self, .type = EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER,
+                                   .value = (int32_t)order_id, .point = point };
+    G_PublishEventWithPoint(&evt);
+    evt.type = EVENT_UNIT_ISSUED_POINT_ORDER;
+    G_PublishEventWithPoint(&evt);
 }
 
 void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
@@ -991,8 +995,8 @@ void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
     issued_order_ended[self->s.number] = false;
     issued_order_target_valid[self->s.number] = false;
     issued_order_point_valid[self->s.number] = false;
-    G_PublishEvent(self, EVENT_PLAYER_UNIT_ISSUED_ORDER);
-    G_PublishEvent(self, EVENT_UNIT_ISSUED_ORDER);
+    G_PublishEventWithValue(self, EVENT_PLAYER_UNIT_ISSUED_ORDER, NULL, (int32_t)order_id);
+    G_PublishEventWithValue(self, EVENT_UNIT_ISSUED_ORDER, NULL, (int32_t)order_id);
 }
 
 void G_PublishIssuedTargetOrder(edict_t *self, uint32_t order_id, edict_t *target,
@@ -1017,8 +1021,8 @@ void G_PublishIssuedTargetOrder(edict_t *self, uint32_t order_id, edict_t *targe
                 (unsigned)order_id, target ? (unsigned)target->s.number : 0u,
                 target ? (cstring_t)&target->class_id : "----");
     }
-    G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER, target);
-    G_PublishEventWithSource(self, EVENT_UNIT_ISSUED_TARGET_ORDER, target);
+    G_PublishEventWithValue(self, EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER, target, (int32_t)order_id);
+    G_PublishEventWithValue(self, EVENT_UNIT_ISSUED_TARGET_ORDER, target, (int32_t)order_id);
 }
 
 static void unit_publish_target_order(edict_t *self, cstring_t order, edict_t *target, uint32_t issuer_player) {
