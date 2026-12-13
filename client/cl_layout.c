@@ -292,6 +292,8 @@ cstring_t SCR_GetStringValue(uiFrame_t const *frame) {
 
     if (edit_text) return edit_text;
     if (frame && frame->stat == UI_STAT_CLIENT_MESSAGE_TEXT) {
+        /* Each line editor has its own prompt frame; value names it (0 messagemode, 1 messagemode2). */
+        if ((uint32_t)frame->value != CL_ChatMode()) return "";
         snprintf(text, sizeof(text), "%s%s_", frame->text ? frame->text : "", CL_ChatText());
         return text;
     }

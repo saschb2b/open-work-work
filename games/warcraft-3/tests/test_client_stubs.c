@@ -288,6 +288,7 @@ void FS_SavePath(cstring_t name, string_t out, uint32_t size) {
 
 bool CL_ChatActive(void) { return false; }
 cstring_t CL_ChatText(void) { return ""; }
+uint32_t CL_ChatMode(void) { return 0; } /* Enter's line editor: the prompt frame of value 0 draws */
 uint32_t CL_EntityOverlayMask(void) { return 0; }
 bool CL_EntityOverlayAllHeld(void) { return false; }
 

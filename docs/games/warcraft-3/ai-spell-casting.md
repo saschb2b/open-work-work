@@ -70,10 +70,10 @@ one enemy unit, an area of enemies, then the spells that support the caster's si
 
 `ai_hostile_classes` exists because 1.29.2 gives some hostile unit spells no side: Purge
 (`air,ground,ward,vuln,invu,tree`), Finger of Death (`air,ground,nonhero,structure,ancient,nonancient`), Banish
-(`air,ground,nonsapper,organic`), Drain Life (`air,ground,organic`) and Siphon Mana (`air,ground,organic,notself`)
-have the shape of Anti-magic Shell's row. Their procedure says what they do, and that is the class: Finger of Death
+(`air,ground,nonsapper,organic`), Drain Life (`air,ground,organic`), Siphon Mana (`air,ground,organic,notself`) and
+Doom (`air,ground,nonhero,organic`) have the shape of Anti-magic Shell's row. Their procedure says what they do, and that is the class: Finger of Death
 (`CAbilityFingerOfDeath`) and Drain (`CAbilityDrain`, `CAbilityDrainNeutral`) damage, Banish (`CAbilityBanish`)
-leaves its negative buff, and Purge (`CAbilityPurge`) strips an enemy's buffs and slows it. A row may carry a
+and Doom (`CAbilityDoom`) leave their negative buffs, and Purge (`CAbilityPurge`) strips an enemy's buffs and slows it. A row may carry a
 further rule for the target: Purge's is `S_DispelSense`, Dispel Magic's question, so it is cast only on an enemy that
 carries a positive dispellable buff. Purge's row (`DataB` 0) deals no summon damage through that rule, so an enemy
 summon without a buff is not purged. Aerial Shackles (`Amls`, `air,enemy,organic`) and the Banshee's channelled
@@ -111,8 +111,8 @@ must fit the shape.
 
 | Shape | Area | Procedures (stock rows) |
 | --- | --- | --- |
-| `AI_AREA_CASTER`, no target | radius `Area` around the caster | Stomp (`AOws`, `Awrs`, `Awrh`, `Awrg`, `AOw2`), Thunder Clap (`AHtc`, `ACtc`, `ACt2`), Fan of Knives (`AEfk`), Howl of Terror (`ANht`, `Acht`), Taunt (`Atau`, `ANta`), Locust Swarm (`AUls`, `AOls`), channelled Starfall (`AEsf`) |
-| `AI_AREA_POINT`, point target | radius `Area` around the cast point | Flame Strike (`AHfs`, `ANfs`, `ACfs`), Silence (`ANsi`, `ACsi`), Cluster Rockets (`ANcs`), Cloud (`Aclf`), Inferno (`AUin`, `ANin`); channelled Blizzard (`AHbz`, `ACbz`), Rain of Fire (`ANrf`, `ACrf`, `ACrg`), Death and Decay (`AUdd`), Earthquake (`AOeq`), Monsoon (`ANmo`, `ACmo`), Volcano (`ANvc`) |
+| `AI_AREA_CASTER`, no target | radius `Area` around the caster | Stomp (`AOws`, `Awrs`, `Awrh`, `Awrg`, `AOw2`), Thunder Clap (`AHtc`, `ACtc`, `ACt2`), Fan of Knives (`AEfk`), Howl of Terror (`ANht`, `Acht`), Taunt (`Atau`, `ANta`), Locust Swarm (`AUls`, `AOls`), Bladestorm (`AOww`), channelled Starfall (`AEsf`) |
+| `AI_AREA_POINT`, point target | radius `Area` around the cast point | Flame Strike (`AHfs`, `ANfs`, `ACfs`), Silence (`ANsi`, `ACsi`), Cluster Rockets (`ANcs`), Cloud (`Aclf`), Inferno (`AUin`, `ANin`); channelled Stampede (`ANst`, `Arsp`), Blizzard (`AHbz`, `ACbz`), Rain of Fire (`ANrf`, `ACrf`, `ACrg`), Death and Decay (`AUdd`), Earthquake (`AOeq`), Monsoon (`ANmo`, `ACmo`), Volcano (`ANvc`) |
 | `AI_AREA_LINE`, point target | from the caster through the cast point, `Area` to each side | Shockwave (`AOsh`, `ACsh`, `ACst`, `AOs2`, `ANsh`), Carrion Swarm and Crushing Wave (`AUcs`, `ACca`, `ACcv`, `ACc2`, `ACc3`), Breath of Fire (`ANbf`, `ACbc`, `ANcf`), Impale (`AUim`, `ACmp`) |
 
 A unit counts for the area (`ai_area_target`) when it is a live enemy, the row's `targs` let an area effect reach it
@@ -162,6 +162,7 @@ registry row has another target type is not cast.
 | --- | --- | --- |
 | `ai_cast_heal`, unit target | Holy Light (`AHhb`), Death Coil (`AUdc`, `ACdc`), Healing Wave (`AOhw`, `AChv`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | the friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life and has the least left. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
 | `ai_cast_buff`, unit target | Anti-magic Shell (`Aams`, `Aam2`) | the nearest of the caster and the friends that are attacking a live unit, that does not carry the buff |
+| `ai_cast_ally_buff`, unit target | Spirit Link (`Aspl`), Unholy Frenzy (`Auhf`, `ACuf`) | the nearest friend other than the caster that is attacking a live unit and does not carry the buff. 1.29.2's creeps cast both again and again in a fight, never on themselves (#581) |
 | `ai_cast_self`, no target | Berserk (`Absk`), Roar (`Aroa`, `ACro`), Battle Roar (`ANbr`), Avatar (`AHav`) | while the caster does not carry the row's buff; Avatar has no `BuffID` in 1.29.2 and its own validation refuses a second one |
 | `ai_cast_save`, no target | Divine Shield (`AHds`, `ACds`), Wind Walk (`AOwk`) | the same, only at or under `AI_CAST_SAVE_LIFE` (a quarter) of the caster's life |
 | `ai_cast_summon`, no target | Water Elemental and Lava Spawn (`AHwe`, `ACwe`, `ANwm`/`Aslp`, `ANlm`), Feral Spirit (`AOsf`, `ACsf`, `ACs7`, `ACs9`), Spirit Beast (`ACs8`), Summon Bear, Quilbeast, Hawk (`ANsg`, `ANsq`, `ANsw`), Phoenix (`AHpx`), Spirit of Vengeance (`AEsv`), Mirror Image (`AOmi`) | when none of the caster's summons from this ability is out (`ai_summon_of`: `summon_ability` is the code; the Phoenix is the row's `UnitID` with the caster as owner; an illusion carries a status whose `source_ability` is the code) |
@@ -191,6 +192,26 @@ simple, data-free rules; the tests assert only "casts when of use, not when not"
   "Must target a unit with mana." (`Units\CommandStrings.txt`), and `mana_burn_validate` (`s_ability_stubs.c`) now
   refuses it for players too.
 
+### Thresholds measured in 1.29.2
+
+`tools/parity/probes/ai-cast-thresholds.j` and `ai-cast-thresholds-b.j` (#584) put one Neutral Hostile caster, with no
+AI script anywhere, into 40 s scenes against player 0's Footmen (1500 life where one or two fight) and logged every
+spell effect with the life of caster and target. Heroes were level 10 with rank 3 of the spell. In the heal scenes a
+paused Footman of the caster's side stood 300 from the fight with its life set, the caster fighting one Footman.
+
+| Guess | Engine | Retail | Issue |
+| --- | --- | --- | --- |
+| `AI_CAST_AREA_UNITS`, War Stomp (`AOws`) | 2 units | none on 1 or 2 Footmen in 40 s; on 3, 4 and 5 at once (0.9 s in), then every 7 s | #674 |
+| `AI_CAST_AREA_UNITS`, Flame Strike (`AHfs`) | 2 units | none on 1 Footman; on 2 at once (1.7 s in) | matches |
+| `AI_CAST_HEAL_MISSING`, Holy Light (`AHhb`, heals 600) | a quarter of its life lost | none on a Footman stepped from 94% to 29% (298 missing at most), nor on a 2000-life Footman at 80% (400 missing); at once on one at 60% (800 missing): the friend misses the whole heal | #675 |
+| `AI_CAST_HEAL_MISSING`, Healing Wave (`AOhw`) | a quarter lost | at once on a Footman at 95%, then on itself at 94% and 95% each 9.5 s | #676 |
+| `AI_CAST_HEAL_MISSING`, Rejuvenation (`Arej`, heals 400) | a quarter lost | only on itself, at 36%; never on the Footman down to 29% | not settled |
+| `AI_CAST_SAVE_LIFE`, Divine Shield (`AHds`) | at or under 25% | at full life, 1.2 s into a fight with six Footmen and with one | #677 |
+| `AI_CAST_SAVE_LIFE`, Wind Walk (`AOwk`) | at or under 25% | at 32%, four Footmen around (one sample) | #678 |
+
+So retail has no single threshold per guess: the count and the heal differ per spell. Until those issues land, the
+engine keeps its guesses.
+
 ## After the cast
 
 The cast interrupts the attack: the caster turns, waits out its cast point and holds its backswing
@@ -218,7 +239,7 @@ channel then lasts until its thinker ends it, or until the unit is stunned, sile
 | A computer's army orders (`AttackMoveKill`, `CaptainAttack`, the assault fallback, the defense of an ally in `g_bot.c`) | `G_BotAttackMove` skips a channelling member, which takes the next refresh. A retreat or a flee is a move order and still interrupts it |
 
 A computer's or a creep's area channel (a channelled row of `ai_area_classes`: Blizzard, Rain of Fire, Death and
-Decay, Earthquake, Monsoon, Volcano, Starfall) also ends once no unit that counts for its area (`ai_area_target`)
+Decay, Earthquake, Monsoon, Volcano, Stampede, Starfall) also ends once no unit that counts for its area (`ai_area_target`)
 stands in it: `S_AIChannelSpent` (`s_ai_cast.c`), asked by `spell_run_frame` every frame, looks around the channel's
 point, or around the caster for Starfall. Measured in 1.29.2 (#582): a Neutral Hostile Archmage's rank 3 Blizzard (10
 waves, one a second) ended 5.4 s after its first wave, 3.4 s after the six Footmen under it ran off.
@@ -237,18 +258,40 @@ not cover it.
 
 | What | Stock examples | Why not yet |
 | --- | --- | --- |
-| Channelled spells that move or need a line | Bladestorm (`AOww`), Stampede (`Arsp`, `ANst`), Tornado (`ANto`) | the engine's channel ends when the caster moves, while a retail Blademaster runs with his Bladestorm; Stampede's area is a line ahead of the caster; Tornado is a summon at a point |
-| Channelled support spells | Big Bad Voodoo (`AOvd`), Healing Spray (`ANhs`), Cannibalize (`Acan`, `Acn2`) | Big Bad Voodoo needs a rule for when the army around is about to die, not when it is hurt; Healing Spray a point among the wounded; Cannibalize is an action after the fight, and the cast turn is the fight's |
+| A summon at a point | Tornado (`ANto`) | 1.29.2's creep Sea Witch never cast it (#581), so it stays left out |
+| Channelled support spells | Big Bad Voodoo (`AOvd`), Healing Spray (`ANhs`), Cannibalize (`Acan`, `Acn2`) | 1.29.2's creeps never cast Big Bad Voodoo or Cannibalize (#581); Healing Spray needs a point among the wounded, and retail waited 34 s with four friends at half life, a threshold not measured yet |
 | Other summons at a point | Sentry Ward (`Aeye`), Force of Nature (`AEfn`, `ACfr`), Rain of Chaos, Dark Portal, Pocket Factory | Sentry Ward is for scouting, not a fight; Force of Nature needs trees to turn |
 | Corpse spells | Resurrection (`AHre`), Animate Dead (`AUan`, `ACad`), Ancestral Spirit (`Aast`) | their validation accepts one corpse; a 180 s ultimate on one corpse is a waste, so they need a count of the corpses worth raising, and no helper counts the raisable corpses in an area yet |
 | Point spells for no one | Detonate (`Adtn`, which kills its Wisp), Far Sight, Flare, Blink | no enemy and no friend in need |
-| Buffs whose use needs judgement | Invisibility (`Aivs`), Spirit Link (`Aspl`), Unholy Frenzy (`Auhf`, `ACuf`), Lightning Shield (`Alsh`, `ACls`), Dark Ritual (`AUdr`), Death Pact (`AUdp`) | Invisibility breaks at the next attack, so it is wasted on a fighter; Spirit Link wants a group; Unholy Frenzy drains its target and its status is negative; Lightning Shield names `enemy` and `friend` and burns friends beside its bearer; Dark Ritual and Death Pact kill their own unit |
-| Unit spells whose `targs` name no side, not yet classed | Doom (`ANdo`), Frost Nova's `ACbf` and `Afrb` | each needs its procedure checked before it becomes a row of `ai_hostile_classes`; Purge, Finger of Death, Banish and Drain are rows now |
+| Buffs whose use needs judgement | Invisibility (`Aivs`), Lightning Shield (`Alsh`, `ACls`), Dark Ritual (`AUdr`), Death Pact (`AUdp`) | 1.29.2's creeps never cast Invisibility or Lightning Shield (#581); Dark Ritual and Death Pact kill their own unit |
+| Unit spells whose `targs` name no side, not yet classed | Frost Nova's `ACbf` and `Afrb` | each needs its procedure checked before it becomes a row of `ai_hostile_classes`; Purge, Finger of Death, Banish, Drain and Doom are rows now |
 | Purge on a friend | Purge (`Aprg`) on an ally under a negative buff | `purge_execute` strips a friend's negative buffs without slowing it, but the hostile class casts on enemies only; a rule for when freeing an ally is worth the mana is not written |
 | Both sides | Spell Steal | `enemy` and `friend` together |
 | Transforms | Bear Form (`Abrf`), Metamorphosis (`AEme`), Stone Form (`Astn`) | a morph needs a rule for turning back, and a Gargoyle in Stone Form cannot attack |
 | Toggles | Immolation (`AEim`, `ACim`), Mana Shield (`ANms`, `ACmf`), Defend | `AB_TOGGLE`: nothing would switch them off. Immolation drains mana every second, and a Mana Shield turns the mana the caster's spells need into a second life bar |
 | Item spells | wands, scrolls | carried as items, not in the unit's ability list; `G_BotUpdateHeroItems` (`g_bot.c`) has its own policy |
+
+### Measured in 1.29.2
+
+`tools/parity/probes/ai-cast-left-out.j` (#581) put Neutral Hostile casters, with no AI script anywhere, into eight
+40 s scenes against player 0's Footmen (1500 life) or Riflemen and logged every spell effect and order of theirs.
+Heroes were level 10 with the spell learned; the units' upgrades were researched.
+
+| Spell | Retail | Engine |
+| --- | --- | --- |
+| Bladestorm, Stampede | cast 1.2 s and 0.5 s into a fight with six Footmen | area class (above) |
+| Doom | cast 10 s in, on a Footman at 9% of its life | `ai_hostile_classes` |
+| Spirit Link, Unholy Frenzy | cast every 2 to 3 s on fighting friends (Footmen, heroes, Skeletons, a Doom Guard), never on the caster | `ai_cast_ally_buff` |
+| Healing Spray | cast once, 34 s into a fight beside four Footmen that started at half life | not yet |
+| Resurrection, Animate Dead | cast 2 s in, beside four dead Footmen and two dead Tauren | not yet |
+| Ancestral Spirit | ordered 2 s in, beside the dead Tauren; no effect followed (the other casts took the corpses) | not yet |
+| Immolation | turned on 4 s into a fight; turned off only when the scene removed its Demon Hunter | not yet |
+| Defend | turned on and off again and again against Riflemen | not yet |
+| Bear Form | cast 4 s into the fight | not yet |
+| Stone Form | cast by a Gargoyle at 33% of its life | not yet |
+| Spell Steal | autocast turned on at once (`spellstealon`); then stolen every 3 s from Footmen under Inner Fire | not yet |
+| Tornado, Mana Shield, Metamorphosis, Invisibility, Lightning Shield, Big Bad Voodoo | never in 40 s (Big Bad Voodoo also not beside four friends at a quarter of their life) | not cast |
+| Cannibalize | never: a Ghoul and an Abomination at 40% beside three corpses, no enemy | not cast |
 
 Known rough edges of the channels and wards:
 
@@ -350,6 +393,18 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 - Divine Shield is not raised at 60% life and is at 10%;
 - Dispel Magic is not cast while nothing would be removed, and is once the enemy carries a positive buff;
 - Berserk is cast once and not again while it lasts.
+
+`games/warcraft-3/game/tests/t_ai_cast_ultimates.c` and `t_ai_cast_ally_buffs.c` cover the spells measured above
+(`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_ultimates.*'`, `'wc3_ai_cast_ally_buffs.*'`):
+
+- a computer's Blademaster and Beastmaster cast Bladestorm and Stampede among two Footmen and not beside one; a
+  computer's Pit Lord dooms the Footman he fights and not an enemy hero;
+- a computer's Spirit Walker and Necromancer link and frenzy the Footman fighting beside them, and nobody when they
+  fight alone;
+- a human player's casters cast none of them; creep casters cast no Tornado, Big Bad Voodoo, Invisibility or
+  Lightning Shield.
+
+The casting tests failed before these rows.
 
 `games/warcraft-3/game/tests/t_ai_cast_channel.c` covers channels, wards, the side-less class and the opening cast
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_channel.*'`):

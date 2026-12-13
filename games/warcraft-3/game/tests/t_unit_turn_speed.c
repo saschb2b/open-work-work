@@ -60,18 +60,22 @@ static void ts_done(turnFix_t *fix) {
     reset_entities(); setup_test_world();
 }
 
-/* Simulation ticks until the unit, looking west, faces a goal due east; 0 when it never does. */
+/* Simulation ticks until the unit, looking west, faces a goal due east; 0 when it never does. The turn begins at game
+ * time 0 and each tick turns the 30 ms movement updates that fall in it (t_turn_rate.c). */
 static uint32_t ts_half_circle(edict_t *ent) {
     ent->s.angle = (float)M_PI;
     ent->goalentity = alloc_test_unit(MAKEFOURCC('h','p','e','a'), ent->s.origin2.x + 200.0f, ent->s.origin2.y);
+    level.time = 0;
     FOR_LOOP(i, TS_LIMIT) {
+        level.time += FRAMETIME;
         unit_facegoal(ent);
         if (acosf(cosf(ent->s.angle)) <= 0.001f) return i + 1;
     }
     return 0;
 }
 
-/* Spawn takes the type's turnRate: 0.03 * pi / 0.6 s is 0.16 s, 2 ticks; a script's 0.2 is 0.47 s, 5 ticks. */
+/* Spawn takes the type's turnRate: half a circle at 0.6 is 6 updates, 0.18 s, 2 ticks; a script's 0.2 is 16 updates,
+ * 0.48 s, 5 ticks. */
 TEST(wc3_unit_turn_speed, script_turn_speed_is_the_speed_the_unit_turns_at) {
     turnFix_t fix;
     ts_setup(&fix,

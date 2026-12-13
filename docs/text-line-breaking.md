@@ -28,7 +28,10 @@ line until its rest fitted.
 
 With `DRAW_CUT_AT_WRAP` (a text frame whose `uiLabel_t.flags` has `UILABEL_CUT_AT_WRAP`) a line ends where it would
 wrap: the rest of it, up to its next `|n`, is not drawn or measured, while colour codes there still take effect. A
-`|n` still starts a line. 1.29.2's leaderboard draws its labels and title that way
+`|n` still starts a line. A cut line keeps its first glyph only where it fits, so a label with no room draws nothing
+(a leaderboard squeezed below a timer dialog shows its values alone, [#521](https://github.com/saschb2b/open-work-work/issues/521));
+plain wrapping keeps a line's first glyph whatever the room, so it always advances. 1.29.2's leaderboard draws its
+labels and title that way
 ([leaderboards](games/warcraft-3/leaderboards.md#hud), [#496](https://github.com/saschb2b/open-work-work/issues/496)).
 `process_text` sets its `cut` state at the wrap and clears it at the line break; `renderer_font_cut_at_wrap.*` tests
 it.

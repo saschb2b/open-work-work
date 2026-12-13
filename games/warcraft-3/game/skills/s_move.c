@@ -27,7 +27,8 @@
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
 #define ROC_MAP_MIN_UNIT_SPEED 25.0f // speed; MiscGame.txt's minimum for a Reign of Chaos map; used as its MinUnitSpeed
-#define MOVE_TURN_STEP_MS 30.0f // milliseconds; retail's movement update period ("0.03" s, Warcraft III.exe 0x40d030), the time one turnRate of turning takes; converts turnRate to radians per simulation tick
+#define MOVE_TURN_STEP 30 // ms; retail's movement update period ("0.03" s, Warcraft III.exe 0x40d030): one global timer turns every mover by at most its turnRate once per update, 3 or 4 updates a 100 ms tick
+#define MOVE_TURN_EPOCH 3000 // ms; a common multiple of FRAMETIME and MOVE_TURN_STEP added to game time, so counting the updates of a tick that starts before time 0 needs no negative division
 #define BZ_MOVE_FALLBACK_RETRY_MS 500 // milliseconds; bounds repeated unreachable floods; used as the retry interval
 
 typedef struct {
@@ -885,6 +886,12 @@ bool unit_snap_to_point_ignore_units(edict_t *self, vec2_t const *point) {
     return true;
 }
 
+/* Retail's global movement updates fall at whole multiples of MOVE_TURN_STEP of game time, and the tick ending at
+ * level.time holds those in (level.time - FRAMETIME, level.time]: the count of updates before them since the epoch,
+ * and how many fall in the tick (3 or 4). */
+static uint32_t move_turn_base(void) { return (level.time + MOVE_TURN_EPOCH - FRAMETIME) / MOVE_TURN_STEP; }
+static uint32_t move_turn_updates(void) { return (level.time + MOVE_TURN_EPOCH) / MOVE_TURN_STEP - move_turn_base(); }
+
 /* Turn the facing vector toward a target heading by at most what the unit's
  * turn rate ('umvr') allows in one simulation tick.  Pure 2-D vector math (cross =
  * signed sin of the angle to turn, dot = cos); atan2 only writes the canonical
@@ -898,10 +905,11 @@ static void unit_turn_toward(edict_t *self, float target) {
     /* The unit's turn speed: its UnitData turnRate from spawn, or what SetUnitTurnSpeed stored (it read the row,
      * so the native changed nothing). It is radians per retail movement update of 0.03 s (Warcraft III.exe 1.29.2:
      * 0x8b00c0 adds at most the mover's turn speed to its facing, once per update of the timer started at
-     * 0x4ee0c0). It was read as radians per 100 ms tick, which turned every unit 3.3 times slower than retail.
+     * 0x4ee0c0). A tick turns the updates that fall in it, so a turn ends on the update that completes it
+     * (unit_turn_lag); it turned 100/30 of a turnRate every tick, which ended every turn on a tick boundary.
      * TODO: a row without turnRate (structures, wards) keeps the half radian a tick it had; whether such a unit turns
      * at all in retail was not read. */
-    turn = turn > 0.0f ? turn * FRAMETIME / MOVE_TURN_STEP_MS : 0.5f;
+    turn = turn > 0.0f ? turn * move_turn_updates() : 0.5f;
 
     /* Past half a circle a tick every heading is in reach; cos() would stop saying so. */
     if (turn >= (float)M_PI || dot >= cosf(turn)) {
@@ -913,6 +921,18 @@ static void unit_turn_toward(edict_t *self, float target) {
                              facing.x * st + facing.y * ct };
         self->s.angle = atan2f(nf.y, nf.x);
     }
+}
+
+/* How long ago (ms) the update fell, in the tick that just turned `self`, that brought it from `off` radians off a
+ * heading to within `tol` of it: 0 when it was within already, or turns by the tick (a row without turnRate). A swing
+ * that waited for that facing starts there, as in retail, not at the end of the tick. */
+uint32_t unit_turn_lag(edict_t const *self, float off, float tol) {
+    float const rate = self->unitinfo.TurnSpeed;
+    uint32_t steps;
+
+    if (off <= tol || rate <= 0.0f) return 0;
+    steps = MIN((uint32_t)ceilf((off - tol) / rate), move_turn_updates());
+    return level.time + MOVE_TURN_EPOCH - (move_turn_base() + steps) * MOVE_TURN_STEP;
 }
 
 /* A structure keeps its facing; a rooted Ancient follows a target only when its Root ability says so. The attack's

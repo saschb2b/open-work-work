@@ -815,6 +815,10 @@ typedef struct {
     uint32_t count;
 } messageLog_t;
 
+/* Who a player's Enter chat line reaches (g_chat.c, issue #571): the targets of 1.29.2's chat dialog. UNSET until the
+ * player's first chat or chat box, which fixes its allies or everyone; chatto picks another. */
+typedef enum { CHAT_TO_UNSET, CHAT_TO_ALL, CHAT_TO_ALLIES, CHAT_TO_OBSERVERS, CHAT_TO_PLAYER, CHAT_TO_COUNT } chatTo_t;
+
 /* Game-owned player state and HUD authoring caches; the universal client receives only authored results. */
 struct client_s {
     player_t ps;
@@ -853,6 +857,7 @@ struct client_s {
     edict_t *rally_indicator;
     playerMessage_t message;
     messageLog_t message_log;
+    struct { uint8_t to, player; } chat; /* Enter's chatTo_t and a private line's player number; saved raw */
     wc3MusicState_t music; /* client-local Warcraft music semantics; synced on ClientBegin */
     uint32_t cinematic_end_time;       /* game time (ms) when current SetCinematicScene expires, 0 = none */
     uint32_t cinematic_voice_end_time; /* game time (ms) when Portrait Talk becomes Portrait, 0 = not talking */
@@ -1593,6 +1598,7 @@ typedef struct {
 #define WC3_UNIT_TYPE_STRUCTURE 2 // handle value; Warcraft structure type; used by IsUnitType
 #define WC3_UNIT_TYPE_GROUND 4 // handle value; authored ground movement class; used by IsUnitType
 #define WC3_UNIT_TYPE_POLYMORPHED 22 // handle value; Warcraft Polymorphed type; used by IsUnitType
+#define WC3_UNIT_TYPE_PEON 16 // handle value; UNIT_TYPE_PEON; workers, which never answer a call for help
 #define WC3_UNIT_TYPE_TOWNHALL 18 // handle value; UNIT_TYPE_TOWNHALL; the player AI's towns are these units
 #define WC3_UNIT_STATE_LIFE 0 // handle value; UNIT_STATE_LIFE
 #define WC3_UNIT_STATE_MAX_LIFE 1 // handle value; UNIT_STATE_MAX_LIFE
@@ -3678,6 +3684,7 @@ void G_SetTimerDialogVisible(timerdialog_t *dialog, player_t *player, bool visib
 /* g_board_layout.c: boards beside timer dialogs (#485). */
 void G_LayOutDisplayedBoards(void); /* once a frame: lays out boards displayed while their viewer sees no dialog */
 void G_TimerDialogsHidden(uint32_t players); /* lays out again the boards of players who lost a timer dialog */
+void G_TimerDialogsShown(uint32_t players); /* re-sends the leaderboards of players who gained a timer dialog */
 bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player);
 bool G_RunningMapMain(void);
 void G_MarkTimerDialogDirty(timerdialog_t const *dialog);
@@ -3844,6 +3851,7 @@ bool M_MoveIsValid(edict_t *self, vec2_t const *pos);
 bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
+uint32_t unit_turn_lag(edict_t const *self, float off, float tol);
 bool unit_canface(edict_t const *self);
 void unit_setanimation(edict_t *, cstring_t);
 void unit_setmove(edict_t *, umove_t *);
@@ -4648,7 +4656,10 @@ cstring_t G_MapItemText(cstring_t category, cstring_t field);
 bool G_MapItemHasInstantRestock(uint32_t id);
 extern bool g_common_events_legacy; /* loaded common.j predates the mouse-event renumbering */
 extern char g_chat_text[256], g_chat_match[256]; /* last chat line, read by GetEventPlayerChatString* */
-void G_PlayerChat(edict_t *ent, cstring_t text);
+void G_PlayerChat(edict_t *ent, cstring_t text, bool all); /* Enter's target, or everyone (Shift+Enter) */
+void G_ChatDeliver(edict_t *ent, cstring_t text, bool all);
+void G_ChatPrompts(gameClient_t *client, char *enter, char *all, size_t size);
+void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
 void G_PlayerSyncData(uint32_t player, cstring_t prefix, cstring_t data, bool from_server);
 cstring_t G_CurrentSyncPrefix(void);
 cstring_t G_CurrentSyncData(void);

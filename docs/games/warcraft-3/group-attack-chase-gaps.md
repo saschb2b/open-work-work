@@ -49,6 +49,14 @@ it wherever a swing starts:
   parks it in the recovery move ("stand ready"), whose thinker keeps turning
   and starts the swing on the tick the facing comes inside the half angle. A
   unit already inside it swings on the same think as before.
+- **The swing starts at the update, not the tick.** The swing that waited for
+  the turn begins at the 30 ms movement update that brought the unit inside the
+  half angle (`attack_turn()`, `unit_turn_lag()`), never before its cooldown and
+  backswing deadlines: its cooldown, damage point and animation count from
+  there (`attack_swing()`, `attack_backdate()`). A Footman with its back to its
+  target swings 150 ms after its turn began, on the tick ending at 200 ms, and a
+  0.33 s damage point lands at 480 ms (`t_turn_substep.c`). A swing that waited
+  only for its cooldown still starts on the tick.
 - **Between swings.** The recovery thinkers turn toward the target every tick,
   so a target circling its attacker is followed during the cooldown, and the
   next swing waits for the facing as the first did. The weapon cooldown is a
@@ -70,14 +78,18 @@ The gate uses whatever the shared turning code does; how fast that is follows.
 
 ### Turn speed
 
-UnitData `turnRate` is **radians per 0.03 s**: half a circle takes
-`0.03 * pi / turnRate` seconds, 0.16 s for a Footman's 0.6, 0.94 s for the 0.1
-of dragons and battleships. `unit_turn_toward()` in `s_move.c`, the one turning
-routine (movement steering, `unit_facegoal`, the attack gate), turns
-`turnRate * FRAMETIME / 30` radians per 100 ms simulation tick, so a Footman
-with its back to a target swings one tick later than one facing it. Until this
-was read from the executable the engine turned `turnRate` radians per tick, 3.3
-times slower (commit `4a56a6516` had assumed the time base).
+UnitData `turnRate` is **radians per 0.03 s update**: half a circle takes
+`ceil(pi / turnRate)` updates, 6 (0.18 s) for a Footman's 0.6, 32 (0.96 s) for
+the 0.1 of dragons and battleships. One global timer runs every mover's update,
+so the updates fall at whole multiples of 30 ms of game time.
+`unit_turn_toward()` in `s_move.c`, the one turning routine (movement steering,
+`unit_facegoal`, the attack gate, the spell cast's turn), turns `turnRate` once
+for each update that falls in the 100 ms tick ending at `level.time`
+(`move_turn_updates()`: three or four), and `unit_turn_lag()` says how long
+before the end of the tick the update fell that ended a turn. Until this was
+read from the executable the engine turned `turnRate` radians per tick, 3.3
+times slower (commit `4a56a6516` had assumed the time base), and then
+`turnRate * 100 / 30` per tick, which ended every turn on a tick boundary.
 
 Read from `Warcraft III.exe` 1.29.2 (image base 0x400000):
 
@@ -99,8 +111,10 @@ float add, subtract and multiply).
 
 What the engine does not match:
 
-- Retail turns in 30 ms steps and the engine in 100 ms ticks of 100/30 steps
-  each, so a turn ends on a tick boundary: up to 0.1 s later than there.
+- Movement starts when the facing is inside `propWin` on the tick, not at the
+  update: a unit that turned before walking sets off up to 0.1 s late. The
+  attack swing starts at the update; the spell cast's point still counts from
+  the tick.
 - A row without `turnRate` (structures, wards) turns half a radian per tick as
   before; whether such a unit has a mover in retail was not read.
 

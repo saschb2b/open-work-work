@@ -183,6 +183,12 @@ Showing a dialog lays nothing out. So (#485):
   `hud.corner`) on top of the board's right end; the boards do not move. Displaying those boards again, or hiding
   and redisplaying them, while the dialog shows keeps them drawn where they were. This is what a map that shows its
   board at start and a timer later (a respawn or round timer) looks like.
+- **A leaderboard alone hangs from the dialog row.** With no multiboard drawn, a leaderboard whose viewer sees a timer
+  dialog draws below the dialog row, its left edge at the row's left end and its right edge where it was. At 16:9 the
+  row stands right of the board column, so the board shrinks to its title's first letters and its values (Map Tong
+  Hop's "zMidouz" under "Duel in:"; probe: board at 2 s, dialog at 12 s, dialog hidden at 31 s). It moves there when
+  the dialog shows, does not wait when first displayed under one (#521's probe 11), and goes back to the stock top at
+  LeaderBoard.fdf's width when the last dialog hides.
 - **A relayout while another dialog shows stacks.** With two dialogs and waiting boards, hiding one drew the boards
   below the remaining dialog; destroying the last moved them back up under the resource bar. Retail also moved the
   remaining dialog left into the board column there; we keep it in the corner (#476's row).
@@ -193,8 +199,10 @@ a viewer loses a dialog
 (`G_TimerDialogsHidden`, called from `G_SetTimerDialogVisible` and `G_FreeTimerDialog`), which also records in
 `level.boards_below_timer_clients` whether a dialog still showed. Dialog masks hold player numbers, board masks client
 slots. The HUD draws a displayed board only where it is laid out (Team Resources does not take its place) and drops
-the column by `UI_TimerDialogLeaderboardOffset` only for viewers in `boards_below_timer_clients`
-(`UI_BoardsBelowTimerOffset`). Both masks are saved (version 187). Tests: `wc3_board_timer_dialog.*`.
+the multiboard by `UI_TimerDialogLeaderboardOffset` only for viewers in `boards_below_timer_clients`
+(`UI_BoardsBelowTimerOffset`). A leaderboard is laid out at once where its viewer sees no map multiboard
+(`G_LayOutDisplayedBoards`), and alone it hangs from `UI_TimerDialogRowWidth` whenever a dialog shows; showing one
+re-sends it (`G_TimerDialogsShown`). Both masks are saved (version 187). Tests: `wc3_board_timer_dialog.*`.
 
 How it was measured: timeline probes on `(2)BootyBay.w3m` as in [How the placement was measured](#hud), a 5 s
 periodic step function changing one thing per step and printing `PHASE n` with `DisplayTimedTextToPlayer`, and a
