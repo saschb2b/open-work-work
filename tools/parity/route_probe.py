@@ -74,7 +74,8 @@ def build(args) -> int:
 def play(args) -> int:
     """Each built map in a hidden, fast-forwarded game with a private user folder, so the traces land in out/oww."""
     oww.stop_on_signals()
-    data, out = oww.data_dir(), Path(args.out)
+    # The engine ignores a relative XDG_DATA_HOME (as the XDG spec says) and would write into the player's own folder.
+    data, out = oww.data_dir(), Path(args.out).resolve()
     home = out / "oww-home"
     game = home / "warcraft-3"
     (game / "Maps").mkdir(parents=True, exist_ok=True)
@@ -89,7 +90,8 @@ def play(args) -> int:
         shutil.copy(built, game / "Maps" / built.name)
         trace = game / "CustomMapData" / f"routes-{name}.txt"
         trace.unlink(missing_ok=True)
-        cmd = [str(oww.BINARY), "-data", str(data), "-com_fast_forward", "+set", "vid_hidden", "1",
+        # -tft: retail's Warcraft III.exe plays every map, a Reign of Chaos .w3m too, with The Frozen Throne's data.
+        cmd = [str(oww.BINARY), "-data", str(data), "-tft", "-com_fast_forward", "+set", "vid_hidden", "1",
                "+map", f"Maps/{built.name}", "+com_frame_limit", str(SCENE_SECONDS * 10 + 600)]
         run = oww.run_owned(cmd, timeout=900, env=env)
         log = oww.keep_log(f"route-probe-{name}", run.stdout + run.stderr)
