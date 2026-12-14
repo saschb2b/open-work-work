@@ -181,7 +181,10 @@ inspection.
   [player-ai.md](../../docs/games/warcraft-3/player-ai.md#hero-revival-and-new-heroes);
   `ai-cast-friends.j`: how creep casters weigh their own units,
   [ai-spell-casting.md](../../docs/games/warcraft-3/ai-spell-casting.md#an-area-of-enemies-ai_cast_enemy_area);
-  `routes.j`: routes, group spread and tight corners on Lost Temple and Echo Isles, in both engines).
+  `routes.j`: routes, group spread and tight corners on Lost Temple and Echo Isles, in both engines;
+  `hero-effects-*.j`: every melee and Tavern Hero ability at each level in four areas at once, with the spell events,
+  damage, heals, buffs, stuns and summons of each unit, written by `hero-effects-gen.py` and `hero-effects-geo.py`,
+  run on both engines by `hero-effects-run.py` and compared by `hero-effects-cmp.py`).
 - `route_probe.py build|oww|compare` — splices `probes/routes.j` into your own stock melee maps
   (`build/parity/routes/`), plays them headless in Open Work Work with a private user folder, and compares a retail
   trace with ours per scene and unit: arrival, path length, end point, the widest gap between the paths and a group's
