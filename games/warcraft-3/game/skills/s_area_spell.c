@@ -178,9 +178,11 @@ static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t
     vec2_t offset;
     float along, across, width;
 
+    /* Fix (#1809): the row's target list decides mechanical units (AUcs `ground,air` takes them); every mechanical
+     * unit was dropped on top of it, where 1.29.2's wave hit a Siege Engine as it hit a Footman. */
     if (!S_SpellIsAliveTarget(target) || target == caster ||
         !S_SpellAllowsAreaTarget(state->ability, caster, target) ||
-        !S_SpellIsEnemy(caster, target) || G_UnitIsMechanical(target) ||
+        !S_SpellIsEnemy(caster, target) ||
         G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
         (!visited_cached && carrion_wave_visited(wave, target))) return false;
 
