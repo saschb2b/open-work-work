@@ -2987,7 +2987,7 @@ TEST(wc3_api, fog_modifier_same_turn_start_stop_still_explores) {
         .player = 0,
         .state = WC3_FOG_STATE_VISIBLE,
         .center = { 0.0f, 0.0f },
-        .radius = 32.0f,
+        .radius = 128.0f, /* one tile: 1.29.2 writes nothing under it (#1401) */
     };
     uint32_t index;
 
@@ -3013,7 +3013,7 @@ TEST(wc3_api, fog_modifier_states_and_visible_stop_transition) {
         .player = 0,
         .state = WC3_FOG_STATE_VISIBLE,
         .center = { 0.0f, 0.0f },
-        .radius = 32.0f,
+        .radius = 128.0f, /* one tile: 1.29.2 writes nothing under it (#1401) */
     };
     uint32_t index;
     setup_test_world();

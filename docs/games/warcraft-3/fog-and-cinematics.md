@@ -88,7 +88,7 @@ Open Work Work: `G_FowDoodadHidesInFog()` (`g_fow.c`) keeps such a doodad out of
 pass and out of `G_FowPlayerSeesMasked`, so the snapshot sends it only while its cell is visible
 (`wc3_doodad_show_in_fog.*`). Not measured: whether `visRadius` (50 for nearly every doodad) widens the cell test.
 The same probe showed two more differences: retail's braziers (`animInFog=0`) stand unlit in fog while ours burn, and
-retail's radius modifiers light other cells than ours (x = 576 at radius 512, x = 320 but not 128 at radius 256).
+retail's radius modifiers lit other cells than ours, now matched ([radius modifiers](#radius-modifiers)).
 
 ## Open ground
 
@@ -242,6 +242,30 @@ and unstarted modifiers agreed at the centres. Sampling every 16 units located t
 Both ends round down to multiples of 128 and the upper end is excluded. Thus negative coordinates
 need floor division, and a rectangle whose edges snap together writes nothing. The internal fog
 writer takes inclusive 64-unit cells. Direct `SetFogStateRect` is a separate path.
+
+### Radius modifiers
+
+A started `CreateFogModifierRadius` writes whole terrain tiles (#1401, measured 2026-12-14). Its centre snaps
+down to the tile that holds it and its radius rounds down to whole tiles: 100 and 448 write what 0 and 384 do.
+`IsVisibleToPlayer` is the same everywhere inside a tile. Footprints, tile offsets from the centre tile:
+
+| Radius in tiles | Tiles lit |
+| --- | --- |
+| 0 (radius under 128) | none |
+| 1 | the 2x2 block around the centre tile's south-west corner: x and y in {-1, 0} |
+| 2 | that 2x2 block plus the four tips (0, 2), (-2, 0), (2, 0), (0, -2), with (1, 0) and the rest of row 1 dark |
+| 3 and more | the flying-unit sight circle of the same radius ([open ground](#open-ground)), without its northmost row |
+
+So radius 512 lights x = -512 to 640 on the centre's row and y = -512 to 512 on its column. A circle whose
+predecessor was stopped and destroyed leaves that one's tiles fogged around its own footprint.
+
+Probe: `python3 tools/oww.py parity tools/parity/probes/fog-modifier-radius.j --record` splices 25 circles
+(radius 64 to 896, centres on tile corners and offset by (37, 45), (64, 64), (100, 20) and (-37, -45)) into
+`(4)LostTemple.w3m`, measures retail through `tools/oww.py retail` and compares all 400 rows with ours. Open Work
+Work: `G_FowSetModifierTiles()` (`g_fow.c`) writes those tiles into the 32-unit grid, with the one- and two-tile
+shapes as the measured `g_fow_small_modifier` table (`wc3_fog_modifier_radius.*`). Not measured: the location form,
+`FOGGED` and `MASKED` modifiers (they use the same writer here) and direct `SetFogStateRadius`, which still writes a
+disc of fine cells.
 
 ## Camera And Consumers
 
