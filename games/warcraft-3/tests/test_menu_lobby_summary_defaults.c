@@ -12,7 +12,7 @@ extern char captured_command[8192];
 
 static bool lsd_summary_shown(void) {
     frameDef_t *root = UI_FindFrame("GameChatroom");
-    frameDef_t const *box = UI_FindChildFrame(root, "AdvancedOptionsContainer");
+    frameDef_t *box = UI_FindChildFrame(root, "AdvancedOptionsContainer");
     frameDef_t const *display = UI_FindChildFrame(box, "AdvancedOptionsDisplay");
     return box && !box->hidden && display && !display->hidden;
 }
