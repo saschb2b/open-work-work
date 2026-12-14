@@ -1,6 +1,9 @@
 /* t_replay_computer_fog.c — the replay recorder records a computer player (game_export.RecordPlayer, issue #638,
  * docs/architecture/replays.md): the game sends the computer's entity its fog as a client's goes to its own, the whole
  * plane and then what changes each frame, and nothing once the recording ends. */
+#ifdef BZ_TESTS
+#include "test.h"
+#include "../g_local.h"
 
 static uint32_t rcf_fog_to[MAX_CLIENTS]; /* svc_fogofwar messages unicast to each client entity */
 static bool rcf_fog_pending;
@@ -48,3 +51,4 @@ TEST(wc3_replay_computer_fog, the_recorded_computers_fog_goes_to_its_entity_unti
     cpu->client = NULL;
     G_FowShutdown();
 }
+#endif
