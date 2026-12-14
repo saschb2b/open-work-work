@@ -46,7 +46,10 @@ player number has a game client, `MAX_CLIENTS` = `MAX_PLAYERS`). The recorder gi
 A computer's perspective has no HUD, no sounds and no minimap pings, which go to clients. The game authors a
 client's HUD when it begins (`G_ClientBegin`) and only refreshes selection panels for a computer, so
 `SV_ReplayComputerEvents` drops `svc_layout` and `svc_window` for computers: kept, those panels drew empty over the
-computer's view. The viewer refuses its full vision (`Replay_HasView`), so Tab and 1..9 pass computers by while
+computer's view. With no console the world fills the whole window, as it does beside the console on a wide window
+(`SCR_DrawWorldMask` backs a shown console only; [canvas](ui-canvas.md#the-world-shows-beside-the-console)). 1.29.2
+is believed to show every perspective with its HUD; that is not measured
+([#1722](https://github.com/saschb2b/open-work-work/issues/1722)). The viewer refuses its full vision (`Replay_HasView`), so Tab and 1..9 pass computers by while
 full vision is shown. Campaign computers are not in a lobby and are not recorded.
 
 It is on whenever the game is recorded (`sv_replay`, no option of its own): 1.29.2's replays let the viewer take any
