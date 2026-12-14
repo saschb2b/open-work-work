@@ -2818,7 +2818,7 @@ bool R_RenderShadow(renderEntity_t const *entity, vec2_t const *origin, rect_t c
         .max = {maxs.x, maxs.y, entity->origin.z + 32} };
     if (!(tr.viewDef.rdflags & RDF_NOFRUSTUMCULL) && !Frustum_ContainsAABox(&tr.viewDef.frustum, &bounds)) return true;
     R_AddRectSplatUV(&(rectSplatParams_t){ .mins = &mins, .maxs = &maxs, .uv_mins = &uv0, .uv_maxs = &uv1,
-        .texture = texture, .shader = R_W3ShadowShader(texture), .color = {0,0,0,128} });
+        .texture = texture, .shader = R_W3ShadowShader(texture), .color = R_ShadowColor(entity) });
     return true;
 }
 

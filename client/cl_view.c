@@ -381,6 +381,7 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     re->ground_snapshot_valid = true;
     re->tint_valid = ent->tint_valid;
     re->tint = ent->tint_valid ? ent->tint : COLOR32_WHITE;
+    re->fade_shadow = ef & EF_FADE_SHADOW;
     re->number = ent->current.number;
     re->hover_value = ent->current.hover_value;
     if ((ef & EF_NAMED_ATTACHMENT) && ent->current.hover_value && ent->current.name) {
