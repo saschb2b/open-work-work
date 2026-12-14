@@ -223,10 +223,12 @@ uint32_t S_UnitWeaponsOn(edict_t const *attacker) {
     return enabled;
 }
 
-/* Whether combat may use an attack slot now: the unit's weapsOn, less Cloud and an Ancient's Root/Unroot transition,
- * which must not retain an attack order from the previous form. */
+/* Whether combat may use an attack slot now: the unit's weapsOn, less Cloud, an Ancient's Root/Unroot transition,
+ * which must not retain an attack order from the previous form, and a Cargo Hold (Orc Burrow) that carries nobody.
+ * Fix (#1719): Abun gated only acquisition (can_attack), so a Footman a script gave it hit back, struck on Hold
+ * Position and under an attack order, and never fled; 1.29.2's had no weapon at all (abun-disarm.j). */
 bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot) {
-    if (!attacker || !attacker->unit_state || slot >= 2) return false;
+    if (!attacker || !attacker->unit_state || slot >= 2 || !S_CargoAttacksEnabled(attacker)) return false;
     if (G_UnitStatusLevel(attacker, MAKEFOURCC('B','c','l','f'))) return false;
     if (S_AncientHasRootAbility(attacker) && S_AncientIsMorphing(attacker)) return false;
     return S_UnitWeaponsOn(attacker) & (1u << slot);
