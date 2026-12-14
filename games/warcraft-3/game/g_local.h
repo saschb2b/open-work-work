@@ -1924,7 +1924,8 @@ typedef struct shopStockItem_s {
     X(32, LOCUST_SWARM, locust_swarm, LocustSwarm, locustSwarm_t, LIFECYCLE_POOL_CAP, locust_swarm_fields) \
     X(33, LOCUST_MEMBER, locust_member, LocustMember, locustMember_t, LIFECYCLE_POOL_CAP, locust_member_fields) \
     X(34, IMPALE_LIFT, impale_lift, ImpaleLift, impaleLift_t, LIFECYCLE_POOL_CAP, impale_lift_fields) \
-    X(35, DAMAGE_POINT, damage_point, DamagePoint, damagePoint_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(35, DAMAGE_POINT, damage_point, DamagePoint, damagePoint_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(36, REGEN_GRID, regen_grid, RegenGrid, regenGrid_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1964,6 +1965,20 @@ typedef struct {
     uint32_t fire_ms, source_spawn_time, atk, dtype; /* atk/dtype: common.j ATTACK_TYPE_* / DAMAGE_TYPE_* */
     float radius, amount;
 } damagePoint_t;
+
+/* A recipient's grid-applied regeneration auras (s_regen_grid.c, regeneration-auras.md#check-grid): the 4 s
+ * instances of the Aoar (inst[0]) and Aarm (inst[1]) families that non-hero sources gave it, and the source families
+ * whose last check found it in reach (number + spawn_time, so a reused slot is a new source; family indexes inst).
+ * Freed once both are empty. */
+enum {
+    REGEN_GRID_STACK = 8, // instances per family; a fountain gives 2 at rest, 3 with a contact one; two give 4-6
+    REGEN_GRID_SEEN = 8   // sources one unit is in reach of at once; a ninth is logged and gets no contact instance
+};
+typedef struct {
+    component_t component;
+    struct { uint32_t end_ms, alias, level; } inst[2][REGEN_GRID_STACK]; /* end_ms: level.time; 0 is a free slot */
+    struct { uint32_t number, spawn_time, family; } seen[REGEN_GRID_SEEN]; /* number 0 is a free slot */
+} regenGrid_t;
 
 /* One point-cast Impale wave. Damage and the advancing sweep are simulation
  * owned; visual spikes, stun and lift have separate lifecycles. */

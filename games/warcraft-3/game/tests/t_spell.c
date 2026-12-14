@@ -2926,12 +2926,20 @@ TEST(wc3_spell, regeneration_auras_use_alias_object_data_and_maximum_resources) 
 	target->health.max_value = 1000.0f; target->health.value = 500.0f;
 	target->mana.max_value = 400.0f; target->mana.value = 100.0f;
 
+	/* The two non-hero sources' ACnr and ANre give 4 s instances at their first check, 0.6 s after they spawned at 0
+	 * (t_regen_grid.c); Aabr stays live and drops at the next two-second refresh after the target left. */
+	uint32_t const first_check = 600;
+	level.time = first_check;
+	S_UpdateRegenGrid(target);
 	T_FEQ(S_RegenerationHealthAura(target), 13.0f, 0.001f);
 	T_FEQ(S_RegenerationManaAura(target), 8.0f, 0.001f);
-	level.time = AURA_UPDATE_MS / 2;
+	level.time = first_check + AURA_UPDATE_MS / 2;
 	target->s.origin2.x = 501.0f;
 	T_FEQ(S_RegenerationHealthAura(target), 13.0f, 0.001f);
-	level.time = AURA_UPDATE_MS;
+	level.time = first_check + AURA_UPDATE_MS;
+	T_FEQ(S_RegenerationHealthAura(target), 10.0f, 0.001f);
+	T_FEQ(S_RegenerationManaAura(target), 8.0f, 0.001f);
+	level.time = first_check + 2 * AURA_UPDATE_MS;
 	T_FEQ(S_RegenerationHealthAura(target), 0.0f, 0.001f);
 	T_FEQ(S_RegenerationManaAura(target), 0.0f, 0.001f);
 
@@ -2953,10 +2961,13 @@ TEST(wc3_spell, regeneration_aura_filters_mechanical_targets_and_uses_strongest_
 	reset_entities();
 	setup_test_world();
 	level.time = 0;
-	edict_t *first = make_hero(MAKEFOURCC('h','p','e','a'), 250, 0, 0, 0);
-	edict_t *second = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0, 0);
+	/* Heroes: their auras are the live refresh this test is about. A non-hero's are on the check grid, where two
+	 * sources' instances add up (t_regen_grid.c). */
+	edict_t *first = make_hero(MAKEFOURCC('H','p','a','l'), 250, 0, 0, 0);
+	edict_t *second = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0, 0);
 	edict_t *target = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 100, 0);
 
+	T_ASSERT(G_UnitIsHero(first) && G_UnitIsHero(second));
 	G_InitUnitOrders(first);
 
 	first->svflags |= SVF_MONSTER; second->svflags |= SVF_MONSTER; target->svflags |= SVF_MONSTER;

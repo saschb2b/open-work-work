@@ -506,6 +506,12 @@ bool S_MilitiaEnsureHallAbility(edict_t *hall);
 float S_MilitiaPairSearchRadius(uint32_t ability);
 float S_RegenerationHealthAura(edict_t *unit);
 float S_RegenerationManaAura(edict_t *unit);
+edict_t *S_RegenAuraSource(uint32_t index, bool mana, uint32_t *alias, uint32_t *lvl);
+bool S_RegenAuraReaches(edict_t *source, edict_t *unit, abilityLevel_t const *row);
+/* s_regen_grid.c: a non-hero source's Aoar/Aarm auras apply as 4 s instances on 1.29.2's 0.5 s check grid (#1579) */
+bool S_RegenGridSource(edict_t const *source);
+float S_RegenGridAmount(edict_t const *unit, bool mana);
+void S_UpdateRegenGrid(edict_t *unit);
 void S_UpdateRegenerationAuraEffects(edict_t *unit);
 void S_UpdateHeroAuraEffects(edict_t *unit);
 void S_UpdateUnitPassiveEffects(edict_t *unit);

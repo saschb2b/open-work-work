@@ -637,7 +637,8 @@ static bool aura_unit_has_ranged_attack(edict_t const *unit) {
 }
 
 typedef struct {
-    float amount;
+    float amount; /* the strongest source in reach, for the recipient art */
+    float live;   /* the strongest source not on the check grid (s_regen_grid.c), for the regeneration value */
     uint32_t alias;
     uint32_t buff;
 } regenerationAuraInfo_t;
@@ -855,6 +856,22 @@ static regenFamily_t regen_family(uint32_t base_code) {
     return REGEN_FAMILY_MANA;
 }
 
+/* s_regen_grid.c walks this frame's provider snapshot for the Aoar (mana false) or Aarm family; NULL past its end,
+ * and alias 0 for a source without that family. */
+edict_t *S_RegenAuraSource(uint32_t index, bool mana, uint32_t *alias, uint32_t *lvl) {
+    regen_aura_cache_update();
+    if (index >= regen_source_count) return NULL;
+    auraAbilityRef_t const ref = regen_aura_ref(regen_sources + index, mana ? ID_REGEN_MANA : ID_REGEN_LIFE_ORC);
+    *alias = ref.alias, *lvl = ref.level;
+    return regen_sources[index].source;
+}
+
+/* Whether a living, active source's regeneration row reaches the unit: its Area and its targs. */
+bool S_RegenAuraReaches(edict_t *source, edict_t *unit, abilityLevel_t const *row) {
+    return S_AuraUnitActive(source) && S_SpellIsAliveTarget(source) &&
+        Vector2_distance(&source->s.origin2, &unit->s.origin2) <= row->area && aura_allows_target(source, unit, row->targs);
+}
+
 /* Resolve one regeneration aura directly from live providers for a cache refresh. */
 static regenerationAuraInfo_t regen_aura_info_uncached(edict_t *unit, uint32_t base_code, bool use_maximum) {
     regenerationAuraInfo_t result = {0};
@@ -866,16 +883,14 @@ static regenerationAuraInfo_t regen_aura_info_uncached(edict_t *unit, uint32_t b
         abilityLevel_t const *row;
         float amount;
 
-        if (!ability.alias || !S_AuraUnitActive(source) || !S_SpellIsAliveTarget(source)) continue;
+        if (!ability.alias) continue;
         row = G_AbilityLevel(ability.alias, ability.level);
-        float const distance = Vector2_distance(&source->s.origin2, &unit->s.origin2);
-        if (distance > row->area) continue;
-        if (!aura_allows_target(source, unit, row->targs)) {
-            continue;
-        }
+        if (!S_RegenAuraReaches(source, unit, row)) continue;
         amount = row->data[0].number;
         if (row->data[1].number != 0.0f && use_maximum)
             amount *= base_code == ID_REGEN_MANA ? unit->mana.max_value : unit->health.max_value;
+        /* A grid source's value comes from the instances it gave (#1579); its art still shows while in reach. */
+        if (base_code == ID_REGEN_LIFE_BLIGHT || !S_RegenGridSource(source)) result.live = MAX(result.live, amount);
         if (amount > result.amount) {
             cstring_t buff_id = row->buffID;
             if ((!buff_id || !*buff_id || !strcmp(buff_id, "-") || !strcmp(buff_id, "_")) &&
@@ -922,7 +937,9 @@ static float regen_aura_bonus(edict_t *unit, uint32_t base_code, bool use_maximu
         regen_value_next_update[unit->s.number] = level.time + AURA_UPDATE_MS;
         regen_value_ability_data[unit->s.number] = ability_data;
     }
-    return regen_value_cache[unit->s.number][family][value].amount;
+    /* The live sources' strongest, or the grid instances' sum when that is more (#1579: both families mix). */
+    return MAX(regen_value_cache[unit->s.number][family][value].live,
+               family == REGEN_FAMILY_LIFE_BLIGHT ? 0.0f : S_RegenGridAmount(unit, family == REGEN_FAMILY_MANA));
 }
 
 static bool is_regen_aura_overlay(edict_t const *effect, edict_t const *unit, uint32_t base_code) {
@@ -1071,8 +1088,9 @@ static void spiked_barricades_sync_effect(edict_t *unit) {
 /* Aura presentation is an ability-owned periodic update, reached through the
  * shared ability dispatcher rather than the physics implementation. */
 void S_UpdateUnitPassiveEffects(edict_t *unit) {
-    if (!unit || !unit->inuse || (unit->svflags & SVF_STATIC_SCENERY) ||
-        !unit->data.UnitBalance || !S_RegenerationAuraUpdateDue(unit)) return;
+    if (!unit || !unit->inuse || (unit->svflags & SVF_STATIC_SCENERY) || !unit->data.UnitBalance) return;
+    S_UpdateRegenGrid(unit); /* each frame: the sources' 0.5 s checks fall on any frame */
+    if (!S_RegenerationAuraUpdateDue(unit)) return;
     S_UpdateRegenerationAuraEffects(unit);
     S_UpdateHeroAuraEffects(unit);
     spiked_barricades_sync_effect(unit);
