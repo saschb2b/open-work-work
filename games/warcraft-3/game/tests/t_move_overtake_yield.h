@@ -132,7 +132,11 @@ static inline bool zcc_wave(edict_t **units, vec2_t start, vec2_t goal, bool cen
         }
         T_ASSERT(G_FindUnitUnstuckPosition(u, &start, &u->s.origin2));
         gi.LinkEntity(u);
+        /* zero-collision-crowd.j's timer gives the centred wave its orders at 2.0 s: they walk from the update after
+         * that moment (#1491), as a timer's order does in G_RunTimers. */
+        level.timer_at = centered ? 2000 : 0;
         T_ASSERT(unit_issueorder(u, "move", &goal));
+        level.timer_at = 0;
     }
     return true;
 }

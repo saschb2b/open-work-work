@@ -141,6 +141,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   to an enemy it can reach, instead of pacing.
 - [Moving to an unreachable point](move-unreachable-goal.md): where 1.29.2 stops a unit that cannot reach its point,
   and the rule Open Work Work follows.
+- [When a walk starts](move-start.md): the 0.03 s movement update a unit standing still starts walking on after a move
+  order, by how far it must turn.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
   gate, and how a chase onto a destructable reaches its outer face.
 - [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not

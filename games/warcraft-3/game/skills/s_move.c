@@ -764,6 +764,7 @@ static void unit_commit_step(edict_t *self, vec2_t const *cand) {
     self->s.origin2 = *cand;
     self->s.origin.x = cand->x;
     self->s.origin.y = cand->y;
+    self->movement->stepped = level.time;
     gi.LinkEntity(self);
     /* Reaching legal ground ends a footprint egress; the next think resumes
      * ordinary direct/flow routing. */
@@ -889,15 +890,20 @@ static void unit_moveindirection_policy(edict_t *self,
      * spawn converts authored UnitData degrees once at the boundary. */
     float const window = self->unitinfo.PropWindow;
     float const delta = fabsf(angle_wrap(self->movement->heading - self->facing));
-    if (delta >= window) {
+    if (delta >= window || self->movement->walk_from > level.time) {
         move_route_wait_diag(self, false, MOVE_DIAG_NONE);
         move_stand_without_translation(self);
         return;
     }
 
     /* Only an admitted, positive-speed translation gets a Walk pose. Speed
-     * modifiers are sampled here on every tick, not captured at route setup. */
+     * modifiers are sampled here on every tick, not captured at route setup.
+     * #1491: a walker that stood the tick before walks from its starting update. */
     float dist = unit_movedistance(self);
+    if (self->movement->walk_from > level.time - FRAMETIME)
+        dist *= (float)(level.time - self->movement->walk_from) / FRAMETIME;
+    if (self->movement->walk_from == level.time)
+        self->movement->stepped = level.time; /* it starts on the tick's last update: the next tick is all walk */
     if (dist <= 0.0f) {
         move_stand_without_translation(self);
         return;
@@ -1002,10 +1008,10 @@ uint32_t move_turn_count(uint32_t from) { return (level.time + MOVE_TURN_EPOCH) 
 uint32_t move_turn_updates(void) { return move_turn_count(0); }
 
 /* Turn the facing vector toward a target heading by at most what the unit's
- * turn rate ('umvr') allows in one simulation tick.  Pure 2-D vector math (cross =
+ * turn rate ('umvr') allows in `updates` movement updates.  Pure 2-D vector math (cross =
  * signed sin of the angle to turn, dot = cos); atan2 only writes the gameplay
  * facing; m_facing.c turns the drawn s.angle after it. */
-static void unit_turn_toward(edict_t *self, float target, uint32_t from) {
+static void unit_turn_by(edict_t *self, float target, uint32_t updates) {
     vec2_t const facing = { cosf(self->facing), sinf(self->facing) };
     vec2_t const goal   = { cosf(target), sinf(target) };
     float const cross = facing.x * goal.y - facing.y * goal.x;
@@ -1019,7 +1025,7 @@ static void unit_turn_toward(edict_t *self, float target, uint32_t from) {
      * (unit_turn_lag); it turned 100/30 of a turnRate every tick, which ended every turn on a tick boundary.
      * TODO: a row without turnRate (structures, wards) keeps the half radian a tick it had; whether such a unit turns
      * at all in retail was not read. */
-    turn = turn > 0.0f ? turn * move_turn_count(from) : 0.5f;
+    turn = turn > 0.0f ? turn * updates : 0.5f;
 
     /* Past half a circle a tick every heading is in reach; cos() would stop saying so. */
     if (turn >= (float)M_PI || dot >= cosf(turn)) {
@@ -1030,6 +1036,32 @@ static void unit_turn_toward(edict_t *self, float target, uint32_t from) {
         vec2_t const nf = { facing.x * ct - facing.y * st,
                              facing.x * st + facing.y * ct };
         self->facing = atan2f(nf.y, nf.x);
+    }
+}
+
+/* This tick's updates after `from` (ms; 0 for all of them). */
+static void unit_turn_toward(edict_t *self, float target, uint32_t from) { unit_turn_by(self, target, move_turn_count(from)); }
+
+/* #1491: 1.29.2 starts a leg on a movement update. A unit standing still when ordered turns on each update after the
+ * order and starts translating on the first update that finds it already within its prop window, then walks on
+ * smoothly: facing its goal it starts on the first update after the order, turned 90 degrees on the second and turned
+ * 180 on the fifth (lonestart.j, move-start.md). A walker that stepped the tick before walks the whole tick, and one
+ * that a crowd stopped after its leg's first step walks whole ticks as before: that restart was not measured. walk_from
+ * says when the unit_moveindirection gate lets this tick's step begin. A row without turnRate turns as before. */
+static void move_turn_walker(edict_t *self, float target) {
+    movement_t *move = self->movement;
+    uint32_t i = (MAX(move->walk_from, level.time - FRAMETIME) + MOVE_TURN_EPOCH) / MOVE_TURN_STEP;
+    uint32_t const last = (level.time + MOVE_TURN_EPOCH) / MOVE_TURN_STEP;
+
+    if (move->stepped + FRAMETIME >= level.time || move->stepped >= move->leg_started || self->unitinfo.TurnSpeed <= 0.0f) {
+        move->walk_from = 0;
+        unit_turn_toward(self, target, 0);
+        return;
+    }
+    for (move->walk_from = level.time + 1; i < last; i++) {
+        if (move->walk_from > level.time && fabsf(angle_wrap(target - self->facing)) < self->unitinfo.PropWindow)
+            move->walk_from = (i + 1) * MOVE_TURN_STEP - MOVE_TURN_EPOCH;
+        unit_turn_by(self, target, 1);
     }
 }
 
@@ -1080,7 +1112,7 @@ static bool move_steer_egress(edict_t *self) {
     self->movement->flow_generation = 0;
     self->movement->flow_goal_reached = false;
     self->movement->flow_unreachable = false;
-    unit_turn_toward(self, self->movement->heading, 0);
+    move_turn_walker(self, self->movement->heading);
     return true;
 }
 
@@ -1380,7 +1412,7 @@ static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy
     float const desired = unit_desired_heading(self, goal_angle,
                                                 unit_movedistance(self), policy);
     self->movement->heading = desired;
-    unit_turn_toward(self, desired, 0);
+    move_turn_walker(self, desired);
 }
 
 static bool move_displacement_steer(edict_t *self, moveAvoidPolicy_t policy) {
@@ -2577,6 +2609,7 @@ void move_reset_progress(edict_t *self) {
     self->movement->group_move_id = 0;
     self->movement->leg_started = level.time;
     self->movement->path_request = ++level.paths.seq; /* #1228: each leg asks for its path */
+    self->movement->walk_from = level.timer_at; /* #1491: a timer's order inside a tick turns on the updates after it */
     self->movement->group_goal = (vec2_t){ 0, 0 };
     self->movement->group_speed_checked_at = 0;
     self->movement->group_last_effective_speed = 0;

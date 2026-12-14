@@ -2491,6 +2491,9 @@ typedef struct {
     uint32_t yield_until;        /* level.time (ms) a walker stands until while another steps round it (#718) */
     uint32_t leg_started;        /* level.time (ms) the leg began; a group waits for a straggler 3.5 s in (#718) */
     uint32_t path_request;       /* level.paths.seq of this walker's unserved path request, 0 once served (#1228) */
+    uint32_t stepped;            /* level.time (ms) of the walker's last committed step (#1491) */
+    uint32_t walk_from;          /* ms; a walker that stood the tick before: when its leg was ordered, then the movement
+                                  * update it starts translating on, level.time + 1 while it still turns (#1491) */
 } movement_t;
 
 /* Orders survive stationary pauses and combat detours; consumed by Move, Patrol, guard and interaction abilities. */
@@ -3373,7 +3376,8 @@ struct level_locals {
      * at once after loading. */
     struct { uint32_t seq, served, left; } paths;
     /* The game time (ms) of the timer expiry G_RunTimers is running, 0 outside one: an Attack order its callback gives
-     * waits its ReactionDelay draw from that moment, not from the tick's end (s_attack.c, #1511). Not saved. */
+     * waits its ReactionDelay draw from that moment, not from the tick's end (s_attack.c, #1511), and a walker it orders
+     * starts on the movement update after it (s_move.c, #1491). Not saved. */
     uint32_t timer_at;
     uint32_t framenum;
     uint32_t time;
