@@ -1334,6 +1334,9 @@ static bool spell_cast_holds(edict_t const *caster) {
     return caster->currentmove == &spell_turn_move || caster->currentmove == &spell_cast_move;
 }
 
+/* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing. */
+bool S_SpellIsCasting(edict_t const *unit) { return spell_cast_holds(unit); }
+
 /* Whether the caster faces `at`, its cast's target, closely enough to start its cast point. A cast at nothing (NULL)
  * or at itself, an item's or an instant spell's, a structure's and a unit's without turnRate face anything
  * (attack_faces_target). */
