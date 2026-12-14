@@ -189,7 +189,7 @@ tools/oww.py data cat 'Units\UpgradeEffectMetaData.slk'
 | `rhpr` | Hit Point Regeneration | `Rotr` | dispatcher |
 | `rhpx` | Hit Points | 12 | dispatcher |
 | `rlum` | Lumber Harvest Bonus | `Rhlh` (10, +10) | live, added to the harvest ability's lumber per trip, [above](#rlum-lumber-per-trip) |
-| `rlev` | Spell Level | `Rusm` (`Arai`) | dispatcher; the other ability researches are gated by `stock_ability_requirements` |
+| `rlev` | Spell Level | `Rusm` (`Arai`) | dispatcher; the other ability researches are gated by the ability profile's `Requires` ([ability research gates](research-and-upgrades.md#ability-research-gates)) |
 | `rmnr` | Mana Regen | 11 (the caster trainings, `Rews`) | dispatcher |
 | `rmnx` | Mana Points | 11 | dispatcher for units, live for heroes |
 | `rmvx` | Movement Speed | `Rugf`, `Renb` | dispatcher |
