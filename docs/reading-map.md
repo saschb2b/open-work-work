@@ -284,6 +284,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | What `GetUnitGoldCost`/`GetUnitWoodCost` answer for a computer's free first Hero and its revivals, the evidence and a measured game | [docs/games/warcraft-3/player-ai-hero-cost.md](games/warcraft-3/player-ai-hero-cost.md) |
 | The `common.ai` natives campaign scripts reach beyond the melee set, how to list unregistered ones | [docs/games/warcraft-3/player-ai-campaign-natives.md](games/warcraft-3/player-ai-campaign-natives.md) |
 | Where 1.29.2 sends a computer's unit a script made: the walk to its town, `AImove`, order 851974, not done yet | [docs/games/warcraft-3/player-ai-unit-homing.md](games/warcraft-3/player-ai-unit-homing.md) |
+| Where a computer builds: rings round the point between hall and mine, the clearances, the measured runs | [docs/games/warcraft-3/ai-build-site.md](games/warcraft-3/ai-build-site.md) |
 | WC3 client UI lifecycle, glue Birth/Stand/Death transitions, single-player campaign/mission/custom-game flow | [docs/games/warcraft-3/architecture/ui-flow.md](games/warcraft-3/architecture/ui-flow.md) |
 | WC3 main-menu transparent layers, MenuZFog, #620/#621 regression history and visual checks | [docs/games/warcraft-3/main-menu-rendering.md](games/warcraft-3/main-menu-rendering.md) |
 | WC3 campaign loading lifecycle, texture references, unused FDF art, cliff transitions | [docs/games/warcraft-3/loading-and-assets.md](games/warcraft-3/loading-and-assets.md) |

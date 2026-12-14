@@ -40,6 +40,7 @@ run out and once stopped:
 | The cast point ends | `SPELL_EFFECT` | the unit or point |
 | The backswing ends, or the channel runs out (Blizzard 6 s after its effect, no backswing) | `SPELL_FINISH`, then `SPELL_ENDCAST` | none: `GetSpellTargetUnit` is null, the point is (0, 0) |
 | A stop, a new order or a stun after the cast began, in the cast point, the backswing or the channel | `SPELL_ENDCAST` alone, at once | still the unit or point |
+| `RemoveUnit` on a channelling caster | `SPELL_ENDCAST` alone, inside the call | still the unit or point |
 | An instant spell (Divine Shield) | all five inside its order | none |
 | A Channel (`ANcl`) with no target, ordered by its Base Order ID | all five on its phases, as above | its caster, on every event, the end's too |
 
@@ -285,6 +286,18 @@ point lost the cast (no effect, no mana, no cooldown), and a blow in the backswi
 0.80 s). `order_attack_internal` now takes no automatic attack (retaliation, acquisition, a call for help) while
 `S_SpellIsCasting` holds, from the turn to the end of the backswing, as it already took none during a channel. An
 Attack the player or a script orders still cuts the cast. The caster answers the next blow once its cast is over.
+
+### A channelling caster removed
+
+`RemoveUnit` cuts a channel inside the call (`tools/parity/probes/remove-channel-endcast.j`, issue #1388). The
+probe removed an Archmage channelling Blizzard, a Dark Ranger channelling Life Drain and a Keeper channelling
+Tranquility, each 2 s after its order. Each fired `SPELL_ENDCAST` alone between the probe's line before the call
+and its line after it. The trigger still read the removed hero as `GetTriggerUnit`, the channel's order as its
+current order and the channel's target (Blizzard's point, Life Drain's Footman). No `SPELL_FINISH` came.
+
+The engine freed the channel with the unit and fired nothing. Now the `RemoveUnit` native (`api/api_unit.h`) calls
+`S_SpellCancelChannel` and `G_RunEventsNow` before `G_DeferFreeEdict`, because once the removal is queued
+(`G_IsDeferredFree`) the unit's handle reads as null in JASS. Test: `wc3_remove_channel_endcast.*`.
 
 ### An arrow ordered at a unit
 

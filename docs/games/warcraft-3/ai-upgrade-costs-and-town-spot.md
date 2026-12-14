@@ -25,7 +25,7 @@ a second AI-only research state.
 `ShiftTownSpot` stores a persistent per-AI construction-search override. It does not move a Town
 Hall, worker, captain, camera, pathing state, or any other world entity. While the override is
 valid, `G_BotBuildNearTown` searches legal building sites around that coordinate instead of the
-selected town hall's origin. A later `ShiftTownSpot` replaces the stored coordinate; stopping or
+point between the town's hall and its mine ([where a computer builds](ai-build-site.md)). A later `ShiftTownSpot` replaces the stored coordinate; stopping or
 restarting the AI clears it with the rest of `bot_t`.
 
 ## Data Flow
