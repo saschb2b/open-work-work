@@ -23,19 +23,28 @@ placement check ([building construction](building-construction.md)).
    (`WC3_PathTexelUsed`, `games/warcraft-3/common/build_grid.h`, shared with the build order's check). A Gold Mine's
    `16x16Goldmine.tga` is an 8x8 red and blue centre inside a four-texel blue ring; until #1787 only texels with the
    file's red were checked (`color32_t.b`), so a created mine's ring could lie on unbuildable ground.
-3. **Search.** When the snapped centre does not fit, rings of 64-unit steps round it are walked in the order of the
-   unit free-spot search ([pathing footprint](pathing-footprint.md)): each ring from its south-west corner east along
-   the south row, north up the east column, west along the north row and south down the west column, testing each spot
-   after its step. The first spot that fits is taken: (0, -64), (64, -64), (64, 0), (64, 64), (0, 64), (-64, 64),
-   (-64, 0), (-64, -64), then the second ring from (-64, -128).
-4. **Search limit.** A structure searches at most 16 rings of 64. On each axis, truncate the candidate centre
-   toward zero to a multiple of 64. It must be within 1024 of the snapped request. A structure with no fitting
-   spot inside this limit keeps its snapped centre. Walking units still search 31 rings of 32.
+3. **Search.** When the snapped centre does not fit, the unit free-spot search's 31 rings of 32-unit cells round it
+   are walked ([pathing footprint](pathing-footprint.md)): each ring from its south-west corner east along the south
+   row, north up the east column, west along the north row and south down the west column, testing each cell after
+   its step. A cell is snapped to the build grid as the request was (step 1), and the first one whose snapped
+   footprint fits is taken ([#2125](https://github.com/saschb2b/open-work-work/issues/2125)). Because the snap
+   truncates toward zero, the order of the 64-unit spots this yields turns with the quadrant: north of y 0 a Farm boxed
+   in on every side goes first to (-64, -128) on the second ring, south of it and east of x 0 to (64, 128), south of it
+   and west of x 0 to (128, -64), and on y 0 east of x 0 to (-128, 64). At (0, 0) the order is (0, -64), (64, -64),
+   (64, 0), (64, 64), (0, 64), (-64, 64), (-64, 0), (-64, -64).
+4. **Cliff level.** A cell on another cliff level than the snapped request, read at its nearest terrain corner, does
+   not fit, as in the unit search ([#968](unit-placement-cells.md)). On (4)LostTemple's unbuildable high ground round
+   (1472, -1664) no Barracks site on that level lies in reach, so 1.29.2 kept a Barracks, a Lumber Mill, an Altar and a
+   Town Hall where they were asked, even a second Barracks on a first; only a Farm and a Scout Tower found a site there.
+5. **Search limit.** The last ring's cells lie 992 from the request; snapped toward zero they reach a site 1056 away
+   from a request at 32 but not one 1056 away from a request at 2080 ([#1077](#the-last-ring-in-1292)). A structure
+   with no fitting spot keeps its snapped centre.
 
 `G_PlaceCreatedStructure` (`games/warcraft-3/game/units/g_create_structure.c`) does this in `unit_create` before the
 structure spawns, so its own footprint is not baked under the search. The ring walk is `G_WalkFreeSpotRings`
 (`games/warcraft-3/game/core/g_spawn.c`), shared with the unit search. The test is
-`games/warcraft-3/game/tests/t_create_structure_snap.c`, with the boundary cases in `t_create_structure_spot_limit.c`.
+`games/warcraft-3/game/tests/t_create_structure_snap.c`, with the boundary cases in `t_create_structure_spot_limit.c`
+and the quadrant order and cliff level in `t_create_structure_ring_order.c`.
 
 ## Measured
 
@@ -75,9 +84,9 @@ applies to both axes.
 | hhou | 0 | 4 | unused | all eight |
 
 All reached the site on rings 14 and 15. None reached it on 17 or 18. The negative Blight point paints
-corner -1024 because of [the cast in SetBlightPoint](blight.md). These observations fit the per-axis limit
-above. At site 1056 the grid coordinate is 1024. It lies 992 from a request at 32, but 1056 from one at
-2080. That explains why the Ziggurat in `create-dispel-grid.j` stays at (2080, 2080) even though a Ziggurat
+corner -1024 because of [the cast in SetBlightPoint](blight.md). These observations fit the 31 rings of 32-unit
+cells: the last ring's cell 992 east of a request at 32 lies at 1024 and snaps to the site at 1056, while the nearest
+last-ring cell of a request at 2080 lies at 1088 and snaps to 1120. That explains why the Ziggurat in `create-dispel-grid.j` stays at (2080, 2080) even though a Ziggurat
 near zero can reach the same patch ([#1077](https://github.com/saschb2b/open-work-work/issues/1077)).
 
 ### Build orders
@@ -99,13 +108,34 @@ floored instead, so every order at a negative coordinate stood one step lower; t
 
 ### Gold Mines by the edge of buildable ground
 
+### The ring order and the cliff level (#2125)
+
+`tools/parity/probes/create-structure-walk.j` runs on (4)LostTemple (`python3 tools/oww.py parity
+tools/parity/probes/create-structure-walk.j --record`). Until #2125 the search walked rings of 64-unit grid steps
+with no cliff test: it found the mirror spot of 1.29.2's south of y 0, and moved a Barracks asked for on the high ground
+round (1472, -1664) about 700 down the cliff. Scratch probes for the same change, all matching after it:
+
+| Probe | What | Rows |
+| --- | --- | --- |
+| struct-reach | Farm and Barracks in unbuildable squares of half-size 128 to 1024 round (2496, -1920) | 16 |
+| struct-fine | a Farm boxed in on a 256 grid over the whole map: the first spot of ring 2 per site | 305 |
+| struct-sides | a patch east, west, north, south or over a Farm at sites in each quadrant | 60 |
+| struct-pairs | two ring-1 sites carved into an unbuildable square, at six sites | 156 |
+| barracks-grid | Barracks and Farm on a 64 grid round (1472, -1792) | 98 |
+| site-zone | two Barracks on the same point on a 128 grid round the high ground | 255 |
+
+On flat open ground a single unbuildable cell anywhere under a Barracks' 12x12 texture moved it (struct-texels), so
+the fit reads the whole texture as step 2 says; the high ground keeps big structures only because no site on its level
+is in reach.
+
 `tools/parity/probes/create-mine-edge.j` creates a Gold Mine at each (4)LostTemple start plus eight offsets of up to
-1500. With the ring checked, 31 of the 32 placements match 1.29.2. With only the centre checked, 14 matched.
+1500. With the ring checked, 31 of the 32 placements matched 1.29.2, and with only the centre checked, 14. Since the
+cell walk and the cliff-level test (#2125) all 32 match: the mine asked for 1100 north-east of start 0 had gone 12 rings
+toward the start, down off its level, where 1.29.2 kept it one ring from the request
+([#2150](https://github.com/saschb2b/open-work-work/issues/2150)).
 
 ## Not matched yet
 
-- **Lost Temple start 0, (1100, 1100):** 1.29.2 puts the mine one ring from the request. Open Work Work puts it 12 rings
-  toward the start (#2150).
 - **Not measured:** Naga structures in
   shallow water (the player's build check exempts them; this one does not), and a structure on a build-on target (a
   Haunted Gold Mine without a mine stands where it snapped in both games).
