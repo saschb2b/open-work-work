@@ -12,6 +12,7 @@ page there and a row here.
 | [Cancel refund rates](building-construction/cancel-refund-rates.md) | `G_CancelRefund`, the Misc refund keys, `ConstructionDamageRefundPenalty` measured in 1.29.2 |
 | [Status-panel progress transport](building-construction/status-panel-progress.md) | `FT_BUILDQUEUE`, the build-timer bar, info-panel invalidation, command-card dirty flags |
 | [Melee visibility versus campaign restrictions](building-construction/melee-visibility.md) | Hidden versus disabled buttons, transitive requirement counting, `DIS` button art |
+| [Paying for a building](building-construction/build-cost-at-order.md) | The cost taken at the order, `unitOrders_t.build_paid`, refunds before the site starts, measured in 1.29.2 |
 | [Placement](building-construction/placement.md) | Grid snapping, `G_EvaluateBuildPlacement` checks, Construction Site Indicators, arrival-time revalidation |
 | [Unbuildable footprint texels](building-construction/unbuildable-footprint-texels.md) | The blue pathing channel and the 64-unit ring around halls, measured in 1.29.2 |
 | [JASS construction orders](building-construction/jass-construction-orders.md) | `IssueBuildOrderById`, building rawcodes as point orders, construct-finish events |
