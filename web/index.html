@@ -21,6 +21,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/site.css">
   <link rel="stylesheet" href="assets/home.css">
+  <link rel="stylesheet" href="assets/lightbox.css">
   <link rel="stylesheet" href="assets/parity.css">
   <script type="application/ld+json">
   {
@@ -60,11 +61,11 @@
         <div>
           <a href="#features">Features</a>
           <a href="#performance">Performance</a>
-          <a href="#editor">Map Editor</a>
           <a href="#compare">Compare</a>
           <a href="#gallery">Gallery</a>
         </div>
       </details>
+      <a href="editor/">Map Editor</a>
       <a href="parity/">Parity</a>
       <a href="download/">Download</a>
       <a href="docs/">Docs</a>
@@ -99,8 +100,8 @@
         <div class="hero-kicker">Open-source Warcraft III engine</div>
         <h1>Open Work Work</h1>
         <p class="hero-lead">
-          Play Warcraft III offline, host LAN parties across Windows, Linux, Steam Deck and macOS,
-          or build your next custom map with an AI assistant.
+          Play Warcraft III offline, share a campaign with a friend over LAN,
+          or build your next map in the included editor.
         </p>
 
         <div class="hero-actions">
@@ -139,7 +140,7 @@
       </button>
       <button type="button" class="stage-tab" role="tab" id="tab-maps" aria-controls="maps" aria-selected="false">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m3 8 9-4 8 4 9-4v20l-9 4-8-4-9 4zM12 4v20m8-16v20"/></svg>
-        <span>AI map editor<small>Build together in real time</small></span>
+        <span>Map Editor<small>Optional AI assistance</small></span>
       </button>
     </div>
     <div class="stage-viewport">
@@ -178,11 +179,11 @@
       <article class="stage-panel" id="maps" role="tabpanel" aria-labelledby="tab-maps" hidden>
         <div>
           <div class="section-kicker">Map editor preview</div>
-          <h2 class="section-title">Design a world together</h2>
-          <p>Pin a crossing on the map and ask your connected AI assistant to place a shop there. Review the changes in the Agent panel, then keep them or undo the batch.</p>
-          <a href="#editor">Explore the editor →</a>
+          <h2 class="section-title">Guard a forest path</h2>
+          <p>Place units by hand or pin a spot and ask your own AI assistant to guard the path. Turn on Ask first to review the group in the Agent panel and accept or reject it in one step.</p>
+          <a href="editor/#agent">See how AI editing works →</a>
         </div>
-        <a href="images/editor-agent.jpg" data-lightbox><img src="images/editor-agent.jpg" loading="lazy" alt="A shop placement in the editor’s Agent panel"></a>
+        <a href="images/editor-agent.jpg" data-lightbox><img src="images/editor-agent.jpg" width="1920" height="1080" loading="lazy" alt="Five units highlighted for review in the Agent panel on Echo Isles"></a>
       </article>
     </div>
   </section>
@@ -248,41 +249,16 @@
 
   <hr class="section-divider">
 
-  <!-- AI COLLABORATIVE MAP EDITOR -->
-  <section class="section" id="editor">
-    <div class="wrap">
-      <div class="section-head">
-        <div class="section-kicker">Map editor preview</div>
-        <h2 class="section-title">Build maps with an AI assistant</h2>
-        <p class="section-lead">Connect your own assistant to the open editor through the local bridge.
-          Shape terrain by hand while your assistant places units, sets up triggers or checks scripts.</p>
-      </div>
-
-      <div class="editor-layout">
-        <article class="glass-card editor-shot-card">
-          <div class="shot-wrap">
-            <img src="images/editor-agent.jpg" alt="Open Work Work map editor showing the Agent panel with a live AI request card, +3 doodads, +1 unit, +1 region, terrain, and Show button" width="1280" height="720" loading="lazy">
-          </div>
-          <div class="editor-shot-meta">
-            <h3>See what changed</h3>
-            <p>Each request gets a card in the Agent panel. Select <strong>Show</strong> to jump to the edit.
-              Keep it, or use <strong>Revert</strong> while it’s the latest change.</p>
-          </div>
-        </article>
-        <div class="glass-card editor-card">
-          <h3>Try it on your map</h3>
-          <ol class="editor-steps">
-            <li>Open your map and let your assistant drive it with <code>tools/oww.py editor</code>, as the <a href="docs/editor/ai-bridge/">AI bridge guide</a> shows.</li>
-            <li>Pin a selection in the Agent tab. Ask your assistant to make a change.</li>
-          </ol>
-          <blockquote>“Put a Goblin Merchant by this crossing. Leave enough room for both armies to reach the bridge.”</blockquote>
-          <p>Review the request, then press <strong>Test Map</strong> to try it in the game.</p>
-          <div class="editor-actions">
-            <a class="btn btn-pill" href="docs/editor/agent-panel/">Agent panel guide</a>
-            <a class="btn btn-pill" href="docs/editor/platform/">Editor tools</a>
-          </div>
-        </div>
-      </div>
+  <section class="section wrap editor-layout" id="editor">
+    <a class="glass-card" href="images/editor-workspace.jpg" data-lightbox>
+      <img src="images/editor-workspace.jpg" alt="Lost Temple in the editor with the Outliner, minimap and terrain brushes" width="1920" height="1080" loading="lazy">
+    </a>
+    <div>
+      <div class="section-kicker">Map Editor · Desktop preview</div>
+      <h2 class="section-title">Build your own battleground</h2>
+      <p class="section-lead">Paint a forest, mirror a starting base and check that both players can reach the gold.
+        Launch a test match on a copy while your map stays open.</p>
+      <a class="btn btn-pill" href="editor/">Explore the Map Editor →</a>
     </div>
   </section>
 
@@ -344,56 +320,66 @@
   <section class="section" id="gallery">
     <div class="wrap">
       <div class="section-head">
-        <h2 class="section-title">In-game screenshots</h2>
-        <p class="section-lead">Every screenshot below is captured directly from Open Work Work using classic 1.29.2 game data. Click any frame to inspect full size.</p>
+        <div class="section-kicker">Screenshot gallery</div>
+        <h2 class="section-title">New ways to play Warcraft&nbsp;III</h2>
+        <p class="section-lead">See how Open Work Work changes game night, from sharing an army to watching the replay. Select a screenshot for a closer look.</p>
       </div>
 
       <div class="gallery-grid">
+        <a class="glass-card gallery-item" href="images/coop-campaign.jpg" data-lightbox>
+          <div class="gallery-thumb"><img src="images/coop-campaign.jpg" alt="A LAN guest commanding a Footman in The Defense of Strahnbrad" width="1280" height="720" loading="lazy"></div>
+          <div class="gallery-cap">
+            <strong>Campaign co-op</strong>
+            <span>Choose Local Area Network on the mission list. Share an army and resources while each player controls their own camera.</span>
+          </div>
+        </a>
+        <a class="glass-card gallery-item" href="images/observer-board.jpg" data-lightbox>
+          <div class="gallery-thumb"><img src="images/observer-board.jpg" alt="An observer comparing gold, lumber and supply for both players on Lost Temple" width="1280" height="720" loading="lazy"></div>
+          <div class="gallery-cap">
+            <strong>Watch a match in progress</strong>
+            <span>Join as an observer and open Tournament Stats. Hosts can delay the action and chat by one, two or five minutes.</span>
+          </div>
+        </a>
+        <a class="glass-card gallery-item" href="images/map-search.jpg" data-lightbox>
+          <div class="gallery-thumb"><img src="images/map-search.jpg" alt="The search “tmple” finds three copies of Lost Temple in different folders" width="1280" height="720" loading="lazy"></div>
+          <div class="gallery-cap">
+            <strong>Search every map folder</strong>
+            <span>Try a name, an author or even a typo. “tmple” finds Lost Temple.</span>
+          </div>
+        </a>
+        <a class="glass-card gallery-item" href="images/custom-campaign.jpg" data-lightbox>
+          <div class="gallery-thumb"><img src="images/custom-campaign.jpg" alt="Duo Campaign’s first chapter against a jungle sunset" width="1920" height="1080" loading="lazy"></div>
+          <div class="gallery-cap">
+            <strong>Custom campaigns</strong>
+            <span>Launch a .w3n campaign from Single Player and carry your heroes between chapters.</span>
+          </div>
+        </a>
         <a class="glass-card gallery-item" href="images/replay-viewer.jpg" data-lightbox>
-          <div class="gallery-thumb"><img src="images/replay-viewer.jpg" alt="Replay viewer with playback controls" width="640" height="360" loading="lazy"></div>
+          <div class="gallery-thumb"><img src="images/replay-viewer.jpg" alt="A Lost Temple replay with player and vision controls above a forest gold mine" width="1280" height="720" loading="lazy"></div>
           <div class="gallery-cap">
-            <strong>Replay viewer</strong>
-            <span>Seek through a match from any player’s perspective</span>
+            <strong>Replays for every LAN player</strong>
+            <span>Keep a copy as a guest. Switch to a computer opponent’s view in the full replay.</span>
           </div>
         </a>
-
-        <a class="glass-card gallery-item" href="images/editor-workspace.jpg" data-lightbox data-caption="Obsidian Dark map editor workspace with Scene Outliner, live Minimap, Terrain Palette, and Test Map">
-          <div class="gallery-thumb"><img src="images/editor-workspace.jpg" alt="Obsidian Dark map editor workspace" width="640" height="360" loading="lazy"></div>
+        <a class="glass-card gallery-item" href="images/quick-cast.jpg" data-lightbox>
+          <div class="gallery-thumb"><img src="images/quick-cast.jpg" alt="The Blood Mage’s Flame Strike targeting circle over five Peasants" width="1280" height="720" loading="lazy"></div>
           <div class="gallery-cap">
-            <strong>Obsidian Dark Map Editor</strong>
-            <span>Multi-tab maps, Scene Outliner, Inspector, and Ctrl+K palette</span>
+            <strong>Quick Cast</strong>
+            <span>Hold a spell key to aim an area effect. Release it to cast at the cursor.</span>
           </div>
         </a>
-
-        <a class="glass-card gallery-item" href="images/bench-2000-units.jpg" data-lightbox data-caption="2,000 units rendered smoothly at 157 FPS on integrated laptop graphics">
-          <div class="gallery-thumb"><img src="images/bench-2000-units.jpg" alt="2,000-unit stress test at 157 FPS" width="640" height="360" loading="lazy"></div>
+        <a class="glass-card gallery-item" href="images/hotkeys.jpg" data-lightbox>
+          <div class="gallery-thumb"><img src="images/hotkeys.jpg" alt="The Hotkeys screen showing the Blood Mage’s command card" width="1280" height="720" loading="lazy"></div>
           <div class="gallery-cap">
-            <strong>2,000-Unit Stress Test</strong>
-            <span>157 FPS on integrated graphics with instanced rendering</span>
+            <strong>Custom hotkeys</strong>
+            <span>Pick Classic or Grid, or rebind individual commands and catch conflicts as you go.</span>
           </div>
         </a>
-
-        <a class="glass-card gallery-item" href="images/water-enhanced.jpg" data-lightbox data-caption="Optional enhanced water reflecting the sky with shoreline foam and per-pixel lighting">
-          <div class="gallery-thumb"><img src="images/water-enhanced.jpg" alt="Enhanced reflective water and lighting" width="640" height="360" loading="lazy"></div>
+        <a class="glass-card gallery-item" href="images/mine-workers.jpg" data-lightbox>
+          <div class="gallery-thumb"><img src="images/mine-workers.jpg" alt="A count of five workers above a Human gold mine on Echo Isles" width="1920" height="1080" loading="lazy"></div>
           <div class="gallery-cap">
-            <strong>Enhanced Water &amp; Lighting</strong>
-            <span>Optional reflective water, shoreline foam, FSR 1, and FXAA</span>
-          </div>
-        </a>
-
-        <a class="glass-card gallery-item" href="images/lobby-16p.jpg" data-lightbox data-caption="16-player Footman Frenzy custom game lobby with full 24-player support">
-          <div class="gallery-thumb"><img src="images/lobby-16p.jpg" alt="16-player Footman Frenzy custom game lobby" width="640" height="360" loading="lazy"></div>
-          <div class="gallery-cap">
-            <strong>24-Player Custom Lobbies</strong>
-            <span>Host Footmen Frenzy, Line Tower Wars, and DotA across OSes</span>
-          </div>
-        </a>
-
-        <a class="glass-card gallery-item" href="images/editor-atmosphere.jpg" data-lightbox data-caption="Custom map atmosphere and environmental fog rendered in Open Work Work">
-          <div class="gallery-thumb"><img src="images/editor-atmosphere.jpg" alt="Atmospheric custom map scene with fog and trees" width="640" height="360" loading="lazy"></div>
-          <div class="gallery-cap">
-            <strong>Atmospheric Terrain &amp; Fog</strong>
-            <span>Distance mist, dynamic time of day, and faithful Warcraft III visuals</span>
+            <strong>Worker counts at a glance</strong>
+            <span>Turn on Mine Workers to spot an understaffed gold mine without selecting it.</span>
           </div>
         </a>
       </div>
@@ -440,7 +426,7 @@
         <a href="download/">Download</a>
         <a href="parity/">Parity</a>
         <a href="docs/">Documentation</a>
-        <a href="docs/editor/">Map Editor</a>
+        <a href="editor/">Map Editor</a>
         <a href="https://github.com/saschb2b/open-work-work/releases" target="_blank" rel="noopener">Releases</a>
         <a href="https://github.com/saschb2b/open-work-work/issues/new/choose" target="_blank" rel="noopener">Report a Bug</a>
         <a href="https://github.com/saschb2b/open-work-work" target="_blank" rel="noopener">GitHub Source</a>
@@ -461,7 +447,8 @@
 <dialog class="lightbox" id="lightbox" aria-label="Screenshot preview">
   <div class="glass-card lightbox-frame">
     <div class="lightbox-top">
-      <button class="lightbox-close" type="button">Close (Esc)</button>
+      <a class="lightbox-original" target="_blank" rel="noopener">Open original ↗</a>
+      <button class="lightbox-close" type="button" autofocus>Close (Esc)</button>
     </div>
     <figure>
       <img src="images/launcher-tft.jpg" alt="">

@@ -118,7 +118,12 @@ Version 254 (browser 114) adds `goldMine_t.entered` (#1900, [mining gold](harves
 the level time a worker went into the mine, which it leaves the mining duration later; it replaces the worker's
 `ent->wait` countdown. A plain value in the raw component record; `wc3_mine_stay.a_save_keeps_the_entry_time`.
 
-Version 255 (browser 115) renames the status of Sleep's grace from `BUst` to `BUsp`, the second token of Sleep's
+Version 255 (browser 115) appends `volcano_rock_launch` and `volcano_rock_land_wait` to the callback roster (#1833,
+[Volcano](volcano.md)). Each rock is a thinker: its `goalentity` and `resources` name the wave thinker (by `serial`)
+until it leaves, `freetime` is its launch and then its landing, and `damage` is the spell level. The wave thinker no
+longer keeps DataD/DataE/DataF in `velocity`, `damage` and `health`. `wc3_volcano_rocks.a_save_keeps_the_rocks`.
+
+Version 256 (browser 116) renames the status of Sleep's grace from `BUst` to `BUsp`, the second token of Sleep's
 BuffID, as 1.29.2 names it (#2156, `sleep-spell.j`). Only `BUsp` makes the target invulnerable now, so a saved `BUst`
 would load as a status with no state. Kept by the raw status record;
 `wc3_sleep_spell.the_grace_survives_a_save` saves inside the grace.

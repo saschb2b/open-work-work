@@ -1,6 +1,7 @@
 # Website and downloads
 
 The [homepage](https://saschb2b.github.io/open-work-work/),
+[Map Editor](https://saschb2b.github.io/open-work-work/editor/),
 [parity report](https://saschb2b.github.io/open-work-work/parity/) and
 [downloads](https://saschb2b.github.io/open-work-work/download/) are static files from `web/`.
 The Pages workflow publishes from `main` or a manual run. Merging into `dev` alone does not deploy.
@@ -16,10 +17,12 @@ SITE_DOCS=site/docs python3 tests/test_site.py
 python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-Open the server root, `/parity/` and `/download/`. For the project-prefixed 404 page, serve the parent of an output folder
+Open the server root, `/editor/`, `/parity/` and `/download/`. For the project-prefixed 404 page, serve the parent of an output folder
 named `open-work-work`. MkDocs cleans its own destination. Pointing it at the root would erase the other pages.
 The assembler copies the screenshots listed in `IMAGES` from the wiki and writes redirects for the old wiki
-page paths, preserving query strings and headings. The [browser publisher](platform/browser-github-pages.md)
+page paths, preserving query strings and headings. Reserve only `editor/index.html` for the product tour.
+Older links such as `/editor/terrain/` still redirect to `/docs/editor/terrain/`. Keep the homepage's
+`#editor` introduction for existing bookmarks. The [browser publisher](platform/browser-github-pages.md)
 owns `/play/`. Run it before assembly. For the complete site, run `make font` and
 `make web-warcraft3-engine` with the pinned Emscripten SDK, then
 `python3 port/web/publish-pages.py build/web/engine site/play`. Serve the result under the
@@ -42,7 +45,24 @@ The homepage pairs the direct download with the README's
 [dark RecompLauncher badge](https://recomplauncher.com/assets/press/launcher/badge-dark.svg).
 Keep the SVG in `web/assets/recomplauncher.svg` so loading a page makes no request to the launcher.
 The link counts as an `outbound` event with `from=hero` and `to=recomplauncher`. The top bar on all
-three pages keeps browser play separate and groups homepage sections under Explore.
+four pages links directly to the Map Editor and browser play and groups homepage sections under Explore.
+
+## Product screenshots
+
+The homepage gallery uses full frames from the release notes. The editor tour and homepage share native
+1920 × 1080 captures in `docs/images/editor/`. Use a scratch map copy as in
+[scripted control](editor/scripted-control.md). With Lost Temple copied to `build/site-home/warcraft-3/Maps/`,
+capture the workspace with the following command.
+
+```sh
+python3 tools/oww.py shot 'editor:Maps/(4)LostTemple.w3m' --home build/site-home --size 1920x1080 \
+  --do 'wait 0.4; cmd ed_camera 2320 -820 2150; wait 0.6; shot fountain' -- +set ed_scale 1.25
+```
+
+Set the editor scale explicitly so the capturing desktop's scale doesn't crowd out the map.
+Keep the whole JPEG including the status bar. The PR media tool reduces images to 1280 pixels wide,
+so copy product images directly from the capture. Both pages use `lightbox.css` and `site.js`.
+Check Open original, Escape and focus return on desktop and phone.
 
 ## Animated homepage backgrounds
 
@@ -170,7 +190,7 @@ Keep the data requirement aligned with [first-run setup](first-run-setup.md), co
 
 ## Umami events
 
-The homepage, parity page, download page and 404 page use the Open Work Work website ID on `umami.saschb2b.com`.
+The homepage, editor tour, parity page, download page and 404 page use the Open Work Work website ID on `umami.saschb2b.com`.
 Page views are limited to `saschb2b.github.io` and omit queries and fragments. The wiki and browser engine
 are separate builds. The product pages count links to them without adding tracking inside the game.
 

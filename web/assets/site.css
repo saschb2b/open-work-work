@@ -452,7 +452,7 @@ code {
 
 /* ---- Responsive Nav ---- */
 
-@media (max-width: 1030px) {
+@media (max-width: 1140px) {
   .brand-ver {
     display: none;
   }

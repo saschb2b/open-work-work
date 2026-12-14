@@ -243,8 +243,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 112: locustMember_t.roam replaces next_acquire_ms, a locust's roam point (native 252). */
 /* Browser version 113: a Bam2 status's data word holds Anti-magic Shell's pool as a float (native 253). */
 /* Browser version 114: goldMine_t.entered, when a worker went into the mine (native 254). */
-/* Browser version 115: Sleep's grace status is BUsp, not BUst (native 255). */
-static uint32_t const save_version = 115;
+/* Browser version 115: Volcano rock thinkers and their two callbacks (native 255). */
+/* Browser version 116: Sleep's grace status is BUsp, not BUst (native 256). */
+static uint32_t const save_version = 116;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -425,10 +426,12 @@ static uint32_t const save_version = 115;
 /* Version 254 adds goldMine_t.entered: the level time a worker went into the mine, which it leaves Agld's mining
  * duration later, in place of an ent->wait countdown that lost a frame by edict order (#1900). Kept by the raw
  * component record. */
-/* Version 255 renames Sleep's grace status from BUst to BUsp, its BuffID's second buff, which alone is invulnerable
+/* Version 255 appends volcano_rock_launch and volcano_rock_land_wait: each Volcano rock is a thinker that leaves and
+ * lands on its own clock, and the wave thinker no longer keeps DataD/DataE/DataF in damage, velocity and health
+ * (#1833). */
+/* Version 256 renames Sleep's grace status from BUst to BUsp, its BuffID's second buff, which alone is invulnerable
  * now (#2156); a saved BUst would load with no state. Kept by the raw status record. */
-static uint32_t const save_version = 255;
-
+static uint32_t const save_version = 256;
 
 #endif
 
@@ -535,6 +538,8 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(damage_point_think),
     SAVE_CFUNCTION(voodoo_think),
     SAVE_CFUNCTION(mirror_image_think),
+    SAVE_CFUNCTION(volcano_rock_launch),
+    SAVE_CFUNCTION(volcano_rock_land_wait),
 };
 
 static int SaveCFunctionIndex(void *func) {
