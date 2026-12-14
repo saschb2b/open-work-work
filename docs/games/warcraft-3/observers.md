@@ -208,7 +208,8 @@ hidden so a host sees it exists and what turns it on. The label is ours; GlobalS
 From its begin on, a late observer is a LAN player like any other: it gets a rejoin token (`SV_RejoinBegin`), its
 number stays its own for the game, and a lost connection is held for `sv_rejoin_minutes` as a player's.
 
-Not done yet: joining from the Internet list ([#1260](https://github.com/saschb2b/open-work-work/issues/1260)).
+From the Internet list the same seat is offered by the host's room, which the service lists again while the game
+takes a late observer: [Internet observers](../../architecture/internet-observers.md) ([#1260](https://github.com/saschb2b/open-work-work/issues/1260)).
 
 ### Broadcast delay
 

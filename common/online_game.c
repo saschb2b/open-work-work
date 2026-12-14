@@ -20,6 +20,8 @@ onlineAttribute_t const online_attributes[] = {
     ONLINE_U32("players", players, true),
     ONLINE_TEXT("host", host, false),
     ONLINE_U32("created", created, false),
+    ONLINE_TEXT("game", game, false),
+    ONLINE_U32("observe", observe, false),
     { NULL },
 };
 
@@ -37,4 +39,9 @@ bool Online_SetAttribute(onlineGame_t *game, onlineAttribute_t const *attribute,
     for (char *out = memcpy(field, text, strlen(text) + 1); *out; out++)
         if ((unsigned char)*out < ' ') *out = ' ';
     return true;
+}
+
+onlineAdmission_t Online_Admission(onlineGame_t const *hosted, bool closed) {
+    if (!closed) return (onlineAdmission_t){ .advertised = true, .members = hosted->maxPlayers };
+    return (onlineAdmission_t){ .advertised = hosted->observe && hosted->game[0], .members = ONLINE_MAX_MEMBERS };
 }

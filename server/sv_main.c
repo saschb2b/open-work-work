@@ -506,6 +506,7 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
         }
         Online_Host(svs.lobby.map_path, svs.lobby.map_name, humans, capacity, svs.lobby.game_speed);
     }
+    SV_ObserveAdvertise();
     svs.realtime += msec;
     SV_ReapZombieClients();
     SV_ReadPackets();
