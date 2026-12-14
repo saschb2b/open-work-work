@@ -1223,9 +1223,11 @@ uint32_t IsUnitInRangeLoc(jass_t *j) {
     if (!whichUnit || !whichLocation) return jass_pushboolean(j, 0);
     return jass_pushboolean(j, Vector2_distance(&whichUnit->s.origin2, whichLocation) <= distance);
 }
+/* Hidden is ShowUnit(u, false), cargo and the like, never invisibility, which shares RF_HIDDEN: 1.29.2 answers false
+ * for a unit under Invisibility or in Wind Walk, so scripts that skip hidden units skipped every invisible one (#1686). */
 uint32_t IsUnitHidden(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushboolean(j, whichUnit && (whichUnit->s.renderfx & RF_HIDDEN));
+    return jass_pushboolean(j, whichUnit && (whichUnit->s.renderfx & RF_HIDDEN) && !S_UnitUsesInvisibilityRenderFlag(whichUnit));
 }
 uint32_t IsUnitIllusion(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
