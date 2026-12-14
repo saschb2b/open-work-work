@@ -5,6 +5,7 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
+#include "player/smart_tree.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
 #include "player/cinematic_skip.h"
@@ -1191,6 +1192,8 @@ CLIENTCOMMAND(Smart) {
             if (G_UnitHasRally(ent)) rallied = true;
             issued = targeted = true;
         }
+        else if (G_SmartTreeWalk(ent, target, queued, client->ps.number)) /* a Footman walks up to a tree (#1973) */
+            issued = true;
     }
     /* A live walkable destructable is also traversable ground. If its entity
      * Smart action was rejected, preserve the world point under the cursor and
