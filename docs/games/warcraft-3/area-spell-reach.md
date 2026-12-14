@@ -14,6 +14,7 @@ test; the tests are `games/warcraft-3/game/tests/t_area_spell_collision.c`
 |---|---|---|
 | Thunder Clap, War Stomp (both rows), Frost Nova's splash | yes | yes |
 | Blizzard, Rain of Fire, Flame Strike, Death and Decay, Healing Spray, Volcano | yes | yes |
+| Earthquake (a Scout Tower about 310 from a 250 area's centre; `hero-effects-orc.j`, #1790) | yes | not measured |
 | Cluster Rockets | yes (already measured from the collision before #1751) | yes |
 | Fan of Knives | no: it measures to the unit's centre | yes |
 
