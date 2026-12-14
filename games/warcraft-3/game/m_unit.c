@@ -1237,6 +1237,10 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         if (S_UnitTargetAbilityOrder(target, self, order)) return true;
         if (unit_smart_target_is_enemy(self, target)) {
             if (S_UnitPolymorphed(self)) return false;
+            /* Fix (#1602): a unit without a weapon follows the enemy, as 1.29.2's did (disarm-orders.j); it was sent to
+             * S_OrderAttack, which refused it, so the click answered false and the unit stood. */
+            if (!S_UnitWeaponsOn(self) && (target->svflags & SVF_MONSTER))
+                return order_follow(self, target), self->orders->follow_target == target;
             return S_OrderAttack(self, target);
         }
         /* Friendly transports, including Orc Burrows, consume Smart as a
@@ -1317,8 +1321,8 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     return false;
 }
 
-bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target,
-                            bool queue, uint32_t issuer_player) {
+static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *target,
+                                    bool queue, uint32_t issuer_player) {
     if (!self || !order || !target || !target->inuse || !unit_order_name_valid(order)) {
         return false;
     }
@@ -1436,6 +1440,16 @@ bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target,
         }
         return accepted;
     }
+}
+
+/* Fix (#1602): a unit without a weapon takes an attack on a unit as an attack-move to where that unit stands, with the
+ * issued point event (1.29.2, disarm-orders.j: a Footman without Aatk answered true, raised point order 851983 and
+ * walked to its enemy). S_OrderAttack refused it, so the order answered false. */
+bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target, bool queue, uint32_t issuer_player) {
+    if (self && order && target && target->inuse && !strcmp(order, "attack") && !S_UnitWeaponsOn(self) &&
+        (target->svflags & SVF_MONSTER))
+        return G_IssueUnitPointOrder(self, order, &target->s.origin2, queue, issuer_player, 0.0f);
+    return unit_issue_target_order(self, order, target, queue, issuer_player);
 }
 
 static void unit_set_queued_group_move(edict_t *self, uint32_t group_move_id,

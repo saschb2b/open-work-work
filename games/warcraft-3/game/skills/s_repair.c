@@ -886,7 +886,10 @@ static cstring_t repair_autocast_reject_reason(edict_t *ent, edict_t *target, ui
         if (handler != CAbilityRepair) return "construction_requires_human_repair";
         if (!site->paused) return "construction_not_paused";
         if (!repair_primary_active(target)) primary = true;
-        if (!primary && (!data || data->level[0].data[3].number <= 0.0f)) return "no_power_build_ratio";
+        /* Fix (#1606): Auto Repair joined a construction its builder worked on as a Power Build helper (Warsmash's
+         * rule), so the computer's Barracks took 55.7 s. 1.29.2's idle autocast Peasant beside it got no order for
+         * the whole 60 s (buildlogrep); power building is the player's own Repair order only. */
+        if (!primary) return "construction_has_builder";
     } else if (target->health.value >= target->health.max_value) {
         return "full_health";
     }

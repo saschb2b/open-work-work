@@ -388,7 +388,8 @@ applies the policy to newly trained or created workers.
 `ItemData.prio`; `SetHeroesBuyItems` attempts the highest-priority affordable, stocked item only when its Hero is already
 within an accessible shop's activation range. A Hero uses the potions and the Town Portal scroll it carries whatever
 these two settings say ([Heroes Use Their Items](#heroes-use-their-items)). `SetDefendPlayer` redirects only the defense captain to an actively
-attacked, mutually allied player's position and returns it to its authored home after the threat ends. `BZ_COMPAT_GUESS`:
+attacked, mutually allied player's position and returns it to its authored home after the threat ends. 1.29.2 sends the
+computer's idle units to the attacked building or unit itself ([measured](player-ai-captain-measured.md#allied-defence), #1627). `BZ_COMPAT_GUESS`:
 flee threshold/radius/cadence, item scan radius/cadence and `ItemData.prio` ranking,
 purchase cadence/ranking, allied-defense scan cadence, and first-threat selection are isolated in `g_bot.c`; retail engine
 policy for these details is not established. These policies use the normal order, item, and shop systems, preserving their
@@ -1103,6 +1104,9 @@ they are distinct escape conditions.
 With this lifecycle, every `common.ai` native in the previously inventoried stock melee-AI reachable set has a callback and
 the captain-retreat query has a real state producer. Exact retail disadvantage scoring and retreat-home tolerance still need
 direct capture; the state-machine boundary no longer depends on those guesses.
+
+1.29.2's retreat, its walk home after a cleared goal and its order events are measured in
+[attack captain and allied defence, measured](player-ai-captain-measured.md) (#1621, #1622, #1623).
 
 ### Assault Captain Target Orders
 

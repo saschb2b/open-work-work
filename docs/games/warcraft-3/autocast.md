@@ -389,6 +389,42 @@ every attack had it. Test: `t_autocast_attack_order.c`.
 
 A sense is the ability's reason to cast by itself, and only autocast asks it: "a unit with something to dispel", "a friendly unit". A player's cast is not held to it.
 
+### The order of an autocast cast
+
+**An autocast cast issues its spell's target order first, as a click does** (#1610). 1.29.2 measured with
+`build/retail/ac1.j` (not committed; player 0's Sorceress, two Priests, Banshee and a Lich with Frost Armor, their
+autocast on beside Footmen fought by enemies of 20000 life, and a Neutral Hostile Kobold Geomancer a Footman attacks;
+every issued order and spell event logged):
+
+| Caster | `ISSUED_TARGET_ORDER` | `SPELL_CHANNEL` |
+| --- | --- | --- |
+| Sorceress | `slow` (852075) at the attacking enemy, 2.02 s | 2.20 s, once it faced the target |
+| Banshee | `curse` (852190), 2.02 s | 2.20 s |
+| idle Priest, a wounded Footman | `heal` (852063), 2.02 s; each next one 0.01-0.03 s after the last ended | 2.20 s |
+| Priest | `innerfire` (852066) at the Footman, 2.57 s; then at itself, 4.25 s | 2.73 s; 4.25 s |
+| Lich | `frostarmor` (852225) at the attacked Footman, 2.57 s | 2.57 s |
+| creep Kobold Geomancer | `slow` (852075), 2.77 s and 23.30 s | the same instant |
+
+`build/retail/ac2.j` then gave the order back: an attack-moving Priest's autocast Heal and an attack-moving
+Sorceress's Slow each issued their order, and `attack` (`ISSUED_POINT_ORDER`, the attack-move's point) again as the
+cast's order ended, 1.0 s after the effect; the Priest's next `heal` came 0.01-0.03 s after that `attack`. A Priest
+under a script's Attack order on a unit, and one under Move, healed nobody on the way.
+
+`G_TryUnitAutocast` (`s_skills.c`) runs the ability's `A_AUTOCAST_ACQUIRE` under `S_SpellIssues`, so the cast's
+`spell_cast_begin` publishes `S_AbilityOrder`'s order at its target before it turns and winds up, as a computer's own
+casts do (#872). The engine published the spell's events alone. Repair answers with an order of its own and starts no
+cast there. The cast thinker keeps `channel_t.issued` (save 242), and:
+
+- the order an interrupting cast gives back (`spell_resume_order`, `s_spell.c`) is published again as it resumes:
+  `attack` at `unitOrders_t.attackmove_origin` for an attack-move, `attack` at the unit for an attack order; an
+  instant cast (`spell_cast_now`) gives it back at once;
+- an autocast Heal is no ordered Heal: its order ends at the cooldown and the next autocast picks and issues `heal`
+  again, where an ordered Heal repeats under its one order ([heal-repeat.j](#the-idle-scan), #1247).
+
+Not settled: the Lich put Frost Armor on its attacked Footman, while the engine's Frost Armor goes on the caster
+first (#1631); a Patrol or Follow whose acquired attack a cast interrupted issues nothing on resuming (`/* TODO: */`).
+Tests: `t_autocast_order_event.c`, `wc3_save.autocast_cast_issued_round_trip`.
+
 ### Who a debuff goes to
 
 Slow, Curse and Faerie Fire go only to an enemy attacking a unit of the caster's own player or of an ally;
@@ -523,7 +559,7 @@ max(0, center_distance - worker_collision - target_collision)
 
 The acquisition range is a discovery radius, not Repair cast range. Once the normal Repair order is issued, `s_repair.c` remains authoritative for building-footprint or live mechanical-unit approach routing, `Rng` plus floating-target `DataE`, work animation, completed-target costs, Human paused-construction/power-building rules, failure, completion, and Shift-order continuation.
 
-Auto Repair uses the same high-confidence Repair validator as explicit orders. Authored stock-style `targs` can therefore admit completed Friend structures and damaged mechanical non-buildings, including `ground`/`air` and Ancient/Non-Ancient classification restrictions; sparse rows still fall back to the legacy building-only policy. Human power building remains owner-only. Destructible Repair and complete generic target-mask semantics remain separate gaps.
+Auto Repair uses the same high-confidence Repair validator as explicit orders. Authored stock-style `targs` can therefore admit completed Friend structures and damaged mechanical non-buildings, including `ground`/`air` and Ancient/Non-Ancient classification restrictions; sparse rows still fall back to the legacy building-only policy. Human power building remains owner-only, and Auto Repair never power-builds: a construction whose builder is at work is no autocast target (`construction_has_builder`), because 1.29.2's idle Peasant with Repair autocast on got no order beside a Barracks another Peasant built for its whole 60 s (#1606, `t_autorepair_construction.c`). Warsmash's helper rule had the computer's Barracks done in 55.7 s. Destructible Repair and complete generic target-mask semantics remain separate gaps.
 
 ## Repair cancellation and replacement orders
 
