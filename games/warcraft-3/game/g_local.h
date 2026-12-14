@@ -3627,6 +3627,7 @@ typedef struct {
     uint32_t class_id; /* the structure to place */
 } botSiteQuery_t;
 vec2_t const *G_BotBuildSites(botSiteQuery_t const *, uint32_t *);
+vec2_t const *G_BotExpansionSites(vec2_t const *mine, uint32_t hall_id, uint32_t *count);
 edict_t *G_BotTownTree(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
