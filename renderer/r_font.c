@@ -31,11 +31,15 @@
 #define FIRST_FALLBACK_CODE 0x80 // code point; ASCII always draws from the text's own font, even where it lacks one
 
 /* One baked page of 256 code points. ink holds each glyph's glyf box, xMin and xMax, in the page's baked pixels (both 0
- * for a glyph without an outline), which R_RunAdvance rounds out to whole screen pixels. */
+ * for a glyph without an outline), which R_RunAdvance rounds out to whole screen pixels; xadvance is in baked pixels
+ * too. The bitmaps are rasterized for pixels, the textRun_t.pixels of the screen they draw on, at its whole-pixel em,
+ * so a texel is a screen pixel; their xoff, yoff and atlas boxes are in those texels. pixels 0: baked at the font's
+ * own size, one texel a baked pixel (no screen yet, the font tests). */
 typedef struct {
     texture_t *image;
     stbtt_bakedchar glyphs[MAX_GLYPHSET];
     float ink[MAX_GLYPHSET][2];
+    float pixels;
 } glyphSet_t;
 
 /* One font file at one size. Every size of a file shares the first size's file data (borrowed), so a 6 MB CJK
@@ -109,11 +113,16 @@ static int R_GlyphAtlasSide(float px_height) {
     return side;
 }
 
-static glyphSet_t* R_LoadGlyphSet(font_t *font, int idx) {
+/* Bake page idx of font for a screen of pixels per baked pixel (0: none). The bitmaps are rasterized at the screen's
+ * em rounded to whole pixels, as 1.29.2 rasterizes, and drawn texel for pixel (process_text). They were baked at
+ * twice the font size on every screen and scaled by the GPU: a size 10 tooltip, 20 px, drew 12 px tall at 720 lines,
+ * so bilinear sampling skipped texels and thin strokes, a Song face's most of all, broke up (#1429). */
+static glyphSet_t* R_LoadGlyphSet(font_t *font, int idx, float pixels) {
     glyphSet_t *set = ri.MemAlloc(sizeof(glyphSet_t));
     float const s = stbtt_ScaleForMappingEmToPixels(&font->stbfont, 1) /
                     stbtt_ScaleForPixelHeight(&font->stbfont, 1);
-    float const px_height = font->size * s;
+    float const k = pixels > 0.0f ? MAX(1.0f, roundf(font->size * pixels)) / font->size : 1.0f;
+    float const px_height = font->size * s * k;
     int width = R_GlyphAtlasSide(px_height);
     int height = width;
     uint8_t *fontimage;
@@ -129,18 +138,23 @@ retry:
         goto retry;
     }
 
-    /* Lift glyphs onto the baseline and step each by its ink box. 1.29.2 sets a glyph by its glyf box, xMin to xMax,
-     * drawn from the pen, not by its advance; only a glyph without an outline, a space, steps by its advance; both
-     * in whole screen pixels (R_RunAdvance; #905, #953; docs/text-glyph-spacing.md). Every glyph stepped by its advance here, so FRIZQT text ran 5-10 %
-     * wider than 1.29.2's and each digit took a 640-unit cell where '1' has 282 units of ink. */
-    float const scale = stbtt_ScaleForPixelHeight(&font->stbfont, px_height);
+    /* Step each glyph by its ink box. 1.29.2 sets a glyph by its glyf box, xMin to xMax, drawn from the pen, not by
+     * its advance; only a glyph without an outline, a space, steps by its advance; both in whole screen pixels
+     * (R_RunAdvance; #905, #953; docs/text-glyph-spacing.md). Every glyph stepped by its advance here, so FRIZQT text
+     * ran 5-10 % wider than 1.29.2's and each digit took a 640-unit cell where '1' has 282 units of ink. On a screen
+     * the bitmap is the box rounded out to whole pixels, so it starts at the pen; with none it starts on the baked
+     * pixel at or left of the box's xMin. */
+    float const scale = stbtt_ScaleForPixelHeight(&font->stbfont, font->size * s);
+    set->pixels = pixels;
     for (int i = 0; i < 256; i++) {
         stbtt_bakedchar *g = &set->glyphs[i];
         int x0 = 0, x1 = 0;
-        g->yoff += font->ascent;
         stbtt_GetGlyphBox(&font->stbfont, stbtt_FindGlyphIndex(&font->stbfont, idx * 256 + i), &x0, NULL, &x1, NULL);
         if (x1 > x0)
-            g->xoff -= x0 * scale, g->xadvance = (x1 - x0) * scale, set->ink[i][0] = x0 * scale, set->ink[i][1] = x1 * scale;
+            g->xoff = pixels > 0.0f ? 0.0f : g->xoff - x0 * scale, g->xadvance = (x1 - x0) * scale,
+            set->ink[i][0] = x0 * scale, set->ink[i][1] = x1 * scale;
+        else
+            g->xadvance /= k;
     }
     if (idx == 0) {
         /* make tab and newline glyphs invisible */
@@ -148,16 +162,16 @@ retry:
         set->glyphs['\n'].x1 = set->glyphs['\n'].x0;
     }
 
-    color32_t *pixels = ri.MemAlloc(sizeof(color32_t) * width * height);
+    color32_t *texels = ri.MemAlloc(sizeof(color32_t) * width * height);
     /* convert 8bit data to 32bit */
     for (int i = 0; i < width * height; i++) {
         uint8_t n = fontimage[i];
-        pixels[i] = (color32_t) { .r = 255, .g = 255, .b = 255, .a = n };
+        texels[i] = (color32_t) { .r = 255, .g = 255, .b = 255, .a = n };
     }
     set->image = R_AllocateTexture(width, height);
     
-    R_LoadTextureMipLevel(set->image, &(texMip_t){ pixels, width, height, 0, PIXEL_RGBA });
-    ri.MemFree(pixels);
+    R_LoadTextureMipLevel(set->image, &(texMip_t){ texels, width, height, 0, PIXEL_RGBA });
+    ri.MemFree(texels);
     ri.MemFree(fontimage);
     
     return set;
@@ -166,12 +180,15 @@ retry:
 
 /* The baked page of codepoint, at most MAX_CODEPOINT (utf8_to_codepoint's contract). Pages are keyed by the whole
  * codepoint >> 8 (issue #425: keying by its low byte, % MAX_GLYPHSET, drew U+1F600 from U+F600's page); a plane's
- * slots are allocated on its first glyph, so a font that draws only the Basic Multilingual Plane holds one plane. */
-static glyphSet_t* R_GetGlyphSet(font_t *font, unsigned codepoint) {
+ * slots are allocated on its first glyph, so a font that draws only the Basic Multilingual Plane holds one plane.
+ * A page baked for another screen (pixels, R_LoadGlyphSet) bakes again: the window was resized or the mode changed. */
+static glyphSet_t* R_GetGlyphSet(font_t *font, unsigned codepoint, float pixels) {
     glyphSet_t ***plane = &font->planes[codepoint >> 16];
     if (!*plane) *plane = ri.MemAlloc(sizeof(glyphSet_t *) * PLANE_GLYPHSETS);
     glyphSet_t **set = &(*plane)[(codepoint >> 8) % PLANE_GLYPHSETS];
-    if (!*set) *set = R_LoadGlyphSet(font, (int)(codepoint >> 8));
+    if (*set && (*set)->pixels != pixels)
+        R_ReleaseTexture((*set)->image), ri.MemFree(*set), *set = NULL;
+    if (!*set) *set = R_LoadGlyphSet(font, (int)(codepoint >> 8), pixels);
     return *set;
 }
 
@@ -355,7 +372,7 @@ static font_t *R_GlyphFont(textRun_t const *run, unsigned cp) {
 
 static stbtt_bakedchar *R_RunGlyph(textRun_t const *run, unsigned cp, glyphSet_t **set, font_t **from) {
     *from = R_GlyphFont(run, cp);
-    *set = R_GetGlyphSet(*from, cp);
+    *set = R_GetGlyphSet(*from, cp, run->pixels);
     return &(*set)->glyphs[cp & 0xff];
 }
 
@@ -532,14 +549,15 @@ static vec2_t R_SnapTextAnchor(vec2_t pos) {
     return pos;
 }
 
-static rect_t get_screenrect(vec2_t const *cursor, stbtt_bakedchar *g) {
-    rect_t const screen = {
-        .x = cursor->x + INV_SCALE_X(g->xoff),
-        .y = cursor->y + INV_SCALE_Y(g->yoff),
-        .w = INV_SCALE_X(g->x1 - g->x0),
-        .h = INV_SCALE_Y(g->y1 - g->y0),
-    };
-    return screen;
+/* Where glyph g of set draws with its baseline's left at pen: its bitmap, texel for screen pixel and on whole pixels
+ * when set was baked for the screen (R_LoadGlyphSet), so the GPU samples each texel once instead of blending
+ * neighbours; offset first, so a shadow lands on whole pixels too. Every step is whole pixels there (R_RunAdvance),
+ * so rounding each glyph keeps the spacing even. */
+static rect_t get_screenrect(vec2_t pen, glyphSet_t const *set, stbtt_bakedchar const *g, vec2_t const *offset) {
+    float const t = set->pixels > 0.0f ? 1.0f / set->pixels : 1.0f; /* baked pixels per texel */
+    vec2_t at = { pen.x + INV_SCALE_X(g->xoff * t) + offset->x, pen.y + INV_SCALE_Y(g->yoff * t) + offset->y };
+    if (set->pixels > 0.0f) at = R_SnapTextAnchor(at);
+    return MAKE(rect_t, at.x, at.y, INV_SCALE_X((g->x1 - g->x0) * t), INV_SCALE_Y((g->y1 - g->y0) * t));
 }
 
 typedef struct {
@@ -767,14 +785,13 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
         stbtt_bakedchar *g = R_RunGlyph(&run, codepoint, &set, &from);
         if (draw) {
             rect_t const uv_rect = get_uvrect(g, set->image->height, set->image->width);
-            /* A fallback glyph was baked on its own font's ascent; this lifts it onto the run font's baseline. */
-            vec2_t const at = { cursor.x, cursor.y + INV_SCALE_Y(run.font->ascent - from->ascent) };
-            rect_t const screen = get_screenrect(&at, g);
+            /* Every glyph, a fallback's too, sits on the run font's baseline. */
+            vec2_t const pen = { cursor.x, cursor.y + INV_SCALE_Y(run.font->ascent) };
+            rect_t const screen = get_screenrect(pen, set, g, shadow ? &arg->shadowOffset : &MAKE(vec2_t, 0, 0));
             /* The shadow pass paints every glyph in the shadow colour, as faded as the glyph it lies under. */
             color32_t const shade = { .r = arg->shadowColor.r, .g = arg->shadowColor.g, .b = arg->shadowColor.b,
                                       .a = (uint8_t)(arg->shadowColor.a * color.a / 255) };
-            rect_t const under = Rect_offset(&screen, &arg->shadowOffset);
-            add_text_glyph(batch, arg, set->image, shadow ? &under : &screen, &uv_rect, shadow ? shade : color);
+            add_text_glyph(batch, arg, set->image, &screen, &uv_rect, shadow ? shade : color);
         }
         cursor.x += R_RunStep(&run, codepoint, p);
         max_cursor_x = MAX(max_cursor_x, cursor.x);

@@ -24,7 +24,9 @@ portrait's cut-off follows ([portrait hit points](games/warcraft-3/portrait-hit-
 
 `R_LoadGlyphSet` in `renderer/r_font.c` rewrites each baked glyph when its page is baked: `xadvance` becomes the
 glyf box width (`stbtt_GetGlyphBox`) at the page's scale, `glyphSet_t.ink` keeps the box's `xMin` and `xMax` in
-baked pixels, and `xoff` moves left by `xMin`, so the box starts at the pen. `textRun_t.subpixels` converts those
+baked pixels, and on a screen `xoff` is 0, so the bitmap, the box rounded out to whole pixels, starts at the pen
+([how glyphs are rasterized](#how-glyphs-are-rasterized)); with no screen `xoff` moves left by `xMin`, so the box
+starts there. `textRun_t.subpixels` converts those
 edges to units of 1/64 pixel at the rounded em. This reproduces the [portrait digit steps](games/warcraft-3/portrait-hit-points.md#the-texts-size)
 without running font hinting instructions. `tests/test_renderer_font_spacing_pixels.c` checks both measurement
 and drawn positions with synthetic boxes. `R_RunAdvance` rounds the box out to
@@ -38,6 +40,21 @@ glyphs ends the pair. With no screen the kern stays fractional and the game's pa
 and drawing all step through `R_RunAdvance`, so they agree. Tests: `tests/test_renderer_font_spacing.c` (`renderer_font_spacing.*`), with a kern
 pair in the in-memory test font (`tests/test_font_build.h`); `tests/test_renderer_font_kern_pairs.c`
 (`renderer_font_kern_pairs.*`) checks the truncation and the game's pairs.
+
+### How glyphs are rasterized
+
+A glyph page is rasterized at the screen's em in whole pixels, the em the steps above round to, and each glyph draws
+texel for screen pixel on whole pixels (`get_screenrect`), as 1.29.2 rasterizes at the screen's size.
+`glyphSet_t.pixels` names the screen a page was baked for, and `R_GetGlyphSet` bakes it again when the window or
+the mode changes. The bitmaps' offsets and atlas boxes are in those texels; `xadvance` and `ink` stay in baked
+pixels, so measuring and wrapping do not depend on the bitmaps. With no screen yet a page bakes at the font's own
+size, `FONT_SCALE` times the requested size.
+
+Pages used to be baked at `FONT_SCALE` times the requested size on every screen and scaled by the GPU's bilinear
+filter. A size 10 tooltip baked 20 px tall drew 12 px tall at 720 lines, so the sampling skipped texels and thin
+strokes broke up, a Song face's Chinese most of all, and every text was soft above 1080 lines
+([#1429](https://github.com/saschb2b/open-work-work/issues/1429)). Test: `tests/test_renderer_font_raster.c`
+(`renderer_font_raster.*`) draws at two screen sizes and checks each quad is its bitmap's size, on whole pixels.
 
 ### The pair table
 
@@ -152,8 +169,11 @@ The extra pixel follows the character pair even with no font kern. A global kern
 
 ## Differences that remain
 
-- A glyph draws its ink from the pen, where 1.29.2 draws its bitmap there, so the ink sits up to a pixel left of
-  1.29.2's; the steps, and so a line's width, are the same.
+- Our glyphs are rasterized by stb_truetype, which runs no hinting instructions; whether 1.29.2's rasterizer runs
+  them is not measured. `dfst-m3u.ttf`'s `gasp` table asks for grey scale without grid fitting at every size, so its
+  Chinese should differ least.
+- A full-width punctuation mark such as `，` or `。` steps by its ink box like any glyph, so it takes a few pixels
+  instead of a character's width. Whether 1.29.2's Chinese client does the same is not measured.
 
 ## How it was measured
 
