@@ -28,8 +28,6 @@ games/warcraft-3/game/g_spawn.c: G_SpawnEntities() over 120 lines
 games/warcraft-3/game/hud/hud.c: UI_BuildFrameForWrite() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_BuildCommandButtonState() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_GetCommandButtons() over 120 lines
-games/warcraft-3/game/m_unit.c: G_GrantKillXP() over 120 lines
-games/warcraft-3/game/m_unit.c: unit_die() over 120 lines
 games/warcraft-3/game/sc2api/sc2api_raw.c: WC3_SC2API_FillRawUnit() over 120 lines
 games/warcraft-3/game/skills/s_attack.c: fire_rocket() over 120 lines
 games/warcraft-3/game/skills/s_build.c: build_build() over 120 lines
@@ -49,6 +47,8 @@ games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, far_seer_feral_spirit_sum
 games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, immolation_command_toggle_damages_enemy_land_units_until_mana_or_toggle_off) over 120 lines
 games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, tornado_spin_lift_lasts_ten_seconds) over 120 lines
 games/warcraft-3/game/units/g_building.c: G_UnitAbilityResearchState() over 120 lines
+games/warcraft-3/game/units/m_unit.c: G_GrantKillXP() over 120 lines
+games/warcraft-3/game/units/m_unit.c: unit_die() over 120 lines
 games/warcraft-3/jass/jdo.c: jass_resumecoroutine() over 120 lines
 games/warcraft-3/renderer/mdx/r_mdx_anim.c: MDLX_GetModelKeytrackValueResolved() over 120 lines
 games/warcraft-3/renderer/mdx/r_mdx_geoset.c: MDX_RenderModel() over 120 lines
