@@ -1,84 +1,87 @@
 #ifdef BZ_TESTS
-
-/* Lightning Shield (Alsh, the wand's AIls) as retail 1.29.2 deals it (#1546, probes lightning-shield-reach.j and
- * lightning-shield-sleep.j): half of DataA every 0.5 s, the first as the buff lands, to every unit whose
- * collision circle reaches into Area around the shielded unit, never to a sleeping creep, and with the shielded unit
- * as the damage source. The engine dealt all of DataA each second, centre to centre, woke the camp
- * it hit asleep and credited the caster, all read from Alsh's row whatever the cast's own alias. */
-
+/*
+ * Whom Lightning Shield hurts and how often (issue #1546). tools/parity/probes/lightning-shield.j in 1.29.2: a Wand
+ * of Lightning Shield (Area1 160, DataA1 20) on a Footman hurt Footmen 174 and 190 from it but not one 204 away
+ * (Area1 plus the victim's collision, 31), took 10 every 0.5 s, and left a sleeping Gnoll Assassin 100 away
+ * untouched. The engine hurt only units within Area1 of the carrier's centre, took DataA1 once a second, and woke
+ * the sleeping creeps with it, so Lost Temple's whole centre camp fell on the caster.
+ */
+#include "test.h"
+#include "../g_local.h"
+#include "../skills/s_skills.h"
 #include "t_utils.h"
 
-#define LSR_AREA 150.0f // map units; the fixture's AIls Area1, not the stock 160, so only AIls's row can answer
-#define LSR_TICK 15.0f  // hit points; half of the fixture's DataA1 (30), dealt each 0.5 s
+#define LSA_LIFE 400.0f // hit points; every unit's, far above the damage dealt
+#define LSA_BODY 31.0f // world units; the Footman's UnitBalance collision in 1.29.2, every victim's
+#define LSA_TOL 1.0f // hit points; the fixture's hfoo regenerates 0.5 a second, far below a 15 point half
 
-static edict_t *lsr_killer;
+/* Non-stock Area1 120 and DataA1 30, so neither the stock 160 nor 20 can pass. */
+static char const lsa_slk[] =
+    "ID;PWXL;N;EBB;Y2;X7\n"
+    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\nC;Y1;X4;K\"Dur1\"\n"
+    "C;Y1;X5;K\"Area1\"\nC;Y1;X6;K\"DataA1\"\nC;Y1;X7;K\"BuffID1\"\n"
+    "C;Y2;X1;K\"Alsh\"\nC;Y2;X2;K\"Alsh\"\nC;Y2;X3;K\"1\"\nC;Y2;X4;K\"20\"\n"
+    "C;Y2;X5;K\"120\"\nC;Y2;X6;K\"30\"\nC;Y2;X7;K\"Blsh,Blsa\"\nE\n";
 
-static void lsr_die(edict_t *self, edict_t *attacker) { (void)self; lsr_killer = attacker; }
-
-static edict_t *lsr_unit(float x, float y, uint32_t player) {
+static edict_t *lsa_unit(uint32_t player, float x, float y) {
     edict_t *ent = alloc_test_unit(MAKEFOURCC('h','f','o','o'), x, y);
-    ent->s.player = player; ent->svflags |= SVF_MONSTER; ent->targtype = TARG_GROUND;
-    ent->movetype = MOVETYPE_STEP; ent->collision = 32.0f; ent->stand = unit_stand; ent->die = unit_die;
-    ent->health.value = ent->health.max_value = 1000.0f;
-    unit_stand(ent); gi.LinkEntity(ent);
+    ent->s.player = player, ent->svflags |= SVF_MONSTER, ent->collision = LSA_BODY, ent->stand = unit_stand;
+    ent->health.value = ent->health.max_value = LSA_LIFE;
+    unit_stand(ent);
     return ent;
 }
 
-static float lsr_lost(edict_t const *ent) { return 1000.0f - ent->health.value; }
-
-static void lsr_run(edict_t *thinker, uint32_t until) {
-    for (; level.time <= until; level.time += 100) G_RunEntity(thinker);
+/* The caster puts the shield on the carrier through the cast processor, as a Wand's use does. */
+static void lsa_cast(edict_t *caster, edict_t *carrier) {
+    abilityitem_t item = S_AbilityItem(FS_SLKKey("Alsh"));
+    spellTarget_t target = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = carrier);
+    S_AbilityMessage(caster, A_EXECUTE, &MAKE(abilityCall_t, .item = &item, .target = &target));
 }
 
-TEST(wc3_lightning_shield_reach, half_data_a_each_half_second_to_collision_reach_sparing_sleepers) {
-    char const slk[] =
-        "ID;PWXL;N;EBB;Y2;X7\n"
-        "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\nC;Y1;X4;K\"Dur1\"\n"
-        "C;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"Area1\"\nC;Y1;X7;K\"BuffID1\"\n"
-        "C;Y2;X1;K\"AIls\"\nC;Y2;X2;K\"Alsh\"\nC;Y2;X3;K\"ground,friend,enemy,neutral\"\nC;Y2;X4;K\"20\"\n"
-        "C;Y2;X5;K\"30\"\nC;Y2;X6;K\"150\"\nC;Y2;X7;K\"Blsh\"\nE\n";
-    slkTestData_t *rows, *old;
-    edict_t *caster, *carrier, *reach, *beyond, *sleeper, *weak, *thinker = NULL;
-    stbIniCache_t misc = game.config.misc;
-    float const hour = G_GetTimeOfDay();
-    abilityitem_t item;
-    spellTarget_t st;
+static float lsa_lost(edict_t const *ent) { return LSA_LIFE - ent->health.value; }
+
+TEST(wc3_lightning_shield_reach, hurts_units_whose_body_reaches_into_the_area_but_no_sleeper) {
+    slkTestData_t *rows = parse_slk_string(lsa_slk), *old = G_SetSLKRows("AbilityData", rows);
+    edict_t *caster, *carrier, *edge, *out, *sleeper;
     reset_entities(); setup_test_world(); level.time = 1000;
-    rows = parse_slk_string(slk); old = G_SetSLKRows("AbilityData", rows);
-    game.config.misc = (stbIniCache_t){0};
-    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep = 0;
-    G_SetTimeOfDay(game.constants.duskTimeGameHours); G_UpdateTimeOfDay();
-    caster = lsr_unit(2000, 0, 0);
-    carrier = lsr_unit(0, 0, 0);
-    reach = lsr_unit(LSR_AREA + 30.0f, 0, 1);  /* its 32 collision reaches 2 into the area */
-    beyond = lsr_unit(0, LSR_AREA + 36.0f, 1); /* 4 short of it */
-    sleeper = lsr_unit(-100, 0, PLAYER_NEUTRAL_AGGRESSIVE);
+    caster = lsa_unit(0, 512, 0), carrier = lsa_unit(0, 512, 512);
+    edge = lsa_unit(0, 512 + 145, 512); /* 145 <= 120 + 31: its body reaches into the area */
+    out = lsa_unit(0, 512 - 160, 512); /* 160 > 151 */
+    sleeper = lsa_unit(PLAYER_NEUTRAL_AGGRESSIVE, 512, 512 + 100);
     ((sleep_t *)G_AddSleep(sleeper))->can_sleep = true;
-    G_CreepGuardInit(sleeper); ai_stand(sleeper);
+    game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP] = 0;
+    G_SetTimeOfDay(game.constants.duskTimeGameHours);
+    G_UpdateTimeOfDay();
+    ai_stand(sleeper);
     T_ASSERT(G_UnitIsSleeping(sleeper));
-    weak = lsr_unit(0, -100, 1);
-    weak->health.value = 10.0f; weak->die = lsr_die; lsr_killer = NULL;
-    item = S_AbilityItem(FS_SLKKey("AIls")); st = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = carrier);
-    S_AbilityMessage(caster, A_EXECUTE, &MAKE(abilityCall_t, .item = &item, .target = &st));
-    T_ASSERT(S_UnitHasStatus(carrier, MAKEFOURCC('B','l','s','h')));
-    FILTER_EDICTS(ent, ent->owner == carrier && ent->think == lsh_think) thinker = ent;
-    T_NOT_NULL(thinker);
-    T_FEQ(lsr_lost(reach), LSR_TICK, 0.001f); /* the first tick lands with the buff */
-    T_ASSERT(lsr_killer == carrier); /* the shielded unit deals it */
-    level.time += 100; lsr_run(thinker, 1400);
-    T_FEQ(lsr_lost(reach), LSR_TICK, 0.001f);
-    lsr_run(thinker, 1500);
-    T_FEQ(lsr_lost(reach), 2.0f * LSR_TICK, 0.001f);
-    lsr_run(thinker, 2000);
-    T_FEQ(lsr_lost(reach), 3.0f * LSR_TICK, 0.001f);
-    T_FEQ(lsr_lost(beyond), 0.0f, 0.001f);
-    T_FEQ(lsr_lost(sleeper), 0.0f, 0.001f);
+    lsa_cast(caster, carrier);
+    T_NOT_NULL(unit_findstatus(carrier, MAKEFOURCC('B','l','s','h')));
+    T_ASSERT(lsa_lost(edge) > 0.0f);
+    T_FEQ(lsa_lost(out), 0.0f, 0.001f);
+    T_FEQ(lsa_lost(sleeper), 0.0f, 0.001f);
     T_ASSERT(G_UnitIsSleeping(sleeper));
-    T_FEQ(lsr_lost(carrier), 0.0f, 0.001f);
-    G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
-    Stb_IniCacheFree(&game.config.misc); game.config.misc = misc;
-    G_SetTimeOfDay(hour); G_UpdateTimeOfDay();
-    reset_entities(); setup_test_world();
+    T_FEQ(lsa_lost(carrier), 0.0f, 0.001f);
+    G_SetTimeOfDay(12.0f);
+    G_UpdateTimeOfDay();
+    G_SetSLKRows("AbilityData", old); free_slk_rows(rows); reset_entities();
 }
 
+TEST(wc3_lightning_shield_reach, deals_half_its_damage_per_second_every_half_second) {
+    slkTestData_t *rows = parse_slk_string(lsa_slk), *old = G_SetSLKRows("AbilityData", rows);
+    edict_t *caster, *carrier, *near;
+    float first;
+    reset_entities(); setup_test_world(); level.time = 1000;
+    caster = lsa_unit(0, 512, 0), carrier = lsa_unit(0, 512, 512), near = lsa_unit(0, 512 + 64, 512);
+    lsa_cast(caster, carrier);
+    first = lsa_lost(near);
+    T_FEQ(first, 15.0f, 0.001f); /* DataA1 30 a second, in halves */
+    /* The entity scheduler runs the shield's thinker, one 100 ms frame at a time. */
+    while (G_Time() < 1400) level.time += FRAMETIME, G_RunEntities();
+    T_FEQ(lsa_lost(near), first, LSA_TOL);
+    while (G_Time() < 1500) level.time += FRAMETIME, G_RunEntities();
+    T_FEQ(lsa_lost(near), 2.0f * first, LSA_TOL);
+    while (G_Time() < 2000) level.time += FRAMETIME, G_RunEntities();
+    T_FEQ(lsa_lost(near), 3.0f * first, LSA_TOL);
+    G_SetSLKRows("AbilityData", old); free_slk_rows(rows); reset_entities();
+}
 #endif

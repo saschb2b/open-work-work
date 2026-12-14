@@ -57,6 +57,30 @@ leaves it unused. `UnitUseItemPoint` answers false after `G_OrderUseItem`, and `
 before trying the use. The computer player's heroes keep `G_OrderUseItem`'s own answer. Not measured: an item the
 unit does not carry and one with nothing to use (false here).
 
+## The slot order
+
+**An item's use is its inventory slot's order, `useslot1`..6 (852008 to 852013), issued at the use's target and the
+unit's current order until the use's effect.** `tools/parity/probes/item-use-order.j` (December 2026, a Paladin per
+case, the use at 1 s) in 1.29.2:
+
+| Use | Issued-order event | `GetUnitCurrentOrder` |
+| --- | --- | --- |
+| `UnitUseItemPoint`, Flare Gun in slot 1, a point 300 south | point, 852008 | 852008, 0 at the cast (0.11 s) |
+| the same, Flare Gun in slot 3 | point, 852010 | 852010, 0 at 0.11 s |
+| `UnitUseItemPoint`, Goblin Land Mines, 200 south | point, 852008 | 852008, 0 at 0.41 s |
+| `UnitUseItemTarget`, Wand of Illusion on a Footman 300 away | target, 852008 | 0 (cast at once) |
+| the same at a Footman 900 away, beyond its range | target, 852008 | 852008 through the walk, 0 at the cast (1.19 s) |
+| `UnitUseItem`, Potion of Healing | immediate, 852008 | 0 (drunk at once) |
+
+`useslot1`..6 are not in this engine's order table (what 1.29.2's `OrderId("useslot1")` answers is not measured);
+`ORDER_ID_USESLOT1` (`g_local.h`) names the first. `G_PublishItemSlotOrder` (`g_item_order.c`) publishes the event by the use's target.
+A cast item publishes it from `spell_issue_order` (`skills/s_spell.c`) in place of the spell's own order, so the cast
+ends it as a spell's order ends. A potion (`AB_ITEM`) publishes it in `G_UseItemWithController` (`g_items.c`) once
+the drink is taken, and ends it at once. A player's click on the slot takes the same path, so it issues the same
+order. Before [#1552](https://github.com/saschb2b/open-work-work/issues/1552), neither issued any order. Not
+measured: a refused use (the potion at full life) and a player's click. The turn before the Flare and the mine is
+[#1563](https://github.com/saschb2b/open-work-work/issues/1563).
+
 ## When the order is refused
 
 Nothing is spent when:
@@ -90,6 +114,7 @@ charge goes on arrival).
 gone, life up), a Healing Salve on a legal and an illegal target and on a target it walks to, a Flare Gun at a point,
 and each native refusing an item the unit does not carry or an aim the item does not take, with 1.29.2's answers
 (true from `UnitUseItem` for the unused salve and flare gun, false from `UnitUseItemPoint` for the fired flare gun).
-`wc3_bot_items.*` covers
+`wc3_item_slot_order.*` (`t_item_slot_order.c`) covers the slot orders: the event's kind and id, slot 3's 852010, the
+order through the walk to a far ally and 0 after an instant use. `wc3_bot_items.*` covers
 the computer hero's uses. The fixture's `hfoo` has no `targType` and collision 0; the test sets the footmen to ground
 units and keeps the near ally inside the salve's 50 range.

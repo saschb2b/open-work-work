@@ -1,2 +1,2 @@
-- **Lightning Shield no longer wakes sleeping creeps.** The shield spares sleeping units and reaches a unit whose
-  edge enters its area, dealing half its damage every half second with the shielded unit as the source, as in 1.29.2.
+- **Lightning Shield hits whom it hits in Warcraft III.** It reaches units whose body touches its area, leaves
+  sleeping creeps alone instead of waking a whole camp onto the caster, and deals its damage every half second.

@@ -247,7 +247,9 @@ void G_RunTimers(void) {
         uint64_t const at = timer->remaining;
         G_AdvanceTimers(at);
         left -= at;
+        level.timer_at = level.time - (uint32_t)(left / TIMER_TICKS_PER_MS);
         G_TimerExpire(timer);
+        level.timer_at = 0;
     }
     G_AdvanceTimers(left);
 }

@@ -2520,6 +2520,7 @@ typedef struct {
     edict_t *failed_chase_target;
     uint32_t failed_chase_target_spawn, failed_chase_retry_at;
     uint32_t chase_unreachable_since; /* temporary unreachable child, not parent completion */
+    uint32_t react_end; /* ms; an Attack order on a unit acts from here, a ReactionDelay draw after it (#1511) */
 
     bool holding_position;
     /* Stop establishes a WC3 guard point. Automatic idle combat may leave
@@ -2710,7 +2711,8 @@ struct edict_s {
      * (jassref_t.serial) and stops naming the slot once it changed. */
     uint32_t serial;
     /* 1 + the minimap tier of the creep camp this creep stood in when main() ended (G_StampInitialCreepCamps), 0 for
-     * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). */
+     * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). Only a
+     * creep made later walks at enemy structures (creep_structure_walk, #1181). */
     uint8_t camp_tier;
     wander_t *wander;
     routeCache_t *route;
@@ -2842,6 +2844,7 @@ struct game_locals {
     /* Resolved MiscData gameplay constants; table defaults are applied once during initialization. */
     struct {
         float attackHalfAngle;
+        float reactionDelay; /* seconds; the most an Attack order waits before it acts (s_attack.c, #1511) */
         float maxCollisionRadius;
         /* The limits unit_effective_speed holds a speed to: a unit's, and a building type's (an uprooted Ancient). */
         float minUnitSpeed, maxUnitSpeed, minBldgSpeed, maxBldgSpeed;
@@ -3362,6 +3365,9 @@ struct level_locals {
      * service pass and left what that pass's budget still hands out. Not saved: requests pending at a save are served
      * at once after loading. */
     struct { uint32_t seq, served, left; } paths;
+    /* The game time (ms) of the timer expiry G_RunTimers is running, 0 outside one: an Attack order its callback gives
+     * waits its ReactionDelay draw from that moment, not from the tick's end (s_attack.c, #1511). Not saved. */
+    uint32_t timer_at;
     uint32_t framenum;
     uint32_t time;
     bool script_paused;
@@ -4001,6 +4007,7 @@ void G_RegisterUnitSounds(edict_t *self); /* g_monster.c */
 bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point); /* g_spawn.c */
 bool entity_is_pathing_ignored(edict_t const *ent); /* g_world.c: a construction-site indicator blocks no one */
 void SV_Physics_Toss(edict_t *ent); /* g_phys.c */
+void G_LaunchMissile(edict_t *ent); /* g_phys.c; an attack missile's first step, in fire_rocket */
 void tree_decay1(edict_t *self); /* m_tree.c */
 
 // g_model.c
@@ -5066,6 +5073,8 @@ void G_PublishIssuedImmediateOrder(edict_t *, uint32_t, uint32_t, cstring_t );
 void G_PublishIssuedTargetOrder(edict_t *, uint32_t, edict_t *, uint32_t, cstring_t);
 uint32_t G_GetIssuedOrderId(edict_t const *);
 uint32_t G_GetCurrentOrderId(edict_t const *);
+#define ORDER_ID_PATROLLING 851991 // order id; what 1.29.2's GetUnitCurrentOrder reads for a point patrol (#1553); no name
+uint32_t G_ScriptCurrentOrderId(edict_t const *);
 void G_EndCurrentOrder(edict_t *);
 bool G_GetIssuedOrderPoint(edict_t const *, vec2_t *);
 edict_t *G_GetIssuedOrderTarget(edict_t const *);
@@ -5434,6 +5443,8 @@ void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller);
 uint32_t G_ItemUseCode(edict_t const *item);
 bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim);
 bool G_ScriptUseItem(edict_t *unit, edict_t *item);
+#define ORDER_ID_USESLOT1 852008 // order id; 1.29.2's useslot1, an item's use in inventory slot 1 (2..6 follow); not in this engine's order table
+void G_PublishItemSlotOrder(edict_t *unit, int32_t slot, spellTarget_t const *st);
 uint32_t G_ItemTypeFromClass(cstring_t cls);
 
 // g_stock.c / neutral shops

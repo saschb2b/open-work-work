@@ -428,6 +428,7 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
     rocket->owner = ent;
     rocket->movetype = MOVETYPE_FLYMISSILE;
     G_StartProjectilePresentation(rocket);
+    if (!desc->fixed_target) G_LaunchMissile(rocket); /* may hit and free it: the launch frame's step (#1538) */
 //    rocket->clipmask = MASK_SHOT;
 //    rocket->solid = SOLID_BBOX;
 //    rocket->s.effects |= EF_ROCKET;
@@ -464,6 +465,8 @@ static float ai_rolldamage1(edict_t *self, int weapon) {
     return damageBase + atk->temporaryDamageBonus;
 }
 
+/* The drawn model's matrix, on purpose: a missile leaves the model's launch point. A shot after a 90 or 180 degree
+ * turn flew as long as the later ones, here and in 1.29.2 (#1538, tools/parity/probes/missile-flight-turn.j). */
 void M_GetEntityMatrix(entityState_t const *entity, mat4_t *matrix) {
     Matrix4_identity(matrix);
     Matrix4_translate(matrix, &entity->origin);
@@ -930,7 +933,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     }
     attack_survived_hit(target, attacker, damage);
     G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
-    if (is_attack) G_BotFleeHit(target, attacker, target->health.value + damage); /* steps back under 150 (#868) */
+    if (is_attack) G_BotFleeHit(target, attacker, target->health.value + damage); /* steps back (#868, #1372) */
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
@@ -1855,7 +1858,7 @@ static void ai_attack_walk(edict_t *ent) {
     } else {
         /* In range: turn on the spot, and wait in the recovery move (a standing pose, where the turn continues)
          * until the weapon is ready and the unit faces its target. Before, only the cooldown was waited for. */
-        int32_t const lag = attack_turn(ent);
+        int32_t const turn = attack_turn(ent), lag = MIN(turn, (int32_t)(level.time - ent->orders->react_end)); /* #1511 */
         if (!cooldown_ready || lag < 0) {
             ent->wait = MAX(ent->wait, attack_cooldown_remaining(ent));
             if (ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE || ACTIVE_ATTACK(ent)->weapon == WPN_ARTILLERY ||
@@ -1926,6 +1929,29 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
 
 void order_attack(edict_t *self, edict_t *target) { order_attack_internal(self, target, ATTACK_ACQUIRED); }
 
+/* Whether an arrow's one-shot (WC3_STATUS_BUFF_ONE_SHOT_ATTACK, S_AttackArmOneShot) waits for this Attack order. */
+static bool attack_one_shot_armed(edict_t const *self) {
+    FOR_LOOP(i, MAX_UNIT_STATUSES) {
+        heroabilitystatus_t const *status = self->unit_state->statuses + i;
+        if (status->level && (status->buff_flags & WC3_STATUS_BUFF_ONE_SHOT_ATTACK)) return true;
+    }
+    return false;
+}
+
+/* Fix (#1511): an Attack order on a unit, a player's or a script's, "attack" or "smart", waits a random part of
+ * Units\MiscData.txt ReactionDelay (0.25 s, "max random reaction delay") in the stand pose before it walks, turns or
+ * swings. 1.29.2's Footmen already facing their target swung 0.045 to 0.24 s after the order, spread evenly over 0 to
+ * 8 movement updates, and a chase started as late; ours swung in the order call (attack-reaction-delay.md). An arrow's
+ * one-shot order fired at 0.00 s and waits for nothing. The wait ends on a tick, so the turn of that tick may begin
+ * up to 100 ms before react_end; ai_attack_walk keeps the swing itself from starting before it. */
+static void ai_attack_react(edict_t *ent) {
+    if (level.time < ent->orders->react_end) return;
+    attack_walk(ent);
+    ai_attack_walk(ent);
+}
+
+static umove_t attack_move_react = { "stand", ai_attack_react, NULL, CAbilityAttack };
+
 /* Player orders replace retained movement; automatic acquisition keeps it so combat can resume Follow/Patrol. */
 bool S_OrderAttack(edict_t *self, edict_t *target) {
     if (!self || M_IsDead(self) || S_UnitIsCycloned(self) || S_GoldMineWorkerIsInside(self) ||
@@ -1941,8 +1967,20 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     self->orders->holding_position = false;
     order_attack_internal(self, target, ATTACK_ORDERED);
     self->orders->explicit_allied_attack = G_PlayerTreatsPlayerAsAlly(self->s.player, target->s.player);
+    if (self->goalentity == target && !G_IsDestructable(target) && !attack_one_shot_armed(self) &&
+        game.constants.reactionDelay > 0.0f) {
+        uint32_t const from = level.timer_at ? level.timer_at : level.time; /* a script timer's order: its moment */
+        self->orders->react_end = from + (uint32_t)G_Rand() % ((uint32_t)(game.constants.reactionDelay * 1000.0f) + 1);
+        if (self->orders->react_end > level.time) unit_setmove(self, &attack_move_react);
+    }
     return true;
 }
+
+/* Fix (#1539): an arrow's one-shot order fires in the order call only within 0.2 rad of its target. 1.29.2's Naga Sea
+ * Witch and Priestess of the Moon fired at 0.00 s up to 11.37 degrees off and turned first from 11.49 degrees, firing on
+ * the next movement updates (tools/parity/probes/arrow-turn.j). Later updates use AttackHalfAngle (0.5). No data key
+ * holds it. The call used AttackHalfAngle, so a Naga 12 to 28 degrees off fired at once. */
+#define ATTACK_CALL_HALF_ANGLE 0.2f // radians; 1.29.2's in-call facing gate for an arrow order, between 11.37 and 11.49 degrees
 
 /* Fix (#1437): a unit given an attack order in range, facing its target and ready swings inside the order call, as
  * 1.29.2's did (an arrow's CHANNEL at 0.00 s); the swing waited for the move's think on the next frame, 0.10 s later.
@@ -1950,7 +1988,8 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
  * is the unit's current one, which the swing's arrow cast records (S_ArrowCastSwing). */
 void S_AttackSwingNow(edict_t *self) {
     if (self->currentmove == &attack_move_walk && attack_faces_target(self) && !attack_is_cooling_down(self) &&
-        self->wait <= 0.0f && !attack_target_out_of_base_range(self) && !attack_target_too_close(self))
+        self->wait <= 0.0f && !attack_target_out_of_base_range(self) && !attack_target_too_close(self) &&
+        (!attack_one_shot_armed(self) || attack_target_off(self) <= ATTACK_CALL_HALF_ANGLE))
         ai_attack_walk(self);
 }
 

@@ -305,7 +305,7 @@ static ability_t abilitylist[] = {
     { "Ablo", CAbilityBloodlust, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Bloodlust */
 
     /* UndeadAbilityStrings.txt */
-    { "AUim", CAbilityImpale, AB_SPELL, SPELL_TARGET_POINT },  /* Impale */
+    { "AUim", CAbilityImpale, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Impale */
     { "AUts", CAbilityPassive, AB_PASSIVE },  /* Spiked Carapace */
     { "AUcb", CAbilityCarrionScarabs, AB_SPELL | AB_AUTOCAST | AB_NO_SCRIPT_ORDER, SPELL_TARGET_UNIT },  /* Carrion Beetles */
     { "AUls", CAbilityLocustSwarm, AB_SPELL },  /* Locust Swarm continues while its caster acts */
@@ -433,10 +433,10 @@ static ability_t abilitylist[] = {
     { "ANs1", CAbilityPocketFactory, AB_SPELL, SPELL_TARGET_POINT },  /* Pocket Factory (Level 1) */
     { "ANs2", CAbilityPocketFactory, AB_SPELL, SPELL_TARGET_POINT },  /* Pocket Factory (Level 2) */
     { "ANs3", CAbilityPocketFactory, AB_SPELL, SPELL_TARGET_POINT },  /* Pocket Factory (Level 3) */
-    { "ANcs", CAbilityClusterRockets, AB_SPELL, SPELL_TARGET_POINT },  /* Cluster Rockets */
-    { "ANc1", CAbilityClusterRockets, AB_SPELL, SPELL_TARGET_POINT },
-    { "ANc2", CAbilityClusterRockets, AB_SPELL, SPELL_TARGET_POINT },
-    { "ANc3", CAbilityClusterRockets, AB_SPELL, SPELL_TARGET_POINT },
+    { "ANcs", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Cluster Rockets */
+    { "ANc1", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
+    { "ANc2", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
+    { "ANc3", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
     { "ANeg", CAbilityEngineeringUpgrade, AB_PASSIVE },  /* Engineering Upgrade */
     { "ANrg", CAbilityRoboGoblin, AB_SPELL },  /* Robo-Goblin */
     { "ANg1", CAbilityRoboGoblin, AB_SPELL },
@@ -657,7 +657,7 @@ static ability_t abilitylist[] = {
     { "ACm3", CAbilityMagicImmunity, AB_PASSIVE },  /* Magic Immunity (Dragons) */
     { "ACmi", CAbilityCreepAura, AB_PASSIVE },  /* Magic Immunity (Creep) */
     { "ACmo", CAbilityMonsoon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Monsoon (creep) */
-    { "ACmp", CAbilityImpale, AB_SPELL, SPELL_TARGET_POINT },  /* Impale (Creep) */
+    { "ACmp", CAbilityImpale, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Impale (Creep) */
     { "ACnr", CAbilityAuraRegenLife, AB_PASSIVE },  /* Neutral Regen (health only) */
     { "ACpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Parasite (eredar) */
     { "ACpu", CAbilityPurge, AB_SPELL, SPELL_TARGET_UNIT },  /* Purge (Creep) */

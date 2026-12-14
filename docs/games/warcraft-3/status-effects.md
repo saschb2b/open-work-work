@@ -376,23 +376,22 @@ retain per-target partial-success semantics, and Purge may dispel even if its
 subsequent slow status cannot be allocated; these have separate ability-level
 failure semantics.
 
-## Lightning Shield damage
+## Lightning Shield reach and ticks
 
-`lsh_think` (`skills/s_orc_abilities.c`) deals the shield as retail 1.29.2 does, measured with the Wand of Lightning
-Shield (AIls, Area 160, DataA 20) in `tools/parity/probes/lightning-shield-area.j`, `lightning-shield-reach.j` and
-`lightning-shield-sleep.j` (#1546):
+Measured in 1.29.2 with `tools/oww.py parity tools/parity/probes/lightning-shield.j` (issue #1546): a Wand of
+Lightning Shield (`AIls`: Area1 160, DataA1 20) on a Footman at Lost Temple's sleeping centre camp.
 
-| What | Retail | Read from |
-|---|---|---|
-| Tick | half of DataA every 0.5 s (7 on a Paladin, 10 on a 0-armour gnoll), the first as the buff lands | the cast's own alias (`thinker->class_id`), not Alsh |
-| Reach | Area plus the target's collision: a Paladin (32) at 186 and 188 is hit, at 196 not | `Area1` + `collision` |
-| Sleeping creep | never hit, so a shield beside a camp does not wake it | `G_UnitIsSleeping` |
-| Damage source | the shielded unit (`GetEventDamageSource` is the Footman, not the caster) | the thinker's owner |
+- **Reach:** a unit is hit when its centre is within Area1 plus its own collision (UnitBalance `collision`, 31 for a
+  Footman): Footmen 174 and 190 from the carrier were hit, one 204 away was not. The carrier's own size does not count.
+- **Sleepers:** a creep in natural sleep is never hit. The one 100 away woke in the same tick, untouched (the camp's
+  call for help from the hurt awake Gnoll), and was hit from the next tick on.
+- **Ticks:** DataA1 is per second, dealt as two halves 0.5 s apart (10, 10, ...), the first when the buff lands.
+- Every other unit is hit: own, allied, enemy and Neutral Hostile, never the carrier.
+- **Source:** the shielded unit deals the damage: `GetEventDamageSource` named the Footman, not the Paladin who used
+  the wand (`tools/parity/probes/lightning-shield-sleep.j`, which also places Paladins 188 and 196 from the Footman:
+  188 hit, 196 not). Area1 and DataA1 come from the cast's own alias (`AIls`, `ACls`), not Alsh's row.
 
-What looked like damage beyond the area in the issue was the camp the shield had woken: the engine hit the sleeping
-Gnoll Assassin 99 from the Footman, and the gnolls then attacked the Paladins further out. Retail's script
-`UnitUseItemTarget` lands the wand between 0.53 and 0.58 s after a call at 0.5 s (ticks 0.55, 1.05, ...); the engine
-lands it on the call's frame. Whether other area damage also spares sleeping creeps is not measured.
+`lsh_think` (`skills/s_orc_abilities.c`) applies these. The tests are in `t_lightning_shield_reach.c`.
 
 ## Area status partial-success regression coverage
 

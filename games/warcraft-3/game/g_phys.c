@@ -201,6 +201,14 @@ void SV_Physics_Toss(edict_t *ent) {
     }
 }
 
+/* An attack's homing missile takes its first step at its shooter's damage point, in fire_rocket (#1538). 1.29.2 hit a
+ * target within a tenth of a second's flight of the launch point at the damage point (a Firelord's 1200 missile 100
+ * from a Footman, an Archer's 900 one 88 from it; tools/parity/probes/missile-flight-near.j). G_RunEntities stepped a
+ * new missile on its launch frame or the next, as its edict came after its shooter's or before: such a hit came a
+ * frame late or not, and every flight varied by a frame. spawn_time marks the frame the step was taken. */
+void G_LaunchMissile(edict_t *ent) { ent->spawn_time = G_Time(), SV_Physics_Toss(ent); }
+static bool G_MissileLaunchedNow(edict_t const *ent) { return ent->missile && !(ent->aiflags & AI_PROJECTILE_FIXED_TARGET) && ent->spawn_time == G_Time(); }
+
 void SV_Physics_Link(edict_t *ent) {
     vec3_t const old = ent->s.origin;
     ent->s.origin = ent->goalentity->s.origin;
@@ -260,7 +268,7 @@ void G_RunEntity(edict_t *ent) {
         SAFE_CALL(ent->prethink, ent);
         switch (ent->movetype) {
             case MOVETYPE_STEP: SV_Physics_Step(ent); break;
-            case MOVETYPE_FLYMISSILE: SV_Physics_Toss(ent); break;
+            case MOVETYPE_FLYMISSILE: if (!G_MissileLaunchedNow(ent)) SV_Physics_Toss(ent); break;
             case MOVETYPE_LINK: SV_Physics_Link(ent); break;
             default:
 //            gi.error("SV_Physics: bad movetype %d", edict->movetype);

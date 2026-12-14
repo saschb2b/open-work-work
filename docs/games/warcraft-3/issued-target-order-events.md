@@ -85,8 +85,8 @@ and `GetOrderTargetItem()` the item and `GetOrderTargetUnit()` null. The Paladin
 
 ## Known limitations
 
-- An item's inventory click issues its slot's order (`useslot1`..6) in retail; it publishes no issued-order event
-  here yet.
+- An item's use, a click on its slot or a script's `UnitUseItem*`, issues the slot's order (`useslot1`..6, 852008
+  and on) as a point, target or immediate order, as in 1.29.2 ([the slot order](script-item-use.md#the-slot-order)).
 
 - The order table holds all 348 orders of Warcraft III 1.29.2, so every order the engine dispatches by name has its retail id; a string outside it gives 0. Build orders use the structure rawcode directly.
 - Training, upgrading and researching publish the immediate issued-order event only when a JASS order native starts them; the command card's buttons and the AI do not publish it yet.

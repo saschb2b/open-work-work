@@ -24,10 +24,10 @@ Retail-accurate spike spacing and lift motion remain future work.
 - `DataD` determines the separate air-time duration for ground and hero units.
   Landing does not end stun, and a shorter custom stun does not prematurely
   end the airborne presentation.
-- `DataE` (Uninterruptible, introduced in 1.32.6) determines whether movement
-  by the original caster cancels the pending wave; legacy data without this
-  column is interruptible. It does **not** change the ordinary cast-point or
-  unit animation scheduler.
+- `DataE` (Uninterruptible, introduced in 1.32.6) determines whether the end
+  of the caster's channel (a stop, a move, a stun) cancels the pending wave;
+  legacy data without this column is interruptible. It does **not** change the
+  ordinary cast-point or unit animation scheduler.
 - `DataF` (Airborne Units Vulnerable, introduced in 1.32.6) controls physical
   attack admission and damage while a victim is airborne. Legacy rows without
   the column prevent both. New unit-targeted spells remain blocked in either
@@ -48,10 +48,36 @@ are processed by projected distance and stable edict index for exact ties.
 An invisible `ImpH` identity edict tracks each hit with the wave pointer,
 wave incarnation timestamp, victim pointer and victim incarnation timestamp.
 Markers are retired when their wave finishes, its caster dies or its original
-caster slot is recycled. Legacy DataE=0 waves also terminate when the caster
-moves more than 0.5 world units from the snapshotted cast origin, while
-DataE=1 waves continue unaffected by movement. Multiple waves can hit the
-same target independently; one wave cannot hit it again on later simulation frames.
+caster slot is recycled. Multiple waves can hit the same target independently; one wave cannot hit it again on later
+simulation frames.
+
+**Impale is a channel** (`AB_SPELL | AB_CHANNEL`, `AUim` and `ACmp`). The wave is the caster's channel thinker
+(`S_SpellChannelThinker`). It holds the caster until `DataB` (Wave Time) + 0.09 s after EFFECT (`IMPALE_TAIL_MS`),
+when FINISH and ENDCAST fire. That is 0.39 s for stock `AUim`, whatever the caster's `castbsw`. A stop, a move or a
+stun ends the channel at once (ENDCAST, no FINISH), and a legacy (`DataE` 0) wave ends with it. A `DataE` 1 wave keeps
+travelling.
+
+Measured in 1.29.2 (issue #1387, `build/retail/cl_*.j`): a Crypt Lord at level 10 impaled toward a target.
+
+| Case | EFFECT | ENDCAST |
+|---|---|---|
+| Stock (Wave Time 0.3) | 0.41 | 0.80 |
+| `-obj AUim.Uim2:1=1` | 0.41 | 1.50 |
+| `-obj AUim.Uim2:1=2` | 0.41 | 2.50 |
+| `Ucrl.ucbs` 0.1 or 2, or `Uim1` 1200 | 0.41 | 0.80 |
+| `Ucrl.ucpt=0.8` | 0.80 | 1.20 |
+| `stop` 0.19 s after EFFECT (Wave Time 1) | 0.41 | 0.60, no FINISH; a sheep 183 away took no damage |
+
+Unstopped, the sheep took Impale's damage at 1.81 s, after its air time. Before the fix, the engine held the caster
+for its `castbsw` (1.1 s for the Crypt Lord) and let the wave run on after a stop. Pitfalls:
+
+- A paused target took no Impale damage in retail. Use an unpaused neutral (a sheep) to see the wave land.
+- Logging `GetUnitCurrentOrder` from a 0.01 s timer kept the retail probe from writing its result. Log the order in
+  the event handlers instead.
+- The issue's "Carrion Scarabs EFFECT 0.3, ENDCAST 0.7" was the heroprobe's slot-3 Impale in round 11. The
+  `carrionscarabs` order was refused in every slot, in retail and natively.
+
+Tests: `wc3_impale_channel.*` and `wc3_spell.impale*`.
 
 The wave remains authoritative if its visual assets are missing. It does not
 use a projectile model and is independent of camera, frame rate and animation
@@ -159,7 +185,6 @@ The regular area target filter may include airborne victims only when DataF=1.
 Tests exercise a legacy row without DataE/F, a modern row with both fields,
 a moving caster, a saved airborne victim and the same target immediately after
 landing. **Known limitations:** exact retail overlap semantics for two distinct
-Impales, whether other spell effects can bypass the airborne target lock, and
-complete old-client cast-animation interruption behaviour still require retail
-traces. The current DataE movement rule intentionally affects only the
-already-launched wave, not engine animations or arbitrary scripted order changes.
+Impales and whether other spell effects can bypass the airborne target lock
+still require retail traces. Whether a 1.32.6+ `DataE` 1 Impale still holds its
+caster as a channel is unmeasured (1.29.2 has no such column).

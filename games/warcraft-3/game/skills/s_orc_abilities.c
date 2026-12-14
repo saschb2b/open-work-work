@@ -252,16 +252,12 @@ float S_PurgeMoveReduction(edict_t const *unit) {
  *          <Alsh,DataA1> damage per second to units around it. |nLasts
  *          <Alsh,Dur1> seconds."
  *
- * Applies the Blsh buff to the target and spawns a periodic thinker that damages the units around the carrier.
- * Retail 1.29.2 (#1546, probes lightning-shield-reach.j and -sleep.j): half of DataA every 0.5 s, the first tick
- * as the buff lands; it reaches a unit whose collision circle enters Area (a 32-collision Paladin at 188 from a
- * 160 shield is hit, at 196 not); a sleeping creep is never hit, so the shield does not wake a camp; and the damage
- * source is the shielded unit. The engine dealt all of DataA each second from the cast on, centre to centre, to
- * sleepers too, from the caster, and read Alsh's row whatever alias (the wand's AIls) was cast. Retail's script
- * UnitUseItemTarget lands the wand about 0.05 s after the call, so its ticks read 0.55, 1.05, ... there; ours land on
- * the call's frame (0.5, 1.0, ...), the nearest a 100 ms frame gets.
+ * Applies the Blsh buff to the target and spawns a periodic thinker that
+ * damages all other living units within Area of the carrier. The shielded unit is the damage source: 1.29.2's
+ * GetEventDamageSource named the Footman carrying the wand's shield, not the Paladin who used it
+ * (tools/parity/probes/lightning-shield-sleep.j); the engine credited the caster.
  */
-#define LSH_TICK_MS 500 // ms; retail's measured tick, each dealing half of DataA (DataA is per second)
+#define LSH_TICK_MS 500 // ms; 1.29.2 deals DataA1 a second as two halves 0.5 s apart (tools/parity/probes/lightning-shield.j)
 
 void lsh_think(edict_t *thinker) {
     edict_t *carrier = S_SpellChannelOwner(thinker);
@@ -271,11 +267,16 @@ void lsh_think(edict_t *thinker) {
     level = G_UnitStatusLevel(carrier, MAKEFOURCC('B', 'l', 's', 'h'));
     if (!level || G_Time() >= thinker->spawn_time) { G_FreeEdict(thinker); return; }
     if (thinker->freetime && G_Time() < thinker->freetime) return;
+    /* The cast's own alias (the wand's AIls, a creep's ACls), as every other spell reads its row; Alsh's was read. */
     area = S_SpellNumber(thinker->class_id, ABILITY_NUMBER_AREA, level);
-    damage = S_SpellData(thinker->class_id, level, 1) * LSH_TICK_MS / 1000.0f;
+    damage = S_SpellData(thinker->class_id, level, 1);
+    /* Fix (#1546): measured in 1.29.2, a unit is hit when its body reaches into the area (centre within Area plus its
+     * collision: Footmen 190 away were hit by Area 160, 204 away not), a sleeping creep is left alone and the damage
+     * comes in halves every 0.5 s. The engine took centres within Area only, DataA1 once a second, and hit sleepers,
+     * which woke a whole creep camp onto the caster. */
     FILTER_EDICTS(target, target != carrier && S_SpellIsAliveTarget(target) && !G_UnitIsSleeping(target) &&
-                  Vector2_distance(&target->s.origin2, &carrier->s.origin2) <= area + target->collision)
-        S_SpellDamage(target, carrier, (int)MAX(1.0f, damage));
+                  Vector2_distance(&target->s.origin2, &carrier->s.origin2) <= area + MAX(0.0f, target->collision))
+        S_SpellDamage(target, carrier, (int)MAX(1.0f, damage * LSH_TICK_MS / 1000.0f));
     thinker->freetime = G_Time() + LSH_TICK_MS;
 }
 

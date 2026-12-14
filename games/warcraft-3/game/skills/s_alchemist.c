@@ -12,9 +12,6 @@ static float alchemist_missile_speed(uint32_t code) {
 
 /* ---- Healing Spray (ANhs): channeled point AoE heal waves ---------------- */
 
-#define HEALING_SPRAY_FIRST_MS 790 // milliseconds; EFFECT to the first wave's heal, 1.29.2 (build/retail/hspray*.j) for DataB 1 and 2 and targets 212 and 700 away
-#define HEALING_SPRAY_TAIL_MS 480 // milliseconds; the channel's end after the last wave's heal plus one DataB, 1.29.2 (same probes: ENDCAST at EFFECT + 1.27 s + DataF * DataB)
-
 static bool healing_spray_hits(edict_t *caster, uint32_t code, edict_t *target, float radius, vec2_t const *origin) {
     if (!target || !S_SpellIsAliveTarget(target)) return false;
     if (Vector2_distance(&target->s.origin2, origin) > radius) return false;
@@ -94,7 +91,7 @@ void healing_spray_think(edict_t *ent) {
     }
     FILTER_EDICTS(target, healing_spray_hits(caster, ent->class_id, target, ent->collision, &ent->s.origin2))
         S_SpellHeal(target, heal);
-    ent->freetime = now + (uint32_t)(MAX(0.1f, ent->wait) * 1000.0f) + (--ent->resources ? 0 : HEALING_SPRAY_TAIL_MS);
+    ent->freetime = now + (uint32_t)(MAX(0.1f, ent->wait) * 1000.0f) + (--ent->resources ? 0 : CLUSTER_WAVE_TAIL_MS);
 }
 
 /* Name=Healing Spray
@@ -117,7 +114,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityHealingSpray) {
     thinker->resources = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 6)); /* DataF waves */
     thinker->think = healing_spray_think;
     /* Fix (#1385): the first wave heals 0.79 s after EFFECT, wherever the target is; the engine healed at EFFECT. */
-    thinker->freetime = G_Time() + HEALING_SPRAY_FIRST_MS;
+    thinker->freetime = G_Time() + CLUSTER_WAVE_FIRST_MS;
 }
 
 /* ---- Acid Bomb (ANab): homing bottle, impact splash and status DOT ---- */

@@ -155,7 +155,7 @@ stopped and for a builder after Build or Repair. The issued record stays until t
 clears the mark. Trigger responses read their [own event](trigger-events.md#the-event-queue-grows). Not measured: whether 1.29.2 reads
 `stop` or 0 right after a Stop (Open Work Work: `stop`, as the order is published after the unit stands), and the
 order of an idle unit that auto-acquires a target (Open Work Work: 0). The mark is not saved; neither is the issued
-record, so a loaded game reads 0 for every unit.
+record, so a loaded game reads 0 for every unit ([#1567](https://github.com/saschb2b/open-work-work/issues/1567)).
 
 **A paused unit reads 851973** ([#1454](https://github.com/saschb2b/open-work-work/issues/1454),
 `tools/parity/probes/pause-current-order.j`). In 1.29.2, `GetUnitCurrentOrder` read 851973 for an idle Footman and
@@ -164,6 +164,23 @@ for a moving one from the `PauseUnit(u, true)` call on, and still in the call th
 `ORDER_ID_PAUSED` while `UNIT_FLAG_SCRIPT_PAUSED` is set and in the frame `unitState_t.unpaused` names. The game's own
 reads (`G_GetCurrentOrderId`) see the real order. Not measured: what a stunned unit reads, or one paused by an ability
 rather than `PauseUnit`. Test: `wc3_pause_current_order.*`.
+
+**A point patrol reads 851991** ([#1553](https://github.com/saschb2b/open-work-work/issues/1553),
+`tools/parity/probes/patrol-order-id.j`, `patrol-unit-walk.j`). In 1.29.2, sampled every 10 ms for 6 s:
+
+| Order | Returns | Issued event | `GetUnitCurrentOrder` |
+| --- | --- | --- | --- |
+| `IssuePointOrder(u, "patrol", ...)`, `GroupPointOrder` "patrol" | true | point, 851990 | 851991 from the call on |
+| `IssueTargetOrder(u, "patrol", own Footman)` | true | target, 851990 | 851990 |
+| `IssuePointOrderById(u, 851991, ...)` | false | point, 851991 | 0, no order (an idle Footman) |
+
+851991 has no name in the order table. The native returns it through `G_ScriptCurrentOrderId` (`m_unit.c`), which
+maps a current `patrol` with a point to `ORDER_ID_PATROLLING`. The game's own reads keep 851990, since they compare
+with `G_OrderId("patrol")`. `G_IssuePointOrderById` publishes 851991's two point events and returns false. A patrol
+at a unit is a follow of it, as `move` on a unit is (`unit_issuetargetorder_now`). At a paused Footman 400 away, both
+walked 40 and stood 359 from it. At a walking one, both trailed it and stood about 400 from it once it stopped. Not
+measured: a patrol at an enemy or at a structure, and what a player's patrol click on a unit does. Test:
+`wc3_patrol_order_id.*`.
 
 ## Replacement, Stop, Hold, and death
 

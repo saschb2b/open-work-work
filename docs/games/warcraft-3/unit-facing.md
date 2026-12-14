@@ -55,14 +55,27 @@ Mortar Team, Gyrocopter, Knight, Dryad, Gryphon Rider, Faerie Dragon) from facin
 - The earlier reading, "about turnRate per 0.1 s", only fitted the units measured first. It is superseded by the
   table.
 
+### SetUnitFacing
+
+`tools/parity/probes/set-unit-facing.j` (#1542): `SetUnitFacing` sets the gameplay facing at once in 1.29.2 too. Only
+the drawn facing trails.
+
+- A Naga Sea Witch and a Priestess of the Moon facing east were given `SetUnitFacing 180` and, in the same call, an
+  arrow at a Footman due west. Both fired CHANNEL in the order call while `GetUnitFacing` still read 0. An arrow fires
+  in the call only within 0.2 rad of its target ([attack swing rate](attack-swing-rate.md)), so the gameplay facing
+  was already 180.
+- After `SetUnitFacing 180`, the Knight's and the Priestess's drawn facings (`orientInterp` 4, `turnRate` 0.5 and
+  0.4) turned alike: a gameplay facing turning at `turnRate` would have split them. The engine gave the same angles
+  at the 0.1 s tick boundaries (Footman 23, 104 and 138 degrees at 0.1, 0.3 and 0.4 s; Knight 14, 74 and 100).
+
 ## What stays different
 
-- `SetUnitFacing` and `SetUnitFacingTimed` set the gameplay facing at once. In 1.29.2 the mover may turn it at
-  `turnRate`, and the drawn facing follows that. Not measured yet (#1542).
-- A melee attacker swings 0.23 s after the order whatever the turn (#1511).
+- `SetUnitFacingTimed` sets the gameplay facing at once. 1.29.2 turns it over the duration, by angle × 0.03 / duration
+  an update, and stops a few degrees short (172.8 degrees of 180 for 0.5 and 1.0 s; #1568).
 
 ## Tests
 
 `games/warcraft-3/game/tests/t_unit_facing.c`: `GetUnitFacing` trails `SetUnitFacing` by the curve through
 `G_RunFrame` for two levels, worked by hand. `CreateUnit`, `RestoreUnit` and `BlzSetUnitFacingEx` set both angles. A
-save in the middle of a turn keeps it (save 227).
+save in the middle of a turn keeps it (save 227). `t_set_unit_facing_now.c`: `SetUnitFacing` sets the gameplay facing
+in the call, before any tick, and leaves the drawn one where it was.

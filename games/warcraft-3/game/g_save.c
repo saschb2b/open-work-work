@@ -219,7 +219,10 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 85: channel_t.point also holds a unit target's place at the cast's begin (native 225). */
 /* Browser version 86: abilityCooldownSet_t.cost and fields, a rank's set mana cost (native 226). */
 /* Browser version 87: edict_t.facing and turnvel, the gameplay facing and the drawn facing's turn speed (native 227). */
-static uint32_t const save_version = 87;
+/* Browser version 88: a Cluster Rockets thinker is its caster's channel and carries its code (native 228). */
+/* Browser version 89: an Impale wave is its caster's channel and holds it after its sweep (native 229). */
+/* Browser version 90: unitOrders_t.react_end, an Attack order's ReactionDelay wait, and its wait move (native 230). */
+static uint32_t const save_version = 90;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -351,7 +354,13 @@ static uint32_t const save_version = 87;
  * BlzSetUnitAbilityManaCost writes (#1509). */
 /* Version 227 adds edict_t.facing and turnvel: the gameplay facing that turns at turnRate, and the speed at which the
  * drawn s.angle follows it by the UnitData orientInterp curve (#1493). Both are kept by the raw edict record. */
-static uint32_t const save_version = 227;
+/* Version 228: a tinker_rockets_think thinker is its caster's channel (its channel_t.serial), its class_id the cast's
+ * code (ANcs) instead of the Engineering variant, and its freetime the channel's end after the last wave (#1386). */
+/* Version 229: an impale_wave_think wave is its caster's channel (a channel_t with the cast's serial), and one whose
+ * previous_distance reached its distance holds that channel until DataB + 0.09 s after it began (#1387). */
+/* Version 230 adds unitOrders_t.react_end, the moment an Attack order on a unit acts after its ReactionDelay
+ * draw, and the attack_move_react move it waits in (#1511). */
+static uint32_t const save_version = 230;
 
 #endif
 

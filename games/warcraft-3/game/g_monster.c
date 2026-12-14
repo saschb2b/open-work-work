@@ -415,6 +415,13 @@ void G_ApplyUnitAbilityTraits(edict_t *ent) {
     G_SetUnitFlag(ent, UNIT_FLAG_NO_PATHING, true);
 }
 
+/* A missile weapon's launch point in model space (M_GetEntityMatrix: +X ahead, +Y to the left). UnitWeapons' launchX
+ * and launchY are the unit's own right and ahead (#1538): 1.29.2's Firelord (launchY 100) and Archer (62) shot a Footman
+ * 450 away in 350/1200 and 388/900 s (tools/parity/probes/missile-flight.j). They were stored as model x and y, so
+ * launchY went to the unit's side and those flights ran 0.1 s long. Which side launchX is was not measured: it changes
+ * a flight only by its square. */
+static vec3_t G_UnitLaunchOrigin(uint32_t id) { return MAKE(vec3_t, G_UnitAttack1LaunchY(id), -G_UnitAttack1LaunchX(id), G_UnitAttack1LaunchZ(id)); }
+
 /* Initialize a unit entity from the unit data tables.
  * Reads model path, scale, collision radius, HP, mana, and attack parameters
  * (type, weapon class, damage dice, range, projectile model/speed) for the
@@ -584,9 +591,7 @@ void SP_SpawnUnit(edict_t *self) {
     if (self->unit_state->attack1.weapon == WPN_MISSILE || self->unit_state->attack1.weapon == WPN_ARTILLERY ||
         self->unit_state->attack1.weapon == WPN_MSPLASH || self->unit_state->attack1.weapon == WPN_MBOUNCE ||
         self->unit_state->attack1.weapon == WPN_ALINE || self->unit_state->attack1.weapon == WPN_MLINE) {
-        self->unit_state->attack1.origin.x = G_UnitAttack1LaunchX(self->class_id);
-        self->unit_state->attack1.origin.y = G_UnitAttack1LaunchY(self->class_id);
-        self->unit_state->attack1.origin.z = G_UnitAttack1LaunchZ(self->class_id);
+        self->unit_state->attack1.origin = G_UnitLaunchOrigin(self->class_id);
         self->unit_state->attack1.projectile.model = G_RegisterModel(G_UnitProfile(self->class_id)->attack[0].art);
         self->unit_state->attack1.projectile.arc = G_UnitProfile(self->class_id)->attack[0].arc;
         self->unit_state->attack1.projectile.speed = G_UnitProfile(self->class_id)->attack[0].speed;
@@ -594,9 +599,7 @@ void SP_SpawnUnit(edict_t *self) {
     if (self->unit_state->attack2.weapon == WPN_MISSILE || self->unit_state->attack2.weapon == WPN_ARTILLERY ||
         self->unit_state->attack2.weapon == WPN_MSPLASH || self->unit_state->attack2.weapon == WPN_MBOUNCE ||
         self->unit_state->attack2.weapon == WPN_ALINE || self->unit_state->attack2.weapon == WPN_MLINE) {
-        self->unit_state->attack2.origin.x = G_UnitAttack1LaunchX(self->class_id);
-        self->unit_state->attack2.origin.y = G_UnitAttack1LaunchY(self->class_id);
-        self->unit_state->attack2.origin.z = G_UnitAttack1LaunchZ(self->class_id);
+        self->unit_state->attack2.origin = G_UnitLaunchOrigin(self->class_id);
         self->unit_state->attack2.projectile.model = G_RegisterModel(G_UnitProfile(self->class_id)->attack[1].art);
         self->unit_state->attack2.projectile.arc = G_UnitProfile(self->class_id)->attack[1].arc;
         self->unit_state->attack2.projectile.speed = G_UnitProfile(self->class_id)->attack[1].speed;

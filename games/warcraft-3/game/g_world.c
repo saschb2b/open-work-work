@@ -14,7 +14,11 @@ static uint8_t entity_dynamic_pathing_flags(edict_t const *ent, uint8_t mover_fl
 bool entity_is_pathing_ignored(edict_t const *ent) {
     /* A construction-site indicator is a visible reservation, not a building
      * obstacle. Once construction starts, the real structure blocks movement. */
-    return G_UnitIsStructure(ent) && (ent->s.flags & EF_NOT_SELECTABLE) && !G_GetConstruction(ent);
+    if (G_UnitIsStructure(ent) && (ent->s.flags & EF_NOT_SELECTABLE) && !G_GetConstruction(ent)) return true;
+    /* Of the non-unit edicts only a destructable's collision circle is a footprint. Spell thinkers and missiles keep
+     * an Area or a hit radius in `collision`; routing stamped them, and a rebake during Stampede closed a square
+     * twice its Area wide, so CreateUnit put the next units up to 1100 from where it was asked (#1543). */
+    return !(ent->svflags & SVF_MONSTER) && !ent->pathtex && !G_IsDestructable(ent);
 }
 
 /* WC3 pathing TGAs are transposed relative to model/world axes. Destructable

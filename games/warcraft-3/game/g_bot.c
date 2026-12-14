@@ -31,6 +31,9 @@
                                              // and not at 34% (#868); under it a Hero flees on the flee scan
 #define BOT_FLEE_UNIT_LIFE 150.0f // hit points before the hit; 1.29.2's units stepped back from a hit taken at 148
                                   // and never at 150, whatever their maximum life (200, 360 to 1000; #868)
+#define BOT_FLEE_BAND_FIRST 200.0f // hit points; the lowest of the hundreds above which a hit also steps a unit back
+#define BOT_FLEE_BAND_LAST 600.0f // hit points; the highest: 1.29.2 stepped at 600 and 605, never at 700 to 1909
+#define BOT_FLEE_BAND_WIDTH 10.0f // hit points above the hundred; stepped at 409.9 and 605, never at 410 or 610
 #define BOT_HERO_ITEM_SCAN_MS 1000u // ms; 1.29.2 sends its idle hero for an item on a 1 s tick (#869)
 #define BOT_HERO_ITEM_RADIUS 1000.0f // world units past the hero's edge; 1.29.2's took 1030, left 1050 (#869)
 #define BOT_HERO_BUY_SCAN_MS 2000u // BZ_COMPAT_GUESS: retail shop-purchase cadence is unknown
@@ -85,6 +88,14 @@ typedef enum {
     BOT_HERO_REFUSED, /* a dead Hero no Altar can take now, or a new Hero while SetNewHeroes is off */
 } botHeroRequest_t;
 
+/* What one building of a SetProduce request came to; G_BotProduce dispatches on it (G_BotBuildNearTown and
+ * G_BotBuildOnTownMine decide). */
+typedef enum {
+    BOT_BUILD_NONE, /* no worker or no site: the request stops */
+    BOT_BUILD_STARTED, /* a worker took the order */
+    BOT_BUILD_HELD, /* the order was refused over the computer's own unit on the site; the next unit asks again */
+} botBuild_t;
+
 /* When a computer hero uses an item of one class, read by the hero item policy. The moments of the classes that
  * restore nothing are 1.29.2's, measured (docs/games/warcraft-3/player-ai.md#heroes-use-their-items). */
 typedef enum {
@@ -113,8 +124,9 @@ typedef struct {
  * (AIsp), Wands of Negation (AIdi) and Illusion (AIil), Staff of Sanctuary (ANsa); the Potions of Mana and Mana Stone
  * (AIma) and Scroll of Mana (AImr), kept by lone Mountain Kings and Paladins at 5% mana, in a fight and out of one
  * (the engine drank them under a quarter of its mana until #580's measurement). Scroll of Restoration (AIra) too: a
- * lone Paladin kept it in 21 measured scenes at any life and mana, quiet or fighting one to six Footmen, beside its own
- * wounded army or with fifteen wounded Heroes elsewhere, though Paladins on Plunder Isle read it; open in #580. */
+ * lone Paladin kept it in 21 measured scenes at any life and mana. These items and the Potion of Restoration only pay
+ * a heal the Hero has chosen and cannot afford (ai_cast_pay in skills/s_ai_cast.c), as 1.29.2's Paladins read and
+ * drank them for a Holy Light on a friend under attack (#580). */
 static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','h','e'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
     { MAKEFOURCC('A','I','r','e'), BOT_ITEM_LAST }, /* ItemRestore: Potion of Restoration */
@@ -1215,15 +1227,15 @@ static bool G_BotBuildPending(player_t *player) {
 /* A building made on a mine (isBuildOn: the Haunted Gold Mine) goes on the town's free mine, by the worker nearest
  * it. undead.ai's undead_mine(town) asks SecondaryTown(town, 1, UNDEAD_MINE) behind TownHasMine(town); the ring
  * search of other buildings never reaches a mine's centre, so an Undead expansion was never haunted. */
-static bool G_BotBuildOnTownMine(player_t *player, uint32_t class_id, int32_t town_id) {
+static botBuild_t G_BotBuildOnTownMine(player_t *player, uint32_t class_id, int32_t town_id) {
     edict_t *mine = G_BotTownMine(player, town_id < 0 ? 0 : town_id), *best = NULL;
     float best_dist = 0;
-    if (!mine || !G_BotFreeMine(player, mine) || G_BotBuildPending(player)) return false;
+    if (!mine || !G_BotFreeMine(player, mine) || G_BotBuildPending(player)) return BOT_BUILD_NONE;
     FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) {
         float dist = Vector2_distance(&mine->s.origin2, &worker->s.origin2);
         if (!best || dist < best_dist) { best = worker; best_dist = dist; }
     }
-    return best && G_IssueBuildOrder(best, class_id, &mine->s.origin2);
+    return best && G_IssueBuildOrder(best, class_id, &mine->s.origin2) ? BOT_BUILD_STARTED : BOT_BUILD_NONE;
 }
 
 /* qsort order of workers, the newest first: an edict's serial grows with each unit made (G_InitEdict). */
@@ -1232,7 +1244,7 @@ static int G_BotNewerFirst(void const *a, void const *b) {
     return (x < y) - (x > y);
 }
 
-static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town_id) {
+static botBuild_t G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town_id) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     /* The search is centred on the town, not on its hall: with the hall gone no building was ever ordered again,
      * the hall itself least of all. A request that names no town still goes to the first one. */
@@ -1242,7 +1254,7 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     edict_t **crew;
     uint32_t count, workers = 0;
     bool built = false, held = false;
-    if (!bot || !origin || G_BotBuildPending(player)) return false;
+    if (!bot || !origin || G_BotBuildPending(player)) return BOT_BUILD_NONE;
     /* Fix (#1414): 1.29.2 searches from halfway between the hall and its mine and keeps both clear (G_BotBuildSites);
      * the search ran round the hall and put the first Farms in the mine's path. */
     mine = G_BotTownMine(player, town);
@@ -1252,7 +1264,7 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     /* Fix (#1481): the order goes to the newest free worker that reaches the site. 1.29.2 gave a town's five
      * Peasants their Farms from the last made to the first; the oldest, first in edict order, was given each. */
     FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) workers++;
-    if (!workers) return false;
+    if (!workers) return BOT_BUILD_NONE;
     crew = gi.MemAlloc(workers * sizeof(*crew));
     workers = 0;
     FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) crew[workers++] = worker;
@@ -1265,9 +1277,12 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
         /* Fix (#1512): the search took the next site past one its own unit that cannot be shoved stood on. 1.29.2
          * asked for that site again each second, every order refused, and built nothing (fbBpark). */
         held = !built && G_EvaluateBuildPlacement(crew[w], class_id, &sites[i], NULL) == PLACE_UNIT_BLOCKED;
+        /* Fix (#1522): only an accepted order was reported. 1.29.2 fired the issued point order for each of the AI's
+         * refused ones too, with the building's id and the site (fbBpark); a script's refused order fires none. */
+        if (held) G_PublishIssuedPointOrder(crew[w], class_id, &sites[i], crew[w]->s.player, "build");
     }
     gi.MemFree(crew);
-    return built;
+    return built ? BOT_BUILD_STARTED : held ? BOT_BUILD_HELD : BOT_BUILD_NONE;
 }
 
 /* A Keep, a Guard Tower or a Spirit Tower is in no worker's Builds: it is the Upgrade of a building the player
@@ -1337,10 +1352,12 @@ bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town
                 made++;
                 continue;
             }
-            if (!(G_UnitData(class_id)->isBuildOn ? G_BotBuildOnTownMine : G_BotBuildNearTown)(player, class_id, town_id)) {
-                stop_reason = "no_worker_or_build_site";
-                break;
-            }
+            botBuild_t (*const site)(player_t *, uint32_t, int32_t) = G_UnitData(class_id)->isBuildOn ?
+                G_BotBuildOnTownMine : G_BotBuildNearTown;
+            botBuild_t const build = site(player, class_id, town_id);
+            stop_reason = build == BOT_BUILD_HELD ? "build_site_held" : "no_worker_or_build_site";
+            if (build == BOT_BUILD_HELD) continue; /* 1.29.2 asked again for each building of the request (#1522) */
+            if (build == BOT_BUILD_NONE) break;
             made++;
             stop_reason = "serialized_building_placement";
             break; /* common.ai retries deficits; one pending footprint at a time prevents overlapping reservations. */
@@ -2776,10 +2793,15 @@ static void G_BotFleeStep(edict_t *unit, edict_t const *foe) {
 
 /* Fix (#868): 1.29.2 steps a computer's unit back in the frame of each hit it takes under BOT_FLEE_UNIT_LIFE (its
  * life before the hit), away from the enemy that hit it, and never between hits. The engine stepped every unit under
- * 30% of its maximum life on its flee scan, so a Footman of 420 life stepped at 126 and a Knight of 835 at 250. */
+ * 30% of its maximum life on its flee scan, so a Footman of 420 life stepped at 126 and a Knight of 835 at 250.
+ * Fix (#1372): 1.29.2 also stepped from every hit taken in the first BOT_FLEE_BAND_WIDTH above 200, 300, 400, 500 and
+ * 600 life, whatever the unit's type or maximum life (fleebandA, fleebandB); why those lives is not known. */
 void G_BotFleeHit(edict_t *unit, edict_t *attacker, float life) {
     bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
-    if (!bot || !(bot->flags & BOT_UNITS_FLEE) || life >= BOT_FLEE_UNIT_LIFE || !attacker || !attacker->inuse ||
+    float const hundred = floorf(life / 100.0f) * 100.0f;
+    bool const flee = life < BOT_FLEE_UNIT_LIFE || (hundred >= BOT_FLEE_BAND_FIRST && hundred <= BOT_FLEE_BAND_LAST &&
+        life - hundred < BOT_FLEE_BAND_WIDTH);
+    if (!bot || !(bot->flags & BOT_UNITS_FLEE) || !flee || !attacker || !attacker->inuse ||
         !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(unit->s.player), attacker) ||
         !G_BotIndividualFleeCandidate(unit, false)) return;
     G_BotFleeStep(unit, attacker);

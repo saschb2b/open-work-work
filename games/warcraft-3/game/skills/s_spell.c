@@ -1969,10 +1969,13 @@ static void spell_order_accepted(edict_t *caster, ability_t const *spell) {
 
 /* A command-card click issues the spell's order, as the order natives do (m_unit.c), once the click is valid and
  * before the cast, so GetIssuedOrderId and the issued-order events see the cast before it starts. The click used to
- * cast by rawcode and publish none (issue #463). An item's click issues its inventory slot's order in retail, which
- * this does not model, so it publishes nothing. */
+ * cast by rawcode and publish none (issue #463). An item's click, and a script's use of an item, which takes the
+ * same path, issue its inventory slot's order (useslot1..6) at the cast's target, as 1.29.2 did (#1552); the cast
+ * ends that order as it ends its own. They published nothing. */
 static void spell_issue_order(edict_t *caster, uint32_t code, spellTarget_t const *st, edict_t *source_item) {
+    item_t const *rec = G_ItemState(source_item);
     if (!source_item) S_SpellPublishOrder(caster, code, S_AbilityOrder(caster, code), st);
+    else if (rec && rec->inventory_slot >= 0) G_PublishItemSlotOrder(caster, rec->inventory_slot, st);
 }
 
 /* The issued-order events of a command-card click on `code`, `order` at the target `st`: a cast's order, a toggle's

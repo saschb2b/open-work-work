@@ -283,6 +283,44 @@ TEST(wc3_bot_build_site, a_paused_own_unit_holds_the_site) {
     bbs_restore(f);
 }
 
+/* The issued point orders since FROM: how many, all a Farm at AT by one unit. */
+static uint32_t bbs_build_events(uint32_t from, vec2_t const *at) {
+    uint32_t n = 0;
+    edict_t const *by = NULL;
+    for (uint32_t i = from; i < level.events.write; ++i) {
+        gameEvent_t const *event = G_QueuedEvent(i);
+        if (event->type != EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER) continue;
+        T_EQ((uint32_t)event->value, (uint32_t)BBS_FARM);
+        T_ASSERT(event->has_point && Vector2_distance(&event->point, at) < BBS_EPS);
+        T_ASSERT(!by || event->edict == by);
+        by = event->edict, n++;
+    }
+    return n;
+}
+
+/* fbBpark, foP (#1522): 1.29.2's AI asked for the held site once for each of SetProduce's 12 Farms every second, and
+ * EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER fired for each refused order, with the Farm's id and the site. A script's
+ * refused IssueBuildOrderById fired none. */
+TEST(wc3_bot_build_site, a_held_site_reports_each_refused_ai_order) {
+    vec2_t const at = { -576, 64 };
+    bbsFix_t f = bbs_install();
+    uint32_t from;
+    bbs_town(-640, -448);
+    edict_t *foot = bbs_unit(BBS_PEASANT, at.x, at.y, BBS_PLAYER), *peasant = NULL;
+    foot->movetype = MOVETYPE_STEP;
+    G_PauseUnit(foot, true);
+    from = level.events.write;
+    T_ASSERT(!G_BotProduce(f.player, 12, BBS_FARM, -1));
+    T_EQ(bbs_build_events(from, &at), 12u);
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == BBS_PEASANT && ent != foot) peasant = ent;
+    T_ASSERT(peasant != NULL);
+    if (peasant) peasant->data.UnitProfile = &bbs_peasant_profile;
+    from = level.events.write;
+    T_ASSERT(!peasant || !G_IssueBuildOrder(peasant, BBS_FARM, &at));
+    T_EQ(bbs_build_events(from, &at), 0u);
+    bbs_restore(f);
+}
+
 /* fbE, fbBbar, fbBalt, fbFar (#1481): each Farm order went to the newest free Peasant, the five in turn from the last
  * made to the first. A builder here leaves with its order, as 1.29.2's went off to build. */
 TEST(wc3_bot_build_site, the_newest_free_peasant_builds) {

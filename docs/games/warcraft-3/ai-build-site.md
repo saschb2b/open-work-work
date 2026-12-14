@@ -117,17 +117,56 @@ had only the computer's own Peasants near them, which can move.
 In Open Work Work, `G_BotBuildNearTown` checks each site with `G_EvaluateBotSitePlacement`, the build placement check
 with every own unit but structures let through, and goes on to the next site if it fails. It gives the order at the
 first site that passes. If the order's own check, `G_EvaluateBuildPlacement`, refuses it for a unit on the footprint,
-the request ends there and the next one asks for the same site. `G_BuildUnitCanDisplace` (`g_building.c`) lets a
-builder shove only its own mobile units that are not paused; a paused unit hidden in a transport or inside its site is
-off the map and does not count. Open Work Work fires no issued-order event for a refused AI order (#1522). Tests:
-`t_bot_build_site.c` (`a_neutral_unit_on_a_site_keeps_the_farm_off_it`, `its_own_unit_on_a_site_does_not`,
-`a_paused_own_unit_refuses_a_build_order`, `a_paused_own_unit_holds_the_site`).
+the search ends there and returns `BOT_BUILD_HELD`, and `G_BotProduce` searches again for each building the request
+still asks for, as 1.29.2 asked 12 times a second for SetProduce's 12 Farms. Each held attempt fires
+`EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` for the worker with the building's id and the site (#1522); a script's refused
+`IssueBuildOrderById` goes through `G_IssueBuildOrder`, which fires the event only for an accepted order.
+`G_BuildUnitCanDisplace` (`g_building.c`) lets a builder shove only its own mobile units that are not paused; a paused
+unit hidden in a transport or inside its site is off the map and does not count. Tests: `t_bot_build_site.c`
+(`a_neutral_unit_on_a_site_keeps_the_farm_off_it`, `its_own_unit_on_a_site_does_not`,
+`a_paused_own_unit_refuses_a_build_order`, `a_paused_own_unit_holds_the_site`,
+`a_held_site_reports_each_refused_ai_order`).
 
 fbA's picks 7 and 8 stay unexplained (#1513). Its centre (256,288) is off the grid on one axis, so the lean does not
 apply. 1.29.2 ordered (-320,1024) at 44 s and never ordered (-448,1024). The Farm at (-192,768) it touches
 diagonally had started 34.7 s before, short of its 35 s build. A finished structure is not kept clear otherwise:
 fbBdone made a finished Farm at (-576,64) with `CreateUnit`, and 1.29.2 took (-128,-576) (128,-576) (-832,320)
 (-576,320) (-128,-896), the diagonal (-832,320) included, as the rule predicts.
+
+More runs narrowed fbA down (2026-12-14, `build/probe/flatbuild.py` with `PARK`, `PREBUILD`, `AIDELAY` and `PTS`):
+
+- **It is static.** fbAstatic and fbAlong made fbA's first six Farms finished with `CreateUnit` before the AI started.
+  1.29.2 again took (-320,1024) first, then (-64,1024) (-512,512) (1024,256) (1024,512) (1024,-64) (192,1088)
+  (448,1088) (704,1088) (-576,192). The rule gives (-448,1024) (-192,1024) (-512,512) (1024,320) (1024,576) (1024,0)
+  (1024,832) (64,1088).
+- **Three sites are refused that the rule allows.** (-448,1024) is the upper-left diagonal of the Farm at (-192,768),
+  a gap of 128 on both axes. (1024,320) is the upper-right diagonal of the Farm at (768,64). (-384,1024) is 64 left of
+  (-192,768) and 128 above it. Every later difference follows from these three.
+- **The ground is fine.** `IsTerrainPathable` reported every point of those footprints buildable and walkable, and the
+  playable area runs to (-3328,-3584) (3328,3072).
+- **Not the construction.** fbBcon had a Peasant start a Farm at (-576,64) at 0.7 s and started the AI at 6 s. 1.29.2
+  took (-128,-576) (128,-576) and then the diagonal (-832,320) at 12 s, as in fbB.
+- **No other centre fits.** No shift of the centre within 64 on either axis keeps more than the first two of
+  fbAlong's sites.
+
+So fbB's upper-left diagonal is taken and fbA's identical one is not, with nothing but other structures farther away
+differing. Eight more fbAlong runs found the structure (`build/probe/fbx.sh`, `build/probe/fby.sh`):
+
+| Run | fbAlong's six Farms, but | 1.29.2's first Farm | (1024,320) |
+|---|---|---|---|
+| fbAx1 | without (0,512) | (-448,1024), the diagonal | refused: (1024,256) taken |
+| fbAx2, fbAx4 | without (512,64), without (512,-256) | (-320,1024), as fbAlong | refused |
+| fbAx3, fbAx5 | without (768,64), without (768,-256) | that Farm again, then as fbAlong | refused |
+| fbAy1 | (0,512) moved to (64,512) | (-448,1024) | refused |
+| fbAy2 | (0,512) moved to (0,448) | (-448,1024) | refused |
+| fbAy3 | (0,512) moved to (-512,512) | (-448,1024) | refused |
+
+The diagonal (-448,1024) is refused only with a Farm exactly at (0,512): 64 right of (-192,768) and 128 below it,
+nowhere near the site (320 and 384 apart). That Farm 64 farther right, 64 lower or gone frees the site. The diagonal
+(1024,320) was refused in every run, whichever of the other Farms was gone, so its blocker is the hall, the mine or the
+Farm at (768,64) itself. A link of narrow gaps back to the hall does not explain it either: in fbB the Farm at
+(-576,64) is 192 above the mine, as (768,64) is 192 below it here, and 1.29.2 took its diagonal (-832,320). The rule
+for diagonal sites is still open (#1513); a next probe would move the second structure over a grid round the first.
 
 1.29.2 also gave each order to the newest free Peasant (handles 1048701, 1048700, ... in creation order 1048697 up).
 `G_BotBuildNearTown` gives it to the newest free worker that can reach the site, by `serial` (#1481; it took the
