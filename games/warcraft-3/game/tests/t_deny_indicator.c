@@ -6,6 +6,7 @@
  * measured (docs/games/warcraft-3/deny-indicator.md).
  */
 #include "test.h"
+#include "t_utils.h"
 #include "common/video_options.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

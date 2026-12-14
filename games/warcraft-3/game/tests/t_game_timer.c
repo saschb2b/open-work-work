@@ -8,6 +8,7 @@
  * simulation frames run (level.framenum), so it follows game speed, stands still while paused and survives a save.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 

@@ -3,6 +3,7 @@
  * synchronously inside CreateUnit so UnitIndexer-style scripts can read
  * GetUnitUserData(u) immediately on the line after CreateUnit. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 bool run_test_jass(cstring_t src);

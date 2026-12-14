@@ -1,6 +1,7 @@
 /* Both scopes must expose the same item as the generic order widget (#997). */
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 void setup_test_world(void);

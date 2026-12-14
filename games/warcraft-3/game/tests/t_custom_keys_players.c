@@ -3,6 +3,7 @@
  * the guest's file. Here the host's game authors every card: each client sends its file before begin (clc_user_text,
  * client/cl_user_text.c) and the game keeps one set per player. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 void reset_entities(void);

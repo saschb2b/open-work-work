@@ -1414,7 +1414,7 @@ static bool G_RepositionBlocker(edict_t const *other) {
            !G_ActorHasSkill(other, "Aloc");
 }
 
-static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
+bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
     edict_t *blockers[MAX_REPOSITION_BLOCKERS];
     float radius;
     box2_t area;

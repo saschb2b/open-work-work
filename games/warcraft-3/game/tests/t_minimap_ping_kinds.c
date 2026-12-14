@@ -10,6 +10,7 @@
  * alert here was white or red for one second.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "games/warcraft-3/common/player_colors.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

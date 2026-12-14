@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "g_unitrow.h"
+#include "jass/jass.h"
 
 static soundPolicy_t sound_index_policy[MAX_SOUNDS];
 static UnitAckSounds_t const *sound_index_row[MAX_SOUNDS];

@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "shared/test.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -14,8 +15,6 @@ void SV_Physics_Toss(edict_t *ent);
 void unit_build(edict_t *self, uint32_t class_id);
 void attack_melee_cooldown(edict_t *self);
 void ai_train_build(edict_t *self);
-static slkTestData_t *building_install_repair_data(slkTestData_t **rows_out);
-static void building_restore_repair_data(slkTestData_t *old, slkTestData_t *rows);
 
 static bool lifecycle_stop_frame_seen, lifecycle_hold_frame_seen;
 static bool lifecycle_move_frame_seen;

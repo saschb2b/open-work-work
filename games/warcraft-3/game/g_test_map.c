@@ -4,6 +4,7 @@
  * Control and Race, Disable Fog of War and Disable Victory/Defeat. A game without them plays as before.
  */
 #include "g_local.h"
+#include "jass/jass.h"
 #include "games/warcraft-3/common/w3_testmap.h"
 
 /* One word of W3_TEST_PLAYERS: its control and its race. */

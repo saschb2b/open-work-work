@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "skills/s_skills.h"
 
 #define WC3_BUILD_CELL_SIZE 32.0f
 #define WC3_BUILD_GRID_SIZE 64.0f
@@ -89,10 +90,6 @@ void G_ClearBuildPreview(edict_t *builder) {
     G_FreeEdict(preview);
 }
 #define WC3_UNDEAD_BUILD_WORK_MS 2267 // milliseconds; Warsmash CBehaviorUndeadBuild summon-work window
-#define WC3_PATH_BLOCKVISION 0x10
-#define WC3_PATH_UNFLOAT     CM_PATHING_UNSWIMMABLE
-#define WC3_PATH_UNAMPH      0x80 /* placement predicate: UNWALKABLE && UNSWIMMABLE */
-#define WC3_PATH_NAGA_SHALLOW 0x01 /* preview policy: allow shallow-water UNBUILDABLE */
 #define ID_SPIKED_BARRICADES_UPGRADE MAKEFOURCC('R', 'o', 's', 'p')
 #define ID_SPIKED_BARRICADES_ABILITY MAKEFOURCC('A', 's', 'p', 'i')
 #define ID_UPGRADE_EFFECT_ATTACK_DAMAGE MAKEFOURCC('r', 'a', 't', 'x')
@@ -176,7 +173,7 @@ bool G_PlacementPathingRequired(uint8_t pathing, uint8_t required) {
            (pathing & CM_PATHING_UNSWIMMABLE);
 }
 
-static uint32_t G_CsvToken(cstring_t list, uint32_t index, string_t out, uint32_t out_size) {
+uint32_t G_CsvToken(cstring_t list, uint32_t index, string_t out, uint32_t out_size) {
     uint32_t current = 0;
     cstring_t p = list;
 

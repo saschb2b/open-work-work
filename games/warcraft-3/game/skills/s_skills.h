@@ -9,6 +9,17 @@ edict_t *S_SpellBeginAreaPresentation(edict_t *owner, uint32_t code, uint32_t le
 void S_SpellEndAreaPresentation(edict_t *owner);
 void impale_wave_think(edict_t *wave);
 void S_ChannelThink(edict_t *thinker);
+void M_GetEntityMatrix(entityState_t const *entity, mat4_t *matrix); /* s_attack.c */
+void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim); /* s_build.c: a build cursor's preview */
+bool build_actor_has_base_ability(edict_t *ent, uint32_t base_code); /* s_build.c */
+#define BZ_NAGA_BUILD MAKEFOURCC('A', 'G', 'b', 'u') // ability id; the Naga Build base (s_build.c)
+#define ID_IMMOLATION_STATUS MAKEFOURCC('B','E','i','m') // buff id; Immolation's status (s_ability_stubs.c)
+void attack_ranged(edict_t *ent);          /* s_attack.c */
+void attack_ground_cooldown(edict_t *ent); /* s_attack.c */
+void harvest_walkback(edict_t *ent);       /* s_harvest_lumber.c */
+void harvestgold_minegold(edict_t *ent);   /* s_goldmine.c */
+void harvestgold_walkback(edict_t *ent);   /* s_goldmine.c */
+extern umove_t death_and_decay_area_effect_move; /* s_area_spell.c */
 
 #define BZ_SIMPLE_SPELL_PROC(NAME) \
     static void NAME##_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell); \
@@ -374,6 +385,8 @@ BZ_ABILITY_PROC(CAbilityMagicLeash);
 BZ_ABILITY_PROC(CAbilityControlMagic);
 BZ_ABILITY_PROC(CAbilityMagicDefense);
 BZ_ABILITY_PROC(CAbilitySpellSteal);
+BZ_ABILITY_PROC(CAbilitySpellShieldAoe);
+BZ_ABILITY_PROC(CAbilityIncinerate);
 BZ_ABILITY_PROC(CAbilityCloudOfFog);
 BZ_ABILITY_PROC(CAbilityDefend);
 BZ_ABILITY_PROC(CAbilityFlare);

@@ -4,6 +4,7 @@
 #ifdef BZ_TESTS
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "jass/jass.h"
 
 bool run_test_jass(cstring_t src);

@@ -6,6 +6,7 @@
  * give back 120 and 45) and the site removed. It returned false and the site kept building.
  */
 #include "../g_local.h"
+#include "t_utils.h"
 #include "shared/test.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

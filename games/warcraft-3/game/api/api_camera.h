@@ -79,7 +79,7 @@ static vec3_t G_CameraEyePosition(player_t const *playerstate) {
 }
 
 /* Mirror low authored AoA values above the target while preserving their world-facing orbit. */
-static float G_CameraAuthoredToPitch(float value) { return value < 90 ? 90 + value : -90 - value; }
+float G_CameraAuthoredToPitch(float value) { return value < 90 ? 90 + value : -90 - value; }
 static float G_CameraPitchWrap(float value) { return (value = fmodf(value, 360)) < 0 ? value + 360 : value; }
 /* Whether a pitch holds a low AoA (0..90) above the target, 90 + AoA. Every other AoA is stored -90 - AoA, but the
  * default camera (326), lerps and the client's orbit keep that angle a full turn away; judging by the sign alone took
@@ -92,7 +92,7 @@ static bool G_CameraPitchAbove(float value) {
 static float G_CameraPitchToAuthored(float value) {
     return G_CameraPitchAbove(value) ? G_CameraPitchWrap(value) - 90 : G_CameraPitchWrap(-90 - value);
 }
-static float G_CameraAuthoredToYaw(float value, float pitch) {
+float G_CameraAuthoredToYaw(float value, float pitch) {
     return G_CameraPitchAbove(pitch) ? 270 - value : 450 - value;
 }
 /* The same mapping back, a full turn wrapped off: the default yaw 0 is rotation 90, not 450. */

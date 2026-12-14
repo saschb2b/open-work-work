@@ -3,6 +3,8 @@
  * and the zero-collision walkers behind closed up on it (move_partial_step) until its slide ring was full. A walker
  * behind an ally pinned that long steps round it as before. Reuses t_move_overtake_yield.c's scene. */
 #include "test.h"
+#include "t_utils.h"
+#include "t_move_overtake_yield.h"
 #include "../g_local.h"
 
 TEST(wc3_zero_collision_pinned, a_follower_steps_round_a_pinned_leader) {

@@ -6,6 +6,7 @@
  * This pins that the bot's SetProduce for the dead Hero buys nothing at the Tavern either. */
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "jass/jass.h"
 #include "shared/test.h"
 

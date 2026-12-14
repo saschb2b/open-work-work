@@ -354,7 +354,7 @@ static void UI_WriteTimeOfDayIndicator(gameClient_t *client, uint32_t parent) {
 }
 
 /* Native attention art has no FDF frame; anchor its authored model to the real button. */
-static void UI_WriteQuestIndicator(gameClient_t *client) {
+void UI_WriteQuestIndicator(gameClient_t *client) {
     uint32_t parent = UI_GetWrittenFrameNumber(hud.upper.UpperButtonBarQuestsButton);
     cstring_t model;
     uiFrame_t frame = { .flags.type = FT_SPRITE, .color = COLOR32_WHITE, .text = "Stand" };

@@ -17,9 +17,11 @@
  */
 
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 #include "common/ui_constants.h"
+#include "games/warcraft-3/common/w3_regions.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "common/campaign_progress.h"
 

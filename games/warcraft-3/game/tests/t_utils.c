@@ -8,6 +8,7 @@
 #ifdef BZ_TESTS
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "../g_minimap_markers.h"
 #include "../hud/hud_local.h"
 #include "jass/jass.h"

@@ -5,6 +5,7 @@
  * enums in hashtables by it. It returned a handle number (-1802477094 for both in one run).
  */
 #include "../g_local.h"
+#include "t_utils.h"
 #include "shared/test.h"
 
 bool run_test_jass(cstring_t src);

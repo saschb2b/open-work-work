@@ -8,6 +8,7 @@
  * the air, and a dragon's flame spared its own side. The rows below are shaped like the stock ones.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

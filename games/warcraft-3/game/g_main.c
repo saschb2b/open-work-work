@@ -50,7 +50,6 @@ gameTestMedia_t game_test_media;
 struct game_locals game;
 struct level_locals level;
 struct edict_s *g_edicts;
-static bool entity_is_pathing_ignored(edict_t const *ent);
 
 extern jassModule_t jass_funcs[];
 
@@ -1655,7 +1654,7 @@ static vec3_t G_CameraNoiseOffset(gameClient_t const *client, cameraNoiseSlot_t 
     };
 }
 
-static void G_RunClients(void) {
+void G_RunClients(void) {
     G_UpdateUnitResponsePresentation();
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients+i;
@@ -2063,7 +2062,7 @@ void G_RequestCampaignSelect(void) {
  * Skipped until the first map has been started; on the very first frame after
  * a map loads, the JASS "main" function is invoked to run map initialization
  * triggers. */
-static void G_RunFrame(void) {
+void G_RunFrame(void) {
     int path_work_budget = WC3_PATH_WORK_BUDGET;
     cstring_t path_work_value;
 
@@ -2791,7 +2790,7 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
     return WC3_MINIMAP_CONTACT_UNIT;
 }
 
-static bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
+bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     entityState_t state;
     if (!ent) return false;
     /* The map's ambience is one entity off screen: it must outrank scenery when a snapshot is full. */

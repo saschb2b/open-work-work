@@ -5,6 +5,7 @@
  * came: a Footman (270) under Slow (Aslo DataA 0.6) walked at 108, a Blademaster (320) under level 3 Endurance Aura
  * (AOae DataA 0.3) ran at 416, and at 494 with Boots of Speed (AIms DataA 60). */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

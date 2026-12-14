@@ -8,6 +8,7 @@
  * (docs/games/warcraft-3/minimap-buttons.md).
  */
 #include "hud_local.h"
+#include "hud_utils.h"
 #include "../g_minimap_markers.h"
 
 #define MINIMAP_BUTTON_COUNT 5 // buttons; Signal, Terrain, Ally Color Mode, Creep Display, Formation, top to bottom

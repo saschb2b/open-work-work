@@ -1,6 +1,7 @@
 /* The melee AI calls CreateCaptains after startup. Its units still walk to the hall and mine (#1006, #1008). */
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "guard_terrain.h"
 

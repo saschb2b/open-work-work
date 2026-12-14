@@ -8,6 +8,7 @@
  * hall on the attacker's side, so home and away are opposite. */
 
 #include "test.h"
+#include "t_utils.h"
 
 #define BF(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define BF_BOT 2 // player slot; the computer whose units flee

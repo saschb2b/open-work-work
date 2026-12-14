@@ -216,7 +216,7 @@ static void HideUnusedRows(frameDef_t * *rows, uint32_t count, uint32_t used) {
     }
 }
 
-static void PopulateQuestList(frameDef_t *container, bool required, quest_t const *selected) {
+void PopulateQuestList(frameDef_t *container, bool required, quest_t const *selected) {
     frameDef_t * *rows = required ? hud.required_rows : hud.optional_rows;
     uint32_t *row_count = required ? &hud.required_row_count : &hud.optional_row_count;
     uint32_t row = 0, total_rows;
@@ -333,7 +333,7 @@ static void PopulateQuestList(frameDef_t *container, bool required, quest_t cons
     HideUnusedRows(rows, *row_count, row);
 }
 
-static void PopulateQuestItems(frameDef_t *container, quest_t const *quest) {
+void PopulateQuestItems(frameDef_t *container, quest_t const *quest) {
     uint32_t row = 0;
 
     if (!container) return;

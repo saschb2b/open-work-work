@@ -90,7 +90,7 @@ void UI_LoadHudMessage(void) {
 
 /* The box for this player's messages: retail's stock point, its BOTTOM moved toward (0.8, 0.452) by the newest
  * message's JASS x,y (clamped at 0 only, as retail does). */
-static FRAMEDEF MessageBox(vec2_t const *pos) {
+FRAMEDEF UI_MessageBox(vec2_t const *pos) {
     FRAMEDEF box = hud.msg_box;
     float const x = UI_BASE_WIDTH / 2 + hud.msg_box.Points.x[FPP_MID].offset, y = hud.msg_box.Points.y[FPP_MAX].offset;
     vec2_t const v = pos ? MAKE(vec2_t, MAX(pos->x, 0.0f), MAX(pos->y, 0.0f)) : MAKE(vec2_t, 0.0f, 0.0f);
@@ -144,7 +144,7 @@ static void WriteMessageLayer(edict_t *ent, playerMessage_t const *msg) {
     if (!ent || !hud.msg_text.Name[0]) return;
     UI_WriteStart(LAYER_MESSAGE);
     if (msg->lines[0].inuse) {
-        box = MessageBox(&msg->position);
+        box = UI_MessageBox(&msg->position);
         UI_WriteFrame(&hud.msg_root);
         UI_WriteFrame(&box);
         /* Newest first: each older message anchors to a frame already written. */
@@ -156,7 +156,7 @@ static void WriteMessageLayer(edict_t *ent, playerMessage_t const *msg) {
     UI_WriteEnd(ent);
 }
 
-static void WriteStoredMessageLayer(edict_t *ent) {
+void WriteStoredMessageLayer(edict_t *ent) {
     if (ent && ent->client) WriteMessageLayer(ent, &ent->client->message);
 }
 

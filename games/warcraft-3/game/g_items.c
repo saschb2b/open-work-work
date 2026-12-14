@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "jass/jass.h"
 
 /* Keep the native itemtype mapping in one table shared by GetItemType and the
  * random-item selectors. */
