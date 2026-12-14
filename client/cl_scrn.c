@@ -1587,6 +1587,12 @@ void layout_text(uiFrame_t const *frame, rect_t const *screen, cstring_t text) {
     uiFrame_t const *parent = frame->parent < SCR_NumFrames() ? SCR_Frame(frame->parent) : NULL;
     dt.rect   = *screen;
     dt.flags |= DRAW_WORD_WRAP;
+    /* A UILABEL_CLIP text ends at its frame's left and right edges, a letter across them drawn in part (#1345); the
+     * clip spans the canvas's height, so it never cuts a line's top, descenders or shadow. */
+    if (frame->buffer.size >= sizeof(uiLabel_t) && (((uiLabel_t const *)frame->buffer.data)->flags & UILABEL_CLIP)) {
+        dt.flags |= DRAW_CLIP;
+        dt.clip = MAKE(rect_t, screen->x, 0.0f, screen->w, UI_BASE_HEIGHT);
+    }
     /* A box with UIFLAG_CLIP_CHILDREN draws only the children that fit in it whole: retail 1.29.2's message box drops
      * a message once newer ones push any of its lines out (13 + 4 lines show only the 4). The clip used to cut just the
      * lines outside and keep the rest. */
