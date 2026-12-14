@@ -101,7 +101,7 @@ Within one priority plane 1.29.2 draws the newest particle on top. A probe model
 a white square that fades to black over a second (colour keys 1.0, 0.5, 0.0, mid 0.5) emitted at 2, 4, 8, 12 and 20
 per second, shows it. At 2 per second the patch's brightness is a sawtooth with a 0.5 s period: the newest square
 covers the older ones. From 4 per second up the age on top varies, and a square sometimes stays on top for 0.25 s or
-more, so retail's order there is not strictly by age. An unstable depth sort would do that; this is not measured.
+more, so retail's order there is not strictly by age.
 
 Open Work Work linked each spawn at the list's head and drew the list in order, so the oldest, most faded puff
 covered the fresh ones. A Shade's Blend smoke trail read brighter than retail's at night. Now the list holds the
@@ -118,6 +118,41 @@ The patches are a second probe model of `Clouds8x8` smoke at 20 per second, with
 midnight with time of day suspended. The Shade column is one Shade standing at midnight. It gives the mean of the
 pixels within 140 units of the Shade whose blue exceeds red by 25, over the last 8 s. The remaining gap is retail
 mixing ages at the higher rates.
+
+### Retail's order follows storage, not age
+
+A third probe measured the order frame by frame. It used five unshaded, unfogged Blend `PRE2` emitters, 192 apart,
+each at a point with speed 0. Each emitter emits an opaque `White_mask` square of scale 40 whose colour falls from 1
+to 0. At 1.29.2's 40 frames a second, the brightness at a patch's centre reads the top square's age. The capture is
+800×600 with a top-down camera, from 10 s to 40 s.
+
+| Rate | Newest on top, life 1.0 s | Longest hold, life 1.0 s | Newest on top, life 1.13 s | Longest hold, life 1.13 s |
+|---|---|---|---|---|
+| 2/s | 90% | 0.55 s | 89% | 0.60 s |
+| 4/s | 65% | 0.25 s | 42% | 1.07 s |
+| 8/s | 15% | 0.95 s | 37% | 0.78 s |
+| 12/s | 56% | alternates each frame | 35% | 0.70 s |
+| 20/s | 57% | alternates each frame | 33% | 0.40 s |
+
+"Newest on top" is the share of frames whose top square is younger than one emission period. A hold is how long one
+square stays on top.
+
+- **A square can stay on top for its whole life.** At 8/s with a 1.0 s life, the top square fades from white to black
+  while seven younger ones are drawn under it. The newest shows through for one frame at a time.
+- **At 12/s and 20/s the top alternates frame by frame.** One frame shows the newest square; the next shows one
+  particular old square, which fades frame after frame until it dies.
+- **Changing only the lifespan from 1.0 to 1.13 s changes the pattern at each rate.** The order depends on when
+  deaths fall relative to births, which a sort by age would not. Every square is at the same point, so a depth sort
+  sees equal keys. An unstable sort of the previous frame's order could still give the frame-by-frame alternation.
+
+Two simple models of a particle array drawn in index order don't fit. In the first, a new particle is appended and a
+dead one's slot is filled by the last particle. That predicts the newest on top for 0.13 s and then an old square for
+0.12 s at 4/s with a 1.13 s life. Retail shows the newest for nine frames, an old square for one frame just before the
+next birth, and holds of over 1 s. In the second, a new particle takes the lowest free slot; that gives the holds but
+not the runs of newest on top.
+
+The container 1.29.2's emitter uses is not known. Reading it from `Game.dll` (a frida trace of the emitter's update,
+as `tools/frida/` does for sound) is the next step. Until then the age mix at higher rates stays open.
 
 ## World ribbon lifetime (#1161)
 
