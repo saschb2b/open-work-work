@@ -228,7 +228,10 @@ it overflowed). The rest of this section applies to `NA_IP`.
   snapshots old or its entities have left the ring. The client keeps its last `UPDATE_BACKUP` applied snapshots (entity table and
   player state) and, when the named base is not the one it just applied, rebuilds that base before applying the delta
   (`CL_RestoreDeltaBase`); every full snapshot, the first one included, clears the entity table first, so the client
-  draws only what the snapshot names. Signon baselines are delta references: `CL_ParseBaseline` puts each on the table
+  draws only what the snapshot names. Only static scenery (`SVF_STATIC_SCENERY`) has a signon baseline
+  (`SV_CreateBaseline`): a unit's or an item's would tell every client its map-start spot, model and owner, seen or
+  not (#2211, [fog leaks](fog-leaks.md)); the others are sent empty and their first snapshot deltas from a null state.
+  Signon baselines are delta references: `CL_ParseBaseline` puts each on the table
   before the first frame, and that frame removes every one it leaves out. For this the server lists each entity new to
   a snapshot even when nothing changed since its baseline (`SV_EmitPacketEntities` forces it, as Quake II does). Before
   protocol 37 it wrote nothing for such an entity and the first full snapshot kept the baselines, so a unit the server

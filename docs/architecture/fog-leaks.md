@@ -29,7 +29,7 @@ little, rarely or once.
 | `svc_save_offer` | A multiplayer save is the whole world: the host's goes to every machine, a guest's to that guest | medium | Kept: 1.29.2 writes the host's save on every machine (measured, [multiplayer saves](../games/warcraft-3/multiplayer-save-load.md)); opt-in host-only saves #2209 |
 | `TE_TERRAIN_DEFORM` | Multicast with its origin: each Earthquake gives away its cast point | low | #2206, needs measurement |
 | Observer delay | Configstrings and save offers bypass the delay line; a late observer that is a referee may save | low | #2210 |
-| `svc_spawnbaseline` | Every preplaced unit's map-start origin, model and owner at signon and on rejoin | low | #2211 |
+| `svc_spawnbaseline` | Every preplaced unit's map-start origin, model and owner at signon and on rejoin | low | Fixed (#2211): only static scenery, which each client draws from the map's files, keeps a baseline (`SV_CreateBaseline`); units and items come in their first snapshot against a null state; `server_signon_baselines.*` |
 | Info panel of a visible enemy | Every buff, upgrade and caster ranks, hero XP, a transport's passengers | low | #2212, needs measurement |
 | `sv_cheats 1` | Any client may run `fog off` | — | Kept: the host's explicit choice (default 0) |
 | Bounty coin and text | Shown to the killer for a kill in fog | low | Kept: recipient-only, as the bounty text; not measured |
