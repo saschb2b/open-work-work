@@ -3,6 +3,7 @@
 #include "common/map_load_debug.h"
 #include "games/warcraft-3/common/difficulty.h"
 #include "jass/jass.h"
+#include "skills/s_skills.h"
 
 #define MAX_SPAWN_ITERATIONS 10
 #define MAX_REPOSITION_BLOCKERS 256 // entities; bounded broad-phase results, any hit rejects the point
@@ -389,6 +390,7 @@ static void G_InitEdict(edict_t *e) {
      *compatibility. Clear it whenever an edict slot begins a new lifetime so
      *recycled slots cannot inherit an old raw/JASS order. */
     G_ClearIssuedOrderState(e);
+    S_AuraScanTouch(e, true); /* a later aura scan of this frame visits it (s_aura_scan.c) */
 }
 
 edict_t *G_Spawn(void) {

@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "skills/s_skills.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -168,7 +169,7 @@ static void FreeComponent(edict_t *ent, componentId_t id) {
 /* Unit spawn and explicit ability/status mutations establish ownership; reads never allocate. */
 void G_InitUnitState(edict_t *ent) {
     assert(ent);
-    if (!ent->unit_state) ent->unit_state = G_AllocUnitState();
+    if (!ent->unit_state) ent->unit_state = G_AllocUnitState(), S_AuraScanTouch(ent, false); /* s_aura_scan.c */
 }
 
 /* Explicit vision ownership entry; observation does not allocate. */
