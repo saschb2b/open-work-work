@@ -17,20 +17,24 @@ rect_t R_UISceneRect(void) { return font_test_scene; }
 rect_t font_test_quads[64];
 color32_t font_test_quad_colors[64]; /* each recorded glyph's colour, for test_renderer_font_colour_codes.c */
 uint32_t font_test_quad_count;
+size2_t font_test_texels[64]; /* each recorded glyph's bitmap in glyph page texels, for test_renderer_font_raster.c */
+
+/* A glyph page of a real TrueType font: one stand-in sized as asked, so such text can be drawn, not only measured. */
+static texture_t font_test_page;
 
 /* GL entry points the font code links against; R_AddQuad records each emitted glyph rect. */
 void R_ReleaseTexture(texture_t *texture) { (void)texture; }
-/* A glyph page of a real TrueType font: one stand-in sized as asked, so such text can be drawn, not only measured. */
 texture_t *R_AllocateTexture(uint32_t width, uint32_t height) {
-    static texture_t page;
-    page.width = width, page.height = height;
-    return &page;
+    font_test_page.width = width, font_test_page.height = height;
+    return &font_test_page;
 }
 void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip) { (void)texture, (void)mip; }
 vertex_t *R_AddQuad(vertex_t *buffer, rect_t const *screen, rect_t const *uv, color32_t color, float z) {
-    (void)uv, (void)z;
-    if (screen && font_test_quad_count < sizeof(font_test_quads) / sizeof(*font_test_quads))
-        font_test_quad_colors[font_test_quad_count] = color, font_test_quads[font_test_quad_count++] = *screen;
+    (void)z;
+    if (!screen || font_test_quad_count >= sizeof(font_test_quads) / sizeof(*font_test_quads)) return buffer;
+    font_test_texels[font_test_quad_count] = (size2_t){ (uint32_t)roundf(uv->w * font_test_page.width),
+                                                        (uint32_t)roundf(uv->h * font_test_page.height) };
+    font_test_quad_colors[font_test_quad_count] = color, font_test_quads[font_test_quad_count++] = *screen;
     return buffer;
 }
 void R_DrawImageEx(drawImage_t const *drawImage) { (void)drawImage; }

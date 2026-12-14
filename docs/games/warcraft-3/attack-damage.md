@@ -417,11 +417,17 @@ For `A >= 0`:
 multiplier = 1 / (1 + K*A)
 ```
 
-For `A < 0`:
+For `A < 0`, with `n = min(trunc(-A), 20)`:
 
 ```text
-multiplier = 2 - (1 - K)^(-A)
+multiplier = 2 - (1 - K)^n
 ```
+
+1.29.2 counts negative armor in whole points toward zero and stops at 20 (#1669,
+`tools/parity/probes/combat-damage-table.j`, 100 Melee Normal damage from a script): -2.5 armor took 111.641 (`n` = 2),
+and -30 took 170.989, the same as -20. Positive armor keeps its fraction (0.5 armor: 97.088). `S_ArmorDamageFactor`
+(`s_attack.c`) is the one formula, for hits and for the armor tooltip's damage reduction. Test:
+`wc3_negative_armor.*`.
 
 `G_AttackDamage()` applies:
 
@@ -729,7 +735,7 @@ Relevant source/tests:
 - `games/warcraft-3/game/skills/s_attack.c`
 - `games/warcraft-3/game/g_phys.c`
 - `games/warcraft-3/game/m_unit.c`
-- `games/warcraft-3/game/g_building.c`
+- `games/warcraft-3/game/units/g_building.c`
 - `games/warcraft-3/game/skills/s_item_stats.c`
 - `games/warcraft-3/game/tests/t_combat.c`
 - `games/warcraft-3/game/tests/t_line_weapons.c`

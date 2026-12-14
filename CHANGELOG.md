@@ -176,9 +176,15 @@ and replays from earlier versions do not load.
 - **Units take their full training time, as in Warcraft III 1.29.2.** A unit in training no longer regenerates life,
   which made it appear early: a Paladin took 49 seconds instead of 55, and every other unit a little less than its
   build time.
+- **Buildings are paid for when you order them.** The gold and lumber leave the purse at the order, as in Warcraft
+  III, not when the worker reaches the site; stopping the worker, ordering it elsewhere or losing it before the site
+  starts gives all of it back.
 - **Damage keeps its fractions, as in 1.29.2.** Armor-reduced hits and reduced spell damage no longer drop the part
   after the point (a Footman's 12 against 2 armor lands 10.7, Thunder Clap on a Hero 45.5), so units die on the hit
   that adds up to their life, and `GetEventDamage` answers the fraction too.
+- **Negative armor counts in whole points and stops at -20.** Units under armor-reducing spells take what they take
+  in Warcraft III 1.29.2: -2.5 armor counts as -2, and armor below -20 adds no more damage; the armor tooltip shows
+  the same.
 - **Speed buffs and slows add up instead of multiplying, and slows stop at 150 on every map.** A Footman under
   Bloodlust and Slow walks at 175, not 150, Bloodlust with Endurance Aura gives 364, not 371, and on Reign of Chaos
   maps such as Lost Temple a Footman under Slow and Cripple walks at 150 instead of crawling at 25.
@@ -188,6 +194,8 @@ and replays from earlier versions do not load.
 - **Area spells reach units at their edge.** Thunder Clap, War Stomp, Blizzard, Rain of Fire, Flame Strike, Frost
   Nova, Death and Decay, Healing Spray and Volcano now hit a unit whose body overlaps the area, as in 1.29.2, instead
   of only units whose centre is inside it.
+- **Volcano hurts Heroes less, as in 1.29.2.** Its rocks deal spell damage, so a Hero takes 70 of a 100 hit instead
+  of the full 100.
 - **Lightning Shield hits whom it hits in Warcraft III, and its damage comes from the shielded unit.** It reaches
   units whose body touches its area, leaves sleeping creeps alone, deals its damage every half second, and damage
   triggers and kill credit name the unit wearing it; a map's own Lightning Shield values now apply.
@@ -216,6 +224,8 @@ and replays from earlier versions do not load.
   meanwhile starts when it ends, and "unbearform" and "unstoneform" turn the unit back.
 - **A burrowed Crypt Fiend is invisible to its enemies, as in Warcraft III 1.29.2.** Enemies need detection to see or
   attack it once it finishes burrowing, and a Fiend placed burrowed starts hidden.
+- **True Sight reaches as far as in 1.29.2.** A Shade, Sentry Ward or Magic Sentry now reveals an invisible unit up
+  to its range plus the target's size, so a Shade spots an invisible Footman 925 away instead of stopping at 900.
 - **Spells keep 1.29.2's rhythm.** Bladestorm cuts in five times a second from 0.2 s after the cast, Rejuvenation
   heals in one-second steps from a second after the cast, Healing Spray's first wave comes a moment after the cast
   and the Alchemist channels past the last one, Cluster Rockets keep the Tinker casting while they fall, Impale holds
@@ -263,9 +273,10 @@ and replays from earlier versions do not load.
 - **Buildings, rocks and trees stand on the grid spot 1.29.2 picks.** In the half of a map below or left of its
   origin a building often went up one grid step away from where 1.29.2 puts it, and the build cursor shows that same
   spot now; a destructable a trigger creates or a map places off the grid moves onto the 64-unit grid.
-- **Town Halls keep Warcraft III 1.29.2's distance from a gold mine.** A Town Hall, Great Hall or other building that
-  takes gold back now needs 768 from a Gold Mine's centre, not 512, for you too: the build cursor turns red as it
-  does in 1.29.2.
+- **Town Halls keep Warcraft III 1.29.2's distance from a gold mine and from unbuildable ground.** A Town Hall, Great
+  Hall or other building that takes gold back now needs 768 from a Gold Mine's centre, not 512, and its whole
+  footprint, outer ring included, has to stand on buildable ground, for you too: the build cursor turns red as it
+  does in 1.29.2, and the computer's expansion search follows the same rules.
 - **A paused unit keeps a building off its spot, as in 1.29.2.** A build order over a paused unit of your own is
   refused instead of shoving it aside, and a computer whose chosen spot is held that way waits for it.
 - **Trees, rocks and gates block sight by terrain tile, as in Warcraft III.** A tree darkens everything behind its
@@ -304,6 +315,9 @@ and replays from earlier versions do not load.
 - **Spells and items a script uses get 1.29.2's targets and answers.** Unit-target spells at units hidden in fog are
   refused, spells without a target name their caster, spells cast at a unit report where it stood, a tome keeps its
   charge when a Hero uses it up, and `UnitUseItemPoint` and `UnitUseItem` answer as 1.29.2 does.
+- **Damage from map scripts meets Anti-magic Shell, Defend and Hardened Skin.** A trigger's spell damage is soaked up
+  by Anti-magic Shell, and its attacks are halved by Defend and blunted by Hardened Skin, as in Warcraft III 1.29.2;
+  they used to go straight through.
 - **Ability levels a map adds take the game's own values.** A stock ability raised past its levels by a map now reads
   each added level from the game data as 1.29.2 does: Footman Frenzy's Firelord summons Lava Spawn on a 35 s
   cooldown from level 4, not 32 s.

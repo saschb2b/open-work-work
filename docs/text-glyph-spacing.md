@@ -11,7 +11,8 @@ the renderer stepped every glyph by its advance, so FRIZQT text ran 5-10 % wider
    `ceil(right) - floor(left)`. The renderer draws that box
    from the pen. Its advance and side bearings play no part: FRIZQT's `1` advances 640 of 1000 units but its ink spans
    282, `I` 200 for 304.
-2. A glyph without an outline, a space, steps by its advance floored to whole screen pixels.
+2. A glyph without an outline, a space, steps by its advance floored to whole screen pixels. Ours steps a wide
+   glyph, Chinese, Japanese or Korean, that way too ([wide glyphs](#wide-glyphs)).
 3. A pair in the font's `kern` table moves closer by the kern at the rounded em, truncated toward zero to whole
    pixels: `AV` -79, `LT` -75, `17` -128 of 1000, so `17` at a 13 px em moves -1 pixel, not -1.66 or -2.
 4. Some pairs then move by whole pixels of their own, by character code and in every font: `11` sits one pixel
@@ -24,7 +25,9 @@ portrait's cut-off follows ([portrait hit points](games/warcraft-3/portrait-hit-
 
 `R_LoadGlyphSet` in `renderer/r_font.c` rewrites each baked glyph when its page is baked: `xadvance` becomes the
 glyf box width (`stbtt_GetGlyphBox`) at the page's scale, `glyphSet_t.ink` keeps the box's `xMin` and `xMax` in
-baked pixels, and `xoff` moves left by `xMin`, so the box starts at the pen. `textRun_t.subpixels` converts those
+baked pixels, and on a screen `xoff` is 0, so the bitmap, the box rounded out to whole pixels, starts at the pen
+([how glyphs are rasterized](#how-glyphs-are-rasterized)); with no screen `xoff` moves left by `xMin`, so the box
+starts there. `textRun_t.subpixels` converts those
 edges to units of 1/64 pixel at the rounded em. This reproduces the [portrait digit steps](games/warcraft-3/portrait-hit-points.md#the-texts-size)
 without running font hinting instructions. `tests/test_renderer_font_spacing_pixels.c` checks both measurement
 and drawn positions with synthetic boxes. `R_RunAdvance` rounds the box out to
@@ -38,6 +41,35 @@ glyphs ends the pair. With no screen the kern stays fractional and the game's pa
 and drawing all step through `R_RunAdvance`, so they agree. Tests: `tests/test_renderer_font_spacing.c` (`renderer_font_spacing.*`), with a kern
 pair in the in-memory test font (`tests/test_font_build.h`); `tests/test_renderer_font_kern_pairs.c`
 (`renderer_font_kern_pairs.*`) checks the truncation and the game's pairs.
+
+### How glyphs are rasterized
+
+A glyph page is rasterized at the screen's em in whole pixels, the em the steps above round to, and each glyph draws
+texel for screen pixel on whole pixels (`get_screenrect`), as 1.29.2 rasterizes at the screen's size.
+`glyphSet_t.pixels` names the screen a page was baked for, and `R_GetGlyphSet` bakes it again when the window or
+the mode changes. The bitmaps' offsets and atlas boxes are in those texels; `xadvance` and `ink` stay in baked
+pixels, so measuring and wrapping do not depend on the bitmaps. With no screen yet a page bakes at the font's own
+size, `FONT_SCALE` times the requested size.
+
+Pages used to be baked at `FONT_SCALE` times the requested size on every screen and scaled by the GPU's bilinear
+filter. A size 10 tooltip baked 20 px tall drew 12 px tall at 720 lines, so the sampling skipped texels and thin
+strokes broke up, a Song face's Chinese most of all, and every text was soft above 1080 lines
+([#1429](https://github.com/saschb2b/open-work-work/issues/1429)). Test: `tests/test_renderer_font_raster.c`
+(`renderer_font_raster.*`) draws at two screen sizes and checks each quad is its bitmap's size, on whole pixels.
+
+Small text is darkened, as FreeType, Skia and DirectWrite darken stems: an anti-aliased stroke under a pixel wide
+covers no pixel fully and drew grey and thin. `R_LoadGlyphSet` raises each texel's coverage by the power
+1/`FONT_DARKEN_GAMMA` (1.6) at a 12 px em and below, fading to none at 36 px; full and empty texels keep theirs, so
+boxes and steps do not change. `+set r_font_darken 0` turns it off for pages baked after it is set. This is for
+reading, not measured in 1.29.2.
+
+### Wide glyphs
+
+A wide glyph, one Unicode gives East Asian Width W or F (`r_wide_codes`: Hangul, CJK punctuation, kana, ideographs,
+Yi, the full-width forms), steps by its advance floored to whole screen pixels, as a space does, and draws at its
+side bearing. Its font sets it on a whole em, ink and gap: stepped by its ink box, Chinese ran together and `，` and
+`。` took 2 or 3 pixels ([#1429](https://github.com/saschb2b/open-work-work/issues/1429)). This is for reading;
+1.29.2's Chinese client is not measured. Test: `tests/test_renderer_font_wide.c` (`renderer_font_wide.*`).
 
 ### The pair table
 
@@ -152,8 +184,12 @@ The extra pixel follows the character pair even with no font kern. A global kern
 
 ## Differences that remain
 
-- A glyph draws its ink from the pen, where 1.29.2 draws its bitmap there, so the ink sits up to a pixel left of
-  1.29.2's; the steps, and so a line's width, are the same.
+- Our glyphs are rasterized by stb_truetype, which runs no hinting instructions; whether 1.29.2's rasterizer runs
+  them is not measured. `dfst-m3u.ttf`'s `gasp` table asks for grey scale without grid fitting at every size, so its
+  Chinese should differ least.
+- Wide glyphs step by their advance and small text is darkened, both for reading
+  ([wide glyphs](#wide-glyphs), [how glyphs are rasterized](#how-glyphs-are-rasterized)); 1.29.2's Chinese client
+  is not measured.
 
 ## How it was measured
 

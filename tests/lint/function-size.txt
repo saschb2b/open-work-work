@@ -16,7 +16,6 @@ common/mpq.c: FinalizeCreatedArchive() over 120 lines
 common/world.c: CM_ReadInfoInto() over 120 lines
 common/world.c: __attribute__() over 120 lines
 dist-scripts/flathub/open-work-work-flatpak-helper.c: pick_data_directory() over 120 lines
-games/warcraft-3/game/g_building.c: G_UnitAbilityResearchState() over 120 lines
 games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Hero) over 120 lines
 games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Select) over 120 lines
 games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Unit) over 120 lines
@@ -49,6 +48,7 @@ games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, bear_form_hides_normal_fo
 games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, far_seer_feral_spirit_summons_two_ranked_wolf_types_with_authored_lifetimes) over 120 lines
 games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, immolation_command_toggle_damages_enemy_land_units_until_mana_or_toggle_off) over 120 lines
 games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, tornado_spin_lift_lasts_ten_seconds) over 120 lines
+games/warcraft-3/game/units/g_building.c: G_UnitAbilityResearchState() over 120 lines
 games/warcraft-3/jass/jdo.c: jass_resumecoroutine() over 120 lines
 games/warcraft-3/renderer/mdx/r_mdx_anim.c: MDLX_GetModelKeytrackValueResolved() over 120 lines
 games/warcraft-3/renderer/mdx/r_mdx_geoset.c: MDX_RenderModel() over 120 lines
