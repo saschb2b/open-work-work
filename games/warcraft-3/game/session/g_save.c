@@ -3654,7 +3654,8 @@ TEST(wc3_save, region_areas_round_trip) {
     T_ASSERT(region->inuse);
     T_EQ(ARRAY_COUNT(region->areas), 41);
     T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 3925.0f, 25.0f)));
-    T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 30.0f, 30.0f)));
+    T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 33.0f, 30.0f)));
+    T_ASSERT(!G_RegionContains(region, &MAKE(vec2_t, 30.0f, 30.0f)));
     T_ASSERT(!G_RegionContains(region, &MAKE(vec2_t, 10.0f, 10.0f)));
     remove(filename);
 }

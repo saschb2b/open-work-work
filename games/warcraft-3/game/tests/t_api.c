@@ -496,10 +496,10 @@ TEST(wc3_api, movement_crossing_region_publishes_entering_unit) {
         "  local trigger acceptedEvent = CreateTrigger()\n"
         "  local trigger rejectedEvent = CreateTrigger()\n"
         "  set watchedRegion = CreateRegion()\n"
-        "  set mover = CreateUnit(Player(0), 'hpea', 0.0, 0.0, 0.0)\n"
+        "  set mover = CreateUnit(Player(0), 'hpea', 16.0, 0.0, 0.0)\n"
         "  call TriggerRegisterEnterRegion(acceptedEvent, watchedRegion, Condition(function accept_enter_filter))\n"
         "  call TriggerRegisterEnterRegion(rejectedEvent, watchedRegion, Condition(function reject_enter_filter))\n"
-        "  call RegionAddRect(watchedRegion, Rect(24.0, -16.0, 64.0, 16.0))\n"
+        "  call RegionAddRect(watchedRegion, Rect(32.0, -16.0, 63.0, 16.0))\n"
         "  call TriggerAddAction(acceptedEvent, function on_enter)\n"
         "  call TriggerAddAction(rejectedEvent, function on_rejected_enter)\n"
         "endfunction\n"
@@ -532,7 +532,7 @@ TEST(wc3_api, movement_crossing_region_publishes_entering_unit) {
     T_ASSERT(unit_issueorder(mover, "move", &destination));
 
     G_RunEntities();
-    T_ASSERT(mover->s.origin2.x > 24.0f);
+    T_ASSERT(mover->s.origin2.x >= 32.0f);
     T_ASSERT(mover->s.origin2.x < 64.0f);
     G_RunEvents();
     jass_runevents(level.vm);
@@ -690,7 +690,7 @@ TEST(wc3_api, region_filter_retirement_skips_later_snapshot_bit) {
         "  local region watched = CreateRegion()\n"
         "  set laterTrigger = CreateTrigger()\n"
         "  set mover = CreateUnit(Player(0), 'hpea', 0.0, 0.0, 0.0)\n"
-        "  call RegionAddRect(watched, Rect(24.0, -16.0, 64.0, 16.0))\n"
+        "  call RegionAddRect(watched, Rect(32.0, -16.0, 63.0, 16.0))\n"
         "  call TriggerRegisterEnterRegion(firstTrigger, watched, Condition(function first_filter))\n"
         "  call TriggerRegisterEnterRegion(laterTrigger, watched, Condition(function later_filter))\n"
         "endfunction\n"
@@ -886,7 +886,7 @@ TEST(wc3_api, set_unit_position_dispatches_region_crossings) {
         "  local trigger leaveTrigger = CreateTrigger()\n"
         "  local region r = CreateRegion()\n"
         "  set mover = CreateUnit(Player(0), 'hpea', 0.0, 0.0, 0.0)\n"
-        "  call RegionAddRect(r, Rect(24.0, -16.0, 64.0, 16.0))\n"
+        "  call RegionAddRect(r, Rect(32.0, -16.0, 63.0, 16.0))\n"
         "  call TriggerRegisterEnterRegion(enterTrigger, r, null)\n"
         "  call TriggerRegisterLeaveRegion(leaveTrigger, r, null)\n"
         "  call TriggerAddAction(enterTrigger, function on_enter)\n"

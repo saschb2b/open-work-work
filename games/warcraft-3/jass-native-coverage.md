@@ -630,11 +630,17 @@ order table used by the string variant, then call the existing unit order path.
 The boolean result reports whether the group order was accepted according to
 the native contract; it is not an unconditional success value.
 
-A `REGION` is the union of its cells and rectangles. Add/clear operations mutate
-that set, while `IsPointInRegion`, `IsLocationInRegion`, and `IsUnitInRegion`
-query it. Enter/leave events require per-unit previous membership so crossing an
-edge fires once; testing only current containment cannot distinguish entry from
-remaining inside.
+A `REGION` holds 32-unit cells. `RegionAddRect` and `RegionClearRect` include the cells containing both endpoints
+and every cell between them. The cell containing coordinate `x` starts at `floor(x / 32) * 32`, so a maximum on a
+cell boundary includes the cell beginning there. The cell natives add or clear just the cell holding their point.
+The latest add or clear wins for each cell. `IsPointInRegion`, `IsLocationInRegion`, `IsUnitInRegion`, and enter
+and leave triggers all use this membership.
+
+In the 1.29.2 `Probe_Geo` in `tools/parity/probes/jass-state.j`, `Rect(0, 0, 100, 100)` included `(124, 50)`,
+and `Rect(-16, -16, 16, 16)` included `(-32, 0)` and `(31, 0)`. A follow-up probe confirmed that
+`Rect(0, 0, 32, 32)` included `(32, 16)` and `(16, 32)`, and `Rect(-64, -64, -32, -32)` included
+`(-32, -48)` and `(-48, -32)`. Clearing `Rect(8, 8, 32, 32)` removed both `(1, 1)` and `(32, 16)`.
+Open Work Work stores the resulting span as a half-open box. See `wc3_jass_region_cells.*` for regression coverage.
 
 ## Terrain Pathing
 

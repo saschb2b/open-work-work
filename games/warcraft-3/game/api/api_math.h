@@ -111,14 +111,21 @@ uint32_t RemoveRegion(jass_t *j) {
     }
     return 0;
 }
-/* The rectangle and cell natives add or clear an area; see G_RegionAddArea. A cell is the 32x32 one holding the point. */
+static float region_cell_start(float coord) { return floorf(coord / REGION_CELL_SIZE) * REGION_CELL_SIZE; }
+
+/* Retail adds or clears both endpoint cells, even when the maximum starts a cell. Store their span as a half-open
+ * box for G_RegionContains. The old exact box left out the fringe of every partially covered cell. */
 static void region_area(jass_t *j, box2_t const *box, bool clear) {
     region_t *whichRegion = G_RegionFromHandle(jass_checkhandle(j, 1, "region"));
-    if (whichRegion && box) G_RegionAddArea(whichRegion, box, clear);
+    box2_t cells;
+    if (!whichRegion || !box || !(box->min.x <= box->max.x && box->min.y <= box->max.y)) return;
+    cells.min = (vec2_t){ region_cell_start(box->min.x), region_cell_start(box->min.y) };
+    cells.max = (vec2_t){ region_cell_start(box->max.x) + REGION_CELL_SIZE,
+                          region_cell_start(box->max.y) + REGION_CELL_SIZE };
+    G_RegionAddArea(whichRegion, &cells, clear);
 }
 static void region_cell(jass_t *j, vec2_t const *point, bool clear) {
-    vec2_t const min = { floorf(point->x / REGION_CELL_SIZE) * REGION_CELL_SIZE, floorf(point->y / REGION_CELL_SIZE) * REGION_CELL_SIZE };
-    region_area(j, &MAKE(box2_t, .min = min, .max = { min.x + REGION_CELL_SIZE, min.y + REGION_CELL_SIZE }), clear);
+    region_area(j, &MAKE(box2_t, .min = *point, .max = *point), clear);
 }
 static void region_cell_at_loc(jass_t *j, bool clear) {
     vec2_t const *where = jass_checkhandle(j, 2, "location");

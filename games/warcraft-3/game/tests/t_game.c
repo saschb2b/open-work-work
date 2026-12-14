@@ -7200,8 +7200,8 @@ TEST(wc3_save, round_trip_region_event_filter_function) {
     restored_data = G_RegionFromHandle(restored_region);
     T_NOT_NULL(restored_data);
     T_EQ(ARRAY_COUNT(restored_data->areas), 1);
-    T_FEQ(restored_data->areas[0].box.min.x, 10.0f, 0.001f);
-    T_FEQ(restored_data->areas[0].box.max.y, 40.0f, 0.001f);
+    T_FEQ(restored_data->areas[0].box.min.x, 0.0f, 0.001f);
+    T_FEQ(restored_data->areas[0].box.max.y, 64.0f, 0.001f);
     T_ASSERT(ReadGame(filename));
     T_ASSERT(G_RegionFromHandle(restored_region) == restored_data);
     level.events = old_events;
