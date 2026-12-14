@@ -10,9 +10,13 @@ void setup_test_world(void);
 void reset_entities(void);
 
 TEST(wc3_force_enum, allies_include_the_player_and_enemies_exclude_it) {
+    mapPlayer_t human = { .used = true, .playerType = kPlayerTypeHuman }; /* the walk skips an empty slot */
+    bool ok;
+
     reset_entities(); setup_test_world();
     T_ASSERT(G_PlayerInMap(0));
-    T_ASSERT(run_test_jass(
+    game.clients[0].mapplayer = &human;
+    ok = run_test_jass(
         "function main takes nothing returns nothing\n"
         "    local force allies = CreateForce()\n"
         "    local force enemies = CreateForce()\n"
@@ -20,8 +24,11 @@ TEST(wc3_force_enum, allies_include_the_player_and_enemies_exclude_it) {
         "    call ForceEnumEnemies(enemies, Player(0), null)\n"
         "    call BJassAssert(IsPlayerInForce(Player(0), allies), \"Player 0 is in its allies\")\n"
         "    call BJassAssert(not IsPlayerInForce(Player(0), enemies), \"Player 0 is not in its enemies\")\n"
-        "    call BJassAssert(IsPlayerInForce(Player(24), enemies), \"creeps stay enemies\")\n"
-        "endfunction\n"));
+        /* 1.29.2 walks no neutral in either (probe force-enum-empty-slots.j, t_force_enum_slots.c) */
+        "    call BJassAssert(not IsPlayerInForce(Player(24), enemies), \"creeps are not walked\")\n"
+        "endfunction\n");
+    game.clients[0].mapplayer = NULL;
+    T_ASSERT(ok);
 }
 
 #endif
