@@ -3106,8 +3106,6 @@ typedef struct {
     bool position_valid;
     bool home_valid; /* home is the town's (G_BotStart) or a script's SetCaptainHome, not the unset (0, 0) */
     uint32_t desired;
-    uint32_t disadvantage_since; /* group-flee persistence timer; valid while disadvantage_active */
-    bool disadvantage_active;
     botCaptainState_t state;
 } botCaptain_t;
 
@@ -3647,6 +3645,9 @@ void G_BotClearHarvest(player_t *);
 void G_BotHarvest(player_t *, int32_t, int32_t, bool);
 void G_BotCreateCaptains(player_t *);
 void G_BotInitAssault(player_t *);
+void G_BotCaptainReset(botCaptain_t *); /* g_bot_captain.c */
+void G_BotCaptainHit(edict_t *unit); /* g_bot_captain.c */
+void G_BotCaptainBeginRetreat(botCaptain_t *);
 uint32_t G_BotIgnoredUnits(player_t *, uint32_t);
 bool G_BotCaptainInCombat(player_t *, bool);
 void G_BotAttackMoveKill(player_t *, edict_t *);

@@ -24,9 +24,12 @@ Retail ran through `python3 tools/oww.py retail MAP --result NAME.txt`; ours ran
 
 ## Group retreat
 
-1.29.2 orders every member of the attack captain to move to its home at once, without a script call, when the hit
-points of the enemies near it reach about 1.5 times its own. That happens on contact, at or before the first hit, or
-mid-fight once losses tip the sums. There is no persistence delay.
+1.29.2 orders every member of the attack captain to move to its home at once, without a script call, in the tick one
+of them takes a hit while the hit points of the enemies near it are over 1.5 times its own. Picking targets is not
+enough: against 12, U0 got its attack order at 7.51 s and turned at the first hit it took, 8.31 s. Against 6 (exactly
+1.5) U1's own first hit at 7.758 s changed nothing, and the hit it took at 7.789 s turned the group in that tick. The
+same happens mid-fight once losses tip the sums. There is no persistence delay. Two idle Murlocs 1080 to 1320 from the fight did not
+count: against 5 they would have tipped the sums on contact, and retail fought on.
 
 | Foes | 1.29.2 | Own / enemy hit points then |
 |---|---|---|
@@ -37,7 +40,8 @@ mid-fight once losses tip the sums. There is no persistence delay.
 | 8, 12, 16 | retreat at 8.2 to 8.3 s, at the first hit | 1680 / 3360 to 6720 |
 
 When the enemy chases, the group turns and attack-moves at it, then retreats again every 2 to 3 s while the ratio
-holds. Ours never retreated in any of the eight scenes (#1621).
+holds. Ours retreated to map (0, 0), 2.5 s after its Footmen picked targets: `InitAssault` cleared the home
+`SetCaptainHome` had set, and the turn waited on a persistence guess counted from target pick-up. Both are fixed (#1621; `t_captain_retreat.c`); the chase-and-turn is not (#1633).
 
 ## Home after a cleared goal
 
