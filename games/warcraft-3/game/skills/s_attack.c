@@ -773,9 +773,13 @@ float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg) {
     if (dmg->dtype == SCRIPT_DAMAGE_NORMAL) amount *= attack_armor_factor(target);
     amount *= G_AttackTypeDamageMultiplier(atk, target->unit_state->defense_type);
     if (dmg->attack) amount = S_DefendDamageTaken(target, atk, amount);
+    /* Fix (#1761): an ethereal bonus of 0 leaves nothing, and the 1-point floor does not lift it. 1.29.2
+     * (combat-ethereal.j) took 0.000 from a Banished enemy for every weapon attack type with DAMAGE_TYPE_MAGIC or FIRE,
+     * which pass the ethereal gate, and 100 from a Banished own unit, which takes no bonus; ours floored them to 1. */
     if (ethereal && !(dmg->source && !game.constants.etherealBonusAlly &&
-                      G_PlayerTreatsPlayerAsAlly(target->s.player, dmg->source->s.player)))
-        amount *= attack_ethereal_bonus(atk);
+                      G_PlayerTreatsPlayerAsAlly(target->s.player, dmg->source->s.player)) &&
+        (amount *= attack_ethereal_bonus(atk)) <= 0.0f)
+        return 0.0f;
     return MAX(amount, least);
 }
 
@@ -1094,7 +1098,11 @@ static abilityAliasRef_t item_bash_ability(edict_t *attacker) {
  * as level ground. Both places are read when the hit resolves, a missile's on its arrival. */
 static bool attack_high_ground_miss(edict_t const *attacker, edict_t const *target, unitAttack_t const *atk) {
     vec2_t const *from = &attacker->s.origin2, *to = &target->s.origin2;
-    if (game.constants.missChance <= 0.0f || !atk || atk->type == ATK_NONE || S_AttackProfileIsMelee(atk)) return false;
+    /* Fix (#1728): an instant weapon never misses uphill. 1.29.2 (combat-attacks-2.j) landed 124 of 124 Rifleman shots
+     * up a cliff and 82 of 116 Archer arrows; every ranged weapon rolled here and Riflemen missed 22%. */
+    if (game.constants.missChance <= 0.0f || !atk || atk->type == ATK_NONE || atk->weapon == WPN_INSTANT ||
+        S_AttackProfileIsMelee(atk))
+        return false;
     if (G_UnitTargetType(attacker) == TARG_AIR || G_UnitTargetType(target) == TARG_AIR) return false;
     if (CM_GetCliffLevelAtPoint(to->x, to->y) <= CM_GetCliffLevelAtPoint(from->x, from->y)) return false;
     return (float)(G_Rand() % 10000) / 10000.0f < game.constants.missChance;
@@ -1150,10 +1158,21 @@ static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_
     }
     /* Stock ANca/ACce use chest; custom rows can override this socket. */
     if (!attachment || !*attachment) attachment = "chest";
+    /* Fix (#1729): the area is a circle of Area centred Area ahead of the attacker toward the target, and it reaches
+     * a unit whose collision circle touches it. 1.29.2 (cleave-shape.j, cleave-offset.j, cleave-creep.j: Pit Lords
+     * 120 and 80 from their target with Area 200, an Overlord with Area 150, 229 Footmen on grids) fits this with no
+     * exception; the centre moves with the attacker, not the target. Ours took centres within Area of the target. */
+    vec2_t ahead = Vector2_sub(&target->s.origin2, &attacker->s.origin2);
+    /* An attacker standing on its target has no direction to it; its facing stands in (not measured). */
+    if (Vector2_len(&ahead) > 0.001f)
+        Vector2_normalize(&ahead);
+    else
+        ahead = MAKE(vec2_t, .x = cosf(attacker->facing), .y = sinf(attacker->facing));
+    vec2_t const centre = Vector2_mad(&attacker->s.origin2, radius, &ahead);
     FILTER_EDICTS(other, other != target && other != attacker && S_SpellIsAliveTarget(other) &&
                   S_AttackHitAllowed(attacker, target, other) &&
                   S_SpellAllowsAreaTarget(cleave_code, attacker, other) &&
-                  Vector2_distance(&other->s.origin2, &target->s.origin2) <= radius) {
+                  Vector2_distance(&other->s.origin2, &centre) - MAX(0.0f, other->collision) <= radius) {
         G_SpawnAbilityEffectTarget(cleave_code, WC3_EFFECT_SPECIAL, 0, other, attachment, true);
         T_Damage(other, attacker, (int)MAX(1.0f, (float)pre_armor_damage * fraction));
     }
@@ -1193,7 +1212,14 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, float damage, u
         abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
         if (!bash.alias) bash = item_bash_ability(attacker);
         if (bash.alias && bash.level && (float)(G_Rand() % 100) < S_SpellData(bash.alias, bash.level, 1)) {
-            damage += S_SpellData(bash.alias, bash.level, 3);
+            /* Fix (#1711): the bonus is spell damage of its own, dealt just before the attack's. 1.29.2 (bash-types.j)
+             * fired a 25.000 event first on a Footman at armor 0 and 10 and on a Medium Rifleman, 17.500 on a Paladin
+             * (Spells against Hero) and none on a spell-immune Dryad. It was added to the attack: one bigger event
+             * that took the attack's armor and attack type. Which magical damage type it carries is not known. */
+            scriptDamage_t const bonus = { .source = attacker, .amount = S_SpellData(bash.alias, bash.level, 3),
+                                           .atk = 0 /* ATTACK_TYPE_NORMAL */, .dtype = 14 /* DAMAGE_TYPE_MAGIC */ };
+            T_DamageTyped(target, attacker, G_ScriptDamageAmount(target, &bonus), false, bonus.atk, bonus.dtype, 0);
+            if (!target->inuse || M_IsDead(target) || !attacker->inuse) return;
             S_SpellApplyStun(target, S_SpellResistantDuration(bash.alias, bash.level, target));
         }
     }

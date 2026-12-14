@@ -10,6 +10,7 @@
 #include "hud_local.h"
 #include "hud_utils.h"
 #include "../skills/s_skills.h"
+#include "../units/stock.h"
 
 #define INVENTORY_CHARGE_FONT_SIZE 10
 #define DAMAGE_TOOLTIP_TIP_SIZE 256 // bytes; fits one localized label with color codes and NUL for tooltip formatting
@@ -66,7 +67,6 @@ static bool InfoPanelStringsResolved(void) {
         "COLON_DAMAGE",
         "COLON_ARMOR",
         "COLON_FOOD",
-        "COLON_FOOD_PROVIDED",
         "COLON_GOLD",
         "COLON_STRENGTH",
         "COLON_AGILITY",
@@ -346,7 +346,7 @@ static void WriteLegacyUnitStats(edict_t *ent, uint32_t const slots[2], uint32_t
         FOR_LOOP(f, 4) UI_SetHidden(blocks[i][f], i >= count);
     }
     UI_SetText(hud.unit.DefenseLabel, "Armor:");
-    if (S_UnitInvulnerable(ent)) UI_SetText(hud.unit.DefenseValue, "%s", "|cffff0000Invulnerable|r");
+    if (S_UnitInvulnerable(ent)) UI_SetText(hud.unit.DefenseValue, "%s", UI_GetString("INVULNERABLE"));
     else {
         FormatArmorValue(buffer, sizeof(buffer), ent);
         UI_SetText(hud.unit.DefenseValue, "%s", buffer);
@@ -624,7 +624,9 @@ static void RefreshSimpleInfoPanelStrings(void) {
     UI_SetText(hud.simple.InfoPanelIconLabel, "%s", UI_GetString("COLON_DAMAGE"));
     if (hud.attack2_icon_label) UI_SetText(hud.attack2_icon_label, "%s", UI_GetString("COLON_DAMAGE"));
     UI_SetText(hud.simple.InfoPanelIconLabel_2, "%s", UI_GetString("COLON_ARMOR"));
-    UI_SetText(hud.simple.InfoPanelIconLabel_4, "%s", UI_GetString("COLON_FOOD_PROVIDED"));
+    /* Fix (#1878): SimpleInfoPanel.fdf's food label text, COLON_FOOD ("Essen:" in the German 1.29.2); this wrote
+     * COLON_FOOD_PROVIDED ("Essen prod.:"). */
+    UI_SetText(hud.simple.InfoPanelIconLabel_4, "%s", UI_GetString("COLON_FOOD"));
     UI_SetText(hud.simple.InfoPanelIconLabel_5, "%s", UI_GetString("COLON_GOLD"));
     UI_SetText(hud.simple.InfoPanelIconHeroStrengthLabel, "%s", UI_GetString("COLON_STRENGTH"));
     UI_SetText(hud.simple.InfoPanelIconHeroAgilityLabel, "%s", UI_GetString("COLON_AGILITY"));
@@ -1209,7 +1211,10 @@ static void WriteBuffStatusFrames(edict_t *ent) {
     uint32_t shown[MAX_UNIT_STATUSES] = { 0 };
 
     if (!ent || !hud.simple.SimpleInfoPanelUnitDetail) return;
-    UI_SetText(&hud.buff_label, "%s", UI_GetString("COLON_STATUS"));
+    /* Fix (#1879): 1.29.2 draws no "Status:" under a Town Hall or a Goblin Merchant, only under units and Heroes. The
+     * label is still written, empty, since the buff icons anchor on it (the wire carries no hidden flag); a buffed
+     * structure is not measured. */
+    UI_SetText(&hud.buff_label, "%s", G_UnitIsStructure(ent) ? "" : UI_GetString("COLON_STATUS"));
     UI_WriteFrame(&hud.buff_label);
 
     FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
@@ -1321,7 +1326,9 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     SetArmorTooltip(hud.simple.InfoPanelIconBackdrop_2, ent,
                     ent->unit_state->defense_type, G_UnitArmorValue(ent),
                     S_UnitMoveSpeed(ent), armor_upgrade);
-    if (S_UnitInvulnerable(ent)) UI_SetText(hud.simple.InfoPanelIconValue_2, "%s", "|cffff0000Invulnerable|r");
+    /* Fix (#1880): InfoPanelStrings.fdf's INVULNERABLE, red in its own colour codes ("Unbesiegbar" in German
+     * 1.29.2); an English "Invulnerable" was written here in every language. */
+    if (S_UnitInvulnerable(ent)) UI_SetText(hud.simple.InfoPanelIconValue_2, "%s", UI_GetString("INVULNERABLE"));
     else {
         FormatArmorValue(value, sizeof(value), ent);
         UI_SetText(hud.simple.InfoPanelIconValue_2, "%s", value);
@@ -1743,9 +1750,7 @@ void Get_Commands_f(edict_t *ent) {
         gi.unicast(ent);
     }
     memset(&ent->client->menu, 0, sizeof(ent->client->menu));
-    if (!selected || (!G_UnitCanControl(ent->client, selected) &&
-                      !G_CanUseItemShop(ent->client, selected) &&
-                      !G_CanUseUnitShop(ent->client, selected))) {
+    if (!selected || (!G_UnitCanControl(ent->client, selected) && !G_ShopShowsMerchandise(ent->client, selected))) {
         UI_ClearLayer(ent, LAYER_COMMANDBAR);
         return;
     }
@@ -1757,7 +1762,7 @@ void Get_Commands_f(edict_t *ent) {
     previous_ui_client = ui_current_client;
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(LAYER_COMMANDBAR);
-    if (G_CanUseItemShop(ent->client, selected) || G_CanUseUnitShop(ent->client, selected)) {
+    if (G_ShopShowsMerchandise(ent->client, selected)) {
         uint8_t const shop_count = G_GetShopButtons(&(shopItemButtonsParams_t){
             .client = ent->client, .shop = selected, .buttons = buttons, .max_buttons = 12 });
         uint8_t const unit_count = G_GetCommandButtons(selected, unit_buttons,

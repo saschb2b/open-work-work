@@ -216,6 +216,7 @@ editorImport_t const te_import = {
     .StopSounds = S_StopAllSounds,
     .Reply = CL_EditorBridgeReply,
     .BridgeBusy = CL_EditorBridgeBusy,
+    .EventScripted = CL_EditorEventScripted,
     .ClearText = Cbuf_Clear,
     .PickMapFile = CL_EditorPickMap,
     .ImportMap = CL_EditorImportMap,
@@ -283,22 +284,6 @@ bool TE_Click(cstring_t label) {
     TE_Down(t->rect.x + t->rect.w / 2, t->rect.y + t->rect.h / 2);
     te.release = true;
     return true;
-}
-
-void TE_Key(SDL_Keycode sym, uint16_t mod) {
-    SDL_PushEvent(&(SDL_Event){ .key = { .type = SDL_KEYDOWN, .state = SDL_PRESSED, .keysym = { .sym = sym, .mod = mod } } });
-    te.wait = 1;
-}
-
-/* Typed text, handed to the editor's event handler as SDL_PollEvent hands it one; one event holds 31 bytes, so
- * longer text is typed over several steps (ed_type cuts it itself). Not through SDL's queue: sdl2-compat
- * (MSYS2's SDL2) crashed on an SDL_TEXTINPUT that SDL_PushEvent queued, as on test_launcher.c's dropped folders;
- * text the system types is not affected. */
-void TE_Type(cstring_t text) {
-    SDL_Event e = { .text = { .type = SDL_TEXTINPUT } };
-    snprintf(e.text.text, sizeof(e.text.text), "%s", text);
-    te.ex.Event(&e);
-    te.wait = 1;
 }
 
 /* Map paths drawn in the frame: the Open dialog's list. */
@@ -422,7 +407,7 @@ void TE_Begin(teStep_t step) {
                         .SetWindowState = TE_SetWindowState, .TeamColor = TE_TeamColor,
                         .ForgetFile = TE_ForgetFile, .GetEntityOverheadPosition = TE_GetEntityOverheadPosition };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
-    te.desktop = 0;
+    te.desktop = te.density = 0;
     te.frames = te.stage = te.renders = te.maximized = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;
     te.parts = 0;
     free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0', te.strays = 0;

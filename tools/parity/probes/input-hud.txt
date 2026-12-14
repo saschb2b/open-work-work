@@ -1,0 +1,32 @@
+wait 2
+console s1; wait 1.5; shot hud01-hall
+console s2; wait 1.5; shot hud02-footman-upg
+move 815 620; wait 1.2; shot hud02b-tooltip-card1; move 985 735; wait 1.2; shot hud02c-tooltip-card-last
+console s3; wait 1.5; shot hud03-hero-items
+move 130 675; wait 1.2; shot hud03b-hero-hover-stat; move 790 620; wait 1.2; shot hud03c-item1-hover
+console s4; wait 1.5; shot hud04-multi6
+console s5; wait 1.5; shot hud05-barracks-queue
+move 815 620; wait 1.2; shot hud05b-tooltip-card1
+console s6; wait 1.5; shot hud06-priest-autocast
+console s7; wait 1.5; shot hud07-hero-cooldown
+console s8; wait 1.5; shot hud08-peasant
+console s9; wait 1.5; shot hud09-upkeep-low
+console s10; wait 1.5; shot hud10-upkeep-high
+console s11; wait 1.5; shot hud11-messages
+wait 4.5; shot hud11b-messages-after4s; wait 8; shot hud11c-messages-after12s
+console s12; wait 1.5; shot hud12-clock-dawn
+console s13; wait 1.5; shot hud13-clock-dusk
+console s14; wait 1.5; shot hud14-clock-midnight
+console s15; wait 1.5; shot hud15-hero-wounded
+console s16; wait 1.5; shot hud16-enemy
+console s17; wait 1.5; shot hud17-ally
+console s18; wait 1.5; shot hud18-shop
+console s19; wait 1.5; shot hud19-hall-damaged
+console s20; wait 1.5; shot hud20-constructing
+wait 3; shot hud20b-constructing-later
+console s1; wait 1.5
+key f9; wait 1; shot key-f9; key escape; wait 0.5
+key f10; wait 1; shot key-f10; key escape; wait 0.5
+key f11; wait 1; shot key-f11; key escape; wait 0.5
+key f12; wait 1; shot key-f12; key escape; wait 0.5
+key return; wait 1; shot key-return; key escape; wait 0.5
