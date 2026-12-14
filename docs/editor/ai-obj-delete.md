@@ -30,7 +30,7 @@ ed_undo 1                           // the item is back
 - **What stays.** Units or items of the deleted type already placed on the map stay placed, and the object's name
   text stays in `war3map.wts`: the Object Editor's Delete changes only the kind's object file. Delete placed copies
   first with `ed_delete_obj` when the type goes.
-- **One request, one undo step.** `tools/oww.py editor` and the MCP tool wrap every request in `ed_begin` and
+- **One request, one undo step.** `tools/oww.py editor` wraps every request in `ed_begin` and
   `ed_end` ([one undo step per AI request](ai-batch.md)), so a request deleting several objects is one Ctrl+Z.
 
 ## Code

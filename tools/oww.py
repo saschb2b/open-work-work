@@ -64,8 +64,6 @@ build/logs/jassgen.log.
 Retail data is never in the repository. The data directory comes from $WC3DATA, else the first line of the
 git-ignored file `.wc3data` at the root of this checkout, else the same file in the repository's main checkout
 (so one file serves every git worktree). It is the folder holding War3.mpq and War3x.mpq.
-
-tools/oww_mcp.py serves build, test and shot as MCP tools (.mcp.json).
 """
 
 from __future__ import annotations
@@ -203,7 +201,7 @@ def tool_env() -> dict[str, str]:
 
 class Stopped(BaseException):
     """SIGTERM or SIGHUP reached the tool (a closed terminal or agent session, a killed `timeout`). It unwinds like
-    Ctrl-C, so run_owned stops the tool's children on the way out; MCP's tool errors (SystemExit) do not catch it."""
+    Ctrl-C, so run_owned stops the tool's children on the way out; a caller catching SystemExit does not catch it."""
 
 
 def stop_on_signals() -> None:
