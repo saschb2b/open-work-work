@@ -7,6 +7,7 @@
  * (edCmd_t.req), so Revert knows whether the request's edits are still what Ctrl+Z takes back next.
  */
 #include "ed_agent.h"
+#include "ed_agent_input.h"
 #include "ed_agent_review.h"
 #include "ed_ai.h"
 #include "ed_batch.h"
@@ -92,7 +93,9 @@ static struct {
 
 /* A request runs its commands: not while none does, nor while one waits for review, when every edit is the user's. */
 static bool Ed_AgentRunning(void) { return eda.busy && eda.cards[0].state == AGENT_WORKING; }
-uint32_t Ed_AgentReq(void) { return Ed_AgentRunning() ? eda.cards[0].serial : 0; }
+/* An edit by the user's hand while the request runs (its wait, ed_stroke) is the user's (ed_agent_input.c) */
+uint32_t Ed_AgentReq(void) { return Ed_AgentRunning() && !Ed_AgentHand() ? eda.cards[0].serial : 0; }
+uint32_t Ed_AgentRunningReq(void) { return Ed_AgentRunning() ? eda.cards[0].serial : 0; }
 
 /* Whether a card is shown: its request is named, or changed the map, or failed. An AI reads the map between its edits
  * (ed_info, ed_list, ed_changes, screenshot) far more often than it edits; a card for each buried the edits, and one
@@ -170,7 +173,7 @@ static void Ed_AgentAdd(edAgentCard_t *c, edCmd_t const *cmd, bool forward) {
 }
 
 void Ed_AgentChanged(edCmd_t const *cmd, edChangeAct_t act) {
-    if (!Ed_AgentRunning()) return; /* a hand edit while a request waits for review is the user's, not its chips */
+    if (!Ed_AgentReq()) return; /* a hand edit while a request runs or waits for review is the user's, not its chips */
     edAgentCard_t *c = &eda.cards[0];
     c->edits += act == CHANGE_EDIT;
     snprintf(c->map, sizeof(c->map), "%s", ed.doc.path); /* a request that opened a map edits that one */

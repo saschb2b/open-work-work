@@ -73,7 +73,7 @@ static void hmr_end(hmrFix_t *fix) {
 }
 
 /* With `save`, the game is saved between the way back's EFFECT and the turn back, played on past the turn back and
- * loaded: the second step's time (morph_end's freetime, save version 250) must come back with it. */
+ * loaded: the second step's time (morph_end's freetime, save version 251) must come back with it. */
 static void hmr_morph(hmrCase_t const *c, bool save) {
     cstring_t const path = Test_TempPath("hmr-save.bin");
     hmrFix_t fix;

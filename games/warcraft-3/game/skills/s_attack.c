@@ -1094,7 +1094,11 @@ static abilityAliasRef_t item_bash_ability(edict_t *attacker) {
  * as level ground. Both places are read when the hit resolves, a missile's on its arrival. */
 static bool attack_high_ground_miss(edict_t const *attacker, edict_t const *target, unitAttack_t const *atk) {
     vec2_t const *from = &attacker->s.origin2, *to = &target->s.origin2;
-    if (game.constants.missChance <= 0.0f || !atk || atk->type == ATK_NONE || S_AttackProfileIsMelee(atk)) return false;
+    /* Fix (#1728): an instant weapon never misses uphill. 1.29.2 (combat-attacks-2.j) landed 124 of 124 Rifleman shots
+     * up a cliff and 82 of 116 Archer arrows; every ranged weapon rolled here and Riflemen missed 22%. */
+    if (game.constants.missChance <= 0.0f || !atk || atk->type == ATK_NONE || atk->weapon == WPN_INSTANT ||
+        S_AttackProfileIsMelee(atk))
+        return false;
     if (G_UnitTargetType(attacker) == TARG_AIR || G_UnitTargetType(target) == TARG_AIR) return false;
     if (CM_GetCliffLevelAtPoint(to->x, to->y) <= CM_GetCliffLevelAtPoint(from->x, from->y)) return false;
     return (float)(G_Rand() % 10000) / 10000.0f < game.constants.missChance;
