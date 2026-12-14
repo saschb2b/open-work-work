@@ -8,6 +8,10 @@ The tests are in `games/warcraft-3/game/tests/t_bot_build_site.c`.
 
 1. **Centre.** The point halfway between the town's hall and its gold mine (`G_BotTownMine`). A town with no mine
    uses its own origin. A `ShiftTownSpot` spot replaces the centre ([town spot](ai-upgrade-costs-and-town-spot.md)).
+   A centre off the grid on both axes, between four sites, leans toward the hall (`BOT_SITE_TIE`, 0.5). The lean is
+   smaller than the 32 between two rings, so it only breaks ties between sites at the same distance: the site of the
+   four toward the hall comes first, and every later tie goes the same way. A centre off the grid on one axis only
+   does not lean.
 2. **Sites.** Points of the 64-unit build grid, searched in square rings of growing Chebyshev distance from the centre.
 3. **Order within a ring.** The left column, then the bottom row, then the top row, then the right column.
    - A row runs left to right and owns the corners at its left end.
@@ -67,7 +71,11 @@ is the rule above, run on the same layout.
 | fbM | (1152,-1152) | Farm | (576,-576) (512,-320) (768,-320) (832,-640) (256,-640) (512,-896) (192,-960) (1024,-384) (1024,-128) | 9/9, predicted |
 | fbA | (512,576) | Farm | (0,512) (512,64) (-192,768) (768,64) (512,-256) (768,-256) (-320,1024) (-64,1024) (-512,512) | 7/9, predicted |
 | fbAalt | (640,-448) | Altar | (544,32) (32,-544) (992,32) (544,480) (992,480) | 5/5, predicted |
-| fbFar | (1600,-1600) | Farm | (768,-768) (1024,-768) (512,-512) (768,-512) (1024,-512) (512,-1088) (768,-1088) (1024,-1088) (448,-832) (1280,-768) | 6/10 |
+| fbFar | (1600,-1600) | Farm | (768,-768) (1024,-768) (512,-512) (768,-512) (1024,-512) (512,-1088) (768,-1088) (1024,-1088) (448,-832) (1280,-768) | 10/10 with the lean (#1513) |
+| fbP1 | (1472,-1472) | Farm | (704,-704) (960,-704) (512,-448) (768,-448) (448,-1024) | 5/5 |
+| fbP2 | (1472,1472) | Farm | (704,704) (512,960) (768,960) (960,640) (1024,896) | 5/5 |
+| fbP3 | (-1472,1472) | Farm | (-704,704) (-960,960) (-704,960) (-448,704) (-448,960) | 5/5, predicted |
+| fbP4 | (-1472,-1472) | Farm | (-704,-704) (-960,-448) (-704,-448) (-448,-704) (-1024,-768) | 5/5, predicted |
 
 1.29.2 issues the build orders on whole seconds of the script's loop. The first order comes at 0 s, and the
 construction starts 1.2 to 5 s later, when the Peasant arrives. The run on Plunder Isle's two Human starts
@@ -77,8 +85,15 @@ construction starts 1.2 to 5 s later, when the Peasant arrives. The run on Plund
 
 - **fbA, picks 7 and 8.** 1.29.2 passed (-448,1024), which touches the Farm at (-192,768) diagonally. fbB took the
   same diagonal case at (-832,320).
-- **fbFar.** 1.29.2 filled the top row of a ring before its bottom row. Its first Farm went to the ring's top-left
-  corner. In this run the Peasants walked toward the far mine through the bottom row.
+
+fbFar is explained by the lean (#1513). Its centre (800,-800) lies between four sites, and its first Farm went to
+(768,-768), the one toward the hall, where the rule without the lean took (768,-832). Every later tie went the same
+way, so its top rows filled before its bottom rows. A replay of the rule in Python over every run tried other
+explanations first: the centre snapped to the grid (floor, ceiling, nearest), every order of a ring's sides, both row
+directions, the centre moved by 16 or 32, and a tiny shift of each sign on each axis. A shift toward the hall on both
+axes fitted fbFar but broke fbS and fbW, whose centres are on the grid. A shift toward the even grid neighbour fitted
+all eight runs and failed both of fbP1 and fbP2, run to test it. The lean was then fitted to fbP1 and fbP2 and
+predicted fbP3 and fbP4. Test: `t_bot_build_site.c` (`a_centre_between_four_sites_leans_toward_the_hall`).
 
 Units on a site do not explain them (#1480, #1512). Three runs of fbB parked a unit on the first site, (-576,64).
 Two more (foP, foM) had one Peasant at (-272,-80) and called `IssueBuildOrderById` for a Farm there over a Footman
@@ -96,8 +111,8 @@ So the search passes over a site another player's unit stands on, and the next F
 point after (-576,64) once no Farm stood there. It does not pass over a site the computer's own unit stands on. A
 build order shoves its own units that can move off the footprint when it is given, and is refused over one that is
 paused; the computer then asks for the same site again and builds nothing while the unit stays. fbBpark's
-`EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` fired for each refused AI order, foP's refused order fired none. fbA's and
-fbFar's sites had only the computer's own Peasants near them, which can move.
+`EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` fired for each refused AI order, foP's refused order fired none. fbA's sites
+had only the computer's own Peasants near them, which can move.
 
 In Open Work Work, `G_BotBuildNearTown` checks each site with `G_EvaluateBotSitePlacement`, the build placement check
 with every own unit but structures let through, and goes on to the next site if it fails. It gives the order at the
@@ -108,7 +123,11 @@ off the map and does not count. Open Work Work fires no issued-order event for a
 `t_bot_build_site.c` (`a_neutral_unit_on_a_site_keeps_the_farm_off_it`, `its_own_unit_on_a_site_does_not`,
 `a_paused_own_unit_refuses_a_build_order`, `a_paused_own_unit_holds_the_site`).
 
-fbA's and fbFar's picks stay unexplained (#1513).
+fbA's picks 7 and 8 stay unexplained (#1513). Its centre (256,288) is off the grid on one axis, so the lean does not
+apply. 1.29.2 ordered (-320,1024) at 44 s and never ordered (-448,1024). The Farm at (-192,768) it touches
+diagonally had started 34.7 s before, short of its 35 s build. A finished structure is not kept clear otherwise:
+fbBdone made a finished Farm at (-576,64) with `CreateUnit`, and 1.29.2 took (-128,-576) (128,-576) (-832,320)
+(-576,320) (-128,-896), the diagonal (-832,320) included, as the rule predicts.
 
 1.29.2 also gave each order to the newest free Peasant (handles 1048701, 1048700, ... in creation order 1048697 up).
 `G_BotBuildNearTown` gives it to the newest free worker that can reach the site, by `serial` (#1481; it took the
