@@ -99,6 +99,16 @@ float S_RegenGridAmount(edict_t const *unit, bool mana) {
     return sum;
 }
 
+/* Does a life instance of a row with a BuffID run on `unit` (a Healing Ward's Boar)? A computer Hero places no ward
+ * while it does: hwd1-4's Paladins waited out the buff's 2.8-4.1 s after leaving a ward's reach (g_bot_ward.c). */
+bool S_RegenGridNamedRunning(edict_t const *unit) {
+    regenGrid_t const *grid = G_GetRegenGrid(unit);
+    FOR_LOOP(i, grid ? REGEN_GRID_STACK : 0)
+        if (grid->inst[0][i].end_ms > level.time &&
+            rgrid_named(G_AbilityLevel(grid->inst[0][i].alias, grid->inst[0][i].level))) return true;
+    return false;
+}
+
 /* Runs each frame for each unit (S_UpdateUnitPassiveEffects): the checks of the sources whose 0.5 s grid point is
  * this frame, then the record freed once nothing runs and no source holds the unit in reach. */
 void S_UpdateRegenGrid(edict_t *unit) {

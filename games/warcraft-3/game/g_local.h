@@ -3654,6 +3654,8 @@ void G_BotRefreshPeonsRepair(player_t *);
 void G_BotUpdateIndividualFlee(player_t *);
 void G_BotFleeHit(edict_t *, edict_t *attacker, float life);
 void G_BotUpdateHeroItems(player_t *);
+void G_BotUpdateHealingWards(player_t *); /* g_bot_ward.c */
+bool G_BotHostileNear(player_t *, edict_t *unit, bool seen);
 void G_BotUpdateDefendPlayer(player_t *);
 void G_BotRemoveInjuries(player_t *);
 void G_BotRemoveSiege(player_t *);

@@ -826,7 +826,7 @@ script are never touched.
   | `AIfs` Figurine | Book of the Dead, Red Drake Egg, Spiked Collar, Demonic Figurine | in a fight with at least three nearby enemies and at least as many enemies as friends including the Hero |
   | `AIvu`, `AIvi` | Potions of Invulnerability and Invisibility | under 30% of its life, seen by an enemy within 800, not invulnerable |
   | `AHmt` Mass Teleport | Staff of Teleportation | the same moment, on the primary hall when that is farther than 1024 |
-  | `Ahwd` Healing Ward | Healing Wards (`AIhw`) | in a fight under `BOT_HERO_WARD_LIFE` (80%) of its life, where it stands, while none of its wards from the item lives |
+  | `Ahwd` Healing Ward | Healing Wards (`AIhw`) | on its own 3 s grid (`G_BotUpdateHealingWards`, `g_bot_ward.c`): in a fight under `BOT_HERO_WARD_LIFE` (80%) of its life, not under a move order, with no ward of its player in reach and no Boar, where it stands |
 
   These are the rows of `bot_item_classes`; the moments of the last four groups are the measured ones above, their
   fraction and radius the flee policy's guesses (`BOT_INDIVIDUAL_FLEE_*`). One item a scan, slot order first:
@@ -905,11 +905,25 @@ script are never touched.
   | full life in a fight, three of its Footmen at 200 beside it | kept | full life and mana, five Footmen at 120: kept |
   | fifteen more of its Heroes far away, 700 of 1000 and 5 mana | 800: kept | 700, 400, quiet and in a fight: kept |
 
-  So a ward goes down only in a fight and only under about four fifths of the Hero's life, at a wait that varied from
-  3 to 32 s; the engine places it at the first scan under `BOT_HERO_WARD_LIFE` (80%) where the Hero stands, while none
-  of its wards from the item lives (`G_BotWardOut`: the item has no cooldown; retail's lone Paladin placed its three
-  15 and 21 s apart while each lives 30 s, so that spacing is a guess). Test `t_bot_items_ward.c`. These lone
-  Paladins had learned no Holy Light and had nobody to heal, so the Scroll of Restoration had no heal to pay (above).
+  So a ward goes down only in a fight and only under about four fifths of the Hero's life (`BOT_HERO_WARD_LIFE`,
+  80%), where the Hero stands; the wait that varied from 3 to 32 s is the timing below. Test `t_bot_items_ward.c`.
+  These lone Paladins had learned no Holy Light and had nobody to heal, so the Scroll of Restoration had no heal to
+  pay (above).
+- **Healing Ward timing** (#580, 1.29.2; `hwd1.j` to `hwd4.j` on a two-player map, not committed, three identical
+  runs: Player 2 a computer under `StartMeleeAI`, eight Paladins of 1000 life with the item and no skill points, each
+  made a Footman of 20000 life at its fight's start, 5 + 1.3 *i* s in; life held each second at 300, 500, 700 and
+  780, twice each; every use, order and buff logged). All 24 uses fell on whole multiples of 3 s of game time, not
+  moved by starting the AI at 1.5 s. No use while the Hero's order was a move (the flee legs); none while a live
+  ward of the player stood within its 500 reach (Paladin 5 held at 12 s beside Paladin 1's ward of that same point,
+  457 away), nor while the Hero had the ward's Boar, which lingered 2.8 to 4.1 s after leaving reach and about 2 s
+  after the ward died. A Hero that stood still placed the next 33 s after the last: the 30 s ward, its last Boar
+  instance (4 s, renewed every 2 s on the ward's [check grid](regeneration-auras.md#check-grid)), the next point.
+  `G_BotUpdateHealingWards` (`g_bot_ward.c`, called each frame from `G_BotRunFrame`) checks those on every frame
+  where `level.framenum * FRAMETIME` is a multiple of `BOT_WARD_CHECK_MS`; Boar is
+  `S_RegenGridNamedRunning`, a running instance of a regeneration row with a BuffID. It matches 22 of the 24 uses
+  and every point held back. The two it misses: Paladin 1 of hwd1 placed wards at 18 s and 33 s while its Boar still
+  ran out of reach (`/* TODO: */` in `g_bot_ward.c`). The once-a-second item scan placed the ward from its own
+  phase, whenever the Hero's own ward was gone, even on top of another Hero's. Test `t_bot_ward_timing.c`.
 - **Summoning and offensive items, measured** (#580; a Plunder Isle splice, a computer Paladin of 1200 life beside
   its start with the items in his pack, every use and order logged). Quiet, 20 s at 40% life: nothing used. A fight
   at full life with three Footmen of 3000 life: the Inferno Stone 0.1 s in, on the fight, then the Wand of the Wind's
