@@ -26,6 +26,7 @@ typedef struct {
     struct gmultiboardcell_s const *cells; /* rows * cols, row-major; widths in MultiboardSetItemWidth units */
     uint32_t rows, cols;
     cstring_t title;
+    color32_t title_color; /* alpha 0: the FDF's */
     bool minimized;
 } multiboardView_t;
 
@@ -167,8 +168,7 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view, uint32_t
     mb->Multiboard->AnyPointsSet = false;
     UI_SetPoint(mb->Multiboard, FRAMEPOINT_TOPRIGHT, &hud.boards, FRAMEPOINT_TOPRIGHT, 0.0f, -top);
     MultiboardButtonArt(view->minimized);
-    /* The title is the map's text, not a string-table key; MultiboardSetTitleTextColor is still a stub (TODO in
-     * api_multiboard.h), so the FDF's FontColor stands. */
+    /* The title is the map's text, not a string-table key. */
     UI_SetTextPointer(mb->MultiboardTitle, view->title[0] ? view->title : " ");
     body->Height = m.body;
 
@@ -184,7 +184,13 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view, uint32_t
         .padding_x = mb->MultiboardTitleBackdrop->Backdrop.CornerSize, .min_width = view->minimized ? 0.0f : m.strip,
     });
     UI_WriteFrame(mb->MultiboardTitleBackdrop);
-    UI_WriteFrame(mb->MultiboardTitle);
+    {
+        /* The script's title colour over the FDF's FontColor for this write only: the frame is every board's (#1408). */
+        color32_t const fdf = mb->MultiboardTitle->Font.Color;
+        if (view->title_color.a) mb->MultiboardTitle->Font.Color = view->title_color;
+        UI_WriteFrame(mb->MultiboardTitle);
+        mb->MultiboardTitle->Font.Color = fdf;
+    }
     if (!view->minimized) {
         UI_WriteFrame(body);
         UI_WriteFrame(list);
@@ -291,7 +297,7 @@ static bool MultiboardViewFor(gameClient_t *client, multiboardView_t *view) {
     if (board && !(board->laid_out_clients & (1u << index))) return false;
     if (board) {
         *view = (multiboardView_t){ .cells = board->cells, .rows = board->rows, .cols = board->cols,
-                                    .title = board->title, .minimized = board->minimized_clients & (1u << index) };
+                                    .title = board->title, .title_color = board->title_color, .minimized = board->minimized_clients & (1u << index) };
         return true;
     }
     rows = !MultiboardBound() || G_IsMultiboardSuppressed(&client->ps) ? 0 : TeamResourcesRows(client->ps.number);

@@ -482,6 +482,7 @@ TEST(wc3_save, large_multiboard_round_trips) {
     T_NOT_NULL(empty);
     if (!board || !empty || !mb_fill_board(board, 29, 31, 28)) { T_ASSERT(false); return; }
     strlcpy(board->title, "Warlock", sizeof(board->title));
+    board->title_color = MAKE(color32_t, 20, 180, 160, 255); /* MultiboardSetTitleTextColor (#1408) */
     cell = G_MultiboardCell(board, 28, 30);
     cell->width = 0.04f;
     cell->value_color = MAKE(color32_t, 255, 200, 0, 255);
@@ -498,6 +499,8 @@ TEST(wc3_save, large_multiboard_round_trips) {
     board = &level.multiboards[0];
     T_ASSERT(board->inuse);
     T_STREQ(board->title, "Warlock");
+    T_EQ(board->title_color.g, 180);
+    T_EQ(board->title_color.a, 255);
     T_EQ(board->rows, 29u);
     T_EQ(board->cols, 31u);
     T_ASSERT(level.multiboards[1].inuse);
