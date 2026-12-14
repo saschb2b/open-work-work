@@ -37,7 +37,7 @@ static bool flame_strike_launch_projectile(edict_t *caster, uint32_t code, vec2_
     missile->s.player = caster->s.player;
     missile->s.origin = origin;
     missile->s.origin2 = (vec2_t){ origin.x, origin.y };
-    missile->s.angle = atan2f(direction.y, direction.x);
+    missile->facing = atan2f(direction.y, direction.x);
     missile->s.model = attack->projectile.model;
     G_InheritUnitTeamColor(missile, caster);
     projectile = G_AddChannel(missile);

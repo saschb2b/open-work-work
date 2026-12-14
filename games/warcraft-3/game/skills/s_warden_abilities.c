@@ -105,7 +105,7 @@ static void fan_of_knives_spawn_knife(edict_t *caster, cstring_t art,
     effect->owner = caster;
     effect->s.player = caster->s.player;
     G_InheritUnitTeamColor(effect, caster);
-    effect->s.angle = angle;
+    effect->facing = angle;
     effect->s.origin.z = caster->s.origin.z + 24.0f;
     effect->movetype = MOVETYPE_FLYMISSILE;
     effect->aiflags |= AI_PROJECTILE_FIXED_TARGET;
@@ -136,7 +136,7 @@ static void fan_of_knives_play_visuals(edict_t *caster, uint32_t code,
      * just once; do not multiply a custom caster-only model into 16 objects. */
     if (knife_art && *knife_art && (!caster_art || strcasecmp(knife_art, caster_art))) {
         for (uint32_t i = 0; i < knife_count; i++) {
-            float const angle = caster->s.angle + (2.0f * (float)M_PI * (float)i) /
+            float const angle = caster->facing + (2.0f * (float)M_PI * (float)i) /
                                                      (float)knife_count;
             fan_of_knives_spawn_knife(caster, knife_art, &origin, angle,
                                       distance, rank, i);

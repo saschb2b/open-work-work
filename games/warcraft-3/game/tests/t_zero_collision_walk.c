@@ -75,7 +75,7 @@ static zwResult_t zw_scene(zwUnit_t const *u) {
         /* CreateUnit keeps the second off the first's cell; put it back where the scene has it, facing its point as
          * the probe's Shades faced theirs before they walked */
         ents[i]->s.origin2 = MAKE(vec2_t, u[i].x, u[i].y);
-        ents[i]->s.angle = (u[i].dx || u[i].dy) ? atan2f(u[i].dy - u[i].y, u[i].dx - u[i].x) : 0.0f;
+        ents[i]->facing = (u[i].dx || u[i].dy) ? atan2f(u[i].dy - u[i].y, u[i].dx - u[i].x) : 0.0f;
         gi.LinkEntity(ents[i]);
     }
     FOR_LOOP(i, 2)

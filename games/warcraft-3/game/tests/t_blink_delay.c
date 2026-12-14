@@ -61,7 +61,7 @@ static edict_t *sbd_begin(sbdFix_t *fix, float angle) {
     caster->unitinfo.TurnSpeed = 0.5f; /* what spawn takes from the row */
     caster->data.UnitAbilities = &sbd_spells;
     caster->mana.value = 500.0f; caster->mana.max_value = 1000;
-    caster->s.angle = angle;
+    caster->facing = angle;
     return caster;
 }
 

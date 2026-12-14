@@ -125,7 +125,7 @@ static edict_t *sem_begin(semFix_t *fix, cstring_t act) {
     caster->data.UnitData = &fix->data;
     caster->data.UnitAbilities = &sem_spells;
     caster->mana.value = SEM_MANA; caster->mana.max_value = 1000;
-    caster->s.angle = 0.0f;
+    caster->facing = 0.0f;
     T_ASSERT(run_test_jass_reforged(sem_script));
     if (act) jass_callbyname(level.vm, act, false);
     return caster;

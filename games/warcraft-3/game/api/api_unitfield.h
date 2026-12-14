@@ -312,7 +312,7 @@ uint32_t BlzIsUnitInvulnerable(jass_t *j) {
 }
 uint32_t BlzSetUnitFacingEx(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
-    if (unit) unit->s.angle = DEG2RAD(jass_checknumber(j, 2));
+    if (unit) unit->s.angle = unit->facing = DEG2RAD(jass_checknumber(j, 2));
     return 0;
 }
 /* BlzPauseUnitEx nests like a stun: each true needs its false. It shares UNIT_FLAG_PAUSED with PauseUnit but keeps

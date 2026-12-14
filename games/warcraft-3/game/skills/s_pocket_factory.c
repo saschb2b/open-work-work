@@ -21,8 +21,8 @@ void pocket_factory_think(edict_t *thinker) {
     if (G_Time() < thinker->freetime) return;
     loc = factory->s.origin2;
     if (thinker->collision > 0.0f) {
-        loc.x += cosf(factory->s.angle) * thinker->collision;
-        loc.y += sinf(factory->s.angle) * thinker->collision;
+        loc.x += cosf(factory->facing) * thinker->collision;
+        loc.y += sinf(factory->facing) * thinker->collision;
     }
     edict_t *goblin = S_SummonQuietAt(factory, thinker->damage, &loc, thinker->wait); /* no SUMMON (#1379) */
     if (goblin) G_ApplyRallyOrder(factory, goblin);

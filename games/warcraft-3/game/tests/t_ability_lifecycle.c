@@ -711,11 +711,11 @@ TEST(wc3_ability_lifecycle, water_elemental_uses_dataa_count_and_marks_summons) 
     uint32_t count = 0;
     vec2_t first = {0};
     bool separated = false;
-    caster->s.angle = 0.35f;
+    caster->facing = 0.35f;
     T_ASSERT(S_CastNoTargetSpell(caster, FS_SLKKey("AHwe")));
     FILTER_EDICTS(unit, unit->inuse && unit->owner == caster &&
                   unit->summon_ability == FS_SLKKey("AHwe")) {
-        T_FEQ(unit->s.angle, caster->s.angle, .001f);
+        T_FEQ(unit->facing, caster->facing, .001f);
         T_EQ(G_UnitStatusLevel(unit, MAKEFOURCC('B','H','w','e')), 1);
         T_EQ(G_UnitStatusLevel(unit, MAKEFOURCC('B','T','L','F')), 1);
         if (!count) first = unit->s.origin2;

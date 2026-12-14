@@ -48,7 +48,7 @@ static acrWorld_t acr_begin(float edge) {
         unit->stand(unit);
         *(i ? &w.foe : &w.archer) = unit;
     }
-    w.archer->s.angle = -M_PI / 2;
+    w.archer->facing = -M_PI / 2;
     w.foe->unit_state->attack1.type = ATK_NONE;
     w.archer->data.UnitAbilities = &none;
     w.archer->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','H','f','a'), .level = 1);

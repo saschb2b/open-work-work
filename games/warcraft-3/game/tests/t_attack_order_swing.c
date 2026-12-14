@@ -38,7 +38,7 @@ static aosWorld_t aos_begin(float angle) {
         unit->stand(unit);
         *(i ? &w.foe : &w.archer) = unit;
     }
-    w.archer->s.angle = angle;
+    w.archer->facing = angle;
     w.foe->unit_state->attack1.type = ATK_NONE;
     return w;
 }

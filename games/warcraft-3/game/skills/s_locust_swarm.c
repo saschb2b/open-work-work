@@ -202,7 +202,7 @@ static float locust_steer(edict_t *locust, vec2_t const *destination) {
     locust->s.origin2.y += delta.y * (step / distance);
     locust->s.origin.x = locust->s.origin2.x;
     locust->s.origin.y = locust->s.origin2.y;
-    locust->s.angle = atan2f(delta.y, delta.x);
+    locust->facing = atan2f(delta.y, delta.x);
     M_CheckGround(locust);
     gi.LinkEntity(locust);
     return distance - step;

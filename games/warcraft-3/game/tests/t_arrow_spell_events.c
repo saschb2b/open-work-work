@@ -85,7 +85,7 @@ static aseWorld_t ase_begin(uint32_t code) {
         unit->stand(unit);
         *(i ? &w.foe : &w.archer) = unit;
     }
-    w.archer->s.angle = -M_PI / 2; /* facing the Footman, so the swing starts with no turn */
+    w.archer->facing = -M_PI / 2; /* facing the Footman, so the swing starts with no turn */
     w.foe->unit_state->attack1.type = ATK_NONE;
     w.archer->data.UnitAbilities = &none;
     w.archer->unit_state->ranks[0] = MAKE(heroability_t, .code = code, .level = 1);

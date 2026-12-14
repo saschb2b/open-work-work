@@ -83,7 +83,7 @@ void G_ActivateScriptedDestructable(edict_t *ent,
     ent->s.origin.x = x;
     ent->s.origin.y = y;
     ent->s.origin.z = z;
-    ent->s.angle = facing;
+    ent->facing = facing;
     ent->s.scale = scale;
 
     G_GetDestructable(ent)->dead = false;

@@ -69,12 +69,16 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 227 (browser 87) adds `edict_t.facing` and `turnvel` (#1493, [unit facing](unit-facing.md)): the gameplay
+facing, which turns at turnRate and which movement, the prop window and the attack facing test, and the turn speed at
+which the drawn facing in `entityState_t.angle` follows it. Both are plain values in the raw edict record.
+
 Version 226 (browser 86) adds `abilityCooldownSet_t.cost` and `fields` (#1509, [ability
 levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the mana cost
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
-Version 227 (browser 87) makes Cluster Rockets a channel (#1386, [Goblin Tinker](goblin-tinker.md#cluster-rockets)):
+Version 228 (browser 88) makes Cluster Rockets a channel (#1386, [Goblin Tinker](goblin-tinker.md#cluster-rockets)):
 a `tinker_rockets_think` thinker carries its caster's channel serial, its `class_id` is the cast's code (`ANcs`)
 rather than the Engineering variant, and with no waves left its `freetime` is the channel's end.
 

@@ -218,8 +218,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 84: mirror_image_think, a Mirror Image missile in flight (native 224). */
 /* Browser version 85: channel_t.point also holds a unit target's place at the cast's begin (native 225). */
 /* Browser version 86: abilityCooldownSet_t.cost and fields, a rank's set mana cost (native 226). */
-/* Browser version 87: a Cluster Rockets thinker is its caster's channel and carries its code (native 227). */
-static uint32_t const save_version = 87;
+/* Browser version 87: edict_t.facing and turnvel, the gameplay facing and the drawn facing's turn speed (native 227). */
+/* Browser version 88: a Cluster Rockets thinker is its caster's channel and carries its code (native 228). */
+static uint32_t const save_version = 88;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -349,9 +350,11 @@ static uint32_t const save_version = 87;
  * names (#1485); before, it was 0 unless has_point was set. */
 /* Version 226 adds abilityCooldownSet_t.cost and .fields: one rank's set mana cost beside its set cooldown, which
  * BlzSetUnitAbilityManaCost writes (#1509). */
-/* Version 227: a tinker_rockets_think thinker is its caster's channel (its channel_t.serial), its class_id the cast's
+/* Version 227 adds edict_t.facing and turnvel: the gameplay facing that turns at turnRate, and the speed at which the
+ * drawn s.angle follows it by the UnitData orientInterp curve (#1493). Both are kept by the raw edict record. */
+/* Version 228: a tinker_rockets_think thinker is its caster's channel (its channel_t.serial), its class_id the cast's
  * code (ANcs) instead of the Engineering variant, and its freetime the channel's end after the last wave (#1386). */
-static uint32_t const save_version = 227;
+static uint32_t const save_version = 228;
 
 #endif
 

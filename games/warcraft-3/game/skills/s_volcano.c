@@ -42,7 +42,7 @@ static void volcano_spawn_rock(edict_t *wave, edict_t *caster, uint32_t rank,
     rock->s.origin2 = wave->s.origin2;
     rock->s.origin = (vec3_t){ wave->s.origin2.x, wave->s.origin2.y,
         CM_GetHeightAtPoint(wave->s.origin2.x, wave->s.origin2.y) + 180.0f };
-    rock->s.angle = a;
+    rock->facing = a;
     G_InheritUnitTeamColor(rock, caster);
     rock->velocity = speed / 1000.0f;
     flight = G_GetChannel(rock);

@@ -27,8 +27,10 @@
 #define SCP_RATE 0.5f // turnRate; radians per retail 0.03 s update, the Archmage's and the Lich's
 #define SCP_STEP 30.0f // ms; retail's movement update, in which a unit turns its turnRate (t_turn_rate.c)
 #define SCP_LIMIT 40 // frames; the bound of every wait loop, above the 11 the slowest test needs
-#define SCP_HURT 100.0f // hit points; what the wounded ally of the autocast test is left with
-#define SCP_HEALED 30.0f // hit points; below Heal's 37 and above what the ally regenerates while the cast waits
+#define SCP_HURT 980.0f // hit points; the autocast test's wounded ally, 20 short: one Heal fills it, so no next
+                        // autocast follows the hold at once (heal-repeat.j: 20 ms later in 1.29.2)
+#define SCP_HEALED 15.0f // hit points; below the 20 Heal can give and above what the ally regenerates meanwhile
+#define SCP_HEAL_COOL 1.0f // seconds; Heal's Cool1, to whose end its backswing holds (heal-repeat.j, #1247)
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -84,7 +86,7 @@ static edict_t *scp_begin(scpFix_t *fix, float angle) {
     caster->unitinfo.TurnSpeed = SCP_RATE; /* what spawn takes from the row */
     caster->data.UnitAbilities = &scp_spells;
     caster->mana.value = SCP_MANA; caster->mana.max_value = 1000;
-    caster->s.angle = angle;
+    caster->facing = angle;
     return caster;
 }
 
@@ -232,8 +234,8 @@ TEST(wc3_spell_cast_point, a_save_during_the_cast_point_resumes_it) {
 }
 
 /* A Priest attacking an enemy autocasts Heal on an ally behind it: the cast interrupts the attack, the Priest turns,
- * waits out its cast point and holds its backswing, then attacks its target again, acquired afresh at the backswing's
- * end (t_post_cast_acquire.c, #1247). The attack used to be put back by
+ * waits out its cast point and holds its backswing to Heal's cooldown, as 1.29.2's Priest held its order 1.01 s past
+ * the effect, then attacks its target again, acquired afresh at the hold's end (t_post_cast_acquire.c, #1247). The attack used to be put back by
  * hand over the cast, which had no phases (S_TryUnitAICast's HACK, issue #587). */
 TEST(wc3_spell_cast_point, an_autocast_during_an_attack_resumes_it_after_the_backswing) {
     scpFix_t fix;
@@ -257,7 +259,7 @@ TEST(wc3_spell_cast_point, an_autocast_during_an_attack_resumes_it_after_the_bac
     }
     T_ASSERT(ally->health.value > SCP_HURT + SCP_HEALED);
     while (priest->currentmove && priest->currentmove->proc != CAbilityAttack && held < SCP_LIMIT) scp_run(1), held++;
-    T_EQ(held, scp_frames(SCP_SWING));
+    T_EQ(held, scp_frames(SCP_HEAL_COOL));
     T_ASSERT(priest->goalentity == enemy);
     scp_end(&fix);
 }

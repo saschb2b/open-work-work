@@ -85,7 +85,7 @@ bool G_AwakenHero(edict_t *clent, edict_t *shop, edict_t *hero) {
     if (!SP_FindUnitExitPosition(shop, hero, &origin, &angle)) return false;
 
     if (!G_ReviveHeroAs(hero, origin.x, origin.y, HERO_RETURN_AWAKEN)) return false; /* a Soul Trap holds it */
-    hero->s.angle = angle;
+    hero->s.angle = hero->facing = angle;
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold;
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber;
     art = G_AbilityEffectArt(AWAKEN_CODE, WC3_EFFECT_TARGET, 0);
