@@ -49,6 +49,39 @@ Frame "FRAME" "OptionsMenu" {
 			}
 		}
 
+		Frame "BACKDROP" "OKBackdrop" INHERITS "StandardMenuButtonBaseBackdrop" {
+			Width 0.24,
+			SetPoint BOTTOMRIGHT,"OptionsMenu",BOTTOMRIGHT, -0.015, 0.074,
+
+			Frame "GLUETEXTBUTTON" "OKButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+				Width 0.168,
+				SetPoint TOPRIGHT,"OKBackdrop",TOPRIGHT, -0.012, -0.0165,
+				ControlShortcutKey "O",
+				TabFocusNext "CancelButton",
+
+				ButtonText "OKButtonText",
+				Frame "TEXT" "OKButtonText" INHERITS "StandardButtonTextTemplate" {
+					Text "KEY_OK",
+				}
+			}
+		}
+
+		Frame "BACKDROP" "CancelBackdrop" INHERITS "StandardMenuButtonBaseBackdrop" {
+			Width 0.24,
+			SetPoint BOTTOMRIGHT,"OptionsMenu",BOTTOMRIGHT, -0.015, 0.0225,
+
+			Frame "GLUETEXTBUTTON" "CancelButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+				Width 0.168,
+				SetPoint TOPRIGHT,"CancelBackdrop",TOPRIGHT, -0.012, -0.0165,
+				ControlShortcutKey "A",
+
+				ButtonText "CancelButtonText",
+				Frame "TEXT" "CancelButtonText" INHERITS "StandardButtonTextTemplate" {
+					Text "KEY_CANCEL",
+				}
+			}
+		}
+
         Frame "FRAME" "GameplayPanel" {
             SetAllPoints,
 
@@ -109,6 +142,10 @@ Frame "FRAME" "OptionsMenu" {
             }
             Frame "CHECKBOX" "CustomKeysCheckBox" {
                 SetPoint TOPLEFT, "FormationToggleCheckBox", BOTTOMLEFT, 0.0, -0.005,
+            }
+            Frame "TEXT" "CustomKeysLabel" {
+                SetPoint LEFT, "CustomKeysCheckBox", RIGHT, 0.01, 0.0,
+                Text "CUSTOM_KEYS",
             }
             Frame "CHECKBOX" "HealthBarsCheckBox" {
                 SetPoint TOPLEFT, "CustomKeysCheckBox", BOTTOMLEFT, 0.0, -0.005,

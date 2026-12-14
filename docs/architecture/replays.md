@@ -123,10 +123,11 @@ can list replays while a game records.
 
 ## The file
 
-`common/replay.h` holds the format; `BZ_REPLAY_VERSION` (3) is bumped whenever it changes, and a file of another
+`common/replay.h` holds the format; `BZ_REPLAY_VERSION` (4) is bumped whenever it changes, and a file of another
 version, or one recorded with another `BZ_PROTOCOL_VERSION`, is refused with the reason on stderr, never misread.
 Version 2 added `REPLAY_FLAG_GUEST`: a file may hold its perspective's fog view alone, which a version 1 viewer would
 offer full vision of and show nothing. Version 3 added each perspective's flags (`REPLAY_PERSPECTIVE_COMPUTER`).
+Version 4 added `STATE` records, where a seek starts ([Seeking](#seeking)).
 
 | Part | Layout |
 |---|---|
@@ -140,6 +141,7 @@ offer full vision of and show nothing. Version 3 added each perspective's flags 
 | `BEGIN` | every configstring when a perspective begins (more of them follow as `EVENTS` when they exceed half a message) |
 | `EVENTS` | what the perspective's client received, its snapshot cut out |
 | `FRAME` / `KEYFRAME` | one view's `svc_frame` + game datagram + `svc_playerinfo` + `svc_packetentities`; a keyframe's base is -1 |
+| `STATE` | a run of records just before a perspective's keyframes: every configstring set since the signon, the kept HUD messages and what the game writes again ([Seeking](#seeking)) |
 
 The stream is flushed (`Z_SYNC_FLUSH`) after every keyframe, so a game that crashes leaves a `.part` that loads up to
 its last keyframe: the loader accepts a stream without its end and takes the length from the records.
@@ -148,9 +150,43 @@ its last keyframe: the loader accepts a stream without its end and takes the len
 
 `Replay_Load` inflates the whole file and indexes its records. `Replay_Seek(rp, perspective, view, time, visit)`
 calls `visit` with what a cleared client parses to show that view at that time, in order: the signon records, the
-perspective's latest BEGIN, its events up to the view's latest keyframe (snapshots before it skipped), the keyframe,
-then events and that view's snapshots up to `time`. `Replay_Advance` continues from the returned cursor for playback.
-Nothing is simulated, so a seek costs at most one keyframe interval of snapshots.
+perspective's latest STATE before the view's latest keyframe, its events from there to the keyframe (snapshots
+skipped), the keyframe, then events and that view's snapshots up to `time`. `Replay_Advance` continues from the
+returned cursor for playback and never shows a STATE. Nothing is simulated, and a seek applies at most one keyframe
+interval of events and snapshots, however late (#639). A file without STATE records (a guest's recording) seeks from
+the perspective's latest BEGIN and every event since, as version 3 did.
+
+`SV_ReplayWriteState` writes a perspective's STATE in `SV_ReplayWriteViews` when its keyframe is due, before the
+keyframe itself:
+
+| Part | Where it comes from |
+|---|---|
+| Configstrings | each one set since the signon (`SV_ReplayConfigString` marks it in `sv_replay.changed` when every client has it); the signon has the rest |
+| Kept messages | `SV_ReplayKeep`, called by `PF_Unicast` for every client, keeps the last unicast of each key (`SV_ReplayKey`): one HUD layer (`svc_layout`, one layer per unicast in `UI_WriteEnd`), one window by id (`svc_window`; a close drops it), the selection, the targeting cursor and its splat. It keeps them per client slot from `SV_ReplayArm` on, not from the perspective's BEGIN: `G_ClientBegin` authors most of the HUD before the recorder opens its file, and a STATE without it showed no HUD after a seek. A dropped client's are freed (`SV_ReplayDropClient`). At most `SV_REPLAY_MAX_KEPT` (64) per client; past that a message is logged and left out |
+| The game's | `ge->WritePlayerState(ent)` with `sv_replay.capture` set, so `PF_Unicast` writes what reaches `ent` into the STATE (`SV_ReplayCapture`) and sends it to no one. WC3 writes the whole fog plane (`G_FowWritePlane`) and the music (`G_MusicSyncClient`), which change nothing in the game |
+
+Its fog deltas overwrite whole rows (`G_FowWriteRows`) and every kept message replaces what it keys, so an event
+recorded after a STATE that the STATE already holds changes nothing when applied again. The recorder keeps a unicast
+when the game sends it, and the netchan tap records it when it leaves, so a seek can show a message that was still on
+its way, about a frame early. Hero portraits' health bars (`svc_ui_entity_stats`) are not in a STATE: a seek never
+cleared them before either (`CL_ReplayReset`), and the next batch puts them right.
+
+Measured on a 40-minute Lost Temple game (an observer host and three Newbie computers, `com_fast_forward`, the release
+build, `tools/oww.py build release`), seeking with the bar's `replay_seek`, the time of `CL_ReplayShow`, two warm
+rounds of six seeks per perspective:
+
+| Seek to (perspective) | Before (format 3) | After (format 4) | Delta |
+|---|---|---|---|
+| 0:30 (host) | 27–29 ms | 22–24 ms | −18% |
+| 10:00 (host) | 46–52 ms | 22–24 ms | −53% |
+| 20:00 (host) | 100–105 ms | 22–24 ms | −78% |
+| 30:00 (host) | 126–145 ms | 22–24 ms | −83% |
+| 40:29, the end (host) | 146–159 ms, 15,815 event records | 22–24 ms, ≤ 85 event records | −85% |
+| early (Computer1) | 23–25 ms | 18–20 ms | −20% |
+| late (Computer1) | 37–42 ms, 5,607 event records | 18–20 ms | −52% |
+
+The STATE records cost about 10% of the file: the same 40-minute replay deflates to 57.9 MB with them and 52.6 MB
+without (0.13 MB per game minute).
 
 Known limits of a seek, both from what the client was sent:
 
@@ -199,8 +235,7 @@ build/bin/openwarcraft3 -data "$(cat .wc3data)" -tft +set vid_hidden 1 +set cl_c
   +wait 200 +replay_seek 240 +wait 5 +replay_view 2 +wait 5 +replay_pause +screenshot 20 +com_frame_limit 400
 ```
 
-A seek applies every event of the perspective from its BEGIN (only snapshots are skipped up to the keyframe), so it
-costs more the later the time sought; HUD state has no keyframes of its own yet.
+A seek applies the latest STATE and at most one keyframe interval of events and snapshots ([Seeking](#seeking)).
 
 ## The replay list
 
@@ -367,6 +402,13 @@ client's, has the computer's camera, the fog the game sent its entity and a mode
 full view; the end tells the game to stop. `test_client_replay_computer.c` (`test core 'replay_playback.*'`) watches
 one, and `games/warcraft-3/game/tests/t_replay_computer_fog.c` (`test wc3-engine 'wc3_replay_computer_fog.*'`) checks
 the game sends a recorded computer's fog to its entity until the recording ends.
+
+`games/warcraft-3/tests/test_server_replay_state.c` (`test server-net 'server_replay_state.*'`) runs a game through
+`SV_Frame` whose HUD changes all game long (layers, one sent only before the recorder opened its file, a window opened and closed, another left open, the selection, a
+configstring, fog sent as row deltas) and checks that a late seek shows what playing up to that time shows, that it
+visits nothing older than one keyframe interval, and that what the game wrote again for a STATE never reached the
+client. `games/warcraft-3/game/tests/t_replay_player_state.c` (`test wc3-engine 'wc3_replay_player_state.*'`) checks
+that `WritePlayerState` writes the whole fog plane and takes no change from the client's next deltas.
 
 `games/warcraft-3/tests/test_server_replay.c` (`tools/oww.py test server-net 'server_replay.*'`) runs a game through
 `SV_Frame` with one loopback client, decodes the client's own stream alongside, and checks that seeks forward, back

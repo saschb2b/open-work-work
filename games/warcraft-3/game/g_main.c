@@ -2681,6 +2681,10 @@ static void G_ClientBegin(edict_t *edict) {
 #endif
 }
 
+/* game_export.WritePlayerState: what a client was sent that lasts and the replay recorder does not keep itself (its HUD
+ * layers and windows), written to ent again for a STATE record. Both only read: the fog plane and the music state. */
+static void G_WritePlayerState(edict_t *ent) { G_FowWritePlane(ent), G_MusicSyncClient(ent->client); }
+
 /* Send this before begin; it presents server-authored map data while the client registers media. */
 /* Publish only loading media before synchronous world/entity loading can block presentation. */
 static bool G_PrepareMap(cstring_t filename) {
@@ -3942,6 +3946,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.CustomizeEntity = G_CustomizeEntity;
     globals.WriteClientDatagram = G_WriteClientDatagram;
     globals.RecordPlayer = G_FowRecordPlayer;
+    globals.WritePlayerState = G_WritePlayerState;
     globals.GetThemeValue = G_GetThemeValue;
     globals.LoadMap = G_LoadMap;
     globals.SaveGame = WriteGame;

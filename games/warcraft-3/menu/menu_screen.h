@@ -29,6 +29,8 @@ typedef struct uiScreen_s {
 extern uiScreen_t mainMenuScreen;
 extern uiScreen_t singlePlayerMenuScreen;
 extern uiScreen_t optionsMenuScreen;
+/* menu_main.c: every route to a screen, with its glue transition and the panel to show once it is in place */
+bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configure)(void));
 extern uiScreen_t creditsMenuScreen;
 extern uiScreen_t mapSelectScreen;
 extern uiScreen_t lanJoinScreen;
@@ -67,7 +69,10 @@ void OptionsMenu_ShowGameplay(void);
 void OptionsMenu_ShowVideo(void);
 void OptionsMenu_ShowSound(void);
 void OptionsMenu_ShowGraphics(void);
+void OptionsMenu_ShowInterface(void); /* the client's Gameplay popups (options_graphics.c) */
+void M_ShowOptionsInterface(void); /* menu_options_interface: the route to it (options_menu.c) */
 void OptionsMenu_ShowHotkeys(void);
+void M_ShowOptionsHotkeys(void); /* menu_options_hotkeys: the route to it, from Gameplay's Hotkeys button (options_menu.c) */
 void OptionsMenu_Hotkeys(void); /* menu_hotkeys <row> <value>: the Hotkeys page's picks and clicks (options_hotkeys.c) */
 void OptionsMenu_SoundDevice(uint32_t value); /* menu_sound_device: the Output Device popup's pick (options_sound.c) */
 void OptionsMenu_ShowKeys(void);

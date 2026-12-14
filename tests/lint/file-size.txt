@@ -85,4 +85,3 @@ tests/test_net.c: over 1000 lines
 tests/test_renderer_game.c: over 1000 lines
 tests/test_renderer_model.c: over 1000 lines
 tools/mdxtool.c: over 1000 lines
-tools/toolbox.c: over 1000 lines

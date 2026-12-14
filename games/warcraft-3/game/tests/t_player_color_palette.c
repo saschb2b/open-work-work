@@ -9,6 +9,7 @@
 #include "common/video_options.h"
 
 void setup_test_world(void);
+bool opt_video_load(EscMenuOptionsPanel_t *o); /* t_options_video.c */
 
 static uiFrame_t pcp_name;
 static bool pcp_seen;
@@ -55,61 +56,31 @@ TEST(wc3_player_color_palette, team_resources_sends_the_owners_colour_id) {
     T_EQ(pcp_name.color.a, 255);
 }
 
-/* The shape of EscMenuOptionsPanel.fdf's Gameplay page where the copied rows hang (the retail file is not in the fixture
- * data): Difficulty's label, and the Video page's Shadows popup the rows are copies of. */
-static char const pcp_options_fdf[] =
-    "Frame \"FRAME\" \"EscMenuOptionsPanel\" {\n"
-    "  Width 0.5, Height 0.4,\n"
-    "  Frame \"FRAME\" \"GameplayPanel\" {\n"
-    "    Frame \"TEXT\" \"DifficultyLabel\" { SetPoint TOPLEFT, \"EscMenuOptionsPanel\", TOPLEFT, 0.035, -0.3, }\n"
-    "  }\n"
-    "  Frame \"FRAME\" \"VideoPanel\" {\n"
-    "    Frame \"POPUPMENU\" \"EscOptionsShadowsMenu\" {\n"
-    "      Width 0.1375, Height 0.0245, SetPoint TOPLEFT, \"EscMenuOptionsPanel\", TOPLEFT, 0.2, -0.1,\n"
-    "      PopupMenuFrame \"EscOptionsShadowsPopupMenuMenu\",\n"
-    "      Frame \"MENU\" \"EscOptionsShadowsPopupMenuMenu\" { MenuItemHeight 0.02, MenuItem \"OFF\", -2, }\n"
-    "    }\n"
-    "  }\n"
-    "}\n";
-
-/* Esc, Options, Gameplay: Player Colors is a popup row below HUD Layout setting r_player_colors on the client, Classic 0
- * or Reforged 1, as the main menu's Gameplay page does. */
-TEST(wc3_player_color_palette, ingame_gameplay_page_offers_player_colors) {
-    EscMenuOptionsPanel_t old_options = hud.options;
-    uint32_t old_rows = hud.options_gameplay_rows;
-    EscMenuOptionsPanel_t *o = &hud.options;
-    char fdf[sizeof(pcp_options_fdf)];
-    frameDef_t *hud_label, *label, *popup, *menu;
+/* Esc, Options, Interface: Player Colors is a popup row below HUD Layout setting r_player_colors on the client,
+ * Classic 0 or Reforged 1, as the main menu's Interface page does (issue #1214 moved both off the Gameplay page). */
+TEST(wc3_player_color_palette, ingame_interface_page_offers_player_colors) {
+    EscMenuOptionsPanel_t old_options = hud.options, *o = &hud.options;
+    frameDef_t *panel, *hud_popup, *popup, *menu;
 
     setup_test_world();
-    UI_ClearTemplates();
-    memcpy(fdf, pcp_options_fdf, sizeof(fdf)); /* the parser writes into its buffer */
-    T_ASSERT(UI_ParseFDF_Buffer("t_player_color_palette.fdf", fdf));
-    *o = (EscMenuOptionsPanel_t){
-        .EscMenuOptionsPanel = UI_FindFrame("EscMenuOptionsPanel"), .GameplayPanel = UI_FindFrame("GameplayPanel"),
-        .DifficultyLabel = UI_FindFrame("DifficultyLabel"), .EscOptionsShadowsMenu = UI_FindFrame("EscOptionsShadowsMenu"),
-    };
-    UI_ConfigureGameMenuGameplay(o);
-    hud_label = UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow0Label");
-    label = UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow1Label");
-    popup = UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow1Menu");
-    menu = UI_PopupMenuFrame(popup);
-
-    T_EQ(hud.options_gameplay_rows, GAMEPLAY_ROW_COUNT); /* every row of the table, Player Colors the second */
-    T_NOT_NULL(hud_label);
-    T_NOT_NULL(label);
+    T_ASSERT(opt_video_load(o));
+    UI_ConfigureGameMenuVideo(o);
+    panel = UI_GameMenuCopiedPanel(o, "Interface");
+    hud_popup = panel ? UI_FindChildFrame(panel, "EscOptionsParticlesMenu") : NULL;
+    popup = panel ? UI_FindChildFrame(panel, "EscOptionsLightsMenu") : NULL;
+    menu = popup ? UI_PopupMenuFrame(popup) : NULL;
+    T_NOT_NULL(hud_popup);
     T_NOT_NULL(menu);
-    if (hud_label && label && menu) {
-        T_STREQ(hud_label->Text, "HUD Layout:");
-        T_STREQ(label->Text, "Player Colors:");
-        T_ASSERT(label->Points.y[FPP_MIN].relativeTo == hud_label);
+    if (hud_popup && menu) {
+        T_STREQ(hud_popup->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "ui_hud_mode 0 1");
+        T_STREQ(UI_FindChildFrame(panel, "LightsLabel")->Text, "Player Colors:");
         T_STREQ(popup->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "r_player_colors 0 1");
         T_EQ(menu->Menu.ItemCount, 2);
         T_STREQ(menu->Menu.Items[0].text, "Classic");
         T_STREQ(menu->Menu.Items[1].text, "Reforged");
     }
     UI_ClearTemplates();
-    hud.options = old_options, hud.options_gameplay_rows = old_rows;
+    hud.options = old_options;
 }
 
 #endif

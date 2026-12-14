@@ -2237,7 +2237,14 @@ void G_FowRecordPlayer(edict_t *ent, bool recorded) {
     uint32_t const player = ent->client->ps.number;
     if (player >= MAX_PLAYERS) return;
     level.fow.players[player].recorded = recorded; /* a consumer of its own, not a faked connection (player-ai.md) */
-    if (recorded && G_FowReady()) G_FowSendPlane(ent, player);
+    if (recorded) G_FowWritePlane(ent);
+}
+
+/* The player's whole plane to ent once the fog is up, connecting nobody: what the replay recorder starts a computer's
+ * fog with (G_FowRecordPlayer) and keeps in each STATE record (game_export.WritePlayerState). */
+void G_FowWritePlane(edict_t *ent) {
+    if (ent->client && ent->client->ps.number < MAX_PLAYERS && G_FowReady())
+        G_FowSendPlane(ent, ent->client->ps.number);
 }
 
 static void G_FowSendDirtyPlane(edict_t *ent,

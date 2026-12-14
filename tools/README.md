@@ -89,6 +89,37 @@ Warcraft III assets and game data, plus the repository's own checks.
 
 See [AGENTS.md](../AGENTS.md#build-and-verify).
 
+## Every other tool
+
+Every C file directly in `tools/` builds to `build/bin/<name>` and prints its usage when run without arguments; none
+opens a window unless asked (`mdxtool` without `--info`, `--once` or `-o`). The ones with a section of their own are
+below this index.
+
+| Tool | What it is for |
+|---|---|
+| `ability_map` | Ability rawcodes to Game.dll C++ class names ([diagnostic tools](../docs/diagnostic-tools.md)) |
+| `blp2jpg` | BLP textures, loose or from MPQs, to JPEG, to look at them |
+| `blpgen`, `mdxgen` | Deterministic BLP and MDX fixtures for `build/tests/tests.mpq` (`make test-assets`) |
+| `imgdiff` | Image compare for the golden renders ([parity harness](parity/README.md)) |
+| `jass.c` | The standalone JASS interpreter, built as `build/bin/jass` |
+| `wc3setup`, `isoextract` | Import the game MPQs from install CDs ([ISO import](../dist-scripts/portmaster/WC3-ISO-IMPORT.md)) |
+| `xctraceprof` | Summarizes an Instruments time profile on macOS ([diagnostic tools](../docs/diagnostic-tools.md)) |
+| `tool_common.h`, `viewer_common.h` | Archive and viewer helpers the C tools share |
+| `check_wc3_ability_registry.py`, `generate_ability_registry.py`, `wc3_ability_class_audit.py`, `r2_ability.sh` | The ability registry in `s_skills.c` against AbilityData.slk and the retail classes ([ability implementation](../docs/games/warcraft-3/ability-implementation.md)) |
+| `engine_boundary_audit.py`, `menu_boundary_audit.py`, `game_abi_audit.py` | Module-boundary guards that `make test` runs ([game-client boundary](../docs/architecture/game-client-boundary.md)) |
+| `wc3_map_audit.py`, `wc3_hero_saveload_audit.py` | Headless runs over every retail campaign map: crashes, and Hero save/load ([save/load](../docs/games/warcraft-3/save-load.md)) |
+| `wc3fixturegen.py`, `wc3terrainfixturegen.py` | Redistributable test maps generated for the suites |
+| `wc3_make_creep_ability_sandbox.py`, `wc3_make_item_pickup_sandbox.py` | Sandbox maps from your own data ([creeps](../docs/games/warcraft-3/creep-ability-sandbox.md), [items](../docs/games/warcraft-3/item-pickup-sandbox.md)) |
+| `export_wc3_jass.py` | Every map script of War3.mpq into `data/maps` (`make dump-wc3-jass`) |
+| `list_setup_mpq.py`, `WarcraftIIIFileListZezulaLadik.txt` | Names for the entries of an install CD's `Setup.mpq`, which has no listfile |
+| `retail_camera_trace.py`, `compare_wc3_camera_trace.py` | Retail camera samples against ours ([camera tracing](../docs/games/warcraft-3/retail-camera-tracing.md)) |
+| `frida/`, `ghidra/` | Retail 1.29.2 measurement: read-only traces and evidence-backed binary maps ([audio analysis](../docs/games/warcraft-3/audio-retail-analysis.md)) |
+| `parity/` | Retail and Open Work Work side by side, probes, golden renders ([parity harness](parity/README.md)) |
+| `release_notes.py`, `update_manifest.py` | A release's notes and its `update.json` ([releasing](../docs/releasing.md)) |
+| `mkdocs_editor_nav.py` | The mkdocs hook that builds the editor section of the wiki |
+| `prepare_sc2api_proto.py` | Blizzard's s2client-proto schemas made buildable here |
+| `build-windows.ps1`, `ipad/`, `android/`, `docker-sandbox/` | Platform builds and the development sandbox ([Windows](../docs/windows-build.md), [iPad](../packaging/ipad/README.md), [Android](../docs/android.md), [sandbox](../docs/docker-sandbox-dependencies.md)) |
+
 ## `ability_audit`
 
 Dump one ability's ROC and TFT contract from the installed MPQs. First command
@@ -160,32 +191,6 @@ build/bin/mpqtool -mpq "data/Warcraft III/War3.mpq" imginfo UI/Widgets/Glues/Glu
 
 # Find which FDF file mentions a frame name:
 build/bin/mpqtool -mpq "data/Warcraft III/War3.mpq" grep "ConsoleUI" UI/FrameDef
-```
-
-## `fdftool`
-
-FDF scene parser and viewer.
-
-Use it to inspect parsed UI frame trees, check layout behavior, and preview
-the decoded scene graph from one or more FDF files.
-
-Syntax:
-
-```bash
-build/bin/fdftool -mpq "<archive.mpq>" -fdf "<file.fdf>" [-fdf "<file.fdf>" ...] -root "<FrameName>" [options]
-```
-
-Useful options:
-
-- `--info` print parsed frame/tree information and exit
-- `-width <px>` and `-height <px>` set the preview window size
-
-Examples:
-
-```bash
-build/bin/fdftool -mpq "data/Warcraft III/War3.mpq" -fdf "UI\\FrameDef\\Glue\\MainMenu.fdf" -root MainMenuFrame
-build/bin/fdftool -mpq "data/Warcraft III/War3.mpq" -fdf "UI\\FrameDef\\UI\\ConsoleUI.fdf" -fdf "UI\\FrameDef\\UI\\ResourceBar.fdf" -root ConsoleUI
-build/bin/fdftool -mpq "data/Warcraft III/War3.mpq" -fdf "UI\\FrameDef\\Glue\\MainMenu.fdf" --info
 ```
 
 ## `fdfbindgen`
@@ -519,29 +524,6 @@ build/bin/maptool -regions "data/Warcraft III/Maps/Scenario/(4)WarChasers.w3m" -
 build/bin/maptool -cameras "Maps\\Campaign\\Human02Interlude.w3m" -mpq "data/Warcraft III/War3Local.mpq" -v
 build/bin/maptool -add "data/Warcraft III/Maps/(4)LostTemple.w3m" -region -64,-64,64,64 -camera 0,0 -save LostTemple.w3m
 ```
-
-## `toolbox`
-
-SDL tool manager for the command-line helpers in `build/bin`.
-
-The layout follows classic commander/archive-manager tools: an MPQ browser on
-the left, tool and argument fields in the center, `-?` help on the right, and
-recent commands/output along the bottom. It stores recent commands next to the
-executable as `toolbox_recent.txt`.
-
-Syntax:
-
-```bash
-build/bin/toolbox [-mpq "<archive.mpq>"] [-mpqtool "<path>"]
-```
-
-Useful keys:
-
-- `F5` run the current command
-- `F6` refresh the selected tool's `-?` help
-- `Enter` open the selected MPQ directory or choose a file
-- `Tab` switch editable fields
-- `D` copy the selected MPQ entry into the active command field
 
 ## Notes
 

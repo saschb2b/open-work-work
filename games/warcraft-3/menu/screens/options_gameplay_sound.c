@@ -42,6 +42,8 @@ static optionsMenuControl_t const option_controls[] = {
 /* Retail rows with nothing behind them (docs/gameplay-and-sound-options.md#removed-retail-rows). */
 static size_t const option_dead[] = {
     offsetof(OptionsMenu_t, ChatSupportInfoText),
+    /* Chat Support's popup row: the client's Gameplay popups have the Interface page instead (options_graphics.c) */
+    offsetof(OptionsMenu_t, ChatSupportLabel), offsetof(OptionsMenu_t, ChatSupportBackdrop),
     offsetof(OptionsMenu_t, AmbientCheckBox), offsetof(OptionsMenu_t, AmbientLabel),
     offsetof(OptionsMenu_t, MovementCheckBox), offsetof(OptionsMenu_t, MovementLabel),
     offsetof(OptionsMenu_t, ProviderLabel), offsetof(OptionsMenu_t, ProviderBackdrop),

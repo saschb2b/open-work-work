@@ -71,8 +71,9 @@ def main():
         # 32: PausedFrame, the real time a paused game stands still, so its text messages time out as 1.29.2's do.
         # 33: ClientStorageReady, the receipt that lets a guest keep a named copy of this game's replay.
         # 34: RecordPlayer, a computer's fog sent to its entity while a replay records its perspective (#638).
-        # 35: ObserverSeat, whether a free map player may take a late observer, and seating it (server/sv_observe.c).
-        ("game_export", 35, EXPORT_DATA, ()),
+        # 35: WritePlayerState, what a player's view holds written again into a replay's STATE record (#639).
+        # 36: ObserverSeat, whether a free map player may take a late observer, and seating it (server/sv_observe.c).
+        ("game_export", 36, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")
