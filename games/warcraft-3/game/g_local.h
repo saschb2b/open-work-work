@@ -1527,6 +1527,7 @@ struct gmultiboard_s {
     uint32_t minimized_clients;
     uint32_t rows, cols;
     char title[MAX_TRIGSTR_LENGTH];
+    color32_t title_color; /* MultiboardSetTitleTextColor; alpha 0 (never set) keeps MultiBoard.fdf's gold */
     ARRAY(struct gmultiboardcell_s, cells);
 };
 
