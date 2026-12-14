@@ -46,6 +46,13 @@ hero entries. Removed native/added skills are ignored; hero slots retain their
 actual levels. Separate combat DataA/DataB consumers share the resolved ability.
 The snapshot does not persist across frames: changes to runtime skills, hero
 ranks and ability data are still observed on the next provider refresh.
+An edict with neither `data.UnitAbilities` nor `unit_state` (the destructables
+that are most of a large map's edicts) owns no aura and is skipped before the
+resolver. One walk over the edicts fills both the provider list and the effect
+slots; neither half reads what the other writes. `S_AuraProviderOwnershipChanged`
+(an ability, rank or item change) forces another scan in the same frame. In
+DotA 6.83c, with about 5,000 edicts, the scan was 7% of `G_RunFrame`'s CPU
+samples over the first 1,200 ticks (#1268).
 
 `aura_owned_family_mask` additionally caches the rawcode-to-family bitmask in a
 256-entry, generation-tagged direct-mapped lookup. It caches *classification*
@@ -105,7 +112,12 @@ Each effect is a persistent `WC3_EFFECT_TARGET` owned by the unit it follows.
 Both effects store the base rawcode (`AHad` or `AUau`) in `summon_ability`,
 and `aura_effect_role` records `AURA_EFFECT_SOURCE` or `AURA_EFFECT_RECIPIENT`
 when the edict is spawned. `regen_aura_cache_update` clears the slot arrays
-every simulation frame and rebinds each live edict by that stable role. It does
+every simulation frame and rebinds each live edict by that stable role. It
+clears only the rows below `regen_overlay_rows`, the highest `num_edicts` seen
+since `G_ResetHeroPassiveCaches`: every slot is written at a live edict's
+number, so the rows above hold nothing. Readers (`hero_aura_sync_overlay`,
+the regeneration overlay sync) re-check a slot's `inuse`, owner, target and
+`summon_ability` before keeping it anyway. It does
 not resolve current artwork to decide ownership. A custom alias can author a
 different rune from its base ability; after removal the alias is absent, and
 the base model cannot identify the old rune. Model-based classification put
