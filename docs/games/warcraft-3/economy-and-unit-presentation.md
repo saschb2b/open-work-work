@@ -88,6 +88,12 @@ Haunted Mines now create the Warsmash-style persistent ability `EffectArt` at ea
 
 Stock ROC and TFT `Awha` author `DataA=5`, `DataC=150`, `Rng=900`, and `Dur=8`. The implementation reads the Wisp's own `Rng` for tree reacquisition and `Dur` for its income interval; missing or non-positive `DataA`, `Rng`, or `Dur` rejects the order with a once-per-ability warning instead of borrowing the general Harvest ability's Area or using a fixed timer.
 
+The `harvest` order on a tree, from a script's `IssueTargetOrder` or the computer player, reaches the worker's own
+gathering through `S_HarvestGather`, a Wisp's `Awha` as well as Harvest. The current order then reads `harvest`. In
+1.29.2 the Wisp walks to the tree and deposits 5 lumber every 8 s (`econ-trip.j`). Before
+[#1675](https://github.com/saschb2b/open-work-work/issues/1675), the order knew only Harvest's trees and refused a
+Wisp. The test is `games/warcraft-3/game/tests/t_wisp_harvest_order.c`.
+
 ### Resource Return Drop-Offs
 
 Resource return is capability-driven rather than keyed to a building class ID. `S_CanReturnResourceAt` reads the candidate's

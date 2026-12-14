@@ -1200,11 +1200,9 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
     if (!strcmp(order, "harvest")) {
         if (S_HarvestCanGold(self) && S_GoldMineCanHarvest(target))
             return harvest_gold_order(self, target);
-        if (S_HarvestCanLumber(self) && target->targtype == TARG_TREE && !M_IsDead(target)) {
-            harvest_start(self, target);
-            return true;
-        }
-        return false;
+        /* Fix (#1675): a tree goes to the worker's own gathering, a Wisp's Awha as well as Harvest. Only Harvest's
+         * trees were taken, so 1.29.2's IssueTargetOrder(wisp, "harvest", tree) was refused. */
+        return target->targtype == TARG_TREE && !M_IsDead(target) && S_HarvestGather(self, target);
     }
     if (!strcmp(order, "repair")) {
         return S_OrderRepair(self, target, 0);
@@ -1369,7 +1367,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
         bool const valid = (G_ActorHasSkill(self, "Awha") && G_ActorHasSkill(target, "Aegm")) ||
             (G_ActorHasSkill(self, "Aaha") && G_ActorHasSkill(target, "Abgm")) ||
             (S_HarvestCanGold(self) && S_GoldMineCanHarvest(target)) ||
-            (S_HarvestCanLumber(self) && target->targtype == TARG_TREE && !M_IsDead(target));
+            (S_HarvestGathers(self, RETURN_RESOURCE_LUMBER) && target->targtype == TARG_TREE && !M_IsDead(target));
         if (!valid) return false;
         if (queue && G_UnitHasActiveOrder(self) &&
             (S_HarvestCanGold(self) || S_HarvestCanLumber(self))) {
@@ -1385,10 +1383,8 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
             accepted = S_AcolyteHarvestOrder(self, target);
         else if (S_HarvestCanGold(self) && S_GoldMineCanHarvest(target))
             accepted = harvest_gold_order(self, target);
-        else if (S_HarvestCanLumber(self) && target->targtype == TARG_TREE && !M_IsDead(target)) {
-            harvest_start(self, target);
-            accepted = true;
-        }
+        else if (target->targtype == TARG_TREE && !M_IsDead(target))
+            accepted = S_HarvestGather(self, target); /* a Wisp's Awha as well as Harvest (#1675) */
         if (accepted) {
             if (!queue) G_ClearUnitOrderQueue(self);
             G_CreepGuardExplicitOrder(self);
