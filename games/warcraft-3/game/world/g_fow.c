@@ -971,14 +971,6 @@ static void G_FowRevealOccludedToViewers(uint32_t cx, uint32_t cy, int tiles,
 #endif
 }
 
-/* MiscData owns the dawn/dusk thresholds. The same authoritative simulation
- * time drives sight, regeneration, JASS game state and future presentation. */
-bool G_IsNight(void) {
-    float const time = G_GetTimeOfDay();
-    return !(time >= game.constants.dawnTimeGameHours &&
-             time < game.constants.duskTimeGameHours);
-}
-
 static float G_FowEntitySightRadius(edict_t const *ent, bool is_night) {
     float day, night, bonus;
 

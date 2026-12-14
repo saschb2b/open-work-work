@@ -25,6 +25,7 @@
 #include "g_shared.h"
 #include "g_unitrow.h"
 #include "jass/jlex.h"
+#include "world/g_day_night.h"
 
 /* Investigative score/result traces only. Arguments are not evaluated unless
  * WC3_DEBUG_SCORE=1 enables this instrumentation for the game module. */
@@ -2207,14 +2208,7 @@ typedef struct {
     int32_t gold_paid, lumber_paid;
 } unsummon_t;
 
-/* Hide/fade/reveal state owned by Shadow Meld; record presence alone is not invisibility. */
-typedef struct {
-    component_t component;
-    uint32_t fade_start; /* server time when the current uninterrupted stationary fade began */
-    bool fading;
-    bool active;
-    bool hide_order_active; /* Ahid/ambush: suppress voluntary acquisition until replaced */
-} shadowMeld_t;
+typedef struct shadowMeld_s shadowMeld_t;
 
 /* Call-to-Arms pairing, transformation and return state retained by the owning worker. */
 typedef struct {
@@ -3264,24 +3258,6 @@ typedef struct {
     char script[MAX_PATHLEN], pending_script[MAX_PATHLEN];
 } bot_t;
 
-/* Script-facing time-of-day suspension/override state distinct from the advancing world clock. */
-typedef struct {
-    int32_t hour;
-    int32_t minute;
-    int32_t ticks_remaining;
-    bool active;
-    bool initialized;
-} falseTimeofday_t;
-
-/* Authoritative day clock and interpolation state consumed by sight, regeneration and lighting. */
-typedef struct {
-    float elapsed;
-    float pending;
-    bool pending_valid;
-    bool suspended;
-    falseTimeofday_t false_time;
-} timeOfDay_t;
-
 /* Authored terrain-fog equation selector; CS_SCENE_FOG's style, generic fogEquation_t + 1 (environmental-fog.md). */
 typedef enum {
     WC3_ENV_FOG_NONE = 0,
@@ -3789,9 +3765,6 @@ bool G_UnitIsForcedVisibleToPlayer(edict_t const *unit, uint32_t viewer);
 bool S_UnitIsDetectedByPlayer(edict_t const *unit, uint32_t player);
 bool S_UnitIsInvisibleToPlayer(edict_t const *unit, uint32_t player);
 bool S_UnitIsHiddenFromPlayer(edict_t const *unit, uint32_t player);
-bool S_ShadowMeldActive(edict_t const *unit);
-float S_ShadowMeldPresentationAlpha(edict_t const *unit);
-void S_ShadowMeldBreak(edict_t *unit);
 bool S_UnitUsesInvisibilityRenderFlag(edict_t const *unit);
 bool S_PermanentInvisibilityActive(edict_t const *unit);
 void S_PermanentInvisibilityInitialize(edict_t *unit);
@@ -3813,7 +3786,6 @@ void G_SetDayNightModels(cstring_t terrain, cstring_t unit);
 void G_SetFalseTimeOfDay(int32_t hour, int32_t minute, float duration);
 bool G_IsFalseTimeOfDay(void);
 void G_UpdateTimeOfDay(void);
-bool G_IsNight(void);
 #ifdef WC3_DEBUG_CAMERA_TRACE
 void G_CameraTraceSnapshotForClient(gameClient_t *, cstring_t);
 void G_CameraTraceSnapshot(cstring_t);

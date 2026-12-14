@@ -845,12 +845,14 @@ void G_UpdateTimeOfDay(void) {
     } else {
         if (level.timeofday.pending_valid) {
             level.timeofday.elapsed =
-                (level.timeofday.pending / day_hours) * day_length;
+                ((double)level.timeofday.pending / day_hours) * day_length;
             level.timeofday.pending_valid = false;
+            level.timeofday.advanced = false;
         } else if (!level.timeofday.suspended) {
-            level.timeofday.elapsed = fmodf(
-                level.timeofday.elapsed + (float)FRAMETIME / 1000.0f,
+            level.timeofday.elapsed = fmod(
+                level.timeofday.elapsed + FRAMETIME / 1000.0,
                 day_length);
+            G_AdvanceDayNight(before);
         }
     }
     after = G_GetTimeOfDay();
