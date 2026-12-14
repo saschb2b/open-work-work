@@ -20,6 +20,7 @@ would change what the script sees.
 | Guest | LAN, the game in the list, Join: the guest takes the Share Units row (the computers fill every other row) |
 | In game | one player, played from two machines: either orders its units, trains from its buildings and spends its gold and lumber; both see its vision, HUD, cinematics, transmissions, dialogs, quests, music and sounds; each machine has its own camera and selection |
 | A guest leaves | the player stays: no "waiting for player", no defeat; the host plays on |
+| The next mission | the guest follows the host into it on the same player, through the loading screen, with its own camera and selection again |
 | The host leaves or the game ends | the guest is told at once (svc_disconnect) and returns to the menu |
 
 Each machine keeps its own camera and selection (#1318): a click on one selects for that machine only, with its own
@@ -46,8 +47,13 @@ Made with the `game-design` skill (`references/interface/interface.md`, consiste
 - **Which maps get it:** a network lobby (not a single-player game, not a save's lobby) on a map with exactly one User
   player. Every campaign mission has one; a melee or custom map with several User players gives each guest a player
   of its own and gets no row.
-- **The guest's end:** the guest is never left waiting for a timeout. When the host's game ends, quits or goes on to
-  the next mission, the guest's game gets the server's disconnect at once and returns to the menu.
+- **The guest stays for the campaign** (#1319; `references/interface/menus-and-screens.md`, respect the player's time):
+  a mission won leads into the next for both, as the campaign is one story played together; the guest does not rejoin
+  by hand. It follows onto whatever player the next map gives the host, since the seat is the host's, not a map
+  player number.
+- **The guest's end:** the guest is never left waiting for a timeout. When the host's game ends or quits, the guest's
+  game gets the server's disconnect at once and returns to the menu. A level change from a game whose other players
+  have seats of their own (no campaign does this) still lets them go the same way.
 - **Saves are the host's.** The game sees one player, played on the host's machine, so a save made from either
   machine is written as the host's ([multiplayer saves](multiplayer-save-load.md)). Loading it is the host's alone:
   a save's lobby lists the saved players, which have no Share Units row, so a guest has no row to join.
@@ -65,7 +71,7 @@ Made with the `game-design` skill (`references/interface/interface.md`, consiste
 | Each connection's snapshot is that entity's player state and that player's vision | `SV_BuildClientFrame` in `server/sv_ents.c` |
 | Each connection's input and commands reach the entity | `SV_ParseClientMessage` in `server/sv_parse.c` |
 | A connection leaving tells the game only when it was the player's last (`SV_SeatShared`); a shared seat's guest gets no rejoin token, and its drop neither holds nor gives up the slot | `SV_DropClientNotify` in `server/sv_init.c`; `SV_RejoinBegin`, `SV_RejoinDrop` in `server/sv_lan.c` |
-| A level change from a running game tells the remote clients the game is over before it forgets them | `SV_Map` in `sv_init.c` |
+| A level change from a running game (a campaign's ChangeLevel, the `map` command) saves the guests that share the host's player (`SV_SeatGuest`) and, after the reset, asks each to connect again (`client_connect`, Q2's reconnect) on the player the host gets in the next map; the client answers with `new` and loads the next map as at a lobby's start. Any other remote client is told the game is over before it is forgotten | `SV_Map`, `SV_SaveClient`, `SV_RestoreClient`, `SV_RestoreSeatGuests` in `sv_init.c`; `client_connect` in `CL_ConnectionlessPacket`, `client/cl_main.c` |
 | Each connection of a player is a view, numbered at begin (`client_t.view`, the first is 0); the server names it to the game around that connection's input, commands, begin, snapshot and datagram, and when it leaves while the player stays | `SV_FreeView` in `server/sv_user.c`; `SV_ClientView` in `server/sv_send.c`; `game_export.ClientView`, `clientViewEvent_t` in `server/game_connection.h` |
 | The game swaps the acting view's camera, camera outputs, selection HUD stats, command menu, info panel cache and selection focus into the one client, and back after; everything else (resources, tech, script state) stays the player's | `G_ClientView`, `G_ExchangeView` in `games/warcraft-3/game/g_views.c` |
 | An extra view selects with a `selected` bit above the players' (`MAX_PLAYERS`..31, four extra views in a game); script natives use every view's bit of the player | `G_ClientViewBit`, `G_PlayerSelectionMask` in `g_views.c`; `SelectUnit`, `ClearSelection`, `IsUnitSelected`, `GROUPENUM_SELECTED` |
@@ -84,8 +90,6 @@ save format is unchanged.
 
 Follow-up issues (labels `enhancement`, `network`, `beyond-retail`):
 
-- [#1319](https://github.com/saschb2b/open-work-work/issues/1319) The next mission for both: a level change carries
-  only the host's client (`SV_Map` keeps lobby clients only).
 - [#1320](https://github.com/saschb2b/open-work-work/issues/1320) A campaign-screen entry that hosts the selected
   mission with its campaign session (difficulty, progress, the game cache), so winning advances the host's campaign
   as a single-player mission does.
@@ -100,5 +104,6 @@ Follow-up issues (labels `enhancement`, `network`, `beyond-retail`):
 | `games/warcraft-3/tests/test_server_shared_seat.c` | both connections get the player's unicasts and owner sounds, both machines' input reaches the one client and both snapshots carry its state, a guest leaving keeps the player, the lobby seats the guest on the host's map player |
 | `games/warcraft-3/tests/test_menu_lobby_shared.c` | the host's lobby on a one-User map (`Maps\SlotList-solo.w3m`, `tools/wc3fixturegen.py solo`) publishes the Share Units row; a two-User map gets none |
 | `games/warcraft-3/tests/test_server_shared_seat_view.c` | each machine on a seat begins as its own view, pans and gets snapshots in it, gets the unicasts addressed to its view only, and gives up its view when it leaves |
+| `games/warcraft-3/tests/test_server_shared_seat_carry.c` | a level change from a running game reconnects the Share Units guest on the host's player and sends it the next map's loading screen; a player of a seat of its own is let go |
 | `games/warcraft-3/game/tests/t_shared_views.c` | each machine selects on its own (the snapshot's selection circle included), pans its own camera, a script's camera reaches every machine (a camera shake moves no one's view), and the frame's camera pass runs each machine's camera |
-| `python3 tools/lan_pair.py --guest native --coop-campaign` | Human01 on LAN: the guest joins Share Units, the host skips the intro, each machine orders one of the player's units and both move, each pans elsewhere and `status` from each shows its own camera and selection, screenshots from both, then the guest leaves and the host plays on |
+| `python3 tools/lan_pair.py --guest native --coop-campaign` | Human01 on LAN: the guest joins Share Units, the host skips the intro, each machine orders one of the player's units and both move, each pans elsewhere and `status` from each shows its own camera and selection, screenshots from both, then the host changes level to Human02 (`map`), both begin on one player and the guest's order moves a unit there, screenshots from both, then the guest leaves and the host plays on |

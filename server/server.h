@@ -191,6 +191,22 @@ bool SV_GetScriptSaveMap(cstring_t name, string_t map, uint32_t map_size);
 bool SV_LoadScriptGame(cstring_t name, cstring_t map);
 bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size);
 void SV_ClientConnect(void);
+client_t *SV_AllocClientSlot(uint32_t *clientnum);
+/* A connection SV_Map keeps across its reset of svs.clients (server/sv_reconnect.c). */
+typedef struct {
+    netadr_t addr;
+    uint32_t clientnum;
+    uint32_t playernum;
+    uint32_t lobby_slot;
+    uint32_t connect_attempt;
+    char userinfo[256];
+    UINAME name;
+} savedLobbyClient_t;
+void SV_SaveClient(savedLobbyClient_t *saved, uint32_t clientnum);
+uint32_t SV_SaveLobbyClients(savedLobbyClient_t *saved, uint32_t max_saved);
+void SV_RestoreLobbyClients(savedLobbyClient_t const *saved, uint32_t count);
+bool SV_SeatGuest(client_t const *cl);
+void SV_RestoreSeatGuests(savedLobbyClient_t const *saved, uint32_t count);
 void SV_InitGame(void);
 void SV_ReapZombieClients(void);
 void SV_DropClient(client_t *cl);

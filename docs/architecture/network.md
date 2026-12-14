@@ -183,7 +183,8 @@ it overflowed). The rest of this section applies to `NA_IP`.
   stale, duplicated or overtaken packets, and acknowledgements for packets never sent, so the game never parses the same
   unreliable data twice or out of order. Out-of-band packets (`-1` marker) are untouched.
 - **Sessions.** Every `client_connect` starts a new netchan session on both ends: the server rebuilds or resets the slot
-  (`SV_Map` -> `SV_RestoreLobbyClients` when a lobby starts its game, `SV_DirectConnect` for a repeated connect from the same
+  (`SV_Map` -> `SV_RestoreLobbyClients` when a lobby starts its game, `SV_RestoreSeatGuests` for a shared seat's guests at
+  a running game's level change, `SV_DirectConnect` for a repeated connect from the same
   address, which also forgets the old session's delta bases via `SV_ResetDeltaBase`), and the client resets in
   `CL_ClearState`, which `CL_ConnectionlessPacket` runs on that reply. Before this the client kept its lobby sequence
   numbers, so after a UDP lobby started the game each side dropped the other's packets as stale and startup deadlocked
@@ -693,6 +694,9 @@ holds) only when it was the player's last (`SV_SeatShared`). Each connection of 
 (`client_t.view`, the first to begin is 0): the server names it to the game around that connection's input, commands,
 begin, snapshot and game datagram (`game_export.ClientView`, `SV_ClientView` in `server/sv_send.c`), and the game sends
 what follows one machine's selection or camera to that machine alone (`game_import.UnicastView`); the wire is unchanged.
+A running game's level change (`SV_Map` from `ss_game`) carries the remote connections on the local client's player
+(`SV_SeatGuest`): each is asked to connect again on the player the local client gets in the next map, as a lobby's
+clients are at its start; any other remote connection gets `svc_disconnect`.
 The co-op campaign uses it: [co-op campaign](../games/warcraft-3/coop-campaign.md).
 
 ## Observers joining a running game

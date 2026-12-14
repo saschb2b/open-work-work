@@ -821,6 +821,7 @@ def load_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
 
 
 COOP_UNIT_TYPES = ("Hart", "hfoo", "hpea", "hkni", "hrif", "Hpal", "Huth")  # Human01's own units, a hero first
+COOP_NEXT_MISSION = "Maps\\Campaign\\Human02.w3m"  # what Human01's victory leads to; in War3.mpq, so no download
 
 
 def player_units(log: str, player: int) -> dict[int, tuple[str, int, int]]:
@@ -845,7 +846,8 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
     the host skips the intro
     cinematic, each machine selects one of the player's units and orders it 384 units east, and the host's `units`
     shows both moved. Each machine then pans elsewhere, and `status` from each shows its own camera and selection
-    (#1318). Then the guest leaves, and the host's player stays in the game."""
+    (#1318). The host then changes level to Human02: the guest follows onto the same player and orders a unit there
+    (#1319). Then the guest leaves, and the host's player stays in the game."""
     host.command("cmd cinematic stop")
     time.sleep(6)
 
@@ -886,6 +888,30 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
               view is not None and abs(view[0] - gx) <= 64 and abs(view[1] - gy) <= 64)
     for inst in (host, guest):
         print(f"     screenshot {inst.name} co-op: {inst.screenshot(run_dir, '-coop') or 'none'}")
+    # The next mission (#1319): the host changes level, as a campaign's ChangeLevel does, and the guest follows it onto
+    # the one player the next map gives the host.
+    spawned, begun = host.log().count("G_ClientBegin: "), guest.log().count("CL_SendBegin: sending begin")
+    host.command(f"map {COOP_NEXT_MISSION}")
+    if not check("both machines began the next mission", host.wait(r"G_ClientBegin: ", 180, count=spawned + 2)):
+        return
+    check(f"{guest.name} followed the host into it", guest.wait(r"CL_SendBegin: sending begin", 60, count=begun + 1))
+    seats = re.findall(r"^G_ClientBegin: edict=\d+ player=(\d+)", host.log(), re.M)[-2:]
+    if not check(f"both began on one player ({', '.join(seats)})", len(set(seats)) == 1):
+        return
+    player = int(seats[-1])  # units() reads it
+    host.command("cmd cinematic stop")
+    time.sleep(6)
+    before = units()
+    picked = coop_units(before, 1)
+    if check("the next mission's player has a unit to order", len(picked) == 1):
+        code, x, y = before[picked[0]]
+        guest.command(f"cmd select {picked[0]}", f"cmd smartpoint {x + 384} {y}")
+        time.sleep(8)
+        after = units()
+        check(f"{guest.name}'s order moved the player's {code} ({picked[0]}) in the next mission",
+              picked[0] in after and after[picked[0]][1] - x > 128)
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} next mission: {inst.screenshot(run_dir, '-next') or 'none'}")
     guest.stop()
     time.sleep(4)
     log = host.log()
@@ -959,7 +985,8 @@ def main() -> int:
     ap.add_argument("--coop-campaign", action="store_true",
                     help="co-op campaign (issue #558): the host serves Human01 (taken from the data unless --map), "
                          "the first guest joins its Share Units row, both order the one campaign player's units, "
-                         "then the guest leaves and the host plays on")
+                         "the host changes level to Human02 and the guest follows, then the guest leaves and the "
+                         "host plays on")
     args = ap.parse_args()
     args.save = args.save or args.load
     if (args.slow_host or args.rejoin_button) and not hasattr(signal, "SIGSTOP"):
