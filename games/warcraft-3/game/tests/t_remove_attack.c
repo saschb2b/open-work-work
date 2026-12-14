@@ -4,8 +4,8 @@
  * 1.29.2 (tools/parity/probes/remove-attack.j): an armed Footman has Aatk at level 1, removing it answers true and
  * leaves level 0, a second removal and UnitAddAbility(u, 'Aatk') answer false, and the unit never attacks again,
  * acquired, retaliating or ordered. The engine listed no Aatk, so the removal answered false and changed nothing:
- * the disarmed units of tools/parity/probes/unarmed-flee.j fought each other. Still open (#1580): 1.29.2 answers true
- * to the "attack" order, and a disarmed unit runs from whoever hits it. */
+ * the disarmed units of tools/parity/probes/unarmed-flee.j fought each other. Still open (#1602): 1.29.2 answers true
+ * to the "attack" order. How a disarmed unit runs from a hit is t_unarmed_flee.c. */
 
 #include "../g_local.h"
 #include "../skills/s_skills.h"
