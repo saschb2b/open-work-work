@@ -702,6 +702,10 @@ what follows one machine's selection or camera to that machine alone (`game_impo
 A running game's level change (`SV_Map` from `ss_game`) carries the remote connections on the local client's player
 (`SV_SeatGuest`): each is asked to connect again on the player the local client gets in the next map, as a lobby's
 clients are at its start; any other remote connection gets `svc_disconnect`.
+A shared seat's remote connection gets the player's rejoin token when it begins, as a player of its own does (one
+token per player: the first remote machine's). Its drop neither holds nor gives up the player, and the token stays
+until the game ends, so a rejoin carrying it seats it on the player again whenever it comes back; the game is told
+nothing, since its player never left (`SV_RejoinBegin`, `SV_RejoinDrop` in `server/sv_lan.c`).
 The co-op campaign uses it: [co-op campaign](../games/warcraft-3/coop-campaign.md).
 
 ## Observers joining a running game

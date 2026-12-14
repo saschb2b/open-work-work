@@ -291,6 +291,35 @@ The engine's trace of the probe gives delays of 0.104 to 0.590 s and phases of 0
 100 ms server frames, so a unit made in a JASS timer is seen a frame later at the earliest and two units in five
 share a phase ([#1338](https://github.com/saschb2b/open-work-work/issues/1338)).
 
+### Walking into range
+
+A unit that walks into range is seen at the creep's next scan, as a unit that appears there is, and a map's own camp
+creeps scan on the same half-second cycle as a creep made by script. Measured on Lost Temple (2026-12-14), a Peasant
+walking in from 700 every few seconds, the step no multiple of 0.5 s:
+
+| Probe | Scanner | | 1.29.2 | Open Work Work |
+| --- | --- | --- | --- | --- |
+| `acquire-walk-in.j`, 30 Peasants | Forest Troll Berserker made by `CreateUnit` | distance at acquisition | 458 to 537 (451 to 541 in a run with two more scanners) | 453 to 529 |
+| | | after the Peasant was within 500 (16 and 17 cases; the rest came before) | 0.04 to 0.22 s | 0.09 to 0.29 s |
+| `acquire-camp-walk.j`, 12 Peasants | the camp at (1600, -7072): three Forest Trolls, a Rock Golem | distance at acquisition | 475 to 541 | 455 to 522 |
+| | | after within 500 (6 and 7 cases) | 0 to 0.16 s | 0.09 to 0.29 s |
+
+- **No scan on range entry and no faster cycle for camps.** The acquisitions of each scanner fell on one phase of a
+  0.5 s cycle, spread over the half second of the Peasant's approach. A Peasant walks 95 in half a second, so the
+  distance at the first scan falls anywhere from the range down by that much. The engine's delays sit a frame
+  later: its scans land on 100 ms frames ([#1338](https://github.com/saschb2b/open-work-work/issues/1338)).
+- **The range reaches the edge of the target.** A Peasant was acquired up to 541 from a creep of 500 acquisition
+  range, centre to centre. The engine's farthest was 529: the same reach, sampled on 100 ms frames.
+- **1.29.2's phase drifts slowly**, by 0.008 to 0.009 s per round in both probes. Its scans fall on its own game
+  steps, not on an exact 0.5 s grid. The engine's are exact.
+
+So one scene cannot pin a creep's phase. The Lost Temple shore scene (`shore-attack.j`) had 1.29.2's Rock Golem camp
+moving within 0.1 s of the Peasant reaching 500. That is one draw from the spread above: the engine's camp moved 0.3
+s after, inside the same half second.
+[#1340](https://github.com/saschb2b/open-work-work/pull/1340)'s switch from a 300 ms stagger to these phases moved that scene's first
+swing from 3.7 to 4.0 s against 1.29.2's 3.14 s. Matching the scene would take 1.29.2's phase for that one unit; its
+rule is not known.
+
 ## Neutral building sales
 
 A sale at a neutral building (Mercenary Camp, Goblin Laboratory, Tavern) provokes the creeps guarding it.
