@@ -2112,7 +2112,9 @@ bool CL_MouseCaptured(void) { return camera_drag.active || input.look; }
 
 vec2_t CL_MouseScroll(void) {
     vec2_t dir = {0};
-    if (!CL_GameplayInputReady() || input.touch_pointer || input.look || camera_drag.active ||
+    /* A replay's camera is the watched player's recorded one (issue #1326): the edge scrolled it and showed the scroll
+     * cursor, though the replay bar keeps every key and click from the world. */
+    if (!CL_GameplayInputReady() || CL_ReplayActive() || input.touch_pointer || input.look || camera_drag.active ||
         Cvar_Value("cl_camera_edge_scroll", 0) == 0)
         return dir;
     size2_t win = re.GetWindowSize();
