@@ -827,6 +827,25 @@ static bool issued_order_target_valid[MAX_ENTITIES];
  * while the unit keeps its last issued order independently of the queued event responses. Set by
  * G_EndCurrentOrder, cleared by every published order. */
 static bool issued_order_ended[MAX_ENTITIES];
+#define ISSUED_ORDER_ARRAYS(X) X(issued_order_ids) X(issued_order_source_spawn_times) X(issued_order_points) \
+    X(issued_order_point_valid) X(issued_order_target_numbers) X(issued_order_target_spawn_times) \
+    X(issued_order_target_valid) X(issued_order_ended)
+#define ISSUED_ORDER_WRITE(a) && fwrite(a, sizeof(a[0]), count, f) == count
+#define ISSUED_ORDER_READ(a) && fread(a, sizeof(a[0]), count, f) == count
+#define ISSUED_ORDER_CLEAR(a) memset(a, 0, sizeof(a));
+
+/* Fix (#1567): the arrays above rode no save, so after a load every unit's GetUnitCurrentOrder read 0. 1.29.2 read
+ * the same move and patrol after LoadGame as before SaveGame (saveord2). The first COUNT entities' entries are written;
+ * a load clears the rest, whose units it does not have. */
+bool G_WriteIssuedOrders(FILE *f, uint32_t count) {
+    return count <= MAX_ENTITIES && fwrite(&count, sizeof(count), 1, f) == 1 ISSUED_ORDER_ARRAYS(ISSUED_ORDER_WRITE);
+}
+
+bool G_ReadIssuedOrders(FILE *f) {
+    uint32_t count;
+    ISSUED_ORDER_ARRAYS(ISSUED_ORDER_CLEAR)
+    return fread(&count, sizeof(count), 1, f) == 1 && count <= MAX_ENTITIES ISSUED_ORDER_ARRAYS(ISSUED_ORDER_READ);
+}
 
 /*SC2 Raw Unit.orders describes the command currently being executed, while
  *Warcraft's issued-order event state above intentionally remembers the last
