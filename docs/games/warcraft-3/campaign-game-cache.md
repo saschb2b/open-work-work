@@ -225,7 +225,11 @@ never supplied by a map. Scripted save-copy and directory operations cannot
 address the cache directory.
 
 The sidecar uses an explicit little-endian, length-prefixed format with the
-`ORGCACHE` magic and version `3`. Version 3 adds the Hero's permanent (tome)
+`ORGCACHE` magic and version `4`. Version 4 stores a unit's inventory size (`OwwSetUnitInventorySize`, 0 = the
+inventory ability's) and a slot count with every slot after the unit's colour (#2214,
+[inventory size](inventory-size.md#saves-and-game-caches)). A version-3 file still loads, its units as six slots and
+no size: it holds players' campaign progress, and rejecting it would lose every stored Hero
+(`wc3_gamecache_inventory.version_three_cache_still_loads`). Version 3 adds the Hero's permanent (tome)
 attribute gains after the skill points, so a restored Hero keeps them at its
 next level-up (`wc3_api.gamecache_disk_keeps_tome_gains_across_restore_and_level_up`).
 Version 2 stores five Hero ability slots; version 1 used four. Both are rejected

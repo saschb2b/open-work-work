@@ -57,7 +57,7 @@ typedef struct uiScreen_s {
     BOOL (*load)(void);                                      // load FDF, bind frames
     void (*init)(void);                                      // post-load setup
     void (*shutdown)(void);                                  // cleanup
-    void (*refresh)(int msec);                               // per-frame update
+    void (*refresh)(int msec);                               // per-frame update; msec: this frame's milliseconds
     void (*draw)(void);                                      // render frames
     void (*key_event)(int key, BOOL down);                   // keyboard input
 } uiScreen_t;

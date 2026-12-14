@@ -147,6 +147,15 @@ Version 260 (browser 120) grows `inventory_t` to `MAX_INVENTORY` 12 slots and ad
 `OwwSetUnitInventorySize` gave a unit on a custom map (#2141, [inventory size](inventory-size.md)). The slots keep their
 edict fixups, `size` rides in the raw pool record; `wc3_inventory_size.size_and_slot_eight_round_trip`.
 
+Version 261 (browser 121) adds `impaleLift_t.source`, `source_spawn_time` and `damage` (#1811,
+[Impale](impale.md)): the damage waits in the victim's lift and lands with it. `source` is an `F_EDICT` fixup;
+`wc3_impale_landing.pending_damage_survives_save`.
+
+Version 262 (browser 122) grows a game cache's stored unit (`gameCacheUnit_t`) to `MAX_INVENTORY` slots and adds its
+`inv_size` (#2214, [inventory size](inventory-size.md#saves-and-game-caches)): a `gamecache` handle's bytes ride in the
+JASS snapshot as a VM-owned payload, so the payload grew. The cache's own file is version 4
+([campaign game cache](campaign-game-cache.md)); `wc3_gamecache_inventory.*`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

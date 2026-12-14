@@ -90,6 +90,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 JASS timers: countdown, expiry order within a frame, periods shorter than a frame, measured 1.29.2 period floor | [docs/games/warcraft-3/jass-timers.md](games/warcraft-3/jass-timers.md) |
 | WC3 leaderboards, counted-objective HUDs, per-player assignment, save/load identity | [docs/games/warcraft-3/leaderboards.md](games/warcraft-3/leaderboards.md) |
 | WC3 Team Resources HUD, multiboard sharing and advanced shared-control permission boundary | [docs/games/warcraft-3/team-resources.md](games/warcraft-3/team-resources.md) |
+| JASS leak cleanup idioms (DestroyGroup, RemoveLocation, DestroyForce, RemoveRect, run-once triggers, DestroyEffect, dummy casters, fading text tags, leaking maps): retail behaviour, ours, tests, leak cost | [docs/games/warcraft-3/leak-cleanup-idioms.md](games/warcraft-3/leak-cleanup-idioms.md) |
 | WC3 multiboard/texttag JASS registries, single visible board, suppression, HUD limitations | [docs/games/warcraft-3/multiboard-and-texttag.md](games/warcraft-3/multiboard-and-texttag.md) |
 | WC3 campaign map bulk runtime and static difficulty-source audit, per-map reports, commands | [docs/games/warcraft-3/map-audit.md](games/warcraft-3/map-audit.md) |
 | WC3 campaign screen ambient sound: CampaignStrings `AmbientSound`, AmbienceSounds.slk, the menu's loop | [docs/games/warcraft-3/campaign-ambient.md](games/warcraft-3/campaign-ambient.md) |

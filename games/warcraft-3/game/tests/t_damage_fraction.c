@@ -50,7 +50,8 @@ TEST(wc3_damage_fraction, armor_reduced_attack_keeps_the_fraction) {
     float const k = game.constants.combatConstantsLoaded ? game.constants.defenseArmor : 0.06f;
     float const dmg = G_AttackDamageWithType(atk, tgt, 12, ATK_NORMAL);
     T_FEQ(dmg, 12.0f / (1.0f + 2.0f * k), 0.001f); /* 1.29.2: 10.7; it was 10 */
-    S_ResolveAttackHit(atk, tgt, dmg);
+    atk->unit_state->attack1.type = ATK_NORMAL;
+    S_ResolveAttackHit(atk, tgt, 12); /* the roll: the hit takes the attack type and armor itself */
     T_FEQ(tgt->health.value, 500.0f - 12.0f / (1.0f + 2.0f * k), 0.001f);
 }
 
@@ -59,10 +60,10 @@ TEST(wc3_damage_fraction, fractional_hits_sum_to_a_kill) {
     dfrac_setup();
     edict_t *atk = dfrac_unit(0, 0.0f, DFRAC_DEF_LARGE, 0.0f, 500.0f);
     edict_t *tgt = dfrac_unit(1, 64.0f, DFRAC_DEF_LARGE, 2.0f, 21.0f);
-    float const dmg = G_AttackDamageWithType(atk, tgt, 12, ATK_NORMAL);
-    S_ResolveAttackHit(atk, tgt, dmg);
+    atk->unit_state->attack1.type = ATK_NORMAL;
+    S_ResolveAttackHit(atk, tgt, 12);
     T_ASSERT(!M_IsDead(tgt));
-    S_ResolveAttackHit(atk, tgt, dmg);
+    S_ResolveAttackHit(atk, tgt, 12);
     T_ASSERT(M_IsDead(tgt));
 }
 

@@ -1380,6 +1380,7 @@ _Static_assert(EVENT_TOKEN_SLOT_BITS - 2 + EVENT_HANDLE_ID_GENERATION_BITS <= 28
 
 typedef struct {
     uint32_t handle_id; // runtime ordinal in level.groups; rebuilt from slot position on load
+    uint32_t serial; // the slot's current lifetime, from 1, one more for each group made in it; not saved
     bool inuse;
     edict_t **units; // dynamically sized member array; retained group handles may contain every map unit
     uint32_t num_units;
@@ -1689,7 +1690,8 @@ typedef struct {
     edictStat_t health;
     edictStat_t mana;
     uint32_t unit_color;
-    gameCacheItem_t inventory[CLASSIC_INVENTORY]; /* retail's six: the cache file keeps no larger inventory (#2141) */
+    uint32_t inv_size; /* inventory_t.size: OwwSetUnitInventorySize's slots, 0 = the inventory ability's (#2214) */
+    gameCacheItem_t inventory[MAX_INVENTORY]; /* every slot, as inventory_t keeps them (#2214) */
 } gameCacheUnit_t;
 
 /* Mission/key/value entry retained in the campaign game-cache registry. */
@@ -2005,12 +2007,17 @@ typedef struct {
 } impaleWave_t;
 
 /* Temporary vertical arc for an Impale victim; does not replace authored
- * FlyHeight, so flight and other height owners remain independent. */
+ * FlyHeight, so flight and other height owners remain independent. `damage`
+ * from `source` lands with the victim at end_ms (#1811); source_spawn_time
+ * tells a reused source slot apart. */
 typedef struct {
     component_t component;
     uint32_t start_ms, end_ms;
     float start_offset, peak_height;
     bool vulnerable;
+    edict_t *source;
+    uint32_t source_spawn_time;
+    float damage;
 } impaleLift_t;
 
 typedef struct {
@@ -3919,7 +3926,7 @@ bool ReadGame(cstring_t filename);
 bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id);
 handle_t G_LoadJassHandle(cstring_t type, uint32_t id);
 int32_t G_JassHandleId(handle_t value);
-uint32_t G_JassHandleSerial(handle_t value); /* jassHost_t.HandleSerial: an edict's serial (~ once freed), else 0 */
+uint32_t G_JassHandleSerial(handle_t value, cstring_t type); /* jassHost_t.HandleSerial: an edict's or group's serial (~ once freed), else 0 */
 ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);

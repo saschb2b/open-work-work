@@ -1085,6 +1085,10 @@ void LAN_JoinSelectedGame(void) {
     if (!lan.ready || lan.mode != LAN_MODE_BROWSER) {
         return;
     }
+    /* Read the list as the client holds it now: a row that left since the last frame used to be joined by its old
+     * index, which the client ignored or gave to the game that took that index (issue #2238). LAN_LoadGames keeps
+     * the selection, at the index the client holds it now, only while its host is listed. */
+    LAN_LoadGames();
     if (lan.games.count == 0 || lan.games.selected >= lan.games.count) {
         uiDialogWar3Init_t const init = { .modal_name = "LanJoinErrorModal", .template_name = "DialogWar3" };
         uiDialogWar3Config_t const config = {

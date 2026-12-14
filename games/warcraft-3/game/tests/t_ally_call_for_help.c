@@ -121,7 +121,8 @@ TEST(wc3_ally_call_for_help, an_idle_worker_stays) {
     acf_done();
 }
 
-/* SetUnitAcquireRange(u, 0) keeps a unit from acquiring by itself, not from answering a call. */
+/* An acquisition range of 0 (an authored acquire of 0; a script's SetUnitAcquireRange of 0 is refused, #1740) keeps a
+ * unit from acquiring by itself, not from answering a call. */
 TEST(wc3_ally_call_for_help, a_unit_with_no_acquisition_range_answers) {
     acfFix_t fix;
     edict_t *mate;

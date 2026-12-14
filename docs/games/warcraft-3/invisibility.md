@@ -44,7 +44,29 @@ See [Shadow Meld](shadowmeld.md) for the separate `Ashm`/`Ahid` night/stationary
   it reveals in the same frame. When a target leaving the reach is hidden again is not measured.
 - `AIvi` Item Temporary Invisibility is an `AB_ITEM` ability that applies its authored status to the selected living carrier. Duration is read through `S_SpellDuration()`, including HeroDur for hero carriers.
 
-Selected friendly units retain their selection focus and control while invisible. `G_IsEntitySelected()` applies the same viewer-aware invisibility rule as selection admission, so portrait, status, command, and order paths continue to resolve the selected unit. Owner/shared-vision snapshots also receive a ghosted vertex alpha (0.35 multiplied by authored alpha); hostile visibility remains governed by fog and detection. Timed status expiry clears `RF_HIDDEN`, restoring ordinary presentation automatically.
+Selected friendly units retain their selection focus and control while invisible. `G_IsEntitySelected()` applies the same viewer-aware invisibility rule as selection admission, so portrait, status, command, and order paths continue to resolve the selected unit. Owner/shared-vision snapshots also receive a ghosted vertex alpha (0.58 multiplied by authored alpha, [measured](#how-translucent-the-owner-sees-it)); hostile visibility remains governed by fog and detection. Timed status expiry clears `RF_HIDDEN`, restoring ordinary presentation automatically.
+
+### How translucent the owner sees it
+
+`WC3_OWNER_INVISIBLE_ALPHA` (`world/g_weather.c`, `G_ClientVertexColor`) caps the owner's tint alpha of every unit
+in an invisibility state (`S_UnitHasInvisibilityState`). Measured in 1.29.2 with
+`tools/parity/probes/invis-owner-alpha.j` (#2216): frozen Player 0 units shot visible, then invisible, over the same
+ground; alpha is the median of `(invisible - ground) / (visible - ground)` over the unit's strongly coloured pixels.
+
+| Source | 1.29.2 | Before | After |
+|---|---|---|---|
+| Footman + Permanent Invisibility (`Apiv`) | 0.56 | 0.47 | 0.66 |
+| Footman + Ghost (`Agho`) | 0.58 | 0.46 | 0.65 |
+| Blademaster's Wind Walk (`BOwk`) | 0.56 | 0.32-0.38 | 0.56 |
+| Footman under Invisibility (`Binv`) | 0.60 | 0.35 | 0.60 |
+| Plain Footman (control) | 1.00 | 1.00 | 1.00 |
+
+One value fits every source to within the estimator's noise, so there is no per-source table. Our `Apiv` and `Agho`
+Footmen read about 0.1 high because their shadows fall inside the measured box: 1.29.2 also fades the unit's shadow,
+to about half its depth (25 to 12 grey levels below the ground), while ours keeps it whole (a follow-up issue).
+`MiscData.txt` has only `InvisSpeed` (the fade's speed), no alpha. Shadow Meld keeps its own 0.35 (`s_shadowmeld.c`)
+through the `MIN`; its retail value is not measured: a frozen Archer never melded on screen, and a moving one changes
+its pose and the night lighting between the two shots.
 
 Gameplay-invisible friendly units continue to reveal fog for their owner and shared-vision viewers as they move. `RF_HIDDEN` suppresses fog sight only when the unit is hidden from its own owner, preserving the ordinary hidden-unit behavior for cargo, training, and script-hidden entities.
 
