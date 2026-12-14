@@ -499,6 +499,12 @@ bool S_UnitHasTemporaryInvisibility(edict_t const *unit, heroabilitystatus_t con
 bool S_UnitHasInvisibilityState(edict_t const *unit);
 bool S_AuraUnitActive(edict_t const *unit);
 void S_AuraProviderOwnershipChanged(edict_t *unit);
+/* What an edict is to the aura provider scan (s_aura_scan.c): nothing, a unit owning no aura, or a provider or an
+ * effect that may be bound, which every scan visits again. */
+typedef enum { AURA_SCAN_NONE, AURA_SCAN_COLD, AURA_SCAN_HOT } auraScanClass_t;
+void S_AuraScanTouch(edict_t const *ent, bool spawned);
+void S_AuraScanReset(void);
+bool S_AuraScanWalk(bool listed, bool skip_cold, auraScanClass_t (*visit)(edict_t *));
 bool S_UnitUsesInvisibilityRenderFlag(edict_t const *unit);
 bool S_PermanentInvisibilityActive(edict_t const *unit);
 bool S_GhostActive(edict_t const *unit);

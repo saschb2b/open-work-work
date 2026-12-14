@@ -158,6 +158,7 @@ static regenAuraSource_t regen_sources[MAX_ENTITIES];
 static uint32_t regen_source_count;
 static uint32_t regen_cache_frame = UINT_MAX;
 static uint32_t regen_cache_generation = UINT_MAX;
+static bool regen_scan_dirty; /* a unit's auras may have changed since this frame's last scan */
 static edict_t *regen_overlays[MAX_ENTITIES][REGEN_FAMILY_COUNT];
 /* Rows of the overlay and source-art arrays regen_aura_cache_update clears: rows at or past it are zero. */
 static uint32_t regen_overlay_rows;
@@ -330,7 +331,7 @@ void S_TestResetAuraClassificationCache(void) {
 }
 uint32_t S_TestAuraClassResolves(void) { return test_aura_class_resolves; }
 uint32_t S_TestAuraOwnershipChecks(void) { return test_aura_ownership_checks; }
-void S_TestUseAuraOwnershipCache(bool enabled) { test_aura_owned_cache_enabled = enabled; }
+void S_TestUseAuraOwnershipCache(bool enabled) { test_aura_owned_cache_enabled = enabled, S_AuraScanReset(); }
 #endif
 
 static uint32_t aura_owned_family_mask(uint32_t alias) {
@@ -667,12 +668,19 @@ void S_AuraProviderOwnershipChanged(edict_t *unit) {
             memset(aura_owned_ability_generation, 0, sizeof(aura_owned_ability_generation));
             memset(aura_owned_ability_cache, 0, sizeof(aura_owned_ability_cache));
             aura_owned_ability_generation[unit->s.number] = 1;
+            S_AuraScanReset(); /* every unit's resolved auras are stale: walk them all */
         }
-    } else if (++aura_owned_ability_global_generation == 0) {
-        memset(aura_owned_ability_cache, 0, sizeof(aura_owned_ability_cache));
-        aura_owned_ability_global_generation = 1;
+        /* Rescanned with the edicts that may provide (s_aura_scan.c), not with all of them: a full walk per spawned
+         * creep was a quarter of a DotA wave tick (#2166). It used to set regen_cache_frame as below. */
+        regen_scan_dirty = true, S_AuraScanTouch(unit, false);
+    } else {
+        if (++aura_owned_ability_global_generation == 0) {
+            memset(aura_owned_ability_cache, 0, sizeof(aura_owned_ability_cache));
+            aura_owned_ability_global_generation = 1;
+        }
+        regen_cache_frame = UINT_MAX;
+        S_AuraScanReset(); /* every unit's resolved auras are stale: walk them all */
     }
-    regen_cache_frame = UINT_MAX;
     aura_cache_owner_generation++;
     memset(regen_value_next_update, 0, sizeof(regen_value_next_update));
     memset(regen_visual_next_update, 0, sizeof(regen_visual_next_update));
@@ -686,6 +694,8 @@ void G_ResetHeroPassiveCaches(void) {
     regen_source_count = 0;
     regen_cache_frame = UINT_MAX;
     regen_cache_generation = UINT_MAX;
+    regen_scan_dirty = false;
+    S_AuraScanReset();
     regen_overlay_rows = 0;
     memset(regen_overlays, 0, sizeof(regen_overlays));
     memset(brilliance_overlays, 0, sizeof(brilliance_overlays));
@@ -836,18 +846,37 @@ static void regen_aura_record_effect(edict_t *effect) {
         regen_overlays[effect->owner->s.number][family] = effect;
 }
 
+/* One in-use edict of the scan (s_aura_scan.c). Only unit ability metadata or unit state (regen_aura_record_source)
+ * and an aura art rawcode (regen_aura_record_effect) give it a part in the scan: none, and nothing done, without. A
+ * provider, or an aura effect whose binding may change, is hot; a unit owning no aura is cold. */
+static auraScanClass_t regen_aura_visit(edict_t *ent) {
+    uint32_t const art = ent->summon_ability, count = regen_source_count;
+    bool const effect = art == ID_BRILLIANCE || art == ID_DEVOTION_AURA || art == ID_UNHOLY_AURA ||
+        art == ID_ENDURANCE_AURA || art == ID_VAMPIRIC_AURA || art == ID_THORNS_AURA || art == ID_TRUESHOT_AURA ||
+        art == ID_REGEN_LIFE_ORC || art == ID_REGEN_LIFE_BLIGHT || art == ID_REGEN_MANA;
+    if (!ent->data.UnitAbilities && !ent->unit_state && !effect)
+        return AURA_SCAN_NONE;
+    regen_aura_record_source(ent);
+    regen_aura_record_effect(ent);
+    return effect || regen_source_count != count ? AURA_SCAN_HOT : AURA_SCAN_COLD;
+}
+
 /* Discover aura providers once per simulation frame; target checks still run
  * per unit because range, alliances, and invulnerability are live. Every
  * overlay and source-art slot is written at a live edict's number, so only the
  * rows below the highest edict count seen since the last reset can hold a
  * pointer: clearing those, rather than all MAX_ENTITIES rows, and walking the
- * edicts once for providers and effects keeps the per-frame and per-spawn
- * rescan in proportion to the map (#1268). Neither pass reads what the other
- * writes, so one walk gives the same entries in the same order. */
+ * edicts once for providers and effects keeps the scan in proportion to the map
+ * (#1268). Neither pass reads what the other writes, so one walk gives the same
+ * entries in the same order. The walk visits only the edicts that can take part
+ * (s_aura_scan.c): every creep spawned rescans, and walking every tree and
+ * doodad each time was a quarter of a DotA creep-wave tick (#2166). */
 static void regen_aura_cache_update(void) {
     uint32_t const ability_generation = G_AbilityDataGeneration();
-    if (regen_cache_frame == level.framenum && regen_cache_generation == ability_generation)
+    bool const listed = regen_cache_generation == ability_generation;
+    if (listed && regen_cache_frame == level.framenum && !regen_scan_dirty)
         return;
+    regen_scan_dirty = false;
     regen_source_count = 0;
     regen_cache_frame = level.framenum;
     regen_cache_generation = ability_generation;
@@ -863,14 +892,52 @@ static void regen_aura_cache_update(void) {
     CLEAR_ROWS(unholy_source_fx);
     CLEAR_ROWS(endurance_source_fx);
 #undef CLEAR_ROWS
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = g_edicts + i;
-        /* Vacant slots cannot own or provide an aura. */
-        if (!ent->inuse) continue;
-        regen_aura_record_source(ent);
-        regen_aura_record_effect(ent);
-    }
+#ifdef BZ_TESTS
+    S_AuraScanWalk(listed, test_aura_owned_cache_enabled, regen_aura_visit);
+#else
+    S_AuraScanWalk(listed, true, regen_aura_visit); /* a cold unit changes only through a touch (s_aura_scan.c) */
+#endif
 }
+
+#ifdef BZ_TESTS
+/* Regression oracle for s_aura_scan.c: the providers, their active flags and the effect bindings the last scan built
+ * are what a full walk of the edicts builds now (#2166). Leaves the full walk's result in place. */
+bool S_TestAuraScanMatchesFull(void) {
+#define SLOT_TABLES(X) X(regen_overlays) X(brilliance_overlays) X(devotion_overlays) X(unholy_overlays) \
+    X(endurance_overlays) X(vampiric_overlays) X(thorns_overlays) X(trueshot_overlays) X(brilliance_source_fx) \
+    X(devotion_source_fx) X(unholy_source_fx) X(endurance_source_fx) X(vampiric_source_fx) X(thorns_source_fx) \
+    X(trueshot_source_fx)
+#define SLOT_SIZE(t) + sizeof(t)
+#define SLOT_SAVE(t) memcpy(cur, t, sizeof(t)), cur += sizeof(t);
+#define SLOT_SAME(t) same &= !memcmp(cur, t, sizeof(t)), cur += sizeof(t);
+    uint8_t *slots = malloc(0 SLOT_TABLES(SLOT_SIZE)), *cur = slots;
+    regenAuraSource_t *saved = malloc(sizeof(regen_sources));
+    uint32_t const count = regen_source_count;
+    bool same = true;
+    memcpy(saved, regen_sources, count * sizeof(*saved));
+    SLOT_TABLES(SLOT_SAVE)
+    S_AuraScanReset();
+    regen_cache_frame = UINT_MAX;
+    regen_aura_cache_update();
+    same &= count == regen_source_count;
+    FOR_LOOP(i, MIN(count, regen_source_count)) {
+        regenAuraSource_t const *a = saved + i, *b = regen_sources + i;
+        same &= a->source == b->source && a->active == b->active &&
+            !memcmp(&a->life_orc, &b->life_orc, sizeof(*a) - offsetof(regenAuraSource_t, life_orc));
+    }
+    cur = slots;
+    SLOT_TABLES(SLOT_SAME)
+#undef SLOT_SAME
+#undef SLOT_SAVE
+#undef SLOT_SIZE
+#undef SLOT_TABLES
+    free(slots), free(saved);
+    return same;
+}
+
+/* The providers this frame's scan found: a test checks it found the one it should without the oracle. */
+uint32_t S_TestAuraProviderCount(void) { regen_aura_cache_update(); return regen_source_count; }
+#endif
 
 static auraAbilityRef_t regen_aura_ref(regenAuraSource_t const *entry, uint32_t base_code) {
     if (base_code == ID_REGEN_LIFE_ORC) return entry->life_orc;

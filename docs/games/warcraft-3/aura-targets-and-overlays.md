@@ -54,6 +54,31 @@ slots; neither half reads what the other writes. `S_AuraProviderOwnershipChanged
 DotA 6.83c, with about 5,000 edicts, the scan was 7% of `G_RunFrame`'s CPU
 samples over the first 1,200 ticks (#1268).
 
+Every unit spawned reports an ownership change (`G_BindEntityData`), and a DotA
+creep wave spawns tens of creeps in one tick, each queried at once, so a full
+walk per creep was about a quarter of a wave tick (#2166). A scan therefore
+visits only the edicts that matter (`skills/s_aura_scan.c`). It keeps two lists
+from the last scan in edict order: *hot* edicts (providers, whose `active` flag
+can change any frame, and aura effects) and *cold* ones (units with
+`data.UnitAbilities` or `unit_state` that own no aura). It merges them with the
+edicts touched since (`S_AuraScanTouch` from `G_InitEdict`, `G_BindEntityData`,
+`G_InitUnitState` and `S_AuraProviderOwnershipChanged`, the only places an edict
+gains one of those fields or an aura). Hot and touched edicts are visited; a
+cold one is carried over unvisited, because what it owns only changes through a
+touch while the owned-ability cache is on (always in production; in the tests
+only after `S_TestUseAuraOwnershipCache(true)`). A DotA wave tick thus visits
+the providers, the effects and the new creeps, not every unit and tree of the
+map's 5,000 edicts. The result is the same list a full walk builds: every
+provider's `active` flag is taken afresh, freed edicts drop out, and the effect
+bindings come out first in edict order. Every edict is still walked after a
+reset (a new map, `G_PoolsReset` on a load, a test's `reset_entities`), on new
+ability data, after a global ownership change or a per-unit generation wrap,
+when more than 1,024 edicts were touched between two scans, and when
+`level.edict_serial` moved by other than the reported spawns.
+`S_TestAuraScanMatchesFull` (`t_aura_scan_listed.c`) compares a listed scan with
+a full walk. Run once after every listed scan of the whole wc3-engine suite,
+with the ownership cache forced on, it found no difference.
+
 `aura_owned_family_mask` additionally caches the rawcode-to-family bitmask in a
 256-entry, generation-tagged direct-mapped lookup. It caches *classification*
 (including non-aura rawcodes), not whether a particular unit owns the ability.
