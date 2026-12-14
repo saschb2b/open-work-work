@@ -1,6 +1,9 @@
 /* t_replay_player_state.c — what the game writes again for a replay's STATE record (game_export.WritePlayerState,
  * issue #639, docs/architecture/replays.md): a playing client's whole fog plane goes to its entity, and nothing about
  * the fog's own state changes, so the client keeps getting what it got before. */
+#ifdef BZ_TESTS
+#include "test.h"
+#include "../g_local.h"
 
 static uint32_t rps_fog_to[MAX_CLIENTS]; /* svc_fogofwar messages unicast to each client entity */
 static bool rps_fog_pending;
@@ -41,3 +44,4 @@ TEST(wc3_replay_player_state, a_state_writes_the_whole_fog_again_and_changes_not
     player->client = NULL;
     G_FowShutdown();
 }
+#endif
