@@ -631,8 +631,8 @@ An item dragged from inventory onto an allied inventory-capable unit uses the
 same server-side target order as the `UnitDropItemTarget(unit, item, widget)`
 JASS native. It applies to non-hero inventory containers (including stationary
 buildings), not only Heroes. An unsupported target leaves the client in target
-mode. A neutral item shop as the target is a sale, not a handoff: `G_OrderPawnItem` sells at once from within
-`Misc.PawnItemRange` and otherwise walks the carrier there first, with the same approach move as a handoff
+mode. A neutral item shop as the target is a sale, not a handoff: `G_OrderPawnItem` sells at once from within a
+handoff's reach and otherwise walks the carrier there first, with the same approach move as a handoff
 (the Pawn section of [Neutral Shops And Mercenary Camps](neutral-shops.md)).
 
 ### Item reaches
@@ -646,10 +646,10 @@ the 1.29.2 value.
 | `DropItemRange` | 100 | releasing an item at a point (`G_DropItemThink`) | carrier center to the point |
 | `GiveItemRange` | 150 | handing an item to a unit (`G_GiveItemThink`) | center to center, minus both collision radii |
 | `PickupItemRange` | 150 | picking an item up (`G_PickupItemThink`) | carrier center to item |
-| `PawnItemRange` | 300 | selling an item to a shop (`G_ShopPawnReach`) | center to center, minus both collision radii |
+| `PawnItemRange` | 300 | the sale's own check (`G_ShopPawnReach`); the walk to the shop ends at `GiveItemRange` (#1715) | center to center, minus both collision radii |
 
 Each order walks until its reach is met and acts on that tick, so a drop is released 100 from the point and a sale
-is made 300 from the shop's edge, not at the target.
+is made 150 from the shop's edge, not at the target.
 
 `G_OrderGiveItemTarget` validates an active, living allied recipient, the
 source's `inv5` permission, the item's droppable state and any item-ability
