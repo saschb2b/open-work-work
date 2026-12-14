@@ -70,7 +70,8 @@ def main():
         # 31: ClientUserText, a player's own CustomKeys.txt from its client, as 1.29.2 read each machine's own.
         # 32: PausedFrame, the real time a paused game stands still, so its text messages time out as 1.29.2's do.
         # 33: ClientStorageReady, the receipt that lets a guest keep a named copy of this game's replay.
-        ("game_export", 33, EXPORT_DATA, ()),
+        # 34: ObserverSeat, whether a free map player may take a late observer, and seating it (server/sv_observe.c).
+        ("game_export", 34, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")
