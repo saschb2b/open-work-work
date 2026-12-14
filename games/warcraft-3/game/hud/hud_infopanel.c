@@ -10,6 +10,7 @@
 #include "hud_local.h"
 #include "hud_utils.h"
 #include "../skills/s_skills.h"
+#include "../units/stock.h"
 
 #define INVENTORY_CHARGE_FONT_SIZE 10
 #define DAMAGE_TOOLTIP_TIP_SIZE 256 // bytes; fits one localized label with color codes and NUL for tooltip formatting
@@ -1747,9 +1748,7 @@ void Get_Commands_f(edict_t *ent) {
         gi.unicast(ent);
     }
     memset(&ent->client->menu, 0, sizeof(ent->client->menu));
-    if (!selected || (!G_UnitCanControl(ent->client, selected) &&
-                      !G_CanUseItemShop(ent->client, selected) &&
-                      !G_CanUseUnitShop(ent->client, selected))) {
+    if (!selected || (!G_UnitCanControl(ent->client, selected) && !G_ShopShowsMerchandise(ent->client, selected))) {
         UI_ClearLayer(ent, LAYER_COMMANDBAR);
         return;
     }
@@ -1761,7 +1760,7 @@ void Get_Commands_f(edict_t *ent) {
     previous_ui_client = ui_current_client;
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(LAYER_COMMANDBAR);
-    if (G_CanUseItemShop(ent->client, selected) || G_CanUseUnitShop(ent->client, selected)) {
+    if (G_ShopShowsMerchandise(ent->client, selected)) {
         uint8_t const shop_count = G_GetShopButtons(&(shopItemButtonsParams_t){
             .client = ent->client, .shop = selected, .buttons = buttons, .max_buttons = 12 });
         uint8_t const unit_count = G_GetCommandButtons(selected, unit_buttons,
