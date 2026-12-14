@@ -3,6 +3,7 @@
  * BlzGetEventDamageTarget, and synchronous EVENT_PLAYER_UNIT_DAMAGING /
  * EVENT_PLAYER_UNIT_DAMAGED dispatch (including nested UnitDamageTarget). */
 #include "test.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 
 bool run_test_jass_reforged(cstring_t src);

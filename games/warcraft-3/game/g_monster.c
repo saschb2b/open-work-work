@@ -351,7 +351,7 @@ void G_RegisterSelectSounds(edict_t *self, cstring_t label) {
 /* Populate the unit's cached sound indices from UnitAckSounds.slk using the
  * "unitSound" label (e.g. "Footman").  Falls back gracefully if entries are
  * missing — sounds simply won't fire for that unit. */
-static void G_RegisterUnitSounds(edict_t *self) {
+void G_RegisterUnitSounds(edict_t *self) {
     cstring_t label = self->data.UnitUI->soundLabel;
     cstring_t move = self->data.UnitProfile ? self->data.UnitProfile->movementSoundLabel : NULL;
     /* The walking loop (AmbienceSounds' HumanKnightMovement, ...) is independent of the unit's voice label. */

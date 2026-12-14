@@ -10,7 +10,6 @@
 #include <eos_p2p.h>
 
 #define ONLINE_MAX_GAMES 64
-#define ONLINE_MAX_MEMBERS 32
 #define ONLINE_ASSEMBLY_TIMEOUT 10000
 #define ONLINE_RECEIVE_BUDGET 256
 _Static_assert(ONLINE_FRAGMENT_SIZE <= EOS_P2P_MAX_PACKET_SIZE, "EOS packet limit changed");
@@ -599,7 +598,8 @@ static void EOS_CALL Online_HostUpdated(EOS_Lobby_UpdateLobbyCallbackInfo const 
     if (!Online_Current(info->ClientData)) return;
     if (!Online_Result("publish game", info->ResultCode)) { online.host_dirty = true; online.update_retry = 5000; return; }
     online.published = true;
-    snprintf(online.status, sizeof(online.status), online.admission_closed ? "Internet game in progress." : "Hosting an Internet game.");
+    snprintf(online.status, sizeof(online.status), !online.admission_closed ? "Hosting an Internet game." :
+             online.hosted.observe ? "Internet game in progress, listed for observers." : "Internet game in progress.");
 }
 
 static bool Online_AddAttribute(EOS_HLobbyModification modification, cstring_t key, cstring_t text, uint32_t value) {
@@ -617,16 +617,20 @@ static void Online_UpdateHost(void) {
         .ApiVersion = EOS_LOBBY_UPDATELOBBYMODIFICATION_API_LATEST, .LobbyId = online.lobby, .LocalUserId = online.user
     };
     if (!Online_Result("edit game", EOS_Lobby_UpdateLobbyModification(online.lobbies, &create, &modification))) return;
+    onlineAdmission_t const admission = Online_Admission(&online.hosted, online.admission_closed);
     EOS_LobbyModification_SetPermissionLevelOptions permission = {
         .ApiVersion = EOS_LOBBYMODIFICATION_SETPERMISSIONLEVEL_API_LATEST,
-        .PermissionLevel = online.admission_closed ? EOS_LPL_INVITEONLY : EOS_LPL_PUBLICADVERTISED
+        .PermissionLevel = admission.advertised ? EOS_LPL_PUBLICADVERTISED : EOS_LPL_INVITEONLY
     };
     EOS_LobbyModification_SetMaxMembersOptions members = { .ApiVersion = EOS_LOBBYMODIFICATION_SETMAXMEMBERS_API_LATEST,
-        .MaxMembers = online.hosted.maxPlayers };
+        .MaxMembers = admission.members };
     bool valid = Online_Result("set admission", EOS_LobbyModification_SetPermissionLevel(modification, &permission)) &&
         Online_Result("set member limit", EOS_LobbyModification_SetMaxMembers(modification, &members));
     for (onlineAttribute_t const *row = online_attributes; valid && row->key; row++) {
         uint8_t const *field = (uint8_t const *)&online.hosted + row->offset;
+        /* an optional text without a value ("game" in a lobby) is not published: the service is not asked to keep an
+         * empty string, and a search reads the missing row as empty */
+        if (row->type == BZ_FIELD_CHAR_ARRAY && !row->required && !*field) continue;
         valid = Online_AddAttribute(modification, row->key, row->type == BZ_FIELD_CHAR_ARRAY ? (cstring_t)field : NULL, row->type == BZ_FIELD_U32 ? *(uint32_t const *)field : 0);
     }
     if (valid) {
@@ -692,6 +696,16 @@ void Online_Host(cstring_t map, cstring_t name, uint32_t players, uint32_t slots
 
 void Online_CloseAdmission(void) {
     if (online.hosting) { online.admission_closed = true; online.host_dirty = true; }
+}
+
+/* Host of a running game (SV_ObserveAdvertise, each frame): its id while it takes a late observer, NULL otherwise.
+ * Only a change edits the room, which Online_Admission then lists or hides (issue #1260). */
+void Online_Watch(cstring_t game) {
+    uint32_t const observe = game && game[0];
+    if (!online.hosting || !online.admission_closed ||
+        (observe == online.hosted.observe && !strcmp(online.hosted.game, observe ? game : ""))) return;
+    snprintf(online.hosted.game, sizeof(online.hosted.game), "%s", observe ? game : "");
+    online.hosted.observe = observe, online.host_dirty = true;
 }
 
 /* Host: a crashed guest leaves the room, and the room is private once the game started, so the server holds each

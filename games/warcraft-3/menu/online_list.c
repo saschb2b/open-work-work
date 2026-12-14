@@ -87,10 +87,11 @@ void OnlineList_Age(uint32_t created, uint32_t now, string_t out, size_t size) {
 }
 
 /* Whether Join can take this game: its map is installed in the host's version or downloads after joining
- * (Online_Join's rule), and it has a free slot. A rejoin takes the player's own held slot, so a full game is no bar. */
+ * (Online_Join's rule), and it has a free slot. A rejoin takes the player's own held slot and a watcher an observer's
+ * seat, so a full game is no bar to either. */
 bool OnlineList_Joinable(menuLanGame_t const *game) {
     return (game->map == MENU_GAME_MAP_SAME || game->map == MENU_GAME_MAP_MISSING) &&
-           (game->rejoin || !game->slots || game->players < game->slots);
+           (game->rejoin || game->observe || !game->slots || game->players < game->slots);
 }
 
 /* One row of the list: players, game, host and age, separated by tabs for the list's columns. A game whose map
@@ -102,7 +103,7 @@ void OnlineList_Row(menuLanGame_t const *game, uint32_t now, string_t out, size_
     cstring_t const tint = game->map == MENU_GAME_MAP_MISSING ? ONLINE_LIST_BLUE
                          : game->map == MENU_GAME_MAP_DIFFERENT || game->map == MENU_GAME_MAP_UNSAFE ? ONLINE_LIST_ORANGE : "";
     cstring_t const slash = strrchr(game->mapname, '\\');
-    bool const full = !game->rejoin && game->slots && game->players >= game->slots;
+    bool const full = !game->rejoin && !game->observe && game->slots && game->players >= game->slots;
     OnlineList_Age(game->created, now, age, sizeof(age));
     /* A game in progress this player can rejoin (client/cl_rejoin.c), listed once its host answered (#1236): its name
      * and players come from that answer, as the LAN list says it; the map's file stands in for a name not given */
@@ -112,8 +113,10 @@ void OnlineList_Row(menuLanGame_t const *game, uint32_t now, string_t out, size_
         snprintf(name, sizeof(name), "%s (in progress - rejoin)",
                  game->hostname[0] ? game->hostname : slash ? slash + 1 : game->mapname);
     } else {
+        /* a running game listed for observers (issue #1260) says so, as the LAN list's row does */
         snprintf(count, sizeof(count), "%u/%u", game->players, game->slots);
-        snprintf(name, sizeof(name), "%s", game->hostname[0] ? game->hostname : game->mapname);
+        snprintf(name, sizeof(name), game->observe ? "%s (in progress - observe)" : "%s",
+                 game->hostname[0] ? game->hostname : game->mapname);
     }
     snprintf(out, size, "%s%s\t%s%.48s\t%s%.20s\t%s%s", full ? ONLINE_LIST_RED : tint, count, tint, name, tint,
              game->host[0] ? game->host : "?", tint, age);

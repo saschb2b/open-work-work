@@ -280,6 +280,7 @@ uint32_t Ed_MapCheck(void) {
 void Ed_MapCheckMenu(void) {
     Ed_McRead();
     if (Ed_MenuRow(edmc.text[MC_MENU], "", ed.doc.open)) Ed_MapCheck();
+    Ed_AssetCheckMenu();
 }
 
 static void Ed_McCmdRun(void *user) { (void)user, Ed_MapCheck(); }
@@ -296,6 +297,7 @@ void Ed_MapCheckInit(void) {
     snprintf(cmd.label, sizeof(cmd.label), "%.*s", (int)sizeof(cmd.label) - 1, edmc.text[MC_MENU]);
     Edp_CmdRegister(&cmd);
     ed.ei.AddCommand("ed_mapcheck", Ed_MapCheck_f);
+    Ed_AssetCheckInit();
 }
 
-void Ed_MapCheckShutdown(void) { ed.ei.RemoveCommand("ed_mapcheck"); }
+void Ed_MapCheckShutdown(void) { ed.ei.RemoveCommand("ed_mapcheck"), Ed_AssetCheckShutdown(); }

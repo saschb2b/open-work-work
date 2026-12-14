@@ -113,12 +113,13 @@ uint32_t MultiboardClear(jass_t *j) {
 }
 
 /* TODO: transport and render the title color. Keep scripts running until the HUD supports it. */
+/* 1.29.2 drew kern-pairs.j's title white after MultiboardSetTitleTextColor(b, 255, 255, 255, 255) (#1408). */
 uint32_t MultiboardSetTitleTextColor(jass_t *j) {
-    static bool warned;
-    (void)j;
-    if (!warned) {
-        warned = true;
-        fprintf(stderr, "WC3: MultiboardSetTitleTextColor is not implemented; ignoring\n");
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    if (board && board->inuse) {
+        board->title_color = multiboard_color(jass_checkinteger(j, 2), jass_checkinteger(j, 3), jass_checkinteger(j, 4),
+                                              jass_checkinteger(j, 5));
+        G_MarkMultiboardDirty(board);
     }
     return 0;
 }

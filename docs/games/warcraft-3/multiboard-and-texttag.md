@@ -21,7 +21,7 @@ Multiboard (17): create/destroy, display, minimize/`IsMultiboardMinimized`, titl
 
 TextTag (11): create/destroy, text+height, color, `SetTextTagPos` (terrain-relative world coordinates), `PosUnit`, velocity (a share of the viewport's height a second, [measured](attack-damage.md#combat-text-velocity)), visibility, permanent, lifespan, fadepoint.
 
-`IsMultiboardDisplayed`, `MultiboardSuppressDisplay`, `MultiboardGetTitleText` and `MultiboardClear` (row and column counts to 0) are registered. `MultiboardSetTitleTextColor` is still ignored. Boards take any size; see [Size and storage](#size-and-storage).
+`IsMultiboardDisplayed`, `MultiboardSuppressDisplay`, `MultiboardGetTitleText` and `MultiboardClear` (row and column counts to 0) are registered, and so is `MultiboardSetTitleTextColor`. Boards take any size; see [Size and storage](#size-and-storage).
 
 ## Size and storage
 
@@ -159,8 +159,11 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   0.001 above and below; text is one line in the title's font, the cell's `MultiboardSetItemValueColor` or white.
   The text ends at the cell's right edge
   ([#974](https://github.com/saschb2b/open-work-work/issues/974)): it is the first line the text wraps to in the
-  rest of the cell's width, and a word wider than that is cut at its first letter that does not fit. The game sends
-  the text frame that width with `UILABEL_CUT_AT_WRAP` (`MultiboardCell`), as the leaderboard's labels do. Probe
+  rest of the cell's width, and a word wider than that is cut pixel by pixel at the cell's right edge, a letter across
+  it drawn in part ([#1345](https://github.com/saschb2b/open-work-work/issues/1345)). The game sends the text frame
+  that width with `UILABEL_CUT_AT_WRAP | UILABEL_CLIP` (`MultiboardCell`); the client clips the text at the frame's
+  edges (`DRAW_CLIP`), and a cut line under a clip keeps the glyph across its end (`R_CutsWholeGlyphs` in
+  `renderer/r_font.c`). The leaderboard's labels have no clip and drop that glyph whole, as 1.29.2's do (#521). Probe
   `mb1` (8x3 board of label, "54", "Z" rows on qm1, 1.29.2 at 800x600, 2026-12-13) drew:
 
   | Label | Cell | Retail drew |
@@ -177,8 +180,23 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   BattleShips' "Deaths" in a 3.7 % column, which fits once widths are FDF units, not the 0.8 share it was cut to
   then. Team Resources' name column is an estimate (`BZ_WC3_MB_NAME_CHAR_WIDTH` per byte, at least
   `BZ_WC3_MB_NAME_MIN_WIDTH`), so a name of wide letters past it is cut at the column rather than running into the
-  gold column. Test: `wc3_multiboard_cell_clip.*`.
-- **Title color.** `MultiboardSetTitleTextColor` is still a stub, so the FDF's gold `FontColor` stands.
+  gold column.
+
+  A 22-row probe at 1024x768 (`Inactive` in cells 0.024 + 0.001·r wide, `zMidouz` in 0.008 + 0.001·r, each beside a
+  `|` cell) showed the cut: the `v` of `Inactive` only its left stroke at 0.029, widening about a column a row until
+  whole at about 0.034, and the `M` of `zMidouz` cut through its middle at 0.008 to 0.012, the next `|` against the
+  cut. Ours dropped the crossing letter whole: Tree Tag's Status column read `Inactiv` and Map Tong Hop's `zMi`, where
+  retail showed `Inactive` and `zMid`. Tests: `wc3_multiboard_cell_clip.*`, `client_layout.a_clipped*`,
+  `renderer_font_cut_clip.*`.
+- **Title color.** `MultiboardSetTitleTextColor` stores the colour on the board (`title_color`, saved); a board
+  whose colour was never set (alpha 0) keeps `EscMenuLabelTextTemplate`'s gold `FontColor`, and so does Team
+  Resources. The title frame is one FDF frame for every board, so `MultiboardWrite` sets the colour for that write and
+  puts the FDF's back. Probe `kern-pairs.j` sets it white, and 1.29.2 drew a white title (#1408). Test:
+  `wc3_multiboard_title_color.*`.
+- **Over the console.** The board draws over the HUD's console layers, the top bar's day clock included: probe
+  `kern-pairs.j` at 1280x720 drew the title's first samples over the dial's lower half in 1.29.2, where ours hid
+  them under the dial (#1409). The dial is the same size in both; see
+  [the layer draw order](../../architecture/ui-system.md#layer-system).
 - **Minimize.** The button folds the board the clicker sees to its strip, for that player only, through the state
   `MultiboardMinimize` sets (`G_SetMultiboardMinimized`); with no map board it folds Team Resources
   (`level.team_resources_collapsed_clients`). A folded board writes no backdrop, list or cells, and the button's

@@ -1168,8 +1168,9 @@ void _W3M_DrawWorld(void) {
         modelLighting_t lighting;
         bool const env = R_LightingFromEnviron(&tr.viewDef.terrainLight, &lighting);
         rModelLight_t *more = &lighting.lights[lighting.count];
+        int const room = BZ_MODEL_LIGHT_MAX - (int)lighting.count;
         if (env)
-            lighting.count += MDLX_TerrainLights(&tr.viewDef.camerastate[0].origin, more, BZ_MODEL_LIGHT_MAX - lighting.count);
+            lighting.count += MDLX_SceneLightsNear(&tr.viewDef.camerastate[0].origin, 0.0f, more, room);
         MDLX_SceneLightsBegin();
         R_SetDefaultLighting(&tr.shader_default, env ? &lighting : NULL);
     }

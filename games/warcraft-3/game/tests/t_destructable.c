@@ -8,6 +8,7 @@
 #ifdef BZ_TESTS
 
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);

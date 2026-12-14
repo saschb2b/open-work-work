@@ -50,7 +50,6 @@ gameTestMedia_t game_test_media;
 struct game_locals game;
 struct level_locals level;
 struct edict_s *g_edicts;
-static bool entity_is_pathing_ignored(edict_t const *ent);
 
 extern jassModule_t jass_funcs[];
 
@@ -696,7 +695,8 @@ static float G_GetCanonicalTimeOfDay(void) {
     return (level.timeofday.elapsed / day_length) * day_hours;
 }
 
-float G_GetTimeOfDay(void) {
+/* The clock as the last G_UpdateTimeOfDay left it, before a value set since then. */
+static float G_AppliedTimeOfDay(void) {
     falseTimeofday_t const *false_time = &level.timeofday.false_time;
 
     if (false_time->active && false_time->initialized)
@@ -704,9 +704,21 @@ float G_GetTimeOfDay(void) {
     return G_GetCanonicalTimeOfDay();
 }
 
+/* Fix (#1406): a value set this tick reads back at once, as 1.29.2's GetFloatGameState read 8 right after the melee
+ * setup's SetFloatGameState. It read the old value until the next G_UpdateTimeOfDay. A false clock still takes the
+ * value on its next tick. */
+float G_GetTimeOfDay(void) {
+    if (level.timeofday.pending_valid && !level.timeofday.false_time.active)
+        return level.timeofday.pending;
+    return G_AppliedTimeOfDay();
+}
+
+/* The clock moves at the next G_UpdateTimeOfDay, which fires the time-of-day events from the applied value. Creeps
+ * wake inside the call (#1406, see G_WakeCreepsIfDay). */
 void G_SetTimeOfDay(float value) {
     level.timeofday.pending = value;
     level.timeofday.pending_valid = true;
+    G_WakeCreepsIfDay();
 }
 
 void G_SuspendTimeOfDay(bool suspended) {
@@ -814,7 +826,7 @@ void G_UpdateTimeOfDay(void) {
         return;
     }
 
-    before = G_GetTimeOfDay();
+    before = G_AppliedTimeOfDay();
     if (level.timeofday.false_time.active) {
         falseTimeofday_t *false_time = &level.timeofday.false_time;
 
@@ -1655,7 +1667,7 @@ static vec3_t G_CameraNoiseOffset(gameClient_t const *client, cameraNoiseSlot_t 
     };
 }
 
-static void G_RunClients(void) {
+void G_RunClients(void) {
     G_UpdateUnitResponsePresentation();
     /* Each machine's own camera moves on, and its cursor and portrait reach it (g_views.c). */
     FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) {
@@ -1917,9 +1929,12 @@ static bool G_IsCustomCampaignMap(cstring_t path) {
 void G_InitMapDifficulty(cstring_t map) {
     if (G_TakeDifficultyTransition(map, &level.setup.difficulty, &level.setup.default_difficulty)) return;
     level.setup.difficulty = level.setup.default_difficulty = G_StartDifficulty(map);
-    /* Direct stock maps keep their script difficulty but have no campaign row (#1014). Keep W3N behaviour. */
+    /* Direct stock maps keep their script difficulty but have no campaign row (#1014). Keep W3N behaviour. A mission
+     * the host opened a LAN lobby for from the campaign screen says so in the lobby's options (#1320): before, a LAN
+     * game on a campaign map was never a campaign session, so its win advanced nobody's campaign. */
     level.setup.campaign_session = G_IsCustomCampaignMap(map) ||
-        (WC3_IsCampaignMap(map) && atoi(gi.CvarString(WC3_CAMPAIGN_LAUNCH_CVAR, "0")) != 0);
+        (WC3_IsCampaignMap(map) && (atoi(gi.CvarString(WC3_CAMPAIGN_LAUNCH_CVAR, "0")) != 0 ||
+                                    (level.mapinfo && level.mapinfo->lobbyOptions & WC3_MAP_CAMPAIGN_SESSION)));
 }
 
 /* SetCampaignMenuRace is the legacy map-selected destination after a campaign
@@ -2065,7 +2080,7 @@ void G_RequestCampaignSelect(void) {
  * Skipped until the first map has been started; on the very first frame after
  * a map loads, the JASS "main" function is invoked to run map initialization
  * triggers. */
-static void G_RunFrame(void) {
+void G_RunFrame(void) {
     int path_work_budget = WC3_PATH_WORK_BUDGET;
     cstring_t path_work_value;
 
@@ -2798,7 +2813,7 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
     return WC3_MINIMAP_CONTACT_UNIT;
 }
 
-static bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
+bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     entityState_t state;
     if (!ent) return false;
     /* The map's ambience is one entity off screen: it must outrank scenery when a snapshot is full. */
@@ -2844,6 +2859,12 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
      * model visible even when terrain blockers leave its cell shrouded. */
     if (G_FowFaerieFireRevealsUnit(player, ent))
         state->renderfx |= RF_NO_FOGOFWAR;
+    /* Doodads.slk animInFog=0 (429 of 469 stock doodads): 1.29.2 drew LObr braziers on fogged and dark-masked cells
+     * unlit, without their flame, and burning only where the viewer saw (#1400). They burned in every cell. TODO: which
+     * frame retail's still doodad shows is not measured; only its particles and global sequences stop here. */
+    if (G_IsDoodad(ent) && !ent->data.Doodads->animInFog && player < MAX_PLAYERS &&
+        G_FowPointState(player, &ent->s.origin2) != WC3_FOG_STATE_VISIBLE)
+        state->flags |= EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED;
     if (ent->data.UnitUI && ent->data.UnitUI->selectionCircleOnWater) {
         float const ground_z = CM_GetHeightAtPoint(state->origin.x, state->origin.y);
         float const water_z = CM_GetWaterHeightAtPoint(state->origin.x, state->origin.y);

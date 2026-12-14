@@ -437,11 +437,16 @@ static bool R_WrapBefore(cstring_t p, float room, bool word_start, bool cut, tex
     return !R_TextFitsWidth(room - R_RunAdvance(run, codepoint, next));
 }
 
+/* Whether a cut line ends before its first glyph that does not fit whole. Under a clip it keeps the glyph across its
+ * end and the clip draws the part inside, as 1.29.2 cuts a multiboard cell's text pixel by pixel (#1345): "Inactive"
+ * drew as "Inactiv" where retail showed the "v"'s left stroke. */
+static bool R_CutsWholeGlyphs(uint32_t flags) { return (flags & DRAW_CUT_AT_WRAP) && !(flags & DRAW_CLIP); }
+
 /* Whether a line `used` wide breaks before p, or ends there with DRAW_CUT_AT_WRAP. A line keeps its first glyph
  * whatever the room, so plain wrapping always advances; a cut line keeps it only where it fits, as 1.29.2's squeezed
  * leaderboard shows no letter of a label (#521): its first glyph drew whatever the room before. */
 static bool R_LineEndsBefore(drawText_t const *arg, cstring_t p, float used, bool word_start, textRun_t const *run) {
-    bool const cut = arg->flags & DRAW_CUT_AT_WRAP;
+    bool const cut = R_CutsWholeGlyphs(arg->flags);
     if (used <= 0.0f) return cut && R_WrapBefore(p, arg->textWidth, false, true, run);
     return R_WrapBefore(p, arg->textWidth - used, word_start, cut, run);
 }
@@ -612,7 +617,7 @@ static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t lines
         }
         if (word_wrap) {
             bool const sep = isspace((unsigned char)*p) || *p == '|';
-            if (w > 0.0f && R_WrapBefore(p, arg->textWidth - w, sep || word_start, arg->flags & DRAW_CUT_AT_WRAP, &run))
+            if (w > 0.0f && R_WrapBefore(p, arg->textWidth - w, sep || word_start, R_CutsWholeGlyphs(arg->flags), &run))
                 break;
             word_start = sep;
         }

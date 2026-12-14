@@ -10,6 +10,7 @@
  * delay, and a town alert waited for a unit alert's.
  */
 #include "test.h"
+#include "t_utils.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);

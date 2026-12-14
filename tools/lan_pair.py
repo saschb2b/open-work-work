@@ -72,7 +72,9 @@ class Instance:
     # -- process
     def start(self, data_maps: Path | None = None, fresh: bool = True, extra: list[str] | None = None) -> None:
         """fresh=False keeps the user folder (rejoin tokens, downloaded maps) of an earlier start."""
-        engine = ["-tft", *WINDOW, "+set", "name", self.name, *(extra or [])]
+        # --from-campaign plays Reign of Chaos, whose campaign screen's Human campaign opens with Human01
+        roc = getattr(self.args, "from_campaign", False)
+        engine = [*([] if roc else ["-tft"]), *WINDOW, "+set", "name", self.name, *(extra or [])]
         if not fresh and (self.dir / "log.txt").exists():
             os.replace(self.dir / "log.txt", self.dir / f"log-{int(time.time())}.txt")
         if self.name != "Host" and self.args.slow_guest:
@@ -877,15 +879,74 @@ def coop_units(units: dict[int, tuple[str, int, int]], count: int = 2) -> list[i
     return [n for _, n in order[:count]]
 
 
+def coop_rejoin(host: Instance, guest: Instance, player: int, units, run_dir: Path, check) -> None:
+    """With --rejoin (#1321): the guest's game is killed mid-mission. The host plays on without holding anything,
+    the guest restarts with the same user folder, rejoins through the LAN list onto the host's player and orders one of
+    its units again."""
+    gone = host.log().count(f"SV_Rejoin: {guest.name} left player {player} to the host")
+    shared = host.log().count(f"SV_Rejoin: {guest.name} plays player {player} with the host")
+    guest.kill()
+    check(f"the host noticed {guest.name} left and keeps its token",
+          host.wait(rf"SV_Rejoin: {re.escape(guest.name)} left player {player} to the host", 45, count=gone + 1))
+    log = host.log()
+    check("the host neither holds nor gives up the player", "lost connection" not in log and "did not come back" not in log)
+    first = game_status(host, host)
+    guest.start(fresh=False)
+    check(f"{guest.name} restarted at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
+    later = game_status(host, host)
+    check("the game ran while the guest was away", bool(first and later and not later[1] and later[0] > first[0]))
+    guest.click("LocalAreaNetworkButton")
+    time.sleep(4)
+    guest.command("menu_lan_select 0")
+    guest.click("JoinButton")
+    check(f"{guest.name} rejoined from the LAN list", guest.wait(r"CL_Connect: rejoining the game at", 20))
+    check(f"{guest.name} plays the host's player again",
+          host.wait(rf"SV_Rejoin: {re.escape(guest.name)} plays player {player} with the host", 120, count=shared + 1))
+    check(f"{guest.name} entered the game again", guest.wait(r"CL_SendBegin: sending begin", 60))
+    time.sleep(5)
+    before = units()
+    picked = coop_units(before, 1)
+    if check("the player has a unit to order after the rejoin", len(picked) == 1):
+        code, x, y = before[picked[0]]
+        guest.command(f"cmd select {picked[0]}", f"cmd smartpoint {x + 384} {y}")
+        time.sleep(8)
+        after = units()
+        check(f"{guest.name}'s order moved the player's {code} ({picked[0]}) after the rejoin",
+              picked[0] in after and after[picked[0]][1] - x > 128)
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} after the rejoin: {inst.screenshot(run_dir, '-coop-rejoin') or 'none'}")
+
+
+def host_from_campaign(host: Instance, run_dir: Path, check) -> bool:
+    """--from-campaign (#1320), in Reign of Chaos: the host opens Single Player, Campaign, the Human campaign, sets the
+    mission screen's play pop-up to Local Area Network and clicks the first mission, which opens its LAN lobby on
+    Human01 with the campaign session in the lobby's options."""
+    host.command("menu_game")
+    time.sleep(3)
+    host.command("menu_single_player_campaign")
+    time.sleep(2)
+    host.command("menu_single_player_campaign_human", "menu_single_player_play 1")
+    time.sleep(3)
+    print(f"     screenshot host's campaign screen: {host.screenshot(run_dir, '-campaign') or 'none'}")
+    host.command("menu_single_player_mission_select 0")
+    return check("host lobby on Maps\\Campaign\\Human01.w3m from the campaign screen",
+                 host.wait(re.escape('map="Maps\\Campaign\\Human01.w3m"'), 20))
+
+
 def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, check) -> None:
     """Both machines play the one campaign player, map player `player` (docs/games/warcraft-3/coop-campaign.md):
     the host skips the intro
     cinematic, each machine selects one of the player's units and orders it 384 units east, and the host's `units`
     shows both moved. Each machine then pans elsewhere, and `status` from each shows its own camera and selection
-    (#1318), and each says a line, which names the person who typed it (#1322). The host then changes level to Human02: the guest follows onto the same player and orders a unit there
+    (#1318), and each says a line, which names the person who typed it (#1322). With --rejoin the guest's game is then
+    killed and rejoins the mission (#1321). The host then changes level to Human02: the guest follows onto the same player and orders a unit there
     (#1319). Then the guest leaves, and the host's player stays in the game."""
     host.command("cmd cinematic stop")
     time.sleep(6)
+    if host.args.from_campaign:  # the mission plays as the host's campaign (#1320): progress on a win, Difficulty row
+        host.command("cmd status")
+        check("the mission hosted from the campaign screen is a campaign session",
+              host.wait(r"STATUS map=\S*Human01\.w3m .* campaign=1 ", 15))
 
     def units() -> dict[int, tuple[str, int, int]]:
         answers = host.log().count("\nUNITS ")
@@ -929,6 +990,8 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
     time.sleep(2)
     for inst in (host, guest):
         print(f"     screenshot {inst.name} co-op: {inst.screenshot(run_dir, '-coop') or 'none'}")
+    if host.args.rejoin:
+        coop_rejoin(host, guest, player, units, run_dir, check)
     # The next mission (#1319): the host changes level, as a campaign's ChangeLevel does, and the guest follows it onto
     # the one player the next map gives the host.
     spawned, begun = host.log().count("G_ClientBegin: "), guest.log().count("CL_SendBegin: sending begin")
@@ -1026,6 +1089,10 @@ def main() -> int:
     ap.add_argument("--forces", action="store_true",
                     help="a map with custom forces: the first guest picks the other force in its team popup and "
                          "moves to its first open slot, then that force again and moves to its next open slot")
+    ap.add_argument("--from-campaign", action="store_true",
+                    help="with --coop-campaign: the host opens the lobby from the campaign screen (Single Player, "
+                         "Campaign, Human, the play pop-up on Local Area Network, the first mission, #1320) instead "
+                         "of LAN, Create, and the mission must play as the host's campaign; both play Reign of Chaos")
     ap.add_argument("--coop-campaign", action="store_true",
                     help="co-op campaign (issue #558): the host serves Human01 (taken from the data unless --map), "
                          "the first guest joins its Share Units row, both order the one campaign player's units, "
@@ -1043,6 +1110,8 @@ def main() -> int:
     forces_map = maps / "FrozenThrone" / "Scenario" / "(10)ExtremeCandyWar2004.w3x"
     if args.rejoin_pause:
         args.rejoin = True
+    if args.from_campaign:
+        args.coop_campaign = True
     if args.projector:
         args.observer = True
         args.map = args.map or str(maps / "(8)GardenOfWar.w3m")
@@ -1081,7 +1150,11 @@ def main() -> int:
             extra += ["+set", "sv_rejoin_pause", "1"]
         host.start(lan_map, extra=extra)
         check("host at the main menu", host.wait(r"UI_SetScreen: \(null\) -> main", 60))
-        check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
+        if args.from_campaign:
+            if not host_from_campaign(host, run_dir, check):
+                return 1
+        else:
+            check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
         if args.observer:  # the create screen's Advanced Options, Observers popup row 0: Full Observers
             host.command("menu_lan_advanced 1", "menu_advanced_observers 0", "menu_lan_advanced 0")
         if late:  # Full Observers, then Join In Progress under it (a click: the command reads the checkbox it toggled)
@@ -1095,12 +1168,13 @@ def main() -> int:
             host.command("menu_lan_advanced 1", "menu_advanced_observers 1", "menu_lan_advanced 0")
         # Pick the map by path: rows depend on the data folder's own Maps folders, and one sorting ahead of
         # Download (an install's "compat") once made the tool open the wrong folder and wait at a disabled Play.
-        host.command(f'menu_lan_pick "Maps\\Download\\{lan_map.name}"', "menu_lan_refresh")
-        time.sleep(1)
-        host.click("PlayButton")
-        if not check(f"host lobby on Maps\\Download\\{lan_map.name}",
-                     host.wait(re.escape(f'map="Maps\\Download\\{lan_map.name}"'), 20)):
-            return 1
+        if not args.from_campaign:
+            host.command(f'menu_lan_pick "Maps\\Download\\{lan_map.name}"', "menu_lan_refresh")
+            time.sleep(1)
+            host.click("PlayButton")
+            if not check(f"host lobby on Maps\\Download\\{lan_map.name}",
+                         host.wait(re.escape(f'map="Maps\\Download\\{lan_map.name}"'), 20)):
+                return 1
         if args.host_blue:  # the host's colour button steps red to blue, the open slot's colour (issue #635)
             host.command("menu_game_setup_slot_color_next 0")
             check("the host took blue", host.wait(r'client lobby slot 0 local: .* color=1 .*name="Host"', 15))
@@ -1217,7 +1291,7 @@ def main() -> int:
             replay_to_guest(host, guests[0], check)
         if args.chat:
             chat_to_targets(host, guests[0], guests[1], run_dir, check)
-        if args.rejoin or args.rejoin_without_map:
+        if (args.rejoin or args.rejoin_without_map) and not args.coop_campaign:  # coop_campaign rejoins on its own
             rejoin(host, guests[0], run_dir, check, lan_map.name if args.rejoin_without_map else "")
         if args.rejoin_button:
             rejoin_button(host, guests[0], run_dir, check)

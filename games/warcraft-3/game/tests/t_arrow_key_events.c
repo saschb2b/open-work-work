@@ -6,6 +6,7 @@
  * them before, so maps steered by the arrow keys (Troll And Elves' map choice, racing and snake maps) did nothing.
  */
 #include "../g_local.h"
+#include "t_utils.h"
 #include "shared/test.h"
 
 bool run_test_jass(cstring_t src);

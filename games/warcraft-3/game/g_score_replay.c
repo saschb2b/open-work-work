@@ -9,6 +9,7 @@
 #include <ctype.h>
 
 #include "g_local.h"
+#include "hud/hud_local.h"
 #include "common/replay_chooser.h"
 #include "hud/score_screen_table.h"
 

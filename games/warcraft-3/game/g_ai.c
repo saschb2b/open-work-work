@@ -122,8 +122,6 @@ void order_attack(edict_t *self, edict_t *target);
 static edict_t *ai_current_entity = NULL;
 static edict_t *sight_entities[MAX_SIGHT_ENTITIES];
 
-static bool unit_has_attack(edict_t const *self);
-
 static bool filter_sight(edict_t const *ent) {
     if (!(ent->svflags & SVF_MONSTER) || !ai_current_entity ||
         ai_current_entity->s.player >= MAX_PLAYERS || ent->s.player >= MAX_PLAYERS ||
@@ -169,7 +167,7 @@ static bool filter_sight(edict_t const *ent) {
 }
 
 /* Does this unit have an attack to acquire targets with? */
-static bool unit_has_attack(edict_t const *self) {
+bool unit_has_attack(edict_t const *self) {
     return S_CargoAttacksEnabled(self) &&
            ((S_UnitAttackSlotEnabled(self, 0) && self->unit_state->attack1.cooldown > 0.0f && (self->unit_state->attack1.damageBase > 0 || self->unit_state->attack1.numberOfDice > 0)) ||
             (S_UnitAttackSlotEnabled(self, 1) && self->unit_state->attack2.cooldown > 0.0f && (self->unit_state->attack2.damageBase > 0 || self->unit_state->attack2.numberOfDice > 0)));
@@ -518,7 +516,10 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
             M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
             G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
             Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
-            S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE)) continue;
+            S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE) ||
+            S_UnitAbilityEvent(ally, A_NO_SELF_ACQUIRE)) continue;
+        /* Fix (#1378): a unit that picks no target itself (Wind Walk) answers no call either. 1.29.2's wind-walking
+         * Blademaster left his Footmen's fight alone for 8 s (build/retail/windwalk3.j); he used to join it. */
         /* The attacker must be a target this unit's own idle scan would take: filter_sight asks for `ally`. */
         ai_current_entity = ally;
         if (!filter_sight(attacker)) continue;

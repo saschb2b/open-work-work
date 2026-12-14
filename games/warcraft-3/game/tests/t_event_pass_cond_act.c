@@ -4,6 +4,7 @@
  * condition first and ran the actions afterwards, so B's condition and action ran too. A trigger A's action registers
  * (C) hears only later events, in both. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 bool run_test_jass(cstring_t src);

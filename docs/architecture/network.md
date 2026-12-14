@@ -158,6 +158,11 @@ presentation relationships; when neither is set, game-specific renderers may tre
 packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDeltaEntity` round-trip test; WC3 snapshot flag tests live in
 `games/warcraft-3/tests/test_server_net.c`.
 
+Protocol version 69 adds `UILABEL_CLIP` to `uiLabel_t.flags`: the client clips the text at its frame's left and right
+edges, and a cut line (`UILABEL_CUT_AT_WRAP`) keeps the letter across the edge for the clip to cut, as 1.29.2 cuts a
+multiboard cell ([multiboard cells](../games/warcraft-3/multiboard-and-texttag.md#hud)). A v68 client would drop that
+letter whole.
+
 Protocol version 68 adds `EF_FRAME_CLOCK`: the entity's `frame` runs forward and loops within its sequence, so the
 renderer advances it between two snapshots and reads a smaller newer sample in the same sequence as a loop, not a step
 back. The game sets it only while the animation runs ([doodad animation](../games/warcraft-3/doodad-animation.md#render-rate-frames));
@@ -702,6 +707,10 @@ what follows one machine's selection or camera to that machine alone (`game_impo
 A running game's level change (`SV_Map` from `ss_game`) carries the remote connections on the local client's player
 (`SV_SeatGuest`): each is asked to connect again on the player the local client gets in the next map, as a lobby's
 clients are at its start; any other remote connection gets `svc_disconnect`.
+A shared seat's remote connection gets the player's rejoin token when it begins, as a player of its own does (one
+token per player: the first remote machine's). Its drop neither holds nor gives up the player, and the token stays
+until the game ends, so a rejoin carrying it seats it on the player again whenever it comes back; the game is told
+nothing, since its player never left (`SV_RejoinBegin`, `SV_RejoinDrop` in `server/sv_lan.c`).
 The co-op campaign uses it: [co-op campaign](../games/warcraft-3/coop-campaign.md).
 
 ## Observers joining a running game

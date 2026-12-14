@@ -18,6 +18,7 @@
  *   Layer     — the layer writes the messages newest first with their alphas, line advance and shadow
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 

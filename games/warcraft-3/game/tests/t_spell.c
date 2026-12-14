@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../game/skills/s_skills.h"
 
@@ -123,8 +124,6 @@ static void capture_dark_ritual_command_error(pfWriteType_t type, void const *da
 }
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void AbilitySummonMisha_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);
-void AbilityHowlOfTerror_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);
 void reset_entities(void);
 void setup_test_world(void);
 slkTestData_t *parse_slk_string(char const *slk_text);
@@ -366,7 +365,8 @@ TEST(wc3_spell, shared_handler_uses_each_requested_rawcode) {
     free_slk_rows(rows);
 }
 
-TEST(wc3_spell, wind_walk_delays_authored_cooldown_until_end_and_round_trips_origin) {
+/* The authored cooldown runs from the cast and survives a save; the Wind Walk's end does not restart it (#1378). */
+TEST(wc3_spell, wind_walk_starts_authored_cooldown_at_cast_and_round_trips_origin) {
     const char slk[] =
         "ID;PWXL;N;EBB;Y2;X9\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
@@ -396,7 +396,7 @@ TEST(wc3_spell, wind_walk_delays_authored_cooldown_until_end_and_round_trips_ori
     T_EQ(status->duration_ms, 2750);
     T_EQ(status->data, MAKEFOURCC('A','O','w','k'));
     T_ASSERT(S_StatusIsUndispellable(status));
-    T_ASSERT(S_SpellCooldownReady(caster, MAKEFOURCC('A','O','w','k')));
+    T_FEQ(S_SpellCooldownRemaining(caster, MAKEFOURCC('A','O','w','k')), 13.0f, 0.001f);
 
     number = caster->s.number;
     T_ASSERT(WriteGame(save));
@@ -406,12 +406,13 @@ TEST(wc3_spell, wind_walk_delays_authored_cooldown_until_end_and_round_trips_ori
     status = unit_findstatus(caster, MAKEFOURCC('B','O','w','k'));
     T_NOT_NULL(status);
     T_EQ(status->data, MAKEFOURCC('A','O','w','k'));
-    T_ASSERT(S_SpellCooldownReady(caster, MAKEFOURCC('A','O','w','k')));
+    T_FEQ(S_SpellCooldownRemaining(caster, MAKEFOURCC('A','O','w','k')), 13.0f, 0.001f);
 
+    level.time += 1000;
     S_ResolveAttackHit(caster, target, 10);
     T_NULL(unit_findstatus(caster, MAKEFOURCC('B','O','w','k')));
     T_ASSERT(target->health.value < 100.0f);
-    T_ASSERT(!S_SpellCooldownReady(caster, MAKEFOURCC('A','O','w','k')));
+    T_FEQ(S_SpellCooldownRemaining(caster, MAKEFOURCC('A','O','w','k')), 12.0f, 0.001f); /* not restarted */
     T_FEQ(S_SpellCooldownLength(caster, MAKEFOURCC('A','O','w','k')), 13.0f, 0.001f);
 
     remove(save);

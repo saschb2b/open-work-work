@@ -80,7 +80,7 @@ Some spells take effect inside the order call, with no turn and no cast point, w
 
 | Spell | Cast point | Backswing |
 |---|---|---|
-| Divine Shield, Wind Walk, Berserk, Avatar, Metamorphosis, Bladestorm | none | none |
+| Divine Shield, Wind Walk, Berserk, Avatar, Bladestorm | none | none |
 | Fan of Knives | none | the Warden's `castbsw`, 0.83 s |
 | Every item use (potions, scrolls, wands, targeted or not) | none | none |
 | Immolation, Mana Shield, Defend (toggles) | none | none |
@@ -93,6 +93,48 @@ Taunt has one of 0 s from the Mountain Giant's `castpt` and a 3 s backswing.
 
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
 every instant caster measured.
+
+Its order is also over when the order call returns: `GetUnitCurrentOrder` read nothing right after
+`IssueImmediateOrder` for Avatar, Wind Walk and Bladestorm, and nothing 3 s later, though Bladestorm spins on for 5 s
+(hero probes, issue #1378). The engine publishes a targetless cast's order after the cast ran, so
+`unit_immediate_spell_order` (`m_unit.c`) ends it at once unless the cast is still in its cast point, backswing or
+channel. Test: `games/warcraft-3/game/tests/t_instant_order_ends.c`.
+
+### Morphs
+
+Metamorphosis, Robo-Goblin, Chemical Rage and Bear Form take effect at the order, the caster's `castpt` skipped, and
+hold the order to the end of their row's `Dur`, the morph's time (issues #1382, #1383). Measured with
+`build/retail/morph.j` (not committed): a Demon Hunter, a Tinker, an Alchemist and a Druid of the Claw, ordered by script
+from standing, fired `CHANNEL`, `CAST` and `EFFECT` at the order, and `GetUnitCurrentOrder` read the spell's order
+until the end:
+
+| Morph | Ends after | End events |
+|---|---|---|
+| Metamorphosis (`AEme`, `Dur` 1.5) | 1.5 s | `FINISH`, `ENDCAST` |
+| Robo-Goblin (`ANrg`, 1.5) | 1.5 s | `FINISH`, `ENDCAST` |
+| Chemical Rage (`ANcr`, 0.35) | 0.35 s | `ENDCAST` alone |
+| Bear Form (`Abrf`, 1.45) | 1.45 s | `FINISH`, `ENDCAST` |
+
+Then the order was over. A `move` ordered 0.2 s in returned true but was issued only at the end, on the frame of
+`ENDCAST`; the morph was not cut. Destroyer Form could not be cast in the probe and is unmeasured.
+
+The engine: `spell_morph_ms` (`s_spell.c`) gives these classes (`CAbilityMetamorphosis` but Destroyer Form,
+`CAbilityRoboGoblin`) no cast point and a hold of `Dur`. After the effect the cast thinker enters `CAST_HOLD`, which ends
+on time whatever the caster does (its Morph move may run out first), fires the end events and ends the order;
+`unit_stand` keeps a held caster's order (`S_SpellIsHeld`). A new cast during the hold cuts it with `ENDCAST` alone, and
+an order during the hold is carried out at once rather than at the end (#1474). Test:
+`games/warcraft-3/game/tests/t_morph_cast_hold.c`.
+
+### Hex and Polymorph
+
+Hex (`CAbilityHex`: `AOhx`, `ANhx`, `AChx`) and Polymorph (`CAbilityPolymorph`: `Aply`, `ACpy`) have no cast point
+but keep the caster's whole `castbsw`, unlike the instant spells above; neither profile names a cast animation
+(issue #1377). Measured with `build/retail/hexpoly.j`: a level 10 Shadow Hunter (`castpt` 0.3, `castbsw` 1.07) and a
+Sorceress (0.45, 1.08), ordered by script at paused Footmen 250 in front, fired `CHANNEL`, `CAST` and `EFFECT` at the
+order and `FINISH` and `ENDCAST` 1.07 s and 1.09 s later. In the hero probe, a Shadow Hunter that first had to face
+its target still turned (`EFFECT` 0.21 s after the order), so these are not instant spells. Serpent Ward from the same
+hero waited the 0.3 s. The engine: `spell_cast_ms` returns no cast point for the two classes. Test:
+`games/warcraft-3/game/tests/t_hex_cast_point.c`.
 
 ### Blink
 
@@ -224,6 +266,61 @@ point lost the cast (no effect, no mana, no cooldown), and a blow in the backswi
 `S_SpellIsCasting` holds, from the turn to the end of the backswing, as it already took none during a channel. An
 Attack the player or a script orders still cuts the cast. The caster answers the next blow once its cast is over.
 
+### An arrow ordered at a unit
+
+An arrow's target order (`flamingarrowstarg`, `blackarrow`, `coldarrowstarg`, `incineratearrow`) casts through the
+attack that carries the arrow. `tools/parity/probes/arrow-spell-events.j` (#1380) orders each arrow at a Footman
+250 away from an idle hero:
+
+| What | When (Searing Arrows: Priestess of the Moon, dmgpt 0.3, cool 2.33, attack speed +38 %) |
+|---|---|
+| CHANNEL and CAST, target the Footman | the swing start: inside the order when idle, in range and facing (0.00 s); after the turn otherwise (Naga 0.06 s) |
+| EFFECT, target the Footman | the swing's damage point as the arrow leaves (0.22 s); the mana is still unspent |
+| FINISH and ENDCAST, target none | the swing's cooldown run out (1.69 s); the mana is spent by then |
+| after | the order is done (0); the idle hero attacks on only through acquisition, with no events and no arrow |
+
+Black, Cold and Incinerate also deal a 0-damage hit before the arrow's own.
+
+An arrow ordered at a unit its player cannot see is refused (`IssueTargetOrder` false, the order kept), though a
+plain Attack at the same unit is taken. `tools/parity/probes/arrow-out-of-range.j` (#1436) showed each Footman 1 s
+before the order to a paused hero. Every arrow at an unseen Footman 650 to 948 away was refused, and the Attack at
+900 was taken. Searing Arrows at level 2 (`Rng2` 700) at a seen Footman 715 away was cast from where the hero
+stood (the engine walks into weapon range first, #1445). `S_AttackArmOneShot` refuses the order when
+`S_UnitIsHiddenFromPlayer` or `!G_FowPlayerCanHoverEntity`, the test `IsUnitVisible` makes; test:
+`games/warcraft-3/game/tests/t_arrow_fogged_target.c`. Ordinary unit-target spells at a unit in fog are not
+measured (#1446).
+
+The engine (`skills/s_arrow_cast.c`) begins the cast in `attack_melee` and `attack_ranged` when the swing carries
+an armed arrow (`S_AttackArmOneShot`'s one-shot status). It keeps the cast in `unitState_t.arrow_cast` (save 221).
+EFFECT fires at the damage point in `damage_target` and `throw_missile`, with its triggers run at once through
+`G_RunEventsNow`. Black Arrow pays right after that; Searing and Cold pay when the arrow hits. FINISH and ENDCAST
+fire from `G_RunEntity` once `attack_cooldown_end_time` has passed. Our swing starts a frame after the order
+(#1437). A swing cut before its damage point ends with ENDCAST alone; retail's behaviour there is not measured.
+Test: `games/warcraft-3/game/tests/t_arrow_spell_events.c`.
+
+The arrow is shot from its ability's `Rng`, not the weapon's range. `tools/parity/probes/arrow-cast-range.j` (#1445)
+ran with the fog off, center-to-center distances:
+
+| Hero, arrow | Rng, weapon | Footman | Shot from |
+|---|---|---|---|
+| Priestess of the Moon, Searing level 2 | 700, 600 | 715 | 715, without a step (CHANNEL 0.01 s) |
+| Priestess of the Moon, Searing level 1 | 600, 600 | 715 | 659 after walking (0.42 s) |
+| Dark Ranger, Black Arrow level 2 | 700, 600 | 779 | 761 after walking (0.65 s) |
+
+The hero stands where it shot from all through the cooldown. At FINISH the order is still the arrow's; 0.4 s later
+it is 0 and the hero idles where it stood (#1457). One 250 away hit on, picked up again by acquisition inside its
+650 acquisition range. While an arrow is armed, and after it left until its cast ends at FINISH,
+`attack_target_out_of_range_for_mode` uses the larger of the weapon's range and `S_ArrowCastRange` (the arrow's
+`Rng` at its rank), edge to edge like every attack range. At FINISH `S_ArrowCastFrame` ends the order the swing
+was taken under (`unitState_t.arrow_order`, save 223) while the hero still holds it. Its FINISH and ENDCAST triggers
+run first, through `G_RunEventsNow`, and still read the arrow's order, as retail's read 852173 there. Unless one of
+them gave another order, the hero then stands and takes its acquisition turn at once, as a cast's end does
+(`spell_cast_end`). Test:
+`games/warcraft-3/game/tests/t_arrow_order_ends.c`. Every stock
+arrow's `Rng` is at least its hero's weapon range (ANba and AHfa 600/700/700 against 600, ANfa 600 against 600, ANia
+550 against 550), and 1.29.2 has no native that changes either. So whether a smaller `Rng` would shorten the
+weapon's reach is untested; the larger-of rule is a guess there. Test: `games/warcraft-3/game/tests/t_arrow_cast_range.c`.
+
 ### Not yet modelled
 
 - During the turn the caster plays its stand animation, and its cast pose is always `spell`, not the ability's
@@ -246,10 +343,12 @@ cast point and no backswing) takes effect at once in `spell_cast_now`. Any other
 3. `CAST_POINT`: the caster is in `spell_cast_move` until `phase_end`. Then `spell_cast_resolve` validates the
    target, mana and cooldown again and runs the effect.
 4. `CAST_BACKSWING`: the caster holds `spell_cast_move` until `phase_end`, then stands.
+5. `CAST_HOLD`, a morph's instead of the backswing ([Morphs](#morphs)): the order is held until `phase_end`, whatever
+   move the caster is in.
 
 Any order that replaces the caster's move or goal ends the cast at the next frame, with nothing spent before the
-effect. An ability whose effect takes the caster over (a channel, a morph, Devour's walk) owns it after the effect,
-and no backswing follows.
+effect. An ability whose effect takes the caster over (a channel, Devour's walk) owns it after the effect, and no
+backswing follows; a morph holds its order instead.
 
 The events come from the same places: `spell_publish_begin` when `spell_cast_think` moves from `CAST_TURN` to
 `CAST_POINT` (or in `spell_cast_now`), `spell_publish_effect` with the effect, and `spell_publish_end` in
@@ -258,8 +357,8 @@ from `spell_channel_close`: `S_SpellEndChannel`, which the channel's ability cal
 duration, or its target gone), fires `FINISH` and `ENDCAST`; `S_SpellCancelChannel`, which every order, a stun, a move
 and a new cast call, fires `ENDCAST` alone with the target `spell_begin_channel` kept on the caster's `channel_t`
 (`target`, `point`, `has_point`). Only the run-out Blizzard and the stopped one are measured; an ability that ends its
-channel because its target died reports `FINISH` too. An effect that took the caster over (a morph, a caster killed
-by its own spell) counts as run out, unmeasured.
+channel because its target died reports `FINISH` too. An effect that took the caster over (a caster killed by its
+own spell) counts as run out, unmeasured.
 
 A channelling caster's current order is its channel's to the end (issue #1361; the hero probe read
 `GetUnitCurrentOrder` "blizzard" 3 s into the channel, the same for Earthquake, Voodoo and Death and Decay).

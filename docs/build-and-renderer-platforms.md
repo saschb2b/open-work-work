@@ -48,6 +48,48 @@ make clean
 make BUILD=release MSAA=4 openwarcraft3
 ```
 
+## Parallel unity shards
+
+The game, its test library, the JASS VM, the renderer, the menu and the two executables are unity builds: their
+sources are `#include`d into few translation units, so headers are parsed once per unit instead of once per file.
+They used to be one unit each, piped to one compiler, so a one-line edit to the game recompiled all of
+`libgame-wc3-test` (about 30 s) and then the whole test executable. Now `tools/unity_shards.awk` splits each module
+into `UNITY_SHARDS` units (16 by default) under `build/obj/<module>/NN.c`, `make -j` compiles them side by side, and
+the module links their objects. The editor and `libsheet`, whose sources are separate units already, compile one
+object per source.
+
+- **An edit recompiles one shard.** A source goes to the shard its path hashes to, so adding or removing a file
+  rewrites one shard file and leaves the others' time stamps alone; gcc's dependency files (`-MMD`) add the headers
+  each unit includes. A module's compiler flags are stamped in `build/obj/<module>/flags`, so changing them
+  (`WC3_DEBUG_AI=1`, `SC2API=1`) rebuilds that module's objects. An executable now only relinks when a library it
+  links changes.
+- **Every source compiles on its own.** A shard holds an arbitrary subset of its module, so no file may lean on a
+  prototype, type, macro or `static` that an earlier file of the unity build declared. What two files share goes into
+  the owning header (`g_local.h`, `s_skills.h`, `hud_local.h`, `g_save.h`; the in-engine tests' fixtures into
+  `game/tests/t_utils.h`). `make -j check-standalone` compiles each source alone with its module's flags and
+  `-Werror` (about 40 s); CI runs it. It compiles rather than stopping at `-fsyntax-only` because "defined but not
+  used", which a header's non-inline `static` function raises in a shard whose files do not call it, is only reported
+  with code generation. Helpers in a header shared by several files are `static inline`.
+- **Tests run in link order.** `TEST()` registers from each unit's constructors, so the suites' default order follows
+  the shards, and `TEST_SHARD=i/n` picks different tests than it did with one unit. A test that only passed after
+  another one had left state behind fails in the new order: fix the test
+  ([order-independent tests](unit-testing-cookbook.md#order-independent-tests)).
+- **Static names stay unique per module.** `check-<module>` still reads the whole module as one unit, so two files
+  that define the same `static` name fail it even when the shards happen to separate them.
+- **A header library's implementation is compiled once.** `stb_fdf.h` is a header library whose implementation each
+  module compiles exactly once (`STB_FDF_IMPLEMENTATION`, `STB_FDF_GLOBALS`). With shards, game.mk's
+  `UNITY_ONCE_DEFINES` and `UNITY_ONCE_HEADER` give those defines only to `once.c`, a unit that includes the header
+  alone; the other shards see its extern declarations, so whatever they call must be extern (hidden), not
+  `static inline`.
+- **`common/world.c` and the world code continuing it share a unit.** `games/warcraft-3/common/world_w3.c` uses
+  `world.c`'s statics, so the executables compile both in `group.c`; the game reaches them through `g_world.c`.
+- **`UNITY_SHARDS=1` builds each module as one unit** with all its flags, as before. The release keeps the shards:
+  measured on 2026-12-14 (`BUILD=release`, ten alternating runs, minimum user CPU), the movement, zero-collision and
+  pathfinding suites took 2.13, 1.43 and 0.35 s with 16 shards against 2.07, 1.41 and 0.38 s with one unit, inside
+  the run-to-run noise, so losing inlining across shards costs the simulation nothing measurable.
+
+The browser build (`port/web/build-engine.py`) generates its own unity units and does not use the shards.
+
 ## Compiler Cache
 
 Every compile that goes through `tools/oww.py` (`build`, `check`, `test`, `release`, the baseline build of

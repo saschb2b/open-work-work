@@ -17,9 +17,11 @@
  */
 
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 #include "common/ui_constants.h"
+#include "games/warcraft-3/common/w3_regions.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "common/campaign_progress.h"
 
@@ -3049,8 +3051,9 @@ TEST(wc3_time, jass_state_uses_misc_clock_and_suspend) {
         "function main takes nothing returns nothing\n"
         "  call SetFloatGameState(GAME_STATE_TIME_OF_DAY, 12.0)\n"
         "endfunction\n"));
-    /* Warsmash defers SetFloatGameState until the simulation clock update. */
-    T_FEQ(G_GetTimeOfDay(), 0.0f, 0.001f);
+    /* 1.29.2's GetFloatGameState reads the value back at once (8 right after the melee setup set it,
+     * creep-sleep-init.j, #1406); the clock and its published phase move at the simulation clock update. */
+    T_FEQ(G_GetTimeOfDay(), 12.0f, 0.001f);
     G_UpdateTimeOfDay();
     T_FEQ(G_GetTimeOfDay(), 12.0f, 0.001f);
     T_EQ(game.clients[0].ps.stats[UI_PLAYERSTAT_ENV_PHASE],

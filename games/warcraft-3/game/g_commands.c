@@ -6,6 +6,7 @@
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
 #include "skills/s_skills.h"
+#include "jass/jass.h"
 
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
 /* Server authority and HUD share the same WC3-only selection policy. Only the
@@ -544,12 +545,6 @@ void G_UpdateClientSelections(void) {
     }
 }
 
-typedef struct {
-    int32_t entity;
-    uint32_t spawn_time, selected_sound_count, generation;
-    bool valid;
-} selectionSoundState_t;
-
 typedef struct unitResponse_s {
     struct unitResponse_s *next;
     uint32_t request, entity, spawn_time, owner, generation;
@@ -558,7 +553,7 @@ typedef struct unitResponse_s {
     bool accepted, started;
 } unitResponse_t;
 
-static selectionSoundState_t selection_sound_state[MAX_PLAYERS];
+selectionSoundState_t selection_sound_state[MAX_PLAYERS];
 static unitResponse_t *unit_responses;
 static uint32_t response_serial, selection_serial;
 

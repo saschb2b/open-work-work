@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 
 /* A map optimized into its own Units\UnitBalance.slk writes the editor's Hit Points, Mana Maximum and Armor into HP,
  * manaN and def (UnitMetaData.slk names them for uhpm, umpm and udef) and leaves realHP, realM and realdef, World

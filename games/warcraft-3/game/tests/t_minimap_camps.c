@@ -5,6 +5,7 @@
  * total creep level (UI\MiscData.txt [Minimap]); it goes away when the camp is cleared.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../g_minimap_markers.h"
 #include "games/warcraft-3/common/minimap.h"

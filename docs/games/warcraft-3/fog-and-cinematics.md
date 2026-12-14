@@ -87,8 +87,16 @@ the log `CustomMapData/doodad-fog.txt` gives each column's state at y = 0 (V vis
 Open Work Work: `G_FowDoodadHidesInFog()` (`g_fow.c`) keeps such a doodad out of `G_FowPlayerCanSeeEntity`'s explored
 pass and out of `G_FowPlayerSeesMasked`, so the snapshot sends it only while its cell is visible
 (`wc3_doodad_show_in_fog.*`). Not measured: whether `visRadius` (50 for nearly every doodad) widens the cell test.
-The same probe showed two more differences: retail's braziers (`animInFog=0`) stand unlit in fog while ours burn, and
-retail's radius modifiers lit other cells than ours, now matched ([radius modifiers](#radius-modifiers)).
+The same probe showed that retail's radius modifiers lit other cells than ours, now matched
+([radius modifiers](#radius-modifiers); #1401).
+
+**Doodads still in fog.** `animInFog` (World Editor "Art - Animate in Fog") is 0 for 429 of the 469 stock doodads. In
+the same probe 1.29.2's `LObr` braziers burned only on cells the player saw; on fogged and dark-masked cells they stood
+drawn but unlit, without their flame (#1400). Fog is per player and the doodad's frame is shared, so
+`G_CustomizeEntity` (`g_main.c`) sets `EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED` in the snapshot of each player
+for whom `G_FowPointState` of the doodad's cell is not visible: no new particles, global sequences held
+(`wc3_doodad_anim_in_fog.*`). Not measured: which frame retail's still doodad shows, and whether it resumes where it
+stopped; ours keeps its sequence frame.
 
 ## Open ground
 

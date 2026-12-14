@@ -1,4 +1,6 @@
-#include "g_local.h"
+#include "g_save.h"
+#include "skills/s_skills.h"
+#include "jass/jass.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
 #include <stdint.h>
@@ -25,42 +27,6 @@ slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
 static char save_test_model_paths[4][MAX_PATHLEN];
 #endif
-
-typedef enum {
-    F_INT,
-    F_FLOAT,
-    F_LSTRING,            // string on disk, pointer in memory, TAG_LEVEL
-    F_GSTRING,            // string on disk, pointer in memory, TAG_GAME
-    F_ANIMSTRING,        // shared animation string; text on disk, interned pointer in memory
-    F_VECTOR,
-    F_REGION,
-    F_REGION_REGISTRY,
-    F_LEADERBOARD_REGISTRY, // count, then each heap board's fields; the registry is rebuilt on load
-    F_MULTIBOARD_CELLS, // count (rows*cols), then each cell of the board's heap block; resized on load
-    F_ANGLEHACK,
-    F_EDICT,            // index on disk, pointer in memory
-    F_ITEM,                // index on disk, pointer in memory
-    F_TRIGGER,          // index on disk, pointer in memory
-    F_TIMER,            // index on disk, pointer in memory
-    F_EVENT,            // index on disk, pointer in memory
-    F_FUNCTION,            // JASS function name; timers/triggers
-    F_FUNCTION_LIST,
-    F_CFUNCTION,           // C callback roster index; edict think/stand/die
-    F_MMOVE,
-    F_STRUCT,
-    F_STRUCT_RING,
-    F_IGNORE
-} fieldtype_t;
-
-typedef struct {
-    cstring_t name;
-    uint32_t ofs;
-    fieldtype_t type;
-    size_t size;
-    uint32_t array_size;
-    uintptr_t flags; /* field flags, or child schema pointer for F_STRUCT */
-    uint32_t count_ofs;
-} field_t;
 
 /* A growing ring saved as its pending count and entries: `slot` maps an ordinal to its entry, `reserve` makes room
  * for a loaded count. array_size on the FR field bounds the count read back. */
@@ -99,11 +65,6 @@ typedef struct {
 #define FC(TYPE, x, kind, count, schema, count_field) { #x, offsetof(struct TYPE, x), kind, sizeof(((struct TYPE *)NULL)->x), count, (uintptr_t)(schema), offsetof(struct TYPE, count_field) }
 #define FR(TYPE, x, count, ring) { #x, offsetof(struct TYPE, x), F_STRUCT_RING, sizeof(((struct TYPE *)NULL)->x), count, (uintptr_t)(ring), UINT32_MAX }
 #define TFC(TYPE, x, kind, count, count_field) { #x, offsetof(TYPE, x), kind, sizeof(((TYPE *)NULL)->x), count, 0, offsetof(TYPE, count_field) }
-
-enum {
-    FIELD_NONE,
-    FIELD_RUNTIME = 1 << 0,
-};
 
 /* Browser saves deliberately have their own format: raw edict layouts are
  * pointer-width dependent and are not portable between native and wasm32. */
@@ -251,7 +212,10 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 78: edict_t.camp_tier, the creep camp rank a creep kept from map start (native 218). */
 /* Browser version 79: movement_t.path_request, a walker's unserved path request, cleared on load (native 219). */
 /* Browser version 80: a running doodad's entityState_t.flags carry EF_FRAME_CLOCK (native 220). */
-static uint32_t const save_version = 80;
+/* Browser version 81: unitState_t.arrow_cast and arrow_launched, an arrow cast its attack carries (native 221). */
+/* Browser version 82: gmultiboard_s.title_color, MultiboardSetTitleTextColor's colour (native 222). */
+/* Browser version 83: unitState_t.arrow_order, the order an arrow's FINISH ends (native 223). */
+static uint32_t const save_version = 83;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -370,7 +334,12 @@ static uint32_t const save_version = 80;
 /* Version 219 adds movement_t.path_request, a walker's unserved path request; it is cleared on load, so a request
  * pending at the save is served at once (#1228). */
 /* Version 220: a running doodad's s.flags carry EF_FRAME_CLOCK in the raw edict record (#1317). */
-static uint32_t const save_version = 220;
+/* Version 221 adds unitState_t.arrow_cast and arrow_launched: the arrow cast an attack carries until its cooldown
+ * ends, so a save between the swing and the cooldown still fires the arrow's SPELL_FINISH (#1380). */
+/* Version 222 adds gmultiboard_s.title_color, the colour MultiboardSetTitleTextColor gave the board's title (#1408). */
+/* Version 223 adds unitState_t.arrow_order: the order an arrow's swing was taken under, which its FINISH ends
+ * while it still holds (#1457). */
+static uint32_t const save_version = 223;
 
 #endif
 
@@ -741,6 +710,7 @@ static field_t const multiboard_fields[] = {
     F(gmultiboard_s, rows, F_INT),
     F(gmultiboard_s, cols, F_INT),
     F(gmultiboard_s, title, F_INT),
+    F(gmultiboard_s, title_color, F_INT),
     FC(gmultiboard_s, cells, F_MULTIBOARD_CELLS, MAX_MULTIBOARD_CELLS, multiboard_cell_fields, cells_count),
     { NULL, 0, 0, 0, 0, 0 }
 };
@@ -1393,6 +1363,9 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, war_club_attacks_remaining, F_INT),
     TF(unitState_t, war_club_previous_image, F_INT),
     TF(unitState_t, weaps_on, F_INT),
+    TF(unitState_t, arrow_cast, F_INT),
+    TF(unitState_t, arrow_launched, F_INT),
+    TF(unitState_t, arrow_order, F_INT),
 
     TF(unitState_t, score_level_xp, F_INT),
     TF(unitState_t, shortcut_alert_until, F_IGNORE, 0, FIELD_RUNTIME),
@@ -2850,16 +2823,6 @@ static bool ReadEdict(FILE *f, edict_t *ent) {
 }
 
 
-/* Pool records use the same raw-record and pointer-fixup contract as edicts. */
-typedef struct {
-    char const *name;
-    size_t offset, size;
-    field_t const *fields;
-    void *(*alloc)(void);
-    uint32_t capacity;
-    componentId_t component; /* zero for direct attachments; otherwise exact saved component type, allocated through the registry */
-} savePool_t;
-
 static field_t const scalar_pool_fields[] = { { NULL, 0, 0, 0, 0, 0 } };
 #define POOL_ALLOC(Name) static void *SaveAlloc##Name(void) { return G_Alloc##Name(); }
 POOL_ALLOC(UnitState)
@@ -2874,7 +2837,7 @@ POOL_ALLOC(Route)
 POOL_ALLOC(Wander)
 
 /* Direct pools keep their historical order; component pools follow in ID order, one per table row. */
-static savePool_t const save_pools[] = {
+savePool_t const save_pools[] = {
     { "orders", offsetof(edict_t, orders), sizeof(unitOrders_t), order_fields, SaveAllocOrders, MAX_ENTITIES },
     { "movement", offsetof(edict_t, movement), sizeof(movement_t), movement_fields, SaveAllocMovement, MAX_ENTITIES },
     { "route", offsetof(edict_t, route), sizeof(routeCache_t), route_fields, SaveAllocRoute, MAX_ENTITIES },
@@ -2890,13 +2853,14 @@ static savePool_t const save_pools[] = {
     G_COMPONENTS(SAVE_COMPONENT_POOL)
 #undef SAVE_COMPONENT_POOL
 };
+uint32_t const save_pool_count = sizeof(save_pools) / sizeof(save_pools[0]);
 
 /* Component rows allocate detached storage through the registry; direct rows use their typed pool. */
-static void *SavePoolAlloc(savePool_t const *pool) {
+void *SavePoolAlloc(savePool_t const *pool) {
     return pool->component ? G_AllocDetachedComponent(pool->component) : pool->alloc();
 }
 
-static void *SavePoolSlot(edict_t const *ent, savePool_t const *pool) {
+void *SavePoolSlot(edict_t const *ent, savePool_t const *pool) {
     if (pool->component) return G_GetComponent(ent, pool->component);
     void *slot;
     memcpy(&slot, (uint8_t const *)ent + pool->offset, sizeof(slot));
@@ -2904,12 +2868,12 @@ static void *SavePoolSlot(edict_t const *ent, savePool_t const *pool) {
 }
 
 /* Both restore and fixtures attach through the same owner contract. */
-static void AttachPoolSlot(edict_t *ent, savePool_t const *pool, void *slot) {
+void AttachPoolSlot(edict_t *ent, savePool_t const *pool, void *slot) {
     if (pool->component) G_AttachComponent(ent, slot, pool->component);
     else memcpy((uint8_t *)ent + pool->offset, &slot, sizeof(slot));
 }
 
-static bool WritePool(FILE *f, savePool_t const *pool) {
+bool WritePool(FILE *f, savePool_t const *pool) {
     uint32_t count = 0;
     void *temp = malloc(pool->size);
     if (!temp) return false;
@@ -2935,7 +2899,7 @@ static bool WritePool(FILE *f, savePool_t const *pool) {
     return ok;
 }
 
-static bool ReadPool(FILE *f, savePool_t const *pool) {
+bool ReadPool(FILE *f, savePool_t const *pool) {
     uint32_t count;
     if (!LoadBytes(f, &count, sizeof(count)) || count >= pool->capacity || count > globals.num_edicts) return false;
     FOR_LOOP(n, count) {

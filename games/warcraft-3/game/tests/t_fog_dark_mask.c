@@ -160,12 +160,12 @@ TEST(wc3_fog_dark_mask, map_markers_need_the_dark_mask) {
     fdm_end(&f);
 }
 
-/* In the probe 1.29.2 drew a creep camp's disc under the mine or neutral building beside it; drawn over them, a camp
- * hid both Goblin Laboratories on our BootyBay minimap. */
-TEST(wc3_fog_dark_mask, camps_draw_under_mines_and_neutral_buildings) {
-    T_ASSERT(wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_CREEP_CAMP) < wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_GOLD_MINE));
-    T_ASSERT(wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_CREEP_CAMP) < wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING));
-    T_ASSERT(wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_CREEP_CAMP) < wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_UNIT));
+/* 1.29.2 draws a creep camp's pulsing disc over the mine or neutral building beside it: on (2)BootyBay those icons
+ * dimmed and turned orange with the pulse, the mines without a camp stayed yellow (#1353). We drew the camps under. */
+TEST(wc3_fog_dark_mask, camps_draw_over_mines_and_neutral_buildings) {
+    T_ASSERT(wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_CREEP_CAMP) > wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_GOLD_MINE));
+    T_ASSERT(wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_CREEP_CAMP) > wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING));
+    T_ASSERT(wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_CREEP_CAMP) > wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_UNIT));
     T_EQ(wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_GOLD_MINE), wc3_minimap_contact_layer(WC3_MINIMAP_CONTACT_HERO));
 }
 

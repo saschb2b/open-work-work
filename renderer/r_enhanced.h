@@ -8,9 +8,11 @@
 /* An omni light's share at squared distance dist2 from it, in Classic's vertex light and Enhanced alike: 1.29.2's
  * gain * intensity * (AttenuationStart / d)^2, held at 1 near the light, with no cutoff at AttenuationEnd. Measured on
  * Sheep Tag's ground lit by one YOlb bolt at midnight (#1351, docs/architecture/environment-lighting.md#omni-lights). */
-#define BZ_OMNI_GAIN "0.39" // ratio; fitted: retail's ground took 75000 / d^2 from intensity 30 and start 80
+#define BZ_OMNI_GAIN 0.39 // ratio; fitted: retail's ground took 75000 / d^2 from intensity 30 and start 80
+#define BZ_OMNI_STR_(x) #x
+#define BZ_OMNI_STR(x) BZ_OMNI_STR_(x)
 #define BZ_OMNI_ATTEN_GLSL(dist2) \
-    "min(1.0, " BZ_OMNI_GAIN " * light[2].a * light[1].w * light[1].w / max(" dist2 ", 1.0))"
+    "min(1.0, " BZ_OMNI_STR(BZ_OMNI_GAIN) " * light[2].a * light[1].w * light[1].w / max(" dist2 ", 1.0))"
 
 /* Enhanced fog (docs/video-and-graphics-options.md#enhanced-lighting). Visibility is 1 to fog start, 0 from fog end,
  * (1 - t^2)^2 between: haze thickening from the start, flat at both ends where the linear ramp has corners. The haze

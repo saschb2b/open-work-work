@@ -9,6 +9,7 @@
  * Barracks had no Rally: a right-click on the ground with it selected did nothing and the footmen stood still. */
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "shared/test.h"
 
 bool run_test_jass(cstring_t src);

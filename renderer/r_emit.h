@@ -15,7 +15,7 @@ static inline void R_EncodeParticleSize(cparticle_t *particle, float const value
     particle->size_time_scale = 1.0f / MAX(particle->lifespan, 0.001f);
 }
 
-static vec3_t FX_GenerateRandomDirection(float latitude) {
+static inline vec3_t FX_GenerateRandomDirection(float latitude) {
 	float theta = (float)(((double)rand() / (double)RAND_MAX) * 2.0 * M_PI);
 	float phi = (float)(((double)rand() / (double)RAND_MAX) * latitude);
 	return (vec3_t){ sinf(phi) * cosf(theta), sinf(phi) * sinf(theta), cosf(phi) };

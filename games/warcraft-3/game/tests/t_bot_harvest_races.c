@@ -7,6 +7,7 @@
  * starting gold. The fixtures give one Acolyte and one Wisp a custom ability on the stock class, as a custom map does.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

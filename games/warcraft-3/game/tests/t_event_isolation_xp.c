@@ -7,6 +7,7 @@
  * 3. Trained units entering the world fire EVENT_GAME_ENTER_REGION as created/sold units do.
  * 4. Kill XP looks up the hero's owning client by player number instead of raw client slot index. */
 #include <string.h>
+#include "t_utils.h"
 #include "test.h"
 #include "../g_local.h"
 
