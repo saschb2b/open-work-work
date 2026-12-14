@@ -1429,6 +1429,7 @@ static void damage_target(edict_t *ent) {
     edict_t *target = ent->goalentity;
     attack_set_backswing_deadline(ent);
     uint32_t arrow_code = 0, arrow_level = 0;
+    S_ArrowCastLaunch(ent);
     S_BlackArrowPrepareAttack(ent, target, &arrow_code, &arrow_level);
     S_ResolveAttackHitWithArrow(ent, target,
         G_AttackDamage(ent, target, ai_rolldamage1(ent, 1)), arrow_code, arrow_level);
@@ -1466,6 +1467,7 @@ static void throw_missile(edict_t *ent) {
     uint32_t arrow_code = 0, arrow_level = 0;
     cstring_t missile_art;
     float missile_speed = atk->projectile.speed;
+    S_ArrowCastLaunch(ent);
     S_BlackArrowPrepareAttack(ent, other, &arrow_code, &arrow_level);
     missile_art = arrow_code ? G_AbilityEffectArt(arrow_code, WC3_EFFECT_MISSILE, 0) :
                                S_SearingArrowsMissileArt(ent);
@@ -2019,6 +2021,7 @@ void attack_melee(edict_t *self) {
     S_PermanentInvisibilityReveal(self);
     attack_set_cooldown(self, ACTIVE_ATTACK(self)->cooldown / divisor);
     attack_publish_attacked(self);
+    S_ArrowCastSwing(self);
     unit_setmove(self, &attack_move_melee);
     /* unit_setmove selects the new animation but M_MoveFrame would otherwise
      * spend its first simulation tick snapping a stale frame from the prior
@@ -2045,6 +2048,7 @@ void attack_ranged(edict_t *self) {
     S_PermanentInvisibilityReveal(self);
     attack_set_cooldown(self, ACTIVE_ATTACK(self)->cooldown / divisor);
     attack_publish_attacked(self);
+    S_ArrowCastSwing(self);
     unit_setmove(self, &attack_move_ranged);
     self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
 }

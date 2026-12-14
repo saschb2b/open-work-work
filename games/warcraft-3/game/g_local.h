@@ -2595,6 +2595,8 @@ typedef struct {
     uint32_t war_club_attacks_remaining; /* committed Attack 2 swings left */
     uint16_t war_club_previous_image; /* entity texture override to restore on unequip */
     uint32_t weaps_on; /* renw research: WC3_WEAPS_ON_SET | weapsOn mask replacing UnitWeapons'; 0 = the type's own */
+    uint32_t arrow_cast; /* the arrow ability a target order's swing casts (s_arrow_cast.c), 0 when none is begun */
+    uint32_t arrow_launched; /* nonzero once that swing reached its damage point and fired SPELL_EFFECT */
     unitAttack_t attack1;
     unitAttack_t attack2;
     uint32_t defense_type;   /* WC3 defType index: small/medium/large/fort/normal/hero/divine/none */
