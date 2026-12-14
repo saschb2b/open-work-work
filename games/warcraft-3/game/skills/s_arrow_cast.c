@@ -12,15 +12,21 @@
 
 #include "s_skills.h"
 
-/* The ability of the one shot `self` has armed (WC3_STATUS_BUFF_ONE_SHOT_ATTACK), 0 when none is. */
-static uint32_t arrow_cast_armed(edict_t const *self) {
+/* The one-shot status `self` has armed (WC3_STATUS_BUFF_ONE_SHOT_ATTACK), NULL when none is. */
+static heroabilitystatus_t const *arrow_cast_status(edict_t const *self) {
     FOR_LOOP(i, MAX_UNIT_STATUSES) {
         heroabilitystatus_t const *status = self->unit_state->statuses + i;
         if (status->level && (status->buff_flags & WC3_STATUS_BUFF_ONE_SHOT_ATTACK) &&
             (!status->timestamp || status->timestamp > G_Time()))
-            return status->source_ability ? status->source_ability : status->code;
+            return status;
     }
-    return 0;
+    return NULL;
+}
+
+/* The ability of the one shot `self` has armed, 0 when none is. */
+static uint32_t arrow_cast_armed(edict_t const *self) {
+    heroabilitystatus_t const *status = arrow_cast_status(self);
+    return !status ? 0 : status->source_ability ? status->source_ability : status->code;
 }
 
 /* One spell event of the arrow, its player form then its unit form, as every spell event (s_spell.c). */
@@ -62,4 +68,14 @@ void S_ArrowCastFrame(edict_t *ent) {
     if (st->arrow_launched) arrow_cast_publish(ent, EVENT_PLAYER_UNIT_SPELL_FINISH, NULL);
     arrow_cast_publish(ent, EVENT_PLAYER_UNIT_SPELL_ENDCAST, NULL);
     st->arrow_cast = st->arrow_launched = 0;
+}
+
+/* The range an armed arrow is shot from: its ability's Rng at the armed rank, 0 with none armed. 1.29.2 casts it from
+ * there, not from the weapon's range (tools/parity/probes/arrow-cast-range.j, #1445): a Priestess of the Moon with
+ * Searing Arrows level 2 (Rng2 700, weapon range 600) shot a Footman 715 away without a step, and a Dark Ranger with
+ * Black Arrow level 2 stopped 761 away. Every stock arrow's Rng is at least its hero's weapon range; whether a smaller
+ * Rng would shorten the weapon's reach is not measured, so the caller takes the larger of the two. */
+float S_ArrowCastRange(edict_t const *self) {
+    heroabilitystatus_t const *status = self->unit_state ? arrow_cast_status(self) : NULL;
+    return !status ? 0.0f : S_SpellRange(arrow_cast_armed(self), status->rank ? status->rank : status->level);
 }
