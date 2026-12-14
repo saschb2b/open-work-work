@@ -2066,4 +2066,5 @@ TEST(renderer_rings, colours_come_from_selection_circle_data) {
 }
 
 #include "test_renderer_minimap_misc_colors.inc"
+#include "test_renderer_minimap_border.inc"
 #include "test_renderer_minimap_ping.inc" /* needs cursor_drawn above */

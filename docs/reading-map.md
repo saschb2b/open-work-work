@@ -125,6 +125,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 camera viewport/bounds, cinematic camera state, world-overlay clipping | [docs/games/warcraft-3/cinematics.md](games/warcraft-3/cinematics.md) |
 | WC3 cine filter and fades: game, client and renderer roles, the rectangle 1.29.2 fits it in | [docs/games/warcraft-3/cine-filter.md](games/warcraft-3/cine-filter.md) |
 | WC3 Reforged player camera zoom, W3I force min/default/max policy, F5/reset controls | [docs/games/warcraft-3/camera-zoom.md](games/warcraft-3/camera-zoom.md) |
+| WC3 camera target height: 1.29.2's smoothed ground (block means, nine samples), game and renderer, how it was measured | [docs/games/warcraft-3/camera-height.md](games/warcraft-3/camera-height.md) |
 | WC3 triggered dialogue, gameplay/cinematic presentation split, message and transmission lifetimes | [docs/games/warcraft-3/triggered-dialogue.md](games/warcraft-3/triggered-dialogue.md) |
 | WC3 pre-rendered movies, optional FFmpeg backend, `PlayCinematic` lifecycle, campaign camera rows | [docs/games/warcraft-3/pre-rendered-movies.md](games/warcraft-3/pre-rendered-movies.md) |
 | WC3 W3I/W3R/JASS weather lifecycle, Weather.slk particle rendering, rain tails | [docs/games/warcraft-3/weather.md](games/warcraft-3/weather.md) |
@@ -165,6 +166,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 CustomKeys.txt: the player's own hotkeys, button positions and tips, precedence over map edits, measured 1.29.2 | [docs/games/warcraft-3/custom-keys.md](games/warcraft-3/custom-keys.md) |
 | WC3 Deny Indicator: a floating "Denied" over a unit killed by its own side, fog, the per-player option (`UI_TEXT_OPTION`), not measured against Reforged | [docs/games/warcraft-3/deny-indicator.md](games/warcraft-3/deny-indicator.md) |
 | WC3 command card: buttons that share a Buttonpos cell, where each goes, which is not shown, measured 1.29.2 | [docs/games/warcraft-3/command-card-layout.md](games/warcraft-3/command-card-layout.md) |
+| WC3 Options Hotkeys page: Classic, Grid and Custom layouts, rebinding a card's buttons, conflicts, the CustomKeys.txt it writes | [docs/games/warcraft-3/hotkey-editor.md](games/warcraft-3/hotkey-editor.md) |
 | WC3 building construction: the index of the construction pages below | [docs/games/warcraft-3/building-construction.md](games/warcraft-3/building-construction.md) |
 | WC3 build menu authority, `wc3_build_all`, tech maxima, training queues | [docs/games/warcraft-3/building-construction/build-menu.md](games/warcraft-3/building-construction/build-menu.md) |
 | WC3 in-place `uupt` structure upgrades, unit-to-unit upgrades, upgrade cancel and occupant displacement | [docs/games/warcraft-3/building-construction/structure-upgrades.md](games/warcraft-3/building-construction/structure-upgrades.md) |
@@ -242,6 +244,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Anti-Magic Shell Bams immunity vs Bam2 DataC absorption, Aam2/ACam aliases | [docs/games/warcraft-3/anti-magic-shell.md](games/warcraft-3/anti-magic-shell.md) |
 | WC3 Dispel Magic / Disenchant / Devour Magic DataB vs DataE and per-buff heals | [docs/games/warcraft-3/dispel-magic.md](games/warcraft-3/dispel-magic.md) |
 | WC3 spell immunity and Divine Shield in spell targeting: what pierces, measured 1.29.2 table | [docs/games/warcraft-3/spell-immunity.md](games/warcraft-3/spell-immunity.md) |
+| WC3 refused spell target clicks: the CommandStrings error line and sound per reason, measured 1.29.2 table | [docs/games/warcraft-3/spell-target-refusals.md](games/warcraft-3/spell-target-refusals.md) |
 | WC3 illusions: Mirror Image and Wand of Illusion damage factors, timed life, dispel death | [docs/games/warcraft-3/illusions.md](games/warcraft-3/illusions.md) |
 | WC3 Cyclone organic-enemy lock, BuffID fallback, and attack/move/spell gates | [docs/games/warcraft-3/cyclone.md](games/warcraft-3/cyclone.md) |
 | WC3 Soul Burn BNso drain/reduction and cast silence shared with BNsi | [docs/games/warcraft-3/soul-burn.md](games/warcraft-3/soul-burn.md) |
@@ -293,13 +296,14 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | LAN lobby start countdown: retail 1.29.2's 5..1 lines, locks and timing, `svc_lobby_setup`'s countdown bytes, `sv_lobby_countdown.c`, driving retail under Wine | [docs/architecture/lobby-start-countdown.md](architecture/lobby-start-countdown.md) |
 | WC3 multiplayer save and load in 1.29.2 (measured): who may save, where the file lands, the Saving box, the LAN screen's Load Game and the lobby a save makes; not implemented yet | [docs/games/warcraft-3/multiplayer-save-load.md](games/warcraft-3/multiplayer-save-load.md) |
 | Internet (EOS) rejoin: held peers outside the private room, `Online_Rejoin` by Product User ID, the Internet list's rejoin row, refusals with attempt 0, what is not covered | [docs/architecture/internet-rejoin.md](architecture/internet-rejoin.md) |
+| The disconnect notice's Rejoin button: when a lost game is offered (`cl_rejoin_game`), the `rejoin` command, the relabelled dialog, the design decision | [docs/architecture/rejoin-button.md](architecture/rejoin-button.md) |
 | LAN lobby picks: which slot popups each player gets in retail 1.29.2, `lobby_picks` and `lobby_pick`, what `sv_lobby_picks.c` refuses, two retail instances in network namespaces | [docs/architecture/lobby-picks.md](architecture/lobby-picks.md) |
 | WC3 observers and referees: the lobby's observer rows and team 255, an observer's vision, orders, "Game over." and score screen in 1.29.2 (measured), what is not done | [docs/games/warcraft-3/observers.md](games/warcraft-3/observers.md) |
 | WC3 chat targets: Enter, Shift+Enter and the Messaging dialog in 1.29.2 (measured), `say`, `say_all` and `chatto`, who receives each line, the two prompt frames | [docs/games/warcraft-3/chat.md](games/warcraft-3/chat.md) |
 | WC3 chat cheat codes in a single-player game (`greedisgood`, `daylightsavings`, ...) as 1.29.2 measured them, their message, the codes still to come | [docs/games/warcraft-3/chat-cheats.md](games/warcraft-3/chat-cheats.md) |
 | WC3 lobby Advanced Options: the map flags each control sets in 1.29.2 (measured), `lobby_options`, lobby teams, drawn and Teams Together start locations, visibility, Lock Teams in the Allies dialog | [docs/games/warcraft-3/lobby-options.md](games/warcraft-3/lobby-options.md) |
 | Server thread: what runs where, joins, locks on archives/cvars/SLK pools, game RNG, `com_server_worker`, ThreadSanitizer recipe | [docs/architecture/threads.md](architecture/threads.md) |
-| Replays: the server-side recorder, fog and full-vision views, keyframes, the `.owr` format and seeking | [docs/architecture/replays.md](architecture/replays.md) |
+| Replays: the server-side recorder, a LAN guest's own recording, fog and full-vision views, keyframes, the `.owr` format and seeking | [docs/architecture/replays.md](architecture/replays.md) |
 | Code patterns that work well (file-shaped structs, table-driven parsing, pointer-walk parsers) | [docs/code-patterns-that-work.md](code-patterns-that-work.md) |
 | Launching UI/model scenes and maps from the command line; `make run` and `make run-map` shortcuts | [docs/rendering-scene-workflow.md](rendering-scene-workflow.md) |
 | Release/debug builds, MSAA, GL/GLES backends, GLSL version (`GLSL=120/140/150`), shader dialect tokens, bone palette, video modes | [docs/build-and-renderer-platforms.md](build-and-renderer-platforms.md) |

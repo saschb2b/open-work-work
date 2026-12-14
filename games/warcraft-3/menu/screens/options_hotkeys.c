@@ -1,0 +1,436 @@
+/*
+ * menu/screens/options_hotkeys.c — the Options' Hotkeys page (docs/games/warcraft-3/hotkey-editor.md).
+ *
+ * Layout picks the data's keys (Classic: Custom Keyboard Shortcuts off), the Grid (QWER, ASDF, ZXCV on the card's
+ * rows) or the player's own CustomKeys.txt (Custom). Race, Units, Unit and Card choose one of a unit's cards, shown
+ * below as the 4 by 3 card with each button's icon and key; a click on a button and a key press rebinds it, and a key
+ * another button of that card has is named as a conflict. Every change is written to <home>/CustomKeyBindings/
+ * CustomKeys.txt at once, the file the game reads at each map (docs/games/warcraft-3/custom-keys.md); a player's own
+ * file is kept as CustomKeys.bak.txt before the page first replaces it.
+ *
+ * OptionsMenu.fdf has no such page, so, as the Graphics page, it is a copy of VideoPanel with its popup rows moved up
+ * (options_graphics.c), and its tab a copy of Sound's below Sound. The card is native command buttons, which no glue
+ * FDF defines, so its cells are made here (.claude/rules/ui.md).
+ */
+#include "../menu_screen.h"
+#include "options_local.h"
+#include "common/hotkeys.h"
+
+#define HK_PREFIX "Hotkeys" // frame-name prefix; the page's copies of retail frames are Hotkeys<name>
+#define HK_ROWS 5 // popup rows: Layout, Race, Units, Unit, Card
+#define HK_MAX_UNITS 32 // units; one popup's items (UI_MAX_MENU_ITEMS), and a race has fewer of each kind
+#define HK_KEY_ESCAPE 27 // SDL keycode of Esc: stops waiting for a key
+
+/* The Units popup's kinds, and how a unit of a race's file is told apart: a hero's rawcode starts with a capital,
+ * a building is marked in UnitBalance.slk (TFT) or UnitUI.slk (RoC). */
+typedef enum {
+    HK_HEROES,
+    HK_UNITS,
+    HK_BUILDINGS,
+    HK_KINDS,
+} hkKind_t;
+
+/* A unit's row of UnitAbilities.slk. */
+typedef struct {
+    uint32_t id;
+    char *abil, *hero;
+} hkAbilities_t;
+
+/* A unit's building flag, of UnitBalance.slk or UnitUI.slk. */
+typedef struct {
+    uint32_t id;
+    bool bldg;
+} hkBuilding_t;
+
+/* The page's state, for the life of the menu library: the data is read once, the player's file at each Options init
+ * and after each write. */
+static struct {
+    stbIniCache_t data, custom;
+    char *text; /* the player's CustomKeys.txt, NULL without one */
+    hkAbilities_t *abil;
+    hkBuilding_t *bldg[2];
+    uint32_t nabil, nbldg[2];
+    bool loaded;
+    uint32_t race, kind, unit, card;
+    char units[HK_MAX_UNITS][8];
+    uint32_t nunits;
+    hotkeysButton_t buttons[HOTKEYS_MAX_BUTTONS];
+    uint32_t nbuttons;
+    int32_t chosen; /* the button waiting for its key, -1 for none */
+    frameDef_t *rows[HK_ROWS][2], *cells[COMMAND_CARD_CELLS], *keys[COMMAND_CARD_CELLS], *status;
+    char note[sizeof(PATHSTR) + 64]; /* what the last change did, shown below the card until the next; holds a path */
+} hk = { .chosen = -1 };
+
+static slkField_t const hk_abil_schema[] = {
+    { "", offsetof(hkAbilities_t, id), STB_SLK_FOURCC },
+    { "abilList", offsetof(hkAbilities_t, abil), STB_SLK_STR },
+    { "heroAbilList", offsetof(hkAbilities_t, hero), STB_SLK_STR },
+    { NULL },
+};
+
+static slkField_t const hk_bldg_schema[] = {
+    { "", offsetof(hkBuilding_t, id), STB_SLK_FOURCC },
+    { "isbldg", offsetof(hkBuilding_t, bldg), STB_SLK_BOOL },
+    { NULL },
+};
+
+static cstring_t const hk_kind_names[HK_KINDS] = { "SCORESCREEN_TAB2", "SCORESCREEN_TAB1", "Buildings" };
+static cstring_t const hk_labels[HK_ROWS] = { "Layout:", "COLON_RACE", "Units:", "Unit:", "Card:" };
+
+/* A file of the data, NUL-terminated, or of the player's folder by its full path; NULL when there is none. */
+static char *HK_Read(cstring_t name) {
+    void *buf = NULL;
+    int const size = mi.FS_ReadFile(name, &buf);
+    char *text = size >= 0 && buf ? malloc((size_t)size + 1) : NULL;
+    if (text) memcpy(text, buf, (size_t)size), text[size] = '\0';
+    if (buf) mi.FS_FreeFile(buf);
+    return text;
+}
+
+static uint32_t HK_Slk(cstring_t name, slkField_t const *schema, void **rows, uint32_t stride) {
+    char *text = HK_Read(name);
+    uint32_t const n = text ? Stb_SlkLoadBuffer(text, schema, rows, stride) : 0;
+    if (!text) mi.Printf("Hotkeys: no %s\n", name);
+    free(text);
+    return n;
+}
+
+/* The profile files the page knows the buttons of, as one text, and the unit tables; once per run of the library. */
+static void HK_LoadData(void) {
+    size_t at = 0;
+    char *all = NULL, *grown;
+    if (hk.loaded) return;
+    hk.loaded = true;
+    for (cstring_t const *file = hotkeys_files; *file; file++) {
+        char *text = HK_Read(*file);
+        size_t const n = text ? strlen(text) : 0;
+        if (!text) {
+            mi.Printf("Hotkeys: no %s\n", *file);
+            continue;
+        }
+        if ((grown = realloc(all, at + n + 2))) all = grown, memcpy(all + at, text, n), at += n, all[at++] = '\n';
+        else mi.Printf("Hotkeys: out of memory for %s\n", *file);
+        free(text);
+    }
+    if (all) all[at] = '\0', Stb_IniCacheLoadBuffer(&hk.data, all);
+    free(all);
+    hk.nabil = HK_Slk("Units\\UnitAbilities.slk", hk_abil_schema, (void **)&hk.abil, sizeof(*hk.abil));
+    hk.nbldg[0] = HK_Slk("Units\\UnitBalance.slk", hk_bldg_schema, (void **)&hk.bldg[0], sizeof(**hk.bldg));
+    hk.nbldg[1] = HK_Slk("Units\\UnitUI.slk", hk_bldg_schema, (void **)&hk.bldg[1], sizeof(**hk.bldg));
+}
+
+static void HK_Path(cstring_t rel, string_t out, uint32_t size) { mi.UserPath(rel, out, size); }
+
+/* The player's CustomKeys.txt again, after a write or at an Options init. */
+static void HK_LoadCustom(void) {
+    PATHSTR path;
+    HK_Path(HOTKEYS_FILE, path, sizeof(path));
+    free(hk.text);
+    Stb_IniCacheFree(&hk.custom);
+    if ((hk.text = HK_Read(path))) Stb_IniCacheLoadBuffer(&hk.custom, hk.text);
+}
+
+static hotkeysLayout_t HK_Layout(void) {
+    cstring_t const on = mi.Cvar_String("cl_custom_keys", "0");
+    return Hotkeys_LayoutOf(hk.text, on && atoi(on));
+}
+
+/* Writes a file of the player's folder; false, with the note saying so, when it cannot. */
+static bool HK_Write(cstring_t rel, cstring_t text) {
+    PATHSTR path;
+    HK_Path(rel, path, sizeof(path));
+    if (mi.FS_WriteFile(path, text, (int)strlen(text))) return true;
+    snprintf(hk.note, sizeof(hk.note), "|cffff4040Could not write %s.|r", path);
+    return false;
+}
+
+/* The player's own file (not one the page wrote as Grid) is kept before the page replaces it. */
+static bool HK_Backup(void) {
+    if (!hk.text || Hotkeys_LayoutOf(hk.text, true) == HOTKEYS_GRID || !HK_Write(HOTKEYS_BACKUP, hk.text)) return false;
+    snprintf(hk.note, sizeof(hk.note), "Your CustomKeys.txt is kept as CustomKeys.bak.txt.");
+    return true;
+}
+
+static stbIniCache_t const *HK_Custom(void) { return HK_Layout() == HOTKEYS_CLASSIC ? NULL : &hk.custom; }
+
+static hkAbilities_t const *HK_Abilities(cstring_t unit) {
+    FOR_LOOP(i, hk.nabil) if (hk.abil[i].id == FS_SLKKey(unit)) return &hk.abil[i];
+    return NULL;
+}
+
+static bool HK_IsBuilding(cstring_t unit) {
+    FOR_LOOP(t, 2) FOR_LOOP(i, hk.nbldg[t]) if (hk.bldg[t][i].id == FS_SLKKey(unit) && hk.bldg[t][i].bldg) return true;
+    return false;
+}
+
+static hkKind_t HK_KindOf(cstring_t unit) {
+    return unit[0] >= 'A' && unit[0] <= 'Z' ? HK_HEROES : HK_IsBuilding(unit) ? HK_BUILDINGS : HK_UNITS;
+}
+
+/* The chosen unit as the data describes it, for hotkeys.c. */
+static hotkeysUnit_t HK_Unit(void) {
+    cstring_t const unit = hk.unit < hk.nunits ? hk.units[hk.unit] : "";
+    hkAbilities_t const *abil = HK_Abilities(unit);
+    return (hotkeysUnit_t){ .data = &hk.data, .custom = HK_Custom(), .unit = unit, .abilities = abil ? abil->abil : NULL,
+                            .heroabil = abil ? abil->hero : NULL, .build = Stb_IniCacheFind(&hk.data, unit, "Builds"),
+                            .cmdbuild = hotkeys_races[hk.race].build, .building = HK_IsBuilding(unit) };
+}
+
+/* Collects the race's units of the chosen kind, in the order of its profile file. */
+static void HK_UnitVisit(cstring_t section, cstring_t key, cstring_t value, void *context) {
+    (void)key, (void)value, (void)context;
+    if (hk.nunits >= HK_MAX_UNITS || strlen(section) != 4 || HK_KindOf(section) != hk.kind) return;
+    FOR_LOOP(i, hk.nunits) if (!strcmp(hk.units[i], section)) return;
+    snprintf(hk.units[hk.nunits++], sizeof(*hk.units), "%s", section);
+}
+
+static void HK_ListUnits(void) {
+    char *text = HK_Read(hotkeys_races[hk.race].units);
+    stbIniCache_t file = { 0 };
+    hk.nunits = 0;
+    if (text && Stb_IniCacheLoadBuffer(&file, text)) Stb_IniCacheVisit(&file, HK_UnitVisit, NULL);
+    else mi.Printf("Hotkeys: no %s\n", hotkeys_races[hk.race].units);
+    Stb_IniCacheFree(&file);
+    free(text);
+}
+
+/* A popup row's label, items and command, the item `selected` shown. */
+static void HK_SetRow(uint32_t row, optionsMenuItem_t const *items, uint32_t count, uint32_t selected, cstring_t what) {
+    frameDef_t *popup = hk.rows[row][1], *menu = popup ? UI_FindChildFrame(popup, popup->Popup.MenuFrame) : NULL;
+    if (!hk.rows[row][0] || !menu) return;
+    UI_SetText(hk.rows[row][0], "%s", UI_GetString(hk_labels[row]));
+    UI_SetHidden(hk.rows[row][0], !count), UI_SetHidden((frameDef_t *)popup->Parent, !count);
+    if (!count) return;
+    OptionsMenu_SetPopupItems(popup, menu, items, count, selected);
+    UI_SetOnClick(menu, "menu_hotkeys %s %%u", what);
+}
+
+/* Every row from the data and the player's file, then the card. */
+static void HK_Refresh(void) {
+    static char names[HK_MAX_UNITS + HOTKEYS_CARDS][64];
+    optionsMenuItem_t items[HK_MAX_UNITS];
+    hotkeysUnit_t const unit = HK_Unit();
+    uint32_t n = 0, card = 0;
+    bool shown = false;
+    FOR_LOOP(i, HOTKEYS_LAYOUTS) items[i] = (optionsMenuItem_t){ hotkeys_layout_names[i], (int32_t)i };
+    HK_SetRow(0, items, HOTKEYS_LAYOUTS, HK_Layout(), "layout");
+    FOR_LOOP(i, HOTKEYS_RACES) items[i] = (optionsMenuItem_t){ hotkeys_races[i].name, (int32_t)i };
+    HK_SetRow(1, items, HOTKEYS_RACES, hk.race, "race");
+    FOR_LOOP(i, HK_KINDS) items[i] = (optionsMenuItem_t){ hk_kind_names[i], (int32_t)i };
+    HK_SetRow(2, items, HK_KINDS, hk.kind, "kind");
+    FOR_LOOP(i, hk.nunits) {
+        Hotkeys_Name(&unit, hk.units[i], names[i], sizeof(names[i]));
+        items[i] = (optionsMenuItem_t){ names[i], (int32_t)i };
+    }
+    HK_SetRow(3, items, hk.nunits, hk.unit, "unit");
+    /* The cards the unit has: its own, named after it, the build menu and the learn menu, named as the buttons that
+     * open them are. */
+    FOR_LOOP(c, HOTKEYS_CARDS) {
+        cstring_t const opener = c == HOTKEYS_CARD_BUILD ? unit.cmdbuild : "CmdSelectSkill";
+        hotkeysButton_t probe[HOTKEYS_MAX_BUTTONS];
+        if (c != HOTKEYS_CARD_COMMANDS && !Hotkeys_Card(&unit, (hotkeysCard_t)c, probe)) continue;
+        Hotkeys_Name(&unit, c == HOTKEYS_CARD_COMMANDS ? unit.unit : opener, names[HK_MAX_UNITS + c], sizeof(*names));
+        if (hk.card == c) card = n, shown = true;
+        items[n++] = (optionsMenuItem_t){ names[HK_MAX_UNITS + c], (int32_t)c };
+    }
+    if (!shown) hk.card = HOTKEYS_CARD_COMMANDS, card = 0;
+    HK_SetRow(4, items, hk.nunits ? n : 0, card, "card");
+    hk.nbuttons = hk.nunits ? Hotkeys_Card(&unit, hk.card, hk.buttons) : 0;
+    if (hk.chosen >= (int32_t)hk.nbuttons) hk.chosen = -1;
+    FOR_LOOP(i, COMMAND_CARD_CELLS) if (hk.cells[i]) UI_SetHidden(hk.cells[i], true), UI_SetText(hk.keys[i], "%s", "");
+    FOR_LOOP(i, hk.nbuttons) {
+        hotkeysButton_t const *b = &hk.buttons[i];
+        cstring_t const art = Hotkeys_Value(unit.data, unit.custom, b->section, b->keys == &hotkeys_keys[2] ? "Researchart" : "Art");
+        cstring_t const key = Hotkeys_Value(unit.data, unit.custom, b->section, b->keys->hotkey);
+        bool const clash = Hotkeys_Conflict(&unit, hk.buttons, hk.nbuttons, i) >= 0;
+        if (!hk.cells[b->cell]) continue;
+        UI_SetHidden(hk.cells[b->cell], false);
+        /* The commands' Art is a war3skins.txt key (CommandMove), the others' a path. */
+        hk.cells[b->cell]->Texture.Image = art ? UI_LoadTexture(art, !strchr(art, '\\')) : 0;
+        UI_SetText(hk.keys[b->cell], "%s%c%s", clash ? "|cffff4040" : "", hk.chosen == (int32_t)i ? '?' : key ? *key : ' ',
+                   clash ? "|r" : "");
+    }
+    if (hk.status) UI_SetText(hk.status, "%s", hk.note);
+}
+
+/* The note for a button just bound: its new key, and the button of the card that has it too. */
+static void HK_NoteConflict(uint32_t which) {
+    hotkeysUnit_t const unit = HK_Unit();
+    int32_t const other = Hotkeys_Conflict(&unit, hk.buttons, hk.nbuttons, which);
+    char mine[64], theirs[64];
+    Hotkeys_Name(&unit, hk.buttons[which].section, mine, sizeof(mine));
+    if (other < 0) {
+        snprintf(hk.note, sizeof(hk.note), "%s is now on its new key.", mine);
+        return;
+    }
+    Hotkeys_Name(&unit, hk.buttons[other].section, theirs, sizeof(theirs));
+    snprintf(hk.note, sizeof(hk.note), "|cffff4040Conflict:|r %s and %s share a key on this card; only one will work.",
+             mine, theirs);
+}
+
+/* Replaces the file with text and reads it back; the option goes on, as the file is now what the player chose. */
+static void HK_Save(char *text) {
+    if (text && HK_Write(HOTKEYS_FILE, text)) mi.Cvar_Set("cl_custom_keys", "1");
+    free(text);
+    HK_LoadCustom();
+}
+
+/* The page's file as the base of a change: the Grid becomes Custom once a button is moved off it, the player's own
+ * file stays theirs. A change made under Classic (classic) starts from the data's keys, the player's file, which is
+ * off, kept aside. */
+static char *HK_Base(bool classic) {
+    char mark[64];
+    snprintf(mark, sizeof(mark), "%s%s\n", HOTKEYS_MARK, hotkeys_layout_names[HOTKEYS_CUSTOM]);
+    if (classic || !hk.text) {
+        if (classic) HK_Backup();
+        return strdup(mark);
+    }
+    if (Hotkeys_LayoutOf(hk.text, true) == HOTKEYS_GRID) {
+        char *text = malloc(strlen(mark) + strlen(hk.text) + 1);
+        if (text) strcpy(text, mark), strcat(text, strchr(hk.text, '\n') + 1);
+        return text;
+    }
+    return strdup(hk.text);
+}
+
+static void HK_SetLayout(hotkeysLayout_t layout) {
+    hk.chosen = -1, hk.note[0] = '\0';
+    if (layout == HOTKEYS_CLASSIC) mi.Cvar_Set("cl_custom_keys", "0");
+    if (layout == HOTKEYS_GRID) {
+        HK_Backup();
+        HK_Save(Hotkeys_Grid(&hk.data));
+    }
+    if (layout == HOTKEYS_CUSTOM && hk.text && Hotkeys_LayoutOf(hk.text, true) == HOTKEYS_CUSTOM)
+        mi.Cvar_Set("cl_custom_keys", "1");
+    else if (layout == HOTKEYS_CUSTOM) HK_Save(HK_Base(false));
+}
+
+/* menu_hotkeys <row> <value>: a popup's pick or a click on the card (docs/games/warcraft-3/hotkey-editor.md). */
+void OptionsMenu_Hotkeys(void) {
+    cstring_t const what = mi.Cmd_Argv(1);
+    uint32_t const value = (uint32_t)atoi(mi.Cmd_Argv(2));
+    if (!strcmp(what, "layout") && value < HOTKEYS_LAYOUTS) HK_SetLayout((hotkeysLayout_t)value);
+    else if (!strcmp(what, "race") && value < HOTKEYS_RACES) hk.race = value, hk.unit = 0, hk.card = 0, HK_ListUnits();
+    else if (!strcmp(what, "kind") && value < HK_KINDS) hk.kind = value, hk.unit = 0, hk.card = 0, HK_ListUnits();
+    else if (!strcmp(what, "unit") && value < hk.nunits) hk.unit = value, hk.card = 0;
+    else if (!strcmp(what, "card") && value < HOTKEYS_CARDS) hk.card = value;
+    else if (!strcmp(what, "cell") && value < COMMAND_CARD_CELLS) {
+        hk.chosen = -1;
+        FOR_LOOP(i, hk.nbuttons) if (hk.buttons[i].cell == (int8_t)value) hk.chosen = (int32_t)i;
+        if (hk.chosen >= 0) {
+            char name[64];
+            hotkeysUnit_t const unit = HK_Unit();
+            Hotkeys_Name(&unit, hk.buttons[hk.chosen].section, name, sizeof(name));
+            snprintf(hk.note, sizeof(hk.note), "Press the new key for %s (Esc keeps it).", name);
+        }
+    } else mi.Printf("menu_hotkeys: no %s %s\n", what, mi.Cmd_Argv(2));
+    HK_Refresh();
+}
+
+/* A key press while a button waits for its key: a letter or digit binds it, Esc keeps the old one. Returns whether the
+ * page took the key. */
+bool OptionsMenu_HotkeysKey(int key) {
+    hotkeysButton_t const *b = hk.chosen >= 0 ? &hk.buttons[hk.chosen] : NULL;
+    char const letter = key >= 'a' && key <= 'z' ? (char)(key - 'a' + 'A') : key >= '0' && key <= '9' ? (char)key : 0;
+    if (!b || (!letter && key != HK_KEY_ESCAPE)) return false;
+    if (letter) {
+        char *base = HK_Base(HK_Layout() == HOTKEYS_CLASSIC);
+        uint32_t const which = (uint32_t)hk.chosen;
+        HK_Save(base ? Hotkeys_Bind(base, &hk.data, b->section, b->keys, letter) : NULL);
+        free(base);
+        hk.chosen = -1;
+        HK_NoteConflict(which);
+    } else hk.chosen = -1, hk.note[0] = '\0';
+    HK_Refresh();
+    return true;
+}
+
+/* The tab, a copy of Sound's below Sound, as far below it as Sound is below Graphics; Sound's keyboard focus moves on
+ * to it. */
+static void HK_BuildTab(OptionsMenu_t const *m) {
+    frameDef_t *tab, *button, *text;
+    if (UI_FindFrame(HK_PREFIX "Backdrop") || !m->SoundBackdrop || !(tab = UI_CloneFrameTree(m->SoundBackdrop, (frameDef_t *)m->SoundBackdrop->Parent))) return;
+    snprintf(tab->Name, sizeof(tab->Name), HK_PREFIX "Backdrop");
+    UI_TakePlace(tab, m->SoundBackdrop, UI_FindFrame("GraphicsBackdrop"), m->SoundBackdrop);
+    if ((button = UI_FindChildFrame(tab, "SoundButton"))) {
+        snprintf(button->Name, sizeof(button->Name), HK_PREFIX "Button");
+        snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "H");
+        UI_SetOnClick(button, "menu_options_hotkeys");
+        if (button->TextStorage[0] && (text = UI_FindChildFrame(button, button->TextStorage))) UI_SetText(text, HK_PREFIX);
+        if (m->SoundButton) {
+            snprintf(button->Control.TabFocusNext, sizeof(button->Control.TabFocusNext), "%s", m->SoundButton->Control.TabFocusNext);
+            snprintf(m->SoundButton->Control.TabFocusNext, sizeof(m->SoundButton->Control.TabFocusNext), HK_PREFIX "Button");
+        }
+    }
+}
+
+/* The card: twelve command buttons below the rows, each with its key in the corner, and the note below them. */
+static void HK_BuildCard(frameDef_t *panel, frameDef_t *below, frameDef_t const *label) {
+    FOR_LOOP(i, COMMAND_CARD_CELLS) {
+        frameDef_t *cell = UI_Spawn(FT_BUTTON, panel), *key = label ? UI_CloneFrameTree(label, cell) : NULL;
+        if (!cell || !key) {
+            mi.Printf("Options: no frame for the Hotkeys page's card\n");
+            return;
+        }
+        snprintf(cell->Name, sizeof(cell->Name), HK_PREFIX "Cell%u", (unsigned)i);
+        snprintf(key->Name, sizeof(key->Name), HK_PREFIX "Key%u", (unsigned)i);
+        UI_SetSize(cell, 0.04f, 0.04f);
+        UI_SetPoint(cell, FRAMEPOINT_TOPLEFT, below, FRAMEPOINT_BOTTOMLEFT, 0.044f * (float)(i % COMMAND_CARD_COLUMNS),
+                    -0.016f - 0.044f * (float)(i / COMMAND_CARD_COLUMNS));
+        memset(&key->Points, 0, sizeof(key->Points));
+        UI_SetSize(key, 0.016f, 0.016f);
+        UI_SetPoint(key, FRAMEPOINT_BOTTOMRIGHT, cell, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
+        key->Font.Justification.Horizontal = FONT_JUSTIFYRIGHT;
+        key->ui_flags |= UIFLAG_PASSTHROUGH;
+        UI_SetHidden(key, false); /* a copy of a hidden row's label */
+        UI_SetOnClick(cell, "menu_hotkeys cell %u", (unsigned)i);
+        hk.cells[i] = cell, hk.keys[i] = key;
+    }
+    if ((hk.status = label ? UI_CloneFrameTree(label, panel) : NULL)) {
+        snprintf(hk.status->Name, sizeof(hk.status->Name), HK_PREFIX "Note");
+        memset(&hk.status->Points, 0, sizeof(hk.status->Points));
+        UI_SetSize(hk.status, 0.36f, 0.05f);
+        UI_SetPoint(hk.status, FRAMEPOINT_TOPLEFT, hk.cells[COMMAND_CARD_CELLS - COMMAND_CARD_COLUMNS], FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.012f);
+        hk.status->Font.Justification.Vertical = FONT_JUSTIFYTOP;
+        UI_SetHidden(hk.status, false);
+    }
+}
+
+/* The page shown: the data (once) and the player's file are read only now, not at each Options init. */
+void OptionsMenu_OpenHotkeys(void) {
+    HK_LoadData();
+    HK_LoadCustom();
+    HK_ListUnits();
+    HK_Refresh();
+}
+
+/* The page's frames, made once per load of the options FDF (a copy found by name means this load has it). */
+void OptionsMenu_InitHotkeys(OptionsMenu_t const *m) {
+    frameDef_t *panel = UI_FindFrame(HK_PREFIX "Panel"), *title;
+    if (!panel) {
+        if (!m->VideoPanel || !(panel = OptionsGfx_CopyVideoPanel(m, HK_PREFIX, (frameDef_t *)m->VideoPanel->Parent))) return;
+        OptionsGfx_PlaceRows(panel, HK_PREFIX);
+        HK_BuildTab(m);
+        FOR_LOOP(i, OPT_SLOTS - HK_ROWS) {
+            frameDef_t *label = OptionsGfx_Find(panel, HK_PREFIX, opt_slots[HK_ROWS + i], "Label");
+            frameDef_t *back = OptionsGfx_Find(panel, HK_PREFIX, opt_slots[HK_ROWS + i], "Backdrop");
+            if (label) UI_SetHidden(label, true);
+            if (back) UI_SetHidden(back, true);
+        }
+        HK_BuildCard(panel, OptionsGfx_Find(panel, HK_PREFIX, opt_slots[HK_ROWS - 1], "Label"),
+                     OptionsGfx_Find(panel, HK_PREFIX, opt_slots[OPT_SLOTS - 1], "Label"));
+        if ((title = OptionsGfx_Find(panel, HK_PREFIX, "VideoOptionsTitle", ""))) UI_SetText(title, "Hotkeys");
+    }
+    FOR_LOOP(i, HK_ROWS) {
+        frameDef_t *back = OptionsGfx_Find(panel, HK_PREFIX, opt_slots[i], "Backdrop");
+        hk.rows[i][0] = OptionsGfx_Find(panel, HK_PREFIX, opt_slots[i], "Label");
+        hk.rows[i][1] = OptionsGfx_Find(back, HK_PREFIX, opt_slots[i], "Menu");
+    }
+    FOR_LOOP(i, COMMAND_CARD_CELLS) {
+        char name[32];
+        snprintf(name, sizeof(name), HK_PREFIX "Cell%u", (unsigned)i), hk.cells[i] = UI_FindChildFrame(panel, name);
+        snprintf(name, sizeof(name), HK_PREFIX "Key%u", (unsigned)i), hk.keys[i] = hk.cells[i] ? UI_FindChildFrame(hk.cells[i], name) : NULL;
+    }
+    hk.status = UI_FindChildFrame(panel, HK_PREFIX "Note");
+    hk.chosen = -1, hk.note[0] = '\0';
+}

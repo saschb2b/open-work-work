@@ -26,6 +26,7 @@ typedef enum {
     OPTIONS_PANEL_VIDEO,
     OPTIONS_PANEL_GRAPHICS,
     OPTIONS_PANEL_SOUND,
+    OPTIONS_PANEL_HOTKEYS,
 } optionsPanel_t;
 
 static cstring_t const opts_lft[] = {
@@ -33,6 +34,7 @@ static cstring_t const opts_lft[] = {
     "VideoPanel",
     "SoundPanel",
     "GraphicsPanel",
+    "HotkeysPanel",
     NULL,
 };
 
@@ -295,6 +297,7 @@ static void OptionsMenu_InitPopupMenus(void) {
     OptionsMenu_InitVideoMenus();
     OptionsMenu_InitPages(&options_menu);
     OptionsMenu_InitSound(&options_menu);
+    OptionsMenu_InitHotkeys(&options_menu);
 }
 
 static void OptionsMenu_SetPanel(optionsPanel_t panel) {
@@ -304,6 +307,7 @@ static void OptionsMenu_SetPanel(optionsPanel_t panel) {
     OptionsMenu_SetHidden(options_menu.VideoPanel, panel != OPTIONS_PANEL_VIDEO);
     OptionsMenu_SetHidden(options_menu.SoundPanel, panel != OPTIONS_PANEL_SOUND);
     OptionsMenu_SetHidden(UI_FindFrame("GraphicsPanel"), panel != OPTIONS_PANEL_GRAPHICS);
+    OptionsMenu_SetHidden(UI_FindFrame("HotkeysPanel"), panel != OPTIONS_PANEL_HOTKEYS);
 }
 
 static void OptionsMenu_Init(void) {
@@ -343,6 +347,7 @@ static void OptionsMenu_KeyEvent(int key, bool down) {
     if (!down) {
         return;
     }
+    if (current_panel == OPTIONS_PANEL_HOTKEYS && OptionsMenu_HotkeysKey(key)) return;
     if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) &&
         UI_EditHasFocus(options_menu.GamePortEditBox)) {
         OptionsMenu_ApplyGamePort();
@@ -364,6 +369,11 @@ void OptionsMenu_ShowSound(void) {
 
 void OptionsMenu_ShowGraphics(void) {
     OptionsMenu_SetPanel(OPTIONS_PANEL_GRAPHICS);
+}
+
+void OptionsMenu_ShowHotkeys(void) {
+    OptionsMenu_SetPanel(OPTIONS_PANEL_HOTKEYS);
+    OptionsMenu_OpenHotkeys();
 }
 
 void OptionsMenu_ShowKeys(void) {

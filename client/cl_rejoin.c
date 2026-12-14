@@ -12,7 +12,8 @@
 
 #define CL_REJOIN_HEX "0123456789abcdef"
 
-static clRejoin_t cl_rejoin;   /* the game this connection rejoins; game[0] is empty for an ordinary join */
+/* the game this connection rejoins, or plays once its host sent svc_rejoin; game[0] is empty for none */
+static clRejoin_t cl_rejoin;
 static bool cl_rejoin_waiting; /* "new" waits until the map download is done */
 
 static bool CL_RejoinHexId(cstring_t text) {
@@ -131,13 +132,25 @@ void CL_ParseRejoin(sizeBuf_t *msg) {
     snprintf(entry.host, sizeof(entry.host), "%s", NET_AdrToString(&cls.netchan.remote_address));
     snprintf(entry.map, sizeof(entry.map), "%s", cl.configstrings[CS_WORLD]);
     CL_RejoinStore(&entry);
+    cl_rejoin = entry; /* the game a lost connection offers to rejoin (CL_RejoinOffer) */
 }
 
-/* The next connect rejoins this game; NULL makes it an ordinary join. */
+/* The next connect rejoins this game; NULL makes it an ordinary join. A connect also ends the disconnect notice's
+ * offer (CL_RejoinOffer). */
 void CL_RejoinSelect(clRejoin_t const *entry) {
     if (entry) cl_rejoin = *entry;
     else memset(&cl_rejoin, 0, sizeof(cl_rejoin));
     cl_rejoin_waiting = false;
+    Cvar_Set("cl_rejoin_game", "");
+}
+
+/* The connection to the host was lost (a timeout, an Internet room gone): the disconnect notice offers a Rejoin button
+ * for this session's game while rejoin.txt still holds its token. The menu reads "cl_rejoin_game"; "rejoin" connects
+ * (#1237). A refused or forgotten game, a game of another host (this session hosted, over loopback), or a disconnect
+ * the host or the player chose, offers nothing. */
+void CL_RejoinOffer(void) {
+    bool const same = !strcmp(cl_rejoin.host, NET_AdrToString(&cls.netchan.remote_address));
+    Cvar_Set("cl_rejoin_game", same && CL_RejoinFind(cl_rejoin.game, NULL) ? cl_rejoin.game : "");
 }
 
 /* The connect request's userinfo. A rejoin sends the game and token with the name the host knew it by; a game joined

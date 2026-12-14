@@ -57,7 +57,6 @@ TEST(renderer_terrain, map_editor_cliffs_on_a_cliffless_map_are_drawn) {
     R_ResetGroundTextures();
     R_ResetCliffCache();
     R_W3ClearTerrainDeformations();
-    R_FreeCameraHeightMap(&w3_camera_height);
     test_free(w3e);
     test_free(map.vertices);
     ri.FS_ReadFile = read_file; texture_load_result = saved; cliff_model = NULL; tr.world = saved_world;

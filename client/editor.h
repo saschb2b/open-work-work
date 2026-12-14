@@ -14,7 +14,7 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 11 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 12 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
@@ -24,7 +24,9 @@
                              // refExport_t gained TeamColor, the player's palette for the player boxes; 9:
                              // editorExport_t gained BridgeBegin and BridgeEnd, for the editor's Agent panel; 10:
                              // editorImport_t gained PickMapFile and ImportMap, for the Start panel; 11:
-                             // editorImport_t gained GameLog, the test game's output for the Play tab
+                             // editorImport_t gained GameLog, the test game's output for the Play tab; 12:
+                             // editorImport_t gained FS_SetOverlay and FS_Changed, refExport_t ForgetFile, for a
+                             // map's imported files (docs/editor/imported-assets.md)
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {
@@ -73,6 +75,12 @@ typedef struct {
      * file it came from untouched; a file already in a folder the game reads gives its own path. */
     bool (*PickMapFile)(string_t out, uint32_t size);
     bool (*ImportMap)(cstring_t disk, string_t out, uint32_t size);
+    /* Files read before all mounted data, by FS_ReadFile above, the renderer and the mixer alike: read answers a name
+     * with bytes the editor keeps (the open map's files), which are copied. NULL clears. FS_Changed: such a file has
+     * new bytes or is gone, so the renderer's models and textures and the mixer's sounds cached under its name are
+     * let go and the next use reads it again. */
+    void (*FS_SetOverlay)(bool (*read)(cstring_t name, void const **data, uint32_t *size, void *user), void *user);
+    void (*FS_Changed)(cstring_t name);
 } editorImport_t;
 
 /* What the editor gives the engine. Init and Shutdown pair once; Event and Frame run in between. */

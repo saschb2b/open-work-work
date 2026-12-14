@@ -126,7 +126,9 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
 - [Deny Indicator](deny-indicator.md): "Denied" over a unit its own side killed, a Gameplay option after Reforged 2.0
 - [Command card layout: buttons that share a cell](command-card-layout.md)
+- [Hotkey editor (Options, Hotkeys page)](hotkey-editor.md)
 - [Quick Cast](quick-cast.md): the option that casts a targeted spell at the cursor on its hotkey
+- [Refused spell targets](spell-target-refusals.md): the message and sound 1.29.2 gives each refused click, measured
 - [Pathfinding And Harvest Reachability](pathfinding.md)
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
@@ -210,6 +212,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Regeneration Auras And Fountains](regeneration-auras.md)
 - [Cinematics](cinematics.md)
 - [Cine filter](cine-filter.md)
+- [Camera height](camera-height.md)
 - [Time Of Day](time-of-day.md)
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
 - [JASS Timers](jass-timers.md)

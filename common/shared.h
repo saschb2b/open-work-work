@@ -711,7 +711,6 @@ _Static_assert(UI_PLAYERSTAT_GAME_CLOCK < MAX_STATS, "the game clock must fit pl
 /* Controller input is independent of whether the player edict has a visible model. */
 #define BZ_INPUT_MAX_MSEC 250 // milliseconds; bounds one controller movement sample after stalls
 #define BZ_INPUT_MOVE_MASK 15u // bits; four directional buttons accepted on the wire
-#define BZ_BROAD_HEIGHT_SAMPLES 4 // taps per axis; shared terrain blur kernel; used by camera and air-height sampling
 
 typedef enum {
     BZ_INPUT_FOCUS,
@@ -1203,6 +1202,10 @@ typedef struct uiFrame_s {
         struct { // alphaMode shares type's 4-byte unit; a 1-byte type would push it past the wire's NFT_LONG
             FRAMETYPE type: 8;
             uint32_t alphaMode: 2;
+            /* The UIFLAG_* / UIFRAME_* bits of flagsvalue, named so that `.flags = { .type = ... }` zeroes them: C
+             * leaves unnamed bit-field padding of an automatic object unspecified, and Apple Clang on arm64 kept stack
+             * bytes there, which went on the wire as UIFRAME_DISABLED and greyed out a window's buttons. */
+            uint32_t high: 22;
         } flags;
         uint32_t flagsvalue;
     };
@@ -1218,6 +1221,7 @@ typedef struct uiFrame_s {
     float value;
     uint8_t hotkey;
 } uiFrame_t;
+_Static_assert(sizeof(((uiFrame_t *)0)->flags) == sizeof(uint32_t), "uiFrame_t.flags must fill flagsvalue exactly");
 
 typedef uint16_t RESOURCE;
 

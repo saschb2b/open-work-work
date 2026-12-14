@@ -631,11 +631,12 @@ TEST(wc3_dialog, title_lines_are_measured_by_the_client_from_a_one_line_box) {
         row = dialog_wire_child(1, FT_GLUETEXTBUTTON, NULL);
         T_ASSERT(dialog_wire_count > 0 && root->number == 1);
         T_NOT_NULL(backdrop); T_NOT_NULL(title); T_NOT_NULL(row);
-        /* ScriptDialog fixture: 0.288 x 0.112, title TOP -0.03 with a 0.013 font, 0.031 rows 0.004 apart. Three rows
-         * give the one-line height of today: title box, 0.016 to the first row, the rows, 0.016 bottom padding. */
+        /* ScriptDialog fixture: 0.288 x 0.112, a 0.013 title font, 0.031 rows. The height counts the title's |n lines
+         * (the long title's wraps are the client's), 0.010 to the first row and rows 0.003 apart, in whole 0.048
+         * tiles (#537, t_dialog_heights.c); the client grows it only past 0.03 of bottom space. */
         T_ASSERT(root->flagsvalue & UIFLAG_SIZE_TO_CONTENT);
-        T_FEQ(root->value, 0.016f, 0.0001f);
-        T_FEQ(root->size.height, 0.03f + 0.013f + 0.016f + 3 * 0.031f + 2 * 0.004f + 0.016f, 0.0005f);
+        T_FEQ(root->value, 0.03f, 0.0001f);
+        T_FEQ(root->size.height, G_DialogBoxHeight((t == 1 ? 3 : 1) * 0.013f + 0.010f + 3 * 0.031f + 2 * 0.003f), 0.0005f);
         /* The backdrop follows the dialog's bottom, so the client does not count it as content. */
         T_ASSERT(backdrop->points.y[FPP_MAX].used && backdrop->points.y[FPP_MAX].targetPos == FPP_MAX);
         T_EQ(backdrop->points.y[FPP_MAX].relativeTo, 1u);
@@ -646,10 +647,10 @@ TEST(wc3_dialog, title_lines_are_measured_by_the_client_from_a_one_line_box) {
         T_EQ(label->textalignx, FONT_JUSTIFYCENTER);
         T_EQ(title->points.y[FPP_MIN].relativeTo, 1u);
         T_EQ(title->points.y[FPP_MIN].targetPos, FPP_MIN);
-        /* The first row hangs 0.016 below the title's bottom, wherever the client's line count puts it. */
+        /* The first row hangs 0.010 below the title's bottom, wherever the client's line count puts it. */
         T_EQ(row->points.y[FPP_MIN].relativeTo, title->number);
         T_EQ(row->points.y[FPP_MIN].targetPos, FPP_MAX);
-        T_EQ(row->points.y[FPP_MIN].offset, (int16_t)(-0.016f * UI_FRAMEPOINT_SCALE));
+        T_EQ(row->points.y[FPP_MIN].offset, (int16_t)(-0.010f * UI_FRAMEPOINT_SCALE));
     }
 
     gi.Write = old_write;

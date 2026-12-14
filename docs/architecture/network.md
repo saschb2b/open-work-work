@@ -930,6 +930,7 @@ version 157).
 started the game. Saved multiplayer games do not keep tokens: a loaded game starts a new game id. A player cannot
 rejoin from a different player name, and a token file lost with the user folder cannot be recovered. Internet (EOS)
 games hold slots the same way since December 2026; what differs for them is in [Internet rejoin](internet-rejoin.md).
+A player whose connection was lost can also rejoin from the disconnect notice ([Rejoin button](rejoin-button.md)).
 
 Tests: `server_net.silent_playing_guest_times_out_and_its_slot_is_held`,
 `server_net.rejoin_with_token_restores_slot_netchan_and_full_frame`,

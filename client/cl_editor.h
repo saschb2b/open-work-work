@@ -22,6 +22,8 @@ uint32_t CL_EditorFindFiles(cstring_t mask, void (*callback)(cstring_t path, voi
  * Maps folder as a map dropped onto the game's menu is (FS_ImportUserMap). */
 bool CL_EditorPickMap(string_t out, uint32_t size);
 bool CL_EditorImportMap(cstring_t disk, string_t out, uint32_t size);
+/* editorImport_t.FS_Changed: the renderer and the mixer let go of what they cached under the file's name. */
+void CL_EditorFileChanged(cstring_t name);
 /* Scripted input (cl_editor_input.c, docs/editor/scripted-control.md): Init adds ed_move, ed_click, ed_key, ed_type,
  * ed_paste and the rest and forgets what an earlier run queued; Frame hands the editor what the frame's commands
  * queued, in order, after the window's own events. */

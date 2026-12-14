@@ -12,7 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 65 // v65: local replay chooser actions. v64 would forward them instead of editing local files.
+#define BZ_PROTOCOL_VERSION 66 // v66: lobby_seat <team> moves a player within the map's forces, its own force to
+                               // the next open slot (issue #1204); a v65 server would not know the command.
+                               // v65: local replay chooser actions. v64 would forward them instead of editing local files.
                                // v64: chooser fetchCommand opens directory rows on double click. v63 edits them as files.
                                // v63: a terrain mask's cell on a tile's south-west corner holds that corner and its
                                // other cells the tile's read (WC3_IsBlightedAt, issue #1029); a v62 client read every
@@ -246,6 +248,26 @@ void Netchan_OutOfBandPrint(NETSOURCE netsrc, netadr_t adr, cstring_t format, ..
 #define BZ_REJOIN_MINUTES 10 // minutes; sv_rejoin_minutes default; long enough to restart the game or reboot a PC
 #define BZ_REJOIN_KEEP    8  // games the client remembers a token for in <home>/rejoin.txt
 
+/* A run of entity states in number order inside a ring (the server's svs.client_entities) or a plain array (size =
+ * count, first = 0): one snapshot's entities for MSG_WritePacketEntities. */
+typedef struct {
+    entityState_t const *ring;
+    uint32_t size, first, count;
+} entityList_t;
+
+/* What MSG_WritePacketEntities writes: the snapshot `to` as a delta from `from` (count 0 for a full snapshot), new
+ * entities against `baseline` (NULL: an empty state). The server and a guest's replay recorder fill it. */
+typedef struct {
+    entityList_t from, to;
+    entityState_t const *(*baseline)(uint32_t number);
+    int debug;          /* sv_debug_entities' level: 1 logs each change, 2 also a summary */
+    uint32_t frame;     /* the frame the log lines name */
+    cstring_t tag;      /* the log lines' prefix ("SV") */
+} packetEntities_t;
+
+void MSG_WritePacketEntities(sizeBuf_t *msg, packetEntities_t const *pe);
+uint32_t MSG_ConfigStringWireSize(uint32_t index, cstring_t value);
+void MSG_WriteConfigString(sizeBuf_t *msg, uint32_t index, cstring_t value);
 void MSG_Write(sizeBuf_t *buf, void const *value, uint32_t size);
 void MSG_WriteByte(sizeBuf_t *buf, int value);
 void MSG_WriteShort(sizeBuf_t *buf, int value);

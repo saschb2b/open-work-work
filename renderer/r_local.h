@@ -414,6 +414,7 @@ void R_ReclaimStreamedTextures(uint32_t keep_recent);
 int R_ReadTextureFile(cstring_t name, string_t path, void **buffer);
 texture_t *R_FindLoadedTexture(cstring_t name);
 void R_CacheLoadedTexture(cstring_t name, texture_t *texture);
+void R_ForgetTexture(cstring_t name);
 void R_ReleaseTexture(texture_t *texture);
 void R_ShutdownTextureCache(void);
 void R_ShutdownDrawBuffers(void);
@@ -520,6 +521,8 @@ model_t *R_LoadModel(cstring_t modelFilename);
 void R_ReleaseModel(model_t *model);
 model_t *R_LoadRegisteredModel(cstring_t modelFilename);
 void R_ReleaseRegisteredModel(model_t *model);
+void R_ForgetModel(cstring_t name);
+void R_ForgetFile(cstring_t name);
 void R_RegisterMapAssets(cstring_t mapFileName);
 bool R_MapAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidate_size);
 typedef struct {
@@ -576,6 +579,7 @@ void R_DrawMinimapScene(rect_t const *screen, cstring_t map, texture_t const *te
 bool R_TraceMinimap(float x, float y, vec2_t *outWorld);
 bool R_WorldToMinimap(vec2_t const *world, vec2_t *outScreen);
 bool R_MinimapCameraBounds(rect_t const *screen, line3_t const rays[4], rect_t *box);
+void R_DrawUILineStrip(vertex_t const *vertices, uint32_t count); /* one-pixel lines in UI units: minimap outlines */
 void R_DrawMinimapCameraRect(rect_t const *screen);
 void R_DrawLoadingIndicator(rect_t const *rect, uint32_t time, color32_t color);
 void R_DrawPic(texture_t const *texture, float x, float y);

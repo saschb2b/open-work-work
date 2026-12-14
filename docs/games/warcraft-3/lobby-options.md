@@ -24,6 +24,12 @@ from words at −7n mod 61, −6n mod 59, −3n mod 53 and −n mod 47. Eliminat
 (word × 32 + bit). Rank is 1949. Set the three free bits to zero. The next 210 draws and independent
 positive and negative seeds check the result. Real draws use the low 23 bits divided by 2²³.
 
+Equal bounds draw nothing. Reversed bounds draw once and count up from the low bound
+(`tools/parity/probes/random-reversed.j`, five seeds, #1198). `GetRandomInt(low, high)` returns
+`low + ((|high − low| + 1) × draw >> 32)` and wraps past the 32-bit range: `GetRandomInt(2147483647,0)` gave
+−776178540, so it is not clamped. `GetRandomReal(low, high)` returns `low + fraction × |high − low|`, and
+`GetRandomReal(3,2)` lies between 3 and 4. `G_RandomWidth` (`g_local.h`) holds the width for both streams.
+
 To find the initial seed, match a pair of launch draws' difference against all four phases and walk the
 accumulator and phases backwards until the value modulo each period equals its phase. Monolith gives
 `0x77617233` (war3) with no initial advance. Each ordinary slot with no assigned race takes one draw,

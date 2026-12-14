@@ -76,7 +76,6 @@ TEST(renderer_terrain, map_editor_brush_stroke_reads_only_its_rectangle) {
 
     test_free(w3e);
     R_W3ClearTerrainDeformations();
-    R_FreeCameraHeightMap(&w3_camera_height);
     test_free(map.vertices);
     tr.world = saved_world;
 }

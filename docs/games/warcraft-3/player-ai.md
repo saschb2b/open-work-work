@@ -124,6 +124,14 @@ Before adding roots, fix and test ownership:
 - retain one ordered command/data collection per AI player for `CommandAI` and the `CommandsWaiting` family, with removal order verified before implementation;
 - stop AI on restart, player removal, victory/defeat, and map unload.
 
+**When the script runs.** `StartMeleeAI` and `StartCampaignAI` run the new script's `main` up to its first wait
+before the native returns (`G_BotRunNow`). After that, `G_BotRunFrame` resumes it each frame through `G_BotStep`.
+Both dispatch the triggers of the orders the script gave in that same step (`G_RunEventsNow`). On Plunder Isle,
+1.29.2 logged the first `HarvestWood` pass before the map script's next line, then passes at 1.000 and 2.000 s from a
+`Sleep(1.0)` loop. Before this, ours ran `main` a frame later and its orders' triggers a frame after that, so every
+pass came 0.2 s late (#1230, `t_ai_pass_phase.c`). A C caller of `G_BotStart` (tests, a replacement inside the AI)
+still leaves the first step to the next frame.
+
 Do not allocate active AI merely because W3I says `MAP_CONTROL_COMPUTER`. Human02 has several computer slots, but only the player passed to `StartCampaignAI` owns this script. The native call starts or replaces the player's AI; `PauseCompAI` controls it.
 
 ## Gameplay Boundary

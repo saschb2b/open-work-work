@@ -36,8 +36,9 @@ uint32_t G_DirectDraw(void) {
     return level.setup.random_value;
 }
 
-/* The high half of the product selects the inclusive interval, even across the full signed range. */
+/* The high half of the product selects the inclusive interval, even across the full signed range. Reversed bounds
+ * count up from `low` too and wrap past the integer range, as 1.29.2 does (#1198: GetRandomInt(2147483647,0) can give
+ * -776178540). */
 int32_t G_DirectInteger(int32_t low, int32_t high) {
-    uint64_t const width = (int64_t)high - low + 1;
-    return (int32_t)(low + (int64_t)((width * G_DirectDraw()) >> 32));
+    return (int32_t)((uint32_t)low + (uint32_t)((G_RandomWidth(low, high) * G_DirectDraw()) >> 32));
 }

@@ -69,26 +69,39 @@ TEST(wc3_minimap_camps, a_camp_removed_before_a_startup_reveal_keeps_its_disc) {
     mmc_end(&f);
 }
 
-/* A remembered disc gives way to a live camp there (DotA's creeps come to the camps it marked), and a camp that loses
- * its first creep keeps one disc. */
-TEST(wc3_minimap_camps, a_live_camp_takes_over_a_remembered_disc) {
-    static UnitBalance_t b3 = { .level = 3 }, b7 = { .level = 7 };
+/* Creeps that come later to a remembered camp draw their own disc over it (1.29.2, #1096: three Doom Guards made and
+ * removed in main(), three more there at 1 s, showed the red disc under a green one; ours let the live camp take over),
+ * and a camp that loses its first creep keeps one disc. */
+TEST(wc3_minimap_camps, a_later_camp_draws_beside_a_remembered_disc) {
+    static UnitBalance_t b7 = { .level = 7 };
     mmcFixture_t f;
-    edict_t *first;
+    edict_t *first, *second;
     color32_t tint;
+    uint32_t tough = 0, weak = 0;
 
     mmc_begin(&f);
     mmc_scout(0);
-    G_FreeEdict(mmc_creep(&b3, 600.0f, 600.0f));
-    mmc_frame();
-    first = mmc_creep(&b7, 600.0f, 600.0f);
-    mmc_creep(&b7, 700.0f, 600.0f); /* tough: 7 + 7 = 14, from 12 */
+    first = mmc_creep(&b7, 600.0f, 600.0f); /* made and removed before main() ended: tough, 7 + 7 */
+    second = mmc_creep(&b7, 700.0f, 600.0f);
+    G_FreeEdict(first);
+    G_FreeEdict(second);
     mmc_frame();
     T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
-    T_ASSERT(G_MinimapMarkerTint(mmc_contact_at(0, 650.0f, 600.0f, WC3_MINIMAP_CONTACT_CREEP_CAMP), &tint));
-    T_ASSERT(mmc_color_is(tint, 210, 4, 5));
+    first = mmc_creep(&b7, 600.0f, 600.0f);
+    mmc_creep(&b7, 700.0f, 600.0f);
+    mmc_frame();
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 2);
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ent = g_edicts + i;
+        if (!ent->inuse || G_MinimapMarkerContact(ent) != WC3_MINIMAP_CONTACT_CREEP_CAMP) continue;
+        T_ASSERT(G_MinimapMarkerTint(ent, &tint));
+        tough += mmc_color_is(tint, 210, 4, 5) && ent->s.model == MMC_TOUGH_MODEL; /* the remembered disc */
+        weak += mmc_color_is(tint, 1, 201, 2) && ent->s.model == MMC_SMALL_MODEL;  /* the later camp's */
+    }
+    T_EQ(tough, 1);
+    T_EQ(weak, 1);
     mmc_kill(first);
     mmc_frame();
-    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 1);
+    T_EQ(mmc_count(0, WC3_MINIMAP_CONTACT_CREEP_CAMP), 2);
     mmc_end(&f);
 }
