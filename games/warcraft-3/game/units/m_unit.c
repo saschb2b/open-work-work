@@ -19,6 +19,11 @@ bool G_UnitIsHero(edict_t const *ent);
  * after the death animation, then the corpse is removed (MiscData.txt). */
 #define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
 #define ORDER_ID_CANCEL 851976 // order id; 1.29.2's Cancel button (IssueImmediateOrderById(site, 851976), issue #700)
+/* Visits the occupied status slots of state (non-NULL) in index order, as a scan of all MAX_UNIT_STATUSES did: most
+ * units carry no status, and their per-tick lookups (Soul Burn, armor, modifiers) were a tenth of the tick (#2144). */
+#define FOR_EACH_STATUS(state, i) \
+    for (uint32_t occ_ = unit_status_occupied_mask(state), i = 0; \
+         occ_ && (i = (uint32_t)__builtin_ctz(occ_), occ_ &= occ_ - 1, true);)
 
 /* One strongest-only family while unit_status_modifier_total resolves a channel. */
 typedef struct {
@@ -2185,7 +2190,7 @@ float G_UnitArmorValue(edict_t const *ent) {
      * amount in AbilityData (AIda/DataA) rather than baking it into the unit or
      * status record; status expiry then removes the bonus automatically from
      * both combat and HUD calculations without adding save-state fields. */
-    FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
+    if (ent->unit_state) FOR_EACH_STATUS(ent->unit_state, i) {
         heroabilitystatus_t const *status = ent->unit_state->statuses + i;
         if (!status->level) continue;
         if (status->code == MAKEFOURCC('B', 'd', 'e', 'f')) {
@@ -2235,13 +2240,13 @@ static void UnitDispatchStatus(edict_t *ent, heroabilitystatus_t *slot, uint32_t
 
 /* Return the live slot so an ability can attach its applying rawcode/source after insertion. */
 heroabilitystatus_t *unit_findstatus(edict_t *ent, uint32_t code) {
-    if (ent) FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0)
+    if (ent && ent->unit_state) FOR_EACH_STATUS(ent->unit_state, i)
         if (ent->unit_state->statuses[i].level && ent->unit_state->statuses[i].code == code) return ent->unit_state->statuses + i;
     return NULL;
 }
 
 heroabilitystatus_t *unit_findstatussource(edict_t *ent, uint32_t code, edict_t const *source) {
-    if (ent) FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
+    if (ent && ent->unit_state) FOR_EACH_STATUS(ent->unit_state, i) {
         heroabilitystatus_t *status = ent->unit_state->statuses + i;
         if (status->level && status->code == code && status->source == source &&
             (!status->timestamp || status->timestamp > G_Time()) &&
@@ -2328,18 +2333,14 @@ uint32_t unit_status_occupied_mask(unitState_t const *state) {
  * Skip empty records using the same occupied-slot index as status levels. */
 bool unit_hasstatusstate(edict_t const *ent, wc3_status_state_t state) {
     uint32_t const mask = (uint32_t)state;
-    uint32_t occupied;
     if (!ent || !ent->unit_state || !mask || (mask & (mask - 1u))) return false;
     /* Spirit Walker's ospm form is intrinsically ethereal, not a Banish buff.
      * Check the current unit type before the timed status contributions so
      * dispelling Banish cannot erase the form's immunity. */
     if (state == WC3_STATUS_STATE_ETHEREAL &&
         ent->class_id == MAKEFOURCC('o','s','p','m')) return true;
-    occupied = unit_status_occupied_mask(ent->unit_state);
-    while (occupied) {
-        uint32_t const i = (uint32_t)__builtin_ctz(occupied);
+    FOR_EACH_STATUS(ent->unit_state, i) {
         heroabilitystatus_t const *status = ent->unit_state->statuses + i;
-        occupied &= occupied - 1;
         if (!status->level || !((status->state_mask | unit_builtin_status_states(status->code)) & mask)) continue;
         if (!status->timestamp || status->timestamp > G_Time()) return true;
     }
@@ -2422,7 +2423,7 @@ float unit_status_modifier_total(edict_t const *unit, wc3_status_modifier_type_t
     float result = 0.0f;
     unitState_t const *state = unit ? unit->unit_state : NULL;
     if (!state || type >= WC3_STATUS_MOD_COUNT) return 0.0f;
-    FOR_LOOP(i, MAX_UNIT_STATUSES) {
+    FOR_EACH_STATUS(state, i) {
         heroabilitystatus_t const *status = state->statuses + i;
         if (!status->level || !status->modifier_count || (status->timestamp && status->timestamp <= G_Time())) continue;
         FOR_LOOP(j, MIN(status->modifier_count, WC3_STATUS_MAX_MODIFIERS))

@@ -104,7 +104,8 @@ Timed statuses remain generic `abilstatus[]` records. Their common duration and
 expiration bookkeeping stays in `unit_updatestatuses()`; add apply, refresh, or remove
 procedure cases only when a status record can resolve its owning ability unambiguously.
 `unit_updatestatuses()` keeps a transient bit index of timed slots to avoid
-scanning empty records every frame. `G_UnitStatusLevel()` uses a second
+scanning empty records every frame. `G_UnitStatusLevel()`, `unit_findstatus()`,
+`unit_status_modifier_total()` and the other per-tick lookups in `m_unit.c` (its `FOR_EACH_STATUS`) use a second
 occupied-slot mask, including permanent statuses, so frequent status queries
 can skip empty records. `unit_applystatus()` and
 `unit_removestatus[_deferred]()` maintain both masks across additions,
