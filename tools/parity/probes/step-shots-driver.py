@@ -8,12 +8,17 @@ frame of the run's own display ($DISPLAY, its Xvfb) in the middle of each step, 
     STEP_SHOTS=DIR STEP_READY=portrait-ready.txt STEP_SECONDS=3 STEP_COUNT=12 \\
         python3 tools/oww.py retail MAP --result portrait-hp.txt --driver "python3 tools/parity/probes/step-shots-driver.py"
 
-It waits 5 s after the last frame, so the run outlives the probe's result file.
+It waits 5 s after the last frame, so the run outlives the probe's result file. A map whose loading screen waits for
+"Press any key to continue" (Reign of Chaos maps such as Sheep Tag) needs STEP_CONTINUE=X,Y: until the ready file
+appears, the driver clicks there every 2 s (400,535 at --fullscreen --size 800x600).
 """
 import glob
 import os
 import subprocess
+import sys
 import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
 
 def ready(name: str) -> list[str]:
@@ -26,8 +31,17 @@ def main() -> None:
     os.makedirs(folder, exist_ok=True)
     for path in ready(name):
         os.remove(path)
+    spot, clicker, last = os.environ.get("STEP_CONTINUE"), None, 0.0
+    if spot:
+        from oww_clicks import Clicker
+        clicker, spot = Clicker(os.environ["DISPLAY"]), tuple(int(v) for v in spot.split(","))
     while not ready(name):
+        if clicker and time.monotonic() - last >= 2.0:
+            clicker.click(1, *spot)
+            last = time.monotonic()
         time.sleep(0.1)
+    if clicker:
+        clicker.close()
     start = time.monotonic()
     for step in range(count):
         time.sleep(max(0.0, start + (step + 0.5) * seconds - time.monotonic()))
