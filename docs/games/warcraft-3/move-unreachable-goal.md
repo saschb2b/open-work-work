@@ -348,10 +348,24 @@ step, though both end at the same stand point. An LTlt at (2112, -6976) (4 by 4 
 | Open Work Work | straight to (2032, -6896), the tree's north-west corner | down its west face to (2032, -7056), then (2288, -7312) | about 1244 |
 | 1.29.2 | straight to about (2030, -7176), 120 below the tree's south-west corner | east-south-east to the point | about 1226 |
 
-Ours is a complete bounded route (`CM_FindBoundedPath`, status complete, four turns) that hugs the corners. 1.29.2's
+Ours was a complete bounded route (`CM_FindBoundedPath`, status complete, four turns) that hugs the corners. 1.29.2's
 first leg turns 120 below a corner that it could have cut. The two lengths are within 20, a near tie of the kind
 [above](#one-fresh-order-per-map), so no rule follows from one scene. On Lost Temple it costs the Golem 0.56 s: its
 first swing is at 3.7 s here and 3.14 s in 1.29.2, because the Peasant on the tree's west face is farther from it.
+
+`tools/parity/probes/lt-tree-route.j` (December 2026) repeats the route with the camp removed, from eight starts north-
+west of the tree to (2340, -7312); eight more start and goal pairs round the tree were run from a copy of it. Retail's
+walkable ground there (an item put on every 16th point) is the tree and the shore south-east of it, and every point of
+our routes lies on it, so the two games differ in the route they choose, not in the map.
+
+- **1.29.2 never goes by the tree's north-west corner.** Where its route hugs the tree, the first leg runs straight to
+  the south-west corner and round it. Ours took its first turn at the north-west corner and walked down the west face,
+  17 to 29 farther, in six of the sixteen scenes. `CM_FindBoundedPath` kept at most 16 cells of the A* path per turn,
+  and from the north-west 16 cells end at that corner. It now keeps the whole clear run (`t_route_face_waypoint.c`):
+  to (2280, -7250) the route runs straight to (2014, -7014), 1106 long, where 1.29.2's ran to (2010, -7021), 1103
+  plus its 10-unit stop. On Lost Temple the Golem's first swing comes at 3.3 s instead of 4.0 s (1.29.2: 3.14 s).
+- **1.29.2 does not cut straight to a goal south of the tree** when that line clears the corner by 72 to 100: it turns
+  near (2030, -7180) first, 13 to 27 longer. No rule fits yet; ours still goes straight.
 
 For the shore and square offset probes, use `route_probe.splice` without the third argument so it calls
 `Probe_Start()`. For the shore, take `war3map.j` from `Maps/(4)LostTemple.w3m` and pack into a copy of that
