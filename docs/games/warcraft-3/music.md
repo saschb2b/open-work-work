@@ -223,6 +223,11 @@ GetSoundFileDuration(path) -> milliseconds
 - Ogg Vorbis: reads the identification-header sample rate and final page granule position;
 - FLAC: reads STREAMINFO sample rate and total-sample count.
 
+Every length is rounded to the nearest ms, as 1.29.2 answers (#1839): `Warning.wav` (41983 frames at 22050 Hz,
+1903.99 ms) is 1904 and `FootmanWhat1.wav` 600, where truncation gave 1903 and 599. The MP3 scan sums each frame's
+length in nanoseconds; summing truncated microseconds lost 0.45 us a 44.1 kHz frame, and `Human1.mp3` (10452
+frames, 273031.84 ms) read 273027 where 1.29.2 reads 273032.
+
 Missing, malformed, or unsupported files return `0`, matching the safe native fallback. This metadata path is available in both default and `FFMPEG=1` builds and keeps game/JASS ownership independent of client decoder availability.
 
 ## Playlist Behavior

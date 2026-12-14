@@ -26,11 +26,13 @@ static uint64_t Audio_ReadLE64(uint8_t const *p) {
     return value;
 }
 
+/* numerator / denominator ms, rounded to the nearest: 1.29.2 reads Warning.wav's 1903.99 ms as 1904 and
+ * FootmanWhat1.wav's 599.86 as 600, where this truncated (#1839). */
 static int32_t Audio_Millis(uint64_t numerator, uint64_t denominator) {
     uint64_t millis;
 
     if (!denominator) return 0;
-    millis = numerator / denominator;
+    millis = (numerator + denominator / 2) / denominator;
     return (int32_t)MIN(millis, (uint64_t)0x7fffffff);
 }
 
@@ -133,7 +135,8 @@ static bool Audio_Mp3Frame(uint8_t const *p, uint32_t remaining, mp3FrameInfo_t 
 
 static int32_t Audio_Mp3Duration(uint8_t const *data, uint32_t size) {
     uint32_t offset = 0;
-    uint64_t micros = 0;
+    uint64_t nanos = 0; /* each frame's microseconds, truncated, lost 0.45 us a 44.1 kHz frame: Human1.mp3 read
+                         * 273027 ms where 1.29.2 reads 273032 (#1839) */
     uint32_t frames = 0;
 
     if (!data || size < 4) return 0;
@@ -151,11 +154,11 @@ static int32_t Audio_Mp3Duration(uint8_t const *data, uint32_t size) {
             offset++;
             continue;
         }
-        micros += ((uint64_t)frame.samples * 1000000u) / frame.sample_rate;
+        nanos += ((uint64_t)frame.samples * 1000000000u) / frame.sample_rate;
         frames++;
         offset += frame.length;
     }
-    return frames ? Audio_Millis(micros + 500u, 1000u) : 0;
+    return frames ? Audio_Millis(nanos, 1000000u) : 0;
 }
 
 static int32_t Audio_OggVorbisDuration(uint8_t const *data, uint32_t size) {
