@@ -4,10 +4,10 @@ stack-use-after-return Test_StringsEqual shared/test.h
 stack-use-after-return nk_layout_widget_space vendor/nuklear/src/nuklear_layout.c
 ubsan left shift of N by N places cannot be represented in type 'int' in renderer/r_dds.c
 ubsan left shift of negative value N in sound/s_sound.c
-ubsan load of address with insufficient space for an object of type 'const char *' in games/warcraft-3/game/g_save.c
+ubsan load of address with insufficient space for an object of type 'const char *' in games/warcraft-3/game/session/g_save.c
 ubsan load of misaligned address for type 'const uint32_t' in games/warcraft-3/game/g_commands.c
 ubsan load of misaligned address for type 'const uint32_t' in games/warcraft-3/game/units/m_unit.c
-ubsan load of misaligned address for type 'int' in games/warcraft-3/game/g_save.c
+ubsan load of misaligned address for type 'int' in games/warcraft-3/game/session/g_save.c
 ubsan load of misaligned address for type 'uint16_t' in games/warcraft-3/tests/test_editor_symcentre.c
 ubsan load of misaligned address for type 'uint32_t' in common/mpq.c
 ubsan load of misaligned address for type 'uint32_t' in tests/test_mpq_compression.c

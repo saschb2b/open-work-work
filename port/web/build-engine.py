@@ -6,7 +6,6 @@ This build mounts browser-local archives via WasmFS OPFS; full runtime compatibi
 import argparse
 import pathlib
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -60,19 +59,10 @@ def main():
     wc3_share = ROOT / wc3 / "share"
     if not (wc3_share / "config.cfg").is_file():
         raise SystemExit("missing Warcraft III defaults: " + str(wc3_share / "config.cfg"))
-    # The browser's F12 shortcut opens the single-player message log. Keep this
-    # platform-specific binding out of the shared native defaults.
     web_share = out / "warcraft-3-share"
     shutil.copytree(wc3_share, web_share, dirs_exist_ok=True)
     # Match make install-share so map scripts see the same bundled declarations.
     shutil.copy2(ROOT / wc3 / "game/common.txt", web_share / "Scripts/common.txt")
-    config = web_share / "config.cfg"
-    config_text = config.read_text(encoding="utf-8")
-    config_text, replacements = re.subn(
-        r'(?m)^bind F12 "[^"]*"$', 'bind F12 "cmd log"', config_text)
-    if replacements != 1:
-        raise SystemExit("expected exactly one F12 binding in " + str(wc3_share / "config.cfg"))
-    config.write_text(config_text, encoding="utf-8")
     module_sources = {
         # shared/test.c defines a function-like TEST macro. In a unity build
         # that leaks into blast.c, where #ifdef TEST enables its standalone

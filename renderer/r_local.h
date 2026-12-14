@@ -115,6 +115,7 @@ struct texture {
     color32_t first_pixel; /* Decoded level-zero texel, for authored solid-color assets. */
     bool has_first_pixel;
     bool solid; /* every level-zero texel equals first_pixel: drawing it equals a first_pixel-tinted white quad */
+    uint8_t levels; /* mip levels uploaded without a gap from level 0 (R_SetMipChain); more than 1 samples them */
     uint32_t texid;
     uint32_t width;
     uint32_t height;
@@ -445,6 +446,8 @@ void R_InitTextureFormats(void);
 void R_SetBoundAnisotropy(void);
 void R_UpdateAnisotropy(void);
 void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip);
+void R_SetMipChain(texture_t *texture, uint32_t levels);
+texture_t *R_LoadTextureSTB(handle_t data, uint32_t filesize);
 void R_BindTexture(texture_t const *texture, uint32_t unit);
 void R_ActiveTexture(GLenum texture);
 void R_BindGLTexture(GLenum target, GLuint texture);
@@ -453,7 +456,7 @@ void R_InvalidateTextureBindingCache(void);
 void R_SetTextureBindingCacheEnabled(bool enabled);
 void R_GetTextureBindingCacheStats(uint32_t *requests, uint32_t *skipped, uint32_t *bind_calls, uint32_t *unit_calls);
 void R_SetTextureWrap(texture_t const *texture, bool wrapS, bool wrapT);
-void R_SetTextureClampLinear(texture_t const *texture, bool wrapS, bool wrapT);
+void R_SetTextureSampling(texture_t const *texture, bool wrapS, bool wrapT, bool mips);
 void R_DrawEntity(renderEntity_t const *edict, bool shad);
 void R_DrawSupportedEntityOverlays(void);
 void R_DrawSplatRects(void);
@@ -574,6 +577,7 @@ typedef struct {
     bool repeat;
     TEXMAP_FLAGS wrap; /* per-axis repeat on top of `repeat` */
     bool opaque; /* GL_BLEND off: texture alpha ignored */
+    bool atlas; /* images packed side by side: sample level 0 only, the smaller mips would bleed them together */
 } drawImageBatchParams_t;
 void R_DrawImageBatch(texture_t const *texture, SHADERTYPE shaderType, BLEND_MODE alphamode, float uActiveGlow, float uRadialShade, bool hasClip, rect_t const *clip, vertex_t const *vertices, uint32_t num_vertices, bool repeat);
 void R_DrawImageBatchEx(drawImageBatchParams_t const *params);

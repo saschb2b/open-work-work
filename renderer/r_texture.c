@@ -1,4 +1,5 @@
 #include "r_local.h"
+#include "stb/stb_image.h"
 #include <ctype.h>
 
 /* Asset references may retain a .tga source name after conversion to BLP; actual TGA files take precedence. */
@@ -95,7 +96,8 @@ enum {
     R_TP_WRAP_VALID = 1u << 0,
     R_TP_WRAP_S = 1u << 1,
     R_TP_WRAP_T = 1u << 2,
-    R_TP_LINEAR = 1u << 3,
+    R_TP_FILTER_VALID = 1u << 3, /* MIN/MAG filters are the ones R_SetTextureSampling sets */
+    R_TP_MIPS = 1u << 4, /* ...with MIN sampling the mip chain */
 };
 static struct { GLuint texid; uint8_t flags; } r_tex_params[R_TEX_PARAM_SLOTS];
 
@@ -393,42 +395,33 @@ void R_BindTexture(texture_t const *texture, uint32_t unit) {
     R_BindGLTexture(GL_TEXTURE_2D, texture ? texture->texid : tr.texture[TEX_WHITE]->texid);
 }
 
-void R_SetTextureWrap(texture_t const *texture, bool wrapS, bool wrapT) {
+/* Wrap and filters of a texture, through the r_tex_params cache. A texture with a mip chain samples it when drawn
+   below its size (GL_LINEAR_MIPMAP_LINEAR), unless `mips` is false: an atlas whose images sit side by side would bleed
+   into its neighbours in the smaller levels. Magnified and 1:1 texels are GL_LINEAR either way. UI draws used to set
+   plain GL_LINEAR on everything (001b4360a), which turned every UI image's mips off but also let a BLP with a gap in
+   its chain draw; R_SetMipChain counts only a chain without gaps, so a texture keeps a filter it can sample. */
+void R_SetTextureSampling(texture_t const *texture, bool wrapS, bool wrapT, bool mips) {
     if (!texture) return;
     uint32_t const slot = R_TexParamSlot(texture->texid);
-    uint8_t const want = R_TP_WRAP_VALID | (wrapS ? R_TP_WRAP_S : 0) | (wrapT ? R_TP_WRAP_T : 0);
-    if (r_tex_params[slot].texid == texture->texid &&
-        (r_tex_params[slot].flags & (R_TP_WRAP_VALID | R_TP_WRAP_S | R_TP_WRAP_T)) == want)
-        return;
+    uint8_t const want = R_TP_WRAP_VALID | R_TP_FILTER_VALID | (wrapS ? R_TP_WRAP_S : 0) | (wrapT ? R_TP_WRAP_T : 0) |
+                         (mips && texture->levels > 1 ? R_TP_MIPS : 0);
+    uint8_t const have = r_tex_params[slot].texid == texture->texid ? r_tex_params[slot].flags : 0, diff = have ^ want;
+    if (!diff) return;
     R_BindGLTexture(GL_TEXTURE_2D, texture->texid);
-    R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-    R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-    if (r_tex_params[slot].texid != texture->texid) {
-        r_tex_params[slot].texid = texture->texid;
-        r_tex_params[slot].flags = want;
-    } else {
-        r_tex_params[slot].flags = (r_tex_params[slot].flags & ~(R_TP_WRAP_S | R_TP_WRAP_T)) | want;
-    }
-}
-
-void R_SetTextureClampLinear(texture_t const *texture, bool wrapS, bool wrapT) {
-    if (!texture) return;
-    uint32_t const slot = R_TexParamSlot(texture->texid);
-    uint8_t const want = R_TP_WRAP_VALID | R_TP_LINEAR | (wrapS ? R_TP_WRAP_S : 0) | (wrapT ? R_TP_WRAP_T : 0);
-    if (r_tex_params[slot].texid == texture->texid && r_tex_params[slot].flags == want) return;
-    R_BindGLTexture(GL_TEXTURE_2D, texture->texid);
-    if (r_tex_params[slot].texid != texture->texid ||
-        (r_tex_params[slot].flags & (R_TP_WRAP_VALID | R_TP_WRAP_S | R_TP_WRAP_T)) != (want & ~R_TP_LINEAR)) {
+    if (diff & (R_TP_WRAP_VALID | R_TP_WRAP_S | R_TP_WRAP_T)) {
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS ? GL_REPEAT : GL_CLAMP_TO_EDGE);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT ? GL_REPEAT : GL_CLAMP_TO_EDGE);
     }
-    if (r_tex_params[slot].texid != texture->texid || !(r_tex_params[slot].flags & R_TP_LINEAR)) {
-        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    if (diff & (R_TP_FILTER_VALID | R_TP_MIPS)) {
+        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, want & R_TP_MIPS ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     }
     r_tex_params[slot].texid = texture->texid;
     r_tex_params[slot].flags = want;
 }
+
+/* Models and terrain set only the wrap and always sample a texture's mips, restoring them after an atlas draw. */
+void R_SetTextureWrap(texture_t const *texture, bool wrapS, bool wrapT) { R_SetTextureSampling(texture, wrapS, wrapT, true); }
 
 texture_t *R_AllocateTexture(uint32_t width, uint32_t height) {
     texture_t *texture = ri.MemAlloc(sizeof(texture_t));
@@ -497,18 +490,47 @@ void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip) {
     R_BindGLTexture(GL_TEXTURE_2D, texture->texid);
     R_Call(glTexImage2D, GL_TEXTURE_2D, mip->level, internal, mip->width, mip->height, 0, format, GL_UNSIGNED_BYTE, rgba ? rgba : mip->pixels);
     if (rgba) ri.MemFree(rgba);
-    if (mip->level > 0) {
-        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mip->level);
-        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        R_SetBoundAnisotropy();
-        R_ForgetTexParams(texture->texid);
+    if (mip->level == texture->levels && mip->level > 0) {
+        R_SetMipChain(texture, mip->level + 1);
+    } else if (mip->level > 0) {
+        /* A level after a gap would make the chain incomplete, which GL samples as black: keep the levels before it. */
+        fprintf(stderr, "R_LoadTextureMipLevel: texture %u level %u follows a gap at %u; sampling stops there\n", texture->texid, mip->level, texture->levels);
     } else {
+        texture->levels = 1;
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         uint32_t const slot = R_TexParamSlot(texture->texid);
         r_tex_params[slot].texid = texture->texid;
-        r_tex_params[slot].flags = R_TP_WRAP_VALID | R_TP_WRAP_S | R_TP_WRAP_T | R_TP_LINEAR;
+        r_tex_params[slot].flags = R_TP_WRAP_VALID | R_TP_WRAP_S | R_TP_WRAP_T | R_TP_FILTER_VALID;
     }
+}
+
+/* The bound texture has `levels` levels from 0 without a gap: sample them (trilinear, anisotropic) when there are more
+   than one. Every mip chain goes through here, so texture_t.levels is what the filter of R_SetTextureSampling reads. */
+void R_SetMipChain(texture_t *texture, uint32_t levels) {
+    texture->levels = (uint8_t)levels;
+    R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)levels - 1);
+    R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    if (levels > 1) R_SetBoundAnisotropy();
+    R_ForgetTexParams(texture->texid);
+}
+
+/* PNG and TGA images (launcher art, the app emblem, map imports) carry no mip chain, unlike BLP: GL builds one
+   (glGenerateMipmap is core in GL 3 and GLES 3, every context here) so an image drawn below its size samples it. */
+texture_t *R_LoadTextureSTB(handle_t data, uint32_t filesize) {
+    int width, height;
+    if (!data || filesize > INT32_MAX) return NULL;
+    uint8_t *image = stbi_load_from_memory((stbi_uc const *)data, (int)filesize, &width, &height, NULL, STBI_rgb_alpha);
+    if (!image || width <= 0 || height <= 0) return NULL;
+    texture_t *texture = R_AllocateTexture((uint32_t)width, (uint32_t)height);
+    uint32_t levels = 1;
+    while ((uint32_t)MAX(width, height) >> levels) levels++;
+    /* STB already returns RGBA; the old BGRA copy made colors depend on the uploader's OS branch. */
+    R_LoadTextureMipLevel(texture, &(texMip_t){ image, (uint32_t)width, (uint32_t)height, 0, PIXEL_RGBA });
+    stbi_image_free(image);
+    R_Call(glGenerateMipmap, GL_TEXTURE_2D);
+    R_SetMipChain(texture, levels);
+    return texture;
 }

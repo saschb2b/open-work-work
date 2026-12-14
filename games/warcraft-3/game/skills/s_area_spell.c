@@ -667,7 +667,9 @@ void starfall_think(edict_t *ent) {
         uint32_t const dmg = G_UnitIsStructure(target) && building_scale > 0.0f
             ? (uint32_t)MAX(1.0f, (float)ent->damage * building_scale)
             : ent->damage;
-        S_SpellDamage(target, caster, dmg);
+        /* Fix (#1815): the stars pierce spell immunity; 1.29.2's magic-immune Footman took them as the plain one
+         * did, and the armor table still applies (an Archmage took 35 of 50). Ordinary spell damage spared it. */
+        S_SpellDamageUltimate(target, caster, dmg, false);
         if (target_art_code && strlen(target_art_code) >= 4)
             G_SpawnAbilityEffectTarget(FS_SLKKey(target_art_code), WC3_EFFECT_TARGET, 0,
                                        target, "origin", true);

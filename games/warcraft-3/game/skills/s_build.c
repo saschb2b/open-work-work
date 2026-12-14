@@ -308,6 +308,19 @@ static void build_clear_queued_indicator(unitOrder_t const *queued) {
         G_FreeEdict(preview);
 }
 
+/* Fix (#1762): 1.29.2 runs CONSTRUCT_START's triggers while the new structure still has its full life and gives it
+ * the construction's start life right after them, in the same frame (construct-life.j: a Farm read 500 of 500 inside
+ * the trigger and 50 from a 0 s timer started there). The race's construction set the start life first, so the
+ * triggers read 10%. They run now, under the full life, and the start life comes back unless they removed the site. */
+static void build_publish_construct_start(edict_t *building) {
+    float const start = building->health.value;
+    uint32_t const spawn = building->spawn_time;
+    G_SetHealth(building, building->health.max_value);
+    G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_START);
+    G_RunEventsNow();
+    if (building->inuse && building->spawn_time == spawn) G_SetHealth(building, start);
+}
+
 void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim) {
     PATHSTR buffer = { 0 };
     UnitUI_t const *ui = G_UnitUI(unit_id);
@@ -564,7 +577,7 @@ void build_build(edict_t *ent) {
                 building->build ? (long)(building->build - globals.edicts) : -1L);
     }
     G_CreepGuardConstructionStarted(building);
-    G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_START);
+    build_publish_construct_start(building);
     /* Fix (#1706): 1.29.2's Peasant took the target order repair on its placed site right after construct-start, with
      * the issued-order events, and read it until the building was done; here it read 0, as if idle
      * (econ-build-order.j). */
@@ -612,6 +625,15 @@ bool build_menu_send_builder(edict_t *clent, vec2_t const *location) {
             G_ShowBuildCommandError(clent, state, reason);
         else
             G_BuildError(clent, "Unable to build that structure.");
+        return false;
+    }
+    /* Fix (#1972): 1.29.2 refuses a player's placement whose centre the player never explored, "Must explore there
+     * first." (Cantsee), before ordering or paying; explored ground in fog is fine (explore-place.j). JASS build
+     * orders do not ask (build-explore.j). The engine took the site, and since #1704 its cost. */
+    snapped = *location;
+    G_SnapBuildingPoint(clent->client->menu.build_project, &snapped);
+    if (G_FowPointState(clent->client->ps.number, &snapped) == WC3_FOG_STATE_MASKED) {
+        G_ShowCommandErrorKey(clent, "Cantsee", NULL);
         return false;
     }
     placement = G_EvaluateBuildPlacement(builder, clent->client->menu.build_project, location, &snapped);

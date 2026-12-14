@@ -457,9 +457,16 @@ uint32_t TimerStart(jass_t *j) {
     if (whichTimer) G_TimerStart(whichTimer, G_TimerTicks(timeout), periodic, handlerFunc);
     return 0;
 }
+/* In a periodic timer's own expiry (its callback and expiry triggers) the elapsed time is the whole timeout until
+ * time moves on: 1.29.2 read 0.500 in a 0.5 s periodic callback on every expiry. The timer is re-armed before its
+ * callback runs, so this read 0 (#1796). */
 uint32_t TimerGetElapsed(jass_t *j) {
     gtimer_t *whichTimer = jass_checkhandle(j, 1, "timer");
-    return jass_pushnumber(j, whichTimer ? G_TimerSeconds(whichTimer->duration - G_TimerRemaining(whichTimer)) : 0.0f);
+    bool expiring;
+    if (!whichTimer) return jass_pushnumber(j, 0.0f);
+    expiring = whichTimer->periodic && jass_getcontext(j)->timer == whichTimer &&
+        G_TimerRemaining(whichTimer) == whichTimer->duration;
+    return jass_pushnumber(j, G_TimerSeconds(expiring ? whichTimer->duration : whichTimer->duration - G_TimerRemaining(whichTimer)));
 }
 uint32_t TimerGetRemaining(jass_t *j) {
     gtimer_t *whichTimer = jass_checkhandle(j, 1, "timer");

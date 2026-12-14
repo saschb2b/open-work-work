@@ -83,8 +83,6 @@ texture_t *R_LoadTextureDDS(handle_t data, uint32_t filesize) {
         }
 
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mipMapCount - 1);
-        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 
         uint32_t offset = 0, w = width, h = height;
         for (uint32_t i = 0; i < mipMapCount; i++) {
@@ -98,8 +96,7 @@ texture_t *R_LoadTextureDDS(handle_t data, uint32_t filesize) {
             offset += size;
             w=MAX(1,w/2); h=MAX(1,h/2);
         }
-        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mipMapCount - 1);
-        R_SetBoundAnisotropy();
+        R_SetMipChain(texture, MAX(mipMapCount, 1));
     } else if (isRGB || (flags & 0x20000)) { /* RGB or luminance */
         GLint internalFormat;
         GLenum format;
@@ -133,8 +130,6 @@ texture_t *R_LoadTextureDDS(handle_t data, uint32_t filesize) {
         }
 
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mipMapCount ? mipMapCount - 1 : 0);
-        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipMapCount > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
 
         uint32_t offset = 0, w = width, h = height;
         uint32_t levels = mipMapCount > 0 ? mipMapCount : 1;
@@ -157,7 +152,7 @@ texture_t *R_LoadTextureDDS(handle_t data, uint32_t filesize) {
             w = MAX(w / 2, 1);
             h = MAX(h / 2, 1);
         }
-        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, levels - 1);
+        R_SetMipChain(texture, levels);
     } else {
         DDS_UnsupportedOnce();
         R_DeleteGLTextures(1, &texture->texid);

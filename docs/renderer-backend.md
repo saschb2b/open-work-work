@@ -70,6 +70,27 @@ Alpha-to-coverage is for cutout coverage, not general order-independent transpar
 True blended and additive material modes keep their existing blend/depth contracts.
 See [Build And Renderer Platforms](build-and-renderer-platforms.md) for build commands and the GLES3 contract.
 
+## UI image filtering
+
+A UI image samples its mip chain when it is drawn below its size, as model and terrain textures do: icons, FDF
+backdrops, the minimap and launcher art no longer alias and shimmer at 1280x720 and below. Magnified and 1:1 texels
+stay plain `GL_LINEAR`, so art drawn at or above its size is as sharp as before.
+
+- **One count says what a texture can sample.** `texture_t.levels` holds the mip levels uploaded without a gap from
+  level 0; every chain goes through `R_SetMipChain` (`renderer/r_texture.c`), which sets `GL_TEXTURE_MAX_LEVEL`, the
+  minification filter and anisotropy. BLP and DDS upload their own levels; PNG and TGA (`R_LoadTextureSTB`) get one
+  from `glGenerateMipmap`, core in GL 3 and GLES 3. A level that follows a missing one is logged and left out: GL
+  samples an incomplete chain as black.
+- **One function sets wrap and filters.** `R_SetTextureSampling(texture, wrapS, wrapT, mips)` keeps both in the
+  `r_tex_params` cache; the UI batch (`R_DrawImageBatchEx`) and `R_SetTextureWrap` (models, terrain, lightning) both
+  call it, so a texture shared between the two keeps its mips whichever drew it last.
+- **Atlases keep level 0.** A backdrop's edge file packs its 8 strips side by side, and the smaller levels blend each
+  strip into its neighbours, which shows as a line of the next strip along an edge. `R_DrawBackdrop` draws edges with
+  `drawImageBatchParams_t.atlas`, which samples level 0 only, as every UI image did before. Padding the strips would
+  need a re-laid copy of every edge file, and clamping the level per texture would also clamp it for any other use.
+- **History.** 001b4360a, a menu rendering fix, forced plain `GL_LINEAR` on every UI draw without saying why. It
+  turned every UI image's mips off; it also let a BLP whose chain had a gap draw, which the gap check above keeps.
+
 ## Loading spinner
 
 `re.DrawLoadingIndicator` (`renderer/r_spinner.c`) draws the launcher's busy marks: a ring whose alpha ramps once

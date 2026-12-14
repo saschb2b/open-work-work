@@ -153,9 +153,10 @@ static bool JassUnitWeaponIntegerField(edict_t *unit, uint32_t field, int32_t in
     if (!attack) return false;
     switch (field) {
         case MAKEFOURCC('u','a','1','b'):
-            /* damageBase includes permanent research bonuses; the field is the unit's own base. */
-            if (set) attack->damageBase = (uint32_t)MAX(0, *value + (int32_t)attack->permanentDamageBonus);
-            else *value = (int32_t)attack->damageBase - (int32_t)attack->permanentDamageBonus;
+            /* The whole base, the player's damage upgrades included: 1.29.2 reads an Archer's 15 as 18 after
+             * Marksmanship. The research bonus was left out of the read and added on top of a write (#1804). */
+            if (set) attack->damageBase = (uint32_t)MAX(0, *value);
+            else *value = (int32_t)attack->damageBase;
             return true;
         case MAKEFOURCC('u','a','1','t'):
             /* The field's integer is the UnitWeapons attack type order, which attackType_t follows. */
