@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "skills/s_skills.h"
 
 #define FOW_INVALID_CELL 0xffffffffu // sentinel; returned when a world point has no initialized FOW grid
 #define FOW_PATHING_PIXEL_SIZE 32.0f // world units; size of one pathTex pixel
@@ -1762,7 +1763,16 @@ static void G_FowDiffVisibleRows(fowPlayerGrid_t *grid) {
     }
 }
 
-/* Scan all edicts once for unit sight, Faerie Fire vision sharing, and active Far Sight thinkers. */
+/* A live area reveal: Far Sight's thinker, or the Flare's or Crystal Ball's (human_ability_think, the only of its
+ * thinkers with an area in collision). Each holds its player and area and is applied again after every fog update.
+ * Only Far Sight's was, so the Flare and Crystal Ball wrote their area visible in their think and the fog update at
+ * the end of the same frame fogged it again (tools/parity/probes/reveal-spells.j: visible in 1.29.2). */
+static bool G_FowIsAreaReveal(edict_t const *ent) {
+    return ent->inuse && (ent->think == far_sight_think || ent->think == human_ability_think) &&
+           ent->s.player < MAX_PLAYERS && G_Time() < ent->spawn_time && ent->collision > 0.0f;
+}
+
+/* Scan all edicts once for unit sight, Faerie Fire vision sharing, and active area reveals. */
 static bool G_FowScanSources(uint32_t viewers, uint32_t const owner_viewers[MAX_PLAYERS],
                              uint32_t const shared_viewers[MAX_PLAYERS], bool is_night,
                              edict_t const **far_sights, uint32_t *num_far_sights) {
@@ -1772,8 +1782,7 @@ static bool G_FowScanSources(uint32_t viewers, uint32_t const owner_viewers[MAX_
     FOR_LOOP(i, globals.num_edicts) {
         edict_t const *ent = &g_edicts[i];
         if (!ent->inuse) continue;
-        if (ent->think == far_sight_think && ent->s.player < MAX_PLAYERS &&
-            G_Time() < ent->spawn_time && ent->collision > 0.0f) {
+        if (G_FowIsAreaReveal(ent)) {
             if (*num_far_sights < FOW_MAX_FAR_SIGHT_THINKERS) far_sights[(*num_far_sights)++] = ent;
             else overflow = true;
         }
@@ -1825,12 +1834,11 @@ static bool G_FowScanSources(uint32_t viewers, uint32_t const owner_viewers[MAX_
 
 static void G_FowApplySpecialReveals(uint32_t viewers, edict_t const *const *far_sights,
                                      uint32_t num_far_sights, bool overflow) {
-    /* Far Sight ignores terrain line-of-sight blockers and applies after unit sight, before script modifiers. */
+    /* Area reveals ignore terrain line-of-sight blockers and apply after unit sight, before script modifiers. */
     if (overflow) {
         FOR_LOOP(i, globals.num_edicts) {
             edict_t const *ent = &g_edicts[i];
-            if (!ent->inuse || ent->think != far_sight_think || ent->s.player >= MAX_PLAYERS ||
-                G_Time() >= ent->spawn_time || ent->collision <= 0.0f) continue;
+            if (!G_FowIsAreaReveal(ent)) continue;
             G_FowSetStateRadius(&(fogWrite_t){ ent->s.player, WC3_FOG_STATE_VISIBLE, true },
                                 &ent->s.origin2, ent->collision);
         }

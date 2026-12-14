@@ -1003,6 +1003,8 @@ BZ_SIMPLE_SPELL_PROC(AbilityItemDetectAoe) {
     thinker->owner = caster;
     thinker->class_id = code;
     thinker->s.origin2 = st.point;
+    /* The player and area make it an area reveal the fog update applies again each frame (G_FowIsAreaReveal). */
+    thinker->s.player = caster->s.player; thinker->collision = radius;
     G_AddChannel(thinker);
     G_GetChannel(thinker)->owner_spawn_time = caster->spawn_time;
     thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f);
