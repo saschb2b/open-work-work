@@ -262,5 +262,6 @@ editorExport_t GetEditorAPI(editorImport_t const *import) {
         .Frame = Ed_Frame,
         .BridgeBegin = Ed_AgentBegin,
         .BridgeEnd = Ed_AgentEnd,
+        .BridgeHold = Ed_AgentHold,
     };
 }

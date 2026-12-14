@@ -14,7 +14,7 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 13 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 14 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
@@ -27,7 +27,8 @@
                              // editorImport_t gained GameLog, the test game's output for the Play tab; 12:
                              // editorImport_t gained FS_SetOverlay and FS_Changed, refExport_t ForgetFile, for a
                              // map's imported files (docs/editor/imported-assets.md); 13: editorImport_t gained
-                             // FS_ForEachDiskEntry and FS_CreateDirectoryPath, for the Import Manager's folders
+                             // FS_ForEachDiskEntry and FS_CreateDirectoryPath, for the Import Manager's folders;
+                             // 14: editorExport_t gained BridgeHold, the Agent panel's Ask before applying
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {
@@ -105,6 +106,9 @@ typedef struct {
      * when a line of it was an error. */
     void (*BridgeBegin)(cstring_t id, cstring_t cmds);
     void (*BridgeEnd)(bool ok);
+    /* Asked once a request's commands, input and screenshots are done: true while the module holds its answer, the
+     * user reviewing its edits. The host then answers it pending and reads no next request until this is false. */
+    bool (*BridgeHold)(void);
 } editorExport_t;
 
 typedef editorExport_t (*getEditorAPI_t)(editorImport_t const *import);

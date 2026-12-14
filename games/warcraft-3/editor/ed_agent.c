@@ -7,6 +7,8 @@
  * (edCmd_t.req), so Revert knows whether the request's edits are still what Ctrl+Z takes back next.
  */
 #include "ed_agent.h"
+#include "ed_agent_review.h"
+#include "ed_ai.h"
 #include "ed_batch.h"
 #include "ed_context.h"
 #include "ed_fit.h"
@@ -28,11 +30,9 @@
 #define ED_AGENT_CLEAR 60.0f     // pixels; the Clear button's width
 #define ED_AGENT_PILL "AI working..."
 
-/* What a card is at: its request runs, ran, was taken back by Revert or accepted by Keep. */
-typedef enum { AGENT_WORKING, AGENT_DONE, AGENT_REVERTED, AGENT_KEPT } edAgentState_t;
-
-/* A placed record a request touched, by creation number (a camera by index: ed_changes.c's Ed_ChangeRef). */
-typedef struct { edLayer_t layer; uint32_t ref; } edAgentRef_t;
+/* What a card is at: its request runs, ran, was taken back by Revert or accepted by Keep. With Ask first, a request
+ * that edited waits for review once its commands ran (pending), then is Kept by Accept or rejected by Reject. */
+typedef enum { AGENT_WORKING, AGENT_DONE, AGENT_REVERTED, AGENT_KEPT, AGENT_PENDING, AGENT_REJECTED } edAgentState_t;
 
 /* One request's card. net: per layer the records it put in less those it took out; changed: those it moved or
  * modified; kinds: a bit per edCmdKind_t it made; rect: the world rectangle of terrain it touched (area). edits: the
@@ -68,12 +68,14 @@ static struct { cstring_t text; uint32_t kinds; } const ed_agent_kinds[] = {
 };
 
 /* A card's buttons: what each does and why it is greyed (agent-panel.md's button table). */
-typedef enum { AGENT_SHOW, AGENT_REVERT, AGENT_RESTORE, AGENT_KEEP, AGENT_CHIP } edAgentAct_t;
+typedef enum { AGENT_SHOW, AGENT_REVERT, AGENT_RESTORE, AGENT_KEEP, AGENT_ACCEPT, AGENT_REJECT, AGENT_CHIP } edAgentAct_t;
 static struct { cstring_t label, tip, why; } const ed_agent_buttons[AGENT_CHIP] = {
     [AGENT_SHOW] = { "Show", "Select what it touched and frame it", "Its map is not the open one" },
     [AGENT_REVERT] = { "Revert", "Take its edits back", "A later change is on top of it: undo that first" },
     [AGENT_RESTORE] = { "Restore", "Put its edits back", "An edit made since ended the redo history" },
     [AGENT_KEEP] = { "Keep", "Accept it: the card offers no Revert any more", "" },
+    [AGENT_ACCEPT] = { "Accept", "Keep its edits; the AI goes on", "" },
+    [AGENT_REJECT] = { "Reject", "Take its edits back and tell the AI", "Your edit since is on top of it: undo that first" },
 };
 
 /* One thing in a card's flow of chips and buttons: a chip's text, or a button (act) and whether it can run. */
@@ -88,7 +90,9 @@ static struct {
     bool busy, shown;
 } eda;
 
-uint32_t Ed_AgentReq(void) { return eda.busy ? eda.cards[0].serial : 0; }
+/* A request runs its commands: not while none does, nor while one waits for review, when every edit is the user's. */
+static bool Ed_AgentRunning(void) { return eda.busy && eda.cards[0].state == AGENT_WORKING; }
+uint32_t Ed_AgentReq(void) { return Ed_AgentRunning() ? eda.cards[0].serial : 0; }
 
 /* Whether a card is shown: its request is named, or changed the map, or failed. An AI reads the map between its edits
  * (ed_info, ed_list, ed_changes, screenshot) far more often than it edits; a card for each buried the edits, and one
@@ -125,26 +129,26 @@ void Ed_AgentBegin(cstring_t id, cstring_t cmds) {
 void Ed_AgentEnd(bool ok) {
     if (!eda.busy) return;
     edAgentCard_t *c = &eda.cards[0];
-    /* an error the module did not reply itself, such as the host's unreadable request */
-    if (!ok && !c->errors) c->errors = 1, snprintf(c->error, sizeof(c->error), "the request failed");
+    /* an error the module did not reply itself, such as the host's unreadable request; a rejection is not one */
+    if (!ok && !c->errors && c->state != AGENT_REJECTED) c->errors = 1, snprintf(c->error, sizeof(c->error), "the request failed");
     /* A batch the request opened and never closed ends with it: one that failed half way, or a script without
      * ed_end. Before, it stayed open until the user's next edit, so the card's Revert was greyed meanwhile. */
     Ed_BatchEndReq(c->serial);
-    c->state = AGENT_DONE, eda.busy = false;
+    c->state = c->state == AGENT_WORKING ? AGENT_DONE : c->state, eda.busy = false; /* Kept and Rejected stay */
     if (Ed_AgentSeen(c)) return;
     free(c->refs), eda.queries++; /* it only read: counted, no card */
     memmove(eda.cards, eda.cards + 1, --eda.count * sizeof(*eda.cards));
 }
 
 void Ed_AgentLabel(cstring_t label) {
-    if (!eda.busy || eda.cards[0].named) return;
+    if (!Ed_AgentRunning() || eda.cards[0].named) return;
     snprintf(eda.cards[0].name, sizeof(eda.cards[0].name), "%s", label);
     eda.cards[0].named = true;
 }
 
 /* The first error stays on the card: what follows it often only follows from it. */
 void Ed_AgentError(cstring_t msg) {
-    if (!eda.busy) return;
+    if (!Ed_AgentRunning()) return;
     if (!eda.cards[0].errors++) snprintf(eda.cards[0].error, sizeof(eda.cards[0].error), "%s", msg);
 }
 
@@ -166,7 +170,7 @@ static void Ed_AgentAdd(edAgentCard_t *c, edCmd_t const *cmd, bool forward) {
 }
 
 void Ed_AgentChanged(edCmd_t const *cmd, edChangeAct_t act) {
-    if (!eda.busy) return;
+    if (!Ed_AgentRunning()) return; /* a hand edit while a request waits for review is the user's, not its chips */
     edAgentCard_t *c = &eda.cards[0];
     c->edits += act == CHANGE_EDIT;
     snprintf(c->map, sizeof(c->map), "%s", ed.doc.path); /* a request that opened a map edits that one */
@@ -178,7 +182,7 @@ static bool Ed_AgentHere(edAgentCard_t const *c) { return ed.doc.open && !strcmp
 /* Whether the card's edits are what Ctrl+Z takes back next (redo false), or what Ctrl+Y puts back (true): the history's
  * entry there carries its serial. Not while a request runs or a batch is open, whose edits are not in the history. */
 static bool Ed_AgentTop(edAgentCard_t const *c, bool redo) {
-    if (!Ed_AgentHere(c) || eda.busy || Ed_BatchOpen()) return false;
+    if (!Ed_AgentHere(c) || Ed_AgentRunning() || Ed_BatchOpen()) return false;
     if (redo) return ed.doc.done < ed.doc.count && ed.doc.history[ed.doc.done].req == c->serial;
     return ed.doc.done > 0 && ed.doc.history[ed.doc.done - 1].req == c->serial;
 }
@@ -190,6 +194,45 @@ static void Ed_AgentRevert(edAgentCard_t *c, bool redo) {
     c->state = redo ? AGENT_DONE : AGENT_REVERTED;
 }
 
+int32_t Ed_AgentFind(edAgentRef_t const *it) {
+    edList_t const *list = Ed_List(it->layer);
+    uint32_t const n = list ? ARRAY_COUNT(list->recs) : 0, size = ed_places[it->layer].size;
+    if (it->layer == LAYER_CAMERAS) return it->ref < n ? (int32_t)it->ref : -1;
+    FOR_LOOP(i, n) if (Ed_RecRef(it->layer, list->recs + i * size) == it->ref) return (int32_t)i;
+    return -1;
+}
+
+/* Ask before applying: a request that edited, its commands done, waits for the user (Ask first on). Its batch goes
+ * into the history now, so Reject is a Revert and a hand edit meanwhile lands after it as the user's. */
+bool Ed_AgentHold(void) {
+    edAgentCard_t *c = &eda.cards[0];
+    if (!eda.busy) return false;
+    if (c->state == AGENT_WORKING && c->edits && Ed_AgentAsking()) {
+        Ed_BatchEndReq(c->serial);
+        c->state = AGENT_PENDING;
+        Ed_Reply("review pending: %u edit%s wait for the user's Accept or Reject", c->edits, c->edits == 1 ? "" : "s");
+        Ed_WorkspaceActivatePanel("wc3.agent");
+    }
+    return c->state == AGENT_PENDING;
+}
+
+bool Ed_AgentPending(edAgentMarks_t *out) {
+    edAgentCard_t const *c = &eda.cards[0];
+    if (!eda.busy || c->state != AGENT_PENDING || !Ed_AgentHere(c)) return false;
+    *out = (edAgentMarks_t){ .refs = c->refs, .count = ARRAY_COUNT(c->refs), .area = c->area };
+    memcpy(out->rect, c->rect, sizeof(out->rect));
+    return true;
+}
+
+/* Accept keeps the waiting request's edits, Reject takes them back (as Revert, only while they are on top); either
+ * answers the AI, Reject with an error so its request is ok:false, and lets the host write the answer. */
+static void Ed_AgentDecide(edAgentCard_t *c, bool keep) {
+    if (keep) return c->state = AGENT_KEPT, Ed_Reply("review accepted: the user kept its %u edit%s", c->edits, c->edits == 1 ? "" : "s");
+    Ed_AgentRevert(c, false);
+    c->state = AGENT_REJECTED;
+    Ed_Reply("error: review rejected: the user took back its %u edit%s", c->edits, c->edits == 1 ? "" : "s");
+}
+
 /* Show: the doodads and units the request touched that are still on the map selected (else a region or camera it
  * touched), and the view on them and its terrain. A record taken out since is skipped. */
 static void Ed_AgentShow(edAgentCard_t const *c) {
@@ -197,11 +240,7 @@ static void Ed_AgentShow(edAgentCard_t const *c) {
     bool any = c->area;
     Ed_SelNone();
     FOR_EACH_ARRAY(edAgentRef_t, it, c->refs) {
-        edList_t const *list = Ed_List(it->layer);
-        uint32_t const n = list ? ARRAY_COUNT(list->recs) : 0, size = ed_places[it->layer].size;
-        int32_t at = it->layer == LAYER_CAMERAS && it->ref < n ? (int32_t)it->ref : -1;
-        for (uint32_t i = 0; it->layer != LAYER_CAMERAS && i < n && at < 0; i++)
-            if (Ed_RecRef(it->layer, list->recs + i * size) == it->ref) at = (int32_t)i;
+        int32_t const at = Ed_AgentFind(it);
         if (at < 0) continue;
         float const *p = Ed_Pos(it->layer, (uint32_t)at);
         bool const box = it->layer == LAYER_REGIONS; /* a region's position is its rectangle */
@@ -255,6 +294,8 @@ static void Ed_AgentBadge(struct nk_context *nk, edAgentCard_t const *c) {
     if (c->state == AGENT_WORKING) snprintf(text, sizeof(text), "Working..."), fg = t->accent;
     else if (c->state == AGENT_REVERTED) snprintf(text, sizeof(text), "Reverted");
     else if (c->state == AGENT_KEPT) snprintf(text, sizeof(text), "Kept");
+    else if (c->state == AGENT_PENDING) snprintf(text, sizeof(text), "Review"), fg = t->warning;
+    else if (c->state == AGENT_REJECTED) snprintf(text, sizeof(text), "Rejected");
     else if (c->errors) snprintf(text, sizeof(text), "%u error%s", c->errors, c->errors == 1 ? "" : "s"), fg = t->danger;
     else snprintf(text, sizeof(text), "Done"), fg = t->success;
     nk_layout_row_push(nk, ED_AGENT_BADGE);
@@ -303,7 +344,7 @@ static edAgentAct_t Ed_AgentFlow(struct nk_context *nk, edAgentItem_t const *ite
 static void Ed_AgentCard(struct nk_context *nk, edAgentCard_t *c, float w) {
     edpTheme_t const *t = Edp_Theme();
     char chips[ED_AGENT_CHIPS][ED_AGENT_CHIP];
-    edAgentItem_t items[ED_AGENT_CHIPS + 3];
+    edAgentItem_t items[ED_AGENT_CHIPS + 3]; /* the chips, Show and two buttons */
     uint32_t const nc = Ed_AgentChips(c, chips);
     uint32_t n = 0;
     bool const made = c->edits && (c->state == AGENT_DONE || c->state == AGENT_REVERTED), done = c->state == AGENT_DONE;
@@ -313,18 +354,24 @@ static void Ed_AgentCard(struct nk_context *nk, edAgentCard_t *c, float w) {
         items[n++] = (edAgentItem_t){ ed_agent_buttons[AGENT_SHOW].label, AGENT_SHOW, Ed_AgentHere(c) };
     if (made) items[n++] = (edAgentItem_t){ ed_agent_buttons[back].label, back, Ed_AgentTop(c, !done) };
     if (made && done) items[n++] = (edAgentItem_t){ ed_agent_buttons[AGENT_KEEP].label, AGENT_KEEP, true };
+    if (c->state == AGENT_PENDING) {
+        items[n++] = (edAgentItem_t){ ed_agent_buttons[AGENT_ACCEPT].label, AGENT_ACCEPT, true };
+        items[n++] = (edAgentItem_t){ ed_agent_buttons[AGENT_REJECT].label, AGENT_REJECT, Ed_AgentTop(c, false) };
+    }
     nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_ROW, 2);
     struct nk_rect const top = nk_widget_bounds(nk); /* a hairline over the card: a spacing row is a text row tall */
     nk_stroke_line(nk_window_get_canvas(nk), top.x, top.y - 2, top.x + w, top.y - 2, 1.0f, t->border_subtle);
     Ed_AgentBadge(nk, c);
     nk_layout_row_push(nk, MAX(80.0f, w - ED_AGENT_BADGE - nk->style.window.spacing.x));
-    nk_label_colored(nk, c->name, NK_TEXT_LEFT, c->state == AGENT_REVERTED ? t->text_muted : t->text);
+    nk_label_colored(nk, c->name, NK_TEXT_LEFT, c->state == AGENT_REVERTED || c->state == AGENT_REJECTED ? t->text_muted : t->text);
     nk_layout_row_end(nk);
     switch (Ed_AgentFlow(nk, items, n, w)) {
     case AGENT_SHOW: Ed_AgentShow(c); break;
     case AGENT_REVERT: Ed_AgentRevert(c, false); break;
     case AGENT_RESTORE: Ed_AgentRevert(c, true); break;
     case AGENT_KEEP: c->state = AGENT_KEPT; break;
+    case AGENT_ACCEPT: Ed_AgentDecide(c, true); break;
+    case AGENT_REJECT: Ed_AgentDecide(c, false); break;
     case AGENT_CHIP: break;
     }
     if (c->error[0]) {
@@ -346,14 +393,17 @@ static void Ed_AgentPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct n
     char head[96], pin[192];
     (void)panel;
     if (nk_begin(nk, "ed_agent_panel", bounds, NK_WINDOW_NO_SCROLLBAR | Ed_BarFlags())) {
-        float const pin_w = Ed_ContextPinWidth(), gap = nk->style.window.spacing.x;
+        float const pin_w = Ed_ContextPinWidth(), ask_w = Ed_AgentAskWidth(), gap = nk->style.window.spacing.x;
         uint32_t shown = 0;
         FOR_LOOP(i, eda.count) shown += Ed_AgentSeen(&eda.cards[i]);
         Ed_ContextSummary(pin, sizeof(pin));
-        snprintf(head, sizeof(head), "%u request%s%s, %u read-only", shown, shown == 1 ? "" : "s", eda.busy ? " (1 running)" : "", eda.queries);
-        nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_HEAD, 3);
-        nk_layout_row_push(nk, MAX(40.0f, bounds.w - pin_w - ED_AGENT_CLEAR - 3 * gap - ED_AGENT_EDGE));
+        /* no "(1 running)" any more: the pill and the card's badge say it, and the row has Ask first beside it now */
+        snprintf(head, sizeof(head), "%u request%s, %u read-only", shown, shown == 1 ? "" : "s", eda.queries);
+        nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_HEAD, 4);
+        nk_layout_row_push(nk, MAX(40.0f, bounds.w - ask_w - pin_w - ED_AGENT_CLEAR - 4 * gap - ED_AGENT_EDGE));
         nk_label_colored(nk, head, NK_TEXT_LEFT, t->text_muted);
+        nk_layout_row_push(nk, ask_w);
+        Ed_AgentAskToggle(nk); /* Ask first: a request's edits wait for Accept or Reject (ed_agent_review.c) */
         nk_layout_row_push(nk, pin_w);
         Ed_ContextPin(nk); /* the selection and the view's middle kept for ed_context (ed_context.c) */
         nk_layout_row_push(nk, ED_AGENT_CLEAR);
@@ -371,16 +421,19 @@ static void Ed_AgentPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct n
     nk_end(nk);
 }
 
-float Ed_AgentPillWidth(void) { return eda.busy ? Ed_TextWidth(ED_AGENT_PILL) + 2 * ED_AGENT_PAD : 0; }
+/* The pill's text: the request runs, or waits for the user's review */
+static cstring_t Ed_AgentPillText(void) { return Ed_AgentRunning() ? ED_AGENT_PILL : ED_REVIEW_PILL; }
+float Ed_AgentPillWidth(void) { return eda.busy ? Ed_TextWidth(Ed_AgentPillText()) + 2 * ED_AGENT_PAD : 0; }
 
 void Ed_AgentPill(struct nk_context *nk) {
     if (!eda.busy) return nk_spacing(nk, 1);
-    if (Edp_ButtonPill(nk, ED_AGENT_PILL, true)) Ed_WorkspaceActivatePanel("wc3.agent");
+    if (Edp_ButtonPill(nk, Ed_AgentPillText(), true)) Ed_WorkspaceActivatePanel("wc3.agent");
 }
 
 void Ed_AgentInit(void) {
     memset(&eda, 0, sizeof(eda));
     Ed_ContextInit();
+    Ed_AgentReviewInit(); /* Ask first as the last session left it */
     Edp_PanelRegister(Ed_WorkspaceDock(), &(edpPanel_t){
         .id = "wc3.agent", .title = "Agent", .slot = EDP_SLOT_BOTTOM, .order = 1, .open = true,
         .draw = Ed_AgentPanelDraw,
