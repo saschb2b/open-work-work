@@ -248,7 +248,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 
-- [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [hero cost](player-ai-hero-cost.md), [campaign natives](player-ai-campaign-natives.md), [a computer's units walking to its town](player-ai-unit-homing.md), [where a computer builds](ai-build-site.md) and [when its units step back from a fight](ai-unit-flee.md).
+- [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [hero cost](player-ai-hero-cost.md), [campaign natives](player-ai-campaign-natives.md), [a computer's units walking to its town](player-ai-unit-homing.md), [where a computer builds](ai-build-site.md), [when its units step back from a fight](ai-unit-flee.md) and [its attack captain's retreat and allied defence, measured](player-ai-captain-measured.md).
 - [Spell cast phases](spell-cast-phases.md): the turn, cast point and backswing of every cast as 1.29.2 has them, and which spells are instant.
 - [The hold after an instant cast](instant-cast-acquire-hold.md): an instant cast or a toggle stops the unit acquiring until its next ordinary order.
 - [Shockwave](shockwave.md): the travelling wave as measured in 1.29.2, its reach on each tick and how the cap splits.

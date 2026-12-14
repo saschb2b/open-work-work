@@ -229,7 +229,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 98: unitOrders_t.follow_far, a follow begun beyond FollowRange + 64 (native 238). */
 /* Browser version 99: unitState_t.attack_hit_time, the last swing's damage point (native 239). */
 /* Browser version 100: the regenGrid_t component, a unit's regeneration aura instances (native 240). */
-static uint32_t const save_version = 100;
+/* Browser version 101: unitOrders_t.follow_gap replaces follow_far, the edge gap a follow stops on (native 241). */
+static uint32_t const save_version = 101;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -380,7 +381,9 @@ static uint32_t const save_version = 100;
  * swing's cooldown (#1589). */
 /* Version 240 adds the regenGrid_t component (id 36): the 4 s instances non-hero Aoar/Aarm sources gave a unit on
  * their check grid, and the sources whose last check found it in reach (#1579). */
-static uint32_t const save_version = 240;
+/* Version 241 replaces unitOrders_t.follow_far with follow_gap: the gap between the collision edges a follow of a
+ * unit stops on, FollowRange or half the gap it began at (#1595). */
+static uint32_t const save_version = 241;
 
 #endif
 
@@ -1143,7 +1146,7 @@ static field_t const order_fields[] = {
     TF(unitOrders_t, patrol_resume_owner_spawn, F_INT),
     TF(unitOrders_t, follow_target, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, follow_target_spawn_time, F_INT),
-    TF(unitOrders_t, follow_far, F_INT),
+    TF(unitOrders_t, follow_gap, F_FLOAT),
     TF(unitOrders_t, failed_chase_target, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, failed_chase_target_spawn, F_INT),
     TF(unitOrders_t, failed_chase_retry_at, F_INT),

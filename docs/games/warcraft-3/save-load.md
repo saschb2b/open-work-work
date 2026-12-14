@@ -78,6 +78,11 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 241 (browser 101) replaces `unitOrders_t.follow_far` with `follow_gap` (#1595, [where a follow
+stops](order-queue.md#where-a-follow-stops)): the gap between the collision edges at which a follow of a unit stops,
+FollowRange or half the gap it began at. `wc3_follow_stop.the_stop_gap_round_trips_a_save` saves a near follow and checks
+the half gap comes back on load.
+
 Version 240 (browser 100) adds the `regenGrid_t` component (id 36; #1579, [the check
 grid](regeneration-auras.md#check-grid)): the 4 s instances non-hero `Aoar`/`Aarm` sources gave a unit, and the
 sources whose last check found it in reach. `wc3_save.regen_grid_instances_round_trip` saves mid-instance and checks

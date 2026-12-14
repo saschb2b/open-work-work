@@ -24,7 +24,6 @@
 #define MOVE_SLOT_MARGIN 8.0f
 #define MOVE_GROUP_SIDE_SCALE 4.0f // per unit of the largest collision; 1.29.2's group move, GroupPointOrder's (#682) and a player's right-click (#753) alike, sets columns 4c + 64 apart across the travel: Peasant (16) 128, Footman (31) 188, Knight (32) 193, Tauren and Abomination (48) 257
 #define MOVE_GROUP_SIDE_BASE 64.0f // world units; that spacing's constant
-#define FOLLOW_STOP_SLACK 64.0f // world units; past MiscData FollowRange: 1.29.2's follower at a unit stood 356 to 362 from it with FollowRange 300 and still stopped from 366 (follow-stop-2.j, #1571); + 64 or x 1.21 needs a map that changes FollowRange to tell apart
 #define MOVE_GROUP_DEPTH_SCALE 2.0f // per unit of the formation rank's largest collision (#793); and rows 2c + 80 apart along it: Peasant 112, Footman 142, Knight 145, Tauren 176
 #define MOVE_GROUP_DEPTH_BASE 80.0f // world units; that spacing's constant
 #define MOVE_GROUP_RANK_GAP 176.0f // world units; the next formation rank (UnitData formation) stands this far behind the last row of the one before, whatever the collisions: 1.29.2 measured 171 to 179 for Sorceresses and Peasants (16), Footmen and Riflemen (32), Tauren and Headhunters (48) (#793)
@@ -2878,23 +2877,21 @@ static bool follow_can_auto_attack(edict_t const *self) {
 }
 
 float G_FollowStopRange(edict_t const *follower, edict_t const *target) {
-    float configured;
     float collision_range;
 
     if (!follower || !target) return 0.0f;
-    /* Fix (#1571): a follow begun beyond FollowRange + FOLLOW_STOP_SLACK of a unit stops on that line; it stopped at
-     * FollowRange, 292 from a paused Footman where 1.29.2's stood 359 (follow-stop.j). StructureFollowRange is not
-     * measured. TODO (#1595): a follow begun closer keeps FollowRange for now; 1.29.2 walks in to about half the gap
-     * (190 from 320) for a reason not yet known, and standing at the start would leave it further off. */
-    configured = G_UnitIsStructure(target)
-        ? game.constants.structureFollowRange
-        : game.constants.followRange + (follower->orders && follower->orders->follow_far ? FOLLOW_STOP_SLACK : 0.0f);
-    /* A pathing-footprint distance already includes the building extent, so
+    /* Fix (#1571, #1595): a follow of a unit stops on a gap between the two collision edges, set as it begins
+     * (order_follow_resume); a unit not following this one gets FollowRange. It stopped at FollowRange between centres:
+     * 292 from a paused Footman where 1.29.2's stood 359. */
+    if (!G_UnitIsStructure(target))
+        return follower->collision + target->collision + (follower->orders && follower->orders->follow_target == target
+            ? follower->orders->follow_gap : game.constants.followRange);
+    /* StructureFollowRange is not measured. A pathing-footprint distance already includes the building extent, so
      * only the follower radius remains as its no-overlap lower bound. */
     collision_range = follower->collision;
-    if (!G_UnitIsStructure(target) || !target->pathtex)
+    if (!target->pathtex)
         collision_range += target->collision;
-    return MAX(configured, collision_range);
+    return MAX(game.constants.structureFollowRange, collision_range);
 }
 
 /* Warsmash's unit canReach() tests a building target against its authored
@@ -2965,10 +2962,9 @@ static void ai_follow_walk(edict_t *ent) {
         return;
     }
     /* The step that would cross the line lands on it (#1571): 1.29.2's 0.03 s updates stopped its follower within
-     * one of them, 356 to 362 from a paused Footman, where a whole 100 ms step stood 346. The far line only: a close
-     * follow keeps its old stop until #1595, and landing on FollowRange would stand it further from 1.29.2's. A unit
-     * target only: a structure's footprint distance is not along the line to its centre. */
-    if (!footprint && ent->orders->follow_far && distance - unit_movedistance(ent) < follow_range) {
+     * one of them, 356 to 362 from a paused Footman, where a whole 100 ms step stood 346. A unit target only: a
+     * structure's footprint distance is not along the line to its centre. */
+    if (!footprint && !G_UnitIsStructure(target) && distance - unit_movedistance(ent) < follow_range) {
         vec2_t const dir = Vector2_sub(&target->s.origin2, &ent->s.origin2);
         vec2_t const to = Vector2_mad(&ent->s.origin2, (distance - follow_range) / distance, &dir);
         if (move_is_valid_policy(ent, &to, MOVE_COLLIDE_UNITS, true)) {
@@ -2998,9 +2994,15 @@ void order_follow_resume(edict_t *self) {
     }
     self->goalentity = target;
     self->orders->holding_position = false;
-    /* Which line the follow stops on is set where it begins (G_FollowStopRange, #1571). */
-    self->orders->follow_far = !G_UnitIsStructure(target) &&
-        Vector2_distance(&self->s.origin2, &target->s.origin2) > game.constants.followRange + FOLLOW_STOP_SLACK;
+    /* Where the follow stops is set as it begins (G_FollowStopRange, #1595). 1.29.2, follow-near.j with FollowRange
+     * 200, 300 and 450 (a war3mapMisc.txt): from beyond FollowRange, edge to edge, the follower stopped on it (255,
+     * 360 and 506 between Footman centres, collisions 31); from inside, it walked half the gap, whatever FollowRange,
+     * its speed or a move or smart order (Footman 320 -> 190, 200 -> 128; Peasant 320 -> 183). Not measured: a near
+     * follow whose unit then walks off, which stays on the half gap here. */
+    {
+        float const gap = Vector2_distance(&self->s.origin2, &target->s.origin2) - self->collision - target->collision;
+        self->orders->follow_gap = gap > game.constants.followRange ? game.constants.followRange : MAX(gap, 0.0f) / 2;
+    }
     move_reset_progress(self);
     unit_setmove(self, &follow_move_walk);
 }
