@@ -1113,10 +1113,8 @@ static void spell_commit(edict_t *caster, uint32_t code, uint32_t level, edict_t
     S_UnitStatusAbilityEvent(caster, A_SPELL_COMMIT, &call);
     if (code != MAKEFOURCC('A', 's', 'h', 'm') && code != MAKEFOURCC('A', 'h', 'i', 'd'))
         S_ShadowMeldBreak(caster);
-    if (!committed.ability || !(committed.ability->flags & AB_COOLDOWN_ON_STATUS_REMOVE)) {
-        if (source_item) G_StartItemCooldown(caster, source_item, code, level);
-        else S_SpellStartCooldown(caster, code, level);
-    }
+    if (source_item) G_StartItemCooldown(caster, source_item, code, level);
+    else S_SpellStartCooldown(caster, code, level);
     S_ManaFlareOnCast(caster, code, level);
 }
 
