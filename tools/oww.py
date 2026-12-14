@@ -5,6 +5,7 @@
   tools/oww.py build [build|check|test|lint|release]  run make; print only the complaints
   tools/oww.py build TARGET|VAR=VALUE ...           any other make arguments, e.g. `build test-commands test-menu`
   tools/oww.py test SUITE [PATTERN] [--roc]         build one suite and run it (or its tests matching PATTERN)
+  tools/oww.py trace SUITE [PATTERN] --at FILE:LINE [FORMAT] EXPR ...  print values at a line under gdb (oww_trace.py)
   tools/oww.py linux [TARGET|VAR=VALUE ...]         the same make in CI's Linux image (Docker); --reset drops its tree
   tools/oww.py docs                                 CI's strict docs build (mkdocs, or a Python container without it)
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
@@ -714,6 +715,8 @@ def main() -> int:
     t.add_argument("suite", help="a suite of make test-<suite>: " + ", ".join(sorted(TEST_PROGRAMS)) + ", ...")
     t.add_argument("pattern", nargs="?", default="", help="tests to run, e.g. 'editor.*' (default: the whole suite)")
     t.add_argument("--roc", action="store_true", help="engine tests in Reign of Chaos data instead of TFT")
+    import oww_trace
+    oww_trace.add_arguments(sub.add_parser("trace", help="print values at source lines under gdb, no code edit"))
     s = sub.add_parser("shot", help="headless capture of a menu scene or map")
     s.add_argument("start", nargs="?", default="menu")
     s.add_argument("--roc", action="store_true", help="Reign of Chaos instead of The Frozen Throne")
@@ -799,6 +802,10 @@ def main() -> int:
     if args.cmd in ("doctor", "build", "test", "docs"):
         ok, text = (doctor() if args.cmd == "doctor" else run_make(*args.what) if args.cmd == "build"
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
+        print(text)
+        return 0 if ok else 1
+    if args.cmd == "trace":
+        ok, text = oww_trace.run(args, extra)
         print(text)
         return 0 if ok else 1
     if args.cmd == "tick":

@@ -473,6 +473,7 @@ test-exit-with-parent: $(BINARY) $(WC3_TEST_BINARY) test-assets
 	python3 tests/test_exit_with_parent.py --binary $(BINARY) --tests-binary $(WC3_TEST_BINARY) --data $(TESTS_DIR)
 	python3 tests/test_oww_owned.py
 	python3 tests/test_oww_editor.py
+	python3 tests/test_oww_trace.py
 
 # process_ suites load whole maps through SV_Map and own their process, so a
 # `*` run skips them; each launch path runs in its own process here.
