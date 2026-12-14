@@ -66,7 +66,7 @@ TEST(wc3_spell, anti_magic_shell_respects_authored_enemy_target_mask) {
 
 static uint32_t ams_remaining(edict_t const *unit) {
     FOR_LOOP(i, MAX_UNIT_STATUSES)
-        if (unit->unit_state->statuses[i].level && unit->unit_state->statuses[i].code == BZ_BAM2) return unit->unit_state->statuses[i].data;
+        if (unit->unit_state->statuses[i].level && unit->unit_state->statuses[i].code == BZ_BAM2) return (uint32_t)unit->unit_state->statuses[i].pool;
     return 0;
 }
 
@@ -305,7 +305,7 @@ TEST(wc3_spell, anti_magic_shell_item_aixs_datac_uses_bam2_absorb) {
     ams_done(fix);
 }
 
-/* Remaining Bam2 absorption lives on abilstatus.data and is part of the raw edict save record. */
+/* Remaining Bam2 absorption lives on the status's pool and is part of the raw edict save record. */
 TEST(wc3_spell, anti_magic_shell_absorption_survives_save_load) {
     const char slk[] =
         "ID;PWXL;N;EBB;Y2;X10\n"

@@ -1804,7 +1804,10 @@ typedef struct heroabilitystatus_s {
     uint32_t level;
     uint32_t timestamp;
     uint32_t duration_ms; /* milliseconds; original timed-status duration, 0 for persistent state */
-    uint32_t data; /* legacy ability rawcode or ability-specific numeric payload; retain unchanged */
+    union {
+        uint32_t data; /* legacy ability rawcode or ability-specific numeric payload; retain unchanged */
+        float pool; /* Bam2: spell damage the Anti-magic Shell still absorbs, a real number as in 1.29.2 (#1829) */
+    };
     uint32_t source_ability; /* explicit applying ability rawcode; zero means legacy/unattributed */
     uint32_t state_mask; /* composable categorical contributors owned by this slot */
     uint32_t buff_flags; /* explicit dispel/transfer semantics; zero preserves legacy policy */

@@ -100,6 +100,10 @@ exactly its time later. Kept by the raw component record; `wc3_production_tick.a
 Version 250 (browser 110) grows a texttag's `text` from 96 to 1024 bytes (`MAX_TEXTTAG_TEXT`,
 [size and storage](multiboard-and-texttag.md#size-and-storage)); `wc3_texttag_long_text.*`.
 
+Version 251 (browser 111) reads a `Bam2` status's `data` word as `heroabilitystatus_t.pool`, Anti-magic Shell's
+absorb pool as a float (#1829, [Anti-Magic Shell](anti-magic-shell.md#data-flow)). Same bytes, new meaning;
+`wc3_ams_real_pool.a_save_keeps_a_fractional_pool`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
