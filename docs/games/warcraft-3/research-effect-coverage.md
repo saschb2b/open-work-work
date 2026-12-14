@@ -164,8 +164,8 @@ a sum past the order; and both through a saved game, a capture and a morph.
 `Units\UpgradeEffectMetaData.slk` describes 9 more that no stock row uses. To list them again:
 
 ```sh
-build/bin/mpqtool -data "$(cat .wc3data)" cat 'Units\UpgradeData.slk'
-build/bin/mpqtool -data "$(cat .wc3data)" cat 'Units\UpgradeEffectMetaData.slk'
+tools/oww.py data cat 'Units\UpgradeData.slk'
+tools/oww.py data cat 'Units\UpgradeEffectMetaData.slk'
 ```
 
 `mpqtool cat` prints the Reign of Chaos and the Frozen Throne table back to back; split on `^ID;`.

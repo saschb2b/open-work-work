@@ -24,6 +24,7 @@
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
   tools/oww.py parity PROBE [--record]              check a deterministic probe against retail
   tools/oww.py queue [--claim AREA | --release]     coordinate parity and bug work across worktrees
+  tools/oww.py data cat|ls|find|grep|slk|str|img ...  read retail files as the engine loads them (tools/oww_data.py)
 
 It runs from any shell on any platform (`python tools/oww.py ...` where there is no `python3`). On Windows it
 finds MSYS2 by itself ($MSYS2_ROOT, else C:/msys64), runs make in its MINGW64 environment and starts the built
@@ -709,6 +710,8 @@ def main() -> int:
     action = q.add_mutually_exclusive_group()
     action.add_argument("--claim", choices="auto ui jass ai gameplay measure network tools other".split())
     action.add_argument("--release", action="store_true", help="return this worktree's group")
+    sub.add_parser("data", add_help=False, help="read retail files as the engine loads them: cat, ls, find, grep, slk, "
+                   "str, img (tools/oww.py data -h)")
     b = sub.add_parser("build", help="run make and print only the complaints")
     b.add_argument("what", nargs="*", default=["build"],
                    help=f"one of {', '.join(sorted(MAKE_TARGETS))}, or any make arguments (targets, VAR=VALUE)")
@@ -801,6 +804,9 @@ def main() -> int:
     w.add_argument("--audio", default="",
                    help="record the (host's) game sound to this WAV file from a PipeWire sink of the run's own")
     argv = sys.argv[1:]
+    if argv[:1] == ["data"]:  # its own parser: tools/oww_data.py
+        import oww_data
+        return oww_data.main(argv[1:])
     if argv[:1] in (["build"], ["linux"]) and not {"-h", "--help"} & set(argv):  # make's flags (-n, -k, -B) pass through
         more = [arg for arg in argv[1:] if arg != "--reset"] or ["build"]
         ok, text = run_make(*more) if argv[0] == "build" else run_linux(*more, reset="--reset" in argv)

@@ -29,6 +29,9 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN, after
     building every prerequisite make's database names for that target (the tools its tests start included;
     `tests/test_oww_test.py`);
+  - `data cat|ls|find|grep|slk|str|img` (`oww_data.py`): any retail file as the engine loads it, in its archive order
+    for TFT or `--roc`, a map first with `--map`; an SLK row with its profile section, a string key, a BLP as PNG
+    ([diagnostic tools](../docs/diagnostic-tools.md#retail-data)). `tests/test_oww_data.py`;
   - `linux [--reset] <make arguments>`: the same make in CI's Linux image (Docker), incremental in a volume of this
     checkout, for the suites that need Linux on a Windows machine;
   - `docs`: CI's `mkdocs build --strict`, with mkdocs from `PATH` or in a Python container where it is not installed;
@@ -110,7 +113,7 @@ below this index.
 | Tool | What it is for |
 |---|---|
 | `ability_map` | Ability rawcodes to Game.dll C++ class names ([diagnostic tools](../docs/diagnostic-tools.md)) |
-| `blp2jpg` | BLP textures, loose or from MPQs, to JPEG, to look at them |
+| `blp2jpg` | BLP (BLP1 JPEG and paletted, BLP2) and TGA, loose or from MPQs, to JPEG or (`-o x.png`) PNG; `oww.py data img` calls it |
 | `blpgen`, `mdxgen` | Deterministic BLP and MDX fixtures for `build/tests/tests.mpq` (`make test-assets`) |
 | `imgdiff` | Image compare for the golden renders ([parity harness](parity/README.md)) |
 | `jass.c` | The standalone JASS interpreter, built as `build/bin/jass` |
@@ -174,7 +177,8 @@ demo and TFT 1.29.2.9231 builds by SHA-256. See the
 Archive utility for MPQ files.
 
 Use it to list contents, dump files, inspect image headers, or create and
-pack test archives.
+pack test archives. To read a retail file as the game loads it (the right archive of several, the edition filter, a
+map first), use `tools/oww.py data` instead; it runs this tool on each archive.
 
 Syntax:
 
@@ -185,6 +189,8 @@ build/bin/mpqtool -mpq "<archive.mpq>" <command> [args...]
 Commands:
 
 - `ls [path]` list archive entries under a path
+- `list` every listed file's whole name, one a line
+- `size <file>` the file's size through the hash table, as the engine opens it; exit 1 when the archive lacks it
 - `cat <file>` print a file to stdout
 - `info <file>` show file size, flags, and compression state
 - `imginfo <file>` inspect texture metadata

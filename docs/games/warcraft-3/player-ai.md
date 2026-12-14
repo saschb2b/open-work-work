@@ -673,7 +673,7 @@ tries an upgrade before it looks for a worker.
   `SetBuildUnit( TownCountDone(baseid), newid )`. All end in `StartUnit` and `SetProduce(qty, id, town)`.
   `Units\HumanUnitFunc.txt` has `[htow] Upgrade=hkee`, `[hkee] Upgrade=hcas`, `[hwtw] Upgrade=hgtw,hctw,hatw`, and
   `[hpea] Builds=` names none of those targets. Read them with
-  `build/bin/mpqtool -data "<data>" cat 'Scripts\human.ai'` and `cat 'Units\HumanUnitFunc.txt'`.
+  `tools/oww.py data cat 'Scripts\human.ai'` and `tools/oww.py data slk UnitData hpea Builds`.
 - **What the engine does.** `G_BotUpgradeBuilding` takes the first owned building at the requested town
   (`G_BotUnitAtTown`, as training does; `-1` is any) whose `Upgrade` names the id (`G_ProducerCanUpgrade`) and whose
   `G_GetBuildingUpgradeCommandState` is `BUILD_COMMAND_AVAILABLE`, and calls `G_StartBuildingUpgrade`: the player's
@@ -741,10 +741,9 @@ revival as the only thing a Hero request does.
   waits for the same, measured ([What A Computer Pays For Its Hero](player-ai-hero-cost.md#measured-in-1292), which
   also has the free first Hero: 0 while a token is held). Revival needs no free food here; whether retail's does is
   not measured.
-- **Reading the evidence.** `build/bin/mpqtool -data "<data>" cat 'Scripts\n03_purple.ai'`; a campaign map comes
-  out of the archives with `cat 'Maps\Campaign\Human05.w3m' > build/x.w3m` (through `-data`, not `-mpq War3.mpq`),
-  then `build/bin/mpqtool -mpq build/x.w3m cat war3map.j` shows the `StartCampaignAI` calls and
-  `cat war3mapUnits.doo` holds the placed units (the owner is the `uint32` 37 bytes after a unit's id).
+- **Reading the evidence.** `tools/oww.py data cat 'Scripts\n03_purple.ai'`; `tools/oww.py data cat war3map.j
+  --map 'Maps\Campaign\Human05.w3m'` reads a campaign map out of the archives and shows the `StartCampaignAI` calls,
+  and `cat war3mapUnits.doo` (with the same `--map`) holds the placed units (the owner is the `uint32` 37 bytes after a unit's id).
 - **Tests.** `wc3_bot_hero_revive.*` (`games/warcraft-3/game/tests/t_bot_hero_revive.c`, scripts
   `Scripts/test_hero_revive.ai`, `test_hero_revive_idle.ai` and `test_hero_revive_campaign.ai`):
   `python3 tools/oww.py test wc3-engine 'wc3_bot_hero_revive.*'`.

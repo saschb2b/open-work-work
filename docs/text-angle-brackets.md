@@ -52,4 +52,4 @@ The columns 1.29.2's own strings reference: `DataA1`–`DataF4`, `Dur1`–`Dur4`
 `Cost1`–`Cost4`, `Cast1`–`Cast3` (AbilityData), `realHP`, `regenHP`, `mindmg1`, `maxdmg1`, `mindmg2`, `maxdmg2`
 (units), `uses` (ItemData), `base1`, `base2`, `mod1` (UpgradeData). Every one is in its table's schema (columns match
 regardless of case, as `<ndr1,RealHP>` needs). To list them again:
-`build/bin/mpqtool -data "$WC3DATA" grep , Units` and collect the `<ABCD,Field>` forms.
+`tools/oww.py data grep , Units` (the whole answer lands in `build/logs/data-grep.log`) and collect the `<ABCD,Field>` forms.
