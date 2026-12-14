@@ -97,11 +97,10 @@ static bool opt_gameplay_below(frameDef_t const *frame, frameDef_t const *above)
 /* Esc, Options, Gameplay: every main-menu Gameplay row but Game Port changes its client cvar in a game, the same cvar
  * and scale as the main menu's (common/options_controls.h): the scroll sliders, Disable Mouse Scroll (checked is 0),
  * Enhanced Tooltips, Subgroup order modifier key below it, the Formation toggle below that, Always show Health Bars
- * below that, Automatically Save Replays below Health Bars, then Custom Keyboard Shortcuts, Difficulty and the popup
- * rows. */
+ * below that, Automatically Save Replays below Health Bars, then Custom Keyboard Shortcuts and Difficulty. The client's
+ * popup rows are the Interface page's (issue #1214, t_options_interface.c), so none hangs below Difficulty. */
 TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     EscMenuOptionsPanel_t old_options = hud.options, *o = &hud.options;
-    uint32_t old_rows = hud.options_gameplay_rows;
     frameDef_t *mouse, *edge, *keys, *tips, *subs, *form, *health, *replays, *popup, *diff;
 
     setup_test_world();
@@ -128,7 +127,7 @@ TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     T_ASSERT(!UI_FindFrame("FormationToggleLabel")->hidden);
     T_ASSERT(health == UI_FindFrame("HealthBarsCheckBox") && !health->disabled);
     T_NOT_NULL(replays);
-    T_NOT_NULL(popup);
+    T_ASSERT(!popup); /* HUD Layout is on the Interface page */
     T_ASSERT(UI_FindFrame("GameSpeedSlider")->disabled); /* the game's speed, not a client cvar */
 
     /* Every checkbox row keeps its place; the read-only Custom Keyboard Shortcuts row (a copy, the original hidden)
@@ -143,7 +142,7 @@ TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     T_ASSERT(o->CustomKeysValue && !o->CustomKeysValue->hidden && opt_gameplay_below(o->CustomKeysValue, o->CustomKeysLabel));
     diff = o->DifficultyLabel;
     T_ASSERT(diff && !diff->hidden && opt_gameplay_below(diff, o->CustomKeysLabel));
-    T_ASSERT(opt_gameplay_below(UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow0Label"), diff));
+    T_ASSERT(!UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow0Label"));
     if (replays) { /* its label hangs beside it as Health Bars' does, with retail's main-menu text */
         frameDef_t const *tree[128];
         uint32_t const count = UI_CollectFrameTree(o->GameplayPanel, tree, 128);
@@ -157,6 +156,6 @@ TEST(wc3_options_gameplay, ingame_gameplay_rows_set_live_cvars) {
     T_ASSERT(opt_gameplay_anchors_resolve(o->EscMenuOptionsPanel));
 
     UI_ClearTemplates();
-    hud.options = old_options, hud.options_gameplay_rows = old_rows;
+    hud.options = old_options;
 }
 #endif

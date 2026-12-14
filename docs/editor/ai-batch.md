@@ -16,9 +16,8 @@ only its place in the history waits. `ed_end` pushes the edits as one `CMD_GROUP
 undo runs back last edit first and redo forward. Any edit can be in a batch: placements, moves, deletes, terrain,
 Object Editor fields, triggers, player and map properties.
 
-`tools/oww.py editor` and the MCP tool `editor_run` wrap every request in `ed_begin` and `ed_end`, so one request is
-one Ctrl+Z. `--no-batch` (CLI) or `batch: false` (MCP) sends the commands as they are. `--intent` (CLI) or `intent`
-(MCP) becomes the label: the Edit menu then offers `Undo AI: Shop area (3 edits)` instead of the first edit's name,
+`tools/oww.py editor` wraps every request in `ed_begin` and `ed_end`, so one request is one Ctrl+Z. `--no-batch`
+sends the commands as they are. `--intent` becomes the label: the Edit menu then offers `Undo AI: Shop area (3 edits)` instead of the first edit's name,
 and the [Agent panel](agent-panel.md) names the request's card after it.
 
 ## Rules
@@ -29,7 +28,7 @@ and the [Agent panel](agent-panel.md) names the request's card after it.
   write (save, save as, test-play: the saved state is a point of the history) and closing the map. While it is open
   the map counts as changed, Undo is possible and Redo is not: the batch ends the redo branch when it joins.
 - **`ed_undo` and `ed_redo` in a wrapped request.** Both close the batch before they count (`Ed_UndoRedo` in
-  `ed_ai.c`), so `ed_redo` sent as the CLI and MCP send it, between `ed_begin` and `ed_end`, redoes. A batch with no
+  `ed_ai.c`), so `ed_redo` sent as the CLI sends it, between `ed_begin` and `ed_end`, redoes. A batch with no
   edit yet joins nothing and keeps the redo branch; one whose edits came before the `ed_redo` ends it, as any edit
   does, and the reply is `redone 0`. Before, `ed_redo` replied `redone 0` in every wrapped request: `Ed_CanRedo`
   refuses while a batch is open, and the batch `ed_begin` had opened still was, so `Ed_Redo`, which closes it, never
@@ -46,7 +45,7 @@ and the [Agent panel](agent-panel.md) names the request's card after it.
 - **The last edit is the batch's.** While a batch is open, `Ed_UndoCmd` (the Edit menu's "Undo ..." and what
   `ed_spawn` and `ed_place` report) is the batch's last edit (`Ed_BatchLast`), the one Undo takes back first. Before,
   it read the history's top: on a map with no edit yet that was `history[-1]`, and `ed_begin; ed_spawn ...`, what the
-  MCP server and the CLI send, crashed the editor; on a map with edits `ed_spawn` named an older edit's unit.
+  CLI sends, crashed the editor; on a map with edits `ed_spawn` named an older edit's unit.
 - **A request leaves the user's tool alone.** `ed_spawn` chooses its unit in the Unit palette to place it, then puts
   back the palette, the chosen doodad and unit, the Unit palette's owner, race and menus and the brush
   (`Ed_AIToolSave`, `ed_ai.c`), as Unity's and Unreal's scripting never change the active tool. Before, the user's

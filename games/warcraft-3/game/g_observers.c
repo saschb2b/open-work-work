@@ -61,6 +61,34 @@ bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner) {
     return !focus || (!G_PlayerIsObserver(focus - 1) && G_FowPlayersShareVision(focus - 1, owner));
 }
 
+/* Whether map player `playernum` plays nothing a late observer could take over: the map and the lobby left it empty,
+ * no client is on it and it owns no unit (a custom map's script may give units to an empty player). */
+static bool G_ObserverSeatFree(gameClient_t const *client) {
+    mapPlayer_t const *player = client->mapplayer;
+    if (client->connected || (player && (player->lobbyObserver || (player->used && player->playerType != kPlayerTypeNone))))
+        return false;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *ent = g_edicts + i;
+        if (ent->inuse && ent->s.player == client->ps.number && ent->data.UnitBalance) return false;
+    }
+    return true;
+}
+
+/* A late observer (ge->ObserverSeat, server/sv_observe.c): beyond 1.29.2, the host's Join In Progress lets a person
+ * watch a running game from an empty map player below the neutrals. Seated, it is an observer under its own name
+ * with its map explored, as a lobby observer is after config(); ClientBegin follows its signon as anyone's. */
+bool G_ObserverSeat(uint32_t playernum, cstring_t name) {
+    gameClient_t *client = playernum < PLAYER_NEUTRAL_AGGRESSIVE ? G_ObserverClient(playernum) : NULL;
+    if (!(level.setup.map_flags & WC3_MAP_OBSERVERS_JOIN) || !client || !G_ObserverSeatFree(client)) return false;
+    if (!name) return true;
+    client->ps.stats[PLAYERSTATE_OBSERVER] = 1;
+    client->ps.team = playernum; /* in no team, as a lobby observer's map player is (SV_LobbySeatObserver) */
+    strlcpy(client->jass.name, name, sizeof(client->jass.name));
+    client->ps.name = client->jass.name;
+    G_FowSetStateRect(&(fogWrite_t){ playernum, WC3_FOG_STATE_FOGGED, false }, &level.fow.bounds);
+    return true;
+}
+
 /* The observer's view at the start: the whole map explored, fogged where no player sees (no black mask), as 1.29.2's
  * observer saw it whatever the lobby's Visibility. G_SpawnEntities sized the fog grid before config(). */
 void G_ObserversAfterConfig(void) {

@@ -48,7 +48,30 @@ Adding and removing a Farm near this start after the AI began left the target un
 start, use a Footman **east** of the hall at (1500, 500). The west spot is an isolated pocket and gave
 repeated point orders. Both Human and Undead returned a target at (-320, -224) from the east, then
 (-336, -272) in the scenes after a Farm at (-320, -192). The gathering point remained (-320, -224).
-The timing of that later displacement still needs a separate control (#1165).
+
+**An AImove pass moves the widget off a building** (#1165). The walk target left the home only on a pass that gave
+AImove while a building stood on the widget. It then went to the first free cell of the
+[placement search](unit-placement-cells.md) from the home, counting standing units' squares:
+
+| Probe | Setup | Target |
+|---|---|---|
+| `widgetcrowdfarmb` | Farm at (-320,-192), four Footmen AImove'd at 7.008 | (-336,-272) from 8 s on |
+| `widgetspotlateb` scene 4 | Farm at (-320,-256), Footman A stopped at (-302,-135) | (-272,-176): A's square holds the two nearer cells |
+| `widgetaloneb` | the Farm alone, no pass | home |
+| `widgetshortb` | Farm at (-320,-192) from 7 to 10 s, no pass in that time | home |
+| `widgetcrowdb`, `widgetlogfoot4b` | four Footmen at the home, no building | home |
+| `widgetreleaseb` | Farm removed after the move | stayed moved |
+
+The `widgetlog*` probes hold the widget handle from the first walk and log its position every tick, in a fresh game
+per case. With no building on the widget it never moved. Retail's Farm, asked for (-320,-224), stood at (-320,-192)
+or at (-320,-128), wherever the Peasants on their gold route left room, so the widget does not keep buildings off.
+
+Native: `G_BotMoveWidgets` runs after a `G_BotGatherHome` pass that gave AImove. Where a live structure's collision
+circle covers a captain's `home_widget`, it searches again from the home with the zero-collision marker of
+`G_BotSetCaptainHome`. Structures block that search by their circles; with a Farm's 72 the native search gives
+retail's cells for both moved cases above. `t_ai_home_widget_shift.c` covers the move, the stay after removal, and
+units without a building. Native's `CreateUnit` puts that Farm at (-384,-128), off the widget, so on the real map the
+target still stays at the home (#1310).
 
 ### Units and their orders on the walk
 

@@ -1,6 +1,6 @@
 # Deny Indicator
 
-A Gameplay option beyond 1.29.2, after Reforged 2.0's
+An Interface option beyond 1.29.2, after Reforged 2.0's
 ([patch 2.0.0](https://news.blizzard.com/en-us/article/24167122/warcraft-iii-reforged-patch-notes-patch-2-0-0)):
 when a unit dies to its owner's or an ally's attack, a floating **Denied** shows over it for every player who sees
 the death. Off by default; each player turns it on for themselves (issue
@@ -14,7 +14,7 @@ readability floor and accessibility page's rule never to carry information on co
 
 | Row | Cvar | Values |
 |---|---|---|
-| Deny Indicator (Options, Gameplay, both screens) | `cl_deny_indicator` | Off (0, the default) or On (1); each player's own |
+| Deny Indicator (Options, Interface, both screens) | `cl_deny_indicator` | Off (0, the default) or On (1); each player's own |
 
 It is a popup row in `gameplay_rows` (`games/warcraft-3/common/video_options.h`), below Game Timer, so the main
 menu and the Esc dialog both show it ([Gameplay and Sound options](../../gameplay-and-sound-options.md)).

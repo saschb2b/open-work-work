@@ -191,6 +191,59 @@ class ReplayToGuest(unittest.TestCase):
             self.assertEqual(results[:3], [True, False, True])
 
 
+class ObserveLate(unittest.TestCase):
+    def run_late(self, host_seats: bool):
+        """observe_late against two made-up games on a made-up clock: the watcher takes each command file, answers a
+        click in its log, and on Join the host logs the seat (when host_seats) and the observer's begin. Every wait is
+        on a log line, so a refusal fails its check when the clock passes the wait, not after real seconds."""
+        clock = [1000.0]
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            host = instance(run)
+            late = lan_pair.Instance("Watcher", "native", run, argparse.Namespace(slow_guest=0, keep=False))
+            for inst in (host, late):
+                (inst.dir / "log.txt").write_text("", encoding="utf-8")
+            (late.dir / "log.txt").write_text("UI_SetScreen: (null) -> main\n", encoding="utf-8")
+
+            def log(inst, line):
+                with open(inst.dir / "log.txt", "a", encoding="utf-8", newline="\n") as out:
+                    out.write(line + "\n")
+
+            def games_run(seconds):
+                clock[0] += seconds
+                cmd = late.dir / "cmd"
+                if not cmd.exists():
+                    return
+                lines = cmd.read_text(encoding="utf-8").splitlines()
+                cmd.unlink()
+                for line in lines:
+                    if line.startswith("click "):
+                        log(late, f"UICLICK ok name={line.split()[1]} ")
+                    if line == "click LocalAreaNetworkButton":
+                        log(late, "LAN_LoadGames: 1 games")
+                    if line == "click JoinButton":
+                        log(late, "CL_Connect: joining the game to watch it at 127.0.0.1:6112")
+                        if host_seats:
+                            log(host, "SV_DirectConnect: Watcher joins as an observer on player 2 from 127.0.0.1:1")
+                            log(host, 'G_ClientBegin: edict=3 player=2 team=2 observer=1 name="Watcher"')
+                            log(late, "CL_SendBegin: sending begin")
+            results = []
+            with mock.patch.object(lan_pair.time, "sleep", side_effect=games_run), \
+                    mock.patch.object(lan_pair.time, "time", side_effect=lambda: clock[0]), \
+                    mock.patch.object(lan_pair.Instance, "start") as start, \
+                    mock.patch.object(lan_pair, "controls_units", return_value=False):
+                lan_pair.observe_late(host, late, run, lambda label, ok: results.append(ok) or ok)
+            start.assert_called_once()
+            return results
+
+    def test_the_watcher_joins_the_running_game_as_an_observer(self):
+        """--observe-late: main menu, the row listed, asked to watch, seated, began as an observer, no unit to order."""
+        self.assertEqual(self.run_late(host_seats=True), [True] * 7)
+
+    def test_a_host_that_does_not_seat_it_fails(self):
+        self.assertEqual(self.run_late(host_seats=False), [True, True, True, False, False, False, True])
+
+
 class CommandFile(unittest.TestCase):
     def test_waits_until_the_game_took_the_last_file(self):
         """The game deletes the file after running it; replacing an unread one dropped its commands."""

@@ -34,7 +34,6 @@ TEST(wc3_campaign_session, direct_map_hides_difficulty) {
     __typeof__(gi) imports = gi;
     __typeof__(level.setup) setup = level.setup;
     PATHSTR old_map;
-    uint32_t rows = hud.options_gameplay_rows;
 
     setup_test_world();
     G_TestResetScoreTransition();
@@ -49,7 +48,7 @@ TEST(wc3_campaign_session, direct_map_hides_difficulty) {
     gi = imports;
     level.setup = setup;
     UI_ClearTemplates();
-    hud.options = saved, hud.options_gameplay_rows = rows;
+    hud.options = saved;
 }
 
 TEST(wc3_campaign_session, campaign_screen_and_scripted_next_mission_show_difficulty) {
@@ -57,7 +56,6 @@ TEST(wc3_campaign_session, campaign_screen_and_scripted_next_mission_show_diffic
     __typeof__(gi) imports = gi;
     __typeof__(level.setup) setup = level.setup;
     PATHSTR old_map;
-    uint32_t rows = hud.options_gameplay_rows;
 
     setup_test_world();
     G_TestResetScoreTransition();
@@ -83,6 +81,6 @@ TEST(wc3_campaign_session, campaign_screen_and_scripted_next_mission_show_diffic
     gi = imports;
     level.setup = setup;
     UI_ClearTemplates();
-    hud.options = saved, hud.options_gameplay_rows = rows;
+    hud.options = saved;
 }
 #endif

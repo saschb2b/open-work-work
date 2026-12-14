@@ -301,6 +301,24 @@ void G_BotRecycleHome(edict_t *unit) {
     G_BotSendHome(unit);
 }
 
+/* A captain's walk widget is moved when an AImove pass finds a building standing on it (#1165): 1.29.2 kept the
+ * target at the home while a Farm stood there alone, or while units stood around the home, and gave the next walkers
+ * the free cell the placement search finds from the home once units were gathered beside the Farm: (-336,-272) for a
+ * Farm at (-320,-192) on the home (-320,-224), (-272,-176) for one at (-320,-256) with a Footman stopped at
+ * (-302,-135). The widget stays there when the Farm goes. A building covers the widget by its collision circle,
+ * as it blocks the search. */
+static void G_BotMoveWidgets(bot_t *bot) {
+    edict_t marker = MAKE(edict_t, .svflags = SVF_MONSTER);
+    FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
+        botCaptain_t *captain = &bot->captains[i];
+        bool covered = false;
+        if (!captain->home_valid) continue;
+        FILTER_EDICTS(ent, ent->inuse && G_UnitIsStructure(ent) && !M_IsDead(ent) &&
+            Vector2_distance(&ent->s.origin2, &captain->home_widget) < ent->collision) covered = true;
+        if (covered) G_FindUnitUnstuckPosition(&marker, &captain->home, &captain->home_widget);
+    }
+}
+
 /* The AI's walk back and gathering, run every frame.
  * Gathering: a gathered unit that has arrived issues 851974 twice; one ordered elsewhere since is done. On the first
  * frame of each game second (1.29.2's tick came at whole seconds + 0.008) every unit not yet gathered and within
@@ -310,7 +328,7 @@ void G_BotGatherHome(bot_t *bot) {
     botCaptain_t const *captain = &bot->captains[BOT_CAPTAIN_DEFENSE];
     uint32_t const aimove = G_OrderId("AImove");
     uint32_t kept = 0;
-    bool held = false;
+    bool held = false, gathered = false;
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         edict_t *unit = it->unit;
         if (!unit->inuse || unit->spawn_time != it->spawn_time || M_IsDead(unit)) continue;
@@ -331,5 +349,7 @@ void G_BotGatherHome(bot_t *bot) {
         G_PublishIssuedPointOrder(it->unit, aimove, &captain->home, it->unit->s.player, "AImove");
         order_move(it->unit, Waypoint_addShared(&captain->home));
         it->state = BOT_HOMING_GATHERED;
+        gathered = true;
     }
+    if (gathered) G_BotMoveWidgets(bot);
 }

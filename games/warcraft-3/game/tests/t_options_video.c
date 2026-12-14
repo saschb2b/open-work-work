@@ -107,6 +107,23 @@ static bool opt_below(frameDef_t const *frame, frameDef_t const *above) {
     return false;
 }
 
+/* Loads the fixture into o (UI_ClearTemplates first; the caller clears again and restores hud.options): shared with the
+ * tests of the rows on the copied pages (t_game_timer.c, t_player_color_palette.c). */
+bool opt_video_load(EscMenuOptionsPanel_t *o) {
+    static char fdf[sizeof(opt_video_fdf)];
+    UI_ClearTemplates();
+    memcpy(fdf, opt_video_fdf, sizeof(fdf)); /* the parser writes into its buffer */
+    if (!UI_ParseFDF_Buffer("t_options_video.fdf", fdf)) return false;
+    *o = (EscMenuOptionsPanel_t){
+        .EscMenuOptionsPanel = UI_FindFrame("EscMenuOptionsPanel"), .OptionsPanel = UI_FindFrame("OptionsPanel"),
+        .VideoButton = UI_FindFrame("VideoButton"), .SoundButton = UI_FindFrame("SoundButton"),
+        .NetworkButton = UI_FindFrame("NetworkButton"),
+        .VideoPanel = UI_FindFrame("VideoPanel"), .GammaSlider = UI_FindFrame("GammaSlider"),
+        .GammaNotch = UI_FindFrame("GammaNotch"),
+    };
+    return o->VideoPanel && o->SoundButton;
+}
+
 /* Esc, Options: Video and Graphics offer the main menu's rows, each popup naming its cvar and every row's value for the
  * client and the Gamma slider its scale; the dead retail rows are gone. The Graphics page is a copy of VideoPanel behind
  * a tab between Video and Sound, with three more rows placed below the fourth, and its command shows it. */
@@ -117,24 +134,13 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
     __typeof__(gi.Write) old_write = gi.Write;
     __typeof__(gi.unicast) old_unicast = gi.unicast;
     edict_t *player = &g_edicts[0];
-    char fdf[sizeof(opt_video_fdf)];
-    frameDef_t *video, *gfx, *tab, *row4, *occlusion, *sound;
+    frameDef_t *video, *gfx, *tab, *row4, *occlusion, *sound, *iface, *itab;
     EscMenuOptionsPanel_t *o = &hud.options;
 
     setup_test_world();
-    UI_ClearTemplates();
     memset(&hud.menu, 0, sizeof(hud.menu));
-    memcpy(fdf, opt_video_fdf, sizeof(fdf)); /* the parser writes into its buffer */
-    T_ASSERT(UI_ParseFDF_Buffer("t_options_video.fdf", fdf));
-    *o = (EscMenuOptionsPanel_t){
-        .EscMenuOptionsPanel = UI_FindFrame("EscMenuOptionsPanel"), .OptionsPanel = UI_FindFrame("OptionsPanel"),
-        .VideoButton = UI_FindFrame("VideoButton"), .SoundButton = sound = UI_FindFrame("SoundButton"),
-        .NetworkButton = UI_FindFrame("NetworkButton"),
-        .VideoPanel = video = UI_FindFrame("VideoPanel"), .GammaSlider = UI_FindFrame("GammaSlider"),
-        .GammaNotch = UI_FindFrame("GammaNotch"),
-    };
-    T_NOT_NULL(video);
-    T_NOT_NULL(o->SoundButton);
+    T_ASSERT(opt_video_load(o));
+    video = o->VideoPanel, sound = o->SoundButton;
 
     UI_ConfigureGameMenuVideo(o);
 
@@ -159,7 +165,7 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
     T_ASSERT(UI_FindChildFrame(video, "ResolutionLabel")->hidden && UI_FindChildFrame(video, "ResolutionValue")->hidden);
 
     /* Graphics: the image rows, Gamma's slider hidden, the fifth, sixth and seventh rows each below the one before. */
-    gfx = UI_GameMenuGraphicsPanel(o);
+    gfx = UI_GameMenuCopiedPanel(o, "Graphics");
     T_NOT_NULL(gfx);
     T_ASSERT(gfx != video && gfx->Parent == video->Parent);
     T_NOT_NULL(opt_popup(gfx, "r_particles"));
@@ -184,12 +190,33 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
     T_ASSERT(UI_FindChildFrame(gfx, "GammaSlider")->hidden && UI_FindChildFrame(gfx, "GammaNotch")->hidden);
     T_STREQ(UI_FindChildFrame(gfx, "VideoTitleText")->Text, "Graphics Options");
 
-    /* The tab sits where Sound was, Sound and Network one step lower: copies made after the tab, the retail ones hidden,
-     * so that on every page each shown frame hangs from one the window writes before it. */
+    /* Interface: the client's Gameplay popups (gameplay_rows), every row in its own place below the one before (#1214). */
+    iface = UI_GameMenuCopiedPanel(o, "Interface");
+    T_ASSERT(iface && iface != gfx && iface->Parent == video->Parent);
+    if (iface) {
+        frameDef_t *prev = NULL;
+        FOR_LOOP(i, GAMEPLAY_ROW_COUNT) {
+            frameDef_t *row = opt_popup(iface, gameplay_rows[i].cvar);
+            T_ASSERT(row && !row->hidden && (!prev || opt_below(row, prev)));
+            prev = row;
+        }
+        T_STREQ(UI_FindChildFrame(iface, "VideoTitleText")->Text, "Interface Options");
+        T_ASSERT(opt_popup(gfx, "ui_hud_mode") == NULL && opt_popup(video, "ui_hud_mode") == NULL);
+    }
+
+    /* Each tab sits where Sound was, Graphics below Video and Interface below Graphics, Sound and Network one step lower:
+     * copies made after the tab, the earlier ones hidden, so that on every page each shown frame hangs from one the
+     * window writes before it. */
     tab = UI_FindChildFrame(o->OptionsPanel, "GraphicsButton");
+    itab = UI_FindChildFrame(o->OptionsPanel, "InterfaceButton");
     T_NOT_NULL(tab);
+    T_NOT_NULL(itab);
     T_STREQ(tab->OnClick, "wc3_menu_options_graphics");
-    T_ASSERT(opt_below(tab, o->VideoButton) && opt_below(o->SoundButton, tab) && opt_below(o->NetworkButton, o->SoundButton));
+    T_STREQ(itab->OnClick, "wc3_menu_options_interface");
+    T_ASSERT(opt_below(tab, o->VideoButton) && opt_below(itab, tab) && opt_below(o->SoundButton, itab));
+    T_ASSERT(opt_below(o->NetworkButton, o->SoundButton));
+    T_STREQ(tab->Control.TabFocusNext, "InterfaceButton");
+    T_STREQ(itab->Control.TabFocusNext, "SoundButton");
     T_ASSERT(o->SoundButton != sound && sound->hidden && !o->SoundButton->hidden);
     UI_SetGameMenuOptionsPage(o, MENU_OPTIONS_CATEGORIES);
     T_ASSERT(opt_anchors_resolve(o->EscMenuOptionsPanel));
@@ -197,6 +224,8 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
     T_ASSERT(opt_anchors_resolve(o->EscMenuOptionsPanel));
     UI_SetGameMenuOptionsPage(o, MENU_OPTIONS_GRAPHICS);
     T_ASSERT(opt_anchors_resolve(o->EscMenuOptionsPanel));
+    UI_SetGameMenuOptionsPage(o, MENU_OPTIONS_INTERFACE);
+    T_ASSERT(opt_anchors_resolve(o->EscMenuOptionsPanel) && !iface->hidden && gfx->hidden && video->hidden);
 
     /* Its command writes the Options window with Graphics up and Video down, and back. */
     hud.menu.EscMenuMainPanel = UI_Spawn(FT_FRAME, NULL);
@@ -208,8 +237,10 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
     T_ASSERT(!gfx->hidden && video->hidden && o->OptionsPanel->hidden);
     T_ASSERT(opt_frames_written > 0);
     T_EQ(opt_unicasts, 1);
+    G_ClientCommand(player, 1, (cstring_t[]){ "wc3_menu_options_interface" });
+    T_ASSERT(!iface->hidden && gfx->hidden && video->hidden);
     G_ClientCommand(player, 1, (cstring_t[]){ "wc3_menu_options_video" });
-    T_ASSERT(gfx->hidden && !video->hidden);
+    T_ASSERT(gfx->hidden && iface->hidden && !video->hidden);
 
     gi.Write = old_write, gi.unicast = old_unicast;
     UI_ClearTemplates();

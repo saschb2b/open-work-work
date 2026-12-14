@@ -8,7 +8,7 @@
 
 #include "ed_local.h"
 
-#define ED_GROUP_LABEL 64 // bytes; a batch's own name (ed_begin "<label>", the MCP tool's intent), longer cut
+#define ED_GROUP_LABEL 64 // bytes; a batch's own name (ed_begin "<label>", the CLI's --intent), longer cut
 
 /* CMD_GROUP's edits, in the order they were applied; undo runs them last to first. Each is a whole edit with its own
  * record and pathing cells; the group owns them. name: the Edit menu's name of the group, S_COUNT for its first

@@ -9,11 +9,9 @@
  * (common/options_controls.h). Rows with nothing behind them are hidden, and the rows below take their places
  * (UI_TakePlace). A window resolves an anchor only to a frame it wrote before, so what hangs below a copy is copied
  * after it: Automatically Save Replays is a copy of Health Bars, Custom Keyboard Shortcuts and Difficulty copies of
- * themselves below that, and the client's popup rows (gameplay_rows) copies of Difficulty's label and the Shadows popup
- * below it.
+ * themselves below that. The client's popup rows (gameplay_rows) are the Interface page's (hud_menu_video.c).
  */
 #include "hud_local.h"
-#include "common/video_options.h"
 #include "common/options_controls.h"
 
 /* The control's action: the cvar it edits, with the values the client stores (docs/architecture/client-windows.md). */
@@ -76,46 +74,22 @@ void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *o, gameClient_t const *cli
 }
 
 /* The read-only Difficulty row, at each open: the map is known only after the HUD loads (G_LoadMap). 1.29.2 shows none
- * in a melee game (issue #706); a campaign mission's shows the difficulty it plays at (GetGameDifficulty). The first
- * popup row takes its place where it is hidden, since a window resolves no anchor on a hidden frame. */
+ * in a melee game (issue #706); a campaign mission's shows the difficulty it plays at (GetGameDifficulty). */
 void UI_ShowGameMenuDifficulty(EscMenuOptionsPanel_t *o) {
     static cstring_t const names[] = { "EASY", "NORMAL", "HARD", "INSANE" }; /* GlobalStrings, by gamedifficulty */
     /* Retail shows the row after Campaign and hides it on a direct load of a campaign map (#1014). */
     bool const shown = level.setup.campaign_session;
-    frameDef_t *row = o->GameplayPanel ? UI_FindChildFrame(o->GameplayPanel, "EscOptionsGameplayRow0Label") : NULL;
-    if (!o->DifficultyLabel || !o->DifficultyValue || !o->CustomKeysLabel) return;
+    if (!o->DifficultyLabel || !o->DifficultyValue) return;
     UI_SetHidden(o->DifficultyLabel, !shown), UI_SetHidden(o->DifficultyValue, !shown);
     if (shown) UI_SetText(o->DifficultyValue, "%s", UI_GetString(names[MIN(level.setup.difficulty, 3u)]));
-    if (row)
-        UI_SetPoint(row, FRAMEPOINT_TOPLEFT, shown ? o->DifficultyLabel : o->CustomKeysLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.015f);
 }
 
-/* Gameplay page, once per load of the Esc FDF (UI_LoadHudMenu). gameplay_rows (HUD Layout, Player Colors), the
- * client's popups, go below Difficulty: each a copy of DifficultyLabel and of EscOptionsShadowsMenu (race-themed art),
- * made before UI_ConfigureGameMenuVideo places that popup, hanging one step below the row above it. */
+/* Gameplay page, once per load of the Esc FDF (UI_LoadHudMenu). The client's popups (gameplay_rows) are the
+ * Interface page's (hud_menu_video.c): below Difficulty they grew the dialog past a 720-line screen (issue #1214). */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *o) {
-    frameDef_t *above;
     UI_SetEnabled(o->GameSpeedSlider, false); /* the game's speed: a server setting, not a client cvar */
     UI_SetGameMenuOptionsControl(o->MouseScrollSlider, &options_controls[OPTC_MOUSE_SCROLL]);
     UI_SetGameMenuOptionsControl(o->MouseScrollDisable, &options_controls[OPTC_EDGE_SCROLL]);
     UI_SetGameMenuOptionsControl(o->KeyScrollSlider, &options_controls[OPTC_KEY_SCROLL]);
     EscGameplayCheckBoxes(o);
-    hud.options_gameplay_rows = 0;
-    if (!o->GameplayPanel || !(above = o->DifficultyLabel) || !o->EscOptionsShadowsMenu) return;
-    FOR_LOOP(i, GAMEPLAY_ROW_COUNT) {
-        frameDef_t *label = UI_CloneFrameTree(o->DifficultyLabel, o->GameplayPanel);
-        frameDef_t *popup = UI_CloneFrameTree(o->EscOptionsShadowsMenu, o->GameplayPanel);
-        if (!label || !popup) {
-            fprintf(stderr, "WC3 menu: could not copy DifficultyLabel and EscOptionsShadowsMenu for %s\n", gameplay_rows[i].cvar);
-            return;
-        }
-        snprintf(label->Name, sizeof(label->Name), "EscOptionsGameplayRow%uLabel", (unsigned)i);
-        snprintf(popup->Name, sizeof(popup->Name), "EscOptionsGameplayRow%uMenu", (unsigned)i);
-        memset(&label->Points, 0, sizeof(label->Points));
-        memset(&popup->Points, 0, sizeof(popup->Points));
-        UI_SetPoint(label, FRAMEPOINT_TOPLEFT, above, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.015f);
-        UI_SetPoint(popup, FRAMEPOINT_LEFT, label, FRAMEPOINT_LEFT, 0.0785f, 0.0f);
-        UI_SetGameMenuOptionsRow(label, popup, &gameplay_rows[i]);
-        above = label, hud.options_gameplay_rows++;
-    }
 }

@@ -6,8 +6,10 @@
 
 #define MENU_SAVE_LIST_TEXT 2048 // bytes; bounded transient list payload; used for serialized save rows
 #define MENU_SAVE_ENUM_TEXT 4096 // bytes; bounded double-NUL file list; used for save-directory enumeration
-#define HUD_OPTIONS_GAMEPLAY_ROW_HEIGHT 0.048f // FDF units; the dialog grows this much per Gameplay row below Difficulty
-                                               // so OK and Cancel stay clear of the row's popup
+#define HUD_OPTIONS_GAMEPLAY_GROW 0.048f // FDF units; the Gameplay page's height over retail's dialog: the copied
+                                         // Automatically Save Replays row (a 0.024 checkbox) pushes Custom Keyboard
+                                         // Shortcuts and Difficulty down, and OWW's larger text needs the rest; 0.024
+                                         // left Difficulty on OK at 1280x720 (Human02 from Campaign, issue #1214)
 #define MENU_TIP_TEXT 1024 // bytes; one tip without its quotes; TipStrings.txt's longest 1.29.2 line is 450
 
 typedef enum {
@@ -308,11 +310,11 @@ void UI_LoadHudMenu(void) {
         UI_SetOnClick(hud.options.OptionsCancelButton,
                       UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "menu");
 
-        /* Gameplay, Video, Graphics (hud_menu_video.c) and Sound are the in-game Options pages with client-owned
-         * behavior. Keep unsupported pages and controls visible but disabled
+        /* Gameplay, Video, Graphics and Interface (hud_menu_video.c) and Sound are the in-game Options pages with
+         * client-owned behavior. Keep unsupported pages and controls visible but disabled
          * rather than pretending they change anything. */
         UI_ConfigureGameMenuGameplay(&hud.options);
-        UI_SetEnabled(hud.options.GameplayButton, hud.options_gameplay_rows > 0);
+        UI_SetEnabled(hud.options.GameplayButton, hud.options.GameplayPanel != NULL);
         UI_SetOnClick(hud.options.GameplayButton, "wc3_menu_options_gameplay");
         UI_SetEnabled(hud.options.VideoButton, true);
         UI_SetOnClick(hud.options.VideoButton, "wc3_menu_options_video");
@@ -528,7 +530,8 @@ void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_
     UI_SetHidden(options->BottomButtonPanel, page == MENU_OPTIONS_CATEGORIES);
     UI_SetHidden(options->GameplayPanel, page != MENU_OPTIONS_GAMEPLAY);
     UI_SetHidden(options->VideoPanel, page != MENU_OPTIONS_VIDEO);
-    UI_SetHidden(UI_GameMenuGraphicsPanel(options), page != MENU_OPTIONS_GRAPHICS);
+    UI_SetHidden(UI_GameMenuCopiedPanel(options, "Graphics"), page != MENU_OPTIONS_GRAPHICS);
+    UI_SetHidden(UI_GameMenuCopiedPanel(options, "Interface"), page != MENU_OPTIONS_INTERFACE);
     UI_SetHidden(options->SoundPanel, page != MENU_OPTIONS_SOUND);
     UI_SetHidden(options->NetworkPanel, true);
 }
@@ -552,7 +555,7 @@ static void MenuSelectOptionsPanel(menuOptionsPanel_t panel) {
         float height = hud.options.OptionsPanel && hud.options.OptionsPanel->Height > 0.0f
             ? hud.options.OptionsPanel->Height
             : (hud.menu.MainPanel ? hud.menu.MainPanel->Height : 0.384f);
-        if (panel == MENU_OPTIONS_GAMEPLAY) height += HUD_OPTIONS_GAMEPLAY_ROW_HEIGHT * hud.options_gameplay_rows;
+        if (panel == MENU_OPTIONS_GAMEPLAY) height += HUD_OPTIONS_GAMEPLAY_GROW;
         if (panel == MENU_OPTIONS_SOUND) height += hud.options_sound_grow;
         UI_SetSize(hud.menu.EscMenuMainPanel, width, height);
         UI_SetSize(hud.menu.EscMenuBackdrop, width, height);
@@ -683,6 +686,10 @@ void UI_ShowGameMenuOptionsVideo(edict_t *ent) {
 
 void UI_ShowGameMenuOptionsGraphics(edict_t *ent) {
     MenuWriteOptions(ent, MENU_OPTIONS_GRAPHICS);
+}
+
+void UI_ShowGameMenuOptionsInterface(edict_t *ent) {
+    MenuWriteOptions(ent, MENU_OPTIONS_INTERFACE);
 }
 
 void UI_ShowGameMenuOptionsSound(edict_t *ent) {

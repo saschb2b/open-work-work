@@ -2212,19 +2212,9 @@ static uint32_t G_FowRowsPerChunk(uint32_t flags) {
     return MAX(1, (FOW_CHUNK_TARGET_BYTES - 1) / (level.fow.width * plane_count));
 }
 
-void G_FowSendFull(edict_t *ent) {
-    uint32_t player;
-    uint32_t rows_per_chunk;
-
-    if (!ent || !ent->client || !G_FowReady()) {
-        return;
-    }
-    player = ent->client->ps.number;
-    if (player >= MAX_PLAYERS) {
-        return;
-    }
-    G_FowConnectPlayer(player);
-    rows_per_chunk = G_FowRowsPerChunk(FOW_MSG_VISIBLE_PLANE | FOW_MSG_EXPLORED_PLANE);
+/* The player's whole plane to ent, in chunks. */
+static void G_FowSendPlane(edict_t *ent, uint32_t player) {
+    uint32_t const rows_per_chunk = G_FowRowsPerChunk(FOW_MSG_VISIBLE_PLANE | FOW_MSG_EXPLORED_PLANE);
     for (uint32_t row = 0; row < level.fow.height; row += rows_per_chunk) {
         G_FowWriteRows(ent,
                        player,
@@ -2232,6 +2222,29 @@ void G_FowSendFull(edict_t *ent) {
                        row,
                        MIN(rows_per_chunk, level.fow.height - row));
     }
+}
+
+void G_FowSendFull(edict_t *ent) {
+    if (!ent || !ent->client || !G_FowReady() || ent->client->ps.number >= MAX_PLAYERS) return;
+    G_FowConnectPlayer(ent->client->ps.number);
+    G_FowSendPlane(ent, ent->client->ps.number);
+}
+
+/* The replay recorder records a computer player (game_export.RecordPlayer, docs/architecture/replays.md): its fog goes
+ * to its entity, which no client plays, as a client's goes to its own (the whole plane, then G_FowSendDeltas each
+ * frame), and the recorder keeps it as that player's events; when the recording ends it stops. */
+void G_FowRecordPlayer(edict_t *ent, bool recorded) {
+    uint32_t const player = ent->client->ps.number;
+    if (player >= MAX_PLAYERS) return;
+    level.fow.players[player].recorded = recorded; /* a consumer of its own, not a faked connection (player-ai.md) */
+    if (recorded) G_FowWritePlane(ent);
+}
+
+/* The player's whole plane to ent once the fog is up, connecting nobody: what the replay recorder starts a computer's
+ * fog with (G_FowRecordPlayer) and keeps in each STATE record (game_export.WritePlayerState). */
+void G_FowWritePlane(edict_t *ent) {
+    if (ent->client && ent->client->ps.number < MAX_PLAYERS && G_FowReady())
+        G_FowSendPlane(ent, ent->client->ps.number);
 }
 
 static void G_FowSendDirtyPlane(edict_t *ent,
@@ -2271,16 +2284,11 @@ void G_FowSendDeltas(void) {
 
     FOR_LOOP(player, MIN((uint32_t)game.max_clients, (uint32_t)MAX_PLAYERS)) {
         edict_t *ent = G_GetPlayerEntityByNumber(player);
-        if (!level.fow.players[player].client_connected || !ent || !ent->client) {
+        fowPlayerGrid_t const *grid = &level.fow.players[player];
+        if (!(grid->client_connected || grid->recorded) || !ent || !ent->client) {
             continue;
         }
-        G_FowSendDirtyPlane(ent,
-                            player,
-                            level.fow.players[player].dirty_visible_rows,
-                            FOW_MSG_VISIBLE_PLANE);
-        G_FowSendDirtyPlane(ent,
-                            player,
-                            level.fow.players[player].dirty_explored_rows,
-                            FOW_MSG_EXPLORED_PLANE);
+        G_FowSendDirtyPlane(ent, player, grid->dirty_visible_rows, FOW_MSG_VISIBLE_PLANE);
+        G_FowSendDirtyPlane(ent, player, grid->dirty_explored_rows, FOW_MSG_EXPLORED_PLANE);
     }
 }

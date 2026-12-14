@@ -97,11 +97,13 @@ void SV_LanInfoText(char *out, size_t size) {
         snprintf(slots, sizeof(slots), "%u", (unsigned)(ge ? ge->max_clients : MAX_CLIENTS));
     }
     /* A running LAN game also names itself ("game") and counts the slots waiting for a rejoin ("away"): the browser
-     * lists it only to a player holding a token for that game id. */
+     * lists it only to a player holding a token for that game id, or to everyone when it says "observe": it takes a
+     * late observer now (sv_observe.c). */
     if (sv.state == ss_game && svs.rejoin.game) {
         uint32_t away = 0;
         FOR_LOOP(i, MAX_PLAYERS) away += svs.rejoin.players[i].away;
-        snprintf(rejoin, sizeof(rejoin), "\\game\\%016llx\\away\\%u", (unsigned long long)svs.rejoin.game, (unsigned)away);
+        snprintf(rejoin, sizeof(rejoin), "\\game\\%016llx\\away\\%u%s", (unsigned long long)svs.rejoin.game,
+                 (unsigned)away, SV_ObserverNumber() < MAX_PLAYERS ? "\\observe\\1" : "");
     }
     SV_LanSanitizeValue(SV_LanHostName(), host, sizeof(host));
     /* "host" names the host player, after whom the browser's game module names the game (1.29.2's "Local Game
