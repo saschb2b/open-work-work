@@ -92,6 +92,14 @@ once the ability's `A_ORDER` has accepted the order (`unit_issueimmediateorder`,
 event, with `G_RaiseQueuedEvents` (`core/g_event_order.c`), to where the queue stood before `A_ORDER` ran. Events the
 ability queued for other units follow it. Before, they came first.
 
+A script's no-target cast cannot be raised that way, because an instant cast runs its own CHANNEL, CAST and EFFECT
+triggers before it returns (`spell_effect_due`). 1.29.2 fired the issued-order trigger first and then those, all inside
+`IssueImmediateOrder`. It did so for Robo-Goblin and its way back, Avatar, Wind Walk and Divine Shield, and for War
+Stomp, whose EFFECT waits for its cast point (`tools/parity/probes/instant-cast-order.j`, `hero-morphs.j`, #2184). The
+order native hands its order to `S_CastOrderedNoTargetSpell`, and `spell_cast_begin` publishes it there: once the
+cast is accepted, before CHANNEL, the place where a computer's own cast publishes its order (#872). A refused cast
+publishes nothing. Test: `tools/oww.py test wc3-engine 'wc3_instant_cast_order_event.*'`.
+
 ## Known limitations
 
 - An item's use, a click on its slot or a script's `UnitUseItem*`, issues the slot's order (`useslot1`..6, 852008

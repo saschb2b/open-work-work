@@ -239,19 +239,19 @@ TEST(wc3_avatar, jass_added_ability_casts_by_order_and_publishes_spell_effect) {
     level.events.read = level.events.write = 0;
     G_FreeEventQueue();
     T_ASSERT(unit_issueimmediateorder(unit, "avatar"));
-    /* Avatar is instant: CHANNEL, CAST, EFFECT, FINISH and ENDCAST, each player form then unit form, inside the
-     * order (issue #595), then the order's own events. */
+    /* Avatar is instant: the order's own events, then CHANNEL, CAST, EFFECT, FINISH and ENDCAST, each player form then
+     * unit form, inside the order (issue #595). 1.29.2 fires the order first (instant-cast-order.j, #2184). */
     T_EQ(level.events.write, 12);
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_CHANNEL);
-    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
-    T_EQ(level.events.queue[5].type, EVENT_UNIT_SPELL_EFFECT);
-    T_EQ(level.events.queue[9].type, EVENT_UNIT_SPELL_ENDCAST);
-    T_EQ(level.events.queue[10].type, EVENT_PLAYER_UNIT_ISSUED_ORDER);
-    T_EQ(level.events.queue[11].type, EVENT_UNIT_ISSUED_ORDER);
-    T_ASSERT(level.events.queue[4].edict == unit && level.events.queue[5].edict == unit);
-    T_EQ((uint32_t)level.events.queue[4].value, BZ_AVATAR);
-    T_EQ((uint32_t)level.events.queue[5].value, BZ_AVATAR);
-    T_ASSERT(level.events.queue[10].edict == unit && level.events.queue[11].edict == unit);
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_ISSUED_ORDER);
+    T_EQ(level.events.queue[1].type, EVENT_UNIT_ISSUED_ORDER);
+    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    T_EQ(level.events.queue[6].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[7].type, EVENT_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[11].type, EVENT_UNIT_SPELL_ENDCAST);
+    T_ASSERT(level.events.queue[6].edict == unit && level.events.queue[7].edict == unit);
+    T_EQ((uint32_t)level.events.queue[6].value, BZ_AVATAR);
+    T_EQ((uint32_t)level.events.queue[7].value, BZ_AVATAR);
+    T_ASSERT(level.events.queue[0].edict == unit && level.events.queue[1].edict == unit);
     T_EQ(G_GetIssuedOrderId(unit), G_OrderId("avatar"));
 
     T_ASSERT(G_ActorRemoveSkill(unit, BZ_AVATAR));
