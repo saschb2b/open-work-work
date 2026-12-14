@@ -45,6 +45,12 @@ The colour is the player's team colour (`re->TeamColor`) for the players before 
 (`W3_NeutralSlot`: 12 in a classic map, 24 in a wide one) and the theme's muted text for the neutrals. The badge was
 `U1`, `U13` and `U16` before, which read as unit numbers.
 
+Pointing at the badge shows the owner's whole name as a tooltip. The badge asks Nuklear whether its own widget is
+hovered (`nk_widget_is_hovered`, which is false while another window is the active one at the pointer), not whether
+the pointer is inside its rectangle: a module window (Import Manager, Sound Editor) takes the workspace's whole centre
+band (`Ed_WorkspaceCenterRect` is the window's width), so it lies over the Outliner, and the bare rectangle test once
+opened "Neutral Passive" over the module's list (#1497). A panel's tooltip uses the widget test for that reason.
+
 ## Selecting from the list
 
 | Action | Does |
@@ -70,6 +76,8 @@ viewport toggles one object ([selection](selection.md)): a list has an order to 
   last one last, `M of N` and nothing past the end; the badges and their tooltips from the fixture's player names
   (`Spieler 1-R` gives `S1`; The Frozen Throne's fixture strings lack `WESTRING_PLAYER_15`, whose key gives `WE`);
   click, Ctrl, Shift and Ctrl on a selected row, in Reign of Chaos and The Frozen Throne.
+- `games/warcraft-3/tests/test_editor_tip_under_window.c`: with the Import Manager over the badge the pointer there
+  opens no tooltip; with the window closed the same point opens it.
 
 ```bash
 tools/oww.py test commands 'editor.the_outliner*'
