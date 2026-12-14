@@ -12,7 +12,8 @@ measurements behind it and what is still open. The code is `G_BotFleeHit`, `G_Bo
   life *before that hit* is **under 150**, or **in the first 10 above 200, 300, 400, 500 or 600** (200 to 209.9,
   400 to 409.9, ...). Its maximum life does not matter. It steps **189 straight away from the
   enemy that hit it**, whichever way its hall lies. Between hits nothing is ordered, so a unit hit every 2 s steps
-  every 2 s. Its captain's next attack-move brings it back into the fight.
+  every 2 s. An attack-move brings it back into the fight, mostly where its walk ends
+  ([What follows a step](#what-follows-a-step)).
 - **A Hero** under **a third of its maximum life** with an enemy within 800 moves **1200 straight away** from the
   nearest enemy attacking it, or else the nearest enemy, on the flee scan (`BOT_INDIVIDUAL_FLEE_SCAN_MS`). A Hero
   already walking away from that enemy keeps its move.
@@ -86,11 +87,44 @@ Free from full life, six Footmen stepped at 400.2 to 408.1 and at no other life,
 50% and 40%. Why 1.29.2 tests those lives is not known; the rule only reproduces it. `t_bot_flee_band.c` checks the
 edges.
 
+## What follows a step
+
+The 366 unit steps of fleebandA, fleebandB, fightfleeA and fightfleeB, each followed to the unit's next order. Every
+step was ended by one of three orders, not by a fixed delay:
+
+| Next order | Steps | When | Where the unit was |
+|---|---|---|---|
+| `attack` (attack-move) in the hit's own frame, or up to 0.23 s later | 68 | with the step | had not moved |
+| `attack` part of the way | 74 | 0.05 s to 1.7 s, median 0.52 s | between start and step point |
+| 851974, then `attack` or `move` in the same frame | 218 | 0.34 s to 4.6 s, median 0.80 s | 164 within 20 of the step point, 51 stopped short |
+
+- **In the hit's frame.** The hit unit steps, and in the same frame it and other units of its scene get one
+  attack-move to the same point (fleebandA s5: at each hit on U3, U3 and U1 both went to one point). The step is
+  replaced before the unit has moved.
+- **At a whole AI second.** A single attack-move at 3.008, 4.008, 5.008 or 9.008 reaches a unit mid-walk. These are
+  the AI script's tick, and the 4.008 of the walking Footman in `fight` (#1372) is one of them, 94 into its 189.
+- **At the end of the walk.** The unit stops at the step point (or short of it, blocked by another unit), issues
+  851974 on the start location (as a computer unit does when an order ends,
+  [When an order ends](player-ai-unit-homing.md#when-an-order-ends)), and in that frame gets the next order. 197 of
+  the 218 were an attack-move on **one enemy's current position**, the same enemy for every unit of the scene at that
+  time (fleebandA s1: Peasant E4 to 6.4 s, then E3). The other 21 were a `move` to the start location, the long move
+  home.
+
+So `fight2` s4's 2.992 was no AI tick and no walk end: it came 138 into the 190 walk, with no hit in that frame, as an
+attack-move on the second attacker F's current position.
+
+The engine does not give the walk-end orders yet: when `G_BotFleeStep`'s move ends the unit waits for its captain
+([#1372](https://github.com/saschb2b/open-work-work/issues/1372)).
+
 ## Not settled
 
 These are tracked in [#1372](https://github.com/saschb2b/open-work-work/issues/1372).
 
-- **Long moves toward the start.** A Rifleman was sent 2751 and a Mountain King 1809, and a Knight at 30% or less moved
-  1400 to 1550 (#868). None of this repeated in fightfleeA or fightfleeB.
-- **The attack-move after a step.** It looks like the captain's attack-move (`G_BotAttackMove`): it is one point for
-  every unit of the group, often the position of one of the attackers.
+- **When the walk ends in a move home.** All 21 came between 1.98 s and 4.25 s of the scene, in the first two AI
+  seconds; attack-moves at the end of a walk came that early too (fightfleeA s1 U3 at 1.914). The unit's history does
+  not decide it: every unit sent home had had an attack order and had fired. #868's long moves (a Rifleman sent 2751,
+  a Mountain King 1809, a Knight 1400 to 1550) look like the same move to the start location.
+- **Which enemy the walk's attack-move is on.** It is one enemy for the whole scene and changes during it, as a
+  captain's target would; the scenes did not log the AI's captain.
+- **Which units share the hit frame's attack-move.** Pairs such as U3 and U1, or U5 and U4, stayed the same through a
+  scene.
