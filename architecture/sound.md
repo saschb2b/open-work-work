@@ -67,7 +67,12 @@ source are non-positional and are still delivered by the server packet path.
 
 1. **Server game code** registers a WAV or MP3 file path via `gi.SoundIndex(path)` → sound index.
 2. `gi.Sound` or `gi.PositionedSound` calls the server import boundary with entity/channel, volume, attenuation, and offset.
-3. `SV_StartSound` encodes the Quake 2 packet flags and sends `svc_sound` to the selected clients.
+3. `SV_StartSound` encodes the Quake 2 packet flags and sends `svc_sound` to the selected clients. A `CHAN_OWNER`
+   sound goes to its entity's player alone. Any other sound goes to the clients that see its source
+   (`SV_ClientHearsSound`): one on an entity while that entity is in the client's snapshot (`game_export.CanSeeEntity`),
+   one at a point while the client's player sees the point (`game_export.CanSeePoint`), and one with neither, a 2D
+   sound, to every client. A full view (observer, replay) hears all. Every world sound used to reach every client, so
+   it carried what the fog hid ([fog leaks](../docs/architecture/fog-leaks.md), #2203).
 4. **Client** (`cl_parse.c`) decodes the packet, resolves configstring path and entity-relative origin, then calls `S_PlaySoundPacket`.
 5. `S_PlaySoundPacket` loads and normalizes the WAV or MP3 from the MPQ, then mixes it with the packet's volume and attenuation.
 

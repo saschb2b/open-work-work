@@ -72,6 +72,16 @@ static bool SV_CanClientSeeEntity(client_t const *client, edict_t const *edict) 
     return true;
 }
 
+/* Whether a world sound (no CHAN_OWNER) goes to client: one on an entity while the entity is in its snapshot, one at a
+ * point while its player sees the point (game_export.CanSeePoint), one with neither (a map's 2D sound) always. Every
+ * world sound went to every client, so a death, an impact or a spell in the fog told each machine what happened there
+ * and where (#2203, docs/architecture/fog-leaks.md). */
+bool SV_ClientHearsSound(client_t const *client, edict_t const *ent, vec3_t const *origin) {
+    if (ent) return SV_CanClientSeeEntity(client, ent);
+    if (!origin) return true;
+    return ge->CanSeePoint(client->full_vision ? BZ_REPLAY_OBSERVER : client->edict->client->ps.number, origin);
+}
+
 /* A visible edict's place in the snapshot's ranking: its tier from the camera and ownership, its distance squared. */
 static inline visibleEntityCandidate_t SV_Candidate(edict_t const *clent, edict_t *edict, bool priority, int16_t memo) {
     float const dx = fabsf(edict->s.origin.x - clent->client->ps.vieworigin.x);

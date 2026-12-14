@@ -313,6 +313,8 @@ struct game_export {
      * snapshots for each player, docs/architecture/replays.md), so they must not change game state. CanSeeEntity is
      * also asked for BZ_REPLAY_OBSERVER (common/replay.h): whatever the game would show anyone. */
     bool (*CanSeeEntity)(uint32_t player, edict_t const *ent);
+    /* Whether player sees a world point: a sound at a point (no entity) goes to a client only then (#2203). */
+    bool (*CanSeePoint)(uint32_t player, vec3_t const *point);
     /* Cheap predicate, called for each visible candidate to preserve it under saturation. */
     bool (*IsSnapshotPriorityEntity)(uint32_t player, edict_t const *ent);
     void (*CustomizeEntity)(uint32_t player, edict_t const *ent, entityState_t *state);

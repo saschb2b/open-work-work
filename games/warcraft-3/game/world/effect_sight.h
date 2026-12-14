@@ -7,5 +7,8 @@
 
 /* Whether player's snapshot carries effect, an edict with UNIT_FLAG_SPECIAL_EFFECT; BZ_REPLAY_OBSERVER sees all. */
 bool G_EffectInSnapshot(uint32_t player, edict_t const *effect);
+/* game_export.CanSeePoint: whether player sees a world point, as a unit standing there would be seen (fog, shared
+ * vision, iseedeadpeople); BZ_REPLAY_OBSERVER sees all. A sound at a point reaches a client only then (#2203). */
+bool G_SnapshotCanSeePoint(uint32_t player, vec3_t const *point);
 
 #endif

@@ -28,6 +28,7 @@
 #include "g_tournament.h"
 #include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
+#include "world/effect_sight.h"
 #include "core/g_state_hash.h"
 #include "skills/s_skills.h"
 #ifdef WC3_SC2API
@@ -3981,6 +3982,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.PlayerConnection = G_PlayerConnection;
     globals.ObserverSeat = G_ObserverSeat;
     globals.CanSeeEntity = G_SnapshotCanSeeEntity;
+    globals.CanSeePoint = G_SnapshotCanSeePoint;
     globals.IsSnapshotPriorityEntity = G_IsSnapshotPriorityEntity;
     globals.CustomizeEntity = G_CustomizeEntity;
     globals.WriteClientDatagram = G_WriteClientDatagram;
