@@ -2520,6 +2520,7 @@ typedef struct {
 typedef struct {
     uint32_t build_project; /* accepted worker construction rawcode, independent of player cursor */
     edict_t *build_preview; /* accepted order's translucent Construction Site Indicator */
+    bool build_paid; /* build_project's cost was taken at the order; G_ClearBuildPreview gives it back (#1704) */
     uint32_t waygate_target_spawn_time; /* guards the target edict while explicitly approaching a Way Gate */
     edict_t *waygate_target; /* authoritative gate target owned by CAbilityWarp */
     edict_t *waygate_goal; /* CAbilityWarp-owned approach waypoint/entity */
