@@ -46,6 +46,18 @@ another GL owner, the editor's Nuklear pass, binds its own program and textures 
 a view that trusted the caches drew with that program ([model views](editor/import-preview.md#model-views)).
 `R_BeginFrame` still resets them once per frame, with the `r_program_cache` and `r_texture_bind_cache` switches.
 
+### The particle clock of an isolated view
+
+A view with `RDF_ISOLATED_PARTICLES` keeps its particles in a scene of its own, one per `instance_id`. PRE2 and PREM
+emission and particle ageing both step by `viewDef.deltaTime`. The HUD portrait (`SCR_LayoutDrawPortrait`), the
+menu's model views and the cinematic portrait zero their `viewDef`, so that step was 0: their emitters never fired. The
+Wisp portrait lost the cyan dust that covers its face in 1.29.2 and showed its red team glow instead (#2034).
+
+Each scene now remembers the `time` of its last draw. A view that brings no `deltaTime` of its own is stepped by the
+time since then. A new scene starts at 0. Emission clamps a long gap to 100 ms by itself (`R_EmitParticles`). Callers
+that pass a step keep it: the glue background and the movie view do. Test:
+`renderer_view.an_isolated_view_without_a_step_ages_its_particles_by_the_time_since_it_last_drew`.
+
 ## Alpha-key coverage contract
 
 The shared renderer requests the compile-time `MSAA=0/2/4/8` sample count before creating the SDL

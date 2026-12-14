@@ -395,3 +395,5 @@ TEST(renderer_view, world_camera_advances) {
         T_EQ(memcmp(&tr.viewDef, &drawn, sizeof(drawn)), 0);
     }
 }
+
+#include "test_renderer_view_particle_clock.inc"
