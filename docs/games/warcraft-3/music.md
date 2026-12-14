@@ -216,12 +216,17 @@ The client snapshots the interrupted track index and the audible playback positi
 GetSoundFileDuration(path) -> milliseconds
 ```
 
-`GetSoundFileDuration` is synchronous JASS/server state, so it deliberately does **not** call the optional client FFmpeg decoder. `games/warcraft-3/game/g_audio_duration.c` reads the mounted VFS asset once and extracts duration from container/frame metadata without decoding PCM:
+`GetSoundFileDuration` is synchronous JASS/server state, so it deliberately does **not** call the optional client FFmpeg decoder. `games/warcraft-3/game/audio/g_audio_duration.c` reads the mounted VFS asset once and extracts duration from container/frame metadata without decoding PCM:
 
 - RIFF/WAVE: prefers a `fact` sample count when present (for compressed WAV), otherwise uses `fmt ` byte rate plus accumulated `data` chunk sizes;
 - MP3: skips ID3v2 and scans MPEG 1/2/2.5 Layer I/II/III frame headers, summing samples at each frame's sample rate so VBR files do not assume one bitrate;
 - Ogg Vorbis: reads the identification-header sample rate and final page granule position;
 - FLAC: reads STREAMINFO sample rate and total-sample count.
+
+Every length is rounded to the nearest ms, as 1.29.2 answers (#1839): `Warning.wav` (41983 frames at 22050 Hz,
+1903.99 ms) is 1904 and `FootmanWhat1.wav` 600, where truncation gave 1903 and 599. The MP3 scan sums each frame's
+length in nanoseconds; summing truncated microseconds lost 0.45 us a 44.1 kHz frame, and `Human1.mp3` (10452
+frames, 273031.84 ms) read 273027 where 1.29.2 reads 273032.
 
 Missing, malformed, or unsupported files return `0`, matching the safe native fallback. This metadata path is available in both default and `FFMPEG=1` builds and keeps game/JASS ownership independent of client decoder availability.
 
@@ -328,7 +333,7 @@ The Warcraft game module resolves each recipient's skin before serialization. `G
 | File | Role |
 |---|---|
 | `games/warcraft-3/game/g_music.c` | Warcraft JASS music state, skin/SLK resolution, per-recipient sync |
-| `games/warcraft-3/game/g_audio_duration.c` | synchronous WAV/MP3/Ogg/FLAC metadata duration for `GetSoundFileDuration` |
+| `games/warcraft-3/game/audio/g_audio_duration.c` | synchronous WAV/MP3/Ogg/FLAC metadata duration for `GetSoundFileDuration` |
 | `games/warcraft-3/game/g_commands.c` | internal client acknowledgements for natural music state transitions |
 | `games/warcraft-3/game/api/api_sound.h` | Music native implementations |
 | `games/warcraft-3/game/g_metadata.c` | Typed `Music.slk` loading |

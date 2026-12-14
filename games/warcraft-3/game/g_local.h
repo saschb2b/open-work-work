@@ -2119,6 +2119,7 @@ typedef struct {
     int32_t gold, lumber; /* exact charged cost, retained for cancellation */
     float duration;    /* seconds */
     float progress;    /* seconds elapsed for the active queue head */
+    uint32_t started;  /* level.time (ms) it was queued or the upgrade began; it first advances the tick after (#1720) */
 } research_t;
 
 /* Producer-owned rally point/entity identity retained for newly completed units. */

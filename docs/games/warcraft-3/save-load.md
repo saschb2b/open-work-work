@@ -89,12 +89,16 @@ Version 247 (browser 107) drops the leaderboard's own label and value colours fr
 1.29.2 does, so each row's `label_color` and `value_color` are all that is kept
 (`wc3_leaderboard_label_colour.*`).
 
-Version 249 (browser 109) grows a texttag's `text` from 96 to 1024 bytes (`MAX_TEXTTAG_TEXT`,
-[size and storage](multiboard-and-texttag.md#size-and-storage)); `wc3_texttag_long_text.*`.
-
 Version 248 (browser 108) adds `unitOrders_t.build_paid` (#1704, [paying for a building](building-construction/build-cost-at-order.md)):
 a worker's pending build order took the building's cost when it was given, and gives it back if the worker never
 starts the site. Kept by the raw orders record; `wc3_build_cost.a_paid_order_stays_paid_through_a_save`.
+
+Version 249 (browser 109) adds `research_t.started` (#1720, [completion](research-and-upgrades.md#completion-and-player-state)):
+the frame a research was queued or an in-place upgrade began. It gains its first step on the tick after, so it ends
+exactly its time later. Kept by the raw component record; `wc3_production_tick.an_upgrades_start_survives_a_save`.
+
+Version 250 (browser 110) grows a texttag's `text` from 96 to 1024 bytes (`MAX_TEXTTAG_TEXT`,
+[size and storage](multiboard-and-texttag.md#size-and-storage)); `wc3_texttag_long_text.*`.
 
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
