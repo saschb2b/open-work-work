@@ -32,6 +32,29 @@ void G_BotIdleCast(edict_t *unit) {
             it->idle_order = G_GetIssuedOrderId(unit);
 }
 
+/* The homing entry of a computer's unit in `state`, or NULL. */
+static botHoming_t *G_BotHoming(edict_t const *unit, botHomingState_t state) {
+    bot_t *bot = &level.bots[unit->s.player];
+    FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
+        if (it->unit == unit && it->spawn_time == unit->spawn_time && it->state == state) return it;
+    return NULL;
+}
+
+/* A hit on the walk home (#1006). 1.29.2's Footman answered its first hit at once with a point attack where its
+ * attacker stood (probe `fight` s1 and s2, 2.172 s and 2.125 s); one whose guard position was removed answered as any
+ * idle unit does, with no order (s3). The engine's walking unit took the hit and walked on. */
+void G_BotHomeHit(edict_t *unit, edict_t *attacker) {
+    botCaptain_t const *captain = unit ? G_BotHomeCaptain(unit) : NULL;
+    botHoming_t *it;
+    if (!captain || !attacker || !(attacker->svflags & SVF_MONSTER) || !S_SpellIsEnemy(unit, attacker) ||
+        !unit->currentmove || unit->currentmove->proc != CAbilityMove || !unit->goalentity ||
+        Vector2_distance(&unit->goalentity->s.origin2, &captain->home_widget) > 1.0f ||
+        !G_BotHoming(unit, BOT_HOMING_OUT) || !unit_issueorder(unit, "attack", &attacker->s.origin2) ||
+        !(it = G_BotHoming(unit, BOT_HOMING_OUT))) return;
+    it->state = BOT_HOMING_FIGHT, it->foe = attacker, it->foe_born = attacker->spawn_time;
+    it->foe_at = attacker->s.origin2;
+}
+
 static void G_BotTrackHome(edict_t *unit) {
     bot_t *bot = &level.bots[unit->s.player];
     botHoming_t *list = gi.MemAlloc((ARRAY_COUNT(bot->homing) + 1) * sizeof(*list));
@@ -319,6 +342,30 @@ static void G_BotMoveWidgets(bot_t *bot) {
     }
 }
 
+/* AImove to the home: the gathering. */
+static void G_BotGather(botHoming_t *it, botCaptain_t const *captain) {
+    G_PublishIssuedPointOrder(it->unit, G_OrderId("AImove"), &captain->home, it->unit->s.player, "AImove");
+    order_move(it->unit, Waypoint_addShared(&captain->home));
+    it->state = BOT_HOMING_GATHERED;
+}
+
+/* The answer to a hit lasts while the attacker lives. Once it died or was removed 1.29.2's Footman issued 851974, a
+ * point attack where the attacker last stood and AImove home in one instant (`fight` s1 at its death 4.938 s, s2 at
+ * its removal 10.000 s). An order of another kind ends the answer and leaves the unit out, as before the hit. */
+static void G_BotHomeFight(botHoming_t *it, botCaptain_t const *captain) {
+    edict_t *unit = it->unit, *foe = it->foe;
+    bool const same = foe->inuse && foe->spawn_time == it->foe_born; /* else the slot was freed, maybe reused */
+    bool const alive = same && !M_IsDead(foe) && !G_IsDeferredFree(foe); /* RemoveUnit frees after the frame */
+    if (same) it->foe_at = foe->s.origin2;
+    if (alive && G_GetIssuedOrderId(unit) == G_OrderId("attack")) return;
+    it->foe = NULL, it->state = BOT_HOMING_OUT;
+    if (alive) return;
+    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+    G_EndCurrentOrder(unit);
+    unit_issueorder(unit, "attack", &it->foe_at);
+    if (captain->home_valid) G_BotGather(it, captain);
+}
+
 /* The AI's walk back and gathering, run every frame.
  * Gathering: a gathered unit that has arrived issues 851974 twice; one ordered elsewhere since is done. On the first
  * frame of each game second (1.29.2's tick came at whole seconds + 0.008) every unit not yet gathered and within
@@ -332,6 +379,7 @@ void G_BotGatherHome(bot_t *bot) {
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         edict_t *unit = it->unit;
         if (!unit->inuse || unit->spawn_time != it->spawn_time || M_IsDead(unit)) continue;
+        if (it->state == BOT_HOMING_FIGHT) G_BotHomeFight(it, captain);
         if (it->state == BOT_HOMING_OUT && captain->home_valid) G_BotWalkBack(it, captain);
         if (it->state == BOT_HOMING_GATHERED && G_GetIssuedOrderId(unit) != aimove) it->state = BOT_HOMING_HOME;
         if (it->state == BOT_HOMING_GATHERED && !G_GetCurrentOrderId(unit)) {
@@ -346,9 +394,7 @@ void G_BotGatherHome(bot_t *bot) {
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         if (held || it->state != BOT_HOMING_OUT ||
             Vector2_distance(&it->unit->s.origin2, &captain->home) >= BOT_GATHER_RANGE) continue;
-        G_PublishIssuedPointOrder(it->unit, aimove, &captain->home, it->unit->s.player, "AImove");
-        order_move(it->unit, Waypoint_addShared(&captain->home));
-        it->state = BOT_HOMING_GATHERED;
+        G_BotGather(it, captain);
         gathered = true;
     }
     if (gathered) G_BotMoveWidgets(bot);

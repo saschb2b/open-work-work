@@ -914,6 +914,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         return true;
     }
     attack_survived_hit(target, attacker, damage);
+    G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
