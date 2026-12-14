@@ -312,8 +312,17 @@ bool G_UnitIsForcedVisibleToPlayer(edict_t const *unit, uint32_t viewer) {
  * Bfae records the applying player in status.data (+1). Reading the live
  * buff avoids a separate visibility reference which could survive dispel,
  * expiry, replacement, save/load, or a change of caster ownership. */
+#ifdef BZ_TESTS
+static uint32_t g_fow_test_faerie_scans; /* calls of G_FowFaerieFireRevealsUnit, for t_snapshot_visibility.c */
+uint32_t G_FowTestFaerieScans(void) { return g_fow_test_faerie_scans; }
+void G_FowTestResetFaerieScans(void) { g_fow_test_faerie_scans = 0; }
+#endif
+
 bool G_FowFaerieFireRevealsUnit(uint32_t viewer, edict_t const *unit) {
     uint32_t occupied;
+#ifdef BZ_TESTS
+    g_fow_test_faerie_scans++;
+#endif
     if (!unit || !unit->unit_state || M_IsDead(unit) || viewer >= MAX_PLAYERS) return false;
     occupied = unit_status_occupied_mask(unit->unit_state);
     while (occupied) {
@@ -2091,21 +2100,19 @@ bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent) {
         return true;
     }
     if (!world_item && G_UnitIsForcedVisibleToPlayer(ent, player)) return true;
-    if (S_UnitIsInvisibleToPlayer(ent, player)) {
-        return false;
-    }
-    /* Sight of the afflicted unit is not area reveal or true sight. */
-    if (!world_item && !S_UnitIsHiddenFromPlayer(ent, player) &&
-        G_FowFaerieFireRevealsUnit(player, ent)) return true;
-    if (G_FowPlayerSeesUnits(player)) {
-        return true;
-    }
     /* Scenery and Neutral Passive landmarks follow terrain, except doodads hidden in fog. Enemy buildings need prior
      * sight. */
     bool const known = (ent->runtime.flags & UNIT_BALANCE_BUILDING) &&
                        (ent->s.player == PLAYER_NEUTRAL_PASSIVE || (ent->vision && (ent->vision->seen & (1u << player))));
     bool const scenery = (ent->svflags & SVF_STATIC_SCENERY) && !G_FowDoodadHidesInFog(ent);
-    return G_FowPointCell(player, &ent->s.origin2, scenery || known);
+    /* An invisible entity is unseen; otherwise a Faerie Fire mark (unless hidden), seeing all units or its cell shows
+     * it. The questions go in the order that skips the costly ones (#1269): a seen cell needs only invisibility, a
+     * fogged one the mark and then whether it is hidden (which includes invisible). Every snapshot used to ask each
+     * edict for a mark and invisibility twice. Each question only reads, so the answer is the same. */
+    if (G_FowPlayerSeesUnits(player) || G_FowPointCell(player, &ent->s.origin2, scenery || known))
+        return !S_UnitIsInvisibleToPlayer(ent, player);
+    /* Sight of the afflicted unit is not area reveal or true sight. */
+    return !world_item && G_FowFaerieFireRevealsUnit(player, ent) && !S_UnitIsHiddenFromPlayer(ent, player);
 }
 
 static uint8_t *G_FowPlaneForFlags(fowPlayerGrid_t *grid, uint32_t flags, uint32_t plane) {
