@@ -1720,6 +1720,35 @@ static bool unit_targetless_spell_order(edict_t *self, uint32_t code, cstring_t 
     return true;
 }
 
+/* An immediate order naming one of the unit's spells: a targetless cast, or one that picks its own target. */
+static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t spell_code) {
+    bool accepted;
+    if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf")) {
+        fprintf(stderr,
+                "WC3_MISHA order unit=%u id=%.4s player=%u order=%s ability=%.4s mana=%.1f/%.1f\n",
+                (unsigned)self->s.number, (cstring_t)&self->class_id,
+                (unsigned)self->s.player, order, (cstring_t)&spell_code,
+                self->mana.value, self->mana.max_value);
+    }
+    if (S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
+        return unit_targetless_spell_order(self, spell_code, order);
+    accepted = S_CastNoTargetSpell(self, spell_code);
+    if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))
+        fprintf(stderr, "WC3_MISHA order-result unit=%u ability=%.4s accepted=%u mana=%.1f/%.1f\n",
+                (unsigned)self->s.number, (cstring_t)&spell_code,
+                (unsigned)accepted, self->mana.value, self->mana.max_value);
+    if (!accepted) return false;
+    G_CreepGuardExplicitOrder(self);
+    S_UnitAbilityOrderAccepted(self, order);
+    unit_set_active_order(self, order, UNIT_ORDER_TARGET_NONE, NULL, NULL, self->s.player, 0.0f);
+    G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
+    /* Fix (#1378): a targetless cast's order ends with it. 1.29.2 read no current order right after Avatar, Wind Walk
+     * and Bladestorm, whose ENDCAST fires inside the order; the engine published the order after the cast had ended,
+     * and kept it. A cast still in its cast point, backswing or channel keeps its order until that ends. */
+    if (!S_SpellIsCasting(self) && !S_SpellIsChanneling(self)) G_EndCurrentOrder(self);
+    return true;
+}
+
 bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
 //    printf("%.4s %s\n", &self->class_id, order);
     if (!self || !order) {
@@ -1789,30 +1818,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     }
     {
         uint32_t const spell_code = unit_spell_code_for_order(self, order);
-        if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf")) {
-            fprintf(stderr,
-                    "WC3_MISHA order unit=%u id=%.4s player=%u order=%s ability=%.4s mana=%.1f/%.1f\n",
-                    (unsigned)self->s.number, (cstring_t)&self->class_id,
-                    (unsigned)self->s.player, order,
-                    spell_code ? (cstring_t)&spell_code : "----",
-                    self->mana.value, self->mana.max_value);
-        }
-        if (spell_code && S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
-            return unit_targetless_spell_order(self, spell_code, order);
-        if (spell_code) {
-            bool const accepted = S_CastNoTargetSpell(self, spell_code);
-            if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))
-                fprintf(stderr, "WC3_MISHA order-result unit=%u ability=%.4s accepted=%u mana=%.1f/%.1f\n",
-                        (unsigned)self->s.number, (cstring_t)&spell_code,
-                        (unsigned)accepted, self->mana.value, self->mana.max_value);
-            if (accepted) {
-                G_CreepGuardExplicitOrder(self);
-                S_UnitAbilityOrderAccepted(self, order);
-                unit_set_active_order(self, order, UNIT_ORDER_TARGET_NONE, NULL, NULL, self->s.player, 0.0f);
-            G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-            }
-            return accepted;
-        }
+        if (spell_code) return unit_immediate_spell_order(self, order, spell_code);
     }
     switch (unit_toggle_order(self, order)) {
     case ABILITY_ORDER_ACCEPTED: return true;

@@ -94,6 +94,13 @@ Taunt has one of 0 s from the Mountain Giant's `castpt` and a 3 s backswing.
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
 every instant caster measured.
 
+Its order is also over when the order call returns: `GetUnitCurrentOrder` read nothing right after
+`IssueImmediateOrder` for Avatar, Wind Walk and Bladestorm, and nothing 3 s later, though Bladestorm spins on for 5 s
+(hero probes, issue #1378). The engine publishes a targetless cast's order after the cast ran, so
+`unit_immediate_spell_order` (`m_unit.c`) ends it at once unless the cast is still in its cast point, backswing or
+channel. Retail's Metamorphosis keeps its order through its 1.5 s transformation, which the engine does not model yet
+(#1383). Test: `games/warcraft-3/game/tests/t_instant_order_ends.c`.
+
 ### Hex and Polymorph
 
 Hex (`CAbilityHex`: `AOhx`, `ANhx`, `AChx`) and Polymorph (`CAbilityPolymorph`: `Aply`, `ACpy`) have no cast point
