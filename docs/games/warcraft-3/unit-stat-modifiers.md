@@ -40,6 +40,22 @@ inputs, as `Bdef` is in `G_UnitArmorValue`. `G_TransformUnitType` snapshots and
 reapplies temporary armor, attack, health, and mana modifiers around the new
 unit-type bind; add coverage there when introducing another persistent ledger.
 
+### A Hero morph keeps the Hero's own stats
+
+A Hero turning into another Hero type (Metamorphosis, Chemical Rage, Robo-Goblin, the campaign forms) keeps what is
+its own and adds only the ability's bonus, as 1.29.2 measures (`tools/parity/probes/hero-morphs.j`, #1830): a level
+10 Demon Hunter keeps 1100 life and 8.5 armor in Edmm, whose row would give 1275 and 7.9, and takes Metamorphosis'
+DataE 500; a Tinker keeps 7.2 armor and takes Robo-Goblin's DataF 1. Armor a trigger set (`BlzSetUnitArmor(h, 0)`)
+stays 0 in the form and after it, and an `Aatk` a trigger removed comes back in the form and stays after the turn
+back, though `UnitAddAbility(u, 'Aatk')` is refused.
+
+`units/hero_morph.c` does it around `G_TransformUnitType`'s bind: `G_HeroMorphSave` takes the Hero state, the old
+row's level-derived attributes and the armor without temporary bonuses and Robo-Goblin's; `G_HeroMorphTake` puts the
+two rows' attribute difference into `perm_*` (so the values stay and later level-ups keep them), rebuilds the stats
+through `G_HeroApplyLevel` and puts the armor difference into `permanent_armor_bonus`. Both are saved fields, so a
+form needs no saved state of its own. Not measured: a form whose base life, armor or mana columns differ from the
+Hero's (the stock forms share them), and level-ups in a form. `wc3_hero_morph_stats.*` covers it.
+
 ## Damage paths are intentionally distinct
 
 Status-owned modifier resolution visits the fixed status slots and their
