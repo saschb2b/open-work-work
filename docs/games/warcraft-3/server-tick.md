@@ -55,7 +55,7 @@ The engine prints two lines a tick: `wc3_frame_profile` set below one tick (`0.0
 | `collide`, `frees` | `G_SolveCollisions`; deferred frees and minimap markers |
 | `fow`, `select` | fog of war; selections and fog deltas to clients |
 | `jass` | the JASS VM wherever it ran (overlaps `scripts`, `ai`, `entities`): outermost `jass_call` and `jass_resume` only, natives included (`jass_profile`) |
-| `snapshots` | `SV_SendClientMessages` for every client: frame building, delta encoding, game datagrams, sending |
+| `snapshots` | `SV_SendClientMessages` for every client: frame building, delta encoding, game datagrams, sending, and the replay recorder (`SV_ReplayFrame`), which builds two more frames per human player (fogged and full view) and deflates them |
 | `snap_build` | the part of `snapshots` in `SV_BuildClientFrame` (the scan of every edict per client) |
 
 ## Measurements (December 2026)
@@ -98,7 +98,14 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   once a game second
 - [#1268](https://github.com/saschb2b/open-work-work/issues/1268): DotA set-up triggers hitch for 0.3–0.6 s
 - [#1269](https://github.com/saschb2b/open-work-work/issues/1269): snapshots, 4–12 ms a tick per client, two thirds
-  of it after the frame is built
+  of it after the frame is built. `SV_BuildClientFrame` runs three times a tick per human player (its own snapshot
+  and the replay recorder's fogged and full views), so `send_ms` and `snapshots` hold the recorder too: on Divide and
+  Conquer 2.7 ms of `send_ms` was the player's build 0.9, the recorder 1.6 (its two builds 1.4, then deflate at
+  level 6), the datagram 0.2 and the send 0.2. Inside the build, the visibility test was a third and the Faerie Fire
+  scan a fifth; Faerie Fire is now asked only of fogged units and the candidates are sorted only after an overflow,
+  which took thread CPU in `SV_BuildClientFrame` down about 10% on Divide and Conquer and halved the Faerie Fire
+  scans on DotA. Still open: the recorder's two extra builds and its deflate, and `G_StageTints`, which asks every
+  edict's statuses for every client (a fifth of the snapshot's CPU).
 - [#1270](https://github.com/saschb2b/open-work-work/issues/1270), fixed: the entity pass at 2,000 units was four
   fifths the crowd detour search ([its cost](pathfinding.md#local-stationary-body-detours-patch-5)). Side by side
   on one loaded machine (250 ticks after 500), `entities` p50 went from 90–129 ms to 32–51 ms; the 2 December

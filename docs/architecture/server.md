@@ -147,6 +147,14 @@ does not expose game-specific marker types to the server. Priority entities
 still share the packet budget; if they alone exceed it, distance determines
 which ones fit.
 
+Candidates are collected in edict order, which is the wire order, so a
+snapshot that never overflows is written as collected. The worst-first heap is
+built only when the first candidate past the cap arrives (sifting the list up
+item by item builds the same heap that pushing each one did), and only then is
+the result sorted back by entity number (#1269: the sort was 11% of
+`SV_BuildClientFrame`, which runs three times a tick per human player once the
+replay recorder's fogged and full views are counted).
+
 ## Key Files
 
 | File | Purpose |

@@ -32,6 +32,15 @@ typedef struct {
     uint8_t tier;
 } visibleEntityCandidate_t;
 
+/* One client's snapshot candidates while SV_BuildClientFrameInView walks the edicts. Candidates arrive in edict order,
+ * which is the snapshot's wire order, so `items` stays a plain sorted list until the snapshot overflows; only then does
+ * it become the heap that drops the worst candidate (`heaped`), and only then must it be sorted back (#1269). */
+typedef struct {
+    visibleEntityCandidate_t items[MAX_PACKET_ENTITIES];
+    int count;
+    bool heaped;
+} visibleEntityList_t;
+
 /* When more entities are visible than a snapshot holds, the lowest tier goes first. Your own units used to outrank
  * everything wherever they were, so a spawn map with 1,600 footmen at home dropped the enemies on screen. */
 enum {
@@ -80,35 +89,39 @@ static bool SV_CandidateWorse(visibleEntityCandidate_t const *a, visibleEntityCa
     return a->score > b->score;
 }
 
-/* Keep the worst retained candidate at the root so overflow replacement is logarithmic. */
-static void SV_AddVisibleEntityCandidate(visibleEntityCandidate_t *candidates,
-                                         int *num_candidates,
-                                         edict_t *edict,
-                                         float score,
-                                         bool priority,
-                                         uint8_t tier)
-{
-    visibleEntityCandidate_t candidate = { edict, score, priority, tier };
-    if (*num_candidates < MAX_PACKET_ENTITIES) {
-        int index = (*num_candidates)++;
-        candidates[index] = candidate;
-        while (index > 0) {
-            int parent = (index - 1) / 2;
-            if (!SV_CandidateWorse(&candidates[index], &candidates[parent]))
-                break;
-            visibleEntityCandidate_t tmp = candidates[parent];
-            candidates[parent] = candidates[index]; candidates[index] = tmp;
-            index = parent;
-        }
+/* Move the candidate at `index` up until its parent is no better, as when it was the last one pushed on the heap. */
+static void SV_SiftCandidateUp(visibleEntityCandidate_t *candidates, int index) {
+    while (index > 0) {
+        int parent = (index - 1) / 2;
+        if (!SV_CandidateWorse(&candidates[index], &candidates[parent]))
+            break;
+        visibleEntityCandidate_t tmp = candidates[parent];
+        candidates[parent] = candidates[index]; candidates[index] = tmp;
+        index = parent;
+    }
+}
+
+/* Keep the worst retained candidate at the root so overflow replacement is logarithmic. Most snapshots never overflow,
+ * so the heap is built only when the first candidate past MAX_PACKET_ENTITIES arrives: sifting the list up one item
+ * at a time builds exactly the heap that pushing each item had built, so which candidates survive is unchanged. */
+static void SV_AddVisibleEntityCandidate(visibleEntityList_t *list, visibleEntityCandidate_t candidate) {
+    visibleEntityCandidate_t *candidates = list->items;
+    if (list->count < MAX_PACKET_ENTITIES) {
+        candidates[list->count++] = candidate;
         return;
+    }
+    if (!list->heaped) {
+        for (int index = 1; index < list->count; index++)
+            SV_SiftCandidateUp(candidates, index);
+        list->heaped = true;
     }
     if (!SV_CandidateWorse(&candidates[0], &candidate))
         return;
     candidates[0] = candidate;
     for (int index = 0;;) {
         int left = index * 2 + 1, right = left + 1, worst = index;
-        if (left < *num_candidates && SV_CandidateWorse(&candidates[left], &candidates[worst])) worst = left;
-        if (right < *num_candidates && SV_CandidateWorse(&candidates[right], &candidates[worst])) worst = right;
+        if (left < list->count && SV_CandidateWorse(&candidates[left], &candidates[worst])) worst = left;
+        if (right < list->count && SV_CandidateWorse(&candidates[right], &candidates[worst])) worst = right;
         if (worst == index)
             break;
         visibleEntityCandidate_t tmp = candidates[index];
@@ -151,10 +164,11 @@ static void SV_BuildClientFrameInView(client_t *client) {
     clientFrame_t *frame = &client->frames[client->built_frames++ & UPDATE_MASK];
     uint32_t cursor = 0;
     /* Keep the per-client, per-frame candidate workspace off the stack. */
-    static visibleEntityCandidate_t candidates[MAX_PACKET_ENTITIES];
-    int num_candidates = 0;
+    static visibleEntityList_t list;
+    visibleEntityCandidate_t const *candidates = list.items;
     int first_entity = 1;
 
+    list.count = 0, list.heaped = false;
     frame->ps = clent->client->ps;
     frame->num_entities = 0;
     frame->framenum = sv.framenum, frame->time = sv.time;
@@ -220,20 +234,19 @@ static void SV_BuildClientFrameInView(client_t *client) {
                 : dx <= SNAPSHOT_VIEW_HALF_WIDTH && dy <= SNAPSHOT_VIEW_HALF_DEPTH ? SNAPSHOT_TIER_ON_SCREEN
                 : edict->s.player == clent->client->ps.number ? SNAPSHOT_TIER_OWNED
                 : SNAPSHOT_TIER_OTHER;
-            SV_AddVisibleEntityCandidate(candidates, &num_candidates, edict,
-                                         SV_ClientEntityVisibilityScore(client, edict), priority, tier);
+            float const score = SV_ClientEntityVisibilityScore(client, edict);
+            SV_AddVisibleEntityCandidate(&list, MAKE(visibleEntityCandidate_t, edict, score, priority, tier));
         }
     }
 
-    qsort(candidates,
-          (size_t)num_candidates,
-          sizeof(candidates[0]),
-          SV_CompareCandidateByNumber);
+    /* Without an overflow the list is still in edict order, the wire order; sorting it cost 11% of a snapshot. */
+    if (list.heaped)
+        qsort(list.items, (size_t)list.count, sizeof(list.items[0]), SV_CompareCandidateByNumber);
     /* The previous snapshot's entities must outlast this one's writes into the ring every client shares. */
-    if (prev && svs.next_client_entities + num_candidates - prev->first_entity > svs.num_client_entities)
+    if (prev && svs.next_client_entities + list.count - prev->first_entity > svs.num_client_entities)
         prev = NULL;
 
-    for (int index = 0; index < num_candidates; index++) {
+    for (int index = 0; index < list.count; index++) {
         edict_t *edict = candidates[index].edict;
         entityState_t *state = SV_NextClientEntity();
         *state = edict->s;
