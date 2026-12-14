@@ -173,6 +173,7 @@ void setup_test_world(void) {
 static void reset_test_state(void) {
     G_TestResetScoreTransition();
     G_ResetDeferredFrees();
+    G_ResetClientViews(); /* a test's extra machine on a client would make the next test's client a shared seat */
     UI_TestResetInfoPanelIconCache();
     /* The frame write list starts NULL and keeps the frames an earlier test wrote, stack frames included: a test that
      * built a frame without UI_WriteStart crashed when it ran alone and could match another test's dead pointer. */

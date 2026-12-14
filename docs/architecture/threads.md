@@ -12,6 +12,7 @@ protected, and how to check a change against it.
 | Main | SDL events and input, `CL_FramePrepare` (packets from the server, commands to it, console commands, session requests, asset registration), `CL_FrameRender` (`SCR_UpdateScreen`), map loads, save loads, shutdown |
 | Server (`server-frame`, `common/main.c`) | `SV_FrameWorker`: reading client packets, one `G_RunFrame` tick when it is due, building and sending snapshots |
 | Audio (SDL) | the mixer callback, as before |
+| Sound loading (`sound-load`, `sound/s_sound.c`) | `S_LoadRegistered` at the end of a map's sound registration: up to seven threads beside the waiting main thread read and decode the named sounds, then end (`architecture/sound.md`) |
 
 `com_server_worker` (archived; default 1 on Linux, Windows and macOS, 0 in the browser, on Android and on iPad)
 switches the server thread on. With 0, or for a dedicated server, the loop is the old serial one: `SV_Frame`, then
@@ -62,7 +63,7 @@ touches. A new periodic client read of server state must not exist: the server t
 
 | State | Users | Protection |
 |---|---|---|
-| MPQ archive stream, sector buffer, lookup cache (`common/mpq.c`) | renderer and menu load assets; the game reads map files, SLKs, scripts | `sysMutex_t lock` in each `mpqArchive_t`. The engine, renderer, game and menu each link their own copy of `mpq.c`, so the lock lives in the archive, not in a static. Open file handles belong to one thread |
+| MPQ archive stream, sector buffer, lookup cache (`common/mpq.c`) | renderer and menu load assets; the game reads map files, SLKs, scripts | `sysMutex_t lock` in each `mpqArchive_t`. The engine, renderer, game and menu each link their own copy of `mpq.c`, so the lock lives in the archive, not in a static. Open file handles belong to one thread. A sector-compressed read holds the lock only while it reads the compressed bytes and unpacks them into its own buffer after, so readers of one archive decompress side by side; stored and single-unit reads stay whole under it |
 | Search path: `archives[]`, `priority_archive`, map sources (`common/common.c`) | every `FS_*` lookup | `fs_lock`. Archives are added and removed only while the server runs serially |
 | `FS_ReadFile` empty-placeholder fallback | both | Used to clear `priority_archive` for a nested read; now an argument (`FS_ReadFileLayered`) |
 | Cvars (`common/cvar.c`) | both read; both create; `Cvar_Set` from both | `cvar_lock` in every public function. While the thread exists (`Cvar_SetConcurrent`) a replaced string is retired, not freed, and freed at step 1, so a `Cvar_String` pointer stays valid through a server frame |

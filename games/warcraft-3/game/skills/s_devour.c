@@ -153,7 +153,7 @@ static bool devour_start(edict_t *caster, edict_t *victim, uint32_t code) {
     gi.UnlinkEntity(victim);
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
-        if (!client->connected || !(victim->selected & (1u << client->ps.number))) continue;
+        if (!client->connected || !(victim->selected & G_ClientSelectionMask(client))) continue;
         G_DeselectEntity(client, victim);
         G_SyncClientSelection(client);
     }

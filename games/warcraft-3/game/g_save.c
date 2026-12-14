@@ -3258,6 +3258,7 @@ bool ReadGame(cstring_t filename) {
         }
     }
     G_ResetSelectionSoundState();
+    G_ResetClientViews(); /* a loaded game's machines get their views as the server names them */
     FOR_LOOP(i, MAX_PLAYERS) G_BotClearRemovedGuards(&level.bots[i]);
     G_CommandErrorReset();
     G_TournamentReset();

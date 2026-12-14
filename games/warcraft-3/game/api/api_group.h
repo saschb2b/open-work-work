@@ -121,7 +121,7 @@ static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
         case GROUPENUM_RECT: return !(ent->s.renderfx & RF_HIDDEN) && Box2_containsPoint(q->rect, &ent->s.origin2);
         case GROUPENUM_PLAYER: return ent->s.player == q->player;
         case GROUPENUM_TYPE: return ent->class_id == q->type;
-        case GROUPENUM_SELECTED: return ent->selected & (1u << q->player);
+        case GROUPENUM_SELECTED: return ent->selected & G_PlayerSelectionMask(q->player);
     }
     return false;
 }

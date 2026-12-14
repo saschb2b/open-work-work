@@ -994,6 +994,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_ClearTerrainPathEdits();
     memset(&level, 0, sizeof(level));
     G_ResetSelectionSoundState();
+    G_ResetClientViews(); /* a new map's machines get their views as the server names them */
     G_CommandErrorReset();
     G_PreloadReset();
     G_ResetHeroPassiveCaches();

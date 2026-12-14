@@ -51,6 +51,8 @@ void PF_Unicast(edict_t *ent) {
     }
     /* Every connection on the seat gets it: only the first did, so a shared seat's second player missed its HUD. */
     FOR_SEAT_CLIENTS(ent, cl) {
+        /* What follows one machine's selection or camera (its command card, its info panel) is that machine's. */
+        if (ent == sv.unicast_view.ent && cl->view != (uint32_t)sv.unicast_view.view) continue;
         /* Coalesce per-tick / ClientBegin unicasts into one packet (flushing before half-buffer so reliable
          * configstrings and the trailing svc_frame still share the same compressed transmission). */
         if (sv.defer_unicast && cl->netchan.message.cursize &&
@@ -61,6 +63,19 @@ void PF_Unicast(edict_t *ent) {
         if (!sv.defer_unicast) Netchan_Transmit(NS_SERVER, &cl->netchan);
     }
     SZ_Clear(&sv.multicast);
+}
+
+/* game_import.UnicastView: the game addresses what follows one machine's selection or camera to that machine. */
+void PF_UnicastView(edict_t *ent, int32_t view) {
+    sv.unicast_view.ent = view < 0 ? NULL : ent, sv.unicast_view.view = view;
+}
+
+/* Name this connection's view of its client to the game (game_export.ClientView). Only a shared seat has more than
+ * one view; a client one machine plays never hears of views, so the game runs it as it always did. The replay
+ * recorder's perspectives (sv_replay.c) are no connection and see the player as it rests, outside every view. */
+void SV_ClientView(client_t const *cl, clientViewEvent_t event) {
+    bool const connection = cl >= svs.clients && cl < svs.clients + MAX_CLIENTS;
+    if (connection && cl->edict && SV_SeatShared(cl)) ge->ClientView(cl->edict, cl->view, event);
 }
 
 /* Whether another live connection plays this client's player: a shared seat (LOBBY_TEAM_SHARED), whose game client

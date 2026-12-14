@@ -160,7 +160,7 @@ static bool G_SelectShortcutUnit(edict_t *clent, edict_t *target) {
         return false;
     }
 
-    bit = 1u << client->ps.number;
+    bit = G_ClientViewBit(client); /* the selection of the machine that pressed it (g_views.c) */
     FILTER_EDICTS(ent, ent->inuse && (ent->selected & bit)) {
         G_DeselectEntity(client, ent);
     }
