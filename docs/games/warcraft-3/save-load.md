@@ -82,6 +82,10 @@ Version 228 (browser 88) makes Cluster Rockets a channel (#1386, [Goblin Tinker]
 a `tinker_rockets_think` thinker carries its caster's channel serial, its `class_id` is the cast's code (`ANcs`)
 rather than the Engineering variant, and with no waves left its `freetime` is the channel's end.
 
+Version 229 (browser 89) makes Impale a channel (#1387, [Impale](impale.md#simulation-ownership-and-timing)): an
+`impale_wave_think` wave carries a `channel_t` with its caster's cast serial, and a wave whose `previous_distance`
+reached its `distance` is no longer freed but holds the channel until `DataB` + 0.09 s after it began.
+
 Version 225 (browser 85) changes what `channel_t.point` means (#1485, [trigger
 events](spell-cast-phases.md#trigger-events)): a channel at a unit now also keeps the unit's place when the cast
 began, with `has_point` still false, because its cut ENDCAST names that place. Before, `point` was 0 unless

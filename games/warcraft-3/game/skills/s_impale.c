@@ -8,6 +8,7 @@
  * local to presentation; the simulation sweep below remains authoritative. */
 #define IMPALE_SPIKE_SPACING 64.0f
 #define IMPALE_SPIKES_PER_TICK_LIMIT 32u
+#define IMPALE_TAIL_MS 90 // milliseconds; the channel's end after the wave's time, 1.29.2 (build/retail/cl_*.j: ENDCAST at EFFECT + DataB + 0.09 s for DataB 0.3, 1 and 2)
 
 /* DataD is the airborne phase, independently timed from Dur/HeroDur stun.
  * The exact retail elevation curve is not observable from the available
@@ -88,6 +89,7 @@ static bool impale_already_hit(edict_t const *wave, edict_t const *target) {
     return false;
 }
 
+/* The wave is its caster's channel thinker: ending it ends a channel still held (FINISH, ENDCAST) and frees it. */
 static void impale_end_wave(edict_t *wave) {
     /* Release markers before recycling the wave slot. */
     FOR_LOOP(i, globals.num_edicts) {
@@ -95,7 +97,7 @@ static void impale_end_wave(edict_t *wave) {
         if (mark->inuse && mark->class_id == IMPALE_HIT_ID && mark->owner == wave &&
             mark->damage == wave->spawn_time) G_FreeEdict(mark);
     }
-    G_FreeEdict(wave);
+    S_SpellEndChannel(wave);
 }
 
 /* Resolve spike presentation from the already recorded authoritative hits.
@@ -214,14 +216,17 @@ void impale_wave_think(edict_t *wave) {
         impale_end_wave(wave);
         return;
     }
-    /* Pre-1.32.6 Impale was interruptible: moving during its travelling
-     * spike phase terminated the remaining sweep. DataE permits modern
-     * or custom waves to keep travelling after the caster changes position.
-     * The caster's cast-time/animation interruption is owned by the shared
-     * spell pipeline, not this already-launched wave. */
-    if (!state->uninterruptible &&
-        Vector2_distance(&caster->s.origin2, &state->origin) > 0.5f) {
+    /* Fix (#1387): pre-1.32.6 Impale is a channel for its wave. 1.29.2 cut the travelling spikes when the Crypt Lord
+     * stopped as well as when it moved; the engine only checked a move. DataE (1.32.6+ Uninterruptible) lets a wave
+     * run on after the caster's channel ends. */
+    if (!state->uninterruptible && !S_SpellChannelActive(wave)) {
         impale_end_wave(wave);
+        return;
+    }
+    /* The swept wave holds the channel until DataB + IMPALE_TAIL_MS after it began, as in 1.29.2. */
+    if (state->previous_distance >= state->distance) {
+        if (G_Time() >= state->start_ms + (uint32_t)(state->duration * 1000.0f) + IMPALE_TAIL_MS)
+            impale_end_wave(wave);
         return;
     }
     elapsed = (float)(G_Time() - state->start_ms) / 1000.0f;
@@ -319,10 +324,8 @@ void impale_wave_think(edict_t *wave) {
         free(visited);
     }
     if (end > start) impale_present_sweep(wave, state, start, end);
-    state->previous_distance = end;
+    state->previous_distance = end; /* the full distance once the wave's time is up: it then holds the tail */
     wave->s.origin2 = Vector2_mad(&state->origin, end, &state->direction);
-    if (elapsed >= state->duration || end >= state->distance)
-        impale_end_wave(wave);
 }
 
 /* The timed BUim stun and DataD lift begin independently at wave impact;
@@ -352,12 +355,10 @@ BZ_ABILITY_PROC(CAbilityImpale) {
     if (msg != A_EXECUTE) return CAbilitySimpleSpell(ent, msg, call);
     if (!impale_validate(ent, target, spell)) return false;
     level = S_SpellLevel(ent, spell->code);
-    wave = G_Spawn();
+    wave = S_SpellChannelThinker(ent, spell->code); /* the wave is the cast's channel (#1387) */
     if (!wave) return false;
     state = G_AddImpaleWave(wave);
     if (!state) { G_FreeEdict(wave); return false; }
-    wave->class_id = spell->code;
-    wave->owner = ent;
     wave->s.player = ent->s.player;
     wave->s.origin2 = ent->s.origin2;
     wave->svflags |= SVF_NOCLIENT;
