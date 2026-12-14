@@ -1,0 +1,1 @@
+- **Real division by zero now stops the affected JASS thread.** Custom maps continue running without passing an infinite or undefined result to later script commands.
