@@ -614,6 +614,15 @@ bool build_menu_send_builder(edict_t *clent, vec2_t const *location) {
             G_BuildError(clent, "Unable to build that structure.");
         return false;
     }
+    /* Fix (#1972): 1.29.2 refuses a player's placement whose centre the player never explored, "Must explore there
+     * first." (Cantsee), before ordering or paying; explored ground in fog is fine (explore-place.j). JASS build
+     * orders do not ask (build-explore.j). The engine took the site, and since #1704 its cost. */
+    snapped = *location;
+    G_SnapBuildingPoint(clent->client->menu.build_project, &snapped);
+    if (G_FowPointState(clent->client->ps.number, &snapped) == WC3_FOG_STATE_MASKED) {
+        G_ShowCommandErrorKey(clent, "Cantsee", NULL);
+        return false;
+    }
     placement = G_EvaluateBuildPlacement(builder, clent->client->menu.build_project, location, &snapped);
     if (placement != PLACE_OK) {
 #ifdef WC3_DEBUG_MINING
