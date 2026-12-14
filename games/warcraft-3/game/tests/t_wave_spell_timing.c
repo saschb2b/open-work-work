@@ -135,7 +135,7 @@ static void wv_assert_hits(wvRun_t const *run) {
     }
 }
 
-/* Stock level 1 Blizzard: six waves one second apart (Cast 1), each landing 0.8 s after its shards, and the caster
+/* Stock level 1 Blizzard: six waves one second apart (Cast 1), each landing 0.9 s after its shards, and the caster
  * free after waves x Cast = 6 s. Each wave hits the enemy once. */
 TEST(wc3_wave_spell_timing, blizzard_six_waves_one_second_apart_channel_six_seconds) {
     slkTestData_t *rows = parse_slk_string(wv_abilities), *old = G_SetSLKRows("AbilityData", rows);
@@ -143,7 +143,7 @@ TEST(wc3_wave_spell_timing, blizzard_six_waves_one_second_apart_channel_six_seco
     wvRun_t run = wv_cast("AHbz", &enemy, 0);
     T_ASSERT(run.cast);
     wv_assert_spacing(&run, 6, 1000);
-    T_EQ(run.waves[0], WV_START + 800); /* the first shards fall at the cast, their damage 0.8 s later */
+    T_EQ(run.waves[0], WV_START + 900); /* the first shards fall at the cast, their damage 0.9 s later (1.29.2) */
     T_EQ(run.released, WV_START + 6000);
     wv_assert_hits(&run);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);

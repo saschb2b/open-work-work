@@ -1,0 +1,181 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-13,Interface,Error line for hero-only and Resistant Skin targets,I1259,1259,2026-12-14,2026-12-14,1504,2026-12-14,1504
+2026-12-14,Computer players,Clock grid of a computer Hero's Healing Ward,P1617,580,2026-12-14,2026-12-14,1617,,
+2026-12-14,Computer players,Computer Hero healing items as a hit lands,P1636,580,2026-12-14,2026-12-14,1640,2026-12-14,1640
+2026-12-14,Computer players,Computer non-Hero healing items as a hit lands,P1648,580,2026-12-14,2026-12-14,1648,2026-12-14,1648
+2026-12-14,Gameplay,Corner a route heads for round a block,P1637,1149,2026-12-14,2026-12-14,1637,2026-12-14,1637
+2026-12-14,Gameplay,Autocast scan every 3 s,P1584,1247,2026-12-14,2026-12-14,1584,,
+2026-12-14,Computer players,Timing of creep Slow and Curse,P1611,1247,2026-12-14,2026-12-14,1611,,
+2026-12-14,Computer players,Creep Sleep cast triggers,P1701,1247,2026-12-14,2026-12-14,1701,,
+2026-12-14,Map scripts,Order trigger of a repeated attack order,I1302,1302,2026-12-14,2026-12-14,1393,2026-12-14,1393
+2026-12-14,Map scripts,Delay of an ACQUIRED_TARGET trigger,I1338,1338,2026-12-14,2026-12-14,1544,2026-12-14,1544
+2026-12-14,Interface,Multiboard cell cut of a long word,I1345,1345,2026-12-14,2026-12-14,1472,2026-12-14,1472
+2026-12-14,Rendering,Dialog dim beside the console at 16:9,I1349,1349,2026-12-14,2026-12-14,1703,2026-12-14,1703
+2026-12-14,Rendering,Doodad lights on the terrain,I1351,1351,2026-12-14,2026-12-14,1422,,
+2026-12-14,Interface,Creep camp discs over mines on the minimap,I1353,1353,2026-12-14,2026-12-14,1433,2026-12-14,1433
+2026-12-14,Map scripts,Current order of a channelling unit,I1361,1361,2026-12-14,2026-12-14,1364,2026-12-14,1364
+2026-12-14,Map scripts,Script order for Summon Lava Spawn,I1371,1371,2026-12-14,2026-12-14,1373,2026-12-14,1373
+2026-12-14,Gameplay,Force of Nature on fewer trees than its Treant count,I1374,1374,2026-12-14,2026-12-14,1394,2026-12-14,1394
+2026-12-14,Gameplay,Life Drain after the caster is fully healed,I1375,1375,2026-12-14,2026-12-14,1399,2026-12-14,1399
+2026-12-14,Gameplay,Mirror Image cast end and arrival times,I1376,1376,2026-12-14,2026-12-14,1489,2026-12-14,1489
+2026-12-14,Gameplay,Cast point of Hex and Polymorph,I1377,1377,2026-12-14,2026-12-14,1425,2026-12-14,1425
+2026-12-14,Map scripts,"Current order after Avatar, Wind Walk or Bladestorm",I1378,1378,2026-12-14,2026-12-14,1434,2026-12-14,1434
+2026-12-14,Gameplay,Start of Wind Walk's cooldown,I1378,1378,2026-12-14,2026-12-14,1441,2026-12-14,1441
+2026-12-14,Gameplay,Wind-walking hero answering a call for help,I1378,1378,2026-12-14,2026-12-14,1448,2026-12-14,1448
+2026-12-14,Map scripts,"SUMMON events of Resurrection, Phoenix and Animate Dead",I1379,1379,2026-12-14,2026-12-14,1478,2026-12-14,1478
+2026-12-14,Map scripts,Spell events of an arrow ordered at a unit,I1380,1380,2026-12-14,2026-12-14,1438,2026-12-14,1438
+2026-12-14,Gameplay,"Spell events, cost and cooldown of Immolation and Mana Shield",I1381,1381,2026-12-14,2026-12-14,1520,2026-12-14,1520
+2026-12-14,Gameplay,Cast point of Robo-Goblin and Chemical Rage,I1382,1382,2026-12-14,2026-12-14,1477,2026-12-14,1477
+2026-12-14,Gameplay,End of a morph's cast,I1383,1383,2026-12-14,2026-12-14,1477,2026-12-14,1477
+2026-12-14,Gameplay,Attacks on a unit held by Sleep,I1384,1384,2026-12-14,2026-12-14,1419,2026-12-14,1419
+2026-12-14,Gameplay,Healing Spray wave and channel timing,I1385,1385,2026-12-14,2026-12-14,1533,2026-12-14,1533
+2026-12-14,Gameplay,Cluster Rockets wave and channel timing,I1386,1386,2026-12-14,2026-12-14,1554,2026-12-14,1554
+2026-12-14,Gameplay,Impale channel time,I1387,1387,2026-12-14,2026-12-14,1556,2026-12-14,1556
+2026-12-14,Map scripts,ENDCAST of a channelling unit removed by RemoveUnit,I1388,1388,2026-12-14,2026-12-14,1488,2026-12-14,1488
+2026-12-14,Rendering,Doodad animation in fog,I1400,1400,2026-12-14,2026-12-14,1449,2026-12-14,1449
+2026-12-14,Map scripts,Tiles lit by a radius fog modifier,I1401,1401,2026-12-14,2026-12-14,1439,2026-12-14,1439
+2026-12-14,Map scripts,Preload of a per-player string,I1402,1402,2026-12-14,2026-12-14,1492,2026-12-14,1492
+2026-12-14,Interface,Letter spacing of text tags,I1403,1403,2026-12-14,2026-12-14,1494,2026-12-14,1494
+2026-12-14,Computer players,Sleep of a creep made at night by CreateUnit,I1406,1406,2026-12-14,2026-12-14,1444,2026-12-14,1444
+2026-12-14,Interface,Multiboard title colour,I1408,1408,2026-12-14,2026-12-14,1458,2026-12-14,1458
+2026-12-14,Interface,Multiboard over the day clock,I1409,1409,2026-12-14,2026-12-14,1467,2026-12-14,1467
+2026-12-14,Computer players,Build sites of a computer's Farms and Altars,I1414,1414,2026-12-14,2026-12-14,1484,2026-12-14,1484
+2026-12-14,Rendering,Doodad lights on nearby models,I1421,1421,2026-12-14,2026-12-14,1442,2026-12-14,1442
+2026-12-14,Gameplay,Arrow ordered at a unit its player cannot see,I1436,1436,2026-12-14,2026-12-14,1452,2026-12-14,1452
+2026-12-14,Gameplay,Swing of an arrow order on a ready unit in range,I1437,1437,2026-12-14,2026-12-14,1540,2026-12-14,1540
+2026-12-14,Gameplay,Cast range of an arrow ordered at a unit,I1445,1445,2026-12-14,2026-12-14,1459,2026-12-14,1459
+2026-12-14,Gameplay,Unit-target spell ordered at a unit hidden in fog,I1446,1446,2026-12-14,2026-12-14,1528,2026-12-14,1528
+2026-12-14,Rendering,Roof colour of a Neutral Passive Tavern,I1453,1453,,,,2026-12-14,1661
+2026-12-14,Map scripts,Current order of a paused unit,I1454,1454,2026-12-14,2026-12-14,1490,2026-12-14,1490
+2026-12-14,Gameplay,First step of many walkers sent round a long wall,I1455,1455,2026-12-14,2026-12-14,1469,,
+2026-12-14,Gameplay,Order of an arrow after its FINISH,I1457,1457,2026-12-14,2026-12-14,1471,2026-12-14,1471
+2026-12-14,Gameplay,Empty data columns of a map-added ability level,I1460,1460,2026-12-14,2026-12-14,1468,2026-12-14,1468
+2026-12-14,Map scripts,Level argument of Blz ability natives,I1462,1462,2026-12-14,2026-12-14,1514,2026-12-14,1514
+2026-12-14,Gameplay,Orders given during a morph,I1474,1474,2026-12-14,2026-12-14,1537,2026-12-14,1537
+2026-12-14,Computer players,Computer build site with a unit standing on it,I1480,1480,,,,2026-12-14,1516
+2026-12-14,Computer players,Worker chosen for a computer's build order,I1481,1481,2026-12-14,2026-12-14,1503,2026-12-14,1503
+2026-12-14,Gameplay,Mirror Image landing spots and missiles,I1483,1483,2026-12-14,2026-12-14,1502,2026-12-14,1502
+2026-12-14,Map scripts,Spell target point of a spell at a unit,I1485,1485,2026-12-14,2026-12-14,1500,2026-12-14,1500
+2026-12-14,Gameplay,Life Drain when its first pulse starts combat,I1486,1486,2026-12-14,2026-12-14,1506,2026-12-14,1506
+2026-12-14,Rendering,Turn of a unit to a new heading,I1493,1493,2026-12-14,2026-12-14,1547,2026-12-14,1547
+2026-12-14,Map scripts,"Frame of spell FINISH, ENDCAST and SUMMON triggers",I1496,1496,2026-12-14,2026-12-14,1510,2026-12-14,1510
+2026-12-14,Map scripts,BlzSetUnitAbilityManaCost,I1509,1509,2026-12-14,2026-12-14,1529,2026-12-14,1529
+2026-12-14,Gameplay,Reaction delay of an attack order,I1511,1511,2026-12-14,2026-12-14,1561,,
+2026-12-14,Gameplay,Build order over a paused own unit,I1512,1512,2026-12-14,2026-12-14,1527,2026-12-14,1527
+2026-12-14,Gameplay,Attacks after an instant spell or a toggle,I1521,1521,2026-12-14,2026-12-14,1586,2026-12-14,1586
+2026-12-14,Computer players,Order event of a refused computer build order,I1522,1522,2026-12-14,2026-12-14,1562,2026-12-14,1562
+2026-12-14,Map scripts,Answers of UnitUseItem and UnitUseItemPoint,I1525,1525,2026-12-14,2026-12-14,1545,2026-12-14,1545
+2026-12-14,Map scripts,IssuePointOrder smart at a ground point,I1532,1532,2026-12-14,2026-12-14,1550,2026-12-14,1550
+2026-12-14,Gameplay,Flight time of ranged missiles,I1538,1538,2026-12-14,2026-12-14,1559,,
+2026-12-14,Gameplay,Turn before an ordered arrow shot,I1539,1539,2026-12-14,2026-12-14,1566,2026-12-14,1566
+2026-12-14,Map scripts,Gameplay facing after SetUnitFacing,I1542,1542,,,,2026-12-14,1569
+2026-12-14,Map scripts,CreateUnit placement after a Stampede,I1543,1543,2026-12-14,2026-12-14,1574,,
+2026-12-14,Gameplay,Lightning Shield reach and damage,I1546,1546,2026-12-14,2026-12-14,1564,2026-12-14,1564
+2026-12-14,Gameplay,Damage source of Lightning Shield,P1577,1546,2026-12-14,2026-12-14,1577,2026-12-14,1577
+2026-12-14,Computer players,Computer Holy Light on a friend nobody hits,I1548,1548,2026-12-14,2026-12-14,1587,2026-12-14,1587
+2026-12-14,Computer players,Computer Death Coil on a friend nobody hits,P1593,1548,2026-12-14,2026-12-14,1593,2026-12-14,1593
+2026-12-14,Map scripts,Slot order of an item use,I1552,1552,2026-12-14,2026-12-14,1565,2026-12-14,1565
+2026-12-14,Map scripts,Current order of a patrolling unit,I1553,1553,2026-12-14,2026-12-14,1573,2026-12-14,1573
+2026-12-14,Gameplay,Swing after an attack order during the cooldown,I1558,1558,2026-12-14,2026-12-14,1591,2026-12-14,1772
+2026-12-14,Gameplay,Swing time of a turning attacker,I1560,1560,2026-12-14,2026-12-14,1585,,
+2026-12-14,Gameplay,Turn before a targeted item use,I1563,1563,2026-12-14,2026-12-14,1590,2026-12-14,1590
+2026-12-14,Map scripts,Current order after loading a save,I1567,1567,2026-12-14,2026-12-14,1582,2026-12-14,1582
+2026-12-14,Map scripts,Turn of SetUnitFacingTimed,I1568,1568,2026-12-14,2026-12-14,1596,2026-12-14,1596
+2026-12-14,Gameplay,Stop distance of a follow begun far away,I1571,1571,2026-12-14,2026-12-14,1597,2026-12-14,1619
+2026-12-14,Gameplay,Follow trailing a walking unit,P1634,1571,2026-12-14,2026-12-14,1634,2026-12-14,1634
+2026-12-14,Gameplay,Fountain of Health heal pulses,I1579,1579,2026-12-14,2026-12-14,1607,2026-12-14,1607
+2026-12-14,Gameplay,Flight of a unit that cannot fight back,I1580,1580,2026-12-14,2026-12-14,1603,2026-12-14,1603
+2026-12-14,Gameplay,Attack order after a swing stopped before its damage,I1589,1589,2026-12-14,2026-12-14,1604,2026-12-14,1604
+2026-12-14,Gameplay,Reply of a held unit to a hit,I1594,1594,2026-12-14,2026-12-14,1586,2026-12-14,1586
+2026-12-14,Gameplay,Stop distance of a follow begun nearby,I1595,1595,2026-12-14,2026-12-14,1619,2026-12-14,1619
+2026-12-14,Gameplay,End point of an attack-move in open ground,I1600,1600,2026-12-14,2026-12-14,1609,,
+2026-12-14,Map scripts,Attack and smart orders of a unit without a weapon,I1602,1602,2026-12-14,2026-12-14,1628,2026-12-14,1628
+2026-12-14,Computer players,Computer expansion Town Hall site,I1605,1605,2026-12-14,2026-12-14,1650,2026-12-14,1650
+2026-12-14,Computer players,Computer build pace at equal resources,I1606,1606,2026-12-14,2026-12-14,1615,,
+2026-12-14,Gameplay,Auto Repair on a construction being built,P1630,1606,2026-12-14,2026-12-14,1630,2026-12-14,1630
+2026-12-14,Map scripts,Order event of an autocast spell,I1610,1610,2026-12-14,2026-12-14,1632,2026-12-14,1632
+2026-12-14,Gameplay,Life regeneration during training,I1612,1612,2026-12-14,2026-12-14,1618,2026-12-14,1618
+2026-12-14,Gameplay,"Sight past rocks, columns and gates",I1614,1614,2026-12-14,2026-12-14,1641,2026-12-14,1655
+2026-12-14,Gameplay,Follow toward a unit it cannot reach,I1620,1620,2026-12-14,2026-12-14,1667,2026-12-14,1667
+2026-12-14,Computer players,Retreat of an outnumbered attack group,I1621,1621,2026-12-14,2026-12-14,1666,2026-12-14,1666
+2026-12-14,Computer players,Attack group's return from a cleared goal,I1622,1622,2026-12-14,2026-12-14,1731,2026-12-14,1731
+2026-12-14,Computer players,Order events of a computer attack captain,I1623,1623,2026-12-14,2026-12-14,1778,,
+2026-12-14,Map scripts,Current order after Hold Position or Stop,I1624,1624,2026-12-14,2026-12-14,1638,2026-12-14,1638
+2026-12-14,Gameplay,Target of autocast Frost Armor,I1631,1631,2026-12-14,2026-12-14,1857,2026-12-14,1857
+2026-12-14,Gameplay,Destructable positions on the pathing grid,I1639,1639,2026-12-14,2026-12-14,1655,2026-12-14,1655
+2026-12-14,Gameplay,Build order snap at negative coordinates,I1645,1645,2026-12-14,2026-12-14,1707,2026-12-14,1707
+2026-12-14,Map scripts,Spell target of a no-target spell,I1657,1657,2026-12-14,2026-12-14,1868,2026-12-14,1868
+2026-12-14,Map scripts,BlzIsUnitInvulnerable on classic maps,I1658,1658,2026-12-14,2026-12-14,1899,2026-12-14,1899
+2026-12-14,Gameplay,Rejuvenation heal steps,I1662,1662,2026-12-14,2026-12-14,1965,2026-12-14,1965
+2026-12-14,Gameplay,Fractional damage,I1663,1663,2026-12-14,2026-12-14,1818,2026-12-14,1818
+2026-12-14,Map scripts,GetUnitMoveSpeed of a slowed unit,I1664,1664,2026-12-14,2026-12-14,1888,2026-12-14,1888
+2026-12-14,Map scripts,BlzGetUnitArmor with armor buffs,I1665,1665,2026-12-14,2026-12-14,1918,2026-12-14,1918
+2026-12-14,Gameplay,Time a unit morph takes,I1670,1670,2026-12-14,2026-12-14,1853,,
+2026-12-14,Gameplay,Orders back out of Bear Form and Stone Form,I1671,1671,2026-12-14,2026-12-14,1733,2026-12-14,1733
+2026-12-14,Gameplay,Life regeneration in Stone Form,I1672,1672,2026-12-14,2026-12-14,1799,2026-12-14,1799
+2026-12-14,Gameplay,Lumber chop period,I1673,1673,2026-12-14,2026-12-14,1749,2026-12-14,1749
+2026-12-14,Gameplay,Gold trip time of a worker,I1674,1674,2026-12-14,2026-12-14,1801,,
+2026-12-14,Map scripts,Script harvest order of a Wisp on a tree,I1675,1675,2026-12-14,2026-12-14,1881,2026-12-14,1881
+2026-12-14,Rendering,Ground outside the playable area,I1676,1676,2026-12-14,2026-12-14,1777,2026-12-14,1777
+2026-12-14,Map scripts,Script Cancel order on a producing building,I1677,1677,2026-12-14,2026-12-14,1895,2026-12-14,1895
+2026-12-14,Map scripts,Start events of queued training and research,I1678,1678,2026-12-14,2026-12-14,1861,2026-12-14,1861
+2026-12-14,Map scripts,GetResourceAmount of a Haunted or Entangled mine,I1679,1679,2026-12-14,2026-12-14,1843,2026-12-14,1843
+2026-12-14,Gameplay,First gold of a new Acolyte or Wisp,I1680,1680,2026-12-14,2026-12-14,1823,,
+2026-12-14,Gameplay,Minimum speed of slowed units on Reign of Chaos maps,I1681,1681,2026-12-14,2026-12-14,1846,2026-12-14,1846
+2026-12-14,Map scripts,Weapon index of Blz weapon natives,I1683,1683,2026-12-14,2026-12-14,1883,2026-12-14,1883
+2026-12-14,Gameplay,Invisibility of a burrowed Crypt Fiend,I1685,1685,2026-12-14,2026-12-14,1819,2026-12-14,1819
+2026-12-14,Map scripts,IsUnitHidden of an invisible unit,I1686,1686,2026-12-14,2026-12-14,1897,2026-12-14,1897
+2026-12-14,Gameplay,Mana cost of Storm Crow Form,I1689,1689,2026-12-14,2026-12-14,1853,2026-12-14,1853
+2026-12-14,Map scripts,GetUnitMoveSpeed with item and aura bonuses,I1693,1693,2026-12-14,2026-12-14,1888,2026-12-14,1888
+2026-12-14,Gameplay,Item aura bonus after its source loses it,I1695,1695,2026-12-14,2026-12-14,1978,,
+2026-12-14,Gameplay,Raise Dead autocast at birth,I1696,1696,2026-12-14,2026-12-14,1845,2026-12-14,1845
+2026-12-14,Gameplay,Autocast Heal on a friend beyond its range,I1697,1697,2026-12-14,2026-12-14,1850,2026-12-14,1850
+2026-12-14,Gameplay,Repeated autocast Spell Steal,I1698,1698,2026-12-14,2026-12-14,1858,2026-12-14,1858
+2026-12-14,Interface,Camera and selection after a Tavern sale,I1699,1699,,,,2026-12-14,1779
+2026-12-14,Gameplay,Attack cooldown rounding,I1702,1702,2026-12-14,2026-12-14,1772,2026-12-14,1772
+2026-12-14,Gameplay,Peon returning to mine after its building,I1705,1705,2026-12-14,2026-12-14,1986,,
+2026-12-14,Gameplay,Speed buffs and slows together,I1713,1713,2026-12-14,2026-12-14,1860,2026-12-14,1860
+2026-12-14,Gameplay,Mana regeneration of morphed casters,I1716,1716,2026-12-14,2026-12-14,1902,2026-12-14,1902
+2026-12-14,Gameplay,Storm Crow Form without its research,I1718,1718,2026-12-14,2026-12-14,1853,2026-12-14,1853
+2026-12-14,Gameplay,Item drops of killed creeps,I1727,1727,2026-12-14,2026-12-14,1750,2026-12-14,1750
+2026-12-14,Gameplay,First swing of a unit made by CreateUnit,I1732,1732,2026-12-14,2026-12-14,1863,,
+2026-12-14,Map scripts,Event unit getters outside their events,I1736,1736,2026-12-14,2026-12-14,1847,2026-12-14,1847
+2026-12-14,Map scripts,CreateUnit with an unknown unit type,I1746,1746,2026-12-14,2026-12-14,1835,2026-12-14,1835
+2026-12-14,Gameplay,Area spells on units at their edge,I1751,1751,2026-12-14,2026-12-14,1831,2026-12-14,1831
+2026-12-14,Gameplay,Faerie Dragon Phase Shift on a hit,I1752,1752,2026-12-14,2026-12-14,1837,2026-12-14,1837
+2026-12-14,Map scripts,Charges of a used tome in its pickup trigger,I1759,1759,2026-12-14,2026-12-14,1941,2026-12-14,1941
+2026-12-14,Gameplay,Defend deflecting arrows,I1763,1763,2026-12-14,2026-12-14,1966,2026-12-14,1966
+2026-12-14,Interface,Edge scrolling with the mouse outside the window,I1776,1776,2026-12-14,2026-12-14,1802,2026-12-14,1802
+2026-12-14,Gameplay,Bladestorm damage ticks,I1789,1789,2026-12-14,2026-12-14,1934,2026-12-14,1934
+2026-12-14,Gameplay,Rain of Fire waves and burn,I1821,1821,2026-12-14,2026-12-14,1987,2026-12-14,1987
+2026-12-14,Gameplay,Escape from a U of paused units,I1828,1828,2026-12-14,2026-12-14,1901,,
+2026-12-14,Gameplay,Stun length of a Cluster Rockets volley,I1832,1832,2026-12-14,2026-12-14,1996,2026-12-14,1996
+2026-12-14,Map scripts,Frame in which triggers hear simulation events,I1848,1848,2026-12-14,2026-12-14,1863,2026-12-14,1863
+2026-12-14,Map scripts,Order name of Inferno,I1851,1851,2026-12-14,2026-12-14,1894,2026-12-14,1894
+2026-12-14,Gameplay,Autocast Inner Fire target choice,I1856,1856,2026-12-14,2026-12-14,1942,2026-12-14,1942
+2026-12-14,Gameplay,Autocast Heal on a wounded Priest itself,I1864,1864,2026-12-14,2026-12-14,1884,2026-12-14,1884
+2026-12-14,Interface,Cancel button of a training building,I1874,1874,2026-12-14,2026-12-14,1935,2026-12-14,1935
+2026-12-14,Interface,Day/night dial at noon and midnight,I1876,1876,2026-12-14,2026-12-14,1936,2026-12-14,1936
+2026-12-14,Computer players,Computer unit hit on its walk home,P1389,,2026-12-14,2026-12-14,1389,2026-12-14,1389
+2026-12-14,Gameplay,Stand through the backswing after a killing hit,P1404,,2026-12-14,2026-12-14,1404,2026-12-14,1404
+2026-12-14,Gameplay,Back ranks of a melee crowd,P1416,,2026-12-14,2026-12-14,1416,,
+2026-12-14,Map scripts,PreloadGen calls in a guest's branch,P1501,,,2026-12-14,1501,,
+2026-12-14,Gameplay,Walk round a wall to an unreachable spot,P1507,,2026-12-14,2026-12-14,1507,2026-12-14,1507
+2026-12-14,Gameplay,Tiles revealed by Far Sight and the Flare Gun,P1518,,2026-12-14,2026-12-14,1518,2026-12-14,1518
+2026-12-14,Gameplay,Units seen in a Flare Gun or Crystal Ball reveal,P1524,,2026-12-14,2026-12-14,1524,2026-12-14,1524
+2026-12-14,Computer players,Computer build site when the town centre ties between sites,P1535,,2026-12-14,2026-12-14,1535,2026-12-14,1535
+2026-12-14,Gameplay,Autocast Heal during an attack-move,P1536,,2026-12-14,2026-12-14,1536,2026-12-14,1536
+2026-12-14,Gameplay,Repeat of an ordered Heal,P1541,,2026-12-14,2026-12-14,1541,2026-12-14,1541
+2026-12-14,Computer players,Mana item before a computer Hero's heal,P1549,,2026-12-14,2026-12-14,1549,2026-12-14,1549
+2026-12-14,Computer players,Step back of a computer unit hit at 200 to 609 life,P1551,,2026-12-14,2026-12-14,1551,2026-12-14,1551
+2026-12-14,Map scripts,Script patrol orders at a unit or by order id,P1573,,2026-12-14,2026-12-14,1573,2026-12-14,1573
+2026-12-14,Map scripts,Removing Attack with UnitRemoveAbility,P1581,,2026-12-14,2026-12-14,1581,2026-12-14,1581
+2026-12-14,Map scripts,Order event of an attack-move resumed after an autocast,P1632,,2026-12-14,2026-12-14,1632,2026-12-14,1632
+2026-12-14,Gameplay,Closest a town hall stands to a Gold Mine,P1650,,2026-12-14,2026-12-14,1650,2026-12-14,1650
+2026-12-14,Gameplay,Two melee blocks marching and meeting,P1656,,2026-12-14,2026-12-14,1656,,
+2026-12-14,Map scripts,Spread of a script's group attack-move,P1690,,2026-12-14,2026-12-14,1690,2026-12-14,1690
+2026-12-14,Interface,Long timer dialog titles,P1724,,2026-12-14,2026-12-14,1724,2026-12-14,1724
+2026-12-14,Gameplay,Acquisition range of a standing player unit,P1773,,2026-12-14,2026-12-14,1773,2026-12-14,1773
+2026-12-14,Rendering,Attack animation of a ranged attacker after its shot,P1825,,2026-12-14,2026-12-14,1825,2026-12-14,1825
+2026-12-14,Interface,Leaderboard colours set by a script,P1844,,2026-12-14,2026-12-14,1844,2026-12-14,1844
+2026-12-14,Gameplay,Melee reach to a building,P1869,,2026-12-14,2026-12-14,1950,,

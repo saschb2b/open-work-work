@@ -822,8 +822,9 @@ BZ_SIMPLE_SPELL_PROC(AbilityFlare) {
     thinker->spawn_time = G_Time() + (uint32_t)(S_SpellDuration(spell->code, level, false) * 1000.0f);
     thinker->think = human_ability_think; human_ability_think(thinker);
 }
-/* Name=Inner Fire; Untip="Right-click to activate auto-casting." */
-BZ_HUMAN_AUTOCAST_SPELL(AbilityInnerFire, inner_fire_validate(ent, target, call ? call->item : NULL), human_status_execute, S_AutocastAcquireSensed(ent, code, S_AutocastFighterSense))
+/* Name=Inner Fire; Untip="Right-click to activate auto-casting." Fix (#1856): the fighting friend it faces first, the
+ * Priest last; 1.29.2's Priest passed over a nearer Footman 45 degrees aside (autocast-friend-pick.j i6-i8, i11). */
+BZ_HUMAN_AUTOCAST_SPELL(AbilityInnerFire, inner_fire_validate(ent, target, call ? call->item : NULL), human_status_execute, S_AutocastAcquire(&MAKE(autocastPick_t, .caster = ent, .code = code, .fallback = G_AcquisitionRange(ent), .sense = S_AutocastFighterSense, .order = AUTOCAST_FACING, .caster_last = true)))
 /* Dispel Magic family (Adis/Adch/Advm): area timed-status clear; Advm also heals per buff.
  * Adis/Adch author summoned damage in DataB; Advm authors heals in DataA/DataB and damage in DataE.
  * Summons are marked with owner (S_SummonAt), and optionally summon_ability / AI_ILLUSION. */
@@ -1125,6 +1126,11 @@ static float defend_damage_taken(edict_t *target, uint32_t attack_type, float da
     else if (attack_type == ATK_MAGIC || attack_type == ATK_SPELLS)
         factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 5);
     return damage * MAX(0.0f, factor);
+}
+
+/* Defend's damage taken for a script's attack damage (G_ScriptDamageAmount), as for a weapon's hit. */
+float S_DefendDamageTaken(edict_t *target, uint32_t attack_type, float damage) {
+    return defend_damage_taken(target, attack_type, damage);
 }
 
 /* Defend rolls its DataF chance (0..100, unlike the usual 0..1 percentages) against a Piercing or Magic hit; FACTOR
