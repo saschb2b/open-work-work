@@ -475,9 +475,8 @@ unit's `Upgrades Used` list with any `rlev` effect targeting that command. The
 command is hidden when its required upgrade level exceeds the player's maximum
 allowed level; if that level is allowed but unresearched, the command remains
 visible but disabled. Direct execution is rejected until the owning player has
-researched the matching upgrade. Human Footman Defend
-(`Rhde` targeting `Adef`) uses this path; custom unit/upgrade pairs using the
-same data contract inherit it without rawcode-specific code.
+researched the matching upgrade. Custom unit/upgrade pairs using this data contract
+inherit the gate. Stock Footman Defend uses the explicit profile path below.
 
 #### Ability research gates
 
@@ -487,12 +486,18 @@ but not which upgrade governs it. The link is in the ability's profile
 (`Units\*AbilityFunc.txt`): `Requires` lists the techs, `Requiresamount` the level
 of each by position, a missing or empty level being 1. A map edits the same pair
 through the ability's `areq` / `arqa` fields (`g_ability_map.c`).
-`G_AbilityRequiresUpgrade` (`units/ability_requires.c`) reads it, and
-`G_UnitAbilityResearchState` (`g_building.c`) asks it for every upgrade in the
-unit's `Upgrades Used` when the ability is `checkDep` (or `Asal`, `Aesn`, `Aave`,
-which retail gates without the flag). Only those upgrades count: `[Afsh] Requires=hcas,Rhfs`
-would gate the Mortar Team on `Rhfs` alone, as a unit type in `Requires` is a
-build requirement, not a research.
+`G_UnitAuthoredAbilityResearch` (`units/ability_requires.c`) resolves valid upgrade
+IDs from the profile when the ability is `checkDep` (or `Asal`, `Aesn`, `Aave`,
+which retail gates without the flag). In `[Afsh] Requires=hcas,Rhfs`, only
+`Rhfs` resolves as research. The unit's `Upgrades Used` list still controls `rlev`
+effects. An explicit dependency works without membership in that list.
+
+The 1.29.2 command card dims the Batrider's Liquid Fire (`Aliq`) and the
+Abomination's Cannibalize (`Acn2`) and lists the required research on hover.
+Their profiles name `Rolf` and `Ruac`, respectively, and their units omit those
+upgrades from `Upgrades Used`. The command card uses the same research state as
+cast admission. The `wc3_research_ability_buttons.*` regression also covers the
+Defend tooltip, Web, Disease Cloud, and target-mode admission for Flare.
 
 1.29.2 links 76 `checkDep` abilities this way. Until #2224 a hardcoded table
 in `g_building.c` held 29 of them and the other 47 were free from the start, among
