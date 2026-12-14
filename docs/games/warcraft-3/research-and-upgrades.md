@@ -626,7 +626,7 @@ What 1.29.2 does to current mana at the turn (#1890, not modelled; `tools/parity
 at 0.2 s, logged every 0.1 s): without the trainings the landing tick gains only its regeneration, as here. With Redc 2
 or Rowt 2 the landed mana is a fixed step above the last discrete mana event (spawn, the cast's payment or
 `SetUnitState`), whatever the unit held just before. The step is the same from 0, 50 or 150 mana:
-- Bear Form: +3.05 after the cast's payment, +2.05 after a later set, so 51.05 to 52.71 all landed at 52.05. The way
+- Bear Form: +3.05 after the cast's payment, +2.05 after a later set, so 51.05 to 51.71 all landed at 52.05. The way
   back always lands at X.07.
 - Ethereal Form: +2.18 after a set at or before 0.3 s, +0.18 after a later one, so 50.55 landed at 50.18.
 
