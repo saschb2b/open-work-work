@@ -166,6 +166,13 @@ Armor, Unholy Frenzy, Rejuvenation, and Anti-Magic Shell remain unsupported:
 their periodic callbacks, healing/drain schedule, vision or absorption state,
 and TargetArt ownership are not all reconstructible from a status snapshot.
 
+A unit that already has the buff is a receiver too, after every unit with a free slot; its copy is replaced by the
+stolen one, remaining time included (#1698). 1.29.2's Spell Breaker, alone beside an enemy Footman a Shaman kept
+Bloodlusted, stole at 3.3, 6.6, 9.9 s and every 3.3 s after (`Cool1` 3), and the Footman had no Bloodlust at 30 s
+(probe `unit-autocast-idle.j`, rows `spellsteal`); the engine stole once, because the Spell Breaker carried the first
+Bloodlust and only a free slot was accepted. Whether 1.29.2 keeps the longer of the two remaining times is not
+measured. Test: `t_spell_steal_repeat.c`.
+
 The serialized classification advances save format 81 to 82.
 
 Modifier queries now combine strongest families in bounded stack storage while
