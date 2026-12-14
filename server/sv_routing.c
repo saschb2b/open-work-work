@@ -1399,10 +1399,9 @@ bool CM_FindPathWaypoint(pathAccelParams_t const *params, vec2_t *out) {
 }
 
 /* Bounded route output is a collision-tested prefix, not an unbounded list
- * of raw A* cells. Direct legal endpoints are preferred; otherwise look
- * ahead a fixed number of parent cells per retained turn to bound shortcut
- * checking even in long winding corridors. */
-#define PATH_ROUTE_LOOKAHEAD 16
+ * of raw A* cells. Direct legal endpoints are preferred; otherwise each
+ * retained turn is the last path cell of the clear run from the one before.
+ * Each cell is found clear once, so the work stays linear in the path. */
 bool CM_FindBoundedPathWithBlockers(pathAccelParams_t const *params, vec2_t *points,
                                     uint32_t capacity, cmRoutePath_t *result,
                                     cmRouteBlocked_t blocked, void *context) {
@@ -1441,8 +1440,10 @@ bool CM_FindBoundedPathWithBlockers(pathAccelParams_t const *params, vec2_t *poi
             return true;
         }
         if (!cursor) break;
-        for (uint32_t step = 1; step <= PATH_ROUTE_LOOKAHEAD && step <= cursor; step++) {
-            uint32_t const index = cursor - step;
+        /* Walk on along the path while the segment stays clear (#1149). A 16-cell cap stopped a walker coming at a
+         * 4 x 4 block from the north-west at the near corner, the end of the A* path's diagonal leg, and it walked
+         * down the face from there; 1.29.2's Peasant walked straight to the far corner it passed (lt-tree-route.j). */
+        for (uint32_t index = cursor; index-- > 0;) {
             candidate = path_cell_center(pathmap.pathheap[index]);
             if (!path_segment_clear_filtered(params, &previous, &candidate, blocked, context))
                 break;
