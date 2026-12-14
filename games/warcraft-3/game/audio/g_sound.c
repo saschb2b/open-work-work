@@ -84,6 +84,19 @@ void G_JassSoundMarkStarted(handle_t handle) {
     state->started = true;
 }
 
+/* GetSoundIsPlaying answered false for every sound; 1.29.2 answers true from StartSound until the file's length has
+ * passed, a looping sound until StopSound, and never for a missing file. The game owns this from the handle: the
+ * client's mixer is not asked. 1.29.2 kept reading true about 0.3 s past the length (GoodJob.wav, 2548 ms, 0 at
+ * +2.85 s), not modelled. */
+bool G_JassSoundIsPlaying(handle_t handle) {
+    gsound_t const *state = handle;
+    int32_t length;
+
+    if (!state || !state->started || !state->soundIndex) return false;
+    length = G_JassSoundLength(handle);
+    return length > 0 && (state->looping || G_Time() - state->start_time < (uint32_t)length);
+}
+
 uint32_t G_JassSoundRemainingDuration(handle_t handle) {
     gsound_t *state = handle;
     uint32_t elapsed;
