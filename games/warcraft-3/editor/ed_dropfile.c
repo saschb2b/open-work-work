@@ -1,12 +1,13 @@
 /*
  * ed_dropfile.c - files dropped onto the editor's window (ed_dropfile.h, docs/editor/drop-import.md). SDL sends a
  * drop as SDL_DROPBEGIN, one SDL_DROPFILE per file and SDL_DROPCOMPLETE; the host frees each path after the event, so
- * the paths are copied until the drop completes. The imports go through the Import Manager's Ed_ImportDisk inside one
- * batch (ed_batch.c), which puts their edits into the history as one CMD_GROUP.
+ * the paths are copied until the drop completes. The imports go through the Import Manager's Ed_ImportTree (a folder
+ * as Import Files takes it) inside one batch (ed_batch.c), which puts their edits into the history as one CMD_GROUP.
  */
 #include "ed_dropfile.h"
 #include "ed_batch.h"
 #include "ed_import.h"
+#include "ed_import_files.h"
 #include "ed_start.h"
 #include "editor/edp.h"
 
@@ -28,7 +29,7 @@ static void Ed_DropRefuse(cstring_t const *paths, uint32_t count, cstring_t why,
 }
 
 void Ed_DropFiles(cstring_t const *paths, uint32_t count) {
-    uint32_t maps = 0, done = 0;
+    uint32_t maps = 0, done = 0, tried = 0;
     char line[ED_MAX_STRING];
     FOR_LOOP(i, count) maps += Ed_DropIsMap(paths[i]);
     if (ed.dialog != DLG_NONE) {
@@ -40,12 +41,12 @@ void Ed_DropFiles(cstring_t const *paths, uint32_t count) {
     }
     if (!ed.doc.open) return Ed_DropRefuse(paths, count, ED_DROP_NOMAP, false);
     Ed_BatchBegin();
-    FOR_LOOP(i, count) done += Ed_ImportDisk(paths[i]);
+    FOR_LOOP(i, count) done += Ed_ImportTree(paths[i], &tried); /* a folder counts the files in it */
     Ed_BatchClose();
-    snprintf(line, sizeof(line), ED_DROP_DONE, done, count);
+    snprintf(line, sizeof(line), ED_DROP_DONE, done, tried);
     fprintf(stderr, "editor: %s\n", line);
-    if (done) Ed_ImportOpen(), Edp_Toast(done == count ? EDP_TOAST_SUCCESS : EDP_TOAST_WARNING, line);
-    if (done == count) snprintf(ed.status, sizeof(ed.status), "%s", line); /* else a refusal's error stays on it */
+    if (done) Ed_ImportOpen(), Edp_Toast(done == tried ? EDP_TOAST_SUCCESS : EDP_TOAST_WARNING, line);
+    if (done == tried) snprintf(ed.status, sizeof(ed.status), "%s", line); /* else a refusal's error stays on it */
 }
 
 bool Ed_DropEvent(SDL_Event const *e) {

@@ -122,6 +122,8 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         .ImportMap = CL_EditorImportMap,
         .FS_SetOverlay = FS_SetOverlay,
         .FS_Changed = CL_EditorFileChanged,
+        .FS_ForEachDiskEntry = FS_ForEachDiskEntry,
+        .FS_CreateDirectoryPath = FS_CreateDirectoryPath,
     };
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     CL_EditorInputInit();

@@ -221,6 +221,8 @@ editorImport_t const te_import = {
     .ImportMap = CL_EditorImportMap,
     .FS_SetOverlay = FS_SetOverlay,
     .FS_Changed = CL_EditorFileChanged,
+    .FS_ForEachDiskEntry = FS_ForEachDiskEntry,
+    .FS_CreateDirectoryPath = FS_CreateDirectoryPath,
 };
 
 /* CL_EditorRun's module entry point: the real one, with test-play's process start recorded instead. */

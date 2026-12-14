@@ -327,7 +327,7 @@ uint32_t FS_GameDirectories(PATHSTR *out, uint32_t max) {
     return max ? 1 : 0;
 }
 /* The content check finds nothing here; MS_SameFile has its own test above. */
-void FS_ForEachDiskEntry(cstring_t dir, fsDiskEntryFunc_t func, void *user) { (void)dir, (void)func, (void)user; }
+bool FS_ForEachDiskEntry(cstring_t dir, fsDiskEntryFunc_t func, void *user) { return (void)dir, (void)func, (void)user, false; }
 bool HTTP_Available(void) { return false; }
 bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
     (void)url, (void)req;

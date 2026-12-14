@@ -2,10 +2,12 @@
  * ed_import.c - World Editor's Import Manager (ed_import.h, docs/editor/import-manager.md). The window lists
  * war3map.imp's entries with World Editor's columns and its info bar ([ImportManager]); its File and Edit menus
  * import a file from disk, export one, open [ImportDialog] on one and delete one. World Editor asks Windows' file
- * dialog for a disk path; the editor asks in a [StringDialog], as its Save As does. Every change goes through
+ * dialog for a disk path; the editor asks in a [StringDialog], as its Save As does. Import Files, Export All Files
+ * and a dropped folder are ed_import_files.c's. Every change goes through
  * w3_imports.c between Ed_FilesBegin and Ed_FilesEnd, so it is one edit that Undo takes back, file and list.
  */
 #include "ed_import.h"
+#include "ed_import_files.h"
 #include "ed_import_preview.h"
 #include "ed_import_uses.h"
 
@@ -24,7 +26,8 @@ typedef enum {
     IK_TITLE, IK_IMPORT, IK_EXPORT, IK_MODIFY, IK_DELETE, IK_COL_NAME, IK_COL_TYPE, IK_COL_SIZE, IK_COL_PATH,
     IK_INFOBAR, IK_EXPORTAS, IK_PROPS, IK_P_NAME, IK_P_TYPE, IK_P_SIZE, IK_P_BYTES, IK_P_PATH, IK_P_CUSTOM, IK_P_USED,
     IK_ERR_MISSING, IK_ERR_LONG, IK_ERR_COPY, IK_ERR_EXISTS, IK_ERR_EXPORT, IK_ASK_UNUSED, IK_ASK_ONE, IK_ASK_MUL,
-    IK_T_OTHER, IK_T_MODEL, IK_T_IMAGE, IK_T_SOUND, IK_T_AISCRIPT, IK_T_AIDATA, IK_T_TEXT, IK_T_PRELOAD, IK_COUNT
+    IK_T_OTHER, IK_T_MODEL, IK_T_IMAGE, IK_T_SOUND, IK_T_AISCRIPT, IK_T_AIDATA, IK_T_TEXT, IK_T_PRELOAD, IK_IMPORTMULT,
+    IK_EXPORTALL, IK_REPLACE, IK_IMPORTDIR, IK_EXPORTDIR, IK_COUNT
 } edImpKey_t;
 
 /* [ImportDialog]'s parts: a key each with _Pos and _Size after it (ed_imp_parts). */
@@ -34,7 +37,16 @@ typedef enum {
 } edImpPart_t;
 
 /* The dialog the module has up while ed.dialog is DLG_MODULE. */
-typedef enum { IMD_NONE, IMD_IMPORT, IMD_EXPORT, IMD_PROPS, IMD_DELETE } edImpDialog_t;
+typedef enum { IMD_NONE, IMD_IMPORT, IMD_EXPORT, IMD_PROPS, IMD_DELETE, IMD_FOLDER, IMD_EXPORTALL, IMD_REPLACE, IMD_COUNT } edImpDialog_t;
+
+/* A dialog that asks for one disk path in a [StringDialog]: its window's id, its title, its OK, whether it acts on
+ * the chosen file (ed_imp_asks). */
+typedef struct {
+    cstring_t id;
+    edImpKey_t title;
+    void (*ok)(void);
+    bool sel;
+} edImpAsk_t;
 
 static cstring_t const ed_imp_keys[IK_COUNT] = {
     [IK_TITLE] = "WESTRING_MODULE_IMPORT",
@@ -72,6 +84,11 @@ static cstring_t const ed_imp_keys[IK_COUNT] = {
     [IK_T_AIDATA] = "WESTRING_IMP_TYPE_AIDATA",
     [IK_T_TEXT] = "WESTRING_IMP_TYPE_TEXT",
     [IK_T_PRELOAD] = "WESTRING_IMP_TYPE_PRELOAD",
+    [IK_IMPORTMULT] = "WESTRING_MENU_IM_IMPORTMULT",
+    [IK_EXPORTALL] = "WESTRING_MENU_IM_EXPORTALL",
+    [IK_REPLACE] = "WESTRING_MENU_IM_REPLACE",
+    [IK_IMPORTDIR] = "WESTRING_IM_CHOOSEIMPORTDIR",
+    [IK_EXPORTDIR] = "WESTRING_IM_CHOOSEEXPORTDIR",
 };
 
 static cstring_t const ed_imp_parts[IP_COUNT] = {
@@ -136,20 +153,41 @@ static void Ed_ImCmdExport(void);
 static void Ed_ImCmdModify(void);
 static void Ed_ImCmdDelete(void);
 static void Ed_ImCmdUses(void);
+static void Ed_ImCmdFolder(void);
+static void Ed_ImCmdExportAll(void);
+static void Ed_ImCmdReplace(void);
+static void Ed_ImImport(void);
+static void Ed_ImExport(void);
+static void Ed_ImFolder(void);
+static void Ed_ImExportAll(void);
+static void Ed_ImReplace(void);
 static bool Ed_ImHasSel(void) { return edim.sel >= 0 && (uint32_t)edim.sel < Ed_ImportCount(); }
+static bool Ed_ImHasAny(void) { return Ed_ImportCount() > 0; }
 
-/* File - Import File and Export File, Edit - Modify File Properties and Delete File, as World Editor's commands
- * name their menus (WESTRING_WECOMMAND_IM_*). TODO: Import Files, Export All Files and Replace File are not built;
- * Enter and Delete are the editor's keys, World Editor's accelerators being in its code. */
+/* File - Import File, Import Files, Export File and Export All Files, Edit - Modify File Properties, Replace File and
+ * Delete File, as World Editor's commands name their menus (WESTRING_WECOMMAND_IM_*). Enter and Delete are the
+ * editor's keys, World Editor's accelerators being in its code. */
 static edModItem_t const ed_imp_file[] = {
     { edim.text[IK_IMPORT], 0, 0, Ed_ImCmdImport, Ed_HasMap },
+    { edim.text[IK_IMPORTMULT], 0, 0, Ed_ImCmdFolder, Ed_HasMap },
     { edim.text[IK_EXPORT], 0, 0, Ed_ImCmdExport, Ed_ImHasSel },
+    { edim.text[IK_EXPORTALL], 0, 0, Ed_ImCmdExportAll, Ed_ImHasAny },
 };
 
 static edModItem_t const ed_imp_edit[] = {
     { edim.text[IK_MODIFY], SDLK_RETURN, 0, Ed_ImCmdModify, Ed_ImHasSel },
+    { edim.text[IK_REPLACE], 0, 0, Ed_ImCmdReplace, Ed_ImHasSel },
     { edim.text[IK_DELETE], SDLK_DELETE, 0, Ed_ImCmdDelete, Ed_ImHasSel },
     { ed_imu_menu, 0, 0, Ed_ImCmdUses, Ed_ImHasSel }, /* the editor's own (ed_import_uses.c) */
+};
+
+/* The path dialogs: Import Files asks for a folder, Export All for the folder the files go below. */
+static edImpAsk_t const ed_imp_asks[IMD_COUNT] = {
+    [IMD_IMPORT] = { "importfile", IK_IMPORT, Ed_ImImport, false },
+    [IMD_EXPORT] = { "exportfile", IK_EXPORTAS, Ed_ImExport, true },
+    [IMD_FOLDER] = { "importfiles", IK_IMPORTDIR, Ed_ImFolder, false },
+    [IMD_EXPORTALL] = { "exportall", IK_EXPORTDIR, Ed_ImExportAll, false },
+    [IMD_REPLACE] = { "replacefile", IK_REPLACE, Ed_ImReplace, true },
 };
 
 static edModMenu_t const ed_imp_menus[] = {
@@ -160,7 +198,7 @@ static edModMenu_t const ed_imp_menus[] = {
 void Ed_LoadImport(stbIniCache_t const *strings) {
     FOR_LOOP(k, IK_COUNT) Ed_Resolve(strings, ed_imp_keys[k], edim.text[k]);
     Ed_ModLong(strings, "WESTRING_IMPORTPROPS_PATHTIP", edim.tip, sizeof(edim.tip));
-    Ed_ImportUsesLoad(), Ed_ImportPreviewLoad();
+    Ed_ImportUsesLoad(), Ed_ImportPreviewLoad(), Ed_ImportFilesLoad();
     /* An editor started again in the same program begins with the window closed and nothing chosen. */
     edim.open = false, edim.sel = -1, edim.dialog = IMD_NONE;
 }
@@ -229,6 +267,9 @@ static void Ed_ImDone(void) { edim.dialog = IMD_NONE, ed.dialog = DLG_NONE; }
 static void Ed_ImCmdImport(void) { Ed_ImAsk(IMD_IMPORT, ""); }
 static void Ed_ImCmdExport(void) { Ed_ImAsk(IMD_EXPORT, ""); }
 static void Ed_ImCmdDelete(void) { Ed_ImAsk(IMD_DELETE, ""); }
+static void Ed_ImCmdFolder(void) { Ed_ImAsk(IMD_FOLDER, ""); }
+static void Ed_ImCmdExportAll(void) { Ed_ImAsk(IMD_EXPORTALL, ""); }
+static void Ed_ImCmdReplace(void) { Ed_ImAsk(IMD_REPLACE, ""); }
 
 static void Ed_ImCmdUses(void) {
     char name[W3_IMPORT_PATH];
@@ -254,18 +295,18 @@ static uint8_t *Ed_ImRead(cstring_t disk, uint32_t *size) {
     return *size = (uint32_t)len, bytes;
 }
 
-bool Ed_ImportDisk(cstring_t disk) {
+bool Ed_ImportDisk(cstring_t disk, cstring_t path) {
     char name[W3_IMPORT_PATH];
-    cstring_t const base = Ed_ImBase(disk);
+    cstring_t const base = path ? path : Ed_ImBase(disk);
     uint32_t size = 0;
     uint8_t *bytes = Ed_ImRead(disk, &size);
     bool ok = false;
     if (!bytes) return Ed_ModSay(edim.text[IK_ERR_MISSING], disk), false;
     /* a name that does not fit an archive path is refused here, as W3_ImportAdd would refuse it */
-    if (snprintf(name, sizeof(name), "%s%s", W3_IMPORT_DIR, base) >= (int)sizeof(name)) {
+    if (snprintf(name, sizeof(name), "%s%s", path ? "" : W3_IMPORT_DIR, base) >= (int)sizeof(name)) {
         Ed_ModSay(edim.text[IK_ERR_LONG], base);
     } else if (Ed_FilesBegin((cstring_t[]){ ed_imp_list, name }, 2)) {
-        w3ImpResult_t const r = W3_ImportAdd(&ed.doc.map, base, false, bytes, size);
+        w3ImpResult_t const r = W3_ImportAdd(&ed.doc.map, base, path != NULL, bytes, size);
         Ed_FilesEnd(S_MENU_IMPORTMANAGER);
         if (r != W3_IMP_OK) Ed_ModSay(edim.text[ed_imp_errors[r]], base);
         else edim.sel = (int32_t)Ed_ImportCount() - 1, ok = true;
@@ -275,20 +316,49 @@ bool Ed_ImportDisk(cstring_t disk) {
 
 /* Import File's OK: the dialog stays up with World Editor's error on the status bar when the file does not join. */
 static void Ed_ImImport(void) {
-    if (Ed_ImportDisk(edim.value)) Ed_ImDone();
+    if (Ed_ImportDisk(edim.value, NULL)) Ed_ImDone();
+}
+
+bool Ed_ImportWrite(uint32_t index, cstring_t disk) {
+    char name[W3_IMPORT_PATH];
+    Ed_ImportPath(index, name, sizeof(name));
+    w3MapFile_t const *file = W3Map_Find(&ed.doc.map, name);
+    FILE *f = file ? fopen(disk, "wb") : NULL;
+    bool const ok = f && fwrite(file->bytes, 1, ARRAY_COUNT(file->bytes), f) == ARRAY_COUNT(file->bytes);
+    if ((f && fclose(f)) || !ok) return Ed_ModSay(edim.text[IK_ERR_EXPORT], disk), false;
+    return fprintf(stderr, "editor: exported %s to %s\n", name, disk), true;
 }
 
 /* Export File's OK: the chosen file's bytes to the disk path. */
 static void Ed_ImExport(void) {
+    if (Ed_ImportWrite((uint32_t)edim.sel, edim.value)) Ed_ImDone();
+}
+
+/* Import Files' OK: the dialog stays up when nothing of the folder joined, with the refusal on the status bar. */
+static void Ed_ImFolder(void) {
+    if (Ed_ImportFolder(edim.value)) Ed_ImDone();
+}
+
+/* Export All Files' OK: an empty field would put the files below the disk's root, so it is refused. */
+static void Ed_ImExportAll(void) {
+    if (!*edim.value) return Ed_ModSay(edim.text[IK_ERR_EXPORT], "no folder given");
+    if (Ed_ImportExportAll(edim.value)) Ed_ImDone();
+}
+
+/* Replace File's OK: the chosen file takes the disk file's bytes under its path, one edit Undo takes back. */
+static void Ed_ImReplace(void) {
     char name[W3_IMPORT_PATH];
+    uint32_t size = 0;
+    uint8_t *bytes = Ed_ImRead(edim.value, &size);
+    if (!bytes) return Ed_ModSay(edim.text[IK_ERR_MISSING], edim.value);
     Ed_ImportPath((uint32_t)edim.sel, name, sizeof(name));
-    w3MapFile_t const *file = W3Map_Find(&ed.doc.map, name);
-    FILE *f = file ? fopen(edim.value, "wb") : NULL;
-    bool const ok = f && fwrite(file->bytes, 1, ARRAY_COUNT(file->bytes), f) == ARRAY_COUNT(file->bytes);
-    if (f && fclose(f)) return Ed_ModSay(edim.text[IK_ERR_EXPORT], edim.value);
-    if (!ok) return Ed_ModSay(edim.text[IK_ERR_EXPORT], edim.value);
-    fprintf(stderr, "editor: exported %s to %s\n", name, edim.value);
-    Ed_ImDone();
+    if (Ed_FilesBegin((cstring_t[]){ name }, 1)) {
+        w3ImpResult_t const r = W3_ImportReplace(&ed.doc.map, (uint32_t)edim.sel, bytes, size);
+        Ed_FilesEnd(S_MENU_IMPORTMANAGER);
+        if (r != W3_IMP_OK) Ed_ModSay(edim.text[ed_imp_errors[r]], name);
+        else Ed_ImDone();
+    }
+    free(bytes);
 }
 
 /* [ImportDialog]'s OK: the entry takes the path, whole with "use custom path", else the file's name under
@@ -381,16 +451,14 @@ static void Ed_ImDeleteDialog(void) {
 }
 
 bool Ed_ImportDialog(void) {
-    bool const import = edim.dialog == IMD_IMPORT;
+    edImpAsk_t const *ask = &ed_imp_asks[edim.dialog];
     if (edim.dialog == IMD_NONE) return false;
-    if (!Ed_ImHasSel() && !import) return Ed_ImDone(), true;
+    if (!Ed_ImHasSel() && (!ask->id || ask->sel)) return Ed_ImDone(), true; /* properties and delete act on it too */
     if (edim.dialog == IMD_PROPS) return Ed_ImPropsDialog(), true;
     if (edim.dialog == IMD_DELETE) return Ed_ImDeleteDialog(), true;
-    cstring_t const title = edim.text[import ? IK_IMPORT : IK_EXPORTAS];
-    int const hit = Ed_ModPrompt(import ? "importfile" : "exportfile", title, edim.value, sizeof(edim.value), &edim.focus);
+    int const hit = Ed_ModPrompt(ask->id, edim.text[ask->title], edim.value, sizeof(edim.value), &edim.focus);
     if (hit == 1) Ed_ImDone();
-    else if (hit == 0 && import) Ed_ImImport();
-    else if (hit == 0) Ed_ImExport();
+    else if (hit == 0) ask->ok();
     return true;
 }
 

@@ -344,7 +344,8 @@ void FS_CloseStream(fsStream_t *stream);
 /* The name in the 512-byte HM3W header World Editor writes before a map's or a campaign's archive, read through a
  * stream as FS_OpenStream finds the file; false, out empty, for a file without one (1.29.2 lists no such .w3n). */
 bool FS_MapHeaderName(cstring_t name, string_t out, uint32_t out_size);
-void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userData);
+/* Each entry of one folder on disk, not below it; false when dirname is no folder that opens (a file, nothing). */
+bool FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userData);
 uint32_t FS_GameDirectories(PATHSTR *out, uint32_t max);
 fsMapResolve_t FS_ResolveMapPath(cstring_t name, string_t out, uint32_t out_size);
 /* Register one generic archive manifest that exposes map basenames below a virtual path. */

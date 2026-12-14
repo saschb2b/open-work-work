@@ -67,6 +67,21 @@ w3ImpResult_t W3_ImportMove(w3MapDoc_t *doc, uint32_t index, cstring_t path, boo
     return W3_IMP_OK;
 }
 
+w3ImpResult_t W3_ImportReplace(w3MapDoc_t *doc, uint32_t index, uint8_t const *bytes, uint32_t size) {
+    char name[W3_IMPORT_PATH], err[160];
+    impFile_t *imp = W3_Imports(doc);
+    if (!imp || index >= ARRAY_COUNT(imp->files)) return W3_IMP_NO_LIST;
+    W3_ImportName(&imp->files[index], name, sizeof(name));
+    w3MapFile_t *file = W3Map_Find(doc, name);
+    uint8_t *copy = malloc(MAX(size, 1u));
+    if (!copy) return W3_IMP_NO_LIST;
+    memcpy(copy, bytes, size);
+    if (file) return free(file->bytes), file->bytes = copy, ARRAY_COUNT(file->bytes) = size, W3_IMP_OK;
+    fprintf(stderr, "w3_imports: the map holds no %s, which war3map.imp lists; the replacing file joins\n", name);
+    w3MapFile_t const add = { .name = name, .kind = W3F_RAW, .bytes = copy, .bytes_count = size };
+    return W3Map_Add(doc, &add, err, sizeof(err)) ? W3_IMP_OK : W3_IMP_NO_LIST; /* Add freed the bytes */
+}
+
 void W3_ImportRemove(w3MapDoc_t *doc, uint32_t index) {
     char name[W3_IMPORT_PATH];
     impFile_t *imp = W3_Imports(doc);
