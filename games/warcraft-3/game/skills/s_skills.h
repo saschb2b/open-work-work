@@ -535,6 +535,7 @@ bool S_AttackArmOneShot(edict_t *attacker, edict_t *target, uint32_t ability);
 void S_ArrowCastSwing(edict_t *self);
 void S_ArrowCastLaunch(edict_t *self);
 void S_ArrowCastFrame(edict_t *ent);
+float S_ArrowCastRange(edict_t const *self);
 /* An arrow's one-shot attack at a target (S_BlackArrowIssueOrder, S_SearingArrowsIssueOrder, ...). */
 typedef bool (*arrowFire_t)(edict_t *attacker, edict_t *target, uint32_t ability);
 abilityOrderResult_t S_SpellArrowOrder(edict_t *ent, abilityCall_t const *call, arrowFire_t fire);

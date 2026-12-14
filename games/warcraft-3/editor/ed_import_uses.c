@@ -58,26 +58,39 @@ static bool Ed_ImuSound(int32_t index, int32_t unused) {
     return true;
 }
 
-static void Ed_ImuRow(w3ImportUse_t const *use, void *user) {
-    char row[ED_CONSOLE_LINE], name[2 * ED_MAX_STRING], raw[5] = "";
+/* An object use's field: its index in the kind's metadata, ED_IMU_FIELD when the metadata lacks it. */
+static uint32_t Ed_ImuField(w3ImportUse_t const *use) {
+    w3ObjField_t const *f = edoe.loaded ? W3_ObjField(&edoe.data[use->at], use->field) : NULL;
+    return f ? (uint32_t)(f - edoe.data[use->at].fields) : ED_IMU_FIELD;
+}
+
+void Ed_ImportUseText(w3ImportUse_t const *use, char *out, size_t size) {
+    char name[2 * ED_MAX_STRING], raw[5] = "";
     w3sFile_t const *w3s = Ed_SoundFile();
-    (void)user;
     if (use->kind == W3_USE_SOUND) {
         cstring_t const sound = w3s && use->at < ARRAY_COUNT(w3s->sounds) ? w3s->sounds[use->at].name : "";
-        Ed_ModFormat(row, sizeof(row), ed_imu_text[IU_SOUND], (edArg_t[]){ { 's', 0, sound } }, 1);
-        return Ed_ConsoleLogAt(EDP_TOAST_INFO, row, Ed_ImuSound, (int32_t)use->at, 0);
+        return Ed_ModFormat(out, size, ed_imu_text[IU_SOUND], (edArg_t[]){ { 's', 0, sound } }, 1);
     }
-    if (use->kind != W3_USE_OBJECT) {
-        Ed_ModFormat(row, sizeof(row), ed_imu_text[use->kind == W3_USE_LOADSCREEN ? IU_LOAD : IU_SCRIPT], (edArg_t[]){ { 'd', use->at, NULL } }, 1);
-        return Ed_ConsoleLog(EDP_TOAST_INFO, row);
-    }
-    w3ObjField_t const *f = edoe.loaded ? W3_ObjField(&edoe.data[use->at], use->field) : NULL;
-    uint32_t const index = f ? (uint32_t)(f - edoe.data[use->at].fields) : ED_IMU_FIELD;
+    if (use->kind != W3_USE_OBJECT)
+        return Ed_ModFormat(out, size, ed_imu_text[use->kind == W3_USE_LOADSCREEN ? IU_LOAD : IU_SCRIPT], (edArg_t[]){ { 'd', use->at, NULL } }, 1);
+    uint32_t const index = Ed_ImuField(use);
     memcpy(raw, &use->field, 4);
     Ed_ObjName((w3ObjKind_t)use->at, use->obj, use->base, name, sizeof(name));
-    Ed_ModFormat(row, sizeof(row), ed_imu_text[IU_OBJECT], (edArg_t[]){ { 's', 0, name }, { 's', 0, f ? edoe.labels[use->at][index] : raw } }, 2);
-    int32_t const b = (int32_t)(use->at << 28 | MIN(use->level, ED_IMU_LEVELS) << 16 | index);
-    Ed_ConsoleLogAt(EDP_TOAST_INFO, row, edoe.loaded ? Ed_ImuObject : NULL, (int32_t)use->obj, b);
+    Ed_ModFormat(out, size, ed_imu_text[IU_OBJECT], (edArg_t[]){ { 's', 0, name }, { 's', 0, index != ED_IMU_FIELD ? edoe.labels[use->at][index] : raw } }, 2);
+}
+
+void Ed_ImportUseRow(edpToastKind_t kind, cstring_t text, w3ImportUse_t const *use) {
+    if (use->kind == W3_USE_SOUND) return Ed_ConsoleLogAt(kind, text, Ed_ImuSound, (int32_t)use->at, 0);
+    if (use->kind != W3_USE_OBJECT || !edoe.loaded) return Ed_ConsoleLog(kind, text);
+    int32_t const b = (int32_t)(use->at << 28 | MIN(use->level, ED_IMU_LEVELS) << 16 | Ed_ImuField(use));
+    Ed_ConsoleLogAt(kind, text, Ed_ImuObject, (int32_t)use->obj, b);
+}
+
+static void Ed_ImuRow(w3ImportUse_t const *use, void *user) {
+    char row[ED_CONSOLE_LINE];
+    (void)user;
+    Ed_ImportUseText(use, row, sizeof(row));
+    Ed_ImportUseRow(EDP_TOAST_INFO, row, use);
 }
 
 uint32_t Ed_ImportFindUses(cstring_t name) {

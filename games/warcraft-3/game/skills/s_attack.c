@@ -1635,7 +1635,8 @@ static bool attack_target_out_of_range_for_mode(edict_t const *ent, edict_t cons
     /* Ensnare DataC forces the bound unit's own attacks to melee range. */
     ensnare_range = S_EnsnareMeleeRange(ent);
     attack = attack_profile(ent, target);
-    range = ensnare_range > 0.0f ? ensnare_range : attack->range;
+    /* An armed arrow is shot from its ability's Rng where that reaches further (#1445); the weapon's range bound it. */
+    range = ensnare_range > 0.0f ? ensnare_range : MAX(attack->range, S_ArrowCastRange(ent));
     if (ensnare_range <= 0.0f && (reach == ATTACK_REACH_SWING || (reach == ATTACK_REACH_COOLDOWN && attack_is_cooling_down(ent))))
         range += MAX(0.0f, attack->rangeBuffer);
     return attack_target_distance(ent, target) > range;
