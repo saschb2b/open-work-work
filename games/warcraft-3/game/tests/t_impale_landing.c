@@ -67,7 +67,7 @@ TEST(wc3_impale_landing, damage_on_landing_and_stun_covers_air_time) {
 bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);
 
-/* The damage still falling survives a save with its source (save version 251), and lands after the load. */
+/* The damage still falling survives a save with its source (save version 253), and lands after the load. */
 TEST(wc3_impale_landing, pending_damage_survives_save) {
     cstring_t filename = Test_TempPath("wc3-save-impale-landing.bin");
     impaleLift_t *lift;
