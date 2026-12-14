@@ -67,7 +67,6 @@ static bool InfoPanelStringsResolved(void) {
         "COLON_DAMAGE",
         "COLON_ARMOR",
         "COLON_FOOD",
-        "COLON_FOOD_PROVIDED",
         "COLON_GOLD",
         "COLON_STRENGTH",
         "COLON_AGILITY",
@@ -625,7 +624,9 @@ static void RefreshSimpleInfoPanelStrings(void) {
     UI_SetText(hud.simple.InfoPanelIconLabel, "%s", UI_GetString("COLON_DAMAGE"));
     if (hud.attack2_icon_label) UI_SetText(hud.attack2_icon_label, "%s", UI_GetString("COLON_DAMAGE"));
     UI_SetText(hud.simple.InfoPanelIconLabel_2, "%s", UI_GetString("COLON_ARMOR"));
-    UI_SetText(hud.simple.InfoPanelIconLabel_4, "%s", UI_GetString("COLON_FOOD_PROVIDED"));
+    /* Fix (#1878): SimpleInfoPanel.fdf's food label text, COLON_FOOD ("Essen:" in the German 1.29.2); this wrote
+     * COLON_FOOD_PROVIDED ("Essen prod.:"). */
+    UI_SetText(hud.simple.InfoPanelIconLabel_4, "%s", UI_GetString("COLON_FOOD"));
     UI_SetText(hud.simple.InfoPanelIconLabel_5, "%s", UI_GetString("COLON_GOLD"));
     UI_SetText(hud.simple.InfoPanelIconHeroStrengthLabel, "%s", UI_GetString("COLON_STRENGTH"));
     UI_SetText(hud.simple.InfoPanelIconHeroAgilityLabel, "%s", UI_GetString("COLON_AGILITY"));
