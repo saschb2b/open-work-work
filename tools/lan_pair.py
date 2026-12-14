@@ -877,12 +877,51 @@ def coop_units(units: dict[int, tuple[str, int, int]], count: int = 2) -> list[i
     return [n for _, n in order[:count]]
 
 
+def coop_rejoin(host: Instance, guest: Instance, player: int, units, run_dir: Path, check) -> None:
+    """With --rejoin (#1321): the guest's game is killed mid-mission. The host plays on without holding anything,
+    the guest restarts with the same user folder, rejoins through the LAN list onto the host's player and orders one of
+    its units again."""
+    gone = host.log().count(f"SV_Rejoin: {guest.name} left player {player} to the host")
+    shared = host.log().count(f"SV_Rejoin: {guest.name} plays player {player} with the host")
+    guest.kill()
+    check(f"the host noticed {guest.name} left and keeps its token",
+          host.wait(rf"SV_Rejoin: {re.escape(guest.name)} left player {player} to the host", 45, count=gone + 1))
+    log = host.log()
+    check("the host neither holds nor gives up the player", "lost connection" not in log and "did not come back" not in log)
+    first = game_status(host, host)
+    guest.start(fresh=False)
+    check(f"{guest.name} restarted at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
+    later = game_status(host, host)
+    check("the game ran while the guest was away", bool(first and later and not later[1] and later[0] > first[0]))
+    guest.click("LocalAreaNetworkButton")
+    time.sleep(4)
+    guest.command("menu_lan_select 0")
+    guest.click("JoinButton")
+    check(f"{guest.name} rejoined from the LAN list", guest.wait(r"CL_Connect: rejoining the game at", 20))
+    check(f"{guest.name} plays the host's player again",
+          host.wait(rf"SV_Rejoin: {re.escape(guest.name)} plays player {player} with the host", 120, count=shared + 1))
+    check(f"{guest.name} entered the game again", guest.wait(r"CL_SendBegin: sending begin", 60))
+    time.sleep(5)
+    before = units()
+    picked = coop_units(before, 1)
+    if check("the player has a unit to order after the rejoin", len(picked) == 1):
+        code, x, y = before[picked[0]]
+        guest.command(f"cmd select {picked[0]}", f"cmd smartpoint {x + 384} {y}")
+        time.sleep(8)
+        after = units()
+        check(f"{guest.name}'s order moved the player's {code} ({picked[0]}) after the rejoin",
+              picked[0] in after and after[picked[0]][1] - x > 128)
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} after the rejoin: {inst.screenshot(run_dir, '-coop-rejoin') or 'none'}")
+
+
 def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, check) -> None:
     """Both machines play the one campaign player, map player `player` (docs/games/warcraft-3/coop-campaign.md):
     the host skips the intro
     cinematic, each machine selects one of the player's units and orders it 384 units east, and the host's `units`
     shows both moved. Each machine then pans elsewhere, and `status` from each shows its own camera and selection
-    (#1318), and each says a line, which names the person who typed it (#1322). The host then changes level to Human02: the guest follows onto the same player and orders a unit there
+    (#1318), and each says a line, which names the person who typed it (#1322). With --rejoin the guest's game is then
+    killed and rejoins the mission (#1321). The host then changes level to Human02: the guest follows onto the same player and orders a unit there
     (#1319). Then the guest leaves, and the host's player stays in the game."""
     host.command("cmd cinematic stop")
     time.sleep(6)
@@ -929,6 +968,8 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
     time.sleep(2)
     for inst in (host, guest):
         print(f"     screenshot {inst.name} co-op: {inst.screenshot(run_dir, '-coop') or 'none'}")
+    if host.args.rejoin:
+        coop_rejoin(host, guest, player, units, run_dir, check)
     # The next mission (#1319): the host changes level, as a campaign's ChangeLevel does, and the guest follows it onto
     # the one player the next map gives the host.
     spawned, begun = host.log().count("G_ClientBegin: "), guest.log().count("CL_SendBegin: sending begin")
@@ -1217,7 +1258,7 @@ def main() -> int:
             replay_to_guest(host, guests[0], check)
         if args.chat:
             chat_to_targets(host, guests[0], guests[1], run_dir, check)
-        if args.rejoin or args.rejoin_without_map:
+        if (args.rejoin or args.rejoin_without_map) and not args.coop_campaign:  # coop_campaign rejoins on its own
             rejoin(host, guests[0], run_dir, check, lan_map.name if args.rejoin_without_map else "")
         if args.rejoin_button:
             rejoin_button(host, guests[0], run_dir, check)
