@@ -200,6 +200,7 @@ w3sFile_t *Ed_SoundFile(void) {
 }
 
 void Ed_SoundOpen(void) { edsn.open = edsn.front = true; }
+void Ed_SoundClose(void) { edsn.open = false; }
 void Ed_SoundDone(void) { W3_ReleaseSound(&edsn.work), edsn.dialog = SND_NONE, ed.dialog = DLG_NONE; }
 
 void Ed_SoundReset(void) {

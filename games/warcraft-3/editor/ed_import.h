@@ -14,6 +14,7 @@
 void Ed_LoadImport(stbIniCache_t const *strings);
 void Ed_ImportLayout(stbIniCache_t const *layout);
 void Ed_ImportOpen(void);
+void Ed_ImportClose(void);
 /* The map closed, or an edit of its files was undone or redone: the choice is of the list as it is now. */
 void Ed_ImportReset(void);
 bool Ed_ImportShortcut(SDL_Event const *e);
@@ -25,6 +26,9 @@ bool Ed_ImportDialog(void);
  * are one entry of the history: a drop, ed_dropfile.c); false with World Editor's error on the status bar and in the
  * log when it does not join. */
 bool Ed_ImportDisk(cstring_t disk, cstring_t path);
+/* Bytes into the map as Ed_ImportDisk puts a disk file's: under war3mapImported\ by name, or with custom at path as
+ * written; the new entry is the chosen one. ed_import_dis.c's disabled icons. */
+bool Ed_ImportAdd(cstring_t path, bool custom, uint8_t const *bytes, uint32_t size);
 /* Entry index's bytes to a disk file, as Export File writes them; false with World Editor's error when they are not
  * all written. */
 bool Ed_ImportWrite(uint32_t index, cstring_t disk);
