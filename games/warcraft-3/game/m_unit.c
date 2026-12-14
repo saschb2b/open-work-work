@@ -955,6 +955,14 @@ uint32_t G_GetCurrentOrderId(edict_t const *self) {
     return unit_issued_order_lifetime_valid(self) && !issued_order_ended[self->s.number] ? issued_order_ids[self->s.number] : 0;
 }
 
+/* What a script reads as the current order. A point patrol issues 851990 ("patrol") but reads ORDER_ID_PATROLLING
+ * while it runs, and a patrol at a unit keeps 851990 (1.29.2, patrol-order-id.j, #1553); the engine read 851990 for
+ * both. Only the script's answer changes: the engine compares its own orders with G_OrderId("patrol"). */
+uint32_t G_ScriptCurrentOrderId(edict_t const *self) {
+    uint32_t const id = G_GetCurrentOrderId(self);
+    return id == G_OrderId("patrol") && issued_order_point_valid[self->s.number] ? ORDER_ID_PATROLLING : id;
+}
+
 /* The unit's order is done and it falls back to idle: no queued order, Patrol leg or ability took the stand over. */
 void G_EndCurrentOrder(edict_t *self) {
     if (!unit_issued_order_lifetime_valid(self) || issued_order_ended[self->s.number]) return;
@@ -987,6 +995,16 @@ edict_t *G_GetIssuedOrderTarget(edict_t const *self) {
     return target;
 }
 
+/* The issued point order's two events, apart from the unit's order record. A later order can overwrite the record
+ * before dispatch, so the events carry their own copy of the order. */
+static void unit_publish_point_events(edict_t *self, uint32_t order_id, vec2_t const *point) {
+    gameEventPointParams_t evt = { .edict = self, .type = EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER,
+                                   .value = (int32_t)order_id, .point = point };
+    G_PublishEventWithPoint(&evt);
+    evt.type = EVENT_UNIT_ISSUED_POINT_ORDER;
+    G_PublishEventWithPoint(&evt);
+}
+
 void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *point,
                                uint32_t issuer_player, cstring_t debug_order) {
     if (!self || self->s.number >= MAX_ENTITIES || !point) return;
@@ -1003,12 +1021,7 @@ void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *p
                 (cstring_t)&self->class_id, debug_order ? debug_order : "",
                 (unsigned)order_id, point->x, point->y);
     }
-    /* A later order can overwrite the unit's record before dispatch. Copy the accepted order into both events. */
-    gameEventPointParams_t evt = { .edict = self, .type = EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER,
-                                   .value = (int32_t)order_id, .point = point };
-    G_PublishEventWithPoint(&evt);
-    evt.type = EVENT_UNIT_ISSUED_POINT_ORDER;
-    G_PublishEventWithPoint(&evt);
+    unit_publish_point_events(self, order_id, point);
 }
 
 void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
@@ -1209,7 +1222,9 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         }
         return unit_issueorder_now(self, "move", &target->s.origin2, 0.0f);
     }
-    if (!strcmp(order, "move") && (target->svflags & SVF_MONSTER)) {
+    /* #1553: a patrol at a unit follows it as a move on it does (1.29.2, patrol-unit-walk.j: at a paused Footman 400
+     * away both stopped 359 from it, at a walking one both trailed it), under its own order, 851990. It was refused. */
+    if ((!strcmp(order, "move") || !strcmp(order, "patrol")) && (target->svflags & SVF_MONSTER)) {
         order_follow(self, target);
         return self->orders->follow_target == target;
     }
@@ -1935,6 +1950,9 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
  * order table, so it takes the construction path rather than the order router. */
 bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
     if (!self || !point) return false;
+    /* #1553: 1.29.2 fires the issued point event for ORDER_ID_PATROLLING, then refuses it: the native answers false
+     * and the unit's order reads as before (0 for an idle Footman, patrol-order-id.j). The engine fired nothing. */
+    if (id == ORDER_ID_PATROLLING) return unit_publish_point_events(self, id, point), false;
     if (G_UnitIsBuilding(id)) return G_IssueBuildOrder(self, id, point);
     return !unit_script_order_refused(self, G_OrderId2String(id)) && unit_issueorder(self, G_OrderId2String(id), point);
 }

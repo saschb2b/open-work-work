@@ -669,7 +669,7 @@ uint32_t GetUnitCurrentOrder(jass_t *j) {
     bool const freed = st && st->unpaused && st->unpaused == level.time; /* let go this frame */
     if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed))
         return jass_pushinteger(j, ORDER_ID_PAUSED);
-    return jass_pushinteger(j, whichUnit ? (int32_t)G_GetCurrentOrderId(whichUnit) : 0);
+    return jass_pushinteger(j, whichUnit ? (int32_t)G_ScriptCurrentOrderId(whichUnit) : 0);
 }
 uint32_t UnitInventorySize(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
