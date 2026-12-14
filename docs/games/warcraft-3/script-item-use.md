@@ -1,8 +1,8 @@
 # Using An Item From A Script
 
 `common.j`'s `UnitUseItem(unit, item)`, `UnitUseItemPoint(unit, item, x, y)` and `UnitUseItemTarget(unit, item,
-widget)` order a unit to use an item it carries, with no target, at a point or on a widget, and return whether the
-order was taken. `Blizzard.j`'s `UnitUseItemPointLoc` and `UnitUseItemDestructable` call them.
+widget)` order a unit to use an item it carries, with no target, at a point or on a widget. What they return is
+not always whether the order was taken ([what 1.29.2 returns](#what-1292-returns)). `Blizzard.j`'s `UnitUseItemPointLoc` and `UnitUseItemDestructable` call them.
 
 ## Retail call patterns
 
@@ -33,7 +33,31 @@ therefore selects the unit alone on its owner's client, runs the click, answers 
 client's `menu` as they were. The computer player's heroes use their potions, scrolls, wands and Staff of Teleportation through the same
 function (`G_BotUseItem` in `g_bot.c`, [player AI](player-ai.md)).
 
-## When it returns false
+## What 1.29.2 returns
+
+Measured with `tools/oww.py parity` and `tools/parity/probes/unit-use-item.j`, `unit-use-item-more.j` and
+`unit-use-item-salve.j` (#1525): a Paladin of Player 0 per case, the native called 0.5 s in, the item's charges,
+the hero's life and the target's visibility read 1.5 to 2 s later.
+
+| Native and item | Used | Returns |
+| --- | --- | --- |
+| `UnitUseItem`, Potion of Healing on a hurt hero | yes | true |
+| `UnitUseItem`, Potion of Healing at full life | no | false |
+| `UnitUseItem`, Healing Salve, Wand of Lightning Shield, Flare Gun, Crystal Ball | no, and no order | **true** |
+| `UnitUseItemPoint`, Flare Gun (held, or added in the same call), Crystal Ball, Staff of Silence | yes | **false** |
+| `UnitUseItemPoint`, Flare Gun at a point off the map, Scroll of Town Portal with no town hall | no | false |
+| `UnitUseItemPoint`, Potion of Healing, Wand of Lightning Shield | no | false |
+| `UnitUseItemTarget`, Wand of Lightning Shield on a Footman | yes | true |
+| `UnitUseItemTarget`, Flare Gun on a unit, Potion of Healing on the hero | no | false |
+| `IssuePointOrderById(u, 852008, x, y)` (`useslot1`), Flare Gun | no | false |
+
+So `UnitUseItemPoint` answers false always, and `UnitUseItem` answers true for an item whose use needs a target and
+leaves it unused. `UnitUseItemPoint` answers false after `G_OrderUseItem`, and `UnitUseItem` goes through
+`G_ScriptUseItem` (`g_item_order.c`), which answers true for a carried item whose ability takes a unit or a point
+before trying the use. The computer player's heroes keep `G_OrderUseItem`'s own answer. Not measured: an item the
+unit does not carry and one with nothing to use (false here).
+
+## When the order is refused
 
 Nothing is spent when:
 
@@ -41,7 +65,7 @@ Nothing is spent when:
   (`G_ItemUseCode` is 0);
 - the aim does not fit the ability: an item ability (`AB_ITEM`, a potion) takes no target, a cast takes its row's
   target type (`S_SpellTargetTypeForCode`), and a unit-or-point cast takes either. `UnitUseItem` on a Healing Salve
-  and `UnitUseItemTarget` on a potion are refused;
+  and `UnitUseItemTarget` on a potion are refused (the first still answers true, as in 1.29.2);
 - the ability refuses the use: its cooldown group is running, the target fails the row's `targs` or the cast's own
   `A_VALIDATE` (a Healing Salve on a unit at full life), or the unit cannot act.
 
@@ -64,6 +88,8 @@ charge goes on arrival).
 
 `wc3_script_item_use.*` (`games/warcraft-3/game/tests/t_script_item_use.c`): a potion drunk with `UnitUseItem` (charge
 gone, life up), a Healing Salve on a legal and an illegal target and on a target it walks to, a Flare Gun at a point,
-and each native refusing an item the unit does not carry or an aim the item does not take. `wc3_bot_items.*` covers
+and each native refusing an item the unit does not carry or an aim the item does not take, with 1.29.2's answers
+(true from `UnitUseItem` for the unused salve and flare gun, false from `UnitUseItemPoint` for the fired flare gun).
+`wc3_bot_items.*` covers
 the computer hero's uses. The fixture's `hfoo` has no `targType` and collision 0; the test sets the footmen to ground
 units and keeps the near ally inside the salve's 50 range.

@@ -5426,6 +5426,7 @@ void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller);
 // g_item_order.c
 uint32_t G_ItemUseCode(edict_t const *item);
 bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim);
+bool G_ScriptUseItem(edict_t *unit, edict_t *item);
 uint32_t G_ItemTypeFromClass(cstring_t cls);
 
 // g_stock.c / neutral shops

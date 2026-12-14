@@ -37,6 +37,13 @@ static bool G_ItemUseFits(ability_t const *ability, uint32_t code, spellTargetTy
     return type == aim || (type == SPELL_TARGET_UNIT_OR_POINT && aim != SPELL_TARGET_NONE);
 }
 
+/* Does `unit` carry `item` in one of its slots? */
+static bool G_ItemCarriedBy(edict_t *unit, edict_t *item) {
+    item_t const *rec = G_ItemState(item);
+    return rec && rec->carrier == unit && !rec->in_world && rec->inventory_slot >= 0 &&
+           G_InventoryItem(unit, rec->inventory_slot) == item;
+}
+
 /* Runs the click and answers its prompt with `aim` while `unit` is the client's only selected unit. A prompt-less
  * use was taken when it spent the item, a charge, or started the item's cooldown group. */
 static bool G_UseItemSelected(edict_t *clent, edict_t *unit, edict_t *item, spellTarget_t const *aim, uint32_t code) {
@@ -60,7 +67,6 @@ static bool G_UseItemSelected(edict_t *clent, edict_t *unit, edict_t *item, spel
  * unit (entity) or a point. False for an item it does not carry, an item with nothing to use, an aim the item's
  * ability does not take, or a use the ability refuses (cooldown, an illegal target, the unit cannot act). */
 bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim) {
-    item_t const *rec = G_ItemState(item);
     edict_t *clent = unit && unit->s.player < MAX_PLAYERS ? G_GetPlayerEntityByNumber(unit->s.player) : NULL;
     gameClient_t *client = clent ? clent->client : NULL;
     edict_t *old[WC3_SELECTION_MAX], *main;
@@ -68,8 +74,7 @@ bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim) {
     uint32_t code = 0, count;
     menu_t menu;
     bool taken = false;
-    if (!client || !rec || !aim || rec->carrier != unit || rec->in_world || rec->inventory_slot < 0 ||
-        G_InventoryItem(unit, rec->inventory_slot) != item || (aim->type == SPELL_TARGET_UNIT && !aim->entity) ||
+    if (!client || !aim || !G_ItemCarriedBy(unit, item) || (aim->type == SPELL_TARGET_UNIT && !aim->entity) ||
         !(ability = G_ItemUseAbility(item, &code)) || !G_ItemUseFits(ability, code, aim->type)) return false;
     /* An item spell 1.29.2 lets no script order (AB_NO_SCRIPT_ORDER): UnitUseItem of a Rod of Necromancy returned
      * false beside a corpse, where the click raises (#710); this path used it as the click does. */
@@ -88,4 +93,17 @@ bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim) {
     client->menu = menu;
     G_InvalidateCommands(client);
     return taken;
+}
+
+/* What common.j's UnitUseItem answers (#1525, tools/parity/probes/unit-use-item-salve.j): whether the use was taken for
+ * an item whose ability takes nothing, and true without using it for one that takes a unit or a point (a Healing
+ * Salve, a Wand of Lightning Shield, a Flare Gun), as 1.29.2 does. It answered false for those. An item the unit does
+ * not carry, one with nothing to use and one no script may order (AB_NO_SCRIPT_ORDER, #710) stay false. */
+bool G_ScriptUseItem(edict_t *unit, edict_t *item) {
+    ability_t const *ability;
+    uint32_t code = 0;
+    if (G_ItemCarriedBy(unit, item) && (ability = G_ItemUseAbility(item, &code)) &&
+        !(ability->flags & AB_NO_SCRIPT_ORDER) && !G_ItemUseFits(ability, code, SPELL_TARGET_NONE))
+        return true;
+    return G_OrderUseItem(unit, item, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
 }
