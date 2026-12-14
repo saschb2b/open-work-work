@@ -187,26 +187,37 @@ measured: a patrol at an enemy or at a structure, and what a player's patrol cli
 
 ### Where a follow stops
 
-`tools/parity/probes/follow-stop.j` and `follow-stop-2.j` (#1571) gave a unit `IssueTargetOrder(u, "move", mate)`
-at a paused own mate due south, with MiscData `FollowRange` 300 (both MPQs' `Units\MiscData.txt`). Distances are
-centre to centre:
+`tools/parity/probes/follow-stop.j`, `follow-stop-2.j` (#1571) and `follow-near.j` (#1595) gave a unit
+`IssueTargetOrder(u, "move", mate)` at a paused own mate due south. `follow-near.j` ran three times, with MiscData
+`FollowRange` 300 (both MPQs' `Units\MiscData.txt`) and with 200 and 450 imported as `war3mapMisc.txt`
+(`tools/oww.py parity --import`). Distances are centre to centre, where 1.29.2 stood:
 
-| Start | 1.29.2 stops at | Engine |
+| Follower at a Footman, start | FollowRange 300 | 200 | 450 |
+|---|---|---|---|
+| Footman, 700 | 360 | 255 | 506 |
+| Footman, 320 | 190 | 255 | 190 |
+| Footman, 200 | 128 | 128 | 128 |
+| Peasant, 320 / 200 | 183 / 121 | 246 / 121 | 183 / 121 |
+| Knight, 320 / 200 | 184 / 127 | 257 / 127 | 184 / 127 |
+
+A follow stops by the gap between the two collision edges, centre distance less both units' UnitBalance collision
+(a Footman 31, a Knight 32, a Peasant 16). Begun with a gap wider than FollowRange, it stops once the gap is
+FollowRange: 300 + 62 = 362 for two Footmen, 200 + 62 = 262, 450 + 62 = 512, a Peasant 347 (1.29.2 356 to 362, 255,
+506, 343). Begun with a gap within FollowRange, it walks in to half that gap, whatever FollowRange, speed, `smart`
+or a mate that is not paused: from 320 a Footman's gap is 258 and it stops at 129 + 62 = 191 (1.29.2 190); under
+FollowRange 200 the gap 258 is wider and the far rule stops it at 262. `order_follow_resume` keeps the stop gap in
+`unitOrders_t.follow_gap` (saved, version 241) from the gap as the follow begins or resumes after a fight, and
+`G_FollowStopRange` (`skills/s_move.c`) adds both collisions to it. `ai_follow_walk` lands the step that would cross
+the line on it, as 1.29.2's 0.03 s updates stop within one update. Before, a follow begun beyond FollowRange + 64
+stopped at 364 (`FOLLOW_STOP_SLACK`) and one begun closer at FollowRange: 293 from 320, standing from 200.
+
+| | 1.29.2 | Engine |
 |---|---|---|
-| 366 to 1000 (Footman, Knight follower, Knight mate) | 356 to 362 (a Peasant 343) | 364 |
-| 150 to 362 | about start / 2 + 28: 102 from 150, 190 from 320, 208 from 362 | FollowRange, as before: 279 to 293 from 320 to 362, stands from 250 and 150 ([#1595](https://github.com/saschb2b/open-work-work/issues/1595)) |
-| a mate walking 1200 east, then stopping (`patrol-unit-walk.j`) | trails at 360 to 490, stands 385 to 408 | trails closer, stands 363 to 364 |
+| a mate walking 1200 east, then stopping (`patrol-unit-walk.j`) | trails at 360 to 490, stands 385 to 408 | trails closer, stands at the line (363 to 364 with the old 364 line) |
+| `follow-stop.j` f450, an obstacle between | walks round, stands 358 | stands at 481 (pathing, not the stop rule) |
 
-The line is 364, FollowRange + 64 (`FOLLOW_STOP_SLACK`, `G_FollowStopRange` in `skills/s_move.c`): 1.29.2 walked in
-from 362 and stopped from 366. Whether it is + 64 or × 1.21 cannot be told apart without a map that changes
-FollowRange. A follow takes the line only when it begins beyond it: `order_follow_resume` sets
-`unitOrders_t.follow_far` (saved, version 238) from the distance as the follow begins or resumes after a fight. A
-follow begun closer keeps FollowRange, an interim stop until #1595 explains 1.29.2's walk-in; standing at the start
-would leave it further off. `ai_follow_walk` lands the far follow's step that would cross the line on it, as
-1.29.2's 0.03 s updates stop within one update; a whole 100 ms step stood 346. Before, every follower stopped at
-FollowRange itself, 276 to 299. What makes
-1.29.2 walk in from close and stand off a walking mate is not known. Not measured: `StructureFollowRange` (100, a
-structure's footprint distance, unchanged). Test: `wc3_follow_stop.*`.
+What makes 1.29.2 stand off a walking mate is not known. Not measured: `StructureFollowRange` (100, a structure's
+footprint distance, unchanged). Test: `wc3_follow_stop.*`.
 
 ## Replacement, Stop, Hold, and death
 
