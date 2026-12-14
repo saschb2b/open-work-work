@@ -250,7 +250,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 119: unitOrder_t.order holds 24 bytes (native 259). */
 /* Browser version 120: inventory_t holds MAX_INVENTORY 12 slots and a script's size (native 260). */
 /* Browser version 121: impaleLift_t.source, source_spawn_time and damage, Impale's damage on landing (native 261). */
-static uint32_t const save_version = 121;
+/* Browser version 122: a game cache's stored unit holds every inventory slot and the size (native 262). */
+static uint32_t const save_version = 122;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -446,7 +447,9 @@ static uint32_t const save_version = 121;
  * custom map (#2141). The slots keep their edict fixups; size rides in the raw pool record. */
 /* Version 261 adds impaleLift_t.source, source_spawn_time and damage: Impale's damage waits in the victim's lift and
  * lands with it, as in 1.29.2 (#1811). */
-static uint32_t const save_version = 261;
+/* Version 262 grows gameCacheUnit_t to MAX_INVENTORY slots and adds inv_size (#2214): a gamecache handle's bytes ride
+ * in the JASS snapshot as a VM-owned payload. */
+static uint32_t const save_version = 262;
 
 #endif
 

@@ -186,27 +186,6 @@ TEST(wc3_inventory_size, size_and_slot_eight_round_trip) {
     remove(filename);
 }
 
-/* A game cache keeps retail's six slots: RestoreUnit gives back slot 1's item and a six-slot Hero, and slot 8's item
- * stays behind (logged). */
-TEST(wc3_inventory_size, game_cache_keeps_the_first_six_slots) {
-    invsz_world(false);
-    T_ASSERT(run_test_jass_reforged(
-        "function main takes nothing returns nothing\n"
-        "  local gamecache c = InitGameCache(\"oww-test-inventory-size-memory-only.w3v\")\n"
-        "  local unit u = CreateUnit(Player(0), 'Hpal', 0, 0, 0)\n"
-        "  call OwwSetUnitInventorySize(u, 8)\n"
-        "  call UnitAddItemToSlotById(u, 'ratf', 0)\n"
-        "  call UnitAddItemToSlotById(u, 'rde2', 7)\n"
-        "  call FlushGameCache(c)\n"
-        "  call BJassAssert(StoreUnit(c, \"m\", \"k\", u), \"StoreUnit\")\n"
-        "  call RemoveUnit(u)\n"
-        "  set u = RestoreUnit(c, \"m\", \"k\", Player(0), 0, 0, 0)\n"
-        "  call BJassAssert(UnitInventorySize(u) == 6, \"restored with six\")\n"
-        "  call BJassAssert(GetItemTypeId(UnitItemInSlot(u, 0)) == 'ratf', \"slot 1 restored\")\n"
-        "  call BJassAssert(UnitItemInSlot(u, 7) == null, \"slot 8 not stored\")\n"
-        "endfunction\n"));
-}
-
 /* The HUD writes a button for slots 7 and 8 of an eight-slot Hero, and none past six otherwise. */
 TEST(wc3_inventory_size, panel_writes_buttons_for_every_slot) {
     edict_t *hero;

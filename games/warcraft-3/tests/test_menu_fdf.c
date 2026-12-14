@@ -4945,7 +4945,9 @@ static void test_lan_refresh(void) { menu_test_refreshes++; }
 static uint32_t test_lan_count(void) { return 1; }
 static void test_lan_connect(uint32_t index) { menu_test_connected = index; }
 static bool test_lan_server(uint32_t index, menuLanGame_t *out) {
-    *out = (menuLanGame_t){ .hostname = "Fixture game", .mapname = "Maps\\Melee\\TwinRivers.w3m", .maxPlayers = 2 };
+    /* an address, as every row the client lists has: the list keeps a selection by its host's address */
+    *out = (menuLanGame_t){ .address = "192.0.2.1:27910", .hostname = "Fixture game",
+                            .mapname = "Maps\\Melee\\TwinRivers.w3m", .maxPlayers = 2 };
     return index == 0;
 }
 static int test_menu_map_list(cstring_t path, cstring_t ext, string_t out, int size) {

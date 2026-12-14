@@ -35,15 +35,20 @@ transport's current order then reads none. `CAbilityCargoDrop` answers it (`drop
 
 - answers true on a transport carrying units, at its own point and 400 or 1500 away, and fires the transport's
   point-order event; an empty transport answers false with no event;
-- within Drop's (`Adro`) range of the point, 80, the units come out where the transport is: the first a step after
-  the event (0.01 s), each next one Cargo Hold's `Dur` (0.5 s) later, each with a `stop` event; farther, the
-  transport flies to the point first;
+- within Drop's (`Adro`) range of the point, 80, the units come out at once: the first a step after the event
+  (0.01 s), each next one Cargo Hold's `Dur` (0.5 s) later, each with a `stop` event; farther, the transport flies
+  only until the point is within that range (it stopped 77 short of a point 400 east, and of one 300 east and 300
+  north, `tools/parity/probes/unload-spot.j`);
+- the units come out on the order's point, not under the transport: 50 west of a Zeppelin for a point there, 77 ahead
+  of it after the flight. A single unit's `unload` puts it on the transport's own spot, whatever the facing;
 - the transport's current order reads `unloadall` until `Dur` after the last unit, then none.
 
 The Adro and Sdro registry rows name `unloadall`, so `unit_issue_point_order` (`units/m_unit.c`) sends it to
 `CAbilityCargoDrop` as `A_POINT_ORDER`, which calls `S_CargoOrderUnloadAll`. That starts the hold's timed
-unload (`cargo_begin_unload_all`, its first unit on the next think) or the move to the point
-(`cargo_begin_unload_at`, the same as the Drop button's). On arrival `cargo_unload_move_arrive` starts the unload
+unload (`cargo_begin_unload_all`, its first unit on the next think) or the move to the point pulled back by Drop's
+range (`cargo_begin_unload_at`, the same as the Drop button's). `cargo_place_unloaded_unit` puts each unit at the
+issued order's point while the transport's current order is `unloadall` (`G_GetIssuedOrderPoint`), else on the
+transport's spot. The Drop button's own placement and flight are not measured; it still flies onto the point. On arrival `cargo_unload_move_arrive` starts the unload
 without a Stop, whose stand would end the order. `cargo_unload_all` fires each unit's `stop` and stands the
 transport only `Dur` after the last unit.
 

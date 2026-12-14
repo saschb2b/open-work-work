@@ -524,7 +524,8 @@ static void CL_LANConnectServer(uint32_t index) {
     clRejoin_t rejoin;
     unsigned short port = (unsigned short)Cvar_Integer("game_port", PORT_SERVER);
 
-    if (index >= cl_num_lan_servers) {
+    if (index >= cl_num_lan_servers) { /* it used to return without a word, and a Join did nothing (issue #2238) */
+        fprintf(stderr, "CL_LANConnectServer: no LAN game %u, %u listed\n", (unsigned)index, (unsigned)cl_num_lan_servers);
         return;
     }
     game = &cl_lan_servers[index];

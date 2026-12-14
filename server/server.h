@@ -304,6 +304,7 @@ void SV_DelayBegin(client_t *cl);
 void SV_DelayStop(client_t const *cl);
 bool SV_Delayed(client_t const *cl);
 sizeBuf_t *SV_ClientMessage(client_t *cl);
+sizeBuf_t *SV_DelayConfigStrings(client_t *cl);
 uint32_t SV_DelaySend(client_t *cl);
 bool SV_ClientLinkBusy(client_t const *client);
 void SV_AcknowledgeFrames(client_t *client);

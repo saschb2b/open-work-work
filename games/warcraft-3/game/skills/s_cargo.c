@@ -191,12 +191,17 @@ static void cargo_add_unit(edict_t *transport, edict_t *unit) {
     G_InvalidateCommands(G_GetPlayerClientByNumber(transport->s.player));
 }
 
+/* Fix (#2179): an unloadall's units come out on its point, a single unit's unload on the transport's spot. 1.29.2 put a
+ * Zeppelin's Footman 50 west of it for a point there, within Drop's range, and on a point it had flown to within that
+ * range of (unload-spot.j). They all came out on the transport's spot. */
 static void cargo_place_unloaded_unit(edict_t *transport, edict_t *unit) {
-    vec2_t position;
+    vec2_t at, position;
 
     if (!transport || !unit) return;
-    if (!G_FindUnitUnstuckPosition(unit, &transport->s.origin2, &position))
-        position = transport->s.origin2;
+    if (G_GetCurrentOrderId(transport) != G_OrderId("unloadall") || !G_GetIssuedOrderPoint(transport, &at))
+        at = transport->s.origin2;
+    if (!G_FindUnitUnstuckPosition(unit, &at, &position))
+        position = at;
     unit->s.origin.x = position.x;
     unit->s.origin.y = position.y;
     gi.LinkEntity(unit);
@@ -336,15 +341,18 @@ static bool cargo_begin_unload_at(edict_t *transport, vec2_t const *point, uint3
 }
 
 /* A script's unloadall at a point (#2178): the transport's Drop lets everyone out there. 1.29.2 (unloadall-point.j)
- * refused it on an empty transport; within Drop's range of the point (a Zeppelin's Adro 80: it stopped 77 short of
- * a point 400 away) the units come out where it is, farther it flies there first (TODO: ours flies onto the point,
- * 1.29.2's stopped at the range and put the unit on the point, #2179). */
+ * refused it on an empty transport; within Drop's range of the point (a Zeppelin's Adro 80) the units come out at
+ * once, farther it flies until the point is within that range, as a Zeppelin stopped 77 short of a point 400 away
+ * (#2179: it flew onto the point). The units come out on the point (cargo_place_unloaded_unit). */
 bool S_CargoOrderUnloadAll(edict_t *transport, vec2_t const *point) {
     uint32_t const drop = cargo_actor_ability_alias(transport, MAKEFOURCC('A','d','r','o'));
     float const range = drop ? MAX(0.0f, G_AbilityLevel(drop, 1)->range) : 0.0f;
+    float const gap = point ? Vector2_distance(&transport->s.origin2, point) : 0.0f;
+    vec2_t near;
     if (!drop || !point) return false;
-    if (Vector2_distance(&transport->s.origin2, point) <= range) return cargo_begin_unload_all(transport, false);
-    return cargo_begin_unload_at(transport, point, drop);
+    if (gap <= range) return cargo_begin_unload_all(transport, false);
+    near = Vector2_lerp(point, &transport->s.origin2, range / gap);
+    return cargo_begin_unload_at(transport, &near, drop);
 }
 
 static bool cargo_unload_move_arrive(edict_t *transport, abilityCall_t const *call) {

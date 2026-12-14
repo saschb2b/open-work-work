@@ -577,8 +577,13 @@ The Internet room (`online_mode` 1) keeps its own leave path (`CL_OnlineLeave`),
 An open LAN game list (`LANJoin_Refresh`, `games/warcraft-3/menu/screens/lan_join.c`) re-queries every
 `LAN_REFRESH_MSEC` (2 s). `CL_LANRefreshServers` (`client/cl_main.c`) ages listed hosts instead of wiping the list on
 each probe and drops any host that misses `CL_LAN_MAX_MISSED` (3) consecutive replies, so answering games do not
-flicker and cancelled games leave an open list without reopening it. `LAN_LoadGames` keeps the player's selection by
-host address across refreshes while that host remains listed. Discovery leaves the selection empty. In 1.29.2
+flicker and cancelled games leave an open list without reopening it. The interval counts the frame's milliseconds,
+which `M_Refresh` (`games/warcraft-3/menu/menu_main.c`) hands each screen's `refresh`; it used to hand them the clock,
+so past 2 s the list probed on every frame, a host answering four frames late (a loaded machine) was dropped and
+listed again on every probe, and Join met an empty row (issue #2238, `test_menu_lan_refresh_clock.c`). `LAN_LoadGames`
+keeps the player's selection by host address across refreshes while that host remains listed, and Join reads the
+client's list again before it connects, so a row that left since the last frame is refused, never joined by its old
+index. Discovery leaves the selection empty. In 1.29.2
 Join Game stays enabled even on an empty list and shows NetworkStrings' `NETERROR_NOGAMESPECIFIED` until a row
 is chosen. Up and Down leave the initial name edit alone. After a click the arrows, Home and End move the
 highlight and Return joins that game. The LAN pair driver explicitly selects a row before pressing Join.
