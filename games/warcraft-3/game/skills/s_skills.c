@@ -1136,14 +1136,17 @@ static uint32_t ability_class_orders(uint32_t code, cstring_t rows[3]) {
 }
 
 /* A profile field of the ability's own id, else of its AbilityData code. NULL when the order table binds the class
- * to orders of its own and the profile's is none of them: those rows are retail's orders. Fix (#873): the creeps'
- * Heal took its profile's "heal", "healon" and "healoff", the Priest's, so Lost Temple's IssueImmediateOrder(u,
- * "healoff") switched its Shadow Priests' Heal off; 1.29.2 refused it and orders "creepheal" for that Heal. */
+ * to orders of its own for that field and the profile's is none of them: those rows are retail's orders. Fix (#873):
+ * the creeps' Heal took its profile's "heal", "healon" and "healoff", the Priest's, so Lost Temple's
+ * IssueImmediateOrder(u, "healoff") switched its Shadow Priests' Heal off; 1.29.2 refused it and orders "creepheal"
+ * for that Heal. Fix (#1631): a class the table binds to one order has no on and off rows of its own (S_ToggleOrder
+ * reads them from two rows on), so its profile's Orderon and Orderoff stand. AUfu's one row is "frostarmor"; the
+ * Lich's "frostarmoron" was refused, and 1.29.2 took it from a script and turned the autocast on. */
 static cstring_t ability_profile_order(uint32_t code, cstring_t field) {
     cstring_t order = G_AbilityProfileText(code, field), rows[3];
     uint32_t n;
     if (!order) order = G_AbilityProfileText(G_AbilityCode(code), field);
-    if (!order || !(n = ability_class_orders(code, rows))) return order;
+    if (!order || !(n = ability_class_orders(code, rows)) || (n < 2 && strcmp(field, "Order"))) return order;
     FOR_LOOP(i, n) if (G_OrderId(rows[i]) == G_OrderId(order)) return order;
     return NULL;
 }
