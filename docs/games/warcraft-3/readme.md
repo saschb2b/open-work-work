@@ -126,6 +126,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Click And Box Selection Rules](selection-rules.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
+- [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
 - [Attack reaction delay](attack-reaction-delay.md): the random `ReactionDelay` wait before an Attack order walks,
   turns or swings, which orders take it, and the retail probes.
 - [Fleeing a hit](flee-when-hit.md): a unit that cannot answer a hit runs 300 from the hitter under an Attack order.

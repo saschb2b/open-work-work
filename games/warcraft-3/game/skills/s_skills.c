@@ -14,16 +14,17 @@ cstring_t const ancient_root_orders[] = { "root", "unroot", NULL };
 /* Bear Form's way back has an order of its own: 1.29.2 took "unbearform" from a bear (#1671), which the row named
  * none of, so a script's order back was refused. */
 static cstring_t const bear_form_orders[] = { "bearform", "unbearform", NULL };
+/* Robo-Goblin's way back too: 1.29.2 cast "unrobogoblin" like the way out (#2023, hero-morphs.j). */
+static cstring_t const robo_goblin_orders[] = { "robogoblin", "unrobogoblin", NULL };
 static cstring_t const mana_shield_orders[] = { "manashieldon", "manashieldoff", NULL };
 static cstring_t const mana_flare_orders[] = { "manaflareon", "manaflareoff", NULL };
 static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenishlifeoff", NULL };
 static cstring_t const replenish_mana_orders[] = { "replenishmanaon", "replenishmanaoff", NULL };
-/* Abilities that start with autocast on for a unit whose UnitAbilities.slk `auto` cell is blank, by AbilityData
- * `code`, so the creep alias ACrd and a map's own aliases are covered. Warcraft III 1.29.2 does this in its ability
- * classes: `auto=_` for the Necromancer (unec, uktn) and the Moon Well (emow, ncmw), and neither AbilityData.slk,
- * AbilityMetaData.slk nor the abilities' Func profiles have a field for it, yet both cast from the start. Read by
- * G_ApplyDefaultAutocast. Carrion Beetles, Essence of Blight and Spirit Touch are deliberately not here.
- * Raise Dead is last: a user's unit stops before it (#1696, see G_ApplyDefaultAutocast). */
+/* Abilities that start with autocast on for a computer player's unit whose UnitAbilities.slk `auto` cell is blank,
+ * by AbilityData `code`, so the creep alias ACrd and a map's own aliases are covered (`auto=_` for the Necromancer
+ * unec, uktn and the Moon Well emow, ncmw). A user's units start with both off, as 1.29.2's did (#1696, #1793); the
+ * computer's are unmeasured (#1841). Read by G_ApplyDefaultAutocast. Carrion Beetles, Essence of Blight and Spirit
+ * Touch are deliberately not here. */
 static uint32_t const autocast_on_codes[] = {
     MAKEFOURCC('A', 'm', 'b', 't'), /* Replenish Mana and Life */
     MAKEFOURCC('A', 'r', 'a', 'i'), /* Raise Dead */
@@ -31,6 +32,8 @@ static uint32_t const autocast_on_codes[] = {
 static cstring_t const build_orders[] = { "build", NULL };
 static cstring_t const hide_orders[] = { "ambush", NULL };
 static cstring_t const grabtree_orders[] = { "grabtree", NULL };
+static cstring_t const battlestations_orders[] = { "battlestations", NULL }; /* a script's order too (#1764) */
+static cstring_t const standdown_orders[] = { "standdown", NULL };
 static cstring_t const entangle_orders[] = {
     "entangle", "entangleinstant", "autoentangle", "autoentangleinstant", NULL
 };
@@ -292,8 +295,8 @@ static ability_t abilitylist[] = {
     { "AOhw", CAbilityHealingWave, AB_SPELL, SPELL_TARGET_UNIT },  /* Healing Wave */
     { "AOhx", CAbilityHex, AB_SPELL, SPELL_TARGET_UNIT },  /* Hex */
     { "AOvd", CAbilityVoodoo, AB_SPELL | AB_CHANNEL },  /* Big Bad Voodoo */
-    { "Astd", CAbilityStandDown, AB_COMMAND },  /* Stand Down */
-    { "Abtl", CAbilityBattlestations, AB_COMMAND },  /* Battle Stations */
+    { "Astd", CAbilityStandDown, AB_COMMAND, SPELL_TARGET_NONE, standdown_orders },  /* Stand Down */
+    { "Abtl", CAbilityBattlestations, AB_COMMAND, SPELL_TARGET_NONE, battlestations_orders },  /* Battle Stations */
     { "AOwk", CAbilityWindWalk, AB_SPELL | AB_INSTANT | AB_STATUS_EVENTS },  /* Wind Walk */
     { "AOmi", CAbilityMirrorImage, AB_SPELL },  /* Mirror Image */
     { "AOcr", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike */
@@ -442,10 +445,10 @@ static ability_t abilitylist[] = {
     { "ANc2", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
     { "ANc3", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
     { "ANeg", CAbilityEngineeringUpgrade, AB_PASSIVE },  /* Engineering Upgrade */
-    { "ANrg", CAbilityRoboGoblin, AB_SPELL },  /* Robo-Goblin */
-    { "ANg1", CAbilityRoboGoblin, AB_SPELL },
-    { "ANg2", CAbilityRoboGoblin, AB_SPELL },
-    { "ANg3", CAbilityRoboGoblin, AB_SPELL },
+    { "ANrg", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },  /* Robo-Goblin */
+    { "ANg1", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },
+    { "ANg2", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },
+    { "ANg3", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },
     { "ANde", CAbilityDemolish, AB_PASSIVE },  /* Demolish */
     { "ANd1", CAbilityDemolish, AB_PASSIVE },
     { "ANd2", CAbilityDemolish, AB_PASSIVE },
@@ -759,7 +762,7 @@ static ability_t abilitylist[] = {
     { "Stpm", CAbilityCargoLoad, AB_COMMAND },  /* Pilot Tank (Mortar Team) */
     { "Stpr", CAbilityCargoLoad, AB_COMMAND },  /* Pilot Tank (Rifleman) */
     { "Suhf", CAbilityUnholyFrenzy, AB_SPELL, SPELL_TARGET_UNIT },  /* Unholy Frenzy (Warlock) */
-    { "Sbtl", CAbilityBattlestations, AB_COMMAND },  /* Battlestations (Chaos) */
+    { "Sbtl", CAbilityBattlestations, AB_COMMAND, SPELL_TARGET_NONE, battlestations_orders },  /* Battlestations (Chaos) */
     { "Sbsk", CAbilityPassive, AB_PASSIVE },  /* Berserker Upgrade */
     { "AIcy", CAbilityCyclone, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Item Cyclone */
     { "AIsw", CAbilityEvilEye, AB_SPELL, SPELL_TARGET_POINT },  /* Sentry Ward (item; code=Aeye) */
@@ -1181,14 +1184,16 @@ cstring_t S_AbilityOrder(edict_t *ent, uint32_t code) {
  * Order and Unorder (Defend's "defend" and "undefend", Searing Arrows' "flamingarrows" and "unflamingarrows"); NULL
  * when neither the profile nor the class names one. Black Arrow's Order ("blackarrow") is its one-shot cast, its
  * Orderon the autocast's. Where the profile names none, the class's last two orders in the order table are on and
- * off, as retail numbers them: Cold Arrows' "coldarrows" and "uncoldarrows", refused before (issue #510). */
+ * off, as retail numbers them: Cold Arrows' "coldarrows" and "uncoldarrows", refused before (issue #510). Those
+ * rows come before the plain Order and Unorder: Replenish's profile names only Order=recharge, its cast, and its on
+ * order is "rechargeon" (#1793; "recharge" was taken for it and a script's "rechargeon" refused). */
 cstring_t S_ToggleOrder(uint32_t code, bool on) {
     static cstring_t const keys[2][2] = { { "Orderoff", "Unorder" }, { "Orderon", "Order" } };
     static bool warned;
-    cstring_t order = NULL, other, rows[3];
+    cstring_t order = ability_profile_order(code, keys[on][0]), other, rows[3];
     uint32_t n;
-    FOR_LOOP(i, 2) if ((order = ability_profile_order(code, keys[on][i]))) break;
     if (!order && (n = ability_class_orders(code, rows)) >= 2) return rows[n - 1 - on];
+    if (!order) order = ability_profile_order(code, keys[on][1]);
     if (on || !order || !(other = S_ToggleOrder(code, true)) || G_OrderId(other) != G_OrderId(order)) return order;
     /* HACK: 1.29.2's Incinerate Arrow (ANia) gives "incineratearrowon" as its Orderoff too. Retail numbers every
      * on/off pair's off order one after its on (852177 immolation, 852178 unimmolation), so the off order is that
@@ -1514,12 +1519,13 @@ void G_ApplyDefaultAutocast(edict_t *ent) {
     uint32_t code = G_UnitAutoAbility(ent);
     /* Raise Dead and Replenish used to start off, as only `auto` was read. A unit has one autocast slot, so an
      * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
-    /* Fix (#1696): a user's Necromancer starts with Raise Dead off. 1.29.2's raised nothing until the script's
-     * `raisedeadon` at 1 s (true), first at 4.5 s; the engine raised at 0.6 s and refused the order.
-     * TODO: a computer player's keeps it on, unmeasured (#1841): S_TryUnitAICast casts no autocast spell. */
+    /* Fix (#1696, #1793): a user's Necromancer and Moon Well start with Raise Dead and Replenish off. 1.29.2's raised
+     * nothing until the script's `raisedeadon` (true), and its wells kept their 100 mana beside a wounded Footman
+     * until `rechargeon` (true); the engine cast at once and refused both orders.
+     * TODO: a computer player's keep them on, unmeasured (#1841): S_TryUnitAICast casts no autocast spell. */
     bool const user = level.mapinfo && ent->s.player < MAX_PLAYERS &&
                       level.mapinfo->players[ent->s.player].playerType == kPlayerTypeHuman;
-    FOR_LOOP(i, code ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes) - user)
+    FOR_LOOP(i, code || user ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes))
         if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
     if (!code || !G_SetUnitAutocast(ent, code, true)) return;
     /* Fix (#938): the unit is made issuing its autocast's on order, which it does not carry out. 1.29.2's Shadow

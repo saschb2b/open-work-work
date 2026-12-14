@@ -384,10 +384,12 @@ test-oww-media:
 test-oww-clean:
 	python3 tests/test_oww_clean.py
 
-# The server tick benchmark's parsing, percentiles and budget (tools/oww_tick.py), on made-up engine lines.
+# The server tick benchmark's parsing, percentiles and budget (tools/oww_tick.py), on made-up engine lines, and its
+# --profile's samples and report (tools/oww_tickprof.py), with one real run of tools/tickprof/tickprof.c on Linux.
 .PHONY: test-oww-tick
 test-oww-tick:
 	python3 tests/test_oww_tick.py
+	python3 tests/test_oww_tickprof.py
 
 # tools/oww.py test SUITE PATTERN builds what make test-<suite> builds first (tools/oww.py make_prerequisites).
 .PHONY: test-oww-test
@@ -579,6 +581,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_fonts.c \
 	$(WC3_TEST_DIR)/test_menu_hotkeys.c \
 	$(WC3_TEST_DIR)/test_menu_hotkeys_plate.c \
+	$(WC3_TEST_DIR)/test_menu_hotkeys_quick_cast.c \
 	$(WC3_TEST_DIR)/test_menu_join_in_progress.c \
 	$(WC3_TEST_DIR)/test_menu_kern_pairs.c \
 	$(WC3_TEST_DIR)/test_menu_observer_delay.c \

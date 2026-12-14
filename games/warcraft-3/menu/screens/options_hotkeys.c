@@ -4,9 +4,11 @@
  * Layout picks the data's keys (Classic: Custom Keyboard Shortcuts off), the Grid (QWER, ASDF, ZXCV on the card's
  * rows) or the player's own CustomKeys.txt (Custom). Race, Units, Unit and Card choose one of a unit's cards, shown
  * below as the 4 by 3 card with each button's icon and key; a click on a button and a key press rebinds it, and a key
- * another button of that card has is named as a conflict. Every change is written to <home>/CustomKeyBindings/
- * CustomKeys.txt at once, the file the game reads at each map (docs/games/warcraft-3/custom-keys.md); a player's own
- * file is kept as CustomKeys.bak.txt before the page first replaces it.
+ * another button of that card has is named as a conflict. The clicked button stays chosen: an ability's gets a Quick
+ * Cast row of its own (Default, On, Off; Space cycles it), kept in the file as QuickCast=1 or 0. Every change is
+ * written to <home>/CustomKeyBindings/CustomKeys.txt at once, the file the game reads at each map
+ * (docs/games/warcraft-3/custom-keys.md); a player's own file is kept as CustomKeys.bak.txt before the page first
+ * replaces it.
  *
  * OptionsMenu.fdf has no such page, so, as the Graphics page, it is a copy of VideoPanel with its popup rows moved up
  * (options_graphics.c), opened by a button beside the Gameplay page's Custom Keyboard Shortcuts. The card is native command buttons, which no glue
@@ -17,9 +19,11 @@
 #include "common/hotkeys.h"
 
 #define HK_PREFIX "Hotkeys" // frame-name prefix; the page's copies of retail frames are Hotkeys<name>
-#define HK_ROWS 5 // popup rows: Layout, Race, Units, Unit, Card
+#define HK_ROWS 6 // popup rows: Layout, Race, Units, Unit, Card, and the chosen ability's Quick Cast
+#define HK_ROW_QUICK (HK_ROWS - 1) // popup row; the chosen ability's Quick Cast, hidden without one
 #define HK_MAX_UNITS 32 // units; one popup's items (UI_MAX_MENU_ITEMS), and a race has fewer of each kind
 #define HK_KEY_ESCAPE 27 // SDL keycode of Esc: stops waiting for a key
+#define HK_KEY_SPACE 32 // SDL keycode of Space: cycles the chosen ability's Quick Cast; no button's key is a space
 
 /* The Units popup's kinds, and how a unit of a race's file is told apart: a hero's rawcode starts with a capital,
  * a building is marked in UnitBalance.slk (TFT) or UnitUI.slk (RoC). */
@@ -29,6 +33,14 @@ typedef enum {
     HK_BUILDINGS,
     HK_KINDS,
 } hkKind_t;
+
+/* The Quick Cast row's items in order, its command's values: the Interface option's, the button's own on and off. */
+typedef enum {
+    HK_QC_DEFAULT,
+    HK_QC_ON,
+    HK_QC_OFF,
+    HK_QC_CHOICES,
+} hkQuickCast_t;
 
 /* A unit's row of UnitAbilities.slk. */
 typedef struct {
@@ -56,11 +68,12 @@ static struct {
     uint32_t nunits;
     hotkeysButton_t buttons[HOTKEYS_MAX_BUTTONS];
     uint32_t nbuttons;
-    int32_t chosen; /* the button waiting for its key, -1 for none */
+    int32_t chosen;   /* the button waiting for its key, -1 for none */
+    int32_t selected; /* the button last clicked, whose Quick Cast the row shows; -1 for none */
     frameDef_t *rows[HK_ROWS][2], *cells[COMMAND_CARD_CELLS], *keys[COMMAND_CARD_CELLS], *status;
     frameDef_t *plates[COMMAND_CARD_CELLS]; /* the dark square under each key letter */
-    char note[sizeof(PATHSTR) + 64]; /* what the last change did, shown below the card until the next; holds a path */
-} hk = { .chosen = -1 };
+    char note[sizeof(PATHSTR) + 64]; /* what the last change did, shown beside the card until the next; holds a path */
+} hk = { .chosen = -1, .selected = -1 };
 
 static slkField_t const hk_abil_schema[] = {
     { "", offsetof(hkAbilities_t, id), STB_SLK_FOURCC },
@@ -76,7 +89,8 @@ static slkField_t const hk_bldg_schema[] = {
 };
 
 static cstring_t const hk_kind_names[HK_KINDS] = { "SCORESCREEN_TAB2", "SCORESCREEN_TAB1", "Buildings" };
-static cstring_t const hk_labels[HK_ROWS] = { "Layout:", "COLON_RACE", "Units:", "Unit:", "Card:" };
+static cstring_t const hk_labels[HK_ROWS] = { "Layout:", "COLON_RACE", "Units:", "Unit:", "Card:", "Quick Cast:" };
+static cstring_t const hk_qc_values[HK_QC_CHOICES] = { NULL, "1", "0" }; /* QuickCast= of each choice; Default: none */
 
 /* A file of the data, NUL-terminated, or of the player's folder by its full path; NULL when there is none. */
 static char *HK_Read(cstring_t name) {
@@ -206,6 +220,34 @@ static void HK_SetRow(uint32_t row, optionsMenuItem_t const *items, uint32_t cou
     UI_SetOnClick(menu, "menu_hotkeys %s %%u", what);
 }
 
+/* The chosen button's Quick Cast choice in the file; Default without one, and for every button under Classic. */
+static hkQuickCast_t HK_QuickCastOf(hotkeysUnit_t const *unit, hotkeysButton_t const *b) {
+    cstring_t const v = Hotkeys_Value(unit->data, unit->custom, b->section, HOTKEYS_QUICK_CAST);
+    return !v ? HK_QC_DEFAULT : !strcmp(v, "1") ? HK_QC_ON : !strcmp(v, "0") ? HK_QC_OFF : HK_QC_DEFAULT;
+}
+
+/* The chosen ability, NULL when the chosen button has no Quick Cast of its own (a command, a train button). */
+static hotkeysButton_t const *HK_QuickCastButton(hotkeysUnit_t const *unit) {
+    hotkeysButton_t const *b = hk.selected >= 0 ? &hk.buttons[hk.selected] : NULL;
+    return b && Hotkeys_HasQuickCast(unit, b) ? b : NULL;
+}
+
+/* The Quick Cast row, for the chosen ability only: Default names what the Interface page's option makes of it, so the
+ * player sees what the button does without leaving the page (game-design skill, menus-and-screens.md: show the state
+ * where it is changed). */
+static void HK_QuickCastRow(hotkeysUnit_t const *unit) {
+    static char fallback[48];
+    cstring_t const on = mi.Cvar_String("cl_quick_cast", "0");
+    hotkeysButton_t const *b = HK_QuickCastButton(unit);
+    optionsMenuItem_t const items[HK_QC_CHOICES] = {
+        { fallback, HK_QC_DEFAULT },
+        { "On", HK_QC_ON },
+        { "Off", HK_QC_OFF },
+    };
+    snprintf(fallback, sizeof(fallback), "Default (%s)", on && atoi(on) ? "On" : "Off");
+    HK_SetRow(HK_ROW_QUICK, items, b ? HK_QC_CHOICES : 0, b ? HK_QuickCastOf(unit, b) : 0, "quickcast");
+}
+
 /* Every row from the data and the player's file, then the card. */
 static void HK_Refresh(void) {
     static char names[HK_MAX_UNITS + HOTKEYS_CARDS][64];
@@ -238,6 +280,8 @@ static void HK_Refresh(void) {
     HK_SetRow(4, items, hk.nunits ? n : 0, card, "card");
     hk.nbuttons = hk.nunits ? Hotkeys_Card(&unit, hk.card, hk.buttons) : 0;
     if (hk.chosen >= (int32_t)hk.nbuttons) hk.chosen = -1;
+    if (hk.selected >= (int32_t)hk.nbuttons) hk.selected = -1;
+    HK_QuickCastRow(&unit);
     FOR_LOOP(i, COMMAND_CARD_CELLS) if (hk.cells[i]) UI_SetHidden(hk.cells[i], true), UI_SetText(hk.keys[i], "%s", "");
     FOR_LOOP(i, hk.nbuttons) {
         hotkeysButton_t const *b = &hk.buttons[i];
@@ -295,6 +339,34 @@ static char *HK_Base(bool classic) {
     return strdup(hk.text);
 }
 
+/* The note for the chosen ability's Quick Cast: what its key does now, named in words beside the row (the card shows
+ * no mark of it). */
+static void HK_NoteQuickCast(hotkeysUnit_t const *unit, hotkeysButton_t const *b) {
+    cstring_t const on = mi.Cvar_String("cl_quick_cast", "0");
+    hkQuickCast_t const choice = HK_QuickCastOf(unit, b);
+    char name[64];
+    Hotkeys_Name(unit, b->section, name, sizeof(name));
+    if (choice == HK_QC_DEFAULT)
+        snprintf(hk.note, sizeof(hk.note), "%s follows the Interface page's Quick Cast (%s).", name,
+                 on && atoi(on) ? "On" : "Off");
+    else
+        snprintf(hk.note, sizeof(hk.note), "Quick Cast %s for %s only: its key %s.", choice == HK_QC_ON ? "on" : "off",
+                 name, choice == HK_QC_ON ? "casts at the cursor when it needs a target" : "waits for the click");
+}
+
+/* The chosen ability's Quick Cast set to `choice` in the file, which, as a rebind, becomes the player's Custom one. */
+static void HK_SetQuickCast(hkQuickCast_t choice) {
+    hotkeysUnit_t const unit = HK_Unit();
+    hotkeysButton_t const *b = HK_QuickCastButton(&unit);
+    char *base;
+    if (!b || choice >= HK_QC_CHOICES) return;
+    base = HK_Base(HK_Layout() == HOTKEYS_CLASSIC);
+    HK_Save(base ? Hotkeys_Set(base, b->section, HOTKEYS_QUICK_CAST, hk_qc_values[choice]) : NULL);
+    free(base);
+    hotkeysUnit_t const now = HK_Unit(); /* a change under Classic made the file Custom: read it, not the data alone */
+    HK_NoteQuickCast(&now, b);
+}
+
 static void HK_SetLayout(hotkeysLayout_t layout) {
     hk.chosen = -1, hk.note[0] = '\0';
     if (layout == HOTKEYS_CLASSIC) mi.Cvar_Set("cl_custom_keys", "0");
@@ -312,6 +384,7 @@ void OptionsMenu_Hotkeys(void) {
     cstring_t const what = mi.Cmd_Argv(1);
     uint32_t const value = (uint32_t)atoi(mi.Cmd_Argv(2));
     if (!strcmp(what, "layout") && value < HOTKEYS_LAYOUTS) HK_SetLayout((hotkeysLayout_t)value);
+    else if (!strcmp(what, "quickcast") && value < HK_QC_CHOICES) hk.chosen = -1, HK_SetQuickCast((hkQuickCast_t)value);
     else if (!strcmp(what, "race") && value < HOTKEYS_RACES) hk.race = value, hk.unit = 0, hk.card = 0, HK_ListUnits();
     else if (!strcmp(what, "kind") && value < HK_KINDS) hk.kind = value, hk.unit = 0, hk.card = 0, HK_ListUnits();
     else if (!strcmp(what, "unit") && value < hk.nunits) hk.unit = value, hk.card = 0;
@@ -319,21 +392,34 @@ void OptionsMenu_Hotkeys(void) {
     else if (!strcmp(what, "cell") && value < COMMAND_CARD_CELLS) {
         hk.chosen = -1;
         FOR_LOOP(i, hk.nbuttons) if (hk.buttons[i].cell == (int8_t)value) hk.chosen = (int32_t)i;
+        hk.selected = hk.chosen;
         if (hk.chosen >= 0) {
             char name[64];
             hotkeysUnit_t const unit = HK_Unit();
             Hotkeys_Name(&unit, hk.buttons[hk.chosen].section, name, sizeof(name));
-            snprintf(hk.note, sizeof(hk.note), "Press the new key for %s (Esc keeps it).", name);
+            snprintf(hk.note, sizeof(hk.note), "Press the new key for %s (Esc keeps it%s).", name,
+                     HK_QuickCastButton(&unit) ? "; Space sets its Quick Cast" : "");
         }
     } else mi.Printf("menu_hotkeys: no %s %s\n", what, mi.Cmd_Argv(2));
+    if (strcmp(what, "cell") && strcmp(what, "quickcast")) hk.selected = -1; /* another card: nothing chosen on it */
     HK_Refresh();
 }
 
-/* A key press while a button waits for its key: a letter or digit binds it, Esc keeps the old one. Returns whether the
- * page took the key. */
+/* A key press while a button waits for its key: a letter or digit binds it, Esc keeps the old one. Space cycles the
+ * chosen ability's Quick Cast, Default, On, Off, waiting or not: the keyboard's way to the row, since the page has no
+ * focus to move, and no button's key is a space (game-design skill, accessibility.md: every action reachable from one
+ * input). Returns whether the page took the key. */
 bool OptionsMenu_HotkeysKey(int key) {
     hotkeysButton_t const *b = hk.chosen >= 0 ? &hk.buttons[hk.chosen] : NULL;
     char const letter = key >= 'a' && key <= 'z' ? (char)(key - 'a' + 'A') : key >= '0' && key <= '9' ? (char)key : 0;
+    hotkeysUnit_t const unit = HK_Unit();
+    hotkeysButton_t const *qc = HK_QuickCastButton(&unit);
+    if (key == HK_KEY_SPACE && qc) {
+        hk.chosen = -1;
+        HK_SetQuickCast((hkQuickCast_t)((HK_QuickCastOf(&unit, qc) + 1) % HK_QC_CHOICES));
+        HK_Refresh();
+        return true;
+    }
     if (!b || (!letter && key != HK_KEY_ESCAPE)) return false;
     if (letter) {
         char *base = HK_Base(HK_Layout() == HOTKEYS_CLASSIC);
@@ -342,7 +428,11 @@ bool OptionsMenu_HotkeysKey(int key) {
         free(base);
         hk.chosen = -1;
         HK_NoteConflict(which);
-    } else hk.chosen = -1, hk.note[0] = '\0';
+    } else {
+        hk.chosen = -1;
+        if (qc) HK_NoteQuickCast(&unit, qc); /* the row stays, so the note says what it holds */
+        else hk.note[0] = '\0';
+    }
     HK_Refresh();
     return true;
 }
@@ -406,8 +496,10 @@ static void HK_BuildCard(frameDef_t *panel, frameDef_t *below, frameDef_t const 
     if ((hk.status = label ? UI_CloneFrameTree(label, panel) : NULL)) {
         snprintf(hk.status->Name, sizeof(hk.status->Name), HK_PREFIX "Note");
         memset(&hk.status->Points, 0, sizeof(hk.status->Points));
-        UI_SetSize(hk.status, 0.36f, 0.05f);
-        UI_SetPoint(hk.status, FRAMEPOINT_TOPLEFT, hk.cells[COMMAND_CARD_CELLS - COMMAND_CARD_COLUMNS], FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.012f);
+        /* Right of the card, not below it: the Quick Cast row took the room below, and the note talks about the card's
+         * chosen button, so it sits beside it (game-design skill, menus-and-screens.md: related things together). */
+        UI_SetSize(hk.status, 0.19f, 0.128f);
+        UI_SetPoint(hk.status, FRAMEPOINT_TOPLEFT, hk.cells[COMMAND_CARD_COLUMNS - 1], FRAMEPOINT_TOPRIGHT, 0.016f, 0.0f);
         hk.status->Font.Justification.Vertical = FONT_JUSTIFYTOP;
         UI_SetHidden(hk.status, false);
     }
@@ -450,5 +542,5 @@ void OptionsMenu_InitHotkeys(OptionsMenu_t const *m) {
         snprintf(name, sizeof(name), HK_PREFIX "Plate%u", (unsigned)i), hk.plates[i] = hk.cells[i] ? UI_FindChildFrame(hk.cells[i], name) : NULL;
     }
     hk.status = UI_FindChildFrame(panel, HK_PREFIX "Note");
-    hk.chosen = -1, hk.note[0] = '\0';
+    hk.chosen = hk.selected = -1, hk.note[0] = '\0';
 }

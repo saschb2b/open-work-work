@@ -202,8 +202,14 @@ armor, the Medium and Hero targets and immunity (#1711).
 
 A paused unit (`PauseUnit`, `UNIT_FLAG_PAUSED`) never evades. 1.29.2 (`tools/parity/probes/combat-procs.j`, Footmen on
 Demon Hunters with Evasion 3) landed 165 of 170 swings on paused ones, the rest still in the air at the end, and 126
-on ones on hold position. Whether pausing also turns off a unit's other passive defences (Hardened Skin, Thorns,
-Spiked Carapace) was not measured (#2088). `wc3_paused_evasion.*` covers it (#1712).
+on ones on hold position. `wc3_paused_evasion.*` covers it (#1712).
+
+A paused unit loses Hardened Skin too (`S_HardenedSkinDamage`), but Thorns Aura and Spiked Carapace keep returning
+damage. 1.29.2 (`tools/parity/probes/paused-defences.j`, a Footman's 12-13 on armor 0): a paused Mountain Giant with
+Hardened Skin researched took 18.0-19.5 (Medium, 1.5) and the unpaused one 1.5-4.5. A Footman attacking a paused
+Keeper of the Grove (Thorns Aura 3) or Crypt Lord (Spiked Carapace 3) took back 3.6-3.9 or 4.2-4.55 of each hit, as
+from the unpaused ones. `wc3_paused_hardened_skin.*` covers it (#2088). The same probe shows Hardened Skin taking its
+12 from the raw roll before the attack type (12 -> 3, 13 -> 1, then 1.5), where ours takes it after (#2186).
 
 `S_AttackHitAllowed(attacker, primary, victim)` applies the Ethereal gate to primary hits, Moon Glaive bounce candidates,
 Cleave victims, and Human weapon splash victims. Secondary effects carry the weapon selected for the primary target;
@@ -242,13 +248,27 @@ rolls the high-ground miss (`attack_misses`, `attack_high_ground_miss`) with the
 | The damage factor, `MissDamageReduction=0.5` | Data: `Units\MiscData.txt` and `Units\MiscGame.txt`; World Editor's "Combat - Missed Attacks Damage Factor" |
 | Only the high-ground half is active; a moving target is not harder to hit | Established retail behavior |
 | High ground is the terrain's cliff level (`CM_GetCliffLevelAtPoint`), the target's above the attacker's; a hill raised without a cliff gives none | Established retail behavior |
-| Only ranged weapons that are not `instant` roll: an Archer's missile does, a Rifleman's `instant` shot never misses uphill (#1728) | 1.29.2, `tools/parity/probes/combat-attacks-2.j`: 124 of 124 Rifleman shots up a cliff landed, 82 of 116 Archer arrows; other ranged weapon types were not measured (#2102) |
+| Only ranged weapons that are not `instant` roll: an Archer's missile does, a Rifleman's `instant` shot never misses uphill (#1728); `artillery`, `msplash` and `aline` roll and their misses deal the factor (#2102) | 1.29.2, `tools/parity/probes/combat-attacks-2.j`: 124 of 124 Rifleman shots up a cliff landed, 82 of 116 Archer arrows; `tools/parity/probes/uphill-weapons.j`, below. `mbounce` and `mline` are not measured |
 | A flying unit on either side (`TARG_AIR`) counts as level ground | Established retail behavior |
 | A miss deals nothing; an area weapon lands anyway and deals the factor's share ([Missed area attacks](#missed-area-attacks)) | Established retail behavior |
 
 `G_InitMissConstants` (`g_main.c`) loads both keys into `game.constants.missChance` and `missFactor`, held to 0..1,
 and a map's `war3mapMisc.txt` overrides them. A data set without `ChanceToMiss` has no miss; no stock value stands in.
 The roll is made only when the conditions hold, so level ground draws no random number.
+
+`uphill-weapons.j` (#2102) has four units of each type on level 2 attack paused Footmen on level 3 450 away for 40 s,
+beside the same pairs on level ground. Each hit on its own target that fell below the level-ground minimum was a miss
+at half damage:
+
+| Weapon (unit) | 1.29.2 | Open Work Work |
+|---|---|---|
+| `artillery` (Mortar Team) | 8 of 44 hits at half | 10 of 44 |
+| `msplash` (Lightning Lizard) | 31 of 107 | 23 of 106 |
+| `aline` (Glaive Thrower) | 13 of 48 | 14 of 48 |
+
+On level ground none fell short. The Huntress (`mbounce`, range 225) could not be measured there: no level-2 spot
+on that cliff is within its reach of a level-3 one, and 1.29.2 has no native to lengthen a weapon's range. No
+ground unit carries `mline`.
 
 Open Work Work's own choices, not retail evidence:
 

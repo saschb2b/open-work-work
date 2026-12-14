@@ -240,7 +240,10 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 109: research_t.started, the frame a research or upgrade began (native 249). */
 /* Browser version 110: a texttag's text holds 1024 bytes (native 250). */
 /* Browser version 111: a morph_end thinker's freetime, a Hero morph's turn back (native 251). */
-static uint32_t const save_version = 111;
+/* Browser version 112: locustMember_t.roam replaces next_acquire_ms, a locust's roam point (native 252). */
+/* Browser version 113: a Bam2 status's data word holds Anti-magic Shell's pool as a float (native 253). */
+/* Browser version 114: goldMine_t.entered, when a worker went into the mine (native 254). */
+static uint32_t const save_version = 114;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -414,7 +417,14 @@ static uint32_t const save_version = 111;
 /* Version 250 grows gtexttag_s.text to 1024 bytes (MAX_TEXTTAG_TEXT), as long as a multiboard cell's value. */
 /* Version 251 gives a morph_end thinker's freetime a meaning: the time of a timed Hero morph's turn back, after the
  * way back's EFFECT, or 0 before it (#1830). Kept by the raw edict record. */
-static uint32_t const save_version = 251;
+/* Version 252 replaces locustMember_t.next_acquire_ms with roam: a locust picks its target at a roam point within Area
+ * of the caster, as 1.29.2 does, instead of scanning on a timer (#1810). Kept by the raw component record. */
+/* Version 253 reads a Bam2 status's data word as heroabilitystatus_t.pool, Anti-magic Shell's absorb pool as a
+ * float, as 1.29.2 keeps it (#1829). Same bytes, new meaning. */
+/* Version 254 adds goldMine_t.entered: the level time a worker went into the mine, which it leaves Agld's mining
+ * duration later, in place of an ent->wait countdown that lost a frame by edict order (#1900). Kept by the raw
+ * component record. */
+static uint32_t const save_version = 254;
 
 #endif
 
@@ -1370,7 +1380,6 @@ static field_t const locust_member_fields[] = {
     TF(locustMember_t, target, F_EDICT, 0, FIELD_NONE),
     TF(locustMember_t, target_spawn_time, F_INT),
     TF(locustMember_t, state, F_INT),
-    TF(locustMember_t, next_acquire_ms, F_INT),
     TF(locustMember_t, next_attack_ms, F_INT),
     TF(locustMember_t, release_index, F_INT),
     TF(locustMember_t, damage_credit, F_FLOAT),

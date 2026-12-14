@@ -1804,7 +1804,10 @@ typedef struct heroabilitystatus_s {
     uint32_t level;
     uint32_t timestamp;
     uint32_t duration_ms; /* milliseconds; original timed-status duration, 0 for persistent state */
-    uint32_t data; /* legacy ability rawcode or ability-specific numeric payload; retain unchanged */
+    union {
+        uint32_t data; /* legacy ability rawcode or ability-specific numeric payload; retain unchanged */
+        float pool; /* Bam2: spell damage the Anti-magic Shell still absorbs, a real number as in 1.29.2 (#1829) */
+    };
     uint32_t source_ability; /* explicit applying ability rawcode; zero means legacy/unattributed */
     uint32_t state_mask; /* composable categorical contributors owned by this slot */
     uint32_t buff_flags; /* explicit dispel/transfer semantics; zero preserves legacy policy */
@@ -2020,8 +2023,9 @@ typedef struct {
     uint32_t controller_spawn_time;
     edict_t *target; /* F_EDICT; generation checked by target_spawn_time */
     uint32_t target_spawn_time;
-    uint32_t state, next_acquire_ms, next_attack_ms, release_index;
+    uint32_t state, next_attack_ms, release_index;
     float damage_credit;
+    vec2_t roam; /* LOCUST_SEEKING: the point within Area of the caster it flies to before it picks a target */
 } locustMember_t;
 
 /* Shop-owned stock list retained across patron selection and purchases. */
@@ -2277,6 +2281,7 @@ typedef struct {
      * (its own speed), and the level time in ms it last left the mine with gold, 0 while no trip is being timed. */
     float pace;
     uint32_t paced_at;
+    uint32_t entered; /* worker-owned: the level time in ms it entered the mine, which it leaves Agld's duration later */
 } goldMine_t;
 
 /* Haunted/Entangled mine overlay state; the original mine remains the gold reservoir. */
@@ -4022,7 +4027,6 @@ void shockwave_wave_think(edict_t *wave);
 void impale_wave_think(edict_t *wave);
 void locust_swarm_think(edict_t *controller);
 void locust_member_think(edict_t *member);
-void S_LocustSwarmAttackLanded(edict_t *attacker, edict_t *target, float actual_damage);
 void S_LocustSwarmCancelForCaster(edict_t *caster);
 float S_ImpaleLiftOffset(edict_t const *unit);
 void S_ImpaleLiftUpdate(edict_t *unit);

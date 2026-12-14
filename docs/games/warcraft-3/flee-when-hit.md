@@ -28,6 +28,18 @@ Attack, so it raises `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `GetUnitCurrentO
 stands. An armed unit that does hit back retaliates as before:
 no event, and its current order reads 0. Both games agree on that.
 
+### A Cargo Hold disarms
+
+A unit with Cargo Hold (Orc Burrow), `Abun`, has no weapon while it carries nobody, as an empty Burrow: maps give a
+unit `Abun` to disarm it (#1719). `S_UnitAttackSlotEnabled` (`skills/s_attack.c`) answers false for every slot while
+`S_CargoAttacksEnabled` does, so such a unit neither acquires, retaliates nor strikes on Hold Position, and a hit
+makes it flee; an attack order on a unit becomes the unarmed walk to it (`G_IssueUnitTargetOrder` in
+`units/m_unit.c`). 1.29.2, `abun-disarm.j`: a Footman with `Abun` hit once ran 291 under an Attack order; one on
+Hold Position beside an enemy never hit it; one ordered to attack an enemy 200 away answered true, walked 113 and
+stood. Before the fix only acquisition was gated, so the unit hit back and never fled. Ours walks round the unit's
+spot instead of standing beside it, as every unarmed attack order on a unit does
+([#1625](https://github.com/saschb2b/open-work-work/issues/1625)).
+
 ## Measured
 
 1.29.2 on Lost Temple's centre, creeps removed, at night (time of day 0). Each subject is a Player 0 unit. An unarmed
@@ -59,6 +71,6 @@ cliffs between them, or the day sight only applying later.
 
 ## Tests and probes
 
-- `wc3_unarmed_flee.*` (`games/warcraft-3/game/tests/t_unarmed_flee.c`)
+- `wc3_unarmed_flee.*` (`games/warcraft-3/game/tests/t_unarmed_flee.c`), `wc3_abun_unarmed.*` (`t_abun_unarmed.c`)
 - `tools/oww.py parity tools/parity/probes/flee-distance.j` (also `flee-sight.j`, `flee-cases.j`, `flee-order.j`,
-  `unarmed-flee.j`). A changed probe needs `--record`, which runs 1.29.2 again.
+  `unarmed-flee.j`, `abun-disarm.j`). A changed probe needs `--record`, which runs 1.29.2 again.

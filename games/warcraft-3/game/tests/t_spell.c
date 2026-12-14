@@ -8977,11 +8977,11 @@ TEST(wc3_spell, metamorphosis_alias_applies_timer_and_reverts_bonus_health) {
     abilityCall_t const call = MAKE(abilityCall_t, .item = &spell, .target = &target);
     T_ASSERT(S_AbilityMessage(demon, A_EXECUTE, &call));
     T_EQ(demon->class_id, MAKEFOURCC('E','d','m','m'));
-    /* At level 10 Edem has 1100 HP. Edmm's higher base STR and HP retain
-     * that level progression; Metamorphosis DataE then adds 500 more. */
+    /* At level 10 Edem has 1100 HP. The form keeps the Hero's 40 STR and 1100 HP, not Edmm's 26 + 21 (1275), and
+     * Metamorphosis DataE adds 500: 1.29.2's demon form read 1600 (tools/parity/probes/hero-morphs.j, #1830). */
     T_EQ(demon->unit_state->hero.level, 10u);
-    T_EQ(demon->unit_state->hero.str, 47u);
-    T_FEQ(demon->health.max_value, 1775.0f, 0.001f);
+    T_EQ(demon->unit_state->hero.str, 40u);
+    T_FEQ(demon->health.max_value, 1600.0f, 0.001f);
     T_EQ(demon->unit_state->attack1.projectile.model,
          G_RegisterModel("TestUI\\Models\\anim_projectile.mdx"));
     T_FEQ(demon->unit_state->attack1.range, 600.0f, 0.001f);

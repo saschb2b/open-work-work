@@ -3769,6 +3769,7 @@ TEST(wc3_movement, gold_worker_deposits_and_resumes_mining) {
     harvest_gold_start(worker, mine);
 
     FOR_LOOP(i, 100) {
+        level.time += FRAMETIME; /* a worker leaves the mine by level time (#1900) */
         worker->currentmove->think(worker);
         if (game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_GOLD] > old_gold) break;
     }
@@ -5517,6 +5518,7 @@ TEST(wc3_movement, gold_worker_stops_when_no_townhall) {
 
     /* Drive until harvested_gold is set (harvestgold_walkback fired). */
     FOR_LOOP(i, 100) {
+        level.time += FRAMETIME; /* a worker leaves the mine by level time (#1900) */
         worker->currentmove->think(worker);
         if ((worker->harvest ? worker->harvest->gold : 0) > 0) break;
     }
@@ -5578,6 +5580,7 @@ TEST(wc3_movement, gold_mine_queues_second_worker_when_at_capacity) {
     T_STREQ(worker2->currentmove->animation, "stand");
 
     /* Worker1 exits; harvestgold_walkback wakes worker2 in the same call. */
+    level.time += FRAMETIME; /* a worker leaves the mine by level time (#1900) */
     worker1->currentmove->think(worker1);
     T_ASSERT(worker2->s.renderfx & RF_HIDDEN);   /* worker2 now inside */
     T_EQ((int)(G_GetGoldMine(mine) ? G_GetGoldMine(mine)->occupants : 0), 1);             /* worker1 left (−1) worker2 entered (+1) */
@@ -5654,9 +5657,14 @@ TEST(wc3_movement, gold_mines_keep_independent_custom_capacity_duration_and_gold
 
     T_EQ((G_GetGoldMine(mine1) ? G_GetGoldMine(mine1)->occupants : 0), 1);
     T_EQ((G_GetGoldMine(mine2) ? G_GetGoldMine(mine2)->occupants : 0), 2);
-    T_FEQ(c->wait, 2.0f, 0.001f);
     T_ASSERT(!S_GoldMineWorkerIsInside(b));
     T_ASSERT(!S_GoldMineWorkerIsInside(e));
+    level.time += 1900; /* mine2's own 2.0 s: c is still inside 1.9 s after it entered, out at 2.0 s (#1900) */
+    c->currentmove->think(c);
+    T_ASSERT(S_GoldMineWorkerIsInside(c));
+    level.time += FRAMETIME;
+    c->currentmove->think(c);
+    T_ASSERT(!S_GoldMineWorkerIsInside(c));
 
     G_SetSLKRows("AbilityData", old_abilities);
     free_slk_rows(rows);

@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
 #include "units/hero_death.h"
+#include "units/hero_morph.h"
 #include "units/upgrade_effect.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -1261,7 +1262,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
             if (S_UnitPolymorphed(self)) return false;
             /* Fix (#1602): a unit without a weapon follows the enemy, as 1.29.2's did (disarm-orders.j); it was sent to
              * S_OrderAttack, which refused it, so the click answered false and the unit stood. */
-            if (!S_UnitWeaponsOn(self) && (target->svflags & SVF_MONSTER))
+            if ((!S_UnitWeaponsOn(self) || !S_CargoAttacksEnabled(self)) && (target->svflags & SVF_MONSTER))
                 return order_follow(self, target), self->orders->follow_target == target;
             return S_OrderAttack(self, target);
         }
@@ -1456,10 +1457,10 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
 
 /* Fix (#1602): a unit without a weapon takes an attack on a unit as an attack-move to where that unit stands, with the
  * issued point event (1.29.2, disarm-orders.j: a Footman without Aatk answered true, raised point order 851983 and
- * walked to its enemy). S_OrderAttack refused it, so the order answered false. */
+ * walked to its enemy); S_OrderAttack refused it. So does an empty Cargo Hold's (Abun, #1719, abun-disarm.j). */
 bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target, bool queue, uint32_t issuer_player) {
-    if (self && order && target && target->inuse && !strcmp(order, "attack") && !S_UnitWeaponsOn(self) &&
-        (target->svflags & SVF_MONSTER))
+    if (self && order && target && target->inuse && !strcmp(order, "attack") &&
+        (!S_UnitWeaponsOn(self) || !S_CargoAttacksEnabled(self)) && (target->svflags & SVF_MONSTER))
         return G_IssueUnitPointOrder(self, order, &target->s.origin2, queue, issuer_player, 0.0f);
     return unit_issue_target_order(self, order, target, queue, issuer_player);
 }
@@ -1673,10 +1674,8 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     gameClient_t *client;
     float health_ratio, mana_ratio, temporary_armor, temporary_health, temporary_mana;
     float temporary_attack1, temporary_attack2;
-    doodadHero_t saved_hero;
-    heroability_t saved_ranks[MAX_HERO_ABILITIES];
-    UnitBalance_t const *source_balance;
-    bool preserve_hero_progression;
+    heroMorph_t carry;
+    bool hero;
     uint32_t old_flags;
     bool source_building, target_building;
     /* SP_SpawnUnit initializes guards for new entities; a morph is not a spawn.
@@ -1688,12 +1687,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     creepGuardPhase_t creep_guard_phase;
 
     if (!unit || !type || !G_UnitUI(type)->modelFile) return false;
-    source_balance = unit->data.UnitBalance;
-    preserve_hero_progression = G_UnitIsHero(unit);
-    if (preserve_hero_progression) {
-        saved_hero = unit->unit_state->hero;
-        memcpy(saved_ranks, unit->unit_state->ranks, sizeof(saved_ranks));
-    }
+    hero = G_HeroMorphSave(unit, &carry);
     source_building = G_UnitIsBuilding(unit->class_id);
     target_building = G_UnitIsBuilding(type);
     /* Keep pathing/lifecycle ownership coherent: morphs may stay within the
@@ -1741,27 +1735,8 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     unit->unit_state->temporary_health_bonus = 0.0f;
     unit->unit_state->temporary_mana_bonus = 0.0f;
     SP_SpawnUnit(unit);
-    /* Spawn rebinding initializes the new type's base Hero state. A Hero
-     * changing into another Hero form keeps its level, XP, learned abilities,
-     * and non-level attribute bonuses, while level growth follows the target
-     * form's UnitBalance row. */
-    if (preserve_hero_progression && G_UnitIsHero(unit)) {
-        UnitBalance_t const *target_balance = unit->data.UnitBalance;
-        float const steps = (float)(saved_hero.level > 0 ? saved_hero.level - 1 : 0);
-        int32_t const old_str_level = source_balance->strength + (int32_t)(steps * source_balance->strengthPerLevel);
-        int32_t const old_agi_level = source_balance->agility + (int32_t)(steps * source_balance->agilityPerLevel);
-        int32_t const old_int_level = source_balance->intelligence + (int32_t)(steps * source_balance->intelligencePerLevel);
-        unit->unit_state->hero = saved_hero;
-        unit->unit_state->hero.str = (uint32_t)MAX(0, target_balance->strength +
-            (int32_t)(steps * target_balance->strengthPerLevel) + (int32_t)saved_hero.str - old_str_level);
-        unit->unit_state->hero.agi = (uint32_t)MAX(0, target_balance->agility +
-            (int32_t)(steps * target_balance->agilityPerLevel) + (int32_t)saved_hero.agi - old_agi_level);
-        unit->unit_state->hero.intel = (uint32_t)MAX(0, target_balance->intelligence +
-            (int32_t)(steps * target_balance->intelligencePerLevel) + (int32_t)saved_hero.intel - old_int_level);
-        memcpy(unit->unit_state->ranks, saved_ranks, sizeof(saved_ranks));
-        S_AuraProviderOwnershipChanged(unit);
-        G_RecomputeHeroStats(unit);
-    }
+    /* Spawn rebinding initializes the new type's base Hero state; a Hero form keeps the Hero's own (units/hero_morph.c). */
+    if (hero) G_HeroMorphTake(unit, &carry);
     /* A transformation retains the same handle, owner, and guard post. Do not
      * silently recapture its current position or re-enable a disabled guard. */
     unit->orders->creep_guard_origin = creep_guard_origin;

@@ -4698,6 +4698,18 @@ static void net_read_layout_command(cstring_t expected) {
     T_STREQ(command, expected);
 }
 
+/* A hotkey's command: wrapped as "quickcast <entity> <x> <y> " (the cursor, #2136), then the click's command. */
+static void net_read_hotkey_command(cstring_t expected) {
+    char command[128];
+    cstring_t inner = command;
+    cls.netchan.message.readcount = 0;
+    T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
+    MSG_ReadString(&cls.netchan.message, command);
+    T_ASSERT(!strncmp(command, "quickcast ", 10));
+    FOR_LOOP(word, 4) inner = strchr(inner, ' ') ? strchr(inner, ' ') + 1 : "";
+    T_STREQ(inner, expected);
+}
+
 static struct { cstring_t command; bool queueable; } const net_queueable_orders[] = {
     { "button CmdStop", true }, { "button CmdHoldPos", true },
     { "button TestQueue", true }, { "button CmdStop", false }, { "button Amov", false }
@@ -4738,9 +4750,9 @@ TEST(client_screen, shifted_stop_and_hold_hotkeys_queue_only_those_orders) {
             if (shift && net_queueable_orders[i].queueable) {
                 char expected[64];
                 snprintf(expected, sizeof(expected), "%s queue", net_queueable_orders[i].command);
-                net_read_layout_command(expected);
+                net_read_hotkey_command(expected);
             } else {
-                net_read_layout_command(net_queueable_orders[i].command);
+                net_read_hotkey_command(net_queueable_orders[i].command);
             }
         }
     }

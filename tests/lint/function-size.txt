@@ -31,7 +31,6 @@ games/warcraft-3/game/session/g_save.c: ReadGame() over 120 lines
 games/warcraft-3/game/session/g_save.c: TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) over 120 lines
 games/warcraft-3/game/skills/s_attack.c: fire_rocket() over 120 lines
 games/warcraft-3/game/skills/s_build.c: build_build() over 120 lines
-games/warcraft-3/game/skills/s_locust_swarm.c: locust_member_think() over 120 lines
 games/warcraft-3/game/skills/s_move.c: ai_move_walk() over 120 lines
 games/warcraft-3/game/skills/s_move.c: unit_changeangle_policy() over 120 lines
 games/warcraft-3/game/skills/s_move.c: unit_moveindirection_policy() over 120 lines
