@@ -6,6 +6,8 @@
  * to every member in the tick one of them took a hit while the enemy's life near them was over 1.5 times theirs: at
  * the first hit taken against 6, 8, 12 and 16 (never when they merely picked targets), mid-fight against 4 and 5 once
  * losses tipped the sums, never against 1 and 3. The script set the home once and called InitAssault for each wave.
+ * Against 1, 3 and 4 the group was ordered home in the frame the last enemy at the goal died (#1622), though the
+ * script never called CaptainGoHome.
  */
 #include "g_local.h"
 #include "skills/s_skills.h"
@@ -43,6 +45,13 @@ static bool G_BotRetreatEnemyNearCaptain(botCaptain_t const *captain, edict_t *e
     return false;
 }
 
+/* A live fighting unit of a player hostile to `player`, near the captain's group: what the captain weighs and fights. */
+static bool G_BotCaptainEnemy(botCaptain_t const *captain, player_t *player, edict_t *enemy) {
+    return enemy->s.player != PLAYER_NUM(player) && G_BotRetreatEnemyCombatant(enemy) &&
+        !G_GetPlayerAlliance(player, G_GetPlayerByNumber(enemy->s.player), ALLIANCE_PASSIVE) &&
+        G_BotRetreatEnemyNearCaptain(captain, enemy);
+}
+
 /* InitAssault: a new, empty assault in formation that keeps the home its script set (SetCaptainHome before it). */
 void G_BotCaptainReset(botCaptain_t *captain) {
     vec2_t home = captain->home, widget = captain->home_widget;
@@ -64,10 +73,29 @@ void G_BotCaptainHit(edict_t *unit) {
     FOR_EACH_ARRAY(edict_t *, it, captain->units)
         member |= *it == unit, friendly_power += G_BotRetreatUnitPower(*it);
     if (!member) return;
-    FILTER_EDICTS(enemy, enemy->s.player != unit->s.player && G_BotRetreatEnemyCombatant(enemy) &&
-        !G_GetPlayerAlliance(player, G_GetPlayerByNumber(enemy->s.player), ALLIANCE_PASSIVE) &&
-        G_BotRetreatEnemyNearCaptain(captain, enemy))
+    FILTER_EDICTS(enemy, G_BotCaptainEnemy(captain, player, enemy))
         enemy_power += G_BotRetreatUnitPower(enemy);
     if (friendly_power > 0.0f && enemy_power > friendly_power * BOT_GROUP_FLEE_POWER_RATIO)
         G_BotCaptainBeginRetreat(captain);
+}
+
+/* A unit died (unit_die, its life already 0): an attack captain sent at a goal whose group had it as a hostile
+ * neighbour, and has none left, walks home in this frame. Runs on every death, so a captain not on an attack goal
+ * costs one look. */
+void G_BotCaptainKilled(edict_t *dead) {
+    if (!dead || !(dead->svflags & SVF_MONSTER)) return;
+    FOR_LOOP(i, MAX_PLAYERS) {
+        botCaptain_t *captain = level.bots[i].captains + BOT_CAPTAIN_ATTACK;
+        player_t *player;
+        bool left = false;
+        if (!level.bots[i].vm || captain->state != BOT_CAPTAIN_ACTIVE || dead->s.player == i ||
+            Vector2_distance(&captain->goal, &captain->home) < 1.0f)
+            continue;
+        player = G_GetPlayerByNumber(i);
+        if (G_GetPlayerAlliance(player, G_GetPlayerByNumber(dead->s.player), ALLIANCE_PASSIVE) ||
+            !G_BotRetreatEnemyNearCaptain(captain, dead))
+            continue;
+        FILTER_EDICTS(enemy, !left && G_BotCaptainEnemy(captain, player, enemy)) left = true;
+        if (!left) G_BotCaptainGoHome(player);
+    }
 }

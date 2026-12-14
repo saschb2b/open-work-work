@@ -1100,6 +1100,10 @@ live members' combat targets, sends them toward the authored attack-captain `hom
 `AttackMoveKill`/`SuicidePlayer`/`SuicideUnit` assault refreshes, and returns the captain to `BOT_CAPTAIN_IDLE` once every
 surviving member is home (or the roster is empty).
 
+An attack captain sent at a goal (goal not its home) walks home in the frame the last hostile fighting unit near its
+group dies (`G_BotCaptainKilled`, `g_bot_captain.c`, hooked in `unit_die`), as 1.29.2 does without a `CaptainGoHome`
+call ([measured](player-ai-captain-measured.md#home-after-a-cleared-goal), #1622).
+
 `InitAssault` rebuilds the attack captain's roster and keeps its home (`G_BotCaptainReset`, `g_bot_captain.c`): a
 script calls `SetCaptainHome` once and `InitAssault` before each wave, and 1.29.2 sends each wave back to that home. A
 memset there once sent every retreat to map (0, 0) (#1621).

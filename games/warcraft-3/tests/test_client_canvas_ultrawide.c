@@ -23,7 +23,9 @@ static void capture_fill(rect_t const *rect, color32_t color) {
     fill_count++;
 }
 
-/* The world view V_RenderView hands the renderer while a map plays. */
+static void parse_console_tile(void);
+
+/* The world view V_RenderView hands the renderer while a map plays, under a console (the mask backs its holes). */
 static void world_view(uint32_t width, uint32_t height) {
     test_client_stubs_init();
     test_client_stubs_set_canvas_policy(UI_CANVAS_POLICY);
@@ -31,6 +33,8 @@ static void world_view(uint32_t width, uint32_t height) {
     cl.viewDef.viewport = MAKE(rect_t, 0, IMAGE_Y, 1, IMAGE_H);
     cl.viewDef.scissor = MAKE(rect_t, 0, 0, 1, 1);
     cl.viewDef.rdflags = RDF_FILL_SCISSOR;
+    cl.playerstate.uiflags = 0;
+    parse_console_tile();
     re.DrawFill = capture_fill;
     fill_count = 0;
 }

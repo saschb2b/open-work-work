@@ -233,6 +233,15 @@ the end (`G_UnitHeldOrder`), runs `FINISH` and `ENDCAST` under the morph's order
 queued one (unless the stand at the end already did) and issues it (`G_UnitIssueHeldOrder`), its triggers run in that
 frame. A trigger at the end that gives its own order wins. Test: `games/warcraft-3/game/tests/t_morph_order_wait.c`.
 
+#### The order back
+
+1.29.2 took `unbearform` and `unstoneform` 14 s after `bearform` and `stoneform` (`IssueImmediateOrder` returned true)
+and turned the Druid of the Claw and the Gargoyle back (#1671, the discovery sweep's `unit-morphs.j`). The engine
+refused both. Bear Form's registry row (`s_skills.c`) named no orders, so `unbearform` found no spell; it names
+`bearform` and `unbearform` now, and the cast turns the unit to whichever form it is not in. Stone Form's order back
+failed on the 30 s cooldown its entry had started; see [Stone Form's cooldown](stone-form.md#cooldown). How long the
+morph takes is #1670. Test: `games/warcraft-3/game/tests/t_morph_back.c`.
+
 ### Hex and Polymorph
 
 Hex (`CAbilityHex`: `AOhx`, `ANhx`, `AChx`) and Polymorph (`CAbilityPolymorph`: `Aply`, `ACpy`) have no cast point

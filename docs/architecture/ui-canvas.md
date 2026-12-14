@@ -61,10 +61,14 @@ window bottom, instead of wall art. Repeating the retail side tiles (and, for cl
   lands on the pixel the plain view gave it. The client keeps the (viewport, projection) pair for picking, hover
   projection and the selection marquee; inside the renderer `tr.viewDef` holds the widened pair, which traces the
   same rays. `tr.view_image` keeps the camera image for the minimap's camera outline.
-- **The HUD root keeps its black bands while the background layer is visible.** Hiding `LAYER_BACKGROUND` also
-  hides the mask, so a full-screen observer camera sees the entire world. `SCR_DrawWorldMask` (`client/cl_scrn.c`), between the world and the HUD,
-  fills the root's columns above and below the camera image black, so the console's transparent holes show no
-  terrain. At 4:3 the root is the whole scene and the frame looks as it always did.
+- **The HUD root keeps its black bands while a console is shown.** `SCR_DrawWorldMask` (`client/cl_scrn.c`),
+  between the world and the HUD, fills the root's columns above and below the camera image black, so the console's
+  transparent holes show no terrain. It draws only while `LAYER_CONSOLE` (the console art and the upper bar, which
+  WC3 writes on that layer) is authored and not hidden: a full-screen observer camera (`TV_HIDE_HUD`) and a replay
+  watched through a computer's perspective, which has no HUD ([replays](replays.md#computer-players), #1344), see
+  the entire world. It keyed on `LAYER_BACKGROUND` until then, a layer WC3 never writes, so the computer's
+  perspective drew black boxes where the console would be. At 4:3 the root is the whole scene and the frame looks as
+  it always did. Tests: `test core 'client_canvas_mask*'`.
 - **The view blend covers the world beside the bars.** A dialog's dim, a cine filter and a fade draw over the whole
   scene, so no corner beside the console or the upper bar stays lit
   ([cine filter](../games/warcraft-3/cine-filter.md#beside-the-bars)).

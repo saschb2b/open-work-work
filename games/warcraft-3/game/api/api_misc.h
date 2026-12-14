@@ -789,9 +789,14 @@ uint32_t GetLoadedUnit(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
 }
 /* GetChangingUnit/GetChangingUnitPrevOwner read ownership-change event context.
- * eventValue carries prev_owner+1; zero means no change context. */
+ * eventValue carries prev_owner+1; zero means no change context.
+ * GetChangingUnit is null in any other event, as in 1.29.2: it returned the trigger unit in a death event, so every
+ * World Editor drop function ("GetChangingUnit() != null" -> previous owner must be Neutral Hostile) dropped
+ * nothing (#1727). */
 uint32_t GetChangingUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+    jassContext_t const *ctx = jass_getcontext(j);
+    bool change = ctx->eventType == EVENT_UNIT_CHANGE_OWNER || ctx->eventType == EVENT_PLAYER_UNIT_CHANGE_OWNER;
+    return jass_pushlighthandle(j, change ? ctx->unit : NULL, "unit");
 }
 uint32_t GetChangingUnitPrevOwner(jass_t *j) {
     int32_t val = jass_getcontext(j)->eventValue;

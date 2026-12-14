@@ -579,6 +579,7 @@ void unit_die(edict_t *self, edict_t *attacker) {
     G_FreePolymorph(self);
     G_ClearUnitOrderQueue(self);
     G_SetHealth(self, 0.0f);
+    G_BotCaptainKilled(self); /* an attack captain whose goal this death cleared walks home in this frame (#1622) */
     /* Marks belong to their applying abilities, even when another unit lands the killing blow. */
     unit_statusdeath(self);
     /* Construction owns Repair workers and a self-linked HUD queue marker.

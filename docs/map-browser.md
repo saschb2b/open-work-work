@@ -19,6 +19,15 @@ single-player custom game. It opens a screen laid out like Warcraft III's own LA
 - **The info pane**: name, player slots, the site's preview picture, suggested players, map size, tileset; below it
   author, game version, file size, downloads, **On Disk** (green *Yes*, *No*, or *No (the site has a newer
   version)*), and the description.
+  - **The preview's box** says *Loading preview...* until the picture is there, and *No preview* when the site has
+    none or it could not be fetched or decoded (a map on disk shows its own). An empty box said neither.
+  - **The description** is the lobby chat's TEXTAREA (GameChatroom's `ChatTextArea`, the map list's scrollbar art)
+    with the pane's small text: wrapped, in whole lines down to the panel's inner edge (`MB_DESC_HEIGHT`, 0.072, five
+    lines), its first line on top, scrolled by its arrows or the wheel. It was the pane's TEXT, 0.17 high, and ran past
+    the panel. The site's text is cleaned on the way in (`ms_text`): tags dropped, entities decoded, curly quotes,
+    dashes, bullets, ellipses and no-break spaces (as entities or UTF-8) written in the ASCII the glue font has, at
+    most one empty line between paragraphs, no breaks at its ends. Up to 1023 characters reach the screen (it was 511).
+    The site itself cuts `https://` links to `https:` in its descriptions; that is in the page.
 - **Download** stores the selected map. Once it is on disk the button reads **Use Map**: it returns to the screen the
   browser was opened from, opens the map's folder there and selects the map. **Back** returns without one.
 - The line under **epicwar.com** says what happened last: the page count, the download's percent, where a map was
@@ -102,8 +111,17 @@ client, not a crawler; the owner decided on 2026-12-02 to use the site this way:
 - A download uses the link with the one-time token that the map's page hands out, as a browser does; a link older
   than five minutes is read again from the page first.
 
-The site's previews are WebP pictures (named `.jpg`); FFmpeg's decoder, which the game already uses for movies,
-turns them into a TGA. A build without `FFMPEG=1` shows no site previews; a map on disk still shows its own.
+The site's previews are 256x256 WebP pictures (named `.jpg`, served as WebP whatever the request's `Accept` says),
+linked from the search row and the map's page on its storage; `https://www.epicwar.com/maps/<id>/preview.jpg` serves
+the same picture without a signature. They are decoded once into `cache/mapsite/<id>.tga`:
+
+- with FFmpeg's decoder, which the game uses for movies, in a build with `FFMPEG=1` (the releases);
+- otherwise, or when FFmpeg could not, with the system's libwebp (`client/cl_webp.c`), loaded at run time as
+  `cl_http.c` loads libcurl (`libwebp.so.7`/`.6`, `libwebp.7.dylib`, `libwebp-7.dll`). Linux's debug build is
+  `FFMPEG=0` by default, so before this it never showed a site preview: every one logged *could not be decoded*.
+- A system with neither logs `webp: no libwebp on this system` once and the box says *No preview*.
+
+A preview that failed is not asked for again while its row is listed (`no_preview`); a new search lists it afresh.
 
 **wc3maps.com** has a JSON API, but Cloudflare answers every request that is not a browser's with a challenge,
 `robots.txt` included. The browser does not try to get past that. `MS_HOST` and the parser are the places a second
@@ -190,6 +208,7 @@ current map list's folder, and `menu_maps_refresh` rescans local maps.
 | --- | --- |
 | [common/mapsite.c](https://github.com/saschb2b/open-work-work/blob/dev/common/mapsite.c) | Pages, addresses, hosts, folder and file names, the index, the content check; no network or UI |
 | [client/cl_mapsite.c](https://github.com/saschb2b/open-work-work/blob/dev/client/cl_mapsite.c) | The commands, the request thread, pacing, the page cache, previews, downloads and duplicates |
+| [client/cl_webp.c](https://github.com/saschb2b/open-work-work/blob/dev/client/cl_webp.c) | WebP previews through the system's libwebp, loaded at run time, for builds without FFmpeg |
 | [client/cl_http.c](https://github.com/saschb2b/open-work-work/blob/dev/client/cl_http.c) | HTTPS GET shared with the [updater](updates.md); each request names its allowed hosts |
 | [games/warcraft-3/menu/screens/map_browser.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/screens/map_browser.c) | The glue screen and the Online Maps button |
 | [games/warcraft-3/menu/menu_map_catalog.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/menu_map_catalog.c) | The local map catalog: the scan, reading map headers, `cache/maplist.txt` |
@@ -210,6 +229,15 @@ current map list's folder, and `menu_maps_refresh` rescans local maps.
   and `OWW_UI_TEST=1`, `com_cmdfile` drives the screen: `menu_map_browser`, `click PlayerNameEditBox`, `type lost
   temple`, `click LoadButton`, `menu_mapsite_select 2`, `click JoinButton` (Download, then Use Map). `type <text>`
   types into the focused edit box. Give each run its own `XDG_DATA_HOME`.
+- `tools/oww.py test mapsite 'mapsite.preview*'` decodes `tests/resources/mapsite/preview-16x8.webp` (made up, 72
+  bytes) through libwebp in a build without FFmpeg and checks the TGA's size and colours, and that a broken one gives
+  *No preview* and is not fetched again; `mapsite.description*` checks the text cleanup on a made-up page.
+- `tools/oww.py test menu 'menu_map_browser_info*'`: the description's whole lines, its scroll range from the top,
+  the wheel through `M_MouseEvent`, and the preview box's two notes.
+- **Shots.** With the feed (`OWW_MAPSITE_FEED`) a `tools/oww.py shot menu --do` script reaches a map's page and
+  preview: the screen's own commands go through `Cbuf_AddText` and so run after the rest of the script, so select
+  with both `cmd menu_mapsite_select N` (the screen) and `cmd mapsite_select N` (the fetch, at once). `ed_wheel` does
+  not scroll glue lists in a scripted run; the menu test covers the wheel.
 - `make test-menu` (`tools/oww.py test menu 'menu_map_search*'`): matching and typos, the order of the tiers and
   sorts, cache lines with escapes and malformed lines, the catalog reading each map once until its time changes or
   it comes back after deletion, and the LAN and custom game lists through their commands and search boxes.

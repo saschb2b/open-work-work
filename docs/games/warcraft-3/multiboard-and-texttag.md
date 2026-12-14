@@ -233,7 +233,10 @@ Showing a dialog lays nothing out. So (#485):
 - **A later dialog overlaps.** A dialog shown over boards already drawn sits at its own place (the screen's edge,
   `hud.corner`) on top of the board's right end; the boards do not move. Displaying those boards again, or hiding
   and redisplaying them, while the dialog shows keeps them drawn where they were. This is what a map that shows its
-  board at start and a timer later (a respawn or round timer) looks like.
+  board at start and a timer later (a respawn or round timer) looks like, Footmen Frenzy FFA's "Leaderboard" multiboard
+  under its "Next Payload Spawning:" dialog among them. Probe `tools/parity/probes/timer-dialog-title.j` (2026-12-14:
+  board at 1 s, dialog at 5 s, board hidden and displayed again at 9 s) drew the dialog over the board's right end
+  throughout.
 - **A leaderboard alone hangs from the dialog row.** With no multiboard drawn, a leaderboard whose viewer sees a timer
   dialog draws below the dialog row, its left edge at the row's left end and its right edge on the board column's
   edge, without the 0.006 inset it has alone at the top (its border 7 px further right at 1280 x 720 than the

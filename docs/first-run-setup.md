@@ -144,7 +144,11 @@ launcher computes its window size from the display's usable bounds and the deskt
 with no initial 640 by 480 resize flash: 1280 by 720 logical points (scaled by `Xft.dpi / 96` on X11/XWayland, matching
 the editor's [UI scale](editor/ui-scale.md), or overridden with `cl_launcher_scale`), so 2560 by 1440 physical pixels
 on a 2880 by 1920 200% laptop; half the screen's height where that is more (an unscaled 4K screen); and clamped to nine
-tenths of the screen's free area (less the taskbar) each way, so 1164 by 655 on a 1366 by 768 laptop. Steam Deck Game
+tenths of the screen's free area (less the taskbar) each way, so 1164 by 655 on a 1366 by 768 laptop; but never below
+the frameless window's 800 by 450 minimum (`WINDOW_CHROME_MIN_W`/`_H` in `client/tr_public.h`, clamped to the screen),
+since `R_SetWindowChrome` grows a smaller window from its top-left corner: on an 800 by 600 screen the cap opened it at
+720 by 405, centred, and the minimum pushed its close button 40 pixels off the right edge (#1350,
+`test_launcher_min_size.c`). It opens at 800 by 450 at (0, 75) there. Steam Deck Game
 Mode gives it the whole screen, since gamescope scales the one window it shows. The maximise button still fills the
 screen. The editor maximises its window. Until 2026-12-08 the launcher's resize applied the game's display, so with the
 default **Borderless** the launcher took the whole screen.

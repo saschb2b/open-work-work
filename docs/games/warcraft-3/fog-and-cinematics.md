@@ -79,7 +79,7 @@ ramps over about 12 px, one 32-unit fog cell at that camera.
 Open Work Work:
 
 - **Game.** `EnableWorldFogBoundary(false)` sets `RDF_NOFOGBOUNDARY` on the views (only the local player's under
-  `GetLocalPlayer`, as `FogEnable`); protocol 71.
+  `GetLocalPlayer`, as `FogEnable`); protocol 72.
 - **Renderer.** `R_FogBoundary()` (`r_war3map_bounds.c`) gives the playable area in the fog texture's coordinates,
   the space `v_texcoord2` is in; `R_SetSceneLight` copies it into `tr.scene.fogBounds` with the fog grid's size
   (`fogTexels`), or zero under `RDF_NOFOGBOUNDARY`, in a view without the world, or without fog data. The edge is the
