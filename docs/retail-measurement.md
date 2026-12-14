@@ -175,6 +175,12 @@ Emit ordered `Preload("PROBE ...")` observations, a final `PROBE done S end` and
 `PreloadGenEnd("name.txt")`. The [file format](games/warcraft-3/preload-files.md) includes unrelated engine loads.
 Only probe rows count. Leave probes with variable events or intermediate writes to their specialized comparisons.
 
+`--import PATH=FILE` (repeatable) writes a file into that map copy under PATH with `maptool -imports` before
+either engine plays it, for what a script cannot set: `--import war3mapMisc.txt=build/misc.txt` with `[Misc]` and
+`FollowRange=200` changes that gameplay constant in both engines (1.29.2 and the engine read a map's
+`war3mapMisc.txt` over `Units\MiscData.txt`). The imported bytes are part of the map, so each set of imports gets
+its own reference.
+
 `--record` uses the managed retail runner twice. Only complete, identical observations become a local regression
 fixture under the main checkout's `build/parity/references/`. The key hashes the packed map and file sizes and
 modification times for the retail executable and main archives. Record again after changing data, even if a copy

@@ -83,8 +83,9 @@ Warcraft III assets and game data, plus the repository's own checks.
     (`oww_editor.py`, [AI bridge](../docs/editor/ai-bridge.md)).
   - `queue [--claim auto|AREA | --release]`: group GitHub bugs and parity work, reserve a batch across local
     worktrees (`oww_queue.py`). [Queue](../docs/retail-measurement.md#queue).
-  - `parity PROBE.j [--record]`: run both engines on one generated map or replay the saved retail observations
-    (`oww_parity.py`). [Comparison](../docs/retail-measurement.md#repeatable-comparisons).
+  - `parity PROBE.j [--record] [--import PATH=FILE]`: run both engines on one generated map or replay the saved
+    retail observations (`oww_parity.py`). `--import` writes a file into the map under PATH first (repeatable), e.g.
+    `war3mapMisc.txt=build/misc.txt` for other gameplay constants. [Comparison](../docs/retail-measurement.md#repeatable-comparisons).
     `tests/test_parity_workflow.py` covers both commands in `make test-render-harness`.
   - `shot START --do "wait 2; click 640 400; key Escape; shot a"` (or `--do-file FILE`), `retail MAP --do "..."`:
     one input script for both engines, with clicks, drags, keys, typed text, chat cheats and named shots
