@@ -5098,6 +5098,7 @@ bool unit_issueorder(edict_t *, cstring_t, vec2_t const *);
 bool unit_issueimmediateorder(edict_t *, cstring_t);
 bool unit_issuetargetorder(edict_t *, cstring_t, edict_t *);
 bool G_IssueImmediateOrderById(edict_t *, uint32_t); /* an order id, or a type to train, upgrade into or research */
+bool G_IssueCancelOrder(edict_t *); /* g_cancel_order.c: the Cancel button's order 851976 on a structure */
 bool G_IssuePointOrderById(edict_t *, uint32_t, vec2_t const *); /* an order id, or a building to build */
 bool G_IssueTargetOrderById(edict_t *, uint32_t, edict_t *); /* an order id, or 'ugol' on a gold mine */
 bool G_TransformUnitType(edict_t *, uint32_t);
