@@ -345,6 +345,11 @@ $(BIN_DIR)/imgdiff$(EXE_EXT): tools/imgdiff.c renderer/stb/stb_image.h renderer/
 	@echo "[imgdiff]"
 	@$(CC) $(CFLAGS) -o $@ tools/imgdiff.c -lm
 
+# blp2jpg defines stb_image with the engine's BLP1 JPEG band order, so it links no renderer either; it reads archives
+# through tool_common.h, which includes common/mpq.c.
+$(BIN_DIR)/blp2jpg$(EXE_EXT): tools/blp2jpg.c $(TOOL_DEPS) renderer/stb/stb_image.h renderer/stb/stb_image_write.h vendor/blast/blast.c | $(BIN_DIR)
+	@$(CC) $(CFLAGS) -o $@ tools/blp2jpg.c vendor/blast/blast.c -lz -lm
+
 $(FONT_HEADER): $(FONT_SRC) $(BIN_DIR)/img2sysfont$(EXE_EXT)
 	@$(BIN_DIR)/img2sysfont$(EXE_EXT) $(FONT_SRC) $(FONT_HEADER) $(FONT_SYMBOL)
 

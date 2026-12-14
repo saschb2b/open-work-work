@@ -140,7 +140,7 @@ To check a buff against the data, read the `targsN` and `BuffIDN` cells of the r
 that added `g_buff_side.c` lists all 90 with their rows):
 
 ```sh
-build/bin/mpqtool -data "$WC3DATA" cat 'Units\AbilityData.slk' > build/AbilityData.slk
+tools/oww.py data cat 'Units\AbilityData.slk' -o build/AbilityData.slk
 grep -n '"Bmfl' build/AbilityData.slk   # row numbers (Y) of the rows naming Mana Flare's buffs
 ```
 
