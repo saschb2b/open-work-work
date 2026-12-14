@@ -598,7 +598,7 @@ $(eval $(call test_schema,test-core,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS) -D
 # The updater's pure parts: versions, update.json, SHA-256, the archive readers and a staged release put in place.
 $(eval $(call test_schema,test-mapsite,$(SHARED_LIB) common/mapsite.h common/update.h client/cl_http.h client/cl_mapsite.h $(wildcard tests/resources/mapsite/*.html),$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS,$(BIN_DIR)/test_mapsite$(EXE_EXT),tests/test_runner.c tests/test_mapsite.c common/mapsite.c common/update.c client/cl_mapsite.c,-lshared $(LIBS) -lm,))
 $(eval $(call test_schema,test-update,$(SHARED_LIB) common/update.h,$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_update$(EXE_EXT),tests/test_runner.c tests/test_update.c tests/test_update_recomplauncher.c common/update.c common/update_apply.c,-lshared -lm -lz,))
-$(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMPQ_TEST_API -DBZ_TESTS,$(BIN_DIR)/test_mpq_compression$(EXE_EXT),tests/test_runner.c tests/test_mpq_compression.c tests/test_mpq_raw_sector.c common/mpq.c,-lshared -lm -lz,))
+$(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMPQ_TEST_API -DBZ_TESTS,$(BIN_DIR)/test_mpq_compression$(EXE_EXT),tests/test_runner.c tests/test_mpq_compression.c tests/test_mpq_huffman.c tests/test_mpq_raw_sector.c common/mpq.c,-lshared -lm -lz,))
 
 # The map editor's and launcher's tests: found by name, so a new one needs no line here. Tests run in source order;
 # a test must not lean on what a test in another file left behind.

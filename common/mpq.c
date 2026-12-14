@@ -62,6 +62,7 @@
 #define MPQ_COMP_ADPCM_STEREO 0x80 // mask bit; two-channel Blizzard ADPCM
 #define MPQ_HUFF_SYMBOLS      258 // symbols; 256 bytes plus end and escape markers
 #define MPQ_HUFF_NODES        515 // nodes; full adaptive tree capacity
+#define MPQ_HUFF_PEEK_BITS    8 // bits; one table step decodes most WAVE-profile symbols (a 256-entry table per tree)
 #define MPQ_ADPCM_INIT_STEP   44 // table index; Blizzard ADPCM initial quantizer step
 
 typedef struct mpqHuffNode_s {
@@ -69,10 +70,18 @@ typedef struct mpqHuffNode_s {
     uint32_t value, weight;
 } mpqHuffNode_t;
 
+/* Where MPQ_HUFF_PEEK_BITS bits lead from the root: a leaf in `bits` bits, or the node reached after all of them. An
+ * entry holds while its gen matches the tree's; the tree changes only when a new symbol is inserted. */
+typedef struct {
+    mpqHuffNode_t *node;
+    uint32_t gen, bits;
+} mpqHuffPeek_t;
+
 typedef struct {
     mpqHuffNode_t head, nodes[MPQ_HUFF_NODES];
     mpqHuffNode_t *symbols[MPQ_HUFF_SYMBOLS];
-    uint32_t used;
+    uint32_t used, gen;
+    mpqHuffPeek_t peek[1 << MPQ_HUFF_PEEK_BITS];
 } mpqHuffTree_t;
 
 typedef struct {
@@ -195,13 +204,39 @@ static bool Mpq_ReadBits(mpqBitReader_t *r, uint32_t count, uint32_t *value) {
     return true;
 }
 
+/* The next count bits without consuming them; false near the stream's end, where the decoder walks bit by bit. */
+static bool Mpq_PeekBits(mpqBitReader_t *r, uint32_t count, uint32_t *value) {
+    while (r->count < count && r->cur < r->end) r->bits |= (uint32_t)*r->cur++ << r->count, r->count += 8;
+    *value = r->bits & ((1u << count) - 1);
+    return r->count >= count;
+}
+
+/* The node MPQ_HUFF_PEEK_BITS bits of code lead to, walked from the root once per tree change. Decoding walked every
+ * bit of every symbol, which made Huffman 3/4 of reading WC3's 22 MB ambient loops (0.6 s each at map load). */
+static mpqHuffNode_t *Mpq_HuffPeek(mpqHuffTree_t *tree, uint32_t code) {
+    mpqHuffPeek_t *peek = &tree->peek[code];
+    if (peek->gen != tree->gen) {
+        mpqHuffNode_t *node = tree->head.next;
+        uint32_t n = 0;
+        for (; node->low && n < MPQ_HUFF_PEEK_BITS; n++) node = code >> n & 1 ? node->low->prev : node->low;
+        *peek = (mpqHuffPeek_t){ .node = node, .gen = tree->gen, .bits = n };
+    }
+    return peek->node;
+}
+
 static bool Mpq_HuffDecode(uint8_t const *src, uint32_t src_size, uint8_t *dst, uint32_t cap, uint32_t *out_size) {
     mpqBitReader_t bits = { src, src + src_size, 0, 0 };
     mpqHuffTree_t tree;
     uint32_t profile, used = 0;
     if (!Mpq_ReadBits(&bits, 8, &profile) || !Mpq_HuffBuild(&tree, profile)) return false;
+    tree.gen = 1;
     while (used < cap) {
         mpqHuffNode_t *node = tree.head.next;
+        uint32_t code;
+        if (Mpq_PeekBits(&bits, MPQ_HUFF_PEEK_BITS, &code)) {
+            node = Mpq_HuffPeek(&tree, code);
+            bits.bits >>= tree.peek[code].bits; bits.count -= tree.peek[code].bits;
+        }
         while (node->low) {
             uint32_t bit;
             if (!Mpq_ReadBits(&bits, 1, &bit)) return false;
@@ -211,7 +246,7 @@ static bool Mpq_HuffDecode(uint8_t const *src, uint32_t src_size, uint8_t *dst, 
         if (value == 256) { *out_size = used; return true; }
         if (value == 257) {
             if (!Mpq_ReadBits(&bits, 8, &value) || !Mpq_HuffInsert(&tree, value)) return false;
-            node = tree.symbols[value]; Mpq_HuffRebalance(&tree, node);
+            node = tree.symbols[value]; Mpq_HuffRebalance(&tree, node); tree.gen++;
         }
         dst[used++] = (uint8_t)value;
     }
@@ -2074,11 +2109,40 @@ static bool Mpq_UnpackSector(mpqDecompress_t *dec)
     return true;
 }
 
+/* The compressed bytes of sectors [first, last) of one read, fetched in one go: the only part of a sectored read that
+ * holds the archive's lock. */
+typedef struct {
+    uint8_t *data;
+    uint32_t first, last, start, size;
+} mpqRawSectors_t;
+
+/* Sectors from first (the read's first, or the one after it when the file's cached sector covers that) to the read's
+ * last. False when out of memory or the archive is short; raw->data is then still the caller's to free. */
+static bool Mpq_ReadRawSectors(mpqRead_t const *r, uint32_t first, mpqRawSectors_t *raw)
+{
+    mpqFile_t const *f = r->file;
+    bool got;
+    raw->first = first;
+    raw->last = MIN(f->sector_count, (r->offset + r->size - 1) / r->mpq->sector_size + 1);
+    raw->start = f->sector_offsets[MIN(raw->first, raw->last)];
+    raw->size = raw->first < raw->last && f->sector_offsets[raw->last] > raw->start
+        ? f->sector_offsets[raw->last] - raw->start : 0;
+    if (!(raw->data = (uint8_t *)malloc(raw->size ? raw->size : 1))) return false;
+    Sys_MutexLock(&r->mpq->lock);
+    got = !raw->size || (MpqSeek(r->mpq, r->block->dwBlockOffset + raw->start) &&
+                         MpqRead(r->mpq, raw->data, raw->size) == raw->size);
+    Sys_MutexUnlock(&r->mpq->lock);
+    return got;
+}
+
+/* A compressed file in sectors. Only reading the sectors' compressed bytes takes the archive's lock, in one read;
+ * they are decrypted and unpacked after it into this call's own buffer, so threads reading different files of one
+ * archive decompress side by side. Unpacking under the lock queued the sound loader's threads behind each 22 MB
+ * ambient loop (a quarter of a second each) and the client's model reads behind the server's. */
 static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
 {
     mpqFile_t *mpqfile = r->file;
     mpqArchive_t *mpq = r->mpq;
-    mpqBlockEntry_t const *block = r->block;
     uint8_t *dest = r->dest;
     uint32_t const toRead = r->size;
     uint32_t read_so_far = 0;
@@ -2086,6 +2150,9 @@ static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
     uint32_t bytes_in_sector;
     uint32_t sector_start;
     uint32_t sector_offset;
+    mpqRawSectors_t raw;
+    uint8_t *sector;
+    bool got;
 
     if (!mpqfile->sector_offsets || mpqfile->sector_count == 0) {
         if (bytesRead) *bytesRead = 0;
@@ -2094,8 +2161,11 @@ static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
 
     sector_start = (r->offset / mpq->sector_size);
     sector_offset = (r->offset % mpq->sector_size);
+    got = Mpq_ReadRawSectors(r, sector_start + (mpqfile->cache_sector_plus1 == sector_start + 1 &&
+                                                mpqfile->cache_data), &raw);
+    got = (sector = (uint8_t *)malloc(mpq->sector_size)) && got;
 
-    while (read_so_far < toRead && sector_start < mpqfile->sector_count) {
+    while (got && read_so_far < toRead && sector_start < mpqfile->sector_count) {
         uint32_t sector_start_offset;
         uint32_t sector_end_offset;
         uint32_t sector_compressed_size;
@@ -2135,32 +2205,25 @@ static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
             }
         }
 
-        compressed = (uint8_t *)malloc(sector_compressed_size);
-        if (!compressed) {
+        if (sector_start < raw.first || sector_start >= raw.last || sector_start_offset < raw.start ||
+            sector_end_offset - raw.start > raw.size) {
             break;
         }
-
-        MpqSeek(mpq, block->dwBlockOffset + sector_start_offset);
-        if (MpqRead(mpq, compressed, sector_compressed_size) != sector_compressed_size) {
-            free(compressed);
-            break;
-        }
+        compressed = raw.data + (sector_start_offset - raw.start);
 
         if (mpqfile->flags & MPQ_FILE_ENCRYPTED)
             DecryptBlock(compressed, sector_compressed_size, mpqfile->file_key + sector_start);
-        mpqDecompress_t dec = { compressed, sector_compressed_size, mpq->sector_buffer, sector_uncompressed_size, 0 };
+        mpqDecompress_t dec = { compressed, sector_compressed_size, sector, sector_uncompressed_size, 0 };
         if (!Mpq_UnpackSector(&dec)) {
-            free(compressed);
             break;
         }
         bytes_in_sector = dec.out_size;
-        free(compressed);
 
         if (!mpqfile->cache_data) {
             mpqfile->cache_data = (uint8_t *)malloc(mpq->sector_size);
         }
         if (mpqfile->cache_data && bytes_in_sector <= mpq->sector_size) {
-            memcpy(mpqfile->cache_data, mpq->sector_buffer, bytes_in_sector);
+            memcpy(mpqfile->cache_data, sector, bytes_in_sector);
             mpqfile->cache_size = bytes_in_sector;
             mpqfile->cache_sector_plus1 = sector_start + 1;
         }
@@ -2174,12 +2237,13 @@ static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
             to_read_in_block = (toRead - read_so_far);
         }
 
-        memcpy(dest, &mpq->sector_buffer[sector_offset], to_read_in_block);
+        memcpy(dest, &sector[sector_offset], to_read_in_block);
         dest += to_read_in_block;
         read_so_far += to_read_in_block;
         sector_offset = 0;
         sector_start++;
     }
+    free(raw.data), free(sector);
 
     mpqfile->current_pos += read_so_far;
     if (bytesRead) *bytesRead = read_so_far;
@@ -2187,8 +2251,9 @@ static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
     return read_so_far > 0 || toRead == 0;
 }
 
-/* Reads seek the archive's shared stream and decompress into its shared sector buffer, so they hold the archive's
- * lock: the local server thread and the client thread read the same archives (docs/architecture/threads.md). */
+/* Reads seek the archive's shared stream, so they hold the archive's lock: the local server thread, the client thread
+ * and the sound loader read the same archives (docs/architecture/threads.md). A sectored file takes it only for its
+ * compressed bytes (Mpq_ReadSectors); stored and single-unit files are small and read whole under it. */
 bool SFileReadFile(handle_t file, void *buffer, uint32_t toRead, uint32_t *bytesRead, void *overlapped)
 {
     mpqFile_t *mpqfile = (mpqFile_t *)file;
@@ -2212,10 +2277,11 @@ bool SFileReadFile(handle_t file, void *buffer, uint32_t toRead, uint32_t *bytes
     read = (mpqRead_t){ .file = mpqfile, .mpq = mpqfile->archive,
                         .block = &mpqfile->archive->blocktable[mpqfile->block_index],
                         .dest = (uint8_t *)buffer, .offset = mpqfile->current_pos, .size = toRead };
+    if ((read.block->dwFlags & MPQ_FILE_COMPRESS) && !(read.block->dwFlags & MPQ_FILE_SINGLE_UNIT))
+        return Mpq_ReadSectors(&read, bytesRead);
     Sys_MutexLock(&read.mpq->lock);
-    ok = !(read.block->dwFlags & MPQ_FILE_COMPRESS) ? Mpq_ReadStored(&read, bytesRead) :
-         read.block->dwFlags & MPQ_FILE_SINGLE_UNIT ? Mpq_ReadSingleUnit(&read, bytesRead) :
-                                                      Mpq_ReadSectors(&read, bytesRead);
+    ok = !(read.block->dwFlags & MPQ_FILE_COMPRESS) ? Mpq_ReadStored(&read, bytesRead)
+                                                    : Mpq_ReadSingleUnit(&read, bytesRead);
     Sys_MutexUnlock(&read.mpq->lock);
     return ok;
 }
