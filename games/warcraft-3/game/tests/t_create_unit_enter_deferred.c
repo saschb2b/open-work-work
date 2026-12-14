@@ -3,6 +3,7 @@
  * pass after the script (#1275, probe create-unit-enter.j: make, filter, refuse, made for both units, then cond and act
  * for each). Ours ran condition and actions inside CreateUnit too. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 bool run_test_jass(cstring_t src);

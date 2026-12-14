@@ -4,7 +4,9 @@
  * backslashes, compared without case.
  */
 #include "games/warcraft-3/common/w3_imports.h"
+#include "games/warcraft-3/common/w3_objects.h"
 #include "games/warcraft-3/common/w3_regions.h"
+#include <ctype.h>
 #include <stdlib.h>
 
 void W3_ImportName(impEntry_t const *e, char *out, size_t size) {
@@ -78,11 +80,76 @@ void W3_ImportRemove(w3MapDoc_t *doc, uint32_t index) {
     ARRAY_COUNT(imp->files)--;
 }
 
-uint32_t W3_ImportUses(w3MapDoc_t *doc, cstring_t name) {
+/* Whether n bytes of a value name the archive path (W3_ImportUsers): the same letters without case, either slash; a
+ * model's value with .mdl or without an end names the .mdx (the tables write .mdl, the engine reads .mdx). */
+static bool W3I_Names(cstring_t value, size_t n, cstring_t name) {
+    size_t const len = strlen(name), stem = len > 4 && !strcasecmp(name + len - 4, ".mdx") ? len - 4 : len;
+    size_t i = 0;
+    while (i < n && i < len && (tolower((uint8_t)value[i]) == tolower((uint8_t)name[i]) || (strchr("\\/", value[i]) && strchr("\\/", name[i]))))
+        i++;
+    if (i == n && n == len) return true;
+    return stem < len && i >= stem && (n == stem || (n == len && !strncasecmp(value + stem, ".mdl", 4)));
+}
+
+static void W3I_Use(uint32_t *uses, w3UseFn_t fn, void *user, w3ImportUse_t const use) {
+    if (fn) fn(&use, user);
+    (*uses)++;
+}
+
+/* Each element of the object data's text values (war3map.w3u ... w3q) that names the path. */
+static void W3I_ObjectUses(w3MapDoc_t *doc, cstring_t name, uint32_t *uses, w3UseFn_t fn, void *user) {
+    FOR_LOOP(k, W3O_KINDS) {
+        w3MapFile_t const *file = W3Map_Find(doc, w3_obj_kinds[k].file);
+        objFile_t const *obj = file ? file->data : NULL;
+        FOR_LOOP(r, obj ? ARRAY_COUNT(obj->original) + ARRAY_COUNT(obj->custom) : 0) {
+            bool const custom = r >= ARRAY_COUNT(obj->original);
+            objRecord_t const *rec = custom ? &obj->custom[r - ARRAY_COUNT(obj->original)] : &obj->original[r];
+            FOR_EACH_ARRAY(objSet_t, set, rec->sets) FOR_EACH_ARRAY(objMod_t, mod, set->mods) {
+                for (cstring_t at = mod->type == OBJ_STRING ? mod->value.s : NULL; at; at = strchr(at, ',') ? strchr(at, ',') + 1 : NULL)
+                    if (W3I_Names(at, strcspn(at, ","), name))
+                        W3I_Use(uses, fn, user, (w3ImportUse_t){ W3_USE_OBJECT, k, custom ? rec->id : rec->base, rec->base, mod->id, mod->level });
+            }
+        }
+    }
+}
+
+/* Each string literal of war3map.j that names the path, unescaped as JASS reads it; a line comment holds none. */
+static void W3I_ScriptUses(w3MapDoc_t *doc, cstring_t name, uint32_t *uses, w3UseFn_t fn, void *user) {
+    w3MapFile_t const *file = W3Map_Find(doc, "war3map.j");
+    blobFile_t const *blob = file ? file->data : NULL;
+    uint8_t const *b = blob ? blob->bytes : NULL;
+    uint32_t const n = blob ? ARRAY_COUNT(blob->bytes) : 0;
+    char lit[W3_IMPORT_PATH];
+    for (uint32_t i = 0, line = 1; i < n; i++) {
+        if (b[i] == '/' && i + 1 < n && b[i + 1] == '/') { /* to the line's end: a quote there opens no string */
+            while (i + 1 < n && b[i + 1] != '\n') i++;
+            continue;
+        }
+        line += b[i] == '\n';
+        if (b[i] != '"') continue;
+        size_t len = 0;
+        for (i++; i < n && b[i] != '"' && b[i] != '\n'; i++) {
+            if (b[i] == '\\' && i + 1 < n) i++;
+            if (len < sizeof(lit)) lit[len] = (char)b[i];
+            len++;
+        }
+        if (len < sizeof(lit) && W3I_Names(lit, len, name)) W3I_Use(uses, fn, user, (w3ImportUse_t){ W3_USE_SCRIPT, line });
+        if (i < n && b[i] == '\n') line++;
+    }
+}
+
+uint32_t W3_ImportUsers(w3MapDoc_t *doc, cstring_t name, w3UseFn_t fn, void *user) {
     w3MapFile_t const *fs = W3Map_Find(doc, "war3map.w3s"), *fi = W3Map_Find(doc, "war3map.w3i");
     w3sFile_t const *w3s = fs ? fs->data : NULL;
     w3iFile_t const *w3i = fi ? fi->data : NULL;
-    uint32_t uses = w3i && w3i->loadModel && !strcasecmp(w3i->loadModel, name);
-    FOR_LOOP(i, w3s ? ARRAY_COUNT(w3s->sounds) : 0) uses += w3s->sounds[i].path && !strcasecmp(w3s->sounds[i].path, name);
+    uint32_t uses = 0;
+    FOR_LOOP(i, w3s ? ARRAY_COUNT(w3s->sounds) : 0) {
+        cstring_t const path = w3s->sounds[i].path;
+        if (path && W3I_Names(path, strlen(path), name)) W3I_Use(&uses, fn, user, (w3ImportUse_t){ W3_USE_SOUND, i });
+    }
+    if (w3i && w3i->loadModel && W3I_Names(w3i->loadModel, strlen(w3i->loadModel), name))
+        W3I_Use(&uses, fn, user, (w3ImportUse_t){ W3_USE_LOADSCREEN });
+    W3I_ObjectUses(doc, name, &uses, fn, user);
+    W3I_ScriptUses(doc, name, &uses, fn, user);
     return uses;
 }

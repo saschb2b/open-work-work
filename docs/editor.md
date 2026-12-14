@@ -201,6 +201,7 @@ at the same place conflict.
 | [M2: terrain (begun)](editor/terrain.md) | The terrain palette: height brushes, Apply Texture, Apply Cliff and cliff types |
 | [Modify Tileset](editor/tileset.md) | The Advanced menu: Modify Tileset, Replace Tiles, Replace Cliff Type |
 | [Pathing](editor/pathing.md) | `war3map.wpm` rebuilt after edits as World Editor writes it; the pathing view; `maptool -pathing` |
+| [The pathing view](editor/pathing-view.md) | View > Pathing tinting every cell of the map, with a legend chip in World Editor's words |
 | [Draw distance](editor/draw-distance.md) | The view's far plane behind the whole map; the view in a wide window |
 | [Shadows](editor/shadows.md) | `war3map.shd` baked after edits as World Editor bakes it; `maptool -shadows` |
 | [Minimap](editor/minimap.md) | The map's preview, `war3mapMap.blp` and `war3map.mmp`, drawn again on save; `maptool -minimap` |
@@ -209,9 +210,12 @@ at the same place conflict.
 | [Selection](editor/selection.md) | Selecting one object or several (Shift, the rectangle, Select All), moving and deleting a selection as one edit, the box over a selected doodad or unit |
 | [Variation and scale in the Doodad palette](editor/palette-variation.md) | Place Random Variation with the list of variations, Random Scale |
 | [The Doodad palette's first category and its tileset list](editor/doodad-palette.md) | The palette opens on `DefaultDoodadCategory`; a drop-down of `[TileSets]` lists another tileset's doodads |
+| [Doodad Paint mode](editor/doodad-paint.md) | The Doodad palette's Paint Mode: holding the left button strews the chosen doodad inside Brush Size, Density at each step, where the ground takes it; one stroke is one edit |
 | [Cut, copy and paste](editor/clipboard.md) | Edit > Cut, Copy and Paste of placed doodads and units, the toolbar's three buttons, a paste put down at the pointer as one edit; what of it is World Editor's data |
 | [Symmetry and brush size keys](editor/symmetry.md) | The Symmetry tool: a half or a quarter mirrored or turned over the rest of a melee map, terrain, doodads and units, owners by start location, one edit; `[` and `]` for the brush size; `ed_symmetry` |
+| [Map Check](editor/map-check.md) | Advanced > Map Check: a melee map's missing start locations, starts a town hall cannot be built on, unequal gold mine distances, starts cut off from each other and gold mines without a mirrored counterpart, as Console rows that go to their object; `ed_mapcheck` |
 | [Units and items](editor/units-and-items.md) | The Unit palette: units, buildings, heroes, items and start locations for a player |
+| [Creep levels](editor/creep-levels.md) | Each creep's level on its Unit palette icon, and a level menu for Neutral Hostile and the Naga |
 | [Click helpers](editor/click-helpers.md) | World Editor's helper model on the types too small or too high to click; the View menu's switch |
 | [Exact positions](editor/exact-placement.md) | Where a placement lands, what World Editor 1.29.2 offers for an exact position (no snapping for units, no position field), a script's `ed_place x y` |
 | [Nudge Selection](editor/nudge.md) | Edit > Nudge Selection: the number pad moves, turns and scales the selected doodad or unit a step, each one edit |
@@ -245,7 +249,9 @@ at the same place conflict.
 | [Object Editor: colour codes previewed](editor/object-tooltip-preview.md) | A text with the game's colour and line codes drawn under the value dialog as the game draws it |
 | [Object Editor: the asset picker](editor/asset-picker.md) | An icon or a model field chosen from the map's imports or the game data: tabs, filter, icon grid, the path field |
 | [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
+| [When an edit ends the melee map](editor/melee-toast.md) | A toast with What changes? and Undo, World Editor's list of reasons with what the game does differently, the Inspector's "Melee Map: No, because ..." |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
+| [Preferences](editor/preferences.md) | File > Preferences... with its Test Map page: difficulty, player profile, fixed random seed and the copy's name for a test run |
 | [Test Map options and the Play tab](editor/test-map-options.md) | The slots, speed, fog and victory options of a test run, as the AI Editor's Test Configuration has them, and the test game's log in the bottom dock |
 | [M6: The generated script](editor/map-script.md) | `war3map.j` written from the map's files and default triggers as World Editor writes it; `maptool -jassgen` |
 | [M6: The Trigger Editor](editor/triggers.md) | `war3map.wtg` and `war3map.wct`, the Trigger Editor's window and tree, its edits, the script written from the triggers |
@@ -255,7 +261,11 @@ at the same place conflict.
 | [Trigger Editor: triggers the script cannot be written from](editor/trigger-check.md) | The tree's mark, Console rows that open the function, the question before Save and Test Map, Validate's answer, a script error's trigger and line |
 | [Trigger Editor: Find References](editor/trigger-references.md) | Every use of a variable, generated global, object id or function in the triggers; the References tab; a variable's uses counted, renamed and asked about on delete |
 | [Trigger Editor: search and trigger text](editor/trigger-search.md) | The tree's filter, the function picker's ranked search, a new function after the chosen row, strings and `<gen>` names in the trigger text |
+| [Triggers as text](editor/trigger-text.md) | `maptool -trigtext`: a map's GUI triggers one Trigger Editor row a line, in World Editor's words, for readable diffs |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
+| [Import Manager: Find Uses](editor/import-uses.md) | What names an imported file (sounds, loading screen, object data, script) as Console rows that open the object; the Used count as a link |
+| [Import Manager: preview](editor/import-preview.md) | The chosen file under the list: an image's thumbnail and size, a sound's Play, format and length; icons imported over a data path draw at once |
+| [Broken asset paths and Check Map Assets](editor/asset-check.md) | A model or icon path nobody has drawn red with "(not found)"; Check Map Assets lists them; InvalidModel stand-ins as Console rows that open the object |
 | [Dropping files onto the editor](editor/drop-import.md) | Files dragged onto the window imported into the open map as one undoable edit; a dropped map opens |
 | [Imported assets](editor/imported-assets.md) | The open map's files read before the game data: an imported model, texture or sound draws and plays at once after an import, a move, a delete, an undo |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |

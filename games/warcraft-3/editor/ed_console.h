@@ -17,6 +17,9 @@ void Ed_ConsoleLog(edpToastKind_t kind, cstring_t msg);
 typedef bool (*edConsoleJump_t)(int32_t a, int32_t b);
 void Ed_ConsoleLogAt(edpToastKind_t kind, cstring_t msg, edConsoleJump_t jump, int32_t a, int32_t b);
 uint32_t Ed_ConsoleCount(void);
+/* Row i's text, oldest first (what a test or the AI bridge reads of rows the drawer has scrolled away); NULL past the
+ * last. */
+cstring_t Ed_ConsoleText(uint32_t i);
 void Ed_ConsolePanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds);
 
 #endif

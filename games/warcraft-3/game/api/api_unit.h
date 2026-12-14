@@ -1132,7 +1132,8 @@ uint32_t IsUnitSelected(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
     if (!whichUnit || !whichPlayer) return jass_pushboolean(j, 0);
-    return jass_pushboolean(j, (whichUnit->selected >> PLAYER_NUM(whichPlayer)) & 1);
+    /* Selected on any machine that plays the player (g_views.c). */
+    return jass_pushboolean(j, !!(whichUnit->selected & G_PlayerSelectionMask(PLAYER_NUM(whichPlayer))));
 }
 uint32_t IsUnitRace(jass_t *j) {
     //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

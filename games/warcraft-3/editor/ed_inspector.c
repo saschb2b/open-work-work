@@ -7,7 +7,7 @@
 #include "ed_region.h"
 #include "ed_props.h"
 #include "ed_scen.h"
-#include "ed_melee.h"
+#include "ed_meleetoast.h"
 #include "ed_viewsel.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -106,12 +106,11 @@ static void Ed_InspectOverview(struct nk_context *nk) {
         return;
     }
     if (Edp_Section(nk, "Map Overview", &edi.sec_map)) {
-        char dim[48], counts[48], tileset[16], melee[ED_MAX_STRING];
+        char dim[48], counts[48], tileset[16];
         snprintf(dim, sizeof(dim), "%ux%u tiles", ed.doc.w3e ? ed.doc.w3e->width - 1 : 0, ed.doc.w3e ? ed.doc.w3e->height - 1 : 0);
         snprintf(tileset, sizeof(tileset), "%c", ed.doc.w3e ? (char)ed.doc.w3e->tileset : '?');
         edList_t const *lu = Ed_List(LAYER_UNITS), *ld = Ed_List(LAYER_DOODADS);
         edList_t const *lr = Ed_List(LAYER_REGIONS), *lc = Ed_List(LAYER_CAMERAS);
-        Ed_MeleeStatus(melee, sizeof(melee));
         Edp_PropStatic(nk, "File", ed.doc.path);
         Edp_PropStatic(nk, "Dimensions", dim);
         Edp_PropStatic(nk, "Tileset", tileset);
@@ -121,7 +120,7 @@ static void Ed_InspectOverview(struct nk_context *nk) {
         Edp_PropStatic(nk, "Doodads", counts);
         snprintf(counts, sizeof(counts), "%u / %u", lr ? ARRAY_COUNT(lr->recs) : 0, lc ? ARRAY_COUNT(lc->recs) : 0);
         Edp_PropStatic(nk, "Regions / Cams", counts);
-        Edp_PropStatic(nk, "Status", melee[0] ? melee : "Custom");
+        Ed_MeleeInspect(nk); /* "Melee Map: No, because ..." (ed_meleetoast.c) */
     }
     if (Edp_Section(nk, "Quick Actions", &edi.sec_actions)) {
         nk_layout_row_dynamic(nk, 26.0f, 1);

@@ -108,6 +108,12 @@ static bool creep_sleep_enter(edict_t *unit, uint32_t code) {
         unit_affectingcombat(unit) || !G_IsNight() || neutral_hostile_sleep_disabled()) {
         return false;
     }
+    /* Fix (#1328): an enemy in acquisition range keeps the creep awake to take it on, as in 1.29.2, where a troll made
+     * at midnight beside a paused Peasant 140 or 450 away attacked it and slept 0.2 s after the kill
+     * (creep-sleep-enemy.j). It fell asleep here on its first idle think whatever stood beside it. A creep already
+     * asleep does not look: one appearing beside it later leaves it asleep in both games. */
+    if (unit_has_attack(unit) && G_FindNearestEnemy(unit, G_AcquisitionRange(unit)))
+        return false;
 
     unit_setmove(unit, &creep_sleep_move);
     G_GetSleep(unit)->sleeping = true; /* G_UnitCanSleep established the record above. */
@@ -168,3 +174,20 @@ static void creep_sleep_message(edict_t *unit, abilityMsg_t msg) {
 
 void G_UnitSetCanSleep(edict_t *unit, bool enabled) { creep_sleep_message(unit, enabled ? A_ENABLE : A_DISABLE); }
 void G_UnitWakeUp(edict_t *unit) { creep_sleep_message(unit, A_CANCEL); }
+
+/* Fix (#1406): CreateUnit runs this once the new unit stands. In 1.29.2 a creep made at night is asleep when
+ * CreateUnit returns, so the camps a melee map makes in main() at 0:00 sleep (91 of Lost Temple's 101 units,
+ * creep-sleep-init.j). Here it fell asleep on its first idle think, 0.2 s later. Only creation calls this: waking
+ * stands the creep too, and the stand hook must not put it straight back to sleep. */
+void G_UnitSleepIfNight(edict_t *unit) { creep_sleep_message(unit, A_IDLE); }
+
+/* Fix (#1406): setting the clock to day wakes every sleeping creep inside the call, as 1.29.2's melee setup did:
+ * right after MeleeStartingVisibility set 8:00, none of the camps main() had put to sleep slept. Here they woke on
+ * their next think, a tick later. */
+void G_WakeCreepsIfDay(void) {
+    if (G_IsNight())
+        return;
+    FOR_LOOP(i, globals.num_edicts)
+        if (g_edicts[i].inuse)
+            creep_sleep_wake(g_edicts + i);
+}

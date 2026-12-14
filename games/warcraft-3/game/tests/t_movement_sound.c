@@ -9,6 +9,7 @@
  * order through the scheduler starts and ends it, death ends it, and an existing loop keeps its slot.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 
 void reset_entities(void);

@@ -3,6 +3,7 @@
  * the fog's own state changes, so the client keeps getting what it got before. */
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 static uint32_t rps_fog_to[MAX_CLIENTS]; /* svc_fogofwar messages unicast to each client entity */

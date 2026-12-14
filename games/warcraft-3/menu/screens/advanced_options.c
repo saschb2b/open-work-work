@@ -16,6 +16,7 @@
 static struct {
     AdvancedOptionsPane_t pane;
     frameDef_t *join;  /* Join In Progress, Open Work Work's own checkbox (AdvancedOptions_AddJoin) */
+    frameDef_t *delay; /* Observer Delay, Open Work Work's own popup under it (AdvancedOptions_AddDelay) */
     uint32_t options;
     bool multiplayer; /* the screen it was last bound to: single player disables Random Races and Observers */
 } adv = { .options = WC3_GAME_OPTIONS_DEFAULT };
@@ -45,9 +46,39 @@ static void AdvancedOptions_AddJoin(void) {
     UI_SetPoint(adv.pane.MapVisibilityMenu, FRAMEPOINT_TOPRIGHT, adv.join, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
 }
 
+/* Observer Delay (issue #1261, beyond 1.29.2): how far behind the game a late observer watches, so that it cannot
+ * tell a player what the others do now. It belongs to Join In Progress, so it sits right under that checkbox and is
+ * greyed out unless it is checked (the dependent-control rule again); a popup like Visibility's, of which it is a copy,
+ * because it is one choice of four. None is a new game's, as Join In Progress starts off: a host who lets strangers in
+ * sees the choice right below. Visibility moves down one more row. The rows are ours; GlobalStrings has none. */
+static void AdvancedOptions_AddDelay(void) {
+    frameDef_t *const above = UI_FindChildFrame(adv.pane.AdvancedOptionsPane, "JoinInProgressLabel");
+    frameDef_t *label, *menu;
+    if ((adv.delay = UI_FindChildFrame(adv.pane.AdvancedOptionsPane, "ObserverDelayMenu"))) return;
+    adv.delay = above && adv.join ? UI_CloneFrameTree(adv.pane.MapVisibilityMenu, adv.pane.AdvancedOptionsPane) : NULL;
+    label = adv.delay ? UI_CloneFrameTree(adv.pane.MapVisibilityLabel, adv.pane.AdvancedOptionsPane) : NULL;
+    if (!label || !(menu = UI_PopupMenuFrame(adv.delay))) {
+        fprintf(stderr, "AdvancedOptions: cannot add Observer Delay to the pane\n");
+        adv.delay = NULL;
+        return;
+    }
+    strlcpy(label->Name, "ObserverDelayLabel", sizeof(label->Name));
+    strlcpy(adv.delay->Name, "ObserverDelayMenu", sizeof(adv.delay->Name));
+    strlcpy(menu->Name, "ObserverDelayPopupMenuMenu", sizeof(menu->Name));
+    strlcpy(adv.delay->Popup.MenuFrame, menu->Name, sizeof(adv.delay->Popup.MenuFrame)); /* or it finds Visibility's */
+    UI_SetText(label, "Observer Delay:");
+    UI_MenuClearItems(menu);
+    FOR_LOOP(i, sizeof(wc3_option_observer_delay) / sizeof(*wc3_option_observer_delay))
+        UI_MenuAddItem(menu, wc3_option_observer_delay[i].label, (int32_t)i);
+    UI_SetPoint(label, FRAMEPOINT_TOPLEFT, above, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
+    UI_SetPoint(adv.pane.MapVisibilityLabel, FRAMEPOINT_TOPLEFT, label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
+    UI_SetPoint(adv.delay, FRAMEPOINT_TOPRIGHT, adv.join, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
+    UI_SetPoint(adv.pane.MapVisibilityMenu, FRAMEPOINT_TOPRIGHT, adv.delay, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
+}
+
 bool AdvancedOptions_Load(void) {
     bool const ok = AdvancedOptionsPane_Load(&adv.pane);
-    if (ok) AdvancedOptions_AddJoin();
+    if (ok) AdvancedOptions_AddJoin(), AdvancedOptions_AddDelay();
     return ok;
 }
 
@@ -56,11 +87,22 @@ static bool AdvancedOptions_FullObservers(uint32_t bits) {
 }
 
 uint32_t AdvancedOptions_Bits(void) {
-    uint32_t lan_only = WC3_MAP_OBSERVER_MASK | WC3_MAP_OBSERVERS_JOIN, bits;
+    uint32_t lan_only = WC3_MAP_OBSERVER_MASK | WC3_MAP_OBSERVERS_JOIN | WC3_MAP_OBSERVERS_DELAY, bits;
 
     FOR_LOOP(i, WC3_OPT_CHECKS) if (wc3_option_checks[i].lan_only) lan_only |= wc3_option_checks[i].flags;
     bits = adv.multiplayer ? adv.options : adv.options & ~lan_only;
-    return AdvancedOptions_FullObservers(bits) ? bits : bits & ~WC3_MAP_OBSERVERS_JOIN;
+    bits = AdvancedOptions_FullObservers(bits) ? bits : bits & ~WC3_MAP_OBSERVERS_JOIN;
+    return bits & WC3_MAP_OBSERVERS_JOIN ? bits : bits & ~WC3_MAP_OBSERVERS_DELAY; /* no late observer to delay */
+}
+
+/* The Observer Delay popup shows the host's row, and takes clicks only while Join In Progress is on. */
+static void AdvancedOptions_ShowDelay(void) {
+    uint32_t const row = (adv.options & WC3_MAP_OBSERVERS_DELAY) >> WC3_MAP_OBSERVERS_DELAY_SHIFT;
+    if (!adv.delay) return;
+    UI_SetText(UI_PopupTitleTextFrame(adv.delay), "%s", wc3_option_observer_delay[row].label);
+    UI_SetEnabled(adv.delay, (AdvancedOptions_Bits() & WC3_MAP_OBSERVERS_JOIN) != 0);
+    UI_SetOnClick(UI_PopupMenuFrame(adv.delay), "menu_advanced_delay");
+    UI_SetHidden(UI_PopupMenuFrame(adv.delay), true);
 }
 
 static frameDef_t *AdvancedOptions_CheckBox(uint32_t index) {
@@ -134,6 +176,7 @@ static void AdvancedOptions_Show(void) {
     UI_SetOnClick(adv.pane.MapVisibilityPopupMenuMenu, "menu_advanced_visibility");
     UI_SetHidden(adv.pane.ObserversPopupMenuMenu, true);
     UI_SetHidden(adv.pane.MapVisibilityPopupMenuMenu, true);
+    AdvancedOptions_ShowDelay();
 }
 
 /* Moves the one pane into a screen's container and shows the options for that kind of game. */
@@ -159,6 +202,7 @@ void AdvancedOptions_Check(uint32_t index) {
     }
     adv.options = box->CheckBox.Checked ? adv.options | AdvancedOptions_CheckFlags(index) :
                                           adv.options & ~AdvancedOptions_CheckFlags(index);
+    if (index == ADV_JOIN) AdvancedOptions_ShowDelay();
 }
 
 /* An Observers popup row (menu_advanced_observers), in AdvancedOptionsPane.fdf's order. */
@@ -170,6 +214,17 @@ void AdvancedOptions_SetObservers(uint32_t row) {
     adv.options = (adv.options & ~WC3_MAP_OBSERVER_MASK) | wc3_option_observers[row].flags;
     /* Join In Progress follows the popup: greyed and off under anything but Full Observers, as Bits() publishes it */
     AdvancedOptions_ShowCheck(ADV_JOIN, AdvancedOptions_Bits(), adv.multiplayer && AdvancedOptions_FullObservers(adv.options));
+    AdvancedOptions_ShowDelay();
+}
+
+/* An Observer Delay popup row (menu_advanced_delay), wc3_option_observer_delay's order. */
+void AdvancedOptions_SetDelay(uint32_t row) {
+    if (row >= sizeof(wc3_option_observer_delay) / sizeof(*wc3_option_observer_delay)) {
+        fprintf(stderr, "AdvancedOptions_SetDelay: no row %u\n", (unsigned)row);
+        return;
+    }
+    adv.options = (adv.options & ~WC3_MAP_OBSERVERS_DELAY) | row << WC3_MAP_OBSERVERS_DELAY_SHIFT;
+    AdvancedOptions_ShowDelay(); /* the title, also for the console command without a click */
 }
 
 /* A Visibility popup row (menu_advanced_visibility). */
@@ -180,3 +235,8 @@ void AdvancedOptions_SetVisibility(uint32_t row) {
     }
     adv.options = (adv.options & ~WC3_MAP_FOG_MASK) | wc3_option_visibility[row].flags;
 }
+
+void AdvancedOptions_Check_f(void) { UI_MenuIndex(AdvancedOptions_Check); }
+void AdvancedOptions_Observers_f(void) { UI_MenuIndex(AdvancedOptions_SetObservers); }
+void AdvancedOptions_Visibility_f(void) { UI_MenuIndex(AdvancedOptions_SetVisibility); }
+void AdvancedOptions_Delay_f(void) { UI_MenuIndex(AdvancedOptions_SetDelay); }

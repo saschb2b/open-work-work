@@ -1,6 +1,8 @@
 #ifdef BZ_TESTS
 /* #969. Reuse t_move_overtake_yield.c's issued point orders and scheduler on a flat map. */
 #include "test.h"
+#include "t_utils.h"
+#include "t_move_overtake_yield.h"
 #include "../g_local.h"
 
 TEST(wc3_zero_collision_column, a_fast_pass_starts_closer) {
@@ -44,44 +46,6 @@ TEST(wc3_zero_collision_column, close_followers_change_lane) {
         T_NULL(ents[1]->movement);
         T_ASSERT(Vector2_distance(&ents[0]->s.origin2, &ents[1]->s.origin2) >= 16);
     }
-}
-
-/* zero-collision-crowd.j D, translated to the fixture map. Spawn all 35 at one point before any step. */
-static bool zcc_wave(edict_t **units, vec2_t start, vec2_t goal, bool centered) {
-    static uint8_t cells[256 * 256];
-    int const width = centered ? 256 : OY_CELLS;
-    float const half = width * 16;
-    char script[256];
-    snprintf(script, sizeof(script), "function main takes nothing returns nothing\n"
-             "call CreateUnit(Player(0),'hfoo',%.1f,%.1f,0.)\nendfunction\n", start.x, start.y);
-    reset_entities();
-    setup_test_world();
-    memset(cells, 0, sizeof(cells));
-    CM_SetupTestPathmap(width, width, cells);
-    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-half, -half}, .max = {half, half}));
-    gi.ClearWorld();
-    /* The timer issues its orders before the walk pass at 2000 ms. oy_frame advances first. */
-    level.time = centered ? 2000 - FRAMETIME : 1000;
-    FOR_LOOP(i, 35) {
-        T_ASSERT(run_test_jass(script));
-        edict_t *u = NULL;
-        FOR_LOOP(j, globals.num_edicts)
-            if (g_edicts[j].inuse && g_edicts[j].class_id == MAKEFOURCC('h','f','o','o') && !g_edicts[j].movement)
-                u = &g_edicts[j];
-        T_NOT_NULL(u);
-        if (!u) return false;
-        units[i] = u;
-        u->collision = 0;
-        u->unitinfo.MoveSpeed = 350;
-        if (centered) {
-            u->unitinfo.TurnSpeed = 0.6f;
-            u->unitinfo.PropWindow = DEG2RAD(61);
-        }
-        T_ASSERT(G_FindUnitUnstuckPosition(u, &start, &u->s.origin2));
-        gi.LinkEntity(u);
-        T_ASSERT(unit_issueorder(u, "move", &goal));
-    }
-    return true;
 }
 
 TEST(wc3_zero_collision_column, a_wave_stops_in_35_distinct_cells) {

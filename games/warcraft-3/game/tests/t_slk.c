@@ -8,6 +8,7 @@
 #ifdef BZ_TESTS
 
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 #include "common/stb_slk.h"
@@ -557,18 +558,21 @@ TEST(wc3_slk, map_w3a_applies_ability_unit_id_and_marks_authored_override) {
 }
 
 /* DotA A00Y is an original-table row whose W3A field IDs identify Chain Lightning.
- * Its level-five data uses W3A's one-based dataPointer convention. */
+ * Its level-five data uses W3A's one-based dataPointer convention; what it leaves alone is AOcl's fourth column, which
+ * 1.29.2's AbilityData.slk fills although AOcl has three levels (#1460). */
 TEST(wc3_slk, map_w3a_custom_rawcode_inherits_mechanics_and_authored_level) {
     const char slk[] =
-        "ID;PWXL;N;EBB;Y2;X13\n"
+        "ID;PWXL;N;EBB;Y2;X15\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
         "C;Y1;X4;K\"targs1\"\nC;Y1;X5;K\"targs2\"\nC;Y1;X6;K\"targs3\"\n"
         "C;Y1;X7;K\"Rng1\"\nC;Y1;X8;K\"Rng2\"\nC;Y1;X9;K\"Rng3\"\n"
         "C;Y1;X10;K\"DataA1\"\nC;Y1;X11;K\"DataB1\"\nC;Y1;X12;K\"DataC1\"\nC;Y1;X13;K\"DataA3\"\n"
+        "C;Y1;X14;K\"targs4\"\nC;Y1;X15;K\"Rng4\"\n"
         "C;Y2;X1;K\"AOcl\"\nC;Y2;X2;K\"AOcl\"\nC;Y2;X3;K\"3\"\n"
         "C;Y2;X4;K\"air,ground,enemy\"\nC;Y2;X5;K\"air,ground,enemy\"\nC;Y2;X6;K\"air,ground,enemy\"\n"
         "C;Y2;X7;K\"800\"\nC;Y2;X8;K\"800\"\nC;Y2;X9;K\"800\"\n"
-        "C;Y2;X10;K\"85\"\nC;Y2;X11;K\"4\"\nC;Y2;X12;K\"0.1\"\nC;Y2;X13;K\"100\"\nE\n";
+        "C;Y2;X10;K\"85\"\nC;Y2;X11;K\"4\"\nC;Y2;X12;K\"0.1\"\nC;Y2;X13;K\"100\"\n"
+        "C;Y2;X14;K\"air,ground,enemy\"\nC;Y2;X15;K\"800\"\nE\n";
     uint32_t const id = MAKEFOURCC('A','0','0','Y'), parent = MAKEFOURCC('A','O','c','l');
     float damage = 300.0f, parent_damage = 125.0f, reduction = 0.0f, area = 600.0f;
     uint32_t bounces = 12;

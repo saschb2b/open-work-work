@@ -7,6 +7,7 @@
 #ifdef BZ_TESTS
 
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../game/skills/s_skills.h"
 

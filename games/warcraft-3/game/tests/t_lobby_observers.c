@@ -7,6 +7,8 @@
  * watches, is `tools/lan_pair.py --guest native --observer`.
  */
 #include "test.h"
+#include "t_utils.h"
+#include "../g_minimap_markers.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 #include "common/game_options.h"

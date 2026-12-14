@@ -561,6 +561,9 @@ static uint8_t const cl_online_maps[] = {
 static clRejoin_t cl_online_rejoin;
 static menuLanGame_t cl_online_live;
 static bool cl_online_answered; /* the kept game's host answered since the last search asked it */
+/* The game of the room Join took when that room was listed for observers (issue #1260): the connect its host's
+ * address starts (CL_OnlineConnect) asks to watch it. Empty for any other room. */
+static clRejoin_t cl_online_watch;
 
 /* A search keeps a listed row while it asks again, so the row does not blink at each refresh (15 s); a question
  * left unanswered until the next search (the game ended, or its host holds this player no more) drops it. */
@@ -609,8 +612,32 @@ static void CL_OnlineRejoinInfo(cstring_t info) {
     row->slots = (uint32_t)atoi(value);
 }
 
+static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out);
+
+/* Join on a room row: a running game listed for observers (row->observe) is watched from its room, whose members
+ * reach the host as a lobby's do; the connect then asks to watch that game, as the LAN list's observe row does. */
+static void CL_OnlineWatchSelect(menuLanGame_t const *row) {
+    memset(&cl_online_watch, 0, sizeof(cl_online_watch));
+    if (!row || !row->observe || !row->game[0]) return;
+    snprintf(cl_online_watch.game, sizeof(cl_online_watch.game), "%s", row->game);
+    snprintf(cl_online_watch.host, sizeof(cl_online_watch.host), "%s", row->address);
+    snprintf(cl_online_watch.map, sizeof(cl_online_watch.map), "%s", row->mapname);
+}
+
+/* The joined room's host is reachable (Online_TakeConnection): connect, asking to watch when the room was listed for
+ * observers. */
+static void CL_OnlineConnect(netadr_t const *host) {
+    cstring_t const address = NET_AdrToString(host);
+    clRejoin_t const watch = cl_online_watch;
+    memset(&cl_online_watch, 0, sizeof(cl_online_watch));
+    Cvar_Set("connect", address);
+    CL_ConnectRejoin(address, 0, watch.game[0] ? &watch : NULL);
+}
+
 static void CL_OnlineJoin(uint32_t index) {
+    menuLanGame_t row;
     if (index != Online_NumGames() || !cl_online_live.rejoin) {
+        CL_OnlineWatchSelect(CL_OnlineGame(index, &row) ? &row : NULL);
         Online_Join(index);
         return;
     }
@@ -618,19 +645,26 @@ static void CL_OnlineJoin(uint32_t index) {
     CL_ConnectRejoin(cl_online_rejoin.host, 0, &cl_online_rejoin);
 }
 
+/* The menu API owns its public structure; copy a listed room's fields across that boundary. */
+static void CL_OnlineCopy(onlineGame_t const *game, menuLanGame_t *out) {
+    snprintf(out->address, sizeof(out->address), "%s", game->address);
+    snprintf(out->hostname, sizeof(out->hostname), "%s", game->hostname);
+    snprintf(out->mapname, sizeof(out->mapname), "%s", game->mapname);
+    snprintf(out->host, sizeof(out->host), "%s", game->host);
+    out->players = game->players; out->maxPlayers = game->maxPlayers;
+    out->speed = game->speed; out->slots = game->slots;
+    out->created = game->created; out->map = cl_online_maps[game->map];
+    /* a running game listed for observers names itself; Join watches it (CL_OnlineWatchSelect) */
+    out->observe = game->observe && game->game[0];
+    snprintf(out->game, sizeof(out->game), "%s", out->observe ? game->game : "");
+    out->rejoin = false;
+}
+
 static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out) {
     onlineGame_t game;
     if (out && index == Online_NumGames() && cl_online_live.rejoin) return *out = cl_online_live, true;
     if (!out || !Online_Game(index, &game)) return false;
-    /* The menu API owns its public structure; copy fields across that boundary. */
-    snprintf(out->address, sizeof(out->address), "%s", game.address);
-    snprintf(out->hostname, sizeof(out->hostname), "%s", game.hostname);
-    snprintf(out->mapname, sizeof(out->mapname), "%s", game.mapname);
-    snprintf(out->host, sizeof(out->host), "%s", game.host);
-    out->players = game.players; out->maxPlayers = game.maxPlayers;
-    out->speed = game.speed; out->slots = game.slots;
-    out->created = game.created; out->map = cl_online_maps[game.map];
-    out->game[0] = '\0'; out->rejoin = false;
+    CL_OnlineCopy(&game, out);
     return true;
 }
 
@@ -2475,6 +2509,40 @@ TEST(client_session, internet_list_offers_a_rejoin_and_a_refusal_forgets_it) {
     memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
 }
 
+/* A room the service lists for observers (issue #1260): its row names the running game, Join on it remembers that
+ * game, and the connect to the room's host asks to watch it, with no token and through the room (Online_Rejoin is
+ * for a token). Join on any other room forgets it, and that connect asks for nothing. */
+TEST(client_session, internet_observe_row_connects_to_watch_its_game) {
+    struct client_static const old_cls = cls;
+    onlineGame_t const room = { .address = "eos:0002cccccccccccccccccccccccccccc", .hostname = "Twisted Meadows",
+                                .mapname = "Maps\\(2)TwistedMeadows.w3x", .players = 2, .slots = 2,
+                                .game = "0000000000000e0b", .observe = 1 };
+    menuLanGame_t row = { 0 };
+    char info[256];
+    netadr_t host;
+
+    CL_OnlineCopy(&room, &row);
+    T_ASSERT(row.observe); T_STREQ(row.game, room.game); T_ASSERT(!row.rejoin);
+    T_ASSERT(NET_StringToAdr(room.address, 0, &host));
+    CL_OnlineWatchSelect(&row);
+    CL_OnlineConnect(&host); /* this build has no EOS room, so no packet leaves; the request is what it would send */
+    T_STREQ(Cvar_String("connect", ""), room.address);
+    CL_RejoinUserinfo("Caster", info, sizeof(info));
+    T_STREQ(info, "\\name\\Caster\\game\\0000000000000e0b\\observe\\1");
+    CL_OnlineConnect(&host); /* a later room's connect: the watch was used up */
+    CL_RejoinUserinfo("Caster", info, sizeof(info));
+    T_STREQ(info, "\\name\\Caster");
+    CL_OnlineCopy(&(onlineGame_t){ .address = "eos:0002dd", .game = "0000000000000e0b" }, &row); /* no observe */
+    T_ASSERT(!row.observe); T_STREQ(row.game, "");
+    CL_OnlineWatchSelect(&row);
+    CL_OnlineConnect(&host);
+    CL_RejoinUserinfo("Caster", info, sizeof(info));
+    T_STREQ(info, "\\name\\Caster");
+
+    CL_RejoinSelect(NULL); Cvar_Set("connect", "");
+    cls = old_cls;
+}
+
 /* A rejoin whose map is not here asks for it (getmap) before it asks for the game; "new" follows the download. With
  * the map here, it asks for the game at once, like an ordinary join. */
 TEST(client_session, rejoin_without_the_map_downloads_it_before_new) {
@@ -2650,9 +2718,10 @@ static bool CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t con
     }
     // Loopback (localhost) needs no UDP socket — packets go through the
     // in-memory ring buffer.  Only open the socket for remote addresses.
-    /* An Internet rejoin reaches its host without a room: the room went private when the game started. */
-    if (adr.type == NA_EOS && !(rejoin ? Online_Rejoin(&adr) : Online_Ready() && Online_InLobby())) {
-        fprintf(stderr, "CL_Connect: %s\n", rejoin ? "cannot rejoin the Internet game now" : "join an Internet room before connecting to its host");
+    /* An Internet rejoin reaches its host without a room: the room went private when the game started. A watcher
+     * (no token) reaches it through the room it joined (issue #1260). */
+    if (adr.type == NA_EOS && !(rejoin && rejoin->token[0] ? Online_Rejoin(&adr) : Online_Ready() && Online_InLobby())) {
+        fprintf(stderr, "CL_Connect: %s\n", rejoin && rejoin->token[0] ? "cannot rejoin the Internet game now" : "join an Internet room before connecting to its host");
         return false;
     }
     if (adr.type == NA_IP || adr.type == NA_BROADCAST) {
@@ -2831,11 +2900,7 @@ void CL_FramePrepare(uint32_t msec) {
     cl.time += msec;
 
     netadr_t online_host;
-    if (Online_TakeConnection(&online_host)) {
-        cstring_t address = NET_AdrToString(&online_host);
-        Cvar_Set("connect", address);
-        CL_Connect(address, 0);
-    }
+    if (Online_TakeConnection(&online_host)) CL_OnlineConnect(&online_host);
     if (cls.netchan.remote_address.type == NA_EOS && cls.state != ca_disconnected && !Online_InLobby())
         CL_RejoinOffer(), CL_Disconnect("The Internet room has closed.", true); /* the guest's P2P link to it is gone */
     CL_TakeServerSessionRequests();

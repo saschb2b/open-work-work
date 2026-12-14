@@ -62,6 +62,42 @@ Open Work Work:
   measured x 0.32 to 0.49 against the shader's `(64,64,96)/255`.
 - Tests: `games/warcraft-3/game/tests/t_fog_dark_mask.c`, `tests/test_renderer_fog_dark_mask.c`.
 
+## Doodads hidden in fog
+
+`Doodads\Doodads.slk` column `showInFog` (World Editor "Art - Show in Fog") is 0 for 38 stock doodads: the ambient
+life (`AObd` birds, `AWfs` and `ZW*` fish, `LOfl` flies, `NObt` bats, `NWwh` whale), the floating wreckage, the
+`YO*` fires, traps, banners and the `YOlb` Lightning Bolt, `YZef` Energy Field, `DOch` chains and cracks. 1.29.2 draws
+such a doodad only while its own cell is visible to the player; on fogged ground and on never-explored ground under the
+dark mask it is not drawn. Every other doodad draws there as scenery.
+
+Measured in 1.29.2 (issue #1316) with `tools/parity/probes/doodad-show-in-fog.j` on an empty map
+(`maptool -newmap`, flat, z 0, dark-mask flag set) whose `war3map.doo` (version 8, subversion 11) holds five rows of
+nine doodads at x = 128, 320, 384, 448, 512, 576, 640, 704, 768: `YOlb` at y = 384, `YOtf` at 192, `YObb` at 0 (all
+`showInFog=0`), `LOh1` at -192 and `LObr` at -384 (`showInFog=1`). Run it with
+`python3 tools/oww.py retail MAP --size 1280x720 --do "wait 13; shot a; wait 12; shot b; wait 12; shot c; wait 12; shot d; wait 4"`;
+the log `CustomMapData/doodad-fog.txt` gives each column's state at y = 0 (V visible, F fogged, M masked):
+
+| Phase | Fog at y = 0 | `showInFog=0` rows drawn | `showInFog=1` rows drawn |
+| --- | --- | --- | --- |
+| A: `VISIBLE` modifier, radius 512 | `VVVVVVMMM` | the six visible columns | all nine |
+| B: radius 256 | `FVFFFFMMM` | x = 320 only | all nine |
+| C: no modifier, a Footman at (-1100, 0) | `VVFFFFMMM` | x = 128 and 320 | all nine |
+| D: `FogMaskEnable(false)` | `VVFFFFFFF` | x = 128 and 320 | all nine |
+
+Open Work Work: `G_FowDoodadHidesInFog()` (`g_fow.c`) keeps such a doodad out of `G_FowPlayerCanSeeEntity`'s explored
+pass and out of `G_FowPlayerSeesMasked`, so the snapshot sends it only while its cell is visible
+(`wc3_doodad_show_in_fog.*`). Not measured: whether `visRadius` (50 for nearly every doodad) widens the cell test.
+The same probe showed that retail's radius modifiers light other cells than ours (x = 576 at radius 512, x = 320 but
+not 128 at radius 256; #1401).
+
+**Doodads still in fog.** `animInFog` (World Editor "Art - Animate in Fog") is 0 for 429 of the 469 stock doodads. In
+the same probe 1.29.2's `LObr` braziers burned only on cells the player saw; on fogged and dark-masked cells they stood
+drawn but unlit, without their flame (#1400). Fog is per player and the doodad's frame is shared, so
+`G_CustomizeEntity` (`g_main.c`) sets `EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED` in the snapshot of each player
+for whom `G_FowPointState` of the doodad's cell is not visible: no new particles, global sequences held
+(`wc3_doodad_anim_in_fog.*`). Not measured: which frame retail's still doodad shows, and whether it resumes where it
+stopped; ours keeps its sequence frame.
+
 ## Open ground
 
 On a flat empty map centred at (0,0), `tools/parity/probes/sight-range.j` checks the first

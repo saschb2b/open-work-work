@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 
 #define LS_ABILITY MAKEFOURCC('A','U','l','s')

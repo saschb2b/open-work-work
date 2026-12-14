@@ -17,9 +17,13 @@ The harness, fixtures and worked examples are in `CONTRIBUTING.md` and
 - **A new test goes in a new file.** `games/warcraft-3/game/tests/t_<topic>.c` (in-engine) and
   `games/warcraft-3/tests/test_editor_<topic>.c` (the editor) are found by name: no makefile line, no list to
   extend. Adding to a file that other open pull requests also add to is what makes them conflict.
-- **Prefix a test file's `static` names** (`mbi_capture`, `cmnn_find_unit`): the in-engine test library is one unity
-  build, so every `t_*.c` shares one file scope. Two pull requests that each add a `static void capture` pass alone
-  and break `dev` together.
+- **Prefix a test file's `static` names** (`mbi_capture`, `cmnn_find_unit`): the in-engine test library is a unity
+  build, and `check-game-wc3-test` reads every `t_*.c` as one file scope. Two pull requests that each add a
+  `static void capture` pass alone and break `dev` together.
+- **A test file compiles on its own** (the library is built in
+  [parallel shards](../../docs/build-and-renderer-platforms.md#parallel-unity-shards)): include `t_utils.h` for the
+  shared fixtures (`alloc_test_unit`, `setup_test_world`, `run_test_jass`, ...) and put a helper another file needs
+  into a header, not into the earlier file of the unity order. `make -j check-standalone` checks it.
 - **Run only what you are writing.** `tools/oww.py test wc3-engine 'wc3_save.rejects*'` builds the test program and
   runs the matching tests (The Frozen Throne's data; `--roc` for Reign of Chaos);
   `tools/oww.py test commands 'editor.*'` does the same for a unit suite. The answer is the failing assertions with

@@ -7,6 +7,7 @@
  * game ("stop=no_worker_or_build_site" for every Moon Well, Ancient and Tree of Life in a 20-minute Lost Temple game).
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

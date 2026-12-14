@@ -128,7 +128,8 @@ static uint32_t SV_ReplayPerspective(client_t *cl) {
  * The recorder opens its file at the first data a playing client is sent, so the first begin is recorded whole. */
 static void SV_ReplayTap(struct netchan *chan, uint8_t const *data, uint32_t size, bool reliable) {
     client_t *cl = (client_t *)((uint8_t *)chan - offsetof(client_t, netchan));
-    if (!sv_replay.armed || cl->state != cs_spawned || !cl->edict || !cl->edict->client) return;
+    /* A delayed observer's events come out of its delay line late, beside snapshots the recorder built live. */
+    if (!sv_replay.armed || cl->state != cs_spawned || !cl->edict || !cl->edict->client || SV_Delayed(cl)) return;
     if (!sv_replay.active && !sv_replay.failed) SV_ReplayStart();
     uint32_t const p = sv_replay.active ? SV_ReplayPerspective(cl) : BZ_REPLAY_MAX_PERSPECTIVES;
     if (p == BZ_REPLAY_MAX_PERSPECTIVES) return;

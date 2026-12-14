@@ -12,6 +12,7 @@
 #include "ed_unit.h"
 #include "ed_ghost.h"
 #include "ed_select.h"
+#include "ed_assetcheck.h"
 #include <stdlib.h>
 
 #define ED_HASH_ID 0x9E3779B1u    // Fibonacci hashing's multiplier: spreads an id over the slots
@@ -123,7 +124,7 @@ static void Ed_ResolveModel(edModel_t *m) {
     if (art < 0 && !m->model) {
         fprintf(stderr, "editor: %.4s's model %s does not load; World Editor's InvalidModel stands in\n",
                 (char const *)&m->id, path[0] ? path : "(none)");
-        art = ART_INVALID_MODEL;
+        art = ART_INVALID_MODEL, Ed_AssetInvalid(m->id, table, path); /* a Console row that opens the type */
     }
     if (art >= 0 && !(m->model = Ed_LoadModel(edm.art[art])))
         fprintf(stderr, "editor: %.4s shows World Editor's %s, which does not load (%s); a marker stands in\n",

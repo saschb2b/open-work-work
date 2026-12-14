@@ -6,6 +6,7 @@
  * the probe, and Element TD 3.0's per-player setup messages repeated. See
  * docs/games/warcraft-3/jass-local-player.md. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "jass/jass.h"
 #include <string.h>

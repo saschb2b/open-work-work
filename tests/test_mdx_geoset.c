@@ -31,6 +31,7 @@ void R_StatsDraw(GLenum mode, uint32_t count, uint32_t instances) {
 }
 void MDLX_SetViewState(modelProg_t *shader) { (void)shader; }
 void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw) { (void)shader; T_NULL(draw); }
+bool MDLX_SceneLightsReach(mat4_t const *transform) { (void)transform; return false; }
 void R_ActiveTexture(GLenum unit) { (void)unit; }
 void R_DeleteGLTextures(GLsizei count, GLuint const *textures) { (void)count; (void)textures; }
 void R_BindGLTexture(GLenum target, GLuint texture) { (void)target; (void)texture; }

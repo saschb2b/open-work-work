@@ -9,8 +9,10 @@
 
 #include "editor/edp.h"
 #include "common/stb_slk.h"
+#include "ed_prefs.h"
 
-#define ED_TESTMAP_ARGS 15 // arguments the options add at most: five +set switches of three words each
+#define ED_TESTMAP_ARGS (15 + ED_PREFS_ARGS) // arguments the options add at most: their five +set switches of three
+                                            // words each and the Preferences' (ed_prefs.h)
 
 /* The options' +set arguments for the game, into out (ED_TESTMAP_ARGS room), pointing into the module's storage;
  * how many. The players' switch only once a slot was changed, the log's always. */

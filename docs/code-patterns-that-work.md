@@ -133,7 +133,7 @@ refExport_t R_GetAPI(refImport_t imp) { ri = imp; return re; }
 
 ## Unity source ownership
 
-Game libraries compile selected `.c` files into one unity translation unit. A function included from a shared implementation must have one owner in that unit even when a game needs different empty-data behavior; do not define a parallel stub with the same name in a game file.
+Game libraries compile selected `.c` files as unity builds, split into [parallel shards](build-and-renderer-platforms.md#parallel-unity-shards). A function included from a shared implementation must have one owner in the module even when a game needs different empty-data behavior; do not define a parallel stub with the same name in a game file. Every source compiles on its own: a prototype, type or macro two files share lives in the owning header, never in the earlier file of the unity order (`make check-standalone`).
 
 ## Static utils in nearby headers
 

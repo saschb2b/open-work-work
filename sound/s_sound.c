@@ -27,7 +27,11 @@ static struct {
     double lookup_ms, file_read_ms, wav_decode_ms, mp3_decode_ms, max_mp3_decode_ms, load_ms;
     bool active;
 } s_map_load_sound_stats;
+/* S_LoadRegistered's threads add to the read and decode sums together; those sums are thread time, load_ms is wall. */
+static SDL_SpinLock s_map_load_sound_lock;
 #endif
+
+#define S_LOAD_THREADS 8 // threads, the caller included; a campaign map decodes ~150 MP3 dialogue files at load
 
 #ifdef __EMSCRIPTEN__
 /* One producer owns the write index; the AudioWorklet owns the read index.
@@ -305,11 +309,13 @@ static sfxcache_t *S_ResampleLoad(char const *path) {
 #endif
     uint8_t *file_data = S_ReadAudioFile(path, &file_size);
 #ifdef DEBUG_MAP_LOAD
+    SDL_AtomicLock(&s_map_load_sound_lock);
     if (s_map_load_sound_stats.active) {
         s_map_load_sound_stats.file_read_ms += MAP_LOAD_NOW() - phase_start;
         if (file_data) s_map_load_sound_stats.bytes_read += file_size;
         else s_map_load_sound_stats.failed_reads++;
     }
+    SDL_AtomicUnlock(&s_map_load_sound_lock);
     phase_start = MAP_LOAD_NOW();
 #endif
     if (!file_data || !file_size) {
@@ -321,6 +327,7 @@ static sfxcache_t *S_ResampleLoad(char const *path) {
     sc = wav ? S_LoadWav(path, file_data, file_size) : s_mp3_decode(file_data, file_size);
     if (!wav && !sc) fprintf(stderr, "[sound] %s: neither a RIFF/WAVE file nor MPEG audio frames\n", path);
 #ifdef DEBUG_MAP_LOAD
+    SDL_AtomicLock(&s_map_load_sound_lock);
     if (s_map_load_sound_stats.active) {
         double const decode_ms = MAP_LOAD_NOW() - phase_start;
         if (wav) {
@@ -330,6 +337,7 @@ static sfxcache_t *S_ResampleLoad(char const *path) {
             s_map_load_sound_stats.max_mp3_decode_ms = MAX(s_map_load_sound_stats.max_mp3_decode_ms, decode_ms);
         }
     }
+    SDL_AtomicUnlock(&s_map_load_sound_lock);
 #endif
     FS_FreeFile(file_data);
     return sc;
@@ -500,13 +508,47 @@ void S_LoadSoundEntries(void) {
 
 void S_BeginRegistration(void) {
     s.registration_sequence++;
+    s.registering = true;
 #ifdef DEBUG_MAP_LOAD
     memset(&s_map_load_sound_stats, 0, sizeof(s_map_load_sound_stats));
     s_map_load_sound_stats.active = true;
 #endif
 }
 
+/* Each thread takes the next sfx of the table and loads it if this registration named it. */
+static int S_LoadRegisteredWorker(void *next) {
+    for (int i; (i = SDL_AtomicAdd(next, 1)) < (int)ARRAY_COUNT(s.known_sfx);)
+        if (s.known_sfx[i].registration_sequence == s.registration_sequence) S_LoadSfx(&s.known_sfx[i]);
+    return 0;
+}
+
+/* Load what this registration named on several threads: only reading compressed bytes is archive-locked, so
+ * unpacking MPQ sectors, MP3 dialogue, IMA ADPCM and resampling run side by side. One at a time, OrcX01's 427 files
+ * took 1.6-2.4 s of the campaign's load. Nothing else touches the table meanwhile: the caller waits here, the mixer
+ * reads only channels' caches, and the editor, whose FS overlay is single-threaded, never registers. The caller loads
+ * too, so a platform without threads loads everything as before. */
+static void S_LoadRegistered(void) {
+    SDL_atomic_t next = { 0 };
+    SDL_Thread *threads[S_LOAD_THREADS - 1];
+    int const want = MIN(S_LOAD_THREADS, MAX(1, SDL_GetCPUCount())) - 1;
+    int started = 0;
+#ifdef DEBUG_MAP_LOAD
+    double const load_start = MAP_LOAD_NOW();
+#endif
+    while (started < want && (threads[started] = SDL_CreateThread(S_LoadRegisteredWorker, "sound-load", &next)))
+        started++;
+    S_LoadRegisteredWorker(&next);
+    FOR_LOOP(i, started) SDL_WaitThread(threads[i], NULL);
+#ifdef DEBUG_MAP_LOAD
+    s_map_load_sound_stats.load_ms += MAP_LOAD_NOW() - load_start;
+    FOR_LOOP(i, ARRAY_COUNT(s.known_sfx)) s_map_load_sound_stats.failed_loads +=
+        s.known_sfx[i].registration_sequence == s.registration_sequence && !s.known_sfx[i].cache;
+#endif
+}
+
 void S_EndRegistration(void) {
+    if (s.registering) S_LoadRegistered();
+    s.registering = false;
 #ifdef DEBUG_MAP_LOAD
     if (s_map_load_sound_stats.active) {
         MAP_LOAD_LOG("phase=client-sound-detail requests=%u unique-paths=%u new-handles=%u cache-hits=%u failed-reads=%u failed-loads=%u wav=%u mp3=%u bytes=%llu lookup-ms=%.3f read-ms=%.3f wav-decode-ms=%.3f mp3-decode-ms=%.3f max-mp3-decode-ms=%.3f load-ms=%.3f\n",
@@ -982,16 +1024,9 @@ void S_RegisterSound(cstring_t path) {
     }
 #endif
     sfx->registration_sequence = s.registration_sequence;
-#ifdef DEBUG_MAP_LOAD
-    double const load_start = MAP_LOAD_NOW();
-#endif
-    S_LoadSfx(sfx);
-#ifdef DEBUG_MAP_LOAD
-    if (s_map_load_sound_stats.active) {
-        s_map_load_sound_stats.load_ms += MAP_LOAD_NOW() - load_start;
-        if (!sfx->cache) s_map_load_sound_stats.failed_loads++;
-    }
-#endif
+    /* Within a registration S_EndRegistration loads every named sound at once (S_LoadRegistered); a sound named
+     * later, mid-game, loads here. */
+    if (!s.registering) S_LoadSfx(sfx);
 }
 
 /* Play a sound by raw MPQ-relative path — non-positional (voice, UI, JASS). */

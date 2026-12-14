@@ -26,6 +26,9 @@
 #define WC3_MAP_REFEREES 0x400000u // mapflag; no name in common.j, 1.29.2 sets it for Observers: Referees
 #define WC3_MAP_OBSERVERS_JOIN 0x40000000u // Open Work Work's own, no 1.29.2 mapflag uses it: Join In Progress, people
                                            // may join the running game as observers (docs: observers.md)
+#define WC3_MAP_OBSERVERS_DELAY 0x30000000u // Open Work Work's own, bits 28-29 (1.29.2's mapflags end at 2^23): the
+                                            // Observer Delay row (wc3_option_observer_delay) of a late observer
+#define WC3_MAP_OBSERVERS_DELAY_SHIFT 28 // bits; where the Observer Delay row's index starts in the options word
 
 #define WC3_MAP_FOG_MASK (WC3_MAP_FOG_HIDE_TERRAIN | WC3_MAP_FOG_MAP_EXPLORED | WC3_MAP_FOG_ALWAYS_VISIBLE | \
                           WC3_MAP_FOG_DEFAULT) // the Visibility popup's bits; exactly one is set in a lobby's options
@@ -63,6 +66,16 @@ static struct { cstring_t key; uint32_t flags; } const wc3_option_visibility[] =
     { "HIDE_TERRAIN", WC3_MAP_FOG_HIDE_TERRAIN },
     { "MAP_EXPLORED", WC3_MAP_FOG_MAP_EXPLORED },
     { "ALWAYS_VISIBLE", WC3_MAP_FOG_ALWAYS_VISIBLE },
+};
+
+/* The Observer Delay popup's rows (Open Work Work's own, under Join In Progress): how far behind the game a late
+ * observer watches, so it cannot tell a player what the others do now (server/sv_delay.c). None is the first row and a
+ * new game's, as Join In Progress itself starts off. */
+static struct { cstring_t label; uint32_t seconds; } const wc3_option_observer_delay[] = {
+    { "None", 0 },
+    { "1 Minute", 60 },
+    { "2 Minutes", 120 },
+    { "5 Minutes", 300 },
 };
 
 /* What a new custom or LAN game starts with in 1.29.2: Lock Teams and Teams Together checked, No Observers,

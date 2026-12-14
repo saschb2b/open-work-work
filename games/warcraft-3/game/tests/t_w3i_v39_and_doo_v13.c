@@ -2,6 +2,7 @@
 /* Reforged 3.0.1 (war3map.w3i format 39, war3mapUnits.doo version 13) parsing and
  * bounded-count OOM safety in CM_ReadInfoInto. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "common/mpq.h"
 

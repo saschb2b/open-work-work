@@ -26,12 +26,22 @@ void CMD_Status(edict_t *clent, uint32_t argc, cstring_t argv[]) {
     player = client->ps.number;
     paused = level.script_paused || level.modal_paused || level.pause.by;
     /* observer: the PLAYER_STATE_OBSERVER stat, a lobby observer's or a defeated player's (lan_pair.py --on-defeat) */
-    G_CheatPrintf(clent, "STATUS map=%s t=%.1f player=%u ui=%s control=%u paused=%u result=%d score=%u observer=%u",
+    /* camera and selected are the issuing machine's: each machine of a shared seat has its own (g_views.c) */
+    char selected[128] = "-";
+    size_t used = 0;
+    FOR_SELECTED_UNITS(client, ent) {
+        if (used + 12 >= sizeof(selected)) break;
+        used += (size_t)snprintf(selected + used, sizeof(selected) - used, "%s%u", used ? "," : "", (unsigned)ent->s.number);
+    }
+    /* observer stays last: t_cmd_status.c and lan_pair.py --on-defeat read the line's end */
+    G_CheatPrintf(clent, "STATUS map=%s t=%.1f player=%u ui=%s control=%u paused=%u result=%d score=%u "
+                  "camera=%.0f,%.0f selected=%s observer=%u",
                   level.map_path[0] ? level.map_path : "-", level.time / 1000.0, (unsigned)player,
                   client->ps.client_ui_state == CLIENT_UI_CINEMATIC ? "cinematic" : "game",
                   (unsigned)!client->no_control, (unsigned)paused,
                   client->jass.removed ? (int)client->ps.stats[PLAYERSTATE_GAME_RESULT] : -1,
-                  (unsigned)G_ScoreTransitionAwaiting(clent), (unsigned)client->ps.stats[PLAYERSTATE_OBSERVER]);
+                  (unsigned)G_ScoreTransitionAwaiting(clent), client->camera.state.position.x,
+                  client->camera.state.position.y, selected, (unsigned)client->ps.stats[PLAYERSTATE_OBSERVER]);
     if (player >= 32) return; /* visible_players holds client player numbers below 32 */
     FOR_LOOP(i, level.dialog_count) {
         jassDialog_t const *dialog = &level.dialogs[i];

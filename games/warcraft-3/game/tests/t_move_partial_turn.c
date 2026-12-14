@@ -2,6 +2,7 @@
 /* #1119. A near wall makes the closest explored cell a dead end. The only opening is south,
  * while the local search ends northwest of the walker, as on (4)LostTemple. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 bool run_test_jass(cstring_t src);

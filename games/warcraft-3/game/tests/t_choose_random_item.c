@@ -7,6 +7,7 @@
  * four +1 tomes while Level 1 also holds four Permanent items, and oldLevel 9 and 10 exist in no Level. */
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "jass/jass.h"
 
 bool run_test_jass(cstring_t src);

@@ -1,0 +1,81 @@
+/*
+ * s_arrow_cast.c - the spell events of an arrow ordered at a unit (#1380).
+ *
+ * An arrow's target order (Searing Arrows' "flamingarrowstarg", "blackarrow", "coldarrowstarg", "incineratearrow")
+ * arms one shot of the attacker's weapon (S_AttackArmOneShot). 1.29.2 casts the arrow through that attack
+ * (tools/parity/probes/arrow-spell-events.j): SPELL_CHANNEL and SPELL_CAST naming the target when the swing starts,
+ * SPELL_EFFECT at its damage point, as the arrow leaves, and SPELL_FINISH and SPELL_ENDCAST naming no target when
+ * the swing's weapon cooldown runs out (a Priestess of the Moon with 0.3 s damage point and 2.33 s cooldown at 38 %
+ * attack speed: 0.22 s and 1.69 s). The attack goes on afterwards with no events. unitState_t.arrow_cast holds the
+ * begun cast from the swing to the end of its cooldown; spell-cast-phases.md has the timeline.
+ */
+
+#include "s_skills.h"
+
+/* The one-shot status `self` has armed (WC3_STATUS_BUFF_ONE_SHOT_ATTACK), NULL when none is. */
+static heroabilitystatus_t const *arrow_cast_status(edict_t const *self) {
+    FOR_LOOP(i, MAX_UNIT_STATUSES) {
+        heroabilitystatus_t const *status = self->unit_state->statuses + i;
+        if (status->level && (status->buff_flags & WC3_STATUS_BUFF_ONE_SHOT_ATTACK) &&
+            (!status->timestamp || status->timestamp > G_Time()))
+            return status;
+    }
+    return NULL;
+}
+
+/* The ability of the one shot `self` has armed, 0 when none is. */
+static uint32_t arrow_cast_armed(edict_t const *self) {
+    heroabilitystatus_t const *status = arrow_cast_status(self);
+    return !status ? 0 : status->source_ability ? status->source_ability : status->code;
+}
+
+/* One spell event of the arrow, its player form then its unit form, as every spell event (s_spell.c). */
+static void arrow_cast_publish(edict_t *self, EVENTTYPE type, edict_t *target) {
+    gameEventPointParams_t params = { .edict = self, .type = type, .source = target,
+                                      .value = (int32_t)self->unit_state->arrow_cast };
+    G_PublishEventWithPoint(&params);
+    params.type = (EVENTTYPE)(type - EVENT_PLAYER_UNIT_SPELL_CHANNEL + EVENT_UNIT_SPELL_CHANNEL);
+    G_PublishEventWithPoint(&params);
+}
+
+/* A swing starts (attack_melee, attack_ranged): one that carries an armed arrow begins its cast. A swing begun again
+ * after the first was cut keeps the cast it began. */
+void S_ArrowCastSwing(edict_t *self) {
+    unitState_t *st = self->unit_state;
+    if (st->arrow_cast || !(st->arrow_cast = arrow_cast_armed(self))) return;
+    st->arrow_launched = 0;
+    arrow_cast_publish(self, EVENT_PLAYER_UNIT_SPELL_CHANNEL, self->goalentity);
+    arrow_cast_publish(self, EVENT_PLAYER_UNIT_SPELL_CAST, self->goalentity);
+}
+
+/* The swing reaches its damage point (damage_target, throw_missile), before the arrow is paid for and leaves. Its
+ * EFFECT triggers run at once, as every spell's (spell_effect_due), so they see the mana Black Arrow spends next. */
+void S_ArrowCastLaunch(edict_t *self) {
+    unitState_t *st = self->unit_state;
+    if (!st->arrow_cast || st->arrow_launched || arrow_cast_armed(self) != st->arrow_cast) return;
+    st->arrow_launched = 1;
+    arrow_cast_publish(self, EVENT_PLAYER_UNIT_SPELL_EFFECT, self->goalentity);
+    G_RunEventsNow();
+}
+
+/* Each frame (G_RunEntity): a begun cast ends when its swing's weapon cooldown has run out, whatever the attacker does
+ * by then. One whose arrow left fires FINISH and ENDCAST naming no target. */
+void S_ArrowCastFrame(edict_t *ent) {
+    unitState_t *st = ent->unit_state;
+    if (!st || !st->arrow_cast || (int32_t)(st->attack_cooldown_end_time - G_Time()) > 0) return;
+    /* TODO: a swing cut before its damage point (the target out of range, a new order) was not measured; it ends
+     * with ENDCAST alone, as a cut spell cast does in 1.29.2 (spell_publish_end). */
+    if (st->arrow_launched) arrow_cast_publish(ent, EVENT_PLAYER_UNIT_SPELL_FINISH, NULL);
+    arrow_cast_publish(ent, EVENT_PLAYER_UNIT_SPELL_ENDCAST, NULL);
+    st->arrow_cast = st->arrow_launched = 0;
+}
+
+/* The range an armed arrow is shot from: its ability's Rng at the armed rank, 0 with none armed. 1.29.2 casts it from
+ * there, not from the weapon's range (tools/parity/probes/arrow-cast-range.j, #1445): a Priestess of the Moon with
+ * Searing Arrows level 2 (Rng2 700, weapon range 600) shot a Footman 715 away without a step, and a Dark Ranger with
+ * Black Arrow level 2 stopped 761 away. Every stock arrow's Rng is at least its hero's weapon range; whether a smaller
+ * Rng would shorten the weapon's reach is not measured, so the caller takes the larger of the two. */
+float S_ArrowCastRange(edict_t const *self) {
+    heroabilitystatus_t const *status = self->unit_state ? arrow_cast_status(self) : NULL;
+    return !status ? 0.0f : S_SpellRange(arrow_cast_armed(self), status->rank ? status->rank : status->level);
+}

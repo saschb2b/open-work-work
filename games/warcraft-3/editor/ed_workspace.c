@@ -17,6 +17,7 @@
 #include "ed_search.h"
 #include "ed_playlog.h"
 #include "ed_testmap.h"
+#include "ed_prefs.h"
 #include "ed_newmap.h"
 #include "ed_miniwin.h"
 #include "ed_select.h"
@@ -83,6 +84,7 @@ static void Ed_WsCmdViewSel(void *user) { (void)user, Ed_CmdViewSelection(); }
 static void Ed_WsCmdViewAll(void *user) { (void)user, Ed_CmdViewEntireMap(); }
 static void Ed_WsCmdTest(void *user) { (void)user, Ed_TestPlay(); }
 static void Ed_WsCmdTestOptions(void *user) { (void)user, Ed_TestMapOpen(); }
+static void Ed_WsCmdPrefs(void *user) { (void)user, Ed_PrefsOpen(); }
 static void Ed_WsCmdValidate(void *user) { (void)user, Ed_CmdValidate(); }
 static void Ed_WsCmdObj(void *user) { (void)user, Ed_ObjOpen(); }
 static void Ed_WsCmdTrig(void *user) { (void)user, Ed_CmdScriptsToggle(); }
@@ -117,6 +119,7 @@ static void Ed_WsRegisterCommands(void) {
         { "file.save", "File", "Save Map", 0, 0, false, Ed_WsCmdSave, Ed_WsHasMap },
         { "file.test", "File", "Test Map", 0, 0, false, Ed_WsCmdTest, Ed_WsHasMap },
         { "file.testoptions", "File", "Test Map Options", 0, 0, false, Ed_WsCmdTestOptions, Ed_WsHasMap },
+        { "file.prefs", "File", "Preferences", 0, 0, false, Ed_WsCmdPrefs },
         { "file.validate", "Script", "Validate Map Script (JASS)", 0, 0, false, Ed_WsCmdValidate, Ed_WsHasScript },
         { "edit.undo", "Edit", "Undo", 0, 0, false, Ed_WsCmdUndo, Ed_WsCanUndo },
         { "edit.redo", "Edit", "Redo", 0, 0, false, Ed_WsCmdRedo, Ed_WsCanRedo },
@@ -244,6 +247,7 @@ void Ed_WorkspaceDrawDocks(void) {
 
 void Ed_WorkspaceDrawOverlays(void) {
     if (ed.dialog == DLG_NONE) Edp_ToastDraw(ed.nk, (float)ed.window.width, (float)ed.window.height);
+    else Edp_ToastSettle(ed.nk); /* a dialog made over the toasts: the window under them stops typing (edp_ui.c) */
     Edp_PaletteDraw(ed.nk, (float)ed.window.width, (float)ed.window.height);
 }
 

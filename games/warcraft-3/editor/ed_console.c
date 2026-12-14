@@ -23,6 +23,7 @@ static struct {
 void Ed_ConsoleInit(void) { memset(&edc, 0, sizeof(edc)); }
 void Ed_ConsoleClear(void) { edc.count = 0; }
 uint32_t Ed_ConsoleCount(void) { return edc.count; }
+cstring_t Ed_ConsoleText(uint32_t i) { return i < edc.count ? edc.entries[i].text : NULL; }
 
 void Ed_ConsoleLogAt(edpToastKind_t kind, cstring_t msg, edConsoleJump_t jump, int32_t a, int32_t b) {
     if (!msg || !*msg) return;

@@ -219,8 +219,8 @@ static bool MDLX_InstanceQueue(mdxInstanceDraw_t const *draw) {
 }
 
 /* Queue an entity's layers for this pass, or return false for the single-draw path. Opaque instance tint
- * only (a translucent instance moves opaque layers to the alpha pass), world lighting only, and the scene's
- * own model (terrain-fitted replacements are map-owned meshes). */
+ * only (a translucent instance moves opaque layers to the alpha pass), world lighting only (no scene light within
+ * reach, #1421), and the scene's own model (terrain-fitted replacements are map-owned meshes). */
 bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
     renderEntity_t const *entity = draw->entity;
     mdxModel_t const *model = draw->model;
@@ -230,7 +230,7 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
 
     if (!inst.active || !model->instanced || color.a != 255 ||
         (entity->flags & (RF_NO_FOGOFWAR | RF_PORTRAIT_LIGHTING)) ||
-        !draw->scene->model || draw->scene->model->mdx != model ||
+        !draw->scene->model || draw->scene->model->mdx != model || MDLX_SceneLightsReach(draw->transform) ||
         (index = MDLX_SceneIndex(draw->scene)) == UINT32_MAX)
         return false;
     if (inst.ndraws && inst.phase != tr.render_phase) MDLX_InstanceFlush();

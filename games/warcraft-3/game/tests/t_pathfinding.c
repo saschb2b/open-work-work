@@ -24,6 +24,7 @@
  */
 
 #include <math.h>
+#include "t_utils.h"
 #include <limits.h>
 #include <string.h>
 #include "test.h"
@@ -47,9 +48,6 @@ float CM_DistanceToPathingFootprintFlags(edict_t const *target, vec2_t const *po
 void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);
 void CM_SetupTestWorldBounds(box2_t const *bounds);
 
-struct routePerfStats_s;
-void CM_ResetTestPathPerfStats(void);
-extern struct routePerfStats_s CM_GetTestPathPerfStats(void);
 
 /* Public API from routing.c. */
 uint32_t  CM_BuildHeatmap(edict_t *goalentity);

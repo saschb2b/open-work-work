@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include <stdlib.h>
 #include "../g_local.h"
 #include "../hud/hud_local.h"
@@ -701,14 +702,14 @@ static void building_restore_morph_data(buildingMorphRows_t rows) {
     free_slk_rows(rows.balance_rows);
 }
 
-static slkTestData_t *building_install_repair_data(slkTestData_t **rows_out) {
+slkTestData_t *building_install_repair_data(slkTestData_t **rows_out) {
     slkTestData_t *rows = parse_slk_string(building_repair_slk);
     slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
     if (rows_out) *rows_out = rows;
     return old;
 }
 
-static void building_restore_repair_data(slkTestData_t *old, slkTestData_t *rows) {
+void building_restore_repair_data(slkTestData_t *old, slkTestData_t *rows) {
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
 }

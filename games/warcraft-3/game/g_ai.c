@@ -122,8 +122,6 @@ void order_attack(edict_t *self, edict_t *target);
 static edict_t *ai_current_entity = NULL;
 static edict_t *sight_entities[MAX_SIGHT_ENTITIES];
 
-static bool unit_has_attack(edict_t const *self);
-
 static bool filter_sight(edict_t const *ent) {
     if (!(ent->svflags & SVF_MONSTER) || !ai_current_entity ||
         ai_current_entity->s.player >= MAX_PLAYERS || ent->s.player >= MAX_PLAYERS ||
@@ -169,7 +167,7 @@ static bool filter_sight(edict_t const *ent) {
 }
 
 /* Does this unit have an attack to acquire targets with? */
-static bool unit_has_attack(edict_t const *self) {
+bool unit_has_attack(edict_t const *self) {
     return S_CargoAttacksEnabled(self) &&
            ((S_UnitAttackSlotEnabled(self, 0) && self->unit_state->attack1.cooldown > 0.0f && (self->unit_state->attack1.damageBase > 0 || self->unit_state->attack1.numberOfDice > 0)) ||
             (S_UnitAttackSlotEnabled(self, 1) && self->unit_state->attack2.cooldown > 0.0f && (self->unit_state->attack2.damageBase > 0 || self->unit_state->attack2.numberOfDice > 0)));
@@ -234,7 +232,9 @@ static uint32_t ai_bot_target_priority(edict_t const *self, edict_t const *targe
     return 0;
 }
 
-edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
+/* The nearest enemy, or with skip the nearest that skip leaves: it is asked only of a candidate that would beat the
+ * best so far, so an expensive test (G_FindOpenEnemy's) runs a few times, not once per enemy in range. */
+static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t *, edict_t *)) {
     /* A standing guard in 1.29.2 acquires on contact between the two collision edges (#1114).
      * BoxEdicts already includes the target's bounds. The old centre test missed passing workers. */
     bool const guard = self->orders && self->orders->creep_guard_enabled && self->currentmove &&
@@ -262,7 +262,7 @@ edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
             self->s.player == PLAYER_NEUTRAL_AGGRESSIVE ?
             ai_creep_target_priority(self, ent) : ai_bot_target_priority(self, ent);
         if (guard ? d > reach + ent->collision : d >= radius) continue;
-        if (priority < best_priority || (priority == best_priority && d < best_dist)) {
+        if ((priority < best_priority || (priority == best_priority && d < best_dist)) && !(skip && skip(self, ent))) {
             best_priority = priority;
             best_dist = d;
             best = ent;
@@ -270,6 +270,15 @@ edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
     }
     return best;
 }
+
+edict_t *G_FindNearestEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, NULL); }
+
+/* Not the chase's own target, and not one whose way is shut by standing bodies. */
+static bool ai_enemy_shut(edict_t *self, edict_t *ent) { return ent == self->goalentity || M_ChaseCrowded(self, ent); }
+
+/* The nearest enemy in range other than the current target whose straight way is not shut by standing bodies: where
+ * a chaser stalled behind the crowd round its target turns (attack_retarget_in_crowd, crowd-melee.md). */
+edict_t *G_FindOpenEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, ai_enemy_shut); }
 
 void ai_stand(edict_t *self) {
     if (!(self->svflags & SVF_MONSTER))
@@ -507,7 +516,10 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
             M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
             G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
             Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
-            S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE)) continue;
+            S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE) ||
+            S_UnitAbilityEvent(ally, A_NO_SELF_ACQUIRE)) continue;
+        /* Fix (#1378): a unit that picks no target itself (Wind Walk) answers no call either. 1.29.2's wind-walking
+         * Blademaster left his Footmen's fight alone for 8 s (build/retail/windwalk3.j); he used to join it. */
         /* The attacker must be a target this unit's own idle scan would take: filter_sight asks for `ally`. */
         ai_current_entity = ally;
         if (!filter_sight(attacker)) continue;

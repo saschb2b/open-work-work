@@ -9,6 +9,7 @@
  * the stock "_" for none, and a label no catalog has.
  */
 #include "test.h"
+#include "t_utils.h"
 
 void reset_entities(void);
 void setup_test_world(void);

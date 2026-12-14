@@ -40,6 +40,7 @@ static bool attack_swing_again(edict_t *ent);
 static float attack_speed_divisor(edict_t *self);
 static void attack_set_backswing_deadline(edict_t *ent);
 static float attack_backswing_remaining(edict_t const *ent);
+static bool attack_holds_backswing(edict_t const *ent);
 static umove_t attack_move_melee_cooldown;
 static umove_t attack_move_ranged_cooldown;
 
@@ -611,8 +612,20 @@ static bool attack_stop_if_target_invalid(edict_t *attacker) {
         attacker->unit_state->attack_target_spawn_time == target->spawn_time) {
         return false;
     }
+    /* Fix (#1006): a target dead or gone during the backswing of a hit leaves the attack order to the backswing's end,
+     * as in 1.29.2 (fightkill, fightkill2: the order stayed `attack` 0.5 s after the hit, even with the target
+     * removed). It ended at once, so units moved on, acquired and walked home 0.5 s early. */
+    if (attacker && attack_holds_backswing(attacker)) return true;
     if (attacker) attack_finish_after_combat(attacker, attacker->goalentity, "target_invalid");
     return true;
+}
+
+/* Sleep ends every attack on its victim when it lands, ordered or acquired (#1384): 1.29.2's Footmen attacking a
+ * Footman the Dreadlord slept stopped and never came back (build/retail/sleep3.j). An Attack ordered later still
+ * carries on and wakes the sleeper; only the attacks under way when the Sleep lands are dropped. */
+void S_AttackDropTarget(edict_t *target) {
+    FILTER_EDICTS(attacker, attacker->inuse && attacker->goalentity == target)
+        attack_finish_after_combat(attacker, target, "target_slept");
 }
 
 /* Stock fallback for attack-type × defense-type values. Production games load
@@ -910,7 +923,9 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         G_SetHealth(target, 0);
         unit_leavecombat(target);
         target->die(target, attacker);
-        attack_finish_after_combat(attacker, target, "target_killed");
+        /* The killer stands out its backswing first; attack_stop_if_target_invalid ends the order after it (#1006). */
+        if (!attacker || !attack_holds_backswing(attacker))
+            attack_finish_after_combat(attacker, target, "target_killed");
         return true;
     }
     attack_survived_hit(target, attacker, damage);
@@ -1414,6 +1429,7 @@ static void damage_target(edict_t *ent) {
     edict_t *target = ent->goalentity;
     attack_set_backswing_deadline(ent);
     uint32_t arrow_code = 0, arrow_level = 0;
+    S_ArrowCastLaunch(ent);
     S_BlackArrowPrepareAttack(ent, target, &arrow_code, &arrow_level);
     S_ResolveAttackHitWithArrow(ent, target,
         G_AttackDamage(ent, target, ai_rolldamage1(ent, 1)), arrow_code, arrow_level);
@@ -1451,6 +1467,7 @@ static void throw_missile(edict_t *ent) {
     uint32_t arrow_code = 0, arrow_level = 0;
     cstring_t missile_art;
     float missile_speed = atk->projectile.speed;
+    S_ArrowCastLaunch(ent);
     S_BlackArrowPrepareAttack(ent, other, &arrow_code, &arrow_level);
     missile_art = arrow_code ? G_AbilityEffectArt(arrow_code, WC3_EFFECT_MISSILE, 0) :
                                S_SearingArrowsMissileArt(ent);
@@ -1618,7 +1635,8 @@ static bool attack_target_out_of_range_for_mode(edict_t const *ent, edict_t cons
     /* Ensnare DataC forces the bound unit's own attacks to melee range. */
     ensnare_range = S_EnsnareMeleeRange(ent);
     attack = attack_profile(ent, target);
-    range = ensnare_range > 0.0f ? ensnare_range : attack->range;
+    /* An armed arrow is shot from its ability's Rng where that reaches further (#1445); the weapon's range bound it. */
+    range = ensnare_range > 0.0f ? ensnare_range : MAX(attack->range, S_ArrowCastRange(ent));
     if (ensnare_range <= 0.0f && (reach == ATTACK_REACH_SWING || (reach == ATTACK_REACH_COOLDOWN && attack_is_cooling_down(ent))))
         range += MAX(0.0f, attack->rangeBuffer);
     return attack_target_distance(ent, target) > range;
@@ -1646,6 +1664,9 @@ static bool attack_target_out_of_swing_range(edict_t *ent) {
  * disable-chase lifecycle. */
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     if (S_UnitIsDisarmed(attacker) || !S_AttackCanTarget(attacker, target)) return false;
+    /* Fix (#1384): nobody acquires a unit Sleep holds; 1.29.2's idle Dreadlord and Footman left a slept Footman alone
+     * for the 13 s logged (build/retail/sleep.j). The engine acquired it once the 2 s grace ended and woke it. */
+    if (unit_hasstatusstate(target, WC3_STATUS_STATE_SLEEPING)) return false;
     if ((attacker->aiflags & AI_IMMOBILE) &&
         (attack_target_out_of_range_for(attacker, target) || attack_target_too_close_for(attacker, target)))
         return false;
@@ -1757,6 +1778,19 @@ static void ai_ranged_cooldown(edict_t *ent) {
         attack_swing(ent, attack_ranged, lag);
 }
 
+/* A chase stalled behind the crowd round its target (move_chase_blocked, M_ChaseCrowded) turns to the nearest enemy
+ * whose way is open. Measured on Lost Temple (tools/parity/probes/crowd-melee.j, crowd-melee.md): 1.29.2's back ranks
+ * spread along the front until 33 of 48 Footmen swung; Open Work Work's kept to the target they first took, walled
+ * off behind their own fighters, and 22 swung. Only an automatic chase, one an attack-move, patrol or follow started
+ * and keeps as its parent order; an Attack order stays on its target. */
+static bool attack_retarget_in_crowd(edict_t *ent) {
+    edict_t *alt;
+    if (!ent->orders->attackmove_waypoint && !ent->orders->patrol_a && !ent->orders->follow_target) return false;
+    if (!M_ChaseCrowded(ent, ent->goalentity) || !(alt = G_FindOpenEnemy(ent, G_AcquisitionRange(ent)))) return false;
+    order_attack_internal(ent, alt, ATTACK_ACQUIRED);
+    return true;
+}
+
 static void ai_attack_walk(edict_t *ent) {
     bool cooldown_ready = false;
     if (S_UnitIsDisarmed(ent)) return;
@@ -1783,10 +1817,13 @@ static void ai_attack_walk(edict_t *ent) {
          * Rifleman outside read the gate as unreachable and stood for good; only walls took the path below, which
          * then walks to the reachable point nearest the target. Every destructable sits on its own blocked
          * footprint and takes it now; a unit across water still waits on its side. */
-        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity))
+        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity)) {
             unit_changeangle(ent);
-        else
+        } else {
+            /* The stall count also feeds the detour round the crowd before the target (crowd-melee.md). */
+            if (move_chase_blocked(ent) && attack_retarget_in_crowd(ent)) return;
             unit_changeangle_for_radius(ent, ent->collision);
+        }
         /* A pending shared field is not a failed chase. For a confirmed
          * unreachable automatic child, retry for a bounded interval, then
          * return to the still-owned Patrol/Follow/Attack Move destination. */
@@ -1874,6 +1911,10 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
      * attack-move, a camp's alert, a hit from 900 away), before the attack order; an Attack order never fires it. */
     if (origin != ATTACK_ORDERED) G_PublishEventWithSource(self, EVENT_UNIT_ACQUIRED_TARGET, target);
     unit_entercombat(self, target);
+    /* A new target starts the chase's stall count afresh (move_chase_blocked): the closest it came to the last one
+     * says nothing about this one. */
+    if (self->goalentity != target && self->movement)
+        self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0;
     self->goalentity = target;
     self->unit_state->attack_target_spawn_time = target->spawn_time;
     /* Birth and other non-attack moves can leave a long wait on the unit.
@@ -1903,9 +1944,13 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
 }
 
 /* An arrow's one-shot: a WC3_STATUS_BUFF_ONE_SHOT_ATTACK status of `ability` that its next launch or hit consumes,
- * and an Attack order on `target`; the status is taken back when the attack is refused. */
+ * and an Attack order on `target`; the status is taken back when the attack is refused. An arrow at a unit its
+ * player cannot see is refused, though a plain Attack there is taken (tools/parity/probes/arrow-out-of-range.j,
+ * #1436); the order walked to it. */
 bool S_AttackArmOneShot(edict_t *attacker, edict_t *target, uint32_t ability) {
     uint32_t const level = G_UnitAbilityLevel(attacker, ability);
+    if (S_UnitIsHiddenFromPlayer(target, attacker->s.player) || !G_FowPlayerCanHoverEntity(attacker->s.player, target))
+        return false;
     heroabilitystatus_t *status = unit_applystatus(attacker, &(status_application_t){ .buff = GetClassName(ability), .level = level, .source_ability = ability, .rank = level, .buff_flags = WC3_STATUS_BUFF_ONE_SHOT_ATTACK });
     if (!status) return false;
     status->buff_flags |= WC3_STATUS_BUFF_ONE_SHOT_ATTACK;
@@ -1981,6 +2026,7 @@ void attack_melee(edict_t *self) {
     S_PermanentInvisibilityReveal(self);
     attack_set_cooldown(self, ACTIVE_ATTACK(self)->cooldown / divisor);
     attack_publish_attacked(self);
+    S_ArrowCastSwing(self);
     unit_setmove(self, &attack_move_melee);
     /* unit_setmove selects the new animation but M_MoveFrame would otherwise
      * spend its first simulation tick snapping a stale frame from the prior
@@ -2007,6 +2053,7 @@ void attack_ranged(edict_t *self) {
     S_PermanentInvisibilityReveal(self);
     attack_set_cooldown(self, ACTIVE_ATTACK(self)->cooldown / divisor);
     attack_publish_attacked(self);
+    S_ArrowCastSwing(self);
     unit_setmove(self, &attack_move_ranged);
     self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
 }
@@ -2038,7 +2085,6 @@ static bool attack_ground_too_close(edict_t const *ent) {
 
 static void attack_ground_walk(edict_t *ent);
 static void attack_ground_ranged(edict_t *ent);
-static void attack_ground_cooldown(edict_t *ent);
 static umove_t attack_ground_move_cooldown;
 
 static void attack_ground_stop(edict_t *ent) {
@@ -2122,7 +2168,7 @@ static void attack_ground_walk(edict_t *ent) {
     unit_setmove(ent, &attack_ground_move_walk);
 }
 
-static void attack_ground_cooldown(edict_t *ent) {
+void attack_ground_cooldown(edict_t *ent) {
     float divisor = attack_speed_divisor(ent);
     unit_setmove(ent, &attack_ground_move_cooldown);
     ent->wait = MAX(0.0f, MAX(ent->unit_state->attack1.cooldown - ent->unit_state->attack1.damagePoint,

@@ -1,4 +1,5 @@
 #include "r_war3map.h"
+#include "renderer/r_game.h"
 #include "renderer/r_shader.h"
 
 typedef struct { spriteState_t base; vec2_t textureSize; } w3ShadowState_t;

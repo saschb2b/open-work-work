@@ -52,6 +52,13 @@ those methods in mask order. Returning the successfully decoded prefix is not a 
 RIFF header with only one 4096-byte sector, which sounds like a sharply cropped syllable. Callers that request a
 whole file must verify `bytesRead == SFileGetFileSize()`.
 
+The Huffman stage (profile 7 is the only one WC3 audio uses) is an adaptive tree that changes only when an escape
+(`257`) inserts a new byte value, about five times a 4 KiB sector. `Mpq_HuffDecode` looks up 8 bits at once in a
+256-entry table per tree (`mpqHuffTree_t.peek`), filled lazily and invalidated by bumping `gen` on each insert, and
+walks bit by bit only past the table or near the stream's end. The bit-by-bit walk alone took 3/4 of reading the
+22 MB tileset ambient loops (`Sound\Ambient\<tileset>\<tileset>Day.wav` and `...Night.wav`), about 0.4 s each at
+every map load. `mpq_huffman.wave_sectors_decode_as_the_bit_by_bit_walk_did` pins the output to the old walk's CRC.
+
 `FS_Init` always mounts the resolved base `share/` dir as the built-in loose asset root (engine fonts at its
 top level; game read-only defaults under `share/warcraft-3/`, installed from `games/warcraft-3/share/`). Mounted game
 archives remain authoritative for all Blizzard paths.

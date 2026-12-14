@@ -18,7 +18,9 @@
  */
 
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
+#include "../g_save.h"
 
 /* Helpers defined in t_utils.c */
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -3746,7 +3748,7 @@ TEST(wc3_game, hud_message_overlay_loads_authored_geometry) {
 TEST(wc3_game, hud_message_overlay_position_is_runtime_data) {
     vec2_t pos = { 0.20f, 0.10f };
     UI_LoadHudMessage(); // geometry comes from the authored template, not from an earlier test
-    FRAMEDEF box = MessageBox(&pos);
+    FRAMEDEF box = UI_MessageBox(&pos);
     /* Retail (0x5f4860) moves the box's BOTTOM from its stock point toward (0.8, 0.452) by x and y:
      * x 0.301875 + 0.498125 * 0.2 = 0.4015, y 0.2305 + 0.2215 * 0.1 = 0.25265. */
     T_FEQ(box.Points.x[FPP_MID].offset, 0.4015f - 0.4f, 0.0001f);
@@ -3757,7 +3759,7 @@ TEST(wc3_game, hud_message_overlay_position_is_runtime_data) {
 TEST(wc3_game, hud_message_overlay_clamps_negative_position_at_zero_only) {
     vec2_t pos = { -1.0f, 1.5f };
     UI_LoadHudMessage(); // the stock anchor is the authored template, not state from an earlier test
-    FRAMEDEF box = MessageBox(&pos);
+    FRAMEDEF box = UI_MessageBox(&pos);
     /* Negative x stays at the stock point; retail has no upper clamp, so y 1.5 goes past (.., 0.452). */
     T_FEQ(box.Points.x[FPP_MID].offset, -0.098125f, 0.0001f);
     T_FEQ(box.Points.y[FPP_MAX].offset, 0.2305f + 0.2215f * 1.5f, 0.0001f);
@@ -5483,8 +5485,6 @@ TEST(wc3_save, load_restores_server_clock_onto_saved_time) {
     remove(filename);
 }
 
-extern field_t edict_fields[];
-
 /* Tests resolve descriptors by their source-level field name to guard the fixup schema itself. */
 static field_t const *find_save_field_in(field_t const *schema, cstring_t name) {
     cstring_t dot = strchr(name, '.');
@@ -5498,7 +5498,7 @@ static field_t const *find_save_field_in(field_t const *schema, cstring_t name) 
 }
 
 static savePool_t const *find_save_pool(cstring_t name) {
-    FOR_LOOP(i, sizeof(save_pools) / sizeof(save_pools[0])) {
+    FOR_LOOP(i, save_pool_count) {
         size_t len = strlen(save_pools[i].name);
         if (!strncmp(name, save_pools[i].name, len) &&
             (name[len] == '.' || (name[len] == '-' && name[len + 1] == '>')))
@@ -5528,8 +5528,8 @@ TEST(wc3_save, pool_capacity_is_checked_before_allocating_records) {
     edict_t *unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
     G_InitHarvest(unit);
     unit->harvest->gold = 17;
-    savePool_t pool = { "harvest", offsetof(edict_t, harvest), sizeof(harvest_t),
-                        harvest_fields, SaveAllocHarvest, 1 };
+    savePool_t pool = *find_save_pool("harvest->gold"); /* the harvest row with room for no record */
+    pool.capacity = 1;
     FILE *f = tmpfile();
     T_ASSERT(f != NULL);
     T_ASSERT(WritePool(f, &pool));
@@ -5543,7 +5543,7 @@ TEST(wc3_save, pool_capacity_is_checked_before_allocating_records) {
     T_ASSERT(unit->harvest != NULL);
     T_EQ(unit->harvest->gold, 17);
     fclose(f);
-    FOR_LOOP(i, sizeof(save_pools) / sizeof(save_pools[0])) {
+    FOR_LOOP(i, save_pool_count) {
         if (!strcmp(save_pools[i].name, "unit_state"))
             T_EQ(save_pools[i].capacity, MAX_ENTITIES);
     }

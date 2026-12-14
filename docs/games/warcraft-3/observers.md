@@ -189,6 +189,7 @@ client can watch a running game without simulating anything, so the host may let
 | Joining it | the map downloads first when it is not here, then the ordinary loading screen and signon; no lobby |
 | In game | a lobby observer's view: every player's sight over an explored map, nothing to order, the observer HUD, Tournament and Cinema |
 | Refused | the main menu's box shows the host's reason: "The host does not let observers join this game." (option off, or no empty map player left) or "This game has ended." |
+| Observer Delay | right under Join In Progress: None (a new game's), 1, 2 or 5 Minutes; greyed while Join In Progress is off ([broadcast delay](#broadcast-delay)) |
 
 The choices are the game-design skill's (`references/interface/menus-and-screens.md`, the dependent-control rule): a
 checkbox, not two more Observers rows, because it is one yes or no that depends on the popup; greyed rather than
@@ -207,8 +208,36 @@ hidden so a host sees it exists and what turns it on. The label is ours; GlobalS
 From its begin on, a late observer is a LAN player like any other: it gets a rejoin token (`SV_RejoinBegin`), its
 number stays its own for the game, and a lost connection is held for `sv_rejoin_minutes` as a player's.
 
-Not done yet: joining from the Internet list ([#1260](https://github.com/saschb2b/open-work-work/issues/1260)) and a
-broadcast delay for observers ([#1261](https://github.com/saschb2b/open-work-work/issues/1261)).
+From the Internet list the same seat is offered by the host's room, which the service lists again while the game
+takes a late observer: [Internet observers](../../architecture/internet-observers.md) ([#1260](https://github.com/saschb2b/open-work-work/issues/1260)).
+
+### Broadcast delay
+
+A late observer sees the game live unless the host delays it, so one could tell a player what the others do now
+(ghosting). Observer Delay holds a late observer's whole view back by 1, 2 or 5 minutes ([#1261](https://github.com/saschb2b/open-work-work/issues/1261)):
+the units and the fog, its HUD and panels, sounds, pings and the players' chat all arrive that long after the server
+authored them. Its camera is its own and stays live. The loading screen stays up for the delay after its begin, then
+the game appears as it was at that begin.
+
+The choices are the game-design skill's: one choice of four that only matters with Join In Progress on, so a popup
+under that checkbox, greyed while it is off (the dependent-control rule). None is a new game's default, the same as
+before the option existed; a host who lets strangers watch sees the choice right below the checkbox. The rows are ours.
+
+| Step | Where |
+|---|---|
+| The popup is a copy of Visibility's, made once per pane load; `menu_advanced_delay <row>` keeps the row in `WC3_MAP_OBSERVERS_DELAY` (bits 28-29), which `AdvancedOptions_Bits` publishes only with Join In Progress | `AdvancedOptions_AddDelay` in `menu/screens/advanced_options.c`, `wc3_option_observer_delay` in `common/game_options.h` |
+| Seating a late observer, the game hands the server the row's seconds | `G_ObserverSeat`, the export `ObserverSeat`'s `delay` |
+| The server keeps the delay on that map player's rejoin slot, so a rejoin there waits as long | `SV_ObserveConnect`, `rejoinSlot_t.delay` |
+| From its begin (before `ClientBegin`, whose HUD it gets late too), the game's messages to it go into its delay line | `SV_DelayBegin`, `SV_ClientMessage` in `server/sv_delay.c` (`PF_Unicast`, `SV_Multicast`, sounds, pings) |
+| Each send, a record goes in: those messages, the game datagram, and a builder client's snapshot of the world now as a lossless delta against the record before | `SV_DelayCapture` |
+| Once the oldest is the delay old in real time (a pause reaches the observer late too), it comes out into the client's own frame ring with its old frame number and game time, the camera from the live player state; acknowledgements, delta bases and the rate limit are the ordinary ones | `SV_DelaySend`, `SV_DelayRelease`, `SV_QueueFrameWithDatagram` |
+| Until then the observer gets keepalives | `SV_DelaySend` |
+
+Not delayed: configstrings (they register what a later message names and must arrive first), its rejoin token, and
+its camera. A delayed observer's events are not a replay perspective (`SV_ReplayTap`): they would come out beside
+snapshots the recorder builds live. A line past 256 MiB drops the observer (`SV_DELAY_MAX_BYTES`); five minutes of a
+busy game take tens of MiB. Its clicks on the delayed world reach the live game, so a unit it selects shows its panel
+the delay later, as it was then; a unit that died since selects nothing.
 
 ## Tests
 
@@ -231,3 +260,6 @@ broadcast delay for observers ([#1261](https://github.com/saschb2b/open-work-wor
 | `games/warcraft-3/tests/test_server_observer_join.c` | the LAN reply's `observe`, a seat no client or token holds, the refusals and their reasons |
 | `games/warcraft-3/tests/test_menu_join_in_progress.c`, `client_session.lan_list_shows_a_running_game_that_takes_observers`, `client_rejoin.a_game_joined_without_a_token_asks_to_observe` | the checkbox under Full Observers only, the published bit, the LAN row, the list and the connect's userinfo |
 | `tools/lan_pair.py --guest native --observe-late` | a 1v1 LAN game that a third instance joins from the LAN list as an observer; its LAN list and its view |
+| `games/warcraft-3/tests/test_server_observer_delay.c` | through `SV_Frame`: nothing but keepalives for a minute, then each snapshot a minute old (frame, game time, the unit's position, that frame's chat), the live camera; a second begin on the seat waits again |
+| `games/warcraft-3/game/tests/t_observer_delay.c`, `games/warcraft-3/tests/test_menu_observer_delay.c` | each row's seconds from the seat; the popup under Join In Progress, greyed without it, the published bits |
+| `tools/lan_pair.py --guest native --observe-late --observe-delay 1` | the observer's first snapshot comes a minute after its begin and names the host's game time of its begin |

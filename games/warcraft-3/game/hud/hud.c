@@ -16,6 +16,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_parts.h"
 #include "../g_tournament.h"
 #include "hud_utils.h"
 
@@ -170,18 +171,13 @@ static frameDef_t const *UI_ButtonPart(frameDef_t const *frame, cstring_t name) 
     return UI_FindFrameNear(frame, name);
 }
 
-typedef struct {
-    cstring_t background;
-    cstring_t edge;
-} uiControlSkin_t;
-
 /* Blizzard's EscMenu templates clone these child names into every stock
  * GLUETEXTBUTTON/GLUECHECKBOX. The cached child FRAMEDEF can already contain a
  * placeholder image by the time the server-authored window is serialized, so
  * the original skin key is no longer recoverable from the image configstring.
  * The child role itself is stable, however. Resolve the stock role through
  * war3skins for the concrete local player instead of trusting the cached art. */
-static bool UI_ControlBackdropSkin(cstring_t name, uiControlSkin_t *skin) {
+bool UI_ControlBackdropSkin(cstring_t name, uiControlSkin_t *skin) {
     if (!name || !skin) return false;
     *skin = (uiControlSkin_t){ 0 };
 
@@ -213,7 +209,7 @@ static bool UI_ControlBackdropSkin(cstring_t name, uiControlSkin_t *skin) {
     return true;
 }
 
-static cstring_t UI_ControlHighlightSkin(cstring_t name) {
+cstring_t UI_ControlHighlightSkin(cstring_t name) {
     if (!name) return NULL;
     if (!strcmp(name, "ButtonMouseOverHighlightTemplate") ||
         !strcmp(name, "EscMenuButtonMouseOverHighlightTemplate")) {

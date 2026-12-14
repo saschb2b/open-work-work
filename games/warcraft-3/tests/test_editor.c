@@ -82,9 +82,11 @@ static model_t *TE_LoadModel(cstring_t name) {
 }
 
 /* refExport_t.ForgetFile, which the host's FS_Changed calls: as the renderer (R_ForgetFile), the stand-in reads a
- * model of that name again, and whether it loads is what the file system holds now. */
+ * model of that name again, and whether it loads is what the file system holds now. A texture of that name keeps its
+ * GL name under no name (R_ForgetTexture), so the next load of the name is a new texture. */
 static void TE_ForgetFile(cstring_t name) {
     te.forgets++;
+    FOR_LOOP(i, te.num_textures) if (!strcasecmp(te.textures[i], name)) te.textures[i][0] = '\0';
     FOR_LOOP(i, te.num_models) if (!strcasecmp(te.models[i], name)) te.loadable[i] = TE_Loadable(name);
 }
 
@@ -763,22 +765,24 @@ TEST(editor, test_play_starts_the_game_on_a_copy) {
     TE_Run("Maps\\Codec\\TFT.w3x");
     T_EQ(te.stage, 2u);
     T_EQ(te.starts, 1u);
-    T_EQ(te.num_args, 8u);
+    T_EQ(te.num_args, 11u);
     T_STREQ(te.args[0], "-data");
     T_STREQ(te.args[1], te.home);
     T_STREQ(te.args[2], "-tft");
     T_STREQ(te.args[3], "+map");
     T_STREQ(te.args[4], "Maps\\Test\\TFT.w3x");
-    T_STREQ(te.args[5], "+set"); /* Test Map's options left as they come: only the Play tab's log (ed_testmap.c) */
-    T_STREQ(te.args[6], "wc3_test_log");
+    T_STREQ(te.args[5], "+set"); /* options left as they come: Preferences' difficulty (ed_prefs.c), the Play tab's log */
+    T_STREQ(te.args[6], "wc3_test_difficulty");
     T_STREQ(te.args[7], "1");
+    T_STREQ(te.args[9], "wc3_test_log");
+    T_STREQ(te.args[10], "1");
     T_ASSERT(TE_SameAs("Maps\\Test\\TFT.w3x", "Maps\\Codec\\TFT.w3x"));
 
     /* A .w3x is always The Frozen Throne's; a .w3m plays in the edition the editor runs; no data, no start. */
     GetEditorAPI(&te_import);
     Cvar_Set("data", te.home);
     T_ASSERT(Ed_TestPlayArgs("Maps\\Test\\RoC.w3m", &args, &count));
-    T_EQ(count, 8u);
+    T_EQ(count, 11u);
     T_STREQ(args[2], "-roc");
     Cvar_Set("fs_expansion", "1");
     T_ASSERT(Ed_TestPlayArgs("Maps\\Test\\RoC.w3m", &args, &count));

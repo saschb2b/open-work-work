@@ -115,7 +115,8 @@ void CL_RejoinStore(clRejoin_t const *entry) {
  * Internet game's host (CL_RejoinOnline, CL_OnlineRefresh), so forgetting it lets the next search ask about an older
  * one. A LAN game keeps its token: the LAN list asks every host that answers. */
 void CL_RejoinFailed(void) {
-    if (!cl_rejoin.game[0] || cls.netchan.remote_address.type != NA_EOS) return;
+    /* a watcher holds no token and keeps nothing to forget (issue #1260) */
+    if (!cl_rejoin.game[0] || !cl_rejoin.token[0] || cls.netchan.remote_address.type != NA_EOS) return;
     fprintf(stderr, "CL_Rejoin: the Internet game %s is not there any more; forgetting it\n", cl_rejoin.game);
     CL_RejoinWrite(NULL, cl_rejoin.game);
     CL_RejoinSelect(NULL);

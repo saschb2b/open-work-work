@@ -290,7 +290,7 @@ static ability_t abilitylist[] = {
     { "AOvd", CAbilityVoodoo, AB_SPELL | AB_CHANNEL },  /* Big Bad Voodoo */
     { "Astd", CAbilityStandDown, AB_COMMAND },  /* Stand Down */
     { "Abtl", CAbilityBattlestations, AB_COMMAND },  /* Battle Stations */
-    { "AOwk", CAbilityWindWalk, AB_SPELL | AB_INSTANT | AB_COOLDOWN_ON_STATUS_REMOVE | AB_STATUS_EVENTS },  /* Wind Walk */
+    { "AOwk", CAbilityWindWalk, AB_SPELL | AB_INSTANT | AB_STATUS_EVENTS },  /* Wind Walk */
     { "AOmi", CAbilityMirrorImage, AB_SPELL },  /* Mirror Image */
     { "AOcr", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike */
     { "AOww", CAbilityWhirlwind, AB_SPELL | AB_INSTANT },  /* Bladestorm */
@@ -696,7 +696,7 @@ static ability_t abilitylist[] = {
     { "ANrn", CAbilityReincarnation, AB_PASSIVE },  /* Mannoroth - Reincarnation */
     { "ANta", CAbilityTaunt, AB_SPELL },  /* Taunt (Creep) */
     { "ANtr", CAbilityTrueSight, AB_PASSIVE },  /* Detect (War Eagle) */
-    { "ANwk", CAbilityWindWalk, AB_SPELL | AB_INSTANT | AB_COOLDOWN_ON_STATUS_REMOVE | AB_STATUS_EVENTS },  /* Wind Walk */
+    { "ANwk", CAbilityWindWalk, AB_SPELL | AB_INSTANT | AB_STATUS_EVENTS },  /* Wind Walk */
     { "Aap1", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Abomination) */
     { "Aap2", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Plague Ward) */
     { "Aap3", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Creep) */
