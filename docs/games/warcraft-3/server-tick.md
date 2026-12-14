@@ -108,8 +108,11 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   level 6), the datagram 0.2 and the send 0.2. Inside the build, the visibility test was a third and the Faerie Fire
   scan a fifth; Faerie Fire is now asked only of fogged units and the candidates are sorted only after an overflow,
   which took thread CPU in `SV_BuildClientFrame` down about 10% on Divide and Conquer and halved the Faerie Fire
-  scans on DotA. Still open: the recorder's two extra builds and its deflate, and `G_StageTints`, which asks every
-  edict's statuses for every client (a fifth of the snapshot's CPU).
+  scans on DotA. The recorder's two views now reuse the player's own snapshot
+  ([how](../../architecture/replays.md#what-is-recorded)): on Divide and Conquer (seeded, 1 kHz CPU samples over
+  the same 2,468-tick game, byte-identical replays) snapshot CPU went from 11.5 to 8.8 ms a tick and the recorder
+  from 4.9 to 2.0. Still open: the full view's `CanSeeEntity` for every edict, deflate (0.2 ms), and `G_StageTints`,
+  which asks every edict's statuses for every client (2.0 ms, 29% of the player's own snapshot).
 - [#1270](https://github.com/saschb2b/open-work-work/issues/1270), fixed: the entity pass at 2,000 units was four
   fifths the crowd detour search ([its cost](pathfinding.md#local-stationary-body-detours-patch-5)). Side by side
   on one loaded machine (250 ticks after 500), `entities` p50 went from 90–129 ms to 32–51 ms; the 2 December
