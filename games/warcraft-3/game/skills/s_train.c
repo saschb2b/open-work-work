@@ -944,7 +944,8 @@ bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
     bool token;
     char reason[128];
 
-    if (!townhall || !class_id) return false;
+    /* Reject overflow before paying or spawning: the active trainee already occupies the first slot. */
+    if (!townhall || !class_id || G_ProductionQueueCount(townhall) >= MAX_BUILD_QUEUE) return false;
     client = G_GetPlayerClientByNumber(townhall->s.player);
     if (!client || client->ps.number != townhall->s.player) return false;
     clent = G_GetPlayerEntityByNumber(townhall->s.player);
