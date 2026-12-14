@@ -5,9 +5,13 @@
   tools/oww.py build [build|check|test|lint|release]  run make; print only the complaints
   tools/oww.py build TARGET|VAR=VALUE ...           any other make arguments, e.g. `build test-commands test-menu`
   tools/oww.py test SUITE [PATTERN] [--roc]         build one suite and run it (or its tests matching PATTERN)
+  tools/oww.py trace SUITE [PATTERN] --at FILE:LINE [FORMAT] EXPR ...  print values at a line under gdb (oww_trace.py)
   tools/oww.py linux [TARGET|VAR=VALUE ...]         the same make in CI's Linux image (Docker); --reset drops its tree
   tools/oww.py docs                                 CI's strict docs build (mkdocs, or a Python container without it)
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
+  tools/oww.py shot [START] ... --base [REF]        also the same scene with REF's build (oww_compare.py)
+  tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]  labelled side by side, and how A and B differ
+  tools/oww.py media PR FILE... [--labels L,L,L]    pictures onto pr-media; pinned URLs and the PR table
   tools/oww.py tick MAP [--ticks N] [--runs N] [--budget-ms MS]  server tick per tick against a budget (oww_tick.py)
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
@@ -539,8 +543,8 @@ def start_args(start: str) -> list[str]:
 
 def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "1920x1080",
          extra: list[str] | None = None, hidden: bool | None = None,
-         home: str | None = None) -> tuple[Path | None, str]:
-    if not BINARY.exists():
+         home: str | None = None, binary: Path = BINARY) -> tuple[Path | None, str]:
+    if not binary.exists():
         ok, text = run_make("build")
         if not ok:
             return None, text
@@ -552,7 +556,7 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
         raise SystemExit(f"size {size} is not a video mode: {', '.join(VIDEO_MODES)}")
     out_dir = SHOTS / time.strftime("%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True, exist_ok=True)
-    cmd = [str(BINARY), "-data", str(data), "-roc" if roc else "-tft",
+    cmd = [str(binary), "-data", str(data), "-roc" if roc else "-tft",
            "+set", "vid_hidden", "1" if hidden else "0", "+set", "vid_native", "0", "+set", "vid_fullscreen", "0",
            "+set", "vid_mode", str(VIDEO_MODES.index(size.lower())),
            "+set", "com_maxfps", "60", "+set", "r_vsync", "0",  # 60 frames ≈ one second
@@ -563,6 +567,7 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
     # --home: the game's user folder is <home>/warcraft-3 (maps in its Maps/), not the player's own.
     root = str(Path(home).resolve()) if home else ""
     env = {**tool_env(), **({"XDG_DATA_HOME": root, "APPDATA": root} if home else {})}
+    env["PATH"] = os.pathsep.join([str(binary.parent.parent / "lib"), env["PATH"]])  # --base: its own DLLs
     proc = run_owned(cmd, timeout=600, cwd=out_dir, env=env)
     log = (proc.stdout + proc.stderr).splitlines()
     (out_dir / "log.txt").write_text("\n".join(log) + "\n")
@@ -717,6 +722,8 @@ def main() -> int:
     t.add_argument("suite", help="a suite of make test-<suite>: " + ", ".join(sorted(TEST_PROGRAMS)) + ", ...")
     t.add_argument("pattern", nargs="?", default="", help="tests to run, e.g. 'editor.*' (default: the whole suite)")
     t.add_argument("--roc", action="store_true", help="engine tests in Reign of Chaos data instead of TFT")
+    import oww_trace
+    oww_trace.add_arguments(sub.add_parser("trace", help="print values at source lines under gdb, no code edit"))
     s = sub.add_parser("shot", help="headless capture of a menu scene or map")
     s.add_argument("start", nargs="?", default="menu")
     s.add_argument("--roc", action="store_true", help="Reign of Chaos instead of The Frozen Throne")
@@ -724,6 +731,24 @@ def main() -> int:
     s.add_argument("--size", default="1920x1080", help="window size, one of common/video_modes.h")
     s.add_argument("--visible", dest="hidden", action="store_false", default=None, help="show the window")
     s.add_argument("--home", help="scratch user folder: the game reads and writes HOME/warcraft-3, not yours")
+    s.add_argument("--base", nargs="?", const="", metavar="REF",
+                   help="also shoot with REF's build (default: merge-base with origin/dev) in build/baseline/")
+    cmp = sub.add_parser("compare", help="labelled side-by-side JPEG of 2-3 pictures, and how A and B differ")
+    cmp.add_argument("pictures", nargs="+", help="A B [C]")
+    cmp.add_argument("--labels", default="", help="comma-separated (default Before,After,Retail 1.29.2)")
+    cmp.add_argument("--crop", default="", help="x,y,w,h in A's pixels, cut from every picture")
+    cmp.add_argument("--zoom", type=int, default=1, help="enlarge the crop N times without smoothing")
+    cmp.add_argument("--width", type=int, default=1280, help="largest width of the result")
+    cmp.add_argument("--threshold", type=int, default=16, help="channel difference that counts as changed")
+    cmp.add_argument("-o", "--out", default="", help="the JPEG to write (default build/shots/compare/)")
+    med = sub.add_parser("media", help="pictures onto the pr-media branch; print pinned URLs and the PR table")
+    med.add_argument("pr", type=int, help="pull request number")
+    med.add_argument("files", nargs="+", help="pictures in table order (Before, After, Retail, ...)")
+    med.add_argument("--labels", default="", help="the table's columns, comma-separated")
+    med.add_argument("--as", default="", help="names in pr-N/, comma-separated (default: the files' own)")
+    med.add_argument("--prefix", default="", help="TOPIC- in front of every default name")
+    med.add_argument("--remote", default="origin")
+    med.add_argument("--repo", default="", help="OWNER/NAME for the URLs (default: from the remote's URL)")
     k = sub.add_parser("tick", help="server tick per tick on one map (mean/p95/p99 by part) against a budget")
     k.add_argument("map", help="Maps/... path of a map in the data or user folder")
     k.add_argument("--ticks", type=int, default=3000, help="ticks measured after the warm-up (10 per game second)")
@@ -807,6 +832,10 @@ def main() -> int:
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
         print(text)
         return 0 if ok else 1
+    if args.cmd == "trace":
+        ok, text = oww_trace.run(args, extra)
+        print(text)
+        return 0 if ok else 1
     if args.cmd == "tick":
         import oww_tick
         ok, text = oww_tick.run(args.map, args.ticks, args.warmup, args.budget_ms, args.runs, args.roc, args.debug,
@@ -855,6 +884,15 @@ def main() -> int:
                                               batch=not args.no_batch, intent=args.intent)
         print(text)
         return 0 if ok else 1
+    if args.cmd == "compare":
+        import oww_compare
+        return oww_compare.run(args)
+    if args.cmd == "media":
+        import oww_media
+        return oww_media.run(args)
+    if args.base is not None:
+        import oww_compare
+        return oww_compare.shot_with_base(args, extra)
     picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)
     print(text)
     return 0 if picture else 1

@@ -38,6 +38,13 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `shot [menu|menu_<scene>|Maps/...]`: a frame with your own data (`.wc3data` or `WC3DATA`); `--home DIR` runs it
     with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
     (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
+    `--base [REF]` also shoots it with REF's build (default: the merge-base with `origin/dev`) from a detached
+    worktree kept in `build/baseline/src` (`oww_compare.py`);
+  - `compare A B [C] [--labels ...] [--crop x,y,w,h] [--zoom N]`: one labelled side-by-side JPEG and A's and B's
+    mean and largest difference and changed box (`oww_compare.py`, Pillow);
+  - `media PR FILE...`: pictures onto the `pr-media` branch under `pr-PR/`, printing the SHA-pinned URLs and the
+    PR's table (`oww_media.py`, [pull requests](../docs/pull-requests.md#the-pr-media-branch)).
+    `tests/test_oww_compare.py` and `tests/test_oww_media.py`, `make test-oww-media`;
   - `tick Maps/... [--ticks N] [--runs N] [--budget-ms MS]`: the server tick of one map, tick by tick, in the release
     build with `-com_fast_forward`: mean, p50, p95, p99 and max of the tick and of each part (JASS, entities,
     pathing, fog, snapshots, ...), a CSV in `build/logs/`, exit 1 over the budget (`oww_tick.py`,
@@ -53,6 +60,10 @@ Warcraft III assets and game data, plus the repository's own checks.
     not predict.
   - `misc [map ...]`: `maptool -misc` over the same maps; sums the keys of their `war3mapMisc.txt` and
     `war3mapSkin.txt` and prints the maps with a key the editor's text edit would lose.
+  - `trace SUITE|game [PATTERN] --at LOC [FORMAT] EXPR ... | --break LOC | --watch EXPR`: values at source lines
+    of a test or a game run under gdb, without editing or rebuilding code (`oww_trace.py`,
+    [print values without editing code](../docs/diagnostic-tools.md#print-values-without-editing-code)).
+    `tests/test_oww_trace.py`.
   - `editor [--launch] [--shot] CMD ...`: drives a live map editor window over its atomic AI bridge mailbox
     (`oww_editor.py`, [AI bridge](../docs/editor/ai-bridge.md)).
   - `queue [--claim auto|AREA | --release]`: group GitHub bugs and parity work, reserve a batch across local

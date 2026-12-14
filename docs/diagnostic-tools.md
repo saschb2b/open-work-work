@@ -153,6 +153,34 @@ When investigating animation crop/truncation bugs, the relevant source files are
 - `data/WarsmashModEngine/.../mdx/Sd.java`
 - `data/WarsmashModEngine/.../mdx/MdxComplexInstance.java` (updateAnimations method)
 
+## Print values without editing code
+
+`tools/oww.py trace` prints values at source lines of a test or a game run under gdb, against the debug build: no
+temporary `fprintf`, no rebuild, nothing to remove afterwards. It runs what `tools/oww.py test SUITE PATTERN` runs
+(`game` runs the game hidden and bounded, as `shot` does) and answers with one line per hit, the test summary or the
+exit code, and a crash's backtrace; gdb's whole output is in `build/logs/trace-SUITE.log` (`tools/oww_trace.py`).
+
+```sh
+# printf-style: a FORMAT (it holds a %) and its expressions; the 10 first hits of each location (--max N)
+tools/oww.py trace wc3-engine 'wc3_save.*' --at games/warcraft-3/game/g_save.c:1592 'sum=%#x' footer.checksum
+# any type, structs too: EXPR=value per expression; `LOC if COND` filters; --bt adds a backtrace per hit
+tools/oww.py trace wc3-engine 'wc3_save.*' --at 'g_save.c:1590 if payload < 100000' size payload --bt
+# backtrace, arguments and locals at a location's first hit
+tools/oww.py trace wc3-engine 'wc3_save.*' --break games/warcraft-3/game/g_save.c:1586
+# each change of a value and the line that made it; set where --watch-from is first reached (default main)
+tools/oww.py trace wc3-engine 'wc3_save.sacrifice*' --watch level.time --max 3
+# a hidden game run of N frames
+tools/oww.py trace game 'Maps/(4)LostTemple.w3m' --frames 300 --at G_RunFrame level.time --max 3
+```
+
+- A location is anything gdb's `break` takes: `path:line` (a path with a folder is checked before the build),
+  `file.c:line`, a function name. A line's probe runs **before** that line does.
+- A location gdb does not know when the run starts stays pending until its library loads; one that never ran is
+  answered `never hit`, with the line's text so a stale line number shows.
+- gdb is required: Linux, and MSYS2's `mingw-w64-x86_64-gdb` on Windows. lldb (macOS) is not supported; trace on
+  Linux there.
+- Attaching to a game that is already running is the [stutter](#stutter-in-a-running-game-windows-gdb) recipe.
+
 ## Scripted play
 
 Play a map in a hidden window and steer it from outside: `com_cmdfile` runs the file's lines once and deletes it

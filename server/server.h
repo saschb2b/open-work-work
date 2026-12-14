@@ -286,6 +286,12 @@ int SV_SoundIndex(cstring_t name);
 int SV_SoundIndexAlias(cstring_t name, cstring_t alias);
 client_t *SV_ClientForEntityRecipient(edict_t *ent);
 client_t *SV_ClientForEdictRecipient(edict_t *ent);
+/* Every spawned connection on the seat (game client edict) `seat`: a player may be played from several machines at once
+ * (a LOBBY_TEAM_SHARED row), and each gets what the game sends that player. */
+#define FOR_SEAT_CLIENTS(seat, cl) \
+    for (client_t *cl = svs.clients; cl < svs.clients + svs.num_clients; cl++) \
+        if (cl->state == cs_spawned && cl->edict == (seat))
+bool SV_SeatShared(client_t const *cl);
 bool SV_ClientIsLocal(edict_t const *ent);
 uint32_t SV_ClientPlayerNumber(client_t const *cl);
 void PF_Unicast(edict_t *ent);

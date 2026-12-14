@@ -63,9 +63,11 @@ TEST(wc3_event_registered_late, a_trigger_never_runs_for_an_earlier_event) {
 }
 
 /* A save made between the order and the frame's pass keeps the registration's ordinal: after loading, the trigger
- * registered after the queued "stop" still does not run for it. */
+ * registered after the queued "stop" still does not run for it. The order comes from the game, as a player's or a
+ * computer's does: a script's IssueImmediateOrder runs its triggers before it returns (#1274) and leaves none queued. */
 TEST(wc3_event_registered_late, the_registration_ordinal_round_trips_a_save) {
     cstring_t filename = Test_TempPath("wc3-event-registered-late-save-test.bin");
+    edict_t *foot = NULL;
     setup_test_world();
     T_ASSERT(run_test_jass(
         "globals\n"
@@ -77,13 +79,21 @@ TEST(wc3_event_registered_late, the_registration_ordinal_round_trips_a_save) {
         "function RS_Verify takes nothing returns nothing\n"
         "  call BJassAssert(rs_runs == 0, \"the late trigger ran after the load: \" + I2S(rs_runs))\n"
         "endfunction\n"
-        "function main takes nothing returns nothing\n"
-        "  local unit f = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "function RS_Register takes nothing returns nothing\n"
         "  local trigger t = CreateTrigger()\n"
-        "  call IssueImmediateOrder(f, \"stop\")\n"
         "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_ISSUED_ORDER, null)\n"
         "  call TriggerAddAction(t, function RS_T1)\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  call CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
         "endfunction\n"));
+    G_RunEvents();
+    jass_runevents(level.vm);
+    FOR_LOOP(i, globals.num_edicts)
+        if (globals.edicts[i].inuse && globals.edicts[i].class_id == MAKEFOURCC('h','f','o','o')) foot = &globals.edicts[i];
+    T_ASSERT(foot && G_IssueImmediateOrderById(foot, G_StringOrderId("stop")));
+    jass_callbyname(level.vm, "RS_Register", true);
+    jass_runevents(level.vm);
     T_ASSERT(level.events.write > level.events.read);
     T_ASSERT(WriteGame(filename));
     FOR_LOOP(i, MAX_EVENTS) level.events.handlers[i].since = 0; /* only the save can bring it back */

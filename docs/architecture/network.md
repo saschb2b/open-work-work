@@ -684,6 +684,14 @@ Under Full Observers or Referees a slot's team byte may be `LOBBY_TEAM_OBSERVER`
 the game makes it an observer. Retail's behaviour and the flow are in
 [observers and referees](../games/warcraft-3/observers.md).
 
+## Shared seats (protocol 67)
+
+A lobby slot's team byte may be `LOBBY_TEAM_SHARED` (254): the row plays the map player of the row that plays it.
+Every connection of one player is seated on the game's one client entity for it; `PF_Unicast`, owner sounds and
+minimap pings go to each (`FOR_SEAT_CLIENTS`), and a connection's drop reaches the game (`ClientDisconnect`, rejoin
+holds) only when it was the player's last (`SV_SeatShared`). The co-op campaign uses it:
+[co-op campaign](../games/warcraft-3/coop-campaign.md).
+
 ## Observers joining a running game
 
 A running LAN game whose game takes a late observer (`ge->ObserverSeat`, the host's Join In Progress) appends

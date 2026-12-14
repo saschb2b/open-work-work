@@ -15,14 +15,16 @@ void SV_MinimapPing(edict_t *ent, vec2_t const *position, float duration, color3
         return;
     }
 
-    MSG_WriteByte(&client->netchan.message, svc_minimap_ping);
-    MSG_WriteFloat(&client->netchan.message, position->x);
-    MSG_WriteFloat(&client->netchan.message, position->y);
-    MSG_WriteFloat(&client->netchan.message, duration);
-    MSG_WriteByte(&client->netchan.message, color.r);
-    MSG_WriteByte(&client->netchan.message, color.g);
-    MSG_WriteByte(&client->netchan.message, color.b);
-    MSG_WriteByte(&client->netchan.message, color.a);
-    MSG_WriteByte(&client->netchan.message, (int)flags);
-    Netchan_Transmit(NS_SERVER, &client->netchan);
+    FOR_SEAT_CLIENTS(client->edict, cl) { /* each connection of a shared seat sees its player's pings */
+        MSG_WriteByte(&cl->netchan.message, svc_minimap_ping);
+        MSG_WriteFloat(&cl->netchan.message, position->x);
+        MSG_WriteFloat(&cl->netchan.message, position->y);
+        MSG_WriteFloat(&cl->netchan.message, duration);
+        MSG_WriteByte(&cl->netchan.message, color.r);
+        MSG_WriteByte(&cl->netchan.message, color.g);
+        MSG_WriteByte(&cl->netchan.message, color.b);
+        MSG_WriteByte(&cl->netchan.message, color.a);
+        MSG_WriteByte(&cl->netchan.message, (int)flags);
+        Netchan_Transmit(NS_SERVER, &cl->netchan);
+    }
 }

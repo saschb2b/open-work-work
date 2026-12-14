@@ -73,21 +73,14 @@ diff already shows that.
 Every PR needs concrete evidence matching its change:
 
 1. **Visual, UI, renderer, or visible gameplay changes:**
-   - Capture whole frames from the **same scripted run** before and after (`tools/oww.py shot` or `+screenshot N`;
-     same map/screen, edition, resolution, frame). Include a `Retail 1.29.2` column when matching retail is the goal,
-     and a GIF when motion is the point.
-   - Resize to JPEG, ~1280 px wide, quality ~85. Never commit extracted retail assets or archive contents.
-   - Upload to the orphan `pr-media` branch under `pr-N/` and embed with the **40-character commit SHA** (never a
-     floating `pr-media` branch URL):
-     ```sh
-     git fetch origin pr-media
-     git worktree add -B pr-media build/pr-media origin/pr-media
-     mkdir -p build/pr-media/pr-N && cp shots/*.jpg build/pr-media/pr-N/
-     git -C build/pr-media add pr-N && git -C build/pr-media commit -m "pr-N: before and after shots"
-     git -C build/pr-media push origin pr-media
-     git -C build/pr-media rev-parse HEAD
-     ```
-   - Open the PR first to get `N`, push to `pr-media`, then update the body with `gh pr edit N --body-file <file>`.
+   - Capture whole frames from the **same scripted run** before and after: `tools/oww.py shot START --base` shoots
+     the scene with this checkout and with the merge-base's build (same map/screen, edition, resolution, frame).
+     Include a `Retail 1.29.2` column when matching retail is the goal, and a GIF when motion is the point.
+   - `tools/oww.py compare A B [C]` shows them side by side and prints how much they differ and where.
+   - Never upload extracted retail assets or archive contents.
+   - Open the PR first to get `N`, then `tools/oww.py media N before.jpg after.jpg [retail.jpg]`: it shrinks to JPEG
+     1280 px (quality 85), pushes to the orphan `pr-media` branch under `pr-N/` and prints the URLs pinned to the
+     **40-character commit SHA** with a ready table; paste it and `gh pr edit N --body-file <file>`.
 2. **Performance, memory, or startup optimizations:**
    - Include a **Before | After | Delta** Markdown table with real numbers from the same build mode (usually
      `BUILD=release`), plus the exact map/command so anyone can reproduce it.
