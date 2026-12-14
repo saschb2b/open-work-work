@@ -1983,13 +1983,19 @@ void G_FowAuthorMask(void) {
     }
 }
 
+/* Doodads.slk showInFog=0 (Tree Tag's lightning bolts and fires, birds, fish, banners): 1.29.2 draws such a doodad only
+ * while its cell is visible, neither on fogged ground nor on never-explored ground under the dark mask (issue #1316,
+ * tools/parity/probes/doodad-show-in-fog.j). They showed wherever other scenery does. */
+static bool G_FowDoodadHidesInFog(edict_t const *ent) { return G_IsDoodad(ent) && !ent->data.Doodads->showInFog; }
+
 /* Drawn, not known: where a player's never-explored ground is not black (the dark mask or FogMaskEnable(false)),
  * 1.29.2 draws its doodads and Neutral Passive buildings there, dimmed, while units and players' buildings stay hidden
  * (issue #513 probe: a Goblin Laboratory showed, an enemy Barracks, a Footman and an Ogre did not). For the snapshot
  * only: targeting, selection and triggers keep G_FowPlayerCanSeeEntity. */
 bool G_FowPlayerSeesMasked(uint32_t player, edict_t const *ent) {
     gameClient_t const *client = G_GetPlayerClientByNumber(player);
-    if (!ent || !client || !(client->ps.rdflags & (RDF_DARKMASK | RDF_NOFOGMASK))) return false;
+    if (!ent || !client || !(client->ps.rdflags & (RDF_DARKMASK | RDF_NOFOGMASK)) || G_FowDoodadHidesInFog(ent))
+        return false;
     return (ent->svflags & SVF_STATIC_SCENERY) ||
         ((ent->runtime.flags & UNIT_BALANCE_BUILDING) && ent->s.player == PLAYER_NEUTRAL_PASSIVE);
 }
@@ -2094,10 +2100,12 @@ bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent) {
     if (G_FowPlayerSeesUnits(player)) {
         return true;
     }
-    /* Scenery and Neutral Passive landmarks follow terrain. Enemy buildings need prior sight. */
+    /* Scenery and Neutral Passive landmarks follow terrain, except doodads hidden in fog. Enemy buildings need prior
+     * sight. */
     bool const known = (ent->runtime.flags & UNIT_BALANCE_BUILDING) &&
                        (ent->s.player == PLAYER_NEUTRAL_PASSIVE || (ent->vision && (ent->vision->seen & (1u << player))));
-    return G_FowPointCell(player, &ent->s.origin2, (ent->svflags & SVF_STATIC_SCENERY) || known);
+    bool const scenery = (ent->svflags & SVF_STATIC_SCENERY) && !G_FowDoodadHidesInFog(ent);
+    return G_FowPointCell(player, &ent->s.origin2, scenery || known);
 }
 
 static uint8_t *G_FowPlaneForFlags(fowPlayerGrid_t *grid, uint32_t flags, uint32_t plane) {
