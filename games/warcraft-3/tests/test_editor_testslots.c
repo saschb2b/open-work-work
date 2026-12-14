@@ -46,7 +46,7 @@ static void TS_StepPlain(void) {
     case 5:
         T_ASSERT(TE_Find("Wahnsinnig-R") != NULL);
         T_ASSERT(Ed_TestPlayArgs("Maps\\Test\\P.w3m", &args, &count));
-        T_EQ(count, 11u); /* the program's three, +map and the map, the players' and the log's switches */
+        T_EQ(count, 14u); /* the program's three, +map and the map, the players', the difficulty's and the log's */
         T_STREQ(args[6], W3_TEST_PLAYERS);
         T_STREQ(args[7], "u0:1:0:100:1,c0:1:2:50:2");
         TE_Key(SDLK_ESCAPE, 0), TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;

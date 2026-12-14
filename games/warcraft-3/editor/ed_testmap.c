@@ -188,6 +188,7 @@ uint32_t Ed_TestMapArgs(cstring_t *out) {
     if (edtm.speed != ED_TM_SPEED_DEF) Ed_TMSet(out, &n, W3_TEST_SPEED, ed_tm_speeds[edtm.speed]);
     if (edtm.reveal) Ed_TMSet(out, &n, W3_TEST_REVEAL, "1");
     if (edtm.novicdef) Ed_TMSet(out, &n, W3_TEST_NOVICDEF, "1");
+    n += Ed_PrefsTestArgs(out + n); /* Preferences > Test Map (ed_prefs.c) */
     Ed_TMSet(out, &n, W3_TEST_LOG, "1"); /* the Play tab's DisplayText lines (ed_playlog.c) */
     return n;
 }

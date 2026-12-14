@@ -104,10 +104,11 @@ copy of a map in a scratch home (`tools/oww_editor.py`'s `launch(..., home=build
 `ed_key F9` presses Test Map ([scripted control](scripted-control.md)) and `screenshot` captures the Play tab. Stop
 the test game (`pgrep -f Maps.Test.<name>`), the editor and the Xvfb afterwards.
 
-## Not built
+## Preferences
 
-- World Editor's Preferences page (difficulty, player profile, fixed random seed, copied file name): the editor has no
-  Preferences dialog, and the game has no cvar for a random seed.
+World Editor's first place, File > Preferences > Test Map (difficulty, player profile, fixed random seed, copied file
+name), is the editor's [Preferences](preferences.md) dialog; its switches `wc3_test_difficulty`, `wc3_test_fixedseed`
+and `wc3_test_profile` follow the ones above in the same arguments.
 
 The trigger-to-text dump for readable diffs, the third part of issue #549, is [`maptool -trigtext`](trigger-text.md).
 

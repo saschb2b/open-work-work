@@ -12,6 +12,7 @@
  * shows its key.
  */
 #include "ed_brushsize.h"
+#include "ed_prefs.h"
 #include "ed_doodad.h"
 #include "ed_doodadset.h"
 #include "ed_gamecam.h"
@@ -54,6 +55,7 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_EDIT] = "WESTRING_MENU_EDIT",
     [S_MENU_VIEW] = "WESTRING_MENU_VIEW",
     [S_MENU_NEW] = "WESTRING_MENU_NEW",
+    [S_MENU_EDITPREFS] = "WESTRING_MENU_EDITPREFS",
     [S_MENU_OPEN] = "WESTRING_MENU_OPEN",
     [S_MENU_SAVE] = "WESTRING_MENU_SAVE",
     [S_MENU_SAVEAS] = "WESTRING_MENU_SAVEAS",
@@ -628,7 +630,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadRegions(ini);
     Ed_LoadObjProps(ini);
     Ed_LoadNames(ini);
-    Ed_LoadTestMap(ini);
+    Ed_LoadTestMap(ini), Ed_LoadPrefs(ini);
     Ed_LoadCamps();
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
