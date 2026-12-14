@@ -316,6 +316,16 @@ unbuildable, the last only for placement, never for routing
 advances `CM_GetPathRevision()` and discards old flow fields, queued field
 requests and retained mover routes through the existing revision checks.
 
+A bake runs once per created, removed or dying structure (`SP_SpawnAtLocationInternal`, `G_DeferFreeEdict`,
+`G_FreeEdict`, `unit_die`) and costs about 0.7 ms on a 256x256 map with 3,900 destructables. DotA 6.83c's set-up
+creates and removes 34 structures in one tick, 68 bakes (#1268). The four summed-area tables behind the O(1) square
+footprint test (`obstacle_prefix`, `nofly_prefix`, `nowater_prefix`, `walk_water_prefix`, 16 MB at that size) were
+more than half of each bake. A bake now marks them stale (`static_prefix_stale`), and
+`is_pathable_node_original_for_radius_cells_flags`, their only reader, rebuilds them before it reads. They depend
+only on `pathmap.original`, which only a bake and `CM_SetupPathMap` write, so every query answers as before. The
+rebuild skips clearing the tables: it writes every entry but the first row and column, which stay 0 from the
+allocation. Restamping every footprint is the rest of a bake's cost and is still paid per bake.
+
 A non-unit edict without a path texture stamps its `collision` circle only if
 it is a destructable (the game's `PathingEntityIsIgnored`). Spell thinkers and
 missiles keep an Area or a hit radius in `collision`. When any bake ran during

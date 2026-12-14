@@ -15,6 +15,10 @@
 static uint32_t dynamic_batch_depth;
 static bool dynamic_stamped;
 static uint8_t dynamic_stamp_flags;
+/* pathmap.original changed since the summed-area tables were built. CM_BakeStaticObstacles runs once per created or
+ * removed structure, and DotA 6.83c's set-up creates and removes 34 in one tick: rebuilding the four tables (16 MB on a
+ * 256x256 map) every time was most of a 50-80 ms freeze (#1268). The one reader rebuilds them when it needs them. */
+static bool static_prefix_stale;
 
 
 /* Upper bound on flow-field BFS expansion.  Each cell is closed at most once,
@@ -275,16 +279,14 @@ bool CM_FlowCanReach(uint32_t generation, float x, float y) {
 
 static void rebuild_static_obstacle_prefix(void) {
     uint32_t const stride = pathmap.width + 1;
-    uint32_t const rows = pathmap.height + 1;
 
     if (!pathmap.obstacle_prefix || !pathmap.nofly_prefix || !pathmap.nowater_prefix ||
         !pathmap.walk_water_prefix || !pathmap.original)
         return;
 
-    memset(pathmap.obstacle_prefix, 0, stride * rows * sizeof(uint32_t));
-    memset(pathmap.nofly_prefix, 0, stride * rows * sizeof(uint32_t));
-    memset(pathmap.nowater_prefix, 0, stride * rows * sizeof(uint32_t));
-    memset(pathmap.walk_water_prefix, 0, stride * rows * sizeof(uint32_t));
+    /* Every entry past the first row and column is written below; those stay 0 from CM_SetupPathMap's allocation, so
+     * the memset of all four tables that came first here (a quarter of the rebuild's time) cleared nothing. */
+    static_prefix_stale = false;
     FOR_LOOP(y, pathmap.height) {
         uint32_t walk_row_sum = 0, fly_row_sum = 0, water_row_sum = 0, walk_water_row_sum = 0;
         FOR_LOOP(x, pathmap.width) {
@@ -722,7 +724,7 @@ void CM_BakeStaticObstacles(void) {
         memcpy(pathmap.data, pathmap.original, cells);
     }
     dynamic_stamped = false;
-    rebuild_static_obstacle_prefix();
+    static_prefix_stale = true;
     /* Invalidate the cache so the next build uses the updated original. */
     heatmap_cache_invalidate();
 }
@@ -928,6 +930,7 @@ static bool is_pathable_node_original_for_radius_cells_flags(int x, int y, int r
            : flags == CM_PATHING_UNSWIMMABLE ? pathmap.nowater_prefix
            : flags == (CM_PATHING_REQUIRE_ALL | CM_PATHING_UNWALKABLE | CM_PATHING_UNSWIMMABLE) ? pathmap.walk_water_prefix
            : NULL;
+    if (prefix && static_prefix_stale) rebuild_static_obstacle_prefix();
     if (!prefix) {
         for (int py = y0; py <= y1; py++)
             for (int px = x0; px <= x1; px++)
