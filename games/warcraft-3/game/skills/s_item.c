@@ -639,11 +639,12 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
     if (!buff) buff = "BIrg";
     if (!caster || !(duration > 0.0f) || !row || !(row->area >= 0.0f)) return false;
 
+    /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
+     * Area + 30 were taken, at + 40 not. Ours measured the centre. */
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) &&
                  S_SpellAllowsAreaTarget(code, caster, target) &&
                  S_SpellIsFriend(caster, target) &&
-                 (item_regeneration_self_only(code) ? target == caster :
-                  Vector2_distance(&target->s.origin2, &caster->s.origin2) <= row->area)) {
+                 (item_regeneration_self_only(code) ? target == caster : S_SpellInArea(target, &caster->s.origin2, row->area))) {
         heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(target, code, rank, buff, duration);
         if (!status) continue;
         status->data = code;
@@ -1047,8 +1048,10 @@ static bool item_speed_apply(edict_t *caster, uint32_t code, bool area_effect) {
     cstring_t buff = row ? row->buffID : NULL;
 
     if (!caster || !buff || strlen(buff) < 4) return false;
+    /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
+     * Area + 30 were taken, at + 40 not. Ours measured the centre. */
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(code, caster, target) &&
-                  (area_effect ? Vector2_distance(&target->s.origin2, &caster->s.origin2) <= row->area : target == caster)) {
+                  (area_effect ? S_SpellInArea(target, &caster->s.origin2, row->area) : target == caster)) {
         float const duration = S_SpellHeroDuration(code, 1, target);
         heroabilitystatus_t *status = duration > 0.0f ? S_SpellApplyTimedTargetStatus(target, code, 1, buff, duration) : NULL;
         if (status) {
@@ -1142,10 +1145,11 @@ BZ_ABILITY_PROC(CAbilityItemRestoreAoe) {
     mana = S_SpellData(code, 1, 2);   /* DataB / Mana Points Gained */
     if (!(health >= 0.0f) || !(mana >= 0.0f)) return false;
 
+    /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
+     * Area + 30 were taken, at + 40 not. Ours measured the centre. */
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) &&
                  S_SpellAllowsAreaTarget(code, caster, target) &&
-                 S_SpellIsFriend(caster, target) &&
-                 Vector2_distance(&target->s.origin2, &caster->s.origin2) <= row->area) {
+                 S_SpellIsFriend(caster, target) && S_SpellInArea(target, &caster->s.origin2, row->area)) {
         bool changed = false;
         if (health > 0.0f && target->health.value < target->health.max_value) {
             S_SpellHeal(target, health);
@@ -1245,9 +1249,10 @@ BZ_ABILITY_PROC(CAbilitySpellShieldAoe) {
     row = G_AbilityLevel(code, 1);
     buff = row ? row->buffID : NULL;
     if (!caster || !row || !buff || strlen(buff) < 4 || row->area < 0.0f) return false;
+    /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
+     * Area + 30 were taken, at + 40 not. Ours measured the centre. */
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsFriend(caster, target) &&
-                 S_SpellAllowsAreaTarget(code, caster, target) &&
-                 Vector2_distance(&target->s.origin2, &caster->s.origin2) <= row->area) {
+                 S_SpellAllowsAreaTarget(code, caster, target) && S_SpellInArea(target, &caster->s.origin2, row->area)) {
         if (G_UnitStatusLevel(target, FS_SLKKey(buff))) continue;
         /* The shield charge is untimed. Its buff (BNss) owns persistent art,
          * which the shared status lifecycle removes when a spell consumes it. */
@@ -1296,9 +1301,11 @@ BZ_ABILITY_PROC(CAbilityItemResurrection) {
 
     while (count < limit) {
         edict_t *selected = NULL;
+        /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
+         * Area + 30 were taken, at + 40 not. Ours measured the centre. */
         FILTER_EDICTS(target, G_UnitIsRaisableCorpse(target) && !G_UnitIsHero(target) &&
                      !G_UnitIsStructure(target) && S_SpellIsFriend(caster, target) &&
-                     Vector2_distance(&target->s.origin2, &caster->s.origin2) <= row->area) {
+                     S_SpellInArea(target, &caster->s.origin2, row->area)) {
             if (item_resurrection_preferred(target, selected, caster)) selected = target;
         }
         if (!selected) {

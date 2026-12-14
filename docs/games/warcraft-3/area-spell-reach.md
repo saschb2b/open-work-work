@@ -20,6 +20,7 @@ test; the tests are `games/warcraft-3/game/tests/t_area_spell_collision.c`
 | Stampede's blast (`DataD`) | 11 to 13 Footmen 50 apart per blast, against 9 to 11 for the centre (stampede.md, #1826) | |
 | Fan of Knives | no: it measures to the unit's centre | yes |
 | Scroll of Mana (`AImr`), Scroll of Healing (`AIha`): Area 600 reached a Priest at 609, missed one at 635 (`item-aura.j`, #1694; `t_area_item_reach.c`) | yes | yes |
+| Scroll of Regeneration (`AIsl`), Restoration (`AIra`), Speed (`AIsa`), Rune of Shielding (`ANse`), Scroll of Resurrection's corpses (`AIrs`): Footmen at Area + 10 .. + 30 taken, + 40 not (`area-items.j`, #2302; `t_area_items_collision.c`). Dust of Appearance and Scroll of Protection still measure to the centre, unmeasured ([#2324](https://github.com/saschb2b/open-work-work/issues/2324)) | yes | yes |
 
 The reach is each unit's own collision (the test also rings units of collision 16), so a big unit near the edge is
 hit where a small one beside it is not. Per-wave caps such as Blizzard's `DataF` divide over every unit the wider
