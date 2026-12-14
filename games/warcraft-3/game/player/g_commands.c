@@ -5,6 +5,7 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
+#include "player/smart_tree.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
 
@@ -1183,11 +1184,7 @@ CLIENTCOMMAND(Smart) {
             if (G_UnitHasRally(ent)) rallied = true;
             issued = targeted = true;
         }
-        /* Fix (#1973): a unit that cannot gather walks up to a right-clicked tree on a Smart order at its point, as
-         * 1.29.2's Footman and Paladin do (smart for 2.2 s, then none, short of the tree). Smart on the tree itself
-         * is refused for them, for a script too, and the click did nothing. */
-        else if (target->targtype == TARG_TREE && G_IsDestructable(target) && !M_IsDead(target) &&
-                 G_IssueUnitPointOrder(ent, "smart", &target->s.origin2, queued, client->ps.number, 0.0f))
+        else if (G_SmartTreeWalk(ent, target, queued, client->ps.number)) /* a Footman walks up to a tree (#1973) */
             issued = true;
     }
     /* A live walkable destructable is also traversable ground. If its entity

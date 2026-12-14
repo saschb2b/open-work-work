@@ -41,8 +41,9 @@ Entity Smart clicks may also carry the traced world point as `smart <entity> <x>
 A live tree is the other fallback (#1973). A selected unit that cannot gather (a Footman, a Hero) has Smart on the
 tree refused; a script's `IssueTargetOrder(u, "smart", tree)` returns false for it in 1.29.2 too
 (`tools/parity/probes/smart-tree.j`). The right-click then gives that unit a Smart order at the tree's point
-(`CMD_Smart`, `g_commands.c`), one unit at a time, so workers in the same selection still harvest. 1.29.2's Footman
-holds `smart` for 2.2 s and stops about 96 short of the tree; ours holds it for 2.1 s and stops at 80
+(`G_SmartTreeWalk` in `player/g_smart_tree.c`, from `CMD_Smart`), one unit at a time, so workers in the same
+selection still harvest. 1.29.2's Footman holds `smart` for 2.2 s and stops about 96 short of the tree; ours holds
+it for 2.1 s and stops at 80
 (`tools/parity/probes/input-smart.j` stage 11, `input-probe.py --side native`). No ring flashes on the tree for such
 a unit: no order names it.
 
