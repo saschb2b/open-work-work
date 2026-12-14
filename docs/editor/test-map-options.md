@@ -69,7 +69,7 @@ seats the test its own way. A User slot past the last word is left out, so no se
 
 A long word seats its slot as a lobby slot does (`SV_ApplyLobbySettings`): the colour, the handicap and the
 difficulty go into the map player, and the team through the lobby's own team move, which the game reaches as
-`gi.MovePlayerToTeam` (game import 35). Its nonzero handicap, which no other start without a lobby sets, makes
+`gi.MovePlayerToTeam` (game import 36). Its nonzero handicap, which no other start without a lobby sets, makes
 `G_ApplyLobbyTeams` take the slot's team and ally teammates both ways. Short words keep the game's own teams: the
 user's force and the computer on Team 2.
 
@@ -108,7 +108,8 @@ the test game (`pgrep -f Maps.Test.<name>`), the editor and the Xvfb afterwards.
 
 - World Editor's Preferences page (difficulty, player profile, fixed random seed, copied file name): the editor has no
   Preferences dialog, and the game has no cvar for a random seed.
-- A trigger-to-text dump for readable diffs (`maptool -trigtext`), the third part of issue #549.
+
+The trigger-to-text dump for readable diffs, the third part of issue #549, is [`maptool -trigtext`](trigger-text.md).
 
 ## Code and tests
 

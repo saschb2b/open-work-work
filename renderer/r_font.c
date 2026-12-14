@@ -27,6 +27,7 @@
 #define INV_SCALE_Y(y) (INV_SCALE_X(y) * UI_PIXEL_ASPECT)
 #define TEXT_BATCH_VERTICES 1020
 #define MAX_FONT_FALLBACKS 8 // fonts; a game names one per script family it draws (Hangul, Han, kana), well under 8
+#define MAX_KERN_PAIRS 32 // pairs; the game's character pairs (re.SetKernPairs), a handful at most
 #define FIRST_FALLBACK_CODE 0x80 // code point; ASCII always draws from the text's own font, even where it lacks one
 
 /* One baked page of 256 code points. ink holds each glyph's glyf box, xMin and xMax, in the page's baked pixels (both 0
@@ -70,6 +71,9 @@ static uint32_t r_num_fonts;
 /* The fallback font files the game named (re.SetFontFallbacks), in its order; failed: reported once, skipped. */
 static struct { PATHSTR file; bool failed; } r_fallbacks[MAX_FONT_FALLBACKS];
 static uint32_t r_num_fallbacks;
+/* The character pairs the game sets apart by whole pixels beyond the font's kern (re.SetKernPairs), in any font. */
+static kernPair_t r_kern_pairs[MAX_KERN_PAIRS];
+static uint32_t r_num_kern_pairs;
 
 /* Decode the character at p and return what follows it. A stray continuation byte, a sequence cut short or one past
  * MAX_CODEPOINT decodes as REPLACEMENT_CODE (issue #425: they decoded as sign-extended or out-of-range code points
@@ -259,6 +263,22 @@ void R_SetFontFallbacks(cstring_t const *files, uint32_t count) {
     FOR_LOOP(i, r_num_fallbacks) snprintf(r_fallbacks[i].file, sizeof(r_fallbacks[i].file), "%s", files[i]);
 }
 
+/* The game names the character pairs its text engine moves by whole pixels, by code point and in every font
+ * (docs/text-glyph-spacing.md); NULL, 0 clears them. */
+void R_SetKernPairs(kernPair_t const *pairs, uint32_t count) {
+    if (count > MAX_KERN_PAIRS)
+        fprintf(stderr, "R_SetKernPairs: %u pairs named, only the first %d are used\n", count, MAX_KERN_PAIRS);
+    r_num_kern_pairs = MIN(count, MAX_KERN_PAIRS);
+    if (r_num_kern_pairs) memcpy(r_kern_pairs, pairs, sizeof(*pairs) * r_num_kern_pairs);
+}
+
+/* The game's extra screen pixels between cp and nc, 0 for a pair it does not name. */
+static int R_KernPairPixels(unsigned cp, unsigned nc) {
+    FOR_LOOP(i, r_num_kern_pairs)
+        if (r_kern_pairs[i].first == cp && r_kern_pairs[i].second == nc) return r_kern_pairs[i].pixels;
+    return 0;
+}
+
 void R_ShutdownFonts(void) {
     while (r_fonts) {
         R_ReleaseFont(r_fonts);
@@ -327,14 +347,15 @@ static stbtt_bakedchar *R_RunGlyph(textRun_t const *run, unsigned cp, glyphSet_t
 /* The pen's step past cp when next follows it: cp's ink box (R_LoadGlyphSet) rounded out to whole screen pixels,
  * ceil(xMax) - floor(xMin), the width of its bitmap on screen, as 1.29.2 steps a glyph, or the advance of a glyph
  * without an outline floored to them (a size 20 space: 8.57 px, 8 there); moved by the font's kern for the pair where
- * both glyphs come from it, as 1.29.2 kerns FRIZQT's "11" and "AV". A colour code or line break between two glyphs
- * ends the pair. With no screen yet the ink box is not rounded and an advance floors to whole baked pixels. */
+ * both glyphs come from it, as 1.29.2 kerns FRIZQT's "11" and "AV", in whole screen pixels plus the game's pixels for
+ * the pair (re.SetKernPairs). A colour code or line break between two glyphs ends the pair. With no screen yet the ink
+ * box is not rounded, an advance floors to whole baked pixels and the kern stays fractional. */
 static float R_RunAdvance(textRun_t const *run, unsigned cp, cstring_t next) {
     glyphSet_t *set;
     font_t *from;
     unsigned nc;
-    int kern;
-    float step = R_RunGlyph(run, cp, &set, &from)->xadvance;
+    int units;
+    float kern = 0.0f, step = R_RunGlyph(run, cp, &set, &from)->xadvance;
     float const px = run->pixels > 0.0f ? run->pixels : 1.0f, *ink = set->ink[cp & 0xff];
     if (ink[1] <= ink[0])
         step = floorf(step * px) / px;
@@ -345,10 +366,18 @@ static float R_RunAdvance(textRun_t const *run, unsigned cp, cstring_t next) {
         float const right = roundf(ink[1] * run->subpixels) / FONT_SUBPIXELS;
         step = (ceilf(right) - floorf(left)) / px;
     }
-    if (*next && *next != '|' && (utf8_to_codepoint(next, &nc), R_GlyphFont(run, nc) == from) &&
-        (kern = stbtt_GetCodepointKernAdvance(&from->stbfont, (int)cp, (int)nc)))
-        step += kern * stbtt_ScaleForMappingEmToPixels(&from->stbfont, from->size);
-    return INV_SCALE_X(step);
+    if (!*next || *next == '|' || (utf8_to_codepoint(next, &nc), R_GlyphFont(run, nc) != from))
+        return INV_SCALE_X(step);
+    /* Only a kerned pair reads the scale: a font without kerns needs no head table (the font tests' fonts). */
+    if ((units = stbtt_GetCodepointKernAdvance(&from->stbfont, (int)cp, (int)nc)))
+        kern = units * stbtt_ScaleForMappingEmToPixels(&from->stbfont, from->size);
+    /* On a screen the kern at the whole-pixel em truncates toward zero, then the game's pixels for the pair add:
+     * 1.29.2's title kerns FRIZQT's 17 (-128) by -1, -1, -2 pixels at a 13, 14, 20 px em and its 11 (-162) by -1,
+     * -1, -2, a pixel past the truncation even in a font without kerns (#1016). The fractional kern used to add
+     * unrounded. */
+    if (run->subpixels > 0.0f)
+        kern = (truncf(kern * run->subpixels / FONT_SUBPIXELS) + R_KernPairPixels(cp, nc)) / px;
+    return INV_SCALE_X(step + kern);
 }
 
 float R_GetFontWidth(font_t *font, cstring_t text) {

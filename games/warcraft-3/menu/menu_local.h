@@ -100,6 +100,7 @@ void UI_InheritFrom(frameDef_t *, cstring_t);
 void UI_LoadTheme(cstring_t fileName);
 void UI_ClearTheme(void);
 void UI_LoadFontFallbacks(void);
+void UI_SetKernPairs(void);
 void UI_QueueCommand(cstring_t command);
 frameDef_t const *UI_HitTest(float fdf_x, float fdf_y);
 bool UI_GamepadNavigate(int direction, vec2_t from, vec2_t *to);
@@ -204,6 +205,7 @@ color32_t Theme_ListBoxSelectionColor(void);
 color32_t Theme_ListBoxTextColor(void);
 color32_t Theme_ListBoxSelectedTextColor(void);
 color32_t Theme_ListBoxIconTextColor(void);
+color32_t Theme_HintTextColor(void);
 
 /* ui_frame.c — Frame tree manipulation (to be created) */
 // Additional frame management functions will be declared here

@@ -1493,6 +1493,7 @@ TEST(renderer_model, animated_mdx_light_colors_follow_warsmash_rgb_order) {
 }
 
 #include "test_renderer_particle_light.inc"
+#include "test_renderer_terrain_model_lights.inc"
 
 /* Retail UI PRE2 has fractional sizes, distinct pivots, and Both (2) head/tail emission. */
 TEST(renderer_model, mdx_ui_particles_preserve_pivot_sizes_and_both_quads) {

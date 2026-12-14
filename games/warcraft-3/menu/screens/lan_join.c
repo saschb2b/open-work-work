@@ -14,6 +14,7 @@
 #endif
 
 #include "../menu_local.h"
+#include "../map_search.h"
 
 /* Menu key events carry engine key codes (client/keys.h), not SDL keycodes. */
 #define LAN_KEY_UP 140
@@ -32,9 +33,10 @@
 #include "../generated/advanced_options_display.h"
 #include "common/game_options.h"
 
-#define LAN_VISIBLE_MAPS 14
+#define LAN_VISIBLE_MAPS 12 // rows; the original client's 14 less the search row above them (LAN_BuildMapFilter)
 #define LAN_VISIBLE_GAMES 11
-#define LAN_FILELIST_SIZE 32768
+#define LAN_FILTER_HEIGHT 0.03f // FDF units; the search row along the top of the LAN create list
+#define LAN_FILTER_POPUP_WIDTH 0.105f // FDF units; the sort and players popups fit "Newest First" and "12+ Players"
 #define LAN_PLAYER_NAME_DEFAULT "Player"
 #define LAN_PLAYER_NAME_MAX_CHARS 20
 #define LAN_REFRESH_MSEC 2000 // milliseconds; how often an open LAN game list re-queries the network
@@ -53,8 +55,8 @@ typedef struct lan_join_state_s {
     LocalMultiplayerCreate_t create_frames;
     lanMode_t mode;
     uiMapListState_t games;
-    uiMapListState_t maps;      /* rows of the folder being browsed */
-    uiMapListState_t all_maps;  /* every map found under Maps */
+    uiMapListState_t maps;      /* rows of the folder being browsed, or the search's matches from every folder */
+    mapSearchView_t view;       /* the search box, sort and players filter of both map lists (lan_map_filter.c) */
     PATHSTR dir;                /* browsed folder relative to Maps, backslash separated */
     PATHSTR last_dir;           /* folder and map of the LAN create list, kept between visits */
     PATHSTR last_map;
@@ -105,7 +107,7 @@ static uint32_t LAN_MapRows(void) {
 
 /* The map list can be used without the LAN frames (the skirmish screen hosts it in the game-setup screen). */
 static bool LAN_MapsAvailable(void) {
-    return lan.ready || lan.all_maps.count > 0;
+    return lan.ready || MapCatalog_Count() > 0;
 }
 
 static bool LANJoin_LoadScreen(void) {
@@ -114,6 +116,7 @@ static bool LANJoin_LoadScreen(void) {
     ok = UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf") && ok;
     ok = UI_EnsureFDF("UI\\FrameDef\\NetworkStrings.fdf") && ok;
     ok = UI_EnsureFDF("UI\\FrameDef\\Glue\\StandardTemplates.fdf") && ok;
+    ok = UI_EnsureFDF("UI\\FrameDef\\Glue\\OptionsMenu.fdf") && ok; /* the map filter's popups clone its ModelDetailMenu */
     ok = LocalMultiplayerJoin_Load(&lan.join_frames) && ok;
     ok = LocalMultiplayerCreate_Load(&lan.create_frames) && ok;
     ok = MapListBox_Load(&lan.map_list_template) && ok;
@@ -121,83 +124,6 @@ static bool LANJoin_LoadScreen(void) {
     ok = AdvancedOptionsDisplay_Load(&lan.summary) && ok;
     ok = AdvancedOptions_Load() && ok;
     return ok;
-}
-
-static void LAN_CopyString(string_t out, size_t out_size, cstring_t value) {
-    if (!out || out_size == 0) {
-        return;
-    }
-    snprintf(out, out_size, "%s", value ? value : "");
-}
-
-static void LAN_CopyTitleSubtitle(string_t out, size_t out_size, cstring_t title, cstring_t subtitle) {
-    if (!out || out_size == 0) {
-        return;
-    }
-    if (out_size > 2) {
-        size_t const title_size = MIN(strlen(title ? title : ""), out_size - 3);
-        size_t const remaining = out_size - title_size - 3;
-        size_t const subtitle_size = MIN(strlen(subtitle ? subtitle : ""), remaining);
-        memcpy(out, title ? title : "", title_size);
-        out[title_size] = ':';
-        out[title_size + 1] = ' ';
-        memcpy(out + title_size + 2, subtitle ? subtitle : "", subtitle_size);
-        out[title_size + 2 + subtitle_size] = '\0';
-    } else {
-        strlcpy(out, title ? title : "", out_size);
-    }
-}
-
-static bool LAN_HasMapExtension(cstring_t path) {
-    cstring_t dot = strrchr(path, '.');
-    return dot && (!strcasecmp(dot, ".w3m") || !strcasecmp(dot, ".w3x"));
-}
-
-static bool LAN_IsCampaignMap(cstring_t path) {
-    return path && (!strncasecmp(path, "Maps\\Campaign\\", 14) ||
-                    !strncasecmp(path, "Maps/Campaign/", 14) ||
-                    !strncasecmp(path, "Maps\\FrozenThrone\\Campaign\\", 26) ||
-                    !strncasecmp(path, "Maps/FrozenThrone/Campaign/", 26));
-}
-
-static void LAN_SetMapDisplayName(uiMapListItem_t *item,
-                                  mapInfo_t const *info)
-{
-    char name[128];
-    char description[128];
-    char loading_title[64];
-    char loading_subtitle[96];
-
-    UI_ResolveMapInfoString(info, info ? info->mapName : NULL, name, sizeof(name));
-    UI_SanitizeMapListField(name);
-    if (name[0]) {
-        LAN_CopyString(item->name, sizeof(item->name), name);
-    }
-
-    if (strncasecmp(item->path, "Maps\\Campaign\\", 14) ||
-        !UI_MapNameMatchesFile(item->name, item->path)) {
-        return;
-    }
-
-    UI_ResolveMapInfoString(info, info ? info->mapDescription : NULL, description, sizeof(description));
-    UI_ResolveMapInfoString(info, info ? info->loadingScreenTitle : NULL, loading_title, sizeof(loading_title));
-    UI_ResolveMapInfoString(info,
-                            info ? info->loadingScreenSubtitle : NULL,
-                            loading_subtitle,
-                            sizeof(loading_subtitle));
-    UI_SanitizeMapListField(description);
-    UI_SanitizeMapListField(loading_title);
-    UI_SanitizeMapListField(loading_subtitle);
-
-    if (loading_title[0] && loading_subtitle[0]) {
-        LAN_CopyTitleSubtitle(item->name, sizeof(item->name), loading_title, loading_subtitle);
-    } else if (description[0]) {
-        LAN_CopyString(item->name, sizeof(item->name), description);
-    } else if (loading_title[0]) {
-        LAN_CopyString(item->name, sizeof(item->name), loading_title);
-    } else if (loading_subtitle[0]) {
-        LAN_CopyString(item->name, sizeof(item->name), loading_subtitle);
-    }
 }
 
 /* The map list and lobby badges both show the map's User slots. */
@@ -210,94 +136,6 @@ uint32_t LAN_CountMapPlayers(mapInfo_t const *info) {
         }
     }
     return count;
-}
-
-/* A map list row's name, description, suggested players, size, tileset, seal and player count from its W3I; the
- * Internet browser reads the selected game's map with it too. */
-bool LAN_ParseMapInfo(uiMapListItem_t *item) {
-    mapInfo_t info;
-    cstring_t tileset;
-
-    if (!item) {
-        return false;
-    }
-    if (!UI_ReadMapInfo(item->path, &info, false)) {
-        return false;
-    }
-
-    LAN_SetMapDisplayName(item, &info);
-    UI_ResolveMapInfoString(&info, info.mapDescription, item->description, sizeof(item->description));
-    UI_ResolveMapInfoString(&info, info.playersRecommended, item->suggestedPlayers, sizeof(item->suggestedPlayers));
-    UI_SanitizeMapInfoText(item->description);
-    UI_SanitizeMapInfoText(item->suggestedPlayers);
-    snprintf(item->mapSize,
-             sizeof(item->mapSize),
-             "%s",
-             UI_MapSizeName(info.playableArea.width, info.playableArea.height));
-    tileset = UI_MapTilesetName((uint8_t)info.mainGroundType);
-    snprintf(item->tileset, sizeof(item->tileset), "%s", tileset ? tileset : UI_GetString("UNKNOWNMAP_TILESET"));
-    item->flags = info.flags;
-    item->strongSigned = info.strongSigned;
-    item->players = LAN_CountMapPlayers(&info); /* a 1.29 map lists up to 24 */
-    UI_FreeMapInfo(&info);
-    return true;
-}
-
-static bool LAN_MapExists(cstring_t path) {
-    for (uint32_t i = 0; i < lan.all_maps.count; i++) {
-        if (!strcasecmp(lan.all_maps.items[i].path, path)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/* AppleDouble sidecars (`._map.w3m`) carry macOS metadata, not map data. They
- * fail W3I parsing, so their zero player count sorts them above every playable
- * map and selecting one leaves Start Game on an unreadable path. */
-static bool LAN_IsSidecarMap(cstring_t path) {
-    cstring_t base = path;
-
-    if (!path) {
-        return false;
-    }
-    for (cstring_t p = path; *p; p++) {
-        if (*p == '\\' || *p == '/') {
-            base = p + 1;
-        }
-    }
-    return base[0] == '.';
-}
-
-static void LAN_AddMap(cstring_t path) {
-    uiMapListItem_t *item;
-
-    if (!path || !*path || lan.all_maps.count >= UI_MAX_MAP_LIST_ITEMS ||
-        !LAN_HasMapExtension(path) || LAN_IsCampaignMap(path) || LAN_IsSidecarMap(path) ||
-        LAN_MapExists(path)) {
-        return;
-    }
-
-    item = &lan.all_maps.items[lan.all_maps.count++];
-    memset(item, 0, sizeof(*item));
-    /* A cut path would name another map, or none: it is left out and logged instead (GCC 11 warned the result was
-     * unchecked). */
-    if (snprintf(item->path, sizeof(item->path), "%s", path) >= (int)sizeof(item->path)) {
-        fprintf(stderr, "LAN_AddMap: %s is too long for the map list, left out\n", path);
-        lan.all_maps.count--;
-        return;
-    }
-    for (char *p = item->path; *p; p++) {
-        if (*p == '/') {
-            *p = '\\';
-        }
-    }
-    UI_DefaultMapName(item->path, item->name, sizeof(item->name));
-    snprintf(item->description, sizeof(item->description), "%s", UI_GetString("UNKNOWNMAP_DESCRIPTION"));
-    snprintf(item->suggestedPlayers, sizeof(item->suggestedPlayers), "%s", UI_GetString("UNKNOWNMAP_SUGGESTEDPLAYERS"));
-    snprintf(item->mapSize, sizeof(item->mapSize), "%s", UI_GetString("UNKNOWNMAP_MAPSIZE"));
-    snprintf(item->tileset, sizeof(item->tileset), "%s", UI_GetString("UNKNOWNMAP_TILESET"));
-    LAN_ParseMapInfo(item);
 }
 
 /* Folder of a path relative to Maps, e.g. "Maps\Download\x.w3m" -> "Download". */
@@ -329,23 +167,8 @@ static bool LAN_DirChild(cstring_t dir, cstring_t base, string_t child, size_t c
     return true;
 }
 
-static int LAN_CompareItems(void const *a, void const *b) {
-    uiMapListItem_t const *ma = a;
-    uiMapListItem_t const *mb = b;
-
-    if (ma->kind != mb->kind) {
-        /* "[..]" first, then folders, then maps. */
-        static uint8_t const rank[] = { 2, 1, 0 };
-        return rank[ma->kind] < rank[mb->kind] ? -1 : 1;
-    }
-    if (ma->kind == UI_MAP_ITEM_FOLDER) {
-        return strcasecmp(ma->name, mb->name);
-    }
-    if (ma->players != mb->players) {
-        return ma->players < mb->players ? -1 : 1;
-    }
-    /* The original client orders display names ordinally, not case-insensitively. */
-    return strcmp(ma->name, mb->name);
+static int LAN_CompareFolders(void const *a, void const *b) {
+    return strcasecmp(((uiMapListItem_t const *)a)->name, ((uiMapListItem_t const *)b)->name);
 }
 
 static void LAN_EnsureRowVisible(uiMapListState_t *list, uint32_t visible_rows) {
@@ -394,42 +217,58 @@ static bool LAN_MapListed(uiMapListItem_t const *map) {
     return (expansion && atoi(expansion) != 0) || !dot || strcasecmp(dot, ".w3x") != 0;
 }
 
-/* Fill lan.maps with the rows of lan.dir. `select_path` picks the row to select; without it the first map
- * (or, failing that, the first row) is selected, as the original client does. */
+/* A folder row for child of lan.dir, unless it is listed or its path is past the map path limit (it could never be
+ * opened). */
+static void LAN_AddFolderRow(uiMapListState_t *view, cstring_t child) {
+    uiMapListItem_t *item = &view->items[view->count];
+    if (view->count >= UI_MAX_MAP_LIST_ITEMS || LAN_FolderListed(view, child)) return;
+    memset(item, 0, sizeof(*item));
+    item->kind = UI_MAP_ITEM_FOLDER;
+    snprintf(item->name, sizeof(item->name), "%s", child);
+    if (snprintf(item->path, sizeof(item->path), "Maps\\%s%s%s", lan.dir, lan.dir[0] ? "\\" : "", child) < (int)sizeof(item->path))
+        view->count++;
+}
+
+/* Fill lan.maps: without a search, "[..]", the folders of lan.dir by name and its maps; with one, the matching maps
+ * of every folder (map_search.c). The players filter and the sort apply to both. `select_path` picks the row to
+ * select; without it the first map (or, failing that, the first row) is selected, as the original client does. */
 static void LAN_BuildMapView(cstring_t select_path) {
     uiMapListState_t *view = &lan.maps;
-    uint32_t selected = UINT32_MAX;
-    uint32_t first_map = UINT32_MAX;
-
-    uint32_t const generation = view->generation + 1;
+    mapCatalogEntry_t const *entries = MapCatalog_Entries();
+    uint32_t const total = MapCatalog_Count(), generation = view->generation + 1;
+    bool const search = MapSearch_Active(lan.view.query);
+    mapSearchList_t list = { .entries = entries, .ids = total ? mi.MemAlloc((long)(sizeof(uint32_t) * total)) : NULL };
+    uint32_t selected = UINT32_MAX, first_map = UINT32_MAX, folders;
+    char dir[MAX_PATHLEN], child[128];
 
     memset(view, 0, sizeof(*view));
     view->generation = generation;
-    if (lan.dir[0]) {
+    if (lan.dir[0] && !search) {
         uiMapListItem_t *item = &view->items[view->count++];
-        memset(item, 0, sizeof(*item));
         item->kind = UI_MAP_ITEM_PARENT;
         snprintf(item->name, sizeof(item->name), "[..]");
     }
-    for (uint32_t i = 0; i < lan.all_maps.count && view->count < UI_MAX_MAP_LIST_ITEMS; i++) {
-        uiMapListItem_t const *map = &lan.all_maps.items[i];
-        char dir[sizeof(map->path)];
-        char child[128];
-
-        LAN_ParentDir(map->path, dir, sizeof(dir));
-        if (!strcasecmp(dir, lan.dir)) {
-            if (LAN_MapListed(map)) view->items[view->count++] = *map;
-        } else if (LAN_DirChild(dir, lan.dir, child, sizeof(child)) && !LAN_FolderListed(view, child)) {
-            uiMapListItem_t *item = &view->items[view->count++];
-            memset(item, 0, sizeof(*item));
-            item->kind = UI_MAP_ITEM_FOLDER;
-            snprintf(item->name, sizeof(item->name), "%s", child);
-            if (snprintf(item->path, sizeof(item->path), "Maps\\%s%s%s", lan.dir, lan.dir[0] ? "\\" : "", child) >=
-                (int)sizeof(item->path))
-                view->count--; /* a folder past the map path limit could never be opened */
+    folders = view->count;
+    FOR_LOOP(i, list.ids ? total : 0) {
+        LAN_ParentDir(entries[i].item.path, dir, sizeof(dir));
+        if (search || !strcasecmp(dir, lan.dir)) {
+            if (LAN_MapListed(&entries[i].item)) list.ids[list.count++] = i;
+        } else if (LAN_DirChild(dir, lan.dir, child, sizeof(child))) {
+            LAN_AddFolderRow(view, child);
         }
     }
-    qsort(view->items, view->count, sizeof(view->items[0]), LAN_CompareItems);
+    qsort(view->items + folders, view->count - folders, sizeof(view->items[0]), LAN_CompareFolders);
+    /* the Custom Game screen shows no sort or players popup: a choice made on the LAN screen must not hide its maps */
+    mapSearchView_t const single = { .sort = MAP_SORT_PLAYERS };
+    mapSearchView_t chosen = lan.mode == LAN_MODE_SINGLE_PLAYER_CREATE ? single : lan.view;
+    snprintf(chosen.query, sizeof(chosen.query), "%s", lan.view.query);
+    MapSearch_Order(&chosen, &list);
+    FOR_LOOP(i, MIN(list.count, UI_MAX_MAP_LIST_ITEMS - view->count)) {
+        uiMapListItem_t *item = &view->items[view->count++];
+        *item = entries[list.ids[i]].item;
+        if (search) LAN_ParentDir(item->path, item->folder, sizeof(item->folder));
+    }
+    if (list.ids) mi.MemFree(list.ids);
 
     for (uint32_t i = 0; i < view->count; i++) {
         if (select_path && !strcasecmp(view->items[i].path, select_path)) {
@@ -477,34 +316,54 @@ void LAN_OpenSelectedFolder(void) {
     GameSetup_MapSelectionChanged();
 }
 
-static void LAN_LoadMapsWithExtension(cstring_t extension) {
-    char listbuf[LAN_FILELIST_SIZE];
-    int count;
-    char *cursor;
-
-    if (!mi.FS_GetFileList) {
-        return;
-    }
-
-    memset(listbuf, 0, sizeof(listbuf));
-    count = mi.FS_GetFileList("Maps", extension, listbuf, sizeof(listbuf));
-    cursor = listbuf;
-    for (int i = 0; i < count && *cursor; i++) {
-        LAN_AddMap(cursor);
-        cursor += strlen(cursor) + 1;
-    }
+/* The search, the sort or the players filter changed: list again, keeping the selected map while it is listed.
+ * A search cleared with a map selected opens that map's folder, so the player sees where the map they found is. */
+static void LAN_ApplyView(bool cleared) {
+    PATHSTR keep = "";
+    uiMapListItem_t const *item = lan.maps.selected < lan.maps.count ? &lan.maps.items[lan.maps.selected] : NULL;
+    if (item) snprintf(keep, sizeof(keep), "%s", item->path);
+    if (cleared && item && item->kind == UI_MAP_ITEM_MAP) LAN_ParentDir(item->path, lan.dir, sizeof(lan.dir));
+    LAN_BuildMapView(keep[0] ? keep : NULL);
+    LAN_RememberSelection();
+    LAN_UpdateControls();
+    GameSetup_MapSelectionChanged();
 }
 
+mapSearchView_t const *LAN_MapView(void) { return &lan.view; }
+
+/* The search box's text, as typed (screens/map_filter.c follows the box each frame). */
+void LAN_SetMapSearch(cstring_t text) {
+    bool const was = MapSearch_Active(lan.view.query);
+    if (!strcmp(lan.view.query, text ? text : "")) return;
+    snprintf(lan.view.query, sizeof(lan.view.query), "%s", text ? text : "");
+    if (LAN_MapsAvailable()) LAN_ApplyView(was && !MapSearch_Active(lan.view.query));
+}
+
+void LAN_SetMapSort(uint32_t sort) {
+    lan.view.sort = sort < MAP_SORT_COUNT ? (mapSort_t)sort : MAP_SORT_PLAYERS;
+    if (LAN_MapsAvailable()) LAN_ApplyView(false);
+}
+
+void LAN_SetMapPlayers(uint32_t players) {
+    lan.view.players = players;
+    if (LAN_MapsAvailable()) LAN_ApplyView(false);
+}
+
+/* Forget the search without listing again (the caller lists), and empty the search boxes. */
+static void LAN_ClearSearch(void) {
+    lan.view.query[0] = '\0';
+    MapFilter_ShowQuery("");
+}
+
+/* Scan the maps (the catalog reads only new and changed files) and list them, selecting keep, or the map picked
+ * in the map browser, which also clears the search so the picked map shows in its folder. */
 static void LAN_LoadMapsSelecting(cstring_t keep) {
-    memset(&lan.all_maps, 0, sizeof(lan.all_maps));
     lan.preview_map[0] = '\0'; /* a map may have changed on disk */
-    LAN_LoadMapsWithExtension(".w3m");
-    LAN_LoadMapsWithExtension(".w3x");
-    if (lan.pick[0]) LAN_ParentDir(lan.pick, lan.dir, sizeof(lan.dir));
+    MapCatalog_Scan();
+    if (lan.pick[0]) LAN_ParentDir(lan.pick, lan.dir, sizeof(lan.dir)), LAN_ClearSearch();
     cstring_t const target = lan.pick[0] ? lan.pick : keep && keep[0] ? keep : lan.mode == LAN_MODE_CREATE && lan.last_map[0] ? lan.last_map : NULL;
     LAN_BuildMapView(target);
     if (lan.pick[0]) lan.pick[0] = '\0', LAN_RememberSelection();
-    mi.Printf("LAN_LoadMaps: %d maps\n", (int)lan.all_maps.count);
 }
 
 static void LAN_LoadMaps(void) { LAN_LoadMapsSelecting(NULL); }
@@ -884,6 +743,23 @@ static bool LAN_BuildBrowserFrames(void) {
     return true;
 }
 
+/* The search box and the sort and players popups along the top of the LAN create list, which moves below them:
+ * twelve rows stay of the fourteen. */
+static void LAN_BuildMapFilter(void) {
+    frameDef_t *container = lan.create_frames.MapListContainer, *box, *sort, *players;
+    if (!container || UI_FindChildFrame(container, "LanMapSearchBox")) return;
+    box = MapFilter_SearchBox(container, "LanMapSearchBox");
+    MapFilter_Popups(container, &sort, &players);
+    if (players) UI_SetSize(players, LAN_FILTER_POPUP_WIDTH, LAN_FILTER_HEIGHT - 0.004f);
+    if (players) UI_SetPoint(players, FRAMEPOINT_TOPRIGHT, container, FRAMEPOINT_TOPRIGHT, 0.0f, -0.002f);
+    if (sort) UI_SetSize(sort, LAN_FILTER_POPUP_WIDTH, LAN_FILTER_HEIGHT - 0.004f);
+    if (sort && players) UI_SetPoint(sort, FRAMEPOINT_RIGHT, players, FRAMEPOINT_LEFT, -0.004f, 0.0f);
+    if (box) UI_SetSize(box, container->Width - 2.0f * LAN_FILTER_POPUP_WIDTH - 0.012f, LAN_FILTER_HEIGHT);
+    if (box) UI_SetPoint(box, FRAMEPOINT_TOPLEFT, container, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+    if (lan.create_map_list_box.MapListBox)
+        UI_SetPoint(lan.create_map_list_box.MapListBox, FRAMEPOINT_TOPLEFT, container, FRAMEPOINT_TOPLEFT, 0.0f, -LAN_FILTER_HEIGHT - 0.004f);
+}
+
 static bool LAN_BuildCreateFrames(void) {
     lan.ready = false;
     lan.root = lan.create_frames.LocalMultiplayerCreate;
@@ -906,6 +782,7 @@ static bool LAN_BuildCreateFrames(void) {
                            &lan.create_map_list_box,
                            &lan.maps,
                            LAN_VISIBLE_MAPS);
+    LAN_BuildMapFilter();
     LAN_BindMapInfoPane(lan.create_frames.MapInfoPaneContainer, &lan.create_map_info_pane);
     if (!UI_FindChildFrame(lan.create_frames.GameSettingsPanel, "MapBrowserOpenButton")) lan.browse_button = NULL;
     if (!lan.browse_button && (lan.browse_button = MapBrowser_OpenButton(lan.create_frames.GameSettingsPanel))) {
@@ -979,6 +856,8 @@ static void LANJoin_Refresh(int msec) {
             if (!lan.refresh_msec) LAN_RequestServerRefresh();
         }
         LAN_LoadGames();
+    } else {
+        MapFilter_Follow(UI_FindChildFrame(lan.create_frames.MapListContainer, "LanMapSearchBox"));
     }
     LAN_UpdateControls();
 
@@ -1010,7 +889,7 @@ static void LANJoin_Draw(void) {
 }
 
 static void LANJoin_KeyEvent(int key, bool down) {
-    if (!down) {
+    if (!down || (lan.ready && lan.mode != LAN_MODE_BROWSER && MapFilter_KeyEvent(key))) {
         return;
     }
     if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) &&

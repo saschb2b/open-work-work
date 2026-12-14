@@ -76,10 +76,12 @@ static bool G_ObserverSeatFree(gameClient_t const *client) {
 
 /* A late observer (ge->ObserverSeat, server/sv_observe.c): beyond 1.29.2, the host's Join In Progress lets a person
  * watch a running game from an empty map player below the neutrals. Seated, it is an observer under its own name
- * with its map explored, as a lobby observer is after config(); ClientBegin follows its signon as anyone's. */
-bool G_ObserverSeat(uint32_t playernum, cstring_t name) {
+ * with its map explored, as a lobby observer is after config(); ClientBegin follows its signon as anyone's. `delay`
+ * gets the host's Observer Delay in seconds (#1261), which the server holds the observer's view back by. */
+bool G_ObserverSeat(uint32_t playernum, cstring_t name, uint32_t *delay) {
     gameClient_t *client = playernum < PLAYER_NEUTRAL_AGGRESSIVE ? G_ObserverClient(playernum) : NULL;
     if (!(level.setup.map_flags & WC3_MAP_OBSERVERS_JOIN) || !client || !G_ObserverSeatFree(client)) return false;
+    if (delay) *delay = wc3_option_observer_delay[(level.setup.map_flags & WC3_MAP_OBSERVERS_DELAY) >> WC3_MAP_OBSERVERS_DELAY_SHIFT].seconds;
     if (!name) return true;
     client->ps.stats[PLAYERSTATE_OBSERVER] = 1;
     client->ps.team = playernum; /* in no team, as a lobby observer's map player is (SV_LobbySeatObserver) */

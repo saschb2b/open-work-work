@@ -11,6 +11,7 @@
  * War3xLocal.mpq's, which replaces War3x.mpq's whole. A missing file, section or key is logged; a missing string
  * shows its key.
  */
+#include "ed_brushsize.h"
 #include "ed_doodad.h"
 #include "ed_doodadset.h"
 #include "ed_gamecam.h"
@@ -631,6 +632,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadMelee(ini);
     Ed_LoadNudge(ini);
     Ed_LoadVariation(ini);
+    Ed_LoadBrushSize(ini);
     Ed_LoadGhost();
     Ed_LoadImport(ini), Ed_LoadSound(ini);
     Ed_LoadMisc(ini);

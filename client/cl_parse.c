@@ -473,6 +473,8 @@ void CL_ParseFrame(sizeBuf_t *msg) {
     
     if (cls.state != ca_active && cl.refresh_prepped) {
         cls.state = ca_active;
+        fprintf(stderr, "CL_ParseFrame: first snapshot, frame %d at game time %d ms\n", cl.frame.serverframe,
+                cl.frame.servertime);
         CL_StatisticsEvent(CL_ReplayActive() ? STATS_REPLAY :
                            cls.netchan.remote_address.type == NA_LOOPBACK ? STATS_LOCAL : STATS_REMOTE);
         /* Our client becomes active on its first snapshot, after begin; forwarding is safe here. */
