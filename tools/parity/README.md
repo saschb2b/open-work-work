@@ -191,3 +191,5 @@ inspection.
   `build/parity/crowd-melee/comparison.json` and prints, for retail and Open Work Work, how often the units reverse,
   how far they walk and how many get to swing ([crowd-melee.md](../../docs/games/warcraft-3/crowd-melee.md);
   `tests/test_crowd_metrics.py`).
+  `probes/group-attack-spread.j` beside it: where 12 Footmen given one `GroupPointOrder` "attack", then "move", stand
+  10 s later (the mean distance from the point is in `comparison.json`'s rows).

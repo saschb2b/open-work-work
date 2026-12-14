@@ -96,7 +96,7 @@ void Ed_InspectDrops(struct nk_context *nk, edDropSrc_t const *src, bool *open) 
         if (!i || drops[i].set != drops[i - 1].set) {
             snprintf(label, sizeof(label), "%.*s %u", ED_MAX_STRING / 2, edo.text[O_DROPS_SET], drops[i].set + 1);
             nk_layout_row_dynamic(nk, EDP_ROW_H, 1);
-            nk_label_colored(nk, label, NK_TEXT_LEFT, muted);
+            Edp_LabelElided(nk, label, NK_TEXT_LEFT, muted);
         }
         snprintf(label, sizeof(label), "%u%%", drops[i].chance);
         Ed_DropName(drops[i].id, name);

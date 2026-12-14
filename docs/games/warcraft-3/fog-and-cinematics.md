@@ -166,14 +166,12 @@ height, so `G_FowBlocksByTile` sends trees and every non-unit destructable with 
 height to the walk. Before that an occluder blocked its footprint plus a one-cell halo, 24 to 52
 points off behind one rock. Tests: `t_occluder_tile_sight.c` (scenes 3 and 6).
 
-Retail moves a destructable when `CreateDestructable` places it, so the tile the probe's
-`POS` rows report is the moved one. 4×4 and 8×8 footprints and the tree land on multiples of
-64, 2×2 rocks on 32 + 64k, and a point halfway between goes down in x and up in y on the
-64 grid, and the other way on the 32 + 64k grid. Ours does not move it yet
-([#1639](https://github.com/saschb2b/open-work-work/issues/1639)), so the probe's native rows
-differ where that changes the tile (12 scenes). `tools/parity/probes/occluder-snapped.j` creates
-each one where retail put it, which retail leaves in place, and matches retail on all 779 rows; the
-tests place each destructable the same way.
+Retail moves a destructable onto the pathing grid when it is placed (#1639,
+[the pathing grid](breakable-destructables.md#the-pathing-grid)), so the tile the probe's `POS` rows
+report is the moved one. Ours does the same, and both probes match retail on all 779 rows. Before
+the grid, 12 `occluder-pair.j` scenes were off because the unmoved origin sat in another tile.
+`tools/parity/probes/occluder-snapped.j` creates each destructable where retail put it, so it
+isolates the tile walk from the grid; the tests place each destructable the same way.
 
 The three probes are whole map scripts, so `tools/oww.py parity` cannot run them. Pack each with
 `maptool -script "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq -j PROBE.j -save PROBE.w3m`

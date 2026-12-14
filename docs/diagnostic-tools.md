@@ -250,9 +250,10 @@ never needs a restart, and `detach` leaves it playing.
 Found this way (2026-12-08, Footmen Frenzy with eight computer players): each line written to stderr cost about
 9 ms on Windows, because MinGW's printf (`__USE_MINGW_ANSI_STDIO`, on for C99 and later) hands a stream one
 character at a time and the CRT starts stderr unbuffered, so every character was a `WriteFile` of its own. A log
-line per tick was itself a stutter. `PF_Unicast: recipient unavailable` in the log means the game authored a
-message for a player without a connection; computer players' spell cooldowns did that through
-`G_RefreshInventoryLayer`. The second largest share was `jass_evaluateboolexpr` allocating a whole `jass_t` per unit
+line per tick was itself a stutter. `PF_Unicast: recipient unavailable` in the log now means a message for a player
+a connection plays found no spawned client (still signing on, or an identity that did not resolve); a message for a
+player no connection plays (a computer, an empty slot) is dropped without a line (#1346). Computer players' spell
+cooldowns once printed it on every tick through `G_RefreshInventoryLayer`. The second largest share was `jass_evaluateboolexpr` allocating a whole `jass_t` per unit
 a `GroupEnumUnitsInRect` filter tests.
 
 **stderr has a buffer on Windows** (`common/sys_log.c`), so a log line no longer costs the thread that writes it:

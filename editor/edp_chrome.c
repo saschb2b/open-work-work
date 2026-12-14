@@ -2,6 +2,7 @@
  * edp_chrome.c - segmented mode switcher, search-field trigger and toolbar separators (editor/edp_chrome.h).
  */
 #include "editor/edp_chrome.h"
+#include "editor/edp_elide.h"
 #include "editor/edp_theme.h"
 #include <string.h>
 
@@ -56,6 +57,10 @@ int Edp_Segmented(struct nk_context *nk, cstring_t const *labels, uint32_t count
 }
 
 /* Drawn under a transparent button, so the button keeps Nuklear's own click and input-lock behaviour. */
+float Edp_SearchTriggerMinWidth(struct nk_context *nk, cstring_t keys) {
+    return EDP_SEARCH_LEFT + Edp_LabelW(nk, keys) + EDP_CHIP_PAD + 8.0f; /* Edp_SearchTrigger's hint width at 0 */
+}
+
 bool Edp_SearchTrigger(struct nk_context *nk, cstring_t hint, cstring_t keys) {
     edpTheme_t const *t = Edp_Theme();
     struct nk_command_buffer *cv = nk_window_get_canvas(nk);
@@ -70,7 +75,9 @@ bool Edp_SearchTrigger(struct nk_context *nk, cstring_t hint, cstring_t keys) {
     nk_stroke_rect(cv, r, EDP_RADIUS_SM + 1.0f, 1.0f, hot ? t->border : t->border_subtle);
     nk_stroke_circle(cv, nk_rect(cx - g, cy - g - 1.0f, 2 * g, 2 * g), 1.5f, t->text_muted);
     nk_stroke_line(cv, cx + 3.5f, cy + 2.5f, cx + 7.0f, cy + 6.0f, 1.5f, t->text_muted);
-    nk_draw_text(cv, nk_rect(r.x + EDP_SEARCH_LEFT, ty, hw, f->height), hint, (int)strlen(hint), f, none, t->text_muted);
+    char cut[256];
+    cstring_t const shown = Edp_Elide(f, hint, hw, cut, sizeof(cut)); /* a field narrowed to its glass cuts its hint */
+    nk_draw_text(cv, nk_rect(r.x + EDP_SEARCH_LEFT, ty, hw, f->height), shown, (int)strlen(shown), f, none, t->text_muted);
     nk_fill_rect(cv, chip, EDP_RADIUS_SM, t->raised);
     nk_draw_text(cv, nk_rect(chip.x + EDP_CHIP_PAD * 0.5f, ty, kw, f->height), keys, (int)strlen(keys), f, none, t->text_muted);
     nk_style_push_style_item(nk, &nk->style.button.normal, nk_style_item_color(nk_rgba(0, 0, 0, 0)));

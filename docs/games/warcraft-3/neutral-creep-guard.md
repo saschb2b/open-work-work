@@ -69,11 +69,12 @@ weapon's reach (`S_AttackTargetOutOfRange`, range buffer included), it takes a n
 1. the nearest enemy with a live Attack order on the creep or its camp;
 2. else the nearest enemy its own acquisition scan finds (`G_FindNearestEnemy` at `G_AcquisitionRange`).
 
-Either must be at least `CREEP_RETARGET_MARGIN` (100) closer than the current target. The rule and the margin are a
+Either must be at least `AI_RETARGET_MARGIN` (100) closer than the current target. The rule and the margin are a
 guess (`BZ_COMPAT_GUESS`): no data file states them, and the margin only keeps two enemies at about the same
 distance from swapping the chase every interval. A creep mid-swing, an immobile creep, one with a queued order and
 a lured creep keep their target. An explicit or scripted Attack puts the creep out of the combat phase, so it never
-switches; a player's unit never runs the creep guard. The leash timers are not reset by the new target, so with
+switches; a player's unit never runs the creep guard. A player's chase takes a nearer enemy by a rule of its own
+with the same margin ([crowd melee](crowd-melee.md#the-front)), which leaves a camp's creeps to this one. The leash timers are not reset by the new target, so with
 nobody else to take the creep chases until the leash sends it home.
 
 ### When a returning creep is hit

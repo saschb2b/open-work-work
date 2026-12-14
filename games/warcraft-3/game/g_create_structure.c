@@ -1,12 +1,12 @@
 /*
  * g_create_structure.c — where CreateUnit puts a structure, as 1.29.2 does (#684). Measured on a flat map and on
- * (4)LostTemple: docs/games/warcraft-3/create-structure-snap.md. A player's build order snaps through
- * G_SnapBuildingPoint instead; this is the script path only.
+ * (4)LostTemple: docs/games/warcraft-3/create-structure-snap.md. A player's build order snaps its centre the same way
+ * (both call WC3_SnapBuildPoint, build_grid.h) but does not walk the rings; this is the script path.
  */
 #include "g_local.h"
 
-#define CREATE_GRID 64.0f // world units; the build grid a created structure's footprint corners stay on
-#define CREATE_CELL 32.0f // world units; one pathing cell, one path-texture texel, half a grid step
+#define CREATE_GRID WC3_BUILD_GRID // world units, 64; the build grid a created structure's footprint corners stay on
+#define CREATE_CELL WC3_BUILD_CELL // world units, 32; one pathing cell, one path-texture texel, half a grid step
 #define CREATE_BLOCKERS 4 // entities; bounded broad-phase results, any hit rejects the spot
 #define CREATE_RINGS 16 // build grid steps; 1.29.2 reaches a Farm site 1024 away on either axis but not 1088 (#1077)
 
@@ -60,13 +60,6 @@ static bool G_CreatedStructureFits(void *ctx, vec2_t const *at) {
     return gi.BoxEdicts(&create_footprint, blockers, CREATE_BLOCKERS, G_CreatedStructureBlocker) == 0;
 }
 
-/* The centre truncated toward zero to the grid, then half a step further from zero on an axis whose footprint is an
- * odd number of grid steps wide, which keeps the corners on the grid: a Farm (4 texels) asked for at -1016 stands at
- * -960, a Ziggurat (6) at -992; 0 counts as positive (a Ziggurat at 0 stands at 32). */
-static float G_CreatedStructureSnap(float v, uint32_t texels) {
-    return truncf(v / CREATE_GRID) * CREATE_GRID + ((texels / 2) & 1 ? copysignf(CREATE_CELL, v) : 0.0f);
-}
-
 /* CreateUnit's place for a structure with a path texture: the snapped centre, or when its footprint does not fit
  * there, the first spot that fits on rings of grid steps round it, walked as the unit free-spot search walks its
  * cells (G_WalkFreeSpotRings). A structure that fits nowhere keeps the snapped centre and overlaps. */
@@ -77,8 +70,8 @@ void G_PlaceCreatedStructure(uint32_t building_id, vec2_t *point) {
     createPlace_t place = { pt, G_PlacementFlags(balance->preventPlace ? balance->preventPlace : ui->preventPlace),
                             G_PlacementFlags(balance->requirePlace ? balance->requirePlace : ui->requirePlace) };
     if (!pt) return;
-    place.centre = MAKE(vec2_t, G_CreatedStructureSnap(point->x, pt->width), G_CreatedStructureSnap(point->y, pt->height));
-    *point = place.centre;
+    WC3_SnapBuildPoint(point, pt->width, pt->height);
+    place.centre = *point;
     if (!G_CreatedStructureFits(&place, point) &&
         !G_WalkFreeSpotRings(&place.centre, CREATE_GRID, CREATE_RINGS, G_CreatedStructureFits, &place, point) &&
         ++level.spawn_overlaps == 1)

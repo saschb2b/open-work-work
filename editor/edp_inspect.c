@@ -2,6 +2,7 @@
  * edp_inspect.c - Inspector property rows, search inputs, badges and virtualized list clipper (editor/edp_inspect.h).
  */
 #include "editor/edp_inspect.h"
+#include "editor/edp_elide.h"
 #include "editor/edp_theme.h"
 #include <stdio.h>
 #include <string.h>
@@ -49,14 +50,15 @@ void Edp_Separator(struct nk_context *nk) {
 void Edp_PropStatic(struct nk_context *nk, cstring_t label, cstring_t value) {
     edpTheme_t const *t = Edp_Theme();
     nk_layout_row(nk, NK_DYNAMIC, EDP_ROW_H, 2, (float[]){ EDP_INSPECT_LABEL_W, EDP_INSPECT_VAL_W });
-    nk_label_colored(nk, label, NK_TEXT_LEFT, t->text_muted);
-    nk_label_colored(nk, value ? value : "", NK_TEXT_LEFT, t->text);
+    /* a label or a value wider than its column ends in "..." (#1343) */
+    Edp_LabelElided(nk, label, NK_TEXT_LEFT, t->text_muted);
+    Edp_LabelElided(nk, value ? value : "", NK_TEXT_LEFT, t->text);
 }
 
 bool Edp_PropFloat(struct nk_context *nk, cstring_t label, float *val, float step, float min_v, float max_v) {
     float const before = *val;
     nk_layout_row(nk, NK_DYNAMIC, EDP_ROW_H, 2, (float[]){ EDP_INSPECT_LABEL_W, EDP_INSPECT_VAL_W });
-    nk_label_colored(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
+    Edp_LabelElided(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
     char id[96];
     snprintf(id, sizeof(id), "##%s", label);
     nk_property_float(nk, id, min_v, val, max_v, step, step * 0.25f);
@@ -67,7 +69,7 @@ bool Edp_PropInt(struct nk_context *nk, cstring_t label, int32_t *val, int32_t s
     int const before = (int)*val;
     int cur = before;
     nk_layout_row(nk, NK_DYNAMIC, EDP_ROW_H, 2, (float[]){ EDP_INSPECT_LABEL_W, EDP_INSPECT_VAL_W });
-    nk_label_colored(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
+    Edp_LabelElided(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
     char id[96];
     snprintf(id, sizeof(id), "##%s", label);
     nk_property_int(nk, id, (int)min_v, &cur, (int)max_v, (int)step, (float)MAX(1, step) * 0.25f);
@@ -78,7 +80,7 @@ bool Edp_PropInt(struct nk_context *nk, cstring_t label, int32_t *val, int32_t s
 bool Edp_PropBool(struct nk_context *nk, cstring_t label, bool *val) {
     nk_bool v = *val ? nk_true : nk_false;
     nk_layout_row(nk, NK_DYNAMIC, EDP_ROW_H, 2, (float[]){ EDP_INSPECT_LABEL_W, EDP_INSPECT_VAL_W });
-    nk_label_colored(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
+    Edp_LabelElided(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
     bool const hit = nk_checkbox_label(nk, "", &v) != 0;
     *val = v != 0;
     return hit;
@@ -86,7 +88,7 @@ bool Edp_PropBool(struct nk_context *nk, cstring_t label, bool *val) {
 
 bool Edp_PropText(struct nk_context *nk, cstring_t label, char *buf, int size) {
     nk_layout_row(nk, NK_DYNAMIC, EDP_ROW_H, 2, (float[]){ EDP_INSPECT_LABEL_W, EDP_INSPECT_VAL_W });
-    nk_label_colored(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
+    Edp_LabelElided(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
     nk_flags const fl = nk_edit_string_zero_terminated(nk, NK_EDIT_FIELD | NK_EDIT_SIG_ENTER, buf, size, NULL);
     return (fl & NK_EDIT_COMMITED) != 0;
 }
@@ -94,14 +96,14 @@ bool Edp_PropText(struct nk_context *nk, cstring_t label, char *buf, int size) {
 bool Edp_PropCombo(struct nk_context *nk, cstring_t label, cstring_t const *items, int count, int *selected) {
     int const before = *selected;
     nk_layout_row(nk, NK_DYNAMIC, EDP_ROW_H, 2, (float[]){ EDP_INSPECT_LABEL_W, EDP_INSPECT_VAL_W });
-    nk_label_colored(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
+    Edp_LabelElided(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
     if (count > 0) *selected = nk_combo(nk, items, count, MAX(0, MIN(*selected, count - 1)), (int)EDP_ROW_H, nk_vec2(220, 200));
     return *selected != before;
 }
 
 bool Edp_PropColor(struct nk_context *nk, cstring_t label, uint8_t rgba[4]) {
     nk_layout_row(nk, NK_DYNAMIC, EDP_ROW_H, 2, (float[]){ EDP_INSPECT_LABEL_W, EDP_INSPECT_VAL_W });
-    nk_label_colored(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
+    Edp_LabelElided(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
     struct nk_color const cur = nk_rgba(rgba[0], rgba[1], rgba[2], 255);
     bool changed = false;
     if (nk_combo_begin_color(nk, cur, nk_vec2(200, 220))) {

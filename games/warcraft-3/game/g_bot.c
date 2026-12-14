@@ -16,9 +16,6 @@
 #define BOT_CREEP_CAMP_RADIUS 600.0f // world units; BZ_COMPAT_GUESS: exact retail creep-camp grouping radius is unknown
 #define BOT_ENEMY_BASE_SEARCH_DELAY_MS 1000u // milliseconds; BZ_COMPAT_GUESS: exact retail asynchronous discovery latency is unknown
 #define BOT_DEFAULT_REPLACEMENT_COUNT 3
-#define BOT_GROUP_FLEE_ENEMY_RADIUS 1200.0f // world units; BZ_COMPAT_GUESS: exact retail local-force comparison radius is unknown
-#define BOT_GROUP_FLEE_POWER_RATIO 1.5f // BZ_COMPAT_GUESS: exact retail disadvantage threshold is unknown
-#define BOT_GROUP_FLEE_PERSIST_MS 2500u // milliseconds; BZ_COMPAT_GUESS: exact retail losing-battle persistence is unknown
 #define BOT_GROUP_FLEE_HOME_RADIUS 128.0f // world units; BZ_COMPAT_GUESS: exact captain home-arrival tolerance is unknown
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
 #define BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION 0.30f // of max life; BZ_COMPAT_GUESS: the item escape's (BOT_ITEM_ESCAPE)
@@ -101,9 +98,9 @@ typedef enum {
     BOT_ITEM_FIGURINE, /* summon when the enemy has enough units and the Hero's side has no numerical advantage */
     BOT_ITEM_ESCAPE, /* under BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION of its life, seen by an enemy near, with no target */
     BOT_ITEM_HOME, /* the same moment, on its primary hall when that is farther than BOT_HERO_PORTAL_MIN_DISTANCE */
-    BOT_ITEM_LAST, /* as an enemy's weapon hit lands on it under BOT_HERO_LAST_LIFE hit points (G_BotHeroHit) */
+    BOT_ITEM_LAST, /* as an enemy's weapon hit lands on it under BOT_HERO_LAST_LIFE hit points (G_BotUnitHit) */
     BOT_ITEM_WARD, /* in a fight, under BOT_HERO_WARD_LIFE of its life, where it stands, while none of its wards lives */
-    BOT_ITEM_HIT, /* a restore item drunk as an enemy's weapon hit lands on the hero, before its damage (G_BotHeroHit) */
+    BOT_ITEM_HIT, /* a restore item drunk as an enemy's weapon hit lands on the unit, before its damage (G_BotUnitHit) */
 } botItemUse_t;
 
 /* An AbilityData class (the `code` column) whose item a computer hero uses, and when. A restore class names the
@@ -1105,9 +1102,10 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
     UnitBalance_t const *balance = hall_id ? G_UnitBalance(hall_id) : NULL;
     UnitProfile_t const *profile = hall_id ? G_UnitProfile(hall_id) : NULL;
     float const radius = MAX(0.0f, worker ? worker->collision : 0.0f);
-    uint32_t region;
+    uint32_t region, count;
     float reach;
     vec2_t center, face;
+    vec2_t const *sites;
     if (!bot || !mine || !worker || !G_BotExpansionWorker(player, worker) || !balance || !profile ||
         !G_UnitIsBuilding(hall_id) || !G_WorkerCanBuild(worker, hall_id) ||
         player->stats[PLAYERSTATE_RESOURCE_GOLD] < balance->goldCost ||
@@ -1130,25 +1128,22 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
         bot->expansion.hall_id = hall_id; bot->expansion.build_accepted = true;
         return true;
     }
-    /* Respect the normal placement rule that keeps resource-return buildings at least 512 units from a mine; a hall
-     * that takes no gold (Necropolis, Tree of Life) starts beside it, where a Tree of Life can entangle the mine.
-     * BZ_COMPAT_GUESS: search concentric 32-unit cells starting one cell beyond that authored runtime threshold. */
-    for (int32_t ring = S_UnitTypeReturnsGold(hall_id) ? (int32_t)(WC3_GOLD_MINE_MIN_DISTANCE / BOT_BUILD_GRID) + 1 : 1;
-         ring <= 24; ring++) {
-        for (int32_t x = -ring; x <= ring; x++) for (int32_t y = -ring; y <= ring; y++) {
-            vec2_t point;
-            if (abs(x) != ring && abs(y) != ring) continue;
-            point = MAKE(vec2_t, center.x + x * BOT_BUILD_GRID, center.y + y * BOT_BUILD_GRID);
-            if (CM_StaticRegionForRadius(&point, radius) != region || !G_BotSiteFacesMine(&center, &point, radius, reach))
-                continue;
-            if (G_IssueBuildOrder(worker, hall_id, &point)) {
-                bot->town_spot_valid = false;
-                bot->expansion.hall_id = hall_id;
-                bot->expansion.build_accepted = true;
-                G_BotTrace(PLAYER_NUM(player), NULL, "expansion_ordered", "worker=%d hall=%.4s point=(%.1f,%.1f)",
-                    worker->s.number, (cstring_t)&hall_id, point.x, point.y);
-                return true;
-            }
+    /* Fix (#1605): 1.29.2's Peasant went to the build-grid site nearest the mine (G_BotExpansionSites); the first
+     * site of 32-unit rings from 544 out stood (-544,-544) and (384,544) off Plunder Isle's mines where 1.29.2's
+     * stood (-576,-512) and (512,576). A hall that takes no gold (Necropolis, Tree of Life) starts beside the mine,
+     * where a Tree of Life can entangle it. */
+    sites = G_BotExpansionSites(&center, hall_id, &count);
+    FOR_LOOP(i, count) {
+        vec2_t const point = sites[i];
+        if (CM_StaticRegionForRadius(&point, radius) != region || !G_BotSiteFacesMine(&center, &point, radius, reach))
+            continue;
+        if (G_IssueBuildOrder(worker, hall_id, &point)) {
+            bot->town_spot_valid = false;
+            bot->expansion.hall_id = hall_id;
+            bot->expansion.build_accepted = true;
+            G_BotTrace(PLAYER_NUM(player), NULL, "expansion_ordered", "worker=%d hall=%.4s point=(%.1f,%.1f)",
+                worker->s.number, (cstring_t)&hall_id, point.x, point.y);
+            return true;
         }
     }
     G_BotTrace(PLAYER_NUM(player), NULL, "expansion_no_site", "worker=%d hall=%.4s mine=(%.1f,%.1f)",
@@ -1575,41 +1570,12 @@ bool G_BotCaptainInCombat(player_t *player, bool attack) {
     return false;
 }
 
-/* BZ_COMPAT_GUESS: retail exposes the group-flee policy and CaptainRetreating state,
- * but not the internal battle-strength formula. Use health-weighted unit level as a
- * deterministic local combat-power proxy; keep it private to the flee evaluator so
- * direct retail capture can replace the heuristic without changing captain state. */
-static float G_BotRetreatUnitPower(edict_t *unit) {
-    float health_fraction = 1.0f;
-    float level = 1.0f;
-    if (!G_BotUnitAlive(unit)) return 0.0f;
-    if (unit->data.UnitBalance) level = (float)MAX(1, unit->data.UnitBalance->level);
-    if (unit->health.max_value > 0.0f)
-        health_fraction = MIN(1.0f, MAX(0.0f, unit->health.value / unit->health.max_value));
-    return level * health_fraction;
-}
-
-static bool G_BotRetreatEnemyCombatant(edict_t *unit) {
-    if (!G_BotUnitAlive(unit) || !(unit->svflags & SVF_MONSTER)) return false;
-    return (unit->unit_state->attack1.type != ATK_NONE && S_UnitAttackSlotEnabled(unit, 0)) ||
-           (unit->unit_state->attack2.type != ATK_NONE && S_UnitAttackSlotEnabled(unit, 1));
-}
-
-static bool G_BotRetreatEnemyNearCaptain(botCaptain_t const *captain, edict_t *enemy) {
-    FOR_EACH_ARRAY(edict_t *, member, captain->units)
-        if (G_BotUnitAlive(*member) &&
-            Vector2_distance(&(*member)->s.origin2, &enemy->s.origin2) <= BOT_GROUP_FLEE_ENEMY_RADIUS)
-            return true;
-    return false;
-}
-
-static void G_BotCaptainBeginRetreat(botCaptain_t *captain) {
+/* Every member walks to the captain's home at once (G_BotCaptainHit decides when). */
+void G_BotCaptainBeginRetreat(botCaptain_t *captain) {
     edict_t *waypoint = NULL;
     if (!captain) return;
     captain->state = BOT_CAPTAIN_RETREATING;
     captain->goal = captain->home;
-    captain->disadvantage_active = false;
-    captain->disadvantage_since = 0;
     FOR_EACH_ARRAY(edict_t *, member, captain->units) {
         bool already_returning;
         if (!G_BotUnitAlive(*member)) continue;
@@ -1647,54 +1613,15 @@ static void G_BotCaptainUpdateRetreat(botCaptain_t *captain) {
     if (!any || all_home) {
         captain->state = BOT_CAPTAIN_IDLE;
         captain->goal = captain->home;
-        captain->disadvantage_active = false;
-        captain->disadvantage_since = 0;
     }
 }
 
-/* SetGroupsFlee is engine policy, while stock common.ai only observes the result through
- * CaptainRetreating(). BZ_COMPAT_GUESS: compare nearby hostile combat power against the
- * active assault captain and require the disadvantage to persist before retreating.
- * The threshold, neighborhood, persistence, and home tolerance are isolated constants. */
+/* SetGroupsFlee is engine policy, while stock common.ai only observes the result through CaptainRetreating(). The turn
+ * home is decided on a member's hit (G_BotCaptainHit, g_bot_captain.c); each frame walks a retreating group home. */
 void G_BotUpdateGroupFlee(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    float friendly_power = 0.0f, enemy_power = 0.0f;
-    uint32_t now;
-    if (!bot) return;
-    captain = bot->captains + BOT_CAPTAIN_ATTACK;
-
-    if (captain->state == BOT_CAPTAIN_RETREATING) {
-        G_BotCaptainUpdateRetreat(captain);
-        return;
-    }
-    if (!(bot->flags & BOT_GROUPS_FLEE) || captain->state != BOT_CAPTAIN_ACTIVE ||
-        !G_BotCaptainInCombat(player, true)) {
-        captain->disadvantage_active = false;
-        captain->disadvantage_since = 0;
-        return;
-    }
-
-    FOR_EACH_ARRAY(edict_t *, member, captain->units)
-        friendly_power += G_BotRetreatUnitPower(*member);
-    FILTER_EDICTS(enemy, G_BotRetreatEnemyCombatant(enemy) && G_BotIsHostile(player, enemy) &&
-        G_BotRetreatEnemyNearCaptain(captain, enemy))
-        enemy_power += G_BotRetreatUnitPower(enemy);
-
-    if (friendly_power <= 0.0f || enemy_power <= friendly_power * BOT_GROUP_FLEE_POWER_RATIO) {
-        captain->disadvantage_active = false;
-        captain->disadvantage_since = 0;
-        return;
-    }
-
-    now = G_Time();
-    if (!captain->disadvantage_active) {
-        captain->disadvantage_active = true;
-        captain->disadvantage_since = now;
-        return;
-    }
-    if ((uint32_t)(now - captain->disadvantage_since) < BOT_GROUP_FLEE_PERSIST_MS) return;
-    G_BotCaptainBeginRetreat(captain);
+    if (bot && bot->captains[BOT_CAPTAIN_ATTACK].state == BOT_CAPTAIN_RETREATING)
+        G_BotCaptainUpdateRetreat(bot->captains + BOT_CAPTAIN_ATTACK);
 }
 
 /* common.ai repeatedly calls AttackMoveKill while its selected target lives.
@@ -1734,9 +1661,8 @@ void G_BotInitAssault(player_t *player) {
     botCaptain_t *captain;
     if (!bot) return;
     captain = bot->captains + BOT_CAPTAIN_ATTACK;
-    if (captain->units) gi.MemFree(captain->units);
-    if (captain->routes) gi.MemFree(captain->routes);
-    memset(captain, 0, sizeof(*captain)); captain->state = BOT_CAPTAIN_FORMING;
+    /* Was a memset that also cleared the script's SetCaptainHome, so a retreat walked to (0, 0) (#1621). */
+    G_BotCaptainReset(captain);
 #ifdef WC3_DEBUG_AI
     fprintf(stderr, "WC3_DEBUG_AI assault init player=%u\n", PLAYER_NUM(player));
 #endif
@@ -1813,8 +1739,7 @@ bool G_BotCaptainIsFull(player_t *player) {
 
 /* CaptainRetreating is a query over the assault captain's engine-owned state.
  * Stock common.ai uses it to stop waiting on an attack wave once the engine has
- * begun a group retreat. Do not infer or initiate retreat here: SetGroupsFlee's
- * retail disadvantage/losing-battle transition remains separate behavior work. */
+ * begun a group retreat. Do not infer or initiate retreat here: G_BotCaptainHit (g_bot_captain.c) owns it. */
 bool G_BotCaptainRetreating(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     return bot && bot->captains[BOT_CAPTAIN_ATTACK].state == BOT_CAPTAIN_RETREATING;
@@ -2813,6 +2738,7 @@ static void G_BotFleeStep(edict_t *unit, edict_t const *foe) {
  * Fix (#1372): 1.29.2 also stepped from every hit taken in the first BOT_FLEE_BAND_WIDTH above 200, 300, 400, 500 and
  * 600 life, whatever the unit's type or maximum life (fleebandA, fleebandB); why those lives is not known. */
 void G_BotFleeHit(edict_t *unit, edict_t *attacker, float life) {
+    G_BotCaptainHit(unit); /* the group's turn home comes before a unit's own step back (#1621) */
     bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
     float const hundred = floorf(life / 100.0f) * 100.0f;
     bool const flee = life < BOT_FLEE_UNIT_LIFE || (hundred >= BOT_FLEE_BAND_FIRST && hundred <= BOT_FLEE_BAND_LAST &&
@@ -2879,7 +2805,7 @@ static float G_BotRestoreGain(edict_t const *unit, botItemClass_t const *row, ui
 
 /* What one use of `item` gives back, 0 for an item of no restore class, one whose cooldown group is running, one
  * whose moment has not come and one that restores nothing wanted. The moments are 1.29.2's (#580): the healing
- * potions, Scroll of Healing and Potion of Restoration go on an enemy's weapon hit (`hit`, G_BotHeroHit), as a
+ * potions, Scroll of Healing and Potion of Restoration go on an enemy's weapon hit (`hit`, G_BotUnitHit), as a
  * Potion of Healing stayed in the pack of a hero at 15% for 70 s with no enemy near; one a hit ends (Healing Salve,
  * the Replenishment potions and scrolls, Scroll of Regeneration) waits out a fight if it heals, while Clarity, which
  * only gives mana, was drunk by an Archmage attacking. Healing Salve, the one-target healing item a hit ends, goes on
@@ -2916,7 +2842,7 @@ static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet, b
 /* The hero uses the carried restore item whose moment has come (G_BotRestoreValue: `quiet` is no fight and no enemy
  * near) that gives back the most; the lower slot wins a tie. One item a scan. A potion takes no target and Healing
  * Salve a unit, the hero itself: G_OrderUseItem refuses the shape an item does not take before it does anything, so
- * the use is tried without a target and then on the hero. `hit` picks the items drunk on a hit instead (G_BotHeroHit). */
+ * the use is tried without a target and then on the hero. `hit` picks the items drunk on a hit instead (G_BotUnitHit). */
 static bool G_BotUseRestoreItem(edict_t *hero, bool quiet, bool hit) {
     float best = 0.0f;
     uint32_t slot = 0;
@@ -2932,14 +2858,15 @@ static bool G_BotUseRestoreItem(edict_t *hero, bool quiet, bool hit) {
  * event read the potion's life), the next on the first hit after the 20 s cooldown, a Footman's or a Rifleman's
  * missile alike; never while it only attacked an enemy at half its life, nor after a script's damage or life change
  * (pot1-pot4). A Scroll of Healing and a Potion of Restoration (under 100 life) went the same way, on the first hit,
- * and were kept while it only attacked (pot5; docs/games/warcraft-3/ai-hero-potion-hit.md). Called from T_DamageInternal for a weapon's
- * primary hit; `attacker` is the unit whose weapon hit. */
-void G_BotHeroHit(edict_t *hero, edict_t *attacker) {
-    bot_t *bot = hero ? G_BotState(hero->s.player) : NULL;
-    if (!bot || !bot->vm || !G_UnitIsHero(hero) || !G_BotUnitAlive(hero) || !attacker || !attacker->inuse ||
-        !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(hero->s.player), attacker) ||
-        G_BotReadingPortal(hero)) return;
-    G_BotUseRestoreItem(hero, false, true);
+ * and were kept while it only attacked (pot5). Fix: only a hero did; 1.29.2's Peasants given an inventory used all
+ * three on a hit as well (pot6, pot7; docs/games/warcraft-3/ai-hero-potion-hit.md). Called from T_DamageInternal for
+ * a weapon's primary hit on any unit of a computer player; `attacker` is the unit whose weapon hit. */
+void G_BotUnitHit(edict_t *unit, edict_t *attacker) {
+    bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
+    if (!bot || !bot->vm || !G_BotUnitAlive(unit) || !G_InventoryCapacity(unit) || !attacker || !attacker->inuse ||
+        !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(unit->s.player), attacker) ||
+        G_BotReadingPortal(unit)) return;
+    G_BotUseRestoreItem(unit, false, true);
 }
 
 /* Figurines used to stay in the pack. In 1.29.2 a Paladin summoned against three Footmen with up to two
@@ -2991,7 +2918,7 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
         case BOT_ITEM_WARD: /* on 1.29.2's 3 s grid instead of this scan's 1 s one (G_BotUpdateHealingWards, #580) */
             break;
         case BOT_ITEM_RESTORE:
-        case BOT_ITEM_HIT: /* in the frame of an enemy's weapon hit instead (G_BotHeroHit, #580) */
+        case BOT_ITEM_HIT: /* in the frame of an enemy's weapon hit instead (G_BotUnitHit, #580) */
         case BOT_ITEM_LAST:
             break;
         }

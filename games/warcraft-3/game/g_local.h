@@ -11,6 +11,7 @@
 #include "common/weather.h"
 #include "common/game_options.h"
 #include "games/warcraft-3/common/terrain.h"
+#include "games/warcraft-3/common/build_grid.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/asset_names.h"
 #include "games/warcraft-3/common/difficulty.h"
@@ -2558,6 +2559,7 @@ typedef struct {
     bool creep_guard_enabled;
     creepGuardPhase_t creep_guard_phase;
     bool explicit_allied_attack;
+    bool attack_ordered; /* the attack is an Attack order on its target; a chase the unit began may change target */
     bool cargo_unload_pending; /* Drop ability: unload after point-move arrival */
     uint32_t cargo_unload_ability; /* initiating concrete AbilityData rawcode */
     edict_t *cargo_unload_goal; /* prevents a replacement point order from inheriting unload */
@@ -3105,8 +3107,6 @@ typedef struct {
     bool position_valid;
     bool home_valid; /* home is the town's (G_BotStart) or a script's SetCaptainHome, not the unset (0, 0) */
     uint32_t desired;
-    uint32_t disadvantage_since; /* group-flee persistence timer; valid while disadvantage_active */
-    bool disadvantage_active;
     botCaptainState_t state;
 } botCaptain_t;
 
@@ -3627,6 +3627,7 @@ typedef struct {
     uint32_t class_id; /* the structure to place */
 } botSiteQuery_t;
 vec2_t const *G_BotBuildSites(botSiteQuery_t const *, uint32_t *);
+vec2_t const *G_BotExpansionSites(vec2_t const *mine, uint32_t hall_id, uint32_t *count);
 edict_t *G_BotTownTree(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
@@ -3645,6 +3646,9 @@ void G_BotClearHarvest(player_t *);
 void G_BotHarvest(player_t *, int32_t, int32_t, bool);
 void G_BotCreateCaptains(player_t *);
 void G_BotInitAssault(player_t *);
+void G_BotCaptainReset(botCaptain_t *); /* g_bot_captain.c */
+void G_BotCaptainHit(edict_t *unit); /* g_bot_captain.c */
+void G_BotCaptainBeginRetreat(botCaptain_t *);
 uint32_t G_BotIgnoredUnits(player_t *, uint32_t);
 bool G_BotCaptainInCombat(player_t *, bool);
 void G_BotAttackMoveKill(player_t *, edict_t *);
@@ -3656,7 +3660,7 @@ void G_BotUpdateGroupFlee(player_t *);
 void G_BotRefreshPeonsRepair(player_t *);
 void G_BotUpdateIndividualFlee(player_t *);
 void G_BotFleeHit(edict_t *, edict_t *attacker, float life);
-void G_BotHeroHit(edict_t *hero, edict_t *attacker); /* a computer hero's healing potion on a weapon hit (#580) */
+void G_BotUnitHit(edict_t *unit, edict_t *attacker); /* a computer unit's healing potion on a weapon hit (#580) */
 void G_BotUpdateHeroItems(player_t *);
 void G_BotUpdateHealingWards(player_t *); /* g_bot_ward.c */
 bool G_BotHostileNear(player_t *, edict_t *unit, bool seen);
@@ -5388,6 +5392,7 @@ bool move_is_blocked(edict_t *, float, float);
 bool move_chase_blocked(edict_t *);
 bool M_ChaseCrowded(edict_t *, edict_t *);
 edict_t *G_FindOpenEnemy(edict_t *, float);
+edict_t *G_FindNearerEnemy(edict_t *, float);
 bool move_is_settled_near_goal(edict_t *, float, float);
 bool move_is_terminal_hold(edict_t const *);
 void move_reset_progress(edict_t *);
@@ -5525,6 +5530,7 @@ void G_ActivateScriptedDestructable(edict_t *ent,
                                     float facing,
                                     float scale,
                                     uint32_t variation);
+void G_PutDestructableOnGrid(edict_t *ent);
 bool G_IsDestructable(edict_t const *ent);
 void G_RestoreDestructableData(edict_t *ent);
 bool G_DestructableIsAttackable(edict_t const *ent);

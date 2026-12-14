@@ -55,8 +55,9 @@ static bool Ed_WsCanObj(void *user) { (void)user; return Ed_ObjCan(); }
 static void Ed_WsDrawLeft(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds) {
     float const mini_h = ed.doc.open ? Ed_MiniHeight() : 0.0f;
     struct nk_rect out_r = bounds;
-    /* the Outliner ends where the Minimap's title starts, so no strip of the viewport shows between them */
-    if (mini_h > 0.0f && bounds.h > mini_h + 120.0f) out_r.h = bounds.h - mini_h;
+    /* the Outliner ends where the Minimap's title starts, so no strip of the viewport shows between them; in a short
+     * dock the Minimap shrinks or folds (Ed_MiniSide) rather than the Outliner running under it (#1343) */
+    out_r.h = MAX(0.0f, bounds.h - mini_h);
     Ed_OutlinerPanelDraw(panel, nk, out_r);
 }
 

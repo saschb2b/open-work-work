@@ -10,6 +10,8 @@
 #include "ed_workspace.h"
 #include "ed_minimap.h"
 #include "ed_control.h"
+#include "ed_outliner.h"
+#include <math.h>
 #include <stdlib.h>
 
 #define ED_MINI_LINE 1.5f // pixels; the view outline's thickness
@@ -21,7 +23,7 @@ static struct nk_color const ed_mini_view = { 255, 255, 255, 255 }, ed_mini_back
 static struct {
     char title[ED_MAX_STRING];
     uint32_t tex, builds;
-    bool ok;
+    bool ok, folded; /* folded: by Ed_MiniWindow, for want of room, not by the title bar's button */
     struct {
         PATHSTR path;
         void const *w3e;
@@ -106,25 +108,44 @@ static void Ed_MiniPicture(struct nk_rect at, bool input) {
     nk_push_scissor(out, clip);
 }
 
-float Ed_MiniHeight(void) {
+/* The window's title, insets and the gap under the picture: its height less the picture's side. */
+static float Ed_MiniChrome(void) {
     struct nk_style_window const *s = &ed.nk->style.window;
-    return ED_MINI_SIDE + Ed_TitleH() + 2 * s->padding.y + 2 * s->border + s->spacing.y;
+    return Ed_TitleH() + 2 * s->padding.y + 2 * s->border + s->spacing.y;
+}
+
+/* In a short Left Dock (a 1280x720 window at 150%) the full picture and the Outliner did not both fit: the Outliner
+ * ran under the Minimap and showed two and a half rows (#1343). The Outliner keeps its rows; the picture gives way. */
+float Ed_MiniSide(void) {
+    edpDock_t const *d = Ed_WorkspaceDock();
+    if (!d->left_open || d->rects.left.w <= 0) return ED_MINI_SIDE; /* in the window's corner, over the map */
+    float const room = d->rects.left.h - EDP_TABBAR_H - Ed_OutlinerMinHeight() - Ed_MiniChrome();
+    return room >= ED_MINI_SIDE ? ED_MINI_SIDE : room >= ED_MINI_MIN ? floorf(room) : 0.0f;
+}
+
+float Ed_MiniHeight(void) {
+    bool const folded = nk_window_find(ed.nk, "minimap") && nk_window_is_collapsed(ed.nk, "minimap");
+    return folded || !Ed_MiniSide() ? Ed_TitleH() : Ed_MiniSide() + Ed_MiniChrome();
 }
 
 void Ed_MiniWindow(void) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window const *s = &nk->style.window;
-    float const w = ED_MINI_SIDE + 2 * s->padding.x + 2 * s->border;
-    struct nk_rect const r = Ed_WorkspaceMinimapRect(w, Ed_MiniHeight());
+    float const w = ED_MINI_SIDE + 2 * s->padding.x + 2 * s->border, pic = Ed_MiniSide();
     nk_flags const flags = NK_WINDOW_TITLE | NK_WINDOW_MINIMIZABLE | Ed_BarFlags(); /* flush in the Left Dock */
     struct nk_rect at;
     if (!ed.doc.open) return;
     if (Ed_MiniStale()) Ed_MiniBuild();
+    /* no room for the smallest picture: the window folds to its title, and opens again once there is room, unless
+     * the title bar's button folded it */
+    if (!pic != edm.folded && nk_window_find(nk, "minimap"))
+        nk_window_collapse(nk, "minimap", pic ? NK_MAXIMIZED : NK_MINIMIZED), edm.folded = !pic;
+    struct nk_rect const r = Ed_WorkspaceMinimapRect(w, Ed_MiniHeight());
     if (nk_begin_titled(nk, "minimap", edm.title, r, flags)) {
-        nk_layout_row_dynamic(nk, ED_MINI_SIDE, 1);
+        nk_layout_row_dynamic(nk, pic, 1);
         /* the window takes the dock's width; the picture keeps its side, centred in the row */
         if (nk_widget(&at, nk) != NK_WIDGET_INVALID) {
-            float const side = MIN(at.w, ED_MINI_SIDE);
+            float const side = MIN(at.w, pic);
             Ed_MiniPicture(nk_rect(at.x + (at.w - side) * 0.5f, at.y, side, at.h), !(flags & NK_WINDOW_NO_INPUT));
         }
     }

@@ -12,6 +12,34 @@ apply the placement's initial-life percentage and visibility/pathing flags.
 Their maximum life, target type, model, selection radius, and alive/death
 pathing textures come from destructable object data.
 
+### The pathing grid
+
+1.29.2 moves a destructable with a pathing texture onto the pathing grid, both one `CreateDestructable` makes and
+one `war3map.doo` places (#1639, measured 2026-12-14). On each axis the point goes toward 0 to a multiple of 64.
+When the texture, turned by the facing, is 2 cells past a multiple of 4 across on that axis (2x2, 10x2, an 8x2 turned
+across), the point then moves 32 away from 0, so the texture's edge lies on the 64 grid. A destructable with no
+pathing texture (`OTsp`) stays where it was put.
+
+| Asked | 2x2 (`YTlb`) | 4x4 (`Ytlc`, trees), 8x8 (`ITcr`) |
+|---|---|---|
+| 1792 to 1852 | 1824 | 1792 |
+| -1792 to -1852 | -1824 | -1792 |
+| -6144 to -6204 | -6176 | -6144 |
+
+The grid is world-absolute, not taken from the map's corner. The World Editor's own rule (`W3_PutOnGrid` in
+`games/warcraft-3/common/w3_placing.c`) rounds from the map's corner. Where that corner lies on the 64 grid, as on
+Lost Temple, the editor's placements are already on the game's grid and do not move: all 3177 of Lost Temple's
+stayed. `G_PutDestructableOnGrid` in `g_destructable.c` applies the rule where
+`SP_SpawnDestructable` sets the pathing texture, and again where `CreateAllDestructables` rebinds a map placement
+(`G_ActivateScriptedDestructable`). It takes the turned extents from `CM_GetPathTexTransform`.
+
+Measure it with `tools/oww.py parity tools/parity/probes/destructable-snap.j --record`. The probe first prints every
+map placement (`DOO`), then 704 created points (`SNAP`). To check map placements, pack the probe map with a
+`war3map.doo` holding off-grid entries and run it with `tools/oww.py retail MAP --result destructable-snap.txt`
+(`parity --import` cannot replace a file the map already holds). Ten such entries moved by the same rule.
+Not measured: textures an odd number of cells across (no stock one is), facings between the quarter turns, and
+scales other than 1. Tests: `t_destructable_snap.c`.
+
 For HumanX06 elevator placement groups, trigger-driven height transitions,
 and DTep wall-blocker placement policy, see [Warcraft III elevators](elevators.md).
 

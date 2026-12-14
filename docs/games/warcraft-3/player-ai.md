@@ -839,7 +839,7 @@ script are never touched.
   item whose cooldown group runs is passed over, so two healing potions are 20 seconds apart as for a player. When
   an item may go is its row's (`G_BotRestoreValue`), as measured: a healing potion, the Scroll of Healing and the
   Potion of Restoration go not on the scan but in the frame an enemy's weapon hit lands on the Hero
-  ([measured](ai-hero-potion-hit.md), `G_BotHeroHit`); one a hit ends (`AIrg`'s `DataE`, Dispel
+  ([measured](ai-hero-potion-hit.md), `G_BotUnitHit`); one a hit ends (`AIrg`'s `DataE`, Dispel
   On Attack, 1 for every stock regeneration item) waits for the quiet after it if it gives life, while one that only
   gives mana (Clarity) goes either way. Healing Salve, the one-target healing item a hit ends, goes on at any wound.
   While a regeneration item runs on the Hero (a status whose `source_ability` is of a dispel class,
@@ -870,8 +870,9 @@ script are never touched.
   nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
   (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
 - **Not used by the item policy.** The Potions of Mana and Greater Mana, Mana Stone, Scroll of Mana and Scroll of
-  Restoration: the measured Heroes kept them at any life and mana (below). They pay a heal instead (next item). Units
-  other than Heroes use no items.
+  Restoration: the measured Heroes kept them at any life and mana (below). They pay a heal instead (next item). A
+  unit other than a Hero that has an inventory uses the items drunk on a hit, as 1.29.2's Peasants given one did
+  ([measured](ai-hero-potion-hit.md)), and nothing on the scan, which no probe has measured for it.
 - **Mana items pay a heal** (#580; four retail runs of `tools/parity/probes/ai-hero-restoration.j`; Plunder Isle
   splice, Player 2 a Human computer). Setup: Paladins with 1000 life and 155 mana. The AI learns Holy Light even for
   a Paladin a script makes. Each Paladin carried one item, beside a Knight held at 700 of 1000.
@@ -1088,18 +1089,26 @@ and captain milestones; detailed traces remain disabled in normal builds.
 as an engine-state query in `SleepUntilAtGoal` and `CommonSleepUntilTargetDead`; the defense captain's state does not affect
 this native. `SetGroupsFlee(true)` now has an engine-side consumer rather than remaining registration-only state.
 
-The runtime only evaluates automatic group retreat while the assault captain is `BOT_CAPTAIN_ACTIVE`, `BOT_GROUPS_FLEE`
-is enabled, and at least one live captain member is actually in combat. It compares health-weighted combat power for the
-captain roster with hostile attack-capable units near any captain member. If the disadvantage persists, the captain enters
-`BOT_CAPTAIN_RETREATING` before homeward orders are issued, so the next JASS event pass observes the state. Retreat clears
+The runtime evaluates automatic group retreat when an attack hits a member of the assault captain
+(`G_BotCaptainHit` in `g_bot_captain.c`, hooked at the top of `G_BotFleeHit`, which the damage path calls after the
+damage), while the captain is `BOT_CAPTAIN_ACTIVE` and `BOT_GROUPS_FLEE` is enabled. It compares health-weighted combat
+power for the captain roster with hostile attack-capable units near any captain member. When the enemy's exceeds 1.5
+times the captain's, the captain enters `BOT_CAPTAIN_RETREATING` before homeward orders are issued, so the next JASS
+event pass observes the state. 1.29.2 turns in the tick a member takes a hit, never when members merely pick targets
+and with no persistence delay ([measured](player-ai-captain-measured.md#group-retreat)). Retreat clears
 live members' combat targets, sends them toward the authored attack-captain `home`, suppresses
 `AttackMoveKill`/`SuicidePlayer`/`SuicideUnit` assault refreshes, and returns the captain to `BOT_CAPTAIN_IDLE` once every
 surviving member is home (or the roster is empty).
 
+`InitAssault` rebuilds the attack captain's roster and keeps its home (`G_BotCaptainReset`, `g_bot_captain.c`): a
+script calls `SetCaptainHome` once and `InitAssault` before each wave, and 1.29.2 sends each wave back to that home. A
+memset there once sent every retreat to map (0, 0) (#1621).
+
 The following values are deliberately `BZ_COMPAT_GUESS` because retail exposes the policy/state but not its internal
-battle-strength formula: nearby enemies are collected within 1200 world units of a captain member; unit power is authored
-unit level multiplied by current health fraction; hostile power must exceed captain power by 1.5x for 2.5 seconds; and home
-arrival uses a 128-world-unit tolerance. These constants are isolated in `g_bot.c`. Do not replace the comparison with
+battle-strength formula: nearby enemies are collected within 1200 world units of a captain member, Neutral Hostile
+creeps only while they fight (1.29.2 left out two idle Murlocs 1080 to 1320 away; radius or idleness, unmeasured); unit power is authored
+unit level multiplied by current health fraction (the same sum as 1.29.2's hit points for a force of one unit type); and home
+arrival uses a 128-world-unit tolerance. These constants are isolated in `g_bot_captain.c` and `g_bot.c`. Do not replace the comparison with
 `CaptainReadinessHP() <= 40`: stock `common.ai` checks the readiness threshold separately from `CaptainRetreating()`, proving
 they are distinct escape conditions.
 
