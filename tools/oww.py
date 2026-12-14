@@ -13,6 +13,7 @@
   tools/oww.py shot [START] ... --base [REF]        also the same scene with REF's build (oww_compare.py)
   tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]  labelled side by side, and how A and B differ
   tools/oww.py media PR FILE... [--labels L,L,L]    pictures onto pr-media; pinned URLs and the PR table
+  tools/oww.py clean [--yes]                        what finished agent sessions left; removed with --yes (oww_clean.py)
   tools/oww.py tick MAP [--ticks N] [--runs N] [--budget-ms MS]  server tick per tick against a budget (oww_tick.py)
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
@@ -580,6 +581,8 @@ def doctor() -> tuple[bool, str]:
                          f"volume {linux_volume()})")
     import oww_retail
     lines.append(oww_retail.doctor_line())
+    import oww_clean
+    lines.extend(oww_clean.doctor_lines())
     lines.append(f"logs: {LOGS}; shots: {SHOTS}")
     return ok, "\n".join(lines)
 
@@ -820,6 +823,10 @@ def main() -> int:
     med.add_argument("--prefix", default="", help="TOPIC- in front of every default name")
     med.add_argument("--remote", default="origin")
     med.add_argument("--repo", default="", help="OWNER/NAME for the URLs (default: from the remote's URL)")
+    cl = sub.add_parser("clean", help="what finished agent sessions left (worktrees, temp files), removed with --yes")
+    cl.add_argument("--yes", action="store_true", help="remove what it lists (default: only list it)")
+    cl.add_argument("--no-fetch", action="store_true", help="test ancestry against origin's refs as they are")
+    cl.add_argument("--no-gh", action="store_true", help="ancestry only; do not ask gh which pull requests merged")
     k = sub.add_parser("tick", help="server tick per tick on one map (mean/p95/p99 by part) against a budget")
     k.add_argument("map", help="Maps/... path of a map in the data or user folder")
     k.add_argument("--ticks", type=int, default=3000, help="ticks measured after the warm-up (10 per game second)")
@@ -965,6 +972,9 @@ def main() -> int:
     if args.cmd == "media":
         import oww_media
         return oww_media.run(args)
+    if args.cmd == "clean":
+        import oww_clean
+        return oww_clean.run(args)
     if args.base is not None:
         import oww_compare
         return oww_compare.shot_with_base(args, extra)

@@ -22,8 +22,9 @@ over a second is enough). On Windows a built program finds its DLLs through `PAT
 `env=oww.tool_env()`. Prefer `tools/oww.py shot` to hand-rolled launches. Read the picture before saying a visual change works.
 
 `tools/oww.py shot START --base [REF]` shoots the scene twice, with this checkout's build and with REF's (default:
-the merge-base with `origin/dev`), built in a detached worktree kept at `build/baseline/src`, so only the first
-baseline build is a full one. `tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]` puts pictures side by side
+the merge-base with `origin/dev`), built in one detached worktree that every worktree shares, the main checkout's
+`build/baseline/src`, so only the first baseline build on the machine is a full one; a lock lets one session check
+it out, build and shoot at a time, and another waits. `tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]` puts pictures side by side
 and prints where and how much they differ, in place of a throwaway Pillow script; `tools/oww.py media PR FILE...`
 puts them on `pr-media` ([pull requests](pull-requests.md#the-pr-media-branch)).
 
@@ -74,6 +75,28 @@ Statements are split by `;` or line breaks; `#` starts a comment to the end of i
 - **State**: your own user folder can change what a menu shows (the profile list on Single Player). Menu scripts run
   in an empty `--home`.
 - `tools/oww_input.py` holds the parser and both runners; `make test-oww-input` checks them against a fake game.
+
+## What sessions leave behind
+
+A session leaves nothing outside its checkout's `build/`. The agent apps make a git worktree per session and none
+removes it after the pull request merges; on 2026-12-14 one machine had 123 worktrees of this repository, 99 of them
+finished (36 GB), and its disk was 98% full. `tools/oww.py clean` lists what finished sessions left, with sizes and
+the reason for each, and removes it with `--yes`:
+
+- worktrees under the apps' folders (`~/.t3/worktrees`, `.claude/worktrees`, `~/.gemini/antigravity/worktrees`,
+  `~/.codex/worktrees`, `<main>-codex`) or nested in a worktree's `build/`, whose HEAD is in `origin/dev` or
+  `origin/pr-media` or whose branch's pull request merged or closed with HEAD as its head, with an empty
+  `git status --porcelain`, no process working inside, no HEAD move in the last two hours, and every nested worktree
+  going too. Branches stay. The shared `build/pr-media-upload` and `build/baseline/src` of the main checkout stay.
+- the test programs' `<temp>/openwarcraft3-tests-<pid>` folders whose run has ended. Each run holds the lock of its
+  folder's `.owner` file and removes the folders of ended runs when it starts (`Test_SweepStale` in
+  `shared/test.c`): a run killed by a signal, a timeout or a closing sandbox never reaches `atexit`, and a pid says
+  nothing across pid namespaces, while a lock does.
+- gcc's `cc*` temp files a day old, and agent scratch under `<temp>/claude-<uid>/` in which nothing changed for a day.
+
+`tools/oww.py media` and `shot --base` keep one checkout each in the main checkout's `build/`, for every worktree
+(`tools/oww_shared.py`). `tools/oww.py doctor` warns when the disk of the checkout or of the temp folder is over 90%
+full.
 
 ## A script owns the games it starts
 
