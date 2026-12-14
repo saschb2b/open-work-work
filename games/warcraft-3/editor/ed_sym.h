@@ -31,6 +31,10 @@ void Ed_DrawSymmetry(struct nk_command_buffer *out);
 bool Ed_SymKey(SDL_Event const *e);
 void Ed_SymMenu(void);
 
+/* A facing in radians mirrored or turned by the transform (m0 x + m1 y, m2 x + m3 y), within [0, 2 pi): a
+ * symmetry's copies and a mirrored or turned paste's. */
+float Ed_TurnFacing(int8_t const m[4], float a);
+
 void Ed_SymInit(void);
 void Ed_SymShutdown(void);
 

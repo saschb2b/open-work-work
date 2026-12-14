@@ -15,6 +15,7 @@ is put down, and what of it is World Editor's data and what is not measured. It 
 | Edit > Copy (`WESTRING_MENU_COPY`), Ctrl+C, the toolbar's Copy | The selected doodads and units go to the clipboard. No edit; the selection stays |
 | Edit > Cut (`WESTRING_MENU_CUT`), Ctrl+X, the toolbar's Cut | Copy, then Delete of the selection as one edit ([selection](selection.md#moving-and-deleting-several)) |
 | Edit > Paste (`WESTRING_MENU_PASTE`), Ctrl+V, the toolbar's Paste | The pointer carries the clipboard: an outline shows where each object would stand, and the status bar says `WESTRING_PASTEMODE` ("Pasting Objects") |
+| Edit > Mirror Paste Horizontally, Vertically (`WESTRING_MENU_PASTE_FLIPH`, `_FLIPV`), Rotate Paste 90 CW, CCW (`_ROTCW`, `_ROTCCW`) | Mirrors or turns the clipboard about its main object, then pastes as Paste does. The change stays on the clipboard: each further item adds to the last (two Rotate 90 CW turn it half round) |
 | A left click on the map while pasting | Puts the objects down there as **one edit**, selected. The pointer keeps carrying them: every further click is another copy and another edit |
 | Escape | Ends the pasting (and, as always, selects nothing) |
 
@@ -25,6 +26,11 @@ is put down, and what of it is World Editor's data and what is not measured. It 
 - **What a pasted object is.** A copy of the whole record (`W3_CopyRecord`): type, variation, facing, scale, life,
   owner, item drops, inventory, abilities. Only where it stands and its creation number are new: the number is the
   highest of its list and one more, counting up through the paste, so no two objects share one.
+- **Mirrored and turned.** The offsets from the main object go through the same 2x2 matrix Symmetry uses
+  ([symmetry](symmetry.md)), and so do the facings (`Ed_TurnFacing`): a footman facing east, turned 90 CW, faces
+  south. A building keeps its facing (`Ed_UnitFixedFacing`: a unit whose type has a fixed facing, as at placement).
+  A mirrored doodad is the same model with its angle mirrored, not a mirror image: a model has no mirrored form. The
+  main object's own place does not move, so the paste still lands under the pointer.
 - **A start location** is pasted only while its player has none on the map (after a cut, that is); a second one
   for the same player is left out and logged, as a player has one start.
 - **Undo** takes a whole paste back in one step and names it `WESTRING_UNDO_PASTE_DOODAD` ("Paste Doodads"), or
@@ -42,7 +48,7 @@ From its data:
 
 - The Edit menu's order (`UI\WorldEditStrings.txt`'s `WESTRING_MENU_*`): Undo, Redo, **Cut, Copy**, Copy As Text,
   **Paste**, Mirror Paste Horizontally and Vertically, Rotate Paste 90 CW and CCW, Clear, Select All, Select All
-  Special, Edit Properties. The bold ones are built.
+  Special, Edit Properties. The bold ones are built, and the four mirrored and rotated pastes.
 - The toolbar's order (`WESTRING_TOOLBAR_*`, and `[WorldEditArt]`'s `ToolBarIcon_*` in `UI\WorldEditData.txt`): New,
   Open, Save, **Cut, Copy, Paste**, Undo, Redo. The icons are `ToolBarIcon_Cut`, `ToolBarIcon_Copy` and
   `ToolBarIcon_Paste`, the tooltips `WESTRING_TOOLBAR_CUT`, `_COPY` and `_PASTE`.
@@ -57,7 +63,10 @@ down; that the pasting goes on after a click; that Escape is its Cancel Paste; w
 (here: the status bar); how it previews the objects (here: an outline each, the first 256, as the palettes' placing
 preview is); which object it puts under the pointer (here: the selection's main one).
 
-Not built: Copy As Text, the mirrored and rotated pastes, regions and cameras (`WESTRING_UNDO_PASTE_REGION`,
+**TODO**, not measured either: whether World Editor's mirrored and rotated pastes stay on the clipboard for the next
+Paste (here they do, so a turn and a mirror add up) and whether they have keys (here none: its data names none).
+
+Not built: Copy As Text, regions and cameras (`WESTRING_UNDO_PASTE_REGION`,
 `_CAMERA`) and terrain (`WESTRING_UNDO_PASTE_TERRAIN`), pasting into another map, and the system clipboard. A paste
 is not put on the placement grid and its places are not checked against the pathing, as a drag of the selection is
 not.
@@ -70,9 +79,9 @@ ctrl+c`, `ed_key ctrl+v`, `ed_click x y`, `ed_key Escape`.
 
 | Code | What it holds |
 |---|---|
-| `games/warcraft-3/editor/ed_clip.c`, `ed_clip.h` | The clipboard (deep copies of the records, each with its offset from the main object and its height over the ground), `Ed_CmdCopy`, `Ed_CmdCut`, `Ed_CmdPaste`, the click that pastes (`Ed_ClipPress`), the outlines (`Ed_DrawPasting`) |
+| `games/warcraft-3/editor/ed_clip.c`, `ed_clip.h` | The clipboard (deep copies of the records, each with its offset from the main object and its height over the ground), `Ed_CmdCopy`, `Ed_CmdCut`, `Ed_CmdPaste`, the mirrored and turned pastes (`Ed_CmdPasteFlipH`, `_FlipV`, `_RotCW`, `_RotCCW`), the click that pastes (`Ed_ClipPress`), the outlines (`Ed_DrawPasting`) |
 | `ed_group.c` | `Ed_GroupRun` with a name: the paste's `CMD_PLACE` edits as one |
-| `ed_ui.c` | The three menu items and toolbar buttons; Escape; the status bar's `WESTRING_PASTEMODE` |
+| `ed_ui.c` | The seven menu items and three toolbar buttons; Escape; the status bar's `WESTRING_PASTEMODE` |
 | `ed_view.c` | A left press goes to `Ed_ClipPress` first; `Ed_DrawPasting` after the selection's boxes |
 
 - **Checks** (`make test-commands`; alone: `tools/oww.py test commands 'editor_clip.*'`).
@@ -85,3 +94,8 @@ ctrl+c`, `ed_key ctrl+v`, `ed_click x y`, `ed_key Escape`.
   Redo puts them back; a second click is a second copy; Escape ends it; Ctrl+X removes a unit as one edit and the
   toolbar's Paste brings it back at the pointer; the menu greys Cut and Copy with nothing selected; the saved map
   read through the game's readers has every pasted record.
+  `editor_clipturn.mirror_and_rotate_paste_turn_the_clipboard_about_its_main_object` (`test_editor_clipturn.c`),
+  by mouse on the pathing map of each edition: two footmen and a building copied, the Edit menu's item by the
+  edition's `WESTRING_MENU_PASTE_ROTCW` text starts a paste whose click puts the copies at their offsets turned
+  90 degrees clockwise, the footmen facing a quarter turn less and the building as it faced; then
+  `WESTRING_MENU_PASTE_FLIPH` mirrors that turned clipboard left and right; Undo takes all back.

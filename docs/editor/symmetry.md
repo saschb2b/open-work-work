@@ -28,7 +28,7 @@ step the brush size, and `1` to `8` set it.
   cliff layer and type, water, ramp, blight and boundary flags), onto the copy's vertex. Every doodad, destructable,
   unit, item and start location of the part as a whole record (`W3_CopyRecord`), at the copied place, facing the
   mirrored or turned way, as high over the ground as the original, with a creation number of its own.
-- **Facings kept.** A building, item or start location keeps its facing in every copy (`Ed_SymKeepsFacing`,
+- **Facings kept.** A building, item or start location keeps its facing in every copy (`Ed_UnitFixedFacing`,
   `W3_FixedFacing`): World Editor places them at `Units\MiscData.txt`'s `BuildingAngle` and the game draws a
   building at it, so a mirrored gold mine faced 90 where every placed one faces 270. The kind is the Unit palette's
   (a custom object's base's); an id it lacks turns like a unit. Doodads and destructables turn.
