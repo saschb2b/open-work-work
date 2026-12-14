@@ -142,7 +142,8 @@ TEST(wc3_spell, point_spell_order_approach_round_trips_save) {
     fix.enemy->s.origin.y = fix.far->s.origin.y = fix.hero->s.origin.y = 1000;
     gi.LinkEntity(fix.enemy); gi.LinkEntity(fix.far); gi.LinkEntity(fix.hero);
 
-    accepted = G_IssueUnitPointOrder(fix.caster, "inferno", &point, false, 0, 0.0f);
+    /* AUin's order is "dreadlordinferno": 1.29.2 refuses "inferno" for it (#1851). */
+    accepted = G_IssueUnitPointOrder(fix.caster, "dreadlordinferno", &point, false, 0, 0.0f);
     T_ASSERT(accepted);
     approach = spell_approach(fix.caster, code);
     T_NOT_NULL(approach);

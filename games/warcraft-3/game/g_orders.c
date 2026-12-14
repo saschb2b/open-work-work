@@ -17,7 +17,10 @@
  * S_ArrowTargetOrder read them from here (target, on, off; issue #510). The creeps' Heal (Anhe, Anh1, Anh2) is bound
  * to "creepheal", "creephealon" and "creephealoff" although its profile names the Priest's "heal" orders (#873).
  * Summon Lava Spawn (ANlm) is bound to "lavamonster": its profile names "slimemonster", which 1.29.2 does not register,
- * and retail cast it on "lavamonster" (#1371: the engine refused that script order and the button issued id 0). A name
+ * and retail cast it on "lavamonster" (#1371: the engine refused that script order and the button issued id 0). The
+ * Dreadlord's Inferno (AUin, and the item's SNin alias) is bound to "dreadlordinferno" although its profile names
+ * "inferno": 1.29.2 refuses "inferno" and 852232 for it and casts it on "dreadlordinferno" (#1851). The creeps' ANin
+ * keeps its profile's "inferno"; retail's order for it is not measured. A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -208,7 +211,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "deathanddecay", 852221, MAKEFOURCC('A','U','d','d') },
     { "deathcoil", 852222, MAKEFOURCC('A','U','d','c') },
     { "deathpact", 852223, MAKEFOURCC('A','U','d','p') },
-    { "dreadlordinferno", 852224, 0 },
+    { "dreadlordinferno", 852224, MAKEFOURCC('A','U','i','n') },
     { "frostarmor", 852225, MAKEFOURCC('A','U','f','a') },
     { "frostarmor", 852225, MAKEFOURCC('A','U','f','u') },
     { "frostnova", 852226, MAKEFOURCC('A','U','f','n') },
@@ -218,7 +221,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "darkportal", 852229, 0 },
     { "fingerofdeath", 852230, 0 },
     { "firebolt", 852231, MAKEFOURCC('A','N','f','b') },
-    { "inferno", 852232, MAKEFOURCC('A','U','i','n') },
+    { "inferno", 852232, 0 },
     { "gold2lumber", 852233, 0 },
     { "lumber2gold", 852234, 0 },
     { "spies", 852235, 0 },
