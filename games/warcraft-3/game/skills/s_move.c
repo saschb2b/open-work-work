@@ -49,6 +49,8 @@
 #define MOVE_PATH_SERVICE 60 // ms; 1.29.2 serves path requests every two movement updates: 100 to 400 Shades ordered at once took their first steps in batches 0.06 s apart (path-queue.j, #1228)
 #define MOVE_PATH_BATCH 29 // requests; one service hands out this many paths, newest request first: 1.29.2's batches of Shades ordered 1200 away were 29 (path-queue.j, #1228); TODO: ordered 3400 away they were 33 to 41, so the real budget is a search cost not modelled yet
 #define BZ_MOVE_FALLBACK_RETRY_MS 500 // milliseconds; bounds repeated unreachable floods; used as the retry interval
+#define FOLLOW_LOOK_MSEC 500 // ms; a follow looks at its unit this often from its order: 1.29.2's walked again 0.5, 1.0 s after the order or one given 0.12 s later (follow-restart.j, #1571)
+#define FOLLOW_SQUARE 64.0f // world units; a look takes the unit's place only if it stands in another square of this side (world grid) than at the last: 1.29.2's came for mates put 4 to 64 off across a multiple of 64, not 16 to 56 off inside one (#1571)
 
 typedef struct {
     vec2_t point;
@@ -2945,7 +2947,19 @@ static void ai_follow_walk(edict_t *ent) {
         }
     }
 
-    distance = M_DistanceToGoal(ent);
+    /* Fix (#1571): a follow of a unit walks to where the unit stood at its last look, not to where it is. Looks come
+     * every FOLLOW_LOOK_MSEC from the order and take the unit's place, with FollowRange to stop at, only when it stands
+     * in another FOLLOW_SQUARE than at the last one. The follower trailed every frame at its line, 362 from a walking
+     * Footman where 1.29.2's trailed at 499 and stood short until its next look (follow-trail.j, follow-restart.j).
+     * TODO: it still heads for the unit itself, not for that place: the router steers to goalentity, and holding a
+     * point goal beside the follow target is not there yet. Along a straight walk off the two are the same line. */
+    if (!G_UnitIsStructure(target) && !((level.time - ent->orders->follow_since) % FOLLOW_LOOK_MSEC) &&
+        (floorf(target->s.origin2.x / FOLLOW_SQUARE) != floorf(ent->orders->follow_goal.x / FOLLOW_SQUARE) ||
+         floorf(target->s.origin2.y / FOLLOW_SQUARE) != floorf(ent->orders->follow_goal.y / FOLLOW_SQUARE))) {
+        ent->orders->follow_goal = target->s.origin2;
+        ent->orders->follow_gap = game.constants.followRange;
+    }
+    distance = G_UnitIsStructure(target) ? M_DistanceToGoal(ent) : Vector2_distance(&ent->orders->follow_goal, &ent->s.origin2);
     follow_range = G_FollowStopRange(ent, target);
     footprint = follow_footprint_distance(ent, target, &distance);
     standing = G_AnimationHasPrimary(ent->animation, "stand");
@@ -2965,7 +2979,7 @@ static void ai_follow_walk(edict_t *ent) {
      * one of them, 356 to 362 from a paused Footman, where a whole 100 ms step stood 346. A unit target only: a
      * structure's footprint distance is not along the line to its centre. */
     if (!footprint && !G_UnitIsStructure(target) && distance - unit_movedistance(ent) < follow_range) {
-        vec2_t const dir = Vector2_sub(&target->s.origin2, &ent->s.origin2);
+        vec2_t const dir = Vector2_sub(&ent->orders->follow_goal, &ent->s.origin2);
         vec2_t const to = Vector2_mad(&ent->s.origin2, (distance - follow_range) / distance, &dir);
         if (move_is_valid_policy(ent, &to, MOVE_COLLIDE_UNITS, true)) {
             unit_commit_step(ent, &to);
@@ -2998,10 +3012,12 @@ void order_follow_resume(edict_t *self) {
      * 200, 300 and 450 (a war3mapMisc.txt): from beyond FollowRange, edge to edge, the follower stopped on it (255,
      * 360 and 506 between Footman centres, collisions 31); from inside, it walked half the gap, whatever FollowRange,
      * its speed or a move or smart order (Footman 320 -> 190, 200 -> 128; Peasant 320 -> 183). Not measured: a near
-     * follow whose unit then walks off, which stays on the half gap here. */
+     * follow whose unit walks off during its walk-in. Its looks begin here (ai_follow_walk, #1571). */
     {
         float const gap = Vector2_distance(&self->s.origin2, &target->s.origin2) - self->collision - target->collision;
         self->orders->follow_gap = gap > game.constants.followRange ? game.constants.followRange : MAX(gap, 0.0f) / 2;
+        self->orders->follow_goal = target->s.origin2;
+        self->orders->follow_since = level.time;
     }
     move_reset_progress(self);
     unit_setmove(self, &follow_move_walk);

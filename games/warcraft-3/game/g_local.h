@@ -2532,6 +2532,8 @@ typedef struct {
     edict_t *follow_target;        // persistent unit-target Move/Smart goal; resumed after combat
     uint32_t follow_target_spawn_time; /* reject reused slots during follow/return */
     float follow_gap; /* world units, collision edge to edge; where a follow of a unit stops: FollowRange, or half the gap it began at inside FollowRange (#1595) */
+    vec2_t follow_goal; /* world point; where the followed unit stood at the follow's last look, which it walks to (#1571) */
+    uint32_t follow_since; /* ms; level.time the follow began or resumed: its looks come every FOLLOW_LOOK_MSEC from here */
     /* Suppress a failed automatic chase temporarily; explicit Attack bypasses it. */
     edict_t *failed_chase_target;
     uint32_t failed_chase_target_spawn, failed_chase_retry_at;
