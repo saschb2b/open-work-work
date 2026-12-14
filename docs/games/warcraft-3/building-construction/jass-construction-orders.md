@@ -22,3 +22,15 @@ Construction completion publishes both
 `EVENT_PLAYER_UNIT_CONSTRUCT_FINISH` and `EVENT_UNIT_CONSTRUCT_FINISH` for the
 same structure, so `GetConstructedStructure()` is valid from either callback
 family.
+
+## A builder's current order while it builds
+
+While a Human builder raises its site, `GetUnitCurrentOrder` reads `repair` (852024). In 1.29.2
+(`tools/parity/probes/econ-build-order.j`) the Peasant's order is the building rawcode on its walk, which
+`OrderId2String` names `""`. When the site goes down it fires construct-start, then takes the target order `repair` on
+the site with the issued-target-order events. At construct-finish the order is 0 again, with no event. A builder
+without Repair places the foundation and reads 0. The Peon inside its Burrow, the Acolyte and the Wisp read 0 while
+their buildings rise.
+
+`build_build` in `games/warcraft-3/game/skills/s_build.c` publishes the `repair` order after construct-start when
+`repair_build_primary` started the builder's Repair (#1706; `games/warcraft-3/game/tests/t_builder_repair_order.c`).

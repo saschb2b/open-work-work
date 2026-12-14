@@ -13,10 +13,14 @@ This implementation uses the active TFT ability rows and the Goblin Tinker MPQ r
 
 `ANcs` and the Engineering aliases are point-targeted; `Area` increases from 200 through 230, 260 and 290. Mana cost 70, cooldown 6 seconds, and range 800 remain shared. The missile art and missile speed come from the ability function data; the stock speed is 700.
 
-- `DataA`: damage **per damage interval**, 11.25/18.75/27.5 at spell ranks 1/2/3.
+- `DataA`: damage **per damage interval**, 11.25/18.75/27.5 at spell ranks 1/2/3, dealt unrounded: every wave logs
+  exactly `DataA` on every unit, a Scout Tower included (`tools/parity/probes/cluster-rockets.j`, #1991). Before
+  #1991 each wave was rounded so the cast summed right (11, 12, 11, 11; `wc3_cluster_rockets_fraction.*`). After
+  the four waves, 1.29.2 logs one more `EVENT_UNIT_DAMAGED` of 0 at about the first wave + `Dur`, on the stunned
+  units only, not the tower: that is the stun ending (#1788), not a fifth wave.
 - `DataB`: 0.25-second interval.
 - `DataC`: the presentation-only number of rockets, 6/12/18. Each rocket does **not** independently apply `DataA` damage.
-- `DataD`: shared damage budget per interval, 105/195/300. Damage is scaled to this budget before integer distribution and capped after rounding.
+- `DataD`: shared damage budget per interval, 105/195/300. Damage is scaled to this budget and capped by it, in fractional points.
 - `DataE`: structure damage multiplier, 1 in stock TFT.
 - `DataF`: 1.01-second damage-sequence window, yielding four 0.25-second pulses.
 - `BNcs`: 1.01-second stun applied to eligible **ground** victims; air targets can take damage when allowed by `targs` but are not stunned.
@@ -42,6 +46,9 @@ Measured in 1.29.2 (issue #1386, `build/retail/crock*.j`): a Tinker ordered by s
 | `DataB` 0.5 (`-obj ANcs.Ncs2:1=0.5`) | 0.81 / 1.31 | 2.29 |
 | `DataF` 2 (`-obj ANcs.Ncs6:1=2`) | 8 waves, 0.81 to 2.56 | 3.28 |
 | `stop` 0.47 s after EFFECT | none | at the stop, no FINISH |
+| Levels 1-3, point 250 away (`cluster-rockets.j`, #1991) | 0.74 / 0.99 / 1.24 / 1.49 | 2.24 |
+
+Ours lands on 100 ms frames: EFFECT at 0.60 for retail's 0.53, waves 0.80 / 1.10 / 1.30 / 1.60 after it.
 
 Before the fix, the engine ended the cast 0.5 s after EFFECT (the backswing), landed the waves from EFFECT + `DataB`,
 and let them land whatever the caster did. The heroprobe's ENDCAST at EFFECT + 2.10 s (round 23) came from a Tinker

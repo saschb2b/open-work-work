@@ -417,6 +417,15 @@ cstring_t SCR_GetTooltipText(uiFrame_t const *frame) {
     return text;
 }
 
+/* A text frame's label, copied out of the layout's byte stream: payloads sit there unaligned, and a frame may carry
+ * fewer bytes than a uiLabel_t. Reading the label in place read a payload-less STRING frame's label past the end of
+ * the layout (#1979). A payload too short for a label draws as the zero label, as the edit box's text did already. */
+uiLabel_t SCR_FrameLabel(uiFrame_t const *frame) {
+    uiLabel_t label = { 0 };
+    if (frame->buffer.data && frame->buffer.size >= sizeof(label)) memcpy(&label, frame->buffer.data, sizeof(label));
+    return label;
+}
+
 drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                       float avl_width,
                       cstring_t text,
@@ -583,23 +592,23 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
             break;
         case FT_STRING:
         case FT_TEXT: {
-            uiLabel_t const *label = frame->buffer.data;
+            uiLabel_t const label = SCR_FrameLabel(frame);
             if (frame->size.width > 0) {
                 avl_space = frame->size.width;
             }
-            drawtext = SCR_GetDrawText(frame, avl_space, SCR_GetStringValue(frame), label);
+            drawtext = SCR_GetDrawText(frame, avl_space, SCR_GetStringValue(frame), &label);
             /* A frame with a width is measured wrapped at it, as layout_text() draws it and retail sizes a TEXT frame
              * without a Height. Measured unwrapped, Loading.fdf's LoadingText got only its |n lines' height and the
              * wrapped lines, centred in it, ran up over the subtitle (docs/games/warcraft-3/loading-screen.md). */
             if (frame->size.width > 0) drawtext.flags |= DRAW_WORD_WRAP;
             elemsize = re.GetTextSize(&drawtext);
             if (frame->size.width == 0 && frame->textLength > 0) {
-                drawText_t space = SCR_GetDrawText(frame, avl_space, " ", label);
+                drawText_t space = SCR_GetDrawText(frame, avl_space, " ", &label);
                 vec2_t const space_size = re.GetTextSize(&space);
                 elemsize.x = (float)frame->textLength * space_size.x;
             }
             if ((frame->flagsvalue & UIFLAG_SIZE_TO_CONTENT) && assigned_width && assigned_height)
-                grow = SCR_TextExtraLines(frame, label);
+                grow = SCR_TextExtraLines(frame, &label);
             break;
         }
         case FT_NAMETAG: {

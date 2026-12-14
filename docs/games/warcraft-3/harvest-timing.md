@@ -40,9 +40,21 @@ from a Necropolis:
 | Ghoul, Open Work Work | 0.4 s | 1.4 s | 0.5 s |
 
 The Peasant's lumber trip took about 14.0 s in 1.29.2 and 14.7 s here. Part of the rest is where the worker stops
-at the tree: 128 from the tree's centre in 1.29.2, 99 here. During the return walk, 1.29.2 reports the
-`returnresources` order (852017) and Open Work Work reports `harvest`
-([#1721](https://github.com/saschb2b/open-work-work/issues/1721)).
+at the tree: 128 from the tree's centre in 1.29.2, 99 here.
+
+### The order on the way back
+
+A worker carrying its load back has the target order `resumeharvesting` (852017; `OrderId2String` names it so,
+`returnresources` is 852020) on its drop-off, and at the deposit the target order `harvest` on its mine or tree again.
+Each switch fires the issued-target-order events, `GetOrderTargetUnit` the Town Hall or Necropolis, then the mine
+(`tools/parity/probes/econ-return-order.j`, 1.29.2: a Peasant on gold switches as it leaves the mine and at each
+deposit; a Peasant and a Ghoul on lumber after the full load's backswing and at the deposit). A Wisp, which never
+carries lumber back, and an Acolyte keep `harvest`.
+
+Open Work Work publishes both where the trip turns: `harvestgold_walkback` in `skills/s_goldmine.c` and
+`harvest_cooldown` in `skills/s_harvest_lumber.c` for the way back, the post-deposit resume in each for `harvest`.
+An explicit Return Resources order and a walk retargeted to another drop-off keep the order they had (#1721;
+`games/warcraft-3/game/tests/t_return_order.c`).
 
 ## Mining gold
 

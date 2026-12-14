@@ -7388,7 +7388,7 @@ TEST(wc3_spell, death_and_decay_uses_percentage_damage_and_enemy_filter) {
 	thinker = &globals.edicts[thinker_slot];
 	T_FEQ(enemy->health.value, 96.0f, 0.01f);
 	T_FEQ(tree->health.value, 480.0f, 0.01f);
-	T_FEQ(caster->health.value, 250.0f, 0.01f);
+	T_FEQ(caster->health.value, 240.0f, 0.01f); /* the caster standing in it takes his 4% too (1.29.2, #1803) */
 	T_ASSERT(thinker->inuse);
 	T_EQ(thinker->spawn_time, G_Time() + 35000);
 	T_ASSERT(area_effect_model > 0);

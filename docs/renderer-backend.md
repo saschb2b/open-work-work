@@ -70,6 +70,44 @@ Alpha-to-coverage is for cutout coverage, not general order-independent transpar
 True blended and additive material modes keep their existing blend/depth contracts.
 See [Build And Renderer Platforms](build-and-renderer-platforms.md) for build commands and the GLES3 contract.
 
+## UI image filtering
+
+A UI image samples its mip chain when it is drawn below its size, as model and terrain textures do: icons, FDF
+backdrops, the minimap and launcher art no longer alias and shimmer at 1280x720 and below. Magnified and 1:1 texels
+stay plain `GL_LINEAR`, so art drawn at or above its size is as sharp as before.
+
+- **One count says what a texture can sample.** `texture_t.levels` holds the mip levels uploaded without a gap from
+  level 0; every chain goes through `R_SetMipChain` (`renderer/r_texture.c`), which sets `GL_TEXTURE_MAX_LEVEL`, the
+  minification filter and anisotropy. BLP and DDS upload their own levels; PNG and TGA (`R_LoadTextureSTB`) get one
+  from `glGenerateMipmap`, core in GL 3 and GLES 3. A level that follows a missing one is logged and left out: GL
+  samples an incomplete chain as black.
+- **One function sets wrap and filters.** `R_SetTextureSampling(texture, wrapS, wrapT, mips)` keeps both in the
+  `r_tex_params` cache; the UI batch (`R_DrawImageBatchEx`) and `R_SetTextureWrap` (models, terrain, lightning) both
+  call it, so a texture shared between the two keeps its mips whichever drew it last.
+- **Atlases keep level 0.** A backdrop's edge file packs its 8 strips side by side, and the smaller levels blend each
+  strip into its neighbours, which shows as a line of the next strip along an edge. `R_DrawBackdrop` draws edges with
+  `drawImageBatchParams_t.atlas`, which samples level 0 only, as every UI image did before. Padding the strips would
+  need a re-laid copy of every edge file, and clamping the level per texture would also clamp it for any other use.
+- **History.** 001b4360a, a menu rendering fix, forced plain `GL_LINEAR` on every UI draw without saying why. It
+  turned every UI image's mips off; it also let a BLP whose chain had a gap draw, which the gap check above keeps.
+
+## Loading spinner
+
+`re.DrawLoadingIndicator` (`renderer/r_spinner.c`) draws the launcher's busy marks: a ring whose alpha ramps once
+around it, one turn per 900 ms. Its side is `max(0.11 × rect, 0.006)` FDF units, so the launcher's 14-20 px rects
+all draw the 0.006 floor: 7 px at 720p, 14 at 1440p, 22 at 2160p.
+
+- It is rasterized at that side in device pixels (`tr.drawableSize / R_UISceneRect()`), with the turn baked into
+  the pixels, and drawn unrotated on whole pixels, so each texel covers one pixel and nothing resamples it. Each edge
+  is a one-pixel box filter, and so is the head's hard edge.
+- `TEX_LOADING_INDICATOR` starts empty; a draw re-bakes it when the side or the time changed. A second draw in the
+  same frame at the same side reuses it. The cost is one small `glTexImage2D` a frame while a spinner shows.
+- Do not go back to a fixed texture on a rotated quad: until this change a 128 px texture shrunk 6-18 times with
+  `GL_LINEAR` and no mipmaps. Each frame sampled different texels, so the ring shimmered as it turned. Mipmaps
+  would only blur it.
+- `make test-renderer-view` (`renderer_spinner.*`, `tests/test_renderer_spinner.c`) checks the baked side, the
+  whole-pixel placement and that a quarter of the turn later the pixels are the first image turned a quarter.
+
 ## Renderer profiling cvars
 
 Use `r_stats 1` to print one averaged line per second:

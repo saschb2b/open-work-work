@@ -16,6 +16,7 @@
 #include "ed_trigsearch.h"
 #include "ed_chrome.h"
 #include "ed_escape.h"
+#include "ed_fit.h"
 #include "ed_object.h"
 #include "ed_workspace.h"
 
@@ -361,7 +362,7 @@ static bool Ed_TuiTool(edTrigIcon_t icon, edTrigString_t tip, bool can) {
     struct nk_context *nk = ed.nk;
     struct nk_rect const b = nk_widget_bounds(nk);
     bool const hit = edt.icons[icon] ? nk_button_image(nk, nk_image_id((int)edt.icons[icon])) : nk_button_label(nk, "");
-    if (nk_input_is_mouse_hovering_rect(&nk->input, b)) nk_tooltip(nk, edt.text[tip]);
+    if (nk_input_is_mouse_hovering_rect(&nk->input, b)) Ed_Tooltip(edt.text[tip]);
     return hit && can;
 }
 

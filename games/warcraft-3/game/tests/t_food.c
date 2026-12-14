@@ -605,6 +605,7 @@ TEST(wc3_food, active_training_waits_for_food_and_only_head_reserves) {
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 0);
 
     client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 10;
+    level.time += FRAMETIME; /* a later tick than the queue's: a trainee gains nothing in the frame it was queued */
     ai_train_build(producer);
 
     T_ASSERT(first->health.value > 0.0f);
