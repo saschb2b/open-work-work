@@ -32,6 +32,7 @@ static void ai_melee_cooldown(edict_t *ent);
 static void ai_ranged_cooldown(edict_t *ent);
 static bool attack_target_out_of_range(edict_t *ent);
 static bool attack_target_out_of_base_range(edict_t *ent);
+static bool attack_target_out_of_swing_range(edict_t *ent);
 static bool attack_target_too_close(edict_t *ent);
 static bool attack_is_cooling_down(edict_t const *ent);
 static bool attack_cooldown_elapsed(edict_t *ent);
@@ -1494,10 +1495,13 @@ static void ai_melee(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
-    /* The target must still satisfy the true weapon range at damage point.
-     * RngBuff is cooldown hysteresis only; it must never preserve a pending
-     * melee hit after the target has escaped the real attack envelope. */
-    if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent)) {
+    /* Fix (#1149): a pending melee hit (wait > 0) lands while the target stays within range plus RngBuff1, as in
+     * 1.29.2, where a target moved away after EVENT_UNIT_ATTACKED took the hit up to 380 with the stock buffer of 250
+     * and not at 400, up to 240 with 100, up to 140 with 0 (centres apart, collisions 32 and 16, range 100). Here the
+     * windup was cancelled at the base range, so a Rock Golem's first swing at a passing Peasant missed. The swing
+     * still starts only within the base range, and the backswing after the hit keeps it. */
+    if ((ent->wait > 0.0f ? attack_target_out_of_swing_range(ent) : attack_target_out_of_base_range(ent)) ||
+        attack_target_too_close(ent)) {
         ent->wait = 0.0f;
         attack_walk(ent);
         return;
@@ -1590,10 +1594,13 @@ static void attack_set_cooldown(edict_t *ent, float seconds) {
     ent->unit_state->attack_cooldown_end_time = G_Time() + duration;
 }
 
+/* Which reach an attack-range check uses: the weapon's range, that plus RngBuff while the weapon cools down (the
+ * chase hysteresis), or that plus RngBuff always (a melee swing whose hit is still pending, #1149). */
+typedef enum { ATTACK_REACH_BASE, ATTACK_REACH_COOLDOWN, ATTACK_REACH_SWING } attackReach_t;
+
 /* Centralize attack-range geometry so buffered cooldown range and true firing
  * range share the same footprint/minimum-range-independent distance contract. */
-static bool attack_target_out_of_range_for_mode(edict_t const *ent, edict_t const *target,
-                                                 bool allow_cooldown_buffer) {
+static bool attack_target_out_of_range_for_mode(edict_t const *ent, edict_t const *target, attackReach_t reach) {
     unitAttack_t const *attack;
     float range, ensnare_range;
 
@@ -1603,13 +1610,13 @@ static bool attack_target_out_of_range_for_mode(edict_t const *ent, edict_t cons
     ensnare_range = S_EnsnareMeleeRange(ent);
     attack = attack_profile(ent, target);
     range = ensnare_range > 0.0f ? ensnare_range : attack->range;
-    if (ensnare_range <= 0.0f && allow_cooldown_buffer && attack_is_cooling_down(ent))
+    if (ensnare_range <= 0.0f && (reach == ATTACK_REACH_SWING || (reach == ATTACK_REACH_COOLDOWN && attack_is_cooling_down(ent))))
         range += MAX(0.0f, attack->rangeBuffer);
     return attack_target_distance(ent, target) > range;
 }
 
 static bool attack_target_out_of_range_for(edict_t const *ent, edict_t const *target) {
-    return attack_target_out_of_range_for_mode(ent, target, true);
+    return attack_target_out_of_range_for_mode(ent, target, ATTACK_REACH_COOLDOWN);
 }
 
 static bool attack_target_out_of_range(edict_t *ent) {
@@ -1617,7 +1624,11 @@ static bool attack_target_out_of_range(edict_t *ent) {
 }
 
 static bool attack_target_out_of_base_range(edict_t *ent) {
-    return !ent || attack_target_out_of_range_for_mode(ent, ent->goalentity, false);
+    return !ent || attack_target_out_of_range_for_mode(ent, ent->goalentity, ATTACK_REACH_BASE);
+}
+
+static bool attack_target_out_of_swing_range(edict_t *ent) {
+    return !ent || attack_target_out_of_range_for_mode(ent, ent->goalentity, ATTACK_REACH_SWING);
 }
 
 /* Movement-disabled attackers (ordinary towers/buildings) must not auto-acquire

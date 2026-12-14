@@ -186,7 +186,7 @@ static void G_SetCameraFieldForCurrentPlayer(CAMERAFIELD field, float value, flo
 static float G_CameraZOffset(player_t const *p) {
     gameClient_t *gc = G_CurrentCameraClient("G_CameraZOffset");
     return gc ? p->vieworigin.z - gc->camera.target_height
-              : p->vieworigin.z - CM_GetHeightAtPoint(p->vieworigin.x, p->vieworigin.y) - CM_GetCameraHeightOffset();
+              : p->vieworigin.z - CM_GetCameraHeightAtPoint(p->vieworigin.x, p->vieworigin.y) - CM_GetCameraHeightOffset();
 }
 
 static bool G_CameraParsePanRate(cstring_t text, float *rate) {
@@ -720,7 +720,7 @@ static void G_ApplyCameraSetup(camerasetup_t *setup, bool apply_position,
     gc->camera.old_state = current;
     if (apply_position && (setup->position.x != current.position.x ||
                            setup->position.y != current.position.y)) {
-        gc->camera.target_height = CM_GetHeightAtPoint(setup->position.x, setup->position.y);
+        gc->camera.target_height = CM_GetCameraHeightAtPoint(setup->position.x, setup->position.y);
     }
     gc->camera.state = *setup;
     if (!apply_position) {

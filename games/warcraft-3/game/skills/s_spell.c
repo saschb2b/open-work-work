@@ -61,6 +61,7 @@ static umove_t spell_turn_move = { "stand", ai_idle, NULL, NULL };
 static umove_t spell_cast_move = { "spell", ai_idle, NULL, NULL };
 /* The unit whose casts interrupt its current order for the length of one call (S_SpellInterrupt). */
 static edict_t *spell_interrupter;
+static bool spell_interrupt_ordered; /* that unit's attack was an issued order, not one it acquired (#1247) */
 /* The unit whose casts issue their spell's order for the length of one call (S_SpellIssues). */
 static edict_t *spell_issuer;
 /* The thinker whose cast point just ended, while its effect runs (S_SpellTargetApproachThink); NULL while an instant
@@ -632,22 +633,32 @@ static bool spell_immunity_blocks(uint32_t code, edict_t *caster, edict_t *targe
            !spell_pierces_immunity(ability, caster, target) && S_UnitSpellImmune(target);
 }
 
-/* The CommandStrings [Errors] key 1.29.2 shows when a click on `target` is refused by `code`'s targs (#1211,
- * spell-target-refusals.md), in its order: self before the mask, a building before its owner. NULL for a reason
- * not measured yet: a hero or nonhero, a ward, an ally or a neutral side, or an air-only spell on a ground unit. */
+/* The CommandStrings [Errors] key 1.29.2 shows when a click on `target` is refused by `code`'s targs (#1211, #1259,
+ * spell-target-refusals.md): self before the mask, a building before its owner, a ward as no unit at all. TODO: NULL
+ * for a hero-only spell on a non-Hero and a nonhero spell on a resistant creep, not measured (no stock Hero spell
+ * takes Heroes only). */
 static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *target) {
     abilityLevel_t const *row = G_AbilityLevel(code, S_SpellLevel(caster, code));
     cstring_t const targs = row ? row->targs : NULL;
     if (!target || !targs) return NULL;
     if (target == caster && !S_SpellTargetHasToken(targs, "self", NULL)) return "Notself";
+    if (target->targtype == TARG_WARD && !S_SpellTargetHasToken(targs, "ward", NULL)) return "Targetunit";
     if (spell_immunity_blocks(code, caster, target)) return "Immunetomagic";
     if (S_UnitInvulnerable(target) && !S_SpellTargetHasToken(targs, "invu", "invulnerable")) return "Notinvulnerable";
     if (G_UnitIsStructure(target) && !strstr(targs, "structure")) return "Nostructure";
     if (G_UnitTargetType(target) == TARG_AIR && !strstr(targs, "air") && strstr(targs, "ground")) return "Targetground";
+    if (G_UnitTargetType(target) != TARG_AIR && strstr(targs, "air") && !strstr(targs, "ground")) return "Targetair";
+    if (G_UnitIsHero(target) && S_SpellTargetHasToken(targs, "nonhero", "nonh") && !S_SpellTargetHasToken(targs, "hero", NULL))
+        return "Nohero";
     if (strstr(targs, "organic") && G_UnitIsMechanical(target)) return "Notmechanical";
     if (caster && target->s.player == caster->s.player && !strstr(targs, "player") && !strstr(targs, "friend"))
         return "Notowned";
-    return S_SpellIsEnemy(caster, target) && !strstr(targs, "enemy") ? "Notenemy" : NULL;
+    if (S_SpellIsEnemy(caster, target) && !strstr(targs, "enemy")) return "Notenemy";
+    /* Neutral Passive is passive towards every player (G_InitPlayerAlliances) but is refused as neutral, not friendly. */
+    if (target->s.player < MAX_PLAYERS && level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral)
+        return S_SpellIsEnemy(caster, target) || strstr(targs, "neutral") ? NULL : "Notneutral";
+    return caster && target->s.player != caster->s.player && S_SpellIsFriend(caster, target) && !strstr(targs, "friend") &&
+           !strstr(targs, "ally") ? "Notfriendly" : NULL;
 }
 
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
@@ -703,7 +714,11 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
         if (target == caster) return true;
         if (!spell_targets_side(targets)) return false;
     }
-    if (strstr(targets, "friend") && S_SpellIsFriend(caster, target)) {
+    /* Fix (#1259): Neutral Passive is passive towards every player, so it passed as a friend; 1.29.2 refused Healing
+     * Wave on it as neutral ("Unable to target neutral units."). */
+    if (strstr(targets, "friend") && S_SpellIsFriend(caster, target) &&
+        !(target->s.player != caster->s.player && target->s.player < MAX_PLAYERS && level.mapinfo &&
+          level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral)) {
         return true;
     }
     if (strstr(targets, "player") && caster && target->s.player == caster->s.player) {
@@ -1339,7 +1354,9 @@ static bool spell_cast_thinker_faces(edict_t *thinker, edict_t const *caster) {
 }
 
 /* The end of a cast's backswing: the caster takes up the order its cast interrupted (S_SpellInterrupt) while that
- * order's target lives, or stands, which also starts its next queued order. */
+ * order's target lives, or stands, which also starts its next queued order. Fix (#1247): a standing caster takes its
+ * acquisition turn at once, as 1.29.2 acquired 2 to 10 ms after a cast's order ended (an enemy in reach, else none);
+ * it used to wait for ai_stand's staggered scan. */
 static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     channel_t const *cast = G_GetChannel(thinker);
     umove_t *move = cast->resume;
@@ -1350,7 +1367,7 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     spell_publish_end(caster, thinker->class_id, NULL);
     G_FreeEdict(thinker);
     if (back) unit_setmove(caster, move), caster->goalentity = goal;
-    else unit_stand(caster);
+    else if (unit_stand(caster), caster->currentmove && caster->currentmove->think == ai_stand) G_UnitAcquire(caster);
 }
 
 /* After the effect: an ability that took the caster over (a channel stands it, a morph or Devour's walk moves it)
@@ -1437,7 +1454,9 @@ static edict_t *spell_cast_thinker(spellCast_t const *c) {
     cast->target_spawn_time = c->target ? c->target->spawn_time : 0;
     cast->source_item = c->item;
     cast->source_item_spawn_time = c->item_spawn;
-    if (spell_interrupter == caster && !spell_cast_holds(caster)) {
+    /* Fix (#1247): 1.29.2 took up no acquired attack after the cast; its caster acquired afresh (spell_cast_end).
+     * TODO: an ordered attack and an attack-move still resume, unmeasured. */
+    if (spell_interrupter == caster && spell_interrupt_ordered && !spell_cast_holds(caster)) {
         cast->resume = caster->currentmove;
         cast->resume_goal = caster->goalentity;
         cast->resume_goal_spawn_time = caster->goalentity ? caster->goalentity->spawn_time : 0;
@@ -1561,7 +1580,7 @@ bool S_SpellOrdersLocked(edict_t *unit) {
 
 /* A computer's or an autocast's cast in the middle of an attack or an attack-move interrupts it, and the caster
  * takes it up again after the backswing: every cast `unit` starts until S_SpellInterrupt(NULL) remembers its order. */
-void S_SpellInterrupt(edict_t *unit) { spell_interrupter = unit; }
+void S_SpellInterrupt(edict_t *unit) { spell_interrupter = unit, spell_interrupt_ordered = unit && G_GetCurrentOrderId(unit); }
 
 /* A computer's or a creep's own cast issues its spell's order before it begins, as a player's click does
  * (spell_issue_order): every cast `unit` starts until S_SpellIssues(NULL) publishes it (#872). */

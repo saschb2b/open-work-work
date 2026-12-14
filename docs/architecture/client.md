@@ -139,7 +139,8 @@ prediction reapplied to an unacknowledged server snapshot. Changing XY alone use
 which caused a vertical jump when the server acknowledged the move. `playerstate` remains the untouched server sample.
 
 At render time, `Matrix4_getCameraMatrix` extracts both terrain-relative offsets and interpolates those offsets, then adds the
-blurred terrain height at the interpolated XY. Using only the latest offset made scripted Z transitions jump at snapshot frequency.
+camera's smoothed ground at the interpolated XY ([camera height](../games/warcraft-3/camera-height.md), the same function the game
+composes the target from). Using only the latest offset made scripted Z transitions jump at snapshot frequency.
 The resulting `viewDef.target` accompanies the projection matrix and is used by drag-plane tracing and shadow focus. The same final
 orbit view is inverted once to publish the rendered eye in `viewDef.camerastate[0].eye`; camera-relative effects such as the WC3 sky
 model and particles must use that eye rather than the look-at target. `renderer/r_trace.c` owns screen rays and picking. Its drag plane

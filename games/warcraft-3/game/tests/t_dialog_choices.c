@@ -58,7 +58,7 @@ TEST(wc3_dialog_choices, empty_title_initial_highlight_and_upper_bar) {
     T_ASSERT(first.number);
     T_EQ(first.points.y[FPP_MIN].relativeTo, first.parent);
     T_EQ(first.points.y[FPP_MIN].targetPos, FPP_MIN);
-    T_FEQ(first.points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, -0.0375f, 0.0001f);
+    T_FEQ(first.points.y[FPP_MIN].offset / UI_FRAMEPOINT_SCALE, -0.025f, 0.0001f); /* t_dialog_heights.c */
     /* The fixture gives the highlight more blue and the normal label more red. */
     T_ASSERT(vote.b > vote.r);
     T_ASSERT(solo.r > solo.b);

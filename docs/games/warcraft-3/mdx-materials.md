@@ -95,6 +95,30 @@ with `maptool -script FLAT.w3x ... -j wisp-shot.j -save wisp-shot.w3x`. Ours: `t
 --home HOME` with the map in `HOME/warcraft-3/Maps`. Retail: `STEP_SHOTS=DIR STEP_READY=wisp-ready.txt STEP_COUNT=2
 tools/oww.py retail wisp-shot.w3x --result wisp-done.txt --driver "python3 tools/parity/probes/step-shots-driver.py"`.
 
+## Particle age order (#1184)
+
+Within one priority plane 1.29.2 draws the newest particle on top. A probe model with five Blend `PRE2` patches, each
+a white square that fades to black over a second (colour keys 1.0, 0.5, 0.0, mid 0.5) emitted at 2, 4, 8, 12 and 20
+per second, shows it. At 2 per second the patch's brightness is a sawtooth with a 0.5 s period: the newest square
+covers the older ones. From 4 per second up the age on top varies, and a square sometimes stays on top for 0.25 s or
+more, so retail's order there is not strictly by age. An unstable depth sort would do that; this is not measured.
+
+Open Work Work linked each spawn at the list's head and drew the list in order, so the oldest, most faded puff
+covered the fresh ones. A Shade's Blend smoke trail read brighter than retail's at night. Now the list holds the
+reverse of the draw order: the highest plane first and newest first within one. `R_DrawParticleRun` walks it
+backwards, from the lowest plane up and oldest first.
+
+| Smoke at night, blue mean | Patch 1 | Patch 2 | Patch 3 | One Shade, bluish pixels |
+|---|---|---|---|---|
+| Before | 81.9 | 93.8 | 140.0 | (34.9, 52.7, 78.9), 679 per frame |
+| After | 64.7 | 54.6 | 93.0 | (33.1, 50.0, 71.1), 480 per frame |
+| Retail 1.29.2 | 69.8 | 68.8 | 100.3 | (32.4, 50.0, 72.3), 351 per frame |
+
+The patches are a second probe model of `Clouds8x8` smoke at 20 per second, with the Shade's smoke colours, at
+midnight with time of day suspended. The Shade column is one Shade standing at midnight. It gives the mean of the
+pixels within 140 units of the Shade whose blue exceeds red by 25, over the last 8 s. The remaining gap is retail
+mixing ages at the higher rates.
+
 ## World ribbon lifetime (#1161)
 
 A ribbon gets its current timestamp when its owner draws in the alpha pass. Checking for missing

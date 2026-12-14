@@ -603,6 +603,32 @@ def rejoin(host: Instance, guest: Instance, run_dir: Path, check, drop_map: str 
     if drop_map and guest.kind == "native":
         check(f"{guest.name} fetched the map again before rejoining",
               guest.wait(r"CL_MapTransfer: received ", 120) and "is not here; downloading it" in guest.log())
+    rejoined(host, guest, player, later, run_dir, check)
+
+
+def rejoin_button(host: Instance, guest: Instance, run_dir: Path, check) -> None:
+    """The guest's connection drops mid-game (issue #1237): the host is frozen (SIGSTOP) past the guest's 10 s
+    timeout, as a network gone for a while, and runs on afterwards. The guest lands on the disconnect notice with
+    Rejoin, the host holds its slot once it hears the guest left, and Rejoin takes the guest back into it."""
+    player = re.findall(rf'G_ClientBegin: .* player=(\d+) .* name="{re.escape(guest.name)}"', host.log())
+    check(f"{guest.name} controls its units before the drop", controls_units(host, guest))
+    os.kill(host.proc.pid, signal.SIGSTOP)
+    try:
+        check(f"{guest.name} lost the frozen host", guest.wait(r"CL_Disconnect: Connection to host timed out", 30))
+    finally:
+        os.kill(host.proc.pid, signal.SIGCONT)
+    check(f"host holds {guest.name}'s slot after the drop",
+          host.wait(rf"SV_Rejoin: player \d+ \({re.escape(guest.name)}\) lost connection", 45))
+    later = game_status(host, host)
+    time.sleep(2)  # the notice's glue transition
+    print(f"     screenshot {guest.name}'s disconnect notice: {guest.screenshot(run_dir, '-disconnect-notice') or 'none'}")
+    check(f"{guest.name}'s notice offers Rejoin", guest.click("DialogButtonYes"))
+    check(f"{guest.name} rejoined from the notice", guest.wait(r"CL_Connect: rejoining the game at", 20))
+    rejoined(host, guest, player, later, run_dir, check)
+
+
+def rejoined(host: Instance, guest: Instance, player: list[str], later, run_dir: Path, check) -> None:
+    """After a rejoin's connect: the guest is back in its own slot, the game runs and the guest controls its units."""
     check(f"host took {guest.name} back into its slot",
           host.wait(rf"SV_Rejoin: player \d+ \({re.escape(guest.name)}\) rejoined", 120))
     check(f"{guest.name} entered the game again", guest.wait(r"CL_SendBegin: sending begin", 60))
@@ -777,6 +803,9 @@ def main() -> int:
                     help="run --rejoin with sv_rejoin_pause enabled and check that game time stops until the guest returns")
     ap.add_argument("--rejoin-without-map", action="store_true",
                     help="with --rejoin: delete the native guest's downloaded map first, so the rejoin fetches it")
+    ap.add_argument("--rejoin-button", action="store_true",
+                    help="freeze the host past the first guest's timeout mid-game; the guest rejoins with the "
+                         "disconnect notice's Rejoin (issue #1237). Not on Windows")
     ap.add_argument("--observer", action="store_true",
                     help="Full Observers: the first guest watches the host and a computer, and the host's defeat "
                          "ends the game, which shows the guest Game over")
@@ -812,8 +841,8 @@ def main() -> int:
                          "moves to its first open slot, then that force again and moves to its next open slot")
     args = ap.parse_args()
     args.save = args.save or args.load
-    if args.slow_host and not hasattr(signal, "SIGSTOP"):
-        ap.error("--slow-host freezes the host with SIGSTOP, which Windows does not have")
+    if (args.slow_host or args.rejoin_button) and not hasattr(signal, "SIGSTOP"):
+        ap.error("--slow-host and --rejoin-button freeze the host with SIGSTOP, which Windows does not have")
     maps = Path(oww.data_dir()) / "Maps"
     # WarChasers has custom forces too, but its second force is one computer: a guest moves only within its own
     # force there, which the default run's pick_own_slot checks with --map "(4)WarChasers.w3m".
@@ -845,7 +874,8 @@ def main() -> int:
         return ok
 
     try:
-        cheats = args.rejoin or args.rejoin_without_map or args.observer or args.on_defeat or args.pause
+        cheats = args.rejoin or args.rejoin_without_map or args.rejoin_button or args.observer or args.on_defeat or \
+            args.pause
         extra = ["+set", "sv_cheats", "1"] if cheats else []
         if args.rejoin_pause:
             extra += ["+set", "sv_rejoin_pause", "1"]
@@ -974,6 +1004,8 @@ def main() -> int:
             chat_to_targets(host, guests[0], guests[1], run_dir, check)
         if args.rejoin or args.rejoin_without_map:
             rejoin(host, guests[0], run_dir, check, lan_map.name if args.rejoin_without_map else "")
+        if args.rejoin_button:
+            rejoin_button(host, guests[0], run_dir, check)
     finally:
         if not args.keep:
             for inst in [*guests, host]:

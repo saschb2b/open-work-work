@@ -122,7 +122,11 @@ file rebuilds its object. The recipe uses `ccache` when installed. Set `CCACHE=`
 
 Only test copies of the editor and launcher frame loops and their input and skin code use
 `tests/test_ui_clock.h`. A frame delay advances the clock by the requested milliseconds. The renderer,
-events, frame limits and elapsed-time logic still run. Worker threads use real timers. Keep scratch paths
+events, frame limits and elapsed-time logic still run. Worker threads use real timers, so a frame budget is
+microseconds of real time: a step that waits for a worker (the update check reading `update.json`) must wait for
+the thread, not count frames. `LT_EndFrame` sleeps 1 ms of real time on each frame while the update check runs and
+leaves those frames out of `LT_MAX_FRAMES`; counting them made Windows CI time out while a slow thread was still
+reading (issue #1271; a 100 ms delay in the thread reproduces it). Keep scratch paths
 process-local and restore mounted archives and settings that affect later tests. Running the suite in reverse
 exposed a mounted installer archive, a cursor override and a theme change that leaked into later cases.
 

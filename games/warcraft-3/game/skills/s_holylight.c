@@ -13,10 +13,12 @@ BZ_ABILITY_PROC(CAbilityHolyBolt) {
         /* targs' "invu" serves the heal; 1.29.2 refused Holy Light on an invulnerable undead enemy (spell-immunity.md),
          * which was taken before issue #725. */
         /* 1.29.2 names a click's refusal to its player, the call's entity (#1211, spell-target-refusals.md): the wrong
-         * side or kind, or a full friend. TODO: the invulnerable undead enemy's line is not measured yet; silent. */
+         * side or kind, a full friend, an invulnerable undead enemy (#1259). */
         if (S_SpellIsEnemy(ent, target) != G_UnitIsUndead(target))
             return G_ShowCommandErrorKey(call->entity, "Holybolttarget", NULL), false;
-        if (S_SpellIsEnemy(ent, target)) return !S_UnitInvulnerable(target);
+        if (S_SpellIsEnemy(ent, target) && S_UnitInvulnerable(target))
+            return G_ShowCommandErrorKey(call->entity, "Notinvulnerable", NULL), false;
+        if (S_SpellIsEnemy(ent, target)) return true;
         if (!S_SpellIsFriend(ent, target)) return false;
         if (target->health.value >= target->health.max_value)
             return G_ShowCommandErrorKey(call->entity, "UnitHPmaxed", NULL), false;

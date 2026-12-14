@@ -46,6 +46,8 @@
 #define ROC_MAP_MIN_UNIT_SPEED 25.0f // speed; MiscGame.txt's minimum for a Reign of Chaos map; used as its MinUnitSpeed
 #define MOVE_TURN_STEP 30 // ms; retail's movement update period ("0.03" s, Warcraft III.exe 0x40d030): one global timer turns every mover by at most its turnRate once per update, 3 or 4 updates a 100 ms tick
 #define MOVE_TURN_EPOCH 3000 // ms; a common multiple of FRAMETIME and MOVE_TURN_STEP added to game time, so counting the updates of a tick that starts before time 0 needs no negative division
+#define MOVE_PATH_SERVICE 60 // ms; 1.29.2 serves path requests every two movement updates: 100 to 400 Shades ordered at once took their first steps in batches 0.06 s apart (path-queue.j, #1228)
+#define MOVE_PATH_BATCH 29 // requests; one service hands out this many paths, newest request first: 1.29.2's batches of Shades ordered 1200 away were 29 (path-queue.j, #1228); TODO: ordered 3400 away they were 33 to 41, so the real budget is a search cost not modelled yet
 #define BZ_MOVE_FALLBACK_RETRY_MS 500 // milliseconds; bounds repeated unreachable floods; used as the retry interval
 
 typedef struct {
@@ -1581,6 +1583,40 @@ static bool move_idle_segment_blocked(vec2_t const *start, vec2_t const *goal,
     return false;
 }
 
+/* #1228: 1.29.2 hands out paths from one budget, MOVE_PATH_BATCH every MOVE_PATH_SERVICE, newest request first, so a
+ * crowd ordered at once starts walking in batches and 300 far-off walkers ordered at the same moment delay everyone
+ * else's first step. The first walker to ask in a tick runs the tick's service pass over all unserved requests. */
+static int move_path_newest(void const *a, void const *b) {
+    uint32_t const x = (*(edict_t *const *)a)->movement->path_request, y = (*(edict_t *const *)b)->movement->path_request;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+
+static void move_serve_paths(void) {
+    static edict_t *wait[MAX_ENTITIES];
+    uint32_t const t = level.time + MOVE_TURN_EPOCH;
+    uint32_t n = 0;
+    if (level.paths.served == level.time + 1) return;
+    level.paths.served = level.time + 1;
+    level.paths.left = (t / MOVE_PATH_SERVICE - (t - FRAMETIME) / MOVE_PATH_SERVICE) * MOVE_PATH_BATCH;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ent = &g_edicts[i];
+        if (ent->inuse && ent->movement && ent->movement->path_request) wait[n++] = ent;
+    }
+    if (n > level.paths.left) qsort(wait, n, sizeof(*wait), move_path_newest);
+    for (uint32_t i = 0; i < n && level.paths.left; i++, level.paths.left--) wait[i]->movement->path_request = 0;
+}
+
+/* True once this walker's path request has been served; one asked after the tick's pass takes what budget is left,
+ * as it is the newest. TODO: 1.29.2's re-path round a blocker waits in this budget too (path-requeue.j), but here a
+ * walker slides round blockers without asking for a path, so only a leg's first path is served from it. */
+static bool move_path_granted(edict_t *self) {
+    move_serve_paths();
+    if (!self->movement->path_request) return true;
+    if (!level.paths.left) return false;
+    level.paths.left--, self->movement->path_request = 0;
+    return true;
+}
+
 /* Only normal live-unit collision uses this recovery. Worker resource return
  * and the authored worker queue policy deliberately keep their own rules. */
 static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float radius,
@@ -1694,6 +1730,13 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
         return;
     if (move_fallback_steer(self, policy))
         return;
+    if (!move_path_granted(self)) {
+        /* #1228: no route yet, so unit_moveindirection's route wait stands it in place, facing as it was. */
+        self->movement->heading = self->s.angle;
+        self->movement->flow_generation = 0, self->movement->flow_direct = false, self->movement->path.valid = false;
+        self->movement->route_resume_active = false, self->movement->nav_state = MOVE_NAV_WAITING;
+        return;
+    }
     self->movement->route_resume_active = false;
     vec2_t to_goal = Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2);
     vec2_t dir;
@@ -2474,6 +2517,7 @@ void move_reset_progress(edict_t *self) {
     self->movement->group_speed = 0;  /* single-unit/default: travel at own speed */
     self->movement->group_move_id = 0;
     self->movement->leg_started = level.time;
+    self->movement->path_request = ++level.paths.seq; /* #1228: each leg asks for its path */
     self->movement->group_goal = (vec2_t){ 0, 0 };
     self->movement->group_speed_checked_at = 0;
     self->movement->group_last_effective_speed = 0;

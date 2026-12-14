@@ -205,7 +205,6 @@ static const menucommand_t menu_commands[] = {
     { "menu_game_setup_start", UI_MenuGameSetupStart_f },
     { "menu_game_setup_start_ok", GameSetup_StartOk_f },
     { "menu_ingame", UI_ClearScreen },
-    { "menu_edition", MainMenu_BeginEditionSwitch },
     { "menu_single_player_campaign_back", SinglePlayerMenu_BackCampaign },
     { "menu_single_player_campaign_human", UI_MenuCampaignHuman_f },
     { "menu_single_player_campaign_orc", UI_MenuCampaignOrc_f },
@@ -535,6 +534,7 @@ void UI_RegisterMenuCommands(void) {
         mi.Cmd_AddCommand(menu_commands[i].name, menu_commands[i].func);
     ViewReplay_RegisterCommands();
     CustomCampaign_RegisterCommands();
+    MainMenu_RegisterCommands();
     ui_menu_commands_registered = true;
 }
 

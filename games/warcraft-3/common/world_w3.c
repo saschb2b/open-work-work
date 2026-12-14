@@ -1,5 +1,6 @@
 #include "common/common.h"
 #include "games/warcraft-3/common/terrain.h"
+#include "games/warcraft-3/common/w3_camera_height.h"
 #include "common/map_load_debug.h"
 #include "common/ui_constants.h"
 #include <float.h>
@@ -569,6 +570,10 @@ static float CM_W3SampleHeight(float sx, float sy, float (*height)(war3mapVertex
 float CM_GetHeightAtPoint(float sx, float sy) {
     return CM_W3SampleHeight(sx, sy, CM_GetWar3MapVertexHeight, 0);
 }
+
+/* The camera stands on 1.29.2's smoothed ground (w3_camera_height.h), read from the vertices at each call so a test's
+ * or an edit's terrain is never behind. */
+float CM_GetCameraHeightAtPoint(float sx, float sy) { return W3_CameraHeight(world.map, sx, sy); }
 
 /* GetTerrainCliffLevel: the W3E cliff layer of the vertex at the point's tile corner; 0 without a map. */
 int32_t CM_GetCliffLevelAtPoint(float sx, float sy) {

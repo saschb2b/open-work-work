@@ -116,6 +116,20 @@ static void UI_DialogWar3BindCommon(uiDialogWar3_t *dialog) {
     dialog->yes_button = dialog->frames.DialogButtonYes;
 }
 
+/* The OK, Yes and No labels: with no config the FDF's are kept, as loaded; a config's own label replaces one, and a
+ * config naming none puts the kept one back, so a box relabeled once (the disconnect notice's Rejoin) does not
+ * relabel the next (Quit's Yes and No). Only the DialogWar3 template has labeled text frames. */
+static void UI_DialogWar3Labels(uiDialogWar3_t *dialog, uiDialogWar3Config_t const *config) {
+    frameDef_t *const texts[] = { dialog->frames.DialogButtonOKText, dialog->frames.DialogButtonYesText, dialog->frames.DialogButtonNoText };
+    cstring_t const want[] = { config ? config->ok_text : NULL, config ? config->yes_text : NULL, config ? config->no_text : NULL };
+
+    FOR_LOOP(i, 3) {
+        if (!texts[i]) continue;
+        if (!config) snprintf(dialog->labels[i], sizeof(dialog->labels[i]), "%s", texts[i]->Text ? texts[i]->Text : "");
+        else UI_SetText(texts[i], "%s", want[i] ? want[i] : dialog->labels[i]);
+    }
+}
+
 static bool UI_DialogWar3CreateLegacy(uiDialogWar3_t *dialog) {
     if (!DialogWar3_Load(&dialog->frames)) {
         return false;
@@ -123,6 +137,7 @@ static bool UI_DialogWar3CreateLegacy(uiDialogWar3_t *dialog) {
     UI_SetParent(dialog->frames.DialogWar3, dialog->modal);
     UI_SetPoint(dialog->frames.DialogWar3, FRAMEPOINT_CENTER, dialog->modal, FRAMEPOINT_CENTER, 0.0f, 0.0f);
     UI_DialogWar3BindCommon(dialog);
+    UI_DialogWar3Labels(dialog, NULL);
     dialog->default_height = dialog->frame->Height;
     return true;
 }
@@ -244,6 +259,7 @@ void UI_DialogWar3Show(uiDialogWar3_t *dialog,
     UI_SetOnClick(dialog->ok_button, "%s", config->ok_command ? config->ok_command : "");
     UI_SetOnClick(dialog->no_button, "%s", config->no_command ? config->no_command : "");
     UI_SetOnClick(dialog->yes_button, "%s", config->yes_command ? config->yes_command : "");
+    UI_DialogWar3Labels(dialog, config);
 
     UI_DialogWar3SetVisible(dialog, true);
 }

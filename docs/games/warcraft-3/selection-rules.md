@@ -75,6 +75,23 @@ unit's place, twice in both probes. Ours is edict order, which is creation order
 `t_multiselect_order.c`), the second goes to the end, where retail put it after the first. That second unit's place
 follows retail's allocator, which this engine does not model.
 
+`tools/parity/probes/multiselect-alloc.j` (2026-12-14; six Footmen p0..p5 made at once, one step every 2 s, the
+panel read by each slot's bar length and colour at 1024x576) shows that this is allocator behaviour, not a rule:
+
+| Steps after p0..p5 | 1.29.2's panel |
+|---|---|
+| remove p1, remove p4, make p6, p7, p8 | p0 p6 p7 p2 p3 p8 p5 |
+| remove p4, remove p1, make p6, p7, p8 | p0 p2 p3 p6 p7 p8 p5 |
+| remove p1, make p6, remove p3, make p7, p8 | p0 p8 p7 p2 p4 p5 p6 |
+
+- A removed unit's place is reused only 2 to 4 s after the removal. p6, made 2 s after p1 went, lists last.
+- One place can take two or three later units, and not always in creation order: p8 lists before p7.
+- Handles do not explain it either: the probe's log shows the freed handles reused last freed first, p6 taking
+  p4's handle in the first run while it lists in p1's place.
+
+Ours reuses a freed edict a second after it was freed, at the lowest free index, and keeps that edict order. For one
+unit made well after a removal both agree. Matching the rest would mean emulating retail's memory allocator.
+
 ## Subgroup orders
 
 The Gameplay options' **Subgroup order modifier key** (`cl_subgroup_order`, off by default as in 1.29.2) makes Ctrl
