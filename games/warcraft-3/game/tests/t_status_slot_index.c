@@ -53,19 +53,17 @@ TEST(wc3_status_index, soul_burn_burns_through_the_index_and_stops_at_expiry) {
     T_ASSERT(S_CastUnitTargetSpell(caster, SSI_ANSO, enemy));
     T_NOT_NULL(unit_findstatus(enemy, SSI_BNSO));
     T_ASSERT(enemy->unit_state->timed_status_update_mask & SSI_INDEX_VALID);
-    S_SoulBurnTick(enemy); /* the first check schedules the first burn a period later */
-    T_FEQ(enemy->health.value, 500.0f, 0.001f);
-    level.time += 1000; S_SoulBurnTick(enemy);
-    T_FEQ(enemy->health.value, 495.0f, 0.001f); /* lroundf(4.5 * 1 s) */
+    S_SoulBurnTick(enemy); /* the first burn falls as it takes hold (#1816), 4.5 * 1 s */
+    T_FEQ(enemy->health.value, 495.5f, 0.001f);
     level.time += 500; S_SoulBurnTick(enemy);
-    T_FEQ(enemy->health.value, 495.0f, 0.001f);
+    T_FEQ(enemy->health.value, 495.5f, 0.001f);
     level.time += 500; S_SoulBurnTick(enemy);
-    T_FEQ(enemy->health.value, 490.0f, 0.001f);
+    T_FEQ(enemy->health.value, 491.0f, 0.001f);
     level.time += 9000; unit_updatestatuses(enemy);
     T_NULL(unit_findstatus(enemy, SSI_BNSO));
     T_EQ(enemy->unit_state->status_occupied_mask, 0u);
     level.time += 1000; S_SoulBurnTick(enemy);
-    T_FEQ(enemy->health.value, 490.0f, 0.001f);
+    T_FEQ(enemy->health.value, 491.0f, 0.001f);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
