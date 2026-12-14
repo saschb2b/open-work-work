@@ -774,5 +774,7 @@ float S_HardenedSkinDamage(edict_t *target, float damage) {
     if (code && target->class_id == MAKEFOURCC('e','m','t','g') &&
         !G_UnitAbilityResearchAvailable(target, code)) return damage;
     if (!code || (float)(G_Rand() % 100) >= S_SpellData(code, level, 1)) return damage;
-    return MAX(S_SpellData(code, level, 2), damage - S_SpellData(code, level, 3));
+    /* Fix (#2186): the floor replaces only a hit the reduction eats whole. 1.29.2 (hardened-skin-floor.j, 12 off and
+     * at least 3): 1 and 12 left 3, 12.5 left 0.5, 13 left 1, 14.9 left 2.9; ours floored with MAX (13 -> 3). */
+    return damage > S_SpellData(code, level, 3) ? damage - S_SpellData(code, level, 3) : S_SpellData(code, level, 2);
 }
