@@ -23,10 +23,18 @@ static edict_t *JassCheckUnit(jass_t *j, int arg) {
     return unit && unit->unit_state && (unit->s.flags & EF_UNIT) ? unit : NULL;
 }
 
-/* Weapon slots are 0-based (attack 1, attack 2) in the 1.29 natives and the Reforged weapon fields. */
+/* Weapon slots are 0-based (attack 1, attack 2) in the Reforged weapon fields. */
 static unitAttack_t *JassUnitAttack(edict_t *unit, int32_t index) {
     if (!unit || index < 0 || index > 1) return NULL;
     return index ? &unit->unit_state->attack2 : &unit->unit_state->attack1;
+}
+
+/* The slot a 1.29 weapon native's index names (BlzGet/SetUnitBaseDamage, DiceNumber, DiceSides, AttackCooldown).
+ * 1.29.2 counts from 1: a Footman's attack is index 1, index 0 reads 0 and sets nothing
+ * (tools/parity/probes/blz-weapon-index.j). They counted from 0 here (#1683). A map saved by a Reforged World Editor
+ * (w3i format 28 and later) was written for Reforged, which counts from 0, so it keeps 0 (Footmen Frenzy passes 0). */
+static int32_t JassWeaponSlot(int32_t index) {
+    return level.mapinfo && level.mapinfo->fileFormat >= MAP_WIDE_INFO_FORMAT ? index : index - 1;
 }
 
 /* Max life and mana keep the current fraction, as SetUnitState(UNIT_STATE_MAX_LIFE) does. A Hero's recompute
@@ -277,13 +285,13 @@ uint32_t BlzGetUnitArmor(jass_t *j) {
 static uint32_t JassSetUnitWeaponInteger(jass_t *j, uint32_t field) {
     edict_t *unit = JassCheckUnit(j, 1);
     int32_t value = jass_checkinteger(j, 2);
-    if (unit) JassUnitWeaponIntegerField(unit, field, jass_checkinteger(j, 3), &value, true);
+    if (unit) JassUnitWeaponIntegerField(unit, field, JassWeaponSlot(jass_checkinteger(j, 3)), &value, true);
     return 0;
 }
 static uint32_t JassGetUnitWeaponInteger(jass_t *j, uint32_t field) {
     edict_t *unit = JassCheckUnit(j, 1);
     int32_t value = 0;
-    if (unit) JassUnitWeaponIntegerField(unit, field, jass_checkinteger(j, 2), &value, false);
+    if (unit) JassUnitWeaponIntegerField(unit, field, JassWeaponSlot(jass_checkinteger(j, 2)), &value, false);
     return jass_pushinteger(j, value);
 }
 uint32_t BlzSetUnitBaseDamage(jass_t *j) { return JassSetUnitWeaponInteger(j, MAKEFOURCC('u','a','1','b')); }
@@ -294,12 +302,12 @@ uint32_t BlzSetUnitDiceSides(jass_t *j) { return JassSetUnitWeaponInteger(j, MAK
 uint32_t BlzGetUnitDiceSides(jass_t *j) { return JassGetUnitWeaponInteger(j, MAKEFOURCC('u','a','1','s')); }
 uint32_t BlzSetUnitAttackCooldown(jass_t *j) {
     edict_t *unit = JassCheckUnit(j, 1);
-    unitAttack_t *attack = JassUnitAttack(unit, jass_checkinteger(j, 3));
+    unitAttack_t *attack = JassUnitAttack(unit, JassWeaponSlot(jass_checkinteger(j, 3)));
     if (attack) attack->cooldown = MAX(0.0f, jass_checknumber(j, 2));
     return 0;
 }
 uint32_t BlzGetUnitAttackCooldown(jass_t *j) {
-    unitAttack_t *attack = JassUnitAttack(JassCheckUnit(j, 1), jass_checkinteger(j, 2));
+    unitAttack_t *attack = JassUnitAttack(JassCheckUnit(j, 1), JassWeaponSlot(jass_checkinteger(j, 2)));
     return jass_pushnumber(j, attack ? attack->cooldown : 0.0f);
 }
 uint32_t BlzGetUnitCollisionSize(jass_t *j) {

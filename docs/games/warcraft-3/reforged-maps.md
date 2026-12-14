@@ -170,6 +170,16 @@ column of 35, Earth Shock costs 75, 75, 75 and 65.
 The engine read every level as 0-based (level + 1), gave a tooltip's whole list past its last entry and left the tags
 raw (#1462). Test: `wc3_blz_ability_levels.*`.
 
+### Weapon index
+
+1.29.2's weapon natives `BlzGet/SetUnitBaseDamage`, `DiceNumber`, `DiceSides` and `AttackCooldown` count weapons
+from **1** (`tools/parity/probes/blz-weapon-index.j`, #1683): a Footman's index 0 reads 0 / 0 / 0 / 0.000 and its
+index 1 11 / 1 / 2 / 1.350; setting index 0 changes nothing. Reforged counts from 0, and a map saved by a Reforged
+World Editor was written for that (Footmen Frenzy passes 0), so the slot depends on the map: index - 1 below w3i
+format 28 (`MAP_WIDE_INFO_FORMAT`), the index itself from 28 on (`JassWeaponSlot`, `api_unitfield.h`). The weapon
+fields (`BlzGet/SetUnitWeapon*Field`) are Reforged natives and count from 0 on every map. The ability level natives
+above stay 1-based on every map. Test: `wc3_blz_weapon_index.*`.
+
 Unit fields (field rawcodes; `JassUnit*Field` in `api_unitfield.h`):
 
 - integer: `ubba`, `ubdi`, `ubsi` (gold bounty), `ulba`, `ulbd`, `ulbs` (lumber bounty), `ulev`, `udty`, `ustc`,
