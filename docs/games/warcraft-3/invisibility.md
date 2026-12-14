@@ -31,6 +31,17 @@ See [Shadow Meld](shadowmeld.md) for the separate `Ashm`/`Ahid` night/stationary
 - `AOwk`/`ANwk` Wind Walk owns `BOwk`. `BOwk.data` stores the applying ability rawcode so aliases keep their own authored Data C/cooldown and survive save/load.
 - `Agho` Ghost caches persistent invisibility in `unit->runtime.flags`; detector coverage reveals it per viewer without removing the Ghost state. Like the repository's other gameplay-invisible states, Ghost is excluded by the shared aura-active predicate.
 - Human tower `Adts` detection uses its authored 900 range only for the tower owner after `Rhse` (Magic Sentry) is researched; tower rows contain `Adts` before the upgrade, but that ability is inactive until then.
+- **A detector reaches its range plus the target's collision** (#1725). `S_UnitIsDetectedByPlayer` (`s_wards.c`)
+  reveals a target when its distance to the detector is less than the detector's range (the `Rng` of `Atru`, `Agyv`,
+  `Adts`, `Abdt`, `Adt1`, or a ward's or owl's `wait`) plus the target's `collision`; a target at exactly that
+  distance stays hidden. 1.29.2's Shade (`Atru`, Rng 900) revealed invisible Shades (collision 16) at 905 and 912 but
+  not 916 or 918, and Footmen with `Apiv` (collision 31) at 917, 920 and 926 but not 932, 936 or 945 (probe
+  `tools/parity/probes/unit-detection-reach.j`). The engine had stopped at 900. Far Sight, Flare and Crystal Ball
+  keep their plain radius (not measured). Test: `t_true_sight_reach.c`.
+- **1.29.2 reveals half a second late, the engine at once** (#1725, open). Each 1.29.2 detector seems to scan every
+  0.5 s from when it is made: Shades made at 0 s and 1.15 s revealed their targets at 0.55 s and 1.70 s, and a Shade
+  walking in crossed the reach at about 4.1 s and was revealed at 4.55 s (same probe). The engine asks on demand, so
+  it reveals in the same frame. When a target leaving the reach is hidden again is not measured.
 - `AIvi` Item Temporary Invisibility is an `AB_ITEM` ability that applies its authored status to the selected living carrier. Duration is read through `S_SpellDuration()`, including HeroDur for hero carriers.
 
 Selected friendly units retain their selection focus and control while invisible. `G_IsEntitySelected()` applies the same viewer-aware invisibility rule as selection admission, so portrait, status, command, and order paths continue to resolve the selected unit. Owner/shared-vision snapshots also receive a ghosted vertex alpha (0.35 multiplied by authored alpha); hostile visibility remains governed by fog and detection. Timed status expiry clears `RF_HIDDEN`, restoring ordinary presentation automatically.

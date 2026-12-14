@@ -51,6 +51,7 @@ static umove_t attack_move_ranged_cooldown;
 #define MEAT_WAGON_PLAGUE_CLOUD_MS 10000u
 #define LIGHTNING_ATTACK_ABILITY MAKEFOURCC('A','l','i','t')
 #define LIGHTNING_ATTACK_BOLT_MS 250u
+#define NEGATIVE_ARMOR_CAP 20.0f // armor points; 1.29.2 counted -30 armor as -20 (#1669); caps the damage bonus
 #define ID_ORB_OF_VENOM MAKEFOURCC('o','v','e','n')
 #define ID_POISON_ORB_ABILITY MAKEFOURCC('A','p','o','2')
 #define ID_ORB_OF_SLOW MAKEFOURCC('o','s','l','o')
@@ -706,12 +707,16 @@ float G_AttackDamageWithType(edict_t *attacker, edict_t *target, float base, uin
     return attack_damage_type(attacker, target, base, type);
 }
 
-/* Numeric armor's damage factor: positive armor 1/(1+K*A), negative armor 2-(1-K)^(-A), K = Misc.DefenseArmor. */
-static float attack_armor_factor(edict_t const *target) {
+/* Numeric armor's damage factor: positive armor 1/(1+K*A), negative armor 2-(1-K)^(-A), K = Misc.DefenseArmor. Hits
+ * and the armor tooltip (hud_infopanel.c) share it. */
+float S_ArmorDamageFactor(float armor) {
     float const k = game.constants.combatConstantsLoaded ? game.constants.defenseArmor : 0.06f;
-    float const armor = G_UnitArmorValue(target);
-    return armor >= 0.0f ? 1.0f / (1.0f + armor * k) : 2.0f - powf(1.0f - k, -armor);
+    /* Fix (#1669): negative armor counts in whole points toward zero and stops at NEGATIVE_ARMOR_CAP, as in 1.29.2
+     * (combat-damage-table.j: -2.5 took 2 - 0.94^2, -30 as -20); the raw value took 2% more at -2.5, 13% at -30. */
+    return armor >= 0.0f ? 1.0f / (1.0f + armor * k) : 2.0f - powf(1.0f - k, MIN(truncf(-armor), NEGATIVE_ARMOR_CAP));
 }
+
+static float attack_armor_factor(edict_t const *target) { return S_ArmorDamageFactor(G_UnitArmorValue(target)); }
 
 /* Misc.EtherealDamageBonus for one attack type: what an ethereal target's damage is multiplied by. */
 static float attack_ethereal_bonus(uint32_t atk) {
@@ -755,10 +760,19 @@ float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg) {
     /* TODO: destructables and items have damage methods of their own, not read yet; they take the amount as is. */
     if (!target->unit_state) return amount;
     if (magic ? S_UnitSpellImmune(target) : phys && ethereal) return 0.0f;
+    /* Fix (#1723): Anti-magic Shell, Hardened Skin and Defend take their share of a script's damage, as of a weapon's
+     * or a spell's; none of them reached this path. 1.29.2 (unit-damage-abilities.j): the shell's 300 took three
+     * 100-point magic hits whole and the fourth hit for 200 (Magic against Large), so it absorbs the amount before
+     * the attack type; Hardened Skin took 12 off a 20-point attack and floored a 10-point one at 3, both before 4
+     * armor (6.5, 2.4); Defend halved a 100-point pierce attack (44.6 against 89.3). Only attacks were measured for
+     * the last two. */
+    if (magic && (amount = S_AntiMagicShellAbsorb(target, amount)) <= 0.0f) return 0.0f;
+    if (dmg->attack) amount = S_HardenedSkinDamage(target, amount);
     /* TODO: retail reads the defense type as "normal" and skips armor for a unit in one flag state (0x2000000 set
      * without 0x80; seemingly a building under construction); which engine state that is has not been traced. */
     if (dmg->dtype == SCRIPT_DAMAGE_NORMAL) amount *= attack_armor_factor(target);
     amount *= G_AttackTypeDamageMultiplier(atk, target->unit_state->defense_type);
+    if (dmg->attack) amount = S_DefendDamageTaken(target, atk, amount);
     if (ethereal && !(dmg->source && !game.constants.etherealBonusAlly &&
                       G_PlayerTreatsPlayerAsAlly(target->s.player, dmg->source->s.player)))
         amount *= attack_ethereal_bonus(atk);

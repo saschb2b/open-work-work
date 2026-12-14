@@ -87,6 +87,7 @@ edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t con
 void G_ClearBuildPreview(edict_t *builder) {
     edict_t *preview;
 
+    S_BuildOrderRefund(builder); /* the pending order's cost comes back with its indicator (#1704) */
     if (!builder || !builder->orders || !(preview = builder->orders->build_preview)) return;
 #ifdef WC3_DEBUG_BUILD
     fprintf(stderr, "WC3_BUILD preview-clear worker=%ld preview=%ld id=%.4s\n",
@@ -1840,9 +1841,12 @@ void G_SnapBuildingPoint(uint32_t building_id, vec2_t *point) {
     if (pathtex) gi.MemFree(pathtex);
 }
 
+/* Fix (#1646): a texel is part of the footprint when it stamps anything. color32_t.b holds the file's red (no-walk),
+ * so reading only .b skipped the Town Hall's blue-only ring and checked its 12x12 centre: 1.29.2 refused a hall one
+ * 64-unit step farther from every edge of buildable ground. */
 static bool G_PathCellUsed(pathTex_t const *pathtex, uint32_t x, uint32_t y) {
-    if (!pathtex) return true;
-    return pathtex->map[x + y * pathtex->width].b != 0;
+    color32_t const *texel = pathtex ? &pathtex->map[x + y * pathtex->width] : NULL;
+    return !texel || texel->r || texel->g || texel->b;
 }
 
 bool G_FindBuildOnTarget(uint32_t building_id, vec2_t const *point, edict_t * *out) {

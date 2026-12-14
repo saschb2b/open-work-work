@@ -409,11 +409,17 @@ For `A >= 0`:
 multiplier = 1 / (1 + K*A)
 ```
 
-For `A < 0`:
+For `A < 0`, with `n = min(trunc(-A), 20)`:
 
 ```text
-multiplier = 2 - (1 - K)^(-A)
+multiplier = 2 - (1 - K)^n
 ```
+
+1.29.2 counts negative armor in whole points toward zero and stops at 20 (#1669,
+`tools/parity/probes/combat-damage-table.j`, 100 Melee Normal damage from a script): -2.5 armor took 111.641 (`n` = 2),
+and -30 took 170.989, the same as -20. Positive armor keeps its fraction (0.5 armor: 97.088). `S_ArmorDamageFactor`
+(`s_attack.c`) is the one formula, for hits and for the armor tooltip's damage reduction. Test:
+`wc3_negative_armor.*`.
 
 `G_AttackDamage()` applies:
 
@@ -668,11 +674,17 @@ ordinary weapon one, then `PIERCE`, `SIEGE`, `MAGIC`, `CHAOS`, `HERO`; 7 has no 
    neither. With the flag at 0, everything but NORMAL, ENHANCED, DEMOLITION and UNIVERSAL is magical and nothing is
    physical.
 2. A magical hit does nothing to a spell-immune unit (`S_UnitSpellImmune`), a physical one nothing to an ethereal unit.
-3. Numeric armor reduces `DAMAGE_TYPE_NORMAL` only; ENHANCED and every other type skip it.
-4. Every hit takes the `DamageBonus` cell of its attack type and the target's defense type.
-5. An ethereal target multiplies by `EtherealDamageBonus` of the attack type, unless the source is an ally and
+3. A magical hit is absorbed by Anti-magic Shell's pool (Bam2, `S_AntiMagicShellAbsorb`) before anything below: in
+   1.29.2 a 300 pool took three 100-point Magic hits whole and the fourth dealt 200 to a Large Footman. With the
+   attack flag, Hardened Skin then takes its reduction and floor (`S_HardenedSkinDamage`): a Mountain Giant lost 6.5
+   to 20 and 2.4 to 10, that is (20 - 12) and 3 before its 4 armor (#1723).
+4. Numeric armor reduces `DAMAGE_TYPE_NORMAL` only; ENHANCED and every other type skip it.
+5. Every hit takes the `DamageBonus` cell of its attack type and the target's defense type, and with the attack flag
+   Defend's damage taken for that type (`S_DefendDamageTaken`): 44.6 of a 100-point Pierce attack against 89.3 plain.
+   Hardened Skin and Defend were measured for attacks only, so a hit without the flag skips both.
+6. An ethereal target multiplies by `EtherealDamageBonus` of the attack type, unless the source is an ally and
    `EtherealDamageBonusAlly` is 0. So `MELEE` + UNIVERSAL on a banished unit does nothing (physical by attack type).
-6. A hit that gets through never falls below `min(amount, 1)`.
+7. A hit that gets through never falls below `min(amount, 1)`.
 
 `UnitDamagePoint` (`0x4aeea0`) refuses an attack type above 7 or a weapon type above 24 and otherwise returns true.
 `G_ScriptDamagePoint` deals the same per-target damage to every unit whose collision circle reaches `radius` of the
@@ -687,8 +699,9 @@ cover it.
 
 Not modeled yet (`TODO`/`HACK` at the code): a negative amount with `ATTACK_TYPE_NORMAL` heals in retail and does
 nothing here; retail reads a unit in one flag state (seemingly under construction) as defense type normal without
-armor; destructables and items take the amount as given; the `attack`/`ranged` flags and the weapon type (impact
-sound) are unused. `wc3_script_damage.*` (`games/warcraft-3/game/tests/t_script_damage.c`) covers the rules with
+armor; destructables and items take the amount as given; `UnitDamagePoint`'s `attack`/`ranged` flags, the
+`ranged` flag of `UnitDamageTarget` and the weapon type (impact sound) are unused.
+`wc3_script_damage_reductions.*` covers the shell, Hardened Skin and Defend. `wc3_script_damage.*` (`games/warcraft-3/game/tests/t_script_damage.c`) covers the rules with
 stock values and with non-stock Misc values, in ROC and TFT.
 
 ## Known Gaps
@@ -714,7 +727,7 @@ Relevant source/tests:
 - `games/warcraft-3/game/skills/s_attack.c`
 - `games/warcraft-3/game/g_phys.c`
 - `games/warcraft-3/game/m_unit.c`
-- `games/warcraft-3/game/g_building.c`
+- `games/warcraft-3/game/units/g_building.c`
 - `games/warcraft-3/game/skills/s_item_stats.c`
 - `games/warcraft-3/game/tests/t_combat.c`
 - `games/warcraft-3/game/tests/t_line_weapons.c`
