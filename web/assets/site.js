@@ -113,6 +113,7 @@ window.OWW = (() => {
     if (!dialog || typeof dialog.showModal !== 'function') return;
     const img = dialog.querySelector('img');
     const cap = dialog.querySelector('figcaption');
+    const original = dialog.querySelector('.lightbox-original');
     const closeBtn = dialog.querySelector('.lightbox-close');
     let opener = null;
 
@@ -123,7 +124,8 @@ window.OWW = (() => {
       if (!srcImg) return;
       e.preventDefault();
       opener = trigger;
-      img.src = srcImg.currentSrc || srcImg.src;
+      img.src = trigger.href;
+      original.href = trigger.href;
       img.alt = srcImg.alt || '';
       cap.textContent = trigger.dataset.caption || srcImg.alt || '';
       dialog.showModal();
