@@ -36,7 +36,9 @@ measured on 1.29.2 (issue #1677):
   rifleman`, +205 gold +30 lumber).
 - An idle building (a Lumber Mill) answers true and changes nothing.
 
-Units other than structures still refuse the id; 1.29.2 is unmeasured there. Tests: `wc3_construction_cancel_order.*`,
+Units other than structures still refuse the id; 1.29.2 is unmeasured there. The command card shows the same Cancel (`CmdCancel`, its
+`ButtonPos` 3,2) while a structure trains or researches, and `CMD_CancelCommand` sends it through `G_IssueCancelOrder`
+(issue #1874). Tests: `wc3_construction_cancel_order.*`,
 `wc3_cancel_order.*`.
 
 `G_StopConstruction()` is also called when any race-specific unfinished structure dies to combat or is directly removed. That path releases builders and the construction HUD self-link but does **not** publish construct-cancel events or refund resources. Cancellation therefore remains distinct from enemy destruction while still sharing the normal death, food, selection, and pathing lifecycle.

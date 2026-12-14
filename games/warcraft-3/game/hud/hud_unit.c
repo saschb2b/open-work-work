@@ -1238,10 +1238,9 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
             if (G_HeroCanBeRevivedAt(ent, hero) && G_BuildHeroReturnButton(hero, HERO_RETURN_REVIVE, count, &buttons[count])) count++;
         }
     }
-    /* The existing Cancel command can safely cancel the active revival. Do
-     * not expose it for ordinary unit training until that queue has matching
-     * refund semantics. */
-    if (ent->build && G_HeroIsReviving(ent->build)) {
+    /* 1.29.2 shows Cancel while a structure revives, trains or researches (input-hud.j stage 5, #1874); it took the
+     * last item back (G_IssueCancelOrder). It used to show only for a revival. */
+    if (ent->build && (G_HeroIsReviving(ent->build) || (G_UnitIsStructure(ent) && G_ProductionQueueCount(ent)))) {
         G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdCancel, false, 0);
     }
 
