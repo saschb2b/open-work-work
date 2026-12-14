@@ -8,7 +8,7 @@
 //    timer probe_clock = null
 //    string array probe_lines
 //    integer probe_n = 0
-//    string probe_file = "heal1548b.txt"
+//    string probe_file = "heal1548c.txt"
 //    real probe_finish = 0.0
 //    integer probe_count = 0
 //    unit array probe_h
@@ -33,6 +33,7 @@
 //    boolean array probe_pfoe
 //    boolean array probe_pfr
 //    real array probe_xmana
+//    integer array probe_htype
 // endglobals
 
 //===========================================================================
@@ -125,7 +126,7 @@ function Probe_Trained takes nothing returns nothing
 endfunction
 
 function Probe_Spawn takes integer i returns nothing
-    local unit h = CreateUnit(Player(1), 'Hpal', probe_x[i], probe_y[i], 270.0)
+    local unit h = CreateUnit(Player(1), probe_htype[i], probe_x[i], probe_y[i], 270.0)
     local integer k = 0
     local unit f
     set probe_h[i] = h
@@ -249,6 +250,7 @@ function Probe_Add takes string name, real start, real stop, real dx, real dy, r
     set probe_pfoe[i] = false
     set probe_pfr[i] = false
     set probe_xmana[i] = 155.0
+    set probe_htype[i] = 'Hpal'
     call RemoveLocation(home)
 endfunction
 
@@ -275,9 +277,44 @@ function Probe_MaxMana takes real xmana returns nothing
     set probe_xmana[probe_count - 1] = xmana
 endfunction
 
+// The last scene's Hero is of type `htype`, learning `skill` itself before the AI picks one.
+function Probe_Hero takes integer htype, integer skill returns nothing
+    set probe_htype[probe_count - 1] = htype
+    set probe_skill[probe_count - 1] = skill
+endfunction
+
+// #1548 run 3 (heal1548c.txt): run 1's m155-hit with a Shadow Hunter (Healing Wave, 90 mana) beside a Knight and a
+// Death Knight (Death Coil, 75) beside a Ghoul (1000 life, at 700), at 155 (full), 140 and 100 of 155, with Paladins
+// at 155 and 140 again.
+function Probe_Plan takes nothing returns nothing
+    call Probe_Add("shd-m155", 10.0, 55.0, 1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Hero('Oshd', 'AOhw')
+    call Probe_Add("shd-m140", 10.0, 55.0, 0.0, 1100.0, 1000.0, 140.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Hero('Oshd', 'AOhw')
+    call Probe_Add("dk-m155", 10.0, 55.0, -1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'ugho', 700.0)
+    call Probe_Hero('Udea', 'AUdc')
+    call Probe_Add("dk-m140", 10.0, 55.0, 0.0, -1100.0, 1000.0, 140.0, true, 1, 0)
+    call Probe_Friend(0, 'ugho', 700.0)
+    call Probe_Hero('Udea', 'AUdc')
+    call Probe_Add("shd-m100", 65.0, 110.0, 1100.0, 0.0, 1000.0, 100.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Hero('Oshd', 'AOhw')
+    call Probe_Add("dk-m100", 65.0, 110.0, 0.0, 1100.0, 1000.0, 100.0, true, 1, 0)
+    call Probe_Friend(0, 'ugho', 700.0)
+    call Probe_Hero('Udea', 'AUdc')
+    call Probe_Add("pal-m155", 65.0, 110.0, -1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Add("pal-m140", 65.0, 110.0, 0.0, -1100.0, 1000.0, 140.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    set probe_finish = 115.0
+endfunction
+
 // #1548 run 2 (heal1548b.txt): run 1's m155-hit at 100, 125, 135 and 145 mana of 155, then at 125, 135, 155 and 200
 // of 310, to tell twice Holy Light's cost (130) from a share of the pool.
-function Probe_Plan takes nothing returns nothing
+function Probe_Plan6 takes nothing returns nothing
     call Probe_Add("m100", 10.0, 55.0, 1100.0, 0.0, 1000.0, 100.0, true, 1, 0)
     call Probe_Friend(0, 'hkni', 700.0)
     call Probe_Add("m125", 10.0, 55.0, 0.0, 1100.0, 1000.0, 125.0, true, 1, 0)
