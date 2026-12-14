@@ -47,6 +47,21 @@ run out and once stopped:
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.
 
+**A unit target names a point too** (`tools/parity/probes/spell-target-xy.j`, issue #1485). `GetSpellTargetX/Y` and
+`GetSpellTargetLoc` of a spell ordered at a unit read where that unit stood when the cast began, at CHANNEL. They
+keep reading it through CAST, EFFECT and a cut ENDCAST. Storm Bolt at a Footman walking east read (0, -400) at
+EFFECT while the Footman stood at (107, -397). The natural end's FINISH and ENDCAST read (0, 0).
+
+How the engine keeps it:
+
+- `spellTarget_t` carries `point` beside `entity`.
+- `spell_cast_think` copies the goal unit's position into the cast thinker's origin as the cast begins.
+- `spell_effect_due` hands that position to EFFECT, or the unit's current position for a cast that takes effect inside
+  its order.
+- `spell_begin_channel` keeps it in `channel_t.point`, with `has_point` still false.
+
+Arrows (`s_arrow_cast.c`) name no point; retail's is not measured. Test: `wc3_spell_target_xy.*`.
+
 ### Summon events
 
 `EVENT_PLAYER_UNIT_SUMMON` (`GetSummoningUnit` the caster, `GetSummonedUnit` the unit) is not fired by every spell
