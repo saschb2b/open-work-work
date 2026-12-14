@@ -1133,9 +1133,8 @@ typedef struct { color32_t self, ally, enemy, creep, border; uint8_t fogged; } m
 #define R_MINIMAP_STOCK { { 255, 255, 255, 255 }, { 0, 255, 210, 255 }, { 255, 0, 0, 255 }, { 0, 0, 50, 255 }, \
                           { 60, 60, 70, 255 }, 192 }
 static minimapMisc_t minimap_misc = R_MINIMAP_STOCK;
-/* TODO: 1.29.2's exact cutoff is unmeasured (#1265): it edged short/long side ratios 0.921 and 0.929 (Battleships
- * Crossfire, Footman Frenzy) and not 0.955, 0.967 or 0.983 (Fight of Characters, Cube Defense, DotA). */
-#define R_MINIMAP_EDGE_SQUARE 0.94f // playable short/long side ratio; at or above it no edge lines; middle of the bracket
+/* 1.29.2 drew the lines at 0.9452 and none at 0.9454, at 800x600 and 1920x1080 (#1265, minimap-edge-cutoff.j). */
+#define R_MINIMAP_EDGE_SQUARE (121.0f / 128) // area short/long side ratio; at or above it no edge lines; measured
 
 /* HACK: as WC3_MiscColor, data without a key (the test fixtures) gets 1.29.2's value, and the gap is logged. */
 static void R_W3SetMinimapColors(stbIniCache_t const *misc) {
@@ -1418,7 +1417,8 @@ static void R_DrawMinimapEntityMarkers(void) {
 
 /* 1.29.2 edges a map that does not fill the minimap with MinimapColorBorder, one line on each side of `content` across
  * the frame: a wide map's top and bottom, a tall map's left and right, none for a square or nearly square one (#1205;
- * 1.29.2 shots of 16 maps). We drew none; before 2026-12-06 a light grey outline went round the whole frame. */
+ * 1.29.2 shots of 16 maps). The letterbox itself stays at every ratio; only the lines stop (#1265). We drew none;
+ * before 2026-12-06 a light grey outline went round the whole frame. */
 static void R_DrawMinimapLetterbox(rect_t const *frame, rect_t const *content) {
     if (frame->w <= 0.0f || frame->h <= 0.0f) return;
     float const sx = content->w / frame->w, sy = content->h / frame->h;

@@ -41,6 +41,7 @@
 #define MAX_JASS_DIALOGS 512 // dialogs; bounds live handles, freed slots are reused; was 64, Footmen Frenzy makes 256 at init (10 per-slot arrays over 25 slots)
 #define MAX_JASS_DIALOG_BUTTONS 2048 // buttons; bounds live handles, freed slots are reused; was 256, raised with the dialogs for per-slot dialog arrays
 #define JASS_DIALOG_SLOT_BITS 16 // bits; low id bits hold slot+1 (fits 65535 buttons), high bits the reuse generation
+#define BOT_TOWN_TREES 8 // trees; 1.29.2's woodcutting list of a computer town held 8 in every probe (#1226); bounds botTown_t.trees
 #define MAX_JASS_DIALOG_TEXT 512 // bytes; bounds retained dialog messages; used by save and UI serialization
 #define MAX_JASS_DIALOG_BUTTON_TEXT 192 // bytes; bounds retained choice labels; used by save and UI serialization
 #define MAX_JASS_DIALOG_UI_BUTTONS 12 // buttons; stock template has no scrolling container; excess choices are logged
@@ -2962,6 +2963,7 @@ typedef struct {
     uint32_t packed_stride;
 #endif
     bool client_connected;
+    bool recorded; /* the replay recorder records this computer: its fog goes to its entity (G_FowRecordPlayer) */
 } fowPlayerGrid_t;
 
 /* Map visibility grid dimensions, sharing and player-owned visibility storage. */
@@ -3092,6 +3094,11 @@ typedef struct {
     vec2_t origin; /* the hall's position, as last seen standing */
     edict_t *hall; /* the standing hall; NULL once it is lost, until a hall stands at the site again */
     uint32_t spawn_time; /* the hall's, so a recycled edict is not taken for it */
+    /* The woodcutting list (G_BotNextTree): filled at the town's first wood pass and kept, its woodcutters sent to
+     * its slots in turn. tree_spawn holds each tree's spawn_time, so a freed and reused edict is not taken for it. */
+    edict_t *trees[BOT_TOWN_TREES];
+    uint32_t tree_spawn[BOT_TOWN_TREES];
+    uint32_t ntrees, nexttree; /* slots in use; the slot the next woodcutter goes to */
 } botTown_t;
 
 /* AI policy switches queried by acquisition, economy and captain decisions. */
@@ -3655,6 +3662,8 @@ bool G_FowPlayerSeesMasked(uint32_t player, edict_t const *ent);
 void G_FowMarkBlockersDirty(void);
 void G_FowSendDeltas(void);
 void G_FowSendFull(edict_t *ent);
+void G_FowRecordPlayer(edict_t *ent, bool recorded);
+void G_FowWritePlane(edict_t *ent);
 bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent);
 bool G_FowFaerieFireRevealsUnit(uint32_t player, edict_t const *ent);
 bool G_FowPlayerCanHoverEntity(uint32_t player, edict_t const *ent);
@@ -3727,6 +3736,7 @@ gameClient_t *G_ResourceBarClient(gameClient_t *client);
 void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
 void G_ObserversAfterConfig(void);
+bool G_ObserverSeat(uint32_t playernum, cstring_t name);
 
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
@@ -4499,6 +4509,7 @@ void UI_ShowGameMenuOptions(edict_t *);
 void UI_ShowGameMenuOptionsGameplay(edict_t *);
 void UI_ShowGameMenuOptionsVideo(edict_t *);
 void UI_ShowGameMenuOptionsGraphics(edict_t *);
+void UI_ShowGameMenuOptionsInterface(edict_t *);
 void UI_ShowGameMenuOptionsSound(edict_t *);
 void UI_ShowGameMenuEndGame(edict_t *);
 void UI_ShowGameMenuConfirmExit(edict_t *);
@@ -4908,7 +4919,7 @@ typedef enum {
     CHAT_CHEAT_NO_VICTORY = 1u << 7, /* itvexesme: IsNoVictoryCheat, which Blizzard.j's AllowVictoryDefeat reads */
     CHAT_CHEAT_NO_DEFEAT = 1u << 8, /* strengthandhonor: IsNoDefeatCheat, read the same way */
     CHAT_CHEAT_DECAY = 1u << 9, /* iocainepowder: a corpse that begins to decay gets AI_CORPSE_FAST_DECAY (m_unit.c) */
-    CHAT_CHEAT_JOHN_GALT = 1u << 10, /* whoisjohngalt: only the toggle itself is measured (#623) */
+    CHAT_CHEAT_JOHN_GALT = 1u << 10, /* whoisjohngalt: a toggle; 1.29.2 showed no effect beyond it (#623) */
 } chatCheatFlag_t;
 #define CHAT_CHEAT_RATE 16.0f // times; 1.29.2's warpten (production) and iocainepowder (corpse decay), both measured
 bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag);
@@ -5405,7 +5416,7 @@ void G_PoolsDescribe(string_t out, size_t out_size);
 
 /* Game-frame sections timed by wc3_frame_profile (g_perf.c), in G_RunFrame order. */
 typedef enum {
-    G_PERF_SCRIPTS, G_PERF_CLIENTS, G_PERF_ENTITIES, G_PERF_PATH, G_PERF_UI, G_PERF_COLLIDE, G_PERF_FREES,
+    G_PERF_SCRIPTS, G_PERF_AI, G_PERF_CLIENTS, G_PERF_ENTITIES, G_PERF_PATH, G_PERF_UI, G_PERF_COLLIDE, G_PERF_FREES,
     G_PERF_FOW, G_PERF_SELECT, G_PERF_COUNT
 } gPerfSection_t;
 void G_PerfBeginFrame(void);

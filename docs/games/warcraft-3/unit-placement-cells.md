@@ -292,6 +292,21 @@ changes with the budget: at 105 s its front is at −2248 and its mean at 357 (1
 490 Shades are ordered at once and all walk within about 1 s, so the budget cannot account for the slow lanes
 ([#969](https://github.com/saschb2b/open-work-work/issues/969)).
 
+A re-path presupposes a route that counts idle units, and Open Work Work's does not.
+`tools/parity/probes/move-u-pocket.j` puts a Footman inside a U of paused Neutral Passive Footmen that opens
+away from its goal: a wall of 21, 32 apart and 100 ahead, with `side` units down each end. It is ordered
+2000 ahead at 1 s ([#1307](https://github.com/saschb2b/open-work-work/issues/1307)):
+
+| `side` | 1.29.2: past the wall | Open Work Work |
+|---|---|---|
+| 8 | 4.5 s, straight to the opening, round the east end | still inside at 20 s |
+| 4 | 3.8 s, east | 5.7 s, west |
+| 0 | 2.8 s, west | 3.3 s, east |
+
+1.29.2's walker turns for the opening on its first step, so its search avoids the idle units. Here the
+flow field sees static pathing only, and steering slides along the wall until the pocket is deeper than
+the slide reaches.
+
 ## What still differs
 
 - **Walking.** Wintermaul's left lane (x from -4300 to -3300) still walks faster than in 1.29.2, though it now

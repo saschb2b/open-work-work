@@ -26,6 +26,7 @@ typedef enum {
     OPTIONS_PANEL_VIDEO,
     OPTIONS_PANEL_GRAPHICS,
     OPTIONS_PANEL_SOUND,
+    OPTIONS_PANEL_INTERFACE,
     OPTIONS_PANEL_HOTKEYS,
 } optionsPanel_t;
 
@@ -34,6 +35,7 @@ static cstring_t const opts_lft[] = {
     "VideoPanel",
     "SoundPanel",
     "GraphicsPanel",
+    "InterfacePanel",
     "HotkeysPanel",
     NULL,
 };
@@ -246,67 +248,27 @@ static void OptionsMenu_InitVideoMenus(void) {
     OptionsMenu_InitRows(&options_menu);
 }
 
-/* Row i (from 1) of the Gameplay page's own rows: a copy of the Chat Support row whose parts are GameplayRow<i>Label,
- * Backdrop, Menu and PopupMenuMenu, made once per load of the options FDF (found by name when this load has it). Its
- * label hangs below the row above's as Chat Support's below Game Port's; its popup sits on its label's line in the
- * row above's column, so a longer label does not push it out of line. NULL, logged, when it cannot be made. */
-static frameDef_t *OptionsMenu_GameplayRow(uint32_t i, frameDef_t *above, frameDef_t *above_back, frameDef_t **parts) {
-    static cstring_t const part[] = { "Label", "Backdrop", "Menu", "PopupMenuMenu" };
-    OptionsMenu_t const *m = &options_menu;
-    char name[4][sizeof(((frameDef_t *)0)->Name)];
-    FOR_LOOP(p, 4) snprintf(name[p], sizeof(name[p]), "GameplayRow%u%s", (unsigned)i, part[p]), parts[p] = UI_FindFrame(name[p]);
-    if (parts[0]) return parts[0];
-    parts[0] = UI_CloneFrameTree(m->ChatSupportLabel, (frameDef_t *)m->ChatSupportLabel->Parent);
-    parts[1] = UI_CloneFrameTree(m->ChatSupportBackdrop, (frameDef_t *)m->ChatSupportBackdrop->Parent);
-    parts[2] = parts[1] ? UI_FindChildFrame(parts[1], m->ChatSupportMenu->Name) : NULL;
-    parts[3] = parts[2] ? UI_FindChildFrame(parts[2], parts[2]->Popup.MenuFrame) : NULL;
-    if (!parts[0] || !parts[3]) {
-        mi.Printf("Options: could not copy the Chat Support row for %s\n", gameplay_rows[i].cvar);
-        return NULL;
-    }
-    FOR_LOOP(p, 4) strlcpy(parts[p]->Name, name[p], sizeof(parts[p]->Name));
-    strlcpy(parts[2]->Popup.MenuFrame, name[3], sizeof(parts[2]->Popup.MenuFrame));
-    UI_TakePlace(parts[0], m->ChatSupportLabel, m->GamePortLabel, above);
-    UI_TakePlace(parts[1], m->ChatSupportBackdrop, m->ChatSupportLabel, parts[0]);
-    parts[1]->Points.x[FPP_MIN] = (framePoint_t){ .relativeTo = above_back, .targetPos = FPP_MIN, .used = 1 };
-    return parts[0];
-}
-
-/* The Gameplay page's own rows (gameplay_rows, docs/gameplay-and-sound-options.md): the unused retail Chat Support
- * popup row below Game Port carries the first, HUD Layout, and copies of it the rest, Player Colors below it. */
-static void OptionsMenu_InitGameplayRows(void) {
-    OptionsMenu_t const *m = &options_menu;
-    frameDef_t *row[4] = { m->ChatSupportLabel, m->ChatSupportBackdrop, m->ChatSupportMenu, m->ChatSupportPopupMenuMenu };
-    if (!row[0] || !row[1] || !row[2] || !row[3] || !m->GamePortLabel) {
-        mi.Printf("Options: no Chat Support row for the Gameplay page's rows\n");
-        return;
-    }
-    FOR_LOOP(i, GAMEPLAY_ROW_COUNT) {
-        optionsRow_t const *opt = &gameplay_rows[i];
-        if (i && !OptionsMenu_GameplayRow(i, row[0], row[1], row)) return;
-        UI_SetText(row[0], "%s", opt->label);
-        OptionsMenu_SetPopupItems(row[2], row[3], opt->items, opt->count,
-                                  OptionsMenu_ItemOf(opt->cvar, opt->items, opt->count, opt->fallback));
-        OptionsMenu_SetPopupCvar(row[3], opt->cvar);
-    }
-}
-
 static void OptionsMenu_InitPopupMenus(void) {
     OptionsMenu_InitGamePortEditBox();
-    OptionsMenu_InitGameplayRows();
     OptionsMenu_InitVideoMenus();
     OptionsMenu_InitPages(&options_menu);
     OptionsMenu_InitSound(&options_menu);
     OptionsMenu_InitHotkeys(&options_menu);
 }
 
+/* The Hotkeys page opens from Gameplay and has no tab, so its OK and Cancel lead back there (it writes every change at
+ * once); every other page's apply the options or leave them. */
 static void OptionsMenu_SetPanel(optionsPanel_t panel) {
+    bool const hotkeys = panel == OPTIONS_PANEL_HOTKEYS;
     current_panel = panel;
+    UI_SetOnClick(options_menu.OKButton, hotkeys ? "menu_options_gameplay" : "menu_options_apply");
+    UI_SetOnClick(options_menu.CancelButton, hotkeys ? "menu_options_gameplay" : "menu_main");
 
     OptionsMenu_SetHidden(options_menu.GameplayPanel, panel != OPTIONS_PANEL_GAMEPLAY);
     OptionsMenu_SetHidden(options_menu.VideoPanel, panel != OPTIONS_PANEL_VIDEO);
     OptionsMenu_SetHidden(options_menu.SoundPanel, panel != OPTIONS_PANEL_SOUND);
     OptionsMenu_SetHidden(UI_FindFrame("GraphicsPanel"), panel != OPTIONS_PANEL_GRAPHICS);
+    OptionsMenu_SetHidden(UI_FindFrame("InterfacePanel"), panel != OPTIONS_PANEL_INTERFACE);
     OptionsMenu_SetHidden(UI_FindFrame("HotkeysPanel"), panel != OPTIONS_PANEL_HOTKEYS);
 }
 
@@ -317,8 +279,6 @@ static void OptionsMenu_Init(void) {
     UI_SetOnClick(options_menu.GameplayButton, "menu_options_gameplay");
     UI_SetOnClick(options_menu.VideoButton, "menu_video");
     UI_SetOnClick(options_menu.SoundButton, "menu_options_sound");
-    UI_SetOnClick(options_menu.OKButton, "menu_options_apply");
-    UI_SetOnClick(options_menu.CancelButton, "menu_main");
     UI_SetOnClick(options_menu.ConfirmOKButton, "menu_main");
     UI_SetOnClick(options_menu.ConfirmCancelButton, "menu_options");
 
@@ -371,9 +331,24 @@ void OptionsMenu_ShowGraphics(void) {
     OptionsMenu_SetPanel(OPTIONS_PANEL_GRAPHICS);
 }
 
+void OptionsMenu_ShowInterface(void) {
+    OptionsMenu_SetPanel(OPTIONS_PANEL_INTERFACE);
+}
+
+/* menu_options_interface: the page of the client's Gameplay popups (gameplay_rows, issue #1214); glue page 4 gives it
+ * its own transition, as page 3 does Graphics and 5 Hotkeys. It lives here because menu_main.c is at its size limit. */
+void M_ShowOptionsInterface(void) {
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 4, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowInterface);
+}
+
 void OptionsMenu_ShowHotkeys(void) {
     OptionsMenu_SetPanel(OPTIONS_PANEL_HOTKEYS);
     OptionsMenu_OpenHotkeys();
+}
+
+/* menu_options_hotkeys: the Hotkeys page, glue page 5, from the Gameplay page's Hotkeys button (options_hotkeys.c). */
+void M_ShowOptionsHotkeys(void) {
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 5, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowHotkeys);
 }
 
 void OptionsMenu_ShowKeys(void) {

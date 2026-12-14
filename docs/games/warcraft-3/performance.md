@@ -1,3 +1,8 @@
+## Server tick budget
+
+This page is mostly the renderer. The simulation (game frame, JASS, snapshots) has its own page with its budget,
+its benchmark (`tools/oww.py tick`) and measurements on heavy custom maps: [server tick](server-tick.md).
+
 ## Squirt emitter cache
 
 The MDX renderer tracks burst crossings per emitter, entity number, client-local
