@@ -55,8 +55,8 @@ first `##` heading; 80–220 words target total (300-word hard cap); keep paragr
   `pr-media`; performance/memory work gets a measured Before | After | Delta table with the exact run command; backend
   or tool changes get a compact Before/After behavior table or command snippet. Only trivial doc/chore PRs omit
   `## Proof` (`--no-proof`).
-- **Changelog:** a change a player sees adds one new file, `changelog.d/<topic>.md`, holding its entry (a bold lead
-  sentence, then a line or two; the folder's `README.md` has the format). Never edit `CHANGELOG.md`: a list every
+- **Changelog:** a change a player sees adds one new file, `changelog.d/<area>/<topic>.md`, holding its entry (a bold
+  lead sentence, then a line or two; the folder's `README.md` has the format and the areas). Never edit `CHANGELOG.md`: a list every
   pull request appends to conflicts with every other open pull request, and a file of one's own never does.
 
 ## Pictures
@@ -104,7 +104,7 @@ rebase and re-test. Nearly all of those conflicts were two shared lines: the ent
 top of `CHANGELOG.md`, and the save version every save-changing pull request raised by one. The rules below remove
 the first and settle the second once per pull request.
 
-- **The changelog entry is its own file**, `changelog.d/<topic>.md`
+- **The changelog entry is its own file**, `changelog.d/<area>/<topic>.md`
   ([changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md)).
 - **`dev` moving is not an event.** Do not update, re-test or re-review an open branch because another pull request
   merged, and do not tell working agents that `dev` moved. A red `X` on someone else's merge is not yours either.
