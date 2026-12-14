@@ -594,7 +594,7 @@ Saving is allowed only at a VM safe point. `jass_writesnapshot()` rejects a requ
 
 ## Field Table
 
-`games/warcraft-3/game/g_save.c` keeps `edict_fields[]`, `client_fields[]` and
+`games/warcraft-3/game/session/g_save.c` keeps `edict_fields[]`, `client_fields[]` and
 per-pool schemas synchronized with their declarations. Fixed edict/client records
 and each owned pool record are copied as blocks; `field_t` describes pointer fixups,
 content serialization and process-owned exclusions. Unit statuses, cooldowns, Hero
