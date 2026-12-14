@@ -186,6 +186,33 @@ The answer comes in the instant of the hit, at 97% life, so it is no flee (#868)
 [#1372](https://github.com/saschb2b/open-work-work/issues/1372). A unit already home answered an enemy near the town
 with `AImove` to it (`fight` s6, 8.070 s), a defence of its own.
 
+### An ally's building is hit
+
+Probe `tools/parity/probes/ally-defend.j` (#1627), one scene per game, picked by `ad_pick`. Lost Temple: Player 2 is
+the computer the game puts in the unused slot, given the melee start and `human.ai` (which turns on `SetDefendPlayer`)
+and allied with Player 1 both ways. Four of its Footmen are made 1400 from its start toward the map's middle (walk) or
+350 from it (home). A Player 1 Farm with a paused Player 1 Footman beside it stands D from the start on that line, and
+three Neutral Hostile Footmen beyond it attack the Farm, 1 s into a walk scene and 10 s into a home scene. The home is
+345 behind the start. Times are from the scene's start.
+
+| Scene | Farm first hit | The computer's Footmen |
+|---|---|---|
+| walk, D 1500 | 2.0 s | `attack` at the attacker on their gathering ticks, 3.007 and 4.007 |
+| walk, D 3000 | 3.5 s | `AImove` home on the 5.007 tick; `AImove` to the attacker at 6.937 |
+| walk, D 2000 and 2500 | 8.2 and 8.3 s, after they were gathered | `AImove` to the attacker on the hit's frame |
+| home, D 1500 to 3000 | 11.0, 17.2, 17.3 and 3.0 s | `AImove` to the attacker on the hit's frame |
+| home, D 1500 | | `attack` where the attacker stands as they arrive, 18.5 s |
+
+- **A hit on a building is what counts.** The paused Footman was hit 2.2 s and 5.6 s into the home scenes at 1500 and
+  3000, and nobody moved.
+- **Gathered and idle units answer at any distance**, on the frame of the hit. A unit that is still walking home answers
+  on its next gathering tick instead. With the attacker about 2040 from the home it gets `attack` there. In the earlier
+  runs of #1627, with leftovers between scenes, it got `attack` at about 2360 and `AImove` home at about 2550 and 2715.
+- **The later orders on whole seconds** (`move` home, `attack` at the attacker, `move` home again) are the AI script's
+  captains, not this answer.
+- **Not explained yet:** the `AImove` toward the attacker about 2 s after a far gathering (walk 3000, and 1.74 to 2.2 s
+  in the earlier runs), [#1783](https://github.com/saschb2b/open-work-work/issues/1783).
+
 ## In the engine
 
 `G_BotUnitReady` (`g_bot.c`) is where a unit reaches the bot: from `unit_create` (CreateUnit), from the end of training
@@ -211,6 +238,15 @@ follows where the attacker stands. Once it is dead, removed (`G_IsDeferredFree`)
 the unit publishes 851974, a point `attack` at that last place and is gathered with `AImove`. That comes a frame
 after the death, as the AI's pass runs before the units' thinkers. A script's order of another kind ends the answer
 and leaves the unit out. `t_computer_unit_walk_hit.c`.
+
+A hit on a building (`G_BotAllyHit` in `ai/g_bot_defend.c`, from the same place as `G_BotHomeHit`) is answered by
+every bot that defends its owner: SetDefendPlayer on, the owner allied with it both ways, and the attacker its enemy.
+Each gathered unit, and each home unit with no order, publishes `AImove` to the attacker, moves there and enters
+`BOT_HOMING_DEFEND`. On the gathering tick, `G_BotDefendGather` gives a unit that would be gathered a point `attack`
+instead. It does so while an enemy is attacking such a building after its first hit there (`unit_affectingcombat`), within
+`BOT_DEFEND_GATHER_REACH` (2450) of the home. When the order ends, `G_BotDefendArrive` attacks where the attacker
+stands, once, and the unit is home again. The defence captain's own diversion (`G_BotUpdateDefendPlayer`) is
+unmeasured and still answers any attacked unit. `t_bot_ally_defend.c`.
 
 `G_EndCurrentOrder` notifies `G_BotMoveEnded` once for a point move. A blocked move outside the active
 homing list publishes 851974 for a computer or creep, ending that order immediately. An active guard

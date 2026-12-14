@@ -3205,12 +3205,14 @@ typedef enum {
 
 /* Where a computer's unit stands with its AI's gathering (g_bot_home.c): sent home and not yet gathered, gathered
  * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again; or
- * answering a hit taken on its walk home until that attacker is gone (G_BotHomeHit). */
+ * answering a hit taken on its walk home until that attacker is gone (G_BotHomeHit); or sent to an ally's attacked
+ * building until its order there ends (ai/g_bot_defend.c). */
 typedef enum {
     BOT_HOMING_OUT,
     BOT_HOMING_GATHERED,
     BOT_HOMING_HOME,
     BOT_HOMING_FIGHT,
+    BOT_HOMING_DEFEND,
 } botHomingState_t;
 
 /* A computer's unit that came into play while its AI ran (G_BotSendHome), until RemoveGuardPosition, its death or
