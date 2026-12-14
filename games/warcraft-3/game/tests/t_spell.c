@@ -2641,6 +2641,8 @@ TEST(wc3_spell, combat_aura_alias_resolution_scales_with_edicts) {
 
     FOR_LOOP(i, AURA_SOURCES) T_ASSERT(G_ActorRemoveSkill(sources[i], MAKEFOURCC('X','U','a','u')));
     level.time = AURA_UPDATE_MS; level.framenum++;
+    T_FEQ(S_UnholyHealthRegen(targets[0]), 10.0f, 0.001f); /* the first check without it keeps it (#1695) */
+    level.time += AURA_UPDATE_MS; level.framenum++;
     T_FEQ(S_UnholyHealthRegen(targets[0]), 0.0f, 0.001f);
     T_ASSERT(G_ActorAddSkill(sources[0], MAKEFOURCC('X','U','a','u')));
     level.time += AURA_UPDATE_MS; level.framenum++;
