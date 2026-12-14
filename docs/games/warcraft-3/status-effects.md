@@ -137,6 +137,13 @@ after skipped simulation frames. Ability code continues to own source checks,
 damage values, and removal semantics. Existing `next_tick` serialization is
 unchanged; tests cover due, catch-up, recursion, expiry, and invalid deadlines.
 
+Rejuvenation (`Arej`, `ACrj`, `ACr2`, buff `Brej`) heals the same way: DataA / Dur once a second, the first step
+a second after the effect. 1.29.2 (`unit-buff-timers.j`, row `rejuv`, Footman at 100/420, 400 over 12 s) reads 134,
+201, 269, 336 and 403 at 2 to 10 s. Until #1662 it was continuous regeneration from the effect, a step ahead of
+retail. The sweep expires a status before the pulse due at its expiry, so the twelfth step is given by the
+`A_STATUS_REMOVE` of an expiry when `next_tick <= timestamp`. A recast restarts the count. Tests:
+`wc3_rejuvenation_ticks.*`.
+
 ## Dispel and transfer policy
 
 `buff_flags` explicitly classifies positive/negative, magical/physical,

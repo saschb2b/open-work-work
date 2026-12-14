@@ -315,8 +315,7 @@ void G_RunEntity(edict_t *ent) {
          (G_UnitRegeneratesHP(ent) && ent->data.UnitBalance->healthRegen < 0.0f))) {
         float const str_regen = game.constants.combatConstantsLoaded ? game.constants.strRegenBonus : STR_REGEN_BONUS;
         float const aura = S_RegenerationHealthAura(ent);
-        float const rejuv = S_RejuvHealRate(ent);
-        float rate = aura + rejuv +
+        float rate = aura +
                      (float)(ent->unit_state ? ent->unit_state->hero.str : 0) * str_regen +
                      S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f) +
                      S_UnitAbilityLifeRegen(ent);

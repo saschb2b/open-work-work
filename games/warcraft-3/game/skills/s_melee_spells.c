@@ -1,5 +1,7 @@
 #include "s_skills.h"
 
+#define REJUV_TICK_MS 1000u // milliseconds; 1.29.2 heals Rejuvenation in steps a second apart, the first at 1 s (#1662)
+
 /* ROC AbilityData omits BuffID; apply the TFT token like Aams→Bams / Acyc→Bcyc. */
 static cstring_t melee_buff_fallback(uint32_t code) {
     static struct { uint32_t code; cstring_t buff; } const table[] = {
@@ -57,8 +59,11 @@ static void melee_status_execute(edict_t *caster, spellTarget_t st, abilityitem_
         status->data = caster->s.player < MAX_PLAYERS ? caster->s.player + 1 : 0;
     }
     else if (status && (status->code == MAKEFOURCC('B','r','e','j') ||
-                        status->code == MAKEFOURCC('B','r','o','a')))
+                        status->code == MAKEFOURCC('B','r','o','a'))) {
         status->buff_flags |= WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_MAGICAL;
+        /* Rejuvenation's first heal is a second after the effect; a recast restarts the count (#1662). */
+        if (status->code == MAKEFOURCC('B','r','e','j')) status->next_tick = G_Time() + REJUV_TICK_MS;
+    }
     else if (status && status->code == MAKEFOURCC('B','c','r','s')) {
         status->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
         unit_status_enabletargetart(st.entity, status, "overhead");
@@ -121,6 +126,15 @@ static bool bloodlust_autocast_acquire(edict_t *caster, uint32_t code) {
 static bool faerie_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     return spell && st.entity && S_SpellIsAliveTarget(st.entity) && S_SpellIsEnemy(caster, st.entity) &&
         melee_status_capacity(caster, st.entity, spell);
+}
+
+/* DataA is the total healing over Dur seconds, given in steps of REJUV_TICK_MS (#1662). It used to be continuous
+ * regeneration from the effect (S_RejuvHealRate in g_phys.c), a step ahead of 1.29.2 the whole time. */
+static float rejuv_step(heroabilitystatus_t const *status) {
+    uint32_t code = status->source_ability ? status->source_ability : MAKEFOURCC('A', 'r', 'e', 'j');
+    uint32_t level = status->rank ? status->rank : status->level;
+    float const duration = S_SpellDuration(code, level, false);
+    return duration > 0.0f ? S_SpellData(code, level, 1) * (REJUV_TICK_MS / 1000.0f) / duration : 0.0f;
 }
 
 static bool rejuv_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
@@ -207,7 +221,25 @@ BZ_ABILITY_PROC(CAbilityShadowSight) {
 /* Name=Rejuvenation
  * Ubertip="Heals a target friendly unit for <Arej,DataA1> hit points over <Arej,Dur1> seconds."
  */
-BZ_VALIDATED_SPELL_PROC(AbilityRejuvination, rejuv_validate, melee_status_execute)
+BZ_ABILITY_PROC(CAbilityRejuvination) {
+    spellTarget_t target = (msg == A_VALIDATE || msg == A_EXECUTE) && call && call->target ?
+        *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+    heroabilitystatus_t *slot = (msg == A_STATUS_TICK || msg == A_STATUS_REMOVE) && call ? call->status.slot : NULL;
+    switch (msg) {
+    case A_VALIDATE: return rejuv_validate(ent, target, call ? call->item : NULL);
+    case A_EXECUTE: melee_status_execute(ent, target, call ? call->item : NULL); return true;
+    case A_STATUS_TICK:
+        while (unit_status_take_due_tick(slot, REJUV_TICK_MS, G_Time())) G_AddHealth(ent, rejuv_step(slot));
+        return true;
+    case A_STATUS_REMOVE:
+        /* The sweep expires the buff before the step due at that same moment: the last step is given here. */
+        if (call->status.reason == STATUS_REMOVE_EXPIRE && slot->next_tick && slot->next_tick <= slot->timestamp &&
+            !M_IsDead(ent))
+            G_AddHealth(ent, rejuv_step(slot));
+        return CAbilitySimpleSpell(ent, msg, call);
+    default: return CAbilitySimpleSpell(ent, msg, call);
+    }
+}
 
 /* Name=Roar
  * Ubertip="Gives friendly nearby units a <Aroa,DataA1,%>% bonus to damage. |nLasts <Aroa,Dur1> seconds."
@@ -249,17 +281,6 @@ float S_FaerieArmorDelta(edict_t const *unit) {
 float S_RoarDamageBonus(edict_t const *unit) {
     uint32_t level = G_UnitStatusLevel(unit, MAKEFOURCC('B', 'r', 'o', 'a'));
     return level ? S_SpellData(MAKEFOURCC('A', 'r', 'o', 'a'), level, 1) : 0.0f;
-}
-
-/* DataA owns total healing over Dur seconds; tick rate derives from both. */
-float S_RejuvHealRate(edict_t const *unit) {
-    heroabilitystatus_t const *status = unit_findstatus((edict_t *)unit, MAKEFOURCC('B', 'r', 'e', 'j'));
-    uint32_t code = status && status->source_ability ? status->source_ability : MAKEFOURCC('A', 'r', 'e', 'j');
-    uint32_t level = status && status->rank ? status->rank : status ? status->level : 0;
-    float duration;
-    if (!level) return 0.0f;
-    duration = S_SpellDuration(code, level, false);
-    return duration > 0.0f ? S_SpellData(code, level, 1) / duration : 0.0f;
 }
 
 /* Name=Frenzy

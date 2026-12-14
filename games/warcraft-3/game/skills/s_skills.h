@@ -652,7 +652,6 @@ float S_BloodlustAttackBonus(edict_t const *unit);
 float S_BloodlustMoveBonus(edict_t const *unit);
 float S_FaerieArmorDelta(edict_t const *unit);
 float S_RoarDamageBonus(edict_t const *unit);
-float S_RejuvHealRate(edict_t const *unit);
 float S_FrenzyAttackBonus(edict_t const *unit);
 float S_FrenzyArmorDelta(edict_t const *unit);
 float S_UnholyFrenzyAttackBonus(edict_t const *unit);
