@@ -186,9 +186,28 @@ Then the order was over. A `move` ordered 0.2 s in returned true but was issued 
 The engine: `spell_morph_ms` (`s_spell.c`) gives these classes (`CAbilityMetamorphosis` but Destroyer Form,
 `CAbilityRoboGoblin`) no cast point and a hold of `Dur`. After the effect the cast thinker enters `CAST_HOLD`, which ends
 on time whatever the caster does (its Morph move may run out first), fires the end events and ends the order;
-`unit_stand` keeps a held caster's order (`S_SpellIsHeld`). A new cast during the hold cuts it with `ENDCAST` alone, and
-an order during the hold is carried out at once rather than at the end (#1474). Test:
-`games/warcraft-3/game/tests/t_morph_cast_hold.c`.
+`unit_stand` keeps a held caster's order (`S_SpellIsHeld`). A new cast during the hold cuts it with `ENDCAST` alone.
+Test: `games/warcraft-3/game/tests/t_morph_cast_hold.c`.
+
+#### Orders given during a morph
+
+`tools/parity/probes/morph-order-wait.j` (#1474) gave four Demon Hunters on Metamorphosis and four Druids on Bear Form a
+point order 400 south, 0.2 s into the morph. Retail 1.29.2:
+
+| Order | `IssuePointOrder` | Issued | Moved |
+|---|---|---|---|
+| `move`, `attack` (attack-move), `patrol` | true | on the frame of the morph's `ENDCAST` (1.45 s, 1.50 s) | from then on |
+| `smart` | false, as at any ground point (#1532) | the same | the same |
+
+Until then `GetUnitCurrentOrder` read the morph's order, also in the `FINISH` and `ENDCAST` triggers. Not measured:
+`attackground`, target and immediate orders (`stop`), a second spell (the engine cuts the hold with it), and a
+player's click, which reaches the same `unit_issue_point_order`.
+
+The engine: `unit_issue_point_order` (`m_unit.c`) queues one of those four orders while `S_SpellIsHeld`, unpublished,
+and `G_UnitStartNextQueuedOrder` keeps a held unit's queue shut. `spell_hold_end` reads the first queued order before
+the end (`G_UnitHeldOrder`), runs `FINISH` and `ENDCAST` under the morph's order, ends that order, then starts the
+queued one (unless the stand at the end already did) and issues it (`G_UnitIssueHeldOrder`), its triggers run in that
+frame. A trigger at the end that gives its own order wins. Test: `games/warcraft-3/game/tests/t_morph_order_wait.c`.
 
 ### Hex and Polymorph
 

@@ -5063,6 +5063,9 @@ uint32_t G_StringOrderId(cstring_t); /* what a string-order native issues: an or
 uint32_t G_OrderDefinitionCount(void);
 bool G_OrderDefinitionInfo(uint32_t index, uint32_t *id, cstring_t  *name, uint32_t *ability);
 bool G_UnitStartNextQueuedOrder(edict_t *);
+/* A morph hold's end issues the order given during it (#1474): the queue's first and its count, read before the end. */
+uint32_t G_UnitHeldOrder(edict_t const *, unitOrder_t *);
+void G_UnitIssueHeldOrder(edict_t *, unitOrder_t const *held, uint32_t waiting);
 /* A user successor wins over internal gold/lumber auto-return and resume. */
 bool S_HarvestYieldQueuedOrder(edict_t *);
 void S_HarvestRememberGoal(edict_t *, edict_t *);
