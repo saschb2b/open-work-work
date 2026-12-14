@@ -465,7 +465,17 @@ static void test_activetex(GLenum texture) { texture_active_calls++; texture_las
 static void test_bindtex(GLenum target, GLuint id) {
     texture_bind_calls++; texture_last_target = target; texture_last_id = id;
 }
-static void test_texparam(GLenum target, GLenum name, GLint value) { (void)target; (void)name; (void)value; }
+/* Last filter and level range each texture parameter call set, read by test_renderer_ui_mipmaps.c. */
+GLint test_min_filter, test_max_level;
+uint32_t test_texparam_calls, test_genmip_calls;
+static void test_texparam(GLenum target, GLenum name, GLint value) {
+    (void)target; test_texparam_calls++;
+    if (name == GL_TEXTURE_MIN_FILTER) test_min_filter = value;
+    if (name == GL_TEXTURE_MAX_LEVEL) test_max_level = value;
+}
+static void test_genmip(GLenum target) { T_EQ(target, GL_TEXTURE_2D); test_genmip_calls++; }
+#undef glGenerateMipmap
+#define glGenerateMipmap test_genmip
 static uint32_t texture_delete_count;
 static void test_deletetex(GLsizei n, GLuint const *ids) { (void)ids; texture_delete_count += n; }
 static float test_aniso_max, test_aniso_set; /* driver maximum the mock reports; last anisotropy a texture took */
@@ -3810,13 +3820,15 @@ TEST(renderer_texture, anisotropy_follows_cvar_and_driver_limit) {
     R_UpdateAnisotropy();
     T_FEQ(test_aniso_set, 16.0f, 0.001f);
     test_aniso_calls = 0;
+    R_LoadTextureMipLevel(tex, &(texMip_t){ NULL, 2, 2, 0, PIXEL_RGBA }); /* a chain starts at level 0 */
     R_LoadTextureMipLevel(tex, &(texMip_t){ &pixel, 1, 1, 1, PIXEL_RGBA });
     T_EQ(test_aniso_calls, 1);
     test_extension = "", test_aniso_calls = 0;
     R_InitTextureFormats();
     R_UpdateAnisotropy();
+    R_LoadTextureMipLevel(tex, &(texMip_t){ NULL, 2, 2, 0, PIXEL_RGBA });
     R_LoadTextureMipLevel(tex, &(texMip_t){ &pixel, 1, 1, 1, PIXEL_RGBA });
-    T_EQ(test_aniso_calls, 0);
+    T_EQ(tex->levels, 2); T_EQ(test_aniso_calls, 0);
     R_ShutdownTextureCache();
     ri.CvarString = saved;
 }
@@ -7022,22 +7034,21 @@ static vertex_t *test_backdrop_quad(vertex_t *buf, rect_t const *rect, rect_t co
     if (backdrop_quad_count < 10) backdrop_quads[backdrop_quad_count++] = *rect;
     return buf + 6;
 }
-static void test_backdrop_batch(texture_t const *tex, SHADERTYPE shader, BLEND_MODE blend, float glow, float radialShade, bool hasclip, rect_t const *clip, vertex_t const *verts, uint32_t count, bool repeat) {
-    (void)tex; (void)shader; (void)blend; (void)glow; (void)radialShade; (void)hasclip; (void)clip; (void)verts;
-    backdrop_batch_verts = count; backdrop_repeat = repeat; backdrop_calls++;
-}
+/* The edge strips are one atlas batch (any vertex count, never mipmapped); the background is one quad. */
 static void test_backdrop_batch_ex(drawImageBatchParams_t const *params) {
-    T_NOT_NULL(params); T_EQ(params->vertexCount, 6);
+    T_NOT_NULL(params);
+    if (params->atlas)
+        backdrop_batch_verts = params->vertexCount;
+    else
+        T_EQ(params->vertexCount, 6);
     backdrop_repeat = params->repeat; params->opaque ? backdrop_opaque_calls++ : backdrop_calls++;
 }
 #define R_GetTextureSize test_backdrop_size
 #define R_AddQuad test_backdrop_quad
-#define R_DrawImageBatch test_backdrop_batch
 #define R_DrawImageBatchEx test_backdrop_batch_ex
 #include "renderer/r_backdrop.c"
 #undef R_GetTextureSize
 #undef R_AddQuad
-#undef R_DrawImageBatch
 #undef R_DrawImageBatchEx
 
 /* Q2 Draw_Pic never drops alpha: tiled backdrops (only DRAW_TILE) and translucent tints must blend. */

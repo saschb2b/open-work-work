@@ -282,27 +282,6 @@ static bool R_PathHasExtension(cstring_t path, cstring_t extension) {
     return true;
 }
 
-static texture_t *R_LoadTextureSTB(handle_t data, uint32_t filesize) {
-    int width;
-    int height;
-    uint8_t *image;
-    texture_t *texture;
-
-    if (!data || filesize > INT32_MAX) {
-        return NULL;
-    }
-    image = stbi_load_from_memory((stbi_uc const *)data, (int)filesize, &width, &height, NULL, STBI_rgb_alpha);
-    if (!image || width <= 0 || height <= 0) {
-        return NULL;
-    }
-
-    /* STB already returns RGBA; the old BGRA copy made colors depend on the uploader's OS branch. */
-    texture = R_AllocateTexture((uint32_t)width, (uint32_t)height);
-    R_LoadTextureMipLevel(texture, &(texMip_t){ image, (uint32_t)width, (uint32_t)height, 0, PIXEL_RGBA });
-    stbi_image_free(image);
-    return texture;
-}
-
 void R_Viewport(rect_t const *viewport) {
     glViewport(viewport->x * tr.drawableSize.width / 800,
                viewport->y * tr.drawableSize.height / 600,
