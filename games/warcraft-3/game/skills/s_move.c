@@ -1542,7 +1542,9 @@ static bool move_idle_blocked(vec2_t const *point, void *opaque) {
 static void move_idle_snapshot(edict_t *self, vec2_t const *target, float radius,
                                moveIdleSnapshot_t *snapshot) {
     float const reach = MOVE_DETOUR_REACH_CELLS * CM_PathCellWorldSize();
-    float const padding = radius + 64.0f;
+    /* Fix (#1307): half the reach on each side of the line, not 64: the narrower box held only the five units of a
+     * wall straight ahead, so the search went round those into the rest of the wall. */
+    float const padding = radius + reach * 0.5f;
     vec2_t delta = Vector2_sub(target, &self->s.origin2);
     float const dist = Vector2_len(&delta);
     vec2_t const end = dist > reach ?
@@ -1652,7 +1654,10 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
             }
         }
     }
-    if (self->movement->blocked_frames < stuck_threshold || !retry_due)
+    /* Fix (#1307): a leg's first route counts the idle bodies at once, as 1.29.2's does: its walker inside a U of
+     * paused units heads for the opening from its first step. Only a stall started the search before, and a walker
+     * sliding along the U's wall never stalls, so it stayed inside. Later searches still wait for a stall. */
+    if ((self->movement->dynamic_retry_valid && self->movement->blocked_frames < stuck_threshold) || !retry_due)
         return false;
     self->movement->dynamic_retry_valid = true;
     self->movement->dynamic_retry_time = level.time;

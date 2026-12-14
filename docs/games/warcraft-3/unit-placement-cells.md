@@ -292,7 +292,7 @@ changes with the budget: at 105 s its front is at −2248 and its mean at 357 (1
 490 Shades are ordered at once and all walk within about 1 s, so the budget cannot account for the slow lanes
 ([#969](https://github.com/saschb2b/open-work-work/issues/969)).
 
-A re-path presupposes a route that counts idle units, and Open Work Work's does not.
+A re-path presupposes a route that counts idle units, and Open Work Work's did not.
 `tools/parity/probes/move-u-pocket.j` puts a Footman inside a U of paused Neutral Passive Footmen that opens
 away from its goal: a wall of 21, 32 apart and 100 ahead, with `side` units down each end. It is ordered
 2000 ahead at 1 s ([#1307](https://github.com/saschb2b/open-work-work/issues/1307)):
@@ -303,9 +303,25 @@ away from its goal: a wall of 21, 32 apart and 100 ahead, with `side` units down
 | 4 | 3.8 s, east | 5.7 s, west |
 | 0 | 2.8 s, west | 3.3 s, east |
 
-1.29.2's walker turns for the opening on its first step, so its search avoids the idle units. Here the
-flow field sees static pathing only, and steering slides along the wall until the pocket is deeper than
-the slide reaches.
+1.29.2's walker turns for the opening on its first step, so its search avoids the idle units. The flow field
+here sees static pathing only, and steering slid along the wall: a walker that keeps sliding never stalls, and
+only a stall started the bounded search round idle bodies (`move_idle_detour_steer()` in `s_move.c`, see
+[local stationary-body detours](pathfinding.md#local-stationary-body-detours-patch-5)). Two changes fix it:
+
+- A leg's first route runs that search at once when an idle body is on the straight line to the goal. Later
+  searches on the leg still wait for a stall and the 500 ms retry window.
+- The snapshot of idle bodies covers half the search reach (320) on each side of the line, not 64. The
+  narrower box held only the five wall units ahead, so the search went round them into the rest of the wall.
+
+The probe run natively (from `Maps/` of a private home, as in [Running it](#running-it)) now gives, ordered at 1 s:
+
+| `side` | 1.29.2: past the wall | Open Work Work |
+|---|---|---|
+| 8 | 4.5 s, round the east end at x 432; (74, -74) at 1.5 s | 4.4 s, round the east end at x 465; (109, -76) at 1.5 s |
+| 4 | 3.8 s, east | 3.7 s, east |
+| 0 | 2.8 s, west | 3.1 s, east |
+
+`wc3_u_pocket` in `t_u_pocket.c` replays the probe through `G_RunFrame` for 8 and 0 a side.
 
 ## What still differs
 
