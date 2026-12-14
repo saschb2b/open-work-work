@@ -6,6 +6,10 @@ A unit of a computer player whose AI script runs, or of Neutral Hostile, uses it
 itself while it fights. `games/warcraft-3/game/skills/s_ai_cast.c` owns the decision (`S_TryUnitAICast`); the cast
 itself is the ordinary one (`S_CastUnitTargetSpell`, `S_CastPointTargetSpell`, `S_CastNoTargetSpell`), so range, the
 row's target list, mana, cooldown, magic immunity, Spell Shield and the spell events are those of a player's order.
+A heal of `ai_cast_heal_if` that only its mana holds back is still tried in a fight. It goes on the friend an enemy
+hit last, after a carried instant mana item has paid for it (`ai_cast_short`, `ai_cast_pay`, #580). This is what
+1.29.2's computer Paladin did with a Scroll of Restoration or a mana potion
+([player AI](player-ai.md#heroes-use-their-items)).
 
 Why the engine decides: 1.29.2's scripts only teach and build. `Scripts\human.ai` and the other race scripts fill
 skill arrays (Storm Bolt at hero levels 1, 3 and 5), `Scripts\common.ai` and the four race scripts contain no cast

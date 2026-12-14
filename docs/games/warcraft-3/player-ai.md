@@ -866,9 +866,30 @@ script are never touched.
   client's selection and, for a targeted item, opens a target prompt on that client. A computer player's client has
   nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
   (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
-- **Not used.** The Potions of Mana and Greater Mana, Mana Stone and Scroll of Mana, kept by the measured Heroes.
-  Scroll of Restoration (`AIra`), which Paladins on Plunder Isle read at 700 of 1000 life and 5 mana but a lone
-  Paladin never did (below). Units other than Heroes use no items.
+- **Not used by the item policy.** The Potions of Mana and Greater Mana, Mana Stone, Scroll of Mana and Scroll of
+  Restoration: the measured Heroes kept them at any life and mana (below). They pay a heal instead (next item). Units
+  other than Heroes use no items.
+- **Mana items pay a heal** (#580; four retail runs of `tools/parity/probes/ai-hero-restoration.j`; Plunder Isle
+  splice, Player 2 a Human computer). Setup: Paladins with 1000 life and 155 mana. The AI learns Holy Light even for
+  a Paladin a script makes. Each Paladin carried one item, beside a Knight held at 700 of 1000.
+
+  | Situation | Item |
+  |---|---|
+  | 5 mana, an enemy Footman hitting the Knight (the Paladin hit too, or not) | Scroll of Restoration, Potion of Mana, Potion of Greater Mana, Scroll of Mana, Mana Stone, Potion of Restoration: each used with the Paladin's order already `holybolt`; Holy Light on the Knight 0.54-0.6 s later |
+  | the same, Clarity Potion | kept; nobody lit |
+  | 70 mana (Holy Light costs 65), the Knight hit | lit at once; Scroll of Restoration kept |
+  | 5 mana, nobody near hit but the Paladin at full life; or the Paladin alone | kept; nobody lit |
+
+  The engine never cast a spell it could not pay for. Now a heal of `ai_cast_heal_if` (Holy Light, Healing Wave,
+  Death Coil, Rejuvenation; only Holy Light measured) is still tried in a fight when only its mana is short
+  (`ai_cast_short`, `skills/s_ai_cast.c`). It is cast only on the friend an enemy hit last, after the first carried
+  item of `ai_mana_items` whose one use covers what is missing (`ai_cast_pay`). Those are the classes `AIma` (DataA),
+  `AImr` (DataA), `AIra` and `AIre` (DataB), the six items measured above. The item goes through `G_OrderUseItem`,
+  as the item policy's do. Test `t_ai_cast_mana_item.c`.
+
+  Every earlier "kept" (lone Heroes, a mana potion with an idle wounded Footman) had no heal to pay. Run 2 also
+  showed the computer's Paladin, with 70 mana, leaving a Knight nobody was hitting unlit for 45 s; the engine lights
+  it (#1548).
 - **Healing Wards and Scroll of Restoration, a lone Hero** (#580, 1.29.2; three runs of `resto.j`, `resto2.j` and
   `resto3.j` on a two-player map, not committed: Player 2 a Human computer under `StartMeleeAI human.ai` with a Town
   Hall and three Peasants, one Paladin at a time with 1000 life and 155 mana and one item, its life held each second
@@ -887,8 +908,8 @@ script are never touched.
   So a ward goes down only in a fight and only under about four fifths of the Hero's life, at a wait that varied from
   3 to 32 s; the engine places it at the first scan under `BOT_HERO_WARD_LIFE` (80%) where the Hero stands, while none
   of its wards from the item lives (`G_BotWardOut`: the item has no cooldown; retail's lone Paladin placed its three
-  15 and 21 s apart while each lives 30 s, so that spacing is a guess). Test `t_bot_items_ward.c`. Scroll of
-  Restoration stays unused: no tried variable made a lone Paladin read it (#580).
+  15 and 21 s apart while each lives 30 s, so that spacing is a guess). Test `t_bot_items_ward.c`. These lone
+  Paladins had learned no Holy Light and had nobody to heal, so the Scroll of Restoration had no heal to pay (above).
 - **Summoning and offensive items, measured** (#580; a Plunder Isle splice, a computer Paladin of 1200 life beside
   its start with the items in his pack, every use and order logged). Quiet, 20 s at 40% life: nothing used. A fight
   at full life with three Footmen of 3000 life: the Inferno Stone 0.1 s in, on the fight, then the Wand of the Wind's
