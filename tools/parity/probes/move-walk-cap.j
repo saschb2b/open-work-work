@@ -1,12 +1,13 @@
 // #685. One fresh order per map to a point inside a blocked shape on a flat map, to bound how long a walk round
 // 1.29.2's search for the nearest reachable point still takes. shape 0 is a square of half-side h, 1 a bar of
-// half-length h and half-height 128, both centred on (0, 0). The unit (0 Knight, 1 Peasant) is created at (sx, sy)
+// half-length h and half-height hh, both centred on (0, 0). The unit (0 Knight, 1 Peasant) is created at (sx, sy)
 // and ordered at 1 s to (gx, gy). Each line gives deciseconds, position, order and facing.
 // See docs/games/warcraft-3/move-unreachable-goal.md.
 // globals
 // unit mover = null
 // integer shape = 0
 // real h = 768.
+// real hh = 128.
 // integer utype = 0
 // real sx = -1072.
 // real sy = 0.
@@ -19,7 +20,7 @@ function Paint takes nothing returns nothing
     local real y
     local real top = h
     if shape == 1 then
-        set top = 128.
+        set top = hh
     endif
     loop
         exitwhen x >= h

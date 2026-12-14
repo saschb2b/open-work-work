@@ -4,8 +4,8 @@
  * docs/games/warcraft-3/move-unreachable-goal.md).
  *
  * The probe (tools/parity/probes/unreachable.j) closes cells round (0, 0) and orders one unit there from outside.
- * 1.29.2 stops it against the face toward its start when the faces are equally near the goal's cell, walks round to a
- * nearer face when that walk is at most about twice the straight distance, and keeps its side when it is longer.
+ * 1.29.2 stops it against the face toward its start when the faces are equally near the goal's cell and walks round
+ * to a nearer face however long the walk.
  * Open Work Work took the first closest cell its ring scan found, whatever the start: the same face for every unit of
  * one size, and the far face of a closed ring.
  *
@@ -132,9 +132,10 @@ TEST(wc3_move_unreachable_goal, a_knight_walks_round_to_the_nearer_face) {
     ug_expect(ug_run(32, 0, -1200, 0, 0), 432, 6);
 }
 
-/* c35 to c46: the walk round to a nearer face is taken up to about twice the straight distance; a Knight goes to the
- * nearer end of a short bar, and the Peasant, ordered nearer the north face, walks round a longer bar. */
-TEST(wc3_move_unreachable_goal, a_long_walk_round_is_not_taken) {
+/* c35 to c46: a Knight goes to the nearer end of a short bar and walks round longer ones to the north face, and so
+ * does the Peasant ordered nearer that face. Bars 32 to 48 are one fresh order per map (move-walk-cap.j): played one
+ * after another on one map, 1.29.2 kept the Knight south of bars 32 to 48 and the Peasant south of 40 and 48. */
+TEST(wc3_move_unreachable_goal, a_walk_round_a_bar_is_taken) {
     ug_shape(-128, -128, 128, 128, 0);
     ug_expect(ug_run(32, 0, -900, 0, 0), 176, 0);
     ug_expect(ug_run(16, 0, -900, 0, 96), 29, 175);
@@ -144,13 +145,13 @@ TEST(wc3_move_unreachable_goal, a_long_walk_round_is_not_taken) {
     ug_shape(-384, -128, 384, 128, 0);
     ug_expect(ug_run(32, 0, -900, 0, 0), 23, 176);
     ug_shape(-512, -128, 512, 128, 0);
-    ug_expect(ug_run(32, 0, -900, 0, 0), 16, -183);
+    ug_expect(ug_run(32, 0, -900, 0, 0), 22, 176);
     ug_expect(ug_run(16, 0, -900, 0, 96), 1, 176);
     ug_shape(-640, -128, 640, 128, 0);
-    ug_expect(ug_run(16, 0, -900, 0, 96), 16, -157);
+    ug_expect(ug_run(16, 0, -900, 0, 96), 29, 176);
     ug_shape(-768, -128, 768, 128, 0);
-    ug_expect(ug_run(32, 0, -900, 0, 0), 16, -182);
-    ug_expect(ug_run(16, 0, -900, 0, 96), 16, -157);
+    ug_expect(ug_run(32, 0, -900, 0, 0), 27, 176);
+    ug_expect(ug_run(16, 0, -900, 0, 96), 31, 176);
 }
 
 /* c47, c49: from 816 west of a 32- or 48-cell square the Knight still walks round to its nearer north face. */
@@ -167,8 +168,21 @@ TEST(wc3_move_unreachable_goal, a_click_takes_the_same_stand_point) {
     ug_shape(-384, -384, 384, 384, 0);
     ug_expect(ug_run(16, 1200, 0, 0, 0), 444, 16);
     ug_shape(-512, -128, 512, 128, 0);
-    ug_expect(ug_run(32, 0, -900, 0, 0), 16, -183);
+    ug_expect(ug_run(32, 0, -900, 0, 0), 22, 176);
     ug_click = false;
+}
+
+/* One fresh order per map (move-walk-cap.j): a Peasant 48 east of a bar 192 wide, ordered to a point 8 inside its west
+ * face, walks round to that face however long the bar: 2.8 times the straight distance at 384 tall, 7 times at 1536,
+ * and still on its way at 25 times. The cap of twice the straight distance kept it on the east face. */
+TEST(wc3_move_unreachable_goal, a_fresh_order_walks_round_however_far) {
+    ug_shape(-96, -192, 96, 192, 0);
+    ug_expect(ug_run(16, 144, 0, -88, 0), -111, 29);
+    ug_expect(ug_run(16, 144, 0, -24, 0), -111, 29);
+    ug_shape(-96, -768, 96, 768, 0);
+    ug_expect(ug_run(16, 144, 0, -88, 0), -112, 28);
+    ug_shape(-384, -768, 384, 768, 0);
+    ug_expect(ug_run(16, 432, 0, -376, 0), -400, 30);
 }
 
 /* c6, c31: on the bar's own axis the north face wins the tie; a closed ring is solid from every side. */

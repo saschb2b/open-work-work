@@ -2,7 +2,8 @@
 
 Where a unit ordered to a point it cannot reach stops, measured in 1.29.2 on a flat map (December 2026,
 [#685](https://github.com/saschb2b/open-work-work/issues/685)), and [the rule](#the-rule) Open Work Work follows
-from it: 48 of the probe's 51 scenes end within 16 units of 1.29.2. Into the walled pit on (4)LostTemple the unit
+from it: 43 of the probe's 51 scenes end within 16 units of 1.29.2, and the five bars of part 3 that 1.29.2 kept south
+in sequence match its fresh-map runs ([the walk is not capped](#the-walk-is-not-capped)). Into the walled pit on (4)LostTemple the unit
 walks round to the pit's far side as 1.29.2's does ([the walled pit](#the-walled-pit)). Three squares
 still differ ([open](#open)). The early pit and shore endpoints in the original [route traces](route-traces.md)
 were deaths.
@@ -124,11 +125,11 @@ Peasant's (0, 96), a cell nearer the north face. The squares are solid, the Knig
 | c35 | bar 8 | Knight, (0, -900) | (176, 0), the east end | (176, -16) | (176, 16) |
 | c36 | bar 16 | Knight | (22, 176), round to the north | (-16, 176) | (16, 176) |
 | c37 | bar 24 | Knight | (23, 176), north | (-16, 176) | (16, 176) |
-| c38 | bar 32 | Knight | (16, -183), stays south | (-16, 176) | (16, -176) |
-| c39, c40 | bars 40, 48 | Knight | (16, -183), south | (-16, 176) | (16, -176) |
+| c38 | bar 32 | Knight | (16, -183), stays south; fresh map (22, 176), north | (-16, 176) | (16, 176) |
+| c39, c40 | bars 40, 48 | Knight | (16, -183), south; bar 48 on a fresh map (28, 177), north | (-16, 176) | (16, 176) |
 | c41 | bar 8 | Peasant, (0, -900) | (29, 175), north | (-16, 176) | (16, 176) |
 | c42 to c44 | bars 16 to 32 | Peasant | (1, 176), north | (-16, 176) | (16, 176) |
-| c45, c46 | bars 40, 48 | Peasant | (16, -157), south | (-16, 176) | (16, -144) |
+| c45, c46 | bars 40, 48 | Peasant | (16, -157), south; fresh maps (29, 176), (31, 176), north | (-16, 176) | (16, 176) |
 | c47 | square 32 | Knight, (-1328, 0) | (5, 560), north | (560, -16) | (16, 560) |
 | c48 | square 40 | Knight, (-1456, 0) | (-688, 4), west | (688, -16) | (16, 688) |
 | c49 | square 48 | Knight, (-1584, 0) | (1, 816), north | (816, -16) | (16, 816) |
@@ -211,7 +212,7 @@ column is `GetUnitFacing`, which lags the change in travel direction.
 ### One fresh order per map
 
 `tools/parity/probes/move-walk-cap.j` paints one square or bar and gives one order on a fresh map (globals
-`shape`, `h`, `utype`, `sx`, `sy`, `gx`, `gy`), so no earlier search can change the answer. Each run takes
+`shape`, `h`, `hh`, `utype`, `sx`, `sy`, `gx`, `gy`), so no earlier search can change the answer. Each run takes
 about 17 s in `tools/oww.py retail MAP --result walkcap.txt`. December 2026, a Knight unless noted:
 
 | Scene | Start | 1.29.2 | Distance to (0, 0) |
@@ -236,6 +237,32 @@ the north face, where its search did not reach the + faces. Which tied face wins
 a cell that the probe cannot see, and an earlier search changes it
 ([offsetting the square](#offsetting-the-square)). Open Work Work goes north in all of these, within 2
 units of 1.29.2's distance except that one scene.
+
+### The walk is not capped
+
+Part 3's Knight south of bars 32 to 48 and Peasant south of bars 40 and 48 came from scenes played one after another
+on one map. Played as one fresh order per map (`move-walk-cap.j`, whose `hh` sets the bar's half-height, December
+2026), 1.29.2 walks round every time:
+
+| Bar (x half, y half) | Unit, start, goal | 1.29.2 | Walk over straight |
+|---|---|---|---|
+| 512, 128 | Knight, (0, -900), (0, 0) | (22, 176), north | about 2.0 |
+| 768, 128 | Knight, the same | (28, 177), north | about 2.4 |
+| 128, 128 | Knight, the same | (176, 6), the east end | |
+| 640, 128 | Peasant, (0, -900), (0, 96) | (29, 176), north | about 2.0 |
+| 768, 128 | Peasant, the same | (31, 176), north | about 2.3 |
+| 640, 128 | Peasant, (0, -500) and (0, -176), (0, 96) | (28, 176), north | |
+| 96, 192 | Peasant, (144, 0), (-88, 0) | (-111, 29), west | about 2.8 |
+| 96, 192 | Peasant, (144, 0), (-72 to -24, 0) | (-111, 3 to 29), west | |
+| 192, 384; 384, 768; 768, 1536 | Peasant, 48 east, 8 inside the west face | west, (-208, 28), (-400, 30), (-784, 30) | about 2.2 |
+| 96, 768 | Peasant, (144, 0), (-88, 0) | (-112, 28), west | about 7 |
+| 96, 1536 | the same | (-113, 31), west, after 19.5 s | about 13 |
+| 96, 2816 | the same | still walking round at 30 s, past the far end | about 25 |
+
+The cap of twice the straight distance had the Peasant 48 east of a bar stay where it stood, on the east face, in every
+row from (144, 0); now it walks round. `wc3_move_unreachable_goal.a_fresh_order_walks_round_however_far` and
+`a_walk_round_a_bar_is_taken` assert these. Without the cap the search floods the unit's whole region for each order
+to a point it cannot stand on, as the walled pit already did.
 
 ### The walled pit
 
@@ -330,14 +357,14 @@ a single unit's click, and `CM_ClosestReachablePointWithinForRadiusFlags` (`serv
    centre a square's faces then tie for an even footprint (Peasant, Footman, Tauren) and the + side is a cell nearer
    for the Knight's three, which is why the Knight alone walks round. A tie goes to the cell nearer the centre of the
    unit's own cell, then the higher y, then the higher x.
-3. An A* search from the unit heads there, capped at **twice the straight distance from the unit to the goal**: a
-   cell is searched while its walk plus its straight distance to that stand cell stays within the cap. Reached, the
-   stand cell is the point.
-4. Not reached, the point is the searched cell nearest the goal's cell, with the same ties: the face toward the start.
+3. A search from the unit floods its region and heads there, **however long the walk** ([the walk is not
+   capped](#the-walk-is-not-capped)). Reached, the stand cell is the point.
+4. Not reached (the stand cell is in another region), the point is the searched cell nearest the goal's cell, with
+   the same ties: the face toward the start.
 
-The cap was fitted on a walk model of the probe (octile walk on 32-unit cells with the same footprint): every bar and
-face scene fits 1.86 to 2.03 times the straight distance, so 2.0. A pathable goal inside a closed ring is in another region, so the
-uncapped search takes the unit to the face toward it (c5, c31, c32): the faces tie and the tie goes to the start. Before step 1 knew regions the order kept that
+Until #685's fresh-map runs the search was capped at twice the straight distance, fitted on scenes played one after
+another on one map. A pathable goal inside a closed ring is in another region, so the
+search takes the unit to the face toward it (c5, c31, c32): the faces tie and the tie goes to the start. Before step 1 knew regions the order kept that
 goal, and the router's partial route (`path_search_bounded_filtered`) reached the same face only where the region's
 nearest cell was on that side: in LostTemple's pit it was on the far side, a long walk round, and the Peasant went
 back and forth at the near wall's corner for good. `games/warcraft-3/game/tests/t_move_unreachable_goal.c` asserts
