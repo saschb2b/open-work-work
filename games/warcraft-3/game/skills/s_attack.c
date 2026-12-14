@@ -2346,12 +2346,13 @@ static void ai_attackmove_walk(edict_t *ent) {
 
     if (!S_UnitCanTranslate(ent)) return;
     if (move_should_arrive(ent, move_distance)) {
-        /* A shared attack-move waypoint may be across blocked terrain. Don't
-         * snap onto it based only on Euclidean proximity: each mover must be
-         * able to reach the goal in its own collision-sized flow field. */
-        uint32_t const heatmap = M_RefreshHeatmapForMover(ent, ent->goalentity, ent->collision);
-        if (heatmap && CM_FlowCanReach(heatmap, ent->s.origin.x, ent->s.origin.y) &&
-            M_MoveIsValid(ent, &ent->goalentity->s.origin2)) {
+        /* A shared attack-move waypoint may be across blocked terrain; move_should_arrive has already walked the last
+         * segment with this mover's footprint, so snap onto the goal as a move does when the spot is free. Fix (#1600):
+         * the snap also waited for a flow field reaching the goal, which a straight walk never requested, so the first
+         * request answered 0 and the unit stood up to move_distance + MOVE_ARRIVE_TOLERANCE short (270 of a 300
+         * attack-move); 1.29.2 ended an attack-move where a move to the same point ended
+         * (tools/parity/probes/attackmove-end.j). */
+        if (M_MoveIsValid(ent, &ent->goalentity->s.origin2)) {
             ent->s.origin2 = ent->goalentity->s.origin2;
             gi.LinkEntity(ent);
         }
