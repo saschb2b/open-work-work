@@ -126,12 +126,6 @@ TEST(wc3_wind_walk_hold, idle_under_it_he_acquires_no_enemy) {
     T_ASSERT(!wh_attacks(master));
     T_FEQ(foe->health.value, WH_LIFE, 0.01f);
     unit_removestatus(master, unit_findstatus(master, WH_BUFF), STATUS_REMOVE_SCRIPT);
-    /* Wind Walk ended inside its order, so its hold outlasts the buff until an ordinary order (#1521,
-     * t_instant_cast_acquire.c): 1.29.2's Blademaster, its BOwk removed by script 5 s after the cast, attacked
-     * nothing in the 14 s after (build/retail/tsc5.j). A stop then lets him acquire. */
-    wh_run(WH_FIGHT);
-    T_ASSERT(!wh_attacks(master));
-    T_ASSERT(G_IssueImmediateOrderById(master, G_OrderId("stop")));
     wh_run(WH_FIGHT);
     T_ASSERT(wh_attacks(master) && master->goalentity == foe);
     wh_end(w);

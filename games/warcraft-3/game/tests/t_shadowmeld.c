@@ -705,10 +705,6 @@ TEST(wc3_shadowmeld, explicit_hide_blocks_idle_automatic_attack_acquisition) {
     T_ASSERT(!S_UnitAbilityEvent(fix.unit, A_IDLE));
     T_ASSERT(!(fix.unit->aiflags & AI_AUTOCAST_ACTIVE));
     T_FEQ(G_AcquisitionRange(fix.unit), 128.0f, 0.01f);
-    /* "ambush" ends inside its order and holds acquisition (#1521, t_instant_cast_acquire.c); lift that hold so this
-     * test isolates Hide's own A_NO_ACQUIRE gate, with the enemy still a legal acquisition candidate. */
-    T_ASSERT(fix.unit->orders->acquire_held);
-    fix.unit->orders->acquire_held = false;
     T_ASSERT(G_FindNearestEnemy(fix.unit, 128.0f) == enemy);
 
     /* Exercise a frame on which ai_stand's staggered acquisition scan runs. */

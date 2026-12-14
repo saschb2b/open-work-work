@@ -55,6 +55,7 @@ static umove_t attack_move_ranged_cooldown;
 #define ID_POISON_ORB_ABILITY MAKEFOURCC('A','p','o','2')
 #define ID_ORB_OF_SLOW MAKEFOURCC('o','s','l','o')
 #define ID_ORB_SLOW_ABILITY MAKEFOURCC('A','I','s','b')
+#define ATTACK_HELD_HIT_BACK 300.0f // world units; 299-300 in tsc5.j/tsc9.j; how far a held unit's hit attack-moves it
 
 /* Any carried orb whose AbilityData DataE1 == 2 (Enabled Attack Index = 2,
  * retail Iob5 on AIfb/AIcb/AIll/AIob/AIpb/AIzb/AIsb/AIdf) or legacy oven/oslo
@@ -841,10 +842,17 @@ static void attack_survived_hit(edict_t *target, edict_t *attacker, int damage) 
  * a creep walking home that turns on the hit; HELD is the hold as it stood before the hit's own reactions. */
 static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, bool held) {
     if (S_UnitAbilityEvent(target, A_NO_RETALIATE)) return;
-    /* Fix (#1521): a unit an instant cast holds answers its first hit with an issued "attack": 1.29.2's Demon Hunter
-     * fired the ISSUED event and read GetUnitCurrentOrder = attack (imr3.j, tsc5.j). Retaliation issues nothing. */
+    /* Fix (#1521): a unit an instant cast holds answers its first hit with an attack-move to the point 300 behind it,
+     * away from its attacker: 1.29.2's Demon Hunter fired the ISSUED point event with no target unit and read
+     * GetUnitCurrentOrder = attack (imr3.j, tsc5.j); attackers east, north, west 400 and north 900 gave points 300
+     * west, south, east and south (tsc9.j). It took on the enemy beside it on the way. Retaliation issues nothing. An
+     * attacker on the unit's own spot leaves no direction: it attack-moves where it stands (not measured). */
     if (held && target->orders->acquire_held) {
-        unit_issuetargetorder(target, "attack", attacker);
+        vec2_t const away = Vector2_sub(&target->s.origin2, &attacker->s.origin2);
+        float const len = Vector2_len(&away);
+        vec2_t const point = len > 0.0f ? Vector2_mad(&target->s.origin2, ATTACK_HELD_HIT_BACK / len, &away)
+                                        : target->s.origin2;
+        unit_issueorder(target, "attack", &point);
         return;
     }
     S_UnitAbilityEvent(target, A_AUTO_COMBAT_START);

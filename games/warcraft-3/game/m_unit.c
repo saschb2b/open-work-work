@@ -1769,6 +1769,14 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     return true;
 }
 
+/* Whether an instant cast or a toggle about to end the unit's order leaves it holding its acquisition (#1521): it had
+ * an order to end, or a hold already that the order's publish would clear. 1.29.2's idle Demon Hunters, and one in a
+ * fight it had taken on itself, acquired as before after Immolation (tsc8.j, tsc9.j); unimmolation kept a hold
+ * (tsc4.j). */
+static bool unit_order_holds_acquire(edict_t const *self) {
+    return G_GetCurrentOrderId(self) || (self->orders && self->orders->acquire_held);
+}
+
 /* A toggle's on or off order ("immolation", "undefend"), answered by the toggle's own procedure, which turns it that
  * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. An autocast spell's on or off
  * order ("raisedeadon", "slowoff") switches its autocast as the command card's right-click does (G_SetUnitAutocast),
@@ -1779,7 +1787,7 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     uint32_t const toggle = S_UnitAbilityForOrder(self, order, true);
     abilityitem_t const item = S_AbilityItem(toggle);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
-    bool const on = S_ToggleOrderState(toggle, order) == 1;
+    bool const on = S_ToggleOrderState(toggle, order) == 1, hold = unit_order_holds_acquire(self);
     if (!toggle) return ABILITY_ORDER_UNHANDLED;
     if (item.ability->flags & AB_TOGGLE ? !S_AbilityMessage(self, A_ORDER, &call) :
         G_UnitAutocastIsOn(self, toggle) == on || !G_SetUnitAutocast(self, toggle, on)) return ABILITY_ORDER_REJECTED;
@@ -1790,7 +1798,9 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
      * for 25 s; unimmolation kept the Demon Hunter's hold (tsc3.j, tsc4.j). A walking Footman given Defend or
      * undefend stopped at once (tsc5.j). The engine went on attacking and walking under Defend. An autocast toggle
      * ("healon", an orb's "coldarrows") keeps attacking and the publish's clear: an arrow switched on mid-fight is
-     * the fight's own attack. */
+     * the fight's own attack. A unit with no current order, idle or in a fight it took on itself, keeps acquiring
+     * (tsc8.j, tsc9.j). */
+    if (!hold) return ABILITY_ORDER_ACCEPTED;
     order_stop(self);
     G_EndCurrentOrder(self);
     G_InitUnitOrders(self);
@@ -1816,7 +1826,7 @@ static bool unit_targetless_spell_order(edict_t *self, uint32_t code, cstring_t 
 
 /* An immediate order naming one of the unit's spells: a targetless cast, or one that picks its own target. */
 static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t spell_code) {
-    bool accepted;
+    bool accepted, hold = unit_order_holds_acquire(self);
     if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf")) {
         fprintf(stderr,
                 "WC3_MISHA order unit=%u id=%.4s player=%u order=%s ability=%.4s mana=%.1f/%.1f\n",
@@ -1844,7 +1854,10 @@ static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t 
     /* Fix (#1521): a cast that ended inside its order leaves the unit acquiring nothing until its next ordinary
      * order. 1.29.2's Demon Hunter, Naga, Paladin and Troll Berserker stood beside the enemy they had attacked for
      * 25 s after Immolation, Mana Shield, Divine Shield and Berserk (tsc3.j, tsc4.j); the engine acquired it again
-     * 0.9 s after. Thunder Clap and War Stomp, with a cast point, end in spell_cast_end and acquire at once. */
+     * 0.9 s after. Thunder Clap and War Stomp, with a cast point, end in spell_cast_end and acquire at once. Only an
+     * order the cast ended holds: idle Demon Hunters took on Wisps made beside them after Immolation, and one in a
+     * fight it took on itself (no current order) went on attacking (tsc8.j, tsc9.j). */
+    if (!hold) return true;
     G_InitUnitOrders(self);
     self->orders->acquire_held = true;
     return true;

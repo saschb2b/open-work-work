@@ -6,9 +6,9 @@
  * 25 s logged. That held for Immolation, Mana Shield, Divine Shield, a Footman's Defend and a Troll Berserker's
  * Berserk. Thunder Clap, War Stomp and Holy Light, which have a cast point, attacked again 0.5 to 1.8 s after their
  * effect. Stop, hold position, an attack-move and a move (once it arrived) let the Demon Hunter acquire again within
- * 0.75 s; unimmolation, another instant order, did not. While it held, the first hit made the unit issue itself
- * "attack" (imr3.j: the ISSUED event, then GetUnitCurrentOrder = attack, and it chased its attacker). The engine
- * acquired again about 0.9 s after the cast. */
+ * 0.75 s; unimmolation, another instant order, did not. While it held, the first hit made the unit issue itself an
+ * attack-move away from its attacker (imr3.j, tsc9.j). Units with no current order, idle or in a fight they took on
+ * themselves, kept acquiring (tsc8.j, tsc9.j). The engine acquired again about 0.9 s after the cast. */
 
 #include "t_utils.h"
 
@@ -21,6 +21,7 @@
 #define ICA_HELD 100u     // frames; 10 s, as tsc3/tsc4 waited before their clear orders
 #define ICA_CLEAR 10u     // frames; 1 s, past the 0.75 s 1.29.2 took to acquire after a clear order
 #define ICA_HIT 5.0f      // hit points; the enemy's blow
+#define ICA_BACK 300.0f   // world units; how far behind the hit's attack-move points, 299-300 in tsc5.j and tsc9.j
 
 /* Immolation without damage; Thunder Clap and War Stomp, both with no damage so only the cast changes the fight. */
 static char const ica_abilities[] =
@@ -55,8 +56,8 @@ static edict_t *ica_unit(uint32_t player, float x) {
     return ent;
 }
 
-/* A melee hero of player 0 with Immolation, attacking an enemy of player 1 beside it that does not fight back. */
-static void ica_begin(icaFix_t *fix) {
+/* A melee hero of player 0 with Immolation and no order, an enemy of player 1 beside it that does not fight back. */
+static void ica_setup(icaFix_t *fix) {
     reset_entities(); setup_test_world(); level.time = 1000;
     memset(level.alliances, 0, sizeof(level.alliances));
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
@@ -73,8 +74,12 @@ static void ica_begin(icaFix_t *fix) {
                                           .numberOfDice = 1, .sidesPerDie = 1, .cooldown = 1.5f, .damagePoint = 0.3f,
                                           .range = 100.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
     fix->hero->mana.value = fix->hero->mana.max_value = 500;
-    T_ASSERT(unit_issueorder(fix->hero, "attack", &fix->foe->s.origin2) ||
-             unit_issuetargetorder(fix->hero, "attack", fix->foe));
+}
+
+/* The same hero ordered to attack that enemy, as tsc3-tsc5 ordered theirs (IssueTargetOrder). */
+static void ica_begin(icaFix_t *fix) {
+    ica_setup(fix);
+    T_ASSERT(unit_issuetargetorder(fix->hero, "attack", fix->foe));
 }
 
 static void ica_end(icaFix_t *fix) {
@@ -92,10 +97,10 @@ static bool ica_attacking(edict_t const *ent, edict_t const *target) {
     return ent->goalentity == target && ent->currentmove && ent->currentmove->proc == CAbilityAttack;
 }
 
-/* Whether `unit` was issued `order` on `target` by an EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER since queue index `from`. */
-static bool ica_issued(edict_t const *unit, cstring_t order, uint32_t from) {
+/* Whether `unit` was issued `order` by an EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER since queue index `from`. */
+static bool ica_issued_point(edict_t const *unit, cstring_t order, uint32_t from) {
     for (uint32_t i = from; i < level.events.write; i++)
-        if (G_QueuedEvent(i)->edict == unit && G_QueuedEvent(i)->type == EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER &&
+        if (G_QueuedEvent(i)->edict == unit && G_QueuedEvent(i)->type == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER &&
             G_QueuedEvent(i)->value == (int32_t)G_OrderId(order)) return true;
     return false;
 }
@@ -201,19 +206,58 @@ TEST(wc3_save, instant_cast_acquire_hold_round_trips) {
     ica_end(&fix);
 }
 
-/* The first hit while the hold lasts: the hero issues itself "attack" on its attacker, and it is the current order. */
-TEST(wc3_instant_cast_acquire, a_hit_issues_an_attack_order) {
+/* The first hit while the hold lasts: the hero issues itself an attack-move to the point 300 behind it, away from its
+ * attacker (tsc9.j: attackers east, north, west 400 and north 900 gave points 300 west, south, east and south), and
+ * takes on the enemy beside it on the way. */
+TEST(wc3_instant_cast_acquire, a_hit_issues_an_attack_move_away_from_the_attacker) {
     icaFix_t fix;
     uint32_t from;
+    vec2_t at;
     ica_begin(&fix);
     ica_run(5);
     T_ASSERT(unit_issueimmediateorder(fix.hero, "immolation"));
     ica_run(ICA_CLEAR * 3);
     from = level.events.write;
     T_DamageEx(fix.hero, fix.foe, ICA_HIT, true);
-    T_ASSERT(ica_issued(fix.hero, "attack", from));
+    T_ASSERT(ica_issued_point(fix.hero, "attack", from));
     T_EQ(G_GetCurrentOrderId(fix.hero), G_OrderId("attack"));
-    ica_run(2);
+    T_ASSERT(G_GetIssuedOrderPoint(fix.hero, &at));
+    T_FEQ(at.x, fix.hero->s.origin2.x - ICA_BACK, 1.0f);
+    T_FEQ(at.y, fix.hero->s.origin2.y, 1.0f);
+    ica_run(ICA_CLEAR);
+    T_ASSERT(ica_attacking(fix.hero, fix.foe));
+    ica_end(&fix);
+}
+
+/* An idle caster has no order for the cast to end: it acquires as before. tsc8.j: seven idle Demon Hunters given
+ * Immolation took on Wisps made 250 to 600 away a second later, within 0.5 to 1.8 s. */
+TEST(wc3_instant_cast_acquire, an_idle_caster_keeps_acquiring) {
+    icaFix_t fix;
+    vec2_t const away = { ICA_X + 2000.0f, ICA_Y };
+    ica_setup(&fix);
+    fix.foe->s.origin2 = away, gi.LinkEntity(fix.foe);
+    ica_run(ICA_CLEAR);
+    T_ASSERT(!ica_attacking(fix.hero, fix.foe));
+    T_EQ(G_GetCurrentOrderId(fix.hero), 0u);
+    T_ASSERT(unit_issueimmediateorder(fix.hero, "immolation"));
+    T_ASSERT(!fix.hero->orders->acquire_held);
+    fix.foe->s.origin2 = MAKE(vec2_t, ICA_X + ICA_NEAR, ICA_Y), gi.LinkEntity(fix.foe);
+    ica_run(ICA_CLEAR * 2);
+    T_ASSERT(ica_attacking(fix.hero, fix.foe));
+    ica_end(&fix);
+}
+
+/* A unit attacking an enemy it took on by itself reads no current order either: tsc9.j's Demon Hunter went on
+ * attacking its Wisp 0.73 s after Immolation, while the one ordered to attack stood. */
+TEST(wc3_instant_cast_acquire, an_acquired_fight_goes_on) {
+    icaFix_t fix;
+    ica_setup(&fix);
+    ica_run(ICA_CLEAR);
+    T_ASSERT(ica_attacking(fix.hero, fix.foe));
+    T_EQ(G_GetCurrentOrderId(fix.hero), 0u);
+    T_ASSERT(unit_issueimmediateorder(fix.hero, "immolation"));
+    T_ASSERT(!fix.hero->orders->acquire_held);
+    ica_run(ICA_CLEAR * 2);
     T_ASSERT(ica_attacking(fix.hero, fix.foe));
     ica_end(&fix);
 }
