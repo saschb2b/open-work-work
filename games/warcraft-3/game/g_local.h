@@ -11,6 +11,7 @@
 #include "common/weather.h"
 #include "common/game_options.h"
 #include "games/warcraft-3/common/terrain.h"
+#include "games/warcraft-3/common/build_grid.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/asset_names.h"
 #include "games/warcraft-3/common/difficulty.h"
@@ -1102,6 +1103,8 @@ typedef enum {
     A_SPELL_APPROACH_RANGE, /* Spell query: ability-specific distance for the shared approach behavior. */
     A_SPELL_TARGET_MODE, /* Spell query: choose generic point or entity target selection. */
     A_BASE_ORDER,        /* Order query: return the order name (cstring_t) the item's authored data gives it at ent's level, 0 when its order is the stock profile's (S_AbilityOrder). */
+    A_MORPH_END,         /* A unit morph's hold ended (spell_hold_end): the owning ability turns ent into its other form. */
+    A_LIFE_REGEN,        /* Ability query: the additive life regeneration (milli-HP per second) the ability gives ent now; summed by S_UnitAbilityLifeRegen. */
 } abilityMsg_t;
 
 #define BZ_ABILITY_PROC(NAME) intptr_t NAME(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call)
@@ -2267,6 +2270,10 @@ typedef struct {
     uint32_t mine_spawn_time;
     uint32_t occupants; /* mine-owned admission count; worker-owned records use mine instead */
     bool restore_invulnerable;
+    /* Worker-owned gold-trip pace (#1674): the factor on its speed for its gold walks, 0 before its first full trip
+     * (its own speed), and the level time in ms it last left the mine with gold, 0 while no trip is being timed. */
+    float pace;
+    uint32_t paced_at;
 } goldMine_t;
 
 /* Haunted/Entangled mine overlay state; the original mine remains the gold reservoir. */
@@ -3106,8 +3113,6 @@ typedef struct {
     bool position_valid;
     bool home_valid; /* home is the town's (G_BotStart) or a script's SetCaptainHome, not the unset (0, 0) */
     uint32_t desired;
-    uint32_t disadvantage_since; /* group-flee persistence timer; valid while disadvantage_active */
-    bool disadvantage_active;
     botCaptainState_t state;
 } botCaptain_t;
 
@@ -3628,6 +3633,7 @@ typedef struct {
     uint32_t class_id; /* the structure to place */
 } botSiteQuery_t;
 vec2_t const *G_BotBuildSites(botSiteQuery_t const *, uint32_t *);
+vec2_t const *G_BotExpansionSites(vec2_t const *mine, uint32_t hall_id, uint32_t *count);
 edict_t *G_BotTownTree(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
@@ -3646,6 +3652,10 @@ void G_BotClearHarvest(player_t *);
 void G_BotHarvest(player_t *, int32_t, int32_t, bool);
 void G_BotCreateCaptains(player_t *);
 void G_BotInitAssault(player_t *);
+void G_BotCaptainReset(botCaptain_t *); /* g_bot_captain.c */
+void G_BotCaptainHit(edict_t *unit); /* g_bot_captain.c */
+void G_BotCaptainKilled(edict_t *dead); /* g_bot_captain.c; unit_die */
+void G_BotCaptainBeginRetreat(botCaptain_t *);
 uint32_t G_BotIgnoredUnits(player_t *, uint32_t);
 bool G_BotCaptainInCombat(player_t *, bool);
 void G_BotAttackMoveKill(player_t *, edict_t *);
@@ -3657,7 +3667,7 @@ void G_BotUpdateGroupFlee(player_t *);
 void G_BotRefreshPeonsRepair(player_t *);
 void G_BotUpdateIndividualFlee(player_t *);
 void G_BotFleeHit(edict_t *, edict_t *attacker, float life);
-void G_BotHeroHit(edict_t *hero, edict_t *attacker); /* a computer hero's healing potion on a weapon hit (#580) */
+void G_BotUnitHit(edict_t *unit, edict_t *attacker); /* a computer unit's healing potion on a weapon hit (#580) */
 void G_BotUpdateHeroItems(player_t *);
 void G_BotUpdateHealingWards(player_t *); /* g_bot_ward.c */
 bool G_BotHostileNear(player_t *, edict_t *unit, bool seen);
@@ -5113,6 +5123,7 @@ uint32_t G_GetCurrentOrderId(edict_t const *);
 #define ORDER_ID_PATROLLING 851991 // order id; what 1.29.2's GetUnitCurrentOrder reads for a point patrol (#1553); no name
 uint32_t G_ScriptCurrentOrderId(edict_t const *);
 void G_EndCurrentOrder(edict_t *);
+void G_IssuedOrderEventRan(edict_t *, uint32_t order_id);
 bool G_GetIssuedOrderPoint(edict_t const *, vec2_t *);
 edict_t *G_GetIssuedOrderTarget(edict_t const *);
 void G_ClearIssuedOrderState(edict_t *);
@@ -5293,6 +5304,7 @@ uint32_t S_GoldMineCapacity(edict_t const *);
 bool S_GoldMineCanHarvest(edict_t const *);
 bool S_GoldMineWorkerIsInside(edict_t const *);
 edict_t *S_GoldMineOfWorker(edict_t const *);
+float S_GoldTripPace(edict_t const *); /* factor on a worker's speed on its gold walks, 1 otherwise (#1674) */
 bool S_MilitiaTargetOrder(edict_t *, cstring_t, edict_t *);
 void S_CancelMilitiaPairing(edict_t *);
 void S_MilitiaExpire(edict_t *);
@@ -5526,6 +5538,7 @@ void G_ActivateScriptedDestructable(edict_t *ent,
                                     float facing,
                                     float scale,
                                     uint32_t variation);
+void G_PutDestructableOnGrid(edict_t *ent);
 bool G_IsDestructable(edict_t const *ent);
 void G_RestoreDestructableData(edict_t *ent);
 bool G_DestructableIsAttackable(edict_t const *ent);

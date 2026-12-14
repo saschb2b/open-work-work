@@ -58,6 +58,7 @@ static struct {
     uint32_t nbuttons;
     int32_t chosen; /* the button waiting for its key, -1 for none */
     frameDef_t *rows[HK_ROWS][2], *cells[COMMAND_CARD_CELLS], *keys[COMMAND_CARD_CELLS], *status;
+    frameDef_t *plates[COMMAND_CARD_CELLS]; /* the dark square under each key letter */
     char note[sizeof(PATHSTR) + 64]; /* what the last change did, shown below the card until the next; holds a path */
 } hk = { .chosen = -1 };
 
@@ -249,6 +250,7 @@ static void HK_Refresh(void) {
         hk.cells[b->cell]->Texture.Image = art ? UI_LoadTexture(art, !strchr(art, '\\')) : 0;
         UI_SetText(hk.keys[b->cell], "%s%c%s", clash ? "|cffff4040" : "", hk.chosen == (int32_t)i ? '?' : key ? *key : ' ',
                    clash ? "|r" : "");
+        UI_SetHidden(hk.plates[b->cell], !key && hk.chosen != (int32_t)i); /* no empty dark square */
     }
     if (hk.status) UI_SetText(hk.status, "%s", hk.note);
 }
@@ -372,20 +374,30 @@ static void HK_BuildButton(OptionsMenu_t const *m) {
 /* The card: twelve command buttons below the rows, each with its key in the corner, and the note below them. */
 static void HK_BuildCard(frameDef_t *panel, frameDef_t *below, frameDef_t const *label) {
     FOR_LOOP(i, COMMAND_CARD_CELLS) {
-        frameDef_t *cell = UI_Spawn(FT_BUTTON, panel), *key = label ? UI_CloneFrameTree(label, cell) : NULL;
-        if (!cell || !key) {
+        frameDef_t *cell = UI_Spawn(FT_BUTTON, panel), *plate = cell ? UI_Spawn(FT_TEXTURE, cell) : NULL;
+        frameDef_t *key = plate && label ? UI_CloneFrameTree(label, cell) : NULL;
+        if (!cell || !plate || !key) {
             mi.Printf("Options: no frame for the Hotkeys page's card\n");
             return;
         }
         snprintf(cell->Name, sizeof(cell->Name), HK_PREFIX "Cell%u", (unsigned)i);
+        snprintf(plate->Name, sizeof(plate->Name), HK_PREFIX "Plate%u", (unsigned)i);
         snprintf(key->Name, sizeof(key->Name), HK_PREFIX "Key%u", (unsigned)i);
         UI_SetSize(cell, 0.04f, 0.04f);
         UI_SetPoint(cell, FRAMEPOINT_TOPLEFT, below, FRAMEPOINT_BOTTOMLEFT, 0.044f * (float)(i % COMMAND_CARD_COLUMNS),
                     -0.016f - 0.044f * (float)(i / COMMAND_CARD_COLUMNS));
+        /* The letter was drawn straight on the icon and vanished on bright art (#1348): a black square at 88% under
+         * it keeps the yellow letter above 10:1 and a conflict's red above 4.5:1 even over white (game-design skill,
+         * interface.md's readability floor). Spawned before the letter, so it draws under it. */
+        UI_SetSize(plate, 0.015f, 0.015f);
+        UI_SetPoint(plate, FRAMEPOINT_BOTTOMRIGHT, cell, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
+        plate->Texture.Image = UI_LoadTexture("Textures\\Black32.blp", false);
+        plate->Color = MAKE(color32_t, 255, 255, 255, 224), plate->AlphaMode = BLEND_MODE_BLEND;
+        plate->ui_flags |= UIFLAG_PASSTHROUGH;
         memset(&key->Points, 0, sizeof(key->Points));
-        UI_SetSize(key, 0.016f, 0.016f);
+        UI_SetSize(key, 0.015f, 0.015f);
         UI_SetPoint(key, FRAMEPOINT_BOTTOMRIGHT, cell, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-        key->Font.Justification.Horizontal = FONT_JUSTIFYRIGHT;
+        key->Font.Justification.Horizontal = FONT_JUSTIFYCENTER, key->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
         key->ui_flags |= UIFLAG_PASSTHROUGH;
         UI_SetHidden(key, false); /* a copy of a hidden row's label */
         UI_SetOnClick(cell, "menu_hotkeys cell %u", (unsigned)i);
@@ -435,6 +447,7 @@ void OptionsMenu_InitHotkeys(OptionsMenu_t const *m) {
         char name[32];
         snprintf(name, sizeof(name), HK_PREFIX "Cell%u", (unsigned)i), hk.cells[i] = UI_FindChildFrame(panel, name);
         snprintf(name, sizeof(name), HK_PREFIX "Key%u", (unsigned)i), hk.keys[i] = hk.cells[i] ? UI_FindChildFrame(hk.cells[i], name) : NULL;
+        snprintf(name, sizeof(name), HK_PREFIX "Plate%u", (unsigned)i), hk.plates[i] = hk.cells[i] ? UI_FindChildFrame(hk.cells[i], name) : NULL;
     }
     hk.status = UI_FindChildFrame(panel, HK_PREFIX "Note");
     hk.chosen = -1, hk.note[0] = '\0';

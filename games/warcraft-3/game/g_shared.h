@@ -1,6 +1,8 @@
 #ifndef g_shared_h
 #define g_shared_h
 
+#include "common/ui_constants.h" // WC3_GOLD_MINE_MIN_DISTANCE, which the client's build cursor reads too
+
 enum {
     CmdAttack,
     CmdAttackGround,
@@ -119,9 +121,7 @@ static inline int32_t WC3_JassRaceFromString(cstring_t name) {
     return 0;
 }
 
-#define WC3_GOLD_MINE_MIN_DISTANCE 512.0f
-
-#define BZ_WC3_UNIT_GOLD_MINE          MAKEFOURCC('n','g','o','l')
+#define BZ_WC3_UNIT_GOLD_MINE         MAKEFOURCC('n','g','o','l')
 #define BZ_WC3_UNIT_HAUNTED_GOLD_MINE MAKEFOURCC('u','g','o','l')
 #define BZ_WC3_UNIT_TOWN_HALL          MAKEFOURCC('h','t','o','w')
 #define BZ_WC3_UNIT_CRYPT              MAKEFOURCC('u','s','e','p')

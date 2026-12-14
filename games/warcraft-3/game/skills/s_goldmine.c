@@ -3,12 +3,17 @@
 extern float HARVEST_GOLD_CAPACITY;
 
 #define WC3_MINE_OVERLAY_MATCH_RADIUS 8.0f // world units; map placement tolerance for pairing an overlay with its parent mine
+#define GOLD_TRIP_LEG_MS 2000.0f // ms; 1.29.2 walks every gold leg from a worker's second trip on in 2.000 s (#1674)
+#define GOLD_TRIP_PACE_CAP 1.2f // factor; 1.29.2's fastest paced worker, 227.9 for a Peasant's 190 on 610-unit legs
 
 void harvestgold_walkback(edict_t *ent);
 void harvestgold_walk(edict_t *ent);
 void harvestgold_wait(edict_t *ent);
 void harvestgold_minegold(edict_t *ent);
 static umove_t harvestgold_move_wait;
+/* The edicts carrying a Haunted or Entangled mine record, gathered once by S_GoldMinesFor so each Gold Mine is checked
+ * against them instead of against every edict (#1267). Static, as the game runs on one thread at a time. */
+static edict_t *goldmine_overlays[MAX_ENTITIES];
 
 static int goldmine_path_debug_level(void) {
     cstring_t value;
@@ -522,6 +527,13 @@ static umove_t harvestgold_move_walkback = { "walk", ai_goldmine_walkback, NULL,
 static umove_t harvestgold_move_minegold = { "attack", ai_minegold, NULL, CAbilityGoldMine };
 static umove_t harvestgold_move_wait = { "stand", ai_waittoenter, NULL, CAbilityGoldMine };
 
+/* The factor Move puts on a worker's speed: its gold-trip pace on its walks to the mine and back, else 1. */
+float S_GoldTripPace(edict_t const *ent) {
+    goldMine_t const *gmine = ent->currentmove == &harvestgold_move_walk ||
+        ent->currentmove == &harvestgold_move_walkback ? G_GetGoldMine(ent) : NULL;
+    return gmine && gmine->pace > 0.0f ? gmine->pace : 1.0f;
+}
+
 bool harvest_gold_return_to(edict_t *ent, edict_t *dropoff) {
     if (!ent || !dropoff || !(ent->harvest ? ent->harvest->gold : 0) ||
         !S_CanReturnResourceAt(ent, dropoff, RETURN_RESOURCE_GOLD)) {
@@ -538,6 +550,21 @@ bool harvest_gold_return_to(edict_t *ent, edict_t *dropoff) {
 void harvestgold_walk(edict_t *ent) {
     move_reset_progress(ent);
     unit_setmove(ent, &harvestgold_move_walk);
+}
+
+/* A worker entering the mine from a timed trip paces its next one (#1674). 1.29.2 holds each worker to a 5.0 s trip
+ * from its second trip on: the mine's 1.0 s and two 2.0 s legs, up to 1.2 times the worker's speed. Scaling the pace
+ * by the time from leaving the mine to entering it again over 4.0 s gets there in a trip or two. A wait at the
+ * one-worker mine counts, so workers sharing it slow into their own 1.0 s slots (1.29.2: two Peasants enter 1.0 to
+ * 1.2 s apart, each every 5.0 s). 1.29.2 gets there over a few trips (139.1, then 133.3 on its 45-degree site); that
+ * law is not known. */
+static void goldmine_pace_trip(edict_t *ent) {
+    goldMine_t *gmine = G_GetGoldMine(ent);
+    if (!gmine || !gmine->paced_at)
+        return;
+    gmine->pace = MIN(GOLD_TRIP_PACE_CAP, (gmine->pace > 0.0f ? gmine->pace : 1.0f) * (G_Time() - gmine->paced_at) /
+                      (2.0f * GOLD_TRIP_LEG_MS));
+    gmine->paced_at = 0;
 }
 
 void harvestgold_minegold(edict_t *ent) {
@@ -581,6 +608,7 @@ void harvestgold_minegold(edict_t *ent) {
                     ent->s.number, mine->s.number, (gmine ? gmine->occupants : 0), capacity,
                     S_GoldMineMiningDuration(mine), mine->resources);
         G_PublishMessage(ent, GAME_MSG_HARVEST_ENTER_MINE, mine);
+        goldmine_pace_trip(ent);
         unit_setmove(ent, &harvestgold_move_minegold);
         ent->wait = S_GoldMineMiningDuration(mine);
         goldmine_register_miner(ent, mine);
@@ -640,6 +668,7 @@ void harvestgold_walkback(edict_t *ent) {
         ent->goalentity = dropoff;
         move_reset_progress(ent);
         unit_setmove(ent, &harvestgold_move_walkback);
+        gmine->paced_at = G_Time(); /* the trip goldmine_pace_trip times */
     } else {
         ent->stand(ent);
     }
@@ -650,6 +679,8 @@ void harvestgold_wait(edict_t *ent) {
 }
 
 void harvest_gold_start(edict_t *self, edict_t *target) {
+    goldMine_t *gmine;
+
     if (goldmine_path_debug_level() >= 1) {
         fprintf(stderr,
                 "WC3_GOLD_PATH start worker=%d rawcode=%.4s pos=(%.1f,%.1f) "
@@ -661,6 +692,8 @@ void harvest_gold_start(edict_t *self, edict_t *target) {
     }
     self->goalentity = target;
     S_HarvestRememberGoal(self, target);
+    if ((gmine = G_GetGoldMine(self)))
+        gmine->pace = 0.0f, gmine->paced_at = 0; /* a new gather order walks its first trip at the unit's speed */
     self->orders->resource_return_explicit = false;
     G_PublishMessage(self, GAME_MSG_HARVEST_MOVE_GOLD, target);
     harvestgold_walk(self);
@@ -867,12 +900,38 @@ void S_GoldMineSetResourceAmount(edict_t *mine, uint32_t amount) {
  * a free Gold Mine's own gold, and for a Haunted or Entangled mine the player owns the gold of the mine under it.
  * Zero for another player's overlay and for the Gold Mine hidden under any overlay, which S_GoldMineCanHarvest
  * passes because it still holds the gold. */
-uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine) {
+static bool mineoverlay_parent_listed(edict_t const *parent, uint32_t overlays) {
+    FOR_LOOP(i, overlays) {
+        mineOverlay_t const *ovl = G_GetMineOverlay(goldmine_overlays[i]);
+        if (ovl->parent == parent && ovl->parent_spawn_time == parent->spawn_time) return true;
+    }
+    return false;
+}
+
+/* overlays < 0 scans every edict for an overlay holding the mine; otherwise goldmine_overlays holds that many. */
+static uint32_t goldmine_gold_for(uint32_t player, edict_t *mine, int32_t overlays) {
     edict_t *parent;
     if (!mine || !mine->inuse || M_IsDead(mine)) return 0;
+    /* Neither a free mine without gold nor another player's overlay gives any: spares the ability lists of the map's
+     * other units the three reads below (#1267). */
+    if (!mine->resources && mine->s.player != player) return 0;
     if (!goldmine_is_overlay_type(mine))
-        return S_GoldMineCanHarvest(mine) && !mineoverlay_parent_in_use(mine, NULL) ? mine->resources : 0;
+        return S_GoldMineCanHarvest(mine) && !(overlays < 0 ? mineoverlay_parent_in_use(mine, NULL) :
+            mineoverlay_parent_listed(mine, (uint32_t)overlays)) ? mine->resources : 0;
     return mine->s.player == player && (parent = mineoverlay_parent(mine)) ? parent->resources : 0;
+}
+
+uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine) { return goldmine_gold_for(player, mine, -1); }
+
+/* Every unit S_GoldMineGoldFor gives the player gold at, in edict order, written to mines; returns how many. The
+ * computer's town natives asked S_GoldMineGoldFor of every edict, and each Gold Mine then scanned every edict for an
+ * overlay holding it (#1267); the overlays are listed once here. They are read as the pass reaches each mine, so
+ * mineoverlay_parent's clearing of a stale parent is seen as before. */
+uint32_t S_GoldMinesFor(uint32_t player, edict_t **mines) {
+    uint32_t count = 0, overlays = 0;
+    FILTER_EDICTS(ent, ent->inuse && G_GetMineOverlay(ent)) goldmine_overlays[overlays++] = ent;
+    FILTER_EDICTS(ent, goldmine_gold_for(player, ent, (int32_t)overlays) > 0) mines[count++] = ent;
+    return count;
 }
 
 bool S_AcolyteHarvestIsActive(edict_t const *worker) {

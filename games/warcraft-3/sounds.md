@@ -149,6 +149,11 @@ file, volume, and command queue were valid. Music uses a separate transport and 
 packet delivery, and rejecting disconnected/unbound recipients; `wc3_unit.smart_move_emits_selected_unit_response`
 covers the real SmartPoint command and entity scheduler.
 
+The line is printed only when a connection plays the owner (`SV_PlayerConnected` in `server/sv_send.c`: a bound
+client's edict or published `ps.number`, or an unbound client's lobby seat). A computer's units and an empty slot's
+have no client by design, so their owner-only sounds and `PF_Unicast` messages are dropped without a line (#1346,
+`server_unicast_quiet.*`).
+
 Entity-relative sound packets pack a 13-bit entity number and a 3-bit channel into an **unsigned** 16-bit value.
 Sign-extending `MSG_ReadShort` before shifting rejected campaign entities 4096–8191 (NightElfX01 reported
 `bad entity=-3935` for entity 4257). `client_sound.packed_entity_above_4095_reaches_mixer` exercises the actual

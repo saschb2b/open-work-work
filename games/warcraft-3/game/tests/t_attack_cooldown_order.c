@@ -69,12 +69,12 @@ static uint32_t acd_reorder(uint32_t delay) {
     return second ? second - first : 0;
 }
 
-/* Re-ordered at or past the stopped swing's damage point and inside the cooldown, it swings when the cooldown ends:
- * on the first tick at or after it, as every swing after a cooldown (attack-swing-rate.md), here 1400 ms after the
- * first swing, which fell on a tick. */
+/* Re-ordered at or past the stopped swing's damage point and inside the cooldown, it swings when the cooldown ends,
+ * 1350 ms after the first swing as 1.29.2's on all 68 orders: the frame after the deadline carries its lateness
+ * (#1702, attack-swing-rate.md; it read the first tick at or after the deadline, 1400). */
 TEST(wc3_attack_cooldown_order, an_order_during_the_cooldown_swings_at_its_end) {
     static uint32_t const delays[] = { 600, 1000, 1200 };
     FOR_LOOP(i, sizeof(delays) / sizeof(*delays))
-        T_EQ(acd_reorder(delays[i]), (uint32_t)(ACD_COOL + FRAMETIME - 1) / FRAMETIME * FRAMETIME);
+        T_EQ(acd_reorder(delays[i]), (uint32_t)ACD_COOL);
 }
 #endif

@@ -22,18 +22,24 @@ TEST(client_screen, view_blend_covers_the_world_frame_above_the_console) {
     }
 }
 
-/* The fitted rectangle reaches the renderer with the filter and with the plain fade alike. */
+/* The fitted picture reaches the renderer with the filter and with the plain fade alike: the quad covers the whole
+ * scene (#1349: the world beside a centred console shows there too) and its texture coordinates put the picture's
+ * rows 0 and 1 on the band's edges. */
 TEST(client_screen, view_blend_publishes_its_rectangle) {
     texture_t const *pics[MAX_IMAGES] = {0};
     player_t ps = {0};
     viewDef_t view = {0};
+    rect_t const band = SCR_ViewBlendRect(&CL_Canvas()->scene);
 
     ps.cinefilter_color = MAKE(color32_t, 255, 0, 0, 255);
-    SCR_SetupViewBlend(&view, &ps, pics);
-    T_ASSERT(view.blend.rect.h > 0.0f && view.blend.rect.y > 0.0f);
-    T_ASSERT(view.blend.rect.y + view.blend.rect.h < UI_BASE_HEIGHT - 0.1f);
-    ps.cinefilter_color.a = 0, ps.cinefade = 1.0f;
-    view = (viewDef_t){0};
-    SCR_SetupViewBlend(&view, &ps, pics);
-    T_ASSERT(view.blend.rect.h > 0.0f && view.blend.rect.y > 0.0f);
+    ps.cinefilter_uv.max = MAKE(vec2_t, 1, 1);
+    FOR_LOOP(i, 2) {
+        if (i) ps.cinefilter_color.a = 0, ps.cinefade = 1.0f;
+        view = (viewDef_t){0};
+        SCR_SetupViewBlend(&view, &ps, pics);
+        T_FEQ(view.blend.uv.y + (band.y - view.blend.rect.y) / view.blend.rect.h * view.blend.uv.h, 0.0f, 0.0001f);
+        T_FEQ(view.blend.uv.y + (band.y + band.h - view.blend.rect.y) / view.blend.rect.h * view.blend.uv.h, 1.0f,
+              0.0001f);
+        T_ASSERT(view.blend.rect.y <= band.y && view.blend.rect.y + view.blend.rect.h >= band.y + band.h);
+    }
 }

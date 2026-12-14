@@ -126,6 +126,8 @@ static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy);
 static bool move_displacement_steer(edict_t *self, moveAvoidPolicy_t policy);
 static bool move_cell_walker(edict_t const *unit);
 static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle);
+static bool move_chase_hold(edict_t *self);
+static bool move_path_granted(edict_t *self);
 static void move_local_route_clear(edict_t *self);
 
 #define MOVE_ROUTE_RESUME_MS 500u
@@ -394,7 +396,8 @@ static float unit_current_speed(edict_t const *self) {
     if (self->movement && self->movement->group_speed > 0 && self->movement->group_speed < speed &&
         (unit_is_walking(self) || S_AttackMoveWalking(self)))
         speed = self->movement->group_speed;
-    return MAX(0.0f, speed);
+    /* #1674: a harvesting worker's gold walks are paced after the Min/MaxUnitSpeed clamp: 1.29.2 measured 130.8. */
+    return MAX(0.0f, speed) * S_GoldTripPace(self);
 }
 
 float unit_movedistance(edict_t *self) {
@@ -1260,6 +1263,32 @@ static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle) {
            Vector2_distance(&self->goalentity->s.origin2, &b->goalentity->s.origin2) < 1.0f;
 }
 
+/* How a walker with a body waits at a unit in its way, before it slides round it (crowd-melee.md#the-clash). In
+ * 1.29.2's clash of two blocks of 24 Footmen a blocked Footman stood, then walked one way round; Open Work Work's slid
+ * round at once, a tick aside and the next back: 75 reversals where 1.29.2's made 35 (crowd-melee-all.j).
+ * - At a standing unit it stands and asks for a new path, served from the shared budget (move_path_granted, which
+ *   unit_changeangle_policy waits on), as 1.29.2's walker did at a paused Footman (path-requeue.j,
+ *   unit-placement-cells.md#path-requests); served, the detour search round the standing bodies is due at once
+ *   (move_idle_detour_steer). One request per MOVE_DETOUR_RETRY_MS: blocked again on its new way, it slides.
+ * - A chaser stands behind a walker going its way (headings less than 90 degrees apart) while that one moves and is
+ *   not pinned: the Footman behind its block's front rank, which stops to fight, steps on as the rank does.
+ * Zero-collision walkers keep #969's lanes. */
+static bool move_wait_at_blocker(edict_t *self, edict_t const *b) {
+    movement_t *m = self->movement;
+    if (!b || !self->collision || !(b->svflags & SVF_MONSTER) || !self->goalentity) return false;
+    if (b->currentmove && b->currentmove->travel)
+        return move_chasing(self) && b->movement && G_UnitIsMoving(b) &&
+               b->movement->blocked_frames < MOVE_CLOSE_UP_PINNED &&
+               cosf(angle_wrap(b->movement->heading - m->heading)) > 0 && move_chase_hold(self);
+    if (m->path_request) return !move_path_granted(self) && move_chase_hold(self);
+    /* The crowd standing on a walker's own point settles it instead (move_at_goal_crowd, #681). */
+    if (!move_chasing(self) && Vector2_distance(&self->s.origin2, &self->goalentity->s.origin2) <= MOVE_CROWD_REACH)
+        return false;
+    if (m->dynamic_retry_valid && (uint32_t)(level.time - m->dynamic_retry_time) < MOVE_DETOUR_RETRY_MS) return false;
+    m->path_request = ++level.paths.seq, m->dynamic_retry_valid = false;
+    return move_chase_hold(self);
+}
+
 /* #969: look along the clear step's continuation. Equal-speed walkers used to stay exactly in line.
  * The follower changes lanes even at 64 apart, drifting by 12 to 16 degrees in 1.29.2's centred wave (the
  * lane over at twice the yield reach; it swung 27 to 45 degrees here). Only a walker of the current lane is
@@ -1341,6 +1370,8 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
         return goal_angle;
     if (move_leg_queue(self, b, goal_angle))
         return goal_angle;
+    if (policy == MOVE_AVOID_GENERIC && collision_policy == MOVE_COLLIDE_UNITS && move_wait_at_blocker(self, b))
+        return self->facing;
     /* A walker standing aside for this one (move_step_round) is passed as a standing unit is, not waited behind. */
     if (b && unit_is_walking(self) && unit_is_walking(b) && !(b->movement && b->movement->yield_until > level.time) &&
         unit_current_speed(self) > unit_current_speed(b)) {
@@ -1673,8 +1704,8 @@ static void move_serve_paths(void) {
 }
 
 /* True once this walker's path request has been served; one asked after the tick's pass takes what budget is left,
- * as it is the newest. TODO: 1.29.2's re-path round a blocker waits in this budget too (path-requeue.j), but here a
- * walker slides round blockers without asking for a path, so only a leg's first path is served from it. */
+ * as it is the newest. A leg's first path asks, and so does a walker with a body stopped by a standing unit
+ * (move_wait_at_blocker, path-requeue.j). */
 static bool move_path_granted(edict_t *self) {
     move_serve_paths();
     if (!self->movement->path_request) return true;
@@ -2999,7 +3030,12 @@ static void ai_follow_walk(edict_t *ent) {
         return;
     }
 
-    if (!ent->movement || standing) move_reset_progress(ent);
+    /* Fix (#1620): a walk starts afresh only when the follow has no movement record, as after it stood on its line.
+     * It also restarted on every tick its unit played stand, which since the walk stopped setting its animation
+     * here (7b47f3303) is every tick it waits for its route: each reset dropped the route and the closest-reachable
+     * approach worked out the tick before, so a follower of a unit it cannot reach stood in its pocket, 481 from
+     * the mate where 1.29.2's walked out to 358 (follow-stop.j f450). */
+    if (!ent->movement) move_reset_progress(ent);
     unit_changeangle(ent);
     if (ent->movement->flow_unreachable) {
         unit_setanimation(ent, "stand");
@@ -3532,10 +3568,13 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
     return issued;
 }
 
-/* GroupPointOrder's move (1.29.2 measured on a flat map, docs/games/warcraft-3/group-order-spread.md, #682): the group
- * stands in move_setup_formation's grid, walks at its slowest member's speed, and every unit's issued point, as
- * triggers read it, is the group's. A unit that cannot walk with the group (immobile, inside a gold mine, past
- * MAX_SELECTED_ENTITIES), and every other order, is issued to the point unit by unit as before. */
+/* GroupPointOrder's move and attack (1.29.2 measured on a flat map, docs/games/warcraft-3/group-order-spread.md, #682):
+ * the group stands in move_setup_formation's grid, walks at its slowest member's speed, and every unit's issued point,
+ * as triggers read it, is the group's. A unit that cannot walk with the group (immobile, inside a gold mine, past
+ * MAX_SELECTED_ENTITIES), and every other order, is issued to the point unit by unit as before. Fix: the attack went
+ * unit by unit to the bare point, so 12 Footmen ended packed 102 from it on Lost Temple, 192 across; 1.29.2's stood in
+ * the move's grid, 224 from it and 571 across (tools/parity/probes/group-attack-spread.j), and two attack-moved
+ * blocks met on a front that narrow (docs/games/warcraft-3/crowd-melee.md#the-front). */
 bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t order, vec2_t const *point) {
     edict_t *units[MAX_SELECTED_ENTITIES];
     moveSlot_t reserved[MAX_SELECTED_ENTITIES];
@@ -3545,8 +3584,9 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
     moveFormation_t form;
     float speed;
     bool any = false;
+    cstring_t const name = order == G_StringOrderId("move") ? "move" : order == G_StringOrderId("attack") ? "attack" : NULL;
 
-    FOR_LOOP(i, order == G_StringOrderId("move") ? MIN(count, MAX_SELECTED_ENTITIES) : 0)
+    FOR_LOOP(i, name ? MIN(count, MAX_SELECTED_ENTITIES) : 0)
         member[i] = group[i] && !M_IsDead(group[i]) && move_group_member(group[i]);
     FOR_LOOP(i, MIN(count, MAX_SELECTED_ENTITIES)) {
         if (!member[i]) continue;
@@ -3570,7 +3610,7 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
         if (!move_find_reserved_slot(point, &preferred, units[i]->collision, flags, form.spacing, n, reserved, i, &target))
             CM_ClosestPathablePointForRadiusFlags(point, units[i]->collision, flags, &target);
         reserved[i] = (moveSlot_t){ target, units[i]->collision };
-        any |= G_IssueGroupPointOrder(units[i], "move", &target, false, units[i]->s.player, speed, group_id, point);
+        any |= G_IssueGroupPointOrder(units[i], name, &target, false, units[i]->s.player, speed, group_id, point);
     }
     return any;
 }

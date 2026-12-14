@@ -464,6 +464,7 @@ static void SP_SpawnDestructable(edict_t *edict) {
     dstr->alive_pathtex = M_LoadPathTex(path_tex);
     dstr->death_pathtex = M_LoadPathTex(row->deathPathingTexture);
     edict->pathtex = dstr->alive_pathtex;
+    G_PutDestructableOnGrid(edict);
     /* selcircsize is an authored diameter for the selection circle. The
      * destructable radius remains the gameplay collision footprint below. */
     edict->s.radius = W3_SelectionRadius(W3_MODEL_DESTRUCTS, row->selcircsize, radius);

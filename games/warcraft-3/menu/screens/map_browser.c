@@ -24,7 +24,8 @@
 #define MB_VISIBLE_ROWS 11 // rows; LocalMultiplayerJoin's game list shows eleven
 #define MB_QUERY_MAX 40 // characters of a search
 #define MB_INFO_ROWS 3 // label rows below the author and game version: file size, downloads, on disk
-#define MB_DESC_HEIGHT 0.17f // FDF units; the description below the rows, down to the panel's lower edge
+#define MB_DESC_HEIGHT 0.072f // FDF units; the most the description below the rows takes, down to the panel's inner
+                             // lower edge (measured in a 1600x1200 shot); cut to whole lines. 0.17 ran past the panel
 #define MB_ON_DISK "|cff80ff80" // the green of a map that is on disk, in the list and the On Disk row
 #define MB_POPUP_WIDTH 0.15f // FDF units; the sort and players popups beside "Maps:" fit the list's 0.37 width
 #define MB_POPUP_HEIGHT 0.025f // FDF units; OptionsPopupMenuTemplate's height
@@ -49,6 +50,7 @@ typedef struct {
     MapInfoPane_t pane_template, pane;
     frameDef_t *label[MB_INFO_ROWS], *value[MB_INFO_ROWS];
     frameDef_t *desc_label, *desc;  /* the pane's Map Description, below the rows: the compact pane hides its own */
+    frameDef_t *note;               /* over the preview's box: "Loading preview..." or "No preview" */
     mbPopup_t sort, players;        /* the site's order, and at least this many player slots */
     uiMapListState_t list;
     menuMapSiteRow_t row;      /* the selected row as last read */
@@ -80,7 +82,7 @@ static mapBrowser_t mb;
 
 static bool MapBrowser_LoadScreen(void) {
     return UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf") && UI_EnsureFDF("UI\\FrameDef\\Glue\\StandardTemplates.fdf") &&
-           UI_EnsureFDF("UI\\FrameDef\\Glue\\OptionsMenu.fdf") &&
+           UI_EnsureFDF("UI\\FrameDef\\Glue\\OptionsMenu.fdf") && UI_EnsureFDF("UI\\FrameDef\\Glue\\GameChatroom.fdf") &&
            LocalMultiplayerJoin_Load(&mb.join) && MapListBox_Load(&mb.list_template) && MapInfoPane_Load(&mb.pane_template);
 }
 
@@ -109,6 +111,41 @@ static void MapBrowser_AddInfoRow(uint32_t i, frameDef_t *above) {
     UI_SetPoint(value, FRAMEPOINT_TOPLEFT, label, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
     MapBrowser_Text(label, mb_info_labels[i]);
     mb.label[i] = label, mb.value[i] = value;
+}
+
+/* The Map Description below the rows: the lobby chat's TEXTAREA (GameChatroom's ChatTextArea, its scrollbar the map
+ * list's StandardScrollBarTemplate) with the pane's small text, wrapped and scrolled by its scrollbar or the wheel. It
+ * was the pane's TEXT, and a long description ran past the panel's bottom. */
+static void MapBrowser_AddDescription(void) {
+    frameDef_t const *area = UI_FindFrame("ChatTextArea");
+    if (!mb.pane.MapDescLabel || !mb.pane.MapDescValue || !area || !(mb.desc_label = UI_CloneFrameTree(mb.pane.MapDescLabel, mb.f.GameSummaryPanel)) ||
+        !(mb.desc = UI_CloneFrameTree(area, mb.f.GameSummaryPanel)))
+        return (void)mi.Printf("MapBrowser: no ChatTextArea for the map description\n");
+    snprintf(mb.desc_label->Name, sizeof(mb.desc_label->Name), "MapBrowserDescLabel");
+    snprintf(mb.desc->Name, sizeof(mb.desc->Name), "MapBrowserDesc");
+    mb.desc->Font = mb.pane.MapDescValue->Font;
+    /* the chat's own step is 0.01 + 0.0015 for its 0.011 font; the gap keeps the last line's descenders inside the
+     * area's clip, which cut them at one font height a line */
+    mb.desc->TextArea.LineHeight = mb.desc->Font.Size, mb.desc->TextArea.LineGap = mb.desc->Font.Size * 0.15f;
+    mb.desc->TextArea.MaxLines = 0, mb.desc->AnyPointsSet = false; /* its chat anchors came with the clone */
+    UI_SetHidden(mb.desc_label, false), UI_SetHidden(mb.desc, false);
+    UI_SetPoint(mb.desc_label, FRAMEPOINT_TOPLEFT, mb.label[MB_INFO_ROWS - 1], FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.012f);
+    float const step = mb.desc->TextArea.LineHeight + mb.desc->TextArea.LineGap;
+    UI_SetSize(mb.desc, mb.f.GameCreatorLabel->Width, floorf(MB_DESC_HEIGHT / step) * step);
+    UI_SetPoint(mb.desc, FRAMEPOINT_TOPLEFT, mb.desc_label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.002f);
+}
+
+/* A line of the pane's small text in the middle of the preview's box, saying why it is empty: the picture is on its
+ * way, or the site has none this game can show. An empty box said neither. */
+static void MapBrowser_AddPreviewNote(void) {
+    if (!mb.pane.MapDescValue || !mb.pane.MinimapImageBackdrop || !(mb.note = UI_CloneFrameTree(mb.pane.MapDescValue, mb.pane.MapInfoPane)))
+        return;
+    snprintf(mb.note->Name, sizeof(mb.note->Name), "MapBrowserPreviewNote");
+    mb.note->Font.Justification.Horizontal = FONT_JUSTIFYCENTER, mb.note->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
+    mb.note->AnyPointsSet = false; /* the description's anchors came with the clone: below its label, to the bottom */
+    UI_SetSize(mb.note, mb.pane.MinimapImage ? mb.pane.MinimapImage->Width : 0.13125f, 0.0f);
+    UI_SetPoint(mb.note, FRAMEPOINT_CENTER, mb.pane.MinimapImageBackdrop, FRAMEPOINT_CENTER, 0.0f, 0.0f);
+    UI_SetHidden(mb.note, false);
 }
 
 /* The container's map list or info pane: the copy LocalMultiplayerJoin already holds when the LAN screen was built
@@ -147,7 +184,7 @@ static bool MapBrowser_Build(void) {
     mb.built = false;
     memset(&mb.f, 0, sizeof(mb.f)), memset(&mb.list_box, 0, sizeof(mb.list_box)), memset(&mb.pane, 0, sizeof(mb.pane));
     memset(mb.label, 0, sizeof(mb.label)), memset(mb.value, 0, sizeof(mb.value));
-    mb.desc_label = mb.desc = NULL;
+    mb.desc_label = mb.desc = mb.note = NULL;
     if (!mb.join.LocalMultiplayerJoin || !(root = UI_CloneFrameTree(mb.join.LocalMultiplayerJoin, NULL)) ||
         !LocalMultiplayerJoin_Bind(&mb.f, root)) {
         mi.Printf("MapBrowser: LocalMultiplayerJoin could not be cloned\n");
@@ -160,15 +197,8 @@ static bool MapBrowser_Build(void) {
     if ((root = MapBrowser_Child(mb.f.MapInfoPaneContainer, mb.pane_template.MapInfoPane, "MapInfoPane")) && MapInfoPane_Bind(&mb.pane, root))
         UI_LayoutMapInfoPane(root);
     FOR_LOOP(i, MB_INFO_ROWS) MapBrowser_AddInfoRow(i, i ? mb.label[i - 1] : mb.f.GameSpeedLabel);
-    if (mb.pane.MapDescLabel && (mb.desc_label = UI_CloneFrameTree(mb.pane.MapDescLabel, mb.f.GameSummaryPanel)) &&
-        (mb.desc = UI_CloneFrameTree(mb.pane.MapDescValue, mb.f.GameSummaryPanel))) {
-        snprintf(mb.desc_label->Name, sizeof(mb.desc_label->Name), "MapBrowserDescLabel");
-        snprintf(mb.desc->Name, sizeof(mb.desc->Name), "MapBrowserDesc");
-        UI_SetHidden(mb.desc_label, false), UI_SetHidden(mb.desc, false);
-        UI_SetPoint(mb.desc_label, FRAMEPOINT_TOPLEFT, mb.label[MB_INFO_ROWS - 1], FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.012f);
-        UI_SetSize(mb.desc, mb.f.GameCreatorLabel->Width, MB_DESC_HEIGHT);
-        UI_SetPoint(mb.desc, FRAMEPOINT_TOPLEFT, mb.desc_label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.002f);
-    }
+    MapBrowser_AddDescription();
+    MapBrowser_AddPreviewNote();
     MapBrowser_AddPopup(&mb.players, "Players", ui_player_choices, ui_player_choice_count, "menu_mapsite_players");
     MapBrowser_AddPopup(&mb.sort, "Sort", mb_sorts, sizeof(mb_sorts) / sizeof(*mb_sorts), "menu_mapsite_sort");
     mb.players.chosen = players, mb.sort.chosen = sort; /* a rebuilt screen shows the choices made before the game */
@@ -205,6 +235,7 @@ static void MapBrowser_ShowRow(void) {
     bool const shown = (r->on_disk && UI_FindMapPreviewTexture(r->path, preview, sizeof(preview))) ||
                        (r->preview[0] && snprintf(preview, sizeof(preview), "%s", r->preview) > 0);
     UI_ShowMapPreview(mb.pane.MinimapImage, shown ? preview : "");
+    MapBrowser_Text(mb.note, !have || shown ? NULL : r->no_preview ? "No preview" : "Loading preview...");
     snprintf(text, sizeof(text), "%u", r->players);
     MapBrowser_Text(mb.pane.MaxPlayersValue, have ? text : NULL);
     MapBrowser_Text(mb.pane.MapNameValue, r->name);
@@ -212,7 +243,7 @@ static void MapBrowser_ShowRow(void) {
     MapBrowser_Text(mb.pane.SuggestedPlayersValue, r->suggested[0] ? r->suggested : have ? "?" : NULL);
     MapBrowser_Text(mb.pane.MapSizeValue, r->width ? UI_MapSizeName(r->width, r->height) : have ? "?" : NULL);
     MapBrowser_Text(mb.pane.MapTilesetValue, tileset ? tileset : have ? "?" : NULL);
-    MapBrowser_Text(mb.desc, r->desc[0] ? r->desc : have && !r->detailed ? "Loading the map's page..." : r->desc);
+    if (mb.desc) UI_TextAreaSetText(mb.desc, r->desc[0] ? r->desc : have && !r->detailed ? "Loading the map's page..." : "");
     MapBrowser_Text(mb.f.GameCreatorValue, r->author);
     MapBrowser_Text(mb.f.GameSpeedValue, r->version);
     snprintf(text, sizeof(text), r->too_big ? "|cffff6060%s, too large|r" : "%s", r->size);

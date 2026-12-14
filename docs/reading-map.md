@@ -141,6 +141,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Hero skill tree, skill points, rank requirements, learning UI, JASS progression | [docs/games/warcraft-3/hero-abilities.md](games/warcraft-3/hero-abilities.md) |
 | WC3 Arthas Paladin/Death Knight abilities, hero aura presentation, corpse revival/sacrifice contracts | [docs/games/warcraft-3/arthas-abilities.md](games/warcraft-3/arthas-abilities.md) |
 | WC3 gathering, immobile units, construction HUD, overhead bars | [docs/games/warcraft-3/economy-and-unit-presentation.md](games/warcraft-3/economy-and-unit-presentation.md) |
+| How long a chop and a gold or lumber trip take, measured against 1.29.2 | [docs/games/warcraft-3/harvest-timing.md](games/warcraft-3/harvest-timing.md) |
 | WC3 hit points and mana under the portrait: invulnerable buildings, text too wide for the portrait | [docs/games/warcraft-3/portrait-hit-points.md](games/warcraft-3/portrait-hit-points.md) |
 | WC3 neutral shops, patrons, item/mercenary stock and purchase/pawn flow | [docs/games/warcraft-3/neutral-shops.md](games/warcraft-3/neutral-shops.md) |
 | WC3 Orc Burrow cargo, Load/Stand Down, occupant state, Burrow attack gating/scaling | [docs/games/warcraft-3/orc-burrows.md](games/warcraft-3/orc-burrows.md) |
@@ -292,6 +293,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Where 1.29.2 sends a computer's unit a script made: the walk to its town, `AImove`, order 851974, not done yet | [docs/games/warcraft-3/player-ai-unit-homing.md](games/warcraft-3/player-ai-unit-homing.md) |
 | What 1.29.2's engine does with a computer's attack captain (retreat, home after the goal, order events) and with `SetDefendPlayer`, measured | [docs/games/warcraft-3/player-ai-captain-measured.md](games/warcraft-3/player-ai-captain-measured.md) |
 | Where a computer builds: rings round the point between hall and mine, the clearances, the measured runs | [docs/games/warcraft-3/ai-build-site.md](games/warcraft-3/ai-build-site.md) |
+| Where a computer's expansion hall goes, and how close to a Gold Mine a Town Hall may stand (768), measured | [docs/games/warcraft-3/ai-expansion-site.md](games/warcraft-3/ai-expansion-site.md) |
 | When a computer's unit steps back from a fight: under 150 life on each hit, a Hero under a third, the open cases | [docs/games/warcraft-3/ai-unit-flee.md](games/warcraft-3/ai-unit-flee.md) |
 | When a computer Hero drinks its healing potion: as an enemy's weapon hit lands, before its damage, measured | [docs/games/warcraft-3/ai-hero-potion-hit.md](games/warcraft-3/ai-hero-potion-hit.md) |
 | WC3 client UI lifecycle, glue Birth/Stand/Death transitions, single-player campaign/mission/custom-game flow | [docs/games/warcraft-3/architecture/ui-flow.md](games/warcraft-3/architecture/ui-flow.md) |

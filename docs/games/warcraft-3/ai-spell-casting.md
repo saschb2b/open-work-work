@@ -184,6 +184,23 @@ From 585 east, walking northwest, west or southwest gave the same split at noon.
 each route drew a throw even with an explicit order on the troll. Both units walking east out of
 contact drew none; native creeps still acquire them (#1201). Prior alertness is still approximated from the hour and sleep permission.
 
+**A creep's Sleep (#1247).** A Neutral Hostile caster's `ACsl` follows the boulder's two triggers, without its life
+band. It sleeps an enemy as that enemy's hit lands on it (`ai_hit_reply`, from `S_TryUnitAIHitCast`), or an enemy a
+camp mate already fights (`ai_camp_support`, the boulder's support check). The engine used to sleep every enemy at
+acquisition. Probes: `tools/parity/probes/creep-sleep-ai.j` and `creep-sleep-support.j` (Harpy Storm-hag `nhrh`, noon,
+map units removed). In 1.29.2:
+
+| Case | Sleep |
+| --- | --- |
+| lone Footman, Paladin or Rifleman, at acquisition | never (about 12 trials) |
+| Paladin a Gnoll of the camp fights | at once, 0.01 s after acquisition |
+| Gnoll fighting a Footman beside the hag, five copies | 2 (at acquisition, mid-fight), none in 12 s in 3 |
+| nine lone hags shot by Riflemen for 20 s | always in the frame of a hit; six hags on 11 of about 32 ready hits, three never in 29 |
+
+`BZ_COMPAT_GUESS`: retail does not answer every trigger, and its gate is not a per-hit roll (three hags with none in
+about ten ready hits each). The engine answers every ready trigger; the gate is #1684. Test:
+`t_creep_sleep_trigger.c`.
+
 `BZ_COMPAT_GUESS`: which unit retail picks, and when, is not known. No table or script states it, so the rule above
 is only the simplest one that matches what is seen in play. Tests assert "casts when valid, not when invalid" and
 nothing about the choice between two valid targets beyond the order above.
@@ -531,7 +548,7 @@ Heroes were level 10 with the spell learned. The initial probe omitted Cannibali
 | Animate Dead | a creep Death Knight, level 10: the same, 2.0 s in beside six, never beside one to five | `ai_cast_raise` |
 | Healing Spray | a creep Alchemist, level 10, beside paused Footmen of its camp: in a fight, sprayed within 1 s of a Footman stepped to 59% (alone, from 61% or 62%) or 55% (one of four, from 90% in steps of 5), never while it stood at 60% for 3 s; then again every 6 to 9 s while one stayed under 60%. Out of a fight, at 10.0 s and 21.7 s with the Footman under 60% since 6 s: the idle turn is slower | `ai_cast_heal_spray`; the engine's idle turn runs at the acquisition cadence |
 | Ancestral Spirit | Give a Master Spirit Walker 600 mana and kill a friendly Tauren 120 away. Set the food cap a second later, once used food settles. At one to four spare, immediate order 852490 every two seconds with no mana lost. At five and six, the same order also targeted the corpse that instant and the effect followed 0.681 s later. No order without training, at 100 mana or for a Footman | `S_AIAncestralSpirit` checks [the corpse edge and retry time](ancestral-spirit.md) |
-| Stone Form | Hold Gargoyles at fixed HP with 410 or 1000 maximum. At 1 s idle, 310 and 900 transformed, 311 and 901 did not. With an enemy Rifleman 220 away both transformed at 150 and stayed aloft at 151. Heal a statue to 410 three seconds later and it immediately orders `unstoneform`. Eight statues healed to 354–410 all waited for full HP | `ai_cast_stone` clears the entry cooldown so the inverse is available |
+| Stone Form | Hold Gargoyles at fixed HP with 410 or 1000 maximum. At 1 s idle, 310 and 900 transformed, 311 and 901 did not. With an enemy Rifleman 220 away both transformed at 150 and stayed aloft at 151. Heal a statue to 410 three seconds later and it immediately orders `unstoneform`. Eight statues healed to 354–410 all waited for full HP | entering leaves no cooldown ([Stone Form](stone-form.md#cooldown)), so the inverse is available |
 | Bear Form | One to seven trained Druids spaced 70 apart beside a Rifleman gave zero to six bears, leaving one caster. A paused partner counted at 332 but not 333. Setting both Druids’ collision to 16 moved those limits to 316 and 317. Two Druids alone stayed casters | `ai_cast_bear` uses 300 plus collision. Both Druids have the same unit type in these controls |
 
 Known rough edges of the channels and wards:
@@ -570,8 +587,9 @@ Known rough edges of the supporting class:
 Known rough edges of the first class:
 
 - The caster does not walk into cast range; it casts on what is in range from where it fights or chases.
-- Sleep is cast on the unit the caster is attacking, and its next hit wakes it. Nothing in the data says that a buff
-  breaks on damage.
+- A computer player's Sleep is cast on the unit the caster is attacking, and its next hit wakes it. Nothing in the
+  data says that a buff breaks on damage. A creep's waits for a hit or a camp mate
+  ([a creep's Sleep](#one-enemy-unit-ai_cast_enemy_unit)).
 - Mana is not saved for anything: the first usable spell in the unit's list is cast as soon as it can be.
 
 ## Extending

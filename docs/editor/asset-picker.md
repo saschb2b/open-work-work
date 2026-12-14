@@ -15,6 +15,8 @@ typed. Here, as in UE5's asset picker and Unity's object picker, Modify Field (E
 - **A filter** (`WESTRING_FILTER`) that takes the keyboard as the dialog opens and ranks by the Command Palette's fuzzy
   score (`Edp_FuzzyScore`, [search everywhere](search.md)) on a file's name (its path's last part without its end) and on
   an extra's name. A whole path is not scored: every icon's path holds the letters of most short queries.
+- **The categories** of an icon, a drop-down at the end of the tabs' row on the game data's tab
+  ([below](#icon-categories)). It opens on Any, so nothing is hidden until a category is chosen.
 - **The list:** icons as a grid of pictures with their names, models as a list of paths. Only the rows in view are
   drawn (`nk_list_view`), so only their textures load. A click puts the path into the field, a double click takes it
   as OK does. The selected entry is highlighted and its path is in the field, so the state never rests on colour alone.
@@ -48,11 +50,33 @@ end. The version is the game's that brought the row; the file says so itself ("V
 data was introduced"). Reign of Chaos lists the rows of 0 and The Frozen Throne those of 1 too: 1.29.2's War3.mpq
 holds both, 20 icons and 4 models of version 1.
 
+## Icon categories
+
+World Editor 1.29.2's `[IconDialog]` has a category drop-down over its icons, but its categories and which icons
+belong to each are in `World Editor.exe`, not in `UI\WorldEditData.txt` or `UI\WorldEditStrings.txt` (no section or
+key of either lists them). So the picker builds them from the data the Object Editor reads (`ed_object_pickcat.c`):
+
+| Category | Its name | What it holds |
+|---|---|---|
+| Any | `WESTRING_ANY` | every icon of the game data; the dialog opens on it |
+| one per Object Editor tab whose `*MetaData.slk` has a field of type `icon` | the tab's (`WESTRING_OE_TYPECAT_*`) | the icons the tab's standard objects name in those fields, as the tables answer for the edition (`Stb_IniCacheFind` over the profile files, every level of a leveled field) |
+| Other | `WESTRING_IMP_TYPE_OTHER` (the Import Manager's "Other") | the icons no object names, `[ExtraIcons]` among them |
+
+In 1.29.2 the tabs with icon fields are units (`uico`, `ussi`, `ucua`), items (`iico`), abilities (`aart`, `auar`,
+`arar`), buffs (`fart`) and upgrades (`gar1`); destructables and doodads have none, so they are no category. Every
+such field is in the profile files; one that was not would be logged and left out. An icon several tabs name is in
+each of their categories. A path matches without regard to case or its end (`.blp`, `.tga`). The categories filter
+the game data's tab; the Imported tab has no drop-down (an import is a custom object's, which the categories do not
+read).
+
+Design (game-design skill, `interface.md`): recognition over recall: opening on Any hides nothing, the categories only
+narrow a long grid; names come from the data the user already sees as the Object Editor's tabs.
+
 ## What differs from World Editor
 
 - One modern dialog instead of `[IconDialog]`'s two drop-downs, and a picker for models, which World Editor types.
-- **Not built** (issue #1531): World Editor's icon categories (units, items, abilities ...) as a filter; its
-  `[IconDialog]` names them in its code, not in its data.
+- **The icon categories** are the Object Editor's tabs with icon fields and Other, from the data; World Editor's own
+  list is its code's and was not measured (`needs-measurement`: its names and order may differ).
 - Model lists and sound labels are picked; World Editor types both.
 - **A model preview** beside the list: the value as it stands turning in its Stand animation, a `.mdl` as the `.mdx`
   the engine reads, or a line that it does not load ([model views](import-preview.md#model-views)).
@@ -62,6 +86,7 @@ holds both, 20 icons and 4 models of version 1.
 | File | What it holds |
 |---|---|
 | `games/warcraft-3/editor/ed_object_pick.c`, `ed_object_pick.h` | The kinds, the lists and the filter, the dialog |
+| `games/warcraft-3/editor/ed_object_pickcat.c`, `ed_object_pickcat.h` | The icon categories: their names, the index of the icons each tab's objects name, the drop-down |
 | `games/warcraft-3/editor/ed_object_ui.c` | Two hook lines: Modify Field opens the picker on an icon or a model; the dialog frame draws it |
 | `games/warcraft-3/editor/ed_we.c` | `Ed_PickLoad` with `UI\WorldEditData.txt` and the strings; `Ed_PickFree` |
 
@@ -73,6 +98,14 @@ holds both, 20 icons and 4 models of version 1.
   on the Footman's icon opens the picker on the game data's tab, the extras' row by its string and both buttons as
   pictures; "arch" keeps the archer alone; a click fills the field; the Imported tab lists the dropped icon; OK sets it
   as one edit and Undo takes it back.
+- `editor_iconcat.the_categories_are_the_icon_tabs_and_hold_their_objects_icons` (`test_editor_iconcat.c`), in both
+  editions: Any, the five tabs by their fixture strings and Other; the Footman's, item iXpm's and upgrade RXhw's
+  (second level) icons in their tabs' categories from each edition's own profile files (the other edition's file
+  falls to Other), ability AXhb's and buff BXhb's apart in Reign of Chaos, `[ExtraIcons]` and the unnamed buttons in
+  Other (`tools/wc3fixturegen.py pathtex` makes the buttons).
+- `editor_iconcat.the_drop_down_narrows_the_game_datas_icons`: the picker opens on Any, the drop-down's Units keeps
+  the Footman's icon alone of the fixture's, Other the extras and the unnamed buttons; the Imported tab has no
+  drop-down.
 - `editor_listpick.the_extras_list_the_rows_of_their_game_version` (`test_editor_listpick.c`): a fixture row of
   version 1 in each edition's `[ExtraIcons]` and `[ExtraModels]` is listed in The Frozen Throne alone; the labels of
   the fixture's tables; no Imported labels.

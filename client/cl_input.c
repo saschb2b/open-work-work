@@ -35,9 +35,11 @@ static void CL_InputKeyEvent(keyCode_t key, uint32_t mods, bool down, uint32_t t
 static void CL_GamepadDispatchPointer(uint32_t type, uint8_t button, int x, int y);
 
 
+/* `inside`: a pointer event has put mouse.origin in the window since it started or the pointer last left. Until then
+ * the origin is (0,0) or stale, which is no place the player put the pointer. */
 static struct {
     uint32_t buttons, sent, last_ms;
-    bool select, look, focus, touch_pointer;
+    bool select, look, focus, touch_pointer, inside;
     vec2_t down, travel;
     uint32_t last_select_entity, last_select_ms;
     SDL_Cursor *arrow, *cross, *hand;
@@ -2116,8 +2118,11 @@ vec2_t CL_MouseScroll(void) {
     vec2_t dir = {0};
     /* A replay's camera is the watched player's recorded one (issue #1326): the edge scrolled it and showed the scroll
      * cursor, though the replay bar keeps every key and click from the world. */
+    /* Not before the pointer has been in the window (issue #1776): the origin starts at (0,0), inside the top-left
+     * margins, and scrolled the camera up-left in a window the pointer never entered (a hidden run, another monitor)
+     * or had left. 1.29.2 does not edge-scroll with the pointer outside its window. */
     if (!CL_GameplayInputReady() || CL_ReplayActive() || input.touch_pointer || input.look || camera_drag.active ||
-        Cvar_Value("cl_camera_edge_scroll", 0) == 0)
+        !input.inside || Cvar_Value("cl_camera_edge_scroll", 0) == 0)
         return dir;
     size2_t win = re.GetWindowSize();
     float x = mouse.origin.x, y = mouse.origin.y, margin = Cvar_Value("cl_camera_edge_margin", 6);
@@ -2267,6 +2272,9 @@ static bool CL_WindowEvent(SDL_WindowEvent const *event) {
             pan_motion.pending = false;
             pinch_motion.pending = false;
             memset(mouse_button_keys, 0, sizeof(mouse_button_keys));
+            break;
+        case SDL_WINDOWEVENT_LEAVE:
+            input.inside = false;
             break;
         case SDL_WINDOWEVENT_MOVED:
         case SDL_WINDOWEVENT_RESIZED:
@@ -2422,6 +2430,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                 break;
             case SDL_MOUSEMOTION:
                 input.touch_pointer = translated_touch;
+                input.inside = true;
                 mouse.origin.x = event.motion.x;
                 mouse.origin.y = event.motion.y;
                 break;
@@ -4311,7 +4320,7 @@ TEST(client_input, edge_scroll_cursor_lifecycle) {
     bool old_west = cam_west;
     memcpy(saved, &cl, sizeof(cl));
     memset(&cl, 0, sizeof(cl));
-    input = (__typeof__(input)){ .focus = true };
+    input = (__typeof__(input)){ .focus = true, .inside = true };
     cls.state = ca_active; cls.key_dest = key_game;
     cl.playerstate.client_ui_state = CLIENT_UI_GAME;
     re.GetWindowSize = CL_TestWindowSize;
@@ -4361,6 +4370,39 @@ TEST(client_input, edge_scroll_cursor_lifecycle) {
     FOR_LOOP(i, MAX_LAYOUT_LAYERS) SCR_SetLayoutLayer(i, cl.layout[i]);
     Cvar_SetValue("cl_camera_edge_scroll", old_edge); Cvar_SetValue("cl_camera_edge_margin", old_margin);
     Cvar_SetValue("cl_camera_far_edge_margin", old_far_margin);
+}
+
+/* Issue #1776: with the pointer never in the window, the origin's (0,0) scrolled the camera up-left in every hidden
+ * run; a pointer that left the window kept scrolling toward the edge it left by. Events arrive in the console so
+ * the hover pick (renderer) stays out of it. */
+TEST(client_input, edge_scroll_waits_for_the_pointer_in_the_window) {
+    struct client_static old_cls = cls;
+    refExport_t old_re = re;
+    __typeof__(input) old_input = input;
+    mouseEvent_t old_mouse = mouse;
+    float old_edge = Cvar_Value("cl_camera_edge_scroll", 0), old_margin = Cvar_Value("cl_camera_edge_margin", 6);
+    int old_ui = cl.playerstate.client_ui_state;
+    CL_TestInputStart();
+    input = (__typeof__(input)){ .focus = true };
+    mouse.origin = (vec2_t){ 0, 0 };
+    cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
+    Cvar_Set("cl_camera_edge_scroll", "1"); Cvar_Set("cl_camera_edge_margin", "6");
+    T_FEQ(CL_MouseScroll().x, 0, 0.001f);
+    T_FEQ(CL_MouseScroll().y, 0, 0.001f);
+    cls.key_dest = key_console;
+    test_drop_events[0] = (SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = 0, .y = 384 } };
+    test_drop_cursor = 0; test_drop_count = 1;
+    CL_InputEvents(CL_TestPollDropEvents);
+    cls.key_dest = key_game;
+    T_FEQ(CL_MouseScroll().x, -1, 0.001f);
+    cls.key_dest = key_console;
+    test_drop_events[0] = (SDL_Event){ .window = { .type = SDL_WINDOWEVENT, .event = SDL_WINDOWEVENT_LEAVE } };
+    test_drop_cursor = 0; test_drop_count = 1;
+    CL_InputEvents(CL_TestPollDropEvents);
+    cls.key_dest = key_game;
+    T_FEQ(CL_MouseScroll().x, 0, 0.001f);
+    cls = old_cls; re = old_re; input = old_input; mouse = old_mouse; cl.playerstate.client_ui_state = old_ui;
+    Cvar_SetValue("cl_camera_edge_scroll", old_edge); Cvar_SetValue("cl_camera_edge_margin", old_margin);
 }
 
 /* Direct touches own their single-finger click without SDL's mouse synthesis.

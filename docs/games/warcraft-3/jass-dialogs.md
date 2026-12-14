@@ -59,7 +59,8 @@ Ours draws it as the player's cinefilter: `G_WriteClientCineFilter` (`g_main.c`)
 `WC3_DIALOG_DIM_ALPHA` (157 of 255, 0.384 left) with `BLEND_MODE_BLEND` while the player has any modal bit
 (`WC3_MODAL_DIALOG`; `WC3_MODAL_CLIENT`, which the client sends for the windows without `UI_WINDOW_NO_PAUSE`: the
 Game Menu, Quests and the Log; `WC3_MODAL_QUEST`), the game is not paused by `PauseGame`, and the map shows no
-filter of its own. So it covers the 3D view only and stays under every HUD layer ([cinematics](cinematics.md)). The
+filter of its own. So it covers the 3D view only, the world beside a centred console on a wide window included
+([cine filter](cine-filter.md#beside-the-bars)), and stays under every HUD layer ([cinematics](cinematics.md)). The
 Allies dialog has no allies to show in a single-player game, so it was not measured; ours does not dim under it
 (`UI_WINDOW_NO_PAUSE`), nor under the Messaging dialog. Nor is a multiplayer game measured, where these windows do
 not pause; ours dims there too. The filter is written every frame and also by `G_SetClientModal`, because a modal

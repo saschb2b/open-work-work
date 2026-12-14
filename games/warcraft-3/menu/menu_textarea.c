@@ -99,3 +99,15 @@ void UI_TextAreaAddText(frameDef_t *frame, cstring_t line) {
     bar->Slider.MaxValue = max;
     bar->Slider.StepSize = 1.0f;
 }
+
+/* Replaces the text and shows its first line: a description reads from its top, where a chat shows its newest line.
+ * The scrollbar's value is the lines below the view, so the top is its maximum. */
+void UI_TextAreaSetText(frameDef_t *frame, cstring_t text) {
+    frameDef_t *bar = UI_TextAreaBar(frame);
+    UI_SetTextPointer(frame, NULL);
+    if (bar)
+        bar->Slider.InitialValue = bar->Slider.MaxValue = 0.0f;
+    UI_TextAreaAddText(frame, text);
+    if (bar)
+        bar->Slider.InitialValue = bar->Slider.MaxValue;
+}

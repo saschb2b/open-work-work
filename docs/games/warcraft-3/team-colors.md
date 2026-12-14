@@ -53,6 +53,18 @@ Player 0's color, not its caster's. Not separated by this run: whether that is s
 since the local player was slot 0 (`maptool -scenario` cannot yet make slot 0 a computer). `t_ground_effect_team_color.c`
 holds it.
 
+### Neutral Passive buildings measured in 1.29.2
+
+A Neutral Passive building's team-colour parts are flat black: 1.29.2's `TeamColor24-27.blp` are solid black 8x8
+pictures (`mpqtool -data "$WC3DATA" cat "ReplaceableTextures\TeamColor\TeamColor27.blp"`), and the Tavern's (`ntav`)
+roof is a team-colour layer under a texture whose tile lines vanish on black, so the whole roof reads as one black
+square. Measured 2026-12-14 ([#1453](https://github.com/saschb2b/open-work-work/issues/1453)) with
+`tools/parity/probes/tavern-team-color.j` (its header has the commands): a Neutral Passive and a Player 0 Tavern side
+by side, retail and `tools/oww.py shot` at 1280x720. Both draw the same black roof beside a red one. The game and the
+editor draw it the same way. Before the 24-player widening the neutrals were 12-15, so the editor's
+[Unit Properties shot](../../editor/object-properties.md) shows this Tavern with a violet roof (colour 15), which was
+wrong.
+
 ## Runtime color changes
 
 `SetUnitColor` changes presentation only; it does not change ownership. Explicit unit colors are stored with `WC3_UNIT_COLOR_OVERRIDE_FLAG`, allowing explicit red to remain distinguishable from the default/no-override state across campaign game-cache restore. Legacy nonzero raw `unit_color` values remain accepted when restoring older Open Work Work state.

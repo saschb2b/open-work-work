@@ -32,7 +32,10 @@ tools/oww.py tick 'Maps/dota683c.w3x' --ticks 1800 --warmup 600 --home build/tic
   the repository) and name them `Maps/<file>`.
 - Nobody gives orders. The map's triggers and computer players play; a map that waits for a player (a mode vote, a
   builder) measures the waiting. A melee map started with `+map` gets one computer player (player 1, with its
-  race's `Scripts\<race>.ai`; the log says `WC3 AI: player 1 started ...`); the other slots stay empty.
+  race's `Scripts\<race>.ai`; the log says `WC3 AI: player 1 started ...`); the other slots stay empty. A direct
+  launch plays 1.29.2's fixed seed (`g_game_options.c`), so that computer is Undead on Divide and Conquer and Lost
+  Temple in every run and two builds play the same game; `-- +set wc3_test_fixedseed 0` after the map draws the race
+  and starts from the run's random seed instead.
 - It prints mean, p50, p95, p99 and max per part after `--warmup` ticks, the load average, and keeps the whole log
   and a CSV of every tick (`build/logs/tick-<map>-<run>.csv`) for finding *when* a part spikes.
 - Other programs on the machine change the numbers more than anything else. The p50 is steadier than the p99; repeat
@@ -79,7 +82,7 @@ median. What the CSVs show:
   273 of the 275 ticks with over 20 ms of `ai` fall on frames ending in 2: the script wakes once a game second and
   takes 81–124 ms at p99 (`jass` is the same number: the time is in the script and the natives it calls), and almost
   nothing in between. Lost Temple's `human.ai` shows the same rhythm, up to 280 ms. A game with several computers
-  adds one such load per computer.
+  adds one such load per computer. Fixed by #1267 (see [Hotspots](#hotspots)).
 - **DotA's own triggers hitch once each**: 330–590 ms of `scripts` at tick 750 and 180–280 ms at tick 1060 in each
   run, the map's one-time set-up, which a player feels as a freeze 75 and 106 seconds in.
 - **Snapshots cost 4–12 ms a tick for one client** (p50) on maps with 6,500–8,500 edicts, and a host pays that per
@@ -94,9 +97,19 @@ median. What the CSVs show:
 
 Each is an issue labelled `performance`; fix one per pull request with a Before | After table from this tool.
 
-- [#1267](https://github.com/saschb2b/open-work-work/issues/1267): a computer player's AI script takes up to 280 ms
-  once a game second
-- [#1268](https://github.com/saschb2b/open-work-work/issues/1268): DotA set-up triggers hitch for 0.3–0.6 s
+- [#1267](https://github.com/saschb2b/open-work-work/issues/1267), fixed: a computer player's AI script took up to
+  280 ms once a game second. A sampled profile put nine tenths of `ai` in the town natives (`TownHasMine`,
+  `GetMinesOwned`, `GetGoldOwned`, `HarvestGold`): they brought the towns up to date and scanned every edict for
+  drop-offs and mine overlays once per mine ([what a question costs](player-ai-gathering.md#towns-and-mines)). Side
+  by side on one loaded machine (load 20–32, 1800 ticks after 600, the direct launch's fixed seed: Undead on both
+  maps), `ai` p99 went from 57–66 ms to 2.1–2.5 ms on Divide and Conquer and from 19–31 ms to 2.6–3.2 ms on Lost
+  Temple; tick p99 on Divide and Conquer from 68–77 ms to 13–15 ms. Seeded `WC3_TRACE_AI=1` builds before and
+  after printed the same AI trace and unit counts on every tick for Undead, Human and Orc starts.
+- [#1268](https://github.com/saschb2b/open-work-work/issues/1268): DotA set-up triggers hitch for 0.3–0.6 s. In the
+  first second its terrain scan (`VP2`, a trigger condition) appends to eight global arrays by a counter;
+  each `a[i]` walked a linked list, 40–230 ms of `scripts` a tick in ticks 3–7. Arrays now find an index in one step
+  (`jarray.c`): 7–40 ms in the same runs. At 1:15 it creates and removes 34 structures in one tick, each a static
+  obstacle bake; the bake's pathing tables are now rebuilt when next read ([pathfinding](pathfinding.md)).
 - [#1269](https://github.com/saschb2b/open-work-work/issues/1269): snapshots, 4–12 ms a tick per client, two thirds
   of it after the frame is built. `SV_BuildClientFrame` runs three times a tick per human player (its own snapshot
   and the replay recorder's fogged and full views), so `send_ms` and `snapshots` hold the recorder too: on Divide and
@@ -104,8 +117,11 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   level 6), the datagram 0.2 and the send 0.2. Inside the build, the visibility test was a third and the Faerie Fire
   scan a fifth; Faerie Fire is now asked only of fogged units and the candidates are sorted only after an overflow,
   which took thread CPU in `SV_BuildClientFrame` down about 10% on Divide and Conquer and halved the Faerie Fire
-  scans on DotA. Still open: the recorder's two extra builds and its deflate, and `G_StageTints`, which asks every
-  edict's statuses for every client (a fifth of the snapshot's CPU).
+  scans on DotA. The recorder's two views now reuse the player's own snapshot
+  ([how](../../architecture/replays.md#what-is-recorded)): on Divide and Conquer (seeded, 1 kHz CPU samples over
+  the same 2,468-tick game, byte-identical replays) snapshot CPU went from 11.5 to 8.8 ms a tick and the recorder
+  from 4.9 to 2.0. Still open: the full view's `CanSeeEntity` for every edict, deflate (0.2 ms), and `G_StageTints`,
+  which asks every edict's statuses for every client (2.0 ms, 29% of the player's own snapshot).
 - [#1270](https://github.com/saschb2b/open-work-work/issues/1270), fixed: the entity pass at 2,000 units was four
   fifths the crowd detour search ([its cost](pathfinding.md#local-stationary-body-detours-patch-5)). Side by side
   on one loaded machine (250 ticks after 500), `entities` p50 went from 90–129 ms to 32–51 ms; the 2 December

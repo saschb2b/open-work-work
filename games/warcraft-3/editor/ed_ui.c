@@ -520,9 +520,16 @@ static void Ed_MenuBar(void) {
         FOR_LOOP(m, ED_MENUS) menus_w += Ed_TextWidth(Ed_Text(ed_menus[m].title)) + ED_TITLE_PAD + nk->style.window.spacing.x;
         cstring_t ws[EDP_WS_COUNT];
         FOR_LOOP(w, EDP_WS_COUNT) ws[w] = Edp_WorkspaceName((edpWorkspace_t)w);
-        float const seg_w = Edp_SegmentedWidth(nk, ws, EDP_WS_COUNT);
-        float const right_w = seg_w + ED_SEARCH_W + ED_THEME_W + 4 * nk->style.window.spacing.x;
-        float const gap = MAX(8.0f, (float)ed.window.width - menus_w - right_w - 18.0f);
+        /* each part with the spacing before it; what does not fit folds away in this order, each part still a command
+         * of the Command Palette: the search field down to its glass and key chip, the theme toggle, the workspace
+         * pills. They once ran past the window's edge ("Searc", #1343). room: past the menus, the bar's insets (18)
+         * and the gap's least width (8) */
+        float const sp = nk->style.window.spacing.x, room = (float)ed.window.width - menus_w - 18.0f - 8.0f - sp;
+        float seg = Edp_SegmentedWidth(nk, ws, EDP_WS_COUNT) + sp, search = ED_SEARCH_W + sp, theme = ED_THEME_W + sp;
+        if (seg + search + theme > room) search = MAX(Edp_SearchTriggerMinWidth(nk, "Ctrl+K") + sp, room - seg - theme);
+        if (seg + search + theme > room) theme = 0.0f;
+        if (seg + search + theme > room) seg = 0.0f;
+        float const gap = MAX(8.0f, room + 8.0f - seg - search - theme);
         nk_layout_row_begin(nk, NK_STATIC, row_h, ED_MENUS + EDP_WS_COUNT + 3);
         FOR_LOOP(m, ED_MENUS) {
             cstring_t const title = Ed_Text(ed_menus[m].title);
@@ -538,12 +545,12 @@ static void Ed_MenuBar(void) {
             nk_menu_end(nk);
         }
         nk_layout_row_push(nk, gap), nk_spacing(nk, 1);
-        int const pick = Edp_Segmented(nk, ws, EDP_WS_COUNT, (int)dock->preset);
+        int const pick = seg > 0.0f ? Edp_Segmented(nk, ws, EDP_WS_COUNT, (int)dock->preset) : -1;
         if (pick >= 0) Ed_WorkspaceApplyPreset((edpWorkspace_t)pick);
-        nk_layout_row_push(nk, ED_SEARCH_W);
+        nk_layout_row_push(nk, search - sp);
         if (Edp_SearchTrigger(nk, "Search commands", "Ctrl+K")) Edp_PaletteOpen();
-        nk_layout_row_push(nk, ED_THEME_W);
-        if (Edp_ButtonPill(nk, Edp_ThemeId() == EDP_THEME_DARK ? "Light" : "Dark", false)) Ed_WorkspaceToggleTheme();
+        if (theme > 0.0f) nk_layout_row_push(nk, ED_THEME_W);
+        if (theme > 0.0f && Edp_ButtonPill(nk, Edp_ThemeId() == EDP_THEME_DARK ? "Light" : "Dark", false)) Ed_WorkspaceToggleTheme();
         nk_layout_row_end(nk);
         nk_menubar_end(nk);
         if (modal) Ed_Grey(false);
@@ -755,39 +762,6 @@ static void Ed_Palette(void) {
         }
     }
     nk_end(nk);
-}
-
-/* On the left the pointer's point, the tool and the selection (ed_status.c) in a fixed share of the bar, then what went
- * wrong last; the map, whether it changed, its doodads and units and whether it is a melee map (ed_melee.c) on the
- * right, as wide as its text. */
-static void Ed_StatusBar(void) {
-    struct nk_context *nk = ed.nk;
-    edpTheme_t const *t = Edp_Theme();
-    char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4], info[6 * ED_MAX_STRING];
-    struct nk_rect const sr = Ed_WorkspaceDock()->rects.status;
-    if (ed.doc.open) {
-        edList_t const *doodads = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
-        Ed_MeleeStatus(melee, sizeof(melee));
-        snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u   %s", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS), doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0, melee);
-    }
-    nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->chrome));
-    nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(8.0f, 3.0f));
-    if (nk_begin(nk, "status", sr, Ed_BarFlags())) {
-        struct nk_style_window const *s = &nk->style.window;
-        float const all = (float)ed.window.width - 2 * s->padding.x - 2 * s->spacing.x;
-        float const left = ed.doc.open ? ED_STATUS_INFO * all : 0, right = MIN(Ed_TextWidth(doc) + s->spacing.x, all - left);
-        float const pill = Ed_AgentPillWidth(); /* "AI working..." while a bridge request runs (ed_agent.c) */
-        Ed_StatusInfo(info, sizeof(info));
-        nk_fill_rect(nk_window_get_canvas(nk), nk_rect(sr.x, sr.y, sr.w, 1.0f), 0.0f, t->border_subtle);
-        nk_layout_row(nk, NK_STATIC, sr.h - 6.0f, 4, (float[]){ left, pill, all - left - pill - right - s->spacing.x, right });
-        nk_label_colored(nk, info, NK_TEXT_LEFT, t->text_muted);
-        Ed_AgentPill(nk);
-        nk_label_colored(nk, Ed_ClipPasting() ? Ed_Text(S_PASTEMODE) : ed.status, NK_TEXT_LEFT, ed.status[0] ? t->warning : t->text);
-        Ed_ChromeSaved(nk_widget_bounds(nk), doc);
-        nk_label_colored(nk, doc, NK_TEXT_RIGHT, t->text_muted);
-    }
-    nk_end(nk);
-    nk_style_pop_vec2(nk), nk_style_pop_style_item(nk);
 }
 
 /* A menu item's string as a dialog's title: World Editor's "Save Map As..." without its dots. */

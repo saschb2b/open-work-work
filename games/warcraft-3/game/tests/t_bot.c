@@ -1042,7 +1042,9 @@ TEST(wc3_bot, captain_retreating_reports_attack_captain_state_only) {
     T_ASSERT(!G_BotCaptainRetreating(player));
 }
 
-TEST(wc3_bot, group_flee_enters_retreat_after_persistent_local_disadvantage_and_returns_home) {
+/* 1.29.2 turned the group home in the tick a member took a hit while the enemy outweighed it (player-ai-captain-measured.md,
+ * "Group retreat"): no persistence, the hit itself retreats (G_BotFleeHit is what the damage path calls). */
+TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) {
     static UnitBalance_t const friendly_balance = { .maxHealth = 100, .level = 1 };
     static UnitBalance_t const enemy_balance = { .maxHealth = 100, .level = 4 };
     static UnitWeapons_t const enabled_attack = { .attacksEnabled = 1 };
@@ -1075,15 +1077,8 @@ TEST(wc3_bot, group_flee_enters_retreat_after_persistent_local_disadvantage_and_
 
     level.time = 1000;
     G_BotUpdateGroupFlee(player);
-    T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
-    T_ASSERT(captain->disadvantage_active);
-
-    level.time = 3499;
-    G_BotUpdateGroupFlee(player);
-    T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
-
-    level.time = 3500;
-    G_BotUpdateGroupFlee(player);
+    T_EQ(captain->state, BOT_CAPTAIN_ACTIVE); /* in combat but not hit yet: no turn */
+    G_BotFleeHit(first, enemy, first->health.value);
     T_EQ(captain->state, BOT_CAPTAIN_RETREATING);
     T_ASSERT(G_BotCaptainRetreating(player));
     T_NULL(first->combatentity); T_NULL(second->combatentity);
@@ -1122,10 +1117,8 @@ TEST(wc3_bot, group_flee_policy_disabled_does_not_enter_retreat) {
     captain->units = gi.MemAlloc(sizeof(edict_t *)); ARRAY_COUNT(captain->units) = 1; captain->units[0] = member;
     unit_entercombat(member, enemy);
 
-    level.time = 1000; G_BotUpdateGroupFlee(player);
-    level.time = 10000; G_BotUpdateGroupFlee(player);
+    level.time = 1000; G_BotFleeHit(member, enemy, member->health.value); G_BotUpdateGroupFlee(player);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
-    T_ASSERT(!captain->disadvantage_active);
 }
 
 TEST(wc3_bot, retreating_captain_rejects_attack_refresh_until_home) {

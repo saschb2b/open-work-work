@@ -1,0 +1,30 @@
+#ifndef WC3_BUILD_GRID_H
+#define WC3_BUILD_GRID_H
+
+/* Where a structure's centre snaps on the build grid, shared by the game (a build order's G_SnapBuildingPoint,
+ * CreateUnit's G_PlaceCreatedStructure) and the client's build cursor ghost (CL_GameSnapBuildCursor), so the ghost
+ * stands where the server will build. Measured in 1.29.2: docs/games/warcraft-3/create-structure-snap.md. */
+#include "common/shared.h"
+#include <math.h>
+
+#define WC3_BUILD_GRID 64.0f // world units; the build grid a structure's footprint corners stay on
+#define WC3_BUILD_CELL 32.0f // world units; one pathing cell, one path-texture texel, half a grid step
+
+/* One axis of a centre with a path texture TEXELS wide: truncated toward zero to the grid, then half a step further
+ * from zero when the footprint is an odd number of grid steps wide, which keeps the corners on the grid. A Farm (4
+ * texels) asked for at -1016 stands at -960, a Ziggurat (6) at -992; 0 counts as positive (a Ziggurat at 0 stands at
+ * 32). */
+static inline float WC3_SnapBuildAxis(float v, uint32_t texels) {
+    return truncf(v / WC3_BUILD_GRID) * WC3_BUILD_GRID + ((texels / 2) & 1 ? copysignf(WC3_BUILD_CELL, v) : 0.0f);
+}
+
+/* A centre for a footprint of WIDTH x HEIGHT texels; a structure with no path texture (0) floors to the pathing cell.
+ * TODO: the no-texture case is unmeasured in 1.29.2; it keeps the floor it always had. */
+static inline void WC3_SnapBuildPoint(vec2_t *p, uint32_t width, uint32_t height) {
+    if (!width || !height)
+        *p = MAKE(vec2_t, floorf(p->x / WC3_BUILD_CELL) * WC3_BUILD_CELL, floorf(p->y / WC3_BUILD_CELL) * WC3_BUILD_CELL);
+    else
+        *p = MAKE(vec2_t, WC3_SnapBuildAxis(p->x, width), WC3_SnapBuildAxis(p->y, height));
+}
+
+#endif

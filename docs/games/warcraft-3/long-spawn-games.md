@@ -138,7 +138,8 @@ Measured or read from the code, not fixed yet, roughly by how much they cost:
   evaluate one skeleton each, shadows of moving units are clipped to the terrain every frame, and units with light
   nodes, ribbons or texture animation (heroes, missiles) still draw one layer at a time.
 - **JASS VM copies.** Every filter, condition and thread copies an ~80 KB VM state. `GroupEnum*` runs the filter
-  once per candidate. JASS arrays are linked lists, so `a[i]` walks the list.
+  once per candidate. JASS arrays find `a[i]` in one step (`jarray.c`, #1268); they were linked lists that `a[i]`
+  walked, which cost DotA 6.83c's terrain scan 50-230 ms a tick in its first second.
 - **Event dispatch** scans every handler up to the high-water mark for every queued event.
 - **Fog of war** reveals a disk per unit per viewer every frame (about 5% of host CPU at 2,000 units).
 - **Line Tower Wars mazes.** Every tower that starts, finishes or dies rebakes the whole pathing map and drops every

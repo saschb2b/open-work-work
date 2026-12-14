@@ -36,6 +36,8 @@ typedef struct {
 /* One recorded player. */
 typedef struct {
     client_t *view[REPLAY_NUM_VIEWS];      /* recorder clients that build this player's snapshots (MemAlloc'd) */
+    snapshotMemo_t *memo;                  /* the player's own snapshot of this send pass, which the views reuse (#1269);
+                                            * MemAlloc'd with the views, NULL for a computer's */
     uint8_t datagram[MAX_GAME_DATAGRAM_SIZE]; /* the game datagram the player's client got last, reused by the views */
     uint32_t datagram_size;
     bool has_datagram;                     /* datagram is this frame's, not yet written into the views */
@@ -114,6 +116,8 @@ static uint32_t SV_ReplayPerspective(client_t *cl) {
         hdr->perspectives[hdr->num_perspectives++] = (replayPerspective_t){ .player = player };
         snprintf(hdr->perspectives[p].name, sizeof(UINAME), "%s", cl->name);
         FOR_LOOP(v, REPLAY_NUM_VIEWS) sv_replay.persp[p].view[v] = SV_ReplayNewView(cl->edict, v == REPLAY_VIEW_FULL);
+        sv_replay.persp[p].memo = MemAlloc(sizeof(snapshotMemo_t));
+        sv_replay.persp[p].memo->pass = 0;
         sv_replay.persp[p].player = player;
     }
     FOR_LOOP(v, REPLAY_NUM_VIEWS) SV_ResetDeltaBase(sv_replay.persp[p].view[v]); /* the next snapshots are keyframes */
@@ -173,9 +177,10 @@ static void SV_ReplayBeginComputers(void) {
 
 /* What the server sends every client (multicasts, configstrings once all clients have them) or the entity of a
  * computer player (ent; NULL for every computer) is that computer's perspective's events. False when no recorded
- * computer took it, so PF_Unicast still reports a message nobody receives. HUD layers and windows are taken but not
- * kept: the game authors a client's HUD when it begins and only refreshes selection panels for a computer, which drew
- * empty panels over its view; a computer's perspective has no HUD (docs/architecture/replays.md). */
+ * computer took it, and PF_Unicast drops it, quietly since no connection plays a computer (#1346). HUD layers and
+ * windows are taken but not kept: the game authors a client's HUD when it begins and only refreshes selection panels
+ * for a computer, which drew empty panels over its view; a computer's perspective has no HUD
+ * (docs/architecture/replays.md). */
 bool SV_ReplayComputerEvents(edict_t const *ent, uint8_t const *data, uint32_t size) {
     bool const hud = size && (data[0] == svc_layout || data[0] == svc_window);
     bool taken = false;
@@ -280,6 +285,15 @@ void SV_ReplayDatagram(client_t const *client, uint8_t const *data, uint32_t siz
     persp->datagram_size = size, persp->has_datagram = true;
 }
 
+/* Where the snapshot of a playing connection is remembered for the recorder's views of its player, or NULL: the
+ * recorder is off, the client plays no perspective, or it plays a shared seat, whose snapshots are built in each
+ * machine's view while the views show the player as it rests (SV_ClientView). */
+snapshotMemo_t *SV_ReplayMemo(client_t const *client) {
+    uint32_t const index = (uint32_t)(client - svs.clients);
+    if (!sv_replay.active || client < svs.clients || index >= MAX_CLIENTS || !sv_replay.playing[index]) return NULL;
+    return SV_SeatShared(client) ? NULL : sv_replay.persp[sv_replay.playing[index] - 1].memo;
+}
+
 /* A leaving client's perspective ends before the server tells it so: svc_disconnect is not an event of the replay. */
 void SV_ReplayDropClient(client_t const *client) {
     uint32_t const index = (uint32_t)(client - svs.clients);
@@ -301,7 +315,7 @@ static bool SV_ReplayWriteViews(uint32_t p) {
         int32_t base;
         if (!view) continue; /* a computer's perspective has its fog view alone */
         if (keyframe) SV_ResetDeltaBase(view);
-        SV_BuildClientFrame(view);
+        SV_BuildClientFrameFrom(view, persp->memo);
         SV_QueueFrameWithDatagram(view, persp->datagram, persp->datagram_size);
         memcpy(&base, view->netchan.message.data + 9, sizeof(base)); /* svc_frame, frame, time, then the base */
         Replay_Write(&sv_replay.rec.writer, base == -1 ? REPLAY_REC_KEYFRAME : REPLAY_REC_FRAME, p, v,
@@ -367,6 +381,7 @@ void SV_ReplayStop(void) {
         svReplayPerspective_t *persp = &sv_replay.persp[p];
         if (persp->computer) ge->RecordPlayer(persp->computer, false); /* its fog would reach nothing now */
         FOR_LOOP(v, REPLAY_NUM_VIEWS) SAFE_DELETE(persp->view[v], MemFree);
+        SAFE_DELETE(persp->memo, MemFree);
         persp->computer = NULL;
 
     }

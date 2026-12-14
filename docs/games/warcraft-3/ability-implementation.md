@@ -403,6 +403,17 @@ and `DataC` is each Clockwerk's timed life. A classless ability-owned thinker is
 owned by the factory and runs through `G_RunEntities`; factory removal therefore
 cancels production without adding Pocket Factory rules to general entity code.
 
+Unit morphs (Bear Form `Abrf`, Burrow `Abur`, Stone Form `Astn`, Storm Crow Form
+`Arav`) read their columns as World Editor names them (`WorldEditStrings.txt`,
+`AbilityMetaData.slk`): `DataA` Normal Form Unit (the rawcode, `S_SpellDataId`),
+`UnitID` the other form, `DataB` Morphing Flags, `DataC` Altitude Adjustment
+Duration, `DataD` Landing Delay Time, and for Stone Form `DataE` Life
+Regeneration Rate, per second (8), answered through the `A_LIFE_REGEN` query
+([Stone Form's regeneration](stone-form.md#regeneration)). 1.29.2's rows: `Abrf` and `Abur` `Dur`
+1.45; `Astn` `Dur` 0.5, `DataC` 0.5, `DataD` 0.5; `Arav` `Dur` 0.6, `DataC` 1,
+`DataD` 1. How these make the morph's time is in
+[spell cast phases](spell-cast-phases.md#when-a-unit-morph-changes-type).
+
 ### What is NOT in AbilityData.slk
 
 **Projectile and missile art are not authored in AbilityData.slk.** They live in

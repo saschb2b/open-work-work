@@ -291,6 +291,9 @@ enum {
     /* The minimap draws no fog though the world view keeps it; the game sets it where its rules say the minimap is
      * clear (Warcraft III: a see-all cheat that outlasts a script turning fog back on). */
     FLAG(RDF_NOMINIMAPFOG, 10),
+    /* Ground and models outside the map's playable area draw as in its inside: the game's script turned the boundary
+     * tint off (Warcraft III: EnableWorldFogBoundary(false), as CinematicModeBJ does; issue #1676). */
+    FLAG(RDF_NOFOGBOUNDARY, 11),
 };
 
 #define MAX_COMMANDS 12
@@ -1296,6 +1299,7 @@ typedef struct {
 #define UILABEL_HIDE_OVERFLOW (1u << 1) // label flag; a text wider than its frame is not drawn at all (#732)
 #define UILABEL_ICONS (1u << 2) // label flag; allow inline <Icon,N> images only in text authored for them (#534)
 #define UILABEL_CLIP (1u << 3) // label flag; the text is cut pixel by pixel at its frame's left and right edges (#1345)
+#define UILABEL_ELLIPSIS (1u << 4) // label flag; a text wider than its frame ends in "..." after what fits (timer titles)
 #define UILABEL_LINES_SHIFT 8 // bits; the high byte of uiLabel_t.flags is the most lines drawn, 0 = all (#516)
 #define UILABEL_MAX_LINES(n) ((uint16_t)((n) << UILABEL_LINES_SHIFT)) /* flags for at most n lines, wrapped counted */
 

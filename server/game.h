@@ -311,7 +311,9 @@ struct game_export {
     bool (*IsSnapshotPriorityEntity)(uint32_t player, edict_t const *ent);
     void (*CustomizeEntity)(uint32_t player, edict_t const *ent, entityState_t *state);
     /* Called once per client and frame and may advance per-player state (WC3's blight sweep); the recorder reuses
-     * the bytes it returned instead of calling it again, and calls it once a frame for a computer it records. */
+     * the bytes it returned instead of calling it again, and calls it once a frame for a computer it records. It
+     * must not change what the snapshot hooks above answer: the recorder's views reuse a player's snapshot built
+     * before the datagrams of that frame were written (snapshotMemo_t, server/sv_snapshot_memo.h). */
     uint32_t (*WriteClientDatagram)(edict_t *ent, uint8_t *data, uint32_t size);
     /* The replay recorder records (or stops recording) the player of ent, a computer that no client plays: the game
      * sends ent what it sends a client of its own about the world it sees (WC3: its fog of war, whole, then what

@@ -538,17 +538,7 @@ static void CL_AddBuilding(void) {
         return;
     }
 
-    if (cl.cursorEntity->pathing_width && cl.cursorEntity->pathing_height) {
-        uint32_t const path_width = cl.cursorEntity->pathing_width;
-        uint32_t const path_height = cl.cursorEntity->pathing_height;
-        ent.origin.x = floorf(ent.origin.x / 64.0f) * 64.0f;
-        ent.origin.y = floorf(ent.origin.y / 64.0f) * 64.0f;
-        if (((path_width / 2) & 1) != 0) ent.origin.x += 32.0f;
-        if (((path_height / 2) & 1) != 0) ent.origin.y += 32.0f;
-    } else {
-        ent.origin.x = floorf(ent.origin.x / 32.0f) * 32.0f;
-        ent.origin.y = floorf(ent.origin.y / 32.0f) * 32.0f;
-    }
+    CL_GameSnapBuildCursor(&ent.origin, cl.cursorEntity->pathing_width, cl.cursorEntity->pathing_height);
     ent.origin.z = CM_GetHeightAtPoint(ent.origin.x, ent.origin.y);
     ent.scale = cl.cursorEntity->scale;
     ent.angle = cl.cursorEntity->angle;

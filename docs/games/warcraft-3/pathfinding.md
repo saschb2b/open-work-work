@@ -62,9 +62,15 @@ The result separates `navigation_goal` (which may be the closest legal cell)
 from the caller's authored destination, and includes the returned segment's
 `endpoint`, `count`, `truncated`, `goal_adjusted`, and `map_revision`. Waypoints
 are in start-to-end order; every emitted segment is checked by
-`CM_LineIsPathableForRadiusFlags()`, including its diagonal corner rule. A
-fixed 16-cell lookahead bounds smoothing work; a limited output array returns
-an explicitly partial prefix rather than silently dropping remaining turns.
+`CM_LineIsPathableForRadiusFlags()`, including its diagonal corner rule. Each
+turn is the last path cell of the clear run from the turn before, so every cell
+is found clear once and the work stays linear in the path. A 16-cell lookahead
+used to cut that run short: a walker coming at a block on the diagonal stopped at
+its near corner and walked down the face, where 1.29.2 heads for the far corner
+([#1149](https://github.com/saschb2b/open-work-work/issues/1149),
+[moving to an unreachable point](move-unreachable-goal.md)). A
+limited output array returns an explicitly partial prefix rather than silently
+dropping remaining turns.
 
 `CM_GetPathRevision()` changes on static-pathmap setup/bake and explicit
 cache invalidation, not for transient unit occupancy. The revision is exposed
@@ -309,6 +315,19 @@ unbuildable, the last only for placement, never for routing
 ([unbuildable footprint texels](building-construction/unbuildable-footprint-texels.md)). The router
 advances `CM_GetPathRevision()` and discards old flow fields, queued field
 requests and retained mover routes through the existing revision checks.
+
+A bake runs once per created, removed or dying structure (`SP_SpawnAtLocationInternal`, `G_DeferFreeEdict`,
+`G_FreeEdict`, `unit_die`) and costs about 0.7 ms on a 256x256 map with 3,900 destructables. DotA 6.83c's set-up
+creates and removes 34 structures in one tick, 68 bakes (#1268). The four summed-area tables behind the O(1) square
+footprint test (`obstacle_prefix`, `nofly_prefix`, `nowater_prefix`, `walk_water_prefix`, 16 MB at that size) were
+more than half of each bake. A bake now marks them stale (`static_prefix_stale`), and
+`is_pathable_node_original_for_radius_cells_flags`, their only reader, rebuilds them before it reads. They depend
+only on `pathmap.original`, which only a bake and `CM_SetupPathMap` write, so every query answers as before. The
+rebuild skips clearing the tables: it writes every entry but the first row and column, which stay 0 from the
+allocation. Restamping every footprint is the rest of a bake's cost and is still paid per bake, in one walk over the
+edicts: each one's pathing callbacks are asked once, walkable surfaces stamp at once and the other blockers go on a
+list (`bake_blockers`) stamped after, so blockers still win over the surfaces beneath them. In CPU samples of the
+first 1,200 ticks of DotA 6.83c the bake fell from 2.3% of `G_RunFrame` to 0.9%.
 
 A non-unit edict without a path texture stamps its `collision` circle only if
 it is a destructable (the game's `PathingEntityIsIgnored`). Spell thinkers and

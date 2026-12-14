@@ -24,14 +24,15 @@ static uint32_t MapTool_CompareSaved(w3MapDoc_t *doc, cstring_t path, bool verbo
     }
     FOR_EACH_ARRAY(w3MapFile_t, file, doc->files) {
         w3MapFile_t const *copy = W3Map_Find(&saved, file->name);
+        /* An empty file's bytes may be NULL, and memcmp(NULL, ..., 0) is undefined (UBSan, #1463). */
         bool const same = copy && ARRAY_COUNT(copy->bytes) == ARRAY_COUNT(file->bytes) &&
-                          !memcmp(copy->bytes, file->bytes, ARRAY_COUNT(file->bytes));
+                          (!ARRAY_COUNT(file->bytes) || !memcmp(copy->bytes, file->bytes, ARRAY_COUNT(file->bytes)));
         if (!same || verbose)
             printf("  saved %-6s %-40s %s\n", same ? "same" : "DIFFER", file->name, copy ? "" : "(missing)");
         bad += !same;
     }
     uint32_t const head = ARRAY_COUNT(doc->prefix);
-    if (ARRAY_COUNT(saved.prefix) != head || memcmp(saved.prefix, doc->prefix, head))
+    if (ARRAY_COUNT(saved.prefix) != head || (head && memcmp(saved.prefix, doc->prefix, head))) /* no header: NULL */
         printf("  saved copy's %u-byte header differs from the map's %u bytes\n", ARRAY_COUNT(saved.prefix), head), bad++;
     W3Map_Free(&saved);
     free(data);
