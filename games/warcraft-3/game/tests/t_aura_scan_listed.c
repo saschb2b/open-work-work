@@ -1,10 +1,11 @@
 /*
- * t_aura_scan_listed.c - a rescan of the aura providers later in a frame (s_aura_scan.c) visits only the edicts that
+ * t_aura_scan_listed.c - a scan of the aura providers after the first (s_aura_scan.c) visits only the edicts that
  * can take part, and builds what a full walk of the edicts builds (#2166). Each unit spawned rescans (G_BindEntityData
  * calls S_AuraProviderOwnershipChanged), and on DotA 6.83c a full walk per creep over several thousand destructables
  * was about a quarter of a creep-wave tick. These pin the result the cheaper rescan must keep: the providers in edict
  * order, each one's active flag taken afresh, and the overlay and source-art bindings, after spawns, removals, a
- * reused slot and a provider turned inactive without an ownership change; and the full walk where it still runs.
+ * reused slot and a provider turned inactive without an ownership change, at a frame's first scan too; and the full
+ * walk where it still runs.
  */
 #ifdef BZ_TESTS
 #include "test.h"
@@ -101,17 +102,28 @@ TEST(wc3_aura_scan_listed, removals_and_an_inactive_provider_match_a_full_walk) 
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
-TEST(wc3_aura_scan_listed, a_new_frame_or_a_flood_of_spawns_walks_every_edict) {
-    slkTestData_t *rows = parse_slk_string(asl_slk), *old = G_SetSLKRows("AbilityData", rows);
-    edict_t *foot1, *foot2, *src = asl_world(&foot1, &foot2);
-    uint32_t before = S_TestAuraScanVisits();
+/* Edicts the next frame's first scan visited. */
+static uint32_t asl_frame_visits(void) {
+    uint32_t const before = S_TestAuraScanVisits();
     level.framenum++;
     S_TestAuraProviderCount();
-    T_ASSERT(S_TestAuraScanVisits() - before > ASL_FILLER);
+    return S_TestAuraScanVisits() - before;
+}
+
+TEST(wc3_aura_scan_listed, a_new_frame_rescans_the_units_and_a_reset_or_a_flood_walks_every_edict) {
+    slkTestData_t *rows = parse_slk_string(asl_slk), *old = G_SetSLKRows("AbilityData", rows);
+    edict_t *foot1, *foot2, *src = asl_world(&foot1, &foot2);
+    T_ASSERT(asl_frame_visits() < 16);
+    T_EQ(S_TestAuraProviderCount(), 1);
+    T_ASSERT(S_TestAuraScanMatchesFull());
     /* More spawns between two scans than the touched list holds. */
     FOR_LOOP(i, 1100) T_NOT_NULL(G_Spawn());
     T_ASSERT(asl_rescan_visits(src) > ASL_FILLER + 1100);
     T_ASSERT(S_TestAuraScanMatchesFull());
+    /* A reset (a new map, a load's G_PoolsReset) leaves no list to trust. */
+    G_ResetHeroPassiveCaches();
+    T_ASSERT(asl_frame_visits() > ASL_FILLER + 1100);
+    T_ASSERT(asl_frame_visits() < 16);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 #endif

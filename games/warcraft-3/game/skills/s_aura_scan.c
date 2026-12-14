@@ -7,16 +7,17 @@
  *
  * Only an edict with unit ability metadata, unit state or an aura art rawcode (the scan's visit says which) adds
  * anything to the scan. An edict becomes one only in G_InitEdict, G_BindEntityData or G_InitUnitState, which report
- * it here (S_AuraScanTouch), or by an aura art rawcode written on an effect those made. So a later scan in the same
- * frame visits the last scan's candidates and the edicts touched since, in edict order, and builds what a full walk
- * would: the same providers with fresh active flags and the same effect bindings, first in edict order.
+ * it here (S_AuraScanTouch), or by an aura art rawcode written on an effect those made. So a scan visits the last
+ * scan's candidates and the edicts touched since, in edict order, and builds what a full walk would: the same
+ * providers with fresh active flags and the same effect bindings, first in edict order.
  *
- * A full walk still runs on a frame's first scan, after a reset, when more edicts were touched than fit, and when
- * level.edict_serial moved by other than the spawns reported (a load restored it): it also rebuilds the list.
+ * A full walk still runs after a reset (a new map, G_PoolsReset on a load, the ability data reloaded), when more
+ * edicts were touched than fit, and when level.edict_serial moved by other than the spawns reported: it rebuilds the
+ * list. With every listed scan of the whole wc3-engine suite checked against a full walk, none differed.
  */
 #include "s_skills.h"
 
-#define AURA_SCAN_TOUCHED_MAX 1024 // edicts; touched between two scans of a frame; a creep wave spawns tens, more walk all
+#define AURA_SCAN_TOUCHED_MAX 1024 // edicts; touched between two scans; a creep wave spawns tens, more walk them all
 
 static uint16_t scan_lists[2][MAX_ENTITIES]; /* candidates of the last scan, ascending, and the next scan's */
 static uint32_t scan_count, scan_cur;
@@ -49,9 +50,9 @@ static void aura_scan_one(uint32_t e, uint16_t *next, uint32_t *n, bool (*visit)
     if (visit(ent)) next[(*n)++] = (uint16_t)e;
 }
 
-/* Calls visit on every in-use edict that may be a candidate, in edict order: with listed (a later scan of the same
- * frame) only the last scan's candidates and the edicts touched since, otherwise every edict. visit returns whether
- * its edict is a candidate. Returns whether the scan was listed. */
+/* Calls visit on every in-use edict that may be a candidate, in edict order: with listed (the ability data has not
+ * changed since the last scan) only the last scan's candidates and the edicts touched since, otherwise every edict.
+ * visit returns whether its edict is a candidate. Returns whether the scan was listed. */
 bool S_AuraScanWalk(bool listed, bool (*visit)(edict_t *)) {
     uint16_t const *old = scan_lists[scan_cur];
     uint16_t *next = scan_lists[scan_cur ^ 1];

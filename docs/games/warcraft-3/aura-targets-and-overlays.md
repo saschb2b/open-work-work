@@ -56,19 +56,22 @@ samples over the first 1,200 ticks (#1268).
 
 Every unit spawned reports an ownership change (`G_BindEntityData`), and a DotA
 creep wave spawns tens of creeps in one tick, each queried at once, so a full
-walk per creep was about a quarter of a wave tick (#2166). A rescan later in the
-same frame therefore walks only the edicts that can take part
-(`skills/s_aura_scan.c`): those with `data.UnitAbilities`, `unit_state` or an
-aura art rawcode in `summon_ability` at the last scan, merged in edict order
-with the edicts touched since (`S_AuraScanTouch` from `G_InitEdict`,
-`G_BindEntityData` and `G_InitUnitState`, the only places an edict gains one of
-those fields). It rebuilds the same list a full walk would: every candidate's
-`active` flag is taken afresh, freed edicts drop out, and the effect bindings
-come out first in edict order. A frame's first scan, a reset, more than 1,024
-edicts touched between two scans, and a `level.edict_serial` that moved by other
-than the reported spawns (a load) still walk every edict.
-`S_TestAuraScanMatchesFull` (`t_aura_scan_listed.c`) compares a listed rescan
-with a full walk.
+walk per creep was about a quarter of a wave tick (#2166). A scan therefore
+walks only the edicts that can take part (`skills/s_aura_scan.c`): those with
+`data.UnitAbilities`, `unit_state` or an aura art rawcode in `summon_ability` at
+the last scan, merged in edict order with the edicts touched since
+(`S_AuraScanTouch` from `G_InitEdict`, `G_BindEntityData` and
+`G_InitUnitState`, the only places an edict gains one of those fields). It
+rebuilds the same list a full walk would: every candidate's `active` flag is
+taken afresh, freed edicts drop out, and the effect bindings come out first in
+edict order. This holds at a frame's first scan too, so the per-frame scan no
+longer walks the map's destructables either. A reset (a new map,
+`G_PoolsReset` on a load, a test's `reset_entities`), new ability data, more
+than 1,024 edicts touched between two scans, and a `level.edict_serial` that
+moved by other than the reported spawns still walk every edict.
+`S_TestAuraScanMatchesFull` (`t_aura_scan_listed.c`) compares a listed scan with
+a full walk; run once after every listed scan of the whole wc3-engine suite, it
+found no difference.
 
 `aura_owned_family_mask` additionally caches the rawcode-to-family bitmask in a
 256-entry, generation-tagged direct-mapped lookup. It caches *classification*

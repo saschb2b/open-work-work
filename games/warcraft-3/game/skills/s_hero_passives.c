@@ -862,14 +862,15 @@ static bool regen_aura_visit(edict_t *ent) {
  * overlay and source-art slot is written at a live edict's number, so only the
  * rows below the highest edict count seen since the last reset can hold a
  * pointer: clearing those, rather than all MAX_ENTITIES rows, and walking the
- * edicts once for providers and effects keeps the per-frame scan in proportion
- * to the map (#1268). Neither pass reads what the other writes, so one walk
- * gives the same entries in the same order. A rescan later in the frame, after
- * an ownership change, visits only the edicts that can take part (#2166). */
+ * edicts once for providers and effects keeps the scan in proportion to the map
+ * (#1268). Neither pass reads what the other writes, so one walk gives the same
+ * entries in the same order. The walk visits only the edicts that can take part
+ * (s_aura_scan.c): every creep spawned rescans, and walking every tree and
+ * doodad each time was a quarter of a DotA creep-wave tick (#2166). */
 static void regen_aura_cache_update(void) {
     uint32_t const ability_generation = G_AbilityDataGeneration();
-    bool const same = regen_cache_frame == level.framenum && regen_cache_generation == ability_generation;
-    if (same && !regen_scan_dirty)
+    bool const listed = regen_cache_generation == ability_generation;
+    if (listed && regen_cache_frame == level.framenum && !regen_scan_dirty)
         return;
     regen_scan_dirty = false;
     regen_source_count = 0;
@@ -887,7 +888,7 @@ static void regen_aura_cache_update(void) {
     CLEAR_ROWS(unholy_source_fx);
     CLEAR_ROWS(endurance_source_fx);
 #undef CLEAR_ROWS
-    S_AuraScanWalk(same, regen_aura_visit);
+    S_AuraScanWalk(listed, regen_aura_visit);
 }
 
 #ifdef BZ_TESTS
@@ -907,6 +908,7 @@ bool S_TestAuraScanMatchesFull(void) {
     bool same = true;
     memcpy(saved, regen_sources, count * sizeof(*saved));
     SLOT_TABLES(SLOT_SAVE)
+    S_AuraScanReset();
     regen_cache_frame = UINT_MAX;
     regen_aura_cache_update();
     same &= count == regen_source_count;
