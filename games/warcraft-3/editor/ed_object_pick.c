@@ -3,12 +3,16 @@
  * 1.29.2 chooses an icon in [IconDialog], a category drop-down over an icon drop-down of 400 by 85 pixels, and types
  * every other path by hand. Here, as in UE5's asset picker and Unity's object picker, a field of type icon or model
  * opens one dialog: the map's imported files or the game data's, a filter, the icons as pictures, and the path field,
- * which still takes any path. The game data's files are what the mounted archives hold under the kind's folders
+ * which still takes any path. A model list picks in the models' list, a click adding a model or taking it away; a
+ * sound label picks among the UI\SoundInfo tables' labels, with the Sound Editor's Play and Stop. The game data's files are what the mounted archives hold under the kind's folders
  * (ed.ei.FS_FindFiles), listed the first time, with World Editor's own extras ([ExtraIcons], [ExtraModels]) first
  * and named by their strings. Design: docs/editor/asset-picker.md names the game-design references it follows.
  */
 #include "ed_object_pick.h"
 #include "ed_model_view.h"
+#include "ed_mapscript.h"
+#include "ed_ownstr.h"
+#include "ed_sound.h"
 #include "editor/edp.h"
 #include "games/warcraft-3/common/w3_imports.h"
 #include <stdlib.h>
@@ -27,29 +31,38 @@
                             // the dialog's width, the names keep the rest
 #define ED_PICK_GROW 256u   // entries an array starts with and doubles from
 #define ED_PICK_ROW 520     // bytes; a row of [ExtraIcons] or [ExtraModels]: "1,<path of 259>,<key of 159>"
+#define PKF_GRID 1u         // a kind's entries show as pictures with their names
+#define PKF_LIST 2u         // its value is a comma list: a click adds an entry or takes it away
+#define PKF_LABELS 4u       // its entries are the labels of the UI\SoundInfo tables: no files, nothing imported
 
-/* The kinds of field the picker takes: its type in the *MetaData.slk tables, the [Extra...] section of
- * UI\WorldEditData.txt, where in the game data its files lie (FS_FindFiles masks), the file ends it takes, and what a
- * value of the game data ends in, as World Editor writes it and the tables hold it (a model's .mdl, the engine reads
- * the .mdx; NULL: the file's own). grid: the entries show as pictures. */
-typedef enum { PK_ICON, PK_MODEL, PK_KINDS } edPickKind_t;
-static struct {
-    cstring_t type, section;
-    cstring_t masks[ED_PICK_MASKS], exts[ED_PICK_EXTS], store;
-    bool grid;
-} const ed_pick_kinds[PK_KINDS] = {
-    [PK_ICON] = { "icon", "ExtraIcons", { "ReplaceableTextures\\CommandButtons\\*", "ReplaceableTextures\\PassiveButtons\\*" }, { ".blp", ".tga" }, NULL, true },
-    [PK_MODEL] = { "model", "ExtraModels", { "*.mdx" }, { ".mdx", ".mdl" }, ".mdl", false },
-};
-
-/* The picker's strings, a key of UI\WorldEditStrings.txt each: the titles by kind, the tabs, the filter's label. */
-typedef enum { PX_ICON, PX_MODEL, PX_IMPORTED, PX_INTERNAL, PX_FILTER, PX_COUNT } edPickText_t;
+/* The picker's strings: the titles, the tabs and the filter's label, a key of UI\WorldEditStrings.txt each, then
+ * the sound picker's title from the editor's own strings (World Editor types a label). */
+typedef enum { PX_ICON, PX_MODEL, PX_IMPORTED, PX_INTERNAL, PX_FILTER, PX_SOUND, PX_COUNT } edPickText_t;
 static cstring_t const ed_pick_keys[PX_COUNT] = {
     [PX_ICON] = "WESTRING_CHOOSEICON",
     [PX_MODEL] = "WESTRING_CHOOSEMODEL",
     [PX_IMPORTED] = "WESTRING_SNE_IMPORTED",
     [PX_INTERNAL] = "WESTRING_SNE_INTERNAL",
     [PX_FILTER] = "WESTRING_FILTER",
+    [PX_SOUND] = "OWWSTRING_CHOOSESOUND",
+};
+
+/* The kinds of field the picker takes: its type in the *MetaData.slk tables, the [Extra...] section of
+ * UI\WorldEditData.txt, where in the game data its files lie (FS_FindFiles masks), the file ends it takes, and what a
+ * value of the game data ends in, as World Editor writes it and the tables hold it (a model's .mdl, the engine reads
+ * the .mdx; NULL: the file's own). src: the kind whose lists it shows (a model list a model's); flags: PKF_*. */
+typedef enum { PK_ICON, PK_MODEL, PK_MODELS, PK_SOUND, PK_KINDS } edPickKind_t;
+static struct {
+    cstring_t type, section;
+    cstring_t masks[ED_PICK_MASKS], exts[ED_PICK_EXTS], store;
+    edPickKind_t src;
+    edPickText_t title;
+    uint32_t flags;
+} const ed_pick_kinds[PK_KINDS] = {
+    [PK_ICON] = { "icon", "ExtraIcons", { "ReplaceableTextures\\CommandButtons\\*", "ReplaceableTextures\\PassiveButtons\\*" }, { ".blp", ".tga" }, NULL, PK_ICON, PX_ICON, PKF_GRID },
+    [PK_MODEL] = { "model", "ExtraModels", { "*.mdx" }, { ".mdx", ".mdl" }, ".mdl", PK_MODEL, PX_MODEL, 0 },
+    [PK_MODELS] = { "modelList", NULL, { NULL }, { ".mdx", ".mdl" }, ".mdl", PK_MODEL, PX_MODEL, PKF_LIST },
+    [PK_SOUND] = { "soundLabel", NULL, { NULL }, { NULL }, NULL, PK_SOUND, PX_SOUND, PKF_LABELS },
 };
 
 /* An entry: the path a field takes, and the name it shows (NULL for a file: its path's last part, its end cut). One
@@ -76,6 +89,8 @@ static struct {
     edPickList_t files[PK_KINDS];          /* the game data's files, listed when the kind's dialog first opens */
     bool listed[PK_KINDS];
     edPickList_t imports;                  /* the open map's files of the kind, taken again at each Ed_PickList */
+    w3JassData_t sounds;                   /* the UI\SoundInfo tables, read with the labels' list, for Play */
+    char last[W3O_MAX_VALUE];              /* a model list's entry clicked last, which the preview turns */
     ARRAY(edPickHit_t, hits);              /* Ed_PickList's answer */
     uint32_t cap;                          /* hits' room */
     bool imported, focus;                  /* the tab: the map's files; the filter takes the keyboard next frame */
@@ -122,28 +137,35 @@ void Ed_PickFree(void) {
         Ed_PickClear(&edpk.files[k]), edpk.listed[k] = false;
     }
     Ed_PickClear(&edpk.imports);
+    W3_FreeJassData(&edpk.sounds);
     free(edpk.hits), edpk.hits = NULL, ARRAY_COUNT(edpk.hits) = 0, edpk.cap = 0;
 }
 
-/* The rows "NN=flag,path,WESTRING_KEY" of [ExtraIcons] and [ExtraModels], numbered from 00 until one is missing. A
- * model's path has no end; it gets the end the tables write. TODO: what World Editor 1.29.2 does with the flag (0 for
- * its own markers, 1 for the destructables' and the minimap's icons) is in its code; every row is listed. */
+/* The rows "NN=version,path,WESTRING_KEY" of [ExtraIcons] and [ExtraModels], numbered from 00 until one is missing.
+ * The version is the game's that brought the row ("Value 0: Game version in which this data was introduced", the
+ * file's own comment): Reign of Chaos lists the rows of 0, The Frozen Throne also those of 1, though War3.mpq holds
+ * both. A model's path has no end; it gets the end the tables write. */
 void Ed_PickLoad(stbIniCache_t const *data, stbIniCache_t const *strings) {
+    uint32_t const tft = (uint32_t)atoi(ed.ei.CvarString("fs_expansion", "0"));
     Ed_PickFree();
-    FOR_LOOP(t, PX_COUNT) Ed_Resolve(strings, ed_pick_keys[t], edpk.text[t]);
+    FOR_LOOP(t, PX_SOUND) Ed_Resolve(strings, ed_pick_keys[t], edpk.text[t]);
+    Ed_OwnStrings(&ed_pick_keys[PX_SOUND], 1, &edpk.text[PX_SOUND]);
+    edpk.sounds = (w3JassData_t){ .read = Ed_MapRead, .release = Ed_MapRelease };
     FOR_LOOP(k, data ? PK_KINDS : 0) {
         cstring_t value;
         char row[8], path[W3_IMPORT_PATH], key[ED_MAX_STRING], name[ED_MAX_STRING], full[W3_IMPORT_PATH + 8];
-        for (uint32_t i = 0; snprintf(row, sizeof(row), "%02u", i), (value = Stb_IniCacheFind(data, ed_pick_kinds[k].section, row)); i++) {
-            if (sscanf(value, "%*u , %259[^,] , %159[^\r\n]", path, key) != 2) {
+        uint32_t version;
+        for (uint32_t i = 0; ed_pick_kinds[k].section && (snprintf(row, sizeof(row), "%02u", i), (value = Stb_IniCacheFind(data, ed_pick_kinds[k].section, row))); i++) {
+            if (sscanf(value, "%u , %259[^,] , %159[^\r\n]", &version, path, key) != 3) {
                 fprintf(stderr, "editor: UI\\WorldEditData.txt's row %s of [%s] is not flag,path,KEY: %s\n", row, ed_pick_kinds[k].section, value);
                 continue;
             }
+            if (version > tft) continue; /* a row of The Frozen Throne in Reign of Chaos */
             Ed_Resolve(strings, key, name);
             snprintf(full, sizeof(full), "%s%s", path, ed_pick_kinds[k].store && !Ed_PickEnds((edPickKind_t)k, path) ? ed_pick_kinds[k].store : "");
             Ed_PickAdd(&edpk.extra[k], full, name);
         }
-        if (!ARRAY_COUNT(edpk.extra[k].e)) fprintf(stderr, "editor: UI\\WorldEditData.txt has no rows in [%s]\n", ed_pick_kinds[k].section);
+        if (ed_pick_kinds[k].section && !ARRAY_COUNT(edpk.extra[k].e)) fprintf(stderr, "editor: UI\\WorldEditData.txt has no rows in [%s]\n", ed_pick_kinds[k].section);
     }
 }
 
@@ -167,6 +189,66 @@ static void Ed_PickImports(edPickKind_t k) {
     Ed_PickClear(&edpk.imports);
     FOR_LOOP(i, imp ? ARRAY_COUNT(imp->files) : 0)
         if (W3_ImportName(&imp->files[i], path, sizeof(path)), Ed_PickEnds(k, path)) Ed_PickAdd(&edpk.imports, path, NULL);
+}
+
+/* The UI\SoundInfo row of a label, the first table's that has it; NULL when none does. */
+static w3SoundRow_t const *Ed_PickSound(cstring_t label) {
+    FOR_LOOP(t, W3_SOUND_TABLES) FOR_LOOP(r, edpk.sounds.counts[t])
+        if (edpk.sounds.rows[t][r].label && !strcmp(edpk.sounds.rows[t][r].label, label)) return &edpk.sounds.rows[t][r];
+    return NULL;
+}
+
+/* The labels of the UI\SoundInfo tables the map script's sounds take theirs from (w3_jassdata.c), each once, named by
+ * themselves; read as the game reads them, the map's own tables first. */
+static void Ed_PickLabels(void) {
+    W3_LoadJassData(&edpk.sounds);
+    FOR_LOOP(t, W3_SOUND_TABLES) FOR_LOOP(r, edpk.sounds.counts[t]) {
+        w3SoundRow_t const *row = &edpk.sounds.rows[t][r];
+        if (row->label && *row->label && Ed_PickSound(row->label) == row) Ed_PickAdd(&edpk.files[PK_SOUND], row->label, row->label);
+    }
+}
+
+/* A label's first file, its folder before it; false, logged, when no table lists the label or the row has no file. */
+static bool Ed_PickSoundFile(cstring_t label, char *out, size_t size) {
+    w3SoundRow_t const *row = Ed_PickSound(label);
+    char file[W3_IMPORT_PATH];
+    if (!row || !row->files || sscanf(row->files, " %259[^,]", file) != 1)
+        return fprintf(stderr, "editor: no UI\\SoundInfo table lists a file for the sound %s\n", label), false;
+    size_t const n = row->dir ? strlen(row->dir) : 0;
+    snprintf(out, size, "%s%s%s", n ? row->dir : "", n && row->dir[n - 1] != '\\' ? "\\" : "", file);
+    return true;
+}
+
+/* Where a model list holds an entry, the length of the list's part before it; -1 when it holds none. */
+static int32_t Ed_PickAt(cstring_t list, cstring_t path) {
+    size_t const n = strlen(path);
+    for (cstring_t p = list; *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : p + strlen(p))
+        if (!strncasecmp(p, path, n) && (p[n] == ',' || !p[n])) return (int32_t)(p - list);
+    return -1;
+}
+
+/* A click in a model list: the entry goes when the list holds it and joins its end when not; the list stays as it
+ * is, logged, when the entry does not fit in it. */
+static void Ed_PickToggle(char *list, size_t size, cstring_t path) {
+    int32_t const at = Ed_PickAt(list, path);
+    size_t const n = strlen(path), len = strlen(list);
+    if (at >= 0) {
+        char *end = list + at + n;
+        memmove(list + at, *end ? end + 1 : end, strlen(*end ? end + 1 : end) + 1);
+        size_t const left = strlen(list);
+        if (left && list[left - 1] == ',') list[left - 1] = '\0'; /* the last entry left a comma */
+        return;
+    }
+    if (len + n + 2 > size) return (void)fprintf(stderr, "editor: %s does not fit into the model list %s\n", path, list);
+    snprintf(list + len, size - len, "%s%s", len ? "," : "", path);
+    snprintf(edpk.last, sizeof(edpk.last), "%s", path);
+}
+
+/* The model a model list's preview turns: the entry clicked last while the list still holds it, else its first. */
+static cstring_t Ed_PickShown(cstring_t list) {
+    static char first[W3O_MAX_VALUE];
+    if (edpk.last[0] && Ed_PickAt(list, edpk.last) >= 0) return edpk.last;
+    return sscanf(list, " %1023[^,]", first) == 1 ? first : "";
 }
 
 /* A file's name: its path's last part without its end. */
@@ -204,11 +286,12 @@ static void Ed_PickKeep(edPickEntry_t const *e, cstring_t query) {
 }
 
 uint32_t Ed_PickList(cstring_t type, bool imported, cstring_t query) {
-    int32_t const k = Ed_PickKind(type);
+    int32_t const kind = Ed_PickKind(type), k = kind < 0 ? kind : (int32_t)ed_pick_kinds[kind].src;
     ARRAY_COUNT(edpk.hits) = 0;
-    if (k < 0) return 0;
+    if (k < 0 || (imported && (ed_pick_kinds[k].flags & PKF_LABELS))) return 0; /* a label names no file of the map */
     if (!imported && !edpk.listed[k]) {
         FOR_LOOP(m, ED_PICK_MASKS) if (ed_pick_kinds[k].masks[m]) ed.ei.FS_FindFiles(ed_pick_kinds[k].masks[m], Ed_PickFound, (void *)(uintptr_t)k);
+        if (ed_pick_kinds[k].flags & PKF_LABELS) Ed_PickLabels();
         edpk.listed[k] = true;
     }
     if (imported) {
@@ -231,8 +314,9 @@ cstring_t Ed_PickName(uint32_t i) {
 }
 
 void Ed_PickOpen(void) {
-    edpk.query[0] = edpk.shown[0] = '\0', edpk.focus = true;
-    edpk.imported = ed.doc.open && edoe.value[0] && W3Map_Find(&ed.doc.map, edoe.value); /* the value's own tab */
+    edpk.query[0] = edpk.shown[0] = edpk.last[0] = '\0', edpk.focus = true;
+    cstring_t const value = Ed_PickShown(edoe.value); /* a model list's first entry */
+    edpk.imported = ed.doc.open && value[0] && W3Map_Find(&ed.doc.map, value); /* the value's own tab */
 }
 
 static uint32_t Ed_PickIcon(cstring_t path) { return ed.re->GetTextureGLName(ed.re->LoadTexture(path)); }
@@ -243,9 +327,10 @@ static uint32_t Ed_PickIcon(cstring_t path) { return ed.re->GetTextureGLName(ed.
 static bool Ed_PickRows(edPickKind_t k, w3ObjField_t const *f, float x, float y, float w, float h) {
     struct nk_context *nk = ed.nk;
     struct nk_list_view v;
-    uint32_t const n = Ed_PickList(f->type, edpk.imported, edpk.query);
-    uint32_t const cols = ed_pick_kinds[k].grid ? MAX(1u, (uint32_t)((w - ED_PICK_BAR) / ED_PICK_CELL)) : 1;
-    float const rh = ed_pick_kinds[k].grid ? ED_PICK_ICON + 4 : EDP_ROW_H;
+    uint32_t const n = Ed_PickList(f->type, edpk.imported, edpk.query), flags = ed_pick_kinds[k].flags;
+    bool const grid = flags & PKF_GRID, list = flags & PKF_LIST;
+    uint32_t const cols = grid ? MAX(1u, (uint32_t)((w - ED_PICK_BAR) / ED_PICK_CELL)) : 1;
+    float const rh = grid ? ED_PICK_ICON + 4 : EDP_ROW_H;
     char shown[sizeof(edpk.shown)];
     bool twice = false;
     /* a new filter or tab shows its list from the top */
@@ -256,22 +341,25 @@ static bool Ed_PickRows(edPickKind_t k, w3ObjField_t const *f, float x, float y,
     /* a grid cell is the picture, then the name: Nuklear's selectable with an image puts the picture at the cell's
      * right end for a name on the left, where it read as the next cell's */
     for (int r = v.begin; r < v.end; r++) {
-        nk_layout_row_begin(nk, ed_pick_kinds[k].grid ? NK_STATIC : NK_DYNAMIC, rh, (int)(ed_pick_kinds[k].grid ? 2 * cols : 1));
+        nk_layout_row_begin(nk, grid ? NK_STATIC : NK_DYNAMIC, rh, (int)(grid ? 2 * cols : 1));
         FOR_LOOP(c, cols) {
             uint32_t const i = (uint32_t)r * cols + c;
             if (i >= n) break;
             cstring_t const path = Ed_PickPath(i);
-            bool const sel = !strcasecmp(edoe.value, path);
+            bool const sel = list ? Ed_PickAt(edoe.value, path) >= 0 : !strcasecmp(edoe.value, path);
             bool hit = false;
-            if (ed_pick_kinds[k].grid) {
+            if (grid) {
                 nk_layout_row_push(nk, ED_PICK_ICON + 4);
                 hit = nk_widget_is_mouse_clicked(nk, NK_BUTTON_LEFT);
                 nk_image(nk, nk_image_id((int)Ed_PickIcon(path)));
             }
-            nk_layout_row_push(nk, ed_pick_kinds[k].grid ? ED_PICK_CELL - ED_PICK_ICON - 4 : 1.0f);
-            if (nk_select_label(nk, ed_pick_kinds[k].grid ? Ed_PickName(i) : path, NK_TEXT_LEFT, sel) == sel && !hit) continue;
-            snprintf(edoe.value, sizeof(edoe.value), "%s", path);
-            twice |= nk->input.mouse.buttons[NK_BUTTON_DOUBLE].clicked;
+            nk_layout_row_push(nk, grid ? ED_PICK_CELL - ED_PICK_ICON - 4 : 1.0f);
+            if (nk_select_label(nk, grid ? Ed_PickName(i) : path, NK_TEXT_LEFT, sel) == sel && !hit) continue;
+            /* a model list's double click takes the list as its first click left it: the second does not undo it */
+            bool const dbl = nk->input.mouse.buttons[NK_BUTTON_DOUBLE].clicked;
+            if (!list) snprintf(edoe.value, sizeof(edoe.value), "%s", path);
+            else if (!dbl) Ed_PickToggle(edoe.value, sizeof(edoe.value), path);
+            twice |= dbl;
         }
         nk_layout_row_end(nk);
     }
@@ -285,12 +373,19 @@ void Ed_PickDialog(w3ObjField_t const *f) {
     edLayout_t const *b = &ed.lay[LAY_BUTTONS];
     float const w = MIN(ED_PICK_W, (float)ed.window.width - 2 * ED_PICK_PAD), h = MIN(ED_PICK_H, (float)ed.window.height - 4 * EDP_ROW_H);
     float const fw = w - 2 * ED_PICK_PAD, py = h - (float)b->right[1] - ED_PICK_PAD - ED_PICK_ICON, top = 2 * (EDP_ROW_H + ED_PICK_PAD) + ED_PICK_PAD;
-    bool const shown = Ed_DialogBegin("objpick", edpk.text[PX_ICON + k], w, h);
+    bool const shown = Ed_DialogBegin("objpick", edpk.text[ed_pick_kinds[k].title], w, h);
     if (shown) {
         struct nk_mouse_button const *left = &nk->input.mouse.buttons[NK_BUTTON_LEFT];
+        bool const labels = ed_pick_kinds[k].flags & PKF_LABELS, grid = ed_pick_kinds[k].flags & PKF_GRID;
+        char file[W3_IMPORT_PATH];
+        /* the tabs, or for a label, which names no file of the map, the Sound Editor's Play and Stop */
         FOR_LOOP(t, 2) {
             Ed_Put(ED_PICK_PAD + (float)t * ED_PICK_TAB, ED_PICK_PAD, ED_PICK_TAB, EDP_ROW_H);
-            if (nk_select_label(nk, edpk.text[t ? PX_INTERNAL : PX_IMPORTED], NK_TEXT_CENTERED, edpk.imported == !t)) edpk.imported = !t;
+            if (labels && nk_button_label(nk, edsn.text[t ? SK_STOP : SK_PLAY])) {
+                if (t) ed.ei.StopSounds();
+                else if (Ed_PickSoundFile(edoe.value, file, sizeof(file))) ed.ei.PlaySound(file);
+            } else if (!labels && nk_select_label(nk, edpk.text[t ? PX_INTERNAL : PX_IMPORTED], NK_TEXT_CENTERED, edpk.imported == !t))
+                edpk.imported = !t;
         }
         Ed_Put(ED_PICK_PAD, 2 * ED_PICK_PAD + EDP_ROW_H, ED_PICK_LABEL, EDP_ROW_H), nk_label(nk, edpk.text[PX_FILTER], NK_TEXT_LEFT);
         /* the filter takes the keyboard as the dialog opens, not in the frame of the press that opened it */
@@ -298,14 +393,14 @@ void Ed_PickDialog(w3ObjField_t const *f) {
         Ed_Put(ED_PICK_PAD + ED_PICK_LABEL, 2 * ED_PICK_PAD + EDP_ROW_H, fw - ED_PICK_LABEL, EDP_ROW_H);
         nk_edit_string_zero_terminated(nk, NK_EDIT_FIELD, edpk.query, sizeof(edpk.query), NULL);
         /* a model turns beside the list, the value as it stands (ed_model_view.c) */
-        float const lh = py - ED_PICK_PAD - top, side = k == PK_MODEL ? MIN(ED_PICK_VIEW, lh) : 0;
+        float const lh = py - ED_PICK_PAD - top, side = ed_pick_kinds[k].src == PK_MODEL ? MIN(ED_PICK_VIEW, lh) : 0;
         bool const twice = Ed_PickRows(k, f, ED_PICK_PAD, top, side ? fw - side - ED_PICK_PAD : fw, lh);
         struct nk_rect view;
         if (side) Ed_Put(w - ED_PICK_PAD - side, top, side, side);
-        if (side && nk_widget(&view, nk)) Ed_ModelView(ED_MV_PICKER, edoe.value, view);
+        if (side && nk_widget(&view, nk)) Ed_ModelView(ED_MV_PICKER, Ed_PickShown(edoe.value), view);
         /* the value as it stands, its picture beside it, and its field, which takes any path */
-        float const tx = ed_pick_kinds[k].grid ? ED_PICK_ICON + ED_PICK_PAD : 0;
-        if (ed_pick_kinds[k].grid) Ed_Put(ED_PICK_PAD, py, ED_PICK_ICON, ED_PICK_ICON), nk_image(nk, nk_image_id((int)Ed_PickIcon(edoe.value)));
+        float const tx = grid ? ED_PICK_ICON + ED_PICK_PAD : 0;
+        if (grid) Ed_Put(ED_PICK_PAD, py, ED_PICK_ICON, ED_PICK_ICON), nk_image(nk, nk_image_id((int)Ed_PickIcon(edoe.value)));
         Ed_Put(ED_PICK_PAD + tx, py + (ED_PICK_ICON - EDP_ROW_H) / 2, fw - tx, EDP_ROW_H);
         nk_edit_string_zero_terminated(nk, NK_EDIT_FIELD, edoe.value, sizeof(edoe.value), NULL);
         int const hit = twice ? 0 : Ed_Buttons(w, h, (edString_t[]){ S_OK, S_CANCEL }, 2);
