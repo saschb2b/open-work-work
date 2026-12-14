@@ -62,4 +62,8 @@ The same, except:
   line. It used to take all 28. Test: `wc3_preload_lanes.*`.
 - The record belongs to the map: `SpawnEntities` and game shutdown clear it. Whether 1.29.2's record outlives the
   map was not measured.
+- `PreloadGenClear`, `PreloadGenStart` and `PreloadGenEnd` in one player's context reach the record only from the
+  host's context too (`G_OnHostMachine`). A save-code map's guest branch (`PreloadGenClear`, `Preload`, `PreloadGenEnd`
+  under `GetLocalPlayer()`) used to empty the host's record and write the host's file under the guest's name. Test:
+  `wc3_preload_guest.*`. The guest's own file is not written: a guest machine runs no script.
 - `Preloader(file)`, which runs such a file back as a script, does nothing yet, and `Preload` loads no asset.
