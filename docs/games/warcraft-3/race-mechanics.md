@@ -30,7 +30,7 @@ Open Work Work stores an explicit `constructionType_t` on the unfinished buildin
 | Strategy | Worker state | Progress owner | Completion |
 | --- | --- | --- | --- |
 | Human | Peasant remains external | Human `Arep` Repair / Power Build | builder remains alive |
-| Orc | Peon is hidden, paused, invulnerable inside construction | building-owned autonomous clock | Peon is released beside the building |
+| Orc | Peon is hidden, paused, invulnerable inside construction | building-owned autonomous clock | Peon is released beside the building and goes to the nearest Gold Mine |
 | Undead | Acolyte remains visible for the summon work window | building-owned autonomous clock | Acolyte is released after the summon window; building continues |
 | Night Elf, non-Ancient | Wisp is hidden, paused, invulnerable inside construction | building-owned autonomous clock | Wisp is released beside the building |
 | Night Elf, Ancient | Wisp is hidden inside construction and its Food Used is removed | building-owned autonomous clock | Wisp is consumed |
@@ -57,6 +57,18 @@ An internal worker is `RF_HIDDEN`, paused, and temporarily invulnerable. `RF_HID
 Both unit death and direct `G_FreeEdict()`/`RemoveUnit` call this path. Direct removal must not strand a hidden/paused worker.
 
 On successful Ancient completion, the Wisp has already relinquished its Food Used and is removed instead of released. For cancellation/destruction the Wisp survives and its authored `UnitBalance.foodUsed` is restored.
+
+A Peon leaving a finished building goes back to gold (#1705). In 1.29.2 a Peon that had no order before building a
+Burrow 1341 from its mine came out with the current order `harvest` (852018) and walked the 1162 to the mine. Peasants
+whose Farms finished 450 from the mine stood idle (`tools/parity/probes/econ-build-return.j`). `G_ReleaseConstructionWorker`
+therefore starts `harvest_auto_start_gold` for a completed `CONSTRUCTION_ORC` worker and publishes a `harvest` target
+order on the mine it picked, so `GetUnitCurrentOrder` reads it. A worker without Harvest, or with no mine to go to,
+stands as before. Human builders keep their own rule in `repair_stop_reason`: only a finished Town Hall sends its
+Repair workers to `autoharvestgold`. Whether a Wisp or a Mur'gul does the same is not measured (#1960), so they still
+stand.
+
+The probe also showed a Peon whose build order 1.29.2 refused (`IssueBuildOrderById` false) taking `harvest` at once,
+while a refused Peasant stayed idle. Open Work Work already does the same.
 
 ## Naga construction and terrain predicates
 
