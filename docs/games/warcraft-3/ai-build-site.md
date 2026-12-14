@@ -166,7 +166,14 @@ nowhere near the site (320 and 384 apart). That Farm 64 farther right, 64 lower 
 (1024,320) was refused in every run, whichever of the other Farms was gone, so its blocker is the hall, the mine or the
 Farm at (768,64) itself. A link of narrow gaps back to the hall does not explain it either: in fbB the Farm at
 (-576,64) is 192 above the mine, as (768,64) is 192 below it here, and 1.29.2 took its diagonal (-832,320). The rule
-for diagonal sites is still open (#1513); a next probe would move the second structure over a grid round the first.
+for diagonal sites is still open (#1513).
+
+Ten more runs moved that Farm over a grid round (-192,768) (`build/probe/fbz.sh`, fbAz): at offsets (0,-192)
+(64,-192) (128,-192) (192,-192) (256,-192) (0,-256) (64,-256) (128,-256) (128,-320) (64,-320) from (-192,768),
+1.29.2 took (-448,1024) first every time. Of the fourteen places tried, only the original offset (192,-256) refuses
+the diagonal: a Farm 64 apart from (-192,768) on x and 128 on y. The third refused site, (-384,1024), stands to
+(-192,768) at those same gaps, 64 and 128, on its other side. A rule that refuses such a pair, near the site or made
+by it, would explain both; why (1024,320) is refused is still unknown.
 
 1.29.2 also gave each order to the newest free Peasant (handles 1048701, 1048700, ... in creation order 1048697 up).
 `G_BotBuildNearTown` gives it to the newest free worker that can reach the site, by `serial` (#1481; it took the
