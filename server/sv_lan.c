@@ -437,7 +437,9 @@ void SV_RejoinBegin(client_t *cl) {
     char text[24];
     bool returned;
 
-    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || !SV_RejoinRemote(&cl->netchan.remote_address))
+    /* TODO: a shared seat's connection gets no token (#1321): its player never waits, so it cannot rejoin. */
+    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS ||
+        !SV_RejoinRemote(&cl->netchan.remote_address) || SV_SeatShared(cl))
         return;
     slot = &svs.rejoin.players[player];
     if (slot->gone) return;
@@ -471,7 +473,9 @@ void SV_RejoinDrop(client_t *cl) {
     uint32_t const player = cl->playernum, clientnum = (uint32_t)(cl - svs.clients), minutes = SV_RejoinMinutes();
     rejoinSlot_t *slot;
 
-    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || !SV_RejoinRemote(&cl->netchan.remote_address))
+    /* A shared seat's player is still played from another machine: it neither waits nor leaves. */
+    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS ||
+        !SV_RejoinRemote(&cl->netchan.remote_address) || SV_SeatShared(cl))
         return;
     slot = &svs.rejoin.players[player];
     if (slot->gone) return;

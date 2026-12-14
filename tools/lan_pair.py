@@ -806,6 +806,64 @@ def load_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
         print(f"     screenshot {inst.name} loaded: {inst.screenshot(run_dir, '-loaded') or 'none'}")
 
 
+COOP_UNIT_TYPES = ("Hart", "hfoo", "hpea", "hkni", "hrif", "Hpal", "Huth")  # Human01's own units, a hero first
+
+
+def player_units(log: str, player: int) -> dict[int, tuple[str, int, int]]:
+    """The units of `player` in the newest `units` answer (UNIT <number> <code> player=<p> x= y= ..., then UNITS
+    <count>), keyed by entity number: (code, x, y)."""
+    blocks = log.split("\nUNITS ")
+    if len(blocks) < 2:
+        return {}
+    last = blocks[-2].rsplit("UNITS ", 1)[-1]  # the lines after the answer before it
+    found = re.findall(r"^UNIT (\d+) (\S{4}) player=(\d+) x=(-?\d+) y=(-?\d+) ", last, re.M)
+    return {int(n): (code, int(x), int(y)) for n, code, p, x, y in found if int(p) == player}
+
+
+def coop_units(units: dict[int, tuple[str, int, int]], count: int = 2) -> list[int]:
+    """`count` of the campaign player's own units to order, of COOP_UNIT_TYPES, in that order."""
+    order = sorted((COOP_UNIT_TYPES.index(c), n) for n, (c, _, _) in units.items() if c in COOP_UNIT_TYPES)
+    return [n for _, n in order[:count]]
+
+
+def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, check) -> None:
+    """Both machines play the one campaign player, map player `player` (docs/games/warcraft-3/coop-campaign.md):
+    the host skips the intro
+    cinematic, each machine selects one of the player's units and orders it 384 units east, and the host's `units`
+    shows both moved. Then the guest leaves, and the host's player stays in the game."""
+    host.command("cmd cinematic stop")
+    time.sleep(6)
+
+    def units() -> dict[int, tuple[str, int, int]]:
+        answers = host.log().count("\nUNITS ")
+        host.command("cmd units")
+        wait_until(lambda: host.log().count("\nUNITS ") > answers, 15)
+        return player_units(host.log(), player)
+
+    before = units()
+    picked = coop_units(before)
+    if not check("the campaign player has two units to order", len(picked) == 2):
+        return
+    for inst, number in zip((guest, host), picked):
+        _, x, y = before[number]
+        inst.command(f"cmd select {number}", f"cmd smartpoint {x + 384} {y}")
+        time.sleep(2)
+    time.sleep(6)
+    after = units()
+    for inst, number in zip((guest, host), picked):
+        code, x, _ = before[number]
+        check(f"{inst.name}'s order moved the player's {code} ({number})",
+              number in after and after[number][1] - x > 128)
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} co-op: {inst.screenshot(run_dir, '-coop') or 'none'}")
+    guest.stop()
+    time.sleep(4)
+    log = host.log()
+    check("the guest leaving neither holds nor removes the player",
+          f"SV_Rejoin: player {player}" not in log and "lost connection" not in log)
+    check("the host still plays the player", len(units()) >= len(before) - 1)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--guest", action="append", default=[], help="native, wine or ssh:USER@HOST (repeatable)")
@@ -868,6 +926,10 @@ def main() -> int:
     ap.add_argument("--forces", action="store_true",
                     help="a map with custom forces: the first guest picks the other force in its team popup and "
                          "moves to its first open slot, then that force again and moves to its next open slot")
+    ap.add_argument("--coop-campaign", action="store_true",
+                    help="co-op campaign (issue #558): the host serves Human01 (taken from the data unless --map), "
+                         "the first guest joins its Share Units row, both order the one campaign player's units, "
+                         "then the guest leaves and the host plays on")
     args = ap.parse_args()
     args.save = args.save or args.load
     if (args.slow_host or args.rejoin_button) and not hasattr(signal, "SIGSTOP"):
@@ -889,6 +951,11 @@ def main() -> int:
 
     run_dir = ROOT / "build" / "lan" / time.strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
+    if args.coop_campaign and args.map == str(maps / "(4)LostTemple.w3m"):  # no --map: the first mission
+        args.map = str(run_dir / "Human01.w3m")
+        with open(args.map, "wb") as out:
+            subprocess.run([str(oww.MPQTOOL), "-data", str(oww.data_dir()), "cat", "Maps\\Campaign\\Human01.w3m"],
+                           stdout=out, check=True, env=oww.tool_env())  # War3Local.mpq holds the missions
     source = Path(args.map).expanduser()
     lan_map = run_dir / f"LAN-{source.stem.replace('(', '').replace(')', '')}{source.suffix}"
     shutil.copy(source, lan_map)
@@ -905,7 +972,7 @@ def main() -> int:
 
     try:
         cheats = args.rejoin or args.rejoin_without_map or args.rejoin_button or args.observer or args.on_defeat or \
-            args.pause or late
+            args.pause or late or args.coop_campaign
         extra = ["+set", "sv_cheats", "1"] if cheats else []
         if args.rejoin_pause:
             extra += ["+set", "sv_rejoin_pause", "1"]
@@ -977,6 +1044,12 @@ def main() -> int:
             team_up(host, guests[0], guests[1], check)
         elif args.on_defeat and guests:
             seat_computer(host, check)
+        elif args.coop_campaign and guests:  # a mission's computers fill every other row: the guest is on Share Units
+            row = re.findall(r"client lobby slot \d+ local: occupied=1 \S+ map_player=(\d+) ", host.log())
+            coop_player = int(row[-1]) if row else -1  # Human01's user is map player 1, not 0
+            seat = (rf"client lobby slot \d+: occupied=1 \S+ map_player={coop_player} .* team=254 "
+                    rf'.*name="{guests[0].name}"')
+            check(f"{guests[0].name} sits on the row that shares the host's player", host.wait(seat, 15))
         elif guests and not args.projector:
             (watch_own_slot if args.observer else move_force if args.forces else pick_own_slot)(host, guests[0], check)
         host.click("StartGameButton")
@@ -1026,6 +1099,8 @@ def main() -> int:
             save_game(host, guests[0], run_dir, check)
         if args.load and guests and guests[0].kind == "native":
             load_game(host, guests[0], run_dir, check)
+        if args.coop_campaign and guests:
+            coop_campaign(host, guests[0], coop_player, run_dir, check)
         if args.projector and guests:
             check_projector(host, guests[0], run_dir, check)
         elif args.observer and guests:
