@@ -127,6 +127,14 @@ when the process that started them is gone (`com_exit_with_parent`,
 [runtime](architecture/runtime.md#runs-that-end-with-their-parent)), so even a SIGKILLed script leaves nothing
 running. Set `+set com_exit_with_parent 0` only for a run meant to outlive its script.
 
+A hidden run is also silent: with `vid_hidden 1`, `S_Init` (`sound/s_sound.c`) opens no audio device and logs
+`[sound] off: a hidden run (vid_hidden 1) opens no audio device`, for the game, the launcher and the editor alike, so a
+script's run never plays music or sounds on the desktop's speakers. Sound then behaves as on a machine without a
+device: nothing plays, music tracks do not open, and a sound the game waits on is answered "rejected" at once.
+`s_mastervolume` and the other archived sound settings stay as they are; do not `+set` them to silence a run, since a
+saved config keeps them. A run that must hear our sound needs a visible window. `tools/oww.py retail` records retail's
+own sound from a PipeWire sink and is not affected.
+
 ## Command conventions
 
 - **Fast-forward bounded simulations explicitly.** `com_frame_limit` counts main-loop iterations, not 10 Hz server ticks. For AI and other long simulation diagnostics, pass `-com_fast_forward` (or `+set com_fast_forward 1`) together with `+com_frame_limit N`; each loop then advances one fixed `FRAMETIME` (100 ms) server tick without wall-clock pacing. Example: `build/bin/openwarcraft3 -data 'data/Warcraft III' -roc -com_fast_forward +map 'Maps/(2)Rivercross.w3m' +com_frame_limit 10000`. Do not use fast-forward for rendering, input, networking, or frame-pacing validation.
