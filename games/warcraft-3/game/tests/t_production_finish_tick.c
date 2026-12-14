@@ -1,8 +1,9 @@
 #ifdef BZ_TESTS
-/* #1720: 1.29.2 finishes production on the tick its time is up (tools/parity/probes/econ-production.j and
- * econ-misc.j): started at 1.00, a Town Hall's 15 s Peasant finishes at 16.00, a 60 s research at 61.00 and a 140 s
- * Town Hall -> Keep at 141.00, as Barracks Footmen (20 s) do at 21.00. The engine finished all but the Footmen one
- * 0.1 s tick late: each adds 0.1 s float steps, and 600 x 0.1f sums to just under 60. */
+/* #1720: 1.29.2 finishes production exactly its time after it starts (tools/parity/probes/econ-production.j and
+ * econ-misc.j): started at 1.00, a Town Hall's 15 s Peasant finishes at 16.00, a 60 s research at 61.00, a 140 s
+ * Town Hall -> Keep at 141.00 and Barracks Footmen (20 s) at 21.00. The engine was off by a tick two ways: an item
+ * gained a step in the frame it was queued (the order runs before the producer's think), and 600 x 0.1f sums to
+ * just under 60. Each case here runs the producer once per tick from the frame it starts, on advancing time. */
 #include "t_utils.h"
 
 void unit_build(edict_t *self, uint32_t class_id); /* skills/s_train.c */
@@ -48,10 +49,11 @@ static edict_t *pft_producer(uint32_t class_id) {
     return producer;
 }
 
-/* Ticks of the producer's think until its first trainee (life `life`, `seconds` to train) stands finished. */
-static uint32_t pft_train_ticks(uint32_t producer_id, uint32_t unit_id, float life, int32_t seconds) {
+/* Milliseconds from the queue to the tick its first trainee (life `life`, `seconds` to train) stands finished. */
+static uint32_t pft_train_ms(uint32_t producer_id, uint32_t unit_id, float life, int32_t seconds) {
     edict_t *producer = pft_producer(producer_id), *first;
     static UnitBalance_t balance;
+    uint32_t const start = level.time;
     unit_build(producer, unit_id);
     first = producer->build;
     T_NOT_NULL(first);
@@ -60,51 +62,73 @@ static uint32_t pft_train_ticks(uint32_t producer_id, uint32_t unit_id, float li
     first->data.UnitBalance = &balance;
     first->health.max_value = life;
     first->stand = unit_stand;
-    for (uint32_t tick = 1; tick <= PFT_MAX_TICKS; tick++) {
+    for (uint32_t tick = 0; tick < PFT_MAX_TICKS; tick++, level.time += FRAMETIME) {
         producer->currentmove->think(producer);
-        if (producer->build != first) return tick;
+        if (producer->build != first) return level.time - start;
     }
     return 0;
 }
 
-TEST(wc3_production_tick, a_town_halls_15_s_peasant_finishes_on_its_150th_tick) {
-    T_EQ(pft_train_ticks(MAKEFOURCC('h','t','o','w'), MAKEFOURCC('h','p','e','a'), 220.0f, 15), 150u);
+TEST(wc3_production_tick, a_town_halls_15_s_peasant_finishes_15_s_after_its_queue) {
+    T_EQ(pft_train_ms(MAKEFOURCC('h','t','o','w'), MAKEFOURCC('h','p','e','a'), 220.0f, 15), 15000u);
 }
 
-TEST(wc3_production_tick, a_barracks_20_s_footman_finishes_on_its_200th_tick) {
-    T_EQ(pft_train_ticks(MAKEFOURCC('h','b','a','r'), MAKEFOURCC('h','f','o','o'), 420.0f, 20), 200u);
+TEST(wc3_production_tick, a_barracks_20_s_footman_finishes_20_s_after_its_queue) {
+    T_EQ(pft_train_ms(MAKEFOURCC('h','b','a','r'), MAKEFOURCC('h','f','o','o'), 420.0f, 20), 20000u);
 }
 
-TEST(wc3_production_tick, a_60_s_research_finishes_on_its_600th_tick) {
+TEST(wc3_production_tick, a_60_s_research_finishes_60_s_after_its_queue) {
     slkTestData_t *rows = parse_slk_string(pft_upgrade_slk), *old = G_SetSLKRows("UpgradeData", rows);
     edict_t *producer = pft_producer(MAKEFOURCC('h','b','l','a'));
     UnitProfile_t profile = { .researches = "Rhme" };
+    uint32_t const start = level.time;
     uint32_t done = 0;
 
     producer->data.UnitProfile = &profile;
     T_ASSERT(G_QueueResearch(producer, MAKEFOURCC('R','h','m','e')));
     T_FEQ(G_GetResearch(producer->build)->duration, 60.0f, 0.001f);
-    for (uint32_t tick = 1; tick <= PFT_MAX_TICKS && !done; tick++) {
+    for (uint32_t tick = 0; tick < PFT_MAX_TICKS && !done; tick++, level.time += FRAMETIME) {
         producer->currentmove->think(producer);
-        if (!producer->build) done = tick;
+        if (!producer->build) done = level.time - start;
     }
-    T_EQ(done, 600u);
+    T_EQ(done, 60000u);
     G_SetSLKRows("UpgradeData", old);
     free_slk_rows(rows);
 }
 
-TEST(wc3_production_tick, a_140_s_structure_upgrade_finishes_on_its_1400th_tick) {
+TEST(wc3_production_tick, a_140_s_structure_upgrade_finishes_140_s_after_it_begins) {
     edict_t *hall = pft_producer(MAKEFOURCC('h','t','o','w'));
     research_t *study = G_AddResearch(hall);
+    uint32_t const start = level.time;
     uint32_t done = 0;
 
     study->upgrade = MAKEFOURCC('h','k','e','e');
     study->duration = 140.0f;
+    study->started = start; /* as G_StartBuildingUpgrade sets it */
     T_ASSERT(G_BuildingUpgradeActive(hall));
-    for (uint32_t tick = 1; tick <= PFT_MAX_TICKS && !done; tick++) {
+    for (uint32_t tick = 0; tick < PFT_MAX_TICKS && !done; tick++, level.time += FRAMETIME) {
         G_RunBuildingUpgradeFrame(hall);
-        if (!G_BuildingUpgradeActive(hall)) done = tick;
+        if (!G_BuildingUpgradeActive(hall)) done = level.time - start;
     }
-    T_EQ(done, 1400u);
+    T_EQ(done, 140000u);
+}
+
+/* The start marker survives a save: an upgrade begun this frame still waits for the next tick after the load. */
+TEST(wc3_production_tick, an_upgrades_start_survives_a_save) {
+    cstring_t const filename = Test_TempPath("wc3-production-tick-save.bin");
+    edict_t *hall = pft_producer(MAKEFOURCC('h','t','o','w'));
+    research_t *study = G_AddResearch(hall);
+    uint32_t const index = (uint32_t)(hall - g_edicts);
+
+    hall->stand = unit_stand; /* a callback in the save roster */
+    study->upgrade = MAKEFOURCC('h','k','e','e');
+    study->duration = 140.0f;
+    study->started = level.time = 12300;
+    T_ASSERT(WriteGame(filename));
+    study->started = 0;
+    T_ASSERT(ReadGame(filename));
+    T_NOT_NULL(G_GetResearch(&g_edicts[index]));
+    if (G_GetResearch(&g_edicts[index])) T_EQ(G_GetResearch(&g_edicts[index])->started, 12300u);
+    remove(filename);
 }
 #endif

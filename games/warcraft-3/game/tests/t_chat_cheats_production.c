@@ -66,12 +66,15 @@ TEST(wc3_chat_cheats_production, warpten_trains_sixteen_times_faster) {
     UnitBalance_t balance;
     edict_t *producer, *unit = cp_trainee(&producer, &balance);
     client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 10;
+    level.time += FRAMETIME; /* each call is a later tick: a trainee gains nothing in the frame it was queued */
     ai_train_build(producer);
     T_FEQ(unit->health.value, 0.5f, 0.001f);
     cp_say("warpten");
+    level.time += FRAMETIME;
     ai_train_build(producer);
     T_FEQ(unit->health.value, 8.5f, 0.001f);
     cp_say("warpten");
+    level.time += FRAMETIME;
     ai_train_build(producer);
     T_FEQ(unit->health.value, 9.0f, 0.001f);
     cp_end();
@@ -90,8 +93,10 @@ TEST(wc3_chat_cheats_production, warpten_upgrades_a_keep_in_under_nine_seconds) 
     hall->s.player = client->ps.number;
     T_ASSERT(G_StartBuildingUpgrade(hall, CP_KEEP));
     cp_say("warpten");
-    FOR_LOOP(i, CP_KEEP_FRAMES - 1) G_RunBuildingUpgradeFrame(hall);
+    /* The upgrade gains its first step on the tick after it began (#1720), as the frame loop advances time. */
+    FOR_LOOP(i, CP_KEEP_FRAMES - 1) level.time += FRAMETIME, G_RunBuildingUpgradeFrame(hall);
     T_ASSERT(G_BuildingUpgradeActive(hall));
+    level.time += FRAMETIME;
     G_RunBuildingUpgradeFrame(hall);
     T_ASSERT(!G_BuildingUpgradeActive(hall));
     T_EQ(hall->class_id, CP_KEEP);
@@ -110,6 +115,7 @@ TEST(wc3_chat_cheats_production, pointbreak_trains_past_the_food_cap) {
     T_ASSERT(!G_PlayerHasFoodFor(client, 2));
     cp_say("pointbreak");
     T_ASSERT(G_PlayerHasFoodFor(client, 2));
+    level.time += FRAMETIME; /* a later tick than the queue's */
     ai_train_build(producer);
     T_ASSERT(unit->health.value > 0.0f);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 9);

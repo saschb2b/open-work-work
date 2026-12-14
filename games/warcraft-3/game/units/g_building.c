@@ -1679,7 +1679,7 @@ bool G_StartBuildingUpgrade(edict_t *building, uint32_t unit_id) {
     G_FreeResearch(building);
     research_t *study = G_AddResearch(building);
     *study = (research_t){ .component = study->component, .upgrade = unit_id, .gold = gold, .lumber = lumber,
-                           .duration = (float)MAX(0, target->buildTime) };
+                           .duration = (float)MAX(0, target->buildTime), .started = G_Time() };
     G_SetUnitFoodUsed(building, MAX(0, target->foodUsed));
     G_AddPlayerTechInProgress(client, unit_id, 1);
     building->aiflags |= AI_HOLD_FRAME;
@@ -1800,7 +1800,7 @@ void G_RunBuildingUpgradeFrame(edict_t *building) {
         return;
     }
     step = (float)FRAMETIME / 1000.0f * G_PlayerWorkRate(building->s.player); /* warpten: 16 times */
-    study->progress += step;
+    if (study->started != G_Time()) study->progress += step; /* begun this frame: first step next tick (#1720) */
     G_UpdateBuildingUpgradeAnimation(building);
     if (G_ProductionDue(study->progress, study->duration, step)) G_CompleteBuildingUpgrade(building);
 }
