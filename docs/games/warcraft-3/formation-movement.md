@@ -109,7 +109,9 @@ own slot is the gap less 105.
   preference applies to the orders a player gives.
 - An attack-moving unit that stops to fight leaves the group's pace, and attack-moves on at its own speed after the
   fight (`order_attackmove` starts a fresh leg). What 1.29.2 does after a fight is not measured.
-- The back row's one-second wait with formation on is not modelled: everyone starts at once.
+- The back row's one-second wait with formation on is not modelled as a wait of its own: everyone starts at once. A
+  member whose way is blocked by a groupmate walking its way queues behind it instead of stepping round it
+  ([crowd melee](crowd-melee.md#the-march)), so a block files out row by row as 1.29.2's does.
 - Only a move's walk waits for a straggler; an attack-moving group does not, and 1.29.2's attack-move is not measured.
   Whether the 3.5 s is time or the distance walked (about 950 at 270) is not settled: every scene walked 270.
 - Whether 1.29.2 keeps the preference between games (an unwritten registry value `formations` exists in the
