@@ -70,6 +70,12 @@ void PF_UnicastView(edict_t *ent, int32_t view) {
     sv.unicast_view.ent = view < 0 ? NULL : ent, sv.unicast_view.view = view;
 }
 
+/* game_import.ViewName: the name the machine playing that view of ent's client connected with. */
+cstring_t PF_ViewName(edict_t *ent, int32_t view) {
+    FOR_SEAT_CLIENTS(ent, cl) if (cl->view == (uint32_t)view) return cl->name;
+    return NULL;
+}
+
 /* Name this connection's view of its client to the game (game_export.ClientView). Only a shared seat has more than
  * one view; a client one machine plays never hears of views, so the game runs it as it always did. The replay
  * recorder's perspectives (sv_replay.c) are no connection and see the player as it rests, outside every view. */

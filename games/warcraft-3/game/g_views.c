@@ -206,6 +206,15 @@ void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event) {
     }
 }
 
+/* The person at the machine acting in ent's client now, when it is one of the extra views (a co-op guest): the name
+ * its connection gave (game_import.ViewName). NULL for the client's own machine and for the game's own work, which
+ * speak as the player, whose name a script may set. */
+cstring_t G_ClientViewName(edict_t *ent) {
+    gameClient_t const *c = ent ? ent->client : NULL;
+    uint8_t const slot = G_ClientInRange(c) && views[G_ClientIndex(c)].acting ? views[G_ClientIndex(c)].resident : 0;
+    return slot ? gi.ViewName(ent, (int32_t)extra[slot - 1].view) : NULL;
+}
+
 /* FOR_CLIENT_VIEWS: start the client's view pass in its own view; VIEW_PASS_DONE when it has no other. */
 uint32_t G_FirstView(gameClient_t *c) {
     if (!G_ClientInRange(c) || !G_HasExtraViews(c)) return 0;

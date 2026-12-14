@@ -84,11 +84,14 @@ void G_ChatDeliver(edict_t *ent, cstring_t text, bool all) {
     gameClient_t *sender = ent->client;
     chatTo_t const to = G_ChatWatches(sender) ? CHAT_TO_OBSERVERS : all ? CHAT_TO_ALL : G_ChatTarget(sender);
     cstring_t const tag = G_ChatString(chat_targets[to].tag);
+    /* A co-op guest's line names the guest: it was sent from the player both machines play, so it read the host's
+     * name (#1322). The colour stays the player's. */
+    cstring_t const typist = G_ClientViewName(ent);
     char name[G_COLOR_NAME_LEN], line[400];
     FOR_LOOP(i, game.max_clients) {
         gameClient_t const *other = game.clients + i;
         if (!other->connected || !G_ChatReaches(sender, to, other)) continue;
-        G_PlayerColorName(sender, other, name);
+        G_PlayerColorNameAs(sender, other, typist, name);
         edict_t *const to = G_GetPlayerEntityByNumber(other->ps.number);
         snprintf(line, sizeof(line), "%s %s: %s", tag, name, text);
         /* The history is the Messaging dialog's Chat History in a multiplayer game; a single-player game's is the
