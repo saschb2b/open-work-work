@@ -78,6 +78,10 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 234 (browser 94) adds `unitState_t.autocast_scan` (#1247, [the idle scan](autocast.md#the-idle-scan)): the
+time of an idle unit's next autocast scan, every 3 s from its creation and moved by each order. 0 reads as the
+unit's `spawn_time`.
+
 Version 233 (browser 93) writes `m_unit.c`'s issued-order arrays after the remembered creep camps (#1567,
 [order queue](order-queue.md)): for each of the first `num_edicts` entities, the last issued order, its point or
 target, its spawn-time key and whether it has ended (`G_WriteIssuedOrders`, `G_ReadIssuedOrders`). A load clears the

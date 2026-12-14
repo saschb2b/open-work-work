@@ -223,7 +223,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 89: an Impale wave is its caster's channel and holds it after its sweep (native 229). */
 /* Browser version 90: unitOrders_t.react_end, an Attack order's ReactionDelay wait, and its wait move (native 230). */
 /* Browser version 93: each unit's issued and current order, m_unit.c's issued-order arrays (native 233). */
-static uint32_t const save_version = 93;
+/* Browser version 94: unitState_t.autocast_scan, the idle autocast's next 3 s scan (native 234). */
+static uint32_t const save_version = 94;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -363,7 +364,9 @@ static uint32_t const save_version = 93;
  * draw, and the attack_move_react move it waits in (#1511). */
 /* Version 233 writes m_unit.c's issued-order arrays after the remembered creep camps: each unit's last issued order,
  * its point or target and whether it has ended, so GetUnitCurrentOrder reads the same after a load (#1567). */
-static uint32_t const save_version = 233;
+/* Version 234 adds unitState_t.autocast_scan, the time of an idle unit's next autocast scan: every 3 s from its
+ * creation, moved by each order (#1247). */
+static uint32_t const save_version = 234;
 
 #endif
 
@@ -1377,6 +1380,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, health_regen_bonus, F_FLOAT),
     TF(unitState_t, pause_count, F_INT),
     TF(unitState_t, unpaused, F_INT),
+    TF(unitState_t, autocast_scan, F_INT),
     TF(unitState_t, mana_regen_bonus, F_FLOAT),
     TF(unitState_t, proper_name, F_ANIMSTRING),
     TF(unitState_t, name, F_ANIMSTRING),

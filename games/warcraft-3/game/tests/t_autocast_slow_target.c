@@ -164,7 +164,7 @@ TEST(wc3_autocast_slow_target, inner_fire_goes_to_a_friend_attacking) {
     T_ASSERT(!ast_has(fighter, "Binf"));
     T_FEQ(priest->mana.value, AST_MANA, 0.001f);
     order_attack(fighter, enemy);
-    ast_run(AST_WAIT);
+    ast_run(AUTOCAST_SCAN_PERIOD / FRAMETIME); /* the fighter is seen at the Priest's next idle scan (#1247) */
     T_ASSERT(ast_has(fighter, "Binf"));
     T_ASSERT(!ast_has(idle, "Binf"));
     ast_end(w);

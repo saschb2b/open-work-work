@@ -36,7 +36,6 @@ typedef struct {
     bool friendly, wounded; /* the side filter: which side, and only units below full life */
 } autocastPick_t;
 
-#define AUTOCAST_FOE_AGE 3000 // ms; 1.29.2 ordered no Slow, Curse or Faerie Fire autocast before this after the caster was made (autocast.md#who-a-debuff-goes-to)
 #define SPELL_CAST_FACING 0.2042f // radians, 11.7 degrees; retail 1.29.2's cast facing (spell-cast-phases.md)
 
 /* A cast thinker's phase (channel_t.phase), from its order to the end of the cast: S_SpellTargetApproachThink walks
@@ -2482,14 +2481,13 @@ edict_t *S_UnitAttackTarget(edict_t const *unit) {
 /* Slow's, Curse's and Faerie Fire's reason to autocast: an enemy attacking a unit of the caster's own or an allied
  * player. Measured in 1.29.2 (autocast.md#who-a-debuff-goes-to): a Sorceress slowed a Footman attacking her, her
  * Peasant, her farm or an ally's Peasant, also while it walked there under an Attack order, and never one that walked
- * by, stood, held or attacked another player's or a neutral unit. Any enemy in range was slowed (issue #622). Not in
- * the caster's first AUTOCAST_FOE_AGE: Sorceresses, a Banshee and a Druid of the Talon made at the start or 0.5 to
- * 3 s into the game, fighting from 0.5 s on, ordered their first one 3.0 s after they were made; they cast from
- * their first fight before issue #737. */
+ * by, stood, held or attacked another player's or a neutral unit. Any enemy in range was slowed (issue #622). The 3 s
+ * a caster made before its foes waits is its autocast scan (G_TryUnitIdleAutocast, #1247); one made beside a foe
+ * already attacking slows it at once (autocast-birth-foe.j), which the 3 s wait of issue #737 refused. */
 bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target) {
     edict_t *victim = S_UnitAttackTarget(target);
     (void)code;
-    return G_Time() >= caster->spawn_time + AUTOCAST_FOE_AGE && victim && !S_SpellIsFriend(caster, target) &&
+    return victim && !S_SpellIsFriend(caster, target) &&
         S_SpellIsFriend(caster, victim);
 }
 

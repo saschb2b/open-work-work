@@ -1,11 +1,11 @@
 #ifdef BZ_TESTS
 
-/* A caster's first Slow, Curse or Faerie Fire autocast waits 3 s after the caster was made (issue #737). Measured in
- * 1.29.2 with probe maps aq2.j and aq4.j (docs/games/warcraft-3/autocast.md#who-a-debuff-goes-to): Sorceresses made
- * in the map's initialization and 0.5, 1, 2 and 3 s into the game, each fighting two enemy Footmen within 0.5 s,
- * and a Banshee and a Druid of the Talon made at the start, ordered their first Slow, Curse and Faerie Fire 3.0 s
- * after they were made (the spell effect followed after each one's cast point); a Priest made at the start healed
- * at 0.0 s and a Shaman's Bloodlust went out at 1.1 s. The engine slowed at its first acquisition slot. */
+/* A caster made beside an enemy already attacking its side casts at its first autocast scan, right after it is made
+ * (#1247). Measured in 1.29.2 with tools/parity/probes/autocast-birth-foe.j (docs/games/warcraft-3/autocast.md,
+ * "The idle scan"): Sorceresses made at 1.0, 1.5 and 2.0 s beside an enemy Footman attacking their Peasant, with
+ * their attack or without it, ordered Slow 0.03 s after they were made (effect 0.47 s after), and Priests made beside
+ * a wounded Peasant ordered Heal 0.03 s after. The engine held a debuff 3 s after the caster was made (issue #737,
+ * whose aq2.j and aq4.j foes came 0.3 to 0.5 s after the casters, past that first scan). */
 
 #include "test.h"
 #include "../skills/s_skills.h"
@@ -17,8 +17,7 @@
 #define ABD_START 20000 // ms; the game clock when the caster is made, well into a game
 #define ABD_LIFE 5000.0f // hit points; nothing dies while a test runs
 #define ABD_MANA 500.0f // mana; enough for every cast here
-#define ABD_EARLY 28 // frames; 2.8 s after the caster was made, inside the 3 s wait
-#define ABD_LATE 8 // frames; 0.8 s more, past the wait and its next acquisition slots
+#define ABD_FIRST 5 // frames; 0.5 s, the first scan right after the caster was made and the spell's cast point
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -81,21 +80,19 @@ static void abd_run(uint32_t frames) {
     }
 }
 
-/* A Sorceress made beside an enemy Footman already attacking her Peasant slows it only after 3 s. */
-TEST(wc3_autocast_birth_delay, a_new_sorceress_slows_after_three_seconds) {
+/* A Sorceress made beside an enemy Footman already attacking her Peasant slows it at once. */
+TEST(wc3_autocast_birth_delay, a_new_sorceress_slows_at_once) {
     abdWorld_t w = abd_begin();
     edict_t *sorc = abd_unit(0, 0, &abd_sorceress), *peasant = abd_unit(200, 0, NULL), *foe = abd_unit(260, 1, NULL);
     T_ASSERT(G_SetUnitAutocast(sorc, ABD_SLOW, true));
     order_attack(foe, peasant);
-    abd_run(ABD_EARLY);
-    T_ASSERT(!G_UnitStatusLevel(foe, ABD_BSLO));
-    T_FEQ(sorc->mana.value, ABD_MANA, 0.001f);
-    abd_run(ABD_LATE);
+    abd_run(ABD_FIRST);
     T_ASSERT(G_UnitStatusLevel(foe, ABD_BSLO));
+    T_ASSERT(sorc->mana.value < ABD_MANA);
     abd_end(w);
 }
 
-/* A Priest made beside a wounded friend heals it at once: the wait is the debuffs' only. */
+/* A Priest made beside a wounded friend heals it at once, as the Sorceress slows. */
 TEST(wc3_autocast_birth_delay, a_new_priest_heals_at_once) {
     abdWorld_t w = abd_begin();
     edict_t *priest = abd_unit(0, 0, &abd_priest), *friend = abd_unit(100, 0, NULL);
