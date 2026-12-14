@@ -275,10 +275,13 @@ uint32_t BlzGetUnitMaxMana(jass_t *j) {
     edict_t *unit = JassCheckUnit(j, 1);
     return jass_pushinteger(j, unit ? (int32_t)unit->mana.max_value : 0);
 }
-/* The set armor is the unit's base (white) armor; temporary bonuses from items and buffs stay on top of it. */
+/* The set armor is the unit's whole armor, what buffs, auras, abilities and items add included: the base moves by
+ * the difference, so a bonus that ends later lowers the total again. Fix (#2187): this set the base and kept every
+ * bonus on top (set 0 under Inner Fire read 5); 1.29.2 reads 0, and 5 after set 10 and Inner Fire ending
+ * (tools/parity/probes/set-armor.j). */
 uint32_t BlzSetUnitArmor(jass_t *j) {
     edict_t *unit = JassCheckUnit(j, 1);
-    if (unit) unit->unit_state->armor_value = jass_checknumber(j, 2) + unit->unit_state->temporary_armor_bonus;
+    if (unit) unit->unit_state->armor_value += jass_checknumber(j, 2) - G_UnitArmorValue(unit);
     return 0;
 }
 /* The whole armor, buffs and auras included, as combat and the info panel count it: 1.29.2 read 7.0 for a Footman
