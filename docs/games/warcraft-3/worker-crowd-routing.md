@@ -25,6 +25,24 @@ collision remains part of the resource contract: the approach to a tree. Gold
 Mine approach and both resource-return legs intentionally ignore live units and
 therefore do not select `MOVE_AVOID_RESOURCE_WORKER`.
 
+## Standing units on the way to a tree
+
+1.29.2 routes a tree approach around units that stand on the straight line, as it routes a plain move; Open Work Work
+passes between them when the gap fits its collision radius (#1871). `tools/parity/probes/wisp-tree-route.j` sends three
+units from Player 3's first starting Wisp on Lost Temple (7112, 2272) to the nearest tree (7296, 1344), past the other
+four starting Wisps at y 2144 to 2217:
+
+| Unit, order | 1.29.2 | Open Work Work |
+|---|---|---|
+| Wisp, `harvest` the tree | east along y 2286 to x 7240, then south; at the tree at 6.0 s | straight, through a 25-unit gap between two Wisps; 5.0 s |
+| Wisp, `move` to the tree's point | east to x 7250, then south; stops at 5.75 s | the same; 5.5 s |
+| Footman, `move` | east, then south; 4.75 s | weaves among the Wisps; 7.75 s |
+
+So the harvest walk's direct approach point (`harvest_near_side_approach`, `CM_FindDirectApproachPointForRadius`)
+with `MOVE_AVOID_RESOURCE_WORKER` steering does not avoid standing units the way 1.29.2's path grid does. In
+`econ-trip.j` the same Wisp, with other Wisps working around it, went round to the west and reached its tree 1.7 s
+later than ours.
+
 ## Near-Side Chop Targets
 
 Tree approach does not follow a field rooted at the tree centre. The centre is
