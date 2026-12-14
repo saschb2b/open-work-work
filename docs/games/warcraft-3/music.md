@@ -225,6 +225,13 @@ GetSoundFileDuration(path) -> milliseconds
 
 Missing, malformed, or unsupported files return `0`, matching the safe native fallback. This metadata path is available in both default and `FFMPEG=1` builds and keeps game/JASS ownership independent of client decoder availability.
 
+`GetSoundDuration(s)` answers the same length for the handle's file (`G_JassSoundLength`, `audio/g_sound.c`), read
+once per sound index and map (`G_ResetSoundPresentationState` forgets it). 1.29.2 reads the file's length from a new
+sound on, after `StartSound` too, and `SetSoundDuration` changes nothing readable: `Warning.wav` read 1904 after
+`SetSoundDuration(s, 1234)` (the discovery session's sound-natives probe, #1838). The set value is kept in
+`gsound_t.duration` and still times `TriggerWaitForSound`, and a sound whose file has no length answers it (not
+measured; 1.29.2 read 0 for a missing file that set nothing).
+
 ## Playlist Behavior
 
 The generic client stores at most 32 resolved paths for one active playlist. `random=true` affects only the initial selection. After the client reports the chosen track with `music_selected`, retained server state records that exact index and marks the current session sequential while leaving the stored map policy unchanged.
