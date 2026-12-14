@@ -71,6 +71,11 @@ OWWSTRING_IMPORTUSES_OBJECT=%s: %s
 OWWSTRING_IMPORTUSES_SOUND=Sound %s
 OWWSTRING_IMPORTUSES_LOAD=The loading screen's model
 OWWSTRING_IMPORTUSES_SCRIPT=The map script, line %d
+// The Import Manager's preview under its list (docs/editor/import-preview.md): with nothing chosen, for a file it
+// cannot show, and an image's width and height (%d %d).
+OWWSTRING_IMPORTPREVIEW_PICK=Choose a file to preview it here.
+OWWSTRING_IMPORTPREVIEW_NONE=No preview for this type of file.
+OWWSTRING_IMPORTPREVIEW_SIZE=%d x %d pixels
 // Advanced > Check Map Assets: paths no file answers, a Console row each (docs/editor/asset-check.md). The first %s of
 // _BROKEN is a use as Find Uses names it, the second the path; %d the count. _MARK follows a broken value in the
 // Object Editor, _TIP is shown under the pointer.

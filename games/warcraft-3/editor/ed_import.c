@@ -6,6 +6,7 @@
  * w3_imports.c between Ed_FilesBegin and Ed_FilesEnd, so it is one edit that Undo takes back, file and list.
  */
 #include "ed_import.h"
+#include "ed_import_preview.h"
 #include "ed_import_uses.h"
 
 #define ED_IMP_TIP 512 // bytes; WESTRING_IMPORTPROPS_PATHTIP, 1.29.2's longest string of the module: 158 characters
@@ -15,6 +16,8 @@
 /* TODO: World Editor's list is a Windows list view whose column widths are its code's and the user's; these shares of
  * the window's width are the editor's own: name, type, size, full path. */
 #define ED_IMP_COLUMNS { 0.3f, 0.15f, 0.1f, 0.45f }
+#define ED_IMP_PREVIEW 5 // label rows; the preview strip's height: Play, Stop and two lines of a sound, an icon's
+                         // thumbnail at 64 pixels and more
 
 /* The module's strings: one key of UI\WorldEditStrings.txt each (ed_imp_keys). */
 typedef enum {
@@ -94,22 +97,25 @@ static edImpKey_t const ed_imp_errors[W3_IMP_RESULTS] = {
     [W3_IMP_NO_LIST] = IK_ERR_COPY,
 };
 
-/* A file's type by its name's end. TODO: World Editor 1.29.2 tells the types apart in its code; these are the
- * extensions its WESTRING_IMP_TYPE_* names stand for, not compared file by file. */
-static struct {
+/* A file's type by its name's end, and what the preview shows of it. TODO: World Editor 1.29.2 tells the types
+ * apart in its code; these are the extensions its WESTRING_IMP_TYPE_* names stand for, not compared file by file. */
+typedef struct {
     cstring_t ext;
     edImpKey_t type;
-} const ed_imp_types[] = {
-    { ".mdx", IK_T_MODEL },
-    { ".mdl", IK_T_MODEL },
-    { ".blp", IK_T_IMAGE },
-    { ".tga", IK_T_IMAGE },
-    { ".wav", IK_T_SOUND },
-    { ".mp3", IK_T_SOUND },
-    { ".ai", IK_T_AISCRIPT },
-    { ".wai", IK_T_AIDATA },
-    { ".txt", IK_T_TEXT },
-    { ".pld", IK_T_PRELOAD },
+    edImpView_t view;
+} edImpType_t;
+
+static edImpType_t const ed_imp_types[] = {
+    { ".mdx", IK_T_MODEL, IMPV_MODEL },
+    { ".mdl", IK_T_MODEL, IMPV_MODEL },
+    { ".blp", IK_T_IMAGE, IMPV_IMAGE },
+    { ".tga", IK_T_IMAGE, IMPV_IMAGE },
+    { ".wav", IK_T_SOUND, IMPV_SOUND },
+    { ".mp3", IK_T_SOUND, IMPV_SOUND },
+    { ".ai", IK_T_AISCRIPT, IMPV_NONE },
+    { ".wai", IK_T_AIDATA, IMPV_NONE },
+    { ".txt", IK_T_TEXT, IMPV_NONE },
+    { ".pld", IK_T_PRELOAD, IMPV_NONE },
 };
 
 static char const ed_imp_list[] = "war3map.imp", ed_imp_id[] = "imports";
@@ -154,7 +160,7 @@ static edModMenu_t const ed_imp_menus[] = {
 void Ed_LoadImport(stbIniCache_t const *strings) {
     FOR_LOOP(k, IK_COUNT) Ed_Resolve(strings, ed_imp_keys[k], edim.text[k]);
     Ed_ModLong(strings, "WESTRING_IMPORTPROPS_PATHTIP", edim.tip, sizeof(edim.tip));
-    Ed_ImportUsesLoad();
+    Ed_ImportUsesLoad(), Ed_ImportPreviewLoad();
     /* An editor started again in the same program begins with the window closed and nothing chosen. */
     edim.open = false, edim.sel = -1, edim.dialog = IMD_NONE;
 }
@@ -195,14 +201,17 @@ static cstring_t Ed_ImBase(cstring_t path) {
     return slash ? slash + 1 : path;
 }
 
-static cstring_t Ed_ImType(cstring_t name) {
+/* A file's row of ed_imp_types; NULL: an Other file. */
+static edImpType_t const *Ed_ImKind(cstring_t name) {
     size_t const n = strlen(name);
     FOR_LOOP(i, sizeof(ed_imp_types) / sizeof(*ed_imp_types)) {
         size_t const k = strlen(ed_imp_types[i].ext);
-        if (n > k && !strcasecmp(name + n - k, ed_imp_types[i].ext)) return edim.text[ed_imp_types[i].type];
+        if (n > k && !strcasecmp(name + n - k, ed_imp_types[i].ext)) return &ed_imp_types[i];
     }
-    return edim.text[IK_T_OTHER];
+    return NULL;
 }
+
+static cstring_t Ed_ImType(cstring_t name) { return edim.text[Ed_ImKind(name) ? Ed_ImKind(name)->type : IK_T_OTHER]; }
 
 /* An entry's bytes in the archive: 0 for a file war3map.imp lists and the map lacks (w3_imports.c logs that). */
 static uint32_t Ed_ImSize(cstring_t name) {
@@ -411,6 +420,14 @@ static uint64_t Ed_ImList(void) {
     return total;
 }
 
+/* The preview under the list: the chosen file's, or a line that none is chosen (ed_import_preview.c). */
+static void Ed_ImPreview(float h) {
+    char name[W3_IMPORT_PATH];
+    if (!Ed_ImHasSel()) return Ed_ImportPreview(NULL, IMPV_NONE, h);
+    Ed_ImportPath((uint32_t)edim.sel, name, sizeof(name));
+    Ed_ImportPreview(name, Ed_ImKind(name) ? Ed_ImKind(name)->view : IMPV_NONE, h);
+}
+
 void Ed_ImportFrame(void) {
     struct nk_context *nk = ed.nk;
     char kb[32], bar[ED_MOD_TEXT];
@@ -418,10 +435,12 @@ void Ed_ImportFrame(void) {
     if (Ed_ModBegin(ed_imp_id, edim.text[IK_TITLE], &edim.front)) {
         Ed_ModMenu(ed_imp_menus, sizeof(ed_imp_menus) / sizeof(*ed_imp_menus));
         struct nk_rect const area = nk_window_get_content_region(nk);
-        float const used = ED_MENU_H + (float)edim.bar + 3 * nk->style.window.spacing.y;
+        float const preview = (float)(ED_IMP_PREVIEW * ed.lay[LAY_LABEL].height);
+        float const used = ED_MENU_H + (float)edim.bar + preview + 4 * nk->style.window.spacing.y;
         uint64_t total = 0;
         nk_layout_row_dynamic(nk, MAX(area.h - used, ED_MENU_H), 1);
         if (nk_group_begin(nk, "importlist", NK_WINDOW_BORDER)) total = Ed_ImList(), nk_group_end(nk);
+        Ed_ImPreview(preview);
         snprintf(kb, sizeof(kb), "%llu", (unsigned long long)((total + ED_IMP_KB - 1) / ED_IMP_KB));
         Ed_ModFormat(bar, sizeof(bar), edim.text[IK_INFOBAR], (edArg_t[]){ { 'd', Ed_ImportCount(), NULL }, { 's', 0, kb } }, 2);
         nk_layout_row_dynamic(nk, (float)edim.bar, 1);
