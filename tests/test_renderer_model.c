@@ -4120,9 +4120,6 @@ static void test_ground_draw_ranges(buffer_t const *buffer, GLint const *firsts,
 line3_t R_LineForScreenPoint(viewDef_t const *view, float x, float y) { return (line3_t){0}; }
 texture_t const *R_BlightTexture(void) { return texture_load_result; }
 w3TerrainArt_t const *R_TerrainArt(uint32_t id) { (void)id; return NULL; }
-void R_BuildCameraHeightMap(cameraHeightBuild_t const *build) { (void)build; }
-void R_UpdateCameraHeightMap(cameraHeightBuild_t const *build, uint32_t const cells[4]) { (void)build, (void)cells; }
-void R_FreeCameraHeightMap(cameraHeightMap_t *map) { (void)map; }
 void R_ShutdownFogOfWar(void) {}
 void R_InitFogOfWar(uint32_t width, uint32_t height) { (void)width; (void)height; }
 static bool test_segment_water; /* a tileset with water art: every segment gets its (here empty) water layer */
@@ -4766,7 +4763,6 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
 
     test_free(w3e);
     R_W3ClearTerrainDeformations();
-    R_FreeCameraHeightMap(&w3_camera_height);
     test_free(map.vertices);
     tr.world = saved_world;
 }
@@ -4878,7 +4874,6 @@ TEST(renderer_terrain, map_editor_tile_list_change_rebuilds_the_terrain) {
     R_ResetCliffCache();
     R_ResetBlightCache();
     R_W3ClearTerrainDeformations();
-    R_FreeCameraHeightMap(&w3_camera_height);
     test_free(map.grounds);
     test_free(map.vertices);
     tr.world = saved_world, tr.texture[TEX_PLACEHOLDER] = saved_placeholder;
@@ -6671,7 +6666,6 @@ TEST(renderer_terrain, map_editor_height_edit_keeps_the_cliff_ground) {
     R_ResetGroundTextures();
     R_ResetCliffCache();
     R_W3ClearTerrainDeformations();
-    R_FreeCameraHeightMap(&w3_camera_height);
     test_free(w3e);
     test_free(map.vertices);
     ri.FS_ReadFile = read_file; texture_load_result = saved; cliff_model = NULL; tr.world = saved_world;

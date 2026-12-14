@@ -125,6 +125,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 camera viewport/bounds, cinematic camera state, world-overlay clipping | [docs/games/warcraft-3/cinematics.md](games/warcraft-3/cinematics.md) |
 | WC3 cine filter and fades: game, client and renderer roles, the rectangle 1.29.2 fits it in | [docs/games/warcraft-3/cine-filter.md](games/warcraft-3/cine-filter.md) |
 | WC3 Reforged player camera zoom, W3I force min/default/max policy, F5/reset controls | [docs/games/warcraft-3/camera-zoom.md](games/warcraft-3/camera-zoom.md) |
+| WC3 camera target height: 1.29.2's smoothed ground (block means, nine samples), game and renderer, how it was measured | [docs/games/warcraft-3/camera-height.md](games/warcraft-3/camera-height.md) |
 | WC3 triggered dialogue, gameplay/cinematic presentation split, message and transmission lifetimes | [docs/games/warcraft-3/triggered-dialogue.md](games/warcraft-3/triggered-dialogue.md) |
 | WC3 pre-rendered movies, optional FFmpeg backend, `PlayCinematic` lifecycle, campaign camera rows | [docs/games/warcraft-3/pre-rendered-movies.md](games/warcraft-3/pre-rendered-movies.md) |
 | WC3 W3I/W3R/JASS weather lifecycle, Weather.slk particle rendering, rain tails | [docs/games/warcraft-3/weather.md](games/warcraft-3/weather.md) |

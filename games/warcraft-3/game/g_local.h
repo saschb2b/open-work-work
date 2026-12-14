@@ -2479,6 +2479,7 @@ typedef struct {
     bool egress_valid;           /* mover stands inside blocked static pathing and must step out first */
     uint32_t yield_until;        /* level.time (ms) a walker stands until while another steps round it (#718) */
     uint32_t leg_started;        /* level.time (ms) the leg began; a group waits for a straggler 3.5 s in (#718) */
+    uint32_t path_request;       /* level.paths.seq of this walker's unserved path request, 0 once served (#1228) */
 } movement_t;
 
 /* Orders survive stationary pauses and combat detours; consumed by Move, Patrol, guard and interaction abilities. */
@@ -3328,6 +3329,10 @@ struct level_locals {
     blightGrid_t blight;
     ARRAY(terrainPathEdit_t, terrain_paths); /* SetTerrainPathable edits; G_SetTerrainPathable */
     cineFilter_t cinefilter;
+    /* Move's shared path-request budget (s_move.c, #1228): seq numbers requests, served is the level.time of the last
+     * service pass and left what that pass's budget still hands out. Not saved: requests pending at a save are served
+     * at once after loading. */
+    struct { uint32_t seq, served, left; } paths;
     uint32_t framenum;
     uint32_t time;
     bool script_paused;
@@ -3511,6 +3516,7 @@ void G_PublishMessage(edict_t *, GAMEMSGTYPE, edict_t *);
 
 // g_bot.c
 bool G_BotStart(player_t *, cstring_t, botMode_t);
+void G_BotRunNow(player_t *);
 void G_BotStop(uint32_t);
 void G_BotRequestStop(uint32_t);
 void G_BotShutdown(void);
@@ -4561,6 +4567,7 @@ jassDialogButton_t *G_JassDialogButton(handle_t);
 jassDialog_t *G_JassDialogById(uint32_t);
 jassDialogButton_t *G_JassDialogButtonById(uint32_t);
 jassDialog_t *G_JassDialogCreate(void);
+float G_DialogBoxHeight(float block);
 void G_JassDialogSetMessage(jassDialog_t *, cstring_t);
 jassDialogButton_t *G_JassDialogAddButton(jassDialog_t *, cstring_t, jassDialogButtonOptions_t const *);
 void G_JassDialogDestroy(jassDialog_t *);
@@ -5469,6 +5476,10 @@ void G_SeedRandom(uint32_t seed);
 void G_DirectSeed(uint32_t seed);
 uint32_t G_DirectDraw(void);
 int32_t G_DirectInteger(int32_t low, int32_t high);
+/* How many integers GetRandomInt(low, high) picks from: |high - low| + 1, reversed bounds too (1.29.2, #1198). */
+static inline uint64_t G_RandomWidth(int32_t low, int32_t high) {
+    return (uint64_t)(high >= low ? (int64_t)high - low : (int64_t)low - high) + 1;
+}
 
 extern unitMeta_t const UnitsMetaData[];
 

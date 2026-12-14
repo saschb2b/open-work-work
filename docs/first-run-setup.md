@@ -328,7 +328,7 @@ an even tick up by one made the unsigned elapsed time wrap, briefly hiding the s
 the double-click guard.
 
 `make test-commands` runs the launcher through its real entry point `CL_Launcher` (`launcher.*` in
-`games/warcraft-3/tests/test_launcher.c` and `games/warcraft-3/tests/test_launcher_behavior.c`): clicks, keys and
+`games/warcraft-3/tests/test_launcher*.c`): clicks, keys and
 controller buttons go through SDL's event queue, the
 renderer is a stand-in that records each frame's texts and where they were drawn, the installs are made-up folders
 (`test_wc3data_install`) and `update.json` comes from a local feed (`OWW_UPDATE_FEED`). A test waits for the chooser

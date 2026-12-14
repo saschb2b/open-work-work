@@ -253,17 +253,51 @@ too far to meet, and orders each 1200 north in one loop. The first step comes in
 The batch is not a fixed count: the longer straight paths fit more of them. In the column scene of
 `zero-collision-columns.j`, 300 more Shades far away walking north at the same moment delay the
 columns' first step from 0.2 s to 0.7 or 0.8 s and raise their pauses from 49, 38, 25 and 26 to
-97, 70, 69 and 54. The same 300 standing idle change nothing. Open Work Work has no such budget:
-every unit routes in the tick it is ordered. How much a search around walking units costs, and
-whether a blocked walker asks again, is not measured yet; both would explain the heaps above and
-Wintermaul's slow lanes ([#969](https://github.com/saschb2b/open-work-work/issues/969), [#1228](https://github.com/saschb2b/open-work-work/issues/1228)).
+97, 70, 69 and 54. The same 300 standing idle change nothing.
+
+A walker that meets a blocker asks for a new path through the same budget, though not strictly newest
+first. In `path-requeue.j` a Footman walking north meets a paused Neutral Passive Footman 100 ahead at
+1.11 s. Alone it stands until its detour at 1.20 s, whatever the random state. While far-off Shades take
+new orders every 0.03 s, it waits longer, but by an amount that does not grow with their number:
+
+| Far-off orders every 0.03 s | Detour after the stop |
+|---|---|
+| none | 0.09 s |
+| 10 | 0.30 s |
+| 20 | 0.36 s |
+| 40 | 0.24 s |
+| 80 | 0.09 s |
+| 20, going up to 2400 | 0.18 s |
+
+Strictly newest first, every one of those floods would hold the detour until it ended at 4 s.
+
+Move serves each leg's first path the same way (`move_path_granted` in `s_move.c`). A leg asks when it
+starts (`move_reset_progress`), and the first walker to ask in a tick runs that tick's pass. The pass
+hands out 29 paths for each 0.06 s service in the tick, newest request first. A walker whose request is
+unserved stands in its route wait. With 300 far-off walkers ordered with the columns, the columns'
+first step moves from 0.2 s to 0.8 or 0.9 s (1.29.2: 0.7 or 0.8 s):
+
+| Columns of `zero-collision-columns.j` | First step | Pauses |
+|---|---|---|
+| Before, with 300 walkers | 0.2 s | 97, 1, 1, 1 |
+| After, with 300 walkers | 0.8 to 0.9 s | 138, 42, 37, 37 |
+| 1.29.2, with 300 walkers | 0.7 to 0.8 s | 97, 70, 69, 54 |
+| After, 300 idle | 0.2 to 0.3 s | 28, 1, 1, 1 |
+| 1.29.2, 300 idle | 0.2 s | 49, 38, 25, 26 |
+
+Two parts are not modelled yet. A path's cost (the 3400 paths fit more to a batch) counts as one request
+each. Re-paths do not use the budget, because a walker here slides round a blocker without asking for a
+path ([#1228](https://github.com/saschb2b/open-work-work/issues/1228)). Wintermaul's left lane hardly
+changes with the budget: at 105 s its front is at −2248 and its mean at 357 (1.29.2: 509 and 3007). The
+490 Shades are ordered at once and all walk within about 1 s, so the budget cannot account for the slow lanes
+([#969](https://github.com/saschb2b/open-work-work/issues/969)).
 
 ## What still differs
 
 - **Walking.** Wintermaul's left lane (x from -4300 to -3300) still walks faster than in 1.29.2, though it now
   crowds (see [Walking](#walking)), and the 35-Shade wave lacks 1.29.2's waiting heap and pauses less in columns
-  ([#969](https://github.com/saschb2b/open-work-work/issues/969)). The likely cause is the shared path budget of
-  [Path requests](#path-requests), which Open Work Work does not have.
+  ([#969](https://github.com/saschb2b/open-work-work/issues/969)). The shared path budget of
+  [Path requests](#path-requests) is not the cause: modelled, it leaves the lane as it was.
 - **Order timing.** In 1.29.2, ten stock Shades given `IssuePointOrder` "attack" one by one walk as two stacks 21
   units apart, because two start a frame late; here they walk as one stack. "move" gives one stack in both games, and
   one `GroupPointOrder` spreads them into a formation in both (`zero-collision-walk.j`).
@@ -298,6 +332,9 @@ end of the order can be distinguished. Set `traffic = 300` for the distant walke
 
 `path-queue.j` uses the same map and splice with `--result pathqueue.txt`; set `n` and `dist`. Each
 `PQ <index> t=..` row is the first time that Shade left its spot, in hundredths of a second after the orders.
+
+`path-requeue.j` also uses that map, with `--result requeue.txt`. Set `flood`, `per`, `reach`, and `burn`
+for random draws before the scene. Each `RQ t=.. x=.. y=..` row is the walker's place every 0.03 s.
 
 `zero-collision-crowd.j` runs on a flat map whose Shade has collision 0 and no abilities:
 `-obj 'ushd.ucol=0' -obj 'ushd.uabi='` in place of the three edits above. Its rows read

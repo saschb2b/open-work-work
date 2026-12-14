@@ -3167,6 +3167,42 @@ void G_BotPause(uint32_t player, bool paused) {
     if (bot && bot->vm) bot->paused = paused;
 }
 
+/* Runs the player's script up to its next wait and the triggers of the orders it gave, then a stop, replacement or
+ * error it asked for. False when the bot is gone or replaced. */
+static bool G_BotStep(uint32_t player) {
+    bot_t *bot = level.bots + player;
+    jass_runevents(bot->vm);
+    G_RunEventsNow(); /* the script's orders reach their triggers in the frame it gave them, as in 1.29.2 (#1230) */
+#ifdef WC3_TRACE_AI
+    G_BotTraceAssaultMovement(bot);
+#endif
+    G_BOT_TRACE_WAITS(player);
+    if (bot->stop_requested) { G_BotStop(player); return false; }
+    if (bot->restart_requested) {
+        player_t *owner = bot->player;
+        botMode_t mode = bot->pending_mode;
+        char script[MAX_PATHLEN];
+        strlcpy(script, bot->pending_script, sizeof(script));
+        G_BotStop(player);
+        G_BotStart(owner, script, mode);
+        return false;
+    }
+    if (jass_rterror_pending(bot->vm)) {
+        fprintf(stderr, "WC3 AI: player %u script %s stopped: %s\n", player, bot->script, jass_rterror_message(bot->vm));
+        G_BotStop(player);
+        return false;
+    }
+    return true;
+}
+
+/* StartMeleeAI and StartCampaignAI: 1.29.2 ran the new script's main inside the native up to its first wait, the
+ * triggers of its orders too; the first harvest pass logged before the map script's next line, and a Sleep(1.0) loop
+ * came back at whole seconds after it. Ours ran main on the next frame and the triggers on the one after (#1230). */
+void G_BotRunNow(player_t *player) {
+    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
+    if (bot && bot->vm && !bot->paused && !bot->restart_requested && !jass_isrunning(bot->vm)) G_BotStep(PLAYER_NUM(player));
+}
+
 void G_BotRunFrame(void) {
     FOR_LOOP(player, MAX_PLAYERS) {
         bot_t *bot = level.bots + player;
@@ -3176,30 +3212,11 @@ void G_BotRunFrame(void) {
         if (bot->paused) continue;
         G_BotApplyRepairPolicy(bot);
         G_BotUpdateGroupFlee(bot->player);
-        jass_runevents(bot->vm);
-#ifdef WC3_TRACE_AI
-        G_BotTraceAssaultMovement(bot);
-#endif
-        G_BOT_TRACE_WAITS(player);
-        if (bot->stop_requested) { G_BotStop(player); continue; }
-        if (bot->restart_requested) {
-            player_t *owner = bot->player;
-            botMode_t mode = bot->pending_mode;
-            char script[MAX_PATHLEN];
-            strlcpy(script, bot->pending_script, sizeof(script));
-            G_BotStop(player);
-            G_BotStart(owner, script, mode);
-            continue;
-        }
-        if (jass_rterror_pending(bot->vm)) {
-            fprintf(stderr, "WC3 AI: player %u script %s stopped: %s\n", player, bot->script,
-                jass_rterror_message(bot->vm));
-            G_BotStop(player);
-            continue;
-        }
+        if (!G_BotStep(player)) continue;
         G_BotUpdateDefendPlayer(bot->player);
         G_BotUpdateIndividualFlee(bot->player);
         G_BotUpdateHeroItems(bot->player);
         G_BotGatherHome(bot);
+        G_RunEventsNow(); /* AImove at the whole second reached its triggers then in 1.29.2 (5.008 s), ours at 5.1 (#1006) */
     }
 }

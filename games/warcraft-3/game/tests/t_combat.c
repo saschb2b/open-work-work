@@ -2710,7 +2710,9 @@ TEST(wc3_combat, attack2_uses_its_own_cooldown_range_buffer) {
     T_STREQ(attacker->currentmove->animation, "walk");
 }
 
-TEST(wc3_combat, target_leaving_true_range_before_damage_point_cancels_windup) {
+/* 1.29.2 still lands the hit on a target moved to 180 here, inside range plus RngBuff1 (#1149, t_melee_reach.c); one
+ * moved past both, to 204, escapes it. */
+TEST(wc3_combat, target_leaving_buffered_range_before_damage_point_cancels_windup) {
     edict_t *attacker = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 0.0f, 0.0f);
     edict_t *target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 80.0f, 0.0f);
     float const health = target->health.value;
@@ -2728,7 +2730,7 @@ TEST(wc3_combat, target_leaving_true_range_before_damage_point_cancels_windup) {
     attacker->currentmove->think(attacker);
     T_STREQ(attacker->currentmove->animation, "attack");
 
-    target->s.origin2.x = 180.0f;
+    target->s.origin2.x = 204.0f;
     attacker->currentmove->think(attacker);
 
     T_STREQ(attacker->currentmove->animation, "walk");
