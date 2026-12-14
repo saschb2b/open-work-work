@@ -83,9 +83,10 @@ object per source.
   `static inline`.
 - **`common/world.c` and the world code continuing it share a unit.** `games/warcraft-3/common/world_w3.c` uses
   `world.c`'s statics, so the executables compile both in `group.c`; the game reaches them through `g_world.c`.
-- **`UNITY_SHARDS=1` builds each module as one unit** with all its flags, as before. A release build with one unit
-  per module and one with 16 shards perform alike (the game's code paths do not inline across files in either), so
-  the release keeps the shards.
+- **`UNITY_SHARDS=1` builds each module as one unit** with all its flags, as before. The release keeps the shards:
+  measured on 2026-12-14 (`BUILD=release`, ten alternating runs, minimum user CPU), the movement, zero-collision and
+  pathfinding suites took 2.13, 1.43 and 0.35 s with 16 shards against 2.07, 1.41 and 0.38 s with one unit, inside
+  the run-to-run noise, so losing inlining across shards costs the simulation nothing measurable.
 
 The browser build (`port/web/build-engine.py`) generates its own unity units and does not use the shards.
 
