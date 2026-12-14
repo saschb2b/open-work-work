@@ -9,6 +9,7 @@
  * the next creation number, and the pathing under it is rebuilt (ed_path.c).
  */
 #include "ed_doodad.h"
+#include "ed_paint.h"
 #include "ed_doodadset.h"
 #include "ed_filter.h"
 #include "ed_workspace.h"
@@ -113,11 +114,12 @@ bool Ed_PlaceTurned(float x, float y, float const *turn) {
 
 bool Ed_PlaceAt(float x, float y) { return Ed_PlaceTurned(x, y, NULL); }
 
-/* The placement a click at the pointer would make, without making it: false while no object is chosen or the pointer is
- * off the map. The viewport draws its model there (ed_models.c) and an outline. */
+/* The placement a click at the pointer would make, without making it: false while no object is chosen, the pointer is
+ * off the map or Paint Mode is on (a press strews instead, and its circle is the preview: ed_paint.c). The viewport
+ * draws its model there (ed_models.c), an outline and the placement ghost (ed_ghost.c). */
 bool Ed_Placing(dooDoodad_t *d) {
     vec3_t hit;
-    if (edd.object < 0 || !ed.over_map || ed.drag != DRAG_NONE) return false;
+    if (edd.object < 0 || edpaint.on || !ed.over_map || ed.drag != DRAG_NONE) return false;
     if (!Ed_Trace(ed.pointer.x, ed.pointer.y, &hit)) return false;
     uint32_t seed = edd.rng; /* the draws the click will make, without making them */
     w3Site_t const site = Ed_Site(&edd.objects[edd.object]);
@@ -182,8 +184,11 @@ void Ed_DoodadPalette(float min_w) {
                         2 * nk->style.selectable.padding.x;
     float const w = MAX(min_w, inner + 2 * s->padding.x + 2 * s->border);
     float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + EDP_ROW_H + list + 4 * s->spacing.y +
-                    Ed_VariationHeight() + Ed_DoodadSetHeight();
+                    Ed_VariationHeight() + Ed_DoodadSetHeight() + Ed_PaintHeight();
     struct nk_rect const r = Ed_WorkspacePaletteRect(w, h);
+    /* the list gives up what the dock lacks, down to four lines, so the rows under it stay on screen (the window does
+     * not scroll) */
+    float const shown = MAX(4 * (lab + s->spacing.y), list - MAX(0.0f, h - r.h));
     nk_flags const flags = NK_WINDOW_TITLE | Ed_BarFlags(); /* the dock's panel, flush, no frame of its own */
     if (nk_begin_titled(nk, "doodads", Ed_Text(S_PALETTE_DOODADS), r, flags)) {
         struct nk_vec2 const drop = nk_vec2(w - 2 * s->padding.x, edd.num_cats * (b + s->spacing.y) + 2 * s->padding.y);
@@ -199,7 +204,7 @@ void Ed_DoodadPalette(float min_w) {
         }
         Ed_FilterBox(ED_FILTER_DOODAD);
         bool const filtering = Ed_FilterActive(ED_FILTER_DOODAD);
-        nk_layout_row_dynamic(nk, list, 1);
+        nk_layout_row_dynamic(nk, shown, 1);
         if (nk_group_begin(nk, "objects", NK_WINDOW_BORDER)) {
             nk_layout_row_dynamic(nk, lab, 1);
             FOR_EACH_ARRAY(uint32_t, i, edd.listed) {
@@ -213,6 +218,7 @@ void Ed_DoodadPalette(float min_w) {
             nk_group_end(nk);
         }
         Ed_VariationRows(edd.object >= 0 ? edd.objects[edd.object].row : NULL);
+        Ed_PaintRows();
     }
     nk_end(nk);
 }

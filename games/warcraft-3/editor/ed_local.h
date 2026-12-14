@@ -232,8 +232,8 @@ typedef struct {
 } edDoc_t;
 
 typedef struct { edLayer_t layer; int32_t index; } edPick_t;
-/* DRAG_OBJECT: ed_region.c's; DRAG_SELECT: ed_select.c's rectangle */
-typedef enum { DRAG_NONE, DRAG_PAN, DRAG_MOVE, DRAG_BRUSH, DRAG_OBJECT, DRAG_SELECT } edDrag_t;
+/* DRAG_OBJECT: ed_region.c's; DRAG_SELECT: ed_select.c's rectangle; DRAG_PAINT: ed_paint.c's stroke */
+typedef enum { DRAG_NONE, DRAG_PAN, DRAG_MOVE, DRAG_BRUSH, DRAG_OBJECT, DRAG_SELECT, DRAG_PAINT } edDrag_t;
 
 /* The terrain palette's choice and the stroke under way (ed_terrain.c). */
 typedef struct {

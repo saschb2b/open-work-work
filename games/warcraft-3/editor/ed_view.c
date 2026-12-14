@@ -5,6 +5,7 @@
  * mouse while they are shown (ed_region.c). The overlays are Nuklear shapes on a background canvas drawn after the map.
  */
 #include "ed_objprops.h"
+#include "ed_paint.h"
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_control.h"
@@ -258,7 +259,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawObjects(out);
         Ed_DrawSelection(out);
         Ed_DrawPasting(out), Ed_DrawSymmetry(out);
-        Ed_DrawBrush(out);
+        Ed_DrawBrush(out), Ed_DrawPaint(out);
         Ed_DrawGhost(out);
         Ed_DrawPlacing(out), Ed_DrawUnitPlacing(out);
     }
@@ -327,6 +328,7 @@ void Ed_EndDrag(void) {
     edDrag_t const drag = ed.drag;
     ed.drag = DRAG_NONE;
     if (drag == DRAG_BRUSH) Ed_BrushEnd();
+    if (drag == DRAG_PAINT) Ed_PaintEnd();
     if (drag == DRAG_OBJECT) Ed_ObjectEnd();
     Ed_SelRelease(drag);
 }
@@ -335,7 +337,8 @@ void Ed_EndDrag(void) {
  * chosen a left press starts a stroke (one terrain edit when it is let go); with an object of the Doodad or Unit
  * palette chosen it places one (one edit); without either the left button selects, draws the selection rectangle and
  * drags what is selected (ed_select.c), a double-click opens a marker's properties dialog (ed_objprops.c); any other
- * press pans (ed_pan.c), the wheel zooms.
+ * press pans (ed_pan.c), the wheel zooms. The Doodad palette's Paint mode takes a left press and the moves after it
+ * (ed_paint.c).
  * TODO: World Editor 1.29.2 may place again while a held button moves on; not compared, a click places one. */
 void Ed_ViewEvent(SDL_Event const *e) {
     vec3_t hit;
@@ -349,6 +352,7 @@ void Ed_ViewEvent(SDL_Event const *e) {
         if (e->button.button == SDL_BUTTON_LEFT && (SDL_GetModState() & KMOD_ALT) &&
             Ed_EyedropClick((float)e->button.x, (float)e->button.y, (uint16_t)SDL_GetModState()))
             break;
+        if (Ed_PaintEvent(e)) break; /* the Doodad palette's Paint mode: the press starts a stroke */
         if (e->button.button == SDL_BUTTON_LEFT && ed.brush.tool >= 0) {
             bool const on = Ed_Trace(e->button.x, e->button.y, &hit);
             ed.drag = on && Ed_BrushBegin(hit.x, hit.y) ? DRAG_BRUSH : DRAG_NONE;
@@ -368,6 +372,7 @@ void Ed_ViewEvent(SDL_Event const *e) {
         break;
     case SDL_MOUSEMOTION:
         ed.pointer = nk_vec2((float)e->motion.x, (float)e->motion.y), ed.over_map = true;
+        if (Ed_PaintEvent(e)) break;
         if (ed.drag == DRAG_BRUSH && Ed_Trace(e->motion.x, e->motion.y, &hit))
             Ed_BrushMove(hit.x, hit.y);
         else if (ed.drag == DRAG_PAN) Ed_PanTo(e->motion.x, e->motion.y);

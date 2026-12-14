@@ -69,3 +69,6 @@ OWWSTRING_EYEDROP_TILE=Picked tile: %s
 OWWSTRING_EYEDROP_CLIFF=Picked cliff: %s
 OWWSTRING_EYEDROP_DOODAD=Picked doodad: %s
 OWWSTRING_EYEDROP_UNIT=Picked unit: %s
+// The Doodad palette's Paint mode: holding the left button strews the chosen doodad (docs/editor/doodad-paint.md).
+OWWSTRING_DOODADPAINT=Paint Mode
+OWWSTRING_DOODADPAINT_DENSITY=Density
