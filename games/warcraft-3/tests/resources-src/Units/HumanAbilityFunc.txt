@@ -56,3 +56,17 @@ Hotkey=C
 Unart=TestUI\Textures\back-to-work.blp
 UnButtonpos=2,2
 Unhotkey=W
+
+// Research requirements as the 1.29.2 profiles author them (the research gate reads Requires, #2224).
+[Aivs]
+Requires=Rhst
+[Aply]
+Requires=Rhst
+Requiresamount=2
+[Adis]
+Requires=Rhpt
+[Ainf]
+Requires=Rhpt
+Requiresamount=2
+[Afsh]
+Requires=Rhfs

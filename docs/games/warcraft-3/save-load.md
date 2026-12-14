@@ -133,6 +133,11 @@ Version 257 (browser 117) lets `clientCamera_t.target_mode` hold `CAMERA_TARGET_
 once a unit the player does not control leaves its selection. An older save calls that follow `CAMERA_TARGET_FOLLOW`,
 a script's, which never ends. Kept by the raw client record; `wc3_camera_follow_fog.*`.
 
+Version 258 (browser 118) renames the status of Sleep's grace from `BUst` to `BUsp`, the second token of Sleep's
+BuffID, as 1.29.2 names it (#2156, `sleep-spell.j`). Only `BUsp` makes the target invulnerable now, so a saved `BUst`
+would load as a status with no state. Kept by the raw status record;
+`wc3_sleep_spell.the_grace_survives_a_save` saves inside the grace.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

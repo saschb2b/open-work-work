@@ -3,8 +3,7 @@ Frame "BUTTON" "ExitButton" {
 }
 
 Frame "FRAME" "MainMenuFrame" {
-    Width 0.800,
-    Height 0.600,
+    SetAllPoints,
 
     Frame "SPRITE" "WarCraftIIILogo" {
     }

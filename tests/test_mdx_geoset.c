@@ -10,11 +10,14 @@ mat4_t node_matrices[MDX_MAX_NODES];
 static uint32_t drawn[16], drawn_instances[16], draw_count;
 static uint32_t depth_mask_calls, instanced_draw_calls;
 static bool test_culling; /* GL_CULL_FACE as the last glEnable/glDisable of it left it */
+static char test_blend[64]; /* the arguments of the last glBlendFunc */
+static bool test_depth_write; /* the last glDepthMask's argument */
 
 /* Keep material evaluation and submission intact; capture only the GPU boundary. */
 #undef R_Call
 static void TestRCall(cstring_t name, cstring_t args) {
-    if (!strcmp(name, "glDepthMask")) depth_mask_calls++;
+    if (!strcmp(name, "glDepthMask")) depth_mask_calls++, test_depth_write = !strcmp(args, "GL_TRUE");
+    if (!strcmp(name, "glBlendFunc")) snprintf(test_blend, sizeof(test_blend), "%s", args);
     if (!strcmp(name, "glDrawElementsInstanced")) instanced_draw_calls++;
     if (!strcmp(args, "GL_CULL_FACE")) test_culling = !strcmp(name, "glEnable");
 }
@@ -336,3 +339,4 @@ TEST(mdx_instance, ineligible_entities_and_a_full_texture_draw_one_by_one) {
 
 #include "test_mdx_layer_alpha.inc"
 #include "test_mdx_layer_cull.inc"
+#include "test_mdx_additive.inc"
