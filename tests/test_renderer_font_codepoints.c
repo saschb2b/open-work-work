@@ -8,7 +8,9 @@
 #define CP_NOTDEF "\xE4\xB8\xAD"    // U+4E2D, in none of this suite's fonts: measures the .notdef glyph
 
 static fbFont_t cp_fonts[] = {
-    { "astral.ttf", { 'A', 0x1F600, 0x20000 }, 900, 800 },
+    /* Ink as wide as the advance, 1000 units, whole baked pixels: Extension B is wide and steps by its advance,
+     * floored to a baked pixel, 'A' by its ink (#1429). */
+    { "astral.ttf", { 'A', 0x1F600, 0x20000 }, 1000, 800, .left = 0, .width = 1000 },
     { "bmp-alias.ttf", { 'A', 0xF600 }, 900, 800 },
     { "replacement.ttf", { 'A', 0xFFFD }, 900, 800 },
 };
