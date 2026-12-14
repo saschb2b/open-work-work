@@ -259,7 +259,7 @@ void SV_QueuePendingConfigStrings(void) {
             if (client->state == cs_free || client->state == cs_zombie) continue;
             if (!SV_QueueConfigString(client, i)) queued = false;
         }
-        if (queued) sv.syncstrings[i] = true;
+        if (queued) sv.syncstrings[i] = true, SV_ReplayConfigString(i);
     }
 }
 

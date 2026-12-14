@@ -101,7 +101,8 @@ cstring_t tcr_write(void) {
     static PATHSTR path;
     replayHeader_t hdr = { .version = BZ_REPLAY_VERSION, .protocol = BZ_PROTOCOL_VERSION, .flags = REPLAY_FLAG_COMPLETE,
                            .start = 100, .duration = (TCR_TICKS - 1) * 100, .ticks = TCR_TICKS, .num_perspectives = 2,
-                           .map = "Maps/Replay.w3m", .perspectives = { { 0, "Alice" }, { 1, "Bob" } } };
+                           .map = "Maps/Replay.w3m",
+                           .perspectives = { { .player = 0, .name = "Alice" }, { .player = 1, .name = "Bob" } } };
     uint8_t buf[256];
     sizeBuf_t msg;
     replayWriter_t w;

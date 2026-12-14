@@ -35,15 +35,20 @@ void PF_Unicast(edict_t *ent) {
     /* Only the exact spawned client edict may receive this message. The old
      * sole-client fallback routed AI/player-slot UI clears to the human client. */
     client_t *client = SV_ClientForEdictRecipient(ent);
+    /* Image/font/model indices may have been allocated while authoring this
+     * payload. Publish those configstrings first so a client never parses a
+     * layout that references a resource slot it has not registered yet; a recorded computer's perspective gets them
+     * the same way (SV_ReplayConfigString). */
+    SV_QueuePendingConfigStrings();
+    if (!client && SV_ReplayComputerEvents(ent, sv.multicast.data, sv.multicast.cursize)) {
+        SZ_Clear(&sv.multicast); /* a computer's entity, recorded: what its own client would have received */
+        return;
+    }
     if (!client) {
         fprintf(stderr, "PF_Unicast: recipient unavailable payload=%u\n", (unsigned)sv.multicast.cursize);
         SZ_Clear(&sv.multicast);
         return;
     }
-    /* Image/font/model indices may have been allocated while authoring this
-     * payload. Publish those configstrings first so a client never parses a
-     * layout that references a resource slot it has not registered yet. */
-    SV_QueuePendingConfigStrings();
     /* Coalesce per-tick / ClientBegin unicasts into one packet (flushing before half-buffer so reliable configstrings
      * and the trailing svc_frame still share the same compressed transmission). */
     if (sv.defer_unicast && client->netchan.message.cursize &&
@@ -61,6 +66,7 @@ void SV_WritePayload(sizeBuf_t *msg, uint8_t opcode, sizeBuf_t const *payload) {
 }
 
 void SV_Multicast(vec3_t const *origin, multicast_t to) {
+    SV_ReplayComputerEvents(NULL, sv.multicast.data, sv.multicast.cursize);
     FOR_LOOP(i, svs.num_clients) {
         client_t *client = &svs.clients[i];
         /* num_clients spans reusable holes; disconnected slots must not retain later multicast payloads. */

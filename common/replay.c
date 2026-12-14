@@ -17,7 +17,7 @@
 
 _Static_assert(BZ_REPLAY_MAX_PLAYERS == MAX_PLAYERS && BZ_REPLAY_MAX_PERSPECTIVES <= MAX_PLAYERS, "one row per player");
 _Static_assert(BZ_REPLAY_HEADER_SIZE >= 16 + MAX_PATHLEN + sizeof(UINAME) + 64 +
-               BZ_REPLAY_MAX_PLAYERS * (20 + sizeof(UINAME)) + BZ_REPLAY_MAX_PERSPECTIVES * (4 + sizeof(UINAME)),
+               BZ_REPLAY_MAX_PLAYERS * (20 + sizeof(UINAME)) + BZ_REPLAY_MAX_PERSPECTIVES * (8 + sizeof(UINAME)),
                "the largest header must fit BZ_REPLAY_HEADER_SIZE");
 
 /* A string the header wrote with MSG_WriteString; stops at the end of the buffer, unlike MSG_ReadStringN. */
@@ -47,7 +47,7 @@ static void Replay_EncodeHeader(uint8_t *buf, replayHeader_t const *hdr) {
     }
     MSG_WriteLong(&msg, (int)MIN(hdr->num_perspectives, BZ_REPLAY_MAX_PERSPECTIVES));
     FOR_LOOP(i, MIN(hdr->num_perspectives, BZ_REPLAY_MAX_PERSPECTIVES)) {
-        MSG_WriteLong(&msg, (int)hdr->perspectives[i].player);
+        MSG_WriteLong(&msg, (int)hdr->perspectives[i].player); MSG_WriteLong(&msg, (int)hdr->perspectives[i].flags);
         MSG_WriteString(&msg, hdr->perspectives[i].name);
     }
 }
@@ -84,8 +84,9 @@ static bool Replay_DecodeHeader(uint8_t *buf, uint32_t size, replayHeader_t *hdr
     count = (uint32_t)MSG_ReadLong(&msg);
     hdr->num_perspectives = MIN(count, BZ_REPLAY_MAX_PERSPECTIVES);
     FOR_LOOP(i, hdr->num_perspectives) {
-        hdr->perspectives[i].player = (uint32_t)MSG_ReadLong(&msg);
-        Replay_ReadName(&msg, hdr->perspectives[i].name, sizeof(hdr->perspectives[i].name));
+        replayPerspective_t *pp = &hdr->perspectives[i];
+        pp->player = (uint32_t)MSG_ReadLong(&msg), pp->flags = (uint32_t)MSG_ReadLong(&msg);
+        Replay_ReadName(&msg, pp->name, sizeof(pp->name));
     }
     return true;
 }
