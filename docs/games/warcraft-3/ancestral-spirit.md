@@ -37,6 +37,34 @@ With enough food it issued both the immediate and corpse orders at 2.000. The ef
 at 2.680 facing the corpse and at 2.800 after turning away from the enemy. The AI passes the
 corpse to the cast thinker so the turn and cast point run against the ordered target.
 
+## Orders
+
+1.29.2's data names no `Order` for `Aast` (`OrcAbilityFunc.txt` has none), and its stock orders are
+`ancestralspirit` (852490, immediate) and `ancestralspirittarget` (852491, at a corpse). OWW binds
+`ancestralspirit` to `Aast` in the order table (`units/g_orders.c`) and leaves `ancestralspirittarget`
+unbound: the procedure takes it itself in `A_ISSUED_TARGET_ORDER` and casts at the corpse through
+`S_IssueAimedSpell`. A unit-target `ancestralspirit` therefore stays refused, as in 1.29.2.
+
+`ancestralspirittarget` is 21 bytes, one more than the old `UNIT_ORDER_NAME_SIZE` of 20, so every
+target order by that name was refused before the order code looked at it. The name buffer is 24 bytes
+since save version 259.
+
+What 1.29.2 did (`tools/parity/probes/ancestral-spirit-orders.j`, (4)LostTemple, a Walker beside a
+Tauren killed at 0.5 s):
+
+| Order | 1.29.2 | OWW |
+|---|---|---|
+| Immediate `ancestralspirit`, corpse 200 away | taken; an issued-order event, then an issued-target-order event 852490 on the corpse | taken; only the first event ([#2250](https://github.com/saschb2b/open-work-work/issues/2250)) |
+| Target `ancestralspirit` at the corpse | refused | refused |
+| Target `ancestralspirittarget`, corpse 200 away | taken, Tauren alive 0.9 s later | the same |
+| Target `ancestralspirittarget`, corpse 700 away | taken; walks 275, raises at 1.8 s | walks 350 (centre range), raises at 2.1 s ([#2249](https://github.com/saschb2b/open-work-work/issues/2249)) |
+| Any of them with food 15 of 0 | refused | refused |
+| `ancestralspirittarget` at (592, -816), where the map pushed both units apart | refused | taken ([#2251](https://github.com/saschb2b/open-work-work/issues/2251)) |
+
+Food: a raise needs the Tauren's `foodUsed` free under the cap, unless its `nofood` is set
+(`S_AncestralSpiritFits`, used by the order, the cast and the AI). Without it every order is refused
+and no mana is spent.
+
 ## Authoritative Data
 
 `War3x.mpq:Units/AbilityData.slk` contains the active `Aast` row. `War3.mpq` has no `Aast` row, so the
@@ -82,4 +110,11 @@ Reincarnation return model and Death sequence on the revived Tauren:
 
 ```sh
 make test-wc3-engine WC3_PATTERN='wc3_spell.ancestral_spirit_revives_nearest_owned_nonhero_tauren'
+```
+
+The script orders, the food refusal and the saved 21-byte order name are covered by
+`games/warcraft-3/game/tests/t_ancestral_spirit_order.c`:
+
+```sh
+python3 tools/oww.py test wc3-engine 'wc3_ancestral_spirit_order.*'
 ```

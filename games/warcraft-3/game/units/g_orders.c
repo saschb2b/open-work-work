@@ -22,7 +22,10 @@
  * "inferno": 1.29.2 refuses "inferno" and 852232 for it and casts it on "dreadlordinferno" (#1851). The creeps' ANin
  * keeps its profile's "inferno"; retail's order for it is not measured. Replenish Mana and Life (Ambt) is bound to
  * "recharge", "rechargeon" and "rechargeoff": its profile names only Order=recharge, its cast, and 1.29.2 took a
- * script's "rechargeon" and switched the autocast on (#1793). A name
+ * script's "rechargeon" and switched the autocast on (#1793). Ancestral Spirit (Aast) is bound to
+ * "ancestralspirit": 1.29.2's data names no Order for it, and its stock order was refused (#1765). Its
+ * "ancestralspirittarget" stays unbound: Aast's procedure takes it at a corpse itself (A_ISSUED_TARGET_ORDER), so
+ * "ancestralspirit" at a unit stays refused, as in 1.29.2 (tools/parity/probes/ancestral-spirit-orders.j). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -267,7 +270,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "flamestrike", 852488, MAKEFOURCC('A','H','f','s') },
     { "flamestrike", 852488, MAKEFOURCC('A','N','f','s') },
     { "summonphoenix", 852489, 0 },
-    { "ancestralspirit", 852490, 0 },
+    { "ancestralspirit", 852490, MAKEFOURCC('A','a','s','t') },
     { "ancestralspirittarget", 852491, 0 },
     { "corporealform", 852493, 0 },
     { "uncorporealform", 852494, 0 },
