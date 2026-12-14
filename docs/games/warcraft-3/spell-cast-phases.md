@@ -46,6 +46,24 @@ run out and once stopped:
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.
 
+### Summon events
+
+`EVENT_PLAYER_UNIT_SUMMON` (`GetSummoningUnit` the caster, `GetSummonedUnit` the unit) is not fired by every spell
+that makes a unit. `tools/parity/probes/summon-events.j` (#1379) cast each spell by script from idle:
+
+| Spell | SUMMON |
+|---|---|
+| Resurrection over 3 corpses | 3, one per revived Footman, in the tick of EFFECT (0.50 s) |
+| Phoenix | 1, in the tick of EFFECT |
+| Animate Dead over 3 corpses | 3, one per raised Footman, in the tick of EFFECT (0.45 s) |
+| Locust Swarm | none, for any Locust |
+| Pocket Factory | none, for the factory or its Clockwerk Goblins over 15 s |
+
+`S_SummonAt` and `S_SummonAbilityAt` publish SUMMON (`G_PublishSummonEvents`); `S_SummonQuietAt` and
+`S_SummonAbilityQuietAt` make the same unit without it, for the Locusts and the factory. Resurrection, Animate Dead
+(`s_requested_abilities.c`) and Phoenix (`s_phoenix.c`) publish it for each unit they bring. Test:
+`games/warcraft-3/game/tests/t_summon_events.c`.
+
 ### What an EFFECT trigger sees and does
 
 The `SPELL_EFFECT` handlers run before anything of the effect happens, then the mana is spent. Measured with

@@ -71,7 +71,7 @@ static void locust_spawn_one(edict_t *controller, locustSwarm_t *swarm) {
     /* Do not install BTLF: its status expiry would kill a locust separately
      * from its controller, leaving a frozen corpse and losing return credit.
      * The shared swarm lifecycle owns the entire member lifetime. */
-    locust = S_SummonAbilityAt(caster, swarm->ability, swarm->unit_id, &point, 0.0f);
+    locust = S_SummonAbilityQuietAt(caster, swarm->ability, swarm->unit_id, &point, 0.0f); /* no SUMMON (#1379) */
     if (!locust) return;
     member = G_AddLocustMember(locust);
     if (!member) { locust_member_retire(locust); return; }
