@@ -75,6 +75,11 @@ OWWSTRING_IMPORTUSES_SCRIPT=The map script, line %d
 // were written, %d the files tried, %s the folder.
 OWWSTRING_IM_FOLDERDONE=Imported %d of %d files of %s
 OWWSTRING_IM_EXPORTDONE=Exported %d of %d files to %s
+// A command button icon imported without its disabled art (docs/editor/disabled-icons.md): the toast's offer with the
+// count of such icons, its button, and what was made (%d icons, %s the folder war3skins.txt names).
+OWWSTRING_DISBTN_OFFER=Icons without a disabled version, which unavailable buttons show: %d
+OWWSTRING_DISBTN_MAKE=Make Disabled Icons
+OWWSTRING_DISBTN_DONE=Made %d disabled icons in %s
 // The Import Manager's preview under its list (docs/editor/import-preview.md): with nothing chosen, for a file it
 // cannot show, and an image's width and height (%d %d). A model preview's line when the model does not load (here
 // and in the model picker).

@@ -178,7 +178,7 @@ static void undead_replenish_execute(edict_t *caster, abilityitem_t const *spell
     level = S_SpellLevel(caster, spell->code);
     area = undead_replenish_radius(caster, spell->code);
     amount = S_SpellData(spell->code, level, health ? 1 : 2);
-    cost = MAX(0.0f, S_SpellNumber(spell->code, ABILITY_NUMBER_COST, level));
+    cost = MAX(0.0f, S_SpellUnitCost(caster, spell->code, level));
     buff = S_SpellBuffId(spell->code, level);
     if (amount <= 0.0f) return;
     /* Caster and overhead art are different authored fields. Spawn them once

@@ -350,31 +350,51 @@ void S_SpellStartCooldown(edict_t *caster, uint32_t code, uint32_t level) {
 float S_SpellUnitCooldown(edict_t const *caster, uint32_t code, uint32_t level) {
     FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0) {
         abilityCooldownSet_t const *set = caster->unit_state->cooldown_sets + i;
-        if (set->code == code && set->level == level) return set->seconds;
+        if (set->code == code && set->level == level && (set->fields & ABILITY_SET_COOLDOWN)) return set->seconds;
     }
     return S_SpellNumber(code, ABILITY_NUMBER_COOLDOWN, level);
 }
 
-/* Retunes one rank of one unit's ability; a unit past MAX_UNIT_COOLDOWN_SETS keeps the data value, and says so. */
-bool S_SpellSetUnitCooldown(edict_t *caster, uint32_t code, uint32_t level, float seconds) {
+/* The mana this unit's rank costs: a script's BlzSetUnitAbilityManaCost, else the authored Cost (#1509). */
+float S_SpellUnitCost(edict_t const *caster, uint32_t code, uint32_t level) {
+    FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0) {
+        abilityCooldownSet_t const *set = caster->unit_state->cooldown_sets + i;
+        if (set->code == code && set->level == level && (set->fields & ABILITY_SET_COST)) return (float)set->cost;
+    }
+    return S_SpellNumber(code, ABILITY_NUMBER_COST, level);
+}
+
+/* The set of one rank of one unit's ability, made when there is none; a unit past MAX_UNIT_COOLDOWN_SETS keeps the
+ * data value, and says so. */
+static abilityCooldownSet_t *spell_unit_set(edict_t *caster, uint32_t code, uint32_t level) {
     abilityCooldownSet_t *free_set = NULL;
-    if (!caster || !code || !level) return false;
+    if (!caster || !code || !level) return NULL;
     G_InitUnitState(caster);
     FOR_LOOP(i, MAX_UNIT_COOLDOWN_SETS) {
         abilityCooldownSet_t *set = caster->unit_state->cooldown_sets + i;
-        if (set->code == code && set->level == level) return set->seconds = seconds, true;
+        if (set->code == code && set->level == level) return set;
         if (!set->code && !free_set) free_set = set;
     }
     if (!free_set) {
-        fprintf(stderr, "S_SpellSetUnitCooldown: %.4s has %d set cooldowns, %.4s level %u keeps its data\n",
+        fprintf(stderr, "spell_unit_set: %.4s has %d set ranks, %.4s level %u keeps its data\n",
                 (cstring_t)&caster->class_id, MAX_UNIT_COOLDOWN_SETS, (cstring_t)&code, level);
-        return false;
+        return NULL;
     }
-    *free_set = MAKE(abilityCooldownSet_t, .code = code, .level = level, .seconds = seconds);
-    return true;
+    *free_set = MAKE(abilityCooldownSet_t, .code = code, .level = level);
+    return free_set;
 }
 
-/* Every rank's set cooldown leaves with the ability (UnitRemoveAbility). */
+/* Retunes one rank of one unit's ability: its cooldown, or its mana cost. */
+bool S_SpellSetUnitCooldown(edict_t *caster, uint32_t code, uint32_t level, float seconds) {
+    abilityCooldownSet_t *set = spell_unit_set(caster, code, level);
+    return set && (set->seconds = seconds, set->fields |= ABILITY_SET_COOLDOWN, true);
+}
+bool S_SpellSetUnitCost(edict_t *caster, uint32_t code, uint32_t level, int32_t cost) {
+    abilityCooldownSet_t *set = spell_unit_set(caster, code, level);
+    return set && (set->cost = cost, set->fields |= ABILITY_SET_COST, true);
+}
+
+/* Every rank's set cooldown and cost leave with the ability (UnitRemoveAbility). */
 void S_SpellForgetUnitCooldowns(edict_t *caster, uint32_t code) {
     FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0)
         if (caster->unit_state->cooldown_sets[i].code == code) memset(caster->unit_state->cooldown_sets + i, 0,
@@ -402,7 +422,7 @@ bool S_SpellSpendMana(edict_t *caster, uint32_t code, uint32_t level) {
     if (!caster) {
         return false;
     }
-    cost = S_SpellNumber(code, ABILITY_NUMBER_COST, level);
+    cost = S_SpellUnitCost(caster, code, level);
     if (cost <= 0) {
         return true;
     }
@@ -420,7 +440,7 @@ bool S_SpellCanPay(edict_t *caster, uint32_t code, uint32_t level) {
     if (!caster) {
         return false;
     }
-    cost = S_SpellNumber(code, ABILITY_NUMBER_COST, level);
+    cost = S_SpellUnitCost(caster, code, level);
     return cost <= 0 || caster->mana.value >= cost;
 }
 
@@ -1141,7 +1161,7 @@ void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level) {
  * it 0 and take effect; the caster it killed or stopped paid too. */
 static void spell_pay(edict_t *caster, uint32_t code, uint32_t level) {
     if (G_PlayerChatCheat(caster->s.player, CHAT_CHEAT_NO_MANA)) return; /* thereisnospoon (issue #623) */
-    caster->mana.value = MAX(0.0f, caster->mana.value - MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_COST, level)));
+    caster->mana.value = MAX(0.0f, caster->mana.value - MAX(0.0f, S_SpellUnitCost(caster, code, level)));
 }
 
 /* Warcraft exposes spell response data only while dispatching the spell event.
@@ -1418,7 +1438,9 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
      * trigger that gave the caster another order, killed or removed it, owns it from there. */
     G_RunEventsNow();
     if (!caster->inuse || M_IsDead(caster) || G_IsDeferredFree(caster) || G_GetCurrentOrderId(caster) != order) return;
-    back = move && (!goal || (goal->inuse && goal->spawn_time == spawn && !M_IsDead(goal)));
+    /* Fix (#1247): only a unit goal dies. An attack-move's goal is its waypoint, which has no life, so M_IsDead said
+     * dead and the caster stood; 1.29.2's Priest went on with its attack-move after an autocast Heal. */
+    back = move && (!goal || (goal->inuse && goal->spawn_time == spawn && !((goal->svflags & SVF_MONSTER) && M_IsDead(goal))));
     if (back) unit_setmove(caster, move), caster->goalentity = goal;
     else if (unit_stand(caster), caster->currentmove && caster->currentmove->think == ai_stand) G_UnitAcquire(caster);
 }
@@ -1430,14 +1452,22 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
     spellTarget_t const none = { .type = SPELL_TARGET_NONE };
     bool const alive = caster && caster->inuse && !M_IsDead(caster);
     uint32_t const order = alive ? G_OrderId(S_AbilityOrder(caster, code)) : 0;
+    unitOrder_t held;
+    uint32_t const waiting = alive ? G_UnitHeldOrder(caster, &held) : 0; /* orders given during the hold (#1474) */
 
     if (alive && spell_cast_holds(caster)) spell_cast_end(thinker, caster);
     else {
         if (caster && caster->inuse)
             spell_publish_end(caster, code, G_AbilityCode(code) == MAKEFOURCC('A','N','c','r') ? &none : NULL);
         G_FreeEdict(thinker);
+        /* FINISH and ENDCAST run their triggers now, under the morph's order, as spell_cast_end runs them (#1496):
+         * they waited for the next frame and read the order given during the hold (#1474). */
+        G_RunEventsNow();
     }
     if (alive && order && G_GetCurrentOrderId(caster) == order) G_EndCurrentOrder(caster);
+    /* Fix (#1474): an order given during the hold waited for its end; 1.29.2 issued it on the frame of ENDCAST, and
+     * its triggers run in that frame too. */
+    if (waiting && caster->inuse && !M_IsDead(caster)) G_UnitIssueHeldOrder(caster, &held, waiting), G_RunEventsNow();
 }
 
 /* After the effect: an ability that took the caster over (a channel stands it, a morph or Devour's walk moves it)
@@ -1546,8 +1576,9 @@ static edict_t *spell_cast_thinker(spellCast_t const *c) {
     cast->target_spawn_time = c->target ? c->target->spawn_time : 0;
     cast->source_item = c->item;
     cast->source_item_spawn_time = c->item_spawn;
-    /* Fix (#1247): 1.29.2 took up no acquired attack after the cast; its caster acquired afresh (spell_cast_end).
-     * TODO: an ordered attack and an attack-move still resume, unmeasured. */
+    /* Fix (#1247): 1.29.2 took up no acquired attack after the cast; its caster acquired afresh (spell_cast_end). An
+     * ordered attack and an attack-move an autocast interrupted went on (cast-resume-auto.j); an ordered cast replaces
+     * the order, after which retail's Paladins stood (cast-resume.j). */
     if (spell_interrupter == caster && spell_interrupt_ordered && !spell_cast_holds(caster)) {
         cast->resume = caster->currentmove;
         cast->resume_goal = caster->goalentity;
@@ -2283,7 +2314,7 @@ bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) {
                     (unsigned)unit_hasstatusstate(caster, WC3_STATUS_STATE_STUNNED), (unsigned)S_UnitIsSilenced(caster),
                     (unsigned)S_SpellCooldownReady(caster, code),
                     (unsigned)S_SpellCanPay(caster, code, level), caster->mana.value,
-                    caster->mana.max_value, S_SpellNumber(code, ABILITY_NUMBER_COST, level));
+                    caster->mana.max_value, S_SpellUnitCost(caster, code, level));
         return false;
     }
     if (!spell_message(caster, A_VALIDATE, &item, &target)) {
@@ -2296,7 +2327,7 @@ bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) {
     if (WC3_MISHA_DEBUG_ENABLED() && code == MAKEFOURCC('A','r','s','g'))
         fprintf(stderr, "WC3_MISHA cast-accepted ability=Arsg caster=%u level=%u mana_before=%.1f cost=%.1f cooldown_ready=%u\n",
                 (unsigned)caster->s.number, level, caster->mana.value,
-                S_SpellNumber(code, ABILITY_NUMBER_COST, level), (unsigned)S_SpellCooldownReady(caster, code));
+                S_SpellUnitCost(caster, code, level), (unsigned)S_SpellCooldownReady(caster, code));
 
     return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code));
 }

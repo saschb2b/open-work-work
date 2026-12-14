@@ -35,7 +35,7 @@ that pushes one alone) is a drop of one file. The imported files draw and play a
 ## What differs from World Editor
 
 - World Editor has no drop; the texts of the toast and of a refused drop are the editor's own (`ed_dropfile.h`).
-- **Not built** (issue #544): an icon's `DISBTN` variant offered on import.
+- An imported `BTN` icon without its disabled art is offered one ([disabled icons](disabled-icons.md)).
 
 ## Code
 

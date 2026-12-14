@@ -2,7 +2,8 @@
 // Lava Spawn (ANlm) cools 32, 32, 32 and 35 at its four data levels, Earth Shock (AEsh) costs 75, 75, 75 and 65, and
 // Storm Bolt (AHtb), Immolation (AEim) tooltips name their level. A Sorceress with Storm Bolt at rank 1 gets its
 // cooldown set at levels 0 and 1, then casts it: the cooldown left says which level the setter wrote.
-// BlzSetUnitAbilityManaCost is left out: the engine does not have it yet (#1509 has 1.29.2's answer, 1-based too).
+// BlzSetUnitAbilityManaCost is left out of the recorded rows; #1509 has 1.29.2's answer (1-based too), and
+// t_unit_ability_mana_cost.c holds the engine to it.
 // Rows: "PROBE <native> <args> = <answer>".
 // Run: tools/oww.py parity tools/parity/probes/blz-ability-levels.j --record
 // globals

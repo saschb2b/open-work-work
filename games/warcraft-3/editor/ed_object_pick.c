@@ -208,14 +208,17 @@ static void Ed_PickLabels(void) {
     }
 }
 
-/* A label's first file, its folder before it; false, logged, when no table lists the label or the row has no file. */
+/* A label's first file, its folder before it; false, logged, when no table lists the label, the row has no file or
+ * the folder and file do not fit `out`. */
 static bool Ed_PickSoundFile(cstring_t label, char *out, size_t size) {
     w3SoundRow_t const *row = Ed_PickSound(label);
     char file[W3_IMPORT_PATH];
     if (!row || !row->files || sscanf(row->files, " %259[^,]", file) != 1)
         return fprintf(stderr, "editor: no UI\\SoundInfo table lists a file for the sound %s\n", label), false;
     size_t const n = row->dir ? strlen(row->dir) : 0;
-    snprintf(out, size, "%s%s%s", n ? row->dir : "", n && row->dir[n - 1] != '\\' ? "\\" : "", file);
+    int const len = snprintf(out, size, "%s%s%s", n ? row->dir : "", n && row->dir[n - 1] != '\\' ? "\\" : "", file);
+    if (len < 0 || (size_t)len >= size)
+        return fprintf(stderr, "editor: the sound %s's path %s is too long to play\n", label, file), false;
     return true;
 }
 

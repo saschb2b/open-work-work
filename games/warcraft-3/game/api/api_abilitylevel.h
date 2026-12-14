@@ -32,8 +32,18 @@ uint32_t BlzGetUnitAbilityCooldown(jass_t *j) {
 uint32_t BlzGetUnitAbilityManaCost(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
     uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
-    abilityLevel_t const *row = unit ? JassAbilityLevel(code, jass_checkinteger(j, 3)) : NULL;
-    return jass_pushinteger(j, row && G_UnitAbilityLevel(unit, code) ? (int32_t)row->cost : 0);
+    int32_t const level = jass_checkinteger(j, 3);
+    abilityLevel_t const *row = unit ? JassAbilityLevel(code, level) : NULL;
+    return jass_pushinteger(j, row && G_UnitAbilityLevel(unit, code) ? (int32_t)S_SpellUnitCost(unit, code, (uint32_t)level) : 0);
+}
+/* One rank's mana cost on one unit's ability (1-based; level 0 writes nothing): the rank's next cast pays it and the
+ * command card shows it. 1.29.2 charged a rank 1 cast the 20 set at level 1; the native was missing (#1509). */
+uint32_t BlzSetUnitAbilityManaCost(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
+    int32_t const level = jass_checkinteger(j, 3);
+    if (unit && level >= 1 && G_UnitAbilityLevel(unit, code)) S_SpellSetUnitCost(unit, code, (uint32_t)level, jass_checkinteger(j, 4));
+    return 0;
 }
 
 #endif
