@@ -388,6 +388,16 @@ static bool cargo_target_in_range(edict_t *transport, edict_t *target) {
     float footprint;
 
     if (!transport || !target) return false;
+    /* Fix (#1680): a Wisp boards an Entangled Mine once its pathing cell (its place floored to 32) lies within the
+     * hold's range plus the mine's data collision (120 + 50) of the centre on both axes, a box: in 1.29.2 it boarded
+     * from (0, +170) at once but walked from (0, -170) to -156, and from (250, 0) to 187. Measured 136 from the 8x8
+     * no-walk core, it went in from 264 at once. TODO: only stock data was measured; any reach in [160, 192) fits. */
+    if (cargo_is_entangled_mine(transport)) {
+        float const reach = range + G_UnitRowsCollision(transport->data.UnitBalance, transport->data.UnitData);
+        float const dx = floorf((target->s.origin2.x - transport->s.origin2.x) / WC3_BUILD_CELL) * WC3_BUILD_CELL;
+        float const dy = floorf((target->s.origin2.y - transport->s.origin2.y) / WC3_BUILD_CELL) * WC3_BUILD_CELL;
+        return fabsf(dx) <= reach && fabsf(dy) <= reach;
+    }
     if (G_UnitIsStructure(transport) && transport->pathtex) {
         footprint = CM_DistanceToPathingFootprint(transport, &target->s.origin2);
         if (footprint < FLT_MAX) return footprint <= target->collision + range;
@@ -656,7 +666,10 @@ static bool cargo_board_target_valid(edict_t *unit, edict_t *transport) {
 
 static bool cargo_prepare_board_approach(edict_t *unit, edict_t *transport) {
     vec2_t approach;
-    float const interaction_range = unit->collision + cargo_load_range(transport);
+    /* An Entangled Mine's reach is a box round its centre (cargo_target_in_range) that holds its no-walk core: walk up
+     * to the core and board on the way, where the box begins. Walking at the mine itself routed Wisps round to one
+     * side, up to 1.5 s later than 1.29.2's. */
+    float const interaction_range = unit->collision + (cargo_is_entangled_mine(transport) ? 0.0f : cargo_load_range(transport));
 
     if (!unit || !transport) return false;
     if (G_UnitIsStructure(transport) && transport->pathtex &&
