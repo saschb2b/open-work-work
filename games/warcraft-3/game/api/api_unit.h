@@ -146,15 +146,22 @@ uint32_t GetUnitFacing(jass_t *j) {
 uint32_t SetUnitFacing(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     float facingAngle = jass_checknumber(j, 2);
-    if (whichUnit) whichUnit->facing = DEG2RAD(facingAngle);
+    if (whichUnit) whichUnit->facing = DEG2RAD(facingAngle), whichUnit->facestep = 0.0f;
     return 0;
 }
 
+/* Fix (#1568): the facing turns over the duration (M_TurnTimed), the short way, by the angle's share of each 0.03 s
+ * update; it was set at once, the duration ignored. A duration of 0 sets it at once, as 1.29.2's did. */
 uint32_t SetUnitFacingTimed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    float facingAngle = jass_checknumber(j, 2);
-//    float duration = jass_checknumber(j, 3);
-    if (whichUnit) whichUnit->facing = DEG2RAD(facingAngle);
+    float const goal = DEG2RAD(jass_checknumber(j, 2)), duration = jass_checknumber(j, 3);
+    if (!whichUnit) return 0;
+    if (duration <= 0.0f) {
+        whichUnit->facing = goal, whichUnit->facestep = 0.0f;
+        return 0;
+    }
+    whichUnit->facegoal = goal, whichUnit->facefrom = level.timer_at ? level.timer_at : level.time;
+    whichUnit->facestep = fabsf(remainderf(goal - whichUnit->facing, 2.0f * (float)M_PI)) * 0.03f / duration; /* s, MOVE_TURN_STEP */
     return 0;
 }
 
