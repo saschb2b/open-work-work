@@ -721,7 +721,7 @@ Relevant source/tests:
 - `games/warcraft-3/game/skills/s_attack.c`
 - `games/warcraft-3/game/g_phys.c`
 - `games/warcraft-3/game/m_unit.c`
-- `games/warcraft-3/game/g_building.c`
+- `games/warcraft-3/game/units/g_building.c`
 - `games/warcraft-3/game/skills/s_item_stats.c`
 - `games/warcraft-3/game/tests/t_combat.c`
 - `games/warcraft-3/game/tests/t_line_weapons.c`
