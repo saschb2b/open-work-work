@@ -1,1 +1,0 @@
-- **Metamorphosis, Chemical Rage and Robo-Goblin take hold when their morph ends.** As in 1.29.2, Metamorphosis and Chemical Rage fire their spell effect again when they run out, so maps that track Hero forms see the way back.

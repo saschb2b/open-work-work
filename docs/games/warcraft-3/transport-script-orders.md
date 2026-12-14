@@ -52,12 +52,12 @@ transport's spot. The Drop button's own placement and flight are not measured; i
 without a Stop, whose stand would end the order. `cargo_unload_all` fires each unit's `stop` and stands the
 transport only `Dur` after the last unit.
 
+The original 129-unit offset in `zeppelin-load.j` did not recur with any of the four facings in
+[`unload-spot.j`](https://github.com/saschb2b/open-work-work/pull/2290). At a point 400 east, the transport
+now stops at 320 and unloads at 400. The corresponding 1.29.2 offsets were 323 and 399.
+
 ## Not matched yet
 
 - The Zeppelin sets off at once; retail's turns from its facing first and took the unit about 0.1 to 0.2 s later ([#2180](https://github.com/saschb2b/open-work-work/issues/2180)).
-- Where an unloaded unit stands: retail put the Footman about 129 from the Zeppelin, the engine about 78
-  (`cargo_place_unloaded_unit`, [#2179](https://github.com/saschb2b/open-work-work/issues/2179)).
-- At a point beyond Drop's range the Zeppelin flies onto the point; retail's stopped at the range, 77 short of a point
-  400 away, and put the unit on the point ([#2179](https://github.com/saschb2b/open-work-work/issues/2179)).
 - `zeppelin-load.j`'s `unloadall` 600 north of where its Zeppelin started answered false in retail, where a point 1500
   away answered true (`unloadall-point.j`); the ground at the first point is the likely reason, not measured.
