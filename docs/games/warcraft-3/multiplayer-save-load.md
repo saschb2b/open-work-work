@@ -92,6 +92,28 @@ Not done:
   1.29.2 shows then was not measured.
 - 1.29.2 showed the box as long as its synchronous save took; here it stays for one server frame.
 
+## Host Keeps Saves
+
+Beyond 1.29.2 (#2209, from the fog-leak audit, [fog leaks](../../architecture/fog-leaks.md)): a save is the whole world,
+so a guest who saves, or who receives the host's copy, can read every unit through fog. The host may check **Host Keeps
+Saves** in Advanced Options for a LAN game; it is off by default, which keeps 1.29.2's copies exactly.
+
+| What | With the option | Where |
+|---|---|---|
+| The checkbox | Open Work Work's own, a copy of the Random Hero row under Visibility; LAN only (single player's custom game greys it out); publishes `WC3_MAP_HOST_SAVES` (bit 24 of the options word, past 1.29.2's map flags) | `AdvancedOptions_AddSaves` (`menu/screens/advanced_options.c`), `common/game_options.h` |
+| Save Game | enabled for the host alone; a guest's and a referee's stay disabled | `G_MultiplayerSaveAllowed` (`session/g_mp_save.c`) |
+| The host's save | written on the host's machine only: no `svc_save_offer` to anyone | `G_MultiplayerSaveWritten` |
+| The "Saving Game..." box | still on every screen, green on the guests': everyone sees that the game was saved | `G_MultiplayerSave` |
+| Load | unchanged: the host's server always loaded its own copy. The option rides in the save's lobby options and `level.setup.map_flags`, so a game loaded from such a save keeps it | `saveHeader_t.lobby_options`, `GameSetup_Options` |
+
+Why these choices (the game-design skill, `references/interface/guidance-and-feedback.md`, error prevention): a guest's
+Save panel lists the guest's own folder, so a Save Game that wrote only on the host would be a button whose result the
+guest never sees; it is disabled instead. The box stays, an honest signal that a save happened. The guests' lobby
+summary (`AdvancedOptionsDisplay.fdf`) has no row for Open Work Work's own options, Join In Progress's neither (#2295).
+No wire or save format changed: the bit travels in the options word that `svc_lobby_setup`, the LAN reply and the save
+header already carry. Tests: `wc3_host_saves.*` (`games/warcraft-3/game/tests/t_host_saves.c`), `menu_host_saves.*`
+(`games/warcraft-3/tests/test_menu_host_saves.c`).
+
 ## Loading into a lobby
 
 The LAN screen's Load Game makes a lobby from a save; its Start loads the save instead of the map.

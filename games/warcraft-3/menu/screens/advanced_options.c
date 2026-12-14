@@ -17,11 +17,13 @@ static struct {
     AdvancedOptionsPane_t pane;
     frameDef_t *join;  /* Join In Progress, Open Work Work's own checkbox (AdvancedOptions_AddJoin) */
     frameDef_t *delay; /* Observer Delay, Open Work Work's own popup under it (AdvancedOptions_AddDelay) */
+    frameDef_t *saves; /* Host Keeps Saves, Open Work Work's own checkbox under Visibility (AdvancedOptions_AddSaves) */
     uint32_t options;
     bool multiplayer; /* the screen it was last bound to: single player disables Random Races and Observers */
 } adv = { .options = WC3_GAME_OPTIONS_DEFAULT };
 
 #define ADV_JOIN WC3_OPT_CHECKS // menu_advanced_check index of Join In Progress, after the pane's five checkboxes
+#define ADV_SAVES (WC3_OPT_CHECKS + 1) // menu_advanced_check index of Host Keeps Saves, after Join In Progress
 
 /* Join In Progress (issue #557, beyond 1.29.2): people may join the running LAN game as observers. It belongs to the
  * Observers popup, so it sits right under it, a copy of the Random Hero row with Visibility moved down one row, and it
@@ -76,9 +78,30 @@ static void AdvancedOptions_AddDelay(void) {
     UI_SetPoint(adv.pane.MapVisibilityMenu, FRAMEPOINT_TOPRIGHT, adv.delay, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
 }
 
+/* Host Keeps Saves (#2209, beyond 1.29.2): every multiplayer save stays on the host's machine and only the host may
+ * save, for games that want the fog to hold (a save is the whole world; docs/architecture/fog-leaks.md). A host rule
+ * like the checkboxes above, so a copy of the Random Hero row; not an observer matter, so it sits under Visibility, the
+ * pane's last row, where it moves nothing. Off by default: 1.29.2 writes the host's save on every machine. */
+static void AdvancedOptions_AddSaves(void) {
+    frameDef_t *label;
+    if ((adv.saves = UI_FindChildFrame(adv.pane.AdvancedOptionsPane, "HostKeepsSavesCheckBox"))) return;
+    label = UI_CloneFrameTree(adv.pane.RandomHeroLabel, adv.pane.AdvancedOptionsPane);
+    adv.saves = UI_CloneFrameTree(adv.pane.RandomHeroCheckBox, adv.pane.AdvancedOptionsPane);
+    if (!label || !adv.saves) {
+        fprintf(stderr, "AdvancedOptions: cannot add Host Keeps Saves to the pane\n");
+        adv.saves = NULL;
+        return;
+    }
+    strlcpy(label->Name, "HostKeepsSavesLabel", sizeof(label->Name));
+    strlcpy(adv.saves->Name, "HostKeepsSavesCheckBox", sizeof(adv.saves->Name));
+    UI_SetText(label, "Host Keeps Saves:");
+    UI_SetPoint(label, FRAMEPOINT_TOPLEFT, adv.pane.MapVisibilityLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
+    UI_SetPoint(adv.saves, FRAMEPOINT_TOPRIGHT, adv.pane.MapVisibilityMenu, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
+}
+
 bool AdvancedOptions_Load(void) {
     bool const ok = AdvancedOptionsPane_Load(&adv.pane);
-    if (ok) AdvancedOptions_AddJoin(), AdvancedOptions_AddDelay();
+    if (ok) AdvancedOptions_AddJoin(), AdvancedOptions_AddDelay(), AdvancedOptions_AddSaves();
     return ok;
 }
 
@@ -87,7 +110,8 @@ static bool AdvancedOptions_FullObservers(uint32_t bits) {
 }
 
 uint32_t AdvancedOptions_Bits(void) {
-    uint32_t lan_only = WC3_MAP_OBSERVER_MASK | WC3_MAP_OBSERVERS_JOIN | WC3_MAP_OBSERVERS_DELAY, bits;
+    uint32_t lan_only = WC3_MAP_OBSERVER_MASK | WC3_MAP_OBSERVERS_JOIN | WC3_MAP_OBSERVERS_DELAY | WC3_MAP_HOST_SAVES;
+    uint32_t bits;
 
     FOR_LOOP(i, WC3_OPT_CHECKS) if (wc3_option_checks[i].lan_only) lan_only |= wc3_option_checks[i].flags;
     bits = adv.multiplayer ? adv.options : adv.options & ~lan_only;
@@ -106,19 +130,21 @@ static void AdvancedOptions_ShowDelay(void) {
 }
 
 static frameDef_t *AdvancedOptions_CheckBox(uint32_t index) {
-    frameDef_t *const boxes[WC3_OPT_CHECKS + 1] = {
+    frameDef_t *const boxes[ADV_SAVES + 1] = {
         adv.pane.LockTeamsCheckBox,
         adv.pane.TeamsTogetherCheckBox,
         adv.pane.AdvSharedControlCheckBox,
         adv.pane.RandomRacesCheckBox,
         adv.pane.RandomHeroCheckBox,
         adv.join,
+        adv.saves,
     };
-    return index <= ADV_JOIN ? boxes[index] : NULL;
+    return index <= ADV_SAVES ? boxes[index] : NULL;
 }
 
 static uint32_t AdvancedOptions_CheckFlags(uint32_t index) {
-    return index < WC3_OPT_CHECKS ? wc3_option_checks[index].flags : WC3_MAP_OBSERVERS_JOIN;
+    return index < WC3_OPT_CHECKS ? wc3_option_checks[index].flags :
+           index == ADV_SAVES     ? WC3_MAP_HOST_SAVES : WC3_MAP_OBSERVERS_JOIN;
 }
 
 static void AdvancedOptions_ShowCheck(uint32_t index, uint32_t bits, bool enabled) {
@@ -167,6 +193,7 @@ static void AdvancedOptions_Show(void) {
 
     FOR_LOOP(i, WC3_OPT_CHECKS) AdvancedOptions_ShowCheck(i, bits, adv.multiplayer || !wc3_option_checks[i].lan_only);
     AdvancedOptions_ShowCheck(ADV_JOIN, bits, adv.multiplayer && AdvancedOptions_FullObservers(bits));
+    AdvancedOptions_ShowCheck(ADV_SAVES, bits, adv.multiplayer); /* single player saves on its own machine anyway */
     frameDef_t *obs = UI_PopupTitleTextFrame(adv.pane.ObserversMenu);
     AdvancedOptions_Rows(bits, obs, UI_PopupTitleTextFrame(adv.pane.MapVisibilityMenu));
     /* Full Observers and Referees give the lobby its observer rows (game_setup.c); Observers on Defeat is the game's. */

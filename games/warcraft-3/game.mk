@@ -581,6 +581,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_custom_campaign_screen.c \
 	$(WC3_TEST_DIR)/test_menu_fdf.c \
 	$(WC3_TEST_DIR)/test_menu_fonts.c \
+	$(WC3_TEST_DIR)/test_menu_host_saves.c \
 	$(WC3_TEST_DIR)/test_menu_hotkeys.c \
 	$(WC3_TEST_DIR)/test_menu_hotkeys_plate.c \
 	$(WC3_TEST_DIR)/test_menu_hotkeys_quick_cast.c \

@@ -26,7 +26,7 @@ little, rarely or once.
 | Game datagram: blight | The global blight grid to every client (`g_blight.c`); dimmed dark-mask ground may draw it | medium | #2205, needs measurement |
 | `svc_configstring` | First-use registration is broadcast: a queued enemy unit type's model, icons, sound rows, hero proper names; `CS_MINIMAP` is rewritten on every ping | medium | #2207; decision: register at load, set `CS_MINIMAP` once |
 | Commands with a forged entity number | A point-target spell aims at a hidden entity's position; `smart`/`move`/`patrol` follow a hidden unit and flash its ring | medium | #2208 |
-| `svc_save_offer` | A multiplayer save is the whole world: the host's goes to every machine, a guest's to that guest | medium | Kept: 1.29.2 writes the host's save on every machine (measured, [multiplayer saves](../games/warcraft-3/multiplayer-save-load.md)); opt-in host-only saves #2209 |
+| `svc_save_offer` | A multiplayer save is the whole world: the host's goes to every machine, a guest's to that guest | medium | Kept by default: 1.29.2 writes the host's save on every machine (measured). Opt-in (#2209): the host's Advanced Options checkbox Host Keeps Saves lets only the host save and sends no copy ([host keeps saves](../games/warcraft-3/multiplayer-save-load.md#host-keeps-saves)); `wc3_host_saves.*` |
 | `TE_TERRAIN_DEFORM` | Multicast with its origin: each Earthquake gives away its cast point | low | #2206, needs measurement |
 | Observer delay | Configstrings and save offers bypass the delay line; a late observer that is a referee may save | low | #2210 |
 | `svc_spawnbaseline` | Every preplaced unit's map-start origin, model and owner at signon and on rejoin | low | #2211 |
