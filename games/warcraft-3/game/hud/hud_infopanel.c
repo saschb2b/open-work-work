@@ -857,13 +857,9 @@ static void InfoPanelAppendDamageMatchups(char *body, size_t body_size, attackTy
     }
 }
 
+/* The tooltip's damage reduction in percent: the factor hits use (S_ArmorDamageFactor), so -30 armor reads as -20 does. */
 static int32_t InfoPanelDamageReduction(float armor) {
-    float const coefficient = game.constants.combatConstantsLoaded
-        ? game.constants.defenseArmor : 0.06f;
-    float reduction;
-
-    if (armor >= 0.0f) reduction = 1.0f - 1.0f / (1.0f + armor * coefficient);
-    else reduction = 1.0f - (2.0f - powf(1.0f - coefficient, -armor));
+    float const reduction = 1.0f - S_ArmorDamageFactor(armor);
     return (int32_t)(reduction * 100.0f + (reduction >= 0.0f ? 0.5f : -0.5f));
 }
 

@@ -174,6 +174,10 @@ void setup_test_world(void) {
 static void reset_test_state(void) {
     G_TestResetScoreTransition();
     G_ResetDeferredFrees();
+    /* Aura buffs are kept per edict slot and lifetime serial, and serials restart with each test's level: a unit in a
+     * slot an earlier test's aura recipient used read that aura's buff (wc3_aura_buff_level.*). A map does this reset
+     * in G_SpawnEntities. */
+    G_ResetHeroPassiveCaches();
     G_ResetClientViews(); /* a test's extra machine on a client would make the next test's client a shared seat */
     UI_TestResetInfoPanelIconCache();
     /* The frame write list starts NULL and keeps the frames an earlier test wrote, stack frames included: a test that
