@@ -205,4 +205,26 @@ TEST(wc3_bot_build_site, the_bottom_row_comes_before_the_top_row) {
     BBS_SEQUENCE(f, BBS_FARM, sites);
     bbs_restore(f);
 }
+
+/* fbE, fbBbar, fbBalt, fbFar (#1481): each Farm order went to the newest free Peasant, the five in turn from the last
+ * made to the first. A builder here leaves with its order, as 1.29.2's went off to build. */
+TEST(wc3_bot_build_site, the_newest_free_peasant_builds) {
+    edict_t *made[BBS_PEASANTS];
+    uint32_t n = 0;
+    bbsFix_t f = bbs_install();
+    bbs_town(768, 0);
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == BBS_PEASANT) if (n < BBS_PEASANTS) made[n++] = ent;
+    T_EQ(n, (uint32_t)BBS_PEASANTS);
+    FOR_LOOP(i, n) {
+        edict_t *builder = NULL;
+        T_ASSERT(G_BotProduce(f.player, 1, BBS_FARM, -1));
+        FILTER_EDICTS(ent, ent->inuse && ent->orders && ent->orders->build_project == BBS_FARM) builder = ent;
+        T_EQ(builder, made[n - 1 - i]);
+        if (!builder) break;
+        if (builder->orders->build_preview) G_FreeEdict(builder->orders->build_preview);
+        if (builder->goalentity) G_FreeEdict(builder->goalentity);
+        G_FreeEdict(builder);
+    }
+    bbs_restore(f);
+}
 #endif
