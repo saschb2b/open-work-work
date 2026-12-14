@@ -44,8 +44,7 @@ typedef struct {
 } frameRuntime_t;
 
 static frameRuntime_t runtimes[MAX_UI_CLASSES];
-static rect_t scene_rect; /* the canvas scene: pointer and uidump mapping */
-static rect_t root_rect; /* the layout root: the pillarboxed scene, or a test's explicit scene */
+static rect_t scene_rect; /* shared by FDF layout, pointer mapping and uidump */
 static bool scene_rect_valid = false;
 static bool animate_frames;
 static frameDef_t const *active_slider = NULL;
@@ -211,9 +210,7 @@ bool UI_GamepadNavigate(int direction, vec2_t from, vec2_t *to) {
  * LAYOUT SOLVING
  * ======================================================================== */
 
-/* The scene the engine canvas resolved and the renderer projects, so widescreen policy lives in one place; pointer
- * mapping uses it whole and glue layout its pillarboxed 4:3 box (UI_PillarboxRect). A test without a renderer keeps
- * the authored scene. */
+/* Use the renderer's full scene for both layout and input. A test without a renderer keeps the authored scene. */
 rect_t UI_GetSceneRect(void) {
     if (scene_rect_valid) {
         return scene_rect;
@@ -223,8 +220,6 @@ rect_t UI_GetSceneRect(void) {
     scene_rect_valid = true;
     return scene_rect;
 }
-
-rect_t UI_GetCenteredSceneRect(void) { return UI_PillarboxRect(UI_GetSceneRect()); }
 
 static vec2_t UI_GetXBounds(rect_t const *rect) {
     return (vec2_t) { rect->x, rect->x + rect->w };
@@ -301,9 +296,8 @@ static vec2_t UI_SolveAxisPosition(frameDef_t const *frame,
         };
     }
     
-    /* No anchors set: the root's top-left with the given size. The root is the pillarboxed 4:3 box, so an absolute 0
-     * would put such a frame in the black bar on a wide canvas. */
-    return (vec2_t) { is_x_axis ? root_rect.x : root_rect.y, size };
+    /* Unanchored frames start at the scene's top-left. */
+    return (vec2_t) { is_x_axis ? scene_rect.x : scene_rect.y, size };
 }
 
 static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
@@ -312,7 +306,7 @@ static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
     rect_t *out;
 
     if (!frame) {
-        return &root_rect;
+        return &scene_rect;
     }
     
     /* Check cache */
@@ -489,8 +483,11 @@ drawText_t UI_FrameText(frameDef_t const *frame, rect_t const *rect) {
     if (color.a == 0 && (color.r || color.g || color.b)) {
         color.a = 255;
     }
-    /* FDF FontJustificationOffset Y points up while screen Y points down. */
+    /* Campaign labels can cross bright sky on wide screens. Honour their FDF shadows, converting both offsets
+     * from FDF's upward Y to the renderer's downward Y. */
     return MAKE(drawText_t, .font = font, .text = frame->Text, .color = color, .textWidth = rect->w,
+                .shadowColor = frame->Font.ShadowColor,
+                .shadowOffset = { frame->Font.ShadowOffset.x, -frame->Font.ShadowOffset.y },
                 .rect = { rect->x + frame->Font.Justification.Offset.x, rect->y - frame->Font.Justification.Offset.y,
                           rect->w, rect->h },
                 .lineHeight = font ? UI_FontLineScale(renderer, font, frame->Font.Size) : 1.0f,
@@ -832,7 +829,7 @@ static void UI_DrawModalDim(void) {
 
     rect = UI_LayoutRect(active_modal);
     if (!rect) {
-        rect = &root_rect;
+        rect = &scene_rect;
     }
 
     renderer->DrawImageEx(&MAKE(drawImage_t,
@@ -967,8 +964,6 @@ static void UI_DrawSprite(frameDef_t const *frame, rect_t const *rect) {
     }
     
     cstring_t anim = (frame->Text && *frame->Text) ? frame->Text : "Stand";
-    /* #! sprite sequences carry authored 4:3 screen coordinates; the pillarboxed root is that 4:3 box, so the
-     * frame's origin places them (UI_PillarboxRect). */
     renderer->DrawSprite(&MAKE(drawSprite_t, .model = model, .anim = anim, .x = rect->x, .y = rect->y, .id = frame));
 }
 
@@ -1461,7 +1456,6 @@ void UI_DrawFramesInScene(frameDef_t const *const *roots, uint32_t num_roots, re
     animate_frames = scene == NULL;
     scene_rect = scene ? *scene : UI_GetSceneRect();
     scene_rect_valid = true;
-    root_rect = scene ? *scene : UI_PillarboxRect(scene_rect);
     total = 0;
     FOR_LOOP(i, num_roots) {
         uint32_t emitted;
@@ -1497,18 +1491,6 @@ void UI_DrawFramesInScene(frameDef_t const *const *roots, uint32_t num_roots, re
     if (popup_menu && !popup_menu->hidden) {
         UI_DrawFrameOne(popup_menu);
     }
-}
-
-/* Last in the glue frame: black out the canvas beside the pillarboxed 4:3 box, cropping what the sprite layers and
- * screens draw past its edges (the panels' outer chains) as retail 1.29.2's 4:3 viewport does. */
-void UI_DrawPillarbox(void) {
-    refExport_t *renderer = mi.GetRenderer();
-    rect_t full, box;
-    if (!renderer) return;
-    full = renderer->GetUISceneRect(), box = UI_PillarboxRect(full);
-    if (box.w >= full.w) return;
-    renderer->DrawFill(&(rect_t){ full.x, full.y, box.x - full.x, full.h }, COLOR32_BLACK);
-    renderer->DrawFill(&(rect_t){ box.x + box.w, full.y, full.x + full.w - box.x - box.w, full.h }, COLOR32_BLACK);
 }
 
 void UI_DrawFrames(frameDef_t const *const *roots, uint32_t num_roots) {

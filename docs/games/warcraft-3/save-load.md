@@ -133,7 +133,12 @@ Version 257 (browser 117) lets `clientCamera_t.target_mode` hold `CAMERA_TARGET_
 once a unit the player does not control leaves its selection. An older save calls that follow `CAMERA_TARGET_FOLLOW`,
 a script's, which never ends. Kept by the raw client record; `wc3_camera_follow_fog.*`.
 
-Version 258 (browser 118) grows `inventory_t` to `MAX_INVENTORY` 12 slots and adds its `size`, the slots
+Version 258 (browser 118) renames the status of Sleep's grace from `BUst` to `BUsp`, the second token of Sleep's
+BuffID, as 1.29.2 names it (#2156, `sleep-spell.j`). Only `BUsp` makes the target invulnerable now, so a saved `BUst`
+would load as a status with no state. Kept by the raw status record;
+`wc3_sleep_spell.the_grace_survives_a_save` saves inside the grace.
+
+Version 259 (browser 119) grows `inventory_t` to `MAX_INVENTORY` 12 slots and adds its `size`, the slots
 `OwwSetUnitInventorySize` gave a unit on a custom map (#2141, [inventory size](inventory-size.md)). The slots keep their
 edict fixups, `size` rides in the raw pool record; `wc3_inventory_size.size_and_slot_eight_round_trip`.
 

@@ -114,6 +114,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Call to Arms And Militia](call-to-arms-and-militia.md)
 - [Timed Status Presentation](timed-status-presentation.md)
 - [Unit Vertex Color](unit-vertex-color.md)
+- [Ghost draw](ghost-draw.md): dissipating Heroes and ethereal units drawn as added light, as 1.29.2 does.
 - [Undead07 Shield Zones](undead07-shield-zones.md)
 - [Unit Selection And Control](selection-and-control.md)
 - [Saving and loading a multiplayer game](multiplayer-save-load.md): what 1.29.2 does on LAN, measured; still to come
