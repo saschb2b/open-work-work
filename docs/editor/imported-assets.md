@@ -39,12 +39,10 @@ that opens the type ([broken asset paths](asset-check.md)).
 
 ## What differs from World Editor
 
-- **TODO:** an icon (`Art`) the Object Editor and the palettes have already drawn keeps its old picture after its
-  file changes, until the editor starts again: their buttons keep the texture they loaded first.
-- **Not built** (issue #543): a model turntable in the Import Manager. "Used" counts object data and script strings
-  ([Find Uses](import-uses.md)); a broken path is drawn red and Check Map Assets lists them
-  ([broken asset paths](asset-check.md)); an image or sound is previewed under the list and an icon imported over a
-  data path draws at once ([preview](import-preview.md)).
+- **Built for issue #543:** "Used" counts object data and script strings ([Find Uses](import-uses.md)); a broken
+  path is drawn red and Check Map Assets lists them ([broken asset paths](asset-check.md)); an image, sound or model
+  is previewed under the Import Manager's list, a model also in the model picker, and an icon imported over a data
+  path draws at once ([preview](import-preview.md)).
 
 ## Code
 

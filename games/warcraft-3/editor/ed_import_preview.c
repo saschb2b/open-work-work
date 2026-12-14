@@ -6,6 +6,7 @@
  * Editor's (Play, Stop, [SoundPropsDialog]'s Format and Length).
  */
 #include "ed_import_preview.h"
+#include "ed_model_view.h"
 #include "ed_ownstr.h"
 #include "ed_sound.h"
 #include "games/warcraft-3/common/w3_imports.h"
@@ -25,7 +26,7 @@ static struct {
     edSoundInfo_t info;
 } edpv;
 
-void Ed_ImportPreviewLoad(void) { Ed_OwnStrings(ed_impv_keys, IV_COUNT, edpv.text); }
+void Ed_ImportPreviewLoad(void) { Ed_OwnStrings(ed_impv_keys, IV_COUNT, edpv.text), Ed_ModelViewLoad(); }
 void Ed_ImportPreviewForget(void) { edpv.sound[0] = '\0'; }
 
 /* An image: as large as the strip is high, its sides as the texture's, and its size in pixels beside it. */
@@ -46,6 +47,13 @@ static void Ed_ImpvImage(cstring_t name, float side) {
     }
     Ed_ModFormat(line, sizeof(line), edpv.text[IV_SIZE], (edArg_t[]){ { 'd', size.width, NULL }, { 'd', size.height, NULL } }, 2);
     nk_label(nk, line, NK_TEXT_LEFT);
+}
+
+/* A model: turning in a square as large as the strip is high (ed_model_view.c), or a line that it does not load. */
+static void Ed_ImpvModel(cstring_t name, float side) {
+    struct nk_rect r;
+    nk_layout_row_static(ed.nk, side, (int)side, 1);
+    if (nk_widget(&r, ed.nk)) Ed_ModelView(ED_MV_IMPORT, name, r);
 }
 
 /* A sound: Play and Stop as the Sound Editor's, its format and length read once for each file chosen. */
@@ -72,6 +80,7 @@ void Ed_ImportPreview(cstring_t name, edImpView_t view, float h) {
     float const side = MAX(h - 2 * nk->style.window.group_padding.y - 2 * nk->style.window.group_border, row);
     if (name && view == IMPV_IMAGE) Ed_ImpvImage(name, side);
     else if (name && view == IMPV_SOUND) Ed_ImpvSound(name, row);
+    else if (name && view == IMPV_MODEL) Ed_ImpvModel(name, side);
     else nk_layout_row_dynamic(nk, row, 1), nk_label(nk, edpv.text[name ? IV_NONE : IV_PICK], NK_TEXT_LEFT);
     nk_group_end(nk);
 }
