@@ -149,13 +149,15 @@ int32_t G_JassHandleId(handle_t value) { return (int32_t)hashtable_handle_id(val
 
 /* A freed slot answers its last serial complemented: a handle to the removed occupant ends at once, not only when
  * G_InitEdict gives the slot out again. Until then natives were handed the zeroed slot (GetOwningPlayer: Player 0). */
-uint32_t G_JassHandleSerial(handle_t value) {
+uint32_t G_JassHandleSerial(handle_t value, cstring_t type) {
     edict_t const *ent = value;
     ggroup_t const *group = value;
     if (hashtable_is_edict(value, NULL)) return ent->inuse ? ent->serial : ~ent->serial;
     /* G_AllocJassGroup gives a destroyed group's slot to the next CreateGroup at once; a handle that kept only the
-     * pointer then added units to, and compared equal to, that next group (a trigger's stale udg_TempGroup). */
-    return G_JassGroupIndex(value, NULL) ? (group->inuse ? group->serial : ~group->serial) : 0;
+     * pointer then added units to, and compared equal to, that next group (a trigger's stale udg_TempGroup).
+     * Only a handle pushed as a group is read as one: an event id or a region token is no pointer. */
+    if (!type || strcmp(type, "group") || !G_JassGroupIndex(value, NULL)) return 0;
+    return group->inuse ? group->serial : ~group->serial;
 }
 
 /* A removed unit keeps its id, as in 1.29.2: read through the handle's identity, not jass_checkhandle's NULL. An enum
@@ -208,7 +210,7 @@ static bool hashtable_save_handle(hashtable_t *table, int32_t parent, int32_t ch
     e = hashtable_ensure(table, parent, child, HT_HANDLE);
     if (!e) return false;
     e->value.handle = value;
-    e->serial = G_JassHandleSerial(value); /* the raw pointer alone named whatever took a removed unit's slot */
+    e->serial = G_JassHandleSerial(value, type); /* the raw pointer alone named whatever took a removed unit's slot */
     snprintf(e->handle_type, sizeof(e->handle_type), "%s", type);
     return true;
 }
