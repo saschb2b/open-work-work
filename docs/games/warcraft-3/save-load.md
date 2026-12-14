@@ -74,6 +74,10 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 227 (browser 87) makes Cluster Rockets a channel (#1386, [Goblin Tinker](goblin-tinker.md#cluster-rockets)):
+a `tinker_rockets_think` thinker carries its caster's channel serial, its `class_id` is the cast's code (`ANcs`)
+rather than the Engineering variant, and with no waves left its `freetime` is the channel's end.
+
 Version 225 (browser 85) changes what `channel_t.point` means (#1485, [trigger
 events](spell-cast-phases.md#trigger-events)): a channel at a unit now also keeps the unit's place when the cast
 began, with `has_point` still false, because its cut ENDCAST names that place. Before, `point` was 0 unless

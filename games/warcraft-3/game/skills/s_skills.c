@@ -433,10 +433,10 @@ static ability_t abilitylist[] = {
     { "ANs1", CAbilityPocketFactory, AB_SPELL, SPELL_TARGET_POINT },  /* Pocket Factory (Level 1) */
     { "ANs2", CAbilityPocketFactory, AB_SPELL, SPELL_TARGET_POINT },  /* Pocket Factory (Level 2) */
     { "ANs3", CAbilityPocketFactory, AB_SPELL, SPELL_TARGET_POINT },  /* Pocket Factory (Level 3) */
-    { "ANcs", CAbilityClusterRockets, AB_SPELL, SPELL_TARGET_POINT },  /* Cluster Rockets */
-    { "ANc1", CAbilityClusterRockets, AB_SPELL, SPELL_TARGET_POINT },
-    { "ANc2", CAbilityClusterRockets, AB_SPELL, SPELL_TARGET_POINT },
-    { "ANc3", CAbilityClusterRockets, AB_SPELL, SPELL_TARGET_POINT },
+    { "ANcs", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Cluster Rockets */
+    { "ANc1", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
+    { "ANc2", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
+    { "ANc3", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
     { "ANeg", CAbilityEngineeringUpgrade, AB_PASSIVE },  /* Engineering Upgrade */
     { "ANrg", CAbilityRoboGoblin, AB_SPELL },  /* Robo-Goblin */
     { "ANg1", CAbilityRoboGoblin, AB_SPELL },

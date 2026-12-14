@@ -227,9 +227,12 @@ void tinker_rockets_think(edict_t *pulse) {
     edict_t *caster = S_SpellChannelOwner(pulse);
     uint32_t const now = G_Time();
     uint32_t count = 0;
-    if (!caster || !pulse->resources) { G_FreeEdict(pulse); return; }
+    /* Fix (#1386): the waves are the caster's channel. 1.29.2 cut them all when the Tinker stopped, even before the
+     * first; the engine let them land whatever the caster did. */
+    if (!S_SpellChannelActive(pulse)) { S_SpellEndChannel(pulse); return; }
     while (pulse->resources && now >= pulse->freetime && count++ < TINKER_ROCKET_PULSES_LIMIT) {
-        uint32_t const code = pulse->class_id;
+        /* The thinker carries the channel's code (ANcs); the learned Engineering rank picks the data (ANc1..3). */
+        uint32_t const code = S_TinkerVariant(caster, pulse->class_id);
         uint32_t const level = pulse->damage;
         float const amount = MAX(0.0f, S_SpellData(code, level, 1));
         float const max_damage = MAX(0.0f, S_SpellData(code, level, 4));
@@ -271,19 +274,19 @@ void tinker_rockets_think(edict_t *pulse) {
               }
           }
         }
-        pulse->resources--;
-        pulse->freetime += (uint32_t)pulse->wait;
+        /* The channel outlasts the last wave by one interval and CLUSTER_WAVE_TAIL_MS (1.29.2, #1386). */
+        pulse->freetime += (uint32_t)pulse->wait + (--pulse->resources ? 0 : CLUSTER_WAVE_TAIL_MS);
     }
-    if (!pulse->resources) G_FreeEdict(pulse);
+    if (!pulse->resources && now >= pulse->freetime) S_SpellEndChannel(pulse);
 }
 
 static bool tinker_rockets_validate(edict_t *caster, spellTarget_t target, abilityitem_t const *item) {
     if (!caster || !item || target.type != SPELL_TARGET_POINT) return false;
     uint32_t const code = S_TinkerVariant(caster, item->code);
     uint32_t const level = S_SpellLevel(caster, item->code);
-    return S_SpellData(code, level, 1) > 0.0f &&
-           S_SpellData(code, level, 2) > 0.0f &&
-           S_SpellData(code, level, 6) > 0.0f;
+    /* At least one wave (DataF / DataB): the channel ends only through its waves' thinker. */
+    return S_SpellData(code, level, 1) > 0.0f && S_SpellData(code, level, 2) > 0.0f &&
+           S_SpellData(code, level, 6) >= S_SpellData(code, level, 2);
 }
 
 static void tinker_rockets_execute(edict_t *caster, spellTarget_t target, abilityitem_t const *item) {
@@ -294,7 +297,7 @@ static void tinker_rockets_execute(edict_t *caster, spellTarget_t target, abilit
     uint32_t const pulses = interval > 0.0f ? (uint32_t)floorf(duration / interval) : 0;
     edict_t *thinker;
     if (!pulses || interval <= 0.0f || duration <= 0.0f) return;
-    thinker = S_SpellIdentityThinker(caster, code, NULL);
+    thinker = S_SpellChannelThinker(caster, item->code);
     if (!thinker) return;
     thinker->s.origin2 = target.point;
     thinker->s.origin = (vec3_t){ target.point.x, target.point.y,
@@ -303,7 +306,9 @@ static void tinker_rockets_execute(edict_t *caster, spellTarget_t target, abilit
     thinker->damage = rank;
     thinker->collision = S_SpellNumber(code, ABILITY_NUMBER_AREA, rank);
     thinker->wait = MAX(1.0f, interval * 1000.0f);
-    thinker->freetime = G_Time() + (uint32_t)thinker->wait;
+    /* Fix (#1386): the first wave lands CLUSTER_WAVE_FIRST_MS after EFFECT, wherever the point is (1.29.2); the
+     * engine landed it one interval after EFFECT. */
+    thinker->freetime = G_Time() + CLUSTER_WAVE_FIRST_MS;
     thinker->variation = (uint32_t)(caster->s.number * 2654435761u) ^ G_Time();
     thinker->svflags |= SVF_NOCLIENT;
     thinker->think = tinker_rockets_think;
