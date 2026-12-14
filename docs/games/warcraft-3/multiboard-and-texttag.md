@@ -333,6 +333,24 @@ python3 tools/oww.py retail build/texttag-layout.w3x --result texttag-layout.txt
 A multiboard displayed while the map's `main()` runs stays hidden, as in 1.29.2; see
 [Map Initialization](leaderboards.md#map-initialization).
 
+## Text tag lifetime
+
+The leak tutorial custom maps learnt from ("Triggers - Memory Leaks and Custom Scripts") treats
+`SetTextTagPermanent(t, false)` with `SetTextTagLifespan` as just as clean as `DestroyTextTag`. Measured on 1.29.2 with
+`tools/parity/probes/leak-cleanup.j` (`tools/oww.py parity tools/parity/probes/leak-cleanup.j --record`, on Lost
+Temple):
+
+| What | 1.29.2 | Here |
+|---|---|---|
+| Pool | 100 tags. `GetHandleId` counts down from 99; the 100th tag gets id 0, which compares equal to `null` | `level.texttags[MAX_TEXTTAGS]`, ids are the light-handle registry's |
+| Full pool | `CreateTextTag` returns `null` (id 0), no error, the thread runs on | the same, logged once; it used to raise "texttag registry is full" and end the thread |
+| Destroy, then create | the slot destroyed last is given out first | the lowest free slot |
+| Expiry | 100 tags with lifespan 0.5 and not permanent: a create after they faded gets id 99 again, so expired tags free their slots | `G_RunTextTags` (`script/g_multiboard.c`, each game frame from `G_RunFrame`) ages each tag and frees one that is not permanent once `age >= lifespan`; before, only the client faded it and the slot stayed taken |
+| Permanent tag with a lifespan | stays until `DestroyTextTag` | the same |
+
+The quirk that the 100th tag equals `null` is not copied: a script that tests `t != null` gets 100 tags here and
+99 there. Tests: `wc3_texttag_expiry.*` in `games/warcraft-3/game/tests/t_texttag_expiry.c`.
+
 ## Save/Load
 
 Save version 163 writes each multiboard's cells as a count and that many cells (`F_MULTIBOARD_CELLS` in `g_save.c`, after `rows` and `cols`); the reader checks the count against `rows * cols`, frees the baseline map's cells and sizes the board with `G_ResizeMultiboard` before reading its cells ([save/load](save-load.md)). Save format version 76 persists multiboards, item views, and texttags (including `texttag.unit` via `F_EDICT` and texttag presentation generations) and JASS handle identity through registry indexes, plus per-client suppression and Team Resources collapse flags.

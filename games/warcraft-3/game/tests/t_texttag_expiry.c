@@ -99,4 +99,47 @@ TEST(wc3_texttag_expiry, only_a_tag_that_is_not_permanent_expires) {
     tte_frames(5 * TTE_FRAMES_PER_S);
     T_ASSERT(kept->inuse && plain->inuse);
 }
+
+/* With all 100 taken, 1.29.2's CreateTextTag returns null and the script goes on (measured: tags 100 to 104 null,
+ * no error); destroying one gives its slot to the next create. */
+TEST(wc3_texttag_expiry, full_pool_returns_null_and_the_script_runs_on) {
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  integer udg_made = 0\n"
+        "  integer udg_null = 0\n"
+        "  boolean udg_after = false\n"
+        "  texttag udg_first = null\n"
+        "endglobals\n"
+        "function main takes nothing returns nothing\n"
+        "  local integer i = 0\n"
+        "  local texttag t\n"
+        "  loop\n"
+        "    exitwhen i >= 104\n"
+        "    set t = CreateTextTag()\n"
+        "    if t == null then\n"
+        "      set udg_null = udg_null + 1\n"
+        "    else\n"
+        "      set udg_made = udg_made + 1\n"
+        "    endif\n"
+        "    if i == 0 then\n"
+        "      set udg_first = t\n"
+        "    endif\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "  set udg_after = true\n"
+        "endfunction\n"
+        "function Check takes nothing returns nothing\n"
+        "  call BJassAssert(udg_after, \"the thread ran past the full pool\")\n"
+        "  call BJassAssert(udg_made == 100 and udg_null == 4, \"100 tags, then null\")\n"
+        "  call DestroyTextTag(udg_first)\n"
+        "  call BJassAssert(CreateTextTag() != null, \"a destroyed tag frees its slot\")\n"
+        "  call BJassAssert(CreateTextTag() == null, \"and only that one\")\n"
+        "endfunction\n"));
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    jass_callbyname(level.vm, "Check", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_EQ(tte_live(), MAX_TEXTTAGS);
+}
 #endif
