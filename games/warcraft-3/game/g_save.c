@@ -228,7 +228,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 97: unitOrders_t.acquire_held, the hold an instant cast or a toggle leaves (native 237). */
 /* Browser version 98: unitOrders_t.follow_far, a follow begun beyond FollowRange + 64 (native 238). */
 /* Browser version 99: unitState_t.attack_hit_time, the last swing's damage point (native 239). */
-static uint32_t const save_version = 99;
+/* Browser version 100: the regenGrid_t component, a unit's regeneration aura instances (native 240). */
+static uint32_t const save_version = 100;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -377,7 +378,9 @@ static uint32_t const save_version = 99;
  * line (#1571). */
 /* Version 239 adds unitState_t.attack_hit_time, the last swing's damage point, before which an attack order drops the
  * swing's cooldown (#1589). */
-static uint32_t const save_version = 239;
+/* Version 240 adds the regenGrid_t component (id 36): the 4 s instances non-hero Aoar/Aarm sources gave a unit on
+ * their check grid, and the sources whose last check found it in reach (#1579). */
+static uint32_t const save_version = 240;
 
 #endif
 
