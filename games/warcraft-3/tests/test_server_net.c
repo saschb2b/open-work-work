@@ -252,6 +252,9 @@ static void test_game_shutdown(void) {
     test_game_shutdowns++;
 }
 
+/* A replay STATE holds no state of the test game's own (game_export.WritePlayerState). */
+static void test_write_player_state(edict_t *ent) { (void)ent; }
+
 static uint32_t test_write_client_datagram(edict_t *ent, uint8_t *data, uint32_t size) {
     (void)ent;
     if (size < sizeof(uint16_t)) return 0;
@@ -300,6 +303,7 @@ static void reset_server_state(int max_players) {
     test_connection_player = test_connection_hold = MAX_PLAYERS;
     test_ge.CustomizeEntity = test_customize_entity;
     test_ge.WriteClientDatagram = test_write_client_datagram;
+    test_ge.WritePlayerState = test_write_player_state;
     ge = &test_ge;
     reset_test_gi();
 }

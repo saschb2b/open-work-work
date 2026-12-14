@@ -97,6 +97,7 @@ static uint32_t src_datagram(edict_t *ent, uint8_t *data, uint32_t size) {
     return 2;
 }
 static cstring_t src_theme(cstring_t s) { return s; }
+static void src_write_state(edict_t *ent) { (void)ent; } /* a STATE holds no state of the test game's own */
 static edict_t *src_client_entity(uint32_t player) { return player == 1 ? &src_edicts[2] : &src_edicts[1]; }
 
 static void src_print(edict_t *ent, cstring_t line) {
@@ -136,7 +137,8 @@ static void src_setup(void) {
                                    .edicts = src_edicts, .num_edicts = 6, .RunFrame = src_run_frame,
                                    .CanSeeEntity = src_can_see, .CustomizeEntity = src_customize,
                                    .WriteClientDatagram = src_datagram, .GetThemeValue = src_theme,
-                                   .ClientEntity = src_client_entity, .RecordPlayer = src_record_player };
+                                   .ClientEntity = src_client_entity, .RecordPlayer = src_record_player,
+                                   .WritePlayerState = src_write_state };
     ge = &src_ge;
     FOR_LOOP(i, 6) src_edicts[i] = (edict_t){ .inuse = i > 0, .s = { .number = i, .model = i > 2 ? i : 0 } };
     src_edicts[1].client = &src_human, src_edicts[2].client = &src_cpu;
