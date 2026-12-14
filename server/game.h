@@ -5,6 +5,7 @@
 #include "../common/mpq.h"
 #include "../common/game_storage.h"
 #include "../common/session.h"
+#include "game_connection.h"
 
 #define SVF_NOCLIENT 0x00000001    // don't send entity to clients, even if it has effects
 #define SVF_DEADMONSTER 0x00000002    // treat as CONTENTS_DEADMONSTER for collision
@@ -94,6 +95,12 @@ struct game_import {
     bool (*RequestExternalTransition)(gameExternalAction_t action, cstring_t map);
     void (*multicast)(vec3_t const *origin, multicast_t to);
     void (*unicast)(edict_t *ent);
+    /* Unicasts to ent reach only the machine playing its view `view` (game_export.ClientView) until called again with
+     * -1, when they reach every machine that plays it: what follows one machine's selection or camera is its own. */
+    void (*UnicastView)(edict_t *ent, int32_t view);
+    /* The name of the person at the machine playing view `view` of ent's client (its connection's name), NULL when no
+     * machine plays that view: what one machine of a shared seat does in its own name (a chat line it types). */
+    cstring_t (*ViewName)(edict_t *ent, int32_t view);
     void (*Write)(pfWriteType_t type, void const *value);
 
     void (*configstring)(uint32_t index, cstring_t string);
@@ -245,66 +252,12 @@ static inline void Game_ReadLayers(cstring_t path, gameAssetLayer_t visit, void 
 
 struct client;
 
-/* Unit UI query result (Phase 8) */
-typedef struct {
-    char art[256];
-    char tooltip[256];
-    char ubertip[512];
-    char command[256];
-    char hotkey;
-    uint8_t x;
-    uint8_t y;
-    uint8_t research;
-    uint8_t building_upgrade; /* unit-type morph command; uses target unit data/costs */
-    uint32_t level; /* authored research level used for owner-specific tooltip costs */
-    uint8_t active;
-    uint8_t engaged; /* ability is active; drives the command button's edge glow */
-    uint8_t disabled;
-    uint8_t unmet; /* the ubertip lists unmet requirements; the tooltip leaves out the cost line */
-    uint8_t indicator; /* passive ability art; render as a plain texture, never a disabled button */
-    uint8_t indicator_dimmed; /* indicator is unavailable until its research is completed */
-    uint32_t number; /* optional command-button numeric overlay; 0 hides it */
-    float cooldown; /* fraction of the ability's cooldown still remaining (0=ready, 1=just used) */
-    float manacost; /* mana cost to cast this ability at its current level (0 if not a spell) */
-    char alternate[256]; /* optional secondary command, normally activated by right click */
-    uint8_t alternate_active; /* presentation state for the secondary command */
-    uint8_t queueable; /* Shift queues this command when the game supports it */
-    uint32_t cooldown_start_time; /* authoritative server milliseconds; zero when ready */
-    uint32_t cooldown_end_time;   /* authoritative server milliseconds; zero when ready */
-} gameCommandButton_t;
-
-typedef struct {
-    char art[256];
-    char tooltip[256];
-    char ubertip[512];
-    uint8_t slot;
-    uint32_t charges;
-    float cooldown; /* remaining fraction, matching gameCommandButton_t */
-    uint32_t cooldown_start_time; /* authoritative server milliseconds; zero when ready */
-    uint32_t cooldown_end_time;
-} gameInventoryItem_t;
-
-typedef struct {
-    char art[256];
-    uint32_t starttime;
-    uint32_t endtime;
-    uint16_t flags;
-    float progress;
-} gameQueueItem_t;
-
 typedef enum {
     GAME_CHECKPOINT_BEFORE_SAVE,
     GAME_CHECKPOINT_SAVE_COMMITTED,
     GAME_CHECKPOINT_USER_RESTORED,
     GAME_CHECKPOINT_SCRIPT_RESTORED,
 } gameCheckpointPhase_t;
-
-/* Where a remote player's connection stands mid-game; the server reports each change through PlayerConnection. */
-typedef enum {
-    PLAYER_CONNECTION_LOST,     /* dropped or timed out; the slot waits for a rejoin, the game keeps running */
-    PLAYER_CONNECTION_RETURNED, /* the same player rejoined with its token and has begun again */
-    PLAYER_CONNECTION_GONE,     /* nobody reclaimed the slot in time (or rejoin is off): the player has left */
-} playerConnection_t;
 
 struct game_export {
     void (*Init)(void);
@@ -335,12 +288,19 @@ struct game_export {
     /* Read destination metadata and write the loading layout into the multicast buffer, before LoadMap. */
     bool (*PrepareMap)(cstring_t mapFilename);
     void (*ClientBegin)(edict_t *ent);
+    /* One machine's view of ent's client (clientViewEvent_t); a client one machine plays only ever has view 0. */
+    void (*ClientView)(edict_t *ent, uint32_t view, clientViewEvent_t event);
     /* Quake 2 ClientDisconnect: a client that completed ClientBegin has left; release what it owned. */
     void (*ClientDisconnect)(edict_t *ent);
     /* A LAN player's connection during a game (server/sv_lan.c, docs/architecture/network.md "LAN rejoin"). LOST
      * follows ClientDisconnect when the slot is held for hold_minutes; RETURNED follows the rejoined client's
      * ClientBegin; GONE gives the slot up for good, so the map's own leave rules apply. */
     void (*PlayerConnection)(uint32_t playernum, playerConnection_t state, uint32_t hold_minutes);
+    /* Joining a running game to watch it (server/sv_observe.c): whether map player `playernum`, which no client holds,
+     * may take a late observer now. With a name the game also seats it there, an observer before its signon; NULL only
+     * asks, for the LAN list. `delay` (may be NULL) gets the seconds the observer watches behind the game, the host's
+     * broadcast delay (server/sv_delay.c), 0 for live. */
+    bool (*ObserverSeat)(uint32_t playernum, cstring_t name, uint32_t *delay);
     /* The snapshot hooks below may run more than once per player and frame (the replay recorder builds two more
      * snapshots for each player, docs/architecture/replays.md), so they must not change game state. CanSeeEntity is
      * also asked for BZ_REPLAY_OBSERVER (common/replay.h): whatever the game would show anyone. */
@@ -349,8 +309,16 @@ struct game_export {
     bool (*IsSnapshotPriorityEntity)(uint32_t player, edict_t const *ent);
     void (*CustomizeEntity)(uint32_t player, edict_t const *ent, entityState_t *state);
     /* Called once per client and frame and may advance per-player state (WC3's blight sweep); the recorder reuses
-     * the bytes it returned instead of calling it again. */
+     * the bytes it returned instead of calling it again, and calls it once a frame for a computer it records. */
     uint32_t (*WriteClientDatagram)(edict_t *ent, uint8_t *data, uint32_t size);
+    /* The replay recorder records (or stops recording) the player of ent, a computer that no client plays: the game
+     * sends ent what it sends a client of its own about the world it sees (WC3: its fog of war, whole, then what
+     * changes), and the recorder keeps what reaches ent as that player's events (docs/architecture/replays.md). */
+    void (*RecordPlayer)(edict_t *ent, bool recorded);
+    /* Write to ent, again, what the game sent its client that lasts and is neither a HUD layer nor a window (WC3: the
+     * whole fog plane and the music), changing nothing; the replay recorder keeps it in a STATE record, where a seek
+     * starts, instead of sending it (docs/architecture/replays.md). */
+    void (*WritePlayerState)(edict_t *ent);
     uint32_t (*PlayerCreateMap)(void);
     bool (*LoadMap)(cstring_t mapFilename, mapLoadYield_t yield);
     bool (*SaveGame)(cstring_t filename);

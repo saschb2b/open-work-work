@@ -15,7 +15,7 @@ The UI canvas is the engine layer between SDL window geometry and everything dra
 
 ## Modern Full-Width HUD (`ui_hud_mode`)
 
-`ui_hud_mode` (`CVAR_ARCHIVE | CVAR_UI`, default `0` = Classic, `1` = Modern) switches between the retail centered 4:3 console and a full-width, edge-anchored three-island layout (exposed under **Options → Gameplay → HUD Layout** in both the main menu and the in-game `F10` pause menu).
+`ui_hud_mode` (`CVAR_ARCHIVE | CVAR_UI`, default `0` = Classic, `1` = Modern) switches between the retail centered 4:3 console and a full-width, edge-anchored three-island layout (exposed under **Options → Interface → HUD Layout** in both the main menu and the in-game `F10` pause menu).
 
 - **Canvas resolution (`common/ui_canvas.h::UI_ResolveCanvasMode`)**: when `ui_hud_mode == 1` and the widened scene width reaches `UI_CANVAS_FULL_WIDTH_MIN_W` (`0.83`), any base policy upgrades to `UI_CANVAS_EXPAND_CENTER` and sets `canvas.full_width = true`. Narrower aspects (≤4:3) fall back cleanly to `full_width = false`. Classic mode stays client-only and forwards nothing on connect or resize.
 - **Open battlefield gaps (`client/cl_scrn.c::SCR_DrawWorldMask`)**: `RDF_FILL_SCISSOR` already renders the live 3D world across the full window with exact classic framing; under `canvas.full_width`, `SCR_DrawWorldMask` returns early so the battlefield fills the gaps between the HUD islands.

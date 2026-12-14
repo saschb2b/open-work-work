@@ -56,7 +56,7 @@ uint32_t G_GetTestSelectionChecks(void) { return test_selection_checks; }
 static bool G_DebugIsNumber(cstring_t text);
 static void G_PublishEndCinematicForHumans(edict_t *clent, bool debug_log);
 
-static uint32_t *G_SelectionFocusSlot(gameClient_t *client) {
+uint32_t *G_SelectionFocusSlot(gameClient_t *client) {
     int32_t index;
 
     if (!client || !game.clients) return NULL;
@@ -230,6 +230,12 @@ void G_SyncClientSelection(gameClient_t *client) {
     uint32_t const limit = G_SelectionLimit();
 
     if (!client) return;
+    /* A client several machines play, with none acting (a death, a script): each machine's selection is synced in the
+     * frame's view pass (G_UpdateClientSelections), so no machine is sent another's. */
+    if (G_ClientViewsAtRest(client)) {
+        client->selection_dirty = true;
+        return;
+    }
     client->selection_dirty = false;
     FOR_SELECTED_UNITS(client, ent) {
         if (count >= limit) break;
@@ -357,13 +363,13 @@ void G_SelectEntity(gameClient_t *client, edict_t *ent) {
     if (M_IsDead(ent) || (ent->s.flags & EF_NOT_SELECTABLE)) return;
     uint32_t count = 0;
     uint32_t const limit = G_SelectionLimit();
-    if (ent->selected & (1u << client->ps.number)) return;
+    if (ent->selected & G_ClientViewBit(client)) return;
     FOR_SELECTED_UNITS(client, selected) {
         (void)selected;
         had_selection = true;
         if (++count >= limit) return;
     }
-    ent->selected |= 1u << client->ps.number;
+    ent->selected |= G_ClientViewBit(client); /* the selection of the machine acting (g_views.c) */
     /* The subgroup's lowest handle acts for it (casts a Unique Cast spell, shows its card), as in 1.29.2 whatever the
      * order of selection (measured, #743); unit handles are edict numbers. So a unit of the focused unit's type with
      * a lower number takes the focus; the first selected kept it. A click in the multiselect panel still picks one
@@ -380,7 +386,7 @@ void G_DeselectEntity(gameClient_t *client, edict_t *ent) {
     if (!client || !ent) return;
     focus = G_SelectionFocusSlot(client);
     if (focus && *focus == ent->s.number) *focus = 0;
-    ent->selected &= ~(1 << client->ps.number);
+    ent->selected &= ~G_ClientViewBit(client);
 }
 
 bool G_IsEntitySelected(gameClient_t *client, edict_t *ent) {
@@ -390,7 +396,7 @@ bool G_IsEntitySelected(gameClient_t *client, edict_t *ent) {
         (!(ent->s.renderfx & RF_HIDDEN) ||
          (S_UnitUsesInvisibilityRenderFlag(ent) &&
           !S_UnitIsInvisibleToPlayer(ent, client->ps.number))) &&
-        (ent->selected & (1 << client->ps.number));
+        (ent->selected & G_ClientViewBit(client));
 }
 
 selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent) {
@@ -500,10 +506,10 @@ bool G_UnitCanSpendResources(gameClient_t *client, edict_t const *ent) {
 }
 
 void G_UpdateClientSelections(void) {
-    FOR_LOOP(i, game.max_clients) {
+    FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) {
         gameClient_t *client = game.clients + i;
         bool changed = false;
-        uint32_t bit = 1 << client->ps.number;
+        uint32_t bit = G_ClientViewBit(client);
 
         /* Inspect the raw bit here rather than FOR_SELECTED_UNITS.  The latter
          * deliberately hides dead/unselectable entities, while this pass must
@@ -2540,6 +2546,11 @@ CLIENTCOMMAND(MenuOptionsGraphics) {
     UI_ShowGameMenuOptionsGraphics(clent);
 }
 
+CLIENTCOMMAND(MenuOptionsInterface) {
+    (void)argc; (void)argv;
+    UI_ShowGameMenuOptionsInterface(clent);
+}
+
 CLIENTCOMMAND(MenuOptionsSound) {
     (void)argc; (void)argv;
     UI_ShowGameMenuOptionsSound(clent);
@@ -3725,6 +3736,7 @@ clientCommand_t clientCommands[] = {
     { "wc3_menu_options_gameplay", CMD_MenuOptionsGameplay },
     { "wc3_menu_options_video", CMD_MenuOptionsVideo },
     { "wc3_menu_options_graphics", CMD_MenuOptionsGraphics },
+    { "wc3_menu_options_interface", CMD_MenuOptionsInterface },
     { "wc3_menu_options_sound", CMD_MenuOptionsSound },
     { "wc3_game_speed", CMD_GameSpeed },
     { "menu_endgame", CMD_MenuEndGame },

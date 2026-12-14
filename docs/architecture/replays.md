@@ -25,9 +25,43 @@ The game datagram inside each snapshot (blight, terrain masks, weather) is the b
 frame, kept by `SV_ReplayDatagram`: `ge->WriteClientDatagram` changes per-player state (dirty rows, sweep cursors), so
 it runs once per client and frame and the recorder must not call it again.
 
-Who is recorded: the players whose clients are in the game on the machine that runs the server. A LAN host records
-every human player; a LAN guest's client records its own player ([below](#recording-on-a-guest)). AI players have
-no client and so no perspective; full vision shows their units.
+Who is recorded: the players whose clients are in the game on the machine that runs the server, and the lobby's
+computer players ([below](#computer-players)). A LAN host records every human player; a LAN guest's client records its
+own player ([below](#recording-on-a-guest)).
+
+### Computer players
+
+A computer player has no client, but the game keeps a player state and fog for it as for any player (WC3: every
+player number has a game client, `MAX_CLIENTS` = `MAX_PLAYERS`). The recorder gives each computer slot of the lobby
+(`replayPlayer_t.type` `LOBBY_SLOT_COMPUTER`) a perspective of its own (issue #638), flagged
+`REPLAY_PERSPECTIVE_COMPUTER` in the header, begun at the recording's first frame (`SV_ReplayBeginComputers`):
+
+| What | How |
+|---|---|
+| Snapshots | a recorder client on the game's entity of that player (`ge->ClientEntity`) builds them through `SV_BuildClientFrame`, the fog test (`CanSeeEntity`, `CustomizeEntity`) a client's snapshots go through; its fog view only, the clients' full views already show everything. The game datagram is asked for once a frame for it (`WriteClientDatagram`), since no client asks |
+| Its fog | `ge->RecordPlayer(ent, true)` tells the game to send the entity what it sends a client about its world: WC3's whole fog plane, then each frame's changed rows (`G_FowRecordPlayer` sets `fowPlayerGrid_t.recorded`, which `G_FowSendDeltas` sends to as to a connected client, never faking `client_connected`); `RecordPlayer(ent, false)` when the recording ends |
+| Events | what reaches the entity (`PF_Unicast`, which has no client for it, hands it to `SV_ReplayComputerEvents`), every multicast (`SV_Multicast`) and every configstring once all clients have it (`SV_QueuePendingConfigStrings`), so models registered later are known |
+| Camera | the game's player state of that player: WC3 starts every player's camera on its start location, and only a map script moves a computer's |
+
+A computer's perspective has no HUD, no sounds and no minimap pings, which go to clients. The game authors a
+client's HUD when it begins (`G_ClientBegin`) and only refreshes selection panels for a computer, so
+`SV_ReplayComputerEvents` drops `svc_layout` and `svc_window` for computers: kept, those panels drew empty over the
+computer's view. The viewer refuses its full vision (`Replay_HasView`), so Tab and 1..9 pass computers by while
+full vision is shown. Campaign computers are not in a lobby and are not recorded.
+
+It is on whenever the game is recorded (`sv_replay`, no option of its own): 1.29.2's replays let the viewer take any
+player's vision, computers' included, so the computers' perspectives are parity, and the cost stays a local file's.
+Measured 2026-12-13 on Lost Temple, 5 game minutes (`com_fast_forward`), an idle host and Normal computers, two runs
+each:
+
+| Computers | Before | After | Per computer |
+|---|---|---|---|
+| 1 | 1.44, 1.46 MB | 2.44, 2.72 MB | +1.0, +1.26 MB |
+| 3 | 1.81, 1.79 MB | 5.09, 5.06 MB | +1.09, +1.09 MB |
+
+About 0.2 MB a computer and game minute: a 40-minute game against three computers grows by about 26 MB, which the
+host's copy to each LAN guest ([below](#the-hosts-copy-on-the-guest)) carries too. A computer's fog view compresses
+worse than a client's two views together, whose fog and full snapshots share most of their entities.
 
 ### Recording on a guest
 
@@ -89,14 +123,15 @@ can list replays while a game records.
 
 ## The file
 
-`common/replay.h` holds the format; `BZ_REPLAY_VERSION` (2) is bumped whenever it changes, and a file of another
+`common/replay.h` holds the format; `BZ_REPLAY_VERSION` (4) is bumped whenever it changes, and a file of another
 version, or one recorded with another `BZ_PROTOCOL_VERSION`, is refused with the reason on stderr, never misread.
 Version 2 added `REPLAY_FLAG_GUEST`: a file may hold its perspective's fog view alone, which a version 1 viewer would
-offer full vision of and show nothing.
+offer full vision of and show nothing. Version 3 added each perspective's flags (`REPLAY_PERSPECTIVE_COMPUTER`).
+Version 4 added `STATE` records, where a seek starts ([Seeking](#seeking)).
 
 | Part | Layout |
 |---|---|
-| Header | `BZ_REPLAY_HEADER_SIZE` (8192) bytes, written at the start and rewritten at the end: magic `OWRP`, version, protocol, flags (`REPLAY_FLAG_COMPLETE`, `REPLAY_FLAG_GUEST`), start and duration (game ms), ticks, date (Unix time, two longs), map path, lobby map name, the lobby's players (type, race, team, color, map player, name) and the perspectives (player number, name). `MSG_Write*` encoding, zero padded |
+| Header | `BZ_REPLAY_HEADER_SIZE` (8192) bytes, written at the start and rewritten at the end: magic `OWRP`, version, protocol, flags (`REPLAY_FLAG_COMPLETE`, `REPLAY_FLAG_GUEST`), start and duration (game ms), ticks, date (Unix time, two longs), map path, lobby map name, the lobby's players (type, race, team, color, map player, name) and the perspectives (player number, flags, name). `MSG_Write*` encoding, zero padded |
 | Records | one raw-deflate stream (zlib, no wrapper): records of an 8-byte head (type, perspective, view, pad, uint32 size) and the payload |
 
 | Record | Payload |
@@ -106,6 +141,7 @@ offer full vision of and show nothing.
 | `BEGIN` | every configstring when a perspective begins (more of them follow as `EVENTS` when they exceed half a message) |
 | `EVENTS` | what the perspective's client received, its snapshot cut out |
 | `FRAME` / `KEYFRAME` | one view's `svc_frame` + game datagram + `svc_playerinfo` + `svc_packetentities`; a keyframe's base is -1 |
+| `STATE` | a run of records just before a perspective's keyframes: every configstring set since the signon, the kept HUD messages and what the game writes again ([Seeking](#seeking)) |
 
 The stream is flushed (`Z_SYNC_FLUSH`) after every keyframe, so a game that crashes leaves a `.part` that loads up to
 its last keyframe: the loader accepts a stream without its end and takes the length from the records.
@@ -114,9 +150,43 @@ its last keyframe: the loader accepts a stream without its end and takes the len
 
 `Replay_Load` inflates the whole file and indexes its records. `Replay_Seek(rp, perspective, view, time, visit)`
 calls `visit` with what a cleared client parses to show that view at that time, in order: the signon records, the
-perspective's latest BEGIN, its events up to the view's latest keyframe (snapshots before it skipped), the keyframe,
-then events and that view's snapshots up to `time`. `Replay_Advance` continues from the returned cursor for playback.
-Nothing is simulated, so a seek costs at most one keyframe interval of snapshots.
+perspective's latest STATE before the view's latest keyframe, its events from there to the keyframe (snapshots
+skipped), the keyframe, then events and that view's snapshots up to `time`. `Replay_Advance` continues from the
+returned cursor for playback and never shows a STATE. Nothing is simulated, and a seek applies at most one keyframe
+interval of events and snapshots, however late (#639). A file without STATE records (a guest's recording) seeks from
+the perspective's latest BEGIN and every event since, as version 3 did.
+
+`SV_ReplayWriteState` writes a perspective's STATE in `SV_ReplayWriteViews` when its keyframe is due, before the
+keyframe itself:
+
+| Part | Where it comes from |
+|---|---|
+| Configstrings | each one set since the signon (`SV_ReplayConfigString` marks it in `sv_replay.changed` when every client has it); the signon has the rest |
+| Kept messages | `SV_ReplayKeep`, called by `PF_Unicast` for every client, keeps the last unicast of each key (`SV_ReplayKey`): one HUD layer (`svc_layout`, one layer per unicast in `UI_WriteEnd`), one window by id (`svc_window`; a close drops it), the selection, the targeting cursor and its splat. It keeps them per client slot from `SV_ReplayArm` on, not from the perspective's BEGIN: `G_ClientBegin` authors most of the HUD before the recorder opens its file, and a STATE without it showed no HUD after a seek. A dropped client's are freed (`SV_ReplayDropClient`). At most `SV_REPLAY_MAX_KEPT` (64) per client; past that a message is logged and left out |
+| The game's | `ge->WritePlayerState(ent)` with `sv_replay.capture` set, so `PF_Unicast` writes what reaches `ent` into the STATE (`SV_ReplayCapture`) and sends it to no one. WC3 writes the whole fog plane (`G_FowWritePlane`) and the music (`G_MusicSyncClient`), which change nothing in the game |
+
+Its fog deltas overwrite whole rows (`G_FowWriteRows`) and every kept message replaces what it keys, so an event
+recorded after a STATE that the STATE already holds changes nothing when applied again. The recorder keeps a unicast
+when the game sends it, and the netchan tap records it when it leaves, so a seek can show a message that was still on
+its way, about a frame early. Hero portraits' health bars (`svc_ui_entity_stats`) are not in a STATE: a seek never
+cleared them before either (`CL_ReplayReset`), and the next batch puts them right.
+
+Measured on a 40-minute Lost Temple game (an observer host and three Newbie computers, `com_fast_forward`, the release
+build, `tools/oww.py build release`), seeking with the bar's `replay_seek`, the time of `CL_ReplayShow`, two warm
+rounds of six seeks per perspective:
+
+| Seek to (perspective) | Before (format 3) | After (format 4) | Delta |
+|---|---|---|---|
+| 0:30 (host) | 27–29 ms | 22–24 ms | −18% |
+| 10:00 (host) | 46–52 ms | 22–24 ms | −53% |
+| 20:00 (host) | 100–105 ms | 22–24 ms | −78% |
+| 30:00 (host) | 126–145 ms | 22–24 ms | −83% |
+| 40:29, the end (host) | 146–159 ms, 15,815 event records | 22–24 ms, ≤ 85 event records | −85% |
+| early (Computer1) | 23–25 ms | 18–20 ms | −20% |
+| late (Computer1) | 37–42 ms, 5,607 event records | 18–20 ms | −52% |
+
+The STATE records cost about 10% of the file: the same 40-minute replay deflates to 57.9 MB with them and 52.6 MB
+without (0.13 MB per game minute).
 
 Known limits of a seek, both from what the client was sent:
 
@@ -156,8 +226,16 @@ console still opens.
 | Their fog or full vision | Their fog / Full vision | V | `replay_view <n> full` |
 | Leave | | Escape | `disconnect` |
 
-A seek applies every event of the perspective from its BEGIN (only snapshots are skipped up to the keyframe), so it
-costs more the later the time sought; HUD state has no keyframes of its own yet.
+The mouse at the window's edge does not scroll either: `CL_ScrollFrame` reads where the mouse is, not an input
+event, so `CL_MouseScroll` answers nothing while `CL_ReplayActive()` (issue #1326; before, a hidden window's mouse
+in its corner scrolled every perspective to the map's top edge). A picture of a replay needs no camera settings:
+
+```sh
+build/bin/openwarcraft3 -data "$(cat .wc3data)" -tft +set vid_hidden 1 +replay ai.owr \
+  +wait 200 +replay_seek 240 +wait 5 +replay_view 2 +wait 5 +replay_pause +screenshot 20 +com_frame_limit 400
+```
+
+A seek applies the latest STATE and at most one keyframe interval of events and snapshots ([Seeking](#seeking)).
 
 ## The replay list
 
@@ -283,7 +361,9 @@ a folder that leaves the replays folder. `test_client_replay_score.c` (`test cor
 clicks the score screen's OK through the replay's input: in a replay it disconnects, in a game it tells the server.
 `test_client_replay_exit.c` (`test core 'replay_playback.*'`) plays a replay to its end at 8x and checks that it
 leaves `CL_REPLAY_EXIT_MSEC` later and not a millisecond before, that a seek back starts the hold again, and that a
-replay ending on its score screen stays.
+replay ending on its score screen stays. `test_replay_edge_scroll.c` (`tools/oww.py test wc3-engine
+'client_input.replay_playback*'`, the engine binary that links `client/cl_input.c`) puts the mouse in the window's
+corner: in a game it scrolls, in a replay it does not.
 
 `games/warcraft-3/tests/test_menu_view_replay.c` (`tools/oww.py test menu 'menu_view_replay.*'`) opens the View Replay
 screen from Single Player with two replays, checks the rows of the selected one, OK and double click, and that a
@@ -317,6 +397,20 @@ against older frames as over UDP. The host's replay offer ends the guest's recor
 perspective with no full view, and each seek, decoded by the same parser on a cleared client, gives what the guest's
 client held then, never the enemy the host kept in its fog. It also checks that `sv_replay 0` records nothing and
 that a guest leaving early keeps its file.
+
+`games/warcraft-3/tests/test_server_replay_computer.c` (`test server-net 'server_replay_computer.*'`) records a lobby
+game of a client and a computer through `SV_Frame`: the computer's perspective shows its own unit and hides the
+client's, has the computer's camera, the fog the game sent its entity and a model registered after it began, and no
+full view; the end tells the game to stop. `test_client_replay_computer.c` (`test core 'replay_playback.*'`) watches
+one, and `games/warcraft-3/game/tests/t_replay_computer_fog.c` (`test wc3-engine 'wc3_replay_computer_fog.*'`) checks
+the game sends a recorded computer's fog to its entity until the recording ends.
+
+`games/warcraft-3/tests/test_server_replay_state.c` (`test server-net 'server_replay_state.*'`) runs a game through
+`SV_Frame` whose HUD changes all game long (layers, one sent only before the recorder opened its file, a window opened and closed, another left open, the selection, a
+configstring, fog sent as row deltas) and checks that a late seek shows what playing up to that time shows, that it
+visits nothing older than one keyframe interval, and that what the game wrote again for a STATE never reached the
+client. `games/warcraft-3/game/tests/t_replay_player_state.c` (`test wc3-engine 'wc3_replay_player_state.*'`) checks
+that `WritePlayerState` writes the whole fog plane and takes no change from the client's next deltas.
 
 `games/warcraft-3/tests/test_server_replay.c` (`tools/oww.py test server-net 'server_replay.*'`) runs a game through
 `SV_Frame` with one loopback client, decodes the client's own stream alongside, and checks that seeks forward, back

@@ -17,9 +17,7 @@ bool G_SoundVariantIsLast(int index, uint32_t owner) {
 }
 
 static float sound_index_volume[MAX_SOUNDS];
-static uint32_t sound_index_duration[MAX_SOUNDS];
 static uint8_t sound_index_volume_valid[MAX_SOUNDS];
-static uint8_t sound_index_duration_valid[MAX_SOUNDS];
 
 #define WC3_COMMAND_ERROR_LIFETIME_MS 10000u
 
@@ -30,9 +28,7 @@ void G_ResetSoundPresentationState(void) {
     memset(sound_index_row, 0, sizeof(sound_index_row));
     memset(sound_index_last, 0, sizeof(sound_index_last));
     memset(sound_index_volume, 0, sizeof(sound_index_volume));
-    memset(sound_index_duration, 0, sizeof(sound_index_duration));
     memset(sound_index_volume_valid, 0, sizeof(sound_index_volume_valid));
-    memset(sound_index_duration_valid, 0, sizeof(sound_index_duration_valid));
 }
 
 float G_SoundIndexVolume(int sound_index) {
@@ -48,12 +44,6 @@ void G_UpdateLoopVolumes(void) {
         edict_t *ent = g_edicts + i;
         if (ent->inuse) ent->s.sound_damp = ent->s.sound ? (uint8_t)(255 - lrintf(G_SoundIndexVolume(ent->s.sound) * 255)) : 0;
     }
-}
-
-uint32_t G_SoundIndexDuration(int sound_index) {
-    if (sound_index > 0 && sound_index < MAX_SOUNDS && sound_index_duration_valid[sound_index])
-        return sound_index_duration[sound_index];
-    return 0;
 }
 
 void G_JassSoundRuntimeInit(handle_t handle) {
@@ -233,6 +223,8 @@ void G_PlaySound(vec3_t const *origin, edict_t *ent, int channel, int index, flo
     } else GI_EmitSound(&gi, origin, ent, channel, index, volume, attenuation, timeofs, NULL);
 }
 
+/* Register metadata only. Mixer events time unit responses, so reading entire files here for durations
+ * duplicated the client's audio reads during map load. */
 static int G_RegisterSoundRowVariant(UnitAckSounds_t const *row, uint32_t variant) {
     char path[512];
     int sound;
@@ -251,10 +243,6 @@ static int G_RegisterSoundRowVariant(UnitAckSounds_t const *row, uint32_t varian
         sound_index_row[sound] = row;
         sound_index_volume[sound] = MAX(0.0f, MIN(1.0f, row->Volume / 127.0f));
         sound_index_volume_valid[sound] = true;
-        if (!sound_index_duration_valid[sound]) {
-            sound_index_duration[sound] = (uint32_t)MAX(0, G_SoundFileDuration(path));
-            sound_index_duration_valid[sound] = true;
-        }
     }
     return sound;
 }

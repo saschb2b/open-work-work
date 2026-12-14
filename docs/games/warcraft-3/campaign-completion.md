@@ -88,8 +88,8 @@ Direct kills, cinematic skips, dialogs, zones and the quest log at the victory a
   NightElfX06 the Blood Elf caravan (Player(0)'s wagons and Kael) is then lost at about 110 s, the map's own defeat;
   in UndeadX07c the cave's 600 s `CaveCollapseTimer` runs out. Such a map gets a plan that keeps the army home or
   makes for the exit and ends in time for the scripted win. Before calling a defeat a game bug, read the map's
-  `CustomDefeatBJ` triggers: take the map out of its archive (`mpqtool -data <Warcraft III> cat
-  Maps\FrozenThrone\Campaign\<map>.w3x > map.w3x`), then `mpqtool -mpq map.w3x cat war3map.j`.
+  `CustomDefeatBJ` triggers: `tools/oww.py data cat war3map.j --map
+  'Maps\FrozenThrone\Campaign\<map>.w3x'` reads it straight out of its archive.
 - **`roster friend` is shared control only.** An ally without shared control, such as NightElfX06's caravan, is
   `rel=neutral`, as the selection colour shows it.
 - **`fog off` is the script's fog flag.** A cinematic's `FogEnable(true)` turns the fog back on, so the driver repeats

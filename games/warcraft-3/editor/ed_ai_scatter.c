@@ -10,6 +10,7 @@
 #include "ed_ai.h"
 #include "ed_batch.h"
 #include "ed_doodad.h"
+#include "ed_scatter.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,11 +18,6 @@
 #define ED_SCATTER_IDS 16          // objects; a mix of at most this many in one ed_scatter
 #define ED_SCATTER_MAX 4096        // placements; one call's most, a forest of a 256x256 map's border
 #define ED_SCATTER_TRIES 30        // points drawn per placement asked for before a crowded shape gives up
-#define ED_SCATTER_SPACING 96.0f   // world units; kept to every other doodad when no spacing is given: a tree's
-                                   // pathing texture is 128 wide, so trees this far apart still read as a forest
-
-/* Why a point drawn was passed over, counted for the reply. */
-typedef enum { SC_WATER, SC_DRY, SC_CLIFF, SC_EDGE, SC_CROWD, SC_COUNT } edScatterSkip_t;
 
 static cstring_t const ed_scatter_skips[SC_COUNT] = { "water", "dry", "cliff", "edge", "crowd" };
 
@@ -47,10 +43,7 @@ static bool Ed_ScatterIds(cstring_t list, edScatter_t *s) {
     return s->ids > 0;
 }
 
-/* Why the ground at pos does not take an object that floats or stands, or SC_COUNT when it does: the four corners of
- * its cell inside the map and its boundary, on one cliff layer, all under water for a floating one and all dry for
- * another. */
-static edScatterSkip_t Ed_ScatterGround(float const pos[2], bool floats) {
+edScatterSkip_t Ed_ScatterGround(float const pos[2], bool floats) {
     w3eFile_t const *w3e = ed.doc.w3e;
     int32_t const cx = (int32_t)floorf((pos[0] - w3e->center[0]) / TILE_SIZE);
     int32_t const cy = (int32_t)floorf((pos[1] - w3e->center[1]) / TILE_SIZE);
@@ -66,11 +59,10 @@ static edScatterSkip_t Ed_ScatterGround(float const pos[2], bool floats) {
     return floats ? (wet == 4 ? SC_COUNT : SC_DRY) : (wet ? SC_WATER : SC_COUNT);
 }
 
-/* Whether a doodad of the map stands within the scatter's spacing of pos. */
-static bool Ed_ScatterCrowded(edScatter_t const *s, float const pos[2]) {
+bool Ed_ScatterCrowded(float const pos[2], float spacing) {
     edList_t const *list = Ed_List(LAYER_DOODADS);
     dooDoodad_t const *recs = (dooDoodad_t const *)list->recs;
-    float const d2 = s->spacing * s->spacing;
+    float const d2 = spacing * spacing;
     FOR_LOOP(i, ARRAY_COUNT(list->recs)) {
         float const dx = recs[i].pos[0] - pos[0], dy = recs[i].pos[1] - pos[1];
         if (dx * dx + dy * dy < d2) return true;
@@ -102,7 +94,7 @@ static uint32_t Ed_ScatterPlace(edScatter_t *s) {
         Ed_ScatterPoint(s, pos);
         dooDoodad_t d = W3_NewPlacement(site, pos, &s->seed);
         edScatterSkip_t why = Ed_ScatterGround(d.pos, site->table == W3_PLACE_DOODADS && site->row->floats);
-        if (why == SC_COUNT && Ed_ScatterCrowded(s, d.pos)) why = SC_CROWD;
+        if (why == SC_COUNT && Ed_ScatterCrowded(d.pos, s->spacing)) why = SC_CROWD;
         if (why != SC_COUNT) {
             s->skips[why]++;
             continue;

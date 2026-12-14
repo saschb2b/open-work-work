@@ -15,28 +15,120 @@
  * host's last choice (TODO: whether 1.29.2 keeps it between games is not measured). */
 static struct {
     AdvancedOptionsPane_t pane;
+    frameDef_t *join;  /* Join In Progress, Open Work Work's own checkbox (AdvancedOptions_AddJoin) */
+    frameDef_t *delay; /* Observer Delay, Open Work Work's own popup under it (AdvancedOptions_AddDelay) */
     uint32_t options;
     bool multiplayer; /* the screen it was last bound to: single player disables Random Races and Observers */
 } adv = { .options = WC3_GAME_OPTIONS_DEFAULT };
 
-bool AdvancedOptions_Load(void) { return AdvancedOptionsPane_Load(&adv.pane); }
+#define ADV_JOIN WC3_OPT_CHECKS // menu_advanced_check index of Join In Progress, after the pane's five checkboxes
+
+/* Join In Progress (issue #557, beyond 1.29.2): people may join the running LAN game as observers. It belongs to the
+ * Observers popup, so it sits right under it, a copy of the Random Hero row with Visibility moved down one row, and it
+ * is greyed out unless the popup says Full Observers: a late referee would get a referee's pause from nobody's choice
+ * (the game-design skill's dependent-control call, docs/games/warcraft-3/observers.md). The pane may be loaded
+ * again after the menu's resources were shut down; the copy is made once per load. */
+static void AdvancedOptions_AddJoin(void) {
+    frameDef_t *label;
+    if ((adv.join = UI_FindChildFrame(adv.pane.AdvancedOptionsPane, "JoinInProgressCheckBox"))) return;
+    label = UI_CloneFrameTree(adv.pane.RandomHeroLabel, adv.pane.AdvancedOptionsPane);
+    adv.join = UI_CloneFrameTree(adv.pane.RandomHeroCheckBox, adv.pane.AdvancedOptionsPane);
+    if (!label || !adv.join) {
+        fprintf(stderr, "AdvancedOptions: cannot add Join In Progress to the pane\n");
+        return;
+    }
+    strlcpy(label->Name, "JoinInProgressLabel", sizeof(label->Name));
+    strlcpy(adv.join->Name, "JoinInProgressCheckBox", sizeof(adv.join->Name));
+    UI_SetText(label, "Join In Progress:");
+    UI_SetPoint(label, FRAMEPOINT_TOPLEFT, adv.pane.ObserversLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
+    UI_SetPoint(adv.pane.MapVisibilityLabel, FRAMEPOINT_TOPLEFT, label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
+    UI_SetPoint(adv.join, FRAMEPOINT_TOPRIGHT, adv.pane.ObserversMenu, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
+    UI_SetPoint(adv.pane.MapVisibilityMenu, FRAMEPOINT_TOPRIGHT, adv.join, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
+}
+
+/* Observer Delay (issue #1261, beyond 1.29.2): how far behind the game a late observer watches, so that it cannot
+ * tell a player what the others do now. It belongs to Join In Progress, so it sits right under that checkbox and is
+ * greyed out unless it is checked (the dependent-control rule again); a popup like Visibility's, of which it is a copy,
+ * because it is one choice of four. None is a new game's, as Join In Progress starts off: a host who lets strangers in
+ * sees the choice right below. Visibility moves down one more row. The rows are ours; GlobalStrings has none. */
+static void AdvancedOptions_AddDelay(void) {
+    frameDef_t *const above = UI_FindChildFrame(adv.pane.AdvancedOptionsPane, "JoinInProgressLabel");
+    frameDef_t *label, *menu;
+    if ((adv.delay = UI_FindChildFrame(adv.pane.AdvancedOptionsPane, "ObserverDelayMenu"))) return;
+    adv.delay = above && adv.join ? UI_CloneFrameTree(adv.pane.MapVisibilityMenu, adv.pane.AdvancedOptionsPane) : NULL;
+    label = adv.delay ? UI_CloneFrameTree(adv.pane.MapVisibilityLabel, adv.pane.AdvancedOptionsPane) : NULL;
+    if (!label || !(menu = UI_PopupMenuFrame(adv.delay))) {
+        fprintf(stderr, "AdvancedOptions: cannot add Observer Delay to the pane\n");
+        adv.delay = NULL;
+        return;
+    }
+    strlcpy(label->Name, "ObserverDelayLabel", sizeof(label->Name));
+    strlcpy(adv.delay->Name, "ObserverDelayMenu", sizeof(adv.delay->Name));
+    strlcpy(menu->Name, "ObserverDelayPopupMenuMenu", sizeof(menu->Name));
+    strlcpy(adv.delay->Popup.MenuFrame, menu->Name, sizeof(adv.delay->Popup.MenuFrame)); /* or it finds Visibility's */
+    UI_SetText(label, "Observer Delay:");
+    UI_MenuClearItems(menu);
+    FOR_LOOP(i, sizeof(wc3_option_observer_delay) / sizeof(*wc3_option_observer_delay))
+        UI_MenuAddItem(menu, wc3_option_observer_delay[i].label, (int32_t)i);
+    UI_SetPoint(label, FRAMEPOINT_TOPLEFT, above, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
+    UI_SetPoint(adv.pane.MapVisibilityLabel, FRAMEPOINT_TOPLEFT, label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
+    UI_SetPoint(adv.delay, FRAMEPOINT_TOPRIGHT, adv.join, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
+    UI_SetPoint(adv.pane.MapVisibilityMenu, FRAMEPOINT_TOPRIGHT, adv.delay, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
+}
+
+bool AdvancedOptions_Load(void) {
+    bool const ok = AdvancedOptionsPane_Load(&adv.pane);
+    if (ok) AdvancedOptions_AddJoin(), AdvancedOptions_AddDelay();
+    return ok;
+}
+
+static bool AdvancedOptions_FullObservers(uint32_t bits) {
+    return (bits & WC3_MAP_OBSERVER_MASK) == (WC3_MAP_OBSERVERS | WC3_MAP_OBSERVERS_ON_DEATH);
+}
 
 uint32_t AdvancedOptions_Bits(void) {
-    uint32_t lan_only = WC3_MAP_OBSERVER_MASK;
+    uint32_t lan_only = WC3_MAP_OBSERVER_MASK | WC3_MAP_OBSERVERS_JOIN | WC3_MAP_OBSERVERS_DELAY, bits;
 
     FOR_LOOP(i, WC3_OPT_CHECKS) if (wc3_option_checks[i].lan_only) lan_only |= wc3_option_checks[i].flags;
-    return adv.multiplayer ? adv.options : adv.options & ~lan_only;
+    bits = adv.multiplayer ? adv.options : adv.options & ~lan_only;
+    bits = AdvancedOptions_FullObservers(bits) ? bits : bits & ~WC3_MAP_OBSERVERS_JOIN;
+    return bits & WC3_MAP_OBSERVERS_JOIN ? bits : bits & ~WC3_MAP_OBSERVERS_DELAY; /* no late observer to delay */
+}
+
+/* The Observer Delay popup shows the host's row, and takes clicks only while Join In Progress is on. */
+static void AdvancedOptions_ShowDelay(void) {
+    uint32_t const row = (adv.options & WC3_MAP_OBSERVERS_DELAY) >> WC3_MAP_OBSERVERS_DELAY_SHIFT;
+    if (!adv.delay) return;
+    UI_SetText(UI_PopupTitleTextFrame(adv.delay), "%s", wc3_option_observer_delay[row].label);
+    UI_SetEnabled(adv.delay, (AdvancedOptions_Bits() & WC3_MAP_OBSERVERS_JOIN) != 0);
+    UI_SetOnClick(UI_PopupMenuFrame(adv.delay), "menu_advanced_delay");
+    UI_SetHidden(UI_PopupMenuFrame(adv.delay), true);
 }
 
 static frameDef_t *AdvancedOptions_CheckBox(uint32_t index) {
-    frameDef_t *const boxes[WC3_OPT_CHECKS] = {
+    frameDef_t *const boxes[WC3_OPT_CHECKS + 1] = {
         adv.pane.LockTeamsCheckBox,
         adv.pane.TeamsTogetherCheckBox,
         adv.pane.AdvSharedControlCheckBox,
         adv.pane.RandomRacesCheckBox,
         adv.pane.RandomHeroCheckBox,
+        adv.join,
     };
-    return index < WC3_OPT_CHECKS ? boxes[index] : NULL;
+    return index <= ADV_JOIN ? boxes[index] : NULL;
+}
+
+static uint32_t AdvancedOptions_CheckFlags(uint32_t index) {
+    return index < WC3_OPT_CHECKS ? wc3_option_checks[index].flags : WC3_MAP_OBSERVERS_JOIN;
+}
+
+static void AdvancedOptions_ShowCheck(uint32_t index, uint32_t bits, bool enabled) {
+    frameDef_t *box = AdvancedOptions_CheckBox(index);
+    bool const on = (bits & AdvancedOptions_CheckFlags(index)) == AdvancedOptions_CheckFlags(index);
+    if (!box) return;
+    box->CheckBox.Checked = on;
+    box->ui_flags = on ? box->ui_flags | UIFLAG_CHECKED : box->ui_flags & ~UIFLAG_CHECKED;
+    UI_SetEnabled(box, enabled);
+    UI_SetOnClick(box, "menu_advanced_check %u", (unsigned)index);
 }
 
 /* The editable popup titles and read-only lobby values use the same localized row names. */
@@ -53,6 +145,12 @@ static void AdvancedOptions_Rows(uint32_t bits, frameDef_t *observers, frameDef_
 
 /* The lobby shows the host's transmitted flags independently of the local create screen's checkboxes. */
 void AdvancedOptions_Summary(AdvancedOptionsDisplay_t const *display, uint32_t bits) {
+    uint32_t shown = WC3_MAP_OBSERVER_MASK | WC3_MAP_FOG_MASK;
+
+    FOR_LOOP(i, WC3_OPT_CHECKS) shown |= wc3_option_checks[i].flags;
+    /* 1.29.2 shows the summary only once an option it lists differs from a new game's (#1277: none with defaults,
+     * there with Random Hero or without Lock Teams); it was always shown. */
+    UI_SetHidden(display->AdvancedOptionsDisplay, (bits & shown) == WC3_GAME_OPTIONS_DEFAULT);
     FOR_LOOP(i, WC3_OPT_CHECKS) {
         wc3GameOptionCheck_t const *check = &wc3_option_checks[i];
         frameDef_t *value = UI_FindChildFrame(display->AdvancedOptionsDisplay, check->label);
@@ -67,15 +165,8 @@ void AdvancedOptions_Summary(AdvancedOptionsDisplay_t const *display, uint32_t b
 static void AdvancedOptions_Show(void) {
     uint32_t const bits = AdvancedOptions_Bits();
 
-    FOR_LOOP(i, WC3_OPT_CHECKS) {
-        frameDef_t *box = AdvancedOptions_CheckBox(i);
-        bool const on = (bits & wc3_option_checks[i].flags) == wc3_option_checks[i].flags;
-        if (!box) continue;
-        box->CheckBox.Checked = on;
-        box->ui_flags = on ? box->ui_flags | UIFLAG_CHECKED : box->ui_flags & ~UIFLAG_CHECKED;
-        UI_SetEnabled(box, adv.multiplayer || !wc3_option_checks[i].lan_only);
-        UI_SetOnClick(box, "menu_advanced_check %u", (unsigned)i);
-    }
+    FOR_LOOP(i, WC3_OPT_CHECKS) AdvancedOptions_ShowCheck(i, bits, adv.multiplayer || !wc3_option_checks[i].lan_only);
+    AdvancedOptions_ShowCheck(ADV_JOIN, bits, adv.multiplayer && AdvancedOptions_FullObservers(bits));
     frameDef_t *obs = UI_PopupTitleTextFrame(adv.pane.ObserversMenu);
     AdvancedOptions_Rows(bits, obs, UI_PopupTitleTextFrame(adv.pane.MapVisibilityMenu));
     /* Full Observers and Referees give the lobby its observer rows (game_setup.c); Observers on Defeat is the game's. */
@@ -85,6 +176,7 @@ static void AdvancedOptions_Show(void) {
     UI_SetOnClick(adv.pane.MapVisibilityPopupMenuMenu, "menu_advanced_visibility");
     UI_SetHidden(adv.pane.ObserversPopupMenuMenu, true);
     UI_SetHidden(adv.pane.MapVisibilityPopupMenuMenu, true);
+    AdvancedOptions_ShowDelay();
 }
 
 /* Moves the one pane into a screen's container and shows the options for that kind of game. */
@@ -108,8 +200,9 @@ void AdvancedOptions_Check(uint32_t index) {
         fprintf(stderr, "AdvancedOptions_Check: no checkbox %u\n", (unsigned)index);
         return;
     }
-    adv.options = box->CheckBox.Checked ? adv.options | wc3_option_checks[index].flags :
-                                          adv.options & ~wc3_option_checks[index].flags;
+    adv.options = box->CheckBox.Checked ? adv.options | AdvancedOptions_CheckFlags(index) :
+                                          adv.options & ~AdvancedOptions_CheckFlags(index);
+    if (index == ADV_JOIN) AdvancedOptions_ShowDelay();
 }
 
 /* An Observers popup row (menu_advanced_observers), in AdvancedOptionsPane.fdf's order. */
@@ -119,6 +212,19 @@ void AdvancedOptions_SetObservers(uint32_t row) {
         return;
     }
     adv.options = (adv.options & ~WC3_MAP_OBSERVER_MASK) | wc3_option_observers[row].flags;
+    /* Join In Progress follows the popup: greyed and off under anything but Full Observers, as Bits() publishes it */
+    AdvancedOptions_ShowCheck(ADV_JOIN, AdvancedOptions_Bits(), adv.multiplayer && AdvancedOptions_FullObservers(adv.options));
+    AdvancedOptions_ShowDelay();
+}
+
+/* An Observer Delay popup row (menu_advanced_delay), wc3_option_observer_delay's order. */
+void AdvancedOptions_SetDelay(uint32_t row) {
+    if (row >= sizeof(wc3_option_observer_delay) / sizeof(*wc3_option_observer_delay)) {
+        fprintf(stderr, "AdvancedOptions_SetDelay: no row %u\n", (unsigned)row);
+        return;
+    }
+    adv.options = (adv.options & ~WC3_MAP_OBSERVERS_DELAY) | row << WC3_MAP_OBSERVERS_DELAY_SHIFT;
+    AdvancedOptions_ShowDelay(); /* the title, also for the console command without a click */
 }
 
 /* A Visibility popup row (menu_advanced_visibility). */
@@ -129,3 +235,8 @@ void AdvancedOptions_SetVisibility(uint32_t row) {
     }
     adv.options = (adv.options & ~WC3_MAP_FOG_MASK) | wc3_option_visibility[row].flags;
 }
+
+void AdvancedOptions_Check_f(void) { UI_MenuIndex(AdvancedOptions_Check); }
+void AdvancedOptions_Observers_f(void) { UI_MenuIndex(AdvancedOptions_SetObservers); }
+void AdvancedOptions_Visibility_f(void) { UI_MenuIndex(AdvancedOptions_SetVisibility); }
+void AdvancedOptions_Delay_f(void) { UI_MenuIndex(AdvancedOptions_SetDelay); }

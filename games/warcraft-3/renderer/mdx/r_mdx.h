@@ -547,6 +547,11 @@ typedef struct mdxEventSpan_s {
 } mdxEventSpan_t;
 
 mdxSequence_t const *R_FindSequenceAtTime(mdxModel_t const *model, uint32_t time);
+/* The game holds this entity's animation: both samples are one frame. R_AdvanceFrameClocks writes one frame to both
+ * of an RF_FRAME_CLOCK entity, which the game marks only while its animation runs, so that one is never held. */
+static inline bool MDLX_FrameHeld(renderEntity_t const *ent) {
+    return ent->oldframe == ent->frame && !(ent->flags & RF_FRAME_CLOCK);
+}
 mdxEventSpan_t MDLX_EventSpan(mdxModel_t const *model, uint32_t const frames[2], uint32_t const times[2]);
 bool MDLX_EventKeyCrossedSpan(mdxEventSpan_t const *span, mdxEvent_t const *event, uint32_t key);
 void MDLX_BindNodeChains(mdxPose_t const *pose, mdxNode_t const *const *nodes, uint32_t count);
@@ -576,6 +581,9 @@ bool MDLX_EvaluateLight(mdxModel_t const *model, mdxLight_t const *light,
                         mat4_t const *model_matrix, uint32_t frame, bool use_visibility,
                         rModelLight_t *output);
 bool MDLX_SampleFirstLight(model_t const *model, float ratio, rModelLight_t *output);
+#define MDLX_SCENE_LIGHTS_MAX 64 // lights; omni model lights one world view keeps for the next view's terrain
+void MDLX_SceneLightsBegin(void);
+int MDLX_TerrainLights(vec3_t const *centre, rModelLight_t *out, int max);
 color32_t R_W3LitColor(environLight_t const *light, color32_t color);
 mdxSequence_t const *MDLX_FindSequenceByName(mdxModel_t const *model, cstring_t name);
 uint32_t MDLX_CollectAttachmentPositions(mdxModel_t const *model, mat4_t const *model_matrix,

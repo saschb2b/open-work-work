@@ -86,6 +86,29 @@ after the view copy. The game fills `tr.viewDef.terrainLight` / `entityLight`:
 
 `valid == 0` keeps each path's historical fallback.
 
+## Omni lights
+
+1.29.2 also lights the ground with the omni lights of the models around it: Sheep Tag's five YOlb lightning bolts
+turn its night dirt orange (#1351). Removing the bolts from `war3map.doo` darkened retail's ground to ours, and hiding
+them with `SetDoodadAnimation(..., "hide", ...)` did not. `MDLX_SetLighting` keeps every world model's omni lights
+(no portraits, no shadow pass, intensity above 0, one entry per place, as a model sets its lights once per geoset and
+pass), and the next world view's terrain (`_W3M_DrawWorld`) takes the ones nearest the camera target into the slots
+after the day/night light (`MDLX_TerrainLights`). They are the last view's lights because the ground draws before the
+models pose. Units and doodads are still lit by their own lights only, which retail does not do: it lights the crates
+beside the bolts too.
+
+An omni light's share, in Classic and Enhanced alike (`BZ_OMNI_ATTEN_GLSL` in `renderer/r_enhanced.h`), is
+
+    min(1, 0.39 * intensity * (AttenuationStart / d)^2) * N.L
+
+with no cutoff at `AttenuationEnd`. It was fitted on Sheep Tag repacked with only the centre bolt in `war3map.doo`, run with the probe
+`tools/parity/probes/sheep-terrain-light.j`: retail's added light was N.L near the
+bolt and 75000 / d^2 beyond 280 units, still there at 575 units, and the same in 30 frames over the bolt's 300 ms
+Stand, so its KLAI (30 at 333, 0 at 833, the next key past the sequence) is read as 30, as our key sampler does.
+The gain 0.39 equals AttenuationStart / AttenuationEnd (80 / 200) of the one light measured; every stock light we
+checked has those values, so the two rules are not told apart yet. The old falloff, 1 / (d / 64 + 1)^2 without the
+intensity's reach, lit Sheep Tag's ground 2.5 times as far out.
+
 ## Known Pitfalls
 
 - Do not put MDX model handles on `viewDef` as the lighting contract. They are WC3 sampling

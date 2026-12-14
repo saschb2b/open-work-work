@@ -94,7 +94,8 @@ the test game (`pgrep -f Maps.Test.<name>`), the editor and the Xvfb afterwards.
 - World Editor's Preferences page (difficulty, player profile, fixed random seed, copied file name): the editor has no
   Preferences dialog, and the game has no cvar for a random seed.
 - Team, Color, Handicap and AI difficulty per slot.
-- A trigger-to-text dump for readable diffs (`maptool -trigtext`), the third part of issue #549.
+
+The trigger-to-text dump for readable diffs, the third part of issue #549, is [`maptool -trigtext`](trigger-text.md).
 
 ## Code and tests
 

@@ -4,7 +4,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-02,Multiplayer,Recording and playback of games,P14,552,2026-12-02,2026-12-12,621,,
 2026-12-02,Multiplayer,Pausing a LAN game,P14,554,2026-12-02,2026-12-13,691,,
 2026-12-02,Multiplayer,Lobby team and visibility options,P14,555,2026-12-02,2026-12-12,627,,
-2026-12-02,Multiplayer,Observer and referee slots,P14,556,2026-12-02,2026-12-13,657,,
+2026-12-02,Multiplayer,Observer and referee slots,P14,556,2026-12-02,2026-12-13,657,2026-12-13,927
 2026-12-02,Multiplayer,Chat recipients,P14,571,2026-12-02,2026-12-13,672,,
 2026-12-02,Multiplayer,Guest race and colour selection,P14,572,2026-12-02,2026-12-13,646,,
 2026-12-02,Interface,Gameplay and sound settings,P14,560,2026-12-02,2026-12-13,704,,
@@ -25,13 +25,13 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-02,Gameplay,Channel disables other abilities,P14,597,2026-12-02,2026-12-12,648,,
 2026-12-02,Gameplay,Custom campaign mission menu,P14,575,2026-12-02,2026-12-13,661,,
 2026-12-02,Gameplay,Building over Sentry Wards,P14,596,2026-12-02,2026-12-13,664,2026-12-13,664
-2026-12-02,Interface,Enhanced tooltip option,P14,561,2026-12-02,,,,
-2026-12-02,Interface,Custom keyboard shortcut file,P14,568,2026-12-02,,,,
-2026-12-02,Gameplay,Minimap ping colour and duration,P14,574,,,,,
+2026-12-02,Interface,Enhanced tooltip option,P14,561,2026-12-02,2026-12-13,777,2026-12-13,777
+2026-12-02,Interface,Custom keyboard shortcut file,P14,568,2026-12-02,2026-12-13,722,2026-12-13,722
+2026-12-02,Gameplay,Minimap ping colour and duration,P14,574,,2026-12-13,746,2026-12-13,746
 2026-12-02,Gameplay,Campaign endings and mission handoffs,P14,576,,,,,
-2026-12-02,Gameplay,Routing across long distances,P14,594,,,,,
+2026-12-02,Gameplay,Routing across long distances,P14,594,,,,2026-12-13,688
 2026-12-02,Computer players,AI decisions in full skirmishes,P14,584,,,,,
-2026-12-02,Sound,Looping ability sounds,P14,603,2026-12-02,,,,
+2026-12-02,Sound,Looping ability sounds,P14,603,2026-12-02,2026-12-13,755,,
 2026-12-02,Gameplay,Tome bonuses after a level-up,P16,,,2026-12-02,16,,
 2026-12-02,Gameplay,Protected map archives,P17,,,2026-12-02,17,,
 2026-12-02,Gameplay,Reveal countdown with a town hall,P24,,,2026-12-02,24,,
@@ -182,7 +182,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-07,Gameplay,Raise Dead corpse search,P285,600,2026-12-07,2026-12-13,658,2026-12-13,658
 2026-12-07,Gameplay,Free food at hero revival,P285,601,2026-12-13,2026-12-13,693,2026-12-13,693
 2026-12-07,Gameplay,Refund for damaged construction,P285,602,2026-12-13,2026-12-13,701,2026-12-13,701
-2026-12-07,Interface,Bash damage numbers,P285,591,2026-12-07,,,,
+2026-12-07,Interface,Bash damage numbers,P285,591,2026-12-07,2026-12-13,729,2026-12-13,729
 2026-12-07,Gameplay,Returning creeps under attack,P286,,,2026-12-07,286,,
 2026-12-07,Map scripts,Choosing items by legacy level,P287,,,2026-12-07,287,,
 2026-12-07,Rendering,Starting mine entanglement,P292,,,2026-12-07,292,,
@@ -273,67 +273,67 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-12,Interface,Angle brackets in map messages,I522,522,2026-12-12,2026-12-12,535,2026-12-12,535
 2026-12-12,Multiplayer,Lobby chat scrolls to the latest line,I524,524,2026-12-12,2026-12-12,530,,
 2026-12-12,Gameplay,Upgrade buttons sharing a cell,P527,,,2026-12-12,527,,
-2026-12-12,Interface,Multiboard cell inset,I531,531,2026-12-12,,,,
-2026-12-12,Interface,Literal icon tags in map text,I534,534,2026-12-12,,,,
+2026-12-12,Interface,Multiboard cell inset,I531,531,2026-12-12,2026-12-13,1060,2026-12-13,1060
+2026-12-12,Interface,Literal icon tags in map text,I534,534,2026-12-12,2026-12-13,1063,2026-12-13,1063
 2026-12-12,Interface,Script dialog placement,I537,537,2026-12-12,2026-12-12,538,2026-12-12,538
 2026-12-12,Interface,Health display for invulnerable units,P551,,,2026-12-12,551,,
-2026-12-12,Gameplay,Subgroup order modifier,I562,562,2026-12-12,,,,
-2026-12-12,Gameplay,Disabling formation movement,I563,563,2026-12-12,,,,
+2026-12-12,Gameplay,Subgroup order modifier,I562,562,2026-12-12,2026-12-13,757,2026-12-13,757
+2026-12-12,Gameplay,Disabling formation movement,I563,563,2026-12-12,2026-12-13,791,2026-12-13,791
 2026-12-12,Computer players,Human expansion site selection,I585,585,2026-12-12,2026-12-12,630,,
 2026-12-12,Gameplay,Camera angle without rotation,P586,,,2026-12-12,586,,
 2026-12-12,Map scripts,Spell event sequence,I595,595,2026-12-12,2026-12-12,645,2026-12-12,645
 2026-12-12,Interface,Armor type icons,P611,,,2026-12-12,611,,
 2026-12-12,Interface,Messages to one player,P616,,,2026-12-12,616,,
-2026-12-12,Gameplay,Blink wind-up,I620,620,2026-12-12,,,,
-2026-12-12,Gameplay,Slow autocast target selection,I622,622,2026-12-12,,,,
-2026-12-12,Gameplay,Single-player cheat codes,I623,623,2026-12-12,,,,
+2026-12-12,Gameplay,Blink wind-up,I620,620,2026-12-12,2026-12-13,699,2026-12-13,699
+2026-12-12,Gameplay,Slow autocast target selection,I622,622,2026-12-12,2026-12-13,741,2026-12-13,741
+2026-12-12,Gameplay,Single-player cheat codes,I623,623,2026-12-12,2026-12-13,1140,2026-12-14,1297
 2026-12-12,Gameplay,Campaign cache when starting from the menu,I625,625,2026-12-12,2026-12-12,632,,
-2026-12-12,Gameplay,North prison gate in Rise of the Naga,I629,629,2026-12-12,,,,
+2026-12-12,Gameplay,North prison gate in Rise of the Naga,I629,629,2026-12-12,2026-12-13,849,,
 2026-12-12,Multiplayer,Team selection under custom forces,I634,634,2026-12-12,2026-12-13,696,,
 2026-12-12,Multiplayer,Colour assigned on joining,I635,635,2026-12-12,2026-12-13,698,,
-2026-12-12,Interface,Replay file management,I640,640,2026-12-12,,,,
+2026-12-12,Interface,Replay file management,I640,640,2026-12-12,2026-12-13,850,2026-12-13,850
 2026-12-12,Interface,Hit points above 65535,P642,,,2026-12-12,642,,
 2026-12-12,Map scripts,Mana available during the spell effect event,I643,643,2026-12-12,2026-12-13,697,2026-12-13,697
 2026-12-12,Interface,Timer drawn over an existing multiboard,P644,,,2026-12-13,644,,
-2026-12-12,Gameplay,Channel targeting image,I647,647,2026-12-12,,,,
+2026-12-12,Gameplay,Channel targeting image,I647,647,2026-12-12,2026-12-13,1169,2026-12-13,1169
 2026-12-12,Interface,Default names of unoccupied slots,P650,,,2026-12-12,650,,
-2026-12-12,Interface,Missing hero button icon,I651,651,2026-12-12,,,,
-2026-12-12,Interface,Hero level frame,I652,652,2026-12-12,,,,
+2026-12-12,Interface,Missing hero button icon,I651,651,2026-12-12,,,2026-12-13,798
+2026-12-12,Interface,Hero level frame,I652,652,2026-12-12,2026-12-13,774,2026-12-13,774
 2026-12-12,Map scripts,Refusing an immediate Raise Dead order,I656,656,2026-12-12,2026-12-13,713,2026-12-13,713
-2026-12-12,Interface,Custom campaign presentation,I659,659,2026-12-12,,,,
+2026-12-12,Interface,Custom campaign presentation,I659,659,2026-12-12,2026-12-13,861,2026-12-13,861
 2026-12-13,Gameplay,Abolish Magic against Divine Shield,I660,660,2026-12-13,2026-12-13,726,2026-12-13,726
-2026-12-13,Computer players,War Stomp target count,I674,674,2026-12-13,,,,
-2026-12-13,Computer players,Holy Light healing threshold,I675,675,2026-12-13,,,,
-2026-12-13,Computer players,Healing Wave healing threshold,I676,676,2026-12-13,,,,
-2026-12-13,Computer players,Divine Shield at full health,I677,677,2026-12-13,,,,
-2026-12-13,Computer players,Wind Walk health threshold,I678,678,,,,,
+2026-12-13,Computer players,War Stomp target count,I674,674,2026-12-13,2026-12-13,799,2026-12-13,799
+2026-12-13,Computer players,Holy Light healing threshold,I675,675,2026-12-13,2026-12-13,803,2026-12-13,803
+2026-12-13,Computer players,Healing Wave healing threshold,I676,676,2026-12-13,2026-12-13,805,2026-12-13,805
+2026-12-13,Computer players,Divine Shield at full health,I677,677,2026-12-13,2026-12-13,810,2026-12-13,810
+2026-12-13,Computer players,Wind Walk health threshold,I678,678,2026-12-13,2026-12-13,820,2026-12-13,820
 2026-12-13,Map scripts,Preload file output,P679,,,2026-12-13,679,,
 2026-12-13,Computer players,Flame Strike threshold against Footmen,P680,,,,,2026-12-13,680
 2026-12-13,Gameplay,Stopping at a crowded destination,I681,681,2026-12-13,2026-12-13,716,,
-2026-12-13,Map scripts,GroupPointOrder formation,I682,682,2026-12-13,,,,
-2026-12-13,Map scripts,Current order after completion,I683,683,2026-12-13,,,,
-2026-12-13,Map scripts,CreateUnit structure alignment,I684,684,2026-12-13,,,,
-2026-12-13,Gameplay,Movement toward an unreachable point,I685,685,2026-12-13,,,,
-2026-12-13,Gameplay,Paths of crossing armies,I686,686,2026-12-13,,,,
+2026-12-13,Map scripts,GroupPointOrder formation,I682,682,2026-12-13,2026-12-13,754,2026-12-13,754
+2026-12-13,Map scripts,Current order after completion,I683,683,2026-12-13,2026-12-13,727,2026-12-13,727
+2026-12-13,Map scripts,CreateUnit structure alignment,I684,684,2026-12-13,2026-12-13,772,2026-12-13,772
+2026-12-13,Gameplay,Movement toward an unreachable point,I685,685,2026-12-13,2026-12-13,812,,
+2026-12-13,Gameplay,Paths of crossing armies,I686,686,2026-12-13,2026-12-13,775,,
 2026-12-13,Interface,Race-specific idle worker icon,P687,,,2026-12-13,687,,
-2026-12-13,Map scripts,Hero revival orders,I692,692,2026-12-13,,,,
-2026-12-13,Map scripts,Construction cancellation orders,I700,700,2026-12-13,,,,
+2026-12-13,Map scripts,Hero revival orders,I692,692,2026-12-13,2026-12-13,915,2026-12-13,915
+2026-12-13,Map scripts,Construction cancellation orders,I700,700,2026-12-13,2026-12-13,917,2026-12-13,917
 2026-12-13,Interface,Scrolling the oldest game message away,P702,,,2026-12-13,702,,
-2026-12-13,Interface,Minimap markers in Burbenog TD,I703,703,2026-12-13,,,,
-2026-12-13,Interface,In-game speed slider,I705,705,2026-12-13,,,,
-2026-12-13,Interface,Difficulty row in single player,I706,706,2026-12-13,,,,
+2026-12-13,Interface,Minimap markers in Burbenog TD,I703,703,2026-12-13,2026-12-13,972,,
+2026-12-13,Interface,In-game speed slider,I705,705,2026-12-13,2026-12-13,837,2026-12-13,837
+2026-12-13,Interface,Difficulty row in single player,I706,706,2026-12-13,2026-12-13,1020,2026-12-13,1020
 2026-12-13,Multiplayer,Observer resource bar,P707,,,2026-12-13,707,,
 2026-12-13,Interface,Leaderboard edge under a timer,P708,,2026-12-13,2026-12-13,708,2026-12-13,708
-2026-12-13,Map scripts,Autocast orders from scripts,I709,709,2026-12-13,,,,
-2026-12-13,Map scripts,Rod of Necromancy use from scripts,I710,710,2026-12-13,,,,
-2026-12-13,Map scripts,Untargeted Slow order return value,I711,711,2026-12-13,,,,
+2026-12-13,Map scripts,Autocast orders from scripts,I709,709,2026-12-13,2026-12-13,846,2026-12-13,846
+2026-12-13,Map scripts,Rod of Necromancy use from scripts,I710,710,2026-12-13,2026-12-13,841,2026-12-13,841
+2026-12-13,Map scripts,Untargeted Slow order return value,I711,711,2026-12-13,2026-12-13,851,2026-12-13,851
 2026-12-13,Gameplay,Healing a Spell Breaker,I717,717,2026-12-13,2026-12-13,720,2026-12-13,720
-2026-12-13,Gameplay,Arrival time at a crowded point,I718,718,2026-12-13,,,,
-2026-12-13,Interface,Command card collisions,I723,723,2026-12-13,,,,
-2026-12-13,Multiplayer,Guest keyboard shortcuts on LAN,I724,724,2026-12-13,,,,
-2026-12-13,Gameplay,Death Coil on invulnerable enemies,I725,725,2026-12-13,,,,
-2026-12-13,Multiplayer,LAN list naming,I730,730,2026-12-13,,,,
-2026-12-13,Gameplay,Health on invulnerable Circles of Power,I732,732,2026-12-13,,,,
-2026-12-13,Gameplay,Slow autocast under an attack order,I736,736,2026-12-13,,,,
-2026-12-13,Gameplay,Autocast at map initialization,I737,737,2026-12-13,,,,
-2026-12-13,Map scripts,Scripted text tag speed,I739,739,2026-12-13,,,,
+2026-12-13,Gameplay,Arrival time at a crowded point,I718,718,2026-12-13,2026-12-13,897,2026-12-13,897
+2026-12-13,Interface,Command card collisions,I723,723,2026-12-13,2026-12-13,800,2026-12-13,800
+2026-12-13,Multiplayer,Guest keyboard shortcuts on LAN,I724,724,2026-12-13,2026-12-13,832,,
+2026-12-13,Gameplay,Death Coil on invulnerable enemies,I725,725,2026-12-13,2026-12-13,853,2026-12-13,853
+2026-12-13,Multiplayer,LAN list naming,I730,730,2026-12-13,2026-12-13,1023,2026-12-13,1023
+2026-12-13,Gameplay,Health on invulnerable Circles of Power,I732,732,2026-12-13,2026-12-13,955,2026-12-13,955
+2026-12-13,Gameplay,Slow autocast under an attack order,I736,736,2026-12-13,2026-12-13,860,2026-12-13,860
+2026-12-13,Gameplay,Autocast at map initialization,I737,737,2026-12-13,2026-12-13,862,2026-12-13,862
+2026-12-13,Map scripts,Scripted text tag speed,I739,739,2026-12-13,2026-12-13,895,2026-12-13,895

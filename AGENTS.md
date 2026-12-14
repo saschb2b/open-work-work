@@ -39,8 +39,7 @@ Warcraft III is the only game: the boundary is what keeps game rules testable an
 
 `tools/oww.py` is the one front door. It finds the toolchain and the game data by itself on Linux, macOS and Windows
 (from PowerShell, Git Bash or MSYS2; where there is no `python3`, run `python tools/oww.py`), prints only what needs
-reading and keeps each run's whole output in `build/logs/`. The project's MCP server ([.mcp.json](.mcp.json)) serves
-the same commands as tools and returns pictures inline.
+reading and keeps each run's whole output in `build/logs/`.
 
 1. **`tools/oww.py doctor` first.** It says what this machine has: toolchain, game data, what is built. Do not probe
    for compilers, paths or data by hand.
@@ -59,7 +58,7 @@ the same commands as tools and returns pictures inline.
 
 - **Add, don't append.** Open pull requests conflict wherever they all add to the same file, and every conflict
   costs a merge and a CI run on each of them. Put new work in a new file that a wildcard or an index picks up: the
-  changelog entry in `changelog.d/`, a test in a new `t_<topic>.c` or `test_editor_<topic>.c`, a feature in its own
+  changelog entry in `changelog.d/<area>/`, a test in a new `t_<topic>.c` or `test_editor_<topic>.c`, a feature in its own
   `.c` and `.h`, a doc page of its own. Where a shared table must grow, add one row, in order where it is ordered.
 - **A lint size limit means a new file or a split function**, never packed lines, joined statements or dropped
   comments.
@@ -79,6 +78,7 @@ the same commands as tools and returns pictures inline.
   desktop's display ([measuring retail](docs/retail-measurement.md)).
 - Batch independent reads and searches into one round trip.
 - A handoff says what changed and what ran, with the commands.
+- A session leaves nothing outside its checkout's `build/`; `tools/oww.py clean` removes what finished sessions left.
 - **If a tool fails repeatedly, stop and notify the user.** When a tool fails more than 2-3 times with the same error, do not keep retrying blindly. Inform the user what is failing and why, propose a workaround, and ask whether to continue or wait for help.
 
 ## Rules by path
@@ -105,7 +105,7 @@ skills through `.agents/skills.json`), and any other agent reads the file before
 | `games/warcraft-3/sheet/` | SLK/profile data tables | c-style | [docs/wc3-data-model.md](docs/wc3-data-model.md) |
 | `games/warcraft-3/share/` | Shipped defaults (`config.cfg`), installed to `build/share/warcraft-3/` | | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
 | `games/warcraft-3/tests/`, `games/warcraft-3/game/tests/`, `tests/` | Test suites and fixture sources | [testing](.claude/rules/testing.md) | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| `tools/` | Archive/model tools, `lint.py`, `oww.py`, `oww_mcp.py`, parity harness | [tools](.claude/rules/tools.md) | [tools/README.md](tools/README.md) |
+| `tools/` | Archive/model tools, `lint.py`, `oww.py`, parity harness | [tools](.claude/rules/tools.md) | [tools/README.md](tools/README.md) |
 | `tests/lint/` | Lint baselines (only shrink) | | [docs/checks.md](docs/checks.md#lint) |
 | `changelog.d/` | The unreleased changelog entries, one file per pull request | | [changelog.d/README.md](changelog.d/README.md) |
 | `vendor/` | Vendored third-party code | | [docs/vendored-dependencies.md](docs/vendored-dependencies.md) |
@@ -182,8 +182,8 @@ Read a failing job's log and fix forward, never silence a warning with a flag.
   moves by fast-forward from `dev` at a release, and each release is an annotated tag `vX.Y.Z` on `main`.
 - **Commits** carry only the author (no Co-Authored-By). A commit message is one plain sentence saying what changed
   and why, e.g. "lan_join.c: check snprintf's result so long folder paths are dropped instead of truncated".
-- **Each pull request** adds its entry as its own file, `changelog.d/<topic>.md`
-  ([changelog.d/README.md](changelog.d/README.md)): a bold lead sentence, then a player-facing line or two. Never
+- **Each pull request** adds its entry as its own file, `changelog.d/<area>/<topic>.md` (areas in
+  [changelog.d/README.md](changelog.d/README.md)): a bold lead sentence, then a player-facing line or two. Never
   into `CHANGELOG.md`: one shared file put every open pull request into conflict at every merge.
 - **Description** follows the `pr-description` skill ([docs/pull-requests.md](docs/pull-requests.md); checked with
   `.claude/skills/pr-description/scripts/check_pr_description.py`): a 1–2 sentence upfront TL;DR (<= 50 words) with

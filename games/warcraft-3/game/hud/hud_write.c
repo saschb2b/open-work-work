@@ -14,6 +14,7 @@
 uint32_t ui_next_frame_number;
 gameClient_t *ui_current_client;
 static uint32_t ui_wide_root_number;
+static uint32_t ui_write_layer; /* the layer UI_WriteStart began, for UI_WriteEnd's recipient */
 static uint8_t ui_window_text[MAX_MSGLEN];
 static uint32_t ui_window_text_size;
 bool ui_window_writing;
@@ -641,6 +642,7 @@ BZ_HOST_HIDDEN float Theme_Float(cstring_t key, cstring_t def) {
 }
 
 void UI_WriteStart(uint32_t layer) {
+    ui_write_layer = layer;
     UI_ResetFrameWriteList();
     ui_wide_root_number = 0;
     gi.Write(PF_BYTE, &(int32_t){svc_layout});
@@ -652,7 +654,10 @@ void UI_WriteEnd(edict_t *ent) {
     gi.Write(PF_LONG, &(int32_t){0});   /* bits=0 */
     gi.Write(PF_SHORT, &(int32_t){0});  /* number=0  — MSG_ReadEntityBits reads int32_t+int16_t */
     /* A NULL recipient leaves the initial loading layout for the server signon buffer. */
-    if (ent) gi.unicast(ent);
+    if (!ent) return;
+    bool const narrowed = G_ViewRestLayer(ent, ui_write_layer); /* a selection layer is one machine's (g_views.c) */
+    gi.unicast(ent);
+    if (narrowed) gi.UnicastView(ent, -1);
 }
 
 uint32_t UI_WindowTextOffset(cstring_t text) {

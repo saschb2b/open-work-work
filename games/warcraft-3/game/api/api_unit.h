@@ -1132,7 +1132,8 @@ uint32_t IsUnitSelected(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
     if (!whichUnit || !whichPlayer) return jass_pushboolean(j, 0);
-    return jass_pushboolean(j, (whichUnit->selected >> PLAYER_NUM(whichPlayer)) & 1);
+    /* Selected on any machine that plays the player (g_views.c). */
+    return jass_pushboolean(j, !!(whichUnit->selected & G_PlayerSelectionMask(PLAYER_NUM(whichPlayer))));
 }
 uint32_t IsUnitRace(jass_t *j) {
     //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1327,48 +1328,55 @@ uint32_t UnitApplyTimedLife(jass_t *j) {
     if (whichUnit && whichUnit->inuse && duration > 0.0f) S_SpellApplyTimedLife(whichUnit, 1, duration);
     return 0;
 }
+/* 1.29.2 runs a script order's ISSUED_ORDER triggers before the Issue* or Group* native returns (#1274, probe
+ * issue-order-events.j: each trigger logged between the script's line before the call and its line after). Queued
+ * for the frame's pass, they ran after the script had gone on. Earlier queued events go first, as with KillUnit. */
+static uint32_t api_order_result(jass_t *j, bool accepted) {
+    G_RunEventsNow();
+    return jass_pushboolean(j, accepted);
+}
 /* The string-order natives resolve their string as retail does (the order table, then a unit type's UnitUI name:
  * "footman" trains, "barracks" builds) and issue that id exactly as their ById sibling; a string that is neither
  * returns false, a rawcode string ("hfoo") included. */
 uint32_t IssueImmediateOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushboolean(j, G_IssueImmediateOrderById(whichUnit, G_StringOrderId(jass_checkstring(j, 2))));
+    return api_order_result(j, G_IssueImmediateOrderById(whichUnit, G_StringOrderId(jass_checkstring(j, 2))));
 }
 uint32_t IssueImmediateOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushboolean(j, G_IssueImmediateOrderById(whichUnit, (uint32_t)jass_checkinteger(j, 2)));
+    return api_order_result(j, G_IssueImmediateOrderById(whichUnit, (uint32_t)jass_checkinteger(j, 2)));
 }
 uint32_t IssuePointOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
     vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return jass_pushboolean(j, G_IssuePointOrderById(whichUnit, order, &point));
+    return api_order_result(j, G_IssuePointOrderById(whichUnit, order, &point));
 }
 uint32_t IssuePointOrderLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
-    return jass_pushboolean(j, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
+    return api_order_result(j, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t IssuePointOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
     vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return jass_pushboolean(j, G_IssuePointOrderById(whichUnit, order, &point));
+    return api_order_result(j, G_IssuePointOrderById(whichUnit, order, &point));
 }
 uint32_t IssuePointOrderByIdLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
-    return jass_pushboolean(j, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
+    return api_order_result(j, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t IssueTargetOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
-    return jass_pushboolean(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
+    return api_order_result(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
 }
 uint32_t IssueTargetOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
-    return jass_pushboolean(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
+    return api_order_result(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
 }
 uint32_t BlzQueueImmediateOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1419,7 +1427,7 @@ uint32_t IssueBuildOrder(jass_t *j) {
     edict_t *whichPeon = jass_checkhandle(j, 1, "unit");
     uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
     vec2_t point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return jass_pushboolean(j, whichPeon && type && G_IssueBuildOrder(whichPeon, type, &point));
+    return api_order_result(j, whichPeon && type && G_IssueBuildOrder(whichPeon, type, &point));
 }
 uint32_t IssueBuildOrderById(jass_t *j) {
     edict_t *whichPeon = jass_checkhandle(j, 1, "unit");
@@ -1428,7 +1436,7 @@ uint32_t IssueBuildOrderById(jass_t *j) {
     bool accepted;
 
     accepted = G_IssueBuildOrder(whichPeon, unitId, &point);
-    return jass_pushboolean(j, accepted);
+    return api_order_result(j, accepted);
 }
 uint32_t SetResourceAmount(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

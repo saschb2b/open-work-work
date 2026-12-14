@@ -1,0 +1,49 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-13,Map scripts,Camera start at a start location moved in config(),P733,,2026-12-13,2026-12-13,733,2026-12-13,733
+2026-12-13,Multiplayer,Observer and referee tags in the LAN game list,P742,,2026-12-13,2026-12-13,742,2026-12-13,742
+2026-12-13,Gameplay,Channel without Unique Cast from a selected group,P744,,2026-12-13,2026-12-13,744,2026-12-13,744
+2026-12-13,Multiplayer,Observing after a defeat under Observers on Defeat,P748,,2026-12-13,2026-12-13,748,2026-12-13,748
+2026-12-13,Gameplay,Resource and clock cheat codes,P758,,2026-12-13,2026-12-13,758,2026-12-13,758
+2026-12-13,Interface,Upkeep text colour from a map's string,P760,,2026-12-13,2026-12-13,760,2026-12-13,760
+2026-12-13,Gameplay,iseedeadpeople fog and exploration,P766,,2026-12-13,2026-12-13,766,2026-12-13,766
+2026-12-13,Multiplayer,Messaging dialog in a LAN game,P767,,2026-12-13,2026-12-13,767,2026-12-13,767
+2026-12-13,Gameplay,"Combat, mana and cooldown cheat codes",P776,,2026-12-13,2026-12-13,776,2026-12-13,776
+2026-12-13,Interface,Script dialog and leaderboard text shown as written,P780,,2026-12-13,2026-12-13,780,2026-12-13,780
+2026-12-13,Gameplay,Production and requirement cheat codes,P782,,2026-12-13,2026-12-13,782,2026-12-13,782
+2026-12-13,Interface,Idle-worker button for a Worker without a build list,P787,,2026-12-13,2026-12-13,787,2026-12-13,787
+2026-12-13,Gameplay,sharpandshiny upgrade levels,P789,,2026-12-13,2026-12-13,789,2026-12-13,789
+2026-12-13,Multiplayer,Chat sender colours under Ally Color Mode,P790,,2026-12-13,2026-12-13,790,2026-12-13,790
+2026-12-13,Interface,[All] tag on single-player chat lines,P790,,2026-12-13,2026-12-13,790,2026-12-13,790
+2026-12-13,Gameplay,"Victory, defeat and decay cheat codes",P794,,2026-12-13,2026-12-13,794,2026-12-13,794
+2026-12-13,Interface,Idle-worker button for a builder not classified Worker,P795,,2026-12-13,2026-12-13,795,2026-12-13,795
+2026-12-13,Multiplayer,Saving a LAN game from the game menu,P796,,2026-12-13,2026-12-13,796,2026-12-13,796
+2026-12-13,Multiplayer,Copies of a LAN save on each machine,P801,,2026-12-13,2026-12-13,801,,
+2026-12-13,Interface,Inventory cover of the viewer's race,P808,,2026-12-13,2026-12-13,808,2026-12-13,808
+2026-12-13,Interface,Minimap contacts of Locust units,P823,,2026-12-13,2026-12-13,823,2026-12-13,823
+2026-12-13,Interface,Minimap ping opening sequences,P826,,2026-12-13,2026-12-13,826,2026-12-13,826
+2026-12-13,Multiplayer,Loading a LAN save into a lobby,P828,,2026-12-13,2026-12-13,828,2026-12-13,828
+2026-12-13,Sound,Tornado buff loop sound,P829,,2026-12-13,2026-12-13,829,,
+2026-12-13,Map scripts,Single-player pause under a script dialog,P833,,2026-12-13,2026-12-13,833,2026-12-13,833
+2026-12-13,Computer players,Creep Defend against Piercing attackers,P834,,2026-12-13,2026-12-13,834,2026-12-13,834
+2026-12-13,Computer players,Creep Immolation beside three enemies,P834,,2026-12-13,2026-12-13,834,2026-12-13,834
+2026-12-13,Computer players,Creep Healing Spray on a wounded friend,P840,,2026-12-13,2026-12-13,840,2026-12-13,840
+2026-12-13,Computer players,Creep Resurrection and Animate Dead beside six corpses,P840,,2026-12-13,2026-12-13,840,2026-12-13,840
+2026-12-13,Interface,Minimap contacts of neutral Heroes,P847,,2026-12-13,2026-12-13,847,2026-12-13,847
+2026-12-13,Interface,Order of tied leaderboard rows,P863,,2026-12-13,2026-12-13,863,2026-12-13,863
+2026-12-13,Gameplay,Slower walker yielding to a faster one,P864,,2026-12-13,2026-12-13,864,2026-12-13,864
+2026-12-13,Computer players,Computer Hero restore item timing,P866,,2026-12-13,2026-12-13,866,2026-12-13,866
+2026-12-13,Map scripts,Host found through a synced game cache,P867,,2026-12-13,2026-12-13,867,2026-12-13,867
+2026-12-13,Multiplayer,Pause timeouts after a LAN load,I884,884,,,,2026-12-13,1003
+2026-12-13,Map scripts,Death triggers inside KillUnit,P889,,2026-12-13,2026-12-13,889,2026-12-13,889
+2026-12-13,Interface,Multiselect order of one unit type,P890,,,,,2026-12-13,890
+2026-12-13,Interface,OK on a replay's score screen,P908,,2026-12-13,2026-12-13,908,2026-12-13,908
+2026-12-13,Multiplayer,Start refusal for an unplayable LAN game,P927,,2026-12-13,2026-12-13,927,2026-12-13,927
+2026-12-13,Interface,Title strip of a minimized multiboard,P934,,2026-12-13,2026-12-13,934,2026-12-13,934
+2026-12-13,Computer players,Idle Healing Wave and Rejuvenation of creeps,P951,,2026-12-13,2026-12-13,951,2026-12-13,951
+2026-12-13,Interface,Save Replay panel on the score screen,P954,,2026-12-13,2026-12-13,954,2026-12-13,954
+2026-12-13,Computer players,Computer Hero Inferno Stone use,P960,,2026-12-13,2026-12-13,960,2026-12-13,960
+2026-12-13,Computer players,Creep idle Holy Light below full mana,P962,,2026-12-13,2026-12-13,962,2026-12-13,962
+2026-12-13,Sound,Ambient sound on stock campaign screens,P985,,2026-12-13,2026-12-13,985,,
+2026-12-13,Rendering,Fog on a custom campaign screen,P993,,2026-12-13,2026-12-13,993,2026-12-13,993
+2026-12-13,Multiplayer,Save Game after a LAN load,P1003,,,,,2026-12-13,1003
+2026-12-13,Rendering,World light behind a script dialog at night,P1025,,2026-12-13,2026-12-13,1025,2026-12-13,1025

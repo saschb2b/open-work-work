@@ -69,3 +69,19 @@ OWWSTRING_EYEDROP_TILE=Picked tile: %s
 OWWSTRING_EYEDROP_CLIFF=Picked cliff: %s
 OWWSTRING_EYEDROP_DOODAD=Picked doodad: %s
 OWWSTRING_EYEDROP_UNIT=Picked unit: %s
+// Advanced > Map Check: a melee map's problems, each a Console row (docs/editor/map-check.md). %s is a player's name,
+// %u a distance in world units or the number of problems.
+OWWSTRING_MAPCHECK=Map Check
+OWWSTRING_MAPCHECK_NOSTART=%s has no start location.
+OWWSTRING_MAPCHECK_BLOCKED=%s: a town hall cannot be built on the start location.
+OWWSTRING_MAPCHECK_NOGOLD=The map has no gold mine.
+OWWSTRING_MAPCHECK_GOLD=%s: the nearest gold mine is %u away, %u farther than at the closest start.
+OWWSTRING_MAPCHECK_APART=%s cannot reach %s on foot.
+OWWSTRING_MAPCHECK_MIRROR=Gold mine with no mirrored counterpart.
+OWWSTRING_MAPCHECK_ASYM=The start locations are not symmetric, so gold mines are not compared.
+OWWSTRING_MAPCHECK_NOPATH=The map has no pathing (war3map.wpm): buildable ground and paths are not checked.
+OWWSTRING_MAPCHECK_CLEAN=Map Check: no problems.
+OWWSTRING_MAPCHECK_DONE=Map Check: %u problems.
+// The Doodad palette's Paint mode: holding the left button strews the chosen doodad (docs/editor/doodad-paint.md).
+OWWSTRING_DOODADPAINT=Paint Mode
+OWWSTRING_DOODADPAINT_DENSITY=Density

@@ -72,7 +72,8 @@ struct client_frame {
     player_t ps;
     uint32_t num_entities;
     uint32_t first_entity;        // into the circular sv_packet_entities[]
-    uint32_t framenum;            // sv.framenum this snapshot was built for
+    uint32_t framenum;            // sv.framenum this snapshot was built for (a delayed observer's: then, sv_delay.c)
+    uint32_t time;                // sv.time of that frame, which its svc_frame header names
     bool valid;
 };
 
@@ -87,6 +88,8 @@ struct client {
     struct { uint32_t sequence, framenum, slot, ordinal; } sent_frames[UPDATE_BACKUP * 4]; // netchan packet -> snapshot it carried
     uint32_t rate_clear_msec;     // svs.realtime when this client's modem link has drained its last snapshot
     uint32_t playernum;
+    uint32_t view;                // which machine of its player this is, from begin: 0 the first, then 1.. on a shared seat
+                                  // (game_export.ClientView: each keeps its own camera and selection)
     uint32_t lobby_slot;
     uint32_t drop_time;
     uint32_t lastmessage;         // svs.realtime of the last packet accepted from this client; lobby timeout
@@ -110,6 +113,7 @@ typedef struct {
     uint32_t client;            // index of the client_t holding the slot (playing or rejoining), MAX_CLIENTS if none
     uint32_t since;             // svs.realtime when lost or last claimed by a rejoin; the hold counts from it
     netadr_t address;           // where it last began from; an Internet (NA_EOS) player's transport admits it while held
+    uint32_t delay;             // milliseconds a late observer on this map player watches behind the game (sv_delay.c)
     bool away, gone;            // away: the slot waits for its player; gone: given up, rejoins are refused
 } rejoinSlot_t;
 
@@ -148,6 +152,8 @@ extern struct server {
     bool loading_hold;           /* this frame: still waiting; spawned clients get no snapshots yet */
     bool loading_released;       /* every player loaded (or the wait timed out); later joins never pause */
     bool defer_unicast;          /* coalesce PF_Unicast payloads into the frame/begin packet instead of flushing each */
+    struct { edict_t *ent; int32_t view; } unicast_view; /* game_import.UnicastView: unicasts to ent reach its view's
+                                                          * machine only; ent NULL while the game names none */
     uint32_t loading_wait_start; /* svs.realtime when the wait began, for sv_load_wait_ms */
     uint32_t load_gone;          /* bit per player number: a loaded save's player nobody took, who leaves at the first
                                   * frame (sv_lobby_load.c) */
@@ -187,6 +193,22 @@ bool SV_GetScriptSaveMap(cstring_t name, string_t map, uint32_t map_size);
 bool SV_LoadScriptGame(cstring_t name, cstring_t map);
 bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size);
 void SV_ClientConnect(void);
+client_t *SV_AllocClientSlot(uint32_t *clientnum);
+/* A connection SV_Map keeps across its reset of svs.clients (server/sv_reconnect.c). */
+typedef struct {
+    netadr_t addr;
+    uint32_t clientnum;
+    uint32_t playernum;
+    uint32_t lobby_slot;
+    uint32_t connect_attempt;
+    char userinfo[256];
+    UINAME name;
+} savedLobbyClient_t;
+void SV_SaveClient(savedLobbyClient_t *saved, uint32_t clientnum);
+uint32_t SV_SaveLobbyClients(savedLobbyClient_t *saved, uint32_t max_saved);
+void SV_RestoreLobbyClients(savedLobbyClient_t const *saved, uint32_t count);
+bool SV_SeatGuest(client_t const *cl);
+void SV_RestoreSeatGuests(savedLobbyClient_t const *saved, uint32_t count);
 void SV_InitGame(void);
 void SV_ReapZombieClients(void);
 void SV_DropClient(client_t *cl);
@@ -227,6 +249,12 @@ void SV_RejoinClaim(uint32_t player, uint32_t clientnum);
 void SV_RejoinBegin(client_t *cl);
 void SV_RejoinDrop(client_t *cl);
 void SV_RejoinFrame(void);
+/* Joining a running game to watch it (sv_observe.c); the client_t a remote connect gets, and its reply (sv_init.c). */
+uint32_t SV_ObserverNumber(void);
+bool SV_ObserveRequested(cstring_t userinfo);
+void SV_ObserveConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt);
+client_t *SV_RemoteClient(netadr_t const *from, cstring_t userinfo, uint32_t attempt);
+void SV_ReplyConnect(client_t const *cl);
 void SV_LobbySetSlot(uint32_t slot, lobbySlot_t const *config);
 void SV_LobbySetOptions(uint32_t options);
 void SV_LobbyInit(cstring_t mapFilename);
@@ -263,6 +291,14 @@ void SV_SendClientDatagram(client_t *client);
 void SV_QueueFrameForClient(client_t *client);
 void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t size);
 uint32_t SV_WriteFrameToClient(client_t *client);
+uint32_t SV_TransmitFrame(client_t *client, uint32_t sequence);
+entityState_t *SV_NextClientEntity(void);
+/* The broadcast delay of a late observer (sv_delay.c): its line, where the game's messages to a client go, its turn. */
+void SV_DelayBegin(client_t *cl);
+void SV_DelayStop(client_t const *cl);
+bool SV_Delayed(client_t const *cl);
+sizeBuf_t *SV_ClientMessage(client_t *cl);
+uint32_t SV_DelaySend(client_t *cl);
 bool SV_ClientLinkBusy(client_t const *client);
 void SV_AcknowledgeFrames(client_t *client);
 void SV_ResetDeltaBase(client_t *client);
@@ -280,9 +316,18 @@ int SV_SoundIndex(cstring_t name);
 int SV_SoundIndexAlias(cstring_t name, cstring_t alias);
 client_t *SV_ClientForEntityRecipient(edict_t *ent);
 client_t *SV_ClientForEdictRecipient(edict_t *ent);
+/* Every spawned connection on the seat (game client edict) `seat`: a player may be played from several machines at once
+ * (a LOBBY_TEAM_SHARED row), and each gets what the game sends that player. */
+#define FOR_SEAT_CLIENTS(seat, cl) \
+    for (client_t *cl = svs.clients; cl < svs.clients + svs.num_clients; cl++) \
+        if (cl->state == cs_spawned && cl->edict == (seat))
+bool SV_SeatShared(client_t const *cl);
+void SV_ClientView(client_t const *cl, clientViewEvent_t event);
 bool SV_ClientIsLocal(edict_t const *ent);
 uint32_t SV_ClientPlayerNumber(client_t const *cl);
 void PF_Unicast(edict_t *ent);
+void PF_UnicastView(edict_t *ent, int32_t view);
+cstring_t PF_ViewName(edict_t *ent, int32_t view);
 void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume,
                          float attenuation, float timeofs, soundPolicy_t const *policy);
 void SV_StartSound(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume, float attenuation,
@@ -335,6 +380,10 @@ void SV_ReplayArm(void);
 void SV_ReplayFrame(void);
 void SV_ReplayDatagram(client_t const *client, uint8_t const *data, uint32_t size);
 void SV_ReplayDropClient(client_t const *client);
+bool SV_ReplayComputerEvents(edict_t const *ent, uint8_t const *data, uint32_t size);
+void SV_ReplayConfigString(uint32_t index);
+void SV_ReplayKeep(client_t const *client, uint8_t const *data, uint32_t size);
+bool SV_ReplayCapture(edict_t const *ent, uint8_t const *data, uint32_t size);
 void SV_ReplayStop(void);
 bool SV_ReplayRecording(void);
 bool SV_ReplayFinish(void);

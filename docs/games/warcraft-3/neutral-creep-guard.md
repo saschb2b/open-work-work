@@ -62,7 +62,7 @@ long as the leash allowed, because retaliation (`T_Damage`) never retargets a un
 unit running circles inside `MaxGuardDistance` held a melee creep while the rest of the army hit it.
 
 `G_CreepGuardTick` now calls `creep_guard_retarget` for a creep in `CREEP_GUARD_COMBAT`. On its acquisition interval
-(`G_ShouldAcquireThisFrame`, 300 ms), while the creep is in the attack's chase move and its target is beyond its
+(`G_ShouldAcquireThisFrame`, every 500 ms at the unit's own phase), while the creep is in the attack's chase move and its target is beyond its
 weapon's reach (`S_AttackTargetOutOfRange`, range buffer included), it takes a new target from the two groups of
 `creep_guard_reacquire`:
 
@@ -253,6 +253,43 @@ back at 500, moving the sleeping troll west to x = -831 still wakes it. At -832 
 `CreepCampPathingCellDistance` (26 cells of 32 units), distinct from the 600-unit call on damage.
 `ai_stand` alerts the guard's idle neighbours once on taking the target. Responders do not relay the alert.
 `t_creep_first_contact.c` checks both boundaries through the scheduler before the first hit.
+
+## Acquisition timing
+
+An idle unit does not see an enemy the moment it comes into range: it scans once every `AI_ACQUIRE_INTERVAL`
+(500 ms), on a frame of the cycle that is its own for life. `G_ShouldAcquireThisFrame` (`g_ai.c`) gates every scan:
+`ai_stand`, Patrol, attack-move, Follow, Hold Position, the creep retarget and the combat and idle cast turns.
+`G_AcquirePhase` places the unit in the cycle by a hash of its entity number and `spawn_time`. All of that is
+server state, so the same game plays the same, a LAN guest's and a replay's view included, and no `G_Rand` draw is
+spent: phases drawn from the game's random stream would have shifted every later draw and needed a field in the
+save. Units made on one frame still land on different phases.
+
+### Measured in 1.29.2
+
+`tools/parity/probes/acquire-scan-phase.j` (run it with
+`python3 tools/oww.py parity tools/parity/probes/acquire-scan-phase.j --record`) puts three scanners on Lost Temple,
+a Forest Troll Berserker of Neutral Hostile and two Footmen, and every 1.537 s makes a new Peasant 300 in front of
+each, 40 rounds (2026-12-14):
+
+- Each scanner acquired on a fixed phase of a 0.50 s cycle, its own: the gaps between its acquisitions were 1.508 or
+  2.008 s, and the three units sat 0.06, 0.21 and 0.34 s into the cycle (an earlier run of the same scene).
+- A Peasant was acquired 0.008 to 0.500 s after it was made, never later.
+- Two runs of the same map gave the same trace to the millisecond (`--record` samples twice): the phases do not
+  change from game to game, as the engine's do not.
+- A creep made 0.50 to 0.95 s before its Peasant scanned anywhere in the half second, not at a fixed offset from
+  its own creation (the spells worker's runs): the phase is set per unit, not counted from the birth.
+- Changing a unit's owner (`SetUnitOwner`) makes its new enemies acquire it at once, so a probe must create the
+  target, not convert it.
+
+The engine scanned every 300 ms on a stagger by entity index, every unit always on the same frames as its
+neighbours: a Peasant walking out of a camp's range from its edge was always caught, while in 1.29.2 one in four or
+five got away. `t_acquire_scan_phase.c` checks the period and phase of one unit, that the phases of 200 creeps
+spread over all five frames of the cycle, that a Peasant in range for 0.4 s escapes about one creep in five, and
+that a second pass over the same births gives the same result.
+
+The engine's trace of the probe gives delays of 0.104 to 0.590 s and phases of 0.2, 0.2 and 0.4: scans land on
+100 ms server frames, so a unit made in a JASS timer is seen a frame later at the earliest and two units in five
+share a phase ([#1338](https://github.com/saschb2b/open-work-work/issues/1338)).
 
 ## Neutral building sales
 

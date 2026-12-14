@@ -138,7 +138,7 @@ def run_commands(commands: str | list[str], bridge_dir: Path | None = None, capt
     bdir = Path(bridge_dir) if bridge_dir else default_bridge_dir(home)
     sess = find_session(bdir)
     if not sess:
-        return False, f"no live editor session at {bdir} (start the editor or call editor_launch first)", None
+        return False, f"no live editor session at {bdir} (start the editor or pass --launch)", None
     shots = shot_dir(sess)
     before = set(shots.glob("shot*.*")) if capture and shots and shots.exists() else set()
     body = "\n".join(commands) if isinstance(commands, list) else str(commands)

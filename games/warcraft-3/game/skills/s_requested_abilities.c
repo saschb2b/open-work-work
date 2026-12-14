@@ -1577,6 +1577,7 @@ BZ_SIMPLE_SPELL_PROC(AbilitySleep) {
     float const duration = S_SpellResistantDuration(spell->code, level, st.entity);
     float const grace = MIN(duration, S_SpellData(spell->code, level, 1));
     target_status_execute(caster, st, spell);
+    if (st.entity && unit_hasstatusstate(st.entity, WC3_STATUS_STATE_SLEEPING)) S_AttackDropTarget(st.entity);
     /* Retail Sleep (AUsl) grants an initial DataA (2s) invulnerability grace
      * period so the victim is not immediately woken by in-flight attacks. */
     if (st.entity && !M_IsDead(st.entity) && grace > 0.0f) {

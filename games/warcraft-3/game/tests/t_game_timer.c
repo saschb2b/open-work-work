@@ -16,7 +16,7 @@ void setup_test_world(void);
 bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);
 bool run_test_jass(cstring_t src);
-bool opt_gameplay_load(EscMenuOptionsPanel_t *o);
+bool opt_video_load(EscMenuOptionsPanel_t *o); /* t_options_video.c */
 
 static uint32_t gtm_clock_frames; /* frames bound to UI_STAT_GAME_CLOCK_TEXT in the last console write */
 
@@ -103,18 +103,18 @@ TEST(wc3_game_timer, the_time_survives_a_save) {
     remove(path);
     G_ClientCommand(ent, 3, (cstring_t[]){ "userinfo", "cl_game_timer", "0" });
 }
-/* Esc, Options, Gameplay: a Game Timer row (OFF, ON) sets the client's cl_game_timer in a game, as the main menu's does
- * (issue #560's rows); the client then tells the game, which writes the console with or without the timer. */
-TEST(wc3_game_timer, the_ingame_gameplay_page_offers_the_row) {
+/* Esc, Options, Interface: a Game Timer row (OFF, ON) sets the client's cl_game_timer in a game, as the main menu's
+ * does (issue #560's rows, on their own page since #1214); the client then tells the game, which writes the console
+ * with or without the timer. */
+TEST(wc3_game_timer, the_ingame_interface_page_offers_the_row) {
     EscMenuOptionsPanel_t old_options = hud.options, *o = &hud.options;
-    uint32_t const old_rows = hud.options_gameplay_rows;
     frameDef_t const *tree[128], *popup = NULL, *menu;
     uint32_t count;
 
     setup_test_world();
-    T_ASSERT(opt_gameplay_load(o));
-    UI_ConfigureGameMenuGameplay(o);
-    count = UI_CollectFrameTree(o->GameplayPanel, tree, 128);
+    T_ASSERT(opt_video_load(o));
+    UI_ConfigureGameMenuVideo(o);
+    count = UI_CollectFrameTree(UI_GameMenuCopiedPanel(o, "Interface"), tree, 128);
     FOR_LOOP(i, count) if (!strcmp(tree[i]->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "cl_game_timer 0 1")) popup = tree[i];
     T_NOT_NULL(popup);
     menu = popup ? UI_PopupMenuFrame(popup) : NULL;
@@ -125,6 +125,6 @@ TEST(wc3_game_timer, the_ingame_gameplay_page_offers_the_row) {
         T_STREQ(menu->Menu.Items[1].text, "ON");
     }
     UI_ClearTemplates();
-    hud.options = old_options, hud.options_gameplay_rows = old_rows;
+    hud.options = old_options;
 }
 #endif

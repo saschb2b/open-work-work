@@ -145,5 +145,10 @@ void Ed_ReadPart(stbIniCache_t const *ini, cstring_t section, cstring_t key, edR
 cstring_t Ed_SizeName(uint32_t area);
 /* ed_tileset.c: a drop-down at r showing names[chosen], the names while it is open; the one picked, else -1 */
 int32_t Ed_Combo(struct nk_rect r, cstring_t const *names, uint32_t count, uint32_t chosen);
+/* ed_tileset.c: a drop-down's width w, or more where its widest name and the arrow need it (the editor's font is wider
+ * than World Editor's, whose layout sizes the menus for its own) */
+float Ed_ComboWidth(float w, float h, cstring_t const *names, uint32_t count);
+#define ED_BUTTON_TEXT_PAD 12.0f // pixels; a button's room beside its text, Nuklear's button padding at both ends: a
+                                 // button the layout sizes for World Editor's narrower font grows to this
 
 #endif

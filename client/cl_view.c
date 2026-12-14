@@ -13,6 +13,9 @@ extern void CL_ResetModelLoadDebug(void);
 extern void CL_ReportModelLoadDebug(cstring_t phase, cstring_t map);
 #endif
 
+/* A scene entity whose render fields CL_AddEntities refreshes every frame between snapshots, while the rest are
+ * reused: one that moves, turns or scales, and one on the frame clock (EF_FRAME_CLOCK), whose two frame samples the
+ * renderer overwrites with the frame it draws. */
 typedef struct {
     uint16_t entity_index;
     uint16_t render_slot;
@@ -360,6 +363,7 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     if (ef & EF_SELECTION_CIRCLE_ON_WATER) rf |= RF_SELECTION_CIRCLE_ON_WATER;
     if (ef & EF_MDX_EMISSION_PAUSED) rf |= RF_MDX_EMISSION_PAUSED;
     if (ef & EF_MDX_ANIMATION_PAUSED) rf |= RF_MDX_ANIMATION_PAUSED;
+    if (ef & EF_FRAME_CLOCK) rf |= RF_FRAME_CLOCK;
     re->flags = rf;
     if (debug_entities && (ef & EF_MDX_EMISSION_PAUSED) && ent->current.number < MAX_CLIENT_ENTITIES) {
         int *last = &debug_paused_building_time[ent->current.number];
@@ -594,6 +598,9 @@ static void CL_RefreshCursorSplat(void) {
 static void CL_UpdateMovingEntity(viewMovingEntity_t const *m, float frac) {
     centity_t const *ent = &cl.ents[m->entity_index];
     renderEntity_t *re = &view_state.entities[m->render_slot];
+    /* R_AdvanceFrameClocks wrote last frame's drawn frame into both samples; without them again a clock doodad
+     * stayed on the frame of the first render after each snapshot (#1317). */
+    re->frame = ent->current.frame, re->oldframe = ent->prev.frame;
     vec3_t const *p0 = &ent->prev.origin, *p1 = &ent->current.origin;
     if (p0->x == p1->x && p0->y == p1->y && p0->z == p1->z)
         re->origin = *p1;
@@ -659,10 +666,10 @@ static void CL_AddEntities(void) {
             }
             int const slot_before = view_state.num_entities;
             V_AddClientEntity(cent, debug_entities);
-            if (view_state.num_entities > slot_before &&
-                (cent->prev.origin.x != state->origin.x || cent->prev.origin.y != state->origin.y ||
-                 cent->prev.origin.z != state->origin.z || cent->prev.angle != state->angle ||
-                 cent->prev.scale != state->scale)) {
+            if (view_state.num_entities > slot_before && ((state->flags & EF_FRAME_CLOCK) ||
+                cent->prev.origin.x != state->origin.x || cent->prev.origin.y != state->origin.y ||
+                cent->prev.origin.z != state->origin.z || cent->prev.angle != state->angle ||
+                cent->prev.scale != state->scale)) {
                 view_state.moving[view_state.num_moving++] = (viewMovingEntity_t){
                     .entity_index = (uint16_t)ent_idx,
                     .render_slot = (uint16_t)slot_before,
@@ -1307,5 +1314,43 @@ TEST(client_camera, first_paused_world_frame_builds_initial_view) {
     Cvar_Set("paused", paused_copy);
     cl.viewDef = saved; cl.playerstate = saved_ps; cl.num_active = saved_active;
     re = api; cls.state = saved_state; world_loaded = loaded; world_view_built = built;
+}
+
+/* The renderer writes the frame it draws into both samples of an EF_FRAME_CLOCK entity (R_AdvanceFrameClocks). A
+ * frame between snapshots reuses the scene entities, so the client hands such an entity its two samples again; a
+ * still entity off the clock keeps what it has (#1317). */
+TEST(client_entities, a_frame_clock_entity_gets_its_two_samples_every_frame) {
+    model_t model = { 0 };
+    uint16_t const clock = 41, still = 42;
+    centity_t const saved_clock = cl.ents[clock], saved_still = cl.ents[still];
+    uint32_t const saved_active = cl.num_active, saved_generation = cl.entities_generation;
+    uint32_t saved_list[2];
+    model_t *saved_model = cl.models[1];
+    viewDef_t const saved_view = cl.viewDef;
+    entityState_t *const saved_cursor = cl.cursorEntity;
+
+    memcpy(saved_list, cl.active_entities, sizeof(saved_list));
+    cl.models[1] = &model, cl.cursorEntity = NULL;
+    cl.ents[clock] = (centity_t){ .prev = { .number = clock, .model = 1, .frame = 533, .flags = EF_FRAME_CLOCK },
+                                  .current = { .number = clock, .model = 1, .frame = 333, .flags = EF_FRAME_CLOCK } };
+    cl.ents[still] = (centity_t){ .prev = { .number = still, .model = 1, .frame = 433 },
+                                  .current = { .number = still, .model = 1, .frame = 533 } };
+    cl.active_entities[0] = clock, cl.active_entities[1] = still, cl.num_active = 2;
+    cl.entities_generation = saved_generation + 1 ? saved_generation + 1 : 1; /* a new snapshot: rebuild */
+    CL_AddEntities();
+    T_EQ(view_state.entities[0].frame, 333);
+    T_EQ(view_state.entities[0].oldframe, 533);
+    view_state.entities[0].frame = view_state.entities[0].oldframe = 583; /* what the renderer drew */
+    view_state.entities[1].frame = view_state.entities[1].oldframe = 7;
+    CL_AddEntities(); /* the next frame, same snapshot: reused */
+    T_EQ(view_state.entities[0].frame, 333);
+    T_EQ(view_state.entities[0].oldframe, 533);
+    T_EQ(view_state.entities[1].frame, 7);
+
+    cl.ents[clock] = saved_clock, cl.ents[still] = saved_still;
+    memcpy(cl.active_entities, saved_list, sizeof(saved_list));
+    cl.num_active = saved_active, cl.entities_generation = saved_generation;
+    view_state.cached_generation = 0; /* the next real frame rebuilds */
+    cl.models[1] = saved_model, cl.viewDef = saved_view, cl.cursorEntity = saved_cursor;
 }
 #endif

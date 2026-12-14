@@ -277,7 +277,7 @@ TEST(wc3_order_lifecycle, hold_position_does_not_chase_acquired_enemy) {
     setup_test_world();
     edict_t *unit = review_order_unit(0, 0), *enemy = review_order_unit(300, 1);
     T_ASSERT(S_HoldPosition(unit));
-    level.time = 300 - (uint32_t)(unit - g_edicts) % 300;
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(unit);
     unit->currentmove->think(unit);
     T_ASSERT(unit->goalentity == enemy);
     T_ASSERT(unit->orders->holding_position);
@@ -289,7 +289,7 @@ TEST(wc3_order_lifecycle, hold_attacks_in_range_then_stays_when_enemy_leaves) {
     setup_test_world();
     edict_t *unit = review_order_unit(0, 0), *enemy = review_order_unit(20, 1);
     T_ASSERT(S_HoldPosition(unit));
-    level.time = 300 - (uint32_t)(unit - g_edicts) % 300;
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(unit);
     unit->currentmove->think(unit);
     unit->currentmove->think(unit);
     T_STREQ(unit->currentmove->animation, "attack");
@@ -456,7 +456,7 @@ TEST(wc3_order_lifecycle, stop_auto_acquires_and_chases_after_returning_to_idle)
     setup_test_world();
     edict_t *unit = review_order_unit(0, 0), *enemy = review_order_unit(300, 1);
     order_stop(unit);
-    level.time = 300 - (uint32_t)(unit - g_edicts) % 300;
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(unit);
     unit->currentmove->think(unit);
     T_ASSERT(unit->goalentity == enemy);
     T_ASSERT(!unit->orders->holding_position);
@@ -544,7 +544,7 @@ TEST(wc3_order_lifecycle, stop_and_hold_buttons_expose_engaged_state) {
 
     {
         edict_t *enemy = review_order_unit(20, 1);
-        level.time = 300 - (uint32_t)(unit - g_edicts) % 300;
+        level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(unit);
         unit->currentmove->think(unit);
         T_ASSERT(unit->goalentity == enemy);
         T_ASSERT(G_BuildCommandButton(unit, STR_CmdHoldPos, false, 0, &hold));
@@ -646,7 +646,7 @@ TEST(wc3_order_lifecycle, stop_records_guard_position_and_returns_after_auto_com
     T_FEQ(unit->orders->guard_position.x, 0, 0.001f);
     T_FEQ(unit->orders->guard_position.y, 0, 0.001f);
 
-    level.time = 300 - (uint32_t)(unit - g_edicts) % 300;
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(unit);
     unit->currentmove->think(unit);
     T_ASSERT(unit->goalentity == enemy);
     T_ASSERT(unit->orders->guard_state == GUARD_COMBAT);
@@ -676,7 +676,7 @@ TEST(wc3_order_lifecycle, guard_return_completion_restores_stopped_idle) {
     edict_t *unit = review_order_unit(0, 0), *enemy = review_order_unit(300, 1);
 
     order_stop(unit);
-    level.time = 300 - (uint32_t)(unit - g_edicts) % 300;
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(unit);
     unit->currentmove->think(unit);
     unit->s.origin2.x = unit->s.origin.x = 120;
     gi.LinkEntity(unit);
@@ -727,7 +727,7 @@ TEST(wc3_order_lifecycle, queued_player_order_outranks_guard_return) {
     vec2_t point = {700, 0};
 
     order_stop(unit);
-    level.time = 300 - (uint32_t)(unit - g_edicts) % 300;
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(unit);
     unit->currentmove->think(unit);
     T_ASSERT(unit->orders->guard_state == GUARD_COMBAT);
     T_ASSERT(G_IssueUnitPointOrder(unit, "move", &point, true, 0, 0.0f));
@@ -1158,7 +1158,9 @@ TEST(wc3_order_lifecycle, creep_guard_hard_leash_returns_home_through_scheduler)
     edict_t *creep = scheduled_creep(-800, 300, 0);
     edict_t *enemy = review_order_unit(330, 0);
     int frame;
-    for (frame = 0; frame < 4 && creep->orders->creep_guard_phase != CREEP_GUARD_COMBAT; frame++)
+    /* one acquisition cycle and the frame it lands on */
+    for (frame = 0; frame <= AI_ACQUIRE_INTERVAL / FRAMETIME && creep->orders->creep_guard_phase != CREEP_GUARD_COMBAT;
+         frame++)
         creep_guard_run_frames(1);
     T_EQ(creep->orders->creep_guard_phase, CREEP_GUARD_COMBAT);
     T_ASSERT(creep_guard_attacking(creep) && creep->goalentity == enemy);
@@ -1181,7 +1183,9 @@ TEST(wc3_order_lifecycle, creep_guard_soft_leash_times_out_through_scheduler) {
     edict_t *enemy = review_order_unit(-70, 0);
     uint32_t combat_ms;
     int frame;
-    for (frame = 0; frame < 4 && creep->orders->creep_guard_phase != CREEP_GUARD_COMBAT; frame++)
+    /* one acquisition cycle and the frame it lands on */
+    for (frame = 0; frame <= AI_ACQUIRE_INTERVAL / FRAMETIME && creep->orders->creep_guard_phase != CREEP_GUARD_COMBAT;
+         frame++)
         creep_guard_run_frames(1);
     T_EQ(creep->orders->creep_guard_phase, CREEP_GUARD_COMBAT);
     T_ASSERT(creep_guard_attacking(creep) && creep->goalentity == enemy);

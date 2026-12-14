@@ -48,7 +48,30 @@ Adding and removing a Farm near this start after the AI began left the target un
 start, use a Footman **east** of the hall at (1500, 500). The west spot is an isolated pocket and gave
 repeated point orders. Both Human and Undead returned a target at (-320, -224) from the east, then
 (-336, -272) in the scenes after a Farm at (-320, -192). The gathering point remained (-320, -224).
-The timing of that later displacement still needs a separate control (#1165).
+
+**An AImove pass moves the widget off a building** (#1165). The walk target left the home only on a pass that gave
+AImove while a building stood on the widget. It then went to the first free cell of the
+[placement search](unit-placement-cells.md) from the home, counting standing units' squares:
+
+| Probe | Setup | Target |
+|---|---|---|
+| `widgetcrowdfarmb` | Farm at (-320,-192), four Footmen AImove'd at 7.008 | (-336,-272) from 8 s on |
+| `widgetspotlateb` scene 4 | Farm at (-320,-256), Footman A stopped at (-302,-135) | (-272,-176): A's square holds the two nearer cells |
+| `widgetaloneb` | the Farm alone, no pass | home |
+| `widgetshortb` | Farm at (-320,-192) from 7 to 10 s, no pass in that time | home |
+| `widgetcrowdb`, `widgetlogfoot4b` | four Footmen at the home, no building | home |
+| `widgetreleaseb` | Farm removed after the move | stayed moved |
+
+The `widgetlog*` probes hold the widget handle from the first walk and log its position every tick, in a fresh game
+per case. With no building on the widget it never moved. Retail's Farm, asked for (-320,-224), stood at (-320,-192)
+or at (-320,-128), wherever the Peasants on their gold route left room, so the widget does not keep buildings off.
+
+Native: `G_BotMoveWidgets` runs after a `G_BotGatherHome` pass that gave AImove. Where a live structure's collision
+circle covers a captain's `home_widget`, it searches again from the home with the zero-collision marker of
+`G_BotSetCaptainHome`. Structures block that search by their circles; with a Farm's 72 the native search gives
+retail's cells for both moved cases above. `t_ai_home_widget_shift.c` covers the move, the stay after removal, and
+units without a building. Native's `CreateUnit` puts that Farm at (-384,-128), off the widget, so on the real map the
+target still stays at the home (#1310).
 
 ### Units and their orders on the walk
 
@@ -121,9 +144,8 @@ destructables in S + (-1700, 100) to S + (-500, 900). Both units gave the same r
 
 Moving to the same trees at 1.5 s also gave a return, while moving to (-1300, 200) at either time gave none.
 At (-1200, 480) only the larger Paladin returned. A Footman attacking a unit returned once when its target died.
-A paused enemy beside the initial walk elicited no attack. When the enemy attacked at 1.5 s, the computer
-counterattacked, moved away and attacked again. At 4.938 s it issued 851974, attack and `AImove` together,
-without the ordinary target move. The combat response is distinct from a script's attack order.
+A paused enemy beside the initial walk elicited no attack. An enemy that attacked drew the answer in
+[A hit on the walk home](#a-hit-on-the-walk-home), which is distinct from a script's attack order.
 
 A user's unit and a Neutral Hostile unit issued no 851974 after a clear move or a scripted Holy Light. Moving
 into the trees gave the user's unit none either, but Neutral Hostile issued 851974 then attack. After
@@ -147,6 +169,23 @@ Stop, Hold Position and a script's Holy Light at each of those times ended witho
 Footman at 40% beside it and a stop at 1 s, the Paladin ordered its **own** Holy Light at 3.008 s on the
 [3 s beat](ai-spell-casting.md#when-a-unit-gets-its-turn), then issued the pair at 5.313 s after its backswing.
 
+### A hit on the walk home
+
+Probes `fight` and `fight2` (the homing kit's `run.py`, logging every attack start and every hit with the life left):
+a computer's Footman at S + (-1500, 500) on its walk home, attacked from 1.5 s by player 0's Footman made 106 ahead
+of it.
+
+| Scene | First hit taken | Second hit | Attacker gone |
+|---|---|---|---|
+| `fight` s1, attacker with 20 life | 2.172: point `attack` where the attacker stood | 3.523: `move` 189 away from it; 4.008 `attack` again | dies 4.938: 851974, `attack` at its corpse, `AImove` home |
+| `fight` s2, 2000 life | 2.125: the same | 3.477: the same; later hits nothing | removed 10.000: the same three |
+| `fight` s3, guard position removed at 0.5 s | no order: it fought back as an idle unit | | |
+| `fight2` s1 to s4 (Grunt, Rifleman, attacker paused after its hit, two attackers) | the same answer at the first hit | a step away in s1 and s4 | 851974, `attack`, `AImove` |
+
+The answer comes in the instant of the hit, at 97% life, so it is no flee (#868). The step away and the re-attack are
+[#1372](https://github.com/saschb2b/open-work-work/issues/1372). A unit already home answered an enemy near the town
+with `AImove` to it (`fight` s6, 8.070 s), a defence of its own.
+
 ## In the engine
 
 `G_BotUnitReady` (`g_bot.c`) is where a unit reaches the bot: from `unit_create` (CreateUnit), from the end of training
@@ -164,6 +203,14 @@ Footman at 40% beside it and a stop at 1 s, the Paladin ordered its **own** Holy
 whose `AImove` has ended (`G_GetCurrentOrderId` 0), and on the frame that starts each game second (`level.time % 1000
 < FRAMETIME`) gives every unit not yet gathered and nearer the home than `BOT_GATHER_RANGE` (856) a published point
 order `AImove` and a move there, unless one of them is paused. A gathered unit ordered elsewhere is done with.
+
+A hit taken on the walk (`T_DamageInternal` calls `G_BotHomeHit` once the unit survived it) by an enemy unit, while the
+unit is still on its move to the home widget, issues a point `attack` where the attacker stands and puts the entry in
+`BOT_HOMING_FIGHT` with the attacker and its `spawn_time`. `G_BotHomeFight`, on every pass of `G_BotGatherHome`,
+follows where the attacker stands. Once it is dead, removed (`G_IsDeferredFree`) or its edict holds another unit,
+the unit publishes 851974, a point `attack` at that last place and is gathered with `AImove`. That comes a frame
+after the death, as the AI's pass runs before the units' thinkers. A script's order of another kind ends the answer
+and leaves the unit out. `t_computer_unit_walk_hit.c`.
 
 `G_EndCurrentOrder` notifies `G_BotMoveEnded` once for a point move. A blocked move outside the active
 homing list publishes 851974 for a computer or creep, ending that order immediately. An active guard

@@ -34,6 +34,7 @@ static uint32_t sra_datagram(edict_t *ent, uint8_t *data, uint32_t size) {
     return 2;
 }
 static cstring_t sra_theme(cstring_t s) { return s; }
+static void sra_write_state(edict_t *ent) { (void)ent; } /* a STATE holds no state of the test game's own */
 
 /* Record one game of SRA_TICKS frames on "Maps\(2)Autosave.w3m" and end it as SV_Map does. */
 static void sra_record_game(void) {
@@ -43,7 +44,8 @@ static void sra_record_game(void) {
     sra_ge = (struct game_export){ .max_clients = 1, .max_edicts = SRA_EDICTS, .edict_size = sizeof(edict_t),
                                    .edicts = sra_edicts, .num_edicts = SRA_EDICTS, .RunFrame = sra_run_frame,
                                    .CanSeeEntity = sra_can_see, .CustomizeEntity = sra_customize,
-                                   .WriteClientDatagram = sra_datagram, .GetThemeValue = sra_theme };
+                                   .WriteClientDatagram = sra_datagram, .GetThemeValue = sra_theme,
+                                   .WritePlayerState = sra_write_state };
     ge = &sra_ge;
     FOR_LOOP(i, SRA_EDICTS) sra_edicts[i] = (edict_t){ .inuse = i > 0, .s = { .number = i, .model = i > 1 ? 2 : 0 } };
     sra_edicts[1].client = &sra_player;

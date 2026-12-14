@@ -209,6 +209,7 @@ enum {
     FLAG(RF_GROUND_SURFACE_SUPPORT, 27), /* WC3 renderer found a walkable destructable under this entity */
     FLAG(RF_MDX_EMISSION_PAUSED, 28), /* renderer: do not spawn particles while entity emission is paused */
     FLAG(RF_MDX_ANIMATION_PAUSED, 29), /* renderer: freeze MDX global-sequence tracks for this entity */
+    FLAG(RF_FRAME_CLOCK, 30), /* renderer: draw the frame advanced from oldframe at render rate, through a loop */
 };
 
 enum {
@@ -242,6 +243,9 @@ enum {
     FLAG(EF_OVERLAY_MANA, 26), /* entity overlay may display the authored mana value */
     FLAG(EF_SOUND_AMBIENT, 27), /* the entity's looping sound plays on the mixer's ambient bus (s_ambientvolume) */
     FLAG(EF_SOUND_EVERYWHERE, 28), /* the entity's looping sound is heard at full volume wherever the listener is */
+    /* The frame runs forward at 1 ms per ms of game time and loops within its sequence, so a frame that steps back
+     * inside one sequence looped; set only while the animation runs. The renderer advances it between snapshots. */
+    FLAG(EF_FRAME_CLOCK, 29),
 };
 
 enum {
@@ -1593,6 +1597,10 @@ typedef struct {
  * LOBBY_PICK_OBSERVE decides what such a player sees and may do (Warcraft III: observers and referees, issue #556).
  * SV_ApplyLobbySettings marks its map player mapPlayer_t.lobbyObserver. One byte on the wire, as every team. */
 #define LOBBY_TEAM_OBSERVER 255 // lobby team; past any team a map has (at most MAX_PLAYERS), the byte's last value
+/* The team of a slot that shares its map player with the row that plays it: its player plays that one player together
+ * with the row's, both connections seated on the same game client (a shared seat: Warcraft III's co-op campaign,
+ * issue #558). SV_ApplyLobbySettings leaves the map player to the row that plays it. One byte on the wire. */
+#define LOBBY_TEAM_SHARED 254 // lobby team; one below LOBBY_TEAM_OBSERVER, past any team a map has (<= MAX_PLAYERS)
 
 /* The start countdown of a network lobby, as retail 1.29.2's LAN lobby runs it (measured, issue #517): Start locks the
  * lobby, a step later the first "Game starting in" line, one a step down to 1, and a step after it the map loads. */

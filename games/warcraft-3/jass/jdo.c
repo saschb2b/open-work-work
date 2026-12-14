@@ -148,6 +148,14 @@ cstring_t keywords[] = {
 
 static jassHost_t jass_host;
 
+/* jass_profile's running total: how deep the VM is in timed calls (only the outermost one reads the clock), when it
+ * entered, and the milliseconds summed since the last jass_profile. Shared by every VM state; the game runs one. */
+static struct {
+    bool on;
+    uint32_t depth;
+    double start, total;
+} jass_busy;
+
 typedef struct {
     cstring_t delimiters;
     token_t * (*parse)(wordExtractor_t *p);
@@ -228,6 +236,23 @@ void jass_free(handle_t ptr) {
 
 static uint32_t jass_gettime(void) {
     return jass_host.GetTime ? jass_host.GetTime() : 0;
+}
+
+/* Bracket a call that runs script code; nested brackets (a ForGroup callback inside an action) count once. */
+static void jass_busyenter(void) {
+    if (jass_busy.depth++ == 0 && jass_busy.on) jass_busy.start = jass_host.Clock();
+}
+
+static void jass_busyleave(void) {
+    if (--jass_busy.depth == 0 && jass_busy.on) jass_busy.total += jass_host.Clock() - jass_busy.start;
+}
+
+double jass_profile(bool on) {
+    double const total = jass_busy.total;
+    jass_busy.total = 0;
+    /* Switch only between outermost calls, so an enter and its leave always agree on whether the clock was read. */
+    if (!jass_busy.depth) jass_busy.on = on && jass_host.Clock;
+    return total;
 }
 
 static uint32_t jass_hostserial(handle_t value) {
@@ -776,6 +801,9 @@ void jass_sleep(jass_t *j, uint32_t msec) {
         return;
     }
     co->wake_time = jass_gettime() + msec;
+    /* A trigger's actions start inside the event pass, before the frame's jass_runevents (#1315). A sleep, even of 0,
+     * still waits for the next call, as when the actions first ran inside jass_runevents. */
+    co->wake_run = root->runs + 1;
     co->yielded = true;
 }
 
@@ -1132,7 +1160,7 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
     bool restore_loop_index = co && co->loop_a_index_valid && loop_index && loop_index->value &&
         jass_getvarbasetype(loop_index) == jasstype_integer;
 
-    if (!co || co->done || co->wake_time > now) {
+    if (!co || co->done || co->wake_time > now || co->wake_run > root->runs) {
         return false;
     }
 
@@ -1178,7 +1206,9 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
                                 "resume", now, co->wake_time,
                                 co->yielded, co->done);
     }
+    jass_busyenter();
     jass_resumecoroutine(co);
+    jass_busyleave();
     /* A coroutine can change bj_forLoopAIndex after dispatch and before it
      * yields. Keep that live value as its resume state; the dispatch-time
      * value is only a starting point. Otherwise a loop that waits between
@@ -1236,6 +1266,7 @@ void jass_runevents(jass_t *j) {
         if (root->halt_events) break;
         co = next;
     }
+    root->runs++;
 }
 
 /* =========================================================================
@@ -3722,13 +3753,16 @@ uint32_t jass_call(jass_t *j, uint32_t args) {
 
     if (root->current_coroutine || root->sync_rterror_jmp) return jass_call_impl(j, args);
     root->sync_rterror_jmp = &jmp;
+    jass_busyenter();
     if (setjmp(jmp) != 0) {
+        jass_busyleave();
         root->sync_rterror_jmp = NULL;
         jass_discard(j, j->num_stack - stack_base);
         j->stack_pointer = stack_pointer;
         return 0;
     }
     ret = jass_call_impl(j, args);
+    jass_busyleave();
     root->sync_rterror_jmp = NULL;
     return ret;
 }

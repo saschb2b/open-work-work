@@ -112,7 +112,6 @@ static void UI_MenuRealmSelect_f(void);
 static void UI_MenuOptionsGameplay_f(void);
 static void UI_MenuOptionsSound_f(void);
 static void UI_MenuOptionsGraphics_f(void);
-static void UI_MenuOptionsHotkeys_f(void);
 static void UI_MenuOptionsApply_f(void);
 static void UI_MenuRenderScale_f(void);
 static void UI_MenuSoundDevice_f(void);
@@ -143,9 +142,6 @@ static void UI_MenuSlotHandicap_f(void);
 static void UI_MenuSetupMap_f(void);
 static void UI_MenuSetupChat_f(void);
 static void UI_MenuSetupAdvanced_f(void);
-static void UI_MenuAdvancedCheck_f(void);
-static void UI_MenuAdvancedObservers_f(void);
-static void UI_MenuAdvancedVisibility_f(void);
 static void UI_MenuLANAdvanced_f(void);
 
 /* All menu entry points are ordinary console commands; clicks only enqueue text. */
@@ -172,7 +168,8 @@ static const menucommand_t menu_commands[] = {
     { "menu_options_gameplay", UI_MenuOptionsGameplay_f },
     { "menu_options_sound", UI_MenuOptionsSound_f },
     { "menu_options_graphics", UI_MenuOptionsGraphics_f },
-    { "menu_options_hotkeys", UI_MenuOptionsHotkeys_f },
+    { "menu_options_interface", M_ShowOptionsInterface },
+    { "menu_options_hotkeys", M_ShowOptionsHotkeys },
     { "menu_hotkeys", OptionsMenu_Hotkeys },
     { "menu_options_apply", UI_MenuOptionsApply_f },
     { "menu_single_player_campaign", UI_MenuSinglePlayerCampaign_f },
@@ -228,9 +225,10 @@ static const menucommand_t menu_commands[] = {
     { "menu_game_setup_map", UI_MenuSetupMap_f },
     { "menu_game_setup_chat", UI_MenuSetupChat_f },
     { "menu_game_setup_advanced", UI_MenuSetupAdvanced_f },
-    { "menu_advanced_check", UI_MenuAdvancedCheck_f },
-    { "menu_advanced_observers", UI_MenuAdvancedObservers_f },
-    { "menu_advanced_visibility", UI_MenuAdvancedVisibility_f },
+    { "menu_advanced_check", AdvancedOptions_Check_f },
+    { "menu_advanced_observers", AdvancedOptions_Observers_f },
+    { "menu_advanced_visibility", AdvancedOptions_Visibility_f },
+    { "menu_advanced_delay", AdvancedOptions_Delay_f },
     { "menu_lan_advanced", UI_MenuLANAdvanced_f },
     { "menu_map_browser", M_ShowMapBrowser },
     { "menu_mapsite_search", MapBrowser_Search },
@@ -316,7 +314,7 @@ static bool UI_InLobby(void) {
 
 /* Every menu route uses the same handoff, including commands issued at startup.
  * A loaded destination may prepare resources, but cannot replace outgoing content. */
-static bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configure)(void)) {
+bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configure)(void)) {
     if (ui_state.transition_action || !UI_LoadScreen(screen)) return false;
     /* A LAN lobby's session ends with its screen, whatever the route away: Cancel, Escape, a menu command typed into
      * the console. The host's "disconnect" ends its server, so the game leaves every LAN list and its guests are
@@ -485,7 +483,6 @@ static void UI_MenuOptionsGameplay_f(void) {
 #define OPTIONS_PAGE(n) ((glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = (n), .right = UI_GLUE_OPTIONS_TALL }) // glue destination of options page n
 static void UI_MenuOptionsSound_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(2), OptionsMenu_ShowSound); }
 static void UI_MenuOptionsGraphics_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(3), OptionsMenu_ShowGraphics); }
-static void UI_MenuOptionsHotkeys_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(4), OptionsMenu_ShowHotkeys); }
 
 static void UI_MenuOptionsApply_f(void) {
     OptionsMenu_Apply();
@@ -534,6 +531,7 @@ void UI_RegisterMenuCommands(void) {
         mi.Cmd_AddCommand(menu_commands[i].name, menu_commands[i].func);
     ViewReplay_RegisterCommands();
     CustomCampaign_RegisterCommands();
+    MapFilter_RegisterCommands();
     MainMenu_RegisterCommands();
     ui_menu_commands_registered = true;
 }
@@ -587,6 +585,7 @@ void M_Init(void) {
 
     UI_LoadTheme("UI\\war3skins.txt");
     UI_LoadFontFallbacks();
+    UI_SetKernPairs();
     UI_ParseFDF("UI\\FrameDef\\GlobalStrings.fdf");
     
     /* Load core menu FDF files */
@@ -888,9 +887,6 @@ static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }
 static void UI_MenuSlotRace_f(void) { UI_MenuPair(GameSetup_SetSlotRace); }
 static void UI_MenuSlotHandicap_f(void) { UI_MenuPair(GameSetup_SetSlotHandicap); }
 static void UI_MenuSetupAdvanced_f(void) { UI_MenuIndex(GameSetup_ShowAdvancedOptions); }
-static void UI_MenuAdvancedCheck_f(void) { UI_MenuIndex(AdvancedOptions_Check); }
-static void UI_MenuAdvancedObservers_f(void) { UI_MenuIndex(AdvancedOptions_SetObservers); }
-static void UI_MenuAdvancedVisibility_f(void) { UI_MenuIndex(AdvancedOptions_SetVisibility); }
 static void UI_MenuLANAdvanced_f(void) { UI_MenuIndex(LAN_ShowAdvancedOptions); }
 static void UI_MenuCampaignHuman_f(void) { SinglePlayerMenu_LaunchCampaign("human"); }
 static void UI_MenuCampaignOrc_f(void) { SinglePlayerMenu_LaunchCampaign("orc"); }

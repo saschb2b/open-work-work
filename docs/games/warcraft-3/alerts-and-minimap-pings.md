@@ -135,11 +135,32 @@ For rectangular Warcraft maps, world-space minimap content must **not** be stret
 
 `R_DrawMinimapCameraRect()` centres an upright rectangle on the camera target. For each viewport corner,
 measure the XY displacement from the start of its screen ray (clip-space depth zero) to the target-height
-plane. Take the axis-aligned span of those four vectors and centre it on the scale of the playable area's overlay,
-then clip it to the whole minimap picture, not to the overlay. On a letterboxed narrow map (#1199, the seven Shades of
-#1187 with no `SetCameraBounds`) 1.29.2 draws the bottom line on the picture's last row, y=593 at 800×600, far
-outside the 2:1 band at y=489..558. With bounds of twice that size the lines sit at y=484 and 563, inside the picture.
-Retail's top and right lines land one pixel past the picture, where the console art hides them.
+plane. Take the axis-aligned span of those four vectors and centre it on the target, on the scale of the playable
+area's overlay. The box is then fitted to the whole minimap picture, not to the overlay, one axis at a time
+(`R_MinimapCameraBounds`, `R_MinimapOutlineEdges` in `renderer/r_draw.c`):
+
+- **An axis the view covers entirely** is clamped to the picture. The left line lands on the picture's first column
+  and the bottom line on its last row. The right and top lines land one past the picture and are not drawn.
+- **An axis the view covers only in part** keeps its true edges. An edge past the picture is not drawn, and the
+  sides stop at the picture's border.
+
+At 800×600 the picture covers columns 9..148 and rows 455..593. Row 454 is black.
+
+Measured on 1.29.2 with `tools/parity/probes/outline-edges.j` (#1206), on `maptool -newmap`'s square 64×64 map:
+
+| View | 1.29.2 |
+|---|---|
+| Camera at each camera bound | Only the three edges on the picture are drawn. No line at x=9, x=148, y=455 or y=593. |
+| 10000 away at the centre | Lines on x=9 and y=593 only |
+| 10000 away at (−1500, 800) | Only the true right and bottom lines, at x=139 and y=591. No line at x=9. |
+
+Clamping every axis drew each clipped edge on the picture's border, and the top one on the black row 454. A cap at
+the picture's size, centred on the target, fits the centre view but puts the off-centre right line at x≈123.
+
+On a letterboxed narrow map (#1199, the seven Shades of #1187 with no `SetCameraBounds`) the view covers the whole
+picture on both axes, so retail draws x=9 and y=593, far outside the 2:1 band at y=489..558. With bounds of twice
+that size the lines sit at y=484 and 563, inside the picture. 1.29.2 caps `CAMERA_FIELD_TARGET_DISTANCE` at 10000
+and we do not yet (#1305).
 Using the four absolute ground hits makes the box too wide and pulls it towards the far edge. A ray cut
 short by the far clip contributes the vector from the far endpoint back to the eye. There is no grey frame around the minimap
 either: retail's minimap meets the console art directly, so `R_DrawMinimapBorder()` was removed. It skips views marked

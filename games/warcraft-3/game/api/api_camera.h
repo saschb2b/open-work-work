@@ -156,6 +156,22 @@ static bool G_SetCameraStateField(camerasetup_t *camera, CAMERAFIELD field, floa
     return true;
 }
 
+#define G_CAMERA_DEPTH_MIN 100.0f // world units; 1.29.2's least target distance and far Z a camera takes (#1305)
+#define G_CAMERA_DEPTH_MAX 10000.0f // world units; its greatest: 12000, 30000 and 100000 read back 10000 (#1305)
+#define G_CAMERA_FOV_MIN 20.0f // authored degrees; 5 read back as 20 in 1.29.2 (#1305)
+#define G_CAMERA_FOV_MAX 120.0f // authored degrees; 170 read back as 120 (#1305)
+#define G_CAMERA_ZOFFSET_MAX 4096.0f // world units either way; +-100000 read back +-4096 (#1305)
+
+/* 1.29.2 caps what a camera takes, through SetCameraField and CameraSetupApply alike, while a camerasetup keeps what it
+ * was given (#1305, tools/parity/probes/camera-field-caps.j). We applied every value as given, so a map's 12000
+ * distance drew a wider view and minimap outline than retail's. Angles wrap and are not capped. */
+static void G_CameraCapTaken(camerasetup_t *cam) {
+    cam->target_distance = MIN(G_CAMERA_DEPTH_MAX, MAX(G_CAMERA_DEPTH_MIN, cam->target_distance));
+    cam->far_z = MIN(G_CAMERA_DEPTH_MAX, MAX(G_CAMERA_DEPTH_MIN, cam->far_z));
+    cam->fov = W3_CameraVerticalFov(MIN(G_CAMERA_FOV_MAX, MAX(G_CAMERA_FOV_MIN, W3_CameraAuthoredFov(cam->fov))));
+    cam->z_offset = MIN(G_CAMERA_ZOFFSET_MAX, MAX(-G_CAMERA_ZOFFSET_MAX, cam->z_offset));
+}
+
 /* Start a scalar field transition from the current in-flight setup for the current JASS player. */
 static void G_SetCameraFieldForCurrentPlayer(CAMERAFIELD field, float value, float duration) {
     gameClient_t *gc = G_CurrentCameraClient("G_SetCameraFieldForCurrentPlayer");
@@ -174,6 +190,7 @@ static void G_SetCameraFieldForCurrentPlayer(CAMERAFIELD field, float value, flo
     if (!G_SetCameraStateField(&target, field, value)) {
         return;
     }
+    G_CameraCapTaken(&target);
     /* A rotation set under SetCameraRotateMode's turn no longer ends it: 1.29.2 keeps the turned view and only the
      * getter reads the new value (#414). */
     gc->camera.old_state = current;
@@ -636,7 +653,8 @@ uint32_t CameraSetupSetField(jass_t *j) {
     float value = jass_checknumber(j, 3);
     if (!whichSetup || !whichField) return 0;
     switch (*whichField) {
-        case CAMERA_FIELD_TARGET_DISTANCE: whichSetup->target_distance = value; break;
+        /* 1.29.2's camerasetup keeps a negative distance or Z offset as 0 and every other value as given (#1305). */
+        case CAMERA_FIELD_TARGET_DISTANCE: whichSetup->target_distance = MAX(0.0f, value); break;
         case CAMERA_FIELD_FARZ: whichSetup->far_z = value; break;
         case CAMERA_FIELD_NEARZ: whichSetup->near_z = value; break;
         case CAMERA_FIELD_ANGLE_OF_ATTACK: {
@@ -648,7 +666,7 @@ uint32_t CameraSetupSetField(jass_t *j) {
         case CAMERA_FIELD_FIELD_OF_VIEW: whichSetup->fov = W3_CameraVerticalFov(value); break;
         case CAMERA_FIELD_ROLL: whichSetup->viewangles.y = value; break;
         case CAMERA_FIELD_ROTATION: whichSetup->viewangles.z = G_CameraAuthoredToYaw(value, whichSetup->viewangles.x); break;
-        case CAMERA_FIELD_ZOFFSET: whichSetup->z_offset = value; break;
+        case CAMERA_FIELD_ZOFFSET: whichSetup->z_offset = MAX(0.0f, value); break;
         case CAMERA_FIELD_LOCAL_PITCH:
         case CAMERA_FIELD_LOCAL_YAW:
         case CAMERA_FIELD_LOCAL_ROLL:
@@ -731,6 +749,7 @@ static void G_ApplyCameraSetup(camerasetup_t *setup, bool apply_position,
     if (override_z) {
         gc->camera.state.z_offset = z_offset;
     }
+    G_CameraCapTaken(&gc->camera.state);
     gc->camera.state.position = G_ClampCameraPosition(gc, &gc->camera.state.position);
     gc->camera.start_time = G_Time();
     gc->camera.end_time = gc->camera.start_time + duration_ms;

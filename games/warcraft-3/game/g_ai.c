@@ -122,8 +122,6 @@ void order_attack(edict_t *self, edict_t *target);
 static edict_t *ai_current_entity = NULL;
 static edict_t *sight_entities[MAX_SIGHT_ENTITIES];
 
-static bool unit_has_attack(edict_t const *self);
-
 static bool filter_sight(edict_t const *ent) {
     if (!(ent->svflags & SVF_MONSTER) || !ai_current_entity ||
         ai_current_entity->s.player >= MAX_PLAYERS || ent->s.player >= MAX_PLAYERS ||
@@ -169,16 +167,30 @@ static bool filter_sight(edict_t const *ent) {
 }
 
 /* Does this unit have an attack to acquire targets with? */
-static bool unit_has_attack(edict_t const *self) {
+bool unit_has_attack(edict_t const *self) {
     return S_CargoAttacksEnabled(self) &&
            ((S_UnitAttackSlotEnabled(self, 0) && self->unit_state->attack1.cooldown > 0.0f && (self->unit_state->attack1.damageBase > 0 || self->unit_state->attack1.numberOfDice > 0)) ||
             (S_UnitAttackSlotEnabled(self, 1) && self->unit_state->attack2.cooldown > 0.0f && (self->unit_state->attack2.damageBase > 0 || self->unit_state->attack2.numberOfDice > 0)));
 }
 
+/* A unit's acquisition frame. 1.29.2 scanned each unit every 0.50 s at a phase that unit kept: three units scanning
+ * the same new Peasants every 1.537 s acquired 0 to 0.50 s after each, each always on its own phase (0.06, 0.21 and
+ * 0.34 s into the cycle), and a creep made 0.50 to 0.95 s before the Peasant first scanned anywhere in that half
+ * second, not following the offset (#1201). So a Peasant walking out of a camp's range from its edge escaped about
+ * one time in four. The phase was a fixed stagger by entity index, every 300 ms: such a Peasant never escaped. Now
+ * it is drawn per unit from its entity number and spawn time: the same game plays the same, a LAN guest's and a
+ * replay's too, as two 1.29.2 runs of one map gave one trace, and no game random number is spent. */
+uint32_t G_AcquirePhase(edict_t const *self) {
+    uint32_t phase = (uint32_t)(self - g_edicts) * 0x9e3779b9u ^ self->spawn_time * 0x85ebca6bu;
+    /* lowbias32's integer mix: neighbouring entity numbers and spawn times land on unrelated phases */
+    phase ^= phase >> 16, phase *= 0x7feb352du, phase ^= phase >> 15, phase *= 0x846ca68bu, phase ^= phase >> 16;
+    return phase % (AI_ACQUIRE_INTERVAL / FRAMETIME) * FRAMETIME;
+}
+
+/* Whether this frame is the unit's scan; a channeling unit never scans. */
 bool G_ShouldAcquireThisFrame(edict_t const *self) {
-    if (S_SpellIsChanneling((edict_t *)self)) return false;
-    uint32_t const stagger = (uint32_t)(self - g_edicts) % AI_ACQUIRE_INTERVAL;
-    return ((level.time + stagger) % AI_ACQUIRE_INTERVAL) < (uint32_t)FRAMETIME;
+    return !S_SpellIsChanneling((edict_t *)self) &&
+           (level.time + G_AcquirePhase(self)) % AI_ACQUIRE_INTERVAL < (uint32_t)FRAMETIME;
 }
 
 /* Return the spawn-cached range; repeated SLK walks dominated large acquisition scans. */
@@ -220,7 +232,9 @@ static uint32_t ai_bot_target_priority(edict_t const *self, edict_t const *targe
     return 0;
 }
 
-edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
+/* The nearest enemy, or with skip the nearest that skip leaves: it is asked only of a candidate that would beat the
+ * best so far, so an expensive test (G_FindOpenEnemy's) runs a few times, not once per enemy in range. */
+static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t *, edict_t *)) {
     /* A standing guard in 1.29.2 acquires on contact between the two collision edges (#1114).
      * BoxEdicts already includes the target's bounds. The old centre test missed passing workers. */
     bool const guard = self->orders && self->orders->creep_guard_enabled && self->currentmove &&
@@ -248,7 +262,7 @@ edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
             self->s.player == PLAYER_NEUTRAL_AGGRESSIVE ?
             ai_creep_target_priority(self, ent) : ai_bot_target_priority(self, ent);
         if (guard ? d > reach + ent->collision : d >= radius) continue;
-        if (priority < best_priority || (priority == best_priority && d < best_dist)) {
+        if ((priority < best_priority || (priority == best_priority && d < best_dist)) && !(skip && skip(self, ent))) {
             best_priority = priority;
             best_dist = d;
             best = ent;
@@ -256,6 +270,15 @@ edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
     }
     return best;
 }
+
+edict_t *G_FindNearestEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, NULL); }
+
+/* Not the chase's own target, and not one whose way is shut by standing bodies. */
+static bool ai_enemy_shut(edict_t *self, edict_t *ent) { return ent == self->goalentity || M_ChaseCrowded(self, ent); }
+
+/* The nearest enemy in range other than the current target whose straight way is not shut by standing bodies: where
+ * a chaser stalled behind the crowd round its target turns (attack_retarget_in_crowd, crowd-melee.md). */
+edict_t *G_FindOpenEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, ai_enemy_shut); }
 
 void ai_stand(edict_t *self) {
     if (!(self->svflags & SVF_MONSTER))

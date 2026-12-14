@@ -17,6 +17,7 @@ bool Com_ServerWorkerBusy(void) { return false; }
 #include "../renderer/mdx/r_mdx.h"
 #include "../menu/menu_dialog.h"
 #include "../menu/menu_screen.h"
+#include "../menu/map_search.h"
 #include "../common/minimap_render.h"
 #include "../common/campaign_progress.h"
 #include "../common/difficulty.h"
@@ -78,6 +79,7 @@ static int test_vid_native = -1;
 static cstring_t test_campaign_visibility;
 #define test_campaign_progress_path Test_TempPath("campaign-progress-menu-test.orcp")
 #define test_profile_path Test_TempPath("profiles-menu-test.txt")
+#define test_map_catalog_path Test_TempPath("maplist-menu-test.txt")
 static char test_player_name[64] = "Player"; // the `name` cvar: the chosen single-player profile
 static vec2_t test_mouse_pos;
 static cstring_t test_map = "";
@@ -125,6 +127,17 @@ void Sys_Quit(void) {}
 /* Test files are not on disk, so nothing keys a per-map cache: the map pane verifies each read anew. */
 static bool test_fs_file_time(cstring_t file_name, int64_t *mtime) { (void)file_name, (void)mtime; return false; }
 
+/* The client's FS_WriteFile, on a real file (the map catalog's cache in the test's temporary folder). */
+static bool test_fs_write_file(cstring_t path, void const *data, int size) {
+    FILE *f = fopen(path, "wb");
+    bool const ok = f && fwrite(data, 1, (size_t)size, f) == (size_t)size;
+    if (f) fclose(f);
+    return ok;
+}
+
+/* No maps on disk unless a test lists its own: the map catalog scans on every map screen. */
+static int test_fs_no_maps(cstring_t path, cstring_t ext, string_t out, int size) { (void)path, (void)ext; if (size > 0) *out = '\0'; return 0; }
+
 static int test_font_index(cstring_t name, uint32_t size) { (void)name; (void)size; return 1; }
 
 /* Two output devices, as a machine with speakers and a headset has. */
@@ -144,6 +157,8 @@ static void test_command_imports(void) {
     mi.PlayAmbient = test_play_ambient;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
     mi.FS_FileTime = test_fs_file_time;
+    mi.FS_WriteFile = test_fs_write_file;
+    mi.FS_GetFileList = test_fs_no_maps;
     mi.MapHeaderName = FS_MapHeaderName;
     mi.FontIndex = test_font_index;
     mi.AudioDevice = test_audio_device;
@@ -343,6 +358,7 @@ static font_t *test_load_font(cstring_t name, uint32_t size) {
     return (font_t *)1;
 }
 static void test_set_font_fallbacks(cstring_t const *files, uint32_t count) { (void)files, (void)count; }
+static void test_set_kern_pairs(kernPair_t const *pairs, uint32_t count) { (void)pairs, (void)count; }
 
 static vec2_t test_get_text_size(drawText_t const *draw_text) {
     if (fake_wide_text && draw_text && draw_text->text && !strcmp(draw_text->text, fake_wide_text) &&
@@ -457,6 +473,7 @@ refExport_t *test_get_renderer(void) {
         .ReleaseModel = test_release_model,
         .LoadFont = test_load_font,
         .SetFontFallbacks = test_set_font_fallbacks,
+        .SetKernPairs = test_set_kern_pairs,
         .GetWindowSize = test_get_window_size,
         .GetUISceneRect = test_get_scene_rect,
         .DrawImageEx = test_draw_image_ex,
@@ -837,7 +854,8 @@ TEST(menu_fdf, single_player_profile_list_reads_the_user_file) {
 
 static void test_user_path(cstring_t rel, string_t out, uint32_t out_size) {
     if (!out || !out_size) return;
-    snprintf(out, out_size, "%s", rel && !strcmp(rel, "profiles.txt") ? test_profile_path : test_campaign_progress_path);
+    snprintf(out, out_size, "%s", rel && !strcmp(rel, "profiles.txt") ? test_profile_path
+                                : rel && !strcmp(rel, MAP_CATALOG_CACHE) ? test_map_catalog_path : test_campaign_progress_path);
 }
 
 /* Glue tests start with the default `name` already a profile, so Single Player opens on its main panel. */
@@ -870,6 +888,7 @@ static void load_ui_files(cstring_t const *file_names, size_t count) {
 static void reset_ui_state(void) {
     UI_ClearTemplates();
     UI_ClearTextures();
+    MapCatalog_Reset(), remove(test_map_catalog_path); /* each test lists its own maps, none from an earlier one */
     captured_image_path = NULL;
     captured_model_path = NULL;
     captured_command[0] = '\0';
@@ -2636,9 +2655,10 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
     T_STREQ(UI_FindFrame("GraphicsOcclusionPopupMenuMenu")->OnClick, "seta r_sharpen %u");
     T_ASSERT(!UI_FindFrame("GraphicsShadowsBackdrop")->hidden && !UI_FindFrame("GraphicsOcclusionBackdrop")->hidden);
     T_ASSERT(UI_FindFrame("GraphicsGammaSlider")->hidden);
-    /* The tab sits where Sound was; Sound hangs one step below it. */
+    /* The tab sits where Sound was; Interface's tab below it, then Sound (test_menu_options_layout.c). */
     T_ASSERT(test_hangs_below(tab, UI_FindFrame("VideoBackdrop")));
-    T_ASSERT(test_hangs_below(sound, tab));
+    T_ASSERT(test_hangs_below(UI_FindFrame("InterfaceBackdrop"), tab));
+    T_ASSERT(test_hangs_below(sound, UI_FindFrame("InterfaceBackdrop")));
     T_STREQ(UI_FindFrame("GraphicsButton")->OnClick, "menu_options_graphics");
     OptionsMenu_ShowGraphics();
     T_ASSERT(!panel->hidden && UI_FindFrame("VideoPanel")->hidden);
@@ -2725,34 +2745,22 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
     T_ASSERT(test_hangs_below(subs, UI_FindFrame("EnviroCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("UnitCheckBox"), subs));
     T_ASSERT(!health->hidden && !subs->hidden && !UI_FindFrame("HealthBarsLabel")->hidden);
-    /* Chat Support's row below Game Port is repurposed as HUD Layout (Classic / Modern). */
+    /* Chat Support's row below Game Port is hidden: HUD Layout, Player Colors and the client's other popups are the
+     * Interface page's (issue #1214, test_menu_options_layout.c). */
+    T_ASSERT(UI_FindFrame("ChatSupportLabel")->hidden && UI_FindFrame("ChatSupportBackdrop")->hidden);
     {
-        frameDef_t const *hud_label = UI_FindFrame("ChatSupportLabel");
-        frameDef_t const *hud_backdrop = UI_FindFrame("ChatSupportBackdrop");
-        frameDef_t const *hud_menu = UI_FindFrame("ChatSupportPopupMenuMenu");
-        T_ASSERT(hud_label && !hud_label->hidden && hud_backdrop && !hud_backdrop->hidden);
-        T_ASSERT(test_hangs_below(hud_label, UI_FindFrame("GamePortLabel")));
+        frameDef_t const *hud_menu = UI_FindFrame("InterfaceModelDetailPopupMenuMenu");
+        frameDef_t const *colors = UI_FindFrame("InterfaceAnimQualityPopupMenuMenu");
         if (require_not_null(hud_menu)) {
             T_EQ(hud_menu->Menu.ItemCount, 2);
             T_STREQ(hud_menu->Menu.Items[0].text, "Classic");
             T_STREQ(hud_menu->Menu.Items[1].text, "Modern");
             T_STREQ(hud_menu->OnClick, "seta ui_hud_mode %u");
         }
-    }
-    /* Player Colors is a copy of that row below it, its popup in HUD Layout's column (issue #490). */
-    {
-        frameDef_t const *label = UI_FindFrame("GameplayRow1Label");
-        frameDef_t const *backdrop = UI_FindFrame("GameplayRow1Backdrop");
-        frameDef_t const *menu = UI_FindFrame("GameplayRow1PopupMenuMenu");
-        T_ASSERT(label && !label->hidden && backdrop && !backdrop->hidden);
-        T_ASSERT(test_hangs_below(label, UI_FindFrame("ChatSupportLabel")));
-        T_ASSERT(backdrop && backdrop->Points.x[FPP_MIN].relativeTo == UI_FindFrame("ChatSupportBackdrop"));
-        if (require_not_null(label)) T_STREQ(label->Text, "Player Colors:");
-        if (require_not_null(menu)) {
-            T_EQ(menu->Menu.ItemCount, 2);
-            T_STREQ(menu->Menu.Items[0].text, "Classic");
-            T_STREQ(menu->Menu.Items[1].text, "Reforged");
-            T_STREQ(menu->OnClick, "seta r_player_colors %u");
+        if (require_not_null(colors)) {
+            T_EQ(colors->Menu.ItemCount, 2);
+            T_STREQ(colors->Menu.Items[1].text, "Reforged");
+            T_STREQ(colors->OnClick, "seta r_player_colors %u");
         }
     }
     /* Unset cvars show their defaults: 1400 halfway along a scroll slider, edge scrolling on, responses on. */

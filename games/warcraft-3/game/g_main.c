@@ -1656,7 +1656,8 @@ static vec3_t G_CameraNoiseOffset(gameClient_t const *client, cameraNoiseSlot_t 
 
 void G_RunClients(void) {
     G_UpdateUnitResponsePresentation();
-    FOR_LOOP(i, game.max_clients) {
+    /* Each machine's own camera moves on, and its cursor and portrait reach it (g_views.c). */
+    FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) {
         gameClient_t *client = game.clients+i;
         edict_t *client_ent = G_GetPlayerEntityByNumber(client->ps.number);
         uint32_t duration;
@@ -1767,12 +1768,13 @@ void G_InvalidateUnitCommands(edict_t *unit) {
     if (!unit) return;
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
-        if (client->connected && G_IsEntitySelected(client, unit)) client->commands_dirty = true;
+        /* Any machine of the client may have it selected (g_views.c); the view pass rebuilds each one's card. */
+        if (client->connected && (unit->selected & G_ClientSelectionMask(client))) client->commands_dirty = true;
     }
 }
 
 static void G_UpdateClientCommandCards(void) {
-    FOR_LOOP(i, game.max_clients) {
+    FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) { /* each machine's card shows its selection */
         gameClient_t *client = game.clients + i;
         edict_t *clent;
 
@@ -2098,6 +2100,7 @@ void G_RunFrame(void) {
      * boundary, so consume the newly published terminal result event before
      * this becomes the last simulation frame. */
     G_DrainPausedResultEvents();
+    G_PerfMark(G_PERF_AI); /* computer players' scripts and the C that serves them, apart from the map's own */
     G_BotRunFrame();
 
     G_PerfMark(G_PERF_CLIENTS);
@@ -2679,6 +2682,10 @@ static void G_ClientBegin(edict_t *edict) {
 #endif
 }
 
+/* game_export.WritePlayerState: what a client was sent that lasts and the replay recorder does not keep itself (its HUD
+ * layers and windows), written to ent again for a STATE record. Both only read: the fog plane and the music state. */
+static void G_WritePlayerState(edict_t *ent) { G_FowWritePlane(ent), G_MusicSyncClient(ent->client); }
+
 /* Send this before begin; it presents server-authored map data while the client registers media. */
 /* Publish only loading media before synchronous world/entity loading can block presentation. */
 static bool G_PrepareMap(cstring_t filename) {
@@ -2824,6 +2831,10 @@ cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size) {
 static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t *state) {
     gameClient_t const *viewer = G_GetPlayerClientByNumber(player);
     state->flags &= ~EF_SELECTION_CIRCLE_ON_WATER;
+    /* The selection circle is the viewing machine's: the server builds each machine's snapshot in its own view
+     * (g_views.c). The server marked the player's selection itself, the same on every machine of a shared seat. */
+    if (player < MAX_PLAYERS && viewer->ps.number == player && (ent->selected & G_ClientViewBit(viewer)))
+        state->renderfx |= RF_SELECTED;
     /* Ally Color Mode in the world (mode 2) draws units and buildings in the filter's colours for the viewer that chose
      * it, as 1.29.2 did (measured, #785), its own even after SetUnitColor; every unit kept its colour before. */
     if ((ent->svflags & SVF_MONSTER) && (state->effect_flags & EFX_TEAM_COLOR_MASK))
@@ -3932,12 +3943,16 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.ClientStorageReady = G_ClientStorageReady;
     globals.PrepareMap = G_PrepareMap;
     globals.ClientBegin = G_ClientBegin;
+    globals.ClientView = G_ClientView;
     globals.ClientDisconnect = G_ClientDisconnect;
     globals.PlayerConnection = G_PlayerConnection;
+    globals.ObserverSeat = G_ObserverSeat;
     globals.CanSeeEntity = G_SnapshotCanSeeEntity;
     globals.IsSnapshotPriorityEntity = G_IsSnapshotPriorityEntity;
     globals.CustomizeEntity = G_CustomizeEntity;
     globals.WriteClientDatagram = G_WriteClientDatagram;
+    globals.RecordPlayer = G_FowRecordPlayer;
+    globals.WritePlayerState = G_WritePlayerState;
     globals.GetThemeValue = G_GetThemeValue;
     globals.LoadMap = G_LoadMap;
     globals.SaveGame = WriteGame;

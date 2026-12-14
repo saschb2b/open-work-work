@@ -90,6 +90,43 @@ object per source.
 
 The browser build (`port/web/build-engine.py`) generates its own unity units and does not use the shards.
 
+## Compiler Cache
+
+Every compile that goes through `tools/oww.py` (`build`, `check`, `test`, `release`, the baseline build of
+`shot --base`, and `linux` in its container)
+uses one `ccache` shared by all git worktrees of the repository, so a fresh worktree or a switch back to an older
+commit reads its objects from the cache instead of compiling them. `tools/oww.py doctor` names the cache's folder
+(ccache's own `cache_dir`, `~/.cache/ccache` by default); each `build` summary line counts the call's hits and
+misses. Without `ccache`, with `OWW_CCACHE=0`, on Windows, or with plain `make`, the build is what it always was.
+
+ccache caches one source compiled to one object and passes every other call to the compiler. Most of this build is
+neither: the unity builds pipe their sources to `gcc -x c -` and compile and link in one call (ccache:
+`no_input_file`), and each test program compiles several sources and links in one call (`called_for_link`). So
+`oww.py` hands make `CC=tools/ccache_cc.py ccache gcc` (and `CCACHE=`, so `commands.mk` does not put a second ccache
+in front of it). The wrapper writes standard input to `build/ccache/stdin-<content hash>.c`, compiles each source
+through ccache to an object of its own, and links the objects with the call's own link arguments in the call's
+order. `-M`, `-MM`, `-E` and anything else ccache would not cache go to `gcc` unchanged. `build/ccache/` holds only
+those small generated files and may be deleted.
+
+Paths hash the same in every worktree because `CCACHE_BASEDIR` is the checkout, the Makefile's include paths are
+relative, `__FILE__` is the relative include path, and the wrapper adds `-fdebug-prefix-map=<checkout>=.`, so a debug
+object's `DW_AT_comp_dir` is `.`: gdb finds the sources when started from the checkout's root. `tools/oww.py linux`
+keeps its cache in the Docker volume `oww-ccache`, shared by every checkout's volume; an image built before
+`tools/ci/apt-packages.txt` named `ccache` says so and compiles without it.
+
+Measured on a 16-thread Linux machine shared with other builds (load 25 to 65), debug `make -j16 build`, the
+quietest of three rounds:
+
+| Build | Without ccache | With ccache | Delta |
+|---|---:|---:|---:|
+| Fresh worktree, warm cache | 88.2 s | 2.5 s | -97% |
+| Fresh worktree, empty cache | 88.2 s | 120.1 s | +36% |
+| One game source edited | 14.0 s | 13.1 s | -6% (noise) |
+| That edit reverted | 14.0 s (the same rebuild) | 0.8 s | -94% |
+
+An empty cache costs more than no cache: on a miss ccache runs the preprocessor over the unity file to hash it before
+it compiles. That is paid once per change of a translation unit's preprocessed text, across every worktree.
+
 ## Flatpak Desktop Profile
 
 The Steam Deck/desktop Flatpak is documented separately in [Flatpak And Steam Deck Packaging](flatpak-steam-deck.md). It builds the existing Linux desktop-GL profile with:

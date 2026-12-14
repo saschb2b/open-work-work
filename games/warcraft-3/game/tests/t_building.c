@@ -7819,7 +7819,6 @@ TEST(wc3_building, idle_acquisition_prefers_auto_repair_over_auto_attack) {
     UnitAbilities_t abilities = { .abilList = "Aren" };
     ability_t const *repair;
     slkTestData_t *rows, *old_abilities;
-    uint32_t stagger;
 
     old_abilities = building_install_repair_data(&rows);
     setup_test_world();
@@ -7845,8 +7844,7 @@ TEST(wc3_building, idle_acquisition_prefers_auto_repair_over_auto_attack) {
 
     T_NOT_NULL(repair);
     T_ASSERT(G_SetUnitAutocast(worker, FS_SLKKey(repair->classname), true));
-    stagger = (uint32_t)(worker - g_edicts) % 300;
-    level.time = (300 - stagger) % 300;
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(worker);
     ai_stand(worker);
 
     T_ASSERT(worker->build == building);
@@ -7859,7 +7857,6 @@ TEST(wc3_building, idle_acquisition_prefers_auto_repair_over_auto_attack) {
 TEST(wc3_building, idle_acquisition_without_autocast_still_auto_attacks) {
     edict_t *worker;
     edict_t *enemy;
-    uint32_t stagger;
 
     setup_test_world();
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
@@ -7878,8 +7875,7 @@ TEST(wc3_building, idle_acquisition_without_autocast_still_auto_attacks) {
     gi.LinkEntity(worker);
     gi.LinkEntity(enemy);
 
-    stagger = (uint32_t)(worker - g_edicts) % 300;
-    level.time = (300 - stagger) % 300;
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(worker);
     ai_stand(worker);
 
     T_ASSERT(worker->goalentity == enemy);

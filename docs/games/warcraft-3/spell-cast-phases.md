@@ -198,6 +198,32 @@ Heal holds its order for its 1 s cooldown rather than its castbsw (0.67 and 0.5)
 heals; the engine ends it at the backswing (not modelled). An attack the player or a script ordered, and an
 attack-move, are not measured.
 
+### A cast ordered out of an attack
+
+`lava.j` (#1300; not committed, run with `tools/oww.py retail`) ordered eight Firelords, each attacking a Footman
+with an ordered attack, to Summon Lava Spawn (`lavamonster`) 1.2 to 2.25 s into the attack, 0.15 s apart, so the
+order fell on the swing, the backswing and the pause between swings:
+
+| What | When |
+|---|---|
+| CHANNEL and CAST, current order `lavamonster` | the frame of the order, in every phase of the attack |
+| EFFECT, the Lava Spawn | 0.67 s later (the Firelord's cast point) |
+| the 32 s cooldown | from EFFECT (31.95 s left 0.05 s after it); the same order then returned false |
+| FINISH and ENDCAST | 0.4 s after EFFECT (its backswing); then the attack went on |
+
+The engine takes the order in every phase as well (`wc3_summon_from_attack.*`).
+
+### A caster struck during its cast
+
+A blow does not end a cast. The hero probe (`build/retail/heroprobe.py human`, issue #1335) had an enemy Footman
+strike a Paladin all through Holy Light. The Paladin held its whole cast, EFFECT 0.59 s and ENDCAST 2.25 s after
+the order (castpt 0.5, castbsw 1.67), whether it had stood, walked, attacked or cast before the order. The engine's
+caster answered the first blow with its retaliation attack, which replaced `spell_cast_move`. A blow in the cast
+point lost the cast (no effect, no mana, no cooldown), and a blow in the backswing ended it there (ENDCAST at
+0.80 s). `order_attack_internal` now takes no automatic attack (retaliation, acquisition, a call for help) while
+`S_SpellIsCasting` holds, from the turn to the end of the backswing, as it already took none during a channel. An
+Attack the player or a script orders still cuts the cast. The caster answers the next blow once its cast is over.
+
 ### Not yet modelled
 
 - During the turn the caster plays its stand animation, and its cast pose is always `spell`, not the ability's
@@ -235,12 +261,21 @@ and a new cast call, fires `ENDCAST` alone with the target `spell_begin_channel`
 channel because its target died reports `FINISH` too. An effect that took the caster over (a morph, a caster killed
 by its own spell) counts as run out, unmeasured.
 
+A channelling caster's current order is its channel's to the end (issue #1361; the hero probe read
+`GetUnitCurrentOrder` "blizzard" 3 s into the channel, the same for Earthquake, Voodoo and Death and Decay).
+`spell_begin_channel` stands the caster through `unit_stand_channel`, which neither ends the order nor starts a queued
+one, and does so before the channel is set, since leaving the cast move (`A_MOVE_LEAVE`) cuts a set channel. The
+stand loop leaves a channelling unit's order alone (`unit_install_stand_move`), and a channel that runs out stands its
+caster (`S_SpellEndChannel`), which ends the order and starts the next queued one. Before this, the stand at the
+channel's start ended the order, and scripts read 0. Retail also fires `ENDCAST` when a channelling unit is removed
+(`RemoveUnit`, 5 s into the probe's rounds); the engine does not (not modelled).
+
 A computer's cast or an autocast in the middle of an attack interrupts it: `S_TryUnitAICast` and
 `G_TryUnitCombatAutocast` wrap the cast in `S_SpellInterrupt`, and the thinker keeps the caster's move and goal in
 `channel_t.resume` when the attack was an issued order (`G_GetCurrentOrderId`, read in `S_SpellInterrupt`). After
 the backswing the caster takes up that order again, while its target lives (unmeasured). Any other caster stands at
 the end of its backswing and takes its acquisition turn at once (`G_UnitAcquire`, the part of `ai_stand` after its
-staggered 300 ms gate), as [after the cast](#after-the-cast) measured. Test:
+500 ms gate at the unit's own phase), as [after the cast](#after-the-cast) measured. Test:
 `games/warcraft-3/game/tests/t_post_cast_acquire.c`.
 
 All of it is in the save: the thinker, the caster's cast move and the phase fields (save version 188), and a

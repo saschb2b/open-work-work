@@ -115,6 +115,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Saving and loading a multiplayer game](multiplayer-save-load.md): what 1.29.2 does on LAN, measured; still to come
 - [Lobby Advanced Options](lobby-options.md): the map flags each control sets in 1.29.2 and what the game applies
 - [Observers and referees](observers.md): the lobby's observer rows, an observer's vision, orders and end in 1.29.2
+- [Co-op campaign](coop-campaign.md): two machines share the one campaign player on LAN (owner decision), the Share Units row, what is left
 - [Chat targets](chat.md): Enter to allies, Shift+Enter to everyone, observers and private lines, who receives each
 - [Chat cheat codes](chat-cheats.md): the codes a single-player game takes in chat, measured in 1.29.2
 - [Arrow key events](arrow-key-events.md): `EVENT_PLAYER_ARROW_*` for each press and release, measured in 1.29.2
@@ -124,7 +125,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
 - [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md)
 - [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
-- [Deny Indicator](deny-indicator.md): "Denied" over a unit its own side killed, a Gameplay option after Reforged 2.0
+- [Deny Indicator](deny-indicator.md): "Denied" over a unit its own side killed, an Interface option after Reforged 2.0
 - [Command card layout: buttons that share a cell](command-card-layout.md)
 - [Hotkey editor (Options, Hotkeys page)](hotkey-editor.md)
 - [Quick Cast](quick-cast.md): the option that casts a targeted spell at the cursor on its hotkey
@@ -134,6 +135,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
 - [Walkers standing aside](move-yield.md): a walker stands 0.6 s while a faster one of its owner steps round it.
+- [Crowd melee](crowd-melee.md): how a blob of melee units behind its own fighting front waits, goes round, or turns
+  to an enemy it can reach, instead of pacing.
 - [Moving to an unreachable point](move-unreachable-goal.md): where 1.29.2 stops a unit that cannot reach its point,
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison

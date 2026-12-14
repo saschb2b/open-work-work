@@ -4566,7 +4566,7 @@ TEST(wc3_game, hold_position_acquires_within_uacq_not_attack_range) {
     guard->unit_state->attack1.range = 64.0f; guard->runtime.acquisition_range = 300.0f;
     guard->currentmove = &holdpos_move_stand;
     gi.LinkEntity(guard); gi.LinkEntity(enemy);
-    level.time = 300;
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(guard);
 
     guard->currentmove->think(guard);
     T_ASSERT(guard->goalentity == enemy);

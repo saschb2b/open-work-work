@@ -211,7 +211,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 77: the creep camp discs players remember after the creeps went (native 217). */
 /* Browser version 78: edict_t.camp_tier, the creep camp rank a creep kept from map start (native 218). */
 /* Browser version 79: movement_t.path_request, a walker's unserved path request, cleared on load (native 219). */
-static uint32_t const save_version = 79;
+/* Browser version 80: a running doodad's entityState_t.flags carry EF_FRAME_CLOCK (native 220). */
+static uint32_t const save_version = 80;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -329,7 +330,8 @@ static uint32_t const save_version = 79;
 /* Version 218 adds edict_t.camp_tier: the creep camp rank a creep kept from the end of main() (#1096). */
 /* Version 219 adds movement_t.path_request, a walker's unserved path request; it is cleared on load, so a request
  * pending at the save is served at once (#1228). */
-static uint32_t const save_version = 219;
+/* Version 220: a running doodad's s.flags carry EF_FRAME_CLOCK in the raw edict record (#1317). */
+static uint32_t const save_version = 220;
 
 #endif
 
@@ -3208,6 +3210,7 @@ bool ReadGame(cstring_t filename) {
         }
     }
     G_ResetSelectionSoundState();
+    G_ResetClientViews(); /* a loaded game's machines get their views as the server names them */
     FOR_LOOP(i, MAX_PLAYERS) G_BotClearRemovedGuards(&level.bots[i]);
     G_CommandErrorReset();
     G_TournamentReset();

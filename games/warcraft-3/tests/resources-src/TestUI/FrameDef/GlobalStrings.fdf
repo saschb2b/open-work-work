@@ -48,6 +48,7 @@ StringList {
     COLON_OBSERVERS "Fixture Observers:",
     REFEREE "Fixture Referee",
     NA "Fixture N/A",
+    SHARE_UNITS "Fixture Share Units",
     NEED_AT_LEAST_TWO "Fixture At least two non-observer players",
     NEED_MORE_TEAMS "Fixture All players are on the same team",
     NEED_MORE_THAN_ONE "Fixture You must have an opponent",

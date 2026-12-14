@@ -2462,10 +2462,11 @@ TEST(wc3_combat, ranged_zero_recovery_immediately_starts_next_attack) {
     T_FEQ(u->wait, 0.4f, 0.001f);
 }
 
-TEST(wc3_combat, cooldown_range_buffer_holds_then_chases_at_ready_time) {
+/* 1.29.2 chases a target beyond weapon range during the cooldown, RngBuff or not (#1149, t_cooldown_chase.c); here
+ * the attacker stood until the weapon was ready. */
+TEST(wc3_combat, cooldown_chases_beyond_weapon_range_before_ready_time) {
     edict_t *attacker = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 0.0f, 0.0f);
     edict_t *target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 130.0f, 0.0f);
-    vec2_t const origin = attacker->s.origin2;
 
     attacker->unit_state->attack1.type = ATK_NORMAL;
     attacker->unit_state->attack1.weapon = WPN_NORMAL;
@@ -2480,13 +2481,8 @@ TEST(wc3_combat, cooldown_range_buffer_holds_then_chases_at_ready_time) {
 
     attack_melee_cooldown(attacker);
     attacker->currentmove->think(attacker);
-    T_FEQ(attacker->s.origin2.x, origin.x, 0.001f);
-    T_STREQ(attacker->currentmove->animation, "stand ready");
-
-    attacker->wait = FRAMETIME / 1000.0f;
-    attacker->unit_state->attack_cooldown_end_time = G_Time();
-    attacker->currentmove->think(attacker);
     T_STREQ(attacker->currentmove->animation, "walk");
+    T_ASSERT((int32_t)(attacker->unit_state->attack_cooldown_end_time - G_Time()) > 0);
 }
 
 TEST(wc3_combat, attack_animation_end_does_not_restart_swing_cooldown) {
@@ -2525,7 +2521,7 @@ TEST(wc3_combat, attack_animation_end_does_not_restart_swing_cooldown) {
      * It must preserve the existing swing deadline rather than start a second
      * cooldown from animation completion. */
     level.time += 600;
-    target->s.origin2.x = 130.0f;
+    target->s.origin2.x = 90.0f;
     attacker->currentmove->endfunc(attacker);
     T_STREQ(attacker->currentmove->animation, "stand ready");
     T_FEQ(attacker->s.origin2.x, origin.x, 0.001f);
@@ -2533,14 +2529,14 @@ TEST(wc3_combat, attack_animation_end_does_not_restart_swing_cooldown) {
     T_ASSERT((int32_t)(attacker->unit_state->attack_cooldown_end_time - G_Time()) > 0);
     T_ASSERT((int32_t)(attacker->unit_state->attack_cooldown_end_time - G_Time()) < 500);
 
-    /* The same target becomes too far for the buffer, so chase begins. */
+    /* The same target leaves weapon range, so chase begins (#1149: RngBuff no longer holds it). */
     target->s.origin2.x = 150.0f;
     attacker->currentmove->think(attacker);
     T_STREQ(attacker->currentmove->animation, "walk");
 
-    /* Returning inside buffered range before the original swing deadline
+    /* Returning inside weapon range before the original swing deadline
      * stops the chase; it must not start another swing early. */
-    target->s.origin2.x = 130.0f;
+    target->s.origin2.x = 90.0f;
     attacker->currentmove->think(attacker);
     T_STREQ(attacker->currentmove->animation, "stand ready");
     T_ASSERT((int32_t)(attacker->unit_state->attack_cooldown_end_time - G_Time()) > 0);
@@ -2653,9 +2649,9 @@ TEST(wc3_combat, attack_minimum_range_uses_unit_collision_edges) {
     T_STREQ(attacker->currentmove->animation, "walk");
 }
 
-TEST(wc3_combat, cooldown_buffer_survives_chase_until_weapon_is_ready) {
+TEST(wc3_combat, cooldown_survives_a_chase_that_stops_inside_weapon_range) {
     edict_t *attacker = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 0.0f, 0.0f);
-    edict_t *target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 150.0f, 0.0f);
+    edict_t *target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 90.0f, 0.0f);
 
     attacker->unit_state->attack1.type = ATK_NORMAL;
     attacker->unit_state->attack1.weapon = WPN_NORMAL;
@@ -2671,17 +2667,17 @@ TEST(wc3_combat, cooldown_buffer_survives_chase_until_weapon_is_ready) {
     attacker->currentmove->think(attacker);
     T_STREQ(attacker->currentmove->animation, "stand ready");
 
-    target->s.origin2.x = 180.0f;
+    target->s.origin2.x = 130.0f;
     attacker->currentmove->think(attacker);
     T_STREQ(attacker->currentmove->animation, "walk");
 
-    target->s.origin2.x = 150.0f;
+    target->s.origin2.x = 90.0f;
     attacker->currentmove->think(attacker);
     T_STREQ(attacker->currentmove->animation, "stand ready");
     T_ASSERT(attacker->wait > 0.0f);
 }
 
-TEST(wc3_combat, attack2_uses_its_own_cooldown_range_buffer) {
+TEST(wc3_combat, attack2_uses_its_own_range_in_cooldown) {
     static UnitWeapons_t const weapons = { .attacksEnabled = 3 };
     edict_t *attacker = make_combat_unit(MAKEFOURCC('h','r','i','f'), 535.0f, 0.0f, 0.0f);
     edict_t *target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 150.0f, 0.0f);
@@ -2696,7 +2692,7 @@ TEST(wc3_combat, attack2_uses_its_own_cooldown_range_buffer) {
     attacker->unit_state->attack2.type = ATK_PIERCE;
     attacker->unit_state->attack2.weapon = WPN_MISSILE;
     attacker->unit_state->attack2.targetsAllowed = WC3_TARGET_FLAG_GROUND;
-    attacker->unit_state->attack2.range = 100.0f;
+    attacker->unit_state->attack2.range = 160.0f;
     attacker->unit_state->attack2.rangeBuffer = 60.0f;
     attacker->unit_state->attack2.cooldown = 1.0f;
     attacker->unit_state->attack2.damagePoint = 0.1f;
@@ -2810,7 +2806,9 @@ TEST(wc3_combat, canceled_windup_cooldown_advances_after_attack_order_is_replace
     T_ASSERT(attacker->unit_state->attack_cooldown_end_time > deadline);
 }
 
-TEST(wc3_combat, backswing_still_blocks_attack_after_cooldown_during_chase) {
+/* 1.29.2's Rock Golem stood through its backswing with its target already put 200 away, then chased (#1149,
+ * t_cooldown_chase.c); here it walked off at once. */
+TEST(wc3_combat, backswing_holds_the_attacker_before_it_chases) {
     edict_t *attacker = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 0.0f, 0.0f);
     edict_t *target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 80.0f, 0.0f);
 
@@ -2827,12 +2825,11 @@ TEST(wc3_combat, backswing_still_blocks_attack_after_cooldown_during_chase) {
     attack_melee_cooldown(attacker);
     target->s.origin2.x = 180.0f;
     attacker->currentmove->think(attacker);
-    T_STREQ(attacker->currentmove->animation, "walk");
-
-    target->s.origin2.x = 80.0f;
-    attacker->currentmove->think(attacker);
     T_STREQ(attacker->currentmove->animation, "stand ready");
-    T_ASSERT(attacker->wait > 0.0f);
+
+    level.time += 800;
+    attacker->currentmove->think(attacker);
+    T_STREQ(attacker->currentmove->animation, "walk");
 }
 
 TEST(wc3_combat, attack_chase_cooldown_and_target_survive_save_load) {

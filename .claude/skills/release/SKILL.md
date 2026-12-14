@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut an Open Work Work release - the CHANGELOG's Unreleased section becomes the version, the players' notes page docs/releases/<tag>.md shows every entry with its picture, dev is fast-forwarded into main, the annotated tag vX.Y.Z triggers release.yml, which builds the Linux and Windows archives with the version baked in and publishes the GitHub release with those notes, update.json (what the game's own updater reads) and SHA256SUMS.txt. Use when the owner asks to release, publish, tag or ship a version, or to prepare one (changelog, notes, pictures).
+description: Cut an Open Work Work release - the changelog.d/ entries fold into the version's CHANGELOG section by area, the players' notes page docs/releases/<tag>.md shows a handful of pictured highlights, every other entry as one line in a folded area and the fixes, dev is fast-forwarded into main, the annotated tag vX.Y.Z triggers release.yml, which builds the Linux and Windows archives with the version baked in and publishes the GitHub release with those notes, update.json (what the game's own updater reads) and SHA256SUMS.txt. Use when the owner asks to release, publish, tag or ship a version, or to prepare one (changelog, notes, pictures).
 ---
 
 # A release
@@ -14,11 +14,17 @@ follows Cyberworld Endless's release skill, without its trailer, store and Disco
 - `git fetch origin && git log --merges --first-parent vPREV..origin/dev` lists every pull request since the last
   tag (`git describe --tags --abbrev=0 origin/main` finds vPREV; the first release has none). Open pull requests
   the owner wants in are merged first.
-- `python3 tools/changelog.py` prints the release's entries: the pull requests' files in `changelog.d/` and what is
-  still under `## Unreleased` in CHANGELOG.md. There is an entry for every player-facing change, in its voice: a bold lead sentence,
-  then a few lines for players who know Warcraft III, never explaining the original's own mechanics. Developer-only
-  work (CI, lint, agent tools, file renames) stays out. Order the entries by what matters to players, not by merge
-  order: new ways to play first, fixes last.
+- `python3 tools/changelog.py` prints the release's entries by area: the pull requests' files in
+  `changelog.d/<area>/` (areas in `changelog.d/README.md`), then `### Unsorted` for files without an area and what is
+  still under `## Unreleased` in CHANGELOG.md. There is an entry for every player-facing change, in its voice: a bold
+  lead sentence that reads on its own, then a few lines for players who know Warcraft III, never explaining the
+  original's own mechanics. Developer-only work (CI, lint, agent tools, file renames, release process) stays out.
+- Merge near-duplicates: many pull requests fixing one behaviour (a dozen minimap fixes, three Rock Golem changes)
+  become one entry. A release of 170 files should read as about 80 entries.
+- Pick the **Highlights**: 8 to 12 entries a player would go and try (a new way to play, a new option, a big editor
+  feature, a fix that changes how a popular map plays). They move under `### Highlights`, the version's first
+  heading; every other entry stays under its area, most noticeable first, and `### Unsorted` is emptied into the
+  areas. The Highlights are also the launcher's What's New.
 - Entries name no build internals a player cannot use: no save or protocol numbers, no profiling cvars or tools.
   LAN compatibility is said once, in the version's opening line: if `BZ_PROTOCOL_VERSION` (common/net.h) moved
   since vPREV (or for the first release), every player in a LAN game needs the new release.
@@ -31,8 +37,10 @@ follows Cyberworld Endless's release skill, without its trailer, store and Disco
 ## 2. The notes and their pictures
 
 `docs/releases/<tag>.md`, written as [Release notes](../../../docs/releases/overview.md) says: one picture, a
-short title line and one paragraph of the news, then every CHANGELOG entry as a `###` with its own picture, grouped
-into player-facing sections. The GitHub release opens with this page (`tools/release_notes.py`).
+short title line and one paragraph of the news, then the Highlights, each a `###` with its own picture; then every
+other area folded (`<details>`), each entry one line, its lead sentence; then Fixes as plain lines. Only the
+Highlights are `###` headings. The GitHub release opens with this page (`tools/release_notes.py`). Pictures are
+needed only for the lead and the Highlights.
 
 - Pictures come from real runs: each pull request's own shots on the `pr-media` branch
   (`git show origin/pr-media:pr-N/NAME.jpg`), or a scripted run (docs/rendering-scene-workflow.md, `tools/oww.py`).
@@ -46,9 +54,9 @@ into player-facing sections. The GitHub release opens with this page (`tools/rel
 ## 3. The release commit on dev
 
 On a branch from `origin/dev`, run `python3 tools/changelog.py release X.Y.Z`: it folds the `changelog.d/` files
-and `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)` (today's date), opens a fresh empty `## Unreleased` above it and
-deletes the files (`git add -A CHANGELOG.md changelog.d`). Put the entries into the order step 1 names, and add the
-notes page and its pictures. Run `make lint` and
+and `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)` (today's date), one `### ` heading per area, opens a fresh empty
+`## Unreleased` above it and deletes the files (`git add -A CHANGELOG.md changelog.d`). Write the opening paragraph,
+merge, pick the Highlights and sort as step 1 says, and add the notes page and its pictures. Run `make lint` and
 `mkdocs build --strict`. Open the pull request against `dev` titled "Release X.Y.Z", wait for CI, merge it
 (`gh pr merge N --merge --match-head-commit <sha>`).
 

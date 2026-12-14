@@ -40,6 +40,7 @@ static bool attack_swing_again(edict_t *ent);
 static float attack_speed_divisor(edict_t *self);
 static void attack_set_backswing_deadline(edict_t *ent);
 static float attack_backswing_remaining(edict_t const *ent);
+static bool attack_holds_backswing(edict_t const *ent);
 static umove_t attack_move_melee_cooldown;
 static umove_t attack_move_ranged_cooldown;
 
@@ -611,8 +612,20 @@ static bool attack_stop_if_target_invalid(edict_t *attacker) {
         attacker->unit_state->attack_target_spawn_time == target->spawn_time) {
         return false;
     }
+    /* Fix (#1006): a target dead or gone during the backswing of a hit leaves the attack order to the backswing's end,
+     * as in 1.29.2 (fightkill, fightkill2: the order stayed `attack` 0.5 s after the hit, even with the target
+     * removed). It ended at once, so units moved on, acquired and walked home 0.5 s early. */
+    if (attacker && attack_holds_backswing(attacker)) return true;
     if (attacker) attack_finish_after_combat(attacker, attacker->goalentity, "target_invalid");
     return true;
+}
+
+/* Sleep ends every attack on its victim when it lands, ordered or acquired (#1384): 1.29.2's Footmen attacking a
+ * Footman the Dreadlord slept stopped and never came back (build/retail/sleep3.j). An Attack ordered later still
+ * carries on and wakes the sleeper; only the attacks under way when the Sleep lands are dropped. */
+void S_AttackDropTarget(edict_t *target) {
+    FILTER_EDICTS(attacker, attacker->inuse && attacker->goalentity == target)
+        attack_finish_after_combat(attacker, target, "target_slept");
 }
 
 /* Stock fallback for attack-type × defense-type values. Production games load
@@ -910,10 +923,13 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         G_SetHealth(target, 0);
         unit_leavecombat(target);
         target->die(target, attacker);
-        attack_finish_after_combat(attacker, target, "target_killed");
+        /* The killer stands out its backswing first; attack_stop_if_target_invalid ends the order after it (#1006). */
+        if (!attacker || !attack_holds_backswing(attacker))
+            attack_finish_after_combat(attacker, target, "target_killed");
         return true;
     }
     attack_survived_hit(target, attacker, damage);
+    G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
@@ -1399,6 +1415,13 @@ static float attack_backswing_remaining(edict_t const *ent) {
     return remaining > 0 ? remaining / 1000.0f : 0.0f;
 }
 
+/* Fix (#1149): between two swings the attacker stands through its backswing, then chases a target beyond its weapon's
+ * range at once, during the cooldown, and stops within that range, as in 1.29.2
+ * (tools/parity/probes/attack-cooldown-chase.j): a Rock Golem whose Peasant was put 200 beyond its edge at the hit
+ * walked 0.3 to 0.35 s after it and stopped 95 away, a ranged troll at 494 of its 500. Here the cooldown and the
+ * chase counted RngBuff as range, so the Golem stood out its 1.35 s cooldown and a fleeing Peasant got away. */
+static bool attack_holds_backswing(edict_t const *ent) { return attack_backswing_remaining(ent) > 0.0f; }
+
 static void damage_target(edict_t *ent) {
     if (S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) return;
@@ -1502,6 +1525,7 @@ static void ai_melee(edict_t *ent) {
      * still starts only within the base range, and the backswing after the hit keeps it. */
     if ((ent->wait > 0.0f ? attack_target_out_of_swing_range(ent) : attack_target_out_of_base_range(ent)) ||
         attack_target_too_close(ent)) {
+        if (ent->wait <= 0.0f && attack_holds_backswing(ent)) return; /* the hit is dealt: stand out the backswing */
         ent->wait = 0.0f;
         attack_walk(ent);
         return;
@@ -1637,6 +1661,9 @@ static bool attack_target_out_of_swing_range(edict_t *ent) {
  * disable-chase lifecycle. */
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     if (S_UnitIsDisarmed(attacker) || !S_AttackCanTarget(attacker, target)) return false;
+    /* Fix (#1384): nobody acquires a unit Sleep holds; 1.29.2's idle Dreadlord and Footman left a slept Footman alone
+     * for the 13 s logged (build/retail/sleep.j). The engine acquired it once the 2 s grace ended and woke it. */
+    if (unit_hasstatusstate(target, WC3_STATUS_STATE_SLEEPING)) return false;
     if ((attacker->aiflags & AI_IMMOBILE) &&
         (attack_target_out_of_range_for(attacker, target) || attack_target_too_close_for(attacker, target)))
         return false;
@@ -1723,17 +1750,11 @@ static void ai_melee_cooldown(edict_t *ent) {
     if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn(ent); /* follow the target between swings; the next one waits for the turn */
-    if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
+    if (attack_holds_backswing(ent)) return;
+    if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
         attack_walk(ent);
-    } else if (ready && lag >= 0) {
-        /* RngBuff disappears exactly when the weapon becomes ready.  Recheck
-         * true range before starting the next swing so the buffer cannot turn
-         * into extra firing range. */
-        if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
-            attack_walk(ent);
-        else
-            attack_swing(ent, attack_melee, lag);
-    }
+    else if (ready && lag >= 0)
+        attack_swing(ent, attack_melee, lag);
 }
 
 static void ai_ranged_cooldown(edict_t *ent) {
@@ -1747,14 +1768,24 @@ static void ai_ranged_cooldown(edict_t *ent) {
     if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn(ent); /* as ai_melee_cooldown: turn between shots, fire only when facing */
-    if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
+    if (attack_holds_backswing(ent)) return;
+    if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
         attack_walk(ent);
-    } else if (ready && lag >= 0) {
-        if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
-            attack_walk(ent);
-        else
-            attack_swing(ent, attack_ranged, lag);
-    }
+    else if (ready && lag >= 0)
+        attack_swing(ent, attack_ranged, lag);
+}
+
+/* A chase stalled behind the crowd round its target (move_chase_blocked, M_ChaseCrowded) turns to the nearest enemy
+ * whose way is open. Measured on Lost Temple (tools/parity/probes/crowd-melee.j, crowd-melee.md): 1.29.2's back ranks
+ * spread along the front until 33 of 48 Footmen swung; Open Work Work's kept to the target they first took, walled
+ * off behind their own fighters, and 22 swung. Only an automatic chase, one an attack-move, patrol or follow started
+ * and keeps as its parent order; an Attack order stays on its target. */
+static bool attack_retarget_in_crowd(edict_t *ent) {
+    edict_t *alt;
+    if (!ent->orders->attackmove_waypoint && !ent->orders->patrol_a && !ent->orders->follow_target) return false;
+    if (!M_ChaseCrowded(ent, ent->goalentity) || !(alt = G_FindOpenEnemy(ent, G_AcquisitionRange(ent)))) return false;
+    order_attack_internal(ent, alt, ATTACK_ACQUIRED);
+    return true;
 }
 
 static void ai_attack_walk(edict_t *ent) {
@@ -1768,8 +1799,8 @@ static void ai_attack_walk(edict_t *ent) {
      * throwing the Storm Bolt he could have thrown from 600 away, and a player's Priest swung before she healed. On
      * the chase it now gets the combat turn of the swings, autocast first, at the same 300 ms cadence, while the
      * target is beyond its weapon's reach (issue #593): 1.29.2's Priest heals on the order's first tick. */
-    if (attack_target_out_of_range(ent) && G_TryUnitCombatAutocast(ent)) return;
-    if (attack_target_out_of_range(ent)) {
+    if (attack_target_out_of_base_range(ent) && G_TryUnitCombatAutocast(ent)) return;
+    if (attack_target_out_of_base_range(ent)) {
         /* Hold Position and movement-disabled structures cannot chase an
          * out-of-range target.  Finish the attack behavior instead of leaving
          * an immobile tower stuck forever in attack_walk. */
@@ -1783,10 +1814,13 @@ static void ai_attack_walk(edict_t *ent) {
          * Rifleman outside read the gate as unreachable and stood for good; only walls took the path below, which
          * then walks to the reachable point nearest the target. Every destructable sits on its own blocked
          * footprint and takes it now; a unit across water still waits on its side. */
-        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity))
+        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity)) {
             unit_changeangle(ent);
-        else
+        } else {
+            /* The stall count also feeds the detour round the crowd before the target (crowd-melee.md). */
+            if (move_chase_blocked(ent) && attack_retarget_in_crowd(ent)) return;
             unit_changeangle_for_radius(ent, ent->collision);
+        }
         /* A pending shared field is not a failed chase. For a confirmed
          * unreachable automatic child, retry for a bounded interval, then
          * return to the still-owned Patrol/Follow/Attack Move destination. */
@@ -1860,6 +1894,10 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
      * live channel, or walk to it and lose the channel. A player's or a script's Attack cancels the channel first
      * (S_OrderAttack); stun, death and silence end it as before (spell_run_frame). */
     if (S_SpellIsChanneling(self)) return;
+    /* Fix (#1335): an automatic attack also leaves a cast alone, from its turn to the end of its backswing. A caster
+     * struck in its cast point answered the blow and lost its cast, effect and cooldown with it; one struck in its
+     * backswing cut it short. 1.29.2's Paladin, struck all through Holy Light, held its whole 1.67 s castbsw. */
+    if (origin != ATTACK_ORDERED && S_SpellIsCasting(self)) return;
     /* Beginning an attack is incompatible with Shadow Meld. This path is used
      * by explicit attacks, ordinary acquisition, and the automatic retaliation
      * issued by T_Damage(), so clear both invisibility and the explicit Hide
@@ -1870,6 +1908,10 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
      * attack-move, a camp's alert, a hit from 900 away), before the attack order; an Attack order never fires it. */
     if (origin != ATTACK_ORDERED) G_PublishEventWithSource(self, EVENT_UNIT_ACQUIRED_TARGET, target);
     unit_entercombat(self, target);
+    /* A new target starts the chase's stall count afresh (move_chase_blocked): the closest it came to the last one
+     * says nothing about this one. */
+    if (self->goalentity != target && self->movement)
+        self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0;
     self->goalentity = target;
     self->unit_state->attack_target_spawn_time = target->spawn_time;
     /* Birth and other non-attack moves can leave a long wait on the unit.

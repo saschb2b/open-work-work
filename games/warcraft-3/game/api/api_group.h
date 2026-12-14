@@ -121,7 +121,7 @@ static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
         case GROUPENUM_RECT: return !(ent->s.renderfx & RF_HIDDEN) && Box2_containsPoint(q->rect, &ent->s.origin2);
         case GROUPENUM_PLAYER: return ent->s.player == q->player;
         case GROUPENUM_TYPE: return ent->class_id == q->type;
-        case GROUPENUM_SELECTED: return ent->selected & (1u << q->player);
+        case GROUPENUM_SELECTED: return ent->selected & G_PlayerSelectionMask(q->player);
     }
     return false;
 }
@@ -214,43 +214,43 @@ static bool group_target_order(ggroup_t const *whichGroup, uint32_t order, edict
 }
 uint32_t GroupImmediateOrder(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    return jass_pushboolean(j, group_immediate_order(whichGroup, G_StringOrderId(jass_checkstring(j, 2))));
+    return api_order_result(j, group_immediate_order(whichGroup, G_StringOrderId(jass_checkstring(j, 2))));
 }
 uint32_t GroupImmediateOrderById(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    return jass_pushboolean(j, group_immediate_order(whichGroup, (uint32_t)jass_checkinteger(j, 2)));
+    return api_order_result(j, group_immediate_order(whichGroup, (uint32_t)jass_checkinteger(j, 2)));
 }
 uint32_t GroupPointOrder(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
     vec2_t const dest = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return jass_pushboolean(j, group_point_order(whichGroup, order, &dest));
+    return api_order_result(j, group_point_order(whichGroup, order, &dest));
 }
 uint32_t GroupPointOrderLoc(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
-    return jass_pushboolean(j, group_point_order(whichGroup, order, jass_checkhandle(j, 3, "location")));
+    return api_order_result(j, group_point_order(whichGroup, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t GroupPointOrderById(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
     vec2_t const dest = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return jass_pushboolean(j, group_point_order(whichGroup, order, &dest));
+    return api_order_result(j, group_point_order(whichGroup, order, &dest));
 }
 uint32_t GroupPointOrderByIdLoc(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
-    return jass_pushboolean(j, group_point_order(whichGroup, order, jass_checkhandle(j, 3, "location")));
+    return api_order_result(j, group_point_order(whichGroup, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t GroupTargetOrder(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
-    return jass_pushboolean(j, group_target_order(whichGroup, order, jass_checkhandle(j, 3, "widget")));
+    return api_order_result(j, group_target_order(whichGroup, order, jass_checkhandle(j, 3, "widget")));
 }
 uint32_t GroupTargetOrderById(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
-    return jass_pushboolean(j, group_target_order(whichGroup, order, jass_checkhandle(j, 3, "widget")));
+    return api_order_result(j, group_target_order(whichGroup, order, jass_checkhandle(j, 3, "widget")));
 }
 /* Retail enumerates a retained snapshot, so callbacks may remove units or change the group. */
 uint32_t ForGroup(jass_t *j) {

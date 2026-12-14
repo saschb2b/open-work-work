@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 220 (browser 80) gives a running doodad's `s.flags` the `EF_FRAME_CLOCK` bit (#1317,
+[doodad animation](doodad-animation.md#render-rate-frames)); it rides the raw edict record, so a doodad's stand keeps
+playing at render rate after a load.
+
 Version 219 (browser 79) adds `movement_t.path_request`, the number of a walker's path request the shared budget has
 not served yet (#1228). It is runtime state: loading clears it, and `level.paths`, the budget's counters, is not
 saved either, so a walker whose request was pending at the save gets its path on the first tick after loading.

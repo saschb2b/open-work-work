@@ -24,6 +24,12 @@ cstring_t GameSetup_StartRefusal(lobbyStartRow_t const *rows, uint32_t count, bo
         if (!rows[i].taken) continue;
         taken++;
         if (rows[i].team == LOBBY_TEAM_OBSERVER) continue;
+        /* A Share Units row (co-op campaign, #558) is a second human on the row's player: a mission's lobby may hold
+         * only those two, its computers being the script's. It plays, but on no team of its own. */
+        if (rows[i].team == LOBBY_TEAM_SHARED) {
+            playing++;
+            continue;
+        }
         teams |= playing++ && rows[i].team != team;
         team = rows[i].team;
     }

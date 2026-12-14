@@ -228,7 +228,9 @@ static void unit_install_stand_move(edict_t *self) {
         self->currentmove->think == ai_stand && self->animation_request &&
         !strcasecmp(self->animation_request, "stand second"))
         return;
-    G_EndCurrentOrder(self);
+    /* The stand loop of a channelling caster keeps the channel's order current (unit_stand_channel); the channel's own
+     * end stands the caster again with the channel gone (S_SpellEndChannel). */
+    if (!S_SpellIsChanneling(self)) G_EndCurrentOrder(self);
     unit_setmove(self, unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
 }
 
@@ -236,6 +238,13 @@ void unit_stand_no_queue(edict_t *self) {
     if (!self) return;
     unit_prepare_stand(self);
     unit_install_stand_move(self);
+}
+
+/* A channel's caster stands under the order it carries out (spell_begin_channel): the order stays current and no queued
+ * order starts, as 1.29.2's GetUnitCurrentOrder read the channel's order to its end (#1361). */
+void unit_stand_channel(edict_t *self) {
+    unit_prepare_stand(self);
+    unit_setmove(self, unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
 }
 
 void unit_stand(edict_t *self) {
@@ -659,14 +668,14 @@ void unit_die(edict_t *self, edict_t *attacker) {
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         if (client->connected && client->ps.number < MAX_PLAYERS &&
-            (selected_mask & (1u << client->ps.number)))
+            (selected_mask & G_ClientSelectionMask(client))) /* selected on any of its machines (g_views.c) */
             G_SyncClientSelection(client);
     }
 
     owner = G_GetPlayerClientByNumber(self->s.player);
     if (owner && owner->ps.number == self->s.player &&
         (!owner->connected || owner->ps.number >= MAX_PLAYERS ||
-         !(selected_mask & (1u << owner->ps.number))))
+         !(selected_mask & G_ClientSelectionMask(owner))))
         G_InvalidateCommands(owner);
 
     if (no_death_clip) {
@@ -819,6 +828,12 @@ static bool issued_order_ended[MAX_ENTITIES];
  *contracts separate so observing a queue never changes JASS event semantics. */
 static uint32_t unit_order_event_id(cstring_t order) {
     return G_OrderId(order);
+}
+
+/* An order id that attacks target: "attack", or "smart" on a hostile unit (unit_issuetargetorder_now's choice). */
+static bool unit_attack_order(edict_t *self, uint32_t order_id, edict_t *target) {
+    return order_id && (order_id == G_OrderId("attack") ||
+                        (order_id == G_OrderId("smart") && unit_smart_target_is_enemy(self, target)));
 }
 
 #ifdef WC3_SC2API
@@ -1336,6 +1351,12 @@ bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target,
             return accepted;
         }
     }
+    /* 1.29.2 ignores a second attack on the unit this one already attacks: the native returns true and no
+     * ISSUED_TARGET_ORDER fires (#1302, probe repeat-order-events.j), by "attack", by its id or by "smart" on a hostile
+     * unit. A follow, a move on a unit and every repeated point or immediate order fire again. */
+    if (!queue && G_GetIssuedOrderTarget(self) == target && unit_attack_order(self, G_OrderId(order), target) &&
+        unit_attack_order(self, G_GetCurrentOrderId(self), target))
+        return true;
     if (queue && strcmp(order, "smart") && strcmp(order, "move") && strcmp(order, "attack") &&
         strcmp(order, "repair") && strcmp(order, "harvest") && strcmp(order, "militia") && strcmp(order, "militiaoff")) {
         /* Only orders with an owning ability may enter the FIFO. Generic

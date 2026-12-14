@@ -64,6 +64,9 @@ void Online_CloseAdmission(void);
  * rejoins a host by its Product User ID alone: the room is private once the game started. */
 void Online_HoldPeer(netadr_t const *address, bool hold);
 bool Online_Rejoin(netadr_t const *host);
+/* A guest outside any room opens a P2P path to a kept game's host for out-of-band queries ("info"), which the host
+ * answers only while it holds this player (#1236). Joining, hosting, rejoining or leaving ends it. */
+bool Online_Probe(netadr_t const *host);
 void Online_Send(NETSOURCE source, int length, void const *data, netadr_t const *to);
 int Online_Receive(NETSOURCE source, netadr_t *from, sizeBuf_t *message);
 #else
@@ -90,6 +93,7 @@ static inline void Online_HoldPeer(netadr_t const *address, bool hold) { (void)a
 static inline bool Online_Rejoin(netadr_t const *host) {
     (void)host; fprintf(stderr, "Online_Rejoin: this build has no EOS transport\n"); return false;
 }
+static inline bool Online_Probe(netadr_t const *host) { (void)host; return false; } /* no Internet list to fill */
 static inline void Online_Send(NETSOURCE source, int length, void const *data, netadr_t const *to) {
     (void)source; (void)length; (void)data; (void)to;
     fprintf(stderr, "Online_Send: this build has no EOS transport\n");
