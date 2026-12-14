@@ -224,8 +224,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 90: unitOrders_t.react_end, an Attack order's ReactionDelay wait, and its wait move (native 230). */
 /* Browser version 93: each unit's issued and current order, m_unit.c's issued-order arrays (native 233). */
 /* Browser version 94: unitState_t.autocast_scan, the idle autocast's next 3 s scan (native 234). */
-/* Browser version 96: unitOrders_t.follow_far, a follow begun beyond FollowRange + 64 (native 236). */
-static uint32_t const save_version = 96;
+/* Browser version 96: edict_t.facegoal, facestep and facefrom, a SetUnitFacingTimed turn (native 236). */
+/* Browser version 97: unitOrders_t.follow_far, a follow begun beyond FollowRange + 64 (native 237). */
+static uint32_t const save_version = 97;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -367,9 +368,10 @@ static uint32_t const save_version = 96;
  * its point or target and whether it has ended, so GetUnitCurrentOrder reads the same after a load (#1567). */
 /* Version 234 adds unitState_t.autocast_scan, the time of an idle unit's next autocast scan: every 3 s from its
  * creation, moved by each order (#1247). */
-/* Version 236 adds unitOrders_t.follow_far: the follow began beyond FollowRange + 64 of its unit and stops on that
+/* Version 236 adds edict_t.facegoal, facestep and facefrom, the SetUnitFacingTimed turn of a unit's facing (#1568). */
+/* Version 237 adds unitOrders_t.follow_far: the follow began beyond FollowRange + 64 of its unit and stops on that
  * line (#1571). */
-static uint32_t const save_version = 236;
+static uint32_t const save_version = 237;
 
 #endif
 

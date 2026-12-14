@@ -18,6 +18,7 @@ typedef struct {
 } facingCurve_t;
 
 #define FACING_SNAP 0.001f // radians; Warcraft III.exe 0x1162d00, set at 0x4109d0: nearer than this the drawn facing snaps
+#define FACING_TIMED_STOP 0.2f // radians; 1.29.2's SetUnitFacingTimed stops on the update that brings it this near its goal (set-unit-facing-timed.j, 63 turns); the swing's facing gate is the same angle
 
 /* Warcraft III.exe 1.29.2: the static initializer at 0x4109f0 fills 0x1162c00 with these from string literals, 16 bytes
  * a level, and sets levels 9 to 15 like level 0. The table is in no data file. Matched in retail by
@@ -55,10 +56,30 @@ static void M_TurnFacing(edict_t *ent, uint32_t updates) {
         ent->s.angle = ent->facing, ent->turnvel = 0;
 }
 
-/* After every entity thought: turn each drawn facing toward its gameplay facing for the updates of this tick. */
+/* A SetUnitFacingTimed turn of the gameplay facing (#1568): facestep toward facegoal on each update of this tick after
+ * the call, until the facing is within FACING_TIMED_STOP of the goal. 1.29.2's stopped there, short of the goal: 172.8
+ * degrees for 180 over 1.0 s. TODO: a step longer than the angle left was not measured; it stops at the goal. */
+static void M_TurnTimed(edict_t *ent) {
+    float off = remainderf(ent->facegoal - ent->facing, 2.0f * (float)M_PI);
+    FOR_LOOP(i, move_turn_count(ent->facefrom)) {
+        if (fabsf(off) <= FACING_TIMED_STOP)
+            break;
+        ent->facing = remainderf(ent->facing + copysignf(MIN(ent->facestep, fabsf(off)), off), 2.0f * (float)M_PI);
+        off = remainderf(ent->facegoal - ent->facing, 2.0f * (float)M_PI);
+    }
+    if (fabsf(off) <= FACING_TIMED_STOP)
+        ent->facestep = 0.0f;
+}
+
+/* After every entity thought: run each timed turn, then turn each drawn facing toward its gameplay facing for the
+ * updates of this tick. */
 void M_RunFacings(void) {
     uint32_t const updates = move_turn_updates();
-    FOR_LOOP(i, globals.num_edicts)
-        if (g_edicts[i].inuse)
-            M_TurnFacing(&g_edicts[i], updates);
+    FOR_LOOP(i, globals.num_edicts) {
+        if (!g_edicts[i].inuse)
+            continue;
+        if (g_edicts[i].facestep > 0.0f)
+            M_TurnTimed(&g_edicts[i]);
+        M_TurnFacing(&g_edicts[i], updates);
+    }
 }

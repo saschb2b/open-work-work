@@ -79,7 +79,7 @@ ends it as a spell's order ends. A potion (`AB_ITEM`) publishes it in `G_UseItem
 the drink is taken, and ends it at once. A player's click on the slot takes the same path, so it issues the same
 order. Before [#1552](https://github.com/saschb2b/open-work-work/issues/1552), neither issued any order. Not
 measured: a refused use (the potion at full life) and a player's click. The turn before the Flare and the mine is
-[#1563](https://github.com/saschb2b/open-work-work/issues/1563).
+[an item's turn](spell-cast-phases.md#an-items-turn) (#1563).
 
 ## When the order is refused
 

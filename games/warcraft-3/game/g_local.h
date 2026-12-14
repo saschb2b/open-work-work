@@ -2733,6 +2733,10 @@ struct edict_s {
      * that m_facing.c derives from it each frame (#1493). */
     float facing;
     float turnvel; /* radians per 0.03 s update; the drawn facing's turn speed toward facing (m_facing.c) */
+    /* A SetUnitFacingTimed turn of facing (#1568, m_facing.c): its goal in radians, the radians each 0.03 s update turns
+     * toward it (0 for none) and the call's moment in ms, before which the call's tick does not turn it. */
+    float facegoal, facestep;
+    uint32_t facefrom;
     unitState_t *unit_state; /* unit-owned combat, progression, skills, statuses and cooldowns */
     uint32_t unit_flags; /* independent entity gameplay switches; unitFlags_t */
     uint32_t script_unit_types; /* UnitAddType bitmask; bit N = UNIT_TYPE N */
@@ -4097,6 +4101,7 @@ void unit_facegoal(edict_t *self);
 void unit_facefrom(edict_t *self, uint32_t from); /* unit_facegoal on this tick's updates after `from` only (ms) */
 int32_t unit_turn_lag(edict_t const *self, float off, float tol, uint32_t from);
 uint32_t move_turn_updates(void); /* the 0.03 s movement updates in the tick ending at level.time: 3 or 4 */
+uint32_t move_turn_count(uint32_t from); /* those of them after `from` (ms), all for 0 */
 void M_RunFacings(void);
 bool unit_canface(edict_t const *self);
 void unit_setanimation(edict_t *, cstring_t);

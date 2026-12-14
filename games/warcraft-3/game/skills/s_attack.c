@@ -1925,9 +1925,12 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
         self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0;
     self->goalentity = target;
     self->unit_state->attack_target_spawn_time = target->spawn_time;
-    /* Birth and other non-attack moves can leave a long wait on the unit.
-     * Preserve waits only while an authored weapon cooldown is still active. */
-    if (!attack_is_cooling_down(self)) self->wait = 0.0f;
+    /* Birth and other non-attack moves can leave a long wait on the unit. Fix (#1558): the weapon cooldown is a
+     * deadline of its own, which the walk waits for (ai_attack_walk), so the order clears the wait during it too. A
+     * swing stopped before its hit left its damage-point wait (0.5 s for a Footman), which the order kept while the
+     * cooldown ran: re-ordered 0.2 s before the cooldown's end, a Footman swung 0.5 s after the order, where 1.29.2's
+     * swung at the cooldown's end (tools/parity/probes/attack-cooldown-order.j). */
+    self->wait = 0.0f;
     attack_walk(self);
 }
 

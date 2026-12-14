@@ -200,7 +200,7 @@ centre to centre:
 The line is 364, FollowRange + 64 (`FOLLOW_STOP_SLACK`, `G_FollowStopRange` in `skills/s_move.c`): 1.29.2 walked in
 from 362 and stopped from 366. Whether it is + 64 or × 1.21 cannot be told apart without a map that changes
 FollowRange. A follow takes the line only when it begins beyond it: `order_follow_resume` sets
-`unitOrders_t.follow_far` (saved, version 236) from the distance as the follow begins or resumes after a fight. A
+`unitOrders_t.follow_far` (saved, version 237) from the distance as the follow begins or resumes after a fight. A
 follow begun closer keeps FollowRange, an interim stop until #1595 explains 1.29.2's walk-in; standing at the start
 would leave it further off. `ai_follow_walk` lands the far follow's step that would cross the line on it, as
 1.29.2's 0.03 s updates stop within one update; a whole 100 ms step stood 346. Before, every follower stopped at
