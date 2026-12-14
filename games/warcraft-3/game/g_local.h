@@ -684,6 +684,8 @@ typedef enum {
     CAMERA_TARGET_FOLLOW,        // SetCameraTargetController: the look-at target tracks the unit
     CAMERA_TARGET_FOLLOW_FACING, // same, and the camera rotation inherits the unit's facing
     CAMERA_TARGET_ORIENT,        // SetCameraOrientController: the source stays at orient_eye and turns toward the unit
+    CAMERA_TARGET_SELECTION,     // the player's own follow (camera selected, +portraitcamera): FOLLOW, ending when a
+                                 // unit it does not control leaves its selection (#2201, fog-leaks.md)
 } cameraTargetMode_t;
 
 /* Conservative viewport size until runtime row metrics can be verified against retail.

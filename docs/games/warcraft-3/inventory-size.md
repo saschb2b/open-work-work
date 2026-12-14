@@ -64,7 +64,7 @@ draws and hit-tests there.
 
 ## Saves and game caches
 
-- Save version 257 (browser 117) carries the 12 slots and `size` ([save/load](save-load.md)); older saves are rejected,
+- Save version 258 (browser 118) carries the 12 slots and `size` ([save/load](save-load.md)); older saves are rejected,
   as every save version change is.
 - The game cache file (`GAMECACHE_FILE_VERSION` 3, [campaign game cache](campaign-game-cache.md)) keeps retail's six
   slots: `StoreUnit` stores slots 1 to 6, logs each item past them, and `RestoreUnit` gives back a six-slot unit.

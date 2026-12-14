@@ -128,7 +128,12 @@ Version 256 (browser 116) gives `edict_t.unit_flags` the bit `UNIT_FLAG_SPECIAL_
 for such art instead of treating G_Spawn's player 0 as its owner. An older save's effects lack the bit and would go to
 Player 0 through fog again. Kept by the raw edict record; `wc3_fog_effect_leak.*`.
 
-Version 257 (browser 117) grows `inventory_t` to `MAX_INVENTORY` 12 slots and adds its `size`, the slots
+Version 257 (browser 117) lets `clientCamera_t.target_mode` hold `CAMERA_TARGET_SELECTION` (#2201,
+[fog leaks](../../architecture/fog-leaks.md)): the follow `camera selected` and `+portraitcamera` start, which ends
+once a unit the player does not control leaves its selection. An older save calls that follow `CAMERA_TARGET_FOLLOW`,
+a script's, which never ends. Kept by the raw client record; `wc3_camera_follow_fog.*`.
+
+Version 258 (browser 118) grows `inventory_t` to `MAX_INVENTORY` 12 slots and adds its `size`, the slots
 `OwwSetUnitInventorySize` gave a unit on a custom map (#2141, [inventory size](inventory-size.md)). The slots keep their
 edict fixups, `size` rides in the raw pool record; `wc3_inventory_size.size_and_slot_eight_round_trip`.
 
