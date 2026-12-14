@@ -182,6 +182,16 @@ inspection.
   `ai-cast-friends.j`: how creep casters weigh their own units,
   [ai-spell-casting.md](../../docs/games/warcraft-3/ai-spell-casting.md#an-area-of-enemies-ai_cast_enemy_area);
   `routes.j`: routes, group spread and tight corners on Lost Temple and Echo Isles, in both engines).
+- `probes/input-probe.py SCENE.j SCRIPT.txt` — plays one **input** probe on both engines: the scene (a JASS file with
+  `Probe_Start`, spliced with `probes/input-lib.j`) builds units, and the input script (the verbs of
+  [running-the-game.md](../../docs/running-the-game.md#input-scripts) plus `hold`/`release` for Shift, Ctrl and Alt;
+  `console sN` runs the scene's stage N) clicks and presses keys. The lib logs the selection, the camera, a watched
+  unit's order and the resources as rows; retail's script waits for the probe's `input-ready.txt` (retail takes
+  minutes to load, which `oww.py parity` does not wait for), shots of both go to `build/parity/<scene>/shots-*`.
+  `probes/input-diff.py SCENE` lines the shots up by region. Scenes: `input-sel-grid` (what a click hits),
+  `input-sel`, `input-groups`, `input-queue`, `input-smart` (right-click and rally resolution), `input-cards` (one
+  command card per unit type), `input-keys`, `input-tips`, `input-hud`, `input-stats`, `input-ground`.
+  On a machine without GE-Proton set `OWW_FFMPEG` to an ffmpeg with x11grab and put wineserver on `PATH`.
 - `route_probe.py build|oww|compare` — splices `probes/routes.j` into your own stock melee maps
   (`build/parity/routes/`), plays them headless in Open Work Work with a private user folder, and compares a retail
   trace with ours per scene and unit: arrival, path length, end point, the widest gap between the paths and a group's
