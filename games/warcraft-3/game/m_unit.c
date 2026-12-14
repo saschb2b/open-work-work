@@ -670,14 +670,14 @@ void unit_die(edict_t *self, edict_t *attacker) {
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         if (client->connected && client->ps.number < MAX_PLAYERS &&
-            (selected_mask & (1u << client->ps.number)))
+            (selected_mask & G_ClientSelectionMask(client))) /* selected on any of its machines (g_views.c) */
             G_SyncClientSelection(client);
     }
 
     owner = G_GetPlayerClientByNumber(self->s.player);
     if (owner && owner->ps.number == self->s.player &&
         (!owner->connected || owner->ps.number >= MAX_PLAYERS ||
-         !(selected_mask & (1u << owner->ps.number))))
+         !(selected_mask & G_ClientSelectionMask(owner))))
         G_InvalidateCommands(owner);
 
     if (no_death_clip) {

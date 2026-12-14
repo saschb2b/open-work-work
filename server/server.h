@@ -87,6 +87,8 @@ struct client {
     struct { uint32_t sequence, framenum, slot, ordinal; } sent_frames[UPDATE_BACKUP * 4]; // netchan packet -> snapshot it carried
     uint32_t rate_clear_msec;     // svs.realtime when this client's modem link has drained its last snapshot
     uint32_t playernum;
+    uint32_t view;                // which machine of its player this is, from begin: 0 the first, then 1.. on a shared seat
+                                  // (game_export.ClientView: each keeps its own camera and selection)
     uint32_t lobby_slot;
     uint32_t drop_time;
     uint32_t lastmessage;         // svs.realtime of the last packet accepted from this client; lobby timeout
@@ -148,6 +150,8 @@ extern struct server {
     bool loading_hold;           /* this frame: still waiting; spawned clients get no snapshots yet */
     bool loading_released;       /* every player loaded (or the wait timed out); later joins never pause */
     bool defer_unicast;          /* coalesce PF_Unicast payloads into the frame/begin packet instead of flushing each */
+    struct { edict_t *ent; int32_t view; } unicast_view; /* game_import.UnicastView: unicasts to ent reach its view's
+                                                          * machine only; ent NULL while the game names none */
     uint32_t loading_wait_start; /* svs.realtime when the wait began, for sv_load_wait_ms */
     uint32_t load_gone;          /* bit per player number: a loaded save's player nobody took, who leaves at the first
                                   * frame (sv_lobby_load.c) */
@@ -292,9 +296,11 @@ client_t *SV_ClientForEdictRecipient(edict_t *ent);
     for (client_t *cl = svs.clients; cl < svs.clients + svs.num_clients; cl++) \
         if (cl->state == cs_spawned && cl->edict == (seat))
 bool SV_SeatShared(client_t const *cl);
+void SV_ClientView(client_t const *cl, clientViewEvent_t event);
 bool SV_ClientIsLocal(edict_t const *ent);
 uint32_t SV_ClientPlayerNumber(client_t const *cl);
 void PF_Unicast(edict_t *ent);
+void PF_UnicastView(edict_t *ent, int32_t view);
 void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume,
                          float attenuation, float timeofs, soundPolicy_t const *policy);
 void SV_StartSound(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume, float attenuation,

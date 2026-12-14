@@ -8,7 +8,9 @@ void SV_ParseCameraPosition(sizeBuf_t *msg, client_t *client) {
      * the replacement client completes `begin`; consume it without addressing
      * the new world's still-unassigned player edict. */
     if (client->state != cs_spawned || !clent) return;
+    SV_ClientView(client, CLIENT_VIEW_ENTER); /* a pan moves this machine's camera only */
     ge->ClientInput(clent, &(inputCmd_t){ .action = BZ_INPUT_FOCUS, .focus = {x, y} });
+    SV_ClientView(client, CLIENT_VIEW_EXIT);
 }
 
 /* A text of the player's own its client sends before begin (CL_GameUserText): the game reads it for the player. One
@@ -48,9 +50,13 @@ void SV_ParseClientMessage(sizeBuf_t *msg, client_t *client) {
                 /* Camera preferences precede `begin` on the same ordered
                  * message so the game can apply them before map scripts.
                  * No gameplay input is accepted until the client is spawned. */
-                if (client->edict && (client->state == cs_spawned ||
-                    (client->state == cs_connected && cmd.action == BZ_INPUT_CAMERA_PREFERENCE)))
+                if (client->edict && client->state == cs_spawned) {
+                    SV_ClientView(client, CLIENT_VIEW_ENTER);
                     ge->ClientInput(client->edict, &cmd);
+                    SV_ClientView(client, CLIENT_VIEW_EXIT);
+                } else if (client->edict && client->state == cs_connected && cmd.action == BZ_INPUT_CAMERA_PREFERENCE) {
+                    ge->ClientInput(client->edict, &cmd);
+                }
                 break;
             }
             case clc_camera_position:

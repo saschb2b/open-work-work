@@ -398,6 +398,7 @@ static void SV_DropClientNotify(client_t *cl, bool notify) {
     /* A shared seat's player stays in the game while another of its connections plays it: the game, which knows one
      * client, would have its player leave (a campaign's defeat) when the second machine quit. */
     if (cl->state == cs_spawned && cl->edict && !SV_SeatShared(cl)) ge->ClientDisconnect(cl->edict);
+    else if (cl->state == cs_spawned) SV_ClientView(cl, CLIENT_VIEW_GONE); /* its camera and selection go with it */
     SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
     SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
     SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
