@@ -293,6 +293,21 @@ Peasant requested at (1600, -7072) as follows, sampled immediately after `Create
 With the camp removed, the one-second delay trial from (1600, -6400) to (3728, -7024) ended at
 (2340, -7311) in 1.29.2 and (2352, -7312) here. Both Peasants had 220 life and order zero.
 
+**The route round the tree** ([#1149](https://github.com/saschb2b/open-work-work/issues/1149)). The same order
+with the camp in place and the clock at midnight (`shore-attack.j`) shows the two routes split from the first
+step, though both end at the same stand point. An LTlt at (2112, -6976) (4 by 4 cells, x 2048 to 2176, y -7040 to
+-6912) stands between the Peasant and (2352, -7312):
+
+| | First leg | Then | Length |
+| --- | --- | --- | --- |
+| Open Work Work | straight to (2032, -6896), the tree's north-west corner | down its west face to (2032, -7056), then (2288, -7312) | about 1244 |
+| 1.29.2 | straight to about (2030, -7176), 120 below the tree's south-west corner | east-south-east to the point | about 1226 |
+
+Ours is a complete bounded route (`CM_FindBoundedPath`, status complete, four turns) that hugs the corners. 1.29.2's
+first leg turns 120 below a corner that it could have cut. The two lengths are within 20, a near tie of the kind
+[above](#one-fresh-order-per-map), so no rule follows from one scene. On Lost Temple it costs the Golem 0.56 s: its
+first swing is at 3.7 s here and 3.14 s in 1.29.2, because the Peasant on the tree's west face is farther from it.
+
 For the shore and square offset probes, use `route_probe.splice` without the third argument so it calls
 `Probe_Start()`. For the shore, take `war3map.j` from `Maps/(4)LostTemple.w3m` and pack into a copy of that
 map. For the squares, use the generated flat map [above](#running-it). Run each packed map through

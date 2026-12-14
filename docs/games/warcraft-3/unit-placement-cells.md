@@ -271,6 +271,12 @@ new orders every 0.03 s, it waits longer, but by an amount that does not grow wi
 
 Strictly newest first, every one of those floods would hold the detour until it ended at 4 s.
 
+Here the same scene never stops. The Footman meets the blocker at 1.1 s, 1.29.2's walker stands 68 short of it, and
+ours slides round it at once with no new path, flood or not. The 1.29.2 delays above also fall as the flood grows
+from 20 to 80 orders every 0.03 s, which no fixed order of serving explains. So a re-path served from the budget would
+first need the stop it waits in, and an ordering rule for that stop that these six runs do not determine
+([#1228](https://github.com/saschb2b/open-work-work/issues/1228)).
+
 Move serves each leg's first path the same way (`move_path_granted` in `s_move.c`). A leg asks when it
 starts (`move_reset_progress`), and the first walker to ask in a tick runs that tick's pass. The pass
 hands out 29 paths for each 0.06 s service in the tick, newest request first. A walker whose request is
@@ -290,7 +296,10 @@ each. Re-paths do not use the budget, because a walker here slides round a block
 path ([#1228](https://github.com/saschb2b/open-work-work/issues/1228)). Wintermaul's left lane hardly
 changes with the budget: at 105 s its front is at −2248 and its mean at 357 (1.29.2: 509 and 3007). The
 490 Shades are ordered at once and all walk within about 1 s, so the budget cannot account for the slow lanes
-([#969](https://github.com/saschb2b/open-work-work/issues/969)).
+([#969](https://github.com/saschb2b/open-work-work/issues/969)). Counting idle units in a leg's first route
+([#1307](https://github.com/saschb2b/open-work-work/issues/1307), below) leaves it as well: the front at 105 s is at
+−2249. With that change the columns' first step with 300 far-off walkers is still 0.8 to 0.9 s (1.29.2: 0.7 to
+0.8 s), and 0.2 to 0.3 s with them idle (1.29.2: 0.2 s).
 
 A re-path presupposes a route that counts idle units, and Open Work Work's did not.
 `tools/parity/probes/move-u-pocket.j` puts a Footman inside a U of paused Neutral Passive Footmen that opens
