@@ -288,7 +288,7 @@ it is 0 and the hero idles where it stood (#1457). One 250 away hit on, picked u
 650 acquisition range. While an arrow is armed, and after it left until its cast ends at FINISH,
 `attack_target_out_of_range_for_mode` uses the larger of the weapon's range and `S_ArrowCastRange` (the arrow's
 `Rng` at its rank), edge to edge like every attack range. At FINISH `S_ArrowCastFrame` ends the order the swing
-was taken under (`unitState_t.arrow_order`, save 222) while the hero still holds it. Its FINISH and ENDCAST triggers
+was taken under (`unitState_t.arrow_order`, save 223) while the hero still holds it. Its FINISH and ENDCAST triggers
 run first, through `G_RunEventsNow`, and still read the arrow's order, as retail's read 852173 there. Unless one of
 them gave another order, the hero then stands and takes its acquisition turn at once, as a cast's end does
 (`spell_cast_end`). Test:

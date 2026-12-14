@@ -21,7 +21,7 @@ Multiboard (17): create/destroy, display, minimize/`IsMultiboardMinimized`, titl
 
 TextTag (11): create/destroy, text+height, color, `SetTextTagPos` (terrain-relative world coordinates), `PosUnit`, velocity (a share of the viewport's height a second, [measured](attack-damage.md#combat-text-velocity)), visibility, permanent, lifespan, fadepoint.
 
-`IsMultiboardDisplayed`, `MultiboardSuppressDisplay`, `MultiboardGetTitleText` and `MultiboardClear` (row and column counts to 0) are registered. `MultiboardSetTitleTextColor` is still ignored. Boards take any size; see [Size and storage](#size-and-storage).
+`IsMultiboardDisplayed`, `MultiboardSuppressDisplay`, `MultiboardGetTitleText` and `MultiboardClear` (row and column counts to 0) are registered, and so is `MultiboardSetTitleTextColor`. Boards take any size; see [Size and storage](#size-and-storage).
 
 ## Size and storage
 
@@ -178,7 +178,11 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   then. Team Resources' name column is an estimate (`BZ_WC3_MB_NAME_CHAR_WIDTH` per byte, at least
   `BZ_WC3_MB_NAME_MIN_WIDTH`), so a name of wide letters past it is cut at the column rather than running into the
   gold column. Test: `wc3_multiboard_cell_clip.*`.
-- **Title color.** `MultiboardSetTitleTextColor` is still a stub, so the FDF's gold `FontColor` stands.
+- **Title color.** `MultiboardSetTitleTextColor` stores the colour on the board (`title_color`, saved); a board
+  whose colour was never set (alpha 0) keeps `EscMenuLabelTextTemplate`'s gold `FontColor`, and so does Team
+  Resources. The title frame is one FDF frame for every board, so `MultiboardWrite` sets the colour for that write and
+  puts the FDF's back. Probe `kern-pairs.j` sets it white, and 1.29.2 drew a white title (#1408). Test:
+  `wc3_multiboard_title_color.*`.
 - **Minimize.** The button folds the board the clicker sees to its strip, for that player only, through the state
   `MultiboardMinimize` sets (`G_SetMultiboardMinimized`); with no map board it folds Team Resources
   (`level.team_resources_collapsed_clients`). A folded board writes no backdrop, list or cells, and the button's

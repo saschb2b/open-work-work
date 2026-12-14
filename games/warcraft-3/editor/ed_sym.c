@@ -4,9 +4,11 @@
  * part of the map a click would copy is tinted under the pointer, and the click copies that half or quarter over the
  * rest, mirrored or turned about the centre of war3map.w3e's vertices: the vertices as they are (heights, tiles,
  * cliffs, water, flags), the doodads and units, each copy facing the mirrored or turned way but a building, item or
- * start location, which keeps BuildingAngle's facing (Ed_SymKeepsFacing). What stood in the rest is removed. A copy of a player's unit is owned by the player whose start location the copy of the first player's
- * start location lands nearest, else by the first player of war3map.w3i (then of the 24) that has none. Everything
- * is one edit (ed_batch.c), named World Editor's WESTRING_UNDO_TERRAIN_FLIP or _ROTATE.
+ * start location, which keeps BuildingAngle's facing (Ed_SymKeepsFacing), and the regions and cameras, each copy
+ * named "<name> N" (Ed_SymMark). What stood in the rest is removed, but a region or camera the triggers name, which
+ * stays and is counted on the status bar. A copy of a player's unit is owned by the player whose start location the
+ * copy of the first player's start location lands nearest, else by the first player of war3map.w3i (then of the 24)
+ * that has none. Everything is one edit (ed_batch.c), named World Editor's WESTRING_UNDO_TERRAIN_FLIP or _ROTATE.
  *
  * A vertex is a point (dx, dy) from the centre in half vertices, so the centre column of an odd side is 0 and every
  * transform maps vertices onto vertices. The part copied is the one holding the clicked point; each mode's test
@@ -19,9 +21,11 @@
 #include "ed_doodad.h"
 #include "ed_group.h"
 #include "ed_region.h"
+#include "ed_trigrefs.h"
 #include "ed_unit.h"
 #include "editor/edp_cmd.h"
 #include "editor/edp_ui.h"
+#include "games/warcraft-3/common/w3_jassgen_local.h" /* W3_VarName: a region's gg_rct_ global as the script names it */
 #include "games/warcraft-3/common/w3_models.h"
 #include "games/warcraft-3/common/w3_placing.h"
 #include <math.h>
@@ -32,7 +36,9 @@
 #define ED_SYM_STARTS 64   // start locations outside the part one symmetry pairs up; more than 24 players have
 #define ED_SYM_SAME 1.0f   // world units; a copy this near the original (on the axis) or an earlier copy is not made
 #define ED_SYM_TINT 64     // alpha of 255; the part a click copies, in the palettes' chosen colour, see-through
-#define ED_SYM_LAYERS (LAYER_UNITS + 1) // the layers copied: doodads and units
+#define ED_SYM_LAYERS 4    // the layers copied (ed_sym_layers): doodads, units, regions and cameras
+#define ED_SYM_VAR 128     // bytes; a region's or camera's generated global, gg_rct_ or gg_cam_ and its name
+#define ED_SYM_NAME 192    // bytes; a copy's name: the original's and " N"
 #define ED_SYM_NEAR 1.0f   // world units before the camera (clip space w) where the tinted part is cut: what lies behind
                            // has no place on the screen
 #define ED_SYM_GUARD 2.0f  // the tint is cut this many half windows from the centre: past the window, and well inside
@@ -47,6 +53,9 @@ static float const ed_sym_cuts[5][4] = {
     { 0, 1, ED_SYM_GUARD, 0 },
     { 0, -1, ED_SYM_GUARD, 0 },
 };
+
+/* The layers a symmetry copies, in the order their edits run. */
+static edLayer_t const ed_sym_layers[ED_SYM_LAYERS] = { LAYER_DOODADS, LAYER_UNITS, LAYER_REGIONS, LAYER_CAMERAS };
 
 /* A mode: World Editor's undo name for it, ed_symmetry's word, what the menu says after the undo name, its copies'
  * transforms of (dx, dy) as (m0 dx + m1 dy, m2 dx + m3 dy), and whether it needs a square map. */
@@ -74,10 +83,11 @@ typedef struct {
     float s[2];
 } edSymPart_t;
 
-/* The armed mode, the menu's and the palette's labels, and what the last symmetry removed and placed. */
+/* The armed mode, the menu's and the palette's labels, and what the last symmetry removed, placed and kept outside
+ * the part (regions and cameras the triggers name). */
 static struct {
     edSymMode_t armed;
-    uint32_t removed, placed;
+    uint32_t removed, placed, kept;
     char labels[SYM_COUNT][EDP_CMD_TEXT_MAX]; /* the palette's label size, which the menu shows too */
 } edsym;
 
@@ -231,42 +241,122 @@ static bool Ed_SymCopy(edSymPart_t const *p, uint32_t k, edLayer_t l, uint32_t i
     return true;
 }
 
+/* A record's creation number: a doodad's or unit's editor id, a region's index; NULL for a camera, which has none. */
 static uint32_t *Ed_SymNumber(edLayer_t l, void *rec) {
-    return l == LAYER_DOODADS ? &((dooDoodad_t *)rec)->editorId : &((dooUnit_t *)rec)->editorId;
+    switch (l) {
+    case LAYER_DOODADS: return &((dooDoodad_t *)rec)->editorId;
+    case LAYER_UNITS: return &((dooUnit_t *)rec)->editorId;
+    case LAYER_REGIONS: return &((w3rRegion_t *)rec)->index;
+    default: return NULL;
+    }
 }
 
-/* The doodads and units: those outside the part removed (from the highest index of a layer down, so no removal moves
- * a record a later one names), then each copy of those in it placed at the ends of the lists with the next creation
- * numbers, as one group. Counts what it removed and placed. */
-static void Ed_SymObjects(edSymPart_t const *p, uint32_t *removed, uint32_t *placed) {
+static uint32_t Ed_SymCount(edLayer_t l) { return Ed_List(l) ? ARRAY_COUNT(Ed_List(l)->recs) : 0; }
+static void *Ed_SymRec(edLayer_t l, uint32_t i) { return Ed_List(l)->recs + i * ed_places[l].size; }
+static char **Ed_SymName(edLayer_t l, void *rec) {
+    return l == LAYER_REGIONS ? &((w3rRegion_t *)rec)->name : &((w3cCamera_t *)rec)->name;
+}
+
+/* Where a record stands for the symmetry: a region at its centre, the others at their place (a camera's target). */
+static void Ed_SymAt(edLayer_t l, uint32_t i, float at[2]) {
+    float const *r = Ed_Pos(l, i);
+    at[0] = l == LAYER_REGIONS ? (r[0] + r[2]) / 2 : r[0], at[1] = l == LAYER_REGIONS ? (r[1] + r[3]) / 2 : r[1];
+}
+
+/* Whether the triggers name region or camera i as its generated global (gg_rct_, gg_cam_): one outside the part then
+ * stays, as removing it would leave the script naming a region the map no longer has. */
+static bool Ed_SymUsed(edLayer_t l, uint32_t i) {
+    char var[ED_SYM_VAR];
+    if (l != LAYER_REGIONS && l != LAYER_CAMERAS) return false;
+    W3_VarName(l == LAYER_REGIONS ? "gg_rct_" : "gg_cam_", *Ed_SymName(l, Ed_SymRec(l, i)), var, sizeof(var));
+    return Ed_TrigRefsCollect(var, NULL, 0) > 0;
+}
+
+/* Whether a region's (camera's) name is another's: one of the layer's that the n edits before do not remove, or of a
+ * copy they place. A removed one's name is free, so a symmetry made again names its copies as the last one did. */
+static bool Ed_SymTaken(edLayer_t l, cstring_t name, edCmd_t *cmds, uint32_t n) {
+    FOR_LOOP(i, Ed_SymCount(l)) {
+        char const *s = *Ed_SymName(l, Ed_SymRec(l, i));
+        bool gone = false;
+        FOR_LOOP(j, n) gone = gone || (cmds[j].kind == CMD_DELETE && cmds[j].layer == l && cmds[j].index == i);
+        if (s && !gone && !strcmp(s, name)) return true;
+    }
+    FOR_LOOP(j, n) if (cmds[j].kind == CMD_PLACE && cmds[j].layer == l && !strcmp(*Ed_SymName(l, &cmds[j].rec), name)) return true;
+    return false;
+}
+
+/* Copy k of region or camera i into c, the n edits before it in cmds: a region's corners mirrored or turned (a quarter
+ * turn swaps its width and height), a camera's target and rotation; named "<name> 2", or the first number on no
+ * other region (camera) or copy, as the generated global must be unique. False, logged, when memory runs out. */
+static bool Ed_SymMark(edSymPart_t const *p, uint32_t k, uint32_t i, edCmd_t *cmds, uint32_t n) {
+    edCmd_t *c = &cmds[n];
+    edLayer_t const l = c->layer;
+    char name[ED_SYM_NAME], **to = Ed_SymName(l, &c->rec);
+    void const *src = Ed_SymRec(l, i);
+    bool const ok = l == LAYER_REGIONS ? W3_CopyRegion(src, &c->rec.region) : W3_CopyCamera(src, &c->rec.camera);
+    if (!ok) return Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for a symmetry's copy of %s", *Ed_SymName(l, (void *)src)), false;
+    if (l == LAYER_REGIONS) {
+        float *r = c->rec.region.rect, a[2], b[2];
+        Ed_SymPoint(p, k, r, a), Ed_SymPoint(p, k, r + 2, b);
+        r[0] = MIN(a[0], b[0]), r[1] = MIN(a[1], b[1]), r[2] = MAX(a[0], b[0]), r[3] = MAX(a[1], b[1]);
+    } else {
+        w3cCamera_t *cam = &c->rec.camera;
+        Ed_SymPoint(p, k, cam->target, cam->target);
+        cam->rotation = Ed_SymFacing(p, k, cam->rotation * (float)M_PI / 180) * 180 / (float)M_PI;
+    }
+    for (uint32_t s = 2; snprintf(name, sizeof(name), "%s %u", *to ? *to : "", s), Ed_SymTaken(l, name, cmds, n); s++)
+        ;
+    free(*to);
+    if ((*to = W3_StrDup(name))) return true;
+    W3_ReleaseRecord(ed_places[l].kind, &c->rec);
+    return Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for a symmetry copy's name"), false;
+}
+
+/* The doodads, units, regions and cameras: those outside the part removed (from the highest index of a layer down, so
+ * no removal moves a record a later one names), but a region or camera the triggers name; then each copy of those in
+ * it placed at the ends of the lists with the next creation numbers, as one group. Counts what it removed, placed and
+ * kept. */
+static void Ed_SymObjects(edSymPart_t const *p, uint32_t *removed, uint32_t *placed, uint32_t *kept) {
     int32_t owners[ED_SYM_MAX][ED_SYM_SLOTS];
-    uint32_t total = 0, n = 0, next[ED_SYM_LAYERS] = { 0 }, tail[ED_SYM_LAYERS] = { 0 };
-    FOR_LOOP(l, ED_SYM_LAYERS) total += Ed_List(l) ? ARRAY_COUNT(Ed_List(l)->recs) : 0;
+    uint32_t total = 0, n = 0, next[LAYER_COUNT] = { 0 }, tail[LAYER_COUNT] = { 0 };
+    float at[2];
+    FOR_LOOP(j, ED_SYM_LAYERS) total += Ed_SymCount(ed_sym_layers[j]);
     edCmd_t *cmds = total ? calloc(total * (1 + ED_SYM_MAX), sizeof(*cmds)) : NULL;
     if (!total || !cmds) {
         if (total) Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for the symmetry of %u objects", total);
         return;
     }
     Ed_SymOwners(p, owners);
-    FOR_LOOP(l, ED_SYM_LAYERS) {
-        uint32_t const count = Ed_List(l) ? ARRAY_COUNT(Ed_List(l)->recs) : 0;
+    FOR_LOOP(j, ED_SYM_LAYERS) {
+        edLayer_t const l = ed_sym_layers[j];
+        uint32_t const count = Ed_SymCount(l);
         tail[l] = count;
-        FOR_LOOP(i, count) next[l] = MAX(next[l], *Ed_SymNumber(l, Ed_List(l)->recs + i * ed_places[l].size) + 1);
+        FOR_LOOP(i, count) {
+            uint32_t const *num = Ed_SymNumber(l, Ed_SymRec(l, i));
+            if (num) next[l] = MAX(next[l], *num + 1);
+        }
         for (uint32_t i = count; i-- > 0;) {
-            if (Ed_SymKeeps(p, Ed_Pos(l, i))) continue;
+            Ed_SymAt(l, i, at);
+            if (Ed_SymKeeps(p, at)) continue;
+            if (Ed_SymUsed(l, i)) {
+                (*kept)++;
+                continue;
+            }
             cmds[n++] = (edCmd_t){ .kind = CMD_DELETE, .layer = l, .index = i }, tail[l]--;
         }
     }
     *removed = n;
-    FOR_LOOP(l, ED_SYM_LAYERS) FOR_LOOP(i, Ed_List(l) ? ARRAY_COUNT(Ed_List(l)->recs) : 0) {
-        float const *pos = Ed_Pos(l, i);
-        if (!Ed_SymIn(p, pos[0] - p->c[0], pos[1] - p->c[1])) continue;
+    FOR_LOOP(j, ED_SYM_LAYERS) FOR_LOOP(i, Ed_SymCount(ed_sym_layers[j])) {
+        edLayer_t const l = ed_sym_layers[j];
+        Ed_SymAt(l, i, at);
+        if (!Ed_SymIn(p, at[0] - p->c[0], at[1] - p->c[1])) continue;
         FOR_LOOP(k, ed_sym_modes[p->mode].count) {
             edCmd_t *c = &cmds[n];
-            if (Ed_SymRepeats(p, k, pos)) continue;
+            if (Ed_SymRepeats(p, k, at)) continue;
             *c = (edCmd_t){ .kind = CMD_PLACE, .layer = l, .index = tail[l] };
-            if (!Ed_SymCopy(p, k, l, i, owners[k], c)) continue;
-            *Ed_SymNumber(l, &c->rec) = next[l]++;
+            if (!(l >= LAYER_REGIONS ? Ed_SymMark(p, k, i, cmds, n) : Ed_SymCopy(p, k, l, i, owners[k], c))) continue;
+            uint32_t *num = Ed_SymNumber(l, &c->rec);
+            if (num) *num = next[l]++;
             tail[l]++, n++;
         }
     }
@@ -281,17 +371,19 @@ bool Ed_SymCan(edSymMode_t mode) {
 }
 
 bool Ed_SymApply(edSymMode_t mode, float x, float y) {
-    edsym.removed = edsym.placed = 0;
+    edsym.removed = edsym.placed = edsym.kept = 0;
     if (!Ed_SymCan(mode)) return false;
     edSymPart_t const p = Ed_SymPartAt(mode, x, y);
     Ed_EndDrag();
     Ed_BatchBegin();
     Ed_BatchName(ed_sym_modes[mode].undo);
     Ed_SymTerrain(&p);
-    Ed_SymObjects(&p, &edsym.removed, &edsym.placed);
+    Ed_SymObjects(&p, &edsym.removed, &edsym.placed, &edsym.kept);
     Ed_BatchClose();
-    fprintf(stderr, "editor: %s %s from %.0f %.0f: %u objects removed, %u copies placed\n", Ed_Text(ed_sym_modes[mode].undo),
-            ed_sym_modes[mode].what, x, y, edsym.removed, edsym.placed);
+    fprintf(stderr, "editor: %s %s from %.0f %.0f: %u objects removed, %u copies placed, %u kept for the triggers\n",
+            Ed_Text(ed_sym_modes[mode].undo), ed_sym_modes[mode].what, x, y, edsym.removed, edsym.placed, edsym.kept);
+    if (edsym.kept) /* what stays outside the part is said, not left to be found: the tool otherwise clears it */
+        snprintf(ed.status, sizeof(ed.status), "Symmetry kept %u regions and cameras outside the part: the triggers use them", edsym.kept);
     return true;
 }
 
@@ -398,8 +490,8 @@ static void Ed_Symmetry_f(void) {
     if (!Ed_SymCan(mode)) return Ed_ReplyError("ed_symmetry: %s needs a square map", ed_sym_modes[mode].word);
     if (argc == 2) return Ed_SymArm(mode), Ed_Reply("symmetry armed %s", ed_sym_modes[mode].word);
     Ed_SymApply(mode, x, y);
-    Ed_Reply("symmetry %s removed=%u placed=%u history=%u/%u", ed_sym_modes[mode].word, edsym.removed, edsym.placed,
-             ed.doc.done, ed.doc.count);
+    Ed_Reply("symmetry %s removed=%u placed=%u kept=%u history=%u/%u", ed_sym_modes[mode].word, edsym.removed,
+             edsym.placed, edsym.kept, ed.doc.done, ed.doc.count);
 }
 
 /* The labels from World Editor's undo names, which have loaded (Ed_LoadWorldEdit runs before ed_control.c's init),
