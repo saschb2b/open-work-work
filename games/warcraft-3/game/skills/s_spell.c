@@ -3029,9 +3029,13 @@ static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *uni
     if (!spell_validate(NULL, caster, code, level, unit, 0.0f, NULL) ||
         !S_SpellAllowsTarget(code, caster, unit)) return false;
     /* Fix (#1446): an order at a unit its player cannot see was taken and walked to it. 1.29.2 refuses it, as it
-     * refuses an arrow there (tools/parity/probes/spell-fogged-target.j). */
-    if (S_UnitIsHiddenFromPlayer(unit, caster->s.player) || !G_FowPlayerCanHoverEntity(caster->s.player, unit))
-        return false;
+     * refuses an arrow there (tools/parity/probes/spell-fogged-target.j).
+     * Fix (#1743): the four neutral owners have no fog grid (G_FowTerrainViewers), so every enemy was in their fog and
+     * a Neutral Hostile creep refused each script cast at one. 1.29.2 takes it, 3000 away too, past any creep's sight
+     * (neutral-fogged-target.j), as IsUnitVisible shows them every unit (#1117). */
+    bool const neutral = caster->s.player >= PLAYER_NEUTRAL_AGGRESSIVE && caster->s.player <= PLAYER_NEUTRAL_PASSIVE;
+    if (S_UnitIsHiddenFromPlayer(unit, caster->s.player) ||
+        (!neutral && !G_FowPlayerCanHoverEntity(caster->s.player, unit))) return false;
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
     if (!S_SpellTargetInRange(caster, unit, range))
         return spell_begin_target_approach(caster, code, unit, NULL, NULL, 0);
