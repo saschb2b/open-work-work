@@ -1633,7 +1633,7 @@ typedef struct {
 } unitbalance_t;
 
 #define UNIT_BALANCE_BUILDING 0x1 // bit; current rooted/building mode; immutable unit-type metadata remains separate
-#define UNIT_BALANCE_PERMANENT_INVISIBLE 0x2 // bit; cached Apiv classification for hot per-viewer FOW checks
+#define UNIT_BALANCE_PERMANENT_INVISIBLE 0x2 // bit; cached permanent invisibility (Apiv, or Burrow's burrowed form) for hot per-viewer FOW checks
 #define UNIT_BALANCE_GHOST_INVISIBLE 0x4 // bit; Agho persistent invisibility; detection reveals without breaking it
 #define UNIT_BALANCE_RESTATED 0x8 // bit; bounty, level and attribute gains above are this unit's own (G_RestatUnit)
 #define UNIT_BALANCE_GHOST_VISIBLE 0x10 // bit; Aeth: other units walk through this one (s_move.c filter_blockers)
