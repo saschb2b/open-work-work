@@ -290,8 +290,7 @@ bool G_IssueUnitBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const 
             G_RefundBuilding(client, building_id);
             return false;
         }
-        G_PublishIssuedPointOrder(builder, building_id, &snapped, issuer_player, "build");
-        return true;
+        return true; /* its issued-order event fires as the entry starts (CAbilityBuild, #1988) */
     }
     if (!queue) G_ClearUnitOrderQueue(builder);
     if (!G_ExecuteBuildOrder(builder, building_id, &snapped)) return false;
@@ -761,8 +760,10 @@ BZ_ABILITY_PROC(CAbilityBuild) {
         build_clear_queued_indicator(queued);
         G_RefundBuilding(G_GetPlayerClientByNumber(ent->s.player), queued->order_id);
         if (msg == A_QUEUE_ORDER_CANCEL) return true;
-        return call->item && call->item->code &&
-               G_ExecuteBuildOrder(ent, call->item->code, &queued->point);
+        if (!call->item || !call->item->code || !G_ExecuteBuildOrder(ent, call->item->code, &queued->point)) return false;
+        /* 1.29.2 fired a Shift-queued build's point-order event as the entry started, not at the click (#1988). */
+        G_PublishIssuedPointOrder(ent, queued->order_id, &queued->point, queued->issuer_player, "build");
+        return true;
     }
     return false;
 }

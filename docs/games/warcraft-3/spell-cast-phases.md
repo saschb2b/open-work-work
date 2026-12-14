@@ -234,10 +234,10 @@ Until then `GetUnitCurrentOrder` read the morph's order, also in the `FINISH` an
 player's click, which reaches the same `unit_issue_point_order`.
 
 The engine: `unit_issue_point_order` (`m_unit.c`) queues one of those four orders while `S_SpellIsHeld`, unpublished,
-and `G_UnitStartNextQueuedOrder` keeps a held unit's queue shut. `spell_hold_end` reads the first queued order before
-the end (`G_UnitHeldOrder`), runs `FINISH` and `ENDCAST` under the morph's order, ends that order, then starts the
-queued one (unless the stand at the end already did) and issues it (`G_UnitIssueHeldOrder`), its triggers run in that
-frame. A trigger at the end that gives its own order wins. Test: `games/warcraft-3/game/tests/t_morph_order_wait.c`.
+and `G_UnitStartNextQueuedOrder` keeps a held unit's queue shut. `spell_hold_end` counts the queued orders before
+the end, runs `FINISH` and `ENDCAST` under the morph's order, ends that order, then starts the queued one
+(`G_UnitIssueHeldOrder`, unless the stand at the end already did), and starting it fires its issued-order event
+([#1988](order-queue.md#queued-orders-fire-their-event-when-they-start)); its triggers run in that frame. A trigger at the end that gives its own order wins. Test: `games/warcraft-3/game/tests/t_morph_order_wait.c`.
 
 #### The order back
 
