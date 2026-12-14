@@ -888,7 +888,7 @@ static void unit_moveindirection_policy(edict_t *self,
     /* Runtime PropWindow follows SetUnitPropWindow's native radians contract;
      * spawn converts authored UnitData degrees once at the boundary. */
     float const window = self->unitinfo.PropWindow;
-    float const delta = fabsf(angle_wrap(self->movement->heading - self->s.angle));
+    float const delta = fabsf(angle_wrap(self->movement->heading - self->facing));
     if (delta >= window) {
         move_route_wait_diag(self, false, MOVE_DIAG_NONE);
         move_stand_without_translation(self);
@@ -903,7 +903,7 @@ static void unit_moveindirection_policy(edict_t *self,
         return;
     }
 
-    vec2_t const facing_dir = MAKE(vec2_t, cosf(self->s.angle), sinf(self->s.angle));
+    vec2_t const facing_dir = MAKE(vec2_t, cosf(self->facing), sinf(self->facing));
     vec2_t const heading_dir = MAKE(vec2_t, cosf(self->movement->heading), sinf(self->movement->heading));
     vec2_t const origin = self->s.origin2;
     vec2_t const progress_goal = self->orders->wisp_egress_active && self->orders->wisp_egress_target_valid ?
@@ -994,14 +994,14 @@ bool unit_snap_to_point_ignore_units(edict_t *self, vec2_t const *point) {
  * level.time holds those in (level.time - FRAMETIME, level.time]: the count of updates before them since the epoch,
  * and how many fall in the tick (3 or 4). */
 static uint32_t move_turn_base(void) { return (level.time + MOVE_TURN_EPOCH - FRAMETIME) / MOVE_TURN_STEP; }
-static uint32_t move_turn_updates(void) { return (level.time + MOVE_TURN_EPOCH) / MOVE_TURN_STEP - move_turn_base(); }
+uint32_t move_turn_updates(void) { return (level.time + MOVE_TURN_EPOCH) / MOVE_TURN_STEP - move_turn_base(); }
 
 /* Turn the facing vector toward a target heading by at most what the unit's
  * turn rate ('umvr') allows in one simulation tick.  Pure 2-D vector math (cross =
- * signed sin of the angle to turn, dot = cos); atan2 only writes the canonical
- * s.angle the renderer/network consume. */
+ * signed sin of the angle to turn, dot = cos); atan2 only writes the gameplay
+ * facing; m_facing.c turns the drawn s.angle after it. */
 static void unit_turn_toward(edict_t *self, float target) {
-    vec2_t const facing = { cosf(self->s.angle), sinf(self->s.angle) };
+    vec2_t const facing = { cosf(self->facing), sinf(self->facing) };
     vec2_t const goal   = { cosf(target), sinf(target) };
     float const cross = facing.x * goal.y - facing.y * goal.x;
     float const dot   = facing.x * goal.x + facing.y * goal.y;
@@ -1017,13 +1017,13 @@ static void unit_turn_toward(edict_t *self, float target) {
 
     /* Past half a circle a tick every heading is in reach; cos() would stop saying so. */
     if (turn >= (float)M_PI || dot >= cosf(turn)) {
-        self->s.angle = target;  /* within one tick's turn: snap */
+        self->facing = target;  /* within one tick's turn: snap */
     } else {
         float const st = cross >= 0.0f ? sinf(turn) : -sinf(turn);
         float const ct = cosf(turn);
         vec2_t const nf = { facing.x * ct - facing.y * st,
                              facing.x * st + facing.y * ct };
-        self->s.angle = atan2f(nf.y, nf.x);
+        self->facing = atan2f(nf.y, nf.x);
     }
 }
 
@@ -1306,7 +1306,7 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
         max_rings = MOVE_SLIDE_RINGS_YIELD;
     }
     int const wide = max_rings == MOVE_SLIDE_RINGS ? MOVE_SLIDE_RINGS * 2 : max_rings;
-    float const turned = angle_wrap(self->s.angle - goal_angle);
+    float const turned = angle_wrap(self->facing - goal_angle);
     int const facing = fabsf(turned) < MOVE_SIDE_DEADZONE ? 0 : turned > 0.0f ? 1 : -1;
     int const away = move_crossing_side(self, b, goal_angle);
     routeSlide_t slide = { .ent = self, .angle = goal_angle, .dist = dist, .rings = wide,
@@ -1390,7 +1390,7 @@ static void unit_changeangle_towards_point_policy(edict_t *self, vec2_t const *p
     vec2_t dir;
     if (move_displacement_steer(self, policy)) return;
     if (move_steer_egress(self)) return;
-    self->movement->heading = self->s.angle;
+    self->movement->heading = self->facing;
     self->movement->flow_generation = 0;
     self->movement->flow_goal_reached = false;
     self->movement->flow_unreachable = false;
@@ -1506,7 +1506,7 @@ bool unit_changeangle_towards_point_ignore_units(edict_t *self, vec2_t const *po
     G_BeginMovement(self);
     vec2_t dir;
 
-    self->movement->heading = self->s.angle;
+    self->movement->heading = self->facing;
     self->movement->flow_generation = 0;
     self->movement->flow_goal_reached = false;
     self->movement->flow_unreachable = false;
@@ -1647,7 +1647,7 @@ static bool move_path_granted(edict_t *self) {
  * as it was. 1.29.2's crowd behind a fighting front stood and stepped on as gaps opened; Open Work Work's paced
  * (crowd-melee.md). Always true, so the caller can return it. */
 static bool move_chase_hold(edict_t *self) {
-    self->movement->heading = self->s.angle, self->movement->flow_generation = 0;
+    self->movement->heading = self->facing, self->movement->flow_generation = 0;
     self->movement->flow_direct = false, self->movement->path.valid = false;
     self->movement->route_resume_active = false, self->movement->nav_state = MOVE_NAV_WAITING;
     return true;
@@ -1780,7 +1780,7 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
         return;
     if (!move_path_granted(self)) {
         /* #1228: no route yet, so unit_moveindirection's route wait stands it in place, facing as it was. */
-        self->movement->heading = self->s.angle;
+        self->movement->heading = self->facing;
         self->movement->flow_generation = 0, self->movement->flow_direct = false, self->movement->path.valid = false;
         self->movement->route_resume_active = false, self->movement->nav_state = MOVE_NAV_WAITING;
         return;
@@ -1801,7 +1801,7 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
     if (self->goalentity && move_idle_detour_steer(self, &self->goalentity->s.origin2,
             radius, blocked_flags, policy))
         return;
-    self->movement->heading = self->s.angle;  /* default if no heading is resolved this tick */
+    self->movement->heading = self->facing;  /* default if no heading is resolved this tick */
     self->movement->flow_generation = 0;
     self->movement->flow_goal_reached = false;
     self->movement->flow_unreachable = false;
@@ -1936,7 +1936,7 @@ static void unit_changeangle_for_radius_policy(edict_t *self, float radius,
     vec2_t dir;
     uint8_t const blocked_flags = M_UnitStaticPathingFlags(self);
 
-    self->movement->heading = self->s.angle;
+    self->movement->heading = self->facing;
     self->movement->route_resume_active = false;
     self->movement->flow_generation = 0;
     self->movement->flow_goal_reached = false;
@@ -2475,7 +2475,7 @@ static void move_orient_formation(moveFormation_t *form, edict_t *const *units, 
         Vector2_normalize(&delta);
         form->fwd = delta;
     } else if (form->count > 0) {
-        form->fwd = MAKE(vec2_t, cosf(units[0]->s.angle), sinf(units[0]->s.angle));
+        form->fwd = MAKE(vec2_t, cosf(units[0]->facing), sinf(units[0]->facing));
     } else {
         form->fwd = MAKE(vec2_t, 1.0f, 0.0f);
     }
@@ -2536,7 +2536,7 @@ void G_BeginMovement(edict_t *ent) {
         ent->movement = G_AllocMovement();
         ent->movement->last_origin = ent->s.origin2;
         ent->movement->last_distance = -1.0f;
-        ent->movement->heading = ent->s.angle;
+        ent->movement->heading = ent->facing;
     }
 }
 
@@ -2558,7 +2558,7 @@ void move_reset_progress(edict_t *self) {
     self->movement->flow_fallback_goal = NULL;
     self->movement->flow_fallback_state = MOVE_FALLBACK_NONE;
     self->movement->worker_avoid_origin = self->s.origin2;
-    self->movement->worker_avoid_heading = self->s.angle;
+    self->movement->worker_avoid_heading = self->facing;
     self->movement->worker_avoid_blocked_frames = 0;
     self->movement->worker_avoid_active = false;
     self->movement->egress_valid = false;
@@ -2696,7 +2696,7 @@ bool move_should_arrive(edict_t *ent, float move_distance) {
     if (!near) {
         /* A near-forward endpoint may be reached without a final turn, but
          * an arbitrary point behind the unit may not be snapped to. */
-        vec2_t const direction = { cosf(ent->s.angle), sinf(ent->s.angle) };
+        vec2_t const direction = { cosf(ent->facing), sinf(ent->facing) };
         float const projected = Vector2_dot(&to_goal, &direction);
         float const lateral = fabsf(to_goal.x * direction.y - to_goal.y * direction.x);
         near = projected >= 0.0f && projected <= move_distance + MOVE_ARRIVE_TOLERANCE &&
@@ -3027,7 +3027,7 @@ static void move_hold(edict_t *ent) {
 static bool move_arrival_turn_pending(edict_t *ent, vec2_t const *endpoint) {
     vec2_t const delta = Vector2_sub(endpoint, &ent->s.origin2);
     if (Vector2_len(&delta) <= 0.001f) return false; /* already there */
-    return fabsf(angle_wrap(atan2f(delta.y, delta.x) - ent->s.angle)) >=
+    return fabsf(angle_wrap(atan2f(delta.y, delta.x) - ent->facing)) >=
         ent->unitinfo.PropWindow;
 }
 
@@ -3064,7 +3064,7 @@ static bool move_cell_arrival(edict_t *ent, float distance, float step) {
     if ((ring <= CM_PathCellWorldSize() + step || distance >= ring - MOVE_ZERO_COLLISION_WALK) &&
         G_FindUnitUnstuckPosition(ent, at, &here) && Vector2_distance(at, &here) < 0.01f) {
         unit_facegoal(ent);
-        if (fabsf(angle_wrap(atan2f(goal->y - at->y, goal->x - at->x) - ent->s.angle)) > EPSILON)
+        if (fabsf(angle_wrap(atan2f(goal->y - at->y, goal->x - at->x) - ent->facing)) > EPSILON)
             move_stand_without_translation(ent);
         else
             move_finish_arrival(ent);

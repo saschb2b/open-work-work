@@ -1961,7 +1961,7 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
         unit->stand(unit);
     }
     G_UnitSleepIfNight(unit);
-    unit->s.angle = facing * M_PI / 180;
+    unit->s.angle = unit->facing = facing * M_PI / 180;
     G_ActivateUnitFood(unit);
     G_PlayerScoreUnitTrained(unit); /* immediately entered play, not queued */
     G_BotUnitReady(unit);
@@ -1979,7 +1979,7 @@ edict_t *unit_createorfind(uint32_t player, uint32_t unitid, vec2_t const *locat
             Vector2_distance(location, &ent->s.origin2) < 10)
         {
             G_SetUnitPlayer(ent, player);
-            ent->s.angle = facing * M_PI / 180;
+            ent->s.angle = ent->facing = facing * M_PI / 180;
             G_ActivateUnitFood(ent);
             return ent;
         }

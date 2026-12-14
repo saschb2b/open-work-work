@@ -93,7 +93,7 @@ static void stx_begin(stxWorld_t *w, float point) {
     w->data.turnRate = 0.5f, w->data.castPoint = point, w->data.castBackSwing = point;
     w->caster->data.UnitData = &w->data, w->caster->data.UnitAbilities = &stx_spells;
     w->caster->mana.value = 100.0f; w->caster->mana.max_value = 1000;
-    w->caster->s.angle = 0.0f;
+    w->caster->facing = 0.0f;
     T_ASSERT(run_test_jass_reforged(stx_script));
 }
 

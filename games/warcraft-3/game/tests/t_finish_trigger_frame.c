@@ -104,7 +104,7 @@ static void ftf_begin(ftfWorld_t *w) {
     w->caster = ftf_unit(0, FTF_X), w->foe = ftf_unit(1, FTF_X + FTF_NEAR);
     w->data = *w->caster->data.UnitData, w->data.castPoint = FTF_POINT, w->data.castBackSwing = FTF_SWING;
     w->caster->data.UnitData = &w->data, w->caster->data.UnitAbilities = &ftf_spells;
-    w->caster->mana.value = 100.0f; w->caster->mana.max_value = 1000; w->caster->s.angle = 0.0f;
+    w->caster->mana.value = 100.0f; w->caster->mana.max_value = 1000; w->caster->facing = 0.0f;
     T_ASSERT(run_test_jass_reforged(ftf_script));
 }
 

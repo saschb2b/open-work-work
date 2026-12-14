@@ -65,7 +65,7 @@ static edict_t *ts_footman(tsFix_t *fix) {
     fix->row.turnRate = 0.6f;
     ent->data.UnitData = &fix->row;
     ent->unitinfo.TurnSpeed = 0.6f;
-    ent->s.angle = (float)M_PI;
+    ent->facing = (float)M_PI;
     ent->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .range = 90.0f, .damageBase = TS_HIT, .damagePoint = TS_POINT, .cooldown = TS_COOL, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
     return ent;
 }
@@ -90,7 +90,7 @@ TEST(wc3_turn_substep, a_swing_starts_at_the_update_that_brought_the_unit_round)
     order_attack(foot, enemy);
     ts_tick(foot); /* (0, 100]: updates at 30, 60 and 90 ms */
     T_ASSERT(!ts_swinging(foot));
-    T_FEQ(acosf(cosf(foot->s.angle)), (float)M_PI - 3 * 0.6f, 0.001f);
+    T_FEQ(acosf(cosf(foot->facing)), (float)M_PI - 3 * 0.6f, 0.001f);
     ts_tick(foot); /* (100, 200]: the fifth update, at 150 ms, brings it within 0.5 rad */
     T_ASSERT(ts_swinging(foot));
     T_EQ(foot->unit_state->attack_cooldown_end_time, 150u + (uint32_t)(TS_COOL * 1000.0f));
@@ -136,7 +136,7 @@ TEST(wc3_turn_substep, a_tick_holds_the_updates_that_fall_in_it) {
         foot->goalentity = ts_unit(0, TS_X + TS_NEAR);
         level.time = cases[i].time;
         unit_facegoal(foot);
-        T_FEQ(acosf(cosf(foot->s.angle)), (float)M_PI - cases[i].updates * 0.6f, 0.001f);
+        T_FEQ(acosf(cosf(foot->facing)), (float)M_PI - cases[i].updates * 0.6f, 0.001f);
         ts_end(&fix);
     }
 }

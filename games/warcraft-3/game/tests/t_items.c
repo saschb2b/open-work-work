@@ -3238,11 +3238,11 @@ TEST(wc3_items, selected_neutral_shop_shows_and_clears_authored_patron_arrow) {
         T_ASSERT(arrow->svflags & SVF_OWNER_ONLY);
         T_EQ(arrow->s.model, G_RegisterModel("TestUI\\Models\\anim_projectile.mdx"));
         T_FEQ(arrow->wait, 120.0f, 0.001f);
-        T_FEQ(arrow->s.angle, southeast_yaw, 0.001f);
+        T_FEQ(arrow->facing, southeast_yaw, 0.001f);
         T_ASSERT(arrow->s.flags & EF_NOT_SELECTABLE);
-        patron->s.angle = 1.25f;
+        patron->facing = 1.25f;
         G_RunEntity(arrow);
-        T_FEQ(arrow->s.angle, southeast_yaw, 0.001f);
+        T_FEQ(arrow->facing, southeast_yaw, 0.001f);
         /* Moving the purchaser must retire the indicator even if no command
          * card was invalidated; returning into range recreates it. */
         patron->s.origin2.x = patron->s.origin.x = 5000.0f;

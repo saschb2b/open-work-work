@@ -64,13 +64,13 @@ static void ts_done(turnFix_t *fix) {
 /* Simulation ticks until the unit, looking west, faces a goal due east; 0 when it never does. The turn begins at game
  * time 0 and each tick turns the 30 ms movement updates that fall in it (t_turn_rate.c). */
 static uint32_t ts_half_circle(edict_t *ent) {
-    ent->s.angle = (float)M_PI;
+    ent->facing = (float)M_PI;
     ent->goalentity = alloc_test_unit(MAKEFOURCC('h','p','e','a'), ent->s.origin2.x + 200.0f, ent->s.origin2.y);
     level.time = 0;
     FOR_LOOP(i, TS_LIMIT) {
         level.time += FRAMETIME;
         unit_facegoal(ent);
-        if (acosf(cosf(ent->s.angle)) <= 0.001f) return i + 1;
+        if (acosf(cosf(ent->facing)) <= 0.001f) return i + 1;
     }
     return 0;
 }

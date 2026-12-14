@@ -140,7 +140,7 @@ void G_UpdateRallyIndicator(gameClient_t *client) {
     if (!indicator) indicator = client->rally_indicator = G_Spawn();
     if (!indicator) return;
     indicator->s.origin = origin;
-    indicator->s.angle = angle;
+    indicator->facing = angle;
     indicator->s.scale = 1.0f;
     indicator->s.player = client->ps.number;
     indicator->s.model = model;

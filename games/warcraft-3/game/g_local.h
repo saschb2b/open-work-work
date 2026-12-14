@@ -2715,6 +2715,11 @@ struct edict_s {
     inventory_t *inventory; /* physical slots attach on first item ownership */
     edict_t *ground_next;
     float velocity;
+    /* The gameplay heading, radians: 1.29.2's mover facing (mover + 0x8c), what turns at turnRate and what the prop
+     * window and the attack half angle test. Game code turns and reads this; s.angle is the drawn and reported facing
+     * that m_facing.c derives from it each frame (#1493). */
+    float facing;
+    float turnvel; /* radians per 0.03 s update; the drawn facing's turn speed toward facing (m_facing.c) */
     unitState_t *unit_state; /* unit-owned combat, progression, skills, statuses and cooldowns */
     uint32_t unit_flags; /* independent entity gameplay switches; unitFlags_t */
     uint32_t script_unit_types; /* UnitAddType bitmask; bit N = UNIT_TYPE N */
@@ -4073,6 +4078,8 @@ bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
 uint32_t unit_turn_lag(edict_t const *self, float off, float tol);
+uint32_t move_turn_updates(void); /* the 0.03 s movement updates in the tick ending at level.time: 3 or 4 */
+void M_RunFacings(void);
 bool unit_canface(edict_t const *self);
 void unit_setanimation(edict_t *, cstring_t);
 void unit_setmove(edict_t *, umove_t *);

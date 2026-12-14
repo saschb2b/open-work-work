@@ -989,7 +989,7 @@ static bool devour_magic_launch(edict_t *caster, uint32_t code, vec2_t const *po
     missile->s.origin = caster->s.origin;
     missile->s.origin2 = caster->s.origin2;
     direction = Vector2_sub(point, &caster->s.origin2);
-    missile->s.angle = atan2f(direction.y, direction.x);
+    missile->facing = atan2f(direction.y, direction.x);
     missile->aiflags |= AI_PROJECTILE_FIXED_TARGET;
     missile->velocity = speed / 1000.0f;
     missile->movetype = MOVETYPE_FLYMISSILE;
@@ -1169,7 +1169,7 @@ static bool defend_projectile_reaction(edict_t *projectile) {
 
     projectile->goalentity = attacker;
     dir = Vector3_sub(&attacker->s.origin, &projectile->s.origin);
-    if (Vector3_len(&dir) > 0.0f) projectile->s.angle = atan2f(dir.y, dir.x);
+    if (Vector3_len(&dir) > 0.0f) projectile->facing = atan2f(dir.y, dir.x);
     return true;
 }
 

@@ -67,7 +67,7 @@ static edict_t *cua_begin(cuaFix_t *fix) {
     caster->data.UnitData = &fix->data;
     caster->data.UnitAbilities = &cua_spells;
     caster->mana.value = caster->mana.max_value = 1000;
-    caster->s.angle = 0.0f;
+    caster->facing = 0.0f;
     return caster;
 }
 

@@ -2721,7 +2721,7 @@ TEST(wc3_api, camera_target_controller_can_inherit_unit_facing) {
     T_EQ(gc->camera.target_mode, CAMERA_TARGET_FOLLOW_FACING);
 
     target->s.origin2 = MAKE(vec2_t, 300.0f, 400.0f);
-    target->s.angle = (float)DEG2RAD(45.0f);
+    target->s.angle = (float)DEG2RAD(45.0f); /* the camera follows the drawn facing (#1493) */
     G_RunClients();
     T_FEQ(gc->camera.state.position.x, 310.0f, 0.001f);
     T_FEQ(gc->camera.state.position.y, 380.0f, 0.001f);

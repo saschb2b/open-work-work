@@ -146,7 +146,7 @@ uint32_t GetUnitFacing(jass_t *j) {
 uint32_t SetUnitFacing(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     float facingAngle = jass_checknumber(j, 2);
-    if (whichUnit) whichUnit->s.angle = DEG2RAD(facingAngle);
+    if (whichUnit) whichUnit->facing = DEG2RAD(facingAngle);
     return 0;
 }
 
@@ -154,7 +154,7 @@ uint32_t SetUnitFacingTimed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     float facingAngle = jass_checknumber(j, 2);
 //    float duration = jass_checknumber(j, 3);
-    if (whichUnit) whichUnit->s.angle = DEG2RAD(facingAngle);
+    if (whichUnit) whichUnit->facing = DEG2RAD(facingAngle);
     return 0;
 }
 

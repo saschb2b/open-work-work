@@ -130,7 +130,7 @@ static void impale_present_sweep(edict_t *wave, impaleWave_t const *state,
             point = Vector2_mad(&state->origin, sample, &state->direction);
             effect = G_SpawnAbilityEffectAtPoint(state->ability, WC3_EFFECT_SPECIAL, 0,
                                                  &point, true);
-            if (effect) effect->s.angle = atan2f(state->direction.y, state->direction.x);
+            if (effect) effect->facing = atan2f(state->direction.y, state->direction.x);
         }
         if (sample + IMPALE_SPIKE_SPACING <= sample) break;
         sample += IMPALE_SPIKE_SPACING;
@@ -170,7 +170,7 @@ static bool impale_hit(edict_t *wave, impaleWave_t const *state, edict_t *target
         uint32_t buff_code = FS_SLKKey(buff);
         edict_t *effect = G_SpawnAbilityEffectAtPoint(buff_code, WC3_EFFECT_TARGET, 0,
                                                       &target->s.origin2, true);
-        if (effect) effect->s.angle = atan2f(state->direction.y, state->direction.x);
+        if (effect) effect->facing = atan2f(state->direction.y, state->direction.x);
     }
     S_SpellDamage(target, caster, (int)state->damage);
     if (!target->inuse || target->spawn_time != target_spawn_time || M_IsDead(target)) return true;

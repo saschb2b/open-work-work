@@ -2124,6 +2124,7 @@ void G_RunFrame(void) {
 
     G_PerfMark(G_PERF_ENTITIES);
     G_RunEntities();
+    M_RunFacings(); /* #1493: the drawn facing follows this tick's gameplay facing */
     G_UpdateLoopVolumes();
 
     /* The client needs only this recipient-safe activity bit for the gamepad

@@ -1391,7 +1391,7 @@ static bool spell_cast_faces(edict_t const *caster, uint32_t code, edict_t const
     if (!at || item || (spell && (spell->flags & AB_INSTANT)) || !unit_canface(caster) || !caster->data.UnitData ||
         caster->data.UnitData->turnRate <= 0.0f) return true;
     dir = Vector2_sub(at, &caster->s.origin2);
-    return Vector2_len(&dir) <= 0.001f || cosf(atan2f(dir.y, dir.x) - caster->s.angle) >= cosf(SPELL_CAST_FACING);
+    return Vector2_len(&dir) <= 0.001f || cosf(atan2f(dir.y, dir.x) - caster->facing) >= cosf(SPELL_CAST_FACING);
 }
 
 static bool spell_cast_thinker_faces(edict_t *thinker, edict_t const *caster) {
@@ -2473,7 +2473,7 @@ edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *
     art = G_AbilityEffectArt(code, WC3_EFFECT_MISSILE, 0);
     missile->class_id = code;
     missile->s.origin = caster->s.origin;
-    missile->s.angle = caster->s.angle;
+    missile->facing = caster->facing;
     missile->s.model = art ? G_RegisterModel(art) : 0;
     missile->s.player = caster->s.player;
     G_InheritUnitTeamColor(missile, caster);

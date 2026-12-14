@@ -105,7 +105,7 @@ static edict_t *cho_begin(choFix_t *fix, UnitAbilities_t const *spells) {
     caster->data.UnitData = &fix->data;
     caster->data.UnitAbilities = spells;
     caster->mana.value = 100.0f; caster->mana.max_value = 1000;
-    caster->s.angle = 0.0f;
+    caster->facing = 0.0f;
     return caster;
 }
 

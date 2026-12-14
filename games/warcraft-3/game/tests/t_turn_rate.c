@@ -34,13 +34,13 @@ static edict_t *tr_unit(UnitData_t *row, float rate, float angle) {
     row->turnRate = rate;
     ent->data.UnitData = row;
     ent->unitinfo.TurnSpeed = rate; /* what spawn takes from the row */
-    ent->s.angle = angle;
+    ent->facing = angle;
     ent->goalentity = alloc_test_unit(MAKEFOURCC('h','f','o','o'), TR_X + TR_AWAY, TR_Y);
     return ent;
 }
 
 /* How far the unit still has to turn to face its goal at angle 0. */
-static float tr_off(edict_t const *ent) { return acosf(cosf(ent->s.angle)); }
+static float tr_off(edict_t const *ent) { return acosf(cosf(ent->facing)); }
 
 /* Simulation ticks until the unit faces its goal, its turn beginning at game time 0 and each tick advancing game time
  * first as G_RunFrame does; 0 when it never does. */

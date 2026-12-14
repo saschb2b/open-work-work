@@ -57,7 +57,7 @@ static void healing_spray_bottles(edict_t *thinker) {
         bottle->s.model = G_RegisterModel(art);
         bottle->s.origin = caster->s.origin;
         bottle->s.origin2 = caster->s.origin2;
-        bottle->s.angle = atan2f(point.y - caster->s.origin2.y,
+        bottle->facing = atan2f(point.y - caster->s.origin2.y,
                                  point.x - caster->s.origin2.x);
         G_InheritUnitTeamColor(bottle, caster);
         flight = G_AddChannel(bottle);

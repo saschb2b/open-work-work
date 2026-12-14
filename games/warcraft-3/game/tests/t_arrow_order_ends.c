@@ -69,7 +69,7 @@ static aoeWorld_t aoe_begin(float gap) {
         unit->stand(unit);
         *(i ? &w.foe : &w.archer) = unit;
     }
-    w.archer->s.angle = -M_PI / 2;
+    w.archer->facing = -M_PI / 2;
     w.archer->runtime.acquisition_range = AOE_ACQUIRE;
     w.foe->unit_state->attack1.type = ATK_NONE;
     w.foe->health.value = w.foe->health.max_value = 10000;
