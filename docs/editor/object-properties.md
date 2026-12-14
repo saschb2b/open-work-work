@@ -73,7 +73,7 @@ gold mine (`war3mapUnits.doo` record 3) and opens the dialog.
   the bounds of each field and the dialog's growth are World Editor's code's and not compared.
 
 The game creates a World Editor map's units through its script: `war3map.j`'s `CreateAllUnits` and the functions after
-it, which World Editor writes from `war3mapUnits.doo` on save. `games/warcraft-3/game/g_spawn.c` skips every
+it, which World Editor writes from `war3mapUnits.doo` on save. `games/warcraft-3/game/core/g_spawn.c` skips every
 `war3mapUnits.doo` placement with a model (`G_MapObjectCreatedByMapScript`) unless the cvar
 `wc3_load_units_from_map_data` is 1. So a unit placed ([units and items](units-and-items.md)) or changed in a properties
 dialog in a World Editor map plays in the game only once the editor generates those functions, a task of its own after

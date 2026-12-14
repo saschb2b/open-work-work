@@ -40,6 +40,6 @@ behaviour as the default. The cvar names are in `games/warcraft-3/common/w3_test
 | File | What |
 |---|---|
 | `games/warcraft-3/editor/ed_prefs.c` | the dialog, the archived cvars, the arguments and the copy's name |
-| `games/warcraft-3/game/g_custom_campaign.c`, `g_game_options.c`, `g_spawn.c` | the game's side of the three switches |
+| `games/warcraft-3/game/g_custom_campaign.c`, `g_game_options.c`, `core/g_spawn.c` | the game's side of the three switches |
 | `games/warcraft-3/tests/test_editor_prefs.c` | File > Preferences..., a choice of each, the arguments, the cvars, Reset, Escape |
 | `games/warcraft-3/game/tests/t_test_map_prefs.c` | the difficulty, a seed that is not fixed, the profile's name |

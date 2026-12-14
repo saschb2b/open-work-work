@@ -14,6 +14,7 @@ void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim); /* s_bu
 bool build_actor_has_base_ability(edict_t *ent, uint32_t base_code); /* s_build.c */
 #define BZ_NAGA_BUILD MAKEFOURCC('A', 'G', 'b', 'u') // ability id; the Naga Build base (s_build.c)
 #define BZ_AATK MAKEFOURCC('A','a','t','k') // ability id; Attack, held through weapsOn, removable by script (s_attack.c)
+void G_ActorRestoreAttack(edict_t *ent); /* s_harvest_lumber.c: a Hero morph's way to give back a removed Attack */
 #define ID_IMMOLATION_STATUS MAKEFOURCC('B','E','i','m') // buff id; Immolation's status (s_ability_stubs.c)
 /* Cluster Rockets' channelled waves, which Healing Spray (its derived class) shares: 1.29.2 (build/retail/hspray*.j,
  * crock*.j) lands wave k at EFFECT + FIRST + k * DataB and ends the channel at the last wave + DataB + TAIL. */
@@ -162,6 +163,8 @@ void S_AttributeBonusStats(edict_t const *unit, int32_t *agi, int32_t *intel, in
 float S_TinkerDemolishMultiplier(edict_t const *attacker, edict_t const *target);
 void S_TinkerOnEngineeringLearned(edict_t *unit, uint32_t previous_rank);
 void tinker_rockets_think(edict_t *pulse);
+void volcano_rock_launch(edict_t *rock); /* a Volcano rock waiting to leave (s_volcano.c) */
+void volcano_rock_land_wait(edict_t *rock); /* a Volcano rock in flight, landing on its own clock */
 BZ_ABILITY_PROC(CAbilityEngineeringUpgrade);
 BZ_ABILITY_PROC(CAbilityDemolish);
 BZ_ABILITY_PROC(CAbilityFactory);
@@ -226,6 +229,7 @@ BZ_ABILITY_PROC(CAbilityStandDown);
 BZ_ABILITY_PROC(CAbilityCargoLoad);
 BZ_ABILITY_PROC(CAbilityCargoDrop);
 BZ_ABILITY_PROC(CAbilityCargoDropInstant);
+bool S_CargoOrderUnloadAll(edict_t *transport, vec2_t const *point);
 BZ_ABILITY_PROC(CAbilityInventory);
 BZ_ABILITY_PROC(CAbilityPurchaseItem);
 BZ_ABILITY_PROC(CAbilityCoupleInstant);

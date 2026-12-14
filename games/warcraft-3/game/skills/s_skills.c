@@ -14,6 +14,8 @@ cstring_t const ancient_root_orders[] = { "root", "unroot", NULL };
 /* Bear Form's way back has an order of its own: 1.29.2 took "unbearform" from a bear (#1671), which the row named
  * none of, so a script's order back was refused. */
 static cstring_t const bear_form_orders[] = { "bearform", "unbearform", NULL };
+/* Robo-Goblin's way back too: 1.29.2 cast "unrobogoblin" like the way out (#2023, hero-morphs.j). */
+static cstring_t const robo_goblin_orders[] = { "robogoblin", "unrobogoblin", NULL };
 static cstring_t const mana_shield_orders[] = { "manashieldon", "manashieldoff", NULL };
 static cstring_t const mana_flare_orders[] = { "manaflareon", "manaflareoff", NULL };
 static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenishlifeoff", NULL };
@@ -30,6 +32,8 @@ static uint32_t const autocast_on_codes[] = {
 static cstring_t const build_orders[] = { "build", NULL };
 static cstring_t const hide_orders[] = { "ambush", NULL };
 static cstring_t const grabtree_orders[] = { "grabtree", NULL };
+static cstring_t const battlestations_orders[] = { "battlestations", NULL }; /* a script's order too (#1764) */
+static cstring_t const standdown_orders[] = { "standdown", NULL };
 static cstring_t const entangle_orders[] = {
     "entangle", "entangleinstant", "autoentangle", "autoentangleinstant", NULL
 };
@@ -291,8 +295,8 @@ static ability_t abilitylist[] = {
     { "AOhw", CAbilityHealingWave, AB_SPELL, SPELL_TARGET_UNIT },  /* Healing Wave */
     { "AOhx", CAbilityHex, AB_SPELL, SPELL_TARGET_UNIT },  /* Hex */
     { "AOvd", CAbilityVoodoo, AB_SPELL | AB_CHANNEL },  /* Big Bad Voodoo */
-    { "Astd", CAbilityStandDown, AB_COMMAND },  /* Stand Down */
-    { "Abtl", CAbilityBattlestations, AB_COMMAND },  /* Battle Stations */
+    { "Astd", CAbilityStandDown, AB_COMMAND, SPELL_TARGET_NONE, standdown_orders },  /* Stand Down */
+    { "Abtl", CAbilityBattlestations, AB_COMMAND, SPELL_TARGET_NONE, battlestations_orders },  /* Battle Stations */
     { "AOwk", CAbilityWindWalk, AB_SPELL | AB_INSTANT | AB_STATUS_EVENTS },  /* Wind Walk */
     { "AOmi", CAbilityMirrorImage, AB_SPELL },  /* Mirror Image */
     { "AOcr", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike */
@@ -441,10 +445,10 @@ static ability_t abilitylist[] = {
     { "ANc2", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
     { "ANc3", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
     { "ANeg", CAbilityEngineeringUpgrade, AB_PASSIVE },  /* Engineering Upgrade */
-    { "ANrg", CAbilityRoboGoblin, AB_SPELL },  /* Robo-Goblin */
-    { "ANg1", CAbilityRoboGoblin, AB_SPELL },
-    { "ANg2", CAbilityRoboGoblin, AB_SPELL },
-    { "ANg3", CAbilityRoboGoblin, AB_SPELL },
+    { "ANrg", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },  /* Robo-Goblin */
+    { "ANg1", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },
+    { "ANg2", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },
+    { "ANg3", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },
     { "ANde", CAbilityDemolish, AB_PASSIVE },  /* Demolish */
     { "ANd1", CAbilityDemolish, AB_PASSIVE },
     { "ANd2", CAbilityDemolish, AB_PASSIVE },
@@ -758,7 +762,7 @@ static ability_t abilitylist[] = {
     { "Stpm", CAbilityCargoLoad, AB_COMMAND },  /* Pilot Tank (Mortar Team) */
     { "Stpr", CAbilityCargoLoad, AB_COMMAND },  /* Pilot Tank (Rifleman) */
     { "Suhf", CAbilityUnholyFrenzy, AB_SPELL, SPELL_TARGET_UNIT },  /* Unholy Frenzy (Warlock) */
-    { "Sbtl", CAbilityBattlestations, AB_COMMAND },  /* Battlestations (Chaos) */
+    { "Sbtl", CAbilityBattlestations, AB_COMMAND, SPELL_TARGET_NONE, battlestations_orders },  /* Battlestations (Chaos) */
     { "Sbsk", CAbilityPassive, AB_PASSIVE },  /* Berserker Upgrade */
     { "AIcy", CAbilityCyclone, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Item Cyclone */
     { "AIsw", CAbilityEvilEye, AB_SPELL, SPELL_TARGET_POINT },  /* Sentry Ward (item; code=Aeye) */

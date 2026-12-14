@@ -3,18 +3,25 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-for (const page of ['index.html', 'download/index.html', 'parity/index.html']) {
-  test(`${page} keeps the five section links in Explore and offers browser play`, () => {
+for (const page of ['index.html', 'download/index.html', 'editor/index.html', 'parity/index.html']) {
+  test(`${page} groups homepage sections in Explore and offers Map Editor and browser play directly`, () => {
     const html = fs.readFileSync(path.join(__dirname, '../web', page), 'utf8');
     const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)[1];
     assert.doesNotMatch(header, /data-set-edition/);
     const sections = header.match(/<summary>Explore<\/summary>([\s\S]*?)<\/details>/)[1];
-    for (const id of ['features', 'performance', 'editor', 'compare', 'gallery']) {
+    for (const id of ['features', 'performance', 'compare', 'gallery']) {
       assert.ok(sections.includes('#' + id));
     }
+    const editor = page === 'editor/index.html' ? './' : page === 'index.html' ? 'editor/' : '../editor/';
+    assert.ok(header.split('</details>')[1].includes(`href="${editor}"`));
     assert.match(header, /href="(?:\.\.\/)?play\/"/);
   });
 }
+
+test('the old #editor bookmark leads into the desktop tour', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+  assert.match(html.split('id="editor"')[1].split('</section>')[0], /href="editor\/"/);
+});
 
 test('the homepage pairs direct downloads with the official launcher badge', () => {
   const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');

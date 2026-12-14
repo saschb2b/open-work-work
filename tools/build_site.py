@@ -14,14 +14,21 @@ IMAGES = {
     "launcher-tft.jpg": "v0.5.0/pr-343-tft-after.jpg",
     "launcher-roc.jpg": "v0.5.0/pr-343-roc-after.jpg",
     "bench-2000-units.jpg": "bench-2000-units.jpg",
-    "editor-agent.jpg": "v0.9.0/editor-agent.jpg",
-    "editor-workspace.jpg": "v0.9.0/editor-workspace.jpg",
-    "water-enhanced.jpg": "v0.4.0/pr-290-water-after.jpg",
+    "editor-agent.jpg": "editor/agent.jpg",
+    "editor-workspace.jpg": "editor/workspace.jpg",
+    "editor-brush.jpg": "editor/brush.jpg",
+    "editor-inspector.jpg": "editor/inspector.jpg",
+    "editor-test-map.jpg": "editor/test-map.jpg",
     "modern-hud.jpg": "v0.6.0/pr-373-modern-hud.jpg",
     "lan-lobby.jpg": "v0.9.0/lobby-chat.jpg",
-    "lobby-16p.jpg": "v0.3.0/pr-104-lobby-after.jpg",
-    "replay-viewer.jpg": "v0.9.0/replay-viewer.jpg",
-    "editor-atmosphere.jpg": "v0.8.0/editor-atmosphere.jpg",
+    "coop-campaign.jpg": "v0.11.0/coop-campaign.jpg",
+    "observer-board.jpg": "v0.12.0/observer-board.jpg",
+    "map-search.jpg": "v0.12.0/map-search.jpg",
+    "custom-campaign.jpg": "v0.10.0/custom-campaign-scene.jpg",
+    "replay-viewer.jpg": "v0.11.0/replay-players.jpg",
+    "quick-cast.jpg": "v0.11.0/quick-cast.jpg",
+    "hotkeys.jpg": "v0.11.0/hotkeys.jpg",
+    "mine-workers.jpg": "v0.11.0/lead-mine-workers.jpg",
 }
 
 
@@ -29,6 +36,9 @@ def redirect_bookmarks(site):
     """Keep links from before the wiki moved, including their heading fragments."""
     for page in (site / "docs").rglob("index.html"):
         path = page.relative_to(site / "docs")
+        # Only the editor landing page is a product page. Its children are still wiki bookmarks.
+        if path.as_posix() == "editor/index.html":
+            continue
         if path.parts[0] in ("index.html", "docs", "download", "parity", "play", "assets", "images"):
             continue
         target = "../" * (len(path.parts) - 1) + "docs/" + path.parent.as_posix() + "/"
@@ -61,7 +71,7 @@ def build(site, issues=None):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(html, encoding="utf-8", newline="\n")
     redirect_bookmarks(site)
-    paths = ["", "download/", "parity/", "docs/"]
+    paths = ["", "download/", "editor/", "parity/", "docs/"]
     if (site / "play/index.wasm").is_file():
         paths.append("play/")
     elif not (site / "play/index.html").exists():

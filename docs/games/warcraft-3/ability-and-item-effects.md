@@ -20,7 +20,7 @@ The game-side effect selector is `wc3EffectType_t` in `games/warcraft-3/game/g_l
 | `WC3_EFFECT_MISSILE` | `MissileArt` / `Missileart` |
 | `WC3_EFFECT_LIGHTNING` | dedicated `LightningData.slk` ribbon path; ability code selects authored lightning rawcodes and shared rendering consumes resolved endpoints |
 
-`games/warcraft-3/game/g_effects.c` is the common WC3 presentation entry point. It keeps content selection in the game module: it resolves an art path, registers that model, and exposes the result as an ordinary game edict. No spell rawcode or WC3 effect category is added to shared engine state.
+`games/warcraft-3/game/units/g_effects.c` is the common WC3 presentation entry point. It keeps content selection in the game module: it resolves an art path, registers that model, and exposes the result as an ordinary game edict. No spell rawcode or WC3 effect category is added to shared engine state.
 
 This is adjacent to, but intentionally different from, `entityState_t.effect/effect_flags`: that compact server-selected effect channel is useful when presentation is an attribute of another entity, such as building damage fire. Spell/JASS effects need independent handles and lifetimes, so they are represented by independent edicts instead.
 

@@ -1,5 +1,6 @@
 /* Direct launches share one locked stream between race choices, start locations and JASS (#1176).
- * The other simulation draws still use G_Rand. See lobby-options.md for the derivation and controls. */
+ * The other simulation draws use G_Rand, seeded from the same seed (#2168). See lobby-options.md for the derivation
+ * and controls. */
 #include "g_local.h"
 
 /* Equivalent feedback words solved from differences between wide GetRandomInt results with seed zero.

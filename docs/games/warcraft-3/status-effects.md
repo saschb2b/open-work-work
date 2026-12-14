@@ -39,8 +39,10 @@ The state vocabulary includes STUNNED, ROOTED, SILENCED, SLEEPING,
 MAGIC_IMMUNE, INVULNERABLE, and ETHEREAL. These are separate from ability
 rawcodes and do not imply innate unit classifications or script-controlled
 flags. Existing rawcode-derived stun remains supported alongside explicit STUNNED
-contributors. Gameplay and `IsUnitType(UNIT_TYPE_STUNNED)` query live status records
-directly; there is no `ent->stunned` cache. Expired records stop contributing before
+contributors. Gameplay queries live status records directly; there is no
+`ent->stunned` cache. Scripts do not see the state: `IsUnitType(UNIT_TYPE_STUNNED)` reads
+only what `UnitAddType` set, and a stun is the `BPSE` buff (see
+[the JASS contracts](custom-map-script-contracts.md#jass), #1785). Expired records stop contributing before
 the cleanup tick, and overlapping contributors remain independent. Explicit pause
 is `UNIT_FLAG_PAUSED`, separate from all status contributions. See
 [unit switches](state-review.md#unit-switches-and-derived-stun).
@@ -143,6 +145,14 @@ a second after the effect. 1.29.2 (`unit-buff-timers.j`, row `rejuv`, Footman at
 retail. The sweep expires a status before the pulse due at its expiry, so the twelfth step is given by the
 `A_STATUS_REMOVE` of an expiry when `next_tick <= timestamp`. A recast restarts the count. Tests:
 `wc3_rejuvenation_ticks.*`.
+
+Damage over time ticks the other way round: **the first tick falls as it takes hold**, then one a second, and none at
+the expiry (#1816). 1.29.2 (hero-effects probes): Entangling Roots level 1 (15/s, 9 s) ticked at 0.71, 1.71 ... nine
+times for 135; Doom dealt its first 40 at 0.77 s as it landed; Soul Burn level 1 (7.81/s, 16 s) dealt 16 ticks for
+125, each keeping its fraction. Entangling Roots (`s_entangling_roots.c`) and Doom (`doom_execute`) set `next_tick` to
+the cast time; Soul Burn's own schedule in `status->data` starts at the cast (`status_execute`, `S_SoulBurnTick`),
+and its tick deals `DataA x DataB` unrounded. Each used to wait an interval for the first tick (Soul Burn also
+rounded every tick to a whole number). Tests: `wc3_dot_first_tick.*`.
 
 ## Dispel and transfer policy
 

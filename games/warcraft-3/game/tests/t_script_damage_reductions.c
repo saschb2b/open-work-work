@@ -88,7 +88,7 @@ TEST(wc3_script_damage_reductions, unit_damage_target_meets_shell_defend_and_har
         T_ASSERT(unit_addtimedstatus(s, "Bam2", 1, 60.0f));
         shell = unit_findstatus(s, MAKEFOURCC('B','a','m','2'));
         T_ASSERT(shell);
-        if (shell) shell->data = 300;
+        if (shell) shell->pool = 300.0f;
         T_FEQ(sdr_hit(d, "sdr_defend"), 50.0f, 0.001f);
         T_FEQ(sdr_hit(g, "sdr_skin20"), 8.0f, 0.001f);
         T_FEQ(sdr_hit(g, "sdr_skin10"), 3.0f, 0.001f);
