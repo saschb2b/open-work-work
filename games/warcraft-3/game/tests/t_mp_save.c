@@ -7,6 +7,7 @@
  * over the pause's dim, until the frame after.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "common/game_options.h"
 

@@ -3,6 +3,7 @@
  * UnitIndexer-style scripts can read GetUnitUserData(u) immediately on the line after CreateUnit. The trigger's
  * actions run on the event pass after the script (#1275, probe create-unit-enter.j). */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 bool run_test_jass(cstring_t src);

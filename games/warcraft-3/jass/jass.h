@@ -171,6 +171,9 @@ bool   jass_rterror_pending(jass_t *j);
 cstring_t jass_rterror_message(jass_t *j);
 void   jass_rterror_clear(jass_t *j);
 
+/* The local-player selector of the coroutine being dispatched (jdo.c; jstate.h has the VM's own view of it). */
+extern player_t *currentplayer;
+
 /* jass_callbyname — call a named JASS function.
  * spawn_coroutine=true: enqueue as a new coroutine (returns immediately).
  * spawn_coroutine=false: call synchronously on the current stack. */

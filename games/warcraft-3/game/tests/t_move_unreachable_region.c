@@ -17,6 +17,7 @@
  */
 
 #include <math.h>
+#include "t_utils.h"
 #include <string.h>
 #include "test.h"
 #include "../g_local.h"
@@ -25,9 +26,6 @@ bool run_test_jass(cstring_t src);
 void reset_entities(void);
 void setup_test_world(void);
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-struct routePerfStats_s;
-void CM_ResetTestPathPerfStats(void);
-extern struct routePerfStats_s CM_GetTestPathPerfStats(void);
 
 #define UR_CELLS 128 // pathmap cells per side; 4096 world units, -2048 .. 2048
 #define UR_CELL 32.0f // world units; one pathing cell

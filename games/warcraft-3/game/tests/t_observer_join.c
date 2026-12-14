@@ -7,7 +7,9 @@
  * side is test_server_observer_join.c; the whole path is `tools/lan_pair.py --guest native --observe-late`.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
+#include "../g_minimap_markers.h"
 #include "common/game_options.h"
 
 void reset_entities(void);

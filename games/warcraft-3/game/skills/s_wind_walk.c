@@ -35,7 +35,9 @@ static void wind_walk_cleanup(edict_t *unit, heroabilitystatus_t const *status) 
         return;
     }
     if (!S_UnitHasTemporaryInvisibility(unit, status)) unit->s.renderfx &= ~RF_HIDDEN;
-    S_SpellStartCooldown(unit, status->data, status->level);
+    /* Fix (#1378): the end of Wind Walk leaves its cooldown alone; it runs from the cast (spell_commit). 1.29.2's
+     * Blademaster read 5.00 s at the cast and 3.00 s 2 s on, broken by an attack or not (build/retail/windwalk.j).
+     * The cooldown used to wait for this end and start here. */
     G_InvalidateUnitInfoPanel(unit);
 }
 

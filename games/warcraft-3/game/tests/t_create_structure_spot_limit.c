@@ -3,6 +3,8 @@
  * A single blighted corner fits the Ziggurat at four centres. From the north-east, even the nearest one
  * falls outside the measured search when the request is (2080, 2080). */
 #include "test.h"
+#include "t_utils.h"
+#include "t_create_structure_snap.h"
 #include "../g_local.h"
 
 TEST(wc3_create_structure_limit, blight_sixteen_steps_southwest_is_out_of_reach) {

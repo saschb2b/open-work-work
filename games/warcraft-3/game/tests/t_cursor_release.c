@@ -6,6 +6,7 @@
  * contract is tested in client/cl_cursor.c.
  */
 #include "shared/test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 void setup_test_world(void);

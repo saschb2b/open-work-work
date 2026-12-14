@@ -156,6 +156,10 @@ jobs:
       # compiling (docs/games/warcraft-3/player-ai.md, Diagnostic Commands).
       - name: AI trace code compiles (front end only)
         run: make -j"$(nproc)" WERROR=1 FFMPEG=1 WC3_DEBUG_AI=1 WC3_TRACE_AI=1 check-game check-jass
+      # The build compiles modules in parallel shards; each source must also compile alone, whatever shard it lands
+      # in (docs/build-and-renderer-platforms.md#parallel-unity-shards).
+      - name: Every source compiles on its own (front end only)
+        run: make -j"$(nproc)" WERROR=1 FFMPEG=1 check-standalone
       - name: Test
         run: make WERROR=1 FFMPEG=1 test
       - name: Report compiler cache hits

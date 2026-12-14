@@ -1429,6 +1429,7 @@ static void damage_target(edict_t *ent) {
     edict_t *target = ent->goalentity;
     attack_set_backswing_deadline(ent);
     uint32_t arrow_code = 0, arrow_level = 0;
+    S_ArrowCastLaunch(ent);
     S_BlackArrowPrepareAttack(ent, target, &arrow_code, &arrow_level);
     S_ResolveAttackHitWithArrow(ent, target,
         G_AttackDamage(ent, target, ai_rolldamage1(ent, 1)), arrow_code, arrow_level);
@@ -1466,6 +1467,7 @@ static void throw_missile(edict_t *ent) {
     uint32_t arrow_code = 0, arrow_level = 0;
     cstring_t missile_art;
     float missile_speed = atk->projectile.speed;
+    S_ArrowCastLaunch(ent);
     S_BlackArrowPrepareAttack(ent, other, &arrow_code, &arrow_level);
     missile_art = arrow_code ? G_AbilityEffectArt(arrow_code, WC3_EFFECT_MISSILE, 0) :
                                S_SearingArrowsMissileArt(ent);
@@ -1941,9 +1943,13 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
 }
 
 /* An arrow's one-shot: a WC3_STATUS_BUFF_ONE_SHOT_ATTACK status of `ability` that its next launch or hit consumes,
- * and an Attack order on `target`; the status is taken back when the attack is refused. */
+ * and an Attack order on `target`; the status is taken back when the attack is refused. An arrow at a unit its
+ * player cannot see is refused, though a plain Attack there is taken (tools/parity/probes/arrow-out-of-range.j,
+ * #1436); the order walked to it. */
 bool S_AttackArmOneShot(edict_t *attacker, edict_t *target, uint32_t ability) {
     uint32_t const level = G_UnitAbilityLevel(attacker, ability);
+    if (S_UnitIsHiddenFromPlayer(target, attacker->s.player) || !G_FowPlayerCanHoverEntity(attacker->s.player, target))
+        return false;
     heroabilitystatus_t *status = unit_applystatus(attacker, &(status_application_t){ .buff = GetClassName(ability), .level = level, .source_ability = ability, .rank = level, .buff_flags = WC3_STATUS_BUFF_ONE_SHOT_ATTACK });
     if (!status) return false;
     status->buff_flags |= WC3_STATUS_BUFF_ONE_SHOT_ATTACK;
@@ -2019,6 +2025,7 @@ void attack_melee(edict_t *self) {
     S_PermanentInvisibilityReveal(self);
     attack_set_cooldown(self, ACTIVE_ATTACK(self)->cooldown / divisor);
     attack_publish_attacked(self);
+    S_ArrowCastSwing(self);
     unit_setmove(self, &attack_move_melee);
     /* unit_setmove selects the new animation but M_MoveFrame would otherwise
      * spend its first simulation tick snapping a stale frame from the prior
@@ -2045,6 +2052,7 @@ void attack_ranged(edict_t *self) {
     S_PermanentInvisibilityReveal(self);
     attack_set_cooldown(self, ACTIVE_ATTACK(self)->cooldown / divisor);
     attack_publish_attacked(self);
+    S_ArrowCastSwing(self);
     unit_setmove(self, &attack_move_ranged);
     self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
 }
@@ -2076,7 +2084,6 @@ static bool attack_ground_too_close(edict_t const *ent) {
 
 static void attack_ground_walk(edict_t *ent);
 static void attack_ground_ranged(edict_t *ent);
-static void attack_ground_cooldown(edict_t *ent);
 static umove_t attack_ground_move_cooldown;
 
 static void attack_ground_stop(edict_t *ent) {
@@ -2160,7 +2167,7 @@ static void attack_ground_walk(edict_t *ent) {
     unit_setmove(ent, &attack_ground_move_walk);
 }
 
-static void attack_ground_cooldown(edict_t *ent) {
+void attack_ground_cooldown(edict_t *ent) {
     float divisor = attack_speed_divisor(ent);
     unit_setmove(ent, &attack_ground_move_cooldown);
     ent->wait = MAX(0.0f, MAX(ent->unit_state->attack1.cooldown - ent->unit_state->attack1.damagePoint,

@@ -9,9 +9,23 @@ edict_t *S_SpellBeginAreaPresentation(edict_t *owner, uint32_t code, uint32_t le
 void S_SpellEndAreaPresentation(edict_t *owner);
 void impale_wave_think(edict_t *wave);
 void S_ChannelThink(edict_t *thinker);
+void M_GetEntityMatrix(entityState_t const *entity, mat4_t *matrix); /* s_attack.c */
+void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim); /* s_build.c: a build cursor's preview */
+bool build_actor_has_base_ability(edict_t *ent, uint32_t base_code); /* s_build.c */
+#define BZ_NAGA_BUILD MAKEFOURCC('A', 'G', 'b', 'u') // ability id; the Naga Build base (s_build.c)
+#define ID_IMMOLATION_STATUS MAKEFOURCC('B','E','i','m') // buff id; Immolation's status (s_ability_stubs.c)
+void attack_ranged(edict_t *ent);          /* s_attack.c */
+void attack_ground_cooldown(edict_t *ent); /* s_attack.c */
+void harvest_walkback(edict_t *ent);       /* s_harvest_lumber.c */
+void harvestgold_minegold(edict_t *ent);   /* s_goldmine.c */
+void harvestgold_walkback(edict_t *ent);   /* s_goldmine.c */
+extern umove_t death_and_decay_area_effect_move; /* s_area_spell.c */
+void AbilitySummonMisha_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);  /* s_campaign_abilities.c */
+void AbilityHowlOfTerror_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell); /* s_requested_abilities.c */
 
+/* NAME##_Execute is extern so a test can run the effect without the cast machinery (see the prototypes below). */
 #define BZ_SIMPLE_SPELL_PROC(NAME) \
-    static void NAME##_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell); \
+    void NAME##_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell); \
     BZ_ABILITY_PROC(C##NAME) { \
         if (msg == A_EXECUTE) { \
             spellTarget_t target = call && call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE); \
@@ -374,6 +388,8 @@ BZ_ABILITY_PROC(CAbilityMagicLeash);
 BZ_ABILITY_PROC(CAbilityControlMagic);
 BZ_ABILITY_PROC(CAbilityMagicDefense);
 BZ_ABILITY_PROC(CAbilitySpellSteal);
+BZ_ABILITY_PROC(CAbilitySpellShieldAoe);
+BZ_ABILITY_PROC(CAbilityIncinerate);
 BZ_ABILITY_PROC(CAbilityCloudOfFog);
 BZ_ABILITY_PROC(CAbilityDefend);
 BZ_ABILITY_PROC(CAbilityFlare);
@@ -515,6 +531,10 @@ cstring_t S_SearingArrowsMissileArt(edict_t *attacker);
 bool S_SearingArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability);
 bool S_ColdArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability);
 bool S_AttackArmOneShot(edict_t *attacker, edict_t *target, uint32_t ability);
+/* s_arrow_cast.c: the spell events an armed arrow's swing fires (#1380). */
+void S_ArrowCastSwing(edict_t *self);
+void S_ArrowCastLaunch(edict_t *self);
+void S_ArrowCastFrame(edict_t *ent);
 /* An arrow's one-shot attack at a target (S_BlackArrowIssueOrder, S_SearingArrowsIssueOrder, ...). */
 typedef bool (*arrowFire_t)(edict_t *attacker, edict_t *target, uint32_t ability);
 abilityOrderResult_t S_SpellArrowOrder(edict_t *ent, abilityCall_t const *call, arrowFire_t fire);

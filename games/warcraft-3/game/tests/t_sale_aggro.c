@@ -5,6 +5,7 @@
  * Nothing read the keys, and mercenaries were hired beside a sleeping camp with no reaction. */
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "shared/test.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

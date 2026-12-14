@@ -3,6 +3,8 @@
  * The retail wave still has 16 moving 13 s after spawn (14 from the south).
  * By 25 s all face inwards, 25 or 26 within 100 of the click. On the way a fifth of the steps are short ones. */
 #include "test.h"
+#include "t_utils.h"
+#include "t_move_overtake_yield.h"
 #include "../g_local.h"
 
 TEST(wc3_zero_collision_gather, walkers_fill_both_sides_then_face_the_click) {

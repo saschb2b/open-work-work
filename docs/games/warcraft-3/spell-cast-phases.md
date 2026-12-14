@@ -94,6 +94,24 @@ Taunt has one of 0 s from the Mountain Giant's `castpt` and a 3 s backswing.
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
 every instant caster measured.
 
+Its order is also over when the order call returns: `GetUnitCurrentOrder` read nothing right after
+`IssueImmediateOrder` for Avatar, Wind Walk and Bladestorm, and nothing 3 s later, though Bladestorm spins on for 5 s
+(hero probes, issue #1378). The engine publishes a targetless cast's order after the cast ran, so
+`unit_immediate_spell_order` (`m_unit.c`) ends it at once unless the cast is still in its cast point, backswing or
+channel. Retail's Metamorphosis keeps its order through its 1.5 s transformation, which the engine does not model yet
+(#1383). Test: `games/warcraft-3/game/tests/t_instant_order_ends.c`.
+
+### Hex and Polymorph
+
+Hex (`CAbilityHex`: `AOhx`, `ANhx`, `AChx`) and Polymorph (`CAbilityPolymorph`: `Aply`, `ACpy`) have no cast point
+but keep the caster's whole `castbsw`, unlike the instant spells above; neither profile names a cast animation
+(issue #1377). Measured with `build/retail/hexpoly.j`: a level 10 Shadow Hunter (`castpt` 0.3, `castbsw` 1.07) and a
+Sorceress (0.45, 1.08), ordered by script at paused Footmen 250 in front, fired `CHANNEL`, `CAST` and `EFFECT` at the
+order and `FINISH` and `ENDCAST` 1.07 s and 1.09 s later. In the hero probe, a Shadow Hunter that first had to face
+its target still turned (`EFFECT` 0.21 s after the order), so these are not instant spells. Serpent Ward from the same
+hero waited the 0.3 s. The engine: `spell_cast_ms` returns no cast point for the two classes. Test:
+`games/warcraft-3/game/tests/t_hex_cast_point.c`.
+
 ### Blink
 
 Blink's cast point is the ability's `Dur1`, not its caster's `castpt`. Measured with Wardens (`castpt` 0.5,
@@ -223,6 +241,38 @@ point lost the cast (no effect, no mana, no cooldown), and a blow in the backswi
 0.80 s). `order_attack_internal` now takes no automatic attack (retaliation, acquisition, a call for help) while
 `S_SpellIsCasting` holds, from the turn to the end of the backswing, as it already took none during a channel. An
 Attack the player or a script orders still cuts the cast. The caster answers the next blow once its cast is over.
+
+### An arrow ordered at a unit
+
+An arrow's target order (`flamingarrowstarg`, `blackarrow`, `coldarrowstarg`, `incineratearrow`) casts through the
+attack that carries the arrow. `tools/parity/probes/arrow-spell-events.j` (#1380) orders each arrow at a Footman
+250 away from an idle hero:
+
+| What | When (Searing Arrows: Priestess of the Moon, dmgpt 0.3, cool 2.33, attack speed +38 %) |
+|---|---|
+| CHANNEL and CAST, target the Footman | the swing start: inside the order when idle, in range and facing (0.00 s); after the turn otherwise (Naga 0.06 s) |
+| EFFECT, target the Footman | the swing's damage point as the arrow leaves (0.22 s); the mana is still unspent |
+| FINISH and ENDCAST, target none | the swing's cooldown run out (1.69 s); the mana is spent by then |
+| after | the attack goes on, with no events and no arrow |
+
+Black, Cold and Incinerate also deal a 0-damage hit before the arrow's own.
+
+An arrow ordered at a unit its player cannot see is refused (`IssueTargetOrder` false, the order kept), though a
+plain Attack at the same unit is taken. `tools/parity/probes/arrow-out-of-range.j` (#1436) showed each Footman 1 s
+before the order to a paused hero. Every arrow at an unseen Footman 650 to 948 away was refused, and the Attack at
+900 was taken. Searing Arrows at level 2 (`Rng2` 700) at a seen Footman 715 away was cast from where the hero
+stood (the engine walks into weapon range first, #1445). `S_AttackArmOneShot` refuses the order when
+`S_UnitIsHiddenFromPlayer` or `!G_FowPlayerCanHoverEntity`, the test `IsUnitVisible` makes; test:
+`games/warcraft-3/game/tests/t_arrow_fogged_target.c`. Ordinary unit-target spells at a unit in fog are not
+measured (#1446).
+
+The engine (`skills/s_arrow_cast.c`) begins the cast in `attack_melee` and `attack_ranged` when the swing carries
+an armed arrow (`S_AttackArmOneShot`'s one-shot status). It keeps the cast in `unitState_t.arrow_cast` (save 221).
+EFFECT fires at the damage point in `damage_target` and `throw_missile`, with its triggers run at once through
+`G_RunEventsNow`. Black Arrow pays right after that; Searing and Cold pay when the arrow hits. FINISH and ENDCAST
+fire from `G_RunEntity` once `attack_cooldown_end_time` has passed. Our swing starts a frame after the order
+(#1437). A swing cut before its damage point ends with ENDCAST alone; retail's behaviour there is not measured.
+Test: `games/warcraft-3/game/tests/t_arrow_spell_events.c`.
 
 ### Not yet modelled
 

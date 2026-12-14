@@ -151,6 +151,7 @@ below this index.
 | `release_notes.py`, `update_manifest.py` | A release's notes and its `update.json` ([releasing](../docs/releasing.md)) |
 | `mkdocs_editor_nav.py` | The mkdocs hook that builds the editor section of the wiki |
 | `prepare_sc2api_proto.py` | Blizzard's s2client-proto schemas made buildable here |
+| `unity_shards.awk` | The Makefile's split of a unity module into parallel shards ([parallel unity shards](../docs/build-and-renderer-platforms.md#parallel-unity-shards)) |
 | `build-windows.ps1`, `ipad/`, `android/`, `docker-sandbox/` | Platform builds and the development sandbox ([Windows](../docs/windows-build.md), [iPad](../packaging/ipad/README.md), [Android](../docs/android.md), [sandbox](../docs/docker-sandbox-dependencies.md)) |
 
 ## `ability_audit`

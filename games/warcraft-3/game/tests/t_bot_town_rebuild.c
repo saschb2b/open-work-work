@@ -7,6 +7,7 @@
  * rest of the game, and the ids of its other towns moved down by one.
  */
 #include "../g_local.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 #include "jass/jass.h"
 #include "shared/test.h"

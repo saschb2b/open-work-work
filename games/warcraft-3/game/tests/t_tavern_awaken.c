@@ -6,6 +6,7 @@
  * passive stub and read none of those keys, so a player without an Altar could not get a hero back. */
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "jass/jass.h"
 #include "shared/test.h"
 

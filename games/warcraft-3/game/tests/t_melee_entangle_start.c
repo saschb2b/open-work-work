@@ -9,6 +9,7 @@
  * start's geometry with the mine at the origin's north-west and the tree's spot on unwalkable ground.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

@@ -249,6 +249,7 @@ void G_RunEntity(edict_t *ent) {
     if (ent->aiflags & AI_DEVOURED) return;
     bool const world_active = G_UnitIsWorldActive(ent);
     spell_run_frame(ent);
+    S_ArrowCastFrame(ent);
     /* A validated empty timed-status index cannot expire or tick anything.
      * Keep the unindexed case: newly spawned/restored or explicitly edited
      * status arrays must still be rebuilt by unit_updatestatuses(). */

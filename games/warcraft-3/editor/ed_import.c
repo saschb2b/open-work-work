@@ -6,6 +6,7 @@
  * w3_imports.c between Ed_FilesBegin and Ed_FilesEnd, so it is one edit that Undo takes back, file and list.
  */
 #include "ed_import.h"
+#include "ed_import_uses.h"
 
 #define ED_IMP_TIP 512 // bytes; WESTRING_IMPORTPROPS_PATHTIP, 1.29.2's longest string of the module: 158 characters
                        // in German, more than a string of the shell holds
@@ -128,6 +129,7 @@ static void Ed_ImCmdImport(void);
 static void Ed_ImCmdExport(void);
 static void Ed_ImCmdModify(void);
 static void Ed_ImCmdDelete(void);
+static void Ed_ImCmdUses(void);
 static bool Ed_ImHasSel(void) { return edim.sel >= 0 && (uint32_t)edim.sel < Ed_ImportCount(); }
 
 /* File - Import File and Export File, Edit - Modify File Properties and Delete File, as World Editor's commands
@@ -141,6 +143,7 @@ static edModItem_t const ed_imp_file[] = {
 static edModItem_t const ed_imp_edit[] = {
     { edim.text[IK_MODIFY], SDLK_RETURN, 0, Ed_ImCmdModify, Ed_ImHasSel },
     { edim.text[IK_DELETE], SDLK_DELETE, 0, Ed_ImCmdDelete, Ed_ImHasSel },
+    { ed_imu_menu, 0, 0, Ed_ImCmdUses, Ed_ImHasSel }, /* the editor's own (ed_import_uses.c) */
 };
 
 static edModMenu_t const ed_imp_menus[] = {
@@ -151,6 +154,7 @@ static edModMenu_t const ed_imp_menus[] = {
 void Ed_LoadImport(stbIniCache_t const *strings) {
     FOR_LOOP(k, IK_COUNT) Ed_Resolve(strings, ed_imp_keys[k], edim.text[k]);
     Ed_ModLong(strings, "WESTRING_IMPORTPROPS_PATHTIP", edim.tip, sizeof(edim.tip));
+    Ed_ImportUsesLoad();
     /* An editor started again in the same program begins with the window closed and nothing chosen. */
     edim.open = false, edim.sel = -1, edim.dialog = IMD_NONE;
 }
@@ -216,6 +220,12 @@ static void Ed_ImDone(void) { edim.dialog = IMD_NONE, ed.dialog = DLG_NONE; }
 static void Ed_ImCmdImport(void) { Ed_ImAsk(IMD_IMPORT, ""); }
 static void Ed_ImCmdExport(void) { Ed_ImAsk(IMD_EXPORT, ""); }
 static void Ed_ImCmdDelete(void) { Ed_ImAsk(IMD_DELETE, ""); }
+
+static void Ed_ImCmdUses(void) {
+    char name[W3_IMPORT_PATH];
+    Ed_ImportPath((uint32_t)edim.sel, name, sizeof(name));
+    Ed_ImportFindUses(name);
+}
 
 static void Ed_ImCmdModify(void) {
     char name[W3_IMPORT_PATH];
@@ -335,11 +345,16 @@ static void Ed_ImPropsDialog(void) {
         if (edim.custom && !was) snprintf(edim.value, sizeof(edim.value), "%s", fixed), edim.focus = true;
         Ed_Put(tip.x, tip.y, tip.w, tip.h);
         nk_label_wrap(nk, edim.tip);
-        snprintf(line, sizeof(line), "%u", W3_ImportUses(&ed.doc.map, name));
-        Ed_ImLabel(IP_USED_LABEL, edim.text[IK_P_USED]), Ed_ImLabel(IP_USED, line);
+        uint32_t const uses = W3_ImportUses(&ed.doc.map, name);
+        struct nk_rect const used = Ed_ImPart(IP_USED);
+        snprintf(line, sizeof(line), "%u", uses);
+        Ed_ImLabel(IP_USED_LABEL, edim.text[IK_P_USED]), Ed_Put(used.x, used.y, used.w, used.h);
+        /* a count above 0 is a link: Find Uses, the dialog closed so the rows' places can open (ed_import_uses.c) */
+        bool const find = uses ? nk_button_label(nk, line) : (nk_label(nk, line, NK_TEXT_LEFT), false);
         int const hit = Ed_Buttons(dlg.w, dlg.h, (edString_t[]){ S_OK, S_CANCEL }, 2);
         if (hit == 0 || (enter && hit < 0)) Ed_ImMove();
-        else if (hit == 1) Ed_ImDone();
+        else if (hit == 1 || find) Ed_ImDone();
+        if (find) Ed_ImportFindUses(name);
     }
     Ed_DialogEnd(shown);
 }

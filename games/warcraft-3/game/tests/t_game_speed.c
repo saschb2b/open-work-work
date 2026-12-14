@@ -7,6 +7,7 @@
  * is set. Each simulation tick stays FRAMETIME (100 ms) of game time while CS_TICK_MSEC paces real time per tick.
  */
 #include "test.h"
+#include "t_utils.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);

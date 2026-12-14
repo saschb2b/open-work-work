@@ -1,4 +1,5 @@
 #include "r_war3map.h"
+#include "renderer/r_game.h"
 #include "../mdx/r_mdx.h"
 #include "renderer/r_cliff.h"
 

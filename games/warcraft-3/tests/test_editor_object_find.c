@@ -214,7 +214,8 @@ static void TF_StepFind(void) {
         break;
     case 18:
         if (!TE_Find(TF_T("h001:hXft (Wache-#)"))) break;
-        T_ASSERT(TF_Begins(TF_T("uico (Grafik-# - Symbol-#)"), TF_T("ReplaceableTextures\\CommandButtons\\BTNWache-#.blp")));
+        /* the fixture data lacks the icon, so its path carries the broken-path mark (docs/editor/asset-check.md) */
+        T_ASSERT(TF_Begins(TF_T("uico (Grafik-# - Symbol-#)"), TF_T("ReplaceableTextures\\CommandButtons\\BTNWache-#.blp (not found)")));
         TE_Key(SDLK_f, KMOD_LCTRL | KMOD_LSHIFT), te.stage++;
         break;
     case 19: if (ed.dialog == DLG_OBJECT) TE_Key(SDLK_a, KMOD_LCTRL), te.stage++; break;

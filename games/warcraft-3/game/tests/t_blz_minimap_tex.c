@@ -3,6 +3,7 @@
  * gi.ImageIndex and emits it on the FT_MINIMAP proxy frame without altering the
  * wire layout. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 

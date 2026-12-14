@@ -4,6 +4,7 @@
 
 #include "hud_local.h"
 #include "hud_utils.h"
+#include "../skills/s_skills.h"
 
 typedef struct {
     edict_t *ent;

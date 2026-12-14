@@ -561,7 +561,7 @@ static bool move_wisp_egress_corridor_clear(edict_t const *self, edict_t const *
         if (!CM_TerrainPointIsWalkable(&p) || tree_dist > self->collision + CM_PathCellWorldSize())
             return false;
         FOR_LOOP(n, globals.num_edicts) {
-            edict_t const *other = EDICT_NUM(n);
+            edict_t const *other = g_edicts + n;
             if (other == tree || !other->inuse || !other->pathtex ||
                 (other->s.renderfx & RF_HIDDEN)) continue;
             float const other_dist = CM_DistanceToPathingFootprintFlags(other, &p, flags);

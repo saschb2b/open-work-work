@@ -275,6 +275,7 @@ void SV_InitGameProgs(void) {
     import.GetConfigstring = PF_GetConfigstring;
     import.Write = PF_Write;
     import.ApplyLobbySettings = SV_ApplyLobbySettings;
+    import.MovePlayerToTeam = SV_LobbyMovePlayerToTeam;
     import.CvarString = Cvar_String;
     import.AccessAsset = PF_AccessAsset;
     import.StoragePath = PF_StoragePath;

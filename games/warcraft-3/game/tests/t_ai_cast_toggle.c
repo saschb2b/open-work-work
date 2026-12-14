@@ -9,6 +9,7 @@
  * Each test puts the unit into a fight through the ordinary thinkers and runs simulation frames. */
 
 #include "test.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 
 #define ATG(a, b, c, d) MAKEFOURCC(a, b, c, d)
