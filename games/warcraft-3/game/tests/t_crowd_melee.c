@@ -38,6 +38,7 @@ void setup_test_world(void);
 #define CM_PROPWIN 60.0f // degrees; hfoo's propWin
 #define CM_MARCH 25 // ticks of 100 ms; the 2.5 s before the blocks meet, while the ordered units file out of theirs
 #define CM_RETAIL_MARCH 1u // reversals; 1.29.2's Player 0 block, whose ordered half files out round its standing half, made 1 in the probe's first 2.5 s (Open Work Work's 10); here both blocks do, mirrored
+#define CM_RETAIL_CLASH 35u // reversals; 1.29.2's 48 Footmen in crowd-melee-all.j, both blocks ordered whole (Open Work Work's 75)
 #define CM_PASS_TICKS 6 // ticks of 100 ms; past one 500 ms acquisition interval after the nearer enemy appears
 #define CM_RING_TICKS 60 // ticks of 100 ms; 6 s for the walled-off chaser to reach the ring, stall and turn
 
@@ -89,7 +90,7 @@ static void cm_tick(void) {
 
 /* Plays the blob scene CM_TICKS ticks; rev[i] counts unit i's reversals, early[i] those of the first CM_MARCH ticks,
  * before the blocks meet. */
-static void cm_blob(uint32_t *rev, uint32_t *early) {
+static void cm_blob_orders(uint32_t *rev, uint32_t *early, cstring_t orders) {
     edict_t *units[CM_COUNT];
     vec2_t last[CM_COUNT], step[CM_COUNT] = { { 0 } };
     uint32_t const n = cm_world(
@@ -104,15 +105,7 @@ static void cm_blob(uint32_t *rev, uint32_t *early) {
         "endfunction\n", units, CM_COUNT);
     T_EQ(n, (uint32_t)CM_COUNT);
     FOR_LOOP(i, n) last[i] = units[i]->s.origin2, rev[i] = early[i] = 0;
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "  local group a = CreateGroup()\n"
-        "  local group b = CreateGroup()\n"
-        "  call GroupEnumUnitsOfPlayer(a, Player(0), null)\n"
-        "  call GroupEnumUnitsOfPlayer(b, Player(1), null)\n"
-        "  call BJassAssert(GroupPointOrder(a, \"attack\", 900.0, 0.0), \"ordered a\")\n"
-        "  call BJassAssert(GroupPointOrder(b, \"attack\", -900.0, 0.0), \"ordered b\")\n"
-        "endfunction\n"));
+    T_ASSERT(run_test_jass(orders));
     FOR_LOOP(tick, CM_TICKS) {
         cm_tick();
         FOR_LOOP(i, n) {
@@ -125,6 +118,47 @@ static void cm_blob(uint32_t *rev, uint32_t *early) {
             last[i] = units[i]->s.origin2;
         }
     }
+}
+
+/* The probe's orders: one GroupPointOrder per block, which reaches 12 of its 24. */
+static void cm_blob(uint32_t *rev, uint32_t *early) {
+    cm_blob_orders(rev, early,
+        "function main takes nothing returns nothing\n"
+        "  local group a = CreateGroup()\n"
+        "  local group b = CreateGroup()\n"
+        "  call GroupEnumUnitsOfPlayer(a, Player(0), null)\n"
+        "  call GroupEnumUnitsOfPlayer(b, Player(1), null)\n"
+        "  call BJassAssert(GroupPointOrder(a, \"attack\", 900.0, 0.0), \"ordered a\")\n"
+        "  call BJassAssert(GroupPointOrder(b, \"attack\", -900.0, 0.0), \"ordered b\")\n"
+        "endfunction\n");
+}
+
+/* crowd-melee-all.j's orders: each block attack-moved whole, in two GroupPointOrders of 12. */
+static void cm_clash(uint32_t *rev, uint32_t *early) {
+    cm_blob_orders(rev, early,
+        "function half takes group g returns group\n"
+        "  local group h = CreateGroup()\n"
+        "  local integer k = 0\n"
+        "  local unit u\n"
+        "  loop\n"
+        "    exitwhen k >= 12\n"
+        "    set u = FirstOfGroup(g)\n"
+        "    call GroupRemoveUnit(g, u)\n"
+        "    call GroupAddUnit(h, u)\n"
+        "    set k = k + 1\n"
+        "  endloop\n"
+        "  return h\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local group a = CreateGroup()\n"
+        "  local group b = CreateGroup()\n"
+        "  call GroupEnumUnitsOfPlayer(a, Player(0), null)\n"
+        "  call GroupEnumUnitsOfPlayer(b, Player(1), null)\n"
+        "  call BJassAssert(GroupPointOrder(half(a), \"attack\", 900.0, 0.0), \"ordered a\")\n"
+        "  call BJassAssert(GroupPointOrder(a, \"attack\", 900.0, 0.0), \"ordered a's rest\")\n"
+        "  call BJassAssert(GroupPointOrder(half(b), \"attack\", -900.0, 0.0), \"ordered b\")\n"
+        "  call BJassAssert(GroupPointOrder(b, \"attack\", -900.0, 0.0), \"ordered b's rest\")\n"
+        "endfunction\n");
 }
 
 TEST(wc3_crowd_melee, a_packed_blob_does_not_rock_back_and_forth) {
@@ -293,5 +327,13 @@ TEST(wc3_crowd_melee, an_attack_order_stays_an_order_through_a_save) {
     T_ASSERT(ReadGame(filename));
     T_ASSERT(g_edicts[index].orders->attack_ordered);
     remove(filename);
+}
+TEST(wc3_crowd_melee, two_whole_blocks_meet_without_stepping_back_and_forth) {
+    uint32_t rev[CM_COUNT], early[CM_COUNT], total = 0, worst = 0, march = 0;
+    cm_clash(rev, early);
+    FOR_LOOP(i, CM_COUNT) total += rev[i], worst = MAX(worst, rev[i]), march += early[i];
+    fprintf(stderr, "wc3_crowd_melee: clash %u reversals, %u on the march, worst unit %u (1.29.2's 35, worst 5)\n",
+            total, march, worst);
+    T_ASSERT(total <= CM_RETAIL_CLASH);
 }
 #endif

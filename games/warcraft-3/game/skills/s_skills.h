@@ -529,6 +529,7 @@ bool S_RegenerationAuraUpdateDue(edict_t *unit);
 float S_BrillianceManaRegen(edict_t *unit);
 float S_DevotionArmorBonus(edict_t *unit);
 float S_UnholyHealthRegen(edict_t *unit);
+float S_UnitAbilityLifeRegen(edict_t *ent); /* life a second from ent's own abilities (A_LIFE_REGEN) */
 float S_UnholyMoveBonus(edict_t *unit);
 float S_EnduranceMoveBonus(edict_t *unit);
 float S_EnduranceAttackBonus(edict_t *unit);
@@ -704,6 +705,7 @@ void S_SetCarriedResource(edict_t *unit, returnResource_t resource, uint32_t amo
 bool S_HarvestGathers(edict_t const *unit, returnResource_t resource);
 bool S_HarvestGather(edict_t *worker, edict_t *target);
 uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine);
+uint32_t S_GoldMinesFor(uint32_t player, edict_t **mines);
 bool S_EntangleGoldMine(edict_t *caster, edict_t *mine);
 
 typedef enum {
@@ -733,6 +735,7 @@ void S_AIAncestralSpirit(edict_t *unit);
 edict_t *S_CannibalizeCorpse(edict_t *caster, abilityitem_t const *spell);
 uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
+uint32_t S_SpellMorphMs(edict_t const *caster, uint32_t code); /* a morph's hold; a unit morph's type changes at its end */
 float S_SpellRange(uint32_t code, uint32_t level);
 float S_SpellDuration(uint32_t code, uint32_t level, bool hero);
 float S_SpellHeroDuration(uint32_t code, uint32_t level, edict_t const *target);

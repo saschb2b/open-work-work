@@ -318,7 +318,8 @@ void G_RunEntity(edict_t *ent) {
         float const rejuv = S_RejuvHealRate(ent);
         float rate = aura + rejuv +
                      (float)(ent->unit_state ? ent->unit_state->hero.str : 0) * str_regen +
-                     S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f);
+                     S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f) +
+                     S_UnitAbilityLifeRegen(ent);
         if (G_UnitRegeneratesHP(ent)) rate += ent->data.UnitBalance->healthRegen;
         if (rate != 0.0f) {
             G_AddHealth(ent, rate * (FRAMETIME / 1000.0f));

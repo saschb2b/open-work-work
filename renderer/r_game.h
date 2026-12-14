@@ -78,6 +78,8 @@ vec2_t R_WorldSize(void);
 vec2_t R_WorldOrigin(void);
 /* The world rectangle the minimap frame shows (the game's playable area, which may be smaller than the world). */
 rect_t R_MinimapWorld(void);
+/* The playable area in fog-texture coordinates (min xy, max xy), where the boundary tint begins; zero without a world. */
+vec4_t R_FogBoundary(void);
 
 model_t *R_LoadModel(cstring_t modelFilename);
 void R_ReleaseModel(model_t *model);

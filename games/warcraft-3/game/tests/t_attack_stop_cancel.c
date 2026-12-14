@@ -91,14 +91,15 @@ static uint32_t stc_reorder(stcCase_t const *c, float *lost) {
     return second ? second - first : 0;
 }
 
-/* Re-ordered before the stopped swing's damage point, it swings in the order call; at or after it, on the first tick
- * at or after the cooldown's end. The stopped swing never hit. */
+/* Re-ordered before the stopped swing's damage point, it swings in the order call; at or after it, when the cooldown
+ * ends: 1350 ms after the stopped swing as in 1.29.2, its frame's lateness carried (#1702; it read the first tick
+ * after, 1400). The stopped swing never hit. */
 TEST(wc3_attack_stop_cancel, an_order_before_the_damage_point_swings_without_the_cooldown) {
     static stcCase_t const cases[] = {
         { .delay = 200, .gap = 200 },
         { .delay = 400, .gap = 400 },
-        { .delay = 500, .gap = 1400 },
-        { .delay = 600, .gap = 1400 },
+        { .delay = 500, .gap = 1350 },
+        { .delay = 600, .gap = 1350 },
         { .ranged = true, .delay = 100, .gap = 100 },
         { .ranged = true, .delay = 200, .gap = 1500 },
     };
@@ -118,11 +119,11 @@ TEST(wc3_attack_stop_cancel, a_save_keeps_the_damage_point) {
 
 /* A player clicking the target it is swinging at again changes nothing, as in 1.29.2 (attack-reorder-windup.j: a
  * Footman ordered to attack its Peasant again 0.25 s into each swing hit it every 1.35 s like one left alone): the
- * swing goes on and hits at its damage point, and the next starts on the first tick at or after the cooldown. */
+ * swing goes on and hits at its damage point, and the next starts at the cooldown's end, 1350 ms on (#1702; 1400). */
 TEST(wc3_attack_stop_cancel, clicking_the_same_target_again_keeps_the_swing) {
     static stcCase_t const cases[] = {
-        { .nostop = true, .delay = 200, .gap = 1400 },
-        { .nostop = true, .delay = 400, .gap = 1400 },
+        { .nostop = true, .delay = 200, .gap = 1350 },
+        { .nostop = true, .delay = 400, .gap = 1350 },
     };
     FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
         float lost = -1.0f;

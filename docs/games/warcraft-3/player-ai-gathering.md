@@ -46,6 +46,16 @@ The units, from `Units\UnitAbilities.slk`:
   `TownHasMine(townid)`. `elf.ai` never asks for `egol`; a rooted Tree of Life entangles by itself
   (`S_AutoEntangleNearby`).
 - **`GetGoldOwned` sums `S_GoldMineGoldFor`** of each town's mine: an overlay's own `resources` is 0.
+- **What a question costs.** Every town native ends in `G_BotHarvestTarget`, which `common.ai` reaches several
+  times a pass (`TownHasMine`, `GetMinesOwned` and `GetGoldOwned` once per town, `HarvestGold`). It brings the towns
+  up to date once (`G_BotTowns`), lists the player's finished gold drop-offs once and takes the mines from
+  `S_GoldMinesFor`, which lists the overlays once and answers as `S_GoldMineGoldFor` does of each edict, in edict
+  order. Before [#1267](https://github.com/saschb2b/open-work-work/issues/1267) the towns and drop-offs were
+  refreshed for every mine and every Gold Mine scanned every edict for an overlay: on Divide and Conquer (about
+  8,000 edicts, two dozen mines) one `orc.ai` pass took 45–130 ms, nine tenths of it here, once a game second
+  ([server tick](server-tick.md)). Keep each scan of every edict outside the per-mine loop, and put the owner or
+  player test first in a predicate that runs over every edict: an ability-list read (`G_ActorHasSkill`,
+  `S_GoldMineIsOverlay`) per edict is what made the scans slow.
 
 ## Workers
 
@@ -176,6 +186,9 @@ Tests: `t_bot_newest_worker.c`. A computer's build order goes to its newest free
 - `python3 tools/oww.py test wc3-engine 'wc3_bot_harvest_races.*'` (`t_bot_harvest_races.c`): a Necropolis with a
   Haunted Mine, three Acolytes and Ghouls, a Tree of Life with an Entangled Mine and five Wisps, the natives through
   the script VM (`test_harvest_races.ai`), and a Town Hall with Peasants as before.
+- `python3 tools/oww.py test wc3-engine 'wc3_bot_mine_owner.*'` (`t_bot_mine_owner.c`): a nearer gold drop-off of
+  no town takes a mine, one drop-off list judged against each mine's own town, and `S_GoldMinesFor` against
+  `S_GoldMineGoldFor` of every edict, a stale overlay parent included.
 - A real start with your own data: a Night Elf and an Undead computer on Lost Temple, fast-forwarded to 170 s of
   game time, then `players` for their gold and lumber ([scripted play](../../diagnostic-tools.md#scripted-play)).
   The slots come from an `+exec` file that starts with `lobby_start_local`, which needs no UDP port. With

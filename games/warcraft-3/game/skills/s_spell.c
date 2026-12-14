@@ -40,7 +40,7 @@ typedef struct {
 
 /* A cast thinker's phase (channel_t.phase), from its order to the end of the cast: S_SpellTargetApproachThink walks
  * the caster into range, turns it to its target, waits out its cast point, then holds its backswing, or a morph's
- * order for its Dur whatever the caster does meanwhile (CAST_HOLD, spell_morph_ms). */
+ * order for its Dur whatever the caster does meanwhile (CAST_HOLD, S_SpellMorphMs). */
 typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING, CAST_HOLD } castPhase_t;
 
 /* How a cast's effect went (the spell_execute_* functions): refused (an item whose use failed, which takes no order),
@@ -1351,12 +1351,41 @@ static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint3
     return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
+/* A unit's own morph (Bear Form, Burrow, Stone Form) keeps the unit's type until the morph ends, where its ability
+ * turns it (A_MORPH_END). Fix (#1670): 1.29.2's units changed type 1.5 s (Bear Form, Burrow) and 1.1 s (stoneform)
+ * after the order (unit-morphs.j, GetUnitTypeId read every 0.1 s); the engine changed it at the order. The hero
+ * morphs above took effect at the order (#1382) and are not these. */
+static bool spell_unit_morph(ability_t const *spell, uint32_t code) {
+    return spell && (spell->proc == CAbilityStoneForm || spell->proc == CAbilityCryptFiendBurrow ||
+        (spell->proc == CAbilityMetamorphosis && G_AbilityCode(code) == MAKEFOURCC('A','b','r','f')));
+}
+
+static bool spell_type_flies(uint32_t type) {
+    cstring_t const move = G_UnitData(type)->moveTypeName;
+    return move && !strcmp(move, "fly");
+}
+
+/* How long a unit morph takes, from the caster's present form to its other one: a landing (air to ground: stoneform,
+ * unravenform) its Landing Delay Time (DataD) and Dur, 0.5 + 0.5 s and 1 + 0.6 s, which 1.29.2's 0.1 s reads saw at
+ * 1.1 s and 1.7 s; a takeoff (unstoneform, ravenform) none, the type changed at the first read; any other morph its
+ * Dur (Bear Form and Burrow 1.45 s, read at 1.5 s). */
+static uint32_t spell_unit_morph_ms(edict_t const *caster, uint32_t code) {
+    uint32_t const level = MAX(1u, S_SpellLevel(caster, code)), normal = S_SpellDataId(code, level, 1);
+    uint32_t const other = caster->class_id == normal ? S_SpellUnitId(code, level) : normal;
+    bool const from_air = spell_type_flies(caster->class_id), to_air = spell_type_flies(other);
+    float const dur = MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, level));
+    float const sec = to_air && !from_air ? 0.0f : dur + (from_air && !to_air ? MAX(0.0f, S_SpellData(code, level, 4)) : 0.0f);
+    return (uint32_t)(sec * 1000.0f + 0.5f);
+}
+
 /* A morph's hold in ms, its row's Dur; 0 for any other spell. Fix (#1382, #1383): 1.29.2's Metamorphosis, Robo-Goblin,
  * Chemical Rage and Bear Form took effect at the order, their caster's castpt skipped, and kept the order to the end of
  * their Dur (1.5, 1.5, 0.35 and 1.45 s; build/retail/morph.j); a move ordered meanwhile waited. The engine waited the
- * castpt and ended the cast at the effect. Destroyer Form (Aave) is left out: unmeasured, the probe could not cast it. */
-static uint32_t spell_morph_ms(edict_t const *caster, uint32_t code) {
+ * castpt and ended the cast at the effect. Destroyer Form (Aave) is left out: unmeasured, the probe could not cast it.
+ * A unit morph (spell_unit_morph) holds until its type changes instead. */
+uint32_t S_SpellMorphMs(edict_t const *caster, uint32_t code) {
     ability_t const *spell = S_SpellAbilityForCode(code);
+    if (spell_unit_morph(spell, code)) return spell_unit_morph_ms(caster, code);
     if (!spell || (spell->proc != CAbilityRoboGoblin && spell->proc != CAbilityMetamorphosis) ||
         G_AbilityCode(code) == MAKEFOURCC('A','a','v','e')) return 0;
     /* After the effect the caster is its new form, which need not list the ability (level 0); every stock morph has
@@ -1378,7 +1407,10 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     uint32_t hold;
 
     if (item) return 0;
-    if ((hold = spell_morph_ms(caster, code))) return backswing ? hold : 0;
+    /* Fix (#1670): a unit morph has no cast point either way. 1.29.2's unstoneform took effect at the order, a takeoff
+     * with no hold (a cast at once, spell_cast_now); the engine waited the Gargoyle's castpt 0.5 s. Through
+     * that thinker the hold would be read after the turn, a landing, and A_MORPH_END would turn it back to stone. */
+    if ((hold = S_SpellMorphMs(caster, code)) || spell_unit_morph(spell, code)) return backswing ? hold : 0;
     if (spell && (spell->flags & AB_INSTANT)) {
         S_SpellCodeString(code, name);
         anim = FindConfigValue(name, "Animnames");
@@ -1487,7 +1519,11 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
     uint32_t const order = alive ? G_OrderId(S_AbilityOrder(caster, code)) : 0;
     unitOrder_t held;
     uint32_t const waiting = alive ? G_UnitHeldOrder(caster, &held) : 0; /* orders given during the hold (#1474) */
+    abilityitem_t const item = S_AbilityItem(code);
 
+    /* A unit morph changes the unit's type now, at its end (spell_unit_morph, #1670); orders wait for the hold (#1474),
+     * so only a death leaves the unit in the form it had. */
+    if (alive && spell_unit_morph(item.ability, code)) spell_message(caster, A_MORPH_END, &item, &none);
     if (alive && spell_cast_holds(caster)) spell_cast_end(thinker, caster);
     else {
         if (caster && caster->inuse)
@@ -1519,7 +1555,7 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
         G_FreeEdict(thinker); /* the channel's end fires FINISH and ENDCAST (spell_channel_close) */
         return;
     }
-    if (caster->inuse && !M_IsDead(caster) && (hold = spell_morph_ms(caster, thinker->class_id))) {
+    if (caster->inuse && !M_IsDead(caster) && (hold = S_SpellMorphMs(caster, thinker->class_id))) {
         cast->phase = CAST_HOLD, cast->phase_end = G_Time() + hold;
         return;
     }

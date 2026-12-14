@@ -82,6 +82,13 @@ snapshot defaults determine initial angles/distance. To enable orbit drag in WC3
 or mouse button to `+look`; its pan, groups, and edge settings continue working at the same time.
 In the game world the pointer is confined to the game window, so the edge margin is reachable on any monitor layout;
 menus, the console and focus loss free it ([cursor confinement](cursor-confinement.md), `cl_confine_cursor`).
+Edge scrolling waits for the pointer: `CL_MouseScroll` returns nothing until a mouse motion event (a real one, or
+one an input script, `mouse_at` or the gamepad cursor pushes) has put `mouse.origin` in the window, and again from
+`SDL_WINDOWEVENT_LEAVE` to the next motion. The origin starts at (0,0), inside the top-left margins, so before this
+(#1776) a window the pointer never entered (every hidden run, a window opened on another monitor) scrolled up and
+left by itself, and a pointer that left the window kept scrolling toward the edge it left by. 1.29.2 does not scroll
+with the pointer outside its window. A test that wants the edge to scroll moves the pointer there with an
+`SDL_MOUSEMOTION` first (`test_replay_edge_scroll.c`).
 
 ### Saved-setting compatibility
 

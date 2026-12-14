@@ -340,8 +340,9 @@ walking in from 700 every few seconds, the step no multiple of 0.5 s:
   distance at the first scan falls anywhere from the range down by that much. The engine's delays sat a frame
   later until the event ran at the scan; its 0.01 s `in` timer still fires on 100 ms frames, so its "after within
   500" is a frame's skew, not the scan's ([#1338](https://github.com/saschb2b/open-work-work/issues/1338)).
-- **The range reaches the edge of the target.** A Peasant was acquired up to 541 from a creep of 500 acquisition
-  range, centre to centre. The engine's farthest is 548, 500 plus both collision radii as `guard-range.j` measured
+- **The range reaches the edge of the target**, for every standing unit, not only a creep
+  (`acquire-walk-in-player.j`, [crowd melee](crowd-melee.md#the-front)). A Peasant was acquired up to 541 from a
+  creep of 500 acquisition range, centre to centre. The engine's farthest is 548, 500 plus both collision radii as `guard-range.j` measured
   above (529 while the event came a frame, 19 of a Peasant's walk, late).
 - **1.29.2's phase drifts slowly**, by 0.008 to 0.009 s per round in both probes. Its scans fall on its own game
   steps, not on an exact 0.5 s grid. The engine's are exact.

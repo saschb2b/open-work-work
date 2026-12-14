@@ -1103,6 +1103,8 @@ typedef enum {
     A_SPELL_APPROACH_RANGE, /* Spell query: ability-specific distance for the shared approach behavior. */
     A_SPELL_TARGET_MODE, /* Spell query: choose generic point or entity target selection. */
     A_BASE_ORDER,        /* Order query: return the order name (cstring_t) the item's authored data gives it at ent's level, 0 when its order is the stock profile's (S_AbilityOrder). */
+    A_MORPH_END,         /* A unit morph's hold ended (spell_hold_end): the owning ability turns ent into its other form. */
+    A_LIFE_REGEN,        /* Ability query: the additive life regeneration (milli-HP per second) the ability gives ent now; summed by S_UnitAbilityLifeRegen. */
 } abilityMsg_t;
 
 #define BZ_ABILITY_PROC(NAME) intptr_t NAME(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call)
@@ -2268,6 +2270,10 @@ typedef struct {
     uint32_t mine_spawn_time;
     uint32_t occupants; /* mine-owned admission count; worker-owned records use mine instead */
     bool restore_invulnerable;
+    /* Worker-owned gold-trip pace (#1674): the factor on its speed for its gold walks, 0 before its first full trip
+     * (its own speed), and the level time in ms it last left the mine with gold, 0 while no trip is being timed. */
+    float pace;
+    uint32_t paced_at;
 } goldMine_t;
 
 /* Haunted/Entangled mine overlay state; the original mine remains the gold reservoir. */
@@ -5298,6 +5304,7 @@ uint32_t S_GoldMineCapacity(edict_t const *);
 bool S_GoldMineCanHarvest(edict_t const *);
 bool S_GoldMineWorkerIsInside(edict_t const *);
 edict_t *S_GoldMineOfWorker(edict_t const *);
+float S_GoldTripPace(edict_t const *); /* factor on a worker's speed on its gold walks, 1 otherwise (#1674) */
 bool S_MilitiaTargetOrder(edict_t *, cstring_t, edict_t *);
 void S_CancelMilitiaPairing(edict_t *);
 void S_MilitiaExpire(edict_t *);

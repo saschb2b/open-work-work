@@ -271,10 +271,11 @@ new orders every 0.03 s, it waits longer, but by an amount that does not grow wi
 
 Strictly newest first, every one of those floods would hold the detour until it ended at 4 s.
 
-Here the same scene never stops. The Footman meets the blocker at 1.1 s, 1.29.2's walker stands 68 short of it, and
-ours slides round it at once with no new path, flood or not. The 1.29.2 delays above also fall as the flood grows
-from 20 to 80 orders every 0.03 s, which no fixed order of serving explains. So a re-path served from the budget would
-first need the stop it waits in, and an ordering rule for that stop that these six runs do not determine
+Here a walker with a body that a standing unit stops now stands and asks for a new path from the budget, as the next
+paragraph describes for a leg's first path; once served, its detour round the standing bodies is searched at once
+(`move_wait_at_blocker` in `s_move.c`, [crowd melee](crowd-melee.md#the-clash)). Two parts still differ: 1.29.2's
+walker stands 68 short of the blocker where ours stands at contact, and the 1.29.2 delays above fall as the flood
+grows from 20 to 80 orders every 0.03 s, which no fixed order of serving explains; ours serves newest first
 ([#1228](https://github.com/saschb2b/open-work-work/issues/1228)).
 
 Move serves each leg's first path the same way (`move_path_granted` in `s_move.c`). A leg asks when it
@@ -292,8 +293,8 @@ first step moves from 0.2 s to 0.8 or 0.9 s (1.29.2: 0.7 or 0.8 s):
 | 1.29.2, 300 idle | 0.2 s | 49, 38, 25, 26 |
 
 Two parts are not modelled yet. A path's cost (the 3400 paths fit more to a batch) counts as one request
-each. Re-paths do not use the budget, because a walker here slides round a blocker without asking for a
-path ([#1228](https://github.com/saschb2b/open-work-work/issues/1228)). Wintermaul's left lane hardly
+each. A zero-collision walker's re-path does not use the budget: it still slides round a blocker without asking
+for a path ([#1228](https://github.com/saschb2b/open-work-work/issues/1228)). Wintermaul's left lane hardly
 changes with the budget: at 105 s its front is at −2248 and its mean at 357 (1.29.2: 509 and 3007). The
 490 Shades are ordered at once and all walk within about 1 s, so the budget cannot account for the slow lanes
 ([#969](https://github.com/saschb2b/open-work-work/issues/969)). Counting idle units in a leg's first route

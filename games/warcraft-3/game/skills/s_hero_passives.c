@@ -159,6 +159,8 @@ static uint32_t regen_source_count;
 static uint32_t regen_cache_frame = UINT_MAX;
 static uint32_t regen_cache_generation = UINT_MAX;
 static edict_t *regen_overlays[MAX_ENTITIES][REGEN_FAMILY_COUNT];
+/* Rows of the overlay and source-art arrays regen_aura_cache_update clears: rows at or past it are zero. */
+static uint32_t regen_overlay_rows;
 static edict_t *brilliance_overlays[MAX_ENTITIES];
 static edict_t *devotion_overlays[MAX_ENTITIES];
 static edict_t *unholy_overlays[MAX_ENTITIES];
@@ -674,6 +676,7 @@ void G_ResetHeroPassiveCaches(void) {
     regen_source_count = 0;
     regen_cache_frame = UINT_MAX;
     regen_cache_generation = UINT_MAX;
+    regen_overlay_rows = 0;
     memset(regen_overlays, 0, sizeof(regen_overlays));
     memset(brilliance_overlays, 0, sizeof(brilliance_overlays));
     memset(devotion_overlays, 0, sizeof(devotion_overlays));
@@ -750,89 +753,106 @@ static uint32_t aura_target_model(uint32_t code) {
     return art && *art ? (uint32_t)G_RegisterModel(art) : 0;
 }
 
+/* One in-use edict's provider entry: appended to regen_sources when it owns any aura. An edict with neither unit
+ * ability metadata nor unit state resolves to no aura (aura_resolve_owned_abilities_uncached), and most of a large
+ * map's edicts are such destructables, so they skip the resolver and its cache lookup. */
+static void regen_aura_record_source(edict_t *source) {
+    regenAuraSource_t *entry = regen_sources + regen_source_count;
+    auraAbilityRef_t owned[AURA_OWNED_COUNT];
+    bool has_combat_aura = false;
+    if (!source->data.UnitAbilities && !source->unit_state) return;
+    aura_resolve_owned_abilities(source, owned);
+    entry->source = source;
+    entry->life_orc = owned[AURA_OWNED_LIFE_ORC];
+    entry->life_blight = owned[AURA_OWNED_LIFE_BLIGHT];
+    entry->mana = owned[AURA_OWNED_MANA];
+    entry->devotion = owned[AURA_OWNED_DEVOTION];
+    entry->unholy = owned[AURA_OWNED_UNHOLY];
+    entry->endurance = owned[AURA_OWNED_ENDURANCE];
+    FOR_LOOP(j, HERO_AURA_CACHE_KEYS) {
+        auraAbilityRef_t const ability = owned[aura_combat_owned_slots[j]];
+        entry->combat[j] = ability;
+        if (ability.alias) has_combat_aura = true;
+    }
+    if (entry->life_orc.alias || entry->life_blight.alias || entry->mana.alias ||
+        entry->devotion.alias || entry->unholy.alias || entry->endurance.alias || has_combat_aura) {
+        entry->active = S_AuraUnitActive(source);
+        regen_source_count++;
+    }
+}
+
+/* Binds one in-use aura effect edict to its owner's overlay or source-art slot; the first effect in edict order wins. */
+static void regen_aura_record_effect(edict_t *effect) {
+    regenFamily_t family;
+    if (!effect->owner || effect->owner->s.number >= MAX_ENTITIES || effect->goalentity != effect->owner) return;
+    if (effect->summon_ability == ID_BRILLIANCE || effect->summon_ability == ID_DEVOTION_AURA ||
+        effect->summon_ability == ID_UNHOLY_AURA || effect->summon_ability == ID_ENDURANCE_AURA ||
+        effect->summon_ability == ID_VAMPIRIC_AURA || effect->summon_ability == ID_THORNS_AURA ||
+        effect->summon_ability == ID_TRUESHOT_AURA) {
+        edict_t * *slots;
+        /* The current alias/art can change or disappear. Bind by the saved
+         * role so a custom caster rune cannot become an orphaned recipient. */
+        if (effect->aura_effect_role == AURA_EFFECT_SOURCE) {
+            if (effect->summon_ability == ID_BRILLIANCE) slots = brilliance_source_fx;
+            else if (effect->summon_ability == ID_DEVOTION_AURA) slots = devotion_source_fx;
+            else if (effect->summon_ability == ID_UNHOLY_AURA) slots = unholy_source_fx;
+            else if (effect->summon_ability == ID_VAMPIRIC_AURA) slots = vampiric_source_fx;
+            else if (effect->summon_ability == ID_THORNS_AURA) slots = thorns_source_fx;
+            else if (effect->summon_ability == ID_TRUESHOT_AURA) slots = trueshot_source_fx;
+            else slots = endurance_source_fx;
+        } else if (effect->aura_effect_role == AURA_EFFECT_RECIPIENT) {
+            if (effect->summon_ability == ID_BRILLIANCE) slots = brilliance_overlays;
+            else if (effect->summon_ability == ID_DEVOTION_AURA) slots = devotion_overlays;
+            else if (effect->summon_ability == ID_UNHOLY_AURA) slots = unholy_overlays;
+            else if (effect->summon_ability == ID_VAMPIRIC_AURA) slots = vampiric_overlays;
+            else if (effect->summon_ability == ID_THORNS_AURA) slots = thorns_overlays;
+            else if (effect->summon_ability == ID_TRUESHOT_AURA) slots = trueshot_overlays;
+            else slots = endurance_overlays;
+        }
+        else return;
+        if (!slots[effect->owner->s.number]) slots[effect->owner->s.number] = effect;
+        return;
+    }
+    if (effect->summon_ability != ID_REGEN_LIFE_ORC &&
+        effect->summon_ability != ID_REGEN_LIFE_BLIGHT && effect->summon_ability != ID_REGEN_MANA) return;
+    family = regen_family(effect->summon_ability);
+    if (!regen_overlays[effect->owner->s.number][family])
+        regen_overlays[effect->owner->s.number][family] = effect;
+}
+
 /* Discover aura providers once per simulation frame; target checks still run
- * per unit because range, alliances, and invulnerability are live. */
+ * per unit because range, alliances, and invulnerability are live. Every
+ * overlay and source-art slot is written at a live edict's number, so only the
+ * rows below the highest edict count seen since the last reset can hold a
+ * pointer: clearing those, rather than all MAX_ENTITIES rows, and walking the
+ * edicts once for providers and effects keeps the per-frame and per-spawn
+ * rescan in proportion to the map (#1268). Neither pass reads what the other
+ * writes, so one walk gives the same entries in the same order. */
 static void regen_aura_cache_update(void) {
     uint32_t const ability_generation = G_AbilityDataGeneration();
     if (regen_cache_frame == level.framenum && regen_cache_generation == ability_generation)
         return;
     regen_source_count = 0;
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *source = g_edicts + i;
-        regenAuraSource_t *entry = regen_sources + regen_source_count;
-        auraAbilityRef_t owned[AURA_OWNED_COUNT];
-        bool has_combat_aura = false;
-
-        /* Vacant slots cannot own or provide an aura. */
-        if (!source->inuse) continue;
-        aura_resolve_owned_abilities(source, owned);
-        entry->source = source;
-        entry->life_orc = owned[AURA_OWNED_LIFE_ORC];
-        entry->life_blight = owned[AURA_OWNED_LIFE_BLIGHT];
-        entry->mana = owned[AURA_OWNED_MANA];
-        entry->devotion = owned[AURA_OWNED_DEVOTION];
-        entry->unholy = owned[AURA_OWNED_UNHOLY];
-        entry->endurance = owned[AURA_OWNED_ENDURANCE];
-        FOR_LOOP(j, HERO_AURA_CACHE_KEYS) {
-            auraAbilityRef_t const ability = owned[aura_combat_owned_slots[j]];
-            entry->combat[j] = ability;
-            if (ability.alias) has_combat_aura = true;
-        }
-        if (entry->life_orc.alias || entry->life_blight.alias || entry->mana.alias ||
-            entry->devotion.alias || entry->unholy.alias || entry->endurance.alias || has_combat_aura) {
-            entry->active = S_AuraUnitActive(source);
-            regen_source_count++;
-        }
-    }
     regen_cache_frame = level.framenum;
     regen_cache_generation = ability_generation;
-    memset(regen_overlays, 0, sizeof(regen_overlays));
-    memset(brilliance_overlays, 0, sizeof(brilliance_overlays));
-    memset(devotion_overlays, 0, sizeof(devotion_overlays));
-    memset(unholy_overlays, 0, sizeof(unholy_overlays));
-    memset(endurance_overlays, 0, sizeof(endurance_overlays));
-    memset(brilliance_source_fx, 0, sizeof(brilliance_source_fx));
-    memset(devotion_source_fx, 0, sizeof(devotion_source_fx));
-    memset(unholy_source_fx, 0, sizeof(unholy_source_fx));
-    memset(endurance_source_fx, 0, sizeof(endurance_source_fx));
+    regen_overlay_rows = MAX(regen_overlay_rows, (uint32_t)globals.num_edicts);
+#define CLEAR_ROWS(slots) memset(slots, 0, regen_overlay_rows * sizeof(slots[0]))
+    CLEAR_ROWS(regen_overlays);
+    CLEAR_ROWS(brilliance_overlays);
+    CLEAR_ROWS(devotion_overlays);
+    CLEAR_ROWS(unholy_overlays);
+    CLEAR_ROWS(endurance_overlays);
+    CLEAR_ROWS(brilliance_source_fx);
+    CLEAR_ROWS(devotion_source_fx);
+    CLEAR_ROWS(unholy_source_fx);
+    CLEAR_ROWS(endurance_source_fx);
+#undef CLEAR_ROWS
     FOR_LOOP(i, globals.num_edicts) {
-        edict_t *effect = g_edicts + i;
-        regenFamily_t family;
-        if (!effect->inuse || !effect->owner || effect->owner->s.number >= MAX_ENTITIES ||
-            effect->goalentity != effect->owner) continue;
-        if (effect->summon_ability == ID_BRILLIANCE || effect->summon_ability == ID_DEVOTION_AURA ||
-            effect->summon_ability == ID_UNHOLY_AURA || effect->summon_ability == ID_ENDURANCE_AURA ||
-            effect->summon_ability == ID_VAMPIRIC_AURA || effect->summon_ability == ID_THORNS_AURA ||
-            effect->summon_ability == ID_TRUESHOT_AURA) {
-            edict_t * *slots;
-            /* The current alias/art can change or disappear. Bind by the saved
-             * role so a custom caster rune cannot become an orphaned recipient. */
-            if (effect->aura_effect_role == AURA_EFFECT_SOURCE) {
-                if (effect->summon_ability == ID_BRILLIANCE) slots = brilliance_source_fx;
-                else if (effect->summon_ability == ID_DEVOTION_AURA) slots = devotion_source_fx;
-                else if (effect->summon_ability == ID_UNHOLY_AURA) slots = unholy_source_fx;
-                else if (effect->summon_ability == ID_VAMPIRIC_AURA) slots = vampiric_source_fx;
-                else if (effect->summon_ability == ID_THORNS_AURA) slots = thorns_source_fx;
-                else if (effect->summon_ability == ID_TRUESHOT_AURA) slots = trueshot_source_fx;
-                else slots = endurance_source_fx;
-            } else if (effect->aura_effect_role == AURA_EFFECT_RECIPIENT) {
-                if (effect->summon_ability == ID_BRILLIANCE) slots = brilliance_overlays;
-                else if (effect->summon_ability == ID_DEVOTION_AURA) slots = devotion_overlays;
-                else if (effect->summon_ability == ID_UNHOLY_AURA) slots = unholy_overlays;
-                else if (effect->summon_ability == ID_VAMPIRIC_AURA) slots = vampiric_overlays;
-                else if (effect->summon_ability == ID_THORNS_AURA) slots = thorns_overlays;
-                else if (effect->summon_ability == ID_TRUESHOT_AURA) slots = trueshot_overlays;
-                else slots = endurance_overlays;
-            }
-            else continue;
-            if (!slots[effect->owner->s.number]) slots[effect->owner->s.number] = effect;
-            continue;
-        }
-        if (effect->summon_ability != ID_REGEN_LIFE_ORC &&
-            effect->summon_ability != ID_REGEN_LIFE_BLIGHT && effect->summon_ability != ID_REGEN_MANA) continue;
-        family = regen_family(effect->summon_ability);
-        if (!regen_overlays[effect->owner->s.number][family])
-            regen_overlays[effect->owner->s.number][family] = effect;
+        edict_t *ent = g_edicts + i;
+        /* Vacant slots cannot own or provide an aura. */
+        if (!ent->inuse) continue;
+        regen_aura_record_source(ent);
+        regen_aura_record_effect(ent);
     }
 }
 

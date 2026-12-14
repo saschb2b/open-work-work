@@ -239,10 +239,12 @@ static uint32_t ai_bot_target_priority(edict_t const *self, edict_t const *targe
 /* The nearest enemy, or with skip the nearest that skip leaves: it is asked only of a candidate that would beat the
  * best so far, so an expensive test (G_FindOpenEnemy's) runs a few times, not once per enemy in range. */
 static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t *, edict_t *)) {
-    /* A standing guard in 1.29.2 acquires on contact between the two collision edges (#1114).
-     * BoxEdicts already includes the target's bounds. The old centre test missed passing workers. */
-    bool const guard = self->orders && self->orders->creep_guard_enabled && self->currentmove &&
-        self->currentmove->think == ai_stand && radius > 0;
+    /* A standing unit in 1.29.2 acquires on contact between the two collision edges (#1114).
+     * BoxEdicts already includes the target's bounds. The old centre test missed passing workers. Fix: only a camp's
+     * creep took the edges; a player's standing Footman measured centres, 491 at most where 1.29.2's took Peasants
+     * walking in up to 536 away (acquire-walk-in-player.j), so a crowd's back rank stood out of the fight
+     * (crowd-melee.md). */
+    bool const guard = self->currentmove && self->currentmove->think == ai_stand && radius > 0;
     float const reach = guard ? radius + self->collision : radius;
     ai_current_entity = self;
     box2_t const sightbox = {
