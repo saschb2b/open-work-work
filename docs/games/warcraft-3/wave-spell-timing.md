@@ -34,18 +34,18 @@ What is data and what is inferred:
   level 1 Blizzard six waves over six seconds, level 2 eight and level 3 ten, which is the established retail
   behavior (one wave per second). No retail capture of the timing is recorded in these docs.
 - **Measured (1.29.2):** a wave's shards or meteors fall first and their damage lands when they hit, 0.9 s after the
-  EFFECT for both spells (`tools/parity/probes/hero-effects-human.j` and `hero-effects-neutral1.j`). Here the fall is
-  0.8 s (`WAVE_FALL_MS`, from Warsmash's Blizzard) and the hit lands one frame later, at 0.9 s too.
+  EFFECT for both spells (`tools/parity/probes/hero-effects-human.j` and `hero-effects-neutral1.j`): `WAVE_FALL_MS`.
+  The engine used Warsmash's 0.8 s until December 2026, one frame short once the cast's EFFECT moved a frame earlier.
 - **Measured (1.29.2):** a unit carries one Rain of Fire burn, which each wave that hits it renews. It ticks
   `DataE` with the wave and then once a second until `Dur` - 1 s after the last wave: waves + `Dur` - 1 ticks (8 at
   level 1, 10 at level 2: 190 and 340 to a Footman with 0 armor). `BNrd` (BuffID's first, the burn's flame art) stays
   until `Dur` after the last wave, `BNrf` (the second) one interval after it.
 
-The engine schedules wave k's shards at k x `Cast` after the channel began, its damage 0.8 s after them (never more
-than one interval: a custom row with `Cast` under 0.8 s lands each wave as the next one's shards fall), and releases
+The engine schedules wave k's shards at k x `Cast` after the channel began, its damage 0.9 s after them (never more
+than one interval: a custom row with `Cast` under 0.9 s lands each wave as the next one's shards fall), and releases
 the caster at waves x `Cast`, once the last wave has landed. Deadlines are absolute, so frame timing never stretches
 the channel. Rain of Fire's waves run through the same scheduler (`area_wave_step` in `s_area_spell.c`), so its
-meteors fall for the same 0.8 s. Its burn is one thinker per unit (`rain_of_fire_burn`), renewed by each hit. Breaking
+meteors fall for the same 0.9 s. Its burn is one thinker per unit (`rain_of_fire_burn`), renewed by each hit. Breaking
 the channel (an order, a stun, death) stops further waves: shards already falling do not land, while Rain of Fire's
 landed burns run on.
 

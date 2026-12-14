@@ -2,8 +2,8 @@
 
 #define WAVE_DAMAGE_PHASE 0x80000000u // flag in a wave thinker's variation; set while the falling wave is still to hit
 #define WAVE_LEVEL_MASK   0x7fffffffu // mask of a wave thinker's variation; the ability level
-#define WAVE_FALL_MS 800u // milliseconds; Blizzard's shards and Rain of Fire's meteors fall before a wave hits, inside the
-                          // Cast interval: 1.29.2 hits 0.9 s after the EFFECT, one frame after the fall here (#1821)
+#define WAVE_FALL_MS 900u // milliseconds; Blizzard's shards and Rain of Fire's meteors fall before a wave hits, inside the
+                          // Cast interval: 1.29.2 hits 0.9 s after the EFFECT for both (Warsmash's 0.8 s was a frame short; #1821)
 
 static uint32_t wave_level(edict_t const *ent) {
     uint32_t const level = ent ? ent->variation & WAVE_LEVEL_MASK : 0;

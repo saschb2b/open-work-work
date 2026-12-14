@@ -21,7 +21,7 @@ slkTestData_t *parse_slk_string(char const *text);
 void free_slk_rows(slkTestData_t *rows);
 
 #define RFB_START 1000u // milliseconds; level.time at the cast
-#define RFB_FALL 800u // milliseconds; the shard fall before a wave's damage, as Blizzard's (wave-spell-timing.md)
+#define RFB_FALL 900u // milliseconds; the meteor fall before a wave's damage, 1.29.2's 0.9 s, as Blizzard's
 #define RFB_WAVES 4u // fixture DataA; waves, not stock 6
 #define RFB_HIT 20.0f // fixture DataB; damage a wave, not stock 25
 #define RFB_BURN 7.0f // fixture DataE; burn damage a second, not stock 5
