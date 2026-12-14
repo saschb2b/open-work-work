@@ -1,6 +1,4 @@
 # sanitizers: known findings of `SANITIZE=1 make test` (docs/sanitizers.md); this list only shrinks.
-heap-buffer-overflow SCR_GetDrawText client/cl_layout.c
-heap-buffer-overflow SCR_LayoutDrawString client/cl_scrn.c
 heap-use-after-free Ed_TrigRefsMenuItem games/warcraft-3/editor/ed_trigrefs.c
 heap-use-after-free Ed_TuiMenu games/warcraft-3/editor/ed_trigger_ui.c
 heap-use-after-free MapTool_ObjPlace tools/maptool_objects.inc

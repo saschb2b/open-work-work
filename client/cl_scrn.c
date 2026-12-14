@@ -1595,13 +1595,14 @@ void SCR_LayoutDrawCommandButton(uiFrame_t const *frame, rect_t const *screen) {
 }
 
 void layout_text(uiFrame_t const *frame, rect_t const *screen, cstring_t text) {
-    drawText_t dt = SCR_GetDrawText(frame, screen->w, text, frame->buffer.data);
+    uiLabel_t const label = SCR_FrameLabel(frame);
+    drawText_t dt = SCR_GetDrawText(frame, screen->w, text, &label);
     uiFrame_t const *parent = frame->parent < SCR_NumFrames() ? SCR_Frame(frame->parent) : NULL;
     dt.rect   = *screen;
     dt.flags |= DRAW_WORD_WRAP;
     /* A UILABEL_CLIP text ends at its frame's left and right edges, a letter across them drawn in part (#1345); the
      * clip spans the canvas's height, so it never cuts a line's top, descenders or shadow. */
-    if (frame->buffer.size >= sizeof(uiLabel_t) && (((uiLabel_t const *)frame->buffer.data)->flags & UILABEL_CLIP)) {
+    if (label.flags & UILABEL_CLIP) {
         dt.flags |= DRAW_CLIP;
         dt.clip = MAKE(rect_t, screen->x, 0.0f, screen->w, UI_BASE_HEIGHT);
     }
@@ -1640,7 +1641,7 @@ static void SCR_LayoutApplyPushedTextOffset(uiFrame_t const *frame, rect_t *scre
 }
 
 void SCR_LayoutDrawString(uiFrame_t const *frame, rect_t const *screen) {
-    uiLabel_t const *label = frame->buffer.data;
+    uiLabel_t const label = SCR_FrameLabel(frame);
     cstring_t value = SCR_GetStringValue(frame);
     uint32_t cursor = 0;
 
@@ -1656,19 +1657,19 @@ void SCR_LayoutDrawString(uiFrame_t const *frame, rect_t const *screen) {
     }
     /* A UILABEL_HIDE_OVERFLOW text wider than its frame is not drawn: 1.29.2 drops a portrait's "150000 / 150000"
      * whole. It was drawn centred and cut at both ends (#732). */
-    if (label && (label->flags & UILABEL_HIDE_OVERFLOW)) {
-        drawText_t const line = SCR_GetDrawText(frame, screen->w, value, label);
+    if (label.flags & UILABEL_HIDE_OVERFLOW) {
+        drawText_t const line = SCR_GetDrawText(frame, screen->w, value, &label);
         if (re.GetTextSize(&line).x > screen->w) return;
     }
     /* A UILABEL_ELLIPSIS text wider than its frame ends in "...": 1.29.2's timer dialog title before its time. */
-    if (label && (label->flags & UILABEL_ELLIPSIS)) value = SCR_EllipsisText(frame, screen->w, value, label);
+    if (label.flags & UILABEL_ELLIPSIS) value = SCR_EllipsisText(frame, screen->w, value, &label);
     /* Label offsets share the fixed-point wire scale used by anchors; FDF Y points up while screen Y points down. */
-    rect_t scr = { screen->x + label->offsetx / UI_FRAMEPOINT_SCALE,
-                 screen->y - label->offsety / UI_FRAMEPOINT_SCALE, screen->w, screen->h };
+    rect_t scr = { screen->x + label.offsetx / UI_FRAMEPOINT_SCALE,
+                 screen->y - label.offsety / UI_FRAMEPOINT_SCALE, screen->w, screen->h };
     SCR_LayoutApplyPushedTextOffset(frame, &scr);
     layout_text(frame, &scr, value);
     if (CL_WindowEditCursor(frame->number, &cursor) && re.GetTextSize) {
-        drawText_t dt = SCR_GetDrawText(frame, scr.w, value, frame->buffer.data);
+        drawText_t dt = SCR_GetDrawText(frame, scr.w, value, &label);
         dt.rect = scr;
         M_DrawTextInputCursor(&re, &dt, value, cursor, COLOR32_WHITE);
     }
@@ -1729,8 +1730,7 @@ uint32_t SCR_LayoutEditCaretAt(uiFrame_t const *frame, cstring_t value, float x)
     inner = Rect_inset(SCR_LayoutRect(frame), MAX(edit->borderSize, 0.0f));
     rect = MAKE(rect_t, .x = inner.x, .y = SCR_LayoutRect(text_frame)->y,
                        .w = inner.w, .h = SCR_LayoutRect(text_frame)->h);
-    if (text_frame->buffer.data && text_frame->buffer.size >= sizeof(uiLabel_t))
-        label = *(uiLabel_t const *)text_frame->buffer.data;
+    label = SCR_FrameLabel(text_frame);
     if (edit->font) label.font = edit->font;
     dt = SCR_GetDrawText(text_frame, rect.w, value, &label);
     dt.rect = rect;
@@ -1777,8 +1777,7 @@ void SCR_LayoutDrawEditBox(uiFrame_t const *frame, rect_t const *screen) {
     if (!value) value = SCR_GetStringValue(text_frame);
     if (!value) value = "";
 
-    if (text_frame->buffer.data && text_frame->buffer.size >= sizeof(uiLabel_t))
-        label = *(uiLabel_t const *)text_frame->buffer.data;
+    label = SCR_FrameLabel(text_frame);
     if (edit->font) label.font = edit->font;
 
     /* The retail edit box text child is frequently authored as a narrow,
