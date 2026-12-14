@@ -2373,7 +2373,8 @@ static void G_ReleaseConstructionWorker(edict_t *building, bool completed) {
     if (worker->goalentity == building) worker->goalentity = NULL;
     /* Fix (#1705): 1.29.2 sent a Peon out of its finished Burrow to the nearest mine with the current order harvest,
      * 1162 away; it stood idle here. Peasants stay idle after a Farm (econ-build-return.j); one that cannot mine or
-     * finds no mine stands as before. TODO: a Wisp's and a Mur'gul's way out is not measured yet (#1960). */
+     * finds no mine stands as before. A Wisp out of its Moon Well and a Mur'gul Slave out of its Coral Bed stand idle
+     * in 1.29.2 too, order 0 (econ-build-return-inside.j, #1960). */
     if (completed && site->type == CONSTRUCTION_ORC && harvest_auto_start_gold(worker)) {
         G_PublishIssuedTargetOrder(worker, G_OrderId("harvest"), worker->goalentity, worker->s.player, "harvest");
         return;
