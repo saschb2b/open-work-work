@@ -129,6 +129,25 @@ diagonally had started 34.7 s before, short of its 35 s build. A finished struct
 fbBdone made a finished Farm at (-576,64) with `CreateUnit`, and 1.29.2 took (-128,-576) (128,-576) (-832,320)
 (-576,320) (-128,-896), the diagonal (-832,320) included, as the rule predicts.
 
+More runs narrowed fbA down (2026-12-14, `build/probe/flatbuild.py` with `PARK`, `PREBUILD`, `AIDELAY` and `PTS`):
+
+- **It is static.** fbAstatic and fbAlong made fbA's first six Farms finished with `CreateUnit` before the AI started.
+  1.29.2 again took (-320,1024) first, then (-64,1024) (-512,512) (1024,256) (1024,512) (1024,-64) (192,1088)
+  (448,1088) (704,1088) (-576,192). The rule gives (-448,1024) (-192,1024) (-512,512) (1024,320) (1024,576) (1024,0)
+  (1024,832) (64,1088).
+- **Three sites are refused that the rule allows.** (-448,1024) is the upper-left diagonal of the Farm at (-192,768),
+  a gap of 128 on both axes. (1024,320) is the upper-right diagonal of the Farm at (768,64). (-384,1024) is 64 left of
+  (-192,768) and 128 above it. Every later difference follows from these three.
+- **The ground is fine.** `IsTerrainPathable` reported every point of those footprints buildable and walkable, and the
+  playable area runs to (-3328,-3584) (3328,3072).
+- **Not the construction.** fbBcon had a Peasant start a Farm at (-576,64) at 0.7 s and started the AI at 6 s. 1.29.2
+  took (-128,-576) (128,-576) and then the diagonal (-832,320) at 12 s, as in fbB.
+- **No other centre fits.** No shift of the centre within 64 on either axis keeps more than the first two of
+  fbAlong's sites.
+
+So fbB's upper-left diagonal is taken and fbA's identical one is not, with nothing but other structures farther away
+differing. The rule for diagonal sites is still open (#1513).
+
 1.29.2 also gave each order to the newest free Peasant (handles 1048701, 1048700, ... in creation order 1048697 up).
 `G_BotBuildNearTown` gives it to the newest free worker that can reach the site, by `serial` (#1481; it took the
 oldest before). Test: `t_bot_build_site.c` (`the_newest_free_peasant_builds`).
