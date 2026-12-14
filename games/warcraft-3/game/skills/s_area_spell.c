@@ -471,7 +471,9 @@ void rain_of_fire_burn_think(edict_t *burn) {
     edict_t *target = S_SpellChannelTarget(burn);
     edict_t *source = S_SpellChannelOwner(burn);
     uint32_t const now = G_Time();
-    if (!target || !S_SpellIsAliveTarget(target) || !burn->resources) {
+    /* A spent burn stays until its next tick is due, so a wave landing in the frame of its last tick renews it
+     * instead of starting a second burn that would tick again at once. */
+    if (!target || !S_SpellIsAliveTarget(target) || (!burn->resources && now >= burn->freetime)) {
         G_FreeEdict(burn);
         return;
     }
@@ -484,7 +486,7 @@ void rain_of_fire_burn_think(edict_t *burn) {
         if (!S_SpellIsAliveTarget(target) ||
             target->spawn_time != G_GetChannel(burn)->target_spawn_time) break;
     }
-    if (!burn->resources || !S_SpellIsAliveTarget(target)) G_FreeEdict(burn);
+    if (!S_SpellIsAliveTarget(target)) G_FreeEdict(burn);
 }
 
 static bool rain_of_fire_hits(edict_t const *wave, edict_t *target) {
