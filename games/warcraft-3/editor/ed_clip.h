@@ -17,6 +17,12 @@ bool Ed_CanPaste(void);
 void Ed_CmdCut(void);
 void Ed_CmdCopy(void);
 void Ed_CmdPaste(void);
+/* World Editor's Mirror Paste Horizontally, Vertically, Rotate Paste 90 CW and CCW: what the clipboard holds mirrored
+ * or turned about its main object, and the pointer carrying it */
+void Ed_CmdPasteFlipH(void);
+void Ed_CmdPasteFlipV(void);
+void Ed_CmdPasteRotCW(void);
+void Ed_CmdPasteRotCCW(void);
 
 /* the objects on the clipboard; whether the pointer carries them (a paste waits for its click) */
 uint32_t Ed_ClipCount(void);
