@@ -17,6 +17,7 @@
  * does to its own view stays its own.
  */
 #include "g_local.h"
+#include "player/cinematic_skip.h"
 
 #define MAX_EXTRA_VIEWS (32 - MAX_PLAYERS) // views; one edict_t.selected bit each, above the players' bits
 
@@ -36,6 +37,7 @@ typedef struct {
 typedef struct {
     gameClient_t *client; /* NULL: free */
     uint32_t view;
+    uint32_t hint;     /* G_Time() ms its machine's cinematic skip hint ends (player/g_cinematic_skip.c), 0 none */
     viewState_t state; /* the view's own fields while it is not in place */
 } extraView_t;
 
@@ -242,6 +244,8 @@ uint32_t G_NextView(gameClient_t *c, uint32_t slot) {
     for (uint32_t i = slot; i < MAX_EXTRA_VIEWS; i++) {
         if (extra[i].client != c) continue;
         c->commands_dirty = cv->commands, c->selection_dirty = cv->selection, c->presentation_dirty = cv->presentation;
+        /* The hint's end rewrites this machine's presentation, in its own turn, so the layer leaves without it. */
+        if (extra[i].hint && G_Time() >= extra[i].hint) extra[i].hint = 0, c->presentation_dirty = true;
         G_PutView(c, (uint8_t)(i + 1));
         gi.UnicastView(G_ViewEdict(c), (int32_t)extra[i].view);
         return i + 1;
@@ -278,6 +282,19 @@ uint32_t G_NextSelectingView(gameClient_t *c, uint32_t mask, uint32_t cursor) {
     }
     G_PutView(c, cv->home);
     return VIEW_PASS_DONE;
+}
+
+/* The extra view acting now (a co-op guest's machine) shows the cinematic skip hint until `end`; its presentation is
+ * written again (the next view pass hands every view the dirty flag), so the hint reaches that machine alone. */
+void G_SetViewSkipHint(gameClient_t *c, uint32_t end) {
+    clientViews_t const *cv = G_ClientInRange(c) ? &views[G_ClientIndex(c)] : NULL;
+    if (!cv || !cv->acting || !cv->resident) return;
+    extra[cv->resident - 1].hint = end, c->presentation_dirty = true;
+}
+
+bool G_ViewSkipHint(gameClient_t const *c) {
+    clientViews_t const *cv = G_ClientInRange(c) ? &views[G_ClientIndex(c)] : NULL;
+    return cv && cv->acting && cv->resident && G_Time() < extra[cv->resident - 1].hint;
 }
 
 /* A new map, a load: no machine has a view of the new clients until the server names one. */
