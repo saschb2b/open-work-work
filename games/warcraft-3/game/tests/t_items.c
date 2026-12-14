@@ -7,6 +7,7 @@
 #include "t_utils.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
+#include "../units/stock.h"
 #include "jass/jass.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -281,7 +282,7 @@ static edict_t *make_item_test_shop(float x, float y) {
     shop->data.UnitAbilities = &abilities;
     shop->s.player = PLAYER_NEUTRAL_PASSIVE;
     shop->collision = 32.0f;
-    shop->spawn_time = G_Time();
+    shop->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1; /* a shop on the map sells; a new one waits (#1767) */
     G_AddStock(shop);
     G_GetStock(shop)->item_slots = 11;
     gi.LinkEntity(shop);
@@ -2387,7 +2388,7 @@ TEST(wc3_items, ancient_of_wonders_merchandise_uses_town_hall_tiers_in_ui_and_pu
     shop->data.UnitAbilities = &shop_abilities;
     shop->s.player = 0;
     shop->collision = 32.0f;
-    shop->spawn_time = G_Time();
+    shop->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1; /* a shop on the map sells; a new one waits (#1767) */
     G_AddStock(shop);
     T_NOT_NULL(G_GetStock(shop));
     G_GetStock(shop)->item_slots = 11;
@@ -2412,7 +2413,7 @@ TEST(wc3_items, ancient_of_wonders_merchandise_uses_town_hall_tiers_in_ui_and_pu
     gate_shop->data.UnitAbilities = &shop_abilities;
     gate_shop->s.player = 0;
     gate_shop->collision = 32.0f;
-    gate_shop->spawn_time = G_Time();
+    gate_shop->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1; /* a shop on the map sells; a new one waits (#1767) */
     G_AddStock(gate_shop);
     T_NOT_NULL(G_GetStock(gate_shop));
     G_GetStock(gate_shop)->item_slots = 11;
@@ -2430,7 +2431,7 @@ TEST(wc3_items, ancient_of_wonders_merchandise_uses_town_hall_tiers_in_ui_and_pu
     custom_shop->data.UnitAbilities = &shop_abilities;
     custom_shop->s.player = 0;
     custom_shop->collision = 32.0f;
-    custom_shop->spawn_time = G_Time();
+    custom_shop->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1; /* a shop on the map sells; a new one waits (#1767) */
     G_AddStock(custom_shop);
     T_NOT_NULL(G_GetStock(custom_shop));
     G_GetStock(custom_shop)->item_slots = 11;
@@ -2642,7 +2643,7 @@ TEST(wc3_items, neutral_shop_stock_is_shared_and_replenishes_from_item_data) {
     T_ASSERT(G_ShopPurchaseItem(player, shop, MAKEFOURCC('s','p','r','o')));
     T_ASSERT(G_ShopPurchaseItem(player, shop, MAKEFOURCC('s','p','r','o')));
     T_ASSERT(!G_ShopPurchaseItem(player, shop, MAKEFOURCC('s','p','r','o')));
-    level.time += 60000;
+    level.time += 60001; /* a restock matures after its moment (#1767) */
     T_ASSERT(G_ShopPurchaseItem(player, shop, MAKEFOURCC('s','p','r','o')));
 }
 
@@ -2673,7 +2674,7 @@ TEST(wc3_items, neutral_item_shop_runtime_stock_override_is_immediate_and_replen
 
     T_ASSERT(G_ShopPurchaseItem(player, shop, MAKEFOURCC('s','p','r','o')));
     T_EQ(G_GetStock(shop)->items[0].current, 0);
-    level.time += 60000;
+    level.time += 60001; /* a restock matures after its moment (#1767) */
     T_EQ(G_GetShopButtons(&params), 1);
     T_EQ(G_GetStock(shop)->items[0].current, 1);
     T_ASSERT(!buttons[0].disabled);
@@ -2710,7 +2711,7 @@ TEST(wc3_items, neutral_unit_shop_uses_non_inventory_patron_and_hires_immediatel
      * the non-inventory Peasant but not the closer non-unit edict. */
     T_FEQ(G_ShopActivationRadius(shop), 137.0f, 0.001f);
     T_EQ(G_FindUnitShopPatron(client, shop), patron);
-    level.time += 3000;
+    level.time += 3001; /* the fixture's 3 s stock start matures after its moment (#1767) */
     T_ASSERT(G_ShopPurchaseUnit(player, shop, MAKEFOURCC('n','m','e','r')));
     FILTER_EDICTS(unit, unit->inuse && unit != shop && unit != patron &&
                   unit->class_id == MAKEFOURCC('n','m','e','r') && unit->s.player == 0) {
@@ -2806,7 +2807,7 @@ TEST(wc3_items, neutral_tavern_stocks_and_hires_hero_sellunits) {
      * card so the refreshed stock count is visible without reselection. */
     G_SelectEntity(client, tavern);
     client->commands_dirty = false;
-    level.time += 1000; // milliseconds; authored fixture stockRegen is one second
+    level.time += 1001; // milliseconds; authored fixture stockRegen is one second, which matures after its moment (#1767)
     G_UpdateSelectedShopStock(client);
     T_ASSERT(client->commands_dirty);
     T_EQ(G_GetStock(tavern)->units[0].current, 1);
@@ -3173,7 +3174,7 @@ TEST(wc3_items, map_created_reward_purchase_runs_sell_item_reward_flow) {
     armory->s.player = PLAYER_NEUTRAL_PASSIVE;
     armory->data.UnitAbilities = &sell_items;
     armory->collision = 32.0f;
-    armory->spawn_time = G_Time();
+    armory->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1; /* a shop on the map sells; a new one waits (#1767) */
     armory->selected |= 1;
     player->client->connected = true;
     player->client->ps.number = 0;
@@ -3298,7 +3299,7 @@ TEST(wc3_items, neutral_unit_shop_runtime_stock_override_is_immediate_and_replen
 
     T_ASSERT(G_ShopPurchaseUnit(player, shop, MAKEFOURCC('n','m','e','r')));
     T_EQ(G_GetStock(shop)->units[0].current, 0);
-    level.time += 5000;
+    level.time += 5001; /* the fixture's 5 s restock matures after its moment (#1767) */
     T_EQ(G_GetShopButtons(&params), 1);
     T_EQ(G_GetStock(shop)->units[0].current, 1);
     T_ASSERT(!buttons[0].disabled);
@@ -3328,7 +3329,7 @@ TEST(wc3_items, neutral_unit_shop_stock_delay_and_replenishment_are_shared) {
     T_EQ(G_GetShopButtons(&params), 1);
     T_EQ(G_GetStock(shop)->units[0].current, 0);
     T_ASSERT(buttons[0].disabled);
-    level.time += 3000;
+    level.time += 3001; /* the fixture's 3 s stock start matures after its moment (#1767) */
     T_EQ(G_GetShopButtons(&params), 1);
     T_EQ(G_GetStock(shop)->units[0].current, 1);
     T_ASSERT(!buttons[0].disabled);
@@ -3355,7 +3356,7 @@ TEST(wc3_items, neutral_unit_shop_food_failure_preserves_stock_and_resources) {
     client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED] = 0;
     make_unit_shop_patron(100, 0, 0);
     shop = make_unit_test_shop(0, 0);
-    level.time += 3000;
+    level.time += 3001; /* the fixture's 3 s stock start matures after its moment (#1767) */
 
     T_ASSERT(!G_ShopPurchaseUnit(player, shop, MAKEFOURCC('n','m','e','r')));
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 500);
@@ -3389,7 +3390,7 @@ TEST(wc3_items, neutral_shop_pawns_pawnable_item_at_misc_rate) {
         .clent = player, .shop = shop, .carrier = hero, .item = item }));
     T_NULL(G_InventoryItem(hero, 0));
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 425);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 87); /* half of 25 rounded down, as gold (#1715) */
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 87); /* 100 less the 25 paid, plus half of 25 rounded down to 12, as gold (#1715) */
 }
 
 TEST(wc3_items, carried_charge_change_refreshes_inventory_and_same_value_is_noop) {

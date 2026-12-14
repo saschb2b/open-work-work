@@ -80,6 +80,16 @@ Whether retail requires every set flag instead of any is not measured; a Hero sa
 A zero `stockStart` begins at `stockMax`. For `Sellitems`, a positive start delay begins at zero stock; the first copy becomes available when the delay expires, and further copies replenish every `stockRegen` until `stockMax`. Racial `Makeitems` merchandise skips `stockStart` and starts at `stockMax` upon completion so newly built racial shops immediately stock Town Portals and potions. Item and unit runtime stock are separate arrays on the shop
 edict and are shared between players, so one player's purchase changes what every player sees.
 
+**When a shop sells and restocks (#1767).** 1.29.2 was measured with a buyer polling every 0.1 s
+(`tools/parity/probes/shop-restock.j`):
+- A Goblin Merchant sells nothing until 2.0–2.1 s after it appears. That holds on Lost Temple and for one made at 10 s, so
+  the clock is the shop's own (`SHOP_OPEN_DELAY` in `units/stock.h`, checked in `G_ShopPurchaseItem`).
+- A positive `stockStart` is not shifted by that hold: a Mercenary Camp's `nfsp` (`stockStart` 120) sold at 120.1 s.
+- A stock timer matures after its moment, not at it. Dust of Appearance (`stockRegen` 60) sold again 60.1 s after each
+  sale; this matches a retail timer started at the sale firing after a script timer that was already due at the same moment.
+- A restock counts from the sale, not from game-start beats.
+- Not measured: what message 1.29.2 shows during the first 2 s, and whether a unit shop holds its first sale too (#2329).
+
 Unit merchandise balance values resolve through the map-local `war3map.w3u` `UnitBalance` overlay before stock is initialized. This
 includes `usma` (Stock Maximum), `usrg` (Stock Replenish Interval), `usst` (Stock Start Delay), and ordinary balance fields such as
 unit cost/food when the map modifies them. Original-unit edits are also the inheritance source for custom unit IDs.

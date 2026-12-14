@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "../skills/s_skills.h"
+#include "../units/stock.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void setup_test_world(void);
@@ -73,6 +74,7 @@ TEST(wc3_shop_allied_aneu, allied_computer_shops_serve_the_team_and_not_its_enem
     T_ASSERT(!G_UnitCanControl(&game.clients[1], arsenal));
     T_ASSERT(G_CanUseItemShop(&game.clients[1], arsenal));
     T_ASSERT(G_CanUseUnitShop(&game.clients[1], factory));
+    level.time += SHOP_OPEN_DELAY + 1; /* a new shop sells after its first 2 s (#1767) */
     T_ASSERT(G_ShopPurchaseItem(ally_ent, arsenal, MAKEFOURCC('h','s','l','v')));
     T_NOT_NULL(G_InventoryItem(hero, 0));
     T_EQ(game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 400);
