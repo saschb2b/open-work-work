@@ -7,8 +7,12 @@
 #include "editor/edp_nk.h"
 
 /* ed_gl.c, or the test build's stand-in: Nuklear's device. */
-struct nk_context *EdGL_Init(struct nk_font_atlas **atlas);
+struct nk_context *EdGL_Init(void);
+/* A new font atlas to add the font to, the one before and its texture freed; EdGL_FontDone bakes and uploads it. */
+struct nk_font_atlas *EdGL_FontBegin(void);
 void EdGL_FontDone(void);
+/* The drawable's pixels per window pixel: 2 on a Retina screen, 1 where the drawable is the window. */
+float EdGL_Density(void);
 void EdGL_Render(void);
 void EdGL_Shutdown(void);
 /* A picture of the editor's own making as a texture Nuklear draws (nk_image_id): RGBA rows from the top into the
