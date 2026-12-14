@@ -101,9 +101,9 @@ typedef enum {
     BOT_ITEM_FIGURINE, /* summon when the enemy has enough units and the Hero's side has no numerical advantage */
     BOT_ITEM_ESCAPE, /* under BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION of its life, seen by an enemy near, with no target */
     BOT_ITEM_HOME, /* the same moment, on its primary hall when that is farther than BOT_HERO_PORTAL_MIN_DISTANCE */
-    BOT_ITEM_LAST, /* as an enemy's weapon hit lands on it under BOT_HERO_LAST_LIFE hit points (G_BotHeroHit) */
+    BOT_ITEM_LAST, /* as an enemy's weapon hit lands on it under BOT_HERO_LAST_LIFE hit points (G_BotUnitHit) */
     BOT_ITEM_WARD, /* in a fight, under BOT_HERO_WARD_LIFE of its life, where it stands, while none of its wards lives */
-    BOT_ITEM_HIT, /* a restore item drunk as an enemy's weapon hit lands on the hero, before its damage (G_BotHeroHit) */
+    BOT_ITEM_HIT, /* a restore item drunk as an enemy's weapon hit lands on the unit, before its damage (G_BotUnitHit) */
 } botItemUse_t;
 
 /* An AbilityData class (the `code` column) whose item a computer hero uses, and when. A restore class names the
@@ -2879,7 +2879,7 @@ static float G_BotRestoreGain(edict_t const *unit, botItemClass_t const *row, ui
 
 /* What one use of `item` gives back, 0 for an item of no restore class, one whose cooldown group is running, one
  * whose moment has not come and one that restores nothing wanted. The moments are 1.29.2's (#580): the healing
- * potions, Scroll of Healing and Potion of Restoration go on an enemy's weapon hit (`hit`, G_BotHeroHit), as a
+ * potions, Scroll of Healing and Potion of Restoration go on an enemy's weapon hit (`hit`, G_BotUnitHit), as a
  * Potion of Healing stayed in the pack of a hero at 15% for 70 s with no enemy near; one a hit ends (Healing Salve,
  * the Replenishment potions and scrolls, Scroll of Regeneration) waits out a fight if it heals, while Clarity, which
  * only gives mana, was drunk by an Archmage attacking. Healing Salve, the one-target healing item a hit ends, goes on
@@ -2916,7 +2916,7 @@ static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet, b
 /* The hero uses the carried restore item whose moment has come (G_BotRestoreValue: `quiet` is no fight and no enemy
  * near) that gives back the most; the lower slot wins a tie. One item a scan. A potion takes no target and Healing
  * Salve a unit, the hero itself: G_OrderUseItem refuses the shape an item does not take before it does anything, so
- * the use is tried without a target and then on the hero. `hit` picks the items drunk on a hit instead (G_BotHeroHit). */
+ * the use is tried without a target and then on the hero. `hit` picks the items drunk on a hit instead (G_BotUnitHit). */
 static bool G_BotUseRestoreItem(edict_t *hero, bool quiet, bool hit) {
     float best = 0.0f;
     uint32_t slot = 0;
@@ -2932,14 +2932,15 @@ static bool G_BotUseRestoreItem(edict_t *hero, bool quiet, bool hit) {
  * event read the potion's life), the next on the first hit after the 20 s cooldown, a Footman's or a Rifleman's
  * missile alike; never while it only attacked an enemy at half its life, nor after a script's damage or life change
  * (pot1-pot4). A Scroll of Healing and a Potion of Restoration (under 100 life) went the same way, on the first hit,
- * and were kept while it only attacked (pot5; docs/games/warcraft-3/ai-hero-potion-hit.md). Called from T_DamageInternal for a weapon's
- * primary hit; `attacker` is the unit whose weapon hit. */
-void G_BotHeroHit(edict_t *hero, edict_t *attacker) {
-    bot_t *bot = hero ? G_BotState(hero->s.player) : NULL;
-    if (!bot || !bot->vm || !G_UnitIsHero(hero) || !G_BotUnitAlive(hero) || !attacker || !attacker->inuse ||
-        !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(hero->s.player), attacker) ||
-        G_BotReadingPortal(hero)) return;
-    G_BotUseRestoreItem(hero, false, true);
+ * and were kept while it only attacked (pot5). Fix: only a hero did; 1.29.2's Peasants given an inventory used all
+ * three on a hit as well (pot6, pot7; docs/games/warcraft-3/ai-hero-potion-hit.md). Called from T_DamageInternal for
+ * a weapon's primary hit on any unit of a computer player; `attacker` is the unit whose weapon hit. */
+void G_BotUnitHit(edict_t *unit, edict_t *attacker) {
+    bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
+    if (!bot || !bot->vm || !G_BotUnitAlive(unit) || !G_InventoryCapacity(unit) || !attacker || !attacker->inuse ||
+        !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(unit->s.player), attacker) ||
+        G_BotReadingPortal(unit)) return;
+    G_BotUseRestoreItem(unit, false, true);
 }
 
 /* Figurines used to stay in the pack. In 1.29.2 a Paladin summoned against three Footmen with up to two
@@ -2991,7 +2992,7 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
         case BOT_ITEM_WARD: /* on 1.29.2's 3 s grid instead of this scan's 1 s one (G_BotUpdateHealingWards, #580) */
             break;
         case BOT_ITEM_RESTORE:
-        case BOT_ITEM_HIT: /* in the frame of an enemy's weapon hit instead (G_BotHeroHit, #580) */
+        case BOT_ITEM_HIT: /* in the frame of an enemy's weapon hit instead (G_BotUnitHit, #580) */
         case BOT_ITEM_LAST:
             break;
         }

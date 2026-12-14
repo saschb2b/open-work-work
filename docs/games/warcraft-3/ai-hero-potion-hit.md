@@ -3,7 +3,8 @@
 A computer player's Hero drinks a healing potion (ability class `AIhe`: Potion of Healing, Potion of Greater
 Healing, Health Stone) in the frame an enemy's weapon hit lands on it, once it misses the potion's whole heal. It
 reads a Scroll of Healing (`AIha`) the same way, and drinks a Potion of Restoration (`AIre`) on a hit under 100
-life. It is part of [Heroes use their items](player-ai.md#heroes-use-their-items) (#580).
+life. A unit of the computer's that is no Hero but has an inventory does the same. It is part of
+[Heroes use their items](player-ai.md#heroes-use-their-items) (#580).
 
 ## Measured in 1.29.2
 
@@ -26,6 +27,8 @@ use, issued order, attack and damage event.
 | pot5 | Scroll of Healing, the Paladin at full life, an enemy Footman hitting one of its two Footmen at 200 of 420 beside it | Kept for 40 s |
 | pot5 | Potion of Restoration (500), life held at 90, a Footman attacking (two Paladins) | Drunk in the frame of the first hit, before its damage (590 at the damage event) |
 | pot5 | Potion of Restoration, life 90, attacking a paused enemy; or quiet with no enemy | Kept for 40 s |
+| pot6, pot7 | Computer Peasants given AInv by `UnitAddAbility` (1000 life): a Potion of Healing at 500 (twice), a Scroll of Healing at 500, a Potion of Restoration at 90, a Footman attacking | Each used in the frame of the first hit, before its damage (750, 650, 590 at the damage event), as the Heroes did |
+| pot7 | Such Peasants: a potion at 500 attacking a paused enemy, a potion at 500 quiet, Restoration at 90 quiet | Kept for 40 s |
 
 The drinks fit no time grid. The item pickup is on the AI's 1 s tick at x.008 s
 ([flee and item pickup](player-ai.md#flee-and-item-pickup-measured)), and the healing potion is not. Right after
@@ -35,9 +38,10 @@ and a drink came during either leg.
 
 ## How the engine does it
 
-`T_DamageInternal` (`skills/s_attack.c`) calls `G_BotHeroHit` (`g_bot.c`) for a weapon's primary hit, a sword's
+`T_DamageInternal` (`skills/s_attack.c`) calls `G_BotUnitHit` (`g_bot.c`) for a weapon's primary hit, a sword's
 or a missile's impact (`g_phys.c` reaches it through `S_ResolveAttackHitWithArrow`). The call comes before the
-damage event and the damage. For a computer player's Hero whose script runs, hit by an enemy unit, it uses the
+damage event and the damage. For a unit with an inventory, Hero or not, of a computer player whose script runs,
+hit by an enemy unit, it uses the
 carried item that gives back the most, its cooldown group ready (`G_BotRestoreValue` with `hit`):
 
 | Row | Classes | When, on the hit | Worth |
@@ -61,3 +65,6 @@ Test: `games/warcraft-3/game/tests/t_bot_items_heal_hit.c`.
   is not measured; the engine counts weapon hits only.
 - **Splash and cleave.** A unit hit by splash or cleave rather than the aimed attack is not measured; the engine
   counts the aimed unit's hit only.
+- **Other non-Heroes.** Only Peasants were measured: `UnitAddAbility(u, 'AInv')` left a Footman, Knight, Priest and
+  Rifleman with an inventory of size 0 in 1.29.2. Whether a non-Hero uses the scan's items (Healing Salve,
+  Clarity) is not measured; the engine gives it none.
