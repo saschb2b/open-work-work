@@ -41,6 +41,11 @@ both the entity-camera and general rendering paths. Resetting GL viewport/scisso
 This preserves the gameplay projection, frustum, viewport, flags, and lighting across portrait draws. The regression
 and runtime evidence are documented in [WC3 minimap camera outlines](games/warcraft-3/alerts-and-minimap-pings.md#camera-outline-and-portrait-view-ownership).
 
+Every `R_RenderFrame()` first forgets the program and texture binding caches (`R_ForgetGLBindings`, `r_shader.c`):
+another GL owner, the editor's Nuklear pass, binds its own program and textures between two views of one frame, and
+a view that trusted the caches drew with that program ([model views](editor/import-preview.md#model-views)).
+`R_BeginFrame` still resets them once per frame, with the `r_program_cache` and `r_texture_bind_cache` switches.
+
 ## Alpha-key coverage contract
 
 The shared renderer requests the compile-time `MSAA=0/2/4/8` sample count before creating the SDL

@@ -82,14 +82,18 @@ static bool Ed_AcExists(cstring_t path) {
     return size >= 0;
 }
 
-/* Whether n bytes of a path name a file: a model's .mdl or one without an end as the .mdx the engine reads. */
-static bool Ed_AcFound(cstring_t path, size_t n) {
-    PATHSTR file;
+void Ed_AssetFile(cstring_t path, size_t n, char *out, size_t size) {
     size_t base = n;
     while (base && !strchr("\\/", path[base - 1])) base--;
     bool const mdl = n > 4 && !strncasecmp(path + n - 4, ".mdl", 4), bare = !memchr(path + base, '.', n - base);
+    snprintf(out, size, "%.*s%s", (int)(mdl ? n - 4 : n), path, mdl || bare ? ".mdx" : "");
+}
+
+/* Whether n bytes of a path name a file: a model's .mdl or one without an end as the .mdx the engine reads. */
+static bool Ed_AcFound(cstring_t path, size_t n) {
+    PATHSTR file;
     if (!n || (n == 1 && path[0] == '_')) return true; /* World Editor's "_": nothing */
-    snprintf(file, sizeof(file), "%.*s%s", (int)(mdl ? n - 4 : n), path, mdl || bare ? ".mdx" : "");
+    Ed_AssetFile(path, n, file, sizeof(file));
     return Ed_AcExists(file);
 }
 

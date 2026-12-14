@@ -10,6 +10,7 @@
 #include "ed_models.h"
 #include "ed_assetcheck.h"
 #include "ed_import_preview.h"
+#include "ed_model_view.h"
 #include "ed_scen.h"
 #include "ed_unit.h"
 
@@ -44,7 +45,7 @@ void Ed_AssetsOpen(void) {
 }
 
 void Ed_AssetsClose(void) {
-    Ed_AssetsForget(), Ed_AssetCheckForget();
+    Ed_AssetsForget(), Ed_AssetCheckForget(), Ed_ModelViewForget();
     eda.scope[0] = '\0';
 }
 
@@ -59,7 +60,7 @@ static void Ed_AssetIcon(edButton_t *b, cstring_t name) {
 void Ed_AssetChanged(cstring_t name) {
     if (W3_FileKind(name) != W3F_RAW) return; /* war3map.imp, war3map.w3s and the like: nothing draws them */
     ed.ei.FS_Changed(name), Ed_AssetCheckForget(); /* found or not found, the path is looked for again */
-    Ed_ModelsClose(), Ed_ImportPreviewForget();
+    Ed_ModelsClose(), Ed_ImportPreviewForget(), Ed_ModelViewForget();
     FOR_EACH_ARRAY(edUnitObj_t, o, edu.objects) Ed_AssetIcon(&o->b, name);
     FOR_EACH_ARRAY(edTechRow_t, r, eds.abilities) Ed_AssetIcon(&r->b, name);
     FOR_EACH_ARRAY(edTechRow_t, r, eds.upgrades) Ed_AssetIcon(&r->b, name);

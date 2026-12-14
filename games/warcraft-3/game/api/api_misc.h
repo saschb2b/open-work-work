@@ -2205,18 +2205,21 @@ uint32_t PreloadEnd(jass_t *j) {
     //float timeout = jass_checknumber(j, 1);
     return 0;
 }
+/* PreloadGen* in one player's context touch the record only from the host's too: a guest's save-code branch
+ * (PreloadGenClear, Preload, PreloadGenEnd under GetLocalPlayer()) cleared the host's record and wrote the host's
+ * file under the guest's name, without its lines. */
 uint32_t PreloadGenClear(jass_t *j) {
     (void)j;
-    G_PreloadGenClear();
+    if (G_OnHostMachine()) G_PreloadGenClear();
     return 0;
 }
 uint32_t PreloadGenStart(jass_t *j) {
     (void)j;
-    G_PreloadGenStart();
+    if (G_OnHostMachine()) G_PreloadGenStart();
     return 0;
 }
 uint32_t PreloadGenEnd(jass_t *j) {
-    G_PreloadGenEnd(jass_checkstring(j, 1));
+    if (G_OnHostMachine()) G_PreloadGenEnd(jass_checkstring(j, 1));
     return 0;
 }
 uint32_t PreloadRefresh(jass_t *j) {
