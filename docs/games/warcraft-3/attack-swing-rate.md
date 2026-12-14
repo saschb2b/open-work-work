@@ -107,8 +107,10 @@ moved on 0.5 s early, so a computer's unit walked home at 2.300 instead of 2.656
 
 ## Not matched yet
 
-- **A turn before the first swing ends on a tick.** 1.29.2's Naga Sea Witch turned and fired her Frost Arrow at
-  0.06 s; ours fires at the next tick, 0.10 s (#1437).
+- **The Naga Sea Witch's first swing.** 1.29.2's turned and fired her Frost Arrow at 0.06 s; ours counts her as
+  facing (within `attackHalfAngle`) and fires at 0.00 s (#1539).
+- **A missile's flight to its first hit** is 0.1 to 0.3 s longer than 1.29.2's for the four arrows of the probe
+  (#1538).
 - **Swings start on a tick.** 1.29.2's Blademaster swings every 0.994 s, ours on every tenth tick, 1.0 s.
 - **Damage points round up to a tick**: a Grunt's 0.33 s hit lands at 0.4 s, 1.29.2's at 0.33 s
   ([whole ticks](#whole-ticks)).
