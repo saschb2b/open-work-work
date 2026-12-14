@@ -28,6 +28,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | The map editor: goal, World Editor's own data files (`WorldEditLayout.txt`, `WorldEditStrings.txt`, `WorldEditData.txt`, the metadata SLKs, `WorldEditUI` icons), design, the launcher, milestones, testing, decisions, and the table of its pages | [docs/editor.md](editor.md) |
 | The map editor, one page per feature (codecs, the shell, terrain, placement, the Object Editor, the script, scripted control and the rest): the Pages table of [docs/editor.md](editor.md#pages) lists them all, so a new editor page adds its row there and none here | [docs/editor/](editor/codecs.md) |
 | What to run for each kind of change (Checks by change), what each lint check and baseline holds back, what CI runs | [docs/checks.md](checks.md) |
+| AddressSanitizer and UBSan: `SANITIZE=1`, `oww.py test --asan`, reading and fixing a finding, the `sanitizers.txt` baseline | [docs/sanitizers.md](sanitizers.md) |
 | Starting the game from a script: `tools/oww.py shot`, input scripts (`--do`: clicks, keys, cheats, named shots on both engines), command-line conventions (`+` commands, `com_frame_limit`, fast-forward, `screenshot N`), the config and user-data layout | [docs/running-the-game.md](running-the-game.md) |
 | Coordinating bug and parity work, recording and replaying probes, measuring retail 1.29.2 under Wine, `--do` input scripts and `--driver`, two instances on one LAN (`--lan`) | [docs/retail-measurement.md](retail-measurement.md) |
 | The rules by path (C style, engine boundary, game module, UI, tests, editor, tools, docs), loaded by Claude Code (`.claude/rules/`) and Antigravity (`.agents/rules/`, with skills registered in `.agents/skills.json`) when a matching file is opened | [.claude/rules/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules) |
@@ -67,6 +68,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Pit Lord Howl/Cleave art, Rain of Fire waves/burns and Doom persistent damage/death summon | [docs/games/warcraft-3/pit-lord.md](games/warcraft-3/pit-lord.md) |
 | WC3 Wisp Detonate point cast, area dispel/mana/summons, Blight protection and remaining parity gaps | [docs/games/warcraft-3/detonate.md](games/warcraft-3/detonate.md) |
 | WC3 attack damage math, runtime modifiers, armor/type multipliers, projectile impact timing | [docs/games/warcraft-3/attack-damage.md](games/warcraft-3/attack-damage.md) |
+| WC3 attack reach: where a swing or shot starts on a unit and on a building (collision circle, footprint contact), measured in 1.29.2 | [docs/games/warcraft-3/attack-reach.md](games/warcraft-3/attack-reach.md) |
 | WC3 Spirit Walker forms, Rowt training, revival and remaining parity | [docs/games/warcraft-3/spirit-walker.md](games/warcraft-3/spirit-walker.md) |
 | WC3 Beastmaster Stampede (`ANst`/`Arsp`), channelled lizard missiles, delayed blasts, save callbacks | [docs/games/warcraft-3/stampede.md](games/warcraft-3/stampede.md) |
 | WC3 Pandaren Brewmaster cone ignition, Haze miss/slow, and Storm/Earth/Fire hero split lifecycle | [docs/games/warcraft-3/pandaren-brewmaster.md](games/warcraft-3/pandaren-brewmaster.md) |
@@ -103,6 +105,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 custom campaigns: the `.w3n` file, war3campaign.w3f, its object data, button unlocks | [docs/games/warcraft-3/file-docs/w3n.md](games/warcraft-3/file-docs/w3n.md) |
 | WC3 difficulty preference, fresh-map initialization and JASS difficulty state | [docs/games/warcraft-3/game-difficulty.md](games/warcraft-3/game-difficulty.md) |
 | WC3 optional travel/waypoints, retained orders, player records, interned animation strings and ability payload | [docs/games/warcraft-3/state-review.md](games/warcraft-3/state-review.md) |
+| WC3 game module layout: domain folders, which source goes where, moving a source, hubs that grow no further | [docs/games/warcraft-3/game-module-layout.md](games/warcraft-3/game-module-layout.md) |
 | WC3 sparse edict state and components: lookup, allocation, release and persistence | [docs/games/warcraft-3/pooled-entity-state.md](games/warcraft-3/pooled-entity-state.md) |
 | WC3 game save/load format, Hero walk diagnostic, `F_CFUNCTION` C callbacks, and `field_t` synchronization | [docs/games/warcraft-3/save-load.md](games/warcraft-3/save-load.md) |
 | WC3 `Preload`/`PreloadGenEnd` files in CustomMapData: the record, retail's text (1.29.2 measured), probe traces | [docs/games/warcraft-3/preload-files.md](games/warcraft-3/preload-files.md) |
@@ -142,6 +145,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Arthas Paladin/Death Knight abilities, hero aura presentation, corpse revival/sacrifice contracts | [docs/games/warcraft-3/arthas-abilities.md](games/warcraft-3/arthas-abilities.md) |
 | WC3 gathering, immobile units, construction HUD, overhead bars | [docs/games/warcraft-3/economy-and-unit-presentation.md](games/warcraft-3/economy-and-unit-presentation.md) |
 | How long a chop and a gold or lumber trip take, measured against 1.29.2 | [docs/games/warcraft-3/harvest-timing.md](games/warcraft-3/harvest-timing.md) |
+| When a Haunted or Entangled Gold Mine pays an Acolyte's or a Wisp's gold, measured against 1.29.2 | [docs/games/warcraft-3/haunted-and-entangled-mine-income.md](games/warcraft-3/haunted-and-entangled-mine-income.md) |
 | WC3 hit points and mana under the portrait: invulnerable buildings, text too wide for the portrait | [docs/games/warcraft-3/portrait-hit-points.md](games/warcraft-3/portrait-hit-points.md) |
 | WC3 neutral shops, patrons, item/mercenary stock and purchase/pawn flow | [docs/games/warcraft-3/neutral-shops.md](games/warcraft-3/neutral-shops.md) |
 | WC3 Orc Burrow cargo, Load/Stand Down, occupant state, Burrow attack gating/scaling | [docs/games/warcraft-3/orc-burrows.md](games/warcraft-3/orc-burrows.md) |
@@ -174,6 +178,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 cancel refund rates (construction, train, research, revive, upgrade) and the measured construction damage penalty | [docs/games/warcraft-3/building-construction/cancel-refund-rates.md](games/warcraft-3/building-construction/cancel-refund-rates.md) |
 | WC3 status-panel build-timer bar, `FT_BUILDQUEUE` transport, info-panel and command-card invalidation | [docs/games/warcraft-3/building-construction/status-panel-progress.md](games/warcraft-3/building-construction/status-panel-progress.md) |
 | WC3 hidden versus disabled build buttons, transitive requirement counting, `DIS` button art | [docs/games/warcraft-3/building-construction/melee-visibility.md](games/warcraft-3/building-construction/melee-visibility.md) |
+| WC3 building cost taken at the build order, refunds before the site starts | [docs/games/warcraft-3/building-construction/build-cost-at-order.md](games/warcraft-3/building-construction/build-cost-at-order.md) |
 | WC3 building placement: grid snap, placement checks, Construction Site Indicators, arrival-time revalidation | [docs/games/warcraft-3/building-construction/placement.md](games/warcraft-3/building-construction/placement.md) |
 | WC3 unbuildable (blue) path-texture texels and the ring around halls, measured 1.29.2 | [docs/games/warcraft-3/building-construction/unbuildable-footprint-texels.md](games/warcraft-3/building-construction/unbuildable-footprint-texels.md) |
 | WC3 JASS construction orders: `IssueBuildOrderById`, building rawcodes as point orders | [docs/games/warcraft-3/building-construction/jass-construction-orders.md](games/warcraft-3/building-construction/jass-construction-orders.md) |
@@ -193,6 +198,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 research effects `rats` (attack speed), `rart` (armor type), `raud` (War Drums), `rauv` (Ultravision), `rlum` (lumber per trip), and which `UpgradeData.slk` effect codes are applied | [docs/games/warcraft-3/research-effect-coverage.md](games/warcraft-3/research-effect-coverage.md) |
 | WC3 Siphon Mana overcharge, decay, Life Drain distinction, persistence and HUD saturation | [docs/games/warcraft-3/drain-channel-pulses.md](games/warcraft-3/drain-channel-pulses.md) |
 | WC3 wave spell timing: Blizzard and Rain of Fire's `Cast` wave interval and channel length, Death and Decay's one-second pulse and building reduction, Starfall, Tranquility, Earthquake, Monsoon, Volcano intervals | [docs/games/warcraft-3/wave-spell-timing.md](games/warcraft-3/wave-spell-timing.md) |
+| WC3 area spell reach: a unit's collision circle reaching into Thunder Clap, Blizzard, Flame Strike and the rest (Fan of Knives measures to the centre; 1.29.2 measured) | [docs/games/warcraft-3/area-spell-reach.md](games/warcraft-3/area-spell-reach.md) |
 | WC3 Human Barracks unit abilities: Defend toggle/animation, Long Rifles range, Animal War Training max life, remaining fidelity gaps | [docs/games/warcraft-3/human-barracks-unit-abilities.md](games/warcraft-3/human-barracks-unit-abilities.md) |
 | WC3 building damage fire thresholds, MDX Sprite attachments, race-specific effect families | [docs/games/warcraft-3/building-damage-rendering.md](games/warcraft-3/building-damage-rendering.md) |
 | WC3 area-based JASS doodad animation, show/hide, looping and non-looping sequence lifecycle | [docs/games/warcraft-3/doodad-animation.md](games/warcraft-3/doodad-animation.md) |

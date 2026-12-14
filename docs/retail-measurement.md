@@ -83,7 +83,8 @@ python3 tools/oww.py retail probe.w3x --fullscreen --size 800x600 --timeout 40 \
 The run's answer names each file and its size, and says when a recorder ended early. With `--lan` only the host is
 recorded. PipeWire removes a sink without `object.linger` when the client that made it goes, so the sink ends with
 its `pw-cli`: at the end of the run (end of its input), and when the kernel kills it with a SIGKILLed tool. A run
-without `--audio` plays its sound on the desktop's default output. Checked 2026-12-13 with GE-Proton 11-17 and
+without `--audio` gets the same sink, unrecorded, so a retail run in the background stays silent on the desktop; only
+a machine without `pw-cli` plays it on the default output, and the run says so. Checked 2026-12-13 with GE-Proton 11-17 and
 PipeWire 1.6.2: a probe on qm1 recorded its music rising to about -16 dBFS over 15 s, and `pw-cli ls Node` listed no
 `oww-retail` sink afterwards. Find an event in the WAV by its level over time (Python's `wave` module), and step the
 video with `ffmpeg -i probe.mkv -vf fps=10 frame%03d.png`.

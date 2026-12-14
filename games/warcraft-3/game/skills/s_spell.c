@@ -26,16 +26,6 @@ typedef struct {
     edict_t *source_item;
 } spellPointValidateParams_t;
 
-/* What one autocast acquisition looks for. Built by S_AutocastAcquireUnit and S_AutocastAcquireSensed and read
- * only by autocast_acquire below. */
-typedef struct {
-    edict_t *caster;
-    uint32_t code;
-    float fallback; /* world units; the search radius of a spell without a range */
-    autocastSense_t sense; /* the ability's own reason to cast on a unit; NULL selects the side filter */
-    bool friendly, wounded; /* the side filter: which side, and only units below full life */
-} autocastPick_t;
-
 #define SPELL_CAST_FACING 0.2042f // radians, 11.7 degrees; retail 1.29.2's cast facing (spell-cast-phases.md)
 
 /* A cast thinker's phase (channel_t.phase), from its order to the end of the cast: S_SpellTargetApproachThink walks
@@ -450,6 +440,13 @@ bool S_SpellTargetInRange(edict_t *caster, edict_t *target, float range) {
     return range <= 0 || Vector2_distance(&caster->s.origin2, &target->s.origin2) <= range;
 }
 
+/* 1.29.2's area spells take a unit whose collision circle reaches into the area, not only one whose centre is in it:
+ * Footmen (collision 31) 5, 15 and 25 past the edge of Thunder Clap, Blizzard, Frost Nova and the rest were hit, 35
+ * past spared (hx_geo probe, #1751). Fan of Knives is the exception and keeps measuring to the centre. */
+bool S_SpellInArea(edict_t const *target, vec2_t const *centre, float area) {
+    return Vector2_distance(&target->s.origin2, centre) <= area + MAX(0.0f, target->collision);
+}
+
 static bool spell_is_tree_interaction(ability_t const *spell) {
     return spell && (spell->proc == CAbilityGrabTree || spell->proc == CAbilityEatTree);
 }
@@ -627,12 +624,13 @@ static uint32_t spell_channel_options(uint32_t code, uint32_t level) {
  * Ensnare and Web while EnsnareIsMagic and WebIsMagic are 0) and Level 6 Hero ultimates on anyone (1.29.2's
  * MiscGame.txt), and an ally's Heal, Holy Light, Rejuvenation and Healing Wave: 1.29.2 took and landed those on a
  * Spell Breaker and on an Avatar while refusing Inner Fire, Bloodlust, Abolish Magic and Purge there
- * (spell-immunity.md). The heals were refused before (issue #717). */
+ * (spell-immunity.md). The heals were refused before (issue #717). Stampede's beasts trampled a magic-immune Footman
+ * in 1.29.2 and spared it here before #1826. */
 static bool spell_pierces_immunity(ability_t const *ability, edict_t *caster, edict_t *target) {
     static abilityProc_t const anyone[] = {
         CAbilityDevour, CAbilityTaunt, CAbilityCleavingAttack, CAbilityDoom, CAbilityDeathAndDecay,
         CAbilityEarthquake, CAbilityLocustSwarm, CAbilityMassTeleport, CAbilityWhirlwind, CAbilityDreadLordInferno,
-        CAbilityInferno, CAbilityTornado, CAbilityTornadoSpin, CAbilityTornadoDamage,
+        CAbilityInferno, CAbilityTornado, CAbilityTornadoSpin, CAbilityTornadoDamage, CAbilityStampede,
     };
     static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave };
     if (!ability) return false;
@@ -888,12 +886,12 @@ bool S_SummonIsDispelImmune(edict_t const *unit) {
     return item.ability && item.ability->proc == CAbilityAnimateDead;
 }
 
-/* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A Channel
- * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does; other spells
- * without one (Divine Shield) name none. */
+/* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A spell
+ * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does for Thunder Clap
+ * and a no-target Channel. Only a Channel did before; Thunder Clap named null (#1657). */
 static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     ability_t const *spell = S_SpellAbilityForCode(code);
-    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell && spell->proc == CAbilityChannel &&
+    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell &&
         S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
     return MAKE(gameEventPointParams_t, .edict = caster, .value = (int32_t)code,
                 .source = self ? caster : st && st->type == SPELL_TARGET_UNIT ? st->entity : NULL,
@@ -1344,12 +1342,13 @@ static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint3
     return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
-/* A unit's own morph (Bear Form, Burrow, Stone Form) keeps the unit's type until the morph ends, where its ability
- * turns it (A_MORPH_END). Fix (#1670): 1.29.2's units changed type 1.5 s (Bear Form, Burrow) and 1.1 s (stoneform)
- * after the order (unit-morphs.j, GetUnitTypeId read every 0.1 s); the engine changed it at the order. The hero
- * morphs above took effect at the order (#1382) and are not these. */
+/* A unit's own morph (Bear Form, Burrow, Stone Form, Storm Crow Form) keeps the unit's type until the morph ends,
+ * where its ability turns it (A_MORPH_END). Fix (#1670): 1.29.2's units changed type 1.5 s (Bear Form, Burrow), 1.1 s
+ * (stoneform) and 1.7 s (unravenform) after the order (unit-morphs.j, GetUnitTypeId read every 0.1 s); the engine
+ * changed it at the order. The hero morphs above took effect at the order (#1382) and are not these. */
 static bool spell_unit_morph(ability_t const *spell, uint32_t code) {
     return spell && (spell->proc == CAbilityStoneForm || spell->proc == CAbilityCryptFiendBurrow ||
+        spell->proc == CAbilityRavenForm ||
         (spell->proc == CAbilityMetamorphosis && G_AbilityCode(code) == MAKEFOURCC('A','b','r','f')));
 }
 
@@ -2478,14 +2477,25 @@ bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code) {
     return false;
 }
 
-/* Shared nearest-unit acquisition for ordinary unit-target autocast abilities.
+/* Where `target` comes in the pick's order, lower first: the angle off the caster's facing for AUTOCAST_FACING (0 to
+ * 2, as 1 - cos), 0 for AUTOCAST_NEAREST, whose distance alone decides; the caster after all others with caster_last.
+ * Fix (#1864): Heal takes the caster last. 1.29.2's Priest at 150/290 healed a Footman at 300/420 first and every
+ * 1.53 s after; at distance 0 the caster always won and healed itself. */
+static float autocast_rank(autocastPick_t const *pick, edict_t const *target) {
+    vec2_t const dir = Vector2_sub(&target->s.origin2, &pick->caster->s.origin2);
+    float const turn = pick->order == AUTOCAST_FACING && target != pick->caster ?
+        1.0f - cosf(atan2f(dir.y, dir.x) - pick->caster->facing) : 0.0f;
+    return (pick->caster_last && target == pick->caster ? 4.0f : 0.0f) + turn;
+}
+
+/* Shared acquisition for ordinary unit-target autocast abilities.
  * Ability-specific procedures still own relation and wounded-only policy; this
- * helper centralizes authored range, target masks, nearest-target selection and
- * the normal cast path. */
-static bool autocast_acquire(autocastPick_t const *pick) {
+ * helper centralizes authored range, target masks, the pick's order (nearest, or
+ * facing for Inner Fire, #1856) and the normal cast path. */
+bool S_AutocastAcquire(autocastPick_t const *pick) {
     edict_t *caster = pick->caster, *best = NULL;
     uint32_t const code = pick->code;
-    float best_distance = FLT_MAX;
+    float best_distance = FLT_MAX, best_rank = FLT_MAX;
     float range;
     abilityitem_t item;
     cstring_t targs;
@@ -2496,6 +2506,12 @@ static bool autocast_acquire(autocastPick_t const *pick) {
     if (!item.ability) return false;
     range = S_SpellRange(code, S_SpellLevel(caster, code));
     if (range <= 0.0f) range = pick->fallback;
+    /* Fix (#1697): Heal looks as far as the caster type's acquire and walks into its cast range. 1.29.2's Priest
+     * (Heal range 250) healed a Footman 400 away once nearer friends were full; only the cast range was searched.
+     * BZ_COMPAT_GUESS: centre to centre and the type's acquire, as Raise Dead's measured search is the acquire.
+     * Fix (#1856): Inner Fire (range 500) too: the Priest put it on a Footman 541 away (autocast-friend-pick.j i8). */
+    if ((item.ability->proc == CAbilityHeal || item.ability->proc == CAbilityInnerFire) && caster->data.UnitWeapons)
+        range = MAX(range, caster->data.UnitWeapons->acquisitionRange);
     targs = G_AbilityLevel(code, S_SpellLevel(caster, code))->targs;
     /* A list naming `self` allows the caster to autocast on itself when the
      * ability is self-only (Frenzy), sensed (Frost Armor), or friendly (Heal,
@@ -2503,7 +2519,7 @@ static bool autocast_acquire(autocastPick_t const *pick) {
     self = targs && S_SpellTargetHasToken(targs, "self", NULL) &&
            (pick->sense || pick->friendly || !spell_targets_side(targs));
     FILTER_EDICTS(target, (target != caster || self) && S_SpellIsAliveTarget(target)) {
-        float distance;
+        float distance, rank;
         if (pick->sense ? !pick->sense(caster, code, target) : pick->friendly != S_SpellIsFriend(caster, target))
             continue;
         if (pick->wounded && target->health.value >= target->health.max_value) continue;
@@ -2520,16 +2536,19 @@ static bool autocast_acquire(autocastPick_t const *pick) {
         abilityCall_t call = MAKE(abilityCall_t, .item = &item, .target = &spell_target);
         if (!S_AbilityMessage(caster, A_VALIDATE, &call)) continue;
         distance = Vector2_distance(&target->s.origin2, &caster->s.origin2);
-        if ((range <= 0.0f || distance <= range) && distance < best_distance) {
-            best = target;
-            best_distance = distance;
-        }
+        rank = autocast_rank(pick, target);
+        if ((range <= 0.0f || distance <= range) && (rank < best_rank || (rank == best_rank && distance < best_distance)))
+            best = target, best_distance = distance, best_rank = rank;
     }
+    if (best && !S_SpellTargetInRange(caster, best, S_SpellRange(code, S_SpellLevel(caster, code))))
+        return S_IssueUnitTargetSpell(caster, code, best); /* walks into range first, as a player's order does */
     return best && S_CastUnitTargetSpell(caster, code, best);
 }
 
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range) {
-    return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded));
+    ability_t const *spell = S_AbilityItem(code).ability;
+    bool const heal = spell && spell->proc == CAbilityHeal;
+    return S_AutocastAcquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded, .caster_last = heal));
 }
 
 /* The unit `unit` is attacking now, chasing or swinging, by an order or an acquisition; NULL otherwise: an
@@ -2553,11 +2572,13 @@ bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target) {
         S_SpellIsFriend(caster, victim);
 }
 
-/* Inner Fire's: a friend that is attacking; a Priest passed over a Footman walking by. Never the caster, as the side
- * filter it replaces did. BZ_COMPAT_GUESS: a friend still walking to its target counts; not measured. */
+/* Inner Fire's: a friend that is attacking, the caster too; a Priest passed over a Footman walking by. Fix (#1856):
+ * 1.29.2's Priest attacking put it on itself, after the Footman fighting beside it (autocast-friend-pick.j i2, i4,
+ * i5); the caster was never one, as the side filter this replaced. Inner Fire's pick puts it last (caster_last).
+ * BZ_COMPAT_GUESS: a friend still walking to its target counts; not measured. */
 bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target) {
     (void)code;
-    return target != caster && S_SpellIsFriend(caster, target) && S_UnitAttackTarget(target);
+    return S_SpellIsFriend(caster, target) && S_UnitAttackTarget(target);
 }
 
 /* The same acquisition for an ability whose reason to cast is not one side: `sense` says, for autocast only, which
@@ -2565,7 +2586,7 @@ bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target) {
  * cooldown and the ability's own validation are the player's cast's. A spell without a range looks as far as the
  * caster notices units. */
 bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense) {
-    return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = caster ? G_AcquisitionRange(caster) : 0.0f, .sense = sense));
+    return S_AutocastAcquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = caster ? G_AcquisitionRange(caster) : 0.0f, .sense = sense));
 }
 
 /* Common homing spell-missile launch contract.  The ability owns payload and

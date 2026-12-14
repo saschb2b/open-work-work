@@ -8,8 +8,8 @@
 
 /* Keep the last exchange for each defender. A burst at one base should
  * outweigh a lone hit elsewhere. A long-range hit frames the defender. */
-void G_TournamentHit(edict_t const *target, edict_t const *attacker, int damage) {
-    if (!tournament.directors || !attacker || damage <= 0 || target->s.player >= MAX_PLAYERS ||
+void G_TournamentHit(edict_t const *target, edict_t const *attacker, float damage) {
+    if (!tournament.directors || !attacker || damage <= 0.0f || target->s.player >= MAX_PLAYERS ||
         attacker->s.player >= MAX_PLAYERS || G_PlayerTreatsPlayerAsAlly(target->s.player, attacker->s.player)) return;
     /* A tower firing on runners belongs to its builder's lane, including
      * when the map assigns the whole wave to a computer or neutral slot. */

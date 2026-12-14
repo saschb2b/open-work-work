@@ -18,7 +18,8 @@ it. The code is `ai_melee`, `attack_swing_again`, `attack_melee_cooldown` and `a
   His `HeroBladeMaster.mdx` Attack sequences last 1.133 to 1.167 s.
 - An animation shorter than the cooldown ends first: the unit stands in the "stand ready" move until the cooldown
   runs out, as before.
-- A shot (missile, artillery) already entered recovery at release, so it never waited for its animation.
+- A shot (missile, artillery) does the same: its sequence plays on after the release and the next shot cuts it
+  ([the attack animation after the hit](#the-attack-animation-after-the-hit)).
 - **The first swing of an arrow's order starts in the order call** when the unit is in range, faces its target and is
   off cooldown (#1437). A plain Attack or right-click first waits a random part of `ReactionDelay`
   ([attack reaction delay](attack-reaction-delay.md)); a zero draw swings in the call. 1.29.2's arrows fired CHANNEL, which comes with the swing, at 0.00 s after
@@ -235,11 +236,39 @@ missile that lands after its backswing ended still ends the order on the frame o
 moved on 0.5 s early, so a computer's unit walked home at 2.300 instead of 2.656. Tests:
 `games/warcraft-3/game/tests/t_attack_kill_backswing.c`.
 
+## The attack animation after the hit
+
+**An attacker plays its whole attack sequence after the hit or the shot, past `dmgpt` + `backSw`, until the
+sequence's own end; then it stands ready until the next swing.** What cuts it in 1.29.2: the next swing (cooldown and
+backswing both run out), a stop or any new order (at once), a chase of a target that left the weapon's range (after
+the backswing). The sequence plays at its own speed; whether an attack-speed bonus speeds it up is not measured.
+
+Measured with `tools/parity/probes/attack-animation-tail.j` (December 2026): the probe spliced into Lost Temple
+(`oww_parity.prepare`), run with `tools/oww.py retail MAP --result attackanimtail.txt --fullscreen --size 800x600
+--video F.mkv --video-fps 60`, and the recording stepped at 10 frames a second around the attacker
+(`ffmpeg -ss T -i F.mkv -vf "fps=10,crop=240:160:200:130,tile=6x5"`). Each attacker shot or swung at a paused Footman:
+
+| Attacker | Sequence | `dmgpt1` + `backSw1` | Swing period | What 1.29.2 drew |
+| --- | --- | --- | --- | --- |
+| Forest Troll (`nftr`, missile) | Attack - 1, 1.5 s | 0.3 + 0.3 | 1.60 s | the spear left 0.3 s in; the arm rose again and the Troll crouched until about 1.4 s, stood ready about 0.2 s |
+| Firelord (`Nfir`, missile) | Attack, 1.167 s | 0.5 + 0.54 | 1.285 s (agility) | the arm came back after the lava ball; the sequence's last 0.13 s, past the backswing, looks like the ready pose at 10 pictures a second |
+| Goblin Alchemist (`Nalc`, normal) | attack one, 1.333 s | 0.35 + 0.65 | 2.083 s (agility) | the same: the tail past the backswing (0.33 s) is a settling into the ready pose |
+| Forest Troll, `stop` 0.15 s after the shot | | | | standing on the next picture (0.1 s) |
+| Forest Troll, `move` 0.15 s after the shot | | | | turning on the next picture, walking 0.2 s later |
+
+Open Work Work's melee swing already ran to its sequence's end (the attack move's endfunc,
+`attack_melee_cooldown`). A shot entered its "stand ready" recovery at the release (`throw_missile`), so the Firelord's
+throw was cut right after the lava ball left. Now a shot stays in the attack move ("attack range") like a swing:
+`ai_ranged` holds the backswing, gives the autocast turn, and starts the next shot through `attack_swing_again` when
+cooldown and backswing have run out, cutting a sequence longer than the cooldown; the sequence's end
+(`attack_ranged_cooldown`) enters recovery. A model without a finite attack sequence still enters recovery at the
+release. Test: `games/warcraft-3/game/tests/t_attack_animation_tail.c`.
+
 ## Not matched yet
 
 - **Swings start on a tick.** Their deadlines carry the remainder ([the carried deadline](#the-carried-deadline)), so
   the cadence is 1.29.2's on average; each swing and its events still fall on a 100 ms tick.
 - **Damage points round up to a tick**: a Grunt's 0.33 s hit lands at 0.4 s, 1.29.2's at 0.33 s
   ([whole ticks](#whole-ticks)).
-- **How retail plays the cut animation** (sped up by the attack-speed bonus, or cut) is not measured; Open Work Work
-  plays it at its own speed and cuts it.
+- **Whether an attack-speed bonus speeds the attack sequence up** is not measured; Open Work Work plays it at its own
+  speed, cut by the next swing.

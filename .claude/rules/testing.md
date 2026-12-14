@@ -28,6 +28,8 @@ The harness, fixtures and worked examples are in `CONTRIBUTING.md` and
   runs the matching tests (The Frozen Throne's data; `--roc` for Reign of Chaos);
   `tools/oww.py test commands 'editor.*'` does the same for a unit suite. The answer is the failing assertions with
   `file:line` and the summary line; the whole output is in `build/logs/`.
+- **A sanitizer finding is a bug like a failing assertion.** Reproduce it with `--asan` on the same command, fix the
+  code and delete its line from `tests/lint/sanitizers.txt`, which only shrinks ([sanitizers](../../docs/sanitizers.md)).
 - **A test sets every piece of state its assertions depend on** (weapon and attack type, constants, SLK rows, the
   canvas, `currentplayer`) and restores what it changes outside the per-test reset. Check a new test alone and in
   `TEST_ORDER=reverse` / `TEST_ORDER=shuffle` runs; a leak the reset should clear is fixed in `reset_test_state`

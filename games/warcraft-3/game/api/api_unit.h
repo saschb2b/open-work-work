@@ -77,9 +77,11 @@ uint32_t SetUnitMoveSpeed(jass_t *j) {
     if (whichUnit) whichUnit->unitinfo.MoveSpeed = S_UnitSetMoveSpeed(whichUnit, jass_checknumber(j, 2));
     return 0;
 }
+/* Fix (#1664, #1693): the speed the unit moves at, modifiers and limits included, as 1.29.2 answers (a slowed Footman
+ * 150, a Paladin with Boots of Speed 350). It answered the base SetUnitMoveSpeed stores, 270 and 290. */
 uint32_t GetUnitMoveSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.MoveSpeed : 0);
+    return jass_pushnumber(j, whichUnit ? S_UnitMoveSpeed(whichUnit) : 0);
 }
 
 uint32_t SetUnitFlyHeight(jass_t *j) {
@@ -623,7 +625,7 @@ uint32_t GetUnitAbilityLevel(jass_t *j) {
     /* A buff rawcode answers 1 while the unit has it, a common map test for "is this unit affected". 1.29.2 read 1
      * for buffs of rank 2 and 3 abilities (auras, Wind Walk, Frost Armor; #886); this returned the rank. */
     if (whichUnit && whichUnit->unit_state && !G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) &&
-        unit_findstatus(whichUnit, (uint32_t)abilcode))
+        (unit_findstatus(whichUnit, (uint32_t)abilcode) || S_UnitHasAuraBuff(whichUnit, (uint32_t)abilcode)))
         return jass_pushinteger(j, 1);
     return jass_pushinteger(j, whichUnit ? (int32_t)G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) : 0);
 }
@@ -714,8 +716,8 @@ uint32_t UnitDamageTarget(jass_t *j) {
     if (!whichUnit || !target || amount <= 0.0f || (atk && *atk >= SCRIPT_ATTACK_TYPES)) return jass_pushboolean(j, 0);
     if (S_UnitInvulnerable(target) || M_IsDead(target)) return jass_pushboolean(j, 0);
     scriptDamage_t const dmg = { .source = whichUnit, .amount = amount, .atk = atk ? *atk : 0,
-                                 .dtype = dtype ? *dtype : 0 };
-    T_DamageTyped(target, whichUnit, (int)G_ScriptDamageAmount(target, &dmg), attack,
+                                 .dtype = dtype ? *dtype : 0, .attack = attack };
+    T_DamageTyped(target, whichUnit, G_ScriptDamageAmount(target, &dmg), attack,
                   dmg.atk, dmg.dtype, wtype ? *wtype : 0u);
     G_RunEventsNow(); /* a lethal hit's death triggers run before the native returns, as KillUnit's do */
     return jass_pushboolean(j, 1);
@@ -1223,9 +1225,11 @@ uint32_t IsUnitInRangeLoc(jass_t *j) {
     if (!whichUnit || !whichLocation) return jass_pushboolean(j, 0);
     return jass_pushboolean(j, Vector2_distance(&whichUnit->s.origin2, whichLocation) <= distance);
 }
+/* Hidden is ShowUnit(u, false), cargo and the like, never invisibility, which shares RF_HIDDEN: 1.29.2 answers false
+ * for a unit under Invisibility or in Wind Walk, so scripts that skip hidden units skipped every invisible one (#1686). */
 uint32_t IsUnitHidden(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushboolean(j, whichUnit && (whichUnit->s.renderfx & RF_HIDDEN));
+    return jass_pushboolean(j, whichUnit && (whichUnit->s.renderfx & RF_HIDDEN) && !S_UnitUsesInvisibilityRenderFlag(whichUnit));
 }
 uint32_t IsUnitIllusion(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1469,20 +1473,22 @@ uint32_t IssueBuildOrderById(jass_t *j) {
     accepted = G_IssueBuildOrder(whichPeon, unitId, &point);
     return api_order_result(j, accepted);
 }
+/* The three natives work on the Gold Mine under a Haunted or Entangled mine (#1679). Get read the overlay's own
+ * resources, always 0, where 1.29.2 reads the mine's gold; Add added there, where nothing reads it (not measured). */
 uint32_t SetResourceAmount(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
     int32_t amount = jass_checkinteger(j, 2);
-    if (whichUnit) S_GoldMineSetResourceAmount(whichUnit, MAX(0, amount));
+    if (whichUnit) whichUnit->resources = MAX(0, amount);
     return 0;
 }
 uint32_t AddResourceAmount(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
     int32_t amount = jass_checkinteger(j, 2);
     if (whichUnit) whichUnit->resources += amount;
     return 0;
 }
 uint32_t GetResourceAmount(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
     return jass_pushinteger(j, whichUnit ? whichUnit->resources : 0);
 }
 uint32_t WaygateGetDestinationX(jass_t *j) {
@@ -1547,8 +1553,11 @@ uint32_t RecycleGuardPosition(jass_t *j) {
 }
 /* 1.29.2 runs the order triggers of the unit a script creates before the native returns: a computer's unit logged
  * stop and 851974, a Priest healon, ahead of the script's next line (#1256). Queued for the frame's pass, they ran
- * after it, so a trigger saw the script's later state. Earlier queued events go first, as with KillUnit. */
+ * after it, so a trigger saw the script's later state. Earlier queued events go first, as with KillUnit.
+ * A rawcode no unit table names (a typo, a unit the map's object data lost) gives null in 1.29.2; ours made a
+ * ghost unit with no life or weapon that never died (#1746). */
 static edict_t *api_create_unit(uint32_t player, uint32_t type, vec2_t const *at, float facing) {
+    if (!G_UnitTypeExists(type)) return NULL;
     edict_t *unit = unit_create(player, type, at, facing);
     G_RunEventsNow();
     return unit;

@@ -526,7 +526,9 @@ TEST(wc3_ability_lifecycle, area_spell_presentation_resolves_authored_effect_obj
     blizzard_effect_model[0] = '\0'; blizzard_sound_path[0] = '\0';
     game_test_media.ModelIndex = review_capture_model;
     game_test_media.SoundIndex = review_capture_sound_index; game_test_media.SoundIndexAlias = review_capture_sound_index_alias;
-    T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("AOeq"), &caster->s.origin2));
+    /* Clear of the caster: Earthquake slows him too (#1790), and his BOeq art would be the last model captured. */
+    vec2_t const quake = { caster->s.origin2.x + 400.0f, caster->s.origin2.y };
+    T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("AOeq"), &quake));
     thinker = review_thinker(caster);
     T_NOT_NULL(thinker);
     FILTER_EDICTS(candidate, candidate->owner == thinker && candidate->s.model) effect = candidate;
@@ -642,20 +644,19 @@ TEST(wc3_ability_lifecycle, roc_starfall_resolves_rain_effect_object) {
     G_SetSLKRows("AbilityData", old_ability); free_slk_rows(ability_rows);
 }
 
-/* Warsmash shows a Blizzard shard wave first and resolves that wave's damage
- * 0.8 seconds later. The first shards fall as the channel begins; Cast is the
- * interval from one wave's shards to the next's (t_wave_spell_timing.c). */
-TEST(wc3_ability_lifecycle, blizzard_shards_precede_damage_by_eight_tenths) {
+/* A Blizzard shard wave shows first and its damage lands 0.9 seconds later (1.29.2, #1821). The first shards fall
+ * as the channel begins; Cast is the interval from one wave's shards to the next's (t_wave_spell_timing.c). */
+TEST(wc3_ability_lifecycle, blizzard_shards_precede_damage_by_nine_tenths) {
     edict_t *caster = review_setup(), *enemy = review_unit(1, 100);
     slkTestData_t *rows = parse_slk_string(review_slk), *old = G_SetSLKRows("AbilityData", rows);
     T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("AHbz"), &enemy->s.origin2));
     edict_t *thinker = review_thinker(caster);
     T_NOT_NULL(thinker); T_FEQ(enemy->health.value, 1000, .001f);
-    T_EQ(thinker->freetime, 1800);
+    T_EQ(thinker->freetime, 1900);
 
-    level.time = 1799; G_RunEntity(thinker);
+    level.time = 1899; G_RunEntity(thinker);
     T_FEQ(enemy->health.value, 1000, .001f);
-    level.time = 1800; G_RunEntity(thinker);
+    level.time = 1900; G_RunEntity(thinker);
     T_FEQ(enemy->health.value, 970, .001f);
     T_EQ(thinker->freetime, 2000);
 
@@ -1187,8 +1188,6 @@ TEST(wc3_ability_lifecycle, siphon_mana_stun_before_tick_preserves_resources) {
 /* Keep the standard neutral-drain fixture unchanged. These tests explicitly
  * enable Life Drain DataB so a missing mid-pulse guard is observable. */
 static slkTestData_t *review_life_drain_with_mana_data(void) {
-    /* parse_slk_string retains its input until free_slk_rows(), so this
-     * modified SLK fixture must outlive the helper call. */
     static char fixture[sizeof(review_slk)];
     char *cell;
     memcpy(fixture, review_slk, sizeof(fixture));
@@ -2458,11 +2457,12 @@ TEST(wc3_ability_lifecycle, pit_lord_rain_of_fire_uses_xerf_shards_wave_audio_an
         T_EQ(blizzard_sound_index, 91);
         T_EQ(thinker->s.sound, 92u); /* loop clip, not one-shot wave clip */
         T_STREQ(blizzard_sound_path, "TestUI\\Sounds\\wave.wav");
+        T_FEQ(enemy->health.value, 1000, .001f); /* the meteors are still falling (#1821) */
         level.time = 1500;
         G_RunEntity(thinker);
         T_EQ(flame_strike_model_count, 6u);
         T_EQ(blizzard_sound_calls, 2u); /* one wave sound, not one per shard */
-        T_FEQ(enemy->health.value, 950, .001f);
+        T_FEQ(enemy->health.value, 968, .001f); /* the first wave's 25 and its burn's first tick of 7 */
         S_SpellCancelChannel(caster);
         G_RunEntity(thinker);
         T_ASSERT(!thinker->inuse); /* freeing the carrier also stops looped audio */
@@ -2499,7 +2499,8 @@ TEST(wc3_ability_lifecycle, pit_lord_rain_of_fire_still_deals_damage_without_eff
     thinker = review_thinker(caster);
     T_NOT_NULL(thinker);
     T_EQ(flame_strike_model_count, 0u);
-    T_FEQ(enemy->health.value, 975, .001f);
+    if (thinker) { level.time = 1500; G_RunEntity(thinker); } /* after the meteors' fall (#1821) */
+    T_FEQ(enemy->health.value, 968, .001f);
     if (thinker) { S_SpellCancelChannel(caster); G_RunEntity(thinker); }
     game_test_media.ModelIndex = old_model_index;
     G_SetSLKRows("AbilityData", previous); free_slk_rows(without_art);
@@ -2521,76 +2522,65 @@ TEST(wc3_ability_lifecycle, pit_lord_rain_of_fire_uses_wave_interval_cap_friendl
     thinker = review_thinker(caster);
     T_NOT_NULL(thinker);
     if (!thinker) { rain_of_fire_test_done(rows, old); return; }
-    T_EQ(thinker->resources, 3u); /* first of four waves fires immediately */
+    /* The first of four waves falls for one interval (the 0.9 s fall, capped by Cast 0.5; #1821). The cap of 50
+     * splits among three targets (16 each, the building half), and the units' one burn ticks 7 at its first hit. */
+    T_EQ(thinker->resources, 4u);
     T_EQ(thinker->freetime, 1500u);
-    T_FEQ(enemy->health.value, 984, .001f);
-    T_FEQ(ally->health.value, 984, .001f);
+    T_FEQ(enemy->health.value, 1000, .001f);
+    level.time = 1499; G_RunEntity(thinker);
+    T_FEQ(enemy->health.value, 1000, .001f);
+    level.time = 1500; G_RunEntity(thinker);
+    T_EQ(thinker->resources, 3u);
+    T_FEQ(enemy->health.value, 977, .001f);
+    T_FEQ(ally->health.value, 977, .001f);
     T_FEQ(building->health.value, 992, .001f);
     T_FEQ(outside->health.value, 1000, .001f);
-    level.time = 1499; G_RunEntity(thinker);
-    T_FEQ(enemy->health.value, 984, .001f);
-    level.time = 1500; G_RunEntity(thinker);
-    T_EQ(thinker->resources, 2u);
-    T_FEQ(enemy->health.value, 968, .001f);
     level.time = 2000; G_RunEntity(thinker);
-    T_EQ(thinker->resources, 1u);
+    T_EQ(thinker->resources, 2u);
+    T_FEQ(enemy->health.value, 961, .001f); /* a renewed burn does not tick again */
     level.time = 2500; G_RunEntity(thinker);
-    T_EQ(thinker->resources, 0u);
+    T_EQ(thinker->resources, 1u);
     level.time = 3000; G_RunEntity(thinker);
-    T_ASSERT(!thinker->inuse);
+    T_ASSERT(!thinker->inuse); /* the channel ends with its last wave */
     T_ASSERT(!S_SpellIsChanneling(caster));
-    T_FEQ(enemy->health.value, 936, .001f);
-    T_FEQ(ally->health.value, 936, .001f);
+    T_FEQ(enemy->health.value, 929, .001f);
+    T_FEQ(ally->health.value, 929, .001f);
     T_FEQ(building->health.value, 968, .001f);
     rain_of_fire_test_done(rows, old);
 }
 
-TEST(wc3_ability_lifecycle, pit_lord_rain_of_fire_burns_survive_channel_interrupt_and_stack_per_wave) {
+/* A unit carries one burn, which each wave renews (1.29.2: 190 at level 1, not a burn per wave; #1821); a broken
+ * channel stops the waves while the burn runs on to Dur - 1 s after the last landed wave. */
+TEST(wc3_ability_lifecycle, pit_lord_rain_of_fire_one_burn_survives_channel_interrupt) {
     slkTestData_t *rows, *old;
     edict_t *caster = rain_of_fire_test_setup(&rows, &old);
     edict_t *enemy = review_unit(1, 300);
-    edict_t *thinker, *first = NULL, *second = NULL;
+    edict_t *thinker, *burn = NULL;
+    uint32_t burns = 0;
     vec2_t point = { 300, 0 };
     T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("ANrf"), &point));
     thinker = review_thinker(caster);
     T_NOT_NULL(thinker);
     if (!thinker) { rain_of_fire_test_done(rows, old); return; }
-    T_FEQ(enemy->health.value, 975, .001f);
-    FILTER_EDICTS(b, b->think == rain_of_fire_burn_think && b->goalentity == enemy) first = b;
-    T_NOT_NULL(first);
     level.time = 1500; G_RunEntity(thinker);
-    FILTER_EDICTS(b, b->think == rain_of_fire_burn_think && b->goalentity == enemy && b != first) second = b;
-    T_NOT_NULL(second);
-    T_FEQ(enemy->health.value, 950, .001f);
+    T_FEQ(enemy->health.value, 968, .001f); /* the wave's 25 and the burn's first tick of 7 */
+    FILTER_EDICTS(b, b->think == rain_of_fire_burn_think && b->goalentity == enemy) burn = b;
+    T_NOT_NULL(burn);
+    level.time = 2000; G_RunEntity(thinker);
+    FILTER_EDICTS(b, b->think == rain_of_fire_burn_think && b->goalentity == enemy) burns++;
+    T_EQ(burns, 1u);
+    T_FEQ(enemy->health.value, 943, .001f); /* the second wave renews the burn, which does not tick again */
     S_SpellCancelChannel(caster);
     G_RunEntity(thinker);
     T_ASSERT(!thinker->inuse);
     T_ASSERT(!S_SpellIsChanneling(caster));
-    level.time = 2000;
-    if (first) G_RunEntity(first);
-    if (second) G_RunEntity(second);
-    T_FEQ(enemy->health.value, 943, .001f); /* first landed wave burns */
     level.time = 2500;
-    if (first) G_RunEntity(first);
-    if (second) G_RunEntity(second);
-    T_FEQ(enemy->health.value, 936, .001f); /* second wave burns separately */
-    level.time = 3000;
-    if (first && first->inuse) G_RunEntity(first);
-    if (second && second->inuse) G_RunEntity(second);
-    T_ASSERT(first && first->inuse);
-    T_FEQ(enemy->health.value, 929, .001f);
+    if (burn && burn->inuse) G_RunEntity(burn);
+    T_FEQ(enemy->health.value, 936, .001f); /* Dur 2: the burn's last tick, 1 s after the second wave */
     level.time = 3500;
-    if (second && second->inuse) G_RunEntity(second);
-    T_ASSERT(second && second->inuse);
-    T_FEQ(enemy->health.value, 922, .001f);
-    level.time = 4000;
-    if (first && first->inuse) G_RunEntity(first);
-    T_ASSERT(!first || !first->inuse);
-    T_FEQ(enemy->health.value, 915, .001f);
-    level.time = 4500;
-    if (second && second->inuse) G_RunEntity(second);
-    T_ASSERT(!second || !second->inuse);
-    T_FEQ(enemy->health.value, 908, .001f);
+    if (burn && burn->inuse) G_RunEntity(burn);
+    T_ASSERT(!burn || !burn->inuse);
+    T_FEQ(enemy->health.value, 936, .001f);
     rain_of_fire_test_done(rows, old);
 }
 
@@ -2602,6 +2592,7 @@ TEST(wc3_ability_lifecycle, pit_lord_rain_of_fire_burn_survives_save_load_withou
     vec2_t point = { 300, 0 };
     T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("ANrf"), &point));
     thinker = review_thinker(caster);
+    if (thinker) { level.time = 1500; G_RunEntity(thinker); } /* the first wave lands after its fall (#1821) */
     FILTER_EDICTS(b, b->think == rain_of_fire_burn_think && b->goalentity == enemy) burn = b;
     T_NOT_NULL(burn);
     if (!burn) { rain_of_fire_test_done(rows, old); return; }
@@ -2611,12 +2602,12 @@ TEST(wc3_ability_lifecycle, pit_lord_rain_of_fire_burn_survives_save_load_withou
     burn->think = NULL; burn->resources = 0; burn->goalentity = NULL;
     T_ASSERT(ReadGame(filename));
     T_ASSERT(burn->think == rain_of_fire_burn_think);
-    T_EQ(burn->resources, 3u);
+    T_EQ(burn->resources, 1u); /* Dur 2: one tick with the wave, one to come */
     T_ASSERT(S_SpellChannelTarget(burn) == enemy);
     level.time = burn->freetime;
     G_RunEntity(burn);
-    T_FEQ(enemy->health.value, 968.0f, .001f);
-    T_EQ(burn->resources, 2u);
+    T_FEQ(enemy->health.value, 961.0f, .001f);
+    T_EQ(burn->resources, 0u);
     remove(filename);
     rain_of_fire_test_done(rows, old);
 }

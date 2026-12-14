@@ -21,7 +21,8 @@ the world looks black (oww and lan_pair set it). A running game takes console co
 `com_cmdfile` (`click <Frame>` works with `OWW_UI_TEST=1`). The game deletes the file once it has run it: write the
 next one only after that, since replacing a file it has not read yet drops those commands (a map list that loads for
 over a second is enough). On Windows a built program finds its DLLs through `PATH`; start it from Python with
-`env=oww.tool_env()`. Prefer `tools/oww.py shot` to hand-rolled launches. Read the picture before saying a visual change works.
+`env=oww.tool_env()`. That environment also sets `SDL_AUDIODRIVER=dummy` (unless it is already set), so a game a
+tool starts is silent while its mixer still runs; export `SDL_AUDIODRIVER` to hear one. Prefer `tools/oww.py shot` to hand-rolled launches. Read the picture before saying a visual change works.
 
 `tools/oww.py shot START --base [REF]` shoots the scene twice, with this checkout's build and with REF's (default:
 the merge-base with `origin/dev`), built in one detached worktree that every worktree shares, the main checkout's
@@ -128,6 +129,14 @@ The engine backs this up: a hidden run (`vid_hidden 1`) and the test program qui
 when the process that started them is gone (`com_exit_with_parent`,
 [runtime](architecture/runtime.md#runs-that-end-with-their-parent)), so even a SIGKILLed script leaves nothing
 running. Set `+set com_exit_with_parent 0` only for a run meant to outlive its script.
+
+A hidden run is also silent: with `vid_hidden 1`, `S_Init` (`sound/s_sound.c`) opens no audio device and logs
+`[sound] off: a hidden run (vid_hidden 1) opens no audio device`, for the game, the launcher and the editor alike, so a
+script's run never plays music or sounds on the desktop's speakers. Sound then behaves as on a machine without a
+device: nothing plays, music tracks do not open, and a sound the game waits on is answered "rejected" at once.
+`s_mastervolume` and the other archived sound settings stay as they are; do not `+set` them to silence a run, since a
+saved config keeps them. A run that must hear our sound needs a visible window. `tools/oww.py retail` records retail's
+own sound from a PipeWire sink and is not affected.
 
 ## Command conventions
 

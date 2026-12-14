@@ -285,7 +285,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityStomp) {
 #define WAR_STOMP_HITS(t) ((t)->inuse && (t) != caster && S_SpellIsAliveTarget(t) && \
                            S_SpellIsEnemy(caster, t) && G_UnitTargetType(t) == TARG_GROUND && \
                            !G_UnitIsStructure(t) && !G_UnitIsMechanical(t) && \
-                           Vector2_distance(&(t)->s.origin2, &caster->s.origin2) <= radius)
+                           S_SpellInArea(t, &caster->s.origin2, radius))
     FILTER_EDICTS(target, WAR_STOMP_HITS(target)) {
         float const duration = S_SpellResistantDuration(spell->code, level, target);
         if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && duration > 0.0f)
@@ -393,13 +393,18 @@ static cstring_t frost_armor_buff(uint32_t code, uint32_t level) {
     return buff;
 }
 
-/* Autocast's reason to cast (`auto=AUfu`: the Lich's autocast variant and the creeps carrying ACf2, ACfu): a
- * friendly unit, the caster included as the list names `self`. The shared acquisition passes over one that has
- * Frost Armor already (S_SpellTargetHasOwnBuff, the row's first BuffID token: BUfa, not the attackers' Bfro).
- * BZ_COMPAT_GUESS: neither the row nor the tooltip prefers a hero or a unit under attack; the nearest goes first. */
+/* The friend an enemy attack just reached its damage point on, while A_FRIEND_ATTACKED is answered; NULL otherwise. */
+static edict_t *frost_armor_victim;
+
+/* Autocast's reason to cast (`auto=AUfu`: the Lich's autocast variant and the creeps carrying ACf2, ACfu): the
+ * friend, the caster included as the list names `self`, that an enemy attack has just reached (S_AttackDamagePoint).
+ * The shared acquisition then passes over it if it has Frost Armor already (S_SpellTargetHasOwnBuff, the row's first
+ * BuffID token: BUfa, not the attackers' Bfro) or is out of range. Fix (#1631): 1.29.2's Lich ordered it at the
+ * friend as the attack's damage point came, at itself when it was attacked, never at an idle friend or one only
+ * attacking (autocast-friend-pick.j); the engine took the nearest friend on its scan, the Lich first. */
 static bool frost_armor_sense(edict_t *caster, uint32_t code, edict_t *target) {
     (void)code;
-    return S_SpellIsFriend(caster, target);
+    return target == frost_armor_victim && S_SpellIsFriend(caster, target);
 }
 
 BZ_ABILITY_PROC(CAbilityFrostArmor) {
@@ -418,8 +423,15 @@ BZ_ABILITY_PROC(CAbilityFrostArmor) {
         AbilityFrostArmor_Execute(ent, target, call ? call->item : NULL);
         return true;
     }
-    if (msg == A_AUTOCAST_ACQUIRE && call && call->item)
-        return S_AutocastAcquireSensed(ent, call->item->code, frost_armor_sense);
+    /* Not on the scan: only an attack on a friend is a reason (frost_armor_sense). */
+    if (msg == A_AUTOCAST_ACQUIRE) return false;
+    if (msg == A_FRIEND_ATTACKED && call && call->item && call->entity) {
+        bool cast;
+        frost_armor_victim = call->entity;
+        cast = S_AutocastAcquireSensed(ent, call->item->code, frost_armor_sense);
+        frost_armor_victim = NULL;
+        return cast;
+    }
     /* The parent answers the autocast selection: this procedure refused it, so ACf2's AB_AUTOCAST row could not
      * be switched on. AUfa and ACfa have no autocast row and stay manual. */
     return CAbilityModalSpell(ent, msg, call);

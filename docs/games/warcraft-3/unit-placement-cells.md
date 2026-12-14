@@ -273,7 +273,9 @@ Strictly newest first, every one of those floods would hold the detour until it 
 
 Here a walker with a body that a standing unit stops now stands and asks for a new path from the budget, as the next
 paragraph describes for a leg's first path; once served, its detour round the standing bodies is searched at once
-(`move_wait_at_blocker` in `s_move.c`, [crowd melee](crowd-melee.md#the-clash)). Two parts still differ: 1.29.2's
+(`move_wait_at_blocker` in `s_move.c`, [crowd melee](crowd-melee.md#the-clash)). It asks once per 500 ms and slides
+round in between (the U pocket below); an attack asks again each tick until that search has run,
+and so stands while standing units shut its way. Two parts still differ: 1.29.2's
 walker stands 68 short of the blocker where ours stands at contact, and the 1.29.2 delays above fall as the flood
 grows from 20 to 80 orders every 0.03 s, which no fixed order of serving explains; ours serves newest first
 ([#1228](https://github.com/saschb2b/open-work-work/issues/1228)).
@@ -331,7 +333,26 @@ The probe run natively (from `Maps/` of a private home, as in [Running it](#runn
 | 4 | 3.8 s, east | 3.7 s, east |
 | 0 | 2.8 s, west | 3.1 s, east |
 
-`wc3_u_pocket` in `t_u_pocket.c` replays the probe through `G_RunFrame` for 8 and 0 a side.
+Those runs did not measure the probe's U. The step after the script settled every unit `SetUnitX/Y` had moved
+(`G_SettleRepositionedUnit` in `g_events.c`) with `CreateUnit`'s free-spot search, which counts other units, so the
+wall's Footmen, of collision 31 and 32 apart, were spread onto a 64-unit grid with some outside it. That settle now
+moves only a unit left on statically blocked ground ([raw X/Y](pathfinding.md#jass-repositioning-setunitposition-vs-raw-xy)).
+
+[#1773](crowd-melee.md#the-clash) then slowed the escape to 6.9, 6.2 and 3.1 s
+([#1828](https://github.com/saschb2b/open-work-work/issues/1828)): a walker stopped by a standing unit stands and
+asks for a path, and the window of `MOVE_DETOUR_RETRY_MS` between two requests started only with a detour search.
+A walker following its detour route reaches the stop before it searches again, so it asked every tick and stood:
+2.4 s at the U's end unit. A walker's request now starts the window, and between requests it slides round. An attack
+still asks every tick until a search has run, which the clash's numbers depend on. With the U as placed:
+
+| `side` | 1.29.2: past the wall | Open Work Work |
+|---|---|---|
+| 8 | 4.5 s | 4.2 s, round the east end |
+| 4 | 3.8 s | 3.5 s, east |
+| 0 | 2.8 s | 2.9 s, east |
+
+`wc3_u_pocket` in `t_u_pocket.c` replays the probe through `G_RunFrame` for 8, 4 and 0 a side, with the Footman's
+collision of 31: at 16 the wall's units stood apart and the test passed while the probe was slow.
 
 ## What still differs
 

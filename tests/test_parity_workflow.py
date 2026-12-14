@@ -42,7 +42,7 @@ class Compare(unittest.TestCase):
             script = root / "probe.j"
             script.write_text('// globals\n// endglobals\nfunction Probe_Start takes nothing returns nothing\n'
                               '    call PreloadGenEnd("result.txt")\nendfunction\n', encoding="utf-8")
-            args = Mock(probe=script, stock="map.w3m", record=True, imports=[])
+            args = Mock(probe=script, stock="map.w3m", record=True, imports=[], timeout=180.0)
 
             def invoke(name, command, timeout):
                 if name == "parity-extract":
@@ -50,8 +50,8 @@ class Compare(unittest.TestCase):
                 self.assertIn("call Probe_Start()", command[-3].read_text(encoding="utf-8"))
                 command[-1].write_bytes(b"fixture")
 
-            def retail(target, result, out):
-                self.assertEqual(result, "result.txt")
+            def retail(target, result, out, timeout):
+                self.assertEqual((result, timeout), ("result.txt", 180.0))
                 Path(out).write_text('call Preload( "PROBE idle 0" )\ncall Preload( "PROBE done S end" )\n',
                                      encoding="utf-8")
                 return True, "ok"

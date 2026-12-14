@@ -77,9 +77,7 @@ static void LeaderboardItemText(leaderboard_t const *board, struct gleaderboardi
 static bool LeaderboardItemValueVisible(leaderboard_t const *board,
                                         struct gleaderboarditem_s const *item) {
     if (!item->show_value || !board->show_values) return false;
-    if (item->value_color_set) return item->value_color.a != 0;
-    if (board->value_color_set) return board->value_color.a != 0;
-    return true;
+    return !item->value_color_set || item->value_color.a != 0;
 }
 
 /* A row's colour when the script sets none: its player's colour, as 1.29.2 draws LeaderboardAddItemBJ rows (Player 1
@@ -236,8 +234,7 @@ void UI_WriteLeaderboard(edict_t *ent) {
         /* The script's label as written (1.29.2 shows CreateLeaderboardBJ "HARD" so; UI_SetText looked it up and showed
          * GlobalStrings' "Hard"). The board is set again before each write, as the multiboard title is. */
         UI_SetTextPointer(title, board->label[0] ? board->label : " ");
-        title->Font.Color = board->label_color_set
-            ? board->label_color : hud.leaderboard_default_title_color;
+        title->Font.Color = hud.leaderboard_default_title_color; /* LeaderboardSetLabelColor colours rows, not this */
         /* The FDF's TOPLEFT, and the board's right edge to cut an over-long title at (UI_LoadHudLeaderboards). */
         if (layout.has_title) {
             ResetFramePoints(title);
@@ -266,8 +263,7 @@ void UI_WriteLeaderboard(edict_t *ent) {
         char text[MAX_TRIGSTR_LENGTH], number[32];
         bool label_team = false, value_team = false;
         color32_t label_color = item->label_color_set ? item->label_color : LeaderboardItemColor(item, &label_team);
-        color32_t value_color = item->value_color_set ? item->value_color :
-            (board->value_color_set ? board->value_color : LeaderboardItemColor(item, &value_team));
+        color32_t value_color = item->value_color_set ? item->value_color : LeaderboardItemColor(item, &value_team);
         leaderboardTextParams_t label_params = {
             .parent = parent, .y = (float)i * layout.row_height, .h = layout.row_height,
             .text = NULL, .color = label_color,

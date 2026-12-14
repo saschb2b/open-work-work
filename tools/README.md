@@ -17,6 +17,8 @@ Warcraft III assets and game data, plus the repository's own checks.
   `check`s their form and area (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md` under one
   `### ` heading per area. `make test-changelog`.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
+- `sanitizer_report.py`: the findings of a `SANITIZE=1` test log against `tests/lint/sanitizers.txt`; CI's
+  `sanitizers` job fails on a new one ([sanitizers](../docs/sanitizers.md)).
 - `oww.py`: the one front door, from any shell on Linux, macOS and Windows (it finds MSYS2 MINGW64 and the game
   data by itself; where there is no `python3`, `python tools/oww.py`). Each command prints only the complaints and
   keeps its whole output in `build/logs/`. What it starts (make, the game, a test program) it stops on every way
@@ -83,8 +85,9 @@ Warcraft III assets and game data, plus the repository's own checks.
     (`oww_editor.py`, [AI bridge](../docs/editor/ai-bridge.md)).
   - `queue [--claim auto|AREA | --release]`: group GitHub bugs and parity work, reserve a batch across local
     worktrees (`oww_queue.py`). [Queue](../docs/retail-measurement.md#queue).
-  - `parity PROBE.j [--record] [--import PATH=FILE]`: run both engines on one generated map or replay the saved
-    retail observations (`oww_parity.py`). `--import` writes a file into the map under PATH first (repeatable), e.g.
+  - `parity PROBE.j [--record] [--timeout S] [--import PATH=FILE]`: run both engines on one generated map or replay
+    the saved retail observations (`oww_parity.py`). A retail run stops after `--timeout` seconds (120), so a probe
+    that writes its file later needs a larger one. `--import` writes a file into the map under PATH first (repeatable), e.g.
     `war3mapMisc.txt=build/misc.txt` for other gameplay constants. [Comparison](../docs/retail-measurement.md#repeatable-comparisons).
     `tests/test_parity_workflow.py` covers both commands in `make test-render-harness`.
   - `shot START --do "wait 2; click 640 400; key Escape; shot a"` (or `--do-file FILE`), `retail MAP --do "..."`:

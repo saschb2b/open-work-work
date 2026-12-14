@@ -5,10 +5,9 @@
  * The word was taken from unitinfo.MoveSpeed, the unmodified base, so a Slowed Footman still read "Average" while it
  * walked at 150. It now comes from the speed the unit moves at (unit_effective_speed: buffs, auras, items, limits).
  *
- * JASS GetUnitMoveSpeed stays the base that SetUnitMoveSpeed writes and the bonuses apply to: the retail scripts that
- * read it (Skibi's Castle TD lowers a unit's speed per hit with SetUnitMoveSpeed(u, GetUnitMoveSpeed(u) - 6)) only
- * keep a unit's speed when the getter returns what the setter stored, so a script's save, slow and restore leaves the
- * unit at the speed it had, also while a bonus is on it. */
+ * JASS GetUnitMoveSpeed answers that speed too, as 1.29.2's does (#1664, #1693); it was kept at the base that
+ * SetUnitMoveSpeed writes, for scripts such as Skibi's Castle TD (SetUnitMoveSpeed(u, GetUnitMoveSpeed(u) - 6)), until
+ * 1.29.2 read a slowed Footman's 150 and a booted Paladin's 350. */
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
@@ -162,11 +161,11 @@ TEST(wc3_move_speed_readout, endurance_aura_reads_fast_by_the_data_bounds) {
     readout_end(&fix);
 }
 
-/* GetUnitMoveSpeed is the base with and without a bonus, and GetUnitDefaultMoveSpeed the type's spd. A script that
- * saves the speed, lowers it to 60% (162, inside 1.29.2's 150..400 a set speed is held to, t_set_unit_move_speed.c)
- * and restores it leaves the Footman under Endurance Aura moving at the 297 it had: a getter returning the 297 would
- * have stored it as the base, and the aura would then take the unit to 326.7. */
-TEST(wc3_move_speed_readout, script_save_slow_restore_keeps_the_speed) {
+/* GetUnitMoveSpeed is the speed the unit moves at, as 1.29.2's is (#1664, #1693), and GetUnitDefaultMoveSpeed the
+ * type's spd. SetUnitMoveSpeed sets the base the aura raises: a Footman under Endurance Aura set to 162 (inside the
+ * 150..400 a set speed is held to, t_set_unit_move_speed.c) moves at and reads 178.2, and set to 270 again 297. What
+ * 1.29.2 stores when a script sets a buffed unit to the speed it read is not measured. */
+TEST(wc3_move_speed_readout, script_sets_the_base_the_aura_raises) {
     readoutFix_t fix;
     edict_t *foot, *plain;
     char src[2048];
@@ -192,16 +191,14 @@ TEST(wc3_move_speed_readout, script_save_slow_restore_keeps_the_speed) {
         "  return FirstOfGroup(g)\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
-        "  local real s\n"
         "  set u = at(%.1f, %.1f)\n"
         "  set p = at(%.1f, %.1f)\n"
         "  call BJassAssert(near(GetUnitMoveSpeed(p), 270.0), \"no bonus: the getter is the base\")\n"
-        "  call BJassAssert(near(GetUnitMoveSpeed(u), 270.0), \"under the aura: the getter is still the base\")\n"
+        "  call BJassAssert(near(GetUnitMoveSpeed(u), 297.0), \"under the aura: the speed it moves at\")\n"
         "  call BJassAssert(near(GetUnitDefaultMoveSpeed(u), 270.0), \"the default is the type's spd\")\n"
-        "  set s = GetUnitMoveSpeed(u)\n"
-        "  call SetUnitMoveSpeed(u, s * 0.6)\n"
-        "  call BJassAssert(near(GetUnitMoveSpeed(u), 162.0), \"the getter returns the set base\")\n"
-        "  call SetUnitMoveSpeed(u, s)\n"
+        "  call SetUnitMoveSpeed(u, 162.0)\n"
+        "  call BJassAssert(GetUnitMoveSpeed(u) - 178.2 < 0.01 and 178.2 - GetUnitMoveSpeed(u) < 0.01, \"set base\")\n"
+        "  call SetUnitMoveSpeed(u, 270.0)\n"
         "endfunction\n", foot->s.origin2.x, foot->s.origin2.y, plain->s.origin2.x, plain->s.origin2.y);
     T_ASSERT(run_test_jass(src));
     T_FEQ(foot->unitinfo.MoveSpeed, 270.0f, 0.001f);

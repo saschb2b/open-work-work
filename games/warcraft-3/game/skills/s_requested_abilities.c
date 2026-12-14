@@ -3,12 +3,15 @@
 #define ID_EARTHQUAKE MAKEFOURCC('A', 'O', 'e', 'q')
 #define ID_EARTHQUAKE_BUFF MAKEFOURCC('B', 'O', 'e', 'q')
 #define EARTHQUAKE_PULSE_MS 1000u // milliseconds; AOeq names no interval, its DataB is "Damage per Second to Buildings"
+#define EARTHQUAKE_SLOW_SECS 2.0f // seconds; BOeq per pulse: 1.29.2's ended 2.0-2.2 s after the last pulse (0.2 s poll, #1790), was 1.5
 /* HACK: retail Earthquake's ground shake has not been traced, so these are visual guesses chosen only to make
  * the deformation path observable in game. Replace them once the retail effect is measured. */
 #define EARTHQUAKE_DEFORM_DURATION_MS 1000 // ms; one pulse spans the 1 s damage tick so pulses join without a gap
 #define EARTHQUAKE_DEFORM_UPDATE_MS 200 // ms; five random height fields per pulse, slow enough to read as ground motion
 #define EARTHQUAKE_DEFORM_MIN_DELTA -48.0f // world units; lowest random vertex offset, large enough to see at game zoom
 #define EARTHQUAKE_DEFORM_MAX_DELTA 48.0f // world units; highest random vertex offset, symmetric with the minimum
+#define BLADESTORM_TICK_MS 200u // milliseconds; 1.29.2 splits AOww's DataA (damage per second) into five ticks a second, the
+                               // first one tick after the cast and the last on the expiry (#1789); AOww names no interval
 #define ID_CHAIN_LIGHTNING_VISIT MAKEFOURCC('C', 'L', 'v', 's')
 #define CHAIN_LIGHTNING_JUMP_MS 250
 #define CHAIN_LIGHTNING_BOLT_MS 2000
@@ -49,8 +52,9 @@ static void target_status_execute(edict_t *caster, spellTarget_t st, abilityitem
                                   S_SpellResistantDuration(spell->code, level, st.entity));
 }
 
+/* Data cell `data` times `scale` to every enemy in the area: a per-second cell scaled to one tick. */
 static void radial_damage_status(edict_t *caster, vec2_t point, abilityitem_t const *spell,
-                                 uint32_t data, bool exclude_air) {
+                                 uint32_t data, bool exclude_air, float scale) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     bool const is_whirlwind = spell && S_SpellAbilityForCode(spell->code)->proc == CAbilityWhirlwind;
@@ -58,7 +62,7 @@ static void radial_damage_status(edict_t *caster, vec2_t point, abilityitem_t co
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
                   (!exclude_air || G_UnitTargetType(target) != TARG_AIR) &&
                   Vector2_distance(&target->s.origin2, &point) <= area) {
-        int const dmg = (int)MAX(1.0f, S_SpellData(spell->code, level, data));
+        float const dmg = MAX(1.0f, S_SpellData(spell->code, level, data)) * scale;
         if (is_whirlwind) S_SpellDamageUltimate(target, caster, dmg, false);
         else S_SpellDamage(target, caster, dmg);
         if (buff && !M_IsDead(target))
@@ -138,12 +142,15 @@ void earthquake_think(edict_t *ent) {
                     .min_delta = EARTHQUAKE_DEFORM_MIN_DELTA, .max_delta = EARTHQUAKE_DEFORM_MAX_DELTA },
         .duration_ms = EARTHQUAKE_DEFORM_DURATION_MS,
         .update_ms = EARTHQUAKE_DEFORM_UPDATE_MS });
-    FILTER_EDICTS(target, earthquake_allows_unit(ent->class_id, targets, ent->owner, target) &&
-                  Vector2_distance(&target->s.origin2, &ent->s.origin2) <= radius) {
+    /* Fix (#1790): the patched side rule spares the caster's buildings only; the slow takes every ground unit the
+     * mask allows. 1.29.2 put BOeq on the Far Seer and his own Footman as on the enemies; only enemies were slowed. */
+    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(ent->class_id, ent->owner, target) &&
+                  S_SpellInArea(target, &ent->s.origin2, radius)) {
         if (G_UnitIsStructure(target)) {
-            S_SpellDamage(target, ent->owner, (int)damage);
+            if (earthquake_allows_unit(ent->class_id, targets, ent->owner, target))
+                S_SpellDamage(target, ent->owner, (int)damage);
         } else if (G_UnitTargetType(target) == TARG_GROUND && buff) {
-            (void)S_SpellApplyTimedStatus(target, buff, level, 1.5f);
+            (void)S_SpellApplyTimedStatus(target, buff, level, EARTHQUAKE_SLOW_SECS);
         }
     }
     FILTER_EDICTS(target, earthquake_hits_destructable(target, targets, radius, &ent->s.origin2))
@@ -180,15 +187,17 @@ void whirlwind_think(edict_t *ent) {
     /* Retail Bladestorm is non-channeled so the Blademaster moves freely while
      * spinning; it ends only when its duration expires or the caster dies. */
     bool const active = is_bladestorm ? (caster && !M_IsDead(caster)) : S_SpellChannelActive(ent);
-    if (!active || G_Time() >= ent->spawn_time) {
+    /* Fix (#1789): DataA per second in five ticks from 0.2 s to the expiry, the last tick on it; before, the whole
+     * DataA landed at the cast and then once a second, and the tick due on the expiry was dropped. */
+    if (!active || G_Time() > ent->spawn_time) {
         whirlwind_finish(ent);
         return;
     }
-    if (ent->freetime && G_Time() < ent->freetime) return;
+    if (G_Time() < ent->freetime) return;
     if (is_bladestorm)
         ent->s.origin2 = caster->s.origin2;
-    radial_damage_status(caster, ent->s.origin2, &item, 1, is_bladestorm);
-    ent->freetime = G_Time() + 1000;
+    radial_damage_status(caster, ent->s.origin2, &item, 1, is_bladestorm, BLADESTORM_TICK_MS / 1000.0f);
+    if ((ent->freetime += BLADESTORM_TICK_MS) > ent->spawn_time) whirlwind_finish(ent);
 }
 
 static void whirlwind_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
@@ -213,7 +222,7 @@ static void whirlwind_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
         }
     }
     thinker->think = whirlwind_think;
-    whirlwind_think(thinker);
+    thinker->freetime = G_Time() + BLADESTORM_TICK_MS;
 }
 
 /* Chemical Rage uses the same Alchemist model in both forms.  Keep the
@@ -309,9 +318,8 @@ bool S_BlackArrowPrepareAttack(edict_t *attacker, edict_t *target,
     return true;
 }
 
-int S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, int damage) {
-    return ability && level && black_arrow_ability(ability) ?
-        damage + (int)S_SpellData(ability, level, 1) : damage;
+float S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, float damage) {
+    return ability && level && black_arrow_ability(ability) ? damage + S_SpellData(ability, level, 1) : damage;
 }
 
 /* Black Arrow raises a Dark Minion only from a corpse-producing unit. The

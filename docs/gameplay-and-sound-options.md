@@ -119,7 +119,7 @@ page, its tab and that its anchors resolve on the wire.
   (`client/cl_layout.c`) returns it empty while `cl_subtitles` is 0. The setting is the viewer's own: in a LAN game
   each player chooses for themselves.
 - **Unit Responses.** The game marks a unit response (the request-carrying sound `G_PlaySound` sends for a selection
-  or an order, `games/warcraft-3/game/g_sound.c`) with the policy flag `SOUND_RESPONSE`. The client tells the mixer
+  or an order, `games/warcraft-3/game/audio/g_sound.c`) with the policy flag `SOUND_RESPONSE`. The client tells the mixer
   `S_MuteSounds(SOUND_RESPONSE)` while `s_responses` is 0, and `S_PlaySoundPolicy` refuses such a sound with
   `SOUND_REJECTED`, which the game already handles: the portrait does not talk and the next response can be queued.
   Death sounds and the Ready sound of a trained unit carry no request and still play. The flag travels in the existing

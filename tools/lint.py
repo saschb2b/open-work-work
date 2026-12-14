@@ -394,6 +394,36 @@ def check_agent_rules(files):
                 yield f"{sp}: frontmatter `description` must be non-empty"
 
 
+GAME_DIR = "games/warcraft-3/game/"
+GAME_LAYOUT_DOC = "docs/games/warcraft-3/game-module-layout.md"
+GAME_LAYOUT_ROW = re.compile(r"^\| `(\w+)/` \|")
+
+
+def check_game_layout(files):
+    """The game module's domain map (docs/games/warcraft-3/game-module-layout.md): no new top-level source, and a
+    moved source sits in the folder its row names."""
+    text = read_text(GAME_LAYOUT_DOC) or ""
+    folder_of = {}
+    for line in text.splitlines():
+        row = GAME_LAYOUT_ROW.match(line)
+        if row:
+            for name in re.findall(r"`([\w]+\.c)`", line):
+                folder_of[name] = row.group(1)
+    if not folder_of:
+        yield f"{GAME_LAYOUT_DOC}: no domain rows found"
+        return
+    for path in files:
+        if not path.startswith(GAME_DIR) or not path.endswith(".c"):
+            continue
+        rest = path[len(GAME_DIR):]
+        name = os.path.basename(rest)
+        folder = os.path.dirname(rest)
+        if not folder and name not in folder_of:
+            yield f"{path}: new top-level source; put it in its domain folder"
+        elif folder and name in folder_of and folder != folder_of[name]:
+            yield f"{path}: the domain map puts {name} in {folder_of[name]}/"
+
+
 def check_changelog_entries(files):
     """Every changelog.d/ entry file has the form a release can fold into CHANGELOG.md (tools/changelog.py)."""
     sys.path.insert(0, str(ROOT / "tools"))
@@ -410,6 +440,7 @@ CHECKS = {
     "changelog-entries": (check_changelog_entries, False),
     "docs-links": (check_docs_links, False),
     "agent-rules": (check_agent_rules, False),
+    "game-layout": (check_game_layout, False),
     "large-files": (check_large_files, True),
     "doc-paths": (check_doc_paths, True),
     "file-size": (check_file_size, True),
@@ -430,6 +461,8 @@ HINTS = {
                    "`  - \"glob\"` per line, `---`, is linked from AGENTS.md's Rules by path, and has a matching "
                    ".agents/rules/ wrapper (`trigger: glob`, `globs:`, `@[label](../../.claude/rules/<name>.md)`). "
                    "Skills under .claude/skills/ need frontmatter `name`/`description` and .agents/skills.json.",
+    "game-layout": "see docs/games/warcraft-3/game-module-layout.md: a new source goes into its domain folder, a "
+                   "moved one into the folder its row names; a new domain adds a row there.",
     "large-files": "keep tracked files under 1 MiB: shrink the picture (JPEG, 1280 px wide) or generate the data.",
     "doc-paths": "fix the path or link; a path that is only an example needs a <placeholder> in it.",
     "file-size": "put the new code in a new file beside this one (a new test file, a new ed_<feature>.c/.h); sources "

@@ -172,6 +172,7 @@ class RetailRunTest(unittest.TestCase):
         self.log = str(self.tmp / "fake")
         self.env = {"OWW_XVFB": str(bin_dir / "Xvfb"), "OWW_WINE": str(bin_dir / "wine"), "WC3DATA": str(data),
                     "FAKE_LOG": self.log, "WAYLAND_DISPLAY": "wayland-0",
+                    "OWW_PW_CLI": str(bin_dir / "no-pw-cli"),  # never the host's PipeWire; capture_fakes gives a fake
                     "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
         self.saved = {k: os.environ.get(k) for k in [*self.env, "FAKE_RESULT"]}
         os.environ.update(self.env)
@@ -349,6 +350,7 @@ class RetailRunTest(unittest.TestCase):
             path = self.tmp / "bin" / name
             path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8", newline="\n")
             path.chmod(0o755)
+        os.environ["OWW_PW_CLI"] = str(self.tmp / "bin" / "pw-cli")
         self.addCleanup(lambda: [os.kill(pid, signal.SIGKILL) for pid in self.recorder_pids() if alive(pid)])
 
     def capture_lines(self, what: str) -> list[str]:
@@ -376,10 +378,20 @@ class RetailRunTest(unittest.TestCase):
             self.assertTrue(gone(pid), f"{pid} outlived the run (the sink's pw-cli takes the sink with it)")
         self.assert_nothing_left([])
 
-    def test_without_capture_no_recorder_starts(self):
+    def test_without_capture_the_sound_still_goes_to_a_sink_of_its_own(self):
         self.capture_fakes()
-        oww_retail.run(str(self.map), timeout=1, prefix=str(self.prefix))
-        self.assertEqual(self.recorder_pids(), [])
+        ok, text = oww_retail.run(str(self.map), timeout=1, prefix=str(self.prefix))
+        self.assertTrue(ok, text)
+        self.assertEqual((self.capture_lines("ffmpeg"), self.capture_lines("record")), ([], []))
+        sink = (self.prefix / "pulse").read_text()
+        self.assertTrue(sink.startswith("oww-retail-"), "a run must stay silent on the desktop")
+        self.assertEqual([line.split()[1] for line in self.capture_lines("sinks")], [sink])
+        for pid in self.recorder_pids():
+            self.assertTrue(gone(pid), f"{pid} outlived the run (the sink's pw-cli takes the sink with it)")
+
+    def test_without_pipewire_a_run_goes_on_and_says_so(self):
+        ok, text = oww_retail.run(str(self.map), timeout=1, prefix=str(self.prefix))
+        self.assertTrue(ok, text)
         self.assertEqual((self.prefix / "pulse").read_text(), "-")
 
     def test_a_bad_crop_stops_the_sink_it_made(self):

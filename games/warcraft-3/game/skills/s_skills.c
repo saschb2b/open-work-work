@@ -22,10 +22,11 @@ static cstring_t const replenish_mana_orders[] = { "replenishmanaon", "replenish
  * `code`, so the creep alias ACrd and a map's own aliases are covered. Warcraft III 1.29.2 does this in its ability
  * classes: `auto=_` for the Necromancer (unec, uktn) and the Moon Well (emow, ncmw), and neither AbilityData.slk,
  * AbilityMetaData.slk nor the abilities' Func profiles have a field for it, yet both cast from the start. Read by
- * G_ApplyDefaultAutocast. Carrion Beetles, Essence of Blight and Spirit Touch are deliberately not here. */
+ * G_ApplyDefaultAutocast. Carrion Beetles, Essence of Blight and Spirit Touch are deliberately not here.
+ * Raise Dead is last: a user's unit stops before it (#1696, see G_ApplyDefaultAutocast). */
 static uint32_t const autocast_on_codes[] = {
-    MAKEFOURCC('A', 'r', 'a', 'i'), /* Raise Dead */
     MAKEFOURCC('A', 'm', 'b', 't'), /* Replenish Mana and Life */
+    MAKEFOURCC('A', 'r', 'a', 'i'), /* Raise Dead */
 };
 static cstring_t const build_orders[] = { "build", NULL };
 static cstring_t const hide_orders[] = { "ambush", NULL };
@@ -48,8 +49,8 @@ static ability_t abilitylist[] = {
     { STR_CmdSelectSkill, CAbilitySelectSkill, AB_COMMAND },  // Select Skill — engine command
     { STR_CmdTrains, CAbilityTrain, 0 },  // Training — internal move identity
 
-    { "Amrf", CAbilityRavenForm, AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, raven_orders },  /* Medivh Crow Form */
-    { "Arav", CAbilityRavenForm, AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, raven_orders },  /* Storm Crow Form */
+    { "Amrf", CAbilityRavenForm, AB_SPELL | AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, raven_orders },  /* Medivh Crow Form */
+    { "Arav", CAbilityRavenForm, AB_SPELL | AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, raven_orders },  /* Storm Crow Form */
 
     /* BEGIN GENERATED ABILITY STRINGS */
 
@@ -1078,6 +1079,14 @@ bool S_UnitAbilityEventWithCall(edict_t *ent, abilityMsg_t msg, abilityCall_t co
                 event_call.status.ability = status->source_ability ? status->source_ability : status->data;
                 S_AbilityMessage(ent, msg, &event_call);
             }
+            /* Fix (#1752): the switched-on autocast hears the hit, as Phase Shift casts on one. Only engine-event,
+             * status and innate abilities heard it, so a Faerie Dragon never shifted where 1.29.2's did every ~7 s. */
+            if (ent->unit_state->autocast) {
+                abilityitem_t const owner = S_AbilityItem(ent->unit_state->autocast);
+                abilityCall_t event_call = payload ? *payload : MAKE(abilityCall_t, 0);
+                event_call.item = &owner;
+                S_AbilityMessage(ent, msg, &event_call);
+            }
         }
     }
     if (msg == A_UNIT_INIT)
@@ -1142,14 +1151,17 @@ static uint32_t ability_class_orders(uint32_t code, cstring_t rows[3]) {
 }
 
 /* A profile field of the ability's own id, else of its AbilityData code. NULL when the order table binds the class
- * to orders of its own and the profile's is none of them: those rows are retail's orders. Fix (#873): the creeps'
- * Heal took its profile's "heal", "healon" and "healoff", the Priest's, so Lost Temple's IssueImmediateOrder(u,
- * "healoff") switched its Shadow Priests' Heal off; 1.29.2 refused it and orders "creepheal" for that Heal. */
+ * to orders of its own for that field and the profile's is none of them: those rows are retail's orders. Fix (#873):
+ * the creeps' Heal took its profile's "heal", "healon" and "healoff", the Priest's, so Lost Temple's
+ * IssueImmediateOrder(u, "healoff") switched its Shadow Priests' Heal off; 1.29.2 refused it and orders "creepheal"
+ * for that Heal. Fix (#1631): a class the table binds to one order has no on and off rows of its own (S_ToggleOrder
+ * reads them from two rows on), so its profile's Orderon and Orderoff stand. AUfu's one row is "frostarmor"; the
+ * Lich's "frostarmoron" was refused, and 1.29.2 took it from a script and turned the autocast on. */
 static cstring_t ability_profile_order(uint32_t code, cstring_t field) {
     cstring_t order = G_AbilityProfileText(code, field), rows[3];
     uint32_t n;
     if (!order) order = G_AbilityProfileText(G_AbilityCode(code), field);
-    if (!order || !(n = ability_class_orders(code, rows))) return order;
+    if (!order || !(n = ability_class_orders(code, rows)) || (n < 2 && strcmp(field, "Order"))) return order;
     FOR_LOOP(i, n) if (G_OrderId(rows[i]) == G_OrderId(order)) return order;
     return NULL;
 }
@@ -1224,7 +1236,12 @@ static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t c
         !G_UnitAbilityLevel(ent, code)) return 0;
     if (toggle) return S_ToggleOrderState(code, order) >= 0 ? code : 0;
     own = S_AbilityOrder(ent, code);
-    return own && G_OrderId(own) == id ? code : 0;
+    if (own && G_OrderId(own) == id) return code;
+    /* Fix (#1689): the orders its registry row names answer too. Storm Crow Form's "unravenform" found Medivh's Crow
+     * Form row first (FindAbilityByOrder), which a Druid of the Talon lacks, and its profile Order is "ravenform". */
+    for (cstring_t const *named = item.ability->orders; named && *named; named++)
+        if (G_OrderId(*named) == id) return code;
+    return 0;
 }
 
 /* The order table names only some stock abilities' orders; the others answer the order S_AbilityOrder gives them,
@@ -1497,7 +1514,12 @@ void G_ApplyDefaultAutocast(edict_t *ent) {
     uint32_t code = G_UnitAutoAbility(ent);
     /* Raise Dead and Replenish used to start off, as only `auto` was read. A unit has one autocast slot, so an
      * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
-    FOR_LOOP(i, code ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes))
+    /* Fix (#1696): a user's Necromancer starts with Raise Dead off. 1.29.2's raised nothing until the script's
+     * `raisedeadon` at 1 s (true), first at 4.5 s; the engine raised at 0.6 s and refused the order.
+     * TODO: a computer player's keeps it on, unmeasured (#1841): S_TryUnitAICast casts no autocast spell. */
+    bool const user = level.mapinfo && ent->s.player < MAX_PLAYERS &&
+                      level.mapinfo->players[ent->s.player].playerType == kPlayerTypeHuman;
+    FOR_LOOP(i, code ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes) - user)
         if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
     if (!code || !G_SetUnitAutocast(ent, code, true)) return;
     /* Fix (#938): the unit is made issuing its autocast's on order, which it does not carry out. 1.29.2's Shadow
@@ -1623,6 +1645,35 @@ bool G_TryUnitSwingAutocast(edict_t *ent) {
     if ((order != G_OrderId("attack") && order != G_OrderId("smart")) || !ent->goalentity ||
         G_GetIssuedOrderTarget(ent) != ent->goalentity) return G_TryUnitCombatAutocast(ent);
     return G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent);
+}
+
+/* An enemy attack on `victim` reached its damage point: a swing's hit, a shot's launch (s_attack.c damage_target,
+ * throw_missile). Each friend of victim's, victim included, whose autocast is on is told (A_FRIEND_ATTACKED); its
+ * ability casts or not. Fix (#1631): 1.29.2's Lich ordered Frost Armor at the friend at that instant, 0.50 s into a
+ * Footman's swing, 0.33 s into a Grunt's and 0.17 s into a Rifleman's, and at itself when it was the one attacked;
+ * an idle friend or one only attacking got none (autocast-friend-pick.j). The engine cast it on its scan at the
+ * nearest friend, the Lich first. Only Frost Armor answers so far. A caster still winding a cast up is not told: two
+ * hits in one frame put the second friend's order over the first's cast. */
+void S_AttackDamagePoint(edict_t *attacker, edict_t *victim) {
+    if (!attacker || !S_SpellIsAliveTarget(victim) || !S_SpellIsEnemy(attacker, victim)) return;
+    FILTER_EDICTS(caster, (caster->aiflags & AI_AUTOCAST_ACTIVE) && caster->unit_state && !M_IsDead(caster) &&
+                  !S_SpellIsChanneling(caster) && !S_SpellPendingCode(caster) && S_SpellIsFriend(caster, victim)) {
+        abilityitem_t item = S_AbilityItem(caster->unit_state->autocast);
+        abilityCall_t call = MAKE(abilityCall_t, .item = &item, .entity = victim);
+        edict_t *goal = S_UnitAttackTarget(caster);
+        uint32_t const order = G_GetCurrentOrderId(caster);
+        if (!item.ability || !G_UnitAutocastIsOn(caster, item.code)) continue;
+        /* Told while it stands or fights a unit it acquired: 1.29.2's Liches that had taken on the enemy ordered Frost
+         * Armor at their Footman (f2, f9, f10). A fight its player ordered keeps its swings, as on the swing turn
+         * (G_TryUnitSwingAutocast). The unit's state is the test, not its current order. BZ_COMPAT_GUESS: a caster walking under an order is not told; not measured. */
+        if (goal ? (order == G_OrderId("attack") || order == G_OrderId("smart")) && G_GetIssuedOrderTarget(caster) == goal :
+            G_UnitHasActiveOrder(caster)) continue;
+        /* The cast issues its order first, as the idle scan's does (G_TryUnitAutocast); the caster stands after and
+         * acquires afresh, as after any cast that cut an acquired attack (#1247). */
+        S_SpellIssues(caster);
+        S_AbilityMessage(caster, A_FRIEND_ATTACKED, &call);
+        S_SpellIssues(NULL);
+    }
 }
 
 uint32_t FindAbilityIndex(cstring_t classname) {

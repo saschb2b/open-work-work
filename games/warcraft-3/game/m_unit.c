@@ -997,8 +997,16 @@ void G_EndCurrentOrder(edict_t *self) {
  * (tools/parity/probes/hold-stop-order.j). The engine kept 851993 for as long as a unit held and 851972 until the stopped
  * unit's next stand, so a map's idle check took them for busy. The event drain calls this after the unit's own event. */
 void G_IssuedOrderEventRan(edict_t *self, uint32_t order_id) {
-    if ((order_id == G_OrderId("stop") || order_id == G_OrderId("holdposition")) && G_GetCurrentOrderId(self) == order_id)
-        G_EndCurrentOrder(self);
+    cstring_t const name = G_GetCurrentOrderId(self) == order_id ? G_OrderId2String(order_id) : NULL;
+    abilityitem_t const item = S_AbilityItem(name ? S_UnitAbilityForOrder(self, name, true) : 0);
+    /* Fix (#1856): an autocast's on or off order too: 1.29.2's GetUnitCurrentOrder read 0 once IssueImmediateOrder
+     * "healoff" returned, for a Priest idle, fighting, walking or attacking (toggle-current-order.j); the engine kept it
+     * until the unit stood, so a Lich that fought from birth kept "frostarmoron". An orb's arrows are not measured. */
+    bool const autocast = item.ability && (item.ability->flags & (AB_TOGGLE | AB_AUTOCAST)) == AB_AUTOCAST;
+    if (!name || (order_id != G_OrderId("stop") && order_id != G_OrderId("holdposition") && !autocast)) return;
+    /* The stop unit_toggle_order left to this point for a unit that had an order: the hold it set says so. */
+    if (autocast && self->orders && self->orders->acquire_held) order_stop(self), self->orders->acquire_held = true;
+    G_EndCurrentOrder(self);
 }
 
 bool G_GetIssuedOrderPoint(edict_t const *self, vec2_t *point) {
@@ -1200,11 +1208,9 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
     if (!strcmp(order, "harvest")) {
         if (S_HarvestCanGold(self) && S_GoldMineCanHarvest(target))
             return harvest_gold_order(self, target);
-        if (S_HarvestCanLumber(self) && target->targtype == TARG_TREE && !M_IsDead(target)) {
-            harvest_start(self, target);
-            return true;
-        }
-        return false;
+        /* Fix (#1675): a tree goes to the worker's own gathering, a Wisp's Awha as well as Harvest. Only Harvest's
+         * trees were taken, so 1.29.2's IssueTargetOrder(wisp, "harvest", tree) was refused. */
+        return target->targtype == TARG_TREE && !M_IsDead(target) && S_HarvestGather(self, target);
     }
     if (!strcmp(order, "repair")) {
         return S_OrderRepair(self, target, 0);
@@ -1369,7 +1375,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
         bool const valid = (G_ActorHasSkill(self, "Awha") && G_ActorHasSkill(target, "Aegm")) ||
             (G_ActorHasSkill(self, "Aaha") && G_ActorHasSkill(target, "Abgm")) ||
             (S_HarvestCanGold(self) && S_GoldMineCanHarvest(target)) ||
-            (S_HarvestCanLumber(self) && target->targtype == TARG_TREE && !M_IsDead(target));
+            (S_HarvestGathers(self, RETURN_RESOURCE_LUMBER) && target->targtype == TARG_TREE && !M_IsDead(target));
         if (!valid) return false;
         if (queue && G_UnitHasActiveOrder(self) &&
             (S_HarvestCanGold(self) || S_HarvestCanLumber(self))) {
@@ -1385,10 +1391,8 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
             accepted = S_AcolyteHarvestOrder(self, target);
         else if (S_HarvestCanGold(self) && S_GoldMineCanHarvest(target))
             accepted = harvest_gold_order(self, target);
-        else if (S_HarvestCanLumber(self) && target->targtype == TARG_TREE && !M_IsDead(target)) {
-            harvest_start(self, target);
-            accepted = true;
-        }
+        else if (target->targtype == TARG_TREE && !M_IsDead(target))
+            accepted = S_HarvestGather(self, target); /* a Wisp's Awha as well as Harvest (#1675) */
         if (accepted) {
             if (!queue) G_ClearUnitOrderQueue(self);
             G_CreepGuardExplicitOrder(self);
@@ -1738,6 +1742,9 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     unit->unit_state->permanent_armor_bonus = 0.0f;
     unit->unit_state->permanent_health_bonus = 0.0f;
     unit->unit_state->weaps_on = 0; /* the source type's renw research; SP_SpawnUnit applies the target's */
+    /* Fix (#1716): only rmnr research writes this, and SP_SpawnUnit adds the target type's; kept, every morph added
+     * it again (Bear Form regenerated 0.333 + 2 x 0.65 a second, retail 0.333 + 0.65). */
+    unit->unit_state->mana_regen_bonus = 0.0f;
     unit->unit_state->temporary_armor_bonus = 0.0f;
     unit->unit_state->temporary_health_bonus = 0.0f;
     unit->unit_state->temporary_mana_bonus = 0.0f;
@@ -1816,17 +1823,19 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     if (item.ability->flags & AB_TOGGLE ? !S_AbilityMessage(self, A_ORDER, &call) :
         G_UnitAutocastIsOn(self, toggle) == on || !G_SetUnitAutocast(self, toggle, on)) return ABILITY_ORDER_REJECTED;
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-    if ((item.ability->flags & (AB_TOGGLE | AB_AUTOCAST)) != AB_TOGGLE) return ABILITY_ORDER_ACCEPTED;
+    /* HACK: an orb's arrows ("coldarrows") keep attacking and the publish's clear: not measured, an arrow switched on
+     * mid-fight being the fight's own attack (instant-cast-acquire-hold.md#not-measured). */
+    if ((item.ability->flags & (AB_TOGGLE | AB_AUTOCAST)) == (AB_TOGGLE | AB_AUTOCAST)) return ABILITY_ORDER_ACCEPTED;
     /* Fix (#1521): a toggle's order replaces the unit's and ends at once, and acquisition holds as after an instant
      * cast. 1.29.2's Footman given Defend while it attacked stopped, read no current order and stood beside the enemy
      * for 25 s; unimmolation kept the Demon Hunter's hold (tsc3.j, tsc4.j). A walking Footman given Defend or
-     * undefend stopped at once (tsc5.j). The engine went on attacking and walking under Defend. An autocast toggle
-     * ("healon", an orb's "coldarrows") keeps attacking and the publish's clear: an arrow switched on mid-fight is
-     * the fight's own attack. A unit with no current order, idle or in a fight it took on itself, keeps acquiring
-     * (tsc8.j, tsc9.j). */
+     * undefend stopped at once (tsc5.j). The engine went on attacking and walking under Defend. A unit with no current
+     * order, idle or in a fight it took on itself, keeps acquiring (tsc8.j, tsc9.j). Fix (#1856): an autocast's on or
+     * off order ("healoff") does the same; 1.29.2's Priest under Move or an Attack order stopped and held, and one
+     * fighting on its own fought on (toggle-current-order.j). The engine walked and attacked on. Its stop waits for
+     * its own event, which read the order in 1.29.2, and ends it there (G_IssuedOrderEventRan). */
     if (!hold) return ABILITY_ORDER_ACCEPTED;
-    order_stop(self);
-    G_EndCurrentOrder(self);
+    if (item.ability->flags & AB_TOGGLE) order_stop(self), G_EndCurrentOrder(self);
     G_InitUnitOrders(self);
     self->orders->acquire_held = true;
     return ABILITY_ORDER_ACCEPTED;
@@ -2021,9 +2030,9 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
 
     if (order) return !unit_script_order_refused(self, order) && unit_issueimmediateorder(self, order);
     if (!self || M_IsDead(self)) return false;
-    /* The Cancel button's order has an id but no name in 1.29.2's table. A building under construction takes it as
-     * the button: refunded and removed; it was refused and the site kept building (issue #700). */
-    if (id == ORDER_ID_CANCEL) return G_CancelStructureConstruction(self);
+    /* The Cancel button's order has an id but no name in 1.29.2's table; a structure takes it as the button (#700,
+     * #1677). */
+    if (id == ORDER_ID_CANCEL) return G_IssueCancelOrder(self);
     accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
         G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
         G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :

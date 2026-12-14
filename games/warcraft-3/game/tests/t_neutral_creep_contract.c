@@ -145,9 +145,8 @@ static void contract_rejuvenation_variants(creepCase_t const *c) {
     T_ASSERT(!S_CastUnitTargetSpell(f.caster, FS_SLKKey(alias), f.enemy));
     T_ASSERT(S_CastUnitTargetSpell(f.caster, FS_SLKKey(alias), f.ally));
     T_ASSERT(S_UnitHasStatus(f.ally, FS_SLKKey("Brej")));
-    T_FEQ(S_RejuvHealRate(f.ally), c->magnitude / 12.0f, 0.01f);
-    contract_run_for(1000);
-    T_ASSERT(f.ally->health.value > 100);
+    contract_run_for(1000); /* one step of DataA over Dur, a second after the effect (#1662) */
+    T_FEQ(f.ally->health.value, 100 + c->magnitude / 12.0f, 1.0f); /* and the ally's own regeneration */
     contract_run_for(12000);
     T_ASSERT(!S_UnitHasStatus(f.ally, FS_SLKKey("Brej")));
     float hp = f.ally->health.value;

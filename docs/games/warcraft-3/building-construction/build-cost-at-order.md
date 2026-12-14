@@ -1,0 +1,45 @@
+# Paying for a building
+
+Part of [Building construction](../building-construction.md).
+
+1.29.2 takes a building's gold and lumber when the build order is given, not when the worker reaches the site
+(#1704). A pending order that never starts its site gives all of the cost back, in the frame it ends.
+
+## Measured in 1.29.2
+
+Probe `build-pay.j` (#1704): Lost Temple with its creeps removed, Player 0 Human at 5000/5000, one Peasant per case,
+the purse logged on every change (checked every 0.05 s).
+
+| Case | 1.29.2 |
+|---|---|
+| Farm ordered 1250 away | 80/20 taken by the next look (0.05 s); nothing more when construction starts ~6 s later |
+| Stop 1 s after the order | all 80/20 back in that frame |
+| Move order 1 s after the order | all 80/20 back in that frame |
+| `KillUnit` on the worker 1 s after an Altar order | all 180/50 back in that frame |
+| An enemy unit on the spot before the order | `IssueBuildOrderById` returns false; nothing is taken |
+| An enemy unit put on the spot 1 s after the order | 80/20 taken at the order, all of it back when the worker reaches the blocked spot |
+| An Altar build order 1 s after a Farm order | the Farm's 80/20 back and the Altar's 180/50 taken in that frame |
+| A player's Peasant: B, F, two Shift-clicks (probe `pay-queue.j`, input through `--driver`) | each Farm's 80/20 at its click (7.35 s, 8.70 s), two indicators up while the Peasant walks to the first |
+
+Not measured: `RemoveUnit` on the worker (treated like death here), and a queued entry refused when its turn comes
+(refunded here, like a refused arrival). In the first runs the Barracks orders were refused because their sites
+touched unexplored ground, "Must explore there first." (#1972); the probes now turn fog and black mask off.
+
+## How it works
+
+- `G_ExecuteBuildOrder` (`skills/s_build.c`) charges through `G_ChargeBuilding` once the order is accepted and sets
+  `unitOrders_t.build_paid`. The command state it checks first proves the cost affordable, so an unaffordable order
+  is refused at the click.
+- `G_ClearBuildPreview` (`g_building.c`) is the one way out of a pending order: Stop, Move, any order that leaves
+  the Build move (`g_ai.c`), death, removal (`g_utils.c`) and a replacing build order all go through it. It calls
+  `S_BuildOrderRefund` (`skills/s_build.c`), which gives the whole cost back through `G_RefundBuilding` while
+  `build_paid` is set.
+- At arrival `build_build` also clears the indicator, which refunds; it then revalidates placement and command state
+  and takes the cost again with `G_ChargeBuilding`, all in one frame. A refused arrival therefore ends refunded with
+  no extra code, and the purse never shows the round trip.
+- A Shift-queued site is charged at the click in `G_IssueUnitBuildOrder`, and refused there if it cannot be paid.
+  `CAbilityBuild` gives the cost back on `A_QUEUE_ORDER_CANCEL` (Stop, any unqueued order, death, removal) and on
+  `A_QUEUE_ORDER_START`, where `G_ExecuteBuildOrder` takes it again in the same frame.
+- `build_paid` is saved with the raw orders record (save version 248, browser 108).
+
+Tests: `tools/oww.py test wc3-engine 'wc3_build_cost.*'` (`games/warcraft-3/game/tests/t_build_cost_at_order.c`).

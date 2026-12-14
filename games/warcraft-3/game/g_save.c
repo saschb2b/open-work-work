@@ -234,7 +234,10 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 103: unitOrders_t.follow_goal and follow_since, a follow's last look (native 243). */
 /* Browser version 104: unitOrders_t.attack_ordered, an attack that is an Attack order on its target (native 244). */
 /* Browser version 105: goldMine_t.pace and paced_at, a harvesting worker's gold-trip pace (native 245). */
-static uint32_t const save_version = 105;
+/* Browser version 106: gameEvent_t.amount and the JASS context's eventAmount, fractional damage (native 246). */
+/* Browser version 107: gleaderboard_s loses its board label and value colours, kept per row (native 247). */
+/* Browser version 108: unitOrders_t.build_paid, a build order's cost taken at the order (native 248). */
+static uint32_t const save_version = 108;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -396,7 +399,13 @@ static uint32_t const save_version = 105;
  * or a chase the unit began itself, which may take an enemy clearly nearer (crowd-melee.md). */
 /* Version 245 adds goldMine_t.pace and paced_at: a harvesting worker's factor on its speed for its gold walks and the
  * trip it is timing (harvest-timing.md, #1674). Kept by the raw component record. */
-static uint32_t const save_version = 245;
+/* Version 246 adds gameEvent_t.amount and the JASS context's eventAmount (snapshot v15): a queued damaged event keeps
+ * the fraction of the damage it landed for GetEventDamage (#1663). */
+/* Version 247 drops gleaderboard_s's label and value colours: LeaderboardSetLabelColor and LeaderboardSetValueColor
+ * colour the rows the board has, as 1.29.2 does, so only each row's colour is kept. */
+/* Version 248 adds unitOrders_t.build_paid: the pending build order took its cost when it was given, as 1.29.2
+ * does, and gives it back if the worker never starts the site (#1704). Kept by the raw orders record. */
+static uint32_t const save_version = 248;
 
 #endif
 
@@ -688,8 +697,10 @@ static field_t const save_game_event_fields[] = {
     F(gameevent_s, sold_unit, F_EDICT, 0, FIELD_NONE),
     F(gameevent_s, sold_unit_spawn_time, F_INT),
     F(gameevent_s, value, F_INT),
+    F(gameevent_s, amount, F_FLOAT),
     F(gameevent_s, point, F_VECTOR),
     F(gameevent_s, has_point, F_INT),
+    F(gameevent_s, is_attack, F_INT),
     F(gameevent_s, responseTo, F_EVENT, 0, FIELD_NONE),
     F(gameevent_s, dialog_id, F_INT),
     F(gameevent_s, button_id, F_INT),
@@ -737,10 +748,6 @@ static field_t const leaderboard_fields[] = {
     F(gleaderboard_s, show_names, F_INT),
     F(gleaderboard_s, show_values, F_INT),
     F(gleaderboard_s, show_icons, F_INT),
-    F(gleaderboard_s, label_color_set, F_INT),
-    F(gleaderboard_s, value_color_set, F_INT),
-    F(gleaderboard_s, label_color, F_INT),
-    F(gleaderboard_s, value_color, F_INT),
     F(gleaderboard_s, size_by_item_count, F_INT),
     F(gleaderboard_s, item_count, F_INT),
     F(gleaderboard_s, label, F_INT),

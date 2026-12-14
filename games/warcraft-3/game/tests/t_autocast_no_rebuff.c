@@ -145,6 +145,13 @@ static void nr_fight(edict_t *unit, edict_t *victim) {
     order_attack(unit, victim);
 }
 
+/* The same with a weapon that swings and hits: an attack that reaches its damage point, which Frost Armor is for. */
+static void nr_swing(edict_t *unit, edict_t *victim) {
+    unit->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .cooldown = 1.0f, .damagePoint = 0.3f, .range = 100.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
+    unit->unit_state->weaps_on = WC3_WEAPS_ON_SET | 1u;
+    order_attack(unit, victim);
+}
+
 static void nr_run(uint32_t frames) {
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
@@ -168,7 +175,7 @@ static uint32_t nr_expiry(edict_t *unit, cstring_t buff) {
 }
 
 /* A caster with the case's autocast on, and two targets of its side, nearer and farther, both fighting: an enemy
- * attacks the caster, a friend an enemy between the two. A friendly ability whose list names `self` may pick the
+ * attacks the caster, a friend an enemy between the two, and two enemies attack the friends. A friendly ability whose list names `self` may pick the
  * caster, the nearest of all, so the caster carries the buff already. */
 static edict_t *nr_scene(nrCase_t const *c, edict_t **near, edict_t **far) {
     uint32_t const side = c->side == NR_FRIEND ? 0 : 1;
@@ -185,6 +192,8 @@ static edict_t *nr_scene(nrCase_t const *c, edict_t **near, edict_t **far) {
     edict_t *victim = c->side == NR_FRIEND ? nr_unit((NR_NEAR + NR_FAR) / 2.0f, 1, NULL) : caster;
     nr_fight(*near, victim);
     nr_fight(*far, victim);
+    /* Frost Armor is for a friend an enemy attack reaches (#1631): an enemy attacks each. */
+    if (c->side == NR_FRIEND) nr_swing(victim, *near), nr_swing(nr_unit(NR_FAR + 60.0f, 1, NULL), *far);
     T_ASSERT(G_SetUnitAutocast(caster, c->code, true));
     return caster;
 }

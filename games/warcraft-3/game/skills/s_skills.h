@@ -104,6 +104,7 @@ BZ_ABILITY_PROC(CAbilitySimpleSpell);
 BZ_ABILITY_PROC(CAbilityModalSpell);
 BZ_ABILITY_PROC(S_AbilityMessage);
 bool S_UnitAbilityMessage(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call);
+void S_BuildOrderRefund(edict_t *builder); /* skills/s_build.c: a pending build order's cost back (#1704) */
 intptr_t S_UnitStatusAbilityEvent(edict_t *ent, abilityMsg_t msg, abilityCall_t const *payload);
 BZ_ABILITY_PROC(CAbilityNoop);
 BZ_ABILITY_PROC(CAbilityPassive);
@@ -525,6 +526,7 @@ uint32_t S_EnduranceAuraBuff(edict_t *unit);
 uint32_t S_VampiricAuraBuff(edict_t *unit);
 uint32_t S_ThornsAuraBuff(edict_t *unit);
 uint32_t S_TrueshotAuraBuff(edict_t *unit);
+bool S_UnitHasAuraBuff(edict_t *unit, uint32_t buff); /* s_aura_buffs.c: a passive aura's buff on unit (#1840) */
 bool S_RegenerationAuraUpdateDue(edict_t *unit);
 float S_BrillianceManaRegen(edict_t *unit);
 float S_DevotionArmorBonus(edict_t *unit);
@@ -536,10 +538,10 @@ float S_EnduranceAttackBonus(edict_t *unit);
 float S_VampiricLifeSteal(edict_t *unit);
 float S_ItemLifeSteal(edict_t const *attacker, edict_t *target);
 float S_TrueshotAttackBonus(edict_t *unit);
-int S_SearingArrowDamage(edict_t *attacker, int damage);
+float S_SearingArrowDamage(edict_t *attacker, float damage);
 bool S_DestroyerOrbCommitAttack(edict_t *attacker, edict_t *target,
                                 uint32_t *ability, uint32_t *rank, int *bonus);
-int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage);
+float S_ColdArrowsDamage(edict_t *attacker, edict_t *target, float damage);
 cstring_t S_SearingArrowsMissileArt(edict_t *attacker);
 bool S_SearingArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability);
 bool S_ColdArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability);
@@ -564,7 +566,7 @@ void brewmaster_split_think(edict_t *controller);
 void mirror_image_think(edict_t *self); /* a Mirror Image missile in flight; lands its image or the Blademaster */
 void S_BrewmasterOnUnitRemoved(edict_t *hero);
 bool S_EvasionRoll(edict_t *target);
-int S_CriticalStrikeDamage(edict_t *attacker, int damage);
+float S_CriticalStrikeDamage(edict_t *attacker, float damage);
 float S_SpikedArmorBonus(edict_t const *unit);
 float S_SpikedDamageReturn(edict_t const *unit, float damage);
 float S_SpikedCarapaceDamageReturn(edict_t const *unit, float damage);
@@ -586,7 +588,7 @@ float S_SlowAuraMoveReduction(edict_t const *unit);
 float S_SlowAuraAttackReduction(edict_t const *unit);
 float S_CommandAuraAttackBonus(edict_t *unit);
 float S_WarDrumsAttackBonus(edict_t *unit);
-int S_ManaShieldDamage(edict_t *target, int damage);
+float S_ManaShieldDamage(edict_t *target, float damage);
 void S_SummonUnits(edict_t *caster, uint32_t unit_id, uint32_t count, float duration);
 void S_SummonAbilityUnits(edict_t *caster, uint32_t code, spellTarget_t const *target);
 edict_t *S_SummonAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration);
@@ -599,11 +601,11 @@ bool S_UnitPolymorphed(edict_t const *unit);
 void S_PolymorphRemove(edict_t *unit);
 bool S_BlackArrowIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability);
 bool S_BlackArrowPrepareAttack(edict_t *attacker, edict_t *target, uint32_t *ability, uint32_t *rank);
-int S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, int damage);
+float S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, float damage);
 void S_BlackArrowMarkHit(edict_t *attacker, edict_t *target, uint32_t ability, uint32_t level);
 void S_BlackArrowOrbOnHit(edict_t *attacker, edict_t *target);
-void S_ResolveAttackHit(edict_t *attacker, edict_t *target, int damage);
-void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
+void S_ResolveAttackHit(edict_t *attacker, edict_t *target, float damage);
+void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, float damage,
                                  uint32_t arrow_code, uint32_t arrow_level);
 /* Primary attack damage only; secondary/spell/retaliation damage must not Pillage. */
 void S_PillageOnAttackDamage(edict_t *attacker, edict_t *target, float health_removed);
@@ -629,30 +631,32 @@ bool S_HumanCanAttack(edict_t const *unit);
 float S_HumanMoveFactor(edict_t const *unit);
 float S_DefendAttackReduction(edict_t const *unit);
 float S_HumanArmorBonus(edict_t const *unit);
-int S_HumanAttackDamage(edict_t *attacker, edict_t *target, int damage);
-int S_FeedbackDamage(edict_t *attacker, edict_t *target, int damage);
-int S_HardenedSkinDamage(edict_t *target, int damage);
-int S_OrbAnnihilationDamage(edict_t *attacker, int damage);
+float S_DefendDamageTaken(edict_t *target, uint32_t attack_type, float damage);
+float S_HumanAttackDamage(edict_t *attacker, edict_t *target, float damage);
+bool S_DefendDeflectsHit(edict_t *attacker, edict_t *target, uint32_t attack_type, float damage);
+float S_FeedbackDamage(edict_t *attacker, edict_t *target, float damage);
+float S_HardenedSkinDamage(edict_t *target, float damage);
+float S_ArmorDamageFactor(float armor);
+float S_OrbAnnihilationDamage(edict_t *attacker, float damage);
 bool S_UnitIsResistant(edict_t const *unit);
-void S_HumanAttackSplash(edict_t *attacker, edict_t *target, int damage);
+void S_HumanAttackSplash(edict_t *attacker, edict_t *target, float damage);
 void S_HumanBreakInvisibility(edict_t *unit);
 void S_HumanStatusExpired(edict_t *unit, uint32_t code, uint32_t level);
 void S_HumanStatusApplied(edict_t *unit, heroabilitystatus_t const *status);
 bool S_UnitSpellImmune(edict_t const *unit);
 bool S_UnitIsFreezingBreathFrozen(edict_t const *unit);
-int S_AntiMagicShellAbsorb(edict_t *target, int damage);
-int S_SpiritLinkRedirect(edict_t *target, edict_t *attacker, int damage);
+float S_AntiMagicShellAbsorb(edict_t *target, float damage);
+float S_SpiritLinkRedirect(edict_t *target, edict_t *attacker, float damage);
 bool S_PossessionSpellImmune(edict_t const *unit);
-int S_PossessionDamageTaken(edict_t *target, int damage);
-bool S_SpellDamage(edict_t *target, edict_t *caster, int damage);
+float S_PossessionDamageTaken(edict_t *target, float damage);
+bool S_SpellDamage(edict_t *target, edict_t *caster, float damage);
 void S_AttackDropTarget(edict_t *target);
-bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, int damage, bool pure);
+bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, float damage, bool pure);
 void S_AvatarExpire(edict_t *unit);
 float S_BloodlustAttackBonus(edict_t const *unit);
 float S_BloodlustMoveBonus(edict_t const *unit);
 float S_FaerieArmorDelta(edict_t const *unit);
 float S_RoarDamageBonus(edict_t const *unit);
-float S_RejuvHealRate(edict_t const *unit);
 float S_FrenzyAttackBonus(edict_t const *unit);
 float S_FrenzyArmorDelta(edict_t const *unit);
 float S_UnholyFrenzyAttackBonus(edict_t const *unit);
@@ -667,7 +671,7 @@ float S_SoulBurnDamageReduction(edict_t const *unit);
 void S_SoulBurnTick(edict_t *unit);
 float S_PurgeMoveReduction(edict_t const *unit);
 bool S_PurgeIsImmobilized(edict_t const *unit);
-void S_MoonGlaiveAttack(edict_t *attacker, edict_t *primary, int damage);
+void S_MoonGlaiveAttack(edict_t *attacker, edict_t *primary, float damage);
 void S_SlowPoisonOnHit(edict_t *attacker, edict_t *target);
 void S_PoisonOnHit(edict_t *attacker, edict_t *target);
 float S_SlowPoisonMoveReduction(edict_t const *unit);
@@ -767,6 +771,22 @@ edict_t *S_CoupleApproach(edict_t const *unit);
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range);
 /* An ability's own reason to autocast on `target`; s_spell.c's acquisition asks it before the ordinary validation. */
 typedef bool (*autocastSense_t)(edict_t *caster, uint32_t code, edict_t *target);
+/* Which of the units an autocast may go on it takes first (s_spell.c S_AutocastAcquire). */
+typedef enum {
+    AUTOCAST_NEAREST, /* the nearest; every autocast but those below */
+    AUTOCAST_FACING,  /* the smallest angle off the caster's facing, the nearer on a tie (Inner Fire, #1856) */
+} autocastOrder_t;
+/* What one autocast acquisition looks for; S_AutocastAcquire reads it, the two entries below build it. */
+typedef struct {
+    edict_t *caster;
+    uint32_t code;
+    float fallback; /* world units; the search radius of a spell without a range */
+    autocastSense_t sense; /* the ability's own reason to cast on a unit; NULL selects the side filter */
+    bool friendly, wounded; /* the side filter: which side, and only units below full life */
+    autocastOrder_t order; /* which unit first */
+    bool caster_last; /* the caster only when no other unit qualifies, whatever the order (Heal #1864, Inner Fire #1856) */
+} autocastPick_t;
+bool S_AutocastAcquire(autocastPick_t const *pick);
 bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense);
 bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target);
 bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target);
@@ -798,6 +818,7 @@ void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);
 bool S_SpellTargetInRange(edict_t *caster, edict_t *target, float range);
+bool S_SpellInArea(edict_t const *target, vec2_t const *centre, float area);
 bool S_SpellIsAliveTarget(edict_t *target);
 bool S_UnitIsCycloned(edict_t const *unit);
 bool S_CycloneRestoreLiftHeight(edict_t *unit, heroabilitystatus_t const *removed);

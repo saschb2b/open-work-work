@@ -27,6 +27,12 @@ change, the old policy is restored. Disabling a nonselected alias leaves the
 selection intact. Removal disables a selected ability; acquisition accepts
 runtime-added abilities and does not require a static UnitAbilities entry.
 
+A hit (`A_DAMAGED`, from `attack_survived_hit` in `s_attack.c`) reaches the unit's selected autocast, besides the
+engine-event, status and innate abilities (`S_UnitAbilityEventWithCall`). Phase Shift (`CAbilityPhaseShift`) casts
+on it: 1.29.2's Faerie Dragon with 77 mana, attacked by two Archers, shifted at 2.6 s (77 to 57 mana), 9.7 s and
+17.2 s, each shift 1.5 s, the 6.5 s cooldown plus the next hit apart (probe `unit-misc-abilities.j`, "phase", #1752).
+Before, the hit reached no autocast and the Dragon never shifted. Test: `t_phase_shift_autocast.c`.
+
 `abilityCall_t` is a message-tagged union: boolean messages must not decode
 `call->target`. See [ability verification](ability-verification-review.md) for
 alias, switching, removal and crash regression coverage.
@@ -89,6 +95,15 @@ is a table too: `autocast_on_codes` in `s_skills.c`, by AbilityData `code`.
 2. Only if that names nothing the unit carries, the first table entry the unit
    carries is selected, through `S_ResolveAbilityAlias`, so the creep alias
    `ACrd` and a map's own alias of either `code` are covered.
+
+**A user's Necromancer starts with Raise Dead off** (#1696). 1.29.2's Necromancer of player 0, created by a script
+beside two fresh corpses, raised nothing until the script's `raisedeadon` at 1.0 s (which returned true, so it was
+off), then raised at 4.5 s and 13.1 s (probe `unit-autocast-idle.j`, rows `raise`). The engine raised at 0.6 s and
+refused the order. Raise Dead is therefore the table's last entry and a unit whose owner's slot is
+`kPlayerTypeHuman` stops before it. A computer player's (and a creep's carrying `ACrd` without `auto`) still starts
+with it on: that is not measured (#1841), and the computer's spell policy (`S_TryUnitAICast`) casts no autocast
+spell, so off would leave its Necromancers idle. The Moon Well's Replenish is measured off in 1.29.2 too (#1793)
+and is still on here for every owner.
 
 Everything after the selection is the ordinary contract: the player's toggle
 clears it and nothing brings it back, a morph or an illusion goes through the
@@ -193,6 +208,25 @@ with probe maps `ims2.j` and `aq.j` (in the spells workers' notes, run through `
 
 Each order that returned true changed the state: the units' `auto` cell turns Slow, Heal, Curse, Faerie Fire and
 Bloodlust on at birth, and Inner Fire and Raise Dead start off. One that would change nothing is refused.
+
+**The order ends at once** (#1856). Measured with `tools/parity/probes/toggle-current-order.j`, Priests given
+`healoff` or `healon` by `IssueImmediateOrder`:
+
+| Priest before the order | `GetUnitCurrentOrder` in its event | after the call | then |
+| --- | --- | --- | --- |
+| idle (p1) | 852065 | 0 | stands |
+| fighting a Footman it took on itself (p2) | 852065 | 0 | fights on |
+| walking under Move (p3) | 852065 | 0 | stops where it is |
+| attacking under an Attack order (p4) | 852065 | 0 | stops, and takes on nobody with the enemy beside it |
+
+That is [the toggle rule of #1521](instant-cast-acquire-hold.md): a unit with an order stops and holds acquisition.
+The engine kept the order as current until the unit stood (a Lich fighting from birth kept `frostarmoron`, a Priest
+fighting kept `innerfireon`, so its next autocast took the fight for an ordered one and gave the `attack` back), and
+walked and attacked on. `unit_toggle_order` sets the hold, and `G_IssuedOrderEventRan` (`m_unit.c`) stops the unit and
+ends the order once the order's own event has run, as for `stop` and `holdposition` (#1624). The player's right-click
+(`g_commands.c`) publishes the same order, which ends the same way, but never stops the unit: its publish clears the
+hold and nothing sets it again (whether a retail right-click stops a walking unit is not measured). An orb's arrows (`coldarrows`, `AB_TOGGLE | AB_AUTOCAST`) are not
+measured and keep their order (`/* HACK: */`). Test: `t_autocast_toggle_order.c`.
 
 `unit_issueimmediateorder` (`m_unit.c`) hands an order no spell casts to `unit_toggle_order`, which finds the unit's
 toggle or `AB_SPELL` autocast that names it on or off (`S_UnitAbilityForOrder` with `toggle`, `S_ToggleOrder`). A
@@ -380,14 +414,38 @@ every attack had it. Test: `t_autocast_attack_order.c`.
 
 ## The shared acquisition
 
-`s_spell.c` has one acquisition for unit-target autocast spells, `autocast_acquire`, with two entries. Both take the spell's own target list (`targs`), range, mana cost and cooldown, run the ability's ordinary `A_VALIDATE`, pick the nearest unit that passes and cast through `S_CastUnitTargetSpell`, so an autocast can do nothing a player's cast could not.
+`s_spell.c` has one acquisition for unit-target autocast spells, `S_AutocastAcquire(autocastPick_t const *)`, and two entries that build its pick. It takes the spell's own target list (`targs`), range, mana cost and cooldown, runs the ability's ordinary `A_VALIDATE`, picks the first unit that passes in the pick's order and casts through `S_CastUnitTargetSpell`, so an autocast can do nothing a player's cast could not.
 
 | Entry | Which units | Used by |
 | --- | --- | --- |
 | `S_AutocastAcquireUnit(caster, code, friendly, wounded, fallback)` | one side, optionally only wounded units | Heal, Spell Steal, Frenzy, Replenish, Web |
-| `S_AutocastAcquireSensed(caster, code, sense)` | the units the ability's `sense(caster, code, target)` accepts | Abolish Magic, Frost Armor, Parasite, Slow, Curse, Faerie Fire, Inner Fire |
+| `S_AutocastAcquireSensed(caster, code, sense)` | the units the ability's `sense(caster, code, target)` accepts | Abolish Magic, Frost Armor, Parasite, Slow, Curse, Faerie Fire |
+| `S_AutocastAcquire(&pick)` | as the pick says | Inner Fire |
+
+`autocastPick_t` (`s_skills.h`) says which unit goes first: `.order` is `AUTOCAST_NEAREST` (the default) or
+`AUTOCAST_FACING` (the smallest angle off the caster's facing, the nearer on a tie), and `.caster_last` puts the
+caster after every other unit whatever the order. They are independent: Heal takes the nearest unit and itself last
+with `.caster_last` alone, Inner Fire sets both ([who Inner Fire goes to](#who-inner-fire-goes-to)).
 
 A sense is the ability's reason to cast by itself, and only autocast asks it: "a unit with something to dispel", "a friendly unit". A player's cast is not held to it.
+
+**Heal looks as far as the caster's acquire** (#1697). 1.29.2's Priest (Heal range 250), with Footman A wounded 150
+away and Footman B wounded 400 away, healed A at 0.6, 2.1, 3.6, 5.2 and 6.7 s until it was full, then B at 8.7 s
+and every 1.5 s after (probe `unit-autocast-idle.j`, rows `heal`, `heal-far100`, `heal-near300`). The engine
+searched only the cast range and left B wounded. For `CAbilityHeal` (Ahea and its creep rows) `S_AutocastAcquire`
+searches out to `max(Rng, UnitWeapons acquire)`, still nearest first, and a target beyond the cast range is given
+through `S_IssueUnitTargetSpell`, which walks into range as a player's order does. Only 400 is measured: the rule
+that the reach is the type's `acquire` measured centre to centre is borrowed from [Raise Dead](raise-dead.md), whose
+search is the acquire. The other autocasts still search their cast range. Test: `t_autocast_heal_reach.c`.
+
+**Heal takes the caster last** (#1864). 1.29.2's Priest at 150/290 life beside a Footman at 300/420 healed the
+Footman first, at 0.02 s, then every 1.53 s (case `h2` of the probe in PR #1857). The nearest-first pick put the
+caster, at distance 0, ahead of every friend, so the engine's Priest healed itself each time. `S_AutocastAcquire` now
+ranks the caster behind every other qualifying unit when the pick sets `caster_last` (`autocastPick_t`, which
+`S_AutocastAcquireUnit` sets for `CAbilityHeal`); with no other friend wounded it still heals
+itself. Inner Fire sets it too ([who Inner Fire goes to](#who-inner-fire-goes-to)); the other self-targeting autocasts
+are unchanged and unmeasured. Test:
+`t_autocast_heal_self_last.c`.
 
 ### The order of an autocast cast
 
@@ -421,8 +479,8 @@ cast there. The cast thinker keeps `channel_t.issued` (save 242), and:
 - an autocast Heal is no ordered Heal: its order ends at the cooldown and the next autocast picks and issues `heal`
   again, where an ordered Heal repeats under its one order ([heal-repeat.j](#the-idle-scan), #1247).
 
-Not settled: the Lich put Frost Armor on its attacked Footman, while the engine's Frost Armor goes on the caster
-first (#1631); a Patrol or Follow whose acquired attack a cast interrupted issues nothing on resuming (`/* TODO: */`).
+The Lich's Frost Armor on its attacked Footman is [an attack's damage point](#when-frost-armor-is-cast) (#1631). Not
+settled: a Patrol or Follow whose acquired attack a cast interrupted issues nothing on resuming (`/* TODO: */`).
 Tests: `t_autocast_order_event.c`, `wc3_save.autocast_cast_issued_round_trip`.
 
 ### Who a debuff goes to
@@ -449,9 +507,9 @@ swing. Heal is not held to this: a wounded friend is healed whatever it is doing
 
 `S_AutocastFoeSense` (Slow, Curse, Faerie Fire and their creep aliases) asks `S_UnitAttackTarget(target)`, the
 unit it chases or swings at by an order or an acquisition, and takes the enemy when that unit is a friend of the
-caster (`S_SpellIsFriend`: her own player or an ally). `S_AutocastFighterSense` (Inner Fire) takes a friend other
-than the caster with an attack target. The engine took any unit of the side in range
-([#622](https://github.com/saschb2b/open-work-work/issues/622)).
+caster (`S_SpellIsFriend`: her own player or an ally). `S_AutocastFighterSense` (Inner Fire) takes a friend with
+an attack target, the caster included ([who Inner Fire goes to](#who-inner-fire-goes-to)). The engine took any unit
+of the side in range ([#622](https://github.com/saschb2b/open-work-work/issues/622)).
 
 - Not measured: whether a friend still walking to its target counts for Inner Fire (the engine counts it,
   `BZ_COMPAT_GUESS` at `S_AutocastFighterSense`), and whether Spell Steal, Frenzy, Replenish and Web follow the
@@ -485,6 +543,28 @@ Friendly autocasts were not held: a Priest made at initialization healed at 0.52
 1.67 s, and the units fought from 0.4-1.0 s on. Before issue #737 the first acquisition slot cast. Tests:
 `t_autocast_birth_delay.c` (a caster made beside a foe), `t_autocast_scan.c` (foes made after it).
 
+### Who Inner Fire goes to
+
+**Inner Fire goes first to the fighting friend the Priest faces, and to the Priest itself last** (#1856). Measured in
+1.29.2 with `tools/parity/probes/autocast-friend-pick.j` (scenes i1 to i12, the Priest facing east unless noted, its
+Footmen attacking paused enemies):
+
+| Scene | 1.29.2, first then second | Engine before |
+| --- | --- | --- |
+| i6, i7: Footmen at 0° 400 off and -45° 283 off, made in either order | 0°, then -45° | -45° (nearer), then 0° |
+| i8: 0° 300 off, -63° 335 off, 34° 541 off | 0°, then 34° (541 off, past the 500 range) | -63°, then 0° |
+| i11: facing west, one 300 west, one 250 east | west, then east | east, then west |
+| i5: the Priest alone, attacking | the Priest | none |
+| i2, i4: one Footman fighting, the Priest attacking | the Footman, then the Priest | the Footman only |
+
+Inner Fire's procedure (`s_human_abilities.c`) calls `S_AutocastAcquire` with `AUTOCAST_FACING` and `.caster_last`;
+`S_AutocastFighterSense` takes the caster when it attacks; and Inner Fire searches as far as the caster's acquire, as
+Heal does (#1697). In i4 the Priest's second cast also needed its `innerfireon` order to end ([script
+orders](#script-orders)). The first cast came at 3.02 s in 1.29.2 and 3.20 s in the engine, the second at 4.54 s
+against 6.30 s: the autocast scan's cadence, not the pick. i8's second cast went to the -63° Footman, which walks
+toward its enemy and comes to stand 21° off the Priest's facing; in 1.29.2 it never swung. Test:
+`t_inner_fire_facing.c`.
+
 ### Not on a unit that has the buff
 
 In retail an autocast buff is not cast on a unit that already has it: a Sorceress slows each attacker once and turns to the next unslowed one, Priests do not stack Inner Fire, Banshees do not re-Curse. Both entries pass over such a unit before the ability's own validation, which accepts it because a player's cast may refresh a buff. Without this the nearest unit was cast on again after every cooldown while it stayed in range: a Sorceress on attack-move slowed one flyer ten times and reached the next enemy with no mana.
@@ -495,7 +575,7 @@ In retail an autocast buff is not cast on a unit that already has it: a Sorceres
 - Only the ability's own buff counts: a map's Slow that applies its own buff still goes on a unit slowed by a stock Sorceress.
 - A row without `BuffID` has nothing to ask. In 1.29.2 every autocast buff row has one in both the Reign of Chaos and The Frozen Throne tables (checked with `mpqtool cat 'Units\AbilityData.slk'`); the per-file fallbacks for older data where it is blank (`human_buff`, `melee_buff`, `frost_armor_buff`) are not consulted here.
 - Heal's row names `Bhea`, but Heal applies no status, so it keeps going on a wounded unit; the `wounded` filter keeps it off a unit at full life.
-- A buff about to run out is never refreshed by autocast. Retail may refresh one shortly before it expires; when is not known (`BZ_COMPAT_GUESS` at the check in `autocast_acquire`).
+- A buff about to run out is never refreshed by autocast. Retail may refresh one shortly before it expires; when is not known (`BZ_COMPAT_GUESS` at the check in `S_AutocastAcquire`).
 
 The abilities with their own acquisition follow the same rule: Bloodlust asks `S_SpellTargetHasOwnBuff` among its attacking friends (it knew only the stock `Bblo` before), Barkskin still checks `Bbar` itself. Web used its own pick of the first enemy flyer in entity order, webbed or not, and now goes through `S_AutocastAcquireUnit`. Frost Armor's and Parasite's senses asked the same question through `S_SpellStatusIsNew`, which is gone; they keep only the side.
 
@@ -512,7 +592,7 @@ The acquisition skipped the caster whatever the list said. It now takes it:
 - where the list names `self` alone, for both entries: a Quilbeast (`auto=Afzy`) puts Frenzy on itself;
 - where the list names `self` beside other sides, for a sensed ability: a Lich or a creep shaman armors itself too.
 
-The side filter of `S_AutocastAcquireUnit` still skips the caster in the second case, as it did before, though Heal's and Inner Fire's lists name `self`: whether a retail Priest heals or inner-fires itself by autocast is not in the data and was not measured.
+The side filter of `S_AutocastAcquireUnit` still skips the caster in the second case, as it did before, though Heal's list names `self`. A retail Priest inner-fires itself when it attacks, after its friends ([who Inner Fire goes to](#who-inner-fire-goes-to)), and heals itself after its wounded friends (probe h2, #1696).
 
 ## Abolish Magic, Frost Armor, Parasite and Frenzy
 
@@ -521,13 +601,48 @@ These are the default of eleven stock units and could not be switched on: their 
 | Ability | Rows | Default of | Autocast goes on |
 | --- | --- | --- | --- |
 | Abolish Magic | `Aadm`, `ACdm`, `ACd2`, `Andm` | Dryad `edry`, `ners` (`ACdm`), `nwgs` (`Andm`) | an ally with a negative buff, an enemy with a positive buff, an enemy summon |
-| Frost Armor | `AUfu`, `ACfu`, `ACf2` | `nfps`, `nlrv`, `nvdg`, `nwzr` (all `ACf2`); the Lich learns `AUfu` (`undead.ai`, levels 2, 7 and 9) | a friendly unit, the caster included, without Frost Armor |
+| Frost Armor | `AUfu`, `ACfu`, `ACf2` | `nfps`, `nlrv`, `nvdg`, `nwzr` (all `ACf2`); the Lich learns `AUfu` (`undead.ai`, levels 2, 7 and 9) | a friend an enemy attack reaches, the caster included, without Frost Armor ([when](#when-frost-armor-is-cast)) |
 | Parasite | `ANpa`, `ACpa` | `nnsu`, `nnsw`, `nerd` (`ACpa`) | an enemy without the parasite |
 | Frenzy | `Afzy` | Quilbeasts `nqb2`, `nqb3`, `nqb4` | the Quilbeast itself |
 
 `AUfa` and `ACfa`, the Frost Armor rows without "(Autocast)" in their name, stay manual.
 
-Which unit goes first where several qualify is not in the data: the nearest does, as for the other autocast spells (`BZ_COMPAT_GUESS` in the three senses). Nothing in the rows or tooltips prefers a hero or a unit under attack, so an idle camp's shaman armors its camp mates before a fight starts.
+Which unit goes first where several qualify is not in the data: for Abolish Magic and Parasite the nearest does, as for the other autocast spells (`BZ_COMPAT_GUESS` in their senses). Frost Armor was measured and waits for an attack ([when Frost Armor is cast](#when-frost-armor-is-cast)).
+
+### When Frost Armor is cast
+
+**Frost Armor goes on a friend at the instant an enemy attack on it reaches its damage point** (#1631). Measured in
+1.29.2 with `tools/parity/probes/autocast-friend-pick.j`: Liches of player 0 that learned `AUfu` and switched it on
+with `frostarmoron`, one scene each, player 1's units attacking whom the scene says; times from the attack's start:
+
+| Scene | 1.29.2 orders `frostarmor` |
+| --- | --- |
+| a Footman swings at the Lich's Footman (f2) | at the Footman, 0.50 s in |
+| a Grunt swings (f9) | at the Footman, 0.33 s in |
+| a Rifleman shoots from 400 off (f10) | at the Footman, 0.17 s in: the shot's launch, not its landing |
+| a Footman swings at the Lich (f3) | at the Lich itself |
+| two Footmen attacked (f5, f7, f8) | at the one hit first; at the other at a hit after the 2 s cooldown |
+| an idle Footman nearer than the attacked one (f6) | at the attacked one only |
+| an idle Footman (f1); one attacking a paused enemy (f4) | none in 12 s |
+
+A Lich that had taken on the enemy itself cast as well (f2, f9, f10). `damage_target` and `throw_missile`
+(`s_attack.c`) call `S_AttackDamagePoint` (`s_skills.c`) where the swing hits or the missile leaves. Every friend of
+the victim with its autocast on, the victim included, gets `A_FRIEND_ATTACKED` with the victim, under
+`S_SpellIssues`, when it stands or fights a unit it acquired, and is not winding up a cast. A fight its player
+ordered keeps its swings ([on an attack order](#on-an-attack-order)). `CAbilityFrostArmor` answers it through
+`S_AutocastAcquireSensed`, with the victim the only unit its sense accepts, so the target list, range, mana, cooldown
+and the buff rule stay the cast's. It no longer answers `A_AUTOCAST_ACQUIRE`. The engine cast it on the idle scan at
+the nearest friend without the buff, so the Lich armored itself at 0.10 s and an idle friend at 3.3 s.
+
+Only Frost Armor answers the message. Other autocasts may follow the same event where 1.29.2 shows them waiting for
+an attack. The caster's state is the test, not its current order (which `frostarmoron` held until the Lich stood,
+before [script orders ended at once](#script-orders), #1856). A caster walking under an order is not told
+(`BZ_COMPAT_GUESS`, not measured).
+
+`frostarmoron` itself was refused before: the order table binds the `AUfu` class to `frostarmor` alone, and the rule
+that keeps a creep Heal on `creephealon` (#873) threw the profile's `Orderon` away too. `ability_profile_order` keeps
+a profile's `Orderon` and `Orderoff` when the order table binds the class to one order. Tests:
+`t_frost_armor_autocast.c`.
 
 ### Abolish Magic is cast on one unit
 
@@ -539,7 +654,7 @@ What it removes depends on each buff's side, which is not a column of `AbilityBu
 
 ### Not covered
 
-- The `...on` and `...off` order strings (`autodispelon`, `frostarmoron`, `parasiteon`, `frenzyon`) are in the order table but, as for `healon`, no procedure answers them; the command card and `G_SetUnitAutocast` are the ways in.
+- The `...on` and `...off` order strings `autodispelon`, `parasiteon` and `frenzyon` are in the order table but, as for `healon`, no procedure answers them; the command card and `G_SetUnitAutocast` are the ways in. `frostarmoron` and `frostarmoroff` switch the Lich's `AUfu` ([when Frost Armor is cast](#when-frost-armor-is-cast)).
 - Frenzy's `DataB` (Movement Speed Increase) is applied as movement speed by `status_apply_authored_modifiers` ([Which field holds a movement-speed bonus](unit-stat-modifiers.md#which-field-holds-a-movement-speed-bonus)); `S_FrenzyArmorDelta` returns 0.
 
 ## Auto Repair target policy
@@ -625,7 +740,7 @@ with Auto Repair stays in its attack beside a damaged building.
 `games/warcraft-3/game/tests/t_autocast_handlers.c` covers the four abilities above, each cast by the idle thinker
 in simulation frames: the stock units' defaults on at spawn through the alias they carry; a Dryad taking a
 Sorceress's Slow off an ally and not casting again; an enemy's buff and an enemy summon; Abolish Magic refusing a
-point and reaching one unit; a creep shaman's Frost Armor on itself and an ally, once each; a Lich with two points
+point and reaching one unit; a creep shaman's Frost Armor on itself and an ally, each attacked, once each; a Lich with two points
 in `AUfu`; Parasite on each enemy once; and a Quilbeast's Frenzy on itself, which a player cannot put on its
 neighbour.
 

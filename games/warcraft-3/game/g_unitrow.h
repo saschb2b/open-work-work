@@ -496,6 +496,7 @@ UpgradeData_t const *G_StandardUpgradeData(uint32_t id);
 UpgradeData_t const *G_MapUpgradeData(uint32_t id);
 UnitProfile_t const *G_UnitProfile(uint32_t id);
 UnitData_t    const *G_UnitData(uint32_t id);
+bool G_UnitTypeExists(uint32_t id);
 UnitUI_t      const *G_UnitUI(uint32_t id);
 UnitWeapons_t const *G_UnitWeapons(uint32_t id);
 UnitAbilities_t    const *G_UnitAbil(uint32_t id);
@@ -530,6 +531,7 @@ uint32_t G_ItemBaseID(uint32_t id);
 ItemData_t    const *G_ItemDataRows(uint32_t *count);
 DestructableData_t const *G_DestructableData(uint32_t id);
 float G_UnitCollision(uint32_t id); /* TFT UnitBalance.collision → ROC UnitData.collision */
+float G_UnitRowsCollision(UnitBalance_t const *b, UnitData_t const *d); /* the same from a unit's own rows */
 bool G_UnitRowsHaveClassification(UnitBalance_t const *b, UnitData_t const *d, cstring_t wanted); /* TFT UnitBalance.type list → ROC UnitData.type */
 cstring_t G_UnitTypeWord(uint32_t type); /* UNIT_TYPE_* → classification word ("townhall"), NULL for other types */
 float G_UnitAttack1LaunchX(uint32_t id); /* TFT UnitWeapons.launchX → ROC UnitData.launchX */

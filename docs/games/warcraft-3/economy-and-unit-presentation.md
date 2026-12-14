@@ -50,6 +50,12 @@ ability's maximum-gold field; map/JASS `SetResourceAmount` can then override tha
 therefore possible. When the remaining amount reaches zero, the mine enters its death/depleted state before waiting workers are
 woken, so none can enter an empty mine. A worker that deposits the final trip does not resume walking back to the depleted mine.
 
+A Haunted or Entangled Gold Mine holds no gold of its own: the Gold Mine hidden under it does. `GetResourceAmount`,
+`SetResourceAmount` and `AddResourceAmount` on the overlay work on that mine through `S_GoldMineReservoir`. 1.29.2's
+`GetResourceAmount` of a start's ugol or egol reads 12500, then 11950 after 90 s of mining (`econ-harvest.j`). Before
+[#1679](https://github.com/saschb2b/open-work-work/issues/1679) we read the overlay's own 0. `AddResourceAmount` on an
+overlay is not measured: it follows Set. The test is `games/warcraft-3/game/tests/t_overlay_resource_amount.c`.
+
 ### Race-Specific Gold Mining
 
 Human and Orc workers use the conventional carry/return state machine above. Entering the mine increments `peonsinside`, hides and
@@ -81,6 +87,12 @@ Entangled overlay; ordinary death teardown unloads its Wisps and restores the or
 Haunted Mines now create the Warsmash-style persistent ability `EffectArt` at each authored Acolyte ring slot, using the same radial angle as the slot itself in the engine's radians-based entity-angle contract; teardown removes those components through the normal effect death path. Acolyte targeting/full-ring failures use the Warcraft `Targetblightedmine`, `Nototherplayersmine`, and `Blightringfull` command-error keys so mounted `CommandStrings` and race-skin sound data own their presentation. Entangle uses `Targetgoldmine`, retains persistent caster art/state, and hides/marks the caster ability permanent for the overlay lifetime. Wisp lumber (`Awha`) is persistent direct income at one reserved tree with TargetArt and looped harvest audio.
 
 Stock ROC and TFT `Awha` author `DataA=5`, `DataC=150`, `Rng=900`, and `Dur=8`. The implementation reads the Wisp's own `Rng` for tree reacquisition and `Dur` for its income interval; missing or non-positive `DataA`, `Rng`, or `Dur` rejects the order with a once-per-ability warning instead of borrowing the general Harvest ability's Area or using a fixed timer.
+
+The `harvest` order on a tree, from a script's `IssueTargetOrder` or the computer player, reaches the worker's own
+gathering through `S_HarvestGather`, a Wisp's `Awha` as well as Harvest. The current order then reads `harvest`. In
+1.29.2 the Wisp walks to the tree and deposits 5 lumber every 8 s (`econ-trip.j`). Before
+[#1675](https://github.com/saschb2b/open-work-work/issues/1675), the order knew only Harvest's trees and refused a
+Wisp. The test is `games/warcraft-3/game/tests/t_wisp_harvest_order.c`.
 
 ### Resource Return Drop-Offs
 

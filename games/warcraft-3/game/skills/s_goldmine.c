@@ -890,10 +890,11 @@ edict_t *S_CreateBlightedGoldmine(uint32_t player, vec2_t const *origin, float f
     return overlay;
 }
 
-void S_GoldMineSetResourceAmount(edict_t *mine, uint32_t amount) {
+/* The unit whose `resources` the resource natives read and write: for a Haunted or Entangled mine the Gold Mine
+ * under it, which holds the gold (1.29.2's GetResourceAmount of an overlay reads 12500, #1679), else the unit. */
+edict_t *S_GoldMineReservoir(edict_t *mine) {
     edict_t *parent = mineoverlay_parent(mine);
-    if (parent) parent->resources = amount;
-    else if (mine) mine->resources = amount;
+    return parent ? parent : mine;
 }
 
 /* The gold a player can gather at this unit, which is how the computer player's town and harvest natives see mines:
@@ -1320,6 +1321,9 @@ void blight_mine_think(edict_t *mine) {
     if (parent->resources == 0) { unit_die(mine, NULL); return; }
     player = G_GetPlayerByNumber(mine->s.player);
     maximum = haunted_mine_max_miners(mine);
+    /* Fix (#1680): the clock holds while no Acolyte works the mine, so the first one is paid a whole interval after
+     * it starts, as in 1.29.2. It ran on before: an Acolyte that started 2.3 s into the clock was paid 2.7 s later. */
+    if (!active) ovl->income_time = G_Time();
     if (!player || !maximum || !active) return;
 
     /* Retail 1.29.2 Haunted Gold Mine scales linearly with active Acolytes
@@ -1659,9 +1663,15 @@ static void entangled_mine_update(edict_t *mine) {
         unit_die(mine, NULL);
         return;
     }
+    /* Fix (#1680): an empty mine's rotation rests on the slot just served, so a Wisp that enters (slot 0) waits for
+     * the whole round, 4 to 5 s (1.29.2: 4.35 to 5.0 s). It turned on while empty: a Wisp was paid 1 to 5 s in. */
+    if (!hold || !hold->count) {
+        ovl->active_interval_index = 0;
+        return;
+    }
     index = (ovl->active_interval_index + 1) % capacity;
     ovl->active_interval_index = index;
-    if (!hold || index >= hold->count) return;
+    if (index >= hold->count) return;
 
     gold_per_interval = (int32_t)MAX(0.0f, G_AbilityLevel(alias, 1)->data[0].number);
     gold = MIN((int32_t)parent->resources, gold_per_interval);

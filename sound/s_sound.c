@@ -792,8 +792,15 @@ static SDL_AudioDeviceID S_OpenDevice(cstring_t name) {
 }
 #endif
 
+/* A hidden run (vid_hidden 1: scripted shots, the parity harness, an agent's probe) opens no audio device, as Quake
+ * 2's s_initsound 0 does, so it never plays on the desktop's speakers; every sound path already copes with a machine
+ * that has no device, and the game hears "rejected" for a sound that asked for a receipt. */
 bool S_Init(void) {
     memset(&s, 0, sizeof(s));
+    if (Cvar_Integer("vid_hidden", 0)) {
+        fprintf(stderr, "[sound] off: a hidden run (vid_hidden 1) opens no audio device\n");
+        return false;
+    }
 #ifdef __EMSCRIPTEN__
     web_audio_mutex = SDL_CreateMutex();
     if (!web_audio_mutex) return false;

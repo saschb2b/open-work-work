@@ -1,11 +1,12 @@
 #include "s_skills.h"
 
-#define BLIZZARD_DAMAGE_PHASE 0x80000000u
-#define BLIZZARD_LEVEL_MASK   0x7fffffffu
-#define BLIZZARD_SHARD_DELAY_MS 800u // milliseconds; shard fall before a wave's damage (Warsmash), inside the Cast interval
+#define WAVE_DAMAGE_PHASE 0x80000000u // flag in a wave thinker's variation; set while the falling wave is still to hit
+#define WAVE_LEVEL_MASK   0x7fffffffu // mask of a wave thinker's variation; the ability level
+#define WAVE_FALL_MS 900u // milliseconds; Blizzard's shards and Rain of Fire's meteors fall before a wave hits, inside the
+                          // Cast interval: 1.29.2 hits 0.9 s after the EFFECT for both (Warsmash's 0.8 s was a frame short; #1821)
 
-static uint32_t blizzard_level(edict_t const *ent) {
-    uint32_t const level = ent ? ent->variation & BLIZZARD_LEVEL_MASK : 0;
+static uint32_t wave_level(edict_t const *ent) {
+    uint32_t const level = ent ? ent->variation & WAVE_LEVEL_MASK : 0;
     return level ? level : 1;
 }
 
@@ -58,7 +59,7 @@ static bool blizzard_hits(edict_t *ent, edict_t *target) {
     return target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
            S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
            (G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_AIR || G_UnitIsStructure(target)) &&
-           Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision;
+           S_SpellInArea(target, &ent->s.origin2, ent->collision);
 }
 
 /* Blizzard counts every eligible target against DataF's per-wave cap, then
@@ -66,7 +67,7 @@ static bool blizzard_hits(edict_t *ent, edict_t *target) {
  * spells because the building multiplier is specific to Blizzard's fields. */
 static void blizzard_wave_damage(edict_t *ent) {
     edict_t *caster = ent->owner;
-    uint32_t level = blizzard_level(ent), ntargets = 0;
+    uint32_t level = wave_level(ent), ntargets = 0;
     float damage = (float)ent->damage;
     float maxtotal = ent->velocity;
     float building_scale = S_SpellData(ent->class_id, level, 4);
@@ -86,7 +87,7 @@ static void blizzard_wave_damage(edict_t *ent) {
 /* Shard art is presentation only.  Use the authored DataC count and the
  * server RNG so visual placement cannot change which units receive damage. */
 static void blizzard_spawn_shards(edict_t *ent) {
-    uint32_t level = blizzard_level(ent);
+    uint32_t level = wave_level(ent);
     uint32_t shards = (uint32_t)MAX(0.0f, S_SpellData(ent->class_id, level, 3));
     cstring_t effect_id = G_AbilityLevel(ent->class_id, level)->efctID;
     uint32_t effect_code = effect_id && strlen(effect_id) >= 4 ? FS_SLKKey(effect_id) : ent->class_id;
@@ -112,7 +113,7 @@ static void blizzard_spawn_shards(edict_t *ent) {
     }
 }
 
-/* Warsmash splits each Blizzard wave into presentation and impact: the
+/* Blizzard and Rain of Fire. Warsmash splits each Blizzard wave into presentation and impact: the
  * authored shards appear first, then their gameplay damage lands 0.8s
  * later.  Keep the phase on the already-serialized variation field so a
  * live channel needs no new save-field or callback-table entry.
@@ -121,15 +122,15 @@ static void blizzard_spawn_shards(edict_t *ent) {
  * interval. This used to wait a full Cast after each impact, 1.8 s a wave and
  * about 12 s for six, where 1.29.2's rows give one wave per second. Absolute
  * deadlines keep frame jitter from stretching the channel. */
-void blizzard_think(edict_t *ent) {
+static void area_wave_step(edict_t *ent, void (*present)(edict_t *), void (*hit)(edict_t *)) {
     uint32_t const interval = (uint32_t)MAX(FRAMETIME, ent->wait * 1000.0f);
-    uint32_t const fall = MIN(BLIZZARD_SHARD_DELAY_MS, interval);
+    uint32_t const fall = MIN(WAVE_FALL_MS, interval);
 
     if (!S_SpellChannelActive(ent)) { S_SpellEndChannel(ent); return; }
     while (ent->freetime <= G_Time()) {
-        if (ent->variation & BLIZZARD_DAMAGE_PHASE) {
-            blizzard_wave_damage(ent);
-            ent->variation &= BLIZZARD_LEVEL_MASK;
+        if (ent->variation & WAVE_DAMAGE_PHASE) {
+            hit(ent);
+            ent->variation &= WAVE_LEVEL_MASK;
             if (ent->resources > 0)
                 ent->resources--;
             ent->freetime += interval - fall;
@@ -138,12 +139,14 @@ void blizzard_think(edict_t *ent) {
             S_SpellEndChannel(ent);
             return;
         } else {
-            blizzard_spawn_shards(ent);
-            ent->variation |= BLIZZARD_DAMAGE_PHASE;
+            present(ent);
+            ent->variation |= WAVE_DAMAGE_PHASE;
             ent->freetime += fall;
         }
     }
 }
+
+void blizzard_think(edict_t *ent) { area_wave_step(ent, blizzard_spawn_shards, blizzard_wave_damage); }
 
 static bool shockwave_target(edict_t *target, edict_t *caster, uint32_t code) {
     return target->inuse && target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
@@ -458,18 +461,19 @@ void shockwave_wave_think(edict_t *wave) {
     if (state->travelled >= state->travel_distance) carrion_wave_finish(wave);
 }
 
-/* Rain of Fire has a separate three-second burn for *each landed wave*.
- * These small save-safe thinkers do not belong to the caster's channel. A
- * canceled cast stops future waves, but completed hits continue burning.
- * Identity storage prevents slot reuse from redirecting burn damage. */
-#define RAIN_FIRE_BURN_TICK_MS 1000u // milliseconds; one-second cadence for each landed Rain of Fire burn
-#define RAIN_FIRE_BURN_TICKS   3u // ticks; three pulses preserve the authored three-second burn duration
+/* Rain of Fire's burn: one per unit, which each wave that hits it renews (#1821). It ticks with the wave and then
+ * once a second until Dur - 1 s after the last wave, waves + Dur - 1 ticks in all (1.29.2: 190 at level 1, where a
+ * burn per wave gave 240). These small save-safe thinkers do not belong to the caster's channel: a canceled cast
+ * stops future waves, but a landed burn runs on. Identity storage prevents slot reuse from redirecting burn damage. */
+#define RAIN_FIRE_BURN_TICK_MS 1000u // milliseconds; one tick a second, the waves' own cadence in every stock row
 
 void rain_of_fire_burn_think(edict_t *burn) {
     edict_t *target = S_SpellChannelTarget(burn);
     edict_t *source = S_SpellChannelOwner(burn);
     uint32_t const now = G_Time();
-    if (!target || !S_SpellIsAliveTarget(target) || !burn->resources) {
+    /* A spent burn stays until its next tick is due, so a wave landing in the frame of its last tick renews it
+     * instead of starting a second burn that would tick again at once. */
+    if (!target || !S_SpellIsAliveTarget(target) || (!burn->resources && now >= burn->freetime)) {
         G_FreeEdict(burn);
         return;
     }
@@ -482,19 +486,19 @@ void rain_of_fire_burn_think(edict_t *burn) {
         if (!S_SpellIsAliveTarget(target) ||
             target->spawn_time != G_GetChannel(burn)->target_spawn_time) break;
     }
-    if (!burn->resources || !S_SpellIsAliveTarget(target)) G_FreeEdict(burn);
+    if (!S_SpellIsAliveTarget(target)) G_FreeEdict(burn);
 }
 
 static bool rain_of_fire_hits(edict_t const *wave, edict_t *target) {
     cstring_t mask;
     bool structure;
     uint32_t type;
-    uint32_t const rank = MAX(1u, wave->variation);
+    uint32_t const rank = wave_level(wave);
     if (!S_SpellIsAliveTarget(target) ||
         (G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
          unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE)) ||
         S_UnitIsCycloned(target) || S_UnitSpellImmune(target) ||
-        Vector2_distance(&target->s.origin2, &wave->s.origin2) > wave->collision) return false;
+        !S_SpellInArea(target, &wave->s.origin2, wave->collision)) return false;
     structure = G_UnitIsStructure(target);
     type = G_UnitTargetType(target);
     /* Stock Rain of Fire deliberately deals friendly fire even if the ability
@@ -516,17 +520,34 @@ static bool rain_of_fire_hits(edict_t const *wave, edict_t *target) {
     return true;
 }
 
-static void rain_of_fire_spawn_burn(edict_t *wave, edict_t *target, uint32_t rank) {
-    float const dps = S_SpellData(wave->class_id, rank, 5);
+static edict_t *rain_of_fire_find_burn(uint32_t code, edict_t *target) {
+    FILTER_EDICTS(burn, burn->think == rain_of_fire_burn_think && burn->class_id == code &&
+                  S_SpellChannelTarget(burn) == target) return burn;
+    return NULL;
+}
+
+/* A wave's hit on `target`: renew its burn so it ticks through Dur - 1 s from now, or start one that ticks now, and
+ * renew BuffID's two buffs, BNrd (the burn, Dur) and BNrf (one wave interval), as 1.29.2 shows them. */
+static void rain_of_fire_burn(edict_t *wave, edict_t *target, uint32_t rank) {
+    float const dps = S_SpellData(wave->class_id, rank, 5), dur = S_SpellResistantDuration(wave->class_id, rank, target);
+    uint32_t const ticks = (uint32_t)(MAX(0.0f, dur) + 0.5f), last = G_Time() + (ticks - 1) * RAIN_FIRE_BURN_TICK_MS;
+    cstring_t const buffs = G_AbilityLevel(wave->class_id, rank)->buffID;
+    cstring_t const burnbuf = S_SpellBuffToken(buffs, 0), rainbuf = S_SpellBuffToken(buffs, 1);
     edict_t *burn;
-    if (dps < 1.0f || !S_SpellIsAliveTarget(target)) return;
-    burn = S_SpellIdentityThinker(wave->owner, wave->class_id, target);
-    if (!burn) return;
+    if (burnbuf && dur > 0.0f) S_SpellApplyTimedStatus(target, burnbuf, rank, dur);
+    if (rainbuf) S_SpellApplyTimedStatus(target, rainbuf, rank, wave->wait);
+    if (dps < 1.0f || !ticks || !S_SpellIsAliveTarget(target)) return;
+    if ((burn = rain_of_fire_find_burn(wave->class_id, target))) {
+        burn->resources = burn->freetime > last ? 0 : (last - burn->freetime) / RAIN_FIRE_BURN_TICK_MS + 1;
+        return;
+    }
+    if (!(burn = S_SpellIdentityThinker(wave->owner, wave->class_id, target))) return;
     burn->svflags |= SVF_NOCLIENT;
     burn->damage = (uint32_t)dps;
-    burn->resources = RAIN_FIRE_BURN_TICKS;
-    burn->freetime = G_Time() + RAIN_FIRE_BURN_TICK_MS;
+    burn->resources = ticks;
+    burn->freetime = G_Time();
     burn->think = rain_of_fire_burn_think;
+    rain_of_fire_burn_think(burn); /* the first tick lands with the wave */
 }
 
 /* Rain of Fire's XErf EffectArt is an impact with a finite Birth sequence.
@@ -542,7 +563,7 @@ static uint32_t rain_of_fire_visual_random(uint32_t *seed) {
 }
 
 static void rain_of_fire_wave_presentation(edict_t *wave) {
-    uint32_t const rank = MAX(1u, wave->variation);
+    uint32_t const rank = wave_level(wave);
     uint32_t const effect_code = G_AbilityEffectCode(wave->class_id, rank);
     uint32_t const art_code = G_AbilityEffectArt(wave->class_id, WC3_EFFECT_EFFECT, 0)
         ? wave->class_id : effect_code;
@@ -577,7 +598,7 @@ static void rain_of_fire_wave_presentation(edict_t *wave) {
 }
 
 static void rain_of_fire_wave_damage(edict_t *wave) {
-    uint32_t const rank = MAX(1u, wave->variation);
+    uint32_t const rank = wave_level(wave);
     float amount = (float)wave->damage;
     float const limit = wave->velocity;
     float const building_multiplier = MAX(0.0f, S_SpellData(wave->class_id, rank, 4));
@@ -594,28 +615,13 @@ static void rain_of_fire_wave_damage(edict_t *wave) {
         float const scaled = amount * (G_UnitIsStructure(target) ? building_multiplier : 1.0f);
         if (scaled >= 1.0f && S_SpellDamage(target, wave->owner, (int)scaled) &&
             !M_IsDead(target) && !G_UnitIsStructure(target))
-            rain_of_fire_spawn_burn(wave, target, rank);
+            rain_of_fire_burn(wave, target, rank);
     }
 }
 
-void rain_of_fire_think(edict_t *ent) {
-    uint32_t const now = G_Time();
-    uint32_t const interval = (uint32_t)MAX(1.0f, ent->wait * 1000.0f);
-    if (!S_SpellChannelActive(ent)) { S_SpellEndChannel(ent); return; }
-    /* The final wave still occupies one interval of the authored channel.
-     * Absolute deadlines keep frame jitter from slowing subsequent waves. */
-    while (ent->freetime <= now) {
-        if (!ent->resources) { S_SpellEndChannel(ent); return; }
-        /* Authoritative damage/burn thinkers take allocation precedence over
-         * optional model entities if the shared edict pool is tight. */
-        rain_of_fire_wave_damage(ent);
-        rain_of_fire_wave_presentation(ent);
-        ent->resources--;
-        ent->freetime += interval;
-        if (!ent->resources) break;
-        if (!S_SpellChannelActive(ent)) { S_SpellEndChannel(ent); return; }
-    }
-}
+/* Fix (#1821): each wave's meteors fall WAVE_FALL_MS before it hits, as Blizzard's shards do; before, the wave hit
+ * at the EFFECT together with its art. */
+void rain_of_fire_think(edict_t *ent) { area_wave_step(ent, rain_of_fire_wave_presentation, rain_of_fire_wave_damage); }
 
 /* Starfall: self-centered periodic area damage.  AbilityData stores the
  * authored damage in DataA, wave interval in DataB, area in Area, and the
@@ -885,7 +891,7 @@ void death_and_decay_think(edict_t *ent) {
      * by Blizzard. Only enemies were hit before. */
     FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
                   S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
-                  Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
+                  S_SpellInArea(target, &ent->s.origin2, ent->collision)) {
         float const scale = G_UnitIsStructure(target) ? reduction : 1.0f;
         S_SpellDamageUltimate(target, caster,
                               (int)MAX(1.0f, target->health.max_value * ent->wait * scale), true);
@@ -938,7 +944,7 @@ static void area_damage_status_execute(edict_t *caster, spellTarget_t st, abilit
     FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
                   S_SpellIsEnemy(caster, target) && G_UnitTargetType(target) == TARG_GROUND &&
                   !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
-                  Vector2_distance(&target->s.origin2, &caster->s.origin2) <= radius) {
+                  S_SpellInArea(target, &caster->s.origin2, radius)) {
         if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && buff && strlen(buff) >= 4 && duration > 0.0f)
             S_SpellApplyTimedStatusFromAbility(target, spell->code, level, buff,
                                                S_SpellResistantDuration(spell->code, level, target));
@@ -968,7 +974,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
      * absorption must not suppress Frost Nova's visible burst. */
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_EFFECT, 0, st.entity, NULL, true);
     FILTER_EDICTS(target, S_SpellIsEnemy(caster, target) && S_SpellAllowsTarget(spell->code, caster, target) &&
-                  Vector2_distance(&target->s.origin2, &center) <= radius) {
+                  S_SpellInArea(target, &center, radius)) {
         float damage = S_SpellData(spell->code, rank, 1);
         if (target == st.entity) damage += S_SpellData(spell->code, rank, 2);
         if (S_SpellDamage(target, caster, (int)damage) && !M_IsDead(target)) {

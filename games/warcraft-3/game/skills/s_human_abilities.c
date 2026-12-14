@@ -116,31 +116,31 @@ bool S_UnitSpellImmune(edict_t const *unit) {
 /* Spell impacts recheck immunity because a missile may have launched before Avatar was cast.
  * Retail 1.29.2 applies DamageBonusSpells (0.70x vs DEF_HERO), item spell resistance (Runed Bracers),
  * Ethereal 1.66x, and Anti-Magic Shell absorption before T_Damage. */
-bool S_SpellDamage(edict_t *target, edict_t *caster, int damage) {
+bool S_SpellDamage(edict_t *target, edict_t *caster, float damage) {
     if (!target || S_UnitSpellImmune(target) || S_UnitInvulnerable(target)) return false;
+    /* Fix (#1663): each factor keeps the fraction (Thunder Clap's 65 on a Hero lands 45.5 in 1.29.2); a cast to int
+     * after each one landed 45. */
     { uint32_t const def = target->unit_state ? target->unit_state->defense_type : 0;
-      damage = (int)((float)damage * G_AttackTypeDamageMultiplier(ATK_SPELLS, def)); }
-    damage = (int)((float)damage * (1.0f - S_ItemSpellDamageReduction(target)));
-    if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL))
-        damage = (int)((float)damage * 1.66f);
+      damage *= G_AttackTypeDamageMultiplier(ATK_SPELLS, def); }
+    damage *= 1.0f - S_ItemSpellDamageReduction(target);
+    if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) damage *= 1.66f;
     damage = S_AntiMagicShellAbsorb(target, damage);
-    if (damage <= 0) return false;
+    if (damage <= 0.0f) return false;
     T_Damage(target, caster, damage); return true;
 }
 
 /* Level 6 Hero Ultimate damage pierces Magic Immunity (Bladestorm, Doom, Death and Decay).
  * Pure mode (Death and Decay 4% max HP/sec) also bypasses Hero resistance, Runed Bracers, Ethereal, and AMS. */
-bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, int damage, bool pure) {
+bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, float damage, bool pure) {
     if (!target || S_UnitInvulnerable(target)) return false;
     if (!pure) {
         uint32_t const def = target->unit_state ? target->unit_state->defense_type : 0;
-        damage = (int)((float)damage * G_AttackTypeDamageMultiplier(ATK_SPELLS, def));
-        damage = (int)((float)damage * (1.0f - S_ItemSpellDamageReduction(target)));
-        if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL))
-            damage = (int)((float)damage * 1.66f);
+        damage *= G_AttackTypeDamageMultiplier(ATK_SPELLS, def);
+        damage *= 1.0f - S_ItemSpellDamageReduction(target);
+        if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) damage *= 1.66f;
         damage = S_AntiMagicShellAbsorb(target, damage);
     }
-    if (damage <= 0) return false;
+    if (damage <= 0.0f) return false;
     T_Damage(target, caster, damage); return true;
 }
 
@@ -695,17 +695,24 @@ static bool spell_steal_select(edict_t *caster, spellTarget_t st, abilityitem_t 
         source_positive = (status->buff_flags & WC3_STATUS_BUFF_POSITIVE) != 0;
         if (source_positive != positive) continue;
         memcpy(buff, &status->code, 4); buff[4] = '\0';
-        FILTER_EDICTS(unit, unit != st.entity && S_SpellIsAliveTarget(unit) &&
-                      (positive ? S_SpellIsFriend(caster, unit) : S_SpellIsEnemy(caster, unit)) &&
-                      Vector2_distance(&unit->s.origin2, &st.entity->s.origin2) <= area) {
-            if (unit_status_checkapplication(unit, &(status_application_t){
-                .buff = buff, .level = status->level
-            }) == WC3_STATUS_APPLY_FREE_SLOT) { receiver = unit; break; }
+        /* Fix (#1698): a unit that has the buff already receives it too, refreshed, after every unit with a free
+         * slot. 1.29.2's Spell Breaker stole a renewed Bloodlust every 3.3 s although it carried the one it stole
+         * first; only a free slot was accepted, so the engine stole once. */
+        FOR_LOOP(pass, 2) {
+            wc3_status_apply_check_t const want = pass ? WC3_STATUS_APPLY_REUSE : WC3_STATUS_APPLY_FREE_SLOT;
+            FILTER_EDICTS(unit, unit != st.entity && S_SpellIsAliveTarget(unit) &&
+                          (positive ? S_SpellIsFriend(caster, unit) : S_SpellIsEnemy(caster, unit)) &&
+                          Vector2_distance(&unit->s.origin2, &st.entity->s.origin2) <= area) {
+                if (unit_status_checkapplication(unit, &(status_application_t){
+                    .buff = buff, .level = status->level
+                }) == want) { receiver = unit; break; }
+            }
+            if (!receiver && positive && caster != st.entity && S_SpellIsAliveTarget(caster) &&
+                unit_status_checkapplication(caster, &(status_application_t){
+                    .buff = buff, .level = status->level
+                }) == want) receiver = caster;
+            if (receiver) break;
         }
-        if (!receiver && positive && caster != st.entity && S_SpellIsAliveTarget(caster) &&
-            unit_status_checkapplication(caster, &(status_application_t){
-                .buff = buff, .level = status->level
-            }) == WC3_STATUS_APPLY_FREE_SLOT) receiver = caster;
         if (!receiver) continue;
         if (selected) *selected = status;
         if (recipient) *recipient = receiver;
@@ -729,10 +736,11 @@ static void spell_steal_execute(edict_t *caster, spellTarget_t st, abilityitem_t
     snapshot = *source;
     if (snapshot.timestamp <= now) return;
     memcpy(buff, &snapshot.code, 4); buff[4] = '\0';
-    /* This is an exact, fresh allocation: never replace recipient ownership. */
-    if (unit_status_checkapplication(receiver, &(status_application_t){
+    /* A fresh slot, or the receiver's own copy of the buff refreshed with the stolen one (#1698). */
+    wc3_status_apply_check_t const fit = unit_status_checkapplication(receiver, &(status_application_t){
         .buff = buff, .level = snapshot.level
-    }) != WC3_STATUS_APPLY_FREE_SLOT) return;
+    });
+    if (fit != WC3_STATUS_APPLY_FREE_SLOT && fit != WC3_STATUS_APPLY_REUSE) return;
     app = (status_application_t){
         .buff = buff, .level = snapshot.level,
         .duration = (snapshot.timestamp - now) / 1000.0f,
@@ -814,8 +822,9 @@ BZ_SIMPLE_SPELL_PROC(AbilityFlare) {
     thinker->spawn_time = G_Time() + (uint32_t)(S_SpellDuration(spell->code, level, false) * 1000.0f);
     thinker->think = human_ability_think; human_ability_think(thinker);
 }
-/* Name=Inner Fire; Untip="Right-click to activate auto-casting." */
-BZ_HUMAN_AUTOCAST_SPELL(AbilityInnerFire, inner_fire_validate(ent, target, call ? call->item : NULL), human_status_execute, S_AutocastAcquireSensed(ent, code, S_AutocastFighterSense))
+/* Name=Inner Fire; Untip="Right-click to activate auto-casting." Fix (#1856): the fighting friend it faces first, the
+ * Priest last; 1.29.2's Priest passed over a nearer Footman 45 degrees aside (autocast-friend-pick.j i6-i8, i11). */
+BZ_HUMAN_AUTOCAST_SPELL(AbilityInnerFire, inner_fire_validate(ent, target, call ? call->item : NULL), human_status_execute, S_AutocastAcquire(&MAKE(autocastPick_t, .caster = ent, .code = code, .fallback = G_AcquisitionRange(ent), .sense = S_AutocastFighterSense, .order = AUTOCAST_FACING, .caster_last = true)))
 /* Dispel Magic family (Adis/Adch/Advm): area timed-status clear; Advm also heals per buff.
  * Adis/Adch author summoned damage in DataB; Advm authors heals in DataA/DataB and damage in DataE.
  * Summons are marked with owner (S_SummonAt), and optionally summon_ability / AI_ILLUSION. */
@@ -1076,6 +1085,8 @@ bool S_HumanCanAttack(edict_t const *unit) {
            !human_has_status(unit, MAKEFOURCC('B','c','l','f')) && !S_UnitPolymorphed(unit);
 }
 
+/* 1 less the movement reductions of Slow, Defend, Magic Defense and Slow Aura, added as 1.29.2 adds speed modifiers
+ * (#1713); 0 while Aerial Shackles hold the unit. */
 float S_HumanMoveFactor(edict_t const *unit) {
     uint32_t level;
     float factor = 1.0f;
@@ -1083,13 +1094,13 @@ float S_HumanMoveFactor(edict_t const *unit) {
         heroabilitystatus_t const *status = unit_findstatus((edict_t *)unit, MAKEFOURCC('B','s','l','o'));
         uint32_t const ability = status->source_ability ? status->source_ability : MAKEFOURCC('A','s','l','o');
         uint32_t const rank = status->rank ? status->rank : level;
-        factor *= 1.0f - S_SpellData(ability, rank, 1);
+        factor -= S_SpellData(ability, rank, 1);
     }
-    if ((level = G_UnitStatusLevel(unit, MAKEFOURCC('A','d','e','f')))) factor *= 1.0f - S_SpellData(MAKEFOURCC('A','d','e','f'), level, 3);
-    if ((level = G_UnitStatusLevel(unit, MAKEFOURCC('A','m','d','f')))) factor *= 1.0f - S_SpellData(MAKEFOURCC('A','m','d','f'), level, 3);
-    factor *= 1.0f - S_SlowAuraMoveReduction(unit);
+    if ((level = G_UnitStatusLevel(unit, MAKEFOURCC('A','d','e','f')))) factor -= S_SpellData(MAKEFOURCC('A','d','e','f'), level, 3);
+    if ((level = G_UnitStatusLevel(unit, MAKEFOURCC('A','m','d','f')))) factor -= S_SpellData(MAKEFOURCC('A','m','d','f'), level, 3);
+    factor -= S_SlowAuraMoveReduction(unit);
     if (human_has_status(unit, MAKEFOURCC('B','m','l','t'))) return 0.0f;
-    return factor;
+    return MAX(0.0f, factor);
 }
 
 float S_DefendAttackReduction(edict_t const *unit) {
@@ -1106,21 +1117,61 @@ float S_HumanArmorBonus(edict_t const *unit) {
     return bonus;
 }
 
-static int defend_damage_taken(edict_t *target, uint32_t attack_type, int damage) {
+static float defend_damage_taken(edict_t *target, uint32_t attack_type, float damage) {
     uint32_t const level = G_UnitStatusLevel(target, MAKEFOURCC('A','d','e','f'));
     float factor = 1.0f;
-    if (!level || damage <= 0) return damage;
+    if (!level || damage <= 0.0f) return damage;
     if (attack_type == ATK_PIERCE)
         factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 1);
     else if (attack_type == ATK_MAGIC || attack_type == ATK_SPELLS)
         factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 5);
-    return (int)((float)damage * MAX(0.0f, factor));
+    return damage * MAX(0.0f, factor);
+}
+
+/* Defend's damage taken for a script's attack damage (G_ScriptDamageAmount), as for a weapon's hit. */
+float S_DefendDamageTaken(edict_t *target, uint32_t attack_type, float damage) {
+    return defend_damage_taken(target, attack_type, damage);
+}
+
+/* Defend rolls its DataF chance (0..100, unlike the usual 0..1 percentages) against a Piercing or Magic hit; FACTOR
+ * gets the deflected damage taken, Data G for Piercing, Data H for Magic/Spells, where 1 or more never deflects. */
+static bool defend_deflects(edict_t const *target, uint32_t attack_type, float *factor) {
+    uint32_t const level = G_UnitStatusLevel(target, MAKEFOURCC('A','d','e','f'));
+    float chance;
+    if (!level || (game.constants.combatConstantsLoaded && !game.constants.defendDeflection)) return false;
+    if (attack_type == ATK_PIERCE)
+        *factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 7);
+    else if (attack_type == ATK_MAGIC || attack_type == ATK_SPELLS)
+        *factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 8);
+    else
+        return false;
+    chance = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 6);
+    return *factor < 1.0f && chance > 0.0f && (chance >= 100.0f || ((float)G_Rand() / (float)G_RAND_MAX) * 100.0f < chance);
+}
+
+/* A deflected hit deals its authored Data G/H share as ordinary non-attack damage (no on-hit passives; stock Footman
+ * Defend has Data G=0), or, with nothing to deal, fires the damage event with 0 (T_DamageDeflected). */
+static void defend_deflected_hit(edict_t *attacker, edict_t *target, float damage) {
+    if (damage > 0.0f) T_Damage(target, attacker, damage);
+    else T_DamageDeflected(target, attacker);
+}
+
+/* Fix (#1763): Defend rolls again as a Piercing or Magic hit lands, besides the missile's roll that sends an arrow back
+ * (defend_projectile_reaction). 1.29.2 zeroed 64 of 122 arrows on Footmen with Defend (52%) and sent back 34 (28%):
+ * 0.3 + 0.7 * 0.3 (tools/parity/probes/defend-deflect.j). Ours rolled only at the missile, fired nothing for it and
+ * never blocked a landing hit: 7.51 a hit against 1.29.2's 3.63. DAMAGE is the hit after Defend's damage taken. True
+ * when the hit was deflected and dealt. */
+bool S_DefendDeflectsHit(edict_t *attacker, edict_t *target, uint32_t attack_type, float damage) {
+    float factor;
+    if (!defend_deflects(target, attack_type, &factor)) return false;
+    defend_deflected_hit(attacker, target, damage * factor);
+    return true;
 }
 
 /* Reflect a basic attack missile while the target's Defend ability owns the reaction. */
 static bool defend_projectile_reaction(edict_t *projectile) {
-    uint32_t level, attack_type;
-    float chance, deflect_factor;
+    uint32_t attack_type;
+    float deflect_factor;
     edict_t *attacker, *target;
     vec3_t dir;
 
@@ -1129,35 +1180,13 @@ static bool defend_projectile_reaction(edict_t *projectile) {
      * hit its source, but cannot be reflected recursively. */
     if (!projectile || projectile->movetype != MOVETYPE_FLYMISSILE || projectile->currentmove ||
         !projectile->missile || projectile->missile->reflected || !(attacker = projectile->owner) || !attacker->inuse ||
-        !(target = projectile->goalentity) || !target->inuse ||
-        !(level = G_UnitStatusLevel(target, MAKEFOURCC('A','d','e','f')))) return false;
-    if (game.constants.combatConstantsLoaded && !game.constants.defendDeflection) return false;
-
+        !(target = projectile->goalentity) || !target->inuse) return false;
     attack_type = projectile->missile->attack_type;
-    if (attack_type == ATK_PIERCE)
-        deflect_factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 7);
-    else if (attack_type == ATK_MAGIC || attack_type == ATK_SPELLS)
-        deflect_factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 8);
-    else
-        return false;
-
-    /* Warsmash/WC3 stores Defend Data F on a 0..100 scale, unlike normal
-     * percentage multipliers. Data G/H >= 1 disables deflection for the
-     * corresponding attack class. */
-    if (deflect_factor >= 1.0f) return false;
-    chance = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 6);
-    if (chance <= 0.0f || (chance < 100.0f && ((float)G_Rand() / (float)G_RAND_MAX) * 100.0f >= chance))
-        return false;
-
-    /* A deflected hit can still leak authored damage through Data G/H. It is
-     * ordinary non-attack damage with the original attack type, so apply the
-     * target's Defend damage-taken multiplier and armor/type table but do not
-     * replay attack on-hit passives. Stock Footman Defend has Data G=0. */
-    if (deflect_factor > 0.0f) {
-        int damage = G_AttackDamageWithType(attacker, target, (int)((float)projectile->damage * deflect_factor), attack_type);
-        damage = defend_damage_taken(target, attack_type, damage);
-        if (damage > 0) T_Damage(target, attacker, damage);
-    }
+    if (!defend_deflects(target, attack_type, &deflect_factor)) return false;
+    /* The returned arrow hits its target first: the damage event with 0 from the Archer (1.29.2, #1763). */
+    defend_deflected_hit(attacker, target, deflect_factor > 0.0f ? defend_damage_taken(target, attack_type,
+        G_AttackDamageWithType(attacker, target, (float)projectile->damage * deflect_factor, attack_type)) : 0.0f);
+    if (!attacker->inuse) { G_FreeEdict(projectile); return true; } /* a trigger on the event removed the Archer */
 
     projectile->missile->reflected = true;
     if (G_UnitIsStructure(attacker)) {
@@ -1173,23 +1202,23 @@ static bool defend_projectile_reaction(edict_t *projectile) {
     return true;
 }
 
-int S_HumanAttackDamage(edict_t *attacker, edict_t *target, int damage) {
+float S_HumanAttackDamage(edict_t *attacker, edict_t *target, float damage) {
     uint32_t level;
     /* Inner Fire is already included by the hit resolver's status ledger;
      * multiplying it here again squared its authored attack bonus. */
     damage = S_FeedbackDamage(attacker, target, damage);
     if ((level = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','f','s','h'))) && target->unit_state->defense_type <= 2)
-        damage += (int)S_SpellData(MAKEFOURCC('A','f','s','h'), level, 3 + target->unit_state->defense_type);
+        damage += S_SpellData(MAKEFOURCC('A','f','s','h'), level, 3 + target->unit_state->defense_type);
     /* Defend Data B scales the defender's own attacks while the stance is
      * active. Data A reduces non-deflected Piercing hits; Data E does the same
      * for Magic/Spells. Projectile deflection itself happens in g_phys.c so a
      * successful shot can keep travelling back to its source. */
     if ((level = G_UnitStatusLevel(attacker, MAKEFOURCC('A','d','e','f'))))
-        damage = (int)((float)damage * MAX(0.0f, S_SpellData(MAKEFOURCC('A','d','e','f'), level, 2)));
+        damage *= MAX(0.0f, S_SpellData(MAKEFOURCC('A','d','e','f'), level, 2));
     return defend_damage_taken(target, attacker->unit_state->attack1.type, damage);
 }
 
-void S_HumanAttackSplash(edict_t *attacker, edict_t *target, int damage) {
+void S_HumanAttackSplash(edict_t *attacker, edict_t *target, float damage) {
     uint32_t flak = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','f','l','k'));
     uint32_t barrage = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','r','o','c'));
     uint32_t fire_orb = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','I','f','b'));
@@ -1223,7 +1252,7 @@ void S_HumanAttackSplash(edict_t *attacker, edict_t *target, int damage) {
             if (flak) splash = distance <= S_SpellData(MAKEFOURCC('A','f','l','k'), flak, 1) ?
                 S_SpellData(MAKEFOURCC('A','f','l','k'), flak, 3) : S_SpellData(MAKEFOURCC('A','f','l','k'), flak, 4);
             else if (barrage) splash = S_SpellData(MAKEFOURCC('A','r','o','c'), barrage, 1);
-            T_Damage(other, attacker, (int)MAX(1.0f, splash)); count++;
+            T_Damage(other, attacker, MAX(1.0f, splash)); count++;
         }
     }
     if (fire_orb) {
@@ -1234,7 +1263,7 @@ void S_HumanAttackSplash(edict_t *attacker, edict_t *target, int damage) {
         FILTER_EDICTS(other, other != target && S_SpellIsAliveTarget(other) && S_SpellIsEnemy(attacker, other) &&
                       S_AttackHitAllowed(attacker, target, other) &&
                       Vector2_distance(&other->s.origin2, &target->s.origin2) <= fire_radius) {
-            T_Damage(other, attacker, (int)MAX(1.0f, fire_dmg));
+            T_Damage(other, attacker, MAX(1.0f, fire_dmg));
         }
     }
 }

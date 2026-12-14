@@ -182,7 +182,7 @@ void SV_Physics_Toss(edict_t *ent) {
                 S_ResolveMissileSplashHitWithArrow(attacker, ent->goalentity, &impact, ent->damage,
                     G_GetArtillery(ent), ent->missile->arrow_ability, ent->missile->arrow_level);
             } else {
-                int const damage = G_AttackDamageWithType(attacker, ent->goalentity, ent->damage,
+                float const damage = G_AttackDamageWithType(attacker, ent->goalentity, ent->damage,
                                                           ent->missile->attack_type);
                 S_ResolveAttackHitWithArrow(attacker, ent->goalentity, damage,
                                              ent->missile->arrow_ability, ent->missile->arrow_level);
@@ -315,8 +315,7 @@ void G_RunEntity(edict_t *ent) {
          (G_UnitRegeneratesHP(ent) && ent->data.UnitBalance->healthRegen < 0.0f))) {
         float const str_regen = game.constants.combatConstantsLoaded ? game.constants.strRegenBonus : STR_REGEN_BONUS;
         float const aura = S_RegenerationHealthAura(ent);
-        float const rejuv = S_RejuvHealRate(ent);
-        float rate = aura + rejuv +
+        float rate = aura +
                      (float)(ent->unit_state ? ent->unit_state->hero.str : 0) * str_regen +
                      S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f) +
                      S_UnitAbilityLifeRegen(ent);

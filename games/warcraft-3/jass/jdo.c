@@ -21,8 +21,9 @@
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
 #define INF_LOOP_PROTECTION 300000  /* iterations; was 1000000. Retail ends a thread after 300,000 operations and every
                                        iteration costs at least one, so no loop that works there runs longer */
-#define BZ_JASS_SNAPSHOT_VERSION 14 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
-                                    // v14 28 lanes (MAX_PLAYERS of 1.29's layout, was 16)
+#define BZ_JASS_SNAPSHOT_VERSION 15 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
+                                    // v14 28 lanes (MAX_PLAYERS of 1.29's layout, was 16), v15 contexts keep
+                                    // eventAmount (fractional GetEventDamage, #1663)
 #define BZ_JASS_LANES MAX_PLAYERS // lanes; one per player number whose machine runs the script (jass_getplayerbyindex)
 #define BZ_JASS_ALL_LANES ((1u << BZ_JASS_LANES) - 1) // lane mask; every player's condition true
 #define BZ_JASS_SNAPSHOT_PERPLAYER 2 // tag; writevar "present" of a per-player value, one value per lane follows
@@ -37,6 +38,7 @@ typedef struct {
     edict_t *sold_unit;
     uint32_t sold_unit_spawn_time;
     int32_t value;
+    float amount;
     int32_t event_type;
     uint32_t dialog_id, dialog_button_id;
     player_t *event_player;
@@ -1320,7 +1322,7 @@ static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t co
     jassContext_t *ctx = &e.context;
     ctx->trigger = params->trigger, ctx->unit = params->unit, ctx->source = params->source;
     ctx->soldUnit = params->sold_unit, ctx->soldUnitSpawnTime = params->sold_unit_spawn_time;
-    ctx->eventValue = params->value, ctx->eventType = params->event_type;
+    ctx->eventValue = params->value, ctx->eventAmount = params->amount, ctx->eventType = params->event_type;
     ctx->dialog_id = params->dialog_id, ctx->dialog_button_id = params->dialog_button_id;
     ctx->point = params->point ? *params->point : (vec2_t){ 0.0f, 0.0f }, ctx->hasPoint = params->has_point;
     ctx->eventIsAttack = params->is_attack ? 1 : 0;
@@ -1432,6 +1434,7 @@ static void jass_executetriggercontext(jass_t *j, jassTriggerContextParams_t con
                                   .soldUnit = params->sold_unit,
                                   .soldUnitSpawnTime = params->sold_unit_spawn_time,
                                   .eventValue = params->value,
+                                  .eventAmount = params->amount,
                                   .eventType = params->event_type,
                                   .dialog_id = params->dialog_id,
                                   .dialog_button_id = params->dialog_button_id,
@@ -1503,7 +1506,7 @@ static bool jass_calltriggerevent_ex(jass_t *j, trigger_t *trigger, gameEvent_t 
     if (!event) return false;
     return jass_calltriggercontext_ex(j, &(jassTriggerContextParams_t){
         .trigger = trigger, .unit = event->edict, .source = event->source, .value = event->value,
-        .event_type = (int32_t)event->type,
+        .amount = event->amount, .event_type = (int32_t)event->type,
         .dialog_id = event->dialog_id, .dialog_button_id = event->button_id,
         .event_player = event->player
             ? jass_getplayerbyindex(event->player - 1) : NULL,
@@ -3391,6 +3394,7 @@ static bool jass_snapshot_writecontext(jassSnapshot_t *snapshot, jassContext_t c
     };
     if (!jass_snapshot_writestr(snapshot, jass_functionname(context->func)) ||
         !jass_snapshot_io(snapshot, (void *)&context->eventValue, sizeof(context->eventValue)) ||
+        !jass_snapshot_io(snapshot, (void *)&context->eventAmount, sizeof(context->eventAmount)) ||
         !jass_snapshot_io(snapshot, (void *)&context->eventType, sizeof(context->eventType)) ||
         !jass_snapshot_io(snapshot, (void *)&context->soldUnitSpawnTime, sizeof(context->soldUnitSpawnTime)) ||
         !jass_snapshot_io(snapshot, (void *)&context->dialog_id, sizeof(context->dialog_id)) ||
@@ -3421,6 +3425,7 @@ static bool jass_snapshot_readcontext(jass_t *j, jassSnapshot_t *snapshot, jassC
     SAFE_DELETE(func, jass_free);
     if (has_func && !context->func) return false;
     if (!jass_snapshot_io(snapshot, &context->eventValue, sizeof(context->eventValue)) ||
+        !jass_snapshot_io(snapshot, &context->eventAmount, sizeof(context->eventAmount)) ||
         !jass_snapshot_io(snapshot, &context->eventType, sizeof(context->eventType)) ||
         !jass_snapshot_io(snapshot, &context->soldUnitSpawnTime, sizeof(context->soldUnitSpawnTime)) ||
         !jass_snapshot_io(snapshot, &context->dialog_id, sizeof(context->dialog_id)) ||

@@ -16,7 +16,6 @@ void repair_build_legacy(edict_t *ent, edict_t *building);
 void attack_melee(edict_t *ent);
 void build_build(edict_t *ent);
 void ai_train_build(edict_t *ent);
-void S_ResolveAttackHit(edict_t *attacker, edict_t *target, int damage);
 bool build_menu_send_builder(edict_t *clent, vec2_t const *location);
 void build_menu_selectlocation(edict_t *ent, uint32_t building_id);
 slkTestData_t *parse_slk_string(char const *slk_text);
@@ -8281,7 +8280,9 @@ TEST(wc3_building, scheduler_starts_queued_build_after_current_move_completes) {
     T_ASSERT(!queued_preview->inuse || queued_preview->spawn_time != queued_spawn_time);
 }
 
-TEST(wc3_building, scheduler_discards_queued_build_that_loses_its_resources) {
+/* A Shift-queued site is paid at the click (#1704, as 1.29.2 does), so an empty purse afterwards neither discards it
+ * nor is charged again when its turn comes. Before #1704 the entry was charged at its start and discarded here. */
+TEST(wc3_building, scheduler_starts_a_paid_queued_build_after_the_purse_empties) {
     edict_t *clent;
     edict_t *worker = building_begin_barracks_placement(&clent);
     vec2_t const move_target = { 0.0f, 0.0f };
@@ -8315,9 +8316,12 @@ TEST(wc3_building, scheduler_discards_queued_build_that_loses_its_resources) {
     }
 
     T_EQ(G_UnitQueuedOrderCount(worker), 0);
-    T_EQ(worker->orders->build_project, 0);
-    T_NULL(worker->orders->build_preview);
+    T_EQ(worker->orders->build_project, MAKEFOURCC('h', 'b', 'a', 'r'));
+    T_ASSERT(worker->orders->build_paid);
+    T_NOT_NULL(worker->orders->build_preview);
     T_ASSERT(!queued_preview->inuse || queued_preview->spawn_time != queued_spawn_time);
+    T_EQ(clent->client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 0);
+    T_EQ(clent->client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
 }
 
 TEST(wc3_building, build_preview_does_not_reveal_fog_before_construction_starts) {

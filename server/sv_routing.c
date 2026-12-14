@@ -1643,8 +1643,9 @@ bool CM_FindDirectApproachPointForRadius(vec2_t const *from, vec2_t const *targe
     return found;
 }
 
-float CM_DistanceToPathingFootprintFlags(struct edict_s const *target, vec2_t const *point,
-                                         uint8_t blocked_flags) {
+/* Gap from a world point to the target's blocked footprint cells: Euclidean, or the larger axis gap (`square`), which
+ * is how far a mover's square of pathing cells (footprint_cells) stands off it. */
+static float footprint_gap(struct edict_s const *target, vec2_t const *point, uint8_t blocked_flags, bool square) {
     point2_t center;
     pathTex_t const *pt;
     float best = FLT_MAX;
@@ -1680,14 +1681,22 @@ float CM_DistanceToPathingFootprintFlags(struct edict_s const *target, vec2_t co
             else if (point->x > max_x) dx = point->x - max_x;
             if (point->y < min_y) dy = min_y - point->y;
             else if (point->y > max_y) dy = point->y - max_y;
-            best = MIN(best, sqrtf(dx * dx + dy * dy));
+            best = MIN(best, square ? MAX(dx, dy) : sqrtf(dx * dx + dy * dy));
         }
     }
     return best;
 }
 
+float CM_DistanceToPathingFootprintFlags(struct edict_s const *target, vec2_t const *point, uint8_t blocked_flags) {
+    return footprint_gap(target, point, blocked_flags, false);
+}
+
 float CM_DistanceToPathingFootprint(struct edict_s const *target, vec2_t const *point) {
-    return CM_DistanceToPathingFootprintFlags(target, point, CM_PATHING_UNWALKABLE);
+    return footprint_gap(target, point, CM_PATHING_UNWALKABLE, false);
+}
+
+float CM_SquareGapToPathingFootprint(struct edict_s const *target, vec2_t const *point) {
+    return footprint_gap(target, point, CM_PATHING_UNWALKABLE, true);
 }
 
 static bool find_approach_point_to_footprint_for_radius(

@@ -67,8 +67,22 @@ uint32_t LeaderboardSetLabel(jass_t *j) { leaderboard_t *b=jass_checkhandle(j,1,
 uint32_t LeaderboardGetLabelText(jass_t *j) { leaderboard_t *b=jass_checkhandle(j,1,"leaderboard"); return jass_pushstring(j,b&&b->inuse?b->label:""); }
 uint32_t PlayerSetLeaderboard(jass_t *j) { player_t *p=jass_checkhandle(j,1,"player"); leaderboard_t *b=jass_checkhandle(j,2,"leaderboard"); if(p)G_SetPlayerLeaderboard(PLAYER_NUM(p),b); return 0; }
 uint32_t PlayerGetLeaderboard(jass_t *j) { player_t *p=jass_checkhandle(j,1,"player"); leaderboard_t *b=p?G_PlayerLeaderboard(PLAYER_NUM(p)):NULL; return b?jass_pushlighthandle(j,b,"leaderboard"):jass_pushnullhandle(j,"leaderboard"); }
-uint32_t LeaderboardSetLabelColor(jass_t *j) { leaderboard_t *b=jass_checkhandle(j,1,"leaderboard"); int32_t r=jass_checkinteger(j,2),g=jass_checkinteger(j,3),bl=jass_checkinteger(j,4),a=jass_checkinteger(j,5); if(b&&b->inuse){b->label_color=leaderboard_color(r,g,bl,a);b->label_color_set=true;G_MarkLeaderboardDirty(b);} return 0; }
-uint32_t LeaderboardSetValueColor(jass_t *j) { leaderboard_t *b=jass_checkhandle(j,1,"leaderboard"); int32_t r=jass_checkinteger(j,2),g=jass_checkinteger(j,3),bl=jass_checkinteger(j,4),a=jass_checkinteger(j,5); if(b&&b->inuse){b->value_color=leaderboard_color(r,g,bl,a);b->value_color_set=true;G_MarkLeaderboardDirty(b);} return 0; }
+/* 1.29.2 colours the rows the board has when the script asks, over a row's own colour; rows added later keep their
+ * player's colour and the title keeps LeaderBoard.fdf's gold (probe tools/parity/probes/leaderboard-colours.j). We
+ * kept one board colour that tinted the title and every later row, so Gem TD's gem rows drew in player colours. */
+static void leaderboard_color_rows(jass_t *j, bool value) {
+    leaderboard_t *b = jass_checkhandle(j, 1, "leaderboard");
+    color32_t c = leaderboard_color(jass_checkinteger(j, 2), jass_checkinteger(j, 3), jass_checkinteger(j, 4), jass_checkinteger(j, 5));
+    if (!b || !b->inuse) return;
+    FOR_LOOP(i, b->item_count) {
+        struct gleaderboarditem_s *it = &b->items[i];
+        if (value) it->value_color = c, it->value_color_set = true;
+        else it->label_color = c, it->label_color_set = true;
+    }
+    G_MarkLeaderboardDirty(b);
+}
+uint32_t LeaderboardSetLabelColor(jass_t *j) { leaderboard_color_rows(j, false); return 0; }
+uint32_t LeaderboardSetValueColor(jass_t *j) { leaderboard_color_rows(j, true); return 0; }
 uint32_t LeaderboardSetStyle(jass_t *j) { leaderboard_t *b=jass_checkhandle(j,1,"leaderboard"); if(b&&b->inuse){b->show_label=jass_checkboolean(j,2);b->show_names=jass_checkboolean(j,3);b->show_values=jass_checkboolean(j,4);b->show_icons=jass_checkboolean(j,5);G_MarkLeaderboardDirty(b);} return 0; }
 uint32_t LeaderboardSetItemValue(jass_t *j) { leaderboard_t *b=jass_checkhandle(j,1,"leaderboard"); struct gleaderboarditem_s *i=leaderboard_item(b,jass_checkinteger(j,2)); int32_t v=jass_checkinteger(j,3); if(i){i->value=v;G_MarkLeaderboardDirty(b);} return 0; }
 uint32_t LeaderboardSetItemLabel(jass_t *j) { leaderboard_t *b=jass_checkhandle(j,1,"leaderboard"); struct gleaderboarditem_s *i=leaderboard_item(b,jass_checkinteger(j,2)); cstring_t v=jass_checkstring(j,3); if(i){strlcpy(i->label,G_LevelString(v?v:""),sizeof(i->label));G_MarkLeaderboardDirty(b);} return 0; }

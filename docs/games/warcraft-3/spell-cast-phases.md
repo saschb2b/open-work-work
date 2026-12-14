@@ -41,8 +41,14 @@ run out and once stopped:
 | The backswing ends, or the channel runs out (Blizzard 6 s after its effect, no backswing) | `SPELL_FINISH`, then `SPELL_ENDCAST` | none: `GetSpellTargetUnit` is null, the point is (0, 0) |
 | A stop, a new order or a stun after the cast began, in the cast point, the backswing or the channel | `SPELL_ENDCAST` alone, at once | still the unit or point |
 | `RemoveUnit` on a channelling caster | `SPELL_ENDCAST` alone, inside the call | still the unit or point |
-| An instant spell (Divine Shield) | all five inside its order | none |
-| A Channel (`ANcl`) with no target, ordered by its Base Order ID | all five on its phases, as above | its caster, on every event, the end's too |
+| An instant spell (Divine Shield) | all five inside its order | its caster as the target unit, as any spell with no target |
+| A spell with no target: Thunder Clap, a Channel (`ANcl`) with no target ordered by its Base Order ID | all five on its phases, as above | its caster, on every event, the end's too |
+
+`GetSpellTargetUnit` of a spell with no target was measured with Thunder Clap (four Mountain Kings ordered by script,
+the hero-effect probes, #1657) and the no-target Channel; Divine Shield's target unit was not, and the engine names its
+caster as for every spell with no target (`spell_event`, `s_spell.c`). `tools/parity/probes/spell-target-self.j`
+logs Thunder Clap, Divine Shield, Avatar and a Blizzard point cast; it has not run on retail yet (on 2026-12-14 every
+retail run on the measuring machine ended with no result file and an empty game log).
 
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.
@@ -256,14 +262,14 @@ The effect fired at the order both ways; none of these waited the unit's `castpt
 | `unravenform` (a landing) | `DataD` + `Dur` | 1.6 s | 1.7 s |
 
 A landing is a flying form (`movetp` `fly`) turning into one that is not, a takeoff the reverse.
-`S_SpellMorphMs` (`s_spell.c`) gives Bear Form, Burrow and Stone Form that time and no cast point; a takeoff casts at
+`S_SpellMorphMs` (`s_spell.c`) gives Bear Form, Burrow, Stone Form and Storm Crow Form that time and no cast point; a takeoff casts at
 once (`spell_cast_now`). Their `A_EXECUTE` plays the morph clip and keeps the type; `spell_hold_end` sends `A_MORPH_END`
-and the ability turns the unit there (`bear_form_turn`, `crypt_fiend_burrow_turn`, `stone_form_execute`). A death
+and the ability turns the unit there (`bear_form_turn`, `crypt_fiend_burrow_turn`, `stone_form_execute`, `raven_form_turn`). A death
 during the hold leaves the old form; orders wait for the hold (above). A row with no `Dur` turns the unit at
 `A_EXECUTE`. The Crypt Fiend's 1.0 s clips end before its type changes, so each direction's clip end stands it in the
 form it is becoming. With 100 ms frames a 1.45 s hold ends on the 1.5 s frame, after that frame's timers, so the probe
-reads Bear Form and Burrow 0.1 s after 1.29.2 (t=26 against 25); Stone Form matches. Storm Crow Form (`s_raven.c`) is
-not cast through this path and still turns at once (`unravenform`, #1670). The computer's Druids of the Claw count a
+reads Bear Form and Burrow 0.1 s after 1.29.2 (t=26 against 25); Stone Form and Storm Crow Form match. Storm Crow
+Form became a cast for this ([Raven Form orders](unit-animation-properties.md#raven-form-orders)). The computer's Druids of the Claw count a
 mate on its `bearform` order as already turning (`ai_cast_bear`). Test: `games/warcraft-3/game/tests/t_morph_time.c`.
 
 ### Hex and Polymorph

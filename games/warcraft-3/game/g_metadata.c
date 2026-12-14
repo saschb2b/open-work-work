@@ -2331,6 +2331,11 @@ UnitData_t const *G_UnitData(uint32_t id) {
     row = FS_SLKLookup(&data_idx, ResolveUnitID(id));
     return row ? row : &zero;
 }
+/* A unit type some unit table, profile (or the map's object data) names. CreateUnit gives null for any other rawcode, as
+ * 1.29.2 does (#1746); any one table counts, since the test fixture's tables do not all list every unit. */
+bool G_UnitTypeExists(uint32_t id) {
+    return id && (G_UnitData(id)->id || G_UnitBalance(id)->id || G_UnitUI(id)->id || G_UnitProfile(id)->id);
+}
 UnitUI_t const *G_UnitUI(uint32_t id) {
     static UnitUI_t zero;
     UnitUI_t const *override = FindMapUnitUIOverride(id);
@@ -2643,13 +2648,12 @@ DestructableData_t const *G_DestructableData(uint32_t id) {
     return row ? row : &zero;
 }
 
-/* TFT stores collision in UnitBalance; ROC stores it in UnitData. */
-float G_UnitCollision(uint32_t id) {
-    UnitBalance_t const *b = G_UnitBalance(id);
-    if (b && b->collision > 0.f) return b->collision;
-    UnitData_t const *d = G_UnitData(id);
-    return d ? d->collision : 0.f;
+/* TFT stores collision in UnitBalance; ROC stores it in UnitData. Takes the rows, so a unit's own rows (edict_t.data)
+ * answer for that unit: a building's edict collision is its footprint's, not this authored size (s_attack.c). */
+float G_UnitRowsCollision(UnitBalance_t const *b, UnitData_t const *d) {
+    return b && b->collision > 0.f ? b->collision : d ? d->collision : 0.f;
 }
+float G_UnitCollision(uint32_t id) { return G_UnitRowsCollision(G_UnitBalance(id), G_UnitData(id)); }
 
 /* Whether a unit's classification list (`type`: "Undead,Peon", ...) holds a word. The list moved from UnitData (ROC)
  * to UnitBalance (TFT). Takes the rows, not a rawcode, so a unit's own rows (edict_t.data) answer for that unit. */

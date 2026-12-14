@@ -290,9 +290,10 @@ TEST(wc3_bot_items, hero_with_six_items_still_takes_a_tome) {
     T_ASSERT(bi_run(12));
     T_ASSERT(!hero->currentmove || hero->currentmove->proc != CAbilityInventory);
     tome = bi_item(&bi_tome, 200);
-    while (frames++ < 100 && G_GetItem(tome)->in_world && G_ItemCharges(tome))
+    while (frames++ < 100 && G_GetItem(tome)->in_world)
         T_ASSERT(bi_run(1));
-    T_EQ(G_ItemCharges(tome), 0);
+    /* Used up, not carried: a used-up tome keeps its charge as in 1.29.2 (#1759), so charges no longer say so. */
+    T_ASSERT(!G_GetItem(tome)->in_world && G_GetItem(tome)->pending_use_removal);
     T_ASSERT(G_GetItem(ring)->in_world);
     T_ASSERT(G_FindFreeInventorySlot(hero) < 0);
     bi_restore(f);

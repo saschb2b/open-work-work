@@ -49,8 +49,6 @@ void ui_selectskill(gameClient_t *client);
 
 /* Forward declarations for internal functions not in any public header. */
 bool  player_pay(player_t *ps, uint32_t project);
-void  T_Damage(edict_t *target, edict_t *attacker, int damage);
-int   G_AttackDamage(edict_t *attacker, edict_t *target, int base);
 void  attack_melee(edict_t *self);
 void  attack_melee_cooldown(edict_t *self);
 void  attack_ranged(edict_t *self);
@@ -2989,17 +2987,20 @@ TEST(wc3_combat, long_ranged_attack_animation_does_not_delay_weapon_cadence) {
     T_ASSERT(missile != NULL);
     if (!missile) return;
 
-    /* Recovery begins at release even though the finite attack clip remains. */
-    T_STREQ(u->currentmove->animation, "stand ready");
-    T_FEQ(u->wait, 0.9f, 0.02f);
+    /* The finite attack clip plays on after the release, as in 1.29.2 (t_attack_animation_tail.c); it used to enter
+     * "stand ready" here and cut the clip. */
+    T_STREQ(u->currentmove->animation, "attack range");
+    T_ASSERT(u->animation == &long_attack);
     T_ASSERT(u->goalentity == target);
 
-    /* The next attack begins from cooldown/backswing timing, well before the
-     * four-second animation would naturally reach its endfunc. */
-    for (frame = 0; frame < 100 && strcmp(u->currentmove->animation, "attack range"); frame++) {
+    /* The next attack begins from cooldown/backswing timing (0.9 s after the release), well before the four-second
+     * animation would naturally reach its endfunc. */
+    uint32_t const shot = u->unit_state->attack_cooldown_end_time;
+    for (frame = 0; frame < 100 && u->unit_state->attack_cooldown_end_time == shot; frame++) {
         level.time += FRAMETIME;
         u->currentmove->think(u);
     }
+    T_EQ(frame, 9);
     T_STREQ(u->currentmove->animation, "attack range");
     T_FEQ(u->wait, 0.1f, 0.02f);
 }
@@ -3999,7 +4000,7 @@ TEST(wc3_combat, attack_damage_uses_loaded_gameplay_constants) {
     game.constants.combatConstantsLoaded = true;
     game.constants.damageBonus[ATK_NORMAL][4] = 1.25f;
     game.constants.defenseArmor = 0.10f;
-    T_EQ(G_AttackDamage(a, t, 100), 104); /* 125 / 1.2 = 104.16... */
+    T_FEQ(G_AttackDamage(a, t, 100), 125.0f / 1.2f, 0.001f); /* 104.17: the fraction stays, as 1.29.2's (#1663) */
 
     game.constants.combatConstantsLoaded = old_loaded;
     game.constants.damageBonus[ATK_NORMAL][4] = old_mult;

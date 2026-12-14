@@ -339,7 +339,7 @@ TEST(wc3_line_weapons, an_ethereal_unit_in_the_band_takes_magic_only) {
         if (attacker) {
             T_ASSERT(line_attack(attacker, target).hit);
             T_FEQ(line_lost(target), 150.0f, 0.001f);
-            T_FEQ(line_lost(behind), 66.0f, 0.001f); /* 50 * 0.8 * 1.66 */
+            T_FEQ(line_lost(behind), 66.4f, 0.001f); /* 50 * 0.8 * 1.66, fraction kept (#1663) */
         }
     }
     line_end(&fix);
@@ -381,7 +381,7 @@ TEST(wc3_line_weapons, the_spill_distance_is_the_owners_researched_level) {
             T_ASSERT(line_attack(later, target).hit);
             T_FEQ(line_lost(wide), 100.0f, 0.001f);
             T_FEQ(line_lost(near), 50.0f, 0.001f);
-            T_FEQ(line_lost(far), 12.0f, 0.001f); /* the third unit pierced: 100 / 8 */
+            T_FEQ(line_lost(far), 12.5f, 0.001f); /* the third unit pierced: 100 / 8, fraction kept (#1663) */
 
             /* Player 1 has not researched it: the captured rider's hammer stops at its target. */
             G_SetUnitPlayer(later, 1);
@@ -391,7 +391,7 @@ TEST(wc3_line_weapons, the_spill_distance_is_the_owners_researched_level) {
             level.time += 4000;
             T_ASSERT(line_attack(later, target).hit);
             T_FEQ(line_lost(target), 400.0f, 0.001f);
-            T_FEQ(line_lost(far), 12.0f, 0.001f);
+            T_FEQ(line_lost(far), 12.5f, 0.001f);
             G_SetUnitPlayer(later, 0);
             G_SetUnitPlayer(target, 1);
             G_SetUnitPlayer(far, 1);

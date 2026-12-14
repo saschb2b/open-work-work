@@ -172,7 +172,12 @@ slides round it (`move_wait_at_blocker` in `s_move.c`, called from `unit_desired
 
 - **At a standing unit** it stands and asks for a new path from the budget (`move_path_granted`); once served, the
   detour search round the standing bodies (`move_idle_detour_steer`) is due at once. It asks once per
-  `MOVE_DETOUR_RETRY_MS` (500 ms): blocked again on its new way within that, it slides as before. A walker within
+  `MOVE_DETOUR_RETRY_MS` (500 ms): blocked again on its new way within that, it slides as before. An attack counts
+  the 500 ms from that search, so one following its detour route asks again at each stop and stands while standing
+  units shut its way; a point move counts them from its request and walks round, as 1.29.2's walker left a U of
+  paused units ([#1828](https://github.com/saschb2b/open-work-work/issues/1828),
+  [path requests](unit-placement-cells.md#path-requests)). Counted from the request for attacks too, the clash's
+  Footmen paced behind their fronts: 64 to 70 reversals and 44 of 48 engaged at 15 s. A walker within
   `MOVE_CROWD_REACH` of its own point does not ask: the crowd standing there settles it (`move_at_goal_crowd`,
   `t_move_crowd_settle.c`), and waiting there kept a block moved onto one point walking past its 5 s.
 - **A chaser behind a walker going its way** (headings less than 90 degrees apart) stands while that walker moves and

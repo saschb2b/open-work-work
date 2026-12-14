@@ -186,11 +186,20 @@ static uint32_t endurance_recipient_buff[MAX_ENTITIES];
 static uint32_t vampiric_recipient_buff[MAX_ENTITIES];
 static uint32_t thorns_recipient_buff[MAX_ENTITIES];
 static uint32_t trueshot_recipient_buff[MAX_ENTITIES];
+/* The edict lifetime (edict_t.serial) the recipient buffs above were written for: a unit in a recycled slot read the
+ * freed unit's aura buffs until its own first update, which scripts now see (#1840). */
+static uint32_t recipient_buff_serial[MAX_ENTITIES];
 static uint32_t regen_value_next_update[MAX_ENTITIES];
 static uint32_t regen_visual_next_update[MAX_ENTITIES];
 static void const *regen_value_ability_data[MAX_ENTITIES];
 
 static float aura_cache[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
+/* The 2 s checks that found a friendly aura's source without it since it was last there; it ends at the second
+ * (#1695). aura_cache_src is the edict number of the source whose value the slot holds. */
+static uint8_t aura_cache_misses[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
+static uint16_t aura_cache_src[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
+static bool aura_cache_hard[MAX_ENTITIES]; /* recipient or source turned inactive: drop what is gone at once */
+static uint32_t aura_cache_owner_seen[MAX_ENTITIES], aura_cache_owner_generation; /* ability/item ownership */
 static uint32_t aura_cache_next_update[MAX_ENTITIES];
 static uint32_t aura_cache_generation[MAX_ENTITIES];
 static uint32_t aura_cache_last_time = UINT_MAX;
@@ -210,6 +219,7 @@ static void aura_cache_update_time(void) {
         memset(regen_value_ability_data, 0, sizeof(regen_value_ability_data));
         memset(aura_cache_next_update, 0, sizeof(aura_cache_next_update));
         memset(aura_cache_generation, 0, sizeof(aura_cache_generation));
+        memset(aura_cache_hard, 1, sizeof(aura_cache_hard)); /* no value lingers into another map or test */
         memset(devotion_recipient_buff, 0, sizeof(devotion_recipient_buff));
         memset(unholy_recipient_buff, 0, sizeof(unholy_recipient_buff));
         memset(brilliance_recipient_buff, 0, sizeof(brilliance_recipient_buff));
@@ -649,7 +659,7 @@ static regenerationAuraInfo_t regen_value_cache[MAX_ENTITIES][REGEN_FAMILY_COUNT
 
 /* Ability and inventory ownership can change within a frame. Invalidate the
  * affected unit's resolved list and refresh recipients without waiting for the
- * periodic aura-value deadline. */
+ * periodic aura-value deadline; a friendly aura that refresh finds gone stays to the 2 s checks (aura_cache_linger). */
 void S_AuraProviderOwnershipChanged(edict_t *unit) {
     if (unit && unit->s.number < MAX_ENTITIES && g_edicts &&
         g_edicts + unit->s.number == unit) {
@@ -663,7 +673,7 @@ void S_AuraProviderOwnershipChanged(edict_t *unit) {
         aura_owned_ability_global_generation = 1;
     }
     regen_cache_frame = UINT_MAX;
-    memset(aura_cache_next_update, 0, sizeof(aura_cache_next_update));
+    aura_cache_owner_generation++;
     memset(regen_value_next_update, 0, sizeof(regen_value_next_update));
     memset(regen_visual_next_update, 0, sizeof(regen_visual_next_update));
 }
@@ -699,11 +709,17 @@ void G_ResetHeroPassiveCaches(void) {
     memset(vampiric_recipient_buff, 0, sizeof(vampiric_recipient_buff));
     memset(thorns_recipient_buff, 0, sizeof(thorns_recipient_buff));
     memset(trueshot_recipient_buff, 0, sizeof(trueshot_recipient_buff));
+    memset(recipient_buff_serial, 0, sizeof(recipient_buff_serial));
     memset(regen_value_cache, 0, sizeof(regen_value_cache));
     memset(regen_value_next_update, 0, sizeof(regen_value_next_update));
     memset(regen_visual_next_update, 0, sizeof(regen_visual_next_update));
     memset(regen_value_ability_data, 0, sizeof(regen_value_ability_data));
     memset(aura_cache, 0, sizeof(aura_cache));
+    memset(aura_cache_misses, 0, sizeof(aura_cache_misses));
+    memset(aura_cache_src, 0, sizeof(aura_cache_src));
+    memset(aura_cache_hard, 0, sizeof(aura_cache_hard));
+    memset(aura_cache_owner_seen, 0, sizeof(aura_cache_owner_seen));
+    aura_cache_owner_generation = 0;
     memset(aura_cache_next_update, 0, sizeof(aura_cache_next_update));
     memset(aura_cache_generation, 0, sizeof(aura_cache_generation));
     aura_cache_last_time = UINT_MAX;
@@ -1124,6 +1140,32 @@ static float aura_upgrade_bonus(edict_t const *source, uint32_t alias, uint32_t 
     return data == 1 ? G_UnitUpgradeAbilityBonus(source, ID_UPGRADE_EFFECT_AURA_DATA, alias) : 0.0f;
 }
 
+/* Whether the source edict `src` still provides the aura of slot `j` (false once its item or ability is gone), or is
+ * gone itself: a removed unit takes its aura at once, as before (not measured). */
+static bool aura_source_has(uint32_t src, uint32_t j) {
+    if (src >= (uint32_t)globals.num_edicts || !g_edicts[src].inuse) return true;
+    FOR_LOOP(i, regen_source_count)
+        if (regen_sources[i].source->s.number == src && regen_sources[i].combat[j].alias) return true;
+    return false;
+}
+
+/* Fix (#1695): a friendly aura whose source lost it (its item removed or dropped, its ability removed) keeps its value
+ * until the second of the recipient's 2 s checks (`due`) that finds it gone. 1.29.2
+ * (tools/parity/probes/item-aura-linger.j): three Footmen beside Paladins whose Ancient Janggo was removed at 1.0, 1.3
+ * and 1.6 s, and one beside a Paladin whose Devotion Aura was removed at 1.0 s, all kept the bonus to 4.6 s, it having
+ * come at 0.6 s: checks 2 s apart. Ours ended it at the removal. An ownership refresh between the checks neither
+ * drops it nor counts. A recipient out of reach, and an inactive source or recipient (`hard`), still lose it at the
+ * refresh that finds them so: leaving the reach lingers longer in 1.29.2, but how long is not settled. */
+static void aura_cache_linger(uint32_t n, float const *old, bool due, bool hard) {
+    FOR_LOOP(j, sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)) {
+        if (aura_cache[n][j] || !old[j] || hard || aura_cache_keys[j].enemy || aura_source_has(aura_cache_src[n][j], j) ||
+            (due && ++aura_cache_misses[n][j] >= 2))
+            aura_cache_misses[n][j] = 0;
+        else
+            aura_cache[n][j] = old[j];
+    }
+}
+
 static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
     uint32_t slot = sizeof(aura_cache_keys) / sizeof(*aura_cache_keys);
     uint32_t ability_generation;
@@ -1159,7 +1201,7 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
      * values keep their retail refresh cadence, but an active-state transition
      * invalidates the recipient snapshot before it can be observed again. */
     if (!S_AuraUnitActive(unit)) {
-        aura_cache_next_update[unit->s.number] = 0;
+        aura_cache_hard[unit->s.number] = true;
         return 0.0f;
     }
     ability_generation = G_AbilityDataGeneration();
@@ -1170,11 +1212,16 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
         bool const active = S_AuraUnitActive(source->source);
         if (active != source->active) {
             source->active = active;
-            aura_cache_next_update[unit->s.number] = 0;
+            aura_cache_hard[unit->s.number] = true;
         }
     }
-    if (level.time >= aura_cache_next_update[unit->s.number] ||
-        aura_cache_generation[unit->s.number] != ability_generation) {
+    if (aura_cache_generation[unit->s.number] != ability_generation) aura_cache_hard[unit->s.number] = true;
+    if (level.time >= aura_cache_next_update[unit->s.number] || aura_cache_hard[unit->s.number] ||
+        aura_cache_owner_seen[unit->s.number] != aura_cache_owner_generation) {
+        bool const due = level.time >= aura_cache_next_update[unit->s.number];
+        bool const hard = aura_cache_hard[unit->s.number];
+        float old[sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
+        memcpy(old, aura_cache[unit->s.number], sizeof(old));
         memset(aura_cache[unit->s.number], 0, sizeof(aura_cache[unit->s.number]));
         regen_aura_cache_update();
         FOR_LOOP(i, regen_source_count) {
@@ -1207,11 +1254,15 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
                          * not realdef, agility, upgrades, or current runtime armor. */
                         amount *= balance ? (float)balance->baseArmor : 0.0f;
                     }
-                    aura_cache[unit->s.number][j] = MAX(aura_cache[unit->s.number][j], amount);
+                    if (amount > aura_cache[unit->s.number][j])
+                        aura_cache[unit->s.number][j] = amount, aura_cache_src[unit->s.number][j] = aura->s.number;
                 }
             }
         }
-        aura_cache_next_update[unit->s.number] = level.time + AURA_UPDATE_MS;
+        aura_cache_linger(unit->s.number, old, due, hard);
+        if (due || hard) aura_cache_next_update[unit->s.number] = level.time + AURA_UPDATE_MS;
+        aura_cache_hard[unit->s.number] = false;
+        aura_cache_owner_seen[unit->s.number] = aura_cache_owner_generation;
         aura_cache_generation[unit->s.number] = ability_generation;
     }
     return aura_cache[unit->s.number][slot];
@@ -1336,6 +1387,7 @@ void S_UpdateHeroAuraEffects(edict_t *unit) {
     old_vampiric = vampiric_recipient_buff[unit->s.number];
     old_thorns = thorns_recipient_buff[unit->s.number];
     old_trueshot = trueshot_recipient_buff[unit->s.number];
+    recipient_buff_serial[unit->s.number] = unit->serial;
     brilliance = hero_aura_presentation(unit, ID_BRILLIANCE);
     brilliance_recipient_buff[unit->s.number] = brilliance.alias ? brilliance.buff : 0;
     hero_aura_sync_overlay(unit, ID_BRILLIANCE, brilliance_overlays, brilliance.alias ? &brilliance : NULL);
@@ -1379,40 +1431,19 @@ void S_UpdateHeroAuraEffects(edict_t *unit) {
         G_InvalidateUnitInfoPanel(unit);
 }
 
-uint32_t S_BrillianceAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return brilliance_recipient_buff[unit->s.number];
+/* One recipient buff of `unit`, only when it was written for this unit's lifetime. */
+static uint32_t recipient_buff(uint32_t const *buffs, edict_t const *unit) {
+    if (!unit || unit->s.number >= MAX_ENTITIES || recipient_buff_serial[unit->s.number] != unit->serial) return 0;
+    return buffs[unit->s.number];
 }
 
-uint32_t S_DevotionAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return devotion_recipient_buff[unit->s.number];
-}
-
-uint32_t S_UnholyAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return unholy_recipient_buff[unit->s.number];
-}
-
-uint32_t S_EnduranceAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return endurance_recipient_buff[unit->s.number];
-}
-
-uint32_t S_VampiricAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return vampiric_recipient_buff[unit->s.number];
-}
-
-uint32_t S_ThornsAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return thorns_recipient_buff[unit->s.number];
-}
-
-uint32_t S_TrueshotAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return trueshot_recipient_buff[unit->s.number];
-}
+uint32_t S_BrillianceAuraBuff(edict_t *unit) { return recipient_buff(brilliance_recipient_buff, unit); }
+uint32_t S_DevotionAuraBuff(edict_t *unit) { return recipient_buff(devotion_recipient_buff, unit); }
+uint32_t S_UnholyAuraBuff(edict_t *unit) { return recipient_buff(unholy_recipient_buff, unit); }
+uint32_t S_EnduranceAuraBuff(edict_t *unit) { return recipient_buff(endurance_recipient_buff, unit); }
+uint32_t S_VampiricAuraBuff(edict_t *unit) { return recipient_buff(vampiric_recipient_buff, unit); }
+uint32_t S_ThornsAuraBuff(edict_t *unit) { return recipient_buff(thorns_recipient_buff, unit); }
+uint32_t S_TrueshotAuraBuff(edict_t *unit) { return recipient_buff(trueshot_recipient_buff, unit); }
 
 float S_BrillianceManaRegen(edict_t *unit) { return hero_aura_bonus(unit, ID_BRILLIANCE, 1); }
 float S_DevotionArmorBonus(edict_t *unit) { return hero_aura_bonus(unit, ID_DEVOTION_AURA, 1); }
@@ -1467,7 +1498,7 @@ static uint32_t attack_modifier_code(edict_t *attacker, uint32_t *rank,
     return 0;
 }
 
-int S_SearingArrowDamage(edict_t *attacker, int damage) {
+float S_SearingArrowDamage(edict_t *attacker, float damage) {
     uint32_t code, level = 0;
     heroabilitystatus_t *manual = NULL;
     if (!attacker || !attacker->unit_state ||
@@ -1487,7 +1518,7 @@ int S_SearingArrowDamage(edict_t *attacker, int damage) {
         if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
         if (!paid) return damage;
     }
-    return damage + (int)S_SpellData(code, level, 1);
+    return damage + S_SpellData(code, level, 1);
 }
 
 /* Return the resolved Orb rank and its authored bonus only after the attack
@@ -1521,7 +1552,7 @@ bool S_ColdArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability
         attacker->unit_state->attack1.weapon == WPN_MISSILE && S_AttackArmOneShot(attacker, target, ability);
 }
 
-int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
+float S_ColdArrowsDamage(edict_t *attacker, edict_t *target, float damage) {
     uint32_t code = 0, level = 0;
     heroabilitystatus_t *manual = NULL;
     cstring_t buff_list, buff;
@@ -1578,7 +1609,7 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
     if (!buff) buff = passive_frost ? "Bfro" : "Bcsd";
     S_SpellApplyTimedTargetStatus(target, code, level, buff,
         S_SpellResistantDuration(code, level, target));
-    return damage + (int)S_SpellData(code, level, 1);
+    return damage + S_SpellData(code, level, 1);
 }
 
 /* Authored AbilityFunc MissileArt normally supplies this value. Keep the
@@ -1685,20 +1716,20 @@ BZ_ABILITY_PROC(CAbilityManaShield) {
 }
 
 /* Retail DataA is damage absorbed per mana and DataB is the fraction of each hit absorbed. */
-int S_ManaShieldDamage(edict_t *target, int damage) {
+float S_ManaShieldDamage(edict_t *target, float damage) {
     auraAbilityRef_t ref = mana_shield_ability(target);
     uint32_t code = ref.alias ? ref.alias : ID_MANA_SHIELD;
     uint32_t level = ref.level ? ref.level : G_UnitAbilityLevel(target, ID_MANA_SHIELD);
     uint32_t buff = level ? mana_shield_buff(code, level) : 0;
     float ratio, fraction, absorbed;
-    if (!buff || !G_UnitStatusLevel(target, buff) || damage <= 0 || target->mana.value <= 0.0f) return damage;
+    if (!buff || !G_UnitStatusLevel(target, buff) || damage <= 0.0f || target->mana.value <= 0.0f) return damage;
     ratio = S_SpellData(code, level, 1);
     fraction = MIN(1.0f, MAX(0.0f, S_SpellData(code, level, 2)));
     if (ratio <= 0.0f || fraction <= 0.0f) return damage;
-    absorbed = MIN((float)damage * fraction, target->mana.value * ratio);
+    absorbed = MIN(damage * fraction, target->mana.value * ratio);
     target->mana.value = MAX(0.0f, target->mana.value - absorbed / ratio);
     if (target->mana.value <= 0.0f) mana_shield_remove(target, buff);
-    return damage - (int)absorbed;
+    return damage - absorbed;
 }
 
 /* Called after the attack resolver has selected the active weapon profile.
@@ -1743,7 +1774,7 @@ bool S_EvasionRoll(edict_t *target) {
     return chance > 0.0f && (float)(G_Rand() % 10000) / 10000.0f < chance;
 }
 
-int S_CriticalStrikeDamage(edict_t *attacker, int damage) {
+float S_CriticalStrikeDamage(edict_t *attacker, float damage) {
     /* Resolve the owned alias/rank, not only the inherited parent: creep and
      * campaign variants can author distinct chance and damage multipliers. */
     static uint32_t const bases[] = {
@@ -1756,9 +1787,9 @@ int S_CriticalStrikeDamage(edict_t *attacker, int damage) {
         if (!own.level) continue;
         if ((float)(G_Rand() % 100) >= S_SpellData(own.alias, own.level, 1)) return damage;
         {
-            int const crit = (int)((float)damage * MAX(1.0f, S_SpellData(own.alias, own.level, 2)));
+            float const crit = damage * MAX(1.0f, S_SpellData(own.alias, own.level, 2));
             char text[24];
-            snprintf(text, sizeof(text), "%d!", crit);
+            snprintf(text, sizeof(text), "%d!", (int)crit);
             G_CombatFloatingText(attacker, "CriticalStrike", text);
             return crit;
         }

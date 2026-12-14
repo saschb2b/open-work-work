@@ -29,7 +29,7 @@ Current examples:
 | Stat/effect | Ledger and calculation | Consumer |
 | --- | --- | --- |
 | Attack damage | `unitAttack_t.permanentDamageBonus` / `temporaryDamageBonus`; primary Hero attribute is rebuilt from `UnitWeapons` | `ai_rolldamage1`, then attack-resolution modifiers; use `G_Apply*AttackDamageBonus` |
-| Armor | `permanent_armor_bonus` / `temporary_armor_bonus`; `armor_value` is rebuilt from base armor and Agility | `G_UnitArmorValue`, shared by physical damage and HUD; use `G_Apply*ArmorBonus` |
+| Armor | `permanent_armor_bonus` / `temporary_armor_bonus`; `armor_value` is rebuilt from base armor and Agility | `G_UnitArmorValue`, shared by physical damage, HUD and `BlzGetUnitArmor` (1.29.2 counts buffs and auras there, #1665); use `G_Apply*ArmorBonus` |
 | Maximum health | `permanent_health_bonus` / `temporary_health_bonus`; use `G_Apply*MaxHealthBonus` | Hero recomputation and health cap |
 | Maximum mana | Hero Intelligence, player-owned `rmnx` research via `G_UnitUpgradeEffectBonus`, plus `temporary_mana_bonus`; temporary changes use `G_ApplyTemporaryMaxManaBonus` | Hero recomputation and mana cap |
 
@@ -95,50 +95,65 @@ is still unused.
 `unit_effective_speed` (`games/warcraft-3/game/skills/s_move.c`) is the one place a unit's speed is computed; every
 step, arrival tolerance and group cap reads it through `unit_movedistance`. It starts from `unitinfo.MoveSpeed`
 (spawn copies `UnitBalance.spd`; `SetUnitMoveSpeed` writes it), adds the flat bonuses (Boots of Speed), multiplies
-the percentage modifiers and the per-ability factors, and then holds the result to retail's limits
-(`unit_clamp_speed`):
+by one factor of 1 plus the sum of the percentage modifiers, and then holds the result to retail's limits
+(`unit_clamp_speed`).
+
+**Speed modifiers add up.** 1.29.2 sums the percentages of buffs, slows, auras, items and Wind Walk
+([#1713](https://github.com/saschb2b/open-work-work/issues/1713), `tools/parity/probes/unit-buff-stacking.j` on
+(4)LostTemple.w3m, a Footman of 270): Bloodlust (`Ablo` DataB +25%) 337, Bloodlust and Slow (-60%) 175 (walking about
+157 a second), Bloodlust and level 1 Endurance Aura (+10%) 364. The engine multiplied each source as its own factor,
+135 (held at 150) and 371. Slow, Defend, Magic Defense and Slow Aura come from `S_HumanMoveFactor` (1 less their sum);
+Purge's fading slow and Banish add their reductions too. MiscGame's `MoveSpeedBonusesStack=0` is about two bonuses of
+one kind, not this sum. Earthquake still applies after the sum, with its floor of 140 (not measured against
+another modifier). Whether the flat Boots of Speed add before or after the percentages is not measured; the engine
+adds them first.
 
 | Limit | Source | Retail 1.29.2 |
 | --- | --- | --- |
 | A unit's minimum and maximum | `Units\MiscGame.txt` `[Misc]` `MinUnitSpeed`, `MaxUnitSpeed` | 150, 400 |
 | A building type's (an uprooted Ancient: `isbldg=1`, `spd=40`) | `MinBldgSpeed`, `MaxBldgSpeed` | 25, 400 |
 | One unit type's own | `Units\UnitBalance.slk` `minSpd`, `maxSpd`; 0 means the Misc limit | critters `minSpd=100`, `ntor` 75, `nskk` 200; `Nal2`/`Nal3`/`Nalm` (Naga Sea Witch) `maxSpd=522` |
-| A map saved in the Reign of Chaos format | 25 as the unit minimum, in the code (`ROC_MAP_MIN_UNIT_SPEED`) | see below |
+| A map saved in the Reign of Chaos format | the same Misc limits: no 25 | see below |
 
 So a Footman (270) under Slow (`Aslo` DataA 0.6) walks at 150, not 108, and a Blademaster (320) under level 3
 Endurance Aura (`AOae` DataA 0.3) runs at 400, not 416, with or without Boots of Speed (`AIms` DataA 60). The four
 Misc keys are read by `G_InitSpeedConstants` (`g_main.c`) into `game.constants`; a map's `war3mapMisc.txt` is read
 before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without a key gets the 1.29.2 value.
 
-- **The Reign of Chaos minimum.** `MiscGame.txt` says above `MinUnitSpeed`: "Maps saved with a Reign of Chaos
-  version of the editor will use 25 for the min unit speed value since it wasn't increased to 150 until Frozen
-  Throne." No data file carries that 25, so it is a constant, applied where `G_IsReignOfChaosMap` holds (w3i format
-  24 or lower). All 45 retail `.w3m` maps are format 18 and all `.w3x` maps format 25. Which mark the retail
-  executable tests is not in the data: 43 of those `.w3m` were saved by editor builds 6030 to 6060, the editor that
-  shipped with The Frozen Throne, and only two by older builds, so "the map's format" is our reading of "a Reign of
-  Chaos version of the editor". The building minimum and both maximums are the same on every map.
-- **`SetUnitMoveSpeed` holds the speed it sets** to the same limits, without the Reign of Chaos 25
-  (`S_UnitSetMoveSpeed`, [#900](https://github.com/saschb2b/open-work-work/issues/900)). 1.29.2 on (4)LostTemple.w3m,
+- **No Reign of Chaos minimum.** `MiscGame.txt` says above `MinUnitSpeed` (in `War3.mpq` and `War3x.mpq` alike,
+  both with `MinUnitSpeed=150`): "Maps saved with a Reign of Chaos version of the editor will use 25 for the min unit
+  speed value since it wasn't increased to 150 until Frozen Throne." 1.29.2 does not do that
+  ([#1681](https://github.com/saschb2b/open-work-work/issues/1681)): on (4)LostTemple.w3m, a w3i format 18 map like
+  all 45 retail `.w3m`, a Footman (270) under Slow, two Slows, Cripple, or Slow and Cripple reads 150 from
+  `GetUnitMoveSpeed` and walks 130 to 150 a second (with The Frozen Throne's data). The engine used to apply a
+  constant 25 there and walked them at 108, 107, 62 and 25. Whether retail with Reign of Chaos data alone keeps 150
+  is not measured; that data's own `MinUnitSpeed` is 150 too.
+- **`SetUnitMoveSpeed` holds the speed it sets** to the same limits (`S_UnitSetMoveSpeed`, [#900](https://github.com/saschb2b/open-work-work/issues/900)). 1.29.2 on (4)LostTemple.w3m,
   a format 18 map (`tools/parity/probes/set-unit-move-speed.j`): a Footman set to 0, 50, 100 or 149 reads 150 from
   `GetUnitMoveSpeed` and walks 150 a second; 450, 522 or 600 read and walk 400; 200, 270 and 400 stay. The setter
-  stored the number as it came, so a Footman set to 0 read 0 and walked on at its type's 270. Whether a slowed unit
-  on such a map goes below 150 is not measured. A type without a speed keeps the number it is given (not measured).
+  stored the number as it came, so a Footman set to 0 read 0 and walked on at its type's 270. A type without a speed keeps the number it is given (not measured).
 - **A unit that cannot move keeps 0.** The minimum is not applied to a unit without a speed (a building), nor to one
-  an effect holds through its speed: Aerial Shackles' `Bmlt` and Purge's pause make the product 0 while
+  an effect holds through its speed: Aerial Shackles' `Bmlt` and Purge's pause make the speed 0 (any bonus aside) while
   `S_UnitCanTranslate` is false. A unit that is only slowed to nothing (modifiers of -100% or more) can still
   translate and gets the minimum. Stun, Ensnare, Entangling Roots and a rooted Ancient do not go through the speed
   at all: `S_UnitCanTranslate` and `AI_IMMOBILE` stop their orders, and their speed stays the nominal one.
 - **Speed items and Wind Walk are percentages like the others.** See [the bonus fields](#which-field-holds-a-movement-speed-bonus).
 - **Earthquake** keeps its own floor of 140 (`EARTHQUAKE_MIN_MOVE_SPEED`) inside the product; under the stock limits
-  the unit minimum of 150 is what a player sees, and the 140 only shows on a Reign of Chaos map or for a unit type
-  with a lower `minSpd`.
+  the unit minimum of 150 is what a player sees, and the 140 only shows for a map or a unit type with a lower
+  minimum.
 - **The readouts.** The info panel's Move Speed word (the armor tooltip, `hud_infopanel.c`) reads the speed the unit
   moves at, through `S_UnitMoveSpeed`, so it changes under Slow, an aura or Boots of Speed as retail's does. The word's
   bounds are `UI\MiscData.txt` `[InfoPanel]` `SpeedVerySlow=175`, `SpeedSlow=220`, `SpeedAverage=280`,
   `SpeedFast=350` (below the first is "Very Slow", from the last up "Very Fast") and its texts `GlobalStrings.fdf`
   `MOVESPEEDVERYSLOW` to `MOVESPEEDVERYFAST`. A Slowed Footman reads "Very Slow" (150), one under level 1 Endurance
   Aura "Fast" (297); the word used to come from `unitinfo.MoveSpeed`, the base, and read "Average" in both. JASS
-  `GetUnitMoveSpeed` deliberately stays the base: see
+  `GetUnitMoveSpeed` answers the same speed, as 1.29.2's does: a Footman slowed by Thunder Clap reads 150 and 270
+  when the buff ends ([#1664](https://github.com/saschb2b/open-work-work/issues/1664)), a Paladin with Boots of Speed
+  350 and a Footman beside a Paladin carrying the Ancient Janggo of Endurance 296
+  ([#1693](https://github.com/saschb2b/open-work-work/issues/1693), `tools/parity/probes/item-aura.j`); it answered
+  the base, 270 and 290 (`wc3_get_unit_move_speed.*`). The probe prints `R2I(GetUnitMoveSpeed(u))`: retail's 296
+  and 318 under the Janggo are one below 270 × 1.1 and 290 × 1.1, so its value is a little under 297 and 319, where
+  the engine's is 297 and 319 and prints them (not explained). See
   [the JASS contracts](custom-map-script-contracts.md#jass). A Locust Swarm member steers with the base
   (`locust_steer`), which is its effective speed too: the locust `uloc` has `spd=400`, the stock `MaxUnitSpeed`,
   and carries Locust (`Aloc`), so no aura, buff or item reaches it. Only a map that lowers `MaxUnitSpeed` below 400

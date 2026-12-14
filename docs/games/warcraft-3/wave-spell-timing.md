@@ -2,7 +2,7 @@
 
 When the waves of the channelled area spells land and how long their caster channels. The thinkers are in
 `games/warcraft-3/game/skills/s_area_spell.c` (Blizzard, Rain of Fire, Starfall, Tranquility, Death and Decay),
-`s_requested_abilities.c` (Earthquake), `s_monsoon.c` and `s_volcano.c`; the tests are
+`s_requested_abilities.c` (Earthquake, Bladestorm), `s_monsoon.c` and `s_volcano.c`; the tests are
 `games/warcraft-3/game/tests/t_wave_spell_timing.c`
 (`python3 tools/oww.py test wc3-engine 'wc3_wave_spell_timing.*'`).
 
@@ -33,20 +33,37 @@ What is data and what is inferred:
 - **Inferred from the data:** `Cast` is the interval between waves and the channel lasts waves x `Cast`. This gives a
   level 1 Blizzard six waves over six seconds, level 2 eight and level 3 ten, which is the established retail
   behavior (one wave per second). No retail capture of the timing is recorded in these docs.
-- **Established behavior, not data:** a Blizzard wave's shards fall first and their damage lands when they hit,
-  0.8 s later (`BLIZZARD_SHARD_DELAY_MS`, from Warsmash's Blizzard).
+- **Measured (1.29.2):** a wave's shards or meteors fall first and their damage lands when they hit, 0.9 s after the
+  EFFECT for both spells (`tools/parity/probes/hero-effects-human.j` and `hero-effects-neutral1.j`): `WAVE_FALL_MS`.
+  The engine used Warsmash's 0.8 s until December 2026, one frame short once the cast's EFFECT moved a frame earlier.
+- **Measured (1.29.2):** a unit carries one Rain of Fire burn, which each wave that hits it renews. It ticks
+  `DataE` with the wave and then once a second until `Dur` - 1 s after the last wave: waves + `Dur` - 1 ticks (8 at
+  level 1, 10 at level 2: 190 and 340 to a Footman with 0 armor). `BNrd` (BuffID's first, the burn's flame art) stays
+  until `Dur` after the last wave, `BNrf` (the second) one interval after it.
 
-The engine schedules wave k's shards at k x `Cast` after the channel began, its damage 0.8 s after them (never more
-than one interval: a custom row with `Cast` under 0.8 s lands each wave as the next one's shards fall), and releases
+The engine schedules wave k's shards at k x `Cast` after the channel began, its damage 0.9 s after them (never more
+than one interval: a custom row with `Cast` under 0.9 s lands each wave as the next one's shards fall), and releases
 the caster at waves x `Cast`, once the last wave has landed. Deadlines are absolute, so frame timing never stretches
-the channel. Rain of Fire's waves land the moment they are issued (its shards are presentation only), the first at
-the cast, one every `Cast`, and the channel likewise ends at waves x `Cast`. Breaking the channel (an order, a stun,
-death) stops further waves: shards already falling do not land, while Rain of Fire's landed burns run on.
+the channel. Rain of Fire's waves run through the same scheduler (`area_wave_step` in `s_area_spell.c`), so its
+meteors fall for the same 0.9 s. Its burn is one thinker per unit (`rain_of_fire_burn`), renewed by each hit. Breaking
+the channel (an order, a stun, death) stops further waves: shards already falling do not land, while Rain of Fire's
+landed burns run on.
 
 Before December 2026 Blizzard waited `Cast` before its first shards and a full `Cast` after each impact: 1.8 s a
 wave, about 12 s for six, so a Blizzard channelled twice as long as its data says and did half its damage per
-second. Rain of Fire divided `Dur` by the waves: six waves 0.5 s apart in three seconds. Players' and computers'
+second. Rain of Fire divided `Dur` by the waves: six waves 0.5 s apart in three seconds. Until December 2026 its
+waves also hit at the EFFECT, and each wave started a burn of its own, three ticks from one second after it: 18
+ticks at level 1, 240 damage where 1.29.2 deals 190, and neither buff (#1821; `wc3_rain_of_fire_burn.*`). Players' and computers'
 casts share these thinkers (`ai-spell-casting.md`).
+
+## Bladestorm
+
+Bladestorm (`AOww`) is not channelled, but it deals its damage in ticks. Its `DataA` is damage per second, and
+1.29.2 splits it into five ticks a second of `DataA` / 5 (22 at level 1). The first tick lands 0.2 s after the cast
+and the last on the expiry. For a Footman (`Dur` 7) that is 0.20 ... 7.00, 35 hits for 770, measured by
+`tools/parity/probes/hero-effects-orc.j` (round Bladestorm). The row has no interval cell, so the 0.2 s is
+`BLADESTORM_TICK_MS` beside `whirlwind_think`. Until December 2026 the engine dealt the whole `DataA` at the cast
+and then once a second, 7 hits from 0.0 to 6.1 (#1789; `wc3_bladestorm_ticks.*`).
 
 ## The other wave spells
 

@@ -154,6 +154,9 @@ bool CM_FindInnerApproachPointToFootprintForRadius(struct edict_s const *target,
 float CM_DistanceToPathingFootprint(struct edict_s const *target, vec2_t const *point);
 float CM_DistanceToPathingFootprintFlags(struct edict_s const *target, vec2_t const *point,
                                          uint8_t blocked_flags);
+/* The larger axis gap from a world point to the same footprint: a mover whose square of CM_FootprintCells cells is
+ * pressed against it stands half that square off. FLT_MAX without a usable footprint. */
+float CM_SquareGapToPathingFootprint(struct edict_s const *target, vec2_t const *point);
 box2_t CM_GetWorldBounds(void);
 
 void CM_BakeStaticObstacles(void);

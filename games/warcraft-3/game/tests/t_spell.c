@@ -2641,6 +2641,8 @@ TEST(wc3_spell, combat_aura_alias_resolution_scales_with_edicts) {
 
     FOR_LOOP(i, AURA_SOURCES) T_ASSERT(G_ActorRemoveSkill(sources[i], MAKEFOURCC('X','U','a','u')));
     level.time = AURA_UPDATE_MS; level.framenum++;
+    T_FEQ(S_UnholyHealthRegen(targets[0]), 10.0f, 0.001f); /* the first check without it keeps it (#1695) */
+    level.time += AURA_UPDATE_MS; level.framenum++;
     T_FEQ(S_UnholyHealthRegen(targets[0]), 0.0f, 0.001f);
     T_ASSERT(G_ActorAddSkill(sources[0], MAKEFOURCC('X','U','a','u')));
     level.time += AURA_UPDATE_MS; level.framenum++;
@@ -4984,7 +4986,8 @@ TEST(wc3_save, stampede_collision_delay_and_explosion_resume_from_save) {
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
-TEST(wc3_spell, bladestorm_deals_110_damage_to_nearby_enemy_ground_units) {
+/* One tick is a fifth of DataA (#1789: five ticks a second; t_bladestorm_ticks.c times them). */
+TEST(wc3_spell, bladestorm_tick_hits_nearby_enemy_ground_units) {
 	const char slk[] =
 		"ID;PWXL;N;EBB;Y2;X4\n"
 		"C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\n"
@@ -5024,7 +5027,7 @@ TEST(wc3_spell, bladestorm_deals_110_damage_to_nearby_enemy_ground_units) {
 	thinker->spawn_time = G_Time() + 5000;
 	whirlwind_think(thinker);
 
-	T_FEQ(ground_enemy->health.value, 190.0f, 0.001f);
+	T_FEQ(ground_enemy->health.value, 278.0f, 0.001f);
 	T_FEQ(air_enemy->health.value, 300.0f, 0.001f);
 	T_FEQ(ally->health.value, 300.0f, 0.001f);
 	T_FEQ(distant_enemy->health.value, 300.0f, 0.001f);
@@ -6430,7 +6433,7 @@ TEST(wc3_spell, defend_data_b_and_e_scale_outgoing_and_magic_attack_damage) {
 	T_EQ(S_HumanAttackDamage(attacker, target, 100), 75);
 	memset(attacker->unit_state->statuses, 0, sizeof(attacker->unit_state->statuses));
 	attacker->unit_state->attack1.type = ATK_MAGIC; unit_addstatus(target, "Adef", 1);
-	T_EQ(S_HumanAttackDamage(attacker, target, 100), 60);
+	T_FEQ(S_HumanAttackDamage(attacker, target, 100), 60.0f, 0.001f); /* real damage: 100 x 0.6f is not exactly 60 */
 
 	G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -9304,7 +9307,9 @@ TEST(wc3_spell, melee_spells_use_authored_status_and_bonus_values) {
 	T_ASSERT(unit_status_can_steal(unit_findstatus(enemy, MAKEFOURCC('B','f','a','e'))));
 	T_FEQ(G_UnitArmorValue(enemy), 2.0f, 0.001f);
 	test_execute_code(caster, "Arej", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ally));
-	T_ASSERT(S_UnitHasStatus(ally, MAKEFOURCC('B','r','e','j'))); T_FEQ(S_RejuvHealRate(ally), 400.0f / 12.0f, 0.01f);
+	T_ASSERT(S_UnitHasStatus(ally, MAKEFOURCC('B','r','e','j')));
+	/* DataA over Dur: one step of 400 / 12 a second after the effect (#1662). */
+	level.time += 1000; unit_updatestatuses(ally); T_FEQ(ally->health.value, 60.0f + 400.0f / 12.0f, 0.01f);
 	T_EQ(unit_findstatus(ally, MAKEFOURCC('B','r','e','j'))->buff_flags &
 		(WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_MAGICAL),
 		WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_MAGICAL);
@@ -11385,7 +11390,7 @@ TEST(wc3_spell, moon_glaive_research_grants_and_revokes_second_bounce) {
     first->health.value = second->health.value = 500;
     S_MoonGlaiveAttack(huntress, primary, 50);
     T_FEQ(first->health.value, 475, 0.001f);
-    T_FEQ(second->health.value, 488, 0.001f); /* floor(50 * 0.5 * 0.5) */
+    T_FEQ(second->health.value, 487.5f, 0.001f); /* 50 * 0.5 * 0.5 = 12.5, fraction kept (#1663) */
     T_FEQ(out_of_range->health.value, 500, 0.001f);
 
     G_SetPlayerTechResearched(&game.clients[0], MAKEFOURCC('R','e','m','g'), 0);

@@ -10,6 +10,7 @@
 #include "hud_local.h"
 #include "hud_utils.h"
 #include "../skills/s_skills.h"
+#include "../units/stock.h"
 
 #define INVENTORY_CHARGE_FONT_SIZE 10
 #define DAMAGE_TOOLTIP_TIP_SIZE 256 // bytes; fits one localized label with color codes and NUL for tooltip formatting
@@ -857,13 +858,9 @@ static void InfoPanelAppendDamageMatchups(char *body, size_t body_size, attackTy
     }
 }
 
+/* The tooltip's damage reduction in percent: the factor hits use (S_ArmorDamageFactor), so -30 armor reads as -20 does. */
 static int32_t InfoPanelDamageReduction(float armor) {
-    float const coefficient = game.constants.combatConstantsLoaded
-        ? game.constants.defenseArmor : 0.06f;
-    float reduction;
-
-    if (armor >= 0.0f) reduction = 1.0f - 1.0f / (1.0f + armor * coefficient);
-    else reduction = 1.0f - (2.0f - powf(1.0f - coefficient, -armor));
+    float const reduction = 1.0f - S_ArmorDamageFactor(armor);
     return (int32_t)(reduction * 100.0f + (reduction >= 0.0f ? 0.5f : -0.5f));
 }
 
@@ -1747,9 +1744,7 @@ void Get_Commands_f(edict_t *ent) {
         gi.unicast(ent);
     }
     memset(&ent->client->menu, 0, sizeof(ent->client->menu));
-    if (!selected || (!G_UnitCanControl(ent->client, selected) &&
-                      !G_CanUseItemShop(ent->client, selected) &&
-                      !G_CanUseUnitShop(ent->client, selected))) {
+    if (!selected || (!G_UnitCanControl(ent->client, selected) && !G_ShopShowsMerchandise(ent->client, selected))) {
         UI_ClearLayer(ent, LAYER_COMMANDBAR);
         return;
     }
@@ -1761,7 +1756,7 @@ void Get_Commands_f(edict_t *ent) {
     previous_ui_client = ui_current_client;
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(LAYER_COMMANDBAR);
-    if (G_CanUseItemShop(ent->client, selected) || G_CanUseUnitShop(ent->client, selected)) {
+    if (G_ShopShowsMerchandise(ent->client, selected)) {
         uint8_t const shop_count = G_GetShopButtons(&(shopItemButtonsParams_t){
             .client = ent->client, .shop = selected, .buttons = buttons, .max_buttons = 12 });
         uint8_t const unit_count = G_GetCommandButtons(selected, unit_buttons,

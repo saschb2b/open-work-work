@@ -78,6 +78,21 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 246 (browser 106) adds `gameEvent_t.amount` to the queued event's fields, and the JASS context's
+`eventAmount` to its snapshot (JASS snapshot version 15) ([damage is a real
+number](attack-damage.md#damage-is-a-real-number), #1663): a damaged event still queued, or a handler asleep after
+it, keeps the fraction of the damage for `GetEventDamage`. The queued event's `is_attack`, which the field list
+never named, is saved too. `wc3_damage_fraction.*_through_a_save` save one of each and read 45.5 after the load.
+
+Version 247 (browser 107) drops the leaderboard's own label and value colours from `gleaderboard_s`:
+`LeaderboardSetLabelColor` and `LeaderboardSetValueColor` colour the rows the board has when they are called, as
+1.29.2 does, so each row's `label_color` and `value_color` are all that is kept
+(`wc3_leaderboard_label_colour.*`).
+
+Version 248 (browser 108) adds `unitOrders_t.build_paid` (#1704, [paying for a building](building-construction/build-cost-at-order.md)):
+a worker's pending build order took the building's cost when it was given, and gives it back if the worker never
+starts the site. Kept by the raw orders record; `wc3_build_cost.a_paid_order_stays_paid_through_a_save`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

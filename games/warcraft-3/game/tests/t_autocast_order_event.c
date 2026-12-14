@@ -57,7 +57,7 @@ static char const aoev_profile[] =
     "[Ainf]\nOrder=innerfire\nOrderon=innerfireon\nOrderoff=innerfireoff\n"
     "[ACf2]\nOrder=frostarmor\nOrderon=frostarmoron\nOrderoff=frostarmoroff\n";
 
-typedef enum { AOEV_FOE, AOEV_FIGHTER, AOEV_WOUNDED } aoevTarget_t; /* who an autocast is for */
+typedef enum { AOEV_FOE, AOEV_FIGHTER, AOEV_WOUNDED, AOEV_ATTACKED } aoevTarget_t; /* who an autocast is for */
 
 /* One autocast: the caster's ability list, the rawcode, the order its cast issues, its target, and whether the
  * caster is a creep. */
@@ -74,7 +74,7 @@ static aoevCase_t const aoev_cases[] = {
     { { .abilList = "Acrs" }, AOEV('A','c','r','s'), "curse", AOEV_FOE, false },         /* Banshee */
     { { .abilList = "Ahea" }, AOEV('A','h','e','a'), "heal", AOEV_WOUNDED, false },      /* Priest, idle */
     { { .abilList = "Ainf" }, AOEV('A','i','n','f'), "innerfire", AOEV_FIGHTER, false }, /* Priest */
-    { { .abilList = "ACf2" }, AOEV('A','C','f','2'), "frostarmor", AOEV_FIGHTER, false }, /* Frost Armor */
+    { { .abilList = "ACf2" }, AOEV('A','C','f','2'), "frostarmor", AOEV_ATTACKED, false }, /* Frost Armor */
     { { .abilList = "ACsw" }, AOEV('A','C','s','w'), "slow", AOEV_FOE, true },           /* Kobold Geomancer */
     { { .abilList = "ACcs" }, AOEV('A','C','c','s'), "curse", AOEV_FOE, true },          /* Satyr Shadowdancer */
 };
@@ -126,6 +126,13 @@ static void aoev_fight(edict_t *unit, edict_t *victim) {
     order_attack(unit, victim);
 }
 
+/* The same with a weapon that swings and hits: an attack that reaches its damage point, which Frost Armor is for. */
+static void aoev_swing(edict_t *unit, edict_t *victim) {
+    unit->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .cooldown = 1.0f, .damagePoint = 0.3f, .range = 100.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
+    unit->unit_state->weaps_on = WC3_WEAPS_ON_SET | 1u;
+    order_attack(unit, victim);
+}
+
 /* The case's caster with its autocast on and the one unit it is for; returns the caster. */
 static edict_t *aoev_scene(aoevCase_t const *c, edict_t **target) {
     uint32_t const side = c->target == AOEV_FOE ? 1 : c->creep ? PLAYER_NEUTRAL_AGGRESSIVE : 0;
@@ -133,6 +140,7 @@ static edict_t *aoev_scene(aoevCase_t const *c, edict_t **target) {
     *target = aoev_unit(AOEV_NEAR, side, NULL);
     if (c->target == AOEV_FOE) aoev_fight(*target, caster);
     if (c->target == AOEV_FIGHTER) aoev_fight(*target, aoev_unit(AOEV_NEAR + 80.0f, 1, NULL));
+    if (c->target == AOEV_ATTACKED) aoev_swing(aoev_unit(AOEV_NEAR + 60.0f, 1, NULL), *target); /* #1631 */
     if (c->target == AOEV_WOUNDED) (*target)->health.value = AOEV_HURT;
     T_ASSERT(G_SetUnitAutocast(caster, c->code, true));
     return caster;
@@ -169,9 +177,7 @@ TEST(wc3_autocast_order_event, autocast_issues_its_target_order_before_the_chann
         T_ASSERT(order != UINT32_MAX && order < channel);
         if (order != UINT32_MAX) {
             T_EQ(G_QueuedEvent(order)->source, G_QueuedEvent(channel)->source);
-            /* TODO (#1631): the engine's Frost Armor goes on its caster first; 1.29.2's Lich put it on its Footman
-             * under attack (ac1.j). */
-            T_ASSERT(c->code == AOEV('A','C','f','2') || G_QueuedEvent(channel)->source == target);
+            T_EQ(G_QueuedEvent(channel)->source, target);
             T_EQ(G_QueuedEvent(order)->value, (int32_t)G_OrderId(c->order));
         }
         aoev_end(w);

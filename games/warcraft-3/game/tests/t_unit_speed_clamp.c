@@ -183,26 +183,29 @@ TEST(wc3_unit_speed_clamp, unit_type_limits_replace_the_misc_ones) {
 }
 
 /* MiscGame.txt: "Maps saved with a Reign of Chaos version of the editor will use 25 for the min unit speed value
- * since it wasn't increased to 150 until Frozen Throne." Every retail .w3m is w3i format 18, every .w3x format 25. */
-TEST(wc3_unit_speed_clamp, reign_of_chaos_map_keeps_the_old_minimum) {
+ * since it wasn't increased to 150 until Frozen Throne." Every retail .w3m is w3i format 18, every .w3x format 25.
+ * 1.29.2 does not do that (#1681): on (4)LostTemple.w3m a Footman (270) under Slow, two Slows, Cripple or Slow and
+ * Cripple reads 150 from GetUnitMoveSpeed and walks about 150 a second, where this engine used 108, 107, 62 and 25. */
+TEST(wc3_unit_speed_clamp, reign_of_chaos_map_uses_the_misc_minimum) {
     static UnitBalance_t const footman = { .speed = 270.0f }, blademaster = { .speed = 320.0f };
     speedFix_t f;
     edict_t *slow, *fast;
 
     speed_init(&f, 150.0f, 400.0f);
     f.mapinfo.fileFormat = 18;
+    T_ASSERT(G_IsReignOfChaosMap(level.mapinfo));
     slow = speed_unit(&footman, 0);
     fast = speed_unit(&blademaster, 100);
     T_ASSERT(unit_addstatus(slow, "Bslo", 1));
-    T_FEQ(speed_of(slow), 108.0f, 0.01f);
+    T_FEQ(speed_of(slow), 150.0f, 0.01f); /* 270 * 0.4 = 108 */
     T_NOT_NULL(S_SpellApplyTimedStatus(slow, "Bcri", 1, 30.0f));
-    T_FEQ(speed_of(slow), 25.0f, 0.01f);
+    T_FEQ(speed_of(slow), 150.0f, 0.01f);
     speed_wear_boots(fast);
     speed_wear_boots(fast);
     fast->unitinfo.MoveSpeed = 380.0f;
     T_FEQ(speed_of(fast), 400.0f, 0.01f); /* the maximum is the same on every map */
-    f.mapinfo.fileFormat = 25;
-    T_FEQ(speed_of(slow), 150.0f, 0.01f);
+    game.constants.minUnitSpeed = 120.0f; /* the Misc value, also on this map */
+    T_FEQ(speed_of(slow), 120.0f, 0.01f);
     speed_done(&f);
 }
 

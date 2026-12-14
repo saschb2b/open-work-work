@@ -5,6 +5,7 @@
   tools/oww.py build [build|check|test|lint|release]  run make; print only the complaints
   tools/oww.py build TARGET|VAR=VALUE ...           any other make arguments, e.g. `build test-commands test-menu`
   tools/oww.py test SUITE [PATTERN] [--roc]         build one suite and run it (or its tests matching PATTERN)
+  tools/oww.py test SUITE [PATTERN] --asan          the same with AddressSanitizer and UBSan (docs/sanitizers.md)
   tools/oww.py trace SUITE [PATTERN] --at FILE:LINE [FORMAT] EXPR ...  print values at a line under gdb (oww_trace.py)
   tools/oww.py linux [TARGET|VAR=VALUE ...]         the same make in CI's Linux image (Docker); --reset drops its tree
   tools/oww.py docs                                 CI's strict docs build (mkdocs, or a Python container without it)
@@ -25,7 +26,7 @@
   tools/oww.py retail [MAP] --lan --driver CMD      a host and a guest on one LAN, both at the main menu
   tools/oww.py retail MAP --video F.mkv --audio F.wav  record its screen (ffmpeg) and its sound (PipeWire)
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
-  tools/oww.py parity PROBE [--record] [--import PATH=FILE]  check a deterministic probe against retail
+  tools/oww.py parity PROBE [--record] [--timeout S] [--import PATH=FILE]  check a deterministic probe against retail
   tools/oww.py queue [--claim AREA | --release]     coordinate parity and bug work across worktrees
   tools/oww.py data cat|ls|find|grep|slk|str|img ...  read retail files as the engine loads them (tools/oww_data.py)
 
@@ -118,6 +119,12 @@ VIDEO_MODES = ["640x480", "800x600", "1024x768", "1152x864", "1280x720", "1280x9
 # `release` is CI's release build (-O2 warns where -O0 does not, warnings are errors) in a tree of its own: make
 # does not notice a changed flag, so sharing build/bin with the debug build would need a `make clean` each way.
 RELEASE_TREE = ["BUILD=release", "FFMPEG=1", "WERROR=1", "BIN_DIR=build/release/bin", "LIB_DIR=build/release/lib"]
+# `test --asan` builds with AddressSanitizer and UndefinedBehaviorSanitizer in a tree of its own (docs/sanitizers.md).
+# Each report is printed and the run goes on, so one run names every finding of the tests it ran.
+# The programs find share/ beside bin/ (common/main.c), so the tree installs its own (install-share).
+ASAN_TREE = ["SANITIZE=1", "BIN_DIR=build/asan/bin", "LIB_DIR=build/asan/lib", "SHARE_INSTALL=build/asan/share"]
+SANITIZER_ENV = {"ASAN_OPTIONS": "halt_on_error=0:detect_leaks=0:detect_odr_violation=0",
+                 "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=0"}
 MAKE_TARGETS = {
     "build": ["build"],
     "check": ["check"],
@@ -208,9 +215,11 @@ def make_command(args: list[str]) -> tuple[list[str], dict[str, str]]:
 
 def tool_env() -> dict[str, str]:
     """The environment a built program starts in. Windows has no RPATH: it finds the engine's DLLs (build/lib)
-    and MSYS2's (SDL2, zlib, ...) through PATH."""
+    and MSYS2's (SDL2, zlib, ...) through PATH. Its sound goes to SDL's dummy driver, which keeps the mixer's clock
+    but plays nothing, so a game started in the background is silent; a set SDL_AUDIODRIVER wins."""
     dirs = [str(ROOT / "build" / "lib"), *([str(msys_bin())] if os.name == "nt" and msys_bin() else [])]
-    return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ.get("PATH", "")])}
+    return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ.get("PATH", "")]),
+            "SDL_AUDIODRIVER": os.environ.get("SDL_AUDIODRIVER", "dummy")}
 
 
 def ccache_make_args(python: str, ccache: str, wrapper: str, compiler: str = "gcc") -> list[str]:
@@ -346,10 +355,11 @@ def test_suites() -> list[str]:
     return sorted(found)
 
 
-def make_prerequisites(target: str) -> list[str]:
+def make_prerequisites(target: str, tree: list[str] | None = None) -> list[str]:
     """What make builds before it runs `target`, read from make's own database (`make -pq`): its prerequisites, with
-    each shard (a prerequisite named `target-*`, which runs tests itself) replaced by the shard's own."""
-    cmd, env = make_command(["-pq", target])
+    each shard (a prerequisite named `target-*`, which runs tests itself) replaced by the shard's own. `tree` holds
+    the VAR=VALUE arguments of another build tree (ASAN_TREE)."""
+    cmd, env = make_command(["-pq", *(tree or []), target])
     proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     rules: dict[str, list[str]] = {}
     for line in proc.stdout.splitlines():
@@ -366,28 +376,39 @@ def make_prerequisites(target: str) -> list[str]:
     return found
 
 
-def run_test(suite: str, pattern: str = "", roc: bool = False) -> tuple[bool, str]:
-    """One suite of `make test-<suite>`; with a pattern, only its matching tests."""
+def run_test(suite: str, pattern: str = "", roc: bool = False, asan: bool = False) -> tuple[bool, str]:
+    """One suite of `make test-<suite>`; with a pattern, only its matching tests. With `asan`, the suite's program
+    built with the sanitizers (ASAN_TREE), and each sanitizer finding counts as a failure."""
     suite = suite.removeprefix("test-")
-    if not pattern:
+    if not pattern and not asan:
         return run_make(f"test-{suite}")
     program = TEST_PROGRAMS.get(suite)
     if not program:
         raise SystemExit(f"{suite} takes no pattern (it is not one test program): run it whole, or one of "
                          f"{', '.join(sorted(TEST_PROGRAMS))}")
-    binary = f"build/bin/{program}{EXE}"
+    tree = ASAN_TREE if asan else []
+    if asan:  # the fixture tools make runs (mpqtool, ...) are instrumented too
+        os.environ.update(SANITIZER_ENV)
+    binary = f"build/{'asan/' if asan else ''}bin/{program}{EXE}"
     # Everything make test-<suite> builds first: the program, and the fixture archive or tools its tests start.
-    ok, text = run_make(*make_prerequisites(f"test-{suite}"))
+    ok, text = run_make(*tree, *(["install-share"] if asan else []), *make_prerequisites(f"test-{suite}", tree))
     if not ok:
         return False, text
+    pattern = pattern or "*"
     cmd = [str(ROOT / binary), pattern]
     if program == ENGINE_TESTS:
         cmd = [str(ROOT / binary), "-data", "build/tests", *([] if roc else ["-tft"]), "+dedicated", "1", "+test", pattern]
     started = time.time()
-    proc = run_owned(cmd, cwd=ROOT, env=tool_env())
+    proc = run_owned(cmd, cwd=ROOT, env={**tool_env(), **(SANITIZER_ENV if asan else {})})
     lines = (proc.stdout + proc.stderr).splitlines()
-    log = keep_log(f"test-{suite}", "\n".join(lines) + "\n")
+    log = keep_log(f"test-{suite}{'-asan' if asan else ''}", "\n".join(lines) + "\n")
     found = complaints_of(lines)
+    if asan:
+        import sanitizer_report
+        sanitized = sorted(f for f in sanitizer_report.findings("\n".join(lines)) if not f.startswith("test-failure"))
+        found += [f"sanitizer: {f}" for f in sanitized]
+        if sanitized:
+            proc.returncode = proc.returncode or 1
     ran = any(TEST_SUMMARY.search(line) for line in lines)
     if not ran:  # a crash prints no summary: show where the output stopped
         found += ["no summary line: the program stopped early (a crash?). Last lines:", *lines[-8:]]
@@ -779,6 +800,8 @@ def main() -> int:
     p.add_argument("probe", type=Path, help="JASS probe, e.g. tools/parity/probes/handicap.j")
     p.add_argument("--stock", default="Maps/(4)LostTemple.w3m", help="stock map relative to WC3DATA")
     p.add_argument("--record", action="store_true", help="measure twice on retail before comparing")
+    p.add_argument("--timeout", type=float, default=120.0,
+                   help="seconds a retail run may take; raise it for a probe that writes its file later than ~115 s")
     p.add_argument("--import", dest="imports", action="append", default=[], metavar="PATH=FILE",
                    help="also write FILE into the probe map as PATH, e.g. war3mapMisc.txt=misc.txt; repeatable")
     q = sub.add_parser("queue", help="list or claim a group of related GitHub issues")
@@ -797,6 +820,8 @@ def main() -> int:
     t.add_argument("suite", help="a suite of make test-<suite>: " + ", ".join(sorted(TEST_PROGRAMS)) + ", ...")
     t.add_argument("pattern", nargs="?", default="", help="tests to run, e.g. 'editor.*' (default: the whole suite)")
     t.add_argument("--roc", action="store_true", help="engine tests in Reign of Chaos data instead of TFT")
+    t.add_argument("--asan", action="store_true",
+                   help="AddressSanitizer and UndefinedBehaviorSanitizer build in build/asan/; findings fail")
     import oww_trace
     oww_trace.add_arguments(sub.add_parser("trace", help="print values at source lines under gdb, no code edit"))
     s = sub.add_parser("shot", help="headless capture of a menu scene or map")
@@ -913,7 +938,7 @@ def main() -> int:
             ap.error(str(exc))
     if args.cmd in ("doctor", "build", "test", "docs"):
         ok, text = (doctor() if args.cmd == "doctor" else run_make(*args.what) if args.cmd == "build"
-                    else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
+                    else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc, args.asan))
         print(text)
         return 0 if ok else 1
     if args.cmd == "trace":

@@ -1632,6 +1632,11 @@ TEST(retail_item_effect, lion_horn_provides_data_driven_devotion_aura) {
     { edict_t *item = re_equip(&f, "lhst", 0); G_GetItem(item)->droppable_set = true; G_GetItem(item)->droppable = true; }
     T_FEQ(S_DevotionArmorBonus(ally), 2.25f, 0.001f);
     T_ASSERT(G_DropItem(f.hero, 0));
+    /* 1.29.2 keeps a removed aura to the second 2 s check without it (#1695, item-aura-linger.j). */
+    T_FEQ(S_DevotionArmorBonus(ally), 2.25f, 0.001f);
+    level.time += AURA_UPDATE_MS;
+    T_FEQ(S_DevotionArmorBonus(ally), 2.25f, 0.001f);
+    level.time += AURA_UPDATE_MS;
     T_FEQ(S_DevotionArmorBonus(ally), 0.0f, 0.001f);
     re_done(&f);
 }

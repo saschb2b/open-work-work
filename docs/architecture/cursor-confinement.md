@@ -133,5 +133,22 @@ again. Minimizing the window from the script (`ShowWindow(SW_MINIMIZE)`) left th
 frees it when another window takes the foreground, and whether that minimize moved the foreground was not recorded.
 Alt+Tab was not checked by hand.
 
+### Linux under a Wayland desktop
+
+SDL 2.32 picks its `x11` video driver under GNOME's Wayland session (the log says `SDL video driver is "x11"`), so
+the game is an XWayland window: `SDL_SetWindowGrab` is `XGrabPointer` with the window as `confine_to`, which XWayland
+turns into a Wayland pointer confinement while the window has focus. When the grab is refused, SDL logs `The X
+server refused to let us grab the mouse` and stops trying. XWayland reports the window in physical pixels, so the
+window size SDL reports equals the drawable (`window=2746x1782 drawable=... -> 2746x1782`) and the edge scroll's test
+reaches the last pixel.
+
+When the screen edge does not scroll in a window, first read `cl_camera_edge_scroll` in the user's `config.cfg`
+(`~/.local/share/warcraft-3/config.cfg`): `0` turns the edge scroll off in every mode. On 2026-12-14 the owner's
+windowed game did not scroll at the edge because a scripted run (`+set cl_camera_edge_scroll 0 +set vid_fullscreen 0
++set vid_native 0 +set vid_mode 4`, ended by `kill`) had written those values into that file; command-line values are
+no longer saved ([runtime](runtime.md#writeconfig-output)). Confinement on a real Wayland desktop is not in a test: a
+script cannot move the desktop's pointer there, so check it by hand by pushing the pointer past the window's edge in
+the game world.
+
 See also: [shared input](shared-input.md) (edge scrolling), [client windows](client-windows.md) (window flags),
 [video modes](../build-and-renderer-platforms.md).

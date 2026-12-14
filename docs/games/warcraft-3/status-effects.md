@@ -137,6 +137,13 @@ after skipped simulation frames. Ability code continues to own source checks,
 damage values, and removal semantics. Existing `next_tick` serialization is
 unchanged; tests cover due, catch-up, recursion, expiry, and invalid deadlines.
 
+Rejuvenation (`Arej`, `ACrj`, `ACr2`, buff `Brej`) heals the same way: DataA / Dur once a second, the first step
+a second after the effect. 1.29.2 (`unit-buff-timers.j`, row `rejuv`, Footman at 100/420, 400 over 12 s) reads 134,
+201, 269, 336 and 403 at 2 to 10 s. Until #1662 it was continuous regeneration from the effect, a step ahead of
+retail. The sweep expires a status before the pulse due at its expiry, so the twelfth step is given by the
+`A_STATUS_REMOVE` of an expiry when `next_tick <= timestamp`. A recast restarts the count. Tests:
+`wc3_rejuvenation_ticks.*`.
+
 ## Dispel and transfer policy
 
 `buff_flags` explicitly classifies positive/negative, magical/physical,
@@ -165,6 +172,13 @@ while attributing the new application to the stealing caster. Slow, Frost
 Armor, Unholy Frenzy, Rejuvenation, and Anti-Magic Shell remain unsupported:
 their periodic callbacks, healing/drain schedule, vision or absorption state,
 and TargetArt ownership are not all reconstructible from a status snapshot.
+
+A unit that already has the buff is a receiver too, after every unit with a free slot; its copy is replaced by the
+stolen one, remaining time included (#1698). 1.29.2's Spell Breaker, alone beside an enemy Footman a Shaman kept
+Bloodlusted, stole at 3.3, 6.6, 9.9 s and every 3.3 s after (`Cool1` 3), and the Footman had no Bloodlust at 30 s
+(probe `unit-autocast-idle.j`, rows `spellsteal`); the engine stole once, because the Spell Breaker carried the first
+Bloodlust and only a free slot was accepted. Whether 1.29.2 keeps the longer of the two remaining times is not
+measured. Test: `t_spell_steal_repeat.c`.
 
 The serialized classification advances save format 81 to 82.
 

@@ -130,13 +130,13 @@ TEST(wc3_spell, spirit_link_renders_cast_zap_and_persistent_buff_target_art) {
 	spl_done(&fix);
 }
 
-/* DataA=0.25 with 3 linked: 100 dmg -> shared 25 / 3 each; primary keeps 75+portion. */
+/* DataA=0.25 with 3 linked: 100 dmg -> shared 25 / 3 each, fractions kept (#1663); primary keeps 75+portion. */
 TEST(wc3_spell, spirit_link_splits_authored_damage_among_linked) {
 	splFix_t fix; spl_setup(&fix);
-	int portion, primary;
+	float portion, primary;
 	T_ASSERT(S_CastUnitTargetSpell(fix.caster, BZ_ASPL, fix.a));
 	T_Damage(fix.a, fix.enemy, 100);
-	portion = 25 / 3;
+	portion = 25.0f / 3.0f;
 	primary = 75 + portion;
 	T_FEQ(fix.a->health.value, 500 - primary, 0.001f);
 	T_FEQ(fix.b->health.value, 500 - portion, 0.001f);

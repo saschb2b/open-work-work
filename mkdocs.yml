@@ -96,11 +96,13 @@ nav:
     - Build And Renderer Platforms: build-and-renderer-platforms.md
     - Pull Requests: pull-requests.md
     - What to Run Before a Change Is Done: checks.md
+    - Sanitizers: sanitizers.md
     - Running the Game from a Script: running-the-game.md
     - Measuring Retail 1.29.2: retail-measurement.md
     - GitHub Releases: releasing.md
     - Release Notes:
       - How They Are Written: releases/overview.md
+      - Open Work Work 0.12.0: releases/v0.12.0.md
       - Open Work Work 0.11.0: releases/v0.11.0.md
       - Open Work Work 0.10.0: releases/v0.10.0.md
       - Open Work Work 0.9.0: releases/v0.9.0.md

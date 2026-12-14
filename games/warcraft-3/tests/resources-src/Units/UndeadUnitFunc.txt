@@ -1,0 +1,2 @@
+[ugho]
+Art=TestUI\Textures\solid_white.blp

@@ -103,10 +103,13 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 ### Implementation Notes
 
+- [Game module layout](game-module-layout.md): the domain folders of `games/warcraft-3/game/` and where a source goes.
 - [Warcraft III Data Version History](data-version-history.md): selected units and ability changes added after the 1.07 TFT baseline.
 - [Terrain Deformation](terrain-deformation.md)
 - [Economy And Unit Presentation](economy-and-unit-presentation.md)
 - [Harvest timing](harvest-timing.md)
+- [Haunted and Entangled Gold Mine income](haunted-and-entangled-mine-income.md): when an Acolyte's or a Wisp's gold
+  comes in.
 - [Portrait Hit Points](portrait-hit-points.md): when the portrait's hit points and mana show.
 - [Call to Arms And Militia](call-to-arms-and-militia.md)
 - [Timed Status Presentation](timed-status-presentation.md)
@@ -146,6 +149,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
   gate, and how a chase onto a destructable reaches its outer face.
+- [Attack reach](attack-reach.md): a building is reached at its collision circle, or with the attacker's pathing square
+  pressed against its footprint; where 1.29.2's swings start and land.
 - [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not
   at the attack animation's end.
 - [How long an attack's missile flies](missile-flight.md): from `launchY` ahead of the unit at `Missilespeed`; a near

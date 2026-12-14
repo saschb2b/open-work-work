@@ -1105,6 +1105,7 @@ typedef enum {
     A_BASE_ORDER,        /* Order query: return the order name (cstring_t) the item's authored data gives it at ent's level, 0 when its order is the stock profile's (S_AbilityOrder). */
     A_MORPH_END,         /* A unit morph's hold ended (spell_hold_end): the owning ability turns ent into its other form. */
     A_LIFE_REGEN,        /* Ability query: the additive life regeneration (milli-HP per second) the ability gives ent now; summed by S_UnitAbilityLifeRegen. */
+    A_FRIEND_ATTACKED,   /* ent's autocast: an enemy attack on entity, a friend of ent or ent, reached its damage point (S_AttackDamagePoint); return whether it cast. */
 } abilityMsg_t;
 
 #define BZ_ABILITY_PROC(NAME) intptr_t NAME(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call)
@@ -1267,6 +1268,7 @@ typedef struct gameevent_s {
     edict_t *sold_unit; /* sale-specific GetSoldUnit; never a mutable last-sale global */
     uint32_t sold_unit_spawn_time;
     int32_t value; /* scalar JASS callback payload (for example spell/research rawcode) */
+    float amount; /* real payload: the damage a damaged event landed, fractions kept (GetEventDamage, #1663) */
     vec2_t point;
     bool has_point;
     bool is_attack;
@@ -1493,8 +1495,6 @@ struct gleaderboard_s {
     uint32_t displayed_clients;
     uint32_t laid_out_clients; /* client slots it was laid out for; displayed but not laid out = not drawn (#485) */
     bool show_label, show_names, show_values, show_icons;
-    bool label_color_set, value_color_set;
-    color32_t label_color, value_color;
     int32_t size_by_item_count;
     uint32_t item_count;
     char label[MAX_TRIGSTR_LENGTH];
@@ -1632,7 +1632,7 @@ typedef struct {
 } unitbalance_t;
 
 #define UNIT_BALANCE_BUILDING 0x1 // bit; current rooted/building mode; immutable unit-type metadata remains separate
-#define UNIT_BALANCE_PERMANENT_INVISIBLE 0x2 // bit; cached Apiv classification for hot per-viewer FOW checks
+#define UNIT_BALANCE_PERMANENT_INVISIBLE 0x2 // bit; cached permanent invisibility (Apiv, or Burrow's burrowed form) for hot per-viewer FOW checks
 #define UNIT_BALANCE_GHOST_INVISIBLE 0x4 // bit; Agho persistent invisibility; detection reveals without breaking it
 #define UNIT_BALANCE_RESTATED 0x8 // bit; bounty, level and attribute gains above are this unit's own (G_RestatUnit)
 #define UNIT_BALANCE_GHOST_VISIBLE 0x10 // bit; Aeth: other units walk through this one (s_move.c filter_blockers)
@@ -2520,6 +2520,7 @@ typedef struct {
 typedef struct {
     uint32_t build_project; /* accepted worker construction rawcode, independent of player cursor */
     edict_t *build_preview; /* accepted order's translucent Construction Site Indicator */
+    bool build_paid; /* build_project's cost was taken at the order; G_ClearBuildPreview gives it back (#1704) */
     uint32_t waygate_target_spawn_time; /* guards the target edict while explicitly approaching a Way Gate */
     edict_t *waygate_target; /* authoritative gate target owned by CAbilityWarp */
     edict_t *waygate_goal; /* CAbilityWarp-owned approach waypoint/entity */
@@ -4357,6 +4358,7 @@ bool G_TryUnitIdleAutocast(edict_t *ent);
 bool G_TryUnitCombatAutocast(edict_t *ent);
 bool G_TryUnitSwingAutocast(edict_t *ent);
 bool G_TryUnitWindupAutocast(edict_t *ent);
+void S_AttackDamagePoint(edict_t *attacker, edict_t *victim);
 
 uint32_t FindEnumValue(cstring_t value, cstring_t values[]); /* g_monster.c */
 // g_metadata.c
@@ -4518,7 +4520,7 @@ void G_SetConstructionProgress(edict_t *building, float fraction);
 void G_UpdateConstructionAnimation(edict_t *building);
 void G_StopConstruction(edict_t *building);
 bool G_CancelStructureConstruction(edict_t *building);
-void G_ConstructionDamaged(edict_t *building, int damage);
+void G_ConstructionDamaged(edict_t *building, float damage);
 void G_CompleteConstruction(edict_t *building);
 bool G_UnitHasHumanRepair(edict_t *ent);
 bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred);
@@ -4976,8 +4978,8 @@ void G_ResetHeroPassiveCaches(void);
 void S_AuraProviderOwnershipChanged(edict_t *unit);
 
 // g_combat.c
-int G_AttackDamage(edict_t *, edict_t *, int);
-int G_AttackDamageWithType(edict_t *, edict_t *, int, uint32_t);
+float G_AttackDamage(edict_t *, edict_t *, float);
+float G_AttackDamageWithType(edict_t *, edict_t *, float, uint32_t);
 float G_AttackTypeDamageMultiplier(uint32_t, uint32_t);
 bool G_AttackTypeDamageMultiplierIsDefault(uint32_t, uint32_t);
 #define SCRIPT_ATTACK_TYPES 8 // common.j attack type handles 0..7; 1.29.2's damage natives reject anything above
@@ -4989,6 +4991,7 @@ typedef struct {
     float amount;
     uint32_t atk;   /* ATTACK_TYPE_*, below SCRIPT_ATTACK_TYPES */
     uint32_t dtype; /* DAMAGE_TYPE_* */
+    bool attack;    /* UnitDamageTarget's attack flag: Hardened Skin and Defend take their share of an attack */
 } scriptDamage_t;
 /* UnitDamagePoint: dmg hits every unit at the point within radius, after delay seconds (0 or less: now). */
 typedef struct {
@@ -5000,7 +5003,7 @@ extern float const g_stock_ethereal_bonus[8];
 float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg);
 void G_ScriptDamagePoint(scriptDamagePoint_t const *hit);
 void damage_point_think(edict_t *);
-void T_Damage(edict_t *, edict_t *, int);
+void T_Damage(edict_t *, edict_t *, float);
 
 // g_utils.c
 bool G_UnitIsWorldActive(edict_t const *);
@@ -5033,8 +5036,9 @@ typedef struct {
 void G_RunDamagedHandlersNow(edict_t *target);
 float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation);
 jassDamageEvent_t *G_CurrentDamageEvent(void);
-void T_DamageEx(edict_t *target, edict_t *attacker, int damage, bool is_attack);
-void T_DamageTyped(edict_t *target, edict_t *attacker, int damage, bool is_attack,
+void T_DamageEx(edict_t *target, edict_t *attacker, float damage, bool is_attack);
+void T_DamageDeflected(edict_t *target, edict_t *attacker); /* a hit Defend deflects: the event with 0 and the answer */
+void T_DamageTyped(edict_t *target, edict_t *attacker, float damage, bool is_attack,
                    uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type);
 cstring_t G_MapItemText(cstring_t category, cstring_t field);
 bool G_MapItemHasInstantRestock(uint32_t id);
@@ -5099,6 +5103,7 @@ bool unit_issueorder(edict_t *, cstring_t, vec2_t const *);
 bool unit_issueimmediateorder(edict_t *, cstring_t);
 bool unit_issuetargetorder(edict_t *, cstring_t, edict_t *);
 bool G_IssueImmediateOrderById(edict_t *, uint32_t); /* an order id, or a type to train, upgrade into or research */
+bool G_IssueCancelOrder(edict_t *); /* g_cancel_order.c: the Cancel button's order 851976 on a structure */
 bool G_IssuePointOrderById(edict_t *, uint32_t, vec2_t const *); /* an order id, or a building to build */
 bool G_IssueTargetOrderById(edict_t *, uint32_t, edict_t *); /* an order id, or 'ugol' on a gold mine */
 bool G_TransformUnitType(edict_t *, uint32_t);
@@ -5315,7 +5320,7 @@ bool S_MineOverlayBind(edict_t *, edict_t *);
 void S_MineOverlayBindPreplaced(void);
 void S_MineOverlayRelease(edict_t *);
 edict_t *S_CreateBlightedGoldmine(uint32_t, vec2_t const *, float);
-void S_GoldMineSetResourceAmount(edict_t *, uint32_t);
+edict_t *S_GoldMineReservoir(edict_t *); /* the unit holding a mine's gold: an overlay's Gold Mine, else itself */
 bool S_AcolyteHarvestOrder(edict_t *, edict_t *);
 bool S_AcolyteHarvestAutoStart(edict_t *);
 void S_AcolyteHarvestRelease(edict_t *);
