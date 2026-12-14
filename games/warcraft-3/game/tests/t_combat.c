@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include <stddef.h>
+#include "t_utils.h"
 /* Forward declarations — defined in t_slk.c, compiled together in unity build. */
 slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
@@ -135,7 +136,7 @@ static int capture_extended_fire_model(cstring_t model) {
     return 387;
 }
 
-static edict_t *make_combat_unit(uint32_t class_id, float hp, float x, float y) {
+edict_t *make_combat_unit(uint32_t class_id, float hp, float x, float y) {
     static UnitWeapons_t const test_weapons = { .attacksEnabled = 3 };
     edict_t *ent       = alloc_test_unit(class_id, x, y);
     ent->health.value     = hp;

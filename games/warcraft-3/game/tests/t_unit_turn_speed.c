@@ -11,6 +11,7 @@
  * type's turnRate, the floor, a set speed survives a save, and the move speed's Default getter.
  */
 #include "test.h"
+#include "t_utils.h"
 
 bool run_test_jass(cstring_t src);
 void reset_entities(void);

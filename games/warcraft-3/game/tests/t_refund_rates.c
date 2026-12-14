@@ -6,6 +6,7 @@
  * equal to the stock rates and read no cap, so a map's war3mapMisc.txt that changes them played as stock. */
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "shared/test.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

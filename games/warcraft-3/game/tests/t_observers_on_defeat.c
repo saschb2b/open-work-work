@@ -7,6 +7,7 @@
  * Blizzard.j's Continue Observing left it with its own fogged view.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 #include "common/game_options.h"

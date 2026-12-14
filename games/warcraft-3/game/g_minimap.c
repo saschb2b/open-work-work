@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "skills/s_skills.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/player_colors.h"
 

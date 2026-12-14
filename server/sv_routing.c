@@ -164,11 +164,6 @@ static struct {
 
 void CM_ResetTestPathPerfStats(void) { memset(&g_perf, 0, sizeof(g_perf)); }
 
-typedef struct routePerfStats_s {
-    uint32_t cache_hits, cache_misses, heatmap_iterations, pathability_checks, flow_cells_computed, closest_reachable_calls;
-    uint32_t region_labels; /* floods of label_static_components */
-} routePerfStats_t;
-
 routePerfStats_t CM_GetTestPathPerfStats(void) {
     return (routePerfStats_t){
         g_perf.cache_hits, g_perf.cache_misses,

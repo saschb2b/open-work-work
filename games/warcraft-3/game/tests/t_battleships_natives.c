@@ -3,6 +3,7 @@
  * BlzCreate[Dead]Destructable[Z]WithSkin, GetAbilityEffect[ById], SetTextTagAge,
  * BlzGetAbilityIcon, and BlzUnitHideAbility. */
 #include "test.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 
 bool run_test_jass_reforged(cstring_t src);

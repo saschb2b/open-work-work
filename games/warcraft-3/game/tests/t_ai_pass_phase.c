@@ -5,6 +5,7 @@
  * got AImove at whole seconds (5.008 s in 1.29.2, widgetreleaseb); ours reached its triggers a frame later (#1006). */
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

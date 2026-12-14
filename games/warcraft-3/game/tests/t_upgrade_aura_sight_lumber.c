@@ -7,6 +7,7 @@
  * DataB 10. Rnx2 and Rcac are non-stock: other slots, two levels, another ability's code, so no test passes on a
  * stock number, a stock slot or an upgrade id. */
 #include "test.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 
 void setup_test_world(void);

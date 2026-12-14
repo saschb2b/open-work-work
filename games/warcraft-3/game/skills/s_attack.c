@@ -2076,7 +2076,6 @@ static bool attack_ground_too_close(edict_t const *ent) {
 
 static void attack_ground_walk(edict_t *ent);
 static void attack_ground_ranged(edict_t *ent);
-static void attack_ground_cooldown(edict_t *ent);
 static umove_t attack_ground_move_cooldown;
 
 static void attack_ground_stop(edict_t *ent) {
@@ -2160,7 +2159,7 @@ static void attack_ground_walk(edict_t *ent) {
     unit_setmove(ent, &attack_ground_move_walk);
 }
 
-static void attack_ground_cooldown(edict_t *ent) {
+void attack_ground_cooldown(edict_t *ent) {
     float divisor = attack_speed_divisor(ent);
     unit_setmove(ent, &attack_ground_move_cooldown);
     ent->wait = MAX(0.0f, MAX(ent->unit_state->attack1.cooldown - ent->unit_state->attack1.damagePoint,

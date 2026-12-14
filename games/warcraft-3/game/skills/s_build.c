@@ -5,9 +5,7 @@ void build_build(edict_t *ent);
 void repair_build_legacy(edict_t *ent, edict_t *building);
 void repair_build_primary(edict_t *ent, edict_t *building);
 
-#define BZ_NAGA_BUILD MAKEFOURCC('A', 'G', 'b', 'u')
-
-static bool build_actor_has_base_ability(edict_t *ent, uint32_t base_code) {
+bool build_actor_has_base_ability(edict_t *ent, uint32_t base_code) {
     char alias[5] = { 0 };
 
     if (!ent || !base_code) return false;
@@ -293,7 +291,7 @@ static void build_clear_queued_indicator(unitOrder_t const *queued) {
         G_FreeEdict(preview);
 }
 
-static void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim) {
+void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim) {
     PATHSTR buffer = { 0 };
     UnitUI_t const *ui = G_UnitUI(unit_id);
     cstring_t model_filename = ui->modelFile;

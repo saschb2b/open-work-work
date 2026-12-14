@@ -15,8 +15,6 @@ bool G_UnitIsHero(edict_t const *ent);
 
 /* WC3 corpse lifetime: DecayTime (flesh, 2s) + BoneDecayTime (bone, 88s) = 90s
  * after the death animation, then the corpse is removed (MiscData.txt). */
-#define UNIT_DEATH_TYPE_RAISE (1 << 0)
-#define UNIT_DEATH_TYPE_DECAY (1 << 1)
 #define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
 #define ORDER_ID_CANCEL 851976 // order id; 1.29.2's Cancel button (IssueImmediateOrderById(site, 851976), issue #700)
 

@@ -6,6 +6,7 @@
  * the save shows free without ever retiring it still means the save is not this main()'s, and is refused. */
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "shared/test.h"
 
 bool run_test_jass(cstring_t src);

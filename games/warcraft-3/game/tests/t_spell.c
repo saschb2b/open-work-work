@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../game/skills/s_skills.h"
 
@@ -123,8 +124,6 @@ static void capture_dark_ritual_command_error(pfWriteType_t type, void const *da
 }
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void AbilitySummonMisha_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);
-void AbilityHowlOfTerror_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);
 void reset_entities(void);
 void setup_test_world(void);
 slkTestData_t *parse_slk_string(char const *slk_text);

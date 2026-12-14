@@ -4,7 +4,7 @@
 #include "../skills/s_skills.h"
 
 /* Blizzard AI traces use %d substitution, but the script string must never become a C format string. */
-static void BotDisplayFormat(string_t dst, size_t size, cstring_t format, int32_t const *values, uint32_t count) {
+void BotDisplayFormat(string_t dst, size_t size, cstring_t format, int32_t const *values, uint32_t count) {
     uint32_t value = 0;
     size_t pos = 0;
     while (*format && pos + 1 < size) {

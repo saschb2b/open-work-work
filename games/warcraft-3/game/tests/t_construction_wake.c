@@ -6,6 +6,7 @@
  * beside a new Barracks. Sleep cast as a spell (BUsl) is a disable, not natural sleep, and keeps the creep down. */
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "shared/test.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

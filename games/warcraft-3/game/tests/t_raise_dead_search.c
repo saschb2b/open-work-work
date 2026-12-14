@@ -7,6 +7,7 @@
  * the caster's centre to the corpse's. */
 
 #include "test.h"
+#include "t_utils.h"
 
 #define RDS(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define RDS_X 1000.0f // world x; the caster's place

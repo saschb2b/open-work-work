@@ -8,6 +8,7 @@
  */
 
 #include <string.h>
+#include "t_utils.h"
 #include "test.h"
 #include "../g_local.h"
 

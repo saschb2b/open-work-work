@@ -4,6 +4,7 @@
  * and their per-player values are in t_custom_maps_jass.c, unit data in t_custom_maps_units.c, the naval maps in
  * t_custom_maps_naval.c. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "jass/jass.h"
 #include <string.h>

@@ -8,6 +8,7 @@
  * Mine was never placed on a mine and founded no town, and nothing entangled a Night Elf expansion's mine.
  */
 #include "../g_local.h"
+#include "t_utils.h"
 #include "../skills/s_skills.h"
 #include "shared/test.h"
 
