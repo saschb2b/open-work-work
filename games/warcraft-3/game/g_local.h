@@ -2520,6 +2520,7 @@ typedef struct {
 typedef struct {
     uint32_t build_project; /* accepted worker construction rawcode, independent of player cursor */
     edict_t *build_preview; /* accepted order's translucent Construction Site Indicator */
+    bool build_paid; /* build_project's cost was taken at the order; G_ClearBuildPreview gives it back (#1704) */
     uint32_t waygate_target_spawn_time; /* guards the target edict while explicitly approaching a Way Gate */
     edict_t *waygate_target; /* authoritative gate target owned by CAbilityWarp */
     edict_t *waygate_goal; /* CAbilityWarp-owned approach waypoint/entity */
@@ -4990,6 +4991,7 @@ typedef struct {
     float amount;
     uint32_t atk;   /* ATTACK_TYPE_*, below SCRIPT_ATTACK_TYPES */
     uint32_t dtype; /* DAMAGE_TYPE_* */
+    bool attack;    /* UnitDamageTarget's attack flag: Hardened Skin and Defend take their share of an attack */
 } scriptDamage_t;
 /* UnitDamagePoint: dmg hits every unit at the point within radius, after delay seconds (0 or less: now). */
 typedef struct {

@@ -716,7 +716,7 @@ uint32_t UnitDamageTarget(jass_t *j) {
     if (!whichUnit || !target || amount <= 0.0f || (atk && *atk >= SCRIPT_ATTACK_TYPES)) return jass_pushboolean(j, 0);
     if (S_UnitInvulnerable(target) || M_IsDead(target)) return jass_pushboolean(j, 0);
     scriptDamage_t const dmg = { .source = whichUnit, .amount = amount, .atk = atk ? *atk : 0,
-                                 .dtype = dtype ? *dtype : 0 };
+                                 .dtype = dtype ? *dtype : 0, .attack = attack };
     T_DamageTyped(target, whichUnit, G_ScriptDamageAmount(target, &dmg), attack,
                   dmg.atk, dmg.dtype, wtype ? *wtype : 0u);
     G_RunEventsNow(); /* a lethal hit's death triggers run before the native returns, as KillUnit's do */

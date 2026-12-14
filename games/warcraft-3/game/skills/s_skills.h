@@ -104,6 +104,7 @@ BZ_ABILITY_PROC(CAbilitySimpleSpell);
 BZ_ABILITY_PROC(CAbilityModalSpell);
 BZ_ABILITY_PROC(S_AbilityMessage);
 bool S_UnitAbilityMessage(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call);
+void S_BuildOrderRefund(edict_t *builder); /* skills/s_build.c: a pending build order's cost back (#1704) */
 intptr_t S_UnitStatusAbilityEvent(edict_t *ent, abilityMsg_t msg, abilityCall_t const *payload);
 BZ_ABILITY_PROC(CAbilityNoop);
 BZ_ABILITY_PROC(CAbilityPassive);
@@ -629,6 +630,7 @@ bool S_HumanCanAttack(edict_t const *unit);
 float S_HumanMoveFactor(edict_t const *unit);
 float S_DefendAttackReduction(edict_t const *unit);
 float S_HumanArmorBonus(edict_t const *unit);
+float S_DefendDamageTaken(edict_t *target, uint32_t attack_type, float damage);
 float S_HumanAttackDamage(edict_t *attacker, edict_t *target, float damage);
 bool S_DefendDeflectsHit(edict_t *attacker, edict_t *target, uint32_t attack_type, float damage);
 float S_FeedbackDamage(edict_t *attacker, edict_t *target, float damage);

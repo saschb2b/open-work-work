@@ -152,7 +152,17 @@ static umove_t build_move_walk = { "walk", ai_build_walk, NULL, CAbilityBuild, .
  * construction timer releases this worker after the Warsmash 2.267 s window. */
 static umove_t build_move_summon = { "stand work", NULL, NULL, CAbilityBuild };
 
-/* Shared callers submit only validated legal orders; build_build revalidates before charging at arrival. */
+/* Gives back the cost a pending build order took at the order. 1.29.2 returns all of it when the worker stops, is
+ * ordered elsewhere or dies before the site starts (#1704); G_ClearBuildPreview calls this on each of those ways
+ * out, and at arrival, where build_build takes the cost again in the same frame once the site can start. */
+void S_BuildOrderRefund(edict_t *builder) {
+    if (!builder || !builder->orders || !builder->orders->build_paid) return;
+    builder->orders->build_paid = false;
+    G_RefundBuilding(G_GetPlayerClientByNumber(builder->s.player), builder->orders->build_project);
+}
+
+/* Shared callers submit only validated legal orders. The order takes the cost; build_build gives it back and
+ * revalidates and charges again at arrival, so a site whose requirements or placement changed is refused there. */
 bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *location) {
     gameClient_t *client;
     vec2_t snapped;
@@ -216,6 +226,7 @@ bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *l
     /* Build orders used to strand selected miners hidden inside the mine, permanently consuming its worker capacity. */
     S_GoldMineReleaseWorker(builder);
     G_InitUnitOrders(builder);
+    G_ClearBuildPreview(builder); /* a build order replacing a pending one gives the first one's cost back */
     builder->orders->build_preview = G_CreateBuildPreview(builder, building_id, &snapped);
 #ifdef WC3_DEBUG_BUILD
     fprintf(stderr, "WC3_BUILD issue preview worker=%ld id=%.4s preview=%ld\n",
@@ -228,6 +239,9 @@ bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *l
     }
     builder->goalentity = waypoint;
     builder->orders->build_project = building_id;
+    /* 1.29.2 takes the cost when the order is given, not when the worker reaches the site (#1704): retail's purse
+     * drops in the frame of the order. The command state above proved it affordable. */
+    builder->orders->build_paid = G_ChargeBuilding(client, building_id);
     move_reset_progress(builder);
     unit_setmove(builder, &build_move_walk);
     /* Every build entry (player, JASS, queued) retires a previous Stop guard point. */
@@ -263,13 +277,17 @@ bool G_IssueUnitBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const 
     G_SnapBuildingPoint(building_id, &snapped);
 
     if (queue && G_UnitHasActiveOrder(builder)) {
+        gameClient_t *client = G_GetPlayerClientByNumber(builder->s.player);
         edict_t *preview;
         if (G_UnitQueuedOrderCount(builder) >= MAX_UNIT_ORDER_QUEUE) return false;
+        /* 1.29.2 takes a Shift-queued site's cost at the click too (#1704): the second Farm's 80/20 went while the
+         * Peasant still walked to the first. CAbilityBuild gives it back when the entry starts or is cancelled. */
+        if (!G_ChargeBuilding(client, building_id)) return false;
         preview = G_CreateBuildPreview(builder, building_id, &snapped);
-        if (!preview) return false;
-        if (!G_QueueUnitOrder(builder, "build", UNIT_ORDER_TARGET_BUILD, &snapped,
-                              preview, issuer_player, 0.0f, building_id)) {
-            G_FreeEdict(preview);
+        if (!preview || !G_QueueUnitOrder(builder, "build", UNIT_ORDER_TARGET_BUILD, &snapped,
+                                          preview, issuer_player, 0.0f, building_id)) {
+            if (preview) G_FreeEdict(preview);
+            G_RefundBuilding(client, building_id);
             return false;
         }
         G_PublishIssuedPointOrder(builder, building_id, &snapped, issuer_player, "build");
@@ -378,7 +396,9 @@ void build_build(edict_t *ent) {
             ent->orders->build_preview ? (long)(ent->orders->build_preview - g_edicts) : -1L);
 #endif
     /* The Birth placeholder is non-blocking and exists only until this
-     * worker wins the arrival-time placement check. */
+     * worker wins the arrival-time placement check. Clearing it gives back
+     * the cost the order took; G_ChargeBuilding takes it again below in the
+     * same frame, and a refused arrival leaves it refunded. */
     G_ClearBuildPreview(ent);
     client = G_GetPlayerClientByNumber(ent->s.player);
     placement = G_EvaluateBuildPlacement(ent, ent->orders->build_project, &ent->goalentity->s.origin2, &snapped);
@@ -736,7 +756,10 @@ BZ_ABILITY_PROC(CAbilityBuild) {
     }
     if ((msg == A_QUEUE_ORDER_START || msg == A_QUEUE_ORDER_CANCEL) && queued &&
         queued->target_type == UNIT_ORDER_TARGET_BUILD) {
+        /* The entry was paid at the click. Cancelled, the cost comes back; started, G_ExecuteBuildOrder takes it
+         * again in this frame, so a start that is refused there ends refunded. */
         build_clear_queued_indicator(queued);
+        G_RefundBuilding(G_GetPlayerClientByNumber(ent->s.player), queued->order_id);
         if (msg == A_QUEUE_ORDER_CANCEL) return true;
         return call->item && call->item->code &&
                G_ExecuteBuildOrder(ent, call->item->code, &queued->point);

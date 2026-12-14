@@ -57,6 +57,9 @@ on Linux handhelds.
 - **Download them in the game.** Single Player > Custom Game (below Game Settings) and Local Area Network > Create
   Game (above the map list) have an **Online Maps** button. It searches [epicwar.com](https://www.epicwar.com/),
   downloads a map with one click and selects it for your game ([the map browser](docs/map-browser.md)).
+- **Find one you have.** The same map lists have a search box that finds a map in every folder from a word of its
+  name, author, folder or description, typos included
+  ([finding a map](docs/map-browser.md#finding-a-map-on-disk)).
 - **Copy or drag the file yourself.** Press **Maps Folder** in Custom Game or LAN Create Game to open your writable
   `Maps` folder (`~/.local/share/warcraft-3/Maps/` on Linux and the Steam Deck, `%APPDATA%\warcraft-3\Maps\` on
   Windows), or drag `.w3x` / `.w3m` files directly onto the menu window to import and select them. Subfolders show as
@@ -136,12 +139,15 @@ It also does what the original never did:
   buildings, in LAN and internet games alike; the disconnect notice has a Rejoin button, and the host holds the slot
   for ten minutes ([LAN rejoin](docs/architecture/network.md#lan-rejoin-protocol-29),
   [internet rejoin](docs/architecture/internet-rejoin.md)).
+- A friend can play your campaign missions with you on LAN, hosted from the campaign screen, and follows you into
+  the next mission ([co-op campaign](docs/games/warcraft-3/coop-campaign.md)).
 - Every LAN player keeps the game's replay, and a replay can be watched from each computer player's view.
 - Reforged 2.0's optional game timer, gold mine worker counts and Deny Indicator, Quick Cast, and a hotkey editor
   with a Grid layout ([hotkey editor](docs/games/warcraft-3/hotkey-editor.md)).
 - It plays with mouse and keyboard or a controller; on the Steam Deck in Game Mode no keyboard is needed.
 - An observer who joins a LAN game as Projector directs it on a big screen: Cinema follows the fighting, and
-  Tournament shows live statistics, production and armies.
+  Tournament shows live statistics, production and armies. A host can hold observers who join late a minute or more
+  behind the game.
 
 Not everything matches the original yet. Computer players, pathfinding and some abilities behave differently, and
 Reforged-only units and UI are missing. [What plays and what differs](docs/games/warcraft-3/progress-report.md) says
