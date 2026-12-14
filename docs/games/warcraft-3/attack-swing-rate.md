@@ -24,6 +24,30 @@ it. The code is `ai_melee`, `attack_swing_again`, `attack_melee_cooldown` and `a
   first hit came a frame late. `G_IssueUnitTargetOrder` (`m_unit.c`) calls `S_AttackSwingNow` once the order is the
   unit's current one, which an arrow's swing records; it runs the attack's think (`ai_attack_walk`) at once. A unit
   that must turn, walk or cool down starts on a later tick. Test: `games/warcraft-3/game/tests/t_attack_order_swing.c`.
+- **An arrow fires in the order call only within 0.2 rad (11.46 degrees) of its target** (#1539). Later swings, and a
+  plain Attack's swing after its draw, wait for `AttackHalfAngle` (0.5 rad) instead. No data key holds the 0.2:
+  `ATTACK_CALL_HALF_ANGLE` in `S_AttackSwingNow` (`skills/s_attack.c`). Before, the call used `AttackHalfAngle`, so a
+  Naga 12 to 28 degrees off fired at once. Test: `games/warcraft-3/game/tests/t_arrow_order_turn.c`.
+
+### Arrow orders off their target
+
+`tools/parity/probes/arrow-turn.j`: a Naga Sea Witch (Frost Arrows) and a Priestess of the Moon (Searing Arrows),
+facing east, ordered at a paused Footman 250 away. The time is from the order to CHANNEL (seconds; the engine's
+corrected by one frame for the [event pass](trigger-events.md#the-event-pass)).
+
+| Off the target | Before | After | 1.29.2 |
+|---|---|---|---|
+| 0 to 11.37 degrees | 0.00 | 0.00 | 0.00 |
+| 11.49 to 28 degrees | 0.00 | 0.00 to 0.045 (the next tick) | 0.035 to 0.06 |
+| 35 to 90 degrees | 0.06 to 0.085 | 0.06 to 0.095 | 0.045 to 0.14 |
+
+- Past 11.46 degrees, 1.29.2 fired after about 2.9 degrees of drawn turn (`GetUnitFacing`), on the next movement
+  updates; from 35 degrees the wait grows with the angle, the Priestess one update behind the Naga. That fits
+  `AttackHalfAngle` on each update after the call.
+- A `war3mapMisc.txt` with `AttackHalfAngle=1.0` imported into the map changed none of 1.29.2's times. That is
+  unexplained: retail may not have read the file, or neither gate may follow the key.
+- `arrow-spell-events.j` first showed this (the Naga at 0.06 s, the other heroes at 0.00). It did not log her facing or
+  the angle to her Footman.
 
 ## Measured
 
@@ -108,8 +132,6 @@ moved on 0.5 s early, so a computer's unit walked home at 2.300 instead of 2.656
 
 ## Not matched yet
 
-- **The Naga Sea Witch's first swing.** 1.29.2's turned and fired her Frost Arrow at 0.06 s; ours counts her as
-  facing (within `attackHalfAngle`) and fires at 0.00 s (#1539).
 - **Swings start on a tick.** 1.29.2's Blademaster swings every 0.994 s, ours on every tenth tick, 1.0 s.
 - **Damage points round up to a tick**: a Grunt's 0.33 s hit lands at 0.4 s, 1.29.2's at 0.33 s
   ([whole ticks](#whole-ticks)).
