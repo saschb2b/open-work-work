@@ -155,6 +155,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Polymorph (`Aply`), Ply1-Ply5 data, reversible morph presentation, dispel/JASS/save behavior | [docs/games/warcraft-3/polymorph.md](games/warcraft-3/polymorph.md) |
 | WC3 selected-unit timed-status countdown bar, Bmil/BTLF eligibility, HUD data flow | [docs/games/warcraft-3/timed-status-presentation.md](games/warcraft-3/timed-status-presentation.md) |
 | WC3 `SetUnitVertexColor`, per-frame tint transport, explicit alpha-zero semantics | [docs/games/warcraft-3/unit-vertex-color.md](games/warcraft-3/unit-vertex-color.md) |
+| WC3 dissipating Heroes and ethereal units drawn additive (`EF_ADDITIVE`), what 1.29.2 shows, game/client/renderer roles | [docs/games/warcraft-3/ghost-draw.md](games/warcraft-3/ghost-draw.md) |
 | WC3 enemy/neutral selection, relationship colours, command authority, fog/death deselection | [docs/games/warcraft-3/selection-and-control.md](games/warcraft-3/selection-and-control.md) |
 | WC3 click, Shift-click and drag-box selection rules from the 1.29.2 exe, foreign/neutral/shared-control units | [docs/games/warcraft-3/selection-rules.md](games/warcraft-3/selection-rules.md) |
 | WC3 player/team/unit color ownership, MDX TeamColor/TeamGlow precedence, projectile/effect/UI inheritance, lobby and JASS overrides | [docs/games/warcraft-3/team-colors.md](games/warcraft-3/team-colors.md) |

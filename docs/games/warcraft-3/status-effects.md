@@ -56,6 +56,7 @@ remain rejected.
 physical attacks cannot damage Ethereal targets, while Magic attacks and spell
 damage receive the Warcraft 66% bonus. Banish slows movement by 50%. Queries
 ignore expired statuses, restoring normal eligibility as the slot expires.
+An ethereal unit is drawn additive at half alpha ([ghost draw](ghost-draw.md)).
 
 `BHds` contributes INVULNERABLE, and the damage gate checks status contributors
 alongside the historical entity boolean. Divine Shield retains its existing

@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/ghost_draw.h"
 #include "units/hero_death.h"
 #include "units/hero_morph.h"
 #include "units/upgrade_effect.h"
@@ -94,11 +95,15 @@ static float unit_dissipate_duration(edict_t const *self) {
     return unit_decay_wait(game.constants.dissipateTime);
 }
 
+bool G_UnitIsDissipating(edict_t const *self) {
+    return self && self->inuse && self->currentmove == &unit_move_dissipate && G_UnitIsHero(self) &&
+        !(self->aiflags & AI_ILLUSION);
+}
+
 float G_UnitDissipatePresentationAlpha(edict_t const *self) {
     float duration;
 
-    if (!self || !self->inuse || self->currentmove != &unit_move_dissipate ||
-        !G_UnitIsHero(self) || (self->aiflags & AI_ILLUSION)) return 1.0f;
+    if (!G_UnitIsDissipating(self)) return 1.0f;
     duration = unit_dissipate_duration(self);
     if (duration <= 0.0f) return 0.0f;
     return MIN(1.0f, MAX(0.0f, self->wait / duration));
