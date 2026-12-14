@@ -20,10 +20,15 @@ static bool ssf_can_see(uint32_t player, edict_t const *ent) {
     return player == BZ_REPLAY_OBSERVER || ent == &ssf_edicts[4] || (ent == &ssf_edicts[3] && player == 0);
 }
 
+static bool ssf_can_see_point(uint32_t player, vec3_t const *point) {
+    return player == BZ_REPLAY_OBSERVER || (player == 0) == (point->x < SSF_SEEN_X);
+}
+
 /* Clients 0 and 1, spawned, play players 0 and 1 on edicts 0 and 1. */
 static void ssf_setup(void) {
     memset(&svs, 0, sizeof(svs)), memset(&sv, 0, sizeof(sv)), memset(ssf_edicts, 0, sizeof(ssf_edicts));
-    ssf_ge = (struct game_export){ .edicts = ssf_edicts, .edict_size = sizeof(edict_t), .CanSeeEntity = ssf_can_see };
+    ssf_ge = (struct game_export){ .edicts = ssf_edicts, .edict_size = sizeof(edict_t), .CanSeeEntity = ssf_can_see,
+                                   .CanSeePoint = ssf_can_see_point };
     ge = &ssf_ge;
     SZ_Init(&sv.multicast, sv.multicast_buf, sizeof(sv.multicast_buf));
     svs.num_clients = 2;
@@ -50,6 +55,17 @@ TEST(server_sound_fog, a_units_sound_reaches_only_the_players_that_see_it) {
     T_ASSERT(ssf_got(1));
     svs.clients[1].full_vision = true; /* an observer's, or a replay's, full view hears everything */
     SV_StartSound(NULL, &ssf_edicts[3], CHAN_BODY, 1, 1.0f, 1.0f, 0.0f);
+    T_ASSERT(ssf_got(1));
+}
+
+TEST(server_sound_fog, a_sound_at_a_point_reaches_only_the_players_that_see_the_point) {
+    vec3_t const west = { SSF_SEEN_X - 200.0f, 0, 0 }, east = { SSF_SEEN_X + 200.0f, 0, 0 };
+    ssf_setup();
+    SV_StartSound(&west, NULL, CHAN_AUTO, 1, 1.0f, 1.0f, 0.0f); /* a spell's one-shot at its target point */
+    T_ASSERT(ssf_got(0));
+    T_ASSERT(!ssf_got(1));
+    SV_StartSound(&east, NULL, CHAN_AUTO, 1, 1.0f, 1.0f, 0.0f);
+    T_ASSERT(!ssf_got(0));
     T_ASSERT(ssf_got(1));
 }
 
