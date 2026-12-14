@@ -723,8 +723,11 @@ int main(int argc, string_t argv[]) {
      * launcher and the editor draw at the screen's real pixels instead of Windows stretching a smaller frame at
      * 125-200% display scaling. SDL then keeps window sizes and mouse positions in scaled points and hands a larger
      * drawable, as macOS does, which every window-to-drawable mapping here already handles. Set before the first
-     * SDL_InitSubSystem(SDL_INIT_VIDEO), which reads it; other platforms ignore it (docs/windows-build.md). */
+     * SDL_InitSubSystem(SDL_INIT_VIDEO), which reads it (docs/windows-build.md). Windows only: the hint is SDL 2.24's,
+     * and Linux builds against older system SDL2 (Ubuntu 22.04 ships 2.0.20) that lacks it. */
+#ifdef _WIN32
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "1");
+#endif
     fprintf(stderr,
             "\nOpen Work Work %s\n"
             "Platform: %s\n"
