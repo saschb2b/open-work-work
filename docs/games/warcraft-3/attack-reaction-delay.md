@@ -93,8 +93,9 @@ each swing and ordered to attack again 0.15 to 1.55 s after it. Seconds from one
   attack, or a right-click that follows undo the swing (no damage) and leave no cooldown: Peasant B was struck 0.36 s
   after the swing on A began, and move and attack swung again 0.39 s after it.
 
-The engine's swing times are the probe's `EVENT_PLAYER_UNIT_ATTACKED` times less one frame: a swing in the entity
-pass reaches its trigger on the next frame's event pass ([trigger events](trigger-events.md#the-event-pass)).
+The probe's `EVENT_PLAYER_UNIT_ATTACKED` times are the engine's swing times: a swing in the entity pass reaches its
+trigger in the same frame ([trigger events](trigger-events.md#events-from-the-entity-pass)). Logs from before #1848
+read 0.1 s later.
 
 ## Misleading leads
 
