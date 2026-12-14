@@ -1433,6 +1433,11 @@ TEST(wc3_combat, regeneration_aura_heals_when_natural_regen_type_is_none) {
     ent->health.max_value = 1500.0f;
     ent->health.value = 1000.0f;
     ent->movetype = MOVETYPE_NONE;
+    /* The non-hero source's first check, 0.6 s after it spawned, gives the hurt newcomer its instance (#1579); the
+     * unit's own think runs that check before its regeneration in the same G_RunEntity. */
+    fountain->spawn_time = 0;
+    ent->think = monster_think;
+    level.time = 600;
 
     G_RunEntity(ent);
 

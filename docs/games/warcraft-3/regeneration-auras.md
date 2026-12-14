@@ -11,11 +11,11 @@ Open Work Work implements the Warcraft III regeneration-aura base codes `Aoar`, 
 of Mana `ANre -> Aarm` use their own authored level row while sharing the base runtime
 handler.
 
-The implementation deliberately follows the existing Open Work Work passive-aura model:
-recipients do not retain a persistent aura buff. A regeneration consumer queries live
-nearby sources when health/mana regeneration is evaluated. This keeps source removal,
-`UnitAddAbility`/`UnitRemoveAbility`, save/load, and range changes from needing a second
-piece of recipient state.
+A hero's aura and every `Aabr` follow the existing Open Work Work passive-aura model: the
+recipient keeps no state, and a regeneration consumer queries live nearby sources on the
+two-second refresh. A non-hero source's `Aoar` and `Aarm` (Fountain of Health and of Mana,
+Healing Ward, a Farm given `Aoar`) instead apply on 1.29.2's [check grid](#check-grid) as
+timed instances held by the recipient.
 
 ## Data Flow
 
@@ -24,7 +24,8 @@ source unit ability alias
   -> AbilityData.code (`Aoar`, `Aabr`, or `Aarm`)
   -> alias level Area / targs / DataA / DataB
   -> live source scan in s_hero_passives.c
-  -> strongest matching contribution for that base-code family
+     hero sources and Aabr: strongest matching contribution for that base-code family
+     other Aoar/Aarm: the check grid's instances (s_regen_grid.c), summed
   -> G_RunEntity regeneration in g_phys.c
 ```
 
@@ -34,8 +35,45 @@ percentage mode, matching the Warsmash `MAXHPGEN` / `MAXMPGEN` template contract
 - `Aoar` / `Aabr`: `DataA * target.max_health` when `DataB` is true, otherwise flat HP/sec.
 - `Aarm`: `DataA * target.max_mana` when `DataB` is true, otherwise flat mana/sec.
 
-Two sources of the same base-code family do not add; the strongest eligible value wins.
-`Aoar` and `Aabr` are distinct health-regeneration families and may both contribute.
+Two live sources of the same base-code family do not add; the strongest eligible value wins.
+Grid instances add (below), and a family's value is the larger of its live strongest and its
+instances' sum. `Aoar` and `Aabr` are distinct health-regeneration families and may both contribute.
+
+## Check grid
+
+Measured in 1.29.2 with `build/retail/foh1.j`-`foh7.j` (Footmen beside `nfoh`, `nmoo`, `ohwd`,
+a Footman given `ACnr` and a Farm given `Aoar`, life logged every 0.05 s; #1579):
+
+- Each source checks every 0.5 s on a grid one tick after it spawned (in the engine one 100 ms
+  frame). The first check is 0.5 s in: a Priest made beside a Fountain of Mana, short of mana
+  from creation, got its first instance at 0.55 s, not 0.05 s (foh4).
+- Every fourth grid point (2.05 s, 4.05 s, ... after the spawn) gives every hurt unit in reach a
+  4 s instance of `DataA` (times the maximum with `DataB` set) per second.
+- Any check gives an instance to a hurt unit the source's previous check did not find in reach:
+  a unit created, moved in, or in reach at the first check. A unit already in reach at full
+  life and hurt later waits for the next fourth point (foh1: up to 2 s).
+- An instance runs out its 4 s at full life and out of reach.
+- A row without a `BuffID` (`ACnr`, `ANre`) stacks: a resting hurt unit holds two instances, so a
+  Fountain of Health restores 2% of maximum life per second after its first 2 s, 3% while a
+  contact instance overlaps. Two fountains' instances add (foh7: 4 at once).
+- A row with a `BuffID` (`Aoar` itself, `Boar`) keeps one instance, renewed by whichever source
+  checks: a Farm with `Aoar` (`DataA` 0.02) gave a steady 2%, and two such Farms still 2% (foh6, foh7).
+- Each source keeps its own phase: a fountain made 0.25 s after another added its instances at
+  2.30 s and 4.30 s (foh7). Ownership does not matter (foh5).
+
+`s_regen_grid.c` owns it. `S_UpdateUnitPassiveEffects` runs `S_UpdateRegenGrid` for each unit each
+frame (from `monster_think`); it walks `s_hero_passives.c`'s provider snapshot
+(`S_RegenAuraSource`) and tests reach with the live predicate (`S_RegenAuraReaches`). The unit's
+`regenGrid_t` component (id 36) holds up to 8 instances per family `{end_ms, alias, level}`, each
+evaluated live from its row, and up to 8 source families whose last check found it in reach
+(edict number + `spawn_time`). It is freed once nothing runs and no source holds the unit.
+`S_RegenerationHealthAura`/`ManaAura` return `max(live strongest, instance sum)`. The recipient
+art and its loop sound stay on the live two-second path, whatever the instances do.
+
+Not measured, and kept as they were: hero-carried `Aoar`/`Aarm` (Brilliance-style hero rows
+stay live), every `Aabr`, how long a named row's single instance lingers (4 s here), 1.29.2's
+cap on stacked instances (a ninth replaces the earliest-ending one, logged), and the buff art's
+timing against the instances.
 
 ## Ability Ownership
 
@@ -133,4 +171,9 @@ percentage-of-maximum HP/mana regeneration, flat health regeneration, strongest-
 selection, mechanical exclusion, range, passive registrations, and shared hidden/invisible
 source and recipient rejection. `t_combat.c` verifies that an external health-regeneration
 aura still heals a unit whose natural `uhrt` mode is `none`, and that Endurance Aura's
-attack-speed consumer follows the same hidden/invisible eligibility rule.
+attack-speed consumer follows the same hidden/invisible eligibility rule, and that the grid's
+first check gives its instance through `G_RunEntity` and `monster_think`. `t_regen_grid.c`
+covers the check grid: the wait for the 2 s check, a newcomer's 0.5 s check, a named row's
+single instance, two sources adding on their own phases, instances outlasting full life and
+reach, a hero source staying live, the mana family, and a save mid-instance
+(`tools/oww.py test wc3-engine 'wc3_regen_grid.*'`, `'wc3_save.regen_grid*'`).

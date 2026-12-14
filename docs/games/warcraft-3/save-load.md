@@ -78,6 +78,11 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 240 (browser 100) adds the `regenGrid_t` component (id 36; #1579, [the check
+grid](regeneration-auras.md#check-grid)): the 4 s instances non-hero `Aoar`/`Aarm` sources gave a unit, and the
+sources whose last check found it in reach. `wc3_save.regen_grid_instances_round_trip` saves mid-instance and checks
+that the instance runs on and the next check gives no new contact instance.
+
 Version 239 (browser 99) adds `unitState_t.attack_hit_time` (#1589, [attack reaction
 delay](attack-reaction-delay.md#an-order-during-the-cooldown)): the moment the last swing reaches its damage point.
 An attack order before it drops the swing's cooldown.
