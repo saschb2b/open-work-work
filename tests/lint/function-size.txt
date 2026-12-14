@@ -33,7 +33,6 @@ games/warcraft-3/game/m_unit.c: unit_die() over 120 lines
 games/warcraft-3/game/sc2api/sc2api_raw.c: WC3_SC2API_FillRawUnit() over 120 lines
 games/warcraft-3/game/skills/s_attack.c: fire_rocket() over 120 lines
 games/warcraft-3/game/skills/s_build.c: build_build() over 120 lines
-games/warcraft-3/game/skills/s_locust_swarm.c: locust_member_think() over 120 lines
 games/warcraft-3/game/skills/s_move.c: ai_move_walk() over 120 lines
 games/warcraft-3/game/skills/s_move.c: unit_changeangle_policy() over 120 lines
 games/warcraft-3/game/skills/s_move.c: unit_moveindirection_policy() over 120 lines
