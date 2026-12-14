@@ -238,7 +238,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 107: gleaderboard_s loses its board label and value colours, kept per row (native 247). */
 /* Browser version 108: unitOrders_t.build_paid, a build order's cost taken at the order (native 248). */
 /* Browser version 109: research_t.started, the frame a research or upgrade began (native 249). */
-static uint32_t const save_version = 109;
+/* Browser version 110: a texttag's text holds 1024 bytes (native 250). */
+static uint32_t const save_version = 110;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -409,7 +410,8 @@ static uint32_t const save_version = 109;
 /* Version 249 adds research_t.started: the frame a research was queued or an in-place upgrade began, which gains
  * its first step on the tick after, so it ends exactly its time later as in 1.29.2 (#1720). Kept by the raw
  * component record. */
-static uint32_t const save_version = 249;
+/* Version 250 grows gtexttag_s.text to 1024 bytes (MAX_TEXTTAG_TEXT), as long as a multiboard cell's value. */
+static uint32_t const save_version = 250;
 
 #endif
 

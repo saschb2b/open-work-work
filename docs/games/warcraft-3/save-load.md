@@ -97,6 +97,9 @@ Version 249 (browser 109) adds `research_t.started` (#1720, [completion](researc
 the frame a research was queued or an in-place upgrade began. It gains its first step on the tick after, so it ends
 exactly its time later. Kept by the raw component record; `wc3_production_tick.an_upgrades_start_survives_a_save`.
 
+Version 250 (browser 110) grows a texttag's `text` from 96 to 1024 bytes (`MAX_TEXTTAG_TEXT`,
+[size and storage](multiboard-and-texttag.md#size-and-storage)); `wc3_texttag_long_text.*`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
