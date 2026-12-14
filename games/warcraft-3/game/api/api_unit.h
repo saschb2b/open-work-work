@@ -77,9 +77,11 @@ uint32_t SetUnitMoveSpeed(jass_t *j) {
     if (whichUnit) whichUnit->unitinfo.MoveSpeed = S_UnitSetMoveSpeed(whichUnit, jass_checknumber(j, 2));
     return 0;
 }
+/* Fix (#1664, #1693): the speed the unit moves at, modifiers and limits included, as 1.29.2 answers (a slowed Footman
+ * 150, a Paladin with Boots of Speed 350). It answered the base SetUnitMoveSpeed stores, 270 and 290. */
 uint32_t GetUnitMoveSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.MoveSpeed : 0);
+    return jass_pushnumber(j, whichUnit ? S_UnitMoveSpeed(whichUnit) : 0);
 }
 
 uint32_t SetUnitFlyHeight(jass_t *j) {

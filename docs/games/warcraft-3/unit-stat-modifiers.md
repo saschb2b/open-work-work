@@ -137,7 +137,13 @@ before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without 
   `SpeedFast=350` (below the first is "Very Slow", from the last up "Very Fast") and its texts `GlobalStrings.fdf`
   `MOVESPEEDVERYSLOW` to `MOVESPEEDVERYFAST`. A Slowed Footman reads "Very Slow" (150), one under level 1 Endurance
   Aura "Fast" (297); the word used to come from `unitinfo.MoveSpeed`, the base, and read "Average" in both. JASS
-  `GetUnitMoveSpeed` deliberately stays the base: see
+  `GetUnitMoveSpeed` answers the same speed, as 1.29.2's does: a Footman slowed by Thunder Clap reads 150 and 270
+  when the buff ends ([#1664](https://github.com/saschb2b/open-work-work/issues/1664)), a Paladin with Boots of Speed
+  350 and a Footman beside a Paladin carrying the Ancient Janggo of Endurance 296
+  ([#1693](https://github.com/saschb2b/open-work-work/issues/1693), `tools/parity/probes/item-aura.j`); it answered
+  the base, 270 and 290 (`wc3_get_unit_move_speed.*`). The probe prints `R2I(GetUnitMoveSpeed(u))`: retail's 296
+  and 318 under the Janggo are one below 270 × 1.1 and 290 × 1.1, so its value is a little under 297 and 319, where
+  the engine's is 297 and 319 and prints them (not explained). See
   [the JASS contracts](custom-map-script-contracts.md#jass). A Locust Swarm member steers with the base
   (`locust_steer`), which is its effective speed too: the locust `uloc` has `spd=400`, the stock `MaxUnitSpeed`,
   and carries Locust (`Aloc`), so no aura, buff or item reaches it. Only a map that lowers `MaxUnitSpeed` below 400
