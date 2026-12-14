@@ -234,6 +234,9 @@ uint32_t SetUnitState(jass_t *j) {
     was_dead = M_IsDead(whichUnit);
     oldLife = whichUnit->health.value;
     if (*whichUnitState == WC3_UNIT_STATE_LIFE) {
+        /* Life stops at the maximum, as the mana branch does: 1.29.2 reads 430 back from a Druid of the Claw set to
+         * 10000; ours kept 10000 (#1795). */
+        newVal = MIN(newVal, whichUnit->health.max_value);
         G_SetHealth(whichUnit, newVal);
         /* A JASS life write to zero is a death transition. G_SetHealth updates
          * the value and state-limit events; unit_die owns death events,
