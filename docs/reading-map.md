@@ -211,6 +211,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Which of two walkers of one player stands aside while the other steps round it, and for how long (1.29.2 measured) | [docs/games/warcraft-3/move-yield.md](games/warcraft-3/move-yield.md) |
 | Melee blobs: how a chaser behind its own fighting front stops pacing, goes round, or turns to an enemy it can reach (1.29.2 measured) | [docs/games/warcraft-3/crowd-melee.md](games/warcraft-3/crowd-melee.md) |
 | Where a unit ordered to an unreachable point stops, measured in 1.29.2 on a flat map, and what is open | [docs/games/warcraft-3/move-unreachable-goal.md](games/warcraft-3/move-unreachable-goal.md) |
+| When a unit standing still starts walking after a move order: the 0.03 s update by turn, 1.29.2 measured, and the rule | [docs/games/warcraft-3/move-start.md](games/warcraft-3/move-start.md) |
 | How 1.29.2 spreads a group given one GroupPointOrder or a player's right-click (grid, spacing per collision, speed) and how it is matched | [docs/games/warcraft-3/group-order-spread.md](games/warcraft-3/group-order-spread.md) |
 | Where a unit ordered to an unreachable point stops, measured in 1.29.2 on a flat map, the rule Open Work Work follows, and what is open | [docs/games/warcraft-3/move-unreachable-goal.md](games/warcraft-3/move-unreachable-goal.md) |
 | Why a chase onto a gate that closes a room stood still (field rooted inside the room), and how a destructable target is reached now | [docs/games/warcraft-3/attack-enclosed-gate.md](games/warcraft-3/attack-enclosed-gate.md) |
