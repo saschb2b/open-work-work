@@ -692,7 +692,9 @@ ordinary weapon one, then `PIERCE`, `SIEGE`, `MAGIC`, `CHAOS`, `HERO`; 7 has no 
    Hardened Skin and Defend were measured for attacks only, so a hit without the flag skips both.
 6. An ethereal target multiplies by `EtherealDamageBonus` of the attack type, unless the source is an ally and
    `EtherealDamageBonusAlly` is 0. So `MELEE` + UNIVERSAL on a banished unit does nothing (physical by attack type).
-7. A hit that gets through never falls below `min(amount, 1)`.
+7. A hit that gets through never falls below `min(amount, 1)`, except one an ethereal bonus of 0 zeroed: a weapon
+   attack type with a magical damage type passes the ethereal gate, then does nothing to a Banished enemy (#1761;
+   1.29.2 in `tools/parity/probes/combat-ethereal.j`, with stock Misc and with `MagicImmunesResistDamage=0`).
 
 `UnitDamagePoint` (`0x4aeea0`) refuses an attack type above 7 or a weapon type above 24 and otherwise returns true.
 `G_ScriptDamagePoint` deals the same per-target damage to every unit whose collision circle reaches `radius` of the
