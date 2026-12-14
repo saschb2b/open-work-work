@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 222 (browser 82) adds `unitState_t.arrow_order` (#1457, [an arrow ordered at a
+unit](spell-cast-phases.md#an-arrow-ordered-at-a-unit)): the order the hero held when the arrow's swing began, which
+the arrow's FINISH ends while it still holds, so a game saved between the swing and FINISH still ends it.
+
 Version 221 (browser 81) adds `unitState_t.arrow_cast` and `arrow_launched` (#1380,
 [an arrow ordered at a unit](spell-cast-phases.md#an-arrow-ordered-at-a-unit)): the arrow cast an attack carries from
 its swing to the end of its cooldown, so a game saved in between still fires the arrow's FINISH and ENDCAST.

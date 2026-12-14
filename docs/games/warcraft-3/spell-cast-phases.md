@@ -253,7 +253,7 @@ attack that carries the arrow. `tools/parity/probes/arrow-spell-events.j` (#1380
 | CHANNEL and CAST, target the Footman | the swing start: inside the order when idle, in range and facing (0.00 s); after the turn otherwise (Naga 0.06 s) |
 | EFFECT, target the Footman | the swing's damage point as the arrow leaves (0.22 s); the mana is still unspent |
 | FINISH and ENDCAST, target none | the swing's cooldown run out (1.69 s); the mana is spent by then |
-| after | the attack goes on, with no events and no arrow |
+| after | the order is done (0); the idle hero attacks on only through acquisition, with no events and no arrow |
 
 Black, Cold and Incinerate also deal a 0-damage hit before the arrow's own.
 
@@ -283,9 +283,16 @@ ran with the fog off, center-to-center distances:
 | Priestess of the Moon, Searing level 1 | 600, 600 | 715 | 659 after walking (0.42 s) |
 | Dark Ranger, Black Arrow level 2 | 700, 600 | 779 | 761 after walking (0.65 s) |
 
-At FINISH the order is still the arrow's; 0.4 s later it is 0 and the hero idles where it stood (#1457: the engine
-attacks on). While an arrow is armed, `attack_target_out_of_range_for_mode` uses the larger of the weapon's range
-and `S_ArrowCastRange` (the armed ability's `Rng` at its rank), edge to edge like every attack range. Every stock
+The hero stands where it shot from all through the cooldown. At FINISH the order is still the arrow's; 0.4 s later
+it is 0 and the hero idles where it stood (#1457). One 250 away hit on, picked up again by acquisition inside its
+650 acquisition range. While an arrow is armed, and after it left until its cast ends at FINISH,
+`attack_target_out_of_range_for_mode` uses the larger of the weapon's range and `S_ArrowCastRange` (the arrow's
+`Rng` at its rank), edge to edge like every attack range. At FINISH `S_ArrowCastFrame` ends the order the swing
+was taken under (`unitState_t.arrow_order`, save 222) while the hero still holds it. Its FINISH and ENDCAST triggers
+run first, through `G_RunEventsNow`, and still read the arrow's order, as retail's read 852173 there. Unless one of
+them gave another order, the hero then stands and takes its acquisition turn at once, as a cast's end does
+(`spell_cast_end`). Test:
+`games/warcraft-3/game/tests/t_arrow_order_ends.c`. Every stock
 arrow's `Rng` is at least its hero's weapon range (ANba and AHfa 600/700/700 against 600, ANfa 600 against 600, ANia
 550 against 550), and 1.29.2 has no native that changes either. So whether a smaller `Rng` would shorten the
 weapon's reach is untested; the larger-of rule is a guess there. Test: `games/warcraft-3/game/tests/t_arrow_cast_range.c`.
