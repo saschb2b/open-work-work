@@ -31,7 +31,8 @@ treat `Dur` as channel life. Measured in 1.29.2 (issue #1385, `build/retail/hspr
 ordered by script sprayed a paused Footman at 120 life. With `DataB` 1 the heals came at EFFECT + 0.79, 1.79 and
 2.79 s and ENDCAST at 4.27 s. With `DataB` 2 (`-obj ANhs.Ncs2:1=2`) they came at 0.79, 2.79 and 4.79 s and ENDCAST at
 7.27 s. With the Footman 700 away instead of 212, the times were the same, so the 0.79 s is no bottle flight.
-`HEALING_SPRAY_FIRST_MS` and `HEALING_SPRAY_TAIL_MS` (`s_alchemist.c`) hold the two constants. Before, the engine
+`CLUSTER_WAVE_FIRST_MS` and `CLUSTER_WAVE_TAIL_MS` (`s_skills.h`) hold the two constants, which Cluster Rockets, the
+parent class, shares ([Goblin Tinker](goblin-tinker.md#cluster-rockets)). Before, the engine
 healed at EFFECT and ended the channel with the last heal (2 s after EFFECT). The bottles still fly at each heal; when
 retail throws them is unmeasured. Test: `wc3_healing_spray_waves.*`.
 

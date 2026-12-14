@@ -1353,6 +1353,12 @@ static uint32_t api_order_result(jass_t *j, bool accepted) {
     G_RunEventsNow();
     return jass_pushboolean(j, accepted);
 }
+/* Fix (#1532): 1.29.2's IssuePointOrder* answer false for smart at a point, though the unit takes it: the issued order
+ * event fired, its current order was smart and it walked there (tools/parity/probes/order-returns.j). "move" there,
+ * and smart at a unit or an item, answered true. Group point orders are not measured and keep their answer. */
+static uint32_t api_point_order_result(jass_t *j, uint32_t order, bool accepted) {
+    return api_order_result(j, accepted && order != G_OrderId("smart"));
+}
 /* The string-order natives resolve their string as retail does (the order table, then a unit type's UnitUI name:
  * "footman" trains, "barracks" builds) and issue that id exactly as their ById sibling; a string that is neither
  * returns false, a rawcode string ("hfoo") included. */
@@ -1368,23 +1374,23 @@ uint32_t IssuePointOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
     vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return api_order_result(j, G_IssuePointOrderById(whichUnit, order, &point));
+    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, &point));
 }
 uint32_t IssuePointOrderLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
-    return api_order_result(j, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
+    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t IssuePointOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
     vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return api_order_result(j, G_IssuePointOrderById(whichUnit, order, &point));
+    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, &point));
 }
 uint32_t IssuePointOrderByIdLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
-    return api_order_result(j, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
+    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t IssueTargetOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

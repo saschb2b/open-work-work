@@ -31,6 +31,9 @@
                                              // and not at 34% (#868); under it a Hero flees on the flee scan
 #define BOT_FLEE_UNIT_LIFE 150.0f // hit points before the hit; 1.29.2's units stepped back from a hit taken at 148
                                   // and never at 150, whatever their maximum life (200, 360 to 1000; #868)
+#define BOT_FLEE_BAND_FIRST 200.0f // hit points; the lowest of the hundreds above which a hit also steps a unit back
+#define BOT_FLEE_BAND_LAST 600.0f // hit points; the highest: 1.29.2 stepped at 600 and 605, never at 700 to 1909
+#define BOT_FLEE_BAND_WIDTH 10.0f // hit points above the hundred; stepped at 409.9 and 605, never at 410 or 610
 #define BOT_HERO_ITEM_SCAN_MS 1000u // ms; 1.29.2 sends its idle hero for an item on a 1 s tick (#869)
 #define BOT_HERO_ITEM_RADIUS 1000.0f // world units past the hero's edge; 1.29.2's took 1030, left 1050 (#869)
 #define BOT_HERO_BUY_SCAN_MS 2000u // BZ_COMPAT_GUESS: retail shop-purchase cadence is unknown
@@ -113,8 +116,9 @@ typedef struct {
  * (AIsp), Wands of Negation (AIdi) and Illusion (AIil), Staff of Sanctuary (ANsa); the Potions of Mana and Mana Stone
  * (AIma) and Scroll of Mana (AImr), kept by lone Mountain Kings and Paladins at 5% mana, in a fight and out of one
  * (the engine drank them under a quarter of its mana until #580's measurement). Scroll of Restoration (AIra) too: a
- * lone Paladin kept it in 21 measured scenes at any life and mana, quiet or fighting one to six Footmen, beside its own
- * wounded army or with fifteen wounded Heroes elsewhere, though Paladins on Plunder Isle read it; open in #580. */
+ * lone Paladin kept it in 21 measured scenes at any life and mana. These items and the Potion of Restoration only pay
+ * a heal the Hero has chosen and cannot afford (ai_cast_pay in skills/s_ai_cast.c), as 1.29.2's Paladins read and
+ * drank them for a Holy Light on a friend under attack (#580). */
 static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','h','e'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
     { MAKEFOURCC('A','I','r','e'), BOT_ITEM_LAST }, /* ItemRestore: Potion of Restoration */
@@ -2776,10 +2780,15 @@ static void G_BotFleeStep(edict_t *unit, edict_t const *foe) {
 
 /* Fix (#868): 1.29.2 steps a computer's unit back in the frame of each hit it takes under BOT_FLEE_UNIT_LIFE (its
  * life before the hit), away from the enemy that hit it, and never between hits. The engine stepped every unit under
- * 30% of its maximum life on its flee scan, so a Footman of 420 life stepped at 126 and a Knight of 835 at 250. */
+ * 30% of its maximum life on its flee scan, so a Footman of 420 life stepped at 126 and a Knight of 835 at 250.
+ * Fix (#1372): 1.29.2 also stepped from every hit taken in the first BOT_FLEE_BAND_WIDTH above 200, 300, 400, 500 and
+ * 600 life, whatever the unit's type or maximum life (fleebandA, fleebandB); why those lives is not known. */
 void G_BotFleeHit(edict_t *unit, edict_t *attacker, float life) {
     bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
-    if (!bot || !(bot->flags & BOT_UNITS_FLEE) || life >= BOT_FLEE_UNIT_LIFE || !attacker || !attacker->inuse ||
+    float const hundred = floorf(life / 100.0f) * 100.0f;
+    bool const flee = life < BOT_FLEE_UNIT_LIFE || (hundred >= BOT_FLEE_BAND_FIRST && hundred <= BOT_FLEE_BAND_LAST &&
+        life - hundred < BOT_FLEE_BAND_WIDTH);
+    if (!bot || !(bot->flags & BOT_UNITS_FLEE) || !flee || !attacker || !attacker->inuse ||
         !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(unit->s.player), attacker) ||
         !G_BotIndividualFleeCandidate(unit, false)) return;
     G_BotFleeStep(unit, attacker);
