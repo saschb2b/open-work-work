@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en" data-edition="tft">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Warcraft III Map Editor · Open Work Work</title>
+  <meta name="description" content="Build and playtest Warcraft III maps with the editor included in Open Work Work. Explore terrain brushes, custom units, triggers, map checks and optional AI assistance.">
+  <link rel="canonical" href="https://saschb2b.github.io/open-work-work/editor/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://saschb2b.github.io/open-work-work/editor/">
+  <meta property="og:title" content="Map Editor · Open Work Work">
+  <meta property="og:description" content="Shape a battlefield, set the rules and launch a test match. Included in the Open Work Work desktop download.">
+  <meta property="og:image" content="https://saschb2b.github.io/open-work-work/images/editor-workspace.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../images/open-work-work-icon.png" type="image/png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/lightbox.css">
+  <link rel="stylesheet" href="../assets/editor.css">
+  <script defer async src="https://umami.saschb2b.com/script.js" data-website-id="36f41165-fdc5-492d-8d50-a4403efc5134"
+    data-domains="saschb2b.github.io" data-exclude-hash="true" data-exclude-search="true"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="../">
+      <img class="brand-icon" src="../images/open-work-work-icon.png" alt="" width="34" height="34">
+      <span class="brand-name">Open Work Work</span>
+      <span class="brand-ver" data-live-version>__LATEST_TAG__</span>
+    </a>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <details class="nav-explore">
+        <summary>Explore</summary>
+        <div>
+          <a href="../#features">Features</a>
+          <a href="../#performance">Performance</a>
+          <a href="../#compare">Compare</a>
+          <a href="../#gallery">Gallery</a>
+        </div>
+      </details>
+      <a href="./" aria-current="page">Map Editor</a>
+      <a href="../parity/">Parity</a>
+      <a href="../download/">Download</a>
+      <a href="../docs/">Docs</a>
+      <a href="https://github.com/saschb2b/open-work-work" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+    <a class="btn btn-pill play-link" href="../play/">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3v18l15-9z"/></svg>
+      Play<span> in browser</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="site-nav">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <header class="studio">
+    <div class="wrap">
+      <div class="studio-intro">
+        <div>
+          <div class="section-kicker">Open Work Work · Desktop preview</div>
+          <h1>Map Editor</h1>
+          <p class="section-lead">Build a Warcraft III map from the first brushstroke to the first match.
+            Every desktop download includes the editor. Bring your own
+            <a href="../docs/first-run-setup/">Warcraft III 1.29.2 Legacy files</a>.</p>
+        </div>
+        <div class="studio-actions">
+          <a class="btn btn-primary btn-lg" href="../download/">Download Open Work Work</a>
+          <a href="#start">How to open the editor ↓</a>
+        </div>
+      </div>
+      <figure>
+        <a href="../images/editor-workspace.jpg" data-lightbox>
+          <img src="../images/editor-workspace.jpg" width="1920" height="1080" fetchpriority="high"
+            alt="Lost Temple’s fountain framed by the Scene Outliner, minimap and Terrain palette in Obsidian Dark">
+        </a>
+        <figcaption>
+          <span>Lost Temple · Obsidian Dark</span>
+          <a href="../images/editor-workspace.jpg" target="_blank" rel="noopener">View at 1920 × 1080 ↗</a>
+        </figcaption>
+      </figure>
+      <nav class="tour-links" aria-label="Editor tour">
+        <a href="#terrain">Terrain</a>
+        <a href="#objects">Units &amp; triggers</a>
+        <a href="#agent">AI assistance</a>
+        <a href="#test">Playtesting</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <section class="chapter" id="terrain">
+      <div>
+        <div class="section-kicker">Terrain &amp; scenery</div>
+        <h2 class="section-title">Carve a path through the woods</h2>
+        <p>Raise a ridge, paint a trail and brush in a line of trees. Adjust the density as you go.
+          One undo removes the whole stroke.</p>
+        <p>For a fair start on both sides, copy a base with its terrain, scenery and units.
+          Rotate or mirror the paste and the units turn with it.</p>
+        <a href="../docs/editor/clipboard/">How to mirror a base →</a>
+      </div>
+      <a href="../images/editor-brush.jpg" data-lightbox>
+        <img src="../images/editor-brush.jpg" width="1920" height="1080" loading="lazy"
+          alt="Painting trees along a path on Twisted Meadows with the Doodad palette in Studio Light">
+      </a>
+    </section>
+
+    <section class="chapter" id="objects">
+      <div>
+        <div class="section-kicker">Units &amp; triggers</div>
+        <h2 class="section-title">Decide who guards the fountain</h2>
+        <p>Select a knight to change its owner or health in the Inspector. To give every knight a new ability,
+          edit the unit type in the Object Editor.</p>
+        <p>Draw a region around the fountain and use a trigger to send reinforcements when a player enters.
+          Work with events, conditions and actions, or edit the map’s JASS script.</p>
+        <a href="../docs/editor/trigger-functions/">Explore the Trigger Editor →</a>
+      </div>
+      <a href="../images/editor-inspector.jpg" data-lightbox>
+        <img src="../images/editor-inspector.jpg" width="1920" height="1080" loading="lazy"
+          alt="A knight selected beside the fountain on Lost Temple, with its owner and properties in the Inspector">
+      </a>
+    </section>
+
+    <section class="chapter" id="agent">
+      <div>
+        <div class="section-kicker">Optional AI assistance</div>
+        <h2 class="section-title">Review edits on the map</h2>
+        <p>Connect your own assistant through the local bridge. Pin a selection in the Agent tab and give it a task.</p>
+        <blockquote>“Guard this forest path with two Footmen, two Knights and a Paladin.”</blockquote>
+        <p>Turn on <strong>Ask first</strong> to see the changes highlighted in place.
+          Accept the group or reject it to remove all five units at once.</p>
+        <a href="../docs/editor/ai-bridge/">Connect an assistant →</a>
+      </div>
+      <a href="../images/editor-agent.jpg" data-lightbox>
+        <img src="../images/editor-agent.jpg" width="1920" height="1080" loading="lazy"
+          alt="Five units outlined on Echo Isles while the Agent panel waits for Accept or Reject">
+      </a>
+    </section>
+
+    <section class="chapter" id="test">
+      <div>
+        <div class="section-kicker">Map checks &amp; playtesting</div>
+        <h2 class="section-title">Try the other starting position</h2>
+        <p>Run <a href="../docs/editor/map-check/">Map Check</a> to catch blocked routes, missing starts
+          and unequal distances to the gold mines.</p>
+        <p>Choose your slot, teams and computer difficulty, then press <kbd>Ctrl</kbd> + <kbd>F9</kbd>.
+          Test Map launches the game on a copy. Your original stays open for the next adjustment.</p>
+        <a href="../docs/editor/test-map-options/">See all test options →</a>
+      </div>
+      <a href="../images/editor-test-map.jpg" data-lightbox>
+        <img src="../images/editor-test-map.jpg" width="1920" height="1080" loading="lazy"
+          alt="Test Map options for four players on Lost Temple, including teams, handicaps and AI difficulty">
+      </a>
+    </section>
+  </div>
+
+  <section class="toolkit">
+    <div class="wrap">
+      <h2 class="section-title">Keep a growing map organized</h2>
+      <div class="tools">
+        <div>
+          <h3>Workspace</h3>
+          <p>Keep several maps in tabs. Switch between dark and light themes, resize the docks and
+            press <kbd>Ctrl</kbd> + <kbd>K</kbd> to find commands and objects.</p>
+          <a href="../docs/editor/search/">Search the map →</a>
+        </div>
+        <div>
+          <h3>Import Manager</h3>
+          <p>Drop in a folder, preview a model or listen to a sound. Find where a file is used before
+            replacing it across the map.</p>
+          <a href="../docs/editor/import-manager/">Manage imports →</a>
+        </div>
+        <div>
+          <h3>History &amp; backups</h3>
+          <p>Step back through edits in History. When you save over a map, the editor keeps the previous
+            version beside it as a .bak file by default.</p>
+          <a href="../docs/editor/backup/">Restore a backup →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section" id="start">
+    <div class="section-head centered">
+      <div class="section-kicker">Getting started</div>
+      <h2 class="section-title">Open your first map</h2>
+      <p class="section-lead">Point the launcher at your <a href="../docs/first-run-setup/">Warcraft III 1.29.2 Legacy files</a>
+        and select <strong>Editor</strong> beside Change Folder. Create a map or open a .w3m or .w3x file.
+        The editor is in preview, so start with a copy of any map you want to keep.</p>
+      <a class="btn btn-primary" href="../download/">Get Open Work Work</a>
+      <a class="btn btn-pill" href="../docs/editor/">Editor documentation</a>
+    </div>
+  </section>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <nav class="footer-links" aria-label="Footer">
+      <a href="../">Open Work Work</a>
+      <a href="../download/">Download</a>
+      <a href="../docs/editor/">Editor documentation</a>
+      <a href="https://github.com/saschb2b/open-work-work/issues/new/choose">Report a bug</a>
+      <a href="https://github.com/saschb2b/open-work-work">GitHub</a>
+      <a href="../LICENSE.txt">MIT License</a>
+    </nav>
+    <p class="footer-legal">Open Work Work is an independent project. It ships no game data and is unaffiliated with Blizzard Entertainment. Warcraft III is a trademark of Blizzard Entertainment, Inc.</p>
+  </div>
+</footer>
+<dialog class="lightbox" id="lightbox" aria-label="Screenshot preview">
+  <div class="glass-card lightbox-frame">
+    <div class="lightbox-top">
+      <a class="lightbox-original" target="_blank" rel="noopener">Open original ↗</a>
+      <button class="lightbox-close" type="button" autofocus>Close (Esc)</button>
+    </div>
+    <figure>
+      <img src="../images/editor-workspace.jpg" alt="">
+      <figcaption></figcaption>
+    </figure>
+  </div>
+</dialog>
+<script src="../assets/analytics.js"></script>
+<script src="../assets/site.js"></script>
+</body>
+</html>

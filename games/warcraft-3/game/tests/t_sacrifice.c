@@ -257,7 +257,11 @@ TEST(wc3_spell, sacrifice_blocked_placement_preserves_worker) {
     result_balance.buildTime = 1;
     result_balance.foodUsed = 1;
     result->data.UnitBalance = &result_balance;
-    result->collision = 4000.0f; /* no exit fits: placement must fail */
+    /* No exit fits, so placement must fail: the Ghoul standing in the pit is within 4000 + 16 of every spot of the
+     * exit walk's 992 reach. An exit only has to leave the pit's texture and clear the units, not stand off from the
+     * texture by the unit's collision (#1775). */
+    fix.other->movetype = MOVETYPE_STEP, fix.other->collision = 16.0f, fix.other->s.model = 1;
+    result->collision = 4000.0f;
     FOR_LOOP(i, 20) {
         level.time += FRAMETIME; G_RunEntity(fix.pit);
         if (!result->inuse || !G_UnitHasFlag(result, UNIT_FLAG_TRAINING)) break;

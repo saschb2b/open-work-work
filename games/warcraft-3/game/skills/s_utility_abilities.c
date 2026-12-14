@@ -405,14 +405,16 @@ static void moon_well_execute(edict_t * caster, spellTarget_t st, abilityitem_t 
     }
 }
 
-/* Moon Wells use Warsmash's nearest-valid autocast policy. DataC is the
- * minimum well-mana threshold; Area is the acquisition/cast radius. */
+/* Fix (#1794): a Moon Well serves the farthest unit in its Area that needs it. 1.29.2's well of 100 mana spent itself
+ * on the farther of a wounded Footman and a manaless Banshee in every layout (316 / 208, 325 / 188, 409 / 144, and
+ * the Banshee at 270 over the Footman at 232; moon-well-target.j). The engine took Warsmash's nearest-valid policy.
+ * DataC is the minimum well-mana threshold; Area is the acquisition/cast radius. */
 static bool moon_well_autocast_acquire(edict_t * caster, uint32_t code) {
     uint32_t const level = S_SpellLevel(caster, code);
     AbilityData_t const *data = G_AbilityData(code);
     abilityLevel_t const *row;
     float range;
-    float best_distance = FLT_MAX;
+    float best_distance = -1.0f;
     edict_t * best = NULL;
     abilityitem_t item = S_AbilityItem(code);
 
@@ -427,7 +429,8 @@ static bool moon_well_autocast_acquire(edict_t * caster, uint32_t code) {
         spellTarget_t st = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
         if (!moon_well_validate(caster, st, &item)) continue;
         distance = Vector2_distance(&target->s.origin2, &caster->s.origin2);
-        if (distance <= range && distance < best_distance) {
+        /* The unit's collision counts (area-spell-reach.md): 1.29.2 served a Footman 409 from the centre of Area 400. */
+        if (S_SpellInArea(target, &caster->s.origin2, range) && distance > best_distance) {
             best = target;
             best_distance = distance;
         }

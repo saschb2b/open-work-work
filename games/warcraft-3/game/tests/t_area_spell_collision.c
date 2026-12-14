@@ -26,10 +26,8 @@ static char const aspc_slk[] =
     "C;Y8;X7;K5\nC;Y8;X8;K0.04\n"
     "C;Y9;X1;K\"ANhs\"\nC;Y9;X2;K\"ANhs\"\nC;Y9;X3;K\"air,ground,friend\"\nC;Y9;X4;K800\nC;Y9;X5;K250\n"
     "C;Y9;X8;K40\nC;Y9;X9;K1\nC;Y9;X13;K1\n"
-    "C;Y10;X1;K\"ANvc\"\nC;Y10;X2;K\"ANvc\"\nC;Y10;X3;K\"ground,structure,enemy\"\nC;Y10;X4;K800\nC;Y10;X5;K500\n"
-    "C;Y10;X9;K1\nC;Y10;X10;K1\nC;Y10;X12;K50\nC;Y10;X13;K0.5\n"
     "E\n";
-static UnitAbilities_t const aspc_abilities = { .abilList = "AHtc,AOws,AOw2,AUfn,AHbz,AHfs,ANrf,AUdd,ANhs,ANvc" };
+static UnitAbilities_t const aspc_abilities = { .abilList = "AHtc,AOws,AOw2,AUfn,AHbz,AHfs,ANrf,AUdd,ANhs" };
 
 /* One ring unit: how far past the area's edge it stands, its collision, and whether 1.29.2 hits it. */
 typedef struct { float past, coll; bool hit; } acsRing_t;
@@ -119,11 +117,12 @@ TEST(wc3_area_collision, frost_nova_splash_reaches_collision) {
 }
 
 TEST(wc3_area_collision, point_area_spells_reach_collision) {
-    static char const *const codes[] = { "AHbz", "AHfs", "ANrf", "AUdd", "ANvc" };
-    static float const areas[] = { 200.0f, 200.0f, 200.0f, 300.0f, 500.0f };
-    /* Blizzard and Rain of Fire hit after their fall (#1821), Death and Decay and Volcano as cast */
-    static uint32_t const steps[] = { 2, 1, 2, 0, 0 };
-    FOR_LOOP(s, 5) {
+    static char const *const codes[] = { "AHbz", "AHfs", "ANrf", "AUdd" };
+    static float const areas[] = { 200.0f, 200.0f, 200.0f, 300.0f };
+    /* Blizzard and Rain of Fire hit after their fall (#1821), Death and Decay as cast. Volcano is not an area blast
+     * but rocks in rings, each with its own reach (#1833, t_volcano_rocks.c). */
+    static uint32_t const steps[] = { 2, 1, 2, 0 };
+    FOR_LOOP(s, 4) {
         slkTestData_t *rows, *old;
         edict_t *caster = aspc_setup(&rows, &old), *ring[ACS_RING_COUNT];
         vec2_t const centre = { 600.0f, 0.0f };

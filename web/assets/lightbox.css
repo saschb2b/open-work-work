@@ -1,0 +1,61 @@
+[data-lightbox] {
+  cursor: zoom-in;
+}
+
+.lightbox {
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.lightbox::backdrop {
+  background: rgb(5 7 11 / 88%);
+  backdrop-filter: blur(6px);
+}
+
+.lightbox-frame {
+  padding: 12px;
+}
+
+.lightbox-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: .875rem;
+}
+
+.lightbox-close {
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.lightbox-close:hover {
+  background: var(--control-hover);
+}
+
+.lightbox-frame figure {
+  margin: 0;
+}
+
+.lightbox-frame img {
+  max-height: max(140px, calc(100dvh - 152px));
+  margin: auto;
+  object-fit: contain;
+}
+
+.lightbox-frame figcaption {
+  margin: 10px auto 0;
+  max-width: 80ch;
+  color: var(--text-body);
+  font-size: .9rem;
+  text-align: center;
+}

@@ -766,7 +766,9 @@ float S_HardenedSkinDamage(edict_t *target, float damage) {
     static uint32_t const codes[] = { ID_HARDENED_SKIN, ID_HARDENED_SKIN_NAGA };
     uint32_t code = 0, level;
     size_t i;
-    if (!target || damage <= 0.0f) return damage;
+    /* Fix (#2088): a paused unit loses Hardened Skin. 1.29.2 (paused-defences.j): a Footman's 12-13 took 18-19.5
+     * off a paused Mountain Giant with it researched, 1.5-4.5 off the unpaused one; ours reduced both. */
+    if (!target || damage <= 0.0f || G_UnitHasFlag(target, UNIT_FLAG_PAUSED)) return damage;
     for (i = 0; i < sizeof(codes) / sizeof(*codes); i++)
         if ((level = G_UnitAbilityLevel(target, codes[i]))) { code = codes[i]; break; }
     if (code && target->class_id == MAKEFOURCC('e','m','t','g') &&
