@@ -256,6 +256,7 @@ at the same place conflict.
 | [Trigger Editor: triggers the script cannot be written from](editor/trigger-check.md) | The tree's mark, Console rows that open the function, the question before Save and Test Map, Validate's answer, a script error's trigger and line |
 | [Trigger Editor: Find References](editor/trigger-references.md) | Every use of a variable, generated global, object id or function in the triggers; the References tab; a variable's uses counted, renamed and asked about on delete |
 | [Trigger Editor: search and trigger text](editor/trigger-search.md) | The tree's filter, the function picker's ranked search, a new function after the chosen row, strings and `<gen>` names in the trigger text |
+| [Triggers as text](editor/trigger-text.md) | `maptool -trigtext`: a map's GUI triggers one Trigger Editor row a line, in World Editor's words, for readable diffs |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
 | [Dropping files onto the editor](editor/drop-import.md) | Files dragged onto the window imported into the open map as one undoable edit; a dropped map opens |
 | [Imported assets](editor/imported-assets.md) | The open map's files read before the game data: an imported model, texture or sound draws and plays at once after an import, a move, a delete, an undo |
