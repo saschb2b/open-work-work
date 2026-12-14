@@ -46,6 +46,12 @@ class FindingsTest(unittest.TestCase):
             "ubsan left shift of N by N places cannot be represented in type 'int' in games/warcraft-3/game/g_save.c",
         })
 
+    def test_ubsan_path_survives_stdout_glued_in_front_of_it(self):
+        line = ("editor: Diese Karte wird ngames/warcraft-3/tests/test_editor_symcentre.c:53:24: runtime error: "
+                "load of misaligned address 0x5160 for type 'uint16_t', which requires 2 byte alignment\n")
+        self.assertEqual(sanitizer_report.findings(line), {
+            "ubsan load of misaligned address for type 'uint16_t' in games/warcraft-3/tests/test_editor_symcentre.c"})
+
     def test_odr_violation_names_the_symbol(self):
         self.assertEqual(sanitizer_report.findings(ODR),
                          {"odr-violation hotkeys_layout_names games/warcraft-3/common/hotkeys.c"})

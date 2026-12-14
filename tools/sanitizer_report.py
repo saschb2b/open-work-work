@@ -29,7 +29,11 @@ TEST_FAIL = re.compile(r"^\s+(\w[\w.]*\.\w+) FAIL$")
 TEST_SUMMARY = re.compile(r"^=== \d+/\d+ assertions passed in (\d+) test\(s\)")
 ODR_SYMBOL = re.compile(r"\[1\] size=\d+ '([^']+)' (?:\./)?(\S+?):\d+")
 # Library and system frames are not where the fix goes: the finding names the first frame in the repository's code.
-OWN = re.compile(r"^(client|server|common|renderer|shared|sound|games|tools|tests|editor|vendor|port)/")
+OWN_DIRS = r"(client|server|common|renderer|shared|sound|games|tools|tests|editor|vendor|port)/"
+OWN = re.compile("^" + OWN_DIRS)
+# A program's stdout can land mid-line in front of a UBSan report on stderr ("Diese Karte wird ngames/..."): the
+# repository path is the token's tail from its first top-level directory.
+OWN_TAIL = re.compile(OWN_DIRS + r"\S*$")
 REPORT_START = re.compile(r"ERROR: AddressSanitizer|runtime error:")
 
 
@@ -39,6 +43,15 @@ def ubsan_check(message: str) -> str:
     message = re.sub(r"-?\b\d+(\.\d+)?(e[+-]?\d+)?\b", "N", message)
     message = re.sub(r"\s+", " ", message).strip()
     return message.split(", which")[0]
+
+
+def ubsan_file(path: str) -> str:
+    """The file a UBSan report names, without the text of another stream glued in front of it."""
+    path = path.removeprefix("./")
+    if path.startswith("/") or OWN.match(path):
+        return path
+    own = OWN_TAIL.search(path)
+    return own.group(0) if own else path
 
 
 def own_frame(lines: list[str], start: int) -> str:
@@ -71,7 +84,7 @@ def findings(text: str) -> set[str]:
             continue
         ubsan = UBSAN_ERROR.search(line)
         if ubsan:  # the file the check fired in; callers differ between compilers and the tests that reach it
-            found.add(f"ubsan {ubsan_check(ubsan.group(2))} in {ubsan.group(1).removeprefix('./')}")
+            found.add(f"ubsan {ubsan_check(ubsan.group(2))} in {ubsan_file(ubsan.group(1))}")
             continue
         failed = TEST_FAIL.match(line)
         if failed:
