@@ -18,7 +18,7 @@ Multi-User activity feed and Unity's AI Assistant: one card per request, reviewe
   working. An AI reads far more often than it edits: a card for each buried the edits, and a card that came and went
   within a frame flickered. Each card shows, in rows, as the bottom dock is about a third of the window wide (one
   row of everything overflowed into a scrollbar at 1600x900):
-  - its **badge**: `Working...`, `Done`, `N errors`, `Reverted` or `Kept`;
+  - its **badge**: `Working...`, `Done`, `N errors`, `Reverted`, `Kept`, or with Ask first `Review` and `Rejected`;
   - its **name**: the label of `ed_begin "<label>"` (the CLI's `--intent`), else the
     request's first command that is not `ed_begin`, `ed_end`, `wait` or a comment;
   - its **chips** on the next rows, as many to a row as fit, what it touched: `+2 doodads`, `-1 unit`,
@@ -33,10 +33,11 @@ Multi-User activity feed and Unity's AI Assistant: one card per request, reviewe
 | Revert | Undoes the request's history entries while they are what Ctrl+Z takes back next | A later change sits on top, a request is running, or a batch is open |
 | Restore | After Revert: redoes them | An edit since ended the redo history |
 | Keep | Accepts the request: the card offers no Revert any more | |
+| Accept, Reject | With Ask first on, a request waiting for review: keeps its edits, or takes them back ([Ask before applying](agent-review.md)) | Reject: a later change is on top |
 
   Revert, Restore and Keep show only on a card whose request made edits. Undoing an edit of the user's in between
   makes the request's entries top again, so Revert comes back.
-- **Pin selection / Unpin** in the panel's header, and **Clear**, which drops every finished card. The header is
+- **Ask first** in the panel's header ([Ask before applying](agent-review.md)), **Pin selection / Unpin**, and **Clear**, which drops every finished card. The header is
   one row: the drawer opens 180 pixels tall, and each header row is a row of cards less.
 
 ## Named undo steps
@@ -124,6 +125,5 @@ errors from its own `Ed_ReplyError`, and an `ok:false` with none of them, such a
 
 ## Not built yet
 
-- **Ask before applying:** a request's edits pending, outlined on the map, until Accept or Reject.
 - **An Outliner filter "Last AI request"** (the Outliner's own work; the cards' records are there to hook it to).
 - **Splitting a batch on a hand edit while its request runs** (see [who made an edit](#who-made-an-edit)).
