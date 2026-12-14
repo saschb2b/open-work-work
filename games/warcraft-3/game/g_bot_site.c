@@ -19,6 +19,8 @@
                             // another were taken, 128 to its left and below were not
 #define BOT_SITE_SIDE (2 * BOT_SITE_RINGS + 2) // grid sites on each side of the searched square
 #define BOT_SITE_MAX (BOT_SITE_SIDE * BOT_SITE_SIDE) // grid sites in the searched square
+#define BOT_SITE_TIE 0.5f // world units; how far a centre between four grid sites leans toward the hall: under the
+                          // 32 between two rings, so it only breaks ties between sites at the same distance
 #define BOT_SITE_STRUCTURES 256 // structures near a town the clearance is checked against; more are ignored
 
 /* One grid site of the search and its place in the order: ring, then ring side, then position on that side. */
@@ -61,6 +63,18 @@ static bool bsite_apart(vec2_t const *a, vec2_t const *b, float tx, float ty) {
 /* Half a path texture's footprint on each axis, in world units (a texel is a 32-unit pathing cell). */
 static vec2_t bsite_half(pathTex_t const *tex) { return MAKE(vec2_t, tex->width * 16.0f, tex->height * 16.0f); }
 
+/* The centre the search ranks sites round. Fix (#1513): a centre off the grid on both axes, between four sites, leans
+ * toward the hall. 1.29.2 took the site of the four toward the hall first and broke every later tie the same way:
+ * fbFar's (1600,-1600) mine (768,-768) first, not (768,-832), and fbP1 to fbP4's in every direction. A centre on the
+ * grid, or off it on one axis only (fbB, fbA), does not lean. */
+static vec2_t bsite_center(botSiteQuery_t const *query) {
+    vec2_t c = query->center;
+    vec2_t const *hall = query->hall ? &query->hall->s.origin2 : NULL;
+    if (hall && fmodf(c.x, BOT_SITE_STEP) && fmodf(c.y, BOT_SITE_STEP))
+        c.x += hall->x > c.x ? BOT_SITE_TIE : -BOT_SITE_TIE, c.y += hall->y > c.y ? BOT_SITE_TIE : -BOT_SITE_TIE;
+    return c;
+}
+
 /* The live structures within reach of the town other than its hall and mine, which keep their own distances. */
 static uint32_t bsite_blocks(botSiteQuery_t const *query, botSiteBlock_t *out) {
     vec2_t const *center = &query->center;
@@ -86,7 +100,7 @@ vec2_t const *G_BotBuildSites(botSiteQuery_t const *query, uint32_t *count) {
     static botSite_t sites[BOT_SITE_MAX];
     static vec2_t out[BOT_SITE_MAX];
     static botSiteBlock_t blocks[BOT_SITE_STRUCTURES];
-    vec2_t const *c = &query->center;
+    vec2_t const center = bsite_center(query), *c = &center;
     float const reach = BOT_SITE_RINGS * BOT_SITE_STEP;
     int32_t const x0 = (int32_t)ceilf((c->x - reach) / BOT_SITE_STEP), y0 = (int32_t)ceilf((c->y - reach) / BOT_SITE_STEP);
     pathTex_t *tex = M_LoadPathTex(G_UnitData(query->class_id)->pathingTexture);

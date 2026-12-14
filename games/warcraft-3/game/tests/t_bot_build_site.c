@@ -206,6 +206,27 @@ TEST(wc3_bot_build_site, the_bottom_row_comes_before_the_top_row) {
     bbs_restore(f);
 }
 
+/* fbFar, fbP3, fbP4 (#1513): with the centre between four grid sites, 1.29.2 took the one toward the hall first, and
+ * broke every later tie between two sites at the same distance the same way. */
+TEST(wc3_bot_build_site, a_centre_between_four_sites_leans_toward_the_hall) {
+    static vec2_t const far[] = { { 768, -768 }, { 1024, -768 }, { 512, -512 }, { 768, -512 }, { 1024, -512 },
+        { 512, -1088 }, { 768, -1088 }, { 1024, -1088 }, { 448, -832 }, { 1280, -768 } };
+    static vec2_t const nw[] = { { -704, 704 }, { -960, 960 }, { -704, 960 }, { -448, 704 }, { -448, 960 } };
+    static vec2_t const sw[] = { { -704, -704 }, { -960, -448 }, { -704, -448 }, { -448, -704 }, { -1024, -768 } };
+    bbsFix_t f = bbs_install();
+    bbs_town(1600, -1600);
+    BBS_SEQUENCE(f, BBS_FARM, far);
+    bbs_restore(f);
+    f = bbs_install();
+    bbs_town(-1472, 1472);
+    BBS_SEQUENCE(f, BBS_FARM, nw);
+    bbs_restore(f);
+    f = bbs_install();
+    bbs_town(-1472, -1472);
+    BBS_SEQUENCE(f, BBS_FARM, sw);
+    bbs_restore(f);
+}
+
 /* fbBparkN (#1480): a paused neutral Sheep on the first site. 1.29.2 passed that site and, with no Farm there to keep
  * clear of, took (-704,64) next. */
 TEST(wc3_bot_build_site, a_neutral_unit_on_a_site_keeps_the_farm_off_it) {
