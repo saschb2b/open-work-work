@@ -69,7 +69,9 @@ Warcraft III assets and game data, plus the repository's own checks.
     [--top N]` adds CPU samples by function without perf: `tickprof.c` preloaded, addresses resolved with
     `addr2line`, Linux only (`oww_tickprof.py`,
     [function-level profile](../docs/diagnostic-tools.md#function-level-profile-of-the-server-tick)).
-    `tests/test_oww_tickprof.py`.
+    `tests/test_oww_tickprof.py`. `--hash` plays two runs or more with the per-tick state hash and names the first
+    frame and edicts where they differ, exit 1 then (`oww_tickhash.py`,
+    [same game every run](../docs/games/warcraft-3/server-tick.md#same-game-every-run)). `tests/test_oww_tickhash.py`.
   - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data, with the data's
     archives so `war3map.wtg` and `war3map.wct` decode; its last line counts the maps whose triggers came back byte
     for byte and their variables, triggers, functions and parameters (`build/logs/roundtrip-triggers.log`).

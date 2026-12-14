@@ -28,6 +28,7 @@
 #include "g_tournament.h"
 #include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
+#include "core/g_state_hash.h"
 #include "skills/s_skills.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -2200,6 +2201,7 @@ void G_RunFrame(void) {
     G_FlushScriptSave();
     G_FlushScoreTransition();
     G_PerfEndFrame();
+    G_StateHashFrame();
 }
 
 static cstring_t G_GetThemeValue(cstring_t filename) {

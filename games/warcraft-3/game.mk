@@ -385,11 +385,13 @@ test-oww-clean:
 	python3 tests/test_oww_clean.py
 
 # The server tick benchmark's parsing, percentiles and budget (tools/oww_tick.py), on made-up engine lines, and its
-# --profile's samples and report (tools/oww_tickprof.py), with one real run of tools/tickprof/tickprof.c on Linux.
+# --profile's samples and report (tools/oww_tickprof.py), with one real run of tools/tickprof/tickprof.c on Linux, and
+# --hash's comparison of two runs' state hashes (tools/oww_tickhash.py).
 .PHONY: test-oww-tick
 test-oww-tick:
 	python3 tests/test_oww_tick.py
 	python3 tests/test_oww_tickprof.py
+	python3 tests/test_oww_tickhash.py
 
 # tools/oww.py test SUITE PATTERN builds what make test-<suite> builds first (tools/oww.py make_prerequisites).
 .PHONY: test-oww-test
