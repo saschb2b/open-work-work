@@ -42,7 +42,8 @@ typedef struct {
     bool shown;          /* inEditor 1 and hiddenInEditor 0: the palette lists it */
     bool changed;        /* a table's object the open map's object data changes: its name and icon are the map's */
     uint32_t base;       /* a custom unit or item of the map's object data: its base; 0 for a table's object */
-    uint32_t level, cls; /* an item's Level, and its class as an index of ed_classes (0: none matched) */
+    uint32_t level, cls; /* an item's Level or a unit's UnitBalance.slk level, an item's class as an index of
+                          * ed_classes (0: none matched) */
 } edUnitObj_t;
 
 /* The Unit palette, ed_unit.c's; empty and nothing chosen until World Editor's data loads. The map's custom units
@@ -57,6 +58,7 @@ typedef struct {
     uint32_t race, melee, level, cls; /* the menus: race (edRace_t), Melee (0) or Campaign (1), the items' level (0
                                        * any, else the level + 1) and class (0 any, else an index of ed_classes) */
     uint32_t levels;              /* the items' highest level + 1: the level menu's entries after Any Level */
+    uint32_t clevels;             /* the creeps' (ed_creeplevel.c) highest level + 1: their level menu's entries */
     int32_t object;               /* the object a click places, an index of objects; -1: none */
     uint32_t rng;                 /* the placements' generator (W3_Rand) */
     char text[U_TEXTS][ED_MAX_STRING];
@@ -89,5 +91,10 @@ bool Ed_UnitPlacing(dooUnit_t *u);
 bool Ed_ChosenSite(w3UnitSite_t *site);
 void Ed_DrawUnitPlacing(struct nk_command_buffer *out);
 void Ed_StartApply(edCmd_t *cmd, bool forward);
+/* Whether a unit record keeps its facing when mirrored or turned (a symmetry's copy, a turned paste): a building, item
+ * or start location, as the Unit palette knows the id (a custom object by its base), faces BuildingAngle in World
+ * Editor and the game draws a building at it, so a mirrored or turned facing (270 made 90) is one no placement has. An
+ * id the palette lacks turns. */
+bool Ed_UnitFixedFacing(uint32_t id);
 
 #endif

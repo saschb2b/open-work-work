@@ -40,8 +40,9 @@ typedef struct {
 #define SPELL_CAST_FACING 0.2042f // radians, 11.7 degrees; retail 1.29.2's cast facing (spell-cast-phases.md)
 
 /* A cast thinker's phase (channel_t.phase), from its order to the end of the cast: S_SpellTargetApproachThink walks
- * the caster into range, turns it to its target, waits out its cast point, then holds its backswing. */
-typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING } castPhase_t;
+ * the caster into range, turns it to its target, waits out its cast point, then holds its backswing, or a morph's
+ * order for its Dur whatever the caster does meanwhile (CAST_HOLD, spell_morph_ms). */
+typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING, CAST_HOLD } castPhase_t;
 
 /* How a cast's effect went (the spell_execute_* functions): refused (an item whose use failed, which takes no order),
  * cut by its EFFECT triggers (spell_effect_due: the order stands, the cast ends with ENDCAST alone) or taken. */
@@ -634,9 +635,9 @@ static bool spell_immunity_blocks(uint32_t code, edict_t *caster, edict_t *targe
 }
 
 /* The CommandStrings [Errors] key 1.29.2 shows when a click on `target` is refused by `code`'s targs (#1211, #1259,
- * spell-target-refusals.md): self before the mask, a building before its owner, a ward as no unit at all. TODO: NULL
- * for a hero-only spell on a non-Hero and a nonhero spell on a resistant creep, not measured (no stock Hero spell
- * takes Heroes only). */
+ * spell-target-refusals.md): self before the mask, a building before its owner, a ward as no unit at all. A resistant
+ * creep counts as a Hero for the hero tokens (S_SpellAllowsTarget): a nonhero spell names its Resistant Skin, a
+ * hero-only one takes it (refuse5: a custom hero-only Storm Bolt, Charm on Misha). */
 static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *target) {
     abilityLevel_t const *row = G_AbilityLevel(code, S_SpellLevel(caster, code));
     cstring_t const targs = row ? row->targs : NULL;
@@ -650,6 +651,10 @@ static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *targ
     if (G_UnitTargetType(target) != TARG_AIR && strstr(targs, "air") && !strstr(targs, "ground")) return "Targetair";
     if (G_UnitIsHero(target) && S_SpellTargetHasToken(targs, "nonhero", "nonh") && !S_SpellTargetHasToken(targs, "hero", NULL))
         return "Nohero";
+    if (S_UnitIsResistant(target) && S_SpellTargetHasToken(targs, "nonhero", "nonh") &&
+        !S_SpellTargetHasToken(targs, "hero", NULL)) return "Resistantskin";
+    if (!S_UnitIsResistant(target) && S_SpellTargetHasToken(targs, "hero", NULL) &&
+        !S_SpellTargetHasToken(targs, "nonhero", "nonh")) return "Targethero";
     if (strstr(targs, "organic") && G_UnitIsMechanical(target)) return "Notmechanical";
     if (caster && target->s.player == caster->s.player && !strstr(targs, "player") && !strstr(targs, "friend"))
         return "Notowned";
@@ -873,7 +878,7 @@ static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellT
         S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
     return MAKE(gameEventPointParams_t, .edict = caster, .value = (int32_t)code,
                 .source = self ? caster : st && st->type == SPELL_TARGET_UNIT ? st->entity : NULL,
-                .point = st && st->type == SPELL_TARGET_POINT ? &st->point : NULL);
+                .point = st && (st->type == SPELL_TARGET_POINT || st->type == SPELL_TARGET_UNIT) ? &st->point : NULL);
 }
 
 /* One spell lifecycle event, its player form then its unit form, as 1.29.2 dispatches them (spell-cast-phases.md). */
@@ -901,7 +906,7 @@ static void spell_publish_end(edict_t *caster, uint32_t code, spellTarget_t cons
 static spellTarget_t spell_channel_target(channel_t const *cast) {
     if (cast->has_point) return MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = cast->point);
     if (cast->target && cast->target->inuse && cast->target->spawn_time == cast->target_spawn_time)
-        return MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = cast->target);
+        return MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = cast->target, .point = cast->point);
     return MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
 }
 
@@ -1005,8 +1010,12 @@ void S_SpellEndChannel(edict_t *ent) {
     channel_t *cast = G_GetChannel(caster);
     /* The channel's ability ends it: it ran its course (spell_channel_close fires FINISH and ENDCAST). */
     if (caster && cast && cast->code == ent->class_id &&
-        cast->serial == G_GetChannel(ent)->serial)
+        cast->serial == G_GetChannel(ent)->serial) {
         spell_channel_close(caster, true);
+        /* Its order is done: a caster still holding its channel stands, which ends the order and starts the next. */
+        if (caster->inuse && !M_IsDead(caster) && caster->currentmove && caster->currentmove->think == ai_stand)
+            unit_stand(caster);
+    }
     G_FreeEdict(ent);
 }
 
@@ -1082,7 +1091,10 @@ static void spell_cancel_target_approaches(edict_t *caster, edict_t *except);
  * names. */
 static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     channel_t *cast;
-    if (caster->stand) caster->stand(caster);
+    /* Fix (#1361): the caster stands under its order, which stays current (unit_stand_channel); it took the stand
+     * that ends an order (caster->stand), and GetUnitCurrentOrder read 0 all through the channel. It stands before its
+     * channel is set, as leaving its cast move would cut that channel (A_MOVE_LEAVE). */
+    unit_stand_channel(caster);
     cast = G_AddChannel(caster);
     cast->serial++;
     cast->code = code;
@@ -1090,7 +1102,8 @@ static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t co
     cast->target = st->type == SPELL_TARGET_UNIT ? st->entity : NULL;
     cast->target_spawn_time = cast->target ? cast->target->spawn_time : 0;
     cast->has_point = st->type == SPELL_TARGET_POINT;
-    cast->point = cast->has_point ? st->point : MAKE(vec2_t, 0);
+    /* A unit target's place at the cast's begin too, which its cut ENDCAST names (#1485); has_point stays false. */
+    cast->point = st->type != SPELL_TARGET_NONE ? st->point : MAKE(vec2_t, 0);
 }
 
 /* Pre-execute common work at the cast point, once the mana is paid: start cooldown, then Mana Flare probes. The cast
@@ -1106,10 +1119,8 @@ static void spell_commit(edict_t *caster, uint32_t code, uint32_t level, edict_t
     S_UnitStatusAbilityEvent(caster, A_SPELL_COMMIT, &call);
     if (code != MAKEFOURCC('A', 's', 'h', 'm') && code != MAKEFOURCC('A', 'h', 'i', 'd'))
         S_ShadowMeldBreak(caster);
-    if (!committed.ability || !(committed.ability->flags & AB_COOLDOWN_ON_STATUS_REMOVE)) {
-        if (source_item) G_StartItemCooldown(caster, source_item, code, level);
-        else S_SpellStartCooldown(caster, code, level);
-    }
+    if (source_item) G_StartItemCooldown(caster, source_item, code, level);
+    else S_SpellStartCooldown(caster, code, level);
     S_ManaFlareOnCast(caster, code, level);
 }
 
@@ -1171,7 +1182,8 @@ static spellTarget_t spell_cast_target(edict_t *thinker) {
     edict_t *goal = spell_cast_goal(thinker);
     if (!goal) return MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
     if (goal == thinker) return MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = thinker->s.origin2);
-    return MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = goal);
+    return MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = goal,
+                .point = goal == thinker->goalentity ? thinker->s.origin2 : goal->s.origin2);
 }
 
 /* A cast thinker retires before its cast ran out: a cast that had begun (its cast point or backswing) fires ENDCAST
@@ -1210,10 +1222,14 @@ static bool spell_cast_holds(edict_t const *caster);
  * effect, issue #643). True when the effect still happens: not when a trigger killed or removed the caster, or cut a
  * cast-point cast (spell_effect_cast) with another order, which ends that cast with ENDCAST alone. 1.29.2 left no
  * effect and no cooldown in both cases; an instant spell's survive a stop. The caller pays the mana either way. */
-static bool spell_effect_due(edict_t *caster, uint32_t code, spellTarget_t const *st) {
+static bool spell_effect_due(edict_t *caster, uint32_t code, spellTarget_t *st) {
     edict_t *thinker = spell_effect_cast;
     bool alive, held;
 
+    /* A unit target's EFFECT names where it stood at the cast's begin: the cast thinker's snapshot (spell_cast_think),
+     * or, for a cast taking effect inside its order, where it stands now (#1485). A channel keeps it from here. */
+    if (st->type == SPELL_TARGET_UNIT && st->entity)
+        st->point = thinker && thinker->goalentity == st->entity ? thinker->s.origin2 : st->entity->s.origin2;
     spell_publish_effect(caster, code, *st);
     G_RunEventsNow();
     alive = caster->inuse && !M_IsDead(caster) && !G_IsDeferredFree(caster);
@@ -1306,6 +1322,19 @@ static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint3
     return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
+/* A morph's hold in ms, its row's Dur; 0 for any other spell. Fix (#1382, #1383): 1.29.2's Metamorphosis, Robo-Goblin,
+ * Chemical Rage and Bear Form took effect at the order, their caster's castpt skipped, and kept the order to the end of
+ * their Dur (1.5, 1.5, 0.35 and 1.45 s; build/retail/morph.j); a move ordered meanwhile waited. The engine waited the
+ * castpt and ended the cast at the effect. Destroyer Form (Aave) is left out: unmeasured, the probe could not cast it. */
+static uint32_t spell_morph_ms(edict_t const *caster, uint32_t code) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    if (!spell || (spell->proc != CAbilityRoboGoblin && spell->proc != CAbilityMetamorphosis) ||
+        G_AbilityCode(code) == MAKEFOURCC('A','a','v','e')) return 0;
+    /* After the effect the caster is its new form, which need not list the ability (level 0); every stock morph has
+     * one Dur at all its levels. */
+    return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, MAX(1u, S_SpellLevel(caster, code)))) * 1000.0f + 0.5f);
+}
+
 /* The caster's cast point or backswing in ms: its UnitWeapons castpt or castbsw (The Frozen Throne), else its
  * UnitData's (Reign of Chaos). Measured in 1.29.2 (spell-cast-phases.md): an item's use has neither; an instant
  * spell has no cast point, and a backswing only when its profile names a cast animation (Fan of Knives' spell,slam,
@@ -1317,8 +1346,10 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     float sec = w ? (backswing ? w->castBackSwing : w->castPoint) : 0.0f;
     char name[5] = { 0 };
     cstring_t anim;
+    uint32_t hold;
 
     if (item) return 0;
+    if ((hold = spell_morph_ms(caster, code))) return backswing ? hold : 0;
     if (spell && (spell->flags & AB_INSTANT)) {
         S_SpellCodeString(code, name);
         anim = FindConfigValue(name, "Animnames");
@@ -1326,6 +1357,9 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     }
     if (spell && spell->proc == CAbilityBlink && !backswing)
         return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, S_SpellLevel(caster, code))) * 1000.0f + 0.5f);
+    /* Fix (#1377): Hex and Polymorph skip the caster's castpt and keep its castbsw. 1.29.2's Shadow Hunter and
+     * Sorceress hit at the order and ended 1.07 s and 1.08 s later (build/retail/hexpoly.j); the engine waited. */
+    if (spell && (spell->proc == CAbilityHex || spell->proc == CAbilityPolymorph) && !backswing) return 0;
     if (sec == 0.0f && d) sec = backswing ? d->castBackSwing : d->castPoint;
     return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
 }
@@ -1334,8 +1368,15 @@ static bool spell_cast_holds(edict_t const *caster) {
     return caster->currentmove == &spell_turn_move || caster->currentmove == &spell_cast_move;
 }
 
-/* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing. */
-bool S_SpellIsCasting(edict_t const *unit) { return spell_cast_holds(unit); }
+/* Whether a morph holds `unit`'s order (CAST_HOLD), whatever move it is in. */
+bool S_SpellIsHeld(edict_t const *unit) {
+    FILTER_EDICTS(thinker, thinker->inuse && thinker->owner == unit && thinker->think == S_SpellTargetApproachThink)
+        if (G_GetChannel(thinker)->phase == CAST_HOLD) return true;
+    return false;
+}
+
+/* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing, or held by a morph. */
+bool S_SpellIsCasting(edict_t const *unit) { return spell_cast_holds(unit) || S_SpellIsHeld(unit); }
 
 /* Whether the caster faces `at`, its cast's target, closely enough to start its cast point. A cast at nothing (NULL)
  * or at itself, an item's or an instant spell's, a structure's and a unit's without turnRate face anything
@@ -1373,15 +1414,43 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     else if (unit_stand(caster), caster->currentmove && caster->currentmove->think == ai_stand) G_UnitAcquire(caster);
 }
 
+/* The end of a morph's hold (CAST_HOLD): FINISH and ENDCAST, and the order is over. A caster still in its cast pose
+ * (Metamorphosis takes no Morph move) leaves it as after a backswing. 1.29.2's Chemical Rage fired ENDCAST alone. */
+static void spell_hold_end(edict_t *thinker, edict_t *caster) {
+    uint32_t const code = thinker->class_id;
+    spellTarget_t const none = { .type = SPELL_TARGET_NONE };
+    bool const alive = caster && caster->inuse && !M_IsDead(caster);
+    uint32_t const order = alive ? G_OrderId(S_AbilityOrder(caster, code)) : 0;
+
+    if (alive && spell_cast_holds(caster)) spell_cast_end(thinker, caster);
+    else {
+        if (caster && caster->inuse)
+            spell_publish_end(caster, code, G_AbilityCode(code) == MAKEFOURCC('A','N','c','r') ? &none : NULL);
+        G_FreeEdict(thinker);
+    }
+    if (alive && order && G_GetCurrentOrderId(caster) == order) G_EndCurrentOrder(caster);
+}
+
 /* After the effect: an ability that took the caster over (a channel stands it, a morph or Devour's walk moves it)
  * owns it from here, as retail ends a channel with no backswing; otherwise the caster holds its backswing. */
 static void spell_cast_after(edict_t *thinker, edict_t *caster) {
     channel_t *cast = G_GetChannel(thinker);
     ability_t const *spell = S_SpellAbilityForCode(thinker->class_id);
+    uint32_t hold;
 
     if (!thinker->inuse) return; /* a cast the effect started replaced this one */
     if (spell && (spell->flags & AB_CHANNEL)) {
         G_FreeEdict(thinker); /* the channel's end fires FINISH and ENDCAST (spell_channel_close) */
+        return;
+    }
+    if (caster->inuse && !M_IsDead(caster) && (hold = spell_morph_ms(caster, thinker->class_id))) {
+        cast->phase = CAST_HOLD, cast->phase_end = G_Time() + hold;
+        return;
+    }
+    /* Fix (#1376): an effect that ended its caster's order cut the cast, ENDCAST alone: 1.29.2's Mirror Image, which
+     * hides the Blademaster, fired no FINISH (build/retail/mirror.j); the engine fired FINISH and ENDCAST. */
+    if (caster->inuse && !M_IsDead(caster) && caster->currentmove != &spell_cast_move && !G_GetCurrentOrderId(caster)) {
+        spell_cast_drop(thinker);
         return;
     }
     if (!caster->inuse || M_IsDead(caster) || caster->currentmove != &spell_cast_move) {
@@ -1403,6 +1472,10 @@ static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
     channel_t *cast = G_GetChannel(thinker);
     spellTarget_t st;
 
+    if (cast->phase == CAST_HOLD) {
+        if (!caster || M_IsDead(caster) || G_Time() >= cast->phase_end) spell_hold_end(thinker, caster);
+        return false;
+    }
     if (!caster || M_IsDead(caster) || unit_hasstatusstate(caster, WC3_STATUS_STATE_STUNNED) ||
         !spell_cast_holds(caster) || caster->goalentity != spell_cast_goal(thinker)) {
         if (caster && !M_IsDead(caster) && spell_cast_holds(caster)) unit_stand(caster);
@@ -1420,6 +1493,10 @@ static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
         cast->phase_end = G_Time() + spell_cast_ms(caster, thinker->class_id, cast->source_item, false);
         unit_setmove(caster, &spell_cast_move);
         caster->goalentity = spell_cast_goal(thinker);
+        /* A unit target's events name where it stood now, as the cast begins, to its cut ENDCAST (#1485); a tree's
+         * thinker keeps its approach point in its origin. */
+        if (thinker->goalentity && thinker->goalentity != thinker && !thinker->build)
+            thinker->s.origin2 = thinker->goalentity->s.origin2;
         st = spell_cast_target(thinker);
         spell_publish_begin(caster, thinker->class_id, &st);
     }
@@ -1473,7 +1550,7 @@ static edict_t *spell_cast_thinker(spellCast_t const *c) {
 /* What a cast is aimed at: its point, its unit or tree, or nothing. */
 static spellTarget_t spell_cast_aim(spellCast_t const *c) {
     return c->point ? MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *c->point) :
-        c->target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = c->target) :
+        c->target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = c->target, .point = c->target->s.origin2) :
         MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
 }
 

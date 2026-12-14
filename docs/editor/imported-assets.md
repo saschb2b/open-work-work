@@ -34,15 +34,15 @@ hook in `common/`; which files it answers is the editor's business (`ed_assets.c
   unnamed texture at shutdown. A sound still playing is ended before its samples are freed.
 
 A file the map no longer holds falls back to the game data, or to World Editor's InvalidModel with the log line
-`editor: XNon's model ... does not load; World Editor's InvalidModel stands in` ([models](models.md)).
+`editor: XNon's model ... does not load; World Editor's InvalidModel stands in` ([models](models.md)) and a Console row
+that opens the type ([broken asset paths](asset-check.md)).
 
 ## What differs from World Editor
 
-- **TODO:** an icon (`Art`) the Object Editor and the palettes have already drawn keeps its old picture after its
-  file changes, until the editor starts again: their buttons keep the texture they loaded first.
-- **Not built** (issue #543): a broken model or icon path drawn red, InvalidModel reported in the Console with a link
-  to the object, a Check Map Assets command, "Used" counting object data and script strings, and previews (texture,
-  model turntable, sound length) in the Import Manager.
+- **Built for issue #543:** "Used" counts object data and script strings ([Find Uses](import-uses.md)); a broken
+  path is drawn red and Check Map Assets lists them ([broken asset paths](asset-check.md)); an image, sound or model
+  is previewed under the Import Manager's list, a model also in the model picker, and an icon imported over a data
+  path draws at once ([preview](import-preview.md)).
 
 ## Code
 

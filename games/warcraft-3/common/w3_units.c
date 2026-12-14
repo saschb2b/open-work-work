@@ -220,8 +220,7 @@ uint32_t W3_NeutralSlot(w3iFile_t const *w3i) {
 
 /* Whether a kind takes a unit's life, gold, acquire range and level, or 0 as an item and a start location do. */
 static bool W3_Living(w3UnitKind_t kind) { return kind != W3_UK_ITEM && kind != W3_UK_START; }
-/* Whether a kind faces BuildingAngle; units and heroes face a random way. */
-static bool W3_FixedFacing(w3UnitKind_t kind) { return kind != W3_UK_UNIT && kind != W3_UK_HERO; }
+bool W3_FixedFacing(w3UnitKind_t kind) { return kind != W3_UK_UNIT && kind != W3_UK_HERO; }
 
 /* The acquire range a new placement takes. TODO: of the 21,485 Neutral Hostile units of the 1.29.2 maps 12,764 are
  * Camp and 8,721 Normal, camp by camp; which World Editor gives a new one the maps cannot tell, Camp is the more. */

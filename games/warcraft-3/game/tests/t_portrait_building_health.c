@@ -6,6 +6,7 @@
  * which the portrait's labels ask of the client with UILABEL_HIDE_OVERFLOW. We showed a building's either way and cut
  * a wide text at both ends. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

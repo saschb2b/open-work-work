@@ -7,6 +7,7 @@
  * are in ed_tables_set.c, the Item Tables dialog in ed_tables_items.c.
  */
 #include "ed_tables.h"
+#include "ed_drops.h"
 #include <limits.h>
 
 /* A part's section and key of UI\WorldEditLayout.txt. */
@@ -55,6 +56,11 @@ static struct { cstring_t section, key; } const ed_tb_parts[TB_COUNT] = {
     [TB_UI_CHANCE_LABEL] = { "UnitItemDialog", "ChanceLabel" },
     [TB_UI_CHANCE] = { "UnitItemDialog", "ChanceEdit" },
     [TB_UI_PCT] = { "UnitItemDialog", "ChancePctLabel" },
+    [TB_UI_ANY] = { "UnitItemDialog", "AnyRadio" },
+    [TB_UI_LEVEL] = { "UnitItemDialog", "LevelMenu" },
+    [TB_UI_CLASS] = { "UnitItemDialog", "ClassMenu" },
+    [TB_UI_ITEM] = { "UnitItemDialog", "ItemRadio" },
+    [TB_UI_PAL_ANY] = { "UnitItemDialog", "PalWithAny" },
 };
 
 /* A number's section and key of UI\WorldEditLayout.txt. */
@@ -72,6 +78,7 @@ static struct { cstring_t section, key; } const ed_tb_values[TBV_COUNT] = {
     [TBV_UI_PAL_RIGHT] = { "UnitItemDialog", "PalRight" },
     [TBV_UI_PAL_BOTTOM] = { "UnitItemDialog", "PalBottom" },
     [TBV_UI_CHANCE_Y] = { "UnitItemDialog", "ChanceYInc" },
+    [TBV_UI_ANY_Y] = { "UnitItemDialog", "AnyYInc" },
     [TBV_EDIT_H] = { "StandardEditBox", "Height" },
 };
 
@@ -110,6 +117,8 @@ static cstring_t const ed_tb_keys[T_COUNT] = {
     [T_NONE] = "WESTRING_NONE",
     [T_CHOOSEUNIT] = "WESTRING_UE_CHOOSEUNIT",
     [T_CHOOSEITEM] = "WESTRING_CHOOSEITEM",
+    [T_ANY] = "WESTRING_ANY",
+    [T_ITEM] = "WESTRING_ITEM",
 };
 
 edTablesData_t edtd;
@@ -155,10 +164,9 @@ edButton_t *Ed_TbObject(uint32_t id) {
 }
 
 cstring_t Ed_TbObjectName(uint32_t id, char *out, size_t size) {
-    edButton_t const *b = Ed_TbObject(id);
-    if (!id) snprintf(out, size, "%s", edtd.text[T_NONE]);
-    else if (b) snprintf(out, size, "%s", b->text);
-    else snprintf(out, size, "%.4s", (char const *)&id);
+    char name[ED_MAX_STRING];
+    if (id) Ed_DropName(id, name);
+    snprintf(out, size, "%s", id ? name : edtd.text[T_NONE]);
     return out;
 }
 
@@ -351,14 +359,15 @@ static void Ed_PageGroups(w3iFile_t *w) {
 
 /* ------------------------------------------------------------------------------------------------ the dialog */
 
+/* The dialog goes, back to the one it was opened over (a properties dialog's Edit Map Item Tables), else to none. */
 static void Ed_TablesClose(void) {
     Ed_WorkClose(&edtb.work);
-    ed.dialog = DLG_NONE;
+    ed.dialog = edtb.back;
 }
 
-static void Ed_TablesOpen(bool items) {
+static void Ed_TablesOpen(bool items, edDialog_t back) {
     memset(&edtb, 0, sizeof(edtb));
-    edtb.items = items, edtb.sel = edtb.row = edtb.item = edtb.named = -1;
+    edtb.items = items, edtb.back = back, edtb.sel = edtb.row = edtb.item = edtb.named = -1;
     if (!Ed_WorkOpen(&edtb.work) || !edtb.work.w3i) return Ed_TablesClose();
     if (items ? ARRAY_COUNT(edtb.work.w3i->itemTables) : ARRAY_COUNT(edtb.work.w3i->unitTables)) edtb.sel = 0;
     ed.dialog = DLG_TABLES;
@@ -366,8 +375,9 @@ static void Ed_TablesOpen(bool items) {
 
 /* Item tables are war3map.w3i's since format 25, The Frozen Throne's. */
 bool Ed_CanItemTables(void) { return Ed_HasProps() && ed.doc.w3i->format >= 25; }
-void Ed_CmdRandomGroups(void) { Ed_TablesOpen(false); }
-void Ed_CmdItemTables(void) { Ed_TablesOpen(true); }
+void Ed_CmdRandomGroups(void) { Ed_TablesOpen(false, DLG_NONE); }
+void Ed_CmdItemTables(void) { Ed_TablesOpen(true, DLG_NONE); }
+void Ed_ItemTablesOver(void) { Ed_TablesOpen(true, ed.dialog); }
 
 /* A frame of the dialog over the main one when one is up, else of Random Groups or Item Tables with OK and Cancel. */
 void Ed_TablesFrame(void) {

@@ -8,6 +8,11 @@
  */
 #include "ed_assets.h"
 #include "ed_models.h"
+#include "ed_assetcheck.h"
+#include "ed_import_preview.h"
+#include "ed_model_view.h"
+#include "ed_scen.h"
+#include "ed_unit.h"
 
 static struct {
     PATHSTR scope; /* the game path the renderer registered the map under: its loads try "<scope>\<file>" first */
@@ -36,16 +41,27 @@ static void Ed_AssetsForget(void) {
 
 void Ed_AssetsOpen(void) {
     snprintf(eda.scope, sizeof(eda.scope), "%s", ed.doc.path);
-    Ed_AssetsForget();
+    Ed_AssetsForget(), Ed_AssetCheckForget();
 }
 
 void Ed_AssetsClose(void) {
-    Ed_AssetsForget();
+    Ed_AssetsForget(), Ed_AssetCheckForget(), Ed_ModelViewForget();
     eda.scope[0] = '\0';
+}
+
+/* A button whose icon is the file (its extension, left to the renderer, may be missing) loads it again when next
+ * drawn: the renderer keeps the old picture under no name for whoever still holds it (R_ForgetTexture), which was
+ * the button, so an icon imported over a path the data has showed the data's until the editor started again. */
+static void Ed_AssetIcon(edButton_t *b, cstring_t name) {
+    size_t const n = strlen(b->icon);
+    if (n && !strncasecmp(b->icon, name, n) && (!name[n] || (name[n] == '.' && !strpbrk(name + n, "\\/")))) b->gl = 0;
 }
 
 void Ed_AssetChanged(cstring_t name) {
     if (W3_FileKind(name) != W3F_RAW) return; /* war3map.imp, war3map.w3s and the like: nothing draws them */
-    ed.ei.FS_Changed(name);
-    Ed_ModelsClose();
+    ed.ei.FS_Changed(name), Ed_AssetCheckForget(); /* found or not found, the path is looked for again */
+    Ed_ModelsClose(), Ed_ImportPreviewForget(), Ed_ModelViewForget();
+    FOR_EACH_ARRAY(edUnitObj_t, o, edu.objects) Ed_AssetIcon(&o->b, name);
+    FOR_EACH_ARRAY(edTechRow_t, r, eds.abilities) Ed_AssetIcon(&r->b, name);
+    FOR_EACH_ARRAY(edTechRow_t, r, eds.upgrades) Ed_AssetIcon(&r->b, name);
 }

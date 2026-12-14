@@ -38,7 +38,8 @@ typedef enum {
 } edObjPart_t;
 
 /* The areas of a dialog's General page, top to bottom in the file's order; each is its <name>AreaH high
- * (ed_obj_heights). The attributes sit at AttArea_Pos beside the hit points instead. */
+ * (ed_obj_heights). The name areas (OA_NAME, OA_DNAME) sit in the band over the tabs instead, on every page, and the
+ * attributes at AttArea_Pos beside the facing and the hit points. */
 typedef enum {
     OA_NAME, OA_OWNER, OA_ROT, OA_HP, OA_MANA, OA_LEVEL, OA_ACQ, OA_RES, OA_WAYGATE, OA_COLOR,
     OA_DNAME, OA_VAR, OA_DROT, OA_SCALE, OA_DHP, OA_INV_ROW,
@@ -53,6 +54,7 @@ typedef enum {
     O_DEFATTS, O_STR, O_AGI, O_INT, O_ACQUIRE, O_AR_NORMAL, O_AR_CAMP, O_GOLD,
     O_WAYGATE, O_WAYGATE_DEST, O_NOREGIONS, O_COLOR, O_NONE,
     O_DROPS, O_DROPS_FROMMAP, O_DROPS_CUSTOM, O_DROPS_TABLE, O_DROPS_NOTABLES, O_DROPS_EDIT, O_DROPS_SET,
+    O_DROPS_NEWSET, O_DROPS_DELSET, O_DROPS_NEWITEM, O_DROPS_DELITEM, O_DROPS_EDITITEM,
     O_INVENTORY, O_INVSLOT, O_VARIATION, O_DROTATION, O_SCALE, O_SX, O_SY, O_SZ, O_DLIFE, O_DHPINFO,
     O_COLOR_00,
     O_COUNT = O_COLOR_00 + ED_OBJ_COLORS

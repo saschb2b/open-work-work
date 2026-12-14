@@ -78,6 +78,7 @@ reading and keeps each run's whole output in `build/logs/`.
   desktop's display ([measuring retail](docs/retail-measurement.md)).
 - Batch independent reads and searches into one round trip.
 - A handoff says what changed and what ran, with the commands.
+- A session leaves nothing outside its checkout's `build/`; `tools/oww.py clean` removes what finished sessions left.
 - **If a tool fails repeatedly, stop and notify the user.** When a tool fails more than 2-3 times with the same error, do not keep retrying blindly. Inform the user what is failing and why, propose a workaround, and ask whether to continue or wait for help.
 
 ## Rules by path

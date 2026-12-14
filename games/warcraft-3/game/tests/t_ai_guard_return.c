@@ -1,6 +1,7 @@
 /* The melee AI calls CreateCaptains after startup. Its units still walk to the hall and mine (#1006, #1008). */
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "guard_terrain.h"
 
@@ -145,6 +146,7 @@ static void agr_attack(bool blocked) {
     vec2_t point = blocked ? MAKE(vec2_t, -998, 426) : MAKE(vec2_t, -1300, 200);
     agr_until(500);
     jass_callbyname(level.vm, "Clear", true);
+    jass_runevents(level.vm); /* Clear runs before the order: the order's trigger runs on the event pass (#1315) */
     T_ASSERT(unit_issueorder(foot, "attack", &point));
     agr_until(2700);
     agr_walking(foot);

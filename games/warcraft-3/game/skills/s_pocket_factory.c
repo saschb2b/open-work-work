@@ -24,7 +24,7 @@ void pocket_factory_think(edict_t *thinker) {
         loc.x += cosf(factory->s.angle) * thinker->collision;
         loc.y += sinf(factory->s.angle) * thinker->collision;
     }
-    edict_t *goblin = S_SummonAt(factory, thinker->damage, &loc, thinker->wait);
+    edict_t *goblin = S_SummonQuietAt(factory, thinker->damage, &loc, thinker->wait); /* no SUMMON (#1379) */
     if (goblin) G_ApplyRallyOrder(factory, goblin);
     thinker->freetime = G_Time() + thinker->resources;
 }
@@ -44,7 +44,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityPocketFactory) {
     float duration = S_SpellDuration(code, data_level, false);
     edict_t *factory, *thinker;
     if (!interval || !clockwerk || duration <= 0.0f) return;
-    factory = S_SummonAbilityAt(caster, code, S_SpellUnitId(code, data_level), &st.point, duration);
+    factory = S_SummonAbilityQuietAt(caster, code, S_SpellUnitId(code, data_level), &st.point, duration); /* no SUMMON */
     if (!factory) return;
     thinker = S_SpellIdentityThinker(factory, 0, NULL);
     if (!thinker) { G_FreeEdict(factory); return; }

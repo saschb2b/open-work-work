@@ -169,3 +169,8 @@ color32_t Theme_ListBoxSelectedTextColor(void) {
 color32_t Theme_ListBoxIconTextColor(void) {
     return MAKE(color32_t, 252, 210, 17, 255);
 }
+
+/* Words that say something about a field without being its value: an empty box's placeholder, a row's folder. */
+color32_t Theme_HintTextColor(void) {
+    return MAKE(color32_t, 150, 150, 150, 255);
+}

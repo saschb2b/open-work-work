@@ -7,7 +7,9 @@
  * side is test_server_observer_join.c; the whole path is `tools/lan_pair.py --guest native --observe-late`.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
+#include "../g_minimap_markers.h"
 #include "common/game_options.h"
 
 void reset_entities(void);
@@ -66,10 +68,10 @@ TEST(wc3_observer_join, a_late_observer_sees_the_game_and_orders_nothing) {
 
     oj_game(WC3_GAME_OPTIONS_DEFAULT | WC3_MAP_OBSERVERS | WC3_MAP_OBSERVERS_ON_DEATH | WC3_MAP_OBSERVERS_JOIN);
     red = oj_unit(0, 96.0f, 96.0f), blue = oj_unit(1, 544.0f, 96.0f);
-    T_ASSERT(!globals.ObserverSeat(0, NULL)); /* a player's own number */
-    T_ASSERT(globals.ObserverSeat(OJ_LATE, NULL));
+    T_ASSERT(!globals.ObserverSeat(0, NULL, NULL)); /* a player's own number */
+    T_ASSERT(globals.ObserverSeat(OJ_LATE, NULL, NULL));
     T_EQ(game.clients[OJ_LATE].ps.stats[PLAYERSTATE_OBSERVER], 0); /* only asked: nobody seated yet */
-    T_ASSERT(globals.ObserverSeat(OJ_LATE, "Caster"));
+    T_ASSERT(globals.ObserverSeat(OJ_LATE, "Caster", NULL));
     T_EQ(game.clients[OJ_LATE].ps.stats[PLAYERSTATE_OBSERVER], 1);
     T_ASSERT(G_PlayerIsObserver(OJ_LATE));
     T_STREQ(game.clients[OJ_LATE].ps.name, "Caster");
@@ -85,8 +87,8 @@ TEST(wc3_observer_join, a_late_observer_sees_the_game_and_orders_nothing) {
 /* Without Join In Progress no number takes a late observer, and asking changes nothing. */
 TEST(wc3_observer_join, without_join_in_progress_no_one_is_seated) {
     oj_game(WC3_GAME_OPTIONS_DEFAULT | WC3_MAP_OBSERVERS | WC3_MAP_OBSERVERS_ON_DEATH);
-    T_ASSERT(!globals.ObserverSeat(OJ_LATE, NULL));
-    T_ASSERT(!globals.ObserverSeat(OJ_LATE, "Caster"));
+    T_ASSERT(!globals.ObserverSeat(OJ_LATE, NULL, NULL));
+    T_ASSERT(!globals.ObserverSeat(OJ_LATE, "Caster", NULL));
     T_EQ(game.clients[OJ_LATE].ps.stats[PLAYERSTATE_OBSERVER], 0);
     oj_end();
 }
@@ -96,12 +98,12 @@ TEST(wc3_observer_join, without_join_in_progress_no_one_is_seated) {
 TEST(wc3_observer_join, a_number_with_units_a_client_or_a_neutral_is_refused) {
     oj_game(WC3_GAME_OPTIONS_DEFAULT | WC3_MAP_OBSERVERS | WC3_MAP_OBSERVERS_ON_DEATH | WC3_MAP_OBSERVERS_JOIN);
     oj_unit(OJ_LATE + 1, 96.0f, 544.0f);
-    T_ASSERT(!globals.ObserverSeat(OJ_LATE + 1, NULL));
+    T_ASSERT(!globals.ObserverSeat(OJ_LATE + 1, NULL, NULL));
     game.clients[OJ_LATE].connected = true;
-    T_ASSERT(!globals.ObserverSeat(OJ_LATE, NULL));
+    T_ASSERT(!globals.ObserverSeat(OJ_LATE, NULL, NULL));
     game.clients[OJ_LATE].connected = false;
-    T_ASSERT(!globals.ObserverSeat(PLAYER_NEUTRAL_AGGRESSIVE, NULL));
-    T_ASSERT(!globals.ObserverSeat(MAX_PLAYERS, NULL));
+    T_ASSERT(!globals.ObserverSeat(PLAYER_NEUTRAL_AGGRESSIVE, NULL, NULL));
+    T_ASSERT(!globals.ObserverSeat(MAX_PLAYERS, NULL, NULL));
     oj_end();
 }
 #endif

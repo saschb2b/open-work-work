@@ -20,6 +20,10 @@ is open, with its strings:
 |---|---|---|
 | A slot's Control: User, Computer, None | `WESTRING_AIE_TC_PLAYERS`, `_TC_P_SLOT`, `_TC_P_CONTROL`, `WESTRING_AIE_CONTROL_*` | the user plays that slot, a computer (Normal) plays it, or it stays empty |
 | A slot's Race | `_TC_P_RACE`, `WESTRING_AIE_RACE_RANDOM`, `WESTRING_RACE_*` | the race, Random drawn at the start |
+| A slot's Team | `_TC_P_TEAM`, `WESTRING_AIE_TEAM` ("Team %d") | the team, its teammates allied, as a lobby's teams |
+| A slot's Color | `_TC_P_COLOR`, `WESTRING_UNITCOLOR_00` to `_23` | the player colour |
+| A slot's Handicap: 50% to 100% | `_TC_P_HANDICAP` | its units' hit points, `GetPlayerHandicap` |
+| A slot's AI Difficulty: Easy, Normal, Insane | `_TC_P_AIDIFF`, `WESTRING_AIE_AIDIFF_EASY`, `_NORMAL`, `_HARD` | `GetAIDifficulty`, a computer's only |
 | Game Speed: Slow, Normal, Fast | `WESTRING_AIE_TC_GAMESPEED`, `WESTRING_GAMESPEED_SLOW`, `_NORMAL`, `_FAST` | `sv_game_speed` 0 to 2 (`g_game_speed.c`) |
 | Disable Fog of War | `WESTRING_AIE_TC_SHOWMAP` | the user's `iseedeadpeople`, after `main()` |
 | Disable Victory/Defeat Conditions | `WESTRING_AIE_TC_NOVICDEF` | the user's `itvexesme` and `strengthandhonor` |
@@ -29,8 +33,13 @@ The slots list the map's User and Computer players. They come up as the game sea
 that can play is a Random computer; under Fixed Player Settings the authored computers keep their races. Left as they
 come up, Test Map plays as it always did. Exactly one slot is the user, so the pop-over offers no test the game would
 refuse (`WESTRING_ERROR_TESTAI_NOUSER`, `_TOOMANYUSERS` are World Editor's answers to that): stepping another slot
-to User makes the old user a computer, and the user's own Control is greyed. Team, Color, Handicap and the AI columns
-are left out (the game seats them from the map).
+to User makes the old user a computer, and the user's own Control is greyed.
+
+Team, Color, Handicap and AI Difficulty come up as the lobby seats the slots (`GameSetup_DefaultTeamForSlot`): each
+slot its own team in order, unless the map groups its slots by its forces (custom forces on a map that is not melee,
+`G_LobbyChoosesTeams`), when Team shows the slot's force greyed; the colour of the slot's own number, 100% and
+Normal. AI Difficulty steps only on a computer. World Editor's AI column (Standard, Current, Custom and its AI
+script) is left out: the test game plays the map's own AI.
 
 Each value is a stepper: the arrows step back and on, a click on the value steps on. The pop-over closes on Escape,
 on a press outside it (which the map does not get, as with a drop-down) and on the arrow again; the Command Palette
@@ -48,15 +57,21 @@ never changes the player's own settings:
 
 | Cvar | Value | Read by |
 |---|---|---|
-| `wc3_test_players` | one word per map player, comma-separated: a control letter (`n`one, `c`omputer, `u`ser) and the race digit of `playerRace_t` (0 Random to 4 Night Elf), `u0,c2,n0`; only once a slot was changed | `G_TestMapPlayers`, from `G_ResolveMapPlayers` when no lobby seated the game |
+| `wc3_test_players` | one word per map player, comma-separated: a control letter (`n`one, `c`omputer, `u`ser) and the race digit of `playerRace_t` (0 Random to 4 Night Elf), `u0,c2,n0`; only once a slot was changed. Once a Team, Color, Handicap or AI Difficulty changed, each slot's word is long: `u0:1:2:80:1` adds the team and colour from 0, the handicap in percent and `aidifficulty`'s number | `G_TestMapPlayers`, from `G_ResolveMapPlayers` when no lobby seated the game |
 | `sv_game_speed` | 0, 1 or 2; only when not Fast | `G_GameSpeedInitMap` |
 | `wc3_test_reveal` | 1 | `G_TestMapStart`, after `main()` |
 | `wc3_test_novicdef` | 1 | `G_TestMapStart` |
 | `wc3_test_log` | 1, always | `G_TestMapText`, from `DisplayTextToPlayer`, `DisplayTimedTextToPlayer`, `DisplayTimedTextFromPlayer` |
 
-A `wc3_test_players` with a word that is not a letter and a digit, or with no user or two, is refused whole and
-logged; the game then seats the test its own way. A User slot past the last word is left out, so no second user
-appears.
+A `wc3_test_players` with a word that is not a letter and a digit, a long word out of range (team or colour past 23,
+handicap 0 or over 100, difficulty past Insane), or with no user or two, is refused whole and logged; the game then
+seats the test its own way. A User slot past the last word is left out, so no second user appears.
+
+A long word seats its slot as a lobby slot does (`SV_ApplyLobbySettings`): the colour, the handicap and the
+difficulty go into the map player, and the team through the lobby's own team move, which the game reaches as
+`gi.MovePlayerToTeam` (game import 36). Its nonzero handicap, which no other start without a lobby sets, makes
+`G_ApplyLobbyTeams` take the slot's team and ally teammates both ways. Short words keep the game's own teams: the
+user's force and the computer on Team 2.
 
 ## The Play tab
 
@@ -89,12 +104,13 @@ copy of a map in a scratch home (`tools/oww_editor.py`'s `launch(..., home=build
 `ed_key F9` presses Test Map ([scripted control](scripted-control.md)) and `screenshot` captures the Play tab. Stop
 the test game (`pgrep -f Maps.Test.<name>`), the editor and the Xvfb afterwards.
 
-## Not built
+## Preferences
 
-- World Editor's Preferences page (difficulty, player profile, fixed random seed, copied file name): the editor has no
-  Preferences dialog, and the game has no cvar for a random seed.
-- Team, Color, Handicap and AI difficulty per slot.
-- A trigger-to-text dump for readable diffs (`maptool -trigtext`), the third part of issue #549.
+World Editor's first place, File > Preferences > Test Map (difficulty, player profile, fixed random seed, copied file
+name), is the editor's [Preferences](preferences.md) dialog; its switches `wc3_test_difficulty`, `wc3_test_fixedseed`
+and `wc3_test_profile` follow the ones above in the same arguments.
+
+The trigger-to-text dump for readable diffs, the third part of issue #549, is [`maptool -trigtext`](trigger-text.md).
 
 ## Code and tests
 
@@ -104,5 +120,7 @@ the test game (`pgrep -f Maps.Test.<name>`), the editor and the Xvfb afterwards.
 | `games/warcraft-3/editor/ed_playlog.c` | the Play tab |
 | `games/warcraft-3/game/g_test_map.c` | the game's side of the switches and the DisplayText lines |
 | `client/cl_process.c` | the logged start and its non-blocking read |
+| `games/warcraft-3/tests/test_editor_testslots.c` | Team, Color, Handicap and AI Difficulty step and become long words; a map's forces grey Team |
 | `games/warcraft-3/tests/test_editor_testmap.c` | the pop-over seats the slots and gives the arguments; a fake game's output in the Play tab, JASS marked and linked |
+| `games/warcraft-3/game/tests/t_test_map_slots.c` | long words seat team, colour, handicap and difficulty, teammates allied; out of range refused |
 | `games/warcraft-3/game/tests/t_test_map.c` | the players switch, its refusal, reveal and no victory or defeat, the DisplayText line |

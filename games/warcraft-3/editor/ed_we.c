@@ -11,11 +11,14 @@
  * War3xLocal.mpq's, which replaces War3x.mpq's whole. A missing file, section or key is logged; a missing string
  * shows its key.
  */
+#include "ed_brushsize.h"
+#include "ed_prefs.h"
 #include "ed_doodad.h"
 #include "ed_doodadset.h"
 #include "ed_gamecam.h"
 #include "ed_viewsel.h"
 #include "ed_grid.h"
+#include "ed_pathview.h"
 #include "ed_tools.h"
 #include "ed_miniwin.h"
 #include "ed_objprops.h"
@@ -52,6 +55,7 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_EDIT] = "WESTRING_MENU_EDIT",
     [S_MENU_VIEW] = "WESTRING_MENU_VIEW",
     [S_MENU_NEW] = "WESTRING_MENU_NEW",
+    [S_MENU_EDITPREFS] = "WESTRING_MENU_EDITPREFS",
     [S_MENU_OPEN] = "WESTRING_MENU_OPEN",
     [S_MENU_SAVE] = "WESTRING_MENU_SAVE",
     [S_MENU_SAVEAS] = "WESTRING_MENU_SAVEAS",
@@ -159,11 +163,16 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_CUT] = "WESTRING_MENU_CUT",
     [S_MENU_COPY] = "WESTRING_MENU_COPY",
     [S_MENU_PASTE] = "WESTRING_MENU_PASTE",
+    [S_MENU_PASTE_FLIPH] = "WESTRING_MENU_PASTE_FLIPH",
+    [S_MENU_PASTE_FLIPV] = "WESTRING_MENU_PASTE_FLIPV",
+    [S_MENU_PASTE_ROTCW] = "WESTRING_MENU_PASTE_ROTCW",
+    [S_MENU_PASTE_ROTCCW] = "WESTRING_MENU_PASTE_ROTCCW",
     [S_TOOLBAR_CUT] = "WESTRING_TOOLBAR_CUT",
     [S_TOOLBAR_COPY] = "WESTRING_TOOLBAR_COPY",
     [S_TOOLBAR_PASTE] = "WESTRING_TOOLBAR_PASTE",
     [S_UNDO_PASTE_DOODAD] = "WESTRING_UNDO_PASTE_DOODAD",
     [S_UNDO_PASTE_UNIT] = "WESTRING_UNDO_PASTE_UNIT",
+    [S_UNDO_PASTE_TERRAIN] = "WESTRING_UNDO_PASTE_TERRAIN",
     [S_PASTEMODE] = "WESTRING_PASTEMODE",
     [S_MENU_GAMECONSTANTS] = "WESTRING_MENU_GAMECONSTANTS",
     [S_MENU_GAMEINTERFACE] = "WESTRING_MENU_GAMEINTERFACE",
@@ -614,6 +623,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadGameCam(ini);
     Ed_LoadViewEntireMap(ini);
     Ed_LoadGrid(ini);
+    Ed_LoadPathView(ini);
     Ed_LoadTools(ini);
     Ed_LoadMiniWin(ini);
     Ed_LoadData(ini);
@@ -625,12 +635,13 @@ static void Ed_LoadStrings(void) {
     Ed_LoadRegions(ini);
     Ed_LoadObjProps(ini);
     Ed_LoadNames(ini);
-    Ed_LoadTestMap(ini);
+    Ed_LoadTestMap(ini), Ed_LoadPrefs(ini);
     Ed_LoadCamps();
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
     Ed_LoadNudge(ini);
     Ed_LoadVariation(ini);
+    Ed_LoadBrushSize(ini);
     Ed_LoadGhost();
     Ed_LoadImport(ini), Ed_LoadSound(ini);
     Ed_LoadMisc(ini);

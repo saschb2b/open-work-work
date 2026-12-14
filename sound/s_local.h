@@ -84,6 +84,7 @@ typedef struct {
 
     /* Registration sequence — bump on map load to free stale caches */
     int          registration_sequence;
+    bool         registering; /* between S_BeginRegistration and S_EndRegistration: S_RegisterSound only names */
 
     /* Listener state for spatialization — set each frame from the camera */
     struct {

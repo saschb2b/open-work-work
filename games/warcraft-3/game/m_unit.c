@@ -15,8 +15,6 @@ bool G_UnitIsHero(edict_t const *ent);
 
 /* WC3 corpse lifetime: DecayTime (flesh, 2s) + BoneDecayTime (bone, 88s) = 90s
  * after the death animation, then the corpse is removed (MiscData.txt). */
-#define UNIT_DEATH_TYPE_RAISE (1 << 0)
-#define UNIT_DEATH_TYPE_DECAY (1 << 1)
 #define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
 #define ORDER_ID_CANCEL 851976 // order id; 1.29.2's Cancel button (IssueImmediateOrderById(site, 851976), issue #700)
 
@@ -230,7 +228,11 @@ static void unit_install_stand_move(edict_t *self) {
         self->currentmove->think == ai_stand && self->animation_request &&
         !strcasecmp(self->animation_request, "stand second"))
         return;
-    G_EndCurrentOrder(self);
+    /* The stand loop of a channelling caster keeps the channel's order current (unit_stand_channel); the channel's own
+     * end stands the caster again with the channel gone (S_SpellEndChannel). A caster that stands inside a morph's hold
+     * (its Morph animation ran out) keeps the morph's order too, as 1.29.2 kept it to the end of Dur (#1382); the hold's
+     * end ends it (spell_hold_end). */
+    if (!S_SpellIsChanneling(self) && !(G_GetCurrentOrderId(self) && S_SpellIsHeld(self))) G_EndCurrentOrder(self);
     unit_setmove(self, unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
 }
 
@@ -238,6 +240,13 @@ void unit_stand_no_queue(edict_t *self) {
     if (!self) return;
     unit_prepare_stand(self);
     unit_install_stand_move(self);
+}
+
+/* A channel's caster stands under the order it carries out (spell_begin_channel): the order stays current and no queued
+ * order starts, as 1.29.2's GetUnitCurrentOrder read the channel's order to its end (#1361). */
+void unit_stand_channel(edict_t *self) {
+    unit_prepare_stand(self);
+    unit_setmove(self, unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
 }
 
 void unit_stand(edict_t *self) {
@@ -661,14 +670,14 @@ void unit_die(edict_t *self, edict_t *attacker) {
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         if (client->connected && client->ps.number < MAX_PLAYERS &&
-            (selected_mask & (1u << client->ps.number)))
+            (selected_mask & G_ClientSelectionMask(client))) /* selected on any of its machines (g_views.c) */
             G_SyncClientSelection(client);
     }
 
     owner = G_GetPlayerClientByNumber(self->s.player);
     if (owner && owner->ps.number == self->s.player &&
         (!owner->connected || owner->ps.number >= MAX_PLAYERS ||
-         !(selected_mask & (1u << owner->ps.number))))
+         !(selected_mask & G_ClientSelectionMask(owner))))
         G_InvalidateCommands(owner);
 
     if (no_death_clip) {
@@ -821,6 +830,12 @@ static bool issued_order_ended[MAX_ENTITIES];
  *contracts separate so observing a queue never changes JASS event semantics. */
 static uint32_t unit_order_event_id(cstring_t order) {
     return G_OrderId(order);
+}
+
+/* An order id that attacks target: "attack", or "smart" on a hostile unit (unit_issuetargetorder_now's choice). */
+static bool unit_attack_order(edict_t *self, uint32_t order_id, edict_t *target) {
+    return order_id && (order_id == G_OrderId("attack") ||
+                        (order_id == G_OrderId("smart") && unit_smart_target_is_enemy(self, target)));
 }
 
 #ifdef WC3_SC2API
@@ -1338,6 +1353,12 @@ bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target,
             return accepted;
         }
     }
+    /* 1.29.2 ignores a second attack on the unit this one already attacks: the native returns true and no
+     * ISSUED_TARGET_ORDER fires (#1302, probe repeat-order-events.j), by "attack", by its id or by "smart" on a hostile
+     * unit. A follow, a move on a unit and every repeated point or immediate order fire again. */
+    if (!queue && G_GetIssuedOrderTarget(self) == target && unit_attack_order(self, G_OrderId(order), target) &&
+        unit_attack_order(self, G_GetCurrentOrderId(self), target))
+        return true;
     if (queue && strcmp(order, "smart") && strcmp(order, "move") && strcmp(order, "attack") &&
         strcmp(order, "repair") && strcmp(order, "harvest") && strcmp(order, "militia") && strcmp(order, "militiaoff")) {
         /* Only orders with an owning ability may enter the FIFO. Generic
@@ -1701,6 +1722,35 @@ static bool unit_targetless_spell_order(edict_t *self, uint32_t code, cstring_t 
     return true;
 }
 
+/* An immediate order naming one of the unit's spells: a targetless cast, or one that picks its own target. */
+static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t spell_code) {
+    bool accepted;
+    if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf")) {
+        fprintf(stderr,
+                "WC3_MISHA order unit=%u id=%.4s player=%u order=%s ability=%.4s mana=%.1f/%.1f\n",
+                (unsigned)self->s.number, (cstring_t)&self->class_id,
+                (unsigned)self->s.player, order, (cstring_t)&spell_code,
+                self->mana.value, self->mana.max_value);
+    }
+    if (S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
+        return unit_targetless_spell_order(self, spell_code, order);
+    accepted = S_CastNoTargetSpell(self, spell_code);
+    if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))
+        fprintf(stderr, "WC3_MISHA order-result unit=%u ability=%.4s accepted=%u mana=%.1f/%.1f\n",
+                (unsigned)self->s.number, (cstring_t)&spell_code,
+                (unsigned)accepted, self->mana.value, self->mana.max_value);
+    if (!accepted) return false;
+    G_CreepGuardExplicitOrder(self);
+    S_UnitAbilityOrderAccepted(self, order);
+    unit_set_active_order(self, order, UNIT_ORDER_TARGET_NONE, NULL, NULL, self->s.player, 0.0f);
+    G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
+    /* Fix (#1378): a targetless cast's order ends with it. 1.29.2 read no current order right after Avatar, Wind Walk
+     * and Bladestorm, whose ENDCAST fires inside the order; the engine published the order after the cast had ended,
+     * and kept it. A cast still in its cast point, backswing or channel keeps its order until that ends. */
+    if (!S_SpellIsCasting(self) && !S_SpellIsChanneling(self)) G_EndCurrentOrder(self);
+    return true;
+}
+
 bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
 //    printf("%.4s %s\n", &self->class_id, order);
     if (!self || !order) {
@@ -1770,30 +1820,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     }
     {
         uint32_t const spell_code = unit_spell_code_for_order(self, order);
-        if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf")) {
-            fprintf(stderr,
-                    "WC3_MISHA order unit=%u id=%.4s player=%u order=%s ability=%.4s mana=%.1f/%.1f\n",
-                    (unsigned)self->s.number, (cstring_t)&self->class_id,
-                    (unsigned)self->s.player, order,
-                    spell_code ? (cstring_t)&spell_code : "----",
-                    self->mana.value, self->mana.max_value);
-        }
-        if (spell_code && S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
-            return unit_targetless_spell_order(self, spell_code, order);
-        if (spell_code) {
-            bool const accepted = S_CastNoTargetSpell(self, spell_code);
-            if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))
-                fprintf(stderr, "WC3_MISHA order-result unit=%u ability=%.4s accepted=%u mana=%.1f/%.1f\n",
-                        (unsigned)self->s.number, (cstring_t)&spell_code,
-                        (unsigned)accepted, self->mana.value, self->mana.max_value);
-            if (accepted) {
-                G_CreepGuardExplicitOrder(self);
-                S_UnitAbilityOrderAccepted(self, order);
-                unit_set_active_order(self, order, UNIT_ORDER_TARGET_NONE, NULL, NULL, self->s.player, 0.0f);
-            G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-            }
-            return accepted;
-        }
+        if (spell_code) return unit_immediate_spell_order(self, order, spell_code);
     }
     switch (unit_toggle_order(self, order)) {
     case ABILITY_ORDER_ACCEPTED: return true;
@@ -1915,6 +1942,7 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
     if (unit->stand) {
         unit->stand(unit);
     }
+    G_UnitSleepIfNight(unit);
     unit->s.angle = facing * M_PI / 180;
     G_ActivateUnitFood(unit);
     G_PlayerScoreUnitTrained(unit); /* immediately entered play, not queued */

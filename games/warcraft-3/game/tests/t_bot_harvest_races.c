@@ -7,6 +7,7 @@
  * starting gold. The fixtures give one Acolyte and one Wisp a custom ability on the stock class, as a custom map does.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -184,7 +185,9 @@ TEST(wc3_bot_harvest_races, night_elf_wisps_enter_the_mine_and_take_lumber) {
     bhr_unit(MAKEFOURCC('e','t','o','l'), 0, 0, BHR_PLAYER, &bhr_tree_of_life);
     entangled = bhr_overlay(MAKEFOURCC('e','g','o','l'), 320, 0, &bhr_entangled_mine);
     tree[0] = bhr_tree(0, 320); tree[1] = bhr_tree(64, 320);
-    FOR_LOOP(i, 5) wisp[i] = bhr_unit(MAKEFOURCC('e','w','s','p'), 32 + 16.0f * i, 0, BHR_PLAYER, i ? &bhr_wisp : &bhr_map_wisp);
+    /* Made from the last to the first: a pass takes the newest Wisp first (#1295), so wisp[0..3] go to the mine. */
+    for (int32_t i = 4; i >= 0; i--)
+        wisp[i] = bhr_unit(MAKEFOURCC('e','w','s','p'), 32 + 16.0f * i, 0, BHR_PLAYER, i ? &bhr_wisp : &bhr_map_wisp);
 
     T_EQ(G_BotTownWithMine(player), 0);
     /* elf.ai's loop: HarvestGold(T,4), HarvestWood(0,1), HarvestGold(T,1), HarvestWood(0,2). */
@@ -241,8 +244,9 @@ TEST(wc3_bot_harvest_races, human_peasants_gather_as_before) {
     bot_t *bot = level.bots + BHR_PLAYER;
     bhr_begin();
     bhr_unit(MAKEFOURCC('h','t','o','w'), 0, 0, BHR_PLAYER, &bhr_town_hall);
-    edict_t *first = bhr_unit(MAKEFOURCC('h','p','e','a'), 32, 0, BHR_PLAYER, &bhr_peasant);
+    /* second is made first: a pass takes the newest Peasant first (#1295). */
     edict_t *second = bhr_unit(MAKEFOURCC('h','p','e','a'), 64, 0, BHR_PLAYER, &bhr_peasant);
+    edict_t *first = bhr_unit(MAKEFOURCC('h','p','e','a'), 32, 0, BHR_PLAYER, &bhr_peasant);
     edict_t *mine = bhr_unit(MAKEFOURCC('n','g','o','l'), 320, 0, PLAYER_NEUTRAL_PASSIVE, &bhr_gold_mine);
     edict_t *tree = bhr_tree(0, 320);
     mine->resources = 1000;

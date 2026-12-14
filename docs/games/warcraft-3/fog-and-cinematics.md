@@ -62,6 +62,42 @@ Open Work Work:
   measured x 0.32 to 0.49 against the shader's `(64,64,96)/255`.
 - Tests: `games/warcraft-3/game/tests/t_fog_dark_mask.c`, `tests/test_renderer_fog_dark_mask.c`.
 
+## Doodads hidden in fog
+
+`Doodads\Doodads.slk` column `showInFog` (World Editor "Art - Show in Fog") is 0 for 38 stock doodads: the ambient
+life (`AObd` birds, `AWfs` and `ZW*` fish, `LOfl` flies, `NObt` bats, `NWwh` whale), the floating wreckage, the
+`YO*` fires, traps, banners and the `YOlb` Lightning Bolt, `YZef` Energy Field, `DOch` chains and cracks. 1.29.2 draws
+such a doodad only while its own cell is visible to the player; on fogged ground and on never-explored ground under the
+dark mask it is not drawn. Every other doodad draws there as scenery.
+
+Measured in 1.29.2 (issue #1316) with `tools/parity/probes/doodad-show-in-fog.j` on an empty map
+(`maptool -newmap`, flat, z 0, dark-mask flag set) whose `war3map.doo` (version 8, subversion 11) holds five rows of
+nine doodads at x = 128, 320, 384, 448, 512, 576, 640, 704, 768: `YOlb` at y = 384, `YOtf` at 192, `YObb` at 0 (all
+`showInFog=0`), `LOh1` at -192 and `LObr` at -384 (`showInFog=1`). Run it with
+`python3 tools/oww.py retail MAP --size 1280x720 --do "wait 13; shot a; wait 12; shot b; wait 12; shot c; wait 12; shot d; wait 4"`;
+the log `CustomMapData/doodad-fog.txt` gives each column's state at y = 0 (V visible, F fogged, M masked):
+
+| Phase | Fog at y = 0 | `showInFog=0` rows drawn | `showInFog=1` rows drawn |
+| --- | --- | --- | --- |
+| A: `VISIBLE` modifier, radius 512 | `VVVVVVMMM` | the six visible columns | all nine |
+| B: radius 256 | `FVFFFFMMM` | x = 320 only | all nine |
+| C: no modifier, a Footman at (-1100, 0) | `VVFFFFMMM` | x = 128 and 320 | all nine |
+| D: `FogMaskEnable(false)` | `VVFFFFFFF` | x = 128 and 320 | all nine |
+
+Open Work Work: `G_FowDoodadHidesInFog()` (`g_fow.c`) keeps such a doodad out of `G_FowPlayerCanSeeEntity`'s explored
+pass and out of `G_FowPlayerSeesMasked`, so the snapshot sends it only while its cell is visible
+(`wc3_doodad_show_in_fog.*`). Not measured: whether `visRadius` (50 for nearly every doodad) widens the cell test.
+The same probe showed that retail's radius modifiers lit other cells than ours, now matched
+([radius modifiers](#radius-modifiers); #1401).
+
+**Doodads still in fog.** `animInFog` (World Editor "Art - Animate in Fog") is 0 for 429 of the 469 stock doodads. In
+the same probe 1.29.2's `LObr` braziers burned only on cells the player saw; on fogged and dark-masked cells they stood
+drawn but unlit, without their flame (#1400). Fog is per player and the doodad's frame is shared, so
+`G_CustomizeEntity` (`g_main.c`) sets `EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED` in the snapshot of each player
+for whom `G_FowPointState` of the doodad's cell is not visible: no new particles, global sequences held
+(`wc3_doodad_anim_in_fog.*`). Not measured: which frame retail's still doodad shows, and whether it resumes where it
+stopped; ours keeps its sequence frame.
+
 ## Open ground
 
 On a flat empty map centred at (0,0), `tools/parity/probes/sight-range.j` checks the first
@@ -94,6 +130,21 @@ stays at +576. `grove-grid.j` checks the surrounding 14×13 tiles at two adjacen
 positions with the full grove, then a single tree and cleared ground. Snap the cast origin
 before looking up the cached spans. Cast far enough to include the last tile, then intersect
 the shadow mask with the same footprint used on an empty map.
+
+**A tree's shadow depends only on the tile that holds its origin** (#1189, measured 2026-12-14).
+`tools/parity/probes/grove-pair.j` clears the grove around (1600, −6400) and plants one or two
+trees diagonally behind each other, at (+256, +256) and (+384, +384) from (1536, −6400), then
+the same pair moved half a tile east, north and both. In 1.29.2 all four pairs, and each near
+tree alone, cast exactly the same shadow at midnight and at noon, and the far tree adds nothing.
+Ours matches the unshifted pair and lights 8 to 16 points behind each shifted one, because our
+blocker is the tree's pathing footprint centred on its origin, dilated by one fine cell. Snapping a tree to its tile's
+lower-left corner before that footprint matches all 18 scenes, but `grove-grid.j` then differs in 38
+points instead of 18, and the east ray of `sight-range.j` closes at +320 instead of +576.
+Lost Temple's grove has every tree on a tile centre in y and alternately on a corner and a centre in
+x, so neither footprint fits both. Offline segment tests on the tile grid (from the viewer's point,
+tile centre or tile corners, to the target point, tile centre or tile corners, with tree squares from
+−48 to +32 units of margin) fit none of the three probes either; the closest misses 32, 14 and 66
+points. Retail's rule is still open; keep all three probes green when changing it.
 
 The shadowcast lights the near face of an obstacle. The pass that lights the rest of the rim
 used to treat each newly lit cell as another source. That let neighboring trees carry light
@@ -199,6 +250,33 @@ and unstarted modifiers agreed at the centres. Sampling every 16 units located t
 Both ends round down to multiples of 128 and the upper end is excluded. Thus negative coordinates
 need floor division, and a rectangle whose edges snap together writes nothing. The internal fog
 writer takes inclusive 64-unit cells. Direct `SetFogStateRect` is a separate path.
+
+### Radius modifiers
+
+A started `CreateFogModifierRadius` writes whole terrain tiles (#1401, measured 2026-12-14). Its centre snaps
+down to the tile that holds it and its radius rounds down to whole tiles: 100 and 448 write what 0 and 384 do.
+`IsVisibleToPlayer` is the same everywhere inside a tile. Footprints, tile offsets from the centre tile:
+
+| Radius in tiles | Tiles lit |
+| --- | --- |
+| 0 (radius under 128) | none |
+| 1 | the 2x2 block around the centre tile's south-west corner: x and y in {-1, 0} |
+| 2 | that 2x2 block plus the four tips (0, 2), (-2, 0), (2, 0), (0, -2), with (1, 0) and the rest of row 1 dark |
+| 3 and more | the flying-unit sight circle of the same radius ([open ground](#open-ground)), without its northmost row |
+
+So radius 512 lights x = -512 to 640 on the centre's row and y = -512 to 512 on its column. A circle whose
+predecessor was stopped and destroyed leaves that one's tiles fogged around its own footprint.
+
+Probe: `python3 tools/oww.py parity tools/parity/probes/fog-modifier-radius.j --record` splices 25 circles
+(radius 64 to 896, centres on tile corners and offset by (37, 45), (64, 64), (100, 20) and (-37, -45)) into
+`(4)LostTemple.w3m`, measures retail through `tools/oww.py retail` and compares all 400 rows with ours.
+`tools/parity/probes/fog-state-radius.j` does the same for direct `SetFogStateRadius` (visible and fogged),
+`CreateFogModifierRadiusLoc` and started `FOGGED` modifiers: all write the same tiles, and a direct visible write
+has turned fogged by the next fog update. Open Work Work: `G_FowSetModifierTiles()` (`g_fow.c`) writes those tiles
+into the 32-unit grid for modifiers and, through `G_FowApplyModifierImmediately()`, for the two `SetFogStateRadius`
+natives, with the one- and two-tile shapes as the measured `g_fow_small_modifier` table
+(`wc3_fog_modifier_radius.*`). Not measured: `MASKED` radius writes (same writer here) and the reveals of Far Sight
+and the Flare Gun, which still write a disc of fine cells through `G_FowSetStateRadius()`.
 
 ## Camera And Consumers
 

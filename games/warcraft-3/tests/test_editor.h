@@ -29,7 +29,7 @@
 #define TE_MAX_SQUARES 64  // filled squares kept from one frame: the fixtures' 9 markers and a few checkbox marks
 #define TE_MAX_OUTLINES 32 // square outlines kept from one frame: the Doodad palette's placing preview and a few
 #define TE_MAX_TRIS 16     // filled triangles kept from one frame: Map Size's 8 arrows and a few drop-downs'
-#define TE_MAX_ARGS 8      // StartGame arguments kept; test-play passes 5
+#define TE_MAX_ARGS 12     // StartGame arguments kept; test-play with untouched options passes 11
 #define TE_TYPE_CHUNK 15   // bytes TE_TypeLines types a step: Nuklear keeps NK_INPUT_MAX (16) less its terminator
 #define TE_MAX_IMAGES 256  // images kept from one frame: the toolbars', a palette's and the Trigger Editor's
 #define TE_MAX_TEXTURES 128 // textures the stand-in renderer loads: the same icons and the tiles, about 60

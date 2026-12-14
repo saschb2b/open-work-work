@@ -97,7 +97,8 @@ static void TY_CheckKept(void) {
 }
 
 /* Mirror left | right from a click at x < 0: every vertex right of the centre column is its mirror's on the left, the
- * doodads and units right of the centre are gone, those left of it have a copy at x' = -x with the facing mirrored, and
+ * doodads and units right of the centre are gone, those left of it have a copy at x' = -x with the facing mirrored (a
+ * start location's kept), and
  * the copies of player 0's are player 1's, whose start location the copy of player 0's lands nearest. */
 static void TY_CheckMirror(void) {
     edString_t name;
@@ -119,7 +120,8 @@ static void TY_CheckMirror(void) {
         T_EQ(copy >= 0, u->pos[0] < 0);
         if (copy < 0) continue;
         T_EQ(TY_Unit((uint32_t)copy)->player, u->player == 0 ? 1u : u->player);
-        T_ASSERT(TY_Turn(TY_Unit((uint32_t)copy)->angle, (float)M_PI - u->angle) < TY_TURN);
+        bool const kept = u->id == (uint32_t)W3_START_LOCATION; /* faces BuildingAngle in every copy */
+        T_ASSERT(TY_Turn(TY_Unit((uint32_t)copy)->angle, kept ? u->angle : (float)M_PI - u->angle) < TY_TURN);
     }
     T_ASSERT(Ed_CanUndo() && Ed_GroupNamed(Ed_UndoCmd(), &name) && name == S_UNDO_TERRAIN_FLIP);
     char want[64];
@@ -169,7 +171,8 @@ static void TY_CheckRotate(void) {
         T_ASSERT(u >= 0);
         if (u < 0) continue;
         T_EQ(TY_Unit((uint32_t)u)->player, owners[k]);
-        T_ASSERT(TY_Turn(TY_Unit((uint32_t)u)->angle, ty.units[i].angle + k * (float)M_PI / 2) < TY_TURN);
+        float const turn = ty.units[i].id == (uint32_t)W3_START_LOCATION ? 0 : k * (float)M_PI / 2; /* kept */
+        T_ASSERT(TY_Turn(TY_Unit((uint32_t)u)->angle, ty.units[i].angle + turn) < TY_TURN);
         if (i == 6 && k > 1) T_ASSERT(fabsf(TY_Start(owners[k])[0] - to[0]) <= TY_NEAR && fabsf(TY_Start(owners[k])[1] - to[1]) <= TY_NEAR);
     }
     T_ASSERT(Ed_CanUndo() && Ed_GroupNamed(Ed_UndoCmd(), &name) && name == S_UNDO_TERRAIN_ROTATE);

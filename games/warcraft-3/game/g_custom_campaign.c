@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "games/warcraft-3/common/w3_testmap.h"
 #include "common/w3_campaign.h"
 
 /* Custom campaigns (.w3n, #575) from the game's side: the campaign screen buttons a mission shows or hides, and the
@@ -68,6 +69,8 @@ bool G_CustomCampaignLevel(cstring_t map, string_t out, uint32_t size) {
  * Normal. */
 uint32_t G_StartDifficulty(cstring_t map) {
     PATHSTR campaign;
+    cstring_t const test = gi.CvarString(W3_TEST_DIFFICULTY, "");
+    if (*test) return WC3_CampaignDifficultyOrNormal(test); /* the editor's Preferences > Test Map, for any map */
     if (W3N_CampaignOfMap(map, campaign, sizeof(campaign)))
         return WC3_CampaignDifficultyOrNormal(gi.CvarString(WC3_CUSTOM_CAMPAIGN_DIFFICULTY_CVAR, WC3_CAMPAIGN_DIFFICULTY_DEFAULT));
     return WC3_InitialGameDifficulty(map, WC3_IsCampaignMap(map) ? gi.CvarString(WC3_CAMPAIGN_DIFFICULTY_CVAR, WC3_CAMPAIGN_DIFFICULTY_DEFAULT) : WC3_CAMPAIGN_DIFFICULTY_DEFAULT);

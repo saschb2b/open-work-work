@@ -87,6 +87,7 @@ typedef struct {
 #define MOVE_CROWD_REACH 512.0f // world units; how far from its point a unit looks for the crowd standing on it: 64 Footmen packed round the point reach 320, and 1.29.2's 12 stop within 300; bounds the query
 #define MOVE_DETOUR_RETRY_MS 500u
 #define MOVE_DETOUR_REACH_CELLS 20.0f
+#define MOVE_IDLE_SQRT_BAND 1e-4f // relative; a squared distance this close to radius^2 takes move_idle_blocked's sqrtf test: ~1,000 times float rounding error, so outside it the squares decide the same
 
 typedef enum {
     MOVE_AVOID_GENERIC,
@@ -270,6 +271,12 @@ static bool unit_routes_to_location(edict_t const *ent) {
     if (ent->currentmove->proc == CAbilityMove || ent->currentmove->proc == CAbilityPatrol)
         return true;
     return ent->currentmove->proc == CAbilityAttack && ent->goalentity == ent->orders->attackmove_waypoint;
+}
+
+/* An attack walking to the unit it will hit: the chase that move_chase_blocked feeds (crowd-melee.md). */
+static bool move_chasing(edict_t const *ent) {
+    return ent->currentmove && ent->currentmove->proc == CAbilityAttack && ent->goalentity &&
+           ent->goalentity != ent->orders->attackmove_waypoint;
 }
 
 /* Construction can temporarily split a location order's route. Keep the
@@ -555,7 +562,7 @@ static bool move_wisp_egress_corridor_clear(edict_t const *self, edict_t const *
         if (!CM_TerrainPointIsWalkable(&p) || tree_dist > self->collision + CM_PathCellWorldSize())
             return false;
         FOR_LOOP(n, globals.num_edicts) {
-            edict_t const *other = EDICT_NUM(n);
+            edict_t const *other = g_edicts + n;
             if (other == tree || !other->inuse || !other->pathtex ||
                 (other->s.renderfx & RF_HIDDEN)) continue;
             float const other_dist = CM_DistanceToPathingFootprintFlags(other, &p, flags);
@@ -1530,16 +1537,25 @@ typedef struct {
     uint32_t count;
 } moveIdleSnapshot_t;
 
+/* The detour search's veto, asked for thousands of points per search against up to 64 bodies (#1270). It answers as
+ * Vector2_distance(point, body) < radius did, without the three calls into libshared and, outside a thin band, the
+ * sqrtf: d2 below radius^2 * (1 - band) has a sqrtf below the radius whatever the rounding (float error is ~1e-7
+ * relative), above radius^2 * (1 + band) one above it, and only d2 in between computes the distance as before. */
 static bool move_idle_blocked(vec2_t const *point, void *opaque) {
     moveIdleSnapshot_t const *snapshot = opaque;
     FOR_LOOP(i, snapshot->count) {
-        if (Vector2_distance(point, &snapshot->positions[i]) < snapshot->radii[i])
+        float const dx = point->x - snapshot->positions[i].x, dy = point->y - snapshot->positions[i].y;
+        float const d2 = dx * dx + dy * dy, r2 = snapshot->radii[i] * snapshot->radii[i];
+        if (d2 > r2 * (1.0f + MOVE_IDLE_SQRT_BAND))
+            continue;
+        if (d2 < r2 * (1.0f - MOVE_IDLE_SQRT_BAND) || sqrtf(d2) < snapshot->radii[i])
             return true;
     }
     return false;
 }
 
-static void move_idle_snapshot(edict_t *self, vec2_t const *target, float radius,
+/* goal, the body at the line's end, is left out: the walker steps up to it, never round it. */
+static void move_idle_snapshot(edict_t *self, edict_t const *goal, vec2_t const *target, float radius,
                                moveIdleSnapshot_t *snapshot) {
     float const reach = MOVE_DETOUR_REACH_CELLS * CM_PathCellWorldSize();
     /* Fix (#1307): half the reach on each side of the line, not 64: the narrower box held only the five units of a
@@ -1561,8 +1577,7 @@ static void move_idle_snapshot(edict_t *self, vec2_t const *target, float radius
         edict_t const *body = trymove_colliders[i];
         if (!body->inuse || (body->s.renderfx & RF_HIDDEN) ||
             (!(body->svflags & SVF_MONSTER) && !G_UnitIsStructure(body)) ||
-            M_IsDead(body) || (body->currentmove && body->currentmove->travel) ||
-            body == self->goalentity)
+            M_IsDead(body) || (body->currentmove && body->currentmove->travel) || body == goal)
             continue;
         float const separation = radius + body->collision;
         /* Already overlapping bodies are resolved by move-time separation;
@@ -1583,6 +1598,14 @@ static bool move_idle_segment_blocked(vec2_t const *start, vec2_t const *goal,
             return true;
     }
     return false;
+}
+
+/* Whether standing bodies (fighters, idle units, structures) shut this walker's straight way to the enemy, the
+ * enemy itself left out: a chase stalled behind such a crowd turns to an enemy whose way is open (crowd-melee.md). */
+bool M_ChaseCrowded(edict_t *self, edict_t *enemy) {
+    moveIdleSnapshot_t snapshot;
+    move_idle_snapshot(self, enemy, &enemy->s.origin2, self->collision, &snapshot);
+    return move_idle_segment_blocked(&self->s.origin2, &enemy->s.origin2, &snapshot);
 }
 
 /* #1228: 1.29.2 hands out paths from one budget, MOVE_PATH_BATCH every MOVE_PATH_SERVICE, newest request first, so a
@@ -1619,6 +1642,17 @@ static bool move_path_granted(edict_t *self) {
     return true;
 }
 
+/* A stalled chaser with no way round the standing bodies before its target stands until the next detour retry
+ * (MOVE_DETOUR_RETRY_MS) instead of sliding, keeping its order: unit_moveindirection's route wait stands it, facing
+ * as it was. 1.29.2's crowd behind a fighting front stood and stepped on as gaps opened; Open Work Work's paced
+ * (crowd-melee.md). Always true, so the caller can return it. */
+static bool move_chase_hold(edict_t *self) {
+    self->movement->heading = self->s.angle, self->movement->flow_generation = 0;
+    self->movement->flow_direct = false, self->movement->path.valid = false;
+    self->movement->route_resume_active = false, self->movement->nav_state = MOVE_NAV_WAITING;
+    return true;
+}
+
 /* Only normal live-unit collision uses this recovery. Worker resource return
  * and the authored worker queue policy deliberately keep their own rules. */
 static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float radius,
@@ -1629,10 +1663,14 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     if (policy != MOVE_AVOID_GENERIC || G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
         return false;
     float const settle_distance = unit_movedistance(self) + radius + MOVE_SLOT_MARGIN;
-    uint32_t const stuck_threshold = self->movement->last_distance >= 0 &&
-        self->movement->last_distance <= settle_distance ? MOVE_SETTLE_FRAMES : MOVE_BLOCKED_FRAMES;
+    bool const chase = move_chasing(self);
+    /* A chaser's counter only runs within MOVE_CROWD_REACH of its target (move_chase_blocked), so it retries after
+     * the settle window: 2.4 s of pacing before the first retry was most of what the measured crowd did. */
+    uint32_t const stuck_threshold = chase || (self->movement->last_distance >= 0 &&
+        self->movement->last_distance <= settle_distance) ? MOVE_SETTLE_FRAMES : MOVE_BLOCKED_FRAMES;
     bool const retry_due = !self->movement->dynamic_retry_valid ||
         (uint32_t)(level.time - self->movement->dynamic_retry_time) >= MOVE_DETOUR_RETRY_MS;
+    bool const stalled = self->movement->dynamic_retry_valid && self->movement->blocked_frames >= stuck_threshold;
 
     if (route->valid && route->dynamic_detour) {
         /* A later idle body can obstruct the retained segment. Re-search only
@@ -1640,7 +1678,7 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
         if (self->movement->blocked_frames >= stuck_threshold && retry_due) {
             move_local_route_clear(self);
         } else {
-            move_idle_snapshot(self, target, radius, &snapshot);
+            move_idle_snapshot(self, self->goalentity, target, radius, &snapshot);
             if (!move_idle_segment_blocked(&self->s.origin2, target, &snapshot) &&
                 CM_LineIsPathableForRadiusFlags(&self->s.origin2, target, radius, flags)) {
                 move_local_route_clear(self); /* blocker left: recover the authored goal */
@@ -1654,6 +1692,11 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
             }
         }
     }
+    /* A stalled chaser standing between retries stands while the standing bodies still shut its way. */
+    if (chase && stalled && !retry_due) {
+        move_idle_snapshot(self, self->goalentity, target, radius, &snapshot);
+        return move_idle_segment_blocked(&self->s.origin2, target, &snapshot) && move_chase_hold(self);
+    }
     /* Fix (#1307): a leg's first route counts the idle bodies at once, as 1.29.2's does: its walker inside a U of
      * paused units heads for the opening from its first step. Only a stall started the search before, and a walker
      * sliding along the U's wall never stalls, so it stayed inside. Later searches still wait for a stall. */
@@ -1661,7 +1704,7 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
         return false;
     self->movement->dynamic_retry_valid = true;
     self->movement->dynamic_retry_time = level.time;
-    move_idle_snapshot(self, target, radius, &snapshot);
+    move_idle_snapshot(self, self->goalentity, target, radius, &snapshot);
     if (!snapshot.count || !move_idle_segment_blocked(&self->s.origin2, target, &snapshot))
         return false;
     vec2_t delta = Vector2_sub(target, &self->s.origin2);
@@ -1675,7 +1718,7 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     if (!CM_FindBoundedPathWithBlockers(&params, route->points,
                                         WC3_LOCAL_ROUTE_CAPACITY, &result,
                                         move_idle_blocked, &snapshot) || !result.count)
-        return false;
+        return chase && stalled && move_chase_hold(self);
     route->requested_goal = *target;
     route->navigation_goal = result.navigation_goal;
     route->goal = self->goalentity;
@@ -1690,7 +1733,7 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     route->valid = true;
     route->dynamic_detour = true;
     if (!move_local_route_direction(self, target, radius, flags, &direction))
-        return false;
+        return chase && stalled && move_chase_hold(self);
     self->movement->flow_generation = 0;
     self->movement->flow_direct = false;
     self->movement->flow_unreachable = false;
@@ -2713,6 +2756,18 @@ static bool move_count_blocked(edict_t *ent, float distance, float move_distance
 
 bool move_is_blocked(edict_t *ent, float distance, float move_distance) { return move_count_blocked(ent, distance, move_distance, false); }
 
+/* An attack chase's stall counter (docs/games/warcraft-3/crowd-melee.md). A Footman whose target stood behind its own
+ * fighting front line paced along that line, 110 one way and 110 back every 0.5 s, for the whole fight: each tick it
+ * moved, so nothing counted it stuck and the detour round standing bodies never ran. Within MOVE_CROWD_REACH of its
+ * target a chaser that does not beat its closest distance counts as stalled whether it walks or not, as a Move at
+ * the crowd on its point does; move_idle_detour_steer then routes it round the line or stands it. True on each
+ * MOVE_SETTLE_FRAMES-th tick of a stall: when the chase may look for another target (attack_retarget_in_crowd). */
+bool move_chase_blocked(edict_t *ent) {
+    float const dist = Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2);
+    return move_count_blocked(ent, dist, unit_movedistance(ent), dist <= MOVE_CROWD_REACH) &&
+           ent->movement->blocked_frames % MOVE_SETTLE_FRAMES == 0;
+}
+
 /* Interaction walkers sometimes stop just outside a blocked building because
  * another worker occupies the final approach lane.  Reuse Move's established
  * near-goal settle window instead of duplicating its margin/frame constants in
@@ -3228,7 +3283,7 @@ static void ai_move_walk(edict_t *ent) {
               (ent->movement->local_route.status == CM_ROUTE_PARTIAL ||
                ent->movement->local_route.dynamic_detour))) {
             moveIdleSnapshot_t stationary;
-            move_idle_snapshot(ent, &ent->goalentity->s.origin2, ent->collision, &stationary);
+            move_idle_snapshot(ent, ent->goalentity, &ent->goalentity->s.origin2, ent->collision, &stationary);
             /* A temporarily occupied final lane must not turn the order into
              * permanent Hold: retry after the body leaves or find a detour. */
             if (move_idle_segment_blocked(&ent->s.origin2,

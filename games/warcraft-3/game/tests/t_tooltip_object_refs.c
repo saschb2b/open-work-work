@@ -6,6 +6,7 @@
  * renderer dropped the rest from '<' to '>'; it now draws what reaches it, so the game resolves these too.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

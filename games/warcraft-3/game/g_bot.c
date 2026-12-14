@@ -129,7 +129,7 @@ static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','h','w','d'), BOT_ITEM_WARD }, /* Healing Ward: Healing Wards (AIhw) */
 };
 
-static bot_t *G_BotState(uint32_t player) {
+bot_t *G_BotState(uint32_t player) {
     return player < MAX_PLAYERS ? &level.bots[player] : NULL;
 }
 
@@ -305,8 +305,6 @@ static void G_BotTraceClearWaits(uint32_t player) {
 #endif
 }
 
-static bool G_BotWorkerStart(edict_t *, vec2_t *);
-static bool G_BotBuildSiteReachable(edict_t *, vec2_t const *, vec2_t const *);
 static bool G_BotIsHostile(player_t *, edict_t *);
 
 static void G_BotClearCaptains(bot_t *bot) {
@@ -1178,14 +1176,18 @@ static bool G_BotUnitAtTown(player_t *player, edict_t *unit, int32_t town_id) {
  * inside the tree's pathing, so every line from it failed on its first cell: once all its Wisps were at work, at
  * minute 3 of a Lost Temple game, a Night Elf computer found no site for any building again (#583). A worker inside
  * a footprint walks out to its nearest pathable point first (move_egress_begin), so its line starts there. */
-static bool G_BotWorkerStart(edict_t *worker, vec2_t *from) {
+bool G_BotWorkerStart(edict_t *worker, vec2_t *from) {
     float const radius = MAX(0.0f, worker->collision);
     *from = worker->s.origin2;
     return CM_PointIsPathableForRadius(from, radius) || CM_ClosestPathablePointForRadius(&worker->s.origin2, radius, from);
 }
 
-static bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *point) {
-    return worker && from && point && CM_LineIsWalkableForRadius(from, point, MAX(0.0f, worker->collision));
+/* Fix (#1414): a site is one the worker can walk to, round buildings too. A straight line was asked for, and the
+ * sites 1.29.2 takes beyond the hall from where the Peasants stand by the mine were all refused. */
+bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *point) {
+    float const radius = worker ? MAX(0.0f, worker->collision) : 0.0f;
+    uint32_t const region = worker && from && point ? CM_StaticRegionForRadius(from, radius) : 0;
+    return region && CM_StaticRegionForRadius(point, radius) == region;
 }
 
 /* Fix: a worker inside a gold mine (a Peasant's trip, a Wisp boarded in its Entangled Mine, hidden cargo) was taken.
@@ -1220,29 +1222,44 @@ static bool G_BotBuildOnTownMine(player_t *player, uint32_t class_id, int32_t to
     return best && G_IssueBuildOrder(best, class_id, &mine->s.origin2);
 }
 
+/* qsort order of workers, the newest first: an edict's serial grows with each unit made (G_InitEdict). */
+static int G_BotNewerFirst(void const *a, void const *b) {
+    uint32_t const x = (*(edict_t *const *)a)->serial, y = (*(edict_t *const *)b)->serial;
+    return (x < y) - (x > y);
+}
+
 static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town_id) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     /* The search is centred on the town, not on its hall: with the hall gone no building was ever ordered again,
      * the hall itself least of all. A request that names no town still goes to the first one. */
-    vec2_t const *center = G_BotTownOrigin(player, town_id < 0 ? 0 : town_id);
-    if (!bot || !center) return false;
-    if (bot->town_spot_valid) center = &bot->town_spot;
-    if (G_BotBuildPending(player)) return false;
-    FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) {
+    int32_t const town = town_id < 0 ? 0 : town_id;
+    vec2_t const *origin = G_BotTownOrigin(player, town), *sites;
+    edict_t const *mine;
+    edict_t **crew;
+    uint32_t count, workers = 0;
+    bool built = false;
+    if (!bot || !origin || G_BotBuildPending(player)) return false;
+    /* Fix (#1414): 1.29.2 searches from halfway between the hall and its mine and keeps both clear (G_BotBuildSites);
+     * the search ran round the hall and put the first Farms in the mine's path. */
+    mine = G_BotTownMine(player, town);
+    sites = G_BotBuildSites(&MAKE(botSiteQuery_t, .hall = G_BotTown(player, town), .mine = mine, .class_id = class_id,
+        .center = bot->town_spot_valid ? bot->town_spot : mine ? MAKE(vec2_t, (origin->x + mine->s.origin2.x) * 0.5f,
+        (origin->y + mine->s.origin2.y) * 0.5f) : *origin), &count);
+    /* Fix (#1481): the order goes to the newest free worker that reaches the site. 1.29.2 gave a town's five
+     * Peasants their Farms from the last made to the first; the oldest, first in edict order, was given each. */
+    FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) workers++;
+    if (!workers) return false;
+    crew = gi.MemAlloc(workers * sizeof(*crew));
+    workers = 0;
+    FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) crew[workers++] = worker;
+    qsort(crew, workers, sizeof(*crew), G_BotNewerFirst);
+    for (uint32_t i = 0; i < count && !built; i++) for (uint32_t w = 0; w < workers && !built; w++) {
         vec2_t from;
-        if (!G_BotWorkerStart(worker, &from)) continue;
-        for (int32_t ring = 1; ring <= BOT_BUILD_SEARCH_RINGS; ring++) {
-            for (int32_t x = -ring; x <= ring; x++) for (int32_t y = -ring; y <= ring; y++) {
-                vec2_t point;
-                if (abs(x) != ring && abs(y) != ring) continue;
-                point = MAKE(vec2_t, center->x + x * BOT_BUILD_GRID,
-                             center->y + y * BOT_BUILD_GRID);
-                if (!G_BotBuildSiteReachable(worker, &from, &point)) continue;
-                if (G_IssueBuildOrder(worker, class_id, &point)) return true;
-            }
-        }
+        built = G_BotWorkerStart(crew[w], &from) && G_BotBuildSiteReachable(crew[w], &from, &sites[i]) &&
+            G_IssueBuildOrder(crew[w], class_id, &sites[i]);
     }
-    return false;
+    gi.MemFree(crew);
+    return built;
 }
 
 /* A Keep, a Guard Tower or a Spirit Tower is in no worker's Builds: it is the Upgrade of a building the player
@@ -1442,12 +1459,10 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     returnResource_t resource = gold ? RETURN_RESOURCE_GOLD : RETURN_RESOURCE_LUMBER;
     edict_t *town, *target;
-    vec2_t origin;
     /* The town may have no hall: undead.ai's harvest_gold calls HarvestGold(town, 5) behind TownHasMine alone. Its
      * workers gather at the site and carry to the drop-off their own ability finds. */
     if (!bot || peons <= 0 || !(target = G_BotHarvestTarget(player, town_id, resource))) return;
     town = G_BotTown(player, town_id);
-    origin = *G_BotTownOrigin(player, town_id);
     /* elf.ai gathers at its expansion with HarvestGold(T+1, 5) and never asks for an Entangled Gold Mine, and a
      * Wisp gathers at no other mine: the town's Tree of Life entangles a free mine first. Nothing did, so a Night
      * Elf expansion's Wisps stood by a mine they cannot enter. BZ_COMPAT_GUESS: when 1.29.2 entangles is unknown. */
@@ -1459,7 +1474,6 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     }
     while (peons-- > 0) {
         edict_t *best = NULL;
-        float best_dist = 0;
         /* Preserve accepted construction orders; harvest reassignment used to strand their pending footprints.
          * A worker is any unit whose abilities gather this resource (S_HarvestGathers), where it was a unit with
          * Ahar: Acolytes, Wisps and Ghouls never gathered for a computer. A captain's units stay with the captain,
@@ -1469,8 +1483,10 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
             !(G_BotGatherer(unit, NULL) && (G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) || G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER))) &&
             (!unit->currentmove || unit->currentmove->proc != CAbilityRepair) && S_HarvestGathers(unit, resource) &&
             !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainHasUnit(bot, unit)) {
-            float dist = Vector2_distance(&origin, &unit->s.origin2);
-            if (!best || dist < best_dist) { best = unit; best_dist = dist; }
+            /* Fix (#1295): the newest worker first, whatever its distance. 1.29.2's passes sent six new Peasants
+             * newest first, gold and wood, nearest or farthest (probes treeorder, goldorder, woodorder); the
+             * worker nearest the town went first. */
+            if (!best || unit->serial > best->serial) best = unit;
         }
         if (!best) return;
         G_BotReserveHarvester(bot, best);

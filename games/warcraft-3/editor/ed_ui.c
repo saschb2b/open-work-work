@@ -24,6 +24,7 @@
 #include "ed_playlog.h"
 #include "ed_props.h"
 #include "ed_testmap.h"
+#include "ed_prefs.h"
 #include "ed_newmap.h"
 #include "ed_nudge.h"
 #include "ed_object.h"
@@ -37,10 +38,12 @@
 #include "ed_select.h"
 #include "ed_clip.h"
 #include "ed_sym.h"
+#include "ed_mapcheck.h"
 #include "ed_group.h"
 #include "ed_unit.h"
 #include "ed_viewsel.h"
 #include "ed_melee.h"
+#include "ed_meleetoast.h"
 #include "ed_filecmd.h"
 #include "ed_import.h"
 #include "ed_sound.h"
@@ -91,6 +94,7 @@ static edItem_t const ed_file_items[] = {
     { S_MENU_OPEN, SDLK_o, Ed_CmdOpen },
     { S_MENU_SAVE, SDLK_s, Ed_CmdSave, Ed_HasMap },
     { S_MENU_SAVEAS, 0, Ed_CmdSaveAs, Ed_HasMap },
+    { S_MENU_EDITPREFS, 0, Ed_PrefsOpen },
     { S_MENU_TESTMAP, SDLK_F9, Ed_TestPlay, Ed_HasMap },
     { S_MENU_VALIDATE, 0, Ed_CmdValidate, Ed_HasScript }, /* TODO: World Editor's menu for it is its code's */
     { S_MENU_EXIT, SDLK_q, Ed_CmdQuit },
@@ -102,6 +106,10 @@ static edItem_t const ed_edit_items[] = {
     { S_MENU_CUT, SDLK_x, Ed_CmdCut, Ed_CanCopy },
     { S_MENU_COPY, SDLK_c, Ed_CmdCopy, Ed_CanCopy },
     { S_MENU_PASTE, SDLK_v, Ed_CmdPaste, Ed_CanPaste },
+    { S_MENU_PASTE_FLIPH, 0, Ed_CmdPasteFlipH, Ed_CanPaste }, /* TODO: World Editor's keys for these four are its */
+    { S_MENU_PASTE_FLIPV, 0, Ed_CmdPasteFlipV, Ed_CanPaste }, /* accelerator table's, not in its data: none here */
+    { S_MENU_PASTE_ROTCW, 0, Ed_CmdPasteRotCW, Ed_CanPaste },
+    { S_MENU_PASTE_ROTCCW, 0, Ed_CmdPasteRotCCW, Ed_CanPaste },
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
     { S_MENU_SELECTALL, SDLK_a, Ed_CmdSelectAll, Ed_CanSelectAll },
     { S_MENU_EDITPROPS, 0, Ed_CmdObjectProps, Ed_HasObjectProps },
@@ -161,6 +169,9 @@ static edItem_t const ed_module_items[] = {
     { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
 };
 
+/* The Advanced menu's rows after its items: the Symmetry modes, then Map Check. */
+static void Ed_AdvancedMore(void) { Ed_SymMenu(), Ed_MapCheckMenu(); }
+
 #define ED_MENUS 7 // File, Edit, View, Layer, Scenario, Advanced, Module: World Editor's order, as far as it goes
 static struct {
     edString_t title;
@@ -174,7 +185,7 @@ static struct {
     { S_MENU_VIEW, NULL, LAYER_COUNT + 3 + ED_GRID_ROWS }, /* and click helpers, Snap to Game Camera, View Entire Map, grid */
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
-    { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items), Ed_SymMenu, ED_SYM_ROWS },
+    { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items), Ed_AdvancedMore, ED_SYM_ROWS + ED_MAPCHECK_ROWS },
     { S_MENU_MODULE, ed_module_items, sizeof(ed_module_items) / sizeof(*ed_module_items) },
 };
 
@@ -396,16 +407,18 @@ void Ed_Shortcut(SDL_Event const *e) {
     Ed_ObjFilterCtrlF(e); /* Ctrl+F no window took: the Object Editor's filter while it is open */
 }
 
-/* Test-play: the document as it is now, written as Maps\Test\<name> in the user's folder, started in the game as a
- * process of its own. The document keeps its own path and its unsaved state. */
+/* Test-play: the document as it is now, written as Maps\Test\<name> in the user's folder (<name> Preferences' Copied
+ * Map File when one is set), started in the game as a process of its own. The document keeps its own path and its
+ * unsaved state. */
 void Ed_TestPlay(void) {
-    PATHSTR test;
+    PATHSTR test, name;
     cstring_t const *args;
     uint32_t count;
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
     cstring_t const base = back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path;
     if (!Ed_ScriptReady(true)) return;
-    if (snprintf(test, sizeof(test), "Maps\\Test\\%s", base) >= (int)sizeof(test)) {
+    bool const fits = Ed_PrefsTestName(base, name, sizeof(name));
+    if (!fits || snprintf(test, sizeof(test), "Maps\\Test\\%s", name) >= (int)sizeof(test)) {
         Ed_Fail(S_ERROR_CANTEXECUTE, base, "the name is too long for a test copy");
         return;
     }
@@ -954,6 +967,7 @@ void Ed_UIFrame(void) {
     Ed_WorkspaceDrawDocks();
     Ed_StartFrame(); /* the centre while no map is open (ed_start.c) */
     Ed_TestMapFrame(); /* the options' pop-over, over the docks it hangs across */
+    Ed_MeleeFrame(); /* the melee toast goes once the map moved on from its edit (ed_meleetoast.c) */
     Ed_Palette();
     Ed_MiniWindow();
     Ed_MenuBar();
@@ -972,6 +986,8 @@ void Ed_UIFrame(void) {
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
     else if (ed.dialog == DLG_TABLES) Ed_TablesFrame();
+    else if (ed.dialog == DLG_PREFS) Ed_PrefsFrame(); /* File > Preferences... (ed_prefs.c) */
+    else if (ed.dialog == DLG_MELEE) Ed_MeleeWhyFrame(); /* the melee toast's What changes? (ed_meleetoast.c) */
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
     else if (ed.dialog == DLG_MODULE) ed.dialog = Ed_ImportDialog() || Ed_SoundDialog() ? ed.dialog : DLG_NONE;
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();

@@ -10,6 +10,7 @@
  * keep a unit's speed when the getter returns what the setter stored, so a script's save, slow and restore leaves the
  * unit at the speed it had, also while a bonus is on it. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 

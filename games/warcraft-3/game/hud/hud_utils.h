@@ -2,7 +2,7 @@
 #define hud_utils_h
 
 /* Missing authored text is represented by an empty, bounded HUD string. */
-static void UI_CopyString(string_t out, uint32_t size, cstring_t text) {
+static inline void UI_CopyString(string_t out, uint32_t size, cstring_t text) {
     if (out && size) snprintf(out, size, "%s", text ? text : "");
 }
 
@@ -17,7 +17,7 @@ static inline bool UI_ParseLoadingRow(cstring_t row, uint32_t *sequence, string_
 }
 
 /* Keep generated FDF frames and later proxy frames in one monotonically increasing wire namespace. */
-static uint32_t UI_NextProxyFrameNumber(uint32_t next, uint32_t written) { return MAX(next, written + 1); }
+static inline uint32_t UI_NextProxyFrameNumber(uint32_t next, uint32_t written) { return MAX(next, written + 1); }
 
 /* The info panel's second damage block. Beyond weapsOn's attack-2 bit, dice and showUI2, retail hides an attack 2
  * that is attack 1 reaching one more target class: same attack type, and only trees (the workers', Ghoul's and
@@ -25,7 +25,7 @@ static uint32_t UI_NextProxyFrameNumber(uint32_t next, uint32_t written) { retur
  * Their rows set showUI2 1, and this showed the Peasant's chop as "Damage: 1 - 1"; a 1.29.2 capture shows one damage
  * block. Warsmash's CUnitData applies the same rule. `enabled` is the unit's weapsOn now (S_UnitWeaponsOn), not the
  * row's: research replaces it, and with attack 1 off there is no block for attack 2 to repeat. */
-static bool UI_HasSecondAttack(UnitWeapons_t const *weapons, uint32_t enabled) {
+static inline bool UI_HasSecondAttack(UnitWeapons_t const *weapons, uint32_t enabled) {
     UnitWeapon_t const *one, *two;
     if (!weapons || !(enabled & 0x2)) return false;
     one = &weapons->attack1, two = &weapons->attack2;
@@ -42,7 +42,7 @@ static bool UI_HasSecondAttack(UnitWeapons_t const *weapons, uint32_t enabled) {
  * without that upgrade class use the corresponding Neutral artwork. Keep the
  * authored attack/defense type in the key here: Warsmash only falls Spells
  * back to Magic when the Spells skin field itself is absent. */
-static void UI_InfoPanelIconSkinKey(cstring_t prefix, cstring_t type, bool has_upgrade,
+static inline void UI_InfoPanelIconSkinKey(cstring_t prefix, cstring_t type, bool has_upgrade,
                                     string_t out, uint32_t out_size) {
     char code[32];
     size_t length;
@@ -60,20 +60,20 @@ static void UI_InfoPanelIconSkinKey(cstring_t prefix, cstring_t type, bool has_u
     code[0] = (char)toupper((unsigned char)code[0]);
     snprintf(out, out_size, "InfoPanelIcon%s%s%s", prefix, code, has_upgrade ? "" : "Neutral");
 }
-static void UI_SetPortraitFrameModel(frameDef_t *frame, uint32_t model) {
+static inline void UI_SetPortraitFrameModel(frameDef_t *frame, uint32_t model) {
     frame->Type = FT_PORTRAIT;
     frame->Portrait.model = model;
 }
 
 /* Dynamic lists repeat authored row geometry; only the row index is runtime data. */
-static frameDef_t *UI_CloneStackedRow(frameDef_t const *tmpl, frameDef_t *parent, uint32_t row) {
+static inline frameDef_t *UI_CloneStackedRow(frameDef_t const *tmpl, frameDef_t *parent, uint32_t row) {
     frameDef_t *frame = UI_CloneFrameTree(tmpl, parent);
     if (frame) UI_SetPoint(frame, FRAMEPOINT_TOPLEFT, parent, FRAMEPOINT_TOPLEFT, 0.0f, -(float)row * frame->Height);
     return frame;
 }
 
 /* Correct stale war3skins attribute paths before they enter the image configstring table. */
-static cstring_t UI_ResolveTextureAlias(cstring_t path) {
+static inline cstring_t UI_ResolveTextureAlias(cstring_t path) {
     static struct { cstring_t from, to; } const aliases[] = {
         { "HeroStrengthIcon", "UI\\Widgets\\Console\\Human\\infocard-heroattributes-str.blp" },
         { "HeroAgilityIcon", "UI\\Widgets\\Console\\Human\\infocard-heroattributes-agi.blp" },

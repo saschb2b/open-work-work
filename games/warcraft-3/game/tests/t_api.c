@@ -17,9 +17,11 @@
  */
 
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 #include "common/ui_constants.h"
+#include "games/warcraft-3/common/w3_regions.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "common/campaign_progress.h"
 
@@ -2906,9 +2908,9 @@ TEST(wc3_api, fog_state_natives_write_masked_fogged_and_visible) {
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  call SetFogStateRect(Player(0), FOG_OF_WAR_FOGGED, Rect(-64.0, -64.0, 64.0, 64.0), false)\n"
-        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, 256.0, 0.0, 32.0, false)\n"
-        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, -256.0, 0.0, 32.0, false)\n"
-        "  call SetFogStateRadiusLoc(Player(0), FOG_OF_WAR_MASKED, Location(-256.0, 0.0), 32.0, false)\n"
+        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, 256.0, 0.0, 128.0, false)\n"
+        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, -256.0, 0.0, 128.0, false)\n"
+        "  call SetFogStateRadiusLoc(Player(0), FOG_OF_WAR_MASKED, Location(-256.0, 0.0), 128.0, false)\n"
         "endfunction\n"));
     grid = &level.fow.players[0];
     fogged = test_fow_cell(0.0f, 0.0f);
@@ -2950,7 +2952,7 @@ TEST(wc3_api, fog_state_shared_vision_reaches_allied_viewer_only) {
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_VISION, true);
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, 0.0, 0.0, 32.0, true)\n"
+        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, 0.0, 0.0, 128.0, true)\n"
         "endfunction\n"));
     index = test_fow_cell(0.0f, 0.0f);
     T_EQ(level.fow.players[0].visible[index], 1);
@@ -2987,7 +2989,7 @@ TEST(wc3_api, fog_modifier_same_turn_start_stop_still_explores) {
         .player = 0,
         .state = WC3_FOG_STATE_VISIBLE,
         .center = { 0.0f, 0.0f },
-        .radius = 32.0f,
+        .radius = 128.0f, /* one tile: 1.29.2 writes nothing under it (#1401) */
     };
     uint32_t index;
 
@@ -3013,7 +3015,7 @@ TEST(wc3_api, fog_modifier_states_and_visible_stop_transition) {
         .player = 0,
         .state = WC3_FOG_STATE_VISIBLE,
         .center = { 0.0f, 0.0f },
-        .radius = 32.0f,
+        .radius = 128.0f, /* one tile: 1.29.2 writes nothing under it (#1401) */
     };
     uint32_t index;
     setup_test_world();
@@ -3049,8 +3051,9 @@ TEST(wc3_time, jass_state_uses_misc_clock_and_suspend) {
         "function main takes nothing returns nothing\n"
         "  call SetFloatGameState(GAME_STATE_TIME_OF_DAY, 12.0)\n"
         "endfunction\n"));
-    /* Warsmash defers SetFloatGameState until the simulation clock update. */
-    T_FEQ(G_GetTimeOfDay(), 0.0f, 0.001f);
+    /* 1.29.2's GetFloatGameState reads the value back at once (8 right after the melee setup set it,
+     * creep-sleep-init.j, #1406); the clock and its published phase move at the simulation clock update. */
+    T_FEQ(G_GetTimeOfDay(), 12.0f, 0.001f);
     G_UpdateTimeOfDay();
     T_FEQ(G_GetTimeOfDay(), 12.0f, 0.001f);
     T_EQ(game.clients[0].ps.stats[UI_PLAYERSTAT_ENV_PHASE],

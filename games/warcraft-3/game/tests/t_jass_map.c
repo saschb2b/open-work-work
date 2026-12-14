@@ -24,6 +24,7 @@
  */
 
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 bool run_test_jass(cstring_t src);
@@ -1911,6 +1912,7 @@ TEST(wc3_jass_map, paused_victory_drains_result_event_and_releases_fallback) {
         "  boolean victoryFired = false\n"
         "endglobals\n"
         "function onEndCinematic takes nothing returns nothing\n"
+        "  call TriggerSleepAction(0.0)\n"
         "  call RemovePlayer(Player(0), PLAYER_GAME_RESULT_VICTORY)\n"
         "  call PauseGame(true)\n"
         "endfunction\n"
@@ -1934,9 +1936,11 @@ TEST(wc3_jass_map, paused_victory_drains_result_event_and_releases_fallback) {
     game.clients[0].ps.client_ui_state = CLIENT_UI_CINEMATIC;
     G_PublishEvent(&g_edicts[0], EVENT_PLAYER_END_CINEMATIC);
 
-    /* This is the normal frame ordering: the first event pass schedules a
-     * JASS action, and that action publishes VICTORY too late for the pass. */
+    /* The event pass starts the action and it waits; resumed by jass_runevents on the next frame, it publishes
+     * VICTORY too late for the pass. (An action that does not wait now runs inside the pass, #1315.) */
     G_RunEvents();
+    jass_runevents(level.vm);
+    T_ASSERT(!level.script_paused);
     jass_runevents(level.vm);
     T_ASSERT(level.script_paused);
     T_EQ(game.clients[0].jass.pending_game_result, 1);

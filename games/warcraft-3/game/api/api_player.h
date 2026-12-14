@@ -579,10 +579,10 @@ uint32_t SetFogStateRadius(jass_t *j) {
     vec2_t center = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
     float radius = jass_checknumber(j, 5);
     bool useSharedVision = jass_checkboolean(j, 6);
-    if (forWhichPlayer && whichState) {
-        fogWrite_t fog = { PLAYER_NUM(forWhichPlayer), *whichState, useSharedVision };
-        G_FowSetStateRadius(&fog, &center, radius);
-    }
+    /* 1.29.2 writes the whole tiles of a radius modifier, once (tools/parity/probes/fog-state-radius.j). This wrote a
+     * disc of fine cells, which G_FowSetStateRadius still writes for ability reveals (not measured). */
+    if (forWhichPlayer && whichState)
+        G_FowApplyModifierImmediately(&(fogModifier_t){ .player = PLAYER_NUM(forWhichPlayer), .state = *whichState, .center = center, .radius = radius, .use_shared_vision = useSharedVision });
     return 0;
 }
 uint32_t SetFogStateRadiusLoc(jass_t *j) {
@@ -591,10 +591,8 @@ uint32_t SetFogStateRadiusLoc(jass_t *j) {
     vec2_t const *center = jass_checkhandle(j, 3, "location");
     float radius = jass_checknumber(j, 4);
     bool useSharedVision = jass_checkboolean(j, 5);
-    if (forWhichPlayer && whichState && center) {
-        fogWrite_t fog = { PLAYER_NUM(forWhichPlayer), *whichState, useSharedVision };
-        G_FowSetStateRadius(&fog, center, radius);
-    }
+    if (forWhichPlayer && whichState && center)
+        G_FowApplyModifierImmediately(&(fogModifier_t){ .player = PLAYER_NUM(forWhichPlayer), .state = *whichState, .center = *center, .radius = radius, .use_shared_vision = useSharedVision });
     return 0;
 }
 uint32_t FogMaskEnable(jass_t *j) {
@@ -872,8 +870,8 @@ static void JassMarkSelectionDirty(player_t *player) {
 uint32_t ClearSelection(jass_t *j) {
     FOR_LOOP(i, globals.num_edicts) {
         if (currentplayer) {
-            /* Selection is a per-player bitmask; clear only this player's bit. */
-            g_edicts[i].selected &= ~(1u << PLAYER_NUM(currentplayer));
+            /* Selection is a per-player bitmask; clear only this player's bits, every machine's of it (g_views.c). */
+            g_edicts[i].selected &= ~G_PlayerSelectionMask(PLAYER_NUM(currentplayer));
         } else {
             g_edicts[i].selected = 0;
         }
@@ -889,14 +887,14 @@ uint32_t SelectUnit(jass_t *j) {
     }
     if (flag) {
         if (currentplayer) {
-            whichUnit->selected |= 1 << PLAYER_NUM(currentplayer);
+            whichUnit->selected |= G_PlayerSelectionMask(PLAYER_NUM(currentplayer)); /* on every machine of it */
         } else {
             whichUnit->selected = -1;
         }
     } else {
         if (currentplayer) {
             /* SelectUnit(false) must preserve every other player's selection bit. */
-            whichUnit->selected &= ~(1u << PLAYER_NUM(currentplayer));
+            whichUnit->selected &= ~G_PlayerSelectionMask(PLAYER_NUM(currentplayer));
         } else {
             whichUnit->selected = 0;
         }

@@ -250,7 +250,9 @@ void SV_InitGameProgs(void) {
     
     import.multicast = PF_Multicast;
     import.unicast = PF_Unicast;
-        
+    import.UnicastView = PF_UnicastView;
+    import.ViewName = PF_ViewName;
+
     import.MemAlloc = MemAlloc;
     import.MemFree = MemFree;
     import.RegisterMedia = PF_RegisterMedia;
@@ -273,6 +275,7 @@ void SV_InitGameProgs(void) {
     import.GetConfigstring = PF_GetConfigstring;
     import.Write = PF_Write;
     import.ApplyLobbySettings = SV_ApplyLobbySettings;
+    import.MovePlayerToTeam = SV_LobbyMovePlayerToTeam;
     import.CvarString = Cvar_String;
     import.AccessAsset = PF_AccessAsset;
     import.StoragePath = PF_StoragePath;

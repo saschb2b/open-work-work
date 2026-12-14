@@ -363,11 +363,16 @@ static bool brewmaster_split_start(edict_t *hero, uint32_t code) {
     hero->s.flags |= EF_NOT_SELECTABLE;
     gi.UnlinkEntity(hero);
     if (hero->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
+    uint32_t const had = hero->selected;
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
-        if (!client->connected || !(hero->selected & (1u << client->ps.number))) continue;
-        G_DeselectEntity(client, hero);
-        FOR_LOOP(j, 3) G_SelectEntity(client, spawned[j]);
+        if (!client->connected || !(had & G_ClientSelectionMask(client))) continue;
+        /* Each machine that had the hero selected gets the three; only the view in place did, so a co-op guest's
+         * machine lost the hero and got nothing (#1392). */
+        FOR_SELECTING_VIEWS(client, had) {
+            G_DeselectEntity(client, hero);
+            FOR_LOOP(j, 3) G_SelectEntity(client, spawned[j]);
+        }
         G_SyncClientSelection(client);
     }
     hero->selected = 0;

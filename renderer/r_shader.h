@@ -89,6 +89,7 @@ cstring_t R_ShaderDefines(bool instancing);
 
 typedef struct { uint32_t requests, binds; } shaderBindStats_t;
 void R_ResetShaderBinding(bool cache);
+void R_ForgetGLBindings(void);
 shaderBindStats_t R_GetShaderBindStats(void);
 
 #define R_GLSL_STR(x) #x
@@ -161,6 +162,14 @@ static inline void R_PackModelLighting(mat4_t *out, modelLighting_t const *in) {
     float ambient[3] = { in->ambient.x, in->ambient.y, in->ambient.z };
     FOR_LOOP(i, 3) out[0].v[12 + i] = out[0].v[12 + i] * out[0].v[15] + ambient[i];
     out[0].v[15] = 1.0f;
+}
+
+
+/* An omni light's share at `point`, as BZ_OMNI_ATTEN_GLSL lights it: what decides whether the light reaches a model. */
+static inline float R_OmniLightShare(rModelLight_t const *light, vec3_t const *point) {
+    vec3_t const d = Vector3_sub(&light->pos, point);
+    float const share = (float)BZ_OMNI_GAIN * light->intensity * light->atten_start * light->atten_start;
+    return MIN(1.0f, share / MAX(Vector3_lengthsq(&d), 1.0f));
 }
 
 

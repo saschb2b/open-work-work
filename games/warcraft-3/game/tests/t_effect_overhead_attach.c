@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 
 /* Issue #605: art attached at "overhead" (the stuns of Storm Bolt, Thunder Clap and Bash, Inner Fire, Curse) sat at
  * the unit's radius x 2.5 instead of the model's own overhead point (Footman.mdx's "OverHead Ref"). The effect now

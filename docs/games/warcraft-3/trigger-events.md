@@ -67,10 +67,12 @@ OrcX01 armory regression in `t_items.c` exercises the player sell-item value.
 
 ## Explicit trigger execution
 
-Event dispatch evaluates conditions, then queues action coroutines for the JASS
-scheduler. A direct `TriggerExecute()` call instead starts each action and runs
-it immediately until it finishes or reaches its first wait. A waiting action
-remains scheduled to resume after the caller continues.
+Event dispatch, on the frame's pass as from `G_RunEventsNow`, evaluates one
+trigger's conditions and then starts its actions before the next trigger's turn
+(see [The event pass](#the-event-pass)). A direct `TriggerExecute()` call also
+starts each action and runs it immediately until it finishes or reaches its
+first wait. A waiting action remains scheduled to resume after the caller
+continues.
 `ConditionalTriggerExecute()` therefore exposes action writes before the
 action's first wait to its caller; if the action has no wait, all of its writes
 are visible when the native returns.
@@ -182,9 +184,22 @@ refused, with no trigger, in both.
 ours, before:     call point / back point 1 / ... / trig footman 851986   (on the frame's pass)
 ```
 
-One row still differs. A second attack order identical to the unit's current one fired no trigger in 1.29.2, while
-ours fires it again (#1302). The neutral (`IssueNeutral*`), queued (`BlzQueue*`) and instant natives are not measured
-and still queue. Test: `wc3_issue_order_events_now.*`.
+The neutral (`IssueNeutral*`), queued (`BlzQueue*`) and instant natives are not measured and still queue. Test:
+`wc3_issue_order_events_now.*`.
+
+A repeated order fires its trigger again, except a second attack on the unit the unit already attacks: 1.29.2
+returns true and fires nothing, by `"attack"`, by 851983 or by `"smart"` on a hostile unit (#1302). Probe
+`tools/parity/probes/repeat-order-events.j` (Lost Temple) gave each order twice after a fresh move:
+
+| Repeated | 1.29.2 |
+|---|---|
+| stop, holdposition, move or attack-move to the same point, patrol | fires again |
+| smart on a friendly unit (follow), move on a unit | fires again |
+| attack on the same unit (string or id), smart on the same hostile unit | no trigger, returns true |
+
+`G_IssueUnitTargetOrder` (`m_unit.c`) returns true without reissuing when the unit's current order attacks the same
+target (`unit_attack_order`). An attack the unit acquired by itself, with no current order, is not measured. Test:
+`wc3_repeat_attack_order.*`.
 
 ## Region enter from CreateUnit
 
@@ -201,9 +216,32 @@ trigger's condition and actions run on the event pass after the script. Probe `t
 `G_UnitEnteredWorldNow` (`g_events.c`) runs the filters and queues an `EVENT_GAME_ENTER_REGION` for each that
 passes. The `G_RunEventsNow` in `api_create_unit` runs the new unit's order triggers, but it holds region-enter
 events back and queues them again when it ends (`events_hold`). Ours ran condition and actions inside `CreateUnit`
-until #1275. Ours still evaluates every queued trigger's condition before any action on the pass (#1315). Whether a
+until #1275. Whether a
 computer unit's order triggers run before or after its enter filters is not measured. Tests:
 `wc3_create_unit_enter_deferred.*`, `wc3_sync_enter_region.*`.
+
+## The event pass
+
+1.29.2 runs one trigger's condition and then its actions before the next trigger's condition. Probe
+`tools/parity/probes/event-pass-order.j` (Lost Temple): units made by `CreateUnit` enter a region with triggers A
+and B registered in that order. A's first action disables B and registers C on the same region:
+
+```text
+1.29.2 and ours:  a-cond foot, a-act foot, a-cond pea, a-act pea, ..., a-cond kni, a-act kni, c-cond kni, c-act kni
+ours, before:     a-cond foot, b-cond foot, a-cond pea, b-cond pea, a-act foot, b-act foot, a-act pea, b-act pea, ...
+```
+
+B's condition never ran once A had disabled it. C, registered during the first dispatch, heard only the later
+Knight ([A trigger registered late](#a-trigger-registered-late)). `event_call` (`g_events.c`) dispatches through
+`jass_calltriggerevent_now` on the frame's pass too. The pass used to evaluate every condition, queue the actions
+and run them from the frame's `jass_runevents`.
+
+An action that waits keeps its old timing: `jass_sleep` sets `wake_run`, so even `TriggerSleepAction(0)` resumes
+at the next `jass_runevents` call at the earliest, not the one right after the pass that started it. A coroutine
+that `jass_callbyname(..., true)` queued before an event still runs at the next `jass_runevents`, after the event's
+actions; tests that need it first run `jass_runevents` in between. Where a wait of 0 wakes in 1.29.2 is not settled:
+two retail runs of the probe with such a trigger logged its wake at different points. Test:
+`wc3_event_pass_cond_act.*`.
 
 ## Spell events
 

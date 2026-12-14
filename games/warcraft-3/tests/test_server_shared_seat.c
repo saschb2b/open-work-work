@@ -27,6 +27,7 @@ static void sss_connection(uint32_t player, playerConnection_t state, uint32_t m
     sss.connections++;
 }
 static void sss_client_input(edict_t *ent, inputCmd_t const *cmd) { (void)cmd; sss.inputs++, sss.input_ent = ent; }
+static void sss_client_view(edict_t *ent, uint32_t view, clientViewEvent_t event) { (void)ent, (void)view, (void)event; }
 
 /* A game on map player 0 played by the host (client 0, loopback) and a LAN guest (client 1) on its shared row. */
 static void sss_game(void) {
@@ -36,7 +37,7 @@ static void sss_game(void) {
     sss.seat = &seat;
     sss.ge = (struct game_export){ .max_clients = 4, .edicts = sss.edicts, .edict_size = sizeof(edict_t),
         .num_edicts = 4, .ClientEntity = sss_client_entity, .ClientDisconnect = sss_client_disconnect,
-        .PlayerConnection = sss_connection, .ClientInput = sss_client_input };
+        .PlayerConnection = sss_connection, .ClientInput = sss_client_input, .ClientView = sss_client_view };
     ge = &sss.ge;
     sss.edicts[0].client = &seat;
     seat.ps.number = 0, seat.ps.stats[0] = 750; /* the player's gold, say: one value for both machines */
@@ -108,12 +109,12 @@ TEST(server_shared_seat, both_machines_order_and_see_as_the_one_player) {
 
 TEST(server_shared_seat, the_player_stays_while_one_machine_plays_it) {
     sss_game();
-    SV_RejoinBegin(&svs.clients[1]); /* a shared seat's guest gets no token: its player never waits for it */
-    T_EQ(svs.rejoin.players[0].token, 0);
+    SV_RejoinBegin(&svs.clients[1]); /* a shared seat's guest gets a token to come back with (#1321)... */
+    T_ASSERT(svs.rejoin.players[0].token != 0);
     SV_DropClient(&svs.clients[1]);
     T_EQ(sss.disconnects, 0);
     T_EQ(sss.connections, 0);
-    T_ASSERT(!svs.rejoin.players[0].gone && !svs.rejoin.players[0].away);
+    T_ASSERT(!svs.rejoin.players[0].gone && !svs.rejoin.players[0].away); /* ...but its player never waits for it */
     T_EQ(svs.clients[0].state, cs_spawned);
     SV_DropClient(&svs.clients[0]); /* the last machine on the seat: the player leaves the game */
     T_EQ(sss.disconnects, 1);

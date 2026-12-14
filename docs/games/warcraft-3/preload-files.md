@@ -54,6 +54,16 @@ The same, except:
 - The folder is the user folder's `CustomMapData/` (`~/.local/share/warcraft-3/CustomMapData/` on Linux). A name that
   is absolute, has a drive, holds `..` or a character no file name may is refused with a line on stderr, and nothing
   is written.
+- **The file is the host machine's.** Every retail machine writes its own, so a line built from `GetLocalPlayer()`
+  holds that machine's player: a parity probe's `Preload("local=" + I2S(GetPlayerId(GetLocalPlayer())))` wrote one
+  line, `local=0`, on the machine (#1402). A per-player argument runs the native once per lane here, and the record
+  takes only the lane of the player whose client is the server's own (`G_OnHostMachine`, `api_misc.h`, as for
+  [game-cache stores](jass-local-player.md#game-cache-stores-and-syncstored)); a dedicated server records no such
+  line. It used to take all 28. Test: `wc3_preload_lanes.*`.
 - The record belongs to the map: `SpawnEntities` and game shutdown clear it. Whether 1.29.2's record outlives the
   map was not measured.
+- `PreloadGenClear`, `PreloadGenStart` and `PreloadGenEnd` in one player's context reach the record only from the
+  host's context too (`G_OnHostMachine`). A save-code map's guest branch (`PreloadGenClear`, `Preload`, `PreloadGenEnd`
+  under `GetLocalPlayer()`) used to empty the host's record and write the host's file under the guest's name. Test:
+  `wc3_preload_guest.*`. The guest's own file is not written: a guest machine runs no script.
 - `Preloader(file)`, which runs such a file back as a script, does nothing yet, and `Preload` loads no asset.

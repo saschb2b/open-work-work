@@ -41,6 +41,7 @@ typedef struct {
     char text[FLOATING_TEXT_CAPACITY];
     color32_t color;
     uint32_t font;        /* configstring font index */
+    float em;             /* a text tag's exact em in UI units, which its font's whole size only approximates */
     uint32_t starttime;
     uint32_t lifetime;    /* ms */
     uint32_t fade_start;  /* ms from spawn */
@@ -259,6 +260,7 @@ void CL_ParseTEnt(sizeBuf_t *msg) {
                     (packed >> 16) & 0xffu, (packed >> 24) & 0xffu);
                 font = MSG_ReadShort(msg);
                 text->font = font > 0 && font < MAX_FONTSTYLES ? (uint32_t)font : 0;
+                text->em = MSG_ReadFloat(msg);
                 lifetime = MSG_ReadLong(msg);
                 fade_start = MSG_ReadLong(msg);
                 text->lifetime = lifetime > 0 ? (uint32_t)lifetime : 0;
@@ -380,14 +382,16 @@ static float CL_FontEm(int32_t font) {
 /* Where a floating text sits on the canvas, its projected position at `screen`. A JASS text tag stands on it: its
  * block's bottom-left corner UI_TEXTTAG_INDENT to the right, words wrapped at UI_TEXTTAG_WRAP, lines one em apart,
  * so more lines grow upwards (1.29.2, issue #781, docs/games/warcraft-3/multiboard-and-texttag.md#text-tag-layout);
- * it hung from its position unwrapped before. Other floating texts hang from theirs, on one line. */
+ * it hung from its position unwrapped before. Its glyphs step from the game's reference size (DRAW_REFERENCE_STEPS,
+ * #1403). Other floating texts hang from theirs, on one line. */
 static drawText_t CL_FloatingTextLayout(floatingText_t const *text, vec2_t screen) {
     bool const tag = text->is_texttag;
     float const width = tag ? UI_TEXTTAG_WRAP : SCR_UICanvasWidth();
     float const left = tag ? screen.x + UI_TEXTTAG_INDENT : screen.x, top = tag ? screen.y - UI_BASE_HEIGHT : screen.y;
     rect_t const rect = MAKE(rect_t, left, top, width, UI_BASE_HEIGHT);
     return MAKE(drawText_t, .font = cl.fonts[text->font], .text = text->text, .rect = rect, .textWidth = width,
-                .flags = tag ? DRAW_WORD_WRAP : 0, .lineAdvance = tag ? CL_FontEm(text->font) : 0.0f,
+                .flags = tag ? DRAW_WORD_WRAP | DRAW_REFERENCE_STEPS : 0, .lineAdvance = tag ? CL_FontEm(text->font) : 0.0f,
+                .stepEm = tag ? text->em : 0.0f,
                 .halign = FONT_JUSTIFYLEFT,
                 .valign = tag ? FONT_JUSTIFYBOTTOM : FONT_JUSTIFYTOP);
 }
@@ -507,6 +511,7 @@ TEST(client_tent, texttag_updates_keep_identity_and_ignore_stale_removal) {
     MSG_WriteString(&sb, "150!");
     MSG_WriteLong(&sb, (int32_t)0xff0000ffu);
     MSG_WriteShort(&sb, 2);
+    MSG_WriteFloat(&sb, 0.0276f);
     MSG_WriteLong(&sb, 2000);
     MSG_WriteLong(&sb, 1000);
     MSG_WriteFloat(&sb, 0.0f);
@@ -522,6 +527,7 @@ TEST(client_tent, texttag_updates_keep_identity_and_ignore_stale_removal) {
     T_EQ(tents.texts[0].visible_clients, 3u);
     T_EQ(tents.texts[0].attached_entity, UINT32_MAX);
     T_FEQ(tents.texts[0].height_offset, 40.0f, 0.001f);
+    T_FEQ(tents.texts[0].em, 0.0276f, 0.00001f); /* size 20's exact em, which font size 28 rounds (#1403) */
     T_EQ(tents.texts[0].lifetime, 2000u);
     T_EQ(tents.texts[0].fade_start, 1000u);
     T_FEQ(tents.texts[0].velocity_y, 0.03f, 0.0001f);
@@ -540,6 +546,7 @@ TEST(client_tent, texttag_updates_keep_identity_and_ignore_stale_removal) {
     MSG_WriteString(&sb, "updated");
     MSG_WriteLong(&sb, (int32_t)0xff0000ffu);
     MSG_WriteShort(&sb, 2);
+    MSG_WriteFloat(&sb, 0.0276f);
     MSG_WriteLong(&sb, 2000);
     MSG_WriteLong(&sb, 1000);
     MSG_WriteFloat(&sb, 0.0f);
@@ -593,6 +600,16 @@ TEST(client_tent, a_texttag_stands_on_its_position_wrapped) {
     T_ASSERT(!(draw.flags & DRAW_WORD_WRAP));
     T_FEQ(draw.lineAdvance, 0.0f, 0.0001f);
     strlcpy(cl.configstrings[CS_FONTS + 1], saved, sizeof(saved));
+}
+
+/* A text tag takes its glyph steps from the game's reference size, as 1.29.2 scales a tag's from the 0.05 tag's
+ * (#1403); a floating text keeps the label rule at its own size. */
+TEST(client_tent, a_texttag_steps_from_the_reference_size) {
+    floatingText_t text = { .is_texttag = true, .font = 1, .text = "H17H", .em = 0.0276f };
+    T_ASSERT(CL_FloatingTextLayout(&text, (vec2_t){ 0.3f, 0.2f }).flags & DRAW_REFERENCE_STEPS);
+    T_FEQ(CL_FloatingTextLayout(&text, (vec2_t){ 0.3f, 0.2f }).stepEm, 0.0276f, 0.00001f);
+    text.is_texttag = false;
+    T_ASSERT(!(CL_FloatingTextLayout(&text, (vec2_t){ 0.3f, 0.2f }).flags & DRAW_REFERENCE_STEPS));
 }
 
 /* The client is a pure courier for terrain-deformation events: it decodes the game's field order and hands

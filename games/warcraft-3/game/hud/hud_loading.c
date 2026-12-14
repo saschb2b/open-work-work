@@ -1,5 +1,6 @@
 /* Serializes the stock Loading.fdf tree before gameplay UI exists. */
 #include "hud_local.h"
+#include "hud_utils.h"
 #include "../generated/loading_slot.h"
 
 #define LOADING_TEXT_LINES 12 // lines; 1.29.2 draws no more of LoadingText, wrapped lines counted (probe maps, #516)

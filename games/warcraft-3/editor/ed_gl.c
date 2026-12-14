@@ -6,6 +6,7 @@
  */
 #include "ed_local.h"
 #include "ed_chrome.h"
+#include "ed_model_view.h"
 
 #if defined(__APPLE__)
 #include <OpenGL/gl3.h>
@@ -126,6 +127,21 @@ void EdGL_FontDone(void) {
     nk_font_atlas_end(&gl.atlas, nk_handle_id((int)gl.font_tex), &gl.null_tex);
 }
 
+/* The state the UI's triangles draw with, set before the first and again after a model view (ed_model_view.c), whose
+ * render leaves the renderer's program, buffers, depth test and viewport bound. */
+static void EdGL_State(GLfloat const *ortho, int dw, int dh) {
+    glViewport(0, 0, dw, dh);
+    glEnable(GL_BLEND), glBlendEquation(GL_FUNC_ADD), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_CULL_FACE), glDisable(GL_DEPTH_TEST), glEnable(GL_SCISSOR_TEST);
+    glActiveTexture(GL_TEXTURE0);
+    glUseProgram(gl.prog);
+    glUniform1i(gl.u_tex, 0);
+    glUniformMatrix4fv(gl.u_proj, 1, GL_FALSE, ortho);
+    glBindVertexArray(gl.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, gl.vbo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gl.ebo);
+}
+
 void EdGL_Render(void) {
     static struct nk_draw_vertex_layout_element const layout[] = {
         { NK_VERTEX_POSITION, NK_FORMAT_FLOAT, NK_OFFSETOF(edGlVert_t, pos) },
@@ -159,26 +175,26 @@ void EdGL_Render(void) {
     };
     nk_buffer_clear(&gl.cmds), nk_buffer_clear(&gl.vbuf), nk_buffer_clear(&gl.ebuf);
     nk_convert(&gl.ctx, &gl.cmds, &gl.vbuf, &gl.ebuf, &cfg);
-    glViewport(0, 0, dw, dh);
-    glEnable(GL_BLEND), glBlendEquation(GL_FUNC_ADD), glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDisable(GL_CULL_FACE), glDisable(GL_DEPTH_TEST), glEnable(GL_SCISSOR_TEST);
-    glActiveTexture(GL_TEXTURE0);
-    glUseProgram(gl.prog);
-    glUniform1i(gl.u_tex, 0);
-    glUniformMatrix4fv(gl.u_proj, 1, GL_FALSE, ortho);
-    glBindVertexArray(gl.vao);
-    glBindBuffer(GL_ARRAY_BUFFER, gl.vbo);
+    EdGL_State(ortho, dw, dh);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)gl.vbuf.needed, gl.vbuf.memory.ptr, GL_STREAM_DRAW);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gl.ebo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)gl.ebuf.needed, gl.ebuf.memory.ptr, GL_STREAM_DRAW);
     struct nk_draw_command const *cmd;
     nk_draw_index const *off = NULL;
     nk_draw_foreach(cmd, &gl.ctx, &gl.cmds) {
         if (!cmd->elem_count) continue;
-        glBindTexture(GL_TEXTURE_2D, (GLuint)cmd->texture.id);
-        glUniform1f(gl.u_lift, Ed_IconLift(cmd->texture.id));
         glScissor((GLint)(cmd->clip_rect.x * sx), (GLint)((h - (GLint)(cmd->clip_rect.y + cmd->clip_rect.h)) * sy),
                   (GLint)(cmd->clip_rect.w * sx), (GLint)(cmd->clip_rect.h * sy));
+        /* a model view's marker: the renderer draws the model where its quad would be, and the UI goes on after it.
+         * The depth the world left there is cleared first: the view's own clears only for an entity camera, and the
+         * terrain under a window hid most of a model behind it */
+        if (Ed_ModelViewMarker((uint32_t)cmd->texture.id)) {
+            glDepthMask(GL_TRUE), glClear(GL_DEPTH_BUFFER_BIT);
+            Ed_ModelViewRender((uint32_t)cmd->texture.id, nk_rect(cmd->clip_rect.x, cmd->clip_rect.y, cmd->clip_rect.w, cmd->clip_rect.h));
+            EdGL_State(ortho, dw, dh), off += cmd->elem_count;
+            continue;
+        }
+        glBindTexture(GL_TEXTURE_2D, (GLuint)cmd->texture.id);
+        glUniform1f(gl.u_lift, Ed_IconLift(cmd->texture.id));
         glDrawElements(GL_TRIANGLES, (GLsizei)cmd->elem_count, GL_UNSIGNED_INT, off);
         off += cmd->elem_count;
     }

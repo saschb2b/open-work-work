@@ -31,6 +31,8 @@ Each row was measured by arming the spell's hotkey in a test map and clicking th
 | Web (`air` only) on a ground unit | `Targetair` | Must target an air unit. |
 | Holy Light on an invulnerable undead enemy | `Notinvulnerable` | That target is invulnerable. |
 | Death Coil on your own undead at full health | `UnitHPmaxed` | Already at full health. |
+| A custom hero-only Storm Bolt (`air,ground,enemy,hero,organic`) on a Footman | `Targethero` | Must target a Hero. |
+| Charm (`nonhero`) on a level-4 creep with Resistant Skin (Misha, `ngzc`) | `Resistantskin` | This unit has Resistant Skin. |
 
 The last seven rows are from `refuse4.j` (#1259). A ward without `ward` in the targs is refused as no unit at all,
 not with `Noward`. A Neutral Passive unit is passive towards every player, yet a `friend` spell refuses it as
@@ -38,13 +40,19 @@ neutral, so the engine's targs evaluator no longer counts a neutral player as a 
 uproot still read `IsUnitType(STRUCTURE)` true and Holy Light refused it as a building, so `nonancient` never decides
 alone. A Neutral Hostile unit is an enemy: Healing Wave on it says "Unable to target enemy units."
 
+The last two rows are from `refuse5` (#1259): a click probe on a map with the custom ability (`maptool -objects
+-new AHtb -obj 'A000.atar:1=air,ground,enemy,hero,organic'`), clicks read back from a video of the run
+(`tools/oww.py retail --clicks park.txt --fullscreen --size 800x600 --video`). The hero-only spell cast on a Paladin.
+Charm cast on a level-1 Gnoll, and Misha's level is under Charm's cap of 5, so her Resistant Skin is what refused.
+Hex (no Hero tokens) took Misha.
+
 A building is refused as a building before its owner is checked: Storm Bolt on your own Farm says "Unable to target
 buildings.", not "your own units". The valid click casts in silence.
 
 ## How the game does it
 
 `spell_unit_target_selected` (`skills/s_spell.c`) asks `S_SpellAllowsTarget`; on a refusal `spell_refusal_key`
-names the first failing reason (self, ward, immunity, invulnerable, building, air or ground, Hero, mechanical, own
+names the first failing reason (self, ward, immunity, invulnerable, building, air or ground, Hero, Resistant Skin, not a Hero, mechanical, own
 unit, enemy, neutral, ally) and `G_ShowCommandErrorKey` shows it. A ground click while a unit-only spell is armed goes to
 `spell_unit_point_refused`. The click returns false, so `Get_Commands_f` does not run and the cursor stays.
 
@@ -53,7 +61,7 @@ Holy Light and Death Coil refuse by side and kind in their own `A_VALIDATE`; the
 
 ## Not measured yet
 
-No stock Hero spell takes Heroes only (`Targethero`), and a `nonhero` spell on a resistant creep was not tried; both
-stay silent (`spell_refusal_key` returns NULL, marked TODO).
+A resistant creep counts as a Hero for the `hero` and `nonhero` tokens (`S_SpellAllowsTarget`), so the engine lets a
+hero-only spell take a resistant non-Hero. That case is not measured.
 
 Tests: `games/warcraft-3/game/tests/t_spell_refusal.c`.

@@ -1,0 +1,230 @@
+#ifdef BZ_TESTS
+/*
+ * Where a Human computer builds (#1414), measured in 1.29.2 on a flat map: a Town Hall at (0, 0), a Gold Mine, five
+ * Peasants 320 from the hall toward the mine, and a script asking only for Farms or only for Altars of Kings
+ * (docs/games/warcraft-3/ai-build-site.md, runs fbB, fbBalt and fbE). Open Work Work searched 32-unit rings round the
+ * hall and put the first Farm at (-320, -320), in the Peasants' path to the mine, where 1.29.2 took (-576, 64).
+ */
+#include "test.h"
+#include "../g_local.h"
+
+edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
+void setup_test_world(void);
+void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);
+void CM_SetupTestWorldBounds(box2_t const *bounds);
+void reset_entities(void);
+void unit_stand(edict_t *self);
+slkTestData_t *parse_slk_string(char const *slk_text);
+void free_slk_rows(slkTestData_t *rows);
+
+enum {
+    BBS_HALL = MAKEFOURCC('h','t','o','w'),
+    BBS_FARM = MAKEFOURCC('h','h','o','u'),
+    BBS_ALTAR = MAKEFOURCC('h','a','l','t'),
+    BBS_MINE = MAKEFOURCC('n','g','o','l'),
+    BBS_PEASANT = MAKEFOURCC('h','p','e','a'),
+    BBS_PLAYER = 2, // the computer player's slot, as in t_bot.c
+    BBS_CELLS = 128, // pathmap cells per side; 4096 world units centred on the hall
+    BBS_GOLD = 50000, // the probe's gold and lumber: every request can be paid
+    BBS_PEASANTS = 5, // the probe's Peasants
+};
+#define BBS_HALF 2048.0f // world units; half the test map's side
+#define BBS_EPS 0.01f // world units; sites are exact multiples of 32
+
+/* 1.29.2's path textures of the four structures: 16x16Simple, 4x4SimpleSolid, 10x10Simple, 16x16Goldmine. */
+static char const bbs_data_slk[] =
+    "ID;PWXL;N;E\n"
+    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"race\"\nC;Y1;X3;K\"pathTex\"\n"
+    "C;Y2;X1;K\"htow\"\nC;Y2;X2;K\"human\"\nC;Y2;X3;K\"PathTextures\\16x16Simple.tga\"\n"
+    "C;Y3;X1;K\"hhou\"\nC;Y3;X2;K\"human\"\nC;Y3;X3;K\"PathTextures\\4x4SimpleSolid.tga\"\n"
+    "C;Y4;X1;K\"halt\"\nC;Y4;X2;K\"human\"\nC;Y4;X3;K\"PathTextures\\10x10Simple.tga\"\n"
+    "C;Y5;X1;K\"ngol\"\nC;Y5;X2;K\"other\"\nC;Y5;X3;K\"PathTextures\\16x16Goldmine.tga\"\n"
+    "C;Y6;X1;K\"hpea\"\nC;Y6;X2;K\"human\"\nE\n";
+static char const bbs_balance_slk[] =
+    "ID;PWXL;N;E\n"
+    "C;Y1;X1;K\"unitBalanceID\"\nC;Y1;X2;K\"goldcost\"\nC;Y1;X3;K\"lumbercost\"\nC;Y1;X4;K\"realHP\"\n"
+    "C;Y1;X5;K\"bldtm\"\nC;Y1;X6;K\"isbldg\"\nC;Y1;X7;K\"preventPlace\"\n"
+    "C;Y2;X1;K\"htow\"\nC;Y2;X2;K385\nC;Y2;X3;K205\nC;Y2;X4;K1500\nC;Y2;X5;K180\nC;Y2;X6;K1\nC;Y2;X7;K\"unbuildable\"\n"
+    "C;Y3;X1;K\"hhou\"\nC;Y3;X2;K80\nC;Y3;X3;K20\nC;Y3;X4;K500\nC;Y3;X5;K35\nC;Y3;X6;K1\nC;Y3;X7;K\"unbuildable\"\n"
+    "C;Y4;X1;K\"halt\"\nC;Y4;X2;K180\nC;Y4;X3;K50\nC;Y4;X4;K900\nC;Y4;X5;K60\nC;Y4;X6;K1\nC;Y4;X7;K\"unbuildable\"\n"
+    "C;Y5;X1;K\"ngol\"\nC;Y5;X4;K2000\nC;Y5;X6;K1\nE\n";
+static char const bbs_ui_slk[] =
+    "ID;PWXL;N;E\n"
+    "C;Y1;X1;K\"unitUIID\"\nC;Y1;X2;K\"isbldg\"\nC;Y1;X3;K\"file\"\n"
+    "C;Y2;X1;K\"htow\"\nC;Y2;X2;K1\nC;Y2;X3;K\"TestUI\\\\Models\\\\ui_panel.mdx\"\n"
+    "C;Y3;X1;K\"hhou\"\nC;Y3;X2;K1\nC;Y3;X3;K\"TestUI\\\\Models\\\\ui_panel.mdx\"\n"
+    "C;Y4;X1;K\"halt\"\nC;Y4;X2;K1\nC;Y4;X3;K\"TestUI\\\\Models\\\\ui_panel.mdx\"\n"
+    "C;Y5;X1;K\"ngol\"\nC;Y5;X2;K1\nC;Y5;X3;K\"TestUI\\\\Models\\\\ui_panel.mdx\"\nE\n";
+static char const bbs_ability_slk[] =
+    "ID;PWXL;N;E\nC;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y2;X1;K\"Agld\"\nC;Y2;X2;K\"Agld\"\nE\n";
+
+static UnitAbilities_t const bbs_mine_abilities = { .abilList = "Agld" };
+static UnitBalance_t const bbs_hall_balance = { .type = "TownHall" };
+static UnitProfile_t const bbs_peasant_profile = { .builds = "hhou,halt" };
+
+/* The swapped-in tables and asset reader of one test, and what they replaced. */
+typedef struct {
+    slkTestData_t *rows[4], *old[4];
+    player_t *player;
+} bbsFix_t;
+
+static __typeof__(gi.AccessAsset) bbs_old_access;
+
+/* A 24-bit TGA of SIZE texels: an unbuildable ring BORDER texels wide (blue) round a solid core (red and blue). */
+static gameAssetIO_t bbs_tga(uint32_t size, uint32_t border) {
+    uint8_t *tga = calloc(1, 18 + size * size * 3);
+    tga[2] = 2, tga[12] = (uint8_t)size, tga[14] = (uint8_t)size, tga[16] = 24;
+    FOR_LOOP(y, size) FOR_LOOP(x, size) {
+        bool const core = x >= border && y >= border && x < size - border && y < size - border;
+        tga[18 + (y * size + x) * 3] = 255, tga[18 + (y * size + x) * 3 + 2] = core ? 255 : 0;
+    }
+    return (gameAssetIO_t){ .bytes = tga, .size = 18 + size * size * 3 };
+}
+
+/* Serves the four path textures; every other file comes from the fixture archive. */
+static bool bbs_access_asset(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *io) {
+    if (mode == GAME_ASSET_READ && io && path) {
+        if (!strcasecmp(path, "PathTextures\\16x16Simple.tga")) return *io = bbs_tga(16, 2), true;
+        if (!strcasecmp(path, "PathTextures\\4x4SimpleSolid.tga")) return *io = bbs_tga(4, 0), true;
+        if (!strcasecmp(path, "PathTextures\\10x10Simple.tga")) return *io = bbs_tga(10, 2), true;
+        if (!strcasecmp(path, "PathTextures\\16x16Goldmine.tga")) return *io = bbs_tga(16, 4), true;
+    }
+    return bbs_old_access(path, mode, io);
+}
+
+static bbsFix_t bbs_install(void) {
+    static uint8_t pathmap[BBS_CELLS * BBS_CELLS];
+    bbsFix_t f = { .rows = { parse_slk_string(bbs_data_slk), parse_slk_string(bbs_balance_slk),
+        parse_slk_string(bbs_ui_slk), parse_slk_string(bbs_ability_slk) } };
+    gameClient_t *client = &game.clients[BBS_PLAYER];
+    reset_entities();
+    setup_test_world();
+    setup_test_pathmap(BBS_CELLS, BBS_CELLS, pathmap);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = { -BBS_HALF, -BBS_HALF }, .max = { BBS_HALF, BBS_HALF }));
+    f.old[0] = G_SetSLKRows("UnitData", f.rows[0]);
+    f.old[1] = G_SetSLKRows("UnitBalance", f.rows[1]);
+    f.old[2] = G_SetSLKRows("UnitUI", f.rows[2]);
+    f.old[3] = G_SetSLKRows("AbilityData", f.rows[3]);
+    bbs_old_access = gi.AccessAsset;
+    gi.AccessAsset = bbs_access_asset;
+    client->ps.number = BBS_PLAYER;
+    memset(client->tech, 0, sizeof(client->tech));
+    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = BBS_GOLD;
+    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = BBS_GOLD;
+    client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
+    client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED] = 0;
+    f.player = &client->ps;
+    G_BotClearHarvest(f.player);
+    return f;
+}
+
+static void bbs_restore(bbsFix_t f) {
+    G_BotStop(BBS_PLAYER);
+    reset_entities();
+    gi.AccessAsset = bbs_old_access;
+    G_SetSLKRows("AbilityData", f.old[3]);
+    G_SetSLKRows("UnitUI", f.old[2]);
+    G_SetSLKRows("UnitBalance", f.old[1]);
+    G_SetSLKRows("UnitData", f.old[0]);
+    FOR_LOOP(i, 4) free_slk_rows(f.rows[i]);
+    setup_test_world();
+}
+
+/* A live unit; a structure gets its path texture, as unit_create gives it. */
+static edict_t *bbs_unit(uint32_t class_id, float x, float y, uint32_t player) {
+    edict_t *unit = alloc_test_unit(class_id, x, y);
+    unit->s.player = player;
+    unit->health.value = unit->health.max_value = 1000; unit->stand = unit_stand; unit->targtype = TARG_GROUND;
+    unit->collision = 16.0f; unit->unitinfo.MoveSpeed = 270.0f; unit->svflags |= SVF_MONSTER;
+    if (G_UnitIsBuilding(class_id)) unit->pathtex = M_LoadPathTex(G_UnitData(class_id)->pathingTexture);
+    return unit;
+}
+
+/* The probe's town: the hall at (0, 0), the mine at (MX, MY), the Peasants 320 from the hall toward it, 48 apart. */
+static void bbs_town(float mx, float my) {
+    float const len = sqrtf(mx * mx + my * my), ux = mx / len, uy = my / len;
+    edict_t *hall = bbs_unit(BBS_HALL, 0, 0, BBS_PLAYER), *mine = bbs_unit(BBS_MINE, mx, my, PLAYER_NEUTRAL_PASSIVE);
+    hall->data.UnitBalance = &bbs_hall_balance;
+    mine->data.UnitAbilities = &bbs_mine_abilities; mine->resources = 100000;
+    FOR_LOOP(i, BBS_PEASANTS) {
+        float const o = 48.0f * ((float)i - 2.0f);
+        bbs_unit(BBS_PEASANT, ux * 320 + uy * o, uy * 320 - ux * o, BBS_PLAYER)->data.UnitProfile = &bbs_peasant_profile;
+    }
+}
+
+/* One SetProduce request: where the build order went. The order is then carried out at once, so the next request
+ * sees the structure standing, as 1.29.2's next one saw it started. */
+static vec2_t bbs_produce(bbsFix_t f, uint32_t class_id) {
+    vec2_t at = MAKE(vec2_t, NAN, NAN);
+    T_ASSERT(G_BotProduce(f.player, 1, class_id, -1));
+    FILTER_EDICTS(ent, ent->inuse && ent->s.player == BBS_PLAYER && ent->orders && ent->orders->build_project == class_id) {
+        edict_t *preview = ent->orders->build_preview;
+        at = preview ? preview->s.origin2 : at;
+        if (preview) G_FreeEdict(preview);
+        if (ent->goalentity) G_FreeEdict(ent->goalentity);
+        ent->orders->build_preview = NULL; ent->orders->build_project = 0;
+        ent->goalentity = NULL;
+        ent->currentmove = NULL;
+        break;
+    }
+    bbs_unit(class_id, at.x, at.y, BBS_PLAYER);
+    return at;
+}
+
+#define BBS_SEQUENCE(f, class_id, sites) FOR_LOOP(i_, sizeof(sites) / sizeof(*(sites))) { \
+    vec2_t const at_ = bbs_produce(f, class_id); \
+    T_FEQ(at_.x, (sites)[i_].x, BBS_EPS); T_FEQ(at_.y, (sites)[i_].y, BBS_EPS); \
+}
+
+/* fbB: the mine to the south-west. Farms go round the point halfway between the hall and the mine in square rings,
+ * clear of both, 128 from each other on the right and above and 192 on the left and below. */
+TEST(wc3_bot_build_site, farms_ring_the_point_between_hall_and_mine) {
+    static vec2_t const sites[] = { { -576, 64 }, { -128, -576 }, { 128, -576 }, { -832, 320 }, { -576, 320 },
+        { -128, -896 }, { 128, -896 }, { 384, -576 }, { 384, -896 }, { -1024, -960 }, { -768, -960 }, { -512, -960 } };
+    bbsFix_t f = bbs_install();
+    bbs_town(-640, -448);
+    BBS_SEQUENCE(f, BBS_FARM, sites);
+    bbs_restore(f);
+}
+
+/* fbBalt: an Altar's footprint is five 64-unit steps wide, so it stands 32 off a Farm's site toward the centre. */
+TEST(wc3_bot_build_site, an_altar_stands_off_the_grid_toward_the_centre) {
+    static vec2_t const sites[] = { { -544, 32 }, { -160, -544 }, { 288, -544 }, { -992, 480 }, { -544, 480 } };
+    bbsFix_t f = bbs_install();
+    bbs_town(-640, -448);
+    BBS_SEQUENCE(f, BBS_ALTAR, sites);
+    bbs_restore(f);
+}
+
+/* fbE: the mine to the east. A ring's bottom row comes before its top row, its left corner first. */
+TEST(wc3_bot_build_site, the_bottom_row_comes_before_the_top_row) {
+    static vec2_t const sites[] = { { 512, -512 }, { 768, -512 }, { -128, 512 }, { 128, 512 }, { 384, 512 },
+        { 640, 512 }, { 896, 512 }, { -192, -576 }, { 64, -576 } };
+    bbsFix_t f = bbs_install();
+    bbs_town(768, 0);
+    BBS_SEQUENCE(f, BBS_FARM, sites);
+    bbs_restore(f);
+}
+
+/* fbE, fbBbar, fbBalt, fbFar (#1481): each Farm order went to the newest free Peasant, the five in turn from the last
+ * made to the first. A builder here leaves with its order, as 1.29.2's went off to build. */
+TEST(wc3_bot_build_site, the_newest_free_peasant_builds) {
+    edict_t *made[BBS_PEASANTS];
+    uint32_t n = 0;
+    bbsFix_t f = bbs_install();
+    bbs_town(768, 0);
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == BBS_PEASANT) if (n < BBS_PEASANTS) made[n++] = ent;
+    T_EQ(n, (uint32_t)BBS_PEASANTS);
+    FOR_LOOP(i, n) {
+        edict_t *builder = NULL;
+        T_ASSERT(G_BotProduce(f.player, 1, BBS_FARM, -1));
+        FILTER_EDICTS(ent, ent->inuse && ent->orders && ent->orders->build_project == BBS_FARM) builder = ent;
+        T_EQ(builder, made[n - 1 - i]);
+        if (!builder) break;
+        if (builder->orders->build_preview) G_FreeEdict(builder->orders->build_preview);
+        if (builder->goalentity) G_FreeEdict(builder->goalentity);
+        G_FreeEdict(builder);
+    }
+    bbs_restore(f);
+}
+#endif

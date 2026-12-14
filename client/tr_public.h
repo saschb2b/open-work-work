@@ -19,69 +19,9 @@ KNOWN_AS(modelInfo_s, modelInfo_t);
 #define MAX_RENDER_DECALS 32
 #define MAX_RENDER_SPLAT_RECTS 1024
 
-/* Shader types for different rendering paths */
-typedef enum {
-    SHADER_DEFAULT,
-    SHADER_UI,
-    SHADER_SPLAT,
-    SHADER_SHADOWSPLAT,
-    SHADER_COMMANDBUTTON,
-    SHADER_MINIMAP,
-    SHADER_MINIMAP_FOG,
-    SHADER_UNLIT,
-    SHADER_COUNT,
-} SHADERTYPE;
-
-/* Shared flags for draw structs */
-enum {
-    DRAW_CLIP      = 1 << 0,
-    DRAW_WORD_WRAP = 1 << 1,
-    DRAW_TILE      = 1 << 2,
-    DRAW_MIRRORED  = 1 << 3,
-    DRAW_CUT_AT_WRAP = 1 << 4, /* with DRAW_WORD_WRAP: where a line would wrap, the rest of it up to its |n is dropped */
-    DRAW_BG_OPAQUE = 1 << 5, /* FDF backdrop without BackdropBlendAll ignores texture alpha */
-};
-
+#include "tr_draw.h"
 #include "tr_text.h"
 #include "tr_view_blend.h"
-
-/* Image drawing parameters */
-typedef struct drawImage_s {
-    texture_t const *texture;
-    SHADERTYPE shader;
-    BLEND_MODE alphamode;
-    rect_t screen;
-    rect_t uv;
-    color32_t color;
-    float angle;
-    float uActiveGlow;
-    float uRadialShade; /* generic clockwise remaining-fraction shade, 0 disables it */
-    uint8_t flags;
-    rect_t clip;
-} drawImage_t;
-
-/* Backdrop drawing parameters (9-slice border + tiled background) */
-typedef struct drawBackdrop_s {
-    rect_t screen;
-    struct { texture_t const *texture; color32_t color; } bg, edge;
-    float backgroundSize; /* Nominal square tile span including insets; zero uses texture dimensions. */
-    struct { int16_t flags; float size; } corner;
-    struct { float right, top, bottom, left; } insets;
-    uint8_t flags;
-} drawBackdrop_t;
-
-/* Standard pointer typedefs */
-
-
-
-
-/* Decoded full-screen cinematic frame. The renderer owns the persistent upload texture. */
-typedef struct drawCinematicFrame_s {
-    uint32_t width;
-    uint32_t height;
-    void const *pixels;
-    rect_t screen;
-} drawCinematicFrame_t;
 
 #include "common/stb_slk.h"
 
@@ -307,6 +247,8 @@ typedef struct {
     font_t * (*LoadFont)(cstring_t filename, uint32_t size);
     /* Fonts that draw a glyph a text's own font lacks (Hangul, Han in a Latin face), in order; NULL, 0 clears. */
     void (*SetFontFallbacks)(cstring_t const *files, uint32_t count);
+    void (*SetKernPairs)(kernPair_t const *pairs, uint32_t count); /* the game's pairs, every font; NULL, 0 clears */
+    void (*SetTextStepReference)(uint32_t size); /* font size a DRAW_REFERENCE_STEPS text scales its steps from; 0 clears */
     size2_t (*GetWindowSize)(void);
     rect_t (*GetUISceneRect)(void);
     /* The client canvas owns the scene (docs/architecture/ui-canvas.md); the renderer only projects it. */

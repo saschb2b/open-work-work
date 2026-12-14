@@ -38,8 +38,11 @@ the key shown.
 - **A typed path instead of Windows' file dialog.** Import and Export ask for the disk path in a `[StringDialog]`,
   as the editor's Save As does.
 - **Not built:** Import Files (a folder), Export All Files, Replace File. `WESTRING_MENU_IM_*` names them.
-- **Uses** counts the map's sounds that play the file and the loading screen model that names it
-  (`W3_ImportUses`). World Editor also counts object data and triggers.
+- **Uses** counts the map's sounds, its loading screen model, the object data's text fields and the script's string
+  literals that name the file (`W3_ImportUses`), and Edit > Find Uses lists them as Console rows
+  ([Find Uses](import-uses.md)). World Editor counts but does not list; its exact rules are in its code.
+- **A preview under the list**: an image's thumbnail and size, a sound's Play, format and length
+  ([preview](import-preview.md)). World Editor has none.
 - **TODO, not compared with World Editor:** the type by extension (`mdx`, `mdl` models; `blp`, `tga` images; `wav`,
   `mp3` sounds; `ai`, `wai`, `txt`, `pld`), a second file of the same name (refused here), the list's column widths
   (a Windows list view's), the keys Enter and Delete.

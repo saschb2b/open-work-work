@@ -12,7 +12,11 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 68 // v68: entityState_t.flags EF_FRAME_CLOCK, a running animation the renderer advances
+#define BZ_PROTOCOL_VERSION 70 // v70: TE_TEXT_TAG carries the tag's exact em after its font, which DRAW_REFERENCE_STEPS
+                               // scales the reference glyph steps to (issue #1403); a v69 client would misread it.
+                               // v69: uiLabel_t.flags may hold UILABEL_CLIP, a text cut pixel by pixel at its frame's
+                               // edges (multiboard cells, issue #1345); a v68 client would drop the crossing letter.
+                               // v68: entityState_t.flags EF_FRAME_CLOCK, a running animation the renderer advances
                                // between snapshots (issue #1317); a v67 client would draw it from 10 Hz samples.
                                // v67: lobby team LOBBY_TEAM_SHARED (254), a row that plays another row's map player
                                // on its seat (co-op campaign, issue #558); a v66 peer would read it as a team.

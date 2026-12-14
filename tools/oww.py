@@ -9,9 +9,11 @@
   tools/oww.py linux [TARGET|VAR=VALUE ...]         the same make in CI's Linux image (Docker); --reset drops its tree
   tools/oww.py docs                                 CI's strict docs build (mkdocs, or a Python container without it)
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
+  tools/oww.py shot [START] --do "wait 2; click 640 400; key Escape; shot a"  an input script; its shots by name
   tools/oww.py shot [START] ... --base [REF]        also the same scene with REF's build (oww_compare.py)
   tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]  labelled side by side, and how A and B differ
   tools/oww.py media PR FILE... [--labels L,L,L]    pictures onto pr-media; pinned URLs and the PR table
+  tools/oww.py clean [--yes]                        what finished agent sessions left; removed with --yes (oww_clean.py)
   tools/oww.py tick MAP [--ticks N] [--runs N] [--budget-ms MS]  server tick per tick against a budget (oww_tick.py)
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
@@ -19,6 +21,7 @@
   tools/oww.py misc [MAP ...]                       maptool -misc over maps; sum their gameplay constants and interface
   tools/oww.py editor [--bridge DIR] [--shot] CMD   send live AI bridge commands to the running map editor
   tools/oww.py retail MAP [--result NAME] [--driver CMD] [--clicks NAME] [--timeout S]  retail 1.29.2 under Wine
+  tools/oww.py retail MAP --do "wait 30; click 512 384; shot a"  the same input script against retail
   tools/oww.py retail [MAP] --lan --driver CMD      a host and a guest on one LAN, both at the main menu
   tools/oww.py retail MAP --video F.mkv --audio F.wav  record its screen (ffmpeg) and its sound (PipeWire)
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
@@ -79,6 +82,7 @@ import hashlib
 import io
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -121,6 +125,11 @@ MAKE_TARGETS = {
     "lint": ["lint"],
     "release": [*RELEASE_TREE, "build"],
 }
+
+# Every compile through make goes through one ccache, shared by all worktrees of the repository, when ccache is
+# installed (docs/build-and-renderer-platforms.md#compiler-cache); OWW_CCACHE=0 builds without it.
+CCACHE_WRAPPER = ROOT / "tools" / "ccache_cc.py"
+CCACHE_HIT = {"direct_cache_hit", "preprocessed_cache_hit"}
 
 # `test SUITE PATTERN`: the program a suite builds (its make target is that path) and how it takes a pattern.
 # Suites outside this table run whole, through `make test-<suite>`.
@@ -204,6 +213,35 @@ def tool_env() -> dict[str, str]:
     return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ.get("PATH", "")])}
 
 
+def ccache_make_args(python: str, ccache: str, wrapper: str, compiler: str = "gcc") -> list[str]:
+    """make's CC: tools/ccache_cc.py, which turns the Makefile's unity builds (standard input) and compile-and-link
+    calls into the one-source compiles ccache caches. CCACHE= keeps commands.mk from putting ccache in front of it."""
+    return [f"CC={shlex.join([python, '-I', '-S', wrapper, ccache, compiler])}", "CCACHE="]
+
+
+def ccache_setup(which=shutil.which, os_name: str = os.name, platform: str = sys.platform,
+                 environ=os.environ, root: Path = ROOT) -> tuple[list[str], dict[str, str]]:
+    """The make arguments and environment that put ccache under every compile: nothing without ccache, with
+    OWW_CCACHE=0, or on Windows (MSYS2's make and a native Python disagree on paths). CCACHE_BASEDIR at the checkout
+    makes its paths relative, so every worktree hashes the same and a fresh one is a cache hit. `root` is the checkout
+    make runs in."""
+    ccache = which("ccache")
+    if not ccache or os_name == "nt" or environ.get("OWW_CCACHE", "1") == "0":
+        return [], {}
+    compiler = "clang" if platform.startswith("openbsd") else "gcc"  # the Makefile's own choice of CC
+    return ccache_make_args(sys.executable, ccache, str(CCACHE_WRAPPER), compiler), {"CCACHE_BASEDIR": str(root)}
+
+
+def ccache_summary(stats: Path) -> str:
+    """'; ccache H hits, M misses' from a CCACHE_STATSLOG file (one line per counter per compile), then deleted."""
+    if not stats.exists():
+        return ""
+    lines = stats.read_text(encoding="utf-8", errors="replace").splitlines()
+    stats.unlink()
+    hits, misses = sum(line in CCACHE_HIT for line in lines), lines.count("cache_miss")
+    return f"; ccache {hits} hits, {misses} misses" if hits or misses else ""
+
+
 class Stopped(BaseException):
     """SIGTERM or SIGHUP reached the tool (a closed terminal or agent session, a killed `timeout`). It unwinds like
     Ctrl-C, so run_owned stops the tool's children on the way out; a caller catching SystemExit does not catch it."""
@@ -283,13 +321,19 @@ def run_make(kind: str = "build", *more: str) -> tuple[bool, str]:
     args = [*MAKE_TARGETS[kind], *more] if kind in MAKE_TARGETS else [kind, *more]
     # The umbrella `test` runs its suites through its own parallel sub-make.
     jobs = [] if kind == "test" else [f"-j{os.cpu_count() or 4}"]
-    cmd, env = make_command([*jobs, *args])
+    cc_args, cc_env = ccache_setup()
+    cmd, env = make_command([*jobs, *cc_args, *args])
+    stats = LOGS / f"ccache-{os.getpid()}.log"
+    if cc_args:
+        LOGS.mkdir(parents=True, exist_ok=True)
+        stats.unlink(missing_ok=True)
+        env.update(cc_env, CCACHE_STATSLOG=str(stats))
     started = time.time()
     proc = run_owned(cmd, cwd=ROOT, env=env)
     out = proc.stdout + proc.stderr
     log = keep_log("make-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
     head = f"make {' '.join(args)}: {'ok' if proc.returncode == 0 else f'exit {proc.returncode}'} " \
-           f"in {time.time() - started:.0f}s; log {log}"
+           f"in {time.time() - started:.0f}s{ccache_summary(stats)}; log {log}"
     return proc.returncode == 0, "\n".join([head, *complaints_of(out.splitlines(), kind)])
 
 
@@ -392,7 +436,8 @@ def source_tar(out, pictures: bool = True) -> int:
 # container's own time: unchanged files keep theirs, so make rebuilds only what changed, and a changed file is newer
 # than everything the last run built. The checkout's own times would not do: a file edited while a run was still
 # compiling is older than the object that run made from its old content, and make would keep the stale program.
-# The umbrella `test` runs its suites through its own parallel sub-make.
+# The umbrella `test` runs its suites through its own parallel sub-make. OWW_CCACHE_CC, when set, is the CC that puts
+# the volume oww-ccache's cache under every compile, one cache for every checkout's volume (each has its tree at /src).
 LINUX_SCRIPT = r"""set -e
 mkdir -p /tmp/in /src
 tar -xf - -C /tmp/in
@@ -406,6 +451,11 @@ cd /src
 find . -path ./build -prune -o -type f -print | sort > /tmp/have
 sort /tmp/in/.oww-files > /tmp/want
 comm -23 /tmp/have /tmp/want | xargs -r -d '\n' rm -f
+if [ -n "${OWW_CCACHE_CC:-}" ]; then
+    if command -v ccache >/dev/null; then set -- "CC=$OWW_CCACHE_CC" CCACHE= "$@"
+    else echo "warning: the image has no ccache (built before tools/ci/apt-packages.txt named it); compiling without" \
+        "the cache. docker rmi open-work-work-ci rebuilds it on the next run"; fi
+fi
 case " $* " in *" test "*) exec make "$@" ;; *) exec make -j"$(nproc)" "$@" ;; esac
 """
 
@@ -449,7 +499,11 @@ def run_linux(kind: str = "build", *more: str, reset: bool = False) -> tuple[boo
             return False, "docker build failed:\n" + built.stderr.decode(errors="replace")[-2000:]
     args = [*MAKE_TARGETS[kind], *more] if kind in MAKE_TARGETS else [kind, *more]
     started = time.time()
-    code, out = in_container(LINUX_IMAGE, LINUX_SCRIPT, *args, options=["-v", f"{volume}:/src", "--tmpfs", "/tmp/in"],
+    cache = [] if os.environ.get("OWW_CCACHE", "1") == "0" else [
+        "-v", "oww-ccache:/ccache", "-e", "CCACHE_DIR=/ccache", "-e", "CCACHE_BASEDIR=/src",
+        "-e", "OWW_CCACHE_CC=" + ccache_make_args("python3", "ccache", "/src/tools/ccache_cc.py")[0].removeprefix("CC=")]
+    code, out = in_container(LINUX_IMAGE, LINUX_SCRIPT, *args,
+                             options=["-v", f"{volume}:/src", "--tmpfs", "/tmp/in", *cache],
                              pictures=any(arg in ("test", "test-site") for arg in args))
     log = keep_log("linux-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
     head = f"linux make {' '.join(args)}: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; " \
@@ -507,6 +561,7 @@ def doctor() -> tuple[bool, str]:
         make = shutil.which("make")
         ok = ok and bool(make)
         lines.append(f"make: {make}" if make else "make: MISSING")
+    lines.append(ccache_line())
     value, source = data_marker()
     if not value:
         lines.append("game data: none named. Shots and retail checks need $WC3DATA or .wc3data (tests do not)")
@@ -526,8 +581,21 @@ def doctor() -> tuple[bool, str]:
                          f"volume {linux_volume()})")
     import oww_retail
     lines.append(oww_retail.doctor_line())
+    import oww_clean
+    lines.extend(oww_clean.doctor_lines())
     lines.append(f"logs: {LOGS}; shots: {SHOTS}")
     return ok, "\n".join(lines)
+
+
+def ccache_line(which=shutil.which, os_name: str = os.name, environ=os.environ) -> str:
+    """doctor's line: whether builds go through ccache and where its cache lives."""
+    if not ccache_setup(which, os_name, environ=environ)[0]:
+        why = ("not installed" if not which("ccache") else "not used on Windows" if os_name == "nt"
+               else "off (OWW_CCACHE=0)")
+        return f"ccache: {why}; every worktree compiles from scratch"
+    ccache = which("ccache")
+    where = subprocess.run([ccache, "-k", "cache_dir"], capture_output=True, text=True).stdout.strip() or "?"
+    return f"ccache: {ccache}, one cache for every worktree in {where} (OWW_CCACHE=0 builds without it)"
 
 
 def start_args(start: str) -> list[str]:
@@ -543,7 +611,7 @@ def start_args(start: str) -> list[str]:
 
 def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "1920x1080",
          extra: list[str] | None = None, hidden: bool | None = None,
-         home: str | None = None, binary: Path = BINARY) -> tuple[Path | None, str]:
+         home: str | None = None, binary: Path = BINARY, do: str = "") -> tuple[Path | None, str]:
     if not binary.exists():
         ok, text = run_make("build")
         if not ok:
@@ -561,13 +629,16 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
            "+set", "vid_mode", str(VIDEO_MODES.index(size.lower())),
            "+set", "com_maxfps", "60", "+set", "r_vsync", "0",  # 60 frames ≈ one second
            "+set", "cl_camera_edge_scroll", "0",
-           *start_args(start), *(extra or []),
-           "+screenshot", str(frame), "+com_frame_limit", str(frame + 20)]
+           *start_args(start), *(extra or [])]
     started = time.time()
     # --home: the game's user folder is <home>/warcraft-3 (maps in its Maps/), not the player's own.
     root = str(Path(home).resolve()) if home else ""
     env = {**tool_env(), **({"XDG_DATA_HOME": root, "APPDATA": root} if home else {})}
     env["PATH"] = os.pathsep.join([str(binary.parent.parent / "lib"), env["PATH"]])  # --base: its own DLLs
+    if do:  # an input script (tools/oww_input.py) instead of one frame
+        import oww_input
+        return oww_input.shot(do, cmd, out_dir, env, f"{start} ({'RoC' if roc else 'TFT'})")
+    cmd += ["+screenshot", str(frame), "+com_frame_limit", str(frame + 20)]
     proc = run_owned(cmd, timeout=600, cwd=out_dir, env=env)
     log = (proc.stdout + proc.stderr).splitlines()
     (out_dir / "log.txt").write_text("\n".join(log) + "\n")
@@ -731,6 +802,9 @@ def main() -> int:
     s.add_argument("--size", default="1920x1080", help="window size, one of common/video_modes.h")
     s.add_argument("--visible", dest="hidden", action="store_false", default=None, help="show the window")
     s.add_argument("--home", help="scratch user folder: the game reads and writes HOME/warcraft-3, not yours")
+    s.add_argument("--do", default="", help="input script instead of one frame: \"wait 2; click 640 400; shot a\" "
+                                            "(tools/oww_input.py, docs/running-the-game.md#input-scripts)")
+    s.add_argument("--do-file", default="", help="the input script from a file")
     s.add_argument("--base", nargs="?", const="", metavar="REF",
                    help="also shoot with REF's build (default: merge-base with origin/dev) in build/baseline/")
     cmp = sub.add_parser("compare", help="labelled side-by-side JPEG of 2-3 pictures, and how A and B differ")
@@ -749,6 +823,10 @@ def main() -> int:
     med.add_argument("--prefix", default="", help="TOPIC- in front of every default name")
     med.add_argument("--remote", default="origin")
     med.add_argument("--repo", default="", help="OWNER/NAME for the URLs (default: from the remote's URL)")
+    cl = sub.add_parser("clean", help="what finished agent sessions left (worktrees, temp files), removed with --yes")
+    cl.add_argument("--yes", action="store_true", help="remove what it lists (default: only list it)")
+    cl.add_argument("--no-fetch", action="store_true", help="test ancestry against origin's refs as they are")
+    cl.add_argument("--no-gh", action="store_true", help="ancestry only; do not ask gh which pull requests merged")
     k = sub.add_parser("tick", help="server tick per tick on one map (mean/p95/p99 by part) against a budget")
     k.add_argument("map", help="Maps/... path of a map in the data or user folder")
     k.add_argument("--ticks", type=int, default=3000, help="ticks measured after the warm-up (10 per game second)")
@@ -784,6 +862,8 @@ def main() -> int:
     w.add_argument("map", nargs="?", help="map to load with -loadfile; extra game arguments follow --")
     w.add_argument("--result", default="", help="PreloadGenEnd file to wait for; copied to build/retail/NAME")
     w.add_argument("--out", default="", help="where to copy the result instead")
+    w.add_argument("--do", default="", help="input script, the same verbs as shot --do; implies --fullscreen")
+    w.add_argument("--do-file", default="", help="the input script from a file")
     w.add_argument("--driver", default="",
                    help="shell command run beside the game with DISPLAY and WINEPREFIX set (clicks, screenshots); "
                         "the run ends when it does")
@@ -861,10 +941,12 @@ def main() -> int:
         import oww_retail
         if not args.cleanup and not args.map and not args.lan:
             ap.error("retail needs a MAP, --lan or --cleanup")
+        import oww_input
         ok, text = oww_retail.cleanup_text() if args.cleanup else oww_retail.run(
             args.map or "", args.result, args.timeout, args.prefix, args.size, args.fullscreen, args.driver, extra,
             args.out, args.clicks, args.lan, args.guest_prefix,
-            oww_retail.Capture(args.video, args.video_crop, args.video_fps, args.audio))
+            oww_retail.Capture(args.video, args.video_crop, args.video_fps, args.audio),
+            oww_input.read_script(args.do, args.do_file))
         print(text)
         return 0 if ok else 1
     if args.cmd == "editor":
@@ -890,10 +972,15 @@ def main() -> int:
     if args.cmd == "media":
         import oww_media
         return oww_media.run(args)
+    if args.cmd == "clean":
+        import oww_clean
+        return oww_clean.run(args)
     if args.base is not None:
         import oww_compare
         return oww_compare.shot_with_base(args, extra)
-    picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)
+    import oww_input
+    picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home,
+                         do=oww_input.read_script(args.do, args.do_file))
     print(text)
     return 0 if picture else 1
 

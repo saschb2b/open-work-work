@@ -19,6 +19,7 @@
 #include "common/stb_fdf.h"
 #include "common/stb_slk.h"
 #include "server/game.h"
+#include "g_hud_query.h"
 #include "server/routing.h"
 #include "g_shared.h"
 #include "g_unitrow.h"
@@ -968,7 +969,6 @@ typedef enum {
 #define AB_UPDATE       (1u << 7)  // bit 7; persistent behavior procedure; receives per-unit update messages
 #define AB_ITEM         (1u << 8)  // bit 8; inventory behavior procedure; receives item-use messages
 #define AB_INNATE       (1u << 9)  // bit 9; unit-data behavior; receives lifecycle messages without a command-card slot
-#define AB_COOLDOWN_ON_STATUS_REMOVE (1u << 10) // bit 10; defer spell cooldown until its owned status ends
 #define AB_STATUS_EVENTS (1u << 11) // bit 11; active statuses from this ability accept generic status policy events
 #define AB_ENGINE_EVENTS (1u << 12) // bit 12; engine-wide lifecycle/order notifications reach this ability
 #define AB_QUEUEABLE    (1u << 13) // bit 13; the command button accepts the generic Shift queue modifier
@@ -996,13 +996,13 @@ typedef enum {
     RALLY_TARGET_ENTITY,
 } rallyTargetType_t;
 
-/* Resolved spell target snapshot passed synchronously through validation and execution. */
+/* Resolved spell target snapshot passed synchronously through validation and execution. A unit target carries a
+ * point too, where the unit stood when the cast began: what its spell events' GetSpellTargetX/Y read in 1.29.2
+ * (#1485, s_spell.c). It was a union, and a unit target's events named no point. */
 typedef struct spell_target_s {
     spellTargetType_t type;
-    union {
-        edict_t *entity;
-        vec2_t point;
-    };
+    edict_t *entity;
+    vec2_t point;
 } spellTarget_t;
 
 /* Game presentation effect category used to resolve authored attachment/art fields. */
@@ -1527,6 +1527,7 @@ struct gmultiboard_s {
     uint32_t minimized_clients;
     uint32_t rows, cols;
     char title[MAX_TRIGSTR_LENGTH];
+    color32_t title_color; /* MultiboardSetTitleTextColor; alpha 0 (never set) keeps MultiBoard.fdf's gold */
     ARRAY(struct gmultiboardcell_s, cells);
 };
 
@@ -2594,6 +2595,9 @@ typedef struct {
     uint32_t war_club_attacks_remaining; /* committed Attack 2 swings left */
     uint16_t war_club_previous_image; /* entity texture override to restore on unequip */
     uint32_t weaps_on; /* renw research: WC3_WEAPS_ON_SET | weapsOn mask replacing UnitWeapons'; 0 = the type's own */
+    uint32_t arrow_cast; /* the arrow ability a target order's swing casts (s_arrow_cast.c), 0 when none is begun */
+    uint32_t arrow_launched; /* nonzero once that swing reached its damage point and fired SPELL_EFFECT */
+    uint32_t arrow_order; /* the order the hero held at that swing; ended at FINISH while it still holds (#1457) */
     unitAttack_t attack1;
     unitAttack_t attack2;
     uint32_t defense_type;   /* WC3 defType index: small/medium/large/fort/normal/hero/divine/none */
@@ -3124,11 +3128,13 @@ typedef enum {
 } botFlag_t;
 
 /* Where a computer's unit stands with its AI's gathering (g_bot_home.c): sent home and not yet gathered, gathered
- * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again. */
+ * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again; or
+ * answering a hit taken on its walk home until that attacker is gone (G_BotHomeHit). */
 typedef enum {
     BOT_HOMING_OUT,
     BOT_HOMING_GATHERED,
     BOT_HOMING_HOME,
+    BOT_HOMING_FIGHT,
 } botHomingState_t;
 
 /* A computer's unit that came into play while its AI ran (G_BotSendHome), until RemoveGuardPosition, its death or
@@ -3138,6 +3144,9 @@ typedef struct {
     uint32_t spawn_time; /* the unit's, so a reused edict is never taken for it */
     uint32_t idle_order; /* the Hero's own cast to resume from, cleared by a different order */
     botHomingState_t state;
+    edict_t *foe; /* BOT_HOMING_FIGHT: the attacker answered, NULL otherwise; held with foe_born as `unit` is */
+    uint32_t foe_born; /* the attacker's spawn_time, so a freed and reused edict is never taken for it */
+    vec2_t foe_at; /* where the attacker last stood, the point of the attack issued once it is gone */
 } botHoming_t;
 
 /* Per-player AI script/runtime ownership with captains, towns, production and queued commands. */
@@ -3528,6 +3537,11 @@ void G_BotRequestStop(uint32_t);
 void G_BotShutdown(void);
 void G_BotPause(uint32_t, bool);
 void G_BotRunFrame(void);
+bot_t *G_BotState(uint32_t player);
+bool G_BotWorkerStart(edict_t *worker, vec2_t *from);
+bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *point);
+/* api/api_ai.h: an AI script's DisplayText format with its %d arguments substituted */
+void BotDisplayFormat(string_t dst, size_t size, cstring_t format, int32_t const *values, uint32_t count);
 void G_BotTrace(uint32_t player, jass_t *vm, cstring_t event, cstring_t format, ...);
 void G_BotTraceAssaultUnit(edict_t *, cstring_t event, cstring_t format, ...);
 void G_BotTraceCoroutine(jass_t *vm, handle_t coroutine, cstring_t function,
@@ -3559,6 +3573,13 @@ edict_t *G_BotTown(player_t *, int32_t);
 int32_t G_BotTownUnitCount(player_t *, uint32_t, int32_t, bool);
 bool G_BotUnitCountsAs(edict_t const *, uint32_t, bool);
 edict_t *G_BotTownMine(player_t *, int32_t);
+/* A computer's build-site search (g_bot_site.c, #1414): where the rings start and what keeps its own distance. */
+typedef struct {
+    vec2_t center; /* halfway between the town's hall and its mine, or the town's spot */
+    edict_t const *hall, *mine; /* the town's hall and gold mine, NULL where it has none */
+    uint32_t class_id; /* the structure to place */
+} botSiteQuery_t;
+vec2_t const *G_BotBuildSites(botSiteQuery_t const *, uint32_t *);
 edict_t *G_BotTownTree(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
@@ -3605,6 +3626,7 @@ bool G_BotGatherer(edict_t *, edict_t *target);
 void G_BotMoveEnded(edict_t *);
 void G_BotReturnToSpawn(bot_t *);
 void G_BotIdleCast(edict_t *);
+void G_BotHomeHit(edict_t *, edict_t *attacker);
 void G_BotRemoveHome(edict_t *);
 void G_BotRecycleHome(edict_t *);
 void G_BotClearRemovedGuards(bot_t *);
@@ -3736,11 +3758,12 @@ gameClient_t *G_ResourceBarClient(gameClient_t *client);
 void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
 void G_ObserversAfterConfig(void);
-bool G_ObserverSeat(uint32_t playernum, cstring_t name);
+bool G_ObserverSeat(uint32_t playernum, cstring_t name, uint32_t *delay);
 
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
 void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]);
+void G_PlayerColorNameAs(gameClient_t const *client, gameClient_t const *viewer, cstring_t as, char out[G_COLOR_NAME_LEN]);
 #define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused or saving: 1.29.2's fell to 0.40 of its pixels
 bool G_PauseReferee(gameClient_t const *client);
 bool G_RejoinPause(gameClient_t const *client, playerConnection_t state);
@@ -3769,6 +3792,8 @@ bool G_UnitCanSleep(edict_t const *);
 bool G_UnitIsSleeping(edict_t const *);
 void G_UnitSetCanSleep(edict_t *, bool);
 void G_UnitWakeUp(edict_t *);
+void G_UnitSleepIfNight(edict_t *);
+void G_WakeCreepsIfDay(void);
 
 // g_spawn.c
 bool WriteGame(cstring_t filename);
@@ -3819,6 +3844,7 @@ ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);
 bool G_JassGroupValid(ggroup_t const *group);
+bool group_add_entity(ggroup_t *group, edict_t *ent); /* api/api_group.h: false when already a member */
 bool G_JassGroupIndex(ggroup_t const *group, uint32_t *index);
 ggroup_t *G_JassGroupByIndex(uint32_t index);
 bool G_QuestValid(quest_t const *quest);
@@ -3956,6 +3982,11 @@ void G_UnregisterGroundSurface(edict_t *);
 void G_ClearGroundSurfaces(void);
 void monster_start(edict_t *);
 void monster_think(edict_t *);
+void G_RegisterUnitSounds(edict_t *self); /* g_monster.c */
+bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point); /* g_spawn.c */
+bool entity_is_pathing_ignored(edict_t const *ent); /* g_world.c: a construction-site indicator blocks no one */
+void SV_Physics_Toss(edict_t *ent); /* g_phys.c */
+void tree_decay1(edict_t *self); /* m_tree.c */
 
 // g_model.c
 int          G_RegisterModel(cstring_t filename);
@@ -3976,6 +4007,7 @@ void         G_AddUnitAnimationProperties(edict_t *unit, cstring_t properties, b
 void         G_FreeModels(void);
 
 // g_ai.c
+bool unit_has_attack(edict_t const *self); /* an attack to acquire targets with (s_creep_sleep.c asks it too) */
 void ai_birth(edict_t *);
 void ai_stand(edict_t *);
 void ai_pain(edict_t *);
@@ -4255,6 +4287,7 @@ bool G_TryUnitAutocast(edict_t *ent);
 bool G_TryUnitCombatAutocast(edict_t *ent);
 bool G_TryUnitSwingAutocast(edict_t *ent);
 
+uint32_t FindEnumValue(cstring_t value, cstring_t values[]); /* g_monster.c */
 // g_metadata.c
 cstring_t FindConfigValue(cstring_t, cstring_t);
 /* FindConfigValue without the player's CustomKeys.txt: what a map's composed texts start from, kept for every player */
@@ -4382,7 +4415,13 @@ bool G_ChargeBuilding(gameClient_t *client, uint32_t building_id);
 void G_RefundBuilding(gameClient_t *client, uint32_t building_id);
 void G_SnapBuildingPoint(uint32_t building_id, vec2_t *point);
 void G_GetBuildPlacementPathingFlags(uint32_t building_id, uint8_t *prevented, uint8_t *required);
+/* G_PlacementFlags' bits beyond terrain.h's pathing flags (g_building.c and its tests). */
+#define WC3_PATH_BLOCKVISION 0x10 // pathing flag; WPM blight/vision bit a "blockvision" placement predicate names
+#define WC3_PATH_UNFLOAT     CM_PATHING_UNSWIMMABLE
+#define WC3_PATH_UNAMPH      0x80 // placement predicate bit; UNWALKABLE && UNSWIMMABLE, no WPM bit of its own
+#define WC3_PATH_NAGA_SHALLOW 0x01 // preview policy bit; allows shallow-water UNBUILDABLE for Naga builders
 uint8_t G_PlacementFlags(cstring_t list);
+uint32_t G_CsvToken(cstring_t list, uint32_t index, string_t out, uint32_t out_size);
 bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool shallow_water);
 bool G_PlacementPathingRequired(uint8_t pathing, uint8_t required);
 buildPlacementResult_t G_EvaluateBuildPlacement(edict_t *builder, uint32_t building_id, vec2_t const *requested, vec2_t *snapped);
@@ -4671,6 +4710,13 @@ slkTestData_t *G_SetSLKRows(cstring_t, slkTestData_t *);
 slkTestData_t *G_SetProfileRows(slkTestData_t *);
 #endif
 void G_RegisterSelectSounds(edict_t *, cstring_t);
+/* The last selected unit of a player and how many selection sounds it has played (g_commands.c, its tests). */
+typedef struct {
+    int32_t entity;
+    uint32_t spawn_time, selected_sound_count, generation;
+    bool valid;
+} selectionSoundState_t;
+extern selectionSoundState_t selection_sound_state[MAX_PLAYERS];
 void G_RegisterGlobalSounds(void);  /* register world sounds (tree fall, etc.) at map init */
 void G_ResetSoundPresentationState(void);
 soundPolicy_t const *G_SoundIndexPolicy(int index);
@@ -4791,9 +4837,36 @@ selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent);
 edict_t *G_GetMainControllableUnit(gameClient_t *);
 void G_UpdateClientSelections(void);
 void G_SyncClientSelection(gameClient_t *);
+uint32_t *G_SelectionFocusSlot(gameClient_t *);
+
+// g_views.c: each machine's own camera and selection on a client several machines play (issue #1318)
+#define VIEW_PASS_DONE 0xFFFFFFFFu // G_NextView's answer after the client's last view
+/* Run the statement once for each machine's view of client, that view in place and what it writes addressed to that
+ * machine; once, as before, for a client one machine plays. */
+#define FOR_CLIENT_VIEWS(client) \
+    for (uint32_t view_ = G_FirstView(client); view_ != VIEW_PASS_DONE; view_ = G_NextView(client, view_))
+void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event);
+cstring_t G_ClientViewName(edict_t *ent);
+int32_t G_ClientActingView(gameClient_t const *c);
+/* Run the statement once in each view of client whose selection bit is in mask (a replaced unit's `selected` before it
+ * left), that view in place, and put back the view in place before: each machine that had the unit selected gets
+ * what replaces it (#1392). */
+#define FOR_SELECTING_VIEWS(client, mask) \
+    for (uint32_t sel_ = G_FirstSelectingView(client, mask); sel_ != VIEW_PASS_DONE; sel_ = G_NextSelectingView(client, mask, sel_))
+uint32_t G_FirstSelectingView(gameClient_t *c, uint32_t mask);
+uint32_t G_NextSelectingView(gameClient_t *c, uint32_t mask, uint32_t cursor);
+uint32_t G_FirstView(gameClient_t *);
+uint32_t G_NextView(gameClient_t *, uint32_t slot);
+uint32_t G_ClientViewBit(gameClient_t const *);
+uint32_t G_ClientSelectionMask(gameClient_t const *);
+uint32_t G_PlayerSelectionMask(uint32_t number);
+bool G_ClientViewsAtRest(gameClient_t const *);
+bool G_ViewRestLayer(edict_t *ent, uint32_t layer);
+void G_ResetClientViews(void);
 void G_ResetSelectionSoundState(void);
 void G_ClearUnitResponses(edict_t const *);
 uint32_t G_UnitResponseRequest(edict_t const *, int);
+int32_t G_UnitResponseView(uint32_t request);
 void G_AcceptSoundVariant(int, uint32_t);
 bool G_SoundVariantIsLast(int, uint32_t);
 bool G_QueueUnitResponseSound(edict_t *, int);
@@ -4998,6 +5071,9 @@ void unit_birth(edict_t *);
 void unit_die(edict_t *, edict_t *);
 void G_SpawnSummonMagicalEffect(edict_t *);
 void unit_begin_decay(edict_t *);
+void unit_decay_think(edict_t *self);
+#define UNIT_DEATH_TYPE_RAISE (1 << 0) // UnitData deathType bit; the corpse can be raised (m_unit.c)
+#define UNIT_DEATH_TYPE_DECAY (1 << 1) // UnitData deathType bit; the corpse decays and is removed (m_unit.c)
 void G_RestartCorpseBoneDecayAfterCargo(edict_t *);
 edict_t *unit_create(uint32_t, uint32_t, vec2_t const *, float);
 edict_t *unit_createorfind(uint32_t, uint32_t, vec2_t const *, float);
@@ -5232,6 +5308,9 @@ bool move_should_arrive(edict_t *, float);
 uint32_t move_goal_generation(edict_t const *);
 float move_settle_distance(edict_t *);
 bool move_is_blocked(edict_t *, float, float);
+bool move_chase_blocked(edict_t *);
+bool M_ChaseCrowded(edict_t *, edict_t *);
+edict_t *G_FindOpenEnemy(edict_t *, float);
 bool move_is_settled_near_goal(edict_t *, float, float);
 bool move_is_terminal_hold(edict_t const *);
 void move_reset_progress(edict_t *);
@@ -5255,6 +5334,20 @@ void jass_executetrigger(jass_t *, trigger_t *, edict_t *);
 bool jass_dobuffer(jass_t *, string_t);
 void jass_runevents(jass_t *);
 
+// g_main.c: one server frame (G_RunFrame) and the camera step it ends with (G_RunClients)
+void G_RunFrame(void);
+void G_RunClients(void);
+bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent);
+/* api/api_camera.h: an authored camera angle (JASS degrees) as the view's pitch and yaw */
+float G_CameraAuthoredToPitch(float value);
+float G_CameraAuthoredToYaw(float value, float pitch);
+// g_main.c: one server frame (G_RunFrame) and the camera step it ends with (G_RunClients)
+void G_RunFrame(void);
+void G_RunClients(void);
+bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent);
+/* api/api_camera.h: an authored camera angle (JASS degrees) as the view's pitch and yaw */
+float G_CameraAuthoredToPitch(float value);
+float G_CameraAuthoredToYaw(float value, float pitch);
 // g_events.c
 void G_RunEntities(void);
 void G_RunEvents(void);

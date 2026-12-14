@@ -1163,10 +1163,16 @@ void _W3M_DrawWorld(void) {
     bool const baked = _W3M_BeginBakedShadows();
 
     {
+        /* The day/night light, then the omni lights of the models nearest the camera's target: 1.29.2 lights the
+         * ground with doodad lights (#1351). They are last view's, as the models pose after the ground. */
         modelLighting_t lighting;
-        R_SetDefaultLighting(&tr.shader_default,
-                             R_LightingFromEnviron(&tr.viewDef.terrainLight, &lighting)
-                                 ? &lighting : NULL);
+        bool const env = R_LightingFromEnviron(&tr.viewDef.terrainLight, &lighting);
+        rModelLight_t *more = &lighting.lights[lighting.count];
+        int const room = BZ_MODEL_LIGHT_MAX - (int)lighting.count;
+        if (env)
+            lighting.count += MDLX_SceneLightsNear(&tr.viewDef.camerastate[0].origin, 0.0f, more, room);
+        MDLX_SceneLightsBegin();
+        R_SetDefaultLighting(&tr.shader_default, env ? &lighting : NULL);
     }
 
     bool const cull_ground_segments = R_CvarEnabled("r_ground_cull", "1");

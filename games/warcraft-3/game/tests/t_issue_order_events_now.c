@@ -6,6 +6,7 @@
  * attacked. */
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 void reset_entities(void);

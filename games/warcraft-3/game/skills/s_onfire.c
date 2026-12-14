@@ -1,6 +1,7 @@
 /* WC3 building damage presentation.  The game selects the authored model and
  * attachment slots so the renderer only consumes server-authored effect data. */
 #include "../g_local.h"
+#include "s_skills.h"
 
 typedef struct {
     cstring_t dir[2];    /* 0 = small-building directory, 1 = large-building directory. */

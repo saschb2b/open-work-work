@@ -125,6 +125,8 @@ bool W3_UnitHas(w3UnitRow_t const *u, uint32_t ability);
 /* What an id is: a start location, an item, a building (isbldg), a hero (an id beginning with a capital letter, as the
  * game tells heroes) or a unit; false when no table lists it. */
 bool W3_UnitKind(w3UnitTables_t const *t, uint32_t id, w3UnitKind_t *kind);
+/* Whether a kind faces BuildingAngle (a building, an item, a start location); units and heroes face any way. */
+bool W3_FixedFacing(w3UnitKind_t kind);
 /* site's kind, pathing texture and facing for an id; its terrain, subversion and owner are the caller's. False when
  * no table lists the id. */
 bool W3_UnitSiteOf(w3UnitTables_t *t, uint32_t id, w3UnitSite_t *site);

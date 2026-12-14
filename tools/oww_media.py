@@ -3,9 +3,10 @@
   tools/oww.py media PR FILE... [--labels Before,After,Retail] [--as NAME,...] [--prefix TOPIC]
 
 Each picture is shrunk to a JPEG 1280 px wide at most (quality 85); a GIF goes up as it is, so its motion stays.
-They land in pr-PR/ on the orphan branch `pr-media`, committed in a private worktree of this checkout
-(build/pr-media-upload, detached, so no local `pr-media` branch is needed or touched) and pushed to origin. A push
-that loses a race to another one starts again from the new tip. The answer is each picture's raw URL pinned to the
+They land in pr-PR/ on the orphan branch `pr-media`, committed in one private worktree that every worktree of the
+repository shares (the main checkout's build/pr-media-upload, detached, so no local `pr-media` branch is needed or
+touched; tools/oww_shared.py), under a lock so two sessions take turns, and pushed to origin. A push that loses a
+race to another one starts again from the new tip. The answer is each picture's raw URL pinned to the
 commit, so a later push never changes an old description, and a Markdown table to paste into the PR's `## Proof`.
 
 Names: --as gives them; otherwise each file's own name, or, when two files share one (two shot0000.jpg), the
@@ -27,6 +28,7 @@ import tempfile
 from pathlib import Path
 
 import oww
+import oww_shared
 
 BRANCH = "pr-media"
 WIDTH = 1280
@@ -121,10 +123,11 @@ def prepare(files: list[Path], names: list[str], out: Path) -> list[Path]:
 
 
 def worktree(root: Path, remote: str) -> Path:
-    """build/pr-media-upload, detached at the remote's pr-media tip and clean."""
+    """The main checkout's build/pr-media-upload, detached at the remote's pr-media tip and clean. One per worktree
+    used to pile up (0.6 GB each); the caller holds its lock."""
     git("fetch", "--quiet", remote, f"+refs/heads/{BRANCH}:refs/remotes/{remote}/{BRANCH}", cwd=root)
     tip = f"refs/remotes/{remote}/{BRANCH}"
-    path = root / "build" / "pr-media-upload"
+    path = upload_dir(root)
     if (path / ".git").exists():
         git("checkout", "--detach", "--force", "--quiet", tip, cwd=path)
         git("clean", "-fdxq", cwd=path)
@@ -135,8 +138,18 @@ def worktree(root: Path, remote: str) -> Path:
     return path
 
 
+def upload_dir(root: Path) -> Path:
+    return oww_shared.shared_build(root) / "pr-media-upload"
+
+
 def upload(pr: int, staged: list[Path], root: Path = oww.ROOT, remote: str = "origin") -> str:
     """Commit staged into pr-N/ on pr-media and push it; answer the commit's SHA."""
+    lock = upload_dir(root).with_name("pr-media-upload.lock")
+    with oww_shared.locked(lock, "the shared pr-media checkout"):
+        return push_pictures(pr, staged, root, remote)
+
+
+def push_pictures(pr: int, staged: list[Path], root: Path, remote: str) -> str:
     folder = f"pr-{pr}"
     for attempt in range(1, ATTEMPTS + 1):
         path = worktree(root, remote)

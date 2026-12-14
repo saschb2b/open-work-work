@@ -54,9 +54,11 @@ static inline float wc3_minimap_hero_size(float map_tiles) {
     return map_tiles > 0.0f ? WC3_MINIMAP_HERO_SPAN / map_tiles : 0.0f;
 }
 
-/* Which pass draws a contact: a creep camp's disc first, under the mine or neutral building beside it, as a 1.29.2
- * capture of (2)BootyBay drew them (issue #513); over them it hid both Goblin Laboratories. */
-static inline int wc3_minimap_contact_layer(wc3MinimapContact_t contact) { return contact != WC3_MINIMAP_CONTACT_CREEP_CAMP; }
+/* Which pass draws a contact: a creep camp's disc last, over the mine or neutral building beside it. On (2)BootyBay
+ * 1.29.2's mines beside camps went from (255,255,0) to between (209,209,0) and (72,70,0) as the disc pulsed, the
+ * mines away from camps stayed (255,255,0) (#1353, tools/parity/probes/booty-minimap.j). Camps were drawn first
+ * while their disc was opaque and hid both Goblin Laboratories (#513); since it pulses (#1096) the icons show through. */
+static inline int wc3_minimap_contact_layer(wc3MinimapContact_t contact) { return contact == WC3_MINIMAP_CONTACT_CREEP_CAMP; }
 
 static inline uint16_t wc3_minimap_contact_set(uint16_t flags, wc3MinimapContact_t contact) {
     return EFX_GAME_VARIANT_SET(flags, contact);

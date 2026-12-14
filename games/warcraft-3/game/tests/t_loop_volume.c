@@ -7,6 +7,7 @@
  * plays at 90/127 and a sound with no row at full volume. Covered through the real frame (globals.RunFrame).
  */
 #include "test.h"
+#include "t_utils.h"
 
 void reset_entities(void);
 void setup_test_world(void);

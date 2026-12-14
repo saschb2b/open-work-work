@@ -6,6 +6,7 @@
  * engine scanned every 300 ms on a stagger by entity index: an enemy in range for 0.4 s was always caught. */
 
 #include "test.h"
+#include "t_utils.h"
 
 #define ASC_FOE 1 // player slot; the enemy that comes into range
 #define ASC_TRIALS 200 // creeps; enough that each of the five phases holds a share near a fifth

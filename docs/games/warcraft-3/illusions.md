@@ -47,9 +47,39 @@ statuses. A buff that simply expires does nothing more; BTLF, with the same dura
 
 Hostile dispels also deal their summoned damage (Dispel Magic DataB) to illusions, as to other summons.
 
+## Mirror Image timing
+
+Measured with `build/retail/mirror.j` (not committed; three Blademasters at levels 1 to 3, ordered by script from
+standing, issue #1376). Times are from the order:
+
+| When | 1.29.2 | Engine |
+|---|---|---|
+| End of the `castpt` (0.3 s) | `EFFECT` and `ENDCAST`, no `FINISH`; no current order from then on; the Blademaster hidden | same, from `spell_cast_after` (an effect that ended its caster's order cut the cast) |
+| `DataD` (0.5 s) after the effect, plus the missile's flight | each image's `SUMMON`: 51 to 93 away at 0.81 s, 142 and 152 away at 0.92 and 0.99 s | each image at `DataD` + distance / `Missilespeed` (profile, 1000), on the first frame past it |
+| About 0.68 s after the effect | the Blademaster shown at its spot (176 to 179 away), issued `stop`, then a `SUMMON` naming no unit | the Blademaster's own missile lands the same way: shown, unpaused, issued `stop` (over at once), then that `SUMMON` (player-unit form) |
+
+`CAbilityMirrorImage` sends one `mirror_image_think` thinker per image and one for the Blademaster
+(`goalentity`), each with its spot in its channel's `origin`. At `freetime` (`DataD`) the thinker turns into a
+fixed-point projectile (`MOVETYPE_FLYMISSILE`, `AI_PROJECTILE_FIXED_TARGET`) with the profile's `Missileart`, flying
+from the hidden hero at `Missilespeed`; `mirror_image_missile_move`'s endfunc lands it on arrival. While the
+Blademaster's flies, the Blademaster is hidden (`RF_HIDDEN`) and paused. A row without `Missilespeed` lands at
+`DataD`; one with neither lands everything at the effect.
+
+### Spots
+
+Measured with `build/retail/mirror2.j` and `mirror3.j` (not committed; three Blademasters facing 0, 90 and 180,
+four casts each, 3 images and, through a `DataA` of 7, 7; issue #1483). The N spots (images and hero) lie evenly on
+a circle of 128 from its top, round a centre 32 west and 64 south of where the hero stood, whatever its facing. Each
+sits on the nearest 32-unit cell centre (counted from the world's edge), a tie going towards the hero: a hero at
+(0, 0) with 2 images got (-16, 48), (-144, -112) and (80, -112). The hero took a random spot. `mirror_image_spot`
+computes them; each lands on the free spot nearest its own (`G_FindUnitUnstuckPosition`) when it arrives.
+
 ## Not modelled
 
-- Mirror Image's shuffle: the caster stays in place and the images appear around it.
+- Mirror Image's spots past 8 (a `DataA` above 7) follow the same circle unmeasured.
+- Mirror Image's landing times are `DataD` plus the straight flight, to the 100 ms frame: a missile takes its first
+  step on the frame it leaves (`SV_Physics_Toss` from `mirror_image_think`), so the spot 72 away lands at `DataD`
+  as in 1.29.2, and the farther ones 0.1 s later, where 1.29.2 spread them over 0.60 to 0.71 s.
 - Effects that run before the damage lands (Bash's stun roll, `A_ATTACK_LANDED` listeners) still run for an
   illusion's hit.
 - `UnitPauseTimedLife` on an illusion stops BTLF but not the buff, which then expires and takes the damage factors

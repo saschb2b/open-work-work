@@ -304,9 +304,8 @@ const shader_desc_t sd_default = {
         "  }\n"
         "  vec3 delta = light[0].xyz - worldPos;\n"
         "  vec3 l = normalize(delta);\n"
-        "  float dist = length(delta) / 64.0 + 1.0;\n"
-        "  float atten = 1.0 / (dist * dist);\n"
-        "  return clamp(color * atten * max(dot(n, l), 0.0), vec3(0.0), vec3(1.0)) + ambient * atten;\n"
+        "  float atten = " BZ_OMNI_ATTEN_GLSL("dot(delta, delta)") ";\n"
+        "  return clamp(light[2].rgb * atten * max(dot(n, l), 0.0), vec3(0.0), vec3(1.0)) + ambient * atten;\n"
         "}\n"
         "vec3 environment_lighting(vec3 normal, vec3 worldPos) {\n"
         "  vec3 n = normalize(normal);\n"
@@ -493,9 +492,8 @@ const shader_desc_t sd_model = {
         "  }\n"
         "  vec3 delta = light[0].xyz - worldPos;\n"
         "  vec3 l = normalize(delta);\n"
-        "  float dist = length(delta) / 64.0 + 1.0;\n"
-        "  float atten = 1.0 / (dist * dist);\n"
-        "  return clamp(color * atten * max(dot(n, l), 0.0), vec3(0.0), vec3(1.0)) + ambient * atten;\n"
+        "  float atten = " BZ_OMNI_ATTEN_GLSL("dot(delta, delta)") ";\n"
+        "  return clamp(light[2].rgb * atten * max(dot(n, l), 0.0), vec3(0.0), vec3(1.0)) + ambient * atten;\n"
         "}\n"
         /* Classic lights each vertex; Enhanced passes the normal and position on and lights each pixel. */
         "vec3 vertex_lighting(vec3 normal, vec3 worldPos) {\n"
@@ -693,6 +691,10 @@ void R_ResetShaderBinding(bool cache) {
     r_program_cache = cache;
     r_program_stats = (shaderBindStats_t){0};
 }
+
+/* Another GL owner, the editor's UI (games/warcraft-3/editor/ed_gl.c), binds its own program and textures between two
+ * views of one frame; R_BeginFrame's reset alone let the second view draw with that program. */
+void R_ForgetGLBindings(void) { r_program_known = false; R_InvalidateTextureBindingCache(); }
 
 shaderBindStats_t R_GetShaderBindStats(void) { return r_program_stats; }
 

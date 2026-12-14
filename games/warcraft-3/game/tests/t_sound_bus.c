@@ -11,6 +11,7 @@
  * effects bus.
  */
 #include "test.h"
+#include "t_utils.h"
 
 bool run_test_jass(cstring_t src);
 void reset_entities(void);

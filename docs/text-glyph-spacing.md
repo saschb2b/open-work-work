@@ -12,7 +12,10 @@ the renderer stepped every glyph by its advance, so FRIZQT text ran 5-10 % wider
    from the pen. Its advance and side bearings play no part: FRIZQT's `1` advances 640 of 1000 units but its ink spans
    282, `I` 200 for 304.
 2. A glyph without an outline, a space, steps by its advance floored to whole screen pixels.
-3. A pair in the font's `kern` table moves closer by the kern: `AV` -79, `LT` -75, `17` -128 of 1000.
+3. A pair in the font's `kern` table moves closer by the kern at the rounded em, truncated toward zero to whole
+   pixels: `AV` -79, `LT` -75, `17` -128 of 1000, so `17` at a 13 px em moves -1 pixel, not -1.66 or -2.
+4. Some pairs then move by whole pixels of their own, by character code and in every font: `11` sits one pixel
+   wider, even in a font with no kerns ([the pair table](#the-pair-table)).
 
 So digits are no longer one width: `11111 / 11111` is much narrower than `10000 / 10000`, which is what the
 portrait's cut-off follows ([portrait hit points](games/warcraft-3/portrait-hit-points.md)).
@@ -29,12 +32,38 @@ whole screen pixels, or floors the advance of a glyph whose box is empty, with `
 per baked pixel that `R_TextRun` takes from `tr.drawableSize` and `R_UISceneRect`. With no screen yet (the font
 tests), the box is not rounded and an advance floors to a baked pixel. So a text's width follows the screen's
 resolution, as 1.29.2's does. `R_RunAdvance` then adds the font's kern (`stbtt_GetCodepointKernAdvance`), not
-rounded, for the glyph that follows when both come from the same font; a colour code or a line break between two
-glyphs ends the pair. Measuring, wrapping and drawing all step through
-`R_RunAdvance`, so they agree. Tests: `tests/test_renderer_font_spacing.c` (`renderer_font_spacing.*`), with a kern
-pair in the in-memory test font (`tests/test_font_build.h`).
+truncated toward zero in screen pixels at the rounded em (`textRun_t.subpixels`), for the glyph that follows when both
+come from the same font, then the pixels the game names for the pair; a colour code or a line break between two
+glyphs ends the pair. With no screen the kern stays fractional and the game's pairs do not apply. Measuring, wrapping
+and drawing all step through `R_RunAdvance`, so they agree. Tests: `tests/test_renderer_font_spacing.c` (`renderer_font_spacing.*`), with a kern
+pair in the in-memory test font (`tests/test_font_build.h`); `tests/test_renderer_font_kern_pairs.c`
+(`renderer_font_kern_pairs.*`) checks the truncation and the game's pairs.
 
-The renderer uses this rule for text tags, frames, tooltips and chat. The retail measurements below use
+### The pair table
+
+The pixels a pair gets beyond its kern are game data, not renderer code. `re.SetKernPairs` takes `kernPair_t` rows
+(`client/tr_public.h`: first and second code point, pixels) and applies them to every font. Warcraft III's rows are
+`ui_kern_pairs` in `games/warcraft-3/menu/menu_fonts.c`, handed over by `UI_SetKernPairs` from `M_Init`; the only row
+is `{ '1', '1', 1 }`. Test: `games/warcraft-3/tests/test_menu_kern_pairs.c`.
+
+### Text tags
+
+A text tag does not step at its own size. `UI_SetKernPairs` also calls `re.SetTextStepReference` with the 0.05 tag's
+font size (30, `UI_TEXTTAG_STEP_HEIGHT` in `menu_fonts.c`), and `CL_FloatingTextLayout` draws each tag with
+`DRAW_REFERENCE_STEPS` and `drawText_t.stepEm`, the tag's exact em (height × 600), which `TE_TEXT_TAG` carries since
+protocol 70 because the font size rounds it (size 20 is height 0.046: font 28, 33.6 px at 720 lines, where 1.29.2 uses
+0.046 × 720 = 33). `R_RunStep` takes each glyph's combined step (`R_RunAdvance`: box rounded out, truncated kern, the game's
+pair) from the reference font at the screen's pixels, then scales it by the tag's em in whole screen pixels over the
+reference em in whole screen pixels and rounds. A glyph from a fallback font, and the pair across it, steps by the
+plain rule. Measuring, wrapping and drawing all step through `R_RunStep`. Tests:
+`tests/test_renderer_font_reference_steps.c`, `client_tent.a_texttag_steps_from_the_reference_size`,
+`menu_kern_pairs.text_tags_step_from_the_005_tag`.
+
+The reference em is round(0.05 × screen lines): 30, 36, 38, 40 and 54 px at 600, 720, 768, 800 and 1080 lines. The
+kern triples measured at those five heights all follow from it, so the reference height scales with the screen and is
+not 36 px fixed.
+
+The renderer uses the plain rule for frames, tooltips and chat. The retail measurements below use
 FRIZQT except for the synthetic font control.
 
 ## Measured in 1.29.2
@@ -66,8 +95,8 @@ Kerned pairs, as one period of the pair repeated, with the steps rounded out:
 | `LT` `TL` | 34 | 36 | 33.5 | 0.81 |
 | `11` `11` | 12 | 20 | 9.4 | 0.75 |
 
-A kern of one or two pixels lands as anything from none to twice it: 1.29.2 rounds the kerned place too, which
-the engine does not (#1016). #905's size 15 steps from `A` to `I` (20 14 17 17 13 9 19 18) are the ink boxes at one
+A kern of one or two pixels lands as anything from none to twice it: these are tags, which scale whole steps from a
+reference height ([below](#separating-the-base-step-from-the-kern), [in the engine](#text-tags)). #905's size 15 steps from `A` to `I` (20 14 17 17 13 9 19 18) are the ink boxes at one
 scale (20.0 14.2 16.3 17.2 12.9 10.3 18.1 18.1), each within 1.3 pixels.
 
 The engine's size 20 tags at 1280x720 step `H` 24, `o` 19, `I` 8 and `H H` 32, as 1.29.2's; stepped by the box
@@ -100,13 +129,19 @@ the last two 1024x768.
 | 30 | 36 | 51 | 61 | 62 | 72 | 73 | 15 | -5 | -5 | -4 |
 | 0.011 / 0.6 | 10 | 14 | 17 | 17 | 20 | 20 | 4 | -1 | -1 | -1 |
 | Title | 11 | 16 | 20 | 19 | 23 | 23 | 5 | -1 | -1 | -1 |
+| Title 1280x720 | 10 | 14 | 17 | 17 | 20 | 20 | 4 | -1 | -1 | -1 |
+| Title 1920x1080 | 14 | 20 | 24 | 25 | 29 | 30 | 6 | -2 | -2 | -1 |
 
 At 720 lines, the 0.05 tag is 36 px high. Its steps for H, 1 and 7 are 26, 11 and 19. The first digits
 in 11, 17 and 71 step 7, 7 and 16. For each requested tag height in screen pixels, round the height first,
 then multiply each **combined** step by that integer divided by 36 and round to the nearest pixel. This predicts
 all 54 distances for sizes 8 through 30. Size 20 gives a 33 px height and a repeated 17 period of 6 + 15 = 21.
-The label needs its own measurement. At 1024x768 its repeated 1 steps 4 px, confirmed by D(H111111H) = 36,
-while the tag at the equivalent nominal height steps 3 px.
+The label follows the [rule](#the-rule) instead. Its em is 0.011 of the 0.6-high screen in whole pixels: 13, 14
+and 20 px at 720, 768 and 1080 lines. FRIZQT's `11`, `17` and `71` kern -162, -128 and -93 of 1000. Truncated toward
+zero, that is (-2, -1, -1) at 13 px, (-2, -1, -1) at 14 px and (-3, -2, -1) at 20 px. Add one pixel to `11` and you
+get exactly the measured kerns. Rounding to the nearest pixel would give -2 for `17` at all three sizes.
+D(H111111H) is 29, 36 and 40 there, all predicted. The engine's title matches every visible sample at 1280x720
+and 1920x1080: H7H, H17H, H71H and H111111H (the day clock covers the first three).
 
 **Control for the font.** A generated MasterFont with identical rectangular digits and letters A through F
 (1000 units per em, x 157 to 439, y 0 to 700, advance 640) isolates the pair from glyph geometry. Set every
@@ -117,10 +152,6 @@ The extra pixel follows the character pair even with no font kern. A global kern
 
 ## Differences that remain
 
-- The renderer adds the fractional font kern directly at the requested size. It lacks the whole-pixel pair
-  adjustment and the tag scaling above. For FRIZQT `11` at the portrait's 14 px em, 1.29.2's measured adjustment
-  matches truncating -162 × 14 / 1000 toward zero and adding one pixel, giving -1. Here a run of ones is narrower
-  ([#1016](https://github.com/saschb2b/open-work-work/issues/1016)).
 - A glyph draws its ink from the pen, where 1.29.2 draws its bitmap there, so the ink sits up to a pixel left of
   1.29.2's; the steps, and so a line's width, are the same.
 
