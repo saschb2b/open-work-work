@@ -335,8 +335,12 @@ void SV_CreateBaseline(void) {
         edict_t *svent = EDICT_NUM(entnum);
         /* Entities hidden from signon are not sent in baseline pages. Keep
          * their server baseline empty too, so a later snapshot add is encoded
-         * against the empty baseline the client actually has. */
-        if (!(svent->svflags & SVF_NOCLIENT)) {
+         * against the empty baseline the client actually has.
+         * Fix (#2211, docs/architecture/fog-leaks.md): every client got every entity's baseline at signon and on a
+         * rejoin, so the origin, model and owner of each unit and item at map load, seen by its player or not. Only
+         * static scenery, which each client draws from the map's own files anyway, keeps one; the rest come in their
+         * first snapshot against a null state, which costs a few bytes per unit. */
+        if (!(svent->svflags & SVF_NOCLIENT) && (svent->svflags & SVF_STATIC_SCENERY)) {
             sv.baselines[entnum] = svent->s;
         }
         svent->s.number = entnum;

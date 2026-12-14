@@ -439,8 +439,9 @@ TEST(server_net, hidden_entity_baseline_matches_what_signon_sends) {
     reset_server_state(3);
     test_edicts[0].s = (entityState_t){ .number = 0, .model = 7, .origin = { 1, 2, 3 } };
     test_edicts[1].s = (entityState_t){ .number = 1, .model = 8, .origin = { 4, 5, 6 } };
-    test_edicts[1].svflags = SVF_NOCLIENT;
+    test_edicts[1].svflags = SVF_NOCLIENT | SVF_STATIC_SCENERY;
     test_edicts[2].s = (entityState_t){ .number = 2, .model = 9, .origin = { 7, 8, 9 } };
+    test_edicts[0].svflags = test_edicts[2].svflags = SVF_STATIC_SCENERY; /* only scenery has a baseline (#2211) */
 
     SV_CreateBaseline();
 
@@ -1554,6 +1555,7 @@ TEST(server_net, new_snapshot_entity_unchanged_since_its_baseline_is_still_liste
     reset_server_state(1);
     SV_InitGame();
     test_edicts[5].s = (entityState_t){ .number = 5, .model = 3, .origin = { 64, 0, 0 } };
+    test_edicts[5].svflags = SVF_STATIC_SCENERY; /* only scenery has a baseline (#2211) */
     test_ge.num_edicts = 6;
     SV_CreateBaseline();
     svs.client_entities[0] = test_edicts[5].s;
