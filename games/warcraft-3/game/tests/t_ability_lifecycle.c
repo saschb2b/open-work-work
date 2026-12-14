@@ -1186,8 +1186,6 @@ TEST(wc3_ability_lifecycle, siphon_mana_stun_before_tick_preserves_resources) {
 /* Keep the standard neutral-drain fixture unchanged. These tests explicitly
  * enable Life Drain DataB so a missing mid-pulse guard is observable. */
 static slkTestData_t *review_life_drain_with_mana_data(void) {
-    /* parse_slk_string retains its input until free_slk_rows(), so this
-     * modified SLK fixture must outlive the helper call. */
     static char fixture[sizeof(review_slk)];
     char *cell;
     memcpy(fixture, review_slk, sizeof(fixture));

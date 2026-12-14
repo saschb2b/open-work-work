@@ -797,6 +797,8 @@ TEST(wc3_slk, map_archive_w3b_parse_stores_original_and_custom_destructables) {
     gi.MemFree(bytes);
 }
 
+/* The text is parsed when G_SetSLKRows installs it, so the fixture keeps its own copy: a caller that built the SLK in
+ * a stack buffer (t_retail_shop_contract.c) left a pointer to a returned frame, and the install read it (#1982). */
 slkTestData_t *parse_slk_string(char const *slk_text) {
     static slkField_t const schema[] = { { NULL, 0, 0 } };
     void *rows = NULL;
@@ -805,13 +807,13 @@ slkTestData_t *parse_slk_string(char const *slk_text) {
     if (!count) return NULL;
     FS_SLKFreeRows(schema, rows, count, sizeof(uint32_t));
     data = calloc(1, sizeof(*data));
-    if (data) data->text = slk_text;
+    if (data && !(data->text = strdup(slk_text))) free(data), data = NULL;
     return data;
 }
 
 void free_slk_rows(slkTestData_t *data) {
     if (!data) return;
-    free(data->rows); free(data);
+    free((char *)data->text); free(data->rows); free(data);
 }
 
 static cstring_t find_slk_value(slkTestData_t const *data, cstring_t row, cstring_t column) {
