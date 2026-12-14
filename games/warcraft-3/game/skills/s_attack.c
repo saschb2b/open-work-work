@@ -755,10 +755,19 @@ float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg) {
     /* TODO: destructables and items have damage methods of their own, not read yet; they take the amount as is. */
     if (!target->unit_state) return amount;
     if (magic ? S_UnitSpellImmune(target) : phys && ethereal) return 0.0f;
+    /* Fix (#1723): Anti-magic Shell, Hardened Skin and Defend take their share of a script's damage, as of a weapon's
+     * or a spell's; none of them reached this path. 1.29.2 (unit-damage-abilities.j): the shell's 300 took three
+     * 100-point magic hits whole and the fourth hit for 200 (Magic against Large), so it absorbs the amount before
+     * the attack type; Hardened Skin took 12 off a 20-point attack and floored a 10-point one at 3, both before 4
+     * armor (6.5, 2.4); Defend halved a 100-point pierce attack (44.6 against 89.3). Only attacks were measured for
+     * the last two. */
+    if (magic && (amount = S_AntiMagicShellAbsorb(target, amount)) <= 0.0f) return 0.0f;
+    if (dmg->attack) amount = S_HardenedSkinDamage(target, amount);
     /* TODO: retail reads the defense type as "normal" and skips armor for a unit in one flag state (0x2000000 set
      * without 0x80; seemingly a building under construction); which engine state that is has not been traced. */
     if (dmg->dtype == SCRIPT_DAMAGE_NORMAL) amount *= attack_armor_factor(target);
     amount *= G_AttackTypeDamageMultiplier(atk, target->unit_state->defense_type);
+    if (dmg->attack) amount = S_DefendDamageTaken(target, atk, amount);
     if (ethereal && !(dmg->source && !game.constants.etherealBonusAlly &&
                       G_PlayerTreatsPlayerAsAlly(target->s.player, dmg->source->s.player)))
         amount *= attack_ethereal_bonus(atk);

@@ -4990,6 +4990,7 @@ typedef struct {
     float amount;
     uint32_t atk;   /* ATTACK_TYPE_*, below SCRIPT_ATTACK_TYPES */
     uint32_t dtype; /* DAMAGE_TYPE_* */
+    bool attack;    /* UnitDamageTarget's attack flag: Hardened Skin and Defend take their share of an attack */
 } scriptDamage_t;
 /* UnitDamagePoint: dmg hits every unit at the point within radius, after delay seconds (0 or less: now). */
 typedef struct {
