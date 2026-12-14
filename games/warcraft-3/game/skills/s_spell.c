@@ -450,6 +450,13 @@ bool S_SpellTargetInRange(edict_t *caster, edict_t *target, float range) {
     return range <= 0 || Vector2_distance(&caster->s.origin2, &target->s.origin2) <= range;
 }
 
+/* 1.29.2's area spells take a unit whose collision circle reaches into the area, not only one whose centre is in it:
+ * Footmen (collision 31) 5, 15 and 25 past the edge of Thunder Clap, Blizzard, Frost Nova and the rest were hit, 35
+ * past spared (hx_geo probe, #1751). Fan of Knives is the exception and keeps measuring to the centre. */
+bool S_SpellInArea(edict_t const *target, vec2_t const *centre, float area) {
+    return Vector2_distance(&target->s.origin2, centre) <= area + MAX(0.0f, target->collision);
+}
+
 static bool spell_is_tree_interaction(ability_t const *spell) {
     return spell && (spell->proc == CAbilityGrabTree || spell->proc == CAbilityEatTree);
 }

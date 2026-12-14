@@ -285,7 +285,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityStomp) {
 #define WAR_STOMP_HITS(t) ((t)->inuse && (t) != caster && S_SpellIsAliveTarget(t) && \
                            S_SpellIsEnemy(caster, t) && G_UnitTargetType(t) == TARG_GROUND && \
                            !G_UnitIsStructure(t) && !G_UnitIsMechanical(t) && \
-                           Vector2_distance(&(t)->s.origin2, &caster->s.origin2) <= radius)
+                           S_SpellInArea(t, &caster->s.origin2, radius))
     FILTER_EDICTS(target, WAR_STOMP_HITS(target)) {
         float const duration = S_SpellResistantDuration(spell->code, level, target);
         if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && duration > 0.0f)

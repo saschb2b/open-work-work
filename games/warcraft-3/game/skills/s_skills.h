@@ -795,6 +795,7 @@ void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);
 bool S_SpellTargetInRange(edict_t *caster, edict_t *target, float range);
+bool S_SpellInArea(edict_t const *target, vec2_t const *centre, float area);
 bool S_SpellIsAliveTarget(edict_t *target);
 bool S_UnitIsCycloned(edict_t const *unit);
 bool S_CycloneRestoreLiftHeight(edict_t *unit, heroabilitystatus_t const *removed);
