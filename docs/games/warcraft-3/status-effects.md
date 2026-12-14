@@ -376,6 +376,20 @@ retain per-target partial-success semantics, and Purge may dispel even if its
 subsequent slow status cannot be allocated; these have separate ability-level
 failure semantics.
 
+## Lightning Shield reach and ticks
+
+Measured in 1.29.2 with `tools/oww.py parity tools/parity/probes/lightning-shield.j` (issue #1546): a Wand of
+Lightning Shield (`AIls`: Area1 160, DataA1 20) on a Footman at Lost Temple's sleeping centre camp.
+
+- **Reach:** a unit is hit when its centre is within Area1 plus its own collision (UnitBalance `collision`, 31 for a
+  Footman): Footmen 174 and 190 from the carrier were hit, one 204 away was not. The carrier's own size does not count.
+- **Sleepers:** a creep in natural sleep is never hit. The one 100 away woke in the same tick, untouched (the camp's
+  call for help from the hurt awake Gnoll), and was hit from the next tick on.
+- **Ticks:** DataA1 is per second, dealt as two halves 0.5 s apart (10, 10, ...), the first when the buff lands.
+- Every other unit is hit: own, allied, enemy and Neutral Hostile, never the carrier.
+
+`lsh_think` (`skills/s_orc_abilities.c`) applies these. The tests are in `t_lightning_shield_reach.c`.
+
 ## Area status partial-success regression coverage
 
 Roar remains a best-effort area cast: when one friendly target has no status
