@@ -13,8 +13,8 @@ rows and current rank. Both are point-targeted *channels*, not summons.
 | `DataC` | Damage per lizard (stock: 60; Arsp rank 1: 80, rank 2: 130) |
 | `DataD` | Explosion damage radius (stock: 275) |
 | `DataE` | Collision-to-explosion delay (stock: 0.2 s) |
-| `Area` | Length of the spawn line and forward travel distance (stock: 1000) |
-| `Range` | Maximum distance from caster to selected start point (stock: 300) |
+| `Area` | A lizard starts `Area` behind the caster, within `Area` to either side of the cast line, and runs 2 x `Area` (stock: 1000) |
+| `Range` | Maximum distance from caster to the selected point, which only gives the direction (stock: 300) |
 | `Dur` | Length of emission, not lizard lifetime (stock: 30 s) |
 | `MissileArt`, `Missilespeed` | `StampedeMissile.mdl`, 500 world units/sec |
 | `SpecialArt` | `StampedeMissileDeath.mdl` on impact |
@@ -28,8 +28,9 @@ has two exposed ranks. Do not infer rank from a base-code-only lookup.
 The shared casting pipeline charges mana, starts cooldown and owns the active
 channel. `stampede_channel_think` emits lizards at the `DataA` cadence while
 `S_SpellChannelActive()` remains true and the authored duration has not expired.
-The spawn line is perpendicular to the direction from caster to selected point;
-its length and each projectile's travel distance are the authored `Area`.
+The spawn line is perpendicular to the direction from caster to selected point,
+`Area` behind the caster and 2 x `Area` long; each lizard runs 2 x `Area`
+forward, from `Area` behind the caster to `Area` ahead of it.
 The per-channel deterministic PRNG seed is persisted in the channel thinker,
 so save/load does not reshuffle emission or change the number of lizards.
 
@@ -38,7 +39,7 @@ caster generation. The existing `g_phys.c` path owns its travel and looping
 `Stand` animation. A per-frame segment sweep catches first contact with
 eligible non-air enemy/neutral units and authored debris. On contact, the
 projectile stops moving; after `DataE`, the blast damages all eligible units
-and debris inside `DataD` **once** and presents `SpecialArt`. A lizard that
+whose collision reaches into `DataD` (`S_SpellInArea`) and debris inside it **once** and presents `SpecialArt`. A lizard that
 reaches the end of its travel without contact disappears harmlessly.
 
 Stopping, moving, stunning, silencing or killing the caster ends *future
@@ -58,11 +59,35 @@ This implements the MPQ/SLK/function file contract reported in the November
 `Area` controls the spawn-line length **and** travel distance:
 <https://github.com/Cokemonkey11/wc3-ability-doc/blob/main/sources/screwthetrees-wc3-editor-ability-insight-document/2023-11-14.md>.
 
-**Not proven to be exact retail:** the spawn distribution (a deterministic
-uniform pseudo-random offset is currently used), the exact frame of the first
-beast, whether retail allows explosions on travel expiry, how contact accounts
-for the unit's collision radius, and whether released lizards survive every
-possible interruption. Compare those with stock Warcraft III before claiming
+**Not proven to be exact retail:** whether retail allows explosions on travel
+expiry, how contact accounts for the unit's collision radius, and whether
+released lizards survive every possible interruption.
+
+## Measured in 1.29.2
+
+`tools/parity/probes/stampede-rate.j` and `tools/parity/probes/stampede-reach.j`
+(#1826), each run with
+`python3 tools/parity/probes/hero-effects-run.py PROBE --retail --native --timeout 300`.
+Four Beastmasters, Stampede level 1, each casting 250 ahead; enemy Footmen with
+20000 life, disarmed, holding position.
+
+- **Rate:** a lizard every 0.5 s (`DataA` 2) from the EFFECT at 0.50 s: blasts
+  on a row of 27 Footmen across the line fell at fixed half-second phases.
+- **Start:** `Area` behind the caster. The row at x 620 to 720 was first blasted
+  at 3.78 s (0.5 + 1553 / 500 + `DataE` 0.2 = 3.81); a Footman 500 behind the
+  caster was hit 5 times.
+- **End:** `Area` ahead of the caster. A Footman at x 1000 was first blasted at
+  4.55 s (0.5 + 1929 / 500 + 0.2 = 4.56); at x 1100, 1200, 1600 and 2000 never.
+- **Width:** within `Area` of the cast line, uniform: 43 of the 60 lizards met
+  the 1370-wide row (69 % for uniform over 2000); a Footman 850 to the side was
+  hit 4 times, one 1100 to the side never.
+- **One lizard, one blast:** every blast covered 11 to 13 Footmen of the row
+  (`DataD` 275 plus their collision each side, as [area spells](area-spell-reach.md))
+  and no unit took two hits at one moment.
+
+Before #1826 the engine started lizards on the cast point's line within
+`Area`/2 and ran them `Area`: all 60 met the row, the first at 1.3 s, and the
+Footman 500 behind the caster was never hit. Compare those with stock Warcraft III before claiming
 full visual/timing parity.
 
 ## Focused tests
@@ -71,6 +96,10 @@ full visual/timing parity.
   checks emission cadence, no generic periodic radial damage, and interruption.
 - `wc3_spell.stampede_each_beast_explodes_once_at_its_saved_impact` checks
   Rexxar-specific damage and excludes air, allied and out-of-range units.
+- `wc3_stampede_beast_path.beasts_run_from_area_behind_the_caster` checks each
+  lizard's run against the measured start, end and width.
+- `wc3_stampede_spell_immune.beast_blast_hits_a_spell_immune_enemy` checks that
+  a blast hits a spell-immune enemy.
 - `wc3_save.stampede_collision_delay_and_explosion_resume_from_save` saves a
   pending `DataE` blast, restores callback identity and verifies exactly one hit.
 - Manual: verify `ANst` / `Arsp` projectile visuals, blast, death, debris,

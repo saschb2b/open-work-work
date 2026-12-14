@@ -624,12 +624,13 @@ static uint32_t spell_channel_options(uint32_t code, uint32_t level) {
  * Ensnare and Web while EnsnareIsMagic and WebIsMagic are 0) and Level 6 Hero ultimates on anyone (1.29.2's
  * MiscGame.txt), and an ally's Heal, Holy Light, Rejuvenation and Healing Wave: 1.29.2 took and landed those on a
  * Spell Breaker and on an Avatar while refusing Inner Fire, Bloodlust, Abolish Magic and Purge there
- * (spell-immunity.md). The heals were refused before (issue #717). */
+ * (spell-immunity.md). The heals were refused before (issue #717). Stampede's beasts trampled a magic-immune Footman
+ * in 1.29.2 and spared it here before #1826. */
 static bool spell_pierces_immunity(ability_t const *ability, edict_t *caster, edict_t *target) {
     static abilityProc_t const anyone[] = {
         CAbilityDevour, CAbilityTaunt, CAbilityCleavingAttack, CAbilityDoom, CAbilityDeathAndDecay,
         CAbilityEarthquake, CAbilityLocustSwarm, CAbilityMassTeleport, CAbilityWhirlwind, CAbilityDreadLordInferno,
-        CAbilityInferno, CAbilityTornado, CAbilityTornadoSpin, CAbilityTornadoDamage,
+        CAbilityInferno, CAbilityTornado, CAbilityTornadoSpin, CAbilityTornadoDamage, CAbilityStampede,
     };
     static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave };
     if (!ability) return false;
