@@ -231,6 +231,14 @@ Frames are grouped into `UILAYOUTLAYER` layers:
 | `LAYER_TIMERDIALOG` | Warcraft III stock timer-dialog mission countdown |
 | `LAYER_LEADERBOARD` | Warcraft III stock leaderboard/counting HUD |
 
+**Draw order** (`SCR_LayerPass` in `client/cl_scrn.c`): the layers below `LAYER_MESSAGE` first (the HUD's frames:
+console, command card, info panel, inventory), then `LAYER_GAME_0`..`LAYER_GAME_3` (script panels: timer dialogs,
+leaderboard, command errors, multiboard), then `LAYER_MESSAGE` and every layer above it. 1.29.2 draws its Frames,
+such as a multiboard, over its SimpleFrames, such as the console: a board's title drew over the top bar's day clock
+(#1409). A HUD layer's tooltip frame is copied when its layer draws and drawn after every layer, so a panel never
+covers the command card's or the resource bar's tooltip. Test: `client_layout.script_panels*`,
+`client_layout.a_hud_tooltip*` (`games/warcraft-3/tests/test_client_layer_order.c`).
+
 The server controls visibility via `playerState_t.uiflags` — a bitmask where each bit corresponds to a `UILAYOUTLAYER` value. The client's `SCR_DrawLayout()` skips layers whose bit is set:
 
 ```c

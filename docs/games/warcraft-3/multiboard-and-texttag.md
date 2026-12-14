@@ -183,6 +183,10 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   Resources. The title frame is one FDF frame for every board, so `MultiboardWrite` sets the colour for that write and
   puts the FDF's back. Probe `kern-pairs.j` sets it white, and 1.29.2 drew a white title (#1408). Test:
   `wc3_multiboard_title_color.*`.
+- **Over the console.** The board draws over the HUD's console layers, the top bar's day clock included: probe
+  `kern-pairs.j` at 1280x720 drew the title's first samples over the dial's lower half in 1.29.2, where ours hid
+  them under the dial (#1409). The dial is the same size in both; see
+  [the layer draw order](../../architecture/ui-system.md#layer-system).
 - **Minimize.** The button folds the board the clicker sees to its strip, for that player only, through the state
   `MultiboardMinimize` sets (`G_SetMultiboardMinimized`); with no map board it folds Team Resources
   (`level.team_resources_collapsed_clients`). A folded board writes no backdrop, list or cells, and the button's
