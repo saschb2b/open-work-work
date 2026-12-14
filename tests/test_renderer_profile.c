@@ -87,7 +87,7 @@ static void prof_reset(int mode) {
     memset(&prof_test, 0, sizeof(prof_test));
     prof_test.mode = mode; prof_test.supported = true; prof_test.bits = 64;
     prof_test.ns = 1000;
-    ri.CvarString = prof_cvar;
+    ri.CvarString = prof_cvar; /* each test clears it at its end: the stub asserts on any other test's cvar names */
 }
 
 TEST(renderer_profile, async_results_are_not_read_early_and_use_64_bit_nanoseconds) {
@@ -106,6 +106,7 @@ TEST(renderer_profile, async_results_are_not_read_early_and_use_64_bit_nanosecon
     T_EQ(prof_test.reads, 1); T_EQ(r_prof.samples, 1); T_EQ(r_prof.gpu, 5000000000ULL);
     R_ProfileEndFrame();
     R_ProfileShutdown();
+    ri.CvarString = NULL;
 }
 
 TEST(renderer_profile, disjoint_discards_outstanding_frames_and_new_measurements_recover) {
@@ -121,6 +122,7 @@ TEST(renderer_profile, disjoint_discards_outstanding_frames_and_new_measurements
     R_ProfileBeginFrame(); R_ProfileEndFrame();
     T_EQ(r_prof.samples, 0); T_EQ(r_prof.disjoint, 1); T_EQ(r_prof.gpu, 0);
     R_ProfileShutdown();
+    ri.CvarString = NULL;
 }
 
 TEST(renderer_profile, invalid_driver_durations_are_reported_instead_of_becoming_gpu_timings) {
@@ -134,6 +136,7 @@ TEST(renderer_profile, invalid_driver_durations_are_reported_instead_of_becoming
         T_NOT_NULL(strstr(prof_test.log, "invalid=1 frame_ms=-1.000"));
         R_ProfileShutdown();
     }
+    ri.CvarString = NULL;
 }
 
 TEST(renderer_profile, busy_ring_drops_samples_without_waiting) {
@@ -142,6 +145,7 @@ TEST(renderer_profile, busy_ring_drops_samples_without_waiting) {
     T_EQ(prof_test.reads, 0); T_EQ(r_prof.busy, 1);
     T_EQ(prof_test.begin, R_GPU_FRAMES); T_EQ(prof_test.end, prof_test.begin);
     R_ProfileShutdown();
+    ri.CvarString = NULL;
 }
 
 TEST(renderer_profile, disable_and_context_restart_release_pending_queries) {
@@ -155,6 +159,7 @@ TEST(renderer_profile, disable_and_context_restart_release_pending_queries) {
     T_EQ(prof_test.reads, 1); T_EQ(prof_test.gen, gen * 2);
     R_ProfileShutdown();
     T_EQ(prof_test.del, gen * 2);
+    ri.CvarString = NULL;
 }
 
 TEST(renderer_profile, unavailable_gpu_keeps_cpu_timings_and_particle_counters) {

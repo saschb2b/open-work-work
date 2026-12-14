@@ -328,8 +328,9 @@ def run_ours(steps: list[Step], cmd: list[str], cwd: Path, env: dict, log: Path)
         game.proc.wait(max(1.0, min(QUIT_S, deadline - time.monotonic())))
     except ScriptError as err:
         error = str(err)
-    except subprocess.TimeoutExpired:
-        error = "the game did not quit after the script"
+    except subprocess.TimeoutExpired:  # an editor before #1781 had no quit: say so, not only that it timed out
+        error = ("the program has no quit command (Unknown command \"quit\"; a --base build before #1781?)"
+                 if 'Unknown command "quit"' in game.text() else "the game did not quit after the script")
     finally:
         game.close()
     names = [s.args[0] for s in steps if s.verb == "shot"]

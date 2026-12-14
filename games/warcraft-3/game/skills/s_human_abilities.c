@@ -129,8 +129,8 @@ bool S_SpellDamage(edict_t *target, edict_t *caster, float damage) {
     T_Damage(target, caster, damage); return true;
 }
 
-/* Level 6 Hero Ultimate damage pierces Magic Immunity (Bladestorm, Doom, Death and Decay).
- * Pure mode (Death and Decay 4% max HP/sec) also bypasses Hero resistance, Runed Bracers, Ethereal, and AMS. */
+/* Level 6 Hero Ultimate damage pierces Magic Immunity (Bladestorm, Doom, Death and Decay, Starfall).
+ * Pure mode also bypasses the armor table (Hero resistance), Runed Bracers, Ethereal, and AMS. */
 bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, float damage, bool pure) {
     if (!target || S_UnitInvulnerable(target)) return false;
     if (!pure) {

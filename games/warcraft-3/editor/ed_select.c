@@ -220,7 +220,7 @@ void Ed_SelDelete(void) {
  * ED_SEL_MIN each way), standing on the point the object stands on. False without a model or behind the camera.
  * TODO: World Editor 1.29.2's own mark of a selected doodad is its code's and not measured; the renderer hands the
  * editor no model bounds, so the box takes the selection circle's size, not the model's. */
-static bool Ed_SelBox(edLayer_t layer, uint32_t index, struct nk_rect *box) {
+bool Ed_SelBox(edLayer_t layer, uint32_t index, struct nk_rect *box) {
     static float const axes[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
     edModel_t const *m = Ed_RecordModel(layer, index);
     float const *pos = Ed_Pos(layer, index);

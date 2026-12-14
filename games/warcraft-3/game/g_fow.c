@@ -2140,11 +2140,12 @@ bool G_FowPlayerCanHoverEntity(uint32_t player, edict_t const *ent) {
 }
 
 bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent) {
-    bool const world_item = G_IsItem(ent);
-
+    /* The replay recorder's full view asks this for every edict as BZ_REPLAY_OBSERVER: answer it before the item
+     * lookup (#1269). */
     if (!ent || player >= MAX_PLAYERS || !G_FowReady()) {
         return true;
     }
+    bool const world_item = G_IsItem(ent);
     /* Items are neutral world objects, not owned entities. Their edict's
      * default player number must not make pickups visible through fog. */
     if (!world_item && ent->s.player < MAX_PLAYERS && G_FowPlayersShareVision(player, ent->s.player)) {
@@ -2159,11 +2160,14 @@ bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent) {
     /* An invisible entity is unseen; otherwise a Faerie Fire mark (unless hidden), seeing all units or its cell shows
      * it. The questions go in the order that skips the costly ones (#1269): a seen cell needs only invisibility, a
      * fogged one the mark and then whether it is hidden (which includes invisible). Every snapshot used to ask each
-     * edict for a mark and invisibility twice. Each question only reads, so the answer is the same. */
+     * edict for a mark and invisibility twice. Each question only reads, so the answer is the same. Doodads and
+     * destructables are never invisible or marked, so they ask neither: Divide and Conquer's 6,000 trees reading
+     * their components and empty unit states for each snapshot were most of the test. */
+    bool const fixed = (ent->svflags & SVF_STATIC_SCENERY) != 0;
     if (G_FowPlayerSeesUnits(player) || G_FowPointCell(player, &ent->s.origin2, scenery || known))
-        return !S_UnitIsInvisibleToPlayer(ent, player);
+        return fixed || !S_UnitIsInvisibleToPlayer(ent, player);
     /* Sight of the afflicted unit is not area reveal or true sight. */
-    return !world_item && G_FowFaerieFireRevealsUnit(player, ent) && !S_UnitIsHiddenFromPlayer(ent, player);
+    return !world_item && !fixed && G_FowFaerieFireRevealsUnit(player, ent) && !S_UnitIsHiddenFromPlayer(ent, player);
 }
 
 static uint8_t *G_FowPlaneForFlags(fowPlayerGrid_t *grid, uint32_t flags, uint32_t plane) {

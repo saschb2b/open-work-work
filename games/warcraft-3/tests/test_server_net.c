@@ -1480,6 +1480,36 @@ TEST(server_net, snapshot_overflow_keeps_nearest_entities_in_wire_order) {
     SV_Shutdown();
 }
 
+/* The survivors of an overflow come back in edict order however the heap left them (#1269): here every other edict,
+ * across many 64-bit words of the sort's marks, and again in a second snapshot, which must not see the first's. */
+TEST(server_net, snapshot_overflow_puts_scattered_survivors_in_wire_order) {
+    static struct client_s game_client;
+    client_t *client;
+
+    reset_server_state(1);
+    SV_InitGame();
+    client = &svs.clients[0];
+    memset(&game_client, 0, sizeof(game_client));
+    test_edicts[0].client = &game_client; client->edict = &test_edicts[0];
+    test_ge.num_edicts = 2 * MAX_PACKET_ENTITIES + 70;
+    for (int i = 1; i < test_ge.num_edicts; i++) {
+        test_edicts[i].inuse = true;
+        test_edicts[i].s.number = i; test_edicts[i].s.model = 1;
+        test_edicts[i].s.player = 1;
+        /* Even edicts nearer the further their number, odd ones beyond every even one, all inside VISUAL_DISTANCE. */
+        test_edicts[i].s.origin.x = i % 2 ? 1100.0f + 0.05f * (float)i : 0.25f * (float)i;
+    }
+    FOR_LOOP(pass, 2) {
+        clientFrame_t const *frame;
+        SV_BuildClientFrame(client);
+        frame = &client->frames[(client->built_frames - 1) & UPDATE_MASK];
+        T_EQ(frame->num_entities, MAX_PACKET_ENTITIES);
+        FOR_LOOP(i, frame->num_entities)
+            T_EQ(svs.client_entities[(frame->first_entity + i) % svs.num_client_entities].number, 2 * (i + 1));
+    }
+    SV_Shutdown();
+}
+
 /* The merge used 9999 as its "list exhausted" sentinel while entity numbers go up to MAX_GAME_ENTITIES: a delta
  * whose lists ended in entities above 9999 looped forever or dereferenced a missing entity. Spawn maps reach those
  * numbers (docs/games/warcraft-3/long-spawn-games.md). */

@@ -9,6 +9,8 @@
  * tests stay off unless they name a directory. Protocol: session.json announces the live editor; the client writes
  * request.cmd (optional first line "// id:<token>") via temp+rename; once the command buffer, scripted input queue
  * and any pending screenshot finish, the host writes response.json atomically with {"id":...,"ok":...,"lines":[...]}.
+ * While the module holds a request for the user's review (BridgeHold), an interim response.json says
+ * "pending":"review" with the lines so far, and the final one replaces it once the user decided.
  */
 #include <ctype.h>
 #include <stdio.h>
@@ -38,6 +40,7 @@ typedef struct {
     bool busy;        /* a request.cmd was loaded and its commands are draining */
     bool failed;      /* at least one reply line began with "error:" */
     bool overflow;    /* response exceeded CL_BRIDGE_MAX_LINES (logged once per request) */
+    bool held;        /* the module holds the answer (editorExport_t.BridgeHold); the pending one was written */
     PATHSTR dir;      /* mailbox directory, slashes normalized to '/' */
     char id[CL_BRIDGE_ID];
     char **lines;     /* captured reply lines for the in-flight request */
@@ -198,32 +201,41 @@ void CL_EditorBridgePoll(editorExport_t const *ex) {
     free(buf);
 }
 
-/* Flush response.json once all commands, queued input events and pending screenshots of the request have completed;
- * then the module learns the request ended (ex->BridgeEnd). */
-void CL_EditorBridgeFrame(editorExport_t const *ex) {
+/* response.json written atomically (temp + rename): the request's id, ok, its lines so far; pending marks the interim
+ * answer of a request the module holds for the user's review, so a client waits on instead of timing out. */
+static void CL_BridgeWrite(bool pending) {
     PATHSTR dst, tmp;
+    if (snprintf(dst, sizeof(dst), "%s/response.json", cl_bridge.dir) >= (int)sizeof(dst) ||
+        snprintf(tmp, sizeof(tmp), "%s/response.json.tmp", cl_bridge.dir) >= (int)sizeof(tmp))
+        return;
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return (void)fprintf(stderr, "editor: ai bridge cannot write %s\n", tmp);
+    fputs("{\"id\":", f), CL_BridgeJsonStr(f, cl_bridge.id);
+    fprintf(f, ",\"ok\":%s%s,\"lines\":[", cl_bridge.failed ? "false" : "true", pending ? ",\"pending\":\"review\"" : "");
+    FOR_LOOP(i, cl_bridge.count) {
+        if (i) fputc(',', f);
+        CL_BridgeJsonStr(f, cl_bridge.lines[i]);
+    }
+    fputs("]}\n", f);
+    if (fclose(f)) return (void)remove(tmp);
+    remove(dst);
+    if (rename(tmp, dst)) remove(tmp);
+}
+
+/* Flush response.json once all commands, queued input events and pending screenshots of the request have completed
+ * and the module holds it no longer (the user's review, ex->BridgeHold); then the module learns the request ended
+ * (ex->BridgeEnd). */
+void CL_EditorBridgeFrame(editorExport_t const *ex) {
     if (!cl_bridge.active || !cl_bridge.busy) return;
     if (!Cbuf_IsEmpty() || !CL_EditorInputIdle() || CL_ScreenshotPending()) return;
-    if (snprintf(dst, sizeof(dst), "%s/response.json", cl_bridge.dir) < (int)sizeof(dst) &&
-        snprintf(tmp, sizeof(tmp), "%s/response.json.tmp", cl_bridge.dir) < (int)sizeof(tmp)) {
-        FILE *f = fopen(tmp, "wb");
-        if (f) {
-            fputs("{\"id\":", f), CL_BridgeJsonStr(f, cl_bridge.id);
-            fprintf(f, ",\"ok\":%s,\"lines\":[", cl_bridge.failed ? "false" : "true");
-            FOR_LOOP(i, cl_bridge.count) {
-                if (i) fputc(',', f);
-                CL_BridgeJsonStr(f, cl_bridge.lines[i]);
-            }
-            fputs("]}\n", f);
-            if (!fclose(f)) {
-                remove(dst);
-                if (rename(tmp, dst)) remove(tmp);
-            } else remove(tmp);
-        }
+    if (ex->BridgeHold()) {
+        if (!cl_bridge.held) cl_bridge.held = true, CL_BridgeWrite(true);
+        return;
     }
+    CL_BridgeWrite(false);
     bool const ok = !cl_bridge.failed;
     CL_BridgeClearLines();
-    cl_bridge.busy = false;
+    cl_bridge.busy = cl_bridge.held = false;
     ex->BridgeEnd(ok);
 }
 

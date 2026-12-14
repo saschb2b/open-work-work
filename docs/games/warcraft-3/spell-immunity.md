@@ -9,7 +9,9 @@ A spell-immune unit refuses every spell except:
 
 - non-magical abilities and Level 6 Hero ultimates, on anyone (1.29.2's `MiscGame.txt`: Devour, Taunt, Cleaving
   Attack, Ensnare and Web while `EnsnareIsMagic` and `WebIsMagic` are 0, Doom, Death and Decay, Earthquake, Locust
-  Swarm, Mass Teleport, Whirlwind, Inferno, Tornado);
+  Swarm, Mass Teleport, Whirlwind, Inferno, Tornado), and Stampede, whose beasts trampled a magic-immune Footman in all
+  four areas of `tools/parity/probes/hero-effects-neutral2.j` (15 hits, 900 damage in area 0; #1826). Their damage
+  goes through `S_SpellDamageUltimate`, since `S_SpellDamage` refuses an immune target;
 - an ally's heals: Heal, Holy Light, Rejuvenation and Healing Wave. They are taken and land: Holy Light gave a Spell
   Breaker its 200 life, Heal and Rejuvenation put their buffs on it;
 - an area spell aimed at it (`dispel` on the unit is a point for Dispel Magic).

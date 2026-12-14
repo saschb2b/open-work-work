@@ -15,6 +15,10 @@ Shockwave (`AOsh`) rides the same record with a sweep of its own ([Shockwave](sh
   projectile physics moves it; `carrion_wave_think` then resolves the finite
   swept interval from `previous_position` to its current position. The initial
   and final widths are interpolated by distance travelled, not frame count.
+- Who is eligible is the row's target list and the enemy side, nothing more: AUcs `ground,air` takes mechanical
+  units, as 1.29.2's level 1 to 3 waves hit a Siege Engine for 75 / 125 / 200 like a Footman
+  (`hero-effects-undead.j`, round "Carrion Swarm", #1809). Every mechanical unit used to be dropped on top of
+  the list. Test: `t_carrion_swarm_mechanical.c`.
 - Eligible target **centres** must project within the current finite swept
   interval; the lateral test includes the target collision radius. No unit
   behind the current segment, ahead of it, or beyond `DataC` is eligible on

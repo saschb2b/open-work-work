@@ -1,0 +1,23 @@
+wait 2
+console s1; wait 1.0
+rclick 120 140; wait 2.6; console s2; wait 0.3
+rclick 300 140; wait 2.6; console s3; wait 0.3
+rclick 480 140; wait 2.6; console s4; wait 0.3
+rclick 660 140; wait 2.6; console s5; wait 0.3
+rclick 840 140; wait 2.6; console s6; wait 0.3
+rclick 120 260; wait 2.6; console s7; wait 0.3
+rclick 300 260; wait 2.6; console s8; wait 0.3
+rclick 480 260; wait 2.6; console s9; wait 0.3
+rclick 660 260; wait 2.6; console s10; wait 0.3
+rclick 840 260; wait 2.6; console s11; wait 0.3
+rclick 120 380; wait 2.6; console s12; wait 0.3
+rclick 300 380; wait 2.6; console s13; wait 0.3
+rclick 480 380; wait 2.6; console s14; wait 0.3
+rclick 660 380; wait 2.6; console s15; wait 0.3
+rclick 840 380; wait 2.6; console s16; wait 0.3
+rclick 120 500; wait 2.6; console s17; wait 0.3
+rclick 300 500; wait 2.6; console s18; wait 0.3
+rclick 480 500; wait 2.6; console s19; wait 0.3
+rclick 660 500; wait 2.6; console s20; wait 0.3
+rclick 840 500; wait 2.6; console s21; wait 0.3
+shot end

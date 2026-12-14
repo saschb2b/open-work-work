@@ -38,8 +38,9 @@ and the [Agent panel](agent-panel.md) names the request's card after it.
   so a batch never spans two requests.
 - **A batch belongs to its maker.** It keeps the request that opened it (`edCmd_t.req`, 0 for the user), and its
   group carries it. An edit by anyone else ends the batch first and lands after it alone, so a hand edit after a
-  request that left its batch open is no longer taken back with the AI's edits ([who made an
-  edit](agent-panel.md#who-made-an-edit)).
+  request that left its batch open is no longer taken back with the AI's edits. While the batch's request still runs,
+  the user's edit splits it instead: the edits so far are one step, the user's its own, and the batch stays open for
+  the request's next edits ([who made an edit](agent-panel.md#who-made-an-edit)).
 - **Its name.** A labelled batch is a group even with one edit, so the label stays (`Ed_BatchText`). An AI batch
   without a label is `AI: <first edit's name> (N edits)`. The user's groups keep World Editor's names.
 - **The last edit is the batch's.** While a batch is open, `Ed_UndoCmd` (the Edit menu's "Undo ..." and what

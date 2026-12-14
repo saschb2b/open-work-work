@@ -40,7 +40,9 @@ points on the map are given in world units.
 | `ed_place x y [facing]` | world units; degrees | The object chosen in the Doodad or Unit palette placed at exactly that point, one edit as a click's; a building, a start location or a doodad with a pathing texture goes on its grid, and the log says where it stands ([exact positions](exact-placement.md)). With a facing the placement faces that way instead of World Editor's own ([placing with a facing](choose-by-id.md#place-with-a-facing)) |
 | `ed_state` | | One line: `editor: state map= changed= dialog= focus= palette= brush= tile= cliff= shape= size= object= owner= selected= view= window=WxH scale= pointer=x,y ground=x,y doodads= units= regions= cameras= history=done/count status="..."` (and `selection=N clipboard=N paste=0|1` after `selected=`), and while the Object Editor is open ` oe= oe_raw= oe_object= oe_field= [oe_level=] oe_value="..."` |
 
-`ed_camera`, `ed_point`, `ed_stroke`, `ed_choose`, `ed_place` and `ed_state` are the editor module's and exist while it runs; `ed_place`
+| `quit` | | The editor ends, as the game's `quit` ends a game: without the save-changes question, and with a changed map the log says `editor: quit: the unsaved changes to <map> are dropped`. `tools/oww.py shot editor:MAP --do` sends it after the script's last line; closing the window still asks (#1781) |
+
+`ed_camera`, `ed_point`, `ed_stroke`, `ed_choose`, `ed_place`, `ed_state` and `quit` are the editor module's and exist while it runs; `ed_place`
 takes any point of the map, in view or not. For the others a point off the
 map, off the window or under a window part (menu, toolbar, palette, dialog, status bar) is an error, and nothing
 moves. `ed_state`'s names are identifiers, not World Editor's texts, which follow the install's language: `changed`
@@ -104,15 +106,18 @@ saves with Save As to a path outside the install, as above: Save As puts a relat
 
 | Code | What it holds |
 |---|---|
-| `client/cl_editor_input.c` | The host's commands (`ed_move` to `ed_paste`), their queue (`CL_EDIN_QUEUE`, 256 events a frame) and the pointer, buttons and modifiers they hold; `CL_EditorInputFrame` hands the queue to the module's `Event` and mirrors a key event's modifiers into `SDL_SetModState`. Text goes to `Event` like the rest, never through `SDL_PushEvent` (sdl2-compat crashed on a queued `SDL_TEXTINPUT`). Game-neutral: pixels and key names only. The game registers the same commands under `OWW_UI_TEST=1` and polls the queue before SDL's events (`CL_ScriptedInputPoll`), so `tools/oww.py shot --do` drives the game with them ([input scripts](../running-the-game.md#input-scripts)) |
+| `client/cl_editor_input.c` | The host's commands (`ed_move` to `ed_paste`), their queue (`CL_EDIN_QUEUE`, 256 events a frame) and the pointer, buttons and modifiers they hold; `CL_EditorInputFrame` hands the queue to the module's `Event` and mirrors a key event's modifiers into `SDL_SetModState`; while it does, `editorImport_t.EventScripted` (`EDITOR_API_VERSION` 15) says so, which is how the editor tells an AI request's input from the user's ([who made an edit](agent-panel.md#who-made-an-edit)). Text goes to `Event` like the rest, never through `SDL_PushEvent` (sdl2-compat crashed on a queued `SDL_TEXTINPUT`). Game-neutral: pixels and key names only. The game registers the same commands under `OWW_UI_TEST=1` and polls the queue before SDL's events (`CL_ScriptedInputPoll`), so `tools/oww.py shot --do` drives the game with them ([input scripts](../running-the-game.md#input-scripts)) |
 | `client/cl_editor.c` | A frame: window events, then the command file or the buffer once (`if (!Com_RunCommandFile()) Cbuf_Execute()`), then the scripted events, then the frame |
 | `client/editor.h` | `EDITOR_API_VERSION` 3: `editorImport_t` gained `AddCommand`, `RemoveCommand`, `Argc`, `Argv` and `InsertText`, last, so the module adds its own commands and hands steps to the host ahead of the script's next line |
-| `games/warcraft-3/editor/ed_control.c`, `ed_control.h` | `ed_camera`, `ed_point`, `ed_stroke`, `ed_place`, `ed_state` (`Ed_StateLine`), added at `Init` and removed at `Shutdown`; a world point's pixel through the last frame's view, checked against the map, the window and the window parts, and traced back to the ground point the editor would pick |
+| `games/warcraft-3/editor/ed_control.c`, `ed_control.h` | `ed_camera`, `ed_point`, `ed_stroke`, `ed_place`, `ed_state` (`Ed_StateLine`), `quit` (`ed.quit`, which ends the host's loop after the frame), added at `Init` and removed at `Shutdown`; a world point's pixel through the last frame's view, checked against the map, the window and the window parts, and traced back to the ground point the editor would pick |
 | `games/warcraft-3/editor/ed_view.c` | `Ed_MapRect`, `Ed_SetCamera` (logged outside the wheel's zoom) |
 | `games/warcraft-3/editor/ed_main.c`, `ed_nuklear.h` | The module's own clipboard hooks, so the test device has them too; typed text past `NK_INPUT_MAX` (1024 bytes a frame, Nuklear's 16 before) logged |
 | `common/cmd.c` | `wait N`; `Cbuf_InsertText`; the 128 KB buffer; a line past 1024 bytes refused; `Com_RunCommandFile`, moved from `common/main.c`, reads the whole file into the buffer |
 
-- **Checks.** `editor.scripts_drive_the_editor_through_com_cmdfile` (`games/warcraft-3/tests/test_editor_control.c`)
+- **Checks.** `editor.quit_ends_the_editor_with_and_without_changes` (`test_editor_quit.c`) ends the editor by
+  `quit` through the host's loop, before the frame limit, on the pathing map unchanged and changed; a run of
+  `tools/oww.py shot editor:MAP --do` against a program without `quit` says so (`tests/test_oww_input.py`).
+  `editor.scripts_drive_the_editor_through_com_cmdfile` (`games/warcraft-3/tests/test_editor_control.c`)
   drives the pathing map of each edition through `com_cmdfile` and the host's real loop alone, a file a stage: three
   commands that miss, the grass chosen by a click and painted by `ed_stroke`, the Layer menu clicked to the Doodad
   palette, an object placed by `ed_point` and `ed_click` and taken back by `ed_key ctrl+z`, Save As by `ed_key

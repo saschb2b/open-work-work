@@ -138,9 +138,10 @@ static bool MapTool_ObjPlace(w3MapDoc_t *doc, cstring_t arg, w3UnitTables_t *t) 
         return printf("objects: no table lists %s\n", id), false;
     site.id = FS_SLKKey(id), site.hostile = player == W3_NeutralSlot(w3i ? w3i->data : NULL);
     dooUnit_t u = W3_NewUnit(&site, pos, &seed);
-    dooUnit_t *grown = realloc(units->units, (ARRAY_COUNT(units->units) + 1) * sizeof(*grown));
-    if (!grown) return false;
+    /* the next editor id before the list grows: realloc frees the old units, which this loop read after it */
     FOR_EACH_ARRAY(dooUnit_t, o, units->units) u.editorId = MAX(u.editorId, o->editorId + 1);
+    dooUnit_t *grown = realloc(units->units, (ARRAY_COUNT(units->units) + 1) * sizeof(*grown));
+    if (!grown) return printf("objects: out of memory for -place %s\n", arg), false;
     units->units = grown, grown[ARRAY_COUNT(units->units)++] = u;
     return true;
 }

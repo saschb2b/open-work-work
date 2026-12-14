@@ -2,7 +2,7 @@
 
 ## Contract
 
-Warcraft trigger events describe an order when the order is **accepted**, not when a delayed behavior later reaches the front of a unit's queue. Open Work Work publishes the matching player-unit and unit event families from the authoritative order submission path:
+Warcraft trigger events describe an order when it **starts**: at once for an ordinary order, and when it reaches the front of the unit's queue for a Shift-queued one ([#1988](order-queue.md#queued-orders-fire-their-event-when-they-start)). Open Work Work publishes the matching player-unit and unit event families from the authoritative order submission path:
 
 | Order shape | Player-unit event | Unit event | Event context |
 |---|---|---|---|
@@ -10,11 +10,11 @@ Warcraft trigger events describe an order when the order is **accepted**, not wh
 | point | `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` (39) | `EVENT_UNIT_ISSUED_POINT_ORDER` | plus `GetOrderPointX/Y/Loc()` |
 | widget/unit target | `EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER` (40) | `EVENT_UNIT_ISSUED_TARGET_ORDER` | plus `GetOrderTarget*()` |
 
-Immediate, target, and point orders publish at acceptance. Named orders carry their retail numeric id from the complete order table (`g_orders.c`); production orders carry the produced type's rawcode instead: the building for a build placement, and the trained unit, the type upgraded into or the researched upgrade for an order issued through `IssueImmediateOrder(ById)`. See [Order Strings](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#order-strings).
+Immediate, target, and point orders publish when they start. Named orders carry their retail numeric id from the complete order table (`g_orders.c`); production orders carry the produced type's rawcode instead: the building for a build placement, and the trained unit, the type upgraded into or the researched upgrade for an order issued through `IssueImmediateOrder(ById)`. See [Order Strings](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#order-strings).
 
 ## Point orders
 
-`G_IssueUnitPointOrder()` publishes event 39/its unit-scoped counterpart only after the order has been accepted. This applies whether the order starts immediately or is appended by Shift to the per-unit FIFO. Dequeuing the stored order later must **not** publish a second issued-order event.
+`G_IssueUnitPointOrder()` publishes event 39/its unit-scoped counterpart only after the order has been accepted and started. An order appended by Shift to the per-unit FIFO publishes nothing at the click; `unit_start_next_queued_order` publishes it once, as it starts.
 
 The issued point retained for the callback is the authoritative point accepted by the order. `GetOrderPointX()` and `GetOrderPointY()` expose its coordinates and `GetOrderPointLoc()` returns an equivalent JASS location handle.
 
@@ -22,7 +22,7 @@ Rally-point changes are also point orders when a point rally target is accepted.
 
 ## Building placement
 
-A successful construction placement is a point order even though it does not pass through ordinary Move/Attack point-order dispatch. Immediate shared callers use `G_IssueBuildOrder()`. Player Shift-placement uses `G_IssueUnitBuildOrder()`, which either starts the build immediately or appends it to the worker FIFO. Both publish the issued-point event once when the snapped construction destination is accepted; delayed execution uses `G_ExecuteBuildOrder()` and does not publish again.
+A successful construction placement is a point order even though it does not pass through ordinary Move/Attack point-order dispatch. Immediate shared callers use `G_IssueBuildOrder()`. Player Shift-placement uses `G_IssueUnitBuildOrder()`, which either starts the build immediately or appends it to the worker FIFO. An order that starts at once publishes the issued-point event when the snapped construction destination is accepted. A Shift-queued one publishes it when the entry starts (`CAbilityBuild` at `A_QUEUE_ORDER_START`), as 1.29.2 does.
 
 For a build order:
 
@@ -34,7 +34,7 @@ GetOrderPointX/Y() -> accepted snapped build point
 
 Using the structure rawcode for `GetIssuedOrderId()` is important because Warcraft map triggers commonly distinguish the selected construction project by comparing the issued order ID directly with a unit rawcode.
 
-Publication happens before the worker travels to the site, including when Shift leaves that site waiting in the FIFO behind earlier work. Arrival-time/queued-start placement revalidation, resource payment, structure spawning, and construct-start/finish events are separate lifecycle stages and do not re-emit the original point-order event.
+Publication happens before the worker travels to the site; a site Shift left waiting in the FIFO publishes as the worker sets off for it. Arrival-time/queued-start placement revalidation, resource payment, structure spawning, and construct-start/finish events are separate lifecycle stages and do not re-emit the original point-order event.
 
 ## Prologue02 compatibility case
 
@@ -44,7 +44,7 @@ The missing contract was not a trigger-queue or coroutine failure: Open Work Wor
 
 ## Target orders
 
-`G_IssueUnitTargetOrder()` publishes accepted target orders at submission time. The event source preserves the selected target for `GetOrderTarget()`, `GetOrderTargetUnit()`, `GetOrderTargetItem()` and `GetOrderTargetDestructable()`. Shift-queued target orders likewise publish once at insertion rather than again when they execute.
+`G_IssueUnitTargetOrder()` publishes accepted target orders at submission time. The event source preserves the selected target for `GetOrderTarget()`, `GetOrderTargetUnit()`, `GetOrderTargetItem()` and `GetOrderTargetDestructable()`. Shift-queued target orders publish once, when they start, as queued point orders do.
 
 For a Smart order on a ground item, both issued-target events (40 and 77) carry the item even if another order
 replaces the Hero's goal before the callbacks run. `GetOrderTargetItem()` checks the event type before using

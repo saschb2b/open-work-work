@@ -797,6 +797,8 @@ static void harvest_finish_lumber_deposit(edict_t *ent) {
         G_PublishMessage(ent, GAME_MSG_HARVEST_RESUME_LUMBER, tree);
         if (!ent->inuse || ent->spawn_time != owner_spawn || ent->currentmove != return_move)
             return;
+        /* Fix (#1721): 1.29.2 gave the worker the target order harvest on its tree again at the deposit. */
+        G_PublishIssuedTargetOrder(ent, G_OrderId("harvest"), tree, ent->s.player, "harvest");
         move_reset_progress(ent);
         harvest_walk(ent);
     } else {
@@ -924,6 +926,10 @@ void harvest_cooldown(edict_t *ent) {
     if ((ent->harvest ? ent->harvest->lumber : 0) >= tuning.lumber_capacity) {
         if (S_HarvestYieldQueuedOrder(ent)) return;
         harvest_walkback(ent);
+        /* Fix (#1721): 1.29.2's Peasant and Ghoul take the target order resumeharvesting (852017) on their drop-off
+         * after the full load's backswing, where they kept harvest here. */
+        if (ent->currentmove == &harvest_move_walkback)
+            G_PublishIssuedTargetOrder(ent, G_OrderId("resumeharvesting"), ent->goalentity, ent->s.player, "resumeharvesting");
     } else if (M_IsDead(ent->goalentity)) {
         look_for_another_tree(ent);
     } else if (rest <= 0.0f) {

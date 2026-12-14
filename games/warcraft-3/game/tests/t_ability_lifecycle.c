@@ -526,7 +526,9 @@ TEST(wc3_ability_lifecycle, area_spell_presentation_resolves_authored_effect_obj
     blizzard_effect_model[0] = '\0'; blizzard_sound_path[0] = '\0';
     game_test_media.ModelIndex = review_capture_model;
     game_test_media.SoundIndex = review_capture_sound_index; game_test_media.SoundIndexAlias = review_capture_sound_index_alias;
-    T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("AOeq"), &caster->s.origin2));
+    /* Clear of the caster: Earthquake slows him too (#1790), and his BOeq art would be the last model captured. */
+    vec2_t const quake = { caster->s.origin2.x + 400.0f, caster->s.origin2.y };
+    T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("AOeq"), &quake));
     thinker = review_thinker(caster);
     T_NOT_NULL(thinker);
     FILTER_EDICTS(candidate, candidate->owner == thinker && candidate->s.model) effect = candidate;
@@ -1186,8 +1188,6 @@ TEST(wc3_ability_lifecycle, siphon_mana_stun_before_tick_preserves_resources) {
 /* Keep the standard neutral-drain fixture unchanged. These tests explicitly
  * enable Life Drain DataB so a missing mid-pulse guard is observable. */
 static slkTestData_t *review_life_drain_with_mana_data(void) {
-    /* parse_slk_string retains its input until free_slk_rows(), so this
-     * modified SLK fixture must outlive the helper call. */
     static char fixture[sizeof(review_slk)];
     char *cell;
     memcpy(fixture, review_slk, sizeof(fixture));

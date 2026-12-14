@@ -162,11 +162,11 @@ exit code, and a crash's backtrace; gdb's whole output is in `build/logs/trace-S
 
 ```sh
 # printf-style: a FORMAT (it holds a %) and its expressions; the 10 first hits of each location (--max N)
-tools/oww.py trace wc3-engine 'wc3_save.*' --at games/warcraft-3/game/g_save.c:1592 'sum=%#x' footer.checksum
+tools/oww.py trace wc3-engine 'wc3_save.*' --at games/warcraft-3/game/session/g_save.c:1592 'sum=%#x' footer.checksum
 # any type, structs too: EXPR=value per expression; `LOC if COND` filters; --bt adds a backtrace per hit
 tools/oww.py trace wc3-engine 'wc3_save.*' --at 'g_save.c:1590 if payload < 100000' size payload --bt
 # backtrace, arguments and locals at a location's first hit
-tools/oww.py trace wc3-engine 'wc3_save.*' --break games/warcraft-3/game/g_save.c:1586
+tools/oww.py trace wc3-engine 'wc3_save.*' --break games/warcraft-3/game/session/g_save.c:1586
 # each change of a value and the line that made it; set where --watch-from is first reached (default main)
 tools/oww.py trace wc3-engine 'wc3_save.sacrifice*' --watch level.time --max 3
 # a hidden game run of N frames

@@ -112,6 +112,23 @@ research is cancelled/refunded while completed research remains on the player.
 
 ## Completion and player state
 
+Research, training and a structure upgrade finish exactly their time after they start, as in 1.29.2 (#1720):
+started at 1.00, a 60 s research ends at 61.00, a Town Hall's 15 s Peasant at 16.00, Town Hall -> Keep (140 s) at
+141.00 and Barracks Footmen at 21.00, 41.00 and 61.00. Two things made them a tick off:
+
+- **The start frame.** An order (a player's click, a JASS timer) runs before the producer's think in the same frame,
+  so the first item of an empty queue gained a step in the frame it was queued and finished one tick early. It now
+  gains its first step on the tick after: a trainee while its `spawn_time` is the current time, a research or an
+  in-place upgrade while `research_t.started` is (set when queued or begun; save version 249). An item that follows
+  another starts inside the producer's think, after that tick's step, so it needs no check.
+- **Float rounding.** Each tick adds a float step, and 600 x 0.1f sums to just under 60. `G_ProductionDue`
+  (`games/warcraft-3/game/units/production_tick.h`) allows half a step of slack.
+
+Both live in `ai_train_build` (`skills/s_train.c`) and `G_RunBuildingUpgradeFrame` (`units/g_building.c`); tests in
+`games/warcraft-3/game/tests/t_production_finish_tick.c` run each case on advancing time. A test that calls the think
+directly advances `level.time` between calls, as the frame loop does. Hero revival (`revival->progress`) still
+compares plainly; its finish time is not measured.
+
 Completion clears the in-progress marker and sets the player's researched level
 to the level carried by the queue item. The command card is invalidated so the
 next level (or no button at maximum level) becomes visible immediately.
@@ -123,6 +140,11 @@ available.
 `SetPlayerTechResearched` and `AddPlayerTechResearched` use the same stat-effect
 path as normal completion. Scripted tech changes therefore update live unit
 stats rather than only changing the integer queried by JASS/AI.
+
+`SetPlayerTechResearched` holds an upgrade at its `maxlevel` (`api_player.h`): 1.29.2 left a Sorceress at Sorceress
+Adept Training 2's 405 life and 400 mana when a script set the two-level upgrade to 3, and Marksmanship at level 1
+for 2 and 3 (`tools/parity/probes/combat-upgrades.j`, #1805). A tech without levels (a unit type) is set as given.
+`AddPlayerTechResearched` past the maximum was not measured and is not held.
 
 ## Lowering research
 
@@ -602,8 +624,22 @@ as it does with the permanent armor and health bonuses. Before #1716 the bonus w
 more: a Bear Form Druid of the Claw with Redc 2 regenerated 0.333 + 2 × 0.65 a second, against retail's 0.333 + 0.65.
 1.29.2's rates after the turn (`unit-mana-regen.j`): Bear 0.985/s, ethereal Spirit Walker 1.84/s, Storm Crow with
 Redt 2 1.315/s. `wc3_morph_mana_regen.*` tests it. `health_regen_bonus` can't be zeroed the same way, because items
-(`Arel`) and JASS (`uhpr`) write to it too. A morph between two types that both list `Rotr` (Headhunter to Berserker)
-still adds Troll Regeneration twice (#1891). Mana changes at the turn itself are #1890.
+(`Arel`) and JASS (`uhpr`) write to it too: the morph subtracts the source type's `rhpr` research
+(`G_UnitUpgradeEffectBonus`) before it rebinds the type, and `SP_SpawnUnit` adds the target type's. Before #1891 a
+Headhunter turned Berserker, both listing `Rotr`, added Troll Regeneration twice: 0.25 + 2 × 0.8 = 1.85/s, against
+1.29.2's 1.05/s (`berserker-regen.j`). `wc3_morph_health_regen.*` tests it, also there and back. Mana changes at the
+turn itself are #1890.
+
+What 1.29.2 does to current mana at the turn (#1890, not modelled; `tools/parity/probes/morph-mana-landing.j`, ordered
+at 0.2 s, logged every 0.1 s): without the trainings the landing tick gains only its regeneration, as here. With Redc 2
+or Rowt 2 the landed mana is a fixed step above the last discrete mana event (spawn, the cast's payment or
+`SetUnitState`), whatever the unit held just before. The step is the same from 0, 50 or 150 mana:
+- Bear Form: +3.05 after the cast's payment, +2.05 after a later set, so 51.05 to 51.71 all landed at 52.05. The way
+  back always lands at X.07.
+- Ethereal Form: +2.18 after a set at or before 0.3 s, +0.18 after a later one, so 50.55 landed at 50.18.
+
+It looks like an internal mana value kept apart from the displayed one, carried across the morph, and it is under
+1.1 mana a morph. Modelling it waits for that internal rule.
 
 The existing info panel resolves the attack/armor upgrade holder from the unit's
 `Upgrades Used` list and the upgrade's `class`; it therefore displays the same

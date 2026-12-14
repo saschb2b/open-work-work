@@ -526,6 +526,7 @@ uint32_t S_EnduranceAuraBuff(edict_t *unit);
 uint32_t S_VampiricAuraBuff(edict_t *unit);
 uint32_t S_ThornsAuraBuff(edict_t *unit);
 uint32_t S_TrueshotAuraBuff(edict_t *unit);
+bool S_UnitHasAuraBuff(edict_t *unit, uint32_t buff); /* s_aura_buffs.c: a passive aura's buff on unit (#1840) */
 bool S_RegenerationAuraUpdateDue(edict_t *unit);
 float S_BrillianceManaRegen(edict_t *unit);
 float S_DevotionArmorBonus(edict_t *unit);
@@ -739,6 +740,7 @@ edict_t *S_CannibalizeCorpse(edict_t *caster, abilityitem_t const *spell);
 uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
 uint32_t S_SpellMorphMs(edict_t const *caster, uint32_t code); /* a morph's hold; a unit morph's type changes at its end */
+void S_SpellPublishEffect(edict_t *caster, uint32_t code); /* a lone EFFECT: a timed Hero morph's way back */
 float S_SpellRange(uint32_t code, uint32_t level);
 float S_SpellDuration(uint32_t code, uint32_t level, bool hero);
 float S_SpellHeroDuration(uint32_t code, uint32_t level, edict_t const *target);
