@@ -85,7 +85,7 @@ In 1.29.2 a `Store*` into a game cache made in one player's context reaches only
 `SyncStored*` then gives every machine the host's value. The server's one cache stands in for the host machine's, so
 `StoreInteger`, `StoreReal`, `StoreBoolean`, `StoreString` and `StoreUnit` in a player's context land only when that
 player's client is the server's own (`gi.ClientIsLocal`, the loopback client); a guest's store is left out, and
-`StoreString`/`StoreUnit` still answer true for it (`G_GameCacheStoreLands`, `api_misc.h`). `SyncStored*` and
+`StoreString`/`StoreUnit` still answer true for it (`G_OnHostMachine`, `api_misc.h`). `SyncStored*` and
 `TriggerSync*` stay no-ops. A store in the shared context lands as before. A dedicated server has no host machine,
 so there a store made in a player's context lands nowhere.
 

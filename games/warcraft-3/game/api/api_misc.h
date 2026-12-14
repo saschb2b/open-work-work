@@ -1356,35 +1356,36 @@ uint32_t SaveGameCache(jass_t *j) {
  * The server's one cache stands in for the host machine's, so such a store lands only from the host's context, the
  * player whose client is the server's own; a guest's store stays on the guest's machine. Every lane's store used to
  * land and the last, Player(27)'s, won: the GetHost idiom (store GetPlayerId(GetLocalPlayer()) + 1, sync, read) named
- * "Player 28" Troll And Elves' map chooser where retail named the host. A dedicated server has no host machine. */
-static bool G_GameCacheStoreLands(void) {
+ * "Player 28" Troll And Elves' map chooser where retail named the host. A dedicated server has no host machine.
+ * Preload's file is the host machine's too. */
+static bool G_OnHostMachine(void) {
     edict_t *ent = currentplayer ? PLAYER_ENT(currentplayer) : NULL;
     return !currentplayer || (ent && gi.ClientIsLocal(ent));
 }
 uint32_t StoreInteger(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    if (G_GameCacheStoreLands()) G_GameCacheStoreInteger(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkinteger(j, 4));
+    if (G_OnHostMachine()) G_GameCacheStoreInteger(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkinteger(j, 4));
     return 0;
 }
 uint32_t StoreReal(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    if (G_GameCacheStoreLands()) G_GameCacheStoreReal(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checknumber(j, 4));
+    if (G_OnHostMachine()) G_GameCacheStoreReal(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checknumber(j, 4));
     return 0;
 }
 uint32_t StoreBoolean(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    if (G_GameCacheStoreLands()) G_GameCacheStoreBoolean(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkboolean(j, 4));
+    if (G_OnHostMachine()) G_GameCacheStoreBoolean(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkboolean(j, 4));
     return 0;
 }
 /* StoreUnit and StoreString answer whether the store succeeded; a guest's store succeeds on the guest's machine. */
 uint32_t StoreUnit(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
     edict_t *unit = jass_checkhandle(j, 4, "unit");
-    return jass_pushboolean(j, !G_GameCacheStoreLands() || G_GameCacheStoreUnit(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), unit));
+    return jass_pushboolean(j, !G_OnHostMachine() || G_GameCacheStoreUnit(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), unit));
 }
 uint32_t StoreString(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    return jass_pushboolean(j, !G_GameCacheStoreLands() || G_GameCacheStoreString(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkstring(j, 4)));
+    return jass_pushboolean(j, !G_OnHostMachine() || G_GameCacheStoreString(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkstring(j, 4)));
 }
 uint32_t SyncStoredInteger(jass_t *j) {
     (void)jass_checkhandle(j, 1, "gamecache");
@@ -2193,7 +2194,11 @@ uint32_t IsNoVictoryCheat(jass_t *j) { return jass_pushboolean(j, G_ChatCheatOn(
 uint32_t IsNoDefeatCheat(jass_t *j) { return jass_pushboolean(j, G_ChatCheatOn(CHAT_CHEAT_NO_DEFEAT)); }
 /* Native asset preloading is not modeled; the call is recorded for PreloadGenEnd (g_preload.c). */
 uint32_t Preload(jass_t *j) {
-    G_PreloadRecord(jass_checkstring(j, 1));
+    /* Every 1.29.2 machine writes its own Preload file, so the host's holds only the host's line of a per-player
+     * string (#1402); the server's one record stands in for the host machine's, as the game cache does. A per-player
+     * argument runs this once per lane, and every lane's line used to go into the record. */
+    if (G_OnHostMachine())
+        G_PreloadRecord(jass_checkstring(j, 1));
     return 0;
 }
 uint32_t PreloadEnd(jass_t *j) {
