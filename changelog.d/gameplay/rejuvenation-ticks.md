@@ -1,0 +1,1 @@
+- **Rejuvenation heals in steps of one second.** As in 1.29.2, the first step comes a second after the cast, instead of the healing starting at once and staying a step ahead.
