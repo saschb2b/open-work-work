@@ -43,7 +43,6 @@
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define MOVE_ZERO_COLLISION_WALK 13.0f // world units; the radius a walking unit of collision 0 meets other walkers with: of 1.29.2's Shades of collision 0 walking head-on, one stood on lines up to 24 apart and neither on lines 28 apart, so a pair meets within 24 to 28 (#969)
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
-#define ROC_MAP_MIN_UNIT_SPEED 25.0f // speed; MiscGame.txt's minimum for a Reign of Chaos map; used as its MinUnitSpeed
 #define MOVE_TURN_STEP 30 // ms; retail's movement update period ("0.03" s, Warcraft III.exe 0x40d030): one global timer turns every mover by at most its turnRate once per update, 3 or 4 updates a 100 ms tick
 #define MOVE_TURN_EPOCH 3000 // ms; a common multiple of FRAMETIME and MOVE_TURN_STEP added to game time, so counting the updates of a tick that starts before time 0 needs no negative division
 #define MOVE_PATH_SERVICE 60 // ms; 1.29.2 serves path requests every two movement updates: 100 to 400 Shades ordered at once took their first steps in batches 0.06 s apart (path-queue.j, #1228)
@@ -2679,15 +2678,13 @@ void move_start_displacement(edict_t *self, vec2_t const *target) {
 
 /* Holds a speed to the limits retail holds it to: MiscGame's MinUnitSpeed..MaxUnitSpeed, MinBldgSpeed..MaxBldgSpeed
  * for a building type (an uprooted Ancient walks at 40), and the unit type's own UnitBalance minSpd/maxSpd where it
- * sets them (critters keep their 100, the Naga Sea Witch may reach 522). MiscGame.txt on its MinUnitSpeed: "Maps
- * saved with a Reign of Chaos version of the editor will use 25 for the min unit speed value since it wasn't
- * increased to 150 until Frozen Throne"; the map's w3i format is what we take for that, for `roc` (not measured). */
-static float unit_clamp_speed(edict_t const *ent, float speed, bool roc) {
+ * sets them (critters keep their 100, the Naga Sea Witch may reach 522). MiscGame.txt's note that maps saved by a
+ * Reign of Chaos editor use 25 does not hold in 1.29.2: a slowed Footman on (4)LostTemple.w3m stops at 150 (#1681). */
+static float unit_clamp_speed(edict_t const *ent, float speed) {
     UnitBalance_t const *row = ent->data.UnitBalance;
     bool const bldg = row->isBuilding || (ent->data.UnitUI && ent->data.UnitUI->isBuilding);
     float lo = bldg ? game.constants.minBldgSpeed : game.constants.minUnitSpeed;
     float hi = bldg ? game.constants.maxBldgSpeed : game.constants.maxUnitSpeed;
-    if (!bldg && roc && G_IsReignOfChaosMap(level.mapinfo)) lo = ROC_MAP_MIN_UNIT_SPEED;
     if (row->minSpeed > 0) lo = row->minSpeed;
     if (row->maxSpeed > 0) hi = row->maxSpeed;
     return MAX(lo, MIN(hi, speed));
@@ -2728,17 +2725,17 @@ static float unit_effective_speed(edict_t *ent) {
      * Aura ran at 416, where retail stops at 150 and 400. The limits are for a unit that can move: one without a
      * speed keeps 0, and so does one an effect holds through its speed (Aerial Shackles, Purge's pause). */
     if (base <= 0 || (speed <= 0 && !S_UnitCanTranslate(ent))) return 0;
-    return unit_clamp_speed(ent, speed, true);
+    return unit_clamp_speed(ent, speed);
 }
 
 float S_UnitMoveSpeed(edict_t *unit) { return unit_effective_speed(unit); }
 
-/* The base speed SetUnitMoveSpeed stores (#900): held to the unit's limits, the Reign of Chaos 25 aside. It stored the
+/* The base speed SetUnitMoveSpeed stores (#900): held to the unit's limits. It stored the
  * number as it came, so a Footman set to 0 read 0 and walked on at its type's 270, and one set to 50 read 50, where
  * 1.29.2's read and walked 150, also on (4)LostTemple.w3m, a Reign of Chaos map; 450 and 600 read 400. A type that
  * does not move (spd 0) keeps the number: not measured. */
 float S_UnitSetMoveSpeed(edict_t const *unit, float speed) {
-    return unit->data.UnitBalance->speed > 0 ? unit_clamp_speed(unit, speed, false) : speed;
+    return unit->data.UnitBalance->speed > 0 ? unit_clamp_speed(unit, speed) : speed;
 }
 
 /* Slowest move speed across a group, so the whole group travels at it. */
