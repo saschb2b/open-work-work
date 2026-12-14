@@ -888,8 +888,8 @@ script are never touched.
   as the item policy's do. Test `t_ai_cast_mana_item.c`.
 
   Every earlier "kept" (lone Heroes, a mana potion with an idle wounded Footman) had no heal to pay. Run 2 also
-  showed the computer's Paladin, with 70 mana, leaving a Knight nobody was hitting unlit for 45 s; the engine lights
-  it (#1548).
+  showed the computer's Paladin, with 70 mana, leaving a Knight nobody was hitting unlit for 45 s: a computer's caster
+  heals a friend nobody hit only at full mana ([who gets the heal](ai-spell-casting.md#who-gets-the-heal), #1548).
 - **Healing Wards and Scroll of Restoration, a lone Hero** (#580, 1.29.2; three runs of `resto.j`, `resto2.j` and
   `resto3.j` on a two-player map, not committed: Player 2 a Human computer under `StartMeleeAI human.ai` with a Town
   Hall and three Peasants, one Paladin at a time with 1000 life and 155 mana and one item, its life held each second
