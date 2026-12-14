@@ -81,6 +81,8 @@ TOOLS = [
                      "description": "Extra engine arguments, e.g. [\"+set\", \"r_render_scale\", \"75\"]"},
             "picture": {"type": "boolean", "description": "Include the picture (true)"},
             "hidden": {"type": "boolean", "description": "Hidden window (default true)"},
+            "do": {"type": "string", "description": "Input script instead of one frame, e.g. \"wait 2; click 640 "
+                                                    "400; key Escape; shot a\" (docs/running-the-game.md#input-scripts)"},
         }},
     },
     {
@@ -150,7 +152,8 @@ def call(name, args):
                 return [{"type": "text", "text": text}], not ok
             if name == "shot":
                 picture, text = oww.shot(args.get("start", "menu"), bool(args.get("roc")), int(args.get("frame") or 0),
-                                         args.get("size", "1920x1080"), list(args.get("args") or []), args.get("hidden"))
+                                         args.get("size", "1920x1080"), list(args.get("args") or []), args.get("hidden"),
+                                         do=args.get("do", ""))
                 content = [{"type": "text", "text": text}]
                 if picture and args.get("picture", True):
                     content.append(picture_content(picture))

@@ -8,12 +8,14 @@
   tools/oww.py linux [TARGET|VAR=VALUE ...]         the same make in CI's Linux image (Docker); --reset drops its tree
   tools/oww.py docs                                 CI's strict docs build (mkdocs, or a Python container without it)
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
+  tools/oww.py shot [START] --do "wait 2; click 640 400; key Escape; shot a"  an input script; its shots by name
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
   tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
   tools/oww.py misc [MAP ...]                       maptool -misc over maps; sum their gameplay constants and interface
   tools/oww.py editor [--bridge DIR] [--shot] CMD   send live AI bridge commands to the running map editor
   tools/oww.py retail MAP [--result NAME] [--driver CMD] [--clicks NAME] [--timeout S]  retail 1.29.2 under Wine
+  tools/oww.py retail MAP --do "wait 30; click 512 384; shot a"  the same input script against retail
   tools/oww.py retail [MAP] --lan --driver CMD      a host and a guest on one LAN, both at the main menu
   tools/oww.py retail MAP --video F.mkv --audio F.wav  record its screen (ffmpeg) and its sound (PipeWire)
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
@@ -519,7 +521,7 @@ def start_args(start: str) -> list[str]:
 
 def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "1920x1080",
          extra: list[str] | None = None, hidden: bool | None = None,
-         home: str | None = None) -> tuple[Path | None, str]:
+         home: str | None = None, do: str = "") -> tuple[Path | None, str]:
     if not BINARY.exists():
         ok, text = run_make("build")
         if not ok:
@@ -537,12 +539,15 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
            "+set", "vid_mode", str(VIDEO_MODES.index(size.lower())),
            "+set", "com_maxfps", "60", "+set", "r_vsync", "0",  # 60 frames ≈ one second
            "+set", "cl_camera_edge_scroll", "0",
-           *start_args(start), *(extra or []),
-           "+screenshot", str(frame), "+com_frame_limit", str(frame + 20)]
+           *start_args(start), *(extra or [])]
     started = time.time()
     # --home: the game's user folder is <home>/warcraft-3 (maps in its Maps/), not the player's own.
     root = str(Path(home).resolve()) if home else ""
     env = {**tool_env(), **({"XDG_DATA_HOME": root, "APPDATA": root} if home else {})}
+    if do:  # an input script (tools/oww_input.py) instead of one frame
+        import oww_input
+        return oww_input.shot(do, cmd, out_dir, env, f"{start} ({'RoC' if roc else 'TFT'})")
+    cmd += ["+screenshot", str(frame), "+com_frame_limit", str(frame + 20)]
     proc = run_owned(cmd, timeout=600, cwd=out_dir, env=env)
     log = (proc.stdout + proc.stderr).splitlines()
     (out_dir / "log.txt").write_text("\n".join(log) + "\n")
@@ -702,6 +707,9 @@ def main() -> int:
     s.add_argument("--size", default="1920x1080", help="window size, one of common/video_modes.h")
     s.add_argument("--visible", dest="hidden", action="store_false", default=None, help="show the window")
     s.add_argument("--home", help="scratch user folder: the game reads and writes HOME/warcraft-3, not yours")
+    s.add_argument("--do", default="", help="input script instead of one frame: \"wait 2; click 640 400; shot a\" "
+                                            "(tools/oww_input.py, docs/running-the-game.md#input-scripts)")
+    s.add_argument("--do-file", default="", help="the input script from a file")
     r = sub.add_parser("roundtrip", help="read and write maps through the map-file codecs")
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     m = sub.add_parser("melee", help="World Editor's melee rule against the maps' melee flag")
@@ -728,6 +736,8 @@ def main() -> int:
     w.add_argument("map", nargs="?", help="map to load with -loadfile; extra game arguments follow --")
     w.add_argument("--result", default="", help="PreloadGenEnd file to wait for; copied to build/retail/NAME")
     w.add_argument("--out", default="", help="where to copy the result instead")
+    w.add_argument("--do", default="", help="input script, the same verbs as shot --do; implies --fullscreen")
+    w.add_argument("--do-file", default="", help="the input script from a file")
     w.add_argument("--driver", default="",
                    help="shell command run beside the game with DISPLAY and WINEPREFIX set (clicks, screenshots); "
                         "the run ends when it does")
@@ -792,10 +802,12 @@ def main() -> int:
         import oww_retail
         if not args.cleanup and not args.map and not args.lan:
             ap.error("retail needs a MAP, --lan or --cleanup")
+        import oww_input
         ok, text = oww_retail.cleanup_text() if args.cleanup else oww_retail.run(
             args.map or "", args.result, args.timeout, args.prefix, args.size, args.fullscreen, args.driver, extra,
             args.out, args.clicks, args.lan, args.guest_prefix,
-            oww_retail.Capture(args.video, args.video_crop, args.video_fps, args.audio))
+            oww_retail.Capture(args.video, args.video_crop, args.video_fps, args.audio),
+            oww_input.read_script(args.do, args.do_file))
         print(text)
         return 0 if ok else 1
     if args.cmd == "editor":
@@ -815,7 +827,9 @@ def main() -> int:
                                               batch=not args.no_batch, intent=args.intent)
         print(text)
         return 0 if ok else 1
-    picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)
+    import oww_input
+    picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home,
+                         oww_input.read_script(args.do, args.do_file))
     print(text)
     return 0 if picture else 1
 
