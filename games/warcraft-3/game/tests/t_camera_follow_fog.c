@@ -66,4 +66,27 @@ TEST(wc3_camera_follow_fog, own_units_and_scripts_keep_their_follow) {
     G_FowShutdown();
 }
 
+/* The mode is in the raw client record (save version 257): a loaded game's follow of an enemy still ends with it. */
+TEST(wc3_camera_follow_fog, the_follow_mode_survives_a_save) {
+    cstring_t filename = Test_TempPath("wc3-camera-follow-fog.bin"), focus[] = { "camera", "selected" };
+    gameClient_t *client = cff_begin();
+    edict_t *enemy;
+    cff_unit(0, 0, CFF_SIGHT);
+    enemy = cff_unit(1, CFF_NEAR, 0);
+    G_FowUpdate();
+    G_SelectEntity(client, enemy);
+    G_ClientCommand(&g_edicts[0], 2, focus);
+    T_ASSERT(WriteGame(filename));
+    client->camera.target_mode = CAMERA_TARGET_FOLLOW; /* only the load can bring it back */
+    T_ASSERT(ReadGame(filename));
+    T_EQ(client->camera.target_mode, CAMERA_TARGET_SELECTION);
+    T_ASSERT(client->camera.target_controller == enemy);
+    G_DeselectEntity(client, enemy);
+    G_UpdateClientSelections();
+    T_NULL(client->camera.target_controller);
+    client->connected = false;
+    G_FowShutdown();
+    remove(filename);
+}
+
 #endif
