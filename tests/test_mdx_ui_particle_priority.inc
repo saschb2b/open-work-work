@@ -16,7 +16,7 @@ static void particle_priority_spawn_wisp(uint32_t frames) {
     }
 }
 
-TEST(mdx_ui, lower_priority_particles_draw_first_and_equal_ones_keep_spawn_order) {
+TEST(mdx_ui, lower_priority_particles_draw_first_and_equal_ones_draw_oldest_first) {
     test_particles_reset();
     particle_priority_spawn_wisp(3);
     R_DrawParticles();
@@ -26,10 +26,10 @@ TEST(mdx_ui, lower_priority_particles_draw_first_and_equal_ones_keep_spawn_order
     T_EQ(pcap.textures[0], particle_textures[1].texid); T_EQ(pcap.count[0], 18);
     T_EQ(pcap.sources[1], GL_SRC_ALPHA); T_EQ(pcap.dests[1], GL_ONE);
     T_EQ(pcap.textures[1], particle_textures[0].texid); T_EQ(pcap.count[1], 18);
-    /* Within a priority the list keeps its order: newest first, as R_SpawnParticle links them. */
+    /* Within a priority the oldest draws first and the newest lands on top (#1184). */
     particleVertex_t const *v = (particleVertex_t const *)pcap.drawn;
     FOR_LOOP(n, 6) {
-        T_FEQ(v[n * 6].position.x, (float)(2 - n % 3), 0.0001f);
+        T_FEQ(v[n * 6].position.x, (float)(n % 3), 0.0001f);
         T_FEQ(v[n * 6].position.y, n < 3 ? 1.0f : 0.0f, 0.0001f);
     }
     /* The order holds as the list is rebuilt the next frame, with new spawns at its head. */

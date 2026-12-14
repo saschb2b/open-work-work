@@ -125,7 +125,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Group Attack And Chase Gaps](group-attack-chase-gaps.md): remaining combat-movement parity work and acceptance coverage.
 - [Persistent Hero And Idle-Worker Shortcuts](unit-shortcuts.md)
 - [Custom Keyboard Shortcuts (CustomKeys.txt)](custom-keys.md)
-- [Deny Indicator](deny-indicator.md): "Denied" over a unit its own side killed, a Gameplay option after Reforged 2.0
+- [Deny Indicator](deny-indicator.md): "Denied" over a unit its own side killed, an Interface option after Reforged 2.0
 - [Command card layout: buttons that share a cell](command-card-layout.md)
 - [Hotkey editor (Options, Hotkeys page)](hotkey-editor.md)
 - [Quick Cast](quick-cast.md): the option that casts a targeted spell at the cursor on its hotkey

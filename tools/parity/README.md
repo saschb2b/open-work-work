@@ -185,26 +185,7 @@ pixels. The retail client is not driven by this script. The first click right af
 `uiwait` before `uiclick` avoids that. `make test-render-harness` runs `tests/test_parity_drive.py`, which checks the
 command contract with fake `gamescope`/`xdotool` executables and needs neither a display nor game data.
 
-## 1. `shot.sh` — live window capture (macOS)
-
-Launches a client, captures its GL window to a PNG by window-id (reliable even
-when the window is occluded), then kills it.
-
-```sh
-tools/parity/shot.sh --app ours   --screen menu_main -o /tmp/ours.png
-tools/parity/shot.sh --app legacy                    -o /tmp/legacy.png
-tools/parity/shot.sh --app both   -o /tmp/parity.png   # ours + Legacy, side by side*
-```
-
-`--app both` writes `*-ours.png` and `*-legacy.png`; if ImageMagick's `montage`
-is installed it also writes `*-sidebyside.png`. Options: `--data <dir>`,
-`--screen <menu_cmd>`, `--delay <sec>`, `--keep`.
-
-The Legacy client is the original at
-`/Applications/Warcraft III (Legacy)/Warcraft III.app` (v1.29.2) — the parity
-reference.
-
-## 2. `render_golden.sh` — golden-image regression test
+## `render_golden.sh` — golden-image regression test
 
 Renders each model in `golden_manifest.txt` to a **deterministic** PNG via
 `mdxtool -o` (fixed frame + seeded particle RNG → byte-stable output) and

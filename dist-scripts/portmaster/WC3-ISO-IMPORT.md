@@ -56,7 +56,7 @@ After building `build/bin/isoextract` and `build/bin/wc3setup`, run the
 synthetic fixtures with:
 
 ```sh
-python3 tools/test_wc3setup_import.py build/bin/isoextract build/bin/wc3setup
+python3 tests/test_wc3setup_import.py build/bin/isoextract build/bin/wc3setup
 ```
 
 These fixtures check recursive ISO extraction, missing members, map manifest

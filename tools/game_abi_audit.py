@@ -70,7 +70,9 @@ def main():
         # 31: ClientUserText, a player's own CustomKeys.txt from its client, as 1.29.2 read each machine's own.
         # 32: PausedFrame, the real time a paused game stands still, so its text messages time out as 1.29.2's do.
         # 33: ClientStorageReady, the receipt that lets a guest keep a named copy of this game's replay.
-        ("game_export", 33, EXPORT_DATA, ()),
+        # 34: RecordPlayer, a computer's fog sent to its entity while a replay records its perspective (#638).
+        # 35: WritePlayerState, what a player's view holds written again into a replay's STATE record (#639).
+        ("game_export", 35, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")

@@ -36,6 +36,8 @@ bool test_mouse_captured;
 uint32_t test_server_thread_joins;
 void Com_ServerWorkerJoin(void) { test_server_thread_joins++; }
 bool Com_ServerWorkerBusy(void) { return false; }
+/* Nor common/common.c: com_profile 2's tick timing (server/sv_main.c) reads a clock that stands still. */
+double Com_MonotonicMilliseconds(void) { return 0.0; }
 bool CL_MouseCaptured(void) { return test_mouse_captured; }
 char test_forwarded_command[128];
 uint32_t test_menu_return_requests;

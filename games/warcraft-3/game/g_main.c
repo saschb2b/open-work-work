@@ -2099,6 +2099,7 @@ static void G_RunFrame(void) {
      * boundary, so consume the newly published terminal result event before
      * this becomes the last simulation frame. */
     G_DrainPausedResultEvents();
+    G_PerfMark(G_PERF_AI); /* computer players' scripts and the C that serves them, apart from the map's own */
     G_BotRunFrame();
 
     G_PerfMark(G_PERF_CLIENTS);
@@ -2679,6 +2680,10 @@ static void G_ClientBegin(edict_t *edict) {
     }
 #endif
 }
+
+/* game_export.WritePlayerState: what a client was sent that lasts and the replay recorder does not keep itself (its HUD
+ * layers and windows), written to ent again for a STATE record. Both only read: the fog plane and the music state. */
+static void G_WritePlayerState(edict_t *ent) { G_FowWritePlane(ent), G_MusicSyncClient(ent->client); }
 
 /* Send this before begin; it presents server-authored map data while the client registers media. */
 /* Publish only loading media before synchronous world/entity loading can block presentation. */
@@ -3939,6 +3944,8 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.IsSnapshotPriorityEntity = G_IsSnapshotPriorityEntity;
     globals.CustomizeEntity = G_CustomizeEntity;
     globals.WriteClientDatagram = G_WriteClientDatagram;
+    globals.RecordPlayer = G_FowRecordPlayer;
+    globals.WritePlayerState = G_WritePlayerState;
     globals.GetThemeValue = G_GetThemeValue;
     globals.LoadMap = G_LoadMap;
     globals.SaveGame = WriteGame;

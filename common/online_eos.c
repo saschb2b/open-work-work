@@ -57,12 +57,14 @@ static struct {
     bool searched;    /* the last search request completed and its results are listed */
     bool search_full; /* the next and current searches list rooms without a free slot too (Online_Refresh) */
     bool rejoining;   /* guest: connected to owner without a room, to take its slot back (Online_Rejoin) */
+    bool probing;     /* guest: a P2P path to owner without a room, asking whether its game still runs (Online_Probe) */
     uint32_t leave_pending, receive_budget[2];
     uint32_t update_retry;
 } online;
 
 static void Online_Login(void);
 static void Online_UpdateHost(void);
+static void Online_EndProbe(void);
 
 static bool Online_Result(cstring_t operation, EOS_EResult result) {
     if (result == EOS_Success) return true;
@@ -139,7 +141,7 @@ static void Online_UpdateMembers(void) {
 }
 
 static onlinePeer_t *Online_Peer(EOS_ProductUserId user, NETSOURCE source) {
-    if ((!online.lobby[0] && !online.rejoining) || !user || user == online.user) return NULL;
+    if ((!online.lobby[0] && !online.rejoining && !online.probing) || !user || user == online.user) return NULL;
     if (source == NS_SERVER && !online.hosting) return NULL;
     if (source == NS_CLIENT && (online.hosting || user != online.owner)) return NULL;
     for (uint32_t i = 0; i < online.num_peers; i++) if (online.peers[i].user == user) return &online.peers[i];
@@ -157,6 +159,10 @@ static void EOS_CALL Online_ConnectionClosed(EOS_P2P_OnRemoteConnectionClosedInf
     for (int i = 0; i < 2; i++) Online_ClearAssembly(&peer->assembly[i]);
     peer->network_type = EOS_NCT_NoConnection;
     peer->closed = true;
+    if (online.probing) { /* the kept game's host ended it or holds this player no more: the list stays as it is */
+        Online_EndProbe();
+        return;
+    }
     if (!online.hosting) {
         Online_Leave();
         snprintf(online.status, sizeof(online.status), "Connection to the Internet host has closed.");
@@ -239,7 +245,7 @@ void Online_Leave(void) {
         }
     }
     online.lobby[0] = 0; online.owner = NULL;
-    online.hosting = online.connecting = online.enabled = online.rejoining = false;
+    online.hosting = online.connecting = online.enabled = online.rejoining = online.probing = false;
     /* Outstanding callbacks retain their busy flags until cancellation cleanup completes. */
     online.search_pending = online.host_dirty = online.published = online.searched = false;
     Online_ClearPeers(); Online_ClearGames();
@@ -576,6 +582,7 @@ void Online_Join(uint32_t index) {
         fprintf(stderr, "EOS %s (%s)\n", online.status, game->game.mapname); return;
     }
     if (!game->details) return; /* online_fixture's rooms have no lobby handle to join */
+    Online_EndProbe(); /* the room's members replace the rejoin row's host */
     if (map == ONLINE_MAP_MISSING) fprintf(stderr, "EOS joining without %s; it downloads from the host\n", game->game.mapname);
     EOS_LobbyDetails_Info *info = NULL;
     EOS_LobbyDetails_CopyInfoOptions copy = { .ApiVersion = EOS_LOBBYDETAILS_COPYINFO_API_LATEST };
@@ -655,6 +662,7 @@ void Online_Host(cstring_t map, cstring_t name, uint32_t players, uint32_t slots
     if (!online.hosting) {
         uint32_t crc;
         if (online.lobby[0]) return;
+        Online_EndProbe(); /* a host's peers are its room's members */
         /* the lobby's "crc", read as the guest's check and mapready read it */
         if (!Online_MapCrc(map, &crc)) {
             snprintf(online.status, sizeof(online.status), "The game map is not installed.");
@@ -717,8 +725,31 @@ bool Online_Rejoin(netadr_t const *host) {
     }
     Online_ClearPeers();
     online.owner = owner, online.peers[0].user = owner, online.num_peers = 1, online.rejoining = true;
+    online.probing = false;
     snprintf(online.status, sizeof(online.status), "Rejoining the Internet game...");
     return true;
+}
+
+/* Guest outside any room: a P2P path to a kept game's host by its Product User ID, for the Internet list's "info"
+ * (#1236). The host's transport admits only a player it holds (Online_HoldPeer), so an answer means the game runs and
+ * still waits for this player. A room of its own (Online_Join, Online_Host) ends the path first (Online_EndProbe). */
+bool Online_Probe(netadr_t const *host) {
+    EOS_ProductUserId const owner = host && host->type == NA_EOS ? EOS_ProductUserId_FromString(host->peer) : NULL;
+    if (!Online_Ready() || online.operation_pending || online.leave_pending || online.lobby[0] || online.hosting ||
+        online.rejoining || !owner) return false;
+    Online_ClearPeers();
+    online.owner = owner, online.peers[0].user = owner, online.num_peers = 1, online.probing = true;
+    return true;
+}
+
+static void Online_EndProbe(void) {
+    if (!online.probing) return;
+    EOS_P2P_CloseConnectionsOptions close = {
+        .ApiVersion = EOS_P2P_CLOSECONNECTIONS_API_LATEST, .LocalUserId = online.user, .SocketId = &online.socket
+    };
+    Online_Result("close probe", EOS_P2P_CloseConnections(online.p2p, &close));
+    Online_ClearPeers();
+    online.probing = false, online.owner = NULL;
 }
 
 void Online_Send(NETSOURCE source, int length, void const *data, netadr_t const *to) {
@@ -752,7 +783,7 @@ void Online_Send(NETSOURCE source, int length, void const *data, netadr_t const 
 }
 
 int Online_Receive(NETSOURCE source, netadr_t *from, sizeBuf_t *message) {
-    if (!online.ready || (!online.lobby[0] && !online.rejoining)) return 0;
+    if (!online.ready || (!online.lobby[0] && !online.rejoining && !online.probing)) return 0;
     uint8_t requested = source == NS_SERVER ? 0 : 1, channel, bytes[ONLINE_FRAGMENT_SIZE];
     EOS_P2P_ReceivePacketOptions options = { .ApiVersion = EOS_P2P_RECEIVEPACKET_API_LATEST,
         .LocalUserId = online.user, .MaxDataSizeBytes = sizeof(bytes), .RequestedChannel = &requested };
