@@ -1450,14 +1450,22 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
     spellTarget_t const none = { .type = SPELL_TARGET_NONE };
     bool const alive = caster && caster->inuse && !M_IsDead(caster);
     uint32_t const order = alive ? G_OrderId(S_AbilityOrder(caster, code)) : 0;
+    unitOrder_t held;
+    uint32_t const waiting = alive ? G_UnitHeldOrder(caster, &held) : 0; /* orders given during the hold (#1474) */
 
     if (alive && spell_cast_holds(caster)) spell_cast_end(thinker, caster);
     else {
         if (caster && caster->inuse)
             spell_publish_end(caster, code, G_AbilityCode(code) == MAKEFOURCC('A','N','c','r') ? &none : NULL);
         G_FreeEdict(thinker);
+        /* FINISH and ENDCAST run their triggers now, under the morph's order, as spell_cast_end runs them (#1496):
+         * they waited for the next frame and read the order given during the hold (#1474). */
+        G_RunEventsNow();
     }
     if (alive && order && G_GetCurrentOrderId(caster) == order) G_EndCurrentOrder(caster);
+    /* Fix (#1474): an order given during the hold waited for its end; 1.29.2 issued it on the frame of ENDCAST, and
+     * its triggers run in that frame too. */
+    if (waiting && caster->inuse && !M_IsDead(caster)) G_UnitIssueHeldOrder(caster, &held, waiting), G_RunEventsNow();
 }
 
 /* After the effect: an ability that took the caster over (a channel stands it, a morph or Devour's walk moves it)
