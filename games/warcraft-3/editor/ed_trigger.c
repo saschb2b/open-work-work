@@ -19,10 +19,10 @@
 #include "ed_melee.h"
 #include "ed_object.h"
 #include "games/warcraft-3/common/w3_jassgen.h"
+#include "games/warcraft-3/common/w3_trigtext.h"
 
 #define ED_TRIG_NUMBERS 1000 // names tried for a new trigger or category: "Untitled Trigger 001" to 999
 #define ED_TRIG_TYPE_NAME 3  // field of a [TriggerTypes] line: the type's name, a WorldEditStrings key
-#define ED_TRIG_PARAM_NAME 3 // field of a [TriggerParams] line: the preset's name, a key or a quoted text
 #define ED_TRIG_CAT_ICON 1   // field of a [TriggerCategories] line: the category's icon, without its extension
 #define ED_TRIG_CATS 64      // function categories whose icon is kept; 1.29.2's UI\TriggerData.txt lists 57
 #define ED_TRIG_NO_SEL INT32_MIN // ed_trig_was: the edit did not move the choice
@@ -108,11 +108,6 @@ static cstring_t const ed_trig_art[TI_COUNT] = {
     [TI_NEW_CATEGORY] = "ToolBarIcon_SE_NewCategory",
     [TI_NEW_TRIGGER] = "ToolBarIcon_SE_NewTrigger",
     [TI_NEW_COMMENT] = "ToolBarIcon_SE_NewTriggerComment",
-};
-
-/* UI\TriggerStrings.txt's section of a function's words, by its kind. */
-static cstring_t const ed_trig_words[WTG_KINDS] = {
-    "TriggerEventStrings", "TriggerConditionStrings", "TriggerActionStrings", "TriggerCallStrings",
 };
 
 static edTrigCat_t ed_trig_cats[ED_TRIG_CATS];
@@ -445,59 +440,20 @@ void Ed_TrigConvert(void) {
     W3_TextFree(&out);
 }
 
-/* Text appended to out at *n, cut at size. */
-static void Ed_TrigAdd(char *out, size_t size, size_t *n, cstring_t text, size_t len) {
-    size_t const fit = *n + 1 < size ? MIN(len, size - 1 - *n) : 0;
-    memcpy(out + *n, text, fit), *n += fit, out[*n] = '\0';
+/* A WESTRING_ key or a quoted text in World Editor's words, for w3_trigtext.c, which uses each before the next. */
+static cstring_t Ed_TrigWord(void *ctx, cstring_t key) {
+    static char text[ED_MAX_STRING];
+    (void)ctx, Ed_Resolve(Ed_Strings(), key, text);
+    return text;
 }
 
-static void Ed_TrigFuncAdd(wtgFunc_t const *f, char *out, size_t size, size_t *n);
+/* A map string or a generated global by its object's name (ed_trigtext.c). */
+static bool Ed_TrigValue(void *ctx, cstring_t value, char *out, size_t size) { return (void)ctx, Ed_TrigValueText(value, out, size); }
 
-/* A parameter's value in words: a preset's name, a variable (with its index), a function in brackets, a map string or
- * a generated global by its object's name (ed_trigtext.c), the text itself; unset, the parameter's name in the
- * function's words.
- * TODO: World Editor names an object id's object (a unit-type parameter's 'hfoo' as Footman); this shows the id. */
-static void Ed_TrigParamAdd(wtgParam_t const *p, cstring_t unset, size_t unset_len, char *out, size_t size, size_t *n) {
-    char key[ED_MAX_STRING], text[ED_MAX_STRING];
-    cstring_t const value = p->value ? p->value : "";
-    if (p->type == WTG_FUNCTION && p->call) {
-        Ed_TrigAdd(out, size, n, "(", 1), Ed_TrigFuncAdd(p->call, out, size, n), Ed_TrigAdd(out, size, n, ")", 1);
-    } else if (p->type == WTG_PRESET && W3_DataField(Stb_IniCacheFind(&edt.data, "TriggerParams", value), ED_TRIG_PARAM_NAME, key, sizeof(key))) {
-        Ed_Resolve(Ed_Strings(), key, text), Ed_TrigAdd(out, size, n, text, strlen(text));
-    } else if (p->type == WTG_UNSET) {
-        Ed_TrigAdd(out, size, n, unset, unset_len);
-    } else if (Ed_TrigValueText(value, text, sizeof(text))) {
-        Ed_TrigAdd(out, size, n, text, strlen(text));
-    } else Ed_TrigAdd(out, size, n, value, strlen(value));
-    if (!p->array || !p->index) return;
-    Ed_TrigAdd(out, size, n, "[", 1), Ed_TrigParamAdd(p->index, "", 0, out, size, n), Ed_TrigAdd(out, size, n, "]", 1);
-}
-
-/* A function as UI\TriggerStrings.txt lays it out: quoted texts and ~parameters between commas. A function the file
- * has no words for shows as its name and its parameters, which is what the data gives. */
-static void Ed_TrigFuncAdd(wtgFunc_t const *f, char *out, size_t size, size_t *n) {
-    cstring_t at = f->kind < WTG_KINDS ? Stb_IniCacheFind(&edt.words, ed_trig_words[f->kind], f->name) : NULL;
-    uint32_t next = 0;
-    if (!at) {
-        Ed_TrigAdd(out, size, n, f->name, strlen(f->name));
-        FOR_EACH_ARRAY(wtgParam_t, p, f->params) Ed_TrigAdd(out, size, n, " ", 1), Ed_TrigParamAdd(p, "?", 1, out, size, n);
-        return;
-    }
-    while (*at) {
-        if (*at == '"') {
-            size_t const len = strcspn(++at, "\"");
-            Ed_TrigAdd(out, size, n, at, len), at += len + (at[len] == '"');
-        } else if (*at == '~') {
-            size_t const len = strcspn(++at, ",");
-            if (next < ARRAY_COUNT(f->params)) Ed_TrigParamAdd(&f->params[next], at, len, out, size, n);
-            next++, at += len;
-        } else at++;
-    }
-}
-
+/* The row's words come from w3_trigtext.c, which maptool -trigtext writes with too. */
 void Ed_TrigFuncText(wtgFunc_t const *f, char *out, size_t size) {
-    size_t n = 0;
-    out[0] = '\0', Ed_TrigFuncAdd(f, out, size, &n);
+    w3TrigWords_t const w = { .words = &edt.words, .data = &edt.data, .text = Ed_TrigWord, .value = Ed_TrigValue };
+    W3_TrigFuncText(&w, f, out, size);
 }
 
 /* The icon of a function's category ([TriggerCategories] through its _Name_Category key); 0 where the data names
