@@ -183,8 +183,8 @@ static cstring_t segment_read2(wordExtractor_t *p, string_t segment) {
 
 
 /* A token buffer is zero past its token: callers take four bytes of a shorter token as a rawcode (memcpy without a
- * strlen). Clearing all MAX_SEGMENT_SIZE bytes for every token was a sixth of DotA 6.83c's game frame, ability lists
- * parsed per unit per frame (#1268); clearing only the bytes the last token wrote leaves the same buffer. */
+ * strlen). Clearing all MAX_SEGMENT_SIZE (16 KB) bytes for every token is waste; clearing only the bytes the last token
+ * wrote leaves the same buffer, as stb_fdf.h's copy does for the game module's ability lists (#1268). */
 static cstring_t segment_mark(cstring_t token, uint32_t *used) {
     *used = token ? (uint32_t)strlen(token) + 1 : 0;
     return token;

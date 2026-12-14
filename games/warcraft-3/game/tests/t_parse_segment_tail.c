@@ -1,8 +1,8 @@
 /*
  * t_parse_segment_tail.c - parse_segment (jlex.c) hands out one static buffer per token, and ability-list readers take
  * the first four bytes of a token as a rawcode without checking its length (memcpy(&code, token, 4)). The buffer was
- * cleared whole (16 KB) before every token, a sixth of DotA 6.83c's game frame (#1268); it is now cleared only where
- * the last token wrote. These pin what readers saw: the bytes after a token are zero, after a longer token, an empty
+ * cleared whole before every token, most of parse_segment's share of DotA 6.83c's game frame (#1268); it is now
+ * cleared only where the last token wrote. These pin what readers saw: the bytes after a token are zero, after a longer token, an empty
  * one and the end of the list.
  */
 #ifdef BZ_TESTS

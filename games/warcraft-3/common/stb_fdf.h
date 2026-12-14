@@ -630,9 +630,16 @@ bool eat_token(wordExtractor_t *p, cstring_t value) {
     return false;
 }
 
-cstring_t parse_segment(wordExtractor_t *p) {
-    static char seg[PARSER_MAX_SEGMENT];
-    memset(seg, 0, PARSER_MAX_SEGMENT);
+/* A segment buffer is zero past its token: ability-list readers take four bytes of a shorter token as a rawcode
+ * (memcpy without a strlen). Clearing the whole buffer for every token was most of parse_segment's time, which reached
+ * 19% of DotA 6.83c's game frame, ability lists parsed per unit per frame (#1268); clearing only the bytes the last
+ * token wrote leaves the same buffer. */
+static cstring_t parser_segment_mark(cstring_t token, uint32_t *used) {
+    *used = token ? (uint32_t)strlen(token) + 1 : 0;
+    return token;
+}
+
+static cstring_t parser_segment_read(wordExtractor_t *p, string_t seg) {
     if (*p->buffer == '\0') return NULL;
     parser_skip_ws(p);
     if (*p->buffer == '\0') return NULL;
@@ -671,11 +678,16 @@ cstring_t parse_segment(wordExtractor_t *p) {
     return seg;
 }
 
-cstring_t parse_segment2(wordExtractor_t *p) {
+cstring_t parse_segment(wordExtractor_t *p) {
     static char seg[PARSER_MAX_SEGMENT];
+    static uint32_t used; /* bytes the last token wrote, its terminator included */
+    memset(seg, 0, used);
+    return parser_segment_mark(parser_segment_read(p, seg), &used);
+}
+
+static cstring_t parser_segment_read2(wordExtractor_t *p, string_t seg) {
     string_t out = seg;
     bool quoted = false, have = false;
-    memset(seg, 0, PARSER_MAX_SEGMENT);
     if (*p->buffer == '\0') return NULL;
     parser_skip_ws(p);
     if (*p->buffer == '\0') return NULL;
@@ -699,8 +711,15 @@ cstring_t parse_segment2(wordExtractor_t *p) {
         ++p->buffer;
     }
     *out = '\0';
-    parser_rtrim(seg);
+    parser_rtrim(seg); /* what it trims it zeroes, so the bytes past strlen stay zero */
     return seg;
+}
+
+cstring_t parse_segment2(wordExtractor_t *p) {
+    static char seg[PARSER_MAX_SEGMENT];
+    static uint32_t used;
+    memset(seg, 0, used);
+    return parser_segment_mark(parser_segment_read2(p, seg), &used);
 }
 
 void parser_error(wordExtractor_t *parser) { parser->error = true; }
