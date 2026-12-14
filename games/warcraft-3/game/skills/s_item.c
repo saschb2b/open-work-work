@@ -1032,7 +1032,7 @@ BZ_ABILITY_PROC(CAbilityMechanicalCritter) {
     if (!SP_FindEmptySpaceAround(caster, unit_id, &spawn, &facing)) return false;
     critter = S_SummonAbilityAt(caster, code, unit_id, &spawn, 0.0f);
     if (!critter) return false;
-    critter->s.angle = facing;
+    critter->s.angle = critter->facing = facing;
     G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, critter, NULL, true);
     return true;
 }

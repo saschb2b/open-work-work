@@ -1411,7 +1411,7 @@ static bool spell_cast_faces(edict_t const *caster, uint32_t code, edict_t const
     if (!at || item || (spell && (spell->flags & AB_INSTANT)) || !unit_canface(caster) || !caster->data.UnitData ||
         caster->data.UnitData->turnRate <= 0.0f) return true;
     dir = Vector2_sub(at, &caster->s.origin2);
-    return Vector2_len(&dir) <= 0.001f || cosf(atan2f(dir.y, dir.x) - caster->s.angle) >= cosf(SPELL_CAST_FACING);
+    return Vector2_len(&dir) <= 0.001f || cosf(atan2f(dir.y, dir.x) - caster->facing) >= cosf(SPELL_CAST_FACING);
 }
 
 static bool spell_cast_thinker_faces(edict_t *thinker, edict_t const *caster) {
@@ -1427,8 +1427,10 @@ static bool spell_cast_thinker_faces(edict_t *thinker, edict_t const *caster) {
 static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     channel_t const *cast = G_GetChannel(thinker);
     umove_t *move = cast->resume;
-    edict_t *goal = cast->resume_goal;
-    uint32_t const spawn = cast->resume_goal_spawn_time, order = G_GetCurrentOrderId(caster);
+    edict_t *goal = cast->resume_goal, *target = thinker->goalentity;
+    uint32_t const spawn = cast->resume_goal_spawn_time, order = G_GetCurrentOrderId(caster), code = thinker->class_id;
+    uint32_t const tspawn = cast->target_spawn_time;
+    ability_t const *spell = S_SpellAbilityForCode(code);
     bool back;
 
     spell_publish_end(caster, thinker->class_id, NULL);
@@ -1438,7 +1440,16 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
      * trigger that gave the caster another order, killed or removed it, owns it from there. */
     G_RunEventsNow();
     if (!caster->inuse || M_IsDead(caster) || G_IsDeferredFree(caster) || G_GetCurrentOrderId(caster) != order) return;
-    back = move && (!goal || (goal->inuse && goal->spawn_time == spawn && !M_IsDead(goal)));
+    /* Fix (#1247): an ordered Heal repeats. Its caster, still under Heal's own order as the cooldown is ready (the
+     * backswing held to it, spell_cast_after), heals the target again while it is short of life, and ends the order
+     * once it is full, dead or gone. 1.29.2's Priest healed every 1.51 s; the engine healed once. An autocast Heal
+     * holds no Heal order: its order ends here and the next autocast picks again, as 1.29.2's did 20 ms later. */
+    if (spell && spell->proc == CAbilityHeal && order && order == G_OrderId(S_AbilityOrder(caster, code)) && target &&
+        target->inuse && target->spawn_time == tspawn && !M_IsDead(target) &&
+        target->health.value < target->health.max_value && S_CastUnitTargetSpell(caster, code, target)) return;
+    /* Fix (#1247): only a unit goal dies. An attack-move's goal is its waypoint, which has no life, so M_IsDead said
+     * dead and the caster stood; 1.29.2's Priest went on with its attack-move after an autocast Heal. */
+    back = move && (!goal || (goal->inuse && goal->spawn_time == spawn && !((goal->svflags & SVF_MONSTER) && M_IsDead(goal))));
     if (back) unit_setmove(caster, move), caster->goalentity = goal;
     else if (unit_stand(caster), caster->currentmove && caster->currentmove->think == ai_stand) G_UnitAcquire(caster);
 }
@@ -1450,14 +1461,22 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
     spellTarget_t const none = { .type = SPELL_TARGET_NONE };
     bool const alive = caster && caster->inuse && !M_IsDead(caster);
     uint32_t const order = alive ? G_OrderId(S_AbilityOrder(caster, code)) : 0;
+    unitOrder_t held;
+    uint32_t const waiting = alive ? G_UnitHeldOrder(caster, &held) : 0; /* orders given during the hold (#1474) */
 
     if (alive && spell_cast_holds(caster)) spell_cast_end(thinker, caster);
     else {
         if (caster && caster->inuse)
             spell_publish_end(caster, code, G_AbilityCode(code) == MAKEFOURCC('A','N','c','r') ? &none : NULL);
         G_FreeEdict(thinker);
+        /* FINISH and ENDCAST run their triggers now, under the morph's order, as spell_cast_end runs them (#1496):
+         * they waited for the next frame and read the order given during the hold (#1474). */
+        G_RunEventsNow();
     }
     if (alive && order && G_GetCurrentOrderId(caster) == order) G_EndCurrentOrder(caster);
+    /* Fix (#1474): an order given during the hold waited for its end; 1.29.2 issued it on the frame of ENDCAST, and
+     * its triggers run in that frame too. */
+    if (waiting && caster->inuse && !M_IsDead(caster)) G_UnitIssueHeldOrder(caster, &held, waiting), G_RunEventsNow();
 }
 
 /* After the effect: an ability that took the caster over (a channel stands it, a morph or Devour's walk moves it)
@@ -1465,6 +1484,7 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
 static void spell_cast_after(edict_t *thinker, edict_t *caster) {
     channel_t *cast = G_GetChannel(thinker);
     ability_t const *spell = S_SpellAbilityForCode(thinker->class_id);
+    abilityCooldownWindow_t cool;
     uint32_t hold;
 
     /* Fix (#1496): what the effect published (Resurrection's and Animate Dead's SUMMON) runs its triggers now, in the
@@ -1493,6 +1513,10 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
     }
     cast->phase = CAST_BACKSWING;
     cast->phase_end = G_Time() + spell_cast_ms(caster, thinker->class_id, cast->source_item, true);
+    /* Fix (#1247): Heal holds its order to its cooldown's end, where it heals again or ends (spell_cast_end); 1.29.2's
+     * Priest ended it at effect + 1.02 s, past its 0.67 s backswing, where every other cast's order ends. */
+    if (spell && spell->proc == CAbilityHeal && S_SpellCooldownWindow(caster, thinker->class_id, &cool))
+        cast->phase_end = MAX(cast->phase_end, cool.end_time);
     if (cast->phase_end <= G_Time()) spell_cast_end(thinker, caster);
 }
 
@@ -1566,8 +1590,9 @@ static edict_t *spell_cast_thinker(spellCast_t const *c) {
     cast->target_spawn_time = c->target ? c->target->spawn_time : 0;
     cast->source_item = c->item;
     cast->source_item_spawn_time = c->item_spawn;
-    /* Fix (#1247): 1.29.2 took up no acquired attack after the cast; its caster acquired afresh (spell_cast_end).
-     * TODO: an ordered attack and an attack-move still resume, unmeasured. */
+    /* Fix (#1247): 1.29.2 took up no acquired attack after the cast; its caster acquired afresh (spell_cast_end). An
+     * ordered attack and an attack-move an autocast interrupted went on (cast-resume-auto.j); an ordered cast replaces
+     * the order, after which retail's Paladins stood (cast-resume.j). */
     if (spell_interrupter == caster && spell_interrupt_ordered && !spell_cast_holds(caster)) {
         cast->resume = caster->currentmove;
         cast->resume_goal = caster->goalentity;
@@ -2493,7 +2518,7 @@ edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *
     art = G_AbilityEffectArt(code, WC3_EFFECT_MISSILE, 0);
     missile->class_id = code;
     missile->s.origin = caster->s.origin;
-    missile->s.angle = caster->s.angle;
+    missile->facing = caster->facing;
     missile->s.model = art ? G_RegisterModel(art) : 0;
     missile->s.player = caster->s.player;
     G_InheritUnitTeamColor(missile, caster);

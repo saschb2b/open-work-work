@@ -146,7 +146,7 @@ uint32_t GetUnitFacing(jass_t *j) {
 uint32_t SetUnitFacing(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     float facingAngle = jass_checknumber(j, 2);
-    if (whichUnit) whichUnit->s.angle = DEG2RAD(facingAngle);
+    if (whichUnit) whichUnit->facing = DEG2RAD(facingAngle);
     return 0;
 }
 
@@ -154,7 +154,7 @@ uint32_t SetUnitFacingTimed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     float facingAngle = jass_checknumber(j, 2);
 //    float duration = jass_checknumber(j, 3);
-    if (whichUnit) whichUnit->s.angle = DEG2RAD(facingAngle);
+    if (whichUnit) whichUnit->facing = DEG2RAD(facingAngle);
     return 0;
 }
 
@@ -973,12 +973,16 @@ uint32_t UnitItemInSlot(jass_t *j) {
  * stubs that returned false, so Monolith's computer ally never used its shard. */
 uint32_t UnitUseItem(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
-    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE)));
+    return jass_pushboolean(j, G_ScriptUseItem(whichUnit, whichItem));
 }
 uint32_t UnitUseItemPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
     spellTarget_t const aim = { .type = SPELL_TARGET_POINT, .point = { jass_checknumber(j, 3), jass_checknumber(j, 4) } };
-    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &aim));
+    /* 1.29.2 answers false whether the item was used or not: a Flare Gun, a Crystal Ball and a Staff of Silence fired,
+     * a Flare Gun at a point off the map and a potion did not (#1525, tools/parity/probes/unit-use-item-more.j). This
+     * answered whether the use was taken. */
+    G_OrderUseItem(whichUnit, whichItem, &aim);
+    return jass_pushboolean(j, false);
 }
 uint32_t UnitUseItemTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");

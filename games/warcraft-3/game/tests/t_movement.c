@@ -641,7 +641,7 @@ TEST(wc3_movement, worker_resource_gold_approach_ignores_live_units) {
 
     worker->collision = 16.0f;
     worker->unitinfo.MoveSpeed = 190.0f;
-    worker->s.angle = 0.0f;
+    worker->facing = 0.0f;
     blocker->collision = 16.0f;
     blocker->s.model = 1;
     blocker->movetype = MOVETYPE_NONE;
@@ -682,7 +682,7 @@ TEST(wc3_movement, worker_resource_static_detour_uses_worker_radius) {
 
     worker->collision = 16.0f;
     worker->unitinfo.MoveSpeed = 190.0f;
-    worker->s.angle = 0.0f;
+    worker->facing = 0.0f;
     mine->collision = 128.0f;
     mine->s.model = 1;
     mine->movetype = MOVETYPE_NONE;
@@ -932,7 +932,7 @@ TEST(wc3_movement, worker_resource_tree_approach_keeps_live_unit_collision) {
 
     worker->collision = 16.0f;
     worker->unitinfo.MoveSpeed = 190.0f;
-    worker->s.angle = 0.0f;
+    worker->facing = 0.0f;
     blocker->collision = 16.0f;
     blocker->s.model = 1;
     blocker->movetype = MOVETYPE_NONE;
@@ -964,7 +964,7 @@ TEST(wc3_movement, worker_resource_lumber_return_ignores_live_units) {
 
     worker->collision = 16.0f;
     worker->unitinfo.MoveSpeed = 190.0f;
-    worker->s.angle = 0.0f;
+    worker->facing = 0.0f;
     S_SetCarriedResource(worker, RETURN_RESOURCE_LUMBER, 10);
     blocker->collision = 16.0f;
     blocker->s.model = 1;
@@ -1229,7 +1229,7 @@ TEST(wc3_movement, lumber_local_route_resolves_heading_while_flow_pending) {
 
     worker->collision = 16.0f;
     worker->unitinfo.MoveSpeed = 190.0f;
-    worker->s.angle = 1.5707963f; /* stale north-facing movement is legal */
+    worker->facing = 1.5707963f; /* stale north-facing movement is legal */
     tree->collision = 0.0f;
 
     /* A full-height wall blocks the direct approach so the first Harvest tick
@@ -1423,7 +1423,7 @@ TEST(wc3_movement, retained_route_step_stops_at_current_turn) {
     T_ASSERT(unit_issueorder(unit, "move", &dest));
     G_BeginMovement(unit);
     unit->unitinfo.MoveSpeed = 3000.0f;
-    unit->s.angle = 0.0f;
+    unit->facing = 0.0f;
     unit->movement->heading = 0.0f;
     unit->movement->flow_direct = false;
     unit->movement->path.valid = true;
@@ -1447,7 +1447,7 @@ TEST(wc3_movement, corrected_approach_step_does_not_overshoot) {
     vec2_t const dest = {400.0f, 0.0f};
     T_ASSERT(unit_issueorder(unit, "move", &dest));
     unit->unitinfo.MoveSpeed = 3000.0f;
-    unit->s.angle = unit->movement->heading = 0.0f;
+    unit->facing = unit->movement->heading = 0.0f;
     unit->movement->flow_direct = true;
     unit->movement->flow_fallback_state = MOVE_FALLBACK_APPLIED;
     unit->movement->flow_fallback_approach = (vec2_t){7.0f, 0.0f};
@@ -1463,7 +1463,7 @@ TEST(wc3_movement, near_goal_snap_respects_propwindow) {
     T_ASSERT(unit_issueorder(unit, "move", &dest));
     unit->unitinfo.PropWindow = DEG2RAD(10.0f);
     unit->unitinfo.MoveSpeed = 3000.0f;
-    unit->s.angle = 3.14159265f; /* face away from the goal */
+    unit->facing = 3.14159265f; /* face away from the goal */
     T_ASSERT(unit_movedistance(unit) > 8.0f);
     T_NOT_NULL(unit->currentmove->think);
     unit->currentmove->think(unit);
@@ -1496,7 +1496,7 @@ TEST(wc3_movement, pending_field_with_no_heading_cannot_move) {
     unit->movement->path.valid = false;
     unit->movement->route_resume_active = false;
     unit->movement->nav_state = MOVE_NAV_WAITING;
-    unit->s.angle = unit->movement->heading = 0.0f;
+    unit->facing = unit->movement->heading = 0.0f;
     unit_moveindirection(unit);
     T_FEQ(unit->s.origin2.x, 0.0f, 0.01f);
     T_STREQ(unit->animation_request, "stand");
@@ -1617,7 +1617,7 @@ TEST(wc3_movement, nearby_move_starts_on_accelerated_waypoint) {
 
     unit->collision = 16.0f;
     unit->unitinfo.MoveSpeed = 190.0f;
-    unit->s.angle = 0.0f;
+    unit->facing = 0.0f;
     order_move(unit, Waypoint_add(&dest));
     unit->currentmove->think(unit);
 
@@ -1644,7 +1644,7 @@ TEST(wc3_movement, turn_lag_does_not_step_away_from_route_heading) {
     CM_SetupTestPathmap(CELLS, CELLS, pathmap);
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-1024.0f, -1024.0f}, .max = {1024.0f, 1024.0f}));
     unit->unitinfo.MoveSpeed = 190.0f;
-    unit->s.angle = 0.0f;
+    unit->facing = 0.0f;
     order_move(unit, Waypoint_add(&dest));
     before = Vector2_distance(&unit->s.origin2, &dest);
     unit->currentmove->think(unit);
@@ -1667,11 +1667,11 @@ TEST(wc3_movement, turn_lag_facing_must_agree_with_resolved_route_heading) {
     CM_SetupTestWorldBounds(&MAKE(box2_t,
         .min = {-1024.0f, -1024.0f}, .max = {1024.0f, 1024.0f}));
     unit->unitinfo.MoveSpeed = 190.0f;
-    unit->s.angle = 0.0f;
+    unit->facing = 0.0f;
     order_move(unit, Waypoint_add(&dest));
     unit->currentmove->think(unit);
 
-    T_ASSERT(Vector2_dot(&(vec2_t){cosf(unit->s.angle), sinf(unit->s.angle)},
+    T_ASSERT(Vector2_dot(&(vec2_t){cosf(unit->facing), sinf(unit->facing)},
                          &(vec2_t){cosf(unit->movement->heading), sinf(unit->movement->heading)}) < 0.0f);
     T_ASSERT(unit->s.origin2.x < 320.0f);
     T_FEQ(unit->s.origin.x, unit->s.origin2.x, 0.001f);
@@ -2023,7 +2023,7 @@ TEST(wc3_movement, gold_three_workers_hold_while_shared_route_is_pending) {
         workers[i]->collision = 16.0f;
         workers[i]->health.value = workers[i]->health.max_value = 250.0f;
         workers[i]->unitinfo.MoveSpeed = 190.0f;
-        workers[i]->s.angle = 0.0f; /* stale facing points east, away from mine */
+        workers[i]->facing = 0.0f; /* stale facing points east, away from mine */
         unit_stand(workers[i]);
         origin[i] = workers[i]->s.origin2;
         harvest_gold_start(workers[i], mine);
@@ -2188,7 +2188,7 @@ TEST(wc3_movement, gold_return_holds_while_shared_route_is_pending) {
 
     worker->collision = 16.0f;
     worker->unitinfo.MoveSpeed = 190.0f;
-    worker->s.angle = 0.0f; /* stale facing points east, away from hall */
+    worker->facing = 0.0f; /* stale facing points east, away from hall */
     S_SetCarriedResource(worker, RETURN_RESOURCE_GOLD, 10);
     worker->s.renderfx |= RF_HAS_GOLD;
     worker->orders->resource_goal = mine;
@@ -3303,12 +3303,12 @@ TEST(wc3_movement, wisp_autoharvest_reaches_tree_from_blocked_approach) {
     tree_path->width = tree_path->height = 4;
     memcpy(tree_path->map, tree_cells, sizeof(tree_cells));
     tree->pathtex = G_GetDestructable(tree)->alive_pathtex = tree_path;
-    tree->s.angle = 4.712389f; /* NightElf07 ATtr records use this rotation. */
+    tree->facing = 4.712389f; /* NightElf07 ATtr records use this rotation. */
     G_GetDestructable(tree)->placement_solid = true;
     G_GetDestructable(tree)->pathing_active = true;
     for (int i = 0; i < 3; i++) {
         nearby_trees[i]->pathtex = G_GetDestructable(nearby_trees[i])->alive_pathtex = tree_path;
-        nearby_trees[i]->s.angle = 4.712389f;
+        nearby_trees[i]->facing = 4.712389f;
         G_GetDestructable(nearby_trees[i])->placement_solid = true;
         G_GetDestructable(nearby_trees[i])->pathing_active = true;
     }
@@ -4116,7 +4116,7 @@ TEST(wc3_movement, rectangular_bridge_support_bounds_follow_quarter_turns) {
         bridge->pathtex = (pathTex_t *)&bridge_path;
         bridge->s.origin = MAKE(vec3_t, 0.0f, 0.0f, 100.0f);
         bridge->targtype = TARG_BRIDGE;
-        bridge->s.angle = angle * (float)M_PI / 2.0f;
+        bridge->facing = angle * (float)M_PI / 2.0f;
         G_RegisterGroundSurface(bridge);
 
         unit->s.origin.x = width * 0.5f - 1.0f;
@@ -4523,7 +4523,7 @@ TEST(wc3_movement, immobile_unit_neither_moves_nor_rotates) {
     edict_t *unit = make_moving_unit(0.0f, 0.0f);
     edict_t *wp = alloc_test_unit(0, 100.0f, 100.0f);
     vec2_t const origin = unit->s.origin2;
-    float const angle = unit->s.angle;
+    float const angle = unit->facing;
     unit->aiflags |= AI_IMMOBILE;
     unit->goalentity = wp;
 
@@ -4532,7 +4532,7 @@ TEST(wc3_movement, immobile_unit_neither_moves_nor_rotates) {
 
     T_FEQ(unit->s.origin2.x, origin.x, 0.01f);
     T_FEQ(unit->s.origin2.y, origin.y, 0.01f);
-    T_FEQ(unit->s.angle, angle, 0.01f);
+    T_FEQ(unit->facing, angle, 0.01f);
     T_NULL(unit->movement);
 }
 
@@ -4548,14 +4548,14 @@ TEST(wc3_movement, propwin_turns_in_place_until_inside_authored_window) {
     unit->unitinfo.PropWindow = DEG2RAD(data.propWin);
     unit->unitinfo.TurnSpeed = data.turnRate;
     unit->unitinfo.MoveSpeed = 100.0f;
-    unit->s.angle = 0.0f;
+    unit->facing = 0.0f;
 
     unit_changeangle_towards_point(unit, &target);
     unit_moveindirection(unit);
 
     T_FEQ(unit->s.origin2.x, origin.x, 0.001f);
     T_FEQ(unit->s.origin2.y, origin.y, 0.001f);
-    T_ASSERT(fabsf(unit->s.angle) > 0.01f);
+    T_ASSERT(fabsf(unit->facing) > 0.01f);
 }
 
 TEST(wc3_movement, propwin_turning_keeps_stand_animation_advancing) {
@@ -4569,7 +4569,7 @@ TEST(wc3_movement, propwin_turning_keeps_stand_animation_advancing) {
     unit->unitinfo.PropWindow = DEG2RAD(data.propWin);
     unit->unitinfo.MoveSpeed = 100.0f;
     unit->goalentity = alloc_test_unit(0, target.x, target.y);
-    unit->s.angle = 0.0f;
+    unit->facing = 0.0f;
     unit_issueorder(unit, "move", &target);
     unit->animation = &stand;
     unit->animation_request = G_InternAnimationName("stand");
@@ -4594,7 +4594,7 @@ TEST(wc3_movement, propwin_large_window_allows_translation_while_turning) {
     unit->data.UnitData = &data;
     unit->unitinfo.PropWindow = DEG2RAD(data.propWin);
     unit->unitinfo.MoveSpeed = 100.0f;
-    unit->s.angle = 0.0f;
+    unit->facing = 0.0f;
 
     unit_changeangle_towards_point(unit, &target);
     unit_moveindirection(unit);
@@ -4613,7 +4613,7 @@ TEST(wc3_movement, propwin_uses_mutable_runtime_unit_value) {
     unit->data.UnitData = &data;
     unit->unitinfo.PropWindow = DEG2RAD(10.0f);
     unit->unitinfo.MoveSpeed = 100.0f;
-    unit->s.angle = 0.0f;
+    unit->facing = 0.0f;
 
     unit_changeangle_towards_point(unit, &target);
     unit_moveindirection(unit);
@@ -4631,7 +4631,7 @@ TEST(wc3_movement, zero_propwin_blocks_translation) {
     unit->data.UnitData = &data;
     unit->unitinfo.PropWindow = 0.0f;
     unit->unitinfo.MoveSpeed = 100.0f;
-    unit->s.angle = 0.0f;
+    unit->facing = 0.0f;
     unit_changeangle_towards_point(unit, &target);
     unit_moveindirection(unit);
     T_FEQ(unit->s.origin2.x, origin.x, 0.001f);
@@ -5951,7 +5951,7 @@ TEST(wc3_movement, haunted_mine_uses_acolyte_ring_slots_and_parent_gold) {
         edict_t *effect = haunted_ring_effect_slot(haunted, slot);
         float const angle = (float)(M_PI / 2.0 + (M_PI * 2.0 / 5.0) * slot);
         T_NOT_NULL(effect);
-        T_FEQ(effect->s.angle, angle, 0.001f);
+        T_FEQ(effect->facing, angle, 0.001f);
     }
     T_EQ(parent->resources, 100);
     level.time = 2500;
@@ -6050,7 +6050,7 @@ TEST(wc3_movement, scripted_haunted_mine_creation_binds_parent) {
     haunted = S_CreateBlightedGoldmine(0, &point, 90.0f);
     T_NOT_NULL(haunted);
     T_EQ(G_GetMineOverlay(haunted)->parent, parent);
-    T_FEQ(haunted->s.angle, 90.0f, 0.001f);
+    T_FEQ(haunted->facing, 90.0f, 0.001f);
     T_EQ(parent->resources, 3200);
     T_ASSERT(parent->s.renderfx & RF_HIDDEN);
     T_ASSERT(G_UnitHasFlag(parent, UNIT_FLAG_PAUSED));

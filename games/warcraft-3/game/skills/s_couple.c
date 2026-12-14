@@ -64,7 +64,7 @@ static void couple_execute(edict_t *caster, spellTarget_t st, abilityitem_t cons
 		        (cstring_t)&result, (cstring_t)&spell->code);
 		return;
 	}
-	rider->s.angle = caster->s.angle;
+	rider->s.angle = rider->facing = caster->facing;
 	G_ActivateUnitFood(rider);
 	if (rider->stand) rider->stand(rider);
 	if (spell->ability && spell->ability->proc == CAbilityCoupleInstant)
@@ -267,7 +267,7 @@ static edict_t *decouple_spawn(edict_t *rider, uint32_t unit_id, bool offset_fro
 		fprintf(stderr, "WC3_COUPLE: failed to spawn companion %.4s on dismount\n", (cstring_t)&unit_id);
 		return NULL;
 	}
-	ent->s.angle = rider->s.angle;
+	ent->s.angle = ent->facing = rider->facing;
 	if (offset_from_partner) {
 		vec2_t const requested = { rider->s.origin2.x + 64.0f, rider->s.origin2.y };
 		vec2_t position;

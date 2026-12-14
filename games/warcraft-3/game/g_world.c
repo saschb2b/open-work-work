@@ -22,7 +22,7 @@ bool entity_is_pathing_ignored(edict_t const *ent) {
  * non-destructable footprints retain their axis-aligned contract. */
 static void entity_pathtex_transform(pathTexTransformParams_t const *params, pathTexTransform_t *transform) {
     pathTex_t const *pt = params ? params->pathtex : NULL;
-    float const angle = params && params->ent ? params->ent->s.angle : 0.0f;
+    float const angle = params && params->ent ? params->ent->facing : 0.0f;
     int quarter;
 
     if (!transform || !pt) return;

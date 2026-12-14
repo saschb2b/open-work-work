@@ -43,7 +43,7 @@ edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t con
     preview->s.origin.y = location->y;
     preview->s.origin.z = CM_GetHeightAtPoint(location->x, location->y);
     preview->s.scale = 1.0f;
-    preview->s.angle = -M_PI / 2;
+    preview->facing = -M_PI / 2;
     preview->s.player = builder->s.player;
     SP_CallSpawn(preview);
     preview->owner = builder; /* lets direct indicator removal detach accepted build intent */
@@ -2367,7 +2367,7 @@ static void G_ReleaseConstructionWorker(edict_t *building, bool completed) {
         float angle;
         if (SP_FindUnitExitPosition(building, worker, &origin, &angle)) {
             worker->s.origin2 = origin;
-            worker->s.angle = angle - M_PI;
+            worker->s.angle = worker->facing = angle - M_PI;
         }
     }
     gi.LinkEntity(worker);

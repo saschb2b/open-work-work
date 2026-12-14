@@ -539,7 +539,7 @@ static bool ShowTrainedUnit(edict_t *townhall, edict_t *unit) {
         return false;
     }
     unit->s.origin2 = origin;
-    unit->s.angle = angle;
+    unit->s.angle = unit->facing = angle;
     G_SetUnitFlag(unit, UNIT_FLAG_TRAINING, false);
     G_SetUnitFlag(unit, UNIT_FLAG_TRAINING_FOOD_WAIT_NOTIFIED, false);
     G_SetUnitFlag(unit, UNIT_FLAG_TRAINING_TOKEN, false);
@@ -572,7 +572,7 @@ static bool CompleteHeroRevive(edict_t *altar, edict_t *hero) {
     revival->producer = NULL;
     revival->queue_next = NULL;
     revival->player = 0;
-    hero->s.angle = angle;
+    hero->s.angle = hero->facing = angle;
     G_ReviveHero(hero, origin.x, origin.y);
     G_PublishEventWithSource(hero, EVENT_PLAYER_HERO_REVIVE_FINISH, altar);
     G_PublishEventWithSource(hero, EVENT_UNIT_HERO_REVIVE_FINISH, altar);

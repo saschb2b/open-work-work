@@ -48,7 +48,7 @@ void S_SummonPhoenix(edict_t *caster, uint32_t code) {
         else unit_die(old, caster);
     }
     loc = caster->s.origin2;
-    angle = caster->s.angle;
+    angle = caster->facing;
     loc.x += cosf(angle) * MAX(64.0f, caster->collision + 32.0f);
     loc.y += sinf(angle) * MAX(64.0f, caster->collision + 32.0f);
     SP_FindEmptySpaceAround(caster, unit_id, &loc, &angle);

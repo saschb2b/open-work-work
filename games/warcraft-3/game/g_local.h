@@ -2724,6 +2724,11 @@ struct edict_s {
     inventory_t *inventory; /* physical slots attach on first item ownership */
     edict_t *ground_next;
     float velocity;
+    /* The gameplay heading, radians: 1.29.2's mover facing (mover + 0x8c), what turns at turnRate and what the prop
+     * window and the attack half angle test. Game code turns and reads this; s.angle is the drawn and reported facing
+     * that m_facing.c derives from it each frame (#1493). */
+    float facing;
+    float turnvel; /* radians per 0.03 s update; the drawn facing's turn speed toward facing (m_facing.c) */
     unitState_t *unit_state; /* unit-owned combat, progression, skills, statuses and cooldowns */
     uint32_t unit_flags; /* independent entity gameplay switches; unitFlags_t */
     uint32_t script_unit_types; /* UnitAddType bitmask; bit N = UNIT_TYPE N */
@@ -4082,6 +4087,8 @@ bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
 uint32_t unit_turn_lag(edict_t const *self, float off, float tol);
+uint32_t move_turn_updates(void); /* the 0.03 s movement updates in the tick ending at level.time: 3 or 4 */
+void M_RunFacings(void);
 bool unit_canface(edict_t const *self);
 void unit_setanimation(edict_t *, cstring_t);
 void unit_setmove(edict_t *, umove_t *);
@@ -5073,6 +5080,9 @@ uint32_t G_StringOrderId(cstring_t); /* what a string-order native issues: an or
 uint32_t G_OrderDefinitionCount(void);
 bool G_OrderDefinitionInfo(uint32_t index, uint32_t *id, cstring_t  *name, uint32_t *ability);
 bool G_UnitStartNextQueuedOrder(edict_t *);
+/* A morph hold's end issues the order given during it (#1474): the queue's first and its count, read before the end. */
+uint32_t G_UnitHeldOrder(edict_t const *, unitOrder_t *);
+void G_UnitIssueHeldOrder(edict_t *, unitOrder_t const *held, uint32_t waiting);
 /* A user successor wins over internal gold/lumber auto-return and resume. */
 bool S_HarvestYieldQueuedOrder(edict_t *);
 void S_HarvestRememberGoal(edict_t *, edict_t *);
@@ -5175,6 +5185,7 @@ cstring_t S_SpellString(uint32_t code, cstring_t field, uint32_t level);
 
 void order_attack(edict_t *, edict_t *);
 bool S_OrderAttack(edict_t *self, edict_t *target);
+void S_AttackSwingNow(edict_t *self);
 bool S_AttackCanTarget(edict_t const *attacker, edict_t const *target);
 bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot);
 uint32_t S_UnitWeaponsOn(edict_t const *attacker);
@@ -5422,6 +5433,7 @@ void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller);
 // g_item_order.c
 uint32_t G_ItemUseCode(edict_t const *item);
 bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim);
+bool G_ScriptUseItem(edict_t *unit, edict_t *item);
 uint32_t G_ItemTypeFromClass(cstring_t cls);
 
 // g_stock.c / neutral shops

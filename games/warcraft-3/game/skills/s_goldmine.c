@@ -57,7 +57,7 @@ static void goldmine_debug_dump_geometry(edict_t const *mine) {
                 "pathing=\"%s\" path=%ux%u blocked=%u blocked_bbox=[%d,%d]-[%d,%d] "
                 "blocked_local=[%.1f,%.1f]-[%.1f,%.1f] capacity=%u resources=%u\n",
                 mine->s.number, (cstring_t)&mine->s.class_id,
-                mine->s.origin.x, mine->s.origin.y, mine->s.origin.z, mine->s.angle,
+                mine->s.origin.x, mine->s.origin.y, mine->s.origin.z, mine->facing,
                 ui && ui->modelFile ? ui->modelFile : "", mine->s.scale, mine->s.radius,
                 mine->collision, data && data->pathingTexture ? data->pathingTexture : "",
                 pathtex ? pathtex->width : 0, pathtex ? pathtex->height : 0, blocked,
@@ -111,7 +111,7 @@ static void goldmine_debug_log_approach(edict_t *ent, edict_t *mine,
             "flow=%u flow_goal=%d unreachable=%d\n",
             ent->s.number, (cstring_t)&ent->s.class_id, ent->s.origin.x, ent->s.origin.y, ent->collision,
             mine->s.number, (cstring_t)&mine->s.class_id, mine->s.origin.x, mine->s.origin.y,
-            mine->s.angle, mine->collision, dist, contact, step, footprint_dist,
+            mine->facing, mine->collision, dist, contact, step, footprint_dist,
             ent->movement->heading, ent->movement->flow_direct, ent->movement->path.valid,
             ent->movement->path.waypoint.x, ent->movement->path.waypoint.y,
             ent->movement->flow_generation, ent->movement->flow_goal_reached,
@@ -657,7 +657,7 @@ void harvest_gold_start(edict_t *self, edict_t *target) {
                 self->s.number, (cstring_t)&self->s.class_id, self->s.origin.x, self->s.origin.y,
                 target ? target->s.number : -1, target ? (cstring_t)&target->s.class_id : "----",
                 target ? target->s.origin.x : 0.0f, target ? target->s.origin.y : 0.0f,
-                target ? target->s.angle : 0.0f);
+                target ? target->facing : 0.0f);
     }
     self->goalentity = target;
     S_HarvestRememberGoal(self, target);
@@ -842,12 +842,12 @@ edict_t *S_CreateBlightedGoldmine(uint32_t player, vec2_t const *origin, float f
     if (!origin) return NULL;
     FILTER_EDICTS(existing, existing->inuse && existing->s.player == player &&
                   S_GoldMineIsOverlay(existing) && Vector2_distance(&existing->s.origin2, origin) <= 1.0f) {
-        existing->s.angle = facing;
+        existing->facing = facing;
         return existing;
     }
     overlay = SP_SpawnAtLocationNoBirth(MAKEFOURCC('u','g','o','l'), player, origin);
     if (!overlay) return NULL;
-    overlay->s.angle = facing;
+    overlay->facing = facing;
     S_MineOverlayBindPreplaced();
     mineOverlay_t *ovl = G_GetMineOverlay(overlay); /* Binding attached the overlay record. */
     if (!ovl || !ovl->parent) {
@@ -1024,7 +1024,7 @@ static void haunted_mine_ensure_effects(edict_t *mine) {
         effect->resources = i + 1;
         /* Entity angles are radians; the old degree conversion rotated each
          * authored ring effect away from the Acolyte's radial slot. */
-        effect->s.angle = (float)angle;
+        effect->facing = (float)angle;
         gi.LinkEntity(effect);
     }
 }

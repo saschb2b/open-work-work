@@ -716,7 +716,7 @@ edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *targe
             effect->animation_props = G_InternAnimationName(target->data.UnitProfile->attachmentAnimProps);
         effect->s.origin = target->s.origin;
         effect->s.origin2 = target->s.origin2;
-        effect->s.angle = target->s.angle;
+        effect->facing = target->s.angle;
         effect->goalentity = target;
         effect->damage = target->spawn_time; /* target generation guard */
         effect->movetype = MOVETYPE_LINK;

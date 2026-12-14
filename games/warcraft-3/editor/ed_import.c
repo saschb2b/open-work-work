@@ -7,6 +7,7 @@
  * w3_imports.c between Ed_FilesBegin and Ed_FilesEnd, so it is one edit that Undo takes back, file and list.
  */
 #include "ed_import.h"
+#include "ed_import_dis.h"
 #include "ed_import_files.h"
 #include "ed_import_preview.h"
 #include "ed_import_uses.h"
@@ -198,7 +199,7 @@ static edModMenu_t const ed_imp_menus[] = {
 void Ed_LoadImport(stbIniCache_t const *strings) {
     FOR_LOOP(k, IK_COUNT) Ed_Resolve(strings, ed_imp_keys[k], edim.text[k]);
     Ed_ModLong(strings, "WESTRING_IMPORTPROPS_PATHTIP", edim.tip, sizeof(edim.tip));
-    Ed_ImportUsesLoad(), Ed_ImportPreviewLoad(), Ed_ImportFilesLoad();
+    Ed_ImportUsesLoad(), Ed_ImportPreviewLoad(), Ed_ImportFilesLoad(), Ed_ImportDisLoad();
     /* An editor started again in the same program begins with the window closed and nothing chosen. */
     edim.open = false, edim.sel = -1, edim.dialog = IMD_NONE;
 }
@@ -222,6 +223,7 @@ void Ed_ImportPath(uint32_t index, char *out, size_t size) {
 }
 
 void Ed_ImportOpen(void) { edim.open = edim.front = true; }
+void Ed_ImportClose(void) { edim.open = false; }
 
 void Ed_ImportReset(void) {
     if (!Ed_ImHasSel()) edim.sel = -1;
@@ -295,22 +297,25 @@ static uint8_t *Ed_ImRead(cstring_t disk, uint32_t *size) {
     return *size = (uint32_t)len, bytes;
 }
 
-bool Ed_ImportDisk(cstring_t disk, cstring_t path) {
+bool Ed_ImportAdd(cstring_t path, bool custom, uint8_t const *bytes, uint32_t size) {
     char name[W3_IMPORT_PATH];
-    cstring_t const base = path ? path : Ed_ImBase(disk);
+    /* a name that does not fit an archive path is refused here, as W3_ImportAdd would refuse it */
+    if (snprintf(name, sizeof(name), "%s%s", custom ? "" : W3_IMPORT_DIR, path) >= (int)sizeof(name))
+        return Ed_ModSay(edim.text[IK_ERR_LONG], path), false;
+    if (!Ed_FilesBegin((cstring_t[]){ ed_imp_list, name }, 2)) return false;
+    w3ImpResult_t const r = W3_ImportAdd(&ed.doc.map, path, custom, bytes, size);
+    Ed_FilesEnd(S_MENU_IMPORTMANAGER);
+    if (r != W3_IMP_OK) return Ed_ModSay(edim.text[ed_imp_errors[r]], path), false;
+    edim.sel = (int32_t)Ed_ImportCount() - 1;
+    Ed_ImportPath((uint32_t)edim.sel, name, sizeof(name));
+    return Ed_ImportDisNote(name), true; /* a BTN icon without its DISBTN is offered one (ed_import_dis.c) */
+}
+
+bool Ed_ImportDisk(cstring_t disk, cstring_t path) {
     uint32_t size = 0;
     uint8_t *bytes = Ed_ImRead(disk, &size);
-    bool ok = false;
     if (!bytes) return Ed_ModSay(edim.text[IK_ERR_MISSING], disk), false;
-    /* a name that does not fit an archive path is refused here, as W3_ImportAdd would refuse it */
-    if (snprintf(name, sizeof(name), "%s%s", path ? "" : W3_IMPORT_DIR, base) >= (int)sizeof(name)) {
-        Ed_ModSay(edim.text[IK_ERR_LONG], base);
-    } else if (Ed_FilesBegin((cstring_t[]){ ed_imp_list, name }, 2)) {
-        w3ImpResult_t const r = W3_ImportAdd(&ed.doc.map, base, path != NULL, bytes, size);
-        Ed_FilesEnd(S_MENU_IMPORTMANAGER);
-        if (r != W3_IMP_OK) Ed_ModSay(edim.text[ed_imp_errors[r]], base);
-        else edim.sel = (int32_t)Ed_ImportCount() - 1, ok = true;
-    }
+    bool const ok = Ed_ImportAdd(path ? path : Ed_ImBase(disk), path != NULL, bytes, size);
     return free(bytes), ok;
 }
 

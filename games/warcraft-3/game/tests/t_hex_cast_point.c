@@ -71,7 +71,7 @@ static void hcp_cast(cstring_t order) {
     caster = hcp_unit(0, 0), enemy = hcp_unit(1, 250);
     caster->data.UnitAbilities = &hcp_spells;
     caster->mana.value = caster->mana.max_value = HCP_MANA;
-    caster->s.angle = 0.0f;
+    caster->facing = 0.0f;
     data = *caster->data.UnitData, data.castPoint = HCP_POINT, data.castBackSwing = HCP_SWING;
     caster->data.UnitData = &data;
     unit_learnability(caster, MAKEFOURCC('A','O','h','x'));

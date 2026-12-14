@@ -150,6 +150,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   and Alt flipping it for one order.
 - [Formation ranks](formation-ranks.md): melee in front, ranged behind; the rows each `formation` rank stands in.
 - [Groups crossing](group-crossing.md): how two walkers meeting head-on pass each other.
+- [Unit facing](unit-facing.md): the gameplay facing that turns at `turnRate` and the drawn facing `GetUnitFacing`
+  reports, which follows it by the `orientInterp` curve decoded from 1.29.2.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)

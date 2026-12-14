@@ -1852,7 +1852,7 @@ TEST(wc3_pathfinding, proximity_shortcut_gives_correct_angle) {
     /* Angle must point from (0,0) toward the goal. */
     float expected = atan2f(wp->s.origin.y - unit->s.origin.y,
                             wp->s.origin.x - unit->s.origin.x);
-    T_FEQ(unit->s.angle, expected, 0.01f);
+    T_FEQ(unit->facing, expected, 0.01f);
 }
 
 /* -----------------------------------------------------------------------

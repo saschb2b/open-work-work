@@ -347,6 +347,10 @@ void G_UnitAcquire(edict_t *self) {
      * the enemy's first hit as often as not. 1.29.2's creep healers ordered their first heal 0.04 to 0.45 s into the
      * fight, before anyone was hit: the fight's first turn is the one that takes the enemy on. */
     S_TryUnitAICast(self);
+    /* Fix (#1338): ACQUIRED_TARGET reached its triggers on the next frame's event pass, 0.1 s after the scan, so a
+     * Peasant made on a scanner's scan frame read as acquired 0.6 s after it was made. 1.29.2 ran them at the scan:
+     * 0.008 to 0.500 s (tools/parity/probes/acquire-scan-phase.j). */
+    G_RunEventsNow();
 }
 
 void ai_birth(edict_t *self) {

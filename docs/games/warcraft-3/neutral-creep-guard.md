@@ -287,9 +287,12 @@ five got away. `t_acquire_scan_phase.c` checks the period and phase of one unit,
 spread over all five frames of the cycle, that a Peasant in range for 0.4 s escapes about one creep in five, and
 that a second pass over the same births gives the same result.
 
-The engine's trace of the probe gives delays of 0.104 to 0.590 s and phases of 0.2, 0.2 and 0.4: scans land on
-100 ms server frames, so a unit made in a JASS timer is seen a frame later at the earliest and two units in five
-share a phase ([#1338](https://github.com/saschb2b/open-work-work/issues/1338)).
+The engine's trace of the probe gave delays of 0.104 to 0.590 s: the scan found a Peasant made on its own frame,
+but `EVENT_UNIT_ACQUIRED_TARGET` reached its triggers on the next frame's event pass (`G_RunFrame` runs
+`G_RunEvents` and `jass_runevents` before `G_RunEntities`, where the scan publishes it). `G_UnitAcquire` now runs
+the pass at once (`G_RunEventsNow`), as the cast and order events do, and the probe gives 0.001 to 0.497 s, phases
+0.0, 0.2 and 0.3 (`t_acquire_same_frame.c`). What remains is the 100 ms server frame: phases fall on frames, so two
+units in five share one ([#1338](https://github.com/saschb2b/open-work-work/issues/1338)).
 
 ### Walking into range
 
@@ -299,17 +302,19 @@ walking in from 700 every few seconds, the step no multiple of 0.5 s:
 
 | Probe | Scanner | | 1.29.2 | Open Work Work |
 | --- | --- | --- | --- | --- |
-| `acquire-walk-in.j`, 30 Peasants | Forest Troll Berserker made by `CreateUnit` | distance at acquisition | 458 to 537 (451 to 541 in a run with two more scanners) | 453 to 529 |
-| | | after the Peasant was within 500 (16 and 17 cases; the rest came before) | 0.04 to 0.22 s | 0.09 to 0.29 s |
+| `acquire-walk-in.j`, 30 Peasants | Forest Troll Berserker made by `CreateUnit` | distance at acquisition | 458 to 537 (451 to 541 in a run with two more scanners) | 472 to 548 (453 to 529 before the event ran at the scan) |
+| | | after the Peasant was within 500 (16 and 6 cases; the rest came before) | 0.04 to 0.22 s | 0.09 s (0.09 to 0.29 s before) |
 | `acquire-camp-walk.j`, 12 Peasants | the camp at (1600, -7072): three Forest Trolls, a Rock Golem | distance at acquisition | 475 to 541 | 455 to 522 |
 | | | after within 500 (6 and 7 cases) | 0 to 0.16 s | 0.09 to 0.29 s |
 
 - **No scan on range entry and no faster cycle for camps.** The acquisitions of each scanner fell on one phase of a
   0.5 s cycle, spread over the half second of the Peasant's approach. A Peasant walks 95 in half a second, so the
-  distance at the first scan falls anywhere from the range down by that much. The engine's delays sit a frame
-  later: its scans land on 100 ms frames ([#1338](https://github.com/saschb2b/open-work-work/issues/1338)).
+  distance at the first scan falls anywhere from the range down by that much. The engine's delays sat a frame
+  later until the event ran at the scan; its 0.01 s `in` timer still fires on 100 ms frames, so its "after within
+  500" is a frame's skew, not the scan's ([#1338](https://github.com/saschb2b/open-work-work/issues/1338)).
 - **The range reaches the edge of the target.** A Peasant was acquired up to 541 from a creep of 500 acquisition
-  range, centre to centre. The engine's farthest was 529: the same reach, sampled on 100 ms frames.
+  range, centre to centre. The engine's farthest is 548, 500 plus both collision radii as `guard-range.j` measured
+  above (529 while the event came a frame, 19 of a Peasant's walk, late).
 - **1.29.2's phase drifts slowly**, by 0.008 to 0.009 s per round in both probes. Its scans fall on its own game
   steps, not on an exact 0.5 s grid. The engine's are exact.
 

@@ -218,7 +218,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 84: mirror_image_think, a Mirror Image missile in flight (native 224). */
 /* Browser version 85: channel_t.point also holds a unit target's place at the cast's begin (native 225). */
 /* Browser version 86: abilityCooldownSet_t.cost and fields, a rank's set mana cost (native 226). */
-static uint32_t const save_version = 86;
+/* Browser version 87: edict_t.facing and turnvel, the gameplay facing and the drawn facing's turn speed (native 227). */
+static uint32_t const save_version = 87;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -348,7 +349,9 @@ static uint32_t const save_version = 86;
  * names (#1485); before, it was 0 unless has_point was set. */
 /* Version 226 adds abilityCooldownSet_t.cost and .fields: one rank's set mana cost beside its set cooldown, which
  * BlzSetUnitAbilityManaCost writes (#1509). */
-static uint32_t const save_version = 226;
+/* Version 227 adds edict_t.facing and turnvel: the gameplay facing that turns at turnRate, and the speed at which the
+ * drawn s.angle follows it by the UnitData orientInterp curve (#1493). Both are kept by the raw edict record. */
+static uint32_t const save_version = 227;
 
 #endif
 

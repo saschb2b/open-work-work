@@ -51,7 +51,7 @@ holds both, 20 icons and 4 models of version 1.
 ## What differs from World Editor
 
 - One modern dialog instead of `[IconDialog]`'s two drop-downs, and a picker for models, which World Editor types.
-- **Not built** (issue #544): World Editor's icon categories (units, items, abilities ...) as a filter; its
+- **Not built** (issue #1531): World Editor's icon categories (units, items, abilities ...) as a filter; its
   `[IconDialog]` names them in its code, not in its data.
 - Model lists and sound labels are picked; World Editor types both.
 - **A model preview** beside the list: the value as it stands turning in its Stand animation, a `.mdl` as the `.mdx`

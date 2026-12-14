@@ -1386,6 +1386,7 @@ bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target,
             S_UnitAbilityOrderAccepted(self, order);
             unit_set_active_order(self, order, UNIT_ORDER_TARGET_ENTITY, NULL, target, issuer_player, 0.0f);
             unit_publish_target_order(self, order, target, issuer_player);
+            S_AttackSwingNow(self); /* a ready attacker swings in the order call (#1437) */
         }
         return accepted;
     }
@@ -1455,6 +1456,17 @@ static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const 
         strcmp(order, "patrol") &&
         strcmp(order, "attackground")) return false;
 
+    /* Fix (#1474): a move given during a morph's hold was carried out at once. 1.29.2 issued a move, smart, attack-move
+     * and patrol given then only on the frame of the morph's ENDCAST, the morph's order current until then
+     * (tools/parity/probes/morph-order-wait.j): it waits in the queue, which a hold keeps shut
+     * (G_UnitStartNextQueuedOrder), and the hold's end issues it (G_UnitIssueHeldOrder). Attack-ground is not measured. */
+    if (strcmp(order, "attackground") && S_SpellIsHeld(self)) {
+        if (!queue) G_ClearUnitOrderQueue(self);
+        if (!G_QueueUnitOrder(self, order, UNIT_ORDER_TARGET_POINT, point, NULL, issuer_player, group_speed, 0))
+            return false;
+        unit_set_queued_group_move(self, group_move_id, group_goal);
+        return true;
+    }
     if (queue && G_UnitHasActiveOrder(self)) {
         bool const accepted = G_QueueUnitOrder(self, order, UNIT_ORDER_TARGET_POINT, point, NULL,
                                                issuer_player, group_speed, 0);
@@ -1553,10 +1565,29 @@ static bool unit_start_next_queued_order(edict_t *self) {
 /* A queued order takes creep-guard ownership when it starts, not when it is
  * accepted: until then the running auto-acquired attack stays leashed. */
 bool G_UnitStartNextQueuedOrder(edict_t *self) {
-    bool const started = unit_start_next_queued_order(self);
+    /* A morph's hold keeps the queue shut: an order given during it waits for the hold's end (#1474). */
+    bool const started = !(G_UnitQueuedOrderCount(self) && S_SpellIsHeld(self)) && unit_start_next_queued_order(self);
     if (started) G_CreepGuardExplicitOrder(self);
     else G_ClearActiveUnitOrder(self);
     return started;
+}
+
+/* How many orders wait in the queue and the first of them, which unit_issue_point_order queued during a morph's hold:
+ * spell_hold_end reads them before the hold ends, since the stand at its end may start that order. */
+uint32_t G_UnitHeldOrder(edict_t const *self, unitOrder_t *out) {
+    if (!self->orders || !self->orders->queue.count) return 0;
+    *out = self->orders->queue.entries[self->orders->queue.head];
+    return self->orders->queue.count;
+}
+
+/* The end of a morph's hold with `waiting` orders queued during it, `held` the first: it starts, unless the stand at
+ * the hold's end already started it, and is issued now, on the frame of the morph's ENDCAST, as 1.29.2 issued it
+ * (#1474). A FINISH or ENDCAST trigger that gave its own order owns the unit. */
+void G_UnitIssueHeldOrder(edict_t *self, unitOrder_t const *held, uint32_t waiting) {
+    if (G_GetCurrentOrderId(self)) return;
+    if (G_UnitQueuedOrderCount(self) == waiting && !G_UnitStartNextQueuedOrder(self)) return;
+    if (held->target_type == UNIT_ORDER_TARGET_POINT)
+        G_PublishIssuedPointOrder(self, unit_order_event_id(held->order), &held->point, held->issuer_player, held->order);
 }
 
 bool unit_issuetargetorder(edict_t *self, cstring_t order, edict_t *target) {
@@ -1961,7 +1992,7 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
         unit->stand(unit);
     }
     G_UnitSleepIfNight(unit);
-    unit->s.angle = facing * M_PI / 180;
+    unit->s.angle = unit->facing = facing * M_PI / 180;
     G_ActivateUnitFood(unit);
     G_PlayerScoreUnitTrained(unit); /* immediately entered play, not queued */
     G_BotUnitReady(unit);
@@ -1979,7 +2010,7 @@ edict_t *unit_createorfind(uint32_t player, uint32_t unitid, vec2_t const *locat
             Vector2_distance(location, &ent->s.origin2) < 10)
         {
             G_SetUnitPlayer(ent, player);
-            ent->s.angle = facing * M_PI / 180;
+            ent->s.angle = ent->facing = facing * M_PI / 180;
             G_ActivateUnitFood(ent);
             return ent;
         }

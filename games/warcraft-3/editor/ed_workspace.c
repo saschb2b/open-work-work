@@ -199,9 +199,10 @@ void Ed_WorkspaceToggleTheme(void) {
 
 void Ed_WorkspaceApplyPreset(edpWorkspace_t ws) {
     Edp_DockApplyPreset(&edw.dock, ws);
-    if (ws == EDP_WS_TERRAIN) {
+    if (ws == EDP_WS_TERRAIN) { /* the map itself: every module window that covers it closes */
         if (Ed_ScriptShown()) Ed_CmdCloseModule();
         edoe.open = false;
+        Ed_ImportClose(), Ed_SoundClose();
         Edp_PanelActivate(&edw.dock, "wc3.palette");
     } else if (ws == EDP_WS_OBJECTS && Ed_ObjCan()) {
         if (Ed_ScriptShown()) Ed_CmdCloseModule();

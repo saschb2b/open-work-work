@@ -2,3 +2,4 @@
 // [CustomSkin] fields of UI\SkinMetaData.slk read from [Default].
 [Default]
 GoldIcon=UI\Feedback\Resources\TestGold-R.blp
+CommandButtonDisabledArtPath=ReplaceableTextures\TestDisabled-R\

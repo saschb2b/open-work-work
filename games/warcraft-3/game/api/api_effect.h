@@ -166,12 +166,12 @@ uint32_t BlzSetSpecialEffectScale(jass_t *j) {
 /* Yaw is in radians. TODO: entityState_t carries yaw only, so pitch and roll are dropped. */
 uint32_t BlzSetSpecialEffectYaw(jass_t *j) {
     edict_t *effect = JassCheckEffect(j);
-    if (effect) effect->s.angle = jass_checknumber(j, 2);
+    if (effect) effect->facing = jass_checknumber(j, 2);
     return 0;
 }
 uint32_t BlzSetSpecialEffectOrientation(jass_t *j) {
     edict_t *effect = JassCheckEffect(j);
-    if (effect) effect->s.angle = jass_checknumber(j, 2);
+    if (effect) effect->facing = jass_checknumber(j, 2);
     return 0;
 }
 uint32_t BlzSetSpecialEffectTimeScale(jass_t *j) {

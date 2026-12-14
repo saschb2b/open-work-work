@@ -80,6 +80,7 @@ void Ed_LoadSound(stbIniCache_t const *strings);
 void Ed_SoundLayout(stbIniCache_t const *layout);
 void Ed_FreeSound(void);
 void Ed_SoundOpen(void);
+void Ed_SoundClose(void);
 /* The map closed, or an edit of its files was undone or redone: the choice is of the list as it is now. */
 void Ed_SoundReset(void);
 bool Ed_SoundShortcut(SDL_Event const *e);

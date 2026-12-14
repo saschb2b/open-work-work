@@ -556,7 +556,7 @@ static void ancient_root_commit(edict_t *unit, bool rooted) {
         unit->s.flags |= EF_BUILDING;
         unit->movetype = MOVETYPE_NONE;
         unit->unit_state->defense_type = root->rooted_defense_type;
-        unit->s.angle = game.constants.rootAngle * (float)M_PI / 180.0f;
+        unit->facing = game.constants.rootAngle * (float)M_PI / 180.0f;
         G_AddUnitAnimationProperties(unit, "alternate", true);
         root->mode = ANCIENT_ROOTED;
     } else {

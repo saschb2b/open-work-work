@@ -266,6 +266,7 @@ at the same place conflict.
 | [Import Manager: Find Uses](editor/import-uses.md) | What names an imported file (sounds, loading screen, object data, script) as Console rows that open the object; the Used count as a link |
 | [Import Manager: preview](editor/import-preview.md) | The chosen file under the list: an image's thumbnail and size, a sound's Play, format and length, a model turning (also in the model picker); icons imported over a data path draw at once |
 | [Broken asset paths and Check Map Assets](editor/asset-check.md) | A model or icon path nobody has drawn red with "(not found)"; Check Map Assets lists them; InvalidModel stand-ins as Console rows that open the object |
+| [Disabled icons for imported command buttons](editor/disabled-icons.md) | An imported BTN icon without its DISBTN is offered one, made as retail's are (black bevel, half the brightness, quality 80) at war3skins.txt's path |
 | [Dropping files onto the editor](editor/drop-import.md) | Files dragged onto the window imported into the open map as one undoable edit; a dropped map opens |
 | [Imported assets](editor/imported-assets.md) | The open map's files read before the game data: an imported model, texture or sound draws and plays at once after an import, a move, a delete, an undo |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |
