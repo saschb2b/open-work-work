@@ -70,8 +70,8 @@ and the brush circle on the map follow at once.
 
 `1` to `8` run "brush.size1" to "brush.size8", named with World Editor's `WESTRING_WECOMMAND_BRUSHSIZE1` to `8`
 ("Tools - Set Brush Size - 1"; a string the data lacks shows as its key). Each sets the chosen shape's row of that
-number, as a click on the palette's size button does; the Command Palette greys an entry past the shape's last row
-(1.29.2's `UI\WorldEditData.txt` gives each shape five rows, sizes 1, 2, 3, 5 and 8, so `6` to `8` are greyed on
+number, as a click on the palette's size button does; the Command Palette leaves out an entry past the shape's last row
+(1.29.2's `UI\WorldEditData.txt` gives each shape five rows, sizes 1, 2, 3, 5 and 8, so `6` to `8` are left out on
 retail data), and its key then does nothing. The digits are the editor's
 choice: World Editor's accelerator table, which binds these commands, is not in its data.
 

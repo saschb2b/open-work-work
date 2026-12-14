@@ -3,7 +3,7 @@
  * shape's [BrushSizes] down or up, stopping at its first and last, as the palette's size buttons choose them. Command
  * Palette entries ("brush.smaller", "brush.larger") with the keys, so they can be found and bound again.
  * 1 to 8 are World Editor's "Tools - Set Brush Size - 1" to "- 8" (WESTRING_WECOMMAND_BRUSHSIZE1 to 8): the shape's
- * first to eighth row, greyed in the Command Palette past its last.
+ * first to eighth row, left out of the Command Palette past its last.
  * TODO: World Editor 1.29.2 binds its Set Brush Size commands to keys of its own accelerator table, not in its data;
  * the digits, and [ and ] (Photoshop's and Unreal's), are the editor's choice, not compared.
  */
