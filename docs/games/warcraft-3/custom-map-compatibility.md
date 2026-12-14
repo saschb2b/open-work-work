@@ -191,7 +191,11 @@ maps:
   `slk` Profile rows: names, tooltips, icons, art, missile and lightning art, attachment points, hotkeys, button
   positions, requirements, orders, sounds) are read by `G_MapAbilityText` (`g_ability_map.c`), and a custom
   ability's field the map leaves alone is its base's. Not applied: `abuf` (buffs), `aeff` (effects), `aher`,
-  `aite`, `arac`, `achd` and text `Data` fields (order strings, unit lists).
+  `aite`, `arac`, `achd` and text `Data` fields (order strings, unit lists). A level the map adds with `alev`
+  (`G_SetMapAbilityOverrides`, `g_metadata.c`) repeats the base's last level wherever the map sets no value of its
+  own, the fourth as well as the fifth and later: Footman Frenzy v5.0 AI raises the Firelord's Summon Lava Spawn
+  (`ANlm`, three levels) to six and sets only Data B per level, and its fourth level had no cooldown, cost or unit
+  until #1301 (it summoned nothing, then again at once). Test `wc3_summon_from_attack.a_maps_added_levels_keep_the_cooldown`.
 - **Buffs (`war3map.w3h`).** `MapBuffText` reads the tooltips and the art, attachment and sound fields. Not read:
   `flig` (lightning), `fmsp`/`fmac`/`fmho` (missile speed, arc, homing), `feff` (is effect), `frac`, `fspd`, and
   the editor-only `fnam`/`fnsf`.

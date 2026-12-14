@@ -75,11 +75,12 @@ Draws are all renderer submissions per frame; renderer CPU is `r_profile`'s fram
 ## Measuring it
 
 `wc3_frame_profile <seconds>` prints one line per interval: frames, average and worst simulation frame time, live
-units and edicts, average/worst milliseconds for each part of `G_RunFrame` (scripts, clients, entities, path, ui,
-collide, frees, fow, select), and every record pool that is at least a quarter full.
+units and edicts, average/worst milliseconds the JASS VM ran (`jass`, wherever in the frame), for each part of
+`G_RunFrame` (scripts, ai, clients, entities, path, ui, collide, frees, fow, select), and every record pool that is
+at least a quarter full. For percentiles per tick use `tools/oww.py tick` ([server tick](server-tick.md)).
 
 ```text
-WC3 frame profile: 10s frames=100 avg=23.48ms max=48.72ms units=2041 edicts=7729/16000 | scripts 1.16/22.66 ... | pools destructable=4459/8191 unit_state=6520/15999
+WC3 frame profile: 10s frames=100 avg=23.48ms max=48.72ms units=2041 edicts=7729/16000 | jass 1.02/22.40 | scripts 1.16/22.66 ai 0.02/0.10 ... | pools destructable=4459/8191 unit_state=6520/15999
 ```
 
 The simulation runs at 10 frames a second, so an average above 100 ms slows game time for everyone.

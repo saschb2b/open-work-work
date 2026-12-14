@@ -113,8 +113,8 @@ of a map slot's controller. See `wc3_player_teams.*`.
   runs it as its own frame; on a false result the next `elseif` was evaluated while the VM still held that
   function's popped locals. Footmen Frenzy's `FF_gr_Poll` (`elseif FF_gr_SideParticipated(s) and not
   FF_gr_sideDead[s]`) failed every second in multiplayer. Test: `wc3_jass_map.elseif_condition_reads_local_after_function_call`.
-- **Synchronous event isolation.** When `CreateUnit` or damage dispatch runs `EVENT_GAME_ENTER_REGION` or trigger
-  conditions synchronously (`G_UnitEnteredWorldNow`, `jass_calltriggerevent_now`), each engine filter and trigger
+- **Synchronous event isolation.** When `CreateUnit` evaluates `EVENT_GAME_ENTER_REGION` filters or damage dispatch
+  runs trigger conditions synchronously (`G_UnitEnteredWorldNow`, `jass_calltriggerevent_now`), each engine filter and trigger
   condition runs in its own error boundary (`jass_evaluatecode_event`, `jass_evaluateeventfilter`). A runtime error in
   one trigger ends only that trigger evaluation instead of skipping later `EnterRegion` triggers (such as Footmen
   Frenzy's `FFPollers__OnEnter` Hero XP registry) or unwinding `CreateUnit`'s caller. Trained units exiting a producer

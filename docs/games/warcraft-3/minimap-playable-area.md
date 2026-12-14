@@ -124,7 +124,18 @@ side ratio):
 | DotA 6.83c | 118x120 | 0.983 | none |
 
 The lines sit at the exact ratio wherever they show (Battleships Crossfire's band is 123 of 134 px, 0.918).
-`R_DrawMinimapLetterbox` in `games/warcraft-3/renderer/r_game.c` draws them below `R_MINIMAP_EDGE_SQUARE` 0.94, the
-middle of the bracket; the exact cutoff is #1265. Tests: `tests/test_renderer_minimap_border.inc`
+
+**The cutoff is 121/128 (0.9453).** `tools/parity/probes/minimap-edge-cutoff.j` measured it (#1265). The probe
+changes the area live: a live `SetCameraBounds` moves the minimap area with it, the camera margins kept (#1106). The
+area is 9216 units wide, and every 3 s it takes another height. 1.29.2 drew the lines at 0.9452 and none at 0.9454,
+both at 800×600 and at 1920×1080, so the cutoff is a ratio, not a pixel count. Only wide areas were swept.
+
+The letterbox itself does not change at the cutoff. Fog and contacts stay in the band at every ratio, and only the
+lines stop. At 800×600, 1.29.2 shows 3 light rows above and below the band from 0.944 to 0.96, with the grey lines on
+rows 458 and 589 at 0.944.
+
+The same probe map with `SetCameraBounds` to the whole world gives a 9216×8704 area (0.944), which 1.29.2 edges.
+
+`R_DrawMinimapLetterbox` in `games/warcraft-3/renderer/r_game.c` draws the lines below `R_MINIMAP_EDGE_SQUARE`. Tests: `tests/test_renderer_minimap_border.inc`
 (`tools/oww.py test renderer-model 'renderer_game.minimap_edges*'`). To find the lines in a shot, count pixels of
 exactly (60,60,70) per row and column of the minimap.

@@ -34,6 +34,7 @@ static uint32_t srf_datagram(edict_t *ent, uint8_t *data, uint32_t size) {
     return 2;
 }
 static cstring_t srf_theme(cstring_t s) { return s; }
+static void srf_write_state(edict_t *ent) { (void)ent; } /* a STATE holds no state of the test game's own */
 
 /* One player's game on "Maps\(2)Finish.w3m", recorded for SRF_TICKS frames through the real server frame. */
 static client_t *srf_start_game(void) {
@@ -43,7 +44,8 @@ static client_t *srf_start_game(void) {
     srf_ge = (struct game_export){ .max_clients = 1, .max_edicts = SRF_EDICTS, .edict_size = sizeof(edict_t),
                                    .edicts = srf_edicts, .num_edicts = SRF_EDICTS, .RunFrame = srf_run_frame,
                                    .CanSeeEntity = srf_can_see, .CustomizeEntity = srf_customize,
-                                   .WriteClientDatagram = srf_datagram, .GetThemeValue = srf_theme };
+                                   .WriteClientDatagram = srf_datagram, .GetThemeValue = srf_theme,
+                                   .WritePlayerState = srf_write_state };
     ge = &srf_ge;
     FOR_LOOP(i, SRF_EDICTS) srf_edicts[i] = (edict_t){ .inuse = i > 0, .s = { .number = i } };
     srf_edicts[1].client = &srf_player;

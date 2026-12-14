@@ -17,7 +17,7 @@
 
 _Static_assert(BZ_REPLAY_MAX_PLAYERS == MAX_PLAYERS && BZ_REPLAY_MAX_PERSPECTIVES <= MAX_PLAYERS, "one row per player");
 _Static_assert(BZ_REPLAY_HEADER_SIZE >= 16 + MAX_PATHLEN + sizeof(UINAME) + 64 +
-               BZ_REPLAY_MAX_PLAYERS * (20 + sizeof(UINAME)) + BZ_REPLAY_MAX_PERSPECTIVES * (4 + sizeof(UINAME)),
+               BZ_REPLAY_MAX_PLAYERS * (20 + sizeof(UINAME)) + BZ_REPLAY_MAX_PERSPECTIVES * (8 + sizeof(UINAME)),
                "the largest header must fit BZ_REPLAY_HEADER_SIZE");
 
 /* A string the header wrote with MSG_WriteString; stops at the end of the buffer, unlike MSG_ReadStringN. */
@@ -47,7 +47,7 @@ static void Replay_EncodeHeader(uint8_t *buf, replayHeader_t const *hdr) {
     }
     MSG_WriteLong(&msg, (int)MIN(hdr->num_perspectives, BZ_REPLAY_MAX_PERSPECTIVES));
     FOR_LOOP(i, MIN(hdr->num_perspectives, BZ_REPLAY_MAX_PERSPECTIVES)) {
-        MSG_WriteLong(&msg, (int)hdr->perspectives[i].player);
+        MSG_WriteLong(&msg, (int)hdr->perspectives[i].player); MSG_WriteLong(&msg, (int)hdr->perspectives[i].flags);
         MSG_WriteString(&msg, hdr->perspectives[i].name);
     }
 }
@@ -84,8 +84,9 @@ static bool Replay_DecodeHeader(uint8_t *buf, uint32_t size, replayHeader_t *hdr
     count = (uint32_t)MSG_ReadLong(&msg);
     hdr->num_perspectives = MIN(count, BZ_REPLAY_MAX_PERSPECTIVES);
     FOR_LOOP(i, hdr->num_perspectives) {
-        hdr->perspectives[i].player = (uint32_t)MSG_ReadLong(&msg);
-        Replay_ReadName(&msg, hdr->perspectives[i].name, sizeof(hdr->perspectives[i].name));
+        replayPerspective_t *pp = &hdr->perspectives[i];
+        pp->player = (uint32_t)MSG_ReadLong(&msg), pp->flags = (uint32_t)MSG_ReadLong(&msg);
+        Replay_ReadName(&msg, pp->name, sizeof(pp->name));
     }
     return true;
 }
@@ -292,24 +293,40 @@ static bool Replay_Shows(replayEntry_t const *e, uint32_t perspective, uint32_t 
     return (e->type == REPLAY_REC_FRAME || e->type == REPLAY_REC_KEYFRAME) && e->view == view;
 }
 
-/* Visit what a cleared client applies to show a perspective's view at game time `time`: the signon, the
- * perspective's latest begin, every event of it up to the view's latest keyframe (snapshots skipped: the keyframe
- * replaces them), the keyframe, then events and snapshots up to `time`. Returns the cursor for Replay_Advance, or
- * 0 when the perspective had not begun by then. */
+/* A record a perspective's STATE run goes on past: one of its STATE records or another perspective's record. */
+static bool Replay_InStateRun(replayEntry_t const *e, uint32_t perspective) {
+    return e->perspective != perspective || e->type == REPLAY_REC_STATE;
+}
+
+/* Visit what a cleared client applies to show a perspective's view at game time `time`: the signon, the latest STATE
+ * before the view's latest keyframe (or, in a file without one, the perspective's latest begin), every event of it
+ * after that up to the keyframe (snapshots skipped: the keyframe replaces them), the keyframe, then events and
+ * snapshots up to `time`. So a seek applies at most one keyframe interval of events, however late (#639). A STATE is a
+ * run of records other perspectives' records may interleave. Returns the cursor for Replay_Advance, or 0 when the
+ * perspective had not begun by then. */
 uint32_t Replay_Seek(replay_t const *rp, uint32_t perspective, uint32_t view, uint32_t time, replayVisit_t visit,
                      void *ctx) {
-    uint32_t begin = UINT32_MAX, key = UINT32_MAX, end = 0;
+    uint32_t begin = UINT32_MAX, key = UINT32_MAX, state = UINT32_MAX, last = REPLAY_REC_NONE, end = 0, at;
     for (; end < ARRAY_COUNT(rp->entries) && rp->entries[end].time <= time; end++) {
         replayEntry_t const *e = &rp->entries[end];
-        if (e->perspective != perspective) continue;
-        if (e->type == REPLAY_REC_BEGIN) begin = end, key = UINT32_MAX;
+        if (e->perspective != perspective || e->type == REPLAY_REC_SIGNON || e->type == REPLAY_REC_TICK) continue;
+        if (e->type == REPLAY_REC_BEGIN) begin = end, key = state = UINT32_MAX;
         else if (e->type == REPLAY_REC_KEYFRAME && e->view == view && begin != UINT32_MAX) key = end;
+        else if (e->type == REPLAY_REC_STATE && last != REPLAY_REC_STATE && begin != UINT32_MAX) state = end;
+        last = e->type;
     }
     if (begin == UINT32_MAX) return 0;
     FOR_LOOP(i, begin) if (rp->entries[i].type == REPLAY_REC_SIGNON) visit(&rp->entries[i], rp->data + rp->entries[i].offset, ctx);
-    for (uint32_t i = begin; i < end; i++) {
-        replayEntry_t const *e = &rp->entries[i];
-        bool const skipped = key != UINT32_MAX && i < key && e->type != REPLAY_REC_BEGIN && e->type != REPLAY_REC_EVENTS;
+    at = begin;
+    if (key != UINT32_MAX && state < key) /* the STATE run replaces the begin and every event before it */
+        for (at = state; at < end && Replay_InStateRun(&rp->entries[at], perspective); at++) {
+            replayEntry_t const *e = &rp->entries[at];
+            if (e->perspective == perspective) visit(e, rp->data + e->offset, ctx);
+        }
+    for (; at < end; at++) {
+        replayEntry_t const *e = &rp->entries[at];
+        bool const skipped = key != UINT32_MAX && at < key && e->type != REPLAY_REC_BEGIN &&
+                             e->type != REPLAY_REC_EVENTS;
         if (Replay_Shows(e, perspective, view) && !skipped) visit(e, rp->data + e->offset, ctx);
     }
     return end;

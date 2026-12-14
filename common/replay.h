@@ -17,8 +17,9 @@
 
 #define BZ_REPLAY_MAGIC MAKEFOURCC('O', 'W', 'R', 'P') // the first four bytes of every replay file
 /* replay file format; v1: the first; v2: REPLAY_FLAG_GUEST, a file may hold its perspective's fog view alone, which a
- * v1 reader would offer full vision of and show nothing. A reader refuses any other version. */
-#define BZ_REPLAY_VERSION 2
+ * v1 reader would offer full vision of and show nothing; v3: each perspective's flags (REPLAY_PERSPECTIVE_COMPUTER) in
+ * the header; v4: STATE records at each keyframe, where a seek starts. A reader refuses any other version. */
+#define BZ_REPLAY_VERSION 4
 #define BZ_REPLAY_CHUNK (MAX_MSGLEN / 2) // bytes; a signon or begin record is cut into records of at most this much
 #define BZ_REPLAY_HEADER_SIZE 8192 // bytes; padded so closing can rewrite it in place; the largest header is ~5.3 KB
 #define BZ_REPLAY_RECORD_HEAD 8 // bytes; [u8 type][u8 perspective][u8 view][u8 reserved][u32 payload size]
@@ -49,6 +50,10 @@ typedef enum {
     REPLAY_REC_EVENTS,   /* what the server sent that perspective's client, snapshots excluded */
     REPLAY_REC_FRAME,    /* one view's snapshot (svc_frame ... svc_packetentities), delta against its previous one */
     REPLAY_REC_KEYFRAME, /* one view's full snapshot: where a seek starts decoding that view */
+    /* A perspective's lasting client state before its keyframes (a run of records): the configstrings changed since
+     * the signon, its HUD layers, windows and other kept messages, and what the game writes again (WC3: fog plane,
+     * music). A seek applies the signon and the latest STATE, then the events after it, never what came before. */
+    REPLAY_REC_STATE,
     REPLAY_NUM_RECORDS
 } replayRecord_t;
 
@@ -63,9 +68,14 @@ typedef struct {
     UINAME name;
 } replayPlayer_t;
 
-/* One recorded perspective: a connected player whose stream and snapshots are in the file. */
+/* A computer player's perspective (server/sv_replay.c): no client plays it, so its events are only what the game sent
+ * its entity (its fog of war) and every client's configstrings and multicasts, and it has its fog view alone. */
+#define REPLAY_PERSPECTIVE_COMPUTER 1
+
+/* One recorded perspective: a player whose stream and snapshots are in the file. */
 typedef struct {
     uint32_t player; /* the player number its snapshots were built for (playerState number) */
+    uint32_t flags;  /* REPLAY_PERSPECTIVE_* */
     UINAME name;
 } replayPerspective_t;
 
@@ -122,6 +132,13 @@ typedef struct {
 
 /* Called with each payload a client applies, in order. */
 typedef void (*replayVisit_t)(replayEntry_t const *entry, uint8_t const *data, void *ctx);
+
+/* Whether the file holds `view` of perspective p: every perspective has its fog view, a client's of a server's
+ * recording its full view too. */
+static inline bool Replay_HasView(replayHeader_t const *hdr, uint32_t p, replayView_t view) {
+    return p < hdr->num_perspectives && (view == REPLAY_VIEW_FOG || (view == REPLAY_VIEW_FULL &&
+           !(hdr->flags & REPLAY_FLAG_GUEST) && !(hdr->perspectives[p].flags & REPLAY_PERSPECTIVE_COMPUTER)));
+}
 
 bool Replay_Create(replayWriter_t *w, cstring_t path, replayHeader_t const *hdr);
 void Replay_Write(replayWriter_t *w, replayRecord_t type, uint32_t perspective, uint32_t view, void const *data,

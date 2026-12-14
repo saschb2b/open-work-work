@@ -107,6 +107,7 @@ static bool srp_can_see(uint32_t player, edict_t const *ent) { return ent->s.num
 static void srp_customize(uint32_t player, edict_t const *ent, entityState_t *state) { (void)player; (void)ent; (void)state; }
 static uint32_t srp_datagram(edict_t *ent, uint8_t *data, uint32_t size) { (void)ent; (void)size; data[0] = data[1] = 0; return 2; }
 static cstring_t srp_theme(cstring_t s) { return s; }
+static void srp_write_state(edict_t *ent) { (void)ent; } /* a STATE holds no state of the test game's own */
 /* Every frame the walker walks, and the player's client is told which frame it is: an event of the replay. */
 static void srp_run_frame(void) {
     char line[32];
@@ -127,7 +128,8 @@ static void srp_setup(void) {
     srp_ge = (struct game_export){ .max_clients = 1, .max_edicts = SRP_EDICTS, .edict_size = sizeof(edict_t),
                                    .edicts = srp_edicts, .num_edicts = 5, .RunFrame = srp_run_frame,
                                    .CanSeeEntity = srp_can_see, .CustomizeEntity = srp_customize,
-                                   .WriteClientDatagram = srp_datagram, .GetThemeValue = srp_theme };
+                                   .WriteClientDatagram = srp_datagram, .GetThemeValue = srp_theme,
+                                   .WritePlayerState = srp_write_state };
     ge = &srp_ge;
     FOR_LOOP(i, 5) srp_edicts[i] = (edict_t){ .inuse = i > 0, .s = { .number = i, .model = i > 1 ? i : 0 } };
     srp_edicts[1].client = &srp_player;

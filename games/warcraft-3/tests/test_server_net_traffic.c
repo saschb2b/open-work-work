@@ -44,6 +44,7 @@ static uint32_t snt_datagram(edict_t *ent, uint8_t *data, uint32_t size) {
 }
 static edict_t *snt_client_ent(uint32_t playernum) { (void)playernum; return &snt_edicts[0]; }
 static cstring_t snt_theme(cstring_t s) { return s; }
+static void snt_write_state(edict_t *ent) { (void)ent; } /* a replay STATE holds no state of the test game's own */
 
 static void snt_emit_unicasts(edict_t *clent) {
     FOR_LOOP(i, snt_unicasts_to_emit) {
@@ -76,6 +77,7 @@ void snt_setup(uint32_t num_edicts) {
     snt_ge.RunFrame = snt_run_frame; snt_ge.ClientBegin = snt_client_begin;
     snt_ge.ClientEntity = snt_client_ent; snt_ge.CustomizeEntity = snt_customize;
     snt_ge.WriteClientDatagram = snt_datagram; snt_ge.GetThemeValue = snt_theme;
+    snt_ge.WritePlayerState = snt_write_state;
     ge = &snt_ge;
     client_t *cl = &svs.clients[0];
     cl->state = cs_spawned;

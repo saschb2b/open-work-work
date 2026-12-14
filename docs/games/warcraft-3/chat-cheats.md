@@ -79,8 +79,15 @@ With the toggle on and zero gold and wood, a Blacksmith refused Iron Forged Swor
 Footman. Given 1000 of each, the two orders left 765 gold and 950 lumber. The Footman still took 20 s.
 In a second run the code was typed during research. The player's `Rhme` count was still zero 49.5 game seconds
 after the order. In paired runs with the toggle off and on, Defend and Iron Forged Swords both started at 15 s
-and finished at 60 and 75 s respectively. Together they cost 250 gold and 150 lumber in both runs. The toggle's
-effect beyond its confirmation is unknown.
+and finished at 60 and 75 s respectively. Together they cost 250 gold and 150 lumber in both runs.
+
+Nor does it lift what a map disabled (`tools/parity/probes/cheat-johngalt.j` with `cheat-johngalt-driver.py`, which
+types the code between three rounds: off, on, off again; 2026-12-14). The map set `SetPlayerTechMaxAllowed` 0 for
+Iron Forged Swords (`Rhme`) and Footmen, and `SetPlayerAbilityAvailable` false for a Peasant's Repair (`Ahrp`). In
+every round the Blacksmith's card lacked the swords, the Barracks' the Footman and the Peasant's Repair. The orders
+for all three were refused (`IssueImmediateOrderById` and `IssueTargetOrder` false), and the swords' level and
+maximum stayed 0 with no Footman made, through 70 s. No effect beyond the confirmation was found: in 1.29.2 the code
+is a toggle only, as ours is.
 
 ### Game end and decay
 
