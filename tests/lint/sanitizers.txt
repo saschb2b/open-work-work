@@ -3,8 +3,6 @@ heap-buffer-overflow SCR_GetDrawText client/cl_layout.c
 heap-buffer-overflow SCR_LayoutDrawString client/cl_scrn.c
 heap-use-after-free MapTool_ObjPlace tools/maptool_objects.inc
 odr-violation w3_misc_kinds games/warcraft-3/common/w3_misc.c
-stack-use-after-return FS_ParseSLK_Buffer games/warcraft-3/sheet/sheet.c
-stack-use-after-return ScanSLKField games/warcraft-3/sheet/sheet.c
 stack-use-after-return Test_StringsEqual shared/test.h
 stack-use-after-return nk_layout_widget_space vendor/nuklear/src/nuklear_layout.c
 ubsan left shift of N by N places cannot be represented in type 'int' in renderer/r_dds.c
