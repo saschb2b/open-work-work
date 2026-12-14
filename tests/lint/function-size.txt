@@ -16,9 +16,9 @@ common/mpq.c: FinalizeCreatedArchive() over 120 lines
 common/world.c: CM_ReadInfoInto() over 120 lines
 common/world.c: __attribute__() over 120 lines
 dist-scripts/flathub/open-work-work-flatpak-helper.c: pick_data_directory() over 120 lines
-games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Hero) over 120 lines
-games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Select) over 120 lines
-games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Unit) over 120 lines
+games/warcraft-3/game/player/g_commands.c: CLIENTCOMMAND(Hero) over 120 lines
+games/warcraft-3/game/player/g_commands.c: CLIENTCOMMAND(Select) over 120 lines
+games/warcraft-3/game/player/g_commands.c: CLIENTCOMMAND(Unit) over 120 lines
 games/warcraft-3/game/g_events.c: G_ExecuteEvent() over 120 lines
 games/warcraft-3/game/g_main.c: G_CustomizeEntity() over 120 lines
 games/warcraft-3/game/g_monster.c: SP_SpawnUnit() over 120 lines

@@ -4,7 +4,7 @@
 #include "games/warcraft-3/game/g_local.h"
 intptr_t CAbilityAttack(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call);
 intptr_t S_AbilityMessage(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call);
-#include "games/warcraft-3/game/g_commands.c"
+#include "games/warcraft-3/game/player/g_commands.c"
 struct game_import gi;
 struct game_export globals;
 gameClient_t *G_GetPlayerClientByNumber(uint32_t player) { return NULL; }
