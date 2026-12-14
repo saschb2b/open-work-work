@@ -156,7 +156,7 @@ static bool sle_pairs(sleEvent_t const *ev, uint32_t at, uint32_t const *kinds, 
 }
 
 /* Divine Shield fires all five inside its order, in retail's order, each player form before its unit form; it has
- * no target to name. */
+ * no target, so its events name its caster (t_spell_target_self.c). */
 TEST(wc3_spell_lifecycle_events, an_instant_cast_fires_all_five_inside_its_order) {
     uint32_t const all[] = { SLE_CH, SLE_CA, SLE_EF, SLE_FI, SLE_EN };
     sleFix_t fix;

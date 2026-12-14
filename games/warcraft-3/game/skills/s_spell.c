@@ -895,12 +895,12 @@ bool S_SummonIsDispelImmune(edict_t const *unit) {
     return item.ability && item.ability->proc == CAbilityAnimateDead;
 }
 
-/* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A Channel
- * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does; other spells
- * without one (Divine Shield) name none. */
+/* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A spell
+ * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does for Thunder Clap
+ * and a no-target Channel. Only a Channel did before; Thunder Clap named null (#1657). */
 static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     ability_t const *spell = S_SpellAbilityForCode(code);
-    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell && spell->proc == CAbilityChannel &&
+    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell &&
         S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
     return MAKE(gameEventPointParams_t, .edict = caster, .value = (int32_t)code,
                 .source = self ? caster : st && st->type == SPELL_TARGET_UNIT ? st->entity : NULL,
