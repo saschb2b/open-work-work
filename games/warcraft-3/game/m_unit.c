@@ -991,6 +991,15 @@ void G_EndCurrentOrder(edict_t *self) {
         G_BotMoveEnded(self);
 }
 
+/* Stop and Hold Position are done once their issued order event has run (#1624): 1.29.2's GetUnitCurrentOrder read the
+ * order inside its trigger and 0 as soon as the order was given, while the held unit went on holding
+ * (tools/parity/probes/hold-stop-order.j). The engine kept 851993 for as long as a unit held and 851972 until the stopped
+ * unit's next stand, so a map's idle check took them for busy. The event drain calls this after the unit's own event. */
+void G_IssuedOrderEventRan(edict_t *self, uint32_t order_id) {
+    if ((order_id == G_OrderId("stop") || order_id == G_OrderId("holdposition")) && G_GetCurrentOrderId(self) == order_id)
+        G_EndCurrentOrder(self);
+}
+
 bool G_GetIssuedOrderPoint(edict_t const *self, vec2_t *point) {
     if (point) *point = (vec2_t){ 0.0f, 0.0f };
     if (!point || !unit_issued_order_lifetime_valid(self) ||

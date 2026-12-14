@@ -152,9 +152,18 @@ queued order, a Patrol leg nor an ability (Hold Position, Wander) takes the stan
 calls `G_EndCurrentOrder`, and `move_hold` does for a Move stopped short of an unreachable point.
 `GetUnitCurrentOrder` (`G_GetCurrentOrderId`) then reads 0, as 1.29.2 does for every unit of the route traces once it
 stopped and for a builder after Build or Repair. The issued record stays until the next published order, which
-clears the mark. Trigger responses read their [own event](trigger-events.md#the-event-queue-grows). Not measured: whether 1.29.2 reads
-`stop` or 0 right after a Stop (Open Work Work: `stop`, as the order is published after the unit stands), and the
-order of an idle unit that auto-acquires a target (Open Work Work: 0). The issued record and the mark ride the save
+clears the mark. Trigger responses read their [own event](trigger-events.md#the-event-queue-grows).
+
+**Stop and Hold Position end once their event has run** ([#1624](https://github.com/saschb2b/open-work-work/issues/1624),
+`tools/parity/probes/hold-stop-order.j`). In 1.29.2, `GetUnitCurrentOrder` read 851972 or 851993 inside the order's
+own issued-order trigger and 0 as soon as `IssueImmediateOrder` returned: for an idle Footman put on hold, and for
+walking ones stopped or put on hold, which stood. The held units went on reading 0 while they held. The event drain
+(`events_drain` in `g_events.c`) calls `G_IssuedOrderEventRan` after the unit-scoped `EVENT_UNIT_ISSUED_ORDER`, the
+second of the order's two events, and that ends the order. A script's order drains its events inside the native
+(`api_order_result`), and a player's order drains them in the same frame. The hold itself is
+`orders->holding_position`, which stays set. Before, a unit read 851993 for as long as it held, and 851972 until its
+next stand, about 1.75 s. Not measured: the order a holding unit reads while it attacks an enemy in range, and the
+order of an idle unit that auto-acquires a target (Open Work Work: 0 for both). Test: `t_hold_stop_order.c`. The issued record and the mark ride the save
 (version 233, [#1567](https://github.com/saschb2b/open-work-work/issues/1567)): 1.29.2's Footmen under a move and a
 patrol read 851986 and 851991 before `SaveGame` and after `LoadGame`, and walked on; hold position and stop read 0
 both times (`build/probe/savebuild.py`, run saveord2). Before, a loaded game read 0 for every unit. Test:
