@@ -28,6 +28,10 @@ step the brush size, and `1` to `8` set it.
   cliff layer and type, water, ramp, blight and boundary flags), onto the copy's vertex. Every doodad, destructable,
   unit, item and start location of the part as a whole record (`W3_CopyRecord`), at the copied place, facing the
   mirrored or turned way, as high over the ground as the original, with a creation number of its own.
+- **Facings kept.** A building, item or start location keeps its facing in every copy (`Ed_SymKeepsFacing`,
+  `W3_FixedFacing`): World Editor places them at `Units\MiscData.txt`'s `BuildingAngle` and the game draws a
+  building at it, so a mirrored gold mine faced 90 where every placed one faces 270. The kind is the Unit palette's
+  (a custom object's base's); an id it lacks turns like a unit. Doodads and destructables turn.
 - **What is removed.** Every doodad and unit outside the part. Regions and cameras are left as they are.
 - **The centre** is the middle of the vertex grid, the boundary included: on an odd side the middle column of vertices
   is the axis. A mirror keeps what stands on its axis and makes no copy of it; a turn keeps what stands on its centre.
@@ -58,8 +62,7 @@ the toast are English, World Editor having no strings for them. `[` and `]` are 
 keys, not World Editor's.
 
 **Not built** (issue #550): an axis or point other than the centre (by eyedropper), the mirrored and turned pastes
-of a selection with terrain on the clipboard ([cut, copy and paste](clipboard.md)), regions and cameras, a
-building's facing kept (a copy faces the mirrored way even where the game draws buildings at a fixed angle).
+of a selection with terrain on the clipboard ([cut, copy and paste](clipboard.md)), regions and cameras.
 
 ## Brush size
 
@@ -96,7 +99,10 @@ Without a point the tool is armed, as from the menu. `rotate_4` on a map that is
   start location they land on), as one edit named with the edition's `WESTRING_UNDO_TERRAIN_FLIP`; one Undo restores
   vertices, records and `war3map.w3i` starts; `ed_symmetry rotate_4` turns the lower left quarter three times with
   facings, player 0's copies players 1, 2 and 4 (the fixture's `war3map.w3i` players), each with its start moved
-  there; `[` and `]` stop at the first and last size.
+  there (a start location's copies keep its facing); `[` and `]` stop at the first and last size.
+  `editor_symfacing.symmetry_keeps_building_item_facings_and_turns_units` (`test_editor_symfacing.c`), in both
+  editions (`BuildingAngle` 270 and 180): Mirror top | bottom and the half turn keep a building's and an item's
+  facing in the copy and mirror or turn a unit's.
   `editor_brushkeys.one_to_eight_set_the_brush_size_as_world_editor_names_them` (`test_editor_brushkeys.c`), in both
   editions (fixture shapes of four and three rows in Reign of Chaos, five and two in The Frozen Throne): a digit
   picks its row, the digit past the last row leaves the size, the entries carry the edition's Set Brush Size names
