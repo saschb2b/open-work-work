@@ -112,6 +112,15 @@ research is cancelled/refunded while completed research remains on the player.
 
 ## Completion and player state
 
+Research, training and a structure upgrade finish on the tick their time is up, as in 1.29.2 (#1720): started at
+1.00, a 60 s research ends at 61.00, a Town Hall's 15 s Peasant at 16.00 and Town Hall -> Keep (140 s) at 141.00.
+Each adds a float step per 0.1 s tick, and 600 x 0.1f sums to just under 60, so a plain `progress >= duration`
+finished one tick late (Barracks Footmen, whose 2.1 life steps happened to sum up, were on time).
+`G_ProductionDue` (`games/warcraft-3/game/units/production_tick.h`) allows half a step of slack in `ai_train_build`
+(`skills/s_train.c`) and `G_RunBuildingUpgradeFrame` (`units/g_building.c`); tests in
+`games/warcraft-3/game/tests/t_production_finish_tick.c`. Hero revival (`revival->progress`) still compares plainly;
+its finish time is not measured.
+
 Completion clears the in-progress marker and sets the player's researched level
 to the level carried by the queue item. The command card is invalidated so the
 next level (or no button at maximum level) becomes visible immediately.

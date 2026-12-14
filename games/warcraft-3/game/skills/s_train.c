@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/production_tick.h"
 
 #define WC3_TRAIN_REFUND_RATE 1.0 // fraction; 1.29.2's Misc TrainRefundRate; used when the data has no key
 #define WC3_RESEARCH_REFUND_RATE 1.0 // fraction; 1.29.2's Misc ResearchRefundRate; used when the data has no key
@@ -671,10 +672,9 @@ void ai_train_build(edict_t *ent) {
             CompleteResearch(ent, research);
             return;
         }
-        study->progress += (float)FRAMETIME / 1000.0f * G_PlayerWorkRate(ent->s.player); /* warpten: 16 times */
-        if (study->progress >= study->duration) {
-            CompleteResearch(ent, research);
-        }
+        float const step = (float)FRAMETIME / 1000.0f * G_PlayerWorkRate(ent->s.player); /* warpten: 16 times */
+        study->progress += step;
+        if (G_ProductionDue(study->progress, study->duration, step)) CompleteResearch(ent, research);
         return;
     }
 
@@ -691,7 +691,7 @@ void ai_train_build(edict_t *ent) {
         edictStat_s *hp = &ent->build->health;
         if (G_PlayerInstantBuild(ent->s.player)) hp->value = hp->max_value;
         else hp->value += hp->max_value * k;
-        if (hp->value >= hp->max_value) {
+        if (G_ProductionDue(hp->value, hp->max_value, hp->max_value * k)) {
             edict_t *clent = G_GetPlayerEntityByNumber(ent->s.player);
             edict_t *completed = ent->build;
             edict_t *next = completed->build;

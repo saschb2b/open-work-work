@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/production_tick.h"
 
 /* Which live units a placement check (G_EvaluateBuildPlacementPolicy) lets stand on the footprint: none (rooting),
  * the builder's own it can shove off (a build order), or all its own but structures (the computer's site search). */
@@ -1785,6 +1786,7 @@ static bool G_CompleteBuildingUpgrade(edict_t *building) {
 
 void G_RunBuildingUpgradeFrame(edict_t *building) {
     research_t *study = G_GetResearch(building);
+    float step;
     if (!G_BuildingUpgradeActive(building)) return;
     if (G_BuildingIsUnsummoning(building)) return;
     if (M_IsDead(building) || (building->svflags & SVF_DEADMONSTER)) {
@@ -1796,10 +1798,10 @@ void G_RunBuildingUpgradeFrame(edict_t *building) {
         G_CompleteBuildingUpgrade(building);
         return;
     }
-    study->progress += (float)FRAMETIME / 1000.0f * G_PlayerWorkRate(building->s.player); /* warpten: 16 times */
+    step = (float)FRAMETIME / 1000.0f * G_PlayerWorkRate(building->s.player); /* warpten: 16 times */
+    study->progress += step;
     G_UpdateBuildingUpgradeAnimation(building);
-    if (study->progress >= study->duration)
-        G_CompleteBuildingUpgrade(building);
+    if (G_ProductionDue(study->progress, study->duration, step)) G_CompleteBuildingUpgrade(building);
 }
 
 void G_GetBuildPlacementPathingFlags(uint32_t building_id, uint8_t *prevented, uint8_t *required) {
