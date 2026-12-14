@@ -47,7 +47,7 @@ dialog (`W3_MainEnv`, `W3_JassRegions` in `games/warcraft-3/common/`,
             JASS weather natives (war3map.j)
                          |
                          v
-games/warcraft-3/game/g_weather.c
+games/warcraft-3/game/world/g_weather.c
   stable level weather registry
                          |
                          | generic reliable GameCommand payload
