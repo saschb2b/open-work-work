@@ -13,7 +13,6 @@ ubsan load of misaligned address for type 'const uint32_t' in games/warcraft-3/g
 ubsan load of misaligned address for type 'const uint32_t' in games/warcraft-3/game/m_unit.c
 ubsan load of misaligned address for type 'int' in games/warcraft-3/game/g_save.c
 ubsan load of misaligned address for type 'uint16_t' in games/warcraft-3/tests/test_editor_symcentre.c
-ubsan load of misaligned address for type 'uint32_t' in .common/mpq.c
 ubsan load of misaligned address for type 'uint32_t' in common/mpq.c
 ubsan load of misaligned address for type 'uint32_t' in tests/test_mpq_compression.c
 ubsan member access within misaligned address for type 'const struct uiBackdrop_t' in client/cl_scrn.c

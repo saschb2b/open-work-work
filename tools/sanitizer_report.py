@@ -41,6 +41,15 @@ def ubsan_check(message: str) -> str:
     return message.split(", which")[0]
 
 
+def repo_path(path: str) -> str:
+    """The path from its first repository directory on. Parallel test programs share one log, and another program's
+    output sticks to the front of a line: "...common/mpq.c" and ".common/mpq.c" are common/mpq.c."""
+    for start in range(len(path)):
+        if OWN.match(path[start:]) and (start == 0 or not path[start - 1].isalnum()):
+            return path[start:]
+    return path.removeprefix("./")
+
+
 def own_frame(lines: list[str], start: int) -> str:
     """'function file' of the first repository frame of the stack trace that starts at lines[start]."""
     in_trace = False
@@ -71,7 +80,7 @@ def findings(text: str) -> set[str]:
             continue
         ubsan = UBSAN_ERROR.search(line)
         if ubsan:  # the file the check fired in; callers differ between compilers and the tests that reach it
-            found.add(f"ubsan {ubsan_check(ubsan.group(2))} in {ubsan.group(1).removeprefix('./')}")
+            found.add(f"ubsan {ubsan_check(ubsan.group(2))} in {repo_path(ubsan.group(1))}")
             continue
         failed = TEST_FAIL.match(line)
         if failed:
