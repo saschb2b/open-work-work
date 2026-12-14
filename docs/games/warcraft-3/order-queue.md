@@ -211,13 +211,43 @@ FollowRange 200 the gap 258 is wider and the far rule stops it at 262. `order_fo
 the line on it, as 1.29.2's 0.03 s updates stop within one update. Before, a follow begun beyond FollowRange + 64
 stopped at 364 (`FOLLOW_STOP_SLACK`) and one begun closer at FollowRange: 293 from 320, standing from 200.
 
-| | 1.29.2 | Engine |
-|---|---|---|
-| a mate walking 1200 east, then stopping (`patrol-unit-walk.j`) | trails at 360 to 490, stands 385 to 408 | trails closer, stands at the line (363 to 364 with the old 364 line) |
-| `follow-stop.j` f450, an obstacle between | walks round, stands 358 | stands at 481 (pathing, not the stop rule) |
+`follow-stop.j` f450 has an obstacle between the two: 1.29.2's follower walked round and stood 358, the engine's
+stands at 481, because its radius-31 flow field from the mate does not reach the follower's start
+([#1620](https://github.com/saschb2b/open-work-work/issues/1620)). Not measured: `StructureFollowRange` (100, a
+structure's footprint distance, unchanged). Test: `wc3_follow_stop.*`.
 
-What makes 1.29.2 stand off a walking mate is not known. Not measured: `StructureFollowRange` (100, a structure's
-footprint distance, unchanged). Test: `wc3_follow_stop.*`.
+### How a follow trails a unit that moves
+
+`tools/parity/probes/follow-trail.j` and `follow-restart.j` (#1571) let a Footman follow a Footman 450 south, then
+walked the mate off, or put it a few units further with `SetUnitY` so the distance was exact (a walk ends short,
+[#1601](https://github.com/saschb2b/open-work-work/issues/1601)). 1.29.2's follower does not watch its unit; it looks:
+
+- Every 0.5 s from its own order: an order given 0.12 s later walked again 0.12 s later.
+- A look takes the unit's place only if it stands in another 64 by 64 square of the world than at the last look.
+  Mates put 4 to 64 off across a multiple of 64 brought the follower back to its line; mates put 16 to 56 off inside
+  their square never did (9 of 9 cases, FollowRange 300 and 200).
+- It walks to FollowRange short of that place, edge to edge, and stops there however far the unit has gone on: a
+  mate walking off at 270 was trailed at 499 (362 + 0.5 s at 270); once it stopped, the follower stood 434 to 474
+  off until its next look. If that last look caught the mate still walking inside its final square, it stood short
+  for good: `patrol-unit-walk.j`'s follower stood 385 off a mate walked 1200 east.
+- A look stops on FollowRange, never on a half gap: under FollowRange 450 a follow begun from 450 (stopped at 256)
+  stayed when its mate left a gap of 210 to 294, inside FollowRange.
+
+`order_follow_resume` keeps the place in `unitOrders_t.follow_goal` and the order's time in `follow_since` (saved,
+version 243). `ai_follow_walk` looks every `FOLLOW_LOOK_MSEC` from `follow_since` and measures its distance, and
+the step it lands on the line with, to `follow_goal`; `FOLLOW_SQUARE` is the 64 (`skills/s_move.c`). It still heads
+for the unit, not for the place (a TODO: the router steers to `goalentity`); along a straight walk off that is the
+same line. Before, a follower took its unit's live place every frame: it trailed at its line, 362, and stood there.
+
+| | 1.29.2 | Before | Engine |
+|---|---|---|---|
+| `patrol-unit-walk.j`, a mate walking 1200 east: trail at most, stands | 636, 385 | 532, 362 | 640, 389 |
+| `follow-restart.j`, mate put 16 inside its square (a40d16) | stands 377 | walks to 362 | stands 378 |
+| `follow-trail.j` w270, the mate walking 800 south: trail | 499 | 362 | 497 |
+
+`follow-trail.j`'s mates walk the whole 800 or 200 in the engine and 14 short in 1.29.2 (#1601), so its last look
+can catch the mate in its final square and stand short for good: w270, p270 and t124 end 379, 364 and 373 (1.29.2
+361, 347, 361). Ordered to 1.29.2's end points instead, they end 362, 347 and 362. Test: `wc3_follow_trail.*`.
 
 ## Replacement, Stop, Hold, and death
 
