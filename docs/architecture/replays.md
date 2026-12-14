@@ -106,6 +106,16 @@ serving the recording. Each guest releases its offer with a matching `saveready`
 without progress on a pending exit. A guest disconnected before installation keeps its own recording of the game.
 `tools/lan_pair.py --guest native --replay` compares the two files and saves a named copy on the guest alone.
 
+The host's copy comes into `LastReplay.owr.part` and replaces `LastReplay.owr` only once whole and matching the host's
+CRC (`CL_XferPiece`, `FS_ClosePartFile`). So a host lost after a nonfinal piece, or a transfer that stalls, leaves the
+guest's own recording of this game, closed at the offer, never the game before (#948): leaving drops the part
+(`CL_MapTransferReset` in `CL_Disconnect`), a stall keeps the guest's file until the pieces come again, and the score
+screen's Save Replay waits for the host's copy (`CL_ReceivedReplay`). Only the fixed name `LastReplay` is accepted
+from the host (`CL_ParseSaveOffer`). Test: `server_replay_host_lost.*` in `test-server-net`, which loads the guest's
+file after the cut and seeks it to its last event. 1.29.2's guest records its own file and has no such window; an
+interrupted retail game was not measured (`tools/oww.py retail --lan` needs unprivileged user namespaces, which this
+machine refuses).
+
 ## Lifecycle
 
 | Where | What |
