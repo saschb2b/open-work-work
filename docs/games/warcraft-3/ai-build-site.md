@@ -150,7 +150,23 @@ More runs narrowed fbA down (2026-12-14, `build/probe/flatbuild.py` with `PARK`,
   fbAlong's sites.
 
 So fbB's upper-left diagonal is taken and fbA's identical one is not, with nothing but other structures farther away
-differing. The rule for diagonal sites is still open (#1513).
+differing. Eight more fbAlong runs found the structure (`build/probe/fbx.sh`, `build/probe/fby.sh`):
+
+| Run | fbAlong's six Farms, but | 1.29.2's first Farm | (1024,320) |
+|---|---|---|---|
+| fbAx1 | without (0,512) | (-448,1024), the diagonal | refused: (1024,256) taken |
+| fbAx2, fbAx4 | without (512,64), without (512,-256) | (-320,1024), as fbAlong | refused |
+| fbAx3, fbAx5 | without (768,64), without (768,-256) | that Farm again, then as fbAlong | refused |
+| fbAy1 | (0,512) moved to (64,512) | (-448,1024) | refused |
+| fbAy2 | (0,512) moved to (0,448) | (-448,1024) | refused |
+| fbAy3 | (0,512) moved to (-512,512) | (-448,1024) | refused |
+
+The diagonal (-448,1024) is refused only with a Farm exactly at (0,512): 64 right of (-192,768) and 128 below it,
+nowhere near the site (320 and 384 apart). That Farm 64 farther right, 64 lower or gone frees the site. The diagonal
+(1024,320) was refused in every run, whichever of the other Farms was gone, so its blocker is the hall, the mine or the
+Farm at (768,64) itself. A link of narrow gaps back to the hall does not explain it either: in fbB the Farm at
+(-576,64) is 192 above the mine, as (768,64) is 192 below it here, and 1.29.2 took its diagonal (-832,320). The rule
+for diagonal sites is still open (#1513); a next probe would move the second structure over a grid round the first.
 
 1.29.2 also gave each order to the newest free Peasant (handles 1048701, 1048700, ... in creation order 1048697 up).
 `G_BotBuildNearTown` gives it to the newest free worker that can reach the site, by `serial` (#1481; it took the
