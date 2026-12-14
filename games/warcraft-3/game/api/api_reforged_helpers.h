@@ -32,24 +32,13 @@ uint32_t BlzBitXor(jass_t *j) {
 }
 
 uint32_t BlzGetAbilityManaCost(jass_t *j) {
-    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
-    abilityLevel_t const *row = G_AbilityLevel(code, (uint32_t)MAX(0, jass_checkinteger(j, 2)) + 1);
+    abilityLevel_t const *row = JassAbilityLevel((uint32_t)jass_checkinteger(j, 1), jass_checkinteger(j, 2));
     return jass_pushinteger(j, row ? (int32_t)row->cost : 0);
 }
 
-uint32_t BlzGetAbilityResearchTooltip(jass_t *j) {
-    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
-    int32_t const level = jass_checkinteger(j, 2);
-    cstring_t const tip = G_StringForLevel(FindConfigValue(GetClassName(code), "Researchtip"), (uint32_t)MAX(0, level) + 1);
-    return jass_pushstring(j, tip ? tip : "");
-}
+uint32_t BlzGetAbilityResearchTooltip(jass_t *j) { return JassAbilityTip(j, "Researchtip"); }
 
-uint32_t BlzGetAbilityResearchExtendedTooltip(jass_t *j) {
-    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
-    int32_t const level = jass_checkinteger(j, 2);
-    cstring_t const tip = G_StringForLevel(FindConfigValue(GetClassName(code), "Researchubertip"), (uint32_t)MAX(0, level) + 1);
-    return jass_pushstring(j, tip ? tip : "");
-}
+uint32_t BlzGetAbilityResearchExtendedTooltip(jass_t *j) { return JassAbilityTip(j, "Researchubertip"); }
 
 uint32_t BlzGetAbilityIntegerField(jass_t *j) {
     uint32_t const *ability = jass_checkhandle(j, 1, "ability");

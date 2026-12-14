@@ -805,13 +805,15 @@ uint32_t BlzEndUnitAbilityCooldown(jass_t *j) {
     return 0;
 }
 
-/* The rank (0-based in JASS) of an ability the unit has; another unit's copy and the type data stay as they are. */
+/* The rank (1-based, as in 1.29.2's other Blz ability natives; level 0 writes nothing) of an ability the unit has;
+ * another unit's copy and the type data stay as they are. A rank 1 cast after a set at level 1 waits the set
+ * cooldown in 1.29.2; the level used to be read as 0-based (#1462). */
 uint32_t BlzSetUnitAbilityCooldown(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
     uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
-    uint32_t const level = (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1;
+    int32_t const level = jass_checkinteger(j, 3);
     float const seconds = jass_checknumber(j, 4);
-    if (unit && G_UnitAbilityLevel(unit, code)) S_SpellSetUnitCooldown(unit, code, level, seconds);
+    if (unit && level >= 1 && G_UnitAbilityLevel(unit, code)) S_SpellSetUnitCooldown(unit, code, (uint32_t)level, seconds);
     return 0;
 }
 

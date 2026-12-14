@@ -1379,6 +1379,8 @@ jassModule_t jass_funcs[] = {
     { "BlzGetAbilityIcon", BlzGetAbilityIcon },
     { "BlzSetAbilityExtendedTooltip", BlzSetAbilityExtendedTooltip },
     { "BlzGetAbilityExtendedTooltip", BlzGetAbilityExtendedTooltip },
+    { "BlzGetAbilityActivatedTooltip", BlzGetAbilityActivatedTooltip },
+    { "BlzGetAbilityActivatedExtendedTooltip", BlzGetAbilityActivatedExtendedTooltip },
     { "BlzGetAbilityPosX", BlzGetAbilityPosX },
     { "BlzGetAbilityPosY", BlzGetAbilityPosY },
     { "BlzSetItemExtendedTooltip", BlzSetItemExtendedTooltip },

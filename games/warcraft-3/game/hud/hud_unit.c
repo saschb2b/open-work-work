@@ -247,6 +247,20 @@ static cstring_t G_CleanTooltipString(cstring_t text, uint32_t level) {
         G_ProcessTooltipString(G_LevelString(G_StringForLevel(text, level))), level));
 }
 
+/* How many per-level entries a profile list holds; a text without a separator holds one. */
+uint32_t G_StringLevelCount(cstring_t text) {
+    uint32_t count = 0;
+    if (!text) return 0;
+    PARSE_LIST(text, perlevel, parse_segment) (void)perlevel, count++;
+    return count;
+}
+
+/* The text a script's BlzGetAbility*Tooltip(abilCode, level) reads in 1.29.2: the level's entry with its
+ * <code,field> tags filled in, a Researchtip's %d kept, no quotes (tools/parity/probes/blz-ability-levels.j). */
+cstring_t G_ScriptTooltipString(cstring_t text, uint32_t level) {
+    return G_RemoveQuotes(G_ProcessTooltipString(G_LevelString(G_StringForLevel(text, level))));
+}
+
 static cstring_t G_RallyArtForPlayerRace(playerRace_t race) {
     switch (race) {
         case kPlayerRaceOrc: return "ReplaceableTextures\\CommandButtons\\BTNOrcRallyPoint.blp";
