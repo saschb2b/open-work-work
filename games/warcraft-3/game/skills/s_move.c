@@ -396,7 +396,8 @@ static float unit_current_speed(edict_t const *self) {
     if (self->movement && self->movement->group_speed > 0 && self->movement->group_speed < speed &&
         (unit_is_walking(self) || S_AttackMoveWalking(self)))
         speed = self->movement->group_speed;
-    return MAX(0.0f, speed);
+    /* #1674: a harvesting worker's gold walks are paced after the Min/MaxUnitSpeed clamp: 1.29.2 measured 130.8. */
+    return MAX(0.0f, speed) * S_GoldTripPace(self);
 }
 
 float unit_movedistance(edict_t *self) {
