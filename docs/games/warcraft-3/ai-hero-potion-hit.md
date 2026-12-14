@@ -2,7 +2,8 @@
 
 A computer player's Hero drinks a healing potion (ability class `AIhe`: Potion of Healing, Potion of Greater
 Healing, Health Stone) in the frame an enemy's weapon hit lands on it, once it misses the potion's whole heal. It
-is part of [Heroes use their items](player-ai.md#heroes-use-their-items) (#580).
+reads a Scroll of Healing (`AIha`) the same way, and drinks a Potion of Restoration (`AIre`) on a hit under 100
+life. It is part of [Heroes use their items](player-ai.md#heroes-use-their-items) (#580).
 
 ## Measured in 1.29.2
 
@@ -20,6 +21,11 @@ use, issued order, attack and damage event.
 | pot2 | A paused enemy 350 away that the Paladin attacked, life 500 | Kept for 30 s |
 | pot2 | `UnitDamageTarget` from the attacking Footman (attack true) down to 500 | Not on that damage: 0.35-0.45 s later, when the Footman's own next hit was due |
 | pot3 | One `UnitDamageTarget` from a paused enemy, then `SetWidgetLife` 500 after 0.5 to 9 s | Kept for 25 s |
+| pot5 | Scroll of Healing (150), life held at 500, a Footman attacking (two Paladins) | Read in the frame of the first hit, before its damage (650 at the damage event) |
+| pot5 | Scroll of Healing, life 500, the Paladin attacking a paused enemy | Kept for 40 s |
+| pot5 | Scroll of Healing, the Paladin at full life, an enemy Footman hitting one of its two Footmen at 200 of 420 beside it | Kept for 40 s |
+| pot5 | Potion of Restoration (500), life held at 90, a Footman attacking (two Paladins) | Drunk in the frame of the first hit, before its damage (590 at the damage event) |
+| pot5 | Potion of Restoration, life 90, attacking a paused enemy; or quiet with no enemy | Kept for 40 s |
 
 The drinks fit no time grid. The item pickup is on the AI's 1 s tick at x.008 s
 ([flee and item pickup](player-ai.md#flee-and-item-pickup-measured)), and the healing potion is not. Right after
@@ -32,20 +38,25 @@ and a drink came during either leg.
 `T_DamageInternal` (`skills/s_attack.c`) calls `G_BotHeroHit` (`g_bot.c`) for a weapon's primary hit, a sword's
 or a missile's impact (`g_phys.c` reaches it through `S_ResolveAttackHitWithArrow`). The call comes before the
 damage event and the damage. For a computer player's Hero whose script runs, hit by an enemy unit, it uses the
-carried item of a `BOT_ITEM_HIT` row (`bot_item_classes`: `AIhe` only) that gives back the most. The item must have
-its cooldown group ready, and the Hero must miss its whole `DataA` (`G_BotRestoreGain`). The once-a-second item scan
-(`G_BotUpdateHeroItems`) no longer drinks these. A script's damage (`T_DamageTyped`, `T_DamageEx`) is no weapon hit.
+carried item that gives back the most, its cooldown group ready (`G_BotRestoreValue` with `hit`):
 
-Until #580's measurement the engine drank the potion on that scan, with the Hero in combat or an enemy within 800.
-So it drank while the Hero only attacked, and up to 1 s after a hit.
+| Row | Classes | When, on the hit | Worth |
+|---|---|---|---|
+| `BOT_ITEM_HIT` | `AIhe` healing potions, `AIha` Scroll of Healing | the Hero misses the row's whole `DataA` (`G_BotRestoreGain`); the Scroll counts the Hero only | that `DataA` |
+| `BOT_ITEM_LAST` | `AIre` Potion of Restoration | under `BOT_HERO_LAST_LIFE` (100) hit points, whatever it gives | the life the Hero misses |
+
+The once-a-second item scan (`G_BotUpdateHeroItems`) no longer uses these. A script's damage (`T_DamageTyped`,
+`T_DamageEx`) is no weapon hit.
+
+Until #580's measurement the engine used all three on that scan, with the Hero in combat or an enemy within 800.
+So it used them while the Hero only attacked, and up to 1 s after a hit.
 
 Test: `games/warcraft-3/game/tests/t_bot_items_heal_hit.c`.
 
 ## Not settled
 
-- **Scroll of Healing** (`AIha`), which 1.29.2 read in a fight for the Hero alone, and the **Potion of
-  Restoration** (`AIre`, under 100 life) are still used on the scan. Whether they too go on a hit is not
-  measured (`/* TODO: */` in `bot_item_classes`).
+- **Which item first.** Two items on one hit (a healing potion and a Potion of Restoration under 100 life) were
+  not measured together; the engine takes the one worth more.
 - **Spell damage.** Whether an enemy spell's damage (Storm Bolt, Shockwave) sets the potion off as a weapon hit does
   is not measured; the engine counts weapon hits only.
 - **Splash and cleave.** A unit hit by splash or cleave rather than the aimed attack is not measured; the engine
