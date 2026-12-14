@@ -180,6 +180,14 @@ format 28 (`MAP_WIDE_INFO_FORMAT`), the index itself from 28 on (`JassWeaponSlot
 fields (`BlzGet/SetUnitWeapon*Field`) are Reforged natives and count from 0 on every map. The ability level natives
 above stay 1-based on every map. Test: `wc3_blz_weapon_index.*`.
 
+### Invulnerability
+
+1.29.2's `BlzIsUnitInvulnerable` answers the **inverse** of the unit's state (hero-effect probes, 40 units polled
+every 0.2 s, #1658): true for every vulnerable unit, corpses and structures included, false after
+`SetUnitInvulnerable(u, true)`. Scripts written for 1.29 test `not BlzIsUnitInvulnerable(u)` for invulnerable.
+Blizzard fixed the native later, so the answer depends on the map as the weapon index does: the inverse below w3i
+format 28, the state from 28 on (`JassReforgedMap`, `api_unitfield.h`). Test: `wc3_blz_invulnerable_inverse.*`.
+
 Unit fields (field rawcodes; `JassUnit*Field` in `api_unitfield.h`):
 
 - integer: `ubba`, `ubdi`, `ubsi` (gold bounty), `ulba`, `ulbd`, `ulbs` (lumber bounty), `ulev`, `udty`, `ustc`,
