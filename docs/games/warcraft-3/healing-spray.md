@@ -19,14 +19,26 @@ maxGainedHP; buildDmgReduction; waves`) map DataA–F.
 | `DataC` | 6 / 6 / 6 | missiles | presentation; unresolved |
 | `DataD` | 280 / 385 / 490 | maxGainedHP | per-wave shared heal budget |
 | `DataE` | 1 / 1 / 1 | buildDmgReduction | unused (targs exclude structure) |
-| `DataF` | 3 / 4 / 5 | waves | number of heal pulses |
+| `DataF` | 3 / 4 / 5 | waves (Nhs6, "Wave Count") | number of heal pulses |
 | `Area` | 250 | — | blast radius |
 | `BuffID` | `BNhs` | — | presentation; heal does not require it |
 | `targs` | friend,self,ground,air,organic | — | living friendlies in area |
 | `Dur` / `HeroDur` | 0 | — | unused; channel length is the wave schedule |
 
-First wave at cast (`t=0`), then every `DataB` seconds for `DataF` waves. Stock
-L1 ends at 2s (3 waves × 1s interval). Do **not** treat `Dur` as channel life.
+The first wave heals 0.79 s after EFFECT, then one more every `DataB` seconds for `DataF` waves. The channel ends
+`DataB` + 0.48 s after the last heal, which is EFFECT + 1.27 s + `DataF` × `DataB`: 4.27 s for stock L1. Do **not**
+treat `Dur` as channel life. Measured in 1.29.2 (issue #1385, `build/retail/hspray.j` and its variants). An Alchemist
+ordered by script sprayed a paused Footman at 120 life. With `DataB` 1 the heals came at EFFECT + 0.79, 1.79 and
+2.79 s and ENDCAST at 4.27 s. With `DataB` 2 (`-obj ANhs.Ncs2:1=2`) they came at 0.79, 2.79 and 4.79 s and ENDCAST at
+7.27 s. With the Footman 700 away instead of 212, the times were the same, so the 0.79 s is no bottle flight.
+`HEALING_SPRAY_FIRST_MS` and `HEALING_SPRAY_TAIL_MS` (`s_alchemist.c`) hold the two constants. Before, the engine
+healed at EFFECT and ended the channel with the last heal (2 s after EFFECT). The bottles still fly at each heal; when
+retail throws them is unmeasured. Test: `wc3_healing_spray_waves.*`.
+
+The hero probe (`build/retail/heroprobe.py neutral`, round 18) showed a late CHANNEL natively, 1.9 s after the order.
+That came from the round before: after Beastmaster's Stampede round the probe's Footman was created about 1000 away
+from its spot, out of the 800 range, so the Alchemist walked first. Round 18 run alone starts at 0.10 s natively and
+0.11 s in retail.
 
 When `DataA * hit_count > DataD`, per-target heal scales down so the wave total
 equals `DataD` (same shape as Blizzard / Cluster Rockets max damage per wave).
