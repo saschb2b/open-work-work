@@ -967,6 +967,7 @@ static intptr_t unit_dispatch_authored_abilities(edict_t *ent, abilityMsg_t msg,
     uint32_t seen[MAX_ABILITIES * 2 + MAX_HERO_ABILITIES] = {0}, count = 0;
     uint32_t const capacity = sizeof(seen) / sizeof(*seen);
     bool handled = false;
+    intptr_t sum = 0; /* a summed query's total (A_LIFE_REGEN) */
 
     if (!ent) return ABILITY_ORDER_UNHANDLED;
     if (include_channel && msg == A_MOVE_LEAVE && G_GetChannel(ent) && G_GetChannel(ent)->code) {
@@ -998,7 +999,7 @@ static intptr_t unit_dispatch_authored_abilities(edict_t *ent, abilityMsg_t msg,
         intptr_t const result = unit_dispatch_ability_code(ent, msg, payload, (code_), \
                                                              seen, &count, capacity, (require_)); \
         if (msg == A_ISSUED_TARGET_ORDER && result != ABILITY_ORDER_UNHANDLED) return result; \
-        handled |= result != 0; \
+        handled |= result != 0, sum += result; \
         if (stop_first && handled) return true; \
     } while (0)
     if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
@@ -1020,7 +1021,7 @@ static intptr_t unit_dispatch_authored_abilities(edict_t *ent, abilityMsg_t msg,
         if (ent->unit_state->ranks[i].level && ent->unit_state->ranks[i].code)
             DISPATCH_AUTHORED_ABILITY(ent->unit_state->ranks[i].code, false);
 #undef DISPATCH_AUTHORED_ABILITY
-    return handled;
+    return msg == A_LIFE_REGEN ? sum : handled;
 }
 
 /* Engine-owned policies opt into generic lifecycle/order notifications on their registry row. */
@@ -1104,6 +1105,11 @@ void S_UnitAbilityMoveLeave(edict_t *ent, abilityProc_t next_move_proc) {
     abilityCall_t call = MAKE(abilityCall_t, .next_move_proc = next_move_proc);
     if (ent)
         unit_dispatch_authored_abilities(ent, A_MOVE_LEAVE, &call, false, true, true);
+}
+
+/* The life a second ent's own abilities give it now (Stone Form's DataE), each answering A_LIFE_REGEN in milli-HP. */
+float S_UnitAbilityLifeRegen(edict_t *ent) {
+    return ent ? (float)unit_dispatch_authored_abilities(ent, A_LIFE_REGEN, NULL, false, false, false) / 1000.0f : 0.0f;
 }
 
 bool S_UnitAbilityMoveArrive(edict_t *ent) {

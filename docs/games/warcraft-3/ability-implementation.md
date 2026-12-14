@@ -408,7 +408,8 @@ Unit morphs (Bear Form `Abrf`, Burrow `Abur`, Stone Form `Astn`, Storm Crow Form
 `AbilityMetaData.slk`): `DataA` Normal Form Unit (the rawcode, `S_SpellDataId`),
 `UnitID` the other form, `DataB` Morphing Flags, `DataC` Altitude Adjustment
 Duration, `DataD` Landing Delay Time, and for Stone Form `DataE` Life
-Regeneration Rate, per second (8; #1672). 1.29.2's rows: `Abrf` and `Abur` `Dur`
+Regeneration Rate, per second (8), answered through the `A_LIFE_REGEN` query
+([Stone Form's regeneration](stone-form.md#regeneration)). 1.29.2's rows: `Abrf` and `Abur` `Dur`
 1.45; `Astn` `Dur` 0.5, `DataC` 0.5, `DataD` 0.5; `Arav` `Dur` 0.6, `DataC` 1,
 `DataD` 1. How these make the morph's time is in
 [spell cast phases](spell-cast-phases.md#when-a-unit-morph-changes-type).
