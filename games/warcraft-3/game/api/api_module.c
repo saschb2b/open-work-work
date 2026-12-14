@@ -19,6 +19,7 @@
 #include "api_cinefilter.h"
 #include "api_hashtable.h"
 #include "api_unitfield.h"
+#include "api_abilitylevel.h"
 #include "api_abilityfield.h"
 #include "api_reforged_helpers.h"
 #include "api_frame.h"

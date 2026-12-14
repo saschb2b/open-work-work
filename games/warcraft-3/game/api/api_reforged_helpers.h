@@ -31,15 +31,6 @@ uint32_t BlzBitXor(jass_t *j) {
     return jass_pushinteger(j, jass_checkinteger(j, 1) ^ jass_checkinteger(j, 2));
 }
 
-uint32_t BlzGetAbilityManaCost(jass_t *j) {
-    abilityLevel_t const *row = JassAbilityLevel((uint32_t)jass_checkinteger(j, 1), jass_checkinteger(j, 2));
-    return jass_pushinteger(j, row ? (int32_t)row->cost : 0);
-}
-
-uint32_t BlzGetAbilityResearchTooltip(jass_t *j) { return JassAbilityTip(j, "Researchtip"); }
-
-uint32_t BlzGetAbilityResearchExtendedTooltip(jass_t *j) { return JassAbilityTip(j, "Researchubertip"); }
-
 uint32_t BlzGetAbilityIntegerField(jass_t *j) {
     uint32_t const *ability = jass_checkhandle(j, 1, "ability");
     uint32_t const *field = jass_checkhandle(j, 2, "abilityintegerfield");

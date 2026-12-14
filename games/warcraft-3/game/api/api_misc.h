@@ -2306,6 +2306,8 @@ static uint32_t JassAbilityTip(jass_t *j, cstring_t key) {
 uint32_t BlzGetAbilityTooltip(jass_t *j) { return JassAbilityTip(j, STR_TIP); }
 uint32_t BlzGetAbilityActivatedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UNTIP); }
 uint32_t BlzGetAbilityActivatedExtendedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UNUBERTIP); }
+uint32_t BlzGetAbilityResearchTooltip(jass_t *j) { return JassAbilityTip(j, "Researchtip"); }
+uint32_t BlzGetAbilityResearchExtendedTooltip(jass_t *j) { return JassAbilityTip(j, "Researchubertip"); }
 /* Retail 1.31+ BlzGetAbilityIcon returns Art for abilities as well as unit, item, and upgrade rawcodes. */
 uint32_t BlzGetAbilityIcon(jass_t *j) {
     uint32_t const code = (uint32_t)jass_checkinteger(j, 1);

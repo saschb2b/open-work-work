@@ -158,7 +158,7 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 column of 35, Earth Shock costs 75, 75, 75 and 65.
 
 - Cooldown and mana cost read **0 outside the ability's levels**: 0, -1, and 4 of a three-level ability, whatever its
-  fourth data column holds (`JassAbilityLevel`, `api_unitfield.h`).
+  fourth data column holds (`JassAbilityLevel`, `api_abilitylevel.h`).
 - A tooltip reads the **last entry** outside its list, fills in its `<code,field>` tags ("5 seconds") and keeps a
   Researchtip's `%d` (`G_ScriptTooltipString`, `hud_unit.c`; the command card formats `%d` on top).
 - A setter at level 0 writes nothing; one at level 1 sets what a rank 1 cast waits.
