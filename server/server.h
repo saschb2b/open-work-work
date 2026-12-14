@@ -265,6 +265,7 @@ void SV_LobbyRemoveClient(uint32_t clientnum);
 bool SV_LobbyAssignClient(uint32_t clientnum, bool host);
 bool SV_LobbyAssignClientToSlot(uint32_t clientnum, uint32_t slotnum);
 void SV_ApplyLobbySettings(mapInfo_t *info);
+void SV_LobbyMovePlayerToTeam(mapInfo_t *info, uint32_t player, uint32_t team);
 void SV_LobbyBroadcastSetup(void);
 void SV_LobbyWriteSetup(client_t *cl);
 void SV_LobbyAddCommands(void);

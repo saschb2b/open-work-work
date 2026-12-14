@@ -109,6 +109,8 @@ struct game_import {
      * so the compiler checks the arguments and treats the code after a call as unreachable. */
     void (*error)(cstring_t fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
     void (*ApplyLobbySettings)(mapInfo_t *info);
+    /* A map player into a team, out of any other, as a lobby slot's team seats it: Test Map's slots (g_test_map.c). */
+    void (*MovePlayerToTeam)(mapInfo_t *info, uint32_t player, uint32_t team);
 
     /* Cvar access — allows the game library to read command-line/config values
      * without linking directly against common.  Returns fallback if not set. */

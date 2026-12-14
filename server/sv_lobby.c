@@ -36,7 +36,9 @@ static void SV_LobbyClearPlayerTeams(mapInfo_t *info, uint32_t player) {
     }
 }
 
-static void SV_LobbyMovePlayerToTeam(mapInfo_t *info, uint32_t player, uint32_t team) {
+/* A map player into a team of its own choosing, out of the one it was in; the teams grow to hold it. The lobby's
+ * slots and the game's Test Map slots (gi.MovePlayerToTeam, g_test_map.c) both seat teams through it. */
+void SV_LobbyMovePlayerToTeam(mapInfo_t *info, uint32_t player, uint32_t team) {
     if (!info || player >= MAX_PLAYERS || team >= MAX_PLAYERS) {
         return;
     }
