@@ -64,7 +64,7 @@ native `SetAllyColorFilterState` both go through it. It drops the console cache 
 next `G_UpdateClientResourceBars` pass re-sends the console layer with the new icon; the command re-sends it at
 once. Nothing new is saved: the filter is a `playerState_t` stat that was already part of the client record.
 
-The camp switch is `G_SetCreepCampMarkersShown` (game/g_minimap_markers.c), written by the `creepcamps` command and
+The camp switch is `G_SetCreepCampMarkersShown` (game/world/g_minimap_markers.c), written by the `creepcamps` command and
 by the JASS native `SetCreepCampFilterState`. Like the ally filter it drops the affected consoles' cache, so a script
 change re-sends the button's art on the next frame.
 
