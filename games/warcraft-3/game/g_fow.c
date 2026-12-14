@@ -366,11 +366,6 @@ uint32_t G_FowWorldToCellY(float y) {
 
 static bool G_FowStateValid(uint32_t state) { return state && state <= WC3_FOG_STATE_VISIBLE && !(state & (state - 1)); }
 
-typedef struct {
-    uint32_t x, y, state;
-    int cells;
-} fogDisk_t;
-
 
 
 /* Scripted fog states own both planes, so the three JASS states need no parallel cinematic map. */
@@ -517,32 +512,6 @@ static uint32_t G_FowPerfTypeSlot(uint32_t code, uint8_t kind) {
         return empty;
     }
     return FOW_PERF_TYPES - 1; /* bounded overflow bucket */
-}
-
-/* Circular trigger/modifier state writes use the fine fog grid. */
-static void G_FowSetDiskState(fowPlayerGrid_t *grid, fogDisk_t const *disk) {
-    int const radius_sq = disk->cells * disk->cells;
-    int const min_y = MAX(0, (int)disk->y - disk->cells);
-    int const max_y = MIN((int)level.fow.height - 1, (int)disk->y + disk->cells);
-    bool const fast_vis = disk->state == WC3_FOG_STATE_VISIBLE
-#ifdef WC3_FOW_PACKED_MASK
-        && !g_fow_fast
-#endif
-        ;
-
-    for (int y = min_y; y <= max_y; y++) {
-        int const dy = y - (int)disk->y;
-        int const max_dx = (int)sqrtf((float)(radius_sq - dy * dy));
-        uint32_t const x0 = (uint32_t)MAX(0, (int)disk->x - max_dx);
-        uint32_t const x1 = (uint32_t)MIN((int)level.fow.width - 1, (int)disk->x + max_dx);
-        if (x0 > x1) continue;
-        if (fast_vis) {
-            G_FowMarkVisibleSpan(grid, (uint32_t)y, x0, x1);
-            continue;
-        }
-        for (uint32_t x = x0; x <= x1; x++)
-            G_FowSetCellState(grid, G_FowCellIndex(x, (uint32_t)y), disk->state);
-    }
 }
 
 #ifdef WC3_FOW_PACKED_MASK
@@ -1484,24 +1453,12 @@ void G_FowSetStateRect(fogWrite_t const *fog, box2_t const *box) {
     }
 }
 
-/* Radius and location natives share one authoritative circular state path. */
+/* One radius write: the SetFogStateRadius natives, Far Sight, Flare and Crystal Ball. 1.29.2 lights the whole tiles a
+ * radius modifier of the same area lights (tools/parity/probes/fog-state-radius.j, reveal-spells.j); this wrote a
+ * disc of fine cells around the exact point, a tile wider than retail's on most sides. */
 void G_FowSetStateRadius(fogWrite_t const *fog, vec2_t const *center, float radius) {
-    uint32_t cx, cy;
-    int cells;
-    if (!fog || fog->player >= MAX_PLAYERS || !center ||
-        !G_FowReady() || !G_FowStateValid(fog->state))
-        return;
-    cx = G_FowWorldToCellX(center->x);
-    cy = G_FowWorldToCellY(center->y);
-    if (cx == FOW_INVALID_CELL || cy == FOW_INVALID_CELL)
-        return;
-    cells = G_FowRadiusCells(radius);
-    fogDisk_t disk = { cx, cy, fog->state, cells };
-    FOR_LOOP(viewer, MAX_PLAYERS) {
-        if (viewer != fog->player && (!fog->shared || !G_FowPlayersShareVision(viewer, fog->player)))
-            continue;
-        G_FowSetDiskState(&level.fow.players[viewer], &disk);
-    }
+    if (fog && center)
+        G_FowApplyModifierImmediately(&(fogModifier_t){ .player = fog->player, .state = fog->state, .center = *center, .radius = radius, .use_shared_vision = fog->shared });
 }
 
 /* A row of whole terrain tiles, tile indices x0..x1 at y (inclusive), clipped to the fog grid. */
