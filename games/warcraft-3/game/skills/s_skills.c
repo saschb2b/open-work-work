@@ -1628,6 +1628,36 @@ bool G_TryUnitSwingAutocast(edict_t *ent) {
     return G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent);
 }
 
+/* An enemy attack on `victim` reached its damage point: a swing's hit, a shot's launch (s_attack.c damage_target,
+ * throw_missile). Each friend of victim's, victim included, whose autocast is on is told (A_FRIEND_ATTACKED); its
+ * ability casts or not. Fix (#1631): 1.29.2's Lich ordered Frost Armor at the friend at that instant, 0.50 s into a
+ * Footman's swing, 0.33 s into a Grunt's and 0.17 s into a Rifleman's, and at itself when it was the one attacked;
+ * an idle friend or one only attacking got none (autocast-friend-pick.j). The engine cast it on its scan at the
+ * nearest friend, the Lich first. Only Frost Armor answers so far. A caster still winding a cast up is not told: two
+ * hits in one frame put the second friend's order over the first's cast. */
+void S_AttackDamagePoint(edict_t *attacker, edict_t *victim) {
+    if (!attacker || !S_SpellIsAliveTarget(victim) || !S_SpellIsEnemy(attacker, victim)) return;
+    FILTER_EDICTS(caster, (caster->aiflags & AI_AUTOCAST_ACTIVE) && caster->unit_state && !M_IsDead(caster) &&
+                  !S_SpellIsChanneling(caster) && !S_SpellPendingCode(caster) && S_SpellIsFriend(caster, victim)) {
+        abilityitem_t item = S_AbilityItem(caster->unit_state->autocast);
+        abilityCall_t call = MAKE(abilityCall_t, .item = &item, .entity = victim);
+        edict_t *goal = S_UnitAttackTarget(caster);
+        uint32_t const order = G_GetCurrentOrderId(caster);
+        if (!item.ability || !G_UnitAutocastIsOn(caster, item.code)) continue;
+        /* Told while it stands or fights a unit it acquired: 1.29.2's Liches that had taken on the enemy ordered Frost
+         * Armor at their Footman (f2, f9, f10). A fight its player ordered keeps its swings, as on the swing turn
+         * (G_TryUnitSwingAutocast). The current order is no test: frostarmoron stays one until the unit stands.
+         * BZ_COMPAT_GUESS: a caster walking under an order is not told; not measured. */
+        if (goal ? (order == G_OrderId("attack") || order == G_OrderId("smart")) && G_GetIssuedOrderTarget(caster) == goal :
+            G_UnitHasActiveOrder(caster)) continue;
+        /* The cast issues its order first, as the idle scan's does (G_TryUnitAutocast); the caster stands after and
+         * acquires afresh, as after any cast that cut an acquired attack (#1247). */
+        S_SpellIssues(caster);
+        S_AbilityMessage(caster, A_FRIEND_ATTACKED, &call);
+        S_SpellIssues(NULL);
+    }
+}
+
 uint32_t FindAbilityIndex(cstring_t classname) {
     FOR_LOOP(i, game.num_abilities) {
         if (!abilitylist[i].classname)

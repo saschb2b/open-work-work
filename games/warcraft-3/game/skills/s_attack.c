@@ -1466,6 +1466,7 @@ static bool attack_holds_backswing(edict_t const *ent) { return attack_backswing
 static void damage_target(edict_t *ent) {
     if (S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) return;
+    S_AttackDamagePoint(ent, ent->goalentity); /* the victim's friends' autocast (Frost Armor, #1631) */
     umove_t const *move = ent->currentmove;
     edict_t *target = ent->goalentity;
     attack_set_backswing_deadline(ent);
@@ -1496,6 +1497,7 @@ static void throw_missile(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
+    S_AttackDamagePoint(ent, ent->goalentity); /* the victim's friends' autocast (Frost Armor, #1631) */
     edict_t *other = ent->goalentity;
     /* Roll at launch, but defer target armor/type mitigation until impact so
      * armor or defense changes while the projectile is in flight are honored. */
