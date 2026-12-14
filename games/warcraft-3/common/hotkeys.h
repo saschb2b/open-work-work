@@ -13,6 +13,7 @@
 #define HOTKEYS_BACKUP "CustomKeyBindings/CustomKeys.bak.txt" // under <home>; a player's own file, before Grid replaced it
 #define HOTKEYS_MARK "// Open Work Work hotkeys: " // first line of a file the page wrote, then its layout's name
 #define HOTKEYS_MAX_BUTTONS 48 // buttons; a unit's card before layout: 5 commands, abilities, Trains and Researches
+#define HOTKEYS_QUICK_CAST "QuickCast" // CustomKeys.txt key: a button's own Quick Cast, 1 on, 0 off, none the option's
 #define HOTKEYS_ESCAPE "512" // CustomKeyInfo.txt's key code for Esc: the Cancel buttons', which no layout moves
 
 /* The page's layouts, its Layout popup's items in order: the data's keys (Custom Keyboard Shortcuts off), the grid
@@ -76,5 +77,6 @@ void Hotkeys_Name(hotkeysUnit_t const *in, cstring_t section, string_t out, uint
 uint32_t Hotkeys_Card(hotkeysUnit_t const *in, hotkeysCard_t card, hotkeysButton_t *out);
 int32_t Hotkeys_Conflict(hotkeysUnit_t const *in, hotkeysButton_t const *card, uint32_t count, uint32_t which);
 hotkeysLayout_t Hotkeys_LayoutOf(cstring_t text, bool on);
+bool Hotkeys_HasQuickCast(hotkeysUnit_t const *in, hotkeysButton_t const *b);
 
 #endif

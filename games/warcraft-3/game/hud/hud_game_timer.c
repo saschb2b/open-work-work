@@ -10,6 +10,7 @@
  * game speed, stand still while the game is paused and come back with a loaded game.
  */
 #include "hud_local.h"
+#include "player/quick_cast.h"
 
 #define GAME_TIMER_CVAR "cl_game_timer" // the client's Options row (common/cvar.c, gameplay_rows) the timer follows
 #define GAME_TIMER_HEIGHT 0.012f // FDF units; one line of the resource bar's font, right under the clock's listener
@@ -36,6 +37,7 @@ void G_UserinfoCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     if (!ent || !ent->client || argc < 3) return;
     if (!strcmp(argv[1], GAME_TIMER_CVAR)) UI_SetGameTimer(ent, atoi(argv[2]) != 0);
     else if (!strcmp(argv[1], "cl_mine_workers")) G_SetMineWorkers(ent, atoi(argv[2]) != 0); /* hud_mine_workers.c */
+    else if (!strcmp(argv[1], "cl_quick_cast")) G_SetQuickCast(ent, atoi(argv[2]) != 0); /* player/g_quick_cast.c */
     else fprintf(stderr, "userinfo: player %u sent %s, which the game does not use\n", (unsigned)ent->client->ps.number, argv[1]);
 }
 

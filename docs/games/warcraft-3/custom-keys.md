@@ -2,7 +2,7 @@
 
 A player's own hotkeys, command-card positions and tooltips, read from a `CustomKeys.txt` in retail's format when the
 Gameplay option **Custom Keyboard Shortcuts** (`cl_custom_keys`) is on. Code: `CL_GameUserText`
-(`games/warcraft-3/common/world_w3.c`) reads the file on the player's machine, `games/warcraft-3/game/g_custom_keys.c`
+(`games/warcraft-3/common/world_w3.c`) reads the file on the player's machine, `games/warcraft-3/game/player/g_custom_keys.c`
 keeps it for the player; tests: `games/warcraft-3/game/tests/t_custom_keys.c` and `t_custom_keys_players.c`
 (`tools/oww.py test wc3-engine 'wc3_custom_keys*'`), `client_user_text.*` (wc3-engine) and `server_user_text.*`
 (server-net).
@@ -22,6 +22,7 @@ Retail's own description is `CustomKeyInfo.txt` in the Warcraft III folder, with
 | `Buttonpos`, `Unbuttonpos`, `Researchbuttonpos` | `x,y`, x 0 to 3 from the left, y 0 to 2 from the top | same |
 | `Tip`, `Untip`, `Researchtip` | any text, colour codes included | same |
 | `Revivetip`, `Awakentip` | any text | `G_BuildHeroReturnButton` (Altar and Tavern) |
+| `QuickCast` | `0` or `1`; beyond 1.29.2, written by the [Hotkeys page](hotkey-editor.md#quick-cast-of-one-ability) | `G_QuickCastWanted` (`player/g_quick_cast.c`): the spell's own [Quick Cast](quick-cast.md), before the player's option |
 
 A section the data does not know (`G_ProfileKnows`: a profile-file section, or a unit, ability or upgrade rawcode,
 the map's custom ones included) and a key outside this table are logged on stderr (`CustomKeys.txt: [zzzz] ...`)

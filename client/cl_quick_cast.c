@@ -2,10 +2,11 @@
  * cl_quick_cast.c — Quick Cast's half on the client: report the cursor with a command button's hotkey
  * (docs/games/warcraft-3/quick-cast.md).
  *
- * With cl_quick_cast on, a command button's hotkey goes to the game as "quickcast <entity> <x> <y> <command>": the
- * entity and the ground point under the cursor, "-" for what it does not hit (all three over the HUD), then the
- * command the hotkey sends anyway. Letting that key go sends "-quickcast" with the cursor again and the held order
- * words. Whether there is a target mode to finish, and when, is the game's decision; the client only predicts its own
+ * Every command button's hotkey goes to the game as "quickcast <entity> <x> <y> <command>": the entity and the ground
+ * point under the cursor, "-" for what it does not hit (all three over the HUD), then the command the hotkey sends
+ * anyway. Letting that key go sends "-quickcast" with the cursor again and the held order words. Whether to finish a
+ * target mode, and when, is the game's decision: the button's own Quick Cast in the player's CustomKeys.txt, else the
+ * player's option cl_quick_cast, which reaches the game as userinfo (issue #2136). The client only reports its own
  * input: where the pointer is when the key moves.
  */
 #include "client.h"
@@ -28,11 +29,11 @@ static cstring_t CL_QuickCastTarget(void) {
     return text;
 }
 
-/* What goes before the command of `key`'s command button: "quickcast <target> " with the option on, else nothing. */
+/* What goes before the command of `key`'s command button: "quickcast <target> ". Always, since only the game knows
+ * which spell the button opens and whether the player quick casts it; before #2136 it went only with the option on. */
 cstring_t CL_QuickCastPrefix(int key) {
     static char text[64];
-    quick_key = Cvar_Integer("cl_quick_cast", 0) ? key : 0;
-    if (!quick_key) return "";
+    quick_key = key;
     snprintf(text, sizeof(text), "quickcast %s ", CL_QuickCastTarget());
     return text;
 }
