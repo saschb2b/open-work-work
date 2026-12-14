@@ -17,9 +17,9 @@ copy of those statistics.
 - Research Rubu at the Crypt and verify Burrow/Unburrow on one and multiple Fiends.
 - While burrowed check invisibility vs detection, 5 HP/sec regardless of blight,
   disabled movement/attacks, damage from area spells, and save/load.
-- Retail transitions take approximately 1.45 seconds. This implementation uses
-  immediate `G_TransformUnitType` and does **not** yet sequence transition
-  animations/timing, so that is an outstanding presentation/behaviour gap.
+- Both orders keep the old type for the row's `Dur` (1.45 s; 1.29.2 read the new
+  type at 1.5 s) and turn the Fiend at `A_MORPH_END`; see
+  [when a unit morph changes type](spell-cast-phases.md#when-a-unit-morph-changes-type).
 - The transform path relies on `ucrm` authored row for regeneration and visibility;
   compare those effects in actual loaded Warcraft data during manual verification.
 

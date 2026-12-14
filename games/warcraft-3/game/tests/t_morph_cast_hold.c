@@ -121,7 +121,8 @@ static void mch_cast(mchCase_t const *c) {
 
     T_ASSERT(unit_issueimmediateorder(caster, c->order));
     T_EQ(mch_count(caster, from, EVENT_PLAYER_UNIT_SPELL_EFFECT), 1u); /* no castpt waited */
-    T_EQ(caster->class_id, S_SpellUnitId(c->code, 1));
+    /* A Hero turns at once; a Druid keeps its type until the hold ends (#1670). */
+    T_EQ(caster->class_id, c->code == MAKEFOURCC('A','b','r','f') ? c->unit : S_SpellUnitId(c->code, 1));
     T_EQ(G_GetCurrentOrderId(caster), G_OrderId(c->order));
     mch_run(frames - 1);
     T_EQ(mch_count(caster, from, EVENT_PLAYER_UNIT_SPELL_ENDCAST), 0u);
@@ -132,6 +133,7 @@ static void mch_cast(mchCase_t const *c) {
     T_EQ(mch_count(caster, from, EVENT_PLAYER_UNIT_SPELL_FINISH), c->finish ? 1u : 0u);
     T_EQ(G_GetCurrentOrderId(caster), 0u);
     T_ASSERT(!S_SpellIsCasting(caster));
+    T_EQ(caster->class_id, S_SpellUnitId(c->code, 1));
     mch_end(&fix);
 }
 

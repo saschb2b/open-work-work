@@ -74,7 +74,11 @@ BZ_ABILITY_PROC(CAbilityStoneForm) {
         return false;
     case A_VALIDATE:
         return stone_form_can_transform(ent, code);
+    /* A landing (stoneform) keeps the Gargoyle until the morph's hold ends (S_SpellMorphMs, #1670); a takeoff
+     * (unstoneform) has none and turns it now. */
     case A_EXECUTE:
+        return call && call->item && (S_SpellMorphMs(ent, code) || stone_form_execute(ent, code));
+    case A_MORPH_END:
         return call && call->item && stone_form_execute(ent, code);
     default:
         return CAbilitySimpleSpell(ent, msg, call);
