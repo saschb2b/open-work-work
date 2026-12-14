@@ -57,7 +57,7 @@ void PF_Unicast(edict_t *ent) {
             cl->netchan.message.cursize + sv.multicast.cursize > MAX_MSGLEN / 2)
             Netchan_Transmit(NS_SERVER, &cl->netchan);
         SV_ReplayKeep(cl, sv.multicast.data, sv.multicast.cursize);
-        SZ_Write(&cl->netchan.message, sv.multicast.data, sv.multicast.cursize);
+        SZ_Write(SV_ClientMessage(cl), sv.multicast.data, sv.multicast.cursize);
         if (!sv.defer_unicast) Netchan_Transmit(NS_SERVER, &cl->netchan);
     }
     SZ_Clear(&sv.multicast);
@@ -86,7 +86,7 @@ void SV_Multicast(vec3_t const *origin, multicast_t to) {
         client_t *client = &svs.clients[i];
         /* num_clients spans reusable holes; disconnected slots must not retain later multicast payloads. */
         if (client->state != cs_connected && client->state != cs_spawned) continue;
-        SZ_Write(&client->netchan.message, sv.multicast.data, sv.multicast.cursize);
+        SZ_Write(SV_ClientMessage(client), sv.multicast.data, sv.multicast.cursize);
     }
     SZ_Clear(&sv.multicast);
 }
@@ -200,14 +200,14 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
                     ent ? (unsigned)ent->s.player : 0u, sound_index);
         } else {
             FOR_SEAT_CLIENTS(target->edict, cl) { /* each connection of a shared seat hears its player's sounds */
-                SZ_Write(&cl->netchan.message, data, sv.multicast.cursize);
+                SZ_Write(SV_ClientMessage(cl), data, sv.multicast.cursize);
                 if (reliable) Netchan_Transmit(NS_SERVER, &cl->netchan);
             }
         }
     } else {
         FOR_LOOP(i, svs.num_clients)
             if (svs.clients[i].state == cs_spawned) {
-                SZ_Write(&svs.clients[i].netchan.message, data, sv.multicast.cursize);
+                SZ_Write(SV_ClientMessage(&svs.clients[i]), data, sv.multicast.cursize);
                 if (reliable) Netchan_Transmit(NS_SERVER, &svs.clients[i].netchan);
             }
     }

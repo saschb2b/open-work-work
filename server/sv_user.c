@@ -91,6 +91,7 @@ void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     cl->state = cs_spawned;
     cl->lastframe = (uint32_t)-1;
     cl->loading_percent = 100;
+    SV_DelayBegin(cl); /* before ClientBegin, whose HUD a delayed observer gets late too */
     sv.defer_unicast = true;
     ge->ClientBegin(cl->edict);
     sv.defer_unicast = false;

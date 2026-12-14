@@ -216,7 +216,7 @@ static void test_player_connection(uint32_t player, playerConnection_t state, ui
     test_connection_hold = hold_minutes;
 }
 /* These games take no late observer (test_server_observer_join.c has one that does). */
-static bool test_observer_seat(uint32_t player, cstring_t name) { (void)player, (void)name; return false; }
+static bool test_observer_seat(uint32_t player, cstring_t name, uint32_t *delay) { (void)player, (void)name, (void)delay; return false; }
 
 static void test_spawn_entities(void);
 

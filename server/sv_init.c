@@ -400,6 +400,7 @@ static void SV_DropClientNotify(client_t *cl, bool notify) {
     if (cl->state == cs_spawned && cl->edict && !SV_SeatShared(cl)) ge->ClientDisconnect(cl->edict);
     SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
     SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
+    SV_DelayStop(cl);
     SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
     if (notify) {
         MSG_WriteByte(&cl->netchan.message, svc_disconnect);

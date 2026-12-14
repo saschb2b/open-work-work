@@ -703,6 +703,14 @@ never offers a number a client holds or a rejoin token names. No message and no 
 an older client skips the key, and an older host never sends it. The game's side and the tests are in
 [observers and referees](../games/warcraft-3/observers.md#joining-a-game-in-progress).
 
+Under the host's Observer Delay such an observer is a delayed client (`server/sv_delay.c`): from its `begin` on, what
+the game unicasts and multicasts it goes into a delay line (`SV_ClientMessage`) with the game datagram and a snapshot
+a builder client makes of the world now, and the record comes out `delay` of real time later through
+`SV_QueueFrameWithDatagram`, under the frame number and game time it was built for (`clientFrame_t.time`). Its
+acknowledgements and delta bases are the ordinary ones over the released frames. Configstrings and its own camera stay
+live. The wire did not change, so no protocol bump: the delay is two more bits of the lobby's options word
+([broadcast delay](../games/warcraft-3/observers.md#broadcast-delay)).
+
 ## Chat targets (protocol 48)
 
 The message box has two prompts, one per line editor: `UI_STAT_CLIENT_MESSAGE_TEXT` strings whose frame value names
