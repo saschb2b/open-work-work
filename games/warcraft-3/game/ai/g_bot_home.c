@@ -4,6 +4,7 @@
  */
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "ai/bot_defend.h"
 
 #define BOT_CONTROL_COMPUTER 1 // JASS mapcontrol; common.j's MAP_CONTROL_COMPUTER, as gameClient_t.jass.controller holds it
 #define BOT_GATHER_RANGE 856.0f // world units from the home; 1.29.2 gathered a Footman 855 away, not one 858 away
@@ -380,6 +381,7 @@ void G_BotGatherHome(bot_t *bot) {
         edict_t *unit = it->unit;
         if (!unit->inuse || unit->spawn_time != it->spawn_time || M_IsDead(unit)) continue;
         if (it->state == BOT_HOMING_FIGHT) G_BotHomeFight(it, captain);
+        if (it->state == BOT_HOMING_DEFEND) G_BotDefendArrive(it);
         if (it->state == BOT_HOMING_OUT && captain->home_valid) G_BotWalkBack(it, captain);
         if (it->state == BOT_HOMING_GATHERED && G_GetIssuedOrderId(unit) != aimove) it->state = BOT_HOMING_HOME;
         if (it->state == BOT_HOMING_GATHERED && !G_GetCurrentOrderId(unit)) {
@@ -394,6 +396,7 @@ void G_BotGatherHome(bot_t *bot) {
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         if (held || it->state != BOT_HOMING_OUT ||
             Vector2_distance(&it->unit->s.origin2, &captain->home) >= BOT_GATHER_RANGE) continue;
+        if (G_BotDefendGather(bot, it, captain)) continue; /* an ally's building is under attack nearby (#1627) */
         G_BotGather(it, captain);
         gathered = true;
     }

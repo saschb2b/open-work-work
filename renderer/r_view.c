@@ -7,11 +7,22 @@ typedef struct {
     uintptr_t instance_id;
     model_t const *model;
     uint32_t generation;
+    uint32_t time; /* tr.viewDef.time of this scene's last draw, 0 before the first */
     particleScene_t particles;
 } entityCameraParticleState_t;
 
 static entityCameraParticleState_t *entity_camera_particle_states;
 static size_t entity_camera_particle_count, entity_camera_particle_capacity;
+
+/* Fix (#2034): the HUD portrait and the menu's model views zero their viewDef, so deltaTime stayed 0 and their
+ * emitters never emitted or aged: the Wisp portrait drew none of the cyan dust that covers its face in 1.29.2. A view
+ * that brings no step of its own takes the time since this scene last drew (emission clamps long gaps itself). */
+static particleScene_t *R_ClockParticleScene(entityCameraParticleState_t *state) {
+    if (!tr.viewDef.deltaTime && state->time && tr.viewDef.time > state->time)
+        tr.viewDef.deltaTime = tr.viewDef.time - state->time;
+    state->time = tr.viewDef.time;
+    return &state->particles;
+}
 
 static particleScene_t *R_EntityCameraParticleScene(renderEntity_t const *entity) {
     uintptr_t const instance_id = entity->instance_id;
@@ -28,7 +39,7 @@ static particleScene_t *R_EntityCameraParticleScene(renderEntity_t const *entity
             state->model = entity->model;
             state->generation = entity->generation;
         }
-        return &state->particles;
+        return R_ClockParticleScene(state);
     }
     if (entity_camera_particle_count == entity_camera_particle_capacity) {
         size_t capacity = entity_camera_particle_capacity ? entity_camera_particle_capacity * 2 : 16;
@@ -58,7 +69,7 @@ static particleScene_t *R_EntityCameraParticleScene(renderEntity_t const *entity
     entityCameraParticleState_t *state = entity_camera_particle_states + entity_camera_particle_count++;
     /* A release may leave a duplicate of the compacted tail in this slot. */
     *state = (entityCameraParticleState_t){ .instance_id = instance_id, .model = entity->model, .generation = entity->generation };
-    return &state->particles;
+    return R_ClockParticleScene(state);
 }
 
 void R_ClearEntityCameraParticleScenes(void) {

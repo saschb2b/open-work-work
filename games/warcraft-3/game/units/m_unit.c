@@ -1848,7 +1848,7 @@ static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t 
     }
     if (S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
         return unit_targetless_spell_order(self, spell_code, order);
-    accepted = S_CastNoTargetSpell(self, spell_code);
+    accepted = S_CastOrderedNoTargetSpell(self, spell_code, order); /* issues the order as the cast starts (#2184) */
     if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))
         fprintf(stderr, "WC3_MISHA order-result unit=%u ability=%.4s accepted=%u mana=%.1f/%.1f\n",
                 (unsigned)self->s.number, (cstring_t)&spell_code,
@@ -1857,7 +1857,6 @@ static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t 
     G_CreepGuardExplicitOrder(self);
     S_UnitAbilityOrderAccepted(self, order);
     unit_set_active_order(self, order, UNIT_ORDER_TARGET_NONE, NULL, NULL, self->s.player, 0.0f);
-    G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     /* Fix (#1378): a targetless cast's order ends with it. 1.29.2 read no current order right after Avatar, Wind Walk
      * and Bladestorm, whose ENDCAST fires inside the order; the engine published the order after the cast had ended,
      * and kept it. A cast still in its cast point, backswing or channel keeps its order until that ends. */
@@ -2150,8 +2149,9 @@ static void unit_timed_status_log(cstring_t stage, edict_t const *ent, heroabili
             unit_statusremainingfraction(status));
 }
 
-static bool unit_status_timedlife(uint32_t code) {
-    return code == MAKEFOURCC('B', 'T', 'L', 'F');
+/* BTLF, or a status its ability marked as the unit's timed life (WC3_STATUS_BUFF_TIMED_LIFE): its expiry kills. */
+static bool unit_status_timedlife(heroabilitystatus_t const *status) {
+    return status->code == MAKEFOURCC('B', 'T', 'L', 'F') || (status->buff_flags & WC3_STATUS_BUFF_TIMED_LIFE);
 }
 
 bool unit_statusshowstimedbar(uint32_t code) {
@@ -2666,7 +2666,7 @@ void unit_updatestatuses(edict_t *ent) {
             continue;
         }
         if (status->timestamp && now >= status->timestamp) {
-            if (unit_status_timedlife(status->code)) {
+            if (unit_status_timedlife(status)) {
                 kill = true;
             }
             if (status->code == MAKEFOURCC('B', 'm', 'i', 'l')) {

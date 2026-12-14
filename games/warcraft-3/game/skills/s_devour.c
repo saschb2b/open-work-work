@@ -4,9 +4,10 @@
  * while digestion continues. */
 #include "s_skills.h"
 
-#define DEVOUR_TICK_MS 1000 // milliseconds; Dev2 is authored in hit points per second
+#define DEVOUR_TICK_MS 1000 // milliseconds; Devour Cargo's (Advc) Dev2 is authored in hit points per second
 #define ID_DEVOUR MAKEFOURCC('A','d','e','v')
 #define ID_CREEP_DEVOUR MAKEFOURCC('A','C','d','v')
+#define ID_DEVOUR_CARGO MAKEFOURCC('A','d','v','c')
 
 /* Owner and target generation are captured by S_SpellIdentityThinker. */
 static bool devour_link(edict_t const *thinker) {
@@ -95,7 +96,7 @@ void devour_think(edict_t *thinker) {
     /* Preserve the interval under late scheduling without catching up with
      * thousands of ticks in one frame after a pause or time jump. */
     thinker->freetime = now + DEVOUR_TICK_MS;
-    damage = MAX(0.0f, thinker->wait); /* Dev2, stored on thinker for save/load */
+    damage = MAX(0.0f, thinker->wait); /* Advc Dev2, stored on thinker for save/load */
     if (damage <= 0.0f) return;
     if (victim->health.value > damage) {
         G_AddHealth(victim, -damage);
@@ -128,6 +129,25 @@ static bool devour_valid(edict_t *caster, edict_t *victim, uint32_t code) {
     return true;
 }
 
+/* Fix (#1753): 1.29.2 digests by the caster's Devour Cargo (Advc, or an alias of it) DataB, not by Devour's own row,
+ * which authors only Dev1: Advc Dev2 set to 2 drained a Ghoul 2/s, Adev Dev1 set to 2 left it at 5 (devour-digest.j).
+ * This read Adev's absent DataB, so a stock Kodo never hurt what it swallowed. Every stock devourer carries Advc. */
+static float devour_drain(edict_t const *caster) {
+    uint32_t code = 0;
+    if (caster->data.UnitAbilities && caster->data.UnitAbilities->abilList) {
+        PARSE_LIST(caster->data.UnitAbilities->abilList, token, parse_segment) {
+            code = 0;
+            if (strlen(token) == 4) memcpy(&code, token, 4);
+            if (code && G_AbilityCode(code) == ID_DEVOUR_CARGO) return S_SpellData(code, S_SpellLevel(caster, code), 2);
+        }
+    }
+    FOR_LOOP(i, caster->unit_state ? ARRAY_COUNT(caster->unit_state->overrides.added) : 0)
+        if ((code = caster->unit_state->overrides.added[i]) && G_AbilityCode(code) == ID_DEVOUR_CARGO)
+            return S_SpellData(code, S_SpellLevel(caster, code), 2);
+    fprintf(stderr, "Devour: %s has no Devour Cargo (Advc); its victim is not digested\n", GetClassName(caster->class_id));
+    return 0.0f;
+}
+
 static bool devour_start(edict_t *caster, edict_t *victim, uint32_t code) {
     edict_t *thinker;
     if (!devour_valid(caster, victim, code) ||
@@ -135,8 +155,10 @@ static bool devour_start(edict_t *caster, edict_t *victim, uint32_t code) {
     thinker = S_SpellIdentityThinker(caster, code, victim);
     if (!thinker) return false;
     thinker->think = devour_think;
-    thinker->freetime = G_Time() + DEVOUR_TICK_MS;
-    thinker->wait = MAX(0.0f, S_SpellData(code, S_SpellLevel(caster, code), 2)); /* Dev2: HP/s */
+    /* Fix (#1753): 1.29.2 drains at the swallow, then each second (a Ghoul 340 to 330 within 2 s of the order,
+     * devour-digest.j); this waited a tick first and stayed 5 life behind. */
+    thinker->freetime = G_Time();
+    thinker->wait = MAX(0.0f, devour_drain(caster)); /* Advc Dev2: HP/s */
     S_SpellCancelChannel(victim);
     G_ClearActiveUnitOrder(victim);
     G_ClearUnitOrderQueue(victim);

@@ -9,24 +9,26 @@ void setup_test_world(void);
 slkTestData_t *parse_slk_string(char const *text);
 void free_slk_rows(slkTestData_t *rows);
 
-/* Explicit Dev1/Dev2 values prove both the neutral-level cap and damage come
- * from the selected ability row, not fixed retail constants. */
+/* Explicit Dev1 values prove the neutral-level cap comes from the selected
+ * ability row. Damage is Devour Cargo's (Advc) Dev2, as in 1.29.2 (#1753): stock
+ * Adev and ACdv author no DataB, so theirs is 0 here. */
 static char const devour_slk[] =
-    "ID;PWXL;N;EBB;Y4;X8\n"
+    "ID;PWXL;N;EBB;Y5;X8\n"
     "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\n"
     "C;Y1;X4;K\"Cost1\"\nC;Y1;X5;K\"Cool1\"\nC;Y1;X6;K\"Rng1\"\n"
     "C;Y1;X7;K\"DataA1\"\nC;Y1;X8;K\"DataB1\"\n"
     "C;Y2;X1;K\"Adev\"\nC;Y2;X2;K\"Adev\"\nC;Y2;X3;K\"ground,nonhero,enemy,organic\"\n"
     "C;Y2;X4;K\"0\"\nC;Y2;X5;K\"0\"\nC;Y2;X6;K\"100\"\n"
-    "C;Y2;X7;K\"5\"\nC;Y2;X8;K\"5\"\n"
+    "C;Y2;X7;K\"5\"\nC;Y2;X8;K\"0\"\n"
     "C;Y3;X1;K\"ACdv\"\nC;Y3;X2;K\"ACdv\"\nC;Y3;X3;K\"ground,nonhero,enemy,organic\"\n"
     "C;Y3;X4;K\"0\"\nC;Y3;X5;K\"0\"\nC;Y3;X6;K\"100\"\n"
-    "C;Y3;X7;K\"4\"\nC;Y3;X8;K\"7\"\n"
+    "C;Y3;X7;K\"4\"\nC;Y3;X8;K\"0\"\n"
     "C;Y4;X1;K\"Aeat\"\nC;Y4;X2;K\"Aeat\"\n"
     "C;Y4;X3;K\"tree\"\nC;Y4;X4;K\"0\"\nC;Y4;X5;K\"0\"\n"
-    "C;Y4;X6;K\"100\"\nC;Y4;X7;K\"50\"\nC;Y4;X8;K\"0\"\nE\n";
+    "C;Y4;X6;K\"100\"\nC;Y4;X7;K\"50\"\nC;Y4;X8;K\"0\"\n"
+    "C;Y5;X1;K\"Advc\"\nC;Y5;X2;K\"Advc\"\nC;Y5;X7;K\"1\"\nC;Y5;X8;K\"5\"\nE\n";
 
-static UnitAbilities_t devour_caster_abilities = { .abilList = "Adev,ACdv,Aeat" };
+static UnitAbilities_t devour_caster_abilities = { .abilList = "Adev,ACdv,Aeat,Advc" };
 static bool devour_cursor_clear_seen;
 
 static void devour_cursor_capture_write(pfWriteType_t type, void const *data) {
@@ -184,7 +186,7 @@ TEST(wc3_devour, lethal_digestion_and_forced_victim_removal_do_not_eject) {
     free_slk_rows(rows);
 }
 
-TEST(wc3_devour, creep_alias_uses_own_damage_and_level_limit) {
+TEST(wc3_devour, creep_alias_uses_own_level_limit_and_cargo_damage) {
     edict_t *caster, *victim, *thinker;
     UnitBalance_t creep = MAKE(UnitBalance_t, .level = 5);
     slkTestData_t *rows = parse_slk_string(devour_slk), *old = G_SetSLKRows("AbilityData", rows);
@@ -198,7 +200,7 @@ TEST(wc3_devour, creep_alias_uses_own_damage_and_level_limit) {
     thinker = devour_find_thinker(caster);
     T_NOT_NULL(thinker);
     if (thinker) { level.time = thinker->freetime; G_RunEntity(thinker); }
-    T_FEQ(victim->health.value, 93.0f, 0.001f);
+    T_FEQ(victim->health.value, 95.0f, 0.001f); /* Advc Dev2, not ACdv's row (#1753) */
     G_FreeEdict(caster);
     T_ASSERT(G_UnitIsWorldActive(victim));
     T_ASSERT(!(victim->s.renderfx & RF_HIDDEN));

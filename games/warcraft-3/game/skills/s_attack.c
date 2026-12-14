@@ -16,6 +16,7 @@
  */
 #include "s_skills.h"
 #include "../g_tournament.h"
+#include "../ai/bot_defend.h"
 
 void attack_walk(edict_t *ent);
 void attack_melee(edict_t *ent);
@@ -1011,6 +1012,7 @@ static void attack_hit_reacts(edict_t *target, edict_t *attacker, float damage, 
     bool const held = target->orders && target->orders->acquire_held;
     attack_survived_hit(target, attacker, damage);
     G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
+    G_BotAllyHit(target, attacker); /* a computer ally sends its home army to this building (#1627) */
     if (is_attack) G_BotFleeHit(target, attacker, target->health.value + damage); /* steps back (#868, #1372) */
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */

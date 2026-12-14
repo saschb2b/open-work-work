@@ -60,9 +60,18 @@ Dispel Magic (`Adis`) and Devour Magic (`Advm`) are registered `SPELL_TARGET_UNI
 casts on the area around it. Devour Magic's profile names no `Order`, so `devourmagic` is bound to `Advm` in the
 order table (`units/g_orders.c`). Unbound, the name refused the point order as well: 1.29.2 casts a script's
 `IssuePointOrder(destroyer, "devourmagic", x, y)` at a Footman's point 250 away (#1700, `unit-dispel.j`), and
-`t_devour_magic_point_order.c` holds that form. Known gaps: Control Magic gives no `Bcmg` or 60 s life
-([#2271](https://github.com/saschb2b/open-work-work/issues/2271)), and the Dryad autocasts Abolish at summons at
-acquisition range 0 ([#2270](https://github.com/saschb2b/open-work-work/issues/2270)).
+`t_devour_magic_point_order.c` holds that form. Known gap: the Dryad autocasts Abolish at summons at acquisition
+range 0 ([#2270](https://github.com/saschb2b/open-work-work/issues/2270)).
+
+### Control Magic's summon lives on a clock
+
+A summon Control Magic takes does not stay its new owner's for good (#2271, `control-magic-life.j`). In 1.29.2 one
+with a timed life gets that timed life back whole, counted from the effect: 30, 70 and 100 s timed lives each ran out
+that long after it, also when the cast came 20 s after the timed life began, and no `Bcmg` showed. One with no timed
+life (`UnitAddType`) carries the ability's BuffID (`Bcmg`) for `Dur` (60 s) and dies when it runs out; `BTLF` never
+shows on it. `control_magic_execute` restarts `BTLF` from its `duration_ms`, or applies the BuffID with
+`WC3_STATUS_BUFF_TIMED_LIFE`, the status flag whose expiry kills as `BTLF`'s does. What a dispel of `Bcmg` does is
+not measured.
 
 Tests: `python3 tools/oww.py test wc3-engine 'wc3_script_summons.*'` (`games/warcraft-3/game/tests/t_script_summons.c`).
 

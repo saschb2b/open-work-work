@@ -3828,12 +3828,14 @@ TEST(wc3_spell, mirror_image_immediate_order_spawns_summoned_illusion) {
 	T_ASSERT(image->aiflags & AI_ILLUSION);
 	T_EQ((int)image->unit_state->hero.level, (int)caster->unit_state->hero.level);
 	T_ASSERT(image->unit_state->hero.suspend_xp);
-	/* SPELL_CHANNEL, SPELL_CAST and SPELL_EFFECT come first, each player form then unit form (issue #595). */
-	T_EQ((int)level.events.queue[4].type, (int)EVENT_PLAYER_UNIT_SPELL_EFFECT);
-	T_EQ((int)level.events.queue[6].type, (int)EVENT_PLAYER_UNIT_SUMMON);
-	T_ASSERT(level.events.queue[6].edict == caster);
-	T_ASSERT(level.events.queue[6].source == image);
-	T_EQ((int)level.events.queue[7].type, (int)EVENT_UNIT_SUMMON);
+	/* The order's own events come first (#2184), then SPELL_CHANNEL, SPELL_CAST and SPELL_EFFECT, each player form then
+	 * unit form (issue #595). */
+	T_EQ((int)level.events.queue[0].type, (int)EVENT_PLAYER_UNIT_ISSUED_ORDER);
+	T_EQ((int)level.events.queue[6].type, (int)EVENT_PLAYER_UNIT_SPELL_EFFECT);
+	T_EQ((int)level.events.queue[8].type, (int)EVENT_PLAYER_UNIT_SUMMON);
+	T_ASSERT(level.events.queue[8].edict == caster);
+	T_ASSERT(level.events.queue[8].source == image);
+	T_EQ((int)level.events.queue[9].type, (int)EVENT_UNIT_SUMMON);
 
 	G_SetSLKRows("AbilityData", old);
 	free_slk_rows(rows);

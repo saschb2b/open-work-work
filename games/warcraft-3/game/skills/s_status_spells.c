@@ -165,7 +165,11 @@ BZ_SIMPLE_SPELL_PROC(AbilityTaunt) {
         /* Issuing Attack cancels active channels and repair abilities. Taunt
          * must not interrupt those orders; defer to the unit's current action. */
         if ((channel && channel->code) || taunt_target_is_repairing(target)) continue;
-        if (distance > area) continue;
+        /* Fix (#2213): 1.29.2 reaches an enemy while its distance is at most Area plus both collisions, and leaves
+         * out one its player cannot see (taunt-reach-2.j: a Giant, collision 48, Area 450, turned Footmen, 31, at 520
+         * but not 530, Archers, 32, at 530 but not 540, and no Footman in its fog or invisible). Ours measured Area
+         * from the centre and took unseen enemies. */
+        if (distance > area + caster->collision + target->collision || !S_SpellCasterSees(caster, target)) continue;
         while (insert < count &&
                (targets[insert].distance < distance ||
                 (targets[insert].distance == distance &&

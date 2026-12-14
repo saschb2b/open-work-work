@@ -38,11 +38,13 @@ typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING, CAST_HOLD }
 typedef enum { SPELL_REFUSED, SPELL_CUT, SPELL_TOOK } spellTake_t;
 
 /* An accepted cast the order paths hand to spell_cast_begin and spell_begin_target_approach: who casts what at a
- * unit or tree `target`, at a `point` or at nothing, from which inventory `item`; `clent` only for an item's cursor. */
+ * unit or tree `target`, at a `point` or at nothing, from which inventory `item`; `clent` only for an item's cursor;
+ * `order`, a script's no-target order that spell_cast_begin issues (S_CastOrderedNoTargetSpell), or NULL. */
 typedef struct {
     edict_t *clent, *caster, *target, *item;
     vec2_t const *point;
     uint32_t code, item_spawn;
+    cstring_t order;
 } spellCast_t;
 
 /* The caster's moves while a cast thinker holds it: turning to its target, then its cast pose through the cast point
@@ -1759,10 +1761,14 @@ static bool spell_cast_begin(spellCast_t const *c) {
     if (S_SpellOrdersLocked(c->caster)) return false;
     /* Fix (#872): a computer's or a creep's own cast published its spell's events alone; 1.29.2 issued the order
      * first, `order windwalk` and the Wind Walk at one instant, so GetIssuedOrderId saw it. */
-    if (spell_issuer == c->caster) {
-        if (!spell_ai_bolt_order(c->caster, c->code)) return false;
-        S_SpellPublishOrder(c->caster, c->code, S_AbilityOrder(c->caster, c->code), &aim);
-    }
+    if (spell_issuer == c->caster && !spell_ai_bolt_order(c->caster, c->code)) return false;
+    /* Fix (#2184): a script's no-target order is issued here, once the cast is accepted and before its CHANNEL.
+     * 1.29.2 fired the issued-order trigger first, then CHANNEL, CAST and EFFECT inside IssueImmediateOrder (Robo-Goblin,
+     * Avatar, Wind Walk, Divine Shield, War Stomp: hero-morphs.j, instant-cast-order.j); the order natives published it
+     * after the cast returned, behind the events an instant cast had already run (spell_effect_due). An order given
+     * through the natives is the one issued, also for a computer's cast: a Gargoyle's `unstoneform`, not `stoneform`. */
+    if (c->order) G_PublishIssuedImmediateOrder(c->caster, G_OrderId(c->order), c->caster->s.player, c->order);
+    else if (spell_issuer == c->caster) S_SpellPublishOrder(c->caster, c->code, S_AbilityOrder(c->caster, c->code), &aim);
     if (!spell_cast_ms(c->caster, c->code, c->item, false) && !spell_cast_ms(c->caster, c->code, c->item, true) &&
         spell_cast_faces(c->caster, c->code, at))
         return spell_cast_now(c);
@@ -2375,7 +2381,11 @@ static void spell_no_target_execute(edict_t *clent) {
             spell_no_target_cast(clent, ent, code, NULL);
 }
 
-bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) {
+bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) { return S_CastOrderedNoTargetSpell(caster, code, NULL); }
+
+/* A no-target cast that a script's `order` asked for (IssueImmediateOrder): the cast issues that order as it starts
+ * (spell_cast_begin), so its triggers run ahead of the cast's. */
+bool S_CastOrderedNoTargetSpell(edict_t *caster, uint32_t code, cstring_t order) {
     uint32_t level;
     ability_t const *spell;
     spellTarget_t target = { .type = SPELL_TARGET_NONE };
@@ -2402,8 +2412,9 @@ bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) {
      * or current mana is insufficient. Do not publish a spell event, break
      * channels or run spell_commit for the deactivation. */
     if (spell->proc == CAbilityManaFlare && S_ManaFlareActive(caster)) {
-        if (!S_SpellIsAliveTarget(caster)) return false;
-        return spell_message(caster, A_EXECUTE, &item, &target) != 0;
+        if (!S_SpellIsAliveTarget(caster) || !spell_message(caster, A_EXECUTE, &item, &target)) return false;
+        if (order) G_PublishIssuedImmediateOrder(caster, G_OrderId(order), caster->s.player, order); /* no cast */
+        return true;
     }
     level = S_SpellLevel(caster, code);
     if (!spell_validate(NULL, caster, code, level, NULL, 0, NULL)) {
@@ -2428,7 +2439,7 @@ bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) {
                 (unsigned)caster->s.number, level, caster->mana.value,
                 S_SpellUnitCost(caster, code, level), (unsigned)S_SpellCooldownReady(caster, code));
 
-    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code));
+    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .order = order));
 }
 
 bool S_CastPointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point) {
@@ -3034,17 +3045,21 @@ static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *uni
     if (!spell_validate(NULL, caster, code, level, unit, 0.0f, NULL) ||
         !S_SpellAllowsTarget(code, caster, unit)) return false;
     /* Fix (#1446): an order at a unit its player cannot see was taken and walked to it. 1.29.2 refuses it, as it
-     * refuses an arrow there (tools/parity/probes/spell-fogged-target.j).
-     * Fix (#1743): the four neutral owners have no fog grid (G_FowTerrainViewers), so every enemy was in their fog and
-     * a Neutral Hostile creep refused each script cast at one. 1.29.2 takes it, 3000 away too, past any creep's sight
-     * (neutral-fogged-target.j), as IsUnitVisible shows them every unit (#1117). */
-    bool const neutral = caster->s.player >= PLAYER_NEUTRAL_AGGRESSIVE && caster->s.player <= PLAYER_NEUTRAL_PASSIVE;
-    if (S_UnitIsHiddenFromPlayer(unit, caster->s.player) ||
-        (!neutral && !G_FowPlayerCanHoverEntity(caster->s.player, unit))) return false;
+     * refuses an arrow there (tools/parity/probes/spell-fogged-target.j). */
+    if (!S_SpellCasterSees(caster, unit)) return false;
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
     if (!S_SpellTargetInRange(caster, unit, range))
         return spell_begin_target_approach(caster, code, unit, NULL, NULL, 0);
     return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .target = unit));
+}
+
+/* Does the caster's player see the unit, as a spell aimed at it or one picking its targets asks (#1446, #2213)?
+ * Fix (#1743): the four neutral owners have no fog grid (G_FowTerrainViewers), so every enemy was in their fog and
+ * a Neutral Hostile creep refused each script cast at one. 1.29.2 takes it, 3000 away too, past any creep's sight
+ * (neutral-fogged-target.j), as IsUnitVisible shows them every unit (#1117). */
+bool S_SpellCasterSees(edict_t const *caster, edict_t const *unit) {
+    bool const neutral = caster->s.player >= PLAYER_NEUTRAL_AGGRESSIVE && caster->s.player <= PLAYER_NEUTRAL_PASSIVE;
+    return !S_UnitIsHiddenFromPlayer(unit, caster->s.player) && (neutral || G_FowPlayerCanHoverEntity(caster->s.player, unit));
 }
 
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
