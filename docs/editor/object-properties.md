@@ -17,11 +17,20 @@ gold mine (`war3mapUnits.doo` record 3) and opens the dialog.
   editions): `Dlg_Size`, `Tabs_Pos`/`_Size`, `Pane_Pos`/`_Size`, and per area its controls' `_Pos` and `_Size`
   relative to the area and its height (`NameAreaH`, `OwnerAreaH`, `RotationAreaH`, `HPAreaH`, `ManaAreaH`,
   `LevelAreaH`, `AcqAreaH`, `ResourceAreaH`, `WaygateAreaH`, `ColorAreaH`, `InvSlotH`; the doodad's `NameAreaH`,
-  `VariationAreaH`, `RotationAreaH`, `ScaleAreaH`, `HPAreaH`). The attributes sit at `AttArea_Pos` from the page, to
-  the right of hit points and mana. The waygate menu's size key is spelled `WayGateRegionMenu_Size` in retail. A key
-  the file lacks is logged (`ed_objprops_data.c`). The General page shows the areas the object has, top to bottom;
-  the retail areas can sum to more than `Pane_Size` (a unit's name, owner, facing, hit points, acquisition and colour:
-  181 of 170 pixels), so the dialog, its tab frame and its buttons grow by the difference. **TODO:** World Editor's
+  `VariationAreaH`, `RotationAreaH`, `ScaleAreaH`, `HPAreaH`). The waygate menu's size key is spelled
+  `WayGateRegionMenu_Size` in retail. A key the file lacks is logged (`ed_objprops_data.c`).
+- **The name over the tabs.** `Tabs_Pos` (5, 50 in retail) leaves a band over the tabs that the name area
+  (`NameAreaH` 36: the icon and the name) fills, on every page (`Ed_ObjBand`); the General page starts with the owner
+  (a doodad's with the variation). Read so, retail's numbers agree with each other: `AttArea_Pos` (200, 25, "so that
+  it can be positioned to the right side of the HP/Mana areas") puts Use Default Attributes beside the facing and
+  strength, agility and intelligence beside hit points, mana and level, and a unit's areas fit `Pane_Size`. Drawn as
+  the page's first area, the name left the band empty and the checkbox under the owner menu (issues
+  [#1464](https://github.com/saschb2b/open-work-work/issues/1464), [#1465](https://github.com/saschb2b/open-work-work/issues/1465)).
+  **TODO:** where in the band World Editor puts it is its code's; the editor puts it at `Pane_Pos`'s x, centred in
+  the band.
+- **Growing.** The General page shows the areas the object has, top to bottom; they can sum to more than
+  `Pane_Size` (a hero's owner, facing, hit points, mana, level, acquisition and colour: 195 of 170 pixels), so the
+  dialog, its tab frame and its buttons grow by the difference. **TODO:** World Editor's
   growing is its code's; not compared. Labels are at least their text wide, as in Map Properties, so a German
   `WESTRING_DP_SCALE` ("Skalierung (%)") runs under the X label that its 50-pixel `ScaleLabel_Size` leaves room for.
 - **Its texts.** `UI\WorldEditStrings.txt`: the tabs `WESTRING_UPTAB_GENERAL`, `_INVENTORY`, `_DROPTABLE` and
@@ -92,7 +101,9 @@ build/bin/maptool -units "Maps/(4)LostTemple.w3m" -data War3.mpq -set 3:gold=777
 - **Checks.** `editor.object_properties_data_follows_the_edition`, `editor.object_properties_gold_is_one_edit`,
   `editor.object_properties_owner_redraws_and_cancel_makes_no_edit`, `editor.object_properties_doodad_scale_and_life`,
   `editor.object_properties_hero_level_and_attributes` and `editor.unit_fields_are_written_as_world_editor_keeps_them`
-  in `make test-commands` (`test_editor_objprops.c`), on `Pathing.w3m` and `Pathing.w3x`. The fixture sections are
+  in `make test-commands` (`test_editor_objprops.c`), and
+  `editor_objlayout.the_name_area_sits_over_the_tabs_and_the_attributes_beside_the_facing` (`test_editor_objlayout.c`:
+  a hero's name over the tabs on its General and Inventory pages, its attributes' checkbox on the facing's row), on `Pathing.w3m` and `Pathing.w3x`. The fixture sections are
   retail's with every number moved by 2 (Reign of Chaos) or 4 (The Frozen Throne), the strings tagged `-R`/`-X`;
   `UnitBalance.slk` gives `HXhe` 611 hit points, 222 mana and attributes 21, 12, 17 (TFT 722, 333, 23, 14, 19),
   `DestructableData.slk` `XBar` 55 hit points (TFT 65), `MiscGame.txt` `MaxHeroLevel` 12 (TFT 14), and `hXca` has

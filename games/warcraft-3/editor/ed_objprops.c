@@ -336,7 +336,8 @@ static void Ed_ObjOwner(float x, float y) {
     if (hit >= 0 && (uint32_t)hit < edu.num_owners) u->player = edu.owners[hit].value;
 }
 
-/* Use Default Attributes and the three attributes beside the level, at AttArea_Pos from the page. */
+/* Use Default Attributes and the three attributes beside the facing, hit points, mana and level, at AttArea_Pos from
+ * the page, which starts with the owner. */
 static void Ed_ObjAttributes(float px, float py) {
     struct nk_rect const area = Ed_At(OU_ATT_AREA, px, py);
     Ed_PutAt(Ed_Box(OU_ATT_CHECK, area.x, area.y, edo.text[O_DEFATTS]));
@@ -411,21 +412,21 @@ static void Ed_ObjVariation(float x, float y) {
 static void Ed_UnitAreas(bool shown[OA_COUNT]) {
     w3UnitRow_t const *row = ed_op.row;
     memset(shown, 0, OA_COUNT * sizeof(*shown));
-    shown[OA_NAME] = shown[OA_ROT] = true, shown[OA_OWNER] = ed_op.kind != W3_UK_ITEM;
+    shown[OA_ROT] = true, shown[OA_OWNER] = ed_op.kind != W3_UK_ITEM; /* the name is over the tabs (Ed_ObjBand) */
     shown[OA_HP] = shown[OA_ACQ] = shown[OA_COLOR] = Ed_Living(), shown[OA_MANA] = row && row->mana;
     shown[OA_LEVEL] = ed_op.kind == W3_UK_HERO, shown[OA_RES] = W3_UnitHas(row, ED_ABIL_GOLD);
     shown[OA_WAYGATE] = W3_UnitHas(row, ED_ABIL_GATE);
 }
 
-/* How far the General page runs past Pane_Size: World Editor's areas can sum to more than its pane (a unit's name,
- * owner, rotation, hit points, acquisition and colour: 181 of retail's 170 pixels), so the dialog, its tab frame and
- * its buttons grow by it. TODO: World Editor 1.29.2's growing is its code's; the sum of the shown areas is read as
+/* How far the General page runs past Pane_Size: World Editor's areas can sum to more than its pane (a hero's owner,
+ * rotation, hit points, mana, level, acquisition and colour: 195 of retail's 170 pixels), so the dialog, its tab frame
+ * and its buttons grow by it. TODO: World Editor 1.29.2's growing is its code's; the sum of the shown areas is read as
  * the page's height. */
 static float Ed_ObjGrow(edObjPart_t pane_part) {
     bool shown[OA_COUNT] = { 0 };
     float h = 0;
     if (Ed_IsUnit()) Ed_UnitAreas(shown);
-    else shown[OA_DNAME] = shown[OA_VAR] = shown[OA_DROT] = shown[OA_SCALE] = true, shown[OA_DHP] = Ed_Destruct();
+    else shown[OA_VAR] = shown[OA_DROT] = shown[OA_SCALE] = true, shown[OA_DHP] = Ed_Destruct();
     FOR_LOOP(a, OA_COUNT) h += shown[a] ? (float)edo.heights[a] : 0;
     return MAX(0, h - (float)edo.parts[pane_part].h);
 }
@@ -439,7 +440,6 @@ static void Ed_UnitGeneral(float x, float y) {
     FOR_LOOP(a, OA_COLOR + 1) {
         if (!shown[a]) continue;
         switch ((edObjArea_t)a) {
-        case OA_NAME: Ed_ObjName(OU_ICON, OU_NAME, x, y); break;
         case OA_OWNER: Ed_ObjOwner(x, y); break;
         case OA_ROT: Ed_ObjField(OF_ROT, x, y, true); break;
         case OA_HP: Ed_ObjField(OF_HP, x, y, true), Ed_ObjInfo(OU_HP_INFO, x, y, O_HPINFO, row ? row->hp : 0); break;
@@ -461,7 +461,6 @@ static void Ed_UnitGeneral(float x, float y) {
  * of DestructableData.slk's HP. */
 static void Ed_DoodadGeneral(float x, float y) {
     bool const destruct = Ed_Destruct();
-    Ed_ObjName(OD_ICON, OD_NAME, x, y), y += (float)edo.heights[OA_DNAME];
     Ed_ObjVariation(x, y), y += (float)edo.heights[OA_VAR];
     Ed_ObjField(OF_DROT, x, y, true), y += (float)edo.heights[OA_DROT];
     Ed_ObjLabel(OD_SCALE_LABEL, x, y, edo.text[O_SCALE]);
@@ -575,6 +574,17 @@ static void Ed_ObjTabStrip(edObjPart_t tabs_part, edObjPart_t pane_part, float g
     }
 }
 
+/* The name area in the band over the tabs, on every page: Tabs_Pos leaves the band (50 pixels in retail) and the name
+ * area (NameAreaH, 36) fits it, which a page starting with the owner needs for AttArea_Pos (200, 25) to put the
+ * attributes beside the facing and the hit points, as its comment says, and for a unit's areas to fit Pane_Size.
+ * Drawn as the page's first area it left the band empty and the attributes' checkbox under the owner menu (issues
+ * #1464, #1465). TODO: World Editor 1.29.2 places it by its code; it is put at Pane_Pos's x, centred in the band. */
+static void Ed_ObjBand(bool unit) {
+    float const tabs = Ed_At(unit ? OU_TABS : OD_TABS, 0, 0).y, x = Ed_At(unit ? OU_PANE : OD_PANE, 0, 0).x;
+    float const h = (float)edo.heights[unit ? OA_NAME : OA_DNAME];
+    Ed_ObjName(unit ? OU_ICON : OD_ICON, unit ? OU_NAME : OD_NAME, x, MAX(0, (tabs - h) / 2));
+}
+
 /* The dialog, a frame of it: the tabs, the page, OK (or Enter in a field) and Cancel. The press that opened it (a
  * double-click in the viewport, a menu item) is the viewport's or the menu's: Nuklear would count it, and its release,
  * as a click on whatever of the dialog lies under it, so the dialog takes no click until that button is let go. */
@@ -590,6 +600,7 @@ void Ed_ObjPropsFrame(void) {
     bool const shown = Ed_DialogBegin("objprops", edo.text[u ? O_UNITPROPS : O_DOODPROPS], w, h);
     if (shown) {
         ed_op.enter = false;
+        Ed_ObjBand(u);
         Ed_ObjTabStrip(u ? OU_TABS : OD_TABS, u ? OU_PANE : OD_PANE, grow);
         if (ed_op.tab == OT_INVENTORY) Ed_ObjInventory(pane.x, pane.y);
         else if (ed_op.tab == OT_DROPS) Ed_ObjDrops(pane.x, pane.y);
