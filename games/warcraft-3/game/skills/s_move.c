@@ -33,6 +33,8 @@
 #define MOVE_GROUP_RANK_ROW 4u // units; in a group of several formation ranks, a rank of up to this many stands one row and a larger one the fewest columns that hold it in two rows, at most this many: 1.29.2's 5 or 6 stood three across, 7 to 10 four (#855)
 #define MOVE_YIELD_TIME 600 // ms; a walker another one steps round stands this long: 1.29.2's stood 0.5 to 0.7 s (#718)
 #define MOVE_YIELD_REST 300 // ms; it walks at least this long before it stands again, so a walker boxed in behind it cannot hold it for good
+#define MOVE_CELL_WAIT 150 // ms; a zero-collision walker whose straight step a walker crossing at about a right angle holds stands this long, then tries again: 1.29.2's stood 0.69 to 0.84 s 25 short of the crossing, the other walked straight on (ally-boxed-side.j scene X, #1608)
+#define MOVE_CELL_CROSS 0.7071f // cosine; paths within 45 degrees of a right angle cross for MOVE_CELL_WAIT; only 90 degrees was measured
 #define MOVE_YIELD_AHEAD 64.0f // units; a zero-collision walker overtaken at 200 stands 59..64 ahead in 1.29.2 (#969)
 #define MOVE_CLOSE_UP_PINNED 20 // ticks; a zero-collision walker closes up only on an ally blocked fewer ticks than this: followers packed behind a leader pinned against Wintermaul's lane edge held it there for good; after 2 s they step round it as before (#969); HACK: native anti-stall threshold, not measured in 1.29.2
 #define MOVE_REGROUP_AFTER 3500 // ms; a group's leg walks this long before a member waits: 1.29.2's first stood 3.5 s after the order, whatever the gap (#718)
@@ -951,7 +953,9 @@ static void unit_moveindirection_policy(edict_t *self,
         unit_commit_step(self, &by_heading);
         move_route_wait_diag(self, false, MOVE_DIAG_NONE);
     } else if (move_cell_walker(self) && trymove_blocker && move_cell_walker(trymove_blocker) &&
-               move_partial_step(self, dist, collision_policy)) {
+               self->movement->yield_until <= level.time && move_partial_step(self, dist, collision_policy)) {
+        /* A walker that just began a crossing wait (MOVE_CELL_WAIT) stands where it is: closing up on the crosser
+         * left it 24 from the crosser's line, inside the 26 two walkers meet at, so the crosser slid round it. */
         move_route_wait_diag(self, false, MOVE_DIAG_NONE);
     } else {
         /* The resolved heading is blocked by the crowd or the contact boundary
@@ -1313,6 +1317,18 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
         b->movement->blocked_frames < MOVE_CLOSE_UP_PINNED && unit_current_speed(b) >= unit_current_speed(self) &&
         Vector2_dot(&fwd, &along) > 0 && Vector2_dot(&fwd, &ahead) > 0)
         return goal_angle;
+    /* #1608: a zero-collision walker that a walker of its owner crossing at about a right angle holds up waits
+     * MOVE_CELL_WAIT where it stands, while the other walks straight on; it used to slide round and stand the other
+     * MOVE_YIELD_TIME (move_step_round), so one stood 0.6 s and the other left its line by 17. TODO: 1.29.2's
+     * stop-and-go of a walker behind another on the same line (#1608's 0.12 to 0.27 s waits) and the waits at other
+     * angles are not modelled; those still close up, slide and yield as before. */
+    float const cross = Vector2_len(&along) > 0 ? Vector2_dot(&fwd, &along) / Vector2_len(&along) : 1;
+    if (b && b->movement && b->s.player == self->s.player && move_cell_walker(self) && move_cell_walker(b) &&
+        unit_is_walking(b) && b->movement->yield_until <= level.time && fabsf(cross) < MOVE_CELL_CROSS &&
+        Vector2_dot(&fwd, &ahead) > 0) {
+        self->movement->yield_until = level.time + MOVE_CELL_WAIT;
+        return goal_angle;
+    }
     /* A walker standing aside for this one (move_step_round) is passed as a standing unit is, not waited behind. */
     if (b && unit_is_walking(self) && unit_is_walking(b) && !(b->movement && b->movement->yield_until > level.time) &&
         unit_current_speed(self) > unit_current_speed(b)) {
@@ -1635,7 +1651,8 @@ static int move_path_newest(void const *a, void const *b) {
  * towards its goal is held steps MOVE_PILE_HOP out to the free side that points most towards its goal first: the
  * pile's top row north, its bottom row south, its west column west, for squares of one cell (collision 0) and two
  * (collision 16) alike, and south before west for a goal east. Returns the side to leave by, -1 when boxed in;
- * `ahead` is the side towards the goal and `dir` the picked side's direction. TODO: 1.29.2's walkers then go on stop and go, square by square (#1608);
+ * `ahead` is the side towards the goal and `dir` the picked side's direction; 4 when the walker stands on another
+ * unit's square already. TODO: 1.29.2's walkers then go on stop and go, square by square (#1608);
  * here they route as before once out. Two free sides at the same angle (north and south for a goal east) take the
  * first in `sides`, not measured. */
 static int move_free_side(edict_t *self, int *ahead, vec2_t *dir) {
@@ -1644,7 +1661,10 @@ static int move_free_side(edict_t *self, int *ahead, vec2_t *dir) {
     vec2_t const to = self->goalentity ? Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2) : MAKE(vec2_t, 1, 0);
     float top = -FLT_MAX, best = -FLT_MAX;
     int pick = -1;
-    *ahead = 0;
+    *ahead = 0, *dir = sides[0];
+    /* 1.29.2 never leaves a unit on another's square: one put there with SetUnitX/SetUnitY was moved off it before
+     * its first step (ally-boxed-side.j). Such a walker is outside these rules and routes as before. */
+    if (!G_CanRepositionUnitAt(self, &self->s.origin2)) return 4;
     FOR_LOOP(i, 4) {
         float const dot = Vector2_dot(&sides[i], &to);
         vec2_t const side = Vector2_mad(&self->s.origin2, step, &sides[i]);
@@ -1661,7 +1681,7 @@ static void move_grant_path(edict_t *self) {
     vec2_t dir;
     int const side = move_free_side(self, &ahead, &dir);
     self->movement->path_request = 0;
-    if (side < 0 || side == ahead) return;
+    if (side < 0 || side == ahead || side == 4) return;
     self->movement->displacement_target = Vector2_mad(&self->s.origin2, MOVE_PILE_HOP, &dir);
     self->movement->displacement_active = true;
 }
