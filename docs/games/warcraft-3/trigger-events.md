@@ -166,8 +166,25 @@ at the start. A death in the simulation (combat, spells) still queues for the fr
 unit's order triggers the same way (`api_create_unit` in `api_unit.h`). In 1.29.2 a computer's new unit logged `stop`
 and 851974, a Priest `healon`, before the script's next line (#1256). The global the script assigns the result to is
 still null while those triggers run, as in retail. Its region-enter triggers wait for the frame's pass
-([Region enter from CreateUnit](#region-enter-from-createunit)). A script's `Issue*` order still runs its trigger after the native
-returns (#1274). Test: `wc3_create_unit_orders_now.*`.
+([Region enter from CreateUnit](#region-enter-from-createunit)). Test: `wc3_create_unit_orders_now.*`.
+
+## Order events from a script order
+
+The script order natives run their `ISSUED_ORDER`, `ISSUED_POINT_ORDER` and `ISSUED_TARGET_ORDER` triggers before
+they return (`api_order_result` in `api_unit.h`, which `api_group.h` shares). That covers `IssueImmediateOrder(ById)`,
+`IssuePointOrder(ById)(Loc)`, `IssueTargetOrder(ById)`, `IssueBuildOrder(ById)` and the `Group*Order` natives.
+`tools/parity/probes/issue-order-events.j` (Lost Temple, `tools/oww.py parity ... --record`) logged each trigger
+between the script's line before the call and its line after, for every form the unit accepted. Its build order was
+refused, with no trigger, in both.
+
+```text
+1.29.2 and ours:  call point / trig footman 851986 / back point 1
+ours, before:     call point / back point 1 / ... / trig footman 851986   (on the frame's pass)
+```
+
+One row still differs. A second attack order identical to the unit's current one fired no trigger in 1.29.2, while
+ours fires it again (#1302). The neutral (`IssueNeutral*`), queued (`BlzQueue*`) and instant natives are not measured
+and still queue. Test: `wc3_issue_order_events_now.*`.
 
 ## Region enter from CreateUnit
 
