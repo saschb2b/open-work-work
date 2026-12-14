@@ -87,6 +87,7 @@ typedef struct {
 #define MOVE_CROWD_REACH 512.0f // world units; how far from its point a unit looks for the crowd standing on it: 64 Footmen packed round the point reach 320, and 1.29.2's 12 stop within 300; bounds the query
 #define MOVE_DETOUR_RETRY_MS 500u
 #define MOVE_DETOUR_REACH_CELLS 20.0f
+#define MOVE_IDLE_SQRT_BAND 1e-4f // relative; a squared distance this close to radius^2 takes move_idle_blocked's sqrtf test: ~1,000 times float rounding error, so outside it the squares decide the same
 
 typedef enum {
     MOVE_AVOID_GENERIC,
@@ -1530,10 +1531,18 @@ typedef struct {
     uint32_t count;
 } moveIdleSnapshot_t;
 
+/* The detour search's veto, asked for thousands of points per search against up to 64 bodies (#1270). It answers as
+ * Vector2_distance(point, body) < radius did, without the three calls into libshared and, outside a thin band, the
+ * sqrtf: d2 below radius^2 * (1 - band) has a sqrtf below the radius whatever the rounding (float error is ~1e-7
+ * relative), above radius^2 * (1 + band) one above it, and only d2 in between computes the distance as before. */
 static bool move_idle_blocked(vec2_t const *point, void *opaque) {
     moveIdleSnapshot_t const *snapshot = opaque;
     FOR_LOOP(i, snapshot->count) {
-        if (Vector2_distance(point, &snapshot->positions[i]) < snapshot->radii[i])
+        float const dx = point->x - snapshot->positions[i].x, dy = point->y - snapshot->positions[i].y;
+        float const d2 = dx * dx + dy * dy, r2 = snapshot->radii[i] * snapshot->radii[i];
+        if (d2 > r2 * (1.0f + MOVE_IDLE_SQRT_BAND))
+            continue;
+        if (d2 < r2 * (1.0f - MOVE_IDLE_SQRT_BAND) || sqrtf(d2) < snapshot->radii[i])
             return true;
     }
     return false;

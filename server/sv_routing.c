@@ -27,10 +27,13 @@ static uint8_t dynamic_stamp_flags;
  * coverage, matching the original's whole-map pathing. */
 #define HEATMAP_MAX_ITERATIONS(cells) ((int)(cells))
 
+/* One bounded point search's scratch node (path_search_bounded_filtered, path_query_distance). `veto` is the caller's
+ * blocked() answer at the cell centre, kept while `veto_stamp` is the search's stamp: one search asked it up to a dozen
+ * times per cell (#1270). It outlives the node's own reset, since a cell is asked before it is reached. */
 typedef struct {
     int parent, f, g, heap_pos;
-    uint32_t stamp;
-    bool closed;
+    uint32_t stamp, veto_stamp;
+    bool closed, veto;
 } pathNode_t;
 
 /* Per-build heatmap node.  x/y are NOT stored here — they are derivable
@@ -1218,9 +1221,11 @@ static uint32_t path_heap_pop(uint32_t *count) {
 /* Test transient occupancy along the actual edge as well as at the
  * cell centres. A small body can sit between two centres on an otherwise
  * legal static segment. Never accept that shortcut without a swept veto. */
+/* `to_clear`: the caller already knows *to is clear (the search's neighbour centre, path_dynamic_cell_ok), so a last
+ * sample landing exactly on it is not asked again (#1270); a sample that rounds elsewhere still is. */
 static bool path_dynamic_segment_clear(vec2_t const *from, vec2_t const *to,
                                        float radius, cmRouteBlocked_t blocked,
-                                       void *context) {
+                                       void *context, bool to_clear) {
     if (!blocked) return true;
     float const distance = Vector2_distance(from, to);
     float const step = MAX(1.0f, MIN(pathmap_cell_world_size() * 0.5f,
@@ -1230,19 +1235,30 @@ static bool path_dynamic_segment_clear(vec2_t const *from, vec2_t const *to,
         float const t = (float)i / (float)samples;
         vec2_t const point = { from->x + (to->x - from->x) * t,
                                from->y + (to->y - from->y) * t };
+        if (i == samples && to_clear && !memcmp(&point, to, sizeof(point)))
+            break;
         if (blocked(&point, context)) return false;
     }
     return true;
 }
 
+static vec2_t path_cell_centre_xy(int x, int y) {
+    return CM_GetDenormalizedMapPosition(((float)x + 0.5f) / pathmap.width, ((float)y + 0.5f) / pathmap.height);
+}
+
 /* The optional veto is used only for a caller-owned local search. All
- * permanent/cacheable pathing remains in pathmap.original. */
+ * permanent/cacheable pathing remains in pathmap.original. The answer is kept per cell for the running search: the
+ * veto is a snapshot that cannot change within one search, and asking it again per neighbour and diagonal side made
+ * this search four fifths of a 2,000-unit tick (#1270). */
 static bool path_dynamic_cell_ok(int x, int y, cmRouteBlocked_t blocked, void *context) {
     if (!blocked) return true;
     if (x < 0 || y < 0 || !is_valid_point((uint32_t)x, (uint32_t)y)) return false;
-    vec2_t const centre = CM_GetDenormalizedMapPosition(
-        ((float)x + 0.5f) / pathmap.width, ((float)y + 0.5f) / pathmap.height);
-    return !blocked(&centre, context);
+    pathNode_t *node = &pathmap.pathnodes[(uint32_t)x + (uint32_t)y * pathmap.width];
+    if (node->veto_stamp != path_search_stamp) {
+        vec2_t const centre = path_cell_centre_xy(x, y);
+        node->veto = blocked(&centre, context), node->veto_stamp = path_search_stamp;
+    }
+    return !node->veto;
 }
 
 static bool path_search_bounded_filtered(pathAccelParams_t const *params,
@@ -1267,7 +1283,7 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
         return false;
 
     if (++path_search_stamp == 0) {
-        FOR_LOOP(i, cells) pathmap.pathnodes[i].stamp = 0;
+        FOR_LOOP(i, cells) pathmap.pathnodes[i].stamp = pathmap.pathnodes[i].veto_stamp = 0;
         path_search_stamp = 1;
     }
     start_index = (uint32_t)start.x + (uint32_t)start.y * pathmap.width;
@@ -1275,7 +1291,8 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
     best_index = start_index;
     pathNode_t *node = &pathmap.pathnodes[start_index];
     *node = (pathNode_t){ .parent = -1, .f = path_octile(start.x, start.y, target.x, target.y),
-                         .g = 0, .heap_pos = 0, .stamp = path_search_stamp };
+                         .g = 0, .heap_pos = 0, .stamp = path_search_stamp, .veto_stamp = node->veto_stamp,
+                         .veto = node->veto };
     pathmap.pathheap[heap_count++] = start_index;
 
     while (heap_count && expanded++ < PATH_ACCEL_MAX_EXPANSIONS) {
@@ -1298,6 +1315,7 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
             *complete = true;
             return true;
         }
+        vec2_t const a = path_cell_centre_xy(cx, cy);
         FOR_LOOP(dir, 8) {
             int const nx = cx + dx[dir], ny = cy + dy[dir];
             if (!is_pathable_node_original_for_radius_cells_flags(nx, ny, radius_cells, blocked_flags) ||
@@ -1310,11 +1328,8 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
                 if (!(side_x && side_y)) continue;
             }
             if (blocked) {
-                vec2_t const a = CM_GetDenormalizedMapPosition(
-                    ((float)cx + 0.5f) / pathmap.width, ((float)cy + 0.5f) / pathmap.height);
-                vec2_t const b = CM_GetDenormalizedMapPosition(
-                    ((float)nx + 0.5f) / pathmap.width, ((float)ny + 0.5f) / pathmap.height);
-                if (!path_dynamic_segment_clear(&a, &b, params->radius, blocked, context))
+                vec2_t const b = path_cell_centre_xy(nx, ny);
+                if (!path_dynamic_segment_clear(&a, &b, params->radius, blocked, context, true))
                     continue;
             }
             uint32_t const next = (uint32_t)nx + (uint32_t)ny * pathmap.width;
@@ -1322,7 +1337,8 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
             int const next_g = node->g + gv[dir];
             if (next_node->stamp == path_search_stamp && (next_node->closed || next_g >= next_node->g)) continue;
             if (next_node->stamp != path_search_stamp)
-                *next_node = (pathNode_t){ .heap_pos = -1, .stamp = path_search_stamp };
+                *next_node = (pathNode_t){ .heap_pos = -1, .stamp = path_search_stamp,
+                                           .veto_stamp = next_node->veto_stamp, .veto = next_node->veto };
             next_node->parent = (int)current; next_node->g = next_g;
             next_node->f = next_g + path_octile(nx, ny, target.x, target.y);
             if (next_node->heap_pos < 0) {
@@ -1350,7 +1366,7 @@ static bool path_segment_clear_filtered(pathAccelParams_t const *params,
     if (!CM_LineIsPathableForRadiusFlags(from, to, params->radius,
                                          normalize_blocked_flags(params->blocked_flags)))
         return false;
-    return path_dynamic_segment_clear(from, to, params->radius, blocked, context);
+    return path_dynamic_segment_clear(from, to, params->radius, blocked, context, false);
 }
 
 /* The reconstruction buffer is the already-allocated path heap. Search is
@@ -1490,7 +1506,7 @@ static float path_query_distance(vec2_t const *from, vec2_t const *target, float
 
     cells = pathmap.width *pathmap.height;
     if (++path_search_stamp == 0) {
-        FOR_LOOP(i, cells) pathmap.pathnodes[i].stamp = 0;
+        FOR_LOOP(i, cells) pathmap.pathnodes[i].stamp = pathmap.pathnodes[i].veto_stamp = 0;
         path_search_stamp = 1;
     }
 
