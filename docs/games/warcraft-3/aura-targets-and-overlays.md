@@ -142,6 +142,32 @@ The scenery bug made recipient art appear under crates and trees. The recipient
 regression runs `monster_think` on a friendly unit and two static destructables,
 then checks the buff state and attached effect edicts.
 
+## How long a removed aura stays
+
+A recipient's friendly aura values (`hero_aura_bonus` in `skills/s_hero_passives.c`) are recomputed at its 2 s
+checks (`AURA_UPDATE_MS`). An ownership change (`S_AuraProviderOwnershipChanged`: an item or ability added or
+removed) recomputes them at once, so a new aura applies at once. A source that **lost** the aura (its item removed or
+dropped, its ability removed) keeps the recipient's value until the second 2 s check that finds it gone
+(`aura_cache_linger`; [#1695](https://github.com/saschb2b/open-work-work/issues/1695)).
+
+1.29.2, `tools/parity/probes/item-aura-linger.j` on (4)LostTemple.w3m:
+
+| Footman beside a Paladin whose | removed at | bonus ends, 1.29.2 | ours before | ours |
+| --- | ---: | ---: | ---: | ---: |
+| Ancient Janggo of Endurance (`RemoveItem`) | 1.0 s | 4.6 s | 1.0 s | 4.0 s |
+| Ancient Janggo | 1.3 s | 4.6 s | 1.3 s | 4.0 s |
+| Ancient Janggo | 1.6 s | 4.6 s | 1.6 s | 4.0 s |
+| Devotion Aura (`UnitRemoveAbility`) | 1.0 s | 4.6 s | 1.0 s | 4.0 s |
+
+All four end at the same moment, whatever the removal time, so 1.29.2 checks on a fixed 2 s period and drops the aura
+at the second check without it. Its first check gave the bonus at 0.6 s; ours give it at once, so our checks fall
+0.6 s earlier. Still different and not modelled: a recipient that walks out of reach kept the Janggo's bonus in 1.29.2
+from leaving the 900 range at about 4.1 s until 8.1 s, the moment it stopped walking; ours drops it at the next check.
+A hidden, dead or invisible source or recipient still drops at once (not measured). The probe needs a key press on
+1.29.2's "Press any key" screen, which `tools/oww.py parity` does not give: run it with
+`tools/oww.py retail MAP --result item-aura-linger.txt --do "wait 30; key Space; wait 5; key Space; wait 60"` on
+the map `oww_parity.prepare` builds.
+
 ## Known Pitfalls
 
 Issue 594 (the Devotion ground pattern missing while the glow still renders) is

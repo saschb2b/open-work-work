@@ -2641,6 +2641,8 @@ TEST(wc3_spell, combat_aura_alias_resolution_scales_with_edicts) {
 
     FOR_LOOP(i, AURA_SOURCES) T_ASSERT(G_ActorRemoveSkill(sources[i], MAKEFOURCC('X','U','a','u')));
     level.time = AURA_UPDATE_MS; level.framenum++;
+    T_FEQ(S_UnholyHealthRegen(targets[0]), 10.0f, 0.001f); /* the first check without it keeps it (#1695) */
+    level.time += AURA_UPDATE_MS; level.framenum++;
     T_FEQ(S_UnholyHealthRegen(targets[0]), 0.0f, 0.001f);
     T_ASSERT(G_ActorAddSkill(sources[0], MAKEFOURCC('X','U','a','u')));
     level.time += AURA_UPDATE_MS; level.framenum++;
@@ -9305,7 +9307,9 @@ TEST(wc3_spell, melee_spells_use_authored_status_and_bonus_values) {
 	T_ASSERT(unit_status_can_steal(unit_findstatus(enemy, MAKEFOURCC('B','f','a','e'))));
 	T_FEQ(G_UnitArmorValue(enemy), 2.0f, 0.001f);
 	test_execute_code(caster, "Arej", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ally));
-	T_ASSERT(S_UnitHasStatus(ally, MAKEFOURCC('B','r','e','j'))); T_FEQ(S_RejuvHealRate(ally), 400.0f / 12.0f, 0.01f);
+	T_ASSERT(S_UnitHasStatus(ally, MAKEFOURCC('B','r','e','j')));
+	/* DataA over Dur: one step of 400 / 12 a second after the effect (#1662). */
+	level.time += 1000; unit_updatestatuses(ally); T_FEQ(ally->health.value, 60.0f + 400.0f / 12.0f, 0.01f);
 	T_EQ(unit_findstatus(ally, MAKEFOURCC('B','r','e','j'))->buff_flags &
 		(WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_MAGICAL),
 		WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_MAGICAL);
