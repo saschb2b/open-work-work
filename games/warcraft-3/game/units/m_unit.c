@@ -2300,7 +2300,7 @@ static uint32_t unit_builtin_status_states(uint32_t code) {
          * invulnerable (spell-immunity.md). It was invulnerability alone (issue #660). */
         return WC3_STATUS_STATE_INVULNERABLE | WC3_STATUS_STATE_MAGIC_IMMUNE;
     case MAKEFOURCC('B','O','v','d'): /* Big Bad Voodoo invulnerability */
-    case MAKEFOURCC('B','U','s','t'): /* Sleep initial invulnerability grace */
+    case MAKEFOURCC('B','U','s','p'): /* Sleep's DataA grace (SleepPause; was BUst before #2156) */
     case MAKEFOURCC('B','v','u','l'): /* Item Invulnerability */
         return WC3_STATUS_STATE_INVULNERABLE;
     case MAKEFOURCC('B','H','a','v'):
