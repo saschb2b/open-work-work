@@ -77,7 +77,7 @@ where 1.29.2 spreads the block over the move's grid on the way.
 
   | Order | 1.29.2: mean from the point, across | Open Work Work before | now |
   |---|---|---|---|
-  | `GroupPointOrder` "attack" | 224, 571 | 102, 192 | in the move's grid |
+  | `GroupPointOrder` "attack" | 224, 571 | 102, 192 | 225, 564 |
   | `GroupPointOrder` "move" | 224, 582 | 225, 564 | 225, 564 |
 
   The block widens to about 570 before it meets the enemy, so the front starts that wide instead of about 370.
