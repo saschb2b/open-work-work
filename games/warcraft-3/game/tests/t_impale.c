@@ -49,11 +49,12 @@ static edict_t *impale_unit(float x, float y, uint32_t player, TARGTYPE type) {
     return unit;
 }
 
+static UnitAbilities_t const impale_spells = { .abilList = "AUim,ACmp" };
+
+/* Impale is a channel (#1387): only the cast begins the channel its wave belongs to. */
 static bool impale_cast(edict_t *caster, cstring_t code, vec2_t point) {
-    abilityitem_t item = S_AbilityItem(FS_SLKKey(code));
-    spellTarget_t target = MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = point);
-    abilityCall_t call = MAKE(abilityCall_t, .item = &item, .target = &target);
-    return S_AbilityMessage(caster, A_EXECUTE, &call) != 0;
+    caster->data.UnitAbilities = &impale_spells;
+    return S_CastPointTargetSpell(caster, FS_SLKKey(code), &point);
 }
 
 TEST(wc3_spell, impale_approach_range_query_accepts_null_caster) {
@@ -120,7 +121,12 @@ TEST(wc3_spell, impale_wave_hits_in_authored_travel_order_once_per_cast) {
     T_FEQ(ally->health.value, 500, 0.001f);
     T_FEQ(flying->health.value, 500, 0.001f);
     T_FEQ(mechanical->health.value, 500, 0.001f);
+    /* The swept wave holds the caster's channel 0.09 s more (1.29.2, #1387), then ends it. */
+    T_ASSERT(wave->inuse);
+    T_EQ(G_GetChannel(caster)->code, MAKEFOURCC('A','U','i','m'));
+    level.time = 1690; G_RunEntities();
     T_ASSERT(!wave->inuse);
+    T_ASSERT(!G_GetChannel(caster) || G_GetChannel(caster)->code == 0);
 cleanup:
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
