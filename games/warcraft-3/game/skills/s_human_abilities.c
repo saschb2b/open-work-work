@@ -1127,6 +1127,11 @@ static float defend_damage_taken(edict_t *target, uint32_t attack_type, float da
     return damage * MAX(0.0f, factor);
 }
 
+/* Defend's damage taken for a script's attack damage (G_ScriptDamageAmount), as for a weapon's hit. */
+float S_DefendDamageTaken(edict_t *target, uint32_t attack_type, float damage) {
+    return defend_damage_taken(target, attack_type, damage);
+}
+
 /* Reflect a basic attack missile while the target's Defend ability owns the reaction. */
 static bool defend_projectile_reaction(edict_t *projectile) {
     uint32_t level, attack_type;
