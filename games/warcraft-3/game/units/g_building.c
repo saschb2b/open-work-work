@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
 #include "units/production_tick.h"
+#include "units/upgrade_effect.h"
 
 /* Which live units a placement check (G_EvaluateBuildPlacementPolicy) lets stand on the footprint: none (rooting),
  * the builder's own it can shove off (a build order), or all its own but structures (the computer's site search). */
@@ -100,20 +101,6 @@ void G_ClearBuildPreview(edict_t *builder) {
 #define WC3_UNDEAD_BUILD_WORK_MS 2267 // milliseconds; Warsmash CBehaviorUndeadBuild summon-work window
 #define ID_SPIKED_BARRICADES_UPGRADE MAKEFOURCC('R', 'o', 's', 'p')
 #define ID_SPIKED_BARRICADES_ABILITY MAKEFOURCC('A', 's', 'p', 'i')
-#define ID_UPGRADE_EFFECT_ATTACK_DAMAGE MAKEFOURCC('r', 'a', 't', 'x')
-#define ID_UPGRADE_EFFECT_ATTACK_DICE   MAKEFOURCC('r', 'a', 't', 'd')
-#define ID_UPGRADE_EFFECT_ATTACK_RANGE  MAKEFOURCC('r', 'a', 't', 'r')
-#define ID_UPGRADE_EFFECT_ARMOR         MAKEFOURCC('r', 'a', 'r', 'm')
-#define ID_UPGRADE_EFFECT_MOVE_SPEED    MAKEFOURCC('r', 'm', 'v', 'x')
-#define ID_UPGRADE_EFFECT_MOVE_PERCENT  MAKEFOURCC('r', 'm', 'o', 'v')
-#define ID_UPGRADE_EFFECT_HIT_POINTS    MAKEFOURCC('r', 'h', 'p', 'x')
-#define ID_UPGRADE_EFFECT_HIT_POINT_PERCENT MAKEFOURCC('r', 'h', 'p', 'o') // fourcc; CUpgradeHitPoints, a share of HP
-#define ID_UPGRADE_EFFECT_HEALTH_REGEN  MAKEFOURCC('r', 'h', 'p', 'r')
-#define ID_UPGRADE_EFFECT_UNIT_TRANSFORM MAKEFOURCC('r', 't', 'm', 'a')
-#define ID_UPGRADE_EFFECT_SPELL_LEVEL   MAKEFOURCC('r', 'l', 'e', 'v')
-#define ID_UPGRADE_EFFECT_MANA_REGEN    MAKEFOURCC('r', 'm', 'n', 'r') // fourcc; mana-regeneration upgrade effect
-#define ID_UPGRADE_EFFECT_ENABLE_WEAPONS MAKEFOURCC('r', 'e', 'n', 'w') // fourcc; "Enable Weapons", a weapsOn mask
-#define ID_UPGRADE_EFFECT_ARMOR_TYPE MAKEFOURCC('r', 'a', 'r', 't') // fourcc; "Armor Type", steps up the defType order
 #define WC3_DEFENSE_TYPES 8 // count; small, medium, large, fort, normal, hero, divine, none; bounds a researched type
 
 uint8_t G_PlacementFlags(cstring_t list) {
@@ -1843,14 +1830,6 @@ void G_SnapBuildingPoint(uint32_t building_id, vec2_t *point) {
     if (pathtex) gi.MemFree(pathtex);
 }
 
-/* Fix (#1646): a texel is part of the footprint when it stamps anything. color32_t.b holds the file's red (no-walk),
- * so reading only .b skipped the Town Hall's blue-only ring and checked its 12x12 centre: 1.29.2 refused a hall one
- * 64-unit step farther from every edge of buildable ground. */
-static bool G_PathCellUsed(pathTex_t const *pathtex, uint32_t x, uint32_t y) {
-    color32_t const *texel = pathtex ? &pathtex->map[x + y * pathtex->width] : NULL;
-    return !texel || texel->r || texel->g || texel->b;
-}
-
 bool G_FindBuildOnTarget(uint32_t building_id, vec2_t const *point, edict_t * *out) {
     UnitData_t const *data = G_UnitData(building_id);
     if (out) *out = NULL;
@@ -2067,7 +2046,7 @@ static buildPlacementResult_t G_EvaluateBuildPlacementPolicy(edict_t *builder, u
             FOR_LOOP(y, height) {
                 vec2_t sample;
                 uint8_t flags;
-                if (pathtex && !G_PathCellUsed(pathtex, x, y)) continue;
+                if (pathtex && !WC3_PathTexelUsed(pathtex->map[x + y * pathtex->width])) continue;
                 sample.x = point.x + ((float)x + 0.5f - (float)width * 0.5f) * WC3_BUILD_CELL;
                 sample.y = point.y + ((float)y + 0.5f - (float)height * 0.5f) * WC3_BUILD_CELL;
                 if (!CM_GetPathingFlagsAt(&sample, &flags)) {

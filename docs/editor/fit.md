@@ -47,6 +47,9 @@ Object Editor's own field and the tooltip where the widget has one.
   `nk_tooltip_offset` takes a corner and an offset: `NK_TOP_LEFT` with the style's offset (12, 12) is `nk_tooltip`
   itself; `NK_TOP_RIGHT` with the x offset negated puts the tooltip's right corner left of the pointer. The width
   compared with the window's is Nuklear's own for a tooltip: the text's, twice the popup's padding and border.
+  It opens nothing while another window lies over the caller's at the pointer: Nuklear gives the pointer to one
+  window (`nk_context.active`, the test `nk_widget_is_hovered` makes), and a caller that tested only the rectangle
+  under the pointer once opened its tooltip over a module window docked on top of the Trigger Editor (#1643).
 - `Ed_TabsGrow` (`ed_props.c`) is what the tabs' texts, each with `ED_TAB_PAD` beside it, are wider than
   `Tabs_Size`; `Ed_PropsFrame` opens the dialog that much wider and `Ed_Tabs` draws the frame so.
 
