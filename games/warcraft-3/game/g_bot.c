@@ -21,12 +21,16 @@
 #define BOT_GROUP_FLEE_PERSIST_MS 2500u // milliseconds; BZ_COMPAT_GUESS: exact retail losing-battle persistence is unknown
 #define BOT_GROUP_FLEE_HOME_RADIUS 128.0f // world units; BZ_COMPAT_GUESS: exact captain home-arrival tolerance is unknown
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
-#define BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION 0.30f // BZ_COMPAT_GUESS: retail damage threshold is unknown
+#define BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION 0.30f // of max life; BZ_COMPAT_GUESS: the item escape's (BOT_ITEM_ESCAPE)
 #define BOT_INDIVIDUAL_FLEE_DANGER_RADIUS 800.0f // BZ_COMPAT_GUESS: hostile proximity radius is unknown
 #define BOT_FLEE_UNIT_STEP 189.0f // world units; 1.29.2's Footmen, Knight and Rifleman moved this far straight away
                                   // from their attacker (#868); the flee order's length for a unit
-#define BOT_FLEE_HERO_STEP 1200.0f // world units; 1.29.2's Mountain Kings the same way from a third of their life
-                                   // down (above it 189, which the 30% threshold never reaches); a Hero's flee
+#define BOT_FLEE_HERO_STEP 1200.0f // world units; 1.29.2's Mountain Kings and Paladins the same way from a third of
+                                   // their life down (BOT_FLEE_HERO_FRACTION); a Hero's flee
+#define BOT_FLEE_HERO_FRACTION (1.0f / 3.0f) // of a Hero's maximum life; 1.29.2's Mountain King and Paladin fled at 32%
+                                             // and not at 34% (#868); under it a Hero flees on the flee scan
+#define BOT_FLEE_UNIT_LIFE 150.0f // hit points before the hit; 1.29.2's units stepped back from a hit taken at 148
+                                  // and never at 150, whatever their maximum life (200, 360 to 1000; #868)
 #define BOT_HERO_ITEM_SCAN_MS 1000u // ms; 1.29.2 sends its idle hero for an item on a 1 s tick (#869)
 #define BOT_HERO_ITEM_RADIUS 1000.0f // world units past the hero's edge; 1.29.2's took 1030, left 1050 (#869)
 #define BOT_HERO_BUY_SCAN_MS 2000u // BZ_COMPAT_GUESS: retail shop-purchase cadence is unknown
@@ -2672,9 +2676,8 @@ void G_BotRefreshPeonsRepair(player_t *player) {
     G_BotApplyRepairPolicy(bot);
 }
 
-/* SetUnitsFlee/SetHeroesFlee expose retail engine policy rather than script orders.
- * BZ_COMPAT_GUESS: <30% life while a hostile is nearby, until retail's threshold and radius are recovered (1.29.2's
- * first flee came at 35% to 44% by unit type, #868). */
+/* SetUnitsFlee/SetHeroesFlee expose retail engine policy rather than script orders: may `unit` flee under the policy
+ * for Heroes (`hero_policy`) or for the other units? Its life decides when (G_BotFleeHit, G_BotUpdateIndividualFlee). */
 static bool G_BotIndividualFleeCandidate(edict_t *unit, bool hero_policy) {
     bool is_hero;
     if (!G_BotUnitAlive(unit) || !(unit->svflags & SVF_MONSTER) ||
@@ -2683,7 +2686,7 @@ static bool G_BotIndividualFleeCandidate(edict_t *unit, bool hero_policy) {
     if (is_hero != hero_policy) return false;
     if (!is_hero && (G_ActorHasSkill(unit, "Ahar") ||
         (unit->unit_state->attack1.type == ATK_NONE && unit->unit_state->attack2.type == ATK_NONE))) return false;
-    return unit->health.value / unit->health.max_value < BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION;
+    return true;
 }
 
 /* Is an enemy within BOT_INDIVIDUAL_FLEE_DANGER_RADIUS of `unit`; with `seen`, one that can see it (not an invisible
@@ -2736,36 +2739,50 @@ static edict_t *G_BotFleeFrom(player_t *player, edict_t *unit) {
     return best;
 }
 
-/* Fix (#868): a wounded unit walked to its primary hall and left the fight. 1.29.2's computer units were ordered to
- * move straight away from the enemy hitting them, whichever way the hall lay: BOT_FLEE_UNIT_STEP for a unit,
- * BOT_FLEE_HERO_STEP for a Hero. A unit already walking away from that enemy keeps its move. */
+/* The flee order: BOT_FLEE_UNIT_STEP for a unit, BOT_FLEE_HERO_STEP for a Hero, straight away from `foe` whichever way
+ * the hall lies. Fix (#868): a wounded unit walked to its primary hall and left the fight. */
+static void G_BotFleeStep(edict_t *unit, edict_t const *foe) {
+    vec2_t away = Vector2_sub(&unit->s.origin2, &foe->s.origin2);
+    /* The walk order breaks no teleport already begun (the Staff of Teleportation's, G_BotUseCombatItem). Fix: the
+     * hero read its Scroll of Town Portal here; 1.29.2's computer heroes never did in six measured flights, one
+     * invulnerable 1640 from its hall with the scroll and a ready Staff in its pack. */
+    if (G_BotReadingPortal(unit)) return;
+    if (Vector2_len(&away) < 1.0f) return; /* on the enemy's own spot no way is away: wait for a step apart */
+    Vector2_normalize(&away);
+    away = Vector2_mad(&unit->s.origin2, G_UnitIsHero(unit) ? BOT_FLEE_HERO_STEP : BOT_FLEE_UNIT_STEP, &away);
+    unit_leavecombat(unit);
+    order_move(unit, Waypoint_addShared(&away));
+}
+
+/* Fix (#868): 1.29.2 steps a computer's unit back in the frame of each hit it takes under BOT_FLEE_UNIT_LIFE (its
+ * life before the hit), away from the enemy that hit it, and never between hits. The engine stepped every unit under
+ * 30% of its maximum life on its flee scan, so a Footman of 420 life stepped at 126 and a Knight of 835 at 250. */
+void G_BotFleeHit(edict_t *unit, edict_t *attacker, float life) {
+    bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
+    if (!bot || !(bot->flags & BOT_UNITS_FLEE) || life >= BOT_FLEE_UNIT_LIFE || !attacker || !attacker->inuse ||
+        !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(unit->s.player), attacker) ||
+        !G_BotIndividualFleeCandidate(unit, false)) return;
+    G_BotFleeStep(unit, attacker);
+}
+
+/* A Hero under BOT_FLEE_HERO_FRACTION of its life with an enemy near flees from it (G_BotFleeFrom); a Hero already
+ * walking away from that enemy keeps its move. Other units step back from the hits themselves (G_BotFleeHit). */
 void G_BotUpdateIndividualFlee(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     uint32_t now;
-    if (!bot || !(bot->flags & (BOT_UNITS_FLEE | BOT_HEROES_FLEE))) return;
+    if (!bot || !(bot->flags & BOT_HEROES_FLEE)) return;
     now = G_Time();
     if ((uint32_t)(now - bot->flee_policy_last_scan) < BOT_INDIVIDUAL_FLEE_SCAN_MS) return;
     bot->flee_policy_last_scan = now;
 
-    FILTER_EDICTS(unit, unit->s.player == PLAYER_NUM(player) &&
-        (((bot->flags & BOT_HEROES_FLEE) && G_BotIndividualFleeCandidate(unit, true)) ||
-         ((bot->flags & BOT_UNITS_FLEE) && G_BotIndividualFleeCandidate(unit, false)))) {
+    FILTER_EDICTS(unit, unit->s.player == PLAYER_NUM(player) && G_BotIndividualFleeCandidate(unit, true) &&
+        unit->health.value < unit->health.max_value * BOT_FLEE_HERO_FRACTION) {
         edict_t *const foe = G_BotFleeFrom(player, unit);
-        vec2_t away;
         if (!foe) continue;
         if (unit->currentmove && unit->currentmove->proc == CAbilityMove && unit->goalentity &&
             unit->goalentity->inuse && Vector2_distance(&unit->goalentity->s.origin2, &foe->s.origin2) >
             Vector2_distance(&unit->s.origin2, &foe->s.origin2)) continue;
-        /* The walk order breaks no teleport already begun (the Staff of Teleportation's, G_BotUseCombatItem). Fix:
-         * the hero read its Scroll of Town Portal here; 1.29.2's computer heroes never did in six measured
-         * flights, one invulnerable 1640 from its hall with the scroll and a ready Staff in its pack. */
-        if (G_BotReadingPortal(unit)) continue;
-        away = Vector2_sub(&unit->s.origin2, &foe->s.origin2);
-        if (Vector2_len(&away) < 1.0f) continue; /* on the enemy's own spot no way is away: wait for a step apart */
-        Vector2_normalize(&away);
-        away = Vector2_mad(&unit->s.origin2, G_UnitIsHero(unit) ? BOT_FLEE_HERO_STEP : BOT_FLEE_UNIT_STEP, &away);
-        unit_leavecombat(unit);
-        order_move(unit, Waypoint_addShared(&away));
+        G_BotFleeStep(unit, foe);
     }
 }
 

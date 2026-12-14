@@ -2148,7 +2148,7 @@ TEST(wc3_bot, convert_units_finds_authored_added_and_ranked_abilities) {
     }
 }
 
-/* The unit steps BOT_FLEE_UNIT_STEP straight away from the Ogre, not to its hall (#868). */
+/* The unit hit under 150 life steps BOT_FLEE_UNIT_STEP straight away from the Ogre, not to its hall (#868). */
 TEST(wc3_bot, individual_flee_policy_steps_damaged_combat_unit_away) {
     player_t *player = &game.clients[2].ps;
     edict_t *hall, *unit, *enemy;
@@ -2168,7 +2168,7 @@ TEST(wc3_bot, individual_flee_policy_steps_damaged_combat_unit_away) {
     level.bots[2].flags = BOT_UNITS_FLEE;
     level.time = 1000;
 
-    G_BotUpdateIndividualFlee(player);
+    T_DamageEx(unit, enemy, 5, true);
 
     T_NOT_NULL(hall);
     T_NOT_NULL(unit->currentmove);
