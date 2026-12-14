@@ -344,7 +344,7 @@ Temple):
 |---|---|---|
 | Pool | 100 tags. `GetHandleId` counts down from 99; the 100th tag gets id 0, which compares equal to `null` | `level.texttags[MAX_TEXTTAGS]`, ids are the light-handle registry's |
 | Full pool | `CreateTextTag` returns `null` (id 0), no error, the thread runs on | the same, logged once; it used to raise "texttag registry is full" and end the thread |
-| Destroy, then create | the slot destroyed last is given out first | the lowest free slot |
+| Destroy, then create | after all 100 were destroyed (ids 99 down to 0, in creation order), the next tag gets id 0 again; whether that is the slot freed last or the lowest id is not measured | the lowest free slot |
 | Expiry | 100 tags with lifespan 0.5 and not permanent: a create after they faded gets id 99 again, so expired tags free their slots | `G_RunTextTags` (`script/g_multiboard.c`, each game frame from `G_RunFrame`) ages each tag and frees one that is not permanent once `age >= lifespan`; before, only the client faded it and the slot stayed taken |
 | Permanent tag with a lifespan | stays until `DestroyTextTag` | the same |
 
