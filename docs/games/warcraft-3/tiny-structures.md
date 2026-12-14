@@ -114,7 +114,7 @@ all of the TFT presentation and targeting behaviour is complete:
 - `game/skills/s_skills.c`: ability registration
 - `game/skills/s_item.c`: item activation and selection of target building
 - `game/g_building.c`: authoritative autonomous construction lifecycle
-- `game/g_save.c`: construction pool persistence
+- `game/session/g_save.c`: construction pool persistence
 
 The generic client must not decide Warcraft building legality. See
 [Ability Coverage](architecture/ability-coverage.md),
