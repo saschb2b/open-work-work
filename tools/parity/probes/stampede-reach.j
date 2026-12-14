@@ -6,6 +6,8 @@
 //   ahead on the cast line: area 0 at x=900, area 1 at x=1000, area 2 at x=1100, area 3 at x=800;
 //   beside the caster at x=0: area 0 at lateral 850, area 1 at -850, area 2 at 1100, area 3 at -1100.
 // Index 2a is the one ahead, 2a+1 the one beside. Lines as in stampede-rate.j.
+// On 1.29.2 (2026-12-14) areas 0 and 3, near the map's edge, had Footmen pushed off their places (see the "u" lines):
+// read areas 1 and 2. Retail: x=1000 hit 8 times, first 4.55; lateral -850 hit 4 times; x=1100 and lateral 1100 never.
 globals
     timer clock=CreateTimer()
     real t0=0
