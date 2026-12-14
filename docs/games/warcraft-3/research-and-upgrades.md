@@ -597,6 +597,14 @@ when player tech changes. Newly spawned/trained units run the same application
 path after their base/Hero stats are initialized, so they inherit research that
 was completed earlier.
 
+A morph (`G_TransformUnitType`) zeroes `mana_regen_bonus` before `SP_SpawnUnit` adds the target type's `rmnr` again,
+as it does with the permanent armor and health bonuses. Before #1716 the bonus was kept, so each morph added it once
+more: a Bear Form Druid of the Claw with Redc 2 regenerated 0.333 + 2 × 0.65 a second, against retail's 0.333 + 0.65.
+1.29.2's rates after the turn (`unit-mana-regen.j`): Bear 0.985/s, ethereal Spirit Walker 1.84/s, Storm Crow with
+Redt 2 1.315/s. `wc3_morph_mana_regen.*` tests it. `health_regen_bonus` can't be zeroed the same way, because items
+(`Arel`) and JASS (`uhpr`) write to it too. A morph between two types that both list `Rotr` (Headhunter to Berserker)
+still adds Troll Regeneration twice (#1891). Mana changes at the turn itself are #1890.
+
 The existing info panel resolves the attack/armor upgrade holder from the unit's
 `Upgrades Used` list and the upgrade's `class`; it therefore displays the same
 player researched level that drives these effects. The class lookup is shared
