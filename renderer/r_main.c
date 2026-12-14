@@ -336,37 +336,6 @@ static float R_SmoothStep(float edge0, float edge1, float x) {
     return t * t * (3.0f - 2.0f * t);
 }
 
-texture_t *R_MakeLoadingIndicatorTexture(void) {
-    enum { TEXTURE_SIZE = 128 };
-    /* Keep the procedural pixel buffer off the limited WASM pthread stack. */
-    color32_t *pixels = ri.MemAlloc(sizeof(*pixels) * TEXTURE_SIZE * TEXTURE_SIZE);
-    texture_t *texture = R_AllocateTexture(TEXTURE_SIZE, TEXTURE_SIZE);
-
-    FOR_LOOP(y, TEXTURE_SIZE) {
-        FOR_LOOP(x, TEXTURE_SIZE) {
-            float const fx = 1.0f - ((float)x + 0.5f) / (float)TEXTURE_SIZE * 2.0f;
-            float const fy = ((float)y + 0.5f) / (float)TEXTURE_SIZE * 2.0f - 1.0f;
-            float const distance = sqrtf(fx * fx + fy * fy);
-            float angle = atan2f(fy, fx) / (float)(M_PI * 2.0);
-            float const outer = 0.92f;
-            float const inner = outer * 0.68f;
-            float const edge = 0.035f;
-            float const ring = R_SmoothStep(inner - edge, inner, distance) *
-                               (1.0f - R_SmoothStep(outer, outer + edge, distance));
-            uint8_t alpha;
-
-            if (angle < 0.0f) {
-                angle += 1.0f;
-            }
-            alpha = (uint8_t)(255.0f * ring * angle);
-            pixels[y * TEXTURE_SIZE + x] = MAKE(color32_t, 255, 255, 255, alpha);
-        }
-    }
-    R_LoadTextureMipLevel(texture, &(texMip_t){ pixels, TEXTURE_SIZE, TEXTURE_SIZE, 0, PIXEL_RGBA });
-    ri.MemFree(pixels);
-    return texture;
-}
-
 /* Procedural selection circle for data sets that lack the selection-circle assets. */
 texture_t *R_MakeSelectionCircleTexture(void) {
     enum { TEXTURE_SIZE = 128 };
@@ -1026,7 +995,7 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
     tr.texture[TEX_BLACK] = R_AllocateSinglePixelTexture(0xff000000);
     tr.texture[TEX_PLACEHOLDER] = R_MakePlaceholderTexture();
     tr.texture[TEX_BLOB_SHADOW] = R_MakeBlobShadowTexture();
-    tr.texture[TEX_LOADING_INDICATOR] = R_MakeLoadingIndicatorTexture();
+    tr.texture[TEX_LOADING_INDICATOR] = R_AllocateTexture(0, 0); /* r_spinner.c bakes it at its drawn size */
     tr.texture[TEX_FONT] = R_MakeSysFontTexture();
     R_Call(glDisable, GL_DEPTH_TEST);
     R_Call(glClearColor, 0.0, 0.0, 0.0, 1.0);

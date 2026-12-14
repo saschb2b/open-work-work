@@ -448,6 +448,7 @@ TEST(wc3_order_lifecycle, finishing_repair_preserves_production_queue) {
     T_ASSERT(building->build == queued);
     T_ASSERT(building->currentmove->proc == CAbilityTrain);
     float progress = queued->health.value;
+    level.time += FRAMETIME; /* a later tick than the queue's: a trainee gains nothing in the frame it was queued */
     ai_train_build(building);
     T_ASSERT(queued->health.value > progress);
 }

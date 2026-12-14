@@ -93,6 +93,10 @@ Version 248 (browser 108) adds `unitOrders_t.build_paid` (#1704, [paying for a b
 a worker's pending build order took the building's cost when it was given, and gives it back if the worker never
 starts the site. Kept by the raw orders record; `wc3_build_cost.a_paid_order_stays_paid_through_a_save`.
 
+Version 249 (browser 109) adds `research_t.started` (#1720, [completion](research-and-upgrades.md#completion-and-player-state)):
+the frame a research was queued or an in-place upgrade began. It gains its first step on the tick after, so it ends
+exactly its time later. Kept by the raw component record; `wc3_production_tick.an_upgrades_start_survives_a_save`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
