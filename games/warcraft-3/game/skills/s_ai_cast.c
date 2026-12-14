@@ -416,8 +416,10 @@ static bool ai_cast_heal_if(edict_t *caster, abilityitem_t const *item, uint32_t
         best = hurt;
     /* Fix (#1548): a computer player's caster heals a friend nobody hit only at its full mana. 1.29.2's computer
      * Paladin lit such a Knight at 155 of 155 and never at 70 to 145 of 155 or 125 to 200 of 310; a creep Paladin lit it
-     * at 70 of 255 (ai-hero-restoration.j #1548 runs, ai-heal-unhit-creep.j). Measured with Holy Light only. */
-    else if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE || caster->mana.value >= caster->mana.max_value)
+     * at 70 of 255 (ai-hero-restoration.j #1548 runs, ai-heal-unhit-creep.j). Its Death Knight coiled no such Ghoul
+     * even at full mana (run 3); its Shadow Hunter, hit, waved on itself, so Healing Wave did not come to this. */
+    else if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE ||
+             (caster->mana.value >= caster->mana.max_value && item->ability->proc != CAbilityDeathCoil))
         FILTER_EDICTS(target, need(target, item, level) && ai_cast_target_valid(caster, item, level, target, false))
             if (!best || ai_heal_first(caster, target, best)) best = target;
     if (!best && !ai_targs_name_side(G_AbilityLevel(item->code, level)->targs) &&
