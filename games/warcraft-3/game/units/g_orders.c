@@ -20,7 +20,9 @@
  * and retail cast it on "lavamonster" (#1371: the engine refused that script order and the button issued id 0). The
  * Dreadlord's Inferno (AUin, and the item's SNin alias) is bound to "dreadlordinferno" although its profile names
  * "inferno": 1.29.2 refuses "inferno" and 852232 for it and casts it on "dreadlordinferno" (#1851). The creeps' ANin
- * keeps its profile's "inferno"; retail's order for it is not measured. A name
+ * keeps its profile's "inferno"; retail's order for it is not measured. Replenish Mana and Life (Ambt) is bound to
+ * "recharge", "rechargeon" and "rechargeoff": its profile names only Order=recharge, its cast, and 1.29.2 took a
+ * script's "rechargeon" and switched the autocast on (#1793). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -152,9 +154,9 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "faeriefireoff", 852151, 0 },
     { "ravenform", 852155, 0 },
     { "unravenform", 852156, 0 },
-    { "recharge", 852157, 0 },
-    { "rechargeon", 852158, 0 },
-    { "rechargeoff", 852159, 0 },
+    { "recharge", 852157, MAKEFOURCC('A','m','b','t') },
+    { "rechargeon", 852158, MAKEFOURCC('A','m','b','t') },
+    { "rechargeoff", 852159, MAKEFOURCC('A','m','b','t') },
     { "rejuvination", 852160, 0 },
     { "renew", 852161, 0 },
     { "renewon", 852162, 0 },
