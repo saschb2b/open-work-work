@@ -29,13 +29,15 @@ static unitAttack_t *JassUnitAttack(edict_t *unit, int32_t index) {
     return index ? &unit->unit_state->attack2 : &unit->unit_state->attack1;
 }
 
+/* A map saved by a Reforged World Editor (w3i format 28 and later) was written for the Blz natives as Reforged
+ * answers them, where 1.29.2 answers some differently; such a map keeps Reforged's answer. */
+static bool JassReforgedMap(void) { return level.mapinfo && level.mapinfo->fileFormat >= MAP_WIDE_INFO_FORMAT; }
+
 /* The slot a 1.29 weapon native's index names (BlzGet/SetUnitBaseDamage, DiceNumber, DiceSides, AttackCooldown).
  * 1.29.2 counts from 1: a Footman's attack is index 1, index 0 reads 0 and sets nothing
- * (tools/parity/probes/blz-weapon-index.j). They counted from 0 here (#1683). A map saved by a Reforged World Editor
- * (w3i format 28 and later) was written for Reforged, which counts from 0, so it keeps 0 (Footmen Frenzy passes 0). */
-static int32_t JassWeaponSlot(int32_t index) {
-    return level.mapinfo && level.mapinfo->fileFormat >= MAP_WIDE_INFO_FORMAT ? index : index - 1;
-}
+ * (tools/parity/probes/blz-weapon-index.j). They counted from 0 here (#1683). Reforged counts from 0, and Footmen
+ * Frenzy passes 0. */
+static int32_t JassWeaponSlot(int32_t index) { return JassReforgedMap() ? index : index - 1; }
 
 /* Max life and mana keep the current fraction, as SetUnitState(UNIT_STATE_MAX_LIFE) does. A Hero's recompute
  * rebuilds the maximum from its attributes, so the change also lands in the bonus that recompute keeps. */
@@ -314,9 +316,12 @@ uint32_t BlzGetUnitCollisionSize(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
     return jass_pushnumber(j, unit ? G_UnitCollision(unit->class_id) : 0.0f);
 }
+/* 1.29.2 answers the inverse of the unit's state: true for every vulnerable unit, false after
+ * SetUnitInvulnerable(u, true) (hero-effect probes), and 1.29 scripts test "not BlzIsUnitInvulnerable(u)" for
+ * invulnerable. Ours answered the state (#1658). Blizzard fixed the native later; a Reforged map keeps the fix. */
 uint32_t BlzIsUnitInvulnerable(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
-    return jass_pushboolean(j, unit && G_UnitHasFlag(unit, UNIT_FLAG_INVULNERABLE));
+    return jass_pushboolean(j, unit && G_UnitHasFlag(unit, UNIT_FLAG_INVULNERABLE) == JassReforgedMap());
 }
 uint32_t BlzSetUnitFacingEx(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
