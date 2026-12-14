@@ -178,7 +178,10 @@ BZ_SIMPLE_SPELL_PROC(AbilityTaunt) {
         for (uint32_t i = count - 1; i > insert; i--) targets[i] = targets[i - 1];
         targets[insert] = (tauntTarget_t){ .unit = target, .distance = distance };
     }
-    FOR_LOOP(i, count) order_attack(targets[i].unit, caster);
+    /* Fix (#1754): each enemy gets an Attack order on the caster, as 1.29.2's did: the issued target order event fired
+     * inside the cast and GetUnitCurrentOrder read 851983 after it (taunt-reach.j). order_attack only acquired the
+     * caster, as a unit does by itself: no order, no event, and a script read 0. */
+    FOR_LOOP(i, count) unit_issuetargetorder(targets[i].unit, "attack", caster);
     gi.MemFree(targets);
 }
 
