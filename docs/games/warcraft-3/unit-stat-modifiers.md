@@ -95,8 +95,18 @@ is still unused.
 `unit_effective_speed` (`games/warcraft-3/game/skills/s_move.c`) is the one place a unit's speed is computed; every
 step, arrival tolerance and group cap reads it through `unit_movedistance`. It starts from `unitinfo.MoveSpeed`
 (spawn copies `UnitBalance.spd`; `SetUnitMoveSpeed` writes it), adds the flat bonuses (Boots of Speed), multiplies
-the percentage modifiers and the per-ability factors, and then holds the result to retail's limits
-(`unit_clamp_speed`):
+by one factor of 1 plus the sum of the percentage modifiers, and then holds the result to retail's limits
+(`unit_clamp_speed`).
+
+**Speed modifiers add up.** 1.29.2 sums the percentages of buffs, slows, auras, items and Wind Walk
+([#1713](https://github.com/saschb2b/open-work-work/issues/1713), `tools/parity/probes/unit-buff-stacking.j` on
+(4)LostTemple.w3m, a Footman of 270): Bloodlust (`Ablo` DataB +25%) 337, Bloodlust and Slow (-60%) 175 (walking about
+157 a second), Bloodlust and level 1 Endurance Aura (+10%) 364. The engine multiplied each source as its own factor,
+135 (held at 150) and 371. Slow, Defend, Magic Defense and Slow Aura come from `S_HumanMoveFactor` (1 less their sum);
+Purge's fading slow and Banish add their reductions too. MiscGame's `MoveSpeedBonusesStack=0` is about two bonuses of
+one kind, not this sum. Earthquake still applies after the sum, with its floor of 140 (not measured against
+another modifier). Whether the flat Boots of Speed add before or after the percentages is not measured; the engine
+adds them first.
 
 | Limit | Source | Retail 1.29.2 |
 | --- | --- | --- |
@@ -123,7 +133,7 @@ before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without 
   `GetUnitMoveSpeed` and walks 150 a second; 450, 522 or 600 read and walk 400; 200, 270 and 400 stay. The setter
   stored the number as it came, so a Footman set to 0 read 0 and walked on at its type's 270. A type without a speed keeps the number it is given (not measured).
 - **A unit that cannot move keeps 0.** The minimum is not applied to a unit without a speed (a building), nor to one
-  an effect holds through its speed: Aerial Shackles' `Bmlt` and Purge's pause make the product 0 while
+  an effect holds through its speed: Aerial Shackles' `Bmlt` and Purge's pause make the speed 0 (any bonus aside) while
   `S_UnitCanTranslate` is false. A unit that is only slowed to nothing (modifiers of -100% or more) can still
   translate and gets the minimum. Stun, Ensnare, Entangling Roots and a rooted Ancient do not go through the speed
   at all: `S_UnitCanTranslate` and `AI_IMMOBILE` stop their orders, and their speed stays the nominal one.
@@ -137,7 +147,13 @@ before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without 
   `SpeedFast=350` (below the first is "Very Slow", from the last up "Very Fast") and its texts `GlobalStrings.fdf`
   `MOVESPEEDVERYSLOW` to `MOVESPEEDVERYFAST`. A Slowed Footman reads "Very Slow" (150), one under level 1 Endurance
   Aura "Fast" (297); the word used to come from `unitinfo.MoveSpeed`, the base, and read "Average" in both. JASS
-  `GetUnitMoveSpeed` deliberately stays the base: see
+  `GetUnitMoveSpeed` answers the same speed, as 1.29.2's does: a Footman slowed by Thunder Clap reads 150 and 270
+  when the buff ends ([#1664](https://github.com/saschb2b/open-work-work/issues/1664)), a Paladin with Boots of Speed
+  350 and a Footman beside a Paladin carrying the Ancient Janggo of Endurance 296
+  ([#1693](https://github.com/saschb2b/open-work-work/issues/1693), `tools/parity/probes/item-aura.j`); it answered
+  the base, 270 and 290 (`wc3_get_unit_move_speed.*`). The probe prints `R2I(GetUnitMoveSpeed(u))`: retail's 296
+  and 318 under the Janggo are one below 270 × 1.1 and 290 × 1.1, so its value is a little under 297 and 319, where
+  the engine's is 297 and 319 and prints them (not explained). See
   [the JASS contracts](custom-map-script-contracts.md#jass). A Locust Swarm member steers with the base
   (`locust_steer`), which is its effective speed too: the locust `uloc` has `spd=400`, the stock `MaxUnitSpeed`,
   and carries Locust (`Aloc`), so no aura, buff or item reaches it. Only a map that lowers `MaxUnitSpeed` below 400

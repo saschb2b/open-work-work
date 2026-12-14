@@ -34,6 +34,7 @@ typedef struct {
     float fallback; /* world units; the search radius of a spell without a range */
     autocastSense_t sense; /* the ability's own reason to cast on a unit; NULL selects the side filter */
     bool friendly, wounded; /* the side filter: which side, and only units below full life */
+    bool caster_last; /* the caster is taken only when no other unit qualifies (Heal, #1864) */
 } autocastPick_t;
 
 #define SPELL_CAST_FACING 0.2042f // radians, 11.7 degrees; retail 1.29.2's cast facing (spell-cast-phases.md)
@@ -895,12 +896,12 @@ bool S_SummonIsDispelImmune(edict_t const *unit) {
     return item.ability && item.ability->proc == CAbilityAnimateDead;
 }
 
-/* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A Channel
- * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does; other spells
- * without one (Divine Shield) name none. */
+/* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A spell
+ * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does for Thunder Clap
+ * and a no-target Channel. Only a Channel did before; Thunder Clap named null (#1657). */
 static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     ability_t const *spell = S_SpellAbilityForCode(code);
-    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell && spell->proc == CAbilityChannel &&
+    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell &&
         S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
     return MAKE(gameEventPointParams_t, .edict = caster, .value = (int32_t)code,
                 .source = self ? caster : st && st->type == SPELL_TARGET_UNIT ? st->entity : NULL,
@@ -2507,7 +2508,8 @@ static bool autocast_acquire(autocastPick_t const *pick) {
     /* Fix (#1697): Heal looks as far as the caster type's acquire and walks into its cast range. 1.29.2's Priest
      * (Heal range 250) healed a Footman 400 away once nearer friends were full; only the cast range was searched.
      * BZ_COMPAT_GUESS: centre to centre and the type's acquire, as Raise Dead's measured search is the acquire. */
-    if (item.ability->proc == CAbilityHeal && caster->data.UnitWeapons)
+    bool const heal = item.ability->proc == CAbilityHeal;
+    if (heal && caster->data.UnitWeapons)
         range = MAX(range, caster->data.UnitWeapons->acquisitionRange);
     targs = G_AbilityLevel(code, S_SpellLevel(caster, code))->targs;
     /* A list naming `self` allows the caster to autocast on itself when the
@@ -2533,10 +2535,11 @@ static bool autocast_acquire(autocastPick_t const *pick) {
         abilityCall_t call = MAKE(abilityCall_t, .item = &item, .target = &spell_target);
         if (!S_AbilityMessage(caster, A_VALIDATE, &call)) continue;
         distance = Vector2_distance(&target->s.origin2, &caster->s.origin2);
-        if ((range <= 0.0f || distance <= range) && distance < best_distance) {
-            best = target;
-            best_distance = distance;
-        }
+        if (range > 0.0f && distance > range) continue;
+        /* Fix (#1864): Heal takes the caster last. 1.29.2's Priest at 150/290 healed a Footman at 300/420 first and
+         * every 1.53 s after; at distance 0 the caster always won and healed itself. */
+        if (pick->caster_last && target == caster) distance = FLT_MAX / 2.0f;
+        if (distance < best_distance) best = target, best_distance = distance;
     }
     if (best && !S_SpellTargetInRange(caster, best, S_SpellRange(code, S_SpellLevel(caster, code))))
         return S_IssueUnitTargetSpell(caster, code, best); /* walks into range first, as a player's order does */
@@ -2544,7 +2547,9 @@ static bool autocast_acquire(autocastPick_t const *pick) {
 }
 
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range) {
-    return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded));
+    ability_t const *spell = S_AbilityItem(code).ability;
+    bool const heal = spell && spell->proc == CAbilityHeal;
+    return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded, .caster_last = heal));
 }
 
 /* The unit `unit` is attacking now, chasing or swinging, by an order or an acquisition; NULL otherwise: an

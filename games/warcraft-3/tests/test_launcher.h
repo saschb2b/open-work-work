@@ -58,6 +58,8 @@ typedef struct {
     uint32_t sound_plays;    /* S_PlaySoundByName calls (click sound) */
     float display_scale;     /* CL_DisplayScale stand-in (0 -> 1.0) */
     ltStep_t step;
+    bool (*wait)(void);      /* true while the step waits on a real thread (not the update check): frames then sleep
+                              * 1 ms and do not count toward LT_MAX_FRAMES, as for the update check; LT_Begin: none */
     char url[256];           /* the last page Sys_OpenURL opened */
     char feed[MAX_PATHLEN];
 } ltState_t;

@@ -188,6 +188,13 @@ static cvar_t *Cvar_SetLocked(cstring_t name, cstring_t value) {
         return NULL;
     }
     value = value ? value : "";
+    /* Any set but the command line's is a choice config.cfg keeps: the user's config (also one equal to the command
+     * line's value), Options, the console. Before, a scripted run's `+set` was written into the player's config. */
+    if (var->flags & CVAR_CMDLINE) {
+        MemFree(var->saved);
+        var->saved = NULL;
+        var->flags &= ~CVAR_CMDLINE;
+    }
     if (!strcmp(var->string, value)) {
         return var;
     }
@@ -202,6 +209,20 @@ cvar_t *Cvar_Set(cstring_t name, cstring_t value) {
     cvar_t *var;
     Sys_MutexLock(&cvar_lock);
     var = Cvar_SetLocked(name, value);
+    Sys_MutexUnlock(&cvar_lock);
+    return var;
+}
+
+/* The command line's values hold for this run (Cbuf_AddEarlyCommands): the value it replaces is kept for config.cfg,
+ * across both of Com_Init's passes, so a scripted run's `+set vid_fullscreen 0` never becomes the player's setting. */
+cvar_t *Cvar_SetCommandLine(cstring_t name, cstring_t value) {
+    Sys_MutexLock(&cvar_lock);
+    cvar_t *var = Cvar_FindVar(name);
+    string_t saved = !var ? NULL : (var->flags & CVAR_CMDLINE) ? var->saved : Cvar_CopyString(var->string);
+    if (var) var->saved = NULL, var->flags &= ~CVAR_CMDLINE; /* Cvar_SetLocked would free saved */
+    var = Cvar_SetLocked(name, value);
+    if (var) var->saved = saved, var->flags |= CVAR_CMDLINE;
+    else MemFree(saved);
     Sys_MutexUnlock(&cvar_lock);
     return var;
 }
@@ -468,11 +489,13 @@ void Cvar_WriteConfig(cstring_t filename) {
     fprintf(file, "\n");
     Sys_MutexLock(&cvar_lock);
     FOR_EACH_LIST(cvar_t, var, cvar_vars) {
-        if (!(var->flags & CVAR_ARCHIVE) || Cvar_IsSessionOnly(var->name) || Cvar_IsObsolete(var->name)) {
+        bool const cmdline = var->flags & CVAR_CMDLINE;
+        if (!(var->flags & CVAR_ARCHIVE) || Cvar_IsSessionOnly(var->name) || Cvar_IsObsolete(var->name) ||
+            (cmdline && !var->saved)) {
             continue;
         }
         fprintf(file, "seta %s \"", var->name);
-        Cvar_WriteEscaped(file, var->string);
+        Cvar_WriteEscaped(file, cmdline ? var->saved : var->string);
         fprintf(file, "\"\n");
         count++;
     }
@@ -592,13 +615,14 @@ static void Cvar_Alias_f(void) {
     if (old) {
         /* Early command-line settings can precede the shipped alias declaration. Keep their value and flags. */
         Cvar_Set(target->name, old->string);
-        target->flags |= old->flags;
+        /* The command line runs again after the configs and marks the canonical cvar run-only then. */
+        target->flags |= old->flags & ~CVAR_CMDLINE;
         FOR_EACH_LIST(cvarAlias_t, alias, aliases)
             if (alias->target == old) alias->target = target;
         for (cvar_t **link = &cvar_vars; *link; link = &(*link)->next) {
             if (*link != old) continue;
             *link = old->next;
-            MemFree((void *)old->name); MemFree(old->string); MemFree(old);
+            MemFree((void *)old->name); MemFree(old->string); MemFree(old->saved); MemFree(old);
             break;
         }
     }

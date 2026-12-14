@@ -275,7 +275,10 @@ its profile order to work ([Ability Message Procedures](ability-procedures.md#or
 profile says `slimemonster`, and retail casts ANlm on `lavamonster` (852667), so that row names `ANlm` and
 `ability_profile_order` drops the profile's (issue #1371, `wc3_lava_spawn_order.*`). Among the 1.29.2 profiles, ANlm is
 the only active spell whose `Order` is missing from the table. The others are passives (`bash`, `demolish`), or the
-creeps' `manashield` and `creepsleep`.
+creeps' `manashield` and `creepsleep`. A registered profile `Order` can still be the wrong one: the Dreadlord's
+Inferno (AUin) says `inferno`, but 1.29.2 refuses `inferno` and 852232 for it and casts it on `dreadlordinferno`
+(852224), measured by `tools/parity/probes/hero-effects-follow.j`; its table row names `AUin` the same way (issue
+#1851, `wc3_dreadlord_inferno_order.*`). A profile order is only trusted once a probe has cast it.
 
 ### 6. Verify the focused pattern, then the family
 

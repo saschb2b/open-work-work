@@ -30,6 +30,8 @@ omit this flag. `CVAR_UI` lets game-authored controls such as the in-game Video 
 `CVAR_USERINFO` marks a preference the game is told, as Quake 2's userinfo cvars: `client/cl_userinfo.c` sends
 `userinfo <name> "<value>"` as a string command before `begin` (every such cvar) and, in a game, the frame one changes.
 The game's `userinfo` command decides what each name means and logs a name it does not use; the client names none.
+`CVAR_CMDLINE` marks a value the command line set for this run only; `writeconfig` writes the value it replaced
+(`cvar_t.saved`), see [`writeconfig` output](#writeconfig-output).
 
 ### Console Integration
 
@@ -56,6 +58,17 @@ seta scr_showfps "0"
 ```
 
 Session-only cvars (`map`, `connect`) are explicitly skipped. The removed `r_module` cvar is ignored if an old config still contains it, so `seta r_module` cannot recreate a renderer selector. When `com_frame_limit > 0`, the engine exits without writing config at all, so one-shot diagnostic runs don't pollute saved settings.
+
+A value the command line sets (`+set name value`, `+name value`) holds for that run only, whatever ends the run (a
+`quit`, the window's close button, SIGTERM): `Cbuf_AddEarlyCommands` sets it with `Cvar_SetCommandLine`, which keeps
+the value it replaced in `cvar_t.saved` and marks the cvar `CVAR_CMDLINE`, and `Cvar_WriteConfig` writes `saved`
+instead (or leaves the cvar out when no config had set it). Any other set (the user's `config.cfg`, Options, the
+console, `seta`) clears the mark, and that value is written as before. Before this, a scripted run without
+`com_frame_limit` (`+set cl_camera_edge_scroll 0 +set vid_fullscreen 0 +set vid_native 0 +set vid_mode 4`, ended by
+`kill`) wrote those four into the player's config: the next game started windowed at 1280x720 with the screen edge
+scroll off, which looked like a window that does not hold the pointer. `-data` and the other `-` switches
+(`Cvar_ApplyCommandLine`) still set ordinary values and are saved. Test: `commands.command_line_values_are_not_written_into_the_config`
+(`games/warcraft-3/tests/test_cmdline_session.c`).
 
 ## Config File Loading
 

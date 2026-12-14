@@ -52,6 +52,9 @@ TEST(launcher, statistics_default_is_no_and_play_cannot_bypass_question) {
     T_EQ(SDL_AtomicGet(&posts), 0);
 }
 
+/* Both runs' steps wait at stage 1 for the worker thread's post; the frames meanwhile take real time (lt.wait). */
+static bool stats_unposted(void) { return lt.stage == 1 && !SDL_AtomicGet(&posts); }
+
 static void stats_accept(void) {
     if (!lt.stage) {
         T_EQ(SDL_AtomicGet(&posts), 0);
@@ -103,6 +106,7 @@ static void stats_revoke(void) {
 TEST(launcher, statistics_accept_restart_and_revoke) {
     PATHSTR dir, path;
     LT_Begin(stats_accept);
+    lt.wait = stats_unposted;
     SDL_AtomicSet(&posts, 0);
     FS_ConfigPath("statistics", path, sizeof(path));
     FILE *f = fopen(path, "wb");

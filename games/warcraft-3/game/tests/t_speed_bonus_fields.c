@@ -162,7 +162,8 @@ TEST(wc3_speed_bonus_fields, potion_of_speed_adds_its_percentage) {
 }
 
 /* Scroll of Speed adds AIsa DataA (200%) to every ally in its area, which takes a walking unit to the maximum; a
- * Slowed ally keeps its slow (270 * 3 * 0.4 = 324), and a unit out of reach is left alone. */
+ * Slowed ally keeps its slow, added as 1.29.2 adds speed modifiers (270 * (1 + 2 - 0.6) = 648, #1713), and a unit out
+ * of reach is left alone. */
 TEST(wc3_speed_bonus_fields, scroll_of_speed_area_adds_its_percentage) {
     static UnitBalance_t const peasant = { .speed = 190.0f }, footman = { .speed = 270.0f };
     speedBonusFix_t f;
@@ -177,11 +178,13 @@ TEST(wc3_speed_bonus_fields, scroll_of_speed_area_adds_its_percentage) {
     bonus_use_item(hero, "AIsa");
     T_FEQ(bonus_speed(hero), 400.0f, 0.01f);   /* 810 */
     T_FEQ(bonus_speed(near), 400.0f, 0.01f);   /* 570 */
-    T_FEQ(bonus_speed(slowed), 324.0f, 0.01f); /* was 400: the item set the speed whatever the slow */
+    T_FEQ(bonus_speed(slowed), 400.0f, 0.01f); /* 648 */
     T_ASSERT(!S_ItemSpeedActive(far));
     T_FEQ(bonus_speed(far), 190.0f, 0.01f);
     game.constants.maxUnitSpeed = 522.0f;
     T_FEQ(bonus_speed(near), 522.0f, 0.01f);
+    game.constants.maxUnitSpeed = 700.0f;
+    T_FEQ(bonus_speed(slowed), 648.0f, 0.01f); /* was 700: the item set the speed whatever the slow; then 324 */
     bonus_done(&f);
 }
 
