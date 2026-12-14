@@ -205,8 +205,9 @@ TEST(wc3_avatar, immunity_rechecks_impact_and_leaves_physical_damage) {
     T_ASSERT(!S_SpellAllowsTarget(MAKEFOURCC('A','H','t','b'), enemy, unit));
     T_ASSERT(!S_SpellDamage(unit, enemy, 100));
     T_FEQ(unit->health.value, 900, 0.001f);
-    S_ResolveAttackHit(enemy, unit, 50);
-    T_FEQ(unit->health.value, 850, 0.001f);
+    S_ResolveAttackHit(enemy, unit, 50); /* the roll: the hit takes the attack type and Avatar's armor itself */
+    T_FEQ(unit->health.value, 900 - G_AttackDamage(enemy, unit, 50), 0.001f);
+    T_ASSERT(unit->health.value < 900);
     level.time += 2000; unit_updatestatuses(unit);
     T_ASSERT(S_SpellDamage(unit, enemy, 100));
     T_FEQ(unit->health.value, 550, 0.001f);

@@ -39,6 +39,14 @@ answers the same for a unit with no `shadowMeld_t` yet, so a script's read strai
 unit that gains Shadow Meld at night by `UnitAddAbility` or by picking up Cloak of Shadows also hides at once: this
 is the same path, and it was not measured. Tests: `t_shadowmeld_start.c`.
 
+That answer for a unit with no `shadowMeld_t` is what nearly every unit gets, and `S_AuraUnitActive` asks it about
+every source and target an aura looks at. At night it asks `G_UnitAbilityLevel` for `Ashm` and `Ahid` and walks the
+inventory's abilities; on DotA 6.83c that was 8.2% of the server tick's CPU (#1268). Three shortcuts give the same
+answers cheaper: `actor_has_skill` walks an ability list only when it holds the rawcode's four bytes (a token is a
+run of the list's characters), `G_HeroSkillLevel` looks up the base code only for a learned rank, and
+`shadowmeld_has_carried_ability` stops at a unit without an inventory component. Over 3,800 DotA ticks the check fell
+to 2.9% and the seeded state hashes stayed the same on every frame. Tests: `t_skill_lookup_shortcuts.c`.
+
 ## Visibility
 
 Shadow Meld does not set authoritative `RF_HIDDEN`. Instead, `S_UnitIsInvisibleToPlayer()` recognizes `S_ShadowMeldActive()` alongside the existing invisibility sources. This keeps visibility player-relative:
@@ -56,7 +64,7 @@ Open Work Work's current classic Warcraft data baseline is 1.29.2. Patch 1.31 la
 
 The Akama class is now kept separate and its documented no-auto-acquire distinction is modeled. Other class-specific `Ahid` differences are not inferred without stronger evidence.
 
-Owner/shared-vision Shadow Meld presentation now reuses the WC3 per-client vertex-tint datagram. During the authored gameplay fade, those viewers receive a presentation-only opacity that eases from the unit's authored alpha toward 35% of that authored alpha; active Shadow Meld remains at that 35% multiplier. The current curve is the standard smoothstep `t*t*(3-2*t)` approximation. Retail's exact final alpha and interpolation curve have not been recovered, so both values are deliberately documented presentation constants rather than compatibility claims. Hostile detector viewers receive the ordinary authored tint instead of the friendly ghost alpha. This presentation does not alter gameplay visibility, detection, selection, or authoritative `vertex_color`.
+Owner/shared-vision Shadow Meld presentation now reuses the WC3 per-client vertex-tint datagram. During the authored gameplay fade, those viewers receive a presentation-only opacity that eases from the unit's authored alpha toward 35% of that authored alpha; active Shadow Meld remains at that 35% multiplier. The current curve is the standard smoothstep `t*t*(3-2*t)` approximation. Retail's exact final alpha and interpolation curve have not been recovered, so both values are deliberately documented presentation constants rather than compatibility claims. Other invisibility shows the owner 0.58, measured ([invisibility](invisibility.md#how-translucent-the-owner-sees-it)); Shadow Meld's 0.35 stays below that cap. Hostile detector viewers receive the ordinary authored tint instead of the friendly ghost alpha. This presentation does not alter gameplay visibility, detection, selection, or authoritative `vertex_color`.
 
 ## Regression coverage
 

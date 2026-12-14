@@ -152,6 +152,14 @@ def run(args):
     imports = import_specs(args.imports)
     root =oww.ROOT / "build" / "parity" / args.probe.stem
     root.mkdir(exist_ok=True, parents=True)
+    report = root / "comparison.json"
+    # A failed run leaves no report: an old comparison.json read as this run's rows hid a crashed game.
+    report.unlink(missing_ok=True)
+    # The probe runs the checkout's current game: after a dev merge a stale openwarcraft3 crashed against the new
+    # libgame. make is incremental, so an up-to-date tree costs a second.
+    ok, text = oww.run_make("build")
+    if not ok:
+        raise ValueError(text)
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         work = Path(tmp)
         target = prepare(work, data, stock, probe, imports)
@@ -170,7 +178,6 @@ def run(args):
         expected = reference(fixture, key, measure if args.record else None)
         actual = native(work, data, target, result)
     diff = changes(expected, actual)
-    report = root / "comparison.json"
     write(report, dict(key=key, stock=args.stock, reference=str(fixture), rows=actual, differences=diff))
     print(f"{len(expected)} retail / {len(actual)} native observations, {len(diff)} distinct differences: {report}")
     for item in diff[:5]:

@@ -83,6 +83,15 @@ and `GetOrderTargetItem()` the item and `GetOrderTargetUnit()` null. The Paladin
 `GetOrderTarget()` and `GetOrderTargetUnit()` and null for `GetOrderTargetItem()`. Open Work Work matches; run
 `tools/oww.py test wc3-engine 'wc3_smart_item_walk.*'` for the walk and the pickup.
 
+## An ability order fires before what it does
+
+1.29.2 fires an order's issued event as the order is given, before its ability acts. Inside
+`IssueImmediateOrder(burrow, "battlestations")` the Burrow's 852099 came first and each Peon's `stop` and `board` after
+it (`tools/parity/probes/burrow-stations.j`, #2158). `standdown` behaves the same. The engine publishes the event only
+once the ability's `A_ORDER` has accepted the order (`unit_issueimmediateorder`, `units/m_unit.c`). It then moves the
+event, with `G_RaiseQueuedEvents` (`core/g_event_order.c`), to where the queue stood before `A_ORDER` ran. Events the
+ability queued for other units follow it. Before, they came first.
+
 ## Known limitations
 
 - An item's use, a click on its slot or a script's `UnitUseItem*`, issues the slot's order (`useslot1`..6, 852008

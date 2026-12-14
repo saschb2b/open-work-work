@@ -7,6 +7,246 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.13.0 (2026-12-14)
+
+Set Quick Cast spell by spell, explore widescreen menus and carry more items in custom maps. Everyone in a LAN or online match needs 0.13.0. Earlier saves and replays won’t load. Existing campaign caches still work.
+
+### Highlights
+
+- **Choose Quick Cast for each ability.** On the Hotkeys page, select an ability and choose On to cast at the cursor or Off to keep the targeting click. Default follows the Interface setting. Press Space to cycle through the choices.
+- **Custom maps can give a unit up to twelve inventory slots.** Map makers can call `OwwSetUnitInventorySize(unit, 8)` to give a Hero eight slots. Campaign caches keep the extra slots and their items between missions. Melee games keep six.
+- **Menus fill widescreen displays.** The main menu and the screens that follow show more scenery on both sides. Buttons keep their size and dialogs stay centred as you resize the window.
+- **Shops show the full selection in the order the map specifies.** Poke War’s Tavern fits all twelve choices on one card. You can also inspect the stock of a shop owned by an enemy or an empty player slot, even when you can’t buy there.
+- **You and your allies hear about fallen Heroes.** When a Hero dies, the announcement gives their name in the owner’s colour, class and level. The message stays in the log.
+- **F12 opens the Message Log and Print Screen takes a screenshot.** Use F12 to look back through messages in single player. In multiplayer it opens Chat.
+- **Your own invisible units are easier to see.** A Shade or a Blademaster using Wind Walk now appears at 58% opacity to its owner, up from 35%. The same goes for units under Invisibility.
+- **Hero spirits and ethereal units shine through the scene.** A fallen Hero’s spirit, an ethereal Spirit Walker and a Banished unit appear as pale light over the ground. Banshees and Ghosts keep a softer violet glow under their robes.
+
+### LAN, internet and replays
+
+- **Games stay on the LAN list while their hosts are available.** A slow reply no longer makes a game disappear as you click Join.
+- **The fog of war hides enemy movements.** The camera and rally flags stop tracking enemies you lose sight of. Clicks and Alt-click signals only target visible units.
+- **In a co-op campaign only the host skips a cinematic.** A guest's Escape no longer ends a scene the host is
+  watching; the guest's screen says that only the host can skip it.
+- **Hidden battles stay quiet.** Combat, chopping, deaths and spell effects no longer give away hidden units. Map-wide sounds still play for everyone.
+- **Hosting large wooded maps takes less work.** The host spends less time checking trees for unit effects and sorting crowded scenes.
+- **Observer Delay also covers new Hero names, icons and models.** Observers no longer receive a live copy of the host’s save.
+- **Private floating text stays with its intended player.** Other players no longer receive your mine worker counts or personal map messages.
+
+### Interface, options and minimap
+
+- **F11 does nothing in a single-player game.** It opened the Allies dialog although the Allies button is greyed
+  there; now the key follows the button, as in Warcraft III 1.29.2.
+- **A building's food line uses the game's own label.** A Town Hall's food line takes the label the game's panel
+  layout names ("Essen:" in German, not "Essen prod.:"), as in Warcraft III 1.29.2.
+- **The info panel's "Invulnerable" is in the game's language.** An invulnerable unit's armor line comes from the
+  game's own strings, so a German game reads "Unbesiegbar" as Warcraft III 1.29.2 does.
+- **Buildings show no "Status:" line.** A selected Town Hall or shop showed an empty "Status:" label at the bottom of
+  its info panel; only units and Heroes have it, as in Warcraft III 1.29.2.
+- **Sharp on Windows at 125 to 200% display scaling.** The game, the launcher and the editor now draw at the screen's
+  real resolution instead of Windows stretching a smaller picture, so text, icons and the world are crisp on 1440p and
+  4K laptops; windows keep their size on screen and the mouse lands where it is drawn.
+
+### Units, combat and sight
+
+- **A unit a map gives Cargo Hold (Orc Burrow) is unarmed.**
+  It flees when hit, never strikes on Hold Position and walks to an enemy it is ordered to attack, as in 1.29.2;
+  it used to hit back.
+- **A map that sets a unit's acquisition range to 0 no longer makes it passive.**
+  As in 1.29.2, a range of 50 or less is ignored and the unit keeps attacking enemies in its usual range; such units
+  used to stand still while they were hit.
+- **Ancestral Spirit takes script orders.** A Spirit Walker ordered by script to cast Ancestral Spirit, with `ancestralspirittarget` at a dead Tauren or `ancestralspirit` alone, now raises the Tauren as in 1.29.2. Without food for the Tauren it refuses, as 1.29.2 does.
+- **Anti-magic Shell absorbs fractional damage exactly, as in Warcraft III 1.29.2.**
+  Its 300-point shield now counts fractions of a point and ends on the hit that empties it, so a hit that breaks it
+  lets through exactly what was left over.
+- **Bash's bonus damage is a hit of its own.**
+  As in Warcraft III 1.29.2, Bash deals its bonus as separate spell damage just before the attack: armor no longer
+  reduces it, heroes take 70% of it, spell-immune units none, and damage-detection maps see two events.
+- **A Headhunter turned Berserker regenerates as in 1.29.2.** Troll Regeneration counted once for the Headhunter and
+  again for the Berserker, so a Berserker healed 1.85 hit points a second instead of 1.05.
+- **Buildings can't be placed on unexplored ground.**
+  Placing a building where you have never explored now says "Must explore there first." and orders nothing, as in
+  1.29.2. Explored ground under fog still takes the building.
+- **A building Peasant's order reads Repair.** While a Peasant raises a building, its current order is "repair" on
+  the site, as in Warcraft III, so map scripts that tell builders from idle workers by their order no longer count it
+  as idle.
+- **Peons board a Burrow from 1.29.2's reach.** A called Peon runs in and boards from about 208 of the Burrow's centre
+  on every side, no longer up to 0.4 s early. A Burrow's battlestations or standdown order now fires its own event
+  before the Peons' events, as in 1.29.2.
+- **Carrion Swarm hits mechanical units.** A Dreadlord's Carrion Swarm now damages Siege Engines, Meat Wagons and
+  other mechanical units in its path, as in 1.29.2; before, it passed through them.
+- **Cleaving Attack reaches where it does in Warcraft III 1.29.2.**
+  A Pit Lord's or creep's cleave now hits units in a circle that reaches past its target, away from the attacker,
+  counting each unit's size; it used to hit a smaller circle round the target, beside the attacker included.
+- **Cluster Rockets deals its exact damage in every wave.** Each of the four waves now takes 11.25 (18.75, 27.5) from
+  every unit it hits, as in 1.29.2, instead of 11, 12, 11, 11.
+- **A Gold Mine a map's script creates near unbuildable ground stands where Warcraft III puts it.** The whole of a
+  structure's footprint now has to fit on buildable ground, its unbuildable rim included, so scripted mines and
+  buildings no longer end up partly over a cliff edge or the map's border.
+- **Death and Decay hurts the Lich too.** A Lich standing in his own Death and Decay takes its damage, and heroes
+  take 70% of it, as in 1.29.2; before, the Lich was spared and heroes took the full amount.
+- **Entangling Roots, Doom and Soul Burn deal their first damage sooner.** Level 1 Entangling Roots now deals
+  135 damage over the full cast, up from 120.
+- **Earthquake slows your own units too.** Every ground unit in a Far Seer's Earthquake is slowed, his own army and
+  the Far Seer himself included, and the slow lingers 2 seconds after the last tremor, as in 1.29.2. Buildings at
+  the edge of the area are shaken too. Your own buildings still take no damage.
+- **Attack bonuses take armor, as in 1.29.2.**
+  Searing Arrows and a Wind Walk backstab are added to the attack before armor reduces it, and Hardened Skin
+  reduces a hit before a critical strike multiplies it.
+- **Fragmentation Shards waits for its research.**
+  A Mortar Team no longer deals the shards' bonus before Fragmentation Shards is researched, as in 1.29.2.
+- **Hardened Skin keeps a small remainder, as in 1.29.2.**
+  A hit just above Hardened Skin's reduction keeps what is left instead of rising to the minimum: 13 against 12 off
+  leaves 1, not 3.
+- **Workers carrying gold or lumber back say so.** A harvesting worker's current order is "resume harvesting" on its
+  way to the Town Hall and "harvest" again after the deposit, with the order events, as in Warcraft III, so map
+  triggers and AI scripts that watch for the return now see it.
+- **Hero forms keep the Hero's own life and armor.** Metamorphosis, Chemical Rage and Robo-Goblin add only their own
+  bonus, as in 1.29.2: a level 10 Demon Hunter has 1600 life in its demon form, not 1775. Armor a map script set stays
+  through the morph, and a Hero whose attack a script removed can attack again in its form.
+- **Metamorphosis, Chemical Rage and Robo-Goblin take hold when their morph ends.** As in 1.29.2, Metamorphosis and Chemical Rage fire their spell effect again when they run out, so maps that track Hero forms see the way back.
+- **Impale hurts on landing.** Units thrown up by a Crypt Lord's Impale take its damage when they fall back down, and
+  stay stunned for the air time plus the stun duration, as in 1.29.2; before, they were hurt as the spikes hit and
+  recovered a second early. Saves from earlier versions do not load.
+- **Riflemen no longer miss when shooting up a cliff.**
+  As in Warcraft III 1.29.2, instant-hit weapons such as the Rifleman's always land on higher ground; arrows and other
+  missiles still miss a quarter of their shots uphill.
+- **Locusts return to heal after three bites.** Each locust makes a pass, bites once and flies on. The swarm lands fewer bites over a full cast.
+- **Casters trained after mana research start with their usual share of mana.** A Witch Doctor made after Adept
+  Training starts with about 150 of its 400 mana, as in 1.29.2, instead of 275, so it can no longer place a Healing Ward
+  the moment it is trained.
+- **A full gold mine pays out at Warcraft III's rate.** Every worker now stays inside the mine for its whole second;
+  some used to leave after 0.9 s when the mine was full, so five or more Peons brought in about 10% too much gold.
+- **Moon Wells start with Replenish off and serve the farthest unit first when you enable it.** Both life and mana count when the well looks for a target.
+- **Paused units lose both Evasion and Hardened Skin.** Attacks against them can no longer miss through Evasion or lose damage to Hardened Skin.
+- **Research, upgrades and Town Hall training finish on time.** A Peasant, a research or a Keep upgrade no longer
+  finishes a tenth of a second late, so build orders keep Warcraft III's timing.
+- **A script's summons are summons.** Units a map makes summoned with `UnitAddType` or `UnitApplyTimedLife` now take Purge, Dispel Magic, Abolish Magic and Devour Magic damage and can be taken by Control Magic, as in 1.29.2. Scripts can order Dispel Magic and Devour Magic at a unit.
+- **A unit sale's triggers run before the script's sale order returns, as in 1.29.2.** A map that moves a hired
+  Hero in its "unit is sold" trigger (Footman Frenzy's start-location move) and reads it right after the order now
+  sees the Hero where the trigger put it.
+- **Shadowmeld hides an Archer made at night at once.** Night Elf units that start a night map or are created at
+  night are invisible immediately instead of fading in over 1.5 s, and a hidden unit told to stop, hold position or
+  Hide stays hidden, as in 1.29.2.
+- **Right-clicking a tree with a Footman or a Hero walks it up to the tree, as in Warcraft III.** The click used to do
+  nothing for units that cannot cut wood.
+- **Stampede starts behind the Beastmaster and tramples spell-immune units.** The lizards charge through the target
+  area, so they reach it after about 2.5 seconds and hit about as often as in 1.29.2 instead of twice as often from the
+  first moment, and they now trample spell-immune units too.
+- **Starfall hits spell-immune units.** A Priestess of the Moon's Starfall now damages Spell Breakers, Destroyers and
+  other magic-immune units, as in 1.29.2; before, they stood in it untouched.
+- **Taunt gives a real Attack order.** The enemies a Mountain Giant taunts now get an Attack order on it, as in 1.29.2. Scripts see the order event and read the attack as the unit's current order, where they used to read none.
+- **Workers go round standing units on the way to their tree, as in Warcraft III 1.29.2.**
+  A Wisp or Peasant sent to a tree past idle units now walks round them, as a moving unit does, instead of
+  squeezing through the gap between them.
+- **Footmen and Tavern Heroes have more room when they step out.** Footmen from a Barracks and Heroes
+  from a Tavern now line up south of the building with retail's spacing, instead of 16 units off and packed tighter.
+- **Robo-Goblin's way back is a cast.** A map script can order a Robo-Goblin back into the Tinker, as in 1.29.2, and
+  the way back costs its 25 mana and takes the same 1.5 seconds as the way out, from the button too.
+- **Volcano scatters rocks in rings.** Each wave hurls rocks that land over two and a half seconds,
+  each hurting the units near it, and a unit takes one rock a wave, instead of the whole area being struck at once.
+- **A Wisp sent to an Entangled Gold Mine walks up to it before going in, as in Warcraft III.** Before, Wisps up to
+  about 260 away vanished into the mine the moment they were ordered, so a new Wisp's first gold came almost a second
+  early.
+
+### Custom maps and scripts
+
+- **Large custom maps run more smoothly.** The game spends less time looking up abilities and active effects each tick.
+- **A unit's base damage read by map scripts includes damage upgrades.**
+  `BlzGetUnitBaseDamage` of an Archer reads 18 after Marksmanship, as in 1.29.2, instead of the unupgraded 15.
+- **Map scripts can call Peons into a Burrow and let them out.**
+  A script's Battle Stations and Stand Down orders on an Orc Burrow now work as in 1.29.2: nearby Peons run in, and
+  Stand Down lets them out.
+- **A new building has its full life when construction-start triggers run.**
+  A map's "begins construction" trigger now reads the building's full life, as in 1.29.2, instead of the 10% that
+  construction starts from.
+- **Map scripts can make creeps cast at enemies.**
+  A script's order for a Neutral Hostile creep to Slow, Purge, Curse, Ensnare or Polymorph an enemy unit is now
+  taken, as in 1.29.2, even when the enemy stands far beyond the creep's sight.
+- **A destroyed group, force or rect stays destroyed.** A trigger still holding a group another trigger destroyed no
+  longer adds units to, or reads, the next group the map makes; a destroyed force or removed rect reads as empty, as
+  in Warcraft III.
+- **A dead unit has no current order for map scripts.**
+  A unit killed while it walked, built, patrolled or attacked now reads no order in triggers, as in 1.29.2, also
+  inside its death event. A dead Peasant used to read the building it was ordered to build.
+- **A script's item drop onto a shop sells the item.** `UnitDropItemTarget` onto a Goblin Merchant now walks the Hero
+  in and pawns the item, as 1.29.2 does; it was refused. Every sale walks up to the shop's handoff reach and pays half
+  the cost rounded down (87 for a Circlet of Nobility, not 88).
+- **Spells reach units of empty player slots.**
+  A script's Possession, Storm Bolt or other enemy spell at a unit owned by a slot nobody plays is now taken, as in
+  1.29.2, instead of being refused.
+- **Triggered damage with a weapon attack type no longer chips Banished units.**
+  As in Warcraft III 1.29.2, `UnitDamageTarget` with a hero, chaos or other weapon attack type and a magic or fire
+  damage type does nothing to an ethereal enemy; it used to take 1 life.
+- **Empty slots no longer count as a player's allies or enemies.** `GetPlayersAllies` and `GetPlayersEnemies` take
+  only the players in the game, as 1.29.2 does: a lone BattleShips PRO captain earns 5 gold a second again, not 2.
+- **New units cause fewer pauses on big custom maps.** The game reads less model data and spends less time searching for textures when a unit type first appears.
+- **A repeating timer reports its full time when it fires.**
+  Inside a periodic timer's callback, `TimerGetElapsed` reads the timer's timeout, as in 1.29.2, instead of 0.
+- **Shift-queued orders tell map scripts when they start.**
+  A Shift-queued move, attack or build now fires its "unit is issued an order" trigger when the unit gets to it, as
+  in 1.29.2, not at the click. Until then the unit's current order is still the one it is carrying out.
+- **Map scripts can no longer heal a unit past its maximum life.**
+  Setting a unit's life above its maximum, as maps do to heal fully, stops at the maximum, as in 1.29.2.
+- **Map scripts see Sleep as 1.29.2 shows it.**
+  A unit put to sleep reads as sleeping and carries the Sleep Pause buff for its first two seconds, so a map's sleep
+  checks work on Dreadlord Sleep as well as on sleeping creeps.
+- **Map scripts can read sound lengths to the millisecond and tell when playback ends.** A script can read a sound’s duration even before it sets one.
+- **Map scripts see a stun as 1.29.2 shows it.**
+  A stunned unit carries the BPSE buff, removing that buff frees it, and asking whether it is of the stunned type
+  answers no, as in 1.29.2, so a map's stun checks and stun breaks work.
+- **Scripted research stops at the upgrade's last level.**
+  A map that sets an upgrade above its maximum level gets the maximum, as in 1.29.2, instead of extra levels that
+  gave units more life, mana or damage than the upgrade allows.
+- **Floating texts with a lifespan free their place when they fade.** Damage, bounty and gold texts that a map lets
+  expire (not permanent, with a lifespan) no longer pile up until the 100th stops its trigger with an error.
+- **Long floating texts from map scripts show in full, as in Warcraft III 1.29.2.** Troll And Elves' description of
+  the chosen map stopped mid-sentence at "The bases are on the"; a text tag now keeps up to 1023 bytes. Saves from
+  earlier versions no longer load.
+- **Unarmed buildings report no acquire range.**
+  A Scout Tower, Farm or other building without an attack reads an acquire range of 0 for map scripts, as in 1.29.2,
+  instead of 800 or 450.
+- **Map scripts can load a Goblin Zeppelin and unload its passengers at a point.** The Zeppelin stops within
+  Drop range and lets the passengers out at the chosen point. A map can also order individual passengers out.
+
+### Looks and sound
+
+- **Icons, the minimap and menu art stay smooth in small windows.** Pictures drawn below their size, such as command
+  and inventory icons, minimap icons, button art and the launcher's emblem, no longer look jagged or shimmer at
+  1280x720 and below.
+
+### Map editor
+
+- **The Agent panel can ask before an AI request's edits stay.** With Ask first checked, each AI request that edits the
+  map waits, its changes outlined in place, until you press Accept or Reject on its card, and the AI is told which.
+- **What you edit while an AI request runs stays yours.** A click or key of yours during an AI request's pause is
+  your own undo step, between the request's steps, and Undo or the Agent panel's Revert no longer takes it back with
+  the AI's edits.
+- **The Outliner can list what the last AI request touched.** Its new AI pill shows only the units, doodads, regions and
+  cameras the newest AI request placed, moved or changed, named over the list, so its work is one click to select.
+- **The map editor takes `quit`.** A script or the AI bridge can end the editor with `quit`, as in the game; changes
+  not saved are dropped and logged. Closing the window still asks to save.
+- **The editor's text is sharp on every screen.** Its font is drawn texel for screen pixel at any UI scale, on a
+  Retina Mac too, where it was enlarged and soft, and it is redrawn for a monitor of another density when the window
+  moves there. The minimap no longer shimmers at 100%.
+- **Tooltips no longer show through a window lying over them.** Resting the pointer on the Import Manager or Sound
+  Editor no longer pops up the tooltip of a Trigger Editor toolbar button under it.
+
+### Launcher and website
+
+- **The Map Editor has its own tour on the website.** See the full desktop workspace, from painting trees to testing a map.
+  The homepage gallery now shows campaign co-op, live observers, custom hotkeys and more.
+- **The launcher's busy spinner is smooth and sharp at every screen size.** It is drawn at its own size in screen
+  pixels and turns without shimmering, from a small 720p window to a 4K screen.
+
+### Fixes
+
+- **Missing labels in custom interfaces display safely.** The game leaves the label blank when a text frame arrives without one.
+- **A map started directly or from Test Map with a fixed seed plays the same game every time.** Damage rolls, misses
+  and attack reaction delays now follow the map's seed as its scripts already did, so fights no longer turn out
+  differently from one run to the next.
+- **Creating a trigger or comment from the right-click menu no longer risks an editor crash.** Find References also stays available when it should.
+
 ## 0.12.0 (2026-12-14)
 
 Host a campaign mission for a friend from the campaign screen and play on together into the next one, find any map

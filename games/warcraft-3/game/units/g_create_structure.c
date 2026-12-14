@@ -5,16 +5,17 @@
  */
 #include "g_local.h"
 
-#define CREATE_GRID WC3_BUILD_GRID // world units, 64; the build grid a created structure's footprint corners stay on
-#define CREATE_CELL WC3_BUILD_CELL // world units, 32; one pathing cell, one path-texture texel, half a grid step
+#define CREATE_CELL WC3_BUILD_CELL // world units, 32; one pathing cell, one path-texture texel, the ring walk's step
 #define CREATE_BLOCKERS 4 // entities; bounded broad-phase results, any hit rejects the spot
-#define CREATE_RINGS 16 // build grid steps; 1.29.2 reaches a Farm site 1024 away on either axis but not 1088 (#1077)
+#define CREATE_RINGS 31 // cell steps, as the unit walk's; 992 then snapped toward zero, why 1.29.2 reached a site 1056
+                        // away from 32 but not from 2080 (#1077); struct-reach.j fits 30 to 32 (#2125)
 
 /* One CreateUnit structure placement: the type's path texture and its preventPlace and requirePlace flags. */
 typedef struct {
     pathTex_t *pt;
     uint8_t prevent, require;
     vec2_t centre; // snapped request, kept throughout the ring walk
+    int32_t level; // cliff level of centre (G_NearestCliffLevel); a ring cell on another level does not fit
 } createPlace_t;
 
 static box2_t create_footprint; /* the footprint G_CreatedStructureBlocker tests units against */
@@ -38,13 +39,6 @@ static bool G_CreatedStructureFits(void *ctx, vec2_t const *at) {
     createPlace_t const *place = ctx;
     pathTex_t const *pt = place->pt;
     edict_t *blockers[CREATE_BLOCKERS];
-    /* #1077: the unit search's 31 rings sent structures too far. On the last build ring, compare the
-     * candidate's grid coordinate truncated toward zero with the snapped request. A site at 1056 is in
-     * reach from 32 but not 2080. At negative sites the asymmetry reverses. */
-    float const gx = truncf(at->x / CREATE_GRID), gy = truncf(at->y / CREATE_GRID);
-    if (fabsf(gx - place->centre.x / CREATE_GRID) > CREATE_RINGS ||
-        fabsf(gy - place->centre.y / CREATE_GRID) > CREATE_RINGS)
-        return false;
     FOR_LOOP(y, pt->height) FOR_LOOP(x, pt->width) {
         vec2_t const cell = { at->x + ((float)x + 0.5f - (float)pt->width * 0.5f) * CREATE_CELL,
                               at->y + ((float)y + 0.5f - (float)pt->height * 0.5f) * CREATE_CELL };
@@ -63,9 +57,19 @@ static bool G_CreatedStructureFits(void *ctx, vec2_t const *at) {
     return gi.BoxEdicts(&create_footprint, blockers, CREATE_BLOCKERS, G_CreatedStructureBlocker) == 0;
 }
 
+/* G_CreatedStructureFits at a ring cell snapped to the build grid as the request was, on the request's cliff level as
+ * the unit walk keeps to it (#968). Fix (#2125): without the level test a Barracks asked for on (4)LostTemple's
+ * unbuildable high ground went 700 down the cliff; 1.29.2 found no site on that level in reach and kept it. */
+static bool G_CreatedStructureFitsSnapped(void *ctx, vec2_t const *at) {
+    createPlace_t const *place = ctx;
+    vec2_t spot = *at;
+    WC3_SnapBuildPoint(&spot, place->pt->width, place->pt->height);
+    return G_NearestCliffLevel(at) == place->level && G_CreatedStructureFits(ctx, &spot);
+}
+
 /* CreateUnit's place for a structure with a path texture: the snapped centre, or when its footprint does not fit
- * there, the first spot that fits on rings of grid steps round it, walked as the unit free-spot search walks its
- * cells (G_WalkFreeSpotRings). A structure that fits nowhere keeps the snapped centre and overlaps. */
+ * there, the first fitting spot of the unit free-spot walk (G_WalkFreeSpotRings) in 32-unit cells round it, each spot
+ * snapped like the request. A structure that fits nowhere keeps the snapped centre and overlaps. */
 void G_PlaceCreatedStructure(uint32_t building_id, vec2_t *point) {
     pathTex_t *pt = G_UnitIsBuilding(building_id) ? M_LoadPathTex(G_UnitData(building_id)->pathingTexture) : NULL;
     UnitBalance_t const *balance = G_UnitBalance(building_id);
@@ -74,10 +78,14 @@ void G_PlaceCreatedStructure(uint32_t building_id, vec2_t *point) {
                             G_PlacementFlags(balance->requirePlace ? balance->requirePlace : ui->requirePlace) };
     if (!pt) return;
     WC3_SnapBuildPoint(point, pt->width, pt->height);
-    place.centre = *point;
-    if (!G_CreatedStructureFits(&place, point) &&
-        !G_WalkFreeSpotRings(&place.centre, CREATE_GRID, CREATE_RINGS, G_CreatedStructureFits, &place, point) &&
-        ++level.spawn_overlaps == 1)
+    place.centre = *point, place.level = G_NearestCliffLevel(point);
+    /* Fix (#2125): rings of 64-unit grid steps took the first fit of a different order. 1.29.2 walks cells and
+     * snaps each one toward zero, so the order turns with the quadrant: a Farm in an unbuildable square went to
+     * S + (128, 192) south of y 0 and east of x 0, where 64-unit rings gave S - (128, 192) (struct-reach.j). */
+    bool const found = G_CreatedStructureFits(&place, point) ||
+        G_WalkFreeSpotRings(&place.centre, CREATE_CELL, CREATE_RINGS, G_CreatedStructureFitsSnapped, &place, point);
+    WC3_SnapBuildPoint(point, pt->width, pt->height); // the ring cell found to its spot; a snapped point stays
+    if (!found && ++level.spawn_overlaps == 1)
         fprintf(stderr, "WC3 CreateUnit: no clear place for structure %.4s near (%.1f, %.1f); placed overlapping, later "
                 "ones on this map are not logged\n", (cstring_t)&building_id, point->x, point->y);
     gi.MemFree(pt);

@@ -121,9 +121,14 @@ uint32_t GetUnitTurnSpeed(jass_t *j) {
 /* The range the idle scan acquires with (G_AcquisitionRange). The natives used to write and read
  * unitinfo.AcquireRange, which nothing consumed, so a melee map's SetUnitAcquireRange(u, 200.0) on each creep
  * did nothing and camps attacked from their UnitWeapons acquire of 500 or 600. */
+#define ACQUIRE_RANGE_FLOOR 50.0f // world units; 1.29.2 refuses a SetUnitAcquireRange of 50 or less, takes 51 (#1740)
+/* Fix (#1740): 1.29.2 keeps the current range when a script sets 0, 1 or 50 (a Footman and a Rifleman alike, after a
+ * set of 300 too; tools/parity/probes/acquire-zero.j). Ours stored it, and a unit set to 0 never acquired anything.
+ * TODO: values between 50 and 51 were not measured. */
 uint32_t SetUnitAcquireRange(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    if (whichUnit) whichUnit->runtime.acquisition_range = jass_checknumber(j, 2);
+    float const range = jass_checknumber(j, 2);
+    if (whichUnit && range > ACQUIRE_RANGE_FLOOR) whichUnit->runtime.acquisition_range = range;
     return 0;
 }
 /* An unarmed structure reads 0, as 1.29.2 answers for a Scout Tower and a Farm (tools/parity/probes/combat-upgrades.j);
@@ -1219,7 +1224,7 @@ uint32_t IsUnitType(jass_t *j) {
      * as the BPSE buff. */
     if (*whichUnitType == 3) /* UNIT_TYPE_FLYING */
         return jass_pushboolean(j, whichUnit->aiflags & AI_FLYING);
-    if (*whichUnitType == 10) /* UNIT_TYPE_SUMMONED */
+    if (*whichUnitType == WC3_UNIT_TYPE_SUMMONED)
         return jass_pushboolean(j, whichUnit->summon_ability != 0);
     if (*whichUnitType == 14) /* UNIT_TYPE_UNDEAD */
         return jass_pushboolean(j, whichUnit->data.UnitData &&
@@ -1384,7 +1389,12 @@ uint32_t UnitApplyTimedLife(jass_t *j) {
     /* Scripts spawn effect dummies this way; a stub left them (and their looping models) alive forever. */
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     float duration = jass_checknumber(j, 3);
-    if (whichUnit && whichUnit->inuse && duration > 0.0f) S_SpellApplyTimedLife(whichUnit, 1, duration);
+    if (!whichUnit || !whichUnit->inuse || duration <= 0.0f) return 0;
+    S_SpellApplyTimedLife(whichUnit, 1, duration);
+    /* Fix (#1741): the unit becomes a summon, as 1.29.2's did: IsUnitType(u, UNIT_TYPE_SUMMONED) read true and Purge,
+     * Dispel Magic and Control Magic took it (unit-buff-timers-3.j). UnitRemoveType takes it back, as for UnitAddType. */
+    whichUnit->script_unit_types |= 1u << WC3_UNIT_TYPE_SUMMONED;
+    whichUnit->script_unit_types_removed &= ~(1u << WC3_UNIT_TYPE_SUMMONED);
     return 0;
 }
 /* 1.29.2 runs a script order's ISSUED_ORDER triggers before the Issue* or Group* native returns (#1274, probe

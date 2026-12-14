@@ -35,24 +35,29 @@ transport's current order then reads none. `CAbilityCargoDrop` answers it (`drop
 
 - answers true on a transport carrying units, at its own point and 400 or 1500 away, and fires the transport's
   point-order event; an empty transport answers false with no event;
-- within Drop's (`Adro`) range of the point, 80, the units come out where the transport is: the first a step after
-  the event (0.01 s), each next one Cargo Hold's `Dur` (0.5 s) later, each with a `stop` event; farther, the
-  transport flies to the point first;
+- within Drop's (`Adro`) range of the point, 80, the units come out at once: the first a step after the event
+  (0.01 s), each next one Cargo Hold's `Dur` (0.5 s) later, each with a `stop` event; farther, the transport flies
+  only until the point is within that range (it stopped 77 short of a point 400 east, and of one 300 east and 300
+  north, `tools/parity/probes/unload-spot.j`);
+- the units come out on the order's point, not under the transport: 50 west of a Zeppelin for a point there, 77 ahead
+  of it after the flight. A single unit's `unload` puts it on the transport's own spot, whatever the facing;
 - the transport's current order reads `unloadall` until `Dur` after the last unit, then none.
 
 The Adro and Sdro registry rows name `unloadall`, so `unit_issue_point_order` (`units/m_unit.c`) sends it to
 `CAbilityCargoDrop` as `A_POINT_ORDER`, which calls `S_CargoOrderUnloadAll`. That starts the hold's timed
-unload (`cargo_begin_unload_all`, its first unit on the next think) or the move to the point
-(`cargo_begin_unload_at`, the same as the Drop button's). On arrival `cargo_unload_move_arrive` starts the unload
+unload (`cargo_begin_unload_all`, its first unit on the next think) or the move to the point pulled back by Drop's
+range (`cargo_begin_unload_at`, the same as the Drop button's). `cargo_place_unloaded_unit` puts each unit at the
+issued order's point while the transport's current order is `unloadall` (`G_GetIssuedOrderPoint`), else on the
+transport's spot. The Drop button's own placement and flight are not measured; it still flies onto the point. On arrival `cargo_unload_move_arrive` starts the unload
 without a Stop, whose stand would end the order. `cargo_unload_all` fires each unit's `stop` and stands the
 transport only `Dur` after the last unit.
+
+The original 129-unit offset in `zeppelin-load.j` did not recur with any of the four facings in
+[`unload-spot.j`](https://github.com/saschb2b/open-work-work/pull/2290). At a point 400 east, the transport
+now stops at 320 and unloads at 400. The corresponding 1.29.2 offsets were 323 and 399.
 
 ## Not matched yet
 
 - The Zeppelin sets off at once; retail's turns from its facing first and took the unit about 0.1 to 0.2 s later ([#2180](https://github.com/saschb2b/open-work-work/issues/2180)).
-- Where an unloaded unit stands: retail put the Footman about 129 from the Zeppelin, the engine about 78
-  (`cargo_place_unloaded_unit`, [#2179](https://github.com/saschb2b/open-work-work/issues/2179)).
-- At a point beyond Drop's range the Zeppelin flies onto the point; retail's stopped at the range, 77 short of a point
-  400 away, and put the unit on the point ([#2179](https://github.com/saschb2b/open-work-work/issues/2179)).
 - `zeppelin-load.j`'s `unloadall` 600 north of where its Zeppelin started answered false in retail, where a point 1500
   away answered true (`unloadall-point.j`); the ground at the first point is the likely reason, not measured.

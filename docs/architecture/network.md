@@ -228,7 +228,10 @@ it overflowed). The rest of this section applies to `NA_IP`.
   snapshots old or its entities have left the ring. The client keeps its last `UPDATE_BACKUP` applied snapshots (entity table and
   player state) and, when the named base is not the one it just applied, rebuilds that base before applying the delta
   (`CL_RestoreDeltaBase`); every full snapshot, the first one included, clears the entity table first, so the client
-  draws only what the snapshot names. Signon baselines are delta references: `CL_ParseBaseline` puts each on the table
+  draws only what the snapshot names. Only static scenery (`SVF_STATIC_SCENERY`) has a signon baseline
+  (`SV_CreateBaseline`): a unit's or an item's would tell every client its map-start spot, model and owner, seen or
+  not (#2211, [fog leaks](fog-leaks.md)); the others are sent empty and their first snapshot deltas from a null state.
+  Signon baselines are delta references: `CL_ParseBaseline` puts each on the table
   before the first frame, and that frame removes every one it leaves out. For this the server lists each entity new to
   a snapshot even when nothing changed since its baseline (`SV_EmitPacketEntities` forces it, as Quake II does). Before
   protocol 37 it wrote nothing for such an entity and the first full snapshot kept the baselines, so a unit the server
@@ -577,8 +580,13 @@ The Internet room (`online_mode` 1) keeps its own leave path (`CL_OnlineLeave`),
 An open LAN game list (`LANJoin_Refresh`, `games/warcraft-3/menu/screens/lan_join.c`) re-queries every
 `LAN_REFRESH_MSEC` (2 s). `CL_LANRefreshServers` (`client/cl_main.c`) ages listed hosts instead of wiping the list on
 each probe and drops any host that misses `CL_LAN_MAX_MISSED` (3) consecutive replies, so answering games do not
-flicker and cancelled games leave an open list without reopening it. `LAN_LoadGames` keeps the player's selection by
-host address across refreshes while that host remains listed. Discovery leaves the selection empty. In 1.29.2
+flicker and cancelled games leave an open list without reopening it. The interval counts the frame's milliseconds,
+which `M_Refresh` (`games/warcraft-3/menu/menu_main.c`) hands each screen's `refresh`; it used to hand them the clock,
+so past 2 s the list probed on every frame, a host answering four frames late (a loaded machine) was dropped and
+listed again on every probe, and Join met an empty row (issue #2238, `test_menu_lan_refresh_clock.c`). `LAN_LoadGames`
+keeps the player's selection by host address across refreshes while that host remains listed, and Join reads the
+client's list again before it connects, so a row that left since the last frame is refused, never joined by its old
+index. Discovery leaves the selection empty. In 1.29.2
 Join Game stays enabled even on an empty list and shows NetworkStrings' `NETERROR_NOGAMESPECIFIED` until a row
 is chosen. Up and Down leave the initial name edit alone. After a click the arrows, Home and End move the
 highlight and Return joins that game. The LAN pair driver explicitly selects a row before pressing Join.

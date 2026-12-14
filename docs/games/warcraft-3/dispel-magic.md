@@ -39,11 +39,41 @@ focused tests (non-stock DataA/DataB × two buffs).
 
 ### Summoned predicate
 
-`S_SummonAt` / `summon_unit` set `edict->owner` to the summoner. Mirror Image
-also sets `AI_ILLUSION`; Spirit Wolf also sets `summon_ability`. Purge uses
-`owner`. Dispel uses the same `owner` mark (plus `summon_ability` /
-`AI_ILLUSION` when present). Ordinary units have `owner == NULL` and take no
+`S_UnitIsSummoned` (`s_human_abilities.c`) is the one answer to "is this a summon" for Purge, Dispel Magic,
+Devour Magic, Abolish Magic and Control Magic. A unit is a summon when:
+
+- an ability summoned it: `S_SummonAt` / `summon_unit` set `edict->owner` to the summoner, and some set
+  `summon_ability`; or
+- a script made it one: `UnitAddType(u, UNIT_TYPE_SUMMONED)` or `UnitApplyTimedLife(u, buff, t)`, which both set
+  bit `WC3_UNIT_TYPE_SUMMONED` of `script_unit_types` (`UnitRemoveType` clears it).
+
+`S_DispelIsSummoned` adds illusions (`AI_ILLUSION`) and wards for the dispels' damage. Ordinary units take no
 summoned damage.
+
+What 1.29.2 did with script-made summons (#1741, `tools/parity/probes/unit-buff-timers-3.j`): a player-1 Water
+Elemental made by `CreateUnit`, marked by `UnitAddType` or by a 70 s `UnitApplyTimedLife`, read
+`IsUnitType(u, UNIT_TYPE_SUMMONED)` true; Purge took 400 from it, Dispel Magic 200, Abolish Magic 300 and Devour
+Magic 180; `IssueTargetOrder(..., "dispel" | "devourmagic" | "controlmagic", elemental)` were all taken. A script's
+summons are what most custom maps' summons are.
+
+Dispel Magic (`Adis`) and Devour Magic (`Advm`) are registered `SPELL_TARGET_UNIT_OR_POINT`: an order at a unit
+casts on the area around it. Devour Magic's profile names no `Order`, so `devourmagic` is bound to `Advm` in the
+order table (`units/g_orders.c`). Unbound, the name refused the point order as well: 1.29.2 casts a script's
+`IssuePointOrder(destroyer, "devourmagic", x, y)` at a Footman's point 250 away (#1700, `unit-dispel.j`), and
+`t_devour_magic_point_order.c` holds that form. Known gap: the Dryad autocasts Abolish at summons at acquisition
+range 0 ([#2270](https://github.com/saschb2b/open-work-work/issues/2270)).
+
+### Control Magic's summon lives on a clock
+
+A summon Control Magic takes does not stay its new owner's for good (#2271, `control-magic-life.j`). In 1.29.2 one
+with a timed life gets that timed life back whole, counted from the effect: 30, 70 and 100 s timed lives each ran out
+that long after it, also when the cast came 20 s after the timed life began, and no `Bcmg` showed. One with no timed
+life (`UnitAddType`) carries the ability's BuffID (`Bcmg`) for `Dur` (60 s) and dies when it runs out; `BTLF` never
+shows on it. `control_magic_execute` restarts `BTLF` from its `duration_ms`, or applies the BuffID with
+`WC3_STATUS_BUFF_TIMED_LIFE`, the status flag whose expiry kills as `BTLF`'s does. What a dispel of `Bcmg` does is
+not measured.
+
+Tests: `python3 tools/oww.py test wc3-engine 'wc3_script_summons.*'` (`games/warcraft-3/game/tests/t_script_summons.c`).
 
 ## Data Flow
 

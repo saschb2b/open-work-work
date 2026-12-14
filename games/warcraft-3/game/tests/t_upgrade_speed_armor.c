@@ -190,7 +190,7 @@ static swingTimes_t swing_times(edict_t *attacker) {
 static float hit_of_100(edict_t *attacker, edict_t *target) {
     float const life = target->health.value;
     float lost;
-    S_ResolveAttackHit(attacker, target, G_AttackDamage(attacker, target, 100));
+    S_ResolveAttackHit(attacker, target, 100); /* the roll: the hit takes the attack type and armor itself */
     lost = life - target->health.value;
     target->health.value = life;
     return lost;

@@ -499,6 +499,12 @@ bool S_UnitHasTemporaryInvisibility(edict_t const *unit, heroabilitystatus_t con
 bool S_UnitHasInvisibilityState(edict_t const *unit);
 bool S_AuraUnitActive(edict_t const *unit);
 void S_AuraProviderOwnershipChanged(edict_t *unit);
+/* What an edict is to the aura provider scan (s_aura_scan.c): nothing, a unit owning no aura, or a provider or an
+ * effect that may be bound, which every scan visits again. */
+typedef enum { AURA_SCAN_NONE, AURA_SCAN_COLD, AURA_SCAN_HOT } auraScanClass_t;
+void S_AuraScanTouch(edict_t const *ent, bool spawned);
+void S_AuraScanReset(void);
+bool S_AuraScanWalk(bool listed, bool skip_cold, auraScanClass_t (*visit)(edict_t *));
 bool S_UnitUsesInvisibilityRenderFlag(edict_t const *unit);
 bool S_PermanentInvisibilityActive(edict_t const *unit);
 bool S_GhostActive(edict_t const *unit);
@@ -608,9 +614,19 @@ bool S_BlackArrowPrepareAttack(edict_t *attacker, edict_t *target, uint32_t *abi
 float S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, float damage);
 void S_BlackArrowMarkHit(edict_t *attacker, edict_t *target, uint32_t ability, uint32_t level);
 void S_BlackArrowOrbOnHit(edict_t *attacker, edict_t *target);
+/* A weapon hit as it lands (s_attack.c): its roll before armor and the attack type (raw, atk; a missile's attack type
+ * is the one snapshotted at its launch), the share a miss leaves, and the arrow it carries. The hit adds its bonuses
+ * to the roll and takes Hardened Skin, critical strike, the attack type and armor itself (#2217). */
+typedef struct {
+    float raw, share;
+    uint32_t atk, arrow_code, arrow_level;
+} attackHit_t;
+/* S_ResolveAttackHit* take the raw roll, before armor and the attack type: the attacker's own type against the target,
+ * or hit.atk for S_ResolveAttackHitTyped. */
 void S_ResolveAttackHit(edict_t *attacker, edict_t *target, float damage);
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, float damage,
                                  uint32_t arrow_code, uint32_t arrow_level);
+void S_ResolveAttackHitTyped(edict_t *attacker, edict_t *target, attackHit_t hit);
 /* Primary attack damage only; secondary/spell/retaliation damage must not Pillage. */
 void S_PillageOnAttackDamage(edict_t *attacker, edict_t *target, float health_removed);
 bool S_AttackHitAllowed(edict_t const *attacker, edict_t const *primary, edict_t const *target);
@@ -849,6 +865,7 @@ bool S_SpellIsEnemy(edict_t *caster, edict_t *target);
 bool S_SpellIsFriend(edict_t *caster, edict_t *target);
 void S_DispelMagicArea(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
 uint32_t S_DispelUnitMagic(edict_t *target);
+bool S_UnitIsSummoned(edict_t const *unit);
 bool S_DispelIsSummoned(edict_t const *target);
 bool S_UnitInvulnerable(edict_t const *unit);
 bool S_SpellAllowsTarget(uint32_t code, edict_t *caster, edict_t *target);

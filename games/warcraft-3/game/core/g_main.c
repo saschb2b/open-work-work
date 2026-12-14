@@ -899,6 +899,7 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     cstring_t marker = Stb_IniCacheFind(&game.config.theme, "Default", "TargetPointConfirm");
     if (!marker || !*marker) fprintf(stderr, "G_LoadMap: missing skin field TargetPointConfirm\n");
     gi.configstring(CS_ORDER_MARKER, marker ? marker : "");
+    G_PublishMinimapIndicator();
     yield();
     G_MusicResetState();
     G_ResetAttackAlerts();
@@ -2864,7 +2865,7 @@ cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size) {
 static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t *state) {
     gameClient_t const *viewer = G_GetPlayerClientByNumber(player);
     state->flags &= ~EF_SELECTION_CIRCLE_ON_WATER;
-    SET_FLAG(state->flags, EF_ADDITIVE, (ent->svflags & SVF_MONSTER) && G_UnitDrawsAdditive(ent));
+    G_CustomizeGhostDraw(player, ent, state);
     /* The selection circle is the viewing machine's: the server builds each machine's snapshot in its own view
      * (g_views.c). The server marked the player's selection itself, the same on every machine of a shared seat. */
     if (player < MAX_PLAYERS && viewer->ps.number == player && (ent->selected & G_ClientViewBit(viewer)))

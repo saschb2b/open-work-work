@@ -1098,7 +1098,7 @@ TEST(wc3_game, minimap_ping_uses_generic_packet_import) {
     T_FEQ(alert_ping_duration, 2.5f, 0.001f);
     T_EQ(alert_ping_color.r, 10); T_EQ(alert_ping_color.g, 20); T_EQ(alert_ping_color.b, 30);
     T_ASSERT(alert_ping_flags & MINIMAP_PING_REMEMBER);
-    T_STREQ(alert_ping_model, "UI\\Minimap\\Minimap-Ping.mdl");
+    T_STREQ(alert_ping_model, ""); /* the indicator is published at map load, not per ping (#2207) */
 
     game.clients[0].connected = false;
     G_SendMinimapPing(&game.clients[0], &position, 2.5f, color, 0);

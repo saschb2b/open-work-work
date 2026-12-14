@@ -688,6 +688,7 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilitySpiritOfVengeance, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilityMirrorImage, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilityDispelMagic, SPELL_TARGET_POINT, ai_cast_dispel },
+    { CAbilityDispelMagic, SPELL_TARGET_UNIT_OR_POINT, ai_cast_dispel }, /* Adis, Advm */
     { CAbilityHealingWard, SPELL_TARGET_POINT, ai_cast_heal_ward },
     { CAbilitySerpentWard, SPELL_TARGET_POINT, ai_cast_enemy_ward },
     { CAbilityStasisTrap, SPELL_TARGET_POINT, ai_cast_enemy_ward },
@@ -699,12 +700,12 @@ static aiSupportClass_t const ai_support_classes[] = {
 };
 
 /* Spells that support the caster's side: heals, buffs, summons, dispels and self-preservation. The registered
- * procedure is a row of ai_support_classes and the registry row's target type is the row's. */
+ * procedure and the registry row's target type are a row of ai_support_classes. */
 static bool ai_cast_support(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     FOR_LOOP(i, sizeof(ai_support_classes) / sizeof(*ai_support_classes))
-        if (ai_support_classes[i].proc == item->ability->proc)
-            return ai_support_classes[i].type == S_SpellTargetTypeForCode(item->ability, item->code) &&
-                ai_support_classes[i].cast(caster, item, level);
+        if (ai_support_classes[i].proc == item->ability->proc &&
+            ai_support_classes[i].type == S_SpellTargetTypeForCode(item->ability, item->code))
+            return ai_support_classes[i].cast(caster, item, level);
     return false;
 }
 

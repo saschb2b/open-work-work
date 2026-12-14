@@ -830,7 +830,7 @@ TEST(wc3_items, inventory_capacity_rejects_zero_and_clamps_above_storage_limit) 
     edict_t *oversized = alloc_test_unit(MAKEFOURCC('H','0','0','9'), 0, 0);
 
     T_EQ(G_InventoryCapacity(zero), 0);
-    T_EQ(G_InventoryCapacity(oversized), MAX_INVENTORY);
+    T_EQ(G_InventoryCapacity(oversized), CLASSIC_INVENTORY);
 }
 
 TEST(wc3_items, pickup_respects_inventory_capacity_not_storage_size) {
@@ -893,7 +893,7 @@ TEST(wc3_items, full_inventory_leaves_item_in_world) {
     setup_test_world();
     edict_t *unit = make_item_test_inventory_unit(0, 0);
 
-    FOR_LOOP(slot, MAX_INVENTORY) {
+    FOR_LOOP(slot, CLASSIC_INVENTORY) {
         edict_t *item = make_item_test_world_item(MAKEFOURCC('r','a','t','f'), 32.0f + slot, 0);
         T_ASSERT(G_AddItemToSlot(unit, item, slot));
     }
@@ -1957,7 +1957,7 @@ TEST(wc3_items, inventory_panel_covers_inventory_of_selected_unit_without_contro
     G_SelectEntity(client, hero);
 
     T_ASSERT(!G_UnitCanControl(client, hero));
-    T_EQ(G_InventoryCapacity(hero), MAX_INVENTORY);
+    T_EQ(G_InventoryCapacity(hero), CLASSIC_INVENTORY);
     reset_inventory_refresh_capture(); reset_inventory_panel_capture();
     gi.Write = capture_inventory_refresh_write; gi.unicast = capture_inventory_refresh_unicast;
     game_test_media.ImageIndex = capture_inventory_panel_image;
@@ -2184,7 +2184,7 @@ TEST(wc3_items, inventory_panel_leaves_all_slots_visible_at_full_capacity) {
     gi.Write = capture_inventory_refresh_write; gi.unicast = capture_inventory_refresh_unicast;
     game_test_media.ImageIndex = capture_inventory_panel_image; G_RefreshInventoryLayer(player);
     gi.Write = old_write; gi.unicast = old_unicast; game_test_media.ImageIndex = old_image_index;
-    T_EQ(G_InventoryCapacity(unit), MAX_INVENTORY); T_EQ(inventory_panel_image_count, 0);
+    T_EQ(G_InventoryCapacity(unit), CLASSIC_INVENTORY); T_EQ(inventory_panel_image_count, 0);
 }
 
 TEST(wc3_items, multiselect_inventory_panel_follows_focused_selected_unit) {
@@ -4292,12 +4292,12 @@ TEST(wc3_items, cancel_command_clears_point_drop_target_mode) {
  * live items pointing at a recyclable carrier edict. This is different from
  * the inventory ability's drop-on-death semantics. */
 TEST(wc3_items, remove_unit_cleans_six_carried_items_without_world_drops) {
-    edict_t *carrier, *items[MAX_INVENTORY];
+    edict_t *carrier, *items[CLASSIC_INVENTORY];
 
     setup_test_world();
     carrier = make_item_test_inventory_unit(0, 0);
-    T_EQ(G_InventoryCapacity(carrier), MAX_INVENTORY);
-    FOR_LOOP(slot, MAX_INVENTORY) {
+    T_EQ(G_InventoryCapacity(carrier), CLASSIC_INVENTORY);
+    FOR_LOOP(slot, CLASSIC_INVENTORY) {
         items[slot] = make_item_test_world_item(MAKEFOURCC('r','a','t','f'), 16 + slot, 0);
         G_SetItemCharges(items[slot], slot + 2);
         T_ASSERT(G_AddItemToSlot(carrier, items[slot], slot));
@@ -4306,10 +4306,10 @@ TEST(wc3_items, remove_unit_cleans_six_carried_items_without_world_drops) {
     /* RemoveUnit leaves the unit and inventory intact until its deferred
      * teardown; StoreUnit can still capture that state beforehand. */
     T_ASSERT(carrier->inuse);
-    FOR_LOOP(slot, MAX_INVENTORY) T_ASSERT(G_InventoryItem(carrier, slot) == items[slot]);
+    FOR_LOOP(slot, CLASSIC_INVENTORY) T_ASSERT(G_InventoryItem(carrier, slot) == items[slot]);
     G_RunDeferredFrees();
     T_ASSERT(!carrier->inuse);
-    FOR_LOOP(slot, MAX_INVENTORY) {
+    FOR_LOOP(slot, CLASSIC_INVENTORY) {
         T_ASSERT(!items[slot]->inuse);
         T_NULL(G_InventoryItem(carrier, slot));
     }
@@ -4681,6 +4681,9 @@ TEST(wc3_items, soul_gem_target_capture_keeps_live_hero_until_carrier_death) {
     G_UseItem(carrier, 1);
     T_NOT_NULL(client->menu.on_entity_selected);
     snprintf(number, sizeof(number), "%u", (unsigned)target->s.number);
+    carrier->runtime.sight_radius.day = carrier->runtime.sight_radius.night = 600.0f; /* sees the target beside it */
+    G_FowUpdate(); /* a click takes only a unit the player sees (#2208) */
+    T_ASSERT(globals.CanSeeEntity(0, target));
     G_ClientCommand(clent, 2, select);
 
     T_NULL(client->menu.on_entity_selected);
@@ -4917,6 +4920,8 @@ TEST(wc3_items, soul_gem_pending_approach_round_trips_save) {
     T_NOT_NULL(client->menu.on_entity_selected);
     if (!client->menu.on_entity_selected) goto cleanup_soul_approach_save;
     snprintf(number, sizeof(number), "%u", (unsigned)target->s.number);
+    carrier->runtime.sight_radius.day = carrier->runtime.sight_radius.night = 600.0f; /* sees the target 448 away */
+    G_FowUpdate(); /* a click takes only a unit the player sees (#2208) */
     thinker_slot = globals.num_edicts;
     G_ClientCommand(clent, 2, select);
     thinker = &globals.edicts[thinker_slot];

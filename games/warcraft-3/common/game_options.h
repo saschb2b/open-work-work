@@ -24,6 +24,8 @@
 #define WC3_MAP_RANDOM_HERO 0x20000u // mapflag; MAP_RANDOM_HERO, Random Hero (Blizzard.j's melee start reads it)
 #define WC3_MAP_RANDOM_RACES 0x40000u // mapflag; MAP_RANDOM_RACES, Random Races
 #define WC3_MAP_REFEREES 0x400000u // mapflag; no name in common.j, 1.29.2 sets it for Observers: Referees
+#define WC3_MAP_HOST_SAVES 0x01000000u // Open Work Work's own, bit 24 (1.29.2's mapflags end at 2^23): Host Keeps
+                                     // Saves, every multiplayer save stays on the host's machine (#2209)
 #define WC3_MAP_OBSERVERS_JOIN 0x40000000u // Open Work Work's own, no 1.29.2 mapflag uses it: Join In Progress, people
                                            // may join the running game as observers (docs: observers.md)
 #define WC3_MAP_OBSERVERS_DELAY 0x30000000u // Open Work Work's own, bits 28-29 (1.29.2's mapflags end at 2^23): the

@@ -96,6 +96,12 @@ uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients
         client_t *client = &svs.clients[i];
         if (!(clients & (1u << i)) || client->state < cs_connected ||
             client->netchan.remote_address.type == NA_LOOPBACK) continue;
+        /* Fix (#2210): a multiplayer save is the world as it is now, and a delayed observer got it at once. A replay
+         * comes at the game's end, when the delay hides nothing more. */
+        if (kind == GAME_STORAGE_MULTIPLAYER_SAVE && SV_Delayed(client)) {
+            fprintf(stderr, "SV_SendStorage: %s watches with a delay and is not offered %s\n", client->name, name);
+            continue;
+        }
         if (!file && !(file = SV_ReadStoredFile(kind, name))) return 0;
         /* TODO: one offer per client; a second save before the first arrived was not seen (each player saves once). */
         if (sv_offers[i].file)

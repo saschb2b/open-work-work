@@ -6,6 +6,7 @@
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
 #include "player/smart_tree.h"
+#include "player/click_target.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
 #include "player/cinematic_skip.h"
@@ -891,10 +892,12 @@ CLIENTCOMMAND(Select) {
         bool const queued = client->menu.supports_order_queue &&
                             G_CommandQueueRequested(argc, argv, 2);
         bool accepted;
+        edict_t *target;
 
-        if (argc < 2 || !G_ParseEntityNumber(argv[1], &number)) return;
+        /* Fix (#2208): a target command took any entity number, seen or not; it takes what the player was sent. */
+        if (argc < 2 || !G_ParseEntityNumber(argv[1], &number) || !(target = G_ClickTarget(client, number))) return;
         client->menu.order_queued = queued;
-        accepted = client->menu.on_entity_selected(clent, &globals.edicts[number]);
+        accepted = client->menu.on_entity_selected(clent, target);
         client->menu.order_queued = false;
         /* Warsmash keeps a target command armed while Shift is held so the
          * player can click several waypoints/targets without reopening it. */
@@ -902,7 +905,7 @@ CLIENTCOMMAND(Select) {
     } else {
         if (S_SpellEntityTargetMode(clent)) {
             uint32_t number;
-            if (argc < 2 || !G_ParseEntityNumber(argv[1], &number) || number >= globals.num_edicts)
+            if (argc < 2 || !G_ParseEntityNumber(argv[1], &number) || !G_ClickTarget(client, number))
                 return;
             bool accepted = S_SpellEntityTarget(clent, &globals.edicts[number]);
             if (accepted) Get_Commands_f(clent);
@@ -910,7 +913,8 @@ CLIENTCOMMAND(Select) {
         }
         if (S_SpellPointTargetMode(clent)) {
             uint32_t number;
-            if (argc < 2 || !G_ParseEntityNumber(argv[1], &number) || number >= globals.num_edicts)
+            /* Fix (#2208): a point spell aimed at the origin of any entity number, a unit in fog too. */
+            if (argc < 2 || !G_ParseEntityNumber(argv[1], &number) || !G_ClickTarget(client, number))
                 return;
             edict_t *target = &globals.edicts[number];
             bool accepted = S_SpellPointTargetEntity(clent, target);
@@ -935,7 +939,7 @@ CLIENTCOMMAND(Select) {
 #endif
         if (client->menu.on_location_selected == build_menu_send_builder && clent->client->menu.build_project && argc >= 2) {
             uint32_t number;
-            if (G_ParseEntityNumber(argv[1], &number) && number < globals.num_edicts) {
+            if (G_ParseEntityNumber(argv[1], &number) && G_ClickTarget(client, number)) {
                 edict_t *target = &globals.edicts[number];
                 UnitData_t const *building_data = G_UnitData(clent->client->menu.build_project);
                 if (building_data && building_data->isBuildOn && S_GoldMineIsMine(target)) {
@@ -1152,6 +1156,8 @@ CLIENTCOMMAND(OrderQueueRelease) {
     }
 }
 
+CLIENTCOMMAND(SmartPoint);
+
 CLIENTCOMMAND(Smart) {
     gameClient_t *client = clent->client;
     bool issued = false;
@@ -1176,11 +1182,16 @@ CLIENTCOMMAND(Smart) {
     if (argc < 2 || !G_ParseEntityNumber(argv[1], &number)) {
         return;
     }
-    target = &globals.edicts[number];
     queued = G_CommandQueueRequested(argc, argv, 2);
     if (argc >= 4 && strcmp(argv[2], "queue") && strcmp(argv[3], "queue")) {
         click_point = (vec2_t){ atoi(argv[2]), atoi(argv[3]) };
         have_click_point = true;
+    }
+    /* Fix (#2208): a right-click on any entity number followed it (or walked to it) and flashed its ring, a unit in
+     * fog too. One the player was not sent is no target: the click's point is a right-click on the ground. */
+    if (!(target = G_ClickTarget(client, number))) {
+        if (have_click_point) CMD_SmartPoint(clent, argc - 1, argv + 1);
+        return;
     }
     FOR_CONTROLLABLE_SELECTED_UNITS(client, ent) {
         /* A queued Smart target is otherwise accepted into the FIFO before

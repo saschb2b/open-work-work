@@ -1,1 +1,0 @@
-- **Ancestral Spirit takes script orders.** A Spirit Walker ordered by script to cast Ancestral Spirit, with `ancestralspirittarget` at a dead Tauren or `ancestralspirit` alone, now raises the Tauren as in 1.29.2. Without food for the Tauren it refuses, as 1.29.2 does.

@@ -65,7 +65,8 @@
 #define EVENT_HANDLE_GENERATION_MAX ((1u << EVENT_HANDLE_ID_GENERATION_BITS) - 1)
 #define REGION_HANDLE_ID_BASE 0x10000000u
 #define REGION_EVENT_HANDLE_ID_BASE 0x20000000u
-#define MAX_INVENTORY 6
+#define MAX_INVENTORY 12 // item slots a unit can hold; OwwSetUnitInventorySize's ceiling for custom maps (#2141), three columns of four in the HUD
+#define CLASSIC_INVENTORY 6 // item slots; retail's most, and the cap of every unit no script resized (melee always)
 #define MAX_ITEM_ABILITIES 4 // abilities; UnitMetaData.slk iabi maxVal: World Editor 1.29.2 lists at most 4 per item
 #define ITEM_PICKUP_RANGE 150.0f // world units; MiscGame.txt 1.29.2's PickupItemRange; pickup reach when the data has no key
 #ifdef WC3_DEBUG_TIMERDIALOG
@@ -1379,6 +1380,7 @@ _Static_assert(EVENT_TOKEN_SLOT_BITS - 2 + EVENT_HANDLE_ID_GENERATION_BITS <= 28
 
 typedef struct {
     uint32_t handle_id; // runtime ordinal in level.groups; rebuilt from slot position on load
+    uint32_t serial; // the slot's current lifetime, from 1, one more for each group made in it; not saved
     bool inuse;
     edict_t **units; // dynamically sized member array; retained group handles may contain every map unit
     uint32_t num_units;
@@ -1646,6 +1648,7 @@ typedef struct {
 
 #define WC3_UNIT_TYPE_STRUCTURE 2 // handle value; Warcraft structure type; used by IsUnitType
 #define WC3_UNIT_TYPE_GROUND 4 // handle value; authored ground movement class; used by IsUnitType
+#define WC3_UNIT_TYPE_SUMMONED 10 // handle value; UNIT_TYPE_SUMMONED; UnitAddType and UnitApplyTimedLife set it (#1741)
 #define WC3_UNIT_TYPE_POLYMORPHED 22 // handle value; Warcraft Polymorphed type; used by IsUnitType
 #define WC3_UNIT_TYPE_PEON 16 // handle value; UNIT_TYPE_PEON; workers, which never answer a call for help
 #define WC3_UNIT_TYPE_TOWNHALL 18 // handle value; UNIT_TYPE_TOWNHALL; the player AI's towns are these units
@@ -1687,7 +1690,8 @@ typedef struct {
     edictStat_t health;
     edictStat_t mana;
     uint32_t unit_color;
-    gameCacheItem_t inventory[MAX_INVENTORY];
+    uint32_t inv_size; /* inventory_t.size: OwwSetUnitInventorySize's slots, 0 = the inventory ability's (#2214) */
+    gameCacheItem_t inventory[MAX_INVENTORY]; /* every slot, as inventory_t keeps them (#2214) */
 } gameCacheUnit_t;
 
 /* Mission/key/value entry retained in the campaign game-cache registry. */
@@ -1797,7 +1801,9 @@ typedef enum {
     /* Opt-in persistent TargetArt owned by the status lifecycle, not the caster. */
     WC3_STATUS_BUFF_TARGET_ART = 1u << 6,
     /* Runtime-only armed manual attack modifier; consumed by the next ranged shot. */
-    WC3_STATUS_BUFF_ONE_SHOT_ATTACK = 1u << 7
+    WC3_STATUS_BUFF_ONE_SHOT_ATTACK = 1u << 7,
+    /* Its expiry kills the unit, as BTLF's does: Control Magic's Bcmg on a summon with no timed life (#2271). */
+    WC3_STATUS_BUFF_TIMED_LIFE = 1u << 8
 } wc3_status_buff_flag_t;
 
 /* Active buff/debuff instance retaining source identity, timing, modifiers and owning procedure. */
@@ -2003,12 +2009,17 @@ typedef struct {
 } impaleWave_t;
 
 /* Temporary vertical arc for an Impale victim; does not replace authored
- * FlyHeight, so flight and other height owners remain independent. */
+ * FlyHeight, so flight and other height owners remain independent. `damage`
+ * from `source` lands with the victim at end_ms (#1811); source_spawn_time
+ * tells a reused source slot apart. */
 typedef struct {
     component_t component;
     uint32_t start_ms, end_ms;
     float start_offset, peak_height;
     bool vulnerable;
+    edict_t *source;
+    uint32_t source_spawn_time;
+    float damage;
 } impaleLift_t;
 
 typedef struct {
@@ -2699,6 +2710,7 @@ typedef struct {
 /* Physical item slots; attach on first ownership, retain until teardown independently of ability capacity. */
 typedef struct {
     edict_t *slots[MAX_INVENTORY];
+    uint8_t size; /* OwwSetUnitInventorySize's slots (units/inventory_size.c); 0 = the inventory ability's capacity */
 } inventory_t;
 /* Basic-attack launch snapshot and one-time Defend reflection state; launch to projectile teardown. */
 typedef struct {
@@ -3916,7 +3928,7 @@ bool ReadGame(cstring_t filename);
 bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id);
 handle_t G_LoadJassHandle(cstring_t type, uint32_t id);
 int32_t G_JassHandleId(handle_t value);
-uint32_t G_JassHandleSerial(handle_t value); /* jassHost_t.HandleSerial: an edict's serial (~ once freed), else 0 */
+uint32_t G_JassHandleSerial(handle_t value, cstring_t type); /* jassHost_t.HandleSerial: an edict's or group's serial (~ once freed), else 0 */
 ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);

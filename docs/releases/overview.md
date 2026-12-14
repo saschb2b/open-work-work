@@ -47,6 +47,7 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
+- [Open Work Work 0.13.0](v0.13.0.md) covers per-ability Quick Cast, widescreen menus and larger custom inventories.
 - [Open Work Work 0.12.0](v0.12.0.md): Campaign missions with a friend from the campaign screen, map search, and Online Maps previews.
 - [Open Work Work 0.11.0](v0.11.0.md): Campaign missions together on LAN, rejoin after a dropped connection, and a hotkey editor.
 - [Open Work Work 0.10.0](v0.10.0.md): Observers and saves for LAN games, custom campaigns, and play in your browser.

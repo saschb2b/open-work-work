@@ -66,6 +66,15 @@ transport movement. Smart right-click on a compatible Burrow uses the same
 boarding movement. Actual loading happens only after the Peon reaches cargo
 range; it is then hidden and paused.
 
+**Boarding reach** ([#2158](https://github.com/saschb2b/open-work-work/issues/2158),
+`tools/parity/probes/wisp-board-range.j`). In 1.29.2 a Peon boards a Burrow from a circle: about 203 from the centre on
+the axes and (151, 151) or (-143, -143) on the diagonals, the hold's range 120 plus the Burrow's authored collision 72
+plus the Peon's 16. `cargo_target_in_range` (`skills/s_cargo.c`) measures any building but an Entangled Mine that way,
+reading the building's collision from its rows (`G_UnitRowsCollision`). Its edict collision is its pathing core, which
+is too large. The Peon walks at the Burrow and boards on entering the circle. It used to be measured 136 from the 6x6
+footprint, so it boarded at 225 on the axes and 0.1 to 0.4 s early. An Entangled Mine keeps its box
+([#1680](haunted-and-entangled-mine-income.md)).
+
 **Script orders** ([#1764](https://github.com/saschb2b/open-work-work/issues/1764),
 `tools/parity/probes/burrow-stations.j`). In 1.29.2, `IssueImmediateOrder(burrow, "battlestations")` returned true
 and the Burrow read 852099. Inside the call each called Peon fired a `stop` (851972) issued order and a `board`
@@ -73,7 +82,8 @@ and the Burrow read 852099. Inside the call each called Peon fired a `stop` (851
 came too. `standdown` returned true, fired two `stop`s for each Peon and emptied the Burrow on the next tick. The
 `Abtl`/`Sbtl` and `Astd` registry rows now name those orders, so `FindAbilityByOrder` finds them. `A_ORDER` runs the
 command card's code: `battlestations_call` in `skills/s_cargo.c` and `S_CargoStandDown` in
-`skills/s_cargo_drop_all.c`. Before, both script orders returned false. Still different: the Burrow's own event fires after the Peons', and boarding times (#2158).
+`skills/s_cargo_drop_all.c`. Before, both script orders returned false. The Burrow's own event fires first, before
+the Peons' events (#2158; [the event order](issued-target-order-events.md#an-ability-order-fires-before-what-it-does)).
 
 The bundled Warsmash checkout directly confirms generic Load/Smart boarding,
 Burrow cargo combat, Stand Down, and cargo-slot UI. Its checkout does not expose

@@ -1,0 +1,1 @@
+- **Area scrolls reach as far as in 1.29.2.** Scroll of Mana and Scroll of Healing now reach a unit whose body reaches into their area, so a unit just past the edge is no longer left out.

@@ -4,6 +4,7 @@
 #include "units/hero_death.h"
 #include "units/hero_morph.h"
 #include "units/upgrade_effect.h"
+#include "core/g_event_order.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
 #endif
@@ -1946,12 +1947,16 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
             unit_spell_code_for_order(self, order) : 0;
         abilityitem_t item = MAKE(abilityitem_t, .code = code, .ability = ability);
         abilityCall_t call = MAKE(abilityCall_t, .item = &item, .order = order);
+        uint32_t const mark = level.events.write; /* where 1.29.2 fires the order's own event: before the ability acts */
         bool const accepted = S_AbilityMessage(self, A_ORDER, &call);
         if (accepted) {
+            uint32_t own;
             G_CreepGuardExplicitOrder(self);
             S_UnitAbilityOrderAccepted(self, order);
             unit_set_active_order(self, order, UNIT_ORDER_TARGET_NONE, NULL, NULL, self->s.player, 0.0f);
+            own = level.events.write;
             G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
+            G_RaiseQueuedEvents(mark, own); /* ahead of the events the ability queued for others (#2158) */
             return true;
         }
     }
@@ -2145,8 +2150,9 @@ static void unit_timed_status_log(cstring_t stage, edict_t const *ent, heroabili
             unit_statusremainingfraction(status));
 }
 
-static bool unit_status_timedlife(uint32_t code) {
-    return code == MAKEFOURCC('B', 'T', 'L', 'F');
+/* BTLF, or a status its ability marked as the unit's timed life (WC3_STATUS_BUFF_TIMED_LIFE): its expiry kills. */
+static bool unit_status_timedlife(heroabilitystatus_t const *status) {
+    return status->code == MAKEFOURCC('B', 'T', 'L', 'F') || (status->buff_flags & WC3_STATUS_BUFF_TIMED_LIFE);
 }
 
 bool unit_statusshowstimedbar(uint32_t code) {
@@ -2661,7 +2667,7 @@ void unit_updatestatuses(edict_t *ent) {
             continue;
         }
         if (status->timestamp && now >= status->timestamp) {
-            if (unit_status_timedlife(status->code)) {
+            if (unit_status_timedlife(status)) {
                 kill = true;
             }
             if (status->code == MAKEFOURCC('B', 'm', 'i', 'l')) {
@@ -2925,7 +2931,7 @@ static heroability_t *G_FindRuntimeAbility(edict_t *ent, uint32_t abilcode) {
 }
 
 static uint32_t G_HeroSkillLevel(edict_t const *ent, uint32_t abilcode) {
-    uint32_t const base_code = G_AbilityCode(abilcode);
+    uint32_t base_code = 0;
     if (!ent || !abilcode) {
         return 0;
     }
@@ -2934,9 +2940,13 @@ static uint32_t G_HeroSkillLevel(edict_t const *ent, uint32_t abilcode) {
         heroability_t const *ha = ent->unit_state->ranks + i;
         if (ha->level && ha->code == abilcode) return ha->level;
     }
+    /* The base code is looked up only for a learned rank to compare: a unit with none (every non-Hero) paid an
+     * AbilityData lookup per query, as every unit an aura looked at did for Shadow Meld at night (#1268). */
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *ha = ent->unit_state->ranks + i;
-        if (ha->level && G_AbilityCode(ha->code) == base_code) {
+        if (!ha->level) continue;
+        if (!base_code) base_code = G_AbilityCode(abilcode);
+        if (G_AbilityCode(ha->code) == base_code) {
             return ha->level;
         }
     }

@@ -362,6 +362,15 @@ static void R_DrawUberSplats(void) {
     }
 }
 
+#define R_SHADOW_ALPHA 128 // 0..255; how much a classic shadow texture darkens the ground, dst * (1 - a)
+
+/* The colour every classic shadow splat darkens the ground with. Fix (#2278): an entity the game marks fade_shadow
+ * (an invisible unit, for its owner) weighs it by its tint's alpha too; it used to stay whole whatever the tint. */
+color32_t R_ShadowColor(renderEntity_t const *entity) {
+    uint32_t const a = entity->fade_shadow && entity->tint_valid ? entity->tint.a : 255;
+    return MAKE(color32_t, 0, 0, 0, (uint8_t)((R_SHADOW_ALPHA * a + 127) / 255));
+}
+
 static void R_DrawEntityShadow(renderEntity_t const *entity, vec2_t const *origin, bool shad) {
     texture_t const *shadow = entity->shadow;
     box3_t bounds;
@@ -382,7 +391,6 @@ static void R_DrawEntityShadow(renderEntity_t const *entity, vec2_t const *origi
     if (R_RenderShadow(entity, origin, &(rect_t){mins.x, mins.y, maxs.x-mins.x, maxs.y-mins.y})) return;
     if (!shadow || !tr.world) return;
 
-    color32_t shadowColor = {0, 0, 0, 128};
     if (!(tr.viewDef.rdflags & RDF_NOFRUSTUMCULL)) {
         bounds = (box3_t){
             .min = { mins.x, mins.y, entity->origin.z - 32.0f },
@@ -392,7 +400,7 @@ static void R_DrawEntityShadow(renderEntity_t const *entity, vec2_t const *origi
             return;
         }
     }
-    R_AddRectSplat(&mins, &maxs, shadow, shadowColor);
+    R_AddRectSplat(&mins, &maxs, shadow, R_ShadowColor(entity));
 }
 
 /* One shadow to draw: its texture is the sort key, the scene slot keeps the order inside a texture. */

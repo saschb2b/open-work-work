@@ -169,6 +169,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
+- [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
 - [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
@@ -217,6 +218,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [DotA Custom-Map Playability](dota-map-playability.md): protected-MPQ load, hashtable demand, and map-imported object data for DotA 6.83d.
 - [Reforged-Era Maps](reforged-maps.md): w3i 33, 1.32 placement skins, object data v3, 24-slot player numbering, Reforged declarations and natives, and what 1.29.2 data cannot provide.
 - [Custom-Map Script and Object-Data Contracts](custom-map-script-contracts.md): Channel spells, script-added item bonuses, buff rawcodes in JASS, `war3map.w3h`, Misc hero constants
+- [Leak Cleanup Idioms](leak-cleanup-idioms.md): DestroyGroup, RemoveLocation, DestroyTrigger in a run-once trigger, DestroyEffect, dummy casters, fading text tags and maps that never clean up, measured against 1.29.2
 - [Ability Coverage](architecture/ability-coverage.md)
 - [Flat C Ability System: Flags and Message Procedures](ability-system.md)
 - [Ability Inheritance: Binary Evidence](ability-inheritance-binary.md)

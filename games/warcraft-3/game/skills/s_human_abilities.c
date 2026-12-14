@@ -242,15 +242,27 @@ static bool aerial_shackles_validate(edict_t *caster, spellTarget_t st, abilityi
 
 static bool control_magic_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
-    return st.entity && st.entity->owner && S_SpellIsEnemy(caster, st.entity) &&
+    return S_UnitIsSummoned(st.entity) && S_SpellIsEnemy(caster, st.entity) &&
            caster->mana.value >= st.entity->health.value * S_SpellData(spell->code, level, 2);
 }
 
+/* Fix (#2271): the taken summon's life ends as in 1.29.2 (control-magic-life.j). Its timed life starts again whole
+ * from the cast (30, 70 and 100 s timed lives each ran out that long after the effect, also for a cast at 20 s), and
+ * one with no timed life carries BuffID (Bcmg) and dies when Dur runs out. Ours only changed the owner: the first
+ * kept its old timer and the second lived forever. */
 static void control_magic_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
+    heroabilitystatus_t *life = unit_findstatus(st.entity, MAKEFOURCC('B','T','L','F'));
+    cstring_t buff = human_buff(spell, level);
     caster->mana.value -= st.entity->health.value * S_SpellData(spell->code, level, 2);
     G_SetUnitPlayer(st.entity, caster->s.player); st.entity->owner = caster; st.entity->combatentity = NULL;
     if (st.entity->stand) st.entity->stand(st.entity);
+    if (life && life->duration_ms)
+        life->timestamp = G_Time() + life->duration_ms, unit_status_invalidate_update_mask(st.entity);
+    else if (!life && buff && (life = S_SpellApplyTimedStatusFromAbility(st.entity, spell->code, level, buff, S_SpellDuration(spell->code, level, false))))
+        life->buff_flags |= WC3_STATUS_BUFF_TIMED_LIFE;
+    else if (!life)
+        fprintf(stderr, "WC3 Control Magic: no %s status for %.4s, the taken summon lives on\n", buff ? buff : "BuffID", (cstring_t)&spell->code);
 }
 
 static bool cloud_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
@@ -428,10 +440,11 @@ static bool polymorph_validate(edict_t *caster, spellTarget_t st, abilityitem_t 
 
     bool const is_hex = S_SpellAbilityForCode(spell->code)->proc == CAbilityHex;
 
-    if (!st.entity || !S_SpellIsEnemy(caster, st.entity) || G_UnitIsMechanical(st.entity)) return false;
+    /* Fix (#1660): the targs mask decides the side, as for Hex. An enemy test refused 1.29.2's Polymorph at a Neutral
+     * Passive unit, which its `neutral` token takes (unit-buff-timers.j). */
+    if (!st.entity || !S_SpellAllowsTarget(spell->code, caster, st.entity) || G_UnitIsMechanical(st.entity)) return false;
     if (!is_hex && (S_UnitIsResistant(st.entity) || st.entity->summon_ability ||
                     (st.entity->aiflags & AI_ILLUSION))) return false;
-    if (is_hex && !S_SpellAllowsTarget(spell->code, caster, st.entity)) return false;
     level = S_SpellLevel(caster, spell->code);
     max_creep_level = (uint32_t)MAX(0.0f, S_SpellData(spell->code, level, 1)); /* Ply1 */
     balance = st.entity->data.UnitBalance;
@@ -828,8 +841,15 @@ BZ_HUMAN_AUTOCAST_SPELL(AbilityInnerFire, inner_fire_validate(ent, target, call 
 /* Dispel Magic family (Adis/Adch/Advm): area timed-status clear; Advm also heals per buff.
  * Adis/Adch author summoned damage in DataB; Advm authors heals in DataA/DataB and damage in DataE.
  * Summons are marked with owner (S_SummonAt), and optionally summon_ability / AI_ILLUSION. */
+/* Fix (#1741): a summon to every spell is one an ability summoned (owner, summon_ability) or one a script made
+ * summoned, by UnitAddType(u, UNIT_TYPE_SUMMONED) or UnitApplyTimedLife (unit-buff-timers-3.j); Purge, Dispel Magic,
+ * Devour Magic and Control Magic passed over the script's, which most custom maps' summons are. */
+bool S_UnitIsSummoned(edict_t const *unit) {
+    return unit && (unit->owner || unit->summon_ability || (unit->script_unit_types & (1u << WC3_UNIT_TYPE_SUMMONED)));
+}
+
 bool S_DispelIsSummoned(edict_t const *unit) {
-    return unit && (unit->owner || unit->summon_ability || (unit->aiflags & AI_ILLUSION) ||
+    return unit && (S_UnitIsSummoned(unit) || (unit->aiflags & AI_ILLUSION) ||
                     unit->targtype == TARG_WARD);
 }
 

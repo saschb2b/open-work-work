@@ -191,12 +191,17 @@ static void cargo_add_unit(edict_t *transport, edict_t *unit) {
     G_InvalidateCommands(G_GetPlayerClientByNumber(transport->s.player));
 }
 
+/* Fix (#2179): an unloadall's units come out on its point, a single unit's unload on the transport's spot. 1.29.2 put a
+ * Zeppelin's Footman 50 west of it for a point there, within Drop's range, and on a point it had flown to within that
+ * range of (unload-spot.j). They all came out on the transport's spot. */
 static void cargo_place_unloaded_unit(edict_t *transport, edict_t *unit) {
-    vec2_t position;
+    vec2_t at, position;
 
     if (!transport || !unit) return;
-    if (!G_FindUnitUnstuckPosition(unit, &transport->s.origin2, &position))
-        position = transport->s.origin2;
+    if (G_GetCurrentOrderId(transport) != G_OrderId("unloadall") || !G_GetIssuedOrderPoint(transport, &at))
+        at = transport->s.origin2;
+    if (!G_FindUnitUnstuckPosition(unit, &at, &position))
+        position = at;
     unit->s.origin.x = position.x;
     unit->s.origin.y = position.y;
     gi.LinkEntity(unit);
@@ -336,15 +341,18 @@ static bool cargo_begin_unload_at(edict_t *transport, vec2_t const *point, uint3
 }
 
 /* A script's unloadall at a point (#2178): the transport's Drop lets everyone out there. 1.29.2 (unloadall-point.j)
- * refused it on an empty transport; within Drop's range of the point (a Zeppelin's Adro 80: it stopped 77 short of
- * a point 400 away) the units come out where it is, farther it flies there first (TODO: ours flies onto the point,
- * 1.29.2's stopped at the range and put the unit on the point, #2179). */
+ * refused it on an empty transport; within Drop's range of the point (a Zeppelin's Adro 80) the units come out at
+ * once, farther it flies until the point is within that range, as a Zeppelin stopped 77 short of a point 400 away
+ * (#2179: it flew onto the point). The units come out on the point (cargo_place_unloaded_unit). */
 bool S_CargoOrderUnloadAll(edict_t *transport, vec2_t const *point) {
     uint32_t const drop = cargo_actor_ability_alias(transport, MAKEFOURCC('A','d','r','o'));
     float const range = drop ? MAX(0.0f, G_AbilityLevel(drop, 1)->range) : 0.0f;
+    float const gap = point ? Vector2_distance(&transport->s.origin2, point) : 0.0f;
+    vec2_t near;
     if (!drop || !point) return false;
-    if (Vector2_distance(&transport->s.origin2, point) <= range) return cargo_begin_unload_all(transport, false);
-    return cargo_begin_unload_at(transport, point, drop);
+    if (gap <= range) return cargo_begin_unload_all(transport, false);
+    near = Vector2_lerp(point, &transport->s.origin2, range / gap);
+    return cargo_begin_unload_at(transport, &near, drop);
 }
 
 static bool cargo_unload_move_arrive(edict_t *transport, abilityCall_t const *call) {
@@ -415,7 +423,7 @@ static float cargo_load_range(edict_t *transport) {
 
 static bool cargo_target_in_range(edict_t *transport, edict_t *target) {
     float const range = cargo_load_range(transport);
-    float footprint;
+    float tcol;
 
     if (!transport || !target) return false;
     /* Fix (#1680): a Wisp boards an Entangled Mine once its pathing cell (its place floored to 32) lies within the
@@ -428,12 +436,12 @@ static bool cargo_target_in_range(edict_t *transport, edict_t *target) {
         float const dy = floorf((target->s.origin2.y - transport->s.origin2.y) / WC3_BUILD_CELL) * WC3_BUILD_CELL;
         return fabsf(dx) <= reach && fabsf(dy) <= reach;
     }
-    if (G_UnitIsStructure(transport) && transport->pathtex) {
-        footprint = CM_DistanceToPathingFootprint(transport, &target->s.origin2);
-        if (footprint < FLT_MAX) return footprint <= target->collision + range;
-    }
-    return Vector2_distance(&transport->s.origin2, &target->s.origin2) <=
-           range + transport->collision + target->collision;
+    /* Fix (#2158): any other building, a Burrow, is boarded from a circle of the hold's range plus its authored
+     * collision and the boarder's: a Peon went in at 203 from a Burrow's centre on the axes and 202 to 214 on the
+     * diagonals (wisp-board-range.j; 120 + 72 + 16 = 208). Measured 136 from the 6x6 footprint it went in at 225 and on
+     * the diagonals at (179, 179); a building's edict collision is its pathing core (g_monster.c), not this size. */
+    tcol = G_UnitIsStructure(transport) ? G_UnitRowsCollision(transport->data.UnitBalance, transport->data.UnitData) : transport->collision;
+    return Vector2_distance(&transport->s.origin2, &target->s.origin2) <= range + tcol + target->collision;
 }
 
 static bool corpse_cargo_target_valid(edict_t *transport, edict_t *target) {
@@ -698,11 +706,11 @@ static bool cargo_prepare_board_approach(edict_t *unit, edict_t *transport) {
     vec2_t approach;
     /* An Entangled Mine's reach is a box round its centre (cargo_target_in_range) that holds its no-walk core: walk up
      * to the core and board on the way, where the box begins. Walking at the mine itself routed Wisps round to one
-     * side, up to 1.5 s later than 1.29.2's. */
-    float const interaction_range = unit->collision + (cargo_is_entangled_mine(transport) ? 0.0f : cargo_load_range(transport));
+     * side, up to 1.5 s later than 1.29.2's. Any other transport is walked at, and boarded on entering its circle. */
+    float const interaction_range = unit->collision;
 
     if (!unit || !transport) return false;
-    if (G_UnitIsStructure(transport) && transport->pathtex &&
+    if (cargo_is_entangled_mine(transport) && transport->pathtex &&
         CM_FindApproachPointToFootprintForRadius(transport, &unit->s.origin2,
                                                  interaction_range, unit->collision, &approach)) {
         unit->goalentity = Waypoint_add(&approach);

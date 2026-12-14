@@ -1249,6 +1249,7 @@ TEST(wc3_spell, dragon_turtle_hardened_skin_reduces_all_attacks_but_keeps_three_
 	memset(level.alliances, 0, sizeof(level.alliances));
 	dragon_turtle->targtype = TARG_GROUND;
 	attacker->unit_state->armor_value = dragon_turtle->unit_state->armor_value = 0;
+	dragon_turtle->unit_state->defense_type = 2; /* Large: Normal and Pierce 1.0, so the roll meets Hardened Skin whole */
 
 	attacker->unit_state->attack1.type = ATK_NORMAL;
 	attacker->unit_state->attack1.weapon = WPN_NORMAL;
@@ -3182,8 +3183,8 @@ TEST(wc3_spell, trueshot_aura_shows_recipient_status_art_and_ranged_bonus) {
 	T_EQ(S_TrueshotAuraBuff(melee), 0u);
 	T_FEQ(S_TrueshotAttackBonus(melee), 0.0f, 0.001f);
 	/* Exercise the landed-hit damage path: a 100 damage ranged hit gains 10%.
-	 * The victim has no armor, so its health delta is the resolved damage. */
-	victim->unit_state->armor_value = 0.0f;
+	 * The victim has no armor and Large defense (Pierce and Normal 1.0), so its health delta is the resolved damage. */
+	victim->unit_state->armor_value = 0.0f, victim->unit_state->defense_type = 2;
 	{
 		float const health_before = victim->health.value;
 		S_ResolveAttackHit(target, victim, 100);
@@ -8731,6 +8732,7 @@ TEST(wc3_spell, polymorph_validates_creep_limit_summons_and_restores_runtime_sta
     game.clients[0].ps.number = 0;
     target->data.UnitData = &ground; target->data.UnitBalance = &creep;
     target->s.player = PLAYER_NEUTRAL_AGGRESSIVE; target->svflags |= SVF_MONSTER;
+    target->targtype = TARG_GROUND; /* Polymorph reads its targs mask (#1660); the fixture's Footman has no targType */
     memset(level.alliances, 0, sizeof(level.alliances));
 
     G_SetPlayerAbilityAvailable(&game.clients[0], FS_SLKKey("Aply"), false);
@@ -9575,12 +9577,12 @@ TEST(wc3_spell, control_magic_costs_current_health_and_transfers_summon) {
 	T_FEQ(S_SpellRange(code, 1), 70.0f, 0.001f);
 	T_FEQ(S_SpellNumber(code, ABILITY_NUMBER_COOLDOWN, 1), 5.0f, 0.001f);
 	T_FEQ(S_SpellDuration(code, 1, false), 60.0f, 0.001f);
-	/* Without a summoner owner, an ordinary enemy unit is not controllable. */
-	summon->owner = NULL;
+	/* An ordinary enemy unit, with no summoner and no summoning ability, is not controllable (S_UnitIsSummoned). */
+	summon->owner = NULL; summon->summon_ability = 0;
 	T_ASSERT(!S_CastUnitTargetSpell(caster, code, summon));
 	T_FEQ(caster->mana.value, 100.0f, 0.001f);
 	T_EQ(summon->s.player, 1u);
-	summon->owner = enemy_summoner;
+	summon->owner = enemy_summoner; summon->summon_ability = MAKEFOURCC('A','s','u','m');
 
 	/* Insufficient mana and out-of-range attempts must be side-effect-free. */
 	caster->mana.value = 89.0f;
@@ -11268,6 +11270,9 @@ TEST(wc3_spell, ethereal_secondary_targets_reject_physical_attacks) {
         attacker->unit_state->attack1.areaFull = attacker->unit_state->attack1.areaMedium = attacker->unit_state->attack1.areaSmall = 200;
         primary->svflags |= SVF_MONSTER; nearby->svflags |= SVF_MONSTER;
         primary->targtype = nearby->targtype = TARG_GROUND;
+        /* The hit takes the attack type and armor itself: defType "normal" (4) at armor 0 lets Normal and Magic
+         * land the roll whole, so the 50 below is what the primary loses either way. */
+        primary->unit_state->defense_type = 4, primary->unit_state->armor_value = 0;
         ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
         ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
         memset(level.alliances, 0, sizeof(level.alliances));
