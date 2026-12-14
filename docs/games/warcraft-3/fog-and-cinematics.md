@@ -179,6 +179,13 @@ plane. Replacing the building on the same explored cell starts with no viewers. 
 enemy building follows the explored plane in fog. Neutral Passive landmarks keep their terrain rule.
 Hover still requires current sight.
 
+Spell reveals are not direct writes: a direct `VISIBLE` write lasts only to the next fog update, which ends every
+server frame and rebuilds the visible plane. Far Sight, the Flare Gun and the Crystal Ball keep a thinker that holds
+its player (`s.player`) and area (`collision`) until `spawn_time`, and `G_FowApplySpecialReveals()` writes each one
+again after unit sight in every update (`G_FowIsAreaReveal()`, `g_fow.c`). Only Far Sight's was, so the Flare's and
+the Crystal Ball's areas read fogged; in `tools/parity/probes/reveal-spells.j` 1.29.2's Flare Gun area is still
+visible three seconds after the shot. Test: `wc3_reveal_thinker_fog.*`.
+
 ## Per-Unit Shared Vision
 
 `UnitShareVision(unit, player, true)` adds that player to the unit's persistent `shared_vision` recipient mask. During

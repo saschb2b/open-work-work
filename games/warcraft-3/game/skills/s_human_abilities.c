@@ -651,8 +651,7 @@ void human_ability_think(edict_t *thinker) {
         S_AbilityItem(thinker->class_id).ability->proc == CAbilityItemDetectAoe) {
         edict_t *owner = S_SpellChannelOwner(thinker);
         if (now >= thinker->spawn_time || !owner) { G_FreeEdict(thinker); return; }
-        G_FowSetStateRadius(&(fogWrite_t){ owner->s.player, WC3_FOG_STATE_VISIBLE, true }, &thinker->s.origin2,
-                            S_SpellNumber(thinker->class_id, ABILITY_NUMBER_AREA, 1));
+        G_FowSetStateRadius(&(fogWrite_t){ thinker->s.player, WC3_FOG_STATE_VISIBLE, true }, &thinker->s.origin2, thinker->collision);
         return;
     }
     target = S_SpellChannelTarget(thinker);
@@ -808,6 +807,8 @@ BZ_SIMPLE_SPELL_PROC(AbilityFlare) {
         return;
     }
     thinker->owner = caster; thinker->class_id = spell->code; thinker->s.origin2 = st.point;
+    /* The player and area make it an area reveal the fog update applies again each frame (G_FowIsAreaReveal). */
+    thinker->s.player = caster->s.player; thinker->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     G_AddChannel(thinker);
     G_GetChannel(thinker)->owner_spawn_time = caster->spawn_time;
     thinker->spawn_time = G_Time() + (uint32_t)(S_SpellDuration(spell->code, level, false) * 1000.0f);
