@@ -476,8 +476,12 @@ TEST(wc3_hero_parity, tavern_heroes_fixes_engineering_rockets_alchemist_doom_and
     edict_t *hurt_ally = hp_unit(MAKEFOURCC('h','f','o','o'), 0, 50, 0, 400, 0);
     alch->data.UnitAbilities = &hero_ab;
     hurt_ally->health.value = 100.0f;
+    static UnitBalance_t no_regen = { .maxHealth = 400, .healthRegenType = "none" }; /* only the spray heals it */
+    hurt_ally->data.UnitBalance = &no_regen;
     vec2_t pt = { 50.0f, 0.0f };
     T_ASSERT(S_CastPointTargetSpell(alch, MAKEFOURCC('A','N','h','s'), &pt));
+    level.time += 790; /* the first wave heals 0.79 s after EFFECT (1.29.2, #1385) */
+    G_RunEntities();
     T_FEQ(hurt_ally->health.value, 150.0f, 0.01f); /* full 50 heal, not 60/3=20 */
     (void)full_ally;
 

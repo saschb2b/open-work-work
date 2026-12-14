@@ -77,6 +77,14 @@ static void hs_setup(hsFix_t *fix) {
     fix->caster->health.value = fix->caster->health.max_value = 500;
 }
 
+/* Runs the entity scheduler to the spray's next due wave (or its end): 1.29.2 heals the first wave 0.79 s after
+ * EFFECT, not at the cast (#1385). */
+static edict_t *hs_wave(edict_t *caster) {
+    edict_t *thinker = hs_thinker(caster);
+    if (thinker) level.time = thinker->freetime, G_RunEntities();
+    return thinker;
+}
+
 static void hs_done(hsFix_t *fix) { G_SetSLKRows("AbilityData", fix->old); free_slk_rows(fix->rows); }
 
 TEST(wc3_spell, healing_spray_procedure_is_channel_point_spell) {
@@ -93,6 +101,8 @@ TEST(wc3_spell, healing_spray_first_wave_heals_friendlies_in_area) {
     vec2_t point = fix.ally->s.origin2;
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANHS, &point));
     T_EQ(G_GetChannel(fix.caster)->code, BZ_ANHS);
+    T_FEQ(fix.ally->health.value, 100, 0.001f); /* nothing at the cast */
+    T_NOT_NULL(hs_wave(fix.caster));
     T_FEQ(fix.ally->health.value, 125, 0.001f);
     T_FEQ(fix.ally2->health.value, 125, 0.001f);
     T_FEQ(fix.enemy->health.value, 100, 0.001f);
@@ -122,6 +132,7 @@ TEST(wc3_spell, healing_spray_scales_heal_to_max_gained_hp) {
     G_SetSLKRows("AbilityData", fix.old); free_slk_rows(fix.rows);
     fix.rows = parse_slk_string(slk); fix.old = G_SetSLKRows("AbilityData", fix.rows);
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANHS, &point));
+    T_NOT_NULL(hs_wave(fix.caster));
     T_FEQ(fix.ally->health.value, 120, 0.001f); /* 100 + 40/2 */
     T_FEQ(fix.ally2->health.value, 120, 0.001f);
     hs_done(&fix);
@@ -132,11 +143,17 @@ TEST(wc3_spell, healing_spray_second_wave_after_authored_interval) {
     hsFix_t fix; hs_setup(&fix);
     vec2_t point = fix.ally->s.origin2;
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANHS, &point));
-    edict_t *thinker = hs_thinker(fix.caster);
+    edict_t *thinker = hs_wave(fix.caster);
     T_NOT_NULL(thinker);
     T_FEQ(fix.ally->health.value, 125, 0.001f);
     level.time += FRAMETIME; G_RunEntities();
     T_FEQ(fix.ally->health.value, 125, 0.001f);
+    T_EQ(thinker->freetime, level.time - FRAMETIME + 1000u); /* DataB 1 s after the first wave */
+    level.time = thinker->freetime; G_RunEntities();
+    T_FEQ(fix.ally->health.value, 150, 0.001f);
+    /* The last of DataF 2 waves: the channel runs on DataB + 0.48 s (1.29.2), then ends with no further heal. */
+    T_EQ(G_GetChannel(fix.caster)->code, BZ_ANHS);
+    T_EQ(thinker->freetime, level.time + 1480u);
     level.time = thinker->freetime; G_RunEntities();
     T_FEQ(fix.ally->health.value, 150, 0.001f);
     T_ASSERT(!G_GetChannel(fix.caster) || G_GetChannel(fix.caster)->code == 0);
@@ -148,8 +165,9 @@ TEST(wc3_spell, healing_spray_caster_move_cancels_remaining_waves) {
     hsFix_t fix; hs_setup(&fix);
     vec2_t point = fix.ally->s.origin2;
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANHS, &point));
-    edict_t *thinker = hs_thinker(fix.caster);
+    edict_t *thinker = hs_wave(fix.caster);
     T_NOT_NULL(thinker);
+    T_FEQ(fix.ally->health.value, 125, 0.001f);
     fix.caster->s.origin2.x += 10; fix.caster->s.origin.x += 10;
     level.time = thinker->freetime; G_RunEntities();
     T_ASSERT(!G_GetChannel(fix.caster) || G_GetChannel(fix.caster)->code == 0);
@@ -166,6 +184,7 @@ TEST(wc3_spell, healing_spray_launches_authored_visual_bottle_count) {
     edict_t *bottle = NULL;
     uint32_t count = 0;
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANHS, &point));
+    T_NOT_NULL(hs_wave(fix.caster));
     FILTER_EDICTS(ent, ent->owner == fix.caster &&
                   ent->class_id == BZ_ANHS && ent->movetype == MOVETYPE_FLYMISSILE) {
         count++;
