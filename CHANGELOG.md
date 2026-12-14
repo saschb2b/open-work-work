@@ -9,20 +9,27 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## 0.11.0 (2026-12-14)
 
-Rejoin a LAN or Internet game after your connection drops, replays for every LAN player and from each computer's view,
-a hotkey editor, Quick Cast and Reforged 2.0's game timer, mine worker counts and Deny Indicator as options, and a
-map editor that mirrors melee maps, shows creep camps and imports files dropped onto it. Computer players gather,
+Play a campaign mission together on LAN, rejoin a LAN or Internet game after your connection drops, watch a running
+LAN game as an observer, replays for every LAN player and from each computer's view, a hotkey editor, Quick Cast and
+Reforged 2.0's game timer, mine worker counts and Deny Indicator as options, and a map editor that mirrors melee
+maps, shows creep camps and imports files dropped onto it. Computer players gather,
 harvest and guard as 1.29.2's do, zero-collision crowds walk as on Wintermaul, and sight, the minimap, the camera and
 many map scripts behave more like the original. Every player in a LAN or online game needs 0.11.0, and saves and
 replays from earlier versions do not load.
 
 ### Highlights
 
+- **Play a campaign mission together on LAN.** Host a mission from LAN, Create Game: its lobby offers a Share Units
+  row, and a friend who joins it plays your campaign player with you, the same units, gold and lumber, and sees the
+  same cinematics and transmissions ([docs/games/warcraft-3/coop-campaign.md](docs/games/warcraft-3/coop-campaign.md)).
 - **Rejoin a LAN or Internet game after your connection drops.** The "You were disconnected" box has a Rejoin button
   that puts you back in your own slot, with your units, in one press. Internet games now hold a lost player's slot as
   LAN games do: while the game still runs, the Internet list shows it as "(in progress - rejoin)" with its name and
   players, and asks the host before you join. A LAN host can set `sv_rejoin_pause 1` to pause until missing players
   return or their slots expire; Resume Game plays on sooner.
+- **Observers can join a LAN game that is already running.** Under Full Observers the host may check Join In
+  Progress in Advanced Options; the game then shows in everyone's LAN list as "(in progress - observe)", and joining
+  it watches every player's sight without a seat or any units.
 - **Every LAN player keeps the game's replay.** A LAN guest records its own replay of its view, with its fog, even
   when the host leaves or the guest drops out before the score screen; the host's full replay replaces it when it
   arrives, so every player can watch the game as Last Replay from View Replay, as in Warcraft III. Guests can name,
@@ -72,8 +79,9 @@ replays from earlier versions do not load.
   Enter joins. A map you still need to download shows its file name and a question mark in the preview.
 - **A LAN guest sees the map as soon as its download finishes.** The preview, map details, force headings and the
   fixed picks of open seats appear in the lobby without starting or rejoining.
-- **The lobby shows all seven Advanced Options below the map, and the places a map can host.** Maps that conceal
-  their terrain, including WarChasers, show the question-mark preview, and WarChasers' badge shows four places.
+- **The lobby shows the Advanced Options as 1.29.2 does, and the places a map can host.** The summary of all seven
+  options shows below the map once one of them was changed and stays hidden at the defaults; maps that conceal their
+  terrain, including WarChasers, show the question-mark preview, and WarChasers' badge shows four places.
 - **The lobby's team button opens the list of teams, and a player can pick its own force.** As in 1.29.2, picking
   another force seats you in its first open slot, and picking your own force moves you to its next open slot
   (WarChasers' The Heroes included), for the host and for LAN guests alike.
@@ -105,7 +113,8 @@ replays from earlier versions do not load.
   began, green and orange camps draw at the small disc's size, and a camp cleared out of your sight keeps its disc
   until you look at the spot, also after loading a save. DotA's camps show green before their first creeps arrive.
 - **The minimap fits the console opening and draws as in 1.29.2.** The picture, unit markers and click targets line
-  up at classic and widescreen resolutions; a map that does not fill the minimap gets retail's thin grey edge; the
+  up at classic and widescreen resolutions; a map that does not fill the minimap gets retail's thin grey edge, from
+  the point where its short side is under 121/128 of its long side; the
   ally, enemy and neutral colours are the game's own with the Classic player colours; gold mines and neutral
   buildings are no longer a fifth too large, and only Neutral Passive's shops show the neutral-building icon.
 - **The minimap's camera outline follows the camera as in 1.29.2.** It centres on the camera target with its size
@@ -178,8 +187,15 @@ replays from earlier versions do not load.
 
 ### Units, combat and sight
 
-- **A melee swing lands on a target that steps a little away, as in Warcraft III.** A hit connects while its target
-  stays within the weapon's range buffer, so a Rock Golem no longer whiffs its first swing at a passing Peasant.
+- **A melee swing lands on a target that steps a little away, and attackers chase between swings, as in Warcraft
+  III.** A hit connects while its target stays within the weapon's range buffer, and a unit whose target steps out of
+  range follows it as soon as its swing ends instead of waiting for its weapon, so a Rock Golem catches a passing
+  Peasant.
+- **A spell no longer fails when the caster is hit while casting.** A Hero struck during its cast point used to
+  answer the blow and lose the spell, and one struck afterwards cut its cast short; now it finishes the cast, as in
+  1.29.2.
+- **Idle units take a moment to notice you, as in 1.29.2.** Every unit looks for targets twice a second, each on its
+  own beat, so a Peasant that slips past the edge of a creep camp gets away now and then instead of never.
 - **Crowds ordered at once start walking in batches, as in Warcraft III.** A large group, or many units ordered at the
   same moment, gets its paths a batch at a time with the most recent order first.
 - **Units take the shorter way around the pit on Lost Temple.** A Peasant heading for the far side walks straight
@@ -215,7 +231,8 @@ replays from earlier versions do not load.
   for it pass their filters there but run their conditions and actions after the script's following lines. A unit
   given several orders at once reports each order and destination in turn, a Hero's Smart order on a ground item
   raises one order event and its pickup none, and blocked moves by creeps and computer units fire their events even
-  after a script removes the guard position.
+  after a script removes the guard position. When a map orders a unit, its "unit is issued an order" triggers run
+  before the map's next line.
 - **Map scripts get Warcraft III 1.29.2's answers.** `GetDestructableName` returns the tree's or gate's name,
   `GetOrderTargetItem` keeps the item a Hero was ordered to pick up, `S2R` reads `-speed 1.5` as 1.5 and odd strings
   as 1.29.2 does, `GetRandomInt(10,0)` gives 10 to 20 and uses one draw, and numbers past the integer range keep
@@ -237,6 +254,11 @@ replays from earlier versions do not load.
 - **Cinematic filters fit above the console and follow the time of day.** A trigger's fade or picture filter covers
   the world between the top bar and the console, so a map's full-screen picture is no longer cut off at the bottom,
   and the day/night light tints it: a white fade at night turns blue.
+- **Map scripts can no longer push the camera past 1.29.2's limits.** A camera set from a script keeps its distance
+  and far clip between 100 and 10000, its field of view between 20 and 120 degrees and its height offset within
+  4096, so maps that ask for more show what retail shows.
+- **Maps load faster in single player and when hosting multiplayer games.** The host skips redundant audio reads
+  while setting up the map; players still hear the same sounds.
 
 ### Looks and sound
 

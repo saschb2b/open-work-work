@@ -135,6 +135,14 @@ def entries(body):
     return [re.match(r"- \*\*(.+?)\*\*\s*(.*)", e).groups() for e in joined]
 
 
+def page_links(text, version):
+    """An entry's links, written from the repository's root, as docs/releases/ sees them: docs/X becomes ../X (the
+    site's own page) and any other file its view at the release's tag."""
+    text = re.sub(r"\]\(docs/", "](../", text)
+    return re.sub(r"\]\((?!https?:|#|\.\./)([^)]+)\)",
+                  lambda m: f"](https://github.com/saschb2b/open-work-work/blob/v{version}/{m.group(1)})", text)
+
+
 def notes(version, root=ROOT):
     """A draft of docs/releases/vVERSION.md from the version's CHANGELOG section, laid out as
     docs/releases/overview.md says: the Highlights with a picture each, every other area folded with one line per
@@ -154,7 +162,7 @@ def notes(version, root=ROOT):
            '<p align="center">Bugs and ideas go to <a href="https://github.com/saschb2b/open-work-work/issues">'
            "GitHub's issues</a>.</p>", "---", "## ✨ Highlights"]
     for lead, rest in entries(sections.pop(HIGHLIGHTS)):
-        out += [f"### {lead}", PICTURE.format(v=version), rest]
+        out += [f"### {lead}", PICTURE.format(v=version), page_links(rest, version)]
     out += ["## 🧭 Everything else", "Most of these bring the game closer to Warcraft III 1.29.2; the "
             "[parity report](https://saschb2b.github.io/open-work-work/parity/) shows what still differs, and the "
             f"[changelog](https://github.com/saschb2b/open-work-work/blob/v{version}/CHANGELOG.md) has every entry "
