@@ -659,8 +659,16 @@ uint32_t GetUnitLevel(jass_t *j) {
     if (G_UnitIsHero(whichUnit)) return jass_pushinteger(j, (int32_t)whichUnit->unit_state->hero.level);
     return jass_pushinteger(j, G_UnitLevel(whichUnit));
 }
+#define ORDER_ID_PAUSED 851973 // order id; what 1.29.2's GetUnitCurrentOrder reads for a script-paused unit (#1454)
+/* A unit PauseUnit holds reads ORDER_ID_PAUSED from the pause to the end of the frame that lets it go, the unpausing
+ * call included, then its own order again (pause-current-order.j: 0.05 s after the unpause the move read on). The
+ * engine read the old order throughout. Only the script's answer changes: the order itself goes on under the pause. */
 uint32_t GetUnitCurrentOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    unitState_t const *st = whichUnit ? whichUnit->unit_state : NULL;
+    bool const freed = st && st->unpaused && st->unpaused == level.time; /* let go this frame */
+    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed))
+        return jass_pushinteger(j, ORDER_ID_PAUSED);
     return jass_pushinteger(j, whichUnit ? (int32_t)G_GetCurrentOrderId(whichUnit) : 0);
 }
 uint32_t UnitInventorySize(jass_t *j) {
