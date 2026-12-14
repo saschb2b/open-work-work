@@ -2,7 +2,9 @@
 
 `SetProduce(qty, id, town)` is the one native Blizzard's build loop makes units and buildings with. Its boolean
 decides whether the loop goes on to the next entry of the build order, so what "true" means matters more than it
-looks. Here it means: the request names a unit and stands. It does not mean that anything started.
+looks. Here it means: the request names a unit and stands. It does not mean that anything started. The one
+measured exception: a unit whose every producer is already training answers false unless all of it started
+([Measured: one unit at a time](#measured-one-unit-at-a-time)).
 
 ## Evidence (1.29.2)
 
@@ -43,16 +45,62 @@ prints once per archive).
   `CHIMAERA` in one wave (`CampaignAttackerEx( 2,2,2, HIPPO_RIDER )`, then `CHIMAERA`); with a false for it the
   Chimaeras would wait until every rider had been merged from an Archer and a Hippogryph.
 
+## Measured: one unit at a time
+
+Retail 1.29.2 on the Plunder Isle probe kit (`buildlogq`: stock `human.ai`, 50000 gold, every
+`EVENT_PLAYER_UNIT_TRAIN_START`, `_FINISH`, `CONSTRUCT_START` and research start of the computer logged through
+`Preload`; #1606):
+
+- Each producer trains **one unit at a time**. The Town Hall started each Peasant 1 s after the last one finished
+  (s1 6.1, 22.1, 38.1, 54.1, 70.1, ...: 15 s of training and the next pass of the 2 s build loop), the Barracks
+  each Footman 2 s after (74.1, 96.1, 118.1, 140.1, 162.1). Nothing was ever queued behind a unit in training.
+- Every building waited for the unit entry ahead of it in `build_sequence`. "9 Peasants", asked with two missing,
+  started one at 22.1 and the second Farm did not follow; it was placed at 42.8, after the ninth Peasant had started
+  at 38.1. Likewise Farm three after the eleventh Peasant and the first Footman (76.0), Farm four after the
+  fourteenth Peasant (125.9), the Blacksmith after the fifth Footman (166.3) of a Barracks that had been training
+  and short of food. So the native answered false while its producers were busy and the request could not start all
+  it asked for, and `OneBuildLoop` ended its pass there.
+- A request that started everything it asked for went on in the same pass: the first Farm was placed 3 s after the
+  seventh Peasant started, as fast as a worker walks there.
+- Not measured: a Hero, a building or upgrade, a unit no producer can train yet (its building unfinished), an idle
+  producer that lacks the price. Those keep the accepted answer of [What the engine does](#what-the-engine-does).
+
+Before this, the engine filled producer queues up to `MAX_BUILD_QUEUE` and answered true for every known unit: at
+0.1 s it queued seven Peasants and seven Footmen, `StartUnit` counted them all, and the build order ran several times
+as fast as 1.29.2's (Blacksmith 22 s in, Arcane Vault 68 s, against 166 s and 308 s).
+
+The same runs found a second accelerator: the **Construction Site Indicator** of an ordered building
+(`G_CreateBuildPreview`, a spawned unit of the building's type sent to its owner only, `SVF_OWNER_ONLY`) passed for a
+finished building. `GetUnitCountDone(BLACKSMITH)` counted it, so `human.ai`'s `c_smith_done` asked for Blacksmith
+researches before a worker had begun one, and they were queued in the indicator; one of a Barracks took Footmen.
+`G_BotUnitAlive` and `GetUnitCount`/`GetUnitCountDone` now skip owner-only edicts (every one is a marker).
+
+With both, the native timeline on the same kit (start of each Peasant and building, s1 seconds) matches 1.29.2:
+Peasants to the frame, Farms at 42.7, 74.8 and 122 against 42.8, 76.0 and 125.9. Still apart: the Barracks
+finishes about 4 s early, so the first Footman starts at 70.1 against 74.1, and each Footman takes 20 s to the next
+against 22 (training ends 0.2 s early because trainees regenerate life, #1612, and the pass catches it); the
+Blacksmith follows the fifth Footman at about 154 against 166.3.
+
+**Measuring.** `python3 build/probe/run.py buildlogq` (the local retail probe kit; results in
+`build/probe/buildlogq.log`) and the same map natively: `lobby_start_local "Maps/buildlogq.w3m"`, `lobby_config 2 2
+PlunderIsle`, `lobby_slot 0 1 0 1 1 0 0 1 100 Player`, `lobby_slot 1 1 1 2 1 1 1 1 100 Human`, `map
+"Maps/buildlogq.w3m"` in an `+exec` file, `-com_fast_forward +com_frame_limit 2600`, the map in
+`$XDG_DATA_HOME/warcraft-3/Maps/`; the `Preload` log lands in `$XDG_DATA_HOME/warcraft-3/CustomMapData/` once the
+probe's 240 s are up (a shorter run writes nothing). Its s1 times start about 10 s into the game.
+
 ## What the engine does
 
-- `SetProduce` (`games/warcraft-3/game/api/api_ai.h`) answers true when `G_BotProduce` started something, and also
-  when it started nothing but `qty > 0` and the id is a unit the data knows (`G_UnitBalance(id)->id`). It answers
+- `SetProduce` (`games/warcraft-3/game/api/api_ai.h`) answers true when `qty > 0`, the id is a unit the data knows
+  (`G_UnitBalance(id)->id`), and either `G_BotProduce` started all `qty` or `G_BotTrainBusy` is false. It answers
   false for an id that names no unit and for a quantity below one.
-- `G_BotProduce` (`games/warcraft-3/game/g_bot.c`) is unchanged and still answers "something started": the engine's
-  own caller needs that (`G_BotFillGuardPosts` spends a guard post's replacement only on a unit that entered a
-  queue). What it queues and when it stops is as before: no eligible producer or a full queue, a refused train
-  command, no worker or build site, another worker's footprint still pending, a dead Hero no Altar can take, a new
-  Hero while `SetNewHeroes` is off.
+- `G_BotTrainBusy` (`games/warcraft-3/game/g_bot.c`) is the measured case: a trained unit (no building, no Hero)
+  that at least one finished producer of the town could train (`G_GetTrainCommandState` AVAILABLE or UNAFFORDABLE),
+  every one of them training or with a queue.
+- `G_BotProduce` answers how many of `qty` started; the engine's own caller (`G_BotFillGuardPosts`) spends a guard
+  post's replacement only on a unit that entered a queue. A trainee goes only into an **idle** producer of the town
+  (no unit training, empty queue, train command AVAILABLE), the one nearest the town hall first, so a request
+  starts at most one unit per producer. It also stops at a refused train command, no worker or build site, another
+  worker's footprint still pending, a dead Hero no Altar can take, a new Hero while `SetNewHeroes` is off.
 - An accepted request creates nothing the script can count. `GetUnitCount`, `GetUnitCountDone` and
   `GetTownUnitCount` see queued trainees, constructions and builders' `build_project` orders only, so `StartUnit`
   asks again on the next pass until something really started.
@@ -67,6 +115,10 @@ prints once per archive).
   scripts `Scripts/test_set_produce_waiting.ai` and `test_set_produce_builders.ai`): a Paladin asked for while the
   Altar is under construction is accepted, counts as nothing and the Peasant behind it is queued; an unknown id and
   a quantity of zero are refused; a Farm asked for behind a pending Altar is accepted and orders no second worker.
+- `python3 tools/oww.py test wc3-engine 'wc3_bot_train_idle.*'` (`games/warcraft-3/game/tests/t_bot_train_idle.c`,
+  script `Scripts/test_set_produce_busy.ai`): one unit per idle producer; two Footmen asked of one Barracks start
+  one and answer false, a second ask answers false; a training Barracks out of food is still busy, an idle one out
+  of food is not.
 - The scripts of the building-upgrade and hero-revival tests assert the same for a busy hall, a tower already
   upgrading, a Hero already in the revive queue and a new Hero with `SetNewHeroes(false)`: accepted, and the counts
   do not move.
@@ -81,7 +133,8 @@ prints once per archive).
 ## A Whole Game, Measured
 
 `human.ai` (Normal) on `(2)PlunderIsle`, 1.29.2 data, The Frozen Throne, the other player idle; what the computer
-owns at tick 3200 (320 s), six runs before the change and six after. Runs differ: the Hero is drawn at random and
+owns at tick 3200 (320 s), six runs before the change and six after. Both columns predate the one-unit-at-a-time
+rule above, which slows every column to 1.29.2's pace. Runs differ: the Hero is drawn at random and
 `peon_assignment` sleeps `GetRandomInt(1,3)` seconds.
 
 | At tick 3200 | Before | After |

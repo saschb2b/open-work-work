@@ -1,0 +1,7 @@
+function main takes nothing returns nothing
+    // The only Barracks is the Construction Site Indicator of an order no worker has begun: nothing to count.
+    if GetUnitCountDone('hbar') != 0 or GetUnitCount('hbar') != 0 then
+        call MissingAIAction()
+    endif
+    call Sleep(1000.0)
+endfunction

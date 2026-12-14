@@ -374,7 +374,8 @@ TEST(wc3_bot, production_uses_idle_barracks_at_the_requested_town) {
     T_NOT_NULL(second->build);
 }
 
-TEST(wc3_bot, production_prefers_idle_then_fills_most_available_queue_slots) {
+/* 1.29.2 never queues a second unit in a producer (#1606, t_bot_train_idle.c): the busy one is left alone. */
+TEST(wc3_bot, production_takes_the_idle_producer_and_never_fills_a_queue) {
     player_t *player = &game.clients[2].ps;
     UnitProfile_t profile = { .trains = "hfoo" };
     edict_t *busy, *idle;
@@ -396,9 +397,9 @@ TEST(wc3_bot, production_prefers_idle_then_fills_most_available_queue_slots) {
     T_ASSERT(G_BotProduce(player, 1, MAKEFOURCC('h','f','o','o'), -1));
     T_EQ(G_ProductionQueueCount(idle), 1);
     T_EQ(G_ProductionQueueCount(busy), MAX_BUILD_QUEUE - 1);
-    T_ASSERT(G_BotProduce(player, 7, MAKEFOURCC('h','f','o','o'), -1));
-    T_EQ(G_ProductionQueueCount(idle), MAX_BUILD_QUEUE);
-    T_EQ(G_ProductionQueueCount(busy), MAX_BUILD_QUEUE);
+    T_ASSERT(!G_BotProduce(player, 7, MAKEFOURCC('h','f','o','o'), -1));
+    T_EQ(G_ProductionQueueCount(idle), 1);
+    T_EQ(G_ProductionQueueCount(busy), MAX_BUILD_QUEUE - 1);
 }
 
 TEST(wc3_bot, guard_post_replacement_trains_once_and_consumes_post_budget) {

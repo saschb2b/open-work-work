@@ -331,9 +331,11 @@ static void G_BotClearCaptains(bot_t *bot) {
     }
 }
 
-/* KillUnit changes life immediately while ordinary death also carries SVF_DEADMONSTER. */
+/* KillUnit changes life immediately while ordinary death also carries SVF_DEADMONSTER. Fix: an owner-only edict is
+ * a marker (a Construction Site Indicator, a rally flag), never a unit; the indicator of an ordered Barracks or
+ * Blacksmith took the computer's trainees and researches before the worker began building. */
 bool G_BotUnitAlive(edict_t *unit) {
-    return unit && unit->inuse && unit->health.value > 0 && !(unit->svflags & SVF_DEADMONSTER);
+    return unit && unit->inuse && unit->health.value > 0 && !(unit->svflags & (SVF_DEADMONSTER | SVF_OWNER_ONLY));
 }
 
 /* The army's attack-move, which a script refreshes every few seconds (AttackMoveKill, SuicideOnPlayer, the defense
@@ -758,9 +760,10 @@ void G_BotClearHarvest(player_t *player) {
  * enemy base and the AI never attacked. */
 static bool G_BotIsHall(player_t *player, edict_t *ent) {
     /* The Construction Site Indicator of an ordered hall (G_CreateBuildPreview, shown to its owner only) is a
-     * spawned unit of the hall's type and passed for a finished hall while the worker walked to the site. */
+     * spawned unit of the hall's type and passed for a finished hall while the worker walked to the site;
+     * G_BotUnitAlive refuses it. */
     return G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) && !G_GetConstruction(ent) &&
-           !(ent->svflags & SVF_OWNER_ONLY) && G_UnitHasClassification(ent, WC3_UNIT_TYPE_TOWNHALL);
+           G_UnitHasClassification(ent, WC3_UNIT_TYPE_TOWNHALL);
 }
 
 /* A new town at the end of the player's list; ids never move, so towns are only ever added. */
@@ -807,7 +810,7 @@ static bot_t *G_BotTowns(player_t *player) {
      * haunted expansion was no town, GetMinesOwned stayed 1 and no Necropolis was asked for there. A hall finished
      * later at the site takes the town over above. */
     FILTER_EDICTS(ent, S_GoldMineIsOverlay(ent) && G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) &&
-                       !G_GetConstruction(ent) && !(ent->svflags & SVF_OWNER_ONLY)) {
+                       !G_GetConstruction(ent)) {
         bool near = false;
         FOR_EACH_ARRAY(botTown_t, it, bot->towns)
             near |= MAX(fabsf(it->origin.x - ent->s.origin2.x), fabsf(it->origin.y - ent->s.origin2.y)) <= reach;
@@ -1333,12 +1336,37 @@ static botHeroRequest_t G_BotHeroRequest(player_t *player, uint32_t class_id, in
     return BOT_HERO_REFUSED;
 }
 
-/* common.ai has already bounded qty by resources; each accepted action still performs authoritative checks/payment. */
-bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town_id) {
+/* How a finished building of the player's town could train the unit, busy or not (BUILD_COMMAND_ABSENT for any
+ * other edict): a SetProduce request goes to an AVAILABLE one, and the native's answer depends on whether every
+ * one that is AVAILABLE or only lacks the price is busy. */
+static buildCommandState_t G_BotTrainer(player_t *player, edict_t *ent, uint32_t class_id, int32_t town_id) {
+    if (!G_BotUnitAlive(ent) || ent->s.player != PLAYER_NUM(player) || G_GetConstruction(ent) ||
+        !G_BotUnitAtTown(player, ent, town_id)) return BUILD_COMMAND_ABSENT;
+    return G_GetTrainCommandState(G_GetPlayerClientByNumber(ent->s.player), ent, class_id, NULL, 0);
+}
+static bool G_BotTrainerBusy(edict_t *ent) { return G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) || G_ProductionQueueCount(ent); }
+
+/* 1.29.2's SetProduce answers false for a unit whose every producer is training (buildlogq, #1606): common.ai's
+ * OneBuildLoop then ends its pass, so each Farm waited for the Peasant before it to start, and the Blacksmith for
+ * the fifth Footman of a Barracks that was training and out of food. Only that measured case: a building, a Hero, a
+ * unit no producer can train, or an idle producer short of the price keep the accepted answer. */
+bool G_BotTrainBusy(player_t *player, uint32_t class_id, int32_t town_id) {
+    bool busy = false;
+    if (!player || G_UnitIsBuilding(class_id) || G_UnitTypeIsHero(class_id)) return false;
+    FILTER_EDICTS(ent, G_BotTrainer(player, ent, class_id, town_id) >= BUILD_COMMAND_UNAFFORDABLE) {
+        if (!G_BotTrainerBusy(ent)) return false;
+        busy = true;
+    }
+    return busy;
+}
+
+/* common.ai has already bounded qty by resources; each accepted action still performs authoritative checks/payment.
+ * Answers how many of the qty started (a revival, a queued trainee, an ordered building or upgrade). */
+uint32_t G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town_id) {
     int32_t requested = qty;
     uint32_t made = 0;
     cstring_t stop_reason = "request_satisfied";
-    if (!player || qty <= 0 || !class_id) return false;
+    if (!player || qty <= 0 || !class_id) return 0;
 #ifdef WC3_DEBUG_AI
     fprintf(stderr, "WC3_DEBUG_AI produce request player=%u qty=%d id=%.4s town=%d\n",
         PLAYER_NUM(player), qty, (cstring_t)&class_id, town_id);
@@ -1372,28 +1400,19 @@ bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town
                 continue;
             }
             edict_t *producer = NULL;
-            uint32_t producer_queue = MAX_BUILD_QUEUE;
             float producer_dist = 0.0f;
             edict_t *town = town_id < 0 ? G_BotTown(player, 0) : G_BotTown(player, town_id);
-            /* Prefer empty queues. Once every eligible producer is occupied,
-             * balance new orders onto the producer with the most free slots. */
-            FILTER_EDICTS(ent, G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) &&
-                !G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
-                G_BotUnitAtTown(player, ent, town_id) &&
-                G_GetTrainCommandState(G_GetPlayerClientByNumber(ent->s.player), ent, class_id, NULL, 0) ==
-                    BUILD_COMMAND_AVAILABLE) {
-                uint32_t queue_count = G_ProductionQueueCount(ent);
+            /* Fix (#1606): 1.29.2 trains one unit at a time in each producer, the next a second or two after the
+             * last one finished (buildlogq). The engine filled queues up to MAX_BUILD_QUEUE, so common.ai's StartUnit
+             * counted seven Peasants in the first frame and the build order ran four times as fast. Only an idle
+             * producer takes a unit, the nearest to the town first. */
+            FILTER_EDICTS(ent, G_BotTrainer(player, ent, class_id, town_id) == BUILD_COMMAND_AVAILABLE &&
+                !G_BotTrainerBusy(ent)) {
                 float dist = town ? Vector2_distance(&town->s.origin2, &ent->s.origin2) : 0.0f;
-                if (queue_count >= MAX_BUILD_QUEUE) continue;
-                if (!producer || queue_count < producer_queue ||
-                    (queue_count == producer_queue && dist < producer_dist)) {
-                    producer = ent;
-                    producer_queue = queue_count;
-                    producer_dist = dist;
-                }
+                if (!producer || dist < producer_dist) producer = ent, producer_dist = dist;
             }
             if (!producer) {
-                stop_reason = "no_eligible_producer_with_queue_space";
+                stop_reason = "no_idle_producer";
                 break;
             }
             if (!SP_TrainUnit(producer, class_id)) {
@@ -1450,7 +1469,7 @@ bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town
     (void)requested;
     (void)stop_reason;
 #endif
-    return made > 0;
+    return made;
 }
 
 /* SetUpgrade is a one-shot AI request. common.ai handles resource planning and retries;

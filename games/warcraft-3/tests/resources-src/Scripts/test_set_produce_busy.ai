@@ -1,0 +1,18 @@
+function main takes nothing returns nothing
+    // Two Footmen asked of one idle Barracks: it takes one, and the other waits for it. 1.29.2 answers false
+    // (#1606, buildlogq), and common.ai's OneBuildLoop ends the pass there, so the entries behind wait.
+    if SetProduce(2, 'hfoo', -1) then
+        call MissingAIAction()
+    endif
+    if GetUnitCount('hfoo') != 1 then
+        call MissingAIAction()
+    endif
+    // Asked again while its only producer trains, nothing starts and the answer stays false.
+    if SetProduce(1, 'hfoo', -1) then
+        call MissingAIAction()
+    endif
+    if GetUnitCount('hfoo') != 1 then
+        call MissingAIAction()
+    endif
+    call Sleep(1000.0)
+endfunction
