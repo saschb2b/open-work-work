@@ -1,8 +1,10 @@
 #include "g_local.h"
 #include "g_unitrow.h"
 #include "jass/jass.h"
+#include "audio/sound_handle.h"
 
 static soundPolicy_t sound_index_policy[MAX_SOUNDS];
+static int32_t sound_index_length[MAX_SOUNDS]; /* the file's length in ms + 1, read once per map; 0 not read yet */
 static UnitAckSounds_t const *sound_index_row[MAX_SOUNDS];
 static uint16_t sound_index_last[MAX_PLAYERS][MAX_SOUNDS];
 
@@ -29,6 +31,23 @@ void G_ResetSoundPresentationState(void) {
     memset(sound_index_last, 0, sizeof(sound_index_last));
     memset(sound_index_volume, 0, sizeof(sound_index_volume));
     memset(sound_index_volume_valid, 0, sizeof(sound_index_volume_valid));
+    memset(sound_index_length, 0, sizeof(sound_index_length));
+}
+
+/* GetSoundDuration answered only what SetSoundDuration wrote, 0 for a sound that never called it; 1.29.2 answers
+ * the file's length and never reads the set value back (#1838). The set value still times TriggerWaitForSound. */
+int32_t G_JassSoundLength(handle_t handle) {
+    gsound_t const *state = handle;
+    bool const indexed = state && state->soundIndex > 0 && state->soundIndex < MAX_SOUNDS;
+    int32_t ms;
+
+    if (!state) return 0;
+    if (indexed && sound_index_length[state->soundIndex]) ms = sound_index_length[state->soundIndex] - 1;
+    else ms = G_SoundFileDuration(state->fileName);
+    if (indexed) sound_index_length[state->soundIndex] = ms + 1;
+    /* An unmeasured case: a sound whose file has no length (missing, or a MIDI label) answers what the script set,
+     * 0 if nothing; 1.29.2 read 0 for a missing file that set none. */
+    return ms ? ms : (int32_t)state->duration;
 }
 
 float G_SoundIndexVolume(int sound_index) {
