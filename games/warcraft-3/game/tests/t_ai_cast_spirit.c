@@ -44,9 +44,10 @@ static void asp_walk(float size, float gap, bool found) {
     unit_die(t, u);
     if (gap > 350) T_ASSERT(!S_CastNoTargetSpell(u, FS_SLKKey("Aast")));
     owner->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = used + 4;
-    acf_run(15);
+    acf_run(14);
+    /* a whole acquisition cycle (AI_ACQUIRE_INTERVAL) before the two-second mark, whatever the Walker's phase */
     edict_t *enemy = acf_actor("hfoo", NULL, 200);
-    acf_run(4);
+    acf_run(5);
     T_EQ(S_UnitAttackTarget(u), enemy);
     T_ASSERT(G_GetIssuedOrderId(u) != G_OrderId("ancestralspirit"));
     acf_run(1);

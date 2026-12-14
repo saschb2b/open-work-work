@@ -175,10 +175,24 @@ static bool unit_has_attack(edict_t const *self) {
             (S_UnitAttackSlotEnabled(self, 1) && self->unit_state->attack2.cooldown > 0.0f && (self->unit_state->attack2.damageBase > 0 || self->unit_state->attack2.numberOfDice > 0)));
 }
 
+/* A unit's acquisition frame. 1.29.2 scanned each unit every 0.50 s at a phase that unit kept: three units scanning
+ * the same new Peasants every 1.537 s acquired 0 to 0.50 s after each, each always on its own phase (0.06, 0.21 and
+ * 0.34 s into the cycle), and a creep made 0.50 to 0.95 s before the Peasant first scanned anywhere in that half
+ * second, not following the offset (#1201). So a Peasant walking out of a camp's range from its edge escaped about
+ * one time in four. The phase was a fixed stagger by entity index, every 300 ms: such a Peasant never escaped. Now
+ * it is drawn per unit from its entity number and spawn time: the same game plays the same, a LAN guest's and a
+ * replay's too, as two 1.29.2 runs of one map gave one trace, and no game random number is spent. */
+uint32_t G_AcquirePhase(edict_t const *self) {
+    uint32_t phase = (uint32_t)(self - g_edicts) * 0x9e3779b9u ^ self->spawn_time * 0x85ebca6bu;
+    /* lowbias32's integer mix: neighbouring entity numbers and spawn times land on unrelated phases */
+    phase ^= phase >> 16, phase *= 0x7feb352du, phase ^= phase >> 15, phase *= 0x846ca68bu, phase ^= phase >> 16;
+    return phase % (AI_ACQUIRE_INTERVAL / FRAMETIME) * FRAMETIME;
+}
+
+/* Whether this frame is the unit's scan; a channeling unit never scans. */
 bool G_ShouldAcquireThisFrame(edict_t const *self) {
-    if (S_SpellIsChanneling((edict_t *)self)) return false;
-    uint32_t const stagger = (uint32_t)(self - g_edicts) % AI_ACQUIRE_INTERVAL;
-    return ((level.time + stagger) % AI_ACQUIRE_INTERVAL) < (uint32_t)FRAMETIME;
+    return !S_SpellIsChanneling((edict_t *)self) &&
+           (level.time + G_AcquirePhase(self)) % AI_ACQUIRE_INTERVAL < (uint32_t)FRAMETIME;
 }
 
 /* Return the spawn-cached range; repeated SLK walks dominated large acquisition scans. */

@@ -240,7 +240,7 @@ A computer's cast or an autocast in the middle of an attack interrupts it: `S_Tr
 `channel_t.resume` when the attack was an issued order (`G_GetCurrentOrderId`, read in `S_SpellInterrupt`). After
 the backswing the caster takes up that order again, while its target lives (unmeasured). Any other caster stands at
 the end of its backswing and takes its acquisition turn at once (`G_UnitAcquire`, the part of `ai_stand` after its
-staggered 300 ms gate), as [after the cast](#after-the-cast) measured. Test:
+500 ms gate at the unit's own phase), as [after the cast](#after-the-cast) measured. Test:
 `games/warcraft-3/game/tests/t_post_cast_acquire.c`.
 
 All of it is in the save: the thinker, the caster's cast move and the phase fields (save version 188), and a

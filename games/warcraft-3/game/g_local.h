@@ -5234,9 +5234,9 @@ void move_reset_progress(edict_t *);
 edict_t *G_FindNearestEnemy(edict_t *, float);
 float G_AcquisitionRange(edict_t const *);
 float G_FollowStopRange(edict_t const *follower, edict_t const *target);
-/* Throttle target re-acquisition: units scan only a few times per second, staggered by entity index, instead of
- * every sim tick. */
-#define AI_ACQUIRE_INTERVAL 300 // ms; three 100 ms frames, so one acquisition frame in any three in a row
+/* Target acquisition scans: every unit scans once per interval, at a phase of its own (G_ShouldAcquireThisFrame). */
+#define AI_ACQUIRE_INTERVAL 500 // ms; 1.29.2's units acquired on a 0.50 s cycle (#1201, scan2: 40 scans each); was 300
+uint32_t G_AcquirePhase(edict_t const *);
 bool G_ShouldAcquireThisFrame(edict_t const *);
 void G_PauseUnit(edict_t *, bool);
 
