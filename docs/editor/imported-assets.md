@@ -41,8 +41,8 @@ A file the map no longer holds falls back to the game data, or to World Editor's
 - **TODO:** an icon (`Art`) the Object Editor and the palettes have already drawn keeps its old picture after its
   file changes, until the editor starts again: their buttons keep the texture they loaded first.
 - **Not built** (issue #543): a broken model or icon path drawn red, InvalidModel reported in the Console with a link
-  to the object, a Check Map Assets command, "Used" counting object data and script strings, and previews (texture,
-  model turntable, sound length) in the Import Manager.
+  to the object, a Check Map Assets command, and previews (texture, model turntable, sound length) in the Import
+  Manager. "Used" counts object data and script strings ([Find Uses](import-uses.md)).
 
 ## Code
 
