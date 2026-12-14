@@ -125,6 +125,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 camera viewport/bounds, cinematic camera state, world-overlay clipping | [docs/games/warcraft-3/cinematics.md](games/warcraft-3/cinematics.md) |
 | WC3 cine filter and fades: game, client and renderer roles, the rectangle 1.29.2 fits it in | [docs/games/warcraft-3/cine-filter.md](games/warcraft-3/cine-filter.md) |
 | WC3 Reforged player camera zoom, W3I force min/default/max policy, F5/reset controls | [docs/games/warcraft-3/camera-zoom.md](games/warcraft-3/camera-zoom.md) |
+| WC3 camera target height: 1.29.2's smoothed ground (block means, nine samples), game and renderer, how it was measured | [docs/games/warcraft-3/camera-height.md](games/warcraft-3/camera-height.md) |
 | WC3 triggered dialogue, gameplay/cinematic presentation split, message and transmission lifetimes | [docs/games/warcraft-3/triggered-dialogue.md](games/warcraft-3/triggered-dialogue.md) |
 | WC3 pre-rendered movies, optional FFmpeg backend, `PlayCinematic` lifecycle, campaign camera rows | [docs/games/warcraft-3/pre-rendered-movies.md](games/warcraft-3/pre-rendered-movies.md) |
 | WC3 W3I/W3R/JASS weather lifecycle, Weather.slk particle rendering, rain tails | [docs/games/warcraft-3/weather.md](games/warcraft-3/weather.md) |
@@ -288,6 +289,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 loading-screen title, subtitle and text: `Loading.fdf` layout, 1.29.2 measurements, wrapping, capturing the loading screen | [docs/games/warcraft-3/loading-screen.md](games/warcraft-3/loading-screen.md) |
 | WC3 perf hot spots: MDX bone/geoset setup, shadow batching, client/server entity scans | [docs/games/warcraft-3/performance.md](games/warcraft-3/performance.md) |
 | Long spawn games (Footmen Frenzy, Line Tower Wars): limits, area grid, `wc3_frame_profile`, stress map | [docs/games/warcraft-3/long-spawn-games.md](games/warcraft-3/long-spawn-games.md) |
+| Server tick budget: `tools/oww.py tick`, per-tick p95/p99 by part (JASS, AI, entities, fog, snapshots), heavy custom map measurements | [docs/games/warcraft-3/server-tick.md](games/warcraft-3/server-tick.md) |
 | ARM render-culling worker experiment and threading boundaries | [docs/games/warcraft-3/parallel-work-investigation.md](games/warcraft-3/parallel-work-investigation.md) |
 | WC3 RAM profiling: MDX buffer overhead, FDF pools, texture residency, loopback budgets | [docs/games/warcraft-3/memory.md](games/warcraft-3/memory.md) |
 | FS / VFS / MPQ loading stack, config/share dir resolution | [docs/fs-loading-architecture.md](fs-loading-architecture.md) |
@@ -295,6 +297,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | LAN lobby start countdown: retail 1.29.2's 5..1 lines, locks and timing, `svc_lobby_setup`'s countdown bytes, `sv_lobby_countdown.c`, driving retail under Wine | [docs/architecture/lobby-start-countdown.md](architecture/lobby-start-countdown.md) |
 | WC3 multiplayer save and load in 1.29.2 (measured): who may save, where the file lands, the Saving box, the LAN screen's Load Game and the lobby a save makes; not implemented yet | [docs/games/warcraft-3/multiplayer-save-load.md](games/warcraft-3/multiplayer-save-load.md) |
 | Internet (EOS) rejoin: held peers outside the private room, `Online_Rejoin` by Product User ID, the Internet list's rejoin row, refusals with attempt 0, what is not covered | [docs/architecture/internet-rejoin.md](architecture/internet-rejoin.md) |
+| The disconnect notice's Rejoin button: when a lost game is offered (`cl_rejoin_game`), the `rejoin` command, the relabelled dialog, the design decision | [docs/architecture/rejoin-button.md](architecture/rejoin-button.md) |
 | LAN lobby picks: which slot popups each player gets in retail 1.29.2, `lobby_picks` and `lobby_pick`, what `sv_lobby_picks.c` refuses, two retail instances in network namespaces | [docs/architecture/lobby-picks.md](architecture/lobby-picks.md) |
 | WC3 observers and referees: the lobby's observer rows and team 255, an observer's vision, orders, "Game over." and score screen in 1.29.2 (measured), what is not done | [docs/games/warcraft-3/observers.md](games/warcraft-3/observers.md) |
 | WC3 chat targets: Enter, Shift+Enter and the Messaging dialog in 1.29.2 (measured), `say`, `say_all` and `chatto`, who receives each line, the two prompt frames | [docs/games/warcraft-3/chat.md](games/warcraft-3/chat.md) |

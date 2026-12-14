@@ -325,6 +325,7 @@ test-lint:
 .PHONY: test-lan-pair
 test-lan-pair:
 	python3 tests/test_lan_pair.py
+	python3 tests/test_lan_pair_rejoin_button.py
 	python3 tests/test_broadcast.py
 
 .PHONY: test-update-manifest
@@ -346,6 +347,11 @@ test-oww-retail:
 .PHONY: test-oww-clicks
 test-oww-clicks:
 	python3 tests/test_oww_clicks.py
+
+# The server tick benchmark's parsing, percentiles and budget (tools/oww_tick.py), on made-up engine lines.
+.PHONY: test-oww-tick
+test-oww-tick:
+	python3 tests/test_oww_tick.py
 
 # The docs site's editor section, filled from docs/editor.md's Pages table (tools/mkdocs_editor_nav.py).
 .PHONY: test-mkdocs-editor-nav
@@ -544,6 +550,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_summary.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_team_popup.c \
 	$(WC3_TEST_DIR)/test_menu_oracle.c \
+	$(WC3_TEST_DIR)/test_menu_rejoin.c \
 	$(WC3_TEST_DIR)/test_menu_trigstr_lines.c \
 	$(WC3_TEST_DIR)/test_menu_view_replay.c \
 	$(WC3_TEST_DIR)/test_menu_view_replay_folders.c \
@@ -563,7 +570,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-oww-retail test-oww-clicks test-mkdocs-editor-nav test-wc3-map-audit test-wc3-campaign-complete test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-menu-boundary test-game-abi-boundary test-wire-abi test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-oww-retail test-oww-clicks test-oww-tick test-mkdocs-editor-nav test-wc3-map-audit test-wc3-campaign-complete test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-menu-boundary test-game-abi-boundary test-wire-abi test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		test-site $(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas test-renderer-fow \
 		test-menu test-wc3-engine test-wc3-map-launch test-exit-with-parent test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
@@ -603,8 +610,8 @@ $(eval $(call test_schema,test-mdx-geoset,$(SHARED_LIB) $(WC3_DIR)/renderer/mdx/
 $(eval $(call test_schema,test-mdx-texture,$(RENDERER_LIB) $(SHARED_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_mdx_texture$(EXE_EXT),tests/test_runner.c tests/test_mdx_texture.c,-lrenderer -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-ui-canvas,$(RENDERER_LIB) $(SHARED_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_ui_canvas$(EXE_EXT),tests/test_runner.c tests/test_ui_canvas.c,-lrenderer -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-renderer-fow,$(RENDERER_LIB) $(SHARED_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_renderer_fow$(EXE_EXT),tests/test_runner.c tests/test_renderer_fow.c tests/test_renderer_fog_dark_mask.c tests/test_renderer_minimap_bounds.c,-lrenderer -lshared -lm $(LIBS),))
-$(eval $(call test_schema,test-mdx-ui,$(SHARED_LIB) client/tr_public.h $(WC3_DIR)/renderer/mdx/r_mdx.h games/warcraft-3/renderer/mdx/r_mdx_render.c games/warcraft-3/renderer/r_weather.c games/warcraft-3/renderer/r_weather_cells.c games/warcraft-3/renderer/r_weather_cells.h tests/test_mdx_ui_weather_cells.inc tests/test_mdx_ui_weather_emitters.inc tests/test_mdx_ui_particle_priority.inc games/warcraft-3/common/weather.h renderer/r_particles.c,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable,$(BIN_DIR)/test_mdx_ui$(EXE_EXT),tests/test_runner.c tests/test_mdx_ui.c,-lshared -lm $(LIBS),))
-$(eval $(call test_schema,test-renderer-view,$(SHARED_LIB) renderer/r_view.c renderer/r_trace.c renderer/r_camera_height.h renderer/r_local.h renderer/r_profile.c renderer/r_profile.h,$(TEST_CFLAGS),$(BIN_DIR)/test_renderer_view$(EXE_EXT),tests/test_runner.c tests/test_renderer_view.c tests/test_renderer_view_fog.c tests/test_renderer_fill_scissor.c tests/test_renderer_scene_light.c tests/test_renderer_trace.c tests/test_renderer_profile.c renderer/r_trace.c renderer/r_camera_height.c,-lshared -lm $(LIBS),))
+$(eval $(call test_schema,test-mdx-ui,$(SHARED_LIB) client/tr_public.h $(WC3_DIR)/renderer/mdx/r_mdx.h games/warcraft-3/renderer/mdx/r_mdx_render.c games/warcraft-3/renderer/r_weather.c games/warcraft-3/renderer/r_weather_cells.c games/warcraft-3/renderer/r_weather_cells.h tests/test_mdx_ui_weather_cells.inc tests/test_mdx_ui_weather_emitters.inc tests/test_mdx_ui_particle_priority.inc tests/test_mdx_ui_particle_draw_order.inc games/warcraft-3/common/weather.h renderer/r_particles.c,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable,$(BIN_DIR)/test_mdx_ui$(EXE_EXT),tests/test_runner.c tests/test_mdx_ui.c,-lshared -lm $(LIBS),))
+$(eval $(call test_schema,test-renderer-view,$(SHARED_LIB) renderer/r_view.c renderer/r_trace.c renderer/r_local.h renderer/r_profile.c renderer/r_profile.h,$(TEST_CFLAGS),$(BIN_DIR)/test_renderer_view$(EXE_EXT),tests/test_runner.c tests/test_renderer_view.c tests/test_renderer_view_fog.c tests/test_renderer_fill_scissor.c tests/test_renderer_scene_light.c tests/test_renderer_trace.c tests/test_renderer_profile.c renderer/r_trace.c,-lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-renderer-frame,$(SHARED_LIB) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(wildcard renderer/*.h) renderer/r_main.c common/main.c,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_frame$(EXE_EXT),tests/test_runner.c tests/test_renderer_frame.c renderer/r_shader.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-renderer-font,$(SHARED_LIB) renderer/r_font.c renderer/r_local.h renderer/stb/stb_truetype.h,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_font$(EXE_EXT),tests/test_runner.c tests/test_renderer_font.c $(sort $(wildcard tests/test_renderer_font_*.c)),$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-menu,$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB),$(TEST_MENU_CFLAGS),$(BIN_DIR)/test_openwarcraft3_ui$(EXE_EXT),tests/test_runner.c tests/test_home.c $(TEST_UI_SRCS) $(WC3_DIR)/common/campaign_progress.c $(WC3_DIR)/common/hotkeys.c $(WC3_DIR)/common/w3_campaign.c $(WC3_DIR)/common/w3_codec.c common/mpq.c common/cmd.c common/common.c common/cvar.c common/msg.c common/net.c $(call CSRC,$(WC3_DIR)/menu),-lsheet -lshared -ljass -lm -lz $(NET_LIBS),,test-assets))

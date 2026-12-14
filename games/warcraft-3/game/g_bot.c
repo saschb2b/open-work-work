@@ -37,6 +37,10 @@
  * 101, a Mountain King with 700 and an Archmage with 450 alike (player-ai.md#heroes-use-their-items): a number of hit
  * points, not a fraction or what the hero misses. BZ_COMPAT_GUESS: the cut between 90 and 101 is not measured closer. */
 #define BOT_HERO_LAST_LIFE 100.0f // hit points; under them a hero in a fight drinks its Potion of Restoration
+/* 1.29.2's lone computer Paladin (1000 life) placed Healing Wards in a fight at 780, 776, 775, 600, 588, 500 and 300,
+ * 3 to 32 s after it went under, and kept them at 800 held for 14 s (#580, player-ai.md#heroes-use-their-items).
+ * BZ_COMPAT_GUESS: the cut between 780 and 800, and the wait, which varied, are not measured closer. */
+#define BOT_HERO_WARD_LIFE 0.8f // fraction of max life; under it a hero in a fight places a Healing Ward
 /* BZ_COMPAT_GUESS: how many wounded friends retail's computer hero wants inside an area restore item's reach is in
  * no data file or script; three is the smallest group the area spells' own rule (AI_CAST_AREA_UNITS) beats. */
 #define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
@@ -87,6 +91,7 @@ typedef enum {
     BOT_ITEM_ESCAPE, /* under BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION of its life, seen by an enemy near, with no target */
     BOT_ITEM_HOME, /* the same moment, on its primary hall when that is farther than BOT_HERO_PORTAL_MIN_DISTANCE */
     BOT_ITEM_LAST, /* in a fight, under BOT_HERO_LAST_LIFE hit points, with no target */
+    BOT_ITEM_WARD, /* in a fight, under BOT_HERO_WARD_LIFE of its life, where it stands, while none of its wards lives */
 } botItemUse_t;
 
 /* An AbilityData class (the `code` column) whose item a computer hero uses, and when. A restore class names the
@@ -103,8 +108,9 @@ typedef struct {
 /* Never used, as in 1.29.2's measured games: Scroll of Town Portal (AItp), Anti-magic Potion (Aami), Potion of Speed
  * (AIsp), Wands of Negation (AIdi) and Illusion (AIil), Staff of Sanctuary (ANsa); the Potions of Mana and Mana Stone
  * (AIma) and Scroll of Mana (AImr), kept by lone Mountain Kings and Paladins at 5% mana, in a fight and out of one
- * (the engine drank them under a quarter of its mana until #580's measurement). The triggers for Scroll of
- * Restoration (AIra) and Healing Wards (Ahwd) remain open in #580. */
+ * (the engine drank them under a quarter of its mana until #580's measurement). Scroll of Restoration (AIra) too: a
+ * lone Paladin kept it in 21 measured scenes at any life and mana, quiet or fighting one to six Footmen, beside its own
+ * wounded army or with fifteen wounded Heroes elsewhere, though Paladins on Plunder Isle read it; open in #580. */
 static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','h','e'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
     { MAKEFOURCC('A','I','r','e'), BOT_ITEM_LAST }, /* ItemRestore: Potion of Restoration */
@@ -120,6 +126,7 @@ static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','v','u'), BOT_ITEM_ESCAPE }, /* ItemInvul: Potion of Invulnerability */
     { MAKEFOURCC('A','I','v','i'), BOT_ITEM_ESCAPE }, /* ItemInvis: Potion of Invisibility */
     { MAKEFOURCC('A','H','m','t'), BOT_ITEM_HOME }, /* Mass Teleport: Staff of Teleportation */
+    { MAKEFOURCC('A','h','w','d'), BOT_ITEM_WARD }, /* Healing Ward: Healing Wards (AIhw) */
 };
 
 static bot_t *G_BotState(uint32_t player) {
@@ -894,8 +901,51 @@ edict_t *G_BotTownMine(player_t *player, int32_t town) {
     return G_BotHarvestTarget(player, town, RETURN_RESOURCE_GOLD);
 }
 
-/* The tree a town's woodcutters go to; 1.29.2 spreads them over several (#1226). */
+/* The tree nearest a town: a new Wisp's job. A harvest pass's woodcutters go to G_BotNextTree's list instead. */
 edict_t *G_BotTownTree(player_t *player, int32_t town) { return G_BotHarvestTarget(player, town, RETURN_RESOURCE_LUMBER); }
+
+static bool G_BotTreeLive(botTown_t const *town, uint32_t slot) {
+    edict_t const *tree = town->trees[slot];
+    return tree->inuse && tree->spawn_time == town->tree_spawn[slot] && tree->targtype == TARG_TREE && !M_IsDead(tree);
+}
+
+/* Fills a town's woodcutting list with the BOT_TOWN_TREES live trees nearest it, nearest first. TODO(#1296):
+ * 1.29.2's list is a binary min-heap's array (each slot nearer than its children) built from an enumeration not
+ * yet known, so it can differ in order and, where trees crowd at the cut-off, in the farthest trees. */
+static void G_BotListTrees(botTown_t *town) {
+    town->ntrees = 0;
+    FILTER_EDICTS(ent, ent->inuse && ent->targtype == TARG_TREE && !M_IsDead(ent)) {
+        float dist = Vector2_distance(&town->origin, &ent->s.origin2);
+        uint32_t slot = MIN(town->ntrees, BOT_TOWN_TREES - 1);
+        if (town->ntrees == BOT_TOWN_TREES && dist >= Vector2_distance(&town->origin, &town->trees[slot]->s.origin2))
+            continue;
+        for (; slot > 0 && Vector2_distance(&town->origin, &town->trees[slot - 1]->s.origin2) > dist; slot--)
+            town->trees[slot] = town->trees[slot - 1], town->tree_spawn[slot] = town->tree_spawn[slot - 1];
+        town->trees[slot] = ent; town->tree_spawn[slot] = ent->spawn_time;
+        town->ntrees = MIN(town->ntrees + 1, BOT_TOWN_TREES);
+    }
+}
+
+/* The tree the next woodcutter of a town goes to. 1.29.2 lists the town's trees once, at its first wood pass, and
+ * sends its woodcutters to the slots in turn across passes, wrapping: five Peasants at the start took slots 1-5 and
+ * the eight of the next pass 6, 7, 8, 1, ..., 5, though the first five still cut 1-5. Trees standing up later are not
+ * listed. A dead tree's slot is passed over while no live tree is left out of the list; with one left out the list
+ * is made afresh and the turn goes on at the same slot number. Every woodcutter went to the nearest tree before. */
+static edict_t *G_BotNextTree(botTown_t *town) {
+    uint32_t live = 0;
+    for (uint32_t slot = 0; slot < town->ntrees; slot++) live += G_BotTreeLive(town, slot);
+    if (live < town->ntrees || !town->ntrees) {
+        botTown_t fresh = *town;
+        G_BotListTrees(&fresh);
+        if (fresh.ntrees > live) *town = fresh;
+    }
+    for (uint32_t tries = 0; tries < town->ntrees; tries++) {
+        uint32_t slot = town->nexttree++ % town->ntrees;
+        town->nexttree %= town->ntrees;
+        if (G_BotTreeLive(town, slot)) return town->trees[slot];
+    }
+    return NULL;
+}
 
 int32_t G_BotTownWithMine(player_t *player) {
     for (int32_t town = 0, count = G_BotTownCount(player); town < count; town++)
@@ -1424,6 +1474,9 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
         }
         if (!best) return;
         G_BotReserveHarvester(bot, best);
+        /* A woodcutter carrying nothing takes the town's next listed tree (#1226); one carrying goes home first. */
+        if (!gold && !(best->harvest && (best->harvest->gold || best->harvest->lumber)) &&
+            !(target = G_BotNextTree(&bot->towns[town_id]))) return;
         if (G_BotGatherer(best, target)) continue;
         if ((best->harvest ? best->harvest->gold : 0))
             harvest_gold_return_to(best, town ? town : S_FindNearestResourceDropoff(best, RETURN_RESOURCE_GOLD));
@@ -2805,6 +2858,14 @@ static bool G_BotNeedsSummon(player_t *player, edict_t *hero) {
     return enemies >= BOT_FIGURINE_ENEMIES && enemies >= friends;
 }
 
+/* Does a ward `hero` placed with the item ability `code` live? The item has no cooldown, so it spaces the next one.
+ * BZ_COMPAT_GUESS: retail's Paladin placed its wards 15 to 21 s apart in one fight (the ward lives 30 s), so its
+ * spacing is not this; a second ward on top of a live one is the waste this rule keeps from the guess. */
+static bool G_BotWardOut(edict_t const *hero, uint32_t code) {
+    FILTER_EDICTS(unit, unit->owner == hero && unit->summon_ability == code && G_BotUnitAlive(unit)) return true;
+    return false;
+}
+
 /* The hero uses the first carried item, in slot order, of a class that restores nothing whose moment has come; one
  * item a scan. Fix: these items stayed in the pack. 1.29.2's computer Paladin read its Scrolls of the Beast,
  * Protection and Speed and the Wands of Lightning Shield and the Wind within 0.2 to 9 s of a fight's start, at full
@@ -2841,6 +2902,10 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
             break;
         case BOT_ITEM_LAST:
             if (fight && hero->health.value < BOT_HERO_LAST_LIFE && G_BotUseItem(hero, slot, NULL)) return true;
+            break;
+        case BOT_ITEM_WARD:
+            if (fight && hero->health.value < hero->health.max_value * BOT_HERO_WARD_LIFE &&
+                !G_BotWardOut(hero, code) && G_BotUseItemAt(hero, slot, hero)) return true;
             break;
         case BOT_ITEM_RESTORE:
             break;
@@ -3167,6 +3232,42 @@ void G_BotPause(uint32_t player, bool paused) {
     if (bot && bot->vm) bot->paused = paused;
 }
 
+/* Runs the player's script up to its next wait and the triggers of the orders it gave, then a stop, replacement or
+ * error it asked for. False when the bot is gone or replaced. */
+static bool G_BotStep(uint32_t player) {
+    bot_t *bot = level.bots + player;
+    jass_runevents(bot->vm);
+    G_RunEventsNow(); /* the script's orders reach their triggers in the frame it gave them, as in 1.29.2 (#1230) */
+#ifdef WC3_TRACE_AI
+    G_BotTraceAssaultMovement(bot);
+#endif
+    G_BOT_TRACE_WAITS(player);
+    if (bot->stop_requested) { G_BotStop(player); return false; }
+    if (bot->restart_requested) {
+        player_t *owner = bot->player;
+        botMode_t mode = bot->pending_mode;
+        char script[MAX_PATHLEN];
+        strlcpy(script, bot->pending_script, sizeof(script));
+        G_BotStop(player);
+        G_BotStart(owner, script, mode);
+        return false;
+    }
+    if (jass_rterror_pending(bot->vm)) {
+        fprintf(stderr, "WC3 AI: player %u script %s stopped: %s\n", player, bot->script, jass_rterror_message(bot->vm));
+        G_BotStop(player);
+        return false;
+    }
+    return true;
+}
+
+/* StartMeleeAI and StartCampaignAI: 1.29.2 ran the new script's main inside the native up to its first wait, the
+ * triggers of its orders too; the first harvest pass logged before the map script's next line, and a Sleep(1.0) loop
+ * came back at whole seconds after it. Ours ran main on the next frame and the triggers on the one after (#1230). */
+void G_BotRunNow(player_t *player) {
+    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
+    if (bot && bot->vm && !bot->paused && !bot->restart_requested && !jass_isrunning(bot->vm)) G_BotStep(PLAYER_NUM(player));
+}
+
 void G_BotRunFrame(void) {
     FOR_LOOP(player, MAX_PLAYERS) {
         bot_t *bot = level.bots + player;
@@ -3176,30 +3277,11 @@ void G_BotRunFrame(void) {
         if (bot->paused) continue;
         G_BotApplyRepairPolicy(bot);
         G_BotUpdateGroupFlee(bot->player);
-        jass_runevents(bot->vm);
-#ifdef WC3_TRACE_AI
-        G_BotTraceAssaultMovement(bot);
-#endif
-        G_BOT_TRACE_WAITS(player);
-        if (bot->stop_requested) { G_BotStop(player); continue; }
-        if (bot->restart_requested) {
-            player_t *owner = bot->player;
-            botMode_t mode = bot->pending_mode;
-            char script[MAX_PATHLEN];
-            strlcpy(script, bot->pending_script, sizeof(script));
-            G_BotStop(player);
-            G_BotStart(owner, script, mode);
-            continue;
-        }
-        if (jass_rterror_pending(bot->vm)) {
-            fprintf(stderr, "WC3 AI: player %u script %s stopped: %s\n", player, bot->script,
-                jass_rterror_message(bot->vm));
-            G_BotStop(player);
-            continue;
-        }
+        if (!G_BotStep(player)) continue;
         G_BotUpdateDefendPlayer(bot->player);
         G_BotUpdateIndividualFlee(bot->player);
         G_BotUpdateHeroItems(bot->player);
         G_BotGatherHome(bot);
+        G_RunEventsNow(); /* AImove at the whole second reached its triggers then in 1.29.2 (5.008 s), ours at 5.1 (#1006) */
     }
 }

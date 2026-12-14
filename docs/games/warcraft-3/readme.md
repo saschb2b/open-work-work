@@ -212,6 +212,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Regeneration Auras And Fountains](regeneration-auras.md)
 - [Cinematics](cinematics.md)
 - [Cine filter](cine-filter.md)
+- [Camera height](camera-height.md)
 - [Time Of Day](time-of-day.md)
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
 - [JASS Timers](jass-timers.md)

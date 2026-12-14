@@ -485,6 +485,8 @@ float CM_GetWaterHeightAtPoint(float sx, float sy);
 int32_t CM_GetCliffLevelAtPoint(float sx, float sy);
 bool CM_TerrainPointIsWalkable(vec2_t const *location);
 bool CM_TerrainPointIsSwimmable(vec2_t const *location);
+/* The ground the game camera's target stands on: the game's own smoothing of the terrain, not CM_GetHeightAtPoint. */
+float CM_GetCameraHeightAtPoint(float sx, float sy);
 float CM_GetCameraHeightOffset(void);
 box2_t CM_GetWorldBounds(void);
 

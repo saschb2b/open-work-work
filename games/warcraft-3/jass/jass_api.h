@@ -78,6 +78,8 @@ typedef struct {
     bool (*TimerCoroutineValid)(handle_t timer, uint32_t generation);
     void (*VariableChanged)(cstring_t name, float before, float after);
     jassFunctionTrace_t FunctionTrace;
+    /* Optional real-time clock in milliseconds, read only while jass_profile is on. */
+    double (*Clock)(void);
 } jassHost_t;
 
 /* jass_check (jcheck.c): a script checked as World Editor checks it before it saves, against the declarations of the
@@ -135,6 +137,9 @@ bool   jass_dobuffer_ex(jass_t *j, string_t buffer, JASSMODE mode);
 bool   jass_hasfunction(jass_t *j, cstring_t name);
 void   jass_callbyname(jass_t *j, cstring_t name, bool spawn_coroutine);
 void   jass_runevents(jass_t *j);
+/* Milliseconds the VM's outermost calls and resumes took since the last call (natives they call included), and keep
+ * timing them while `on`: the JASS share of a tick, wherever in the frame a script runs. 0 without a host Clock. */
+double jass_profile(bool on);
 bool   jass_writesnapshot(jass_t *j, jassSnapshot_t *snapshot);
 bool   jass_readsnapshot(jass_t *j, jassSnapshot_t *snapshot);
 uint32_t  jass_programidentity(jass_t *j);

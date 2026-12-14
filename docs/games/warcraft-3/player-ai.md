@@ -124,6 +124,14 @@ Before adding roots, fix and test ownership:
 - retain one ordered command/data collection per AI player for `CommandAI` and the `CommandsWaiting` family, with removal order verified before implementation;
 - stop AI on restart, player removal, victory/defeat, and map unload.
 
+**When the script runs.** `StartMeleeAI` and `StartCampaignAI` run the new script's `main` up to its first wait
+before the native returns (`G_BotRunNow`). After that, `G_BotRunFrame` resumes it each frame through `G_BotStep`.
+Both dispatch the triggers of the orders the script gave in that same step (`G_RunEventsNow`). On Plunder Isle,
+1.29.2 logged the first `HarvestWood` pass before the map script's next line, then passes at 1.000 and 2.000 s from a
+`Sleep(1.0)` loop. Before this, ours ran `main` a frame later and its orders' triggers a frame after that, so every
+pass came 0.2 s late (#1230, `t_ai_pass_phase.c`). A C caller of `G_BotStart` (tests, a replacement inside the AI)
+still leaves the first step to the next frame.
+
 Do not allocate active AI merely because W3I says `MAP_CONTROL_COMPUTER`. Human02 has several computer slots, but only the player passed to `StartCampaignAI` owns this script. The native call starts or replaces the player's AI; `PauseCompAI` controls it.
 
 ## Gameplay Boundary
@@ -279,7 +287,7 @@ Human02's allied Uther patrol is map-trigger driven rather than an engine Patrol
 
 `CommandAI` appends to a per-player command stack; `CommandsWaiting`, `GetLastCommand`, `GetLastData`, and `PopLastCommand` expose Blizzard's newest-command consumer contract to the bound bot VM. Empty reads return zero, commands remain isolated by player, and pending storage is released on bot replacement or shutdown.
 
-`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned worker at most once across that pass. A worker is a unit whose abilities gather the resource, for every race ([gathering](player-ai-gathering.md)). Town IDs are the player's towns in the order their halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) were first seen finished, and a town keeps its ID when its hall is lost ([Towns Outlive Their Halls](#towns-outlive-their-halls)). Workers and legal mines/trees are selected by geometric distance to that town; workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
+`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned worker at most once across that pass. A worker is a unit whose abilities gather the resource, for every race ([gathering](player-ai-gathering.md)). Town IDs are the player's towns in the order their halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) were first seen finished, and a town keeps its ID when its hall is lost ([Towns Outlive Their Halls](#towns-outlive-their-halls)). Workers and mines are selected by geometric distance to that town, trees from the town's woodcutting list in turn ([gathering](player-ai-gathering.md#the-woodcutting-list)); workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
 
 TFT `Blizzard.j` calls `SetAllItemTypeSlots(11)` and `SetAllUnitTypeSlots(11)` during neutral-building initialization before either campaign map starts. Stock capacities are level defaults propagated to existing units; `SetItemTypeSlots` and `SetUnitTypeSlots` provide per-unit overrides, and later spawns inherit the current defaults. Neutral shops consume `Sellitems` or non-Hero `Sellunits` plus their authored stock fields for shared purchase/restock behavior; Tavern/Hero sales remain separate work. See [Neutral Shops And Mercenary Camps](neutral-shops.md).
 
@@ -823,6 +831,7 @@ script are never touched.
   | `AIfs` Figurine | Book of the Dead, Red Drake Egg, Spiked Collar, Demonic Figurine | in a fight with at least three nearby enemies and at least as many enemies as friends including the Hero |
   | `AIvu`, `AIvi` | Potions of Invulnerability and Invisibility | under 30% of its life, seen by an enemy within 800, not invulnerable |
   | `AHmt` Mass Teleport | Staff of Teleportation | the same moment, on the primary hall when that is farther than 1024 |
+  | `Ahwd` Healing Ward | Healing Wards (`AIhw`) | in a fight under `BOT_HERO_WARD_LIFE` (80%) of its life, where it stands, while none of its wards from the item lives |
 
   These are the rows of `bot_item_classes`; the moments of the last four groups are the measured ones above, their
   fraction and radius the flee policy's guesses (`BOT_INDIVIDUAL_FLEE_*`). One item a scan, slot order first:
@@ -863,8 +872,28 @@ script are never touched.
   nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
   (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
 - **Not used.** The Potions of Mana and Greater Mana, Mana Stone and Scroll of Mana, kept by the measured Heroes.
-  Scroll of Restoration (`AIra`) and Healing Wards (`Ahwd`), which retail used beside an army and not for a Hero
-  alone. Units other than Heroes use no items.
+  Scroll of Restoration (`AIra`), which Paladins on Plunder Isle read at 700 of 1000 life and 5 mana but a lone
+  Paladin never did (below). Units other than Heroes use no items.
+- **Healing Wards and Scroll of Restoration, a lone Hero** (#580, 1.29.2; three runs of `resto.j`, `resto2.j` and
+  `resto3.j` on a two-player map, not committed: Player 2 a Human computer under `StartMeleeAI human.ai` with a Town
+  Hall and three Peasants, one Paladin at a time with 1000 life and 155 mana and one item, its life held each second
+  at a level or let fall under enemy Footmen of 20000 life; every use and cast logged). In 41 scenes of 14 to 70 s:
+
+  | Situation | Healing Wards | Scroll of Restoration (5 mana) |
+  |---|---|---|
+  | held, a Footman at it | 780, 600, 500 and 300: placed 3, 9, 3 and 12 s in; 800 and 700 (twice): kept 14 s | 400, 700: kept |
+  | falling under one Footman | at 775, 776 and 588 (it crossed 776 without one in the last run) | kept to 748 |
+  | falling under three or six Footmen | not at 672 in 12 s | kept to 295, 159 and 95 |
+  | held, a Peasant at it | 800, 700: kept | 700: kept |
+  | quiet | 800, 700, 500: kept, also with three of its Footmen at 200 of 420 beside it | 850, 700, 400; full mana: kept |
+  | full life in a fight, three of its Footmen at 200 beside it | kept | full life and mana, five Footmen at 120: kept |
+  | fifteen more of its Heroes far away, 700 of 1000 and 5 mana | 800: kept | 700, 400, quiet and in a fight: kept |
+
+  So a ward goes down only in a fight and only under about four fifths of the Hero's life, at a wait that varied from
+  3 to 32 s; the engine places it at the first scan under `BOT_HERO_WARD_LIFE` (80%) where the Hero stands, while none
+  of its wards from the item lives (`G_BotWardOut`: the item has no cooldown; retail's lone Paladin placed its three
+  15 and 21 s apart while each lives 30 s, so that spacing is a guess). Test `t_bot_items_ward.c`. Scroll of
+  Restoration stays unused: no tried variable made a lone Paladin read it (#580).
 - **Summoning and offensive items, measured** (#580; a Plunder Isle splice, a computer Paladin of 1200 life beside
   its start with the items in his pack, every use and order logged). Quiet, 20 s at 40% life: nothing used. A fight
   at full life with three Footmen of 3000 life: the Inferno Stone 0.1 s in, on the fight, then the Wand of the Wind's

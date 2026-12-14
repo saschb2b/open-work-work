@@ -17,14 +17,16 @@ void free_slk_rows(slkTestData_t *rows);
 #define SREF(a, b, c, d) MAKEFOURCC(a, b, c, d)
 
 static char const sref_abilities[] =
-    "ID;PWXL;N;E\nB;X5;Y7;D0\n"
+    "ID;PWXL;N;E\nB;X5;Y9;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Rng1\"\n"
     "C;X1;Y2;K\"A1SB\"\nC;X2;K\"AHtb\"\nC;X3;K1\nC;X4;K\"air,ground,debris,enemy,neutral,organic\"\nC;X5;K600\n"
     "C;X1;Y3;K\"A1ER\"\nC;X2;K\"AEer\"\nC;X3;K1\nC;X4;K\"ground,enemy,neutral,organic\"\nC;X5;K800\n"
     "C;X1;Y4;K\"A1HL\"\nC;X2;K\"AHhb\"\nC;X3;K1\nC;X4;K\"air,ground,organic,notself,invu,vuln,nonancient\"\nC;X5;K800\n"
     "C;X1;Y5;K\"A1DC\"\nC;X2;K\"AUdc\"\nC;X3;K1\nC;X4;K\"air,ground,organic,notself,invu,vuln,nonancient\"\nC;X5;K800\n"
     "C;X1;Y6;K\"A1HW\"\nC;X2;K\"AOhw\"\nC;X3;K1\nC;X4;K\"air,ground,friend,self,vuln,invu,organic\"\nC;X5;K700\n"
-    "C;X1;Y7;K\"ACmi\"\nC;X2;K\"ACmi\"\nC;X3;K1\nC;X4;K\"_\"\nE\n";
+    "C;X1;Y7;K\"ACmi\"\nC;X2;K\"ACmi\"\nC;X3;K1\nC;X4;K\"_\"\n"
+    "C;X1;Y8;K\"A1CH\"\nC;X2;K\"ANch\"\nC;X3;K1\nC;X4;K\"air,ground,nonhero,enemy,neutral,organic\"\nC;X5;K700\n"
+    "C;X1;Y9;K\"A1WB\"\nC;X2;K\"Aweb\"\nC;X3;K1\nC;X4;K\"air,enemy,neutral\"\nC;X5;K500\nE\n";
 
 static char sref_text[256]; /* the last command error line written to the player */
 static bool sref_armed;     /* the layer byte of the command error was the last header byte */
@@ -162,6 +164,56 @@ TEST(wc3_spell_refusal, quick_cast_refusal_shows_the_line) {
     T_STREQ(sref_text, "Unable to target your own units.");
     T_EQ(sref_sounds, 1);
     T_ASSERT(w.player->client->menu.on_entity_selected != NULL);
+    sref_end(&w);
+}
+
+/* #1259, measured with refuse4.j: Charm (nonhero) on a Hero, Storm Bolt on a ward (refused as no unit at all) and on
+ * an ally's unit, Healing Wave on a Neutral Passive unit, Web (air only) on a ground unit, Holy Light on an
+ * invulnerable undead enemy, Death Coil on a full friendly undead. */
+static UnitBalance_t const sref_hero_balance = { .strength = 18 };
+
+TEST(wc3_spell_refusal, heroes_wards_allies_and_neutrals) {
+    srefWorld_t w = sref_begin(SREF('A','1','C','H'));
+    edict_t *hero = sref_unit(1, TARG_GROUND);
+    hero->data.UnitBalance = &sref_hero_balance;
+    T_STREQ(sref_click(&w, "A1CH", hero), "Unable to target Heroes.");
+    sref_end(&w);
+    w = sref_begin(SREF('A','1','S','B'));
+    T_STREQ(sref_click(&w, "A1SB", sref_unit(1, TARG_WARD)), "Must target a unit with this action.");
+    level.alliances[0][2] |= 1u << ALLIANCE_PASSIVE;
+    ((mapInfo_t *)level.mapinfo)->players[2].playerType = kPlayerTypeHuman;
+    T_STREQ(sref_click(&w, "A1SB", sref_unit(2, TARG_GROUND)), "Unable to target friendly units.");
+    level.alliances[0][2] &= ~(1u << ALLIANCE_PASSIVE);
+    sref_end(&w);
+    w = sref_begin(SREF('A','1','H','W'));
+    mapPlayer_t *slot = &((mapInfo_t *)level.mapinfo)->players[PLAYER_NEUTRAL_PASSIVE];
+    playerType_t const type = slot->playerType;
+    slot->playerType = kPlayerTypeNeutral; /* as a loaded map has it, passive towards player 0 (G_InitPlayerAlliances) */
+    level.alliances[0][PLAYER_NEUTRAL_PASSIVE] |= 1u << ALLIANCE_PASSIVE;
+    edict_t *passive = sref_unit(PLAYER_NEUTRAL_PASSIVE, TARG_GROUND);
+    passive->health.value = 100;
+    T_ASSERT(!S_SpellIsEnemy(w.hero, passive));
+    T_STREQ(sref_click(&w, "A1HW", passive), "Unable to target neutral units.");
+    T_FEQ(passive->health.value, 100.0f, 0.5f);
+    level.alliances[0][PLAYER_NEUTRAL_PASSIVE] &= ~(1u << ALLIANCE_PASSIVE);
+    slot->playerType = type;
+    sref_end(&w);
+}
+
+TEST(wc3_spell_refusal, air_only_web_and_the_undead_lines) {
+    srefWorld_t w = sref_begin(SREF('A','1','W','B'));
+    T_STREQ(sref_click(&w, "A1WB", sref_unit(1, TARG_GROUND)), "Must target an air unit.");
+    sref_end(&w);
+    w = sref_begin(SREF('A','1','H','L'));
+    edict_t *ghoul = sref_unit(1, TARG_GROUND);
+    ghoul->script_unit_types |= 1u << 14; /* undead */
+    G_SetUnitFlag(ghoul, UNIT_FLAG_INVULNERABLE, true);
+    T_STREQ(sref_click(&w, "A1HL", ghoul), "That target is invulnerable.");
+    sref_end(&w);
+    w = sref_begin(SREF('A','1','D','C'));
+    ghoul = sref_unit(0, TARG_GROUND);
+    ghoul->script_unit_types |= 1u << 14;
+    T_STREQ(sref_click(&w, "A1DC", ghoul), "Already at full health.");
     sref_end(&w);
 }
 

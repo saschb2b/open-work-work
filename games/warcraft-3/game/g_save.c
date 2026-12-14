@@ -249,7 +249,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 76: map flags and direct launch random stream (native 216). */
 /* Browser version 77: the creep camp discs players remember after the creeps went (native 217). */
 /* Browser version 78: edict_t.camp_tier, the creep camp rank a creep kept from map start (native 218). */
-static uint32_t const save_version = 78;
+/* Browser version 79: movement_t.path_request, a walker's unserved path request, cleared on load (native 219). */
+static uint32_t const save_version = 79;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -365,7 +366,9 @@ static uint32_t const save_version = 78;
 /* Version 216 keeps map flags and the next direct launch draw across a load (#1176). */
 /* Version 217 stores the creep camp discs players remember after the creeps went, after the FOW (#1197). */
 /* Version 218 adds edict_t.camp_tier: the creep camp rank a creep kept from the end of main() (#1096). */
-static uint32_t const save_version = 218;
+/* Version 219 adds movement_t.path_request, a walker's unserved path request; it is cleared on load, so a request
+ * pending at the save is served at once (#1228). */
+static uint32_t const save_version = 219;
 
 #endif
 
@@ -1102,6 +1105,7 @@ static field_t const movement_fields[] = {
     TF(movement_t, nav_state, F_IGNORE, 0, FIELD_RUNTIME),
     TF(movement_t, path, F_IGNORE, 0, FIELD_RUNTIME),
     TF(movement_t, local_route, F_IGNORE, 0, FIELD_RUNTIME),
+    TF(movement_t, path_request, F_IGNORE, 0, FIELD_RUNTIME),
     { NULL, 0, 0, 0, 0, 0 }
 };
 

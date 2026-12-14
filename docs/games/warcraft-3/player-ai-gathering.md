@@ -82,6 +82,36 @@ would pull it out of the mine every one to three seconds.
 A unit in a captain's roster is never taken for harvesting and never counted as a harvester: the Ghouls
 `SetAssaultGroup` claimed stay with the attack wave.
 
+## The Woodcutting List
+
+A town's woodcutters do not all go to its nearest tree (#1226). 1.29.2 lists up to eight trees at the town's first
+wood pass and sends each woodcutter it orders to the next slot, in turn across passes, wrapping after the last.
+Native: `botTown_t.trees`, filled by `G_BotListTrees` and handed out by `G_BotNextTree` in `G_BotHarvest`, for a
+worker carrying nothing. `G_BotTownTree`, a new Wisp's job, still names the nearest tree.
+
+The probes ran on Plunder Isle with the custom script `ClearHarvestAI` + `HarvestWood(0, 20)` every second. Every
+tree within 1500 of the hall was removed and eight were placed by script at known distances. Each run had the five
+starting Peasants, then new ones. The probe names are those of #1226's measurement comments:
+
+| Probe | Setup | What it showed |
+|---|---|---|
+| `treectl` | 8 trees on open ground | Order by straight-line distance from the hall (not creation order, not octile). Start: slots 1-5. Eight new: 6, 7, 8, 1, ..., 5, though the first five still cut 1-5. Six more: 6, 7, 8, 1, 2, 3 |
+| `treectl2` | A closed wall around the nearest tree; 4 nearer trees added in scene 2 | The walled tree stayed first, its worker walking around: no path distance. The 4 new trees were never handed out: the list is kept |
+| `treectl12` | 12 trees | The turn wraps after 8: the list holds 8 |
+| `treectlkill` | Slots 2 and 6 (the next) killed, no other tree | The dead slots are passed over: T8, T7, T2, T3, T6, T5, T8, T7 |
+| `treectlrefill` | Same kill as two nearer trees stand up | List made afresh, the turn going on at slot 6 |
+| `treeorder` | Plunder Isle's own forest | Same turn pattern; the list is the order below, not the 8 nearest |
+
+**Not reproduced: the list's own order (#1296).** In every probe the list is a valid binary min-heap array (each slot nearer
+than its children), not always sorted: `treectl12` had T6 (832) before T3 (815). Plunder Isle left out a tree at 960
+and one at 995 while listing one at 1049. Building a heap capped at 8 from the trees in the order
+`EnumDestructablesInRect` returns them, in the doo file's order or in sorted grid scans, matched none of those. The
+enumeration retail uses is still unknown. `G_BotListTrees` keeps the 8 nearest, nearest first: it gives the same
+list as retail on open ground with distinct distances, the case `t_ai_tree_list.c` covers.
+
+Retail ordered the new workers of a pass newest first. `G_BotHarvest` still takes the worker nearest the town
+first, so which worker gets which slot differs (#1295). The slots go out in the same order.
+
 ## Not Done
 
 - Expansion for all four races, a town founded by a Haunted Mine and the Night Elf expansion's entangle are in

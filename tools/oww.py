@@ -8,6 +8,7 @@
   tools/oww.py linux [TARGET|VAR=VALUE ...]         the same make in CI's Linux image (Docker); --reset drops its tree
   tools/oww.py docs                                 CI's strict docs build (mkdocs, or a Python container without it)
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
+  tools/oww.py tick MAP [--ticks N] [--runs N] [--budget-ms MS]  server tick per tick against a budget (oww_tick.py)
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
   tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
@@ -702,6 +703,15 @@ def main() -> int:
     s.add_argument("--size", default="1920x1080", help="window size, one of common/video_modes.h")
     s.add_argument("--visible", dest="hidden", action="store_false", default=None, help="show the window")
     s.add_argument("--home", help="scratch user folder: the game reads and writes HOME/warcraft-3, not yours")
+    k = sub.add_parser("tick", help="server tick per tick on one map (mean/p95/p99 by part) against a budget")
+    k.add_argument("map", help="Maps/... path of a map in the data or user folder")
+    k.add_argument("--ticks", type=int, default=3000, help="ticks measured after the warm-up (10 per game second)")
+    k.add_argument("--warmup", type=int, default=300, help="ticks left out first")
+    k.add_argument("--budget-ms", type=float, default=20.0, help="exit 1 when a run's p99 tick is over this")
+    k.add_argument("--runs", type=int, default=1, help="repeat the run and print the spread")
+    k.add_argument("--roc", action="store_true", help="Reign of Chaos instead of The Frozen Throne")
+    k.add_argument("--debug", action="store_true", help="the debug build instead of build/release")
+    k.add_argument("--home", help="scratch user folder: the game reads and writes HOME/warcraft-3, not yours")
     r = sub.add_parser("roundtrip", help="read and write maps through the map-file codecs")
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     m = sub.add_parser("melee", help="World Editor's melee rule against the maps' melee flag")
@@ -771,6 +781,12 @@ def main() -> int:
     if args.cmd in ("doctor", "build", "test", "docs"):
         ok, text = (doctor() if args.cmd == "doctor" else run_make(*args.what) if args.cmd == "build"
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
+        print(text)
+        return 0 if ok else 1
+    if args.cmd == "tick":
+        import oww_tick
+        ok, text = oww_tick.run(args.map, args.ticks, args.warmup, args.budget_ms, args.runs, args.roc, args.debug,
+                                args.home, extra)
         print(text)
         return 0 if ok else 1
     if args.cmd in ("roundtrip", "melee", "jassgen", "misc"):

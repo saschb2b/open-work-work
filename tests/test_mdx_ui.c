@@ -157,7 +157,7 @@ TEST(mdx_ui, particles_upload_once_preserving_material_runs_and_vertices) {
     GLenum const sources[] = {GL_SRC_ALPHA, GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE, GL_ONE};
     GLenum const dests[] = {GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO, GL_SRC_COLOR, GL_ONE, GL_ZERO};
     test_particles_reset();
-    for (int i = 7; i >= 0; --i) {
+    FOR_LOOP(i, 8) { /* spawn order is draw order within a priority: the newest lands on top (#1184) */
         cparticle_t *p = R_SpawnParticle();
         *p = (cparticle_t){ .next = p->next, .texture = particle_textures + (i == 2 || i == 3),
             .blend_mode = modes[i], .org = {i, 2*i, 3*i}, .vel = {4, 0, 0}, .accel = {0, 8, 0},
@@ -213,7 +213,7 @@ TEST(mdx_ui, full_particle_pool_uses_one_upload_and_standalone_draws_replace_it)
     test_particles_reset();
     FOR_LOOP(i, MAX_PARTICLES) {
         cparticle_t *p = R_SpawnParticle();
-        *p = (cparticle_t){ .next = p->next, .texture = particle_textures + (i >= MAX_PARTICLES / 2),
+        *p = (cparticle_t){ .next = p->next, .texture = particle_textures + (i < MAX_PARTICLES / 2),
             .lifespan = 1, .midtime = 128, .size = {1, 1, 1}, .blend_mode = BLEND_MODE_BLEND };
     }
     R_DrawParticles();
@@ -244,7 +244,7 @@ TEST(mdx_ui, particles_batch_interleaved_textures_without_reordering) {
     test_particles_reset();
     memset(&particle_perf, 0, sizeof(particle_perf));
     pcap.bound[1] = 999;
-    for (int i = 10; i >= 0; --i) {
+    FOR_LOOP(i, 11) {
         cparticle_t *p = R_SpawnParticle();
         *p = (cparticle_t){ .next = p->next, .texture = textures + order[i], .org = {i, 0, 0},
             .lifespan = 1, .midtime = 128, .size = {1, 1, 1},
@@ -709,3 +709,4 @@ TEST(mdx_ui, model_camera_vertical_fov_is_three_fifths_of_authored_fov) {
 #include "tests/test_mdx_ui_weather_cells.inc"
 #include "tests/test_mdx_ui_weather_emitters.inc"
 #include "tests/test_mdx_ui_particle_priority.inc"
+#include "tests/test_mdx_ui_particle_draw_order.inc"

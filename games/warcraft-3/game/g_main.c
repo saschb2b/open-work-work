@@ -1365,12 +1365,14 @@ bool G_SkipCutscene(void) {
 }
 
 vec3_t G_MakeServerOrigin(float x, float y, float z_offset) {
-    return (vec3_t){ x, y, CM_GetHeightAtPoint(x, y) + CM_GetCameraHeightOffset() + z_offset };
+    return (vec3_t){ x, y, CM_GetCameraHeightAtPoint(x, y) + CM_GetCameraHeightOffset() + z_offset };
 }
 
-/* Compose an exact server camera sample; the client replaces only its terrain base with the blurred render sample. */
+/* Compose a server camera sample on the camera's smoothed ground, the one 1.29.2's GetCameraTargetPositionZ reports and
+ * the client's renderer draws on; it was the exact ground under the target, which a cliff or a bump moved by its whole
+ * height (#1233). */
 static vec3_t G_MakeCameraOrigin(gameClient_t *client, float x, float y, float z_offset) {
-    float const base = CM_GetHeightAtPoint(x, y) + CM_GetCameraHeightOffset();
+    float const base = CM_GetCameraHeightAtPoint(x, y) + CM_GetCameraHeightOffset();
     client->camera.target_height = base;
     return (vec3_t){ x, y, base + z_offset };
 }
@@ -1525,7 +1527,7 @@ static void G_UpdateCameraOrientTarget(gameClient_t *client, edict_t *target) {
     camera_target = Vector3_add(&client->camera.orient_eye,
         &(vec3_t){ direction.x * distance / length, direction.y * distance / length,
                    direction.z * distance / length });
-    base = CM_GetHeightAtPoint(camera_target.x, camera_target.y) + CM_GetCameraHeightOffset();
+    base = CM_GetCameraHeightAtPoint(camera_target.x, camera_target.y) + CM_GetCameraHeightOffset();
 
     client->camera.state.position = (vec2_t){ camera_target.x, camera_target.y };
     client->camera.state.z_offset = camera_target.z - base;
@@ -2097,6 +2099,7 @@ static void G_RunFrame(void) {
      * boundary, so consume the newly published terminal result event before
      * this becomes the last simulation frame. */
     G_DrainPausedResultEvents();
+    G_PerfMark(G_PERF_AI); /* computer players' scripts and the C that serves them, apart from the map's own */
     G_BotRunFrame();
 
     G_PerfMark(G_PERF_CLIENTS);

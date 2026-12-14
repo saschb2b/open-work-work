@@ -49,6 +49,9 @@ Issue [#553](https://github.com/saschb2b/open-work-work/issues/553).
    rejoin forgets its game (`CL_RejoinFailed`), so the next search asks about an older kept Internet game (the list
    asks only the newest one's host); a LAN rejoin keeps its token.
 
+A guest whose Internet game was lost (a timeout, its room gone) can also rejoin from the disconnect notice
+([Rejoin button](rejoin-button.md)).
+
 No wire message changed: `svc_rejoin`, the connect userinfo and `client_reject` are protocol 29's. Lobby attributes
 did not change either.
 
@@ -56,7 +59,6 @@ did not change either.
 
 - Only the newest kept Internet game's host is asked: a newer game that ended without a failed rejoin hides an older
   one that still runs.
-- No Rejoin button on the disconnect screen ([#1237](https://github.com/saschb2b/open-work-work/issues/1237)).
 - A rejoin from another install (another Product User ID) is not admitted: the host holds the ID that began.
 - The adapter half was not built against the SDK or run live: this fork's CI has no EOS job
   ([#1235](https://github.com/saschb2b/open-work-work/issues/1235)).
