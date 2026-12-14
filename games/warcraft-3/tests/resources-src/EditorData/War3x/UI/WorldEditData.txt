@@ -210,6 +210,8 @@ text=WESTRING_OE_CAT_TEXT
 // The Object Editor's asset picker (docs/editor/asset-picker.md): World Editor's own icons and models first.
 [ExtraIcons]
 00=0,ReplaceableTextures\WorldEditUI\TestStart-X.blp,WESTRING_STARTLOCATION
+01=1,ReplaceableTextures\WorldEditUI\TestTft-X.blp,WESTRING_STARTLOCATION
 
 [ExtraModels]
 00=0,Objects\Test\StartLocation-X,WESTRING_STARTLOCATION
+01=1,Objects\Test\TftOnly-X,WESTRING_STARTLOCATION

@@ -1,7 +1,8 @@
 /*
  * ed_object_pick.h - the Object Editor's asset picker (ed_object_pick.c, docs/editor/asset-picker.md): the value
- * dialog of a field of type icon or model. Two tabs, the map's imported files (WESTRING_SNE_IMPORTED) and the game
- * data's (WESTRING_SNE_INTERNAL), a filter that ranks by the Command Palette's fuzzy score, the icons as a grid of
+ * dialog of a field of type icon, model, modelList (a click adds a model to the list or takes it away) or soundLabel
+ * (the UI\SoundInfo tables' labels, with Play and Stop). Two tabs, the map's imported files (WESTRING_SNE_IMPORTED)
+ * and the game data's (WESTRING_SNE_INTERNAL), a filter that ranks by the Command Palette's fuzzy score, the icons as a grid of
  * pictures with their names, and the path as a field that takes any path. OK sets the field as the value dialog
  * does, one edit. ed_we.c hands it World Editor's data, ed_object_ui.c the dialog.
  */

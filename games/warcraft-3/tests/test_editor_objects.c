@@ -126,8 +126,9 @@ static void TO_StepFields(void) {
     case 0: if (ed.doc.open && TO_Walk(to_hxft)) to_click = 0, te.stage++; break;
     case 1:
         if (!TE_Find(TO_T("Werte-# - Trefferpunkte-#"))) break;
-        T_EQ(TO_Fields(), 10u); /* unam unsf uhpm udty ubpx ubpy uico umdl uspe ucam: version 1 fields too */
+        T_EQ(TO_Fields(), 12u); /* unam unsf uhpm udty ubpx ubpy uico umdl umsl uspa uspe ucam: version 1 fields too */
         T_ASSERT(TE_Find(TO_T("Grafik-# - Modell-#"))); /* umdl, the model field test_editor_model_view.c picks */
+        T_ASSERT(TE_Find(TO_T("Grafik-# - Spezialgrafik-#"))); /* uspa, which test_editor_listpick.c picks with umsl */
         T_ASSERT(TO_Is(TO_T("Werte-# - Trefferpunkte-#"), to_editions[to_ed].hp));
         T_ASSERT(TO_Is(TO_T("Kampf-# - Rüstungsart-#"), to_editions[to_ed].def));
         T_ASSERT(TO_Is(TO_T("Text-# - Name-#"), TO_T("Fußvolk-#")));
@@ -142,7 +143,7 @@ static void TO_StepFields(void) {
     case 2: if (TO_Walk(to_more) || to_more[to_click] == to_more[2]) te.stage++; break;
     case 3:
         if (!TE_Find(TO_T("Wegfindung-# - Platzierung verhindert-#"))) break;
-        T_EQ(TO_Fields(), 11u);
+        T_EQ(TO_Fields(), 13u);
         T_ASSERT(TO_Is(TO_T("Wegfindung-# - Platzierung verhindert-#"), to_editions[to_ed].prevent));
         te.stage++;
         break;

@@ -138,7 +138,7 @@ TEST(editor_objpick, the_model_list_holds_world_editors_extras_and_the_game_mode
         tp_ed = e;
         editorExport_t const ex = GetEditorAPI(&te_import);
         T_ASSERT(ex.Init(tp_editions[e].map));
-        T_ASSERT(Ed_PickTakes("model") && !Ed_PickTakes("modelList") && !Ed_PickTakes("string"));
+        T_ASSERT(Ed_PickTakes("model") && !Ed_PickTakes("string")); /* modelList and soundLabel: test_editor_listpick.c */
         snprintf(path, sizeof(path), "Objects\\Test\\StartLocation-%c.mdl", tp_editions[e].tag);
         T_ASSERT(TP_Lists("model", false, path, TP_T("Startposition-#")));
         T_ASSERT(TP_Lists("model", false, "Units\\Test\\Footman.mdl", NULL)); /* the game's .mdx, as the tables name it */

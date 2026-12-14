@@ -245,7 +245,7 @@ at the same place conflict.
 | [Object Editor: a new object's id](editor/object-new-id.md) | The new object dialog shows the id World Editor's rule gives and takes a typed one |
 | [Abilities and Buffs/Effects](editor/abilities.md) | The Object Editor's Abilities and Buffs/Effects tabs over `w3a` and `w3h`: each ability's own Data fields, levels and data pointers, what the retail files hold |
 | [Object Editor: colour codes previewed](editor/object-tooltip-preview.md) | A text with the game's colour and line codes drawn under the value dialog as the game draws it |
-| [Object Editor: the asset picker](editor/asset-picker.md) | An icon or a model field chosen from the map's imports or the game data: tabs, filter, icon grid, the path field |
+| [Object Editor: the asset picker](editor/asset-picker.md) | An icon, model, model list or sound label field chosen from the map's imports or the game data: tabs, filter, icon grid, Play for a label, the path field |
 | [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
 | [When an edit ends the melee map](editor/melee-toast.md) | A toast with What changes? and Undo, World Editor's list of reasons with what the game does differently, the Inspector's "Melee Map: No, because ..." |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
