@@ -261,6 +261,15 @@ class ObserveLate(unittest.TestCase):
                          [True] * 9 + [False, True])
 
 
+class OtherTeam(unittest.TestCase):
+    def test_the_guest_leaves_its_team_without_joining_the_hosts(self):
+        """A 1v1 on a four-team map: the guest on team 2 moved onto the host's team 1, and Start was refused."""
+        self.assertEqual(lan_pair.other_team("1", "0", 4), "2")
+        self.assertEqual(lan_pair.other_team("2", "0", 4), "1")
+        self.assertEqual(lan_pair.other_team("1", "0", 2), "0")  # two teams: the host's is the only other
+        self.assertEqual(lan_pair.other_team("0", "0", 0), "1")  # no team count yet: as before
+
+
 class CommandFile(unittest.TestCase):
     def test_waits_until_the_game_took_the_last_file(self):
         """The game deletes the file after running it; replacing an unread one dropped its commands."""

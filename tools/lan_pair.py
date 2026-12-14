@@ -258,6 +258,13 @@ def move_within_force(host: Instance, guest: Instance, slot: str, team: str, che
         shoot_pair(host, guest, "-moved", "after the move")
 
 
+def other_team(own: str, host_team: str, teams: int) -> str:
+    """The team the guest moves to: neither its own nor the host's, or the host refuses Start with every player on
+    one team (a 1v1 moved the guest onto the host's team); a map of two teams leaves only the host's."""
+    free = [str(t) for t in range(max(teams, 2)) if str(t) not in (own, host_team)]
+    return free[0] if free else ("1" if own == "0" else "0")
+
+
 def pick_own_slot(host: Instance, guest: Instance, check) -> None:
     """The guest picks Orc, then a team, on its own slot, and the host's lobby shows each (issue #572): another team
     on a free map; on a map's custom forces (WarChasers) its own force, which moves it to the force's next open slot
@@ -275,7 +282,10 @@ def pick_own_slot(host: Instance, guest: Instance, check) -> None:
         shoot_team_popup(guest, slot)
         move_within_force(host, guest, slot, team, check)
         return
-    guest.command(f"menu_game_setup_slot_team {slot} {1 if team == '0' else 0}")
+    host_team = re.findall(r'client lobby slot \d+ local: .* team=(\d+) ', host.log())
+    teams = re.findall(r"CL_ParseLobbySetup: .* teams=(\d+)", guest.log())
+    guest.command(f"menu_game_setup_slot_team {slot} "
+                  f"{other_team(team, host_team[-1] if host_team else '0', int(teams[-1]) if teams else 0)}")
     check(f"the host sees {guest.name} move from team {int(team) + 1}",
           host.wait(rf'client lobby slot {slot}: .* race=orc team=(?!{team}\b)\d+ .*name="{guest.name}"', 15))
 
@@ -1016,6 +1026,7 @@ def main() -> int:
             check("host checked Join In Progress", host.click("JoinInProgressCheckBox"))
             if args.observe_delay:
                 host.command(f"menu_advanced_delay {OBSERVER_DELAY_ROWS[args.observe_delay]}")
+                print(f"     screenshot host's Advanced Options: {host.screenshot(run_dir, '-advanced') or 'none'}")
             host.command("menu_lan_advanced 0")
         if args.on_defeat:  # row 1: Observers on Defeat
             host.command("menu_lan_advanced 1", "menu_advanced_observers 1", "menu_lan_advanced 0")
