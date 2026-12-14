@@ -7,6 +7,7 @@
  * engine's `+test` command calls Test_Run here.
  */
 #include <errno.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,9 @@
 #define test_rmdir(path) _rmdir(path)
 #else
 #include <dirent.h>
+#include <fcntl.h>
+#include <signal.h>   // kill(pid, 0): is a lock-less folder's process alive
+#include <sys/file.h> // flock: the folder's owner lock
 #include <unistd.h>
 #define test_getpid() getpid()
 #define test_mkdir(path) mkdir(path, 0700)
@@ -33,8 +37,18 @@
 
 #define TEST_TEMP_PATH_SIZE 512 // bytes; holds a long $TMPDIR plus the per-process directory and file name
 #define TEST_TEMP_RING 32       // paths; no test keeps more than a few alive at once
+#define TEST_STALE_SECS (24 * 60 * 60) // seconds; a lock-less folder (a build before the owner lock) whose pid is gone
+                                       // is a dead run's once it is this old: a run in another pid namespace (a
+                                       // sandbox) has a pid this process cannot see, and no run lasts a day
+#define TEST_TEMP_PREFIX "openwarcraft3-tests-"
+#define TEST_OWNER ".owner" // the file in each folder whose lock its live process holds
 
 static char test_temp_dir[TEST_TEMP_PATH_SIZE];
+#ifdef _WIN32
+static HANDLE test_owner = INVALID_HANDLE_VALUE;
+#else
+static int test_owner = -1;
+#endif
 
 /* Tests create nested directories (a scratch home with saves/ and Maps/), so removal recurses on every platform. On
  * Windows it used to remove only an empty folder: every run left its tree in %TEMP%, and a later run that Windows gave
@@ -80,11 +94,91 @@ int Test_FreshDir(const char *dir) {
     return -1;
 }
 
+/* The process holds its folder's owner lock until it ends, however it ends: the system drops a lock with its
+ * process, SIGKILL and a crash included, and a lock means the same in every pid namespace, where a pid does not. */
+static void Test_TakeOwner(const char *dir) {
+    char path[TEST_TEMP_PATH_SIZE + sizeof(TEST_OWNER)];
+    snprintf(path, sizeof(path), "%s/" TEST_OWNER, dir);
+#ifdef _WIN32
+    test_owner = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, NULL);
+    if (test_owner == INVALID_HANDLE_VALUE)
+        fprintf(stderr, "Test_TempPath: cannot hold %s (error %lu); a later run may take it for a dead run's\n", path, GetLastError());
+#else
+    test_owner = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    if (test_owner < 0 || flock(test_owner, LOCK_EX | LOCK_NB))
+        fprintf(stderr, "Test_TempPath: cannot lock %s: %s; a later run may take it for a dead run's\n", path, strerror(errno));
+#endif
+}
+
+/* True while the run that made dir lives: its owner lock is held, or, with no owner file (a build before the lock, or
+ * a run between its mkdir and its lock), its pid is alive or the folder is younger than TEST_STALE_SECS. */
+static bool Test_OwnerLive(const char *dir, long pid) {
+    char path[TEST_TEMP_PATH_SIZE * 2 + sizeof(TEST_OWNER)];
+    struct stat st;
+    bool live;
+    if (snprintf(path, sizeof(path), "%s/" TEST_OWNER, dir) >= (int)sizeof(path)) return true; /* not ours to judge */
+#ifdef _WIN32
+    HANDLE file = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL), proc;
+    if (file != INVALID_HANDLE_VALUE) return CloseHandle(file), false;
+    if (GetLastError() == ERROR_SHARING_VIOLATION) return true;
+    proc = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
+    live = proc && WaitForSingleObject(proc, 0) == WAIT_TIMEOUT;
+    if (proc) CloseHandle(proc);
+#else
+    int fd = open(path, O_RDWR | O_CLOEXEC);
+    if (fd >= 0) {
+        live = flock(fd, LOCK_EX | LOCK_NB) != 0;
+        close(fd); /* drops the lock this probe may have taken */
+        return live;
+    }
+    live = kill((pid_t)pid, 0) == 0 || errno == EPERM;
+#endif
+    return live || stat(dir, &st) != 0 || time(NULL) - st.st_mtime < TEST_STALE_SECS;
+}
+
+static void Test_SweepOne(const char *root, const char *name) {
+    char dir[TEST_TEMP_PATH_SIZE * 2], *end;
+    long pid;
+    if (strncmp(name, TEST_TEMP_PREFIX, sizeof(TEST_TEMP_PREFIX) - 1)) return;
+    pid = strtol(name + sizeof(TEST_TEMP_PREFIX) - 1, &end, 10);
+    /* this process's own name is Test_TempDir's to empty */
+    if (*end || pid <= 0 || pid == (long)test_getpid()) return;
+    if (snprintf(dir, sizeof(dir), "%s/%s", root, name) >= (int)sizeof(dir) || Test_OwnerLive(dir, pid)) return;
+    Test_RemoveTree(dir);
+}
+
+/* A run that a signal, a crash, a timeout or a closing sandbox ends never reaches atexit, and its folder stayed: one
+ * machine had 171 of them in /tmp in December 2026. Each run now removes those of runs that have ended. */
+void Test_SweepStale(const char *root) {
+#ifdef _WIN32
+    char pattern[TEST_TEMP_PATH_SIZE * 2];
+    WIN32_FIND_DATAA entry;
+    HANDLE find = snprintf(pattern, sizeof(pattern), "%s/" TEST_TEMP_PREFIX "*", root) < (int)sizeof(pattern) ?
+                  FindFirstFileA(pattern, &entry) : INVALID_HANDLE_VALUE;
+    for (BOOL more = find != INVALID_HANDLE_VALUE; more; more = FindNextFileA(find, &entry))
+        if (entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) Test_SweepOne(root, entry.cFileName);
+    if (find != INVALID_HANDLE_VALUE) FindClose(find);
+#else
+    DIR *dir = opendir(root);
+    struct dirent *entry;
+    while (dir && (entry = readdir(dir)))
+        Test_SweepOne(root, entry->d_name);
+    if (dir) closedir(dir);
+#endif
+}
+
+/* The owner file closes first: Windows deletes no open file. */
 static void Test_RemoveTempDir(void) {
+#ifdef _WIN32
+    if (test_owner != INVALID_HANDLE_VALUE) CloseHandle(test_owner), test_owner = INVALID_HANDLE_VALUE;
+#else
+    if (test_owner >= 0) close(test_owner), test_owner = -1;
+#endif
     Test_RemoveTree(test_temp_dir);
 }
 
 static const char *Test_TempDir(void) {
+    char root[TEST_TEMP_PATH_SIZE];
     const char *base;
     size_t len;
 
@@ -97,10 +191,13 @@ static const char *Test_TempDir(void) {
     if (!base || !*base) base = "/tmp";
     len = strlen(base);
     while (len > 1 && (base[len - 1] == '/' || base[len - 1] == '\\')) len--;
-    snprintf(test_temp_dir, sizeof(test_temp_dir), "%.*s/openwarcraft3-tests-%ld", (int)len, base, (long)test_getpid());
+    snprintf(root, sizeof(root), "%.*s", (int)len, base);
+    Test_SweepStale(root);
+    snprintf(test_temp_dir, sizeof(test_temp_dir), "%.*s/" TEST_TEMP_PREFIX "%ld", (int)len, base, (long)test_getpid());
     /* A folder of this name is an earlier process's (killed, crashed, or a pid handed out again): no live process but
      * this one has the pid, so it starts empty instead of being taken over with what that run left. */
     Test_FreshDir(test_temp_dir);
+    Test_TakeOwner(test_temp_dir);
     atexit(Test_RemoveTempDir);
     return test_temp_dir;
 }

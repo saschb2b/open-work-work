@@ -9,7 +9,8 @@ screenshot workflow is in [rendering-scene-workflow.md](rendering-scene-workflow
 
 `tools/oww.py shot [START] [--roc] [--frame N]` does everything
 below: hidden window, your data, one captured frame, the log lines that matter. `tools/oww.py doctor` says where
-the data comes from.
+the data comes from. To click, type, cheat and take several shots, give it an [input script](#input-scripts)
+instead of writing a driver of your own.
 
 `tools/oww.py shot` takes `menu`, any `menu_<scene>` command, or a map path (`Maps/(4)LostTemple.w3m`,
 `Maps/Campaign/Human01.w3m`); 60 frames are about one second (menus settle by 360, maps by 900). Any scripted run
@@ -21,10 +22,81 @@ over a second is enough). On Windows a built program finds its DLLs through `PAT
 `env=oww.tool_env()`. Prefer `tools/oww.py shot` to hand-rolled launches. Read the picture before saying a visual change works.
 
 `tools/oww.py shot START --base [REF]` shoots the scene twice, with this checkout's build and with REF's (default:
-the merge-base with `origin/dev`), built in a detached worktree kept at `build/baseline/src`, so only the first
-baseline build is a full one. `tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]` puts pictures side by side
+the merge-base with `origin/dev`), built in one detached worktree that every worktree shares, the main checkout's
+`build/baseline/src`, so only the first baseline build on the machine is a full one; a lock lets one session check
+it out, build and shoot at a time, and another waits. `tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]` puts pictures side by side
 and prints where and how much they differ, in place of a throwaway Pillow script; `tools/oww.py media PR FILE...`
 puts them on `pr-media` ([pull requests](pull-requests.md#the-pr-media-branch)).
+
+## Input scripts
+
+`--do "..."` (or `--do-file FILE`; both given, `--do` runs first) replaces the single frame with a script, and
+`tools/oww.py retail MAP --do "..."` runs the same verbs against retail 1.29.2, so a parity scene is one script on
+both sides. The answer names every shot; a failing step stops the run and names its line.
+
+```sh
+tools/oww.py shot 'Maps/(4)LostTemple.w3m' --size 1024x768 \
+    --do "wait 2; shot start; console greedisgood 500; drag 380 240 640 440; shot selected; rclick 760 220; wait 3; shot moved"
+tools/oww.py retail "$WC3DATA/Maps/FrozenThrone/(4)LostTemple.w3x" --size 1024x768 --do "wait 25" --do-file scene.txt
+tools/oww.py shot menu --roc --home "$(mktemp -d)" --do-file tools/parity/scenarios/menu-custom-game.txt
+```
+
+Statements are split by `;` or line breaks; `#` starts a comment to the end of its line.
+
+| Verb | Does | Both engines |
+|---|---|---|
+| `wait S`, `wait Nf` | Seconds (`1.5`) or frames (`90f`), at 60 frames a second | yes |
+| `click X Y`, `rclick X Y`, `dclick X Y` | Left, right (an order) or double click | yes |
+| `move X Y` | The pointer there, no click | yes |
+| `drag X1 Y1 X2 Y2` | Left button held from one point to the other: a box select | yes |
+| `key K` | `Escape`, `Return`, `Tab`, `Space`, `F1`..`F12`, arrows, `PageUp`, a letter or digit, with `ctrl+`, `shift+`, `alt+` | yes |
+| `type TEXT` | Text into the focused field (a profile name, a chat line already open) | yes |
+| `console TEXT` | A chat line as a player types it: cheats such as `greedisgood 500`, `iseedeadpeople` | yes |
+| `shot NAME` | The frame as `NAME.jpg` (ours, beside the log in `build/shots/<time>/`) or `NAME.png` (retail, `build/retail/shots/<time>/`) | yes |
+| `cmd TEXT` | Any engine console command (`uidump`, `units`, `status`); its lines land in the log | ours |
+| `uiwait FRAME [S]` | Until a menu frame is visible, enabled, interactive and hit at its centre (20 s) | ours |
+| `uiclick FRAME` | Click a menu frame by name; fails unless the game answers `UICLICK ok` (tries again while a screen slides in) | ours |
+| `mark`, `waitlog S REGEX` | Until a log line after the last mark matches | ours |
+
+- **Coordinates** are pixels of the shot: the window of `shot --size` (1920x1080 unless given) or the screen of
+  `retail --size` (1024x768), from the top left. Give both runs the same `--size` for one scene on both.
+- **Our engine** runs the script as console commands, frame-exact, once START is on screen (a map's script starts
+  after its loading). The input verbs become the scripted-input commands of `client/cl_editor_input.c`
+  (`ed_click`, `ed_key`, `ed_type`, ...; the game registers them under `OWW_UI_TEST=1`, which `--do` sets); each
+  takes a frame of its own (a click two) on top of the waits. A key's binding runs at once, even while a script's
+  `wait` holds the rest of the buffer (`Cbuf_ExecuteNow`). The steps that need an answer (`uiwait`, `uiclick`,
+  `waitlog`) cut the script into batches; the run sends each through `com_cmdfile` once the game has `echo`ed the
+  end of the one before. The run is bounded by `+com_frame_limit` and a wall-clock timeout from the script's waits,
+  and ends the game on every way out.
+- **Retail** runs the verbs as XTest input on the run's own Xvfb (`tools/oww_clicks.py`) and takes shots with
+  ffmpeg. It runs fullscreen (windowed 1.29.2 maps the pointer wrongly), its waits count from the game's launch,
+  so start with one that covers the map's loading (`--do "wait 25"` before `--do-file`), and the run ends when the
+  script does. `--driver CMD` stays for what the verbs cannot say.
+- **State**: your own user folder can change what a menu shows (the profile list on Single Player). Menu scripts run
+  in an empty `--home`.
+- `tools/oww_input.py` holds the parser and both runners; `make test-oww-input` checks them against a fake game.
+
+## What sessions leave behind
+
+A session leaves nothing outside its checkout's `build/`. The agent apps make a git worktree per session and none
+removes it after the pull request merges; on 2026-12-14 one machine had 123 worktrees of this repository, 99 of them
+finished (36 GB), and its disk was 98% full. `tools/oww.py clean` lists what finished sessions left, with sizes and
+the reason for each, and removes it with `--yes`:
+
+- worktrees under the apps' folders (`~/.t3/worktrees`, `.claude/worktrees`, `~/.gemini/antigravity/worktrees`,
+  `~/.codex/worktrees`, `<main>-codex`) or nested in a worktree's `build/`, whose HEAD is in `origin/dev` or
+  `origin/pr-media` or whose branch's pull request merged or closed with HEAD as its head, with an empty
+  `git status --porcelain`, no process working inside, no HEAD move in the last two hours, and every nested worktree
+  going too. Branches stay. The shared `build/pr-media-upload` and `build/baseline/src` of the main checkout stay.
+- the test programs' `<temp>/openwarcraft3-tests-<pid>` folders whose run has ended. Each run holds the lock of its
+  folder's `.owner` file and removes the folders of ended runs when it starts (`Test_SweepStale` in
+  `shared/test.c`): a run killed by a signal, a timeout or a closing sandbox never reaches `atexit`, and a pid says
+  nothing across pid namespaces, while a lock does.
+- gcc's `cc*` temp files a day old, and agent scratch under `<temp>/claude-<uid>/` in which nothing changed for a day.
+
+`tools/oww.py media` and `shot --base` keep one checkout each in the main checkout's `build/`, for every worktree
+(`tools/oww_shared.py`). `tools/oww.py doctor` warns when the disk of the checkout or of the temp folder is over 90%
+full.
 
 ## A script owns the games it starts
 

@@ -15,7 +15,9 @@
  * answers it through its profile Order, S_AbilityOrder). Cold Arrows' three rows name AHca, the AbilityData code of
  * AHca, ACcw and ANfa, whose profiles name no order: retail binds them to the class, and S_ToggleOrder and
  * S_ArrowTargetOrder read them from here (target, on, off; issue #510). The creeps' Heal (Anhe, Anh1, Anh2) is bound
- * to "creepheal", "creephealon" and "creephealoff" although its profile names the Priest's "heal" orders (#873). A name
+ * to "creepheal", "creephealon" and "creephealoff" although its profile names the Priest's "heal" orders (#873).
+ * Summon Lava Spawn (ANlm) is bound to "lavamonster": its profile names "slimemonster", which 1.29.2 does not register,
+ * and retail cast it on "lavamonster" (#1371: the engine refused that script order and the button issued id 0). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -370,7 +372,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "chemicalrage", 852663, 0 },
     { "healingspray", 852664, 0 },
     { "transmute", 852665, 0 },
-    { "lavamonster", 852667, 0 },
+    { "lavamonster", 852667, MAKEFOURCC('A','N','l','m') },
     { "soulburn", 852668, 0 },
     { "volcano", 852669, 0 },
     { "incineratearrow", 852670, 0 },

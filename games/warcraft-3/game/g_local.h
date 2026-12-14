@@ -3124,11 +3124,13 @@ typedef enum {
 } botFlag_t;
 
 /* Where a computer's unit stands with its AI's gathering (g_bot_home.c): sent home and not yet gathered, gathered
- * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again. */
+ * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again; or
+ * answering a hit taken on its walk home until that attacker is gone (G_BotHomeHit). */
 typedef enum {
     BOT_HOMING_OUT,
     BOT_HOMING_GATHERED,
     BOT_HOMING_HOME,
+    BOT_HOMING_FIGHT,
 } botHomingState_t;
 
 /* A computer's unit that came into play while its AI ran (G_BotSendHome), until RemoveGuardPosition, its death or
@@ -3138,6 +3140,9 @@ typedef struct {
     uint32_t spawn_time; /* the unit's, so a reused edict is never taken for it */
     uint32_t idle_order; /* the Hero's own cast to resume from, cleared by a different order */
     botHomingState_t state;
+    edict_t *foe; /* BOT_HOMING_FIGHT: the attacker answered, NULL otherwise; held with foe_born as `unit` is */
+    uint32_t foe_born; /* the attacker's spawn_time, so a freed and reused edict is never taken for it */
+    vec2_t foe_at; /* where the attacker last stood, the point of the attack issued once it is gone */
 } botHoming_t;
 
 /* Per-player AI script/runtime ownership with captains, towns, production and queued commands. */
@@ -3605,6 +3610,7 @@ bool G_BotGatherer(edict_t *, edict_t *target);
 void G_BotMoveEnded(edict_t *);
 void G_BotReturnToSpawn(bot_t *);
 void G_BotIdleCast(edict_t *);
+void G_BotHomeHit(edict_t *, edict_t *attacker);
 void G_BotRemoveHome(edict_t *);
 void G_BotRecycleHome(edict_t *);
 void G_BotClearRemovedGuards(bot_t *);
@@ -4677,7 +4683,6 @@ soundPolicy_t const *G_SoundIndexPolicy(int index);
 void G_PlaySound(vec3_t const *origin, edict_t *ent, int channel, int index, float volume, float attenuation, float timeofs);
 float G_SoundIndexVolume(int);
 void G_UpdateLoopVolumes(void); /* g_sound.c: each loop's s.sound_damp from its row, once per frame */
-uint32_t G_SoundIndexDuration(int);
 int G_UISoundIndex(cstring_t);
 void G_PlayUISoundForPlayer(edict_t *, cstring_t);
 int G_AbilityEffectSoundIndex(uint32_t ability_id, bool looped);
@@ -5256,9 +5261,9 @@ void move_reset_progress(edict_t *);
 edict_t *G_FindNearestEnemy(edict_t *, float);
 float G_AcquisitionRange(edict_t const *);
 float G_FollowStopRange(edict_t const *follower, edict_t const *target);
-/* Throttle target re-acquisition: units scan only a few times per second, staggered by entity index, instead of
- * every sim tick. */
-#define AI_ACQUIRE_INTERVAL 300 // ms; three 100 ms frames, so one acquisition frame in any three in a row
+/* Target acquisition scans: every unit scans once per interval, at a phase of its own (G_ShouldAcquireThisFrame). */
+#define AI_ACQUIRE_INTERVAL 500 // ms; 1.29.2's units acquired on a 0.50 s cycle (#1201, scan2: 40 scans each); was 300
+uint32_t G_AcquirePhase(edict_t const *);
 bool G_ShouldAcquireThisFrame(edict_t const *);
 void G_PauseUnit(edict_t *, bool);
 

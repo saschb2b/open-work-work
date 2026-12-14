@@ -310,7 +310,9 @@ script, so they are all green. `G_StartScripts` calls `G_StampInitialCreepCamps`
 `G_RunTimers`: each creep gets `edict_t.camp_tier`, 1 + its camp's tier then (saved with the edict, save 218). Every
 later pass ranks a camp by the highest `camp_tier` among its living creeps, weak if none. Until `main()` returns (and
 before the first frame) the levels are summed directly and creeps waiting for their deferred free still count, so a
-camp made and removed inside `main()`, even one creep after another, keeps its whole rank in memory. Not measured: whether a creep killed in sight lowers the rank. When the last creep dies or is removed, the disc stays for every player who did not see the spot then
+camp made and removed inside `main()`, even one creep after another, keeps its whole rank in memory. A creep killed in sight does not lower it either: in
+`tools/parity/probes/camp-sight-kill.j` both camps lose their two Doom Guards, one in sight and one out of it, and
+both show orange once fogged, in 1.29.2 and ours. When the last creep dies or is removed, the disc stays for every player who did not see the spot then
 (below). A gold mine's or a neutral building's marker goes when the building dies.
 
 **A camp gone out of sight keeps its disc.** Measured 2026-12-13 in 1.29.2 (#1096; `tools/parity/probes/camp-memory.j`
@@ -418,6 +420,18 @@ had matched the tough disc (0.043 of the minimap's width against retail's 0.044)
 wide (0.035 against 0.025). Test: `renderer_game.minimap_camp_discs_take_their_models_size` (`make
 test-renderer-model`).
 
+### Camp discs pulse
+
+Both camp models blend their one layer (filter mode 2) with a material alpha track. The KMTA is Bézier, with keys
+1.0 at 4000, 0.5 at 5000 and 1.0 at 6000 ms, over the model's one sequence, Stand 4000..6000. 1.29.2 plays it, and
+every camp on the minimap dims and brightens together. Retail frames of `tools/parity/probes/camp-discs.j`, about 0.8 s apart,
+gave green 115, 83, 63, 75, 101, 141, with orange and red keeping step. We drew the disc at full alpha, which made
+it look half again as bright as retail's on average and, at a fixed threshold, a pixel or two wider.
+
+`R_MinimapModelAlpha` (`r_game.c`) evaluates the layer's alpha (`MDLX_EvaluateLayerAlpha`) at the Stand loop's frame
+for the presentation time and scales the marker's alpha by it. Retail's phase against the game clock is not
+measured. Test: `renderer_game.minimap_camp_discs_pulse_with_their_models_alpha`.
+
 ### Mines and neutral buildings are 16 texels on 256
 
 The other skin models are quads too: `MiniMap-Goldmine.mdx` spans -0.003..0.003 and `MiniMap-NeutralBuilding.mdx`
@@ -434,6 +448,10 @@ was 140 and 112 px, 1200 and 960 px per unit), so the same colour threshold on t
 8.9 px (0.0074) against about 6 (0.0063). The house's outline fills 0.87 of its quad under that threshold, and the
 mine's 0.70, so retail's quads are about 8.0 and 8.9 px. The colours to count: R >= 150, G >= 120, B < 90. Test:
 `wc3_minimap.marker_sizes_match_retail_capture_calibration`.
+
+Fog does not dim them. In `tools/parity/probes/camp-sight-kill.j`, 1.29.2 drew a Neutral Passive gold mine and a
+Goblin Merchant at full yellow (255,255,0 at their brightest pixel) in sight, in explored fog and in ground never seen,
+with `FogMaskEnable(true)` too, and so do we. The dimmed BootyBay mines in DotA's shots have another cause.
 
 ### The Hero marker follows the map's size
 
