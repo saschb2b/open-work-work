@@ -65,7 +65,11 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `tick Maps/... [--ticks N] [--runs N] [--budget-ms MS]`: the server tick of one map, tick by tick, in the release
     build with `-com_fast_forward`: mean, p50, p95, p99 and max of the tick and of each part (JASS, entities,
     pathing, fog, snapshots, ...), a CSV in `build/logs/`, exit 1 over the budget (`oww_tick.py`,
-    [server tick](../docs/games/warcraft-3/server-tick.md)). `tests/test_oww_tick.py`.
+    [server tick](../docs/games/warcraft-3/server-tick.md)). `tests/test_oww_tick.py`. `--profile [--under F,...]
+    [--top N]` adds CPU samples by function without perf: `tickprof.c` preloaded, addresses resolved with
+    `addr2line`, Linux only (`oww_tickprof.py`,
+    [function-level profile](../docs/diagnostic-tools.md#function-level-profile-of-the-server-tick)).
+    `tests/test_oww_tickprof.py`.
   - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data, with the data's
     archives so `war3map.wtg` and `war3map.wct` decode; its last line counts the maps whose triggers came back byte
     for byte and their variables, triggers, functions and parameters (`build/logs/roundtrip-triggers.log`).
@@ -140,6 +144,7 @@ below this index.
 | `imgdiff` | Image compare for the golden renders ([parity harness](parity/README.md)) |
 | `jass.c` | The standalone JASS interpreter, built as `build/bin/jass` |
 | `wc3setup`, `isoextract` | Import the game MPQs from install CDs ([ISO import](../dist-scripts/portmaster/WC3-ISO-IMPORT.md)) |
+| `tickprof/tickprof.c` | The CPU-time sampler `oww.py tick --profile` builds into `build/tickprof/` and preloads (Linux) |
 | `xctraceprof` | Summarizes an Instruments time profile on macOS ([diagnostic tools](../docs/diagnostic-tools.md)) |
 | `tool_common.h`, `viewer_common.h` | Archive and viewer helpers the C tools share |
 | `check_wc3_ability_registry.py`, `generate_ability_registry.py`, `wc3_ability_class_audit.py`, `r2_ability.sh` | The ability registry in `s_skills.c` against AbilityData.slk and the retail classes ([ability implementation](../docs/games/warcraft-3/ability-implementation.md)) |

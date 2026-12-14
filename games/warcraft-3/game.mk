@@ -384,10 +384,12 @@ test-oww-media:
 test-oww-clean:
 	python3 tests/test_oww_clean.py
 
-# The server tick benchmark's parsing, percentiles and budget (tools/oww_tick.py), on made-up engine lines.
+# The server tick benchmark's parsing, percentiles and budget (tools/oww_tick.py), on made-up engine lines, and its
+# --profile's samples and report (tools/oww_tickprof.py), with one real run of tools/tickprof/tickprof.c on Linux.
 .PHONY: test-oww-tick
 test-oww-tick:
 	python3 tests/test_oww_tick.py
+	python3 tests/test_oww_tickprof.py
 
 # tools/oww.py test SUITE PATTERN builds what make test-<suite> builds first (tools/oww.py make_prerequisites).
 .PHONY: test-oww-test
