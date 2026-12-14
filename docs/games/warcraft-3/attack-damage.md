@@ -151,6 +151,9 @@ max = max(0, damageBase + numberOfDice * sidesPerDie)
 
 A temporary bonus is rendered separately, for example `12 - 18 +3`.
 
+How far an attack reaches a building, and how far a melee swing reaches in 1.29.2, is measured in
+[attack reach](attack-reach.md).
+
 ## Damage Roll
 
 `skills/s_attack.c:ai_rolldamage1()` performs one RNG draw per die:
