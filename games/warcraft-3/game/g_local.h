@@ -11,6 +11,7 @@
 #include "common/weather.h"
 #include "common/game_options.h"
 #include "games/warcraft-3/common/terrain.h"
+#include "games/warcraft-3/common/build_grid.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/asset_names.h"
 #include "games/warcraft-3/common/difficulty.h"

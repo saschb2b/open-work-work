@@ -9,8 +9,6 @@ typedef enum {
     PLACE_UNITS_OWN,
 } placeUnits_t;
 
-#define WC3_BUILD_CELL_SIZE 32.0f
-#define WC3_BUILD_GRID_SIZE 64.0f
 #define WC3_BUILD_START_LIFE 0.10f
 #define WC3_CONSTRUCTION_REFUND_RATE 0.75 // fraction; 1.29.2's Misc ConstructionRefundRate; used when the data has no key
 #define WC3_UPGRADE_REFUND_RATE 0.75 // fraction; MiscGame.txt 1.29.2's UpgradeRefundRate; used when the data has no key
@@ -1836,16 +1834,10 @@ void G_SnapBuildingPoint(uint32_t building_id, vec2_t *point) {
     if (!point) return;
     data = G_UnitData(building_id);
     pathtex = M_LoadPathTex(data->pathingTexture);
-    if (!pathtex) {
-        point->x = floorf(point->x / WC3_BUILD_CELL_SIZE) * WC3_BUILD_CELL_SIZE;
-        point->y = floorf(point->y / WC3_BUILD_CELL_SIZE) * WC3_BUILD_CELL_SIZE;
-        return;
-    }
-    point->x = floorf(point->x / WC3_BUILD_GRID_SIZE) * WC3_BUILD_GRID_SIZE;
-    point->y = floorf(point->y / WC3_BUILD_GRID_SIZE) * WC3_BUILD_GRID_SIZE;
-    if (((pathtex->width / 2) & 1) != 0) point->x += WC3_BUILD_CELL_SIZE;
-    if (((pathtex->height / 2) & 1) != 0) point->y += WC3_BUILD_CELL_SIZE;
-    gi.MemFree(pathtex);
+    /* 1.29.2 snaps a build order as CreateUnit snaps a structure, toward zero (an ordered Farm at -2696,-5672 stood at
+     * -2688,-5632, #1645); this floored, which put every order at a negative coordinate one grid step lower. */
+    WC3_SnapBuildPoint(point, pathtex ? pathtex->width : 0, pathtex ? pathtex->height : 0);
+    if (pathtex) gi.MemFree(pathtex);
 }
 
 static bool G_PathCellUsed(pathTex_t const *pathtex, uint32_t x, uint32_t y) {
@@ -1860,8 +1852,8 @@ bool G_FindBuildOnTarget(uint32_t building_id, vec2_t const *point, edict_t * *o
     FILTER_EDICTS(ent, ent->inuse && G_UnitIsStructure(ent) && ent->data.UnitData->canBuildOn) {
         /* Build-on targets may be off the placement lattice; accept the whole
          * snap cell so clicking a mine does not fail after the ghost moves. */
-        if (fabsf(ent->s.origin2.x - point->x) <= WC3_BUILD_GRID_SIZE &&
-            fabsf(ent->s.origin2.y - point->y) <= WC3_BUILD_GRID_SIZE) {
+        if (fabsf(ent->s.origin2.x - point->x) <= WC3_BUILD_GRID &&
+            fabsf(ent->s.origin2.y - point->y) <= WC3_BUILD_GRID) {
             if (out) *out = ent;
 #ifdef WC3_DEBUG_MINING
             fprintf(stderr, "WC3_MINING build-target building=%.4s parent=%ld id=%.4s parent=(%.1f,%.1f) point=(%.1f,%.1f)\n",
@@ -2059,10 +2051,10 @@ static buildPlacementResult_t G_EvaluateBuildPlacementPolicy(edict_t *builder, u
         width = MAX(1, pathtex->width);
         height = MAX(1, pathtex->height);
     }
-    footprint.min.x = point.x - width * WC3_BUILD_CELL_SIZE * 0.5f;
-    footprint.min.y = point.y - height * WC3_BUILD_CELL_SIZE * 0.5f;
-    footprint.max.x = point.x + width * WC3_BUILD_CELL_SIZE * 0.5f;
-    footprint.max.y = point.y + height * WC3_BUILD_CELL_SIZE * 0.5f;
+    footprint.min.x = point.x - width * WC3_BUILD_CELL * 0.5f;
+    footprint.min.y = point.y - height * WC3_BUILD_CELL * 0.5f;
+    footprint.max.x = point.x + width * WC3_BUILD_CELL * 0.5f;
+    footprint.max.y = point.y + height * WC3_BUILD_CELL * 0.5f;
 
     if (!build_on) {
         FOR_LOOP(x, width) {
@@ -2070,8 +2062,8 @@ static buildPlacementResult_t G_EvaluateBuildPlacementPolicy(edict_t *builder, u
                 vec2_t sample;
                 uint8_t flags;
                 if (pathtex && !G_PathCellUsed(pathtex, x, y)) continue;
-                sample.x = point.x + ((float)x + 0.5f - (float)width * 0.5f) * WC3_BUILD_CELL_SIZE;
-                sample.y = point.y + ((float)y + 0.5f - (float)height * 0.5f) * WC3_BUILD_CELL_SIZE;
+                sample.x = point.x + ((float)x + 0.5f - (float)width * 0.5f) * WC3_BUILD_CELL;
+                sample.y = point.y + ((float)y + 0.5f - (float)height * 0.5f) * WC3_BUILD_CELL;
                 if (!CM_GetPathingFlagsAt(&sample, &flags)) {
                     if (pathtex) gi.MemFree(pathtex);
  #ifdef WC3_DEBUG_MINING
@@ -2148,8 +2140,8 @@ buildPlacementResult_t G_EvaluateRootPlacement(edict_t *unit, vec2_t const *requ
 float G_BuildApproachDistance(uint32_t building_id) {
     pathTex_t *pathtex = M_LoadPathTex(G_UnitData(building_id)->pathingTexture);
     float result;
-    if (!pathtex) return MAX(WC3_BUILD_CELL_SIZE, G_UnitCollision(building_id));
-    result = MAX(pathtex->width, pathtex->height) * WC3_BUILD_CELL_SIZE * 0.5f;
+    if (!pathtex) return MAX(WC3_BUILD_CELL, G_UnitCollision(building_id));
+    result = MAX(pathtex->width, pathtex->height) * WC3_BUILD_CELL * 0.5f;
     gi.MemFree(pathtex);
     return result;
 }

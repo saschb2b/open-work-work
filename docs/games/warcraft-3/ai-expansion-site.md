@@ -53,8 +53,8 @@ over (576,512).
 
 - **Snap of an odd point.** 1.29.2 put a Town Hall ordered at (1376,2208) at (1344,2176), as OWW does. In the
   32-unit grids, every odd coordinate gave the answer of its neighbour toward zero. So an order at (-1472,-2400)
-  goes to (-1472,-2368) in 1.29.2, where OWW floors it to (-1472,-2432). 1.29.2 refused that order, as (384,576) off
-  the mine is too close; OWW took it. The AI's sites are on the grid, so this does not move them (#1645).
+  goes to (-1472,-2368) in 1.29.2, and in OWW since #1645 ([build orders](create-structure-snap.md#build-orders));
+  OWW floored it to (-1472,-2432) before. The AI's sites are on the grid, so this does not move them.
 - **Terrain edges.** 1.29.2 refused one more 64-unit step at some terrain edges than OWW does. Examples are the
   column 192 west of mine (1920,2752) at 768 to 896 south of it, and the row 128 south of it (#1646).
 

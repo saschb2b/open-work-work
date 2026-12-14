@@ -1,5 +1,6 @@
 #include "common/common.h"
 #include "games/warcraft-3/common/terrain.h"
+#include "games/warcraft-3/common/build_grid.h"
 #include "games/warcraft-3/common/w3_camera_height.h"
 #include "common/map_load_debug.h"
 #include "common/ui_constants.h"
@@ -240,6 +241,14 @@ bool CL_GameBuildCursorBlocked(vec3_t const *origin) {
         if (dx * dx + dy * dy < min_dist_sq) return true;
     }
     return false;
+}
+
+/* Fix (#1645): the server's snap (build_grid.h), toward zero; cl_view.c floored on its own copy of the rule, which
+ * drew the ghost one grid step below where a structure at a negative coordinate is built. */
+void CL_GameSnapBuildCursor(vec3_t *origin, uint32_t width, uint32_t height) {
+    vec2_t at = { origin->x, origin->y };
+    WC3_SnapBuildPoint(&at, width, height);
+    origin->x = at.x, origin->y = at.y;
 }
 
 void CL_GameModifyBuildPathing(vec2_t const *point, uint8_t *flags) {
