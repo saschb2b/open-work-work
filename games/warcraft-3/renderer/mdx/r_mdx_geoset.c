@@ -326,12 +326,12 @@ bool MDLX_ApplyLayerState(mdxLayerState_t const *state) {
     mdxMaterialLayer_t const *layer = state->layer;
 
     R_Call(glEnable, GL_DEPTH_TEST);
-    if (state->model && !state->model->cameras) {
-        R_Call(glDisable, GL_CULL_FACE);
-    } else {
-        R_Call(glEnable, GL_CULL_FACE);
-        R_Call(glCullFace, GL_BACK);
-    }
+    /* Fix (#1876): back faces are culled unless the layer is authored TwoSided (MDLX_ApplyLayerFlags). A model
+     * without cameras was drawn two-sided, a rule kept from the glue menus' models; the HUD's day/night dial has no
+     * cameras, and its one-sided NoDepthTest sky sphere showed its far hemisphere through the near one: half sun,
+     * half night at noon and at midnight, where 1.29.2 shows the sun and the moon. */
+    R_Call(glEnable, GL_CULL_FACE);
+    R_Call(glCullFace, GL_BACK);
     R_Call(glDepthMask, GL_TRUE);
     if (!MDLX_SetLayerBlend(layer, state->layerID))
         return false;

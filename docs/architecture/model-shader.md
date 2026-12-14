@@ -158,6 +158,20 @@ source-alpha blending for that instance. This is required for transient model op
 alpha multiplication alone cannot make a `BLEND_MODE_NONE` layer translucent while GL blending remains disabled. Alpha zero retains its
 existing sentinel meaning of unmodified/white rather than invisible.
 
+## Face culling
+
+`MDLX_ApplyLayerState` (`games/warcraft-3/renderer/mdx/r_mdx_geoset.c`) culls back faces for every MDX layer;
+`MDLX_ApplyLayerFlags` turns culling off only for a layer authored TwoSided (`MODEL_GEO_TWOSIDED`, 0x10). A model
+without cameras (CAMS) used to be drawn two-sided whatever its layers said, a rule kept from the first glue-menu model
+work, where it applied in menu mode only. The HUD's day/night dial (`UI\Console\*\*UI-TimeIndicator.mdx`, no cameras)
+showed the cost ([#1876](https://github.com/saschb2b/open-work-work/issues/1876)): its sky is a sphere, poles on Y,
+with an equirectangular `Textures\HumanUITile-TimeIndicator.blp` (moon at u 0.5, sun across the seam). It turns about Y
+with the clock and is drawn by a one-sided layer with NoDepthTest (shading 0x61). Drawn two-sided, its far hemisphere
+showed through the near one in triangle order: half sun, half night at noon and at midnight, where 1.29.2 shows the sun
+and the moon. `mdx_geoset.one_sided_layer_culls_back_faces_on_a_model_without_cameras` (`tests/test_mdx_layer_cull.inc`)
+covers both kinds of model. `mdxtool --front-ortho --anim Stand --frame N` renders the dial at any time of day
+(frame = hour / 24 × 60000).
+
 ## Extension rule
 
 Do not add a special count value, a second uniform family, or a per-game shader branch when an existing entry can encode the state. Extend the common schema only when authoritative data requires another value. If the common representation is genuinely incapable of expressing a title's behavior, document the exact constraint before adding an exception.
