@@ -216,7 +216,7 @@ The client snapshots the interrupted track index and the audible playback positi
 GetSoundFileDuration(path) -> milliseconds
 ```
 
-`GetSoundFileDuration` is synchronous JASS/server state, so it deliberately does **not** call the optional client FFmpeg decoder. `games/warcraft-3/game/g_audio_duration.c` reads the mounted VFS asset once and extracts duration from container/frame metadata without decoding PCM:
+`GetSoundFileDuration` is synchronous JASS/server state, so it deliberately does **not** call the optional client FFmpeg decoder. `games/warcraft-3/game/audio/g_audio_duration.c` reads the mounted VFS asset once and extracts duration from container/frame metadata without decoding PCM:
 
 - RIFF/WAVE: prefers a `fact` sample count when present (for compressed WAV), otherwise uses `fmt ` byte rate plus accumulated `data` chunk sizes;
 - MP3: skips ID3v2 and scans MPEG 1/2/2.5 Layer I/II/III frame headers, summing samples at each frame's sample rate so VBR files do not assume one bitrate;
@@ -321,7 +321,7 @@ The Warcraft game module resolves each recipient's skin before serialization. `G
 | File | Role |
 |---|---|
 | `games/warcraft-3/game/g_music.c` | Warcraft JASS music state, skin/SLK resolution, per-recipient sync |
-| `games/warcraft-3/game/g_audio_duration.c` | synchronous WAV/MP3/Ogg/FLAC metadata duration for `GetSoundFileDuration` |
+| `games/warcraft-3/game/audio/g_audio_duration.c` | synchronous WAV/MP3/Ogg/FLAC metadata duration for `GetSoundFileDuration` |
 | `games/warcraft-3/game/g_commands.c` | internal client acknowledgements for natural music state transitions |
 | `games/warcraft-3/game/api/api_sound.h` | Music native implementations |
 | `games/warcraft-3/game/g_metadata.c` | Typed `Music.slk` loading |
