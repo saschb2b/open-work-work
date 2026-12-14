@@ -87,9 +87,10 @@ void OnlineList_Age(uint32_t created, uint32_t now, string_t out, size_t size) {
 }
 
 /* Whether Join can take this game: its map is installed in the host's version or downloads after joining
- * (Online_Join's rule), and it has a free slot. */
+ * (Online_Join's rule), and it has a free slot. A rejoin takes the player's own held slot, so a full game is no bar. */
 bool OnlineList_Joinable(menuLanGame_t const *game) {
-    return (game->map == MENU_GAME_MAP_SAME || game->map == MENU_GAME_MAP_MISSING) && (!game->slots || game->players < game->slots);
+    return (game->map == MENU_GAME_MAP_SAME || game->map == MENU_GAME_MAP_MISSING) &&
+           (game->rejoin || !game->slots || game->players < game->slots);
 }
 
 /* One row of the list: players, game, host and age, separated by tabs for the list's columns. A game whose map
@@ -101,12 +102,15 @@ void OnlineList_Row(menuLanGame_t const *game, uint32_t now, string_t out, size_
     cstring_t const tint = game->map == MENU_GAME_MAP_MISSING ? ONLINE_LIST_BLUE
                          : game->map == MENU_GAME_MAP_DIFFERENT || game->map == MENU_GAME_MAP_UNSAFE ? ONLINE_LIST_ORANGE : "";
     cstring_t const slash = strrchr(game->mapname, '\\');
-    bool const full = game->slots && game->players >= game->slots;
+    bool const full = !game->rejoin && game->slots && game->players >= game->slots;
     OnlineList_Age(game->created, now, age, sizeof(age));
-    /* A game in progress this player can rejoin (client/cl_rejoin.c) is known only by its map, as the LAN list says */
+    /* A game in progress this player can rejoin (client/cl_rejoin.c), listed once its host answered (#1236): its name
+     * and players come from that answer, as the LAN list says it; the map's file stands in for a name not given */
     if (game->rejoin) {
-        snprintf(count, sizeof(count), "-");
-        snprintf(name, sizeof(name), "%s (in progress - rejoin)", slash ? slash + 1 : game->mapname);
+        if (game->slots) snprintf(count, sizeof(count), "%u/%u", game->players, game->slots);
+        else snprintf(count, sizeof(count), "-");
+        snprintf(name, sizeof(name), "%s (in progress - rejoin)",
+                 game->hostname[0] ? game->hostname : slash ? slash + 1 : game->mapname);
     } else {
         snprintf(count, sizeof(count), "%u/%u", game->players, game->slots);
         snprintf(name, sizeof(name), "%s", game->hostname[0] ? game->hostname : game->mapname);

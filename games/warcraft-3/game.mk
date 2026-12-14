@@ -556,6 +556,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_view_replay_folders.c \
 	$(WC3_TEST_DIR)/test_online_list.c \
 	$(WC3_TEST_DIR)/test_online_list_rejoin.c \
+	$(WC3_TEST_DIR)/test_online_list_rejoin_host.c \
 	$(WC3_TEST_DIR)/stb_fdf_impl.c \
 	tests/test_tool_common.c
 
