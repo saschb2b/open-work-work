@@ -1009,14 +1009,17 @@ void S_SpellEndChannel(edict_t *ent) {
     edict_t *caster = S_SpellChannelOwner(ent);
     channel_t *cast = G_GetChannel(caster);
     /* The channel's ability ends it: it ran its course (spell_channel_close fires FINISH and ENDCAST). */
-    if (caster && cast && cast->code == ent->class_id &&
-        cast->serial == G_GetChannel(ent)->serial) {
-        spell_channel_close(caster, true);
-        /* Its order is done: a caster still holding its channel stands, which ends the order and starts the next. */
-        if (caster->inuse && !M_IsDead(caster) && caster->currentmove && caster->currentmove->think == ai_stand)
-            unit_stand(caster);
-    }
+    bool const ran = caster && cast && cast->code == ent->class_id && cast->serial == G_GetChannel(ent)->serial;
+
+    if (ran) spell_channel_close(caster, true);
     G_FreeEdict(ent);
+    if (!ran) return;
+    /* Fix (#1496): its FINISH and ENDCAST triggers run now, as at a backswing's end (spell_cast_end), once the
+     * channel's thinker is gone. Its order is done: a caster still holding its channel stands, which ends the order
+     * and starts the next; one a trigger ordered elsewhere left the channel's stand. */
+    G_RunEventsNow();
+    if (caster->inuse && !M_IsDead(caster) && caster->currentmove && caster->currentmove->think == ai_stand)
+        unit_stand(caster);
 }
 
 /* ---- Unified Spell Pipeline ---- */
@@ -1405,11 +1408,17 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     channel_t const *cast = G_GetChannel(thinker);
     umove_t *move = cast->resume;
     edict_t *goal = cast->resume_goal;
-    bool const back = move && (!goal || (goal->inuse && goal->spawn_time == cast->resume_goal_spawn_time &&
-                                         !M_IsDead(goal)));
+    uint32_t const spawn = cast->resume_goal_spawn_time, order = G_GetCurrentOrderId(caster);
+    bool back;
 
     spell_publish_end(caster, thinker->class_id, NULL);
     G_FreeEdict(thinker);
+    /* Fix (#1496): FINISH and ENDCAST run their triggers now, under the cast's order, as 1.29.2 ran them at the end
+     * of the backswing; published in the entity pass, they waited for the next frame's event pass, 0.1 s late. A
+     * trigger that gave the caster another order, killed or removed it, owns it from there. */
+    G_RunEventsNow();
+    if (!caster->inuse || M_IsDead(caster) || G_IsDeferredFree(caster) || G_GetCurrentOrderId(caster) != order) return;
+    back = move && (!goal || (goal->inuse && goal->spawn_time == spawn && !M_IsDead(goal)));
     if (back) unit_setmove(caster, move), caster->goalentity = goal;
     else if (unit_stand(caster), caster->currentmove && caster->currentmove->think == ai_stand) G_UnitAcquire(caster);
 }
@@ -1438,6 +1447,9 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
     ability_t const *spell = S_SpellAbilityForCode(thinker->class_id);
     uint32_t hold;
 
+    /* Fix (#1496): what the effect published (Resurrection's and Animate Dead's SUMMON) runs its triggers now, in the
+     * effect's frame, as 1.29.2 ran them; they waited for the next frame's event pass. */
+    G_RunEventsNow();
     if (!thinker->inuse) return; /* a cast the effect started replaced this one */
     if (spell && (spell->flags & AB_CHANNEL)) {
         G_FreeEdict(thinker); /* the channel's end fires FINISH and ENDCAST (spell_channel_close) */

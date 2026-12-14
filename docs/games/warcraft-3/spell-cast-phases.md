@@ -81,6 +81,22 @@ that makes a unit. `tools/parity/probes/summon-events.j` (#1379) cast each spell
 (`s_requested_abilities.c`) and Phoenix (`s_phoenix.c`) publish it for each unit they bring. Test:
 `games/warcraft-3/game/tests/t_summon_events.c`.
 
+### Triggers in the frame they fire
+
+The frame runs its event pass (`G_RunEvents`) before its entity pass (`G_RunEntities`, `g_main.c`). An event a cast
+thinker publishes in the entity pass therefore reached its triggers on the next frame's pass, 0.1 s after 1.29.2
+ran them (#1496). Storm Bolt's FINISH and ENDCAST read 1.00 s for retail's 0.90, and Resurrection's SUMMON 0.60 s
+for 0.50. The fix uses `G_RunEventsNow`, as EFFECT already did:
+
+| Where | What runs now |
+|---|---|
+| `spell_cast_end` | FINISH and ENDCAST at a backswing's end, under the cast's order. The caster stands only if a trigger left it that order, alive and not removed |
+| `S_SpellEndChannel` | FINISH and ENDCAST of a channel that ran out, after its thinker is freed |
+| `spell_cast_after` | whatever the effect published, SUMMON included, in the effect's frame |
+
+A cut cast's ENDCAST, published inside the cutting order, is left as it was. Test: `wc3_finish_trigger_frame.*`
+(includes a FINISH trigger that orders the caster on and one that removes it).
+
 ### What an EFFECT trigger sees and does
 
 The `SPELL_EFFECT` handlers run before anything of the effect happens, then the mana is spent. Measured with
