@@ -41,14 +41,14 @@ player name as its saved row. How 1.29.2 matches a joining player to a saved row
 
 | What | Where |
 |---|---|
-| Save Game enabled for a player or a referee who has not saved yet, disabled for an observer; Load Game disabled | `G_MultiplayerSaveAllowed` (`games/warcraft-3/game/g_mp_save.c`), `MenuConfigureMainSaveLoad` (`game/hud/hud_menu.c`) |
+| Save Game enabled for a player or a referee who has not saved yet, disabled for an observer; Load Game disabled | `G_MultiplayerSaveAllowed` (`games/warcraft-3/game/session/g_mp_save.c`), `MenuConfigureMainSaveLoad` (`game/hud/hud_menu.c`) |
 | The panel lists the multiplayer saves' folder alone, with an empty name and Delete disabled; the game runs on | `MenuSaveStorage`, `MenuSelectSavePanel` (`hud_menu.c`); `GAME_CATALOG_MULTIPLAYER_SAVES`, `GAME_STORAGE_MULTIPLAYER_SAVE` (`common/game_storage.h`) |
-| `menu_save_named` marks the saver in `level.mp_save.saved`, shows every connected client the box and dims every world (`ps.cinefade`, the pause's 0.6), then asks the engine for `SESSION_SAVE_MULTIPLAYER` | `G_MultiplayerSave` (`g_mp_save.c`) |
+| `menu_save_named` marks the saver in `level.mp_save.saved`, shows every connected client the box and dims every world (`ps.cinefade`, the pause's 0.6), then asks the engine for `SESSION_SAVE_MULTIPLAYER` | `G_MultiplayerSave` (`session/g_mp_save.c`) |
 | The box: `GameSaveSplashDialog.fdf`, centred 0.1 above the screen's centre, its unanchored `DialogBackdrop` pinned to the dialog, white text for the saver, green (0,255,0) for the others; window `BZ_WC3_WINDOW_SAVE_SPLASH` | `UI_ShowSaveSplash`, `UI_HideSaveSplash` (`game/hud/hud_save_splash.c`) |
 | The box comes down at the second frame after the save (the first carries it to every client) or when a pause starts | `G_RunSaveSplash` (from `G_RunFrame`), `G_EndSaveSplash` (from `G_PauseSet`) |
 | No "Game saved." line after it, on any screen (single player keeps its confirmation) | `G_NotifySaveCommitted` (`g_events.c`) |
 | The engine writes `<save dir>/multiplayer/<name>.sav` with the game's save alone: no local control groups, no campaign zone storage | `SV_SaveNamed(name, true)` (`server/sv_init.c`), `FS_MultiplayerSavePath` (`common/common.c`) |
-| Once written, the host's save goes to every other connected machine, observers' too, and a guest's to that guest's machine, then leaves the host's folder | `G_MultiplayerSaveWritten` (`g_mp_save.c`, from `G_NotifySaveCommitted`), `gi.SendStorage`, `gi.EditStorage` |
+| Once written, the host's save goes to every other connected machine, observers' too, and a guest's to that guest's machine, then leaves the host's folder | `G_MultiplayerSaveWritten` (`session/g_mp_save.c`, from `G_NotifySaveCommitted`), `gi.SendStorage`, `gi.EditStorage` |
 
 `level.mp_save` lives in `level_locals_t` and is not saved: each map starts with nobody having saved, and a loaded game
 lets every player save again, as 1.29.2's does. A quick save (`menu_save_quick`) works in single player only.
@@ -98,7 +98,7 @@ The LAN screen's Load Game makes a lobby from a save; its Start loads the save i
 
 | What | Where |
 |---|---|
-| Each multiplayer save's header holds its players as fixed lobby rows (map player, Human or Computer, the race picked in the lobby, Random for a drawn one, team or the observers' team, colour, AI level, handicap, name) and the lobby's options: the players a map uses (an empty slot was made type none at the start) and every watcher | `G_MultiplayerSaveRows` (`g_mp_save.c`), `saveHeader_t.lobby` (`g_save.c`, save version 200) |
+| Each multiplayer save's header holds its players as fixed lobby rows (map player, Human or Computer, the race picked in the lobby, Random for a drawn one, team or the observers' team, colour, AI level, handicap, name) and the lobby's options: the players a map uses (an empty slot was made type none at the start) and every watcher | `G_MultiplayerSaveRows` (`session/g_mp_save.c`), `saveHeader_t.lobby` (`g_save.c`, save version 200) |
 | The engine reads them without loading the game: `game_export.GetSaveLobby` into a `saveLobby_t` (`common/shared.h`) | `G_GetSaveLobby` (`g_save.c`), `SV_ReadMultiplayerSave` (`server/sv_lobby_load.c`) |
 | Load Game (`LoadButton`) opens `LocalMultiplayerLoad.fdf`: the saves' folder in its file list, newest first, and the selected save's map in the map pane; Load Game, Return or a double click hosts the lobby, Back returns. A save whose map is not on this computer cannot be loaded (retail's "map not found" text) | `screens/lan_load.c` (`menu_lan_load`, `menu_lan_load_select`, `menu_lan_load_ok`), `mi.ListMultiplayerSaves`, `mi.ReadMultiplayerSave` |
 | The host's lobby is on the save's map with the save's rows and options: the host in the saved player of its own name, else the first saved player; each other saved player's row Open, a computer still a computer; every popup locked, the host's name popups too | `GameSetup_SetLoad`, `GameSetup_PopulateSavedSlots`, `GameSetup_SlotPicks` (`screens/game_setup.c`) |
