@@ -698,11 +698,27 @@ uint32_t GetEventGameState(jass_t *j) {
 uint32_t GetWinningPlayer(jass_t *j) {
     return jass_pushnullhandle(j, "player");
 }
+/* An event's own unit getter answers the trigger unit only in its own events. 1.29.2 gives null from GetOrderedUnit,
+ * GetDyingUnit and the other per-event getters in a trigger of another event; they all read the shared trigger unit
+ * and returned it in any event, so a trigger shared by two events took the wrong branch on "GetXxxUnit() != null"
+ * (#1736). eventRange_t is a family's player-unit range and unit range of common.j values, both inclusive. */
+typedef struct { EVENTTYPE plo, phi, ulo, uhi; } eventRange_t;
+#define UNIT_EVENTS(F, L) \
+    ((eventRange_t){ EVENT_PLAYER_UNIT_##F, EVENT_PLAYER_UNIT_##L, EVENT_UNIT_##F, EVENT_UNIT_##L })
+#define HERO_EVENTS(F, L) \
+    ((eventRange_t){ EVENT_PLAYER_HERO_##F, EVENT_PLAYER_HERO_##L, EVENT_UNIT_HERO_##F, EVENT_UNIT_HERO_##L })
+static bool G_EventIn(jass_t *j, eventRange_t r) {
+    EVENTTYPE t = jass_getcontext(j)->eventType;
+    return (t >= r.plo && t <= r.phi) || (t >= r.ulo && t <= r.uhi);
+}
+static uint32_t JassPushEventUnit(jass_t *j, bool own) {
+    return jass_pushlighthandle(j, own ? jass_getcontext(j)->unit : NULL, "unit");
+}
 uint32_t GetEnteringUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+    return JassPushEventUnit(j, jass_getcontext(j)->eventType == EVENT_GAME_ENTER_REGION);
 }
 uint32_t GetLeavingUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+    return JassPushEventUnit(j, jass_getcontext(j)->eventType == EVENT_GAME_LEAVE_REGION);
 }
 uint32_t GetTriggeringTrackable(jass_t *j) {
     return jass_pushnullhandle(j, "trackable");
@@ -713,12 +729,8 @@ uint32_t GetClickedButton(jass_t *j) {
 uint32_t GetClickedDialog(jass_t *j) {
     return jass_pushlighthandle(j, G_JassDialogById(jass_getcontext(j)->dialog_id), "dialog");
 }
-uint32_t GetLevelingUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
-uint32_t GetLearningUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
+uint32_t GetLevelingUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, HERO_EVENTS(LEVEL, LEVEL))); }
+uint32_t GetLearningUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, HERO_EVENTS(SKILL, SKILL))); }
 uint32_t GetLearnedSkill(jass_t *j) {
     return jass_pushinteger(j, jass_getcontext(j)->eventValue);
 }
@@ -726,38 +738,30 @@ uint32_t GetLearnedSkillLevel(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
     return jass_pushinteger(j, context->unit ? (int32_t)G_UnitAbilityLevel(context->unit, (uint32_t)context->eventValue) : 0);
 }
-uint32_t GetRevivableUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
+uint32_t GetRevivableUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, HERO_EVENTS(REVIVABLE, REVIVABLE))); }
 uint32_t GetRevivingUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+    return JassPushEventUnit(j, G_EventIn(j, HERO_EVENTS(REVIVE_START, REVIVE_FINISH)));
 }
 uint32_t GetAttacker(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");
 }
-uint32_t GetRescuer(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
-uint32_t GetDyingUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
+uint32_t GetRescuer(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(RESCUED, RESCUED))); }
+uint32_t GetDyingUnit(jass_t *j) { return JassPushEventUnit(j, G_IsDeathEvent(jass_getcontext(j)->eventType)); }
 uint32_t GetKillingUnit(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");
 }
-uint32_t GetDecayingUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+uint32_t GetDecayingUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(DECAY, DECAY))); }
+/* The three construction getters answer in any construction event; a unit's own events have no construct start. */
+static uint32_t JassPushConstructUnit(jass_t *j) {
+    eventRange_t r = { EVENT_PLAYER_UNIT_CONSTRUCT_START, EVENT_PLAYER_UNIT_CONSTRUCT_FINISH,
+                       EVENT_UNIT_CONSTRUCT_CANCEL, EVENT_UNIT_CONSTRUCT_FINISH };
+    return JassPushEventUnit(j, G_EventIn(j, r));
 }
-uint32_t GetConstructingStructure(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
-uint32_t GetCancelledStructure(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
-uint32_t GetConstructedStructure(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
+uint32_t GetConstructingStructure(jass_t *j) { return JassPushConstructUnit(j); }
+uint32_t GetCancelledStructure(jass_t *j) { return JassPushConstructUnit(j); }
+uint32_t GetConstructedStructure(jass_t *j) { return JassPushConstructUnit(j); }
 uint32_t GetResearchingUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+    return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(RESEARCH_START, RESEARCH_FINISH)));
 }
 uint32_t GetResearched(jass_t *j) {
     return jass_pushinteger(j, jass_getcontext(j)->eventValue);
@@ -771,23 +775,15 @@ uint32_t GetTrainedUnitType(jass_t *j) {
 uint32_t GetTrainedUnit(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
     edict_t *trained = context->source ? context->source : context->unit;
-    return jass_pushlighthandle(j, trained, "unit");
+    return jass_pushlighthandle(j, G_EventIn(j, UNIT_EVENTS(TRAIN_START, TRAIN_FINISH)) ? trained : NULL, "unit");
 }
-uint32_t GetDetectedUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
-uint32_t GetSummoningUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
+uint32_t GetDetectedUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(DETECTED, DETECTED))); }
+uint32_t GetSummoningUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(SUMMON, SUMMON))); }
 uint32_t GetSummonedUnit(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");
 }
-uint32_t GetTransportUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
-uint32_t GetLoadedUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
-}
+uint32_t GetTransportUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(LOADED, LOADED))); }
+uint32_t GetLoadedUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(LOADED, LOADED))); }
 /* GetChangingUnit/GetChangingUnitPrevOwner read ownership-change event context.
  * eventValue carries prev_owner+1; zero means no change context.
  * GetChangingUnit is null in any other event, as in 1.29.2: it returned the trigger unit in a death event, so every
@@ -804,10 +800,11 @@ uint32_t GetChangingUnitPrevOwner(jass_t *j) {
     return jass_pushlighthandle(j, player, "player");
 }
 uint32_t GetManipulatingUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+    bool own = G_EventIn(j, UNIT_EVENTS(DROP_ITEM, USE_ITEM)) || G_EventIn(j, UNIT_EVENTS(PAWN_ITEM, PAWN_ITEM));
+    return JassPushEventUnit(j, own);
 }
 uint32_t GetOrderedUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+    return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(ISSUED_ORDER, ISSUED_TARGET_ORDER)));
 }
 uint32_t GetIssuedOrderId(jass_t *j) {
     return jass_pushinteger(j, jass_getcontext(j)->eventValue);
@@ -838,7 +835,7 @@ uint32_t GetOrderTargetUnit(jass_t *j) {
 }
 
 uint32_t GetSpellAbilityUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+    return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(SPELL_CHANNEL, SPELL_ENDCAST)));
 }
 uint32_t GetSpellAbilityId(jass_t *j) {
     return jass_pushinteger(j, jass_getcontext(j)->eventValue);
@@ -952,8 +949,10 @@ uint32_t GetObjectName(jass_t *j) {
     int32_t objectId = jass_checkinteger(j, 1);
     return jass_pushstring(j, G_ObjectName((uint32_t)objectId));
 }
+/* Sell, sell item and pawn item: the ranges stay one event wide, since change owner sits between sell and sell item. */
 uint32_t GetSellingUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+    bool own = G_EventIn(j, UNIT_EVENTS(SELL, SELL)) || G_EventIn(j, UNIT_EVENTS(SELL_ITEM, SELL_ITEM));
+    return JassPushEventUnit(j, own || G_EventIn(j, UNIT_EVENTS(PAWN_ITEM, PAWN_ITEM)));
 }
 uint32_t GetBuyingUnit(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");
