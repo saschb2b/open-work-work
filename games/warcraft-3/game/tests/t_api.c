@@ -4221,7 +4221,7 @@ TEST(wc3_api, owner_ghost_and_spirit_walker_get_presentation_alpha) {
     memcpy(&color, data + offset, sizeof(color));
     T_EQ(number, (uint16_t)unit->s.number);
     T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 255);
-    T_EQ(color.a, 89); /* round(255 * 0.35) */
+    T_EQ(color.a, 148); /* round(255 * 0.58), 1.29.2's owner alpha (#2216) */
     T_EQ(size, sizeof(header) + sizeof(count) + sizeof(number) + sizeof(color));
 
     unit->runtime.flags &= ~UNIT_BALANCE_GHOST_INVISIBLE;
