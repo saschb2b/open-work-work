@@ -41,8 +41,14 @@ run out and once stopped:
 | The backswing ends, or the channel runs out (Blizzard 6 s after its effect, no backswing) | `SPELL_FINISH`, then `SPELL_ENDCAST` | none: `GetSpellTargetUnit` is null, the point is (0, 0) |
 | A stop, a new order or a stun after the cast began, in the cast point, the backswing or the channel | `SPELL_ENDCAST` alone, at once | still the unit or point |
 | `RemoveUnit` on a channelling caster | `SPELL_ENDCAST` alone, inside the call | still the unit or point |
-| An instant spell (Divine Shield) | all five inside its order | none |
-| A Channel (`ANcl`) with no target, ordered by its Base Order ID | all five on its phases, as above | its caster, on every event, the end's too |
+| An instant spell (Divine Shield) | all five inside its order | its caster as the target unit, as any spell with no target |
+| A spell with no target: Thunder Clap, a Channel (`ANcl`) with no target ordered by its Base Order ID | all five on its phases, as above | its caster, on every event, the end's too |
+
+`GetSpellTargetUnit` of a spell with no target was measured with Thunder Clap (four Mountain Kings ordered by script,
+the hero-effect probes, #1657) and the no-target Channel; Divine Shield's target unit was not, and the engine names its
+caster as for every spell with no target (`spell_event`, `s_spell.c`). `tools/parity/probes/spell-target-self.j`
+logs Thunder Clap, Divine Shield, Avatar and a Blizzard point cast; it has not run on retail yet (on 2026-12-14 every
+retail run on the measuring machine ended with no result file and an empty game log).
 
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.
