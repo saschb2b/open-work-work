@@ -93,7 +93,11 @@ Version 248 (browser 108) adds `unitOrders_t.build_paid` (#1704, [paying for a b
 a worker's pending build order took the building's cost when it was given, and gives it back if the worker never
 starts the site. Kept by the raw orders record; `wc3_build_cost.a_paid_order_stays_paid_through_a_save`.
 
-Version 249 (browser 109) gives a `morph_end` thinker's `freetime` a meaning (#1830,
+Version 249 (browser 109) adds `research_t.started` (#1720, [completion](research-and-upgrades.md#completion-and-player-state)):
+the frame a research was queued or an in-place upgrade began. It gains its first step on the tick after, so it ends
+exactly its time later. Kept by the raw component record; `wc3_production_tick.an_upgrades_start_survives_a_save`.
+
+Version 250 (browser 110) gives a `morph_end` thinker's `freetime` a meaning (#1830,
 [when a Hero morph changes type](spell-cast-phases.md#when-a-hero-morph-changes-type)): a timed Hero morph's way back
 has two steps, the free EFFECT at the thinker's `spawn_time` and the turn back at `freetime`, which is 0 before the
 first step. Kept by the raw edict record;
