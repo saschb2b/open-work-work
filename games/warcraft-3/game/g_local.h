@@ -2843,7 +2843,6 @@ struct game_locals {
     char data_prefix[32];
     /* Resolved MiscData gameplay constants; table defaults are applied once during initialization. */
     struct {
-        float attackHalfAngle;
         float reactionDelay; /* seconds; the most an Attack order waits before it acts (s_attack.c, #1511) */
         float maxCollisionRadius;
         /* The limits unit_effective_speed holds a speed to: a unit's, and a building type's (an uprooted Ancient). */
@@ -4093,7 +4092,7 @@ bool M_MoveStandPoint(edict_t const *ent, vec2_t const *point, vec2_t *out);
 bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
-uint32_t unit_turn_lag(edict_t const *self, float off, float tol);
+int32_t unit_turn_lag(edict_t const *self, float off, float tol);
 uint32_t move_turn_updates(void); /* the 0.03 s movement updates in the tick ending at level.time: 3 or 4 */
 void M_RunFacings(void);
 bool unit_canface(edict_t const *self);
