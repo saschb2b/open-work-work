@@ -40,6 +40,7 @@ enum {
     DRAW_MIRRORED  = 1 << 3,
     DRAW_CUT_AT_WRAP = 1 << 4, /* with DRAW_WORD_WRAP: where a line would wrap, the rest of it up to its |n is dropped */
     DRAW_BG_OPAQUE = 1 << 5, /* FDF backdrop without BackdropBlendAll ignores texture alpha */
+    DRAW_REFERENCE_STEPS = 1 << 6, /* text: glyph steps scale from the game's reference size (SetTextStepReference) */
 };
 
 #include "tr_text.h"
@@ -308,6 +309,7 @@ typedef struct {
     /* Fonts that draw a glyph a text's own font lacks (Hangul, Han in a Latin face), in order; NULL, 0 clears. */
     void (*SetFontFallbacks)(cstring_t const *files, uint32_t count);
     void (*SetKernPairs)(kernPair_t const *pairs, uint32_t count); /* the game's pairs, every font; NULL, 0 clears */
+    void (*SetTextStepReference)(uint32_t size); /* font size a DRAW_REFERENCE_STEPS text scales its steps from; 0 clears */
     size2_t (*GetWindowSize)(void);
     rect_t (*GetUISceneRect)(void);
     /* The client canvas owns the scene (docs/architecture/ui-canvas.md); the renderer only projects it. */

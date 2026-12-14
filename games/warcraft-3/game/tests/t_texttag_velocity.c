@@ -13,9 +13,9 @@
 void setup_test_world(void);
 bool run_test_jass(cstring_t src);
 
-#define TTV_FLOATS 8 // writes; more PF_FLOAT values than one TE_TEXT_TAG message carries (3)
+#define TTV_FLOATS 8 // writes; more PF_FLOAT values than one TE_TEXT_TAG message carries (4)
 
-/* The floats of the last TE_TEXT_TAG the game wrote: height offset, x velocity, y velocity. */
+/* The floats of the last TE_TEXT_TAG the game wrote: height offset, em, x velocity, y velocity. */
 static struct {
     uint32_t count;
     float real[TTV_FLOATS];
@@ -45,15 +45,15 @@ TEST(wc3_texttag_velocity, a_velocity_is_a_share_of_the_viewport_height_a_second
 
     ttv.count = 0;
     jass_callbyname(level.vm, "stock", false);
-    T_EQ(ttv.count, 3u);
-    T_FEQ(ttv.real[1], 0.0f, 0.00001f);
-    T_FEQ(ttv.real[2], 0.04f * UI_BASE_HEIGHT, 0.00001f); /* 0.024 canvas units: 36 px a second at 900 lines */
+    T_EQ(ttv.count, 4u);
+    T_FEQ(ttv.real[2], 0.0f, 0.00001f);
+    T_FEQ(ttv.real[3], 0.04f * UI_BASE_HEIGHT, 0.00001f); /* 0.024 canvas units: 36 px a second at 900 lines */
 
     ttv.count = 0;
     jass_callbyname(level.vm, "own", false);
-    T_EQ(ttv.count, 3u);
-    T_FEQ(ttv.real[1], 0.01f * UI_BASE_HEIGHT, 0.00001f); /* horizontal in the same unit */
-    T_FEQ(ttv.real[2], 0.07f * UI_BASE_HEIGHT, 0.00001f);
+    T_EQ(ttv.count, 4u);
+    T_FEQ(ttv.real[2], 0.01f * UI_BASE_HEIGHT, 0.00001f); /* horizontal in the same unit */
+    T_FEQ(ttv.real[3], 0.07f * UI_BASE_HEIGHT, 0.00001f);
 
     gi.Write = saved_write, gi.multicast = saved_multicast, game_test_media.FontIndex = saved_font;
 }

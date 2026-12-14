@@ -289,6 +289,9 @@ void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t visible_players, b
         gi.Write(PF_STRING, tag->text);
         gi.Write(PF_LONG, &(int32_t){ (int32_t)texttag_color_bits(tag->color) });
         gi.Write(PF_SHORT, &font);
+        /* The exact em, which the font's whole size rounds by up to 1.2 px at 720 lines: 1.29.2 scales a tag's steps
+         * to its height rounded to the pixel, 33 px for size 20, where font size 28 is 33.6 (#1403). */
+        gi.Write(PF_FLOAT, &(float){ tag->height * UI_BASE_HEIGHT });
         gi.Write(PF_LONG, &(int32_t){ (int32_t)lifetime_ms });
         gi.Write(PF_LONG, &(int32_t){ (int32_t)fade_ms });
         /* The client draws these in canvas units a second; a JASS velocity is the share of the viewport's height a
