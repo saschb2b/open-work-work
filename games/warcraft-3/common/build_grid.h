@@ -27,4 +27,9 @@ static inline void WC3_SnapBuildPoint(vec2_t *p, uint32_t width, uint32_t height
         *p = MAKE(vec2_t, WC3_SnapBuildAxis(p->x, width), WC3_SnapBuildAxis(p->y, height));
 }
 
+/* Whether a path-texture texel is part of the footprint: it stamps anything. color32_t.b holds the file's red
+ * (no-walk), so reading only .b skipped the blue-only ring round a Town Hall's 12x12 or a Gold Mine's 8x8 centre;
+ * 1.29.2 checks the whole texture, for a build order (#1646) and for CreateUnit (#1787) alike. */
+static inline bool WC3_PathTexelUsed(color32_t texel) { return texel.r || texel.g || texel.b; }
+
 #endif

@@ -30,12 +30,17 @@ static void sgo_install(cstring_t command, bool queueable) {
     CL_ParseLayout(&sb);
 }
 
-static void sgo_expect(cstring_t expected) {
+/* The command sent; a hotkey's goes wrapped as "quickcast <entity> <x> <y> " (the cursor, #2136), so its words after
+ * that are compared. */
+static void sgo_expect(cstring_t expected, bool hotkey) {
     char command[128];
+    cstring_t inner = command;
     cls.netchan.message.readcount = 0;
     T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
     MSG_ReadString(&cls.netchan.message, command);
-    T_STREQ(command, expected);
+    T_EQ(!strncmp(command, "quickcast ", 10), hotkey);
+    FOR_LOOP(word, hotkey ? 4 : 0) inner = strchr(inner, ' ') ? strchr(inner, ' ') + 1 : "";
+    T_STREQ(inner, expected);
 }
 
 /* One row: the option, the held modifiers, whether the button queues, and what its click and hotkey send. */
@@ -64,10 +69,10 @@ TEST(client_screen, ctrl_adds_subgroup_to_command_button_orders_when_the_option_
         SZ_Init(&cls.netchan.message, message_buf, sizeof(message_buf));
         (void)SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_DOWN, 10, 10, SDL_BUTTON_LEFT, sgo_rows[i].mods });
         (void)SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_UP, 10, 10, SDL_BUTTON_LEFT, sgo_rows[i].mods });
-        sgo_expect(sgo_rows[i].sent);
+        sgo_expect(sgo_rows[i].sent, false);
         SZ_Init(&cls.netchan.message, message_buf, sizeof(message_buf));
         T_ASSERT(SCR_LayoutKeyEvent('S', sgo_rows[i].mods));
-        sgo_expect(sgo_rows[i].sent);
+        sgo_expect(sgo_rows[i].sent, true);
     }
     test_client_stubs_set_cvar("cl_subgroup_order", "0");
 }

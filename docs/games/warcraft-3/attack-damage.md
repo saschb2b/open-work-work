@@ -242,13 +242,27 @@ rolls the high-ground miss (`attack_misses`, `attack_high_ground_miss`) with the
 | The damage factor, `MissDamageReduction=0.5` | Data: `Units\MiscData.txt` and `Units\MiscGame.txt`; World Editor's "Combat - Missed Attacks Damage Factor" |
 | Only the high-ground half is active; a moving target is not harder to hit | Established retail behavior |
 | High ground is the terrain's cliff level (`CM_GetCliffLevelAtPoint`), the target's above the attacker's; a hill raised without a cliff gives none | Established retail behavior |
-| Only ranged weapons that are not `instant` roll: an Archer's missile does, a Rifleman's `instant` shot never misses uphill (#1728) | 1.29.2, `tools/parity/probes/combat-attacks-2.j`: 124 of 124 Rifleman shots up a cliff landed, 82 of 116 Archer arrows; other ranged weapon types were not measured (#2102) |
+| Only ranged weapons that are not `instant` roll: an Archer's missile does, a Rifleman's `instant` shot never misses uphill (#1728); `artillery`, `msplash` and `aline` roll and their misses deal the factor (#2102) | 1.29.2, `tools/parity/probes/combat-attacks-2.j`: 124 of 124 Rifleman shots up a cliff landed, 82 of 116 Archer arrows; `tools/parity/probes/uphill-weapons.j`, below. `mbounce` and `mline` are not measured |
 | A flying unit on either side (`TARG_AIR`) counts as level ground | Established retail behavior |
 | A miss deals nothing; an area weapon lands anyway and deals the factor's share ([Missed area attacks](#missed-area-attacks)) | Established retail behavior |
 
 `G_InitMissConstants` (`g_main.c`) loads both keys into `game.constants.missChance` and `missFactor`, held to 0..1,
 and a map's `war3mapMisc.txt` overrides them. A data set without `ChanceToMiss` has no miss; no stock value stands in.
 The roll is made only when the conditions hold, so level ground draws no random number.
+
+`uphill-weapons.j` (#2102) has four units of each type on level 2 attack paused Footmen on level 3 450 away for 40 s,
+beside the same pairs on level ground. Each hit on its own target that fell below the level-ground minimum was a miss
+at half damage:
+
+| Weapon (unit) | 1.29.2 | Open Work Work |
+|---|---|---|
+| `artillery` (Mortar Team) | 8 of 44 hits at half | 10 of 44 |
+| `msplash` (Lightning Lizard) | 31 of 107 | 23 of 106 |
+| `aline` (Glaive Thrower) | 13 of 48 | 14 of 48 |
+
+On level ground none fell short. The Huntress (`mbounce`, range 225) could not be measured there: no level-2 spot
+on that cliff is within its reach of a level-3 one, and 1.29.2 has no native to lengthen a weapon's range. No
+ground unit carries `mline`.
 
 Open Work Work's own choices, not retail evidence:
 

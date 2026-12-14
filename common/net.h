@@ -12,8 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 72 // v72: playerState_t.rdflags may hold RDF_NOFOGBOUNDARY, the boundary tint turned off
-                               // (issue #1676); a v71 client tints the ground outside the playable area in cinematics.
+#define BZ_PROTOCOL_VERSION 73 // v73: every command-button hotkey goes as "quickcast", the game decides from the
+                               // player's userinfo cl_quick_cast and CustomKeys.txt QuickCast (issue #2136); a v72
+                               // game would quick cast every spell of a v73 client whose option is off.
                                // v71: uiLabel_t.flags may hold UILABEL_ELLIPSIS, a text wider than its frame cut with
                                // "..." (timer dialog titles); a v70 client would draw the whole text over the time.
                                // v70: TE_TEXT_TAG carries the tag's exact em after its font, which DRAW_REFERENCE_STEPS

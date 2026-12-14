@@ -341,6 +341,7 @@ TEST(wc3_spell, locust_swarm_chases_out_of_reach_enemy_and_keeps_last_reservatio
     G_GetLocustSwarm(controller)->return_threshold = 999.0f;
     enemy = locust_test_enemy(475, 256);
     before = locust->s.origin2;
+    G_GetLocustMember(locust)->roam = before; /* at its roam point: it picks a target now (#1810) */
     level.time = 1350; locust_member_think(locust);
     state = G_GetLocustMember(locust);
     T_NOT_NULL(state);
@@ -412,10 +413,15 @@ TEST(wc3_spell, locust_swarm_reserves_only_authored_attackers_per_target) {
     third = locust_test_member(controller, 2);
     T_NOT_NULL(first); T_NOT_NULL(second); T_NOT_NULL(third);
     if (!first || !second || !third) goto cleanup;
-    near = locust_test_enemy(330, 256);
+    near = locust_test_enemy(370, 256); /* beyond the 32 minimum reach of the first member, released at 304 */
     far = locust_test_enemy(410, 256);
     G_GetLocustSwarm(controller)->return_threshold = 999.0f;
     G_GetLocustSwarm(controller)->area = 600.0f;
+    /* each at its roam point: they pick targets now, and out of reach so no bite sends them off (#1810) */
+    first->unit_state->attack1.range = second->unit_state->attack1.range = third->unit_state->attack1.range = 1.0f;
+    G_GetLocustMember(first)->roam = first->s.origin2;
+    G_GetLocustMember(second)->roam = second->s.origin2;
+    G_GetLocustMember(third)->roam = third->s.origin2;
     level.time = 2000;
     locust_member_think(first);
     locust_member_think(second);
@@ -464,13 +470,17 @@ TEST(wc3_spell, locust_swarm_heals_from_actual_attack_damage_after_return) {
     enemy = locust_test_enemy(locust->s.origin2.x + 32.0f, locust->s.origin2.y);
     member = G_GetLocustMember(locust);
     G_GetLocustSwarm(controller)->return_threshold = 1.0f;
+    /* At its roam point with credit over DataE from earlier bites: this bite sends it home (#1810: 1.29.2 decides
+     * with the credit it has when it fires) and is credited at the damage it actually dealt. */
+    member->roam = locust->s.origin2;
+    member->damage_credit = 5.0f;
     hp_before = enemy->health.value;
     level.time = 1400; locust_member_think(locust);
     hp_lost = hp_before - enemy->health.value;
     T_ASSERT(hp_lost > 0.0f);
     T_EQ(member->state, 3u); /* return flight begins after actual damage */
-    heal = hp_lost * 0.5f; /* synthetic ability DataD */
-    T_FEQ(member->damage_credit, hp_lost, 0.01f);
+    heal = (5.0f + hp_lost) * 0.5f; /* synthetic ability DataD */
+    T_FEQ(member->damage_credit, 5.0f + hp_lost, 0.01f);
     for (uint32_t step = 1; step <= 24 && member->state == 3u; step++) {
         level.time = 1400 + step * 100;
         locust_member_think(locust);
@@ -503,7 +513,7 @@ TEST(wc3_spell, locust_swarm_invulnerable_and_allied_targets_do_not_grant_healin
     ally = locust_test_enemy(locust->s.origin2.x + 35, locust->s.origin2.y);
     ally->s.player = 0;
     member = G_GetLocustMember(locust);
-    member->next_acquire_ms = 1400;
+    member->roam = locust->s.origin2; /* at its roam point: it picks a target now */
     member->damage_credit = 0.0f;
     level.time = 1400; locust_member_think(locust);
     T_ASSERT(member->target != immune && member->target != ally);

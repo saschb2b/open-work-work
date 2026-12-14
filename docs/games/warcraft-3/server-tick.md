@@ -40,6 +40,8 @@ tools/oww.py tick 'Maps/dota683c.w3x' --ticks 1800 --warmup 600 --home build/tic
   and a CSV of every tick (`build/logs/tick-<map>-<run>.csv`) for finding *when* a part spikes.
 - Other programs on the machine change the numbers more than anything else. The p50 is steadier than the p99; repeat
   with `--runs` and report the spread and the load with every number.
+- `--profile` also names the functions: self and inclusive shares of CPU samples under the tick, which a loaded
+  machine does not skew ([function-level profile](../../diagnostic-tools.md#function-level-profile-of-the-server-tick)).
 
 ### What each part covers
 
@@ -110,6 +112,10 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   each `a[i]` walked a linked list, 40–230 ms of `scripts` a tick in ticks 3–7. Arrays now find an index in one step
   (`jarray.c`): 7–40 ms in the same runs. At 1:15 it creates and removes 34 structures in one tick, each a static
   obstacle bake; the bake's pathing tables are now rebuilt when next read ([pathfinding](pathfinding.md)).
+  Up to a fifth of `G_RunFrame`'s CPU (19% over 3,800 ticks) was `parse_segment` (`stb_fdf.h`; `jlex.c` has a copy),
+  mostly clearing its token buffer before every token of an ability list (`actor_has_skill`, Shadow Meld's and the auras' ownership
+  checks, per unit per frame); it now clears only the bytes the last token wrote, which leaves the buffer the same
+  (its share over ticks 300–1800: 7.8–9.5% before, 3.2–3.9% after).
 - [#1269](https://github.com/saschb2b/open-work-work/issues/1269): snapshots, 4–12 ms a tick per client, two thirds
   of it after the frame is built. `SV_BuildClientFrame` runs three times a tick per human player (its own snapshot
   and the replay recorder's fogged and full views), so `send_ms` and `snapshots` hold the recorder too: on Divide and
@@ -132,11 +138,11 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   fifths the crowd detour search ([its cost](pathfinding.md#local-stationary-body-detours-patch-5)). Side by side
   on one loaded machine (250 ticks after 500), `entities` p50 went from 90–129 ms to 32–51 ms; the 2 December
   build (`f5fa0c0c0`) measured 59–98 ms in the same runs.
-- No function-level profile in the tool yet: `perf` needs `kernel.perf_event_paranoid` at 2 or lower (it was 4 on
-  the reference machine) and Valgrind is not installed there. A library preloaded into the release binary that
-  samples `backtrace()` on `SIGPROF` and resolves with `addr2line` works without either; it found #1270
-  ([#1475](https://github.com/saschb2b/open-work-work/issues/1475) puts it into `tools/oww.py tick`). Release
-  libraries call `libshared`'s vector math through the PLT, which such a profile shows as `libgame.so+0x...` stubs.
+- Which function a part's time is in: `tools/oww.py tick MAP --profile` adds CPU samples by function, without
+  `perf` (which needs `kernel.perf_event_paranoid` at 2 or lower; it is 4 on the reference machine) or Valgrind
+  ([function-level profile](../../diagnostic-tools.md#function-level-profile-of-the-server-tick)). Its sampler found
+  #1270 before it was a tool option. Release libraries call `libshared`'s vector math through the PLT, which the
+  profile shows as `?? (libgame.so)`.
 
 ## See also
 
