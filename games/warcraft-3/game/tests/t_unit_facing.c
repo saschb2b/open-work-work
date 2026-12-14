@@ -7,7 +7,7 @@
  * its facing once per 0.03 s update: the speed gains accel an update up to vmax, eased within slow of the goal, from the
  * table at 0x1162c00 by orientInterp (docs/games/warcraft-3/unit-facing.md). The engine snapped both at once.
  * Covered: two units of orientInterp 3 and 0 after SetUnitFacing, through G_RunFrame, against the curve worked by hand;
- * CreateUnit, RestoreUnit and BlzSetUnitFacingEx leave nothing to trail.
+ * CreateUnit, RestoreUnit and BlzSetUnitFacingEx leave nothing to trail; a save in the middle of a turn goes on with it.
  */
 #include "test.h"
 #include "t_utils.h"
@@ -16,6 +16,8 @@ void reset_entities(void);
 void setup_test_world(void);
 slkTestData_t *parse_slk_string(char const *);
 void free_slk_rows(slkTestData_t *);
+bool WriteGame(cstring_t filename);
+bool ReadGame(cstring_t filename);
 
 #define UFC_FRAMES 40 // ticks; the bound of the settle loop, above the 21 the orientInterp 3 turn of 90 degrees takes
 
@@ -112,6 +114,29 @@ TEST(wc3_unit_facing, spawn_and_placement_set_both_angles) {
         T_FEQ(remainderf(fix.other->s.angle - DEG2RAD(270.0f), 2.0f * (float)M_PI), 0.0f, 0.0001f);
         T_EQ(fix.unit->turnvel, 0.0f);
         T_EQ(fix.other->turnvel, 0.0f);
+    }
+    ufc_done(&fix);
+}
+
+/* A save taken one tick into the orientInterp 3 turn keeps both angles and the turn speed (save 227): the next tick
+ * turns updates 4 to 6, to 0.0025 * 6 * 7 = 0.105 rad, as an unsaved game does. */
+TEST(wc3_unit_facing, a_save_mid_turn_keeps_the_turn) {
+    cstring_t filename = Test_TempPath("wc3-unit-facing-save.bin");
+    ufcFix_t fix;
+    ufc_setup(&fix, "  call SetUnitFacing(u, 90.0)\n");
+    T_ASSERT(fix.ok && fix.unit);
+    if (fix.unit) {
+        uint32_t const index = (uint32_t)(fix.unit - g_edicts);
+        ufc_frame();
+        T_ASSERT(WriteGame(filename));
+        g_edicts[index].facing = g_edicts[index].s.angle = g_edicts[index].turnvel = 0;
+        T_ASSERT(ReadGame(filename));
+        T_FEQ(g_edicts[index].facing, (float)M_PI / 2, 0.0001f);
+        T_FEQ(g_edicts[index].s.angle, 0.03f, 0.0001f);
+        T_FEQ(g_edicts[index].turnvel, 0.015f, 0.0001f);
+        ufc_frame();
+        T_FEQ(g_edicts[index].s.angle, 0.105f, 0.0001f);
+        remove(filename);
     }
     ufc_done(&fix);
 }
