@@ -1326,19 +1326,23 @@ CLIENTCOMMAND(Button) {
         classname = ability_name;
         ability_off = true;
     }
+    /* The command's rawcode is copied, not read through a uint32_t cast: argv text has no alignment (UBSan's
+     * misaligned load), and a name shorter than four characters must not be read past its end. */
+    uint32_t code = 0;
+    memcpy(&code, classname, MIN(strlen(classname), sizeof(code)));
     ability = FindAbilityForCommand(classname);
     if (S_AbilityHasCommand(ability)) {
         client->menu.ability_item = NULL;
         client->menu.ability_item_spawn_time = 0;
         bool const old_queued = client->menu.order_queued;
-        client->menu.ability_code = *((uint32_t const *)classname);
+        client->menu.ability_code = code;
         client->menu.ability_off = ability_off;
         client->menu.order_queued = queued;
         S_AbilityCommand(clent, ability);
         client->menu.order_queued = old_queued;
         client->menu.ability_off = false;
     } else if (client->menu.cmdbutton) {
-        client->menu.cmdbutton(clent, *((uint32_t *)classname));
+        client->menu.cmdbutton(clent, code);
     } else {
         uint32_t class_id = 0;
 
@@ -3486,7 +3490,7 @@ CLIENTCOMMAND(DebugSpawn) {
         return;
     }
 
-    class_id = *((uint32_t const *)argv[1]);
+    memcpy(&class_id, argv[1], sizeof(class_id)); /* argv text has no alignment for a uint32_t read */
     location = (vec2_t){ client->ps.vieworigin.x, client->ps.vieworigin.y };
     if (argc >= 4 && G_DebugIsNumber(argv[2]) && G_DebugIsNumber(argv[3])) {
         location.x = atoi(argv[2]);
@@ -3509,7 +3513,9 @@ CLIENTCOMMAND(DebugSpawn) {
 
     for (uint32_t i = first_ability; i < argc; i++) {
         if (strlen(argv[i]) >= 4) {
-            unit_learnability(spawned, *((uint32_t const *)argv[i]));
+            uint32_t ability_id;
+            memcpy(&ability_id, argv[i], sizeof(ability_id));
+            unit_learnability(spawned, ability_id);
         }
     }
 
