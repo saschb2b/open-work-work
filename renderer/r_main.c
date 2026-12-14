@@ -282,27 +282,6 @@ static bool R_PathHasExtension(cstring_t path, cstring_t extension) {
     return true;
 }
 
-static texture_t *R_LoadTextureSTB(handle_t data, uint32_t filesize) {
-    int width;
-    int height;
-    uint8_t *image;
-    texture_t *texture;
-
-    if (!data || filesize > INT32_MAX) {
-        return NULL;
-    }
-    image = stbi_load_from_memory((stbi_uc const *)data, (int)filesize, &width, &height, NULL, STBI_rgb_alpha);
-    if (!image || width <= 0 || height <= 0) {
-        return NULL;
-    }
-
-    /* STB already returns RGBA; the old BGRA copy made colors depend on the uploader's OS branch. */
-    texture = R_AllocateTexture((uint32_t)width, (uint32_t)height);
-    R_LoadTextureMipLevel(texture, &(texMip_t){ image, (uint32_t)width, (uint32_t)height, 0, PIXEL_RGBA });
-    stbi_image_free(image);
-    return texture;
-}
-
 void R_Viewport(rect_t const *viewport) {
     glViewport(viewport->x * tr.drawableSize.width / 800,
                viewport->y * tr.drawableSize.height / 600,
@@ -619,15 +598,21 @@ static SDL_Window *R_CreateWindow(uint32_t width, uint32_t height) {
 static bool R_VideoNative(uint32_t flags) { return (flags & VID_NATIVE) && !R_VideoHidden(); }
 static bool R_VideoFullscreen(uint32_t flags) { return (flags & VID_FULLSCREEN) && !R_VideoHidden(); }
 
+/* The desktop's refresh rate and its size in the screen coordinates windows are sized in. The size is the display's
+ * bounds, not the mode's: a DPI-aware Windows process (SDL_WINDOWS_DPI_SCALING, common/main.c) gets the mode in
+ * pixels but sizes windows in scaled points, so a 3840x2160 mode at 200% is a 1920x1080 screen, and a window of the
+ * mode's size was twice the screen's. Elsewhere the two agree. */
 static bool R_GetDesktopMode(SDL_DisplayMode *mode) {
+    SDL_Rect area;
     if (!mode) {
         return false;
     }
     memset(mode, 0, sizeof(*mode));
-    if (SDL_GetDesktopDisplayMode(0, mode) != 0 || mode->w <= 0 || mode->h <= 0) {
+    if (SDL_GetDesktopDisplayMode(0, mode) != 0 || SDL_GetDisplayBounds(0, &area) != 0 || area.w <= 0 || area.h <= 0) {
         fprintf(stderr, "Video: could not query desktop mode: %s\n", SDL_GetError());
         return false;
     }
+    mode->w = area.w, mode->h = area.h;
     return true;
 }
 

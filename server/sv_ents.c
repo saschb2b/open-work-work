@@ -89,10 +89,24 @@ static entityState_t const *SV_MemoState(snapshotMemo_t const *memo, uint32_t i)
     return &svs.client_entities[(memo->first_entity + i) % svs.num_client_entities];
 }
 
-static int SV_CompareCandidateByNumber(void const *a, void const *b) {
-    visibleEntityCandidate_t const *ea = a;
-    visibleEntityCandidate_t const *eb = b;
-    return ea->edict->s.number - eb->edict->s.number;
+/* Put an overflowed list, which the heap left in any order, back into edict order, the wire order the walk collects
+ * in: mark each survivor's edict number and read the marks in order. qsort's merge sort, with its scratch allocation,
+ * copies and a call per comparison, was a fifth of the live build on Divide and Conquer (#1269). Every number the wire
+ * carries is below MAX_GAME_ENTITIES. */
+static void SV_SortCandidatesByNumber(visibleEntityList_t *list) {
+    static uint64_t marks[MAX_GAME_ENTITIES / 64];
+    static int16_t slot[MAX_GAME_ENTITIES];
+    static visibleEntityCandidate_t sorted[MAX_PACKET_ENTITIES];
+    uint32_t lo = MAX_GAME_ENTITIES, hi = 0, count = 0;
+    for (int i = 0; i < list->count; i++) {
+        uint32_t const num = NUM_FOR_EDICT(list->items[i].edict);
+        marks[num / 64] |= 1ull << (num % 64), slot[num] = (int16_t)i;
+        lo = MIN(lo, num), hi = MAX(hi, num);
+    }
+    for (uint32_t word = lo / 64; list->count && word <= hi / 64; word++)
+        for (; marks[word]; marks[word] &= marks[word] - 1)
+            sorted[count++] = list->items[slot[word * 64 + (uint32_t)__builtin_ctzll(marks[word])]];
+    memcpy(list->items, sorted, count * sizeof(sorted[0]));
 }
 
 /* Candidate heap root is the lowest-priority, farthest retained entity. */
@@ -264,7 +278,7 @@ static void SV_BuildClientFrameInView(client_t *client, snapshotMemo_t const *me
 
     /* Without an overflow the list is still in edict order, the wire order; sorting it cost 11% of a snapshot. */
     if (list.heaped)
-        qsort(list.items, (size_t)list.count, sizeof(list.items[0]), SV_CompareCandidateByNumber);
+        SV_SortCandidatesByNumber(&list);
     /* The previous snapshot's entities must outlast this one's writes into the ring every client shares. */
     if (prev && svs.next_client_entities + list.count - prev->first_entity > svs.num_client_entities)
         prev = NULL;

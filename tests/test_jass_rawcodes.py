@@ -23,7 +23,7 @@ WC3 = ROOT / "games/warcraft-3"
 TABLE = WC3 / "game/api/api_rawcode.h"
 REGISTRY = WC3 / "game/api/api_module.c"
 DECLARATIONS = WC3 / "game/common.txt"
-ORDERS = WC3 / "game/g_orders.c"
+ORDERS = WC3 / "game/units/g_orders.c"
 FIXTURES = WC3 / "tests/resources-src/Scripts"
 
 NATIVE = re.compile(r"native\s+(\w+)\s+takes\s+(.*?)\s+returns\s+(\w+)")

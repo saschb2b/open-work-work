@@ -128,6 +128,7 @@ static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle);
 static bool move_chase_hold(edict_t *self);
 static bool move_path_granted(edict_t *self);
 static void move_local_route_clear(edict_t *self);
+static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float radius, uint8_t flags, moveAvoidPolicy_t policy);
 
 #define MOVE_ROUTE_RESUME_MS 500u
 
@@ -1474,8 +1475,15 @@ static void unit_changeangle_towards_point_policy(edict_t *self, vec2_t const *p
     if (move_displacement_steer(self, policy)) return;
     if (move_steer_egress(self)) return;
     self->movement->heading = self->facing;
-    self->movement->flow_generation = 0;
     self->movement->flow_goal_reached = false;
+    /* Fix (#1871): a worker's walk to its tree goes round standing units as a move does: 1.29.2's Wisp ordered to
+     * harvest past four idle Wisps took the same way round them as one ordered to move (wisp-tree-route.j). Ours
+     * steered straight at the approach point and slid through the gap between them. The detour aims at the tree
+     * itself, which stays put while the worker's approach point turns with its bearing. */
+    if (policy == MOVE_AVOID_RESOURCE_WORKER && self->goalentity &&
+        move_idle_detour_steer(self, &self->goalentity->s.origin2, self->collision, M_UnitStaticPathingFlags(self), policy))
+        return;
+    self->movement->flow_generation = 0;
     self->movement->flow_unreachable = false;
     self->movement->flow_direct = true;
     move_local_route_clear(self);
@@ -1743,7 +1751,8 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     wc3LocalRoute_t *route = &self->movement->local_route;
     moveIdleSnapshot_t snapshot;
     vec2_t direction;
-    if (policy != MOVE_AVOID_GENERIC || G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
+    if ((policy != MOVE_AVOID_GENERIC && policy != MOVE_AVOID_RESOURCE_WORKER) ||
+        G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
         return false;
     float const settle_distance = unit_movedistance(self) + radius + MOVE_SLOT_MARGIN;
     bool const chase = move_chasing(self);

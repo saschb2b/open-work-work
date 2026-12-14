@@ -11,7 +11,7 @@ edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void setup_test_world(void);
 void reset_entities(void);
 void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);
-void repair_build_primary(edict_t *ent, edict_t *building);
+bool repair_build_primary(edict_t *ent, edict_t *building);
 void repair_build_legacy(edict_t *ent, edict_t *building);
 void attack_melee(edict_t *ent);
 void build_build(edict_t *ent);

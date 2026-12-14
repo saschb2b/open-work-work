@@ -57,7 +57,8 @@ alone. At 200% it is magnified from 256 pixels and stays soft: `W3_BuildMinimap`
      (`XOpenDisplay`, `XResourceManagerString`), so `libeditor` links no X library. No `Xft.dpi`: 1, logged.
    - **SDL2's display DPI is not the scale.** `SDL_GetDisplayDPI` gives the panel's physical DPI (261 on a 2880x1920
      13-inch panel the desktop runs at 200%), not the desktop's choice.
-   - **Wayland (SDL's own driver), macOS and Windows: 1.** The first two hand a drawable larger than the window, which
-     `EdGL_Density` measures and the projection and the font follow ([sharp text](#sharp-text)); Windows stretches a program that declares no DPI awareness, as this one does not.
+   - **Wayland (SDL's own driver), macOS and Windows: 1.** Each hands a drawable larger than the window, which
+     `EdGL_Density` measures and the projection and the font follow ([sharp text](#sharp-text)); on Windows through
+     `SDL_HINT_WINDOWS_DPI_SCALING` ([display scaling](../windows-build.md#display-scaling)).
 
 To see it: `xrdb -query | grep dpi` names the desktop's DPI; the editor's log line names the scale it took.

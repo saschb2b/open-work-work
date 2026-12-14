@@ -266,20 +266,22 @@ TEST(wc3_autocast_default_on, illusion_follows_illusions_get_autocast) {
 }
 
 /* A user's Necromancer starts with Raise Dead off (#1696): 1.29.2's left two corpses alone until the script's
- * `raisedeadon` at 1 s, then raised at 4.5 s; the engine raised at 0.6 s. Switched on, it raises. The Moon Well's
- * Replenish is not part of the measurement and stays on. */
+ * `raisedeadon` at 1 s, then raised at 4.5 s; the engine raised at 0.6 s. Switched on, it raises. A user's Moon Well
+ * starts with Replenish off too (#1793): 1.29.2's kept its 100 mana beside a wounded Footman until `rechargeon`. */
 TEST(wc3_autocast_default_on, a_users_necromancer_starts_with_raise_dead_off) {
     uint32_t const arai = DO('A','r','a','i');
     doRows_t rows = do_install();
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
     edict_t *necro = do_spawn(DO('u','n','e','c'), 0), *corpse = do_corpse(150);
-    edict_t *well = do_spawn(DO('e','m','o','w'), 600);
+    edict_t *well = do_spawn(DO('e','m','o','w'), 1500), *hurt = do_wounded(1700, 40);
     T_EQ(necro->unit_state ? necro->unit_state->autocast : 0u, 0u);
     T_ASSERT(!G_UnitAutocastIsOn(necro, arai));
-    T_ASSERT(G_UnitAutocastIsOn(well, DO('A','m','b','t')));
+    T_ASSERT(!G_UnitAutocastIsOn(well, DO('A','m','b','t')));
     do_run(DO_WAIT * 2);
     T_ASSERT(corpse->inuse);
     T_FEQ(necro->mana.value, 200.0f, 1.0f);
+    T_FEQ(well->mana.value, 200.0f, 0.01f);
+    T_ASSERT(hurt->health.value < 60.0f);
     T_ASSERT(G_SetUnitAutocast(necro, arai, true));
     do_run(DO_WAIT * 3); /* raised 2.6 s after it was switched on; 1.29.2 3.5 s after `raisedeadon` */
     T_ASSERT(!corpse->inuse);

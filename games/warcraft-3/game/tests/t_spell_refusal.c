@@ -161,10 +161,12 @@ TEST(wc3_spell_refusal, quick_cast_refusal_shows_the_line) {
     snprintf(number, sizeof(number), "%d", (int)(own - g_edicts));
     sref_text[0] = 0, sref_armed = false, sref_sounds = 0;
     G_SelectEntity(w.player->client, w.hero);
+    G_ClientCommand(w.player, 3, (cstring_t[]){ "userinfo", "cl_quick_cast", "1" }); /* the player's option (#2136) */
     G_ClientCommand(w.player, 6, (cstring_t[]){ "quickcast", number, "300", "0", "button", "A1SB" });
     T_STREQ(sref_text, "Unable to target your own units.");
     T_EQ(sref_sounds, 1);
     T_ASSERT(w.player->client->menu.on_entity_selected != NULL);
+    G_ClientCommand(w.player, 3, (cstring_t[]){ "userinfo", "cl_quick_cast", "0" });
     sref_end(&w);
 }
 

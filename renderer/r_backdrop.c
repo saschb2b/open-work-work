@@ -146,8 +146,9 @@ void R_DrawBackdrop(drawBackdrop_t const *db) {
         }
 
         if (num_vertices > 0) {
-            R_DrawImageBatch(db->edge.texture, SHADER_UI, BLEND_MODE_BLEND,
-                             0, 0, false, NULL, vertices, num_vertices, edge_repeat);
+            /* The 8 strips sit side by side in one texture, so its smaller mip levels blend each strip into its
+               neighbours: edges keep level 0, as every UI image did before mips (docs/renderer-backend.md). */
+            R_DrawImageBatchEx(&(drawImageBatchParams_t){ .texture = db->edge.texture, .shader = SHADER_UI, .alphamode = BLEND_MODE_BLEND, .vertices = vertices, .vertexCount = num_vertices, .repeat = edge_repeat, .atlas = true });
         }
     }
 }

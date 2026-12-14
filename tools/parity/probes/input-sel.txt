@@ -1,0 +1,58 @@
+# s1: click F1
+# s2: click F1, shift-click R1
+# s3: F1, shift R1, shift F1 (deselect)
+# s4: ctrl-click F2
+# s5: double click R1
+# s6: box row A (not P)
+# s7: box rows A and B
+# s8: click F1, shift-box K1 K2 P
+# s9: click enemy E
+# s10: click E, shift-click F2
+# s11: click F1, shift-click E
+# s12: click ally A
+# s13: box over ally A, R3, K1
+# s14: box over Barracks and Farm
+# s15: box over own and enemy (F1 F2 F3 E)
+# s16: ctrl-click E
+# s17: double click ally A
+# s18: ctrl-click Barracks
+# s19: click empty ground
+# s20: shift-click F2 with nothing selected
+# s21: click F1, ctrl-shift-click F2
+# s22: click F1, shift-double-click R1
+# s23: box of only the enemy
+# s24: box over P and A (own priest, ally)
+# s25: click B1 then shift-click H1
+# s26: click R1 then box over F1 F2 (shift) 
+wait 2
+console s1; wait 1.2; click 500 190; wait 0.5; click 230 315; wait 0.7
+console s2; wait 1.2; click 500 190; wait 0.5; click 230 315; wait 0.3; hold shift; click 413 315; release shift; wait 0.7
+console s3; wait 1.2; click 500 190; wait 0.5; click 230 315; wait 0.3; hold shift; click 413 315; wait 0.3; click 230 315; release shift; wait 0.7
+console s4; wait 1.2; click 500 190; wait 0.5; hold ctrl; click 322 315; release ctrl; wait 0.7
+console s5; wait 1.2; click 500 190; wait 0.5; dclick 413 315; wait 0.7
+console s6; wait 1.2; click 500 190; wait 0.5; drag 190 260 740 370; wait 0.7
+console s7; wait 1.2; click 500 190; wait 0.5; drag 190 260 740 475; wait 0.7
+console s8; wait 1.2; click 500 190; wait 0.5; click 230 315; wait 0.3; hold shift; drag 560 260 820 370; release shift; wait 0.7
+console s9; wait 1.2; click 500 190; wait 0.5; click 217 415; wait 0.7
+console s10; wait 1.2; click 500 190; wait 0.5; click 217 415; wait 0.3; hold shift; click 322 315; release shift; wait 0.7
+console s11; wait 1.2; click 500 190; wait 0.5; click 230 315; wait 0.3; hold shift; click 217 415; release shift; wait 0.7
+console s12; wait 1.2; click 500 190; wait 0.5; click 601 415; wait 0.7
+console s13; wait 1.2; click 500 190; wait 0.5; drag 470 360 640 470; wait 0.7
+console s14; wait 1.2; click 500 190; wait 0.5; drag 690 400 860 480; wait 0.7
+console s15; wait 1.2; click 500 190; wait 0.5; drag 190 260 350 475; wait 0.7
+console s16; wait 1.2; click 500 190; wait 0.5; hold ctrl; click 217 415; release ctrl; wait 0.7
+console s17; wait 1.2; click 500 190; wait 0.5; dclick 601 415; wait 0.7
+console s18; wait 1.2; click 500 190; wait 0.5; hold ctrl; click 733 445; release ctrl; wait 0.7
+console s19; wait 1.2; click 500 190; wait 0.5; click 500 200; wait 0.7
+console s20; wait 1.2; click 500 190; wait 0.5; hold shift; click 322 315; release shift; wait 0.7
+console s21; wait 1.2; click 500 190; wait 0.5; click 230 315; wait 0.3; hold ctrl; hold shift; click 322 315; release shift; release ctrl; wait 0.7
+console s22; wait 1.2; click 500 190; wait 0.5; click 230 315; wait 0.3; hold shift; dclick 413 315; release shift; wait 0.7
+console s23; wait 1.2; click 500 190; wait 0.5; drag 190 390 250 440; wait 0.7
+console s24; wait 1.2; click 500 190; wait 0.5; drag 460 260 840 470; wait 0.7
+console s25; wait 1.2; click 500 190; wait 0.5; click 733 445; wait 0.3; hold shift; click 817 445; release shift; wait 0.7
+console s26; wait 1.2; click 500 190; wait 0.5; click 413 315; wait 0.3; hold shift; drag 190 260 350 370; release shift; wait 0.7
+# s27: box row A, Tab through the subgroups (portrait, card and panel show the focused type)
+console s27; wait 1.2; drag 190 260 740 370; wait 0.7; shot tab0; key tab; wait 0.5; shot tab1; key tab; wait 0.5; shot tab2; key tab; wait 0.5; shot tab3; key tab; wait 0.5; shot tab4; key tab; wait 0.5; shot tab5
+# s28: click F1, shift-click K1 (a Footman and a Knight), then Tab
+console s28; wait 1.2; click 230 315; wait 0.3; hold shift; click 597 315; release shift; wait 0.7; shot mix0; key tab; wait 0.5; shot mix1; key tab; wait 0.5; shot mix2
+shot end

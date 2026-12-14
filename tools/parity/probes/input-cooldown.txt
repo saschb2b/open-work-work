@@ -1,0 +1,6 @@
+wait 2
+console s1; wait 0.3; shot cd1a; wait 0.7; shot cd1b; wait 1.0; shot cd1c; wait 1.0; shot cd1d; wait 1.0; shot cd1e; wait 1.5; shot cd1f
+console s2; wait 1.5; shot cd2a; move 985 677; wait 1.7; shot cd2b-tip
+console s3; wait 1.5; shot cd3a; move 815 735; wait 1.7; shot cd3b-tip
+console s4; wait 0.4; shot cd4a; wait 0.6; shot cd4b; wait 1.0; shot cd4c; wait 2.0; shot cd4d
+shot end
