@@ -5315,7 +5315,7 @@ bool S_MineOverlayBind(edict_t *, edict_t *);
 void S_MineOverlayBindPreplaced(void);
 void S_MineOverlayRelease(edict_t *);
 edict_t *S_CreateBlightedGoldmine(uint32_t, vec2_t const *, float);
-void S_GoldMineSetResourceAmount(edict_t *, uint32_t);
+edict_t *S_GoldMineReservoir(edict_t *); /* the unit holding a mine's gold: an overlay's Gold Mine, else itself */
 bool S_AcolyteHarvestOrder(edict_t *, edict_t *);
 bool S_AcolyteHarvestAutoStart(edict_t *);
 void S_AcolyteHarvestRelease(edict_t *);

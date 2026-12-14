@@ -890,10 +890,11 @@ edict_t *S_CreateBlightedGoldmine(uint32_t player, vec2_t const *origin, float f
     return overlay;
 }
 
-void S_GoldMineSetResourceAmount(edict_t *mine, uint32_t amount) {
+/* The unit whose `resources` the resource natives read and write: for a Haunted or Entangled mine the Gold Mine
+ * under it, which holds the gold (1.29.2's GetResourceAmount of an overlay reads 12500, #1679), else the unit. */
+edict_t *S_GoldMineReservoir(edict_t *mine) {
     edict_t *parent = mineoverlay_parent(mine);
-    if (parent) parent->resources = amount;
-    else if (mine) mine->resources = amount;
+    return parent ? parent : mine;
 }
 
 /* The gold a player can gather at this unit, which is how the computer player's town and harvest natives see mines:

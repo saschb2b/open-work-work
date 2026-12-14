@@ -1469,20 +1469,22 @@ uint32_t IssueBuildOrderById(jass_t *j) {
     accepted = G_IssueBuildOrder(whichPeon, unitId, &point);
     return api_order_result(j, accepted);
 }
+/* The three natives work on the Gold Mine under a Haunted or Entangled mine (#1679). Get read the overlay's own
+ * resources, always 0, where 1.29.2 reads the mine's gold; Add added there, where nothing reads it (not measured). */
 uint32_t SetResourceAmount(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
     int32_t amount = jass_checkinteger(j, 2);
-    if (whichUnit) S_GoldMineSetResourceAmount(whichUnit, MAX(0, amount));
+    if (whichUnit) whichUnit->resources = MAX(0, amount);
     return 0;
 }
 uint32_t AddResourceAmount(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
     int32_t amount = jass_checkinteger(j, 2);
     if (whichUnit) whichUnit->resources += amount;
     return 0;
 }
 uint32_t GetResourceAmount(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
     return jass_pushinteger(j, whichUnit ? whichUnit->resources : 0);
 }
 uint32_t WaygateGetDestinationX(jass_t *j) {
