@@ -76,7 +76,9 @@ packing lines: put the new code in a new file, or split the function.
 
 On ordinary PRs the lint job runs the same script and docs actions as full CI on one runner. The classifier
 and Linux tests each use one more runner. Drafts defer builds until marked ready. The skipped draft job uses
-a different name so it cannot satisfy the ready PR's Linux requirement.
+a different name so it cannot satisfy the ready PR's Linux requirement. GitHub never evaluates a skipped job's
+name, so on a ready docs-only PR the Linux job still runs and skips only its steps: skipping the whole job
+reported no "build and test (Linux)" and left such PRs blocked.
 
 The full matrix includes all PR checks, WebAssembly linking and packaging, and release builds and packaging
 on Ubuntu 22.04, Windows and macOS with `make test-windows` and `make test-macos` on their respective runners.
