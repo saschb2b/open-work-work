@@ -321,7 +321,7 @@ or stands when there is none. It does not take up an acquired attack its cast in
 | Forest Troll Shadow Priest, creep Heal | +1.02 s | the same as the Priest |
 
 Heal holds its order for its 1 s cooldown rather than its castbsw (0.67 and 0.5), so the Priest never swings between
-heals; the engine ends it at the backswing (not modelled).
+heals ([Heal repeats](#heal-repeats)).
 
 An attack the player or a script ordered, and an attack-move, were measured with `tools/parity/probes/cast-resume.j`
 and `cast-resume-auto.j`. Both run with `tools/oww.py parity ... --record`, and the far Footman is out of reach after
@@ -333,8 +333,29 @@ the cast.
 | Priest with an ordered attack, autocast Heal on an ally beside its path | order `attack` again 1.0 s after the effect, walks on, acquires the far Footman in reach | the same (`S_SpellInterrupt`, `spell_cast_end`) |
 | Priest attack-moving, the same autocast | the same: the attack-move goes on | the same; it stood before, as its goal, the attack-move's waypoint, has no life and read as a dead target |
 
-The walking Priests autocast Heal 2.1 s after the ally was hurt and walked back about 300 to it. The engine heals
-within 0.6 to 0.9 s, which is not modelled.
+The walking Priests autocast Heal 2.1 s after the ally was hurt and walked back about 300 to it.
+
+### Heal repeats
+
+`tools/parity/probes/heal-repeat.j` (10 ms samples) times each order against its effect:
+
+| Caster | 1.29.2 |
+| --- | --- |
+| Priest ordered to Heal a Footman of 100/420 | holds `heal`, heals at 0.50, 2.01, 3.52, 5.03, 6.54 s: each cast starts as the 1 s cooldown is ready (cast point 0.5) |
+| Priest ordered to Heal a Footman one heal fills, or that a script fills meanwhile | order 0 at effect + 1.02 s |
+| Priest ordered to Inner Fire (cooldown 1 too) | order 0 at effect + 0.68 s: the backswing |
+| Sorceress ordered to Slow; Druid of the Claw to Rejuvenate | order 0 at effect + 1.09 s and + 1.18 s |
+| Priest on autocast, standing beside a wounded Footman | its first Heal 2.03 s after the wound; `heal` until effect + 1.02 s, order 0, the next autocast 20 ms later |
+| Priest on autocast, attack-moving past it | its first Heal 0.02 s after the order; `heal` until effect + 1.02 s, `attack` again, the next autocast 20 ms later |
+
+So Heal (`CAbilityHeal`: Ahea, Anhe) holds its backswing to its cooldown's end (`spell_cast_after`). There, a caster
+still under Heal's own order heals the target again while it is short of life, and the order ends once it is full,
+dead or gone (`spell_cast_end`). An autocast holds no Heal order in the engine, so its order ends there and the next
+autocast picks again. Tests: `games/warcraft-3/game/tests/t_heal_order_repeats.c`.
+
+When the walking Priest autocasts is still apart (#1247). Ordered as its ally was hurt, it healed 0.02 s later. Hurt
+1 s into its walk (`cast-resume-auto.j`), it healed after 2.1 s. Standing, it healed after 2.03 s. The engine heals
+within 0.6 to 0.9 s.
 
 ### A cast ordered out of an attack
 
@@ -408,8 +429,8 @@ The engine (`skills/s_arrow_cast.c`) begins the cast in `attack_melee` and `atta
 an armed arrow (`S_AttackArmOneShot`'s one-shot status). It keeps the cast in `unitState_t.arrow_cast` (save 221).
 EFFECT fires at the damage point in `damage_target` and `throw_missile`, with its triggers run at once through
 `G_RunEventsNow`. Black Arrow pays right after that; Searing and Cold pay when the arrow hits. FINISH and ENDCAST
-fire from `G_RunEntity` once `attack_cooldown_end_time` has passed. Our swing starts a frame after the order
-(#1437). A swing cut before its damage point ends with ENDCAST alone; retail's behaviour there is not measured.
+fire from `G_RunEntity` once `attack_cooldown_end_time` has passed. The swing of a ready unit in range and facing its
+target starts in the order call ([swing rate](attack-swing-rate.md), #1437). A swing cut before its damage point ends with ENDCAST alone; retail's behaviour there is not measured.
 Test: `games/warcraft-3/game/tests/t_arrow_spell_events.c`.
 
 The arrow is shot from its ability's `Rng`, not the weapon's range. `tools/parity/probes/arrow-cast-range.j` (#1445)
