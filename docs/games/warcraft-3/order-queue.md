@@ -152,9 +152,18 @@ queued order, a Patrol leg nor an ability (Hold Position, Wander) takes the stan
 calls `G_EndCurrentOrder`, and `move_hold` does for a Move stopped short of an unreachable point.
 `GetUnitCurrentOrder` (`G_GetCurrentOrderId`) then reads 0, as 1.29.2 does for every unit of the route traces once it
 stopped and for a builder after Build or Repair. The issued record stays until the next published order, which
-clears the mark. Trigger responses read their [own event](trigger-events.md#the-event-queue-grows). Not measured: whether 1.29.2 reads
-`stop` or 0 right after a Stop (Open Work Work: `stop`, as the order is published after the unit stands), and the
-order of an idle unit that auto-acquires a target (Open Work Work: 0). The issued record and the mark ride the save
+clears the mark. Trigger responses read their [own event](trigger-events.md#the-event-queue-grows).
+
+**Stop and Hold Position end once their event has run** ([#1624](https://github.com/saschb2b/open-work-work/issues/1624),
+`tools/parity/probes/hold-stop-order.j`). In 1.29.2, `GetUnitCurrentOrder` read 851972 or 851993 inside the order's
+own issued-order trigger and 0 as soon as `IssueImmediateOrder` returned: for an idle Footman put on hold, and for
+walking ones stopped or put on hold, which stood. The held units went on reading 0 while they held. The event drain
+(`events_drain` in `g_events.c`) calls `G_IssuedOrderEventRan` after the unit-scoped `EVENT_UNIT_ISSUED_ORDER`, the
+second of the order's two events, and that ends the order. A script's order drains its events inside the native
+(`api_order_result`), and a player's order drains them in the same frame. The hold itself is
+`orders->holding_position`, which stays set. Before, a unit read 851993 for as long as it held, and 851972 until its
+next stand, about 1.75 s. Not measured: the order a holding unit reads while it attacks an enemy in range, and the
+order of an idle unit that auto-acquires a target (Open Work Work: 0 for both). Test: `t_hold_stop_order.c`. The issued record and the mark ride the save
 (version 233, [#1567](https://github.com/saschb2b/open-work-work/issues/1567)): 1.29.2's Footmen under a move and a
 patrol read 851986 and 851991 before `SaveGame` and after `LoadGame`, and walked on; hold position and stop read 0
 both times (`build/probe/savebuild.py`, run saveord2). Before, a loaded game read 0 for every unit. Test:
@@ -211,13 +220,50 @@ FollowRange 200 the gap 258 is wider and the far rule stops it at 262. `order_fo
 the line on it, as 1.29.2's 0.03 s updates stop within one update. Before, a follow begun beyond FollowRange + 64
 stopped at 364 (`FOLLOW_STOP_SLACK`) and one begun closer at FollowRange: 293 from 320, standing from 200.
 
-| | 1.29.2 | Engine |
-|---|---|---|
-| a mate walking 1200 east, then stopping (`patrol-unit-walk.j`) | trails at 360 to 490, stands 385 to 408 | trails closer, stands at the line (363 to 364 with the old 364 line) |
-| `follow-stop.j` f450, an obstacle between | walks round, stands 358 | stands at 481 (pathing, not the stop rule) |
+`follow-stop.j` f450 cannot reach its mate at all ([#1620](https://github.com/saschb2b/open-work-work/issues/1620)):
+the radius-31 placement grid (the same in 1.29.2 and the engine) shuts the
+follower's pocket and its corridor (x 1888 to 1904, a dead end at y -1632) off from the mate's ground (from y -1680).
+1.29.2's follower walked east to (1892, -1231) in 0.4 s, down the corridor, and stood 358 off at (1899, -1344) at
+0.9 s, its order still `move`. The engine's walks the same way to 362 at (1894, -1337) at 0.95 s: the partial local
+route and then the closest-reachable approach (`flow_fallback_approach`) lead it, and the follow line stops it.
+Before, it stood at 481: `ai_follow_walk` called `move_reset_progress` on every tick its unit played stand, which
+since 7b47f3303 (the walk no longer set its animation there) is every tick it waits for a route. Each reset dropped
+the route and the approach of the tick before. A follow walk now restarts only without a movement record, as after
+it stood on its line. Not measured: `StructureFollowRange` (100, a structure's footprint distance, unchanged).
+Tests: `wc3_follow_stop.*`, `wc3_follow_unreachable.*`.
 
-What makes 1.29.2 stand off a walking mate is not known. Not measured: `StructureFollowRange` (100, a structure's
-footprint distance, unchanged). Test: `wc3_follow_stop.*`.
+### How a follow trails a unit that moves
+
+`tools/parity/probes/follow-trail.j` and `follow-restart.j` (#1571) let a Footman follow a Footman 450 south, then
+walked the mate off, or put it a few units further with `SetUnitY` so the distance was exact (a walk ends short,
+[#1601](https://github.com/saschb2b/open-work-work/issues/1601)). 1.29.2's follower does not watch its unit; it looks:
+
+- Every 0.5 s from its own order: an order given 0.12 s later walked again 0.12 s later.
+- A look takes the unit's place only if it stands in another 64 by 64 square of the world than at the last look.
+  Mates put 4 to 64 off across a multiple of 64 brought the follower back to its line; mates put 16 to 56 off inside
+  their square never did (9 of 9 cases, FollowRange 300 and 200).
+- It walks to FollowRange short of that place, edge to edge, and stops there however far the unit has gone on: a
+  mate walking off at 270 was trailed at 499 (362 + 0.5 s at 270); once it stopped, the follower stood 434 to 474
+  off until its next look. If that last look caught the mate still walking inside its final square, it stood short
+  for good: `patrol-unit-walk.j`'s follower stood 385 off a mate walked 1200 east.
+- A look stops on FollowRange, never on a half gap: under FollowRange 450 a follow begun from 450 (stopped at 256)
+  stayed when its mate left a gap of 210 to 294, inside FollowRange.
+
+`order_follow_resume` keeps the place in `unitOrders_t.follow_goal` and the order's time in `follow_since` (saved,
+version 243). `ai_follow_walk` looks every `FOLLOW_LOOK_MSEC` from `follow_since` and measures its distance, and
+the step it lands on the line with, to `follow_goal`; `FOLLOW_SQUARE` is the 64 (`skills/s_move.c`). It still heads
+for the unit, not for the place (a TODO: the router steers to `goalentity`); along a straight walk off that is the
+same line. Before, a follower took its unit's live place every frame: it trailed at its line, 362, and stood there.
+
+| | 1.29.2 | Before | Engine |
+|---|---|---|---|
+| `patrol-unit-walk.j`, a mate walking 1200 east: trail at most, stands | 636, 385 | 532, 362 | 640, 389 |
+| `follow-restart.j`, mate put 16 inside its square (a40d16) | stands 377 | walks to 362 | stands 378 |
+| `follow-trail.j` w270, the mate walking 800 south: trail | 499 | 362 | 497 |
+
+`follow-trail.j`'s mates walk the whole 800 or 200 in the engine and 14 short in 1.29.2 (#1601), so its last look
+can catch the mate in its final square and stand short for good: w270, p270 and t124 end 379, 364 and 373 (1.29.2
+361, 347, 361). Ordered to 1.29.2's end points instead, they end 362, 347 and 362. Test: `wc3_follow_trail.*`.
 
 ## Replacement, Stop, Hold, and death
 

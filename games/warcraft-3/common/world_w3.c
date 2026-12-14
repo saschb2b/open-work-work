@@ -223,8 +223,6 @@ bool CM_GetPathingFlagsAt(vec2_t const *pos, uint8_t *flags) {
     return true;
 }
 
-#define WC3_GOLD_MINE_MIN_DISTANCE 512.0f
-
 cstring_t CL_GameOrderQueueReleaseCommand(void) { return "orderqueuerelease"; }
 
 bool CL_GameBuildCursorBlocked(vec3_t const *origin) {

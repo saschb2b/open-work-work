@@ -1,5 +1,7 @@
 #include "server.h"
 
+static bool SV_PlayerConnected(edict_t const *ent, uint32_t player);
+
 /* Dedicated servers can inspect the exact svc_layout payload before it enters the netchan. */
 static void SV_DebugLayoutMessage(sizeBuf_t const *source) {
     sizeBuf_t msg = *source;
@@ -45,7 +47,10 @@ void PF_Unicast(edict_t *ent) {
         return;
     }
     if (!client) {
-        fprintf(stderr, "PF_Unicast: recipient unavailable payload=%u\n", (unsigned)sv.multicast.cursize);
+        /* Only a player a connection plays is a fault: a computer has no client by design, and every unicast to one
+         * was logged (#1346). */
+        if (SV_PlayerConnected(ent, ent->client ? ent->client->ps.number : ent->s.player))
+            fprintf(stderr, "PF_Unicast: recipient unavailable payload=%u\n", (unsigned)sv.multicast.cursize);
         SZ_Clear(&sv.multicast);
         return;
     }
@@ -144,6 +149,24 @@ bool SV_ClientIsLocal(edict_t const *ent) {
     return false;
 }
 
+/* Whether a connection plays ent or player: its edict is ent or publishes player as its game identity (what
+ * SV_ClientForEntityRecipient matches), or, before signon binds an edict, its lobby seat is player. The lobby seat
+ * stops counting once bound: a campaign may give the human another game player than its seat, and the computer on
+ * that seat's number has no client either. A message for a player no connection plays (a computer, an empty slot)
+ * has no recipient by design and is dropped quietly (#1346); one for a player a connection plays that found no
+ * spawned client (still signing on, an identity that did not resolve; games/warcraft-3/sounds.md) is a fault. */
+static bool SV_PlayerConnected(edict_t const *ent, uint32_t player) {
+    FOR_LOOP(i, svs.num_clients) {
+        client_t const *cl = &svs.clients[i];
+        if (cl->state < cs_connected)
+            continue;
+        if (cl->edict ? cl->edict == ent || (cl->edict->client && cl->edict->client->ps.number == player)
+                      : cl->playernum == player)
+            return true;
+    }
+    return false;
+}
+
 client_t *SV_ClientForEntityRecipient(edict_t *ent) {
     client_t *client = SV_ClientForEdictRecipient(ent);
 
@@ -216,16 +239,16 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
     data = sv.multicast.data;
     if (owner_only) {
         client_t *target = SV_ClientForEntityRecipient(ent);
-        if (!target) {
-            fprintf(stderr, "SV_StartSound: recipient unavailable for player=%u sound=%d\n",
-                    ent ? (unsigned)ent->s.player : 0u, sound_index);
-        } else {
+        if (target) {
             FOR_SEAT_CLIENTS(target->edict, cl) { /* each connection of a shared seat hears its player's sounds */
                 /* ...but a reply to one machine's click is that machine's, as its unicasts are (#1391): both heard it */
                 if (target->edict == sv.unicast_view.ent && cl->view != (uint32_t)sv.unicast_view.view) continue;
                 SZ_Write(SV_ClientMessage(cl), data, sv.multicast.cursize);
                 if (reliable) Netchan_Transmit(NS_SERVER, &cl->netchan);
             }
+        } else if (!ent || SV_PlayerConnected(ent, ent->s.player)) { /* a computer's unit has no listener (#1346) */
+            fprintf(stderr, "SV_StartSound: recipient unavailable for player=%u sound=%d\n",
+                    ent ? (unsigned)ent->s.player : 0u, sound_index);
         }
     } else {
         FOR_LOOP(i, svs.num_clients)

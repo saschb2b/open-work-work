@@ -173,9 +173,10 @@ static void SV_ReplayBeginComputers(void) {
 
 /* What the server sends every client (multicasts, configstrings once all clients have them) or the entity of a
  * computer player (ent; NULL for every computer) is that computer's perspective's events. False when no recorded
- * computer took it, so PF_Unicast still reports a message nobody receives. HUD layers and windows are taken but not
- * kept: the game authors a client's HUD when it begins and only refreshes selection panels for a computer, which drew
- * empty panels over its view; a computer's perspective has no HUD (docs/architecture/replays.md). */
+ * computer took it, and PF_Unicast drops it, quietly since no connection plays a computer (#1346). HUD layers and
+ * windows are taken but not kept: the game authors a client's HUD when it begins and only refreshes selection panels
+ * for a computer, which drew empty panels over its view; a computer's perspective has no HUD
+ * (docs/architecture/replays.md). */
 bool SV_ReplayComputerEvents(edict_t const *ent, uint8_t const *data, uint32_t size) {
     bool const hud = size && (data[0] == svc_layout || data[0] == svc_window);
     bool taken = false;

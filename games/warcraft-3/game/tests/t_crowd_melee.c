@@ -1,7 +1,9 @@
 #ifdef BZ_TESTS
 /*
- * t_crowd_melee.c — a blob of Footmen meeting a blob of Footmen packs behind its front line without rocking back and
- * forth, and a chaser walled off from its target turns to an enemy it can reach (docs/games/warcraft-3/crowd-melee.md).
+ * t_crowd_melee.c — a blob of Footmen meeting a blob of Footmen files out without swerving and packs behind its front
+ * line without rocking back and forth; a chaser walled off from its target turns to an enemy it can reach, and one
+ * that began its chase itself takes an enemy it meets on the way, while an Attack order keeps its target
+ * (docs/games/warcraft-3/crowd-melee.md).
  *
  * The blob scene is tools/parity/probes/crowd-melee.j's on a flat map: 24 Footmen of Player 0 (6 deep, 4 wide, 72
  * apart) at (-900, 0) and 24 of Player 1 at (900, 0), enemies, each block attack-moved by GroupPointOrder to the
@@ -18,6 +20,8 @@
 #include "../g_local.h"
 
 bool run_test_jass(cstring_t src);
+bool WriteGame(cstring_t filename);
+bool ReadGame(cstring_t filename);
 void reset_entities(void);
 void setup_test_world(void);
 
@@ -32,6 +36,9 @@ void setup_test_world(void);
 #define CM_ACQUIRE 500.0f // world units; hfoo's UnitWeapons acquire
 #define CM_TURN 0.6f // radians a 0.03 s update; hfoo's turnRate
 #define CM_PROPWIN 60.0f // degrees; hfoo's propWin
+#define CM_MARCH 25 // ticks of 100 ms; the 2.5 s before the blocks meet, while the ordered units file out of theirs
+#define CM_RETAIL_MARCH 1u // reversals; 1.29.2's Player 0 block, whose ordered half files out round its standing half, made 1 in the probe's first 2.5 s (Open Work Work's 10); here both blocks do, mirrored
+#define CM_PASS_TICKS 6 // ticks of 100 ms; past one 500 ms acquisition interval after the nearer enemy appears
 #define CM_RING_TICKS 60 // ticks of 100 ms; 6 s for the walled-off chaser to reach the ring, stall and turn
 
 static uint8_t cm_cells[CM_CELLS * CM_CELLS];
@@ -80,10 +87,11 @@ static void cm_tick(void) {
     globals.RunFrame();
 }
 
-TEST(wc3_crowd_melee, a_packed_blob_does_not_rock_back_and_forth) {
+/* Plays the blob scene CM_TICKS ticks; rev[i] counts unit i's reversals, early[i] those of the first CM_MARCH ticks,
+ * before the blocks meet. */
+static void cm_blob(uint32_t *rev, uint32_t *early) {
     edict_t *units[CM_COUNT];
     vec2_t last[CM_COUNT], step[CM_COUNT] = { { 0 } };
-    uint32_t rev[CM_COUNT] = { 0 }, total = 0, worst = 0;
     uint32_t const n = cm_world(
         "function main takes nothing returns nothing\n"
         "  local integer i = 0\n"
@@ -95,7 +103,7 @@ TEST(wc3_crowd_melee, a_packed_blob_does_not_rock_back_and_forth) {
         "  endloop\n"
         "endfunction\n", units, CM_COUNT);
     T_EQ(n, (uint32_t)CM_COUNT);
-    FOR_LOOP(i, n) last[i] = units[i]->s.origin2;
+    FOR_LOOP(i, n) last[i] = units[i]->s.origin2, rev[i] = early[i] = 0;
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local group a = CreateGroup()\n"
@@ -110,18 +118,32 @@ TEST(wc3_crowd_melee, a_packed_blob_does_not_rock_back_and_forth) {
         FOR_LOOP(i, n) {
             vec2_t const d = Vector2_sub(&units[i]->s.origin2, &last[i]);
             float const len = Vector2_len(&d), prev = Vector2_len(&step[i]);
+            bool const back = len >= CM_MOVING && prev >= CM_MOVING && Vector2_dot(&d, &step[i]) < CM_REVERSE * len * prev;
             units[i]->health.value = units[i]->health.max_value;
-            if (len >= CM_MOVING) {
-                rev[i] += prev >= CM_MOVING && Vector2_dot(&d, &step[i]) < CM_REVERSE * len * prev;
-                step[i] = d;
-            }
+            rev[i] += back, early[i] += back && tick < CM_MARCH;
+            if (len >= CM_MOVING) step[i] = d;
             last[i] = units[i]->s.origin2;
         }
     }
-    FOR_LOOP(i, n) total += rev[i], worst = MAX(worst, rev[i]);
+}
+
+TEST(wc3_crowd_melee, a_packed_blob_does_not_rock_back_and_forth) {
+    uint32_t rev[CM_COUNT], early[CM_COUNT], total = 0, worst = 0;
+    cm_blob(rev, early);
+    FOR_LOOP(i, CM_COUNT) total += rev[i], worst = MAX(worst, rev[i]);
     fprintf(stderr, "wc3_crowd_melee: %u reversals, worst unit %u (1.29.2's worst %u)\n", total, worst,
             CM_RETAIL_WORST);
     T_ASSERT(worst <= CM_RETAIL_WORST);
+}
+
+TEST(wc3_crowd_melee, the_back_rows_file_out_behind_the_front_without_swerving) {
+    uint32_t rev[CM_COUNT], early[CM_COUNT], side[2] = { 0 };
+    cm_blob(rev, early);
+    FOR_LOOP(i, CM_COUNT) side[i % 2] += early[i]; /* cm_blob's script makes Player 0's and Player 1's in turn */
+    fprintf(stderr, "wc3_crowd_melee: %u and %u reversals on the march (1.29.2's block %u)\n", side[0], side[1],
+            CM_RETAIL_MARCH);
+    T_ASSERT(side[0] <= CM_RETAIL_MARCH);
+    T_ASSERT(side[1] <= CM_RETAIL_MARCH);
 }
 
 /* Footman a of Player 0 at (-400, 0), enemies e1 at (0, 0) and e2 at (-300, 450), both paused, and a closed ring of
@@ -177,5 +199,99 @@ TEST(wc3_crowd_melee, an_attack_order_stays_on_its_walled_off_target) {
     edict_t *u[3];
     T_ASSERT(cm_ring_play("attack", u));
     T_ASSERT(u[0]->goalentity == u[1]);
+}
+
+/* Footman a of Player 0 at (-150, 0) chases e1, paused at (300, 0). Once a is on its way, beside makes e2 of Player 1
+ * 100 ahead of it and 100 off its line, paused too; fled moves a to (-1000, 0), 1300 from e1, and makes e2 450 off it,
+ * nearer than e1 and within a's acquisition range but beyond its 90 range and 250 range buffer. */
+static cstring_t const cm_pass =
+    "globals\n"
+    "  unit a = null\n"
+    "  unit e1 = null\n"
+    "  unit e2 = null\n"
+    "endglobals\n"
+    "function main takes nothing returns nothing\n"
+    "  set a = CreateUnit(Player(0), 'hfoo', -150.0, 0.0, 0.0)\n"
+    "  set e1 = CreateUnit(Player(1), 'hfoo', 300.0, 0.0, 180.0)\n"
+    "  call PauseUnit(e1, true)\n"
+    "endfunction\n"
+    "function attackmove takes nothing returns nothing\n"
+    "  call BJassAssert(IssuePointOrder(a, \"attack\", 800.0, 0.0), \"attack-moved\")\n"
+    "endfunction\n"
+    "function attack takes nothing returns nothing\n"
+    "  call BJassAssert(IssueTargetOrder(a, \"attack\", e1), \"ordered to attack e1\")\n"
+    "endfunction\n"
+    "function stand takes nothing returns nothing\n"
+    "endfunction\n"
+    "function beside takes nothing returns nothing\n"
+    "  set e2 = CreateUnit(Player(1), 'hfoo', GetUnitX(a) + 100.0, GetUnitY(a) + 100.0, 270.0)\n"
+    "  call PauseUnit(e2, true)\n"
+    "endfunction\n"
+    "function fled takes nothing returns nothing\n"
+    "  call SetUnitPosition(a, -1000.0, 0.0)\n"
+    "  set e2 = CreateUnit(Player(1), 'hfoo', -1000.0, 450.0, 270.0)\n"
+    "  call PauseUnit(e2, true)\n"
+    "endfunction\n";
+
+/* Plays cm_pass: order, walking until a acquires e1, then (beside or fled), then CM_PASS_TICKS; returns a's target. */
+static edict_t *cm_pass_play(cstring_t order, cstring_t then, edict_t **e) {
+    edict_t *units[2];
+    if (cm_world(cm_pass, units, 2) != 2) return NULL;
+    jass_callbyname(level.vm, order, false);
+    FOR_LOOP(tick, CM_PASS_TICKS) {
+        cm_tick();
+        if (units[0]->goalentity == units[1]) break;
+    }
+    if (units[0]->goalentity != units[1]) return NULL;
+    jass_callbyname(level.vm, then, false);
+    FOR_LOOP(i, globals.num_edicts)
+        if (g_edicts[i].inuse && g_edicts[i].class_id == MAKEFOURCC('h','f','o','o') && g_edicts + i != units[0] &&
+            g_edicts + i != units[1])
+            cm_footman(*e = g_edicts + i);
+    FOR_LOOP(tick, CM_PASS_TICKS) cm_tick();
+    return units[0]->goalentity;
+}
+
+TEST(wc3_crowd_melee, an_attack_moving_chaser_takes_the_enemy_it_meets_on_the_way) {
+    edict_t *e2 = NULL;
+    edict_t *const goal = cm_pass_play("attackmove", "beside", &e2);
+    T_ASSERT(e2 != NULL);
+    T_ASSERT(goal == e2);
+}
+
+TEST(wc3_crowd_melee, a_chaser_that_acquired_its_target_standing_takes_the_enemy_it_meets) {
+    edict_t *e2 = NULL;
+    edict_t *const goal = cm_pass_play("stand", "beside", &e2);
+    T_ASSERT(e2 != NULL);
+    T_ASSERT(goal == e2);
+}
+
+TEST(wc3_crowd_melee, an_attack_order_walks_past_the_enemy_it_meets) {
+    edict_t *e2 = NULL;
+    edict_t *const goal = cm_pass_play("attack", "beside", &e2);
+    T_ASSERT(e2 != NULL);
+    T_ASSERT(goal != NULL && goal != e2);
+}
+
+TEST(wc3_crowd_melee, a_chaser_whose_target_fled_keeps_it_over_an_enemy_out_of_its_reach) {
+    edict_t *e2 = NULL;
+    edict_t *const goal = cm_pass_play("attackmove", "fled", &e2);
+    T_ASSERT(e2 != NULL);
+    T_ASSERT(goal != NULL && goal != e2);
+}
+
+TEST(wc3_crowd_melee, an_attack_order_stays_an_order_through_a_save) {
+    cstring_t const filename = Test_TempPath("wc3-crowd-melee-save.bin");
+    edict_t *units[2];
+    T_EQ(cm_world(cm_pass, units, 2), 2u);
+    jass_callbyname(level.vm, "attack", false);
+    cm_tick();
+    uint32_t const index = (uint32_t)(units[0] - g_edicts);
+    T_ASSERT(units[0]->goalentity == units[1] && units[0]->orders->attack_ordered);
+    T_ASSERT(WriteGame(filename));
+    units[0]->orders->attack_ordered = false;
+    T_ASSERT(ReadGame(filename));
+    T_ASSERT(g_edicts[index].orders->attack_ordered);
+    remove(filename);
 }
 #endif

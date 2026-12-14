@@ -924,6 +924,9 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
      * have already been resolved. Award before death can free this edict. */
     if (primary_attack && attacker)
         S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, (float)damage));
+    /* A computer's unit drinks its healing potion as a weapon hit lands, before the damage event and the damage:
+     * 1.29.2's damage event read the life the potion gave (#580). */
+    if (primary_attack) G_BotUnitHit(target, attacker);
     /* GetEventDamage / BlzSetEventDamage / BlzGetEventIsAttack / BlzGetEventDamageTarget / *Type. */
     if (!t_damage_dispatch_hook(&dmg_ev, &attacker, &damage, false))
         return !target->inuse || M_IsDead(target);
@@ -1826,10 +1829,32 @@ static void ai_ranged_cooldown(edict_t *ent) {
  * spread along the front until 33 of 48 Footmen swung; Open Work Work's kept to the target they first took, walled
  * off behind their own fighters, and 22 swung. Only an automatic chase, one an attack-move, patrol or follow started
  * and keeps as its parent order; an Attack order stays on its target. */
+/* A chase the unit began itself may change its target: acquired standing, on an attack-move, a patrol or a follow, or
+ * answering a hit. An Attack order on a unit keeps it, and a camp's creep takes its next target by its own rule
+ * (creep_guard_retarget: assailants first, never when lured). */
+static bool attack_may_retarget(edict_t const *ent) {
+    return !ent->orders->attack_ordered && !ent->orders->creep_guard_enabled;
+}
+
 static bool attack_retarget_in_crowd(edict_t *ent) {
     edict_t *alt;
-    if (!ent->orders->attackmove_waypoint && !ent->orders->patrol_a && !ent->orders->follow_target) return false;
+    if (!attack_may_retarget(ent)) return false;
     if (!M_ChaseCrowded(ent, ent->goalentity) || !(alt = G_FindOpenEnemy(ent, G_AcquisitionRange(ent)))) return false;
+    order_attack_internal(ent, alt, ATTACK_ACQUIRED);
+    return true;
+}
+
+/* 1.29.2's blocks of Footmen (crowd-melee.md#the-front) stopped where they met: from 4 s on no Footman of either
+ * side stood farther than 200 past the line, and the crowd spread along it, 1100 long. Open Work Work's chasers kept
+ * the target they acquired at 500, walked round the enemy's flank or between its fighters to reach it, and the two
+ * sides mixed into a clump 466 deep. A chase that may change its target (attack_may_retarget) and whose target is out
+ * of reach takes, on its acquisition interval, an enemy clearly nearer (G_FindNearerEnemy) that stands within its
+ * weapon's range and range buffer: the enemy it meets on the way, not one it would walk to instead of a fled target. */
+static bool attack_retarget_nearer(edict_t *ent) {
+    edict_t *alt;
+    if (!attack_may_retarget(ent) || !G_ShouldAcquireThisFrame(ent) || !S_AttackTargetOutOfRange(ent)) return false;
+    alt = G_FindNearerEnemy(ent, Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2));
+    if (!alt || attack_target_out_of_range_for_mode(ent, alt, ATTACK_REACH_SWING)) return false;
     order_attack_internal(ent, alt, ATTACK_ACQUIRED);
     return true;
 }
@@ -1864,7 +1889,7 @@ static void ai_attack_walk(edict_t *ent) {
             unit_changeangle(ent);
         } else {
             /* The stall count also feeds the detour round the crowd before the target (crowd-melee.md). */
-            if (move_chase_blocked(ent) && attack_retarget_in_crowd(ent)) return;
+            if (attack_retarget_nearer(ent) || (move_chase_blocked(ent) && attack_retarget_in_crowd(ent))) return;
             unit_changeangle_for_radius(ent, ent->collision);
         }
         /* A pending shared field is not a failed chase. For a confirmed
@@ -1959,6 +1984,7 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
     if (self->goalentity != target && self->movement)
         self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0;
     self->goalentity = target;
+    self->orders->attack_ordered = origin == ATTACK_ORDERED;
     self->unit_state->attack_target_spawn_time = target->spawn_time;
     /* Birth and other non-attack moves can leave a long wait on the unit. Fix (#1558): the weapon cooldown is a
      * deadline of its own, which the walk waits for (ai_attack_walk), so the order clears the wait during it too. A

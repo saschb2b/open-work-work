@@ -5,9 +5,14 @@
  * World Editor's strings. TODO: World Editor 1.29.2's status bar is its code's; which parts it shows, in which order
  * and form, is not compared.
  */
+#include "ed_agent.h"
+#include "ed_chrome.h"
+#include "ed_clip.h"
 #include "ed_doodad.h"
+#include "ed_melee.h"
 #include "ed_status.h"
 #include "ed_unit.h"
+#include "ed_workspace.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <math.h>
 #include <stdarg.h>
@@ -81,4 +86,42 @@ void Ed_StatusInfo(char *out, size_t size) {
     cstring_t const tool = Ed_StatusTool(), sel = Ed_StatusSelection();
     if (tool) Ed_StatusAdd(out, size, "%s: %s", ed_status_text[ST_BRUSH], tool);
     if (sel) Ed_StatusAdd(out, size, "%s: %s", ed_status_text[ST_SELECTION], sel);
+}
+
+/* On the left the pointer's point, the tool and the selection in a fixed share of the bar, then what went wrong
+ * last; the map, whether it changed, its doodads and units and whether it is a melee map (ed_melee.c) on the right,
+ * as wide as its text. */
+void Ed_StatusBar(void) {
+    struct nk_context *nk = ed.nk;
+    edpTheme_t const *t = Edp_Theme();
+    char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4], info[6 * ED_MAX_STRING];
+    struct nk_rect const sr = Ed_WorkspaceDock()->rects.status;
+    if (ed.doc.open) {
+        edList_t const *doodads = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
+        Ed_MeleeStatus(melee, sizeof(melee));
+        snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u   %s", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS), doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0, melee);
+    }
+    nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_color(t->chrome));
+    nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(8.0f, 3.0f));
+    if (nk_begin(nk, "status", sr, Ed_BarFlags())) {
+        struct nk_style_window const *s = &nk->style.window;
+        float const all = (float)ed.window.width - 2 * s->padding.x - 2 * s->spacing.x;
+        float const pill = Ed_AgentPillWidth(); /* "AI working..." while a bridge request runs (ed_agent.c) */
+        float const left = ed.doc.open ? ED_STATUS_INFO * all : 0;
+        float const right = MAX(0.0f, MIN(Ed_TextWidth(doc) + s->spacing.x, all - left - pill - s->spacing.x));
+        char cut[sizeof(doc)];
+        Ed_StatusInfo(info, sizeof(info));
+        nk_fill_rect(nk_window_get_canvas(nk), nk_rect(sr.x, sr.y, sr.w, 1.0f), 0.0f, t->border_subtle);
+        /* no cell below 0 and each text cut to its cell with "...": a narrow window once drew the map's text over
+         * the line about the selection, cut at a letter (#1343) */
+        nk_layout_row(nk, NK_STATIC, sr.h - 6.0f, 4, (float[]){ left, pill, MAX(0.0f, all - left - pill - right - s->spacing.x), right });
+        Edp_LabelElided(nk, info, NK_TEXT_LEFT, t->text_muted);
+        Ed_AgentPill(nk);
+        Edp_LabelElided(nk, Ed_ClipPasting() ? Ed_Text(S_PASTEMODE) : ed.status, NK_TEXT_LEFT, ed.status[0] ? t->warning : t->text);
+        cstring_t const shown = Edp_Elide(nk->style.font, doc, nk_widget_bounds(nk).w - 2 * nk->style.text.padding.x, cut, sizeof(cut));
+        Ed_ChromeSaved(nk_widget_bounds(nk), shown);
+        nk_label_colored(nk, shown, NK_TEXT_RIGHT, t->text_muted);
+    }
+    nk_end(nk);
+    nk_style_pop_vec2(nk), nk_style_pop_style_item(nk);
 }

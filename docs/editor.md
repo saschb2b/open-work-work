@@ -184,7 +184,7 @@ at the same place conflict.
 | [The Inspector of a placed object](editor/inspector.md) | The type's icon and name with Edit opening the Object Editor on it, the owner as a drop-down of player names and colours, Default in place of `-1`, only the fields Unit Properties shows for the kind, Items Dropped by name |
 | [Creep camps](editor/creep-camps.md) | Neutral Hostile units grouped by the game's own camp rule: a camp row over its creeps in the Outliner, a label on the map, level and drop level in World Editor's words, the minimap's difficulty colour |
 | [Return and Tab in the dialogs](editor/dialog-keys.md) | Return presses a dialog's OK, Tab and Shift+Tab walk its fields with the text selected |
-| [Texts that fit](editor/fit.md) | Tooltips kept inside the window, Map Properties' tabs as wide as their texts; what is still cut |
+| [Texts that fit](editor/fit.md) | Tooltips kept inside the window, Map Properties' tabs as wide as their texts, what folds and what ends in "..." in a small window; what is still cut |
 | [The toolbar's Selection Brush and module buttons](editor/toolbar.md) | The buttons between Redo and Test Map from `[WorldEditArt]`, the marked one, P for the pathing view |
 | [UI scale](editor/ui-scale.md) | The shell on a high-density screen: editor pixels at the desktop's scale (`Xft.dpi`, `ed_scale`), sharp text, pointer and picking |
 | [Panning by dragging](editor/viewport-pan.md) | A drag keeps the grabbed ground under the pointer at any zoom, window size and view angle |

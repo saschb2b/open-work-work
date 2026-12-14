@@ -1419,6 +1419,21 @@ static bool spell_cast_thinker_faces(edict_t *thinker, edict_t const *caster) {
     return spell_cast_faces(caster, thinker->class_id, goal && goal != caster ? &goal->s.origin2 : NULL);
 }
 
+/* The order an interrupting cast gives back is issued again, as the cast issued its own (#1610). 1.29.2's
+ * attack-moving Priest and Sorceress issued `attack` at the attack-move's point as each autocast's order ended, 1.0 s
+ * after the effect, and the next Heal's order 0.01-0.03 s later (ac2.j, autocast.md#the-order-of-an-autocast-cast);
+ * an attack order on a unit is issued at that unit. TODO: a Patrol or Follow whose acquired attack a cast
+ * interrupted was not measured; it issues nothing here and reads the cast's order until its next one. */
+static void spell_resume_order(edict_t *caster, edict_t *goal) {
+    uint32_t const attack = G_OrderId("attack");
+    unitOrders_t const *orders = caster->orders;
+    if (orders && orders->attackmove_waypoint)
+        G_PublishIssuedPointOrder(caster, attack, &orders->attackmove_origin, caster->s.player, "attack");
+    else if (orders && !orders->patrol_a && !orders->patrol_target && !orders->follow_target && goal &&
+             (goal->svflags & SVF_MONSTER))
+        G_PublishIssuedTargetOrder(caster, attack, goal, caster->s.player, "attack");
+}
+
 /* The end of a cast's backswing: the caster takes up the order its cast interrupted (S_SpellInterrupt) while that
  * order's target lives, or stands, which also starts its next queued order. Fix (#1247): a standing caster takes its
  * acquisition turn at once, as 1.29.2 acquired 2 to 10 ms after a cast's order ended (an enemy in reach, else none);
@@ -1429,6 +1444,7 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     edict_t *goal = cast->resume_goal, *target = thinker->goalentity;
     uint32_t const spawn = cast->resume_goal_spawn_time, order = G_GetCurrentOrderId(caster), code = thinker->class_id;
     uint32_t const tspawn = cast->target_spawn_time;
+    bool const issued = cast->issued;
     ability_t const *spell = S_SpellAbilityForCode(code);
     bool back;
 
@@ -1441,15 +1457,17 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     if (!caster->inuse || M_IsDead(caster) || G_IsDeferredFree(caster) || G_GetCurrentOrderId(caster) != order) return;
     /* Fix (#1247): an ordered Heal repeats. Its caster, still under Heal's own order as the cooldown is ready (the
      * backswing held to it, spell_cast_after), heals the target again while it is short of life, and ends the order
-     * once it is full, dead or gone. 1.29.2's Priest healed every 1.51 s; the engine healed once. An autocast Heal
-     * holds no Heal order: its order ends here and the next autocast picks again, as 1.29.2's did 20 ms later. */
-    if (spell && spell->proc == CAbilityHeal && order && order == G_OrderId(S_AbilityOrder(caster, code)) && target &&
+     * once it is full, dead or gone. 1.29.2's Priest healed every 1.51 s; the engine healed once. An autocast Heal,
+     * which issued its own order (channel_t.issued, #1610), ends its order here and the next autocast picks again,
+     * issuing `heal` anew, as 1.29.2's did 0.01-0.03 s later (ac1.j). */
+    if (spell && spell->proc == CAbilityHeal && !issued && order && order == G_OrderId(S_AbilityOrder(caster, code)) && target &&
         target->inuse && target->spawn_time == tspawn && !M_IsDead(target) &&
         target->health.value < target->health.max_value && S_CastUnitTargetSpell(caster, code, target)) return;
     /* Fix (#1247): only a unit goal dies. An attack-move's goal is its waypoint, which has no life, so M_IsDead said
      * dead and the caster stood; 1.29.2's Priest went on with its attack-move after an autocast Heal. */
     back = move && (!goal || (goal->inuse && goal->spawn_time == spawn && !((goal->svflags & SVF_MONSTER) && M_IsDead(goal))));
     if (back) unit_setmove(caster, move), caster->goalentity = goal;
+    if (back && issued) spell_resume_order(caster, goal);
     else if (unit_stand(caster), caster->currentmove && caster->currentmove->think == ai_stand) G_UnitAcquire(caster);
 }
 
@@ -1592,6 +1610,7 @@ static edict_t *spell_cast_thinker(spellCast_t const *c) {
     cast->target_spawn_time = c->target ? c->target->spawn_time : 0;
     cast->source_item = c->item;
     cast->source_item_spawn_time = c->item_spawn;
+    cast->issued = spell_issuer == caster;
     /* Fix (#1247): 1.29.2 took up no acquired attack after the cast; its caster acquired afresh (spell_cast_end). An
      * ordered attack and an attack-move an autocast interrupted went on (cast-resume-auto.j); an ordered cast replaces
      * the order, after which retail's Paladins stood (cast-resume.j). */
@@ -1640,6 +1659,10 @@ static bool spell_cast_now(spellCast_t const *c) {
     if (caster->inuse && !M_IsDead(caster) && caster->currentmove == move && spell_interrupter != caster &&
         !(spell->flags & AB_CHANNEL))
         unit_stand(caster);
+    /* An interrupting cast that issued its order gives the interrupted one back at once, issued again (#1610). */
+    if (caster->inuse && !M_IsDead(caster) && caster->currentmove == move && spell_interrupter == caster &&
+        spell_interrupt_ordered && spell_issuer == caster && !(spell->flags & AB_CHANNEL))
+        spell_resume_order(caster, caster->goalentity);
     /* A channel's end fires its own (spell_channel_close), unless its EFFECT triggers cut it before it began; an item
      * whose use failed, or a cast its EFFECT triggers cut, was cut. A cut cast's order stands: 1.29.2's
      * IssueImmediateOrder returned true for a caster its EFFECT trigger killed. */

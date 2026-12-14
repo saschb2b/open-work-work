@@ -62,9 +62,15 @@ The result separates `navigation_goal` (which may be the closest legal cell)
 from the caller's authored destination, and includes the returned segment's
 `endpoint`, `count`, `truncated`, `goal_adjusted`, and `map_revision`. Waypoints
 are in start-to-end order; every emitted segment is checked by
-`CM_LineIsPathableForRadiusFlags()`, including its diagonal corner rule. A
-fixed 16-cell lookahead bounds smoothing work; a limited output array returns
-an explicitly partial prefix rather than silently dropping remaining turns.
+`CM_LineIsPathableForRadiusFlags()`, including its diagonal corner rule. Each
+turn is the last path cell of the clear run from the turn before, so every cell
+is found clear once and the work stays linear in the path. A 16-cell lookahead
+used to cut that run short: a walker coming at a block on the diagonal stopped at
+its near corner and walked down the face, where 1.29.2 heads for the far corner
+([#1149](https://github.com/saschb2b/open-work-work/issues/1149),
+[moving to an unreachable point](move-unreachable-goal.md)). A
+limited output array returns an explicitly partial prefix rather than silently
+dropping remaining turns.
 
 `CM_GetPathRevision()` changes on static-pathmap setup/bake and explicit
 cache invalidation, not for transient unit occupancy. The revision is exposed

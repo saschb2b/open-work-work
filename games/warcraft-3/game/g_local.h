@@ -2419,6 +2419,7 @@ typedef struct {
     umove_t *resume;
     edict_t *resume_goal;
     uint32_t resume_goal_spawn_time;
+    bool issued;  /* the cast published its own order (autocast, a computer's cast): it ends at its cooldown and does not repeat */
 } channel_t;
 
 /* Source/recipient presentation identity used to replace aura overlays without confusing ownership. */
@@ -2532,6 +2533,8 @@ typedef struct {
     edict_t *follow_target;        // persistent unit-target Move/Smart goal; resumed after combat
     uint32_t follow_target_spawn_time; /* reject reused slots during follow/return */
     float follow_gap; /* world units, collision edge to edge; where a follow of a unit stops: FollowRange, or half the gap it began at inside FollowRange (#1595) */
+    vec2_t follow_goal; /* world point; where the followed unit stood at the follow's last look, which it walks to (#1571) */
+    uint32_t follow_since; /* ms; level.time the follow began or resumed: its looks come every FOLLOW_LOOK_MSEC from here */
     /* Suppress a failed automatic chase temporarily; explicit Attack bypasses it. */
     edict_t *failed_chase_target;
     uint32_t failed_chase_target_spawn, failed_chase_retry_at;
@@ -2555,6 +2558,7 @@ typedef struct {
     bool creep_guard_enabled;
     creepGuardPhase_t creep_guard_phase;
     bool explicit_allied_attack;
+    bool attack_ordered; /* the attack is an Attack order on its target; a chase the unit began may change target */
     bool cargo_unload_pending; /* Drop ability: unload after point-move arrival */
     uint32_t cargo_unload_ability; /* initiating concrete AbilityData rawcode */
     edict_t *cargo_unload_goal; /* prevents a replacement point order from inheriting unload */
@@ -3622,6 +3626,7 @@ typedef struct {
     uint32_t class_id; /* the structure to place */
 } botSiteQuery_t;
 vec2_t const *G_BotBuildSites(botSiteQuery_t const *, uint32_t *);
+vec2_t const *G_BotExpansionSites(vec2_t const *mine, uint32_t hall_id, uint32_t *count);
 edict_t *G_BotTownTree(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
@@ -3655,6 +3660,7 @@ void G_BotUpdateGroupFlee(player_t *);
 void G_BotRefreshPeonsRepair(player_t *);
 void G_BotUpdateIndividualFlee(player_t *);
 void G_BotFleeHit(edict_t *, edict_t *attacker, float life);
+void G_BotUnitHit(edict_t *unit, edict_t *attacker); /* a computer unit's healing potion on a weapon hit (#580) */
 void G_BotUpdateHeroItems(player_t *);
 void G_BotUpdateHealingWards(player_t *); /* g_bot_ward.c */
 bool G_BotHostileNear(player_t *, edict_t *unit, bool seen);
@@ -5110,6 +5116,7 @@ uint32_t G_GetCurrentOrderId(edict_t const *);
 #define ORDER_ID_PATROLLING 851991 // order id; what 1.29.2's GetUnitCurrentOrder reads for a point patrol (#1553); no name
 uint32_t G_ScriptCurrentOrderId(edict_t const *);
 void G_EndCurrentOrder(edict_t *);
+void G_IssuedOrderEventRan(edict_t *, uint32_t order_id);
 bool G_GetIssuedOrderPoint(edict_t const *, vec2_t *);
 edict_t *G_GetIssuedOrderTarget(edict_t const *);
 void G_ClearIssuedOrderState(edict_t *);
@@ -5385,6 +5392,7 @@ bool move_is_blocked(edict_t *, float, float);
 bool move_chase_blocked(edict_t *);
 bool M_ChaseCrowded(edict_t *, edict_t *);
 edict_t *G_FindOpenEnemy(edict_t *, float);
+edict_t *G_FindNearerEnemy(edict_t *, float);
 bool move_is_settled_near_goal(edict_t *, float, float);
 bool move_is_terminal_hold(edict_t const *);
 void move_reset_progress(edict_t *);
@@ -5522,6 +5530,7 @@ void G_ActivateScriptedDestructable(edict_t *ent,
                                     float facing,
                                     float scale,
                                     uint32_t variation);
+void G_PutDestructableOnGrid(edict_t *ent);
 bool G_IsDestructable(edict_t const *ent);
 void G_RestoreDestructableData(edict_t *ent);
 bool G_DestructableIsAttackable(edict_t const *ent);

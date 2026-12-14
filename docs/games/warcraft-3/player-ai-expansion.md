@@ -47,14 +47,15 @@ All in `games/warcraft-3/game/g_bot.c`; the natives in `api/api_ai.h` call these
   ability class (`S_HarvestGathers`: `Ahar`, `Aaha`, `Awha`), builds something and stands in the open (not inside a
   mine, not hidden cargo, not building or training). It was an `Ahar` worker, so Acolytes and Wisps never were.
 - **`SetExpansion(peon, id)`**: a building made on a mine (`UnitData` `isBuildOn`, the Haunted Gold Mine) is ordered
-  on the mine's centre, as the player's Haunt order and `IssueBuildOrderByIdLocBJ` place it; a hall that takes
-  returned gold searches rings from just beyond the 512-unit mine clearance; any other hall (Necropolis, Tree of
-  Life) from the first ring, beside the mine, so a Tree of Life stands in its Entangle range. The worker and the mine
+  on the mine's centre, as the player's Haunt order and `IssueBuildOrderByIdLocBJ` place it. Any other hall goes to
+  the 64-unit grid site nearest the mine, of two as near the lower x ([where the hall goes](ai-expansion-site.md)):
+  one that takes returned gold at least 768 from it, as placement allows; a Necropolis or a Tree of Life a step out,
+  beside the mine, so a Tree of Life stands in its Entangle range. The worker and the mine
   must share a walkable region (`CM_StaticRegionForRadius`, the routing's static components), and a site is taken
   only in that region and facing the mine (`G_BotSiteFacesMine`): stepping from the mine's centre toward the site, the
   first open ground within twice the distance of the mine's nearest open ground is the mine's face on that side, and
   the line from there to the site must be walkable. So the hall stands on the mine's side of any trees or cliffs; the
-  worker walks there by its own routing. `BZ_COMPAT_GUESS`: the ring order, the 24-ring limit and the factor 2
+  worker walks there by its own routing. `BZ_COMPAT_GUESS`: the lower-y tie, the 18-step limit and the factor 2
   (`BOT_MINE_FACE_REACH`).
 - **A false from `SetExpansion` stops the whole build loop.** `common.ai`'s `StartExpansion` ends with
   `return SetExpansion(peon, hall)`, and `OneBuildLoop` returns on a false, so nothing the script asks after its

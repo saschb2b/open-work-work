@@ -694,6 +694,10 @@ static void events_drain(void) {
         if (events_now && evt.type == EVENT_GAME_ENTER_REGION && events_hold(&evt)) continue;
         G_ExecuteEvent(&evt, n);
         *G_QueuedEvent(n) = evt;
+        /* The unit-scoped event is published last of an order's two (G_PublishIssuedImmediateOrder). */
+        if (evt.type == EVENT_UNIT_ISSUED_ORDER && evt.edict && evt.edict->inuse &&
+            (!evt.edict_spawn_tracked || evt.edict_spawn_time == evt.edict->spawn_time))
+            G_IssuedOrderEventRan(evt.edict, (uint32_t)evt.value);
     }
 }
 

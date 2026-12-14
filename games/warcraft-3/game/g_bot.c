@@ -40,7 +40,7 @@
 /* 1.29.2's computer heroes drank a Potion of Restoration in a fight at 87.5 and 90 hit points and kept it at 105 and
  * 101, a Mountain King with 700 and an Archmage with 450 alike (player-ai.md#heroes-use-their-items): a number of hit
  * points, not a fraction or what the hero misses. BZ_COMPAT_GUESS: the cut between 90 and 101 is not measured closer. */
-#define BOT_HERO_LAST_LIFE 100.0f // hit points; under them a hero in a fight drinks its Potion of Restoration
+#define BOT_HERO_LAST_LIFE 100.0f // hit points; under them a hero drinks its Potion of Restoration as a hit lands
 /* BZ_COMPAT_GUESS: how many wounded friends retail's computer hero wants inside an area restore item's reach is in
  * no data file or script; three is the smallest group the area spells' own rule (AI_CAST_AREA_UNITS) beats. */
 #define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
@@ -98,8 +98,9 @@ typedef enum {
     BOT_ITEM_FIGURINE, /* summon when the enemy has enough units and the Hero's side has no numerical advantage */
     BOT_ITEM_ESCAPE, /* under BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION of its life, seen by an enemy near, with no target */
     BOT_ITEM_HOME, /* the same moment, on its primary hall when that is farther than BOT_HERO_PORTAL_MIN_DISTANCE */
-    BOT_ITEM_LAST, /* in a fight, under BOT_HERO_LAST_LIFE hit points, with no target */
+    BOT_ITEM_LAST, /* as an enemy's weapon hit lands on it under BOT_HERO_LAST_LIFE hit points (G_BotUnitHit) */
     BOT_ITEM_WARD, /* in a fight, under BOT_HERO_WARD_LIFE of its life, where it stands, while none of its wards lives */
+    BOT_ITEM_HIT, /* a restore item drunk as an enemy's weapon hit lands on the unit, before its damage (G_BotUnitHit) */
 } botItemUse_t;
 
 /* An AbilityData class (the `code` column) whose item a computer hero uses, and when. A restore class names the
@@ -121,10 +122,10 @@ typedef struct {
  * a heal the Hero has chosen and cannot afford (ai_cast_pay in skills/s_ai_cast.c), as 1.29.2's Paladins read and
  * drank them for a Holy Light on a friend under attack (#580). */
 static botItemClass_t const bot_item_classes[] = {
-    { MAKEFOURCC('A','I','h','e'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
+    { MAKEFOURCC('A','I','h','e'), BOT_ITEM_HIT, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
     { MAKEFOURCC('A','I','r','e'), BOT_ITEM_LAST }, /* ItemRestore: Potion of Restoration */
     { MAKEFOURCC('A','I','r','g'), BOT_ITEM_RESTORE, 1, 2, 5 }, /* ItemRegenerate: Salve, Clarity, Regeneration */
-    { MAKEFOURCC('A','I','h','a'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemAreaHeal: Scroll of Healing */
+    { MAKEFOURCC('A','I','h','a'), BOT_ITEM_HIT, 1, 0 }, /* ItemAreaHeal: Scroll of Healing, for the hero alone */
     { MAKEFOURCC('A','r','o','a'), BOT_ITEM_BUFF }, /* Roar: Scroll of the Beast */
     { MAKEFOURCC('A','I','d','a'), BOT_ITEM_BUFF }, /* ItemDefenseAoe: Scroll of Protection */
     { MAKEFOURCC('A','I','s','a'), BOT_ITEM_BUFF }, /* ItemSpeedAoe: Scroll of Speed */
@@ -1101,9 +1102,10 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
     UnitBalance_t const *balance = hall_id ? G_UnitBalance(hall_id) : NULL;
     UnitProfile_t const *profile = hall_id ? G_UnitProfile(hall_id) : NULL;
     float const radius = MAX(0.0f, worker ? worker->collision : 0.0f);
-    uint32_t region;
+    uint32_t region, count;
     float reach;
     vec2_t center, face;
+    vec2_t const *sites;
     if (!bot || !mine || !worker || !G_BotExpansionWorker(player, worker) || !balance || !profile ||
         !G_UnitIsBuilding(hall_id) || !G_WorkerCanBuild(worker, hall_id) ||
         player->stats[PLAYERSTATE_RESOURCE_GOLD] < balance->goldCost ||
@@ -1126,25 +1128,22 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
         bot->expansion.hall_id = hall_id; bot->expansion.build_accepted = true;
         return true;
     }
-    /* Respect the normal placement rule that keeps resource-return buildings at least 512 units from a mine; a hall
-     * that takes no gold (Necropolis, Tree of Life) starts beside it, where a Tree of Life can entangle the mine.
-     * BZ_COMPAT_GUESS: search concentric 32-unit cells starting one cell beyond that authored runtime threshold. */
-    for (int32_t ring = S_UnitTypeReturnsGold(hall_id) ? (int32_t)(WC3_GOLD_MINE_MIN_DISTANCE / BOT_BUILD_GRID) + 1 : 1;
-         ring <= 24; ring++) {
-        for (int32_t x = -ring; x <= ring; x++) for (int32_t y = -ring; y <= ring; y++) {
-            vec2_t point;
-            if (abs(x) != ring && abs(y) != ring) continue;
-            point = MAKE(vec2_t, center.x + x * BOT_BUILD_GRID, center.y + y * BOT_BUILD_GRID);
-            if (CM_StaticRegionForRadius(&point, radius) != region || !G_BotSiteFacesMine(&center, &point, radius, reach))
-                continue;
-            if (G_IssueBuildOrder(worker, hall_id, &point)) {
-                bot->town_spot_valid = false;
-                bot->expansion.hall_id = hall_id;
-                bot->expansion.build_accepted = true;
-                G_BotTrace(PLAYER_NUM(player), NULL, "expansion_ordered", "worker=%d hall=%.4s point=(%.1f,%.1f)",
-                    worker->s.number, (cstring_t)&hall_id, point.x, point.y);
-                return true;
-            }
+    /* Fix (#1605): 1.29.2's Peasant went to the build-grid site nearest the mine (G_BotExpansionSites); the first
+     * site of 32-unit rings from 544 out stood (-544,-544) and (384,544) off Plunder Isle's mines where 1.29.2's
+     * stood (-576,-512) and (512,576). A hall that takes no gold (Necropolis, Tree of Life) starts beside the mine,
+     * where a Tree of Life can entangle it. */
+    sites = G_BotExpansionSites(&center, hall_id, &count);
+    FOR_LOOP(i, count) {
+        vec2_t const point = sites[i];
+        if (CM_StaticRegionForRadius(&point, radius) != region || !G_BotSiteFacesMine(&center, &point, radius, reach))
+            continue;
+        if (G_IssueBuildOrder(worker, hall_id, &point)) {
+            bot->town_spot_valid = false;
+            bot->expansion.hall_id = hall_id;
+            bot->expansion.build_accepted = true;
+            G_BotTrace(PLAYER_NUM(player), NULL, "expansion_ordered", "worker=%d hall=%.4s point=(%.1f,%.1f)",
+                worker->s.number, (cstring_t)&hall_id, point.x, point.y);
+            return true;
         }
     }
     G_BotTrace(PLAYER_NUM(player), NULL, "expansion_no_site", "worker=%d hall=%.4s mine=(%.1f,%.1f)",
@@ -2805,16 +2804,17 @@ static float G_BotRestoreGain(edict_t const *unit, botItemClass_t const *row, ui
 }
 
 /* What one use of `item` gives back, 0 for an item of no restore class, one whose cooldown group is running, one
- * whose moment has not come and one that restores nothing wanted. The moments are 1.29.2's (#580): an item a hit does
- * not end (the row's dispel field 0: the healing potions, Scroll of Healing) waits for a fight, `quiet` false, as a
+ * whose moment has not come and one that restores nothing wanted. The moments are 1.29.2's (#580): the healing
+ * potions, Scroll of Healing and Potion of Restoration go on an enemy's weapon hit (`hit`, G_BotUnitHit), as a
  * Potion of Healing stayed in the pack of a hero at 15% for 70 s with no enemy near; one a hit ends (Healing Salve,
  * the Replenishment potions and scrolls, Scroll of Regeneration) waits out a fight if it heals, while Clarity, which
  * only gives mana, was drunk by an Archmage attacking. Healing Salve, the one-target healing item a hit ends, goes on
  * at any wound. An item with an Area that a hit ends restores the friends inside it, the hero included, and is worth
  * something only when BOT_HERO_AREA_ITEM_UNITS of them miss its amount whole: a Scroll of Regeneration was read for
- * a Mountain King and three Footmen, never for the hero alone. A Scroll of Healing was read in a fight for the hero
- * alone, so it counts the hero only. */
-static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet) {
+ * a Mountain King and three Footmen, never for the hero alone. A Scroll of Healing was read for the hero alone, and
+ * kept by a whole hero while its wounded Footmen beside it were hit (pot5), so it counts the hero only. With `hit`
+ * only a BOT_ITEM_HIT or BOT_ITEM_LAST row counts, whatever `quiet` says, and without it only a BOT_ITEM_RESTORE row. */
+static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet, bool hit) {
     uint32_t const code = G_ItemUseCode(item), group = G_ItemCooldownCode(item, code);
     botItemClass_t const *row = G_BotItemClass(code);
     float const area = row ? S_SpellNumber(code, ABILITY_NUMBER_AREA, 1) : 0.0f;
@@ -2822,8 +2822,13 @@ static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet) {
     bool const heals = row && row->life && S_SpellData(code, 1, row->life) > 0.0f;
     float sum = 0.0f;
     uint32_t count = 0;
-    if (!row || row->use != BOT_ITEM_RESTORE || (group && !S_SpellCooldownReady(hero, group)) ||
-        (dispel ? heals && !quiet : quiet)) return 0.0f;
+    if (!row || (group && !S_SpellCooldownReady(hero, group))) return 0.0f;
+    /* A Potion of Restoration on a hit under BOT_HERO_LAST_LIFE, worth the life the hero misses: its own amounts do
+     * not decide, 1.29.2's 450-life Archmage drank its 500 at 90 life (pot5, ri1, ri2). */
+    if (row->use == BOT_ITEM_LAST)
+        return hit && hero->health.value < BOT_HERO_LAST_LIFE ? hero->health.max_value - hero->health.value : 0.0f;
+    if (row->use != (hit ? BOT_ITEM_HIT : BOT_ITEM_RESTORE) || (!hit && (dispel ? heals && !quiet : quiet)))
+        return 0.0f;
     if (!(area > 0.0f) || !dispel) return G_BotRestoreGain(hero, row, code, dispel && !(area > 0.0f));
     FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) && (unit == hero || S_SpellIsFriend(hero, unit)) &&
                   Vector2_distance(&unit->s.origin2, &hero->s.origin2) <= area &&
@@ -2837,15 +2842,31 @@ static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet) {
 /* The hero uses the carried restore item whose moment has come (G_BotRestoreValue: `quiet` is no fight and no enemy
  * near) that gives back the most; the lower slot wins a tie. One item a scan. A potion takes no target and Healing
  * Salve a unit, the hero itself: G_OrderUseItem refuses the shape an item does not take before it does anything, so
- * the use is tried without a target and then on the hero. */
-static bool G_BotUseRestoreItem(edict_t *hero, bool quiet) {
+ * the use is tried without a target and then on the hero. `hit` picks the items drunk on a hit instead (G_BotUnitHit). */
+static bool G_BotUseRestoreItem(edict_t *hero, bool quiet, bool hit) {
     float best = 0.0f;
     uint32_t slot = 0;
     FOR_LOOP(i, G_InventoryCapacity(hero)) {
-        float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), quiet);
+        float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), quiet, hit);
         if (value > best) best = value, slot = i;
     }
     return best > 0.0f && (G_BotUseItem(hero, slot, NULL) || G_BotUseItem(hero, slot, hero));
+}
+
+/* Fix (#580): a computer hero drank its healing potion on the item scan of once a second, in a fight or with an enemy
+ * within 800. 1.29.2's drank it in the frame an enemy's weapon hit landed on it, before that hit's damage (the damage
+ * event read the potion's life), the next on the first hit after the 20 s cooldown, a Footman's or a Rifleman's
+ * missile alike; never while it only attacked an enemy at half its life, nor after a script's damage or life change
+ * (pot1-pot4). A Scroll of Healing and a Potion of Restoration (under 100 life) went the same way, on the first hit,
+ * and were kept while it only attacked (pot5). Fix: only a hero did; 1.29.2's Peasants given an inventory used all
+ * three on a hit as well (pot6, pot7; docs/games/warcraft-3/ai-hero-potion-hit.md). Called from T_DamageInternal for
+ * a weapon's primary hit on any unit of a computer player; `attacker` is the unit whose weapon hit. */
+void G_BotUnitHit(edict_t *unit, edict_t *attacker) {
+    bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
+    if (!bot || !bot->vm || !G_BotUnitAlive(unit) || !G_InventoryCapacity(unit) || !attacker || !attacker->inuse ||
+        !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(unit->s.player), attacker) ||
+        G_BotReadingPortal(unit)) return;
+    G_BotUseRestoreItem(unit, false, true);
 }
 
 /* Figurines used to stay in the pack. In 1.29.2 a Paladin summoned against three Footmen with up to two
@@ -2894,12 +2915,11 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
         case BOT_ITEM_HOME:
             if (escape && far && G_BotUseItem(hero, slot, home)) return true;
             break;
-        case BOT_ITEM_LAST:
-            if (fight && hero->health.value < BOT_HERO_LAST_LIFE && G_BotUseItem(hero, slot, NULL)) return true;
-            break;
         case BOT_ITEM_WARD: /* on 1.29.2's 3 s grid instead of this scan's 1 s one (G_BotUpdateHealingWards, #580) */
             break;
         case BOT_ITEM_RESTORE:
+        case BOT_ITEM_HIT: /* in the frame of an enemy's weapon hit instead (G_BotUnitHit, #580) */
+        case BOT_ITEM_LAST:
             break;
         }
     }
@@ -2994,7 +3014,7 @@ void G_BotUpdateHeroItems(player_t *player) {
          * runs (G_BotUnderItem) nothing is spent on top of it. */
         quiet = !unit_affectingcombat(hero) && !G_BotHostileNear(player, hero, false);
         if (G_BotReadingPortal(hero) || G_BotUseCombatItem(player, hero, G_BotUnitAlive(home) ? home : NULL) ||
-            G_BotUseRestoreItem(hero, quiet) || unit_affectingcombat(hero)) continue;
+            G_BotUseRestoreItem(hero, quiet, false) || unit_affectingcombat(hero)) continue;
         if ((bot->flags & BOT_HEROES_TAKE_ITEM) && (item = G_BotNearestGroundItem(hero))) {
             if (hero->currentmove && hero->currentmove->proc == CAbilityInventory && hero->goalentity == item)
                 continue;

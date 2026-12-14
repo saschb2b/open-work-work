@@ -55,7 +55,7 @@ Runtime checks should cover at least:
 36. Start Night Elf Ancient construction and verify the Wisp leaves Food Used while inside, is consumed on completion, and is restored with Food Used on cancellation/destruction.
 37. Attempt standard or Human Repair on autonomous Orc/Undead/Night Elf construction and verify it is rejected rather than adding a second construction clock.
 38. Save/load while a race-owned construction worker is attached and verify the `construction.worker` edict reference and lifecycle flags round-trip.
-39. Place a gold-return Town Hall-class ghost 511 world units from a live Gold Mine and verify the whole preview footprint is red and clicking reports `Unable to build so close to the gold mine.`; move the snapped centre to exactly 512 units and verify the mine-distance rule no longer rejects it.
+39. Place a gold-return Town Hall-class ghost 704 by 256 world units (749.1) from a live Gold Mine and verify the whole preview footprint is red and clicking reports `Unable to build so close to the gold mine.`; move the snapped centre to exactly 768 units on an axis and verify the mine-distance rule no longer rejects it.
 40. Hold Shift and accept three building sites; verify the first active site and both delayed queued sites show translucent owner-only Construction Site Indicators while the movable placement ghost remains under the cursor.
 41. Release Shift and verify only the movable placement ghost disappears; all accepted-site indicators remain visible.
 42. Replace/cancel the worker's queued orders and verify delayed queued-site indicators disappear immediately without leaving stale models.

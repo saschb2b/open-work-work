@@ -1,10 +1,15 @@
 # Crowd melee
 
-How a blob of melee units fighting another blob packs behind its front line: the units at the back wait, go round
-the line, or turn to an enemy they can reach. They no longer pace back and forth. The code is `move_chase_blocked`,
-`move_chase_hold` and `M_ChaseCrowded` in `games/warcraft-3/game/skills/s_move.c`, `attack_retarget_in_crowd` in
-`games/warcraft-3/game/skills/s_attack.c` and `G_FindOpenEnemy` in `games/warcraft-3/game/g_ai.c`. The tests are in
-`games/warcraft-3/game/tests/t_crowd_melee.c`.
+How a blob of melee units fighting another blob files out, meets the enemy and packs behind its front line. The
+ordered units queue behind the groupmate ahead instead of swerving round it. The fronts stop where they meet. The
+units at the back wait, go round the line, or turn to an enemy they can reach, and none of them paces back and
+forth. The code:
+
+- `games/warcraft-3/game/skills/s_move.c`: `move_leg_queue`, `move_chase_blocked`, `move_chase_hold`, `M_ChaseCrowded`.
+- `games/warcraft-3/game/skills/s_attack.c`: `attack_retarget_nearer`, `attack_retarget_in_crowd`.
+- `games/warcraft-3/game/g_ai.c`: `G_FindNearerEnemy`, `G_FindOpenEnemy`.
+
+The tests are in `games/warcraft-3/game/tests/t_crowd_melee.c`.
 
 ## What 1.29.2 does
 
@@ -18,22 +23,76 @@ trace.
 A reversal is a 0.1 s step more than 120 degrees off the unit's previous moving step, both at least 3 long.
 `tools/parity/crowd_metrics.py` counts them.
 
-| 25 s of the probe | 1.29.2 | Open Work Work before | Open Work Work now |
-|---|---|---|---|
-| Reversals, all 48 units | 17 | 365 | 54 |
-| Units with 5 or more, the worst unit | 1, 8 | 11, 85 | 4, 8 |
-| Mean path walked | 670 | 1566 | 876 |
-| Units that swung by 5 / 10 / 15 s | 14 / 29 / 33 | 14 / 22 / 22 | 16 / 27 / 31 |
+The fighters are the units that swung; deep and long are their spread across and along the lane at 25 s.
+
+| 25 s of the probe | 1.29.2 | before #1416 | after #1416 | after #1656 | now |
+|---|---|---|---|---|---|
+| Reversals, all 48 units | 17 | 365 | 51 | 20 | 19 |
+| Reversals in the first 2.5 s, before contact | 1 | | 10 | 0 | 0 |
+| Units with 5 or more, the worst unit | 1, 8 | 11, 85 | 4, 7 | 0, 4 | 0, 4 |
+| Mean path walked | 670 | 1566 | 835 | 565 | 574 |
+| Units that swung by 5 / 10 / 15 s | 14 / 29 / 33 | 14 / 22 / 22 | 15 / 28 / 30 | 11 / 30 / 30 | 15 / 27 / 29 |
+| Player 0's fighters: deep, long | 199, 1104 | | 466, 678 | 325, 608 | 129, 827 |
+| Player 0's front past Player 1's | 56 | | 333 | 188 | 0 |
 
 How each engine plays it:
 
-- **1.29.2** spreads the fight into a front line about 1000 tall across the lane, pairs facing off along it.
-  Retail's reversals come in the 2.5 s after contact; after that the crowd stands and steps on as gaps open.
-- **Open Work Work before** kept a compact, interleaved clump about 500 tall. Its back units paced: a Footman
+- **1.29.2** files the ordered half of Player 0's block out round its standing half row by row: each Footman stands
+  0.2 to 1.3 s until the one ahead has moved off, the outer ones first, then walks. Where the two blocks meet, both
+  fronts stop: from 4 s on no Footman moves along the lane, and the crowd only spreads across it, into a front line
+  about 1100 long and 200 deep, pairs facing off along it. Its reversals come in the 2.5 s after contact; after that
+  the crowd stands and steps on as gaps open.
+- **Open Work Work before #1416** kept a compact, interleaved clump about 500 tall. Its back units paced: a Footman
   whose target stood behind its own fighting line walked 110 north along the line, found that side blocked, took the
   free side, walked 110 south and did it again every 0.5 s for the whole fight. Each tick it moved, so nothing
   counted it stuck: the detour round standing bodies ([move-unreachable-goal.md](move-unreachable-goal.md)) only
   re-searches after a stall, and Attack never fed the stall counter that Move, Patrol and Repair feed.
+
+## The march
+
+Open Work Work set every ordered Footman off at once. One whose way was blocked by the groupmate ahead, itself just
+starting, swerved round it, then back, as the mate moved: 10 reversals on Lost Temple and 24 on the flat test map in
+the first 2.5 s, where 1.29.2 made 1.
+
+- **A walker on a leg queues behind a mate of the same leg** in its way (`move_leg_queue`), as a zero-collision walker
+  closes up behind another (#969). It keeps its heading and steps up to the mate (`move_partial_step`) instead of
+  taking the slide fan's side step.
+- **A mate of the same leg** is the same player's walker on the same group leg (`movement_t.group_move_id`) or, for
+  `GroupPointOrder`'s attack, which is issued unit by unit, attack-moving to the same point.
+- **It queues only behind a mate that walks its way:** ahead of it, its own heading less than 90 degrees off this
+  walker's, no slower, and not blocked for `MOVE_CLOSE_UP_PINNED` (2 s). The mate's heading counts, not its goal: an
+  outer Footman going round its block's standing front walks across the leg's line, the way the inner one behind it
+  wants to go.
+
+## The front
+
+Open Work Work's chasers kept the target they acquired at 500 and walked round the enemy's flank or between its
+fighters to reach it, so the two sides mixed into a clump 466 deep, Player 0's front 333 past Player 1's. And its
+attack-moved blocks came in as narrow as they started: `GroupPointOrder`'s attack went unit by unit to the bare point,
+where 1.29.2 spreads the block over the move's grid on the way.
+
+- **`GroupPointOrder`'s attack stands in the move's grid** (`S_MoveScriptGroupOrder`), as a player's attack-move does
+  ([formation movement](formation-movement.md#attack-move)). `tools/parity/probes/group-attack-spread.j`, 12 Footmen
+  in a 3 x 4 block 1800 from the point on Lost Temple's lane, 10 s after the order:
+
+  | Order | 1.29.2: mean from the point, across | Open Work Work before | now |
+  |---|---|---|---|
+  | `GroupPointOrder` "attack" | 224, 571 | 102, 192 | 225, 564 |
+  | `GroupPointOrder` "move" | 224, 582 | 225, 564 | 225, 564 |
+
+  The block widens to about 570 before it meets the enemy, so the front starts that wide instead of about 370.
+
+- **A chase the unit began itself takes an enemy clearly nearer** (`attack_retarget_nearer`). On its acquisition
+  interval (`G_ShouldAcquireThisFrame`, 500 ms), a chase whose target is out of reach takes the nearest enemy at least
+  `AI_RETARGET_MARGIN` (100) closer than the target (`G_FindNearerEnemy`), as a creep's chase does
+  ([neutral creep guard](neutral-creep-guard.md#when-the-target-runs-out-of-reach)), if that enemy stands within its
+  weapon's range and range buffer (340 for a Footman). That is the enemy it meets on the way. A unit whose target
+  fled does not drop it for another it would have to walk to: an Ogre whose Paladin was moved 1100 away kept chasing
+  it, though another Paladin stood 390 off (`wc3_bot_ward_timing`).
+- **Begun itself** means acquired while standing, on an attack-move, a patrol or a follow, or answering a hit:
+  `unitOrders_t.attack_ordered` is false (`attack_may_retarget`). An `Attack` order on a unit sets it
+  (`order_attack_internal`), and that chase keeps its target. The field is saved (version 244). A camp's creep keeps
+  its own rule, which takes its assailants first and never retargets a lured creep.
 
 ## The rule
 
@@ -48,10 +107,9 @@ How each engine plays it:
 - **No way round: it stands.** A stalled chaser whose straight way is shut by standing bodies and that has no detour
   stands until the next retry (`move_chase_hold`), facing as it was and keeping its order. That is retail's
   stop-start, not a pace.
-- **An automatic chase turns to an enemy it can reach.** Every 0.8 s of a stall, a chase that an attack-move, patrol
-  or follow started and keeps as its parent order looks at its target. If standing bodies shut the straight way to
-  it, the chase takes the nearest enemy within acquisition range whose straight way is open (`G_FindOpenEnemy`,
-  `M_ChaseCrowded`). An `Attack` order on a unit never switches.
+- **A chase the unit began itself turns to an enemy it can reach.** Every 0.8 s of a stall, the chase looks at its
+  target. If standing bodies shut the straight way to it, the chase takes the nearest enemy within acquisition range
+  whose straight way is open (`G_FindOpenEnemy`, `M_ChaseCrowded`). An `Attack` order on a unit never switches.
 - **What stays.** The turning, the speed-priority slide, standing aside ([move-yield.md](move-yield.md)), a group's
   regroup and a Move's arrival at a crowd are as they were. Only an Attack walking to a unit takes these rules.
 
@@ -65,6 +123,10 @@ Techniques from RTS and crowd-simulation work, and why they were taken or left:
   only after a stall.
 - **Stall by lack of progress, not lack of motion.** Taken. Motion alone kept a pacing unit "unstuck" for good.
 - **Stand when there is no way.** Taken. It is how Age of Empires' unit movement and 1.29.2 itself behave.
+- **Queue behind the unit ahead instead of overtaking it.** Taken for groupmates. It is what 1.29.2 does at the start
+  of a group's walk, and a follow-the-leader rule cannot jitter: the follower either steps up or stands.
+- **Attack what you meet.** Taken for chases the unit began itself: a nearer enemy, by a clear margin, replaces a far
+  target. It keeps both fronts where they met, as in 1.29.2, and lets nobody walk past an enemy to reach another.
 - **Committing to a side.** Already in `unit_desired_heading` (the held side, #686). It does not stop the pace,
   because each side really is blocked in turn; the stall rule does.
 - **Pushing idle allies, RVO/ORCA or boids separation.** Left out. They are the furthest from 1.29.2: retail units do
@@ -76,12 +138,10 @@ Sources: Dave Pottinger, "Coordinated Unit Movement" (Game Developer, 1999); the
 
 ## Not matched yet
 
-- **The march before contact.** Open Work Work's attack-moved groups reverse about 10 times in the first 2.5 s while
-  the units sort into their formation slots; 1.29.2's once.
-- **The width of the front.** 1.29.2's line reaches about 1000 across the lane, Open Work Work's about 700, and
-  Open Work Work's two sides mix more.
-- **A chase that is not automatic.** A unit that acquired its target while standing has no parent order, so it is
-  told apart from an `Attack` order and keeps its target. It still stands instead of pacing.
+- **The length of the front.** 1.29.2's line reaches about 1100 across the lane, Open Work Work's about 830, so 29
+  Footmen swing where 1.29.2's 33 do. Its back ranks stand behind the line where more of 1.29.2's walk along it to
+  its ends.
+- **The margin** `AI_RETARGET_MARGIN` is a guess shared with the creep's chase; no data file states it.
 - **An `Attack` order on a walled-off unit** circles the wall, gaining a few units now and then, as before.
 
 ## Running it
@@ -94,4 +154,5 @@ python3 tools/parity/crowd_metrics.py build/parity/crowd-melee/comparison.json
 
 The comparison never matches row for row (two engines' crowds differ in every position), so the tool's exit code is
 1. Read the metrics. `t_crowd_melee.c` plays the same scene on a flat map. Before the change its worst Footman
-reversed 40 times; now it reverses 6 times, against 1.29.2's worst of 8 on Lost Temple.
+reversed 40 times; after #1416 6 times and now 5, against 1.29.2's worst of 8 on Lost Temple. Its blocks reversed 24
+times in the first 2.5 s before the queue rule, now once each.

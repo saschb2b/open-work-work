@@ -816,11 +816,11 @@ script are never touched.
 
   | Class | Stock items | Read from the item's own row |
   |---|---|---|
-  | `AIhe` ItemHeal | Potion of Healing, Potion of Greater Healing, Health Stone | `DataA`: hit points |
-  | `AIre` ItemRestore | Potion of Restoration | in a fight under `BOT_HERO_LAST_LIFE` (100) hit points |
+  | `AIhe` ItemHeal | Potion of Healing, Potion of Greater Healing, Health Stone | `DataA`: hit points; drunk as an enemy's weapon hit lands ([measured](ai-hero-potion-hit.md)) |
+  | `AIre` ItemRestore | Potion of Restoration | as an enemy's weapon hit lands under `BOT_HERO_LAST_LIFE` (100) hit points ([measured](ai-hero-potion-hit.md)) |
   | `AItp` ItemTownPortal | Scroll of Town Portal | unit target: a friendly town hall |
   | `AIrg` ItemRegenerate | Healing Salve (`AIrl`), Clarity Potion (`AIpr`), Lesser Clarity Potion (`AIpl`), the Replenishment potions (`AIp1`-`AIp4`), the Replenishment scrolls (`AIp5`, `AIp6`), Scroll of Regeneration (`AIsl`) | `DataA`: life over the duration, `DataB`: mana, `DataE`: Dispel On Attack, `Area`: the scrolls' reach |
-  | `AIha` ItemAreaHeal | Scroll of Healing | `DataA`: hit points to each friend in `Area` |
+  | `AIha` ItemAreaHeal | Scroll of Healing | `DataA`: hit points to each friend in `Area`; read as an enemy's weapon hit lands, for the Hero's own wound ([measured](ai-hero-potion-hit.md)) |
   | `Aroa`, `AIda`, `AIsa`, `Alsh` | Scrolls of the Beast, Protection and Speed, Wand of Lightning Shield | in a fight, while its buff is not on the Hero: no target, or the Hero |
   | `Acyc` Cyclone | Wand of the Wind | in a fight, on the enemy the Hero attacks |
   | `AUin` Inferno | Inferno Stone (`AIin`) | in a fight, on the ground where the enemy the Hero attacks stands |
@@ -837,9 +837,9 @@ script are never touched.
   a carried restore item's row that it misses whole (`G_BotRestoreGain`): a Potion of Healing's `DataA` of life,
   Clarity's `DataB` of mana. It uses the item that gives back the most, the lower slot on a tie, one item a scan; an
   item whose cooldown group runs is passed over, so two healing potions are 20 seconds apart as for a player. When
-  an item may go is its row's (`G_BotRestoreValue`), as measured: one a hit does not end (the dispel field 0: the
-  healing potions, Scroll of Healing) waits for a fight, that is the Hero in combat (`unit_affectingcombat`) or an
-  enemy within the flee policy's danger radius (`G_BotHostileNear`, 800); one a hit ends (`AIrg`'s `DataE`, Dispel
+  an item may go is its row's (`G_BotRestoreValue`), as measured: a healing potion, the Scroll of Healing and the
+  Potion of Restoration go not on the scan but in the frame an enemy's weapon hit lands on the Hero
+  ([measured](ai-hero-potion-hit.md), `G_BotUnitHit`); one a hit ends (`AIrg`'s `DataE`, Dispel
   On Attack, 1 for every stock regeneration item) waits for the quiet after it if it gives life, while one that only
   gives mana (Clarity) goes either way. Healing Salve, the one-target healing item a hit ends, goes on at any wound.
   While a regeneration item runs on the Hero (a status whose `source_ability` is of a dispel class,
@@ -851,9 +851,11 @@ script are never touched.
   scrolls) restores every friend inside it, so it is worth the sum of what they miss whole, and only when
   `BOT_HERO_AREA_ITEM_UNITS` (3, the Hero included) of them do: retail read Scroll of Regeneration for a Hero and
   three Footmen and never alone, so the count is between 2 and 4, not measured closer. Scroll of Healing, which no
-  hit ends, is read in a fight for the Hero alone, as retail's was.
-- **Potion of Restoration** (`BOT_ITEM_LAST`) is drunk in a fight under `BOT_HERO_LAST_LIFE` (100) hit points:
-  retail's Mountain King and Archmage drank it at 87.5 and 90 though they missed more than it gives long before.
+  hit ends, is read on a hit for the Hero alone, as retail's was; a whole Hero kept it while its wounded Footmen
+  were hit.
+- **Potion of Restoration** (`BOT_ITEM_LAST`) is drunk on a hit under `BOT_HERO_LAST_LIFE` (100) hit points:
+  retail's Mountain King and Archmage drank it at 87.5 and 90 though they missed more than it gives long before,
+  and a Paladin at 90 on the first hit, never while it only attacked or stood quiet.
 - **Town Portal.** `SetHeroesFlee` walks a Hero below 30% life away from an enemy near
   (`G_BotUpdateIndividualFlee`) with its Scroll of Town Portal in its pack, as retail's kept it in all six runs. The
   engine read the scroll at that moment until #580's measurement. The walk order breaks no teleport already begun
@@ -868,8 +870,9 @@ script are never touched.
   nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
   (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
 - **Not used by the item policy.** The Potions of Mana and Greater Mana, Mana Stone, Scroll of Mana and Scroll of
-  Restoration: the measured Heroes kept them at any life and mana (below). They pay a heal instead (next item). Units
-  other than Heroes use no items.
+  Restoration: the measured Heroes kept them at any life and mana (below). They pay a heal instead (next item). A
+  unit other than a Hero that has an inventory uses the items drunk on a hit, as 1.29.2's Peasants given one did
+  ([measured](ai-hero-potion-hit.md)), and nothing on the scan, which no probe has measured for it.
 - **Mana items pay a heal** (#580; four retail runs of `tools/parity/probes/ai-hero-restoration.j`; Plunder Isle
   splice, Player 2 a Human computer). Setup: Paladins with 1000 life and 155 mana. The AI learns Holy Light even for
   a Paladin a script makes. Each Paladin carried one item, beside a Knight held at 700 of 1000.
