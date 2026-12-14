@@ -372,6 +372,25 @@ Y, 30 scenes, each heal logged with every unit's life.
 - With X and Y at 50% and no enemy near, the Shadow Hunter cast nothing in 12 s; the engine healed from an idle
   stand until #904.
 
+A computer player's caster takes that friend nobody hit only at its full mana; Neutral Hostile's at any mana (#1548).
+Measured with Holy Light, a Paladin hit by a Footman beside a friend at 70% (or 40%) that nobody hit:
+
+| Paladin | Mana | Lit the friend nobody hit |
+|---|---|---|
+| computer (`ai-hero-restoration.j`, #1548 run 1) | 155 of 155 | every cooldown, friend paused or not, at 70% or 40% |
+| computer (#1548 runs 1 and 2) | 70, 100, 125, 135, 145 of 155; 125, 135, 155, 200 of 310 | never in 45 s |
+| creep (`ai-heal-unhit-creep.j`) | 255 of 255, 70 of 255 | at once, Paladin hit or not, friend paused or not, Ogre or Knight |
+
+Run 3 put a computer Death Knight (Death Coil) beside a Ghoul at 70% and a computer Shadow Hunter (Healing Wave)
+beside a Knight at 70%, each hit by a Footman, at 155, 140 and 100 of 155 mana. The Death Knight coiled nobody in
+45 s at any of them, not the Footman either, so Death Coil never takes the un-hit friend for a computer's caster
+(`t_ai_heal_unhit_coil.c`). The Shadow Hunter waved on itself, the friend hit last, every cooldown at all three, so
+Healing Wave never reached the un-hit friend and keeps the Paladin's rule unmeasured. Paladins beside it lit at 155
+and not at 140 again.
+
+A friend an enemy hit is lit at any mana by both (run 3 of #580). Whether the computer's Paladin must itself be hit is
+not settled: one attacking a paused Footman left it for another scene's fight. Test `t_ai_heal_unhit_mana.c`.
+
 1.29.2 decides a heal on each hit a friend takes once the spell is ready (`ai-heal-timing.j`: each later wave and
 light was ordered at the instant of a hit, 0.0 to 0.01 s after it), the first at the fight's start; the engine decides
 on the cast turn (300 ms) and takes the friend hit last, which is the same unit unless two were hit within one turn.

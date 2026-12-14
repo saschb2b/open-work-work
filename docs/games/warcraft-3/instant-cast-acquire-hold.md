@@ -69,7 +69,7 @@ An ordinary retaliation issues no order. A Footman never ordered (`ret.j`), or a
 
 ## How the engine does it
 
-- **The flag:** `unitOrders_t.acquire_held`, kept by the raw unitOrders_t record in saves (version 235).
+- **The flag:** `unitOrders_t.acquire_held`, kept by the raw unitOrders_t record in saves (version 237).
 - **Who holds:** `unit_order_holds_acquire`, read before the cast: the unit has a current order to end, or a hold
   already (which the order's publish would clear). An idle unit, or one in a fight it took on itself, keeps acquiring.
 - **What sets it:** `unit_immediate_spell_order` sets it when the cast ended inside the order. A cast with a cast point

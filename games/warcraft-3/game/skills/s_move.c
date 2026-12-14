@@ -998,7 +998,7 @@ static uint32_t move_turn_base(uint32_t from) {
     uint32_t const at = from ? MIN(from, level.time) + MOVE_TURN_EPOCH : 0;
     return MAX(level.time + MOVE_TURN_EPOCH - FRAMETIME, at) / MOVE_TURN_STEP;
 }
-static uint32_t move_turn_count(uint32_t from) { return (level.time + MOVE_TURN_EPOCH) / MOVE_TURN_STEP - move_turn_base(from); }
+uint32_t move_turn_count(uint32_t from) { return (level.time + MOVE_TURN_EPOCH) / MOVE_TURN_STEP - move_turn_base(from); }
 uint32_t move_turn_updates(void) { return move_turn_count(0); }
 
 /* Turn the facing vector toward a target heading by at most what the unit's
@@ -1011,6 +1011,7 @@ static void unit_turn_toward(edict_t *self, float target, uint32_t from) {
     float const cross = facing.x * goal.y - facing.y * goal.x;
     float const dot   = facing.x * goal.x + facing.y * goal.y;
     float turn = self->unitinfo.TurnSpeed;
+    self->facestep = 0.0f; /* the unit's own turn ends a SetUnitFacingTimed turn (m_facing.c) */
     /* The unit's turn speed: its UnitData turnRate from spawn, or what SetUnitTurnSpeed stored (it read the row,
      * so the native changed nothing). It is radians per retail movement update of 0.03 s (Warcraft III.exe 1.29.2:
      * 0x8b00c0 adds at most the mover's turn speed to its facing, once per update of the timer started at

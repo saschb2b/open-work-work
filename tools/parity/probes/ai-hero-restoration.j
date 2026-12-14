@@ -1,13 +1,14 @@
-// Retail 1.29.2 probe (issue #580): what makes a computer Hero read its Scroll of Restoration (docs/games/warcraft-3/
-// player-ai.md, "Healing Wards and Scroll of Restoration"). Splice into a copy of (2)PlunderIsle.w3m's war3map.j as
+// Retail 1.29.2 probe (issue #1548): whether a computer player's Paladin lights a wounded friend no enemy is hitting,
+// and what decides it (mana, the Paladin itself being hit, the friend paused as #804's creep friends were). Built on
+// ai-hero-restoration.j (#580), whose runs stay below. Splice into a copy of (2)PlunderIsle.w3m's war3map.j as
 // ai-hero-restore-items.j says (Player(1) a Human computer in config, its slot and war3map.w3i), pack it with the
-// map's other files and run `python3 tools/oww.py retail MAP --result resto580.txt --timeout 900`.
+// map's other files and run `python3 tools/oww.py retail MAP --result heal1548.txt --timeout 900`.
 //
 // globals
 //    timer probe_clock = null
 //    string array probe_lines
 //    integer probe_n = 0
-//    string probe_file = "resto580d.txt"
+//    string probe_file = "heal1548c.txt"
 //    real probe_finish = 0.0
 //    integer probe_count = 0
 //    unit array probe_h
@@ -29,6 +30,10 @@
 //    real array probe_flife
 //    unit array probe_f
 //    boolean array probe_ffoe
+//    boolean array probe_pfoe
+//    boolean array probe_pfr
+//    real array probe_xmana
+//    integer array probe_htype
 // endglobals
 
 //===========================================================================
@@ -121,15 +126,17 @@ function Probe_Trained takes nothing returns nothing
 endfunction
 
 function Probe_Spawn takes integer i returns nothing
-    local unit h = CreateUnit(Player(1), 'Hpal', probe_x[i], probe_y[i], 270.0)
+    local unit h = CreateUnit(Player(1), probe_htype[i], probe_x[i], probe_y[i], 270.0)
     local integer k = 0
     local unit f
     set probe_h[i] = h
     set probe_made[i] = true
     set probe_foes[i] = CreateGroup()
     call BlzSetUnitMaxHP(h, 1000)
-    call BlzSetUnitMaxMana(h, 155)
-    call UnitAddItemById(h, probe_item[i])
+    call BlzSetUnitMaxMana(h, R2I(probe_xmana[i]))
+    if probe_item[i] != 0 then
+        call UnitAddItemById(h, probe_item[i])
+    endif
     if probe_ftype[i] != 0 then
         set probe_f[i] = CreateUnit(Player(1), probe_ftype[i], probe_x[i] - 120.0, probe_y[i], 270.0)
         call BlzSetUnitMaxHP(probe_f[i], 1000)
@@ -141,6 +148,7 @@ function Probe_Spawn takes integer i returns nothing
             call IssueTargetOrder(f, "attack", probe_f[i])
             call GroupAddUnit(probe_foes[i], f)
         endif
+        call PauseUnit(probe_f[i], probe_pfr[i])
     endif
     if probe_skill[i] != 0 then
         call SelectHeroSkill(h, probe_skill[i])
@@ -153,6 +161,7 @@ function Probe_Spawn takes integer i returns nothing
         call BlzSetUnitMaxHP(f, 20000)
         call SetWidgetLife(f, 20000.0)
         call IssueTargetOrder(f, "attack", h)
+        call PauseUnit(f, probe_pfoe[i])
         call GroupAddUnit(probe_foes[i], f)
         set k = k + 1
     endloop
@@ -238,6 +247,10 @@ function Probe_Add takes string name, real start, real stop, real dx, real dy, r
     set probe_ftype[i] = 0
     set probe_f[i] = null
     set probe_ffoe[i] = false
+    set probe_pfoe[i] = false
+    set probe_pfr[i] = false
+    set probe_xmana[i] = 155.0
+    set probe_htype[i] = 'Hpal'
     call RemoveLocation(home)
 endfunction
 
@@ -253,8 +266,106 @@ function Probe_FriendFoe takes nothing returns nothing
     set probe_ffoe[probe_count - 1] = true
 endfunction
 
-// Run 4 (resto580d.txt): run 3's scene with a Mana Stone and a Potion of Restoration.
+// The last scene's Footmen are paused (the Paladin attacks them, nothing hits it) and its friend paused or not.
+function Probe_Pause takes boolean foes, boolean friend returns nothing
+    set probe_pfoe[probe_count - 1] = foes
+    set probe_pfr[probe_count - 1] = friend
+endfunction
+
+// The last scene's Paladin has `xmana` most mana instead of 155.
+function Probe_MaxMana takes real xmana returns nothing
+    set probe_xmana[probe_count - 1] = xmana
+endfunction
+
+// The last scene's Hero is of type `htype`, learning `skill` itself before the AI picks one.
+function Probe_Hero takes integer htype, integer skill returns nothing
+    set probe_htype[probe_count - 1] = htype
+    set probe_skill[probe_count - 1] = skill
+endfunction
+
+// #1548 run 3 (heal1548c.txt): run 1's m155-hit with a Shadow Hunter (Healing Wave, 90 mana) beside a Knight and a
+// Death Knight (Death Coil, 75) beside a Ghoul (1000 life, at 700), at 155 (full), 140 and 100 of 155, with Paladins
+// at 155 and 140 again.
 function Probe_Plan takes nothing returns nothing
+    call Probe_Add("shd-m155", 10.0, 55.0, 1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Hero('Oshd', 'AOhw')
+    call Probe_Add("shd-m140", 10.0, 55.0, 0.0, 1100.0, 1000.0, 140.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Hero('Oshd', 'AOhw')
+    call Probe_Add("dk-m155", 10.0, 55.0, -1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'ugho', 700.0)
+    call Probe_Hero('Udea', 'AUdc')
+    call Probe_Add("dk-m140", 10.0, 55.0, 0.0, -1100.0, 1000.0, 140.0, true, 1, 0)
+    call Probe_Friend(0, 'ugho', 700.0)
+    call Probe_Hero('Udea', 'AUdc')
+    call Probe_Add("shd-m100", 65.0, 110.0, 1100.0, 0.0, 1000.0, 100.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Hero('Oshd', 'AOhw')
+    call Probe_Add("dk-m100", 65.0, 110.0, 0.0, 1100.0, 1000.0, 100.0, true, 1, 0)
+    call Probe_Friend(0, 'ugho', 700.0)
+    call Probe_Hero('Udea', 'AUdc')
+    call Probe_Add("pal-m155", 65.0, 110.0, -1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Add("pal-m140", 65.0, 110.0, 0.0, -1100.0, 1000.0, 140.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    set probe_finish = 115.0
+endfunction
+
+// #1548 run 2 (heal1548b.txt): run 1's m155-hit at 100, 125, 135 and 145 mana of 155, then at 125, 135, 155 and 200
+// of 310, to tell twice Holy Light's cost (130) from a share of the pool.
+function Probe_Plan6 takes nothing returns nothing
+    call Probe_Add("m100", 10.0, 55.0, 1100.0, 0.0, 1000.0, 100.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Add("m125", 10.0, 55.0, 0.0, 1100.0, 1000.0, 125.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Add("m135", 10.0, 55.0, -1100.0, 0.0, 1000.0, 135.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Add("m145", 10.0, 55.0, 0.0, -1100.0, 1000.0, 145.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Add("x310-m125", 65.0, 110.0, 1100.0, 0.0, 1000.0, 125.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_MaxMana(310.0)
+    call Probe_Add("x310-m135", 65.0, 110.0, 0.0, 1100.0, 1000.0, 135.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_MaxMana(310.0)
+    call Probe_Add("x310-m155", 65.0, 110.0, -1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_MaxMana(310.0)
+    call Probe_Add("x310-m200", 65.0, 110.0, 0.0, -1100.0, 1000.0, 200.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_MaxMana(310.0)
+    set probe_finish = 115.0
+endfunction
+
+// #1548 run 1 (heal1548.txt): a Paladin at full life with Holy Light learned by the AI, no item, beside a Knight of its side
+// held at a wound nobody hits; mana held at 155 (full) or 70; the Paladin hit by a Footman or attacking a paused one.
+function Probe_Plan5 takes nothing returns nothing
+    call Probe_Add("m155-hit", 10.0, 55.0, 1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Add("m70-free", 10.0, 55.0, 0.0, 1100.0, 1000.0, 70.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Pause(true, false)
+    call Probe_Add("m155-free", 10.0, 55.0, -1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Pause(true, false)
+    call Probe_Add("m70-hit", 10.0, 55.0, 0.0, -1100.0, 1000.0, 70.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Add("m155-hit-kp", 65.0, 110.0, 1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Pause(false, true)
+    call Probe_Add("m155-hit-k400", 65.0, 110.0, 0.0, 1100.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 400.0)
+    call Probe_Add("m155-free-kp", 65.0, 110.0, -1100.0, 0.0, 1000.0, 155.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 700.0)
+    call Probe_Pause(true, true)
+    call Probe_Add("m70-hit-k400", 65.0, 110.0, 0.0, -1100.0, 1000.0, 70.0, true, 1, 0)
+    call Probe_Friend(0, 'hkni', 400.0)
+    set probe_finish = 115.0
+endfunction
+
+// Run 4 (resto580d.txt): run 3's scene with a Mana Stone and a Potion of Restoration.
+function Probe_Plan4 takes nothing returns nothing
     call Probe_Add("mnst-k700", 10.0, 55.0, 1100.0, 0.0, 1000.0, 5.0, true, 1, 0)
     call Probe_Friend('mnst', 'hkni', 700.0)
     call Probe_FriendFoe()
