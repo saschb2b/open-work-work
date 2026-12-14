@@ -44,6 +44,10 @@ Warcraft III assets and game data, plus the repository's own checks.
     not predict.
   - `misc [map ...]`: `maptool -misc` over the same maps; sums the keys of their `war3mapMisc.txt` and
     `war3mapSkin.txt` and prints the maps with a key the editor's text edit would lose.
+  - `trace SUITE|game [PATTERN] --at LOC [FORMAT] EXPR ... | --break LOC | --watch EXPR`: values at source lines
+    of a test or a game run under gdb, without editing or rebuilding code (`oww_trace.py`,
+    [print values without editing code](../docs/diagnostic-tools.md#print-values-without-editing-code)).
+    `tests/test_oww_trace.py`.
   - `editor [--launch] [--shot] CMD ...`: drives a live map editor window over its atomic AI bridge mailbox
     (`oww_editor.py`, [AI bridge](../docs/editor/ai-bridge.md)).
   - `queue [--claim auto|AREA | --release]`: group GitHub bugs and parity work, reserve a batch across local
