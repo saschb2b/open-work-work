@@ -471,7 +471,7 @@ panels and the owner's Hero bar (the hover reads the name every snapshot). `wc3_
 
 ## Order Strings
 
-Orders have a numeric id and most have a name. `games/warcraft-3/game/g_orders.c` holds the order table: the 348
+Orders have a numeric id and most have a name. `games/warcraft-3/game/units/g_orders.c` holds the order table: the 348
 orders Warcraft III 1.29.2 registers at start (`"smart"` at `0x0047ABBF`, the rest in `0x00B11550`, one call to
 `0x0047C550` each; ids 851971 to 852672), with the stock ability of each spell order the engine casts. Names compare
 without case, as retail's hash table does. What follows was read from the 1.29.2 Legacy `Warcraft III.exe`;
