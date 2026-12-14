@@ -271,6 +271,8 @@ const shader_desc_t sd_default = {
         UNIFORM(shadowMode,     UT_INT,        PRECISION_LOW),
         UNIFORM(surface,        UT_INT,        PRECISION_LOW),
         UNIFORM_AT(scene.water, waterMode, UT_INT, PRECISION_LOW),
+        UNIFORM_AT(scene.fogBounds, fogBounds, UT_FLOAT_VEC4, PRECISION_HIGH),
+        UNIFORM_AT(scene.fogTexels, fogTexels, UT_FLOAT_VEC2, PRECISION_HIGH),
         BZ_SCENE_UNIFORMS,
     },
     .Attributes = {
@@ -372,6 +374,7 @@ const shader_desc_t sd_default = {
         "  return texture(u_fogOfWar, v_texcoord2).r;\n"
         "}\n"
         "#endif\n"
+        BZ_FOW_BOUNDARY_GLSL
         BZ_FOW_TERRAIN_GLSL
         "vec4 frag() {\n"
         "  vec4 texel = texture(u_texture, v_texcoord);\n"
@@ -411,7 +414,7 @@ const shader_desc_t sd_default = {
         /* Baked map texels cover the whole map like the fog-of-war texture; apply before fog shading. */
         "  if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;\n"
         "#ifdef USE_FOGOFWAR\n"
-        "  col.rgb = apply_fow_terrain(col.rgb, get_fogofwar());\n"
+        "  col.rgb = apply_fow_terrain(col.rgb, get_fogofwar(), fow_boundary());\n"
         "#endif\n"
         BZ_SCENE_FOG_GLSL
         "  return col;\n"

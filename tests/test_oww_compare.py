@@ -91,5 +91,16 @@ class ComposeTests(unittest.TestCase):
             oww_compare.compose([a, a], ["Only one"])
 
 
+class StartTests(unittest.TestCase):
+    """`shot editor:MAP` starts the map editor on the map, which `shot --base --do` drives on both builds."""
+
+    def test_editor_start(self):
+        import oww
+        self.assertEqual(oww.start_args("editor:Maps\\Scratch\\Meadows.w3x"), ["-editor", "Maps\\Scratch\\Meadows.w3x"])
+        self.assertEqual(oww.start_args("Maps\\Scratch\\Meadows.w3x"), ["+map", "Maps\\Scratch\\Meadows.w3x"])
+        with self.assertRaises(SystemExit):
+            oww.start_args("Maps\\Scratch\\Meadows.txt")
+
+
 if __name__ == "__main__":
     unittest.main()

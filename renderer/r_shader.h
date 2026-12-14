@@ -56,16 +56,22 @@
 /* Three-state fog-of-war shading shared by terrain and objects. The R8 mask encodes 0 unexplored,
  * 0.5 explored and 1 visible; u_fogMask (fogMaskMode_t) picks unexplored: 0 as explored, 1 black, 2 dimmed. A 1.29.2
  * probe (issue #513) measured ground at 25/255 under the dark mask and at the explored colour under FogMaskEnable(false). */
+/* edge is the boundary tint's weight, fow_boundary(): 1.29.2 draws ground that would be visible outside the playable
+ * area as UI\MiscData.txt [FogOfWar] BoundaryTerrain=230,0,0,0 (25/255 left), and fogged or never explored there as
+ * inside: FoggedBoundaryTerrain = FoggedTerrain (issue #1676). */
 #define BZ_FOW_TERRAIN_GLSL \
     "#ifdef USE_FOGOFWAR\n" \
-    "vec3 apply_fow_terrain(vec3 rgb, float fog) {\n" \
+    "vec3 apply_fow_terrain(vec3 rgb, float fog, float edge) {\n" \
     "  float f = clamp(fog, 0.0, 1.0);\n" \
     "  vec3 explored = mix(rgb, vec3(16.0, 16.0, 32.0) / 255.0, 170.0 / 255.0);\n" \
     "  vec3 masked = u_fogMask == 1 ? vec3(0.0) : u_fogMask == 2 ? rgb * (25.0 / 255.0) : explored;\n" \
-    "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, rgb, f * 2.0 - 1.0);\n" \
+    "  vec3 lit = rgb * (1.0 - edge * 230.0 / 255.0);\n" \
+    "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, lit, f * 2.0 - 1.0);\n" \
     "}\n" \
     "#endif\n"
 
+/* TODO: 1.29.2 draws models outside the playable area black (BoundaryObject=255,0,0,0), but by a rule not measured
+ * yet: a tree 32 units outside the ground's edge stays lit (issue #1766), so they keep their colour here. */
 #define BZ_FOW_OBJECT_GLSL \
     "#ifdef USE_FOGOFWAR\n" \
     "vec3 apply_fow_object(vec3 rgb, float fog) {\n" \
@@ -73,6 +79,18 @@
     "  vec3 explored = rgb * (vec3(64.0, 64.0, 96.0) / 255.0);\n" \
     "  vec3 masked = u_fogMask == 1 ? vec3(0.0) : u_fogMask == 2 ? rgb * (vec3(32.0, 32.0, 48.0) / 255.0) : explored;\n" \
     "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, rgb, f * 2.0 - 1.0);\n" \
+    "}\n" \
+    "#endif\n"
+
+/* The boundary tint's weight at this fragment: 0 inside the playable area, 1 outside, ramping over one fog cell
+ * centred on the edge as 1.29.2's filtered fog grid does (12 px at its default camera). u_fogBounds is zero where the
+ * tint is off (RDF_NOFOGBOUNDARY, views without the world). Needs v_texcoord2, the fog texture's coordinate, and the
+ * scene's fogBounds and fogTexels uniforms. */
+#define BZ_FOW_BOUNDARY_GLSL \
+    "#ifdef USE_FOGOFWAR\n" \
+    "float fow_boundary() {\n" \
+    "  vec2 d = max(u_fogBounds.xy - v_texcoord2, v_texcoord2 - u_fogBounds.zw) * u_fogTexels;\n" \
+    "  return u_fogBounds.z > u_fogBounds.x ? clamp(max(d.x, d.y) + 0.5, 0.0, 1.0) : 0.0;\n" \
     "}\n" \
     "#endif\n"
 

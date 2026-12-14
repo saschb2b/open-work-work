@@ -25,15 +25,15 @@ A reversal is a 0.1 s step more than 120 degrees off the unit's previous moving 
 
 The fighters are the units that swung; deep and long are their spread across and along the lane at 25 s.
 
-| 25 s of the probe | 1.29.2 | before #1416 | after #1416 | after #1656 | now |
-|---|---|---|---|---|---|
-| Reversals, all 48 units | 17 | 365 | 51 | 20 | 19 |
-| Reversals in the first 2.5 s, before contact | 1 | | 10 | 0 | 0 |
-| Units with 5 or more, the worst unit | 1, 8 | 11, 85 | 4, 7 | 0, 4 | 0, 4 |
-| Mean path walked | 670 | 1566 | 835 | 565 | 574 |
-| Units that swung by 5 / 10 / 15 s | 14 / 29 / 33 | 14 / 22 / 22 | 15 / 28 / 30 | 11 / 30 / 30 | 15 / 27 / 29 |
-| Player 0's fighters: deep, long | 199, 1104 | | 466, 678 | 325, 608 | 129, 827 |
-| Player 0's front past Player 1's | 56 | | 333 | 188 | 0 |
+| 25 s of the probe | 1.29.2 | before #1416 | after #1416 | after #1656 | after #1690 | now |
+|---|---|---|---|---|---|---|
+| Reversals, all 48 units | 17 | 365 | 51 | 20 | 19 | 7 |
+| Reversals in the first 2.5 s, before contact | 1 | | 10 | 0 | 0 | 0 |
+| Units with 5 or more, the worst unit | 1, 8 | 11, 85 | 4, 7 | 0, 4 | 0, 4 | 0, 2 |
+| Mean path walked | 670 | 1566 | 835 | 565 | 574 | 570 |
+| Units that swung by 5 / 10 / 15 s | 14 / 29 / 33 | 14 / 22 / 22 | 15 / 28 / 30 | 11 / 30 / 30 | 15 / 27 / 29 | 11 / 26 / 29 |
+| Player 0's fighters: deep, long | 199, 1104 | | 466, 678 | 325, 608 | 129, 827 | 216, 889 |
+| Player 0's front past Player 1's | 56 | | 333 | 188 | 0 | 95 |
 
 How each engine plays it:
 
@@ -94,6 +94,20 @@ where 1.29.2 spreads the block over the move's grid on the way.
   (`order_attack_internal`), and that chase keeps its target. The field is saved (version 244). A camp's creep keeps
   its own rule, which takes its assailants first and never retargets a lured creep.
 
+- **A standing unit acquires to the enemy's edge**, a player's as a creep's (`ai_find_enemy` in `g_ai.c`): the
+  acquisition range is measured between the two bodies' collision edges, not their centres
+  ([neutral creep guard](neutral-creep-guard.md#walking-into-range)). `tools/parity/probes/acquire-walk-in-player.j`, a
+  standing Footman of player 1 (acquisition 500, collision 31) and 30 Peasants (16) walking in from 700:
+
+  | | 1.29.2 | Open Work Work before | now |
+  |---|---|---|---|
+  | distance at acquisition | 458 to 537 | 415 to 491 | 453 to 529 |
+
+  `t_idle_acquire_edges.c` checks the boundary, 547 for a Peasant and 562 for a Footman.
+- **A group order reaches 12 units**, so `crowd-melee.j`'s blocks of 24 attack-move only half of each; the rest stand
+  until the fight comes within their reach. `tools/parity/probes/crowd-melee-all.j` orders all 24 of each block, in
+  two groups of 12 (see [the clash](#the-clash)).
+
 ## The rule
 
 - **A chase counts its stall.** Within `MOVE_CROWD_REACH` (512) of its target, a chaser that does not beat its
@@ -136,11 +150,47 @@ Techniques from RTS and crowd-simulation work, and why they were taken or left:
 Sources: Dave Pottinger, "Coordinated Unit Movement" (Game Developer, 1999); the 0 A.D. unit motion source
 (`CCmpUnitMotion_System.cpp`); "Boids for RTS" (jdxdev, 2021); the Legion TD 2 pathing and targeting notes.
 
+## The clash
+
+`crowd-melee-all.j` is the clash as a player meets it: both blocks of 24 attack-moved whole, in two orders of 12.
+1.29.2 recorded twice, identical:
+
+| 25 s of the probe | 1.29.2 | before | now |
+|---|---:|---:|---:|
+| Reversals, all 48 units | 35 | 75 | 29 |
+| Of those, 2.5 to 5 s, 5 to 7.5 s (the blocks meet) | 5, 17 | 53, 16 | 15, 10 |
+| Units with 5 or more, the worst unit | 2, 5 | 4, 7 | 1, 5 |
+| Units that swung by 5 / 10 / 15 / 20 s | 23 / 41 / 46 / 48 | 29 / 45 / 48 / 48 | 17 / 42 / 48 / 48 |
+| Front length, Player 0 and 1 | 1399, 1366 | 1136, 1176 | 1210, 1247 |
+| Fighters deep, Player 0 and 1 | 196, 331 | 311, 294 | 209, 211 |
+
+At the meeting 1.29.2's blocked Footman stands, 0.3 to 0.6 s, then walks one way round for several steps and turns
+in: the re-path that `path-requeue.j` measured for one walker
+([unit placement cells](unit-placement-cells.md#path-requests)), served from the crowd's shared budget. Open Work
+Work's stepped aside for one tick and back the next. Now a walker with a body waits at the unit in its way before it
+slides round it (`move_wait_at_blocker` in `s_move.c`, called from `unit_desired_heading`):
+
+- **At a standing unit** it stands and asks for a new path from the budget (`move_path_granted`); once served, the
+  detour search round the standing bodies (`move_idle_detour_steer`) is due at once. It asks once per
+  `MOVE_DETOUR_RETRY_MS` (500 ms): blocked again on its new way within that, it slides as before. A walker within
+  `MOVE_CROWD_REACH` of its own point does not ask: the crowd standing there settles it (`move_at_goal_crowd`,
+  `t_move_crowd_settle.c`), and waiting there kept a block moved onto one point walking past its 5 s.
+- **A chaser behind a walker going its way** (headings less than 90 degrees apart) stands while that walker moves and
+  is not pinned (`MOVE_CLOSE_UP_PINNED`): the Footman behind its block's front rank steps on as the rank does.
+- Zero-collision walkers keep their lanes ([#969](https://github.com/saschb2b/open-work-work/issues/969)).
+
+Tried and dropped: standing a chaser instead of any detour or slide that turns it back on itself took the clash to 7
+reversals, but 15 Footmen never reached the fight (33 swung) and the front shrank to 1000. Not counting a chaser on
+its detour as stalled left a chaser walled off by a ring walking round it for good
+(`an_attack_moving_chaser_walled_off_from_its_target_turns_to_an_open_enemy`).
+
 ## Not matched yet
 
-- **The length of the front.** 1.29.2's line reaches about 1100 across the lane, Open Work Work's about 830, so 29
-  Footmen swing where 1.29.2's 33 do. Its back ranks stand behind the line where more of 1.29.2's walk along it to
-  its ends.
+- **The length of the front** in `crowd-melee.j`. 1.29.2's line reaches about 1100 across the lane, Open Work Work's
+  about 890, so 29 Footmen swing where 1.29.2's 33 do. In the clash it is 1210 against 1400, and the first contacts
+  come later (17 swung by 5 s against 23). Most of the gap is the standing halves of the blocks: 9 of
+  Player 0's 12 join 1.29.2's fight and 5 join Open Work Work's, whose fronts meet about 40 farther from them. Reaching
+  to the enemy's edge did not change that scene.
 - **The margin** `AI_RETARGET_MARGIN` is a guess shared with the creep's chase; no data file states it.
 - **An `Attack` order on a walled-off unit** circles the wall, gaining a few units now and then, as before.
 

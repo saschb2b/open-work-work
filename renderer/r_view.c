@@ -98,11 +98,16 @@ static void R_SetSceneLight(void) {
     environLight_t const *sun = &tr.viewDef.terrainLight;
     int const mode = ri.CvarString ? atoi(ri.CvarString("r_lighting", "0")) : LIGHTING_CLASSIC;
     int const water = ri.CvarString ? atoi(ri.CvarString("r_water", "0")) : WATER_CLASSIC;
+    /* The boundary tint needs the world and its fog grid, and the game may turn it off (RDF_NOFOGBOUNDARY). */
+    bool const edge = !(tr.viewDef.rdflags & (RDF_NOWORLDMODEL | RDF_NOFOGBOUNDARY)) && tr.viewDef.fow_width &&
+                      tr.viewDef.fow_height;
     mat4_t inv;
     tr.scene = (sceneLight_t){
         .mode = mode > LIGHTING_CLASSIC && mode < LIGHTING_COUNT ? mode : LIGHTING_CLASSIC,
         .water = water > WATER_CLASSIC && water < WATER_COUNT ? water : WATER_CLASSIC,
         .fogMask = R_FogMaskMode(tr.viewDef.rdflags),
+        .fogBounds = edge ? R_FogBoundary() : (vec4_t){ 0 },
+        .fogTexels = { (float)tr.viewDef.fow_width, (float)tr.viewDef.fow_height },
     };
     Matrix4_inverse(&tr.viewDef.viewProjectionMatrix, &inv);
     if (fabsf(inv.v[11]) > 1e-6f)

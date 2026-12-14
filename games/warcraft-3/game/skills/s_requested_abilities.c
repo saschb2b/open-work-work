@@ -1441,6 +1441,12 @@ static bool destroyer_form_execute(edict_t *caster, uint32_t code) {
     return true;
 }
 
+/* The Druid of the Claw takes its other form at the end of the morph and stands in it. */
+static void bear_form_turn(edict_t *unit) {
+    if (G_TransformUnitType(unit, unit->class_id != ID_BEAR_FORM_BEAR ? ID_BEAR_FORM_BEAR : ID_BEAR_FORM_NIGHT_ELF))
+        unit_stand(unit);
+}
+
 static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     (void)st;
     if (spell->code == ID_DESTROYER_FORM) {
@@ -1448,13 +1454,11 @@ static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abil
         return;
     }
     if (spell->code == ID_BEAR_FORM_ABILITY) {
-        bool const entering_bear_form = caster->class_id != ID_BEAR_FORM_BEAR;
-        uint32_t const target_form = entering_bear_form ? ID_BEAR_FORM_BEAR : ID_BEAR_FORM_NIGHT_ELF;
-        if (!G_TransformUnitType(caster, target_form)) return;
-        /* Both authored unit forms share the Morph/Morph Alternate sequences.
-         * Rebind first so the transition runs on the newly selected form. */
-        unit_stand(caster);
-        unit_setmove(caster, entering_bear_form ? &bear_form_morph : &bear_form_morph_alternate);
+        /* Both forms share one model with Morph (into the bear) and Morph Alternate (out of it). The Druid keeps its
+         * type through the morph's hold (Dur 1.45 s, #1670); A_MORPH_END turns it, or now for a row without a Dur. */
+        bool const entering = caster->class_id != ID_BEAR_FORM_BEAR;
+        if (!S_SpellMorphMs(caster, spell->code)) bear_form_turn(caster);
+        unit_setmove(caster, entering ? &bear_form_morph : &bear_form_morph_alternate);
         return;
     }
     uint32_t level = S_SpellLevel(caster, spell->code), form = S_SpellUnitId(spell->code, level), original = caster->class_id;
@@ -1562,6 +1566,8 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
         return CAbilitySimpleSpell(ent, msg, call) &&
                (check == WC3_STATUS_APPLY_REUSE || check == WC3_STATUS_APPLY_FREE_SLOT);
     }
+    if (msg == A_MORPH_END && call && call->item && call->item->code == ID_BEAR_FORM_ABILITY)
+        return bear_form_turn(ent), true;
     if (msg == A_EXECUTE) {
         if (!call || !call->item) return false;
         AbilityMetamorphosis_Execute(ent, call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE), call->item);

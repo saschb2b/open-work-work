@@ -55,13 +55,17 @@ not done.
 
 A trigger on `EVENT_PLAYER_UNIT_ISSUED_*_ORDER` sees each captain order in 1.29.2:
 
-- the 851974 before each order;
-- `move` to gather;
-- `AImove` (851988) to the `CaptainAttack` goal;
-- `attack` (851983) at the enemy;
-- `move` home.
+- at `AddAssault`, the nameless immediate order 851974, then `move` (851986) as a target order on a widget near the
+  members (scene of 3 foes: members' centre -1002,192, widget -991,233);
+- `AImove` (851988) to the `CaptainAttack` goal, which then reads as the current order;
+- `attack` (851983) at one enemy's position, 3 s after the AImove and at kills (#1734);
+- `move` home, at a retreat or a cleared goal.
 
-Ours fires none of them for captain orders, and its captain units read `move` (851986) as their current order (#1623).
+A unit also fires 851974 in the frame its own attack target dies, killers only (#1737).
+
+Ours now fires `AImove` at `CaptainAttack` and `move` home at a retreat, a cleared goal and `CaptainGoHome`
+(`t_captain_order_events.c`). It does not gather at `AddAssault` (no order, no event) and does not re-target (#1623,
+#1734).
 
 ## Allied defence
 
