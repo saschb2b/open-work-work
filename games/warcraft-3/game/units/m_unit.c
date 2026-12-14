@@ -1314,6 +1314,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     /* Attack Ground is an artillery firing order, not movement. Keep the exact
      * clicked point and allow immobile artillery to accept it. */
     if (!strcmp(order, "attackground")) return S_OrderAttackGround(self, point);
+    if (!strcmp(order, "unloadall")) return S_CargoOrderUnloadAll(self, point); /* the transport's Drop (#2178) */
     if (self->aiflags & AI_IMMOBILE) return false;
     if ((!strcmp(order, "smart") || !strcmp(order, "move")) && !S_UnitCanTranslate(self)) return false;
     if (!strcmp(order, "attack") && S_UnitPolymorphed(self)) return false;
@@ -1524,7 +1525,7 @@ static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const 
     }
     if ((self->aiflags & AI_IMMOBILE) && strcmp(order, "attackground")) return false;
     if (strcmp(order, "smart") && strcmp(order, "move") && strcmp(order, "attack") &&
-        strcmp(order, "patrol") &&
+        strcmp(order, "patrol") && strcmp(order, "unloadall") &&
         strcmp(order, "attackground")) return false;
 
     /* Fix (#1474): a move given during a morph's hold was carried out at once. 1.29.2 issued a move, smart, attack-move
