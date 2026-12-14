@@ -25,15 +25,15 @@ A reversal is a 0.1 s step more than 120 degrees off the unit's previous moving 
 
 The fighters are the units that swung; deep and long are their spread across and along the lane at 25 s.
 
-| 25 s of the probe | 1.29.2 | before #1416 | after #1416 | now |
-|---|---|---|---|---|
-| Reversals, all 48 units | 17 | 365 | 51 | 20 |
-| Reversals in the first 2.5 s, before contact | 1 | | 10 | 0 |
-| Units with 5 or more, the worst unit | 1, 8 | 11, 85 | 4, 7 | 0, 4 |
-| Mean path walked | 670 | 1566 | 835 | 565 |
-| Units that swung by 5 / 10 / 15 s | 14 / 29 / 33 | 14 / 22 / 22 | 15 / 28 / 30 | 11 / 30 / 30 |
-| Player 0's fighters: deep, long | 199, 1104 | | 466, 678 | 325, 608 |
-| Player 0's front past Player 1's | 56 | | 333 | 188 |
+| 25 s of the probe | 1.29.2 | before #1416 | after #1416 | after #1656 | now |
+|---|---|---|---|---|---|
+| Reversals, all 48 units | 17 | 365 | 51 | 20 | 19 |
+| Reversals in the first 2.5 s, before contact | 1 | | 10 | 0 | 0 |
+| Units with 5 or more, the worst unit | 1, 8 | 11, 85 | 4, 7 | 0, 4 | 0, 4 |
+| Mean path walked | 670 | 1566 | 835 | 565 | 574 |
+| Units that swung by 5 / 10 / 15 s | 14 / 29 / 33 | 14 / 22 / 22 | 15 / 28 / 30 | 11 / 30 / 30 | 15 / 27 / 29 |
+| Player 0's fighters: deep, long | 199, 1104 | | 466, 678 | 325, 608 | 129, 827 |
+| Player 0's front past Player 1's | 56 | | 333 | 188 | 0 |
 
 How each engine plays it:
 
@@ -67,7 +67,20 @@ the first 2.5 s, where 1.29.2 made 1.
 ## The front
 
 Open Work Work's chasers kept the target they acquired at 500 and walked round the enemy's flank or between its
-fighters to reach it, so the two sides mixed into a clump 466 deep, Player 0's front 333 past Player 1's.
+fighters to reach it, so the two sides mixed into a clump 466 deep, Player 0's front 333 past Player 1's. And its
+attack-moved blocks came in as narrow as they started: `GroupPointOrder`'s attack went unit by unit to the bare point,
+where 1.29.2 spreads the block over the move's grid on the way.
+
+- **`GroupPointOrder`'s attack stands in the move's grid** (`S_MoveScriptGroupOrder`), as a player's attack-move does
+  ([formation movement](formation-movement.md#attack-move)). `tools/parity/probes/group-attack-spread.j`, 12 Footmen
+  in a 3 x 4 block 1800 from the point on Lost Temple's lane, 10 s after the order:
+
+  | Order | 1.29.2: mean from the point, across | Open Work Work before | now |
+  |---|---|---|---|
+  | `GroupPointOrder` "attack" | 224, 571 | 102, 192 | 225, 564 |
+  | `GroupPointOrder` "move" | 224, 582 | 225, 564 | 225, 564 |
+
+  The block widens to about 570 before it meets the enemy, so the front starts that wide instead of about 370.
 
 - **A chase the unit began itself takes an enemy clearly nearer** (`attack_retarget_nearer`). On its acquisition
   interval (`G_ShouldAcquireThisFrame`, 500 ms), a chase whose target is out of reach takes the nearest enemy at least
@@ -125,10 +138,9 @@ Sources: Dave Pottinger, "Coordinated Unit Movement" (Game Developer, 1999); the
 
 ## Not matched yet
 
-- **The length of the front.** 1.29.2's line reaches about 1100 across the lane and stands 200 deep; Open Work
-  Work's reaches about 600 and stands 325 deep, so 30 Footmen swing where 1.29.2's 33 do. Its back ranks stand
-  behind the line where 1.29.2's walk along it to its ends.
-- **The fronts still overlap more:** Player 0's front stands 188 past Player 1's, 1.29.2's 56.
+- **The length of the front.** 1.29.2's line reaches about 1100 across the lane, Open Work Work's about 830, so 29
+  Footmen swing where 1.29.2's 33 do. Its back ranks stand behind the line where more of 1.29.2's walk along it to
+  its ends.
 - **The margin** `AI_RETARGET_MARGIN` is a guess shared with the creep's chase; no data file states it.
 - **An `Attack` order on a walled-off unit** circles the wall, gaining a few units now and then, as before.
 

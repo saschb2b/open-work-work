@@ -3537,10 +3537,13 @@ bool move_selectlocation(edict_t *clent, vec2_t const *location) {
     return issued;
 }
 
-/* GroupPointOrder's move (1.29.2 measured on a flat map, docs/games/warcraft-3/group-order-spread.md, #682): the group
- * stands in move_setup_formation's grid, walks at its slowest member's speed, and every unit's issued point, as
- * triggers read it, is the group's. A unit that cannot walk with the group (immobile, inside a gold mine, past
- * MAX_SELECTED_ENTITIES), and every other order, is issued to the point unit by unit as before. */
+/* GroupPointOrder's move and attack (1.29.2 measured on a flat map, docs/games/warcraft-3/group-order-spread.md, #682):
+ * the group stands in move_setup_formation's grid, walks at its slowest member's speed, and every unit's issued point,
+ * as triggers read it, is the group's. A unit that cannot walk with the group (immobile, inside a gold mine, past
+ * MAX_SELECTED_ENTITIES), and every other order, is issued to the point unit by unit as before. Fix: the attack went
+ * unit by unit to the bare point, so 12 Footmen ended packed 102 from it on Lost Temple, 192 across; 1.29.2's stood in
+ * the move's grid, 224 from it and 571 across (tools/parity/probes/group-attack-spread.j), and two attack-moved
+ * blocks met on a front that narrow (docs/games/warcraft-3/crowd-melee.md#the-front). */
 bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t order, vec2_t const *point) {
     edict_t *units[MAX_SELECTED_ENTITIES];
     moveSlot_t reserved[MAX_SELECTED_ENTITIES];
@@ -3550,8 +3553,9 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
     moveFormation_t form;
     float speed;
     bool any = false;
+    cstring_t const name = order == G_StringOrderId("move") ? "move" : order == G_StringOrderId("attack") ? "attack" : NULL;
 
-    FOR_LOOP(i, order == G_StringOrderId("move") ? MIN(count, MAX_SELECTED_ENTITIES) : 0)
+    FOR_LOOP(i, name ? MIN(count, MAX_SELECTED_ENTITIES) : 0)
         member[i] = group[i] && !M_IsDead(group[i]) && move_group_member(group[i]);
     FOR_LOOP(i, MIN(count, MAX_SELECTED_ENTITIES)) {
         if (!member[i]) continue;
@@ -3575,7 +3579,7 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
         if (!move_find_reserved_slot(point, &preferred, units[i]->collision, flags, form.spacing, n, reserved, i, &target))
             CM_ClosestPathablePointForRadiusFlags(point, units[i]->collision, flags, &target);
         reserved[i] = (moveSlot_t){ target, units[i]->collision };
-        any |= G_IssueGroupPointOrder(units[i], "move", &target, false, units[i]->s.player, speed, group_id, point);
+        any |= G_IssueGroupPointOrder(units[i], name, &target, false, units[i]->s.player, speed, group_id, point);
     }
     return any;
 }
