@@ -208,9 +208,11 @@ def make_command(args: list[str]) -> tuple[list[str], dict[str, str]]:
 
 def tool_env() -> dict[str, str]:
     """The environment a built program starts in. Windows has no RPATH: it finds the engine's DLLs (build/lib)
-    and MSYS2's (SDL2, zlib, ...) through PATH."""
+    and MSYS2's (SDL2, zlib, ...) through PATH. Its sound goes to SDL's dummy driver, which keeps the mixer's clock
+    but plays nothing, so a game started in the background is silent; a set SDL_AUDIODRIVER wins."""
     dirs = [str(ROOT / "build" / "lib"), *([str(msys_bin())] if os.name == "nt" and msys_bin() else [])]
-    return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ.get("PATH", "")])}
+    return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ.get("PATH", "")]),
+            "SDL_AUDIODRIVER": os.environ.get("SDL_AUDIODRIVER", "dummy")}
 
 
 def ccache_make_args(python: str, ccache: str, wrapper: str, compiler: str = "gcc") -> list[str]:

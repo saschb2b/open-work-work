@@ -21,7 +21,8 @@ the world looks black (oww and lan_pair set it). A running game takes console co
 `com_cmdfile` (`click <Frame>` works with `OWW_UI_TEST=1`). The game deletes the file once it has run it: write the
 next one only after that, since replacing a file it has not read yet drops those commands (a map list that loads for
 over a second is enough). On Windows a built program finds its DLLs through `PATH`; start it from Python with
-`env=oww.tool_env()`. Prefer `tools/oww.py shot` to hand-rolled launches. Read the picture before saying a visual change works.
+`env=oww.tool_env()`. That environment also sets `SDL_AUDIODRIVER=dummy` (unless it is already set), so a game a
+tool starts is silent while its mixer still runs; export `SDL_AUDIODRIVER` to hear one. Prefer `tools/oww.py shot` to hand-rolled launches. Read the picture before saying a visual change works.
 
 `tools/oww.py shot START --base [REF]` shoots the scene twice, with this checkout's build and with REF's (default:
 the merge-base with `origin/dev`), built in one detached worktree that every worktree shares, the main checkout's
