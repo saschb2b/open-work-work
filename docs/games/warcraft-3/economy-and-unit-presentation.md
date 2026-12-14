@@ -485,6 +485,11 @@ made Divine and a Wisp made None showed the skinned icons; invulnerability chang
 Divine Builder shows the map's own purple `InfoPanelIconArmorDivine`. Damage icons were not measured. Code:
 `InfoPanelArmorUpgradeArt` in `hud/hud_infopanel.c`; test: `wc3_armor_icon_neutral.*`.
 
+An invulnerable unit's armor value is `UI\FrameDef\InfoPanelStrings.fdf`'s `INVULNERABLE`, which carries its own
+red (`|Cffff0000Unbesiegbar|R` in the German `War3xLocal.mpq`), through `UI_GetString`, so a map's
+`war3mapSkin.txt [FrameDef]` renames it too. The panel wrote an English "Invulnerable" in every language
+([#1880](https://github.com/saschb2b/open-work-work/issues/1880), `wc3_invulnerable_label.*`).
+
 ### Selected unit damage blocks
 
 The panel shows **one damage block per attack the unit can use now**, in attack order: `InfoPanelAttacks`
