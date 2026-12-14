@@ -574,8 +574,8 @@ bool G_EnsureJassGroupSlots(uint32_t count) {
     while (level.num_groups < count) {
         ggroup_t *group = gi.MemAlloc(sizeof(*group));
         if (!group) return false;
-        memset(group, 0, sizeof(*group));
-        group->handle_id = level.num_groups;
+        /* serial 1: a live group's lifetime is never 0, which a handle reads as "no lifetime" (jassref_t.serial) */
+        *group = MAKE(ggroup_t, .handle_id = level.num_groups, .serial = 1);
         level.groups[level.num_groups++] = group;
     }
     return true;
@@ -587,10 +587,11 @@ ggroup_t *G_AllocJassGroup(void) {
     for (uint32_t i = level.first_free_group; i < level.num_groups; i++) {
         group = level.groups[i];
         if (group && !group->inuse) {
-            uint32_t const handle_id = group->handle_id;
-            memset(group, 0, sizeof(*group));
-            group->handle_id = handle_id;
-            group->inuse = true;
+            /* A new lifetime in the slot: a handle to the group destroyed here ends (G_JassHandleSerial) and never
+             * names this one. The slot went to the next CreateGroup with the same identity, so a trigger's stale
+             * udg_TempGroup added units to, and compared equal to, another trigger's new group. */
+            uint32_t const serial = group->serial + 1 ? group->serial + 1 : 1;
+            *group = MAKE(ggroup_t, .handle_id = group->handle_id, .serial = serial, .inuse = true);
             level.first_free_group = i + 1;
             while (level.first_free_group < level.num_groups &&
                    level.groups[level.first_free_group]->inuse) level.first_free_group++;
@@ -623,8 +624,7 @@ void G_FreeJassGroup(ggroup_t *group) {
         slot->trigger_ordinal = -1;
     }
     if (group->units) gi.MemFree(group->units);
-    memset(group, 0, sizeof(*group));
-    group->handle_id = index;
+    *group = MAKE(ggroup_t, .handle_id = index, .serial = group->serial); /* keeps the lifetime its handles hold */
     if (index < level.first_free_group) level.first_free_group = index;
     jass_group_debug_full_reported = false;
 }

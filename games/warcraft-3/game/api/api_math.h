@@ -14,8 +14,10 @@ uint32_t RectFromLoc(jass_t *j) {
     if (max) rect->max = *max;
     return 1;
 }
+/* As RemoveLocation: every variable holding the rect holds a removed one, read as null (GetRectCenterX 0). It was a
+ * no-op, so a removed rect still enumerated and moved. */
 uint32_t RemoveRect(jass_t *j) {
-    //handle_t whichRect = jass_checkhandle(j, 1, "rect");
+    jass_invalidateownedhandle(j, 1, "rect");
     return 0;
 }
 uint32_t SetRect(jass_t *j) {

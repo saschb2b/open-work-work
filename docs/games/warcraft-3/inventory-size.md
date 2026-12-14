@@ -70,7 +70,7 @@ draws and hit-tests there.
   `size` and all 12 slots (#2214): `StoreUnit` stores them, `RestoreUnit` sets the size before it puts the items back,
   so a custom campaign carries an eight-slot Hero between missions whole. A unit no script resized stores size 0 and
   comes back with its ability's six. A version-3 file (written before) still loads, as six slots and no size.
-- Save version 261 (browser 121): the cache's stored unit grew, and a `gamecache` handle's bytes ride in the save.
+- Save version 262 (browser 122): the cache's stored unit grew, and a `gamecache` handle's bytes ride in the save.
 
 ## Tests
 

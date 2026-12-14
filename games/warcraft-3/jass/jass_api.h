@@ -68,8 +68,9 @@ typedef struct {
     /* Which lifetime of a host object `value` points at: a serial that changes when its storage is given to another
      * object (an edict slot to the next unit), 0 for an object without lifetimes. The VM records it when the host
      * pushes a light handle; jass_checkhandle gives NULL once it changed, so a removed unit's handle never reaches
-     * the unit that took its slot. */
-    uint32_t (*HandleSerial)(handle_t value);
+     * the unit that took its slot. `type` is the JASS type the handle was pushed with: some light handles are
+     * encoded values, not pointers (an event id, a region token), so the host must not read through one blindly. */
+    uint32_t (*HandleSerial)(handle_t value, cstring_t type);
     /* Optional host-side diagnostics for coroutine wake/resume. The VM passes
      * borrowed VM/coroutine handles and the host-owned trigger context. */
     void (*CoroutineTrace)(jass_t *vm, handle_t coroutine, handle_t trigger,

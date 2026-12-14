@@ -257,8 +257,8 @@ double jass_profile(bool on) {
     return total;
 }
 
-static uint32_t jass_hostserial(handle_t value) {
-    return value && jass_host.HandleSerial ? jass_host.HandleSerial(value) : 0;
+static uint32_t jass_hostserial(handle_t value, cstring_t type) {
+    return value && jass_host.HandleSerial ? jass_host.HandleSerial(value, type) : 0;
 }
 
 /* A handle whose host object ended: its storage holds another lifetime now (a removed unit's edict given to the next
@@ -266,7 +266,7 @@ static uint32_t jass_hostserial(handle_t value) {
  * named the newcomer, and Footmen Frenzy's periodic RemoveUnit of a defeated team's shops removed whatever took
  * their slots. */
 static bool jass_handleended(jassVar_t const *var) {
-    return var->ref && var->ref->serial && jass_hostserial(var->value) != var->ref->serial;
+    return var->ref && var->ref->serial && jass_hostserial(var->value, var->ref->type ? var->ref->type->name : NULL) != var->ref->serial;
 }
 
 static player_t *jass_getplayerbyindex(uint32_t number) {
@@ -1858,7 +1858,7 @@ handle_t jass_newhandle(jass_t *j, uint32_t size, cstring_t type) {
 }
 
 uint32_t jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type) {
-    return jass_pushlifetimehandle(j, value, type, jass_hostserial(value));
+    return jass_pushlifetimehandle(j, value, type, jass_hostserial(value, type));
 }
 
 uint32_t jass_pushlifetimehandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial) {
@@ -3169,7 +3169,7 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
         var->ref = jass_alloc(sizeof(*var->ref));
         if (!var->ref) return false;
         var->value = value;
-        *var->ref = (jassref_t){ .refs = 1, .serial = jass_hostserial(value), .type = var->type };
+        *var->ref = (jassref_t){ .refs = 1, .serial = jass_hostserial(value, var->type->name), .type = var->type };
         return true;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_FUNCTION) {

@@ -197,8 +197,12 @@ TEST(wc3_ai_cast_forms, immolation_after_the_last_hit) {
 TEST(wc3_ai_cast_forms, mana_shield_checks_life_before_the_hit) {
     static UnitAbilities_t const skills = { .abilList = "ANms" };
     acfWorld_t w = acf_begin();
-    edict_t *ai = acf_actor("Nngs", &skills, 0), *human = acf_actor("Nngs", &skills, -100);
+    /* The human's Naga stands past the creep's acquisition range (600): as player 0's it is the creep's enemy, and
+     * beside it the two fought and the creep's shield went up before the scripted hits. It stood 100 away while an
+     * empty slot's units were nobody's spell enemy (#2220). */
+    edict_t *ai = acf_actor("Nngs", &skills, 0), *human = acf_actor("Nngs", &skills, -2000);
     edict_t *foe = acf_actor("hfoo", NULL, 100);
+    ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
     human->s.player = 0;
     ai->health.value = human->health.value = 100;
     acf_run(30);
