@@ -82,3 +82,6 @@ OWWSTRING_MAPCHECK_ASYM=The start locations are not symmetric, so gold mines are
 OWWSTRING_MAPCHECK_NOPATH=The map has no pathing (war3map.wpm): buildable ground and paths are not checked.
 OWWSTRING_MAPCHECK_CLEAN=Map Check: no problems.
 OWWSTRING_MAPCHECK_DONE=Map Check: %u problems.
+// The Doodad palette's Paint mode: holding the left button strews the chosen doodad (docs/editor/doodad-paint.md).
+OWWSTRING_DOODADPAINT=Paint Mode
+OWWSTRING_DOODADPAINT_DENSITY=Density
