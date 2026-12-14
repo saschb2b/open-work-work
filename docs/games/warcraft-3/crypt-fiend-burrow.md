@@ -11,11 +11,24 @@ The alternate unit row provides movement, attack and regeneration properties;
 the server uses the existing transform path rather than maintaining a separate
 copy of those statistics.
 
+## Invisibility
+
+1.29.2's burrowed Fiend is invisible to enemies from the burrow's end (#1685; `tools/parity/probes/unit-stealth-cargo.j`:
+Fiends ordered `burrow` read `IsUnitInvisible` for an enemy at 1.5 s, one ordered at 1 s at 2.5 s, to 30 s). Neither
+form's data lists Permanent Invisibility (`ucrm` has `Aspa`, `Abur`, `Aiun`), so Burrow gives it.
+`CAbilityCryptFiendBurrow` sets `UNIT_BALANCE_PERMANENT_INVISIBLE` on `A_UNIT_INIT` while the unit is the ability's
+`UnitID` form. `SP_SpawnUnit` clears `runtime.flags` and sends `A_UNIT_INIT` on every type rebind, so the flag follows
+the type: set at the burrow's end and for a unit placed burrowed, cleared when it rises. Detection then works as for any
+invisible unit (`S_UnitIsInvisibleToPlayer`, `s_wards.c`). The flag is Permanent Invisibility's. With no `Apiv`, a cast
+reveals the Fiend for good (`S_PermanentInvisibilityReveal`), so it is visible through its 1.45 s unburrow; retail's
+unburrow wasn't measured. In the same probe a Sentry Ward placed at 1 s revealed Fiends 600 to 1000 away in the
+engine, while 1.29.2 read all four invisible; that is #1813. Test: `games/warcraft-3/game/tests/t_burrow_invisible.c`.
+
 ## Verification and remaining fidelity
 
 - Verify no Burrow command in RoC and a disabled command before Rubu in TFT.
 - Research Rubu at the Crypt and verify Burrow/Unburrow on one and multiple Fiends.
-- While burrowed check invisibility vs detection, 5 HP/sec regardless of blight,
+- While burrowed check 5 HP/sec regardless of blight,
   disabled movement/attacks, damage from area spells, and save/load.
 - Both orders keep the old type for the row's `Dur` (1.45 s; 1.29.2 read the new
   type at 1.5 s) and turn the Fiend at `A_MORPH_END`; see
