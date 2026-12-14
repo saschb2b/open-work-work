@@ -969,7 +969,6 @@ typedef enum {
 #define AB_UPDATE       (1u << 7)  // bit 7; persistent behavior procedure; receives per-unit update messages
 #define AB_ITEM         (1u << 8)  // bit 8; inventory behavior procedure; receives item-use messages
 #define AB_INNATE       (1u << 9)  // bit 9; unit-data behavior; receives lifecycle messages without a command-card slot
-#define AB_COOLDOWN_ON_STATUS_REMOVE (1u << 10) // bit 10; defer spell cooldown until its owned status ends
 #define AB_STATUS_EVENTS (1u << 11) // bit 11; active statuses from this ability accept generic status policy events
 #define AB_ENGINE_EVENTS (1u << 12) // bit 12; engine-wide lifecycle/order notifications reach this ability
 #define AB_QUEUEABLE    (1u << 13) // bit 13; the command button accepts the generic Shift queue modifier
