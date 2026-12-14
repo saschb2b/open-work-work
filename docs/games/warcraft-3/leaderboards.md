@@ -117,6 +117,12 @@ Save format version 162 persists the leaderboard registry as a count and that ma
   (255,3,3), Player 2 at (0,66,255), Player 5 at (255,252,0) and Neutral Hostile's row invisible. That is why Sheep Tag
   sets its "Sheep:" and "Spirit:" rows to white. Rows of no player keep the FDF's item colour
   (`wc3_leaderboard_player_colours.*`).
+- `LeaderboardSetLabelColor` and `LeaderboardSetValueColor` colour the rows the board has when they are called, over
+  a row's own colour, and nothing else: rows added later keep their player's colour and the title keeps
+  LeaderBoard.fdf's gold. The probe `tools/parity/probes/leaderboard-colours.j` (Lost Temple; four rows, the board
+  colour set between the second and third) drew "before" and "red first" green, "after" in its player's purple,
+  "red after" red and the title gold in 1.29.2 (2026-12-14). So the board keeps no colour of its own; Gem TD's
+  `LeaderboardSetLabelColorBJ(board, 100, 100, 100, 0)` makes its gem rows white (`wc3_leaderboard_label_colour.*`).
 - The title spans from its 0.02 inset to the board's right edge, left-justified, and is cut where it would wrap.
   1.29.2 centres an over-long title's first line in that span ("This is a very long" of a 47-character title); a title
   that fits starts at the inset in both. The client has no text frame that is as wide as its text up to a limit.

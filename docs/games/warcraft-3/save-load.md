@@ -84,6 +84,11 @@ number](attack-damage.md#damage-is-a-real-number), #1663): a damaged event still
 it, keeps the fraction of the damage for `GetEventDamage`. The queued event's `is_attack`, which the field list
 never named, is saved too. `wc3_damage_fraction.*_through_a_save` save one of each and read 45.5 after the load.
 
+Version 247 (browser 107) drops the leaderboard's own label and value colours from `gleaderboard_s`:
+`LeaderboardSetLabelColor` and `LeaderboardSetValueColor` colour the rows the board has when they are called, as
+1.29.2 does, so each row's `label_color` and `value_color` are all that is kept
+(`wc3_leaderboard_label_colour.*`).
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
