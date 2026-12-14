@@ -1,7 +1,7 @@
 # Where a computer builds
 
 Where 1.29.2's AI puts a structure that a script asks for with `SetProduce`, measured on a flat map (#1414).
-The code is `G_BotBuildSites` in `games/warcraft-3/game/g_bot_site.c`, called by `G_BotBuildNearTown` in `g_bot.c`.
+The code is `G_BotBuildSites` in `games/warcraft-3/game/ai/g_bot_site.c`, called by `G_BotBuildNearTown` in `g_bot.c`.
 The tests are in `games/warcraft-3/game/tests/t_bot_build_site.c`.
 
 ## The rule

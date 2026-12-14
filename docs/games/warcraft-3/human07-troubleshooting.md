@@ -68,7 +68,7 @@ map-placed entities.
 - [`api_group.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_group.h) keeps deferred
   removals out of JASS unit enumerations while their edicts remain live for the
   rest of the frame.
-- [`g_bot.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_bot.c), [`api_ai.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_ai.h),
+- [`g_bot.c`](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/game/ai/g_bot.c), [`api_ai.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_ai.h),
   and [`api_module.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_module.c) own the
   `SuicidePlayer` native implementation and registration.
 - [`cl_parse.c`](https://github.com/saschb2b/open-work-work/blob/main/client/cl_parse.c) seeds entity baseline scale and

@@ -191,6 +191,12 @@ static uint32_t regen_visual_next_update[MAX_ENTITIES];
 static void const *regen_value_ability_data[MAX_ENTITIES];
 
 static float aura_cache[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
+/* The 2 s checks that found a friendly aura's source without it since it was last there; it ends at the second
+ * (#1695). aura_cache_src is the edict number of the source whose value the slot holds. */
+static uint8_t aura_cache_misses[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
+static uint16_t aura_cache_src[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
+static bool aura_cache_hard[MAX_ENTITIES]; /* recipient or source turned inactive: drop what is gone at once */
+static uint32_t aura_cache_owner_seen[MAX_ENTITIES], aura_cache_owner_generation; /* ability/item ownership */
 static uint32_t aura_cache_next_update[MAX_ENTITIES];
 static uint32_t aura_cache_generation[MAX_ENTITIES];
 static uint32_t aura_cache_last_time = UINT_MAX;
@@ -210,6 +216,7 @@ static void aura_cache_update_time(void) {
         memset(regen_value_ability_data, 0, sizeof(regen_value_ability_data));
         memset(aura_cache_next_update, 0, sizeof(aura_cache_next_update));
         memset(aura_cache_generation, 0, sizeof(aura_cache_generation));
+        memset(aura_cache_hard, 1, sizeof(aura_cache_hard)); /* no value lingers into another map or test */
         memset(devotion_recipient_buff, 0, sizeof(devotion_recipient_buff));
         memset(unholy_recipient_buff, 0, sizeof(unholy_recipient_buff));
         memset(brilliance_recipient_buff, 0, sizeof(brilliance_recipient_buff));
@@ -649,7 +656,7 @@ static regenerationAuraInfo_t regen_value_cache[MAX_ENTITIES][REGEN_FAMILY_COUNT
 
 /* Ability and inventory ownership can change within a frame. Invalidate the
  * affected unit's resolved list and refresh recipients without waiting for the
- * periodic aura-value deadline. */
+ * periodic aura-value deadline; a friendly aura that refresh finds gone stays to the 2 s checks (aura_cache_linger). */
 void S_AuraProviderOwnershipChanged(edict_t *unit) {
     if (unit && unit->s.number < MAX_ENTITIES && g_edicts &&
         g_edicts + unit->s.number == unit) {
@@ -663,7 +670,7 @@ void S_AuraProviderOwnershipChanged(edict_t *unit) {
         aura_owned_ability_global_generation = 1;
     }
     regen_cache_frame = UINT_MAX;
-    memset(aura_cache_next_update, 0, sizeof(aura_cache_next_update));
+    aura_cache_owner_generation++;
     memset(regen_value_next_update, 0, sizeof(regen_value_next_update));
     memset(regen_visual_next_update, 0, sizeof(regen_visual_next_update));
 }
@@ -704,6 +711,11 @@ void G_ResetHeroPassiveCaches(void) {
     memset(regen_visual_next_update, 0, sizeof(regen_visual_next_update));
     memset(regen_value_ability_data, 0, sizeof(regen_value_ability_data));
     memset(aura_cache, 0, sizeof(aura_cache));
+    memset(aura_cache_misses, 0, sizeof(aura_cache_misses));
+    memset(aura_cache_src, 0, sizeof(aura_cache_src));
+    memset(aura_cache_hard, 0, sizeof(aura_cache_hard));
+    memset(aura_cache_owner_seen, 0, sizeof(aura_cache_owner_seen));
+    aura_cache_owner_generation = 0;
     memset(aura_cache_next_update, 0, sizeof(aura_cache_next_update));
     memset(aura_cache_generation, 0, sizeof(aura_cache_generation));
     aura_cache_last_time = UINT_MAX;
@@ -1124,6 +1136,32 @@ static float aura_upgrade_bonus(edict_t const *source, uint32_t alias, uint32_t 
     return data == 1 ? G_UnitUpgradeAbilityBonus(source, ID_UPGRADE_EFFECT_AURA_DATA, alias) : 0.0f;
 }
 
+/* Whether the source edict `src` still provides the aura of slot `j` (false once its item or ability is gone), or is
+ * gone itself: a removed unit takes its aura at once, as before (not measured). */
+static bool aura_source_has(uint32_t src, uint32_t j) {
+    if (src >= (uint32_t)globals.num_edicts || !g_edicts[src].inuse) return true;
+    FOR_LOOP(i, regen_source_count)
+        if (regen_sources[i].source->s.number == src && regen_sources[i].combat[j].alias) return true;
+    return false;
+}
+
+/* Fix (#1695): a friendly aura whose source lost it (its item removed or dropped, its ability removed) keeps its value
+ * until the second of the recipient's 2 s checks (`due`) that finds it gone. 1.29.2
+ * (tools/parity/probes/item-aura-linger.j): three Footmen beside Paladins whose Ancient Janggo was removed at 1.0, 1.3
+ * and 1.6 s, and one beside a Paladin whose Devotion Aura was removed at 1.0 s, all kept the bonus to 4.6 s, it having
+ * come at 0.6 s: checks 2 s apart. Ours ended it at the removal. An ownership refresh between the checks neither
+ * drops it nor counts. A recipient out of reach, and an inactive source or recipient (`hard`), still lose it at the
+ * refresh that finds them so: leaving the reach lingers longer in 1.29.2, but how long is not settled. */
+static void aura_cache_linger(uint32_t n, float const *old, bool due, bool hard) {
+    FOR_LOOP(j, sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)) {
+        if (aura_cache[n][j] || !old[j] || hard || aura_cache_keys[j].enemy || aura_source_has(aura_cache_src[n][j], j) ||
+            (due && ++aura_cache_misses[n][j] >= 2))
+            aura_cache_misses[n][j] = 0;
+        else
+            aura_cache[n][j] = old[j];
+    }
+}
+
 static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
     uint32_t slot = sizeof(aura_cache_keys) / sizeof(*aura_cache_keys);
     uint32_t ability_generation;
@@ -1159,7 +1197,7 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
      * values keep their retail refresh cadence, but an active-state transition
      * invalidates the recipient snapshot before it can be observed again. */
     if (!S_AuraUnitActive(unit)) {
-        aura_cache_next_update[unit->s.number] = 0;
+        aura_cache_hard[unit->s.number] = true;
         return 0.0f;
     }
     ability_generation = G_AbilityDataGeneration();
@@ -1170,11 +1208,16 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
         bool const active = S_AuraUnitActive(source->source);
         if (active != source->active) {
             source->active = active;
-            aura_cache_next_update[unit->s.number] = 0;
+            aura_cache_hard[unit->s.number] = true;
         }
     }
-    if (level.time >= aura_cache_next_update[unit->s.number] ||
-        aura_cache_generation[unit->s.number] != ability_generation) {
+    if (aura_cache_generation[unit->s.number] != ability_generation) aura_cache_hard[unit->s.number] = true;
+    if (level.time >= aura_cache_next_update[unit->s.number] || aura_cache_hard[unit->s.number] ||
+        aura_cache_owner_seen[unit->s.number] != aura_cache_owner_generation) {
+        bool const due = level.time >= aura_cache_next_update[unit->s.number];
+        bool const hard = aura_cache_hard[unit->s.number];
+        float old[sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
+        memcpy(old, aura_cache[unit->s.number], sizeof(old));
         memset(aura_cache[unit->s.number], 0, sizeof(aura_cache[unit->s.number]));
         regen_aura_cache_update();
         FOR_LOOP(i, regen_source_count) {
@@ -1207,11 +1250,15 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
                          * not realdef, agility, upgrades, or current runtime armor. */
                         amount *= balance ? (float)balance->baseArmor : 0.0f;
                     }
-                    aura_cache[unit->s.number][j] = MAX(aura_cache[unit->s.number][j], amount);
+                    if (amount > aura_cache[unit->s.number][j])
+                        aura_cache[unit->s.number][j] = amount, aura_cache_src[unit->s.number][j] = aura->s.number;
                 }
             }
         }
-        aura_cache_next_update[unit->s.number] = level.time + AURA_UPDATE_MS;
+        aura_cache_linger(unit->s.number, old, due, hard);
+        if (due || hard) aura_cache_next_update[unit->s.number] = level.time + AURA_UPDATE_MS;
+        aura_cache_hard[unit->s.number] = false;
+        aura_cache_owner_seen[unit->s.number] = aura_cache_owner_generation;
         aura_cache_generation[unit->s.number] = ability_generation;
     }
     return aura_cache[unit->s.number][slot];

@@ -710,7 +710,7 @@ revival as the only thing a Hero request does.
   with a placed `Ulic`), `n03_purple.ai` (player 3 of `NightElf03.w3m`, a placed `Utic`). So with new Heroes off a
   request trains no Hero the player does not own, and still revives one it does. `orc03blue.ai`, `orc03teal.ai` and
   `orc03warsong.ai` are not evidence: no map starts them and they call `CampaignAI` with one argument.
-- **What the engine does.** The non-building branch of `G_BotProduce` (`games/warcraft-3/game/g_bot.c`) asks
+- **What the engine does.** The non-building branch of `G_BotProduce` (`games/warcraft-3/game/ai/g_bot.c`) asks
   `G_BotHeroRequest` before it looks for a producer (`BOT_HERO_TRAIN`, `BOT_HERO_REVIVED` or `BOT_HERO_REFUSED`).
   `G_BotDeadHero` looks for a dead Hero of the requested type owned by the player. If there is one, the request is
   its revival: `G_BotReviveHero` offers it to each finished, living Altar at the requested town through
@@ -751,7 +751,7 @@ A Hero of a computer player whose script runs drinks its healing potions and rea
 uses its regeneration items between fights, reads its buff scrolls and wands in a fight, drinks its escape potions
 or uses its Staff of Teleportation when it is nearly dead, and takes a tome with a full inventory. It never reads Scroll of Town
 Portal. The policy is in the hero item functions of
-`games/warcraft-3/game/g_bot.c` and runs from `G_BotRunFrame`, so a person's Heroes and a computer slot without a
+`games/warcraft-3/game/ai/g_bot.c` and runs from `G_BotRunFrame`, so a person's Heroes and a computer slot without a
 script are never touched.
 
 - **Evidence (1.29.2).** `Scripts\common.ai` declares no native that uses an item, and no race or campaign script

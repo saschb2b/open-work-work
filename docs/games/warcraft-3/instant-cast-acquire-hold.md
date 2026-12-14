@@ -85,7 +85,8 @@ An ordinary retaliation issues no order. A Footman never ordered (`ret.j`), or a
 
 ## Not measured
 
-- An autocast toggle (`healon`) or an orb's arrows (`coldarrows`). These keep attacking and get no hold.
+- An orb's arrows (`coldarrows`). These keep attacking and get no hold. An autocast's on or off order (`healoff`) was
+  measured and follows the toggle rule ([script orders](autocast.md#script-orders), #1856).
 - Hide (`ambush`) ends inside its order, so it holds too when given during an order, by the rule. A hidden unit
   acquires nothing either way (`A_NO_ACQUIRE`), so only what happens after it shows again depends on the hold.
 - A unit that casts after `stop` or `holdposition`. The engine reads `stop` (851972) as the current order after a stop,

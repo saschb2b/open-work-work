@@ -193,6 +193,57 @@ jobs:
           path: build/tests/junit/
           if-no-files-found: ignore
 
+  sanitizers:
+    # AddressSanitizer and UndefinedBehaviorSanitizer over `make test` (docs/sanitizers.md). Known findings are in
+    # tests/lint/sanitizers.txt, which only shrinks; a new one fails this job.
+    name: sanitizers (ASan + UBSan, Linux)
+    needs: changes
+    if: ${{ !cancelled() && !github.event.pull_request.draft && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-24.04
+    env:
+      CCACHE: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 256M
+      CCACHE_COMPILERCHECK: content
+      # Report every finding and go on, so one run names them all; ODR reports are the shared w3_*/hotkeys tables
+      # linked into several libraries (docs/sanitizers.md#what-the-run-leaves-out).
+      ASAN_OPTIONS: halt_on_error=0:detect_leaks=0:detect_odr_violation=0
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-deps
+      - id: day
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore compiled objects
+        id: objects
+        uses: actions/cache/restore@v6
+        with:
+          path: build/ccache
+          key: sanitize-v1-${{ runner.arch }}-${{ steps.day.outputs.date }}
+          restore-keys: sanitize-v1-${{ runner.arch }}-
+      - name: Build
+        run: make -j"$(nproc)" SANITIZE=1 build
+      # A failing test is a finding like a sanitizer report: the report below decides, not make's status.
+      - name: Test
+        run: make -k SANITIZE=1 test > build/sanitizers.log 2>&1 || true
+      - name: New findings
+        run: python3 tools/sanitizer_report.py build/sanitizers.log --min-tests 3000
+      - name: Share the default branch cache with future PRs
+        if: github.event_name == 'push' && steps.objects.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/ccache
+          key: ${{ steps.objects.outputs.cache-primary-key }}
+      - name: Upload the sanitizer log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sanitizers-log
+          path: build/sanitizers.log
+          if-no-files-found: ignore
+
   release-linux:
     name: release build (Linux)
     needs: changes
