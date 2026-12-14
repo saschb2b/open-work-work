@@ -1467,7 +1467,7 @@ static uint32_t attack_modifier_code(edict_t *attacker, uint32_t *rank,
     return 0;
 }
 
-int S_SearingArrowDamage(edict_t *attacker, int damage) {
+float S_SearingArrowDamage(edict_t *attacker, float damage) {
     uint32_t code, level = 0;
     heroabilitystatus_t *manual = NULL;
     if (!attacker || !attacker->unit_state ||
@@ -1487,7 +1487,7 @@ int S_SearingArrowDamage(edict_t *attacker, int damage) {
         if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
         if (!paid) return damage;
     }
-    return damage + (int)S_SpellData(code, level, 1);
+    return damage + S_SpellData(code, level, 1);
 }
 
 /* Return the resolved Orb rank and its authored bonus only after the attack
@@ -1521,7 +1521,7 @@ bool S_ColdArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability
         attacker->unit_state->attack1.weapon == WPN_MISSILE && S_AttackArmOneShot(attacker, target, ability);
 }
 
-int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
+float S_ColdArrowsDamage(edict_t *attacker, edict_t *target, float damage) {
     uint32_t code = 0, level = 0;
     heroabilitystatus_t *manual = NULL;
     cstring_t buff_list, buff;
@@ -1578,7 +1578,7 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
     if (!buff) buff = passive_frost ? "Bfro" : "Bcsd";
     S_SpellApplyTimedTargetStatus(target, code, level, buff,
         S_SpellResistantDuration(code, level, target));
-    return damage + (int)S_SpellData(code, level, 1);
+    return damage + S_SpellData(code, level, 1);
 }
 
 /* Authored AbilityFunc MissileArt normally supplies this value. Keep the
@@ -1685,20 +1685,20 @@ BZ_ABILITY_PROC(CAbilityManaShield) {
 }
 
 /* Retail DataA is damage absorbed per mana and DataB is the fraction of each hit absorbed. */
-int S_ManaShieldDamage(edict_t *target, int damage) {
+float S_ManaShieldDamage(edict_t *target, float damage) {
     auraAbilityRef_t ref = mana_shield_ability(target);
     uint32_t code = ref.alias ? ref.alias : ID_MANA_SHIELD;
     uint32_t level = ref.level ? ref.level : G_UnitAbilityLevel(target, ID_MANA_SHIELD);
     uint32_t buff = level ? mana_shield_buff(code, level) : 0;
     float ratio, fraction, absorbed;
-    if (!buff || !G_UnitStatusLevel(target, buff) || damage <= 0 || target->mana.value <= 0.0f) return damage;
+    if (!buff || !G_UnitStatusLevel(target, buff) || damage <= 0.0f || target->mana.value <= 0.0f) return damage;
     ratio = S_SpellData(code, level, 1);
     fraction = MIN(1.0f, MAX(0.0f, S_SpellData(code, level, 2)));
     if (ratio <= 0.0f || fraction <= 0.0f) return damage;
-    absorbed = MIN((float)damage * fraction, target->mana.value * ratio);
+    absorbed = MIN(damage * fraction, target->mana.value * ratio);
     target->mana.value = MAX(0.0f, target->mana.value - absorbed / ratio);
     if (target->mana.value <= 0.0f) mana_shield_remove(target, buff);
-    return damage - (int)absorbed;
+    return damage - absorbed;
 }
 
 /* Called after the attack resolver has selected the active weapon profile.
@@ -1743,7 +1743,7 @@ bool S_EvasionRoll(edict_t *target) {
     return chance > 0.0f && (float)(G_Rand() % 10000) / 10000.0f < chance;
 }
 
-int S_CriticalStrikeDamage(edict_t *attacker, int damage) {
+float S_CriticalStrikeDamage(edict_t *attacker, float damage) {
     /* Resolve the owned alias/rank, not only the inherited parent: creep and
      * campaign variants can author distinct chance and damage multipliers. */
     static uint32_t const bases[] = {
@@ -1756,9 +1756,9 @@ int S_CriticalStrikeDamage(edict_t *attacker, int damage) {
         if (!own.level) continue;
         if ((float)(G_Rand() % 100) >= S_SpellData(own.alias, own.level, 1)) return damage;
         {
-            int const crit = (int)((float)damage * MAX(1.0f, S_SpellData(own.alias, own.level, 2)));
+            float const crit = damage * MAX(1.0f, S_SpellData(own.alias, own.level, 2));
             char text[24];
-            snprintf(text, sizeof(text), "%d!", crit);
+            snprintf(text, sizeof(text), "%d!", (int)crit);
             G_CombatFloatingText(attacker, "CriticalStrike", text);
             return crit;
         }

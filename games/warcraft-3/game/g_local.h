@@ -1267,6 +1267,7 @@ typedef struct gameevent_s {
     edict_t *sold_unit; /* sale-specific GetSoldUnit; never a mutable last-sale global */
     uint32_t sold_unit_spawn_time;
     int32_t value; /* scalar JASS callback payload (for example spell/research rawcode) */
+    float amount; /* real payload: the damage a damaged event landed, fractions kept (GetEventDamage, #1663) */
     vec2_t point;
     bool has_point;
     bool is_attack;
@@ -4518,7 +4519,7 @@ void G_SetConstructionProgress(edict_t *building, float fraction);
 void G_UpdateConstructionAnimation(edict_t *building);
 void G_StopConstruction(edict_t *building);
 bool G_CancelStructureConstruction(edict_t *building);
-void G_ConstructionDamaged(edict_t *building, int damage);
+void G_ConstructionDamaged(edict_t *building, float damage);
 void G_CompleteConstruction(edict_t *building);
 bool G_UnitHasHumanRepair(edict_t *ent);
 bool S_OrderRepair(edict_t *ent, edict_t *target, uint32_t preferred);
@@ -4976,8 +4977,8 @@ void G_ResetHeroPassiveCaches(void);
 void S_AuraProviderOwnershipChanged(edict_t *unit);
 
 // g_combat.c
-int G_AttackDamage(edict_t *, edict_t *, int);
-int G_AttackDamageWithType(edict_t *, edict_t *, int, uint32_t);
+float G_AttackDamage(edict_t *, edict_t *, float);
+float G_AttackDamageWithType(edict_t *, edict_t *, float, uint32_t);
 float G_AttackTypeDamageMultiplier(uint32_t, uint32_t);
 bool G_AttackTypeDamageMultiplierIsDefault(uint32_t, uint32_t);
 #define SCRIPT_ATTACK_TYPES 8 // common.j attack type handles 0..7; 1.29.2's damage natives reject anything above
@@ -5000,7 +5001,7 @@ extern float const g_stock_ethereal_bonus[8];
 float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg);
 void G_ScriptDamagePoint(scriptDamagePoint_t const *hit);
 void damage_point_think(edict_t *);
-void T_Damage(edict_t *, edict_t *, int);
+void T_Damage(edict_t *, edict_t *, float);
 
 // g_utils.c
 bool G_UnitIsWorldActive(edict_t const *);
@@ -5033,8 +5034,8 @@ typedef struct {
 void G_RunDamagedHandlersNow(edict_t *target);
 float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation);
 jassDamageEvent_t *G_CurrentDamageEvent(void);
-void T_DamageEx(edict_t *target, edict_t *attacker, int damage, bool is_attack);
-void T_DamageTyped(edict_t *target, edict_t *attacker, int damage, bool is_attack,
+void T_DamageEx(edict_t *target, edict_t *attacker, float damage, bool is_attack);
+void T_DamageTyped(edict_t *target, edict_t *attacker, float damage, bool is_attack,
                    uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type);
 cstring_t G_MapItemText(cstring_t category, cstring_t field);
 bool G_MapItemHasInstantRestock(uint32_t id);

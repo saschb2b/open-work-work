@@ -8,7 +8,6 @@ void setup_test_world(void);
 void reset_entities(void);
 bool run_test_jass(cstring_t src);
 void order_attack(edict_t *self, edict_t *target);
-void T_Damage(edict_t *target, edict_t *attacker, int damage);
 void G_RunEntities(void);
 void monster_think(edict_t *self);
 void SV_Physics_Toss(edict_t *ent);

@@ -122,7 +122,7 @@ TEST(wc3_script_damage, unit_damage_target_applies_attack_and_damage_types) {
     bool const old_loaded = game.constants.combatConstantsLoaded;
     game.constants.combatConstantsLoaded = false;
     T_ASSERT(script_damage_setup(&fix));
-    T_FEQ(script_damage_hit(fix.t, "hit_pierce_normal"), 57.0f, 0.001f);  /* 100 / 1.3 x 0.75 = 57.7 */
+    T_FEQ(script_damage_hit(fix.t, "hit_pierce_normal"), 100.0f / 1.3f * 0.75f, 0.001f);  /* 57.7, kept (#1663) */
     T_FEQ(script_damage_hit(fix.t, "hit_pierce_enhanced"), 75.0f, 0.001f); /* no armor for ENHANCED */
     T_FEQ(script_damage_hit(fix.im, "hit_immune_magic"), 0.0f, 0.001f);
     T_FEQ(script_damage_hit(fix.im, "hit_immune_universal"), 100.0f, 0.001f);
@@ -150,7 +150,7 @@ TEST(wc3_script_damage, unit_damage_target_reads_map_misc_values) {
     game.constants.etherealDamageBonus[ATK_SPELLS] = 2.5f;
     game.constants.etherealBonusAlly = false;
     game.constants.magicImmuneResist = true;
-    T_FEQ(script_damage_hit(fix.t, "hit_pierce_normal"), 30.0f, 0.001f); /* 100 / 1.3 x 0.4 = 30.8 */
+    T_FEQ(script_damage_hit(fix.t, "hit_pierce_normal"), 100.0f / 1.3f * 0.4f, 0.001f); /* 30.8, kept (#1663) */
     T_FEQ(script_damage_hit(fix.et, "hit_ethereal_spell"), 250.0f, 0.001f);
     game.constants.etherealBonusAlly = true;
     T_FEQ(script_damage_hit(fix.et, "hit_ethereal_spell_ally"), 250.0f, 0.001f);

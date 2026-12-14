@@ -78,6 +78,12 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 246 (browser 106) adds `gameEvent_t.amount` to the queued event's fields, and the JASS context's
+`eventAmount` to its snapshot (JASS snapshot version 15) ([damage is a real
+number](attack-damage.md#damage-is-a-real-number), #1663): a damaged event still queued, or a handler asleep after
+it, keeps the fraction of the damage for `GetEventDamage`. The queued event's `is_attack`, which the field list
+never named, is saved too. `wc3_damage_fraction.*_through_a_save` save one of each and read 45.5 after the load.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

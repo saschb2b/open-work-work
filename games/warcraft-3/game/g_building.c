@@ -2531,9 +2531,9 @@ static int32_t G_ConstructionCancelRefund(edict_t const *building, construction_
 
 /* The hit points a building under construction loses to damage count against its cancel refund, healed or not; a
  * script setting its life lower (SetWidgetLife) takes nothing (1.29.2, the probe above). */
-void G_ConstructionDamaged(edict_t *building, int damage) {
+void G_ConstructionDamaged(edict_t *building, float damage) {
     construction_t *site = G_GetConstruction(building);
-    if (site && damage > 0) site->damage += (float)damage;
+    if (site && damage > 0.0f) site->damage += damage;
 }
 
 /* A player cancellation is distinct from destruction: publish the Warcraft

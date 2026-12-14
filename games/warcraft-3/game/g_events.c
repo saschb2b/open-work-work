@@ -781,6 +781,7 @@ float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation) {
             .edict = target,
             .source = attacker && attacker->inuse ? attacker : NULL,
             .value = (int32_t)frame->damage,
+            .amount = frame->damage,
             .is_attack = frame->is_attack,
         };
         jass_calltriggerevent_now(level.vm, e->trigger, &evt);

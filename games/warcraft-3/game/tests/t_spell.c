@@ -6430,7 +6430,7 @@ TEST(wc3_spell, defend_data_b_and_e_scale_outgoing_and_magic_attack_damage) {
 	T_EQ(S_HumanAttackDamage(attacker, target, 100), 75);
 	memset(attacker->unit_state->statuses, 0, sizeof(attacker->unit_state->statuses));
 	attacker->unit_state->attack1.type = ATK_MAGIC; unit_addstatus(target, "Adef", 1);
-	T_EQ(S_HumanAttackDamage(attacker, target, 100), 60);
+	T_FEQ(S_HumanAttackDamage(attacker, target, 100), 60.0f, 0.001f); /* real damage: 100 x 0.6f is not exactly 60 */
 
 	G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -11385,7 +11385,7 @@ TEST(wc3_spell, moon_glaive_research_grants_and_revokes_second_bounce) {
     first->health.value = second->health.value = 500;
     S_MoonGlaiveAttack(huntress, primary, 50);
     T_FEQ(first->health.value, 475, 0.001f);
-    T_FEQ(second->health.value, 488, 0.001f); /* floor(50 * 0.5 * 0.5) */
+    T_FEQ(second->health.value, 487.5f, 0.001f); /* 50 * 0.5 * 0.5 = 12.5, fraction kept (#1663) */
     T_FEQ(out_of_range->health.value, 500, 0.001f);
 
     G_SetPlayerTechResearched(&game.clients[0], MAKEFOURCC('R','e','m','g'), 0);

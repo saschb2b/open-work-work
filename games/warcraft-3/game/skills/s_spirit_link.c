@@ -113,26 +113,25 @@ static void spirit_link_strip(edict_t *unit) {
 }
 
 /* Flat redirected share: never fatal — clamp to 1 HP and clear Bspl. */
-static void spirit_link_apply_share(edict_t *unit, int amount) {
-	if (!unit || amount <= 0 || M_IsDead(unit)) return;
-	if (unit->health.value <= (float)amount) {
+static void spirit_link_apply_share(edict_t *unit, float amount) {
+	if (!unit || amount <= 0.0f || M_IsDead(unit)) return;
+	if (unit->health.value <= amount) {
 		G_SetHealth(unit, 1); spirit_link_strip(unit); return;
 	}
-	G_AddHealth(unit, -(float)amount);
+	G_AddHealth(unit, -amount);
 }
 
 /* Split DataA of post-mitigation damage across living allied Bspl holders; return primary take.
  * The 64-entry scratch cannot truncate real groups: selection above caps each
  * cast at authored DataB targets, far below this bound. */
-int S_SpiritLinkRedirect(edict_t *target, edict_t *attacker, int damage) {
+float S_SpiritLinkRedirect(edict_t *target, edict_t *attacker, float damage) {
 	static bool redirecting;
 	heroabilitystatus_t *slot;
 	uint32_t code, level, n = 0;
-	float ratio;
-	int shared, kept, portion;
+	float ratio, shared, kept, portion;
 	static edict_t *linked[MAX_ENTITIES];
 	(void)attacker;
-	if (redirecting || !target || damage <= 0) return damage;
+	if (redirecting || !target || damage <= 0.0f) return damage;
 	slot = spirit_link_slot(target);
 	if (!slot) return damage;
 	code = slot->data ? slot->data : MAKEFOURCC('A', 's', 'p', 'l');
@@ -146,9 +145,9 @@ int S_SpiritLinkRedirect(edict_t *target, edict_t *attacker, int damage) {
 		linked[n++] = other;
 	}
 	if (n < 1) return damage;
-	shared = (int)((float)damage * ratio);
+	shared = damage * ratio;
 	kept = damage - shared;
-	portion = shared / (int)n;
+	portion = shared / (float)n;
 	redirecting = true;
 	FOR_LOOP(i, n)
 		if (linked[i] != target) spirit_link_apply_share(linked[i], portion);
