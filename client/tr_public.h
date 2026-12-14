@@ -214,6 +214,8 @@ typedef enum { WINDOW_NORMAL, WINDOW_MAXIMIZED, WINDOW_MINIMIZED } windowState_t
 /* A window without the system's frame draws its own title bar (the launcher, client/cl_launcher.c): where a press
  * moves the window and how wide its edges resize it, in window pixels (refExport_t.SetWindowChrome). */
 #define WINDOW_MAX_DRAG 4 // rectangles; a title bar split around its buttons needs three
+#define WINDOW_CHROME_MIN_W 800 // pixels at chrome scale 1; a frameless window's least width, clamped to the screen
+#define WINDOW_CHROME_MIN_H 450 // pixels at chrome scale 1; its least height: 16:9 at the launcher's smallest layout
 typedef struct {
     rect_t drag[WINDOW_MAX_DRAG];
     uint32_t num_drag;
