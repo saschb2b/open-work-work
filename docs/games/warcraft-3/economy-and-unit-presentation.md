@@ -532,6 +532,13 @@ same test, commit `94d5d51f` "Update with attack ground aoe UI") and are not yet
 `wc3_game.hud_second_attack_hides_attack1_reaching_trees_or_structures` loads stock-shaped and non-stock rows through the
 `UnitWeapons.slk` schema and spawns a Peasant and a Gryphon Rider.
 
+A structure's panel has no `Status:` line: 1.29.2 ends a Town Hall's and a Goblin Merchant's panel after the stat
+lines and shows the label under units and Heroes only, buff or none ([#1879](https://github.com/saschb2b/open-work-work/issues/1879),
+`wc3_structure_status_line.*`). `WriteBuffStatusFrames` still writes the label, with no text, because the buff icons
+anchor on it and the layout wire carries no hidden flag (a hidden frame that is written still draws; only
+`UI_WriteFrameWithChildren` skips hidden children). Whether 1.29.2 shows a buff icon on a structure is not measured
+(`tools/parity/probes/structure-status.j`'s Faerie Fire never landed).
+
 Buff/status presentation is a separate runtime strip at the bottom of `SimpleInfoPanelUnitDetail`. The `Status:` frame is
 `0.035 x 0.010` at `BOTTOMLEFT + (0.030, 0.003)`; visible buff icons are `0.015 x 0.015`, with the first icon attached to the
 label's right edge at `+0.001` and later icons chained at the same gap. Icon, tip, and ubertip metadata comes from Warcraft's
