@@ -144,7 +144,7 @@ static struct {
 uint32_t CM_GetPathRevision(void) { return path_map_revision; }
 
 
-#define PATH_ACCEL_MAX_EXPANSIONS 2048 // nodes/request; bounds immediate point-route work before shared-field fallback
+#define PATH_ACCEL_MAX_EXPANSIONS 4096 // nodes/request; bounds immediate point-route work before shared-field fallback. Was 2048: a route round a band 2560 wide ran out, so 100 walkers to points of their own waited for one flow field each, the last at 5.0 s (1.29.2: 0.76 s, path-cost.j, #1455). 3072 still left some waiting; at 6144 the #1119 dead-end search (t_move_partial_turn.c) no longer runs out
 #define PATH_ACCEL_MAX_DISTANCE 48 // pathing cells/axis; limits the accelerator to nearby obstacle detours
 
 static uint8_t normalize_blocked_flags(uint8_t blocked_flags) {
@@ -163,11 +163,6 @@ static struct {
 } g_perf;
 
 void CM_ResetTestPathPerfStats(void) { memset(&g_perf, 0, sizeof(g_perf)); }
-
-typedef struct routePerfStats_s {
-    uint32_t cache_hits, cache_misses, heatmap_iterations, pathability_checks, flow_cells_computed, closest_reachable_calls;
-    uint32_t region_labels; /* floods of label_static_components */
-} routePerfStats_t;
 
 routePerfStats_t CM_GetTestPathPerfStats(void) {
     return (routePerfStats_t){

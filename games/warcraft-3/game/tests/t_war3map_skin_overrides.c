@@ -4,6 +4,7 @@
  * war3mapSkin.w3u / .w3a / .w3t / .w3h / .w3q / .w3b / .w3d merge onto the
  * matching war3map.w3* entries and append skin-only entries. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "common/mpq.h"
 

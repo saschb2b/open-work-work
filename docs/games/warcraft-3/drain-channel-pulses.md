@@ -11,6 +11,14 @@ Life Drain pulse that proves authored mana transfer still occurs, and a lethal
 Life Drain pulse with nonzero mana data that must leave the target's mana
 unchanged.
 
+## Life Drain at full health
+
+A full-health caster drains on: 1.29.2 neither ends Life Drain when its caster is full nor takes less from the victim
+(issue #1375). Measured with `build/retail/drain.j` (four level 10 Dark Rangers on paused Footmen 250 away, two of
+them at half health): every victim lost 30 life a second whatever its caster's health, and every channel ran its whole
+8 s, with FINISH and ENDCAST 8.41 s after the order. The thinker therefore ends only on its duration, range, a dead
+or changed target, or a cancelled channel. Regression: `t_life_drain_full_caster.c`.
+
 ## Siphon Mana excess mana
 
 Siphon Mana's `CAbilityDrain` (including creep alias `ACsm`) transfers mana

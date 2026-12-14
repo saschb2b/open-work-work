@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 
 /* Issue #606: an effect placed on the ground published no colour, so the renderer drew team-coloured models in red.
  * Measured in 1.29.2 with Player 0 recoloured green: a Footman model from AddSpecialEffect and the same model as Flame

@@ -158,19 +158,19 @@ void Key_Event(keyCode_t key, uint32_t mods, bool down, uint32_t time) {
         return;
     }
 
+    /* Run now, not queued (Quake 2 queued): a script's pending wait held a scripted click's binding (Cbuf_ExecuteNow). */
     if (!down) {
         if (*kb == '+') {
             snprintf(cmd, sizeof(cmd), "-%s %i %i\n", kb+1, key, time);
-            Cbuf_AddText(cmd);
+            Cbuf_ExecuteNow(cmd);
         }
         return;
     }
 
     if (kb[0] == '+') {    // button commands add keynum and time as a parm
         snprintf(cmd, sizeof(cmd), "%s %i %i\n", kb, key, time);
-        Cbuf_AddText(cmd);
+        Cbuf_ExecuteNow(cmd);
     } else {
-        Cbuf_AddText(kb);
-        Cbuf_AddText("\n");
+        Cbuf_ExecuteNow(kb);
     }
 }

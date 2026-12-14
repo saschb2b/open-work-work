@@ -1005,8 +1005,12 @@ void S_SpellEndChannel(edict_t *ent) {
     channel_t *cast = G_GetChannel(caster);
     /* The channel's ability ends it: it ran its course (spell_channel_close fires FINISH and ENDCAST). */
     if (caster && cast && cast->code == ent->class_id &&
-        cast->serial == G_GetChannel(ent)->serial)
+        cast->serial == G_GetChannel(ent)->serial) {
         spell_channel_close(caster, true);
+        /* Its order is done: a caster still holding its channel stands, which ends the order and starts the next. */
+        if (caster->inuse && !M_IsDead(caster) && caster->currentmove && caster->currentmove->think == ai_stand)
+            unit_stand(caster);
+    }
     G_FreeEdict(ent);
 }
 
@@ -1082,7 +1086,10 @@ static void spell_cancel_target_approaches(edict_t *caster, edict_t *except);
  * names. */
 static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     channel_t *cast;
-    if (caster->stand) caster->stand(caster);
+    /* Fix (#1361): the caster stands under its order, which stays current (unit_stand_channel); it took the stand
+     * that ends an order (caster->stand), and GetUnitCurrentOrder read 0 all through the channel. It stands before its
+     * channel is set, as leaving its cast move would cut that channel (A_MOVE_LEAVE). */
+    unit_stand_channel(caster);
     cast = G_AddChannel(caster);
     cast->serial++;
     cast->code = code;
@@ -1106,10 +1113,8 @@ static void spell_commit(edict_t *caster, uint32_t code, uint32_t level, edict_t
     S_UnitStatusAbilityEvent(caster, A_SPELL_COMMIT, &call);
     if (code != MAKEFOURCC('A', 's', 'h', 'm') && code != MAKEFOURCC('A', 'h', 'i', 'd'))
         S_ShadowMeldBreak(caster);
-    if (!committed.ability || !(committed.ability->flags & AB_COOLDOWN_ON_STATUS_REMOVE)) {
-        if (source_item) G_StartItemCooldown(caster, source_item, code, level);
-        else S_SpellStartCooldown(caster, code, level);
-    }
+    if (source_item) G_StartItemCooldown(caster, source_item, code, level);
+    else S_SpellStartCooldown(caster, code, level);
     S_ManaFlareOnCast(caster, code, level);
 }
 
@@ -1326,6 +1331,9 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     }
     if (spell && spell->proc == CAbilityBlink && !backswing)
         return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, S_SpellLevel(caster, code))) * 1000.0f + 0.5f);
+    /* Fix (#1377): Hex and Polymorph skip the caster's castpt and keep its castbsw. 1.29.2's Shadow Hunter and
+     * Sorceress hit at the order and ended 1.07 s and 1.08 s later (build/retail/hexpoly.j); the engine waited. */
+    if (spell && (spell->proc == CAbilityHex || spell->proc == CAbilityPolymorph) && !backswing) return 0;
     if (sec == 0.0f && d) sec = backswing ? d->castBackSwing : d->castPoint;
     return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
 }

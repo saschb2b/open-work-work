@@ -5,6 +5,7 @@
  * invulnerable unit. See
  * docs/games/warcraft-3/portrait-hit-points.md. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

@@ -41,6 +41,25 @@ class GameStatus(unittest.TestCase):
             thread.join()
 
 
+class MachineView(unittest.TestCase):
+    def test_reads_the_askers_camera_and_selection(self):
+        """--coop-campaign reads each machine's own camera and selection from `status` (g_cmd_status.c, #1318); only
+        an answer after the ask counts, and a machine with nothing selected reads an empty set."""
+        with tempfile.TemporaryDirectory() as tmp:
+            host = instance(Path(tmp))
+            guest = lan_pair.Instance("Guest1", "native", Path(tmp), argparse.Namespace(slow_guest=0, keep=False))
+            line = "STATUS map=x t=1.0 player=1 ui=game control=1 paused=0 result=-1 score=0 "
+            (host.dir / "log.txt").write_text(line + "camera=0,0 selected=- observer=0\n", encoding="utf-8", newline="\n")
+            def game_answers():
+                time.sleep(0.6)
+                with open(host.dir / "log.txt", "a", encoding="utf-8", newline="\n") as log:
+                    log.write(line + "camera=-1536,2048 selected=402,77 observer=0\n")
+            thread = threading.Thread(target=game_answers)
+            thread.start()
+            self.assertEqual(lan_pair.machine_view(host, guest), (-1536, 2048, {402, 77}))
+            thread.join()
+
+
 @unittest.skipUnless(sys.platform.startswith("linux"), "reads the stopped state from /proc")
 class StallHost(unittest.TestCase):
     def run_stall(self, guest_line: str) -> tuple[list[bool], str]:
@@ -192,11 +211,12 @@ class ReplayToGuest(unittest.TestCase):
 
 
 class ObserveLate(unittest.TestCase):
-    def run_late(self, host_seats: bool):
+    def run_late(self, host_seats: bool, delay_minutes: int = 0, shown_at: float = 0.0, game_time: int = 4200):
         """observe_late against two made-up games on a made-up clock: the watcher takes each command file, answers a
         click in its log, and on Join the host logs the seat (when host_seats) and the observer's begin. Every wait is
         on a log line, so a refusal fails its check when the clock passes the wait, not after real seconds."""
         clock = [1000.0]
+        begun = []
         with tempfile.TemporaryDirectory() as tmp:
             run = Path(tmp)
             host = instance(run)
@@ -211,6 +231,9 @@ class ObserveLate(unittest.TestCase):
 
             def games_run(seconds):
                 clock[0] += seconds
+                if begun and shown_at and clock[0] - begun[0] >= shown_at:
+                    log(late, f"CL_ParseFrame: first snapshot, frame 42 at game time {game_time} ms")
+                    begun.clear()
                 cmd = late.dir / "cmd"
                 if not cmd.exists():
                     return
@@ -227,12 +250,16 @@ class ObserveLate(unittest.TestCase):
                             log(host, "SV_DirectConnect: Watcher joins as an observer on player 2 from 127.0.0.1:1")
                             log(host, 'G_ClientBegin: edict=3 player=2 team=2 observer=1 name="Watcher"')
                             log(late, "CL_SendBegin: sending begin")
+                            if delay_minutes:
+                                log(host, f"SV_Delay: Watcher watches player 2's seat {delay_minutes * 60} s behind "
+                                          "the game from game time 4000 ms")
+                                begun.append(clock[0])
             results = []
             with mock.patch.object(lan_pair.time, "sleep", side_effect=games_run), \
                     mock.patch.object(lan_pair.time, "time", side_effect=lambda: clock[0]), \
                     mock.patch.object(lan_pair.Instance, "start") as start, \
                     mock.patch.object(lan_pair, "controls_units", return_value=False):
-                lan_pair.observe_late(host, late, run, lambda label, ok: results.append(ok) or ok)
+                lan_pair.observe_late(host, late, run, lambda label, ok: results.append(ok) or ok, delay_minutes)
             start.assert_called_once()
             return results
 
@@ -242,6 +269,24 @@ class ObserveLate(unittest.TestCase):
 
     def test_a_host_that_does_not_seat_it_fails(self):
         self.assertEqual(self.run_late(host_seats=False), [True, True, True, False, False, False, True])
+
+    def test_a_delayed_observer_sees_the_game_of_its_begin_a_minute_later(self):
+        """--observe-delay 1: seated with the delay, nothing for a minute, then the game time of its begin."""
+        self.assertEqual(self.run_late(True, delay_minutes=1, shown_at=61), [True] * 11)
+
+    def test_a_snapshot_before_the_delay_or_of_another_time_fails(self):
+        self.assertEqual(self.run_late(True, delay_minutes=1, shown_at=10), [True] * 7 + [False, True, True, True])
+        self.assertEqual(self.run_late(True, delay_minutes=1, shown_at=61, game_time=60000),
+                         [True] * 9 + [False, True])
+
+
+class OtherTeam(unittest.TestCase):
+    def test_the_guest_leaves_its_team_without_joining_the_hosts(self):
+        """A 1v1 on a four-team map: the guest on team 2 moved onto the host's team 1, and Start was refused."""
+        self.assertEqual(lan_pair.other_team("1", "0", 4), "2")
+        self.assertEqual(lan_pair.other_team("2", "0", 4), "1")
+        self.assertEqual(lan_pair.other_team("1", "0", 2), "0")  # two teams: the host's is the only other
+        self.assertEqual(lan_pair.other_team("0", "0", 0), "1")  # no team count yet: as before
 
 
 class CommandFile(unittest.TestCase):

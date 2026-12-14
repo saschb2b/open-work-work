@@ -11,6 +11,8 @@
  * it ends it; dusk swaps day for night through the real time-of-day scheduler; the entity survives a save.
  */
 #include "test.h"
+#include "t_utils.h"
+#include "../g_minimap_markers.h"
 
 bool run_test_jass(cstring_t src);
 void reset_entities(void);

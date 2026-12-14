@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 /* Persistent Hero/idle-worker shortcut state tests. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

@@ -5,6 +5,7 @@
  * 0.3 to 0.35 s after it, stopped 95 from it and swung on cooldown; a ranged troll (range 500, RngBuff 250, cooldown
  * 1.6) did the same and stopped at 494. The fixture has neither unit: their profiles go on a Footman and a Rifleman. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 #define CDC_TICKS 20 // ticks of 100 ms; past either weapon's cooldown

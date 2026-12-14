@@ -1,6 +1,7 @@
 /* The frame can drain several orders for one unit together. Each action needs its own accepted order (#981). */
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 void setup_test_world(void);

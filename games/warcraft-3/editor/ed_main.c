@@ -135,6 +135,12 @@ static void Ed_NuklearInput(SDL_Event const *e) {
     }
 }
 
+/* Before a frame's input, while no dialog is up (the toasts are drawn then): the focus a toast took back to the
+ * window under it (Edp_ToastSettle). A dialog has the keys itself. */
+static void Ed_ToastSettle(void) {
+    if (ed.dialog == DLG_NONE) Edp_ToastSettle(ed.nk);
+}
+
 /* The pointer is over a menu, dialog or bar of the last frame, not over the map; the overlay canvas, a background
  * window, does not count. */
 static bool Ed_OverUI(void) {
@@ -150,7 +156,7 @@ static bool Ed_OverUI(void) {
 
 static void Ed_Event(SDL_Event const *in) {
     SDL_Event const scaled = Ed_Scaled(in), *e = &scaled;
-    if (!ed.input) nk_input_begin(ed.nk), ed.input = true;
+    if (!ed.input) nk_input_begin(ed.nk), Ed_ToastSettle(), ed.input = true;
     Ed_NuklearInput(e);
     Ed_KeyPanEvent(e);
     if (e->type == SDL_QUIT) {
@@ -168,7 +174,7 @@ static void Ed_Event(SDL_Event const *in) {
 
 static bool Ed_Frame(uint32_t msec) {
     ed.time += msec;
-    if (!ed.input) nk_input_begin(ed.nk);
+    if (!ed.input) nk_input_begin(ed.nk), Ed_ToastSettle();
     nk_input_end(ed.nk);
     ed.input = false;
     size2_t const px = ed.re->GetWindowSize();

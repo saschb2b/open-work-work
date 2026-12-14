@@ -2235,7 +2235,7 @@ void G_RefreshInfoPanel(edict_t *ent) {
  * Client edicts live in the reserved [0, max_clients) range and are not normal
  * in-use world entities, so do not gate this on edict->inuse. */
 void G_UpdateClientInfoPanels(void) {
-    FOR_LOOP(i, game.max_clients) {
+    FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) { /* each machine's panel shows its selection */
         gameClient_t *client = game.clients + i;
         edict_t *ent;
 

@@ -5,7 +5,17 @@
  * Item open. Each works on its own values, which OK puts into the dialog's copy of war3map.w3i and Cancel drops.
  */
 #include "ed_tables.h"
+#include "ed_drops.h"
+#include <ctype.h>
 #include <limits.h>
+
+/* The chooser's Any row for items (Ed_TbAnyRow): its parts as placed and its menus' texts. */
+typedef struct {
+    char levels[ED_TB_LEVELS][ED_MAX_STRING];
+    cstring_t lv[ED_TB_LEVELS], cl[ED_CLASSES];
+    uint32_t nl;                    /* the level menu's entries */
+    struct nk_rect any, level, cls; /* AnyRadio, LevelMenu, ClassMenu */
+} edTbAny_t;
 
 static w3iUnitTable_t *Ed_TbGroup(void) { return &edtb.work.w3i->unitTables[edtb.sel]; }
 static uint32_t Ed_TbPercent(cstring_t text) { return (uint32_t)MIN(strtoul(text, NULL, 10), 100); }
@@ -117,11 +127,19 @@ static void Ed_TbTypesFrame(void) {
 
 /* ------------------------------------------------------------------------------------------------ the chooser */
 
-/* The chooser over the dialog that is up (a set's, or Item Tables itself, which also asks a chance). */
+/* The chooser over the dialog that is up (a set's, Item Tables itself or a properties dialog's item sets, which also
+ * ask a chance); on a random item it starts on Any with its level and class. */
 void Ed_TbPickOpen(uint32_t kind, uint32_t id, uint32_t chance) {
-    edtb.kind = MIN(kind, ED_TB_KINDS - 1), edtb.pick = id, edtb.under = edtb.sub, edtb.sub = TBS_PICK;
+    char const lv = ((char const *)&id)[3];
+    int32_t const cls = Ed_RandClass(id);
+    edtb.kind = MIN(kind, ED_TB_KINDS - 1), edtb.under = edtb.sub, edtb.sub = TBS_PICK;
+    edtb.any = cls >= 0, edtb.pick = edtb.any ? 0 : id;
+    edtb.aclass = edtb.any ? (uint32_t)cls : 0, edtb.alevel = edtb.any && isdigit((unsigned char)lv) ? (uint32_t)(lv - '0' + 1) : 0;
     snprintf(edtb.odds, sizeof(edtb.odds), "%u", chance);
 }
+
+/* The object OK gives: the random item of Any's level and class, else the one chosen in the list. */
+static uint32_t Ed_TbPicked(void) { return edtb.kind == 2 && edtb.any ? Ed_RandItem(edtb.alevel, edtb.aclass) : edtb.pick; }
 
 /* Whether the chooser lists an object for a type: units and heroes, buildings, or items. */
 static bool Ed_TbFits(edUnitObj_t const *o, uint32_t kind) {
@@ -142,26 +160,66 @@ static void Ed_TbPickRows(struct nk_rect list, uint32_t none) {
     if (!nk_group_begin(ed.nk, "tablepicks", NK_WINDOW_BORDER)) return;
     nk_layout_space_begin(ed.nk, NK_STATIC, (float)(n + none) * lh, INT_MAX);
     Ed_Put(0, 0, list.w, none ? lh : 0);
-    if (none && nk_select_label(ed.nk, edtd.text[T_NONE], NK_TEXT_LEFT, !edtb.pick)) edtb.pick = 0;
+    if (none && nk_select_label(ed.nk, edtd.text[T_NONE], NK_TEXT_LEFT, !edtb.any && !edtb.pick)) edtb.pick = 0, edtb.any = false;
     FOR_LOOP(i, n) {
         float const y = (float)(i + none) * lh;
         Ed_SCIcon(rows[i], nk_rect(0, y + img.y, img.w, img.h));
         Ed_Put(nx, y, list.w - nx, lh);
-        if (nk_select_label(ed.nk, Ed_SCRow(rows[i]->text), NK_TEXT_LEFT, edtb.pick == rows[i]->value)) edtb.pick = rows[i]->value;
+        if (nk_select_label(ed.nk, Ed_SCRow(rows[i]->text), NK_TEXT_LEFT, !edtb.any && edtb.pick == rows[i]->value))
+            edtb.pick = rows[i]->value, edtb.any = false;
     }
     nk_layout_space_end(ed.nk);
     nk_group_end(ed.nk);
 }
 
-/* The chooser, [UnitItemDialog]'s Dlg_Size: the list from Pal_Pos to PalRight and PalBottom before the dialog's
- * edges, for an item table under a chance field that moves it ChanceYInc down. OK gives the object to the set
- * dialog's position or the item table; an item table takes none without an object.
- * TODO: World Editor's chooser is its Unit palette with the race, level and class menus and, for a position, the
- * "any level" random types (YYU1, YiI1 and such); a set that holds one keeps it and names it by its id. */
+/* A radio button at r, at least its box and text wide; whether it was clicked. */
+static bool Ed_TbRadio(struct nk_rect r, cstring_t text, bool on) {
+    Ed_Put(r.x, r.y, MAX(r.w, Ed_TextWidth(text) + ED_CHECK_W), r.h);
+    return nk_option_label(ed.nk, text, on) && !on;
+}
+
+/* The Any row dy down: AnyRadio, and LevelMenu and ClassMenu with their texts (Any Level and the levels a random
+ * item's id holds up to the data's highest; the Unit palette's classes). The editor's font is wider than World
+ * Editor's: each part is at least its text wide and pushes the next right by the gap the file leaves between them. */
+static void Ed_TbAnyRow(edTbAny_t *a, float dy) {
+    struct nk_rect const r = Ed_Tb(TB_UI_ANY), lm = Ed_Tb(TB_UI_LEVEL), cm = Ed_Tb(TB_UI_CLASS);
+    a->nl = MIN(MAX(edu.levels, edtb.alevel) + 1, ED_TB_LEVELS);
+    FOR_LOOP(i, a->nl) {
+        if (i) snprintf(a->levels[i], ED_MAX_STRING, "%.*s %u", ED_MAX_STRING / 2, edu.text[U_LEVEL], i - 1);
+        else snprintf(a->levels[i], ED_MAX_STRING, "%s", edu.text[U_ANYLEVEL]);
+        a->lv[i] = a->levels[i];
+    }
+    FOR_LOOP(i, ED_CLASSES) a->cl[i] = edu.classes[i];
+    a->any = nk_rect(r.x, r.y + dy, MAX(r.w, Ed_TextWidth(edtd.text[T_ANY]) + ED_CHECK_W), r.h);
+    a->level = nk_rect(MAX(lm.x, a->any.x + a->any.w + lm.x - r.x - r.w), lm.y + dy, Ed_ComboWidth(lm.w, lm.h, a->lv, a->nl), lm.h);
+    a->cls = nk_rect(a->level.x + a->level.w + cm.x - lm.x - lm.w, cm.y + dy, Ed_ComboWidth(cm.w, cm.h, a->cl, ED_CLASSES), cm.h);
+}
+
+/* Items: Any, a random item of the level and class its menus say, then Item (ItemRadio, AnyYInc lower) over the
+ * list, which a click in it also chooses. */
+static void Ed_TbPickAny(edTbAny_t const *a, float dy) {
+    struct nk_rect it = Ed_Tb(TB_UI_ITEM);
+    it.y += dy + Ed_TbV(TBV_UI_ANY_Y);
+    if (Ed_TbRadio(a->any, edtd.text[T_ANY], edtb.any)) edtb.any = true;
+    int32_t hit = Ed_SCMenu(a->level, a->lv, a->nl, MIN(edtb.alevel, a->nl - 1), edtb.any);
+    if (hit >= 0) edtb.alevel = (uint32_t)hit;
+    if ((hit = Ed_SCMenu(a->cls, a->cl, ED_CLASSES, MIN(edtb.aclass, ED_CLASSES - 1), edtb.any)) >= 0) edtb.aclass = (uint32_t)hit;
+    if (Ed_TbRadio(it, edtd.text[T_ITEM], !edtb.any)) edtb.any = false;
+}
+
+/* The chooser, [UnitItemDialog]'s Dlg_Size: the list from Pal_Pos (items: PalWithAny_Pos under Any and Item, AnyYInc
+ * lower) to PalRight and PalBottom before the dialog's edges, for an item table under a chance field that moves it
+ * ChanceYInc down. OK gives the object to the set dialog's position or the item table; an item table takes none
+ * without an object.
+ * TODO: World Editor's chooser is its Unit palette with the race, level and class menus, and for units the "any
+ * level" random types (YYU1 and such); a set that holds one keeps it and names it by its id. Where 1.29.2 puts Item
+ * and the list under Any is its code's (the file's ItemRadio_Pos lies on AnyRadio_Pos); not compared. */
 static void Ed_TbPickFrame(void) {
-    struct nk_rect const dlg = Ed_Tb(TB_UI_DLG), pal = Ed_Tb(TB_UI_PAL);
-    bool const odds = edtb.under == TBS_NONE;
-    float const top = pal.y + (odds ? Ed_TbV(TBV_UI_CHANCE_Y) : 0);
+    bool const odds = edtb.under == TBS_NONE, items = edtb.kind == 2;
+    struct nk_rect dlg = Ed_Tb(TB_UI_DLG), pal = Ed_Tb(items ? TB_UI_PAL_ANY : TB_UI_PAL);
+    float const dy = odds ? Ed_TbV(TBV_UI_CHANCE_Y) : 0, top = pal.y + dy + (items ? Ed_TbV(TBV_UI_ANY_Y) : 0);
+    edTbAny_t any;
+    if (items) Ed_TbAnyRow(&any, dy), dlg.w = MAX(dlg.w, any.cls.x + any.cls.w + Ed_TbV(TBV_UI_PAL_RIGHT));
     struct nk_rect const list = nk_rect(pal.x, top, dlg.w - Ed_TbV(TBV_UI_PAL_RIGHT) - pal.x, dlg.h - Ed_TbV(TBV_UI_PAL_BOTTOM) - top);
     bool const shown = Ed_DialogBegin("tablepick", edtd.text[edtb.kind == 2 ? T_CHOOSEITEM : T_CHOOSEUNIT], dlg.w, dlg.h);
     if (shown) {
@@ -170,11 +228,12 @@ static void Ed_TbPickFrame(void) {
             Ed_TbField(Ed_Tb(TB_UI_CHANCE), edtb.odds, sizeof(edtb.odds), nk_filter_decimal);
             Ed_SCLabel(Ed_Tb(TB_UI_PCT), "%");
         }
+        if (items) Ed_TbPickAny(&any, dy);
         Ed_TbPickRows(list, odds ? 0 : 1);
         int const ok = Ed_Buttons(dlg.w, dlg.h, (edString_t[]){ S_OK, S_CANCEL }, 2);
         if (ok == 1 || (ok == 0 && !odds)) edtb.sub = edtb.under;
-        if (ok == 0 && !odds) edtb.ids[edtb.pos] = edtb.pick;
-        else if (ok == 0 && edtb.pick) edtb.sub = TBS_NONE, Ed_TbItemPicked(edtb.pick, Ed_TbPercent(edtb.odds));
+        if (ok == 0 && !odds) edtb.ids[edtb.pos] = Ed_TbPicked();
+        else if (ok == 0 && Ed_TbPicked()) edtb.sub = TBS_NONE, Ed_TbItemPicked(Ed_TbPicked(), Ed_TbPercent(edtb.odds));
     }
     Ed_DialogEnd(shown);
 }

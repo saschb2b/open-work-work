@@ -1,7 +1,9 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
+#include "common/video_options.h"
 void setup_test_world(void);
 
 /* The shape of EscMenuOptionsPanel.fdf's options list and VideoPanel (names and anchor chains; the retail file is not

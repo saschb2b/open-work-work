@@ -10,7 +10,6 @@
  * (one point each for stock DataB=7); damage remains a one-second pulse. */
 #define IMMOLATION_TICK_MS 1000 // milliseconds; authored damage is per second
 #define IMMOLATION_MANA_RATE 7 // substeps/second; preserves stock one-point mana drain cadence
-#define ID_IMMOLATION_STATUS MAKEFOURCC('B','E','i','m')
 #define ID_PERMANENT_IMMOLATION MAKEFOURCC('A','N','p','i')
 #define ID_PIG_IMMOLATION MAKEFOURCC('A','p','i','g')
 

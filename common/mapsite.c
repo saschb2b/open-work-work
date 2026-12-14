@@ -332,6 +332,15 @@ void MS_FolderName(cstring_t name, uint32_t id, string_t out, size_t size) {
     snprintf(out, size, "Map %u", id);
 }
 
+/* The folder below Maps\epicwar a map's kind shares: the site's category ("Tower Defense"), cleaned like a name.
+ * A map the site gives none is stored under "Uncategorized", a name that says so. */
+void MS_CategoryName(cstring_t category, string_t out, size_t size) {
+    ms_clean(category ? category : "", out, size, MS_CATEGORY_MAX);
+    FOR_LOOP(i, strlen(out))
+        if (isalnum((unsigned char)out[i])) return;
+    snprintf(out, size, "Uncategorized");
+}
+
 /* The file as stored: the site's file name, cleaned, .w3m or .w3x only; with_id adds " (<id>)" before the
  * extension, for a different map that has the same file name. */
 bool MS_FileName(cstring_t file, uint32_t id, bool with_id, string_t out, size_t size) {
@@ -346,12 +355,15 @@ bool MS_FileName(cstring_t file, uint32_t id, bool with_id, string_t out, size_t
     return snprintf(out, size, "%.*s%s%s", keep, stem, suffix, dot) < (int)size;
 }
 
-/* Maps\epicwar\<folder>\<file>: the map path a download is stored at, below the user folder. */
+/* Maps\epicwar\<category>\<folder>\<file>: the map path a download is stored at, below the user folder. Until the
+ * category level came, every map's folder sat directly in Maps\epicwar, and a few hundred downloads made one folder
+ * too long to browse; downloads stored then stay where the index says they are. */
 bool MS_MapPath(mapSiteMap_t const *map, bool with_id, string_t out, size_t size) {
-    char folder[MS_FOLDER_MAX + 16], file[MS_FILE_MAX + 1];
+    char kind[MS_CATEGORY_MAX + 16], folder[MS_FOLDER_MAX + 16], file[MS_FILE_MAX + 1];
+    MS_CategoryName(map->category, kind, sizeof(kind));
     MS_FolderName(map->name, map->id, folder, sizeof(folder));
     return MS_FileName(map->file, map->id, with_id, file, sizeof(file)) &&
-           snprintf(out, size, "Maps\\" MS_SITE "\\%s\\%s", folder, file) < (int)size && !strstr(out, "..");
+           snprintf(out, size, "Maps\\" MS_SITE "\\%s\\%s\\%s", kind, folder, file) < (int)size && !strstr(out, "..");
 }
 
 /* "<id>\t<sha256 hex>\t<size>\t<map path>" */

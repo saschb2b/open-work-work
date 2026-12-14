@@ -51,8 +51,9 @@ Commands: `menu_online_select N`, `menu_online_sort N` (0 Players, 1 Game, 2 Hos
 
 ## What each lobby publishes
 
-`online_attributes` in `common/online_game.c` is the one table both sides use: a host publishes every row
-(`Online_UpdateHost`), a search reads every row (`Online_ReadAttribute`) into `onlineGame_t`.
+`online_attributes` in `common/online_game.c` is the one table both sides use: a host publishes every row but an
+optional text without a value (`Online_UpdateHost`), a search reads every row (`Online_ReadAttribute`) into
+`onlineGame_t`.
 
 | Key | Type | Required | Value |
 | --- | --- | --- | --- |
@@ -64,6 +65,8 @@ Commands: `menu_online_select N`, `menu_online_sort N` (0 Players, 1 Game, 2 Hos
 | `players` | int | yes | Humans in the room |
 | `host` | string | no | The host player's `name` |
 | `created` | int | no | Unix seconds the lobby was created (`Online_Created`) |
+| `game` | string | no | A running game's id while it takes a late observer; not published in a lobby ([Internet observers](architecture/internet-observers.md)) |
+| `observe` | int | no | 1 while the running game takes a late observer: the started room is listed again only then (`Online_Admission`) |
 
 A new row must be optional: copies of the same protocol then still list each other's games (an older host's game
 shows `?` for host and age; an older viewer ignores the new keys). Lobby attributes are not the engine's wire

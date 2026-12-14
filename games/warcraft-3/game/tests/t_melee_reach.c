@@ -2,6 +2,7 @@
 /* #1149. Direct attack on a moving Peasant, then displacements after EVENT_UNIT_ATTACKED.
  * The fixture has no Rock Golem. Use its measured weapon profile and collision on a Footman. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 static void melee_reach(float buffer, float x, float dy, bool hits) {

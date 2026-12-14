@@ -8,6 +8,7 @@
  * dialogs unlike retail: [RandomGroupsDialog] 660 by 258 (TFT 670 by 268, retail 650 by 248), the set dialog's rows 23
  * apart (TFT 24, retail 22). Launch-scenario.w3m has a war3map.j in World Editor's form, which OK rewrites.
  */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -55,6 +56,13 @@ static bool TT_DrawnIn(cstring_t id, cstring_t part) {
         struct nk_rect const r = te.texts[i].rect, b = win->bounds;
         if (strstr(te.texts[i].text, part) && r.x >= b.x && r.y >= b.y && r.x < b.x + b.w && r.y < b.y + b.h) return true;
     }
+    return false;
+}
+
+/* Whether an item table's row shows name with chance in the chance column beside it (both drawn at one height). */
+static bool TT_Row(cstring_t name, cstring_t chance) {
+    FOR_LOOP(i, te.num_texts) FOR_LOOP(j, strcmp(te.texts[i].text, name) ? 0 : te.num_texts)
+        if (!strcmp(te.texts[j].text, chance) && fabsf(te.texts[i].rect.y - te.texts[j].rect.y) < 1) return true;
     return false;
 }
 
@@ -281,7 +289,7 @@ static void TT_StepItems(void) {
         if (ed.dialog != DLG_TABLES || !TE_Find(TT_T("Tabellen-#"))) break;
         T_EQ(edtd.parts[TB_IT_DLG].w, 510);
         T_ASSERT(TE_Find(TT_T("Gegenstand-Tabellen-#")) && TE_Find("Item table") && edtb.sel == 0);
-        T_ASSERT(TE_Find(TT_T("Set-# 1")) && TE_Find("ratc 50%") && TE_Find("rde1 50%") && TE_Find(TT_T("Set-# 2")));
+        T_ASSERT(TE_Find(TT_T("Set-# 1")) && TT_Row("ratc", "50%") && TT_Row("rde1", "50%") && TE_Find(TT_T("Set-# 2")));
         T_ASSERT(TE_Grey(TT_T("Ding ändern-#")) && TE_Grey(TT_T("Ding neu-#")) && !TE_Drawn("WESTRING_"));
         if (TE_Click(TT_T("Tab. neu-#"))) te.stage++;
         break;
@@ -302,7 +310,7 @@ static void TT_StepItems(void) {
     case 8:
         if (edtb.sub != TBS_NONE || !t || ARRAY_COUNT(t->sets[0].items) != 1) break;
         T_ASSERT(t->sets[0].items[0].id == TT_RING && t->sets[0].items[0].chance == 100 && edtb.item == 0);
-        if (TE_Find(TT_T("Ring-# 100%")) && TE_Click(TT_T("Ding ändern-#"))) te.stage++;
+        if (TT_Row(ring, "100%") && TE_Click(TT_T("Ding ändern-#"))) te.stage++;
         break;
     case 9:
         if (edtb.sub != TBS_PICK || edtb.pick != TT_RING) break;
@@ -314,7 +322,7 @@ static void TT_StepItems(void) {
     case 12: if (!strcmp(edtb.odds, "30") && TE_Click(ok)) te.stage++; break;
     case 13:
         if (edtb.sub != TBS_NONE || !t || t->sets[0].items[0].chance != 30) break;
-        T_ASSERT(ARRAY_COUNT(t->sets[0].items) == 1 && TE_Find(TT_T("Ring-# 30%")));
+        T_ASSERT(ARRAY_COUNT(t->sets[0].items) == 1 && TT_Row(ring, "30%"));
         if (TE_Click(TT_T("Ding neu-#"))) te.stage++;
         break;
     case 14:

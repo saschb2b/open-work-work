@@ -48,6 +48,12 @@ typedef struct {
     uint32_t tft;
 } edMusic_t;
 
+/* What a sound file is and how long it plays (Ed_SoundDescribe): [SoundPropsDialog]'s lines, and the Import
+ * Manager's preview (ed_import_preview.c). Both empty: the file is not there or no WAV and no MP3. */
+typedef struct {
+    char format[ED_MOD_TEXT], length[ED_SND_NUM];
+} edSoundInfo_t;
+
 /* The module's data and state; ed_sound.c owns it, ed_sound_props.c draws the dialog from it. */
 typedef struct {
     char text[SK_COUNT][ED_MAX_STRING];
@@ -65,7 +71,7 @@ typedef struct {
     w3sSound_t work;         /* [SoundPropsDialog]'s copy of the sound, which OK puts into the file */
     char var[W3S_NAME];      /* its variable as typed, without gg_snd_ */
     char num[ED_SND_NUMS][ED_SND_NUM]; /* its number fields as typed; empty: left to the sound's label */
-    char format[ED_MOD_TEXT], length[ED_SND_NUM]; /* what the file is and how long it plays, read when it opened */
+    edSoundInfo_t info;      /* what the file is and how long it plays, read when it opened */
 } edSound_t;
 
 extern edSound_t edsn;
@@ -86,5 +92,8 @@ void Ed_SoundDone(void);
 /* ed_sound_props.c: the dialog opened on the chosen sound; drawn */
 void Ed_SoundPropsOpen(void);
 void Ed_SoundPropsDialog(void);
+/* A file of the map or the data (Ed_MapRead) worded with the edition's strings; logged when it is not there or not
+ * read. */
+void Ed_SoundDescribe(cstring_t path, edSoundInfo_t *out);
 
 #endif

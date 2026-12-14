@@ -307,6 +307,7 @@ typedef struct {
     font_t * (*LoadFont)(cstring_t filename, uint32_t size);
     /* Fonts that draw a glyph a text's own font lacks (Hangul, Han in a Latin face), in order; NULL, 0 clears. */
     void (*SetFontFallbacks)(cstring_t const *files, uint32_t count);
+    void (*SetKernPairs)(kernPair_t const *pairs, uint32_t count); /* the game's pairs, every font; NULL, 0 clears */
     size2_t (*GetWindowSize)(void);
     rect_t (*GetUISceneRect)(void);
     /* The client canvas owns the scene (docs/architecture/ui-canvas.md); the renderer only projects it. */

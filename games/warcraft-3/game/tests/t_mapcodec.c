@@ -3,6 +3,7 @@
  * own unit placement reader places the same units. The codec maps come from tools/wc3fixturegen.py (codec-*); the
  * engine runs these in its ROC and TFT shards. See docs/editor.md. */
 #include "../g_local.h"
+#include "t_utils.h"
 
 #ifdef BZ_TESTS
 #include "shared/test.h"

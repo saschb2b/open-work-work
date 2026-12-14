@@ -43,8 +43,8 @@ TEST(renderer_font_spacing, on_a_screen_a_glyph_steps_by_its_ink_in_whole_pixels
     T_FEQ(spacing_width("spacing-wide.ttf", "AAAA"), 4 * 9 * pixel, SPACING_EPS);
     /* The empty .notdef's 300 units are 6.6 pixels there: it steps 6, floored as 1.29.2 floors a space. */
     T_FEQ(spacing_width("spacing-wide.ttf", "ABA") - spacing_width("spacing-wide.ttf", "AA"), 6 * pixel, SPACING_EPS);
-    /* The kern is not rounded. */
-    T_FEQ(spacing_width("spacing-kern.ttf", "AA"), 2 * 9 * pixel - 100 * SPACING_UNIT, SPACING_EPS);
+    /* The kern's -2.2 pixels truncate to -2 (#1016, test_renderer_font_kern_pairs.c). */
+    T_FEQ(spacing_width("spacing-kern.ttf", "AA"), 2 * 9 * pixel - 2 * pixel, SPACING_EPS);
     tr.drawableSize = saved_size;
     font_test_scene = saved_scene;
 }

@@ -129,6 +129,77 @@ bool MDLX_SampleFirstLight(model_t const *model, float ratio, rModelLight_t *out
     }
 }
 
+/* The omni lights the models of one world view carried, read back by the next view's terrain: 1.29.2 lights the ground
+ * with doodad lights (Sheep Tag's lightning bolts, #1351), and the terrain draws before the models pose. */
+static struct {
+    rModelLight_t lights[MDLX_SCENE_LIGHTS_MAX];
+    int count;
+} scene_lights[2];
+static int scene_cur;
+
+void MDLX_SceneLightsBegin(void) {
+    scene_cur ^= 1;
+    scene_lights[scene_cur].count = 0;
+}
+
+/* Keep a world model's omni lights for the terrain; the shadow pass and no-world views (portraits) add none. A model
+ * sets its lights once per geoset and pass, so a light already kept at the same place is skipped: each copy lit the
+ * ground again, 2.4 times as bright as 1.29.2 on Sheep Tag. */
+static void MDLX_KeepSceneLights(rModelLight_t const *lights, int count) {
+    if (tr.render_phase == RENDER_PHASE_LIGHTS || (tr.viewDef.rdflags & RDF_NOWORLDMODEL)) return;
+    FOR_LOOP(i, count) {
+        int *kept = &scene_lights[scene_cur].count, k = 0;
+        if (lights[i].type != R_MODEL_LIGHT_OMNI || lights[i].intensity <= 0) continue;
+        while (k < *kept && memcmp(&scene_lights[scene_cur].lights[k].pos, &lights[i].pos, sizeof(vec3_t))) k++;
+        if (k < *kept) continue;
+        if (*kept == MDLX_SCENE_LIGHTS_MAX) return;
+        scene_lights[scene_cur].lights[(*kept)++] = lights[i];
+    }
+}
+
+/* Up to max of the last world view's model lights, nearest to centre first, into out; returns how many. A light lighting
+ * centre by less than `share` (0 takes every one) is left out. */
+int MDLX_SceneLightsNear(vec3_t const *centre, float share, rModelLight_t *out, int max) {
+    int const prev = scene_cur ^ 1, n = scene_lights[prev].count;
+    float dist[MDLX_SCENE_LIGHTS_MAX];
+    bool used[MDLX_SCENE_LIGHTS_MAX] = { 0 };
+    int count = 0;
+    FOR_LOOP(i, n) {
+        used[i] = R_OmniLightShare(&scene_lights[prev].lights[i], centre) < share;
+        dist[i] = Vector3_distance(&scene_lights[prev].lights[i].pos, centre);
+    }
+    while (count < max) {
+        int best = -1;
+        FOR_LOOP(i, n) if (!used[i] && (best < 0 || dist[i] < dist[best])) best = i;
+        if (best < 0) break;
+        used[best] = true;
+        out[count++] = scene_lights[prev].lights[best];
+    }
+    return count;
+}
+
+/* A world model the last view's lights reach: drawn one by one, as an instanced batch carries no lights of its own. */
+bool MDLX_SceneLightsReach(mat4_t const *transform) {
+    rModelLight_t near;
+    vec3_t const origin = { transform->v[12], transform->v[13], transform->v[14] };
+    return MDLX_SceneLightsNear(&origin, MDLX_MODEL_LIGHT_SHARE, &near, 1) > 0;
+}
+
+/* Add the last view's lights that reach a model after its own (#1421): 1.29.2 lit Sheep Tag's crates with the lightning
+ * bolts and torches beside them. A light at the place of one of the model's own is that light again. */
+static int MDLX_AddSceneLights(mat4_t const *transform, rModelLight_t *own, int count, int max) {
+    rModelLight_t near[BZ_MODEL_LIGHT_MAX];
+    vec3_t const origin = { transform->v[12], transform->v[13], transform->v[14] };
+    int const found = MDLX_SceneLightsNear(&origin, MDLX_MODEL_LIGHT_SHARE, near, BZ_MODEL_LIGHT_MAX);
+    int total = count;
+    FOR_LOOP(i, found) {
+        int k = 0;
+        while (k < count && memcmp(&own[k].pos, &near[i].pos, sizeof(vec3_t))) k++;
+        if (k == count && total < max) own[total++] = near[i];
+    }
+    return total;
+}
+
 static int MDLX_CollectModelLights(mdxModel_t const *model,
                                    mat4_t const *modelMatrix,
                                    uint32_t frame,
@@ -185,9 +256,13 @@ void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw) {
 
     if (environment && R_LightingFromEnviron(environment, &lighting))
         numLights = lighting.count;
-    if (draw)
-        numLights += MDLX_CollectModelLights(draw->model, draw->transform, draw->entity->frame,
-                                            &lighting.lights[numLights], BZ_MODEL_LIGHT_MAX - numLights);
+    if (draw) {
+        int const own = MDLX_CollectModelLights(draw->model, draw->transform, draw->entity->frame,
+                                                &lighting.lights[numLights], BZ_MODEL_LIGHT_MAX - numLights);
+        if (!portrait) MDLX_KeepSceneLights(&lighting.lights[numLights], own);
+        numLights += portrait ? own : MDLX_AddSceneLights(draw->transform, &lighting.lights[numLights], own,
+                                                          BZ_MODEL_LIGHT_MAX - numLights);
+    }
     float ambient = numLights ? (portrait ? 0.22f : 0.0f) : (portrait ? 0.58f : 0.35f);
     float directional = portrait ? 0.62f : 0.75f;
     vec3_t lightDir = {

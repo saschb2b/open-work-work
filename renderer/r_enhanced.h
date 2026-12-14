@@ -5,6 +5,15 @@
  * programs by r_shader.h's BZ_ENHANCED_FOG_GLSL and by sd_default, sd_model and sd_particle
  * (docs/video-and-graphics-options.md#enhanced-lighting). A file of its own: r_shader.h reached the 400-line limit. */
 
+/* An omni light's share at squared distance dist2 from it, in Classic's vertex light and Enhanced alike: 1.29.2's
+ * gain * intensity * (AttenuationStart / d)^2, held at 1 near the light, with no cutoff at AttenuationEnd. Measured on
+ * Sheep Tag's ground lit by one YOlb bolt at midnight (#1351, docs/architecture/environment-lighting.md#omni-lights). */
+#define BZ_OMNI_GAIN 0.39 // ratio; fitted: retail's ground took 75000 / d^2 from intensity 30 and start 80
+#define BZ_OMNI_STR_(x) #x
+#define BZ_OMNI_STR(x) BZ_OMNI_STR_(x)
+#define BZ_OMNI_ATTEN_GLSL(dist2) \
+    "min(1.0, " BZ_OMNI_STR(BZ_OMNI_GAIN) " * light[2].a * light[1].w * light[1].w / max(" dist2 ", 1.0))"
+
 /* Enhanced fog (docs/video-and-graphics-options.md#enhanced-lighting). Visibility is 1 to fog start, 0 from fog end,
  * (1 - t^2)^2 between: haze thickening from the start, flat at both ends where the linear ramp has corners. The haze
  * colour is the authored one plus sunlight scattered toward the eye, a cos^4 lobe around the sun screened on so it
@@ -89,7 +98,6 @@
     "const float ENH_KEY_CONTRAST = 1.5;\n" /* N.L exponent around flat ground: sun-facing brighter, grazing darker */ \
     "const float ENH_KNEE_START = 0.85;\n" /* display light sum where Classic's clip becomes a shoulder */ \
     "const float ENH_KNEE_RANGE = 0.4;\n" /* headroom (asymptote 1.25): flat 1.0 -> 0.96, sun-facing 1.5 -> 1.10 */ \
-    "const float ENH_OMNI_RADIUS = 64.0;\n" /* world units; Classic's point-light falloff 1 / (d / 64 + 1)^2 */ \
     "const float ENH_EXPOSURE = 1.0;\n" /* linear gain; keeps night and shade where the light model put them */ \
     "const float ENH_DESATURATE = 0.12;\n" /* share of a bright pixel's colour replaced by its luminance */ \
     "const float ENH_DESATURATE_FULL = 0.25;\n" /* linear luminance where it is reached (0.5 on screen) */ \
@@ -140,8 +148,9 @@
     "    } else if (type == ENH_LIGHT_OMNI) {\n" \
     "      vec3 delta = light[0].xyz - worldPos;\n" \
     "      float dist = length(delta);\n" \
-    "      float fall = dist / ENH_OMNI_RADIUS + 1.0;\n" \
-    "      atten = 1.0 / (fall * fall);\n" \
+    /* The falloff carries the intensity, so the colour goes in unscaled. */ \
+    "      atten = " BZ_OMNI_ATTEN_GLSL("dist * dist") ";\n" \
+    "      direct = max(light[2].rgb, 0.0);\n" \
     "      lobe = enh_wrap(dot(n, delta) / max(dist, ENH_TINY));\n" \
     "    } else {\n" \
     "      fill += direct * mix(ENH_GROUND, 1.0, up);\n" \

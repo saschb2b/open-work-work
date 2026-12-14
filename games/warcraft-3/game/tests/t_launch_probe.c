@@ -5,6 +5,7 @@
  * test adds a function to the running script and calls it.
  */
 #include "../g_local.h"
+#include "t_utils.h"
 
 /* Adds src, which defines the function TestProbe, to the launched map's script and calls it. False when the map's
  * main() left a JASS runtime error, or TestProbe does (a failed BJassAssert, a name the script lacks). */

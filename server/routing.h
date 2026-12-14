@@ -41,4 +41,14 @@ typedef struct {
 float CM_SlideRoute(routeSlide_t const *slide);
 bool CM_AccelerateRoute(routePath_t *path, pathAccelParams_t const *params, vec2_t *dir);
 pathTexTransform_t CM_GetPathTexTransform(edict_t const *ent);
+
+#if defined(TOOL_COMMON_NO_MPQ) || defined(BZ_TESTS)
+/* The router's work counters since the last reset, for the tests and the path tools that measure it. */
+typedef struct routePerfStats_s {
+    uint32_t cache_hits, cache_misses, heatmap_iterations, pathability_checks, flow_cells_computed, closest_reachable_calls;
+    uint32_t region_labels; /* floods of label_static_components */
+} routePerfStats_t;
+void CM_ResetTestPathPerfStats(void);
+routePerfStats_t CM_GetTestPathPerfStats(void);
+#endif
 #endif

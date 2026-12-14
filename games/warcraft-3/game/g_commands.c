@@ -6,6 +6,7 @@
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
 #include "skills/s_skills.h"
+#include "jass/jass.h"
 
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
 /* Server authority and HUD share the same WC3-only selection policy. Only the
@@ -55,7 +56,7 @@ uint32_t G_GetTestSelectionChecks(void) { return test_selection_checks; }
 static bool G_DebugIsNumber(cstring_t text);
 static void G_PublishEndCinematicForHumans(edict_t *clent, bool debug_log);
 
-static uint32_t *G_SelectionFocusSlot(gameClient_t *client) {
+uint32_t *G_SelectionFocusSlot(gameClient_t *client) {
     int32_t index;
 
     if (!client || !game.clients) return NULL;
@@ -229,6 +230,12 @@ void G_SyncClientSelection(gameClient_t *client) {
     uint32_t const limit = G_SelectionLimit();
 
     if (!client) return;
+    /* A client several machines play, with none acting (a death, a script): each machine's selection is synced in the
+     * frame's view pass (G_UpdateClientSelections), so no machine is sent another's. */
+    if (G_ClientViewsAtRest(client)) {
+        client->selection_dirty = true;
+        return;
+    }
     client->selection_dirty = false;
     FOR_SELECTED_UNITS(client, ent) {
         if (count >= limit) break;
@@ -356,13 +363,13 @@ void G_SelectEntity(gameClient_t *client, edict_t *ent) {
     if (M_IsDead(ent) || (ent->s.flags & EF_NOT_SELECTABLE)) return;
     uint32_t count = 0;
     uint32_t const limit = G_SelectionLimit();
-    if (ent->selected & (1u << client->ps.number)) return;
+    if (ent->selected & G_ClientViewBit(client)) return;
     FOR_SELECTED_UNITS(client, selected) {
         (void)selected;
         had_selection = true;
         if (++count >= limit) return;
     }
-    ent->selected |= 1u << client->ps.number;
+    ent->selected |= G_ClientViewBit(client); /* the selection of the machine acting (g_views.c) */
     /* The subgroup's lowest handle acts for it (casts a Unique Cast spell, shows its card), as in 1.29.2 whatever the
      * order of selection (measured, #743); unit handles are edict numbers. So a unit of the focused unit's type with
      * a lower number takes the focus; the first selected kept it. A click in the multiselect panel still picks one
@@ -379,7 +386,7 @@ void G_DeselectEntity(gameClient_t *client, edict_t *ent) {
     if (!client || !ent) return;
     focus = G_SelectionFocusSlot(client);
     if (focus && *focus == ent->s.number) *focus = 0;
-    ent->selected &= ~(1 << client->ps.number);
+    ent->selected &= ~G_ClientViewBit(client);
 }
 
 bool G_IsEntitySelected(gameClient_t *client, edict_t *ent) {
@@ -389,7 +396,7 @@ bool G_IsEntitySelected(gameClient_t *client, edict_t *ent) {
         (!(ent->s.renderfx & RF_HIDDEN) ||
          (S_UnitUsesInvisibilityRenderFlag(ent) &&
           !S_UnitIsInvisibleToPlayer(ent, client->ps.number))) &&
-        (ent->selected & (1 << client->ps.number));
+        (ent->selected & G_ClientViewBit(client));
 }
 
 selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent) {
@@ -499,10 +506,10 @@ bool G_UnitCanSpendResources(gameClient_t *client, edict_t const *ent) {
 }
 
 void G_UpdateClientSelections(void) {
-    FOR_LOOP(i, game.max_clients) {
+    FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) {
         gameClient_t *client = game.clients + i;
         bool changed = false;
-        uint32_t bit = 1 << client->ps.number;
+        uint32_t bit = G_ClientViewBit(client);
 
         /* Inspect the raw bit here rather than FOR_SELECTED_UNITS.  The latter
          * deliberately hides dead/unselectable entities, while this pass must
@@ -538,20 +545,15 @@ void G_UpdateClientSelections(void) {
     }
 }
 
-typedef struct {
-    int32_t entity;
-    uint32_t spawn_time, selected_sound_count, generation;
-    bool valid;
-} selectionSoundState_t;
-
 typedef struct unitResponse_s {
     struct unitResponse_s *next;
     uint32_t request, entity, spawn_time, owner, generation;
     int sound;
+    int32_t view; /* the machine whose click or order queued it (G_ClientActingView), -1 the game's own: who hears it */
     bool accepted, started;
 } unitResponse_t;
 
-static selectionSoundState_t selection_sound_state[MAX_PLAYERS];
+selectionSoundState_t selection_sound_state[MAX_PLAYERS];
 static unitResponse_t *unit_responses;
 static uint32_t response_serial, selection_serial;
 
@@ -595,6 +597,12 @@ uint32_t G_UnitResponseRequest(edict_t const *ent, int sound) {
     return 0;
 }
 
+/* The view of the machine whose click or order asked for reply `request`, -1 when the game queued it itself. */
+int32_t G_UnitResponseView(uint32_t request) {
+    for (unitResponse_t *r = unit_responses; request && r; r = r->next) if (r->request == request) return r->view;
+    return -1;
+}
+
 bool G_QueueUnitResponseSound(edict_t *ent, int sound) {
     if (!ent || !sound || ent->s.player >= MAX_PLAYERS || ent->s.number >= MAX_ENTITIES) return false;
     for (unitResponse_t *r = unit_responses; r; r = r->next)
@@ -602,8 +610,9 @@ bool G_QueueUnitResponseSound(edict_t *ent, int sound) {
     unitResponse_t *r = calloc(1, sizeof(*r));
     if (!r) { fprintf(stderr, "G_QueueUnitResponseSound: out of memory\n"); return false; }
     if (!++response_serial) ++response_serial;
-    *r = (unitResponse_t){ .next = unit_responses, .request = response_serial,
-        .entity = ent->s.number, .spawn_time = ent->spawn_time, .owner = ent->s.player, .sound = sound };
+    *r = (unitResponse_t){ .next = unit_responses, .request = response_serial, .entity = ent->s.number,
+        .spawn_time = ent->spawn_time, .owner = ent->s.player, .sound = sound,
+        .view = G_ClientActingView(G_GetPlayerClientByNumber(ent->s.player)) };
     unit_responses = r;
     G_InitSounds(ent);
     ent->sound->pending = sound;

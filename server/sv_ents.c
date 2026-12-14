@@ -143,7 +143,7 @@ static uint32_t SV_FrozenSceneryFrame(clientFrame_t const *prev, uint32_t *curso
 /* Populate a client frame snapshot with all entities visible to the client.
  * The snapshot records the player state and a list of entity states that will
  * be delta-encoded and sent by SV_WriteFrameToClient. */
-void SV_BuildClientFrame(client_t *client) {
+static void SV_BuildClientFrameInView(client_t *client) {
     edict_t *clent = client->edict;
     clientFrame_t const *prev = client->built_frames ? &client->frames[(client->built_frames - 1) & UPDATE_MASK] : NULL;
     /* Snapshots live in a ring indexed by how many this client has had built, not by game frame: a rate-limited
@@ -157,7 +157,7 @@ void SV_BuildClientFrame(client_t *client) {
 
     frame->ps = clent->client->ps;
     frame->num_entities = 0;
-    frame->framenum = sv.framenum;
+    frame->framenum = sv.framenum, frame->time = sv.time;
     frame->valid = true;
     if (!svs.client_entities || svs.num_client_entities == 0) {
         frame->first_entity = 0;
@@ -240,11 +240,16 @@ void SV_BuildClientFrame(client_t *client) {
         ge->CustomizeEntity(clent->client->ps.number, edict, state);
         if ((edict->svflags & SVF_STATIC_SCENERY) && candidates[index].tier < SNAPSHOT_TIER_ON_SCREEN)
             state->frame = SV_FrozenSceneryFrame(prev, &cursor, state);
-        if (edict->selected & (1 << clent->client->ps.number)) {
-            state->renderfx |= RF_SELECTED;
-        }
         frame->num_entities++;
     }
+}
+
+/* The snapshot of a shared seat's machine is built in its own view: its camera, and the selection CustomizeEntity marks
+ * (RF_SELECTED is the game's, which knows whose selection a unit is in). */
+void SV_BuildClientFrame(client_t *client) {
+    SV_ClientView(client, CLIENT_VIEW_ENTER);
+    SV_BuildClientFrameInView(client);
+    SV_ClientView(client, CLIENT_VIEW_EXIT);
 }
 
 static entityState_t const *SV_Baseline(uint32_t number) {
@@ -281,7 +286,9 @@ void SV_WritePlayerstateToClient(clientFrame_t const *from, clientFrame_t const 
  * frame (it may advance per-player state); the replay recorder reuses these bytes for its views of the player. */
 void SV_QueueFrameForClient(client_t *client) {
     uint8_t data[MAX_GAME_DATAGRAM_SIZE];
+    SV_ClientView(client, CLIENT_VIEW_ENTER);
     uint32_t size = ge->WriteClientDatagram(client->edict, data, sizeof(data));
+    SV_ClientView(client, CLIENT_VIEW_EXIT);
     if (size > sizeof(data)) {
         fprintf(stderr, "SV_WriteFrameToClient: game datagram too large (%u)\n", (unsigned)size);
         size = 0;
@@ -306,8 +313,9 @@ void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t s
     uint32_t start_size = client->netchan.message.cursize;
 
     MSG_WriteByte(&client->netchan.message, svc_frame);
-    MSG_WriteLong(&client->netchan.message, sv.framenum);
-    MSG_WriteLong(&client->netchan.message, sv.time);
+    /* The frame's own number and time: a delayed observer's snapshot was built a while ago (sv_delay.c). */
+    MSG_WriteLong(&client->netchan.message, frame->framenum);
+    MSG_WriteLong(&client->netchan.message, frame->time);
     MSG_WriteLong(&client->netchan.message, oldframe ? oldframe->framenum : (uint32_t)-1);
     SZ_Write(&client->netchan.message, data, size);
     SV_WritePlayerstateToClient(oldframe, frame, &client->netchan.message);
@@ -316,7 +324,7 @@ void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t s
     client->queued_frame.start = start_size, client->queued_frame.end = client->netchan.message.cursize;
 
     if (!Netchan_IsSequenced(&client->netchan)) { // lossless transport: the client holds what we sent
-        client->lastframe = sv.framenum;
+        client->lastframe = frame->framenum;
         client->delta_base.slot = slot;
         client->delta_base.ordinal = client->built_frames;
     }
@@ -339,13 +347,19 @@ void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t s
  * frame, so its acknowledgement says the client holds it. This was recorded before sending, against the packet's
  * expected sequence, so a frame the netchan dropped (overflowed message) still became a delta base. */
 uint32_t SV_WriteFrameToClient(client_t *client) {
-    struct netchan *chan = &client->netchan;
-    uint32_t const sequence = chan->outgoing_sequence + 1;
+    uint32_t const sequence = client->netchan.outgoing_sequence + 1;
     SV_QueueFrameForClient(client);
-    uint32_t const bytes = Netchan_Transmit(NS_SERVER, chan);
+    return SV_TransmitFrame(client, sequence);
+}
+
+/* Send the frame just queued, expected in packet `sequence` (outgoing_sequence + 1 before it was queued, which may
+ * have sent a unicast on its own), and remember that packet as the one carrying the client's newest snapshot. */
+uint32_t SV_TransmitFrame(client_t *client, uint32_t sequence) {
+    struct netchan *chan = &client->netchan;
+    uint32_t const bytes = Netchan_Transmit(NS_SERVER, chan), slot = (client->built_frames - 1) & UPDATE_MASK;
     if (Netchan_IsSequenced(chan) && chan->unreliable_sequence == sequence) {
         typeof(*client->sent_frames) *sent = &client->sent_frames[sequence % (sizeof(client->sent_frames) / sizeof(*client->sent_frames))];
-        *sent = (typeof(*sent)){ .sequence = sequence, .framenum = sv.framenum, .slot = (client->built_frames - 1) & UPDATE_MASK,
+        *sent = (typeof(*sent)){ .sequence = sequence, .framenum = client->frames[slot].framenum, .slot = slot,
                                  .ordinal = client->built_frames };
     }
     return bytes;

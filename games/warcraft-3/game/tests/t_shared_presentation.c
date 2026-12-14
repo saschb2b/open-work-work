@@ -3,6 +3,7 @@
  * JASS context: retail runs the call on every machine, so every player's client gets it and a query answers each
  * machine its own value (docs/games/warcraft-3/jass-local-player.md). */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "jass/jass.h"
 #include <string.h>

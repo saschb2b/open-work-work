@@ -15,12 +15,16 @@
 #define ED_RAND_ANY '/' // a random item id's level character for any level
 #define ED_CHANCE_W 0.2f // of the row; an item's chance column, "100%" with room, the name taking the rest
 
-/* A random item's class as an index of the class menu (0 any), else -1: the id is no random item. */
-static int32_t Ed_RandClass(uint32_t id) {
+int32_t Ed_RandClass(uint32_t id) {
     char const *c = (char const *)&id;
     int32_t const k = c[1] == 'Y' ? 0 : c[1] - 'i' + 1;
     bool const rand = c[0] == 'Y' && c[2] == 'I' && (c[3] == ED_RAND_ANY || isdigit((unsigned char)c[3]));
     return rand && k >= 0 && k < ED_CLASSES ? k : -1;
+}
+
+/* The id World Editor stores for a random item of a level (0 any, else the level + 1, 0 to 9) and a class (0 any). */
+uint32_t Ed_RandItem(uint32_t level, uint32_t cls) {
+    return MAKEFOURCC('Y', cls ? 'i' + cls - 1 : 'Y', 'I', level ? '0' + MIN(level - 1, 9) : ED_RAND_ANY);
 }
 
 /* The drops in list order: the record's own sets when it has any (Use Custom Item Table, which leaves no table),

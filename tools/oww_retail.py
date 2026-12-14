@@ -299,7 +299,7 @@ def wait_for(prefix: Path, result: str, games: list[subprocess.Popen], driver: s
             ended = next(game for game in games if game.poll() is not None)
             return None, f"the {'guest ' * (ended is not games[0])}game ended (exit {ended.returncode})"
         if driver and driver.poll() is not None:
-            return None, f"the driver ended (exit {driver.returncode})"
+            return None, f"the {getattr(driver, 'what', 'driver')} ended (exit {driver.returncode})"
         time.sleep(POLL_S)
     return None, f"no {result} after {timeout:.0f}s" if result else f"ran {timeout:.0f}s"
 
@@ -408,11 +408,20 @@ def stop_recorders(recorders: list[Recorder]) -> list[str]:
 def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "", size: str = "1024x768",
         fullscreen: bool = False, driver: str = "", game_args: list[str] | None = None,
         out: str = "", clicks: str = "", lan: bool = False, guest_prefix: str = "",
-        capture: Capture | None = None) -> tuple[bool, str]:
+        capture: Capture | None = None, script: str = "") -> tuple[bool, str]:
     """One retail run; see the module's text. Answers whether the result came (or the time ran out with no result
-    asked for) and what to read."""
+    asked for) and what to read. script: an input script (tools/oww_input.py) run like a driver, in fullscreen."""
     if not linux():
         return False, "retail: Linux only (on Windows run Warcraft III.exe as it is)"
+    if script:
+        import oww_input
+        try:
+            steps = oww_input.parse(script, oww_input.RETAIL)
+        except oww_input.ScriptError as err:
+            return False, f"retail --do: {err}"
+        if driver:
+            return False, "retail: --do and --driver both drive the game; pass one"
+        fullscreen = True  # in windowed mode 1.29.2 maps the pointer wrongly; fullscreen clicks land 1:1
     import fcntl
     left = cleanup()
     data = oww.data_dir()
@@ -470,6 +479,9 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
                 games.append(owned(cmd, cwd=data, env=env, stdin=subprocess.DEVNULL, stdout=sink,
                                    stderr=subprocess.STDOUT))
         drv = owned(["/bin/sh", "-c", driver], env=envs[0], stdin=subprocess.DEVNULL) if driver else None
+        if script:  # stands for the driver: the run ends when it does
+            shots = RETAIL / "shots" / time.strftime("%Y%m%d-%H%M%S")
+            drv = oww_input.RetailScript(steps, envs[0]["DISPLAY"], size, shots)
         if clicks:  # the clicks the map asks for (tools/oww_clicks.py)
             import oww_clicks
             for old in result_files(pfx, clicks):
@@ -490,7 +502,9 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
             oww.stop_child(game)
         if clicker:
             clicker.close()
-        for child in (drv, *xvfbs, *holders):
+        if script and drv:  # before the Xvfb goes: the script's last XTest call needs its display
+            drv.close()
+        for child in (drv if not script else None, *xvfbs, *holders):
             if child:
                 oww.stop_child(child)
         for record in records:
@@ -498,6 +512,8 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
         for lock in locks:
             lock.close()
     head = [f"retail: stopped what {len(left)} ended runs left"] if left else []
+    if script and drv:
+        head += [f"retail: shot {p}" for p in drv.shots] + ([f"retail: FAILED {drv.error}"] if drv.error else [])
     log = " and ".join(map(str, logs))
     if target:
         return True, "\n".join([*head, f"retail: {target} after {time.monotonic() - started:.0f}s; game log {log}",

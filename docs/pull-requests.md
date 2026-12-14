@@ -69,8 +69,9 @@ first `##` heading; 80–220 words target total (300-word hard cap); keep paragr
   (or `APPDATA`/`XDG_DATA_HOME=build/pr-home` on a hand-rolled launch). #58's shots saved theirs into the player's
   own folder by hand and left `Maps\Minimap` and `Maps\Retail` in `%APPDATA%\warcraft-3`.
 - **Before** is the base branch's build, not a guess: `tools/oww.py shot ... --base` shoots the same scene with
-  the build of the merge-base with `origin/dev` (or `--base REF`), kept in `build/baseline/src` and rebuilt
-  incrementally, and prints both pictures with a Before | After compare.
+  the build of the merge-base with `origin/dev` (or `--base REF`), kept in the main checkout's
+  `build/baseline/src`, which every worktree shares, and rebuilt incrementally, and prints both pictures with a
+  Before | After compare.
 - **Side by side and measured:** `tools/oww.py compare before.jpg after.jpg [retail.jpg] [--crop x,y,w,h --zoom N]`
   writes one labelled JPEG and prints the mean and largest difference and the box of the pixels that changed, so a
   claim like "only the minimap moved" is checked rather than eyeballed.
@@ -92,7 +93,8 @@ tools/oww.py media 49 before.jpg after.jpg retail.jpg --prefix minimap   # Befor
 ```
 
 `media` shrinks each picture to a JPEG 1280 px wide (a GIF goes up as it is), commits it into `pr-N/` in a private
-detached worktree (`build/pr-media-upload`, so no local `pr-media` branch is touched), pushes, starts again from
+detached worktree (the main checkout's `build/pr-media-upload`, one for every worktree and taken in turns under a
+lock, so no local `pr-media` branch is touched), pushes, starts again from
 the new tip when another push won the race, and prints each picture's raw URL pinned to that commit,
 `https://raw.githubusercontent.com/saschb2b/open-work-work/<sha>/pr-N/<name>.jpg`, plus the Markdown table for
 `## Proof`. A pinned URL never changes when `pr-media` moves on. It refuses files of the game's data folder and of

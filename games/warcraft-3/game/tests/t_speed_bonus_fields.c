@@ -7,6 +7,7 @@
  * armor reduction. The engine read Wind Walk's DataA times 0.01, set a unit under a speed item to MaxUnitSpeed
  * whatever its modifiers, and took Frenzy's DataB off the armor. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

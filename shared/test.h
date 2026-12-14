@@ -49,9 +49,14 @@ void Test_SetBeforeEach(void (*fn)(void));
 void Test_SetStop(int (*fn)(void));
 /* Scratch file path private to this test process: <TMPDIR>/openwarcraft3-tests-<pid>/<name>. Concurrent suites
  * (e.g. several worktrees running `make test`) never share a file. The directory starts empty, even when an earlier
- * process with the same pid left one, and it and its files are removed at exit.
+ * process with the same pid left one, and it and its files are removed at exit. The process holds the lock of the
+ * folder's .owner file while it runs, and the first Test_TempPath removes the folders of runs that have ended
+ * (Test_SweepStale), so a run killed before its exit leaves nothing for long.
  * The result lives in a 32-entry ring; copy it if a test needs more paths alive at once. */
 const char *Test_TempPath(const char *name);
+/* Remove root's openwarcraft3-tests-<pid> folders whose run has ended: owner lock free, or, without an owner file,
+ * pid gone and a day old. */
+void Test_SweepStale(const char *root);
 /* Remove a directory tree; Test_FreshDir leaves an empty directory (its parent must exist), 0 on success. */
 void Test_RemoveTree(const char *root);
 int  Test_FreshDir(const char *dir);

@@ -127,38 +127,57 @@ jobs:
     # A skipped draft job must not satisfy the ready PR's required Linux check.
     name: ${{ github.event.pull_request.draft && 'deferred on draft' || 'build and test (Linux)' }}
     needs: changes
-    # The classifier is skipped on dev pushes, which always test the integrated tree.
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
+    # GitHub never evaluates a skipped job's name, so a skip reports no "build and test (Linux)" and leaves a ready
+    # PR blocked. The job therefore runs on every ready PR and a docs-only one skips its steps (RUN_TESTS below).
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     env:
+      # The classifier is skipped on dev pushes, which always test the integrated tree. Not BUILD: make reads that.
+      RUN_TESTS: ${{ github.event_name == 'push' || needs.changes.outputs.code == 'true' }}
       CCACHE: ccache
       CCACHE_DIR: ${{ github.workspace }}/build/ccache
       CCACHE_MAXSIZE: 256M
       CCACHE_COMPILERCHECK: content
     steps:
-      - uses: actions/checkout@v7
+      - name: Docs only, nothing to build
+        if: env.RUN_TESTS != 'true'
+        run: echo "No code changed; the Linux build and tests are not needed."
+      - if: env.RUN_TESTS == 'true'
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/linux-deps
+      - if: env.RUN_TESTS == 'true'
+        uses: ./.github/actions/linux-deps
       # One shared snapshot per day bounds storage even when dev merges hundreds of PRs.
       - id: day
+        if: env.RUN_TESTS == 'true'
         run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - name: Restore compiled test objects
         id: objects
+        if: env.RUN_TESTS == 'true'
         uses: actions/cache/restore@v6
         with:
           path: build/ccache
           key: commands-v1-${{ runner.arch }}-${{ steps.day.outputs.date }}
           restore-keys: commands-v1-${{ runner.arch }}-
       - name: Build
+        if: env.RUN_TESTS == 'true'
         run: make -j"$(nproc)" WERROR=1 FFMPEG=1 build
       # The AI diagnostics live behind #ifdefs no other build defines; the compiler's front end alone keeps them
       # compiling (docs/games/warcraft-3/player-ai.md, Diagnostic Commands).
       - name: AI trace code compiles (front end only)
+        if: env.RUN_TESTS == 'true'
         run: make -j"$(nproc)" WERROR=1 FFMPEG=1 WC3_DEBUG_AI=1 WC3_TRACE_AI=1 check-game check-jass
+      # The build compiles modules in parallel shards; each source must also compile alone, whatever shard it lands
+      # in (docs/build-and-renderer-platforms.md#parallel-unity-shards).
+      - name: Every source compiles on its own (front end only)
+        if: env.RUN_TESTS == 'true'
+        run: make -j"$(nproc)" WERROR=1 FFMPEG=1 check-standalone
       - name: Test
+        if: env.RUN_TESTS == 'true'
         run: make WERROR=1 FFMPEG=1 test
       - name: Report compiler cache hits
+        if: env.RUN_TESTS == 'true'
         run: ccache --show-stats
       - name: Share the default branch cache with future PRs
         if: github.event_name == 'push' && steps.objects.outputs.cache-hit != 'true'

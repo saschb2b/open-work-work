@@ -2,6 +2,7 @@
 #include "cl_control_groups.h"
 #include "cl_replay.h"
 #include "ui_layout.h"
+#include "client/cl_editor.h"
 
 #include <stdlib.h>
 #include <strings.h>
@@ -406,6 +407,7 @@ static void CL_AddUITestCommands(void) {
     Cmd_AddCommand("click_at", CL_ClickAt_f);
     Cmd_AddCommand("mouse_at", CL_MouseAt_f);
     Cmd_AddCommand("key_press", CL_KeyPress_f);
+    CL_EditorInputInit(); /* ed_move, ed_click, ed_key, ed_type, ...: tools/oww_input.py's verbs (cl_editor_input.c) */
 }
 
 /* A controller's final A-up can be queued immediately before its device-removal
@@ -2218,10 +2220,10 @@ static keyCode_t CL_SDLKeyToKeyCode(int sym) {
 
 static void CL_InputKeyEvent(keyCode_t key, uint32_t mods, bool down, uint32_t time) {
     if (key == K_LALT || key == K_RALT) mods &= ~KEY_MOD_ALT;
+    /* SDL may deliver a short press's down and up events in one poll pass; Key_Event runs each edge's binding at once
+     * (Cbuf_ExecuteNow) before the next event can cancel held camera state. It used to run the buffer here, which also
+     * spent a frame of a script's pending wait on every key edge. */
     Key_Event(key, mods, down, time);
-    /* SDL may deliver a short press's down and up events in one poll pass;
-     * execute each edge before the next event can cancel held camera state. */
-    Cbuf_Execute();
 }
 
 static uint32_t CL_BindMods(SDL_Keymod m) {
@@ -2585,7 +2587,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
 }
 
 void CL_Input(void) {
-    CL_InputEvents(SDL_PollEvent);
+    CL_InputEvents(CL_ScriptedInputPoll);
 }
 
 bool CL_InputFocused(void) { return input.focus; }
@@ -3503,6 +3505,9 @@ TEST(client_input, message_mode_two_has_its_own_prompt_and_command) {
     uiFrame_t const shift = { .stat = UI_STAT_CLIENT_MESSAGE_TEXT, .text = "To All: ", .value = 1 };
 
     strlcpy(old_binding, Key_GetBinding(K_ENTER, KEY_MOD_SHIFT), sizeof(old_binding));
+    /* The send executes the command buffer, so a line an earlier test queued (CL_RebuildMenu's menu_main, a rejoin's
+     * connect) went to the server ahead of say_all; it showed once the parallel unity shards changed the test order. */
+    Cbuf_Clear();
     if (add_command) Cmd_AddCommand("messagemode2", CL_ChatOpen2_f);
     cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
     input.focus = true;

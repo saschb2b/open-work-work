@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "g_unitrow.h"
+#include "jass/jass.h"
 
 static soundPolicy_t sound_index_policy[MAX_SOUNDS];
 static UnitAckSounds_t const *sound_index_row[MAX_SOUNDS];
@@ -218,7 +219,14 @@ void G_PlaySound(vec3_t const *origin, edict_t *ent, int channel, int index, flo
         policy.user = ent ? ent->s.number : 0;
         if (ent && (channel & CHAN_OWNER) && (channel & 7) == CHAN_VOICE) policy.cooldown_ms = 250;
         if (request) policy.flags |= SOUND_RESPONSE; /* Options, Sound, Unit Responses lets its player mute it */
+        /* A reply plays on the machine whose click or order asked for it (#1391); it is played a frame later, when no
+         * machine acts, so it reached both machines of a shared seat. What the game sends next reaches every view. */
+        int32_t const view = G_UnitResponseView(request);
+        edict_t *const owner = view >= 0 ? G_GetPlayerEntityByNumber(ent->s.player) : NULL;
+        int32_t const was = owner ? G_ClientActingView(owner->client) : -1;
+        if (owner) gi.UnicastView(owner, view);
         GI_EmitSound(&gi, origin, ent, channel, index, volume, attenuation, timeofs, &policy);
+        if (owner) gi.UnicastView(owner, was);
     } else GI_EmitSound(&gi, origin, ent, channel, index, volume, attenuation, timeofs, NULL);
 }
 

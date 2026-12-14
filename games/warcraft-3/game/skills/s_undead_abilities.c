@@ -695,16 +695,21 @@ BZ_ABILITY_PROC(CAbilityRaiseDead) {
 #define BZ_BPOC MAKEFOURCC('B', 'p', 'o', 'c') // rawcode; caster Possession damage amp
 #define BZ_POS_MAGIC_IMMUNE 1u // Bpos.data bit; authored DataD > 0 during channel
 
-static void possession_select_target(edict_t *target) {
+/* The possessed unit becomes the selection of each of the player's machines that had the caster selected (`had`, the
+ * caster's `selected` before it died), or of the player's own when none had; only the view in place got it, so a
+ * co-op guest who had the caster selected lost it and got nothing (#1392). */
+static void possession_select_target(edict_t *target, uint32_t had) {
     gameClient_t *client;
     uint32_t const player = target ? target->s.player : MAX_PLAYERS;
-    uint32_t const bit = player < MAX_PLAYERS ? 1u << player : 0;
-    if (!bit || !(client = G_GetPlayerClientByNumber(player)) ||
+    if (player >= MAX_PLAYERS || !(client = G_GetPlayerClientByNumber(player)) ||
         !client->connected || client->ps.number != player) return;
-    FILTER_EDICTS(selected, selected->inuse && (selected->selected & bit))
-        G_DeselectEntity(client, selected);
-    G_SelectEntity(client, target);
-    G_FocusSelectedUnit(client, target);
+    uint32_t const mask = had & G_ClientSelectionMask(client) ? had : 1u << player;
+    FOR_SELECTING_VIEWS(client, mask) {
+        FILTER_EDICTS(selected, selected->inuse && (selected->selected & G_ClientViewBit(client)))
+            G_DeselectEntity(client, selected);
+        G_SelectEntity(client, target);
+        G_FocusSelectedUnit(client, target);
+    }
     G_SyncClientSelection(client);
 }
 
@@ -741,6 +746,7 @@ static void possession_clear_status(edict_t *ent, uint32_t code) {
 }
 
 static void possession_takeover(edict_t *caster, edict_t *target) {
+    uint32_t const had = caster->selected; /* the caster's death clears it */
     /* Apos/ACps do not apply the Bpos/Bpoc channel statuses. Retail still
      * plays their authored one-shot models at both endpoints on completion. */
     G_SpawnAbilityEffectTarget(BZ_BPOC, WC3_EFFECT_TARGET, 0, caster, "overhead", true);
@@ -754,7 +760,7 @@ static void possession_takeover(edict_t *caster, edict_t *target) {
     /* Spawn after the ownership and caster-death transitions so neither can
      * replace the target's presentation state before this one-shot is queued. */
     G_SpawnAbilityEffectTarget(BZ_BPOS, WC3_EFFECT_TARGET, 0, target, "overhead", true);
-    possession_select_target(target);
+    possession_select_target(target, had);
 }
 
 /* Persist this callback while the impact animation is still playing. */
