@@ -42,6 +42,8 @@ Nohero=Unable to target Heroes.
 Notfriendly=Unable to target friendly units.
 Notneutral=Unable to target neutral units.
 Targetair=Must target an air unit.
+Targethero=Must target a Hero.
+Resistantskin=This unit has Resistant Skin.
 TestTrigstr=TRIGSTR_0
 [Acan]
 Art=TestUI\\CommandButtons\\BTN-Acan.blp
