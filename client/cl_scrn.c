@@ -171,22 +171,28 @@ rect_t SCR_ViewBlendRect(rect_t const *scene) {
 }
 
 /* Server-authored screen overlay: the textured filter wins; cinefade is the
- * untextured black overlay for games that only publish a fade alpha. */
+ * untextured black overlay for games that only publish a fade alpha.
+ * Fix (#1349): the quad covered the picture's band only, so on a window wider than the HUD root the world beside the
+ * console and the upper bar stayed lit under a dialog's dim or a fade. It now covers the whole scene, and the texture
+ * coordinates run on past the band's edges, so the picture still spans the band and its edge rows clamp (or repeat,
+ * as the filter's wrap says) where the world shows above and below it. Inside the root the HUD and the world mask
+ * still cover those rows. */
 void SCR_SetupViewBlend(viewDef_t *view, player_t const *ps, texture_t const *const *pics) {
     uint32_t const image = ps->cinefilter_image;
+    rect_t const scene = CL_Canvas()->scene, band = SCR_ViewBlendRect(&scene);
+    box2_t const uv = ps->cinefilter_color.a > 0 ? ps->cinefilter_uv : MAKE(box2_t, .max = { 1, 1 });
+    float const dv = (uv.max.y - uv.min.y) / band.h;
 
     view->blend.texture = NULL;
     view->blend.color = MAKE(color32_t, 0, 0, 0, 0);
     view->blend.mode = BLEND_MODE_BLEND;
-    view->blend.uv = MAKE(rect_t, 0, 0, 1, 1);
+    view->blend.uv = MAKE(rect_t, uv.min.x, uv.min.y - (band.y - scene.y) * dv, uv.max.x - uv.min.x, scene.h * dv);
     view->blend.wrap = TEXMAP_FLAG_NONE;
-    view->blend.rect = SCR_ViewBlendRect(&CL_Canvas()->scene);
+    view->blend.rect = scene;
     if (ps->cinefilter_color.a > 0) {
-        box2_t const uv = ps->cinefilter_uv;
         view->blend.texture = image > 0 && image < MAX_IMAGES ? pics[image] : NULL;
         view->blend.color = ps->cinefilter_color;
         view->blend.mode = (BLEND_MODE)ps->cinefilter_blendmode;
-        view->blend.uv = MAKE(rect_t, uv.min.x, uv.min.y, uv.max.x - uv.min.x, uv.max.y - uv.min.y);
         view->blend.wrap = (TEXMAP_FLAGS)(ps->cinefilter_texmapflags & TEXMAP_FLAG_WRAP_UV);
     } else if (ps->cinefade > 0) {
         view->blend.color.a = (uint8_t)(MIN(ps->cinefade, 1.0f) * 255);

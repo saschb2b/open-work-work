@@ -69,6 +69,9 @@ window bottom, instead of wall art. Repeating the retail side tiles (and, for cl
   the entire world. It keyed on `LAYER_BACKGROUND` until then, a layer WC3 never writes, so the computer's
   perspective drew black boxes where the console would be. At 4:3 the root is the whole scene and the frame looks as
   it always did. Tests: `test core 'client_canvas_mask*'`.
+- **The view blend covers the world beside the bars.** A dialog's dim, a cine filter and a fade draw over the whole
+  scene, so no corner beside the console or the upper bar stays lit
+  ([cine filter](../games/warcraft-3/cine-filter.md#beside-the-bars)).
 - **The marquee clamps only over the console.** `SCR_LayoutClampSelectionRect` takes the camera image's bottom
   (`viewport.y`) as the line and clamps against console frames in the marquee's columns, so beside the console a
   drag runs to the window bottom.

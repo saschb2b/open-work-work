@@ -208,11 +208,11 @@ static bool ai_boulder_life(edict_t *target) {
     return G_UnitIsHero(target) || (target->health.value >= AI_BOULDER_MIN && target->health.value <= AI_BOULDER_MAX);
 }
 
-/* A lone golem waits for a hit even after the enemy stops. Only support permits an opener.
- * BZ_COMPAT_GUESS: a camp mate attacking the same unit stands for support. The alert already woke
- * sleepers, so use their permission to sleep at night to distinguish them from an already awake ally. */
-static bool ai_boulder_target(edict_t *caster, edict_t *target) {
-    if (!ai_boulder_life(target)) return false;
+/* Support for a creep's opener on `target`: a lone golem waits for a hit even after the enemy stops, and so does a
+ * lone Storm-hag with its Sleep (#1125, #1247). BZ_COMPAT_GUESS: a camp mate attacking the same unit stands for
+ * support. The alert already woke sleepers, so use their permission to sleep at night to distinguish them from an
+ * already awake ally. */
+static bool ai_camp_support(edict_t *caster, edict_t *target) {
     FILTER_EDICTS(ally, ally != caster && ally->inuse && ally->s.player == caster->s.player &&
                   S_UnitAttackTarget(ally) == target && S_SpellIsAliveTarget(ally) &&
                   !G_UnitHasFlag(ally, UNIT_FLAG_PAUSED)) {
@@ -233,7 +233,11 @@ static bool ai_cast_enemy_valid(edict_t *caster, abilityitem_t const *item, uint
     if (!ai_cast_target_valid(caster, item, level, target, true)) return false;
     if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && caster->class_id == MAKEFOURCC('n','g','s','t') &&
         G_AbilityCode(item->code) == MAKEFOURCC('A','C','t','b'))
-        return ai_boulder_target(caster, target);
+        return ai_boulder_life(target) && ai_camp_support(caster, target);
+    /* #1247: a creep sleeps an enemy it acquires only when a camp mate already fights it, or as the enemy's hit
+     * lands (ai_hit_reply, with the measured rates). Native slept every enemy at acquisition. */
+    if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && G_AbilityCode(item->code) == MAKEFOURCC('A','C','s','l'))
+        return ai_camp_support(caster, target);
     return !hostile || !hostile->worth || hostile->worth(caster, item->code, target);
 }
 
@@ -878,13 +882,15 @@ static bool ai_cast_policy_unit(edict_t const *unit) {
         (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE || level.bots[unit->s.player].vm);
 }
 
-/* The order followed the hit by 1 ms in 1.29.2. React to the actual attacker on this tick, before
- * the ordinary retaliation order, without borrowing support or selecting another enemy. */
-static void ai_boulder_reply(edict_t *unit, edict_t *attacker) {
-    uint32_t const code = MAKEFOURCC('A','C','t','b');
+/* A creep's opener `code` cast back at the enemy whose hit just landed: Hurl Boulder followed the hit by 1 ms in
+ * 1.29.2 (#1125), and a Storm-hag ordered its Sleep in the frame a Rifleman's shot hit it (#1247). React to the actual
+ * attacker on this tick, before the ordinary retaliation order, without borrowing support or selecting another enemy.
+ * BZ_COMPAT_GUESS: retail's Sleep does not come on every such hit. Of nine lone hags shot by Riflemen for 20 s
+ * (creep-sleep-rifle.j) six ever slept, on 11 of the 32 hits that found Sleep ready, and three never
+ * did in 29; the gate is not a per-hit roll and is not known, so every ready hit is answered here. */
+static void ai_hit_reply(edict_t *unit, edict_t *attacker, uint32_t code) {
     uint32_t const rank = G_UnitAbilityLevel(unit, code);
-    if (!rank || !ai_boulder_life(attacker) || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) ||
-        S_SpellPendingCode(unit)) return;
+    if (!rank || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || S_SpellPendingCode(unit)) return;
     abilityitem_t const item = S_AbilityItem(code);
     if (!ai_cast_usable(unit, &item, rank) || !ai_cast_target_valid(unit, &item, rank, attacker, true)) return;
     S_SpellIssues(unit);
@@ -916,8 +922,10 @@ void S_AIAncestralSpirit(edict_t *unit) {
  * on this hit is too late. Leave the hit itself and its mitigation to the normal damage path. */
 void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit) {
     if (!ai_cast_policy_unit(unit) || !attacker || !S_SpellIsEnemy(unit, attacker) || S_SpellIsChanneling(unit)) return;
-    if (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE && unit->class_id == MAKEFOURCC('n','g','s','t'))
-        ai_boulder_reply(unit, attacker);
+    if (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE && unit->class_id == MAKEFOURCC('n','g','s','t') &&
+        ai_boulder_life(attacker))
+        ai_hit_reply(unit, attacker, MAKEFOURCC('A','C','t','b'));
+    if (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE) ai_hit_reply(unit, attacker, MAKEFOURCC('A','C','s','l'));
     /* A Footman dealing scripted magic damage still provoked the change. A Sorceress dealing
      * the same damage never did. The attacker matters, even when the hit is not a weapon strike. */
     if (life_before_hit <= AI_DEFENSIVE_LIFE && unit->class_id == MAKEFOURCC('o','s','p','w') &&

@@ -529,6 +529,9 @@ bool CL_GameCameraUsesWorldUp(void);
 float CL_GameLerpDegrees(float a, float b, float fraction);
 cstring_t CL_GameOrderQueueReleaseCommand(void);
 bool CL_GameBuildCursorBlocked(vec3_t const *origin);
+/* Moves the build cursor's ghost to where the game will build a structure whose footprint is WIDTH x HEIGHT pathing
+ * cells (0 x 0 for none), so the snap rule stays the game's. */
+void CL_GameSnapBuildCursor(vec3_t *origin, uint32_t width, uint32_t height);
 void CL_GameModifyBuildPathing(vec2_t const *point, uint8_t *flags);
 bool CL_GameBuildPathingBlocked(vec2_t const *point,
                                 uint8_t pathing,
