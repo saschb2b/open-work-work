@@ -2648,13 +2648,12 @@ DestructableData_t const *G_DestructableData(uint32_t id) {
     return row ? row : &zero;
 }
 
-/* TFT stores collision in UnitBalance; ROC stores it in UnitData. */
-float G_UnitCollision(uint32_t id) {
-    UnitBalance_t const *b = G_UnitBalance(id);
-    if (b && b->collision > 0.f) return b->collision;
-    UnitData_t const *d = G_UnitData(id);
-    return d ? d->collision : 0.f;
+/* TFT stores collision in UnitBalance; ROC stores it in UnitData. Takes the rows, so a unit's own rows (edict_t.data)
+ * answer for that unit: a building's edict collision is its footprint's, not this authored size (s_attack.c). */
+float G_UnitRowsCollision(UnitBalance_t const *b, UnitData_t const *d) {
+    return b && b->collision > 0.f ? b->collision : d ? d->collision : 0.f;
 }
+float G_UnitCollision(uint32_t id) { return G_UnitRowsCollision(G_UnitBalance(id), G_UnitData(id)); }
 
 /* Whether a unit's classification list (`type`: "Undead,Peon", ...) holds a word. The list moved from UnitData (ROC)
  * to UnitBalance (TFT). Takes the rows, not a rawcode, so a unit's own rows (edict_t.data) answer for that unit. */

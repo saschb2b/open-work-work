@@ -1619,12 +1619,15 @@ static float attack_minimum_range(edict_t const *ent) {
  * (tools/parity/probes/melee-reach-building.j). The engine measured buildings to the footprint too, so on a diagonal
  * it swung from up to 50 farther than retail and on a Barracks' axis walked closer. A footprint corner can stand out
  * past the circle's reach (a Town Hall's at 271): an attacker whose pathing square is pressed against the footprint
- * is in reach, as retail's swung there. */
+ * is in reach, as retail's swung there. Fix: the circle is the building's authored ucol, read from its own rows; its
+ * edict collision is half its pathing core (a Barracks' 128, a Town Hall's 192), which a Tauren reached a Barracks'
+ * diagonal at 256 instead of retail's 284 by (t_structure_reach_ucol.c). */
 static float attack_target_distance(edict_t const *ent, edict_t const *target) {
     float const edge = MAX(0.0f, ent ? ent->collision : 0.0f);
-    float footprint, circle;
+    float footprint, circle, tcol;
     if (!ent || !target) return FLT_MAX;
-    circle = MAX(0.0f, Vector2_distance(&target->s.origin2, &ent->s.origin2) - edge - MAX(0.0f, target->collision));
+    tcol = G_UnitIsStructure(target) ? G_UnitRowsCollision(target->data.UnitBalance, target->data.UnitData) : target->collision;
+    circle = MAX(0.0f, Vector2_distance(&target->s.origin2, &ent->s.origin2) - edge - MAX(0.0f, tcol));
     if ((G_UnitIsStructure(target) || G_IsDestructable(target)) && target->pathtex &&
         (footprint = CM_DistanceToPathingFootprint(target, &ent->s.origin2)) < FLT_MAX) {
         footprint = MAX(0.0f, footprint - edge);
