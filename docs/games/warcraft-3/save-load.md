@@ -78,6 +78,10 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 236 (browser 96) adds `edict_t.facegoal`, `facestep` and `facefrom` (#1568, [SetUnitFacingTimed](unit-facing.md#setunitfacingtimed)):
+a unit's timed turn, its goal, the radians each 0.03 s update turns and the call's moment. A `facestep` of 0 is no
+turn.
+
 Version 234 (browser 94) adds `unitState_t.autocast_scan` (#1247, [the idle scan](autocast.md#the-idle-scan)): the
 time of an idle unit's next autocast scan, every 3 s from its creation and moved by each order. 0 reads as the
 unit's `spawn_time`.

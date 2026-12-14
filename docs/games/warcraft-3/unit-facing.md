@@ -68,14 +68,33 @@ the drawn facing trails.
   0.4) turned alike: a gameplay facing turning at `turnRate` would have split them. The engine gave the same angles
   at the 0.1 s tick boundaries (Footman 23, 104 and 138 degrees at 0.1, 0.3 and 0.4 s; Knight 14, 74 and 100).
 
-## What stays different
+### SetUnitFacingTimed
 
-- `SetUnitFacingTimed` sets the gameplay facing at once. 1.29.2 turns it over the duration, by angle × 0.03 / duration
-  an update, and stops a few degrees short (172.8 degrees of 180 for 0.5 and 1.0 s; #1568).
+`tools/parity/probes/set-unit-facing-timed.j` (#1568): 63 Footmen facing east got `SetUnitFacingTimed` to 90, 180 or
+270 over 0.25 to 3.0 s, at three phases of the 0.03 s update; `GetUnitFacing` 1.5 s after the duration:
+
+| Goal | 0.25 s | 0.5 s | 0.75 s | 1.0 s | 1.5 s | 2.0 s | 3.0 s |
+|---|---|---|---|---|---|---|---|
+| 90 | 86.4 | 81.0 | 79.2 | 81.0 | 79.2 | 79.65 | 79.2 |
+| 180 | 172.8 | 172.8 | 172.8 | 172.8 | 169.2 | 170.1 | 169.2 |
+| 270 | 273.6 | 279.0 | 280.8 | 279.0 | 280.8 | 280.35 | 280.8 |
+
+- The gameplay facing turns the short way by |angle| × 0.03 / duration on each update after the call, and stops on
+  the first update that leaves it within 0.2 rad (11.46 degrees) of the goal: every value above, at every phase. So
+  it ends 0 to 11.46 degrees short, more when the step is small. A duration of 0 sets the goal at once.
+- An arrow ordered at a target at 180 during a 1.0 s turn to 180 fired in the call from 1.05 s on, within the
+  0.2 rad gate ([attack swing rate](attack-swing-rate.md)), which the 32nd update reaches at 0.96 s.
+- The engine keeps the turn in `edict_t.facegoal`, `facestep` and `facefrom`, set by the native (`api_unit.h`) and
+  run by `M_TurnTimed` (`m_facing.c`) on each update of a tick after the call (`move_turn_count`), before the drawn
+  facing follows. The unit's own turn (`unit_turn_toward`) and `SetUnitFacing` end it. Before, the native set the goal
+  at once and ignored the duration.
+- Not measured: whether a move order or another turn ends a timed turn in 1.29.2, and a step longer than the angle
+  left (the engine stops at the goal).
 
 ## Tests
 
 `games/warcraft-3/game/tests/t_unit_facing.c`: `GetUnitFacing` trails `SetUnitFacing` by the curve through
 `G_RunFrame` for two levels, worked by hand. `CreateUnit`, `RestoreUnit` and `BlzSetUnitFacingEx` set both angles. A
 save in the middle of a turn keeps it (save 227). `t_set_unit_facing_now.c`: `SetUnitFacing` sets the gameplay facing
-in the call, before any tick, and leaves the drawn one where it was.
+in the call, before any tick, and leaves the drawn one where it was. `t_set_unit_facing_timed.c`: the timed turn's finals and its linear
+turn from the call, a zero duration, `SetUnitFacing` ending it and a save in the middle of it (save 236).
