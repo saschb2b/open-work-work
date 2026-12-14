@@ -1830,14 +1830,6 @@ void G_SnapBuildingPoint(uint32_t building_id, vec2_t *point) {
     if (pathtex) gi.MemFree(pathtex);
 }
 
-/* Fix (#1646): a texel is part of the footprint when it stamps anything. color32_t.b holds the file's red (no-walk),
- * so reading only .b skipped the Town Hall's blue-only ring and checked its 12x12 centre: 1.29.2 refused a hall one
- * 64-unit step farther from every edge of buildable ground. */
-static bool G_PathCellUsed(pathTex_t const *pathtex, uint32_t x, uint32_t y) {
-    color32_t const *texel = pathtex ? &pathtex->map[x + y * pathtex->width] : NULL;
-    return !texel || texel->r || texel->g || texel->b;
-}
-
 bool G_FindBuildOnTarget(uint32_t building_id, vec2_t const *point, edict_t * *out) {
     UnitData_t const *data = G_UnitData(building_id);
     if (out) *out = NULL;
@@ -2054,7 +2046,7 @@ static buildPlacementResult_t G_EvaluateBuildPlacementPolicy(edict_t *builder, u
             FOR_LOOP(y, height) {
                 vec2_t sample;
                 uint8_t flags;
-                if (pathtex && !G_PathCellUsed(pathtex, x, y)) continue;
+                if (pathtex && !WC3_PathTexelUsed(pathtex->map[x + y * pathtex->width])) continue;
                 sample.x = point.x + ((float)x + 0.5f - (float)width * 0.5f) * WC3_BUILD_CELL;
                 sample.y = point.y + ((float)y + 0.5f - (float)height * 0.5f) * WC3_BUILD_CELL;
                 if (!CM_GetPathingFlagsAt(&sample, &flags)) {

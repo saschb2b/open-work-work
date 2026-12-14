@@ -97,11 +97,6 @@ Version 249 (browser 109) adds `research_t.started` (#1720, [completion](researc
 the frame a research was queued or an in-place upgrade began. It gains its first step on the tick after, so it ends
 exactly its time later. Kept by the raw component record; `wc3_production_tick.an_upgrades_start_survives_a_save`.
 
-Version 252 (browser 112) appends `volcano_rock_launch` and `volcano_rock_land_wait` to the callback roster (#1833,
-[Volcano](volcano.md)). Each rock is a thinker: its `goalentity` and `resources` name the wave thinker (by `serial`)
-until it leaves, `freetime` is its launch and then its landing, and `damage` is the spell level. The wave thinker no
-longer keeps DataD/DataE/DataF in `velocity`, `damage` and `health`. `wc3_volcano_rocks.a_save_keeps_the_rocks`.
-
 Version 250 (browser 110) grows a texttag's `text` from 96 to 1024 bytes (`MAX_TEXTTAG_TEXT`,
 [size and storage](multiboard-and-texttag.md#size-and-storage)); `wc3_texttag_long_text.*`.
 
@@ -110,6 +105,15 @@ Version 251 (browser 111) gives a `morph_end` thinker's `freetime` a meaning (#1
 has two steps, the free EFFECT at the thinker's `spawn_time` and the turn back at `freetime`, which is 0 before the
 first step. Kept by the raw edict record;
 `wc3_hero_morph_revert.metamorphosis_turns_back_a_dur_after_its_effect_through_a_save` saves between the two steps.
+
+Version 252 (browser 112) replaces `locustMember_t.next_acquire_ms` with `roam` (#1810, [Locust Swarm](locust-swarm.md#measured-in-1292)):
+a locust picks its target at a roam point within `Area` of the caster, as 1.29.2 does, instead of scanning on a
+timer. Kept by the raw component record; `wc3_save.locust_swarm_member_target_and_return_credit_survive_save_load`.
+
+Version 253 (browser 113) appends `volcano_rock_launch` and `volcano_rock_land_wait` to the callback roster (#1833,
+[Volcano](volcano.md)). Each rock is a thinker: its `goalentity` and `resources` name the wave thinker (by `serial`)
+until it leaves, `freetime` is its launch and then its landing, and `damage` is the spell level. The wave thinker no
+longer keeps DataD/DataE/DataF in `velocity`, `damage` and `health`. `wc3_volcano_rocks.a_save_keeps_the_rocks`.
 
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is

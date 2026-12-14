@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 import oww
+import oww_tickprof
 
 RELEASE_BINARY = oww.ROOT / "build" / "release" / "bin" / f"openwarcraft3{oww.EXE}"
 FRAME = re.compile(r"WC3 frame profile: \S+ frames=(\d+) avg=([\d.]+)ms max=[\d.]+ms units=(\d+) edicts=(\d+)/\d+ "
@@ -91,17 +92,29 @@ def command(binary: Path, map_path: str, ticks: int, warmup: int, roc: bool, ext
 
 
 def run(map_path: str, ticks: int = 3000, warmup: int = 300, budget: float = 20.0, runs: int = 1, roc: bool = False,
-        debug: bool = False, home: str | None = None, extra: list[str] | None = None) -> tuple[bool, str]:
+        debug: bool = False, home: str | None = None, extra: list[str] | None = None,
+        profile: dict | None = None) -> tuple[bool, str]:
+    """profile ({"under", "top", "us"}, tools/oww_tickprof.py) adds each run's function-level CPU profile."""
     binary = oww.BINARY if debug else RELEASE_BINARY
     if not binary.exists():
         return False, f"{binary} is not built: tools/oww.py {'build' if debug else 'build release'}"
     name = re.sub(r"[^A-Za-z0-9]+", "-", Path(map_path).stem).strip("-") or "map"
     root = str(Path(home).resolve()) if home else ""
     env = {**oww.tool_env(), **({"XDG_DATA_HOME": root, "APPDATA": root} if home else {})}
+    if profile is not None:
+        why = oww_tickprof.unsupported()
+        library, failed = (None, why) if why else oww_tickprof.build()
+        if not library:
+            return False, failed
+        env.update(LD_PRELOAD=str(library), OWW_PROF_US=str(profile.get("us", 2000)))
     lines, ok, p99s, p50s = [], True, [], []
     for n in range(1, runs + 1):
         started = time.time()
         cmd = command(binary, map_path, ticks, warmup, roc, extra or [])
+        samples = oww.LOGS / f"tick-{name}-{n}.prof"
+        if profile is not None:
+            oww.LOGS.mkdir(parents=True, exist_ok=True)
+            samples.unlink(missing_ok=True), env.update(OWW_PROF_OUT=str(samples))
         try:  # a second a tick: 2,000 units on a loaded machine took 0.4 s a pass, drawing included
             proc = oww.run_owned(cmd, timeout=max(600.0, float(warmup + ticks)), cwd=oww.ROOT / "build", env=env)
         except subprocess.TimeoutExpired as expired:
@@ -128,6 +141,9 @@ def run(map_path: str, ticks: int = 3000, warmup: int = 300, budget: float = 20.
         ok &= not over
         lines += [head, f"units mean {sum(units) / len(units):.0f} max {max(units):.0f}", *table(stats),
                   f"p99 tick {stats['tick']['p99']:.2f} ms {'OVER' if over else 'within'} the {budget:g} ms budget"]
+        if profile is not None:
+            under = profile.get("under")
+            lines += oww_tickprof.summarize(samples, oww_tickprof.UNDER if under is None else under, profile.get("top", 20))
     if len(p99s) > 1:
         lines.append(f"spread over {len(p99s)} runs: p50 {min(p50s):.2f}-{max(p50s):.2f} ms, "
                      f"p99 {min(p99s):.2f}-{max(p99s):.2f} ms")

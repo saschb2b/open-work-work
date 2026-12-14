@@ -45,6 +45,10 @@ that file as a nested MPQ. Renderer textures and models resolve through `R_Asset
 generic map-asset scope `<map/archive path>\<asset>`, then the game's optional archive layer
 (`R_GameAssetCandidate`; WC3 returns `<tileset>.mpq\<asset>`), then the ordinary asset path. Keep the full nested path as the cache
 identity; path-only caches otherwise let one map's imported resource satisfy a later map's lookup.
+A nested path into a loose file that is neither mounted nor the campaign container (the map-asset scope's
+`Maps\X.w3x\<asset>` for a map in the user folder) opens that file's archive once and keeps it in memory, keyed by
+the file's time and size, until `FS_SetMapContainer` (`fsNestedOuter_t`). Before, each such lookup read the whole
+file: every model and texture DotA 6.83c's creeps drew first read its 7 MB again, 0.46 s of CPU in one frame (#1268).
 
 WC3 voice WAV sectors commonly use an encrypted mixed compression stream: the first sector is zlib (`0x02`), while
 later sectors use adaptive Huffman followed by mono ADPCM (`0x41`; stereo is `0x81`). `common/mpq.c` applies
