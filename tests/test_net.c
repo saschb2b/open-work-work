@@ -2581,9 +2581,13 @@ TEST(client_screen, view_blend_prefers_textured_filter) {
     ps.cinefilter_texmapflags = TEXMAP_FLAG_WRAP_U;
     SCR_SetupViewBlend(&view, &ps, pics);
     T_FEQ(view.blend.uv.x, 0.5f, 0.0001f);
-    T_FEQ(view.blend.uv.y, 0.25f, 0.0001f);
     T_FEQ(view.blend.uv.w, 2.0f, 0.0001f);
-    T_FEQ(view.blend.uv.h, 1.0f, 0.0001f);
+    /* The quad covers the whole scene (#1349); the map's v range lands on the picture's band. */
+    {
+        rect_t const band = SCR_ViewBlendRect(&CL_Canvas()->scene), r = view.blend.rect, uv = view.blend.uv;
+        T_FEQ(uv.y + (band.y - r.y) / r.h * uv.h, 0.25f, 0.0001f);
+        T_FEQ(uv.y + (band.y + band.h - r.y) / r.h * uv.h, 1.25f, 0.0001f);
+    }
     T_EQ(view.blend.wrap, TEXMAP_FLAG_WRAP_U);
 
     /* Out-of-range images still draw the tint rather than indexing past pics. */
