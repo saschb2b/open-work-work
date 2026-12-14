@@ -21,7 +21,36 @@ This implementation uses the active TFT ability rows and the Goblin Tinker MPQ r
 - `DataF`: 1.01-second damage-sequence window, yielding four 0.25-second pulses.
 - `BNcs`: 1.01-second stun applied to eligible **ground** victims; air targets can take damage when allowed by `targs` but are not stunned.
 
-Each successful cast owns a persistent interval thinker (`tinker_rockets_think`) whose timing, cursor point, rank, variant, and deterministic visual scatter seed live in serialized edict/channel fields. Caster ownership is incarnation-safe. The per-pulse budget is shared across eligible targets, and attack spell target filters exclude friendly targets. Separate non-damaging model projectiles travel to scattered impact points using the existing projectile movement system, then play their authored death presentations. Moving or interrupting the caster after the cast has released the pulses does not cancel pending pulses; this behavior remains to be verified against retail.
+Cluster Rockets is a **channel** (`AB_SPELL | AB_CHANNEL`). Its waves come on the schedule Healing Spray inherits from
+it. There are `DataF` / `DataB` waves, rounded down (4 in stock). Wave k lands at EFFECT + 0.79 s + k × `DataB`. The
+Tinker keeps casting (`GetUnitCurrentOrder` stays `clusterrockets`) until `DataB` + 0.48 s after the last wave, when
+FINISH and ENDCAST fire. That is EFFECT + 1.27 s + waves × `DataB`: 2.27 s in stock. A stop, a move or a stun ends the
+channel at once (ENDCAST, no FINISH), and no wave lands after it, not even the first. `CLUSTER_WAVE_FIRST_MS` and
+`CLUSTER_WAVE_TAIL_MS` (`s_skills.h`) hold the two constants for both spells. Validation refuses data with no whole
+wave (`DataF` < `DataB`), because only the waves' thinker ends the channel.
+
+Measured in 1.29.2 (issue #1386, `build/retail/crock*.j`): a Tinker ordered by script fired at a paused enemy Footman.
+
+| Case | Waves after EFFECT | ENDCAST after EFFECT |
+|---|---|---|
+| Stock, Footman 189 away | 0.81 / 1.06 / 1.31 / 1.56 | 2.29 |
+| Stock, 700 away | 0.77 / 1.02 / 1.27 / 1.52 | 2.26 |
+| `DataB` 0.5 (`-obj ANcs.Ncs2:1=0.5`) | 0.81 / 1.31 | 2.29 |
+| `DataF` 2 (`-obj ANcs.Ncs6:1=2`) | 8 waves, 0.81 to 2.56 | 3.28 |
+| `stop` 0.47 s after EFFECT | none | at the stop, no FINISH |
+
+Before the fix, the engine ended the cast 0.5 s after EFFECT (the backswing), landed the waves from EFFECT + `DataB`,
+and let them land whatever the caster did. The heroprobe's ENDCAST at EFFECT + 2.10 s (round 23) came from a Tinker
+attacking before the order; the controlled probe above is the reference. Tests: `wc3_cluster_rockets_waves.*` and
+`wc3_tinker.*`.
+
+Each successful cast owns a channel thinker (`S_SpellChannelThinker`, `tinker_rockets_think`). Its `class_id` is the
+cast's code (`ANcs`); each wave reads the learned Engineering variant's data through `S_TinkerVariant`. Timing,
+cursor point, rank and the deterministic visual scatter seed live in serialized edict and channel fields. Caster
+ownership is incarnation-safe. The per-pulse budget is shared across eligible targets, and attack spell target filters
+exclude friendly targets. Separate non-damaging model projectiles travel to scattered impact points using the existing
+projectile movement system, then play their authored death presentations. When retail launches the rockets relative to
+the damage waves is unmeasured; the engine launches each wave's share as that wave lands.
 
 ## Robo-Goblin
 

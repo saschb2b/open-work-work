@@ -325,7 +325,7 @@ TEST(wc3_tinker, cluster_rockets_four_independent_damage_intervals) {
     enemy = tinker_test_unit(1, 100);
     outsider = tinker_test_unit(1, 500);
     T_ASSERT(CAbilityClusterRockets(caster, A_VALIDATE, &call));
-    T_ASSERT(CAbilityClusterRockets(caster, A_EXECUTE, &call));
+    T_ASSERT(S_CastPointTargetSpell(caster, ability.code, &point.point)); /* a channel: through the cast (#1386) */
     FILTER_EDICTS(candidate, candidate->owner == caster && candidate->think == tinker_rockets_think) {
         thinker = candidate; break;
     }
@@ -333,10 +333,17 @@ TEST(wc3_tinker, cluster_rockets_four_independent_damage_intervals) {
     if (thinker) {
         T_EQ(thinker->resources, 4u);
         FOR_LOOP(i, 4) {
-            level.time = 1250 + 250 * i;
+            T_EQ(thinker->freetime, 1000u + CLUSTER_WAVE_FIRST_MS + 250u * i); /* EFFECT + 0.79 s + i * DataB */
+            level.time = thinker->freetime;
             tinker_rockets_think(thinker);
         }
+        /* The channel outlasts the last wave by DataB + 0.48 s, then ends with no further damage. */
+        T_ASSERT(thinker->inuse);
+        T_EQ(G_GetChannel(caster)->code, ability.code);
+        level.time = thinker->freetime;
+        tinker_rockets_think(thinker);
         T_ASSERT(!thinker->inuse);
+        T_ASSERT(!G_GetChannel(caster) || G_GetChannel(caster)->code == 0);
     }
     /* 11.25 damage every quarter second totals 45, not four rounded 11s. */
     T_FEQ(enemy->health.value, 955.0f, .001f);
@@ -360,13 +367,15 @@ TEST(wc3_tinker, cluster_rockets_uses_engineering_variant_damage_and_interval) {
         .code = MAKEFOURCC('A','N','e','g'), .level = 1);
     enemy = tinker_test_unit(1, 100);
     T_ASSERT(CAbilityClusterRockets(caster, A_VALIDATE, &call));
-    T_ASSERT(CAbilityClusterRockets(caster, A_EXECUTE, &call));
+    T_ASSERT(S_CastPointTargetSpell(caster, ability.code, &point.point));
     FILTER_EDICTS(candidate, candidate->owner == caster && candidate->think == tinker_rockets_think) {
         thinker = candidate; break;
     }
     T_NOT_NULL(thinker);
     if (thinker) {
-        T_EQ(thinker->class_id, MAKEFOURCC('A','N','c','1'));
+        /* The thinker carries the channel's code; each wave reads the learned variant's (ANc1) data. */
+        T_EQ(thinker->class_id, MAKEFOURCC('A','N','c','s'));
+        T_EQ(S_TinkerVariant(caster, thinker->class_id), MAKEFOURCC('A','N','c','1'));
         T_FEQ(thinker->wait, 500.0f, .001f); /* variant DataB, not base .25 */
         T_EQ(thinker->resources, 4u);        /* variant DataF=2 seconds */
         level.time = thinker->freetime;
@@ -382,18 +391,17 @@ TEST(wc3_tinker, cluster_rockets_thinker_round_trips_mid_salvo) {
     slkTestData_t *previous = G_SetSLKRows("AbilityData", rows);
     edict_t *caster, *thinker = NULL;
     abilityitem_t ability = S_AbilityItem(MAKEFOURCC('A','N','c','s'));
-    spellTarget_t point = { .type = SPELL_TARGET_POINT, .point = {100.0f, 0.0f} };
-    abilityCall_t call = MAKE(abilityCall_t, .item = &ability, .target = &point);
+    vec2_t const point = { 100.0f, 0.0f };
     reset_entities(); setup_test_world(); level.time = 1000;
     caster = tinker_test_unit(0, 0);
     caster->data.UnitAbilities = &tinker_unit_abilities;
-    T_ASSERT(CAbilityClusterRockets(caster, A_EXECUTE, &call));
+    T_ASSERT(S_CastPointTargetSpell(caster, ability.code, &point));
     FILTER_EDICTS(candidate, candidate->owner == caster && candidate->think == tinker_rockets_think) {
         thinker = candidate; break;
     }
     T_NOT_NULL(thinker);
     if (thinker) {
-        level.time = 1250;
+        level.time = thinker->freetime; /* the first wave */
         tinker_rockets_think(thinker);
         T_EQ(thinker->resources, 3u);
         T_ASSERT(WriteGame(path));
@@ -403,6 +411,7 @@ TEST(wc3_tinker, cluster_rockets_thinker_round_trips_mid_salvo) {
         T_ASSERT(thinker->think == tinker_rockets_think);
         T_EQ(thinker->resources, 3u);
         T_ASSERT(S_SpellChannelOwner(thinker) == caster);
+        T_ASSERT(S_SpellChannelActive(thinker)); /* the caster's channel and the thinker's serial survive the load */
     }
     remove(path);
     G_SetSLKRows("AbilityData", previous); free_slk_rows(rows);

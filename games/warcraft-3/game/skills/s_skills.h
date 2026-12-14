@@ -14,6 +14,10 @@ void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim); /* s_bu
 bool build_actor_has_base_ability(edict_t *ent, uint32_t base_code); /* s_build.c */
 #define BZ_NAGA_BUILD MAKEFOURCC('A', 'G', 'b', 'u') // ability id; the Naga Build base (s_build.c)
 #define ID_IMMOLATION_STATUS MAKEFOURCC('B','E','i','m') // buff id; Immolation's status (s_ability_stubs.c)
+/* Cluster Rockets' channelled waves, which Healing Spray (its derived class) shares: 1.29.2 (build/retail/hspray*.j,
+ * crock*.j) lands wave k at EFFECT + FIRST + k * DataB and ends the channel at the last wave + DataB + TAIL. */
+#define CLUSTER_WAVE_FIRST_MS 790 // milliseconds; EFFECT to the first wave, 1.29.2 for intervals 0.25-2 s, targets 189-700 away
+#define CLUSTER_WAVE_TAIL_MS 480 // milliseconds; the channel's end after the last wave plus one DataB, 1.29.2 (same probes)
 void attack_ranged(edict_t *ent);          /* s_attack.c */
 void attack_ground_cooldown(edict_t *ent); /* s_attack.c */
 void harvest_walkback(edict_t *ent);       /* s_harvest_lumber.c */
