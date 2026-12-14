@@ -12,7 +12,8 @@ void setup_test_world(void);
 slkTestData_t *parse_slk_string(char const *text);
 void free_slk_rows(slkTestData_t *rows);
 
-/* Non-stock DataB/C/D/E/F and UnitID so tests cannot pass on hardcoded retail 8/5/2/100/0.5/Volc. */
+/* Non-stock DataB/C/D/E/F and UnitID so tests cannot pass on hardcoded retail 8/5/2/100/0.5/Volc. DataA 0 throws
+ * the centre rock alone (t_volcano_rocks.c covers the rings), and DataC 3 outlasts a wave's launches. */
 static cstring_t volcano_slk =
     "ID;PWXL;N;EBB;Y2;X17\n"
     "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
@@ -25,7 +26,7 @@ static cstring_t volcano_slk =
     "C;Y2;X4;K\"ground,structure,notself,tree,debris\"\n"
     "C;Y2;X5;K\"50\"\nC;Y2;X6;K\"0\"\nC;Y2;X7;K\"800\"\n"
     "C;Y2;X8;K\"4\"\nC;Y2;X9;K\"1.5\"\nC;Y2;X10;K\"200\"\n"
-    "C;Y2;X11;K\"4\"\nC;Y2;X12;K\"2\"\nC;Y2;X13;K\"1\"\n"
+    "C;Y2;X11;K\"0\"\nC;Y2;X12;K\"2\"\nC;Y2;X13;K\"3\"\n"
     "C;Y2;X14;K\"3\"\nC;Y2;X15;K\"40\"\nC;Y2;X16;K\"0.25\"\n"
     "C;Y2;X17;K\"Vtst\"\nE\n";
 
@@ -43,8 +44,24 @@ typedef struct {
 } volcFix_t;
 
 static edict_t *volcano_thinker(edict_t *caster) {
-    FILTER_EDICTS(ent, ent->owner == caster && ent->think) return ent;
+    FILTER_EDICTS(ent, ent->owner == caster && ent->think == volcano_think) return ent;
     return NULL;
+}
+
+/* The wave's one rock (DataA 0): where it will land. */
+static vec2_t volcano_rock_point(void) {
+    FILTER_EDICTS(ent, ent->think == volcano_rock_launch) return ent->s.origin2;
+    return (vec2_t){ 1e9f, 1e9f };
+}
+
+static void volcano_place(edict_t *ent, vec2_t const *p, float dx, float dy) {
+    ent->s.origin2 = MAKE(vec2_t, p->x + dx, p->y + dy);
+    ent->s.origin.x = ent->s.origin2.x, ent->s.origin.y = ent->s.origin2.y;
+}
+
+/* Runs the scheduler until every rock of the wave that started at `from` has landed. */
+static void volcano_land(uint32_t from) {
+    while (level.time < from + 2750u) level.time += FRAMETIME, G_RunEntities();
 }
 
 static edict_t *volcano_doodad(void) {
@@ -130,13 +147,15 @@ TEST(wc3_spell, volcano_procedure_is_channel_point_spell) {
     T_EQ(item.ability->target_type, SPELL_TARGET_POINT);
 }
 
-/* First wave: inner unit DataE, building DataE*DataD, outer DataE*DataF, stun Dur. */
+/* First wave: its rock lands after the cast; inner unit DataE, building DataE*DataD, stun Dur. */
 TEST(wc3_spell, volcano_first_wave_damages_unit_and_building_with_factor) {
     volcFix_t fix; volcano_setup(&fix);
     vec2_t point = fix.enemy->s.origin2;
     T_ASSERT(G_UnitIsBuilding(fix.building->class_id));
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANVC, &point));
     T_EQ(G_GetChannel(fix.caster)->code, BZ_ANVC);
+    T_FEQ(fix.enemy->health.value, 500, 0.001f); /* the rock is still to leave */
+    volcano_land(1000);
     T_FEQ(fix.enemy->health.value, 460, 0.001f);
     T_FEQ(fix.building->health.value, 880, 0.001f);
     T_EQ(G_UnitStatusLevel(fix.enemy, BZ_BSTU), 1);
@@ -146,11 +165,15 @@ TEST(wc3_spell, volcano_first_wave_damages_unit_and_building_with_factor) {
     volcano_done(fix);
 }
 
-/* Area=200 → full inside 100; outer at 150 takes DataE*DataF (40*0.25=10). */
+/* Beyond the rock's full reach, out to its half reach, a unit takes DataE*DataF (40*0.25=10). */
 TEST(wc3_spell, volcano_outer_ring_takes_half_damage_factor) {
     volcFix_t fix; volcano_setup(&fix);
-    vec2_t point = MAKE(vec2_t, 0, 0);
+    vec2_t point = MAKE(vec2_t, 0, 0), rock;
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANVC, &point));
+    rock = volcano_rock_point();
+    volcano_place(fix.enemy, &rock, 40, 0);
+    volcano_place(fix.outer, &rock, 0, 100);
+    volcano_land(1000);
     T_FEQ(fix.enemy->health.value, 460, 0.001f);
     T_FEQ(fix.outer->health.value, 490, 0.001f);
     T_EQ(G_UnitStatusLevel(fix.outer, BZ_BSTU), 1);
@@ -163,18 +186,23 @@ TEST(wc3_spell, volcano_stun_uses_herodur_for_heroes) {
     vec2_t point = fix.hero->s.origin2;
     T_ASSERT(G_UnitIsHero(fix.hero));
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANVC, &point));
+    volcano_land(1000);
     T_EQ(G_UnitStatusLevel(fix.hero, BZ_BSTU), 1);
     T_EQ(volcano_stun_ms(fix.hero), 1500);
     volcano_done(fix);
 }
 
-/* targs include tree,debris: first wave applies DataE via G_DestructableApplyDamage. */
+/* targs include tree,debris: a rock deals them DataE near it and DataE*DataF farther, via G_DestructableApplyDamage. */
 TEST(wc3_spell, volcano_damages_trees_and_debris_in_area) {
     volcFix_t fix; volcano_setup(&fix);
-    vec2_t point = MAKE(vec2_t, 0, 0);
+    vec2_t point = MAKE(vec2_t, 0, 0), rock;
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANVC, &point));
+    rock = volcano_rock_point();
+    volcano_place(fix.tree, &rock, 30, 0);
+    volcano_place(fix.debris, &rock, 0, 100);
+    volcano_land(1000);
     T_FEQ(fix.tree->health.value, 160, 0.001f);
-    T_FEQ(fix.debris->health.value, 160, 0.001f);
+    T_FEQ(fix.debris->health.value, 190, 0.001f);
     T_ASSERT(!G_GetDestructable(fix.tree) || !G_GetDestructable(fix.tree)->dead);
     T_ASSERT(!G_GetDestructable(fix.debris) || !G_GetDestructable(fix.debris)->dead);
     volcano_done(fix);
@@ -210,7 +238,10 @@ TEST(wc3_spell, volcano_removes_owned_decoration_after_final_wave) {
         T_EQ(doodad->targtype, TARG_DECORATION); /* Volc is authored as decoration. */
         T_ASSERT(doodad->inuse);
         level.time = thinker->freetime;
-        G_RunEntities(); /* Second and final authored wave. */
+        G_RunEntities(); /* Second and final authored wave: its rocks still to land. */
+        T_ASSERT(doodad->inuse);
+        level.time = thinker->freetime;
+        G_RunEntities(); /* DataB x DataC after the cast: the channel ends. */
         T_ASSERT(!doodad->inuse);
     }
     volcano_done(fix);
@@ -223,11 +254,14 @@ TEST(wc3_spell, volcano_second_wave_after_authored_interval) {
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANVC, &point));
     edict_t *thinker = volcano_thinker(fix.caster);
     T_NOT_NULL(thinker);
+    volcano_land(1000);
     T_FEQ(fix.enemy->health.value, 460, 0.001f);
-    level.time += FRAMETIME; G_RunEntities();
-    T_FEQ(fix.enemy->health.value, 460, 0.001f);
-    level.time = thinker->freetime; G_RunEntities();
+    T_ASSERT(level.time < thinker->freetime);
+    { uint32_t const second = thinker->freetime;
+      level.time = second; G_RunEntities();
+      volcano_land(second); }
     T_FEQ(fix.enemy->health.value, 420, 0.001f);
+    level.time = thinker->freetime; G_RunEntities();
     T_ASSERT(!G_GetChannel(fix.caster) || G_GetChannel(fix.caster)->code == 0);
     T_ASSERT(!thinker->inuse);
     volcano_done(fix);
@@ -261,6 +295,7 @@ TEST(wc3_spell, volcano_removed_doodad_never_frees_reused_entity_slot) {
     volcano_done(fix);
 }
 
+/* A move ends the channel: its waiting rocks never leave. */
 TEST(wc3_spell, volcano_caster_move_cancels_remaining_waves) {
     volcFix_t fix; volcano_setup(&fix);
     vec2_t point = fix.enemy->s.origin2;
@@ -268,10 +303,13 @@ TEST(wc3_spell, volcano_caster_move_cancels_remaining_waves) {
     edict_t *thinker = volcano_thinker(fix.caster);
     T_NOT_NULL(thinker);
     fix.caster->s.origin2.x += 10; fix.caster->s.origin.x += 10;
-    level.time = thinker->freetime; G_RunEntities();
+    level.time += FRAMETIME; G_RunEntities();
     T_ASSERT(!G_GetChannel(fix.caster) || G_GetChannel(fix.caster)->code == 0);
-    T_FEQ(fix.enemy->health.value, 460, 0.001f);
     T_ASSERT(!thinker->inuse);
+    volcano_land(1000);
+    T_FEQ(fix.enemy->health.value, 500, 0.001f);
+    FILTER_EDICTS(ent, ent->think == volcano_rock_launch || ent->think == volcano_rock_land_wait)
+        T_ASSERT(!"a rock outlived the channel");
     volcano_done(fix);
 }
 

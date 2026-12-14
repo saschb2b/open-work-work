@@ -97,6 +97,11 @@ Version 249 (browser 109) adds `research_t.started` (#1720, [completion](researc
 the frame a research was queued or an in-place upgrade began. It gains its first step on the tick after, so it ends
 exactly its time later. Kept by the raw component record; `wc3_production_tick.an_upgrades_start_survives_a_save`.
 
+Version 251 (browser 111) appends `volcano_rock_launch` and `volcano_rock_land_wait` to the callback roster (#1833,
+[Volcano](volcano.md)). Each rock is a thinker: its `goalentity` and `resources` name the wave thinker (by `serial`)
+until it leaves, `freetime` is its launch and then its landing, and `damage` is the spell level. The wave thinker no
+longer keeps DataD/DataE/DataF in `velocity`, `damage` and `health`. `wc3_volcano_rocks.a_save_keeps_the_rocks`.
+
 Version 250 (browser 110) grows a texttag's `text` from 96 to 1024 bytes (`MAX_TEXTTAG_TEXT`,
 [size and storage](multiboard-and-texttag.md#size-and-storage)); `wc3_texttag_long_text.*`.
 
