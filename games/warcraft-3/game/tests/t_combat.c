@@ -2914,7 +2914,8 @@ TEST(wc3_combat, animationless_ranged_attack_enters_recovery_after_launch) {
 
     setup_test_world(); reset_entities();
     u = make_combat_unit(MAKEFOURCC('h','r','i','f'), 535.0f, 0.0f, 0.0f);
-    target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 64.0f, 0.0f);
+    /* 300 away, beyond a 900 missile's first step: one 64 away is hit at launch (#1538) and leaves no missile */
+    target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 300.0f, 0.0f);
 
     u->goalentity = target;
     u->unit_state->attack1.type = ATK_NORMAL;
@@ -2955,7 +2956,8 @@ TEST(wc3_combat, long_ranged_attack_animation_does_not_delay_weapon_cadence) {
 
     setup_test_world(); reset_entities();
     u = make_combat_unit(MAKEFOURCC('u','z','g','2'), 535.0f, 0.0f, 0.0f);
-    target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 64.0f, 0.0f);
+    /* 300 away, beyond a 900 missile's first step: one 64 away is hit at launch (#1538) and leaves no missile */
+    target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 300.0f, 0.0f);
     u->goalentity = target;
     u->unit_state->attack1.type = ATK_NORMAL;
     u->unit_state->attack1.targetsAllowed = WC3_TARGET_FLAG_GROUND;
@@ -5556,6 +5558,7 @@ TEST(wc3_combat, destroyer_orb_launch_applies_authored_splash_on_plain_missile_w
     bystander_before = bystander->health.value;
     FOR_LOOP(i, 20) {
         if (!missile->inuse || missile->movetype != MOVETYPE_FLYMISSILE) break;
+        level.time += FRAMETIME; /* the missile stepped at launch and steps once a later frame (#1538) */
         G_RunEntity(missile);
     }
     T_ASSERT(primary->health.value < health_before);

@@ -4001,6 +4001,7 @@ void G_RegisterUnitSounds(edict_t *self); /* g_monster.c */
 bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point); /* g_spawn.c */
 bool entity_is_pathing_ignored(edict_t const *ent); /* g_world.c: a construction-site indicator blocks no one */
 void SV_Physics_Toss(edict_t *ent); /* g_phys.c */
+void G_LaunchMissile(edict_t *ent); /* g_phys.c; an attack missile's first step, in fire_rocket */
 void tree_decay1(edict_t *self); /* m_tree.c */
 
 // g_model.c
