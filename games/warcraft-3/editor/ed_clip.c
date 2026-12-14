@@ -10,6 +10,8 @@
  * WESTRING_PASTEMODE and the undo names.
  */
 #include "ed_clip.h"
+#include "ed_batch.h"
+#include "ed_clipterrain.h"
 #include "ed_doodad.h"
 #include "ed_group.h"
 #include "ed_region.h"
@@ -55,21 +57,26 @@ void Ed_ClipClose(void) {
     FOR_EACH_ARRAY(edClip_t, it, edc.items) W3_ReleaseRecord(ed_places[it->layer].kind, &it->rec);
     free(edc.items);
     edc.items = NULL, ARRAY_COUNT(edc.items) = 0, edc.pasting = false;
+    Ed_ClipTerrClear();
 }
 
-bool Ed_CanCopy(void) { return ed.doc.open && !Ed_ScriptShown() && Ed_SelCount(); }
-bool Ed_CanPaste(void) { return ed.doc.open && !Ed_ScriptShown() && Ed_ClipCount(); }
+bool Ed_CanCopy(void) { return ed.doc.open && !Ed_ScriptShown() && (Ed_SelCount() || Ed_ClipTerrSelected()); }
+bool Ed_CanPaste(void) { return ed.doc.open && !Ed_ScriptShown() && (Ed_ClipCount() || Ed_ClipTerrHas()); }
 
-/* The selected doodads and units replace what the clipboard held. A record that cannot be copied is left out
- * (W3_CopyRecord logs it); without memory the clipboard keeps what it had. */
+/* The selected doodads and units, and the selected vertices (ed_clipterrain.c), replace what the clipboard held; with
+ * vertices the objects are measured from the vertex nearest the main object, which pastes turn and snap about. A
+ * record that cannot be copied is left out (W3_CopyRecord logs it); without memory the clipboard keeps what it had. */
 void Ed_CmdCopy(void) {
     uint32_t const count = Ed_SelCount();
     uint32_t n = 0;
+    bool const land = Ed_ClipTerrSelected();
     Ed_EndDrag();
-    if (!count) return;
-    edClip_t *items = calloc(count, sizeof(*items));
+    if (!count && !land) return;
+    edClip_t *items = calloc(MAX(count, 1), sizeof(*items));
     if (!items) return (void)Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory to copy %u objects", count);
-    float const main[2] = { Ed_Pos(ed.sel.layer, (uint32_t)ed.sel.index)[0], Ed_Pos(ed.sel.layer, (uint32_t)ed.sel.index)[1] };
+    float main[2] = { 0, 0 };
+    if (count) memcpy(main, Ed_Pos(ed.sel.layer, (uint32_t)ed.sel.index), sizeof(main));
+    Ed_ClipTerrPivot(main, !count);
     FOR_LOOP(l, ED_CLIP_LAYERS) FOR_LOOP(i, Ed_List(l) ? ARRAY_COUNT(Ed_List(l)->recs) : 0) {
         float const *pos = Ed_Pos(l, i);
         edClip_t *it = &items[n];
@@ -80,9 +87,11 @@ void Ed_CmdCopy(void) {
     }
     Ed_ClipClose();
     edc.items = items, ARRAY_COUNT(edc.items) = n;
+    if (land) Ed_ClipTerrCopy(main);
 }
 
-/* Cut: the selection copied, then deleted as one edit. Nothing is deleted that did not reach the clipboard. */
+/* Cut: the selection copied, then deleted as one edit. Nothing is deleted that did not reach the clipboard; the
+ * selected vertices are copied and stay, as a map has no ground to leave in their place. */
 void Ed_CmdCut(void) {
     uint32_t const count = Ed_SelCount();
     Ed_CmdCopy();
@@ -92,7 +101,7 @@ void Ed_CmdCut(void) {
 /* Paste: the pointer carries the clipboard from here on, with no other tool in its way. */
 void Ed_CmdPaste(void) {
     Ed_EndDrag();
-    if (!Ed_ClipCount()) return;
+    if (!Ed_CanPaste()) return;
     ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
     edc.pasting = true;
 }
@@ -108,6 +117,7 @@ static void Ed_ClipTurn(int8_t const m[4]) {
         if (it->layer == LAYER_DOODADS) it->rec.doodad.angle = Ed_TurnFacing(m, it->rec.doodad.angle);
         else if (!Ed_UnitFixedFacing(it->rec.unit.id)) it->rec.unit.angle = Ed_TurnFacing(m, it->rec.unit.angle);
     }
+    Ed_ClipTerrTurn(m);
     if (!Ed_ClipPasting()) Ed_CmdPaste();
 }
 
@@ -135,11 +145,14 @@ static void Ed_ClipPos(edClip_t const *it, float x, float y, float pos[3]) {
 
 /* Copies of the clipboard's records at the ends of their lists, around the ground point x, y, as one edit. Each gets
  * the next creation number of its list. A record that cannot be copied, one whose map has no list for it and a start
- * location its player already has are left out, logged. */
+ * location its player already has are left out, logged. With vertices on the clipboard x, y moves onto the nearest
+ * vertex, and the vertices go down first, so each object stands over the pasted ground: one edit, "Paste Terrain". */
 static void Ed_ClipPasteAt(float x, float y) {
     uint32_t last[ED_CLIP_LAYERS] = { 0 }, next[ED_CLIP_LAYERS] = { 0 }, n = 0;
-    edCmd_t *cmds = calloc(Ed_ClipCount(), sizeof(*cmds));
+    bool const land = Ed_ClipTerrHas();
+    edCmd_t *cmds = calloc(MAX(Ed_ClipCount(), 1), sizeof(*cmds));
     if (!cmds) return (void)Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory to paste %u objects", Ed_ClipCount());
+    if (land) Ed_ClipTerrSnap(&x, &y), Ed_BatchBegin(), Ed_BatchName(S_UNDO_PASTE_TERRAIN), Ed_ClipTerrPaste(x, y);
     FOR_LOOP(l, ED_CLIP_LAYERS) FOR_LOOP(i, Ed_List(l) ? ARRAY_COUNT(Ed_List(l)->recs) : 0) {
         next[l] = MAX(next[l], *Ed_ClipNumber(l, Ed_List(l)->recs + i * ed_places[l].size) + 1);
         last[l] = i + 1;
@@ -157,6 +170,7 @@ static void Ed_ClipPasteAt(float x, float y) {
         last[it->layer]++, n++;
     }
     if (n) Ed_GroupRun(cmds, n, cmds[0].layer == LAYER_DOODADS ? S_UNDO_PASTE_DOODAD : S_UNDO_PASTE_UNIT);
+    if (land) Ed_BatchClose();
     free(cmds);
 }
 
@@ -170,11 +184,12 @@ bool Ed_ClipPress(SDL_Event const *e) {
 }
 
 /* What the pointer carries: an outline where a click would put each object, as the palettes' placing preview is, the
- * first ED_CLIP_GHOSTS of them. */
+ * first ED_CLIP_GHOSTS of them, and the block of vertices it would write. */
 void Ed_DrawPasting(struct nk_command_buffer *out) {
     vec3_t hit;
     if (!Ed_ClipPasting() || !ed.over_map || ed.drag != DRAG_NONE) return;
     if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return;
+    if (Ed_ClipTerrHas()) Ed_ClipTerrSnap(&hit.x, &hit.y), Ed_DrawTerrPasting(out, hit.x, hit.y);
     FOR_LOOP(i, MIN(Ed_ClipCount(), ED_CLIP_GHOSTS)) {
         float pos[3];
         Ed_ClipPos(&edc.items[i], hit.x, hit.y, pos);
