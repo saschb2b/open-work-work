@@ -42,10 +42,12 @@ TEST(wc3_reforged, declarations_add_only_what_the_data_set_lacks) {
  * weapon index one up for range), level and bounty. The kill pays the restated bounty, not the table's, which also
  * proves the field constants reach the natives as engine-order rawcodes. */
 TEST(wc3_reforged, unit_stat_and_field_natives_restat_a_spawned_unit) {
+    static mapInfo_t wide = { .fileFormat = 33 }; /* Footmen Frenzy's w3i: its weapon natives count from 0 */
     edict_t *footman, *knight;
     gameClient_t *receiver = game.clients, *owner = game.clients + 1;
 
     setup_test_world();
+    level.mapinfo = &wide;
     T_ASSERT(run_test_jass_reforged(
         "function main takes nothing returns nothing\n"
         "  local unit u = CreateUnit(Player(1), 'hfoo', 0.0, 0.0, 0.0)\n"
