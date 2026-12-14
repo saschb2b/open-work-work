@@ -582,6 +582,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_summary.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_summary_defaults.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_team_popup.c \
+	$(WC3_TEST_DIR)/test_menu_map_search.c \
 	$(WC3_TEST_DIR)/test_menu_options_layout.c \
 	$(WC3_TEST_DIR)/test_menu_oracle.c \
 	$(WC3_TEST_DIR)/test_menu_rejoin.c \

@@ -222,6 +222,13 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
         /* A bare name starts where a file row's icon does; retail's profile rows carry no icon. */
         text_rect.x += item->kind == UI_MAP_ITEM_TEXT ? icon_rect.x - row_rect.x : 0.026f;
         text_rect.w -= 0.028f;
+        if (item->folder[0]) {
+            /* a search result's folder, right of the name in the space the name leaves */
+            font_t const *small_font = renderer->LoadFont(UI_FontFile(control->FontName), 9);
+            rect_t where = text_rect;
+            where.w -= 0.004f;
+            renderer->DrawText(&MAKE(drawText_t, .font = small_font ? small_font : font, .text = item->folder, .rect = where, .color = Theme_HintTextColor(), .textWidth = where.w, .lineHeight = 1.0f, .flags = DRAW_CLIP, .halign = FONT_JUSTIFYRIGHT, .valign = FONT_JUSTIFYMIDDLE, .clip = clip));
+        }
         renderer->DrawText(&MAKE(drawText_t,
                                  .font = font,
                                  .text = text,

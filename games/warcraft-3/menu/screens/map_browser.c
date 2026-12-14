@@ -35,16 +35,10 @@ typedef enum {
     MB_FROM_LAN_CREATE, /* the LAN create-game screen */
 } mbOrigin_t;
 
-/* A popup's entry: its text and the value its command gets. */
-typedef struct {
-    cstring_t text;
-    uint32_t value;
-} mbItem_t;
-
-/* A filter popup (a clone of the options screen's ModelDetailMenu): its frames and the chosen entry. */
+/* A filter popup (UI_ClonePopupMenu): its frames and the chosen entry. */
 typedef struct {
     frameDef_t *popup, *menu;
-    mbItem_t const *items;
+    uiPopupChoice_t const *items;
     uint32_t count, chosen;
 } mbPopup_t;
 
@@ -73,22 +67,12 @@ static cstring_t const mb_left[] = {
 };
 
 /* The site's orders, in mapSiteSort_t's order, with the names mapsite_search takes. */
-static mbItem_t const mb_sorts[] = {
+static uiPopupChoice_t const mb_sorts[] = {
     { "Newest First", 0 },
     { "Most Downloaded", 1 },
     { "Best Rated", 2 },
 };
 static cstring_t const mb_sort_names[] = { "newest", "downloads", "rating" };
-
-static mbItem_t const mb_players[] = {
-    { "Any Players", 0 },
-    { "2+ Players", 2 },
-    { "4+ Players", 4 },
-    { "6+ Players", 6 },
-    { "8+ Players", 8 },
-    { "10+ Players", 10 },
-    { "12+ Players", 12 },
-};
 
 static cstring_t const mb_info_labels[MB_INFO_ROWS] = { "File Size:", "Downloads:", "On Disk:" };
 
@@ -140,30 +124,16 @@ static frameDef_t *MapBrowser_Child(frameDef_t *container, frameDef_t *template_
 }
 
 /* The chosen entry's text on the popup's title. */
-static void MapBrowser_PopupTitle(mbPopup_t *p) {
-    frameDef_t *title = p->popup ? UI_FindChildFrame(p->popup, p->popup->Popup.TitleFrame) : NULL;
-    frameDef_t *text = title ? UI_FindChildFrame(title, "StandardPopupMenuTitleTextTemplate") : NULL;
-    MapBrowser_Text(text ? text : title, p->items[p->chosen].text);
-}
+static void MapBrowser_PopupTitle(mbPopup_t *p) { UI_SetPopupTitle(p->popup, p->items[p->chosen].text); }
 
-/* A filter popup from the options screen's ModelDetailMenu (its art and font), with its own entries and command. */
-static void MapBrowser_AddPopup(mbPopup_t *p, cstring_t name, mbItem_t const *items, uint32_t count, cstring_t command) {
-    frameDef_t const *source = UI_FindFrame("ModelDetailMenu");
-    *p = (mbPopup_t){ .items = items, .count = count };
-    if (!source || !(p->popup = UI_CloneFrameTree(source, mb.f.GameListPanel)) ||
-        !(p->menu = UI_FindChildFrame(p->popup, p->popup->Popup.MenuFrame))) {
-        mi.Printf("MapBrowser: no ModelDetailMenu to make the %s popup from\n", name);
-        return;
-    }
-    snprintf(p->popup->Name, sizeof(p->popup->Name), "MapBrowser%sMenu", name);
-    snprintf(p->menu->Name, sizeof(p->menu->Name), "MapBrowser%sPopupMenuMenu", name);
-    snprintf(p->popup->Popup.MenuFrame, sizeof(p->popup->Popup.MenuFrame), "%s", p->menu->Name);
-    p->popup->AnyPointsSet = false; /* the clone still hangs on ModelDetailBackdrop: its next point replaces them */
+/* A filter popup (UI_ClonePopupMenu) with its own entries and command. */
+static void MapBrowser_AddPopup(mbPopup_t *p, cstring_t name, uiPopupChoice_t const *items, uint32_t count, cstring_t command) {
+    char full[64];
+    snprintf(full, sizeof(full), "MapBrowser%s", name);
+    *p = (mbPopup_t){ .items = items, .count = count, .popup = UI_ClonePopupMenu(mb.f.GameListPanel, full, command) };
+    if (!(p->menu = UI_PopupMenuOf(p->popup))) return;
     UI_SetSize(p->popup, MB_POPUP_WIDTH, MB_POPUP_HEIGHT);
-    UI_MenuClearItems(p->menu);
     FOR_LOOP(i, count) UI_MenuAddItem(p->menu, items[i].text, (int32_t)i);
-    UI_SetHidden(p->menu, true);
-    UI_SetOnClick(p->menu, "%s %%u", command);
     MapBrowser_PopupTitle(p);
 }
 
@@ -199,7 +169,7 @@ static bool MapBrowser_Build(void) {
         UI_SetSize(mb.desc, mb.f.GameCreatorLabel->Width, MB_DESC_HEIGHT);
         UI_SetPoint(mb.desc, FRAMEPOINT_TOPLEFT, mb.desc_label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.002f);
     }
-    MapBrowser_AddPopup(&mb.players, "Players", mb_players, sizeof(mb_players) / sizeof(*mb_players), "menu_mapsite_players");
+    MapBrowser_AddPopup(&mb.players, "Players", ui_player_choices, ui_player_choice_count, "menu_mapsite_players");
     MapBrowser_AddPopup(&mb.sort, "Sort", mb_sorts, sizeof(mb_sorts) / sizeof(*mb_sorts), "menu_mapsite_sort");
     mb.players.chosen = players, mb.sort.chosen = sort; /* a rebuilt screen shows the choices made before the game */
     MapBrowser_PopupTitle(&mb.players), MapBrowser_PopupTitle(&mb.sort);
