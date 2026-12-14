@@ -133,27 +133,9 @@ static bool tinker_robo_toggle(edict_t *ent) {
 
 BZ_ABILITY_PROC(CAbilityRoboGoblin) {
     switch (msg) {
-    case A_COMMAND:
-        if (ent && ent->class_id == TINKER_ROBOT) {
-            /* Reverting from Robo-Goblin costs 0 mana and is never blocked by cooldown (retail 1.29.2). */
-            if (M_IsDead(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || S_UnitIsCycloned(ent) ||
-                S_UnitPolymorphed(ent) || S_UnitIsSilenced(ent)) return false;
-            return tinker_robo_toggle(ent);
-        }
-        return CAbilitySimpleSpell(ent, msg, call);
-    case A_ORDER:
-        if (!ent || !call || !call->order) return false;
-        if (!strcmp(call->order, "robogoblin")) {
-            if (ent->class_id != TINKER_NORMAL) return false;
-            return S_CastNoTargetSpell(ent, TINKER_ROBO_FORM);
-        }
-        if (!strcmp(call->order, "unrobogoblin")) {
-            if (ent->class_id != TINKER_ROBOT) return false;
-            if (M_IsDead(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || S_UnitIsCycloned(ent) ||
-                S_UnitPolymorphed(ent) || S_UnitIsSilenced(ent)) return false;
-            return tinker_robo_toggle(ent);
-        }
-        return false;
+    /* Fix (#2023): the way back is a cast like the way out, through the row's "unrobogoblin" (s_skills.c): 1.29.2's
+     * Robo-Goblin took it from a script with CHANNEL, CAST and EFFECT, paid Cost1 (25) and turned at the end of the
+     * Dur hold (hero-morphs.j). Here it turned back free and at once from the button and refused the script's order. */
     case A_TOGGLE_ON: return ent && ent->class_id == TINKER_ROBOT;
     case A_VALIDATE:
         return ent && (ent->class_id == TINKER_NORMAL || ent->class_id == TINKER_ROBOT) &&

@@ -14,6 +14,8 @@ cstring_t const ancient_root_orders[] = { "root", "unroot", NULL };
 /* Bear Form's way back has an order of its own: 1.29.2 took "unbearform" from a bear (#1671), which the row named
  * none of, so a script's order back was refused. */
 static cstring_t const bear_form_orders[] = { "bearform", "unbearform", NULL };
+/* Robo-Goblin's way back too: 1.29.2 cast "unrobogoblin" like the way out (#2023, hero-morphs.j). */
+static cstring_t const robo_goblin_orders[] = { "robogoblin", "unrobogoblin", NULL };
 static cstring_t const mana_shield_orders[] = { "manashieldon", "manashieldoff", NULL };
 static cstring_t const mana_flare_orders[] = { "manaflareon", "manaflareoff", NULL };
 static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenishlifeoff", NULL };
@@ -442,10 +444,10 @@ static ability_t abilitylist[] = {
     { "ANc2", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
     { "ANc3", CAbilityClusterRockets, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },
     { "ANeg", CAbilityEngineeringUpgrade, AB_PASSIVE },  /* Engineering Upgrade */
-    { "ANrg", CAbilityRoboGoblin, AB_SPELL },  /* Robo-Goblin */
-    { "ANg1", CAbilityRoboGoblin, AB_SPELL },
-    { "ANg2", CAbilityRoboGoblin, AB_SPELL },
-    { "ANg3", CAbilityRoboGoblin, AB_SPELL },
+    { "ANrg", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },  /* Robo-Goblin */
+    { "ANg1", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },
+    { "ANg2", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },
+    { "ANg3", CAbilityRoboGoblin, AB_SPELL, SPELL_TARGET_NONE, robo_goblin_orders },
     { "ANde", CAbilityDemolish, AB_PASSIVE },  /* Demolish */
     { "ANd1", CAbilityDemolish, AB_PASSIVE },
     { "ANd2", CAbilityDemolish, AB_PASSIVE },
