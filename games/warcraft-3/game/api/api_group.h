@@ -110,15 +110,22 @@ uint32_t BlzGroupRemoveGroupFast(jass_t *j) {
     }
     return jass_pushinteger(j, removed);
 }
-/* Whether ent is a live unit the query names, before the filter decides. The range and rect queries skip a hidden
- * unit (ShowUnit(false), the Gold Mine under an entangled one) and the player query lists it, as 1.29.2 does
- * (tools/parity/probes/entangled-mine.j, issue #769); they listed it. */
+/* Area enumerators used to admit Locust dummies. Retail skips them alongside hidden units before the filter. */
+static bool group_enum_area_unit(edict_t const *ent) {
+    return !(ent->s.renderfx & RF_HIDDEN) && !G_ActorHasSkill(ent, "Aloc");
+}
+
+/* Find units that meet the query before the script filter runs. */
 static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
+    vec2_t const *pos = &ent->s.origin2;
     if (!IS_UNIT(ent) || G_IsDeferredFree(ent)) return false;
     switch (q->kind) {
         case GROUPENUM_RANGE:
-            return !(ent->s.renderfx & RF_HIDDEN) && Vector2_distance(&ent->s.origin2, &q->center) <= q->radius;
-        case GROUPENUM_RECT: return !(ent->s.renderfx & RF_HIDDEN) && Box2_containsPoint(q->rect, &ent->s.origin2);
+            return Vector2_distance(pos, &q->center) <= q->radius && group_enum_area_unit(ent);
+        case GROUPENUM_RECT:
+            /* Box2_containsPoint admits the minimum edges. Retail requires a centre strictly inside all four. */
+            return q->rect->min.x < pos->x && pos->x < q->rect->max.x &&
+                   q->rect->min.y < pos->y && pos->y < q->rect->max.y && group_enum_area_unit(ent);
         case GROUPENUM_PLAYER: return ent->s.player == q->player;
         case GROUPENUM_TYPE: return ent->class_id == q->type;
         case GROUPENUM_SELECTED: return ent->selected & G_PlayerSelectionMask(q->player);
