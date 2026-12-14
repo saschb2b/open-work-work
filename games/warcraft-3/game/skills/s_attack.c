@@ -615,6 +615,14 @@ static bool attack_stop_if_target_invalid(edict_t *attacker) {
     return true;
 }
 
+/* Sleep ends every attack on its victim when it lands, ordered or acquired (#1384): 1.29.2's Footmen attacking a
+ * Footman the Dreadlord slept stopped and never came back (build/retail/sleep3.j). An Attack ordered later still
+ * carries on and wakes the sleeper; only the attacks under way when the Sleep lands are dropped. */
+void S_AttackDropTarget(edict_t *target) {
+    FILTER_EDICTS(attacker, attacker->inuse && attacker->goalentity == target)
+        attack_finish_after_combat(attacker, target, "target_slept");
+}
+
 /* Stock fallback for attack-type × defense-type values. Production games load
  * the active table from MiscGame/war3mapMisc into game.constants; these values
  * keep unit-level tests and early bootstrap callers deterministic. */
@@ -1646,6 +1654,9 @@ static bool attack_target_out_of_swing_range(edict_t *ent) {
  * disable-chase lifecycle. */
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     if (S_UnitIsDisarmed(attacker) || !S_AttackCanTarget(attacker, target)) return false;
+    /* Fix (#1384): nobody acquires a unit Sleep holds; 1.29.2's idle Dreadlord and Footman left a slept Footman alone
+     * for the 13 s logged (build/retail/sleep.j). The engine acquired it once the 2 s grace ended and woke it. */
+    if (unit_hasstatusstate(target, WC3_STATUS_STATE_SLEEPING)) return false;
     if ((attacker->aiflags & AI_IMMOBILE) &&
         (attack_target_out_of_range_for(attacker, target) || attack_target_too_close_for(attacker, target)))
         return false;
