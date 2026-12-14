@@ -72,6 +72,7 @@ void OptionsMenu_ShowGraphics(void);
 void OptionsMenu_ShowInterface(void); /* the client's Gameplay popups (options_graphics.c) */
 void M_ShowOptionsInterface(void); /* menu_options_interface: the route to it (options_menu.c) */
 void OptionsMenu_ShowHotkeys(void);
+void M_ShowOptionsHotkeys(void); /* menu_options_hotkeys: the route to it, from Gameplay's Hotkeys button (options_menu.c) */
 void OptionsMenu_Hotkeys(void); /* menu_hotkeys <row> <value>: the Hotkeys page's picks and clicks (options_hotkeys.c) */
 void OptionsMenu_SoundDevice(uint32_t value); /* menu_sound_device: the Output Device popup's pick (options_sound.c) */
 void OptionsMenu_ShowKeys(void);

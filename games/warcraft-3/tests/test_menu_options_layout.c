@@ -61,6 +61,38 @@ TEST(menu_options_layout, gameplay_page_ends_above_the_retail_floor) {
     mi = saved;
 }
 
+/* Every page tab (a shown text button in a backdrop of the control layer, OK and Cancel aside) lies on no other tab,
+ * and its backdrop ends above OK's: the right box holds five, and a sixth (dev's Hotkeys tab beside Interface) landed
+ * on OK. Hotkeys opens from the Gameplay page instead (options_hotkeys.c). */
+TEST(menu_options_layout, every_tab_sits_above_ok) {
+    menuImport_t saved = mi;
+    frameDef_t const *tree[MOL_TREE], *layer;
+    uint32_t count, ntabs = 0;
+    rect_t ok, back, rect[MOL_TREE];
+    test_glue_setup();
+    Cmd_ExecuteString("menu_options");
+    test_glue_tick(1000);
+    UI_DrawFrame(UI_FindFrame("OptionsMenu"));
+    layer = UI_FindFrame("OptionsControlLayer");
+    T_ASSERT(layer && UI_FrameLaidOutRect(UI_FindFrame("OKBackdrop"), &ok));
+    count = layer ? UI_CollectFrameTree(layer, tree, MOL_TREE) : 0;
+    FOR_LOOP(i, count) {
+        frameDef_t const *f = tree[i];
+        if (f->Type != FT_GLUETEXTBUTTON || !f->Parent || f->Parent->Type != FT_BACKDROP || f->Parent->Parent != layer ||
+            !strcmp(f->Name, "OKButton") || !strcmp(f->Name, "CancelButton") || !mol_shown(f) || ntabs >= MOL_TREE)
+            continue;
+        T_ASSERT(UI_FrameLaidOutRect(f, &rect[ntabs]) && UI_FrameLaidOutRect(f->Parent, &back));
+        if (back.y + back.h > ok.y + 0.0001f) fprintf(stderr, "menu_options_layout: %s reaches OK's box\n", f->Parent->Name);
+        T_ASSERT(back.y + back.h <= ok.y + 0.0001f);
+        FOR_LOOP(j, ntabs) T_ASSERT(rect[ntabs].y >= rect[j].y + rect[j].h - 0.0001f || rect[j].y >= rect[ntabs].y + rect[ntabs].h - 0.0001f);
+        ntabs++;
+    }
+    T_EQ(ntabs, 5u); /* Gameplay, Video, Graphics, Interface, Sound */
+    T_ASSERT(!UI_FindFrame("HotkeysButton"));
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* The client's Gameplay popups (gameplay_rows) are the Interface page's: a fifth tab between Graphics and Sound, every
  * row in its own slot at the Video page's pitch, none below the floor and none on another. */
 TEST(menu_options_layout, interface_page_holds_every_gameplay_row) {

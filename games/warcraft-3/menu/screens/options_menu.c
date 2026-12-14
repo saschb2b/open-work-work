@@ -256,8 +256,13 @@ static void OptionsMenu_InitPopupMenus(void) {
     OptionsMenu_InitHotkeys(&options_menu);
 }
 
+/* The Hotkeys page opens from Gameplay and has no tab, so its OK and Cancel lead back there (it writes every change at
+ * once); every other page's apply the options or leave them. */
 static void OptionsMenu_SetPanel(optionsPanel_t panel) {
+    bool const hotkeys = panel == OPTIONS_PANEL_HOTKEYS;
     current_panel = panel;
+    UI_SetOnClick(options_menu.OKButton, hotkeys ? "menu_options_gameplay" : "menu_options_apply");
+    UI_SetOnClick(options_menu.CancelButton, hotkeys ? "menu_options_gameplay" : "menu_main");
 
     OptionsMenu_SetHidden(options_menu.GameplayPanel, panel != OPTIONS_PANEL_GAMEPLAY);
     OptionsMenu_SetHidden(options_menu.VideoPanel, panel != OPTIONS_PANEL_VIDEO);
@@ -274,8 +279,6 @@ static void OptionsMenu_Init(void) {
     UI_SetOnClick(options_menu.GameplayButton, "menu_options_gameplay");
     UI_SetOnClick(options_menu.VideoButton, "menu_video");
     UI_SetOnClick(options_menu.SoundButton, "menu_options_sound");
-    UI_SetOnClick(options_menu.OKButton, "menu_options_apply");
-    UI_SetOnClick(options_menu.CancelButton, "menu_main");
     UI_SetOnClick(options_menu.ConfirmOKButton, "menu_main");
     UI_SetOnClick(options_menu.ConfirmCancelButton, "menu_options");
 
@@ -332,15 +335,20 @@ void OptionsMenu_ShowInterface(void) {
     OptionsMenu_SetPanel(OPTIONS_PANEL_INTERFACE);
 }
 
-/* menu_options_interface: the page of the client's Gameplay popups (gameplay_rows, issue #1214); glue page 5 gives it
- * its own transition, as page 3 does Graphics and 4 Hotkeys. It lives here because menu_main.c is at its size limit. */
+/* menu_options_interface: the page of the client's Gameplay popups (gameplay_rows, issue #1214); glue page 4 gives it
+ * its own transition, as page 3 does Graphics and 5 Hotkeys. It lives here because menu_main.c is at its size limit. */
 void M_ShowOptionsInterface(void) {
-    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 5, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowInterface);
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 4, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowInterface);
 }
 
 void OptionsMenu_ShowHotkeys(void) {
     OptionsMenu_SetPanel(OPTIONS_PANEL_HOTKEYS);
     OptionsMenu_OpenHotkeys();
+}
+
+/* menu_options_hotkeys: the Hotkeys page, glue page 5, from the Gameplay page's Hotkeys button (options_hotkeys.c). */
+void M_ShowOptionsHotkeys(void) {
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 5, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowHotkeys);
 }
 
 void OptionsMenu_ShowKeys(void) {

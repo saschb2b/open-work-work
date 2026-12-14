@@ -13,7 +13,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Enhanced Tooltips | `cl_enhanced_tooltips` | checkbox, on by default: off shows each tooltip's short form, as 1.29.2 does ([Enhanced Tooltips](#enhanced-tooltips)) |
 | Gameplay | Subgroup order modifier key | `cl_subgroup_order` | checkbox, off by default: holding Ctrl gives a right-click, a target click or a command only to the Tab subgroup ([Subgroup orders](games/warcraft-3/selection-rules.md#subgroup-orders)) |
 | Gameplay | Enable Formation Movement toggle | `cl_formation_toggle` | checkbox, on by default: holding Alt on a move order flips formation movement for that order ([Formation movement](games/warcraft-3/formation-movement.md)) |
-| Gameplay | Custom Keyboard Shortcuts | `cl_custom_keys` | checkbox, off by default: the player's `CustomKeys.txt`, read at each map load ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)); read-only in a game |
+| Gameplay | Custom Keyboard Shortcuts | `cl_custom_keys` | checkbox, off by default: the player's `CustomKeys.txt`, read at each map load ([Custom Keyboard Shortcuts](games/warcraft-3/custom-keys.md)); read-only in a game. The main menu's row has a Hotkeys button that opens the [hotkey editor](games/warcraft-3/hotkey-editor.md) |
 | Gameplay | Always show Health Bars | `cl_entity_overlay_default` | checkbox |
 | Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr` (`Multiplayer` for a LAN game), as 1.29.2 ([Replays](architecture/replays.md#the-replay-list)) |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
@@ -66,7 +66,11 @@ Support's row is hidden with the other dead rows.
 Limits a new row must keep:
 
 - **Seven rows.** `_Static_assert(GAMEPLAY_ROW_COUNT <= OPT_SLOTS)` and `<= ESC_ROWS` fail the build on an eighth: it
-  needs a page of its own, and the right box has no room for a sixth tab.
+  needs a page of its own, and the right box has no room for a sixth tab: it holds five (Gameplay, Video, Graphics,
+  Interface, Sound), and a sixth sits on OK's box. That is why the [hotkey editor](games/warcraft-3/hotkey-editor.md)
+  opens from a Hotkeys button on Gameplay's Custom Keyboard Shortcuts row instead of a tab (owner decision on
+  [PR #1279](https://github.com/saschb2b/open-work-work/pull/1279)). Glue pages: Gameplay 0, Video 1, Sound 2,
+  Graphics 3, Interface 4, Hotkeys 5.
 - **Short labels.** The popup column hangs from the hidden Display label's right edge, so a label longer than "Deny
   Indicator:" runs into its popup. "Gold Mine Workers:" did; the row says "Mine Workers:".
 
@@ -76,7 +80,9 @@ needs the rest. With one checkbox's 0.024 alone, Difficulty sat on OK (Human02 f
 
 Tests: `games/warcraft-3/tests/test_menu_options_layout.c` (`tools/oww.py test menu 'menu_options_layout*'`) lays the
 main menu out and checks that no shown control of the Gameplay page lies below its last retail row (Chat Support) and
-that every Interface row has its slot above the Video panel's last (Occlusion); `t_options_video.c` checks the in-game
+that every Interface row has its slot above the Video panel's last (Occlusion), and that the five tabs lie on no other
+tab and above OK's box (`every_tab_sits_above_ok`); `test_menu_hotkeys.c` opens the Hotkeys page from the Gameplay
+button; `t_options_video.c` checks the in-game
 page, its tab and that its anchors resolve on the wire.
 
 ## The mix

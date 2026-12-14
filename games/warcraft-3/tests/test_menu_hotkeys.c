@@ -3,6 +3,7 @@
  * CustomKeys.txt and turns Custom Keyboard Shortcuts on, a player's own file is kept aside first, a click on a card
  * button and a key rebind it with the conflict named, and what was written is what the page shows when it opens
  * again, as after a restart. The data is the fixture archive's; the player's folder is files under build/tests/. */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -65,8 +66,10 @@ static void mhk_put(cstring_t rel, cstring_t text) {
     else remove(path);
 }
 
-/* The Options screen on its Hotkeys page, with the fixture data and a player's folder holding `file` (NULL: none). */
+/* The Options screen on its Hotkeys page, reached by a click on the Gameplay page's Hotkeys button, with the fixture
+ * data and a player's folder holding `file` (NULL: none). */
 static void mhk_open(cstring_t file, cstring_t option) {
+    frameDef_t const *button;
     test_glue_setup();
     mhk_glue_read = mi.FS_ReadFile;
     mi.FS_ReadFile = mhk_read, mi.UserPath = mhk_user_path, mi.FS_WriteFile = mhk_write;
@@ -75,7 +78,9 @@ static void mhk_open(cstring_t file, cstring_t option) {
     mhk_put(HOTKEYS_FILE, file), mhk_put(HOTKEYS_BACKUP, NULL);
     Cmd_ExecuteString("menu_options");
     test_glue_tick(1000);
-    Cmd_ExecuteString("menu_options_hotkeys");
+    button = UI_FindFrame("HotkeysEditButton");
+    T_ASSERT(button && button->OnClick);
+    Cmd_ExecuteString(button && button->OnClick ? button->OnClick : "menu_options_hotkeys");
     test_glue_tick(1000);
 }
 
@@ -111,13 +116,37 @@ static void mhk_close(menuImport_t const *saved) {
     mi = *saved;
 }
 
-/* The tab sits below Sound and opens the page; Grid writes the file with every button on its cell's letter and turns
+/* The page has no tab: a button on the Gameplay page, on the Custom Keyboard Shortcuts row right of its label, opens it,
+ * and OK and Cancel lead back to Gameplay (owner decision, PR #1279). */
+TEST(menu_hotkeys, gameplay_row_opens_the_page_and_ok_returns) {
+    menuImport_t const saved = mi;
+    frameDef_t const *button;
+    rect_t row, label, rect;
+    mhk_open(NULL, "0");
+    button = UI_FindFrame("HotkeysEditButton");
+    T_ASSERT(!UI_FindFrame("HotkeysButton") && !UI_FindFrame("HotkeysBackdrop"));
+    T_ASSERT(!UI_FindFrame("HotkeysPanel")->hidden && UI_FindFrame("GameplayPanel")->hidden);
+    T_STREQ(UI_FindFrame("OKButton")->OnClick, "menu_options_gameplay");
+    T_STREQ(UI_FindFrame("CancelButton")->OnClick, "menu_options_gameplay");
+    Cmd_ExecuteString(UI_FindFrame("OKButton")->OnClick);
+    test_glue_tick(667), test_glue_tick(1), test_glue_tick(1000), test_glue_tick(1000); /* out, swap, in, landed */
+    T_ASSERT(UI_FindFrame("HotkeysPanel")->hidden && !UI_FindFrame("GameplayPanel")->hidden);
+    T_STREQ(UI_FindFrame("OKButton")->OnClick, "menu_options_apply");
+    T_STREQ(UI_FindFrame("CancelButton")->OnClick, "menu_main");
+    T_ASSERT(button && button->Parent == UI_FindFrame("GameplayPanel") && !button->hidden);
+    UI_DrawFrame(UI_FindFrame("OptionsMenu"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CustomKeysCheckBox"), &row) &&
+             UI_FrameLaidOutRect(UI_FindFrame("CustomKeysLabel"), &label) && button && UI_FrameLaidOutRect(button, &rect));
+    T_ASSERT(rect.x >= label.x + label.w && fabsf((rect.y + rect.h / 2) - (row.y + row.h / 2)) < 0.0001f); /* on the row */
+    mhk_close(&saved);
+}
+
+/* Grid writes the file with every button on its cell's letter and turns
  * the option on; the Peasant's card shows Gather (0,1) as A and Repair (1,1) as S. Classic turns it off again and
  * leaves the file alone. */
 TEST(menu_hotkeys, grid_writes_the_file_and_shows_the_card) {
     menuImport_t const saved = mi;
     mhk_open(NULL, "0");
-    T_STREQ(UI_FindFrame("HotkeysButton")->OnClick, "menu_options_hotkeys");
     T_ASSERT(!UI_FindFrame("HotkeysPanel")->hidden && UI_FindFrame("VideoPanel")->hidden);
     Cmd_ExecuteString("menu_hotkeys layout 1");
     T_STREQ(mhk_custom_keys, "1");

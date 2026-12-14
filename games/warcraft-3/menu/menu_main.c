@@ -112,7 +112,6 @@ static void UI_MenuRealmSelect_f(void);
 static void UI_MenuOptionsGameplay_f(void);
 static void UI_MenuOptionsSound_f(void);
 static void UI_MenuOptionsGraphics_f(void);
-static void UI_MenuOptionsHotkeys_f(void);
 static void UI_MenuOptionsApply_f(void);
 static void UI_MenuRenderScale_f(void);
 static void UI_MenuSoundDevice_f(void);
@@ -173,7 +172,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_options_sound", UI_MenuOptionsSound_f },
     { "menu_options_graphics", UI_MenuOptionsGraphics_f },
     { "menu_options_interface", M_ShowOptionsInterface },
-    { "menu_options_hotkeys", UI_MenuOptionsHotkeys_f },
+    { "menu_options_hotkeys", M_ShowOptionsHotkeys },
     { "menu_hotkeys", OptionsMenu_Hotkeys },
     { "menu_options_apply", UI_MenuOptionsApply_f },
     { "menu_single_player_campaign", UI_MenuSinglePlayerCampaign_f },
@@ -486,7 +485,6 @@ static void UI_MenuOptionsGameplay_f(void) {
 #define OPTIONS_PAGE(n) ((glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = (n), .right = UI_GLUE_OPTIONS_TALL }) // glue destination of options page n
 static void UI_MenuOptionsSound_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(2), OptionsMenu_ShowSound); }
 static void UI_MenuOptionsGraphics_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(3), OptionsMenu_ShowGraphics); }
-static void UI_MenuOptionsHotkeys_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(4), OptionsMenu_ShowHotkeys); }
 
 static void UI_MenuOptionsApply_f(void) {
     OptionsMenu_Apply();
