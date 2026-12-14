@@ -21,7 +21,7 @@ form's data lists Permanent Invisibility (`ucrm` has `Aspa`, `Abur`, `Aiun`), so
 the type: set at the burrow's end and for a unit placed burrowed, cleared when it rises. Detection then works as for any
 invisible unit (`S_UnitIsInvisibleToPlayer`, `s_wards.c`). The flag is Permanent Invisibility's. With no `Apiv`, a cast
 reveals the Fiend for good (`S_PermanentInvisibilityReveal`), so it is visible through its 1.45 s unburrow; retail's
-unburrow wasn't measured. In the same probe a Sentry Ward placed at 1 s revealed Fiends 600 to 1000 away in the
+unburrow wasn't measured (#1820). In the same probe a Sentry Ward placed at 1 s revealed Fiends 600 to 1000 away in the
 engine, while 1.29.2 read all four invisible; that is #1813. Test: `games/warcraft-3/game/tests/t_burrow_invisible.c`.
 
 ## Verification and remaining fidelity
