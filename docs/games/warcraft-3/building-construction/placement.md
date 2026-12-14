@@ -19,7 +19,7 @@ The placement cursor carries its authored pathing-texture width/height in dedica
 - `UNBUILDABLE` and `UNWALKABLE` static pathing;
 - normalized `preventPlace` predicates (`unwalkable`, `unbuildable`, `unflyable`, `blockvision`, `blighted`, `unfloat`, `unamph`);
 - normalized `requirePlace` for the same predicates; `unamph` is the compound `UNWALKABLE && UNSWIMMABLE` condition rather than a raw terrain bit;
-- the WC3 Gold Mine exclusion rule: a building whose unit abilities accept returned gold (`Argd`, `Argl`, or `Artn` data with gold enabled) must be at least 512 world units centre-to-centre from every live `Agld`-class Gold Mine;
+- the WC3 Gold Mine exclusion rule: a building whose unit abilities accept returned gold (`Argd`, `Argl`, or `Artn` data with gold enabled) must be at least 768 world units centre-to-centre from every live `Agld`-class Gold Mine (`WC3_GOLD_MINE_MIN_DISTANCE`, shared with the build cursor; 1.29.2 took a Town Hall 768 and 770.7 away and refused one 749.1 away, [measured](../ai-expansion-site.md#measurements));
 - static building/destructable footprints already baked into `pathmap.original`;
 - live unit-circle occupancy, excluding the builder and non-blocking Construction Site Indicators;
 - exact build-on-target presence when `isBuildOn` requires a `canBuildOn` structure.

@@ -1105,9 +1105,10 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
     UnitBalance_t const *balance = hall_id ? G_UnitBalance(hall_id) : NULL;
     UnitProfile_t const *profile = hall_id ? G_UnitProfile(hall_id) : NULL;
     float const radius = MAX(0.0f, worker ? worker->collision : 0.0f);
-    uint32_t region;
+    uint32_t region, count;
     float reach;
     vec2_t center, face;
+    vec2_t const *sites;
     if (!bot || !mine || !worker || !G_BotExpansionWorker(player, worker) || !balance || !profile ||
         !G_UnitIsBuilding(hall_id) || !G_WorkerCanBuild(worker, hall_id) ||
         player->stats[PLAYERSTATE_RESOURCE_GOLD] < balance->goldCost ||
@@ -1130,25 +1131,22 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
         bot->expansion.hall_id = hall_id; bot->expansion.build_accepted = true;
         return true;
     }
-    /* Respect the normal placement rule that keeps resource-return buildings at least 512 units from a mine; a hall
-     * that takes no gold (Necropolis, Tree of Life) starts beside it, where a Tree of Life can entangle the mine.
-     * BZ_COMPAT_GUESS: search concentric 32-unit cells starting one cell beyond that authored runtime threshold. */
-    for (int32_t ring = S_UnitTypeReturnsGold(hall_id) ? (int32_t)(WC3_GOLD_MINE_MIN_DISTANCE / BOT_BUILD_GRID) + 1 : 1;
-         ring <= 24; ring++) {
-        for (int32_t x = -ring; x <= ring; x++) for (int32_t y = -ring; y <= ring; y++) {
-            vec2_t point;
-            if (abs(x) != ring && abs(y) != ring) continue;
-            point = MAKE(vec2_t, center.x + x * BOT_BUILD_GRID, center.y + y * BOT_BUILD_GRID);
-            if (CM_StaticRegionForRadius(&point, radius) != region || !G_BotSiteFacesMine(&center, &point, radius, reach))
-                continue;
-            if (G_IssueBuildOrder(worker, hall_id, &point)) {
-                bot->town_spot_valid = false;
-                bot->expansion.hall_id = hall_id;
-                bot->expansion.build_accepted = true;
-                G_BotTrace(PLAYER_NUM(player), NULL, "expansion_ordered", "worker=%d hall=%.4s point=(%.1f,%.1f)",
-                    worker->s.number, (cstring_t)&hall_id, point.x, point.y);
-                return true;
-            }
+    /* Fix (#1605): 1.29.2's Peasant went to the build-grid site nearest the mine (G_BotExpansionSites); the first
+     * site of 32-unit rings from 544 out stood (-544,-544) and (384,544) off Plunder Isle's mines where 1.29.2's
+     * stood (-576,-512) and (512,576). A hall that takes no gold (Necropolis, Tree of Life) starts beside the mine,
+     * where a Tree of Life can entangle it. */
+    sites = G_BotExpansionSites(&center, hall_id, &count);
+    FOR_LOOP(i, count) {
+        vec2_t const point = sites[i];
+        if (CM_StaticRegionForRadius(&point, radius) != region || !G_BotSiteFacesMine(&center, &point, radius, reach))
+            continue;
+        if (G_IssueBuildOrder(worker, hall_id, &point)) {
+            bot->town_spot_valid = false;
+            bot->expansion.hall_id = hall_id;
+            bot->expansion.build_accepted = true;
+            G_BotTrace(PLAYER_NUM(player), NULL, "expansion_ordered", "worker=%d hall=%.4s point=(%.1f,%.1f)",
+                worker->s.number, (cstring_t)&hall_id, point.x, point.y);
+            return true;
         }
     }
     G_BotTrace(PLAYER_NUM(player), NULL, "expansion_no_site", "worker=%d hall=%.4s mine=(%.1f,%.1f)",
