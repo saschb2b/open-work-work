@@ -2,7 +2,7 @@
 
 Renderer code: `games/warcraft-3/renderer/w3m/` (`r_war3map.c`, `r_war3map_ground.c`, `r_war3map_utils.c`,
 `r_war3map_water.c`) and the SLK loaders in `games/warcraft-3/renderer/r_game.c`. Game side:
-`G_ApplyTilesetWaterHeight` (`games/warcraft-3/game/g_main.c`) and `CM_W3SetWaterHeight`
+`G_ApplyTilesetWaterHeight` (`games/warcraft-3/game/core/g_main.c`) and `CM_W3SetWaterHeight`
 (`games/warcraft-3/common/world_w3.c`).
 
 ## Ground tile atlases

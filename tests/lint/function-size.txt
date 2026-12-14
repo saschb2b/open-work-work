@@ -21,7 +21,7 @@ games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Hero) over 120 lines
 games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Select) over 120 lines
 games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Unit) over 120 lines
 games/warcraft-3/game/g_events.c: G_ExecuteEvent() over 120 lines
-games/warcraft-3/game/g_main.c: G_CustomizeEntity() over 120 lines
+games/warcraft-3/game/core/g_main.c: G_CustomizeEntity() over 120 lines
 games/warcraft-3/game/g_monster.c: SP_SpawnUnit() over 120 lines
 games/warcraft-3/game/hud/hud.c: UI_BuildFrameForWrite() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_BuildCommandButtonState() over 120 lines
