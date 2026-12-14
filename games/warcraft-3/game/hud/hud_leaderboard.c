@@ -10,6 +10,8 @@
 #define LEADERBOARD_LABEL_X        0.016f // UI units; 1.29.2 labels start this far in from the board's left edge
 #define LEADERBOARD_VALUE_X        0.0166f // UI units; 1.29.2 values end this far in from the board's right edge
 #define LEADERBOARD_VALUE_GAP      0.005f // UI units; 1.29.2 cut labels 0.004-0.009 left of their value's text
+#define LEADERBOARD_LABEL_END_X    0.005f // UI units; a label with its value hidden ends this far in from the board's
+                                          // right edge: the FDF's backdrop inset (Sheep Tag's cut at about 0.0057)
 
 typedef struct {
     uint32_t parent;
@@ -19,7 +21,7 @@ typedef struct {
     color32_t color;
     uiFontJustificationH_t align;
     bool right_anchored;
-    uint32_t value; /* a label's row value frame: the label ends LEADERBOARD_VALUE_GAP left of its text */
+    uint32_t value; /* a label's row value frame: the label ends LEADERBOARD_VALUE_GAP left of its text; 0, hidden */
     bool team; // color.r is a player colour index the viewer's palette resolves (UIFLAG_TEAM_COLOR)
 } leaderboardTextParams_t;
 
@@ -116,7 +118,12 @@ static uint32_t WriteLeaderboardText(leaderboardTextParams_t const *params) {
         UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MAX, UI_PARENT, -LEADERBOARD_VALUE_X, false);
     } else {
         UI_SetFramePoint(&frame.points.x[FPP_MIN], FPP_MIN, UI_PARENT, LEADERBOARD_LABEL_X, false);
-        UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MIN, params->value, -LEADERBOARD_VALUE_GAP, false);
+        /* With its value styled hidden the label runs to the backdrop's inset, as 1.29.2 cuts Sheep Tag's rows on a
+         * board 0.0365 wide. It ended where a blank value began, 0.0216 in, which left such a board's labels no width. */
+        if (params->value)
+            UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MIN, params->value, -LEADERBOARD_VALUE_GAP, false);
+        else
+            UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MAX, UI_PARENT, -LEADERBOARD_LABEL_END_X, false);
         label.flags = UILABEL_CUT_AT_WRAP;
     }
     UI_SetFramePoint(&frame.points.y[FPP_MIN], FPP_MIN, UI_PARENT, params->y, true);
@@ -275,7 +282,8 @@ void UI_WriteLeaderboard(edict_t *ent) {
         value_params.color = value_color;
         value_params.align = FONT_JUSTIFYRIGHT;
         value_params.right_anchored = true;
-        label_params.value = WriteLeaderboardText(&value_params); /* first: the label ends where it begins */
+        /* First, as the label ends where it begins. A value its style hides is not written (a transparent one is). */
+        label_params.value = item->show_value && board->show_values ? WriteLeaderboardText(&value_params) : 0;
         WriteLeaderboardText(&label_params);
     }
     UI_WriteEnd(ent);
