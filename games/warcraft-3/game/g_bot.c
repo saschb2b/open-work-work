@@ -1237,7 +1237,7 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     edict_t const *mine;
     edict_t **crew;
     uint32_t count, workers = 0;
-    bool built = false;
+    bool built = false, held = false;
     if (!bot || !origin || G_BotBuildPending(player)) return false;
     /* Fix (#1414): 1.29.2 searches from halfway between the hall and its mine and keeps both clear (G_BotBuildSites);
      * the search ran round the hall and put the first Farms in the mine's path. */
@@ -1253,10 +1253,14 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     workers = 0;
     FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) crew[workers++] = worker;
     qsort(crew, workers, sizeof(*crew), G_BotNewerFirst);
-    for (uint32_t i = 0; i < count && !built; i++) for (uint32_t w = 0; w < workers && !built; w++) {
+    for (uint32_t i = 0; i < count && !built && !held; i++) for (uint32_t w = 0; w < workers && !built && !held; w++) {
         vec2_t from;
-        built = G_BotWorkerStart(crew[w], &from) && G_BotBuildSiteReachable(crew[w], &from, &sites[i]) &&
-            G_IssueBuildOrder(crew[w], class_id, &sites[i]);
+        if (!G_BotWorkerStart(crew[w], &from) || !G_BotBuildSiteReachable(crew[w], &from, &sites[i])) continue;
+        if (G_EvaluateBotSitePlacement(crew[w], class_id, &sites[i]) != PLACE_OK) break; /* the next site */
+        built = G_IssueBuildOrder(crew[w], class_id, &sites[i]);
+        /* Fix (#1512): the search took the next site past one its own unit that cannot be shoved stood on. 1.29.2
+         * asked for that site again each second, every order refused, and built nothing (fbBpark). */
+        held = !built && G_EvaluateBuildPlacement(crew[w], class_id, &sites[i], NULL) == PLACE_UNIT_BLOCKED;
     }
     gi.MemFree(crew);
     return built;
