@@ -863,9 +863,12 @@ void G_ApplyPlayerUpgradesToUnit(edict_t *unit) {
     char token[64];
     cstring_t upgrades;
 
+    float max, share;
+
     if (!unit || !unit->data.UnitBalance) return;
     client = G_GetPlayerClientByNumber(unit->s.player);
     if (!client || client->ps.number != unit->s.player) return;
+    max = unit->mana.max_value, share = max > 0.0f ? unit->mana.value / max : 0.0f;
     upgrades = unit->data.UnitBalance->upgrades;
     for (uint32_t i = 0; G_CsvToken(upgrades, i, token, sizeof(token)); i++) {
         uint32_t upgrade_id;
@@ -880,6 +883,9 @@ void G_ApplyPlayerUpgradesToUnit(edict_t *unit) {
             G_ApplyUpgradeLevelDelta(unit, upgrade, 0, level_value);
         }
     }
+    /* Fix (#1757): a new unit starts with its mana0 share of the trained pool; 1.29.2 gave a Witch Doctor made after
+     * Adept Training 75 x 400 / 200. The rmnx delta was added to the start (75 + 200). */
+    if (max > 0.0f && unit->mana.max_value != max) unit->mana.value = share * unit->mana.max_value;
 }
 
 void G_SetPlayerTechMaxAllowed(gameClient_t *client, uint32_t techid, int32_t maximum) {

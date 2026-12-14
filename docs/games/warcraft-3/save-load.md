@@ -110,7 +110,11 @@ Version 252 (browser 112) replaces `locustMember_t.next_acquire_ms` with `roam` 
 a locust picks its target at a roam point within `Area` of the caster, as 1.29.2 does, instead of scanning on a
 timer. Kept by the raw component record; `wc3_save.locust_swarm_member_target_and_return_credit_survive_save_load`.
 
-Version 253 (browser 113) appends `volcano_rock_launch` and `volcano_rock_land_wait` to the callback roster (#1833,
+Version 253 (browser 113) reads a `Bam2` status's `data` word as `heroabilitystatus_t.pool`, Anti-magic Shell's
+absorb pool as a float (#1829, [Anti-Magic Shell](anti-magic-shell.md#data-flow)). Same bytes, new meaning;
+`wc3_ams_real_pool.a_save_keeps_a_fractional_pool`.
+
+Version 254 (browser 114) appends `volcano_rock_launch` and `volcano_rock_land_wait` to the callback roster (#1833,
 [Volcano](volcano.md)). Each rock is a thinker: its `goalentity` and `resources` name the wave thinker (by `serial`)
 until it leaves, `freetime` is its launch and then its landing, and `damage` is the spell level. The wave thinker no
 longer keeps DataD/DataE/DataF in `velocity`, `damage` and `health`. `wc3_volcano_rocks.a_save_keeps_the_rocks`.

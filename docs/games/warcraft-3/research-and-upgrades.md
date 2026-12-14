@@ -617,7 +617,11 @@ change or a form is rebound, without another per-unit save field.
 Existing owned units whose `Upgrades Used` list contains the upgrade are updated
 when player tech changes. Newly spawned/trained units run the same application
 path after their base/Hero stats are initialized, so they inherit research that
-was completed earlier.
+was completed earlier. A new unit then keeps its starting share of the larger pool
+(`G_ApplyPlayerUpgradesToUnit`, #1757): 1.29.2 gave a Witch Doctor made after Adept Training level 2 (`mana0` 75 of
+`manaN` 200, 400 with the training) 75 × 400 / 200 = 150, so it could not order a 200-mana Healing Ward at once
+(`unit-misc-abilities.j`, "ward"). Before #1757 it started with 75 + 200 (`wc3_mana_training_start.*`). A unit that
+already exists when the research finishes still gains the absolute delta; 1.29.2 is not measured there.
 
 A morph (`G_TransformUnitType`) zeroes `mana_regen_bonus` before `SP_SpawnUnit` adds the target type's `rmnr` again,
 as it does with the permanent armor and health bonuses. Before #1716 the bonus was kept, so each morph added it once

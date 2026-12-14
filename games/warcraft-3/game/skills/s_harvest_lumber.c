@@ -596,6 +596,16 @@ bool G_ActorAddSkill(edict_t *ent, uint32_t code) {
     return true;
 }
 
+/* A Hero morph gives back the Attack a script removed, though UnitAddAbility does not: 1.29.2's Demon Hunter without
+ * Aatk attacked in its demon form and after it (tools/parity/probes/hero-morphs.j, #1830). */
+void G_ActorRestoreAttack(edict_t *ent) {
+    int32_t const index = skill_index(ent->unit_state->overrides.removed, ARRAY_COUNT(ent->unit_state->overrides.removed), BZ_AATK);
+    if (index < 0) return;
+    skill_remove(ent->unit_state->overrides.removed, &ARRAY_COUNT(ent->unit_state->overrides.removed), index);
+    S_EnableAbility(ent, BZ_AATK);
+    { gameClient_t *client = G_GetPlayerClientByNumber(ent->s.player); if (client) G_InvalidateCommands(client); }
+}
+
 bool G_ActorRemoveSkill(edict_t *ent, uint32_t code) {
     int32_t index;
     if (!ent || !code || !actor_has_skill(ent, code)) return false;
