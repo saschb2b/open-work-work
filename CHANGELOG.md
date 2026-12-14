@@ -170,6 +170,9 @@ and replays from earlier versions do not load.
   Human and Undead lumber income is no longer cut nearly in half. After their first trip, gold workers walk at the
   pace that makes every trip last 5 s, up to 1.2 times their speed, so a mine close to the hall no longer pays about a
   quarter more, and a new Acolyte's or Wisp's first gold comes 4 to 5 s after it starts, not 1 to 2 s early.
+- **A Peon goes back to mining when its building is finished.** As in Warcraft III 1.29.2, a Peon that comes out of
+  a finished Burrow, War Mill or other Orc building walks to the nearest Gold Mine and harvests, instead of standing
+  idle beside it.
 - **Units take their full training time, as in Warcraft III 1.29.2.** A unit in training no longer regenerates life,
   which made it appear early: a Paladin took 49 seconds instead of 55, and every other unit a little less than its
   build time.
@@ -196,10 +199,11 @@ and replays from earlier versions do not load.
   it notices units, heals friends before itself, and goes on with an attack-move after a Heal; an ordered Heal
   repeats on its target every cooldown until it is at full life. Heal, Slow, Curse and the other autocasts come on a
   3-second scan from the unit's creation, and an order restarts it.
-- **Frost Armor, Spell Steal and Phase Shift go off by autocast as in 1.29.2.** A Lich's or Furbolg Shaman's Frost
-  Armor goes on a friend, or the caster, as an enemy's swing lands or its shot leaves, Spell Breakers take an
-  enemy's renewed buff again each cooldown, and a Faerie Dragon shifts out on a hit for 20 mana; before, it never
-  shifted.
+- **Frost Armor, Inner Fire, Spell Steal and Phase Shift go off by autocast as in 1.29.2.** A Lich's or Furbolg
+  Shaman's Frost Armor goes on a friend, or the caster, as an enemy's swing lands or its shot leaves, a Priest's
+  Inner Fire goes to the fighting friend it faces first and to itself last, Spell Breakers take an enemy's renewed
+  buff again each cooldown, and a Faerie Dragon shifts out on a hit for 20 mana; before, it never shifted. A
+  script's autocast on or off order now stops a unit that was walking or attacking, as Defend does.
 - **Your Necromancers start with Raise Dead autocast off.** As in 1.29.2, a Necromancer raises skeletons by itself
   only once you switch Raise Dead on; before, it raised from the start and refused a script's `raisedeadon`.
 - **Bear Form, Stone Form, Burrow and Storm Crow Form take their time and cost, as in 1.29.2.** A Druid of the Claw
@@ -217,6 +221,11 @@ and replays from earlier versions do not load.
   and the Alchemist channels past the last one, Cluster Rockets keep the Tinker casting while they fall, Impale holds
   the Crypt Lord only while its spikes travel, and Hex and Polymorph strike the moment they are cast. Stopping the
   Tinker or the Crypt Lord calls off the rest.
+- **Rain of Fire burns as in 1.29.2.** Its meteors now fall before they hit, and a unit carries one burn that every
+  wave renews instead of a burn per wave, so it deals 190 at level 1 instead of 240. The burn shows its buffs.
+- **An aura's bonus stays a few seconds after its source loses it.** When a hero drops an aura item or loses an aura
+  ability, nearby units keep the bonus for about three seconds, as in Warcraft III 1.29.2, instead of losing it at
+  once.
 - **Life Drain drains for its whole duration.** It no longer breaks after the first pulse, and the Dark Ranger keeps
   draining after she is fully healed, for all 8 seconds, as in 1.29.2.
 - **Mirror Image lands as in 1.29.2.** The cast ends at once and the Blademaster disappears; the images and the hero
