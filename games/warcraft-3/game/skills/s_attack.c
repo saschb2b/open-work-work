@@ -1944,8 +1944,8 @@ static bool attack_one_shot_armed(edict_t const *self) {
  * Units\MiscData.txt ReactionDelay (0.25 s, "max random reaction delay") in the stand pose before it walks, turns or
  * swings. 1.29.2's Footmen already facing their target swung 0.045 to 0.24 s after the order, spread evenly over 0 to
  * 8 movement updates, and a chase started as late; ours swung in the order call (attack-reaction-delay.md). An arrow's
- * one-shot order fired at 0.00 s and waits for nothing. The wait ends on a tick, so the turn of that tick may begin
- * up to 100 ms before react_end; ai_attack_walk keeps the swing itself from starting before it. */
+ * one-shot order fired at 0.00 s and waits for nothing. The wait ends on a tick; the turn of that tick counts only
+ * the updates after react_end (attack_turn), and ai_attack_walk keeps the swing itself from starting before it. */
 static void ai_attack_react(edict_t *ent) {
     if (level.time < ent->orders->react_end) return;
     attack_walk(ent);

@@ -69,18 +69,38 @@ the turn's tick when the update falls in the next one (`t_attack_turn_gate.c`). 
 (0.5) and swung on the update that faced it, one or two updates early. Casts use the same tolerance
 ([spell cast phases](spell-cast-phases.md)).
 
-Melee with `ReactionDelay=0` in a `war3mapMisc.txt`, so no draw (`attack-reaction-turn.j`, seconds from the order to
-the swing, the engine's corrected by one frame):
+The turn counts only the updates after the order's moment, or after its `ReactionDelay` draw ends: `react_end`, which
+an arrow's order and a zero draw set to the order's moment (`level.timer_at` for a script timer's order), and which
+`attack_turn` passes to `unit_facefrom` and `unit_turn_lag`. Before, a script timer's order inside a tick turned the
+attacker on the tick's updates before the order too. The gameplay swing start, backdated inside the tick, matches
+1.29.2's update in every case of `t_attack_turn_credit.c` (arrows, melee, melee after a draw, an order at 1040 ms
+inside the 1100 ms tick).
 
-| Unit, angle | Before | After | 1.29.2 |
-|---|---|---|---|
-| Footman 120 degrees | 0.038 | 0.138 | 0.135 |
-| Footman 30 to 180 degrees, mean | 0.080 | 0.096 | 0.118 |
-| Forest Troll 45 degrees | 0.027 | 0.047 | 0.060 |
-| Forest Troll 45 to 180 degrees, mean | 0.093 | 0.098 | 0.130 |
+Script-visible event times are quantized to the 0.1 s tick: a probe reads the swing at the end of the tick it started
+in. Melee with `ReactionDelay=0` in a `war3mapMisc.txt`, so no draw (`attack-reaction-turn.j`, seconds from the order
+to the swing, the engine's corrected by one frame; Before is the 0.5 rad gate, Gate the 0.2 rad gate alone):
 
-- Still early: an order a script timer gives inside a tick is run at the tick's end, and its turn counts the tick's
-  updates before the order (Footman 90 degrees: 0.043 against 0.110). Part of #1560.
+| Unit, angle | Before | Gate | After | 1.29.2 |
+|---|---|---|---|---|
+| Footman 30 degrees | 0.053 | 0.053 | 0.053 | 0.050 |
+| Footman 60 degrees | 0.048 | 0.048 | 0.115 | 0.075 |
+| Footman 90 degrees | 0.043 | 0.043 | 0.110 | 0.110 |
+| Footman 120 degrees | 0.038 | 0.138 | 0.172 | 0.135 |
+| Footman 150 degrees | 0.133 | 0.133 | 0.167 | 0.170 |
+| Footman 180 degrees | 0.162 | 0.162 | 0.162 | 0.165 |
+| Footman -90 degrees | 0.057 | 0.057 | 0.123 | 0.110 |
+| Forest Troll 45 degrees | 0.027 | 0.047 | 0.080 | 0.060 |
+| Forest Troll 90 degrees | 0.042 | 0.042 | 0.142 | 0.095 |
+| Forest Troll 135 degrees | 0.137 | 0.137 | 0.192 | 0.170 |
+| Forest Troll 180 degrees | 0.165 | 0.165 | 0.188 | 0.195 |
+| Forest Troll -90 degrees | 0.060 | 0.060 | 0.127 | 0.110 |
+
+- Mean absolute error 0.045, 0.038, 0.028. Arrows (`attack-turn-gate.j`, Naga and Priestess, 30 to 180 degrees):
+  0.039 with the gate alone, 0.028 after.
+- The rows still off are the tick's quantization, not the swing: the Footman's 60 degrees (3 updates) and 90 degrees
+  (4 updates) swing in the same tick and read 0.115 and 0.110, where 1.29.2 reads 0.075 and 0.110; Footman 120
+  degrees reads 0.172 against 0.135, and the Naga's 180 degrees 0.200 against 0.168. Every event a script sees runs on
+  the engine's 100 ms frame (#1338).
 - A plain Attack with `ReactionDelay=0` swung on the next update in 1.29.2 (0.002 to 0.03 s), never in the call.
 
 ## Measured
