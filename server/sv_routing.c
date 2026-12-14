@@ -15,6 +15,12 @@
 static uint32_t dynamic_batch_depth;
 static bool dynamic_stamped;
 static uint8_t dynamic_stamp_flags;
+/* pathmap.original changed since the summed-area tables were built. CM_BakeStaticObstacles runs once per created or
+ * removed structure, and DotA 6.83c's set-up creates and removes 34 in one tick: rebuilding the four tables (16 MB on a
+ * 256x256 map) every time was most of a 50-80 ms freeze (#1268). The one reader rebuilds them when it needs them. */
+static bool static_prefix_stale;
+/* CM_BakeStaticObstacles' scratch list of the edicts it stamps after the walkable surfaces; grows to max_edicts. */
+static uint32_t *bake_blockers, bake_blocker_cap;
 
 
 /* Upper bound on flow-field BFS expansion.  Each cell is closed at most once,
@@ -275,16 +281,14 @@ bool CM_FlowCanReach(uint32_t generation, float x, float y) {
 
 static void rebuild_static_obstacle_prefix(void) {
     uint32_t const stride = pathmap.width + 1;
-    uint32_t const rows = pathmap.height + 1;
 
     if (!pathmap.obstacle_prefix || !pathmap.nofly_prefix || !pathmap.nowater_prefix ||
         !pathmap.walk_water_prefix || !pathmap.original)
         return;
 
-    memset(pathmap.obstacle_prefix, 0, stride * rows * sizeof(uint32_t));
-    memset(pathmap.nofly_prefix, 0, stride * rows * sizeof(uint32_t));
-    memset(pathmap.nowater_prefix, 0, stride * rows * sizeof(uint32_t));
-    memset(pathmap.walk_water_prefix, 0, stride * rows * sizeof(uint32_t));
+    /* Every entry past the first row and column is written below; those stay 0 from CM_SetupPathMap's allocation, so
+     * the memset of all four tables that came first here (a quarter of the rebuild's time) cleared nothing. */
+    static_prefix_stale = false;
     FOR_LOOP(y, pathmap.height) {
         uint32_t walk_row_sum = 0, fly_row_sum = 0, water_row_sum = 0, walk_water_row_sum = 0;
         FOR_LOOP(x, pathmap.width) {
@@ -600,13 +604,13 @@ static point2_t pathtex_transformed_point(pathTexPointParams_t const *params) {
     }
 }
 
-/* Stamp a single entity's footprint into a pathmap byte array. */
-static void stamp_entity_obstacle(edict_t const *ent, pathMapCell_t *target) {
+/* Stamp a single entity's footprint into a pathmap byte array; walkable_surface is entity_is_live_walkable_surface,
+ * asked once by the bake. */
+static void stamp_entity_obstacle(edict_t const *ent, pathMapCell_t *target, bool walkable_surface) {
     point2_t p = LocationToPathMap(&ent->s.origin2);
     if (ent->pathtex) {
         pathTex_t *pt = ent->pathtex;
         pathTexTransform_t const transform = CM_GetPathTexTransform(ent);
-        bool const walkable_surface = entity_is_live_walkable_surface(ent);
         FOR_LOOP(x, pt->width) {
             FOR_LOOP(y, pt->height) {
                 point2_t const rp = pathtex_transformed_point(&MAKE(pathTexPointParams_t,
@@ -695,34 +699,42 @@ static void routing_debug_pathtex(edict_t const *ent, point2_t p, pathTexTransfo
  * occupancy is transient and never triggers this shared cache rebuild. */
 void CM_BakeStaticObstacles(void) {
     uint32_t const cells = pathmap.width * pathmap.height;
+    uint32_t blockers = 0;
 
     if (!pathmap.terrain || !pathmap.original)
         return;
+    if (bake_blocker_cap < (uint32_t)ge->max_edicts) {
+        SAFE_DELETE(bake_blockers, MemFree);
+        bake_blockers = MemAlloc(ge->max_edicts * sizeof(*bake_blockers));
+        bake_blocker_cap = ge->max_edicts;
+    }
     memcpy(pathmap.original, pathmap.terrain, cells);
     /* Lay walkable surfaces over terrain first. Ordinary blockers are stamped
      * afterwards so a bridge can open water without erasing an overlapping
-     * building or destructable footprint due to edict iteration order. */
+     * building or destructable footprint due to edict iteration order. One pass
+     * asks each edict once and keeps the blockers in edict order; two passes
+     * asked the game's pathing callbacks up to five times per edict (#1268). */
     FOR_LOOP(i, ge->num_edicts) {
         edict_t *ent = EDICT_NUM(i);
-        if (entity_blocks_static_pathing(ent) && entity_is_live_walkable_surface(ent)) {
-            stamp_entity_obstacle(ent, pathmap.original);
-#ifdef WC3_DEBUG_ROUTING
-            pathTexTransform_t const transform = CM_GetPathTexTransform(ent);
-            routing_debug_pathtex(ent, LocationToPathMap(&ent->s.origin2), &transform);
-#endif
-        }
-    }
-    FOR_LOOP(i, ge->num_edicts) {
-        edict_t *ent = EDICT_NUM(i);
-        if (!entity_blocks_static_pathing(ent) || entity_is_live_walkable_surface(ent))
+        if (!entity_blocks_static_pathing(ent))
             continue;
-        stamp_entity_obstacle(ent, pathmap.original);
+        if (!entity_is_live_walkable_surface(ent)) {
+            bake_blockers[blockers++] = i;
+            continue;
+        }
+        stamp_entity_obstacle(ent, pathmap.original, true);
+#ifdef WC3_DEBUG_ROUTING
+        pathTexTransform_t const transform = CM_GetPathTexTransform(ent);
+        routing_debug_pathtex(ent, LocationToPathMap(&ent->s.origin2), &transform);
+#endif
     }
+    FOR_LOOP(i, blockers)
+        stamp_entity_obstacle(EDICT_NUM(bake_blockers[i]), pathmap.original, false);
     if (pathmap.data) {
         memcpy(pathmap.data, pathmap.original, cells);
     }
     dynamic_stamped = false;
-    rebuild_static_obstacle_prefix();
+    static_prefix_stale = true;
     /* Invalidate the cache so the next build uses the updated original. */
     heatmap_cache_invalidate();
 }
@@ -928,6 +940,7 @@ static bool is_pathable_node_original_for_radius_cells_flags(int x, int y, int r
            : flags == CM_PATHING_UNSWIMMABLE ? pathmap.nowater_prefix
            : flags == (CM_PATHING_REQUIRE_ALL | CM_PATHING_UNWALKABLE | CM_PATHING_UNSWIMMABLE) ? pathmap.walk_water_prefix
            : NULL;
+    if (prefix && static_prefix_stale) rebuild_static_obstacle_prefix();
     if (!prefix) {
         for (int py = y0; py <= y1; py++)
             for (int px = x0; px <= x1; px++)
