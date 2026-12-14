@@ -47,6 +47,8 @@ bool Ed_AgentLast(edAgentMarks_t *out);
 int32_t Ed_AgentFind(edAgentRef_t const *it);
 /* The running request's number, which Ed_Push stamps on each edit (edCmd_t.req); 0 while none runs: the user's */
 uint32_t Ed_AgentReq(void);
+/* The running request's number whoever's input this is, 0 while none runs: ed_batch.c splits its batch on a hand edit */
+uint32_t Ed_AgentRunningReq(void);
 /* ed_batch.c's ed_begin "<label>": the running request's name. Ed_ReplyError: one more error of it. */
 void Ed_AgentLabel(cstring_t label);
 void Ed_AgentError(cstring_t msg);

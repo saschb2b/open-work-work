@@ -14,7 +14,7 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 14 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 15 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
@@ -28,7 +28,8 @@
                              // editorImport_t gained FS_SetOverlay and FS_Changed, refExport_t ForgetFile, for a
                              // map's imported files (docs/editor/imported-assets.md); 13: editorImport_t gained
                              // FS_ForEachDiskEntry and FS_CreateDirectoryPath, for the Import Manager's folders;
-                             // 14: editorExport_t gained BridgeHold, the Agent panel's Ask before applying
+                             // 14: editorExport_t gained BridgeHold, the Agent panel's Ask before applying; 15:
+                             // editorImport_t gained EventScripted, the host's own input told from the user's
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {
@@ -70,6 +71,9 @@ typedef struct {
     void (*Reply)(cstring_t line);
     /* Whether an AI bridge request is running: an edit made now is the AI's, not the user's (ed_changes). */
     bool (*BridgeBusy)(void);
+    /* Whether the event Event is handling now is one a script queued (ed_click, ed_key, ed_stroke: cl_editor_input.c),
+     * not the user's: an edit the user makes by hand while an AI request runs is the user's, not the request's. */
+    bool (*EventScripted)(void);
     /* Drop the rest of the command buffer: the lines of a request after one that refused it (ed_expect). */
     void (*ClearText)(void);
     /* The system's picker for a map file anywhere on disk: its disk path into out; false when cancelled or there is
