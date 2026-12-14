@@ -253,9 +253,11 @@ float S_PurgeMoveReduction(edict_t const *unit) {
  *          <Alsh,Dur1> seconds."
  *
  * Applies the Blsh buff to the target and spawns a periodic thinker that
- * damages all other living units within Area of the carrier each second.
+ * damages all other living units within Area of the carrier.
  * Attribution uses the original caster for damage and resistance calculations.
  */
+#define LSH_TICK_MS 500 // ms; 1.29.2 deals DataA1 a second as two halves 0.5 s apart (tools/parity/probes/lightning-shield.j)
+
 void lsh_think(edict_t *thinker) {
     edict_t *carrier = S_SpellChannelOwner(thinker);
     edict_t *caster = S_SpellChannelTarget(thinker);
@@ -267,10 +269,14 @@ void lsh_think(edict_t *thinker) {
     if (thinker->freetime && G_Time() < thinker->freetime) return;
     area = S_SpellNumber(MAKEFOURCC('A', 'l', 's', 'h'), ABILITY_NUMBER_AREA, level);
     damage = S_SpellData(MAKEFOURCC('A', 'l', 's', 'h'), level, 1);
-    FILTER_EDICTS(target, target != carrier && S_SpellIsAliveTarget(target) &&
-                  Vector2_distance(&target->s.origin2, &carrier->s.origin2) <= area)
-        S_SpellDamage(target, caster, (int)MAX(1.0f, damage));
-    thinker->freetime = G_Time() + 1000;
+    /* Fix (#1546): measured in 1.29.2, a unit is hit when its body reaches into the area (centre within Area plus its
+     * collision: Footmen 190 away were hit by Area 160, 204 away not), a sleeping creep is left alone and the damage
+     * comes in halves every 0.5 s. The engine took centres within Area only, DataA1 once a second, and hit sleepers,
+     * which woke a whole creep camp onto the caster. */
+    FILTER_EDICTS(target, target != carrier && S_SpellIsAliveTarget(target) && !G_UnitIsSleeping(target) &&
+                  Vector2_distance(&target->s.origin2, &carrier->s.origin2) <= area + MAX(0.0f, target->collision))
+        S_SpellDamage(target, caster, (int)MAX(1.0f, damage * LSH_TICK_MS / 1000.0f));
+    thinker->freetime = G_Time() + LSH_TICK_MS;
 }
 
 /* Lightning Shield owns a periodic thinker. Reject capacity failures before
