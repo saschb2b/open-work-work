@@ -93,9 +93,15 @@ turn its night dirt orange (#1351). Removing the bolts from `war3map.doo` darken
 them with `SetDoodadAnimation(..., "hide", ...)` did not. `MDLX_SetLighting` keeps every world model's omni lights
 (no portraits, no shadow pass, intensity above 0, one entry per place, as a model sets its lights once per geoset and
 pass), and the next world view's terrain (`_W3M_DrawWorld`) takes the ones nearest the camera target into the slots
-after the day/night light (`MDLX_TerrainLights`). They are the last view's lights because the ground draws before the
-models pose. Units and doodads are still lit by their own lights only, which retail does not do: it lights the crates
-beside the bolts too.
+after the day/night light (`MDLX_SceneLightsNear`). They are the last view's lights because the ground draws before the
+models pose.
+
+Models take them too (#1421): 1.29.2 lights Sheep Tag's crates, fence and tower warm at night beside the bolts and
+torches, where ours stayed grey. After the day/night light and its own light nodes, `MDLX_SetLighting` gives a world
+model the last view's lights nearest its origin that light it by at least `MDLX_MODEL_LIGHT_SHARE` (0.02, by
+`R_OmniLightShare`, the shader's falloff in C), skipping its own light again. An instanced batch has no per-model
+lights, so `MDLX_InstanceSubmit` draws a model such a light reaches one by one (`MDLX_SceneLightsReach`). How many
+lights retail gives one model, and whether a model with lights of its own also takes its neighbours', is not measured.
 
 An omni light's share, in Classic and Enhanced alike (`BZ_OMNI_ATTEN_GLSL` in `renderer/r_enhanced.h`), is
 
