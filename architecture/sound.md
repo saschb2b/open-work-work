@@ -213,7 +213,7 @@ gi.sound(player, CHAN_VOICE,
          1, ATTN_NORM, 0);
 ```
 
-Pre-registered at map load in `game/g_spawn.c`:
+Pre-registered at map load in `game/core/g_spawn.c`:
 
 ```c
 gi.soundindex("*pain25_1.wav");  gi.soundindex("*pain25_2.wav");

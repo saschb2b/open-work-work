@@ -178,4 +178,4 @@ E
 | `games/warcraft-3/sheet/sheet.c` | SLK parser and row accessor |
 | `common/shared.h` | `sheetRow_t`, `sheetField_t` type definitions |
 | `games/warcraft-3/game/g_metadata.c` | Unit metadata lookups from SLK tables |
-| `games/warcraft-3/game/g_spawn.c` | Unit spawning using SLK data |
+| `games/warcraft-3/game/core/g_spawn.c` | Unit spawning using SLK data |

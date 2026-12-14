@@ -72,8 +72,8 @@ and the Burrow read 852099. Inside the call each called Peon fired a `stop` (851
 (852043) target order on the Burrow. It read `board` while it ran in and 0 once inside. A Peon just ordered to move
 came too. `standdown` returned true, fired two `stop`s for each Peon and emptied the Burrow on the next tick. The
 `Abtl`/`Sbtl` and `Astd` registry rows now name those orders, so `FindAbilityByOrder` finds them. `A_ORDER` runs the
-command card's code: `battlestations_call` and `S_CargoStandDown` in `skills/s_cargo.c`. Before, both script orders
-returned false. Still different: the Burrow's own event fires after the Peons', and boarding times (#2158).
+command card's code: `battlestations_call` in `skills/s_cargo.c` and `S_CargoStandDown` in
+`skills/s_cargo_drop_all.c`. Before, both script orders returned false. Still different: the Burrow's own event fires after the Peons', and boarding times (#2158).
 
 The bundled Warsmash checkout directly confirms generic Load/Smart boarding,
 Burrow cargo combat, Stand Down, and cargo-slot UI. Its checkout does not expose

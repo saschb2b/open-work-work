@@ -86,6 +86,7 @@ nav:
     - Internet Observers: architecture/internet-observers.md
     - Rejoin Button: architecture/rejoin-button.md
     - Replays: architecture/replays.md
+    - Fog Leaks: architecture/fog-leaks.md
     - Lobby Start Countdown: architecture/lobby-start-countdown.md
     - Lobby Picks: architecture/lobby-picks.md
     - Runtime Modules and Cvars: architecture/runtime.md
