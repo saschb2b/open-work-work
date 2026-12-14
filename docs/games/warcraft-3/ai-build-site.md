@@ -84,7 +84,8 @@ Both fit a search that also refuses a site with a unit standing on it: an idle b
 or Peasants walking past. This is not measured and not implemented (#1480).
 
 1.29.2 also gave each order to the newest free Peasant (handles 1048701, 1048700, ... in creation order 1048697 up).
-Open Work Work gives it to the oldest that can reach the site (#1481).
+`G_BotBuildNearTown` gives it to the newest free worker that can reach the site, by `serial` (#1481; it took the
+oldest before). Test: `t_bot_build_site.c` (`the_newest_free_peasant_builds`).
 
 ### Not measured
 

@@ -109,8 +109,20 @@ and one at 995 while listing one at 1049. Building a heap capped at 8 from the t
 enumeration retail uses is still unknown. `G_BotListTrees` keeps the 8 nearest, nearest first: it gives the same
 list as retail on open ground with distinct distances, the case `t_ai_tree_list.c` covers.
 
-Retail ordered the new workers of a pass newest first. `G_BotHarvest` still takes the worker nearest the town
-first, so which worker gets which slot differs (#1295). The slots go out in the same order.
+### Which worker a pass sends
+
+A pass sends its idle workers **newest first**, whatever their distance from the hall: `G_BotHarvest` takes the free
+worker with the largest `serial` (the creation counter `G_InitEdict` draws from `level.edict_serial`). It took the one
+nearest the town until #1295. Measured on 1.29.2 with the custom-script kit (`build/probe/run.py`):
+
+| Probe | Script every second | Workers | Sent |
+|---|---|---|---|
+| `treeorder` | `HarvestWood(0, 20)` | 8 and 6 Peasants made 0.1 s apart | all, newest first |
+| `goldorder` | `HarvestGold(0, 7)` | the 5 starting Peasants at work, A..F made 0.02 s apart in a line west of the hall | F, then E, both when F stood farthest (s1) and when it stood nearest (s2) |
+| `woodorder` | `HarvestGold(0, 5)`, `HarvestWood(0, 2)` | the same | F, then E, to trees, in both scenes |
+
+Tests: `t_bot_newest_worker.c`. A computer's build order goes to its newest free worker as well
+([where a computer builds](ai-build-site.md)).
 
 ## Not Done
 
