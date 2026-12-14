@@ -1005,8 +1005,12 @@ void S_SpellEndChannel(edict_t *ent) {
     channel_t *cast = G_GetChannel(caster);
     /* The channel's ability ends it: it ran its course (spell_channel_close fires FINISH and ENDCAST). */
     if (caster && cast && cast->code == ent->class_id &&
-        cast->serial == G_GetChannel(ent)->serial)
+        cast->serial == G_GetChannel(ent)->serial) {
         spell_channel_close(caster, true);
+        /* Its order is done: a caster still holding its channel stands, which ends the order and starts the next. */
+        if (caster->inuse && !M_IsDead(caster) && caster->currentmove && caster->currentmove->think == ai_stand)
+            unit_stand(caster);
+    }
     G_FreeEdict(ent);
 }
 
@@ -1082,7 +1086,10 @@ static void spell_cancel_target_approaches(edict_t *caster, edict_t *except);
  * names. */
 static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     channel_t *cast;
-    if (caster->stand) caster->stand(caster);
+    /* Fix (#1361): the caster stands under its order, which stays current (unit_stand_channel); it took the stand
+     * that ends an order (caster->stand), and GetUnitCurrentOrder read 0 all through the channel. It stands before its
+     * channel is set, as leaving its cast move would cut that channel (A_MOVE_LEAVE). */
+    unit_stand_channel(caster);
     cast = G_AddChannel(caster);
     cast->serial++;
     cast->code = code;

@@ -261,6 +261,15 @@ and a new cast call, fires `ENDCAST` alone with the target `spell_begin_channel`
 channel because its target died reports `FINISH` too. An effect that took the caster over (a morph, a caster killed
 by its own spell) counts as run out, unmeasured.
 
+A channelling caster's current order is its channel's to the end (issue #1361; the hero probe read
+`GetUnitCurrentOrder` "blizzard" 3 s into the channel, the same for Earthquake, Voodoo and Death and Decay).
+`spell_begin_channel` stands the caster through `unit_stand_channel`, which neither ends the order nor starts a queued
+one, and does so before the channel is set, since leaving the cast move (`A_MOVE_LEAVE`) cuts a set channel. The
+stand loop leaves a channelling unit's order alone (`unit_install_stand_move`), and a channel that runs out stands its
+caster (`S_SpellEndChannel`), which ends the order and starts the next queued one. Before this, the stand at the
+channel's start ended the order, and scripts read 0. Retail also fires `ENDCAST` when a channelling unit is removed
+(`RemoveUnit`, 5 s into the probe's rounds); the engine does not (not modelled).
+
 A computer's cast or an autocast in the middle of an attack interrupts it: `S_TryUnitAICast` and
 `G_TryUnitCombatAutocast` wrap the cast in `S_SpellInterrupt`, and the thinker keeps the caster's move and goal in
 `channel_t.resume` when the attack was an issued order (`G_GetCurrentOrderId`, read in `S_SpellInterrupt`). After
