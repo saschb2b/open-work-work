@@ -6,11 +6,7 @@
  * 0 both times. The engine kept the issued-order state in m_unit.c's own arrays, which no save wrote: after a load
  * every unit read 0. */
 
-#include "test.h"
-
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
+#include "t_utils.h"
 
 #define COS_FOOTMAN MAKEFOURCC('h', 'f', 'o', 'o')
 
