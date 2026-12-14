@@ -11,8 +11,8 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 Host a campaign mission for a friend from the campaign screen and play on together into the next one, find any map
 on disk from a scrap of its name, browse Online Maps with each map's preview and description, let observers watch a
-minute or more behind the game, and cancel training from the command card. Torches and lightning bolts light the
-ground and the units around them, and the map editor copies terrain, pastes it mirrored or turned, paints doodads,
+minute or more behind the game, and cancel training from the command card. Text is sharp at every resolution,
+torches and lightning bolts light the ground and the units around them, and the map editor copies terrain, pastes it mirrored or turned, paints doodads,
 checks a melee map and previews what you import. Units swing, gather, follow and meet in a front line at 1.29.2's
 pace, the computer builds and uses its items when 1.29.2's does, creeps drop their items again, many spells keep
 1.29.2's rhythm, and maps load in about half the time. Every player in a LAN or online game needs 0.12.0, and saves
@@ -47,6 +47,9 @@ and replays from earlier versions do not load.
 - **Torches, braziers and lightning bolts light the ground and everything around them.** Doodads with a light now
   light the terrain, units and doodads near them as in 1.29.2, and their light fades with distance as 1.29.2's does,
   so Sheep Tag's pen glows orange at night and its crates catch the light instead of lying grey.
+- **Text is sharp and easier to read at every resolution.** Glyphs are rasterized at the screen's own size and
+  drawn pixel for pixel instead of being scaled from a fixed size, small text keeps the weight of its strokes,
+  and Chinese, Japanese and Korean characters keep their spacing, so `，` and `。` no longer shrink to dots.
 - **The map editor copies terrain, and pastes it mirrored or turned.** Under the Terrain palette a selection
   rectangle takes the ground with its doodads and units, and Paste puts it down on the grid as one undo step. The
   Edit menu's Mirror Paste Horizontally and Vertically and Rotate Paste 90 CW and CCW put a paste down mirrored or
