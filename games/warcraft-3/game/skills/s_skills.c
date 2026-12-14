@@ -48,8 +48,8 @@ static ability_t abilitylist[] = {
     { STR_CmdSelectSkill, CAbilitySelectSkill, AB_COMMAND },  // Select Skill — engine command
     { STR_CmdTrains, CAbilityTrain, 0 },  // Training — internal move identity
 
-    { "Amrf", CAbilityRavenForm, AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, raven_orders },  /* Medivh Crow Form */
-    { "Arav", CAbilityRavenForm, AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, raven_orders },  /* Storm Crow Form */
+    { "Amrf", CAbilityRavenForm, AB_SPELL | AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, raven_orders },  /* Medivh Crow Form */
+    { "Arav", CAbilityRavenForm, AB_SPELL | AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, raven_orders },  /* Storm Crow Form */
 
     /* BEGIN GENERATED ABILITY STRINGS */
 
@@ -1224,7 +1224,12 @@ static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t c
         !G_UnitAbilityLevel(ent, code)) return 0;
     if (toggle) return S_ToggleOrderState(code, order) >= 0 ? code : 0;
     own = S_AbilityOrder(ent, code);
-    return own && G_OrderId(own) == id ? code : 0;
+    if (own && G_OrderId(own) == id) return code;
+    /* Fix (#1689): the orders its registry row names answer too. Storm Crow Form's "unravenform" found Medivh's Crow
+     * Form row first (FindAbilityByOrder), which a Druid of the Talon lacks, and its profile Order is "ravenform". */
+    for (cstring_t const *named = item.ability->orders; named && *named; named++)
+        if (G_OrderId(*named) == id) return code;
+    return 0;
 }
 
 /* The order table names only some stock abilities' orders; the others answer the order S_AbilityOrder gives them,

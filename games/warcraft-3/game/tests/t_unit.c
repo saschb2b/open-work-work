@@ -1932,6 +1932,13 @@ TEST(wc3_unit, issueimmediateorder_holdposition_uses_hold_state) {
     T_STREQ(ent->currentmove->animation, "stand");
 }
 
+/* Both fixture forms list Medivh's Crow Form, as retail's nmed and nmdm do, and Stone Form, which the stone tests
+ * cast between the same two types. Installed and restored with the other raven tables. */
+static char const raven_test_unit_abilities_slk[] =
+    "ID;PWXL;N;E\nB;X2;Y3;D0\nC;X1;Y1;K\"unitAbilID\"\nC;X2;K\"abilList\"\n"
+    "C;X1;Y2;K\"hpea\"\nC;X2;K\"Amrf,Astn\"\nC;X1;Y3;K\"hfoo\"\nC;X2;K\"Amrf,Astn\"\nE\n";
+static slkTestData_t *raven_test_unit_abilities, *raven_test_old_unit_abilities;
+
 static void install_raven_form_test_data(slkTestData_t **ability_rows, slkTestData_t **old_ability,
                                          slkTestData_t **ui_rows, slkTestData_t **old_ui,
                                          slkTestData_t **profile_rows, slkTestData_t **old_profile) {
@@ -1993,11 +2000,24 @@ static void install_raven_form_test_data(slkTestData_t **ability_rows, slkTestDa
     *old_ui = G_SetSLKRows("UnitUI", *ui_rows);
     *old_profile = G_SetProfileRows(*profile_rows);
     T_NOT_NULL(*old_ability); T_NOT_NULL(*old_ui); T_NOT_NULL(*old_profile);
+    raven_test_unit_abilities = parse_slk_string(raven_test_unit_abilities_slk);
+    raven_test_old_unit_abilities = G_SetSLKRows("UnitAbilities", raven_test_unit_abilities);
+}
+
+/* A live unit of the raven fixture's Medivh-like forms, which list Amrf as retail's nmed and nmdm do: Storm Crow Form
+ * is a cast (#1689), and the shared cast path takes only a live caster (SVF_MONSTER) that has the ability. */
+static edict_t *raven_test_unit(uint32_t type) {
+    edict_t *ent = alloc_test_unit(type, 64.0f, 64.0f);
+    ent->svflags |= SVF_MONSTER;
+    G_BindEntityData(ent);
+    return ent;
 }
 
 static void restore_raven_form_test_data(slkTestData_t *ability_rows, slkTestData_t *old_ability,
                                          slkTestData_t *ui_rows, slkTestData_t *old_ui,
                                          slkTestData_t *profile_rows, slkTestData_t *old_profile) {
+    G_SetSLKRows("UnitAbilities", raven_test_old_unit_abilities);
+    free_slk_rows(raven_test_unit_abilities);
     G_SetProfileRows(old_profile);
     G_SetSLKRows("UnitUI", old_ui);
     G_SetSLKRows("AbilityData", old_ability);
@@ -2013,11 +2033,12 @@ TEST(wc3_unit, ravenform_immediate_orders_transform_between_ability_data_types) 
     reset_test_entities(); setup_test_world();
     install_raven_form_test_data(&ability_rows, &old_ability, &ui_rows, &old_ui, &profile_rows, &old_profile);
     ent = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 64.0f, 64.0f);
+    ent->svflags |= SVF_MONSTER; /* a live caster, which the shared cast path takes (#1689) */
     G_InitializeUnitVertexColor(ent);
     T_ASSERT(G_UnitHasFlag(ent, UNIT_FLAG_VERTEX_COLOR_SET));
     T_EQ(ent->vertex_color.r, 224); T_EQ(ent->vertex_color.g, 232);
     T_EQ(ent->vertex_color.b, 255); T_EQ(ent->vertex_color.a, 255);
-    T_ASSERT(G_ActorAddSkill(ent, MAKEFOURCC('A','m','r','f')));
+    T_ASSERT(G_UnitAbilityLevel(ent, MAKEFOURCC('A','m','r','f'))); /* listed by the fixture's UnitAbilities, as nmed lists it */
     G_ApplyTemporaryMaxHealthBonus(ent, 123.0f);
     G_ApplyTemporaryMaxManaBonus(ent, 77.0f);
 
@@ -2525,7 +2546,7 @@ TEST(wc3_unit, unravenform_accepts_preplaced_alternate_form) {
 
     reset_test_entities(); setup_test_world();
     install_raven_form_test_data(&ability_rows, &old_ability, &ui_rows, &old_ui, &profile_rows, &old_profile);
-    ent = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 64.0f, 64.0f);
+    ent = raven_test_unit(MAKEFOURCC('h','f','o','o'));
     G_ResetUnitAnimationProperties(ent);
     T_STREQ(ent->animation_props, "alternateex");
 
@@ -2542,7 +2563,7 @@ TEST(wc3_unit, unravenform_snaps_new_animation_frame_while_unit_is_paused) {
 
     reset_test_entities(); setup_test_world();
     install_raven_form_test_data(&ability_rows, &old_ability, &ui_rows, &old_ui, &profile_rows, &old_profile);
-    ent = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 64.0f, 64.0f);
+    ent = raven_test_unit(MAKEFOURCC('h','f','o','o'));
     SP_SpawnUnit(ent);
     unit_stand(ent);
     T_NOT_NULL(ent->animation);
@@ -2567,7 +2588,7 @@ TEST(wc3_unit, raven_ability_dispatch_and_toggle) {
     abilityCall_t call;
     reset_test_entities(); setup_test_world();
     install_raven_form_test_data(&ability_rows, &old_ability, &ui_rows, &old_ui, &profile_rows, &old_profile);
-    edict_t *ent = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 64.0f, 64.0f);
+    edict_t *ent = raven_test_unit(MAKEFOURCC('h','p','e','a'));
     item = MAKE(abilityitem_t, .ability = ability);
     call = MAKE(abilityCall_t, .item = &item);
     T_NOT_NULL(ability);
@@ -2597,7 +2618,7 @@ TEST(wc3_unit, raven_morph_completion_and_takeoff_survive_move_order) {
     vec2_t point = {128, 64};
     reset_test_entities(); setup_test_world();
     install_raven_form_test_data(&ability_rows, &old_ability, &ui_rows, &old_ui, &profile_rows, &old_profile);
-    edict_t *ent = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 64.0f, 64.0f);
+    edict_t *ent = raven_test_unit(MAKEFOURCC('h','p','e','a'));
     T_ASSERT(unit_issueimmediateorder(ent, "ravenform"));
     raven_t *raven = G_AddRaven(ent);
     raven->fly_height = 100;
@@ -2628,7 +2649,7 @@ TEST(wc3_unit, raven_takeoff_survives_interrupted_morph) {
     vec2_t point = {128, 64};
     reset_test_entities(); setup_test_world();
     install_raven_form_test_data(&ability_rows, &old_ability, &ui_rows, &old_ui, &profile_rows, &old_profile);
-    edict_t *ent = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 64.0f, 64.0f);
+    edict_t *ent = raven_test_unit(MAKEFOURCC('h','p','e','a'));
     T_ASSERT(unit_issueimmediateorder(ent, "ravenform"));
     raven_t *raven = G_AddRaven(ent);
     raven->fly_height = 100;
