@@ -82,9 +82,11 @@ static model_t *TE_LoadModel(cstring_t name) {
 }
 
 /* refExport_t.ForgetFile, which the host's FS_Changed calls: as the renderer (R_ForgetFile), the stand-in reads a
- * model of that name again, and whether it loads is what the file system holds now. */
+ * model of that name again, and whether it loads is what the file system holds now. A texture of that name keeps its
+ * GL name under no name (R_ForgetTexture), so the next load of the name is a new texture. */
 static void TE_ForgetFile(cstring_t name) {
     te.forgets++;
+    FOR_LOOP(i, te.num_textures) if (!strcasecmp(te.textures[i], name)) te.textures[i][0] = '\0';
     FOR_LOOP(i, te.num_models) if (!strcasecmp(te.models[i], name)) te.loadable[i] = TE_Loadable(name);
 }
 

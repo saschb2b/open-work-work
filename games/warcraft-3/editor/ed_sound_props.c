@@ -38,23 +38,23 @@ static cstring_t const ed_snd_eax[ED_SND_EAX] = {
 };
 
 /* What the file is and how long it plays, in World Editor's words, read from the map first and then the data. */
-static void Ed_SpDescribe(cstring_t path) {
+void Ed_SoundDescribe(cstring_t path, edSoundInfo_t *out) {
     void *buf = NULL;
     w3SoundFormat_t f;
     int const size = Ed_MapRead(path, &buf);
-    edsn.format[0] = edsn.length[0] = '\0';
+    out->format[0] = out->length[0] = '\0';
     if (size < 0) return (void)fprintf(stderr, "editor: %s is in neither the map nor the data; its format is unknown\n", path);
     uint32_t const ms = W3_SoundLength(buf, (uint32_t)size);
     bool const known = W3_SoundFormat(buf, (uint32_t)size, &f);
     Ed_MapRelease(buf);
     if (!known) return (void)fprintf(stderr, "editor: %s is no WAV and no MP3 the editor reads\n", path);
     /* TODO: World Editor 1.29.2's wording of the length is not compared; seconds to the millisecond here */
-    snprintf(edsn.length, sizeof(edsn.length), "%u.%03u", ms / ED_SND_MS, ms % ED_SND_MS);
+    snprintf(out->length, sizeof(out->length), "%u.%03u", ms / ED_SND_MS, ms % ED_SND_MS);
     edArg_t const wav[] = { { 'f', f.rate / ED_SND_KHZ, NULL }, { 'd', f.bits, NULL }, { 'd', f.channels, NULL },
                             { 's', 0, edsn.text[f.channels == 1 ? SK_ONE_CHANNEL : SK_CHANNELS] } };
     edArg_t const mp3[] = { { 'f', f.rate / ED_SND_KHZ, NULL }, { 'd', f.bits, NULL },
                             { 's', 0, edsn.text[f.version == 1 ? SK_MPEG1 : SK_MPEG2] }, { 'd', f.layer, NULL } };
-    Ed_ModFormat(edsn.format, sizeof(edsn.format), edsn.text[f.mp3 ? SK_FORMAT_MP3 : SK_FORMAT_WAV], f.mp3 ? mp3 : wav, 4);
+    Ed_ModFormat(out->format, sizeof(out->format), edsn.text[f.mp3 ? SK_FORMAT_MP3 : SK_FORMAT_WAV], f.mp3 ? mp3 : wav, 4);
 }
 
 void Ed_SoundPropsOpen(void) {
@@ -69,7 +69,7 @@ void Ed_SoundPropsOpen(void) {
         if (ed_snd_nums[i].real && *(float const *)at != W3S_UNSET_F) snprintf(edsn.num[i], ED_SND_NUM, "%g", *(float const *)at);
         if (!ed_snd_nums[i].real && *(int32_t const *)at != W3S_UNSET) snprintf(edsn.num[i], ED_SND_NUM, "%d", *(int32_t const *)at);
     }
-    Ed_SpDescribe(s->path ? s->path : "");
+    Ed_SoundDescribe(s->path ? s->path : "", &edsn.info);
     edsn.dialog = SND_PROPS, ed.dialog = DLG_MODULE, edsn.focus = true;
 }
 
@@ -163,8 +163,8 @@ void Ed_SoundPropsDialog(void) {
     if (shown) {
         Ed_SpLabel(SP_FILE_LABEL, edsn.text[SK_P_FILE]), Ed_SpLabel(SP_FILE, slash ? slash + 1 : path);
         Ed_SpLabel(SP_PATH_LABEL, edsn.text[SK_P_PATH]), Ed_SpLabel(SP_PATH, path);
-        Ed_SpLabel(SP_FORMAT_LABEL, edsn.text[SK_P_FORMAT]), Ed_SpLabel(SP_FORMAT, edsn.format);
-        Ed_SpLabel(SP_LENGTH_LABEL, edsn.text[SK_P_LENGTH]), Ed_SpLabel(SP_LENGTH, edsn.length);
+        Ed_SpLabel(SP_FORMAT_LABEL, edsn.text[SK_P_FORMAT]), Ed_SpLabel(SP_FORMAT, edsn.info.format);
+        Ed_SpLabel(SP_LENGTH_LABEL, edsn.text[SK_P_LENGTH]), Ed_SpLabel(SP_LENGTH, edsn.info.length);
         Ed_SpLabel(SP_VAR_LABEL, edsn.text[SK_P_VARIABLE]);
         bool const enter = Ed_ModField(Ed_SpPart(SP_VAR), edsn.var, sizeof(edsn.var), &edsn.focus);
         if (!music) Ed_SpSound();
