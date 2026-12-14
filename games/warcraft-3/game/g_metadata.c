@@ -1905,16 +1905,18 @@ static abilityLevel_t *MapAbilityOverrideLevel(mapAbilityOverride_t *override, u
     return level <= 4 ? &override->row.level[level - 1] : override->extra_levels + level - 5;
 }
 
+/* The level an added level inherits: its own column up to the row's last (the fourth, or the base override's last
+ * added level), that last column past it. Fix (#1460): this stopped at the row's `levels`, so Footman Frenzy's
+ * Summon Lava Spawn (levels 3, raised to six) took level 3's 32 s cooldown at levels 5 and 6; 1.29.2 repeats the
+ * fourth column (Cool4 35, ffl.j), and reads an empty column as empty (Death Coil (creep) raised to four cast its
+ * levels 2 to 4 with no mana, cooldown or damage, lvl.j). */
 static abilityLevel_t const *MapAbilityLevelForInheritance(mapAbilityOverride_t const *override, uint32_t level) {
-    uint32_t last = override->num_levels;
-    if (last <= 4 && override->row.levels > 0) last = MIN(last, (uint32_t)override->row.levels);
-    level = MAX(1, MIN(level, last));
+    level = MAX(1, MIN(level, override->num_levels));
     return level <= 4 ? &override->row.level[level - 1] : override->extra_levels + level - 5;
 }
 
 static abilityLevel_t const *SLKAbilityLevelForInheritance(AbilityData_t const *row, uint32_t level) {
-    uint32_t last = row->levels > 0 ? MIN((uint32_t)row->levels, 4u) : 1;
-    return row->level + MAX(1, MIN(level, last)) - 1;
+    return row->level + MAX(1, MIN(level, 4u)) - 1;
 }
 
 static bool MapAbilityFieldAllows(unitModification_t const *mod, uint32_t candidate) {
@@ -2134,12 +2136,8 @@ static void AddMapAbilityOverride(unitData_t const *ability, uint32_t target_id,
             : SLKAbilityLevelForInheritance(base, i + 5);
         if (level) override->extra_levels[i] = *level;
     }
-    /* Fix (#1301): a level the map adds inside the row's four slots kept the base's empty column, so Footman Frenzy's
-     * Summon Lava Spawn raised from three levels to six had no cooldown, cost or unit at its fourth level (it summoned
-     * nothing, then again at once) while its fifth and sixth repeated the third. Every added level repeats the last. */
-    for (uint32_t lv = base ? MAX(1, base->levels) + 1 : 5; base && lv <= MIN(num_levels, 4); lv++)
-        override->row.level[lv - 1] = *(base_override ? MapAbilityLevelForInheritance(base_override, lv) :
-                                        SLKAbilityLevelForInheritance(base, lv));
+    /* Fix (#1460): #1301 copied the base's last level over a level the map added inside the four columns; 1.29.2 keeps
+     * the column's own values there, Footman Frenzy's Lava Spawn its stock fourth column (Cool4 35, Dur4 60). */
     override->row.id = target_id;
 
     FOR_LOOP(i, ability->numbeOfModifications)
