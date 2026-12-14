@@ -822,8 +822,9 @@ BZ_SIMPLE_SPELL_PROC(AbilityFlare) {
     thinker->spawn_time = G_Time() + (uint32_t)(S_SpellDuration(spell->code, level, false) * 1000.0f);
     thinker->think = human_ability_think; human_ability_think(thinker);
 }
-/* Name=Inner Fire; Untip="Right-click to activate auto-casting." */
-BZ_HUMAN_AUTOCAST_SPELL(AbilityInnerFire, inner_fire_validate(ent, target, call ? call->item : NULL), human_status_execute, S_AutocastAcquireSensed(ent, code, S_AutocastFighterSense))
+/* Name=Inner Fire; Untip="Right-click to activate auto-casting." Fix (#1856): the fighting friend it faces first, the
+ * Priest last; 1.29.2's Priest passed over a nearer Footman 45 degrees aside (autocast-friend-pick.j i6-i8, i11). */
+BZ_HUMAN_AUTOCAST_SPELL(AbilityInnerFire, inner_fire_validate(ent, target, call ? call->item : NULL), human_status_execute, S_AutocastAcquire(&MAKE(autocastPick_t, .caster = ent, .code = code, .fallback = G_AcquisitionRange(ent), .sense = S_AutocastFighterSense, .order = AUTOCAST_FACING, .self_last = true)))
 /* Dispel Magic family (Adis/Adch/Advm): area timed-status clear; Advm also heals per buff.
  * Adis/Adch author summoned damage in DataB; Advm authors heals in DataA/DataB and damage in DataE.
  * Summons are marked with owner (S_SummonAt), and optionally summon_ability / AI_ILLUSION. */
