@@ -1,0 +1,1 @@
+- **Custom map math now matches Warcraft III at more edge cases.** Invalid roots and inverse trigonometry return zero, and powers of negative numbers follow the game's sign rules.

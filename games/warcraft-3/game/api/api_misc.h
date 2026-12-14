@@ -47,13 +47,6 @@ uint32_t NAME(jass_t *j) { \
     return jass_push##OUTPUT(j, FUNC(jass_check##INPUT(j, 1))); \
 }
 
-#define MATH_FUNC2(NAME, FUNC, OUTPUT) \
-uint32_t NAME(jass_t *j) { \
-    float arg1 = jass_checknumber(j, 1); \
-    float arg2 = jass_checknumber(j, 2); \
-    return jass_push##OUTPUT(j, FUNC(arg1, arg2)); \
-}
-
 uint32_t ConvertRace(jass_t *j) {
     return JassPushRaceHandle(j, jass_checkinteger(j, 1));
 }
@@ -114,13 +107,34 @@ MATH_FUNC(Rad2Deg, RAD2DEG, number, number);
 MATH_FUNC(Sin, sin, number, number);
 MATH_FUNC(Cos, cos, number, number);
 MATH_FUNC(Tan, tan, number, number);
-MATH_FUNC(Asin, asin, number, number);
-MATH_FUNC(Acos, acos, number, number);
 MATH_FUNC(Atan, atan, number, number);
-MATH_FUNC(SquareRoot, sqrt, number, number);
 MATH_FUNC(I2R, (float), integer, number);
-MATH_FUNC2(Pow, pow, number);
-MATH_FUNC2(Atan2, atan2, number);
+
+/* Retail gives zero for domain and range errors. Check the double result before narrowing it to a JASS real. */
+static uint32_t JassPushFiniteNumber(jass_t *j, double result) {
+    return jass_pushnumber(j, fabs(result) <= FLT_MAX ? (float)result : 0.0f);
+}
+
+uint32_t Asin(jass_t *j) { return JassPushFiniteNumber(j, asin(jass_checknumber(j, 1))); }
+uint32_t Acos(jass_t *j) { return JassPushFiniteNumber(j, acos(jass_checknumber(j, 1))); }
+uint32_t SquareRoot(jass_t *j) { return JassPushFiniteNumber(j, sqrt(jass_checknumber(j, 1))); }
+
+/* Negative bases keep their sign for nonnegative integer powers. Other powers use the base's magnitude. */
+uint32_t Pow(jass_t *j) {
+    float base = jass_checknumber(j, 1);
+    float exponent = jass_checknumber(j, 2);
+    if (base < 0 && (exponent < 0 || exponent != truncf(exponent)))
+        base = -base;
+    return JassPushFiniteNumber(j, pow(base, exponent));
+}
+
+/* A zero coordinate has no sign in retail's Atan2, including on the negative x-axis. */
+uint32_t Atan2(jass_t *j) {
+    float y = jass_checknumber(j, 1);
+    float x = jass_checknumber(j, 2);
+    return jass_pushnumber(j, atan2(y == 0 ? 0.0f : y, x == 0 ? 0.0f : x));
+}
+
 uint32_t OrderId(jass_t *j) {
     return jass_pushinteger(j, (int32_t)G_OrderId(jass_checkstring(j, 1)));
 }
