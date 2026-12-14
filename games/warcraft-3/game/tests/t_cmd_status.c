@@ -67,6 +67,7 @@ TEST(wc3_cmd_status, reports_cinematic_control_dialog_buttons_and_result) {
     T_ASSERT(strstr(st_text, "STATUS map=") == st_text);
     T_ASSERT(strstr(st_text, " player=0 ui=cinematic control=0 ") != NULL);
     T_ASSERT(strstr(st_text, " result=-1 score=0") != NULL);
+    T_ASSERT(strstr(st_text, level.setup.campaign_session ? " campaign=1 " : " campaign=0 ") != NULL); /* --coop-campaign */
     T_ASSERT(strstr(st_text, " observer=0\n") != NULL); /* lan_pair.py --on-defeat reads who watches */
     FOR_LOOP(i, level.dialog_count) if (level.dialogs[i].inuse) dialog = &level.dialogs[i];
     T_NOT_NULL(dialog);

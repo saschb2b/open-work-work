@@ -131,6 +131,7 @@ static void UI_MenuSaveSelect_f(void);
 static void UI_MenuProfileSelect_f(void);
 static void UI_MenuMissionSelect_f(void);
 static void UI_MenuDifficulty_f(void);
+static void UI_MenuPlayMode_f(void);
 static void UI_MenuLANSelect_f(void);
 static void UI_MenuLANPick_f(void);
 static void UI_MenuSlotTeamMenu_f(void);
@@ -214,6 +215,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_campaign_select", UI_MenuCampaignSelect_f },
     { "menu_single_player_mission_select", UI_MenuMissionSelect_f },
     { "menu_single_player_difficulty", UI_MenuDifficulty_f },
+    { "menu_single_player_play", UI_MenuPlayMode_f },
     { "menu_lan_select", UI_MenuLANSelect_f },
     { "menu_lan_pick", UI_MenuLANPick_f },
     { "menu_game_setup_slot_team_menu", UI_MenuSlotTeamMenu_f },
@@ -871,6 +873,7 @@ static void UI_MenuSaveSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectSave
 static void UI_MenuProfileSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectProfile); }
 static void UI_MenuMissionSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchMissionIndex); }
 static void UI_MenuDifficulty_f(void) { UI_MenuIndex(SinglePlayerMenu_SetDifficulty); }
+static void UI_MenuPlayMode_f(void) { UI_MenuIndex(SinglePlayerMenu_SetPlayMode); }
 static void UI_MenuLANSelect_f(void) { UI_MenuIndex(LAN_SelectMapIndex); }
 static void UI_MenuMapSiteSelect_f(void) { UI_MenuIndex(MapBrowser_Select); }
 static void UI_MenuMapSiteSort_f(void) { UI_MenuIndex(MapBrowser_SetSort); }

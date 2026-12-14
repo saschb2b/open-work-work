@@ -64,19 +64,19 @@ TEST(wc3_fog_modifier, destroy_stops_modifier_and_reuses_pool_slots) {
         "  local integer i = 0\n"
         "  loop\n"
         "    exitwhen i >= 300\n"
-        "    set m = CreateFogModifierRadius(Player(0), FOG_OF_WAR_VISIBLE, 0.0, 0.0, 64.0, false, false)\n"
+        "    set m = CreateFogModifierRadius(Player(0), FOG_OF_WAR_VISIBLE, 0.0, 0.0, 128.0, false, false)\n"
         "    call FogModifierStart(m)\n"
         "    call DestroyFogModifier(m)\n"
         "    set i = i + 1\n"
         "  endloop\n"
-        "  set m = CreateFogModifierRadius(Player(0), FOG_OF_WAR_VISIBLE, 128.0, 0.0, 64.0, false, false)\n"
+        "  set m = CreateFogModifierRadius(Player(0), FOG_OF_WAR_VISIBLE, 384.0, 0.0, 128.0, false, false)\n"
         "  call FogModifierStart(m)\n"
         "  set m = null\n"
         "endfunction\n"));
 
     G_FowUpdate();
     uint32_t const destroyed_idx = fml_cell(0.0f, 0.0f);
-    uint32_t const live_idx = fml_cell(128.0f, 0.0f);
+    uint32_t const live_idx = fml_cell(384.0f, 0.0f); /* one-tile circles light the 2x2 tiles at their corner */
     T_EQ(level.fow.players[0].explored[destroyed_idx], 1);
     T_EQ(level.fow.players[0].visible[destroyed_idx], 0);
     T_EQ(level.fow.players[0].explored[live_idx], 1);

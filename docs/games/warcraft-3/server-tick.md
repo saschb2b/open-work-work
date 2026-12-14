@@ -99,11 +99,15 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
 - [#1268](https://github.com/saschb2b/open-work-work/issues/1268): DotA set-up triggers hitch for 0.3–0.6 s
 - [#1269](https://github.com/saschb2b/open-work-work/issues/1269): snapshots, 4–12 ms a tick per client, two thirds
   of it after the frame is built
-- [#1270](https://github.com/saschb2b/open-work-work/issues/1270): the entity pass at 2,000 units, against the
-  December measurement
-- No function-level profile yet: `perf` needs `kernel.perf_event_paranoid` at 2 or lower (it was 4 on the reference
-  machine) and Valgrind is not installed there. The `jass` part and the CSVs say *where in the frame*; a profile says
-  *which function*.
+- [#1270](https://github.com/saschb2b/open-work-work/issues/1270), fixed: the entity pass at 2,000 units was four
+  fifths the crowd detour search ([its cost](pathfinding.md#local-stationary-body-detours-patch-5)). Side by side
+  on one loaded machine (250 ticks after 500), `entities` p50 went from 90–129 ms to 32–51 ms; the 2 December
+  build (`f5fa0c0c0`) measured 59–98 ms in the same runs.
+- No function-level profile in the tool yet: `perf` needs `kernel.perf_event_paranoid` at 2 or lower (it was 4 on
+  the reference machine) and Valgrind is not installed there. A library preloaded into the release binary that
+  samples `backtrace()` on `SIGPROF` and resolves with `addr2line` works without either; it found #1270
+  ([#1475](https://github.com/saschb2b/open-work-work/issues/1475) puts it into `tools/oww.py tick`). Release
+  libraries call `libshared`'s vector math through the PLT, which such a profile shows as `libgame.so+0x...` stubs.
 
 ## See also
 

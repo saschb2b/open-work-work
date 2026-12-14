@@ -242,7 +242,9 @@ void S_SummonUnits(edict_t *caster, uint32_t unit_id, uint32_t count, float dura
     FOR_LOOP(i, count) (void)summon_unit(caster, unit_id, i, count, duration);
 }
 
-edict_t *S_SummonAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration) {
+/* S_SummonAt's unit without the SUMMON events. 1.29.2 fires none for a Locust, the Pocket Factory or its Clockwerk
+ * Goblins (tools/parity/probes/summon-events.j, #1379); the engine fired one for each. */
+edict_t *S_SummonQuietAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration) {
     edict_t *summon;
     if (!caster || !unit_id || !loc) return NULL;
     summon = SP_SpawnAtLocation(unit_id, caster->s.player, loc);
@@ -254,15 +256,19 @@ edict_t *S_SummonAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float 
     summon->owner = caster; G_ActivateUnitFood(summon);
     if (summon->stand) summon->stand(summon);
     if (duration > 0.0f) S_SpellApplyTimedLife(summon, 1, duration);
-    G_PublishSummonEvents(caster, summon);
+    return summon;
+}
+
+edict_t *S_SummonAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration) {
+    edict_t *summon = S_SummonQuietAt(caster, unit_id, loc, duration);
+    if (summon) G_PublishSummonEvents(caster, summon);
     return summon;
 }
 
 /* Ability-owned summons carry the concrete ability alias separately from the
  * generic owner pointer. Limit/recast/ward/dispel policy can then identify the
  * creating ability without every caller repeating this assignment. */
-edict_t *S_SummonAbilityAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration) {
-    edict_t *summon = S_SummonAt(caster, unit_id, loc, duration);
+static edict_t *summon_ability_mark(edict_t *summon, uint32_t code) {
     if (summon) {
         summon->summon_ability = code;
         if (summon_magical_death(code)) {
@@ -271,6 +277,15 @@ edict_t *S_SummonAbilityAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec
         }
     }
     return summon;
+}
+
+edict_t *S_SummonAbilityAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration) {
+    return summon_ability_mark(S_SummonAt(caster, unit_id, loc, duration), code);
+}
+
+/* S_SummonAbilityAt without the SUMMON events (S_SummonQuietAt). */
+edict_t *S_SummonAbilityQuietAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration) {
+    return summon_ability_mark(S_SummonQuietAt(caster, unit_id, loc, duration), code);
 }
 
 /* Common Object Editor summon contract used by simple campaign/requested

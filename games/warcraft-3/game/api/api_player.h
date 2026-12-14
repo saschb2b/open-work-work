@@ -579,10 +579,10 @@ uint32_t SetFogStateRadius(jass_t *j) {
     vec2_t center = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
     float radius = jass_checknumber(j, 5);
     bool useSharedVision = jass_checkboolean(j, 6);
-    if (forWhichPlayer && whichState) {
-        fogWrite_t fog = { PLAYER_NUM(forWhichPlayer), *whichState, useSharedVision };
-        G_FowSetStateRadius(&fog, &center, radius);
-    }
+    /* 1.29.2 writes the whole tiles of a radius modifier, once (tools/parity/probes/fog-state-radius.j). This wrote a
+     * disc of fine cells, which G_FowSetStateRadius still writes for ability reveals (not measured). */
+    if (forWhichPlayer && whichState)
+        G_FowApplyModifierImmediately(&(fogModifier_t){ .player = PLAYER_NUM(forWhichPlayer), .state = *whichState, .center = center, .radius = radius, .use_shared_vision = useSharedVision });
     return 0;
 }
 uint32_t SetFogStateRadiusLoc(jass_t *j) {
@@ -591,10 +591,8 @@ uint32_t SetFogStateRadiusLoc(jass_t *j) {
     vec2_t const *center = jass_checkhandle(j, 3, "location");
     float radius = jass_checknumber(j, 4);
     bool useSharedVision = jass_checkboolean(j, 5);
-    if (forWhichPlayer && whichState && center) {
-        fogWrite_t fog = { PLAYER_NUM(forWhichPlayer), *whichState, useSharedVision };
-        G_FowSetStateRadius(&fog, center, radius);
-    }
+    if (forWhichPlayer && whichState && center)
+        G_FowApplyModifierImmediately(&(fogModifier_t){ .player = PLAYER_NUM(forWhichPlayer), .state = *whichState, .center = *center, .radius = radius, .use_shared_vision = useSharedVision });
     return 0;
 }
 uint32_t FogMaskEnable(jass_t *j) {

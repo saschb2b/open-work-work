@@ -235,7 +235,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Summon ordered during an attack,I1300,1300,2026-12-14,,,,
 2026-12-14,Gameplay,Cooldown of a map-added fourth ability level,I1301,1301,2026-12-14,2026-12-14,1323,,
 2026-12-14,Map scripts,SetCameraField distance cap,I1305,1305,2026-12-14,2026-12-14,1333,2026-12-14,1333
-2026-12-14,Gameplay,Walking out of a U of idle units,I1307,1307,2026-12-14,,,,
+2026-12-14,Gameplay,Walking out of a U of idle units,I1307,1307,2026-12-14,2026-12-14,1358,2026-12-14,1358
 2026-12-14,Computer players,Computer Hero Healing Ward placement,P1308,,2026-12-14,2026-12-14,1308,2026-12-14,1308
 2026-12-14,Map scripts,CreateUnit Farm beside the AI home,I1310,1310,2026-12-14,,,,
 2026-12-14,Rendering,Doodad stand replays,P1313,,2026-12-14,2026-12-14,1313,2026-12-14,1313
@@ -246,3 +246,4 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Attacker chasing a fleeing target between swings,P1334,,2026-12-14,2026-12-14,1334,2026-12-14,1334
 2026-12-14,Gameplay,Cast of a hero struck during its cast point,I1335,1335,2026-12-14,2026-12-14,1339,2026-12-14,1339
 2026-12-14,Interface,Creep camp disc pulse on the minimap,P1352,,2026-12-14,2026-12-14,1352,2026-12-14,1352
+2026-12-14,Interface,Leaderboard rows with hidden values,P1355,,2026-12-14,2026-12-14,1355,2026-12-14,1355

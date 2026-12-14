@@ -2908,9 +2908,9 @@ TEST(wc3_api, fog_state_natives_write_masked_fogged_and_visible) {
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  call SetFogStateRect(Player(0), FOG_OF_WAR_FOGGED, Rect(-64.0, -64.0, 64.0, 64.0), false)\n"
-        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, 256.0, 0.0, 32.0, false)\n"
-        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, -256.0, 0.0, 32.0, false)\n"
-        "  call SetFogStateRadiusLoc(Player(0), FOG_OF_WAR_MASKED, Location(-256.0, 0.0), 32.0, false)\n"
+        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, 256.0, 0.0, 128.0, false)\n"
+        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, -256.0, 0.0, 128.0, false)\n"
+        "  call SetFogStateRadiusLoc(Player(0), FOG_OF_WAR_MASKED, Location(-256.0, 0.0), 128.0, false)\n"
         "endfunction\n"));
     grid = &level.fow.players[0];
     fogged = test_fow_cell(0.0f, 0.0f);
@@ -2952,7 +2952,7 @@ TEST(wc3_api, fog_state_shared_vision_reaches_allied_viewer_only) {
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_SHARED_VISION, true);
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, 0.0, 0.0, 32.0, true)\n"
+        "  call SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE, 0.0, 0.0, 128.0, true)\n"
         "endfunction\n"));
     index = test_fow_cell(0.0f, 0.0f);
     T_EQ(level.fow.players[0].visible[index], 1);
@@ -2989,7 +2989,7 @@ TEST(wc3_api, fog_modifier_same_turn_start_stop_still_explores) {
         .player = 0,
         .state = WC3_FOG_STATE_VISIBLE,
         .center = { 0.0f, 0.0f },
-        .radius = 32.0f,
+        .radius = 128.0f, /* one tile: 1.29.2 writes nothing under it (#1401) */
     };
     uint32_t index;
 
@@ -3015,7 +3015,7 @@ TEST(wc3_api, fog_modifier_states_and_visible_stop_transition) {
         .player = 0,
         .state = WC3_FOG_STATE_VISIBLE,
         .center = { 0.0f, 0.0f },
-        .radius = 32.0f,
+        .radius = 128.0f, /* one tile: 1.29.2 writes nothing under it (#1401) */
     };
     uint32_t index;
     setup_test_world();

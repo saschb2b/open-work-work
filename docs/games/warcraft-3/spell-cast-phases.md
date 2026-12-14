@@ -46,6 +46,24 @@ run out and once stopped:
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.
 
+### Summon events
+
+`EVENT_PLAYER_UNIT_SUMMON` (`GetSummoningUnit` the caster, `GetSummonedUnit` the unit) is not fired by every spell
+that makes a unit. `tools/parity/probes/summon-events.j` (#1379) cast each spell by script from idle:
+
+| Spell | SUMMON |
+|---|---|
+| Resurrection over 3 corpses | 3, one per revived Footman, in the tick of EFFECT (0.50 s) |
+| Phoenix | 1, in the tick of EFFECT |
+| Animate Dead over 3 corpses | 3, one per raised Footman, in the tick of EFFECT (0.45 s) |
+| Locust Swarm | none, for any Locust |
+| Pocket Factory | none, for the factory or its Clockwerk Goblins over 15 s |
+
+`S_SummonAt` and `S_SummonAbilityAt` publish SUMMON (`G_PublishSummonEvents`); `S_SummonQuietAt` and
+`S_SummonAbilityQuietAt` make the same unit without it, for the Locusts and the factory. Resurrection, Animate Dead
+(`s_requested_abilities.c`) and Phoenix (`s_phoenix.c`) publish it for each unit they bring. Test:
+`games/warcraft-3/game/tests/t_summon_events.c`.
+
 ### What an EFFECT trigger sees and does
 
 The `SPELL_EFFECT` handlers run before anything of the effect happens, then the mana is spent. Measured with
@@ -80,7 +98,7 @@ Some spells take effect inside the order call, with no turn and no cast point, w
 
 | Spell | Cast point | Backswing |
 |---|---|---|
-| Divine Shield, Wind Walk, Berserk, Avatar, Metamorphosis, Bladestorm | none | none |
+| Divine Shield, Wind Walk, Berserk, Avatar, Bladestorm | none | none |
 | Fan of Knives | none | the Warden's `castbsw`, 0.83 s |
 | Every item use (potions, scrolls, wands, targeted or not) | none | none |
 | Immolation, Mana Shield, Defend (toggles) | none | none |
@@ -98,8 +116,32 @@ Its order is also over when the order call returns: `GetUnitCurrentOrder` read n
 `IssueImmediateOrder` for Avatar, Wind Walk and Bladestorm, and nothing 3 s later, though Bladestorm spins on for 5 s
 (hero probes, issue #1378). The engine publishes a targetless cast's order after the cast ran, so
 `unit_immediate_spell_order` (`m_unit.c`) ends it at once unless the cast is still in its cast point, backswing or
-channel. Retail's Metamorphosis keeps its order through its 1.5 s transformation, which the engine does not model yet
-(#1383). Test: `games/warcraft-3/game/tests/t_instant_order_ends.c`.
+channel. Test: `games/warcraft-3/game/tests/t_instant_order_ends.c`.
+
+### Morphs
+
+Metamorphosis, Robo-Goblin, Chemical Rage and Bear Form take effect at the order, the caster's `castpt` skipped, and
+hold the order to the end of their row's `Dur`, the morph's time (issues #1382, #1383). Measured with
+`build/retail/morph.j` (not committed): a Demon Hunter, a Tinker, an Alchemist and a Druid of the Claw, ordered by script
+from standing, fired `CHANNEL`, `CAST` and `EFFECT` at the order, and `GetUnitCurrentOrder` read the spell's order
+until the end:
+
+| Morph | Ends after | End events |
+|---|---|---|
+| Metamorphosis (`AEme`, `Dur` 1.5) | 1.5 s | `FINISH`, `ENDCAST` |
+| Robo-Goblin (`ANrg`, 1.5) | 1.5 s | `FINISH`, `ENDCAST` |
+| Chemical Rage (`ANcr`, 0.35) | 0.35 s | `ENDCAST` alone |
+| Bear Form (`Abrf`, 1.45) | 1.45 s | `FINISH`, `ENDCAST` |
+
+Then the order was over. A `move` ordered 0.2 s in returned true but was issued only at the end, on the frame of
+`ENDCAST`; the morph was not cut. Destroyer Form could not be cast in the probe and is unmeasured.
+
+The engine: `spell_morph_ms` (`s_spell.c`) gives these classes (`CAbilityMetamorphosis` but Destroyer Form,
+`CAbilityRoboGoblin`) no cast point and a hold of `Dur`. After the effect the cast thinker enters `CAST_HOLD`, which ends
+on time whatever the caster does (its Morph move may run out first), fires the end events and ends the order;
+`unit_stand` keeps a held caster's order (`S_SpellIsHeld`). A new cast during the hold cuts it with `ENDCAST` alone, and
+an order during the hold is carried out at once rather than at the end (#1474). Test:
+`games/warcraft-3/game/tests/t_morph_cast_hold.c`.
 
 ### Hex and Polymorph
 
@@ -319,10 +361,12 @@ cast point and no backswing) takes effect at once in `spell_cast_now`. Any other
 3. `CAST_POINT`: the caster is in `spell_cast_move` until `phase_end`. Then `spell_cast_resolve` validates the
    target, mana and cooldown again and runs the effect.
 4. `CAST_BACKSWING`: the caster holds `spell_cast_move` until `phase_end`, then stands.
+5. `CAST_HOLD`, a morph's instead of the backswing ([Morphs](#morphs)): the order is held until `phase_end`, whatever
+   move the caster is in.
 
 Any order that replaces the caster's move or goal ends the cast at the next frame, with nothing spent before the
-effect. An ability whose effect takes the caster over (a channel, a morph, Devour's walk) owns it after the effect,
-and no backswing follows.
+effect. An ability whose effect takes the caster over (a channel, Devour's walk) owns it after the effect, and no
+backswing follows; a morph holds its order instead.
 
 The events come from the same places: `spell_publish_begin` when `spell_cast_think` moves from `CAST_TURN` to
 `CAST_POINT` (or in `spell_cast_now`), `spell_publish_effect` with the effect, and `spell_publish_end` in
@@ -331,8 +375,8 @@ from `spell_channel_close`: `S_SpellEndChannel`, which the channel's ability cal
 duration, or its target gone), fires `FINISH` and `ENDCAST`; `S_SpellCancelChannel`, which every order, a stun, a move
 and a new cast call, fires `ENDCAST` alone with the target `spell_begin_channel` kept on the caster's `channel_t`
 (`target`, `point`, `has_point`). Only the run-out Blizzard and the stopped one are measured; an ability that ends its
-channel because its target died reports `FINISH` too. An effect that took the caster over (a morph, a caster killed
-by its own spell) counts as run out, unmeasured.
+channel because its target died reports `FINISH` too. An effect that took the caster over (a caster killed by its
+own spell) counts as run out, unmeasured.
 
 A channelling caster's current order is its channel's to the end (issue #1361; the hero probe read
 `GetUnitCurrentOrder` "blizzard" 3 s into the channel, the same for Earthquake, Voodoo and Death and Decay).

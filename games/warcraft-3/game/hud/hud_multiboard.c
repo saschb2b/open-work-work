@@ -78,10 +78,11 @@ static multiboardMetrics_t MultiboardMeasure(multiboardView_t const *view) {
 }
 
 /* One cell: its icon (MultiboardDefaultIcon when the style shows one the map never set), then its text; a hidden or
- * empty part writes no frame. The text is the first line it wraps to in the rest of the cell's width, a word wider
- * than that cut at its first letter that does not fit (UILABEL_CUT_AT_WRAP), as 1.29.2 drew "Free Time Before Waves:"
- * in a 0.10 cell as "Free Time Before" and "Deathsdeathsdeaths" in 0.03 as "Death", the last column too (#974). Ours
- * used to send no width, so a long label ran over the next cells. The client keeps at most MAX_LAYOUT_OBJECTS frames
+ * empty part writes no frame. The text is the first line it wraps to in the rest of the cell's width
+ * (UILABEL_CUT_AT_WRAP), as 1.29.2 drew "Free Time Before Waves:" in a 0.10 cell as "Free Time Before", the last
+ * column too (#974); a word wider than that is cut pixel by pixel at the cell's right edge (UILABEL_CLIP), a letter
+ * across it drawn in part, as 1.29.2 drew "Inactive" with the "v"'s left stroke only (#1345). Ours used to send no
+ * width, so a long label ran over the next cells, and then dropped the crossing letter whole ("Inactiv"). The client keeps at most MAX_LAYOUT_OBJECTS frames
  * per layer (cl_layout.c drops higher numbers, and camera-event keys pack the number in 10 bits), so a cell whose
  * frames would number past it is not written and false tells the caller the layer is full. */
 static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gmultiboardcell_s const *cell) {
@@ -102,7 +103,7 @@ static bool MultiboardCell(uint32_t list, float x, float y, float row, struct gm
     if (text) {
         uiFrame_t frame = { .flags.type = FT_STRING, .parent = list, .text = cell->value };
         uiLabel_t label = { .font = MultiboardFont(), .textalignx = FONT_JUSTIFYLEFT,
-                            .textaligny = FONT_JUSTIFYMIDDLE, .flags = UILABEL_CUT_AT_WRAP };
+                            .textaligny = FONT_JUSTIFYMIDDLE, .flags = UILABEL_CUT_AT_WRAP | UILABEL_CLIP };
         frame.color = cell->value_color_set && cell->value_color.a ? cell->value_color : COLOR32_WHITE;
         if (cell->value_team_color) frame.flagsvalue |= UIFLAG_TEAM_COLOR;
         UI_SetFrameRect(&frame, x, y, MAX(0.0f, right - x), row);
