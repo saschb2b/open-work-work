@@ -1891,7 +1891,9 @@ static void doom_execute(edict_t *caster, spellTarget_t st, abilityitem_t const 
                       WC3_STATUS_BUFF_UNDISPELLABLE | WC3_STATUS_BUFF_TARGET_ART
     });
     if (!slot) return;
-    slot->next_tick = G_Time() + DOOM_TICK_MS;
+    /* Fix (#1816): the first tick falls as Doom lands. 1.29.2's Pit Lord dealt its first 40 at 0.77 s, then one a
+     * second; one interval later, the engine was 40 short in every window. */
+    slot->next_tick = G_Time();
     unit_status_invalidate_update_mask(st.entity);
     S_SpellCancelChannel(st.entity);
 }

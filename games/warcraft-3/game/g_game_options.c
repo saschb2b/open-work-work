@@ -35,6 +35,9 @@ void G_GameOptionsInitMap(mapInfo_t const *mapinfo) {
     if (fixed) level.setup.map_flags |= WC3_MAP_LOCK_RANDOM_SEED;
     else fprintf(stderr, "WC3: %s 0: Test Map plays random seed %08x\n", W3_TEST_FIXEDSEED, (unsigned)seed);
     G_DirectSeed(seed);
+    /* Fix (#2168): the simulation's other draws (damage dice, misses, reaction delays) follow the same seed. G_Rand
+     * kept G_InitGame's clock seed, so two runs of DotA went apart at its first creep fight (tick ~1322). */
+    G_SeedRandom(seed);
 }
 
 /* A player the lobby seated (a human or a computer slot) on this map; a campaign or a direct +map seats nobody. Test
