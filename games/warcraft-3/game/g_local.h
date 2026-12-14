@@ -2531,7 +2531,7 @@ typedef struct {
     uint32_t patrol_resume_owner_spawn;
     edict_t *follow_target;        // persistent unit-target Move/Smart goal; resumed after combat
     uint32_t follow_target_spawn_time; /* reject reused slots during follow/return */
-    bool follow_far; /* the follow began beyond FollowRange + FOLLOW_STOP_SLACK of its unit, so it stops on that line (#1571) */
+    float follow_gap; /* world units, collision edge to edge; where a follow of a unit stops: FollowRange, or half the gap it began at inside FollowRange (#1595) */
     /* Suppress a failed automatic chase temporarily; explicit Attack bypasses it. */
     edict_t *failed_chase_target;
     uint32_t failed_chase_target_spawn, failed_chase_retry_at;

@@ -238,6 +238,7 @@ TEST(wc3_order_lifecycle, stationary_follow_retains_intent_without_travel_scratc
     reset_entities();
     setup_test_world();
     edict_t *unit = review_order_unit(0, 0), *ally = review_order_unit(40, 0);
+    unit->collision = ally->collision = 31; /* Footmen touching: no gap to halve, so the follow is at its stop (#1595) */
     T_ASSERT(unit_issuetargetorder(unit, "move", ally));
     T_NOT_NULL(unit->movement);
     unit->currentmove->think(unit);
