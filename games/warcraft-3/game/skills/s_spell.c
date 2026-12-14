@@ -1522,6 +1522,7 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
     spellTarget_t const none = { .type = SPELL_TARGET_NONE };
     bool const alive = caster && caster->inuse && !M_IsDead(caster);
     uint32_t const order = alive ? G_OrderId(S_AbilityOrder(caster, code)) : 0;
+    uint32_t const unorder = alive ? G_OrderId(S_ToggleOrder(code, false)) : 0; /* the way back's, "unrobogoblin" */
     uint32_t const waiting = alive ? G_UnitQueuedOrderCount(caster) : 0; /* orders given during the hold (#1474) */
     abilityitem_t const item = S_AbilityItem(code);
 
@@ -1538,7 +1539,10 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
          * they waited for the next frame and read the order given during the hold (#1474). */
         G_RunEventsNow();
     }
-    if (alive && order && G_GetCurrentOrderId(caster) == order) G_EndCurrentOrder(caster);
+    /* Fix (#2023): a way back cast by its Unorder (unrobogoblin) kept that order after the hold, since only the base
+     * order ended it; 1.29.2's Tinker read no order a second after turning back, as after the way out (hero-morphs.j). */
+    if (alive && order && (G_GetCurrentOrderId(caster) == order || G_GetCurrentOrderId(caster) == unorder))
+        G_EndCurrentOrder(caster);
     /* Fix (#1474): an order given during the hold waited for its end; 1.29.2 issued it on the frame of ENDCAST, and
      * its triggers run in that frame too. */
     if (waiting && caster->inuse && !M_IsDead(caster)) G_UnitIssueHeldOrder(caster, waiting), G_RunEventsNow();
