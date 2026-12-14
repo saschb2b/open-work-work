@@ -1098,27 +1098,25 @@ TEST(wc3_ability_lifecycle, life_drain_transfers_health_from_manaless_target) {
     T_ASSERT(cast); T_FEQ(hp, 970, .001f); T_FEQ(healed, 530, .001f);
 }
 
-/* Life Drain ends when its recipient is full, transfers only the remaining
- * health needed, and leaves ordinary movement available after completion. */
-TEST(wc3_ability_lifecycle, life_drain_ends_at_full_health_and_allows_movement) {
+/* Life Drain heals its caster to full and drains on at the full rate: 1.29.2 neither ends the channel nor holds back
+ * the drain for a full caster (#1375, build/retail/drain.j). */
+TEST(wc3_ability_lifecycle, life_drain_drains_on_past_full_health) {
     edict_t *caster = review_setup(), *enemy = review_unit(1, 100);
     slkTestData_t *rows = parse_slk_string(review_slk), *old = G_SetSLKRows("AbilityData", rows);
-    vec2_t destination = { 300.0f, 0.0f };
     edict_t *thinker;
     caster->health.value = 990.0f;
     T_ASSERT(S_CastUnitTargetSpell(caster, FS_SLKKey("ANdr"), enemy));
     thinker = review_thinker(caster);
     T_NOT_NULL(thinker);
-    T_ASSERT(S_SpellIsChanneling(caster));
     level.time += 1000;
     if (thinker) G_RunEntity(thinker);
     T_FEQ(caster->health.value, 1000.0f, .001f);
-    T_FEQ(enemy->health.value, 990.0f, .001f);
-    T_ASSERT(!S_SpellIsChanneling(caster));
-    T_ASSERT(!thinker || !thinker->inuse);
-    order_move(caster, Waypoint_add(&destination));
-    T_FEQ(caster->goalentity->s.origin2.x, destination.x, .001f);
-    T_ASSERT(caster->currentmove && caster->currentmove->think != ai_stand);
+    T_FEQ(enemy->health.value, 970.0f, .001f);
+    level.time += 1000;
+    if (thinker) G_RunEntity(thinker);
+    T_FEQ(enemy->health.value, 940.0f, .001f);
+    T_ASSERT(S_SpellIsChanneling(caster));
+    T_ASSERT(thinker && thinker->inuse);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
@@ -1145,8 +1143,8 @@ TEST(wc3_ability_lifecycle, life_drain_movement_order_cancels_channel) {
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
-/* Natural duration completion must release the channel lock just like the
- * full-health condition, so the next player Move order can take effect. */
+/* Natural duration completion must release the channel lock, so the next
+ * player Move order can take effect. */
 TEST(wc3_ability_lifecycle, life_drain_duration_completion_allows_movement) {
     edict_t *caster = review_setup(), *enemy = review_unit(1, 100);
     slkTestData_t *rows = parse_slk_string(review_slk), *old = G_SetSLKRows("AbilityData", rows);
