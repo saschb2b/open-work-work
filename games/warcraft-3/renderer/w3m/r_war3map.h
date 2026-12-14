@@ -2,8 +2,8 @@
 #define __r_war3map_h__
 
 #include "renderer/r_local.h"
-#include "renderer/r_camera_height.h"
 #include "games/warcraft-3/common/terrain.h"
+#include "games/warcraft-3/common/w3_camera_height.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
 #include "r_terrain_layers.h"
 

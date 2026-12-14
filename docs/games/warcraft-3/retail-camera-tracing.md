@@ -606,6 +606,7 @@ not universal assumptions about every Warcraft camera setup.
 
 ## See also
 
+- [Camera height](camera-height.md): what ground the target stands on, and the bump probe that measured it
 - [WC3 Cinematic / Cutscene System](cinematics.md)
 - [Client camera architecture](../../architecture/client.md)
 - [Camera viewport and cinematic state](cinematics.md)
