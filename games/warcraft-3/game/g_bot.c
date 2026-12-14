@@ -51,6 +51,11 @@
 #define BOT_FIGURINE_RADIUS 500.0f // world units; BZ_COMPAT_GUESS: a Paladin reached 531-532 including collision
 #define BOT_DEFEND_PLAYER_SCAN_MS 500u // BZ_COMPAT_GUESS: retail defense response cadence is unknown
 
+/* G_BotHarvestTarget's lists: the player's finished gold drop-offs, gathered once so the owner of each mine is told
+ * from them instead of from a scan of every edict per mine (#1267), and the mines or trees it chooses from, in edict
+ * order. Static, as the game runs on one thread at a time. */
+static edict_t *bot_gold_drops[MAX_ENTITIES], *bot_harvest_targets[MAX_ENTITIES];
+
 #ifdef WC3_TRACE_AI
 #define BOT_TRACE_WAIT_INTERVAL_MS 10000u
 #define BOT_TRACE_ASSAULT_MOVE_INTERVAL_MS 10000u
@@ -761,8 +766,8 @@ static bool G_BotIsHall(player_t *player, edict_t *ent) {
     /* The Construction Site Indicator of an ordered hall (G_CreateBuildPreview, shown to its owner only) is a
      * spawned unit of the hall's type and passed for a finished hall while the worker walked to the site;
      * G_BotUnitAlive refuses it. */
-    return G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) && !G_GetConstruction(ent) &&
-           G_UnitHasClassification(ent, WC3_UNIT_TYPE_TOWNHALL);
+    return ent->s.player == PLAYER_NUM(player) && G_BotUnitAlive(ent) && !G_GetConstruction(ent) &&
+           G_UnitHasClassification(ent, WC3_UNIT_TYPE_TOWNHALL); /* the owner first: G_BotTowns asks every edict */
 }
 
 /* A new town at the end of the player's list; ids never move, so towns are only ever added. */
@@ -808,8 +813,9 @@ static bot_t *G_BotTowns(player_t *player) {
      * NECROPOLIS_1), which builds where TownHasMine(1) and not TownHasHall(1): only a hall founded a town, so the
      * haunted expansion was no town, GetMinesOwned stayed 1 and no Necropolis was asked for there. A hall finished
      * later at the site takes the town over above. */
-    FILTER_EDICTS(ent, S_GoldMineIsOverlay(ent) && G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) &&
-                       !G_GetConstruction(ent)) {
+    /* The cheap tests first: S_GoldMineIsOverlay reads the ability list of every edict it is asked of (#1267). */
+    FILTER_EDICTS(ent, ent->s.player == PLAYER_NUM(player) && G_BotUnitAlive(ent) && !G_GetConstruction(ent) &&
+                       S_GoldMineIsOverlay(ent)) {
         bool near = false;
         FOR_EACH_ARRAY(botTown_t, it, bot->towns)
             near |= MAX(fabsf(it->origin.x - ent->s.origin2.x), fabsf(it->origin.y - ent->s.origin2.y)) <= reach;
@@ -869,14 +875,12 @@ int32_t G_BotTownUnitCount(player_t *player, uint32_t class_id, int32_t town_id,
 }
 
 /* The id of the player's town the mine belongs to: the nearest, unless a gold drop-off of no town is nearer still
- * (-1 then, and for a player without a town). */
-static int32_t G_BotMineOwner(player_t *player, edict_t *mine) {
-    bot_t *bot = G_BotTowns(player);
+ * (-1 then, and for a player without a town). The towns are the ones G_BotTowns brought up to date and the drop-offs
+ * bot_gold_drops: both were refreshed here for every mine before, three scans of every edict per mine, which made one
+ * computer's TownHasMine, GetMinesOwned and HarvestGold cost up to 280 ms once a game second (#1267). */
+static int32_t G_BotMineOwner(bot_t const *bot, uint32_t drops, edict_t const *mine) {
     int32_t best = -1;
     float best_dist = 0;
-    edict_t probe = {0};
-    if (!bot || !mine) return -1;
-    probe.s.player = PLAYER_NUM(player);
     /* A town owns a mine as a gold drop-off does. Only drop-offs did before, so the Necropolis and the Tree of
      * Life, which take lumber alone, owned no mine: TownHasMine was false, TownWithMine -1 and GetMinesOwned 0 for
      * an Undead or Night Elf computer, and undead.ai never called HarvestGold. A town that lost its hall owns its
@@ -885,8 +889,8 @@ static int32_t G_BotMineOwner(player_t *player, edict_t *mine) {
         float dist = Vector2_distance(&town->origin, &mine->s.origin2);
         if (best < 0 || dist < best_dist) { best = (int32_t)(town - bot->towns); best_dist = dist; }
     }
-    FILTER_EDICTS(drop, S_CanReturnResourceAt(&probe, drop, RETURN_RESOURCE_GOLD) &&
-        (best < 0 || Vector2_distance(&drop->s.origin2, &mine->s.origin2) < best_dist)) return -1;
+    FOR_LOOP(i, drops)
+        if (best < 0 || Vector2_distance(&bot_gold_drops[i]->s.origin2, &mine->s.origin2) < best_dist) return -1;
     return best;
 }
 
@@ -894,18 +898,27 @@ static int32_t G_BotMineOwner(player_t *player, edict_t *mine) {
  * Acolytes and Wisps can gather at no other. S_GoldMineCanHarvest left those overlays out and passed the Gold Mine
  * hidden under one, another player's too. */
 static edict_t *G_BotHarvestTarget(player_t *player, int32_t town, returnResource_t resource) {
-    vec2_t const *at = G_BotTownOrigin(player, town);
+    vec2_t const *at = G_BotTownOrigin(player, town); /* brings the towns up to date; nothing below changes them */
+    bot_t const *bot = G_BotState(PLAYER_NUM(player));
+    edict_t probe = { .s.player = PLAYER_NUM(player) };
     vec2_t origin;
     edict_t *best = NULL;
     float best_dist = 0;
     bool best_own = false;
+    uint32_t drops = 0, count = 0;
     if (!at) return NULL;
     origin = *at;
-    FILTER_EDICTS(ent, resource == RETURN_RESOURCE_GOLD ? S_GoldMineGoldFor(PLAYER_NUM(player), ent) > 0 :
-        ent->inuse && ent->targtype == TARG_TREE && !M_IsDead(ent)) {
+    if (resource == RETURN_RESOURCE_GOLD) {
+        FILTER_EDICTS(drop, S_CanReturnResourceAt(&probe, drop, RETURN_RESOURCE_GOLD)) bot_gold_drops[drops++] = drop;
+        count = S_GoldMinesFor(PLAYER_NUM(player), bot_harvest_targets);
+    } else {
+        FILTER_EDICTS(ent, ent->inuse && ent->targtype == TARG_TREE && !M_IsDead(ent)) bot_harvest_targets[count++] = ent;
+    }
+    FOR_LOOP(i, count) {
+        edict_t *ent = bot_harvest_targets[i];
         float dist = Vector2_distance(&origin, &ent->s.origin2);
         bool own = resource == RETURN_RESOURCE_GOLD && S_GoldMineIsOverlay(ent);
-        if (resource == RETURN_RESOURCE_GOLD && G_BotMineOwner(player, ent) != town) continue;
+        if (resource == RETURN_RESOURCE_GOLD && G_BotMineOwner(bot, drops, ent) != town) continue;
         if (best && (own < best_own || (own == best_own && dist >= best_dist))) continue;
         best = ent; best_dist = dist; best_own = own;
     }

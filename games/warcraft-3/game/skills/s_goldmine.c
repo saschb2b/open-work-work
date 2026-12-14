@@ -9,6 +9,9 @@ void harvestgold_walk(edict_t *ent);
 void harvestgold_wait(edict_t *ent);
 void harvestgold_minegold(edict_t *ent);
 static umove_t harvestgold_move_wait;
+/* The edicts carrying a Haunted or Entangled mine record, gathered once by S_GoldMinesFor so each Gold Mine is checked
+ * against them instead of against every edict (#1267). Static, as the game runs on one thread at a time. */
+static edict_t *goldmine_overlays[MAX_ENTITIES];
 
 static int goldmine_path_debug_level(void) {
     cstring_t value;
@@ -867,12 +870,38 @@ void S_GoldMineSetResourceAmount(edict_t *mine, uint32_t amount) {
  * a free Gold Mine's own gold, and for a Haunted or Entangled mine the player owns the gold of the mine under it.
  * Zero for another player's overlay and for the Gold Mine hidden under any overlay, which S_GoldMineCanHarvest
  * passes because it still holds the gold. */
-uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine) {
+static bool mineoverlay_parent_listed(edict_t const *parent, uint32_t overlays) {
+    FOR_LOOP(i, overlays) {
+        mineOverlay_t const *ovl = G_GetMineOverlay(goldmine_overlays[i]);
+        if (ovl->parent == parent && ovl->parent_spawn_time == parent->spawn_time) return true;
+    }
+    return false;
+}
+
+/* overlays < 0 scans every edict for an overlay holding the mine; otherwise goldmine_overlays holds that many. */
+static uint32_t goldmine_gold_for(uint32_t player, edict_t *mine, int32_t overlays) {
     edict_t *parent;
     if (!mine || !mine->inuse || M_IsDead(mine)) return 0;
+    /* Neither a free mine without gold nor another player's overlay gives any: spares the ability lists of the map's
+     * other units the three reads below (#1267). */
+    if (!mine->resources && mine->s.player != player) return 0;
     if (!goldmine_is_overlay_type(mine))
-        return S_GoldMineCanHarvest(mine) && !mineoverlay_parent_in_use(mine, NULL) ? mine->resources : 0;
+        return S_GoldMineCanHarvest(mine) && !(overlays < 0 ? mineoverlay_parent_in_use(mine, NULL) :
+            mineoverlay_parent_listed(mine, (uint32_t)overlays)) ? mine->resources : 0;
     return mine->s.player == player && (parent = mineoverlay_parent(mine)) ? parent->resources : 0;
+}
+
+uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine) { return goldmine_gold_for(player, mine, -1); }
+
+/* Every unit S_GoldMineGoldFor gives the player gold at, in edict order, written to mines; returns how many. The
+ * computer's town natives asked S_GoldMineGoldFor of every edict, and each Gold Mine then scanned every edict for an
+ * overlay holding it (#1267); the overlays are listed once here. They are read as the pass reaches each mine, so
+ * mineoverlay_parent's clearing of a stale parent is seen as before. */
+uint32_t S_GoldMinesFor(uint32_t player, edict_t **mines) {
+    uint32_t count = 0, overlays = 0;
+    FILTER_EDICTS(ent, ent->inuse && G_GetMineOverlay(ent)) goldmine_overlays[overlays++] = ent;
+    FILTER_EDICTS(ent, goldmine_gold_for(player, ent, (int32_t)overlays) > 0) mines[count++] = ent;
+    return count;
 }
 
 bool S_AcolyteHarvestIsActive(edict_t const *worker) {
