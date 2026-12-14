@@ -222,7 +222,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 88: a Cluster Rockets thinker is its caster's channel and carries its code (native 228). */
 /* Browser version 89: an Impale wave is its caster's channel and holds it after its sweep (native 229). */
 /* Browser version 90: unitOrders_t.react_end, an Attack order's ReactionDelay wait, and its wait move (native 230). */
-static uint32_t const save_version = 90;
+/* Browser version 92: unitOrders_t.acquire_held, the hold an instant cast or a toggle leaves (native 232). */
+static uint32_t const save_version = 92;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -360,7 +361,9 @@ static uint32_t const save_version = 90;
  * previous_distance reached its distance holds that channel until DataB + 0.09 s after it began (#1387). */
 /* Version 230 adds unitOrders_t.react_end, the moment an Attack order on a unit acts after its ReactionDelay
  * draw, and the attack_move_react move it waits in (#1511). */
-static uint32_t const save_version = 230;
+/* Version 232 adds unitOrders_t.acquire_held: an instant cast or a toggle ended the unit's order, and it acquires
+ * nothing itself until its next ordinary order (#1521). Kept by the raw unitOrders_t record. */
+static uint32_t const save_version = 232;
 
 #endif
 

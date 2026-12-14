@@ -84,6 +84,7 @@ static edict_t *to_caster(cstring_t list) {
     unit->health.value = unit->health.max_value = 500;
     unit->mana.value = unit->mana.max_value = 500;
     unit->data.UnitAbilities = &abilities;
+    unit->stand = unit_stand; /* a toggle's order stops the unit as a real one (#1521), which stands it */
     G_InitUnitState(unit);
     return unit;
 }

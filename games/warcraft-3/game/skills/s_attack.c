@@ -835,6 +835,24 @@ static void attack_survived_hit(edict_t *target, edict_t *attacker, int damage) 
     S_TryUnitAIHitCast(target, attacker, life_before_hit);
 }
 
+/* A unit that can fight back answers a hit: retaliation, or an issued "attack" while an instant cast holds it. TURN is
+ * a creep walking home that turns on the hit; HELD is the hold as it stood before the hit's own reactions. */
+static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, bool held) {
+    if (S_UnitAbilityEvent(target, A_NO_RETALIATE)) return;
+    /* Fix (#1521): a unit an instant cast holds answers its first hit with an issued "attack": 1.29.2's Demon Hunter
+     * fired the ISSUED event and read GetUnitCurrentOrder = attack (imr3.j, tsc5.j). Retaliation issues nothing. */
+    if (held && target->orders->acquire_held) {
+        unit_issuetargetorder(target, "attack", attacker);
+        return;
+    }
+    S_UnitAbilityEvent(target, A_AUTO_COMBAT_START);
+    order_attack_internal(target, attacker, ATTACK_RETALIATION);
+    if (target->goalentity == attacker && target->currentmove && target->currentmove->proc == CAbilityAttack) {
+        if (turn) G_CreepGuardExplicitOrder(target);
+        G_CreepGuardAutoCombat(target);
+    }
+}
+
 static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, bool primary_attack,
                              bool is_attack, uint32_t arrow_code, uint32_t arrow_level,
                              uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type) {
@@ -931,6 +949,10 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
             attack_finish_after_combat(attacker, target, "target_killed");
         return true;
     }
+    /* Read before the hit's own reactions: a hold that a cast answering this hit sets (an AI's Mana Shield, through
+     * S_TryUnitAIHitCast in attack_survived_hit) is for the next hit, not this one (#1521). Read after it, the AI's
+     * own hit cast turned this hit into an issued "attack" (wc3_ai_cast_forms.mana_shield_checks_life_before_the_hit). */
+    bool const held = target->orders && target->orders->acquire_held;
     attack_survived_hit(target, attacker, damage);
     G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
     if (is_attack) G_BotFleeHit(target, attacker, target->health.value + damage); /* steps back (#868, #1372) */
@@ -940,15 +962,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     if (can_attack(target) && (turn || (!unit_is_walking(target) &&
         target->orders->creep_guard_phase != CREEP_GUARD_RETURNING)) &&
         S_SpellIsEnemy(target, attacker)) {
-        if (!S_UnitAbilityEvent(target, A_NO_RETALIATE)) {
-            S_UnitAbilityEvent(target, A_AUTO_COMBAT_START);
-            order_attack_internal(target, attacker, ATTACK_RETALIATION);
-            if (target->goalentity == attacker && target->currentmove &&
-                target->currentmove->proc == CAbilityAttack) {
-                if (turn) G_CreepGuardExplicitOrder(target);
-                G_CreepGuardAutoCombat(target);
-            }
-        }
+        attack_answer_hit(target, attacker, turn, held);
     } else if (target->pain) {
         target->pain(target);
     }
@@ -1668,6 +1682,8 @@ static bool attack_target_out_of_swing_range(edict_t *ent) {
  * disable-chase lifecycle. */
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     if (S_UnitIsDisarmed(attacker) || !S_AttackCanTarget(attacker, target)) return false;
+    /* An instant cast's hold: the unit acquires nothing itself until its next ordinary order (#1521). */
+    if (attacker->orders && attacker->orders->acquire_held) return false;
     /* Fix (#1384): nobody acquires a unit Sleep holds; 1.29.2's idle Dreadlord and Footman left a slept Footman alone
      * for the 13 s logged (build/retail/sleep.j). The engine acquired it once the 2 s grace ended and woke it. */
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_SLEEPING)) return false;

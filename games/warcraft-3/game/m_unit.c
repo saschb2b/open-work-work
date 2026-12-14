@@ -1011,6 +1011,7 @@ void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *p
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
     issued_order_ended[self->s.number] = false;
+    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
     issued_order_target_valid[self->s.number] = false;
     issued_order_points[self->s.number] = *point;
     issued_order_point_valid[self->s.number] = true;
@@ -1030,6 +1031,7 @@ void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
     issued_order_ended[self->s.number] = false;
+    if (self->orders) self->orders->acquire_held = false; /* an instant cast sets it again after publishing (#1521) */
     issued_order_target_valid[self->s.number] = false;
     issued_order_point_valid[self->s.number] = false;
     G_PublishEventWithValue(self, EVENT_PLAYER_UNIT_ISSUED_ORDER, NULL, (int32_t)order_id);
@@ -1042,6 +1044,7 @@ void G_PublishIssuedTargetOrder(edict_t *self, uint32_t order_id, edict_t *targe
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
     issued_order_ended[self->s.number] = false;
+    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
     issued_order_point_valid[self->s.number] = false;
     issued_order_target_valid[self->s.number] = false;
     if (target && target->s.number < globals.num_edicts &&
@@ -1753,6 +1756,17 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     if (item.ability->flags & AB_TOGGLE ? !S_AbilityMessage(self, A_ORDER, &call) :
         G_UnitAutocastIsOn(self, toggle) == on || !G_SetUnitAutocast(self, toggle, on)) return ABILITY_ORDER_REJECTED;
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
+    if ((item.ability->flags & (AB_TOGGLE | AB_AUTOCAST)) != AB_TOGGLE) return ABILITY_ORDER_ACCEPTED;
+    /* Fix (#1521): a toggle's order replaces the unit's and ends at once, and acquisition holds as after an instant
+     * cast. 1.29.2's Footman given Defend while it attacked stopped, read no current order and stood beside the enemy
+     * for 25 s; unimmolation kept the Demon Hunter's hold (tsc3.j, tsc4.j). A walking Footman given Defend or
+     * undefend stopped at once (tsc5.j). The engine went on attacking and walking under Defend. An autocast toggle
+     * ("healon", an orb's "coldarrows") keeps attacking and the publish's clear: an arrow switched on mid-fight is
+     * the fight's own attack. */
+    order_stop(self);
+    G_EndCurrentOrder(self);
+    G_InitUnitOrders(self);
+    self->orders->acquire_held = true;
     return ABILITY_ORDER_ACCEPTED;
 }
 
@@ -1797,7 +1811,14 @@ static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t 
     /* Fix (#1378): a targetless cast's order ends with it. 1.29.2 read no current order right after Avatar, Wind Walk
      * and Bladestorm, whose ENDCAST fires inside the order; the engine published the order after the cast had ended,
      * and kept it. A cast still in its cast point, backswing or channel keeps its order until that ends. */
-    if (!S_SpellIsCasting(self) && !S_SpellIsChanneling(self)) G_EndCurrentOrder(self);
+    if (S_SpellIsCasting(self) || S_SpellIsChanneling(self)) return true;
+    G_EndCurrentOrder(self);
+    /* Fix (#1521): a cast that ended inside its order leaves the unit acquiring nothing until its next ordinary
+     * order. 1.29.2's Demon Hunter, Naga, Paladin and Troll Berserker stood beside the enemy they had attacked for
+     * 25 s after Immolation, Mana Shield, Divine Shield and Berserk (tsc3.j, tsc4.j); the engine acquired it again
+     * 0.9 s after. Thunder Clap and War Stomp, with a cast point, end in spell_cast_end and acquire at once. */
+    G_InitUnitOrders(self);
+    self->orders->acquire_held = true;
     return true;
 }
 
