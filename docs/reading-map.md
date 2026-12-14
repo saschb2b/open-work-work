@@ -155,6 +155,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Polymorph (`Aply`), Ply1-Ply5 data, reversible morph presentation, dispel/JASS/save behavior | [docs/games/warcraft-3/polymorph.md](games/warcraft-3/polymorph.md) |
 | WC3 selected-unit timed-status countdown bar, Bmil/BTLF eligibility, HUD data flow | [docs/games/warcraft-3/timed-status-presentation.md](games/warcraft-3/timed-status-presentation.md) |
 | WC3 `SetUnitVertexColor`, per-frame tint transport, explicit alpha-zero semantics | [docs/games/warcraft-3/unit-vertex-color.md](games/warcraft-3/unit-vertex-color.md) |
+| WC3 dissipating Heroes and ethereal units drawn additive (`EF_ADDITIVE`), what 1.29.2 shows, game/client/renderer roles | [docs/games/warcraft-3/ghost-draw.md](games/warcraft-3/ghost-draw.md) |
 | WC3 enemy/neutral selection, relationship colours, command authority, fog/death deselection | [docs/games/warcraft-3/selection-and-control.md](games/warcraft-3/selection-and-control.md) |
 | WC3 click, Shift-click and drag-box selection rules from the 1.29.2 exe, foreign/neutral/shared-control units | [docs/games/warcraft-3/selection-rules.md](games/warcraft-3/selection-rules.md) |
 | WC3 player/team/unit color ownership, MDX TeamColor/TeamGlow precedence, projectile/effect/UI inheritance, lobby and JASS overrides | [docs/games/warcraft-3/team-colors.md](games/warcraft-3/team-colors.md) |
@@ -331,6 +332,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 lobby Advanced Options: the map flags each control sets in 1.29.2 (measured), `lobby_options`, lobby teams, drawn and Teams Together start locations, visibility, Lock Teams in the Allies dialog | [docs/games/warcraft-3/lobby-options.md](games/warcraft-3/lobby-options.md) |
 | Server thread: what runs where, joins, locks on archives/cvars/SLK pools, game RNG, `com_server_worker`, ThreadSanitizer recipe | [docs/architecture/threads.md](architecture/threads.md) |
 | Replays: the server-side recorder, a LAN guest's own recording, fog and full-vision views, keyframes, the `.owr` format and seeking | [docs/architecture/replays.md](architecture/replays.md) |
+| Fog leaks (maphack hardening): every server-to-client channel checked for what a player's fog hides, each leak's issue or decision, how to check a new channel | [docs/architecture/fog-leaks.md](architecture/fog-leaks.md) |
 | Code patterns that work well (file-shaped structs, table-driven parsing, pointer-walk parsers) | [docs/code-patterns-that-work.md](code-patterns-that-work.md) |
 | Launching UI/model scenes and maps from the command line; `make run` and `make run-map` shortcuts | [docs/rendering-scene-workflow.md](rendering-scene-workflow.md) |
 | Release/debug builds, MSAA, GL/GLES backends, GLSL version (`GLSL=120/140/150`), shader dialect tokens, bone palette, video modes | [docs/build-and-renderer-platforms.md](build-and-renderer-platforms.md) |

@@ -63,7 +63,7 @@ map-placed entities.
 - [`m_unit.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/units/m_unit.c) owns the JASS `CreateUnit`
   immediate-ready path.
 - [`g_utils.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_utils.c) owns deferred edict
-  retirement; [`g_main.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_main.c) drains it after
+  retirement; [`g_main.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/core/g_main.c) drains it after
   the frame's entity iteration and collision solve.
 - [`api_group.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_group.h) keeps deferred
   removals out of JASS unit enumerations while their edicts remain live for the

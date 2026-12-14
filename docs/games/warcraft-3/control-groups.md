@@ -154,6 +154,6 @@ The network parser has rejection coverage in `tests/test_net.c`; in-engine selec
 - `client/keys.c` / `client/keys_name.h` — modifier bind table and lookup
 - `client/cl_input.c` — SDL events to `Key_Event`
 - `client/cl_parse.c` — `CL_ParseSetSelection` for server-authoritative selection reconciliation
-- `games/warcraft-3/game/g_commands.c` — authoritative `CMD_Select` filtering and 12-unit selection ceiling
+- `games/warcraft-3/game/player/g_commands.c` — authoritative `CMD_Select` filtering and 12-unit selection ceiling
 - `docs/games/warcraft-3/selection-and-control.md` — server-authoritative selection contract
 - [Modifier key binds](../../architecture/runtime.md#key-bindings)

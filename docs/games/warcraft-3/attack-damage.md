@@ -208,8 +208,36 @@ A paused unit loses Hardened Skin too (`S_HardenedSkinDamage`), but Thorns Aura 
 damage. 1.29.2 (`tools/parity/probes/paused-defences.j`, a Footman's 12-13 on armor 0): a paused Mountain Giant with
 Hardened Skin researched took 18.0-19.5 (Medium, 1.5) and the unpaused one 1.5-4.5. A Footman attacking a paused
 Keeper of the Grove (Thorns Aura 3) or Crypt Lord (Spiked Carapace 3) took back 3.6-3.9 or 4.2-4.55 of each hit, as
-from the unpaused ones. `wc3_paused_hardened_skin.*` covers it (#2088). The same probe shows Hardened Skin taking its
-12 from the raw roll before the attack type (12 -> 3, 13 -> 1, then 1.5), where ours takes it after (#2186).
+from the unpaused ones. `wc3_paused_hardened_skin.*` covers it (#2088).
+
+### Hardened Skin
+
+Hardened Skin (`Assk`, `Ansk`; `S_HardenedSkinDamage`) takes `DataC` off a hit, and a hit the reduction eats whole
+becomes `DataB`; a hit above the reduction keeps what is left, even below `DataB`. 1.29.2 (#2186):
+
+| Raw hit (12 off, at least 3) | 1, 2, 4, 12 | 12.5 | 13 | 14.9 | 20 | 40 |
+|---|---|---|---|---|---|---|
+| Left (`tools/parity/probes/hardened-skin-floor.j`, Chaos attack damage, armor 0) | 3 | 0.5 | 1 | 2.9 | 8 | 28 |
+
+Script attack damage (`G_ScriptDamageAmount`) reduces before armor, and its 1-point floor does not lift what Hardened
+Skin left (0.5 of 12.5). `wc3_hardened_skin_order.*` covers the rule and the remainder.
+
+#### Where it falls in a weapon hit
+
+1.29.2 builds a weapon hit as roll + flat bonuses, then Hardened Skin, then critical strike; armor and the attack type
+apply after the flat bonuses (where among Hardened Skin and crit cannot be told, they multiply). Measured:
+
+- `tools/parity/probes/paused-defences.j`: a Footman's 12 and 13 (Normal) dealt 4.5 and 1.5 to a Medium Mountain
+  Giant, 3 and 1 times 1.5.
+- `tools/parity/probes/bonus-order.j`: Searing Arrows 3 (+30) dealt (roll + 30) - 12 = 22-28 to the giant, so Hardened
+  Skin reduces the bonus with the roll; on a Footman with armor 10 it dealt (roll + 30) x 0.625, so armor reduces the
+  bonus. Critical Strike 3 (x4) dealt 16 and 44, that is 4 x (roll - 12). The probe's fixed rolls did not take
+  (`BlzSetUnitDiceSides` changed nothing) and the unarmed defenders wander after about 17 s (#2188): read the early
+  rows against the plain controls. Its Claws of Attack row measured nothing (a Footman has no inventory).
+
+Ours mitigates the roll at the damage point (`attack_damage_type`) and `attack_hit_lands` adds crit, the flat bonuses
+and Hardened Skin to the mitigated value, in that order: a Footman deals 6 or 7.5 to the giant where 1.29.2 deals
+4.5 or 1.5, and flat bonuses skip armor (#2217).
 
 `S_AttackHitAllowed(attacker, primary, victim)` applies the Ethereal gate to primary hits, Moon Glaive bounce candidates,
 Cleave victims, and Human weapon splash victims. Secondary effects carry the weapon selected for the primary target;
@@ -728,15 +756,17 @@ ordinary weapon one, then `PIERCE`, `SIEGE`, `MAGIC`, `CHAOS`, `HERO`; 7 has no 
 3. A magical hit is absorbed by Anti-magic Shell's pool (Bam2, `S_AntiMagicShellAbsorb`) before anything below: in
    1.29.2 a 300 pool took three 100-point Magic hits whole and the fourth dealt 200 to a Large Footman. With the
    attack flag, Hardened Skin then takes its reduction and floor (`S_HardenedSkinDamage`): a Mountain Giant lost 6.5
-   to 20 and 2.4 to 10, that is (20 - 12) and 3 before its 4 armor (#1723).
+   to 20 and 2.4 to 10, that is (20 - 12) and 3 before its 4 armor (#1723; the rule in
+   [Hardened Skin](#hardened-skin)).
 4. Numeric armor reduces `DAMAGE_TYPE_NORMAL` only; ENHANCED and every other type skip it.
 5. Every hit takes the `DamageBonus` cell of its attack type and the target's defense type, and with the attack flag
    Defend's damage taken for that type (`S_DefendDamageTaken`): 44.6 of a 100-point Pierce attack against 89.3 plain.
    Hardened Skin and Defend were measured for attacks only, so a hit without the flag skips both.
 6. An ethereal target multiplies by `EtherealDamageBonus` of the attack type, unless the source is an ally and
    `EtherealDamageBonusAlly` is 0. So `MELEE` + UNIVERSAL on a banished unit does nothing (physical by attack type).
-7. A hit that gets through never falls below `min(amount, 1)`, except one an ethereal bonus of 0 zeroed: a weapon
-   attack type with a magical damage type passes the ethereal gate, then does nothing to a Banished enemy (#1761;
+7. A hit that gets through never falls below `min(amount, 1)` (`amount` after Hardened Skin), except one an ethereal
+   bonus of 0 zeroed: a weapon attack type with a magical damage type passes the ethereal gate, then does nothing to
+   a Banished enemy (#1761;
    1.29.2 in `tools/parity/probes/combat-ethereal.j`, with stock Misc and with `MagicImmunesResistDamage=0`).
 
 `UnitDamagePoint` (`0x4aeea0`) refuses an attack type above 7 or a weapon type above 24 and otherwise returns true.

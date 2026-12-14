@@ -790,7 +790,8 @@ static void SinglePlayer_DrawCampaignBackdrop(void) {
         }
 
         viewDef_t viewdef = {0};
-        viewdef.viewport = (rect_t){0, 0, 1, 1};
+        /* The campaign sets are narrower. At 16:10 a gap already shows behind the temple's left palm. */
+        viewdef.viewport = UI_BackdropViewport(renderer->GetUISceneRect(), 3.0f / 2);
         viewdef.time = scene_time;
         viewdef.deltaTime = delta_time;
         singlePlayerCampaign_t const *campaign = SinglePlayer_SelectedCampaign();

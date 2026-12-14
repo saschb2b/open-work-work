@@ -2,6 +2,14 @@
 #include "common/ui_constants.h"
 #include "script/texttag.h"
 
+/* One TE_TEXT_TAG's values, worked out once by G_SendTextTag and written again for each client that a tag shown to
+ * only some players goes to (gi.unicast drains the message buffer). */
+typedef struct {
+    vec3_t origin;
+    int32_t id, attached, font;
+    uint32_t visible, life_ms, fade_ms;
+} textTagMsg_t;
+
 static int32_t multiboard_index(multiboard_t const *board) {
     uintptr_t ptr = (uintptr_t)board, base = (uintptr_t)level.multiboards;
     size_t span = sizeof(level.multiboards);
@@ -260,61 +268,88 @@ void G_TextTagPresentation(texttag_t *tag, bool remove) {
     G_SendTextTag(tag, index, visible_players, remove);
 }
 
-void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t visible_players, bool remove) {
-    vec3_t origin = { 0 };
-    int32_t attached = -1;
-    int32_t font;
-    uint32_t lifetime_ms, fade_ms;
-    float lifetime, fadepoint;
-    if (!gi.Write || !gi.multicast) return;
-    if (!remove && (!tag->has_text || !tag->has_position || !tag->text[0] ||
-                    !gi.RegisterMedia || tag->height <= 0.0f)) return;
-
-    if (tag->unit && tag->unit->inuse) {
-        origin = tag->unit->s.origin;
-        origin.z += tag->height_offset;
-        attached = (int32_t)(tag->unit - globals.edicts);
-    } else {
-        origin.x = tag->x;
-        origin.y = tag->y;
-        origin.z = CM_GetHeightAtPoint(tag->x, tag->y) + tag->height_offset;
+/* Whether every connected player draws the tag: the client shows a tag only to the players in its mask
+ * (cl_tent.c), so then one message serves every machine. */
+static bool texttag_shown_to_all(uint32_t visible_players) {
+    FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
+        gameClient_t const *client = &game.clients[i];
+        uint32_t const number = client->ps.number;
+        if (client->connected && (number >= 32 || !(visible_players & (1u << number)))) return false;
     }
-    /* The height is a share of the viewport's height, and 1.29.2 drew the font that tall: lines of size 15 (0.0345)
-     * were 25-26 px apart at 720 lines. The factor was 500 font coordinates, 5/6 of the canvas (issue #781). */
-    font = remove ? 0 : GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"),
-                                     (uint32_t)MAX(1.0f, tag->height * UI_BASE_HEIGHT * UI_FONT_COORD_SCALE + 0.5f));
-    if (!remove && (font <= 0 || font >= MAX_FONTSTYLES)) return;
+    return true;
+}
 
-    float const age = MAX(0.0f, tag->age);
-    lifetime = MAX(0.0f, tag->lifespan - age);
-    fadepoint = MAX(0.0f, MIN(tag->fadepoint - age, lifetime));
-    lifetime_ms = (uint32_t)(lifetime * 1000.0f + 0.5f);
-    fade_ms = (uint32_t)(fadepoint * 1000.0f + 0.5f);
+static void texttag_write(texttag_t const *tag, textTagMsg_t const *m, bool remove) {
     gi.Write(PF_BYTE, &(int32_t){ svc_temp_entity });
     gi.Write(PF_BYTE, &(int32_t){ TE_TEXT_TAG });
-    gi.Write(PF_SHORT, &id);
+    gi.Write(PF_SHORT, &m->id);
     gi.Write(PF_LONG, &(int32_t){ (int32_t)tag->generation });
     gi.Write(PF_BYTE, &(int32_t){ remove ? 0 : 1 });
     if (!remove) {
-        gi.Write(PF_LONG, &(int32_t){ (int32_t)visible_players });
-        gi.Write(PF_POSITION, &origin);
-        gi.Write(PF_LONG, &attached);
+        gi.Write(PF_LONG, &(int32_t){ (int32_t)m->visible });
+        gi.Write(PF_POSITION, &m->origin);
+        gi.Write(PF_LONG, &m->attached);
         gi.Write(PF_FLOAT, &tag->height_offset);
         gi.Write(PF_STRING, tag->text);
         gi.Write(PF_LONG, &(int32_t){ (int32_t)texttag_color_bits(tag->color) });
-        gi.Write(PF_SHORT, &font);
+        gi.Write(PF_SHORT, &m->font);
         /* The exact em, which the font's whole size rounds by up to 1.2 px at 720 lines: 1.29.2 scales a tag's steps
          * to its height rounded to the pixel, 33 px for size 20, where font size 28 is 33.6 (#1403). */
         gi.Write(PF_FLOAT, &(float){ tag->height * UI_BASE_HEIGHT });
-        gi.Write(PF_LONG, &(int32_t){ (int32_t)lifetime_ms });
-        gi.Write(PF_LONG, &(int32_t){ (int32_t)fade_ms });
+        gi.Write(PF_LONG, &(int32_t){ (int32_t)m->life_ms });
+        gi.Write(PF_LONG, &(int32_t){ (int32_t)m->fade_ms });
         /* The client draws these in canvas units a second; a JASS velocity is the share of the viewport's height a
          * second (1.29.2: 0.04 rose 35 px/s at 900 lines, issue #739). Sent as it stood, it rose 1/0.6 too fast. */
         gi.Write(PF_FLOAT, &(float){ tag->xvel * UI_BASE_HEIGHT });
         gi.Write(PF_FLOAT, &(float){ tag->yvel * UI_BASE_HEIGHT });
         gi.Write(PF_BYTE, &(int32_t){ tag->permanent });
     }
-    gi.multicast(&origin, MULTICAST_ALL);
+}
+
+void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t visible_players, bool remove) {
+    textTagMsg_t m = { .id = id, .attached = -1, .visible = visible_players };
+    float lifetime, fadepoint;
+    if (!gi.Write || !gi.multicast) return;
+    if (!remove && (!tag->has_text || !tag->has_position || !tag->text[0] ||
+                    !gi.RegisterMedia || tag->height <= 0.0f)) return;
+
+    if (tag->unit && tag->unit->inuse) {
+        m.origin = tag->unit->s.origin;
+        m.origin.z += tag->height_offset;
+        m.attached = (int32_t)(tag->unit - globals.edicts);
+    } else {
+        m.origin.x = tag->x;
+        m.origin.y = tag->y;
+        m.origin.z = CM_GetHeightAtPoint(tag->x, tag->y) + tag->height_offset;
+    }
+    /* The height is a share of the viewport's height, and 1.29.2 drew the font that tall: lines of size 15 (0.0345)
+     * were 25-26 px apart at 720 lines. The factor was 500 font coordinates, 5/6 of the canvas (issue #781). */
+    m.font = remove ? 0 : GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"),
+                                       (uint32_t)MAX(1.0f, tag->height * UI_BASE_HEIGHT * UI_FONT_COORD_SCALE + 0.5f));
+    if (!remove && (m.font <= 0 || m.font >= MAX_FONTSTYLES)) return;
+
+    float const age = MAX(0.0f, tag->age);
+    lifetime = MAX(0.0f, tag->lifespan - age);
+    fadepoint = MAX(0.0f, MIN(tag->fadepoint - age, lifetime));
+    m.life_ms = (uint32_t)(lifetime * 1000.0f + 0.5f);
+    m.fade_ms = (uint32_t)(fadepoint * 1000.0f + 0.5f);
+    if (remove || texttag_shown_to_all(visible_players)) {
+        texttag_write(tag, &m, remove);
+        gi.multicast(&m.origin, MULTICAST_ALL);
+        return;
+    }
+    /* A tag shown to some players only (SetTextTagVisibility under GetLocalPlayer, a mine's worker count) was
+     * multicast with the mask the client applied when drawing, so its text, spot and unit reached every machine
+     * (#2202, docs/architecture/fog-leaks.md). Each player's machine now gets only what it draws: the tag, or the
+     * removal of a copy it was shown before. A computer's entity takes it for the replay's view of that player. */
+    FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
+        gameClient_t *client = &game.clients[i];
+        uint32_t const number = client->ps.number;
+        edict_t *ent = G_GetPlayerEntityByNumber(number);
+        if (!ent || ent->client != client) continue;
+        texttag_write(tag, &m, number >= 32 || !(visible_players & (1u << number)));
+        gi.unicast(ent);
+    }
 }
 
 void G_SetTextTagVisible(texttag_t *tag, player_t *player, bool visible) {

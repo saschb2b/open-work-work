@@ -333,14 +333,28 @@ bool MDLX_ApplyLayerState(mdxLayerState_t const *state) {
     R_Call(glEnable, GL_CULL_FACE);
     R_Call(glCullFace, GL_BACK);
     R_Call(glDepthMask, GL_TRUE);
+    /* An additive entity (a dissipating Hero, an ethereal unit) only adds light, so a Modulate layer, which can only
+     * darken what lies under it, is left out. */
+    if (state->additive && (layer->blendMode == BLEND_MODE_MODULATE || layer->blendMode == BLEND_MODE_MODULATE_2X))
+        return false;
     if (!MDLX_SetLayerBlend(layer, state->layerID))
         return false;
     shader->state.alphaKey = layer->blendMode == BLEND_MODE_ALPHAKEY;
+    /* Fix (#2177, #2215): 1.29.2 draws a dissipating Hero and an ethereal unit as light added onto the scene: under
+     * them the ground only ever brightens and their dark texels vanish (ghost-units.j, ghost-two.j). We faded the
+     * lit model with SRC_ALPHA, ONE_MINUS_SRC_ALPHA instead, so it showed dark and team-coloured. */
+    if (state->additive) {
+        shader->state.alphaKey = 0;
+        R_SetAlphaKeyState(false);
+        R_Call(glEnable, GL_BLEND);
+        R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE);
+        R_Call(glDepthMask, GL_FALSE);
+    }
     /* Instance tint alpha is presentation opacity, not authored material
      * alpha. Opaque and alpha-key layers therefore need a real blend path
      * when the caller supplies a translucent instance; multiplying the
      * shader alpha alone would otherwise leave opaque layers fully opaque. */
-    if (state->translucent &&
+    if (state->translucent && !state->additive &&
         (layer->blendMode == BLEND_MODE_NONE ||
          layer->blendMode == BLEND_MODE_ALPHAKEY)) {
         shader->state.alphaKey = 0;
@@ -354,7 +368,7 @@ bool MDLX_ApplyLayerState(mdxLayerState_t const *state) {
     /* Fog only affects opaque/alpha-blended geometry.  Additive and
      * modulate layers (glows, the blue spire flare) must NOT mix toward
      * the fog colour or they turn into solid fog-coloured quads. */
-    shader->state.fogEnable = tr.viewDef.fogEnable &&
+    shader->state.fogEnable = tr.viewDef.fogEnable && !state->additive &&
         !(layer->flags & MODEL_GEO_UNFOGGED) &&
         (layer->blendMode == BLEND_MODE_NONE ||
          layer->blendMode == BLEND_MODE_ALPHAKEY ||
@@ -372,6 +386,7 @@ static void MDLX_RenderGeoset(mdxModel_t const *model,
                              uint32_t frame,
                              vec4_t const *tint,
                              bool blendedPass,
+                             bool additive,
                              int drawLayer)
 {
     modelProg_t *shader = mdlx.shader;
@@ -399,14 +414,14 @@ static void MDLX_RenderGeoset(mdxModel_t const *model,
             continue;
         }
         if (!MDLX_ApplyLayerState(&MAKE(mdxLayerState_t, .shader = shader, .model = model, .layer = layer,
-                .layerID = layerID, .translucent = tint->w < 1.0f - EPSILON,
+                .layerID = layerID, .translucent = tint->w < 1.0f - EPSILON, .additive = additive,
                 .unshaded = forceUnshaded || (layer->flags & MODEL_GEO_UNSHADED))))
             continue;
         alpha = MDLX_EvaluateLayerAlpha(model, material, layer, frame);
         if (alpha < EPSILON)
             continue;
         /* u_layerAlpha fades colour and alpha; a blend weighing by source alpha gets the rest in alpha alone. */
-        shader->state.layerAlpha = MDLX_LayerColorFade(layer->blendMode, alpha);
+        shader->state.layerAlpha = MDLX_LayerColorFade(additive ? BLEND_MODE_ADDALPHA : layer->blendMode, alpha);
         shader->state.geosetColor.w = geosetColor.w * alpha / shader->state.layerAlpha;
         shader->state.uvMatrix = MDLX_LayerUVMatrix(model, layer, frame);
         uint32_t textureId = MDLX_EvaluateLayerTextureId(model, layer, frame);
@@ -615,7 +630,9 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
         BYTE2FLOAT(color.r), BYTE2FLOAT(color.g),
         BYTE2FLOAT(color.b), BYTE2FLOAT(color.a)
     };
-    bool const translucent_instance = tint.w < 1.0f - EPSILON;
+    /* The shadow pass keeps its depth-only draw: 1.29.2 still shadows an additive unit. */
+    bool const additive = (entity->flags & RF_ADDITIVE) && tr.render_phase != RENDER_PHASE_LIGHTS;
+    bool const translucent_instance = tint.w < 1.0f - EPSILON || additive; /* both move opaque layers to alpha */
     uint32_t layerCount = 0;
     uint32_t drawCount = 0;
     mdxGeosetDrawOrder_t stackDrawOrder[MDLX_STACK_DRAW_ORDER];
@@ -630,7 +647,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
         if (material) layerCount += material->num_layers;
         if (MDLX_RenderPhaseIncludesPass(tr.render_phase, false, translucent_instance) &&
             MDLX_MaterialHasPass(material, false)) {
-            MDLX_RenderGeoset(model, geoset, material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, false, -1);
+            MDLX_RenderGeoset(model, geoset, material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, false, additive, -1);
         }
     }
 
@@ -649,7 +666,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
             if (MDLX_IsGeosetVisible(model, geoset, entity->frame) &&
                 MDLX_MaterialHasPass(material, true))
             {
-                MDLX_RenderGeoset(model, geoset, material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, true, -1);
+                MDLX_RenderGeoset(model, geoset, material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, true, additive, -1);
             }
         }
         MDLX_ResetGeosetState(mdlx.shader, forceUnshaded);
@@ -680,7 +697,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
 
     FOR_LOOP(i, drawCount) {
         mdxGeoset_t const *geoset = drawOrder[i].geoset;
-        MDLX_RenderGeoset(model, geoset, drawOrder[i].material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, true, drawOrder[i].layer);
+        MDLX_RenderGeoset(model, geoset, drawOrder[i].material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, true, additive, drawOrder[i].layer);
     }
 
     if (drawOrder != stackDrawOrder) {
@@ -807,7 +824,7 @@ bool MDLX_ModelHasAlphaWork(renderEntity_t const *entity, mdxModel_t const *mode
     if (!entity || !model) return false;
     color = (entity->tint_valid || entity->tint.a) ? entity->tint : COLOR32_WHITE;
     if (model->ribbons) return true; /* Alpha pass advances and draws ribbons. */
-    if (color.a != 255) {
+    if (color.a != 255 || (entity->flags & RF_ADDITIVE)) {
         /* A translucent instance's opaque/alpha-key layers move to alpha.
          * No geosets means that the fast path remains safe either way. */
         return model->geosets != NULL;

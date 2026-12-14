@@ -431,6 +431,12 @@ static size2_t test_get_window_size(void) {
 /* Stands in for the client canvas push: the renderer scene the glue anchors to follows window and policy. */
 static rect_t test_get_scene_rect(void) { return UI_ResolveCanvas(test_window_size, test_canvas_policy).scene; }
 
+/* Resize the canvas during a live menu without reinstalling its screen. */
+void test_glue_resize(size2_t window) {
+    test_window_size = window;
+    test_canvas_policy = UI_CANVAS_EXPAND_CENTER;
+}
+
 static void test_release_texture(texture_t *texture) { (void)texture; texture_releases++; }
 static void test_release_model(model_t *model) { (void)model; }
 static bool test_entity_anim(model_t const *model, cstring_t anim, renderEntity_t *entity) {
@@ -445,11 +451,10 @@ static bool test_animation_duration(model_t const *model, cstring_t anim, uint32
     *duration = 1000;
     return true;
 }
-static rect_t captured_fills[4];
 static uint32_t captured_fill_count;
 static void test_draw_fill(rect_t const *rect, color32_t color) {
+    (void)rect;
     (void)color;
-    if (captured_fill_count < 4) captured_fills[captured_fill_count] = *rect;
     captured_fill_count++;
 }
 static char captured_minimap[256];
@@ -3244,9 +3249,9 @@ TEST(menu_fdf, main_menu_realm_select_uses_realm_panel_anim) {
     mi = saved;
 }
 
-TEST(menu_fdf, glue_is_pillarboxed_to_four_by_three) {
+TEST(menu_fdf, glue_fills_the_canvas_and_docks_each_panel_to_its_edge) {
     menuImport_t saved = mi;
-    rect_t centered, frame_rect;
+    rect_t frame_rect;
 
     reset_ui_state();
     load_ui_files((cstring_t[]){
@@ -3267,8 +3272,9 @@ TEST(menu_fdf, glue_is_pillarboxed_to_four_by_three) {
     memset(captured_sprite_x, 0, sizeof(captured_sprite_x));
 
     UI_GotoGluePanel((glueDest_t){ .panel = UI_GLUE_MAIN_MENU }, NULL, NULL);
-    /* Classic archives stretch the authored scene: the 4:3 box is the whole scene, so nothing is blacked out. */
-    UI_DrawGlueScene();
+    /* A fixed canvas has no extra width for either sprite. */
+    captured_fill_count = 0;
+    test_glue_tick(1000);
     T_EQ(captured_sprite_calls, 2);
     T_FEQ(captured_sprite_x[0], 0.0f, 0.0001f);
     T_FEQ(captured_sprite_x[1], 0.0f, 0.0001f);
@@ -3277,42 +3283,27 @@ TEST(menu_fdf, glue_is_pillarboxed_to_four_by_three) {
     UI_DrawFrames((frameDef_t const *[]){ UI_FindFrame("MainMenuFrame") }, 1);
     T_FEQ(UI_GetSceneRect().x, 0.0f, 0.0001f);
     T_FEQ(UI_GetSceneRect().w, 0.8f, 0.0001f);
-    centered = UI_GetCenteredSceneRect();
-    T_FEQ(centered.x, 0.0f, 0.0001f);
-    T_FEQ(centered.w, 0.8f, 0.0001f);
-    captured_fill_count = 0;
-    UI_DrawPillarbox();
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("MainMenuFrame"), &frame_rect));
+    T_FEQ(frame_rect.x, 0.0f, 0.0001f);
+    T_FEQ(frame_rect.w, 0.8f, 0.0001f);
     T_EQ(captured_fill_count, 0);
-    /* Widescreen archives widen the engine canvas, but retail 1.29.2 pillarboxes its glue: the background camera,
-     * both sprite layers and the frames fill the centred 4:3 box, and the canvas beside it is black. Pointer
-     * mapping keeps the whole scene. */
+    /* On a wider canvas only the right sprite moves. No black bars after the screen draws. */
     test_canvas_policy = UI_CANVAS_EXPAND_CENTER;
-    captured_sprite_calls = 0;
-    UI_DrawGlueScene();
+    test_glue_tick(16);
     T_EQ(captured_sprite_calls, 2);
-    T_FEQ(captured_sprite_x[0], 0.133333f, 0.0001f);
-    T_FEQ(captured_sprite_x[1], 0.133333f, 0.0001f);
-    T_FEQ(captured_glue_view.viewport.x, 0.125f, 0.0001f);
-    T_FEQ(captured_glue_view.viewport.w, 0.75f, 0.0001f);
-    T_FEQ(captured_glue_view.scissor.x, 0.125f, 0.0001f);
-    T_FEQ(captured_glue_view.scissor.w, 0.75f, 0.0001f);
+    T_FEQ(captured_sprite_x[0], 0.0f, 0.0001f);
+    T_FEQ(captured_sprite_x[1], 0.266667f, 0.0001f);
+    T_FEQ(captured_glue_view.viewport.x, 0.0f, 0.0001f);
+    T_FEQ(captured_glue_view.viewport.w, 1.0f, 0.0001f);
+    T_FEQ(captured_glue_view.scissor.x, 0.0f, 0.0001f);
+    T_FEQ(captured_glue_view.scissor.w, 1.0f, 0.0001f);
     UI_DrawFrames((frameDef_t const *[]){ UI_FindFrame("MainMenuFrame") }, 1);
     T_FEQ(UI_GetSceneRect().x, 0.0f, 0.0001f);
     T_FEQ(UI_GetSceneRect().w, 1.066666f, 0.0001f);
-    centered = UI_GetCenteredSceneRect();
-    T_FEQ(centered.x, 0.133333f, 0.0001f);
-    T_FEQ(centered.w, 0.8f, 0.0001f);
     T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("MainMenuFrame"), &frame_rect));
-    T_FEQ(frame_rect.x, 0.133333f, 0.0001f);
-    T_FEQ(frame_rect.w, 0.8f, 0.0001f);
-    captured_fill_count = 0;
-    UI_DrawPillarbox();
-    T_EQ(captured_fill_count, 2);
-    T_FEQ(captured_fills[0].x, 0.0f, 0.0001f);
-    T_FEQ(captured_fills[0].w, 0.133333f, 0.0001f);
-    T_FEQ(captured_fills[1].x, 0.933333f, 0.0001f);
-    T_FEQ(captured_fills[1].w, 0.133333f, 0.0001f);
-    T_FEQ(captured_fills[1].h, 0.6f, 0.0001f);
+    T_FEQ(frame_rect.x, 0.0f, 0.0001f);
+    T_FEQ(frame_rect.w, 1.066666f, 0.0001f);
+    T_EQ(captured_fill_count, 0);
     test_canvas_policy = UI_CANVAS_STRETCH;
     test_window_size = MAKE(size2_t, 1000, 750);
 

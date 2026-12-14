@@ -1207,7 +1207,10 @@ float S_HumanAttackDamage(edict_t *attacker, edict_t *target, float damage) {
     /* Inner Fire is already included by the hit resolver's status ledger;
      * multiplying it here again squared its authored attack bonus. */
     damage = S_FeedbackDamage(attacker, target, damage);
-    if ((level = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','f','s','h'))) && target->unit_state->defense_type <= 2)
+    /* Fix (#2169): Fragmentation Shards adds nothing before Rhfs. 1.29.2 (uphill-weapons.j): an unresearched Mortar
+     * Team dealt 52-64 to a Footman, its 51 + 1d13; ours added DataE's 12 for Large (64-76). */
+    if ((level = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','f','s','h'))) && target->unit_state->defense_type <= 2 &&
+        G_UnitAbilityResearchAvailable(attacker, MAKEFOURCC('A','f','s','h')))
         damage += S_SpellData(MAKEFOURCC('A','f','s','h'), level, 3 + target->unit_state->defense_type);
     /* Defend Data B scales the defender's own attacks while the stance is
      * active. Data A reduces non-deflected Piercing hits; Data E does the same
