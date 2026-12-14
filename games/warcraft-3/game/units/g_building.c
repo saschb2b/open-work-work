@@ -3,6 +3,7 @@
 #include "units/ability_requires.h"
 #include "units/production_tick.h"
 #include "units/upgrade_effect.h"
+#include "core/g_event_order.h"
 
 /* Which live units a placement check (G_EvaluateBuildPlacementPolicy) lets stand on the footprint: none (rooting),
  * the builder's own it can shove off (a build order), or all its own but structures (the computer's site search). */
@@ -2319,6 +2320,8 @@ static void G_ReleaseConstructionWorker(edict_t *building, bool completed) {
      * finds no mine stands as before. A Wisp out of its Moon Well and a Mur'gul Slave out of its Coral Bed stand idle
      * in 1.29.2 too, order 0 (econ-build-return-inside.j, #1960). */
     if (completed && site->type == CONSTRUCTION_ORC && harvest_auto_start_gold(worker)) {
+        /* Fix (#2123): 1.29.2 fired the nameless immediate order 851974 for the Peon first (econ-build-order.j). */
+        G_PublishIssuedImmediateOrder(worker, ORDER_ID_NAMELESS, worker->s.player, "");
         G_PublishIssuedTargetOrder(worker, G_OrderId("harvest"), worker->goalentity, worker->s.player, "harvest");
         return;
     }

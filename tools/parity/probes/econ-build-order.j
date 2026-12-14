@@ -2,7 +2,7 @@
 // hostiles removed, 5000 gold and lumber each, one builder per race made 350 below its start location. At 1 s the
 // Peasant (0) builds a Farm, the Peon (2) a Burrow, the Acolyte (3) a Ziggurat and the Wisp (4) a Moon Well; at 4 s a
 // second Peasant (1) is ordered to repair the Farm. Rows: "e <kind> <t> <builder> <order> unit=<target type>"
-// for every issued-order event of a builder (kind i immediate, p point, t target), "w <builder> <t> ord=<order>
+// (id=<GetIssuedOrderId>) for every issued-order event of a builder (kind i immediate, p point, t target), "w <builder> <t> ord=<order>
 // hid=<0|1>" on each change of its current order or hidden state, "c <t> <structure>" at each construct-start and
 // "f <t> <structure>" at each construct-finish. Ends at 70 s.
 // globals
@@ -43,7 +43,7 @@ endfunction
 function Probe_Event takes string kind returns nothing
     local integer k = Probe_Index(GetTriggerUnit())
     if k >= 0 then
-        call Probe_Log("e " + kind + " " + Probe_T() + " " + I2S(k) + " " + OrderId2String(GetIssuedOrderId()) + " unit=" + Probe_UnitName(GetOrderTargetUnit()))
+        call Probe_Log("e " + kind + " " + Probe_T() + " " + I2S(k) + " " + OrderId2String(GetIssuedOrderId()) + " id=" + I2S(GetIssuedOrderId()) + " unit=" + Probe_UnitName(GetOrderTargetUnit()))
     endif
 endfunction
 
