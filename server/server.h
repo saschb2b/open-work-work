@@ -251,6 +251,8 @@ void SV_RejoinFrame(void);
 uint32_t SV_ObserverNumber(void);
 bool SV_ObserveRequested(cstring_t userinfo);
 void SV_ObserveConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt);
+bool SV_ObserveGame(string_t id, uint32_t size);
+void SV_ObserveAdvertise(void);
 client_t *SV_RemoteClient(netadr_t const *from, cstring_t userinfo, uint32_t attempt);
 void SV_ReplyConnect(client_t const *cl);
 void SV_LobbySetSlot(uint32_t slot, lobbySlot_t const *config);

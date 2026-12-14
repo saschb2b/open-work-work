@@ -10,6 +10,7 @@
  */
 
 #include "server.h"
+#include "common/online.h"
 
 #include <stdlib.h>
 
@@ -60,4 +61,18 @@ void SV_ObserveConnect(netadr_t const *from, cstring_t userinfo, uint32_t attemp
     fprintf(stderr, "SV_DirectConnect: %s joins as an observer on player %u from %s\n", cl->name, (unsigned)player,
             NET_AdrToString(from));
     SV_ReplyConnect(cl);
+}
+
+/* Whether the running game takes a late observer now, and its id as a room and a connect name it (16 hex digits). */
+bool SV_ObserveGame(string_t id, uint32_t size) {
+    snprintf(id, size, "%016llx", (unsigned long long)svs.rejoin.game);
+    return SV_ObserverNumber() < MAX_PLAYERS;
+}
+
+/* An Internet host's room went private at Start (Online_CloseAdmission). While the game takes a late observer the
+ * service lists it again, naming the game, so the Internet list offers it to watch (issue #1260); otherwise it stays
+ * private. The adapter publishes only a change (Online_Watch). */
+void SV_ObserveAdvertise(void) {
+    char id[17];
+    if (Cvar_Integer("online_mode", 0) && sv.state == ss_game) Online_Watch(SV_ObserveGame(id, sizeof(id)) ? id : NULL);
 }

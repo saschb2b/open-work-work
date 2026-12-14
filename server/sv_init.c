@@ -577,8 +577,10 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
         SV_ReplyConnect(existing);
         return;
     }
+    /* A running Internet game takes one connect besides a rejoin: a watcher's from its listed room (issue #1260), which
+     * SV_ObserveConnect seats or refuses with a reason. Every EOS connect after Start used to be dropped unanswered. */
     if ((Cvar_Integer("online_mode", 0) && from->type != NA_EOS && from->type != NA_LOOPBACK) ||
-        (from->type == NA_EOS && sv.state != ss_lobby)) {
+        (from->type == NA_EOS && sv.state != ss_lobby && !SV_ObserveRequested(userinfo))) {
         fprintf(stderr, "SV_DirectConnect: Internet games admit lobby members before match start\n");
         return;
     }
