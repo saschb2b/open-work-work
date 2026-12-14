@@ -78,8 +78,11 @@ static int32_t BotUnitCount(player_t *player, uint32_t unitid, bool done) {
     uint32_t const owner = player ? PLAYER_NUM(player) : MAX_PLAYERS;
     if (!player || !unitid) return 0;
     FILTER_EDICTS(ent, ent->inuse) {
-        if ((ent->svflags & SVF_MONSTER) && ent->s.player == owner && !(ent->svflags & SVF_DEADMONSTER) &&
-            G_BotUnitCountsAs(ent, unitid, done)) count++;
+        /* Fix: a Construction Site Indicator (SVF_OWNER_ONLY, G_CreateBuildPreview) counted as a finished building
+         * besides its builder's build_project, so human.ai's c_smith_done asked for researches before any Blacksmith
+         * was begun. */
+        if ((ent->svflags & SVF_MONSTER) && ent->s.player == owner &&
+            !(ent->svflags & (SVF_DEADMONSTER | SVF_OWNER_ONLY)) && G_BotUnitCountsAs(ent, unitid, done)) count++;
         /* Fix: a Hero in an Altar's revive queue is a dead edict and was not counted, so common.ai's StartUnit
          * (have_qty = TownCount) asked for it again on every pass. It is a unit in production, as a trainee is. */
         if (!done && ent->s.player == owner && ent->class_id == unitid && G_HeroIsReviving(ent)) count++;
@@ -258,16 +261,20 @@ uint32_t SetProduce(jass_t *j) {
     player_t *player = jass_getcontext(j)->playerState;
     int32_t qty = jass_checkinteger(j, 1), town = jass_checkinteger(j, 3);
     uint32_t class_id = (uint32_t)jass_checkinteger(j, 2);
-    bool started = G_BotProduce(player, qty, class_id, town);
-    if (started)
+    uint32_t made = G_BotProduce(player, qty, class_id, town);
+    if (made)
         G_BOT_TRACE(player ? PLAYER_NUM(player) : MAX_PLAYERS, j, "production_requested",
                    "qty=%d unit=%.4s town=%d accepted=1", qty, (cstring_t)&class_id, town);
     /* Fix: the answer was "something started now", so a Hero waiting for its Altar, a full queue or a pending
      * footprint ended the pass of common.ai's OneBuildLoop ("if not StartUnit(...) then return") and every later
      * entry was skipped. StartUnit's own comment on this call: "it may not be able to right now but that doesn't
      * stop us from trying other units after this". Its false is "pause build orders"; only a request that names
-     * no unit gets it here. What exists stays the business of GetUnitCount, which no accepted request changes. */
-    return jass_pushboolean(j, started || (player && qty > 0 && G_UnitBalance(class_id)->id));
+     * no unit gets it here. What exists stays the business of GetUnitCount, which no accepted request changes.
+     * Fix (#1606): 1.29.2 also answers false when fewer than qty started because every producer of the unit is
+     * training (buildlogq), which is what paces its build order: human.ai's second Farm, behind "9 Peasants" asked
+     * with two missing, waited until the ninth had started. */
+    return jass_pushboolean(j, player && qty > 0 && G_UnitBalance(class_id)->id &&
+        (made >= (uint32_t)qty || !G_BotTrainBusy(player, class_id, town)));
 }
 
 uint32_t SetUpgrade(jass_t *j) {
