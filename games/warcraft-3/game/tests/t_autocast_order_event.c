@@ -169,8 +169,8 @@ TEST(wc3_autocast_order_event, autocast_issues_its_target_order_before_the_chann
         T_ASSERT(order != UINT32_MAX && order < channel);
         if (order != UINT32_MAX) {
             T_EQ(G_QueuedEvent(order)->source, G_QueuedEvent(channel)->source);
-            /* TODO: the engine's Frost Armor goes on the Frost Armor caster itself first; 1.29.2's Lich put it on its
-             * Footman under attack (ac1.j). */
+            /* TODO (#1631): the engine's Frost Armor goes on its caster first; 1.29.2's Lich put it on its Footman
+             * under attack (ac1.j). */
             T_ASSERT(c->code == AOEV('A','C','f','2') || G_QueuedEvent(channel)->source == target);
             T_EQ(G_QueuedEvent(order)->value, (int32_t)G_OrderId(c->order));
         }
