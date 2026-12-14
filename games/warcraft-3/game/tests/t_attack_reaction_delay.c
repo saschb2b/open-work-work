@@ -147,7 +147,7 @@ TEST(wc3_attack_reaction_delay, an_arrow_order_swings_in_the_call) {
     ard_end(&w);
 }
 
-/* A save during the wait keeps react_end and the wait move (save 229): the swing comes on the same tick. */
+/* A save during the wait keeps react_end and the wait move (save 230): the swing comes on the same tick. */
 TEST(wc3_attack_reaction_delay, a_save_keeps_the_wait) {
     cstring_t const filename = Test_TempPath("wc3-attack-reaction-delay.bin");
     ardWorld_t w = ard_begin(300.0f, 0.25f);

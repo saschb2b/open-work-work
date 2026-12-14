@@ -78,13 +78,17 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
-Version 229 (browser 89) adds `unitOrders_t.react_end` (#1511, [attack reaction delay](attack-reaction-delay.md)):
+Version 230 (browser 90) adds `unitOrders_t.react_end` (#1511, [attack reaction delay](attack-reaction-delay.md)):
 the moment an Attack order on a unit acts after its random `ReactionDelay` wait, with the `attack_move_react` move
 the unit stands in until then.
 
 Version 228 (browser 88) makes Cluster Rockets a channel (#1386, [Goblin Tinker](goblin-tinker.md#cluster-rockets)):
 a `tinker_rockets_think` thinker carries its caster's channel serial, its `class_id` is the cast's code (`ANcs`)
 rather than the Engineering variant, and with no waves left its `freetime` is the channel's end.
+
+Version 229 (browser 89) makes Impale a channel (#1387, [Impale](impale.md#simulation-ownership-and-timing)): an
+`impale_wave_think` wave carries a `channel_t` with its caster's cast serial, and a wave whose `previous_distance`
+reached its `distance` is no longer freed but holds the channel until `DataB` + 0.09 s after it began.
 
 Version 225 (browser 85) changes what `channel_t.point` means (#1485, [trigger
 events](spell-cast-phases.md#trigger-events)): a channel at a unit now also keeps the unit's place when the cast

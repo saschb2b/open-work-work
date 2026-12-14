@@ -118,6 +118,9 @@ void ai_idle(edict_t *self) {
 void order_attack(edict_t *self, edict_t *target);
 
 #define MAX_SIGHT_ENTITIES 256
+#define CREEP_STRUCTURE_RANGE 1472.0f // world units, centre to centre; 1.29.2's Neutral Hostile Footman made after
+                                      // main() walked at a Town Hall or Farm from 1470, never from 1475, by day and
+                                      // at night (#1181); creep_structure_walk's reach
 
 static edict_t *ai_current_entity = NULL;
 static edict_t *sight_entities[MAX_SIGHT_ENTITIES];
@@ -148,7 +151,8 @@ static bool filter_sight(edict_t const *ent) {
     if (ai_current_entity->orders && ai_current_entity->orders->creep_guard_enabled &&
         ai_current_entity->s.player == PLAYER_NEUTRAL_AGGRESSIVE) {
         if (ent->aiflags & AI_FLYING) return false;
-        if (ent->runtime.flags & UNIT_BALANCE_BUILDING) return false;
+        /* A creep made after main() takes structures on (creep_structure_walk, #1181); a camp creep does not. */
+        if ((ent->runtime.flags & UNIT_BALANCE_BUILDING) && ai_current_entity->camp_tier) return false;
     }
     /* Attack-capable units filter acquisition through the Attack ability's
      * authored target mask.  Structures are ordinary unit targets here; the
@@ -309,6 +313,27 @@ void ai_stand(edict_t *self) {
     G_UnitAcquire(self);
 }
 
+/* Fix (#1181): 1.29.2's Neutral Hostile units made after main() (camp_tier 0), with nobody to acquire, attack-moved at
+ * the nearest enemy structure within CREEP_STRUCTURE_RANGE on their acquisition scan, never at a unit that far; a creep
+ * made inside main() never did (build/probe attacknhA to attacknhF). The engine's creeps let such structures be. */
+static bool creep_structure_walk(edict_t *self) {
+    edict_t *best = NULL;
+    float best_dist = CREEP_STRUCTURE_RANGE;
+    if (self->s.player != PLAYER_NEUTRAL_AGGRESSIVE || self->camp_tier) return false;
+    ai_current_entity = self;
+    box2_t const box = {
+        { self->s.origin2.x - CREEP_STRUCTURE_RANGE, self->s.origin2.y - CREEP_STRUCTURE_RANGE },
+        { self->s.origin2.x + CREEP_STRUCTURE_RANGE, self->s.origin2.y + CREEP_STRUCTURE_RANGE },
+    };
+    uint32_t const count = gi.BoxEdicts(&box, sight_entities, MAX_SIGHT_ENTITIES, filter_sight);
+    FOR_LOOP(i, count) {
+        edict_t *ent = sight_entities[i];
+        float const d = Vector2_distance(&ent->s.origin2, &self->s.origin2);
+        if ((ent->runtime.flags & UNIT_BALANCE_BUILDING) && d < best_dist) best = ent, best_dist = d;
+    }
+    return best && unit_issueorder(self, "attack", &best->s.origin2);
+}
+
 /* An idle unit's acquisition turn: autocast, else the nearest enemy within acquisition range, else an idle cast.
  * ai_stand takes it at the staggered cadence; a cast's end takes it at once, as 1.29.2 acquired 2 to 10 ms after a
  * cast's order ended (spell_cast_end, #1247). */
@@ -333,6 +358,7 @@ void G_UnitAcquire(edict_t *self) {
      * quiet after a fight, which used to heal nobody. */
     edict_t *best = unit_has_attack(self) ? G_FindNearestEnemy(self, G_AcquisitionRange(self)) : NULL;
     if (!best) {
+        if (unit_has_attack(self) && creep_structure_walk(self)) return;
         if (S_TryUnitAIIdleCast(self)) G_BotIdleCast(self);
         return;
     }

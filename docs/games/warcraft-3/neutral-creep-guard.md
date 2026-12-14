@@ -254,6 +254,33 @@ back at 500, moving the sleeping troll west to x = -831 still wakes it. At -832 
 `ai_stand` alerts the guard's idle neighbours once on taking the target. Responders do not relay the alert.
 `t_creep_first_contact.c` checks both boundaries through the scheduler before the first hit.
 
+### Structures in reach of a creep made later
+
+A Neutral Hostile unit made after `main()` with nobody in its acquisition range attack-moves at the nearest enemy
+structure within 1470, centre to centre, on its acquisition scan (`creep_structure_walk`, `CREEP_STRUCTURE_RANGE`).
+Once there, it takes the structure on. A camp creep, one standing when `main()` ended (`camp_tier` set by
+`G_StampInitialCreepCamps`), does neither. Measured on Plunder Isle with the homing kit (`build/probe/run.py`,
+`attacknhA` to `attacknhF`, 2026-12-14). Footmen of Neutral Hostile were made by script 0.2 s into a scene, with a
+computer's Town Hall at S + (-320, 64):
+
+| Probe | Footman | Point `attack` at the structure |
+|---|---|---|
+| `attacknhA`, `attacknhC`, `attacknhD` | 1100, 1250, 1350, 1450, 1460, 1465, 1470 from a hall | each, 0.02 to 0.49 s after it was made |
+| | 1475, 1490, 1500, 1550, 1700 from a hall | none |
+| `attacknhA`, `attacknhB`, `attacknhD` | 1250, 1440, 1450, 1460 from a Farm | each |
+| | 1475, 1500 from a Farm | none |
+| `attacknhD` | 1250 and 1460 from a hall at midnight (`tod 0.000`) | each: not sight, which is 800 at night |
+| `attacknhA`, `attacknhB` | 1250 from a hall of Player 0, a Rifleman instead | each |
+| | 1250 from a standing or paused computer Footman | none |
+| | a Footman of Player 0, of the computer without its AI, of player 13 | none |
+| `attacknhB` | a hall made 1.85 s after the Footman | at its next scan, 0.15 s after the hall |
+| `attacknhE` | the map's Gnoll camp, a hall made 800 from it | none |
+| `attacknhF` | a Footman made in the map script's `CreateNeutralHostile`, a hall made after start | none |
+
+The Footmen walked to the hall and stopped at its edge. A Footman whose scripted move ended beside the hall attacked
+8 ms after its stand (#1181's first control), off its scan phase; the engine waits for the scan. How far such a
+creep follows before its guard pulls it home is not measured.
+
 ## Acquisition timing
 
 An idle unit does not see an enemy the moment it comes into range: it scans once every `AI_ACQUIRE_INTERVAL`
