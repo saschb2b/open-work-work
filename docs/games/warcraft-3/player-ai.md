@@ -831,6 +831,7 @@ script are never touched.
   | `AIfs` Figurine | Book of the Dead, Red Drake Egg, Spiked Collar, Demonic Figurine | in a fight with at least three nearby enemies and at least as many enemies as friends including the Hero |
   | `AIvu`, `AIvi` | Potions of Invulnerability and Invisibility | under 30% of its life, seen by an enemy within 800, not invulnerable |
   | `AHmt` Mass Teleport | Staff of Teleportation | the same moment, on the primary hall when that is farther than 1024 |
+  | `Ahwd` Healing Ward | Healing Wards (`AIhw`) | in a fight under `BOT_HERO_WARD_LIFE` (80%) of its life, where it stands, while none of its wards from the item lives |
 
   These are the rows of `bot_item_classes`; the moments of the last four groups are the measured ones above, their
   fraction and radius the flee policy's guesses (`BOT_INDIVIDUAL_FLEE_*`). One item a scan, slot order first:
@@ -871,8 +872,28 @@ script are never touched.
   nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
   (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
 - **Not used.** The Potions of Mana and Greater Mana, Mana Stone and Scroll of Mana, kept by the measured Heroes.
-  Scroll of Restoration (`AIra`) and Healing Wards (`Ahwd`), which retail used beside an army and not for a Hero
-  alone. Units other than Heroes use no items.
+  Scroll of Restoration (`AIra`), which Paladins on Plunder Isle read at 700 of 1000 life and 5 mana but a lone
+  Paladin never did (below). Units other than Heroes use no items.
+- **Healing Wards and Scroll of Restoration, a lone Hero** (#580, 1.29.2; three runs of `resto.j`, `resto2.j` and
+  `resto3.j` on a two-player map, not committed: Player 2 a Human computer under `StartMeleeAI human.ai` with a Town
+  Hall and three Peasants, one Paladin at a time with 1000 life and 155 mana and one item, its life held each second
+  at a level or let fall under enemy Footmen of 20000 life; every use and cast logged). In 41 scenes of 14 to 70 s:
+
+  | Situation | Healing Wards | Scroll of Restoration (5 mana) |
+  |---|---|---|
+  | held, a Footman at it | 780, 600, 500 and 300: placed 3, 9, 3 and 12 s in; 800 and 700 (twice): kept 14 s | 400, 700: kept |
+  | falling under one Footman | at 775, 776 and 588 (it crossed 776 without one in the last run) | kept to 748 |
+  | falling under three or six Footmen | not at 672 in 12 s | kept to 295, 159 and 95 |
+  | held, a Peasant at it | 800, 700: kept | 700: kept |
+  | quiet | 800, 700, 500: kept, also with three of its Footmen at 200 of 420 beside it | 850, 700, 400; full mana: kept |
+  | full life in a fight, three of its Footmen at 200 beside it | kept | full life and mana, five Footmen at 120: kept |
+  | fifteen more of its Heroes far away, 700 of 1000 and 5 mana | 800: kept | 700, 400, quiet and in a fight: kept |
+
+  So a ward goes down only in a fight and only under about four fifths of the Hero's life, at a wait that varied from
+  3 to 32 s; the engine places it at the first scan under `BOT_HERO_WARD_LIFE` (80%) where the Hero stands, while none
+  of its wards from the item lives (`G_BotWardOut`: the item has no cooldown; retail's lone Paladin placed its three
+  15 and 21 s apart while each lives 30 s, so that spacing is a guess). Test `t_bot_items_ward.c`. Scroll of
+  Restoration stays unused: no tried variable made a lone Paladin read it (#580).
 - **Summoning and offensive items, measured** (#580; a Plunder Isle splice, a computer Paladin of 1200 life beside
   its start with the items in his pack, every use and order logged). Quiet, 20 s at 40% life: nothing used. A fight
   at full life with three Footmen of 3000 life: the Inferno Stone 0.1 s in, on the fight, then the Wand of the Wind's

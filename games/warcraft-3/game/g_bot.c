@@ -37,6 +37,10 @@
  * 101, a Mountain King with 700 and an Archmage with 450 alike (player-ai.md#heroes-use-their-items): a number of hit
  * points, not a fraction or what the hero misses. BZ_COMPAT_GUESS: the cut between 90 and 101 is not measured closer. */
 #define BOT_HERO_LAST_LIFE 100.0f // hit points; under them a hero in a fight drinks its Potion of Restoration
+/* 1.29.2's lone computer Paladin (1000 life) placed Healing Wards in a fight at 780, 776, 775, 600, 588, 500 and 300,
+ * 3 to 32 s after it went under, and kept them at 800 held for 14 s (#580, player-ai.md#heroes-use-their-items).
+ * BZ_COMPAT_GUESS: the cut between 780 and 800, and the wait, which varied, are not measured closer. */
+#define BOT_HERO_WARD_LIFE 0.8f // fraction of max life; under it a hero in a fight places a Healing Ward
 /* BZ_COMPAT_GUESS: how many wounded friends retail's computer hero wants inside an area restore item's reach is in
  * no data file or script; three is the smallest group the area spells' own rule (AI_CAST_AREA_UNITS) beats. */
 #define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
@@ -87,6 +91,7 @@ typedef enum {
     BOT_ITEM_ESCAPE, /* under BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION of its life, seen by an enemy near, with no target */
     BOT_ITEM_HOME, /* the same moment, on its primary hall when that is farther than BOT_HERO_PORTAL_MIN_DISTANCE */
     BOT_ITEM_LAST, /* in a fight, under BOT_HERO_LAST_LIFE hit points, with no target */
+    BOT_ITEM_WARD, /* in a fight, under BOT_HERO_WARD_LIFE of its life, where it stands, while none of its wards lives */
 } botItemUse_t;
 
 /* An AbilityData class (the `code` column) whose item a computer hero uses, and when. A restore class names the
@@ -103,8 +108,9 @@ typedef struct {
 /* Never used, as in 1.29.2's measured games: Scroll of Town Portal (AItp), Anti-magic Potion (Aami), Potion of Speed
  * (AIsp), Wands of Negation (AIdi) and Illusion (AIil), Staff of Sanctuary (ANsa); the Potions of Mana and Mana Stone
  * (AIma) and Scroll of Mana (AImr), kept by lone Mountain Kings and Paladins at 5% mana, in a fight and out of one
- * (the engine drank them under a quarter of its mana until #580's measurement). The triggers for Scroll of
- * Restoration (AIra) and Healing Wards (Ahwd) remain open in #580. */
+ * (the engine drank them under a quarter of its mana until #580's measurement). Scroll of Restoration (AIra) too: a
+ * lone Paladin kept it in 21 measured scenes at any life and mana, quiet or fighting one to six Footmen, beside its own
+ * wounded army or with fifteen wounded Heroes elsewhere, though Paladins on Plunder Isle read it; open in #580. */
 static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','h','e'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
     { MAKEFOURCC('A','I','r','e'), BOT_ITEM_LAST }, /* ItemRestore: Potion of Restoration */
@@ -120,6 +126,7 @@ static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','v','u'), BOT_ITEM_ESCAPE }, /* ItemInvul: Potion of Invulnerability */
     { MAKEFOURCC('A','I','v','i'), BOT_ITEM_ESCAPE }, /* ItemInvis: Potion of Invisibility */
     { MAKEFOURCC('A','H','m','t'), BOT_ITEM_HOME }, /* Mass Teleport: Staff of Teleportation */
+    { MAKEFOURCC('A','h','w','d'), BOT_ITEM_WARD }, /* Healing Ward: Healing Wards (AIhw) */
 };
 
 static bot_t *G_BotState(uint32_t player) {
@@ -2805,6 +2812,14 @@ static bool G_BotNeedsSummon(player_t *player, edict_t *hero) {
     return enemies >= BOT_FIGURINE_ENEMIES && enemies >= friends;
 }
 
+/* Does a ward `hero` placed with the item ability `code` live? The item has no cooldown, so it spaces the next one.
+ * BZ_COMPAT_GUESS: retail's Paladin placed its wards 15 to 21 s apart in one fight (the ward lives 30 s), so its
+ * spacing is not this; a second ward on top of a live one is the waste this rule keeps from the guess. */
+static bool G_BotWardOut(edict_t const *hero, uint32_t code) {
+    FILTER_EDICTS(unit, unit->owner == hero && unit->summon_ability == code && G_BotUnitAlive(unit)) return true;
+    return false;
+}
+
 /* The hero uses the first carried item, in slot order, of a class that restores nothing whose moment has come; one
  * item a scan. Fix: these items stayed in the pack. 1.29.2's computer Paladin read its Scrolls of the Beast,
  * Protection and Speed and the Wands of Lightning Shield and the Wind within 0.2 to 9 s of a fight's start, at full
@@ -2841,6 +2856,10 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
             break;
         case BOT_ITEM_LAST:
             if (fight && hero->health.value < BOT_HERO_LAST_LIFE && G_BotUseItem(hero, slot, NULL)) return true;
+            break;
+        case BOT_ITEM_WARD:
+            if (fight && hero->health.value < hero->health.max_value * BOT_HERO_WARD_LIFE &&
+                !G_BotWardOut(hero, code) && G_BotUseItemAt(hero, slot, hero)) return true;
             break;
         case BOT_ITEM_RESTORE:
             break;
