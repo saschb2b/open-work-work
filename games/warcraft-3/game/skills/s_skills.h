@@ -548,6 +548,7 @@ void S_BrewmasterBreathOfFire(edict_t *caster, vec2_t const *point, uint32_t cod
 void S_BrewmasterDrunkenHaze(edict_t *caster, edict_t *target, uint32_t code);
 void brewmaster_burn_think(edict_t *burn);
 void brewmaster_split_think(edict_t *controller);
+void mirror_image_think(edict_t *self); /* a Mirror Image missile in flight; lands its image or the Blademaster */
 void S_BrewmasterOnUnitRemoved(edict_t *hero);
 bool S_EvasionRoll(edict_t *target);
 int S_CriticalStrikeDamage(edict_t *attacker, int damage);

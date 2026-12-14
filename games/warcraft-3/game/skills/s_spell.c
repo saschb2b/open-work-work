@@ -1437,6 +1437,12 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
         cast->phase = CAST_HOLD, cast->phase_end = G_Time() + hold;
         return;
     }
+    /* Fix (#1376): an effect that ended its caster's order cut the cast, ENDCAST alone: 1.29.2's Mirror Image, which
+     * hides the Blademaster, fired no FINISH (build/retail/mirror.j); the engine fired FINISH and ENDCAST. */
+    if (caster->inuse && !M_IsDead(caster) && caster->currentmove != &spell_cast_move && !G_GetCurrentOrderId(caster)) {
+        spell_cast_drop(thinker);
+        return;
+    }
     if (!caster->inuse || M_IsDead(caster) || caster->currentmove != &spell_cast_move) {
         /* TODO: measure 1.29.2 here; the effect ran, so the cast counts as run out, with no backswing. */
         if (caster->inuse) spell_publish_end(caster, thinker->class_id, NULL);
