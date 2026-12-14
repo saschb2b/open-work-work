@@ -78,6 +78,12 @@ typedef void (*uiGluePanelChanged_f)(void);
 void UI_GotoGluePanel(glueDest_t dest, uiGluePanelChanged_f exited, uiGluePanelChanged_f changed);
 void UI_CloseGluePanel(uiGluePanelChanged_f changed);
 void UI_DrawGlueScene(void);
+/* Beyond the scenery's horizontal extent, let the camera viewport overhang the window vertically.
+ * Keep the upper quarter fixed (tower light and campaign faces). GL measures y from the bottom. */
+static inline rect_t UI_BackdropViewport(rect_t scene, float max_aspect) {
+    float const height = MAX(1.0f, scene.w / (UI_BASE_HEIGHT * max_aspect));
+    return (rect_t){0, (1 - height) * 0.75f, 1, height};
+}
 typedef enum { UI_GLUE_LEFT, UI_GLUE_RIGHT, UI_GLUE_SIDE_COUNT } uiGlueSide_t;
 bool UI_GlueSideReady(uiGlueSide_t side);
 bool UI_GlueIsTransitioning(void);
@@ -105,18 +111,8 @@ void UI_QueueCommand(cstring_t command);
 frameDef_t const *UI_HitTest(float fdf_x, float fdf_y);
 bool UI_GamepadNavigate(int direction, vec2_t from, vec2_t *to);
 rect_t UI_GetSceneRect(void);
-rect_t UI_GetCenteredSceneRect(void);
-/* Retail 1.29.2 pillarboxes every glue screen: the authored 4:3 scene centred in a wider canvas, black beside it.
- * Narrower windows squash the authored scene, so it is returned unchanged. Glue layout, the background camera and
- * the sprite layers all use this box; pointer mapping keeps the whole scene. */
-static inline rect_t UI_PillarboxRect(rect_t scene) {
-    if (scene.w > UI_BASE_WIDTH)
-        scene.x += (scene.w - UI_BASE_WIDTH) * 0.5f, scene.w = UI_BASE_WIDTH;
-    return scene;
-}
 void UI_DrawFrameInScene(frameDef_t const *frame, rect_t const *scene);
 void UI_DrawFramesInScene(frameDef_t const *const *roots, uint32_t num_roots, rect_t const *scene);
-void UI_DrawPillarbox(void);
 void UI_TogglePopup(frameDef_t const *frame);
 void UI_SliderBeginDrag(frameDef_t const *frame, float fdf_x, float fdf_y);
 void UI_SliderUpdateDrag(frameDef_t const *frame, float fdf_x, float fdf_y);

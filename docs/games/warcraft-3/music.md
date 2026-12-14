@@ -341,7 +341,7 @@ The Warcraft game module resolves each recipient's skin before serialization. `G
 |---|---|
 | `games/warcraft-3/game/g_music.c` | Warcraft JASS music state, skin/SLK resolution, per-recipient sync |
 | `games/warcraft-3/game/audio/g_audio_duration.c` | synchronous WAV/MP3/Ogg/FLAC metadata duration for `GetSoundFileDuration` |
-| `games/warcraft-3/game/g_commands.c` | internal client acknowledgements for natural music state transitions |
+| `games/warcraft-3/game/player/g_commands.c` | internal client acknowledgements for natural music state transitions |
 | `games/warcraft-3/game/api/api_sound.h` | Music native implementations |
 | `games/warcraft-3/game/g_metadata.c` | Typed `Music.slk` loading |
 | `games/warcraft-3/game/hud/hud_write.c` | map override plus race/default/versioned skin lookup |

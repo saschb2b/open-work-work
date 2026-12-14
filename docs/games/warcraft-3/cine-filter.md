@@ -5,7 +5,7 @@ textured overlay over the world, under the HUD.
 
 ## Who does what
 
-- **Game.** `games/warcraft-3/game/g_main.c` interpolates the filter's colour and UV box at the server tick
+- **Game.** `games/warcraft-3/game/core/g_main.c` interpolates the filter's colour and UV box at the server tick
   (`G_CineFilterColor`, `G_CineFilterUV`) and writes the results into `player_t`: `cinefilter_image`,
   `cinefilter_color`, `cinefilter_blendmode`, `cinefilter_uv`, `cinefilter_texmapflags`.
 - **Client.** `SCR_SetupViewBlend` (`client/cl_scrn.c`) copies them into the view's `blend` (`viewBlend_t`, `client/tr_view_blend.h`).

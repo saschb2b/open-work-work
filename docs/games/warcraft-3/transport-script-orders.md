@@ -29,11 +29,30 @@ a step later (0.01 s in retail) the unit fires `stop` and stands beside the tran
 transport's current order then reads none. `CAbilityCargoDrop` answers it (`drop_order_unit`) with a one-think move,
 `cargo_move_unload_unit`, so the unit's event follows the transport's.
 
+## Unload all
+
+`IssuePointOrder(zeppelin, "unloadall", x, y)` (852048), measured with `tools/parity/probes/unloadall-point.j`:
+
+- answers true on a transport carrying units, at its own point and 400 or 1500 away, and fires the transport's
+  point-order event; an empty transport answers false with no event;
+- within Drop's (`Adro`) range of the point, 80, the units come out where the transport is: the first a step after
+  the event (0.01 s), each next one Cargo Hold's `Dur` (0.5 s) later, each with a `stop` event; farther, the
+  transport flies to the point first;
+- the transport's current order reads `unloadall` until `Dur` after the last unit, then none.
+
+The Adro and Sdro registry rows name `unloadall`, so `unit_issue_point_order` (`units/m_unit.c`) sends it to
+`CAbilityCargoDrop` as `A_POINT_ORDER`, which calls `S_CargoOrderUnloadAll`. That starts the hold's timed
+unload (`cargo_begin_unload_all`, its first unit on the next think) or the move to the point
+(`cargo_begin_unload_at`, the same as the Drop button's). On arrival `cargo_unload_move_arrive` starts the unload
+without a Stop, whose stand would end the order. `cargo_unload_all` fires each unit's `stop` and stands the
+transport only `Dur` after the last unit.
+
 ## Not matched yet
 
 - The Zeppelin sets off at once; retail's turns from its facing first and took the unit about 0.1 to 0.2 s later ([#2180](https://github.com/saschb2b/open-work-work/issues/2180)).
 - Where an unloaded unit stands: retail put the Footman about 129 from the Zeppelin, the engine about 78
   (`cargo_place_unloaded_unit`, [#2179](https://github.com/saschb2b/open-work-work/issues/2179)).
-- A script's `unloadall` at a point is not routed to the transport's Drop: point orders reach only spells
-  (`unit_spell_code_for_order` in `units/m_unit.c`). Retail took it at the Zeppelin's own point
-  (`unit-stealth-cargo.j`) and refused it 600 north of where that Zeppelin started (`zeppelin-load.j`) ([#2178](https://github.com/saschb2b/open-work-work/issues/2178)).
+- At a point beyond Drop's range the Zeppelin flies onto the point; retail's stopped at the range, 77 short of a point
+  400 away, and put the unit on the point ([#2179](https://github.com/saschb2b/open-work-work/issues/2179)).
+- `zeppelin-load.j`'s `unloadall` 600 north of where its Zeppelin started answered false in retail, where a point 1500
+  away answered true (`unloadall-point.j`); the ground at the first point is the likely reason, not measured.

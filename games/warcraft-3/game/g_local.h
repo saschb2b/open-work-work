@@ -683,6 +683,8 @@ typedef enum {
     CAMERA_TARGET_FOLLOW,        // SetCameraTargetController: the look-at target tracks the unit
     CAMERA_TARGET_FOLLOW_FACING, // same, and the camera rotation inherits the unit's facing
     CAMERA_TARGET_ORIENT,        // SetCameraOrientController: the source stays at orient_eye and turns toward the unit
+    CAMERA_TARGET_SELECTION,     // the player's own follow (camera selected, +portraitcamera): FOLLOW, ending when a
+                                 // unit it does not control leaves its selection (#2201, fog-leaks.md)
 } cameraTargetMode_t;
 
 /* Conservative viewport size until runtime row metrics can be verified against retail.
@@ -1106,6 +1108,7 @@ typedef enum {
     A_MORPH_END,         /* A unit morph's hold ended (spell_hold_end): the owning ability turns ent into its other form. */
     A_LIFE_REGEN,        /* Ability query: the additive life regeneration (milli-HP per second) the ability gives ent now; summed by S_UnitAbilityLifeRegen. */
     A_FRIEND_ATTACKED,   /* ent's autocast: an enemy attack on entity, a friend of ent or ent, reached its damage point (S_AttackDamagePoint); return whether it cast. */
+    A_POINT_ORDER,       /* Point-order dispatch to the ability whose registry orders name call->order: handle it at call->point; return an abilityOrderResult_t, UNHANDLED leaving it to Move. */
 } abilityMsg_t;
 
 #define BZ_ABILITY_PROC(NAME) intptr_t NAME(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call)
@@ -1126,6 +1129,7 @@ struct ability_call_s {
     edict_t *source_item; /* inventory item that initiated an asynchronous item spell, if any */
     uint32_t source_item_spawn_time;
     edict_t *entity; /* related actor for the tagged message; ent is always the receiver */
+    vec2_t const *point; /* A_POINT_ORDER: the ordered point, beside call->order */
     union {
         spellTarget_t const *target;
         float spell_approach_range;

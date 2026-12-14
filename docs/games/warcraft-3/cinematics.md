@@ -140,8 +140,8 @@ This is separate from the JASS-level ESC skip mechanism.
 | `games/warcraft-3/game/api/api_cinefilter.h` | Cinefilter overlay (fades, masks) |
 | `games/warcraft-3/game/api/api_trigger.h` | `TriggerSleepAction`, `TriggerWaitForSound` |
 | `games/warcraft-3/game/api/api_unit.h` | `IssuePointOrderLoc`, `SetUnitAnimation`, `SetUnitPosition` |
-| `games/warcraft-3/game/g_commands.c` | `CMD_Cancel` — publishes `EVENT_PLAYER_END_CINEMATIC` |
-| `games/warcraft-3/game/g_main.c` | `G_SkipCutscene()` (cvar check), `G_CineFilterColor()`, `G_RunClients()` (camera lerp, filter state) |
+| `games/warcraft-3/game/player/g_commands.c` | `CMD_Cancel` — publishes `EVENT_PLAYER_END_CINEMATIC` |
+| `games/warcraft-3/game/core/g_main.c` | `G_SkipCutscene()` (cvar check), `G_CineFilterColor()`, `G_RunClients()` (camera lerp, filter state) |
 | `games/warcraft-3/game/g_ai.c` | `unit_setmove()`, `unit_changeangle()`, `unit_moveindirection()` |
 | `games/warcraft-3/game/g_monster.c` | `M_MoveFrame()` (animation clock), `monster_think()` |
 | `games/warcraft-3/game/skills/s_move.c` | `order_move()`, `ai_move_walk()` |

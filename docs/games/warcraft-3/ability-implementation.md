@@ -669,7 +669,10 @@ handler mapping and removes corresponding inactive TODO entries; it does not imp
 Use `AB_SPELL` for the shared cast processor and handle `A_EXECUTE` plus optional `A_VALIDATE` in the procedure.
 Combine independent policies (`AB_CHANNEL`, `AB_TOGGLE`, `AB_AUTOCAST`) in the registry row. Bespoke orders use
 `AB_COMMAND`/`A_COMMAND`; consumable item effects use `AB_ITEM`/`A_ITEM_USE`.
-For named immediate orders, supply `ability_t.orders` and handle `A_ORDER`. For persistent per-unit work,
+For named immediate orders, supply `ability_t.orders` and handle `A_ORDER`. A non-spell point order (Drop's
+`unloadall`) is named the same way and handled as `A_POINT_ORDER` with `call->point`: `unit_issue_point_order`
+sends it to the row naming the order and takes its `abilityOrderResult_t`, `UNHANDLED` leaving the order to Move's
+ladder. For persistent per-unit work,
 register `AB_UPDATE` and handle `A_UPDATE`. Lifecycle messages belong in the owning procedure.
 `S_AbilityHasCommand` and `S_AbilityCommand` provide the common HUD, player and item entry contract.
 
