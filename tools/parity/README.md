@@ -157,6 +157,15 @@ tools/parity/render_golden.sh [--update] [--threshold 2.0] [--data <dir>]
 This requires a display/GL (mdxtool opens a window), so it is **opt-in** and not
 part of `make test` (CI is headless).
 
+Run it as `tools/oww.py build test-render-golden`: `oww.py build` hands make the data folder named in `$WC3DATA` or
+`.wc3data` as `WC3DATA=` (`make_data_args`). Plain `make` uses game.mk's own default, `data/Warcraft III` in the
+checkout, and in a worktree without it every render fails with "Can't add archive" (#2320). The same holds for
+`make run` and the map audits.
+
+The references until #2320 were captured with a 2x viewport: each held the bottom-left quarter of the frame, blown
+up, so the four renders other than the logo failed against today's whole frames (mean differences 3.6 to 33). They
+were re-captured after a look at each pair: the same models and frames, now whole.
+
 ### Manifest format
 
 `name | mpq | model | extra mdxtool args` — one render per line. Pick models

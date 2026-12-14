@@ -185,6 +185,18 @@ def data_marker() -> tuple[str, str]:
     return "", ""
 
 
+def make_data_args(args: list[str], marker=data_marker) -> list[str]:
+    """WC3DATA=<the folder data_marker names> for make, unless `args` name one. game.mk sets its own default, the
+    checkout's data/Warcraft III, which beats $WC3DATA from the environment, so make test-render-golden, run and the
+    audits read nothing when the folder was named in .wc3data (#2320). Spaces, parentheses and quotes are escaped
+    with a backslash as that default is: game.mk's recipes use the value unquoted (-data $(WC3DATA)) and quoted with
+    every backslash removed ("$(subst \\,,$(WC3DATA))"), so Windows separators become forward slashes first."""
+    value, _ = marker()
+    if not value or any(arg.startswith("WC3DATA=") for arg in args):
+        return []
+    return ["WC3DATA=" + re.sub(r"""([ ()&;'"])""", r"\\\1", os.path.expanduser(value).replace("\\", "/"))]
+
+
 def data_dir() -> Path:
     value, _ = data_marker()
     if not value:
@@ -331,7 +343,7 @@ def run_make(kind: str = "build", *more: str) -> tuple[bool, str]:
     # The umbrella `test` runs its suites through its own parallel sub-make.
     jobs = [] if kind == "test" else [f"-j{os.cpu_count() or 4}"]
     cc_args, cc_env = ccache_setup()
-    cmd, env = make_command([*jobs, *cc_args, *args])
+    cmd, env = make_command([*jobs, *cc_args, *args, *make_data_args(args)])
     stats = LOGS / f"ccache-{os.getpid()}.log"
     if cc_args:
         LOGS.mkdir(parents=True, exist_ok=True)

@@ -393,10 +393,12 @@ test-oww-tick:
 	python3 tests/test_oww_tickprof.py
 	python3 tests/test_oww_tickhash.py
 
-# tools/oww.py test SUITE PATTERN builds what make test-<suite> builds first (tools/oww.py make_prerequisites).
+# tools/oww.py test SUITE PATTERN builds what make test-<suite> builds first (tools/oww.py make_prerequisites), and
+# tools/oww.py build hands make the data folder .wc3data names (tools/oww.py make_data_args).
 .PHONY: test-oww-test
 test-oww-test:
 	python3 tests/test_oww_test.py
+	python3 tests/test_oww_make_data.py
 
 # The compiler cache: oww.py's decision (ccache present, absent, off) and tools/ccache_cc.py's commands, on fakes.
 .PHONY: test-oww-ccache
