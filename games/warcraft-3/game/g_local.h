@@ -5079,6 +5079,8 @@ void G_EndCurrentOrder(edict_t *);
 bool G_GetIssuedOrderPoint(edict_t const *, vec2_t *);
 edict_t *G_GetIssuedOrderTarget(edict_t const *);
 void G_ClearIssuedOrderState(edict_t *);
+bool G_WriteIssuedOrders(FILE *, uint32_t);
+bool G_ReadIssuedOrders(FILE *);
 bool G_GetActiveUnitOrder(edict_t const *, unitOrder_t *);
 bool G_GetQueuedUnitOrder(edict_t const *, uint32_t index, unitOrder_t *);
 void G_ClearActiveUnitOrder(edict_t *);

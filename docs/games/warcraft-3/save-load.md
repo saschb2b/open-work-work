@@ -78,6 +78,12 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 233 (browser 93) writes `m_unit.c`'s issued-order arrays after the remembered creep camps (#1567,
+[order queue](order-queue.md)): for each of the first `num_edicts` entities, the last issued order, its point or
+target, its spawn-time key and whether it has ended (`G_WriteIssuedOrders`, `G_ReadIssuedOrders`). A load clears the
+entries past that count. Before, every unit's `GetUnitCurrentOrder` read 0 after a load; 1.29.2 read the same move
+and patrol before `SaveGame` and after `LoadGame` (`build/probe/savebuild.py`, run saveord2).
+
 Version 230 (browser 90) adds `unitOrders_t.react_end` (#1511, [attack reaction delay](attack-reaction-delay.md)):
 the moment an Attack order on a unit acts after its random `ReactionDelay` wait, with the `attack_move_react` move
 the unit stands in until then.
