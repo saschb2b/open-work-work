@@ -695,7 +695,8 @@ static float G_GetCanonicalTimeOfDay(void) {
     return (level.timeofday.elapsed / day_length) * day_hours;
 }
 
-float G_GetTimeOfDay(void) {
+/* The clock as the last G_UpdateTimeOfDay left it, before a value set since then. */
+static float G_AppliedTimeOfDay(void) {
     falseTimeofday_t const *false_time = &level.timeofday.false_time;
 
     if (false_time->active && false_time->initialized)
@@ -703,9 +704,21 @@ float G_GetTimeOfDay(void) {
     return G_GetCanonicalTimeOfDay();
 }
 
+/* Fix (#1406): a value set this tick reads back at once, as 1.29.2's GetFloatGameState read 8 right after the melee
+ * setup's SetFloatGameState. It read the old value until the next G_UpdateTimeOfDay. A false clock still takes the
+ * value on its next tick. */
+float G_GetTimeOfDay(void) {
+    if (level.timeofday.pending_valid && !level.timeofday.false_time.active)
+        return level.timeofday.pending;
+    return G_AppliedTimeOfDay();
+}
+
+/* The clock moves at the next G_UpdateTimeOfDay, which fires the time-of-day events from the applied value. Creeps
+ * wake inside the call (#1406, see G_WakeCreepsIfDay). */
 void G_SetTimeOfDay(float value) {
     level.timeofday.pending = value;
     level.timeofday.pending_valid = true;
+    G_WakeCreepsIfDay();
 }
 
 void G_SuspendTimeOfDay(bool suspended) {
@@ -813,7 +826,7 @@ void G_UpdateTimeOfDay(void) {
         return;
     }
 
-    before = G_GetTimeOfDay();
+    before = G_AppliedTimeOfDay();
     if (level.timeofday.false_time.active) {
         falseTimeofday_t *false_time = &level.timeofday.false_time;
 

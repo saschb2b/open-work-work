@@ -3783,6 +3783,8 @@ bool G_UnitCanSleep(edict_t const *);
 bool G_UnitIsSleeping(edict_t const *);
 void G_UnitSetCanSleep(edict_t *, bool);
 void G_UnitWakeUp(edict_t *);
+void G_UnitSleepIfNight(edict_t *);
+void G_WakeCreepsIfDay(void);
 
 // g_spawn.c
 bool WriteGame(cstring_t filename);
