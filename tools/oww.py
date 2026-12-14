@@ -299,6 +299,26 @@ def test_suites() -> list[str]:
     return sorted(found)
 
 
+def make_prerequisites(target: str) -> list[str]:
+    """What make builds before it runs `target`, read from make's own database (`make -pq`): its prerequisites, with
+    each shard (a prerequisite named `target-*`, which runs tests itself) replaced by the shard's own."""
+    cmd, env = make_command(["-pq", target])
+    proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    rules: dict[str, list[str]] = {}
+    for line in proc.stdout.splitlines():
+        rule = re.match(r"([^\s:#=$]+):(?![:=])(.*)", line)
+        if rule and "$" not in rule[2]:  # the variables section prints unexpanded recipes; the files section, rules
+            rules.setdefault(rule[1], rule[2].split("|")[0].split())  # what follows | is order-only
+    if target not in rules:
+        raise SystemExit(f"make -pq {target} names no rule for {target}:\n{proc.stderr.strip()}")
+    found: list[str] = []
+    for name in rules[target]:
+        for dep in rules.get(name, []) if name.startswith(f"{target}-") else [name]:
+            if dep not in found:
+                found.append(dep)
+    return found
+
+
 def run_test(suite: str, pattern: str = "", roc: bool = False) -> tuple[bool, str]:
     """One suite of `make test-<suite>`; with a pattern, only its matching tests."""
     suite = suite.removeprefix("test-")
@@ -309,8 +329,8 @@ def run_test(suite: str, pattern: str = "", roc: bool = False) -> tuple[bool, st
         raise SystemExit(f"{suite} takes no pattern (it is not one test program): run it whole, or one of "
                          f"{', '.join(sorted(TEST_PROGRAMS))}")
     binary = f"build/bin/{program}{EXE}"
-    # test-assets packs build/tests/tests.mpq, the fixture archive most suites read; it is quick when current.
-    ok, text = run_make(binary, "test-assets")
+    # Everything make test-<suite> builds first: the program, and the fixture archive or tools its tests start.
+    ok, text = run_make(*make_prerequisites(f"test-{suite}"))
     if not ok:
         return False, text
     cmd = [str(ROOT / binary), pattern]
