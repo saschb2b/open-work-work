@@ -2419,6 +2419,7 @@ typedef struct {
     umove_t *resume;
     edict_t *resume_goal;
     uint32_t resume_goal_spawn_time;
+    bool issued;  /* the cast published its own order (autocast, a computer's cast): it ends at its cooldown and does not repeat */
 } channel_t;
 
 /* Source/recipient presentation identity used to replace aura overlays without confusing ownership. */

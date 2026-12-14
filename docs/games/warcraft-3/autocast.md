@@ -389,6 +389,28 @@ every attack had it. Test: `t_autocast_attack_order.c`.
 
 A sense is the ability's reason to cast by itself, and only autocast asks it: "a unit with something to dispel", "a friendly unit". A player's cast is not held to it.
 
+### The order of an autocast cast
+
+**An autocast cast issues its spell's target order first, as a click does** (#1610). 1.29.2 measured with
+`build/retail/ac1.j` (not committed; player 0's Sorceress, two Priests, Banshee and a Lich with Frost Armor, their
+autocast on beside Footmen fought by enemies of 20000 life, and a Neutral Hostile Kobold Geomancer a Footman attacks;
+every issued order and spell event logged):
+
+| Caster | `ISSUED_TARGET_ORDER` | `SPELL_CHANNEL` |
+| --- | --- | --- |
+| Sorceress | `slow` (852075) at the attacking enemy, 2.02 s | 2.20 s, once it faced the target |
+| Banshee | `curse` (852190), 2.02 s | 2.20 s |
+| idle Priest, a wounded Footman | `heal` (852063), 2.02 s; each next one 0.01-0.03 s after the last ended | 2.20 s |
+| Priest | `innerfire` (852066) at the Footman, 2.57 s; then at itself, 4.25 s | 2.73 s; 4.25 s |
+| Lich | `frostarmor` (852225) at the attacked Footman, 2.57 s | 2.57 s |
+| creep Kobold Geomancer | `slow` (852075), 2.77 s and 23.30 s | the same instant |
+
+`G_TryUnitAutocast` (`s_skills.c`) runs the ability's `A_AUTOCAST_ACQUIRE` under `S_SpellIssues`, so the cast's
+`spell_cast_begin` publishes `S_AbilityOrder`'s order at its target before it turns and winds up, as a computer's own
+casts do (#872). The engine published the spell's events alone. Repair answers with an order of its own and starts no
+cast there. Not settled: the Lich put Frost Armor on its attacked Footman, while the engine's Frost Armor goes on the
+caster first. Test: `t_autocast_order_event.c`.
+
 ### Who a debuff goes to
 
 Slow, Curse and Faerie Fire go only to an enemy attacking a unit of the caster's own player or of an ally;
