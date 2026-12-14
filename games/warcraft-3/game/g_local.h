@@ -1646,6 +1646,7 @@ typedef struct {
 
 #define WC3_UNIT_TYPE_STRUCTURE 2 // handle value; Warcraft structure type; used by IsUnitType
 #define WC3_UNIT_TYPE_GROUND 4 // handle value; authored ground movement class; used by IsUnitType
+#define WC3_UNIT_TYPE_SUMMONED 10 // handle value; UNIT_TYPE_SUMMONED; UnitAddType and UnitApplyTimedLife set it (#1741)
 #define WC3_UNIT_TYPE_POLYMORPHED 22 // handle value; Warcraft Polymorphed type; used by IsUnitType
 #define WC3_UNIT_TYPE_PEON 16 // handle value; UNIT_TYPE_PEON; workers, which never answer a call for help
 #define WC3_UNIT_TYPE_TOWNHALL 18 // handle value; UNIT_TYPE_TOWNHALL; the player AI's towns are these units

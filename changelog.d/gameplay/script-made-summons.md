@@ -1,0 +1,1 @@
+- **A script's summons are summons.** Units a map makes summoned with `UnitAddType` or `UnitApplyTimedLife` now take Purge, Dispel Magic, Abolish Magic and Devour Magic damage and can be taken by Control Magic, as in 1.29.2. Scripts can order Dispel Magic and Devour Magic at a unit.

@@ -1217,7 +1217,7 @@ uint32_t IsUnitType(jass_t *j) {
      * as the BPSE buff. */
     if (*whichUnitType == 3) /* UNIT_TYPE_FLYING */
         return jass_pushboolean(j, whichUnit->aiflags & AI_FLYING);
-    if (*whichUnitType == 10) /* UNIT_TYPE_SUMMONED */
+    if (*whichUnitType == WC3_UNIT_TYPE_SUMMONED)
         return jass_pushboolean(j, whichUnit->summon_ability != 0);
     if (*whichUnitType == 14) /* UNIT_TYPE_UNDEAD */
         return jass_pushboolean(j, whichUnit->data.UnitData &&
@@ -1382,7 +1382,12 @@ uint32_t UnitApplyTimedLife(jass_t *j) {
     /* Scripts spawn effect dummies this way; a stub left them (and their looping models) alive forever. */
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     float duration = jass_checknumber(j, 3);
-    if (whichUnit && whichUnit->inuse && duration > 0.0f) S_SpellApplyTimedLife(whichUnit, 1, duration);
+    if (!whichUnit || !whichUnit->inuse || duration <= 0.0f) return 0;
+    S_SpellApplyTimedLife(whichUnit, 1, duration);
+    /* Fix (#1741): the unit becomes a summon, as 1.29.2's did: IsUnitType(u, UNIT_TYPE_SUMMONED) read true and Purge,
+     * Dispel Magic and Control Magic took it (unit-buff-timers-3.j). UnitRemoveType takes it back, as for UnitAddType. */
+    whichUnit->script_unit_types |= 1u << WC3_UNIT_TYPE_SUMMONED;
+    whichUnit->script_unit_types_removed &= ~(1u << WC3_UNIT_TYPE_SUMMONED);
     return 0;
 }
 /* 1.29.2 runs a script order's ISSUED_ORDER triggers before the Issue* or Group* native returns (#1274, probe

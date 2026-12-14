@@ -847,6 +847,7 @@ bool S_SpellIsEnemy(edict_t *caster, edict_t *target);
 bool S_SpellIsFriend(edict_t *caster, edict_t *target);
 void S_DispelMagicArea(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
 uint32_t S_DispelUnitMagic(edict_t *target);
+bool S_UnitIsSummoned(edict_t const *unit);
 bool S_DispelIsSummoned(edict_t const *target);
 bool S_UnitInvulnerable(edict_t const *unit);
 bool S_SpellAllowsTarget(uint32_t code, edict_t *caster, edict_t *target);

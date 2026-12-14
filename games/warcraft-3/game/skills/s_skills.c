@@ -153,7 +153,7 @@ static ability_t abilitylist[] = {
     { "Afla", CAbilityFlare, AB_SPELL, SPELL_TARGET_POINT },  /* Flare */
     { "Adts", CAbilityMagicSentry, AB_PASSIVE },  /* Magic Sentry */
     { "Ainf", CAbilityInnerFire, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Inner Fire */
-    { "Adis", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Dispel Magic */
+    { "Adis", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_UNIT_OR_POINT },  /* Dispel Magic: a unit too (#1741) */
     { "Ahea", CAbilityHeal, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Heal */
     { "Aslo", CAbilitySlow, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Slow */
     { "Aivs", CAbilityInvisibility, AB_SPELL, SPELL_TARGET_UNIT },  /* Invisibility */
@@ -572,7 +572,7 @@ static ability_t abilitylist[] = {
     { "Aexh", CAbilityExhumeCorpses, AB_PASSIVE | AB_UPDATE },  /* Exhume Corpses */
     { "Aave", CAbilityMetamorphosis, AB_SPELL },  /* Destroyer Form */
     { "Afak", CAbilityFlamingArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Orb of Annihilation */
-    { "Advm", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Devour Magic */
+    { "Advm", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_UNIT_OR_POINT },  /* Devour Magic: a unit too (#1741) */
     { "Aabr", CAbilityAuraRegenLife, AB_PASSIVE | AB_INNATE },  /* Aura of Blight */
     { "Aabs", CAbilityAbsorb, AB_SPELL, SPELL_TARGET_UNIT },  /* Absorb Mana */
     { "Abur", CAbilityCryptFiendBurrow, AB_SPELL, SPELL_TARGET_NONE, crypt_fiend_burrow_orders },  /* Crypt Fiend Burrow */

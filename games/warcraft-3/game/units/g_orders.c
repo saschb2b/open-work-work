@@ -22,7 +22,8 @@
  * "inferno": 1.29.2 refuses "inferno" and 852232 for it and casts it on "dreadlordinferno" (#1851). The creeps' ANin
  * keeps its profile's "inferno"; retail's order for it is not measured. Replenish Mana and Life (Ambt) is bound to
  * "recharge", "rechargeon" and "rechargeoff": its profile names only Order=recharge, its cast, and 1.29.2 took a
- * script's "rechargeon" and switched the autocast on (#1793). A name
+ * script's "rechargeon" and switched the autocast on (#1793). Devour Magic (Advm) is bound to "devourmagic": its
+ * profile names no Order, and 1.29.2 took a script's "devourmagic" at a unit (#1741, unit-buff-timers-3.j). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -306,7 +307,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "unavengerform", 852532, 0 },
     { "burrow", 852533, 0 },
     { "unburrow", 852534, 0 },
-    { "devourmagic", 852536, 0 },
+    { "devourmagic", 852536, MAKEFOURCC('A','d','v','m') },
     { "flamingattacktarg", 852539, 0 },
     { "flamingattack", 852540, 0 },
     { "unflamingattack", 852541, 0 },
