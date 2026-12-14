@@ -87,6 +87,7 @@ edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t con
 void G_ClearBuildPreview(edict_t *builder) {
     edict_t *preview;
 
+    S_BuildOrderRefund(builder); /* the pending order's cost comes back with its indicator (#1704) */
     if (!builder || !builder->orders || !(preview = builder->orders->build_preview)) return;
 #ifdef WC3_DEBUG_BUILD
     fprintf(stderr, "WC3_BUILD preview-clear worker=%ld preview=%ld id=%.4s\n",

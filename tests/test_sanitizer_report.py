@@ -40,10 +40,9 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(sanitizer_report.findings(ASAN),
                          {"heap-buffer-overflow SCR_GetDrawText client/cl_layout.c"})
 
-    def test_ubsan_drops_values_and_takes_the_stack_or_the_reported_file(self):
+    def test_ubsan_drops_values_and_names_the_file_it_fired_in(self):
         self.assertEqual(sanitizer_report.findings(UBSAN), {
-            "ubsan member access within misaligned address for type 'const struct uiLabel_t' in layout_text "
-            "client/cl_scrn.c",
+            "ubsan member access within misaligned address for type 'const struct uiLabel_t' in client/cl_scrn.c",
             "ubsan left shift of N by N places cannot be represented in type 'int' in games/warcraft-3/game/g_save.c",
         })
 
@@ -65,6 +64,20 @@ class BaselineTest(unittest.TestCase):
             with redirect_stdout(out):
                 code = sanitizer_report.main([str(log), "--baseline", str(baseline), *extra])
             return code, out.getvalue(), baseline.read_text(encoding="utf-8")
+
+    def test_a_folder_of_per_process_reports_is_read_with_the_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            reports, log, baseline = Path(tmp) / "reports", Path(tmp) / "run.log", Path(tmp) / "sanitizers.txt"
+            reports.mkdir()
+            (reports / "report.101").write_text(ASAN, encoding="utf-8")
+            (reports / "report.102").write_text(ODR, encoding="utf-8")
+            log.write_text(TESTS, encoding="utf-8")
+            with redirect_stdout(io.StringIO()):
+                sanitizer_report.main([str(log), str(reports), "--baseline", str(baseline), "--update"])
+            self.assertEqual(baseline.read_text(encoding="utf-8").splitlines()[1:], [
+                "heap-buffer-overflow SCR_GetDrawText client/cl_layout.c",
+                "odr-violation hotkeys_layout_names games/warcraft-3/common/hotkeys.c",
+                "test-failure wc3_save.round_trip"])
 
     def test_new_finding_fails(self):
         code, out, _ = self.run_report(ASAN + TESTS, "test-failure wc3_save.round_trip\n")
