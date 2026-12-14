@@ -44,9 +44,10 @@ TEST(mdx_ui, lower_priority_particles_draw_first_and_equal_ones_draw_oldest_firs
     test_particles_reset();
 }
 
-/* A view that draws particles opens its pass: the alpha pass draws the negative priorities before the models'
- * blended layers, R_DrawParticles the rest after them, and the list ages once. A view that does not open it (a
- * portrait without isolated particles) draws none in its alpha pass. */
+/* A view that draws particles opens its pass: the alpha pass draws the priorities of 0 and below before the models'
+ * blended layers (the Wisp's cloud, then its sparks; #2218 moved plane 0 there), R_DrawParticles the positive ones
+ * after them, and the list ages once. A view that does not open it (a portrait without isolated particles) draws
+ * none in its alpha pass. */
 TEST(mdx_ui, an_open_pass_draws_behind_particles_first_and_ages_once) {
     test_particles_reset();
     particle_priority_spawn_wisp(2);
@@ -55,11 +56,11 @@ TEST(mdx_ui, an_open_pass_draws_behind_particles_first_and_ages_once) {
     T_EQ(pcap.draws, 0); T_EQ(pcap.uploads, 0);
     R_OpenParticlePass();
     R_DrawParticlesBehind();
-    T_EQ(pcap.uploads, 1); T_EQ(pcap.draws, 1); T_EQ(pcap.count[0], 12);
+    T_EQ(pcap.uploads, 1); T_EQ(pcap.draws, 2); T_EQ(pcap.count[0], 12); T_EQ(pcap.count[1], 12);
     T_EQ(pcap.dests[0], GL_ONE_MINUS_SRC_ALPHA); T_EQ(pcap.textures[0], particle_textures[1].texid);
-    R_DrawParticles();
-    T_EQ(pcap.uploads, 2); T_EQ(pcap.draws, 2); T_EQ(pcap.count[1], 12); T_EQ(pcap.first[1], 0);
     T_EQ(pcap.dests[1], GL_ONE); T_EQ(pcap.textures[1], particle_textures[0].texid);
+    R_DrawParticles();
+    T_EQ(pcap.uploads, 1); T_EQ(pcap.draws, 2); /* nothing of a positive plane is left to draw */
     FOR_EACH_LIST(cparticle_t const, p, active_particles) T_FEQ(p->time, 0.1f, 0.0001f);
     /* The pass closed: the next view's R_DrawParticles ages and draws both sides again. */
     R_DrawParticles();
