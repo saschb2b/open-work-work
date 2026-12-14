@@ -150,10 +150,30 @@ The rule that reproduces all three probes point for point (`G_FowCaptureTreeReac
 - a lit tile passes sight on unless a tree stands in it; the viewer's own tile always passes.
 
 This walk only darkens tiles. The open-ground footprint, the octant shadowcast for higher cliffs
-and for other sight blockers (occluder destructables, units with an occluder height) and the
-rim pass below are unchanged, and trees no longer enter `level.fow.blocked`. Footprints and
-segment tests fit none of the probes (the closest earlier attempts missed 18 to 66 points).
-Tests: `t_tree_tile_sight.c` holds pair E and the full grove of `grove-grid.j`.
+and for units with an occluder height and the rim pass below are unchanged, and trees no longer
+enter `level.fow.blocked`. Footprints and segment tests fit none of the probes (the closest
+earlier attempts missed 18 to 66 points). Tests: `t_tree_tile_sight.c` holds pair E and the full
+grove of `grove-grid.j`.
+
+**Every occluder destructable shades by the same walk** (#1614, measured 2026-12-14).
+`tools/parity/probes/occluder-pair.j` (run with `python3 tools/oww.py parity`) clears the grove
+around a paused Peasant at (1600, −6400) at noon and puts one destructable per second near
+(1792, −6144): a tree, the rocks YTlb (2×2 pathing) and Ytlc (4×4), the column LTrc (4×4), the
+crystal ITcr (8×8), the gates LTg1 and LTg3 (occluder height 400), and a 3×3 of ±32 offsets for
+the tree, YTlb and Ytlc. Each `OCC` row is 19 points 64 apart. In every one of the 38 scenes retail
+blocks exactly the one tile holding the destructable's origin, whatever its footprint or
+height, so `G_FowBlocksByTile` sends trees and every non-unit destructable with an occluder
+height to the walk. Before that an occluder blocked its footprint plus a one-cell halo, 24 to 52
+points off behind one rock. Tests: `t_occluder_tile_sight.c` (scenes 3 and 6).
+
+Retail moves a destructable when `CreateDestructable` places it, so the tile the probe's
+`POS` rows report is the moved one. 4×4 and 8×8 footprints and the tree land on multiples of
+64, 2×2 rocks on 32 + 64k, and a point halfway between goes down in x and up in y on the
+64 grid, and the other way on the 32 + 64k grid. Ours does not move it yet
+([#1639](https://github.com/saschb2b/open-work-work/issues/1639)), so the probe's native rows
+differ where that changes the tile (12 scenes). `tools/parity/probes/occluder-snapped.j` creates
+each one where retail put it, which retail leaves in place, and matches retail on all 779 rows; the
+tests place each destructable the same way.
 
 The three probes are whole map scripts, so `tools/oww.py parity` cannot run them. Pack each with
 `maptool -script "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq -j PROBE.j -save PROBE.w3m`
@@ -162,7 +182,9 @@ The three probes are whole map scripts, so `tools/oww.py parity` cannot run them
 (the result lands in `DIR/warcraft-3/CustomMapData/`; 1000 frames end before `grove-pair.j`'s 19
 scenes). Compare the `PAIR`, `GRID` and `RANGE` lines; all three must stay identical.
 
-Not measured: whether retail walks cliffs and other sight blockers the same way.
+Not measured (#1614): whether retail walks higher cliffs and units with an occluder height the
+same way. Lost Temple's cliffs are plateau edges with no isolated raised tile, so a probe there
+cannot tell a tile walk from the shadowcast; both keep the shadowcast with a `TODO` in `g_fow.c`.
 
 The shadowcast lights the near face of an obstacle. The pass that lights the rest of the rim
 used to treat each newly lit cell as another source. That let neighboring blockers carry light

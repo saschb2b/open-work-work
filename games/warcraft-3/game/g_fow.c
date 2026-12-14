@@ -3,7 +3,7 @@
 
 #define FOW_INVALID_CELL 0xffffffffu // sentinel; returned when a world point has no initialized FOW grid
 #define FOW_PATHING_PIXEL_SIZE 32.0f // world units; size of one pathTex pixel
-#define FOW_TREE_DILATION_CELLS 1 // FOW cells; canopy halo dilated around occluder footprints (trees use tiles)
+#define FOW_TREE_DILATION_CELLS 1 // FOW cells; extra reach of a blocker rim's look back past one footprint
 #define FOW_TREE_REACH_TILES 64 // tiles; 8192 units, past any sight radius; bounds the tree walk's row buffers
 #define FOW_BLOCKER_LIGHT_MARGIN_CELLS 1 // FOW cells; rim margin revealing front-facing blockers
 #define FOW_REVEAL_CACHE_SLOTS 512 // entries; power-of-two open-addressed table for O(1) span lookup
@@ -438,22 +438,6 @@ static void G_FowSetBlocked(uint32_t x, uint32_t y) {
     }
 }
 
-static void G_FowSetBlockedDilated(uint32_t x, uint32_t y, int dilation) {
-    for (int dy = -dilation; dy <= dilation; dy++) {
-        int by = (int)y + dy;
-        if (by < 0 || by >= (int)level.fow.height) {
-            continue;
-        }
-        for (int dx = -dilation; dx <= dilation; dx++) {
-            int bx = (int)x + dx;
-            if (bx < 0 || bx >= (int)level.fow.width) {
-                continue;
-            }
-            G_FowSetBlocked((uint32_t)bx, (uint32_t)by);
-        }
-    }
-}
-
 static void G_FowClearVisible(fowPlayerGrid_t *grid) {
     if (!grid || !grid->visible || !grid->visible_rows) {
         return;
@@ -654,6 +638,8 @@ static void G_FowCastLightCapture(fowCast_t const *c, int row, float start, floa
             }
             in_bounds = x >= 0 && y >= 0 && x < (int)level.fow.width && y < (int)level.fow.height;
             idx = in_bounds ? G_FOW_CELL_INDEX((uint32_t)x, (uint32_t)y) : 0;
+            /* TODO: #1614: whether 1.29.2 shades higher cliffs by the tree tile walk is unmeasured (Lost Temple has
+             * no isolated raised tile to probe), so cliffs keep this per-cell shadowcast. */
             higher_cliff = in_bounds && g_fow_has_cliffs && g_fow_cliff_levels[idx] > c->viewer_level;
             cell_blocked = in_bounds && (higher_cliff || level.fow.blocked[idx] != 0);
             if (in_bounds && !higher_cliff && delta_x * delta_x + delta_y * delta_y <= radius_sq)
@@ -1116,16 +1102,16 @@ static bool G_FowBlockersChanged(void) {
     return true;
 }
 
-static int G_FowBlockerDilation(edict_t const *ent) {
-    if (!(ent->svflags & SVF_MONSTER) && G_IsDestructable(ent) &&
-        G_GetDestructable(ent)->occluder_height > 0.0f)
-    {
-        return FOW_TREE_DILATION_CELLS;
-    }
-    return 0;
+/* #1189, #1614: 1.29.2 shades sight behind trees and every occluder destructable (rocks, columns, gates, measured
+ * with occluder-pair.j) by the tile walk of G_FowCaptureTreeReach, blocking the one tile holding the origin. Was: an
+ * occluder destructable blocked its pathing footprint dilated by a canopy halo, shading 24-52 points too many or too
+ * few behind one rock. TODO: #1614: units with an occluder height keep the footprint shadowcast; retail is unmeasured. */
+static bool G_FowBlocksByTile(edict_t const *ent) {
+    return ent->targtype == TARG_TREE || (!(ent->svflags & SVF_MONSTER) && G_IsDestructable(ent) &&
+                                          G_GetDestructable(ent)->occluder_height > 0.0f);
 }
 
-static bool G_FowMarkBlockerPathTex(edict_t const *ent, int dilation) {
+static bool G_FowMarkBlockerPathTex(edict_t const *ent) {
     pathTex_t const *pathtex = ent->pathtex;
     float scale;
     bool marked = false;
@@ -1158,7 +1144,7 @@ static bool G_FowMarkBlockerPathTex(edict_t const *ent, int dilation) {
             if (cx == FOW_INVALID_CELL || cy == FOW_INVALID_CELL) {
                 continue;
             }
-            G_FowSetBlockedDilated(cx, cy, dilation);
+            G_FowSetBlocked(cx, cy);
             marked = true;
         }
     }
@@ -1170,13 +1156,12 @@ static void G_FowMarkBlocker(edict_t const *ent) {
     uint32_t cy;
     float radius;
     int radius_cells;
-    int dilation;
 
     if (!G_FowEntityIsBlocker(ent)) {
         return;
     }
-    /* #1189: a tree blocks the one tile holding its origin (G_FowCaptureTreeReach), not its pathing footprint. */
-    if (ent->targtype == TARG_TREE) {
+    /* A tree or an occluder destructable blocks the one tile holding its origin, not its pathing footprint. */
+    if (G_FowBlocksByTile(ent)) {
         cx = G_FowWorldToCellX(ent->s.origin.x);
         cy = G_FowWorldToCellY(ent->s.origin.y);
         if (cx != FOW_INVALID_CELL && cy != FOW_INVALID_CELL && g_fow_tree_tiles) {
@@ -1187,8 +1172,7 @@ static void G_FowMarkBlocker(edict_t const *ent) {
         return;
     }
 
-    dilation = G_FowBlockerDilation(ent);
-    if (G_FowMarkBlockerPathTex(ent, dilation)) {
+    if (G_FowMarkBlockerPathTex(ent)) {
         return;
     }
 
@@ -1202,7 +1186,7 @@ static void G_FowMarkBlocker(edict_t const *ent) {
     radius_cells = (int)floorf(radius / (float)FOW_CELL_SIZE);
     /* A point blocker with no authored footprint still occupies its sight tile.
      * Otherwise it can fall between two sampled rows and cast no shadow. */
-    if (radius_cells <= 0 && !dilation) {
+    if (radius_cells <= 0) {
         cx -= cx % FOW_CELLS_PER_TILE_SIDE;
         cy -= cy % FOW_CELLS_PER_TILE_SIDE;
         FOR_LOOP(y, FOW_CELLS_PER_TILE_SIDE)
@@ -1210,11 +1194,6 @@ static void G_FowMarkBlocker(edict_t const *ent) {
                 G_FowSetBlocked(cx + x, cy + y);
         return;
     }
-    G_FowSetBlockedDilated(cx, cy, dilation);
-    if (radius_cells <= 0) {
-        return;
-    }
-
     for (int dy = -radius_cells; dy <= radius_cells; dy++) {
         int y = (int)cy + dy;
         if (y < 0 || y >= (int)level.fow.height) {
@@ -1226,7 +1205,7 @@ static void G_FowMarkBlocker(edict_t const *ent) {
                 continue;
             }
             if (dx * dx + dy * dy <= radius_cells * radius_cells) {
-                G_FowSetBlockedDilated((uint32_t)x, (uint32_t)y, dilation);
+                G_FowSetBlocked((uint32_t)x, (uint32_t)y);
             }
         }
     }
