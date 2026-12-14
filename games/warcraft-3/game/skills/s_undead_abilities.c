@@ -75,17 +75,19 @@ BZ_VALIDATED_SPELL_PROC(AbilityAntiMagicShell, anti_magic_shell_validate, anti_m
 BZ_VALIDATED_SPELL_PROC(AbilityAntiMagicShellInstant, anti_magic_shell_validate, anti_magic_shell_execute)
 
 /* Bam2 is not magic-immune: spells may target the unit, but S_SpellDamage consumes the authored pool first. */
-int S_AntiMagicShellAbsorb(edict_t *target, int damage) {
+float S_AntiMagicShellAbsorb(edict_t *target, float damage) {
     heroabilitystatus_t *slot = NULL;
-    if (!target || damage <= 0) return damage;
+    if (!target || damage <= 0.0f) return damage;
     FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
         if (target->unit_state->statuses[i].level && target->unit_state->statuses[i].code == BZ_AMS_SHIELD &&
             (!target->unit_state->statuses[i].timestamp || target->unit_state->statuses[i].timestamp > G_Time())) {
             slot = target->unit_state->statuses + i; break;
         }
     if (!slot) return damage;
-    if (slot->data >= (uint32_t)damage) { slot->data -= (uint32_t)damage; return 0; }
-    damage -= (int)slot->data;
+    /* TODO: the pool is a whole number (the status's data word); a fractional hit takes a whole point off it
+     * (ceilf), so the shell never absorbs more than it was dealt. */
+    if ((float)slot->data >= damage) { slot->data -= (uint32_t)ceilf(damage); return 0.0f; }
+    damage -= (float)slot->data;
     /* The shell is exhausted: retire its status through the normal lifecycle
      * so buff UI and any owned presentation are cleaned up immediately. */
     unit_removestatus(target, slot, STATUS_REMOVE_SCRIPT);
@@ -899,16 +901,16 @@ bool S_PossessionSpellImmune(edict_t const *unit) {
 }
 
 /* DataB lives on Bpoc.data as milli-units (1.66 → 1660). Attack hits only. */
-int S_PossessionDamageTaken(edict_t *target, int damage) {
+float S_PossessionDamageTaken(edict_t *target, float damage) {
     uint32_t milli = 0;
-    if (!target || damage <= 0) return damage;
+    if (!target || damage <= 0.0f) return damage;
     FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
         if (target->unit_state->statuses[i].level && target->unit_state->statuses[i].code == BZ_BPOC &&
             (!target->unit_state->statuses[i].timestamp || target->unit_state->statuses[i].timestamp > G_Time())) {
             milli = target->unit_state->statuses[i].data; break;
         }
     if (!milli) return damage;
-    return (int)((float)damage * (float)milli / 1000.0f);
+    return damage * (float)milli / 1000.0f;
 }
 
 BZ_VALIDATED_SPELL_PROC(AbilityPossession, possession_validate, possession_execute)

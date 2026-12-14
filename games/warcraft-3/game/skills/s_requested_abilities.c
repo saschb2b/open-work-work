@@ -309,9 +309,8 @@ bool S_BlackArrowPrepareAttack(edict_t *attacker, edict_t *target,
     return true;
 }
 
-int S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, int damage) {
-    return ability && level && black_arrow_ability(ability) ?
-        damage + (int)S_SpellData(ability, level, 1) : damage;
+float S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, float damage) {
+    return ability && level && black_arrow_ability(ability) ? damage + S_SpellData(ability, level, 1) : damage;
 }
 
 /* Black Arrow raises a Dark Minion only from a corpse-producing unit. The

@@ -182,7 +182,7 @@ void SV_Physics_Toss(edict_t *ent) {
                 S_ResolveMissileSplashHitWithArrow(attacker, ent->goalentity, &impact, ent->damage,
                     G_GetArtillery(ent), ent->missile->arrow_ability, ent->missile->arrow_level);
             } else {
-                int const damage = G_AttackDamageWithType(attacker, ent->goalentity, ent->damage,
+                float const damage = G_AttackDamageWithType(attacker, ent->goalentity, ent->damage,
                                                           ent->missile->attack_type);
                 S_ResolveAttackHitWithArrow(attacker, ent->goalentity, damage,
                                              ent->missile->arrow_ability, ent->missile->arrow_level);

@@ -78,6 +78,12 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 245 (browser 105) adds `gameEvent_t.amount` to the queued event's fields, and the JASS context's
+`eventAmount` to its snapshot (JASS snapshot version 15) ([damage is a real
+number](attack-damage.md#damage-is-a-real-number), #1663): a damaged event still queued, or a handler asleep after
+it, keeps the fraction of the damage for `GetEventDamage`. The queued event's `is_attack`, which the field list
+never named, is saved too. `wc3_damage_fraction.*_through_a_save` save one of each and read 45.5 after the load.
+
 Version 244 (browser 104) adds `unitOrders_t.attack_ordered` ([crowd melee](crowd-melee.md#the-front)): whether a
 unit's attack is an Attack order on its target, which keeps it, or a chase the unit began itself, which may take an
 enemy clearly nearer. A plain value in the raw edict record. `wc3_crowd_melee.an_attack_order_stays_an_order_through_a_save`

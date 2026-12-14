@@ -895,7 +895,7 @@ uint32_t GetEventUnitState(jass_t *j) {
 }
 uint32_t GetEventDamage(jass_t *j) {
     jassDamageEvent_t const *ev = G_CurrentDamageEvent();
-    return jass_pushnumber(j, ev ? ev->damage : (float)jass_getcontext(j)->eventValue);
+    return jass_pushnumber(j, ev ? ev->damage : jass_getcontext(j)->eventAmount);
 }
 uint32_t GetEventDamageSource(jass_t *j) {
     jassDamageEvent_t const *ev = G_CurrentDamageEvent();

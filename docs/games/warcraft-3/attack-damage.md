@@ -407,6 +407,26 @@ final = raw * DamageBonus[attackType][defenseType] * armorMultiplier
 
 and preserves Open Work Work's existing minimum-one physical-hit rule.
 
+### Damage is a real number
+
+1.29.2 keeps the fraction of every hit (#1663, hero-effect probe with `EVENT_UNIT_DAMAGED`/`GetEventDamage`): a
+Footman's 12 and 13 against 2 armor land 10.7 and 11.6, and Thunder Clap's 65 on a Hero (0.70) lands 45.5. So
+the whole damage path is `float`, from `G_AttackDamage` through `S_ResolveAttackHit`, the on-hit modifiers
+(critical strike, arrows, Feedback, Defend, Hardened Skin, Possession), `S_SpellDamage`, Mana Shield, Spirit Link,
+Anti-Magic Shell and `T_Damage` to the life it takes. Only the rolled weapon damage is whole (dice). The floors
+that remain: a weapon hit deals at least 1 after armor; the damage taken factor (Berserk) never lowers a hit below
+`min(amount, 1)`, as script damage. Two rules that read as rounding are gone: Berserk's damage taken was rounded up
+(`ceilf`) and a script's `BlzSetEventDamage` was rounded to the nearest point.
+
+A queued `EVENT_UNIT_DAMAGED` carries the amount in `gameEvent_t.amount` and the JASS context's `eventAmount`
+(saved, [save/load](save-load.md)); `GetEventDamage` reads it, or the live damage event's `damage` while the
+synchronous damage events run. `value` still holds the whole number for the integer event natives.
+`games/warcraft-3/game/tests/t_damage_fraction.c` covers the spell, the attack, a kill on a fractional sum, the
+queued event and both save paths.
+
+The Anti-Magic Shell pool is still a whole number (the status's data word): a fractional hit takes a whole point
+off it.
+
 `armor_value` is the derived/base armor plus tracked persistent modifiers. `permanent_armor_bonus` (research) and `temporary_armor_bonus` (items) are kept separately so `G_RecomputeHeroStats()` cannot erase them when Agility changes. `G_UnitArmorValue()` then layers timed status armor such as `Bdef` on top.
 
 ## Hero Attack Math

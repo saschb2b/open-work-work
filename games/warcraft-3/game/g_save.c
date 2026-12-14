@@ -233,7 +233,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 102: channel_t.issued, a cast that published its own order (native 242). */
 /* Browser version 103: unitOrders_t.follow_goal and follow_since, a follow's last look (native 243). */
 /* Browser version 104: unitOrders_t.attack_ordered, an attack that is an Attack order on its target (native 244). */
-static uint32_t const save_version = 104;
+/* Browser version 105: gameEvent_t.amount and the JASS context's eventAmount, fractional damage (native 245). */
+static uint32_t const save_version = 105;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -393,7 +394,9 @@ static uint32_t const save_version = 104;
  * and when the follow began, which sets its looks every 0.5 s (#1571). */
 /* Version 244 adds unitOrders_t.attack_ordered: whether the attack is an Attack order on its target, which keeps it,
  * or a chase the unit began itself, which may take an enemy clearly nearer (crowd-melee.md). */
-static uint32_t const save_version = 244;
+/* Version 245 adds gameEvent_t.amount and the JASS context's eventAmount (snapshot v15): a queued damaged event keeps
+ * the fraction of the damage it landed for GetEventDamage (#1663). */
+static uint32_t const save_version = 245;
 
 #endif
 
@@ -685,8 +688,10 @@ static field_t const save_game_event_fields[] = {
     F(gameevent_s, sold_unit, F_EDICT, 0, FIELD_NONE),
     F(gameevent_s, sold_unit_spawn_time, F_INT),
     F(gameevent_s, value, F_INT),
+    F(gameevent_s, amount, F_FLOAT),
     F(gameevent_s, point, F_VECTOR),
     F(gameevent_s, has_point, F_INT),
+    F(gameevent_s, is_attack, F_INT),
     F(gameevent_s, responseTo, F_EVENT, 0, FIELD_NONE),
     F(gameevent_s, dialog_id, F_INT),
     F(gameevent_s, button_id, F_INT),

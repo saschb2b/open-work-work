@@ -49,8 +49,6 @@ void ui_selectskill(gameClient_t *client);
 
 /* Forward declarations for internal functions not in any public header. */
 bool  player_pay(player_t *ps, uint32_t project);
-void  T_Damage(edict_t *target, edict_t *attacker, int damage);
-int   G_AttackDamage(edict_t *attacker, edict_t *target, int base);
 void  attack_melee(edict_t *self);
 void  attack_melee_cooldown(edict_t *self);
 void  attack_ranged(edict_t *self);
@@ -3999,7 +3997,7 @@ TEST(wc3_combat, attack_damage_uses_loaded_gameplay_constants) {
     game.constants.combatConstantsLoaded = true;
     game.constants.damageBonus[ATK_NORMAL][4] = 1.25f;
     game.constants.defenseArmor = 0.10f;
-    T_EQ(G_AttackDamage(a, t, 100), 104); /* 125 / 1.2 = 104.16... */
+    T_FEQ(G_AttackDamage(a, t, 100), 125.0f / 1.2f, 0.001f); /* 104.17: the fraction stays, as 1.29.2's (#1663) */
 
     game.constants.combatConstantsLoaded = old_loaded;
     game.constants.damageBonus[ATK_NORMAL][4] = old_mult;

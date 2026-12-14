@@ -49,7 +49,7 @@ void G_TournamentReset(void);
 void G_TournamentFrame(void);
 void G_TournamentAction(gameClient_t const *client, cstring_t command);
 void G_TournamentCommand(edict_t *ent, uint32_t argc, cstring_t argv[]);
-void G_TournamentHit(edict_t const *target, edict_t const *attacker, int damage);
+void G_TournamentHit(edict_t const *target, edict_t const *attacker, float damage);
 bool G_TournamentShot(gameClient_t *client, vec2_t *point);
 void UI_WriteTournament(edict_t *ent);
 

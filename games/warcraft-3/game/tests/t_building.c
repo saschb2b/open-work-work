@@ -16,7 +16,6 @@ void repair_build_legacy(edict_t *ent, edict_t *building);
 void attack_melee(edict_t *ent);
 void build_build(edict_t *ent);
 void ai_train_build(edict_t *ent);
-void S_ResolveAttackHit(edict_t *attacker, edict_t *target, int damage);
 bool build_menu_send_builder(edict_t *clent, vec2_t const *location);
 void build_menu_selectlocation(edict_t *ent, uint32_t building_id);
 slkTestData_t *parse_slk_string(char const *slk_text);

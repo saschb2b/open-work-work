@@ -80,6 +80,7 @@ struct jass_context {
     edict_t *soldUnit;
     uint32_t soldUnitSpawnTime;
     int32_t eventValue;
+    float eventAmount; /* the event's real payload: a damaged event's damage (GetEventDamage) */
     int32_t eventType;
     uint32_t dialog_id, dialog_button_id;
     vec2_t point;

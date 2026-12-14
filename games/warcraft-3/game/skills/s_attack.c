@@ -695,13 +695,13 @@ bool G_AttackTypeDamageMultiplierIsDefault(uint32_t atk, uint32_t def) {
  * then numeric armor. Positive armor is 1/(1+K*A); negative armor uses the
  * Warcraft exponential curve 2-(1-K)^(-A). Result remains minimum 1 for the
  * existing Open Work Work physical-attack contract. */
-static int attack_damage_type(edict_t *attacker, edict_t *target, int base, uint32_t atk);
-int G_AttackDamage(edict_t *attacker, edict_t *target, int base) {
+static float attack_damage_type(edict_t *attacker, edict_t *target, float base, uint32_t atk);
+float G_AttackDamage(edict_t *attacker, edict_t *target, float base) {
     return attack_damage_type(attacker, target, base,
                               attacker && attacker->unit_state && target ? attack_profile(attacker, target)->type : 0);
 }
 
-int G_AttackDamageWithType(edict_t *attacker, edict_t *target, int base, uint32_t type) {
+float G_AttackDamageWithType(edict_t *attacker, edict_t *target, float base, uint32_t type) {
     return attack_damage_type(attacker, target, base, type);
 }
 
@@ -718,10 +718,10 @@ static float attack_ethereal_bonus(uint32_t atk) {
     return game.constants.combatConstantsLoaded ? game.constants.etherealDamageBonus[atk] : g_stock_ethereal_bonus[atk];
 }
 
-static int attack_damage_type(edict_t *attacker, edict_t *target, int base, uint32_t atk) {
-    if (!attacker || !target || base <= 0) return base;
+static float attack_damage_type(edict_t *attacker, edict_t *target, float base, uint32_t atk) {
+    if (!attacker || !target || base <= 0.0f) return base;
     uint32_t def = target->unit_state ? target->unit_state->defense_type : 0;
-    float dmg = (float)base * S_TinkerDemolishMultiplier(attacker, target) * G_AttackTypeDamageMultiplier(atk, def);
+    float dmg = base * S_TinkerDemolishMultiplier(attacker, target) * G_AttackTypeDamageMultiplier(atk, def);
     /* A hit that resolves anyway (splash, a missile launched before the immunity) is magical damage: it deals 0. */
     if (attack_type_immune(atk, target)) return 0;
     /* Ethereal receivers reject physical attack damage, and multiply magic attacks by Misc.EtherealDamageBonus. */
@@ -729,8 +729,9 @@ static int attack_damage_type(edict_t *attacker, edict_t *target, int base, uint
         if (atk != ATK_MAGIC && atk != ATK_SPELLS) return 0;
         dmg *= attack_ethereal_bonus(atk);
     }
-    int result = (int)(dmg * attack_armor_factor(target));
-    return result < 1 ? 1 : result;
+    /* Fix (#1663): the result keeps its fraction, as 1.29.2's did (12 against 2 armor lands 10.7); it was cut to a
+     * whole number. */
+    return MAX(1.0f, dmg * attack_armor_factor(target));
 }
 
 /* What a script's damage (UnitDamageTarget, UnitDamagePoint) takes from a unit, as 1.29.2's unit damage method
@@ -772,7 +773,7 @@ static void damage_point_hit(scriptDamage_t const *dmg, vec2_t const *at, float 
     FILTER_EDICTS(other, other->inuse && other->unit_state && !M_IsDead(other) && !S_UnitInvulnerable(other) &&
                   (G_TargetFlagForType(G_UnitTargetType(other)) & kinds) &&
                   Vector2_distance(&other->s.origin2, at) - MAX(0.0f, other->collision) <= radius)
-        T_DamageTyped(other, dmg->source, (int)G_ScriptDamageAmount(other, dmg), false, dmg->atk, dmg->dtype, 0);
+        T_DamageTyped(other, dmg->source, G_ScriptDamageAmount(other, dmg), false, dmg->atk, dmg->dtype, 0);
 }
 
 /* A delay above 0 waits as 1.29.2's delayed area damage (0x6ec000) does: the targets are the ones at the point
@@ -815,19 +816,19 @@ void damage_point_think(edict_t *ent) {
  * If the hit is lethal, the target's die() callback is invoked and the
  * attacker returns to its stand (idle) state.  Otherwise, if the target is
  * able to attack back it issues an automatic counter-attack order. */
-static bool t_damage_dispatch_hook(jassDamageEvent_t *ev, edict_t **attacker, int *damage, bool pre) {
+static bool t_damage_dispatch_hook(jassDamageEvent_t *ev, edict_t **attacker, float *damage, bool pre) {
     ev->source = *attacker;
-    ev->damage = (float)*damage;
+    ev->damage = *damage;
     float const result = G_DispatchDamageEvent(ev, pre);
     if (!ev->target->inuse || M_IsDead(ev->target)) return false;
     if (*attacker && !(*attacker)->inuse) *attacker = NULL;
-    *damage = (int)lroundf(MAX(0.0f, result));
-    return *damage > 0;
+    *damage = MAX(0.0f, result);
+    return *damage > 0.0f;
 }
 
 /* Only a survivor reacts to the hit. A killing blow goes straight to die(), otherwise Awan could
  * start a flee Move that death tears down. AI reactions use the life just before the damage. */
-static void attack_survived_hit(edict_t *target, edict_t *attacker, int damage) {
+static void attack_survived_hit(edict_t *target, edict_t *attacker, float damage) {
     float const life_before_hit = target->health.value;
     abilityCall_t call = MAKE(abilityCall_t, .entity = attacker);
     G_AddHealth(target, -damage);
@@ -870,12 +871,12 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
     }
 }
 
-static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, bool primary_attack,
+static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, bool primary_attack,
                              bool is_attack, uint32_t arrow_code, uint32_t arrow_level,
                              uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type) {
     bool instant_kill;
     jassDamageEvent_t dmg_ev = {
-        .target = target, .source = attacker, .damage = (float)damage, .is_attack = is_attack,
+        .target = target, .source = attacker, .damage = damage, .is_attack = is_attack,
         .attack_type = attack_type, .damage_type = damage_type, .weapon_type = weapon_type,
     };
 
@@ -896,23 +897,25 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     /* An illusion's damage dealt factor scales all it deals (primary hit, splash, bonuses included) rather than
      * adding to the percent auras; stock 0 deals nothing, so no on-hit effect follows either. */
     if (attacker && !instant_kill)
-        damage = (int)((float)damage * MAX(0.0f, 1.0f + unit_status_modifier_total(attacker, WC3_STATUS_MOD_DAMAGE_DEALT_PERCENT)));
-    if (damage <= 0) return false;
+        damage *= MAX(0.0f, 1.0f + unit_status_modifier_total(attacker, WC3_STATUS_MOD_DAMAGE_DEALT_PERCENT));
+    if (damage <= 0.0f) return false;
     if (!G_IsDestructable(target) && !t_damage_dispatch_hook(&dmg_ev, &attacker, &damage, true))
         return !target->inuse || M_IsDead(target);
     damage = S_ManaShieldDamage(target, damage);
-    if (instant_kill) damage = MAX(damage, (int)ceilf(target->health.value));
-    if (damage <= 0) return false;
+    if (instant_kill) damage = MAX(damage, target->health.value);
+    if (damage <= 0.0f) return false;
     if (G_IsDestructable(target)) {
-        if (G_DestructableApplyDamage(target, attacker, (float)damage)) {
+        if (G_DestructableApplyDamage(target, attacker, damage)) {
             attack_finish_after_combat(attacker, target, "destructable_destroyed");
         }
         return true;
     }
     damage = S_SpiritLinkRedirect(target, attacker, damage);
-    if (damage <= 0) return false;
-    damage = MAX(1, (int)ceilf((float)damage *
-        (1.0f + unit_status_modifier_total(target, WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT))));
+    if (damage <= 0.0f) return false;
+    /* The damage taken factor (Berserk) keeps the fraction; it was rounded up to a whole point (#1663). A hit never
+     * falls below min(amount, 1), as G_ScriptDamageAmount. */
+    damage = MAX(MIN(damage, 1.0f), damage *
+        (1.0f + unit_status_modifier_total(target, WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT)));
     /* The primary hit is now accepted (including full Mana Shield/Spirit
      * Link mitigation). Only now may Incinerate spend mana or mark the victim.
      * Its independent spell bonus can be lethal before physical damage. */
@@ -923,7 +926,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     /* Primary attack only: shields, Spirit Link, damage immunities and overkill
      * have already been resolved. Award before death can free this edict. */
     if (primary_attack && attacker)
-        S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, (float)damage));
+        S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, damage));
     /* A computer's unit drinks its healing potion as a weapon hit lands, before the damage event and the damage:
      * 1.29.2's damage event read the life the potion gave (#580). */
     if (primary_attack) G_BotUnitHit(target, attacker);
@@ -931,8 +934,8 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     if (!t_damage_dispatch_hook(&dmg_ev, &attacker, &damage, false))
         return !target->inuse || M_IsDead(target);
     {
-        gameEvent_t *ev = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, damage);
-        if (ev) ev->is_attack = is_attack;
+        gameEvent_t *ev = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, (int32_t)damage);
+        if (ev) ev->is_attack = is_attack, ev->amount = damage;
     }
     if (target->health.value <= damage) {
         G_RunDamagedHandlersNow(target);
@@ -992,7 +995,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     return true;
 }
 
-static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, int damage, bool primary_attack,
+static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, float damage, bool primary_attack,
                                      bool is_attack, uint32_t arrow_code, uint32_t arrow_level) {
     uint32_t const atk = (primary_attack || is_attack) && attacker && attacker->unit_state && target
         ? jass_attack_type_from_atk(attack_profile(attacker, target)->type) : 0u;
@@ -1001,17 +1004,17 @@ static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, int dam
                             arrow_code, arrow_level, atk, dtype, 0u);
 }
 
-void T_DamageTyped(edict_t *target, edict_t *attacker, int damage, bool is_attack,
+void T_DamageTyped(edict_t *target, edict_t *attacker, float damage, bool is_attack,
                    uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type) {
     T_DamageInternal(target, attacker, damage, false, is_attack, 0, 0,
                      attack_type, damage_type, weapon_type);
 }
 
-void T_DamageEx(edict_t *target, edict_t *attacker, int damage, bool is_attack) {
+void T_DamageEx(edict_t *target, edict_t *attacker, float damage, bool is_attack) {
     T_DamageWithDefaultTypes(target, attacker, damage, false, is_attack, 0, 0);
 }
 
-void T_Damage(edict_t *target, edict_t *attacker, int damage) {
+void T_Damage(edict_t *target, edict_t *attacker, float damage) {
     T_DamageWithDefaultTypes(target, attacker, damage, false, false, 0, 0);
 }
 
@@ -1116,11 +1119,11 @@ static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_
 }
 
 /* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made. */
-static void attack_hit_lands(edict_t *attacker, edict_t *target, int damage, uint32_t arrow_code,
+static void attack_hit_lands(edict_t *attacker, edict_t *target, float damage, uint32_t arrow_code,
                              uint32_t arrow_level) {
     float const initial_health = target->health.value;
     bool const non_struct_enemy = !G_UnitIsStructure(target) && !S_SpellIsFriend(attacker, target);
-    int pre_armor_damage;
+    float pre_armor_damage;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
     if (non_struct_enemy && target->targtype != TARG_WARD)
@@ -1129,39 +1132,39 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, int damage, uin
     /* Only one arrow modifier owns an empowered attack. A Black Arrow
      * snapshot must not pick up a new Searing/Frost autocast mid-flight. */
     if (!arrow_code) {
-        int const after_searing = !S_UnitIsSilenced(attacker) && !S_SpellIsFriend(attacker, target)
+        float const after_searing = !S_UnitIsSilenced(attacker) && !S_SpellIsFriend(attacker, target)
             ? S_SearingArrowDamage(attacker, damage) : damage;
         damage = S_ColdArrowsDamage(attacker, target, after_searing);
     }
     /* ANak is independent of the mana-paid Afak missile modifier: only the
      * former belongs in this generic on-hit path. */
     damage = S_OrbAnnihilationDamage(attacker, damage);
-    damage = (int)((float)damage * (1.0f + S_TrueshotAttackBonus(attacker) + S_CommandAuraAttackBonus(attacker) +
+    damage *= (1.0f + S_TrueshotAttackBonus(attacker) + S_CommandAuraAttackBonus(attacker) +
                                          S_WarDrumsAttackBonus(attacker) + S_RoarDamageBonus(attacker)
                                          + unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT)
-                                         - S_SoulBurnDamageReduction(attacker)));
+                                         - S_SoulBurnDamageReduction(attacker));
     damage = S_HumanAttackDamage(attacker, target, damage);
-    damage += (int)unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
-    if (damage <= 0) return;
+    damage += unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
+    if (damage <= 0.0f) return;
     if (non_struct_enemy && !(attacker->aiflags & AI_ILLUSION) && !S_UnitPolymorphed(attacker)) {
         abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
         if (!bash.alias) bash = item_bash_ability(attacker);
         if (bash.alias && bash.level && (float)(G_Rand() % 100) < S_SpellData(bash.alias, bash.level, 1)) {
-            damage += (int)S_SpellData(bash.alias, bash.level, 3);
+            damage += S_SpellData(bash.alias, bash.level, 3);
             S_SpellApplyStun(target, S_SpellResistantDuration(bash.alias, bash.level, target));
         }
     }
     if (non_struct_enemy)
-        damage += (int)S_UnitStatusAbilityEvent(attacker, A_ATTACK_DAMAGE_BONUS, NULL);
+        damage += (float)S_UnitStatusAbilityEvent(attacker, A_ATTACK_DAMAGE_BONUS, NULL);
     S_UnitStatusAbilityEvent(attacker, A_ATTACK_LANDED, NULL);
     damage = S_PossessionDamageTaken(target, damage);
     {
         float const armor = G_UnitArmorValue(target);
         float const armor_factor = armor > 0.0f ? attack_armor_factor(target) : 1.0f;
-        pre_armor_damage = armor_factor > 0.01f ? (int)lroundf((float)damage / armor_factor) : damage;
+        pre_armor_damage = armor_factor > 0.01f ? damage / armor_factor : damage;
     }
     damage = S_HardenedSkinDamage(target, damage);
-    if (damage <= 0) return;
+    if (damage <= 0.0f) return;
     G_WC3_AttackAlert(target, attacker);
     G_PlayCombatImpactSound(attacker, target);
     /* No procs or Lava Spawn replication on invulnerable/fully shielded hits. */
@@ -1207,29 +1210,29 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, int damage, uin
         S_SpellIsEnemy(target, attacker)) {
         /* Damage returned by Thorns Aura / Spiked Carapace scales off pre-armor melee attack damage (retail 1.29.2). */
         if (S_AttackProfileIsMelee(attack_profile(attacker, target))) {
-            float const thorns = S_ThornsMeleeDamageReturn(target, (float)pre_armor_damage);
-            float const carapace = S_SpikedCarapaceDamageReturn(target, (float)pre_armor_damage);
+            float const thorns = S_ThornsMeleeDamageReturn(target, pre_armor_damage);
+            float const carapace = S_SpikedCarapaceDamageReturn(target, pre_armor_damage);
             float const barricades = S_SpikedBarricadesDamageReturn(target, damage);
-            if (thorns > 0.0f) T_Damage(attacker, target, (int)thorns);
+            if (thorns > 0.0f) T_Damage(attacker, target, thorns);
             if (carapace > 0.0f && attacker->inuse && !M_IsDead(attacker))
-                T_Damage(attacker, target, (int)carapace);
+                T_Damage(attacker, target, carapace);
             /* Spikes are magic retaliation: go through spell immunity and
              * anti-magic absorption, not the plain physical-damage path. */
             if (barricades > 0.0f && attacker->inuse && !M_IsDead(attacker))
-                S_SpellDamage(attacker, target, (int)barricades);
+                S_SpellDamage(attacker, target, barricades);
         }
     }
 }
 
-void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
+void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, float damage,
                                  uint32_t arrow_code, uint32_t arrow_level) {
     float share;
     if (!attack_hit_valid(attacker, target)) return;
     share = attack_hit_share(attacker, target, false);
-    if (share > 0.0f) attack_hit_lands(attacker, target, (int)((float)damage * share), arrow_code, arrow_level);
+    if (share > 0.0f) attack_hit_lands(attacker, target, damage * share, arrow_code, arrow_level);
 }
 
-void S_ResolveAttackHit(edict_t *attacker, edict_t *target, int damage) {
+void S_ResolveAttackHit(edict_t *attacker, edict_t *target, float damage) {
     S_ResolveAttackHitWithArrow(attacker, target, damage, 0, 0);
 }
 
@@ -1247,7 +1250,7 @@ unitAttack_t const *S_LocustAttackWeapon(edict_t const *locust, edict_t const *t
 float S_LocustAttackHit(edict_t *locust, edict_t *target) {
     uint32_t spawn_time;
     float health_before, health_after;
-    int damage;
+    float damage;
     if (!locust || !target || !locust->inuse || !target->inuse ||
         !locust->unit_state || !S_AttackCanTarget(locust, target) ||
         !S_SpellIsEnemy(locust, target) ||
@@ -1256,7 +1259,7 @@ float S_LocustAttackHit(edict_t *locust, edict_t *target) {
     spawn_time = target->spawn_time;
     health_before = MAX(0.0f, target->health.value);
     damage = G_AttackDamage(locust, target, (int)ai_rolldamage1(locust, 1));
-    if (damage <= 0) return 0.0f;
+    if (damage <= 0.0f) return 0.0f;
     S_ResolveAttackHit(locust, target, damage);
     if (!target->inuse || target->spawn_time != spawn_time) return 0.0f;
     health_after = MAX(0.0f, target->health.value);
@@ -1322,16 +1325,14 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
 
     FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, other == primary ? aimed : mask)) {
         float const distance = MAX(0.0f, Vector2_distance(&other->s.origin2, impact) - MAX(0.0f, other->collision));
-        float factor;
-        int damage;
+        float factor, damage;
 
         if (distance <= profile->area_full) factor = 1.0f;
         else if (distance <= profile->area_medium) factor = profile->factor_medium;
         else if (distance <= profile->area_small) factor = profile->factor_small;
         else continue;
         if (factor <= 0.0f) continue;
-        damage = attack_damage_type(attacker, other, (int)MAX(1.0f, (float)raw_damage * factor), profile->attack_type);
-        damage = (int)((float)damage * share);
+        damage = attack_damage_type(attacker, other, MAX(1.0f, (float)raw_damage * factor), profile->attack_type) * share;
         if (other == primary) {
             primary_hit = true;
             if (attack_hit_valid(attacker, other)) attack_hit_lands(attacker, other, damage, arrow_code, arrow_level);
@@ -1341,15 +1342,15 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     }
     if (missile_splash && !primary_hit && primary && primary->inuse && primary != attacker &&
         attack_hit_valid(attacker, primary)) {
-        int const damage = attack_damage_type(attacker, primary, raw_damage, profile->attack_type);
-        attack_hit_lands(attacker, primary, (int)((float)damage * share), arrow_code, arrow_level);
+        float const damage = attack_damage_type(attacker, primary, raw_damage, profile->attack_type);
+        attack_hit_lands(attacker, primary, damage * share, arrow_code, arrow_level);
     }
     /* A direct, researched tree attack is legal even if the weapon's splash
      * target mask omits TREE. Follow-through never damages trees. */
     if (!primary_hit && primary && G_DestructableIsAttackable(primary) &&
         primary->targtype == TARG_TREE && profile->tree_attack_allowed && attack_hit_valid(attacker, primary)) {
-        int const damage = attack_damage_type(attacker, primary, raw_damage, profile->attack_type);
-        attack_hit_lands(attacker, primary, (int)((float)damage * share), arrow_code, arrow_level);
+        float const damage = attack_damage_type(attacker, primary, raw_damage, profile->attack_type);
+        attack_hit_lands(attacker, primary, damage * share, arrow_code, arrow_level);
     }
     /* A line weapon (Impaling Bolt, Storm Hammers) has a separate band extending *behind* the original unit
      * target, along the projectile's captured launch direction. Do not apply
@@ -1372,8 +1373,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
              * does nothing to (spell immune against Magic) costs the projectile nothing. */
             while (attacker->inuse) {
                 edict_t *next = NULL;
-                float best = 0.0f;
-                int damage;
+                float best = 0.0f, damage;
                 FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, mask) &&
                               other != primary && !G_IsDestructable(other)) {
                     float const ox = other->s.origin2.x - impact->x;
@@ -1392,8 +1392,8 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
                 if (!next || dealt * (1.0f - profile->damage_loss) < 1.0f) break;
                 last = best;
                 last_number = next->s.number;
-                damage = attack_damage_type(attacker, next, (int)(dealt * (1.0f - profile->damage_loss)), profile->attack_type);
-                if (damage <= 0) continue;
+                damage = attack_damage_type(attacker, next, dealt * (1.0f - profile->damage_loss), profile->attack_type);
+                if (damage <= 0.0f) continue;
                 dealt *= 1.0f - profile->damage_loss;
                 T_Damage(next, attacker, damage);
             }
