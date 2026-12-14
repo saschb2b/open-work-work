@@ -302,8 +302,20 @@ or stands when there is none. It does not take up an acquired attack its cast in
 | Forest Troll Shadow Priest, creep Heal | +1.02 s | the same as the Priest |
 
 Heal holds its order for its 1 s cooldown rather than its castbsw (0.67 and 0.5), so the Priest never swings between
-heals; the engine ends it at the backswing (not modelled). An attack the player or a script ordered, and an
-attack-move, are not measured.
+heals; the engine ends it at the backswing (not modelled).
+
+An attack the player or a script ordered, and an attack-move, were measured with `tools/parity/probes/cast-resume.j`
+and `cast-resume-auto.j`. Both run with `tools/oww.py parity ... --record`, and the far Footman is out of reach after
+the cast.
+
+| Case | 1.29.2 | Engine |
+| --- | --- | --- |
+| Paladin with an ordered attack, or attack-moving, ordered to Holy Light an ally | the cast replaces the order; order 0 after the backswing, stands | the same |
+| Priest with an ordered attack, autocast Heal on an ally beside its path | order `attack` again 1.0 s after the effect, walks on, acquires the far Footman in reach | the same (`S_SpellInterrupt`, `spell_cast_end`) |
+| Priest attack-moving, the same autocast | the same: the attack-move goes on | the same; it stood before, as its goal, the attack-move's waypoint, has no life and read as a dead target |
+
+The walking Priests autocast Heal 2.1 s after the ally was hurt and walked back about 300 to it. The engine heals
+within 0.6 to 0.9 s, which is not modelled.
 
 ### A cast ordered out of an attack
 
