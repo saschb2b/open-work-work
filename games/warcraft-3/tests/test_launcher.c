@@ -23,12 +23,12 @@
 #include "test_launcher.h"
 #include "client/cl_statistics.h"
 
-#define LT_UPDATE_WAIT_MS 10000 // ms; real time a test waits at most for the update check (a local file read)
+#define LT_UPDATE_WAIT_MS 10000 // ms; real time a test waits at most for real threads (the update check, lt.wait)
 
 ltState_t lt;
 
 static char lt_font, lt_texture;
-static uint32_t lt_waits; /* frames that waited for the update check (LT_EndFrame), not counted toward LT_MAX_FRAMES */
+static uint32_t lt_waits; /* frames that waited for a real thread (LT_EndFrame), not counted toward LT_MAX_FRAMES */
 refExport_t re; /* client/cl_main.c's in the game; here the stand-in below */
 
 /* ------------------------------------------------------------------------------------------------ stand-ins */
@@ -54,11 +54,12 @@ static void LT_BeginFrame(void) { lt.num_texts = 0; }
  * The launcher's frames run on tests/test_ui_clock.h's stand-in clock and take microseconds, but the update check is a
  * real thread: a frame while it looks sleeps 1 ms of real time and does not count, so a step waiting for update.json
  * waits for the thread itself. Counting those frames ran out the budget before a slow runner's thread had read the
- * file (issue #1271: a 100 ms thread is enough). */
+ * file (issue #1271: a 100 ms thread is enough). A step waiting on another real thread, such as the statistics worker's
+ * post, says so through lt.wait and is given the same real time. */
 static void LT_EndFrame(void) {
     updateStatus_t st;
     CL_UpdateStatus(&st);
-    if (st.looking && lt_waits < LT_UPDATE_WAIT_MS) lt_waits++, SDL_Delay(1);
+    if ((st.looking || (lt.wait && lt.wait())) && lt_waits < LT_UPDATE_WAIT_MS) lt_waits++, SDL_Delay(1);
     if (++lt.frames - lt_waits < LT_MAX_FRAMES) {
         if (lt.step) lt.step();
         return;
@@ -251,7 +252,7 @@ void LT_Begin(ltStep_t step) {
                         .DrawSprite = LT_DrawSprite, .GetTextureSize = LT_GetTextureSize,
                         .GetTextSize = LT_GetTextSize, .DrawText = LT_DrawText };
     lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.window_sets = lt_waits = 0;
-    lt.timed_out = false, lt.step = step, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
+    lt.timed_out = false, lt.step = step, lt.wait = NULL, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
     lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true, lt.editor = false;
     lt.running_game = lt.running_editor = 0, lt.fail_pending = lt.fail_editor = false, lt.fail_code = 0;
     lt.sound_plays = 0, lt.display_scale = 1.0f;
