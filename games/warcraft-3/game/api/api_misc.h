@@ -507,9 +507,10 @@ uint32_t ForceClear(jass_t *j) {
     if (whichForce) *whichForce = 0;
     return 0;
 }
+/* A destroyed force is dead for every variable holding it, as a removed location is: ForceAddPlayer and
+ * IsPlayerInForce read it as null. Emptying it alone left a force that took players again. */
 uint32_t DestroyForce(jass_t *j) {
-    uint32_t *whichForce = jass_checkhandle(j, 1, "force");
-    if (whichForce) *whichForce = 0;
+    jass_invalidateownedhandle(j, 1, "force");
     return 0;
 }
 /* PLAYER_SLOT_STATE_EMPTY, _PLAYING or _LEFT: humans, computers and the four built-in neutrals play.

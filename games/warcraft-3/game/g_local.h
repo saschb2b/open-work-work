@@ -1375,6 +1375,7 @@ _Static_assert(EVENT_TOKEN_SLOT_BITS - 2 + EVENT_HANDLE_ID_GENERATION_BITS <= 28
 
 typedef struct {
     uint32_t handle_id; // runtime ordinal in level.groups; rebuilt from slot position on load
+    uint32_t serial; // the slot's current lifetime, from 1, one more for each group made in it; not saved
     bool inuse;
     edict_t **units; // dynamically sized member array; retained group handles may contain every map unit
     uint32_t num_units;

@@ -151,7 +151,11 @@ int32_t G_JassHandleId(handle_t value) { return (int32_t)hashtable_handle_id(val
  * G_InitEdict gives the slot out again. Until then natives were handed the zeroed slot (GetOwningPlayer: Player 0). */
 uint32_t G_JassHandleSerial(handle_t value) {
     edict_t const *ent = value;
-    return hashtable_is_edict(value, NULL) ? (ent->inuse ? ent->serial : ~ent->serial) : 0;
+    ggroup_t const *group = value;
+    if (hashtable_is_edict(value, NULL)) return ent->inuse ? ent->serial : ~ent->serial;
+    /* G_AllocJassGroup gives a destroyed group's slot to the next CreateGroup at once; a handle that kept only the
+     * pointer then added units to, and compared equal to, that next group (a trigger's stale udg_TempGroup). */
+    return G_JassGroupIndex(value, NULL) ? (group->inuse ? group->serial : ~group->serial) : 0;
 }
 
 /* A removed unit keeps its id, as in 1.29.2: read through the handle's identity, not jass_checkhandle's NULL. An enum
