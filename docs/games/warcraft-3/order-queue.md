@@ -185,6 +185,29 @@ walked 40 and stood 359 from it. At a walking one, both trailed it and stood abo
 measured: a patrol at an enemy or at a structure, and what a player's patrol click on a unit does. Test:
 `wc3_patrol_order_id.*`.
 
+### Where a follow stops
+
+`tools/parity/probes/follow-stop.j` and `follow-stop-2.j` (#1571) gave a unit `IssueTargetOrder(u, "move", mate)`
+at a paused own mate due south, with MiscData `FollowRange` 300 (both MPQs' `Units\MiscData.txt`). Distances are
+centre to centre:
+
+| Start | 1.29.2 stops at | Engine |
+|---|---|---|
+| 366 to 1000 (Footman, Knight follower, Knight mate) | 356 to 362 (a Peasant 343) | 364 |
+| 150 to 362 | about start / 2 + 28: 102 from 150, 190 from 320, 208 from 362 | FollowRange, as before: 279 to 293 from 320 to 362, stands from 250 and 150 ([#1595](https://github.com/saschb2b/open-work-work/issues/1595)) |
+| a mate walking 1200 east, then stopping (`patrol-unit-walk.j`) | trails at 360 to 490, stands 385 to 408 | trails closer, stands 363 to 364 |
+
+The line is 364, FollowRange + 64 (`FOLLOW_STOP_SLACK`, `G_FollowStopRange` in `skills/s_move.c`): 1.29.2 walked in
+from 362 and stopped from 366. Whether it is + 64 or × 1.21 cannot be told apart without a map that changes
+FollowRange. A follow takes the line only when it begins beyond it: `order_follow_resume` sets
+`unitOrders_t.follow_far` (saved, version 238) from the distance as the follow begins or resumes after a fight. A
+follow begun closer keeps FollowRange, an interim stop until #1595 explains 1.29.2's walk-in; standing at the start
+would leave it further off. `ai_follow_walk` lands the far follow's step that would cross the line on it, as
+1.29.2's 0.03 s updates stop within one update; a whole 100 ms step stood 346. Before, every follower stopped at
+FollowRange itself, 276 to 299. What makes
+1.29.2 walk in from close and stand off a walking mate is not known. Not measured: `StructureFollowRange` (100, a
+structure's footprint distance, unchanged). Test: `wc3_follow_stop.*`.
+
 ## Replacement, Stop, Hold, and death
 
 A normal queue-aware Move/Attack/Smart order clears the pending FIFO before starting. This gives the expected replacement behavior:

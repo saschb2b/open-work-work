@@ -82,6 +82,9 @@ Version 239 (browser 99) adds `unitState_t.attack_hit_time` (#1589, [attack reac
 delay](attack-reaction-delay.md#an-order-during-the-cooldown)): the moment the last swing reaches its damage point.
 An attack order before it drops the swing's cooldown.
 
+Version 238 (browser 98) adds `unitOrders_t.follow_far` (#1571, [where a follow stops](order-queue.md#where-a-follow-stops)):
+the follow began beyond FollowRange + 64 of its unit and stops on that line, not at FollowRange.
+
 Version 236 (browser 96) adds `edict_t.facegoal`, `facestep` and `facefrom` (#1568, [SetUnitFacingTimed](unit-facing.md#setunitfacingtimed)):
 a unit's timed turn, its goal, the radians each 0.03 s update turns and the call's moment. A `facestep` of 0 is no
 turn.

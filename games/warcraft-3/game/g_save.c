@@ -226,6 +226,7 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 94: unitState_t.autocast_scan, the idle autocast's next 3 s scan (native 234). */
 /* Browser version 96: edict_t.facegoal, facestep and facefrom, a SetUnitFacingTimed turn (native 236). */
 /* Browser version 97: unitOrders_t.acquire_held, the hold an instant cast or a toggle leaves (native 237). */
+/* Browser version 98: unitOrders_t.follow_far, a follow begun beyond FollowRange + 64 (native 238). */
 /* Browser version 99: unitState_t.attack_hit_time, the last swing's damage point (native 239). */
 static uint32_t const save_version = 99;
 #else
@@ -372,6 +373,8 @@ static uint32_t const save_version = 99;
 /* Version 236 adds edict_t.facegoal, facestep and facefrom, the SetUnitFacingTimed turn of a unit's facing (#1568). */
 /* Version 237 adds unitOrders_t.acquire_held: an instant cast or a toggle ended the unit's order, and it acquires
  * nothing itself until its next ordinary order (#1521). Kept by the raw unitOrders_t record. */
+/* Version 238 adds unitOrders_t.follow_far: the follow began beyond FollowRange + 64 of its unit and stops on that
+ * line (#1571). */
 /* Version 239 adds unitState_t.attack_hit_time, the last swing's damage point, before which an attack order drops the
  * swing's cooldown (#1589). */
 static uint32_t const save_version = 239;
@@ -1137,6 +1140,7 @@ static field_t const order_fields[] = {
     TF(unitOrders_t, patrol_resume_owner_spawn, F_INT),
     TF(unitOrders_t, follow_target, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, follow_target_spawn_time, F_INT),
+    TF(unitOrders_t, follow_far, F_INT),
     TF(unitOrders_t, failed_chase_target, F_EDICT, 0, FIELD_NONE),
     TF(unitOrders_t, failed_chase_target_spawn, F_INT),
     TF(unitOrders_t, failed_chase_retry_at, F_INT),
