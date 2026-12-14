@@ -195,7 +195,8 @@ When the Burrow transition completes, enter `BURROWED` atomically:
 away (probe `tools/parity/probes/unit-detection-reach.j` for the reach, `tools/parity/probes/unit-ward-burrow.j` for
 burrowed units). The engine does the same through `S_UnitIsDetectedByPlayer`; only the reveal comes 0.5 s later in
 1.29.2 (#1725). In `unit-stealth-cargo.j` the ward never reveals the Fiends because 1.29.2 refused its `evileye` target
-point (#1813), not because detection skips burrowed units.
+point, a rock doodad's unwalkable pathing ([Sentry Ward](sentry-ward.md#target-point)), not because
+detection skips burrowed units.
 
 On entry to `UNBURROWING`, retain the full `BURROWED` gameplay state for the duration of the transition. The unit therefore remains stationary, non-attacking, Burrow-regenerating, aura-ineligible, and detector-gated until Unburrow completes. When the transition completes, remove all Burrow gameplay modifiers atomically and return to `NORMAL`.
 

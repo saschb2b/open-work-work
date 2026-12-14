@@ -355,7 +355,7 @@ BZ_VALIDATED_SPELL_PROC(AbilityLightningShield, lightning_shield_validate, light
  * Spawns the ward unit at the target point; the ward's Aoar ability drives the
  * S_RegenerationHealthAura path in s_hero_passives.c.
  */
-BZ_SIMPLE_SPELL_PROC(AbilityHealingWard) {
+BZ_WARD_SPELL_PROC(AbilityHealingWard) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     S_SummonAbilityAt(caster, spell->code, S_SpellUnitId(spell->code, level), &st.point,
                       S_SpellDuration(spell->code, level, false));

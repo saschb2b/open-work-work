@@ -62,8 +62,19 @@ void stasis_trap_think(edict_t *thinker) {
 	stasis_kill_ward(ward);
 }
 
+/* 1.29.2 refuses every ward spell aimed at terrain that units can't walk on: IssuePointOrder returns false and no mana
+ * is spent wherever IsTerrainPathable(WALKABILITY) answers true (the map's pathing and its doodads, such as Lost
+ * Temple's rocks). Trees, units and structures don't refuse it, and other point spells (Blizzard) take those points
+ * (#1813). Wards used to land anywhere. */
+bool S_WardSpellValidate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+	uint8_t flags;
+	(void)caster, (void)spell;
+	return st.type == SPELL_TARGET_POINT && CM_GetTerrainPathingFlagsAt(&st.point, &flags) &&
+	       !(flags & WC3_PATH_UNWALKABLE);
+}
+
 /* Name=Stasis Trap; invisible ward arms after DataA then stuns with DataD/HeroDur. */
-BZ_SIMPLE_SPELL_PROC(AbilityStasisTrap) {
+BZ_WARD_SPELL_PROC(AbilityStasisTrap) {
 	uint32_t level = S_SpellLevel(caster, spell->code);
 	uint32_t unit_id = S_SpellUnitId(spell->code, level);
 	float life = S_SpellDuration(spell->code, level, false);
@@ -707,7 +718,7 @@ BZ_ABILITY_PROC(CAbilitySentinel) {
 }
 
 /* Name=Sentry Ward; UnitID + Dur summon; detect radius from Adt1 Rng stored on ward.wait. */
-BZ_SIMPLE_SPELL_PROC(AbilityEvilEye) {
+BZ_WARD_SPELL_PROC(AbilityEvilEye) {
 	uint32_t level = S_SpellLevel(caster, spell->code);
 	uint32_t unit_id = S_SpellUnitId(spell->code, level);
 	float life = S_SpellDuration(spell->code, level, false);

@@ -639,7 +639,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityBreathOfFireCampaign) { S_BrewmasterBreathOfFire(cas
 BZ_SIMPLE_SPELL_PROC(AbilityDrunkenHazeCampaign) { S_BrewmasterDrunkenHaze(caster, st.entity, spell->code); }
 BZ_SIMPLE_SPELL_PROC(AbilityHealingWaveCampaign) { campaign_status_execute(caster, st, spell); }
 BZ_SIMPLE_SPELL_PROC(AbilityHexCampaign) { campaign_status_execute(caster, st, spell); }
-BZ_SIMPLE_SPELL_PROC(AbilitySerpentWard) { S_SummonAbilityUnits(caster, spell->code, &st); }
+BZ_WARD_SPELL_PROC(AbilitySerpentWard) { S_SummonAbilityUnits(caster, spell->code, &st); }
 BZ_SIMPLE_SPELL_PROC(AbilityShockwaveCairne) { S_ShockwaveExecute(caster, st, spell); }
 BZ_SIMPLE_SPELL_PROC(AbilityEnduranceAuraCampaign) { campaign_toggle_execute(caster, st, spell); }
 BZ_SIMPLE_SPELL_PROC(AbilityReincarnationCairne) { campaign_toggle_execute(caster, st, spell); }
