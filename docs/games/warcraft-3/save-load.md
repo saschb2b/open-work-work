@@ -78,6 +78,11 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 243 (browser 103) adds `unitOrders_t.follow_goal` and `follow_since` (#1571, [how a follow
+trails](order-queue.md#how-a-follow-trails-a-unit-that-moves)): where the followed unit stood at the follow's last
+look, and when the follow began, from which its looks come every 0.5 s. `wc3_follow_trail.the_last_look_round_trips_a_save`
+saves a settled follow and checks both come back.
+
 Version 242 (browser 102) adds `channel_t.issued` (#1610, [the order of an autocast
 cast](autocast.md#the-order-of-an-autocast-cast)): a cast thinker whose cast published its own order (an autocast, a
 computer's cast) ends that order at its cooldown instead of repeating as an ordered Heal. Kept by the raw component
