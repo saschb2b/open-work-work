@@ -1,7 +1,8 @@
 // #1762: a new building's life around EVENT_PLAYER_UNIT_CONSTRUCT_START. Players 0-3 on Lost Temple are given a
 // Peasant, a Peon, an Acolyte and a Wisp (neutral hostiles removed, fog and black mask off, 5000/5000 each); at 1 s
 // each is ordered to build a Farm, a Burrow, a Ziggurat and a Moon Well. Rows: "e t p life max" inside the event,
-// "z t p life" from a 0 s timer started there, "s t p life" every 0.05 s for the first second after it.
+// "z t p life" from a 0 s timer started there, "s t p life" every 0.05 s for the first second after it. The
+// trigger sets the life to 300 for players 1 (SetUnitState) and 3 (SetWidgetLife) and reads it back ("w").
 // globals
 //     timer probe_clock = null
 //     unit array probe_site
@@ -37,6 +38,13 @@ function Probe_Ev takes nothing returns nothing
     set probe_site[p] = b
     set probe_left[p] = 21
     call Preload("PROBE e " + Probe_T() + " p" + I2S(p) + " " + UnitId2String(GetUnitTypeId(b)) + " life=" + Probe_L(b) + " max=" + I2S(R2I(GetUnitState(b, UNIT_STATE_MAX_LIFE))))
+    // #1762 follow-up: the trigger writes the life itself, player 1 by SetUnitState and player 3 by SetWidgetLife.
+    if p == 1 then
+        call SetUnitState(b, UNIT_STATE_LIFE, 300.0)
+    elseif p == 3 then
+        call SetWidgetLife(b, 300.0)
+    endif
+    call Preload("PROBE w " + Probe_T() + " p" + I2S(p) + " life=" + Probe_L(b))
     call TimerStart(CreateTimer(), 0.0, false, function Probe_Zero)
 endfunction
 

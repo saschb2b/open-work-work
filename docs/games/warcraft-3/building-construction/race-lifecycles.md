@@ -12,7 +12,9 @@ structure still has its full life: a Farm read 500 of 500, a Moon Well and a Bur
 that trigger read the start life (50, 60), so the start life is set right after the triggers, in the same frame.
 Every race strategy sets the start life when it attaches the construction, so `build_publish_construct_start`
 (`skills/s_build.c`) gives the site its full life, publishes the event, runs the triggers at once
-(`G_RunEventsNow`) and puts the start life back unless they removed the site. Before, triggers read 10%. After the
+(`G_RunEventsNow`) and puts the start life back unless they removed the site. Before, triggers read 10%. A trigger
+that sets the life itself (`SetUnitState` or `SetWidgetLife` to 300) reads 300 back, and in 1.29.2 the start life
+replaced it too: the 0 s timer read 60 for a Burrow and a Moon Well set to 300. The restore does the same. After the
 start, retail raised a Farm's life every 0.05 s tick (+0.65) and the engine every 0.1 s (+1.3), the same rate.
 
 See [Race Mechanics](../race-mechanics.md) for the clean-room comparison, state ownership, save/load requirements, and deferred race-specific economy/terrain mechanics.
