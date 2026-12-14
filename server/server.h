@@ -317,6 +317,7 @@ bool SV_ClientIsLocal(edict_t const *ent);
 uint32_t SV_ClientPlayerNumber(client_t const *cl);
 void PF_Unicast(edict_t *ent);
 void PF_UnicastView(edict_t *ent, int32_t view);
+cstring_t PF_ViewName(edict_t *ent, int32_t view);
 void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume,
                          float attenuation, float timeofs, soundPolicy_t const *policy);
 void SV_StartSound(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume, float attenuation,

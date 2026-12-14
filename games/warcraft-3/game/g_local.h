@@ -19,6 +19,7 @@
 #include "common/stb_fdf.h"
 #include "common/stb_slk.h"
 #include "server/game.h"
+#include "g_hud_query.h"
 #include "server/routing.h"
 #include "g_shared.h"
 #include "g_unitrow.h"
@@ -3747,6 +3748,7 @@ bool G_ObserverSeat(uint32_t playernum, cstring_t name);
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
 void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]);
+void G_PlayerColorNameAs(gameClient_t const *client, gameClient_t const *viewer, cstring_t as, char out[G_COLOR_NAME_LEN]);
 #define WC3_PAUSE_DIM 0.6f // alpha; black over the world while paused or saving: 1.29.2's fell to 0.40 of its pixels
 bool G_PauseReferee(gameClient_t const *client);
 bool G_RejoinPause(gameClient_t const *client, playerConnection_t state);
@@ -4806,6 +4808,7 @@ uint32_t *G_SelectionFocusSlot(gameClient_t *);
 #define FOR_CLIENT_VIEWS(client) \
     for (uint32_t view_ = G_FirstView(client); view_ != VIEW_PASS_DONE; view_ = G_NextView(client, view_))
 void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event);
+cstring_t G_ClientViewName(edict_t *ent);
 uint32_t G_FirstView(gameClient_t *);
 uint32_t G_NextView(gameClient_t *, uint32_t slot);
 uint32_t G_ClientViewBit(gameClient_t const *);

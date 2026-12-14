@@ -847,7 +847,7 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
     the host skips the intro
     cinematic, each machine selects one of the player's units and orders it 384 units east, and the host's `units`
     shows both moved. Each machine then pans elsewhere, and `status` from each shows its own camera and selection
-    (#1318). The host then changes level to Human02: the guest follows onto the same player and orders a unit there
+    (#1318), and each says a line, which names the person who typed it (#1322). The host then changes level to Human02: the guest follows onto the same player and orders a unit there
     (#1319). Then the guest leaves, and the host's player stays in the game."""
     host.command("cmd cinematic stop")
     time.sleep(6)
@@ -887,6 +887,11 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
         gx, gy = goals[inst.name]
         check(f"{inst.name} keeps its own camera ({gx}, {gy})",
               view is not None and abs(view[0] - gx) <= 64 and abs(view[1] - gy) <= 64)
+    # Chat (#1322): a line typed on either machine names the person at it, the guest's too, in the player's colour;
+    # the screenshots show both lines on both machines.
+    guest.command("cmd say lanpair-guest-line")
+    host.command("cmd say lanpair-host-line")
+    time.sleep(2)
     for inst in (host, guest):
         print(f"     screenshot {inst.name} co-op: {inst.screenshot(run_dir, '-coop') or 'none'}")
     # The next mission (#1319): the host changes level, as a campaign's ChangeLevel does, and the guest follows it onto
