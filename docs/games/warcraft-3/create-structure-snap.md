@@ -3,8 +3,10 @@
 Where `CreateUnit` (and every native that ends in `unit_create`: `CreateUnitAtLoc`, `BlzCreateUnitWithSkin`,
 `CreateUnitByName`) places a structure, measured in 1.29.2 on a flat map and on (4)LostTemple (December 2026,
 [#684](https://github.com/saschb2b/open-work-work/issues/684)). Open Work Work now places it the same way; before, it
-kept the asked point exactly. A player's build order snaps through `G_SnapBuildingPoint` and its own placement check
-([building construction](building-construction.md)); this page is the script path only.
+kept the asked point exactly. A player's build order snaps its centre by the same step 1 (`G_SnapBuildingPoint`, `G_PlaceCreatedStructure`
+and the client's build ghost all call `WC3_SnapBuildPoint` in `games/warcraft-3/common/build_grid.h`,
+[measured](#build-orders)) but never searches: a spot that does not fit is refused by its own
+placement check ([building construction](building-construction.md)).
 
 ## The rule
 
@@ -74,6 +76,23 @@ corner -1024 because of [the cast in SetBlightPoint](blight.md). These observati
 above. At site 1056 the grid coordinate is 1024. It lies 992 from a request at 32, but 1056 from one at
 2080. That explains why the Ziggurat in `create-dispel-grid.j` stays at (2080, 2080) even though a Ziggurat
 near zero can reach the same patch ([#1077](https://github.com/saschb2b/open-work-work/issues/1077)).
+
+### Build orders
+
+A peasant's `IssueBuildOrderById` at an off-grid point, on walkback.w3m in 1.29.2, started its construction at the
+point step 1 gives (December 2026, [#1645](https://github.com/saschb2b/open-work-work/issues/1645)). Open Work Work
+floored instead, so every order at a negative coordinate stood one step lower; the client's build ghost
+(`CL_AddBuilding` in `client/cl_view.c`) floored the same way and now truncates too. The test is
+`games/warcraft-3/game/tests/t_build_order_snap.c`.
+
+| Structure | Ordered at | 1.29.2 | Floored (before) |
+| --- | --- | --- | --- |
+| Farm | (-2696, -5672) | (-2688, -5632) | (-2752, -5696) |
+| Farm | (-2808, -5560) | (-2752, -5504) | (-2816, -5568) |
+| Altar of Kings | (-2752, -5632) | (-2784, -5664) | (-2720, -5600) |
+| Scout Tower | (-2720, -5600) | (-2688, -5568) | (-2752, -5632) |
+| Farm | (3816, 5736) | (3776, 5696) | the same |
+| Altar of Kings | (3776, 5696) | (3808, 5728) | the same |
 
 ## Not matched yet
 
