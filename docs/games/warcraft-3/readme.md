@@ -234,6 +234,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
 - [JASS Timers](jass-timers.md)
 - [Leaderboards And Counted Objective HUDs](leaderboards.md)
+- [Hero Death Message](hero-death-message.md)
 - [Hero Revival](hero-revival.md)
 - [Hero Tokens](hero-tokens.md)
 - [Sounds](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/sounds.md)
