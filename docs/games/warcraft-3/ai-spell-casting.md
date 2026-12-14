@@ -23,7 +23,7 @@ Not touched, by design:
 
 ## When a unit gets its turn
 
-`G_TryUnitCombatAutocast` (`s_skills.c`) is the cast turn of a fighting unit: every 300 ms, staggered by entity,
+`G_TryUnitCombatAutocast` (`s_skills.c`) is the cast turn of a fighting unit: every 500 ms at the unit's own phase ([acquisition timing](neutral-creep-guard.md#acquisition-timing)),
 between two swings or shots (`ai_melee_cooldown`, `ai_ranged_cooldown` in `s_attack.c`, and `ai_melee` once its hit is
 dealt) and on the attack-move walk. It first gives the turn to the unit's autocast, then calls `S_TryUnitAICast`, which
 acts only when all hold:
@@ -39,7 +39,7 @@ still walking in some 600 away (`tools/parity/probes/ai-heal-timing.j`); its Dru
 0.4 s in, before the first hit. The engine gave the first turn only once the unit's own first swing had hit.
 
 The chase toward an attack target (`ai_attack_walk` in `s_attack.c`) calls `S_TryUnitAICast` too, on the same
-300 ms cadence (`G_ShouldAcquireThisFrame`), while the target is beyond the weapon's reach. That is the opening cast:
+500 ms cadence (`G_ShouldAcquireThisFrame`), while the target is beyond the weapon's reach. That is the opening cast:
 a computer's Mountain King who acquires an enemy hero 500 away throws Storm Bolt (range 600) from there instead of
 walking into hammer range first. A spell that puts the caster into a cast pose returns it to the chase, as below.
 
