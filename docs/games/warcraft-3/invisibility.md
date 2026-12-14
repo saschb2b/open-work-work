@@ -62,8 +62,28 @@ ground; alpha is the median of `(invisible - ground) / (visible - ground)` over 
 | Plain Footman (control) | 1.00 | 1.00 | 1.00 |
 
 One value fits every source to within the estimator's noise, so there is no per-source table. Our `Apiv` and `Agho`
-Footmen read about 0.1 high because their shadows fall inside the measured box: 1.29.2 also fades the unit's shadow,
-to about half its depth (25 to 12 grey levels below the ground), while ours keeps it whole (a follow-up issue).
+Footmen read high because their shadows fall inside the measured box: 0.66 and 0.65 while the shadow stayed whole,
+0.62 and 0.62 once it fades too ([below](#the-shadow-fades-with-it)).
+
+### The shadow fades with it
+
+1.29.2 fades an invisible unit's ground shadow for its owner by the same alpha as the body; a `SetUnitVertexColor`
+alpha (128 or 0) leaves the shadow whole, and a Banished unit keeps it. Measured with
+`tools/parity/probes/shadow-fade.j` (#2278): a Gryphon Rider's shadow lies clear of its body, so its depth below
+the ground compares cleanly, the sum over the shadow's pixels invisible against visible.
+
+| Gryphon Rider + `Apiv` | Shadow depth | Body |
+|---|---|---|
+| 1.29.2 | 0.57 | 0.56-0.58 |
+| Before | 1.00 | 0.56 |
+| After | 0.59 | 0.56 |
+
+`G_CustomizeGhostDraw` (`units/ghost_draw.c`) sets `EF_FADE_SHADOW` in the recipient's copy of the state when that
+recipient sees the unit translucent (owner or shared vision, `S_UnitHasInvisibilityState`); the client copies it to
+`renderEntity_t.fade_shadow`, and `R_ShadowColor` (`renderer/r_ents.c`) weighs the classic shadow's alpha (128) by
+the tint's. The bit sits in the existing `flags` field; nothing else goes on the wire. The real-time shadow mode
+(`r_unit_shadows 2`) casts from the model's opaque layers and does not fade. A melded unit's shadow fades to its
+0.35 too, which is not measured.
 `MiscData.txt` has only `InvisSpeed` (the fade's speed), no alpha. Shadow Meld keeps its own 0.35 (`s_shadowmeld.c`)
 through the `MIN`; its retail value is not measured: a frozen Archer never melded on screen, and a moving one changes
 its pose and the night lighting between the two shots.
