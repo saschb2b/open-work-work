@@ -58,7 +58,30 @@ into `game.constants.reactionDelay` (`g_main.c`).
   mean of 0.125 s).
 - In the native repeat run some Footmen later fell into a 1.6 s cycle, swinging 0.5 to 0.8 s after each order. That
   is an older difference, an order given during the cooldown swinging about 0.4 s after the order (#1558), and those
-  orders are left out of the row above.
+  orders are left out of the row above. It is fixed ([an order during the cooldown](#an-order-during-the-cooldown)).
+
+### An order during the cooldown
+
+`tools/parity/probes/attack-cooldown-order.j` (#1558): 8 Footmen (cooldown 1.35 s, damage point 0.5) stopped at
+each swing and ordered to attack again 0.15 to 1.55 s after it. Seconds from one swing to the next:
+
+| Re-order after the swing | 1.29.2, `ReactionDelay=0` | 1.29.2, stock | Before | After |
+|---|---|---|---|---|
+| 0.15, 0.35 s | 0.18, 0.36 | 0.18 to 0.57 | 1.40 | 1.40 (#1589) |
+| 0.55 to 0.95 s | 1.35 | 1.35 | 1.40 to 1.50 | 1.35 to 1.45 |
+| 1.15 s | 1.35 | 1.35 (0.20 to 0.26 after the order) | 1.60 to 1.70 | 1.35 to 1.45 |
+| 1.35 s | 1.38 | 1.38 to 1.59 | 1.35 or 1.85 | 1.35 to 1.55 |
+
+- 1.29.2 swings at the cooldown's end, or the draw's, whichever is later: the draw runs alongside the cooldown.
+- The engine swung up to 0.5 s after an order 0.2 s before the cooldown's end. A stop left the stopped swing's
+  damage-point wait on the unit, and `order_attack_internal` kept any wait while the cooldown ran, so
+  `ai_attack_walk` waited for `MAX(wait, cooldown left)`. The order now clears the wait; the walk waits for the
+  cooldown deadline (`attack_cooldown_end_time`) itself. Test: `t_attack_cooldown_order.c`.
+- The engine's swing still falls on the first tick at or after the cooldown's end (1.40 for 1.35), as every swing
+  after a cooldown ([how often a unit swings](attack-swing-rate.md)).
+- Re-ordered before the stopped swing's damage point, 1.29.2 swings at once with no cooldown (0.40 to 0.475 s: the
+  next update; from 0.50 s: 1.35; with `hfoo.udp1=0.3` the edge moves to 0.30 s): the stopped swing commits its
+  cooldown at its damage point. The engine sets it at the swing's start (#1589).
 
 The engine's swing times are the probe's `EVENT_PLAYER_UNIT_ATTACKED` times less one frame: a swing in the entity
 pass reaches its trigger on the next frame's event pass ([trigger events](trigger-events.md#the-event-pass)).
