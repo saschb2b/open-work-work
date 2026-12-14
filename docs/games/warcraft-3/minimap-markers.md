@@ -271,7 +271,7 @@ From the first frame of a retail 1.29.2 melee game the minimap shows every gold 
 (war3map.w3i flag `0x0010`, which every melee map sets): on a copy of (2)BootyBay with the flag cleared 1.29.2 drew
 none of them over never-explored ground ([never-explored
 ground](fog-and-cinematics.md#the-black-mask-and-the-dark-mask)), so a map without the flag has no
-markers. Open Work Work authors these in `games/warcraft-3/game/g_minimap_markers.c`, once per server frame
+markers. Open Work Work authors these in `games/warcraft-3/game/world/g_minimap_markers.c`, once per server frame
 (`G_RunMinimapMarkers`).
 
 **What retail ships.** `UI\war3skins.txt [Default]` names a model per marker: `MinimapResource`

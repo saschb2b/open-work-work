@@ -43,6 +43,26 @@ tools/oww.py tick 'Maps/dota683c.w3x' --ticks 1800 --warmup 600 --home build/tic
 - `--profile` also names the functions: self and inclusive shares of CPU samples under the tick, which a loaded
   machine does not skew ([function-level profile](../../diagnostic-tools.md#function-level-profile-of-the-server-tick)).
 
+### Same game every run
+
+A direct launch plays the same game in every run of one binary: the map's JASS draws come from 1.29.2's fixed seed
+and the simulation's own draws (`G_Rand`: damage dice, misses, reaction delays, Bash) are seeded from the same seed
+in `G_GameOptionsInitMap`. Before #2168 `G_Rand` kept `G_InitGame`'s clock seed, and three runs of DotA went apart at
+its first creep fight (tick ~1322). So two runs' CSVs can prove a performance change kept behaviour, and a
+difference between them is a bug.
+
+```bash
+tools/oww.py tick 'Maps/dota683c.w3x' --ticks 1500 --warmup 0 --home build/tickhome --hash
+```
+
+`--hash` plays at least two runs with `wc3_state_hash 2` (`core/g_state_hash.c`) and compares each with the first.
+The game prints `WC3 state hash: frame= hash= rand= direct= units= edicts=` after every frame, the hash covering
+every edict in use (number, type, owner, position, facing, model, health, mana, flags) and both random streams, and
+at level 2 a `WC3 state edict:` line for each edict whose hash changed that frame. The tool names the first frame
+whose hashes differ and the edicts that changed differently in it, or says that only a random stream did (a draw
+nothing shows yet); it exits 1 on a difference. `wc3_state_hash 1` prints the frame lines only. A lobby game draws
+its seed per game and is not meant to repeat.
+
 ### What each part covers
 
 The engine prints two lines a tick: `wc3_frame_profile` set below one tick (`0.000001`) prints the frame's sections

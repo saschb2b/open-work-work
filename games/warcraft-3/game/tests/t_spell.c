@@ -5390,18 +5390,20 @@ TEST(wc3_spell, pit_lord_doom_persists_and_ticks_without_dispel_or_expiry) {
     T_NOT_NULL(slot);
     if (slot) {
         T_EQ(slot->timestamp, 0u);
-        T_EQ(slot->next_tick, 2000u);
+        T_EQ(slot->next_tick, 1000u); /* the first tick as Doom lands (1.29.2, #1816) */
         T_ASSERT(!unit_status_can_magic_dispel(slot));
         T_ASSERT(slot->buff_flags & WC3_STATUS_BUFF_UNDISPELLABLE);
     }
     T_ASSERT(S_UnitIsSilenced(victim));
     unit_status_invalidate_update_mask(victim);
-    level.time = 1999; unit_updatestatuses(victim);
-    T_FEQ(victim->health.value, 400.0f, 0.001f);
-    level.time = 2000; unit_updatestatuses(victim);
+    unit_updatestatuses(victim);
     T_FEQ(victim->health.value, 360.0f, 0.001f);
-    level.time = 3000; unit_updatestatuses(victim);
+    level.time = 1999; unit_updatestatuses(victim);
+    T_FEQ(victim->health.value, 360.0f, 0.001f);
+    level.time = 2000; unit_updatestatuses(victim);
     T_FEQ(victim->health.value, 320.0f, 0.001f);
+    level.time = 3000; unit_updatestatuses(victim);
+    T_FEQ(victim->health.value, 280.0f, 0.001f);
     T_ASSERT(unit_findstatus(victim, MAKEFOURCC('B','N','d','o')) != NULL);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -5520,11 +5522,10 @@ TEST(wc3_spell, pit_lord_doom_save_load_preserves_permanent_tick) {
     T_NOT_NULL(slot);
     if (slot) {
         T_EQ(slot->timestamp, 0u);
-        T_EQ(slot->next_tick, 2000u);
+        T_EQ(slot->next_tick, 1000u); /* saved before its first tick, due as it landed (#1816) */
         T_EQ(slot->source_ability, MAKEFOURCC('A','N','d','o'));
     }
     T_ASSERT(S_UnitIsSilenced(victim));
-    level.time = 2000;
     unit_updatestatuses(victim);
     T_FEQ(victim->health.value, 360.0f, 0.001f);
     remove(path);
@@ -7239,15 +7240,17 @@ TEST(wc3_spell, entangling_roots_tracks_source_interrupts_channel_and_ticks_auth
     T_ASSERT(!G_GetChannel(target) || G_GetChannel(target)->code == 0);
     T_ASSERT(!S_UnitCanTranslate(target));
 
+    unit_updatestatuses(target); /* the first tick as the roots take hold (1.29.2, #1816) */
+    T_FEQ(target->health.value, 88.0f, 0.001f);
     level.time += 1000;
     unit_updatestatuses(target);
-    T_FEQ(target->health.value, 88.0f, 0.001f);
+    T_FEQ(target->health.value, 76.0f, 0.001f);
 
     unit_expirestatus(target, slot);
     T_ASSERT(S_UnitCanTranslate(target));
     level.time += 1000;
     unit_updatestatuses(target);
-    T_FEQ(target->health.value, 88.0f, 0.001f);
+    T_FEQ(target->health.value, 76.0f, 0.001f);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
@@ -7320,7 +7323,7 @@ TEST(wc3_spell, entangling_roots_alias_uses_own_data_and_hero_duration) {
     T_EQ(slot->data, MAKEFOURCC('A','e','n','r'));
     T_EQ(slot->rank, 1);
     T_EQ(slot->duration_ms, 2000);
-    level.time += 1000; unit_updatestatuses(target);
+    unit_updatestatuses(target); /* the alias's own DataA, ticking as the roots take hold (#1816) */
     T_FEQ(target->health.value, 81.0f, 0.001f);
 
     T_ASSERT(S_UnitIsResistant(resistant));

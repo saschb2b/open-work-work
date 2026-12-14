@@ -8,7 +8,7 @@ Warcraft III selection is server-authoritative and keeps three decisions separat
 visible/selectable -> relationship presentation -> control authority
 ```
 
-`games/warcraft-3/game/g_commands.c` owns the shared policy:
+`games/warcraft-3/game/player/g_commands.c` owns the shared policy:
 
 - `G_UnitCanBeSelected(client, ent)` accepts a live `SVF_MONSTER` that is in use, not hidden, not `EF_NOT_SELECTABLE`, and actively visible through `G_FowPlayerCanHoverEntity`.
 - `G_SelectionRelation(viewer, ent)` returns friend, neutral, or enemy independently of command authority.

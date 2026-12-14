@@ -244,7 +244,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 113: a Bam2 status's data word holds Anti-magic Shell's pool as a float (native 253). */
 /* Browser version 114: goldMine_t.entered, when a worker went into the mine (native 254). */
 /* Browser version 115: Volcano rock thinkers and their two callbacks (native 255). */
-static uint32_t const save_version = 115;
+/* Browser version 116: UNIT_FLAG_SPECIAL_EFFECT marks G_SpawnModelEffect's art (native 256). */
+/* Browser version 117: clientCamera_t.target_mode may hold CAMERA_TARGET_SELECTION (native 257). */
+static uint32_t const save_version = 117;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -428,7 +430,11 @@ static uint32_t const save_version = 115;
 /* Version 255 appends volcano_rock_launch and volcano_rock_land_wait: each Volcano rock is a thinker that leaves and
  * lands on its own clock, and the wave thinker no longer keeps DataD/DataE/DataF in damage, velocity and health
  * (#1833). */
-static uint32_t const save_version = 255;
+/* Version 256 gives edict_t.unit_flags UNIT_FLAG_SPECIAL_EFFECT, set on G_SpawnModelEffect's art, which snapshots no
+ * longer treat as Player 0's (#2138). Kept by the raw edict record. */
+/* Version 257 lets clientCamera_t.target_mode hold CAMERA_TARGET_SELECTION, the player's own follow that ends with the
+ * selection of a unit it does not control (#2201). Kept by the raw client record. */
+static uint32_t const save_version = 257;
 
 #endif
 

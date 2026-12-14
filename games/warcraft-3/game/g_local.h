@@ -683,6 +683,8 @@ typedef enum {
     CAMERA_TARGET_FOLLOW,        // SetCameraTargetController: the look-at target tracks the unit
     CAMERA_TARGET_FOLLOW_FACING, // same, and the camera rotation inherits the unit's facing
     CAMERA_TARGET_ORIENT,        // SetCameraOrientController: the source stays at orient_eye and turns toward the unit
+    CAMERA_TARGET_SELECTION,     // the player's own follow (camera selected, +portraitcamera): FOLLOW, ending when a
+                                 // unit it does not control leaves its selection (#2201, fog-leaks.md)
 } cameraTargetMode_t;
 
 /* Conservative viewport size until runtime row metrics can be verified against retail.
@@ -2721,6 +2723,7 @@ typedef enum {
     UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET = 1u << 11, /* vertex tint was explicitly overridden */
     UNIT_FLAG_SCRIPT_PAUSED = 1u << 12, /* PauseUnit ownership, separate from transform/cargo pauses */
     UNIT_FLAG_TRAINING_TOKEN = 1u << 13, /* queued hero paid for with a hero token; cancelling returns the token */
+    UNIT_FLAG_SPECIAL_EFFECT = 1u << 14, /* G_SpawnModelEffect's art: owned by nobody in snapshots (world/effect_sight.h) */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */

@@ -8,7 +8,7 @@ camp's creeps, and a label on the map over them, `Level 7 · Items Dropped: Leve
 
 ## Which units are a camp
 
-The rule is the game's own (`games/warcraft-3/game/g_minimap_markers.c`, [minimap
+The rule is the game's own (`games/warcraft-3/game/world/g_minimap_markers.c`, [minimap
 markers](../games/warcraft-3/minimap-markers.md)), so the editor's camps are the ones a player will see:
 
 - a creep is a placed unit of Neutral Hostile (`W3_NeutralSlot`: player 12 in a classic map, 24 in a wide one) that
