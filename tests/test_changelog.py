@@ -74,13 +74,15 @@ class ChangelogTest(unittest.TestCase):
     def test_notes_draft_shows_highlights_and_folds_the_rest(self):
         root = self.repo({"CHANGELOG.md": (
             "# Changelog\n\n## Unreleased\n\n## 0.2.0 (2026-12-14)\n\nThe news.\n\n"
-            "### Highlights\n\n- **Rejoin in one press.** After a drop,\n  as on LAN.\n\n"
+            "### Highlights\n\n- **Rejoin in one press.** After a drop,\n  as on LAN ([how](docs/rejoin.md),\n"
+            "  [code](tools/x.py)).\n\n"
             "### Computer players and creeps\n\n- **AI wards.** As in 1.29.2.\n- **AI heals\n  sooner.** Yes.\n\n"
             "### Fixes\n\n- **No crash.** Fixed.\n\n## 0.1.0 (2026-12-01)\n\n- **Old.** Gone.\n")})
         page = changelog.notes("0.2.0", root)
         self.assertEqual(re.findall(r"^### (.+)$", page, re.M), ["Rejoin in one press."])
         self.assertIn("### Rejoin in one press.\n\n<p align=\"center\"><img src=\"../images/v0.2.0/TODO.jpg\"", page)
-        self.assertIn("After a drop, as on LAN.", page)
+        self.assertIn("After a drop, as on LAN ([how](../rejoin.md), "
+                      "[code](https://github.com/saschb2b/open-work-work/blob/v0.2.0/tools/x.py)).", page)
         self.assertIn("<summary><b>Computer players and creeps</b> (2)</summary>\n\n- AI wards.\n- AI heals sooner.\n\n"
                       "</details>", page)
         self.assertIn("## 🔧 Fixes\n\n- No crash.\n", page)

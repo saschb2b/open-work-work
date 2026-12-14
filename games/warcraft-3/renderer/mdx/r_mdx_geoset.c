@@ -769,7 +769,7 @@ void MDLX_RenderRibbonEmitters(renderEntity_t const *entity, mdxModel_t const *m
     int saved_unshaded, saved_fog;
 
     if (!entity || !model || !model->ribbons || !model_matrix) return;
-    if ((entity->flags & RF_NOT_SELECTABLE) && entity->oldframe == entity->frame) return;
+    if ((entity->flags & RF_NOT_SELECTABLE) && MDLX_FrameHeld(entity)) return;
     shader = mdlx.shader;
     if (!shader) return;
     saved_model = shader->state.model;

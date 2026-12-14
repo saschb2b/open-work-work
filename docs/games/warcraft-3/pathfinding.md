@@ -86,9 +86,13 @@ segments without inserting live occupancy into `pathmap.original`, changing
 Only eligible idle solid units in the same movement collision domain are
 included. Moving units remain handled by move-time slide/avoidance; workers
 using resource queueing or static-only resource return do not use this
-additional detour query. A short local route is installed after the existing
-24-frame displacement-stall threshold and at most once per 500 ms retry
-window. Routes stop at a bounded staging leg if the original goal is distant;
+additional detour query. A leg's first route runs the query at once when an
+idle body is on the straight line to the goal, as 1.29.2's walker inside a U of
+paused units heads for its opening from the first step
+([#1307](unit-placement-cells.md#path-requests)). Later routes on the leg are
+installed after the existing 24-frame displacement-stall threshold and at most
+once per 500 ms retry window. The snapshot holds idle bodies within half the
+20-cell reach on each side of the line, at most 64. Routes stop at a bounded staging leg if the original goal is distant;
 they never claim that a partial search has completed the gameplay order.
 
 The original goal and target incarnation remain authoritative. A valid
