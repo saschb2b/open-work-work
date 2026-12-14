@@ -33,6 +33,13 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `shot [menu|menu_<scene>|Maps/...]`: a frame with your own data (`.wc3data` or `WC3DATA`); `--home DIR` runs it
     with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
     (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
+    `--base [REF]` also shoots it with REF's build (default: the merge-base with `origin/dev`) from a detached
+    worktree kept in `build/baseline/src` (`oww_compare.py`);
+  - `compare A B [C] [--labels ...] [--crop x,y,w,h] [--zoom N]`: one labelled side-by-side JPEG and A's and B's
+    mean and largest difference and changed box (`oww_compare.py`, Pillow);
+  - `media PR FILE...`: pictures onto the `pr-media` branch under `pr-PR/`, printing the SHA-pinned URLs and the
+    PR's table (`oww_media.py`, [pull requests](../docs/pull-requests.md#the-pr-media-branch)).
+    `tests/test_oww_compare.py` and `tests/test_oww_media.py`, `make test-oww-media`;
   - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data, with the data's
     archives so `war3map.wtg` and `war3map.wct` decode; its last line counts the maps whose triggers came back byte
     for byte and their variables, triggers, functions and parameters (`build/logs/roundtrip-triggers.log`).
