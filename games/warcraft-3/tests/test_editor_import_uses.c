@@ -36,7 +36,8 @@ static struct {
 static uint32_t tu_ed;
 
 static PATHSTR tu_disk;   /* the icon dropped from disk */
-static char tu_row[ED_CONSOLE_LINE]; /* the object's row as the Console shows it */
+static char tu_row[2 * ED_MAX_STRING + ED_OBJ_LABEL + 2]; /* the object's row as the Console shows it: a name and a
+                                                           * label, as wide as both can be */
 
 /* A text modification of base (a custom object id, 0: the standard base changed) in an object file of the map. */
 static void TU_Mod(w3MapDoc_t *doc, cstring_t file, uint32_t base, uint32_t id, uint32_t field, cstring_t value) {
