@@ -161,12 +161,18 @@ research `R001` that requires it, and the price of researching it again.
 
 ## JASS research lifecycle events
 
-Accepted research publishes both the player-unit and unit-scoped start events:
+A research publishes both the player-unit and unit-scoped start events when it starts:
 
 ```text
 EVENT_PLAYER_UNIT_RESEARCH_START
 EVENT_UNIT_RESEARCH_START
 ```
+
+This happens at the order when the queue was empty, and otherwise when the item before it finishes or the head is
+cancelled. Trained units do the same with `*_TRAIN_START` (`ProductionStarted` in `skills/s_train.c`). In 1.29.2,
+`tools/parity/probes/econ-production.j` shows this timing: three Footmen queued at 1 s give train-start at 1, 21 and
+41 s, and Rhme then Rhar give research-start at 1 and 61 s (#1678). Sacrifice results and Hero revivals keep their
+own events.
 
 Cancelling a queued research item publishes the matching `*_RESEARCH_CANCEL`
 events, and completion publishes the matching `*_RESEARCH_FINISH` events.  The
