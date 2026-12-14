@@ -180,6 +180,21 @@ also sent the Knight north to (2.7, 688.0). Keeping that first Knight idle throu
 (`idleTicks = 85`, matching the first walk) gave (2.6, 688.0). The preceding walk matters even
 when the paint operations and their timing match.
 
+What that walk leaves behind depends on its order (`remaining = 2`, `firstTicks = 85` holds the first
+trial exactly 85 ticks, [#685](https://github.com/saschb2b/open-work-work/issues/685)):
+
+| First Knight, held 85 ticks | Its end | Second Knight ends |
+|---|---|---|
+| One order to the blocked centre (`firstGoal = 0`) | (5.0, 560.0) | west, (-688.1, 3.6) at tick 54 |
+| One order to a blocked point 256 north of it (`firstGoal = 2`) | (5.1, 560.0) | west, (-688.1, 3.6) at tick 57 |
+| One order to open ground 600 north (`firstGoal = 1`) | (-1328.0, 587.9) | north, (2.6, 688.0) at tick 89 |
+| 2 to 5 blocked orders 1 s apart (`firstOrders`) | (0.8 to 9.6, 560.0) | north, (2.6, 688.0) at tick 89 |
+| No order (`skipOrder = 0`, `idleTicks = 85`) | its start | north, (2.6, 688.0) |
+
+So one search toward a blocked point inside the square sends the next Knight west. A reachable walk,
+or a second blocked order, leaves it north. Every first Knight with a blocked order ends on the north
+face, so its end point does not decide either. Open Work Work ends north, (16, 688), in all of these.
+
 On unchanged 48- and 56-cell layouts, **all 14 orders ended west** as the gap grew from 816 to 1584
 (`scene = 2` or `3`, `fixedLayout = true`, `gapStep = 128.`, `remaining = 7`). On the 56-cell layout
 the six gaps from 816 down to 176 also gave west (`gapStep = -128.`). Turning the starting Knight around
