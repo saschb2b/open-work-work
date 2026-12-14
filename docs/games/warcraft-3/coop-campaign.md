@@ -96,6 +96,10 @@ Follow-up issues (labels `enhancement`, `network`, `beyond-retail`):
 - [#1321](https://github.com/saschb2b/open-work-work/issues/1321) Rejoin for a Share Units guest.
 - [#1322](https://github.com/saschb2b/open-work-work/issues/1322) Chat from the guest names the player (the host's
   name), not the guest.
+- [#1391](https://github.com/saschb2b/open-work-work/issues/1391) A unit's responses to a click or an order play on
+  both machines, not only the one that clicked.
+- [#1392](https://github.com/saschb2b/open-work-work/issues/1392) A unit swap (Brewmaster's split, Possession, Devour)
+  reselects the new unit on the acting machine only.
 
 ## Tests
 
