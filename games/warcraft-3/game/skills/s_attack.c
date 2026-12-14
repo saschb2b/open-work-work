@@ -40,6 +40,7 @@ static bool attack_swing_again(edict_t *ent);
 static float attack_speed_divisor(edict_t *self);
 static void attack_set_backswing_deadline(edict_t *ent);
 static float attack_backswing_remaining(edict_t const *ent);
+static bool attack_holds_backswing(edict_t const *ent);
 static umove_t attack_move_melee_cooldown;
 static umove_t attack_move_ranged_cooldown;
 
@@ -611,6 +612,10 @@ static bool attack_stop_if_target_invalid(edict_t *attacker) {
         attacker->unit_state->attack_target_spawn_time == target->spawn_time) {
         return false;
     }
+    /* Fix (#1006): a target dead or gone during the backswing of a hit leaves the attack order to the backswing's end,
+     * as in 1.29.2 (fightkill, fightkill2: the order stayed `attack` 0.5 s after the hit, even with the target
+     * removed). It ended at once, so units moved on, acquired and walked home 0.5 s early. */
+    if (attacker && attack_holds_backswing(attacker)) return true;
     if (attacker) attack_finish_after_combat(attacker, attacker->goalentity, "target_invalid");
     return true;
 }
@@ -910,7 +915,9 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         G_SetHealth(target, 0);
         unit_leavecombat(target);
         target->die(target, attacker);
-        attack_finish_after_combat(attacker, target, "target_killed");
+        /* The killer stands out its backswing first; attack_stop_if_target_invalid ends the order after it (#1006). */
+        if (!attacker || !attack_holds_backswing(attacker))
+            attack_finish_after_combat(attacker, target, "target_killed");
         return true;
     }
     attack_survived_hit(target, attacker, damage);
