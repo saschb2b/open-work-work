@@ -124,6 +124,19 @@ eligibility. Failures leave resources and stock unchanged. Hero hires do not inc
 the Tavern's buttons runs these tier checks against every unit the player owns. A map whose buildings upgrade into one another
 must not make that slow; see [requirement counting](building-construction/melee-visibility.md) for how cyclic `Upgrade` lists are handled.
 
+**A sale moves neither the buyer's camera nor its selection** (1.29.2, measured for #1699 by
+`tools/parity/probes/tavern-hire-view.j`). After a Tavern Hero hire, the same hire moved to the start location by its SELL
+trigger (Footman Frenzy's `Hero Is Sold`), a Mercenary Camp hire, and a hire while the Tavern itself is selected, the
+local player's selection and camera target stay as they were for the 3 s logged. A map that wants the Hero selected or the
+camera at the base has to do it in its own trigger. Ours does the same. Three things the probe found on the way:
+
+- Neutral Passive is player 27 in 1.29.2, so a SELL trigger registered for players 0 to 15 never fires for a Tavern or a
+  camp; loop to `bj_MAX_PLAYER_SLOTS`, as `TriggerRegisterAnyUnitEventBJ` does.
+- A Tavern (`Ane2,Avul,Aawa`) and a camp carry no `Asud`, so `AddUnitToStock` does nothing on them; their Heroes open at
+  `stockStart` 135 s, past a 120 s retail run, so the probe imports a `war3map.w3u` that sets `usst` to 0.
+- 1.29.2 runs the SELL triggers inside `IssueNeutralImmediateOrderById`, ours a frame later (#1774), and its exit spots
+  differ from ours by 16 to 48 units (#1775).
+
 ## Tavern Awaken
 
 A shop that carries `Aawa` (the Tavern: `Ane2,Avul,Aawa`) also sells a dead Hero's instant return. `G_GetShopButtons`

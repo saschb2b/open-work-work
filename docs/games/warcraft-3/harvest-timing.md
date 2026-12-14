@@ -46,17 +46,61 @@ at the tree: 128 from the tree's centre in 1.29.2, 99 here. During the return wa
 
 ## Mining gold
 
-A Peasant's gold trip takes 4.9 to 5.0 s in 1.29.2 and 4.0 s here
-([#1674](https://github.com/saschb2b/open-work-work/issues/1674)). Both stay 1.0 s inside the mine. In 1.29.2 a
-harvesting Peasant walks its first trip at 190. From its first deposit on, it walks every leg at another speed, and
-that speed depends on the site:
+In 1.29.2 a harvesting worker's gold trip takes 5.0 s wherever the mine stands, unless the mine is too far for that.
+The worker stays 1.0 s inside the mine and walks each way in 2.000 s. It walks its first trip at its own speed (190
+for a Peasant). From its second trip on, each mine exit sets the speed for both legs:
 
-| Mine from the Town Hall | Leg | First trip | Later trips |
+| Mine from the Town Hall | Leg | First trip | Later trips | Trip, 1.29.2 |
+|---|---|---|---|---|
+| (0, 1024) | 610 | 190, legs of 3.4 s | 227.9 (1.2 times), legs of 2.85 s | 6.65 to 6.75 s |
+| (768, -64) | 358 | 190 | 194.7, rising to 195.6 | 5.0 s |
+| (640, 320) | 337 | 190 | 189 | 4.95 to 5.05 s |
+| (576, 576) | 290 | 190 | 155 | 4.85, then 4.95 to 5.0 s |
+| (512, 576) | 245, at 45 degrees | 190, legs of 1.45 to 1.5 s | 139.1, falling to 130.8 | 4.84, 4.91, then 5.0 s |
+
+So the rule has three parts. The first trip walks at the worker's speed. Every later leg aims at 2.0 s. The speed
+goes no higher than 1.2 times the worker's own. It can go below MinUnitSpeed (150): 1.29.2 measured 130.8. A plain
+move order along the same 45-degree leg walks at 190, and so does any unit's move on open ground at any heading. The
+pace belongs to the harvest, not to movement.
+
+Two Peasants on one mine each keep a 5.0 s trip. They enter 1.0 s apart (45-degree site) or 1.2 s apart (90-degree
+site): a stock mine holds one worker at a time (`Agld` `DataC`).
+
+Still open:
+
+- **The transient law.** Each later trip's speed is not leg / 2.0 s at once. On the 90-degree site leg / 1.848 s fits;
+  on the 45-degree site it does not (139.1, then 133.3, then 130.8).
+- **Slots.** Whether 5.0 s is the mine's 5 slots of 1.0 s each.
+
+Lumber trips show no such pace: a Peasant walks them at 190 ([measured](#measured)).
+
+### How Open Work Work paces a trip
+
+Each worker's `goldMine_t` record holds a `pace` (0 before its first full trip, which means its own speed) and
+`paced_at`, the level time it last left the mine with gold. On entering the mine again, `goldmine_pace_trip` in
+`games/warcraft-3/game/skills/s_goldmine.c` scales the pace by the time since `paced_at` over 4.0 s
+(`GOLD_TRIP_LEG_MS` twice) and caps it at `GOLD_TRIP_PACE_CAP` (1.2). Move reads the pace through `S_GoldTripPace`, in
+`unit_current_speed` after the speed clamp, only while the worker's move is the gold walk or walkback. A new gather
+order (`harvest_gold_start`) clears the pace.
+
+The time counts a wait outside a full mine. Workers sharing the one-worker mine slow down until each walks into its
+own 1.0 s slot. If the wait were left out, a worker held up there would keep its pace and its trip would last more
+than 5.0 s.
+
+Feedback on the measured trip gets there within one or two trips. The first paced trip can overshoot: 5.8 s once in
+the two-Peasant scene, against 1.29.2's 4.84. The tests are in `games/warcraft-3/game/tests/t_gold_trip_pace.c`. The
+pace is saved with the record (save version 245).
+
+| Site (probe scene) | Trip, 1.29.2 | Before #1674 | After |
 |---|---|---|---|
-| (0, 1024) | 610 | 190 | 227.9 (1.2 times) |
-| (768, -64) | 358 | 190 | 194.7, rising to 195.6 |
-| (640, 320) | 337 | 190 | 189 |
-| (512, 576) | 245, at 45 degrees | 190 | 139.1, falling to 133.3 |
+| (768, -64) | 5.0 s | 5.2 to 5.3 s | 4.9 to 5.0 s |
+| (640, 320) | 4.95 to 5.05 s | 3.9 s | 4.9 to 5.1 s |
+| (512, 576), 45 degrees | 4.84, then 5.0 s | 3.9 s | 5.1, 5.0, 4.9, 5.1 s |
+| (512, 704) | 4.69 to 5.2 s | 4.5 s | 4.9 to 5.1 s |
+| (0, 768) | 5.0 s | 5.2 to 5.3 s | 4.9 to 5.0 s |
+| (0, 768), two Peasants | 5.0 s | 5.2 to 5.3 s | 5.0 s |
+| (512, 576), two Peasants | 4.84, 5.06, 5.05 s | 3.9 s | 5.8, 5.0, 5.1 s |
 
-A plain move order along the same 45-degree leg, with the hall and mine there or not, walks at 190. So does any
-unit's move on open ground, at any heading. The rule is not known yet.
+The probe scene's far sites (mine asked for at (0, 1100) and beyond) put the mine elsewhere here than in 1.29.2
+([#1787](https://github.com/saschb2b/open-work-work/issues/1787)), so their legs do not compare. They still reach the
+1.2 cap, at 228.

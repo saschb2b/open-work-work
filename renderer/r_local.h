@@ -202,11 +202,14 @@ static inline vec4_t R_SceneFogParams(viewDef_t const *view) {
 }
 
 /* What the lit and fogged programs need from the view besides its lights, set once per view (R_SetSceneLight) and
- * copied into each program's state as one value. Read by sd_default, sd_model and sd_shadow_splat. */
+ * copied into each program's state as one value. Read by sd_default, sd_model and sd_shadow_splat; the boundary tint
+ * (fogBounds, fogTexels) by the ground's program, sd_default, only (BZ_FOW_BOUNDARY_GLSL). */
 typedef struct {
     int mode;        /* lightingMode_t */
     int water;       /* waterMode_t; read by the default program only */
     int fogMask;     /* fogMaskMode_t: how never-explored ground draws (R_FogMaskMode of the view's rdflags) */
+    vec4_t fogBounds; /* the playable edge in fog-texture coordinates (min xy, max xy): R_FogBoundary; zero, no tint */
+    vec2_t fogTexels; /* the fog texture's size in texels: the boundary tint's edge ramps over one */
     vec3_t eye;      /* world camera position: the fog's view direction */
     vec3_t toSun;    /* unit vector toward the scene's directional light; zero without one */
     vec3_t sunColor; /* its colour times intensity; zero without one */

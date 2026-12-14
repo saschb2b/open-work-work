@@ -207,7 +207,7 @@ until the end:
 Then the order was over. A `move` ordered 0.2 s in returned true but was issued only at the end, on the frame of
 `ENDCAST`; the morph was not cut. Destroyer Form could not be cast in the probe and is unmeasured.
 
-The engine: `spell_morph_ms` (`s_spell.c`) gives these classes (`CAbilityMetamorphosis` but Destroyer Form,
+The engine: `S_SpellMorphMs` (`s_spell.c`) gives these classes (`CAbilityMetamorphosis` but Destroyer Form,
 `CAbilityRoboGoblin`) no cast point and a hold of `Dur`. After the effect the cast thinker enters `CAST_HOLD`, which ends
 on time whatever the caster does (its Morph move may run out first), fires the end events and ends the order;
 `unit_stand` keeps a held caster's order (`S_SpellIsHeld`). A new cast during the hold cuts it with `ENDCAST` alone.
@@ -240,7 +240,31 @@ and turned the Druid of the Claw and the Gargoyle back (#1671, the discovery swe
 refused both. Bear Form's registry row (`s_skills.c`) named no orders, so `unbearform` found no spell; it names
 `bearform` and `unbearform` now, and the cast turns the unit to whichever form it is not in. Stone Form's order back
 failed on the 30 s cooldown its entry had started; see [Stone Form's cooldown](stone-form.md#cooldown). How long the
-morph takes is #1670. Test: `games/warcraft-3/game/tests/t_morph_back.c`.
+morph takes is below. Test: `games/warcraft-3/game/tests/t_morph_back.c`.
+
+#### When a unit morph changes type
+
+1.29.2 kept a morphing unit's old type until the morph's end (#1670; the discovery sweep's `unit-morphs.j`, run from
+`build/tmp/` with `tools/oww.py parity ... --record`, `GetUnitTypeId` read every 0.1 s after `IssueImmediateOrder`).
+The effect fired at the order both ways; none of these waited the unit's `castpt` (the Stone Form Gargoyle's is 0.5 s):
+
+| Order | Rule | Time | Seen by the 0.1 s reads |
+|---|---|---|---|
+| `bearform`, `unbearform`, `burrow`, `unburrow` | `Dur` | 1.45 s | 1.5 s |
+| `stoneform` (a landing) | `DataD` + `Dur` | 1.0 s | 1.1 s |
+| `unstoneform`, `ravenform` (takeoffs) | none | 0 | 0.1 s |
+| `unravenform` (a landing) | `DataD` + `Dur` | 1.6 s | 1.7 s |
+
+A landing is a flying form (`movetp` `fly`) turning into one that is not, a takeoff the reverse.
+`S_SpellMorphMs` (`s_spell.c`) gives Bear Form, Burrow and Stone Form that time and no cast point; a takeoff casts at
+once (`spell_cast_now`). Their `A_EXECUTE` plays the morph clip and keeps the type; `spell_hold_end` sends `A_MORPH_END`
+and the ability turns the unit there (`bear_form_turn`, `crypt_fiend_burrow_turn`, `stone_form_execute`). A death
+during the hold leaves the old form; orders wait for the hold (above). A row with no `Dur` turns the unit at
+`A_EXECUTE`. The Crypt Fiend's 1.0 s clips end before its type changes, so each direction's clip end stands it in the
+form it is becoming. With 100 ms frames a 1.45 s hold ends on the 1.5 s frame, after that frame's timers, so the probe
+reads Bear Form and Burrow 0.1 s after 1.29.2 (t=26 against 25); Stone Form matches. Storm Crow Form (`s_raven.c`) is
+not cast through this path and still turns at once (`unravenform`, #1670). The computer's Druids of the Claw count a
+mate on its `bearform` order as already turning (`ai_cast_bear`). Test: `games/warcraft-3/game/tests/t_morph_time.c`.
 
 ### Hex and Polymorph
 

@@ -20,8 +20,9 @@ bool Ed_PickTakes(cstring_t type);
 void Ed_PickOpen(void);
 /* The dialog, each frame it is up, on the chosen object's field f at edoe.level; edoe.value is its path. */
 void Ed_PickDialog(w3ObjField_t const *f);
-/* What a tab of a field type lists, filtered and ranked by query: entry i's path and name (empty for a file, whose
- * name is its path's last part), the count. The tests read it; the dialog draws it. */
+/* What a tab of a field type lists, filtered and ranked by query, the game data's icons kept to the category chosen
+ * (ed_object_pickcat.h): entry i's path and name (empty for a file, whose name is its path's last part), the count.
+ * The tests read it; the dialog draws it. */
 uint32_t Ed_PickList(cstring_t type, bool imported, cstring_t query);
 cstring_t Ed_PickPath(uint32_t i);
 cstring_t Ed_PickName(uint32_t i);

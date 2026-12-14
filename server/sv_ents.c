@@ -30,7 +30,10 @@ typedef struct {
     float score;
     bool priority;
     uint8_t tier;
+    int16_t memo;   /* its entry in the snapshotMemo_t the frame is built from, whose state it copies; -1 for none */
 } visibleEntityCandidate_t;
+/* The overflow heap moves candidates around: an int32_t memo made them 24 bytes and the live snapshot slower. */
+_Static_assert(sizeof(visibleEntityCandidate_t) <= 16 && MAX_PACKET_ENTITIES <= INT16_MAX, "candidates stay 16 bytes");
 
 /* One client's snapshot candidates while SV_BuildClientFrameInView walks the edicts. Candidates arrive in edict order,
  * which is the snapshot's wire order, so `items` stays a plain sorted list until the snapshot overflows; only then does
@@ -69,11 +72,21 @@ static bool SV_CanClientSeeEntity(client_t const *client, edict_t const *edict) 
     return true;
 }
 
-static float SV_ClientEntityVisibilityScore(client_t const *client, edict_t const *edict) {
-    edict_t *clent = client->edict;
-    float dx = edict->s.origin.x - clent->client->ps.vieworigin.x;
-    float dy = edict->s.origin.y - clent->client->ps.vieworigin.y;
-    return dx * dx + dy * dy;
+/* A visible edict's place in the snapshot's ranking: its tier from the camera and ownership, its distance squared. */
+static inline visibleEntityCandidate_t SV_Candidate(edict_t const *clent, edict_t *edict, bool priority, int16_t memo) {
+    float const dx = fabsf(edict->s.origin.x - clent->client->ps.vieworigin.x);
+    float const dy = fabsf(edict->s.origin.y - clent->client->ps.vieworigin.y);
+    uint8_t const tier =
+        !priority && dx <= SNAPSHOT_NEAR_ENTITY_DISTANCE && dy <= SNAPSHOT_NEAR_ENTITY_DISTANCE ? SNAPSHOT_TIER_NEAR
+        : dx <= SNAPSHOT_VIEW_HALF_WIDTH && dy <= SNAPSHOT_VIEW_HALF_DEPTH ? SNAPSHOT_TIER_ON_SCREEN
+        : edict->s.player == clent->client->ps.number ? SNAPSHOT_TIER_OWNED
+        : SNAPSHOT_TIER_OTHER;
+    return MAKE(visibleEntityCandidate_t, edict, dx * dx + dy * dy, priority, tier, memo);
+}
+
+/* Where a memo's entity i lives in the ring of snapshot states. */
+static entityState_t const *SV_MemoState(snapshotMemo_t const *memo, uint32_t i) {
+    return &svs.client_entities[(memo->first_entity + i) % svs.num_client_entities];
 }
 
 static int SV_CompareCandidateByNumber(void const *a, void const *b) {
@@ -153,32 +166,13 @@ static uint32_t SV_FrozenSceneryFrame(clientFrame_t const *prev, uint32_t *curso
     return state->frame;
 }
 
-/* Populate a client frame snapshot with all entities visible to the client.
- * The snapshot records the player state and a list of entity states that will
- * be delta-encoded and sent by SV_WriteFrameToClient. */
-static void SV_BuildClientFrameInView(client_t *client) {
+/* The edicts a client's snapshot may hold, ranked into `list` (SV_AddVisibleEntityCandidate). With a memo of the
+ * player's own snapshot from this send pass (the replay recorder's full view, which shows more), an edict the memo
+ * holds keeps the priority the game gave it there instead of being asked again. */
+static void SV_CollectCandidates(client_t const *client, snapshotMemo_t const *memo, visibleEntityList_t *list) {
     edict_t *clent = client->edict;
-    clientFrame_t const *prev = client->built_frames ? &client->frames[(client->built_frames - 1) & UPDATE_MASK] : NULL;
-    /* Snapshots live in a ring indexed by how many this client has had built, not by game frame: a rate-limited
-     * client skips frames, and skipped frame numbers must not evict the snapshot it will delta against. */
-    clientFrame_t *frame = &client->frames[client->built_frames++ & UPDATE_MASK];
-    uint32_t cursor = 0;
-    /* Keep the per-client, per-frame candidate workspace off the stack. */
-    static visibleEntityList_t list;
-    visibleEntityCandidate_t const *candidates = list.items;
-    int first_entity = 1;
-
-    list.count = 0, list.heaped = false;
-    frame->ps = clent->client->ps;
-    frame->num_entities = 0;
-    frame->framenum = sv.framenum, frame->time = sv.time;
-    frame->valid = true;
-    if (!svs.client_entities || svs.num_client_entities == 0) {
-        frame->first_entity = 0;
-        return;
-    }
-    frame->first_entity = svs.next_client_entities;
-    for (int index = first_entity; index < ge->num_edicts; index++) {
+    uint32_t m = 0;
+    for (int index = 1; index < ge->num_edicts; index++) {
         edict_t *edict = EDICT_NUM(index);
 #ifdef WC3_DEBUG_MINING
         bool const mining_entity = edict->s.class_id == MAKEFOURCC('n','g','o','l');
@@ -223,21 +217,50 @@ static void SV_BuildClientFrameInView(client_t *client) {
                                        !!(edict->svflags & SVF_NOCLIENT), !!edict->s.model,
                                        edict->s.origin.x, edict->s.origin.y);
 #endif
-        {
-            bool const priority = ge->IsSnapshotPriorityEntity &&
-                ge->IsSnapshotPriorityEntity(clent->client->ps.number, edict);
-            float const dx = fabsf(edict->s.origin.x - clent->client->ps.vieworigin.x);
-            float const dy = fabsf(edict->s.origin.y - clent->client->ps.vieworigin.y);
-            uint8_t const tier =
-                !priority && dx <= SNAPSHOT_NEAR_ENTITY_DISTANCE && dy <= SNAPSHOT_NEAR_ENTITY_DISTANCE
-                    ? SNAPSHOT_TIER_NEAR
-                : dx <= SNAPSHOT_VIEW_HALF_WIDTH && dy <= SNAPSHOT_VIEW_HALF_DEPTH ? SNAPSHOT_TIER_ON_SCREEN
-                : edict->s.player == clent->client->ps.number ? SNAPSHOT_TIER_OWNED
-                : SNAPSHOT_TIER_OTHER;
-            float const score = SV_ClientEntityVisibilityScore(client, edict);
-            SV_AddVisibleEntityCandidate(&list, MAKE(visibleEntityCandidate_t, edict, score, priority, tier));
-        }
+        while (memo && m < memo->num_entities && memo->entries[m].number < edict->s.number)
+            m++;
+        bool const hit = memo && m < memo->num_entities && memo->entries[m].number == edict->s.number;
+        bool const priority = hit ? memo->entries[m].priority
+            : ge->IsSnapshotPriorityEntity && ge->IsSnapshotPriorityEntity(clent->client->ps.number, edict);
+        SV_AddVisibleEntityCandidate(list, SV_Candidate(clent, edict, priority, hit ? (int16_t)m : -1));
     }
+}
+
+/* Populate a client frame snapshot with all entities visible to the client.
+ * The snapshot records the player state and a list of entity states that will
+ * be delta-encoded and sent by SV_WriteFrameToClient. `memo` is the player's own snapshot of this send pass, built
+ * in the same view, or NULL: a view in the player's fog takes its entities as they are, a full view what they share;
+ * either copies each shared entity's customized state and freezes scenery against its own previous snapshot, so it
+ * is what a build of its own was (#1269). `keep`, when given, remembers this snapshot for such views. */
+static void SV_BuildClientFrameInView(client_t *client, snapshotMemo_t const *memo, snapshotMemo_t *keep) {
+    edict_t *clent = client->edict;
+    clientFrame_t const *prev = client->built_frames ? &client->frames[(client->built_frames - 1) & UPDATE_MASK] : NULL;
+    /* Snapshots live in a ring indexed by how many this client has had built, not by game frame: a rate-limited
+     * client skips frames, and skipped frame numbers must not evict the snapshot it will delta against. */
+    clientFrame_t *frame = &client->frames[client->built_frames++ & UPDATE_MASK];
+    uint32_t cursor = 0;
+    /* Keep the per-client, per-frame candidate workspace off the stack. */
+    static visibleEntityList_t list;
+    visibleEntityCandidate_t const *candidates = list.items;
+
+    list.count = 0, list.heaped = false;
+    if (keep) keep->pass = 0;
+    frame->ps = clent->client->ps;
+    frame->num_entities = 0;
+    frame->framenum = sv.framenum, frame->time = sv.time;
+    frame->valid = true;
+    if (!svs.client_entities || svs.num_client_entities == 0) {
+        frame->first_entity = 0;
+        return;
+    }
+    frame->first_entity = svs.next_client_entities;
+    /* The player's own candidates: in wire order, and never more than a snapshot holds. One call site keeps
+     * SV_AddVisibleEntityCandidate inlined into the walk, where it runs per edict. */
+    if (memo && !client->full_vision)
+        FOR_LOOP(i, memo->num_entities)
+            list.items[list.count++] = SV_Candidate(clent, EDICT_NUM(memo->entries[i].number), memo->entries[i].priority, (int16_t)i);
+    else
+        SV_CollectCandidates(client, memo, &list);
 
     /* Without an overflow the list is still in edict order, the wire order; sorting it cost 11% of a snapshot. */
     if (list.heaped)
@@ -247,22 +270,41 @@ static void SV_BuildClientFrameInView(client_t *client) {
         prev = NULL;
 
     for (int index = 0; index < list.count; index++) {
-        edict_t *edict = candidates[index].edict;
+        visibleEntityCandidate_t const *cand = &candidates[index];
+        edict_t *edict = cand->edict;
         entityState_t *state = SV_NextClientEntity();
-        *state = edict->s;
-        ge->CustomizeEntity(clent->client->ps.number, edict, state);
-        if ((edict->svflags & SVF_STATIC_SCENERY) && candidates[index].tier < SNAPSHOT_TIER_ON_SCREEN)
+        if (cand->memo >= 0)
+            *state = *SV_MemoState(memo, (uint32_t)cand->memo), state->frame = memo->entries[cand->memo].frame;
+        else
+            *state = edict->s, ge->CustomizeEntity(clent->client->ps.number, edict, state);
+        if (keep)
+            keep->entries[index] = (snapshotMemoEntry_t){ .number = state->number, .frame = state->frame,
+                                                          .priority = cand->priority };
+        if ((edict->svflags & SVF_STATIC_SCENERY) && cand->tier < SNAPSHOT_TIER_ON_SCREEN)
             state->frame = SV_FrozenSceneryFrame(prev, &cursor, state);
         frame->num_entities++;
     }
+    if (keep)
+        keep->pass = svs.send_pass, keep->clent = clent, keep->first_entity = frame->first_entity,
+        keep->num_entities = frame->num_entities;
 }
 
 /* The snapshot of a shared seat's machine is built in its own view: its camera, and the selection CustomizeEntity marks
- * (RF_SELECTED is the game's, which knows whose selection a unit is in). */
+ * (RF_SELECTED is the game's, which knows whose selection a unit is in). A playing connection's snapshot is kept for
+ * the replay recorder's views of its player (SV_ReplayMemo). */
 void SV_BuildClientFrame(client_t *client) {
     SV_ClientView(client, CLIENT_VIEW_ENTER);
-    SV_BuildClientFrameInView(client);
+    SV_BuildClientFrameInView(client, NULL, SV_ReplayMemo(client));
     SV_ClientView(client, CLIENT_VIEW_EXIT);
+}
+
+/* A replay recorder's view built from the memo of its player's snapshot (SV_ReplayMemo), or afresh without one. A
+ * memo is only valid for the send pass that built it, for that player's entity, and while the ring still holds its
+ * states after this frame's writes; otherwise the view builds as it always did. */
+void SV_BuildClientFrameFrom(client_t *client, snapshotMemo_t const *memo) {
+    bool const valid = memo && memo->pass && memo->pass == svs.send_pass && memo->clent == client->edict &&
+                       svs.next_client_entities + MAX_PACKET_ENTITIES - memo->first_entity <= svs.num_client_entities;
+    SV_BuildClientFrameInView(client, valid ? memo : NULL, NULL);
 }
 
 static entityState_t const *SV_Baseline(uint32_t number) {

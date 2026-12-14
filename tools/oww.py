@@ -604,9 +604,11 @@ def start_args(start: str) -> list[str]:
         return ["+menu_main"]
     if start.startswith("menu_"):
         return [f"+{start}"]
+    if start.lower().startswith("editor:"):  # the map editor on a map (a copy: it saves in place, docs/editor.md)
+        return ["-editor", start[len("editor:"):]]
     if start.lower().endswith((".w3m", ".w3x")):
         return ["+map", start]
-    raise SystemExit(f"unknown start {start!r}: use menu, menu_<scene> or a Maps/... path")
+    raise SystemExit(f"unknown start {start!r}: use menu, menu_<scene>, a Maps/... path or editor:<Maps/... path>")
 
 
 def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "1920x1080",

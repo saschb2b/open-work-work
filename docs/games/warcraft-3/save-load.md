@@ -78,6 +78,11 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
+a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
+timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
+checks both come back.
+
 Version 244 (browser 104) adds `unitOrders_t.attack_ordered` ([crowd melee](crowd-melee.md#the-front)): whether a
 unit's attack is an Attack order on its target, which keeps it, or a chase the unit began itself, which may take an
 enemy clearly nearer. A plain value in the raw edict record. `wc3_crowd_melee.an_attack_order_stays_an_order_through_a_save`

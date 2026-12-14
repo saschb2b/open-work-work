@@ -192,4 +192,6 @@ inspection.
   how far they walk and how many get to swing ([crowd-melee.md](../../docs/games/warcraft-3/crowd-melee.md);
   `tests/test_crowd_metrics.py`).
   `probes/group-attack-spread.j` beside it: where 12 Footmen given one `GroupPointOrder` "attack", then "move", stand
-  10 s later (the mean distance from the point is in `comparison.json`'s rows).
+  10 s later (the mean distance from the point is in `comparison.json`'s rows). `probes/crowd-melee-all.j` is
+  `crowd-melee.j` with all 24 of each block ordered (two orders of 12); `crowd_metrics.py` reads it the same way.
+  `probes/acquire-walk-in-player.j`: how far a player's standing Footman reaches when it acquires a walker.

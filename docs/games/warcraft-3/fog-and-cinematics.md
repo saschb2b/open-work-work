@@ -62,6 +62,36 @@ Open Work Work:
   measured x 0.32 to 0.49 against the shader's `(64,64,96)/255`.
 - Tests: `games/warcraft-3/game/tests/t_fog_dark_mask.c`, `tests/test_renderer_fog_dark_mask.c`.
 
+## The boundary tint
+
+1.29.2 darkens the ground outside a map's playable area (the terrain less `war3map.w3i`'s four margins), one colour
+per fog state from `UI\MiscData.txt [FogOfWar]`: `BoundaryTerrain=230,0,0,0` where the ground would draw visible
+(25/255 of it left, the dark mask's level), `FoggedBoundaryTerrain=170,16,16,32` where fogged, the same as
+`FoggedTerrain`. Models have `BoundaryObject=255,0,0,0` and `FoggedBoundaryObject` = `FoggedObject`. The native
+`EnableWorldFogBoundary` ("Boundary Tinting") turns it off and on; `CinematicModeBJ` turns it off for a cinematic and
+back on after. It is drawing only: `tools/parity/probes/boundary-sight.j` (a Gryphon Rider near Lost Temple's west
+edge) reads every point out to the world's edge visible, not masked, in both games (issue #1676).
+
+Measured at 1024x768 on Footman Wars X (computers in slots 2 to 12, camera at the start): stone outside the edge
+measured 19 in 1.29.2 and 13 here, 134 inside in both, and the edge in the same place, a straight world line that
+ramps over about 12 px, one 32-unit fog cell at that camera.
+
+Open Work Work:
+
+- **Game.** `EnableWorldFogBoundary(false)` sets `RDF_NOFOGBOUNDARY` on the views (only the local player's under
+  `GetLocalPlayer`, as `FogEnable`); protocol 72.
+- **Renderer.** `R_FogBoundary()` (`r_war3map_bounds.c`) gives the playable area in the fog texture's coordinates,
+  the space `v_texcoord2` is in; `R_SetSceneLight` copies it into `tr.scene.fogBounds` with the fog grid's size
+  (`fogTexels`), or zero under `RDF_NOFOGBOUNDARY`, in a view without the world, or without fog data. The edge is the
+  map's own: `SetCameraBounds` moves the minimap's area, not this one. `BZ_FOW_BOUNDARY_GLSL` ramps the weight over
+  one fog cell centred on the edge, and `apply_fow_terrain` scales the visible colour by `1 - weight x 230/255`. The
+  ground's program draws cliffs and water too, so they are tinted with it.
+- **Not done.** Models keep their colour (issue #1766): on Lost Temple the boundary's trees draw black in 1.29.2, but
+  a tree 32 units outside the edge stays lit, trunk included, so the rule is not this per-pixel edge. Particles keep
+  theirs too.
+- Tests: `games/warcraft-3/game/tests/t_world_fog_boundary.c`, `tests/test_renderer_fog_boundary.c`,
+  `tests/test_renderer_view_fog_boundary.c`.
+
 ## Doodads hidden in fog
 
 `Doodads\Doodads.slk` column `showInFog` (World Editor "Art - Show in Fog") is 0 for 38 stock doodads: the ambient
