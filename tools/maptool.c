@@ -139,16 +139,11 @@ static uint8_t *MapTool_ReadMap(cstring_t mpq, cstring_t map, uint32_t *size) {
     return data;
 }
 
-/* -pathing, -tileset and -minimap read the game's tables through the tools' archive search. */
+/* -pathing, -tileset and -minimap read the game's tables through the tools' archive search. The buffer ends in a NUL:
+ * WorldEditStrings.txt and WorldEditData.txt go to the INI parser, which uses strlen; it was exactly the file's size,
+ * and the parser read past it (#1463). */
 static int MapTool_DataRead(cstring_t name, void **buf) {
-    handle_t file = Viewer_OpenFile(archives, sizeof(archives) / sizeof(archives[0]), name);
-    uint32_t got = 0;
-    if (!file) return -1;
-    uint32_t const size = SFileGetFileSize(file, NULL);
-    bool const ok = (*buf = malloc(MAX(size, 1u))) && SFileReadFile(file, *buf, size, &got, NULL) && got == size;
-    Viewer_CloseFile(file);
-    if (!ok) return free(*buf), -1;
-    return (int)size;
+    return Tool_ReadArchiveFile(archives, sizeof(archives) / sizeof(archives[0]), name, buf);
 }
 
 static void MapTool_DataRelease(void *buf) { free(buf); }

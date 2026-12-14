@@ -199,7 +199,8 @@ uint32_t MapSearch_Order(mapSearchView_t const *view, mapSearchList_t *list) {
             list->ids[kept++] = id | (uint32_t)match << MAP_SEARCH_TIER_SHIFT;
     }
     map_search_sorting.entries = list->entries, map_search_sorting.sort = view->sort;
-    qsort(list->ids, kept, sizeof(*list->ids), MapSearch_CompareIds);
+    if (kept) /* an empty list's ids may be NULL, and qsort(NULL, 0, ...) is undefined (UBSan, #1463) */
+        qsort(list->ids, kept, sizeof(*list->ids), MapSearch_CompareIds);
     FOR_LOOP(i, kept) list->ids[i] &= (1u << MAP_SEARCH_TIER_SHIFT) - 1;
     return list->count = kept;
 }
