@@ -10,15 +10,22 @@ Retail-accurate spike spacing and lift motion remain future work.
 ## Game-data contract
 
 - `DataA` gives wave travel distance; `DataB` gives the total travel time;
-  `DataC` gives damage at each successful hit.
+  `DataC` gives the damage of each successful hit, which lands when the victim
+  falls back down, `DataD` after the spikes reach it (#1811). It waits in the
+  victim's `impaleLift_t` (`damage`, `source`, `source_spawn_time`) and
+  `S_ImpaleLiftUpdate` deals it as the lift ends; a second wave in mid-air adds
+  its damage to the one still falling. Without air time (a custom `DataD` 0, or
+  no lift record) the damage lands on contact. 1.29.2 (`hero-effects-undead.j`,
+  round "Impale", level 1): spikes and `BUim` at 0.60 s, damage at 1.41 s,
+  `BUim` off at 3.6 s on a Footman (Dur 2) and 2.6 s on an Archmage (HeroDur 1).
 - `Area` is provisionally treated as the **full width**, so half the value
   is applied on either side of the line, extended by target collision radius.
   The precise retail width convention still requires verification.
 - `targs` is evaluated by the shared `S_SpellAllowsAreaTarget` filter,
   in addition to the enemy/alive checks. A cast does not require visibility
   of every unit subsequently struck by its travelling area effect.
-- `BuffID` (`BUim` if missing), `Dur` and `HeroDur` establish a timed stun
-  when each target is struck. `BUim` contributes `WC3_STATUS_STATE_STUNNED`;
+- `BuffID` (`BUim` if missing) establishes a timed stun when each target is
+  struck, lasting `DataD` plus `Dur` (or `HeroDur`) from the hit, as in 1.29.2. `BUim` contributes `WC3_STATUS_STATE_STUNNED`;
   the state is evaluated by the shared movement eligibility check, AI and spell execution independently
   of the unit's currently playing animation.
 - `DataD` determines the separate air-time duration for ground and hero units.

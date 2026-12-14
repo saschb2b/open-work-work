@@ -100,6 +100,10 @@ exactly its time later. Kept by the raw component record; `wc3_production_tick.a
 Version 250 (browser 110) grows a texttag's `text` from 96 to 1024 bytes (`MAX_TEXTTAG_TEXT`,
 [size and storage](multiboard-and-texttag.md#size-and-storage)); `wc3_texttag_long_text.*`.
 
+Version 251 (browser 111) adds `impaleLift_t.source`, `source_spawn_time` and `damage` (#1811,
+[Impale](impale.md)): the damage waits in the victim's lift and lands with it. `source` is an `F_EDICT` fixup;
+`wc3_impale_landing.pending_damage_survives_save`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

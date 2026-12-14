@@ -51,6 +51,14 @@ static edict_t *impale_unit(float x, float y, uint32_t player, TARGTYPE type) {
 
 static UnitAbilities_t const impale_spells = { .abilList = "AUim,ACmp" };
 
+/* The spikes reached `unit`: it carries BUim. The damage waits for the landing (#1811), so life tells nothing yet. */
+static bool impale_was_hit(edict_t *unit) { return unit_findstatus(unit, MAKEFOURCC('B','U','i','m')) != NULL; }
+
+/* Runs the world to `ms`, past every lift's landing, where Impale's damage lands. */
+static void impale_run_to(uint32_t ms) {
+    while (level.time < ms) { level.time += FRAMETIME; G_RunEntities(); }
+}
+
 /* Impale is a channel (#1387): only the cast begins the channel its wave belongs to. */
 static bool impale_cast(edict_t *caster, cstring_t code, vec2_t point) {
     caster->data.UnitAbilities = &impale_spells;
@@ -100,21 +108,21 @@ TEST(wc3_spell, impale_wave_hits_in_authored_travel_order_once_per_cast) {
     T_NOT_NULL(wave);
     if (!wave) goto cleanup;
     T_NOT_NULL(G_GetImpaleWave(wave));
-    T_FEQ(near->health.value, 500, 0.001f);
+    T_ASSERT(!impale_was_hit(near));
     level.time = 1100; G_RunEntities();
-    T_FEQ(near->health.value, 427, 0.001f);
-    T_FEQ(middle->health.value, 500, 0.001f);
-    T_FEQ(far->health.value, 500, 0.001f);
+    T_ASSERT(impale_was_hit(near));
+    T_ASSERT(!impale_was_hit(middle));
+    T_ASSERT(!impale_was_hit(far));
     level.time = 1200; G_RunEntities();
-    T_FEQ(near->health.value, 427, 0.001f);
-    T_FEQ(middle->health.value, 500, 0.001f);
+    T_ASSERT(impale_was_hit(near));
+    T_ASSERT(!impale_was_hit(middle));
     level.time = 1300; G_RunEntities();
-    T_FEQ(middle->health.value, 427, 0.001f);
-    T_FEQ(far->health.value, 500, 0.001f);
+    T_ASSERT(impale_was_hit(middle));
+    T_ASSERT(!impale_was_hit(far));
     level.time = 1600; G_RunEntities();
-    T_FEQ(far->health.value, 427, 0.001f);
-    T_FEQ(near->health.value, 427, 0.001f);
-    T_FEQ(middle->health.value, 427, 0.001f);
+    T_ASSERT(impale_was_hit(far));
+    T_ASSERT(impale_was_hit(near));
+    T_ASSERT(impale_was_hit(middle));
     T_FEQ(behind->health.value, 500, 0.001f);
     T_FEQ(beyond->health.value, 500, 0.001f);
     T_FEQ(side->health.value, 500, 0.001f);
@@ -127,6 +135,10 @@ TEST(wc3_spell, impale_wave_hits_in_authored_travel_order_once_per_cast) {
     level.time = 1690; G_RunEntities();
     T_ASSERT(!wave->inuse);
     T_ASSERT(!G_GetChannel(caster) || G_GetChannel(caster)->code == 0);
+    impale_run_to(2500); /* each victim lands DataD 0.8 s after its hit and takes the damage */
+    T_FEQ(near->health.value, 427, 0.001f);
+    T_FEQ(middle->health.value, 427, 0.001f);
+    T_FEQ(far->health.value, 427, 0.001f);
 cleanup:
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -149,12 +161,16 @@ TEST(wc3_spell, impale_creep_alias_uses_its_own_wave_data_and_owner_identity) {
     T_EQ(G_GetImpaleWave(wave)->ability, MAKEFOURCC('A','C','m','p'));
     T_FEQ(G_GetImpaleWave(wave)->distance, 400, 0.001f);
     level.time = 1200; G_RunEntities();
-    T_FEQ(hit->health.value, 463, 0.001f);
+    T_ASSERT(impale_was_hit(hit));
     T_FEQ(out_of_range->health.value, 500, 0.001f);
     /* Reusing the caster's entity identity must cancel the pending wave. */
     caster->spawn_time++;
     level.time = 1300; G_RunEntities();
     T_ASSERT(!wave->inuse);
+    T_FEQ(out_of_range->health.value, 500, 0.001f);
+    /* The victim still lands with its damage, without the reused slot as its attacker. */
+    impale_run_to(2000);
+    T_FEQ(hit->health.value, 463, 0.001f);
     T_FEQ(out_of_range->health.value, 500, 0.001f);
 cleanup:
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
@@ -208,7 +224,10 @@ TEST(wc3_spell, impale_stun_blocks_actions_after_airtime_and_lift_lands) {
     T_NULL(G_GetImpaleLift(victim));
     T_FEQ(victim->s.origin.z, base, 0.01f);
     T_ASSERT(unit_hasstatusstate(victim, WC3_STATUS_STATE_STUNNED));
-    level.time = 3150; G_RunEntities();
+    /* Air time 0.8 s + Dur 2 s from the hit at 1.1 s (1.29.2, #1811). */
+    level.time = 3850; G_RunEntities();
+    T_ASSERT(unit_hasstatusstate(victim, WC3_STATUS_STATE_STUNNED));
+    level.time = 3950; G_RunEntities();
     T_ASSERT(!unit_hasstatusstate(victim, WC3_STATUS_STATE_STUNNED));
     T_ASSERT(S_UnitCanTranslate(victim));
     T_FEQ(victim->unitinfo.FlyHeight, 30.0f, 0.001f);
@@ -246,7 +265,7 @@ TEST(wc3_spell, impale_lift_does_not_erase_other_flight_or_stun_contributors) {
     T_FEQ(victim->s.origin.z, base, 0.01f);
     T_FEQ(victim->unitinfo.FlyHeight, 85.0f, 0.001f);
     T_ASSERT(unit_hasstatusstate(victim, WC3_STATUS_STATE_STUNNED));
-    level.time = 3100; G_RunEntities(); /* BUim is gone; independent Bstu remains. */
+    level.time = 3950; G_RunEntities(); /* BUim (air 0.8 s + Dur 2 s) is gone; independent Bstu remains. */
     T_NULL(unit_findstatus(victim, MAKEFOURCC('B','U','i','m')));
     T_ASSERT(unit_hasstatusstate(victim, WC3_STATUS_STATE_STUNNED));
     level.time = 6100; G_RunEntities();
@@ -326,10 +345,11 @@ TEST(wc3_spell, impale_hero_duration_is_distinct_from_normal_stun) {
     level.time = 1100; G_RunEntities();
     T_ASSERT(unit_hasstatusstate(hero, WC3_STATUS_STATE_STUNNED));
     T_ASSERT(unit_hasstatusstate(normal, WC3_STATUS_STATE_STUNNED));
-    level.time = 2150; G_RunEntities();
+    /* Air time 0.8 s plus HeroDur 1 s or Dur 2 s from the hit at 1.1 s (#1811). */
+    level.time = 2950; G_RunEntities();
     T_ASSERT(!unit_hasstatusstate(hero, WC3_STATUS_STATE_STUNNED));
     T_ASSERT(unit_hasstatusstate(normal, WC3_STATUS_STATE_STUNNED));
-    level.time = 3150; G_RunEntities();
+    level.time = 3950; G_RunEntities();
     T_ASSERT(!unit_hasstatusstate(normal, WC3_STATUS_STATE_STUNNED));
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -396,19 +416,19 @@ TEST(wc3_spell, impale_cast_hit_and_miss_models_follow_wave_timing) {
     T_EQ(impale_count_visuals(miss_model, NULL, -1, 600), 0u);
 
     level.time = 1100; G_RunEntities(); /* first 100 world units */
-    T_FEQ(first->health.value, 427.0f, 0.001f);
-    T_FEQ(second->health.value, 500.0f, 0.001f);
+    T_ASSERT(impale_was_hit(first));
+    T_ASSERT(!impale_was_hit(second));
     T_EQ(impale_count_visuals(hit_model, NULL, 79, 81), 1u);
     T_EQ(impale_count_visuals(miss_model, NULL, 63, 65), 0u); /* impact, not miss */
 
     level.time = 1200; G_RunEntities(); /* 100..200: samples at 128 and 192 */
-    T_FEQ(second->health.value, 500.0f, 0.001f);
+    T_ASSERT(!impale_was_hit(second));
     T_EQ(impale_count_visuals(miss_model, NULL, 127, 129), 1u);
     T_EQ(impale_count_visuals(miss_model, NULL, 191, 193), 1u);
     T_FEQ(ally->health.value, 500.0f, 0.001f);
 
     level.time = 1300; G_RunEntities(); /* second hit, around sample 256 */
-    T_FEQ(second->health.value, 427.0f, 0.001f);
+    T_ASSERT(impale_was_hit(second));
     T_EQ(impale_count_visuals(hit_model, NULL, 259, 261), 1u);
     T_EQ(impale_count_visuals(miss_model, NULL, 255, 257), 0u);
 
@@ -434,6 +454,8 @@ TEST(wc3_spell, impale_creep_alias_resolves_its_own_caster_art) {
     T_ASSERT(impale_cast(caster, "ACmp", (vec2_t){ 700, 0 }));
     T_EQ(impale_count_visuals(caster_model, caster, -1, 1), 1u);
     level.time = 1200; G_RunEntities();
+    T_ASSERT(impale_was_hit(victim));
+    impale_run_to(2000); /* landed */
     T_FEQ(victim->health.value, 463.0f, 0.001f);
     G_TestPopAbilityConfig();
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
@@ -457,9 +479,10 @@ TEST(wc3_spell, impale_missing_art_does_not_block_damage_or_lift) {
     level.time = 1000;
     T_ASSERT(impale_cast(caster, "AUim", (vec2_t){ 700, 0 }));
     level.time = 1100; G_RunEntities();
-    T_FEQ(victim->health.value, 427.0f, 0.001f);
     T_ASSERT(unit_hasstatusstate(victim, WC3_STATUS_STATE_STUNNED));
     T_NOT_NULL(G_GetImpaleLift(victim));
+    impale_run_to(2000); /* landed */
+    T_FEQ(victim->health.value, 427.0f, 0.001f);
     G_TestPopAbilityConfig();
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -569,6 +592,8 @@ TEST(wc3_spell, impale_authored_interruptibility_controls_midflight_movement) {
     caster->s.origin2.y += 10.0f;
     caster->s.origin.y += 10.0f;
     level.time = 1400; G_RunEntities();
+    T_ASSERT(impale_was_hit(victim));
+    impale_run_to(2400); /* landed */
     T_FEQ(victim->health.value, 427.0f, 0.001f);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -591,7 +616,10 @@ TEST(wc3_spell, impale_does_not_stun_or_lift_invulnerable_targets) {
     T_FEQ(victim->health.value, 500, 0.001f);
     T_ASSERT(!unit_hasstatusstate(victim, WC3_STATUS_STATE_STUNNED));
     T_NULL(G_GetImpaleLift(victim));
-    T_ASSERT(valid->health.value < 500.0f); /* invulnerable target must not block the sweep */
+    T_ASSERT(impale_was_hit(valid)); /* invulnerable target must not block the sweep */
+    impale_run_to(2200);
+    T_ASSERT(valid->health.value < 500.0f);
+    T_FEQ(victim->health.value, 500, 0.001f);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
