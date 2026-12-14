@@ -1182,8 +1182,12 @@ bool G_BotWorkerStart(edict_t *worker, vec2_t *from) {
     return CM_PointIsPathableForRadius(from, radius) || CM_ClosestPathablePointForRadius(&worker->s.origin2, radius, from);
 }
 
+/* Fix (#1414): a site is one the worker can walk to, round buildings too. A straight line was asked for, and the
+ * sites 1.29.2 takes beyond the hall from where the Peasants stand by the mine were all refused. */
 bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *point) {
-    return worker && from && point && CM_LineIsWalkableForRadius(from, point, MAX(0.0f, worker->collision));
+    float const radius = worker ? MAX(0.0f, worker->collision) : 0.0f;
+    uint32_t const region = worker && from && point ? CM_StaticRegionForRadius(from, radius) : 0;
+    return region && CM_StaticRegionForRadius(point, radius) == region;
 }
 
 /* Fix: a worker inside a gold mine (a Peasant's trip, a Wisp boarded in its Entangled Mine, hidden cargo) was taken.
@@ -1222,23 +1226,21 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     /* The search is centred on the town, not on its hall: with the hall gone no building was ever ordered again,
      * the hall itself least of all. A request that names no town still goes to the first one. */
-    vec2_t const *center = G_BotTownOrigin(player, town_id < 0 ? 0 : town_id);
-    if (!bot || !center) return false;
-    if (bot->town_spot_valid) center = &bot->town_spot;
-    if (G_BotBuildPending(player)) return false;
-    FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) {
+    int32_t const town = town_id < 0 ? 0 : town_id;
+    vec2_t const *origin = G_BotTownOrigin(player, town), *sites;
+    edict_t const *mine;
+    uint32_t count;
+    if (!bot || !origin || G_BotBuildPending(player)) return false;
+    /* Fix (#1414): 1.29.2 searches from halfway between the hall and its mine and keeps both clear (G_BotBuildSites);
+     * the search ran round the hall and put the first Farms in the mine's path. */
+    mine = G_BotTownMine(player, town);
+    sites = G_BotBuildSites(&MAKE(botSiteQuery_t, .hall = G_BotTown(player, town), .mine = mine, .class_id = class_id,
+        .center = bot->town_spot_valid ? bot->town_spot : mine ? MAKE(vec2_t, (origin->x + mine->s.origin2.x) * 0.5f,
+        (origin->y + mine->s.origin2.y) * 0.5f) : *origin), &count);
+    FOR_LOOP(i, count) FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) {
         vec2_t from;
-        if (!G_BotWorkerStart(worker, &from)) continue;
-        for (int32_t ring = 1; ring <= BOT_BUILD_SEARCH_RINGS; ring++) {
-            for (int32_t x = -ring; x <= ring; x++) for (int32_t y = -ring; y <= ring; y++) {
-                vec2_t point;
-                if (abs(x) != ring && abs(y) != ring) continue;
-                point = MAKE(vec2_t, center->x + x * BOT_BUILD_GRID,
-                             center->y + y * BOT_BUILD_GRID);
-                if (!G_BotBuildSiteReachable(worker, &from, &point)) continue;
-                if (G_IssueBuildOrder(worker, class_id, &point)) return true;
-            }
-        }
+        if (G_BotWorkerStart(worker, &from) && G_BotBuildSiteReachable(worker, &from, &sites[i]) &&
+            G_IssueBuildOrder(worker, class_id, &sites[i])) return true;
     }
     return false;
 }
