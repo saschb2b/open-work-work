@@ -99,7 +99,7 @@ typedef enum { ITEM_REACH_DROP, ITEM_REACH_GIVE, ITEM_REACH_PICKUP, ITEM_REACH_P
 #define MAX_HERO_ABILITIES 5 // Three standard skills, ultimate, and the Hero Attribute Bonus ability.
 #define MAX_ABILITIES 16 // slots; extra ability codes granted or stripped at runtime
 #define MAX_UNIT_COOLDOWNS 16 // independent per-unit ability cooldown records; does not consume buff/status capacity
-#define MAX_UNIT_COOLDOWN_SETS 8 // per-unit cooldown overrides; ranks a map retunes on one unit (F-Day: one)
+#define MAX_UNIT_COOLDOWN_SETS 8 // per-unit cooldown and cost overrides; ranks a map retunes on one unit (F-Day: one)
 #define MAX_UNIT_STATUSES 16
 #define WC3_MANA_OVERCHARGE_LIMIT 2.0f // multiplier; Siphon Mana may reach twice normal max (patch 1.17)
 #define PLAYER_TEXT_BACKUP 16
@@ -1847,12 +1847,21 @@ typedef struct {
     uint32_t end_time;   /* authoritative game time in milliseconds */
 } abilityCooldown_t;
 
-/* A script's BlzSetUnitAbilityCooldown for one rank of one unit's ability (s_spell.c). The rank's next cooldown and
- * BlzGetUnitAbilityCooldown read it; removing the ability from the unit forgets it, as the ability object goes. */
+/* Which values of an abilityCooldownSet_t a script set. */
+enum {
+    ABILITY_SET_COOLDOWN = 1 << 0, /* BlzSetUnitAbilityCooldown: seconds */
+    ABILITY_SET_COST = 1 << 1,     /* BlzSetUnitAbilityManaCost: cost */
+};
+
+/* A script's BlzSetUnitAbilityCooldown and BlzSetUnitAbilityManaCost for one rank of one unit's ability (s_spell.c).
+ * The rank's next cooldown and cast cost, the command card's cost and the Blz getters read it; removing the ability
+ * from the unit forgets it, as the ability object goes. */
 typedef struct {
-    uint32_t code;  /* the rawcode the map names, alias included; zero means unused */
-    uint32_t level; /* 1-based ability level */
-    float seconds;  /* cooldown that rank starts on this unit */
+    uint32_t code;   /* the rawcode the map names, alias included; zero means unused */
+    uint32_t level;  /* 1-based ability level */
+    float seconds;   /* cooldown that rank starts on this unit, with ABILITY_SET_COOLDOWN */
+    int32_t cost;    /* mana that rank costs on this unit, with ABILITY_SET_COST */
+    uint32_t fields; /* ABILITY_SET_* the script set */
 } abilityCooldownSet_t;
 
 /* Resolved ability cooldown window used by command validation and HUD cooldown presentation. */
@@ -5157,6 +5166,8 @@ void S_SpellStartCooldown(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellEndCooldown(edict_t *caster, uint32_t code);
 float S_SpellUnitCooldown(edict_t const *caster, uint32_t code, uint32_t level);
 bool S_SpellSetUnitCooldown(edict_t *caster, uint32_t code, uint32_t level, float seconds);
+float S_SpellUnitCost(edict_t const *caster, uint32_t code, uint32_t level);
+bool S_SpellSetUnitCost(edict_t *caster, uint32_t code, uint32_t level, int32_t cost);
 void S_SpellForgetUnitCooldowns(edict_t *caster, uint32_t code);
 void S_SpellResetCooldowns(edict_t *caster);
 cstring_t S_SpellString(uint32_t code, cstring_t field, uint32_t level);

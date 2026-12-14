@@ -1559,7 +1559,7 @@ cstring_t S_SearingArrowsMissileArt(edict_t *attacker) {
         code = attacker->unit_state->autocast;
         level = G_UnitAbilityLevel(attacker, code);
     }
-    if (!code || !level || attacker->mana.value < S_SpellNumber(code, ABILITY_NUMBER_COST, level))
+    if (!code || !level || attacker->mana.value < S_SpellUnitCost(attacker, code, level))
         return NULL;
     art = G_AbilityEffectArt(code, WC3_EFFECT_MISSILE, 0);
     if (art) return art;

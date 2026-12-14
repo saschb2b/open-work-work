@@ -474,7 +474,7 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         button->engaged = ent->orders->holding_position ? 1 : 0;
     }
     if (ability_code) {
-        button->manacost = S_SpellNumber(ability_code, ABILITY_NUMBER_COST, text_level);
+        button->manacost = S_SpellUnitCost(ent, ability_code, text_level);
     }
     if (!button->art[0]) {
         fprintf(stderr,

@@ -69,6 +69,11 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 226 (browser 86) adds `abilityCooldownSet_t.cost` and `fields` (#1509, [ability
+levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the mana cost
+`BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
+two were set.
+
 Version 225 (browser 85) changes what `channel_t.point` means (#1485, [trigger
 events](spell-cast-phases.md#trigger-events)): a channel at a unit now also keeps the unit's place when the cast
 began, with `has_point` still false, because its cut ENDCAST names that place. Before, `point` was 0 unless

@@ -142,7 +142,7 @@ float S_ManaFlareArmorBonus(edict_t const *unit) {
 void S_ManaFlareOnCast(edict_t *caster, uint32_t spell_code, uint32_t spell_level) {
 	float cost;
 	if (!caster || !spell_code || !S_SpellIsAliveTarget(caster)) return;
-	cost = S_SpellNumber(spell_code, ABILITY_NUMBER_COST, MAX(1u, spell_level));
+	cost = S_SpellUnitCost(caster, spell_code, MAX(1u, spell_level));
 	if (cost <= 0.0f) return;
 
 	FILTER_EDICTS(flare, S_SpellIsAliveTarget(flare) && G_UnitStatusLevel(flare, ID_BMFL) &&
