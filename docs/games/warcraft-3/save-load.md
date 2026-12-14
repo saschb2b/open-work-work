@@ -110,6 +110,11 @@ Version 252 (browser 112) replaces `locustMember_t.next_acquire_ms` with `roam` 
 a locust picks its target at a roam point within `Area` of the caster, as 1.29.2 does, instead of scanning on a
 timer. Kept by the raw component record; `wc3_save.locust_swarm_member_target_and_return_credit_survive_save_load`.
 
+Version 253 (browser 113) renames the status of Sleep's grace from `BUst` to `BUsp`, the second token of Sleep's
+BuffID, as 1.29.2 names it (#2156, `sleep-spell.j`). Only `BUsp` makes the target invulnerable now, so a saved `BUst`
+would load as a status with no state. Kept by the raw status record;
+`wc3_sleep_spell.the_grace_survives_a_save` saves inside the grace.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

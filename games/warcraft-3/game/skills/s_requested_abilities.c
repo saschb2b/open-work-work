@@ -1609,11 +1609,20 @@ BZ_SIMPLE_SPELL_PROC(AbilitySleep) {
     float const grace = MIN(duration, S_SpellData(spell->code, level, 1));
     target_status_execute(caster, st, spell);
     if (st.entity && unit_hasstatusstate(st.entity, WC3_STATUS_STATE_SLEEPING)) S_AttackDropTarget(st.entity);
-    /* Retail Sleep (AUsl) grants an initial DataA (2s) invulnerability grace
-     * period so the victim is not immediately woken by in-flight attacks. */
+    /* Retail Sleep (AUsl) grants an initial DataA (2s) invulnerability grace period so the victim is not immediately
+     * woken by in-flight attacks. Fix (#2156): the grace is the BuffID's second buff, BUsp ("SleepPause"), as 1.29.2
+     * showed it for DataA (sleep-spell.j); the engine named it BUst, which no BuffID gives, so scripts read no BUsp. */
     if (st.entity && !M_IsDead(st.entity) && grace > 0.0f) {
-        heroabilitystatus_t *status = S_SpellApplyTimedStatus(st.entity, "BUst", level, grace);
-        if (status) status->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
+        cstring_t const token = S_SpellBuffToken(S_SpellBuffId(spell->code, level), 1);
+        char buff[5] = { 0 };
+        heroabilitystatus_t *status;
+        if (!token) {
+            fprintf(stderr, "Sleep '%.4s': no second BuffID for its %.2f s grace; none applied\n", (cstring_t)&spell->code, grace);
+            return;
+        }
+        memcpy(buff, token, 4);
+        if ((status = S_SpellApplyTimedStatus(st.entity, buff, level, grace)))
+            status->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
     }
 }
 

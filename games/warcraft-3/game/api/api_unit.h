@@ -1198,8 +1198,9 @@ uint32_t IsUnitType(jass_t *j) {
         return jass_pushboolean(j, M_IsDead(whichUnit));
     if (*whichUnitType == WC3_UNIT_TYPE_POLYMORPHED)
         return jass_pushboolean(j, S_UnitPolymorphed(whichUnit));
+    /* Fix (#2156): Sleep's target reads SLEEPING too, as 1.29.2's did (sleep-spell.j); only night sleep did. */
     if (*whichUnitType == 23) /* UNIT_TYPE_SLEEPING */
-        return jass_pushboolean(j, G_UnitIsSleeping(whichUnit));
+        return jass_pushboolean(j, G_UnitIsSleeping(whichUnit) || unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_SLEEPING));
     if (*whichUnitType == 11) /* UNIT_TYPE_STUNNED */
         return jass_pushboolean(j, unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_STUNNED));
     if (*whichUnitType == 3) /* UNIT_TYPE_FLYING */

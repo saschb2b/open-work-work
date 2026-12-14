@@ -5,7 +5,10 @@
 The TFT registry (`games/warcraft-3/tft-ability-classes.txt`) identifies its parent
 as `Asla` / `CAbilitySleepAlways`. The concrete procedure delegates shared wake,
 interruption, removal, and acquisition messages directly to that parent procedure.
-Dreadlord Sleep (`AUsl` / `BUsL`) continues to use the independent timed-status system.
+Dreadlord Sleep (`AUsl` / `BUsl`) continues to use the independent timed-status system. Its target carries `BUsl`
+for Dur and, for DataA (2 s), its BuffID's second buff `BUsp` ("SleepPause"), during which it takes no damage; both
+it and a night-sleeping creep answer `IsUnitType(u, UNIT_TYPE_SLEEPING)` true (`tools/parity/probes/sleep-spell.j`,
+#2156; the grace was `BUst` before). A hit after the grace wakes it.
 
 ## Ability ownership
 
