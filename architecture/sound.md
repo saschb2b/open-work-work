@@ -144,6 +144,12 @@ The generic mixer owns only the resolved sound path, source entity number, curre
 
 This path is intentionally separate from one-shot `svc_sound`: an ability may play `Effectsound` once at cast/effect start while a persistent area-effect entity carries `Effectsoundlooped` until that entity disappears or clears `s.sound`.
 
+A positioned loop occupies a mixer slot only inside the spatializer's 3000-unit cutoff. Moving the listener
+releases distant slots before the next snapshot pass. Updating a moving source can release its slot during that
+pass. The same snapshot state can start a loop again when it comes into range. An everywhere loop has no distance
+cutoff. An ordinary one-shot can take a loop's slot when all slots are busy and its normal priority rule would
+find none. Lost Temple's distant creep loops used to leave script sounds with zero available slots (#1925).
+
 ## Renderer-authored one-shot sounds
 
 Model animation sounds are client presentation, not server simulation state. The shared renderer contract exposes a generic positional one-shot callback (`refImport_t.PlaySoundAt`); the Warcraft III renderer resolves MDX `SND` events through `AnimLookups.slk` / `AnimSounds.slk` and invokes that callback when an animation crosses the authored event key. The shared client and mixer do not know WC3 event names or SLK keys.
