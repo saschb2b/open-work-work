@@ -1,7 +1,6 @@
 #include <float.h>
 #include "g_local.h"
 
-bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *event);
 bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit);
 bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit);
 
