@@ -902,7 +902,7 @@ struct client_s {
  * training/research queue. Targets are retained by edict number + spawn_time
  * so a recycled slot cannot silently retarget an old queued command. */
 #define MAX_UNIT_ORDER_QUEUE 16
-#define UNIT_ORDER_NAME_SIZE 20 // bytes; fits the 17-byte longest stock order name plus NUL; bounds queued order strings
+#define UNIT_ORDER_NAME_SIZE 24 // bytes; 21-byte longest stock order name ("ancestralspirittarget") + NUL; 20 cut it
 
 /* Queued-order target discriminant selecting no target, a point, or an entity incarnation. */
 typedef enum {

@@ -38,6 +38,15 @@ button CmdHoldPos queue
 
 Entity Smart clicks may also carry the traced world point as `smart <entity> <x> <y>`. The game normally resolves the entity target exactly as before; the point is only a fallback for an alive walkable destructable whose entity Smart action is rejected. This lets a bridge remain non-attackable by right-click while the same click still becomes formation-aware ground movement to the clicked deck position. Without Shift the corresponding form is `smart 57 1024 768`.
 
+A live tree is the other fallback (#1973). A selected unit that cannot gather (a Footman, a Hero) has Smart on the
+tree refused; a script's `IssueTargetOrder(u, "smart", tree)` returns false for it in 1.29.2 too
+(`tools/parity/probes/smart-tree.j`). The right-click then gives that unit a Smart order at the tree's point
+(`G_SmartTreeWalk` in `player/g_smart_tree.c`, from `CMD_Smart`), one unit at a time, so workers in the same
+selection still harvest. 1.29.2's Footman holds `smart` for 2.2 s and stops about 96 short of the tree; ours holds
+it for 2.1 s and stops at 80
+(`tools/parity/probes/input-smart.j` stage 11, `input-probe.py --side native`). No ring flashes on the tree for such
+a unit: no order names it.
+
 
 The shared bind layer must still dispatch the ordinary mouse-button command while Shift is held. Explicit modified mouse binds take priority (for example `ALT+MOUSE1 +pan`); when no modified mouse bind exists, `SHIFT+MOUSE1`/`SHIFT+MOUSE2` inherit the plain `MOUSE1`/`MOUSE2` bind. This lets `+select`/`+smart` run and inspect the live Shift state without weakening exact modifier semantics for keyboard hotkeys such as control groups. Minimap Smart routing follows the same rule and is documented in [shared input](../../architecture/shared-input.md#minimap-and-context-click-routing).
 

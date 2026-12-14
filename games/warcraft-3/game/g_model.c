@@ -9,6 +9,8 @@ enum {
     ID_SEQS = MAKEFOURCC('S','E','Q','S'),
 };
 
+#define MDLX_HEAD_BYTES 4096 // bytes; a model's first read: VERS, MODL (4+12+380) and a SEQS of up to 28 sequences
+
 static uint32_t fnv1a32(cstring_t str) {
     uint32_t prime = 16777619;
     uint32_t hash  = 2166136261;
@@ -120,12 +122,36 @@ int G_RegisterModel(cstring_t filename) {
     return index;
 }
 
+/* True when data holds the whole SEQS chunk, or is no MDLX at all (LoadModel reads nothing else of it). */
+static bool MDLXHeadHasSequences(uint8_t const *data, uint32_t size) {
+    uint32_t header, chunk;
+    if (size < 4 || (memcpy(&header, data, 4), header != ID_MDLX)) return true;
+    for (uint32_t at = 4; at + 8 <= size; at += 8 + chunk) {
+        memcpy(&header, data + at, 4), memcpy(&chunk, data + at + 4, 4);
+        if (chunk > size - at - 8) return false;
+        if (header == ID_SEQS) return true;
+    }
+    return false;
+}
+
+/* The server takes only an MDX's sequences, which follow VERS and MODL, yet it read and inflated the whole model
+ * on a unit type's first use (#2167: 28 ms of DotA's 1:15 tick). Read a doubling head of the file until it holds the
+ * whole SEQS chunk or the whole file; LoadModelMDLX then parses the same bytes it did. A malformed model with two
+ * SEQS chunks now gives its first; the whole read gave its last and leaked the first. */
+static uint8_t *ReadModelHead(cstring_t path, uint32_t *size) {
+    for (uint32_t want = MDLX_HEAD_BYTES;; want *= 2) {
+        uint8_t *data = Game_ReadFileHead(path, want, size);
+        if (!data || *size < want || want > UINT32_MAX / 2 || MDLXHeadHasSequences(data, *size)) return data;
+        gi.MemFree(data);
+    }
+}
+
 static uint8_t *ReadModelFile(cstring_t filename, uint32_t *out_size) {
     uint8_t *data;
 
     if (!filename || !*filename)
         return NULL;
-    data = Game_ReadFile(filename, out_size);
+    data = ReadModelHead(filename, out_size);
     if (!data) {
         PATHSTR path;
         size_t len = strlen(filename);
@@ -133,7 +159,7 @@ static uint8_t *ReadModelFile(cstring_t filename, uint32_t *out_size) {
             return NULL;
         memcpy(path, filename, len + 1);
         path[len - 1] = 'x';
-        data = Game_ReadFile(path, out_size);
+        data = ReadModelHead(path, out_size);
     }
     return data;
 }

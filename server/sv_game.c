@@ -151,6 +151,9 @@ static bool PF_AccessAsset(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *
         io->bytes = mode == GAME_ASSET_READ ? FS_ReadFile(path, &io->size) :
                                               FS_ReadPriorityFile(path, &io->size);
         return io->bytes != NULL;
+    case GAME_ASSET_READ_HEAD:
+        io->bytes = FS_ReadFileHead(path, io->size, &io->size);
+        return io->bytes != NULL;
     case GAME_ASSET_LAYERS:
         if (!io->visit) return false;
         FS_ReadFileAll(path, io->visit, io->context);

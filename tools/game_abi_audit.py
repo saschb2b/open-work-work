@@ -78,7 +78,8 @@ def main():
         # 36: ObserverSeat, whether a free map player may take a late observer, and seating it (server/sv_observe.c),
         #     with the host's broadcast delay for it (server/sv_delay.c, #1261).
         # 37: ClientView, which machine of a shared seat the server acts for, each with its own camera and selection.
-        ("game_export", 37, EXPORT_DATA, ()),
+        # 38: CanSeePoint, whether a player sees a world point, so a sound there reaches only who sees it (#2203).
+        ("game_export", 38, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")

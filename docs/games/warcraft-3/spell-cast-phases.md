@@ -510,6 +510,13 @@ stayed where it stood. All three at a seen unit 156 to 187 away were cast, and a
 taken. `S_IssueUnitTargetSpell`, the script's and the AI's order path, makes the arrows' test; a player's click
 cannot reach a fogged unit. Test: `games/warcraft-3/game/tests/t_spell_fogged_target.c`.
 
+The four neutral owners skip the fog part of that test (#1743): they have no fog grid (`G_FowTerrainViewers`), so
+`G_FowPlayerCanHoverEntity` put every enemy in their fog and a Neutral Hostile creep refused every script cast at
+one. `tools/parity/probes/neutral-fogged-target.j` had a Kobold Geomancer's Slow taken at noon at a Footman 200,
+1457 and 2991 away, past any creep's sight, with `IsUnitVisible(footman, Neutral Hostile)` true at each distance.
+At midnight the same creeps were asleep and refused it (our script-made creeps never sleep, #2255). Hidden and
+invisible targets are still refused. Test: `games/warcraft-3/game/tests/t_creep_target_orders.c`.
+
 The engine (`skills/s_arrow_cast.c`) begins the cast in `attack_melee` and `attack_ranged` when the swing carries
 an armed arrow (`S_AttackArmOneShot`'s one-shot status). It keeps the cast in `unitState_t.arrow_cast` (save 221).
 EFFECT fires at the damage point in `damage_target` and `throw_missile`, with its triggers run at once through

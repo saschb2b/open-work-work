@@ -94,17 +94,29 @@ BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
 }
 
 
-/* Ancestral Spirit raises original Tauren and both Spirit Walker forms;
- * resurrection retains the corpse edict and hence its authored form. */
+/* A corpse Ancestral Spirit raises: an original Tauren or either Spirit Walker form, not a Hero, of the caster's
+ * player; resurrection retains the corpse edict and hence its authored form. */
+static bool ancestral_spirit_raises(edict_t const *caster, edict_t *target) {
+    return G_UnitIsRaisableCorpse(target) && !G_UnitIsHero(target) && target->s.player == caster->s.player &&
+           (target->class_id == MAKEFOURCC('o','t','a','u') || target->class_id == MAKEFOURCC('o','s','p','m') ||
+            target->class_id == MAKEFOURCC('o','s','p','w'));
+}
+
+/* Whether the player has the food the raised corpse takes back (none for a no-food unit). 1.29.2 refused a script's
+ * every Ancestral Spirit order at the food cap and took it once the cap was raised (ancestral-spirit-orders.j); its AI
+ * gave the immediate order and stopped there (#581). */
+bool S_AncestralSpiritFits(edict_t *caster, edict_t *corpse) {
+    food_t const *food = G_GetFood(corpse);
+    return corpse->data.UnitBalance && ((food && food->nofood) ||
+        G_PlayerHasFoodFor(G_GetPlayerClientByNumber(caster->s.player), corpse->data.UnitBalance->foodUsed));
+}
+
+/* The nearest such corpse within Rng, or within Rng of its edge for the AI. */
 edict_t *S_AncestralSpiritTarget(edict_t *caster, abilityitem_t const *spell, bool ai) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float range = S_SpellRange(spell->code, level), nearest = 0.0f;
     edict_t *selected = NULL;
-    FILTER_EDICTS(target, G_UnitIsRaisableCorpse(target) &&
-                  (target->class_id == MAKEFOURCC('o','t','a','u') ||
-                   target->class_id == MAKEFOURCC('o','s','p','m') ||
-                   target->class_id == MAKEFOURCC('o','s','p','w')) && !G_UnitIsHero(target) &&
-                  target->s.player == caster->s.player) {
+    FILTER_EDICTS(target, ancestral_spirit_raises(caster, target)) {
         float distance = Vector2_distance(&target->s.origin2, &caster->s.origin2);
         float reach = range + (ai ? MAX(0.0f, target->collision) : 0.0f);
         if ((range <= 0.0f || distance <= reach) && (!selected || distance < nearest)) {
@@ -133,11 +145,22 @@ BZ_ABILITY_PROC(CAbilityAncestralSpirit) {
         S_AIAncestralSpirit(ent);
         return true;
     }
+    /* Fix (#1765): "ancestralspirittarget" (852491) at a corpse, which 1.29.2 takes from a script and walks into range
+     * for (tools/parity/probes/ancestral-spirit-orders.j). Its button and "ancestralspirit" take no target, and
+     * "ancestralspirit" at a unit stays refused, as in 1.29.2; the engine refused both. */
+    if (msg == A_ISSUED_TARGET_ORDER) {
+        if (!call->order || G_OrderId(call->order) != G_OrderId("ancestralspirittarget"))
+            return ABILITY_ORDER_UNHANDLED;
+        return ancestral_spirit_raises(ent, call->entity) && S_IssueAimedSpell(ent, call->item->code, call->entity) ?
+            ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
+    }
     if (msg == A_VALIDATE || msg == A_EXECUTE) {
-        /* Only the AI orders an explicit corpse. Manual casts still search by centre distance. */
+        /* An aimed cast names its corpse: the AI's, which found it within reach (S_AIAncestralSpirit), and a target
+         * order's, which the walk brings into range. One without searches by centre distance. */
         edict_t *aim = call->target ? call->target->entity : NULL;
-        edict_t *corpse = S_AncestralSpiritTarget(ent, call->item, aim != NULL);
-        if (!corpse || (aim && aim != corpse)) return false;
+        edict_t *corpse = aim ? (ancestral_spirit_raises(ent, aim) ? aim : NULL) :
+            S_AncestralSpiritTarget(ent, call->item, false);
+        if (!corpse || !S_AncestralSpiritFits(ent, corpse)) return false;
         if (msg == A_EXECUTE) ancestral_spirit_execute(ent, corpse, call->item);
         return true;
     }
