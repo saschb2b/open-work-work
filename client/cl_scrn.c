@@ -193,6 +193,8 @@ void SCR_SetupViewBlend(viewDef_t *view, player_t const *ps, texture_t const *co
     }
 }
 
+static bool SCR_LayoutLayerVisible(uint32_t layer);
+
 /* A RDF_FILL_SCISSOR world covers the whole window so the map shows beside a centred HUD root, but inside the root
  * only the camera image shows, as before: the bands above and below it stay black, so the console's transparent
  * holes never show terrain.  At 4:3 the root is the whole scene and the window looks as it always did. */
@@ -200,9 +202,10 @@ void SCR_DrawWorldMask(void) {
     rect_t const root = SCR_LayoutSceneRect(), view = cl.viewDef.viewport;
     float const top = (1.0f - view.y - view.h) * UI_BASE_HEIGHT, bottom = (1.0f - view.y) * UI_BASE_HEIGHT;
     if (!(cl.viewDef.rdflags & RDF_FILL_SCISSOR) || CL_Canvas()->full_width) return;
-    /* The backing belongs to the background layer. Keeping it when that layer
-     * was hidden left black rectangles across an otherwise full-screen world. */
-    if (cl.playerstate.uiflags & (1u << LAYER_BACKGROUND)) return;
+    /* The backing belongs to the console it fills in. Fix (#1344): it was kept unless the background layer was
+     * hidden, so a view with no console authored at all (a replay through a computer's perspective) or one hidden
+     * (an observer's full-screen camera hides both) left black rectangles across an otherwise full-screen world. */
+    if (!SCR_LayoutLayerVisible(LAYER_CONSOLE)) return;
     re.DrawFill(&MAKE(rect_t, root.x, 0.0f, root.w, top), COLOR32_BLACK);
     re.DrawFill(&MAKE(rect_t, root.x, bottom, root.w, UI_BASE_HEIGHT - bottom), COLOR32_BLACK);
 }
