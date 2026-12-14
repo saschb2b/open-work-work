@@ -62,7 +62,9 @@ A Peon leaving a finished building goes back to gold (#1705). In 1.29.2 a Peon t
 Burrow 1341 from its mine came out with the current order `harvest` (852018) and walked the 1162 to the mine. Peasants
 whose Farms finished 450 from the mine stood idle (`tools/parity/probes/econ-build-return.j`). `G_ReleaseConstructionWorker`
 therefore starts `harvest_auto_start_gold` for a completed `CONSTRUCTION_ORC` worker and publishes a `harvest` target
-order on the mine it picked, so `GetUnitCurrentOrder` reads it. A worker without Harvest, or with no mine to go to,
+order on the mine it picked, so `GetUnitCurrentOrder` reads it. Before that `harvest` event comes an immediate order
+event with the nameless order 851974 (`ORDER_ID_NAMELESS`), as 1.29.2 fired both at the Burrow's construct-finish
+(`tools/parity/probes/econ-build-order.j`, #2123). A worker without Harvest, or with no mine to go to,
 stands as before. Human builders keep their own rule in `repair_stop_reason`: only a finished Town Hall sends its
 Repair workers to `autoharvestgold`. A Wisp and a Mur'gul Slave, which also build from inside, stand idle with order 0
 when their building is done: in 1.29.2 a Wisp left its Moon Well 52.55 s in, with its Tree of Life's mine entangled

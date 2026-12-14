@@ -5,10 +5,10 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
 #include "ai/bot_defend.h"
+#include "core/g_event_order.h"
 
 #define BOT_CONTROL_COMPUTER 1 // JASS mapcontrol; common.j's MAP_CONTROL_COMPUTER, as gameClient_t.jass.controller holds it
 #define BOT_GATHER_RANGE 856.0f // world units from the home; 1.29.2 gathered a Footman 855 away, not one 858 away
-#define BOT_ORDER_HOME 851974 // order id; nameless, issued twice by a gathered unit as it arrives home
 
 /* A melee script with separate captain homes sent its Footman and Priest to the defence captain. */
 static botCaptain_t const *G_BotHomeCaptain(edict_t const *unit) {
@@ -74,7 +74,7 @@ static bool G_BotSpawnGuard(edict_t *unit) {
 
 static void G_BotArrived(edict_t *unit) {
     FOR_LOOP(i, 2) {
-        G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+        G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
         G_EndCurrentOrder(unit);
     }
 }
@@ -87,7 +87,7 @@ void G_BotReturnToSpawn(bot_t *bot) {
         edict_t *unit = it->unit;
         if (unit->spawn_time != it->spawn_time || !G_BotSpawnGuard(unit) || &level.bots[unit->s.player] != bot) continue;
         if (it->state == BOT_HOMING_OUT) {
-            if (G_GetIssuedOrderId(unit) != BOT_ORDER_HOME ||
+            if (G_GetIssuedOrderId(unit) != ORDER_ID_NAMELESS ||
                 !unit_issueorder(unit, "attack", &unit->orders->creep_guard_origin)) continue;
             it->state = BOT_HOMING_GATHERED;
         } else {
@@ -122,7 +122,7 @@ void G_BotMoveEnded(edict_t *unit) {
         FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
             if (it->unit == unit && it->spawn_time == unit->spawn_time && it->state == BOT_HOMING_OUT) return;
     }
-    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+    G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
     G_EndCurrentOrder(unit);
     if (G_BotSpawnGuard(unit)) {
         bot_t *bot = &level.bots[unit->s.player];
@@ -148,7 +148,7 @@ static void G_BotWalkBack(botHoming_t *it, botCaptain_t const *captain) {
     uint32_t const count = (attack || it->idle_order) + G_BotBlockedPoint(unit);
     it->idle_order = 0;
     FOR_LOOP(i, count) {
-        G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+        G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
         G_EndCurrentOrder(unit);
         G_BotWalkHome(unit, captain);
     }
@@ -250,7 +250,7 @@ bool G_BotGatherer(edict_t *unit, edict_t *target) {
     G_BotListSet(&bot->gatherers, &ARRAY_COUNT(bot->gatherers), unit, true);
     if ((unit->harvest && (unit->harvest->gold || unit->harvest->lumber)) ||
         !(wood ? S_HarvestCanLumber(unit) : !S_GoldMineIsOverlay(target) && S_HarvestCanGold(unit))) return false;
-    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+    G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
     G_EndCurrentOrder(unit);
     return unit_issuetargetorder(unit, wood ? "smart" : "harvest", target);
 }
@@ -259,7 +259,7 @@ bool G_BotGatherer(edict_t *unit, edict_t *target) {
  * 851974s. 1.29.2 gave a new worker this (#1191) and a recycled gold worker the same after a first stop (#1170). */
 static void G_BotWorkerOrders(edict_t *unit, edict_t *job) {
     cstring_t const order = job && job->targtype == TARG_TREE ? "smart" : "harvest";
-    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+    G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
     G_EndCurrentOrder(unit);
     if (job) unit_issuetargetorder(unit, order, job);
     G_PublishGuardOrders(unit);
@@ -361,7 +361,7 @@ static void G_BotHomeFight(botHoming_t *it, botCaptain_t const *captain) {
     if (alive && G_GetIssuedOrderId(unit) == G_OrderId("attack")) return;
     it->foe = NULL, it->state = BOT_HOMING_OUT;
     if (alive) return;
-    G_PublishIssuedImmediateOrder(unit, BOT_ORDER_HOME, unit->s.player, "");
+    G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
     G_EndCurrentOrder(unit);
     unit_issueorder(unit, "attack", &it->foe_at);
     if (captain->home_valid) G_BotGather(it, captain);
