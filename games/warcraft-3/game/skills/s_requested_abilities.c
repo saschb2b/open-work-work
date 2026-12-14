@@ -9,6 +9,8 @@
 #define EARTHQUAKE_DEFORM_UPDATE_MS 200 // ms; five random height fields per pulse, slow enough to read as ground motion
 #define EARTHQUAKE_DEFORM_MIN_DELTA -48.0f // world units; lowest random vertex offset, large enough to see at game zoom
 #define EARTHQUAKE_DEFORM_MAX_DELTA 48.0f // world units; highest random vertex offset, symmetric with the minimum
+#define BLADESTORM_TICK_MS 200u // milliseconds; 1.29.2 splits AOww's DataA (damage per second) into five ticks a second, the
+                               // first one tick after the cast and the last on the expiry (#1789); AOww names no interval
 #define ID_CHAIN_LIGHTNING_VISIT MAKEFOURCC('C', 'L', 'v', 's')
 #define CHAIN_LIGHTNING_JUMP_MS 250
 #define CHAIN_LIGHTNING_BOLT_MS 2000
@@ -49,8 +51,9 @@ static void target_status_execute(edict_t *caster, spellTarget_t st, abilityitem
                                   S_SpellResistantDuration(spell->code, level, st.entity));
 }
 
+/* Data cell `data` times `scale` to every enemy in the area: a per-second cell scaled to one tick. */
 static void radial_damage_status(edict_t *caster, vec2_t point, abilityitem_t const *spell,
-                                 uint32_t data, bool exclude_air) {
+                                 uint32_t data, bool exclude_air, float scale) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     bool const is_whirlwind = spell && S_SpellAbilityForCode(spell->code)->proc == CAbilityWhirlwind;
@@ -58,7 +61,7 @@ static void radial_damage_status(edict_t *caster, vec2_t point, abilityitem_t co
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
                   (!exclude_air || G_UnitTargetType(target) != TARG_AIR) &&
                   Vector2_distance(&target->s.origin2, &point) <= area) {
-        int const dmg = (int)MAX(1.0f, S_SpellData(spell->code, level, data));
+        float const dmg = MAX(1.0f, S_SpellData(spell->code, level, data)) * scale;
         if (is_whirlwind) S_SpellDamageUltimate(target, caster, dmg, false);
         else S_SpellDamage(target, caster, dmg);
         if (buff && !M_IsDead(target))
@@ -180,15 +183,17 @@ void whirlwind_think(edict_t *ent) {
     /* Retail Bladestorm is non-channeled so the Blademaster moves freely while
      * spinning; it ends only when its duration expires or the caster dies. */
     bool const active = is_bladestorm ? (caster && !M_IsDead(caster)) : S_SpellChannelActive(ent);
-    if (!active || G_Time() >= ent->spawn_time) {
+    /* Fix (#1789): DataA per second in five ticks from 0.2 s to the expiry, the last tick on it; before, the whole
+     * DataA landed at the cast and then once a second, and the tick due on the expiry was dropped. */
+    if (!active || G_Time() > ent->spawn_time) {
         whirlwind_finish(ent);
         return;
     }
-    if (ent->freetime && G_Time() < ent->freetime) return;
+    if (G_Time() < ent->freetime) return;
     if (is_bladestorm)
         ent->s.origin2 = caster->s.origin2;
-    radial_damage_status(caster, ent->s.origin2, &item, 1, is_bladestorm);
-    ent->freetime = G_Time() + 1000;
+    radial_damage_status(caster, ent->s.origin2, &item, 1, is_bladestorm, BLADESTORM_TICK_MS / 1000.0f);
+    if ((ent->freetime += BLADESTORM_TICK_MS) > ent->spawn_time) whirlwind_finish(ent);
 }
 
 static void whirlwind_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
@@ -213,7 +218,7 @@ static void whirlwind_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
         }
     }
     thinker->think = whirlwind_think;
-    whirlwind_think(thinker);
+    thinker->freetime = G_Time() + BLADESTORM_TICK_MS;
 }
 
 /* Chemical Rage uses the same Alchemist model in both forms.  Keep the
