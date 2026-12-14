@@ -6,15 +6,24 @@ returned, misaligned loads, signed overflow, shifts out of range, null passed wh
 findings are listed in `tests/lint/sanitizers.txt`, which only shrinks: a pull request may fix findings, never add
 one.
 
+The CI job `sanitizers (ASan + UBSan, Linux)` runs on every code pull request and `dev` push. Owner decision
+2026-12-14: it becomes a required check of `dev`'s ruleset once it has run for a few days without a finding that
+comes and goes between runs of the same code.
+
 ## Running it
 
 | Command | What it does |
 |---|---|
 | `tools/oww.py test SUITE PATTERN --asan` | The suite's program built with both sanitizers in `build/asan/`, its tests matching PATTERN run, each finding printed as `sanitizer: <finding>` and counted as a failure |
 | `make SANITIZE=1 build` | The whole build instrumented; use a tree of its own (`BIN_DIR=build/asan/bin LIB_DIR=build/asan/lib`) or a checkout with no debug build, since every library must carry the instrumentation |
-| `make -k SANITIZE=1 test > build/sanitizers.log 2>&1` | What CI runs, in the default tree |
-| `python3 tools/sanitizer_report.py build/sanitizers.log` | The run's findings against the baseline: fails on a new one, lists those no longer seen |
-| `python3 tools/sanitizer_report.py build/sanitizers.log --update` | Rewrites the baseline from a full run; only after fixing findings |
+| `make -k SANITIZE=1 test > build/sanitizers.log 2>&1` | What CI runs, in the default tree, with `log_path=build/sanitizers/asan` and `.../ubsan` added to the options below |
+| `python3 tools/sanitizer_report.py build/sanitizers.log build/sanitizers` | The run's findings against the baseline: fails on a new one, lists those no longer seen |
+| `python3 tools/sanitizer_report.py sanitizers.log sanitizers --update` | Rewrites the baseline, from CI's `sanitizers-log` artifact (`gh run download RUN -n sanitizers-log`) and only after fixing findings |
+
+**The baseline is CI's.** GCC 13 on CI attributes some frames differently than a newer local compiler, so a local
+full run may list findings CI does not, and the reverse. Reproduce locally; rewrite the baseline from CI's artifact.
+The suites run in parallel, so CI has each process write its reports to a file of its own (`log_path`): in one log
+they interleave and lose their stack traces.
 
 Sanitizers need GCC or Clang on Linux or macOS; MinGW has no ASan. The run is about twice as slow as the debug
 build. `SANITIZE=1` compiles with `-fsanitize=address,undefined -fsanitize-recover=address,undefined
@@ -23,9 +32,9 @@ build. `SANITIZE=1` compiles with `-fsanitize=address,undefined -fsanitize-recov
 
 ## Reading a finding
 
-A finding is one line: the ASan error kind or `ubsan` and the check, then the function and file of the first stack
-frame in this repository (library frames are skipped). Line numbers are left out so an unrelated edit does not move
-a finding.
+A finding is one line: the ASan error kind with the function and file of the first stack frame in this repository
+(library frames are skipped), or `ubsan`, the check and the file it fired in. Line numbers are left out so an
+unrelated edit does not move a finding.
 
 | Finding | Usually means |
 |---|---|
