@@ -534,7 +534,7 @@ TEST(wc3_custom_maps, set_unit_use_food_takes_a_unit_out_of_its_owners_food) {
         "endfunction\n"));
 }
 
-/* X Hero Siege F-Day staggers its golems' Thunder Clap with BlzSetUnitAbilityCooldown (0-based level); the fixture's
+/* X Hero Siege F-Day staggers its golems' Thunder Clap with BlzSetUnitAbilityCooldown (1-based level, #1462); the fixture's
  * Holy Light stands in. The value belongs to that unit's ability: the next cast's cooldown and the getter, not
  * another unit's copy or the type's data; removing the ability forgets it. */
 TEST(wc3_custom_maps, unit_ability_cooldown_is_set_per_unit_and_level) {
@@ -544,14 +544,14 @@ TEST(wc3_custom_maps, unit_ability_cooldown_is_set_per_unit_and_level) {
         "function main takes nothing returns nothing\n"
         "    local unit a = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
         "    local unit b = CreateUnit(Player(0), 'hfoo', 64.0, 0.0, 0.0)\n"
-        "    local real stock = BlzGetAbilityCooldown('AHhb', 0)\n"
+        "    local real stock = BlzGetAbilityCooldown('AHhb', 1)\n"
         "    call UnitAddAbility(a, 'AHhb')\n"
         "    call UnitAddAbility(b, 'AHhb')\n"
-        "    call BlzSetUnitAbilityCooldown(a, 'AHhb', 0, 11.5)\n"
-        "    call BJassAssert(BlzGetUnitAbilityCooldown(a, 'AHhb', 0) == 11.5, \"set\")\n"
-        "    call BJassAssert(BlzGetUnitAbilityCooldown(a, 'AHhb', 1) == BlzGetAbilityCooldown('AHhb', 1), \"lvl 2\")\n"
-        "    call BJassAssert(BlzGetUnitAbilityCooldown(b, 'AHhb', 0) == stock, \"other unit\")\n"
-        "    call BJassAssert(BlzGetAbilityCooldown('AHhb', 0) == stock, \"type data\")\n"
+        "    call BlzSetUnitAbilityCooldown(a, 'AHhb', 1, 11.5)\n"
+        "    call BJassAssert(BlzGetUnitAbilityCooldown(a, 'AHhb', 1) == 11.5, \"set\")\n"
+        "    call BJassAssert(BlzGetUnitAbilityCooldown(a, 'AHhb', 2) == BlzGetAbilityCooldown('AHhb', 2), \"lvl 2\")\n"
+        "    call BJassAssert(BlzGetUnitAbilityCooldown(b, 'AHhb', 1) == stock, \"other unit\")\n"
+        "    call BJassAssert(BlzGetAbilityCooldown('AHhb', 1) == stock, \"type data\")\n"
         "endfunction\n"));
     first = unit_at(MAKEFOURCC('h','f','o','o'), 0.0f);
     second = unit_at(MAKEFOURCC('h','f','o','o'), 64.0f);

@@ -327,24 +327,6 @@ uint32_t BlzPauseUnitEx(jass_t *j) {
     return 0;
 }
 
-/* Ability data reads take a 0-based level like every Reforged ability native; G_AbilityLevel counts from 1. */
-uint32_t BlzGetAbilityCooldown(jass_t *j) {
-    abilityLevel_t const *row = G_AbilityLevel((uint32_t)jass_checkinteger(j, 1), (uint32_t)MAX(0, jass_checkinteger(j, 2)) + 1);
-    return jass_pushnumber(j, row ? row->cool : 0.0f);
-}
-uint32_t BlzGetUnitAbilityCooldown(jass_t *j) {
-    edict_t *unit = jass_checkhandle(j, 1, "unit");
-    uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
-    uint32_t const level = (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1;
-    abilityLevel_t const *row = unit ? G_AbilityLevel(code, level) : NULL;
-    return jass_pushnumber(j, row && G_UnitAbilityLevel(unit, code) ? S_SpellUnitCooldown(unit, code, level) : 0.0f);
-}
-uint32_t BlzGetUnitAbilityManaCost(jass_t *j) {
-    edict_t *unit = jass_checkhandle(j, 1, "unit");
-    uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
-    abilityLevel_t const *row = unit ? G_AbilityLevel(code, (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1) : NULL;
-    return jass_pushinteger(j, row && G_UnitAbilityLevel(unit, code) ? (int32_t)row->cost : 0);
-}
 /* An ability handle names the rawcode a unit has; field reads go to that ability's level data. */
 uint32_t BlzGetUnitAbility(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");

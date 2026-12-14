@@ -8,11 +8,11 @@ and map-script behavior, but do not replace the native declarations.
 Cooldown control registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
 `BlzEndUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldownRemaining`. They use the
 same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown` reads the type's data (level
-0-based). `BlzSetUnitAbilityCooldown` sets one rank of one unit's ability: `unitState_t.cooldown_sets` holds up to
+1-based, as every 1.29.2 Blz ability native: [ability levels](../../docs/games/warcraft-3/reforged-maps.md#ability-levels)). `BlzSetUnitAbilityCooldown` sets one rank of one unit's ability: `unitState_t.cooldown_sets` holds up to
 `MAX_UNIT_COOLDOWN_SETS` entries of rawcode, 1-based level and seconds (`S_SpellSetUnitCooldown` in `s_spell.c`).
 The rank's next cooldown (`S_SpellStartCooldown` through `S_SpellUnitCooldown`) and `BlzGetUnitAbilityCooldown`
 read the entry, and `UnitRemoveAbility` forgets the ability's entries, as retail drops the ability object with its
-fields. A unit that does not have the ability is ignored. Other per-unit ability fields (`BlzSetUnitAbilityManaCost`
+fields. A unit that does not have the ability is ignored. Other per-unit ability fields (`BlzSetUnitAbilityManaCost`, #1509,
 and the 1.31 `BlzSetAbility*Field` natives) are not registered. See
 [ability identity and cooldown ownership](../../docs/games/warcraft-3/ability-system.md#rawcode-and-procedure-identity).
 

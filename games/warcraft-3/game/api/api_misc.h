@@ -2292,13 +2292,22 @@ uint32_t BlzSetAbilityTooltip(jass_t *j) {
     if (!warned) { warned = true; fprintf(stderr, "WC3: BlzSetAbilityTooltip is not implemented; ignoring\n"); }
     return 0;
 }
-/* The authored Tip for a 0-based level, unformatted, from the profile list the command card shows. */
-uint32_t BlzGetAbilityTooltip(jass_t *j) {
+/* BlzGetAbility[Activated|Research][Extended]Tooltip(abilCode, level): the ability's profile text under key, the
+ * entry for the 1-based level the script names, or the last entry outside the list (0, -1, 4 of three), with its
+ * <code,field> tags filled in, as 1.29.2 answers. The level used to be read as 0-based, a level past the list gave
+ * the whole list, and the tags stayed raw (#1462). */
+static uint32_t JassAbilityTip(jass_t *j, cstring_t key) {
     uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
     int32_t const level = jass_checkinteger(j, 2);
-    cstring_t const tip = G_StringForLevel(FindConfigValue(GetClassName(code), STR_TIP), (uint32_t)MAX(0, level) + 1);
-    return jass_pushstring(j, tip ? tip : "");
+    cstring_t const text = FindConfigValue(GetClassName(code), key);
+    uint32_t const count = G_StringLevelCount(text);
+    return jass_pushstring(j, G_ScriptTooltipString(text, level >= 1 && (uint32_t)level <= count ? (uint32_t)level : count));
 }
+uint32_t BlzGetAbilityTooltip(jass_t *j) { return JassAbilityTip(j, STR_TIP); }
+uint32_t BlzGetAbilityActivatedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UNTIP); }
+uint32_t BlzGetAbilityActivatedExtendedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UNUBERTIP); }
+uint32_t BlzGetAbilityResearchTooltip(jass_t *j) { return JassAbilityTip(j, "Researchtip"); }
+uint32_t BlzGetAbilityResearchExtendedTooltip(jass_t *j) { return JassAbilityTip(j, "Researchubertip"); }
 /* Retail 1.31+ BlzGetAbilityIcon returns Art for abilities as well as unit, item, and upgrade rawcodes. */
 uint32_t BlzGetAbilityIcon(jass_t *j) {
     uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
@@ -2322,12 +2331,7 @@ uint32_t BlzSetAbilityExtendedTooltip(jass_t *j) {
     if (!warned) { warned = true; fprintf(stderr, "WC3: BlzSetAbilityExtendedTooltip is not implemented; ignoring\n"); }
     return 0;
 }
-uint32_t BlzGetAbilityExtendedTooltip(jass_t *j) {
-    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
-    int32_t const level = jass_checkinteger(j, 2);
-    cstring_t const tip = G_StringForLevel(FindConfigValue(GetClassName(code), STR_UBERTIP), (uint32_t)MAX(0, level) + 1);
-    return jass_pushstring(j, tip ? tip : "");
-}
+uint32_t BlzGetAbilityExtendedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UBERTIP); }
 static void JassAbilityButtonPos(uint32_t code, int *x, int *y) {
     cstring_t const pos = FindConfigValue(GetClassName(code), STR_BUTTONPOS);
     *x = 0, *y = 0;
