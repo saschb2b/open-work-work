@@ -272,11 +272,15 @@ Probe: `python3 tools/oww.py parity tools/parity/probes/fog-modifier-radius.j --
 `(4)LostTemple.w3m`, measures retail through `tools/oww.py retail` and compares all 400 rows with ours.
 `tools/parity/probes/fog-state-radius.j` does the same for direct `SetFogStateRadius` (visible and fogged),
 `CreateFogModifierRadiusLoc` and started `FOGGED` modifiers: all write the same tiles, and a direct visible write
-has turned fogged by the next fog update. Open Work Work: `G_FowSetModifierTiles()` (`g_fow.c`) writes those tiles
-into the 32-unit grid for modifiers and, through `G_FowApplyModifierImmediately()`, for the two `SetFogStateRadius`
-natives, with the one- and two-tile shapes as the measured `g_fow_small_modifier` table
-(`wc3_fog_modifier_radius.*`). Not measured: `MASKED` radius writes (same writer here) and the reveals of Far Sight
-and the Flare Gun, which still write a disc of fine cells through `G_FowSetStateRadius()`.
+has turned fogged by the next fog update. `tools/parity/probes/reveal-spells.j` casts Far Sight (600 and 1800, on a
+tile corner and offset by (37, 45)) and the Flare Gun (1800) at midnight: they light the same tiles as a modifier of
+their area.
+
+Open Work Work: `G_FowSetModifierTiles()` (`g_fow.c`) writes those tiles into the 32-unit grid for modifiers and,
+through `G_FowSetStateRadius()` and `G_FowApplyModifierImmediately()`, for the two `SetFogStateRadius` natives and the
+reveals of Far Sight, the Flare Gun and the Crystal Ball, with the one- and two-tile shapes as the measured
+`g_fow_small_modifier` table (`wc3_fog_modifier_radius.*`, `wc3_reveal_spell_tiles.*`). Not measured: `MASKED`
+radius writes (same writer here) and the Crystal Ball (same writer as the Flare Gun here).
 
 ## Camera And Consumers
 

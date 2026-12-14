@@ -1178,13 +1178,15 @@ TEST(retail_item_effect, clarity_potion_regenerates_mana_and_interrupts_on_damag
 
 
 /* Retail Flare Gun (fgun/AIfa) is a charged, point-targeted Flare. */
+/* The area is a non-stock 256, two tiles: 1.29.2 lights nothing for a reveal under one tile (fog-and-cinematics.md,
+ * Radius modifiers), so the 100 this had would reveal nothing. */
 TEST(retail_item_effect, flare_gun_targets_a_point_and_reveals_authored_radius) {
     char const *ability_slk =
         "ID;PWXL;N;EBB;Y2;X5\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
         "C;Y1;X4;K\"Dur1\"\nC;Y1;X5;K\"Area1\"\n"
         "C;Y2;X1;K\"AIfa\"\nC;Y2;X2;K\"AIfa\"\nC;Y2;X3;K\"1\"\n"
-        "C;Y2;X4;K\"20\"\nC;Y2;X5;K\"100\"\nE\n";
+        "C;Y2;X4;K\"20\"\nC;Y2;X5;K\"256\"\nE\n";
     char const *items =
         "ID;PWXL;N;EBB;Y2;X4\n"
         "C;Y1;X1;K\"itemID\"\nC;Y1;X2;K\"abilList\"\n"
