@@ -148,6 +148,8 @@ typedef struct cvar_s {
     uint32_t flags;
     bool modified;
     cstring_t description; /* shown on tab-complete; set via Cvar_Describe */
+    string_t saved; /* CVAR_CMDLINE: the value before the command line set it, which config.cfg keeps; NULL when no
+                     * config had set it, and config.cfg then leaves it out */
 } cvar_t;
 
 enum {
@@ -155,6 +157,8 @@ enum {
     FLAG(CVAR_UI, 1), /* preference that server-authored UI controls may edit; see docs/architecture/client-windows.md */
     FLAG(CVAR_USERINFO, 2), /* preference the game is told: "userinfo <name> <value>" before begin and on each change
                              * in a game (client/cl_userinfo.c, Quake 2's userinfo cvars) */
+    FLAG(CVAR_CMDLINE, 3), /* value from the command line (+set, +<cvar> value), for this run only: config.cfg writes
+                            * `saved` instead, until any other set (a config, Options, the console) clears it */
 };
 
 typedef struct model {
@@ -601,6 +605,7 @@ void Cvar_ReleaseRetired(void); /* free values Cvar_Set replaced; only while no 
 cvar_t *Cvar_Get(cstring_t name, cstring_t value, uint32_t flags);
 cvar_t *Cvar_GetD(cstring_t name, cstring_t value, uint32_t flags, cstring_t description);
 cvar_t *Cvar_Set(cstring_t name, cstring_t value);
+cvar_t *Cvar_SetCommandLine(cstring_t name, cstring_t value); /* a run-only value: config.cfg keeps the config's */
 cvar_t *Cvar_SetValue(cstring_t name, float value);
 cstring_t Cvar_String(cstring_t name, cstring_t fallback);
 int Cvar_Integer(cstring_t name, int fallback);
