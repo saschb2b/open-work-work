@@ -57,6 +57,11 @@ TEST(wc3_aura_rescan, a_learned_rank_provides_its_aura_without_unit_ability_data
     T_FEQ(S_DevotionArmorBonus(footman), 3.0f, 0.001f);
     src->unit_state->ranks[0].level = 0;
     S_AuraProviderOwnershipChanged(src);
+    /* 1.29.2 keeps a removed aura to the second 2 s check without it (#1695, item-aura-linger.j's Devotion pair). */
+    T_FEQ(S_DevotionArmorBonus(footman), 3.0f, 0.001f);
+    level.time += AURA_UPDATE_MS;
+    T_FEQ(S_DevotionArmorBonus(footman), 3.0f, 0.001f);
+    level.time += AURA_UPDATE_MS;
     T_FEQ(S_DevotionArmorBonus(footman), 0.0f, 0.001f);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
