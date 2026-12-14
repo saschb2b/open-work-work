@@ -149,6 +149,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 hit points and mana under the portrait: invulnerable buildings, text too wide for the portrait | [docs/games/warcraft-3/portrait-hit-points.md](games/warcraft-3/portrait-hit-points.md) |
 | WC3 neutral shops, patrons, item/mercenary stock and purchase/pawn flow | [docs/games/warcraft-3/neutral-shops.md](games/warcraft-3/neutral-shops.md) |
 | WC3 Orc Burrow cargo, Load/Stand Down, occupant state, Burrow attack gating/scaling | [docs/games/warcraft-3/orc-burrows.md](games/warcraft-3/orc-burrows.md) |
+| WC3 script `load` and `unload` orders on a transport (Goblin Zeppelin), measured 1.29.2 | [docs/games/warcraft-3/transport-script-orders.md](games/warcraft-3/transport-script-orders.md) |
 | WC3 gold/lumber gain transactions and world-space `+N` presentation | [docs/games/warcraft-3/resource-gain-text.md](games/warcraft-3/resource-gain-text.md) |
 | WC3 Human Call to Arms, Peasant/Militia pairing, timed in-place transform, Back to Work | [docs/games/warcraft-3/call-to-arms-and-militia.md](games/warcraft-3/call-to-arms-and-militia.md) |
 | WC3 Polymorph (`Aply`), Ply1-Ply5 data, reversible morph presentation, dispel/JASS/save behavior | [docs/games/warcraft-3/polymorph.md](games/warcraft-3/polymorph.md) |
@@ -193,6 +194,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 command-button active highlight and the ability sentinel 255 | [docs/games/warcraft-3/building-construction/command-button-highlight.md](games/warcraft-3/building-construction/command-button-highlight.md) |
 | Where CreateUnit puts a structure in 1.29.2: grid snap, placement flags, the ring search off blocked ground | [docs/games/warcraft-3/create-structure-snap.md](games/warcraft-3/create-structure-snap.md) |
 | Where CreateUnit puts a unit next to units: squares of pathing cells, collision 0, Ghost and Locust (1.29.2 measured) | [docs/games/warcraft-3/unit-placement-cells.md](games/warcraft-3/unit-placement-cells.md) |
+| Where a trained, sold, revived or awakened unit leaves its building: the 32-unit ring walk past each pathing texture (1.29.2 measured) | [docs/games/warcraft-3/unit-exit-spot.md](games/warcraft-3/unit-exit-spot.md) |
 | WC3 race-specific construction strategies and remaining Human/Orc/Undead/Night Elf mechanic gaps | [docs/games/warcraft-3/race-mechanics.md](games/warcraft-3/race-mechanics.md) |
 | WC3 research queues, player tech state, attack/armor/movement effects, Night Elf Nature’s Blessing | [docs/games/warcraft-3/research-and-upgrades.md](games/warcraft-3/research-and-upgrades.md) |
 | WC3 research effects `rats` (attack speed), `rart` (armor type), `raud` (War Drums), `rauv` (Ultravision), `rlum` (lumber per trip), and which `UpgradeData.slk` effect codes are applied | [docs/games/warcraft-3/research-effect-coverage.md](games/warcraft-3/research-effect-coverage.md) |

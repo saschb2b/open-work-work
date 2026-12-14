@@ -110,7 +110,15 @@ Version 252 (browser 112) replaces `locustMember_t.next_acquire_ms` with `roam` 
 a locust picks its target at a roam point within `Area` of the caster, as 1.29.2 does, instead of scanning on a
 timer. Kept by the raw component record; `wc3_save.locust_swarm_member_target_and_return_credit_survive_save_load`.
 
-Version 253 (browser 113) renames the status of Sleep's grace from `BUst` to `BUsp`, the second token of Sleep's
+Version 253 (browser 113) reads a `Bam2` status's `data` word as `heroabilitystatus_t.pool`, Anti-magic Shell's
+absorb pool as a float (#1829, [Anti-Magic Shell](anti-magic-shell.md#data-flow)). Same bytes, new meaning;
+`wc3_ams_real_pool.a_save_keeps_a_fractional_pool`.
+
+Version 254 (browser 114) adds `goldMine_t.entered` (#1900, [mining gold](harvest-timing.md#how-open-work-work-paces-a-trip)):
+the level time a worker went into the mine, which it leaves the mining duration later; it replaces the worker's
+`ent->wait` countdown. A plain value in the raw component record; `wc3_mine_stay.a_save_keeps_the_entry_time`.
+
+Version 255 (browser 115) renames the status of Sleep's grace from `BUst` to `BUsp`, the second token of Sleep's
 BuffID, as 1.29.2 names it (#2156, `sleep-spell.j`). Only `BUsp` makes the target invulnerable now, so a saved `BUst`
 would load as a status with no state. Kept by the raw status record;
 `wc3_sleep_spell.the_grace_survives_a_save` saves inside the grace.

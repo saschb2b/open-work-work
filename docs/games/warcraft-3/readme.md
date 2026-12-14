@@ -126,6 +126,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Click And Box Selection Rules](selection-rules.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
+- [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
 - [Attack reaction delay](attack-reaction-delay.md): the random `ReactionDelay` wait before an Attack order walks,
   turns or swings, which orders take it, and the retail probes.
 - [Fleeing a hit](flee-when-hit.md): a unit that cannot answer a hit runs 300 from the hitter under an Attack order.
@@ -251,6 +252,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Building construction](building-construction.md) — the index of the construction pages: shared build/train tech availability, structure upgrades, cancel refunds, placement validation, Human construction and power building, Repair.
 - [Where CreateUnit puts a structure](create-structure-snap.md) — the 64-grid snap and the ring search off blocked ground, measured in 1.29.2.
 - [Where CreateUnit puts a unit next to units](unit-placement-cells.md) — squares of pathing cells, collision 0, Ghost and Locust, measured in 1.29.2.
+- [Where a trained or sold unit leaves its building](unit-exit-spot.md) — the 32-unit ring walk past each pathing texture, measured in 1.29.2.
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 
