@@ -3,7 +3,8 @@
 
 #define FOW_INVALID_CELL 0xffffffffu // sentinel; returned when a world point has no initialized FOW grid
 #define FOW_PATHING_PIXEL_SIZE 32.0f // world units; size of one pathTex pixel
-#define FOW_TREE_DILATION_CELLS 1 // FOW cells; canopy halo dilated around tree/occluder footprints
+#define FOW_TREE_DILATION_CELLS 1 // FOW cells; canopy halo dilated around occluder footprints (trees use tiles)
+#define FOW_TREE_REACH_TILES 64 // tiles; 8192 units, past any sight radius; bounds the tree walk's row buffers
 #define FOW_BLOCKER_LIGHT_MARGIN_CELLS 1 // FOW cells; rim margin revealing front-facing blockers
 #define FOW_REVEAL_CACHE_SLOTS 512 // entries; power-of-two open-addressed table for O(1) span lookup
 #define FOW_REVEAL_CACHE_PROBE 8 // slots; bounded linear probe window before LRU eviction
@@ -132,6 +133,10 @@ void G_FowTestResetRevealCache(void) {
  * this is only a traversal accelerator, not authoritative fog state. */
 static uint32_t *g_fow_blocker_words;
 static uint32_t g_fow_blocker_word_stride;
+/* #1189: one byte per terrain tile, set where a tree's origin lies. 1.29.2 shades trees per tile whatever their
+ * footprint; G_FowCaptureTreeReach reads it. Rebuilt with blocked; trees never enter the fine cells. */
+static uint8_t *g_fow_tree_tiles;
+static uint32_t g_fow_tree_tiles_w, g_fow_tree_tiles_h, g_fow_num_trees;
 #ifdef WC3_FOW_PACKED_MASK
 static bool g_fow_fast;
 #endif
@@ -496,6 +501,19 @@ static bool G_FowAnyBlockedInBox(int minx, int miny, int maxx, int maxy) {
     return false;
 }
 
+static bool G_FowTreeTileAt(int x, int y) {
+    return x >= 0 && y >= 0 && x < (int)g_fow_tree_tiles_w && y < (int)g_fow_tree_tiles_h &&
+           g_fow_tree_tiles[x + y * (int)g_fow_tree_tiles_w];
+}
+
+static bool G_FowAnyTreeInBox(int tx, int ty, int r) {
+    if (!g_fow_num_trees) return false;
+    for (int y = ty - r; y <= ty + r; y++)
+        for (int x = tx - r; x <= tx + r; x++)
+            if (G_FowTreeTileAt(x, y)) return true;
+    return false;
+}
+
 static bool G_FowAnyHigherCliffInBox(int miny, int maxy, uint8_t viewer_level) {
     if (!g_fow_has_cliffs || !g_fow_row_max_cliff) return false;
     miny = MAX(miny, 0);
@@ -730,6 +748,39 @@ static void G_FowCaptureBlockerRim(uint32_t cx, uint32_t cy, int radius_cells, u
     }
 }
 
+static void G_FowDarkenTile(fowScratch_t const *sc, int tx, int ty) {
+    int const n = FOW_CELLS_PER_TILE_SIDE;
+    for (int y = MAX(ty * n, sc->min_y); y <= MIN(ty * n + n - 1, sc->max_y); y++)
+        for (int x = MAX(tx * n, sc->min_x); x <= MIN(tx * n + n - 1, sc->max_x); x++)
+            sc->buf[(size_t)(y - sc->min_y + 1) * (size_t)sc->stride + (size_t)(x - sc->min_x + 1)] = 0;
+}
+
+/* #1189: 1.29.2 shades trees per tile, not by line of sight. Walk each quadrant outward from the viewer's tile: an
+ * axis tile takes sight from its inner neighbour, a diagonal tile from its inner diagonal one, and any other tile
+ * needs both its inner neighbour along the longer axis and its inner diagonal one. Sight goes on through a tile only
+ * when no tree stands in it; the tree's own tile is lit. One tree diagonal to the viewer so darkens its whole
+ * quadrant beyond. Fitted point for point to grove-pair.j, grove-grid.j and sight-range.j on Lost Temple; the old
+ * cone behind the tree's dilated footprint lit 8 to 24 points behind a tree half a tile off a tile corner. */
+static void G_FowCaptureTreeReach(int tx, int ty, int tiles, fowScratch_t const *sc) {
+    static uint8_t pass[2][FOW_TREE_REACH_TILES + 1];
+    int const r = MIN(tiles, FOW_TREE_REACH_TILES);
+    if (tiles > FOW_TREE_REACH_TILES)
+        fprintf(stderr, "WC3 fog: sight of %d tiles, trees shade only the nearest %d\n", tiles, FOW_TREE_REACH_TILES);
+    FOR_LOOP(quad, 4) {
+        int const sx = quad & 1 ? -1 : 1, sy = quad & 2 ? -1 : 1;
+        for (int j = 0; j <= r; j++) {
+            uint8_t *cur = pass[j & 1];
+            uint8_t const *prev = pass[!(j & 1)];
+            for (int i = 0; i <= r; i++) {
+                int const x = tx + sx * i, y = ty + sy * j;
+                bool lit = !j ? !i || cur[i - 1] : !i ? prev[0] : prev[i - 1] && (i > j ? cur[i - 1] : i < j ? prev[i] : 1);
+                cur[i] = (!i && !j) || (lit && !G_FowTreeTileAt(x, y));
+                if (!lit) G_FowDarkenTile(sc, x, y);
+            }
+        }
+    }
+}
+
 /* Read each tile at its low edge just as the source was snapped. Emit both fine
  * rows so a cast cannot leave a half-tile slit beside a canopy (#1171). */
 static void G_FowCaptureRow(fowScratch_t *sc, int y, int end_y, int x0, int x1) {
@@ -909,6 +960,7 @@ static void G_FowRevealOccludedToViewers(uint32_t cx, uint32_t cy, int tiles,
         double const blocker_rim_start = g_fow_test_perf_enabled ? gi.MonotonicMilliseconds() : 0.0;
 #endif
         if (any_blocked) G_FowCaptureBlockerRim(cx, cy, radius_cells, viewer_level, &sc);
+        if (g_fow_num_trees) G_FowCaptureTreeReach((int)cx / FOW_CELLS_PER_TILE_SIDE, (int)cy / FOW_CELLS_PER_TILE_SIDE, tiles + 1, &sc);
 #ifdef BZ_TESTS
         if (g_fow_test_perf_enabled)
             g_fow_test_perf_blocker_rim_ms += gi.MonotonicMilliseconds() - blocker_rim_start;
@@ -1065,9 +1117,6 @@ static bool G_FowBlockersChanged(void) {
 }
 
 static int G_FowBlockerDilation(edict_t const *ent) {
-    if (ent->targtype == TARG_TREE) {
-        return FOW_TREE_DILATION_CELLS;
-    }
     if (!(ent->svflags & SVF_MONSTER) && G_IsDestructable(ent) &&
         G_GetDestructable(ent)->occluder_height > 0.0f)
     {
@@ -1126,6 +1175,17 @@ static void G_FowMarkBlocker(edict_t const *ent) {
     if (!G_FowEntityIsBlocker(ent)) {
         return;
     }
+    /* #1189: a tree blocks the one tile holding its origin (G_FowCaptureTreeReach), not its pathing footprint. */
+    if (ent->targtype == TARG_TREE) {
+        cx = G_FowWorldToCellX(ent->s.origin.x);
+        cy = G_FowWorldToCellY(ent->s.origin.y);
+        if (cx != FOW_INVALID_CELL && cy != FOW_INVALID_CELL && g_fow_tree_tiles) {
+            uint8_t *tile = &g_fow_tree_tiles[cx / FOW_CELLS_PER_TILE_SIDE + cy / FOW_CELLS_PER_TILE_SIDE * g_fow_tree_tiles_w];
+            g_fow_num_trees += !*tile;
+            *tile = 1;
+        }
+        return;
+    }
 
     dilation = G_FowBlockerDilation(ent);
     if (G_FowMarkBlockerPathTex(ent, dilation)) {
@@ -1182,6 +1242,8 @@ static void G_FowRebuildBlockers(void) {
                (size_t)g_fow_blocker_word_stride * level.fow.height * sizeof(uint32_t));
     }
     level.fow.num_blocked = 0;
+    if (g_fow_tree_tiles) memset(g_fow_tree_tiles, 0, (size_t)g_fow_tree_tiles_w * g_fow_tree_tiles_h);
+    g_fow_num_trees = 0;
     FOR_LOOP(i, globals.num_edicts) {
         G_FowMarkBlocker(&g_edicts[i]);
     }
@@ -1283,11 +1345,12 @@ static void G_FowRevealForViewers(edict_t const *ent, float radius, uint32_t vie
                                                       (int)cx + radius_cells, (int)cy + radius_cells);
         bool const any_cliff = G_FowAnyHigherCliffInBox((int)cy - radius_cells, (int)cy + radius_cells,
                                                         viewer_level);
+        bool const any_tree = G_FowAnyTreeInBox((int)cx / FOW_CELLS_PER_TILE_SIDE, (int)cy / FOW_CELLS_PER_TILE_SIDE, tiles + 1);
 #ifdef BZ_TESTS
         if (g_fow_test_perf_enabled)
             g_fow_test_perf_blocked_check_ms += gi.MonotonicMilliseconds() - check_start;
 #endif
-        if ((any_blocked || any_cliff) && g_fow_capture_spans) {
+        if ((any_blocked || any_cliff || any_tree) && g_fow_capture_spans) {
             G_FowRevealOccludedToViewers(cx, cy, tiles, viewer_level, any_blocked, viewers);
             if (g_fow_perf_enabled) g_fow_perf_active_type = UINT32_MAX;
             return;
@@ -1587,6 +1650,8 @@ void G_FowShutdown(void) {
     SAFE_DELETE(level.fow.blocked, gi.MemFree);
     SAFE_DELETE(level.fow.rim_cells, gi.MemFree);
     SAFE_DELETE(g_fow_blocker_words, gi.MemFree);
+    SAFE_DELETE(g_fow_tree_tiles, gi.MemFree);
+    g_fow_tree_tiles_w = g_fow_tree_tiles_h = g_fow_num_trees = 0;
     SAFE_DELETE(g_fow_cliff_levels, gi.MemFree);
     SAFE_DELETE(g_fow_row_max_cliff, gi.MemFree);
     g_fow_has_cliffs = false;
@@ -1618,14 +1683,18 @@ void G_FowInit(void) {
     level.fow.blocked = gi.MemAlloc(cells);
     level.fow.rim_cells = gi.MemAlloc(cells * sizeof(*level.fow.rim_cells));
     ARRAY_COUNT(level.fow.rim_cells) = cells;
-    if (!level.fow.blocked || !level.fow.rim_cells) {
-        fprintf(stderr, "G_FowInit: failed to allocate %u-cell blocker grid and rim list\n", cells);
+    g_fow_tree_tiles_w = (level.fow.width + FOW_CELLS_PER_TILE_SIDE - 1) / FOW_CELLS_PER_TILE_SIDE;
+    g_fow_tree_tiles_h = (level.fow.height + FOW_CELLS_PER_TILE_SIDE - 1) / FOW_CELLS_PER_TILE_SIDE;
+    g_fow_tree_tiles = gi.MemAlloc((size_t)g_fow_tree_tiles_w * g_fow_tree_tiles_h);
+    if (!level.fow.blocked || !level.fow.rim_cells || !g_fow_tree_tiles) {
+        fprintf(stderr, "G_FowInit: failed to allocate %u-cell blocker grid, rim list and tree tiles\n", cells);
         G_FowShutdown();
         return;
     }
     g_fow_capture_spans = gi.MemAlloc((size_t)cells * sizeof(*g_fow_capture_spans));
     g_fow_capture_span_cap = g_fow_capture_spans ? cells : 0;
     memset(level.fow.blocked, 0, cells);
+    memset(g_fow_tree_tiles, 0, (size_t)g_fow_tree_tiles_w * g_fow_tree_tiles_h);
     g_fow_blocker_word_stride = (level.fow.width + 31) >> 5;
     g_fow_blocker_words = gi.MemAlloc((size_t)g_fow_blocker_word_stride *
                                       level.fow.height * sizeof(uint32_t));

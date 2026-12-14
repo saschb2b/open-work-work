@@ -131,23 +131,41 @@ positions with the full grove, then a single tree and cleared ground. Snap the c
 before looking up the cached spans. Cast far enough to include the last tile, then intersect
 the shadow mask with the same footprint used on an empty map.
 
-**A tree's shadow depends only on the tile that holds its origin** (#1189, measured 2026-12-14).
+**Trees shade per tile, by a walk outward from the viewer** (#1189, measured 2026-12-14).
 `tools/parity/probes/grove-pair.j` clears the grove around (1600, −6400) and plants one or two
 trees diagonally behind each other, at (+256, +256) and (+384, +384) from (1536, −6400), then
 the same pair moved half a tile east, north and both. In 1.29.2 all four pairs, and each near
-tree alone, cast exactly the same shadow at midnight and at noon, and the far tree adds nothing.
-Ours matches the unshifted pair and lights 8 to 16 points behind each shifted one, because our
-blocker is the tree's pathing footprint centred on its origin, dilated by one fine cell. Snapping a tree to its tile's
-lower-left corner before that footprint matches all 18 scenes, but `grove-grid.j` then differs in 38
-points instead of 18, and the east ray of `sight-range.j` closes at +320 instead of +576.
-Lost Temple's grove has every tree on a tile centre in y and alternately on a corner and a centre in
-x, so neither footprint fits both. Offline segment tests on the tile grid (from the viewer's point,
-tile centre or tile corners, to the target point, tile centre or tile corners, with tree squares from
-−48 to +32 units of margin) fit none of the three probes either; the closest misses 32, 14 and 66
-points. Retail's rule is still open; keep all three probes green when changing it.
+tree alone, cast exactly the same shadow at midnight and at noon, the far tree adds nothing, and
+the shadow is the whole quadrant beyond the near tree's tile, not a cone: every tile with
+x ≥ +2 and y ≥ +2 tiles from the viewer's tile is dark except the tree's own.
+
+The rule that reproduces all three probes point for point (`G_FowCaptureTreeReach` in `g_fow.c`):
+
+- a tree blocks only the terrain tile that holds its origin, whatever its pathing footprint;
+- tiles are walked quadrant by quadrant, outward from the viewer's tile;
+- a tile on the viewer's row or column is lit when its inner neighbour passes sight;
+- a tile on the viewer's diagonal is lit when its inner diagonal neighbour passes sight;
+- any other tile is lit only when both its inner neighbour along the longer axis and its inner
+  diagonal neighbour pass sight;
+- a lit tile passes sight on unless a tree stands in it; the viewer's own tile always passes.
+
+This walk only darkens tiles. The open-ground footprint, the octant shadowcast for higher cliffs
+and for other sight blockers (occluder destructables, units with an occluder height) and the
+rim pass below are unchanged, and trees no longer enter `level.fow.blocked`. Footprints and
+segment tests fit none of the probes (the closest earlier attempts missed 18 to 66 points).
+Tests: `t_tree_tile_sight.c` holds pair E and the full grove of `grove-grid.j`.
+
+The three probes are whole map scripts, so `tools/oww.py parity` cannot run them. Pack each with
+`maptool -script "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq -j PROBE.j -save PROBE.w3m`
+(`sight-range.j` with X=1600, Y=−6400), measure retail with `python3 tools/oww.py retail PROBE.w3m
+--result PROBE.txt`, and run ours with `python3 tools/oww.py shot Maps/PROBE.w3m --home DIR --frame 2500`
+(the result lands in `DIR/warcraft-3/CustomMapData/`; 1000 frames end before `grove-pair.j`'s 19
+scenes). Compare the `PAIR`, `GRID` and `RANGE` lines; all three must stay identical.
+
+Not measured: whether retail walks cliffs and other sight blockers the same way.
 
 The shadowcast lights the near face of an obstacle. The pass that lights the rest of the rim
-used to treat each newly lit cell as another source. That let neighboring trees carry light
+used to treat each newly lit cell as another source. That let neighboring blockers carry light
 to the sight limit in scan order. A rim cell now looks back toward the viewer for direct sight
 within one tile plus the two canopy margins. Cached spans still contain only runs of visible cells.
 
