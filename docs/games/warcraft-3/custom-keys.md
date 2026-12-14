@@ -2,7 +2,7 @@
 
 A player's own hotkeys, command-card positions and tooltips, read from a `CustomKeys.txt` in retail's format when the
 Gameplay option **Custom Keyboard Shortcuts** (`cl_custom_keys`) is on. Code: `CL_GameUserText`
-(`games/warcraft-3/common/world_w3.c`) reads the file on the player's machine, `games/warcraft-3/game/g_custom_keys.c`
+(`games/warcraft-3/common/world_w3.c`) reads the file on the player's machine, `games/warcraft-3/game/player/g_custom_keys.c`
 keeps it for the player; tests: `games/warcraft-3/game/tests/t_custom_keys.c` and `t_custom_keys_players.c`
 (`tools/oww.py test wc3-engine 'wc3_custom_keys*'`), `client_user_text.*` (wc3-engine) and `server_user_text.*`
 (server-net).

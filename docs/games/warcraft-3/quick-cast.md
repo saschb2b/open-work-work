@@ -37,7 +37,7 @@ change: the unit receives the same order a click gives.
    (`re.TraceEntity`, `re.TraceLocation`), `-` for what the cursor does not hit (all three over the HUD or a window).
    Escape's Cancel goes unwrapped. Letting go of that key (`Key_Event` in `client/keys.c`, unbound keys) sends
    `-quickcast <entity> <x> <y>` with the cursor again and the order words held at the press.
-2. `games/warcraft-3/game/g_quick_cast.c`: `CMD_QuickCast` runs the wrapped command through `G_ClientCommand`. If a
+2. `games/warcraft-3/game/player/g_quick_cast.c`: `CMD_QuickCast` runs the wrapped command through `G_ClientCommand`. If a
    spell's target mode was not open before and is now (`S_SpellTargetModeOpen`: `spell_cmd`'s callbacks), it
    clicks the cursor's target through the very `select` or `point` command the client's click sends. A mode that only
    takes points (`on_location_selected` without `on_entity_selected`, the client's `CURSOR_INPUT_LOCATION_POINT`)
