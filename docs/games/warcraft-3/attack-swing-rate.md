@@ -11,6 +11,9 @@ it. The code is `ai_melee`, `attack_swing_again`, `attack_melee_cooldown` and `a
 - **A swing starts at the first 100 ms tick at which its weapon cooldown (`cool1` over the attack-speed divisor) and
   the previous swing's backswing (`backSw1` over the divisor, from its hit) have both run out**, and the unit faces
   its target. The attack animation does not hold it: the rest of a longer animation is cut by the next swing.
+- **The swing counts from its deadline, not from its tick** ([#1702](https://github.com/saschb2b/open-work-work/issues/1702)):
+  the next deadline and the damage point carry the part of the tick that had passed, so swings come one cooldown
+  apart on average. See [the carried deadline](#the-carried-deadline).
 - A level 10 creep Blademaster (`cool1` 1.77, 39 agility at 0.02 a point: a divisor of 1.78) swings every 0.994 s.
   His `HeroBladeMaster.mdx` Attack sequences last 1.133 to 1.167 s.
 - An animation shorter than the cooldown ends first: the unit stands in the "stand ready" move until the cooldown
@@ -128,6 +131,54 @@ so the Blademaster swung every 1.2 s and a second without a hit came every 6 s.
 animation swings every 1.0 s and hits three times in 3 s; agility brings it to 0.994 s; a backswing past the cooldown
 still holds the next swing; an animation shorter than the cooldown stands ready between swings.
 
+## The carried deadline
+
+1.29.2 swings exactly one cooldown after the previous swing, off its 0.03 s update grid. The discovery sweep's
+`combat-attacks.j` probe, attached to #1702 (21 attacker types, each on a paused 100000-life Footman for 40 s,
+`EVENT_PLAYER_UNIT_ATTACKED`) gave:
+- every first swing on an update (0.02, 0.05, 0.08 … s after the order);
+- every later one a cooldown on, to the millisecond: a Footman 1.350, a Mountain King 1.657/1.656, a Paladin of 13
+  Agility (2.0 / 1.26) 1.587/1.588, a Blademaster 1.093/1.092, a Sorceress 1.750.
+
+Open Work Work started each swing on the first 100 ms tick after the deadline and counted the next deadline from
+that tick, so every cooldown that is not a multiple of 0.1 s rounded up: a Footman every 1.400 s, a Paladin 1.600, a
+Headhunter 2.400.
+
+Now `attack_carry` (`skills/s_attack.c`) gives the swing a lag: the time since its cooldown ran out, when that was
+within this tick and after its backswing. It applies to an attacker that faced its target before this tick's turn
+(`attack_turn_carry`, from `ai_melee_cooldown`, `ai_ranged_cooldown` and `attack_swing_again`), and to the swing the
+animation's end starts (`attack_melee_cooldown`, `attack_ranged_cooldown`). `attack_swing` then backdates the
+cooldown deadline and the hit time by it. A shot's rest of cooldown counts from its release time (`attack_hit_time`,
+carried) instead of the release tick.
+
+What stays on the tick:
+- the swing itself, its `EVENT_PLAYER_UNIT_ATTACKED`, its animation and its hit's `EVENT_UNIT_DAMAGED`;
+- the lag never reaches a tick, and a swing held longer (a turn, an autocast) carries nothing;
+- a backswing that holds the next swing ends a backswing after its hit's tick and carries nothing (not measured).
+
+The same probe, native, mean gap over 40 s (`build`-local `cadence.py`; the native window ends on ticks, so 0.1 s over
+about 25 swings, 0.004, is noise):
+
+| Unit | 1.29.2 | Before | Now |
+| --- | --- | --- | --- |
+| Footman | 1.350 | 1.400 | 1.352 |
+| Headhunter | 2.310 | 2.400 | 2.312 |
+| Sorceress | 1.750 | 1.800 | 1.750 |
+| Infernal | 1.350 | 1.400 | 1.352 |
+| Arthas (`Hdgo`) | 1.746 | 1.800 | 1.750 |
+| Mountain King | 1.657 | 1.700 | 1.661 |
+| Archmage | 1.590 | 1.600 | 1.592 |
+| Paladin | 1.587 | 1.600 | 1.592 |
+| Pit Lord | 1.486 | 1.500 | 1.489 |
+| Blademaster (level 5) | 1.093 | 1.100 | 1.094 |
+| Grunt, Ghoul, Knight, Archer, Rifleman, Crypt Fiend | whole ticks | same | same |
+
+The Pit Lord and the Blademaster swing from their animation's end (`attack_move_melee`'s endfunc), which started the
+swing with no lag until this carry reached it too. Test: `games/warcraft-3/game/tests/t_attack_cooldown_carry.c`
+(deadlines exactly a cooldown apart, swings on ticks, mean within 0.005 s, for a Footman, an Agility cooldown and a
+missile). `t_attack_cooldown_order.c` and `t_attack_stop_cancel.c` now expect 1.29.2's 1350 ms between a swing and
+the one after a re-order, where they read 1400.
+
 ## Whole ticks
 
 A swing's damage point and its recovery are `wait`s in float seconds, counted down once per 100 ms tick by
@@ -186,7 +237,8 @@ moved on 0.5 s early, so a computer's unit walked home at 2.300 instead of 2.656
 
 ## Not matched yet
 
-- **Swings start on a tick.** 1.29.2's Blademaster swings every 0.994 s, ours on every tenth tick, 1.0 s.
+- **Swings start on a tick.** Their deadlines carry the remainder ([the carried deadline](#the-carried-deadline)), so
+  the cadence is 1.29.2's on average; each swing and its events still fall on a 100 ms tick.
 - **Damage points round up to a tick**: a Grunt's 0.33 s hit lands at 0.4 s, 1.29.2's at 0.33 s
   ([whole ticks](#whole-ticks)).
 - **How retail plays the cut animation** (sped up by the attack-speed bonus, or cut) is not measured; Open Work Work
