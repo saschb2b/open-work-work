@@ -2989,17 +2989,20 @@ TEST(wc3_combat, long_ranged_attack_animation_does_not_delay_weapon_cadence) {
     T_ASSERT(missile != NULL);
     if (!missile) return;
 
-    /* Recovery begins at release even though the finite attack clip remains. */
-    T_STREQ(u->currentmove->animation, "stand ready");
-    T_FEQ(u->wait, 0.9f, 0.02f);
+    /* The finite attack clip plays on after the release, as in 1.29.2 (t_attack_animation_tail.c); it used to enter
+     * "stand ready" here and cut the clip. */
+    T_STREQ(u->currentmove->animation, "attack range");
+    T_ASSERT(u->animation == &long_attack);
     T_ASSERT(u->goalentity == target);
 
-    /* The next attack begins from cooldown/backswing timing, well before the
-     * four-second animation would naturally reach its endfunc. */
-    for (frame = 0; frame < 100 && strcmp(u->currentmove->animation, "attack range"); frame++) {
+    /* The next attack begins from cooldown/backswing timing (0.9 s after the release), well before the four-second
+     * animation would naturally reach its endfunc. */
+    uint32_t const shot = u->unit_state->attack_cooldown_end_time;
+    for (frame = 0; frame < 100 && u->unit_state->attack_cooldown_end_time == shot; frame++) {
         level.time += FRAMETIME;
         u->currentmove->think(u);
     }
+    T_EQ(frame, 9);
     T_STREQ(u->currentmove->animation, "attack range");
     T_FEQ(u->wait, 0.1f, 0.02f);
 }

@@ -36,7 +36,7 @@ static bool attack_target_out_of_swing_range(edict_t *ent);
 static bool attack_target_too_close(edict_t *ent);
 static bool attack_is_cooling_down(edict_t const *ent);
 static bool attack_cooldown_elapsed(edict_t *ent);
-static bool attack_swing_again(edict_t *ent);
+static bool attack_swing_again(edict_t *ent, void (*start)(edict_t *));
 static float attack_speed_divisor(edict_t *self);
 static void attack_set_backswing_deadline(edict_t *ent);
 static float attack_backswing_remaining(edict_t const *ent);
@@ -1538,13 +1538,14 @@ static void throw_missile(edict_t *ent) {
         .area_targets = ent->data.UnitWeapons ? (atk == &ent->unit_state->attack2 ? ent->data.UnitWeapons->attack2.areaTargets : ent->data.UnitWeapons->attack1.areaTargets) : 0,
     });
     S_WarClubConsumeAttack(ent);
-    /* A ranged attack's next-shot timing comes from weapon cooldown and
-     * backswing, not from the length of its selected animation sequence.
-     * Enter recovery at release for every model: waiting for a long finite
-     * clip's endfunc can otherwise stretch a 1-second weapon cadence to the
-     * full animation length. The recovery move may interrupt the attack clip,
-     * then starts the next attack when both authored timing gates have elapsed. */
-    if (S_AttackCanTarget(ent, ent->goalentity))
+    /* Fix: the shot used to enter the "stand ready" recovery at release for every model, which cut the attack sequence
+     * where the projectile left: the Firelord's lava ball (Attack 1.167 s, dmgpt1 0.5), a Forest Troll's spear
+     * (Attack - 1 1.5 s, dmgpt1 0.3). 1.29.2 plays the sequence to its end (tools/parity/probes/attack-animation-tail.j:
+     * the Troll's raise and crouch run 0.6 to 1.2 s past its backswing). The tail stays in the attack move, where
+     * ai_ranged starts the next shot when cooldown and backswing allow (attack_swing_again), so a sequence longer than
+     * the cooldown still does not stretch the cadence; the sequence's end enters recovery (attack_ranged_cooldown).
+     * A model without a finite attack sequence enters it here, as damage_target does. */
+    if (S_AttackCanTarget(ent, ent->goalentity) && !attack_animation_can_finish(ent))
         attack_ranged_cooldown(ent);
 //    gi.WriteByte (svc_temp_entity);
 //    gi.WriteByte(TE_MISSILE);
@@ -1578,7 +1579,7 @@ static void ai_melee(edict_t *ent) {
      * animation's end (attack_melee_cooldown) without that move, so a creep Blademaster had his turn only as the fight
      * started and never cast Wind Walk under a third mid-fight; 1.29.2's did 0.3 s after (#819). */
     if (ent->wait <= 0.0f && G_TryUnitSwingAutocast(ent)) return;
-    if (attack_swing_again(ent)) return;
+    if (attack_swing_again(ent, attack_melee)) return;
     unit_facegoal(ent);
     unit_runwait(ent, damage_target);
 }
@@ -1591,11 +1592,15 @@ static void ai_ranged(edict_t *ent) {
     /* A projectile is committed only at damage point.  Until then, leaving
      * true range cancels the windup and returns to chase just like melee. */
     if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent)) {
+        if (ent->wait <= 0.0f && attack_holds_backswing(ent)) return; /* the shot is gone: stand out the backswing */
         ent->wait = 0.0f;
         attack_walk(ent);
         return;
     }
-    if (G_TryUnitWindupAutocast(ent)) return; /* Fix (#1247): the scan's turn comes in the windup too */
+    /* Once the shot is gone (wait spent) the rest of the sequence is time between two shots, as for a swing
+     * (ai_melee): the autocast turn of ai_ranged_cooldown, and the next shot when cooldown and backswing have run out. */
+    if (ent->wait <= 0.0f && (G_TryUnitSwingAutocast(ent) || attack_swing_again(ent, attack_ranged))) return;
+    if (ent->wait > 0.0f && G_TryUnitWindupAutocast(ent)) return; /* Fix (#1247): the scan's turn comes in the windup too */
     unit_facegoal(ent);
     unit_runwait(ent, throw_missile);
 }
@@ -1772,12 +1777,12 @@ static void attack_swing(edict_t *ent, void (*start)(edict_t *), int32_t lag) {
 /* Fix (#874): once a swing's hit is dealt (wait spent) and its weapon cooldown and backswing have run out, the next
  * swing starts, cutting the rest of the animation, as 1.29.2's does; it waited for the animation's end (the move's
  * endfunc), so a creep Blademaster whose 1.167 s Attack outlasted his 0.994 s cooldown swung every 1.2 s and missed
- * every sixth second of 1.29.2's hits. A shot already enters recovery at release (throw_missile). Says whether it took
+ * every sixth second of 1.29.2's hits. A shot's tail does the same with `start` attack_ranged. Says whether it took
  * the tick: it turns first when the target moved. */
-static bool attack_swing_again(edict_t *ent) {
+static bool attack_swing_again(edict_t *ent, void (*start)(edict_t *)) {
     int32_t lag;
     if (ent->wait > 0.0f || attack_is_cooling_down(ent) || attack_backswing_remaining(ent) > 0.0f) return false;
-    if ((lag = attack_turn(ent)) >= 0) attack_swing(ent, attack_melee, lag);
+    if ((lag = attack_turn(ent)) >= 0) attack_swing(ent, start, lag);
     return true;
 }
 
