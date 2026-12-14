@@ -164,7 +164,7 @@ replay recorder's fogged and full views are counted).
 | `server/sv_replay.c` | The replay recorder ([replays](replays.md)) |
 | `games/warcraft-3/game/g_main.c` | `G_RunFrame`, `G_ClientBegin`, entity-per-frame dispatch |
 | `games/warcraft-3/game/g_phys.c` | Entity movement, collision response |
-| `games/warcraft-3/game/g_commands.c` | Player command handlers (move, attack, ability) |
+| `games/warcraft-3/game/player/g_commands.c` | Player command handlers (move, attack, ability) |
 | `games/warcraft-3/game/g_monster.c` | Unit lifecycle, animation state machine |
 | `common/net.c` | Loopback + UDP transport shared with the client |
 | `common/msg.c` | Message serialisation and delta encoding helpers |

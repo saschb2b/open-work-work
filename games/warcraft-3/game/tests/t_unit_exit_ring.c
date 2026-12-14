@@ -1,3 +1,4 @@
+#ifdef BZ_TESTS
 /* Where a trained or sold unit appears beside its producer (#1775). 1.29.2 measured by probe unit-exit-spot.j on
  * open ground: a 12x12 Barracks let two Footmen (collision 16) out at (-176,-208) and (-112,-208) from its origin, a
  * 12x12 Tavern three Heroes (collision 32) at (-176,-208), (-80,-208) and (16,-208), and a 16x16 Castle a Peasant at
@@ -64,3 +65,4 @@ TEST(wc3_unit_exit, a_castle_lets_out_past_its_whole_texture) {
     T_FEQ(a.x, -240.0f, 0.01f); T_FEQ(a.y, -272.0f, 0.01f);
     uer_release(producer);
 }
+#endif
