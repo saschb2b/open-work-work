@@ -428,6 +428,7 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
     rocket->owner = ent;
     rocket->movetype = MOVETYPE_FLYMISSILE;
     G_StartProjectilePresentation(rocket);
+    if (!desc->fixed_target) G_LaunchMissile(rocket); /* may hit and free it: the launch frame's step (#1538) */
 //    rocket->clipmask = MASK_SHOT;
 //    rocket->solid = SOLID_BBOX;
 //    rocket->s.effects |= EF_ROCKET;
@@ -464,6 +465,8 @@ static float ai_rolldamage1(edict_t *self, int weapon) {
     return damageBase + atk->temporaryDamageBonus;
 }
 
+/* The drawn model's matrix, on purpose: a missile leaves the model's launch point. A shot after a 90 or 180 degree
+ * turn flew as long as the later ones, here and in 1.29.2 (#1538, tools/parity/probes/missile-flight-turn.j). */
 void M_GetEntityMatrix(entityState_t const *entity, mat4_t *matrix) {
     Matrix4_identity(matrix);
     Matrix4_translate(matrix, &entity->origin);

@@ -1,0 +1,66 @@
+# How long an attack's missile flies
+
+**A ranged attack's missile leaves its launch point at the damage point and flies the 3D distance to the target at
+`Missilespeed`; a target within about a tenth of a second's flight of the launch point is hit at the damage point.**
+The launch point is `launchY` ahead of the unit, `launchX` beside it and `launchZ` up (`UnitWeapons.slk`, TFT; ROC
+keeps them in `UnitData.slk`), and the missile aims at the target's centre at its own `impactZ`.
+
+## Measured in 1.29.2
+
+Four probes, December 2026, `tools/oww.py parity tools/parity/probes/<probe>.j --record`. Each shooter of player 0
+faces east at a paused Neutral Hostile Footman (`hfoo`, `impactZ` 60) made straight ahead at the order. Swing start is
+`EVENT_PLAYER_UNIT_ATTACKED`, hit is `EVENT_UNIT_DAMAGED`. Flight is swing to hit less the damage point, and a hero's
+damage point is shortened by its agility attack speed, as its cooldown is (2% per point: Dark Ranger 21, Firelord 20,
+Priestess 19).
+
+| Probe | Shooter (speed, launch X,Y,Z) | Distance | Flight | Distance from launch point / speed |
+| --- | --- | --- | --- | --- |
+| `missile-flight.j` | Dark Ranger `Nbrn` (900, 0,0,60) | 150, 450 | 0.17, 0.50 | 0.17, 0.50 |
+| | Priestess of the Moon `Emoo` (900, 0,0,100) | 150, 450 | 0.17, 0.50 | 0.17, 0.50 |
+| | Firelord `Nfir` (1200, -12,100,130) | 150, 450 | 0.00, 0.29 | 0.04, 0.29 |
+| | Archer `earc` (900, 11,62,71) | 150, 450 | 0.00, 0.43 | 0.10, 0.43 |
+| `missile-flight-near.j` | Archer | 100, 125, 175, 200, 250 | 0, 0, 0.13, 0.15, 0.21 | 0.04, 0.07, 0.13, 0.15, 0.21 |
+| | Firelord | 175, 200, 250 | 0, 0, 0.13 | 0.06, 0.08, 0.13 |
+| `missile-flight-speed.j` | Satyr Soulstealer `nsts` (1500, 0,0,60) | 130, 145, 170, 200 | 0.00, 0.11, 0.12, 0.14 | 0.09, 0.10, 0.11, 0.13 |
+| | Necromancer `unec` (900, 0,0,60) | 80, 95, 110, 130 | 0.11, 0.12, 0.14, 0.16 | 0.09, 0.11, 0.12, 0.14 |
+| `missile-flight-turn.j` | Firelord, Archer turning 90 or 180 degrees first | 450 | as facing it | |
+
+- **launchY is ahead.** The Firelord's and the Archer's flights are short by `launchY / speed`. Which side `launchX`
+  is was not measured; it changes a flight only by its square.
+- **A near target is hit at the damage point.** The Archer's targets 88 or less from its launch point and the
+  Firelord's 100 or less were hit with no flight, the Archer's at 113 and the Firelord's at 150 flew. The border is
+  about a tenth of a second of flight. **Not explained:** the Satyr hit at 130 (0.09 s) at once but flew 0.11 s at
+  145 (0.097 s), and the Necromancer flew 0.11 s at 80 (0.089 s), about 0.02 s more than its distance at every range.
+- **After a turn** the first shot flies as long as the later ones: the launch point is where the unit faces by the
+  damage point.
+- Retail lands its hits up to a few hundredths of a second after the distance alone, nothing like the target's
+  collision size.
+
+## In Open Work Work
+
+- `G_UnitLaunchOrigin` (`games/warcraft-3/game/g_monster.c`) stores the launch point in model space: `launchY` on +X
+  (ahead), `launchX` on -Y. `throw_missile` (`skills/s_attack.c`) carries it through `M_GetEntityMatrix`, the drawn
+  model's matrix (turn, scale) on purpose.
+- `fire_rocket` ends with `G_LaunchMissile` (`g_phys.c`) for a homing missile: its first `SV_Physics_Toss` step runs
+  at the damage point. That step hits a target within one frame's flight (`Missilespeed` x 0.1 s) at once, and
+  otherwise moves it one frame. `G_RunEntity` skips the missile on that frame (`spawn_time`), so it steps once a frame
+  from then on. Flight is therefore whole frames, hit on the frame its remaining distance is under one step.
+- Artillery and line weapons aimed at a point (`AI_PROJECTILE_FIXED_TARGET`) still take their first step in
+  `G_RunEntities`, on the launch frame or the next.
+
+Before [#1538](https://github.com/saschb2b/open-work-work/issues/1538), `launchY` went to the unit's side, and a new
+missile was stepped on its launch frame or the next as its edict came after its shooter's or before. The Firelord's
+and the Archer's shots flew 0.1 to 0.25 s long, and the same shot varied by a frame. Native swing to hit now, in
+hundredths (damage points round up to a tick, see [how often a unit swings](attack-swing-rate.md#whole-ticks)):
+
+| | 1.29.2 | Before | Now |
+| --- | --- | --- | --- |
+| Firelord at 150, 450 | 36, 65 | 60 to 70, 80 to 90 | 50, 70 |
+| Archer at 150, 450 | 72, 115 | 90 to 100, 130 to 140 | 90, 120 |
+| Dark Ranger at 150, 450 | 66, 100 | 60 to 70, 100 to 110 | 60, 100 |
+| Priestess at 150, 450 | 38, 72 | 40 to 50, 80 to 90 | 40, 80 |
+
+The Archer at 150 is about 89 from its launch point against its 90 step, at the border, and here it takes one step.
+
+Test: `games/warcraft-3/game/tests/t_missile_launch_point.c` (`tools/oww.py test wc3-engine
+'wc3_missile_launch_point*'`).
