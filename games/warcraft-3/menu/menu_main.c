@@ -660,11 +660,13 @@ void M_Refresh(uint32_t time) {
         return;
     }
 
+    /* A screen's refresh takes the frame's milliseconds, not the clock, which made the game lists probe every frame
+     * (issue #2238, docs/architecture/network.md). A clock that went back (a new session) counts 0. */
+    uint32_t const msec = time > ui_state.time ? time - ui_state.time : 0;
     ui_state.time = time;
-    /* Call current screen refresh */
     uiScreen_t *screen = UI_GetCurrentScreen();
     if (screen && screen->refresh) {
-        screen->refresh((int)time);
+        screen->refresh((int)msec);
     }
 
     UI_DrawGlueScene();
