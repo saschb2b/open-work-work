@@ -103,6 +103,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 ### Implementation Notes
 
+- [Game module layout](game-module-layout.md): the domain folders of `games/warcraft-3/game/` and where a source goes.
 - [Warcraft III Data Version History](data-version-history.md): selected units and ability changes added after the 1.07 TFT baseline.
 - [Terrain Deformation](terrain-deformation.md)
 - [Economy And Unit Presentation](economy-and-unit-presentation.md)

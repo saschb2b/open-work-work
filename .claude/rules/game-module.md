@@ -11,6 +11,18 @@ docs are indexed in [docs/games/warcraft-3/readme.md](../../docs/games/warcraft-
 
 - This is a **real-time strategy game** (RTS), so game logic should account for unit management, pathfinding, resource gathering, building construction, and large numbers of entities — adapted from the Quake 2/3 entity/server model where applicable.
 
+## Where a source goes
+
+The module is moving into domain folders (`core/`, `units/`, `ai/`, `world/`, `script/`, `audio/`, `player/`,
+`session/`) by the [layout map](../../docs/games/warcraft-3/game-module-layout.md); `make lint` (game-layout) holds it.
+
+- **A new source goes into its domain folder**, never the top level of `game/`.
+- **Changing a top-level source moves it first**: `git mv` into the folder its row names, in a commit that changes
+  nothing else, then fix the doc paths and `make lint-update`. Never move a file your change does not touch.
+- **Hubs grow no further** (`g_local.h`, `m_unit.c`, `g_main.c`, `g_commands.c`, `g_save.c`, `g_bot.c`,
+  `g_metadata.c`, `g_building.c`, `g_fow.c`): new behaviour goes into a new source in its domain folder, and a new
+  declaration for one domain into a header there, not into `g_local.h`.
+
 ## Abilities
 
 - **Split gameplay behaviors into their owning abilities.** An ability owns its orders, validation, state transitions, animation moves, timers, interruption/inverse paths, and cleanup. Movement is an ability too: reusable steering, stepping, routing, and support-height behavior belong to Move. Keep `g_monster.c`, `m_unit.c`, `g_ai.c`, and equivalent general-purpose machinery focused on lifecycle, dispatch, and shared mechanisms; do not grow them with individual ability rules or direct spell-specific update calls. Reuse or extend generic function-table hooks so the implementation stays in `skills/s_*.c`, following `s_raven.c` and `s_move.c`. Existing misplaced behavior is precedent to refactor, not a pattern to copy. See [ability ownership](../../docs/games/warcraft-3/ability-implementation.md#ability-owned-orders-and-persistent-behavior).

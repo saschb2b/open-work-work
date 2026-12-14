@@ -60,7 +60,9 @@ Don't add to a baseline to get a change through. Split the function, include wha
 
 Checks without a baseline also cover: a relative link in `docs/` that leaves `docs/`; `.claude/rules/` files (their
 `paths:`, size budget, link in `AGENTS.md`, and matching `.agents/rules/` glob wrappers for Antigravity); `.claude/skills/`
-frontmatter and `.agents/skills.json`; and `AGENTS.md` over its size budget. A finding prints what to do about it. For `file-size` and `function-size` that is never
+frontmatter and `.agents/skills.json`; `AGENTS.md` over its size budget; and `game-layout`, a new top-level source in
+`games/warcraft-3/game/` or one moved into a folder other than its row in the
+[layout map](games/warcraft-3/game-module-layout.md). A finding prints what to do about it. For `file-size` and `function-size` that is never
 packing lines: put the new code in a new file, or split the function.
 
 ## CI is the gate
