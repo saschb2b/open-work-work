@@ -47,7 +47,9 @@ holds. Ours retreated to map (0, 0), 2.5 s after its Footmen picked targets: `In
 
 When the last enemy at the goal dies, 1.29.2 orders every member to move to the attack captain's home in the same frame
 (after 1, 3 and 4 foes alike), although the script never calls `CaptainGoHome`. While enemies remain, each kill
-re-issues an attack-move (851983) at the remaining enemies. Ours leaves the group at the goal (#1622).
+re-issues an attack-move (851983) at the remaining enemies. Ours left the group at the goal; it now walks home in
+the frame of the last kill (#1622, `G_BotCaptainKilled`, `t_captain_goal_cleared.c`). The re-issued attack-move is
+not done.
 
 ## Order events
 
