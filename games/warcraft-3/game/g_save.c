@@ -237,7 +237,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 106: gameEvent_t.amount and the JASS context's eventAmount, fractional damage (native 246). */
 /* Browser version 107: gleaderboard_s loses its board label and value colours, kept per row (native 247). */
 /* Browser version 108: unitOrders_t.build_paid, a build order's cost taken at the order (native 248). */
-static uint32_t const save_version = 108;
+/* Browser version 109: locustMember_t.roam replaces next_acquire_ms, a locust's roam point (native 249). */
+static uint32_t const save_version = 109;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -405,7 +406,9 @@ static uint32_t const save_version = 108;
  * colour the rows the board has, as 1.29.2 does, so only each row's colour is kept. */
 /* Version 248 adds unitOrders_t.build_paid: the pending build order took its cost when it was given, as 1.29.2
  * does, and gives it back if the worker never starts the site (#1704). Kept by the raw orders record. */
-static uint32_t const save_version = 248;
+/* Version 249 replaces locustMember_t.next_acquire_ms with roam: a locust picks its target at a roam point within Area
+ * of the caster, as 1.29.2 does, instead of scanning on a timer (#1810). Kept by the raw component record. */
+static uint32_t const save_version = 249;
 
 #endif
 
@@ -1361,7 +1364,6 @@ static field_t const locust_member_fields[] = {
     TF(locustMember_t, target, F_EDICT, 0, FIELD_NONE),
     TF(locustMember_t, target_spawn_time, F_INT),
     TF(locustMember_t, state, F_INT),
-    TF(locustMember_t, next_acquire_ms, F_INT),
     TF(locustMember_t, next_attack_ms, F_INT),
     TF(locustMember_t, release_index, F_INT),
     TF(locustMember_t, damage_credit, F_FLOAT),
