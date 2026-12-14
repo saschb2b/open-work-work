@@ -7,6 +7,7 @@
 #include "ed_local.h"
 #include "ed_chrome.h"
 #include "ed_model_view.h"
+#include "ed_font.h"
 
 #if defined(__APPLE__)
 #include <OpenGL/gl3.h>
@@ -103,16 +104,22 @@ static void EdGL_CreateDevice(void) {
     glBindVertexArray(0), glBindBuffer(GL_ARRAY_BUFFER, 0), glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 }
 
-struct nk_context *EdGL_Init(struct nk_font_atlas **atlas) {
+struct nk_context *EdGL_Init(void) {
     memset(&gl, 0, sizeof(gl));
     gl.win = SDL_GL_GetCurrentWindow();
     gl.last_ms = SDL_GetTicks64();
     nk_init_default(&gl.ctx, NULL);
     EdGL_CreateDevice();
     nk_font_atlas_init_default(&gl.atlas);
-    nk_font_atlas_begin(&gl.atlas);
-    *atlas = &gl.atlas;
     return &gl.ctx;
+}
+
+struct nk_font_atlas *EdGL_FontBegin(void) {
+    nk_font_atlas_clear(&gl.atlas);
+    nk_font_atlas_init_default(&gl.atlas);
+    nk_font_atlas_begin(&gl.atlas);
+    if (gl.font_tex) glDeleteTextures(1, &gl.font_tex), gl.font_tex = 0;
+    return &gl.atlas;
 }
 
 void EdGL_FontDone(void) {
@@ -151,13 +158,14 @@ void EdGL_Render(void) {
     };
     uint64_t const now = SDL_GetTicks64();
     gl.ctx.delta_time_seconds = (float)(now - gl.last_ms) / 1000.0f, gl.last_ms = now;
-    int const w = MAX(1, (int)ed.window.width), h = MAX(1, (int)ed.window.height);
-    int dw = w, dh = h;
+    /* The drawable in editor pixels at Ed_DevicePixels each, not ed.window, which is whole editor pixels: at 150% a
+     * window of 1001 pixels is 667 of them, and drawing 667 over 1001 pixels put no texel on a device pixel. */
+    int dw = MAX(1, (int)(ed.window.width * ed.scale)), dh = MAX(1, (int)(ed.window.height * ed.scale));
     if (gl.win) SDL_GL_GetDrawableSize(gl.win, &dw, &dh);
-    float const sx = (float)dw / (float)w, sy = (float)dh / (float)h;
+    float const r = Ed_DevicePixels(), w = (float)dw / r, h = (float)dh / r;
     GLfloat const ortho[16] = {
-        2.0f / (GLfloat)w, 0.0f, 0.0f, 0.0f,
-        0.0f, -2.0f / (GLfloat)h, 0.0f, 0.0f,
+        2.0f / w, 0.0f, 0.0f, 0.0f,
+        0.0f, -2.0f / h, 0.0f, 0.0f,
         0.0f, 0.0f, -1.0f, 0.0f,
         -1.0f, 1.0f, 0.0f, 1.0f,
     };
@@ -175,6 +183,7 @@ void EdGL_Render(void) {
     };
     nk_buffer_clear(&gl.cmds), nk_buffer_clear(&gl.vbuf), nk_buffer_clear(&gl.ebuf);
     nk_convert(&gl.ctx, &gl.cmds, &gl.vbuf, &gl.ebuf, &cfg);
+    Ed_SnapVerts(gl.vbuf.memory.ptr, gl.vbuf.needed / sizeof(edGlVert_t), sizeof(edGlVert_t), gl.null_tex.uv, r);
     EdGL_State(ortho, dw, dh);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)gl.vbuf.needed, gl.vbuf.memory.ptr, GL_STREAM_DRAW);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)gl.ebuf.needed, gl.ebuf.memory.ptr, GL_STREAM_DRAW);
@@ -182,8 +191,8 @@ void EdGL_Render(void) {
     nk_draw_index const *off = NULL;
     nk_draw_foreach(cmd, &gl.ctx, &gl.cmds) {
         if (!cmd->elem_count) continue;
-        glScissor((GLint)(cmd->clip_rect.x * sx), (GLint)((h - (GLint)(cmd->clip_rect.y + cmd->clip_rect.h)) * sy),
-                  (GLint)(cmd->clip_rect.w * sx), (GLint)(cmd->clip_rect.h * sy));
+        glScissor((GLint)(cmd->clip_rect.x * r), (GLint)((h - (cmd->clip_rect.y + cmd->clip_rect.h)) * r),
+                  (GLint)(cmd->clip_rect.w * r), (GLint)(cmd->clip_rect.h * r));
         /* a model view's marker: the renderer draws the model where its quad would be, and the UI goes on after it.
          * The depth the world left there is cleared first: the view's own clears only for an entity camera, and the
          * terrain under a window hid most of a model behind it */
@@ -218,13 +227,22 @@ uint32_t EdGL_Picture(uint32_t id, uint8_t const *rgba, uint32_t width, uint32_t
     GLuint tex = id;
     if (!tex) glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    /* mipmapped: the minimap's 256 pixels are drawn over 192 at 100%, where GL_LINEAR alone skipped texels and its
+     * roads and cliffs shimmered as the picture was built again */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)width, (GLsizei)height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glGenerateMipmap(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, 0);
     return tex;
+}
+
+float EdGL_Density(void) {
+    int ww = 0, wh = 0, dw = 0, dh = 0;
+    if (gl.win) SDL_GetWindowSize(gl.win, &ww, &wh), SDL_GL_GetDrawableSize(gl.win, &dw, &dh);
+    return ww > 0 && dw > 0 ? (float)dw / (float)ww : 1.0f;
 }
 
 float EdGL_Scale(void) {
