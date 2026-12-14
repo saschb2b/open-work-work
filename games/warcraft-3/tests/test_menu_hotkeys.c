@@ -79,8 +79,9 @@ static void mhk_open(cstring_t file, cstring_t option) {
     Cmd_ExecuteString("menu_options");
     test_glue_tick(1000);
     button = UI_FindFrame("HotkeysEditButton");
-    T_ASSERT(button && button->OnClick);
-    Cmd_ExecuteString(button && button->OnClick ? button->OnClick : "menu_options_hotkeys");
+    /* OnClick is an inline array, never NULL: a button without a command has it empty (-Werror=address in CI) */
+    T_ASSERT(button && button->OnClick[0]);
+    Cmd_ExecuteString(button && button->OnClick[0] ? button->OnClick : "menu_options_hotkeys");
     test_glue_tick(1000);
 }
 
