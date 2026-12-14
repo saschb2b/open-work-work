@@ -217,8 +217,8 @@ static ability_t abilitylist[] = {
 
     /* NeutralAbilityStrings.txt */
     { "ANab", CAbilityAcidBomb, AB_SPELL, SPELL_TARGET_UNIT },  /* Acid Bomb */
-    { "ANms", CAbilityManaShield, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, mana_shield_orders },  /* Mana Shield */
-    { "ACmf", CAbilityManaShield, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, mana_shield_orders },  /* Mana Shield (creep) */
+    { "ANms", CAbilityManaShield, AB_SPELL | AB_TOGGLE | AB_INSTANT, SPELL_TARGET_NONE, mana_shield_orders },  /* Mana Shield */
+    { "ACmf", CAbilityManaShield, AB_SPELL | AB_TOGGLE | AB_INSTANT, SPELL_TARGET_NONE, mana_shield_orders },  /* Mana Shield (creep) */
     { "ANrf", CAbilityRainOfFire, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Rain of Fire */
     { "AHca", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Cold Arrows */
     { "ANht", CAbilityHowlOfTerror, AB_SPELL },  /* Howl of Terror */
@@ -266,7 +266,7 @@ static ability_t abilitylist[] = {
     { "Aenc", CAbilityPassive, AB_PASSIVE },  /* Load */
     { "Aroo", CAbilityRoot, AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, ancient_root_orders },  /* Root */
     { "AEmb", CAbilityManaBurn, AB_SPELL, SPELL_TARGET_UNIT },  /* Mana Burn */
-    { "AEim", CAbilityImmolation, AB_SPELL | AB_TOGGLE | AB_UPDATE },  /* Immolation */
+    { "AEim", CAbilityImmolation, AB_SPELL | AB_TOGGLE | AB_UPDATE | AB_INSTANT },  /* Immolation */
     { "AEev", CAbilityPassive, AB_PASSIVE },  /* Evasion */
     { "AEme", CAbilityMetamorphosis, AB_SPELL | AB_INSTANT },  /* Metamorphosis */
     { "AEer", CAbilityEntanglingRoots, AB_SPELL, SPELL_TARGET_UNIT },  /* Entangling Roots */
@@ -651,7 +651,7 @@ static ability_t abilitylist[] = {
     { "AChw", CAbilityHealingWard, AB_SPELL, SPELL_TARGET_POINT },  /* Healing Ward (creep) */
     { "AChx", CAbilityHex, AB_SPELL, SPELL_TARGET_UNIT },  /* Hex (Creep) */
     { "ACif", CAbilityInnerFire, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Inner Fire (Creep) */
-    { "ACim", CAbilityImmolation, AB_SPELL | AB_TOGGLE },  /* Immolation (creep) */
+    { "ACim", CAbilityImmolation, AB_SPELL | AB_TOGGLE | AB_INSTANT },  /* Immolation (creep) */
     { "ACls", CAbilityLightningShield, AB_SPELL, SPELL_TARGET_UNIT },  /* Lightning Shield (creep) */
     { "ACm2", CAbilityMagicImmunity, AB_PASSIVE },  /* Magic Immunity (Archimonde) */
     { "ACm3", CAbilityMagicImmunity, AB_PASSIVE },  /* Magic Immunity (Dragons) */

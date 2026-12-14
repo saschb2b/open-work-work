@@ -2980,6 +2980,13 @@ void spell_cmd(edict_t *clent) {
         (spell->proc != CAbilityManaFlare || S_AbilityMessage(caster, A_TOGGLE_ON, &toggle_call))) {
         spellTarget_t target = { .type = SPELL_TARGET_NONE };
         bool const on = !S_AbilityMessage(caster, A_TOGGLE_ON, &toggle_call);
+        /* Lighting an instant toggle (Immolation, Mana Shield) is its on order's instant cast, with its events, cost
+         * and cooldown (unit_issueimmediateorder, #1381); the click flipped it with no cast before. */
+        if (on && (spell->flags & AB_INSTANT) && !clent->client->menu.ability_item) {
+            unit_issueimmediateorder(caster, S_ToggleOrder(code, true));
+            Get_Commands_f(clent);
+            return;
+        }
         spell_message(caster, A_EXECUTE, &item, &target);
         /* The click issues the on or off order it carried out, as the order natives do; it issued none before (issue
          * #480). After the flip, since only the toggle knows whether it took (Immolation without its mana). An item's

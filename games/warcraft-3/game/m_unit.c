@@ -1755,7 +1755,20 @@ static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t 
     return true;
 }
 
+/* The instant toggle (Immolation, Mana Shield) that `order` turns on while it is off, or 0. Fix (#1381): 1.29.2 casts
+ * it as an instant spell, CHANNEL to ENDCAST inside the order call with its cost and cooldown, the unit's order
+ * replaced and over at once (heroprobe nightelf and neutral). The engine switched it on with no cast: no event, no
+ * cooldown, Mana Shield for free, and the order stayed current. Off orders and Defend's stay plain toggles. */
+static uint32_t unit_instant_toggle_on(edict_t *self, cstring_t order) {
+    uint32_t const code = S_UnitAbilityForOrder(self, order, true);
+    abilityitem_t const item = S_AbilityItem(code);
+    abilityCall_t const call = MAKE(abilityCall_t, .item = &item);
+    return code && item.ability && (item.ability->flags & AB_INSTANT) && S_ToggleOrderState(code, order) == 1 &&
+        !S_AbilityMessage(self, A_TOGGLE_ON, &call) ? code : 0;
+}
+
 bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
+    uint32_t toggle;
 //    printf("%.4s %s\n", &self->class_id, order);
     if (!self || !order) {
         return false;
@@ -1801,6 +1814,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
         }
         return accepted;
     }
+    if ((toggle = unit_instant_toggle_on(self, order))) return unit_immediate_spell_order(self, order, toggle);
     ability_t const *ability = FindAbilityByOrder(order);
     if (ability) {
         /* Mana Flare remains the only permitted command while its status is
