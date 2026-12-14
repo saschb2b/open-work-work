@@ -306,8 +306,11 @@ void G_RunEntity(edict_t *ent) {
     /* Hit-point regeneration (WC3 'uhpr', HP/second), plus a hero's Strength
      * regen bonus (MiscGame StrRegenBonus = 0.05 HP/sec per Strength). Only base
      * healthRegen ('uhpr') is gated by 'uhrt' regenType; Strength, Unholy Aura,
-     * and item HP regeneration always tick on living, wounded units (retail 1.29.2). */
+     * and item HP regeneration always tick on living, wounded units (retail 1.29.2).
+     * Fix (#1612): a unit in a training queue is skipped. Its life is its training progress (skills/s_train.c), so
+     * regeneration, auras and the regeneration grid finished it early: the Paladin in 49.4 s against 1.29.2's 55. */
     if (ent->data.UnitBalance && ent->health.max_value > 0 && ent->health.value > 0 &&
+        !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
         (ent->health.value < ent->health.max_value ||
          (G_UnitRegeneratesHP(ent) && ent->data.UnitBalance->healthRegen < 0.0f))) {
         float const str_regen = game.constants.combatConstantsLoaded ? game.constants.strRegenBonus : STR_REGEN_BONUS;
