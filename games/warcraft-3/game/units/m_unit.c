@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/upgrade_effect.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
 #endif
@@ -1711,6 +1712,9 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     creep_guard_retry_at_ms = unit->orders->creep_guard_retry_at_ms;
     creep_guard_enabled = unit->orders->creep_guard_enabled;
     creep_guard_phase = unit->orders->creep_guard_phase;
+    /* Fix (#1891): SP_SpawnUnit adds the target type's rhpr research; the source type's stayed, so a Headhunter
+     * turned Berserker regenerated 0.25 + 2 x 0.8 a second (retail 1.05). Items and uhpr keep theirs. */
+    unit->unit_state->health_regen_bonus -= G_UnitUpgradeEffectBonus(unit, ID_UPGRADE_EFFECT_HEALTH_REGEN);
 
     G_ClearUnitFood(unit);
     if (source_building && unit->pathtex) {
