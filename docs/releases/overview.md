@@ -13,9 +13,26 @@ layout follows Cyberworld Endless's release notes.
   No "the Nth release".
 - Right under that paragraph, one line pointing to GitHub's issues, and, when `BZ_PROTOCOL_VERSION` changed since
   the last release, that every player in a LAN game needs the new one.
-- Every `CHANGELOG.md` entry of the release is shown, a `###` each, grouped into player-facing sections with an
-  emoji (Start playing, LAN, Custom maps, Big games, Looks, Updates, Fixes). An entry with something to see has its
-  own picture; a fix with nothing on screen goes under Fixes with its text only.
+- Then the page follows the version's `CHANGELOG.md` section, whose `### ` headings are its areas
+  (`changelog.d/README.md`), in three parts, so a release of a hundred changes still reads in a minute:
+    - **`## ✨ Highlights`**: the section's `### Highlights` entries, 8 to 12, each a `###` with its lead sentence,
+      its own picture and its text.
+    - **`## 🧭 Everything else`**: one folded block per area, its title and entry count in the summary, each entry
+      one line, its lead sentence without the bold. Most of these bring the game closer to 1.29.2; one sentence
+      above the blocks says so and links the [parity report](https://saschb2b.github.io/open-work-work/parity/).
+    - **`## 🔧 Fixes`**: the Fixes area as plain lines, not folded.
+- Only the Highlights are `###` headings, so the launcher's What's New lists those and nothing else. A folded block
+  is HTML that GitHub and the site both render; keep the blank lines, which let Markdown work inside it:
+
+  ```html
+  <details markdown>
+  <summary><b>Computer players and creeps</b> (11)</summary>
+
+  - A computer's new units gather at its town, as in 1.29.2.
+  - Computer guards return to their posts as in 1.29.2.
+
+  </details>
+  ```
 - Pictures are whole frames of the game from real runs (the pull request's own shots, or a scripted run:
   [scene workflow](../rendering-scene-workflow.md)), never a sprite cropped out. Look at every picture before the
   tag: the alt text says what is really in it, counters included.
@@ -23,11 +40,14 @@ layout follows Cyberworld Endless's release notes.
   `tools/release_notes.py` rewrites them to the tag's raw files and links to other pages to the tag's blob view.
 - The words are the CHANGELOG's: short, for players who know Warcraft III, never explaining the original's own
   mechanics.
-- The title line and the `###` headings are also the launcher's What's New: `tools/update_manifest.py` writes them
-  into `update.json` as plain text ([updates](../updates.md#whats-new)), so each heading has to read on its own.
+- The title line and the `###` headings (the Highlights) are also the launcher's What's New:
+  `tools/update_manifest.py` writes them into `update.json` as plain text ([updates](../updates.md#whats-new)), so
+  each heading has to read on its own.
+- Pages before 0.11.0 show every entry as a `###` with its picture; they stay as published.
 
 ## The releases
 
+- [Open Work Work 0.11.0](v0.11.0.md): Campaign missions together on LAN, rejoin after a dropped connection, and a hotkey editor.
 - [Open Work Work 0.10.0](v0.10.0.md): Observers and saves for LAN games, custom campaigns, and play in your browser.
 - [Open Work Work 0.9.0](v0.9.0.md): Watch your replays, Advanced Options that play, and spells with a cast point.
 - [Open Work Work 0.8.0](v0.8.0.md): Korean and Chinese maps you can read, timers and scoreboards as in 1.29.2, and an AI-assisted map editor.

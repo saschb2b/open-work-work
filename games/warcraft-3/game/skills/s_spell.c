@@ -1005,8 +1005,12 @@ void S_SpellEndChannel(edict_t *ent) {
     channel_t *cast = G_GetChannel(caster);
     /* The channel's ability ends it: it ran its course (spell_channel_close fires FINISH and ENDCAST). */
     if (caster && cast && cast->code == ent->class_id &&
-        cast->serial == G_GetChannel(ent)->serial)
+        cast->serial == G_GetChannel(ent)->serial) {
         spell_channel_close(caster, true);
+        /* Its order is done: a caster still holding its channel stands, which ends the order and starts the next. */
+        if (caster->inuse && !M_IsDead(caster) && caster->currentmove && caster->currentmove->think == ai_stand)
+            unit_stand(caster);
+    }
     G_FreeEdict(ent);
 }
 
@@ -1082,7 +1086,10 @@ static void spell_cancel_target_approaches(edict_t *caster, edict_t *except);
  * names. */
 static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     channel_t *cast;
-    if (caster->stand) caster->stand(caster);
+    /* Fix (#1361): the caster stands under its order, which stays current (unit_stand_channel); it took the stand
+     * that ends an order (caster->stand), and GetUnitCurrentOrder read 0 all through the channel. It stands before its
+     * channel is set, as leaving its cast move would cut that channel (A_MOVE_LEAVE). */
+    unit_stand_channel(caster);
     cast = G_AddChannel(caster);
     cast->serial++;
     cast->code = code;
@@ -1333,6 +1340,9 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
 static bool spell_cast_holds(edict_t const *caster) {
     return caster->currentmove == &spell_turn_move || caster->currentmove == &spell_cast_move;
 }
+
+/* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing. */
+bool S_SpellIsCasting(edict_t const *unit) { return spell_cast_holds(unit); }
 
 /* Whether the caster faces `at`, its cast's target, closely enough to start its cast point. A cast at nothing (NULL)
  * or at itself, an item's or an instant spell's, a structure's and a unit's without turnRate face anything

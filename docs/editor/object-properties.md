@@ -58,9 +58,9 @@ gold mine (`war3mapUnits.doo` record 3) and opens the dialog.
   rebuilt under the doodad as it was and as it is (`Ed_PathPlace`). Undo and redo swap the records. Cancel drops the
   copy. The press that opened the dialog is not taken as a click on it until its button is let go.
 - **Not yet.** Its fields that retail maps hold but this dialog does not settle keep their values: the inventory's
-  item chooser and the item sets of Items Dropped (World Editor's own dialogs; the buttons are greyed, the lists
-  read-only), changed abilities and their levels (no Abilities page; `AbilLabel_*` is read by none), random units and
-  items (`random`, `randGroup`, `randTable`), and a unit's or destructable's own item table edits. Variation numbering,
+  item chooser (World Editor's own dialog; the buttons are greyed), changed abilities and their levels (no Abilities page; `AbilLabel_*` is read by none), random units and
+  items (`random`, `randGroup`, `randTable`). Items Dropped edits the record's own sets and opens the map's item
+  tables ([creep drops](creep-drops.md)). Variation numbering,
   the bounds of each field and the dialog's growth are World Editor's code's and not compared.
 
 The game creates a World Editor map's units through its script: `war3map.j`'s `CreateAllUnits` and the functions after

@@ -123,7 +123,7 @@ The issue's three questions (#576):
 | Mission | Result | Notes |
 |---|---|---|
 | Human07 (The Culling) | finished | Own victory; Human08 loads. |
-| NightElfX01 (Rise of the Naga) | finished | Own victory. The start is closed by an Elven Gate (`LTe1`) the script creates at 20% life; the plan breaks it, reaches both villages, the waterfall, both Watcher prisons (`DTg1`, `DTg3`) and the Naga town. The harbour lies across water. Units never damage the north prison gate `DTg1`, so the optional "Search and Rescue" quest stays open ([#629](https://github.com/saschb2b/open-work-work/issues/629)). |
+| NightElfX01 (Rise of the Naga) | finished | Own victory. The start is closed by an Elven Gate (`LTe1`) the script creates at 20% life; the plan breaks it, reaches both villages, the waterfall, both Watcher prisons (`DTg1`, `DTg3`) and the Naga town. The harbour lies across water. Units never damage the north prison gate `DTg1`, so the optional "Search and Rescue" quest stays open ([#629](https://github.com/saschb2b/open-work-work/issues/629)); since [#849](https://github.com/saschb2b/open-work-work/pull/849) units walk up and break it, which this run predates. |
 | OrcX01 to OrcX02 (Rexxar's stash) | finished | OrcX01 stores the three items the plan puts into the stash (`h003`); OrcX02, started from the menu, gives them back. This was a blocker until the game cache of a campaign map moved to the user folder ([#625](https://github.com/saschb2b/open-work-work/issues/625)). |
 
 Every mission: 84 finished, 51 by their own victory and 33 by a scripted win. No mission is

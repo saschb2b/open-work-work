@@ -89,6 +89,7 @@ static hfScene_t hf_scene(float away) {
     unit_learnability(s.caster, HF_WAVE);
     G_CreepGuardInit(s.caster);
     s.foe = hf_unit(HF('h', 'f', 'o', 'o'), away, 0, HF_FOE, true, 1.0f);
+    s.foe->unit_state->attack1.damagePoint = 0.5f; /* the Footman's dmgpt1; the probes' first hits came 0.53 s in */
     T_ASSERT(G_IssueUnitTargetOrder(s.foe, "attack", s.caster, false, HF_FOE));
     return s;
 }

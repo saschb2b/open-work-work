@@ -598,11 +598,9 @@ static bool force_of_nature_validate(edict_t *caster, spellTarget_t st, abilityi
     unit_id = force_of_nature_unit_id(spell->code, level);
     count = (uint32_t)MAX(0.0f, S_SpellData(spell->code, level, 1));
     area = MAX(0.0f, S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level));
-    {
-        uint32_t const available = force_of_nature_count_trees(&point, area);
-        bool const valid = unit_id && count && area > 0.0f && available >= count;
-        return valid;
-    }
+    /* Fix (#1374): one tree in the area is enough; force_of_nature_execute makes a Treant of each tree up to DataA.
+     * The engine asked for DataA trees, and 1.29.2's rank 1 Keeper (2 Treants) cast on a lone tree for one Treant. */
+    return unit_id && count && area > 0.0f && force_of_nature_count_trees(&point, area) > 0;
 }
 
 static void force_of_nature_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {

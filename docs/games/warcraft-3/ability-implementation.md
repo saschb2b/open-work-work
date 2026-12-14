@@ -270,7 +270,12 @@ summons two Spirit Wolves. `wc3_spell.rexxar_spiritwolf_order_uses_learned_summo
 drives that immediate order and checks the concrete summon type and ability
 identity. Every other spell answers the order `S_AbilityOrder` gives it: an order it authors itself (Channel's Base
 Order ID, `A_BASE_ORDER`), else its stock profile's `Order`; a new spell needs no order table row or `orders` list for
-its profile order to work ([Ability Message Procedures](ability-procedures.md#orders-an-ability-authors)).
+its profile order to work ([Ability Message Procedures](ability-procedures.md#orders-an-ability-authors)). A profile
+`Order` that 1.29.2 does not register needs the order table row bound to the ability instead: Summon Lava Spawn's
+profile says `slimemonster`, and retail casts ANlm on `lavamonster` (852667), so that row names `ANlm` and
+`ability_profile_order` drops the profile's (issue #1371, `wc3_lava_spawn_order.*`). Among the 1.29.2 profiles, ANlm is
+the only active spell whose `Order` is missing from the table. The others are passives (`bash`, `demolish`), or the
+creeps' `manashield` and `creepsleep`.
 
 ### 6. Verify the focused pattern, then the family
 

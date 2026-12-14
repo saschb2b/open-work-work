@@ -373,8 +373,9 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
                                                                   host.log())))
     check(f"{guest.name} has no unit to order", not controls_units(host, guest))
     print(f"     screenshot {guest.name} watching: {guest.screenshot(run_dir, '-watching') or 'none'}")
-    for tab in ("stats", "army", "cinema", "close"):
-        guest.command(f"cmd tournament {tab}")
+    # Each board by its key (issue #1262), the way a player presses it: the open board's key closes it again.
+    for key, tab in (("s", "stats"), ("a", "army"), ("c", "cinema"), ("c", "close")):
+        guest.command(f"key_press {key} 1", f"key_press {key} 0")
         time.sleep(2)
         print(f"     screenshot {guest.name} {tab}: {guest.screenshot(run_dir, '-' + tab) or 'none'}")
     # The roster cheat lists the host's units (in the host's log, where the server runs); selecting one shows its

@@ -8,9 +8,9 @@ player-facing entry as its own file in `changelog.d/` (`changelog.d/README.md` s
 walks an agent through the same steps.
 
 1. On a branch from `dev`, run `python3 tools/changelog.py release X.Y.Z`: it folds every `changelog.d/` file and
-   what is still under `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)`, opens a fresh empty `## Unreleased` above it
-   and deletes the files. Order the entries by what matters to players, and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md)
-   says. Include the [parity evidence review](#parity-release-check) in the release PR. Merge once CI passes.
+   what is still under `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)`, one `### ` heading per area, opens a fresh
+   empty `## Unreleased` above it and deletes the files. Pick the release's `### Highlights`, merge near-duplicates,
+   and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md) says. Include the [parity evidence review](#parity-release-check) in the release PR. Merge once CI passes.
 2. Record the full SHA of the candidate on `dev`. Start [full CI](checks.md#ci-is-the-gate) unless a nightly
    run already passed for that SHA. Confirm the run's head SHA if another merge landed during dispatch.
 

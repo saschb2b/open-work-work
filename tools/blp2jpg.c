@@ -17,9 +17,13 @@
 #define mkdir_one(path) mkdir(path, 0775)
 #endif
 
-#ifdef __APPLE__
-#include <ApplicationServices/ApplicationServices.h>
-#endif
+/* Standalone like imgdiff (its own Makefile rule): the renderer library defines stb_image too. The band order is the
+ * engine's for BLP1 JPEG (renderer/r_blp1.c), so a picture shows what the game draws. */
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_WARCRAFT3_BLP_JPEG_RGBA_BANDS
+#include "renderer/stb/stb_image.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "renderer/stb/stb_image_write.h"
 
 #define BLP1_MAGIC 0x31504c42u
 #define BLP2_MAGIC 0x32504c42u
@@ -64,9 +68,12 @@ static void usage(void) {
     fprintf(stderr,
             "Usage:\n"
             "  blp2jpg [-mpq <archive.mpq> ...] [-outdir <dir>] [-scale <n>] <file.blp> [...]\n"
+            "  blp2jpg [-mpq <archive.mpq> ...] [-scale <n>] -o <out.png|out.jpg> <file.blp|file.tga>\n"
             "\n"
             "Writes JPEGs beside local BLP files. For MPQ archive paths, mirrors the archive\n"
             "path under -outdir, or under the current directory when -outdir is omitted.\n"
+            "-o writes one picture to that path: PNG keeps the alpha, JPEG lays it over a checkerboard.\n"
+            "Reads BLP1 (JPEG and paletted), BLP2 and what stb_image reads (TGA, PNG, ...).\n"
             "\n"
             "Examples:\n"
             "  blp2jpg UI/Widgets/Glues/GlueScreen-Button1-Border.blp\n"
@@ -247,7 +254,40 @@ static bool decode_blp2_dxt(blp2_header_t const *header, uint8_t const *payload,
     return true;
 }
 
-static bool decode_blp1_paletted(uint8_t const *data, size_t size, image_t *out) {
+/* A BLP1 JPEG keeps one JPEG header for every mip, then each mip's scan data: joined they are one JPEG. This tool used
+ * to refuse them (a quarter of its uses on retail art, the skies among them). */
+static bool decode_blp1_jpeg(uint8_t const *data, size_t size, blp1_header_t const *header, image_t *out) {
+    size_t const head = sizeof(*header) + 4;
+    uint32_t hsize;
+    uint8_t *jpeg, *rgba;
+    int w, h;
+
+    if (size < head || (hsize = read_u32(data + sizeof(*header))) > size - head) {
+        fprintf(stderr, "BLP1 JPEG header outside file\n");
+        return false;
+    }
+    if (header->offsets[0] >= size || header->lengths[0] > size - header->offsets[0]) {
+        fprintf(stderr, "BLP1 mip 0 outside file\n");
+        return false;
+    }
+    jpeg = Tool_XMalloc(hsize + header->lengths[0]);
+    memcpy(jpeg, data + head, hsize);
+    memcpy(jpeg + hsize, data + header->offsets[0], header->lengths[0]);
+    rgba = stbi_load_from_memory(jpeg, (int)(hsize + header->lengths[0]), &w, &h, NULL, 4);
+    free(jpeg);
+    if (!rgba) {
+        fprintf(stderr, "BLP1 JPEG: %s\n", stbi_failure_reason());
+        return false;
+    }
+    out->width = (uint32_t)w;
+    out->height = (uint32_t)h;
+    out->pixels = Tool_XMalloc(sizeof(*out->pixels) * (size_t)w * (size_t)h);
+    memcpy(out->pixels, rgba, sizeof(*out->pixels) * (size_t)w * (size_t)h);
+    stbi_image_free(rgba);
+    return true;
+}
+
+static bool decode_blp1(uint8_t const *data, size_t size, image_t *out) {
     blp1_header_t header;
     uint8_t const *palette;
     uint8_t const *indices;
@@ -259,14 +299,12 @@ static bool decode_blp1_paletted(uint8_t const *data, size_t size, image_t *out)
         return false;
     }
     memcpy(&header, data, sizeof(header));
-    if (header.type != 1) {
-        fprintf(stderr, "Unsupported BLP1 JPEG-compressed texture\n");
-        return false;
-    }
     if (header.width == 0 || header.height == 0 || header.width > 16384 || header.height > 16384) {
         fprintf(stderr, "Invalid BLP1 dimensions %ux%u\n", header.width, header.height);
         return false;
     }
+    if (header.type == 0)
+        return decode_blp1_jpeg(data, size, &header, out);
     if (size < sizeof(header) + 1024) {
         fprintf(stderr, "BLP1 missing palette\n");
         return false;
@@ -367,8 +405,11 @@ static bool decode_blp2(uint8_t const *data, size_t size, image_t *out) {
     return false;
 }
 
+/* A BLP by its magic, else what stb_image reads (a TGA has no magic of its own). */
 static bool decode_blp(uint8_t const *data, size_t size, image_t *out) {
     uint32_t magic;
+    uint8_t *rgba;
+    int w, h;
 
     memset(out, 0, sizeof(*out));
     if (size < 4) {
@@ -377,13 +418,21 @@ static bool decode_blp(uint8_t const *data, size_t size, image_t *out) {
     }
     magic = read_u32(data);
     if (magic == BLP1_MAGIC) {
-        return decode_blp1_paletted(data, size, out);
+        return decode_blp1(data, size, out);
     }
     if (magic == BLP2_MAGIC) {
         return decode_blp2(data, size, out);
     }
-    fprintf(stderr, "Not a BLP file\n");
-    return false;
+    if (size > (size_t)INT32_MAX || !(rgba = stbi_load_from_memory(data, (int)size, &w, &h, NULL, 4))) {
+        fprintf(stderr, "Not a BLP or an image stb_image reads: %s\n", stbi_failure_reason());
+        return false;
+    }
+    out->width = (uint32_t)w;
+    out->height = (uint32_t)h;
+    out->pixels = Tool_XMalloc(sizeof(*out->pixels) * (size_t)w * (size_t)h);
+    memcpy(out->pixels, rgba, sizeof(*out->pixels) * (size_t)w * (size_t)h);
+    stbi_image_free(rgba);
+    return true;
 }
 
 static bool mkdir_p(char const *path) {
@@ -415,15 +464,19 @@ static bool mkdir_p(char const *path) {
     return true;
 }
 
-static char *output_path_for(char const *input, char const *outdir, bool from_mpq) {
+/* Where a picture goes: `out` as given (-o), else the input's path (under outdir, mirrored for an archive path) with
+ * .jpg for its extension. The parent folders are made. */
+static char *output_path_for(char const *input, char const *outdir, char const *out, bool from_mpq) {
     char *path;
     char *parent;
     char *dot;
 
-    path = from_mpq || outdir ? Tool_PathJoin(outdir ? outdir : "", input) : Tool_XStrdup(input);
-    Tool_NormalizeSlashes(path, '/');
-    dot = strrchr(path, '.');
-    {
+    if (out) {
+        path = Tool_XStrdup(out);
+    } else {
+        path = from_mpq || outdir ? Tool_PathJoin(outdir ? outdir : "", input) : Tool_XStrdup(input);
+        Tool_NormalizeSlashes(path, '/');
+        dot = strrchr(path, '.');
         size_t base_len = dot ? (size_t)(dot - path) : strlen(path);
         path = Tool_XRealloc(path, base_len + 5);
         memcpy(path + base_len, ".jpg", 5);
@@ -439,7 +492,6 @@ static char *output_path_for(char const *input, char const *outdir, bool from_mp
     return path;
 }
 
-#ifdef __APPLE__
 static rgba8_t checker_color(uint32_t x, uint32_t y) {
     uint8_t v = (((x / 8) + (y / 8)) & 1) ? 72 : 32;
     return (rgba8_t) { v, v, v, 255 };
@@ -449,7 +501,8 @@ static uint8_t blend_channel(uint8_t fg, uint8_t bg, uint8_t a) {
     return (uint8_t)(((uint32_t)fg * a + (uint32_t)bg * (255 - a) + 127) / 255);
 }
 
-static rgba8_t *composite_and_scale(image_t const *image, int scale, size_t *out_size) {
+/* The picture scaled by whole pixels; a JPEG has no alpha, so `flatten` lays the pixels over a checkerboard. */
+static rgba8_t *scale_pixels(image_t const *image, int scale, bool flatten) {
     uint32_t out_w = image->width * (uint32_t)scale;
     uint32_t out_h = image->height * (uint32_t)scale;
     rgba8_t *out = Tool_XMalloc(sizeof(*out) * out_w * out_h);
@@ -458,89 +511,25 @@ static rgba8_t *composite_and_scale(image_t const *image, int scale, size_t *out
         for (uint32_t x = 0; x < out_w; x++) {
             rgba8_t src = image->pixels[(y / (uint32_t)scale) * image->width + (x / (uint32_t)scale)];
             rgba8_t bg = checker_color(x, y);
-            rgba8_t dst = {
-                blend_channel(src.r, bg.r, src.a),
-                blend_channel(src.g, bg.g, src.a),
-                blend_channel(src.b, bg.b, src.a),
-                255,
-            };
-            out[y * out_w + x] = dst;
+            out[y * out_w + x] = flatten ? (rgba8_t){ blend_channel(src.r, bg.r, src.a), blend_channel(src.g, bg.g, src.a),
+                                                      blend_channel(src.b, bg.b, src.a), 255 } : src;
         }
     }
-    *out_size = sizeof(*out) * out_w * out_h;
     return out;
 }
-#endif
 
-static bool write_jpeg(char const *path, image_t const *image, int scale) {
-#ifdef __APPLE__
-    bool ok = false;
-    size_t rgba_size = 0;
-    uint32_t out_w = image->width * (uint32_t)scale;
-    uint32_t out_h = image->height * (uint32_t)scale;
-    rgba8_t *rgba = composite_and_scale(image, scale, &rgba_size);
-    CGColorSpaceRef color_space = CGColorSpaceCreateDeviceRGB();
-    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, rgba, rgba_size, NULL);
-    CGImageRef cg_image = NULL;
-    CFURLRef url = NULL;
-    CGImageDestinationRef dest = NULL;
-    CFMutableDictionaryRef props = NULL;
-    CFNumberRef quality = NULL;
-    float quality_value = 0.95f;
+/* PNG when the path ends in .png (alpha kept), else JPEG. This used to write JPEG through macOS ImageIO only and fail
+ * everywhere else. */
+static bool write_picture(char const *path, image_t const *image, int scale) {
+    bool png = !strcasecmp(Tool_PathExt(path), "png");
+    int w = (int)(image->width * (uint32_t)scale), h = (int)(image->height * (uint32_t)scale);
+    rgba8_t *px = scale_pixels(image, scale, !png);
+    bool ok = png ? stbi_write_png(path, w, h, 4, px, w * 4) : stbi_write_jpg(path, w, h, 4, px, 95);
 
-    if (!color_space || !provider) {
-        goto done;
-    }
-    cg_image = CGImageCreate(out_w,
-                             out_h,
-                             8,
-                             32,
-                             out_w * sizeof(rgba8_t),
-                             color_space,
-                             kCGBitmapByteOrder32Big | kCGImageAlphaNoneSkipLast,
-                             provider,
-                             NULL,
-                             false,
-                             kCGRenderingIntentDefault);
-    if (!cg_image) {
-        goto done;
-    }
-    url = CFURLCreateFromFileSystemRepresentation(NULL, (UInt8 const *)path, (CFIndex)strlen(path), false);
-    if (!url) {
-        goto done;
-    }
-    dest = CGImageDestinationCreateWithURL(url, CFSTR("public.jpeg"), 1, NULL);
-    if (!dest) {
-        goto done;
-    }
-    props = CFDictionaryCreateMutable(NULL, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-    quality = CFNumberCreate(NULL, kCFNumberFloatType, &quality_value);
-    if (props && quality) {
-        CFDictionarySetValue(props, kCGImageDestinationLossyCompressionQuality, quality);
-    }
-    CGImageDestinationAddImage(dest, cg_image, props);
-    ok = CGImageDestinationFinalize(dest);
-
-done:
-    if (quality) CFRelease(quality);
-    if (props) CFRelease(props);
-    if (dest) CFRelease(dest);
-    if (url) CFRelease(url);
-    if (cg_image) CGImageRelease(cg_image);
-    if (provider) CGDataProviderRelease(provider);
-    if (color_space) CGColorSpaceRelease(color_space);
-    free(rgba);
-    if (!ok) {
-        fprintf(stderr, "Failed to write JPEG %s\n", path);
-    }
+    free(px);
+    if (!ok)
+        fprintf(stderr, "Failed to write %s\n", path);
     return ok;
-#else
-    (void)path;
-    (void)image;
-    (void)scale;
-    fprintf(stderr, "JPEG output is currently implemented with macOS ImageIO only\n");
-    return false;
-#endif
 }
 
 static uint8_t *read_local_file(char const *path, size_t *out_size) {
@@ -595,6 +584,7 @@ static bool convert_one(handle_t const *archives,
                         size_t archive_count,
                         char const *path,
                         char const *outdir,
+                        char const *out,
                         int scale,
                         bool from_mpq) {
     size_t size = 0;
@@ -612,12 +602,12 @@ static bool convert_one(handle_t const *archives,
         return false;
     }
 
-    out_path = output_path_for(path, outdir, from_mpq);
+    out_path = output_path_for(path, outdir, out, from_mpq);
     if (!out_path) {
         free(image.pixels);
         return false;
     }
-    ok = write_jpeg(out_path, &image, scale);
+    ok = write_picture(out_path, &image, scale);
     if (ok) {
         printf("%s -> %s (%ux%u, scale %d)\n", path, out_path, image.width, image.height, scale);
     }
@@ -630,6 +620,7 @@ int main(int argc, char **argv) {
     handle_t archives[64] = { 0 };
     size_t archive_count = sizeof(archives) / sizeof(*archives);
     char const *outdir = NULL;
+    char const *out = NULL;
     int scale = 1;
     int first_file = 1;
     bool have_mpq = false;
@@ -658,6 +649,13 @@ int main(int argc, char **argv) {
             }
             outdir = argv[i];
             first_file = i + 1;
+        } else if (!strcmp(argv[i], "-o")) {
+            if (++i >= argc) {
+                usage();
+                return 1;
+            }
+            out = argv[i];
+            first_file = i + 1;
         } else if (!strcmp(argv[i], "-scale") || !strcmp(argv[i], "--scale")) {
             if (++i >= argc) {
                 usage();
@@ -678,14 +676,14 @@ int main(int argc, char **argv) {
         }
     }
 
-    if (first_file >= argc) {
+    if (first_file >= argc || (out && first_file != argc - 1)) {
         usage();
         Tool_CloseArchives(archives, archive_count);
         return 1;
     }
 
     for (int i = first_file; i < argc; i++) {
-        ok = convert_one(archives, archive_count, argv[i], outdir, scale, have_mpq) && ok;
+        ok = convert_one(archives, archive_count, argv[i], outdir, out, scale, have_mpq) && ok;
     }
 
     Tool_CloseArchives(archives, archive_count);
