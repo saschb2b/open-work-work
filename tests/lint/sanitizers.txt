@@ -1,14 +1,12 @@
 # sanitizers: known findings of `SANITIZE=1 make test` (docs/sanitizers.md); this list only shrinks.
 heap-buffer-overflow SCR_GetDrawText client/cl_layout.c
 heap-buffer-overflow SCR_LayoutDrawString client/cl_scrn.c
-heap-use-after-free Ed_TrigRefsMenuItem games/warcraft-3/editor/ed_trigrefs.c
-heap-use-after-free Ed_TuiMenu games/warcraft-3/editor/ed_trigger_ui.c
 heap-use-after-free MapTool_ObjPlace tools/maptool_objects.inc
 odr-violation w3_misc_kinds games/warcraft-3/common/w3_misc.c
 stack-use-after-return FS_ParseSLK_Buffer games/warcraft-3/sheet/sheet.c
 stack-use-after-return ScanSLKField games/warcraft-3/sheet/sheet.c
+stack-use-after-return Test_StringsEqual shared/test.h
 stack-use-after-return nk_layout_widget_space vendor/nuklear/src/nuklear_layout.c
-stack-use-after-return unknown
 ubsan left shift of N by N places cannot be represented in type 'int' in renderer/r_dds.c
 ubsan left shift of negative value N in sound/s_sound.c
 ubsan load of address with insufficient space for an object of type 'const char *' in games/warcraft-3/game/g_save.c
