@@ -8,6 +8,10 @@ by `group_point_order` in `games/warcraft-3/game/api/api_group.h`) and `move_sel
 
 ## The rule
 
+`GroupPointOrder` "attack" spreads the same grid as "move": 12 Footmen attack-moved 1800 stood 224 from the point and
+571 across in 1.29.2, as moved ones did (`tools/parity/probes/group-attack-spread.j`,
+[crowd melee](crowd-melee.md#the-front)). Every other order goes to the point unit by unit.
+
 - **A grid round the point, whatever shape the group was in.** A 4 x 3 block 48, 72 or 144 apart, a row and a column
   of 12 Footmen all end in the same grid. Rows run across the travel and the columns along it; the travel is from the
   group's centre to the point.
