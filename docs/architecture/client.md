@@ -176,6 +176,14 @@ components, not interchangeable native gameplay angles.
 
 The client keeps two snapshots per entity: `prev` and `current`. `CL_PrepRefresh` blends between them using a fraction derived from `cl.time` and the server frame interval, producing smooth motion even when the client render rate exceeds the server tick rate.
 
+The animation frame is passed on as two samples, `renderEntity_t.oldframe` and `frame`, and the renderer lerps the
+poses between them. An entity whose `entityState_t.flags` carry `EF_FRAME_CLOCK` gets `RF_FRAME_CLOCK`, and the game's
+renderer turns its two samples into the one frame shown at `lerpfrac`, forward across a loop of its sequence
+([doodad animation](../games/warcraft-3/doodad-animation.md#render-rate-frames)). The client itself never evaluates
+a frame. Because the renderer writes the frame it shows into the scene entity, and `CL_AddEntities` reuses scene
+entities between snapshots, a clock entity joins the moving list and `CL_UpdateMovingEntity` copies both samples
+back every frame (`client_entities.a_frame_clock_entity_gets_its_two_samples_every_frame`).
+
 `V_RenderView` keeps a presentation-only scene clock across frames so paused views can submit cached entities with `deltaTime = 0`. When a map pauses before the first active client frame (for example, an opening difficulty dialog calling `PauseGameOn`), `V_RenderView` still builds the initial world `viewDef` once with `deltaTime = 0` before freezing subsequent paused frames (`client_camera.first_paused_world_frame_builds_initial_view`). Map/session server time can restart from zero while the process and renderer remain alive, so `V_AdvanceSceneTime` treats `now < last` as a new render epoch: it resets `view.time` to `now` and emits zero delta for that frame. The non-active preview path applies the same non-wrapping elapsed-time rule. Never subtract a retained `DWORD` scene timestamp from a newly reset map clock without this epoch check; unsigned wrap otherwise looks like roughly `2^32` milliseconds and can burst particles/animations/effects for one frame. The regression is covered by `net.scene_time_rewind_starts_a_new_render_epoch`.
 
 ## Console and HUD

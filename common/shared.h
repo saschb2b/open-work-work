@@ -209,6 +209,7 @@ enum {
     FLAG(RF_GROUND_SURFACE_SUPPORT, 27), /* WC3 renderer found a walkable destructable under this entity */
     FLAG(RF_MDX_EMISSION_PAUSED, 28), /* renderer: do not spawn particles while entity emission is paused */
     FLAG(RF_MDX_ANIMATION_PAUSED, 29), /* renderer: freeze MDX global-sequence tracks for this entity */
+    FLAG(RF_FRAME_CLOCK, 30), /* renderer: draw the frame advanced from oldframe at render rate, through a loop */
 };
 
 enum {
@@ -242,6 +243,9 @@ enum {
     FLAG(EF_OVERLAY_MANA, 26), /* entity overlay may display the authored mana value */
     FLAG(EF_SOUND_AMBIENT, 27), /* the entity's looping sound plays on the mixer's ambient bus (s_ambientvolume) */
     FLAG(EF_SOUND_EVERYWHERE, 28), /* the entity's looping sound is heard at full volume wherever the listener is */
+    /* The frame runs forward at 1 ms per ms of game time and loops within its sequence, so a frame that steps back
+     * inside one sequence looped; set only while the animation runs. The renderer advances it between snapshots. */
+    FLAG(EF_FRAME_CLOCK, 29),
 };
 
 enum {

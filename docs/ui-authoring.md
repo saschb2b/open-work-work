@@ -214,7 +214,9 @@ In-game windows (`svc_window`) carry frame numbers, not names, so `click` cannot
 `OWW_UI_TEST=1`, the client registers `click_at <x> <y>`: a move, left press and release at window pixels, pushed as SDL
 events through the normal input path. Read the pixel from a screenshot of the same window size. Open a window the way a
 player does (`cmd menu`, then `cmd wc3_menu_options`, then the page): opening a page directly leaves the Esc menu's root
-frame unsized, and the window then takes no clicks.
+frame unsized, and the window then takes no clicks. The same gate registers the editor's scripted-input commands
+(`ed_click x y right`, `ed_press`, `ed_key ctrl+a`, `ed_type`, ...), which `tools/oww.py shot --do` uses
+([input scripts](running-the-game.md#input-scripts)).
 
 ### Output format
 
@@ -246,5 +248,5 @@ focus are unaffected.
 
 `games/warcraft-3/tests/test_menu_fdf.c` (`uidump_*`, `click_*`) covers the line format, the click pixel at 1280x800, 1920x1080,
 a 1600x700 expanding canvas and an expand-center canvas, refusals, duplicate names and the environment gate.
-To drive a real game process by frame name on a headless display (scenario files, `uiwait`, screenshots), see
-[`tools/parity/wc3_drive.sh`](https://github.com/saschb2b/open-work-work/blob/main/tools/parity/README.md#headless-ui-driver-linux-wc3_drivesh).
+To drive a real game process by frame name (`uiwait`, `uiclick`, shots), give `tools/oww.py shot` an input
+script ([input scripts](running-the-game.md#input-scripts)); `tools/parity/scenarios/` holds some.

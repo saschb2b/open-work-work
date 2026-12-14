@@ -3,23 +3,31 @@
 #include "hud_local.h"
 #include "../g_tournament.h"
 
-/* A cell's bounds in the HUD canvas, with optional action and text styling. */
+/* A cell's bounds in the HUD canvas, with optional action, its key and text styling. */
 typedef struct {
     float x, y, w, h;
     cstring_t command;
     uint32_t size;
     bool centered;
+    uint8_t key;
 } tvCell_t;
 
 static color32_t const tv_gold = {255, 215, 120, 255};
 static color32_t const tv_mint = {128, 237, 191, 255};
 static color32_t const tv_muted = {190, 207, 220, 255};
+static color32_t const tv_red = {255, 112, 112, 255};
 static cstring_t const tv_races[] = { "-", "Human", "Orc", "Undead", "Night Elf" };
+/* A board's key is its title's first letter (issue #1262): S, H, P, A, T, C, letters no observer key binds. */
 static cstring_t const tv_titles[] = { "Close", "Stats", "Heroes", "Production", "Army", "Trends", "Cinema" };
+/* The Stats board's upkeep by tier (G_GetPlayerUpkeepTier), a word and a colour, as the resource bar names it. */
+static struct { cstring_t word; color32_t const *color; } const tv_upkeep[] = {
+    { "None", &tv_mint }, { "Low", &tv_gold }, { "High", &tv_red }
+};
 
 /* All numeric cells cut at their column boundary, even with custom map resource caps. */
 static void tv_label(tvCell_t cell, cstring_t text, color32_t color) {
-    uiFrame_t frame = { .flags.type = FT_STRING, .text = text, .color = color, .onclick = cell.command };
+    uiFrame_t frame = { .flags.type = FT_STRING, .text = text, .color = color, .onclick = cell.command,
+                        .hotkey = cell.key };
     uiLabel_t label = { .textalignx = cell.centered ? FONT_JUSTIFYCENTER : FONT_JUSTIFYLEFT,
                         .textaligny = FONT_JUSTIFYMIDDLE, .flags = UILABEL_CUT_AT_WRAP };
     label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", cell.size ? cell.size : HUD_FONT_SIZE);
@@ -48,6 +56,23 @@ static void tv_player(tvCell_t cell, gameClient_t const *client, bool selected) 
     cell.x += 0.009f;
     cell.w -= 0.01f;
     tv_label(cell, tv_name(client), selected ? tv_gold : COLOR32_WHITE);
+}
+
+/* A board's key toggles it: the open board's key closes it, any other opens that board. */
+static void tv_toggle(tournamentView_t const *view, uint32_t panel, string_t out, uint32_t size) {
+    snprintf(out, size, "tournament %s", tournament_tabs[view->panel == panel ? TV_CLOSED : panel]);
+}
+
+/* The collapsed bar and Cinema draw no tabs, yet every board's key works there: a frame of no size carries each,
+ * which the client's key dispatch finds (SCR_LayoutKeyEvent) and neither a click nor the gamepad can reach. */
+static void tv_keys(tournamentView_t const *view) {
+    for (uint32_t i = 1; i < TV_COUNT; i++) {
+        char command[40];
+        tv_toggle(view, i, command, sizeof(command));
+        uiFrame_t frame = { .flags.type = FT_SIMPLEFRAME, .onclick = command, .hotkey = tv_titles[i][0] };
+        UI_SetFrameRect(&frame, 0, 0, 0, 0);
+        UI_WriteProxyFrame(&frame, NULL, 0);
+    }
 }
 
 static void tv_clock(tvCell_t cell) {
@@ -108,14 +133,16 @@ static void tv_stats(gameClient_t *client, float y, tournamentView_t const *view
     tv_label((tvCell_t){0.252f, y, 0.051f, 0.023f}, text, tv_mint);
     snprintf(text, sizeof(text), "%d/%d", client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], G_GetEffectiveFoodCap(client));
     tv_label((tvCell_t){0.308f, y, 0.057f, 0.023f}, text, COLOR32_WHITE);
+    uint32_t tier = MIN(G_GetPlayerUpkeepTier(client), (uint32_t)(sizeof(tv_upkeep) / sizeof(*tv_upkeep)) - 1);
+    tv_label((tvCell_t){0.37f, y, 0.05f, 0.023f}, tv_upkeep[tier].word, *tv_upkeep[tier].color);
     snprintf(text, sizeof(text), "%u", seconds ? (uint32_t)((uint64_t)row->actions * 60 / seconds) : 0);
-    tv_label((tvCell_t){0.37f, y, 0.041f, 0.023f}, text, COLOR32_WHITE);
+    tv_label((tvCell_t){0.424f, y, 0.041f, 0.023f}, text, COLOR32_WHITE);
 }
 
 static void tv_stats_header(float y) {
-    static cstring_t const titles[] = { "Player", "Race", "Gold", "Lumber", "Supply", "APM" };
-    static float const offsets[] = {0.016f, 0.132f, 0.2f, 0.252f, 0.308f, 0.37f};
-    FOR_LOOP(i, 6) tv_label((tvCell_t){offsets[i], y, 0.063f, 0.022f}, titles[i], tv_muted);
+    static cstring_t const titles[] = { "Player", "Race", "Gold", "Lumber", "Supply", "Upkeep", "APM" };
+    static float const offsets[] = {0.016f, 0.132f, 0.2f, 0.252f, 0.308f, 0.37f, 0.424f};
+    FOR_LOOP(i, 7) tv_label((tvCell_t){offsets[i], y, 0.053f, 0.022f}, titles[i], tv_muted);
 }
 
 /* Portrait clicks track a hero through the existing camera controller. */
@@ -231,13 +258,14 @@ static void tv_board(tournamentView_t const *view, gameClient_t **players, uint3
     uint32_t first = view->page % MAX(1u, (rows + 7) / 8) * 8, shown = MIN(8u, rows - first);
     float step = detail || view->panel == TV_TRENDS ? 0.034f : 0.024f;
     float bottom = 0.126f + MAX(1u, shown) * step;
-    tv_box((tvCell_t){0.008f, 0.069f, 0.412f, bottom - 0.042f}, 212);
+    tv_box((tvCell_t){0.008f, 0.069f, 0.466f, bottom - 0.042f}, 212);
     tv_clock((tvCell_t){0.014f, 0.069f, 0.047f, 0.027f, .size = 11});
     for (uint32_t i = 1; i < TV_COUNT; i++) {
-        char command[40];
-        snprintf(command, sizeof(command), "tournament %s", tournament_tabs[i]);
-        tvCell_t cell = {0.061f + (i - 1) * 0.059f, 0.069f, 0.059f, 0.027f, command, 10, true};
-        tv_label(cell, tv_titles[i], i == view->panel ? tv_gold : COLOR32_WHITE);
+        char command[40], title[32];
+        tv_toggle(view, i, command, sizeof(command));
+        snprintf(title, sizeof(title), "|cffffcc00%c|r%s", tv_titles[i][0], tv_titles[i] + 1); /* its key in gold */
+        tvCell_t cell = {0.061f + (i - 1) * 0.059f, 0.069f, 0.059f, 0.027f, command, 10, true, tv_titles[i][0]};
+        tv_label(cell, title, i == view->panel ? tv_gold : COLOR32_WHITE);
     }
     if (view->panel == TV_STATS) tv_stats_header(0.098f);
     else {
@@ -274,7 +302,7 @@ static void tv_board(tournamentView_t const *view, gameClient_t **players, uint3
     if (view->roster)
         tv_label((tvCell_t){0.016f, bottom, 0.22f, 0.024f, "tournament army"}, "All armies", tv_mint);
     if (rows > 8) tv_label((tvCell_t){0.258f, bottom, 0.09f, 0.024f, "tournament next"}, "Next page", tv_gold);
-    tv_label((tvCell_t){0.363f, bottom, 0.05f, 0.024f, "tournament close"}, "Close", tv_gold);
+    tv_label((tvCell_t){0.417f, bottom, 0.05f, 0.024f, "tournament close"}, "Close", tv_gold);
     if (units) gi.MemFree(units);
     if (amounts) gi.MemFree(amounts);
 }
@@ -292,8 +320,9 @@ void UI_WriteTournament(edict_t *ent) {
     if (view->panel == TV_CLOSED) {
         tv_box((tvCell_t){0.008f, 0.069f, 0.146f, 0.025f}, 205);
         tv_label((tvCell_t){0.008f, 0.069f, 0.084f, 0.025f, "tournament stats", 11, true}, "Tournament", tv_gold);
-        tv_label((tvCell_t){0.092f, 0.069f, 0.062f, 0.025f, "tournament cinema", 11, true}, "Cinema", tv_mint);
-    } else if (view->panel == TV_CINEMA) tv_cinema(view, players, count);
+        tv_label((tvCell_t){0.092f, 0.069f, 0.062f, 0.025f, "tournament cinema", 11, true}, "|cffffcc00C|rinema", tv_mint);
+        tv_keys(view);
+    } else if (view->panel == TV_CINEMA) tv_cinema(view, players, count), tv_keys(view);
     else tv_board(view, players, count);
     UI_WriteEnd(ent);
     UI_SetCurrentClient(NULL);

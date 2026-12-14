@@ -158,6 +158,11 @@ presentation relationships; when neither is set, game-specific renderers may tre
 packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDeltaEntity` round-trip test; WC3 snapshot flag tests live in
 `games/warcraft-3/tests/test_server_net.c`.
 
+Protocol version 68 adds `EF_FRAME_CLOCK`: the entity's `frame` runs forward and loops within its sequence, so the
+renderer advances it between two snapshots and reads a smaller newer sample in the same sequence as a loop, not a step
+back. The game sets it only while the animation runs ([doodad animation](../games/warcraft-3/doodad-animation.md#render-rate-frames));
+`tests/test_net_frame_clock.c` holds the round trip.
+
 Protocol version 8 adds `entityState_t.hover_value`, an optional recipient-filtered `DWORD` for a live numeric detail attached to a
 server-authored world-hover name frame. Zero means absent; present values are transmitted as the displayed value plus one so a
 depleted resource can still display zero. Game modules own when it is populated and the frame owns its label. WC3 uses the generic

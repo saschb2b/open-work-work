@@ -50,6 +50,9 @@ bool R_GameAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidat
  * registered under such a name that no archive holds is an empty model, not a missing file to report. */
 bool R_GameNamesNoAsset(cstring_t asset);
 void R_SetupEnvironmentLighting(void);
+/* Advance the frame of each RF_FRAME_CLOCK scene entity from its two server samples to the frame it shows at
+ * viewdef->lerpfrac; the game's renderer knows the model's sequences. */
+void R_AdvanceFrameClocks(viewDef_t *viewdef);
 void R_ConformGroundSurfaces(viewDef_t *viewdef);
 void R_DrawWorld(void);
 /* Draw retained MDX event children belonging to an isolated entity-camera scene. */

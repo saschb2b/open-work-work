@@ -163,7 +163,7 @@ float MDLX_TestSquirtCount(renderEntity_t const *entity, mdxParticleEmitter_t co
 static bool MDLX_OneShotEmitterFinished(renderEntity_t const *entity, mdxModel_t const *model) {
     mdxSequence_t const *seq;
 
-    if (entity->oldframe != entity->frame) return false;
+    if (!MDLX_FrameHeld(entity)) return false;
     seq = R_FindSequenceAtTime(model, entity->frame);
     return seq && (seq->flags & 1) && seq->interval[1] > seq->interval[0] &&
            entity->frame == seq->interval[1] - 1;
@@ -175,7 +175,7 @@ void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const 
      * non-selectable hold also protects dead destructables whose model is
      * missing a suitable one-shot sequence. Existing particles still drain. */
     if ((entity->flags & RF_MDX_EMISSION_PAUSED) ||
-        ((entity->flags & RF_NOT_SELECTABLE) && entity->oldframe == entity->frame) ||
+        ((entity->flags & RF_NOT_SELECTABLE) && MDLX_FrameHeld(entity)) ||
         MDLX_OneShotEmitterFinished(entity, model)) {
         return;
     }

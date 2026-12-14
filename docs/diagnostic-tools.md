@@ -184,7 +184,9 @@ tools/oww.py trace game 'Maps/(4)LostTemple.w3m' --frames 300 --at G_RunFrame le
 ## Scripted play
 
 Play a map in a hidden window and steer it from outside: `com_cmdfile` runs the file's lines once and deletes it
-([runtime.md](architecture/runtime.md)), so write a line, wait until the file is gone, read the log.
+([runtime.md](architecture/runtime.md)), so write a line, wait until the file is gone, read the log. For clicks, keys,
+cheats and shots in a fixed order, `tools/oww.py shot START --do "..."` does all of it
+([input scripts](running-the-game.md#input-scripts)); the commands below are for asking the game questions.
 
 ```sh
 OWW_UI_TEST=1 build/bin/openwarcraft3 -data "$(cat .wc3data)" -tft +set vid_hidden 1 +set cl_camera_edge_scroll 0 \

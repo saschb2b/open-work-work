@@ -56,6 +56,12 @@ the client; that is the intended trade. Do not move evaluation into `client/` to
 motion is genuinely required, it is renderer-module presentation started by a game event, or it is a
 contract question for the developer.
 
+Animation frames are such a question, answered (2026-12-14, #1317): the game sets `EF_FRAME_CLOCK` on an entity
+whose frame runs forward and loops, and the game's renderer (`R_AdvanceFrameClocks`) interpolates its two samples
+forward through the loop of the model's sequence. The client only copies the bit to `RF_FRAME_CLOCK`; the game still
+decides which sequence plays and when it starts or holds
+([doodad animation](../games/warcraft-3/doodad-animation.md#render-rate-frames)).
+
 ## Worked example: camera noise (PR 547)
 
 `CameraSetTargetNoise` / `CameraSetSourceNoise` were first implemented by adding the native's
