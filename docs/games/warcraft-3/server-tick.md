@@ -135,7 +135,9 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   Up to a fifth of `G_RunFrame`'s CPU (19% over 3,800 ticks) was `parse_segment` (`stb_fdf.h`; `jlex.c` has a copy),
   mostly clearing its token buffer before every token of an ability list (`actor_has_skill`, Shadow Meld's and the auras' ownership
   checks, per unit per frame); it now clears only the bytes the last token wrote, which leaves the buffer the same
-  (its share over ticks 300–1800: 7.8–9.5% before, 3.2–3.9% after).
+  (its share over ticks 300–1800: 7.8–9.5% before, 3.2–3.9% after). At night the Shadow Meld check every aura makes
+  of its sources and targets was 8.2% of the tick; it now skips the lists and lookups that cannot match
+  ([cost](shadowmeld.md#when-it-hides)): 2.9%.
 - [#1269](https://github.com/saschb2b/open-work-work/issues/1269): snapshots, 4–12 ms a tick per client, two thirds
   of it after the frame is built. `SV_BuildClientFrame` runs three times a tick per human player (its own snapshot
   and the replay recorder's fogged and full views), so `send_ms` and `snapshots` hold the recorder too: on Divide and
