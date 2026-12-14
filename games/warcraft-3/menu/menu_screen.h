@@ -215,5 +215,11 @@ uint32_t AdvancedOptions_Bits(void);
 void AdvancedOptions_Check(uint32_t index);
 void AdvancedOptions_SetObservers(uint32_t row);
 void AdvancedOptions_SetVisibility(uint32_t row);
+void AdvancedOptions_SetDelay(uint32_t row);
+/* The pane's console commands (menu_advanced_check, _observers, _visibility, _delay): their one row argument. */
+void AdvancedOptions_Check_f(void);
+void AdvancedOptions_Observers_f(void);
+void AdvancedOptions_Visibility_f(void);
+void AdvancedOptions_Delay_f(void);
 
 #endif /* UI_SCREEN_H */

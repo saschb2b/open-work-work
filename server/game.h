@@ -342,8 +342,9 @@ struct game_export {
     void (*PlayerConnection)(uint32_t playernum, playerConnection_t state, uint32_t hold_minutes);
     /* Joining a running game to watch it (server/sv_observe.c): whether map player `playernum`, which no client holds,
      * may take a late observer now. With a name the game also seats it there, an observer before its signon; NULL only
-     * asks, for the LAN list. */
-    bool (*ObserverSeat)(uint32_t playernum, cstring_t name);
+     * asks, for the LAN list. `delay` (may be NULL) gets the seconds the observer watches behind the game, the host's
+     * broadcast delay (server/sv_delay.c), 0 for live. */
+    bool (*ObserverSeat)(uint32_t playernum, cstring_t name, uint32_t *delay);
     /* The snapshot hooks below may run more than once per player and frame (the replay recorder builds two more
      * snapshots for each player, docs/architecture/replays.md), so they must not change game state. CanSeeEntity is
      * also asked for BZ_REPLAY_OBSERVER (common/replay.h): whatever the game would show anyone. */

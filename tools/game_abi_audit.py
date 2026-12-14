@@ -73,7 +73,8 @@ def main():
         # 33: ClientStorageReady, the receipt that lets a guest keep a named copy of this game's replay.
         # 34: RecordPlayer, a computer's fog sent to its entity while a replay records its perspective (#638).
         # 35: WritePlayerState, what a player's view holds written again into a replay's STATE record (#639).
-        # 36: ObserverSeat, whether a free map player may take a late observer, and seating it (server/sv_observe.c).
+        # 36: ObserverSeat, whether a free map player may take a late observer, and seating it (server/sv_observe.c),
+        #     with the host's broadcast delay for it (server/sv_delay.c, #1261).
         # 37: ClientView, which machine of a shared seat the server acts for, each with its own camera and selection.
         ("game_export", 37, EXPORT_DATA, ()),
     ):
