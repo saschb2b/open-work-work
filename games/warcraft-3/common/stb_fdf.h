@@ -123,6 +123,7 @@ typedef struct {
     char suggestedPlayers[96];
     char mapSize[32];
     char tileset[64];
+    char folder[64]; /* drawn grey at the row's right: a search result's folder below Maps, as names repeat there */
     uint32_t players;
     uint32_t flags;
     bool strongSigned; /* mapInfo_t.strongSigned: the map pane shows the Blizzard seal */
@@ -329,6 +330,7 @@ struct uiFrameDef_s {
         vec2_t TextOffset;
         frameDef_t const *EnterTarget; /* the button Enter in the box clicks (uiEditBox_t.enterTarget) */
         frameDef_t const *Enables;     /* a button enabled only while the box holds text (uiEditBox_t.enables) */
+        UINAME Placeholder;            /* grey words drawn while the box is empty and unfocused: what it is for */
     } Edit;
     struct {
         UINAME ArrowFrame;

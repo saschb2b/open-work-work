@@ -26,7 +26,8 @@ static bool soj_allowed;              // the host checked Join In Progress
 static uint32_t soj_seated = MAX_PLAYERS; // the map player the game last seated an observer on
 static char soj_name[32];             // and its name
 
-static bool soj_observer_seat(uint32_t player, cstring_t name) {
+static bool soj_observer_seat(uint32_t player, cstring_t name, uint32_t *delay) {
+    if (delay) *delay = 0;
     if (!soj_allowed || player < SOJ_PLAYERS) return false;
     if (name) soj_seated = player, snprintf(soj_name, sizeof(soj_name), "%s", name);
     return true;

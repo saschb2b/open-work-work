@@ -157,7 +157,7 @@ static void SV_BuildClientFrameInView(client_t *client) {
 
     frame->ps = clent->client->ps;
     frame->num_entities = 0;
-    frame->framenum = sv.framenum;
+    frame->framenum = sv.framenum, frame->time = sv.time;
     frame->valid = true;
     if (!svs.client_entities || svs.num_client_entities == 0) {
         frame->first_entity = 0;
@@ -313,8 +313,9 @@ void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t s
     uint32_t start_size = client->netchan.message.cursize;
 
     MSG_WriteByte(&client->netchan.message, svc_frame);
-    MSG_WriteLong(&client->netchan.message, sv.framenum);
-    MSG_WriteLong(&client->netchan.message, sv.time);
+    /* The frame's own number and time: a delayed observer's snapshot was built a while ago (sv_delay.c). */
+    MSG_WriteLong(&client->netchan.message, frame->framenum);
+    MSG_WriteLong(&client->netchan.message, frame->time);
     MSG_WriteLong(&client->netchan.message, oldframe ? oldframe->framenum : (uint32_t)-1);
     SZ_Write(&client->netchan.message, data, size);
     SV_WritePlayerstateToClient(oldframe, frame, &client->netchan.message);
@@ -323,7 +324,7 @@ void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t s
     client->queued_frame.start = start_size, client->queued_frame.end = client->netchan.message.cursize;
 
     if (!Netchan_IsSequenced(&client->netchan)) { // lossless transport: the client holds what we sent
-        client->lastframe = sv.framenum;
+        client->lastframe = frame->framenum;
         client->delta_base.slot = slot;
         client->delta_base.ordinal = client->built_frames;
     }
@@ -346,13 +347,19 @@ void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t s
  * frame, so its acknowledgement says the client holds it. This was recorded before sending, against the packet's
  * expected sequence, so a frame the netchan dropped (overflowed message) still became a delta base. */
 uint32_t SV_WriteFrameToClient(client_t *client) {
-    struct netchan *chan = &client->netchan;
-    uint32_t const sequence = chan->outgoing_sequence + 1;
+    uint32_t const sequence = client->netchan.outgoing_sequence + 1;
     SV_QueueFrameForClient(client);
-    uint32_t const bytes = Netchan_Transmit(NS_SERVER, chan);
+    return SV_TransmitFrame(client, sequence);
+}
+
+/* Send the frame just queued, expected in packet `sequence` (outgoing_sequence + 1 before it was queued, which may
+ * have sent a unicast on its own), and remember that packet as the one carrying the client's newest snapshot. */
+uint32_t SV_TransmitFrame(client_t *client, uint32_t sequence) {
+    struct netchan *chan = &client->netchan;
+    uint32_t const bytes = Netchan_Transmit(NS_SERVER, chan), slot = (client->built_frames - 1) & UPDATE_MASK;
     if (Netchan_IsSequenced(chan) && chan->unreliable_sequence == sequence) {
         typeof(*client->sent_frames) *sent = &client->sent_frames[sequence % (sizeof(client->sent_frames) / sizeof(*client->sent_frames))];
-        *sent = (typeof(*sent)){ .sequence = sequence, .framenum = sv.framenum, .slot = (client->built_frames - 1) & UPDATE_MASK,
+        *sent = (typeof(*sent)){ .sequence = sequence, .framenum = client->frames[slot].framenum, .slot = slot,
                                  .ordinal = client->built_frames };
     }
     return bytes;

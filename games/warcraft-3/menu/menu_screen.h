@@ -138,6 +138,26 @@ bool LAN_IsSinglePlayerCreate(void);
 void LAN_PickMap(cstring_t map_path);
 uint32_t LAN_CountMapPlayers(mapInfo_t const *info);
 bool LAN_ParseMapInfo(uiMapListItem_t *item);
+void LAN_SetMapSearch(cstring_t text);
+void LAN_SetMapSort(uint32_t sort);       /* a mapSort_t */
+void LAN_SetMapPlayers(uint32_t players); /* at least this many player slots, 0 for any */
+
+/* map_filter.c: the map lists' search box, sort and players popups (docs/map-browser.md#finding-a-map-on-disk) */
+typedef struct {
+    cstring_t text;  /* the popup entry's words */
+    uint32_t value;  /* what choosing it sets */
+} uiPopupChoice_t;
+extern uiPopupChoice_t const ui_player_choices[]; /* Any Players, 2+ ... 12+: the local and online map lists' filter */
+extern uint32_t const ui_player_choice_count;
+frameDef_t *MapFilter_SearchBox(frameDef_t *parent, cstring_t name);
+void MapFilter_Popups(frameDef_t *parent, frameDef_t **sort, frameDef_t **players);
+void MapFilter_Follow(frameDef_t *box);
+void MapFilter_ShowQuery(cstring_t text);
+bool MapFilter_KeyEvent(int key);
+void MapFilter_RegisterCommands(void); /* menu_maps_search, menu_maps_sort, menu_maps_players */
+frameDef_t *UI_ClonePopupMenu(frameDef_t *parent, cstring_t name, cstring_t command);
+frameDef_t *UI_PopupMenuOf(frameDef_t *popup);
+void UI_SetPopupTitle(frameDef_t *popup, cstring_t text);
 
 void OnlineBrowser_Select(uint32_t index);
 void OnlineBrowser_Sort(uint32_t column);
@@ -195,5 +215,11 @@ uint32_t AdvancedOptions_Bits(void);
 void AdvancedOptions_Check(uint32_t index);
 void AdvancedOptions_SetObservers(uint32_t row);
 void AdvancedOptions_SetVisibility(uint32_t row);
+void AdvancedOptions_SetDelay(uint32_t row);
+/* The pane's console commands (menu_advanced_check, _observers, _visibility, _delay): their one row argument. */
+void AdvancedOptions_Check_f(void);
+void AdvancedOptions_Observers_f(void);
+void AdvancedOptions_Visibility_f(void);
+void AdvancedOptions_Delay_f(void);
 
 #endif /* UI_SCREEN_H */

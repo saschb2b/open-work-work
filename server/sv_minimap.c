@@ -16,15 +16,16 @@ void SV_MinimapPing(edict_t *ent, vec2_t const *position, float duration, color3
     }
 
     FOR_SEAT_CLIENTS(client->edict, cl) { /* each connection of a shared seat sees its player's pings */
-        MSG_WriteByte(&cl->netchan.message, svc_minimap_ping);
-        MSG_WriteFloat(&cl->netchan.message, position->x);
-        MSG_WriteFloat(&cl->netchan.message, position->y);
-        MSG_WriteFloat(&cl->netchan.message, duration);
-        MSG_WriteByte(&cl->netchan.message, color.r);
-        MSG_WriteByte(&cl->netchan.message, color.g);
-        MSG_WriteByte(&cl->netchan.message, color.b);
-        MSG_WriteByte(&cl->netchan.message, color.a);
-        MSG_WriteByte(&cl->netchan.message, (int)flags);
+        sizeBuf_t *msg = SV_ClientMessage(cl); /* a delayed observer's comes late (sv_delay.c) */
+        MSG_WriteByte(msg, svc_minimap_ping);
+        MSG_WriteFloat(msg, position->x);
+        MSG_WriteFloat(msg, position->y);
+        MSG_WriteFloat(msg, duration);
+        MSG_WriteByte(msg, color.r);
+        MSG_WriteByte(msg, color.g);
+        MSG_WriteByte(msg, color.b);
+        MSG_WriteByte(msg, color.a);
+        MSG_WriteByte(msg, (int)flags);
         Netchan_Transmit(NS_SERVER, &cl->netchan);
     }
 }

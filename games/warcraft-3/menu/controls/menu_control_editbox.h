@@ -251,6 +251,13 @@ static void UI_DrawEditBox(frameDef_t const *frame, rect_t const *rect) {
      * account boxes) set no FontJustificationH, which parses as centre, yet 1.29.2 draws "ref" at the box's left. The
      * selection and caret here measure from the left too. */
     UI_DrawTextAligned(text_frame, &text_rect, FONT_JUSTIFYLEFT);
+    /* A box without a label says what it is for while it is empty (the map lists' search box, map_filter.c). */
+    if (frame->Edit.Placeholder[0] && active_edit != frame && !UI_EditText(frame)[0]) {
+        font_t const *font = renderer->LoadFont(UI_FontFile(text_frame->Font.Name), UI_FontPixelSize(text_frame->Font.Size));
+        if (font) renderer->DrawText(&MAKE(drawText_t, .font = font, .text = frame->Edit.Placeholder, .rect = text_rect,
+                                           .color = Theme_HintTextColor(), .textWidth = text_rect.w, .lineHeight = 1.33f,
+                                           .halign = FONT_JUSTIFYLEFT, .valign = text_frame->Font.Justification.Vertical));
+    }
 
     if (active_edit == frame && renderer && renderer->DrawText && renderer->GetTextSize) {
         cstring_t text = UI_EditText(frame);

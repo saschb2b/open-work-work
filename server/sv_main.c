@@ -266,7 +266,9 @@ void SV_QueuePendingConfigStrings(void) {
 void SV_SendClientDatagram(client_t *client) {
     uint32_t bytes;
     /* A modem still draining the last snapshot skips this one; the next delta is against what it acknowledged. */
-    if (SV_ClientLinkBusy(client)) {
+    if (SV_Delayed(client)) {
+        bytes = SV_DelaySend(client); /* a late observer's snapshot of a while ago (sv_delay.c) */
+    } else if (SV_ClientLinkBusy(client)) {
         bytes = Netchan_Transmit(NS_SERVER, &client->netchan);
     } else {
         double const start = sv_tick.on ? Com_MonotonicMilliseconds() : 0.0;

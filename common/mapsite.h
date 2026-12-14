@@ -24,6 +24,7 @@
 #define MS_PREVIEW_SIDE 512 // pixels; a larger picture is not a preview and is not decoded
 #define MS_FOLDER_MAX 48 // characters of a map's folder name, so deep folders stay below the map path limit
 #define MS_FILE_MAX 80 // characters of a stored file name, its extension included
+#define MS_CATEGORY_MAX 32 // characters of a category folder; the site's are a word or two ("Tower Defense")
 
 /* One map as the site describes it: a search row fills the first block, its own page the rest (detailed). */
 typedef struct {
@@ -86,6 +87,7 @@ bool MS_ParseSearch(char const *html, size_t len, mapSitePage_t *out);
 bool MS_ParseMap(char const *html, size_t len, mapSiteMap_t *map);
 uint64_t MS_ParseSize(cstring_t text);
 void MS_FolderName(cstring_t name, uint32_t id, string_t out, size_t size);
+void MS_CategoryName(cstring_t category, string_t out, size_t size);
 bool MS_FileName(cstring_t file, uint32_t id, bool with_id, string_t out, size_t size);
 bool MS_MapPath(mapSiteMap_t const *map, bool with_id, string_t out, size_t size);
 bool MS_IndexParseLine(cstring_t line, mapSiteIndexEntry_t *out);

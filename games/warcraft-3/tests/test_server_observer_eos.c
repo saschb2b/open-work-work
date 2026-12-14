@@ -31,9 +31,10 @@ static struct {
 static edict_t *soe_client_entity(uint32_t playernum) { return &soe.edicts[playernum]; }
 static void soe_client_begin(edict_t *ent) { (void)ent; }
 static void soe_client_disconnect(edict_t *ent) { (void)ent; }
-static bool soe_observer_seat(uint32_t player, cstring_t name) {
+static bool soe_observer_seat(uint32_t player, cstring_t name, uint32_t *delay) {
     if (!soe.allowed || player < SOE_PLAYERS) return false;
     if (name) soe.seated = player;
+    if (delay) *delay = 0; /* watched live: sv_delay.c's broadcast delay is the LAN path's, tested there */
     return true;
 }
 

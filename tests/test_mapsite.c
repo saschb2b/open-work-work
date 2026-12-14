@@ -223,13 +223,30 @@ TEST(mapsite, file_names_and_map_paths) {
     T_EQ(strlen(out), (size_t)MS_FILE_MAX);
     T_ASSERT(strstr(out, " (1).w3x") != NULL);
 
-    mapSiteMap_t m = { .id = 358240, .name = "Footmen Frenzy Forever 7.18", .file = "FootmenFrenzyForever-v7.18.w3x" };
+    mapSiteMap_t m = { .id = 358240, .name = "Footmen Frenzy Forever 7.18", .file = "FootmenFrenzyForever-v7.18.w3x",
+                       .category = "Footmen Wars" };
     T_ASSERT(MS_MapPath(&m, false, path, sizeof(path)));
-    T_STREQ(path, "Maps\\epicwar\\Footmen Frenzy Forever\\FootmenFrenzyForever-v7.18.w3x");
+    T_STREQ(path, "Maps\\epicwar\\Footmen Wars\\Footmen Frenzy Forever\\FootmenFrenzyForever-v7.18.w3x");
     T_ASSERT(MS_MapPath(&m, true, path, sizeof(path)));
-    T_STREQ(path, "Maps\\epicwar\\Footmen Frenzy Forever\\FootmenFrenzyForever-v7.18 (358240).w3x");
+    T_STREQ(path, "Maps\\epicwar\\Footmen Wars\\Footmen Frenzy Forever\\FootmenFrenzyForever-v7.18 (358240).w3x");
     snprintf(m.file, sizeof(m.file), "notamap.exe");
     T_ASSERT(!MS_MapPath(&m, false, path, sizeof(path)));
+}
+
+/* A download's first folder is the site's category, so hundreds of maps split into a few dozen folders of one kind:
+ * the player opens "Tower Defense" instead of scrolling one folder per map. */
+TEST(mapsite, category_folders) {
+    char out[MS_CATEGORY_MAX + 16];
+    MS_CategoryName("Tower Defense", out, sizeof(out));
+    T_STREQ(out, "Tower Defense");
+    MS_CategoryName("AoS / MOBA", out, sizeof(out));
+    T_STREQ(out, "AoS MOBA");
+    MS_CategoryName("", out, sizeof(out));
+    T_STREQ(out, "Uncategorized"); /* a row without one is stored, and says so */
+    MS_CategoryName(" ..?.. ", out, sizeof(out));
+    T_STREQ(out, "Uncategorized");
+    MS_CategoryName("An Extremely Long Category Name Beyond Any Limit", out, sizeof(out));
+    T_STREQ(out, "An Extremely Long Category Name"); /* 32 characters, the space Windows would trim dropped */
 }
 
 TEST(mapsite, index_lines) {
