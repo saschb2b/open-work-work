@@ -216,7 +216,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 82: gmultiboard_s.title_color, MultiboardSetTitleTextColor's colour (native 222). */
 /* Browser version 83: unitState_t.arrow_order, the order an arrow's FINISH ends (native 223). */
 /* Browser version 84: mirror_image_think, a Mirror Image missile in flight (native 224). */
-static uint32_t const save_version = 84;
+/* Browser version 85: channel_t.point also holds a unit target's place at the cast's begin (native 225). */
+static uint32_t const save_version = 85;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -342,7 +343,9 @@ static uint32_t const save_version = 84;
  * while it still holds (#1457). */
 /* Version 224 rosters mirror_image_think, a Mirror Image missile that lands its image or the hidden Blademaster
  * DataD and its flight after the effect (#1376). */
-static uint32_t const save_version = 224;
+/* Version 225: channel_t.point also holds a unit target's place when the cast began, which its cut SPELL_ENDCAST
+ * names (#1485); before, it was 0 unless has_point was set. */
+static uint32_t const save_version = 225;
 
 #endif
 
