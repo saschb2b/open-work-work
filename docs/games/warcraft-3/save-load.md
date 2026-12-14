@@ -106,6 +106,10 @@ has two steps, the free EFFECT at the thinker's `spawn_time` and the turn back a
 first step. Kept by the raw edict record;
 `wc3_hero_morph_revert.metamorphosis_turns_back_a_dur_after_its_effect_through_a_save` saves between the two steps.
 
+Version 252 (browser 112) replaces `locustMember_t.next_acquire_ms` with `roam` (#1810, [Locust Swarm](locust-swarm.md#measured-in-1292)):
+a locust picks its target at a roam point within `Area` of the caster, as 1.29.2 does, instead of scanning on a
+timer. Kept by the raw component record; `wc3_save.locust_swarm_member_target_and_return_credit_survive_save_load`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
