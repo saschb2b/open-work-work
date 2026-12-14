@@ -4,7 +4,7 @@ Part of the [map editor](../editor.md). The first part of
 [issue #550](https://github.com/saschb2b/open-work-work/issues/550) (melee maps): a melee map is fair because it is
 symmetric, and World Editor 1.29.2 only mirrors a pasted selection. The Symmetry tool copies the part of the map a
 maker built, a half or a quarter, over the rest, mirrored or turned about the map's centre, as one edit. `[` and `]`
-step the brush size.
+step the brush size, and `1` to `8` set it.
 
 ## What a map maker does
 
@@ -14,6 +14,7 @@ step the brush size.
 | A left click on the map | Copies that part over the rest as **one edit**, and the tool is put away |
 | Escape, or another brush, palette object, Paste or region | Puts the tool away without an edit |
 | `[`, `]` | The terrain brush one size smaller or larger, stopping at the shape's first and last `[BrushSizes]` row |
+| `1` to `8` | World Editor's Set Brush Size 1 to 8: the chosen shape's first to eighth `[BrushSizes]` row; a key past the shape's last row does nothing |
 
 | Mode (menu row) | Part copied | Copies |
 |---|---|---|
@@ -46,8 +47,8 @@ step the brush size.
 From its data (`UI\WorldEditStrings.txt` 1.29.2): the undo names `WESTRING_UNDO_TERRAIN_FLIP` and
 `WESTRING_UNDO_TERRAIN_ROTATE`, which the menu rows start with; Edit's `WESTRING_MENU_PASTE_FLIPH`, `_FLIPV`,
 `_ROTCW`, `_ROTCCW` (mirrored and turned pastes) and `WESTRING_MENU_FLIPH`, `_FLIPV`, `WESTRING_MENU_ROTATE180`,
-`_ROTATE90CW`, `_ROTATE90CCW` (the selection mirrored or turned in place); `WESTRING_WECOMMAND_BRUSHSIZE1` to `5`
-("Tools - Set Brush Size - 1" to "- 5"), keys of its accelerator table, not in its data.
+`_ROTATE90CW`, `_ROTATE90CCW` (the selection mirrored or turned in place); `WESTRING_WECOMMAND_BRUSHSIZE1` to `8`
+("Tools - Set Brush Size - 1" to "- 8"), whose keys are in its accelerator table, not in its data.
 
 **Beyond retail, the editor's own** (the `game-design` skill's interface layer,
 `references/interface/guidance-and-feedback.md`, *feedforward*: the tinted part shows what a click copies before it
@@ -67,6 +68,13 @@ Editor's `WESTRING_BRUSHSIZE`), so they are found there and can be bound again. 
 keyboard: not under a dialog, the Trigger Editor's or the Object Editor's window. The palette's chosen size button
 and the brush circle on the map follow at once.
 
+`1` to `8` run "brush.size1" to "brush.size8", named with World Editor's `WESTRING_WECOMMAND_BRUSHSIZE1` to `8`
+("Tools - Set Brush Size - 1"; a string the data lacks shows as its key). Each sets the chosen shape's row of that
+number, as a click on the palette's size button does; the Command Palette greys an entry past the shape's last row
+(1.29.2's `UI\WorldEditData.txt` gives each shape five rows, sizes 1, 2, 3, 5 and 8, so `6` to `8` are greyed on
+retail data), and its key then does nothing. The digits are the editor's
+choice: World Editor's accelerator table, which binds these commands, is not in its data.
+
 ## Scripts
 
 `ed_symmetry <mirror_x | mirror_y | mirror_4 | point | rotate_4> [x y]`: with a world point, that mode applied with
@@ -76,7 +84,7 @@ Without a point the tool is armed, as from the menu. `rotate_4` on a map that is
 | Code | What it holds |
 |---|---|
 | `games/warcraft-3/editor/ed_sym.c`, `ed_sym.h` | The modes as transforms of (dx, dy) about the centre; the part a point picks (`Ed_SymIn`, kept apart from its copies, so no copy writes over the part or another copy); the vertices as one `CMD_TERRAIN` (`Ed_TerrainPush`), the removals and copies as one `CMD_GROUP`, both inside one named batch; owners by start location; the tint; the menu rows, the palette entries and `ed_symmetry` |
-| `ed_brushsize.c`, `ed_brushsize.h` | `[` and `]` as Command Palette entries with keys |
+| `ed_brushsize.c`, `ed_brushsize.h` | `[`, `]` and `1` to `8` as Command Palette entries with keys; `Ed_LoadBrushSize` (called from `ed_we.c`) reads the Set Brush Size names |
 | `ed_batch.c` | `Ed_BatchName`: a batch named with a World Editor string, so the Edit menu says "Mirror Terrain" rather than the first edit's name |
 | `ed_ui.c`, `ed_view.c`, `ed_control.c` | Hook lines: the Advanced menu's rows and Escape; the press and the tint; the init |
 
@@ -89,5 +97,9 @@ Without a point the tool is armed, as from the menu. `rotate_4` on a map that is
   vertices, records and `war3map.w3i` starts; `ed_symmetry rotate_4` turns the lower left quarter three times with
   facings, player 0's copies players 1, 2 and 4 (the fixture's `war3map.w3i` players), each with its start moved
   there; `[` and `]` stop at the first and last size.
+  `editor_brushkeys.one_to_eight_set_the_brush_size_as_world_editor_names_them` (`test_editor_brushkeys.c`), in both
+  editions (fixture shapes of four and three rows in Reign of Chaos, five and two in The Frozen Throne): a digit
+  picks its row, the digit past the last row leaves the size, the entries carry the edition's Set Brush Size names
+  and the eighth, which the fixture lacks, its key.
 - On a copy of the retail (2)Echo Isles (2,491 doodads) in a scratch user folder, a mirror removed 1,352 objects and
   placed 1,235 copies; the whole scripted run (start the editor, four edits, the mirror, a screenshot) took 8 s.
