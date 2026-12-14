@@ -62,6 +62,24 @@ class FindingsTest(unittest.TestCase):
             "ubsan load of misaligned address for type 'uint16_t' in games/warcraft-3/tests/test_editor_symcentre.c",
         })
 
+    def test_ubsan_path_forms_of_issue_2065_are_the_baselined_files(self):
+        # Every garbled spelling #2065 and its comments quote, as CI's shared logs held them (runs 49298752380,
+        # 49301846037, 49302141561): GCC's UBSan prints to stderr whatever log_path says (docs/sanitizers.md).
+        log = (".common/mpq.c:282:73: runtime error: shift exponent 69 is too large for 32-bit type 'int'\n"
+               "..common/mpq.c:282:73: runtime error: shift exponent 69 is too large for 32-bit type 'int'\n"
+               "....common/mpq.c:749:20: runtime error: load of misaligned address 0x5 for type 'uint32_t', "
+               "which requires 4 byte alignment\n"
+               "ngames/warcraft-3/tests/test_editor_symcentre.c:53:24: runtime error: load of misaligned address "
+               "0x5 for type 'uint16_t', which requires 2 byte alignment\n"
+               "objects: Units\\CommonAbilityStrings.txgames/warcraft-3/tests/test_editor_symcentre.c:44:64: "
+               "runtime error: store to misaligned address 0x5 for type 'uint16_t', which requires 2 byte alignment\n")
+        self.assertEqual(sanitizer_report.findings(log), {
+            "ubsan shift exponent N is too large for N-bit type 'int' in common/mpq.c",
+            "ubsan load of misaligned address for type 'uint32_t' in common/mpq.c",
+            "ubsan load of misaligned address for type 'uint16_t' in games/warcraft-3/tests/test_editor_symcentre.c",
+            "ubsan store to misaligned address for type 'uint16_t' in games/warcraft-3/tests/test_editor_symcentre.c",
+        })
+
     def test_odr_violation_names_the_symbol(self):
         self.assertEqual(sanitizer_report.findings(ODR),
                          {"odr-violation hotkeys_layout_names games/warcraft-3/common/hotkeys.c"})

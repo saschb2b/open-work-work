@@ -14,6 +14,7 @@ void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim); /* s_bu
 bool build_actor_has_base_ability(edict_t *ent, uint32_t base_code); /* s_build.c */
 #define BZ_NAGA_BUILD MAKEFOURCC('A', 'G', 'b', 'u') // ability id; the Naga Build base (s_build.c)
 #define BZ_AATK MAKEFOURCC('A','a','t','k') // ability id; Attack, held through weapsOn, removable by script (s_attack.c)
+void G_ActorRestoreAttack(edict_t *ent); /* s_harvest_lumber.c: a Hero morph's way to give back a removed Attack */
 #define ID_IMMOLATION_STATUS MAKEFOURCC('B','E','i','m') // buff id; Immolation's status (s_ability_stubs.c)
 /* Cluster Rockets' channelled waves, which Healing Spray (its derived class) shares: 1.29.2 (build/retail/hspray*.j,
  * crock*.j) lands wave k at EFFECT + FIRST + k * DataB and ends the channel at the last wave + DataB + TAIL. */
@@ -740,6 +741,7 @@ edict_t *S_CannibalizeCorpse(edict_t *caster, abilityitem_t const *spell);
 uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
 uint32_t S_SpellMorphMs(edict_t const *caster, uint32_t code); /* a morph's hold; a unit morph's type changes at its end */
+void S_SpellPublishEffect(edict_t *caster, uint32_t code); /* a lone EFFECT: a timed Hero morph's way back */
 float S_SpellRange(uint32_t code, uint32_t level);
 float S_SpellDuration(uint32_t code, uint32_t level, bool hero);
 float S_SpellHeroDuration(uint32_t code, uint32_t level, edict_t const *target);

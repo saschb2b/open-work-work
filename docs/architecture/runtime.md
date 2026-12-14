@@ -270,6 +270,7 @@ All cvars registered in `Cvar_Init()`:
 | `r_unit_shadows` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Shadows: `0` off, `1` classic (shadow textures and baked terrain shadows), `2` real-time shadow map ([model shader](model-shader.md#real-time-shadows)) |
 | `r_player_colors` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Palette of player-colour tints: `0` Classic (1.29.2), `1` Reforged; each player's own, read every frame ([player color setting](../games/warcraft-3/team-colors.md#player-color-setting)) |
 | `cl_game_timer` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the elapsed game time under the day/night clock; the game writes it ([game timer](../games/warcraft-3/time-of-day.md#game-timer)) |
+| `cl_quick_cast` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` makes a targeted spell's hotkey cast at the cursor, for every spell without its own `QuickCast` in CustomKeys.txt; the client reports the cursor with every command hotkey and the game decides ([Quick Cast](../games/warcraft-3/quick-cast.md)) |
 | `cl_mine_workers` | `"0"` | CVAR_ARCHIVE, CVAR_UI, CVAR_USERINFO | `1` shows the number of your workers on each mine they harvest, over the mine; the game counts and writes it ([Gold Mine Workers](../games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |
 | `r_norefresh` | `"0"` | 0 | Skip all screen rendering while input, client networking, snapshots, and the server continue |
 | `r_stats` | `"0"` | 0 | Print renderer stats, or client/server loop rate while `r_norefresh=1` |

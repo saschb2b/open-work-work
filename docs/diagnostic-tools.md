@@ -162,11 +162,11 @@ exit code, and a crash's backtrace; gdb's whole output is in `build/logs/trace-S
 
 ```sh
 # printf-style: a FORMAT (it holds a %) and its expressions; the 10 first hits of each location (--max N)
-tools/oww.py trace wc3-engine 'wc3_save.*' --at games/warcraft-3/game/g_save.c:1592 'sum=%#x' footer.checksum
+tools/oww.py trace wc3-engine 'wc3_save.*' --at games/warcraft-3/game/session/g_save.c:1592 'sum=%#x' footer.checksum
 # any type, structs too: EXPR=value per expression; `LOC if COND` filters; --bt adds a backtrace per hit
 tools/oww.py trace wc3-engine 'wc3_save.*' --at 'g_save.c:1590 if payload < 100000' size payload --bt
 # backtrace, arguments and locals at a location's first hit
-tools/oww.py trace wc3-engine 'wc3_save.*' --break games/warcraft-3/game/g_save.c:1586
+tools/oww.py trace wc3-engine 'wc3_save.*' --break games/warcraft-3/game/session/g_save.c:1586
 # each change of a value and the line that made it; set where --watch-from is first reached (default main)
 tools/oww.py trace wc3-engine 'wc3_save.sacrifice*' --watch level.time --max 3
 # a hidden game run of N frames
@@ -278,6 +278,42 @@ a `GroupEnumUnitsInRect` filter tests.
   child that buffers stderr into a file, checks its line is still in the buffer, and then crashes, aborts, or waits
   and ends with `_exit` after the timer ran; the parent finds the line in the file each time.
 - Linux and macOS keep stderr unbuffered: glibc's and Apple's printf write one call to an unbuffered stream at once.
+
+## Function-level profile of the server tick
+
+`tools/oww.py tick MAP` ([server tick](games/warcraft-3/server-tick.md)) says which part of the tick is slow;
+`--profile` says which function. It works where `perf` does not (`kernel.perf_event_paranoid` above 2, no Valgrind):
+
+```sh
+tools/oww.py build release
+tools/oww.py tick 'Maps/(12)DivideAndConquer.w3m' --ticks 1200 --warmup 300 --profile
+tools/oww.py tick 'Maps/(4)LostTemple.w3m' --profile --under G_RunEntities --top 30   # inside one pass
+tools/oww.py tick 'Maps/(4)LostTemple.w3m' --profile --under ''                       # every thread, loading too
+```
+
+- **How:** `tools/tickprof/tickprof.c` (a folder of its own: make builds every `tools/*.c` as a program), built into `build/tickprof/libtickprof.so` on first use, is preloaded into the release
+  game (`LD_PRELOAD`). `setitimer(ITIMER_PROF)` raises `SIGPROF` every `--profile-us` (2,000) microseconds of the
+  process's CPU time in the thread that used it; the handler keeps that thread's stack (glibc's `backtrace`, the
+  handler's and the signal trampoline's frames dropped) in a buffer mapped at start. At exit it writes the samples
+  and `/proc/self/maps`; `tools/oww_tickprof.py` resolves each address with `addr2line -f` against its module's
+  symbol table (a shared object's or PIE's address less its load base, a caller's return address one byte back).
+- **The answer:** the tick table as before, then the samples under `--under` (default `SV_FrameInternal`,
+  `SV_Frame`, `SV_FrameWorker`: the frame and the snapshots after it) ranked by self share (the innermost function)
+  and by inclusive share (anywhere in the stack, cut above the root). The full rankings go to
+  `build/logs/tick-<map>-<run>.profile.txt`, the samples to `.prof` and `.prof.maps` beside the log.
+- **CPU time, not wall time**: a loaded machine slows the run but does not move the shares, so two builds compare on
+  a busy machine where their tick times do not. The samples span the whole run, warm-up and the level's start
+  included; `--under` keeps them to the tick.
+- **What the names mean:** a release build has no debug lines, so a sample is named by the symbol table; a static
+  function the compiler inlined counts as its caller (`SV_Frame` disappears into `Com_ServerStep`, which is why
+  the root is `SV_FrameInternal`). `?? (libgame.so)` is a PLT stub: the game's calls into `libshared` go through
+  one. Use `--debug` for the debug build's unoptimized stacks.
+- **Where it cannot run:** Linux with glibc only. Elsewhere, without `addr2line` (binutils) or a C compiler, the
+  command says why and runs nothing; on macOS use the Time Profiler below. A run that does not reach its normal
+  exit (the wall-clock timeout) writes no samples, and the answer says so.
+- Tests: `make test-oww-tick` (`tests/test_oww_tickprof.py`) checks the file, the address arithmetic and the
+  rankings on made-up samples, and on Linux preloads the sampler into a small program built in the test and finds
+  its hot function.
 
 ## Time Profiler (macOS)
 

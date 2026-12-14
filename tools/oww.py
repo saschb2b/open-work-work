@@ -865,6 +865,11 @@ def main() -> int:
     k.add_argument("--roc", action="store_true", help="Reign of Chaos instead of The Frozen Throne")
     k.add_argument("--debug", action="store_true", help="the debug build instead of build/release")
     k.add_argument("--home", help="scratch user folder: the game reads and writes HOME/warcraft-3, not yours")
+    k.add_argument("--profile", action="store_true", help="also sample the tick's CPU by function (Linux, no perf)")
+    k.add_argument("--under", help="--profile: only stacks through one of these functions, comma-separated "
+                                   "(default: the server tick's; '' for every thread)")
+    k.add_argument("--top", type=int, default=20, help="--profile: functions printed of each ranking")
+    k.add_argument("--profile-us", type=int, default=2000, help="--profile: microseconds of CPU between samples")
     r = sub.add_parser("roundtrip", help="read and write maps through the map-file codecs")
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     m = sub.add_parser("melee", help="World Editor's melee rule against the maps' melee flag")
@@ -948,7 +953,8 @@ def main() -> int:
     if args.cmd == "tick":
         import oww_tick
         ok, text = oww_tick.run(args.map, args.ticks, args.warmup, args.budget_ms, args.runs, args.roc, args.debug,
-                                args.home, extra)
+                                args.home, extra, {"under": args.under, "top": args.top, "us": args.profile_us}
+                                if args.profile else None)
         print(text)
         return 0 if ok else 1
     if args.cmd in ("roundtrip", "melee", "jassgen", "misc"):

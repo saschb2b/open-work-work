@@ -61,12 +61,10 @@ and optional model-authored Walk animation and looping ability sound.
 
 The member thinker replaces `monster_think`, so ordinary Move/Attack order
 callbacks cannot move a locust. Members instead steer directly using the
-summoned unit's authored MoveSpeed: when idle they roam continuously through a
-**wide, changing-radius cloud** around the moving caster, rather than fixed
-points on a tight 100-unit orbit. Independent, deterministic phases and
-incommensurate heading/radial oscillations use the authored `Area` as a limit.
-Exact retail paths remain provisional. They chase eligible enemies before
-physical hits and fly back with healing credit. The authoritative steering updates both `s.origin2` and `s.origin`,
+summoned unit's authored MoveSpeed, one pass at a time as measured below: to a
+roam point within `Area` of the caster (`locustMember_t.roam`), to the nearest
+eligible enemy there for one bite, then to the next roam point, or home first
+when the credit it had as it bit reached `DataE`. The authoritative steering updates both `s.origin2` and `s.origin`,
 plus height and linkage, for networked client presentation. The authored
 `Walk` sequence advances in the member thinker if present; custom units
 without that animation still move normally. The attacker occupancy cap is
@@ -77,11 +75,33 @@ generic ability sound path. Whether retail uses a separate `LocustMissile.mdx`
 visual, exact orbit path, hit timing, recall grace and heal-threshold ordering
 still needs comparison against retail. Missing art must not suppress simulation.
 
+## Measured in 1.29.2
+
+`tools/parity/probes/locust-swarm.j` (#1810), run with
+`python3 tools/parity/probes/hero-effects-run.py tools/parity/probes/locust-swarm.j --retail --native --timeout 300`:
+a level-10 Crypt Lord at 60 % life casts Locust Swarm level 1 beside the hero-effect kit's six enemy units (2000
+life, disarmed); the probe logs every bite with the locust's handle, every locust's place and order every 0.2 s, and
+the Crypt Lord's life.
+
+- **A pass, one bite.** A locust flies (400, `uloc`'s speed) to a point, takes an `attackonce` order on an enemy
+  there, bites once and at once flies straight to its next point: 7 to 12 bites a locust in 30 s, 201 in all,
+  about 2.7 s apart. The engine kept a locust on its target, biting every second: 547.
+- **Roam points:** within `Area` (800) of the Crypt Lord, uniform in radius (204 turnarounds from 13 to 754) and in
+  direction. The first `attackonce` came 0.8 s or more after a locust's release.
+- **Targets:** the nearest to the Crypt Lord, at most `DataC` (7) at once: Footman 115, Archmage 72, Siege Engine 14;
+  no bite on the Gryphon (air), the Scout Tower (`targs` lacks `structure`) or the spell-immune Footman.
+- **Home:** after its third bite a locust flew through the Crypt Lord and healed it 30.5: 0.75 x (14 + 13 + 13) and
+  regeneration. It decided when it fired, before the bite landed, with 0, 14 and 27 of credit against `DataE` 20.
+
+After #1810 the engine lands 237 bites (Footman 150, Archmage 83, Siege Engine 4). The rest of the gap is the bite
+itself: 1.29.2's locust fires a missile after its attack point, ours lands the bite on reaching the target.
+
 ## Regression fixtures
 
 `game/tests/t_locust_swarm.c` uses a deliberately non-stock `AUls` row with
 `DataA=3`, `DataB=0.25`, `Dur=5`, `UnitID=hfoo`, a reduced target cap and
-custom return fields. It tests delayed release, caster movement, catch-up,
+custom return fields. `t_locust_swarm_passes.c` checks the measured pass: one bite
+a pass, roam points within `Area`, home after the third bite. `t_locust_swarm.c` tests delayed release, caster movement, catch-up,
 identity cleanup, and save/load midway through release. The fixture is
 synthetic and does not require the user's Warcraft archives.
 
@@ -108,8 +128,7 @@ The exact retail orbit paths remain unverified.
 
 Two comparison screenshots show locusts spread broadly over the nearby area,
 with members still travelling even without visible targets. The idle steering
-now changes each member's radius and heading continuously; it is a visual
-approximation, not a recovered retail AI formula. A second defect had allowed
+became the measured roam points (see below). A second defect had allowed
 `BTLF` to kill locusts into the default Death/corpse lifecycle, despite their
 custom thinker not advancing that lifecycle. Locust lifetime and final removal
 are exclusively controller-owned, so the swarm leaves no stationary corpses.

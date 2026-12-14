@@ -240,23 +240,32 @@ static umove_t chemical_rage_leave_move = {
     "morph alternate", NULL, chemical_rage_leave_end, CAbilityMetamorphosis
 };
 
+/* A timed Hero morph's way back, in two steps. Fix (#1830): when its HeroDur runs out 1.29.2 fired the morph's EFFECT
+ * again (free: mana and cooldown untouched) and dropped the buff, then turned the Hero back Dur later (hero-morphs.j:
+ * Metamorphosis EFFECT at 62.5 s, Demon Hunter again at 64.0 s). The engine turned it back at once with no EFFECT.
+ * freetime is the second step's time, 0 until the first; a row with no Dur turns back in the first. */
 void morph_end(edict_t *thinker) {
     edict_t *owner = S_SpellChannelOwner(thinker);
-    if (G_Time() < thinker->spawn_time) return;
-    if (owner && G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','E','m','e')) {
-        heroabilitystatus_t *status = unit_findstatus(owner, MAKEFOURCC('B','E','m','e'));
+    uint32_t const base = G_AbilityCode(thinker->class_id);
+    if (G_Time() < thinker->spawn_time || (thinker->freetime && G_Time() < thinker->freetime)) return;
+    if (!thinker->freetime && owner && (base == MAKEFOURCC('A','E','m','e') || base == MAKEFOURCC('A','N','c','r'))) {
+        heroabilitystatus_t *status = unit_findstatus(owner, base == MAKEFOURCC('A','E','m','e') ?
+            MAKEFOURCC('B','E','m','e') : MAKEFOURCC('B','N','c','r'));
+        float const dur = S_SpellNumber(thinker->class_id, ABILITY_NUMBER_DURATION,
+            MAX(1u, S_SpellLevel(owner, thinker->class_id)));
+        if (!M_IsDead(owner)) S_SpellPublishEffect(owner, thinker->class_id);
         if (status) unit_removestatus(owner, status, STATUS_REMOVE_EXPIRE);
-        G_AddUnitAnimationProperties(owner, "alternate", false);
+        if (base == MAKEFOURCC('A','N','c','r')) {
+            G_AddUnitAnimationProperties(owner, "alternate", false);
+            if (!M_IsDead(owner)) unit_setmove(owner, &chemical_rage_leave_move);
+        }
+        thinker->freetime = G_Time() + (uint32_t)(MAX(0.0f, dur) * 1000.0f + 0.5f);
+        if (G_Time() < thinker->freetime) return;
     }
-    if (owner && G_TransformUnitType(owner, thinker->resources) &&
-        G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','E','m','e') && thinker->velocity > 0.0f)
+    if (owner && base == MAKEFOURCC('A','E','m','e')) G_AddUnitAnimationProperties(owner, "alternate", false);
+    if (owner && G_TransformUnitType(owner, thinker->resources) && base == MAKEFOURCC('A','E','m','e') &&
+        thinker->velocity > 0.0f)
         G_ApplyTemporaryMaxHealthBonus(owner, -thinker->velocity);
-    if (owner && G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','N','c','r')) {
-        heroabilitystatus_t *status = unit_findstatus(owner, MAKEFOURCC('B','N','c','r'));
-        if (status) unit_removestatus(owner, status, STATUS_REMOVE_EXPIRE);
-        G_AddUnitAnimationProperties(owner, "alternate", false);
-        if (!M_IsDead(owner)) unit_setmove(owner, &chemical_rage_leave_move);
-    }
     G_FreeEdict(thinker);
 }
 
@@ -1456,6 +1465,8 @@ static void bear_form_turn(edict_t *unit) {
         unit_stand(unit);
 }
 
+static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell);
+
 static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     (void)st;
     if (spell->code == ID_DESTROYER_FORM) {
@@ -1470,6 +1481,12 @@ static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abil
         unit_setmove(caster, entering ? &bear_form_morph : &bear_form_morph_alternate);
         return;
     }
+    /* A Hero keeps its type through the morph's hold; A_MORPH_END takes the form, or now for a row without a Dur. */
+    if (!S_SpellMorphMs(caster, spell->code)) metamorphosis_take(caster, spell);
+}
+
+/* The Hero takes its form at the end of the morph's hold (#1830): type, buff, bonus life and the way-back thinker. */
+static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code), form = S_SpellUnitId(spell->code, level), original = caster->class_id;
     float duration = S_SpellDuration(spell->code, level, true);
     float bonus_health = 0.0f;
@@ -1541,12 +1558,9 @@ static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abil
         unit_setmove(caster, &chemical_rage_enter_move);
     }
     if (bonus_health > 0.0f) G_ApplyTemporaryMaxHealthBonus(caster, bonus_health);
-    thinker->owner = caster; thinker->resources = original;
-    if (G_AbilityCode(spell->code) == MAKEFOURCC('A','N','c','r')) thinker->class_id = spell->code;
-    if (bonus_health > 0.0f) {
-        thinker->class_id = G_AbilityCode(spell->code);
-        thinker->velocity = bonus_health;
-    }
+    /* The actual rawcode: the way back fires its EFFECT for it, as GetSpellAbilityId reads it (#1830). */
+    thinker->owner = caster; thinker->resources = original; thinker->class_id = spell->code;
+    if (bonus_health > 0.0f) thinker->velocity = bonus_health;
     G_AddChannel(thinker);
     G_GetChannel(thinker)->owner_spawn_time = caster->spawn_time;
     thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f); thinker->think = morph_end;
@@ -1577,6 +1591,8 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
     }
     if (msg == A_MORPH_END && call && call->item && call->item->code == ID_BEAR_FORM_ABILITY)
         return bear_form_turn(ent), true;
+    if (msg == A_MORPH_END && call && call->item && call->item->code != ID_DESTROYER_FORM)
+        return metamorphosis_take(ent, call->item), true;
     if (msg == A_EXECUTE) {
         if (!call || !call->item) return false;
         AbilityMetamorphosis_Execute(ent, call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE), call->item);

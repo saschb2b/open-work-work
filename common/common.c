@@ -120,6 +120,21 @@ static struct {
 static handle_t container_archive;
 static char container_name[MAX_PATHLEN * 2]; /* as long as FS_SplitNestedArchivePath's outer path */
 
+#define MAX_NESTED_OUTERS 4 // archives; a game reads one map's own file, room for a map change and a remote session's
+/* A loose archive file FS_OpenNestedLooseFile opened for nested paths such as Maps\\X.w3x\\<member>, which is how the
+ * renderer's map-asset scope (R_AssetCandidates) asks the map for every model and texture first. Each lookup read the
+ * whole outer file before: 7 MB for every model DotA 6.83c's creeps drew first, 0.46 s of CPU in one frame (#1268).
+ * The bytes are held in memory, so no file stays open; time and size key the entry, so a rewritten file (a new
+ * download) opens anew. FS_SetMapContainer frees them, when no other thread holds a file of them. */
+typedef struct {
+    char name[MAX_PATHLEN * 2]; /* the outer path as asked, FS_SplitNestedArchivePath's `outer` */
+    time_t mtime;
+    int64_t size;
+    uint8_t *data; /* the file's bytes, which `archive` reads from */
+    handle_t archive;
+} fsNestedOuter_t;
+static fsNestedOuter_t nested_outers[MAX_NESTED_OUTERS];
+
 typedef struct {
     PATHSTR archive;
     PATHSTR manifest;
@@ -402,13 +417,27 @@ handle_t FS_GetPriorityArchive(void) {
 
 static bool FS_SplitNestedArchivePath(cstring_t filename, string_t outer, uint32_t outer_size, cstring_t *inner);
 
+/* Under FS_SetMapContainer's rule: no other thread holds a file opened from them. */
+static void FS_FreeNestedOuters(void) {
+    fsNestedOuter_t old[MAX_NESTED_OUTERS];
+    Sys_MutexLock(&fs_lock);
+    memcpy(old, nested_outers, sizeof(old)), memset(nested_outers, 0, sizeof(nested_outers));
+    Sys_MutexUnlock(&fs_lock);
+    FOR_LOOP(i, MAX_NESTED_OUTERS) {
+        if (old[i].archive) SFileCloseArchive(old[i].archive);
+        SAFE_DELETE(old[i].data, MemFree);
+    }
+}
+
 /* Called by SV_Map (and with NULL when the session ends) on the main thread, after the server worker joined, so no
- * other thread holds a file of the container it closes. A map outside every archive file closes it again. */
+ * other thread holds a file of the container it closes, nor of the nested outer archives it frees. A map outside
+ * every archive file closes it again. */
 void FS_SetMapContainer(cstring_t map) {
     char outer[MAX_PATHLEN * 2], disk[MAX_PATHLEN * 2];
     cstring_t inner;
     handle_t archive = NULL, old;
     bool const nested = map && FS_SplitNestedArchivePath(map, outer, sizeof(outer), &inner);
+    FS_FreeNestedOuters();
     if (nested && container_archive && !strcasecmp(outer, container_name)) return;
     if (nested && (!FS_ResolveLoosePath(outer, disk, sizeof(disk)) || !SFileOpenArchive(disk, 0, 0, &archive)))
         fprintf(stderr, "FS_SetMapContainer: cannot open %s; its other files stay hidden\n", outer), archive = NULL;
@@ -464,7 +493,8 @@ static bool FS_StatPath(cstring_t filename, bool *isDirectory, bool *isFile) {
     return true;
 }
 
-static bool FS_FileModifiedTime(cstring_t filename, time_t *modified) {
+/* `size`, when given, takes the file's length: with the time it tells a rewritten file from the one read before. */
+static bool FS_FileModifiedTime(cstring_t filename, time_t *modified, int64_t *size) {
 #ifdef _WIN32
     struct _stat st;
 
@@ -477,6 +507,7 @@ static bool FS_FileModifiedTime(cstring_t filename, time_t *modified) {
         return false;
 #endif
     *modified = st.st_mtime;
+    if (size) *size = (int64_t)st.st_size;
     return true;
 }
 
@@ -940,7 +971,7 @@ static void FS_CollectSaveEntry(cstring_t name, cstring_t path, bool isDirectory
     snprintf(collect->entries[collect->count].name, sizeof(PATHSTR), "%.*s%s", (int)(len - cut), name, folder ? "/" : "");
     collect->entries[collect->count].folder = folder;
     collect->entries[collect->count].modified = 0;
-    FS_FileModifiedTime(path, &collect->entries[collect->count].modified);
+    FS_FileModifiedTime(path, &collect->entries[collect->count].modified, NULL);
     collect->count++;
 }
 
@@ -1340,7 +1371,7 @@ bool FS_LooseFileTime(cstring_t fileName, int64_t *mtime) {
     char path[MAX_PATHLEN * 2];
     time_t modified;
 
-    if (!FS_FileModifiedTime(FS_ResolveLoosePath(fileName, path, sizeof(path)) ? path : fileName, &modified))
+    if (!FS_FileModifiedTime(FS_ResolveLoosePath(fileName, path, sizeof(path)) ? path : fileName, &modified, NULL))
         return false;
     *mtime = (int64_t)modified;
     return true;
@@ -1415,12 +1446,44 @@ handle_t FS_ReadLooseFile(cstring_t filename, uint32_t *size, uint32_t extraByte
     return NULL;
 }
 
+/* The archive of the loose file `outer`, opened once and kept (fsNestedOuter_t); NULL when it is not on disk or not an
+ * archive, and when every slot holds another file, where the caller reads the whole file as it did before. Caller
+ * holds fs_lock. */
+static handle_t FS_NestedOuterArchive(cstring_t outer) {
+    static bool warned;
+    char path[MAX_PATHLEN * 2];
+    fsNestedOuter_t *slot = NULL;
+    time_t mtime;
+    int64_t size;
+    uint32_t got = 0;
+
+    if (!FS_ResolveLoosePath(outer, path, sizeof(path)) || !FS_FileModifiedTime(path, &mtime, &size)) return NULL;
+    FOR_LOOP(i, MAX_NESTED_OUTERS) {
+        fsNestedOuter_t *it = nested_outers + i;
+        if (it->archive && it->mtime == mtime && it->size == size && !strcmp(it->name, outer)) return it->archive;
+        if (!slot && !it->archive) slot = it;
+    }
+    if (!slot) {
+        if (!warned) fprintf(stderr, "FS: %d nested archive files open; %s is read whole for each lookup\n", MAX_NESTED_OUTERS, outer);
+        warned = true;
+        return NULL;
+    }
+    if (strlen(outer) >= sizeof(slot->name) || !(slot->data = FS_ReadLooseFile(outer, &got, 0))) return NULL;
+    if (!got || (int64_t)got != size || !SFileOpenArchiveFromMemory(slot->data, got, 0, &slot->archive)) {
+        SAFE_DELETE(slot->data, MemFree);
+        slot->archive = NULL;
+        return NULL;
+    }
+    snprintf(slot->name, sizeof(slot->name), "%s", outer), slot->mtime = mtime, slot->size = size;
+    return slot->archive;
+}
+
 static handle_t FS_OpenNestedLooseFile(cstring_t filename) {
     char outer[MAX_PATHLEN * 2];
     cstring_t inner;
     uint32_t outerSize = 0;
     uint8_t *outerData;
-    handle_t file;
+    handle_t file, cached;
 
     if (!FS_SplitNestedArchivePath(filename, outer, sizeof(outer), &inner)) {
         return NULL;
@@ -1428,6 +1491,8 @@ static handle_t FS_OpenNestedLooseFile(cstring_t filename) {
     /* The mounted container is open already: reading the whole outer file again for each of its maps is waste. */
     if (container_archive && !strcasecmp(outer, container_name))
         return SFileOpenFileEx(container_archive, inner, SFILE_OPEN_FROM_MPQ, &file) ? file : NULL;
+    if ((cached = FS_NestedOuterArchive(outer)) != NULL)
+        return SFileOpenFileEx(cached, inner, SFILE_OPEN_FROM_MPQ, &file) ? file : NULL;
 
     outerData = FS_ReadLooseFile(outer, &outerSize, 0);
     if (!outerData || outerSize == 0) {

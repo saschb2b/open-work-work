@@ -1211,7 +1211,10 @@ static void WriteBuffStatusFrames(edict_t *ent) {
     uint32_t shown[MAX_UNIT_STATUSES] = { 0 };
 
     if (!ent || !hud.simple.SimpleInfoPanelUnitDetail) return;
-    UI_SetText(&hud.buff_label, "%s", UI_GetString("COLON_STATUS"));
+    /* Fix (#1879): 1.29.2 draws no "Status:" under a Town Hall or a Goblin Merchant, only under units and Heroes. The
+     * label is still written, empty, since the buff icons anchor on it (the wire carries no hidden flag); a buffed
+     * structure is not measured. */
+    UI_SetText(&hud.buff_label, "%s", G_UnitIsStructure(ent) ? "" : UI_GetString("COLON_STATUS"));
     UI_WriteFrame(&hud.buff_label);
 
     FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {

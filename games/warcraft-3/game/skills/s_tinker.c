@@ -133,32 +133,18 @@ static bool tinker_robo_toggle(edict_t *ent) {
 
 BZ_ABILITY_PROC(CAbilityRoboGoblin) {
     switch (msg) {
-    case A_COMMAND:
-        if (ent && ent->class_id == TINKER_ROBOT) {
-            /* Reverting from Robo-Goblin costs 0 mana and is never blocked by cooldown (retail 1.29.2). */
-            if (M_IsDead(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || S_UnitIsCycloned(ent) ||
-                S_UnitPolymorphed(ent) || S_UnitIsSilenced(ent)) return false;
-            return tinker_robo_toggle(ent);
-        }
-        return CAbilitySimpleSpell(ent, msg, call);
-    case A_ORDER:
-        if (!ent || !call || !call->order) return false;
-        if (!strcmp(call->order, "robogoblin")) {
-            if (ent->class_id != TINKER_NORMAL) return false;
-            return S_CastNoTargetSpell(ent, TINKER_ROBO_FORM);
-        }
-        if (!strcmp(call->order, "unrobogoblin")) {
-            if (ent->class_id != TINKER_ROBOT) return false;
-            if (M_IsDead(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || S_UnitIsCycloned(ent) ||
-                S_UnitPolymorphed(ent) || S_UnitIsSilenced(ent)) return false;
-            return tinker_robo_toggle(ent);
-        }
-        return false;
+    /* Fix (#2023): the way back is a cast like the way out, through the row's "unrobogoblin" (s_skills.c): 1.29.2's
+     * Robo-Goblin took it from a script with CHANNEL, CAST and EFFECT, paid Cost1 (25) and turned at the end of the
+     * Dur hold (hero-morphs.j). Here it turned back free and at once from the button and refused the script's order. */
     case A_TOGGLE_ON: return ent && ent->class_id == TINKER_ROBOT;
     case A_VALIDATE:
         return ent && (ent->class_id == TINKER_NORMAL || ent->class_id == TINKER_ROBOT) &&
             G_UnitUI(ent->class_id == TINKER_NORMAL ? TINKER_ROBOT : TINKER_NORMAL)->modelFile != NULL;
+    /* Fix (#1830): the cast's form comes at the end of its hold, Dur 1.5 s after the effect, as 1.29.2's did
+     * (hero-morphs.j: armor and life at 2.5 s for an order at 1 s); the engine turned the Tinker at the effect. */
     case A_EXECUTE:
+        return S_SpellMorphMs(ent, call && call->item ? call->item->code : TINKER_ROBO_FORM) || tinker_robo_toggle(ent);
+    case A_MORPH_END:
         return tinker_robo_toggle(ent);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }

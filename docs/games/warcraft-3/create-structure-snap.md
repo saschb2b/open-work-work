@@ -19,7 +19,10 @@ placement check ([building construction](building-construction.md)).
    rectangle. Another structure blocks through the cells its footprint stamps unbuildable; footprints that only touch
    do not block. Every stock structure prevents "unbuildable" only, so unwalkable but buildable ground keeps a Farm;
    Undead structures but the Necropolis also require "blighted". A flyer does not block, nor does a unit with
-   "Does Not Block Buildings".
+   "Does Not Block Buildings". A used texel is any texel that stamps anything, blue-only ring texels included
+   (`WC3_PathTexelUsed`, `games/warcraft-3/common/build_grid.h`, shared with the build order's check). A Gold Mine's
+   `16x16Goldmine.tga` is an 8x8 red and blue centre inside a four-texel blue ring; until #1787 only texels with the
+   file's red were checked (`color32_t.b`), so a created mine's ring could lie on unbuildable ground.
 3. **Search.** When the snapped centre does not fit, rings of 64-unit steps round it are walked in the order of the
    unit free-spot search ([pathing footprint](pathing-footprint.md)): each ring from its south-west corner east along
    the south row, north up the east column, west along the north row and south down the west column, testing each spot
@@ -29,7 +32,7 @@ placement check ([building construction](building-construction.md)).
    toward zero to a multiple of 64. It must be within 1024 of the snapped request. A structure with no fitting
    spot inside this limit keeps its snapped centre. Walking units still search 31 rings of 32.
 
-`G_PlaceCreatedStructure` (`games/warcraft-3/game/g_create_structure.c`) does this in `unit_create` before the
+`G_PlaceCreatedStructure` (`games/warcraft-3/game/units/g_create_structure.c`) does this in `unit_create` before the
 structure spawns, so its own footprint is not baked under the search. The ring walk is `G_WalkFreeSpotRings`
 (`games/warcraft-3/game/core/g_spawn.c`), shared with the unit search. The test is
 `games/warcraft-3/game/tests/t_create_structure_snap.c`, with the boundary cases in `t_create_structure_spot_limit.c`.
@@ -94,8 +97,15 @@ floored instead, so every order at a negative coordinate stood one step lower; t
 | Farm | (3816, 5736) | (3776, 5696) | the same |
 | Altar of Kings | (3776, 5696) | (3808, 5728) | the same |
 
+### Gold Mines by the edge of buildable ground
+
+`tools/parity/probes/create-mine-edge.j` creates a Gold Mine at each (4)LostTemple start plus eight offsets of up to
+1500. With the ring checked, 31 of the 32 placements match 1.29.2. With only the centre checked, 14 matched.
+
 ## Not matched yet
 
+- **Lost Temple start 0, (1100, 1100):** 1.29.2 puts the mine one ring from the request. Open Work Work puts it 12 rings
+  toward the start (#2150).
 - **Not measured:** Naga structures in
   shallow water (the player's build check exempts them; this one does not), and a structure on a build-on target (a
   Haunted Gold Mine without a mine stands where it snapped in both games).

@@ -49,7 +49,10 @@ static bool G_CreatedStructureFits(void *ctx, vec2_t const *at) {
         vec2_t const cell = { at->x + ((float)x + 0.5f - (float)pt->width * 0.5f) * CREATE_CELL,
                               at->y + ((float)y + 0.5f - (float)pt->height * 0.5f) * CREATE_CELL };
         uint8_t flags;
-        if (!pt->map[x + y * pt->width].b) continue;
+        /* Fix (#1787): every texel that stamps anything, as a build order checks (#1646). Reading only .b (the file's
+         * red) skipped the blue-only ring and let a created Gold Mine's ring lie on unbuildable ground: 1.29.2 kept it
+         * 64 to 256 units farther in. */
+        if (!WC3_PathTexelUsed(pt->map[x + y * pt->width])) continue;
         if (!CM_GetPathingFlagsAt(&cell, &flags)) return false;
         flags = G_IsPointBlighted(&cell) ? flags | WC3_PATH_BLIGHTED : flags & ~WC3_PATH_BLIGHTED;
         if (G_PlacementPathingPrevented(flags, place->prevent, false) || !G_PlacementPathingRequired(flags, place->require))

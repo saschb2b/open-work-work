@@ -66,11 +66,18 @@ S_ResolveAttackHit / T_Damage
   -> physical damage is not absorbed
 ```
 
-Remaining Bam2 absorption is `heroabilitystatus_t.data` on the `Bam2` slot. It
+Remaining Bam2 absorption is `heroabilitystatus_t.pool` on the `Bam2` slot, a float sharing the `data` word. It
 is part of the raw `edict_t` save record. Recasting `Aam2` replaces the buff
 and resets the pool to authored DataC. Overflow damage after the pool hits
 zero applies through `T_Damage` and `S_SpellDamage` returns true so other
 spell effects (stun, etc.) may proceed. Fully absorbed hits return false.
+
+The pool is a real number, and the hit that empties it ends the shell (#1829). In 1.29.2
+(`tools/parity/probes/ams-fraction.j`: three shielded Footmen, magic hits doubled against Large after the shell) a
+300 pool took six hits of 45.5 whole and leaked 18.5 of the seventh (37.0 life), and took nine of 33.3 and leaked
+33.0 of the tenth (66.0). After the third of 100 hits, which left exactly 0, the buff was gone at once. Open Work Work
+kept a whole number and took `ceil(hit)` off it, which leaked 43.0 on the seventh 45.5, broke on the ninth 33.3 and
+kept an empty shell until the next hit. `wc3_ams_real_pool.*` covers the three series and a save of a 254.5 pool.
 
 `Aams` targs are `air,ground` (no allegiance filter). `Aam2` targs include
 `friend,self`, so enemies are invalid.

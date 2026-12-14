@@ -141,6 +141,11 @@ available.
 path as normal completion. Scripted tech changes therefore update live unit
 stats rather than only changing the integer queried by JASS/AI.
 
+`SetPlayerTechResearched` holds an upgrade at its `maxlevel` (`api_player.h`): 1.29.2 left a Sorceress at Sorceress
+Adept Training 2's 405 life and 400 mana when a script set the two-level upgrade to 3, and Marksmanship at level 1
+for 2 and 3 (`tools/parity/probes/combat-upgrades.j`, #1805). A tech without levels (a unit type) is set as given.
+`AddPlayerTechResearched` past the maximum was not measured and is not held.
+
 ## Lowering research
 
 `BlzDecPlayerTechResearched(p, techid, n)` (1.29.2) is `G_AddPlayerTechResearched(client, techid, -n)` in
@@ -612,15 +617,33 @@ change or a form is rebound, without another per-unit save field.
 Existing owned units whose `Upgrades Used` list contains the upgrade are updated
 when player tech changes. Newly spawned/trained units run the same application
 path after their base/Hero stats are initialized, so they inherit research that
-was completed earlier.
+was completed earlier. A new unit then keeps its starting share of the larger pool
+(`G_ApplyPlayerUpgradesToUnit`, #1757): 1.29.2 gave a Witch Doctor made after Adept Training level 2 (`mana0` 75 of
+`manaN` 200, 400 with the training) 75 × 400 / 200 = 150, so it could not order a 200-mana Healing Ward at once
+(`unit-misc-abilities.j`, "ward"). Before #1757 it started with 75 + 200 (`wc3_mana_training_start.*`). A unit that
+already exists when the research finishes still gains the absolute delta; 1.29.2 is not measured there.
 
 A morph (`G_TransformUnitType`) zeroes `mana_regen_bonus` before `SP_SpawnUnit` adds the target type's `rmnr` again,
 as it does with the permanent armor and health bonuses. Before #1716 the bonus was kept, so each morph added it once
 more: a Bear Form Druid of the Claw with Redc 2 regenerated 0.333 + 2 × 0.65 a second, against retail's 0.333 + 0.65.
 1.29.2's rates after the turn (`unit-mana-regen.j`): Bear 0.985/s, ethereal Spirit Walker 1.84/s, Storm Crow with
 Redt 2 1.315/s. `wc3_morph_mana_regen.*` tests it. `health_regen_bonus` can't be zeroed the same way, because items
-(`Arel`) and JASS (`uhpr`) write to it too. A morph between two types that both list `Rotr` (Headhunter to Berserker)
-still adds Troll Regeneration twice (#1891). Mana changes at the turn itself are #1890.
+(`Arel`) and JASS (`uhpr`) write to it too: the morph subtracts the source type's `rhpr` research
+(`G_UnitUpgradeEffectBonus`) before it rebinds the type, and `SP_SpawnUnit` adds the target type's. Before #1891 a
+Headhunter turned Berserker, both listing `Rotr`, added Troll Regeneration twice: 0.25 + 2 × 0.8 = 1.85/s, against
+1.29.2's 1.05/s (`berserker-regen.j`). `wc3_morph_health_regen.*` tests it, also there and back. Mana changes at the
+turn itself are #1890.
+
+What 1.29.2 does to current mana at the turn (#1890, not modelled; `tools/parity/probes/morph-mana-landing.j`, ordered
+at 0.2 s, logged every 0.1 s): without the trainings the landing tick gains only its regeneration, as here. With Redc 2
+or Rowt 2 the landed mana is a fixed step above the last discrete mana event (spawn, the cast's payment or
+`SetUnitState`), whatever the unit held just before. The step is the same from 0, 50 or 150 mana:
+- Bear Form: +3.05 after the cast's payment, +2.05 after a later set, so 51.05 to 51.71 all landed at 52.05. The way
+  back always lands at X.07.
+- Ethereal Form: +2.18 after a set at or before 0.3 s, +0.18 after a later one, so 50.55 landed at 50.18.
+
+It looks like an internal mana value kept apart from the displayed one, carried across the morph, and it is under
+1.1 mana a morph. Modelling it waits for that internal rule.
 
 The existing info panel resolves the attack/armor upgrade holder from the unit's
 `Upgrades Used` list and the upgrade's `class`; it therefore displays the same

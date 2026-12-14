@@ -121,7 +121,19 @@ uint32_t GetUnitTurnSpeed(jass_t *j) {
 /* The range the idle scan acquires with (G_AcquisitionRange). The natives used to write and read
  * unitinfo.AcquireRange, which nothing consumed, so a melee map's SetUnitAcquireRange(u, 200.0) on each creep
  * did nothing and camps attacked from their UnitWeapons acquire of 500 or 600. */
-UNIT_ACCESS(AcquireRange, runtime.acquisition_range);
+uint32_t SetUnitAcquireRange(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    if (whichUnit) whichUnit->runtime.acquisition_range = jass_checknumber(j, 2);
+    return 0;
+}
+/* An unarmed structure reads 0, as 1.29.2 answers for a Scout Tower and a Farm (tools/parity/probes/combat-upgrades.j);
+ * ours read their authored 800 or the half-sight fallback, 450 (#1806). The scan keeps its range: such a structure
+ * acquires nothing anyway. Unarmed units that are not structures were not measured and read as before. */
+uint32_t GetUnitAcquireRange(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    bool const unarmed = whichUnit && G_UnitIsStructure(whichUnit) && !S_UnitWeaponsOn(whichUnit);
+    return jass_pushnumber(j, whichUnit && !unarmed ? whichUnit->runtime.acquisition_range : 0);
+}
 
 /* UnitData.uprw is authored in degrees, while the native setter/getter use
  * radians. Keep the runtime value in native units for movement and JASS. */
@@ -622,13 +634,22 @@ uint32_t SelectHeroSkill(jass_t *j) {
     }
     return 0;
 }
+/* The unit's status that 1.29.2 calls `buff`: one of that code, or one shown as it. The engine's stun is Bstu and
+ * shows as BPSE; matching the code alone left GetUnitAbilityLevel(u, 'BPSE') at 0 on a stun and made
+ * UnitRemoveAbility(u, 'BPSE') remove nothing, where 1.29.2 frees the unit (#1785, stun-bpse.j). */
+static heroabilitystatus_t *api_unit_buff(edict_t *unit, uint32_t buff) {
+    heroabilitystatus_t *status = unit_findstatus(unit, buff);
+    FOR_LOOP(i, !status && unit->unit_state ? MAX_UNIT_STATUSES : 0)
+        if (G_UnitStatusBuffCode(unit->unit_state->statuses + i) == buff) return unit->unit_state->statuses + i;
+    return status;
+}
 uint32_t GetUnitAbilityLevel(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     int32_t abilcode = jass_checkinteger(j, 2);
     /* A buff rawcode answers 1 while the unit has it, a common map test for "is this unit affected". 1.29.2 read 1
      * for buffs of rank 2 and 3 abilities (auras, Wind Walk, Frost Armor; #886); this returned the rank. */
     if (whichUnit && whichUnit->unit_state && !G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) &&
-        (unit_findstatus(whichUnit, (uint32_t)abilcode) || S_UnitHasAuraBuff(whichUnit, (uint32_t)abilcode)))
+        (api_unit_buff(whichUnit, (uint32_t)abilcode) || S_UnitHasAuraBuff(whichUnit, (uint32_t)abilcode)))
         return jass_pushinteger(j, 1);
     return jass_pushinteger(j, whichUnit ? (int32_t)G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) : 0);
 }
@@ -1188,8 +1209,9 @@ uint32_t IsUnitType(jass_t *j) {
         return jass_pushboolean(j, S_UnitPolymorphed(whichUnit));
     if (*whichUnitType == 23) /* UNIT_TYPE_SLEEPING */
         return jass_pushboolean(j, G_UnitIsSleeping(whichUnit));
-    if (*whichUnitType == 11) /* UNIT_TYPE_STUNNED */
-        return jass_pushboolean(j, unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_STUNNED));
+    /* Fix (#1785): UNIT_TYPE_STUNNED answered the engine's stun state; 1.29.2 answers false through Storm Bolt, War
+     * Stomp and Sleep (stun-bpse.j), so only UnitAddType sets it, through script_unit_types above. Scripts see a stun
+     * as the BPSE buff. */
     if (*whichUnitType == 3) /* UNIT_TYPE_FLYING */
         return jass_pushboolean(j, whichUnit->aiflags & AI_FLYING);
     if (*whichUnitType == 10) /* UNIT_TYPE_SUMMONED */
@@ -1293,7 +1315,7 @@ uint32_t UnitRemoveAbility(jass_t *j) {
     heroabilitystatus_t *status;
     if (G_ActorRemoveSkill(whichUnit, abilityId)) return jass_pushboolean(j, true);
     /* Retail also removes a buff by its rawcode. */
-    status = whichUnit && whichUnit->unit_state ? unit_findstatus(whichUnit, abilityId) : NULL;
+    status = whichUnit && whichUnit->unit_state ? api_unit_buff(whichUnit, abilityId) : NULL;
     if (status) unit_removestatus(whichUnit, status, STATUS_REMOVE_SCRIPT);
     return jass_pushboolean(j, status != NULL);
 }

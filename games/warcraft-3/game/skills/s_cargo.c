@@ -9,6 +9,7 @@
 static void cargo_unload_all(edict_t *transport);
 static umove_t cargo_move_unload = { "stand", cargo_unload_all, NULL, CAbilityCargoDrop };
 static bool cargo_unload_move_arrive(edict_t *, abilityCall_t const *);
+static bool cargo_board_target_valid(edict_t *unit, edict_t *transport);
 
 BZ_ABILITY_PROC(CAbilityCargoDrop);
 
@@ -529,11 +530,86 @@ static bool load_selecttarget(edict_t *clent, edict_t *target) {
     return S_CargoTryLoad(caster, target);
 }
 
+/* ---- Load order: the transport goes to the unit and takes it (#1687) ---- */
+
+/* 1.29.2 took the Footman 152 to 156 between centres (zeppelin-load.j): Load's own 80, not the hold's 160, beyond
+ * both collisions (Zeppelin 48, Footman 31). */
+static float cargo_load_reach(edict_t *transport, edict_t *target) {
+    uint32_t const alias = cargo_actor_ability_alias(transport, MAKEFOURCC('A','l','o','a'));
+    float const range = alias ? MAX(0.0f, G_AbilityLevel(alias, 1)->range) : 0.0f;
+    return range + transport->collision + target->collision;
+}
+
+static void cargo_order_end(edict_t *transport) {
+    transport->goalentity = NULL;
+    transport->orders->resource_goal = NULL;
+    unit_stand(transport);
+}
+
+static umove_t cargo_load_move_walk;
+
+/* The load order's walk: the unit stands where it is and the transport comes to it. The unit taken in gets a stop
+ * and, with Defend, an undefend event, as 1.29.2's Footman did; the transport's load order then ends. */
+static void ai_cargo_load_walk(edict_t *transport) {
+    edict_t *target = transport->orders->resource_goal;
+    float reach, distance;
+
+    if (!cargo_board_target_valid(target, transport)) {
+        cargo_order_end(transport);
+        return;
+    }
+    reach = cargo_load_reach(transport, target);
+    distance = Vector2_distance(&transport->s.origin2, &target->s.origin2);
+    /* The step that would cross the reach lands on it: 1.29.2's finer updates stopped the Zeppelin there, where a
+     * whole 100 ms step flew 25 short of it (as the follow's line, ai_follow_walk). */
+    if (distance > reach && distance - unit_movedistance(transport) <= reach) {
+        vec2_t const dir = Vector2_sub(&target->s.origin2, &transport->s.origin2);
+        vec2_t const to = Vector2_mad(&transport->s.origin2, (distance - reach) / distance, &dir);
+        if (unit_snap_to_point_ignore_units(transport, &to)) distance = reach;
+    }
+    if (distance <= reach) {
+        G_PublishIssuedImmediateOrder(target, G_OrderId("stop"), target->s.player, "stop");
+        if (S_UnitAbilityForOrder(target, "undefend", true))
+            G_PublishIssuedImmediateOrder(target, G_OrderId("undefend"), target->s.player, "undefend");
+        S_CargoTryLoad(transport, target);
+        cargo_order_end(transport);
+        return;
+    }
+    transport->goalentity = target;
+    if (!transport->movement) move_reset_progress(transport);
+    unit_changeangle(transport);
+    unit_moveindirection(transport);
+}
+
+static umove_t cargo_load_move_walk = { "walk", ai_cargo_load_walk, NULL, CAbilityCargoLoad, .travel = true };
+
+/* A script's load order on a unit (IssueTargetOrder(zeppelin, "load", unit)): 1.29.2 answered true for an own unit
+ * at any distance and false for an enemy, with no event. A transport that cannot move takes only a unit in reach, as
+ * its button does (TODO: a Burrow's script load is not measured). */
+static bool cargo_order_load(edict_t *transport, edict_t *target) {
+    if (!cargo_board_target_valid(target, transport)) return false;
+    if ((transport->aiflags & AI_IMMOBILE) || !S_UnitCanTranslate(transport)) return S_CargoTryLoad(transport, target);
+    transport->orders->resource_goal = target;
+    transport->goalentity = target;
+    move_reset_progress(transport);
+    unit_setmove(transport, &cargo_load_move_walk);
+    return true;
+}
+
 BZ_ABILITY_PROC(CAbilityCargoLoad) {
     uint32_t const code = call && call->item ? call->item->code : 0;
     bool const corpse_load = code && G_AbilityCode(code) == BZ_AMEL;
 
     switch (msg) {
+    case A_ISSUED_TARGET_ORDER:
+        if (corpse_load || !call || !call->order || G_OrderId(call->order) != G_OrderId("load"))
+            return ABILITY_ORDER_UNHANDLED;
+        return cargo_order_load(ent, call->entity) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
+    case A_MOVE_LEAVE:
+        if (!ent || ent->currentmove != &cargo_load_move_walk || (call && call->next_move_proc == CAbilityCargoLoad))
+            return false;
+        ent->orders->resource_goal = NULL;
+        return true;
     case A_COMMAND: {
         edict_t *clent = call && call->entity ? call->entity : ent;
         if (corpse_load) {
@@ -742,24 +818,37 @@ static uint32_t battlestations_collect(edict_t *transport, edict_t * *out, uint3
     return count;
 }
 
-BZ_COMMAND_PROC(AbilityBattlestations) {
+/* Battle Stations on one Burrow: the nearest Peons fill its free slots. 1.29.2 gave each a stop and a board target
+ * order on the Burrow, with their issued-order events, and they read board while they ran in (burrow-stations.j). */
+static bool battlestations_call(edict_t *transport) {
+    cargo_t *hold;
+    edict_t *candidates[MAX_CARGO];
+    uint32_t capacity, count;
+
+    if (!S_CargoIsBurrow(transport)) return false;
+    hold = G_AddCargo(transport);
+    capacity = S_CargoCapacity(transport);
+    if (capacity <= hold->count) return false;
+    count = battlestations_collect(transport, candidates, MIN(capacity - hold->count, (uint32_t)MAX_CARGO));
+    FOR_LOOP(i, count) {
+        G_PublishIssuedImmediateOrder(candidates[i], G_OrderId("stop"), candidates[i]->s.player, "stop");
+        G_PublishIssuedTargetOrder(candidates[i], G_OrderId("board"), transport, candidates[i]->s.player, "board");
+        S_CargoOrderBoard(candidates[i], transport);
+    }
+    return true;
+}
+
+/* Fix (#1764): the Burrow took Battle Stations only from the command card; 1.29.2 takes a script's battlestations too
+ * (IssueImmediateOrder returned true and the Peons ran in, burrow-stations.j). */
+BZ_ABILITY_PROC(CAbilityBattlestations) {
     bool issued = false;
 
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, transport) {
-        cargo_t *hold;
-        edict_t *candidates[MAX_CARGO];
-        uint32_t capacity, free_slots, count;
-
-        if (!S_CargoIsBurrow(transport)) continue;
-        hold = G_AddCargo(transport);
-        capacity = S_CargoCapacity(transport);
-        if (capacity <= hold->count) continue;
-        free_slots = MIN(capacity - hold->count, (uint32_t)MAX_CARGO);
-        count = battlestations_collect(transport, candidates, free_slots);
-        FOR_LOOP(i, count) S_CargoOrderBoard(candidates[i], transport);
-        issued = true;
-    }
+    if (msg == A_ORDER) return battlestations_call(ent);
+    if (msg != A_COMMAND) return false;
+    edict_t *clent = call && call->entity ? call->entity : ent;
+    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, transport) issued |= battlestations_call(transport);
     if (issued) Get_Commands_f(clent);
+    return true;
 }
 
 /* ---- Drop (Adro): drop cargo at a point --------------------------------- */
@@ -779,6 +868,38 @@ static bool drop_selectlocation(edict_t *clent, vec2_t const *point) {
     return cargo_begin_unload_at(caster, point, clent->client->menu.ability_code);
 }
 
+/* Where `unit` sits in the transport's hold of living units, -1 when it is not there. */
+static int32_t drop_hold_index(edict_t *transport, edict_t const *unit) {
+    cargo_t *hold = G_GetCargo(transport);
+    FOR_LOOP(i, hold && unit ? hold->count : 0)
+        if (hold->units[i] == unit && !S_CorpseCargoIsStored(unit)) return (int32_t)i;
+    return -1;
+}
+
+/* The unload order's step after the order: the unit gets its stop event and stands beside the transport. */
+static void drop_unit_think(edict_t *transport) {
+    edict_t *unit = transport->orders->resource_goal;
+    int32_t const index = drop_hold_index(transport, unit);
+    if (index >= 0) {
+        G_PublishIssuedImmediateOrder(unit, G_OrderId("stop"), unit->s.player, "stop");
+        S_CargoUnloadAt(transport, (uint32_t)index);
+    }
+    cargo_order_end(transport);
+}
+
+static umove_t cargo_move_unload_unit = { "stand", drop_unit_think, NULL, CAbilityCargoDrop };
+
+/* A script's unload order on a carried unit (#1687): 1.29.2 answered true and fired the transport's unload event,
+ * then a step later the unit's stop, and the unit stood beside the transport, which stayed where it was
+ * (zeppelin-load.j). Anything but a unit in this hold is refused. */
+static abilityOrderResult_t drop_order_unit(edict_t *transport, abilityCall_t const *call) {
+    if (!call || !call->order || G_OrderId(call->order) != G_OrderId("unload")) return ABILITY_ORDER_UNHANDLED;
+    if (drop_hold_index(transport, call->entity) < 0) return ABILITY_ORDER_REJECTED;
+    transport->orders->resource_goal = call->entity;
+    unit_setmove(transport, &cargo_move_unload_unit);
+    return ABILITY_ORDER_ACCEPTED;
+}
+
 static void drop_command(edict_t *clent) {
     UI_AddCancelButton(clent);
     clent->client->menu.on_location_selected = drop_selectlocation;
@@ -790,10 +911,14 @@ BZ_ABILITY_PROC(CAbilityCargoDrop) {
         cargo_clear_pending_unload(ent);
         return true;
     }
+    if (msg == A_MOVE_LEAVE && ent && ent->currentmove == &cargo_move_unload_unit &&
+        (!call || call->next_move_proc != CAbilityCargoDrop))
+        ent->orders->resource_goal = NULL;
     if (msg == A_MOVE_LEAVE && ent && ent->orders->cargo_unload_pending) {
         cargo_clear_pending_unload(ent);
         return true;
     }
+    if (msg == A_ISSUED_TARGET_ORDER) return drop_order_unit(ent, call);
     if (msg != A_COMMAND) return 0;
     drop_command(call && call->entity ? call->entity : ent);
     return true;
@@ -821,16 +946,27 @@ void S_CargoStandDown(edict_t *caster) {
      * orders are retired consistently with the command-card Stop button. */
     order_stop_cleanup(caster);
     caster->goalentity = NULL;
+    /* 1.29.2 fired two stop orders for each Peon that Stand Down let out (burrow-stations.j). */
+    cargo_t const *hold = G_GetCargo(caster);
+    FOR_LOOP(i, hold ? hold->count * 2 : 0) {
+        edict_t *peon = S_CargoUnitAt(caster, i / 2);
+        if (peon) G_PublishIssuedImmediateOrder(peon, G_OrderId("stop"), peon->s.player, "stop");
+    }
     cargo_drop_all(caster);
 }
 
-BZ_COMMAND_PROC(AbilityStandDown) {
+/* Fix (#1764): Stand Down answered only the command card; 1.29.2 takes a script's standdown too (burrow-stations.j). */
+BZ_ABILITY_PROC(CAbilityStandDown) {
     bool issued = false;
 
+    if (msg == A_ORDER) return S_CargoIsBurrow(ent) && (S_CargoStandDown(ent), true);
+    if (msg != A_COMMAND) return false;
+    edict_t *clent = call && call->entity ? call->entity : ent;
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, caster) {
         if (!S_CargoIsBurrow(caster)) continue;
         S_CargoStandDown(caster);
         issued = true;
     }
     if (issued) Get_Commands_f(clent);
+    return true;
 }
