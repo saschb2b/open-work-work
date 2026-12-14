@@ -1958,10 +1958,6 @@ uint32_t SetIntroShotModel(jass_t *j) {
     //cstring_t introModelPath = jass_checkstring(j, 1);
     return 0;
 }
-uint32_t EnableWorldFogBoundary(jass_t *j) {
-    //bool b = jass_checkboolean(j, 1);
-    return 0;
-}
 uint32_t PlayModelCinematic(jass_t *j) {
     cstring_t path = jass_checkstring(j, 1);
     if (path && *path) gi.RequestSession(SESSION_MODEL_CINEMATIC, path);
