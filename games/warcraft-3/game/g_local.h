@@ -4507,6 +4507,7 @@ void UI_ShowGameMenuOptions(edict_t *);
 void UI_ShowGameMenuOptionsGameplay(edict_t *);
 void UI_ShowGameMenuOptionsVideo(edict_t *);
 void UI_ShowGameMenuOptionsGraphics(edict_t *);
+void UI_ShowGameMenuOptionsInterface(edict_t *);
 void UI_ShowGameMenuOptionsSound(edict_t *);
 void UI_ShowGameMenuEndGame(edict_t *);
 void UI_ShowGameMenuConfirmExit(edict_t *);

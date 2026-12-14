@@ -112,7 +112,6 @@ static void UI_MenuRealmSelect_f(void);
 static void UI_MenuOptionsGameplay_f(void);
 static void UI_MenuOptionsSound_f(void);
 static void UI_MenuOptionsGraphics_f(void);
-static void UI_MenuOptionsHotkeys_f(void);
 static void UI_MenuOptionsApply_f(void);
 static void UI_MenuRenderScale_f(void);
 static void UI_MenuSoundDevice_f(void);
@@ -172,7 +171,8 @@ static const menucommand_t menu_commands[] = {
     { "menu_options_gameplay", UI_MenuOptionsGameplay_f },
     { "menu_options_sound", UI_MenuOptionsSound_f },
     { "menu_options_graphics", UI_MenuOptionsGraphics_f },
-    { "menu_options_hotkeys", UI_MenuOptionsHotkeys_f },
+    { "menu_options_interface", M_ShowOptionsInterface },
+    { "menu_options_hotkeys", M_ShowOptionsHotkeys },
     { "menu_hotkeys", OptionsMenu_Hotkeys },
     { "menu_options_apply", UI_MenuOptionsApply_f },
     { "menu_single_player_campaign", UI_MenuSinglePlayerCampaign_f },
@@ -316,7 +316,7 @@ static bool UI_InLobby(void) {
 
 /* Every menu route uses the same handoff, including commands issued at startup.
  * A loaded destination may prepare resources, but cannot replace outgoing content. */
-static bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configure)(void)) {
+bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configure)(void)) {
     if (ui_state.transition_action || !UI_LoadScreen(screen)) return false;
     /* A LAN lobby's session ends with its screen, whatever the route away: Cancel, Escape, a menu command typed into
      * the console. The host's "disconnect" ends its server, so the game leaves every LAN list and its guests are
@@ -485,7 +485,6 @@ static void UI_MenuOptionsGameplay_f(void) {
 #define OPTIONS_PAGE(n) ((glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = (n), .right = UI_GLUE_OPTIONS_TALL }) // glue destination of options page n
 static void UI_MenuOptionsSound_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(2), OptionsMenu_ShowSound); }
 static void UI_MenuOptionsGraphics_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(3), OptionsMenu_ShowGraphics); }
-static void UI_MenuOptionsHotkeys_f(void) { UI_RequestScreen(&optionsMenuScreen, OPTIONS_PAGE(4), OptionsMenu_ShowHotkeys); }
 
 static void UI_MenuOptionsApply_f(void) {
     OptionsMenu_Apply();
