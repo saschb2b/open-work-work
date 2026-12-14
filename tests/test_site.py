@@ -43,7 +43,7 @@ class SiteTest(unittest.TestCase):
         (cls.site / "play/index.wasm").write_bytes(b"fixture")
         subprocess.run([sys.executable, ROOT / "tools/build_site.py", cls.site], check=True)
         cls.pages = {name: Page(cls.site / name) for name in
-                     ("index.html", "download/index.html", "parity/index.html", "404.html")}
+                     ("index.html", "download/index.html", "editor/index.html", "parity/index.html", "404.html")}
 
     def test_analytics(self):
         for page in self.pages.values():
@@ -141,6 +141,7 @@ class SiteTest(unittest.TestCase):
 
 if __name__ == "__main__":
     # Pages and the docs CI job both invoke this file directly.
+    from test_site_editor import EditorPageTest
     from test_site_release import ReleaseParityTest
 
     unittest.main()
