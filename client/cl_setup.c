@@ -68,7 +68,8 @@ static void CL_SceneText(void) { re.SetUIScene(&(rect_t){ 0, 0, look.wf * look.k
 static float CL_FX(float fdf) { return look.ox + fdf; } /* x on the centred 0.8 x 0.6 canvas */
 
 static font_t *CL_SetupFont(cstring_t file, float fdf_size, uint32_t window_height) {
-    /* A font size is half its height in window pixels (glyphs bake at 2 px per font unit). */
+    /* A font size is half its height in window pixels (R_LoadFont lays out 2 units per size; the glyphs themselves
+     * bake at the screen's em, so this sets layout, not sharpness). */
     return re.LoadFont(file, (uint32_t)MAX(8.0f, roundf(fdf_size / 0.6f * window_height / 2.0f)));
 }
 

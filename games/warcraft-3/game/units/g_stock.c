@@ -4,6 +4,7 @@
 
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/stock.h"
 
 #define SHOP_DEFAULT_ACTIVATION_RADIUS 450.0f // world units; retail custom-data interaction fallback; used when Aneu/Aall DataA is absent
 
@@ -239,11 +240,18 @@ static gameClient_t *G_ShopRequirementsOwner(gameClient_t *buyer, edict_t const 
     return buyer;
 }
 
-static bool G_CanUseShop(gameClient_t *client, edict_t const *shop) {
+/* Fix (#1875): 1.29.2 lists an open shop's merchandise to whoever selects it, an enemy's and an empty slot's
+ * (Player(15)) Goblin Merchant as a Neutral Passive one (tools/parity/probes/shop-card-owner.j); the card was empty
+ * for every player G_CanUseShop does not serve. */
+bool G_ShopShowsMerchandise(gameClient_t *client, edict_t const *shop) {
     if (!client || !shop || (!G_IsItemShop(shop) && !G_IsUnitShop(shop))) return false;
     /* Retail disables shops while under construction or while an Ancient of Wonders is uprooted. */
     if (G_GetConstruction(shop)) return false;
-    if (S_AncientHasRootAbility(shop) && !S_AncientIsRooted(shop)) return false;
+    return !S_AncientHasRootAbility(shop) || S_AncientIsRooted(shop);
+}
+
+static bool G_CanUseShop(gameClient_t *client, edict_t const *shop) {
+    if (!G_ShopShowsMerchandise(client, shop)) return false;
     if (shop->s.player == PLAYER_NEUTRAL_PASSIVE || G_UnitCanControl(client, (edict_t *)shop))
         return true;
     /* A shop that serves customers (Aneu, Ane2, Aall) serves its owner's allies too: Aall on racial shops, and
@@ -813,7 +821,7 @@ void G_UpdateSelectedShopStock(gameClient_t *client) {
 
     if (!client) return;
     shop = G_GetMainSelectedUnit(client);
-    if (G_CanUseItemShop(client, shop)) {
+    if (G_IsItemShop(shop) && G_ShopShowsMerchandise(client, shop)) {
         G_InitItemStock(shop);
         wares = G_GetStock(shop);
         if (wares && G_ShopStockDeadlineReached(wares->items, wares->item_count, now)) {
@@ -821,7 +829,7 @@ void G_UpdateSelectedShopStock(gameClient_t *client) {
             changed = true;
         }
     }
-    if (G_CanUseUnitShop(client, shop)) {
+    if (G_IsUnitShop(shop) && G_ShopShowsMerchandise(client, shop)) {
         G_InitUnitStock(shop);
         wares = G_GetStock(shop);
         if (wares && G_ShopStockDeadlineReached(wares->units, wares->unit_count, now)) {
@@ -939,7 +947,7 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
     uint8_t count = 0;
     uint32_t stock_count;
 
-    if (!client || !buttons || !max_buttons || !G_CanUseItemShop(client, shop)) return 0;
+    if (!client || !buttons || !max_buttons || !G_IsItemShop(shop) || !G_ShopShowsMerchandise(client, shop)) return 0;
     memset(buttons, 0, sizeof(*buttons) * max_buttons);
     patron = G_FindShopPatron(client, shop);
     stock_count = G_UpdateShopItemStock(shop);
@@ -1000,7 +1008,7 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
     edict_t *patron;
     uint8_t count = 0;
 
-    if (!client || !buttons || !max_buttons || !G_CanUseUnitShop(client, shop)) return 0;
+    if (!client || !buttons || !max_buttons || !G_IsUnitShop(shop) || !G_ShopShowsMerchandise(client, shop)) return 0;
     memset(buttons, 0, sizeof(*buttons) * max_buttons);
     G_InitUnitStock(shop);
     wares = G_GetStock(shop); /* Initialization attaches the record for a shop without stock. */
@@ -1064,7 +1072,7 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
     sub = *params;
     sub.buttons = temp;
 
-    if (G_CanUseItemShop(params->client, params->shop) && count < params->max_buttons) {
+    if (G_IsItemShop(params->shop) && G_ShopShowsMerchandise(params->client, params->shop) && count < params->max_buttons) {
         sub.max_buttons = (uint8_t)MIN((uint32_t)(sizeof(temp) / sizeof(temp[0])), (uint32_t)(params->max_buttons - count));
         added = G_GetShopItemButtons(&sub);
         FOR_LOOP(i, added) {
@@ -1074,7 +1082,7 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
             count++;
         }
     }
-    if (G_CanUseUnitShop(params->client, params->shop) && count < params->max_buttons) {
+    if (G_IsUnitShop(params->shop) && G_ShopShowsMerchandise(params->client, params->shop) && count < params->max_buttons) {
         sub.max_buttons = (uint8_t)MIN((uint32_t)(sizeof(temp) / sizeof(temp[0])), (uint32_t)(params->max_buttons - count));
         added = G_GetShopUnitButtons(&sub);
         FOR_LOOP(i, added) {
