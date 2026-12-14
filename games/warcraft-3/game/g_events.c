@@ -574,9 +574,9 @@ void G_UnitEnteredWorld(edict_t *ent) {
     if (ent && ent->inuse) ent->enter_world_pending = true;
 }
 
-/* Retail CreateUnit evaluates matching EVENT_GAME_ENTER_REGION filters and triggers
- * synchronously before returning so UnitIndexer-style scripts set GetUnitUserData(u)
- * immediately. Setting old_origin here prevents G_RunEntities from replaying the crossing. */
+/* Retail CreateUnit evaluates matching EVENT_GAME_ENTER_REGION filters before returning so UnitIndexer-style
+ * scripts set GetUnitUserData(u) immediately, and queues the triggers that pass. Setting old_origin here
+ * prevents G_RunEntities from replaying the crossing. */
 void G_UnitEnteredWorldNow(edict_t *ent) {
     uint32_t registry_high_water, spawn_time;
     if (!ent || !ent->inuse || !(ent->svflags & SVF_MONSTER)) return;
@@ -602,15 +602,11 @@ void G_UnitEnteredWorldNow(edict_t *ent) {
                 ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
                 G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
             {
-                gameEvent_t ev = MAKE(gameEvent_t,
-                    .type = EVENT_GAME_ENTER_REGION,
-                    .edict = ent,
-                    .edict_spawn_time = spawn_time,
-                    .edict_spawn_tracked = true,
-                    .responseTo = evt);
-                jass_calltriggerevent_now(level.vm, evt->trigger, &ev);
-                if (!ent->inuse || ent->spawn_time != spawn_time || G_IsDeferredFree(ent)) return;
+                /* Only the filter runs inside CreateUnit; 1.29.2 runs the trigger's condition and actions on the
+                 * event pass after the script (#1275, probe create-unit-enter.j). They ran here before. */
+                G_PublishEventResponse(ent, EVENT_GAME_ENTER_REGION, evt);
             }
+            if (!ent->inuse || ent->spawn_time != spawn_time || G_IsDeferredFree(ent)) return;
         }
     }
 }
@@ -669,6 +665,24 @@ bool G_HasPendingDeathEvent(edict_t const *ent) {
 }
 
 static bool events_running;
+/* Region-enter events a G_RunEventsNow pass held back, queued again when it ends: 1.29.2 ran a CreateUnit unit's enter
+ * condition and actions after the script (#1275) while the same unit's order triggers ran inside CreateUnit (#1256). */
+static gameEvent_t *events_held;
+static uint32_t events_held_count, events_held_max;
+
+static bool events_hold(gameEvent_t const *evt) {
+    if (events_held_count == events_held_max) {
+        uint32_t const max = events_held_max ? events_held_max * 2 : 16;
+        gameEvent_t *grown = realloc(events_held, max * sizeof(*grown));
+        if (!grown) {
+            fprintf(stderr, "G_RunEventsNow: out of memory holding a region-enter event; its trigger runs now\n");
+            return false;
+        }
+        events_held = grown, events_held_max = max;
+    }
+    events_held[events_held_count++] = *evt;
+    return true;
+}
 
 /* Dispatch every queued event in order. Each is taken off the queue before its triggers see it, so G_RunEventsNow
  * from inside one of them goes on with the next and never dispatches it twice. */
@@ -678,6 +692,7 @@ static void events_drain(void) {
         /* A copy: a trigger condition that publishes can grow the queue and move every slot. The slot gets the
          * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
         gameEvent_t evt = *G_QueuedEvent(n);
+        if (events_now && evt.type == EVENT_GAME_ENTER_REGION && events_hold(&evt)) continue;
         G_ExecuteEvent(&evt, n);
         *G_QueuedEvent(n) = evt;
     }
@@ -708,6 +723,11 @@ void G_RunEventsNow(void) {
     depth++, events_now = true;
     events_drain();
     events_now = was, depth--;
+    FOR_LOOP(i, events_held_count) {
+        gameEvent_t *queued = G_PublishEvent(NULL, EVENT_GAME_ENTER_REGION);
+        if (queued) *queued = events_held[i];
+    }
+    events_held_count = 0;
 }
 
 /* Retail runs EVENT_UNIT_DAMAGED before the damage lands, and maps rely on it to save a unit from a

@@ -692,6 +692,17 @@ minimap pings go to each (`FOR_SEAT_CLIENTS`), and a connection's drop reaches t
 holds) only when it was the player's last (`SV_SeatShared`). The co-op campaign uses it:
 [co-op campaign](../games/warcraft-3/coop-campaign.md).
 
+## Observers joining a running game
+
+A running LAN game whose game takes a late observer (`ge->ObserverSeat`, the host's Join In Progress) appends
+`\observe\1` to its `info` reply, and every client lists it. Joining sends the ordinary connect with
+`\name\<name>\game\<id>\observe\1`; `SV_DirectConnect` hands it to `SV_ObserveConnect` (`server/sv_observe.c`), which
+refuses with `client_reject` and a reason, or gives a new `client_t` the map player the game seated the observer on,
+and the client goes through the rejoin's signon (map download if needed, `new`, loading screen, `begin`). The server
+never offers a number a client holds or a rejoin token names. No message and no field changed, so no protocol bump:
+an older client skips the key, and an older host never sends it. The game's side and the tests are in
+[observers and referees](../games/warcraft-3/observers.md#joining-a-game-in-progress).
+
 ## Chat targets (protocol 48)
 
 The message box has two prompts, one per line editor: `UI_STAT_CLIENT_MESSAGE_TEXT` strings whose frame value names

@@ -18,6 +18,10 @@ through the LAN list (LAN, Join) and checks that the guest is back in its own sl
 (a host cheat, "unit health", answers only for a selected unit the guest may control). See docs/architecture/
 network.md, "LAN rejoin".
 
+With --observe-late the host checks Full Observers and Join In Progress, and once the game runs a third instance
+(Watcher, native, never in the lobby) joins it from the LAN list as an observer: the host seats it on an empty map
+player, it enters as an observer and orders nothing (docs/games/warcraft-3/observers.md, "Joining a game in progress").
+
 Instances are driven through com_cmdfile (menu clicks need OWW_UI_TEST=1) and checked through their logs.
   native            build/bin/openwarcraft3 with the data in .wc3data / $WC3DATA
   wine              a Windows build (--win-dir, default ~/Games/open-work-work-win) run by --wine
@@ -387,6 +391,28 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
     time.sleep(6)
     print(f"     screenshot {guest.name} at the end: {guest.screenshot(run_dir, '-end') or 'none'}")
     print(f"     screenshot {host.name} at the end: {host.screenshot(run_dir, '-end') or 'none'}")
+
+
+def observe_late(host: Instance, late: Instance, run_dir: Path, check) -> None:
+    """--observe-late (issue #557): the host checked Join In Progress, so a player who was never in the lobby joins
+    the running game from the LAN list. The host seats it on an empty map player; it enters as an observer, sees the
+    game (its screenshot) and orders nothing."""
+    name = re.escape(late.name)
+    late.start()
+    check(f"{late.name} at the main menu", late.wait(r"UI_SetScreen: \(null\) -> main", 90))
+    late.click("LocalAreaNetworkButton")
+    # Discovery: a fixed wait once selected before the row was listed, and Join said no game was chosen.
+    check(f"{late.name}'s LAN list shows the running game", late.wait(r"LAN_LoadGames: 1 games", 30))
+    late.command("menu_lan_select 0")
+    print(f"     screenshot {late.name}'s LAN list: {late.screenshot(run_dir, '-lan-list') or 'none'}")
+    late.click("JoinButton")
+    check(f"{late.name} asked to watch it", late.wait(r"CL_Connect: joining the game to watch it at", 20))
+    check(f"the host seated {late.name} as an observer",
+          host.wait(rf"SV_DirectConnect: {name} joins as an observer on player \d+", 30))
+    check(f"{late.name} entered as an observer", host.wait(rf'G_ClientBegin: .* observer=1 name="{name}"', 180))
+    check(f"{late.name} entered the game", late.wait(r"CL_SendBegin: sending begin", 60))
+    check(f"{late.name} has no unit to order", not controls_units(host, late))
+    print(f"     screenshot {late.name} watching: {late.screenshot(run_dir, '-watching') or 'none'}")
 
 
 def replay_to_guest(host: Instance, guest: Instance, check) -> None:
@@ -867,6 +893,9 @@ def main() -> int:
     ap.add_argument("--observer", action="store_true",
                     help="Full Observers: the first guest watches the host and a computer, and the host's defeat "
                          "ends the game, which shows the guest Game over")
+    ap.add_argument("--observe-late", action="store_true",
+                    help="Full Observers with Join In Progress: once the game runs, a third player (Watcher, native) "
+                         "joins it from the LAN list as an observer, sees it and orders nothing")
     ap.add_argument("--projector", action="store_true",
                     help="fill eight seats first, then join as Projector and check the recorded observer feed")
     ap.add_argument("--on-defeat", action="store_true",
@@ -933,6 +962,7 @@ def main() -> int:
     host = Instance("Host", "native", run_dir, args)
     guests = [Instance("Projector" if args.projector and not i else f"Guest{i + 1}", kind, run_dir, args)
               for i, kind in enumerate(args.guest)]
+    late = [Instance("Watcher", "native", run_dir, args)] if args.observe_late else []
     results: list[tuple[str, bool]] = []
 
     def check(label: str, ok: bool) -> bool:
@@ -942,7 +972,7 @@ def main() -> int:
 
     try:
         cheats = args.rejoin or args.rejoin_without_map or args.rejoin_button or args.observer or args.on_defeat or \
-            args.pause or args.coop_campaign
+            args.pause or late or args.coop_campaign
         extra = ["+set", "sv_cheats", "1"] if cheats else []
         if args.rejoin_pause:
             extra += ["+set", "sv_rejoin_pause", "1"]
@@ -951,6 +981,10 @@ def main() -> int:
         check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
         if args.observer:  # the create screen's Advanced Options, Observers popup row 0: Full Observers
             host.command("menu_lan_advanced 1", "menu_advanced_observers 0", "menu_lan_advanced 0")
+        if late:  # Full Observers, then Join In Progress under it (a click: the command reads the checkbox it toggled)
+            host.command("menu_lan_advanced 1", "menu_advanced_observers 0")
+            check("host checked Join In Progress", host.click("JoinInProgressCheckBox"))
+            host.command("menu_lan_advanced 0")
         if args.on_defeat:  # row 1: Observers on Defeat
             host.command("menu_lan_advanced 1", "menu_advanced_observers 1", "menu_lan_advanced 0")
         # Pick the map by path: rows depend on the data folder's own Maps folders, and one sorting ahead of
@@ -1081,9 +1115,11 @@ def main() -> int:
             rejoin(host, guests[0], run_dir, check, lan_map.name if args.rejoin_without_map else "")
         if args.rejoin_button:
             rejoin_button(host, guests[0], run_dir, check)
+        if late:
+            observe_late(host, late[0], run_dir, check)
     finally:
         if not args.keep:
-            for inst in [*guests, host]:
+            for inst in [*late, *guests, host]:
                 inst.stop()
     failed = [label for label, ok in results if not ok]
     print(f"{len(results) - len(failed)}/{len(results)} checks passed; logs in {run_dir}")

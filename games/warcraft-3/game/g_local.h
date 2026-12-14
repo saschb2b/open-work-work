@@ -3736,6 +3736,7 @@ gameClient_t *G_ResourceBarClient(gameClient_t *client);
 void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
 void G_ObserversAfterConfig(void);
+bool G_ObserverSeat(uint32_t playernum, cstring_t name);
 
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name

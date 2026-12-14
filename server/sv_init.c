@@ -541,7 +541,25 @@ client_t *SV_FindClientByAddr(netadr_t const *from) {
     return NULL;
 }
 
-static void SV_ReplyConnect(client_t const *cl) {
+/* A new remote client_t for a connect from `from`, before its lobby seat or map player is known (MAX_PLAYERS); NULL
+ * when every connection is taken. */
+client_t *SV_RemoteClient(netadr_t const *from, cstring_t userinfo, uint32_t attempt) {
+    uint32_t clientnum;
+    client_t *cl = SV_AllocClientSlot(&clientnum);
+    if (!cl) return NULL;
+    memset(cl, 0, sizeof(*cl));
+    cl->state = cs_connected;
+    cl->lastframe = (uint32_t)-1;
+    cl->lastmessage = svs.realtime;
+    cl->connect_attempt = attempt;
+    SV_LobbyClientInit(cl, userinfo);
+    cl->netchan.remote_address = *from;
+    SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
+    SV_InitMulticast();
+    return cl;
+}
+
+void SV_ReplyConnect(client_t const *cl) {
     if (cl->connect_attempt)
         Netchan_OutOfBandPrint(NS_SERVER, cl->netchan.remote_address, "client_connect %d %u",
                               BZ_PROTOCOL_VERSION, cl->connect_attempt);
@@ -577,21 +595,13 @@ static void SV_RejoinConnect(netadr_t const *from, cstring_t userinfo, uint32_t 
         memset(cl, 0, sizeof(*cl));
     }
     SV_TrimClientSlots();
-    if (!(cl = SV_AllocClientSlot(&clientnum))) {
+    if (!(cl = SV_RemoteClient(from, userinfo, attempt))) {
         SV_RejoinRefuse(from, attempt, "The game has no free connection.");
         return;
     }
-    memset(cl, 0, sizeof(*cl));
-    cl->state = cs_connected;
-    cl->lastframe = (uint32_t)-1;
-    cl->lastmessage = svs.realtime;
-    cl->connect_attempt = attempt;
-    SV_LobbyClientInit(cl, userinfo);
+    clientnum = (uint32_t)(cl - svs.clients);
     cl->playernum = player;
     cl->lobby_slot = svs.rejoin.players[player].lobby_slot;
-    cl->netchan.remote_address = *from;
-    SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
-    SV_InitMulticast();
     SV_RejoinClaim(player, clientnum);
     fprintf(stderr, "SV_DirectConnect: %s rejoins as player %u from %s\n", cl->name, (unsigned)player, NET_AdrToString(from));
     SV_ReplyConnect(cl);
@@ -639,20 +649,15 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
         SV_RejoinRefuse(from, attempt, "The game is starting.");
         return;
     }
-    cl = SV_AllocClientSlot(&clientnum);
-    if (!cl) {
+    if (SV_ObserveRequested(userinfo)) {
+        SV_ObserveConnect(from, userinfo, attempt);
+        return;
+    }
+    if (!(cl = SV_RemoteClient(from, userinfo, attempt))) {
         fprintf(stderr, "SV_DirectConnect: server full\n");
         return;
     }
-    memset(cl, 0, sizeof(*cl));
-    cl->state = cs_connected;
-    cl->lastframe = (uint32_t)-1;
-    cl->lastmessage = svs.realtime;
-    cl->connect_attempt = attempt;
-    SV_LobbyClientInit(cl, userinfo);
-    SV_InitMulticast();
-    cl->netchan.remote_address = *from;
-    SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
+    clientnum = (uint32_t)(cl - svs.clients);
     if (sv.state == ss_lobby && !SV_LobbyAssignClient(clientnum, false)) {
         fprintf(stderr, "SV_DirectConnect: no open lobby slot for %s\n", NET_AdrToString(from));
         memset(cl, 0, sizeof(*cl));

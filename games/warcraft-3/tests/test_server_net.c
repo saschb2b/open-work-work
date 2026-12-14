@@ -215,6 +215,8 @@ static void test_player_connection(uint32_t player, playerConnection_t state, ui
     test_connection_player = player;
     test_connection_hold = hold_minutes;
 }
+/* These games take no late observer (test_server_observer_join.c has one that does). */
+static bool test_observer_seat(uint32_t player, cstring_t name) { (void)player, (void)name; return false; }
 
 static void test_spawn_entities(void);
 
@@ -301,6 +303,7 @@ static void reset_server_state(int max_players) {
     test_ge.PlayerConnection = test_player_connection;
     memset(test_connection_calls, 0, sizeof(test_connection_calls));
     test_connection_player = test_connection_hold = MAX_PLAYERS;
+    test_ge.ObserverSeat = test_observer_seat;
     test_ge.CustomizeEntity = test_customize_entity;
     test_ge.WriteClientDatagram = test_write_client_datagram;
     test_ge.WritePlayerState = test_write_player_state;
