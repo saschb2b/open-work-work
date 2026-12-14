@@ -10,7 +10,7 @@ void setup_test_world(void);
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 extern player_t *currentplayer;
 
-#define TT_MAX_FIELDS 20 // fields; captures the 17-field update and 5-field removal packets
+#define TT_MAX_FIELDS 20 // fields; captures the 18-field update and 5-field removal packets
 
 typedef struct {
     pfWriteType_t types[TT_MAX_FIELDS];
@@ -221,7 +221,7 @@ TEST(wc3_api, texttag_updates_and_removal_match_client_wire_contract) {
     game_test_media.FontIndex = texttag_capture_font;
 
     G_TextTagPresentation(tag, false);
-    T_EQ(texttag_capture.count, 17);
+    T_EQ(texttag_capture.count, 18);
     T_EQ(texttag_capture.types[0], PF_BYTE);
     T_EQ(texttag_capture.integral[0], svc_temp_entity);
     T_EQ(texttag_capture.types[1], PF_BYTE);
@@ -246,16 +246,18 @@ TEST(wc3_api, texttag_updates_and_removal_match_client_wire_contract) {
     T_EQ((uint32_t)texttag_capture.integral[10], 0xff0000ffu);
     T_EQ(texttag_capture.types[11], PF_SHORT);
     T_EQ(texttag_capture.integral[11], 17);
-    T_EQ(texttag_capture.types[12], PF_LONG);
-    T_EQ(texttag_capture.integral[12], 2000);
+    T_EQ(texttag_capture.types[12], PF_FLOAT);
+    T_FEQ(texttag_capture.real[12], 0.024f * 0.6f, 0.00001f); /* the exact em, which font size 14 rounds (#1403) */
     T_EQ(texttag_capture.types[13], PF_LONG);
-    T_EQ(texttag_capture.integral[13], 1000);
-    T_EQ(texttag_capture.types[14], PF_FLOAT);
-    T_FEQ(texttag_capture.real[14], 0.03f * 0.6f, 0.0001f); /* canvas units a second (issue #739) */
+    T_EQ(texttag_capture.integral[13], 2000);
+    T_EQ(texttag_capture.types[14], PF_LONG);
+    T_EQ(texttag_capture.integral[14], 1000);
     T_EQ(texttag_capture.types[15], PF_FLOAT);
-    T_FEQ(texttag_capture.real[15], 0.0f, 0.0001f);
-    T_EQ(texttag_capture.types[16], PF_BYTE);
-    T_EQ(texttag_capture.integral[16], 0);
+    T_FEQ(texttag_capture.real[15], 0.03f * 0.6f, 0.0001f); /* canvas units a second (issue #739) */
+    T_EQ(texttag_capture.types[16], PF_FLOAT);
+    T_FEQ(texttag_capture.real[16], 0.0f, 0.0001f);
+    T_EQ(texttag_capture.types[17], PF_BYTE);
+    T_EQ(texttag_capture.integral[17], 0);
     T_STREQ(texttag_capture.font_name, "Fonts\\FRIZQT__.TTF");
     T_EQ(texttag_capture.font_size, 14); /* 0.024 of a 600-coordinate canvas (#781) */
     T_EQ(texttag_capture.multicast_count, 1);

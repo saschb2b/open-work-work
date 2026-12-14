@@ -26,6 +26,7 @@ typedef struct drawText_s {
     float lineAdvance; /* UI units from one line to the next; 0 = the font's height times lineHeight */
     vec2_t shadowOffset; /* screen-space offset of the shadow copy (y down) */
     color32_t shadowColor; /* alpha 0 = no shadow; drawn under each glyph, its alpha scaled by the glyph's */
+    float stepEm; /* DRAW_REFERENCE_STEPS: UI height of the em the steps scale to, in whole pixels; 0 = the font's */
 } drawText_t;
 
 /* A character pair a game sets apart by whole screen pixels beyond the font's own kern (re.SetKernPairs), whatever the

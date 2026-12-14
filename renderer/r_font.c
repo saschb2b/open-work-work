@@ -64,6 +64,8 @@ typedef struct {
     font_t *pick;
     float pixels; // screen pixels per baked glyph pixel, 0 with no screen yet (the font tests): what steps round to
     float subpixels; // 26.6 units per baked pixel at the nearest whole-pixel em, shared by every face in this run
+    font_t *ref; // DRAW_REFERENCE_STEPS: font's file at the game's reference size, whose steps scale to this one's
+    float refsub, ratio; // the reference's subpixels, and this em over the reference em, both in whole screen pixels
 } textRun_t;
 
 static font_t *r_fonts;
@@ -74,6 +76,7 @@ static uint32_t r_num_fallbacks;
 /* The character pairs the game sets apart by whole pixels beyond the font's kern (re.SetKernPairs), in any font. */
 static kernPair_t r_kern_pairs[MAX_KERN_PAIRS];
 static uint32_t r_num_kern_pairs;
+static uint32_t r_step_reference; /* font size whose steps a DRAW_REFERENCE_STEPS text scales (re.SetTextStepReference) */
 
 /* Decode the character at p and return what follows it. A stray continuation byte, a sequence cut short or one past
  * MAX_CODEPOINT decodes as REPLACEMENT_CODE (issue #425: they decoded as sign-extended or out-of-range code points
@@ -272,6 +275,10 @@ void R_SetKernPairs(kernPair_t const *pairs, uint32_t count) {
     if (r_num_kern_pairs) memcpy(r_kern_pairs, pairs, sizeof(*pairs) * r_num_kern_pairs);
 }
 
+/* The game names the size whose whole-pixel steps a DRAW_REFERENCE_STEPS text scales to its own em, as 1.29.2 sets a
+ * text tag from the 0.05 tag (docs/text-glyph-spacing.md, #1403); 0 clears it. */
+void R_SetTextStepReference(uint32_t size) { r_step_reference = size; }
+
 /* The game's extra screen pixels between cp and nc, 0 for a pair it does not name. */
 static int R_KernPairPixels(unsigned cp, unsigned nc) {
     FOR_LOOP(i, r_num_kern_pairs)
@@ -304,12 +311,20 @@ static void R_LoadRunFallbacks(textRun_t *run) {
 }
 
 /* text's fonts: font, and only when text has a glyph font lacks, the fallbacks and the one that has most of them. */
-static textRun_t R_TextRun(font_t *font, cstring_t text) {
+static textRun_t R_TextRun(font_t *font, cstring_t text, uint32_t flags, float step_em) {
     rect_t const scene = R_UISceneRect();
     textRun_t run = { .font = font };
     if (scene.w > 0.0f) run.pixels = tr.drawableSize.width / scene.w / (FONT_SCALE * UI_FONT_COORD_SCALE);
     if (run.pixels > 0.0f && font->size > 0.0f)
         run.subpixels = FONT_SUBPIXELS * MAX(1.0f, roundf(font->size * run.pixels)) / font->size;
+    if (run.subpixels > 0.0f && (flags & DRAW_REFERENCE_STEPS) && r_step_reference &&
+        (run.ref = R_LoadFont(font->filename, r_step_reference))) {
+        float const em = MAX(1.0f, roundf(run.ref->size * run.pixels));
+        run.refsub = FONT_SUBPIXELS * em / run.ref->size;
+        /* The text's own em in whole screen pixels: the exact one the caller names, or its font's. */
+        float const own = step_em > 0.0f ? step_em * FONT_SCALE * UI_FONT_COORD_SCALE : font->size;
+        run.ratio = MAX(1.0f, roundf(own * run.pixels)) / em;
+    }
     uint32_t hits[MAX_FONT_FALLBACKS] = { 0 }, best = 0;
     bool loaded = false;
     for (cstring_t p = text; p && *p;) {
@@ -380,14 +395,27 @@ static float R_RunAdvance(textRun_t const *run, unsigned cp, cstring_t next) {
     return INV_SCALE_X(step + kern);
 }
 
+/* R_RunAdvance under DRAW_REFERENCE_STEPS: the combined step at the reference size in whole screen pixels, kern and
+ * pair included, scaled to this em and rounded, as 1.29.2 steps a size 20 tag's "17" 6 + 15 from the 0.05 tag's
+ * 7 + 19 (#1403); it stepped by the label rule at its own em. A glyph from a fallback keeps the label rule. */
+static float R_RunStep(textRun_t const *run, unsigned cp, cstring_t next) {
+    unsigned nc;
+    textRun_t const ref = { .font = run->ref, .pixels = run->pixels, .subpixels = run->refsub };
+    if (!run->ref || R_GlyphFont(run, cp) != run->font) return R_RunAdvance(run, cp, next);
+    /* A pair across faces is no pair: the reference font alone would kern it with its .notdef. */
+    if (*next && *next != '|' && (utf8_to_codepoint(next, &nc), R_GlyphFont(run, nc) != run->font)) next = "";
+    float const pixels = R_RunAdvance(&ref, cp, next) * FONT_SCALE * UI_FONT_COORD_SCALE * run->pixels;
+    return INV_SCALE_X(roundf(pixels * run->ratio) / run->pixels);
+}
+
 float R_GetFontWidth(font_t *font, cstring_t text) {
-    textRun_t const run = R_TextRun(font, text);
+    textRun_t const run = R_TextRun(font, text, 0, 0.0f);
     float x = 0;
     cstring_t p = text;
     unsigned codepoint;
     while (*p) {
         p = utf8_to_codepoint(p, &codepoint);
-        x += R_RunAdvance(&run, codepoint, p);
+        x += R_RunStep(&run, codepoint, p);
     }
     return x;
 }
@@ -411,12 +439,12 @@ static bool will_word_fit(cstring_t text, float width, textRun_t const *run) {
     for (; *p && !isspace(*p) && *p != '|';) {
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
-        width -= R_RunAdvance(run, codepoint, p);
+        width -= R_RunStep(run, codepoint, p);
     }
     for (; *p && isspace(*p) && !line_break_len(p);) {
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
-        width -= R_RunAdvance(run, codepoint, p);
+        width -= R_RunStep(run, codepoint, p);
     }
     /* Measurement and drawing subtract the same advances in different orders; tolerate sub-pixel residue. */
     return R_TextFitsWidth(width);
@@ -434,7 +462,7 @@ static bool R_WrapBefore(cstring_t p, float room, bool word_start, bool cut, tex
     if (word_start) return !will_word_fit(p, room, run);
     if (!cut) return room <= 0.0f;
     cstring_t const next = utf8_to_codepoint(p, &codepoint);
-    return !R_TextFitsWidth(room - R_RunAdvance(run, codepoint, next));
+    return !R_TextFitsWidth(room - R_RunStep(run, codepoint, next));
 }
 
 /* Whether a cut line ends before its first glyph that does not fit whole. Under a clip it keeps the glyph across its
@@ -594,7 +622,8 @@ static void draw_icon(drawText_t const *arg, textBatch_t *batch, vec2_t *cursor,
 /* Measure one line starting at p using the same tag, escape, and wrap rules as process_text, so centered and
  * right-aligned multi-line text aligns each line individually instead of left-aligning to the widest line. */
 static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t linesize) {
-    textRun_t const run = R_TextRun((font_t *)arg->font, arg->text); /* the whole text's, as process_text's */
+    /* the whole text's, as process_text's */
+    textRun_t const run = R_TextRun((font_t *)arg->font, arg->text, arg->flags, arg->stepEm);
     bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
     bool word_start = true; /* a tag or colour code starts a word too, as in process_text */
     float w = 0.0f;
@@ -623,7 +652,7 @@ static float measure_line_width(drawText_t const *arg, cstring_t p, vec2_t lines
         }
         unsigned codepoint;
         p = utf8_to_codepoint(p, &codepoint);
-        w += R_RunAdvance(&run, codepoint, p);
+        w += R_RunStep(&run, codepoint, p);
     }
     return w;
 }
@@ -662,7 +691,7 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
         batch->count = 0;
         batch->texture = NULL;
     }
-    textRun_t const run = R_TextRun((font_t *)arg->font, arg->text);
+    textRun_t const run = R_TextRun((font_t *)arg->font, arg->text, arg->flags, arg->stepEm);
     bool const word_wrap = (arg->flags & DRAW_WORD_WRAP) != 0;
     /* A word is measured whole only where it starts, so each glyph is measured once or twice; a line break, a tag
      * and a colour code start a word, which the next glyph measures to its end (will_word_fit stops at a '|'). */
@@ -747,7 +776,7 @@ static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow, vec2_t
             rect_t const under = Rect_offset(&screen, &arg->shadowOffset);
             add_text_glyph(batch, arg, set->image, shadow ? &under : &screen, &uv_rect, shadow ? shade : color);
         }
-        cursor.x += R_RunAdvance(&run, codepoint, p);
+        cursor.x += R_RunStep(&run, codepoint, p);
         max_cursor_x = MAX(max_cursor_x, cursor.x);
         max_cursor_y = MAX(max_cursor_y, cursor.y);
     }
