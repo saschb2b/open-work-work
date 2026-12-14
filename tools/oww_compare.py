@@ -9,8 +9,9 @@ by more than --threshold, and the box around them in A's full-image coordinates.
 every picture (scaled for a picture of another size), --zoom N then enlarges it N times without smoothing.
 
 `shot --base [REF]` also captures the same scene with a build of REF (default: the merge-base of HEAD with
-origin/dev). That build lives in a git worktree of its own, build/baseline/src, detached at REF and kept between
-runs, so the next run costs only an incremental build. With Pillow it also writes a Before | After compare.
+origin/dev). That build lives in one git worktree that every worktree of the repository shares, the main
+checkout's build/baseline/src (tools/oww_shared.py), detached at REF and kept between runs, so a run costs only an
+incremental build, not a full one per worktree. A lock lets one session check it out, build and shoot at a time. With Pillow it also writes a Before | After compare.
 
 Pillow is needed for pictures; without it these commands say so and stop (docs/pull-requests.md#pictures).
 """
@@ -24,8 +25,8 @@ import time
 from pathlib import Path
 
 import oww
+import oww_shared
 
-BASELINE = oww.ROOT / "build" / "baseline" / "src"
 LABELS = ("Before", "After", "Retail 1.29.2")
 WIDTH = 1280  # a table cell shows about 400 px; the release notes reuse these files
 QUALITY = 85
@@ -170,8 +171,12 @@ def baseline_commit(ref: str | None) -> str:
     return git("merge-base", "HEAD", "origin/dev")
 
 
-def baseline_checkout(sha: str, src: Path = BASELINE) -> None:
-    """build/baseline/src, detached at sha. It is a cache: local changes there are thrown away."""
+def baseline_dir(root: Path = oww.ROOT) -> Path:
+    return oww_shared.shared_build(root) / "baseline" / "src"
+
+
+def baseline_checkout(sha: str, src: Path) -> None:
+    """The shared baseline checkout src, detached at sha. It is a cache: local changes there are thrown away."""
     if (src / ".git").exists():
         git("checkout", "--detach", "--force", "--quiet", sha, cwd=src)
         return
@@ -180,7 +185,7 @@ def baseline_checkout(sha: str, src: Path = BASELINE) -> None:
     git("worktree", "add", "--detach", "--quiet", str(src), sha)
 
 
-def baseline_build(src: Path = BASELINE) -> tuple[Path | None, str]:
+def baseline_build(src: Path) -> tuple[Path | None, str]:
     cmd, env = oww.make_command([f"-j{os.cpu_count() or 4}", "build"])
     started = time.time()
     proc = oww.run_owned(cmd, cwd=src, env=env)
@@ -199,12 +204,14 @@ def shot_with_base(args: argparse.Namespace, extra: list[str]) -> int:
     sha = baseline_commit(args.base or None)
     after, text = oww.shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)
     print("after: " + text)
-    baseline_checkout(sha)
-    binary, text = baseline_build()
-    print(f"baseline {sha[:12]} in {BASELINE}: {text}")
-    if binary is None:
-        return 1
-    before, text = oww.shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home, binary)
+    src = baseline_dir()
+    with oww_shared.locked(src.parent / "src.lock", "the shared baseline build"):  # held until its shot is taken
+        baseline_checkout(sha, src)
+        binary, text = baseline_build(src)
+        print(f"baseline {sha[:12]} in {src}: {text}")
+        if binary is None:
+            return 1
+        before, text = oww.shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home, binary)
     print("before: " + text)
     if not (before and after):
         return 1

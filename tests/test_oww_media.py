@@ -112,6 +112,18 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(git("ls-tree", "-r", "--name-only", sha, cwd=self.origin).splitlines(),
                          ["README", "pr-7/one.gif", "pr-7/two.gif", "pr-8/x.gif"])
 
+    def test_every_worktree_shares_the_main_checkouts_upload_checkout(self):
+        session = self.dir / "session"  # an agent's worktree of the checkout
+        git("worktree", "add", "--quiet", "--detach", str(session), "origin/pr-media", cwd=self.root)
+        oww_media.media(7, [self.gif("one.gif")], root=session, repo="o/r")
+        oww_media.media(8, [self.gif("two.gif")], root=self.root, repo="o/r")
+        shared = self.root / "build" / "pr-media-upload"
+        self.assertTrue((shared / "pr-7" / "one.gif").exists() and (shared / "pr-8" / "two.gif").exists())
+        self.assertFalse((session / "build").exists(), "nothing in the worktree's own build/")
+        uploads = [line for line in git("worktree", "list", cwd=self.root).splitlines() if "pr-media-upload" in line]
+        self.assertEqual(len(uploads), 1, uploads)
+        self.assertTrue((self.root / "build" / "pr-media-upload.lock").exists())
+
     def test_refuses_archive_contents(self):
         for name in ("war3.blp", "unit.mdx"):
             with self.assertRaises(SystemExit):
