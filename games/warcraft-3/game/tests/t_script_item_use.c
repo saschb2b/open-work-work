@@ -80,8 +80,8 @@ static cstring_t const siu_jass =
     "function use_potion takes nothing returns nothing\n"
     "  call BJassAssert(not UnitUseItem(other, potion), \"a unit used an item it does not carry\")\n"
     "  call BJassAssert(not UnitUseItem(hero, ring), \"an item with nothing to use was used\")\n"
-    "  call BJassAssert(not UnitUseItem(hero, salve), \"a unit-target item was used without a target\")\n"
-    "  call BJassAssert(not UnitUseItem(hero, flare), \"a point-target item was used without a point\")\n"
+    "  call BJassAssert(UnitUseItem(hero, salve), \"1.29.2 answers true for a unit-target item, unused\")\n"
+    "  call BJassAssert(UnitUseItem(hero, flare), \"1.29.2 answers true for a point-target item, unused\")\n"
     "  call BJassAssert(UnitUseItem(hero, potion), \"the potion was not drunk\")\n"
     "endfunction\n"
     "function salve_on_foe takes nothing returns nothing\n"
@@ -99,7 +99,7 @@ static cstring_t const siu_jass =
     "  call BJassAssert(not UnitUseItemPoint(other, flare, 128.0, 128.0), \"a unit used an item it does not carry\")\n"
     "  call BJassAssert(not UnitUseItemPoint(hero, salve, 128.0, 128.0), \"a unit-target item was used at a point\")\n"
     "  call BJassAssert(not UnitUseItemPoint(hero, potion, 128.0, 128.0), \"a no-target item was used at a point\")\n"
-    "  call BJassAssert(UnitUseItemPoint(hero, flare, 128.0, 128.0), \"the flare gun was not fired\")\n"
+    "  call BJassAssert(not UnitUseItemPoint(hero, flare, 128.0, 128.0), \"1.29.2 answers false, fired or not\")\n"
     "endfunction\n";
 
 typedef struct {
@@ -166,7 +166,8 @@ static bool siu_call(cstring_t fn) {
 }
 
 /* UnitUseItem drinks the potion as the slot's click does: the charge is gone and the row's life is restored. It
- * refuses an item the unit does not carry, an item with nothing to use, and items that need a target. */
+ * refuses an item the unit does not carry and an item with nothing to use. Items that need a target are not used,
+ * yet 1.29.2 answers true for them (#1525, tools/parity/probes/unit-use-item-salve.j); this answered false. */
 TEST(wc3_script_item_use, unit_use_item_drinks_a_healing_potion) {
     siuFix_t f;
     T_ASSERT(siu_install(&f));
@@ -219,7 +220,8 @@ TEST(wc3_script_item_use, unit_use_item_target_walks_into_range) {
 }
 
 /* UnitUseItemPoint (which Blizzard.j's UnitUseItemPointLoc calls) fires the flare gun at the point; items that take
- * a unit or nothing are refused at a point. */
+ * a unit or nothing are refused at a point. 1.29.2 answers false either way (#1525,
+ * tools/parity/probes/unit-use-item-more.j); this answered true for the flare gun. */
 TEST(wc3_script_item_use, unit_use_item_point_fires_at_the_point) {
     siuFix_t f;
     T_ASSERT(siu_install(&f));
