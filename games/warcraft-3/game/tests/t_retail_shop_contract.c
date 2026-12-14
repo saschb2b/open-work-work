@@ -7,6 +7,7 @@
 #include "test.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
+#include "../units/stock.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -162,13 +163,14 @@ static void rs_listing_contract(uint32_t index) {
         T_EQ(entry->maximum,wanted->max_stock);
         T_EQ(entry->current,uses_stock_start ? 0 : wanted->max_stock);
         if (uses_stock_start) {
-            level.time+=wanted->start*1000-1;
+            level.time+=wanted->start*1000; /* the start delay matures after its moment (#1767) */
             G_UpdateShopItemStock(f.shop);
             T_EQ(entry->current,0);
             level.time+=1;
             G_UpdateShopItemStock(f.shop);
             T_EQ(entry->current,1);
         }
+        if (!uses_stock_start) level.time += SHOP_OPEN_DELAY + 1; /* a new shop sells after its first 2 s (#1767) */
         /* Denied purchases are transactional: no stock or money disappears. */
         int before=entry->current;
         f.client->ps.stats[PLAYERSTATE_RESOURCE_GOLD]=(uint16_t)(wanted->gold ? wanted->gold-1 : 0);
@@ -202,7 +204,9 @@ static void rs_listing_contract(uint32_t index) {
                 T_EQ(purchased->class_id,id);
                 T_STREQ(G_ItemAbilityList(purchased),wanted->abilList);
             }
-            level.time+=wanted->replenish*1000-1;
+            /* A restock matures after its moment (#1767): this is that moment. A stock-start item that was not full
+             * counts its next copy from the start's moment, 1 ms before this purchase, not from the purchase. */
+            level.time+=wanted->replenish*1000-(uses_stock_start && wanted->max_stock > 1 ? 1 : 0);
             G_UpdateShopItemStock(f.shop);
             T_EQ(entry->current,before-1);
             level.time+=1;

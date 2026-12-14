@@ -579,7 +579,10 @@ static void G_UpdateStockEntry(shopStockItem_t *entry, int32_t regen_seconds) {
         entry->delay_start = entry->delay_end = 0;
         return;
     }
-    if (!entry->delay_end || (now = G_Time()) < entry->delay_end) return;
+    /* Fix (#1767): a stock timer matures after its moment, not at it: 1.29.2 sold a Dust of Appearance again 60.1 s
+     * after a sale to a buyer polling every 0.1 s, and a Mercenary Camp's nfsp (stockStart 120) at 120.1 s; this
+     * sold them at 60 s and 120 s. */
+    if (!entry->delay_end || (now = G_Time()) <= entry->delay_end) return;
     regen = G_StockDelayMs(regen_seconds);
     if (!regen) {
         /* A zero interval cannot advance a recurring timer. After an authored
@@ -806,7 +809,7 @@ static void G_StartUnitRestock(edict_t *shop, uint32_t index) {
 static bool G_ShopStockDeadlineReached(shopStockItem_t const *entries, uint32_t count,
                                        uint32_t now) {
     FOR_LOOP(i, count) {
-        if (entries[i].delay_end && now >= entries[i].delay_end) return true;
+        if (entries[i].delay_end && now > entries[i].delay_end) return true; /* as G_UpdateStockEntry */
     }
     return false;
 }
@@ -1119,6 +1122,12 @@ bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
     uint32_t lumber;
 
     if (!G_CanUseItemShop(client, shop)) return false;
+    /* Fix (#1767): 1.29.2's shop sold nothing until after SHOP_OPEN_DELAY from its creation; this sold at once.
+     * TODO: the message 1.29.2 shows, and whether a unit shop waits too, were not measured (#2329). */
+    if (G_Time() - shop->spawn_time <= SHOP_OPEN_DELAY) {
+        G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
+        return false;
+    }
     stock_index = G_FindShopItemStock(shop, item_id);
     if (stock_index < 0) return false;
     wares = G_GetStock(shop); /* The lookup initializes and attaches the stock record. */

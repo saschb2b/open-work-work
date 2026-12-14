@@ -6,6 +6,7 @@
 
 #include "../g_local.h"
 #include "t_utils.h"
+#include "../units/stock.h"
 #include "shared/test.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -76,13 +77,13 @@ static void sale_camp(saleCamp_t *f, bool items) {
     f->shop->data.UnitAbilities = &wares;
     f->shop->s.player = PLAYER_NEUTRAL_PASSIVE;
     f->shop->collision = 32.0f;
-    f->shop->spawn_time = G_Time();
+    f->shop->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1; /* a shop on the map sells; a new one waits (#1767) */
     G_AddStock(f->shop);
     G_GetStock(f->shop)->item_slots = G_GetStock(f->shop)->unit_slots = 11;
     gi.LinkEntity(f->shop);
     f->near = sale_creep(0, -400);
     f->far = sale_creep(0, 700);
-    level.time += 3000; /* past the shop's start delay */
+    level.time += 3001; /* past the shop's start delay, which matures after its moment (#1767) */
 }
 
 static void sale_camp_done(saleCamp_t *f) {
