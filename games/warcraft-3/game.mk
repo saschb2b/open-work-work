@@ -348,6 +348,11 @@ test-oww-retail:
 test-oww-clicks:
 	python3 tests/test_oww_clicks.py
 
+# The server tick benchmark's parsing, percentiles and budget (tools/oww_tick.py), on made-up engine lines.
+.PHONY: test-oww-tick
+test-oww-tick:
+	python3 tests/test_oww_tick.py
+
 # The docs site's editor section, filled from docs/editor.md's Pages table (tools/mkdocs_editor_nav.py).
 .PHONY: test-mkdocs-editor-nav
 test-mkdocs-editor-nav:
@@ -551,6 +556,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_view_replay_folders.c \
 	$(WC3_TEST_DIR)/test_online_list.c \
 	$(WC3_TEST_DIR)/test_online_list_rejoin.c \
+	$(WC3_TEST_DIR)/test_online_list_rejoin_host.c \
 	$(WC3_TEST_DIR)/stb_fdf_impl.c \
 	tests/test_tool_common.c
 
@@ -564,7 +570,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-oww-retail test-oww-clicks test-mkdocs-editor-nav test-wc3-map-audit test-wc3-campaign-complete test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-menu-boundary test-game-abi-boundary test-wire-abi test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-oww-retail test-oww-clicks test-oww-tick test-mkdocs-editor-nav test-wc3-map-audit test-wc3-campaign-complete test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-menu-boundary test-game-abi-boundary test-wire-abi test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		test-site $(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas test-renderer-fow \
 		test-menu test-wc3-engine test-wc3-map-launch test-exit-with-parent test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression

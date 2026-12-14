@@ -2099,6 +2099,7 @@ static void G_RunFrame(void) {
      * boundary, so consume the newly published terminal result event before
      * this becomes the last simulation frame. */
     G_DrainPausedResultEvents();
+    G_PerfMark(G_PERF_AI); /* computer players' scripts and the C that serves them, apart from the map's own */
     G_BotRunFrame();
 
     G_PerfMark(G_PERF_CLIENTS);
