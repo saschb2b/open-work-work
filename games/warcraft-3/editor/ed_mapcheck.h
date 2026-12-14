@@ -7,8 +7,10 @@
 #define ed_mapcheck_h
 
 #include "ed_local.h"
+#include "ed_assetcheck.h"
 
-#define ED_MAPCHECK_ROWS 1 // Advanced menu rows: Map Check
+#define ED_MAPCHECK_ROWS (1 + ED_ASSETCHECK_ROWS) // Advanced menu rows: Map Check, then Check Map Assets (its menu
+                                                  // row and command hang off Map Check's, ed_assetcheck.c)
 
 /* The checks run on the open map: a row in the Console for each problem, then the count; the number of problems. */
 uint32_t Ed_MapCheck(void);

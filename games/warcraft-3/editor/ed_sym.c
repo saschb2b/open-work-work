@@ -3,8 +3,8 @@
  * 1.29.2 only mirrors a pasted selection. A mode is chosen (the Advanced menu, the Command Palette, ed_symmetry), the
  * part of the map a click would copy is tinted under the pointer, and the click copies that half or quarter over the
  * rest, mirrored or turned about the centre of war3map.w3e's vertices: the vertices as they are (heights, tiles,
- * cliffs, water, flags), the doodads and units, each copy facing the mirrored or turned way. What stood in the rest is
- * removed. A copy of a player's unit is owned by the player whose start location the copy of the first player's
+ * cliffs, water, flags), the doodads and units, each copy facing the mirrored or turned way but a building, item or
+ * start location, which keeps BuildingAngle's facing (Ed_SymKeepsFacing). What stood in the rest is removed. A copy of a player's unit is owned by the player whose start location the copy of the first player's
  * start location lands nearest, else by the first player of war3map.w3i (then of the 24) that has none. Everything
  * is one edit (ed_batch.c), named World Editor's WESTRING_UNDO_TERRAIN_FLIP or _ROTATE.
  *
@@ -201,6 +201,14 @@ static void Ed_SymOwners(edSymPart_t const *p, int32_t owners[ED_SYM_MAX][ED_SYM
     }
 }
 
+/* Whether a unit record's copies keep its facing: a building, item or start location, as the Unit palette knows the
+ * id (a custom object by its base), faces BuildingAngle in World Editor and the game draws a building at it, so a
+ * mirrored or turned facing (270 made 90) gave a copy a facing no placement has. An id the palette lacks turns. */
+static bool Ed_SymKeepsFacing(uint32_t id) {
+    FOR_EACH_ARRAY(edUnitObj_t, o, edu.objects) if (o->b.value == id) return W3_FixedFacing(o->kind);
+    return false;
+}
+
 /* Copy k of record i of a layer as a placement at index of its list, numbered number: where and how it faces, and a
  * unit's owner. False, logged, for a start location whose player found no other to become, which would be a second
  * start of its player. */
@@ -219,7 +227,7 @@ static bool Ed_SymCopy(edSymPart_t const *p, uint32_t k, edLayer_t l, uint32_t i
     int32_t const to = u->player < ED_SYM_SLOTS ? owners[u->player] : -1;
     if (to >= 0 && u->color == u->player) u->color = (uint32_t)to; /* a unit in its player's colour takes the new one */
     if (to >= 0) u->player = (uint32_t)to;
-    u->angle = Ed_SymFacing(p, k, u->angle);
+    if (!Ed_SymKeepsFacing(u->id)) u->angle = Ed_SymFacing(p, k, u->angle);
     return true;
 }
 

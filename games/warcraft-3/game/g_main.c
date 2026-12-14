@@ -2856,6 +2856,12 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
      * model visible even when terrain blockers leave its cell shrouded. */
     if (G_FowFaerieFireRevealsUnit(player, ent))
         state->renderfx |= RF_NO_FOGOFWAR;
+    /* Doodads.slk animInFog=0 (429 of 469 stock doodads): 1.29.2 drew LObr braziers on fogged and dark-masked cells
+     * unlit, without their flame, and burning only where the viewer saw (#1400). They burned in every cell. TODO: which
+     * frame retail's still doodad shows is not measured; only its particles and global sequences stop here. */
+    if (G_IsDoodad(ent) && !ent->data.Doodads->animInFog && player < MAX_PLAYERS &&
+        G_FowPointState(player, &ent->s.origin2) != WC3_FOG_STATE_VISIBLE)
+        state->flags |= EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED;
     if (ent->data.UnitUI && ent->data.UnitUI->selectionCircleOnWater) {
         float const ground_z = CM_GetHeightAtPoint(state->origin.x, state->origin.y);
         float const water_z = CM_GetWaterHeightAtPoint(state->origin.x, state->origin.y);

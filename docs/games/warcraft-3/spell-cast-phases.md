@@ -255,8 +255,16 @@ attack that carries the arrow. `tools/parity/probes/arrow-spell-events.j` (#1380
 | FINISH and ENDCAST, target none | the swing's cooldown run out (1.69 s); the mana is spent by then |
 | after | the attack goes on, with no events and no arrow |
 
-Black, Cold and Incinerate also deal a 0-damage hit before the arrow's own. A target out of range is refused
-(#1436).
+Black, Cold and Incinerate also deal a 0-damage hit before the arrow's own.
+
+An arrow ordered at a unit its player cannot see is refused (`IssueTargetOrder` false, the order kept), though a
+plain Attack at the same unit is taken. `tools/parity/probes/arrow-out-of-range.j` (#1436) showed each Footman 1 s
+before the order to a paused hero. Every arrow at an unseen Footman 650 to 948 away was refused, and the Attack at
+900 was taken. Searing Arrows at level 2 (`Rng2` 700) at a seen Footman 715 away was cast from where the hero
+stood (the engine walks into weapon range first, #1445). `S_AttackArmOneShot` refuses the order when
+`S_UnitIsHiddenFromPlayer` or `!G_FowPlayerCanHoverEntity`, the test `IsUnitVisible` makes; test:
+`games/warcraft-3/game/tests/t_arrow_fogged_target.c`. Ordinary unit-target spells at a unit in fog are not
+measured (#1446).
 
 The engine (`skills/s_arrow_cast.c`) begins the cast in `attack_melee` and `attack_ranged` when the swing carries
 an armed arrow (`S_AttackArmOneShot`'s one-shot status). It keeps the cast in `unitState_t.arrow_cast` (save 221).
