@@ -7,6 +7,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_parts.h"
 #include "hud_utils.h"
 
 #define QUEST_FRAME_ROWS_SCROLL "FRAME_ROWS"

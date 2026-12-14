@@ -16,6 +16,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_parts.h"
 #include "../g_tournament.h"
 #include "hud_utils.h"
 

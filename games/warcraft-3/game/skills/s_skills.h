@@ -20,9 +20,12 @@ void harvest_walkback(edict_t *ent);       /* s_harvest_lumber.c */
 void harvestgold_minegold(edict_t *ent);   /* s_goldmine.c */
 void harvestgold_walkback(edict_t *ent);   /* s_goldmine.c */
 extern umove_t death_and_decay_area_effect_move; /* s_area_spell.c */
+void AbilitySummonMisha_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);  /* s_campaign_abilities.c */
+void AbilityHowlOfTerror_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell); /* s_requested_abilities.c */
 
+/* NAME##_Execute is extern so a test can run the effect without the cast machinery (see the prototypes below). */
 #define BZ_SIMPLE_SPELL_PROC(NAME) \
-    static void NAME##_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell); \
+    void NAME##_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell); \
     BZ_ABILITY_PROC(C##NAME) { \
         if (msg == A_EXECUTE) { \
             spellTarget_t target = call && call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE); \

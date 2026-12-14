@@ -279,18 +279,9 @@ cstring_t Theme_String(cstring_t key, cstring_t def);
 cstring_t Theme_PlayerString(gameClient_t *client, cstring_t key, cstring_t def);
 float Theme_Float(cstring_t key, cstring_t def);
 
-/* Stock EscMenu control art (hud.c): a cloned button or checkbox child's war3skins keys, resolved by its role. */
-typedef struct {
-    cstring_t background;
-    cstring_t edge;
-} uiControlSkin_t;
-bool UI_ControlBackdropSkin(cstring_t name, uiControlSkin_t *skin);
-cstring_t UI_ControlHighlightSkin(cstring_t name);
-
 /* Console (hud_console.c) */
 void UI_WriteConsoleBackdrop(gameClient_t *, int32_t, int32_t);
 void UI_WriteMinimapFrame(void);
-void UI_WriteQuestIndicator(gameClient_t *client);
 
 /* Minimap buttons (hud_minimap_buttons.c) */
 void UI_LoadMinimapButtons(void);
@@ -331,8 +322,6 @@ uint32_t UI_QuestIndex(quest_t const *quest);
 bool UI_QuestsAvailable(void);
 void UI_ShowQuest(edict_t *ent, quest_t const *quest);
 void UI_ShowQuests(edict_t *ent);
-void PopulateQuestList(frameDef_t *container, bool required, quest_t const *selected);
-void PopulateQuestItems(frameDef_t *container, quest_t const *quest);
 
 /* Message log (hud_log.c) */
 void UI_MessageLogAppend(edict_t *ent, cstring_t text);
@@ -377,8 +366,6 @@ void UI_ShowGameMenuConfirmExit(edict_t *ent);
 void UI_ShowGameMenuOptions(edict_t *ent);
 void UI_ShowGameMenuSave(edict_t *ent);
 bool UI_ShowGameMenuLoad(edict_t *ent); /* false when the authored in-game Load panel cannot be written */
-frameDef_t *MenuSaveListBox(void); /* hud_menu.c: the save list, NULL until it hangs in the Save panel */
-bool MenuSavePanelReady(void);
 
 /* Game result dialog (hud_game_result.c) */
 void UI_ShowGameResult(edict_t *ent, uint32_t result);
@@ -397,7 +384,5 @@ void UI_InvalidateDialoguePresentation(edict_t *ent);
 void UI_WriteDialoguePresentation(edict_t *ent);
 void UI_WriteCinematicLayer(edict_t *ent);
 void UI_ClearLayer(edict_t *ent, uint32_t layer);
-FRAMEDEF UI_MessageBox(vec2_t const *pos); /* the message box moved by a message's JASS x,y */
-void WriteStoredMessageLayer(edict_t *ent);
 
 #endif /* hud_local_h */

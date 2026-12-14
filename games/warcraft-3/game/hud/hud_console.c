@@ -10,6 +10,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_parts.h"
 
 #define RESOURCE_TOOLTIP_TIP_SIZE 256
 #define RESOURCE_TOOLTIP_UBERTIP_SIZE 2048

@@ -1,8 +1,10 @@
 #include <stdlib.h> // atoi()
 #include <math.h> // isfinite()
+#include <limits.h> // USHRT_MAX
 
 #include "client.h"
 #include "cl_replay.h"
+#include "cl_input_local.h"
 #include "sound/s_local.h"
 #include "tr_public.h"
 #include "common/map_load_debug.h"

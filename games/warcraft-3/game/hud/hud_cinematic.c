@@ -9,6 +9,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_parts.h"
 #include "hud_utils.h"
 
 /* DisplayTextToPlayer is DisplayTimedTextToPlayer for StringLength(message) * 0.1 + 3.0 seconds

@@ -1,6 +1,7 @@
 /* hud_menu.c — Server-authored in-game pause menu using Blizzard's Esc FDF. */
 
 #include "hud_local.h"
+#include "hud_parts.h"
 #include <time.h>
 #include <stddef.h>
 

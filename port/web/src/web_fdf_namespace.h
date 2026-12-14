@@ -148,6 +148,7 @@
 #define UI_InitFrame BZ_WEB_FDF_NAME(UI_InitFrame)
 #define UI_IsButtonFrameType BZ_WEB_FDF_NAME(UI_IsButtonFrameType)
 #define UI_IsCheckBoxFrameType BZ_WEB_FDF_NAME(UI_IsCheckBoxFrameType)
+#define UI_IsEmbeddedControlArtPart BZ_WEB_FDF_NAME(UI_IsEmbeddedControlArtPart)
 #define UI_IsEmbeddedControlPart BZ_WEB_FDF_NAME(UI_IsEmbeddedControlPart)
 #define UI_LoadModel BZ_WEB_FDF_NAME(UI_LoadModel)
 #define UI_LoadTexture BZ_WEB_FDF_NAME(UI_LoadTexture)

@@ -27,6 +27,7 @@ Run the narrow check for what you touched, and the reproducer test first (the te
 | Main loop, anything the server thread and the client share | `make test-renderer-frame test-commands test-server-net`; ThreadSanitizer run ([threads](architecture/threads.md)) | client paths into `server/` call `Com_ServerWorkerJoin` |
 | Process lifetime: `com_exit_with_parent`, how tools start and stop the game | `make test-exit-with-parent test-lan-pair` | no `openwarcraft3` of yours left running ([runtime](architecture/runtime.md#runs-that-end-with-their-parent)) |
 | Build rules, flags, platform code, dependencies, packaging or release changes | `tools/oww.py build` (use a separate tree for different flags), then `tools/oww.py build release` (CI's `-O2 -Werror` in `build/release/`), `make lint` | no warnings, including those only emitted with optimization |
+| A source moved, renamed or given a new shared helper | `make -j check-standalone` ([parallel unity shards](build-and-renderer-platforms.md#parallel-unity-shards)) | every source compiles on its own |
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
 | Docs only | `make lint` (doc-paths, docs-links), then `tools/oww.py docs` when a page or a heading moved or `mkdocs.yml` changed (CI's `mkdocs build --strict`; it runs in a Python container where mkdocs is not installed) | links and anchors resolve; no build needed |
 | CI workflows | `make test-pr-merge test-test-build`, `actionlint` | PR routing, build and release checks pass |

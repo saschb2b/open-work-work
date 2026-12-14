@@ -1,5 +1,6 @@
 #ifndef t_utils_h
 #define t_utils_h
+#ifdef BZ_TESTS
 
 /* The shared helpers of the in-engine tests (t_utils.c, t_slk.c) and the world test hooks they drive. The test
  * library compiles in shards (docs/build-and-renderer-platforms.md#parallel-unity-shards), so a t_*.c sees only what
@@ -9,6 +10,7 @@
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 #include "../hud/hud_local.h"
+#include "../hud/hud_parts.h"
 #include "jass/jass.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -35,4 +37,5 @@ void CM_ReadUnitDoodads(handle_t archive);
 void CM_FreeDoodadPlacementData(doodad_t *doodad);
 void CM_W3FreeDoodadPlacement(doodad_t *doodad);
 
+#endif /* BZ_TESTS */
 #endif /* t_utils_h */
