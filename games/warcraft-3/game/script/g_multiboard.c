@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "common/ui_constants.h"
+#include "script/texttag.h"
 
 /* One TE_TEXT_TAG's values, worked out once by G_SendTextTag and written again for each client that a tag shown to
  * only some players goes to (gi.unicast drains the message buffer). */
@@ -235,6 +236,19 @@ void G_FreeTextTag(texttag_t *tag) {
     generation = tag->generation;
     memset(tag, 0, sizeof(*tag));
     tag->generation = generation;
+}
+
+/* 1.29.2 ends a text tag that is not permanent when its age reaches its lifespan, and its slot of the 100 is free
+ * again, as after DestroyTextTag; maps float damage and bounty texts this way and never destroy them. Only the client
+ * faded such a tag: the game kept its slot, and the 101st CreateTextTag of a game ended its thread with "texttag
+ * registry is full". The age also makes a later update send what is left of the lifespan, not all of it again. */
+void G_RunTextTags(void) {
+    FOR_LOOP(i, MAX_TEXTTAGS) {
+        texttag_t *tag = &level.texttags[i];
+        if (!tag->inuse) continue;
+        tag->age += FRAMETIME / 1000.0f;
+        if (!tag->permanent && tag->age >= tag->lifespan) G_FreeTextTag(tag);
+    }
 }
 
 static uint32_t texttag_color_bits(color32_t color) {
