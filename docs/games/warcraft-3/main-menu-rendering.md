@@ -250,8 +250,12 @@ on the same grid, within a few pixels. `mdxtool --dump-all <model>` prints a cam
 sequence when they are animated. The regression is `mdx_ui.model_camera_vertical_fov_is_three_fifths_of_authored_fov`
 (`make test-mdx-ui`). The change applies to every MDX camera view: portraits, glue backgrounds, campaign backdrops.
 
-The glue is pillarboxed to 4:3 at wider aspects as in retail 1.29.2, so the camera's viewport is the centred 4:3
-box ([UI canvas](../../architecture/ui-canvas.md#glue-screens-are-pillarboxed)).
+The [UI canvas](../../architecture/ui-canvas.md#glue-screens-fill-the-window) places panels at the window edges.
+The background initially widens with the window. At 32:9 the left edge of the TFT sea exposes a black wedge.
+The campaign sets run out sooner, with a gap behind the left palm in the TFT campaign selector at 16:10.
+`UI_BackdropViewport` in `menu/menu_local.h` limits horizontal framing to 2560:1080 for the main scene and
+3:2 for campaign scenes. Beyond those ratios the viewport grows taller than the window with the full scissor
+unchanged. The upper quarter stays fixed to keep the tower light and faces visible. The menu controls never crop.
 
 To capture retail references on Windows: back up `HKCU\Software\Blizzard Entertainment\Warcraft III` with
 `reg export`, start `Frozen Throne.exe -window` (or `Warcraft III.exe`), size the client area with `MoveWindow`, take

@@ -1099,6 +1099,16 @@ index cases. The existing saved-unit-state index rebuild test remains
 applicable. Build and run the tests, then compare the same gameplay scene's
 `unit_hasstatusstate` samples and median frame times on ARM64.
 
+`unit_findstatus`, `unit_findstatussource`, `unit_status_modifier_total` and
+`G_UnitArmorValue` still scanned all 16 records until #2144. Soul Burn's
+check runs `unit_findstatus` for every live unit on every tick, so on
+Divide and Conquer (`tools/oww.py tick --profile`, release) that scan and
+the modifier total were 15.0% and 7.6% of the server tick's self time. They
+now share `m_unit.c`'s `FOR_EACH_STATUS`, which walks the same occupied-slot
+mask in slot order, so the first match is the one the full scan found.
+`wc3_status_index.*` pins Soul Burn's burn and expiry, a high slot behind
+removed ones, and the full scan of an unbuilt index.
+
 ## October 22 ARM64 Moon Well class-lookup caching
 
 `perf` after the Moon Well dispatch guard found two `S_MoonWellMayUpdate`

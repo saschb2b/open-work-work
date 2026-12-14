@@ -46,18 +46,51 @@ card's first free cell from 0,0, and a full card left the rest overlapping. Ordi
 elemental, the Peasant under CustomKeys.txt or a map that moves one ability onto another's cell, kept the buttons
 on top of each other; the elementals had a special case of their own, which this rule replaces.
 
+## A shop's card
+
+A shop's `Sellitems`/`Makeitems` and `Sellunits` buttons take their own `Buttonpos` too, but each kind in its own
+order (`G_GetShopButtons`, `units/g_stock.c`):
+
+- **Items**, in list order. An item whose data names no `Buttonpos` (ItemFunc.txt's `pinv`, `spro`, `bspd`) is at
+  0,0, not placed after the others.
+- **Units**, in two passes: first every unit whose cell no earlier unit in the list names, then the others in list
+  order. So a unit on a free cell keeps it even when a clashing unit comes before it.
+- A Tavern's dead Heroes (Awaken) come last, from the first free cell.
+
+The card rule above then moves each clashing button. The stock slots (`SetAllItemTypeSlots`,
+`SetAllUnitTypeSlots`, 11 after `InitBlizzard`) do not shorten the authored lists: they bound only the stock added
+at run time ([neutral shops](neutral-shops.md#jass-stock-overrides)).
+
+Measured 2026-12-14 with `tools/parity/probes/shop-button-positions.j` on Lost Temple. The probe makes three
+custom Taverns and a custom Goblin Merchant with `maptool -objects ... -new ntav -new ntav -new ngme -new ntav
+-obj n000.useu=... -obj n003.useu=Hpal,Otch,Nalc` and selects each one. Cells count row by row from 0,0 (0 to 11):
+
+| Shop and list (`Buttonpos` cell) | 1.29.2 card |
+|---|---|
+| Tavern, its 8 Heroes in reverse order (no clashes) | each at its cell |
+| Hpal 10, Hamg 8, Hmkg 9, Hblm 4, Obla 8, Ofar 9, Otch 10, Oshd 4, Udea 8, Ulic 10, Udre 9, Ucrl 4 | 10, 8, 9, 4, then 11, 7, 6, 5, 3, 2, 1, 0 |
+| Hpal 10, Otch 10, Nalc 11 | Hpal 10, Otch 9, Nalc 11 |
+| pinv -, spro -, shea 9, pnvl 10, stel 7, cnob 0, prvt 1, tret 8, dust 3, bspd -, stwp 6, phea 4 | 0, 1, 9, 10, 7, 2, 3, 8, 4, 5, 6, 11 |
+| the 12 Heroes and the 12 items again after `SetAllUnitTypeSlots(4)` and `SetAllItemTypeSlots(4)` | unchanged |
+
+In one pass, Otch would have taken 3,2 and pushed Nalc to 1,2. Placing the units in two passes like the items
+would have put pinv at 2,0 and cnob at 0,0. Before this, both kinds filled the cells in list order and stopped
+at the slots, so Poke War's Tavern showed 11 of its 12 Pokemon, out of place.
+
 ## Not covered
 
-- A shop's card: its item or unit buttons fill the cells in list order, and the shop unit's own buttons are spread
-  among themselves before they are added after them (`Get_Commands_f`, `hud_infopanel.c`), so a shop button and a
-  unit button can still share a cell.
+- The shop unit's own buttons are spread among themselves before they are added after the merchandise
+  (`Get_Commands_f`, `hud_infopanel.c`), so a shop button and a unit button can still share a cell.
+- Whether a producer's `Trains` list goes in two passes like a shop's `Sellunits` (the Altar cases above put every
+  copy on one cell, which cannot tell them apart).
 - The order in which 1.29.2 places the kinds of button (commands, abilities, Trains, research) is measured only as
   far as the cases above go; the card adds them in `G_GetCommandButtons` order.
 
 ## Tests
 
 `games/warcraft-3/game/tests/t_button_collisions.c` (`wc3_button_collisions.*`): the three Altar layouts above and
-a Peasant whose map moves Repair onto Gather's cell. `wc3_custom_maps.build_menu_moves_towers_that_share_a_button_place`
+a Peasant whose map moves Repair onto Gather's cell. `games/warcraft-3/game/tests/t_shop_button_positions.c`
+(`wc3_shop_button_positions.*`): the shop cards above. `wc3_custom_maps.build_menu_moves_towers_that_share_a_button_place`
 and `wc3_upgrade_button_collisions.*` cover the build menu and an Upgrade list. The fixture's Call to Arms
 (`games/warcraft-3/tests/resources-src/Units/HumanAbilityFunc.txt`) sat on Repair's 1,1; it now has 1.29.2's `Buttonpos=1,2` and
 `Unbuttonpos=2,2`.

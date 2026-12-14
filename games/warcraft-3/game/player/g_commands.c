@@ -539,6 +539,12 @@ void G_UpdateClientSelections(void) {
                 changed = true;
             }
         }
+        /* The player's own follow of a unit it does not control ends with its selection (#2201): it ran until released,
+         * and ps.vieworigin carried the unit through the fog after the pass above had dropped it. */
+        edict_t *const follow = client->camera.target_controller;
+        if (follow && client->camera.target_mode == CAMERA_TARGET_SELECTION && !(follow->selected & bit) &&
+            !G_UnitCanControl(client, follow))
+            G_ClearCameraTarget(client, __func__);
         if (!changed && !client->selection_dirty) {
             continue;
         }
@@ -3240,7 +3246,7 @@ static void CMD_PortraitCameraDown(edict_t *clent, uint32_t argc, cstring_t argv
     G_ClientSetCameraPosition(clent, &target->s.origin2);
     clent->client->camera.target_controller = target;
     clent->client->camera.target_offset = (vec2_t){ 0, 0 };
-    clent->client->camera.target_mode = CAMERA_TARGET_FOLLOW;
+    clent->client->camera.target_mode = CAMERA_TARGET_SELECTION;
 }
 
 /* Gamepad shortcuts are server commands, not client-side selection/order hacks.
@@ -3411,7 +3417,7 @@ CLIENTCOMMAND(Camera) {
         G_ClientSetCameraPosition(clent, &target->s.origin2);
         client->camera.target_controller = target;
         client->camera.target_offset = (vec2_t){ 0, 0 };
-        client->camera.target_mode = CAMERA_TARGET_FOLLOW;
+        client->camera.target_mode = CAMERA_TARGET_SELECTION;
         return;
     }
     fprintf(stderr, "usage: camera <move <x> <y>|selected|key <dir> <1|0>>\n");

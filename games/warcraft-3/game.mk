@@ -616,6 +616,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_trigstr_lines.c \
 	$(WC3_TEST_DIR)/test_menu_view_replay.c \
 	$(WC3_TEST_DIR)/test_menu_view_replay_folders.c \
+	$(WC3_TEST_DIR)/test_menu_widescreen.c \
 	$(WC3_TEST_DIR)/test_online_list.c \
 	$(WC3_TEST_DIR)/test_online_list_observe.c \
 	$(WC3_TEST_DIR)/test_online_list_rejoin.c \

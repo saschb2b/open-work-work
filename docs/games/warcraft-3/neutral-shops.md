@@ -66,8 +66,8 @@ Whether retail requires every set flag instead of any is not measured; a Hero sa
 | --- | --- |
 | Item merchandise list | `UnitProfile.sellItems` (`Sellitems` / `usei`) and `UnitProfile.makeItems` (`Makeitems` / `umki`) |
 | Unit merchandise list | `UnitProfile.sellUnits` (`Sellunits` / `useu`), including Tavern Heroes |
-| Shop item-slot capacity | `SetAllItemTypeSlots` / `SetItemTypeSlots`, stored in `edict.stock.item_slots` |
-| Shop unit-slot capacity | `SetAllUnitTypeSlots` / `SetUnitTypeSlots`, stored in `edict.stock.unit_slots` |
+| Shop item-slot capacity for run-time stock | `SetAllItemTypeSlots` / `SetItemTypeSlots`, stored in `edict.stock.item_slots` |
+| Shop unit-slot capacity for run-time stock | `SetAllUnitTypeSlots` / `SetUnitTypeSlots`, stored in `edict.stock.unit_slots` |
 | Item gold/lumber price | `ItemData.goldcost`, `ItemData.lumbercost` |
 | Unit gold/lumber/food price | `UnitBalance.goldCost`, `lumberCost`, `foodUsed` |
 | Item maximum / replenish / start | `ItemData.stockMax`, `stockRegen`, `stockStart` |
@@ -111,7 +111,8 @@ world entity. Open Work Work still resolves patrons on demand rather than persis
 ## Command Card And Purchase
 
 `Get_Commands_f()` has a narrow neutral-shop exception to its normal control gate. `G_GetShopButtons()` combines authored `Sellitems`
-and `Makeitems` plus supported `Sellunits` entries into the 12-slot command card. Item art/text/cost formatting continues to use ItemFunc/ItemStrings
+and `Makeitems` plus supported `Sellunits` entries into the 12-slot command card, each at its `Buttonpos`
+([a shop's card](command-card-layout.md#a-shops-card)). Item art/text/cost formatting continues to use ItemFunc/ItemStrings
 and `ItemData`; unit art/text/cost formatting reuses the normal unit command-button path and `UnitBalance`.
 
 A shop button click is handled before the ordinary `G_UnitCanControl()` check. The authoritative path first verifies that the selected
@@ -172,7 +173,9 @@ Per-shop item forms require Warcraft `Asid` (Sell Items Dynamic); unit forms req
 apply to currently live sellers carrying the corresponding ability. Runtime-added item/unit types participate in the same shared
 command-card, purchase, save/load, and replenishment paths as authored merchandise. Removing stock removes only the merchandise entry;
 it does not affect items already purchased or mercenaries already hired. `SetAllItemTypeSlots` / `SetItemTypeSlots` and their unit
-counterparts still bound how many runtime entries each shop can carry.
+counterparts still bound how many runtime entries each shop can carry. They do not shorten the authored lists:
+1.29.2 showed all of a Tavern's 12 `Sellunits` and a Goblin Merchant's 12 `Sellitems` under `InitBlizzard`'s 11
+slots and after the slots went down to 4 ([a shop's card](command-card-layout.md#a-shops-card)).
 
 ## Pawn / Sell Back
 
