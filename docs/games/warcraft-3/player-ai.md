@@ -1086,18 +1086,26 @@ and captain milestones; detailed traces remain disabled in normal builds.
 as an engine-state query in `SleepUntilAtGoal` and `CommonSleepUntilTargetDead`; the defense captain's state does not affect
 this native. `SetGroupsFlee(true)` now has an engine-side consumer rather than remaining registration-only state.
 
-The runtime only evaluates automatic group retreat while the assault captain is `BOT_CAPTAIN_ACTIVE`, `BOT_GROUPS_FLEE`
-is enabled, and at least one live captain member is actually in combat. It compares health-weighted combat power for the
-captain roster with hostile attack-capable units near any captain member. If the disadvantage persists, the captain enters
-`BOT_CAPTAIN_RETREATING` before homeward orders are issued, so the next JASS event pass observes the state. Retreat clears
+The runtime evaluates automatic group retreat when an attack hits a member of the assault captain
+(`G_BotCaptainHit` in `g_bot_captain.c`, hooked at the top of `G_BotFleeHit`, which the damage path calls after the
+damage), while the captain is `BOT_CAPTAIN_ACTIVE` and `BOT_GROUPS_FLEE` is enabled. It compares health-weighted combat
+power for the captain roster with hostile attack-capable units near any captain member. When the enemy's exceeds 1.5
+times the captain's, the captain enters `BOT_CAPTAIN_RETREATING` before homeward orders are issued, so the next JASS
+event pass observes the state. 1.29.2 turns in the tick a member takes a hit, never when members merely pick targets
+and with no persistence delay ([measured](player-ai-captain-measured.md#group-retreat)). Retreat clears
 live members' combat targets, sends them toward the authored attack-captain `home`, suppresses
 `AttackMoveKill`/`SuicidePlayer`/`SuicideUnit` assault refreshes, and returns the captain to `BOT_CAPTAIN_IDLE` once every
 surviving member is home (or the roster is empty).
 
+`InitAssault` rebuilds the attack captain's roster and keeps its home (`G_BotCaptainReset`, `g_bot_captain.c`): a
+script calls `SetCaptainHome` once and `InitAssault` before each wave, and 1.29.2 sends each wave back to that home. A
+memset there once sent every retreat to map (0, 0) (#1621).
+
 The following values are deliberately `BZ_COMPAT_GUESS` because retail exposes the policy/state but not its internal
-battle-strength formula: nearby enemies are collected within 1200 world units of a captain member; unit power is authored
-unit level multiplied by current health fraction; hostile power must exceed captain power by 1.5x for 2.5 seconds; and home
-arrival uses a 128-world-unit tolerance. These constants are isolated in `g_bot.c`. Do not replace the comparison with
+battle-strength formula: nearby enemies are collected within 1200 world units of a captain member, Neutral Hostile
+creeps only while they fight (1.29.2 left out two idle Murlocs 1080 to 1320 away; radius or idleness, unmeasured); unit power is authored
+unit level multiplied by current health fraction (the same sum as 1.29.2's hit points for a force of one unit type); and home
+arrival uses a 128-world-unit tolerance. These constants are isolated in `g_bot_captain.c` and `g_bot.c`. Do not replace the comparison with
 `CaptainReadinessHP() <= 40`: stock `common.ai` checks the readiness threshold separately from `CaptainRetreating()`, proving
 they are distinct escape conditions.
 

@@ -16,9 +16,6 @@
 #define BOT_CREEP_CAMP_RADIUS 600.0f // world units; BZ_COMPAT_GUESS: exact retail creep-camp grouping radius is unknown
 #define BOT_ENEMY_BASE_SEARCH_DELAY_MS 1000u // milliseconds; BZ_COMPAT_GUESS: exact retail asynchronous discovery latency is unknown
 #define BOT_DEFAULT_REPLACEMENT_COUNT 3
-#define BOT_GROUP_FLEE_ENEMY_RADIUS 1200.0f // world units; BZ_COMPAT_GUESS: exact retail local-force comparison radius is unknown
-#define BOT_GROUP_FLEE_POWER_RATIO 1.5f // BZ_COMPAT_GUESS: exact retail disadvantage threshold is unknown
-#define BOT_GROUP_FLEE_PERSIST_MS 2500u // milliseconds; BZ_COMPAT_GUESS: exact retail losing-battle persistence is unknown
 #define BOT_GROUP_FLEE_HOME_RADIUS 128.0f // world units; BZ_COMPAT_GUESS: exact captain home-arrival tolerance is unknown
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
 #define BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION 0.30f // of max life; BZ_COMPAT_GUESS: the item escape's (BOT_ITEM_ESCAPE)
@@ -1574,41 +1571,12 @@ bool G_BotCaptainInCombat(player_t *player, bool attack) {
     return false;
 }
 
-/* BZ_COMPAT_GUESS: retail exposes the group-flee policy and CaptainRetreating state,
- * but not the internal battle-strength formula. Use health-weighted unit level as a
- * deterministic local combat-power proxy; keep it private to the flee evaluator so
- * direct retail capture can replace the heuristic without changing captain state. */
-static float G_BotRetreatUnitPower(edict_t *unit) {
-    float health_fraction = 1.0f;
-    float level = 1.0f;
-    if (!G_BotUnitAlive(unit)) return 0.0f;
-    if (unit->data.UnitBalance) level = (float)MAX(1, unit->data.UnitBalance->level);
-    if (unit->health.max_value > 0.0f)
-        health_fraction = MIN(1.0f, MAX(0.0f, unit->health.value / unit->health.max_value));
-    return level * health_fraction;
-}
-
-static bool G_BotRetreatEnemyCombatant(edict_t *unit) {
-    if (!G_BotUnitAlive(unit) || !(unit->svflags & SVF_MONSTER)) return false;
-    return (unit->unit_state->attack1.type != ATK_NONE && S_UnitAttackSlotEnabled(unit, 0)) ||
-           (unit->unit_state->attack2.type != ATK_NONE && S_UnitAttackSlotEnabled(unit, 1));
-}
-
-static bool G_BotRetreatEnemyNearCaptain(botCaptain_t const *captain, edict_t *enemy) {
-    FOR_EACH_ARRAY(edict_t *, member, captain->units)
-        if (G_BotUnitAlive(*member) &&
-            Vector2_distance(&(*member)->s.origin2, &enemy->s.origin2) <= BOT_GROUP_FLEE_ENEMY_RADIUS)
-            return true;
-    return false;
-}
-
-static void G_BotCaptainBeginRetreat(botCaptain_t *captain) {
+/* Every member walks to the captain's home at once (G_BotCaptainHit decides when). */
+void G_BotCaptainBeginRetreat(botCaptain_t *captain) {
     edict_t *waypoint = NULL;
     if (!captain) return;
     captain->state = BOT_CAPTAIN_RETREATING;
     captain->goal = captain->home;
-    captain->disadvantage_active = false;
-    captain->disadvantage_since = 0;
     FOR_EACH_ARRAY(edict_t *, member, captain->units) {
         bool already_returning;
         if (!G_BotUnitAlive(*member)) continue;
@@ -1646,54 +1614,15 @@ static void G_BotCaptainUpdateRetreat(botCaptain_t *captain) {
     if (!any || all_home) {
         captain->state = BOT_CAPTAIN_IDLE;
         captain->goal = captain->home;
-        captain->disadvantage_active = false;
-        captain->disadvantage_since = 0;
     }
 }
 
-/* SetGroupsFlee is engine policy, while stock common.ai only observes the result through
- * CaptainRetreating(). BZ_COMPAT_GUESS: compare nearby hostile combat power against the
- * active assault captain and require the disadvantage to persist before retreating.
- * The threshold, neighborhood, persistence, and home tolerance are isolated constants. */
+/* SetGroupsFlee is engine policy, while stock common.ai only observes the result through CaptainRetreating(). The turn
+ * home is decided on a member's hit (G_BotCaptainHit, g_bot_captain.c); each frame walks a retreating group home. */
 void G_BotUpdateGroupFlee(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    botCaptain_t *captain;
-    float friendly_power = 0.0f, enemy_power = 0.0f;
-    uint32_t now;
-    if (!bot) return;
-    captain = bot->captains + BOT_CAPTAIN_ATTACK;
-
-    if (captain->state == BOT_CAPTAIN_RETREATING) {
-        G_BotCaptainUpdateRetreat(captain);
-        return;
-    }
-    if (!(bot->flags & BOT_GROUPS_FLEE) || captain->state != BOT_CAPTAIN_ACTIVE ||
-        !G_BotCaptainInCombat(player, true)) {
-        captain->disadvantage_active = false;
-        captain->disadvantage_since = 0;
-        return;
-    }
-
-    FOR_EACH_ARRAY(edict_t *, member, captain->units)
-        friendly_power += G_BotRetreatUnitPower(*member);
-    FILTER_EDICTS(enemy, G_BotRetreatEnemyCombatant(enemy) && G_BotIsHostile(player, enemy) &&
-        G_BotRetreatEnemyNearCaptain(captain, enemy))
-        enemy_power += G_BotRetreatUnitPower(enemy);
-
-    if (friendly_power <= 0.0f || enemy_power <= friendly_power * BOT_GROUP_FLEE_POWER_RATIO) {
-        captain->disadvantage_active = false;
-        captain->disadvantage_since = 0;
-        return;
-    }
-
-    now = G_Time();
-    if (!captain->disadvantage_active) {
-        captain->disadvantage_active = true;
-        captain->disadvantage_since = now;
-        return;
-    }
-    if ((uint32_t)(now - captain->disadvantage_since) < BOT_GROUP_FLEE_PERSIST_MS) return;
-    G_BotCaptainBeginRetreat(captain);
+    if (bot && bot->captains[BOT_CAPTAIN_ATTACK].state == BOT_CAPTAIN_RETREATING)
+        G_BotCaptainUpdateRetreat(bot->captains + BOT_CAPTAIN_ATTACK);
 }
 
 /* common.ai repeatedly calls AttackMoveKill while its selected target lives.
@@ -1733,9 +1662,8 @@ void G_BotInitAssault(player_t *player) {
     botCaptain_t *captain;
     if (!bot) return;
     captain = bot->captains + BOT_CAPTAIN_ATTACK;
-    if (captain->units) gi.MemFree(captain->units);
-    if (captain->routes) gi.MemFree(captain->routes);
-    memset(captain, 0, sizeof(*captain)); captain->state = BOT_CAPTAIN_FORMING;
+    /* Was a memset that also cleared the script's SetCaptainHome, so a retreat walked to (0, 0) (#1621). */
+    G_BotCaptainReset(captain);
 #ifdef WC3_DEBUG_AI
     fprintf(stderr, "WC3_DEBUG_AI assault init player=%u\n", PLAYER_NUM(player));
 #endif
@@ -1812,8 +1740,7 @@ bool G_BotCaptainIsFull(player_t *player) {
 
 /* CaptainRetreating is a query over the assault captain's engine-owned state.
  * Stock common.ai uses it to stop waiting on an attack wave once the engine has
- * begun a group retreat. Do not infer or initiate retreat here: SetGroupsFlee's
- * retail disadvantage/losing-battle transition remains separate behavior work. */
+ * begun a group retreat. Do not infer or initiate retreat here: G_BotCaptainHit (g_bot_captain.c) owns it. */
 bool G_BotCaptainRetreating(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     return bot && bot->captains[BOT_CAPTAIN_ATTACK].state == BOT_CAPTAIN_RETREATING;
@@ -2812,6 +2739,7 @@ static void G_BotFleeStep(edict_t *unit, edict_t const *foe) {
  * Fix (#1372): 1.29.2 also stepped from every hit taken in the first BOT_FLEE_BAND_WIDTH above 200, 300, 400, 500 and
  * 600 life, whatever the unit's type or maximum life (fleebandA, fleebandB); why those lives is not known. */
 void G_BotFleeHit(edict_t *unit, edict_t *attacker, float life) {
+    G_BotCaptainHit(unit); /* the group's turn home comes before a unit's own step back (#1621) */
     bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
     float const hundred = floorf(life / 100.0f) * 100.0f;
     bool const flee = life < BOT_FLEE_UNIT_LIFE || (hundred >= BOT_FLEE_BAND_FIRST && hundred <= BOT_FLEE_BAND_LAST &&
