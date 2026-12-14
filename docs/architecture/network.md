@@ -158,6 +158,11 @@ presentation relationships; when neither is set, game-specific renderers may tre
 packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDeltaEntity` round-trip test; WC3 snapshot flag tests live in
 `games/warcraft-3/tests/test_server_net.c`.
 
+Protocol version 69 adds `UILABEL_CLIP` to `uiLabel_t.flags`: the client clips the text at its frame's left and right
+edges, and a cut line (`UILABEL_CUT_AT_WRAP`) keeps the letter across the edge for the clip to cut, as 1.29.2 cuts a
+multiboard cell ([multiboard cells](../games/warcraft-3/multiboard-and-texttag.md#hud)). A v68 client would drop that
+letter whole.
+
 Protocol version 68 adds `EF_FRAME_CLOCK`: the entity's `frame` runs forward and loops within its sequence, so the
 renderer advances it between two snapshots and reads a smaller newer sample in the same sequence as a loop, not a step
 back. The game sets it only while the animation runs ([doodad animation](../games/warcraft-3/doodad-animation.md#render-rate-frames));

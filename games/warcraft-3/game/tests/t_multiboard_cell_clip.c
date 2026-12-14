@@ -3,8 +3,9 @@
  * mb1 (an 8x3 board of "label", "54", "Z" rows): "Free Time Before Waves:" in a 0.10 cell drew "Free Time Before",
  * "Gold Income" in 0.04 "Gold", "Aa Bb Cccccccccccc" in 0.05 "Aa Bb", "Deathsdeathsdeaths" in 0.03 "Death" and
  * "Last Column Wide Label" in the last column's 0.03 cell "Last": the first line the text wraps to at the cell's
- * width, a word wider than the cell cut at its first letter that does not fit. Ours drew every label whole, over the
- * next cells. The cell's text now carries the room left of the cell's width and UILABEL_CUT_AT_WRAP. */
+ * width. Ours drew every label whole, over the next cells. The cell's text now carries the room left of the cell's
+ * width and UILABEL_CUT_AT_WRAP. A word wider than the cell is cut pixel by pixel at its right edge, so "Death" was
+ * the s cut away (a 22-row probe at 1024x768 drew the "v" of "Inactive" in part, #1345): UILABEL_CLIP. */
 #include "test.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
@@ -80,13 +81,16 @@ TEST(wc3_multiboard_cell_clip, a_cells_text_ends_at_the_cells_right_edge) {
     T_FEQ(mcc_texts[label].width, 0.10f, 0.0005f);
     T_FEQ(mcc_texts[label].x + mcc_texts[label].width, mcc_texts[value].x, 0.0005f);
     T_ASSERT(mcc_texts[label].flags & UILABEL_CUT_AT_WRAP);
+    T_ASSERT(mcc_texts[label].flags & UILABEL_CLIP); /* a word wider than the cell is cut pixel by pixel (#1345) */
     /* The last column ends at its own width too (retail's "Last Column Wide Label" in 0.03 drew "Last"). */
     T_FEQ(mcc_texts[value].width, 0.03f, 0.0005f); /* an unsized cell's width (t_multiboard_row_widths.c) */
     T_ASSERT(mcc_texts[value].flags & UILABEL_CUT_AT_WRAP);
+    T_ASSERT(mcc_texts[value].flags & UILABEL_CLIP);
     /* An icon takes its part of the cell first; the text has what is left of the 0.10. */
     T_ASSERT(mcc_icon_x >= 0.0f);
     T_FEQ(mcc_texts[icon].x + mcc_texts[icon].width, mcc_icon_x + 0.10f, 0.0005f);
     T_ASSERT(mcc_texts[icon].flags & UILABEL_CUT_AT_WRAP);
+    T_ASSERT(mcc_texts[icon].flags & UILABEL_CLIP);
 }
 
 #endif
