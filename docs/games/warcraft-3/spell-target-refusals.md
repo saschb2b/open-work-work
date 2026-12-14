@@ -46,6 +46,18 @@ The last two rows are from `refuse5` (#1259): a click probe on a map with the cu
 Charm cast on a level-1 Gnoll, and Misha's level is under Charm's cap of 5, so her Resistant Skin is what refused.
 Hex (no Hero tokens) took Misha.
 
+A `neutral` spell takes a Neutral Passive unit (#1660, `tools/parity/probes/unit-buff-timers.j`): a player-0
+Polymorph, Cripple, Curse, Faerie Fire, Cyclone, Ensnare and Web at a Neutral Passive Footman, level-1 Paladin or
+Gryphon 200 away were all taken and landed, while Slow (`air,ground,enemy`) was refused. Neutral Passive is player 27,
+and a melee map's W3I describes none of the four neutral slots (24-27), so the `neutral` token asks
+`spell_player_is_neutral`: Neutral Passive, or a W3I slot of type neutral. The spells' own `A_VALIDATE` (Polymorph,
+Cripple, Faerie Fire and Curse, Web) read the targs mask for the side too; an `S_SpellIsEnemy` test there refused the
+cast after the mask had taken it. Autocast still goes to enemies only: Neutral Passive counts as a friend to its
+passive alliance (`S_SpellIsFriend`), which the foe sense and Web's pick refuse. Open: the Banshee's early Curse in
+that probe ([#2291](https://github.com/saschb2b/open-work-work/issues/2291)) and Ensnare's buff 0.1 s early
+([#2292](https://github.com/saschb2b/open-work-work/issues/2292)). Test: `python3 tools/oww.py test wc3-engine
+'wc3_neutral_passive_targets.*'`.
+
 A unit of an empty slot (a player nobody plays, `kPlayerTypeNone`) is an enemy (#2220,
 `tools/parity/probes/possession-order.j`): a script's Possession and Storm Bolt at player 2's Footman were both
 taken and `IsUnitEnemy` said enemy. `S_SpellIsEnemy` called such units nobody's enemy and refused both, the only

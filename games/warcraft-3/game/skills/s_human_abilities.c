@@ -428,10 +428,11 @@ static bool polymorph_validate(edict_t *caster, spellTarget_t st, abilityitem_t 
 
     bool const is_hex = S_SpellAbilityForCode(spell->code)->proc == CAbilityHex;
 
-    if (!st.entity || !S_SpellIsEnemy(caster, st.entity) || G_UnitIsMechanical(st.entity)) return false;
+    /* Fix (#1660): the targs mask decides the side, as for Hex. An enemy test refused 1.29.2's Polymorph at a Neutral
+     * Passive unit, which its `neutral` token takes (unit-buff-timers.j). */
+    if (!st.entity || !S_SpellAllowsTarget(spell->code, caster, st.entity) || G_UnitIsMechanical(st.entity)) return false;
     if (!is_hex && (S_UnitIsResistant(st.entity) || st.entity->summon_ability ||
                     (st.entity->aiflags & AI_ILLUSION))) return false;
-    if (is_hex && !S_SpellAllowsTarget(spell->code, caster, st.entity)) return false;
     level = S_SpellLevel(caster, spell->code);
     max_creep_level = (uint32_t)MAX(0.0f, S_SpellData(spell->code, level, 1)); /* Ply1 */
     balance = st.entity->data.UnitBalance;

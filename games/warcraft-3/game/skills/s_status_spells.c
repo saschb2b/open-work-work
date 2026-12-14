@@ -45,8 +45,10 @@ static void status_execute(edict_t *caster, spellTarget_t st, abilityitem_t cons
  * Name=Cripple
  * Ubertip="Reduces movement speed by <Acri,DataA1,%>%, attack rate by <Acri,DataB1,%>%, and damage by <Acri,DataC1,%>% of a target enemy unit. |nLasts <Acri,Dur1> seconds."
  */
+/* Fix (#1660): the targs mask decides the side; an enemy test refused 1.29.2's cast at a Neutral Passive unit, which
+ * its `neutral` token takes (unit-buff-timers.j). */
 static bool cripple_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    return st.entity && S_SpellIsAliveTarget(st.entity) && S_SpellIsEnemy(caster, st.entity) &&
+    return spell && st.entity && S_SpellIsAliveTarget(st.entity) && S_SpellAllowsTarget(spell->code, caster, st.entity) &&
         status_can_allocate(caster, st.entity, spell);
 }
 
