@@ -90,7 +90,7 @@ TEST(wc3_high_ground_miss, the_terrain_fixture_has_two_levels) {
 /* An Archer's missile misses uphill, and only uphill; a Rifleman's instant shot (range 400) never does. This asserted
  * a miss uphill for the instant shot until #1728: 1.29.2 (tools/parity/probes/combat-attacks-2.j) landed 124 of 124
  * Rifleman shots up a cliff and 82 of 116 Archer arrows. */
-TEST(wc3_high_ground_miss, a_ranged_hit_on_higher_ground_deals_nothing) {
+TEST(wc3_high_ground_miss, a_missile_misses_uphill_and_an_instant_shot_hits) {
     hgFix_t fix;
     edict_t *low, *high;
 
