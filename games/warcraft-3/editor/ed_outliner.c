@@ -195,9 +195,12 @@ static void Ed_OutRow(struct nk_context *nk, uint32_t i, float row_w) {
     if (member) nk_spacing(nk, 1);
     struct nk_rect const tb = nk_widget_bounds(nk);
     struct nk_color const lc = Ed_OutRowColor(row);
+    /* the badge's own widget test, not the bare rectangle under the pointer: a module window docked over the
+     * Outliner (Ed_WorkspaceCenterRect is the whole width) once let its tooltip open over that window (#1497) */
+    bool const tip = unit && nk_widget_is_hovered(nk);
     Edp_Badge(nk, tag, Edp_ColorAlpha(lc, strong ? (sel ? 150 : 80) : (sel ? 110 : 44)), sel || strong ? t->text : lc);
     if (unit) nk_fill_rect(cv, nk_rect(tb.x, tb.y, ED_OUT_STRIPE, tb.h), EDP_RADIUS_SM * 0.5f, lc);
-    if (unit && nk_input_is_mouse_hovering_rect(&nk->input, tb))
+    if (tip)
         nk_tooltip(nk, Ed_OwnerName(((unitsFile_t const *)ed.doc.place[LAYER_UNITS])->units[row.index].player, owner));
     struct nk_rect const rb = nk_widget_bounds(nk);
     bool const dbl = nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_DOUBLE, rb);
