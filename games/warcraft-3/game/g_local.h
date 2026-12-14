@@ -1690,7 +1690,8 @@ typedef struct {
     edictStat_t health;
     edictStat_t mana;
     uint32_t unit_color;
-    gameCacheItem_t inventory[CLASSIC_INVENTORY]; /* retail's six: the cache file keeps no larger inventory (#2141) */
+    uint32_t inv_size; /* inventory_t.size: OwwSetUnitInventorySize's slots, 0 = the inventory ability's (#2214) */
+    gameCacheItem_t inventory[MAX_INVENTORY]; /* every slot, as inventory_t keeps them (#2214) */
 } gameCacheUnit_t;
 
 /* Mission/key/value entry retained in the campaign game-cache registry. */

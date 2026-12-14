@@ -1,10 +1,13 @@
 #include "g_local.h"
 #include "common/w3_campaign.h"
+#include "units/inventory_size.h"
 
 #include <errno.h>
 
 #define GAMECACHE_FILE_MAGIC "ORGCACHE"
-#define GAMECACHE_FILE_VERSION 3 // sidecar layout; 3 adds Hero tome gains (perm_*), older files are rejected
+#define GAMECACHE_FILE_VERSION 4 // sidecar layout; 4 stores a unit's inventory size and every slot (#2214), 3 adds
+                                 // Hero tome gains (perm_*) and still loads as six slots, older files are rejected
+#define GAMECACHE_FILE_SIX_SLOTS 3 // the last sidecar layout with retail's six slots and no inventory size
 #define GAMECACHE_FILE_SUFFIX ".orcgc"
 #define MAX_GAMECACHE_MEMORY_CACHES 8
 #define GAMECACHE_DEAD_HERO_RESTORE_HEALTH_FACTOR 0.25f
@@ -302,10 +305,12 @@ static bool G_GameCacheWriteUnit(FILE *f, gameCacheUnit_t const *unit) {
         !G_GameCacheWriteFloat(f, unit->health.max_value) ||
         !G_GameCacheWriteFloat(f, unit->mana.value) ||
         !G_GameCacheWriteFloat(f, unit->mana.max_value) ||
-        !G_GameCacheWriteU32(f, unit->unit_color)) {
+        !G_GameCacheWriteU32(f, unit->unit_color) ||
+        !G_GameCacheWriteU32(f, unit->inv_size) ||
+        !G_GameCacheWriteU32(f, MAX_INVENTORY)) {
         return false;
     }
-    FOR_LOOP(i, CLASSIC_INVENTORY) {
+    FOR_LOOP(i, MAX_INVENTORY) {
         if (!G_GameCacheWriteU32(f, unit->inventory[i].item_id) ||
             !G_GameCacheWriteU32(f, unit->inventory[i].charges)) {
             return false;
@@ -314,8 +319,10 @@ static bool G_GameCacheWriteUnit(FILE *f, gameCacheUnit_t const *unit) {
     return true;
 }
 
-static bool G_GameCacheReadUnit(FILE *f, gameCacheUnit_t *unit) {
-    uint32_t suspend_xp;
+/* A version-3 file, the players' campaign progress before #2214, has no size and six slots: it reads as a unit no
+ * script resized, so a stored Hero is not lost with the format change. */
+static bool G_GameCacheReadUnit(FILE *f, gameCacheUnit_t *unit, uint32_t version) {
+    uint32_t suspend_xp, slots = CLASSIC_INVENTORY;
 
     memset(unit, 0, sizeof(*unit));
     if (!G_GameCacheReadU32(f, &unit->class_id) ||
@@ -345,7 +352,12 @@ static bool G_GameCacheReadUnit(FILE *f, gameCacheUnit_t *unit) {
         !G_GameCacheReadU32(f, &unit->unit_color)) {
         return false;
     }
-    FOR_LOOP(i, CLASSIC_INVENTORY) {
+    if (version > GAMECACHE_FILE_SIX_SLOTS &&
+        (!G_GameCacheReadU32(f, &unit->inv_size) || !G_GameCacheReadU32(f, &slots) || unit->inv_size > MAX_INVENTORY ||
+         slots > MAX_INVENTORY)) {
+        return false;
+    }
+    FOR_LOOP(i, slots) {
         if (!G_GameCacheReadU32(f, &unit->inventory[i].item_id) ||
             !G_GameCacheReadU32(f, &unit->inventory[i].charges)) {
             return false;
@@ -376,7 +388,7 @@ static bool G_GameCacheWriteEntry(FILE *f, gameCacheEntry_t const *entry) {
     }
 }
 
-static bool G_GameCacheReadEntry(FILE *f, gameCacheEntry_t *entry) {
+static bool G_GameCacheReadEntry(FILE *f, gameCacheEntry_t *entry, uint32_t version) {
     uint8_t type;
     uint32_t value;
 
@@ -402,7 +414,7 @@ static bool G_GameCacheReadEntry(FILE *f, gameCacheEntry_t *entry) {
     case GAMECACHE_STRING:
         return G_GameCacheReadString(f, entry->value.string, sizeof(entry->value.string));
     case GAMECACHE_UNIT:
-        return G_GameCacheReadUnit(f, &entry->value.unit);
+        return G_GameCacheReadUnit(f, &entry->value.unit, version);
     default:
         return false;
     }
@@ -427,7 +439,7 @@ static bool G_GameCacheLoadDisk(gameCache_t *cache) {
     }
     if (!G_GameCacheReadBytes(f, magic, sizeof(magic)) ||
         memcmp(magic, GAMECACHE_FILE_MAGIC, sizeof(magic)) ||
-        !G_GameCacheReadU32(f, &version) || version != GAMECACHE_FILE_VERSION ||
+        !G_GameCacheReadU32(f, &version) || version < GAMECACHE_FILE_SIX_SLOTS || version > GAMECACHE_FILE_VERSION ||
         !G_GameCacheReadU32(f, &count) || count > MAX_GAMECACHE_ENTRIES) {
         fprintf(stderr, "Game cache '%s': invalid or unsupported file '%s'\n", cache->campaign, path);
         fclose(f);
@@ -436,7 +448,7 @@ static bool G_GameCacheLoadDisk(gameCache_t *cache) {
     cache->num_entries = 0;
     FOR_LOOP(i, count) {
         gameCacheEntry_t *entry = cache->entries + cache->num_entries;
-        if (!G_GameCacheReadEntry(f, entry)) {
+        if (!G_GameCacheReadEntry(f, entry, version)) {
             fprintf(stderr, "Game cache '%s': truncated/corrupt entry %u in '%s'\n",
                     cache->campaign, (unsigned)i, path);
             cache->num_entries = 0;
@@ -651,17 +663,12 @@ bool G_GameCacheStoreUnit(gameCache_t *cache, cstring_t mission, cstring_t key, 
     saved->health = unit->health;
     saved->mana = unit->mana;
     saved->unit_color = unit->unit_color;
-    FOR_LOOP(i, CLASSIC_INVENTORY) {
+    saved->inv_size = unit->inventory ? unit->inventory->size : 0;
+    FOR_LOOP(i, MAX_INVENTORY) {
         edict_t const *item = G_InventoryItem(unit, i);
         if (!item) continue;
         saved->inventory[i].item_id = item->class_id;
         saved->inventory[i].charges = G_GetItem(item)->charges;
-    }
-    /* TODO: the cache file holds retail's six slots; a custom map's larger inventory (#2141) loses the rest here. */
-    for (uint32_t i = CLASSIC_INVENTORY; i < MAX_INVENTORY; i++) {
-        edict_t const *item = G_InventoryItem(unit, i);
-        if (item) fprintf(stderr, "Game cache '%s': %.4s's item %.4s in slot %u is not stored (six slots kept)\n",
-                          key, (char const *)&unit->class_id, (char const *)&item->class_id, (unsigned)i + 1);
     }
     cache->dirty = true;
     return true;
@@ -727,7 +734,9 @@ edict_t *G_GameCacheRestoreUnit(gameCache_t const *cache, cstring_t mission, cst
         else G_InitializeUnitTeamColor(unit);
     }
 
-    FOR_LOOP(i, CLASSIC_INVENTORY) {
+    /* The size first: slots past the inventory ability's own are out of reach until the unit has them (#2214). */
+    if (saved->inv_size) G_SetUnitInventorySize(unit, (int32_t)saved->inv_size);
+    FOR_LOOP(i, MAX_INVENTORY) {
         gameCacheItem_t const *saved_item = saved->inventory + i;
         edict_t *item;
         if (!saved_item->item_id) continue;
