@@ -235,9 +235,36 @@ apply after the flat bonuses (where among Hardened Skin and crit cannot be told,
   (`BlzSetUnitDiceSides` changed nothing) and the unarmed defenders wander after about 17 s (#2188): read the early
   rows against the plain controls. Its Claws of Attack row measured nothing (a Footman has no inventory).
 
-Ours mitigates the roll at the damage point (`attack_damage_type`) and `attack_hit_lands` adds crit, the flat bonuses
-and Hardened Skin to the mitigated value, in that order: a Footman deals 6 or 7.5 to the giant where 1.29.2 deals
-4.5 or 1.5, and flat bonuses skip armor (#2217).
+### How a weapon hit is built
+
+Every weapon hit lands through `attack_hit_lands` (s_attack.c) with its raw roll and attack type (`attackHit_t`:
+`S_ResolveAttackHit*` take the roll, a missile its launch-time attack type through `S_ResolveAttackHitTyped`, the
+splash resolver the aimed unit's ring share of it). It builds the hit in 1.29.2's order (#2217):
+
+1. the percent bonuses multiply the roll: Trueshot Aura, Command Aura, War Drums, Roar, the status percent, less Soul
+   Burn;
+2. the flat bonuses are added: Black Arrow, Searing Arrows, Cold Arrows, an ability's attack bonus (Wind Walk's
+   backstab);
+3. Hardened Skin;
+4. critical strike;
+5. the attack type, Demolish, ethereal and armor (`attack_damage_type`), times the miss share;
+6. still after armor, unmeasured (#2263, #2169): Orb of Annihilation, Fragmentation Shards, a timed item's flat bonus.
+
+1.29.2 (`tools/parity/probes/flat-bonus-armor.j`, defenders paused at fixed armor, armor 10 = x0.625, each bonus row
+beside a plain control):
+
+| Term | 1.29.2 | Before #2217 |
+|---|---|---|
+| Searing Arrows 3 (+30) | 0.625 x (roll + 30), 36.3-41.9 | 0.625 x roll + 30, 46.9-53.1 |
+| Trueshot 2 with Searing 3 | 0.625 x (roll x pct + 30), 39.4-44.4 | (0.625 x roll + 30) x 1.2, 57-60 |
+| Wind Walk 3 backstab (+100) | 0.625 x (roll + 100), 83.8-95.6 | 0.625 x roll + 100, 121-133 |
+| Black Arrow 3 (+20), Cold Arrows 3 (+15) | 0.625 x (roll + bonus) | never fired (#2264) |
+| Critical Strike x4 on a Hardened Skin giant | 4 x (roll - 12), at most 152 | 4 x roll - 12, at most 184 |
+| Claws of Attack +12 (an item's `AIat`), Orb of Fire +5 | 0.625 x (roll + bonus) | the same: they raise the unit's damage |
+
+Only Trueshot of the percent terms was measured; the rest share its sum (#2265). Thorns Aura, Spiked Carapace and Cleave
+take the hit after step 4 times the share, before the attack type and armor; which part of the hit retail gives them
+is not measured (#2266). `wc3_flat_bonus_order.*` covers the arrow bonus under armor and Hardened Skin before crit.
 
 `S_AttackHitAllowed(attacker, primary, victim)` applies the Ethereal gate to primary hits, Moon Glaive bounce candidates,
 Cleave victims, and Human weapon splash victims. Secondary effects carry the weapon selected for the primary target;

@@ -9,7 +9,8 @@
 #include "../skills/s_skills.h"
 
 #define BSH_BONUS 30.0f  // damage; the fixture's AHbh DataC1, not retail's 25, so a hardcoded bonus cannot pass
-#define BSH_HIT 40.0f    // damage; the already mitigated attack S_ResolveAttackHit lands
+#define BSH_HIT 40.0f    // damage; the attack's roll S_ResolveAttackHit lands (Hero attack: 1.0 against every type here)
+#define BSH_ARMOR10 0.625f // damage factor of armor 10 with constants unloaded, 1 / (1 + 0.06 x 10); the attack takes it
 #define BSH_LIFE 1000.0f // hit points; every target's, far above one swing
 
 /* Player 1's damage events in order: how many and the first two amounts. */
@@ -35,6 +36,11 @@ static cstring_t const bsh_jass =
     "  call BJassAssert(bsh_n == 2, \"two damage events\")\n"
     "  call BJassAssert(RAbsBJ(bsh_dmg[0] - 30.0) < 0.001, \"the bonus first, whole\")\n"
     "  call BJassAssert(RAbsBJ(bsh_dmg[1] - 40.0) < 0.001, \"the attack second\")\n"
+    "endfunction\n"
+    "function bsh_check_armored takes nothing returns nothing\n"
+    "  call BJassAssert(bsh_n == 2, \"two damage events at armor 10\")\n"
+    "  call BJassAssert(RAbsBJ(bsh_dmg[0] - 30.0) < 0.001, \"the bonus first, whole at armor 10\")\n"
+    "  call BJassAssert(RAbsBJ(bsh_dmg[1] - 25.0) < 0.001, \"the attack second, armor's 0.625 of 40\")\n"
     "endfunction\n"
     "function bsh_check_hero takes nothing returns nothing\n"
     "  call BJassAssert(bsh_n == 2, \"two damage events on a hero\")\n"
@@ -87,8 +93,8 @@ TEST(wc3_bash_own_event, the_bonus_is_its_own_spell_damage_event_before_the_atta
     atk->s.player = 0;
     atk->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','H','b','h'), .level = 1);
     /* Large at armor 10 and Medium: the bonus takes neither armor nor the attack's type. */
-    T_FEQ(bsh_swing(atk, 2, 10.0f, NULL), BSH_HIT + BSH_BONUS, 0.001f);
-    T_ASSERT(bsh_check("bsh_check_full"));
+    T_FEQ(bsh_swing(atk, 2, 10.0f, NULL), BSH_HIT * BSH_ARMOR10 + BSH_BONUS, 0.001f);
+    T_ASSERT(bsh_check("bsh_check_armored"));
     T_FEQ(bsh_swing(atk, 1, 0.0f, NULL), BSH_HIT + BSH_BONUS, 0.001f);
     T_ASSERT(bsh_check("bsh_check_full"));
     T_FEQ(bsh_swing(atk, 5, 0.0f, NULL), BSH_HIT + BSH_BONUS * 0.7f, 0.001f);

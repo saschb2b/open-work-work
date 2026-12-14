@@ -22,7 +22,8 @@ void free_slk_rows(slkTestData_t *);
 
 #define MT(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define MT_LIFE 500.0f // hit points; every unit's, above the 100 damage of the one hit a test resolves
-#define MT_HIT 100 // damage; the already mitigated amount of that hit
+#define MT_HIT 100 // damage; the roll of that hit, landing whole on a Large unit at armor 0
+#define MT_DEF_LARGE 2u // WC3 defType index for Large; Normal and Pierce deal 1.0 to it, so a hit lands as rolled
 #define MT_EDGE 4 // tiles; the map's first raised column, so x from 512 on is high ground
 #define MT_LOW 192.0f // world x; a place on the low ground (tile 1)
 #define MT_HIGH 832.0f // world x; a place on the high ground (tile 6)
@@ -157,7 +158,7 @@ static edict_t *mt_unit(uint32_t class_id, uint32_t player, float x) {
     edict_t *ent = alloc_test_unit(class_id, x, 64.0f);
     ent->s.player = player; ent->svflags |= SVF_MONSTER; ent->targtype = TARG_GROUND;
     ent->health.value = ent->health.max_value = MT_LIFE;
-    ent->unit_state->armor_value = 0;
+    ent->unit_state->armor_value = 0, ent->unit_state->defense_type = MT_DEF_LARGE;
     ent->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .range = 90.0f);
     ent->unit_state->attack2 = MAKE(unitAttack_t, .type = ATK_NONE);
     memset(ent->unit_state->ranks, 0, sizeof(ent->unit_state->ranks));
