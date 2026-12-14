@@ -209,7 +209,7 @@ static void MainMenu_KeyEvent(int key, bool down) {
     (void)down;
 }
 
-void MainMenu_BeginEditionSwitch(void) {
+static void MainMenu_BeginEditionSwitch(void) {
     if (!main_menu.MainMenuFrame) return;
     UI_DialogWar3Hide(&main_dialog);
     M_TransitionToAction(MainMenu_FinishEditionSwitch);
@@ -285,12 +285,18 @@ void MainMenu_ShowDisconnected(void) {
 
 /* Rejoin on the disconnect notice: the client connects ("rejoin") and the box says so until the game's loading screen
  * takes over; Cancel ends the attempt. A failed rejoin brings the notice back with why (menu_disconnected). */
-void MainMenu_Rejoin(void) {
+static void MainMenu_Rejoin(void) {
     if (UI_GetCurrentScreen() != &mainMenuScreen) return; /* the notice's own button; its box lives on this screen */
     mi.Cmd_ExecuteText("rejoin\n");
     UI_DialogWar3Show(&main_dialog, &(uiDialogWar3Config_t){ .message = "Rejoining the game...",
         .icon = UI_DIALOG_WAR3_ICON_MESSAGE, .buttons = UI_DIALOG_WAR3_BUTTONS_OK, .ok_command = "disconnect\nmenu_main",
         .ok_text = "Cancel" });
+}
+
+/* The screen's commands, registered once per process by UI_RegisterMenuCommands. */
+void MainMenu_RegisterCommands(void) {
+    mi.Cmd_AddCommand("menu_edition", MainMenu_BeginEditionSwitch);
+    mi.Cmd_AddCommand("menu_rejoin", MainMenu_Rejoin);
 }
 
 uiScreen_t mainMenuScreen = {

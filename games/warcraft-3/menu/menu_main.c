@@ -166,7 +166,6 @@ static const menucommand_t menu_commands[] = {
     { "menu_credits", M_ShowCreditsMenu },
     { "menu_quit", UI_MenuQuit_f },
     { "menu_disconnected", UI_MenuDisconnected_f },
-    { "menu_rejoin", MainMenu_Rejoin },
     { "menu_game_ended", M_GameEnded_f },
     { "menu_realm_select", UI_MenuRealmSelect_f },
     { "menu_options_gameplay", UI_MenuOptionsGameplay_f },
@@ -205,7 +204,6 @@ static const menucommand_t menu_commands[] = {
     { "menu_game_setup_start", UI_MenuGameSetupStart_f },
     { "menu_game_setup_start_ok", GameSetup_StartOk_f },
     { "menu_ingame", UI_ClearScreen },
-    { "menu_edition", MainMenu_BeginEditionSwitch },
     { "menu_single_player_campaign_back", SinglePlayerMenu_BackCampaign },
     { "menu_single_player_campaign_human", UI_MenuCampaignHuman_f },
     { "menu_single_player_campaign_orc", UI_MenuCampaignOrc_f },
@@ -534,6 +532,7 @@ void UI_RegisterMenuCommands(void) {
         mi.Cmd_AddCommand(menu_commands[i].name, menu_commands[i].func);
     ViewReplay_RegisterCommands();
     CustomCampaign_RegisterCommands();
+    MainMenu_RegisterCommands();
     ui_menu_commands_registered = true;
 }
 
