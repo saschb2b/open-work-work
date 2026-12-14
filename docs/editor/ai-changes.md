@@ -18,7 +18,7 @@ wrong object without any error. Three pieces close that gap:
 
 The map has a revision that goes up by one at every change: an edit (also one inside an open batch), an undo, a redo,
 another map opened, closed or brought to the front by its tab. It never goes back, across maps and tabs. `ed_info`
-shows it (`rev=R`), and so does every `ed_end`, which `tools/oww.py editor` and the MCP tool append to each request
+shows it (`rev=R`), and so does every `ed_end`, which `tools/oww.py editor` appends to each request
 (`batch end edits=N history=done/count rev=R`). The AI keeps the last revision it saw.
 
 ## `ed_changes`
