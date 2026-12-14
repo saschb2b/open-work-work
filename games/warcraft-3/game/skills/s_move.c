@@ -119,8 +119,12 @@ static wc3MovementTypeMap_t const movement_types[] = {
 static edict_t *trymove_self = NULL;
 static edict_t *trymove_blocker = NULL;  /* unit that rejected the last candidate (NULL = clear or terrain) */
 static edict_t *trymove_colliders[MAX_MOVE_COLLIDERS];
+/* The facing a unit had before its last turn and the tick it turned on: unit_turn_toward writes it and the step of
+ * the same think reads it (move_turn_share), so a transient of one think that is never saved. */
+static struct { edict_t const *ent; uint32_t time; float before; } move_last_turn;
 
 static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy_t policy);
+static float move_turn_share(edict_t const *self, float window);
 static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy);
 static bool move_displacement_steer(edict_t *self, moveAvoidPolicy_t policy);
 static bool move_cell_walker(edict_t const *unit);
@@ -903,7 +907,7 @@ static void unit_moveindirection_policy(edict_t *self,
 
     /* Only an admitted, positive-speed translation gets a Walk pose. Speed
      * modifiers are sampled here on every tick, not captured at route setup. */
-    float dist = unit_movedistance(self);
+    float dist = unit_movedistance(self) * move_turn_share(self, window);
     if (dist <= 0.0f) {
         move_stand_without_translation(self);
         return;
@@ -1018,6 +1022,7 @@ static void unit_turn_toward(edict_t *self, float target, uint32_t from) {
     float const cross = facing.x * goal.y - facing.y * goal.x;
     float const dot   = facing.x * goal.x + facing.y * goal.y;
     float turn = self->unitinfo.TurnSpeed;
+    move_last_turn.ent = self, move_last_turn.time = level.time, move_last_turn.before = self->facing;
     self->facestep = 0.0f; /* the unit's own turn ends a SetUnitFacingTimed turn (m_facing.c) */
     /* The unit's turn speed: its UnitData turnRate from spawn, or what SetUnitTurnSpeed stored (it read the row,
      * so the native changed nothing). It is radians per retail movement update of 0.03 s (Warcraft III.exe 1.29.2:
@@ -1052,6 +1057,16 @@ int32_t unit_turn_lag(edict_t const *self, float off, float tol, uint32_t from) 
     if (off <= tol || rate <= 0.0f) return 0;
     steps = (uint32_t)ceilf((off - tol) / rate) + 1;
     return (int32_t)(level.time + MOVE_TURN_EPOCH) - (int32_t)((move_turn_base(from) + steps) * MOVE_TURN_STEP);
+}
+
+/* The share of this tick's step a unit that turned into its PropWindow this tick flies: 1.29.2 checks the window
+ * before it turns on each 0.03 s update, so it moves from the update after the one that turned it within, as an
+ * attack swings (unit_turn_lag). Fix (#2180): it moved the whole tick's step, so a Zeppelin sent 90 degrees off had
+ * flown 27 by 0.1 s where 1.29.2's had flown 5 (zeppelin-load.j). */
+static float move_turn_share(edict_t const *self, float window) {
+    if (move_last_turn.ent != self || move_last_turn.time != level.time || self->unitinfo.TurnSpeed <= 0.0f) return 1.0f;
+    float const off = fabsf(angle_wrap(self->movement->heading - move_last_turn.before));
+    return off < window ? 1.0f : MIN(1.0f, MAX(0.0f, (float)(unit_turn_lag(self, off, window, 0) + MOVE_TURN_STEP) / FRAMETIME));
 }
 
 /* A structure keeps its facing; a rooted Ancient follows a target only when its Root ability says so. The attack's
