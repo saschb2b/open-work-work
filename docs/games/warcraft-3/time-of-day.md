@@ -99,6 +99,10 @@ bars deterministic.
 This mirrors the important Warsmash ownership rule: the clock model does **not** advance itself. It is a presentation of the
 authoritative simulation time.
 
+The dial's sky is a sphere that turns with the `Stand` sequence: frame 0 (midnight) faces the moon, 30000 (noon) the
+sun, and the dawn and dusk flashes are material alpha keys at 15000 and 45000. It needs back-face culling to show one
+picture ([face culling](../../architecture/model-shader.md#face-culling), #1876).
+
 Natural Neutral Hostile creep sleep is another consumer of this same clock. Eligible idle creeps use `G_IsNight()` and the
 MiscData Dawn/Dusk thresholds; they do not maintain an independent sleep timer. See [Neutral Creep Sleep](creep-sleep.md).
 
