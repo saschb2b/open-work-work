@@ -1190,6 +1190,7 @@ static void animate_dead_execute(edict_t *caster, spellTarget_t st, abilityitem_
         selected->vertex_color = MAKE(color32_t, 255, 0, 0, 255);
         G_SetUnitFlag(selected, UNIT_FLAG_VERTEX_COLOR_SET, true);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, selected, NULL, true);
+        G_PublishSummonEvents(caster, selected); /* 1.29.2 fires SUMMON for each raised unit at EFFECT (#1379) */
         count++;
     }
 }
@@ -1745,6 +1746,7 @@ static void resurrection_execute(edict_t *caster, spellTarget_t st, abilityitem_
         G_ReviveCorpse(selected, 1.0f);
         if (raised_invulnerable) G_SetUnitFlag(selected, UNIT_FLAG_INVULNERABLE, true);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, selected, NULL, true);
+        G_PublishSummonEvents(caster, selected); /* 1.29.2 fires SUMMON for each revived unit at EFFECT (#1379) */
         count++;
     }
 }
