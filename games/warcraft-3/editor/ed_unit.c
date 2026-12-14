@@ -563,3 +563,8 @@ void Ed_UnitPalette(float min_w) {
     }
     nk_end(nk);
 }
+
+bool Ed_UnitFixedFacing(uint32_t id) {
+    FOR_EACH_ARRAY(edUnitObj_t, o, edu.objects) if (o->b.value == id) return W3_FixedFacing(o->kind);
+    return false;
+}

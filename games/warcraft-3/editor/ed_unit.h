@@ -91,5 +91,10 @@ bool Ed_UnitPlacing(dooUnit_t *u);
 bool Ed_ChosenSite(w3UnitSite_t *site);
 void Ed_DrawUnitPlacing(struct nk_command_buffer *out);
 void Ed_StartApply(edCmd_t *cmd, bool forward);
+/* Whether a unit record keeps its facing when mirrored or turned (a symmetry's copy, a turned paste): a building, item
+ * or start location, as the Unit palette knows the id (a custom object by its base), faces BuildingAngle in World
+ * Editor and the game draws a building at it, so a mirrored or turned facing (270 made 90) is one no placement has. An
+ * id the palette lacks turns. */
+bool Ed_UnitFixedFacing(uint32_t id);
 
 #endif

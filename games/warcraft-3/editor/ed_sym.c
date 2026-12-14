@@ -5,7 +5,7 @@
  * rest, mirrored or turned about the centre of war3map.w3e's vertices or a vertex picked with the eyedropper
  * (ed_symcentre.c): the vertices as they are (heights, tiles,
  * cliffs, water, flags), the doodads and units, each copy facing the mirrored or turned way but a building, item or
- * start location, which keeps BuildingAngle's facing (Ed_SymKeepsFacing), and the regions and cameras, each copy
+ * start location, which keeps BuildingAngle's facing (Ed_UnitFixedFacing), and the regions and cameras, each copy
  * named "<name> N" (Ed_SymMark). What stood in the rest is removed, but a region or camera the triggers name, which
  * stays and is counted on the status bar. A copy of a player's unit is owned by the player whose start location the
  * copy of the first player's start location lands nearest, else by the first player of war3map.w3i (then of the 24)
@@ -135,11 +135,11 @@ static void Ed_SymPoint(edSymPart_t const *p, uint32_t k, float const in[2], flo
     float const dx = in[0] - p->c[0], dy = in[1] - p->c[1];
     out[0] = p->c[0] + m[0] * dx + m[1] * dy, out[1] = p->c[1] + m[2] * dx + m[3] * dy;
 }
-static float Ed_SymFacing(edSymPart_t const *p, uint32_t k, float a) {
-    int8_t const *m = ed_sym_modes[p->mode].m[k];
+float Ed_TurnFacing(int8_t const m[4], float a) {
     float const t = atan2f(m[2] * cosf(a) + m[3] * sinf(a), m[0] * cosf(a) + m[1] * sinf(a));
     return t < 0 ? t + 2 * (float)M_PI : t;
 }
+static float Ed_SymFacing(edSymPart_t const *p, uint32_t k, float a) { return Ed_TurnFacing(ed_sym_modes[p->mode].m[k], a); }
 
 /* Whether a copy lands on a point outside the part: one of the part's points on the map that a copy takes there (the
  * inverse of a mode's transform is its transpose). About the map's centre every point is; about a picked one the
@@ -242,14 +242,6 @@ static void Ed_SymOwners(edSymPart_t const *p, int32_t owners[ED_SYM_MAX][ED_SYM
     }
 }
 
-/* Whether a unit record's copies keep its facing: a building, item or start location, as the Unit palette knows the
- * id (a custom object by its base), faces BuildingAngle in World Editor and the game draws a building at it, so a
- * mirrored or turned facing (270 made 90) gave a copy a facing no placement has. An id the palette lacks turns. */
-static bool Ed_SymKeepsFacing(uint32_t id) {
-    FOR_EACH_ARRAY(edUnitObj_t, o, edu.objects) if (o->b.value == id) return W3_FixedFacing(o->kind);
-    return false;
-}
-
 /* Copy k of record i of a layer as a placement at index of its list, numbered number: where and how it faces, and a
  * unit's owner. False, logged, for a start location whose player found no other to become, which would be a second
  * start of its player. */
@@ -268,7 +260,7 @@ static bool Ed_SymCopy(edSymPart_t const *p, uint32_t k, edLayer_t l, uint32_t i
     int32_t const to = u->player < ED_SYM_SLOTS ? owners[u->player] : -1;
     if (to >= 0 && u->color == u->player) u->color = (uint32_t)to; /* a unit in its player's colour takes the new one */
     if (to >= 0) u->player = (uint32_t)to;
-    if (!Ed_SymKeepsFacing(u->id)) u->angle = Ed_SymFacing(p, k, u->angle);
+    if (!Ed_UnitFixedFacing(u->id)) u->angle = Ed_SymFacing(p, k, u->angle);
     return true;
 }
 
