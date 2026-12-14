@@ -845,6 +845,15 @@ void CMD_CancelCommand(edict_t *ent) {
             Get_Commands_f(ent);
             return;
         }
+        /* A training or researching structure's Cancel button drops the last item, as the Cancel order does (#1874). */
+        if (G_UnitIsStructure(producer) && G_ProductionQueueCount(producer) && G_IssueCancelOrder(producer)) {
+            if (ent->client->connected) {
+                G_RefreshResourceBar(ent);
+                Get_Portrait_f(ent);
+            }
+            Get_Commands_f(ent);
+            return;
+        }
     }
     if (!G_CancelBuildPlacement(ent) && !G_CancelTargetMode(ent)) {
         Get_Commands_f(ent);
