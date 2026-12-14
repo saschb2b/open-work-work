@@ -1402,13 +1402,14 @@ bool S_SpellIsHeld(edict_t const *unit) {
 bool S_SpellIsCasting(edict_t const *unit) { return spell_cast_holds(unit) || S_SpellIsHeld(unit); }
 
 /* Whether the caster faces `at`, its cast's target, closely enough to start its cast point. A cast at nothing (NULL)
- * or at itself, an item's or an instant spell's, a structure's and a unit's without turnRate face anything
- * (attack_faces_target). */
-static bool spell_cast_faces(edict_t const *caster, uint32_t code, edict_t const *item, vec2_t const *at) {
+ * or at itself, an instant spell's, a structure's and a unit's without turnRate face anything (attack_faces_target).
+ * Fix (#1563): an item's use turns too. 1.29.2's Paladin fired a Flare Gun at a point 90 degrees off 0.11 s after
+ * UnitUseItemPoint (item-use-order.j); every item's cast faced anything here and fired inside the call. */
+static bool spell_cast_faces(edict_t const *caster, uint32_t code, vec2_t const *at) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     vec2_t dir;
 
-    if (!at || item || (spell && (spell->flags & AB_INSTANT)) || !unit_canface(caster) || !caster->data.UnitData ||
+    if (!at || (spell && (spell->flags & AB_INSTANT)) || !unit_canface(caster) || !caster->data.UnitData ||
         caster->data.UnitData->turnRate <= 0.0f) return true;
     dir = Vector2_sub(at, &caster->s.origin2);
     return Vector2_len(&dir) <= 0.001f || cosf(atan2f(dir.y, dir.x) - caster->facing) >= cosf(SPELL_CAST_FACING);
@@ -1416,8 +1417,7 @@ static bool spell_cast_faces(edict_t const *caster, uint32_t code, edict_t const
 
 static bool spell_cast_thinker_faces(edict_t *thinker, edict_t const *caster) {
     edict_t const *goal = spell_cast_goal(thinker);
-    return spell_cast_faces(caster, thinker->class_id, G_GetChannel(thinker)->source_item,
-                            goal && goal != caster ? &goal->s.origin2 : NULL);
+    return spell_cast_faces(caster, thinker->class_id, goal && goal != caster ? &goal->s.origin2 : NULL);
 }
 
 /* The end of a cast's backswing: the caster takes up the order its cast interrupted (S_SpellInterrupt) while that
@@ -1543,7 +1543,10 @@ static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
         return false;
     }
     if (cast->phase == CAST_TURN) {
-        if (turn && !spell_cast_thinker_faces(thinker, caster)) unit_facegoal(caster);
+        /* Fix (#1563): not in the frame the turn began (phase_end, spell_cast_start). A script's order runs before
+         * G_RunEntities, so the thinker turned a whole frame in the order's frame and a Flare Gun 90 degrees off
+         * fired at 0.00 s; 1.29.2's first turn update comes after the order, and it fired at 0.11 s. */
+        if (turn && G_Time() > cast->phase_end && !spell_cast_thinker_faces(thinker, caster)) unit_facegoal(caster);
         if (!spell_cast_thinker_faces(thinker, caster)) return false;
         cast->phase = CAST_POINT;
         cast->phase_end = G_Time() + spell_cast_ms(caster, thinker->class_id, cast->source_item, false);
@@ -1565,7 +1568,7 @@ static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
 /* A cast that reached its target's range, or was ordered in range, begins: the caster turns to its target, and one
  * already facing it with no cast point (an instant spell's with a backswing) takes effect at once. */
 static void spell_cast_start(edict_t *thinker, edict_t *caster) {
-    G_GetChannel(thinker)->phase = CAST_TURN;
+    G_GetChannel(thinker)->phase = CAST_TURN, G_GetChannel(thinker)->phase_end = G_Time(); /* the turn's first frame */
     unit_setmove(caster, &spell_turn_move);
     caster->goalentity = spell_cast_goal(thinker);
     if (spell_cast_think(thinker, caster, false)) S_SpellTargetApproachThink(thinker);
@@ -1682,7 +1685,7 @@ static bool spell_cast_begin(spellCast_t const *c) {
         S_SpellPublishOrder(c->caster, c->code, S_AbilityOrder(c->caster, c->code), &aim);
     }
     if (!spell_cast_ms(c->caster, c->code, c->item, false) && !spell_cast_ms(c->caster, c->code, c->item, true) &&
-        spell_cast_faces(c->caster, c->code, c->item, at))
+        spell_cast_faces(c->caster, c->code, at))
         return spell_cast_now(c);
     if (!(thinker = spell_cast_thinker(c))) return false;
     /* A tree is held in build, the thinker standing at its centre, as an approach's tree is (spell_cast_resolve). */
