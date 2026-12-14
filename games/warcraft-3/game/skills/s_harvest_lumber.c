@@ -108,6 +108,7 @@ static harvestLumberTuning_t harvest_lumber_tuning(edict_t const *ent) {
 
 void harvest_cooldown(edict_t *ent);
 void harvest_swing(edict_t *ent);
+static void ai_swing(edict_t *ent);
 void harvest_walkback(edict_t *ent);
 void harvest_walk(edict_t *ent);
 
@@ -882,8 +883,8 @@ static void ai_chop(edict_t *ent) {
     }
 }
 
-static void ai_swing(edict_t *ent) {
-    unit_runwait(ent, ai_chop);
+static void ai_backswing(edict_t *ent) {
+    unit_runwait(ent, harvest_cooldown);
 }
 
 static void ai_cooldown(edict_t *ent) {
@@ -892,20 +893,44 @@ static void ai_cooldown(edict_t *ent) {
 
 static umove_t harvest_move_walk = { "walk", ai_walktree, NULL, CAbilityHarvest, .travel = true };
 static umove_t harvest_move_walkback = { "walk", ai_harvest_walkback, NULL, CAbilityHarvest, .travel = true };
-static umove_t harvest_move_swing = { "attack", ai_swing, harvest_cooldown, CAbilityHarvest };
+static umove_t harvest_move_swing = { "attack", ai_swing, NULL, CAbilityHarvest };
+static umove_t harvest_move_backswing = { "attack", ai_backswing, NULL, CAbilityHarvest };
 static umove_t harvest_move_cooldown = { "stand ready", ai_cooldown, NULL, CAbilityHarvest };
 
+/* The chop lands at the damage point (at once for a point of 0); the swing's attack animation plays on through the
+ * backswing, so the move is swapped without unit_setmove, which would pick the sequence again. */
+static void ai_swing(edict_t *ent) {
+    if (ent->wait > 0 && (ent->wait = unit_waittick(ent->wait)) > 0) return;
+    ai_chop(ent);
+    if (ent->currentmove == &harvest_move_swing)
+        ent->currentmove = &harvest_move_backswing, ent->wait = ent->data.UnitWeapons->attack1.backswingPoint;
+}
+
+/* The seconds a wait of W takes in server ticks (unit_waittick). */
+static float harvest_wait_ticks(float w) {
+    float spent = 0.0f;
+    while (w > 0.0f) w = unit_waittick(w), spent += FRAMETIME / 1000.0f;
+    return spent;
+}
+
+/* Fix (#1673): the next swing starts Dur after the last one began. 1.29.2 took a tree's life every 1.10 s for a
+ * Peasant (Ahar Dur 1.1) and every 1.35 s for a Ghoul (Ahrl 1.35), and a full worker walked off when the backswing
+ * ended. This ran at the attack animation's end and then waited all of Dur: a Peasant chopped every 2.0 s. */
 void harvest_cooldown(edict_t *ent) {
     harvestLumberTuning_t const tuning = harvest_lumber_tuning(ent);
+    UnitWeapon_t const *swing = &ent->data.UnitWeapons->attack1;
+    float const rest = tuning.cooldown - harvest_wait_ticks(swing->damagePoint) - harvest_wait_ticks(swing->backswingPoint);
 
     if ((ent->harvest ? ent->harvest->lumber : 0) >= tuning.lumber_capacity) {
         if (S_HarvestYieldQueuedOrder(ent)) return;
         harvest_walkback(ent);
     } else if (M_IsDead(ent->goalentity)) {
         look_for_another_tree(ent);
+    } else if (rest <= 0.0f) {
+        harvest_swing(ent);
     } else {
         unit_setmove(ent, &harvest_move_cooldown);
-        ent->wait = tuning.cooldown;
+        ent->wait = rest;
     }
 }
 
