@@ -51,6 +51,12 @@ void AbilityHowlOfTerror_Execute(edict_t *caster, spellTarget_t st, abilityitem_
         default: return CAbilitySimpleSpell(ent, msg, call); \
         } \
     }
+/* A ward spell (Sentry Ward, Healing Ward, Stasis Trap, Serpent Ward): BZ_SIMPLE_SPELL_PROC whose target point must
+ * be walkable terrain (S_WardSpellValidate, #1813). */
+#define BZ_WARD_SPELL_PROC(NAME) \
+    void NAME##_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell); \
+    BZ_VALIDATED_SPELL_PROC(NAME, S_WardSpellValidate, NAME##_Execute) \
+    void NAME##_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell)
 #define BZ_COMMAND_PROC(NAME) \
     static void NAME##_Command(edict_t *clent); \
     BZ_ABILITY_PROC(C##NAME) { \
@@ -601,6 +607,7 @@ float S_WarDrumsAttackBonus(edict_t *unit);
 float S_ManaShieldDamage(edict_t *target, float damage);
 void S_SummonUnits(edict_t *caster, uint32_t unit_id, uint32_t count, float duration);
 void S_SummonAbilityUnits(edict_t *caster, uint32_t code, spellTarget_t const *target);
+bool S_WardSpellValidate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);
 edict_t *S_SummonAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration);
 edict_t *S_SummonAbilityAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration);
 edict_t *S_SummonQuietAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration);

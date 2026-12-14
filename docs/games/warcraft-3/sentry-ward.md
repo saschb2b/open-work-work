@@ -17,6 +17,31 @@ Point cast summons an invisible timed detection ward. True sight comes from the
 ward unit's `Adt1` (`CAbilityDetector`, `code=Adet`) detect range (`Rng`), not
 from `Aeye` Data cells (`Aeye` has no DataA–I).
 
+## Target point
+
+**Measured, #1813.**
+
+1.29.2 refuses every ward spell aimed at terrain units can't walk on. `IssuePointOrder` returns false and no mana is
+spent wherever `IsTerrainPathable(x, y, PATHING_TYPE_WALKABILITY)` answers true. That covers `war3map.wpm` and the
+doodads' pathing textures, such as Lost Temple's `LRrk` rocks round (-2496, 1024), which is why
+`unit-stealth-cargo.j`'s ward 100 north of (-2512, 944) never appeared.
+
+| Target | Sentry Ward, Healing Ward, Stasis Trap, Serpent Ward | Blizzard |
+| --- | --- | --- |
+| unwalkable terrain pathing (rock doodad, wpm) | refused | taken |
+| a tree's cell (destructable pathing) | taken | taken |
+| under a unit or a structure | taken | taken |
+| open ground | taken | taken |
+
+Every point of a 17 x 17 grid at 32 units round the rock agrees with this: 289 of 289 for Sentry Ward, and 54 of 54
+for Healing Ward and Stasis Trap. Probe: `tools/parity/probes/ward-target-pathing.j`.
+
+`BZ_WARD_SPELL_PROC` (`skills/s_skills.h`) gives `CAbilityEvilEye`, `CAbilityHealingWard`, `CAbilityStasisTrap` and
+`CAbilitySerpentWard` `S_WardSpellValidate` (`skills/s_wards.c`) as their `A_VALIDATE`. It reads
+`CM_GetTerrainPathingFlagsAt`, the same flags the JASS native reads. The spell pipeline asks `A_VALIDATE` when the order
+is issued, so the order fails before it approaches or pays. Test: `games/warcraft-3/game/tests/t_ward_target_pathing.c`.
+Other point summons (Inferno, Land Mine) are not measured.
+
 ## Authoritative Fields
 
 | Field | Meta | Stock Aeye TFT | Stock AIsw TFT | Runtime meaning |
