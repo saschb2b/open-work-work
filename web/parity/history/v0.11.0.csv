@@ -40,7 +40,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Sound,Ambient sound on custom campaign screens,I857,857,2026-12-13,2026-12-13,1131,2026-12-13,1131
 2026-12-13,Gameplay,Difficulty of custom campaign missions,I859,859,2026-12-13,2026-12-13,976,2026-12-13,976
 2026-12-13,Map scripts,Arrow key events,I865,865,2026-12-13,2026-12-13,925,2026-12-13,925
-2026-12-13,Computer players,Retreat of a wounded computer unit,I868,868,2026-12-13,,,,
+2026-12-13,Computer players,Retreat of a wounded computer unit,I868,868,2026-12-13,2026-12-13,956,,
 2026-12-13,Computer players,Computer Hero item pickup range,I869,869,2026-12-13,2026-12-13,918,2026-12-13,918
 2026-12-13,Computer players,Issued-order events for AI casts,I872,872,2026-12-13,2026-12-13,926,2026-12-13,926
 2026-12-13,Computer players,Heal orders of creeps at the start,I873,873,2026-12-13,2026-12-13,944,2026-12-13,944

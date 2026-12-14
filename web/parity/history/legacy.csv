@@ -4,7 +4,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-02,Multiplayer,Recording and playback of games,P14,552,2026-12-02,2026-12-12,621,,
 2026-12-02,Multiplayer,Pausing a LAN game,P14,554,2026-12-02,2026-12-13,691,,
 2026-12-02,Multiplayer,Lobby team and visibility options,P14,555,2026-12-02,2026-12-12,627,,
-2026-12-02,Multiplayer,Observer and referee slots,P14,556,2026-12-02,2026-12-13,657,,
+2026-12-02,Multiplayer,Observer and referee slots,P14,556,2026-12-02,2026-12-13,657,2026-12-13,927
 2026-12-02,Multiplayer,Chat recipients,P14,571,2026-12-02,2026-12-13,672,,
 2026-12-02,Multiplayer,Guest race and colour selection,P14,572,2026-12-02,2026-12-13,646,,
 2026-12-02,Interface,Gameplay and sound settings,P14,560,2026-12-02,2026-12-13,704,,
@@ -313,7 +313,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Map scripts,GroupPointOrder formation,I682,682,2026-12-13,2026-12-13,754,2026-12-13,754
 2026-12-13,Map scripts,Current order after completion,I683,683,2026-12-13,2026-12-13,727,2026-12-13,727
 2026-12-13,Map scripts,CreateUnit structure alignment,I684,684,2026-12-13,2026-12-13,772,2026-12-13,772
-2026-12-13,Gameplay,Movement toward an unreachable point,I685,685,2026-12-13,,,,
+2026-12-13,Gameplay,Movement toward an unreachable point,I685,685,2026-12-13,2026-12-13,812,,
 2026-12-13,Gameplay,Paths of crossing armies,I686,686,2026-12-13,2026-12-13,775,,
 2026-12-13,Interface,Race-specific idle worker icon,P687,,,2026-12-13,687,,
 2026-12-13,Map scripts,Hero revival orders,I692,692,2026-12-13,2026-12-13,915,2026-12-13,915
