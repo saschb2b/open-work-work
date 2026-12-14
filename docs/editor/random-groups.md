@@ -46,7 +46,9 @@ type, where nothing is a choice too. Delete Set and Copy Set work on the chosen 
 **Item Tables.** The tables by name, Add Table (`WESTRING_ITEMTABLES_UNTITLEDTABLE`) and Delete Table, the name
 field, and the chosen table as the properties dialogs list a custom one: a line a set, its items under it with their
 chances. New Set and Delete Set; New Item opens the chooser on the items with a chance field (what the set's items
-leave of 100) and adds what it returns to the chosen set; Edit Item opens it on the chosen item; Delete Item.
+leave of 100) and adds what it returns to the chosen set; Edit Item opens it on the chosen item; Delete Item. The list
+and its buttons are the ones a placed object's own sets use ([creep drops](creep-drops.md)), the chances in a column
+of their own. Opened from a properties dialog's Edit Map Item Tables, OK and Cancel go back to that dialog.
 
 ## What a placed object holds a table by
 
@@ -59,15 +61,13 @@ destructible drops from the table (`dropTable`).
 - World Editor asks before it deletes a group or table in use, or changes a position's type, and then resets the
   placed objects (`WESTRING_RG_CONFIRM_DELETEGROUP`, `_DELETEPOS`, `_CHANGETYPE1`,
   `WESTRING_ITEMTABLES_CONFIRM_DELETETABLE`); the editor does not offer those edits.
-- World Editor's chooser is its Unit palette with the race, level and class menus and, for a position, the "any
-  level" random types (`YYU1`, `YiI1` and such). The editor's is a list by name; a set that holds a random type keeps
-  it and shows its id.
+- World Editor's chooser is its Unit palette with the race, level and class menus. The editor's is a list by name,
+  with Any (a random item by level and class, [creep drops](creep-drops.md#the-item-chooser)) over it for items; a
+  unit position's "any level" random type (`YYU1` and such) is kept and shown by its id.
 - Edit Types (`WESTRING_RG_EDITTYPES`) has no part in `[RandomGroupsDialog]`; it stands after the name field. Where
   1.29.2 puts it, how many positions its menu offers, a new set's starting chance and the item table's
   Redistribute Chances (`WESTRING_ITEMTABLE_CM_REDISTCHANCES`) are not compared with the original.
 - The set list's columns share the list's width; World Editor's can be dragged wider.
-- Edit Map Item Tables in the properties dialogs of placed objects ([object properties](object-properties.md)) does
-  not open this dialog yet.
 
 ## Tests
 
