@@ -5526,6 +5526,7 @@ void G_ActivateScriptedDestructable(edict_t *ent,
                                     float facing,
                                     float scale,
                                     uint32_t variation);
+void G_PutDestructableOnGrid(edict_t *ent);
 bool G_IsDestructable(edict_t const *ent);
 void G_RestoreDestructableData(edict_t *ent);
 bool G_DestructableIsAttackable(edict_t const *ent);
