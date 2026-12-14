@@ -12,7 +12,7 @@ A hero token is the "free hero" of a melee game: while a player holds one, the n
   `MeleeStartingUnits<Race>` calls `SetPlayerState(whichPlayer, PLAYER_STATE_RESOURCE_HERO_TOKENS,
   bj_MELEE_STARTING_HERO_TOKENS)` unless the Random Hero option already gave the player a hero. Both the Reign of
   Chaos and The Frozen Throne scripts do this. A custom map may set any number.
-- `G_HeroTokenPays(player, type_id)` (`games/warcraft-3/game/g_building.c`) is the one rule: the player holds at least
+- `G_HeroTokenPays(player, type_id)` (`games/warcraft-3/game/units/g_building.c`) is the one rule: the player holds at least
   one token and the type is a hero (a `UnitBalance` row with `STR`, `AGI` or `INT` above zero). Everything that
   prices a hero asks it, so they cannot disagree.
 
