@@ -55,7 +55,7 @@ static umove_t attack_move_ranged_cooldown;
 #define ID_POISON_ORB_ABILITY MAKEFOURCC('A','p','o','2')
 #define ID_ORB_OF_SLOW MAKEFOURCC('o','s','l','o')
 #define ID_ORB_SLOW_ABILITY MAKEFOURCC('A','I','s','b')
-#define ATTACK_HELD_HIT_BACK 300.0f // world units; 299-300 in tsc5.j/tsc9.j; how far a held unit's hit attack-moves it
+#define ATTACK_HELD_HIT_BACK 300.0f // world units; 299-300 in tsc5.j/tsc9.j, 300 in flee-distance.j; how far a held or unarmed unit's hit attack-moves it (S_AttackHitBack)
 
 /* Any carried orb whose AbilityData DataE1 == 2 (Enabled Attack Index = 2,
  * retail Iob5 on AIfb/AIcb/AIll/AIob/AIpb/AIzb/AIsb/AIdf) or legacy oven/oslo
@@ -838,6 +838,17 @@ static void attack_survived_hit(edict_t *target, edict_t *attacker, int damage) 
     S_TryUnitAIHitCast(target, attacker, life_before_hit);
 }
 
+/* The Attack order 1.29.2 gives a hit unit that does not retaliate: to the point ATTACK_HELD_HIT_BACK straight away
+ * from its attacker (a held unit, attack_answer_hit; one that cannot fight back, S_AttackFleeHit). An attacker on the
+ * unit's own spot leaves no direction: it attack-moves where it stands (not measured). True when the order is taken. */
+bool S_AttackHitBack(edict_t *target, edict_t const *attacker) {
+    vec2_t const away = Vector2_sub(&target->s.origin2, &attacker->s.origin2);
+    float const len = Vector2_len(&away);
+    vec2_t const point = len > 0.0f ? Vector2_mad(&target->s.origin2, ATTACK_HELD_HIT_BACK / len, &away)
+                                    : target->s.origin2;
+    return unit_issueorder(target, "attack", &point);
+}
+
 /* A unit that can fight back answers a hit: retaliation, or an issued "attack" while an instant cast holds it. TURN is
  * a creep walking home that turns on the hit; HELD is the hold as it stood before the hit's own reactions. */
 static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, bool held) {
@@ -848,11 +859,7 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
      * west, south, east and south (tsc9.j). It took on the enemy beside it on the way. Retaliation issues nothing. An
      * attacker on the unit's own spot leaves no direction: it attack-moves where it stands (not measured). */
     if (held && target->orders->acquire_held) {
-        vec2_t const away = Vector2_sub(&target->s.origin2, &attacker->s.origin2);
-        float const len = Vector2_len(&away);
-        vec2_t const point = len > 0.0f ? Vector2_mad(&target->s.origin2, ATTACK_HELD_HIT_BACK / len, &away)
-                                        : target->s.origin2;
-        unit_issueorder(target, "attack", &point);
+        S_AttackHitBack(target, attacker);
         return;
     }
     S_UnitAbilityEvent(target, A_AUTO_COMBAT_START);
@@ -969,9 +976,12 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
-    if (can_attack(target) && (turn || (!unit_is_walking(target) &&
-        target->orders->creep_guard_phase != CREEP_GUARD_RETURNING)) &&
-        S_SpellIsEnemy(target, attacker)) {
+    bool const idle = turn || (!unit_is_walking(target) && target->orders->creep_guard_phase != CREEP_GUARD_RETURNING);
+    /* Fix (#1580): a unit with no weapon that can reach its attacker, not already fighting, runs from it
+     * (S_AttackFleeHit); it stood and took the hits. */
+    if (idle && S_SpellIsEnemy(target, attacker) && !attack_can_retaliate(target, attacker) &&
+        (!target->currentmove || target->currentmove->proc != CAbilityAttack) && S_AttackFleeHit(target, attacker)) {
+    } else if (can_attack(target) && idle && S_SpellIsEnemy(target, attacker)) {
         attack_answer_hit(target, attacker, turn, held);
     } else if (target->pain) {
         target->pain(target);
@@ -1751,7 +1761,7 @@ static void attack_backdate(edict_t *ent, int32_t lag) {
 /* Start the next swing or shot with `start` (attack_melee, attack_ranged) `lag` ms ago: its cooldown too. */
 static void attack_swing(edict_t *ent, void (*start)(edict_t *), int32_t lag) {
     start(ent);
-    if (lag > 0) ent->unit_state->attack_cooldown_end_time -= (uint32_t)lag;
+    if (lag > 0) ent->unit_state->attack_cooldown_end_time -= (uint32_t)lag, ent->unit_state->attack_hit_time -= (uint32_t)lag;
     attack_backdate(ent, lag);
 }
 
@@ -1955,6 +1965,12 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
      * cooldown ran: re-ordered 0.2 s before the cooldown's end, a Footman swung 0.5 s after the order, where 1.29.2's
      * swung at the cooldown's end (tools/parity/probes/attack-cooldown-order.j). */
     self->wait = 0.0f;
+    /* Fix (#1589): a swing that has not reached its damage point is undone by the order, cooldown and all, as 1.29.2's
+     * was: Footmen stopped at a swing and ordered again before its 0.5 s damage point swung on the next update, from
+     * 0.5 s on they waited out the 1.35 s cooldown from the stopped swing; a Rifleman's edge was its 0.17 s damage
+     * point (tools/parity/probes/attack-cooldown-order.j). The cooldown was set at the swing's start and kept. */
+    if ((int32_t)(self->unit_state->attack_hit_time - (level.timer_at ? level.timer_at : level.time)) > 0)
+        self->unit_state->attack_cooldown_end_time = self->unit_state->attack_hit_time = 0;
     attack_walk(self);
 }
 
@@ -2112,6 +2128,7 @@ void attack_melee(edict_t *self) {
     if (self->animation && self->animation->interval[1] > self->animation->interval[0])
         self->s.frame = self->animation->interval[0];
     self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
+    self->unit_state->attack_hit_time = G_Time() + (uint32_t)ceilf(self->wait * 1000.0f);
 }
 
 void attack_ranged_cooldown(edict_t *self) {
@@ -2133,6 +2150,7 @@ void attack_ranged(edict_t *self) {
     S_ArrowCastSwing(self);
     unit_setmove(self, &attack_move_ranged);
     self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
+    self->unit_state->attack_hit_time = G_Time() + (uint32_t)ceilf(self->wait * 1000.0f);
 }
 
 /* ---- Attack Ground --------------------------------------------------------

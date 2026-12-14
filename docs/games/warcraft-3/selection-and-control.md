@@ -297,9 +297,9 @@ The following are deliberately not inferred by the current implementation:
 - Neutral Passive critter-specific selection response rules;
 - advanced-control UI controls, abandoned-player transitions, and retail Team Resources board layout;
 
-Combat reaction remains a separate gap from relationship classification:
-Open Work Work does not yet apply Warsmash's PEON suppression/`canFlee` civilian
-reaction policy when a non-combat unit is damaged. Likewise, a hostile
+Combat reaction is separate from relationship classification: a unit that
+cannot answer a hit runs from it, gated by `canFlee`
+([Fleeing a hit](flee-when-hit.md)). A hostile
 relationship does not yet imply correct per-weapon attackability for ordinary
 units. Destructables now decode `UnitWeapons.targs1` target-name lists, use debris for
 Smart/right-click breakables, permit explicit Attack on trees even though stock

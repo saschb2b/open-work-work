@@ -2531,6 +2531,7 @@ typedef struct {
     uint32_t patrol_resume_owner_spawn;
     edict_t *follow_target;        // persistent unit-target Move/Smart goal; resumed after combat
     uint32_t follow_target_spawn_time; /* reject reused slots during follow/return */
+    bool follow_far; /* the follow began beyond FollowRange + FOLLOW_STOP_SLACK of its unit, so it stops on that line (#1571) */
     /* Suppress a failed automatic chase temporarily; explicit Attack bypasses it. */
     edict_t *failed_chase_target;
     uint32_t failed_chase_target_spawn, failed_chase_retry_at;
@@ -2618,6 +2619,7 @@ typedef struct edictData_s {
  * Retained after first use so status incarnation IDs and callback slot addresses remain stable. */
 typedef struct {
     uint32_t attack_cooldown_end_time, attack_backswing_end_time; /* independent weapon/hit gates, simulation ms */
+    uint32_t attack_hit_time; /* ms; the last swing's damage point: an attack order before it drops its cooldown (#1589) */
     uint32_t attack_target_spawn_time; /* active Attack target incarnation */
     uint32_t war_club_ability; /* equipped War Club ability alias, zero when unequipped */
     uint32_t war_club_attacks_remaining; /* committed Attack 2 swings left */
@@ -5224,6 +5226,8 @@ void order_attack(edict_t *, edict_t *);
 bool S_OrderAttack(edict_t *self, edict_t *target);
 void S_AttackSwingNow(edict_t *self);
 bool S_AttackCanTarget(edict_t const *attacker, edict_t const *target);
+bool S_AttackFleeHit(edict_t *unit, edict_t *attacker);
+bool S_AttackHitBack(edict_t *target, edict_t const *attacker);
 bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot);
 uint32_t S_UnitWeaponsOn(edict_t const *attacker);
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target);
