@@ -576,7 +576,9 @@ If neither the requested Neutral texture nor its ordinary fallback can load, cle
 selected unit's icon. The resolver caches each attack/defense-family result; a missing Neutral asset or final missing icon is therefore
 reported once when that cache entry is first resolved rather than on every info-panel refresh. Buildings with `foodMade > 0` use the
 retail `SimpleInfoPanelIconFood` tree, `InfoPanelIconFood` skin
-texture, `COLON_FOOD_PROVIDED` label, and the authored Food Provided value layout. Resource-bearing units such as Gold Mines use the
+texture, `COLON_FOOD` label (the text `SimpleInfoPanel.fdf` authors there; "Essen:" in German, where
+`COLON_FOOD_PROVIDED`, which the panel used until [#1878](https://github.com/saschb2b/open-work-work/issues/1878), is
+"Essen prod.:"; `wc3_food_label.*`), and the authored Food Provided value layout. Resource-bearing units such as Gold Mines use the
 parallel `SimpleInfoPanelIconGold` tree, `InfoPanelIconGold` skin texture, `COLON_GOLD`, and the current resource amount.
 
 `SimpleNameValue` owns the selected-unit title typography and anchor. Do not synthesize `Level 1 Peasant`-style class strings. Heroes
