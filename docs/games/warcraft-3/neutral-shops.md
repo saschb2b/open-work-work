@@ -148,7 +148,8 @@ camera at the base has to do it in its own trigger. Ours does the same. Three th
   does too (#1774): `G_ShopSell` drains the queue with `G_RunEventsNow` after a sale, so a script reads the sold unit
   where its trigger put it. An item sale's `SELL_ITEM` triggers and a sale clicked in the UI still run on the frame's
   event pass; their timing is not measured. Test: `t_sell_trigger_inside.c`.
-- 1.29.2's exit spots differ from ours by 16 to 48 units (#1775).
+- A sold unit leaves the shop on the training exit rule ([where a trained or sold unit leaves](unit-exit-spot.md)).
+  The Tavern's three hires now land on 1.29.2's spots. The Mercenary Camp's Troll still does not (#1775).
 
 ## Tavern Awaken
 

@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/hero_death.h"
 #include "units/hero_morph.h"
 #include "units/upgrade_effect.h"
 #ifdef WC3_SC2API
@@ -159,6 +160,7 @@ void unit_begin_decay(edict_t *self) {
         ((self->aiflags & AI_CORPSE_NO_DECAY) || !data || !(data->deathType & UNIT_DEATH_TYPE_DECAY));
 
     if (hero) {
+        G_HeroDeathMessage(self); /* 1.29.2 printed Herodeath here, at the death time's end; Open Work Work printed none */
         unit_set_decay_move(self, &unit_move_dissipate);
         self->wait = unit_decay_wait(game.constants.dissipateTime);
         return;
@@ -1265,7 +1267,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
             if (S_UnitPolymorphed(self)) return false;
             /* Fix (#1602): a unit without a weapon follows the enemy, as 1.29.2's did (disarm-orders.j); it was sent to
              * S_OrderAttack, which refused it, so the click answered false and the unit stood. */
-            if (!S_UnitWeaponsOn(self) && (target->svflags & SVF_MONSTER))
+            if ((!S_UnitWeaponsOn(self) || !S_CargoAttacksEnabled(self)) && (target->svflags & SVF_MONSTER))
                 return order_follow(self, target), self->orders->follow_target == target;
             return S_OrderAttack(self, target);
         }
@@ -1319,6 +1321,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     /* Attack Ground is an artillery firing order, not movement. Keep the exact
      * clicked point and allow immobile artillery to accept it. */
     if (!strcmp(order, "attackground")) return S_OrderAttackGround(self, point);
+    if (!strcmp(order, "unloadall")) return S_CargoOrderUnloadAll(self, point); /* the transport's Drop (#2178) */
     if (self->aiflags & AI_IMMOBILE) return false;
     if ((!strcmp(order, "smart") || !strcmp(order, "move")) && !S_UnitCanTranslate(self)) return false;
     if (!strcmp(order, "attack") && S_UnitPolymorphed(self)) return false;
@@ -1460,10 +1463,10 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
 
 /* Fix (#1602): a unit without a weapon takes an attack on a unit as an attack-move to where that unit stands, with the
  * issued point event (1.29.2, disarm-orders.j: a Footman without Aatk answered true, raised point order 851983 and
- * walked to its enemy). S_OrderAttack refused it, so the order answered false. */
+ * walked to its enemy); S_OrderAttack refused it. So does an empty Cargo Hold's (Abun, #1719, abun-disarm.j). */
 bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target, bool queue, uint32_t issuer_player) {
-    if (self && order && target && target->inuse && !strcmp(order, "attack") && !S_UnitWeaponsOn(self) &&
-        (target->svflags & SVF_MONSTER))
+    if (self && order && target && target->inuse && !strcmp(order, "attack") &&
+        (!S_UnitWeaponsOn(self) || !S_CargoAttacksEnabled(self)) && (target->svflags & SVF_MONSTER))
         return G_IssueUnitPointOrder(self, order, &target->s.origin2, queue, issuer_player, 0.0f);
     return unit_issue_target_order(self, order, target, queue, issuer_player);
 }
@@ -1529,7 +1532,7 @@ static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const 
     }
     if ((self->aiflags & AI_IMMOBILE) && strcmp(order, "attackground")) return false;
     if (strcmp(order, "smart") && strcmp(order, "move") && strcmp(order, "attack") &&
-        strcmp(order, "patrol") &&
+        strcmp(order, "patrol") && strcmp(order, "unloadall") &&
         strcmp(order, "attackground")) return false;
 
     /* Fix (#1474): a move given during a morph's hold was carried out at once. 1.29.2 issued a move, smart, attack-move

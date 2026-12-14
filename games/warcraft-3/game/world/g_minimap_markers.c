@@ -13,6 +13,7 @@
  * of them is derived rather than recovered from retail.
  */
 #include "g_minimap_markers.h"
+#include "world/effect_sight.h"
 
 #define WC3_MINIMAP_CAMP_CREEPS_MAX 2048 // creeps; Neutral Hostile units grouped into camps per frame
 #define WC3_PATHING_CELL_SIZE 32.0f // world units per pathing cell (a quarter of a 128-unit tile)
@@ -99,6 +100,7 @@ bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out) {
 bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
     mmMarker_t const *marker = mm_marker(ent);
     if (ent && (ent->s.flags & EF_SOUND_EVERYWHERE)) return true; /* the map's ambience (G_SetAmbientLoop) */
+    if (ent && (ent->unit_flags & UNIT_FLAG_SPECIAL_EFFECT)) return G_EffectInSnapshot(player, ent);
     if (!marker) return G_FowPlayerCanSeeEntity(player, ent) || G_FowPlayerSeesMasked(player, ent);
     if (player >= MAX_PLAYERS) return false;
     if (marker->contact == WC3_MINIMAP_CONTACT_CREEP_CAMP && mm_camps_hidden[player]) return false;

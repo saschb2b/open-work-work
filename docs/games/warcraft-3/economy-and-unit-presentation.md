@@ -319,9 +319,9 @@ resource deposit thresholds themselves. A bounded runtime trace showed a newly t
 collision, while `CM_PointIsPathableForRadius(..., 16)` reported it statically blocked. Every subsequent move was rejected with both
 `origin_pathable=0` and `candidate_pathable=0`, leaving the worker permanently stuck.
 
-Training therefore uses a dedicated exit search before revealing the completed unit. `SP_FindUnitExitPosition` walks deterministic
-64-world-unit square rings around the producer, up to 300 candidates, and accepts the first point that fits the trained unit's actual
-collision radius in the baked static pathmap and does not overlap a dynamic blocking unit. If no point is legal, the completed unit
+Training therefore uses a dedicated exit search before revealing the completed unit. `SP_FindUnitExitPosition` walks 1.29.2's
+32-unit rings past every building's pathing texture and accepts the first point that fits the trained unit's actual collision radius in
+the baked static pathmap and clears every unit ([where a trained or sold unit leaves](unit-exit-spot.md)). If no point is legal, the completed unit
 remains hidden in the training queue and placement is retried on the next training tick; the train-finish event is not published until
 placement succeeds. Scripted `CreateUnit` coordinates and the separate resource-return interaction ranges are unchanged.
 

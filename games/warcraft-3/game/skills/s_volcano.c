@@ -1,7 +1,18 @@
 #include "s_skills.h"
 
-/* DataA is visual rock-ring count. Rock missiles never damage independently:
- * the existing area wave owns all damage, stun and destructable interactions. */
+/* Volcano's rocks (#1833, docs/games/warcraft-3/volcano.md). Every DataC seconds for DataB waves the volcano throws a
+ * centre rock and DataA rings of rocks; each rock is its own small blast where it lands. 1.29.2 measured
+ * (tools/parity/probes/volcano-grid.j, volcano-grid4.j; grids of Footmen, collision 31): */
+#define VOLCANO_ROCK_FULL 70.0f // map units, plus the target's collision; DataE edge, 101 from a Footman's centre
+#define VOLCANO_ROCK_HALF 140.0f // map units, plus the target's collision; DataE x DataF edge, 171 from a Footman's
+#define VOLCANO_RING_REACH 0.87f // fraction of Area; the outer ring's mean distance, 435 of 500 (rings at 145/290/435)
+#define VOLCANO_RING_JITTER 30.0f // map units; a rock's spread about its ring, 117..179 seen about 150
+#define VOLCANO_CENTRE_JITTER 25.0f // map units; the centre rock's distance from the point, 8..25 seen
+#define VOLCANO_ANGLE_JITTER 0.3f // radians; a rock's spread about its even place on the ring
+#define VOLCANO_LAUNCH_FIRST_MS 900u // milliseconds after a wave starts; its first rock leaves (0.93 s seen)
+#define VOLCANO_LAUNCH_SPREAD_MS 1750u // milliseconds; launches spread evenly over this, 0.93..2.67 s seen
+#define VOLCANO_MAX_RINGS 8u // rings; bounds a malformed DataA, each ring is a few rock thinkers
+
 static void volcano_rock_impact(edict_t *rock) {
     vec2_t const point = rock->s.origin2;
     G_SpawnAbilityEffectAtPoint(rock->class_id, WC3_EFFECT_SPECIAL, 0, &point, true);
@@ -9,48 +20,52 @@ static void volcano_rock_impact(edict_t *rock) {
 }
 static umove_t volcano_rock_move = { "birth", NULL, volcano_rock_impact };
 
-static uint32_t volcano_visual_random(uint32_t *state) {
+/* The cast's own sequence (saved in the wave thinker's variation): where and when its rocks land. */
+static uint32_t volcano_random(uint32_t *state) {
     uint32_t x = *state ? *state : 0x6d2b79f5u;
     x ^= x << 13; x ^= x >> 17; x ^= x << 5;
     return *state = x;
 }
+static float volcano_unit(uint32_t *state) { return (float)volcano_random(state) / (float)UINT32_MAX; }
 
-static void volcano_spawn_rock(edict_t *wave, edict_t *caster, uint32_t rank,
-                               uint32_t ring, uint32_t rings) {
-    uint32_t const effect_code = G_AbilityEffectCode(wave->class_id, rank);
-    cstring_t art = G_AbilityEffectArt(wave->class_id, WC3_EFFECT_MISSILE, 0);
-    cstring_t speed_text = S_SpellString(wave->class_id, "Missilespeed", 0);
-    float speed;
-    if ((!art || !*art) && effect_code) art = G_AbilityEffectArt(effect_code, WC3_EFFECT_MISSILE, 0);
-    if ((!speed_text || !*speed_text) && effect_code)
-        speed_text = S_SpellString(effect_code, "Missilespeed", 0);
-    speed = speed_text ? (float)atof(speed_text) : 0.0f;
-    float const a = (2.0f * (float)M_PI * (float)ring) / (float)rings +
-        (float)volcano_visual_random(&wave->variation) / (float)UINT32_MAX;
-    float const dist = wave->collision * (0.2f +
-        0.8f * (float)volcano_visual_random(&wave->variation) / (float)UINT32_MAX);
-    vec2_t const point = { wave->s.origin2.x + cosf(a) * dist,
-                           wave->s.origin2.y + sinf(a) * dist };
-    edict_t *rock;
+/* Rocks a wave throws on ring `ring` (0 the centre) of `rings` (DataA). */
+static uint32_t volcano_ring_rocks(uint32_t ring, uint32_t rings) {
+    static uint32_t const stock[] = { 1, 5, 6, 10 }; // rocks; 1.29.2 at DataA 3, the most seen per ring in five waves
+    if (rings == 3) return stock[ring];
+    /* TODO(#2152): rocks per ring at another DataA are not measured; scale the stock outer ring's 10 with the ring's
+     * distance, one rock at the centre. At DataA 3 this would give 1/3/7/10, not the 1/5/6/10 measured. */
+    return ring ? MAX(1u, (uint32_t)(10.0f * ring / rings + 0.5f)) : 1u;
+}
+
+static float volcano_missile_speed(uint32_t code, uint32_t rank) {
+    uint32_t const effect = G_AbilityEffectCode(code, rank);
+    cstring_t text = S_SpellString(code, "Missilespeed", 0);
+    if ((!text || !*text) && effect) text = S_SpellString(effect, "Missilespeed", 0);
+    return text ? (float)atof(text) : 0.0f;
+}
+
+/* The rock's missile, presentation only: the rock thinker lands it on its own clock. */
+static void volcano_rock_missile(edict_t *rock, edict_t *caster, vec2_t const *from, float speed) {
+    uint32_t const effect = G_AbilityEffectCode(rock->class_id, rock->damage);
+    cstring_t art = G_AbilityEffectArt(rock->class_id, WC3_EFFECT_MISSILE, 0);
+    edict_t *missile;
     channel_t *flight;
+    if ((!art || !*art) && effect) art = G_AbilityEffectArt(effect, WC3_EFFECT_MISSILE, 0);
     if (!caster || !art || !*art || speed <= 0.0f) return;
-    rock = S_SpellIdentityThinker(caster, wave->class_id, NULL);
-    if (!rock) return;
-    rock->s.model = G_RegisterModel(art);
-    if (!rock->s.model) { G_FreeEdict(rock); return; }
-    rock->s.player = caster->s.player;
-    rock->s.origin2 = wave->s.origin2;
-    rock->s.origin = (vec3_t){ wave->s.origin2.x, wave->s.origin2.y,
-        CM_GetHeightAtPoint(wave->s.origin2.x, wave->s.origin2.y) + 180.0f };
-    rock->facing = a;
-    G_InheritUnitTeamColor(rock, caster);
-    rock->velocity = speed / 1000.0f;
-    flight = G_GetChannel(rock);
-    flight->origin = point;
-    rock->aiflags |= AI_PROJECTILE_FIXED_TARGET;
-    rock->movetype = MOVETYPE_FLYMISSILE;
-    rock->currentmove = &volcano_rock_move;
-    G_StartProjectilePresentation(rock);
+    if (!(missile = S_SpellIdentityThinker(caster, rock->class_id, NULL))) return;
+    if (!(missile->s.model = G_RegisterModel(art))) { G_FreeEdict(missile); return; }
+    missile->s.player = caster->s.player;
+    missile->s.origin2 = *from;
+    missile->s.origin = (vec3_t){ from->x, from->y, CM_GetHeightAtPoint(from->x, from->y) + 180.0f };
+    missile->facing = atan2f(rock->s.origin2.y - from->y, rock->s.origin2.x - from->x);
+    G_InheritUnitTeamColor(missile, caster);
+    missile->velocity = speed / 1000.0f;
+    flight = G_GetChannel(missile);
+    flight->origin = rock->s.origin2;
+    missile->aiflags |= AI_PROJECTILE_FIXED_TARGET;
+    missile->movetype = MOVETYPE_FLYMISSILE;
+    missile->currentmove = &volcano_rock_move;
+    G_StartProjectilePresentation(missile);
 }
 
 /* Living ground/structure units in the blast, including spell-immune: 1.29.2 hit them as hard as any Footman. */
@@ -61,19 +76,88 @@ static bool volcano_hits(edict_t *caster, edict_t *target, float radius, vec2_t 
     return G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_STRUCTURE;
 }
 
-/* Gate on targtype before G_IsDestructable: channel thinkers have class_id set but no
- * DestructableData pointer, and G_IsDestructable would NULL-deref them. */
-static bool volcano_hits_destructable(edict_t *skip, edict_t *target, float radius, vec2_t const *origin) {
-    if (!target || target == skip || !target->inuse) return false;
+/* Gate on targtype before G_IsDestructable: thinkers have class_id set but no DestructableData pointer. */
+static bool volcano_hits_destructable(edict_t *target, float radius, vec2_t const *origin) {
+    if (!target || !target->inuse) return false;
     if (target->targtype != TARG_TREE && target->targtype != TARG_DEBRIS) return false;
     if (!G_IsDestructable(target) || G_GetDestructable(target)->dead) return false;
     return Vector2_distance(&target->s.origin2, origin) <= radius;
 }
 
-static float volcano_wave_damage(edict_t *ent, float dist) {
-    float dmg = (float)ent->damage;
-    if (dist > ent->collision * 0.5f) dmg *= ent->health.value; /* DataF half-damage factor */
-    return dmg;
+/* A rock lands: DataE within VOLCANO_ROCK_FULL, DataE x DataF out to VOLCANO_ROCK_HALF, DataD times that on a
+ * building, and the stun. A unit already carrying BuffID's second buff (BNva) takes nothing, so it takes one rock a
+ * wave: the rock that hits it gives it that buff for DataC (1.29.2 ended it 4.95-5.0 s after the hit for most units;
+ * renewing it with every rock that reaches a unit spared about half the units of each later wave, far more than
+ * 1.29.2 did). */
+static void volcano_rock_land(edict_t *rock) {
+    edict_t *caster = rock->owner;
+    uint32_t const code = rock->class_id, level = rock->damage;
+    vec2_t const point = rock->s.origin2;
+    float const full = S_SpellData(code, level, 5), half = full * S_SpellData(code, level, 6);
+    float const factor = S_SpellData(code, level, 4), guard_s = S_SpellData(code, level, 3);
+    cstring_t const guard = S_SpellBuffToken(S_SpellBuffId(code, level), 1);
+    if (caster && caster->inuse) FILTER_EDICTS(target, volcano_hits(caster, target, VOLCANO_ROCK_HALF, &point)) {
+        if (!guard || !unit_findstatus(target, FS_SLKKey(guard))) {
+            float const dmg = (S_SpellInArea(target, &point, VOLCANO_ROCK_FULL) ? full : half) *
+                              (G_UnitIsStructure(target) ? factor : 1.0f);
+            /* Fix (#1833): spell damage that pierces immunity; 1.29.2 dealt the Archmage 70 of 100 (Spells on Hero
+             * 0.70) and the spell-immune Footman the full 100. Raw T_Damage gave the Hero 100. */
+            S_SpellDamageUltimate(target, caster, dmg, false);
+            if (!M_IsDead(target) && !G_UnitIsStructure(target))
+                S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
+            if (guard && !M_IsDead(target)) S_SpellApplyTimedStatus(target, guard, level, guard_s);
+        }
+    }
+    FILTER_EDICTS(target, volcano_hits_destructable(target, VOLCANO_ROCK_HALF, &point))
+        G_DestructableApplyDamage(target, caster, Vector2_distance(&target->s.origin2, &point) <= VOLCANO_ROCK_FULL ? full : half);
+    G_FreeEdict(rock);
+}
+
+/* A rock leaves the volcano at its launch time, unless the channel ended first; it lands after its flight. */
+void volcano_rock_launch(edict_t *rock) {
+    edict_t *wave = rock->goalentity;
+    float speed;
+    if (G_Time() < rock->freetime) return;
+    if (!wave || !wave->inuse || wave->serial != rock->resources || wave->think != volcano_think) {
+        G_FreeEdict(rock);
+        return;
+    }
+    speed = volcano_missile_speed(rock->class_id, rock->damage);
+    volcano_rock_missile(rock, rock->owner, &wave->s.origin2, speed);
+    rock->freetime = G_Time() + (speed > 0.0f ? (uint32_t)(Vector2_distance(&wave->s.origin2, &rock->s.origin2) /
+                                                           speed * 1000.0f) : 0u);
+    rock->goalentity = NULL;
+    rock->think = volcano_rock_land_wait;
+}
+
+/* Lands the rock once its flight is over. */
+void volcano_rock_land_wait(edict_t *rock) {
+    if (G_Time() >= rock->freetime) volcano_rock_land(rock);
+}
+
+/* One wave: a centre rock and DataA rings about the point, each rock on its own launch time. */
+static void volcano_wave(edict_t *wave, edict_t *caster, uint32_t level) {
+    uint32_t const rings = MIN((uint32_t)MAX(0.0f, S_SpellData(wave->class_id, level, 1)), VOLCANO_MAX_RINGS);
+    float const step = rings ? wave->collision * VOLCANO_RING_REACH / (float)rings : 0.0f;
+    for (uint32_t ring = 0; ring <= rings; ring++) {
+        uint32_t const count = volcano_ring_rocks(ring, rings);
+        float const offset = 2.0f * (float)M_PI * volcano_unit(&wave->variation);
+        FOR_LOOP(i, count) {
+            float const a = offset + 2.0f * (float)M_PI * (float)i / (float)count +
+                            VOLCANO_ANGLE_JITTER * (2.0f * volcano_unit(&wave->variation) - 1.0f);
+            float const dist = ring ? step * (float)ring + VOLCANO_RING_JITTER * (2.0f * volcano_unit(&wave->variation) - 1.0f)
+                                    : VOLCANO_CENTRE_JITTER * volcano_unit(&wave->variation);
+            edict_t *rock = S_SpellIdentityThinker(caster, wave->class_id, wave);
+            if (!rock) return;
+            rock->s.origin2 = (vec2_t){ wave->s.origin2.x + cosf(a) * dist, wave->s.origin2.y + sinf(a) * dist };
+            rock->damage = level;
+            rock->resources = wave->serial;
+            rock->freetime = G_Time() + VOLCANO_LAUNCH_FIRST_MS +
+                             (uint32_t)(VOLCANO_LAUNCH_SPREAD_MS * volcano_unit(&wave->variation));
+            rock->svflags |= SVF_NOCLIENT;
+            rock->think = volcano_rock_launch;
+        }
+    }
 }
 
 /* The doodad can be removed by JASS while the cast remains active. An
@@ -99,37 +183,21 @@ static void volcano_finish(edict_t *ent) {
 }
 
 void volcano_think(edict_t *ent) {
-    uint32_t now = G_Time(), code = ent->class_id, level;
-    edict_t *caster = ent->owner;
-    float factor = ent->velocity;
-    vec2_t origin = ent->s.origin2;
-
+    uint32_t const now = G_Time();
     if (!S_SpellChannelActive(ent)) { volcano_finish(ent); return; }
     if (ent->freetime && now < ent->freetime) return;
-    level = S_SpellLevel(caster, code);
-    { uint32_t const rings = (uint32_t)MAX(0.0f, S_SpellData(code, level, 1));
-      FOR_LOOP(i, MIN(rings, 32u)) volcano_spawn_rock(ent, caster, level, i, rings);
-      /* Visual missiles are deliberately independent of damage waves. */
-    }
-    FILTER_EDICTS(target, volcano_hits(caster, target, ent->collision, &origin)) {
-        float dmg = volcano_wave_damage(ent, Vector2_distance(&target->s.origin2, &origin));
-        if (G_UnitIsStructure(target)) dmg *= factor;
-        /* Fix (#1833): spell damage that pierces immunity; 1.29.2 dealt the Archmage 70 of 100 (Spells on Hero 0.70)
-         * and the spell-immune Footman the full 100. Raw T_Damage gave the Hero 100. */
-        S_SpellDamageUltimate(target, caster, dmg, false);
-        if (!M_IsDead(target) && !G_UnitIsStructure(target))
-            S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
-    }
-    FILTER_EDICTS(target, volcano_hits_destructable(volcano_owned_doodad(ent), target, ent->collision, &origin))
-        G_DestructableApplyDamage(target, caster, volcano_wave_damage(ent, Vector2_distance(&target->s.origin2, &origin)));
-    if (!--ent->resources) { volcano_finish(ent); return; }
+    /* Fix (#1833): the channel lasts DataB x DataC after EFFECT, one interval past the last wave's start, so that
+     * wave's rocks land (1.29.2 FINISH at 40.67 s for EFFECT 0.67, 8 x 5 s). It ended at the last wave's start. */
+    if (!ent->resources) { volcano_finish(ent); return; }
+    volcano_wave(ent, ent->owner, S_SpellLevel(ent->owner, ent->class_id));
+    ent->resources--;
     ent->freetime = now + (uint32_t)(MAX(0.1f, ent->wait) * 1000.0f);
 }
 
 /* Name=Volcano
- * AbilityMetaData: DataA Rock Ring Count (presentation), DataB waves, DataC interval,
- * DataD building factor, DataE full damage inside Area/2, DataF half factor outside Area/2,
- * UnitID volcano doodad. Dur/HeroDur are stun only; channel length is DataB×DataC.
+ * AbilityMetaData: DataA Rock Ring Count, DataB waves, DataC interval, DataD building factor, DataE a rock's full
+ * damage, DataF its half-damage factor, UnitID the volcano doodad. Dur/HeroDur are the rock's stun; BuffID's second
+ * buff (BNva) guards a unit for DataC after a rock hit it. The channel lasts DataB x DataC.
  */
 BZ_SIMPLE_SPELL_PROC(AbilityVolcano) {
     uint32_t level = S_SpellLevel(caster, spell->code);
@@ -140,11 +208,8 @@ BZ_SIMPLE_SPELL_PROC(AbilityVolcano) {
     thinker->s.origin.x = st.point.x;
     thinker->s.origin.y = st.point.y;
     thinker->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    thinker->damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 5)); /* DataE full damage */
     thinker->resources = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 2)); /* DataB waves */
     thinker->wait = MAX(0.1f, S_SpellData(spell->code, level, 3)); /* DataC wave interval */
-    thinker->velocity = S_SpellData(spell->code, level, 4); /* DataD building damage factor */
-    thinker->health.value = S_SpellData(spell->code, level, 6); /* DataF half-damage factor */
     if (unit_id) {
         edict_t *doodad = G_CreateDestructable(unit_id, st.point.x, st.point.y,
                                                CM_GetHeightAtPoint(st.point.x, st.point.y), 0, 1, 0);
@@ -162,5 +227,5 @@ BZ_SIMPLE_SPELL_PROC(AbilityVolcano) {
                          ((uint32_t)st.point.y << 16);
     (void)S_SpellBeginAreaPresentation(thinker, spell->code, level, &st.point);
     thinker->think = volcano_think;
-    volcano_think(thinker); /* first wave immediately; stock 8*5s ends at 35s */
+    volcano_think(thinker); /* the first wave's rocks leave from VOLCANO_LAUNCH_FIRST_MS after EFFECT */
 }

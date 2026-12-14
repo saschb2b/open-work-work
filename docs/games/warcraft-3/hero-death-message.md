@@ -1,0 +1,58 @@
+# Hero death message
+
+When a Hero dies, Warcraft III 1.29.2 tells its owner and the owner's allies with one line in the game messages:
+"Moriune the Mighty the Paladin (level 3) has fallen." The words come from `Units\CommandStrings.txt`. Open Work
+Work prints the line from `units/hero_death.c`, called by `unit_begin_decay` (`units/m_unit.c`) when the Hero's
+Death clip ends and its dissipation starts.
+
+## What 1.29.2 does
+
+Measured with `tools/parity/probes/hero-death-message.j` on Lost Temple. Player 0 is the user, player 1 its ally,
+player 2 their enemy. Each phase kills one or more Heroes.
+
+| Case | Line for player 0 |
+|---|---|
+| Own Hero, by `KillUnit` or by an enemy | yes |
+| Ally's Hero, by `KillUnit`, by an enemy or by its own unit | yes |
+| Ally's Hero, the alliance set one way only (either way) | no |
+| Enemy's Hero, killed by player 0 | no |
+| Neutral Hostile Hero, killed by player 0 | no |
+
+- **When:** the line comes when the Hero's death time ends, not at the blow. A Paladin's (UnitData `death` 1.5 s)
+  came about 1.5 s after it; a Blood Mage's (3.0 s) about 3 s after it. That is the end of the Death clip, where
+  Open Work Work starts the Hero's dissipation.
+- **Words:** `Herodeath` holds four comma-separated variants, and each reader gets its own race's. Human and Night
+  Elf read "%s the %s (level %d) has fallen.", Orc "has been slain." and Undead "has been killed.". The race was
+  fixed through a copy of the map with the w3i's fixed player settings on.
+- **Values:** the Hero's proper name, in its owner's player colour; the unit's name; the Hero's level.
+- **Where:** in the game messages and in the Message Log (F12).
+- `Herodies` ("%s has fallen in battle.") was not shown in any phase.
+
+`Herodeath` sits under `[Errors]` in the stock file, because its `[AdvisorStrings]` header is commented out. The
+line is read through `G_ResolveCommandErrorText`. That function picks the race's variant and lets a map's
+`war3mapSkin.txt` `[Errors]` replace the words. The line is filled by hand, never used as a C format string: a
+map's line with any conversion other than two `%s`, one `%d` and `%%` prints nothing and is logged.
+
+UnitUI's `hideHeroDeathMsg` (TFT, "Hide Hero Death Message") keeps a Hero type silent. An illusion's end prints
+nothing, because `unit_begin_decay` does not treat an illusion as a Hero.
+
+Not measured:
+
+- How long the line stays on screen. Open Work Work uses `DisplayTextToPlayer`'s duration
+  (`UI_MessageDuration`).
+- Which alliance flag counts. Open Work Work asks for `ALLIANCE_PASSIVE` both ways; the probe set
+  `bj_ALLIANCE_ALLIED`.
+- What an exploded Hero (`SetUnitExploded`) prints. Its death skips `unit_begin_decay`, so it prints nothing.
+
+## Commands
+
+```sh
+build/bin/maptool -script "$D/Maps/(4)LostTemple.w3m" -data "$D/War3.mpq" -data "$D/War3x.mpq" \
+  -j tools/parity/probes/hero-death-message.j -save build/hdm/hdm.w3x
+python3 tools/oww.py retail build/hdm/hdm.w3x --do "wait 14; shot r00; wait 0.5; shot r01" --timeout 120
+python3 tools/oww.py test wc3-engine 'wc3_hero_death_message.*'
+```
+
+`$D` is the game folder (`oww.data_dir()`). The Lost Temple copy plays Human. To read another race's words,
+change `RACE_PREF_HUMAN` in the probe's `config`, and turn on the w3i's fixed player settings (flag `0x20`) with
+player 0's race in its player record.

@@ -58,7 +58,7 @@ static void anti_magic_shell_execute(edict_t *caster, spellTarget_t st, abilityi
     slot = S_SpellApplyTimedTargetStatus(st.entity, spell->code, level, buff,
                                          S_SpellResistantDuration(spell->code, level, st.entity));
     if (slot) {
-        if (absorb > 0.0f) slot->data = (uint32_t)absorb;
+        if (absorb > 0.0f) slot->pool = absorb;
         /* The model and overhead attachment are authored on Bams/Bam2,
          * not on the ability's TargetArt. Let the status own its lifetime. */
         unit_status_enabletargetart(st.entity, slot, "overhead");
@@ -84,10 +84,11 @@ float S_AntiMagicShellAbsorb(edict_t *target, float damage) {
             slot = target->unit_state->statuses + i; break;
         }
     if (!slot) return damage;
-    /* TODO: the pool is a whole number (the status's data word); a fractional hit takes a whole point off it
-     * (ceilf), so the shell never absorbs more than it was dealt. */
-    if ((float)slot->data >= damage) { slot->data -= (uint32_t)ceilf(damage); return 0.0f; }
-    damage -= (float)slot->data;
+    /* Fix (#1829): the pool is a real number, and the hit that empties it ends the shell. 1.29.2 (ams-fraction.j)
+     * leaked 18.5 of the seventh 45.5 off a 300 pool and 33.0 of the tenth 33.3, and the buff was gone after the
+     * third 100. Ours kept a whole number, took ceil(hit) off it and kept an empty shell until the next hit. */
+    if (slot->pool > damage) { slot->pool -= damage; return 0.0f; }
+    damage -= slot->pool;
     /* The shell is exhausted: retire its status through the normal lifecycle
      * so buff UI and any owned presentation are cleaned up immediately. */
     unit_removestatus(target, slot, STATUS_REMOVE_SCRIPT);
