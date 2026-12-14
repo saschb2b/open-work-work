@@ -159,12 +159,13 @@ python3 tools/oww.py queue --release
 
 ## Repeatable comparisons
 
-Use the full 1.29.2 install on Linux for recording. Build once, record the same probe twice with one command,
-then rerun only the native side as needed. For example, the idle-order probe checks a Footman's order before,
-during and after a 200-unit move on the open lane of Lost Temple.
+Use the full 1.29.2 install on Linux for recording. Record the same probe twice with one command, then rerun only
+the native side as needed. Each run first runs `make build` (incremental), because a stale `openwarcraft3` against a
+freshly merged `libgame` crashed and the old `comparison.json` was read as the new run's rows; a run that fails now
+leaves no report. For example, the idle-order probe checks a Footman's order before, during and after a 200-unit
+move on the open lane of Lost Temple.
 
 ```bash
-python3 tools/oww.py build
 python3 tools/oww.py parity tools/parity/probes/current-order.j --record
 python3 tools/oww.py parity tools/parity/probes/current-order.j
 ```

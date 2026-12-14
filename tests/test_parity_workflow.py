@@ -61,14 +61,34 @@ class Compare(unittest.TestCase):
                   patch.object(parity, "invoke", side_effect=invoke),
                   patch.object(parity.oww_retail, "run", side_effect=retail) as wine,
                   patch.object(parity, "native", side_effect=[["idle 0"], ["idle 1"]]),
+                  patch.object(parity.oww, "run_make", return_value=(True, "ok")) as make,
                   patch("builtins.print")):
                 self.assertEqual(parity.run(args), 0)
+                make.assert_called_with("build")
                 args.record = False
                 self.assertEqual(parity.run(args), 1)
                 self.assertEqual(wine.call_count, 2)
                 (root / "War3Patch.mpq").touch()
                 with self.assertRaisesRegex(ValueError, "record"):
                     parity.run(args)
+
+    def test_a_failed_build_stops_the_run_and_drops_the_old_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = root / "probe.j"
+            script.write_text('function Probe_Start takes nothing returns nothing\n'
+                              '    call PreloadGenEnd("result.txt")\nendfunction\n', encoding="utf-8")
+            report = root / "build/parity/probe/comparison.json"
+            report.parent.mkdir(parents=True)
+            report.write_text("{}", encoding="utf-8")
+            args = Mock(probe=script, stock="map.w3m", record=False, imports=[], timeout=180.0)
+            with (patch.object(parity.oww, "ROOT", root), patch.object(parity.oww, "data_dir", return_value=root),
+                  patch.object(parity.oww, "run_make", return_value=(False, "make build: exit 2")),
+                  patch.object(parity, "native") as game):
+                with self.assertRaisesRegex(ValueError, "exit 2"):
+                    parity.run(args)
+            game.assert_not_called()
+            self.assertFalse(report.exists())
 
     def test_imports_go_into_the_generated_map_in_order(self):
         with tempfile.TemporaryDirectory() as tmp:
