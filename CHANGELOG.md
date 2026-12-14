@@ -111,7 +111,8 @@ replays from earlier versions do not load.
   Warcraft III's smoothed ground, so it no longer jumps by a cliff's height.
 - **Creep camps on the minimap are ranked and remembered as in 1.29.2.** A camp keeps the colour it had when the map
   began, green and orange camps draw at the small disc's size, and a camp cleared out of your sight keeps its disc
-  until you look at the spot, also after loading a save. DotA's camps show green before their first creeps arrive.
+  until you look at the spot, also after loading a save. DotA's camps show green before their first creeps arrive,
+  and all discs pulse together, dimming to half and back every two seconds.
 - **The minimap fits the console opening and draws as in 1.29.2.** The picture, unit markers and click targets line
   up at classic and widescreen resolutions; a map that does not fill the minimap gets retail's thin grey edge, from
   the point where its short side is under 121/128 of its long side; the
