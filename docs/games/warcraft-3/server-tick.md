@@ -110,6 +110,9 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   each `a[i]` walked a linked list, 40–230 ms of `scripts` a tick in ticks 3–7. Arrays now find an index in one step
   (`jarray.c`): 7–40 ms in the same runs. At 1:15 it creates and removes 34 structures in one tick, each a static
   obstacle bake; the bake's pathing tables are now rebuilt when next read ([pathfinding](pathfinding.md)).
+  Across the whole game a sixth of `G_RunFrame`'s CPU was `parse_segment` (`jlex.c`) clearing its 16 KB token buffer
+  before every token of an ability list (`actor_has_skill`, Shadow Meld's and the auras' ownership checks, per unit per
+  frame); it now clears only the bytes the last token wrote, which leaves the buffer the same.
 - [#1269](https://github.com/saschb2b/open-work-work/issues/1269): snapshots, 4–12 ms a tick per client, two thirds
   of it after the frame is built. `SV_BuildClientFrame` runs three times a tick per human player (its own snapshot
   and the replay recorder's fogged and full views), so `send_ms` and `snapshots` hold the recorder too: on Divide and
