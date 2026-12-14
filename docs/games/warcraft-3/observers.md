@@ -233,8 +233,12 @@ before the option existed; a host who lets strangers watch sees the choice right
 | Once the oldest is the delay old in real time (a pause reaches the observer late too), it comes out into the client's own frame ring with its old frame number and game time, the camera from the live player state; acknowledgements, delta bases and the rate limit are the ordinary ones | `SV_DelaySend`, `SV_DelayRelease`, `SV_QueueFrameWithDatagram` |
 | Until then the observer gets keepalives | `SV_DelaySend` |
 
-Not delayed: configstrings (they register what a later message names and must arrive first), its rejoin token, and
-its camera. A delayed observer's events are not a replay perspective (`SV_ReplayTap`): they would come out beside
+Configstrings set during the game are delayed with their frame: a record keeps them in a part of their own that comes
+out onto the reliable stream ahead of that frame's messages and snapshot, which may name them (`SV_DelayConfigStrings`,
+`SV_QueueConfigString`). Sent live, a model or hero name registered now told the observer what a player had just
+queued ([#2210](https://github.com/saschb2b/open-work-work/issues/2210)). A delayed observer is offered no
+multiplayer save, the world as it is now (`SV_SendStorage`); a replay comes at the game's end and still is. Not
+delayed: its rejoin token and its camera. A delayed observer's events are not a replay perspective (`SV_ReplayTap`): they would come out beside
 snapshots the recorder builds live. A line past 256 MiB drops the observer (`SV_DELAY_MAX_BYTES`); five minutes of a
 busy game take tens of MiB. Its clicks on the delayed world reach the live game, so a unit it selects shows its panel
 the delay later, as it was then; a unit that died since selects nothing.
