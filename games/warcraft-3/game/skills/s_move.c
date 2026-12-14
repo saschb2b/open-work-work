@@ -1269,6 +1269,8 @@ static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle) {
  *   unit_changeangle_policy waits on), as 1.29.2's walker did at a paused Footman (path-requeue.j,
  *   unit-placement-cells.md#path-requests); served, the detour search round the standing bodies is due at once
  *   (move_idle_detour_steer). One request per MOVE_DETOUR_RETRY_MS: blocked again on its new way, it slides.
+ *   A walker counts the window from its request, as 1.29.2's went round the end of a U of paused units
+ *   (move-u-pocket.j); an attack from the detour search the request makes due.
  * - A chaser stands behind a walker going its way (headings less than 90 degrees apart) while that one moves and is
  *   not pinned: the Footman behind its block's front rank, which stops to fight, steps on as the rank does.
  * Zero-collision walkers keep #969's lanes. */
@@ -1283,8 +1285,18 @@ static bool move_wait_at_blocker(edict_t *self, edict_t const *b) {
     /* The crowd standing on a walker's own point settles it instead (move_at_goal_crowd, #681). */
     if (!move_chasing(self) && Vector2_distance(&self->s.origin2, &self->goalentity->s.origin2) <= MOVE_CROWD_REACH)
         return false;
-    if (m->dynamic_retry_valid && (uint32_t)(level.time - m->dynamic_retry_time) < MOVE_DETOUR_RETRY_MS) return false;
+    /* Fix (#1828): a walker's request starts the window too. Only a detour search started it, and a walker following
+     * its detour route (move_idle_detour_steer steers it here before it searches again) asked every tick and stood:
+     * 2.4 s at the end unit of move-u-pocket.j's U, where 1.29.2's walked round it. An attack, chasing or
+     * attack-moving, still asks again each tick until a search has run, as 1.29.2's blocks queued behind their
+     * fighting fronts; with the walker's window the clash's Footmen paced behind them, 64 to 70 reversals against
+     * 1.29.2's 35, and fewer joined the fight (crowd-melee-all.j). */
+    bool const walker = !(self->currentmove && self->currentmove->proc == CAbilityAttack);
+    if ((m->dynamic_retry_valid || (walker && m->dynamic_retry_time)) &&
+        (uint32_t)(level.time - m->dynamic_retry_time) < MOVE_DETOUR_RETRY_MS)
+        return false;
     m->path_request = ++level.paths.seq, m->dynamic_retry_valid = false;
+    if (walker) m->dynamic_retry_time = level.time;
     return move_chase_hold(self);
 }
 
