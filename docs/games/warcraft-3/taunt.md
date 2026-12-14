@@ -7,9 +7,10 @@ data (`ability_audit -raw Atau`): `targs` `air,ground,enemy,vuln,invu`, Area 450
 
 `AbilityTaunt` in `games/warcraft-3/game/skills/s_status_spells.c`:
 
-- **The picks.** Enemies within Area of the caster's centre that pass `S_SpellAllowsAreaTarget` and can attack it
-  (`S_AttackCanTarget`), closest first and at most ten, whatever DataA says (`TAUNT_MAX_TARGETS`). Spell immunity
-  alone does not exclude a unit.
+- **The picks.** Enemies whose distance from the caster is at most Area plus the caster's and their own collision,
+  that the caster's player sees (`S_SpellCasterSees`: not hidden, not in its fog; neutral casters see every unit),
+  that pass `S_SpellAllowsAreaTarget` and can attack it (`S_AttackCanTarget`). Closest first, at most ten, whatever
+  DataA says (`TAUNT_MAX_TARGETS`). Spell immunity alone does not exclude a unit.
 - **What they get.** Each gets a real Attack order on the caster (`unit_issuetargetorder`). It fires the issued
   target order event inside the cast, and a script then reads `GetUnitCurrentOrder` 851983, as in 1.29.2 (#1754).
   Before, Taunt only gave the caster to them as an acquired target: no order, no event, and a script read 0.
@@ -24,9 +25,18 @@ taunt at 0.5 s, and logs the issued orders.
 
 - Every taunted enemy fires `EVENT_UNIT_ISSUED_TARGET_ORDER` with 851983 and the Giant as target, during the
   Giant's `IssueImmediateOrder` (Cast 0).
-- **Known gap (#2213):** retail's picks are not "within Area". Footmen at 485–519 were taunted, and some enemies inside
-  450 were skipped (mostly ones player 0 could not see).
+- **Reach and sight (#2213).** `tools/parity/probes/taunt-reach-2.j` holds every unit on its exact spot (pathing
+  off, `SetUnitX/Y`, `holdposition`; in `taunt-reach.j` units moved before the taunt). A Giant (collision 48, Area
+  450) turned Footmen (31) at 520 but not 530, and Archers and Knights (32) at 530 but not 540: Area plus both
+  collisions, not `S_SpellInArea`'s Area plus the target's. Footmen in player 0's fog at 0.5 s (490, 500, 520) and
+  permanently invisible ones at 430 were left out; of twelve Footmen at 200–420 the closest ten were taunted. A
+  Footman given `Atau` taunted no one, in either game.
+- **Not Taunt questions:** a taunted unit is already walking 0.1 s after the cast in retail (about 20 closer) and not
+  yet in ours, and three Archers north of the scene-2 Giant at (1600,-2400) are in our fog at 3 s but seen in retail
+  ([#2319](https://github.com/saschb2b/open-work-work/issues/2319),
+  [#2317](https://github.com/saschb2b/open-work-work/issues/2317)).
 - **Not a Taunt question (#1740):** in the same scene, some Giants with acquisition range 0 walked toward the nearest
   enemy in the first half second.
 
-Tests: `wc3_taunt_order.*` (through the order), `wc3_spell.mountain_giant_taunt_*` (direct cast, channel and repair).
+Tests: `wc3_taunt_order.*` (through the order), `wc3_taunt_reach.*` (both collisions, unseen enemies),
+`wc3_spell.mountain_giant_taunt_*` (direct cast, channel and repair).
