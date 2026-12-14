@@ -615,6 +615,15 @@ Trigger ownership is split deliberately:
   checks. Polling a condition true every frame must not repeatedly fire unless
   Warcraft's event contract for that event says it should.
 
+## Rectangles
+
+`Rect`, `SetRect`, `RectFromLoc`, and `SetRectFromLoc` order the two supplied coordinates independently on each axis.
+Equal coordinates are valid. The 1.29.2 `Probe_Geo` in `tools/parity/probes/jass-state.j` gave
+`Rect(100, 100, 0, 0)` corners `(0, 0)` and `(100, 100)`. A follow-up probe supplied location pairs
+`(64, 32), (0, 0)` and `(0, 32), (64, 0)`. Both location natives also returned corners `(0, 0)` and `(64, 32)`.
+`GroupEnumUnitsInRect` uses the same bounds returned by the rect getters. See `wc3_jass_rect_corners.*` for
+regression coverage.
+
 ## Collections And Regions
 
 Groups contain unit handles; forces contain player handles. Enumeration uses a
