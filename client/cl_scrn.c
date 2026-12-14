@@ -1651,6 +1651,8 @@ void SCR_LayoutDrawString(uiFrame_t const *frame, rect_t const *screen) {
         drawText_t const line = SCR_GetDrawText(frame, screen->w, value, label);
         if (re.GetTextSize(&line).x > screen->w) return;
     }
+    /* A UILABEL_ELLIPSIS text wider than its frame ends in "...": 1.29.2's timer dialog title before its time. */
+    if (label && (label->flags & UILABEL_ELLIPSIS)) value = SCR_EllipsisText(frame, screen->w, value, label);
     /* Label offsets share the fixed-point wire scale used by anchors; FDF Y points up while screen Y points down. */
     rect_t scr = { screen->x + label->offsetx / UI_FRAMEPOINT_SCALE,
                  screen->y - label->offsety / UI_FRAMEPOINT_SCALE, screen->w, screen->h };
