@@ -579,6 +579,9 @@ void unit_die(edict_t *self, edict_t *attacker) {
     G_FreePolymorph(self);
     G_ClearUnitOrderQueue(self);
     G_SetHealth(self, 0.0f);
+    /* Fix (#1989): 1.29.2 read GetUnitCurrentOrder 0 on a killed unit, already inside its death event (dead-order.j);
+     * the unit kept the order it died with, so a dead Peasant read its build order's rawcode. */
+    G_EndCurrentOrder(self);
     G_BotCaptainKilled(self); /* an attack captain whose goal this death cleared walks home in this frame (#1622) */
     /* Marks belong to their applying abilities, even when another unit lands the killing blow. */
     unit_statusdeath(self);
@@ -988,8 +991,8 @@ void G_EndCurrentOrder(edict_t *self) {
     if (!unit_issued_order_lifetime_valid(self) || issued_order_ended[self->s.number]) return;
     uint32_t const number = self->s.number;
     issued_order_ended[number] = true;
-    if (issued_order_point_valid[number] && issued_order_ids[number] == G_OrderId("move"))
-        G_BotMoveEnded(self);
+    if (issued_order_point_valid[number] && issued_order_ids[number] == G_OrderId("move") && !M_IsDead(self))
+        G_BotMoveEnded(self); /* a walk cut short by death sends nobody home */
 }
 
 /* Stop and Hold Position are done once their issued order event has run (#1624): 1.29.2's GetUnitCurrentOrder read the

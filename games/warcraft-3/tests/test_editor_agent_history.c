@@ -85,10 +85,12 @@ static bool TAH_Click(teText_t const *t) {
     return true;
 }
 
-/* How many texts of this frame are exactly label. */
+/* How many texts of this frame in the bottom dock, the History panel's, are exactly label: the Outliner's filter pill
+ * in the left dock says "AI" too. */
 static uint32_t TAH_Count(cstring_t label) {
+    struct nk_rect const b = Ed_WorkspaceDock()->rects.bottom;
     uint32_t n = 0;
-    FOR_LOOP(i, te.num_texts) n += !strcmp(te.texts[i].text, label);
+    FOR_LOOP(i, te.num_texts) n += !strcmp(te.texts[i].text, label) && te.texts[i].rect.x >= b.x && te.texts[i].rect.y >= b.y;
     return n;
 }
 

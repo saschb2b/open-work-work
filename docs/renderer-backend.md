@@ -70,6 +70,23 @@ Alpha-to-coverage is for cutout coverage, not general order-independent transpar
 True blended and additive material modes keep their existing blend/depth contracts.
 See [Build And Renderer Platforms](build-and-renderer-platforms.md) for build commands and the GLES3 contract.
 
+## Loading spinner
+
+`re.DrawLoadingIndicator` (`renderer/r_spinner.c`) draws the launcher's busy marks: a ring whose alpha ramps once
+around it, one turn per 900 ms. Its side is `max(0.11 × rect, 0.006)` FDF units, so the launcher's 14-20 px rects
+all draw the 0.006 floor: 7 px at 720p, 14 at 1440p, 22 at 2160p.
+
+- It is rasterized at that side in device pixels (`tr.drawableSize / R_UISceneRect()`), with the turn baked into
+  the pixels, and drawn unrotated on whole pixels, so each texel covers one pixel and nothing resamples it. Each edge
+  is a one-pixel box filter, and so is the head's hard edge.
+- `TEX_LOADING_INDICATOR` starts empty; a draw re-bakes it when the side or the time changed. A second draw in the
+  same frame at the same side reuses it. The cost is one small `glTexImage2D` a frame while a spinner shows.
+- Do not go back to a fixed texture on a rotated quad: until this change a 128 px texture shrunk 6-18 times with
+  `GL_LINEAR` and no mipmaps. Each frame sampled different texels, so the ring shimmered as it turned. Mipmaps
+  would only blur it.
+- `make test-renderer-view` (`renderer_spinner.*`, `tests/test_renderer_spinner.c`) checks the baked side, the
+  whole-pixel placement and that a quarter of the turn later the pixels are the first image turned a quarter.
+
 ## Renderer profiling cvars
 
 Use `r_stats 1` to print one averaged line per second:

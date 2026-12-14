@@ -348,7 +348,7 @@ with the resume/start target equal to the next live tree rather than the felled 
 
 ## Unit Death And Corpse Interaction
 
-`games/warcraft-3/game/m_unit.c:unit_die()` owns the live-unit to corpse transition. It
+`games/warcraft-3/game/units/m_unit.c:unit_die()` owns the live-unit to corpse transition. It
 sets authoritative life to zero so `M_IsDead()` is true even when a direct/scripted caller
 enters the death function without first applying lethal damage. A dead unit is no longer an
 orderable actor even though its edict remains present while the death/decay presentation

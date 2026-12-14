@@ -422,7 +422,7 @@ void TE_Begin(teStep_t step) {
                         .SetWindowState = TE_SetWindowState, .TeamColor = TE_TeamColor,
                         .ForgetFile = TE_ForgetFile, .GetEntityOverheadPosition = TE_GetEntityOverheadPosition };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
-    te.desktop = 0;
+    te.desktop = te.density = 0;
     te.frames = te.stage = te.renders = te.maximized = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;
     te.parts = 0;
     free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0', te.strays = 0;

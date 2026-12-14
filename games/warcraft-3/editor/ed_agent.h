@@ -16,12 +16,35 @@
 #define ED_AGENT_TEXT 96   // bytes; a card's name (the label, else its first command) and its last error, longer cut
 #define ED_AGENT_ROW 24.0f // pixels; a card's row: the badge, the name, the chips and the buttons in one line
 
+/* A placed record a request touched, by creation number (a camera by index: ed_changes.c's Ed_ChangeRef). */
+typedef struct { edLayer_t layer; uint32_t ref; } edAgentRef_t;
+
+/* What a request touched, for ed_agent_review.c's outline of one waiting for review and the Outliner's Last AI request
+ * filter: its name, its first records and, when area, the world rectangle of terrain it changed. Points into its card,
+ * valid until the next frame. */
+typedef struct {
+    cstring_t name;
+    edAgentRef_t const *refs;
+    uint32_t count;
+    bool area;
+    float rect[4];
+} edAgentMarks_t;
+
 /* ed_main.c: the panel registered in the workspace's bottom dock (after Ed_WorkspaceInit), its cards let go */
 void Ed_AgentInit(void);
 void Ed_AgentShutdown(void);
 /* editorExport_t.BridgeBegin and BridgeEnd: a request's card opens before its first command runs, and closes */
 void Ed_AgentBegin(cstring_t id, cstring_t cmds);
 void Ed_AgentEnd(bool ok);
+/* editorExport_t.BridgeHold: with Ask first on, a request that edited waits for the user's Accept or Reject once its
+ * commands ran (ed_agent_review.h); true while it waits. Ed_AgentPending: what it touched, false while none waits. */
+bool Ed_AgentHold(void);
+bool Ed_AgentPending(edAgentMarks_t *out);
+/* ed_outliner.c's Last AI request: the newest request on the open map whose edits stand (not reverted or rejected) and
+ * that touched a placed record; false when there is none. */
+bool Ed_AgentLast(edAgentMarks_t *out);
+/* A record a card remembers, its index on the map now; -1 when it was taken out since */
+int32_t Ed_AgentFind(edAgentRef_t const *it);
 /* The running request's number, which Ed_Push stamps on each edit (edCmd_t.req); 0 while none runs: the user's */
 uint32_t Ed_AgentReq(void);
 /* ed_batch.c's ed_begin "<label>": the running request's name. Ed_ReplyError: one more error of it. */
