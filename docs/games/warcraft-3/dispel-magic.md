@@ -58,7 +58,9 @@ summons are what most custom maps' summons are.
 
 Dispel Magic (`Adis`) and Devour Magic (`Advm`) are registered `SPELL_TARGET_UNIT_OR_POINT`: an order at a unit
 casts on the area around it. Devour Magic's profile names no `Order`, so `devourmagic` is bound to `Advm` in the
-order table (`units/g_orders.c`). Known gaps: Control Magic gives no `Bcmg` or 60 s life
+order table (`units/g_orders.c`). Unbound, the name refused the point order as well: 1.29.2 casts a script's
+`IssuePointOrder(destroyer, "devourmagic", x, y)` at a Footman's point 250 away (#1700, `unit-dispel.j`), and
+`t_devour_magic_point_order.c` holds that form. Known gaps: Control Magic gives no `Bcmg` or 60 s life
 ([#2271](https://github.com/saschb2b/open-work-work/issues/2271)), and the Dryad autocasts Abolish at summons at
 acquisition range 0 ([#2270](https://github.com/saschb2b/open-work-work/issues/2270)).
 
