@@ -201,6 +201,7 @@ at the same place conflict.
 | [M2: terrain (begun)](editor/terrain.md) | The terrain palette: height brushes, Apply Texture, Apply Cliff and cliff types |
 | [Modify Tileset](editor/tileset.md) | The Advanced menu: Modify Tileset, Replace Tiles, Replace Cliff Type |
 | [Pathing](editor/pathing.md) | `war3map.wpm` rebuilt after edits as World Editor writes it; the pathing view; `maptool -pathing` |
+| [The pathing view](editor/pathing-view.md) | View > Pathing tinting every cell of the map, with a legend chip in World Editor's words |
 | [Draw distance](editor/draw-distance.md) | The view's far plane behind the whole map; the view in a wide window |
 | [Shadows](editor/shadows.md) | `war3map.shd` baked after edits as World Editor bakes it; `maptool -shadows` |
 | [Minimap](editor/minimap.md) | The map's preview, `war3mapMap.blp` and `war3map.mmp`, drawn again on save; `maptool -minimap` |
