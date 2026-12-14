@@ -56,12 +56,17 @@ UnitProfile.Trains
        -> disabled with requirement/resource text when unavailable
        -> available otherwise
     -> SP_TrainUnit
+       -> reject a full production queue before charging or spawning
        -> re-check the same state before gold/lumber payment and spawn
        -> hidden queue edict
        -> active head reserves Food Used
        -> no supply: progress waits and retries
        -> completion keeps the reservation on the visible unit
 ```
+
+The production queue holds seven entries per producer, including the active head and six waiting entries. `SP_TrainUnit()` checks the authoritative queue before payment. HUD and queue-count reads already stop at seven, so counting only displayed entries can miss an overflow.
+
+In stage 3 of `tools/parity/probes/input-queue.j`, retail 1.29.2 accepts seven of eleven Footman orders and gold stops at 2,055 from an initial 3,000. The `wc3_train_queue_capacity.*` engine test checks the command path, all spawned Footmen, the gold and lumber balances, and the head's food reservation. Cancelling a waiting Footman frees a slot for the next order.
 
 Only the queue head owns a food reservation; later linked queue entries remain unreserved until they advance. See [Warcraft III Food, Supply, And Upkeep](../food-and-upkeep.md) for the food ownership and upkeep lifecycle.
 Queue insertion reserves food immediately when the new item is the head. A later head that cannot reserve food remains paid and queued, reports the shortage once, and retries without progress. Queue icons issue `canceltrain <slot>`; cancellation refunds `Misc.TrainRefundRate` of a unit's gold/lumber (`ResearchRefundRate` of a research's) and releases only a reservation actually owned by that hidden queue edict. See [Cancel refund rates](cancel-refund-rates.md).
