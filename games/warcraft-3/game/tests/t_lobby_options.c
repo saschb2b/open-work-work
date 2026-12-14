@@ -6,6 +6,7 @@
  * side is games/warcraft-3/tests/test_menu_advanced_options.c, the whole launch test_map_launch_options.c.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 #include "common/game_options.h"

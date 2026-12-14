@@ -169,10 +169,21 @@ team-colour texture whose level-zero texels are all equal (`texture_t.solid`; re
 texture tinted with that colour, which looks the same and keeps every player's contacts in one batch. With four
 players in a crowd the batch used to flush at almost every contact, one draw each.
 
-Creep camps draw first, every other contact after (`wc3_minimap_contact_layer` in
-`games/warcraft-3/common/minimap.h`, two passes in `R_DrawMinimapEntityMarkers`): 1.29.2 shows a gold mine's or a
-neutral building's icon over the camp guarding it, and on (2)BootyBay the camps' discs hid the Goblin Laboratory
-icons until the order changed (issue 513).
+Creep camps draw last, over every other contact (`wc3_minimap_contact_layer` in
+`games/warcraft-3/common/minimap.h`, two passes in `R_DrawMinimapEntityMarkers`). 1.29.2 draws a camp's pulsing disc
+over the gold mine or neutral building beside it (#1353, `tools/parity/probes/booty-minimap.j` on (2)BootyBay with the
+map's own camps, paused, shot every 0.29 s over never-seen ground):
+
+| Mine | 1.29.2 centre pixel |
+|---|---|
+| no camp beside it, any fog state | 255,255,0 |
+| camp beside it, over the disc's pulse | 209,209,0 to 183,183,0; 207,162,0 to 181,111,0; 137,135,0 to 72,70,0 |
+| camp beside it, the spot in sight | 255,255,0 (no disc in sight) |
+
+The same probe without the camps drew every mine and both houses full yellow under the dark mask, in sight and in
+fog, so neither the mask nor fog dims them. Camps were once drawn first because their disc, then opaque, hid both
+Goblin Laboratories (#513); it pulses since #1096 and the icons show through as in retail. Whether a camp disc also
+covers a unit's or a Hero's contact is not measured: the camps' discs go when their ground is in sight.
 
 ### Ordinary contact colours
 

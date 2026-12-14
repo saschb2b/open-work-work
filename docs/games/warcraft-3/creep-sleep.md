@@ -95,11 +95,39 @@ the acquisition range, and the idle scan in `ai_stand` then takes it on: with th
 away, ours hits at 0.9 and 1.1 s and sleeps after the kill, and at 600 it sleeps. `wc3_creep_sleep_enemy` in
 `t_creep_sleep_enemy.c` covers those rows.
 
-Still different: 1.29.2's creep is asleep when `CreateUnit` returns, ours on its first idle think, 0.2 s later. So
-a Peasant made in the same instant just after the troll is attacked here and left alone in 1.29.2. Sleeping in the
-stand that `CreateUnit` runs (`A_UNIT_STAND`) closed that gap. But it also put melee maps' camps to sleep as `main()`
-made them, at 0:00 before `MeleeStartingVisibility` sets 8:00, and it moved Lost Temple's midnight camp
-(`shore-attack.j`) 0.1 s later, so it is not in.
+### Asleep inside CreateUnit, awake inside the clock change
+
+1.29.2's creep is asleep when `CreateUnit` returns. Ours fell asleep on its first idle think, 0.2 s later, so a
+Peasant made in the same instant just after the troll was attacked here and left alone in 1.29.2
+([#1406](https://github.com/saschb2b/open-work-work/issues/1406)). The obvious fix also puts a melee map's camps to
+sleep as `main()` makes them, at 0:00, before the melee setup's `MeleeStartingVisibility` sets 8:00.
+`tools/parity/probes/creep-sleep-init.j`, spliced into (4)LostTemple, counts Neutral Hostile's sleeping units at the
+end of `main()`, right after the melee setup (`melee = 1`), and every 0.1 s after. With `melee = 0` it leaves the
+clock at 0:00. Run it with `tools/oww.py retail MAP --result creep-sleep-init.txt`:
+
+| Moment | 1.29.2 | Open Work Work before | Open Work Work now |
+| --- | --- | --- | --- |
+| End of `main()`, 0:00 | 91 of 101 asleep, and a troll made there by `CreateUnit` | none | 91 of 101, and the troll |
+| Right after the melee setup | none asleep; the clock reads 8.000 | none; the clock reads 0.000 | none; the clock reads 8.000 |
+| From 0.1 s, `melee = 0` | 91 asleep | 91 asleep from 0.2 s | 91 asleep |
+
+So 1.29.2's camps do sleep inside `main()`, and the setup's `SetFloatGameState` wakes them inside the call.
+`unit_create` now runs `G_UnitSleepIfNight()` once the new unit stands. It goes through `creep_sleep_enter()`, so
+an enemy already in acquisition range still keeps the creep awake. `G_SetTimeOfDay()` reads the new value back at
+once (`G_GetTimeOfDay()`), and `G_WakeCreepsIfDay()` wakes every sleeper when that value is day. The clock itself,
+its time-of-day events and its published phase still move at the next `G_UpdateTimeOfDay()`, and a false clock still
+takes the value on its next tick. Creation is the only new place a creep falls asleep: waking stands the creep, and a
+sleep in the stand hook (`A_UNIT_STAND`) put it straight back to sleep. `wc3_creep_sleep_create` in
+`t_creep_sleep_create.c` replays both through `unit_create`, `G_SetTimeOfDay` and `G_RunEntities`.
+
+In Lost Temple's midnight camp (`shore-attack.j`), the golem's first swing and hit stay at 4.0 and 4.3 s. The
+trolls' first swing moves from 2.3 to 2.4 s (1.29.2: 1.85 s). The trolls wake when the golem acquires the Peasant
+and alerts its camp, on the golem's frame of the 0.5 s scan cycle, and that frame is hashed from its entity number
+([acquisition timing](neutral-creep-guard.md#acquisition-timing)). The sleep overlays now made inside `main()` shift
+the camp's entity numbers, and with them that frame.
+
+Still different: right after the melee setup, 1.29.2 still lists the 8 units `MeleeClearExcessUnits` removed (101
+units) and drops them by the 0 s timer. Ours drops them at once (93).
 
 ## JASS natives
 
@@ -116,6 +144,15 @@ The following natives now consume the natural-sleep state:
 Dreadlord Sleep buff (`BUsL`).  Spell sleep still wakes from damage through its
 existing timed-status cleanup, and the camp notices (call for help, sale, construction) leave a creep under it
 asleep and without an order.
+
+Nobody attacks a unit under spell sleep (`WC3_STATUS_STATE_SLEEPING`) unless ordered to (#1384). When Sleep lands,
+`S_AttackDropTarget` ends every attack under way on its victim, ordered or acquired; afterwards
+`S_AttackCanAutoAcquire` refuses the sleeper, so idle, patrolling and attack-moving units leave it alone. An Attack
+ordered after the Sleep is carried out once the 2 s invulnerable grace (`DataA`) is over, and its blow wakes the
+victim. Measured with `build/retail/sleep.j` and `sleep3.j`: a level 10 Dreadlord and Footmen of its own left a slept
+Neutral Hostile Footman 250 away untouched for the 13 s logged, whether idle, ordered to attack it before the Sleep
+or already fighting it. The engine kept those attacks through the grace and acquired the sleeper after it.
+Regression: `t_sleep_not_acquired.c`.
 
 `UnitAddSleepPerm` remains conservative.  Warcraft's editor metadata ties this
 native to `Sleep Always` (`Asla`), whose `Sleep Once` and `Allow On Any Player

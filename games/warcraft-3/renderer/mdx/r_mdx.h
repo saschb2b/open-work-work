@@ -581,6 +581,11 @@ bool MDLX_EvaluateLight(mdxModel_t const *model, mdxLight_t const *light,
                         mat4_t const *model_matrix, uint32_t frame, bool use_visibility,
                         rModelLight_t *output);
 bool MDLX_SampleFirstLight(model_t const *model, float ratio, rModelLight_t *output);
+#define MDLX_SCENE_LIGHTS_MAX 64 // lights; omni model lights one world view keeps for the next view's terrain
+#define MDLX_MODEL_LIGHT_SHARE 0.02f // ratio; a scene light lighting a model by less (5 of 255) is left out of it
+void MDLX_SceneLightsBegin(void);
+int MDLX_SceneLightsNear(vec3_t const *centre, float share, rModelLight_t *out, int max);
+bool MDLX_SceneLightsReach(mat4_t const *transform);
 color32_t R_W3LitColor(environLight_t const *light, color32_t color);
 mdxSequence_t const *MDLX_FindSequenceByName(mdxModel_t const *model, cstring_t name);
 uint32_t MDLX_CollectAttachmentPositions(mdxModel_t const *model, mat4_t const *model_matrix,

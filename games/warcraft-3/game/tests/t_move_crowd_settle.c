@@ -12,6 +12,7 @@
  */
 
 #include <math.h>
+#include "t_utils.h"
 #include <string.h>
 #include "test.h"
 #include "../g_local.h"

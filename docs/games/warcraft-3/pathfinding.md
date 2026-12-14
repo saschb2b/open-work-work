@@ -48,7 +48,7 @@ blocked-channel mask; it does **not** bake moving units into the pathmap.
 
 The result's `status` is `CM_ROUTE_COMPLETE` only when local A* reached the
 legal navigation endpoint. `CM_ROUTE_PARTIAL` means either search stopped at
-its 2,048-expansion budget / explored only a disconnected component, or the
+its 4,096-expansion budget / explored only a disconnected component, or the
 output buffer is too short to carry the complete smoothed path. A partial
 route supplies safe forward progress **not** unit/task arrival. It ends at the
 explored cell nearest the target, on a tie the one with the shorter path: the
@@ -102,6 +102,15 @@ A temporary near-goal body blocker does not force a permanent Hold, so a
 previously blocked movement order can recover without a second click.
 The detour and retry throttle are transient movement state, cleared on
 order reset and save/load; the pool layout change bumps save format to 125.
+
+**Cost.** In a crowd this search is the entity pass: at 2,000 units it was four fifths of `G_RunEntities` (#1270,
+a sampling profile of `tools/oww.py tick` on the stress map). A search that cannot get through the crowd expands
+all 2,048 nodes, and each expansion asks the predicate for eight neighbour centres, the two side cells of each
+diagonal and four to six samples along every edge, each against up to 64 snapshot bodies. Two rules keep it cheap
+without changing a route: the search keeps the predicate's answer per cell centre for its own duration
+(`pathNode_t.veto`, stamped with the search), and an edge's last sample is not asked again when it lands exactly
+on the neighbour centre already answered. `move_idle_blocked` writes out `Vector2_distance`'s arithmetic, because
+the call into `libshared` (three PLT hops per body) cost more than the test.
 
 ### WC3 mover-owned retained routes (Patch 2)
 
@@ -328,7 +337,29 @@ The value is clamped to 256-65,536. The doubled Warcraft III default is a trial 
 
 For temporary per-mover wait diagnostics, enable `wc3_route_wait_debug 1`. The log emits one `WC3_ROUTE_WAIT begin` and matching `end` line per route-field wait, with mover and goal identities, wait duration, position delta, active job target, and FIFO depth. Set it back to `0` after capturing the behavior.
 
-Nearby detours do not wait for that whole field. `CM_FindPathWaypoint()` runs a bounded point-to-point A* accelerator for endpoints within 48 pathing cells, expands at most 2,048 nodes, and returns the farthest recovered path point with a collision-sized clear line from the mover. The mover retains that waypoint until it reaches it, the target changes, or static pathing invalidates the segment. A failed or out-of-envelope acceleration request falls back to the shared incremental field, so long routes remain frame-budgeted.
+Nearby detours do not wait for that whole field. `CM_FindPathWaypoint()` runs a bounded point-to-point A* accelerator for endpoints within 48 pathing cells, expands at most 4,096 nodes, and returns the farthest recovered path point with a collision-sized clear line from the mover. The mover retains that waypoint until it reaches it, the target changes, or static pathing invalidates the segment. A failed or out-of-envelope acceleration request falls back to the shared incremental field, so long routes remain frame-budgeted.
+
+### Many walkers to points of their own
+
+Fields are built one at a time, oldest request first, so walkers that each need a field of their own wait for all
+the ones before them. `tools/parity/probes/path-cost.j` (`wall = 2560`) orders 100 units, 128 apart and 20 to a row,
+1200 north of themselves, past an unwalkable band 64 deep and 2560 wide, 500 ahead
+([#1455](https://github.com/saschb2b/open-work-work/issues/1455)):
+
+| Expansion cap | Last first step | Units still standing at 1 s |
+| --- | --- | --- |
+| 2,048 (before) | 5.0 s | 24 |
+| 3,072 | after 1 s | some |
+| 4,096 (now) | 0.22 s, in batches of 29 every 0.06 s | 0 |
+| 1.29.2 | 0.76 s, in batches of about 7 every 0.06 s | 0 |
+
+At 2,048 a route round the band ran out of nodes, and the walker waited for its own field (a partial route does not
+start, #1119). At 4,096 the search completes, so the path budget alone paces the crowd. At 6,144 the dead-end
+search of `t_move_partial_turn.c` (#1119) completes too, so that test would no longer reach the partial route it
+covers. The Wintermaul lane, Lost Temple's midnight camp, crowd-melee and the #1307 pockets are unchanged.
+`wc3_route_fields` in `t_route_fields.c` replays the band through `G_RunFrame`. Path costs in 1.29.2 depend on the
+route's shape rather than its length (#1228, a route round this band costs about four straight ones). They are
+not modelled, which is why the crowd here is off 0.54 s before 1.29.2's.
 
 While a resumable request is pending, `unit_changeangle*()` leaves both `movement->flow_generation == 0` and `movement->flow_direct == false`. `unit_moveindirection()` treats that pair as "no heading resolved this tick" and does not commit a step. This shared guard is important: a caller must never turn a pending route into movement along the unit's stale facing.
 
@@ -433,7 +464,7 @@ progress while retaining Open Work Work's group-friendly cache for long routes.
 | Nearby detour | Persistent mover path object emits coordinate pairs; global accelerator is consulted | Bounded octile A* emits one smoothed, persistent waypoint |
 | Long/shared route | Global `CLrPathingSys` and `CLrPathingAcc`; exact sharing policy unrecovered | Four LRU destination/radius integration fields, built backward with SPFA |
 | Dynamic units | Per-mover path flags and updates | Swept-circle movement plus deterministic local avoidance; not baked into static routes |
-| Scheduling | Countdown/pending and multiple result states prove resumable progress | A* is capped at 2,048 expansions; complete fields get a configurable per-frame queue budget |
+| Scheduling | Countdown/pending and multiple result states prove resumable progress | A* is capped at 4,096 expansions; complete fields get a configurable per-frame queue budget |
 
 The speed difference was primarily work selection. Before the accelerator, one nearby cache miss cleared every route
 node, relaxed the complete reachable component, then copied one integer per map cell before movement could start. A

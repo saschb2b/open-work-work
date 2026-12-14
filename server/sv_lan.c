@@ -369,6 +369,7 @@ static uint64_t SV_RejoinRandom(void) {
 /* A new game gets a new id and forgets every token; SV_Shutdown clears it to "no LAN game". */
 void SV_RejoinReset(bool new_game) {
     FOR_LOOP(i, MAX_PLAYERS) if (svs.rejoin.players[i].token) Online_HoldPeer(&svs.rejoin.players[i].address, false);
+    FOR_LOOP(i, MAX_CLIENTS) SV_DelayStop(&svs.clients[i]); /* a delayed observer watches no other game */
     memset(&svs.rejoin, 0, sizeof(svs.rejoin));
     FOR_LOOP(i, MAX_PLAYERS) svs.rejoin.players[i].client = MAX_CLIENTS;
     if (new_game) svs.rejoin.game = SV_RejoinRandom();
@@ -437,12 +438,14 @@ void SV_RejoinBegin(client_t *cl) {
     char text[24];
     bool returned;
 
-    /* TODO: a shared seat's connection gets no token (#1321): its player never waits, so it cannot rejoin. */
-    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS ||
-        !SV_RejoinRemote(&cl->netchan.remote_address) || SV_SeatShared(cl))
+    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || !SV_RejoinRemote(&cl->netchan.remote_address))
         return;
     slot = &svs.rejoin.players[player];
     if (slot->gone) return;
+    /* A shared seat's guest gets the token too, so a dropped co-op guest can come back (#1321; it got none). Its player
+     * never waits for it, so its return is no news to the game. The seat's one token is the first remote machine's. */
+    if (SV_SeatShared(cl) && slot->token && slot->client < MAX_CLIENTS && slot->client != (uint32_t)(cl - svs.clients))
+        return;
     returned = slot->away;
     if (!slot->token) {
         slot->token = SV_RejoinRandom();
@@ -462,6 +465,7 @@ void SV_RejoinBegin(client_t *cl) {
     snprintf(text, sizeof(text), "%016llx", (unsigned long long)slot->token);
     MSG_WriteString(reliable, text);
     MSG_WriteString(reliable, slot->name); /* the name as the host compares it, sanitized */
+    if (SV_SeatShared(cl)) fprintf(stderr, "SV_Rejoin: %s plays player %u with the host\n", slot->name, (unsigned)player);
     if (!returned) return;
     fprintf(stderr, "SV_Rejoin: player %u (%s) rejoined\n", (unsigned)player, slot->name);
     ge->PlayerConnection(player, PLAYER_CONNECTION_RETURNED, 0);
@@ -473,12 +477,18 @@ void SV_RejoinDrop(client_t *cl) {
     uint32_t const player = cl->playernum, clientnum = (uint32_t)(cl - svs.clients), minutes = SV_RejoinMinutes();
     rejoinSlot_t *slot;
 
-    /* A shared seat's player is still played from another machine: it neither waits nor leaves. */
-    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS ||
-        !SV_RejoinRemote(&cl->netchan.remote_address) || SV_SeatShared(cl))
+    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || !SV_RejoinRemote(&cl->netchan.remote_address))
         return;
     slot = &svs.rejoin.players[player];
     if (slot->gone) return;
+    /* A shared seat's player is still played from another machine: it neither waits nor leaves, and its guest keeps
+     * the token to come back with whenever it can (#1321). */
+    if (SV_SeatShared(cl)) {
+        if (slot->client == clientnum) slot->client = MAX_CLIENTS;
+        if (slot->client == MAX_CLIENTS && slot->token)
+            fprintf(stderr, "SV_Rejoin: %s left player %u to the host; it may rejoin\n", slot->name, (unsigned)player);
+        return;
+    }
     if (!slot->token) {
         SV_RejoinGiveUp(player);
         return;

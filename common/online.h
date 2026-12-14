@@ -18,6 +18,8 @@ typedef struct {
     char host[32];        /* the host player's name; "" for a host that predates the attribute */
     uint32_t players, maxPlayers, speed, slots, crc;
     uint32_t created;     /* Unix seconds the host's lobby was created; 0 for a host that predates the attribute */
+    char game[17];        /* a running game's id (16 hex digits) while it takes a late observer; "" for a lobby */
+    uint32_t observe;     /* 1 while the running game takes a late observer (Online_Watch, issue #1260) */
     onlineMap_t map;      /* the viewer's copy of the map, filled by the adapter, never published */
 } onlineGame_t;
 
@@ -34,6 +36,19 @@ typedef struct {
 extern onlineAttribute_t const online_attributes[];
 
 bool Online_SetAttribute(onlineGame_t *game, onlineAttribute_t const *attribute, cstring_t text, int64_t value);
+
+#define ONLINE_MAX_MEMBERS 32 // room members a host's adapter keeps P2P state for; a running room's member limit
+
+/* How the service lists a host's room (common/online_game.c, read by Online_UpdateHost): to every search in the
+ * lobby, with its slots as the member limit; once the game started (closed) only while it takes a late observer, and
+ * private otherwise. A started room's limit is ONLINE_MAX_MEMBERS, never below the members it holds, so watchers can
+ * join and a private room's update never fails on a limit under its members. */
+typedef struct {
+    bool advertised;  /* listed to searches (EOS_LPL_PUBLICADVERTISED), else EOS_LPL_INVITEONLY */
+    uint32_t members; /* the room's member limit */
+} onlineAdmission_t;
+
+onlineAdmission_t Online_Admission(onlineGame_t const *hosted, bool closed);
 
 #ifdef BZ_EOS
 #ifdef BZ_TESTS
@@ -59,6 +74,8 @@ bool Online_TakeConnection(netadr_t *address);
 void Online_Leave(void);
 void Online_Host(cstring_t map, cstring_t name, uint32_t players, uint32_t slots, uint32_t speed);
 void Online_CloseAdmission(void);
+/* Host of a running game: its id while it takes a late observer, NULL otherwise; the room is listed only then. */
+void Online_Watch(cstring_t game);
 /* Internet rejoin (docs/architecture/internet-rejoin.md). A host holds (or releases) a player of the
  * running game, whom its P2P transport then admits even after it left the room, as a crashed game does. A guest
  * rejoins a host by its Product User ID alone: the room is private once the game started. */
@@ -89,6 +106,7 @@ static inline void Online_Host(cstring_t map, cstring_t name, uint32_t players, 
     (void)map; (void)name; (void)players; (void)slots; (void)speed;
 }
 static inline void Online_CloseAdmission(void) {}
+static inline void Online_Watch(cstring_t game) { (void)game; }
 static inline void Online_HoldPeer(netadr_t const *address, bool hold) { (void)address; (void)hold; }
 static inline bool Online_Rejoin(netadr_t const *host) {
     (void)host; fprintf(stderr, "Online_Rejoin: this build has no EOS transport\n"); return false;

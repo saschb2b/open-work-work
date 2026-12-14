@@ -23,16 +23,19 @@ void free_slk_rows(slkTestData_t *rows);
 #define SFA_WAIT 40 // frames; four seconds, past the hero's cast point and backswing
 
 /* ANlm as 1.29.2's AbilityData.slk has it (no target list a no-target cast reads, 150 mana, 32 s cooldown, a 70 s
- * summon), except its unit: a Footman, a unit type the fixture data has (it has no nlv1). */
+ * summon, and the unused fourth column: 35 s, 60 s), except its unit: a Footman, a unit type the fixture data has
+ * (it has no nlv1). */
 static char const sfa_abilities[] =
-    "ID;PWXL;N;E\nB;X22;Y2;D0\n"
+    "ID;PWXL;N;E\nB;X28;Y2;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Cost1\"\nC;X6;K\"Cool1\"\n"
     "C;X7;K\"Dur1\"\nC;X8;K\"HeroDur1\"\nC;X9;K\"DataA1\"\nC;X10;K\"UnitID1\"\nC;X11;K\"Cost2\"\nC;X12;K\"Cool2\"\n"
     "C;X13;K\"HeroDur2\"\nC;X14;K\"DataA2\"\nC;X15;K\"UnitID2\"\nC;X16;K\"Cost3\"\nC;X17;K\"Cool3\"\nC;X18;K\"HeroDur3\"\n"
-    "C;X19;K\"DataA3\"\nC;X20;K\"UnitID3\"\nC;X21;K\"Dur2\"\nC;X22;K\"Dur3\"\n"
+    "C;X19;K\"DataA3\"\nC;X20;K\"UnitID3\"\nC;X21;K\"Dur2\"\nC;X22;K\"Dur3\"\nC;X23;K\"Cost4\"\nC;X24;K\"Cool4\"\n"
+    "C;X25;K\"Dur4\"\nC;X26;K\"HeroDur4\"\nC;X27;K\"DataA4\"\nC;X28;K\"UnitID4\"\n"
     "C;X1;Y2;K\"ANlm\"\nC;X2;K\"ANlm\"\nC;X3;K3\nC;X4;K\"enemy,neutral,air,ground,ward\"\nC;X5;K150\nC;X6;K32\n"
     "C;X7;K70\nC;X8;K70\nC;X9;K1\nC;X10;K\"hfoo\"\nC;X11;K150\nC;X12;K32\nC;X13;K70\nC;X14;K1\nC;X15;K\"hfoo\"\n"
-    "C;X16;K150\nC;X17;K32\nC;X18;K70\nC;X19;K1\nC;X20;K\"hfoo\"\nC;X21;K70\nC;X22;K70\n"
+    "C;X16;K150\nC;X17;K32\nC;X18;K70\nC;X19;K1\nC;X20;K\"hfoo\"\nC;X21;K70\nC;X22;K70\nC;X23;K150\nC;X24;K35\n"
+    "C;X25;K60\nC;X26;K60\nC;X27;K1\nC;X28;K\"hfoo\"\n"
     "E\n";
 
 /* Footman Frenzy v5.0 AI's change to ANlm, as its war3map.w3a has it: six levels, Data B (Hwe2) raised at levels 2
@@ -157,8 +160,9 @@ TEST(wc3_summon_from_attack, attack_move) {
 TEST(wc3_summon_from_attack, ranged_acquired_attack) {
     FOR_LOOP(i, 16) sfa_case(20 + i, false, true);
 }
-/* #1301: the map's fourth level, which it adds without values of its own, is the third's (as its fifth and sixth
- * are), not empty: the cast summons and starts the 32 s cooldown. Each level is cast out of an attack. */
+/* #1301, #1460: the levels the map adds without values of their own take the row's fourth column, the fourth level
+ * its own and the fifth and sixth repeating it: the cast summons and starts the 35 s cooldown (32 s at levels 1 to
+ * 3), as 1.29.2's Footman Frenzy Firelords did (ffl.j). Each level is cast out of an attack. */
 TEST(wc3_summon_from_attack, a_maps_added_levels_keep_the_cooldown) {
     mapInfo_t info = { .num_originalAbilities = 1, .originalAbilities = &sfa_lava };
     FOR_LOOP(level, 6) {
@@ -169,7 +173,7 @@ TEST(wc3_summon_from_attack, a_maps_added_levels_keep_the_cooldown) {
         sfa_click(&w);
         sfa_run(SFA_WAIT);
         T_EQ(sfa_summons(w.hero), 1);
-        T_FEQ(S_SpellCooldownRemaining(w.hero, SFA_LAVA), 32.0f - SFA_WAIT * FRAMETIME / 1000.0f, 0.2f);
+        T_FEQ(S_SpellCooldownRemaining(w.hero, SFA_LAVA), (level < 3 ? 32.0f : 35.0f) - SFA_WAIT * FRAMETIME / 1000.0f, 0.2f);
         sfa_click(&w);
         sfa_run(SFA_WAIT);
         T_EQ(sfa_summons(w.hero), 1);

@@ -5,6 +5,7 @@
  * Bolt (Repb, effect 2 = 2) on the Glaive Thrower (weapsOn 1). Rnw1 is a non-stock mask of 1 in the third effect
  * slot, so no test passes on a stock value, a stock slot or on "or the mask in". */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 void setup_test_world(void);

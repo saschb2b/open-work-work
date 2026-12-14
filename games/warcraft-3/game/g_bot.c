@@ -129,7 +129,7 @@ static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','h','w','d'), BOT_ITEM_WARD }, /* Healing Ward: Healing Wards (AIhw) */
 };
 
-static bot_t *G_BotState(uint32_t player) {
+bot_t *G_BotState(uint32_t player) {
     return player < MAX_PLAYERS ? &level.bots[player] : NULL;
 }
 
@@ -305,8 +305,6 @@ static void G_BotTraceClearWaits(uint32_t player) {
 #endif
 }
 
-static bool G_BotWorkerStart(edict_t *, vec2_t *);
-static bool G_BotBuildSiteReachable(edict_t *, vec2_t const *, vec2_t const *);
 static bool G_BotIsHostile(player_t *, edict_t *);
 
 static void G_BotClearCaptains(bot_t *bot) {
@@ -1178,7 +1176,7 @@ static bool G_BotUnitAtTown(player_t *player, edict_t *unit, int32_t town_id) {
  * inside the tree's pathing, so every line from it failed on its first cell: once all its Wisps were at work, at
  * minute 3 of a Lost Temple game, a Night Elf computer found no site for any building again (#583). A worker inside
  * a footprint walks out to its nearest pathable point first (move_egress_begin), so its line starts there. */
-static bool G_BotWorkerStart(edict_t *worker, vec2_t *from) {
+bool G_BotWorkerStart(edict_t *worker, vec2_t *from) {
     float const radius = MAX(0.0f, worker->collision);
     *from = worker->s.origin2;
     return CM_PointIsPathableForRadius(from, radius) || CM_ClosestPathablePointForRadius(&worker->s.origin2, radius, from);
@@ -1186,7 +1184,7 @@ static bool G_BotWorkerStart(edict_t *worker, vec2_t *from) {
 
 /* Fix (#1414): a site is one the worker can walk to, round buildings too. A straight line was asked for, and the
  * sites 1.29.2 takes beyond the hall from where the Peasants stand by the mine were all refused. */
-static bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *point) {
+bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *point) {
     float const radius = worker ? MAX(0.0f, worker->collision) : 0.0f;
     uint32_t const region = worker && from && point ? CM_StaticRegionForRadius(from, radius) : 0;
     return region && CM_StaticRegionForRadius(point, radius) == region;

@@ -10,6 +10,7 @@
  * a Reign of Chaos one (its 25 for slowed units is not the setter's minimum), and the speed each Footman walks at.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 bool run_test_jass(cstring_t src);

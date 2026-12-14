@@ -401,6 +401,7 @@ static void SV_DropClientNotify(client_t *cl, bool notify) {
     else if (cl->state == cs_spawned) SV_ClientView(cl, CLIENT_VIEW_GONE); /* its camera and selection go with it */
     SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
     SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
+    SV_DelayStop(cl);
     SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
     if (notify) {
         MSG_WriteByte(&cl->netchan.message, svc_disconnect);
@@ -577,8 +578,10 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
         SV_ReplyConnect(existing);
         return;
     }
+    /* A running Internet game takes one connect besides a rejoin: a watcher's from its listed room (issue #1260), which
+     * SV_ObserveConnect seats or refuses with a reason. Every EOS connect after Start used to be dropped unanswered. */
     if ((Cvar_Integer("online_mode", 0) && from->type != NA_EOS && from->type != NA_LOOPBACK) ||
-        (from->type == NA_EOS && sv.state != ss_lobby)) {
+        (from->type == NA_EOS && sv.state != ss_lobby && !SV_ObserveRequested(userinfo))) {
         fprintf(stderr, "SV_DirectConnect: Internet games admit lobby members before match start\n");
         return;
     }

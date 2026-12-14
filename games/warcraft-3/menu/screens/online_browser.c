@@ -33,16 +33,10 @@
 #define OB_NAME_MAX 20 // characters of a player name, as on the LAN screen
 #define OB_GREEN "|cff80ff80" // the player has this game's map
 
-/* A filter popup's entry: its text and the choice it makes. */
-typedef struct {
-    cstring_t text;
-    bool on;
-} obItem_t;
-
-/* A filter popup (a clone of the options screen's ModelDetailMenu, as the map browser makes its own). */
+/* A filter popup (UI_ClonePopupMenu); its entries' value is the choice they make (1 on, 0 off). */
 typedef struct {
     frameDef_t *popup, *menu;
-    obItem_t const *items;
+    uiPopupChoice_t const *items;
     uint32_t count, chosen;
 } obPopup_t;
 
@@ -76,12 +70,12 @@ static cstring_t const ob_left[] = {
     NULL,
 };
 
-static obItem_t const ob_slots[] = {
+static uiPopupChoice_t const ob_slots[] = {
     { "Open Games", true },
     { "All Games", false },
 };
 
-static obItem_t const ob_maps[] = {
+static uiPopupChoice_t const ob_maps[] = {
     { "Any Map", false },
     { "Maps I Have", true },
 };
@@ -137,30 +131,16 @@ static frameDef_t *OnlineBrowser_Child(frameDef_t *container, frameDef_t *templa
 }
 
 /* The chosen entry's text on the popup's title. */
-static void OnlineBrowser_PopupTitle(obPopup_t *p) {
-    frameDef_t *title = p->popup ? UI_FindChildFrame(p->popup, p->popup->Popup.TitleFrame) : NULL;
-    frameDef_t *text = title ? UI_FindChildFrame(title, "StandardPopupMenuTitleTextTemplate") : NULL;
-    OnlineBrowser_Text(text ? text : title, "%s", p->items[p->chosen].text);
-}
+static void OnlineBrowser_PopupTitle(obPopup_t *p) { UI_SetPopupTitle(p->popup, p->items[p->chosen].text); }
 
-/* A filter popup from the options screen's ModelDetailMenu (its art and font), with its own entries and command. */
-static void OnlineBrowser_AddPopup(obPopup_t *p, cstring_t name, obItem_t const *items, uint32_t count, cstring_t command) {
-    frameDef_t const *source = UI_FindFrame("ModelDetailMenu");
-    *p = (obPopup_t){ .items = items, .count = count };
-    if (!source || !(p->popup = UI_CloneFrameTree(source, ob.f.GameListPanel)) ||
-        !(p->menu = UI_FindChildFrame(p->popup, p->popup->Popup.MenuFrame))) {
-        mi.Printf("OnlineBrowser: no ModelDetailMenu to make the %s popup from\n", name);
-        return;
-    }
-    snprintf(p->popup->Name, sizeof(p->popup->Name), "OnlineBrowser%sMenu", name);
-    snprintf(p->menu->Name, sizeof(p->menu->Name), "OnlineBrowser%sPopupMenuMenu", name);
-    snprintf(p->popup->Popup.MenuFrame, sizeof(p->popup->Popup.MenuFrame), "%s", p->menu->Name);
-    p->popup->AnyPointsSet = false; /* the clone still hangs on ModelDetailBackdrop: its next point replaces them */
+/* A filter popup (UI_ClonePopupMenu) with its own entries and command. */
+static void OnlineBrowser_AddPopup(obPopup_t *p, cstring_t name, uiPopupChoice_t const *items, uint32_t count, cstring_t command) {
+    char full[64];
+    snprintf(full, sizeof(full), "OnlineBrowser%s", name);
+    *p = (obPopup_t){ .items = items, .count = count, .popup = UI_ClonePopupMenu(ob.f.GameListPanel, full, command) };
+    if (!(p->menu = UI_PopupMenuOf(p->popup))) return;
     UI_SetSize(p->popup, OB_POPUP_WIDTH, OB_POPUP_HEIGHT);
-    UI_MenuClearItems(p->menu);
     FOR_LOOP(i, count) UI_MenuAddItem(p->menu, items[i].text, (int32_t)i);
-    UI_SetHidden(p->menu, true);
-    UI_SetOnClick(p->menu, "%s %%u", command);
     OnlineBrowser_PopupTitle(p);
 }
 
@@ -422,7 +402,7 @@ void OnlineBrowser_Sort(uint32_t column) {
 static void OnlineBrowser_Choose(obPopup_t *p, uint32_t index, bool *choice) {
     if (!p->items || index >= p->count) return;
     p->chosen = index;
-    *choice = p->items[index].on;
+    *choice = p->items[index].value != 0;
     OnlineBrowser_PopupTitle(p);
 }
 

@@ -9,6 +9,7 @@
  * pulsing ring (AllyPing Stand). The game says which kind a ping is; the game's renderer picks the sequences.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "games/warcraft-3/common/minimap_render.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

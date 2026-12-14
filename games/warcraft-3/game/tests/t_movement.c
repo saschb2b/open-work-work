@@ -23,6 +23,7 @@
  */
 
 #include <math.h>
+#include "t_utils.h"
 #include "test.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"

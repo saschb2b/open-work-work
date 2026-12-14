@@ -135,6 +135,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
 - [Walkers standing aside](move-yield.md): a walker stands 0.6 s while a faster one of its owner steps round it.
+- [Crowd melee](crowd-melee.md): how a blob of melee units behind its own fighting front waits, goes round, or turns
+  to an enemy it can reach, instead of pacing.
 - [Moving to an unreachable point](move-unreachable-goal.md): where 1.29.2 stops a unit that cannot reach its point,
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison

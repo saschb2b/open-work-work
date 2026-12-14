@@ -109,12 +109,12 @@ TEST(server_shared_seat, both_machines_order_and_see_as_the_one_player) {
 
 TEST(server_shared_seat, the_player_stays_while_one_machine_plays_it) {
     sss_game();
-    SV_RejoinBegin(&svs.clients[1]); /* a shared seat's guest gets no token: its player never waits for it */
-    T_EQ(svs.rejoin.players[0].token, 0);
+    SV_RejoinBegin(&svs.clients[1]); /* a shared seat's guest gets a token to come back with (#1321)... */
+    T_ASSERT(svs.rejoin.players[0].token != 0);
     SV_DropClient(&svs.clients[1]);
     T_EQ(sss.disconnects, 0);
     T_EQ(sss.connections, 0);
-    T_ASSERT(!svs.rejoin.players[0].gone && !svs.rejoin.players[0].away);
+    T_ASSERT(!svs.rejoin.players[0].gone && !svs.rejoin.players[0].away); /* ...but its player never waits for it */
     T_EQ(svs.clients[0].state, cs_spawned);
     SV_DropClient(&svs.clients[0]); /* the last machine on the seat: the player leaves the game */
     T_EQ(sss.disconnects, 1);

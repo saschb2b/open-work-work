@@ -16,6 +16,7 @@
 #include "ed_object_mark.h"
 #include "ed_object_names.h"
 #include "ed_object_pick.h"
+#include "ed_assetcheck.h"
 
 /* TODO: World Editor 1.29.2's Object Editor is a window of its own code: its tree's indent, the share of the tree and
  * the field list (ED_OBJ_TREE), the colour of a changed value and its keys are not in its data, and these are not
@@ -412,7 +413,9 @@ static void Ed_ObjFields(void) {
         if (nk_select_label(nk, label, NK_TEXT_LEFT, chosen) != chosen || twice)
             edoe.field = (int32_t)ed_obj_rows[r][0], edoe.level = level;
         nk_layout_row_push(nk, val);
-        Ed_ObjDrawValue(f, value, mod ? changed : nk->style.text.color);
+        char shown[W3O_MAX_VALUE + ED_MAX_STRING]; /* a broken path red with its mark (ed_assetcheck.c) */
+        struct nk_color const tint = Ed_AssetTint(f->type, value, mod ? changed : nk->style.text.color, shown, sizeof(shown));
+        Ed_ObjDrawValue(f, shown, tint);
         /* An unchanged row leaves the cell undrawn: nk_spacing in a row's last cell begins a row of its own, and every
          * unchanged field took two rows. */
         if (mod) nk_layout_row_push(nk, h);

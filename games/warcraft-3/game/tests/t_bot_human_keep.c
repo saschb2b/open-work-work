@@ -8,6 +8,7 @@
  * line from the Peasant in the main base, 4000 units away behind trees and cliffs, so there was none.
  */
 #include "../g_local.h"
+#include "t_utils.h"
 #include "shared/test.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

@@ -6,6 +6,7 @@
  * the type limit refused it in a melee game, and without the limit a second, level 1 copy was trained. */
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "jass/jass.h"
 #include "shared/test.h"
 

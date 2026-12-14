@@ -10,6 +10,7 @@
  */
 
 #include "server.h"
+#include "common/online.h"
 
 #include <stdlib.h>
 
@@ -24,7 +25,7 @@ static bool SV_ObserverNumberHeld(uint32_t n) {
 /* The map player a late observer would get now, MAX_PLAYERS when the game takes none (or no LAN game runs). */
 uint32_t SV_ObserverNumber(void) {
     if (sv.state != ss_game || !svs.rejoin.game) return MAX_PLAYERS;
-    FOR_LOOP(n, MAX_PLAYERS) if (!SV_ObserverNumberHeld(n) && ge->ObserverSeat(n, NULL)) return n;
+    FOR_LOOP(n, MAX_PLAYERS) if (!SV_ObserverNumberHeld(n) && ge->ObserverSeat(n, NULL, NULL)) return n;
     return MAX_PLAYERS;
 }
 
@@ -39,6 +40,7 @@ void SV_ObserveConnect(netadr_t const *from, cstring_t userinfo, uint32_t attemp
     char game[24];
     UINAME name;
     uint32_t const player = SV_ObserverNumber();
+    uint32_t delay = 0;
     client_t *cl;
 
     SV_UserinfoValue(userinfo, "game", game, sizeof(game));
@@ -55,9 +57,24 @@ void SV_ObserveConnect(netadr_t const *from, cstring_t userinfo, uint32_t attemp
         return;
     }
     SV_UserinfoName(userinfo, name, sizeof(name));
-    ge->ObserverSeat(player, name); /* the number SV_ObserverNumber just had accepted */
+    ge->ObserverSeat(player, name, &delay); /* the number SV_ObserverNumber just had accepted */
     cl->playernum = player;
-    fprintf(stderr, "SV_DirectConnect: %s joins as an observer on player %u from %s\n", cl->name, (unsigned)player,
-            NET_AdrToString(from));
+    svs.rejoin.players[player].delay = delay * 1000; /* the seat's, so a rejoin on it is delayed too (sv_delay.c) */
+    fprintf(stderr, "SV_DirectConnect: %s joins as an observer on player %u from %s, %u s behind the game\n", cl->name,
+            (unsigned)player, NET_AdrToString(from), (unsigned)delay);
     SV_ReplyConnect(cl);
+}
+
+/* Whether the running game takes a late observer now, and its id as a room and a connect name it (16 hex digits). */
+bool SV_ObserveGame(string_t id, uint32_t size) {
+    snprintf(id, size, "%016llx", (unsigned long long)svs.rejoin.game);
+    return SV_ObserverNumber() < MAX_PLAYERS;
+}
+
+/* An Internet host's room went private at Start (Online_CloseAdmission). While the game takes a late observer the
+ * service lists it again, naming the game, so the Internet list offers it to watch (issue #1260); otherwise it stays
+ * private. The adapter publishes only a change (Online_Watch). */
+void SV_ObserveAdvertise(void) {
+    char id[17];
+    if (Cvar_Integer("online_mode", 0) && sv.state == ss_game) Online_Watch(SV_ObserveGame(id, sizeof(id)) ? id : NULL);
 }

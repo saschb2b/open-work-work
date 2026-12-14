@@ -98,6 +98,9 @@ struct game_import {
     /* Unicasts to ent reach only the machine playing its view `view` (game_export.ClientView) until called again with
      * -1, when they reach every machine that plays it: what follows one machine's selection or camera is its own. */
     void (*UnicastView)(edict_t *ent, int32_t view);
+    /* The name of the person at the machine playing view `view` of ent's client (its connection's name), NULL when no
+     * machine plays that view: what one machine of a shared seat does in its own name (a chat line it types). */
+    cstring_t (*ViewName)(edict_t *ent, int32_t view);
     void (*Write)(pfWriteType_t type, void const *value);
 
     void (*configstring)(uint32_t index, cstring_t string);
@@ -106,6 +109,8 @@ struct game_import {
      * so the compiler checks the arguments and treats the code after a call as unreachable. */
     void (*error)(cstring_t fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
     void (*ApplyLobbySettings)(mapInfo_t *info);
+    /* A map player into a team, out of any other, as a lobby slot's team seats it: Test Map's slots (g_test_map.c). */
+    void (*MovePlayerToTeam)(mapInfo_t *info, uint32_t player, uint32_t team);
 
     /* Cvar access — allows the game library to read command-line/config values
      * without linking directly against common.  Returns fallback if not set. */
@@ -249,53 +254,6 @@ static inline void Game_ReadLayers(cstring_t path, gameAssetLayer_t visit, void 
 
 struct client;
 
-/* Unit UI query result (Phase 8) */
-typedef struct {
-    char art[256];
-    char tooltip[256];
-    char ubertip[512];
-    char command[256];
-    char hotkey;
-    uint8_t x;
-    uint8_t y;
-    uint8_t research;
-    uint8_t building_upgrade; /* unit-type morph command; uses target unit data/costs */
-    uint32_t level; /* authored research level used for owner-specific tooltip costs */
-    uint8_t active;
-    uint8_t engaged; /* ability is active; drives the command button's edge glow */
-    uint8_t disabled;
-    uint8_t unmet; /* the ubertip lists unmet requirements; the tooltip leaves out the cost line */
-    uint8_t indicator; /* passive ability art; render as a plain texture, never a disabled button */
-    uint8_t indicator_dimmed; /* indicator is unavailable until its research is completed */
-    uint32_t number; /* optional command-button numeric overlay; 0 hides it */
-    float cooldown; /* fraction of the ability's cooldown still remaining (0=ready, 1=just used) */
-    float manacost; /* mana cost to cast this ability at its current level (0 if not a spell) */
-    char alternate[256]; /* optional secondary command, normally activated by right click */
-    uint8_t alternate_active; /* presentation state for the secondary command */
-    uint8_t queueable; /* Shift queues this command when the game supports it */
-    uint32_t cooldown_start_time; /* authoritative server milliseconds; zero when ready */
-    uint32_t cooldown_end_time;   /* authoritative server milliseconds; zero when ready */
-} gameCommandButton_t;
-
-typedef struct {
-    char art[256];
-    char tooltip[256];
-    char ubertip[512];
-    uint8_t slot;
-    uint32_t charges;
-    float cooldown; /* remaining fraction, matching gameCommandButton_t */
-    uint32_t cooldown_start_time; /* authoritative server milliseconds; zero when ready */
-    uint32_t cooldown_end_time;
-} gameInventoryItem_t;
-
-typedef struct {
-    char art[256];
-    uint32_t starttime;
-    uint32_t endtime;
-    uint16_t flags;
-    float progress;
-} gameQueueItem_t;
-
 typedef enum {
     GAME_CHECKPOINT_BEFORE_SAVE,
     GAME_CHECKPOINT_SAVE_COMMITTED,
@@ -342,8 +300,9 @@ struct game_export {
     void (*PlayerConnection)(uint32_t playernum, playerConnection_t state, uint32_t hold_minutes);
     /* Joining a running game to watch it (server/sv_observe.c): whether map player `playernum`, which no client holds,
      * may take a late observer now. With a name the game also seats it there, an observer before its signon; NULL only
-     * asks, for the LAN list. */
-    bool (*ObserverSeat)(uint32_t playernum, cstring_t name);
+     * asks, for the LAN list. `delay` (may be NULL) gets the seconds the observer watches behind the game, the host's
+     * broadcast delay (server/sv_delay.c), 0 for live. */
+    bool (*ObserverSeat)(uint32_t playernum, cstring_t name, uint32_t *delay);
     /* The snapshot hooks below may run more than once per player and frame (the replay recorder builds two more
      * snapshots for each player, docs/architecture/replays.md), so they must not change game state. CanSeeEntity is
      * also asked for BZ_REPLAY_OBSERVER (common/replay.h): whatever the game would show anyone. */

@@ -192,10 +192,13 @@ maps:
   positions, requirements, orders, sounds) are read by `G_MapAbilityText` (`g_ability_map.c`), and a custom
   ability's field the map leaves alone is its base's. Not applied: `abuf` (buffs), `aeff` (effects), `aher`,
   `aite`, `arac`, `achd` and text `Data` fields (order strings, unit lists). A level the map adds with `alev`
-  (`G_SetMapAbilityOverrides`, `g_metadata.c`) repeats the base's last level wherever the map sets no value of its
-  own, the fourth as well as the fifth and later: Footman Frenzy v5.0 AI raises the Firelord's Summon Lava Spawn
-  (`ANlm`, three levels) to six and sets only Data B per level, and its fourth level had no cooldown, cost or unit
-  until #1301 (it summoned nothing, then again at once). Test `wc3_summon_from_attack.a_maps_added_levels_keep_the_cooldown`.
+  (`G_SetMapAbilityOverrides`, `g_metadata.c`) takes the row's own AbilityData.slk column wherever the map sets no
+  value of its own: levels 1 to 4 their column, an empty one included, and level 5 and up the fourth column
+  (#1460). Footman Frenzy v5.0 AI raises the Firelord's Summon Lava Spawn (`ANlm`, three levels, a stock fourth
+  column of `Cool4` 35 and `Dur4` 60) to six and sets only Data B per level; 1.29.2's levels 4 to 6 had a 35 s
+  cooldown. Death Coil (creep) (`ACdc`, one level) raised to four cast its levels 2 to 4 with no mana, no cooldown
+  and no damage. Both measured on 1.29.2 (`ffl.j` on Footman Frenzy's own object data, `lvl.j`; not committed).
+  Tests `wc3_map_ability_levels.*`, `wc3_summon_from_attack.a_maps_added_levels_keep_the_cooldown`.
 - **Buffs (`war3map.w3h`).** `MapBuffText` reads the tooltips and the art, attachment and sound fields. Not read:
   `flig` (lightning), `fmsp`/`fmac`/`fmho` (missile speed, arc, homing), `feff` (is effect), `frac`, `fspd`, and
   the editor-only `fnam`/`fnsf`.

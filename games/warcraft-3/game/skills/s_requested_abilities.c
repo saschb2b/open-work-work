@@ -1190,6 +1190,7 @@ static void animate_dead_execute(edict_t *caster, spellTarget_t st, abilityitem_
         selected->vertex_color = MAKE(color32_t, 255, 0, 0, 255);
         G_SetUnitFlag(selected, UNIT_FLAG_VERTEX_COLOR_SET, true);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, selected, NULL, true);
+        G_PublishSummonEvents(caster, selected); /* 1.29.2 fires SUMMON for each raised unit at EFFECT (#1379) */
         count++;
     }
 }
@@ -1577,6 +1578,7 @@ BZ_SIMPLE_SPELL_PROC(AbilitySleep) {
     float const duration = S_SpellResistantDuration(spell->code, level, st.entity);
     float const grace = MIN(duration, S_SpellData(spell->code, level, 1));
     target_status_execute(caster, st, spell);
+    if (st.entity && unit_hasstatusstate(st.entity, WC3_STATUS_STATE_SLEEPING)) S_AttackDropTarget(st.entity);
     /* Retail Sleep (AUsl) grants an initial DataA (2s) invulnerability grace
      * period so the victim is not immediately woken by in-flight attacks. */
     if (st.entity && !M_IsDead(st.entity) && grace > 0.0f) {
@@ -1744,6 +1746,7 @@ static void resurrection_execute(edict_t *caster, spellTarget_t st, abilityitem_
         G_ReviveCorpse(selected, 1.0f);
         if (raised_invulnerable) G_SetUnitFlag(selected, UNIT_FLAG_INVULNERABLE, true);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, selected, NULL, true);
+        G_PublishSummonEvents(caster, selected); /* 1.29.2 fires SUMMON for each revived unit at EFFECT (#1379) */
         count++;
     }
 }

@@ -51,11 +51,26 @@ class Routing(unittest.TestCase):
         for job in ("changes", "scripts", "lint", "docs", "test", "release-linux", "windows", "macos", "browser"):
             section = CI.split(f"\n  {job}:\n")[1].split("    runs-on:")[0]
             if job == "test":
-                self.assertIn("!cancelled() && (github.event_name == 'push' || needs.changes.outputs.code", section)
+                # Only a draft skips the job: a skipped job's name is never evaluated, so a skipped ready PR would
+                # report no "build and test (Linux)" and stay blocked.
+                self.assertIn("if: ${{ !cancelled() && !github.event.pull_request.draft }}", section)
             elif job in ("changes", "lint"):
                 self.assertIn("if: github.event_name != 'push'", section)
             else:
                 self.assertIn("if: needs.changes.outputs.full == 'true'", section)
+
+    def test_docs_only_prs_report_the_linux_check_without_building(self):
+        test = CI.split("\n  test:\n")[1].split("\n  release-linux:\n")[0]
+        # dev pushes skip the classifier and always test; make reads BUILD, so the flag has its own name.
+        self.assertIn("RUN_TESTS: ${{ github.event_name == 'push' || needs.changes.outputs.code == 'true' }}", test)
+        self.assertNotIn("\n      BUILD:", test)
+        steps = test.split("    steps:")[1].split("\n      - ")[1:]
+        self.assertIn("if: env.RUN_TESTS != 'true'", steps[0])
+        for step in steps[1:]:
+            if "actions/cache/save" in step or "upload-artifact" in step:
+                continue
+            with self.subTest(step=step.splitlines()[0]):
+                self.assertIn("if: env.RUN_TESTS == 'true'", step)
 
     def test_draft_builds_resume_when_ready(self):
         self.assertEqual(self.scope("pull_request", "Makefile", draft=True), {"code": "false", "full": "false"})

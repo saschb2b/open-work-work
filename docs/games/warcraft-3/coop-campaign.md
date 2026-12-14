@@ -15,11 +15,11 @@ would change what the script sees.
 
 | Step | What happens |
 |---|---|
-| Host | LAN, Create Game, a map with one User player (every campaign mission; `Maps\Campaign\*.w3m` from the data), Play |
+| Host | Single Player, Campaign, a campaign, the play pop-up above Back on Local Area Network, a mission: its LAN lobby plays it as the host's campaign. Or LAN, Create Game, a map with one User player (every campaign mission; `Maps\Campaign\*.w3m` from the data), Play: a plain multiplayer game on that map |
 | Lobby | the map's rows, then one Open row on the User player's map number: team "Share Units", N/A handicap, the player's race and colour, nothing to pick |
 | Guest | LAN, the game in the list, Join: the guest takes the Share Units row (the computers fill every other row) |
-| In game | one player, played from two machines: either orders its units, trains from its buildings and spends its gold and lumber; both see its vision, HUD, cinematics, transmissions, dialogs, quests, music and sounds; each machine has its own camera and selection |
-| A guest leaves | the player stays: no "waiting for player", no defeat; the host plays on |
+| In game | one player, played from two machines: either orders its units, trains from its buildings and spends its gold and lumber; both see its vision, HUD, cinematics, transmissions, dialogs, quests, music and sounds; each machine has its own camera and selection, and hears its own units' replies to its clicks and orders; a chat line names who typed it |
+| A guest leaves | the player stays: no "waiting for player", no defeat; the host plays on, and the guest may come back to the running mission through the LAN list (Join on the game, as LAN rejoin) |
 | The next mission | the guest follows the host into it on the same player, through the loading screen, with its own camera and selection again |
 | The host leaves or the game ends | the guest is told at once (svc_disconnect) and returns to the menu |
 
@@ -40,10 +40,19 @@ Made with the `game-design` skill (`references/interface/interface.md`, consiste
   no one's view. What the script selects is selected on both, and `IsUnitSelected` is true when either machine has the
   unit selected, so a "select your hero" step goes on whichever machine does it. A guest's view starts where the
   host's looks (the start location when the game begins).
-- **The host's lobby offers the row**, not a new screen: hosting stays LAN, Create Game, Play, as for every other
-  multiplayer game. The row reads GlobalStrings' `SHARE_UNITS` ("Share Units"), the Allies dialog's own words for
-  what the guest gets. A campaign-screen entry that hosts the selected mission with its campaign session is a
-  follow-up.
+- **The host's lobby offers the row**, not a new screen: the lobby is the LAN lobby of every other multiplayer
+  game. The row reads GlobalStrings' `SHARE_UNITS` ("Share Units"), the Allies dialog's own words for what the guest
+  gets.
+- **The campaign screen hosts a mission** (#1320; `references/interface/interface.md`, consistency;
+  `references/interface/menus-and-screens.md`, respect the player's time): the mission screen gets a pop-up above
+  Back, a copy of the campaign screen's own Difficulty pop-up, that reads Single Player or Local Area Network (the
+  main menu's words). Its title always says what a mission's button does now, so there is no hidden mode, and no
+  second button per mission row clutters the list. On Local Area Network a mission's button opens the host's LAN
+  lobby on that mission, played as the host's campaign: the host's difficulty, the Difficulty row in game, progress
+  on a win, the next mission. The pick lasts until the game quits, so a host who comes back after a mission finds it
+  set. A custom campaign (.w3n) gets no pop-up, since its missions live inside the .w3n and a guest cannot load one.
+  The same map from LAN, Create Game stays a plain multiplayer game: a campaign session is the host's choice, made
+  where campaigns are played.
 - **Which maps get it:** a network lobby (not a single-player game, not a save's lobby) on a map with exactly one User
   player. Every campaign mission has one; a melee or custom map with several User players gives each guest a player
   of its own and gets no row.
@@ -62,15 +71,20 @@ Made with the `game-design` skill (`references/interface/interface.md`, consiste
 
 | Step | Where |
 |---|---|
+| The campaign screen's play pop-up (`MissionPlaySelect`, a clone of `DifficultySelect`) sets how a mission's button plays; on Local Area Network the button opens the host's LAN lobby on the mission (`LAN_HostCampaignMission`), whose options gain `WC3_MAP_CAMPAIGN_SESSION` (bit 31, Open Work Work's own; any other map picked in that lobby drops it) | `SinglePlayer_CreatePlayMenu`, `SinglePlayerMenu_SetPlayMode`, `SinglePlayer_LaunchMission` in `menu/screens/single_player.c`; `LAN_HostCampaignMission` in `lan_join.c`; `GameSetup_SetCampaign`, `GameSetup_Options` in `game_setup.c`; `games/warcraft-3/common/game_options.h` |
+| The game makes a campaign map loaded with that bit (`mapInfo_t.lobbyOptions`) a campaign session, as the campaign screen's own launch (`wc3_campaign_launch`) does; difficulty is the host's `wc3_campaign_difficulty` either way, and `status` says `campaign=1` | `G_InitMapDifficulty` in `games/warcraft-3/game/g_main.c`; `g_cmd_status.c` |
 | The host's lobby appends the Share Units row after the map's rows when the map has one User player | `GameSetup_PopulateSlots` in `games/warcraft-3/menu/screens/game_setup.c` |
 | The row is `LOBBY_TEAM_SHARED` (254) on the wire, on the host's map player, with no picks; it holds no colour, counts for no team and adds no player to Start's checks | `common/shared.h`; `GameSetup_SharedRow`, `GameSetup_SlotPicks`, `GameSetup_ColorHeld` in `game_setup.c`; `GameSetup_StartRefusal` in `game_setup_start.c`; `SV_LobbyColorHeld` in `server/sv_lobby_picks.c` |
 | A joining guest takes the first Open row, the Share Units row, and plays its map player (`client_t.playernum`) | `SV_LobbyAssignClient` in `server/sv_lobby.c` |
 | The load leaves the map player to the row that plays it | `SV_ApplyLobbySettings` in `sv_lobby.c` |
 | Signon seats every connection of a player on the game's one client entity for it, so the game sees one client | `SV_ClientEdict` in `server/sv_user.c` (`ge->ClientEntity`) |
-| What the game sends that player (svc_layout, svc_window, console prints, fog, owner sounds, minimap pings) goes to every spawned connection on the entity | `FOR_SEAT_CLIENTS` in `server/server.h`; `PF_Unicast`, `SV_StartSoundPolicy` in `server/sv_send.c`; `SV_MinimapPing` in `server/sv_minimap.c` |
+| What the game sends that player (svc_layout, svc_window, console prints, fog, owner sounds, minimap pings) goes to every spawned connection on the entity, unless the game addressed one view | `FOR_SEAT_CLIENTS` in `server/server.h`; `PF_Unicast`, `SV_StartSoundPolicy` in `server/sv_send.c`; `SV_MinimapPing` in `server/sv_minimap.c` |
 | Each connection's snapshot is that entity's player state and that player's vision | `SV_BuildClientFrame` in `server/sv_ents.c` |
 | Each connection's input and commands reach the entity | `SV_ParseClientMessage` in `server/sv_parse.c` |
-| A connection leaving tells the game only when it was the player's last (`SV_SeatShared`); a shared seat's guest gets no rejoin token, and its drop neither holds nor gives up the slot | `SV_DropClientNotify` in `server/sv_init.c`; `SV_RejoinBegin`, `SV_RejoinDrop` in `server/sv_lan.c` |
+| A connection leaving tells the game only when it was the player's last (`SV_SeatShared`); a shared seat's guest gets the player's rejoin token, its drop neither holds nor gives up the slot, and the token stays for the rest of the game, so a rejoin seats the guest on the player again with the game told nothing (#1321) | `SV_DropClientNotify` in `server/sv_init.c`; `SV_RejoinBegin`, `SV_RejoinDrop` in `server/sv_lan.c` |
+| A unit's reply to a click or an order (its What?/Yes? response) remembers the view that queued it and plays, a frame later, addressed to that machine; an owner sound follows the addressed view as a unicast does, so an error sound of one machine's command is that machine's too. A sound the game makes on its own (a unit trained, the mission's sounds) still reaches both (#1391) | `unitResponse_t.view`, `G_UnitResponseView` in `g_commands.c`; `G_PlaySound` in `g_sound.c`; `G_ClientActingView` in `g_views.c`; `SV_StartSoundPolicy` in `server/sv_send.c` |
+| A unit replaced by another (Possession's target, Brewmaster's three elementals) takes its place in each machine's selection that held it: the swap runs once per view whose bit the old unit had, that view in place (`FOR_SELECTING_VIEWS`); a view changed while another machine acts is synced in the next view pass (#1392) | `G_FirstSelectingView`, `G_NextSelectingView` in `g_views.c`; `brewmaster_split_start` in `skills/s_brewmaster.c`; `possession_select_target` in `skills/s_undead_abilities.c` |
+| A chat line names the person at the machine that typed it: the guest's connection name (`game_import.ViewName`, the name `client_t.name` of the connection playing that view), in the player's colour; the host's machine speaks as the player, whose name a script may set (#1322) | `PF_ViewName` in `server/sv_send.c`; `G_ClientViewName` in `g_views.c`; `G_ChatDeliver` in `g_chat.c` |
 | A level change from a running game (a campaign's ChangeLevel, the `map` command) saves the guests that share the host's player (`SV_SeatGuest`) and, after the reset, asks each to connect again (`client_connect`, Q2's reconnect) on the player the host gets in the next map; the client answers with `new` and loads the next map as at a lobby's start. Any other remote client is told the game is over before it is forgotten | `SV_Map`, `SV_SaveClient`, `SV_RestoreClient`, `SV_RestoreSeatGuests` in `sv_init.c`; `client_connect` in `CL_ConnectionlessPacket`, `client/cl_main.c` |
 | Each connection of a player is a view, numbered at begin (`client_t.view`, the first is 0); the server names it to the game around that connection's input, commands, begin, snapshot and datagram, and when it leaves while the player stays | `SV_FreeView` in `server/sv_user.c`; `SV_ClientView` in `server/sv_send.c`; `game_export.ClientView`, `clientViewEvent_t` in `server/game_connection.h` |
 | The game swaps the acting view's camera, camera outputs, selection HUD stats, command menu, info panel cache and selection focus into the one client, and back after; everything else (resources, tech, script state) stays the player's | `G_ClientView`, `G_ExchangeView` in `games/warcraft-3/game/g_views.c` |
@@ -88,18 +102,9 @@ save format is unchanged.
 
 ## What is left
 
-Follow-up issues (labels `enhancement`, `network`, `beyond-retail`):
-
-- [#1320](https://github.com/saschb2b/open-work-work/issues/1320) A campaign-screen entry that hosts the selected
-  mission with its campaign session (difficulty, progress, the game cache), so winning advances the host's campaign
-  as a single-player mission does.
-- [#1321](https://github.com/saschb2b/open-work-work/issues/1321) Rejoin for a Share Units guest.
-- [#1322](https://github.com/saschb2b/open-work-work/issues/1322) Chat from the guest names the player (the host's
-  name), not the guest.
-- [#1391](https://github.com/saschb2b/open-work-work/issues/1391) A unit's responses to a click or an order play on
-  both machines, not only the one that clicked.
-- [#1392](https://github.com/saschb2b/open-work-work/issues/1392) A unit swap (Brewmaster's split, Possession, Devour)
-  reselects the new unit on the acting machine only.
+Nothing from #558's follow-ups (#1318 to #1322, #1391, #1392) is open. A level change typed at the console (`map`)
+is no campaign session on LAN, as it is none alone: the campaign carries only through the mission's own
+ChangeLevel.
 
 ## Tests
 
@@ -109,5 +114,13 @@ Follow-up issues (labels `enhancement`, `network`, `beyond-retail`):
 | `games/warcraft-3/tests/test_menu_lobby_shared.c` | the host's lobby on a one-User map (`Maps\SlotList-solo.w3m`, `tools/wc3fixturegen.py solo`) publishes the Share Units row; a two-User map gets none |
 | `games/warcraft-3/tests/test_server_shared_seat_view.c` | each machine on a seat begins as its own view, pans and gets snapshots in it, gets the unicasts addressed to its view only, and gives up its view when it leaves |
 | `games/warcraft-3/tests/test_server_shared_seat_carry.c` | a level change from a running game reconnects the Share Units guest on the host's player and sends it the next map's loading screen; a player of a seat of its own is let go |
+| `games/warcraft-3/tests/test_server_shared_seat_name.c` | each view of a seat answers its connection's name; a view no machine plays, another seat's machine and a guest still loading answer none |
+| `games/warcraft-3/tests/test_server_shared_seat_sound.c` | an owner sound reaches only the view the game addressed, and both machines when it addressed none |
+| `games/warcraft-3/game/tests/t_shared_responses.c` | a reply queued in the guest's command plays addressed to the guest's machine, the host's to the host's, one the game queued to every machine |
+| `games/warcraft-3/tests/test_server_shared_seat_rejoin.c` | the guest gets a token at begin (the host none), keeps it while away with the game told nothing and the player never given up, and a connect with it seats a new connection on the host's player and the Share Units row |
+| `games/warcraft-3/game/tests/t_shared_swaps.c` | Possession selects the target on both machines when both had the banshee selected, and only on the guest's when only the guest had it, the host keeping its own selection |
+| `games/warcraft-3/tests/test_menu_campaign_host.c` | the mission screen's play pop-up reads Single Player and then Local Area Network; Single Player starts the mission alone, Local Area Network opens the host's lobby on it with `WC3_MAP_CAMPAIGN_SESSION` in its options, another map in that lobby drops the bit, and the pick lasts |
+| `games/warcraft-3/game/tests/t_campaign_lan_session.c` | a campaign map from a lobby with the bit is a campaign session at the host's campaign difficulty; without it, or on a map that is no campaign mission, it is none |
+| `games/warcraft-3/game/tests/t_shared_chat.c` | a line the guest types names the guest in the player's colour; the host's names the player |
 | `games/warcraft-3/game/tests/t_shared_views.c` | each machine selects on its own (the snapshot's selection circle included), pans its own camera, a script's camera reaches every machine (a camera shake moves no one's view), and the frame's camera pass runs each machine's camera |
-| `python3 tools/lan_pair.py --guest native --coop-campaign` | Human01 on LAN: the guest joins Share Units, the host skips the intro, each machine orders one of the player's units and both move, each pans elsewhere and `status` from each shows its own camera and selection, screenshots from both, then the host changes level to Human02 (`map`), both begin on one player and the guest's order moves a unit there, screenshots from both, then the guest leaves and the host plays on |
+| `python3 tools/lan_pair.py --guest native --coop-campaign` | Human01 on LAN: the guest joins Share Units, the host skips the intro, each machine orders one of the player's units and both move, each pans elsewhere and `status` from each shows its own camera and selection, each says a line (named by who typed it), screenshots from both, with `--rejoin` the guest's game is killed, the host plays on, and the restarted guest rejoins from the LAN list and orders a unit again, then the host changes level to Human02 (`map`), both begin on one player and the guest's order moves a unit there, screenshots from both, then the guest leaves and the host plays on; with `--from-campaign` (Reign of Chaos) the host opens the lobby from the campaign screen and `status` shows the mission is a campaign session |

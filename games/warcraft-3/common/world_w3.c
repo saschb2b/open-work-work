@@ -159,9 +159,9 @@ typedef void (*cmW3Read_t)(handle_t archive);
 
 void CM_ReadPathMap(handle_t archive);
 static void CM_ReadDoodads(handle_t archive);
-static void CM_ReadUnitDoodads(handle_t archive);
+void CM_ReadUnitDoodads(handle_t archive);
 static void CM_ReadHeightmap(handle_t archive);
-static void CM_ReadInfo(handle_t archive);
+void CM_ReadInfo(handle_t archive);
 void CM_ReadUnits(handle_t archive);
 void CM_ReadItems(handle_t archive);
 void CM_ReadAbilities(handle_t archive);
@@ -467,7 +467,7 @@ static void CM_W3FreeDroppedItemSets(uint32_t num_sets, droppableItemSet_t *sets
     MemFree(sets);
 }
 
-static void CM_W3FreeDoodadPlacement(doodad_t *doodad) {
+void CM_W3FreeDoodadPlacement(doodad_t *doodad) {
     if (!doodad) return;
     CM_W3FreeDroppedItemSets(doodad->num_droppedItemSets, doodad->droppableItemSets);
     SAFE_DELETE(doodad->inventoryItems, MemFree);

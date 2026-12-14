@@ -3,6 +3,7 @@
  * the campaign's records first, the map's merged on top, the campaign's TRIGSTR_ texts read from war3campaign.wts
  * and the map's left for war3map.wts (#575). */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "common/mpq.h"
 

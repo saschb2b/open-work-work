@@ -5,6 +5,7 @@
  * UI_TOOLTIP_DETAIL_BEGIN and _END; the client drops it (test_net_tooltip_detail.c,
  * docs/gameplay-and-sound-options.md#enhanced-tooltips). */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 void UI_TestFormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t body_size, attackType_t type,

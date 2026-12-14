@@ -13,6 +13,7 @@
  * the name and the icon the Object Editor has for it.
  */
 #include "ed_object.h"
+#include "ed_creeplevel.h"
 #include "ed_escape.h"
 #include "ed_filter.h"
 #include "ed_workspace.h"
@@ -182,7 +183,8 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data) {
         o->race = Ed_RaceOf(u), o->campaign = u->campaign, o->tft = u->version >= 1;
         o->group = u->special ? GROUP_SPECIAL : o->kind == W3_UK_BUILDING ? GROUP_BUILDINGS
                  : o->kind == W3_UK_HERO ? GROUP_HEROES : GROUP_UNITS;
-        o->shown = u->inEditor && !u->hidden;
+        o->shown = u->inEditor && !u->hidden, o->level = u->level;
+        if (Ed_CreepRace(o->race)) edu.clevels = MAX(edu.clevels, u->level + 1);
     }
     FOR_EACH_ARRAY(w3ItemRow_t, it, t->items) {
         edUnitObj_t *o = &edu.objects[ARRAY_COUNT(edu.objects)++];
@@ -411,7 +413,7 @@ static bool Ed_UnitShown(edUnitObj_t const *o) {
     if (o->kind == W3_UK_START) return Ed_OwnerIsPlayer() && edu.race < RACE_HOSTILE;
     if (o->race != (edRace_t)edu.race) return false;
     if (o->kind == W3_UK_ITEM) return (!edu.level || o->level + 1 == edu.level) && (!edu.cls || o->cls == edu.cls);
-    return o->campaign == (edu.melee == 1);
+    return o->campaign == (edu.melee == 1) && (!Ed_CreepRace(o->race) || !edu.level || o->level + 1 == edu.level);
 }
 
 /* The object of an id chosen for the owner menu's entry owner, as clicks do it (a script's ed_choose, ed_choose.c):
@@ -478,10 +480,12 @@ static void Ed_UnitList(uint32_t cols) {
                 !Ed_FilterMatch(ED_FILTER_UNIT, o->b.text, o->b.value))
                 continue;
             if (!o->b.gl && o->b.icon[0]) o->b.gl = ed.re->GetTextureGLName(ed.re->LoadTexture(o->b.icon));
+            struct nk_rect const r = nk_widget_bounds(nk);
             if (Ed_PalButton(&o->b, chosen)) {
                 if (chosen) edu.object = -1;
                 else Ed_UnitChoose(o->b.value, edu.owner);
             }
+            Ed_CreepBadge(o, r);
         }
         return;
     }
@@ -498,8 +502,10 @@ static void Ed_UnitList(uint32_t cols) {
             bool const chosen = edu.object == (int32_t)*i;
             if (!Ed_UnitShown(o) || (!items && o->group != g)) continue;
             if (!o->b.gl && o->b.icon[0]) o->b.gl = ed.re->GetTextureGLName(ed.re->LoadTexture(o->b.icon));
+            struct nk_rect const r = nk_widget_bounds(nk);
             if (Ed_PalButton(&o->b, chosen))
                 edu.object = chosen ? -1 : (int32_t)*i, edd.object = -1, ed.brush.tool = -1, ed.sel.index = -1;
+            Ed_CreepBadge(o, r);
         }
     }
 }
@@ -537,7 +543,11 @@ void Ed_UnitPalette(float min_w) {
             nk_layout_row(nk, NK_STATIC, menu, 2, (float[]){ (float)level->w, (float)cls->w });
             edu.level = Ed_Drop(Ed_LevelText, edu.levels + 1, edu.level, w, menu);
             edu.cls = Ed_Drop(Ed_ClassText, ED_CLASSES, edu.cls, w, menu);
+        } else if (Ed_CreepRace(edu.race)) { /* the creeps' level menu in the row the item menus take */
+            nk_layout_row(nk, NK_STATIC, menu, 1, (float[]){ (float)level->w });
+            edu.level = Ed_Drop(Ed_LevelText, edu.clevels + 1, edu.level, w, menu);
         } else nk_layout_row_dynamic(nk, menu, 1), nk_spacing(nk, 1);
+        if (chose != edu.race) edu.level = edu.cls = 0; /* the items' level and the creeps' are different menus */
         edu.race = chose;
         /* The chosen object stays chosen while the menus' new choice still lists it: another player keeps the unit
          * (the owner menu put it down, and the next clicks on the map placed nothing and said nothing); another race,

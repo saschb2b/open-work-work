@@ -6,6 +6,7 @@
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
 #include "skills/s_skills.h"
+#include "jass/jass.h"
 
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
 /* Server authority and HUD share the same WC3-only selection policy. Only the
@@ -544,20 +545,15 @@ void G_UpdateClientSelections(void) {
     }
 }
 
-typedef struct {
-    int32_t entity;
-    uint32_t spawn_time, selected_sound_count, generation;
-    bool valid;
-} selectionSoundState_t;
-
 typedef struct unitResponse_s {
     struct unitResponse_s *next;
     uint32_t request, entity, spawn_time, owner, generation;
     int sound;
+    int32_t view; /* the machine whose click or order queued it (G_ClientActingView), -1 the game's own: who hears it */
     bool accepted, started;
 } unitResponse_t;
 
-static selectionSoundState_t selection_sound_state[MAX_PLAYERS];
+selectionSoundState_t selection_sound_state[MAX_PLAYERS];
 static unitResponse_t *unit_responses;
 static uint32_t response_serial, selection_serial;
 
@@ -601,6 +597,12 @@ uint32_t G_UnitResponseRequest(edict_t const *ent, int sound) {
     return 0;
 }
 
+/* The view of the machine whose click or order asked for reply `request`, -1 when the game queued it itself. */
+int32_t G_UnitResponseView(uint32_t request) {
+    for (unitResponse_t *r = unit_responses; request && r; r = r->next) if (r->request == request) return r->view;
+    return -1;
+}
+
 bool G_QueueUnitResponseSound(edict_t *ent, int sound) {
     if (!ent || !sound || ent->s.player >= MAX_PLAYERS || ent->s.number >= MAX_ENTITIES) return false;
     for (unitResponse_t *r = unit_responses; r; r = r->next)
@@ -608,8 +610,9 @@ bool G_QueueUnitResponseSound(edict_t *ent, int sound) {
     unitResponse_t *r = calloc(1, sizeof(*r));
     if (!r) { fprintf(stderr, "G_QueueUnitResponseSound: out of memory\n"); return false; }
     if (!++response_serial) ++response_serial;
-    *r = (unitResponse_t){ .next = unit_responses, .request = response_serial,
-        .entity = ent->s.number, .spawn_time = ent->spawn_time, .owner = ent->s.player, .sound = sound };
+    *r = (unitResponse_t){ .next = unit_responses, .request = response_serial, .entity = ent->s.number,
+        .spawn_time = ent->spawn_time, .owner = ent->s.player, .sound = sound,
+        .view = G_ClientActingView(G_GetPlayerClientByNumber(ent->s.player)) };
     unit_responses = r;
     G_InitSounds(ent);
     ent->sound->pending = sound;

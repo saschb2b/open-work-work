@@ -158,6 +158,11 @@ presentation relationships; when neither is set, game-specific renderers may tre
 packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDeltaEntity` round-trip test; WC3 snapshot flag tests live in
 `games/warcraft-3/tests/test_server_net.c`.
 
+Protocol version 69 adds `UILABEL_CLIP` to `uiLabel_t.flags`: the client clips the text at its frame's left and right
+edges, and a cut line (`UILABEL_CUT_AT_WRAP`) keeps the letter across the edge for the clip to cut, as 1.29.2 cuts a
+multiboard cell ([multiboard cells](../games/warcraft-3/multiboard-and-texttag.md#hud)). A v68 client would drop that
+letter whole.
+
 Protocol version 68 adds `EF_FRAME_CLOCK`: the entity's `frame` runs forward and loops within its sequence, so the
 renderer advances it between two snapshots and reads a smaller newer sample in the same sequence as a loop, not a step
 back. The game sets it only while the animation runs ([doodad animation](../games/warcraft-3/doodad-animation.md#render-rate-frames));
@@ -702,6 +707,10 @@ what follows one machine's selection or camera to that machine alone (`game_impo
 A running game's level change (`SV_Map` from `ss_game`) carries the remote connections on the local client's player
 (`SV_SeatGuest`): each is asked to connect again on the player the local client gets in the next map, as a lobby's
 clients are at its start; any other remote connection gets `svc_disconnect`.
+A shared seat's remote connection gets the player's rejoin token when it begins, as a player of its own does (one
+token per player: the first remote machine's). Its drop neither holds nor gives up the player, and the token stays
+until the game ends, so a rejoin carrying it seats it on the player again whenever it comes back; the game is told
+nothing, since its player never left (`SV_RejoinBegin`, `SV_RejoinDrop` in `server/sv_lan.c`).
 The co-op campaign uses it: [co-op campaign](../games/warcraft-3/coop-campaign.md).
 
 ## Observers joining a running game
@@ -714,6 +723,14 @@ and the client goes through the rejoin's signon (map download if needed, `new`, 
 never offers a number a client holds or a rejoin token names. No message and no field changed, so no protocol bump:
 an older client skips the key, and an older host never sends it. The game's side and the tests are in
 [observers and referees](../games/warcraft-3/observers.md#joining-a-game-in-progress).
+
+Under the host's Observer Delay such an observer is a delayed client (`server/sv_delay.c`): from its `begin` on, what
+the game unicasts and multicasts it goes into a delay line (`SV_ClientMessage`) with the game datagram and a snapshot
+a builder client makes of the world now, and the record comes out `delay` of real time later through
+`SV_QueueFrameWithDatagram`, under the frame number and game time it was built for (`clientFrame_t.time`). Its
+acknowledgements and delta bases are the ordinary ones over the released frames. Configstrings and its own camera stay
+live. The wire did not change, so no protocol bump: the delay is two more bits of the lobby's options word
+([broadcast delay](../games/warcraft-3/observers.md#broadcast-delay)).
 
 ## Chat targets (protocol 48)
 

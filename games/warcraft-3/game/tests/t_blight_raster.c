@@ -5,6 +5,7 @@
  * coordinates, which the corner rounding depends on. */
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 
 void setup_test_world(void);
 

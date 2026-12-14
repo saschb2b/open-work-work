@@ -105,6 +105,7 @@ void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     cl->lastframe = (uint32_t)-1;
     cl->loading_percent = 100;
     cl->view = SV_FreeView(cl);
+    SV_DelayBegin(cl); /* before ClientBegin, whose HUD a delayed observer gets late too */
     sv.defer_unicast = true;
     SV_ClientView(cl, CLIENT_VIEW_ENTER); /* a shared seat's second machine begins in a view of its own */
     ge->ClientBegin(cl->edict);

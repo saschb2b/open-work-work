@@ -37,8 +37,21 @@ w3ImpResult_t W3_ImportAdd(w3MapDoc_t *doc, cstring_t path, bool custom, uint8_t
 w3ImpResult_t W3_ImportMove(w3MapDoc_t *doc, uint32_t index, cstring_t path, bool custom);
 /* Entry index and its file leave the map. */
 void W3_ImportRemove(w3MapDoc_t *doc, uint32_t index);
-/* How often the map's own files name an archive path: its sounds (war3map.w3s) and its loading screen's model
- * (war3map.w3i). TODO: World Editor also counts the object data's fields and the triggers' parameters. */
-uint32_t W3_ImportUses(w3MapDoc_t *doc, cstring_t name);
+/* What names an archive path in a map (W3_ImportUsers), one use each; the editor's Find Uses lists them. */
+typedef enum { W3_USE_SOUND, W3_USE_LOADSCREEN, W3_USE_OBJECT, W3_USE_SCRIPT } w3UseKind_t;
+typedef struct {
+    w3UseKind_t kind;
+    uint32_t at;                /* SOUND: the sound's index in war3map.w3s; OBJECT: its kind (w3ObjKind_t); SCRIPT:
+                                 * the line of war3map.j, from 1 */
+    uint32_t obj, base, field, level; /* OBJECT: the object's id and base (both the base for a changed standard
+                                 * object), the modification's id and level */
+} w3ImportUse_t;
+typedef void (*w3UseFn_t)(w3ImportUse_t const *use, void *user);
+/* Each use of an archive path by the map's own files, handed to fn (NULL: only counted); the count. A use is a sound
+ * of war3map.w3s, the loading screen's model (war3map.w3i), a text field of the object data (each element of a comma
+ * list) and a string literal of war3map.j, which World Editor writes from the triggers. A value names the path alike
+ * without case or slash kind, and a model's .mdl or a model without an end names the .mdx the engine reads. */
+uint32_t W3_ImportUsers(w3MapDoc_t *doc, cstring_t name, w3UseFn_t fn, void *user);
+static inline uint32_t W3_ImportUses(w3MapDoc_t *doc, cstring_t name) { return W3_ImportUsers(doc, name, NULL, NULL); }
 
 #endif

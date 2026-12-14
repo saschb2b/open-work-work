@@ -4,6 +4,7 @@
  * per-player values through branches, waits and saves. Each test recreates the map's construct in a small script; no
  * test names a map or reads its archive. */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "jass/jass.h"
 #include <string.h>

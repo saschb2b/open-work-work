@@ -62,6 +62,31 @@ OWWSTRING_OE_NOMATCH=No field matches the filter.
 // and after) and a whole object's (the Edit menu item, the object). The editor's font has no arrow, hence "->".
 OWWSTRING_OE_UNDO_FIELD=%s: %s %s -> %s
 OWWSTRING_OE_UNDO_OBJECT=%s: %s
+// The Import Manager's Edit > Find Uses: what names the chosen file, a Console row each (docs/editor/import-uses.md).
+// %s is the file's path, an object's name and its field, a sound's name; %d the count or a line of the script.
+OWWSTRING_IMPORTUSES=Find Uses
+OWWSTRING_IMPORTUSES_HEAD=%s is used %d times.
+OWWSTRING_IMPORTUSES_NONE=Nothing in the map uses %s.
+OWWSTRING_IMPORTUSES_OBJECT=%s: %s
+OWWSTRING_IMPORTUSES_SOUND=Sound %s
+OWWSTRING_IMPORTUSES_LOAD=The loading screen's model
+OWWSTRING_IMPORTUSES_SCRIPT=The map script, line %d
+// The Import Manager's preview under its list (docs/editor/import-preview.md): with nothing chosen, for a file it
+// cannot show, and an image's width and height (%d %d).
+OWWSTRING_IMPORTPREVIEW_PICK=Choose a file to preview it here.
+OWWSTRING_IMPORTPREVIEW_NONE=No preview for this type of file.
+OWWSTRING_IMPORTPREVIEW_SIZE=%d x %d pixels
+// Advanced > Check Map Assets: paths no file answers, a Console row each (docs/editor/asset-check.md). The first %s of
+// _BROKEN is a use as Find Uses names it, the second the path; %d the count. _MARK follows a broken value in the
+// Object Editor, _TIP is shown under the pointer.
+OWWSTRING_ASSETCHECK=Check Map Assets
+OWWSTRING_ASSETCHECK_BROKEN=%s: %s is in neither the map nor the game data.
+OWWSTRING_ASSETCHECK_UNUSED=Nothing in the map's data or script names %s.
+OWWSTRING_ASSETCHECK_INVALID=%s: its model %s does not load; World Editor's InvalidModel stands in.
+OWWSTRING_ASSETCHECK_CLEAN=Check Map Assets: every path is found.
+OWWSTRING_ASSETCHECK_DONE=Check Map Assets: %d paths not found.
+OWWSTRING_ASSETCHECK_MARK=(not found)
+OWWSTRING_ASSETCHECK_TIP=Neither the map nor the game data has this file.
 // Palette search box placeholder (ed_filter.c).
 OWWSTRING_PALETTE_FILTER=Filter by name or ID...
 // Status bar confirmation when Alt+Click picks from the viewport (ed_eyedrop.c).
@@ -82,3 +107,6 @@ OWWSTRING_MAPCHECK_ASYM=The start locations are not symmetric, so gold mines are
 OWWSTRING_MAPCHECK_NOPATH=The map has no pathing (war3map.wpm): buildable ground and paths are not checked.
 OWWSTRING_MAPCHECK_CLEAN=Map Check: no problems.
 OWWSTRING_MAPCHECK_DONE=Map Check: %u problems.
+// The Doodad palette's Paint mode: holding the left button strews the chosen doodad (docs/editor/doodad-paint.md).
+OWWSTRING_DOODADPAINT=Paint Mode
+OWWSTRING_DOODADPAINT_DENSITY=Density

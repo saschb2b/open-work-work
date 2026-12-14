@@ -29,6 +29,7 @@ Run the narrow check for what you touched, and the reproducer test first (the te
 | Process lifetime: `com_exit_with_parent`, how tools start and stop the game | `make test-exit-with-parent test-lan-pair` | no `openwarcraft3` of yours left running ([runtime](architecture/runtime.md#runs-that-end-with-their-parent)) |
 | What sessions leave behind: `tools/oww.py clean`, the test programs' temp folders, the shared pr-media and baseline checkouts | `make test-oww-clean test-oww-media`, `tools/oww.py test core 'test_temp_sweep.*'`, then `tools/oww.py clean` without `--yes` | the report lists only finished worktrees, ended runs' folders and idle scratch ([what sessions leave behind](running-the-game.md#what-sessions-leave-behind)) |
 | Build rules, flags, platform code, dependencies, packaging or release changes | `tools/oww.py build` (use a separate tree for different flags), then `tools/oww.py build release` (CI's `-O2 -Werror` in `build/release/`), `make lint` | no warnings, including those only emitted with optimization |
+| A source moved, renamed or given a new shared helper | `make -j check-standalone` ([parallel unity shards](build-and-renderer-platforms.md#parallel-unity-shards)) | every source compiles on its own |
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
 | The [compiler cache](build-and-renderer-platforms.md#compiler-cache) (`tools/ccache_cc.py`) | `make test-oww-ccache`, then `tools/oww.py build` in a fresh worktree | the summary line's ccache counts: no misses on a warm cache |
 | Docs only | `make lint` (doc-paths, docs-links), then `tools/oww.py docs` when a page or a heading moved or `mkdocs.yml` changed (CI's `mkdocs build --strict`; it runs in a Python container where mkdocs is not installed) | links and anchors resolve; no build needed |
@@ -76,7 +77,9 @@ packing lines: put the new code in a new file, or split the function.
 
 On ordinary PRs the lint job runs the same script and docs actions as full CI on one runner. The classifier
 and Linux tests each use one more runner. Drafts defer builds until marked ready. The skipped draft job uses
-a different name so it cannot satisfy the ready PR's Linux requirement.
+a different name so it cannot satisfy the ready PR's Linux requirement. GitHub never evaluates a skipped job's
+name, so on a ready docs-only PR the Linux job still runs and skips only its steps: skipping the whole job
+reported no "build and test (Linux)" and left such PRs blocked.
 
 The full matrix includes all PR checks, WebAssembly linking and packaging, and release builds and packaging
 on Ubuntu 22.04, Windows and macOS with `make test-windows` and `make test-macos` on their respective runners.
