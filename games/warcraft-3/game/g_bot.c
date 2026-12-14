@@ -1586,6 +1586,7 @@ void G_BotCaptainBeginRetreat(botCaptain_t *captain) {
         if (already_returning) continue;
         if (!waypoint) waypoint = Waypoint_addShared(&captain->home);
         order_move(*member, waypoint);
+        G_PublishIssuedPointOrder(*member, G_OrderId("move"), &captain->home, (*member)->s.player, "move"); /* #1623 */
     }
 }
 
@@ -1607,6 +1608,7 @@ static void G_BotCaptainUpdateRetreat(botCaptain_t *captain) {
             unit_leavecombat(unit);
             if (!waypoint) waypoint = Waypoint_addShared(&captain->home);
             order_move(unit, waypoint);
+            G_PublishIssuedPointOrder(unit, G_OrderId("move"), &captain->home, unit->s.player, "move"); /* #1623 */
         }
     }
 
@@ -2032,6 +2034,8 @@ void G_BotCaptainAttack(player_t *player, float x, float y) {
         destination = G_BotCaptainRoutePoint(bot, member, &captain->goal, &partial);
         G_BotCaptainRecordRoute(captain, i, member, destination, partial);
         G_BotAttackMove(member, Waypoint_addShared(&destination));
+        /* 1.29.2 fires AImove for each member and reads it as the current order; ours fired nothing (#1623). */
+        G_PublishIssuedPointOrder(member, G_OrderId("AImove"), &destination, member->s.player, "AImove");
         any = true;
     }
     if (any) captain->state = BOT_CAPTAIN_ACTIVE;
@@ -2053,6 +2057,7 @@ void G_BotCaptainGoHome(player_t *player) {
         destination = G_BotCaptainRoutePoint(bot, member, &captain->home, &partial);
         G_BotCaptainRecordRoute(captain, i, member, destination, partial);
         order_move(member, Waypoint_addShared(&destination));
+        G_PublishIssuedPointOrder(member, G_OrderId("move"), &destination, member->s.player, "move"); /* #1623 */
     }
     captain->state = BOT_CAPTAIN_ACTIVE;
 }
