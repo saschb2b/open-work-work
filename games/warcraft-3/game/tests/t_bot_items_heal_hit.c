@@ -24,19 +24,29 @@ enum {
     BHH_LIFE = 1000, // hit points; every unit's maximum, as the measured Paladins'
     BHH_HEAL = 180,  // hit points; the fixture potion's DataA, not the stock 250
     BHH_COOL = 20,   // s; the potion's Cool1, as stock AIh1's
+    BHH_SCROLL = 130,  // hit points; the fixture Scroll of Healing's DataA, not the stock 150
+    BHH_RESTORE = 470, // hit points; the fixture Potion of Restoration's DataA, not the stock 500
+    BHH_FRIEND = 420,  // hit points; the maximum of the Hero's own Footmen beside it
 };
 
-/* AInv and a healing potion as 1.29.2's AbilityData.slk has them (AIh1 of class AIhe, no target), its heal not stock. */
+/* AInv, a healing potion (AIh1 of class AIhe, no target), Scroll of Healing (AIha, Area 600) and Potion of
+ * Restoration (AIre) as 1.29.2's AbilityData.slk has them, their amounts not stock. */
 static char const bhh_ability_slk[] =
-    "ID;PWXL;N;E\nB;X10;Y3;D0\n"
+    "ID;PWXL;N;E\nB;X11;Y5;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cool1\"\nC;X5;K\"DataA1\"\nC;X6;K\"levels\"\n"
-    "C;X7;K\"DataB1\"\nC;X8;K\"DataC1\"\nC;X9;K\"DataD1\"\nC;X10;K\"DataE1\"\n"
+    "C;X7;K\"DataB1\"\nC;X8;K\"DataC1\"\nC;X9;K\"DataD1\"\nC;X10;K\"DataE1\"\nC;X11;K\"Area1\"\n"
     "C;X1;Y2;K\"AInv\"\nC;X2;K\"AInv\"\nC;X3;K\"_\"\nC;X5;K6\nC;X6;K1\nC;X7;K0\nC;X8;K1\nC;X9;K1\nC;X10;K1\n"
     "C;X1;Y3;K\"AIh1\"\nC;X2;K\"AIhe\"\nC;X3;K\"_\"\nC;X4;K20\nC;X5;K180\nC;X6;K1\n"
+    "C;X1;Y4;K\"AIha\"\nC;X2;K\"AIha\"\nC;X3;K\"ground,air,friend,self,organic,vuln,invu\"\nC;X4;K25\nC;X5;K130\n"
+    "C;X6;K1\nC;X11;K600\n"
+    "C;X1;Y5;K\"AIre\"\nC;X2;K\"AIre\"\nC;X3;K\"_\"\nC;X4;K40\nC;X5;K470\nC;X6;K1\nC;X7;K190\n"
     "E\n";
 
 /* Potion of Healing as ItemData.slk has it, with the measured three charges: cooldown group AIhe. */
 static ItemData_t bhh_potion = { .abilList = "AIh1", .cooldownID = "AIhe", .uses = 3, .usable = true, .perishable = true };
+/* Scroll of Healing and Potion of Restoration, one use each. */
+static ItemData_t bhh_scroll = { .abilList = "AIha", .cooldownID = "AIha", .uses = 1, .usable = true, .perishable = true };
+static ItemData_t bhh_resto = { .abilList = "AIre", .cooldownID = "AIre", .uses = 1, .usable = true, .perishable = true };
 
 static UnitWeapons_t const bhh_weapons = { .attacksEnabled = 1 };
 
@@ -85,8 +95,8 @@ static edict_t *bhh_unit(uint32_t class_id, float x, uint32_t player, unitAttack
 static unitAttack_t const bhh_sword = { .type = ATK_NORMAL, .weapon = WPN_NORMAL, .damageBase = 10, .numberOfDice = 1, .sidesPerDie = 1, .cooldown = 1.35f, .damagePoint = 0.5f, .range = 90.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND };
 static unitAttack_t const bhh_rifle = { .type = ATK_PIERCE, .weapon = WPN_MISSILE, .damageBase = 10, .numberOfDice = 1, .sidesPerDie = 1, .cooldown = 1.5f, .damagePoint = 0.17f, .range = 400.0f, .rangeBuffer = 250.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND, .projectile.speed = 1800.0f };
 
-/* A Paladin of `player` at `life` of its hit points carrying the potion, and an enemy `gap` away with `attack`. */
-static edict_t *bhh_hero(uint32_t player, float life, float gap, unitAttack_t const *attack) {
+/* A Paladin of `player` at `life` of its hit points carrying `data`'s item, and an enemy `gap` away with `attack`. */
+static edict_t *bhh_hero_with(uint32_t player, float life, float gap, unitAttack_t const *attack, ItemData_t *data) {
     static UnitAbilities_t const abilities = { .abilList = "AInv", .heroAbilList = "" };
     static UnitBalance_t const balance = { .strength = 20 };
     static unitAttack_t const fist = { .type = ATK_NORMAL, .weapon = WPN_NORMAL, .damageBase = 1, .numberOfDice = 1, .sidesPerDie = 1, .cooldown = 2.0f, .damagePoint = 0.4f, .range = 100.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND };
@@ -96,15 +106,25 @@ static edict_t *bhh_hero(uint32_t player, float life, float gap, unitAttack_t co
     hero->health.value = life;
     item->targtype = TARG_ITEM;
     item->movetype = MOVETYPE_NONE;
-    item->data.ItemData = &bhh_potion;
+    item->data.ItemData = data;
     G_AddItem(item);
     G_GetItem(item)->inventory_slot = -1;
     G_GetItem(item)->in_world = true;
-    G_GetItem(item)->charges = (uint32_t)bhh_potion.uses;
+    G_GetItem(item)->charges = (uint32_t)data->uses;
     gi.LinkEntity(item);
     T_ASSERT(G_AddItemToSlot(hero, item, (uint32_t)G_FindFreeInventorySlot(hero)));
     T_NOT_NULL(bhh_unit(BHH_FOE, gap, BHH_ENEMY, attack));
     return hero;
+}
+
+static edict_t *bhh_hero(uint32_t player, float life, float gap, unitAttack_t const *attack) {
+    return bhh_hero_with(player, life, gap, attack, &bhh_potion);
+}
+
+/* The enemy unit of the test, the one bhh_hero_with put beside the Hero. */
+static edict_t *bhh_foe(void) {
+    FILTER_EDICTS(unit, unit->inuse && unit->s.player == BHH_ENEMY && (unit->svflags & SVF_MONSTER)) return unit;
+    return NULL;
 }
 
 /* Potions left in `hero`'s pack. */
@@ -194,9 +214,8 @@ TEST(wc3_bot_items_heal_hit, kept_while_the_hero_only_attacks) {
 /* pot2, pot3: UnitDamageTarget from the enemy, attack true, is no weapon hit: the Paladin kept it. */
 TEST(wc3_bot_items_heal_hit, kept_after_a_scripts_damage) {
     slkTestData_t *abil = parse_slk_string(bhh_ability_slk), *old = bhh_install(abil);
-    edict_t *hero = bhh_hero(BHH_BOT, BHH_LIFE / 2 + 11, 80, NULL), *foe = NULL;
+    edict_t *hero = bhh_hero(BHH_BOT, BHH_LIFE / 2 + 11, 80, NULL), *foe = bhh_foe();
 
-    FILTER_EDICTS(unit, unit->inuse && unit->s.player == BHH_ENEMY) foe = unit;
     T_NOT_NULL(foe);
     T_ASSERT(bhh_frame(hero, 0));
     T_DamageEx(hero, foe, 11, true);
@@ -237,6 +256,58 @@ TEST(wc3_bot_items_heal_hit, next_on_the_first_hit_after_the_cooldown) {
     T_EQ(bhh_left(hero), 1);
     T_ASSERT(hit != 0);
     T_EQ(level.time, hit);
+    bhh_restore(abil, old);
+}
+
+/* pot5: a Scroll of Healing was read in the frame of the Footman's first hit, before its damage (650 at the damage
+ * event for 500 + 150), once the Hero missed its whole heal. */
+TEST(wc3_bot_items_heal_hit, scroll_of_healing_read_as_a_hit_lands) {
+    slkTestData_t *abil = parse_slk_string(bhh_ability_slk), *old = bhh_install(abil);
+    edict_t *hero = bhh_hero_with(BHH_BOT, BHH_LIFE / 2, 80, &bhh_sword, &bhh_scroll);
+
+    T_ASSERT(bhh_drinks_on_hit(hero, 0, 50));
+    T_EQ(bhh_left(hero), 0);
+    T_FEQ(hero->health.value, BHH_LIFE / 2 + BHH_SCROLL - 11, 0.5f);
+    bhh_restore(abil, old);
+}
+
+/* pot5: kept 40 s by a Paladin at half its life that only attacked a paused enemy, and by one at full life while an
+ * enemy hit its two Footmen at 200 of 420 beside it: the scroll counts the Hero's own wound and hits. */
+TEST(wc3_bot_items_heal_hit, scroll_of_healing_kept_without_a_hit_on_the_hero) {
+    slkTestData_t *abil = parse_slk_string(bhh_ability_slk), *old = bhh_install(abil);
+    edict_t *hero = bhh_hero_with(BHH_BOT, BHH_LIFE / 2, 80, NULL, &bhh_scroll), *foe = bhh_foe();
+    edict_t *whole = bhh_hero_with(BHH_BOT, BHH_LIFE, 1500, NULL, &bhh_scroll), *friends[2];
+
+    FOR_LOOP(i, 2) {
+        friends[i] = bhh_unit(BHH_FOE, 1500 + 60 * (float)i, BHH_BOT, NULL);
+        friends[i]->health.max_value = BHH_FRIEND;
+        friends[i]->health.value = 200;
+    }
+    FOR_LOOP(i, 30) {
+        T_ASSERT(bhh_frame(hero, BHH_LIFE / 2));
+        if (i % 10 == 0) FOR_LOOP(k, 2) S_ResolveAttackHit(foe, friends[k], 1);
+    }
+    T_EQ(bhh_left(hero), 1);
+    T_EQ(bhh_left(whole), 1);
+    bhh_restore(abil, old);
+}
+
+/* pot5: a Potion of Restoration at 90 life went on the Footman's first hit (590 at the damage event); ri1/ri2's
+ * Heroes kept it at 101 and 105 in a fight. The life is the one before the hit's damage. */
+TEST(wc3_bot_items_heal_hit, restoration_on_a_hit_under_a_hundred_life) {
+    slkTestData_t *abil = parse_slk_string(bhh_ability_slk), *old = bhh_install(abil);
+    edict_t *hero = bhh_hero_with(BHH_BOT, 105, 80, NULL, &bhh_resto), *foe = bhh_foe();
+
+    T_ASSERT(bhh_frame(hero, 0));
+    foe->unit_state->attack1.type = ATK_NORMAL;
+    S_ResolveAttackHit(foe, hero, 1);
+    T_EQ(bhh_left(hero), 1);
+    hero->health.value = 90;
+    FOR_LOOP(i, 30) T_ASSERT(bhh_frame(hero, 90));
+    T_EQ(bhh_left(hero), 1);
+    S_ResolveAttackHit(foe, hero, 1);
+    T_EQ(bhh_left(hero), 0);
+    T_FEQ(hero->health.value, 90 + BHH_RESTORE - 1, 0.5f);
     bhh_restore(abil, old);
 }
 
