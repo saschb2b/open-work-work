@@ -1582,6 +1582,7 @@ static void ai_ranged(edict_t *ent) {
         attack_walk(ent);
         return;
     }
+    if (G_TryUnitWindupAutocast(ent)) return; /* Fix (#1247): the scan's turn comes in the windup too */
     unit_facegoal(ent);
     unit_runwait(ent, throw_missile);
 }

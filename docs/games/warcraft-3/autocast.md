@@ -307,7 +307,10 @@ cast's order comes about 0.5 s before its effect, the cast point):
 `G_TryUnitIdleAutocast` (`s_skills.c`) tries the autocast once the time is past it, then moves it on by whole 3 s
 periods (`AUTOCAST_SCAN_PERIOD`). Every published order (`unit_restart_autocast_scan`, `m_unit.c`) moves it to the next
 frame. So does a cast, to its cooldown's end if that is later, which keeps 1.29.2's heal every 1.53 s: the Priest's
-and the creep's Heal heals again as its 1 s cooldown is ready. `ai_stand` calls it every frame before the acquisition
+and the creep's Heal heals again as its 1 s cooldown is ready. The orders a unit is made with do not: its autocast's
+on order and a creep's guard orders leave the scan on creation (`SP_SpawnUnit` puts it back). They used to move every
+later scan 100 ms late; 1.29.2's creep Geomancers and Shadowdancers ordered Slow and Curse 3.02 s after `CreateUnit`
+(`creep-ai-cast-2.j`, #1247). `ai_stand` calls it every frame before the acquisition
 slot, and `G_UnitAcquire` calls it in place of `G_TryUnitAutocast`. The engine tried at every slot before, 0.25 to
 0.8 s after the need arose.
 
@@ -325,12 +328,13 @@ Hold Position has stable persistent no-chase state, channel interruption, queue 
 
 A unit that is fighting gets the same opportunity as an idle one. Until this was added, a caster that had acquired a target attacked until the target died and only then had one autocast turn, and an army that travelled by attack-move, as every computer army does (`g_bot.c`), cast nothing on the way.
 
-`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. Its autocast runs on [the idle scan](#the-idle-scan), checked every frame; the spells of a computer's or a creep's unit (`S_TryUnitAICast`) keep `ai_stand`'s acquisition slot (`G_ShouldAcquireThisFrame`: every 500 ms at the unit's own phase, [acquisition timing](neutral-creep-guard.md#acquisition-timing)). It is called from five thinkers in `s_attack.c`:
+`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. Its autocast runs on [the idle scan](#the-idle-scan), checked every frame; the spells of a computer's or a creep's unit (`S_TryUnitAICast`) keep `ai_stand`'s acquisition slot (`G_ShouldAcquireThisFrame`: every 500 ms at the unit's own phase, [acquisition timing](neutral-creep-guard.md#acquisition-timing)). It and its windup half are called from six thinkers in `s_attack.c`:
 
 | Thinker | When | After a cast |
 | --- | --- | --- |
 | `ai_melee_cooldown`, `ai_ranged_cooldown` | between two swings or shots, whatever started the attack: acquisition, retaliation, attack-move, Patrol, Follow, Hold Position or the player's Attack order | the tick ends; the target, the weapon cooldown and the retained attack-move, Patrol or Follow are untouched, and the next swing follows |
 | `ai_melee` | in a swing once its hit is dealt: a unit whose swing animation outlasts its weapon cooldown chains its swings and never enters "stand ready" (#819) | as between two swings; the rest of the swing's animation is not played |
+| `ai_ranged` | in a shot's windup, before its missile leaves, the autocast only (`G_TryUnitWindupAutocast`), of an attack the unit acquired itself (#1247): 1.29.2's creep Geomancer ordered Slow on its scan 0.14 s into a 0.38 s windup | the shot ends without its missile; the caster acquires afresh after the cast. Not measured: a melee swing's windup (no turn there) and an ordered attack's or attack-move's, which would resume into the windup |
 | `ai_attack_walk` | while chasing a target beyond its weapon's reach, whatever started the attack | the tick ends; the chase goes on with the same target and order |
 | `ai_attackmove_walk` | while walking, before the enemy scan, as `ai_stand` orders it | the tick ends; the unit walks on, and the next acquisition slot scans for enemies |
 

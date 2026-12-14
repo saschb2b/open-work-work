@@ -4322,6 +4322,7 @@ bool G_TryUnitAutocast(edict_t *ent);
 bool G_TryUnitIdleAutocast(edict_t *ent);
 bool G_TryUnitCombatAutocast(edict_t *ent);
 bool G_TryUnitSwingAutocast(edict_t *ent);
+bool G_TryUnitWindupAutocast(edict_t *ent);
 
 uint32_t FindEnumValue(cstring_t value, cstring_t values[]); /* g_monster.c */
 // g_metadata.c

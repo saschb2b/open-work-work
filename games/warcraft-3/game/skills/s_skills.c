@@ -1558,6 +1558,18 @@ bool G_TryUnitIdleAutocast(edict_t *ent) {
     return true;
 }
 
+/* The autocast half of the combat turn: an autocast on the shared cast processor, on its scan, interrupting the attack. */
+static bool unit_combat_autocast(edict_t *ent) {
+    uint32_t const code = G_UnitAutocastCode(ent);
+    abilityitem_t const item = S_AbilityItem(code);
+    bool cast;
+    if (!code || !item.ability || !(item.ability->flags & AB_SPELL)) return false;
+    S_SpellInterrupt(ent);
+    cast = G_TryUnitIdleAutocast(ent);
+    S_SpellInterrupt(NULL);
+    return cast;
+}
+
 /* The autocast turn of a unit that is attacking or attack-moving, on the idle turn's 3 s scan (G_TryUnitIdleAutocast,
  * #1247): 1.29.2's Priest attack-moving from 0 healed an ally hurt at 1.0 s at 3.1 s, the order's restart and one
  * period, and fighting Sorceresses made 0.5 to 3 s in ordered Slow 3.03 to 3.07 s after they were made
@@ -1571,18 +1583,16 @@ bool G_TryUnitIdleAutocast(edict_t *ent) {
  * (S_TryUnitAICast): they were never cast by anyone. */
 bool G_TryUnitCombatAutocast(edict_t *ent) {
     if (!ent || S_SpellIsChanneling(ent)) return false;
-    uint32_t const code = G_UnitAutocastCode(ent);
-    if (code) {
-        abilityitem_t item = S_AbilityItem(code);
-        bool cast = false;
-        if (item.ability && (item.ability->flags & AB_SPELL)) {
-            S_SpellInterrupt(ent);
-            cast = G_TryUnitIdleAutocast(ent);
-            S_SpellInterrupt(NULL);
-        }
-        if (cast) return true;
-    }
-    return G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent);
+    return unit_combat_autocast(ent) || (G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent));
+}
+
+/* The autocast scan's turn in a shot's windup, before its missile leaves (ai_ranged), of an attack the unit acquired
+ * itself (#1247). A melee swing's windup has none: no melee creep's autocast was measured. 1.29.2's creep Geomancer swung at 3.18 s and ordered Slow at 3.32 s, on its scan, inside the 0.38 s
+ * windup, then acquired afresh at 4.33 s (creep-ai-cast-2.j); the engine waited for the hit and cast at 3.6 s. The
+ * cast ends the swing: an acquired attack is not taken up again (spell_cast_start), so no windup is left half done. An
+ * ordered attack or attack-move would resume into its windup and keeps its turns between swings; not measured. */
+bool G_TryUnitWindupAutocast(edict_t *ent) {
+    return ent && !G_GetCurrentOrderId(ent) && !S_SpellIsChanneling(ent) && unit_combat_autocast(ent);
 }
 
 /* The turn between two swings or shots (ai_melee_cooldown, ai_ranged_cooldown). 1.29.2 casts no autocast there while
