@@ -11,7 +11,8 @@ the renderer stepped every glyph by its advance, so FRIZQT text ran 5-10 % wider
    `ceil(right) - floor(left)`. The renderer draws that box
    from the pen. Its advance and side bearings play no part: FRIZQT's `1` advances 640 of 1000 units but its ink spans
    282, `I` 200 for 304.
-2. A glyph without an outline, a space, steps by its advance floored to whole screen pixels.
+2. A glyph without an outline, a space, steps by its advance floored to whole screen pixels. Ours steps a wide
+   glyph, Chinese, Japanese or Korean, that way too ([wide glyphs](#wide-glyphs)).
 3. A pair in the font's `kern` table moves closer by the kern at the rounded em, truncated toward zero to whole
    pixels: `AV` -79, `LT` -75, `17` -128 of 1000, so `17` at a 13 px em moves -1 pixel, not -1.66 or -2.
 4. Some pairs then move by whole pixels of their own, by character code and in every font: `11` sits one pixel
@@ -55,6 +56,20 @@ filter. A size 10 tooltip baked 20 px tall drew 12 px tall at 720 lines, so the 
 strokes broke up, a Song face's Chinese most of all, and every text was soft above 1080 lines
 ([#1429](https://github.com/saschb2b/open-work-work/issues/1429)). Test: `tests/test_renderer_font_raster.c`
 (`renderer_font_raster.*`) draws at two screen sizes and checks each quad is its bitmap's size, on whole pixels.
+
+Small text is darkened, as FreeType, Skia and DirectWrite darken stems: an anti-aliased stroke under a pixel wide
+covers no pixel fully and drew grey and thin. `R_LoadGlyphSet` raises each texel's coverage by the power
+1/`FONT_DARKEN_GAMMA` (1.6) at a 12 px em and below, fading to none at 36 px; full and empty texels keep theirs, so
+boxes and steps do not change. `+set r_font_darken 0` turns it off for pages baked after it is set. This is for
+reading, not measured in 1.29.2.
+
+### Wide glyphs
+
+A wide glyph, one Unicode gives East Asian Width W or F (`r_wide_codes`: Hangul, CJK punctuation, kana, ideographs,
+Yi, the full-width forms), steps by its advance floored to whole screen pixels, as a space does, and draws at its
+side bearing. Its font sets it on a whole em, ink and gap: stepped by its ink box, Chinese ran together and `，` and
+`。` took 2 or 3 pixels ([#1429](https://github.com/saschb2b/open-work-work/issues/1429)). This is for reading;
+1.29.2's Chinese client is not measured. Test: `tests/test_renderer_font_wide.c` (`renderer_font_wide.*`).
 
 ### The pair table
 
@@ -172,8 +187,9 @@ The extra pixel follows the character pair even with no font kern. A global kern
 - Our glyphs are rasterized by stb_truetype, which runs no hinting instructions; whether 1.29.2's rasterizer runs
   them is not measured. `dfst-m3u.ttf`'s `gasp` table asks for grey scale without grid fitting at every size, so its
   Chinese should differ least.
-- A full-width punctuation mark such as `，` or `。` steps by its ink box like any glyph, so it takes a few pixels
-  instead of a character's width. Whether 1.29.2's Chinese client does the same is not measured.
+- Wide glyphs step by their advance and small text is darkened, both for reading
+  ([wide glyphs](#wide-glyphs), [how glyphs are rasterized](#how-glyphs-are-rasterized)); 1.29.2's Chinese client
+  is not measured.
 
 ## How it was measured
 

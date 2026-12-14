@@ -23,6 +23,10 @@
 #define MAX_CACHED_FONTS 64
 #define FONT_SCALE 2
 #define FONT_SUBPIXELS 64.0f // units per pixel in 26.6 glyph coordinates, before rounding bitmap edges out
+#define FONT_DARKEN_GAMMA 1.6f // coverage exponent 1/x at FONT_DARKEN_FULL_EM and below; chosen by eye on dfst-m3u's
+                               // Chinese and FRIZQT at 720 lines: thin strokes keep their weight, stems do not blur
+#define FONT_DARKEN_FULL_EM 12.0f // pixels; em at which the full darkening applies, a size 10 tooltip at 720 lines
+#define FONT_DARKEN_NONE_EM 36.0f // pixels; em from which coverage is kept as rasterized, strokes 2+ pixels wide
 #define INV_SCALE_X(x) ((x) / (FONT_SCALE * UI_FONT_COORD_SCALE))
 #define INV_SCALE_Y(y) (INV_SCALE_X(y) * UI_PIXEL_ASPECT)
 #define TEXT_BATCH_VERTICES 1020
@@ -81,6 +85,22 @@ static uint32_t r_num_fallbacks;
 static kernPair_t r_kern_pairs[MAX_KERN_PAIRS];
 static uint32_t r_num_kern_pairs;
 static uint32_t r_step_reference; /* font size whose steps a DRAW_REFERENCE_STEPS text scales (re.SetTextStepReference) */
+/* The code points Unicode makes wide (East Asian Width W and F): Hangul, CJK punctuation, kana, ideographs, Yi and the
+ * full-width forms. Their fonts set them on a whole em, ink and gap, so R_LoadGlyphSet steps them by their advance. */
+static struct { unsigned first, last; } const r_wide_codes[] = {
+    { 0x1100, 0x115F },
+    { 0x2E80, 0x303E },
+    { 0x3041, 0x33FF },
+    { 0x3400, 0x4DBF },
+    { 0x4E00, 0x9FFF },
+    { 0xA000, 0xA4CF },
+    { 0xAC00, 0xD7A3 },
+    { 0xF900, 0xFAFF },
+    { 0xFE30, 0xFE4F },
+    { 0xFF00, 0xFF60 },
+    { 0xFFE0, 0xFFE6 },
+    { 0x20000, 0x3FFFD },
+};
 
 /* Decode the character at p and return what follows it. A stray continuation byte, a sequence cut short or one past
  * MAX_CODEPOINT decodes as REPLACEMENT_CODE (issue #425: they decoded as sign-extended or out-of-range code points
@@ -113,6 +133,12 @@ static int R_GlyphAtlasSide(float px_height) {
     return side;
 }
 
+static bool R_WideCode(unsigned cp) {
+    FOR_LOOP(i, sizeof(r_wide_codes) / sizeof(*r_wide_codes))
+        if (cp >= r_wide_codes[i].first && cp <= r_wide_codes[i].last) return true;
+    return false;
+}
+
 /* Bake page idx of font for a screen of pixels per baked pixel (0: none). The bitmaps are rasterized at the screen's
  * em rounded to whole pixels, as 1.29.2 rasterizes, and drawn texel for pixel (process_text). They were baked at
  * twice the font size on every screen and scaled by the GPU: a size 10 tooltip, 20 px, drew 12 px tall at 720 lines,
@@ -143,14 +169,16 @@ retry:
      * (R_RunAdvance; #905, #953; docs/text-glyph-spacing.md). Every glyph stepped by its advance here, so FRIZQT text
      * ran 5-10 % wider than 1.29.2's and each digit took a 640-unit cell where '1' has 282 units of ink. On a screen
      * the bitmap is the box rounded out to whole pixels, so it starts at the pen; with none it starts on the baked
-     * pixel at or left of the box's xMin. */
+     * pixel at or left of the box's xMin. A wide glyph (r_wide_codes) steps by its advance, as a space does, and
+     * draws at its side bearing: stepped by its ink, Chinese ran together and '，' and '。' took 2 or 3 pixels
+     * (#1429). That is for reading, not measured in 1.29.2 (docs/text-glyph-spacing.md#wide-glyphs). */
     float const scale = stbtt_ScaleForPixelHeight(&font->stbfont, font->size * s);
     set->pixels = pixels;
     for (int i = 0; i < 256; i++) {
         stbtt_bakedchar *g = &set->glyphs[i];
         int x0 = 0, x1 = 0;
         stbtt_GetGlyphBox(&font->stbfont, stbtt_FindGlyphIndex(&font->stbfont, idx * 256 + i), &x0, NULL, &x1, NULL);
-        if (x1 > x0)
+        if (x1 > x0 && !R_WideCode((unsigned)(idx * 256 + i)))
             g->xoff = pixels > 0.0f ? 0.0f : g->xoff - x0 * scale, g->xadvance = (x1 - x0) * scale,
             set->ink[i][0] = x0 * scale, set->ink[i][1] = x1 * scale;
         else
@@ -162,12 +190,18 @@ retry:
         set->glyphs['\n'].x1 = set->glyphs['\n'].x0;
     }
 
+    /* Stem darkening, as FreeType, Skia and DirectWrite do for small text: an anti-aliased stem under a pixel wide
+     * covers no pixel fully, so it drew grey and thin, the Song face's Chinese strokes at a 12-18 px em most of all
+     * (#1429). Raising partial coverage by a power that fades out with the em gives it back its weight; full and
+     * empty pixels keep theirs, so the glyph's box and steps do not change. r_font_darken 0 draws coverage as is. */
+    float const em = font->size * k;
+    float const fade = MIN(1.0f, MAX(0.0f, (FONT_DARKEN_NONE_EM - em) / (FONT_DARKEN_NONE_EM - FONT_DARKEN_FULL_EM)));
+    float const gamma = R_CvarEnabled("r_font_darken", "1") ? 1.0f + (FONT_DARKEN_GAMMA - 1.0f) * fade : 1.0f;
+    uint8_t ramp[256];
+    FOR_LOOP(i, 256) ramp[i] = (uint8_t)roundf(255.0f * powf(i / 255.0f, 1.0f / gamma));
     color32_t *texels = ri.MemAlloc(sizeof(color32_t) * width * height);
-    /* convert 8bit data to 32bit */
-    for (int i = 0; i < width * height; i++) {
-        uint8_t n = fontimage[i];
-        texels[i] = (color32_t) { .r = 255, .g = 255, .b = 255, .a = n };
-    }
+    for (int i = 0; i < width * height; i++)
+        texels[i] = (color32_t) { .r = 255, .g = 255, .b = 255, .a = ramp[fontimage[i]] };
     set->image = R_AllocateTexture(width, height);
     
     R_LoadTextureMipLevel(set->image, &(texMip_t){ texels, width, height, 0, PIXEL_RGBA });
