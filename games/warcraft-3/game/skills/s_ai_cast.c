@@ -541,13 +541,9 @@ static bool ai_use_corpse(edict_t *unit, abilityitem_t const *item, bool eat) {
     bool cast;
     if (!corpse) return false;
     S_SpellPublishOrder(unit, item->code, order, &aim);
-    if (!eat) {
-        food_t const *food = G_GetFood(corpse);
-        if (!corpse->data.UnitBalance || ((!food || !food->nofood) &&
-            !G_PlayerHasFoodFor(G_GetPlayerClientByNumber(unit->s.player), corpse->data.UnitBalance->foodUsed))) {
-            if (S_UnitAttackTarget(unit)) unit_stand(unit);
-            return false;
-        }
+    if (!eat && !S_AncestralSpiritFits(unit, corpse)) {
+        if (S_UnitAttackTarget(unit)) unit_stand(unit);
+        return false;
     }
     aim = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = corpse);
     S_SpellPublishOrder(unit, item->code, order, &aim);
