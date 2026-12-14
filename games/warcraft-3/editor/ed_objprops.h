@@ -38,7 +38,8 @@ typedef enum {
 } edObjPart_t;
 
 /* The areas of a dialog's General page, top to bottom in the file's order; each is its <name>AreaH high
- * (ed_obj_heights). The attributes sit at AttArea_Pos beside the hit points instead. */
+ * (ed_obj_heights). The name areas (OA_NAME, OA_DNAME) sit in the band over the tabs instead, on every page, and the
+ * attributes at AttArea_Pos beside the facing and the hit points. */
 typedef enum {
     OA_NAME, OA_OWNER, OA_ROT, OA_HP, OA_MANA, OA_LEVEL, OA_ACQ, OA_RES, OA_WAYGATE, OA_COLOR,
     OA_DNAME, OA_VAR, OA_DROT, OA_SCALE, OA_DHP, OA_INV_ROW,
