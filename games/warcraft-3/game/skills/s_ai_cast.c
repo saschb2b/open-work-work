@@ -514,13 +514,14 @@ static bool ai_cast_stone(edict_t *unit, abilityitem_t const *item, uint32_t lev
     return S_CastNoTargetSpell(unit, item->code);
 }
 
-/* Bear Form shares a procedure with unrelated transformations. As each Druid changes type it stops counting
- * toward the next Druid's decision, leaving a caster in a close group. */
+/* Bear Form shares a procedure with unrelated transformations. As each Druid takes its bearform order it stops
+ * counting toward the next Druid's decision, leaving a caster in a close group. The order, not the type: a Druid
+ * keeps its type through the morph's 1.45 s (#1670). */
 static bool ai_cast_bear(edict_t *unit, abilityitem_t const *item, uint32_t level) {
     if (item->code != MAKEFOURCC('A','b','r','f') || unit->class_id != S_SpellDataId(item->code, level, 1))
         return false;
     FILTER_EDICTS(mate, mate != unit && mate->class_id == unit->class_id && mate->s.player == unit->s.player &&
-                  S_SpellIsAliveTarget(mate) &&
+                  S_SpellIsAliveTarget(mate) && G_GetCurrentOrderId(mate) != G_OrderId("bearform") &&
                   Vector2_distance(&unit->s.origin2, &mate->s.origin2) <= AI_BEAR_RADIUS + unit->collision)
         return S_CastNoTargetSpell(unit, item->code);
     return false;
