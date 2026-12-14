@@ -12,6 +12,7 @@
 #include "jparser.h"
 
 KNOWN_AS(jass_array, jassArray_t);
+KNOWN_AS(jass_arraytable, jassArrayTable_t);
 KNOWN_AS(jass_dict, jassdict_t);
 KNOWN_AS(jass_arg, jassarg_t);
 KNOWN_AS(jass_coroutine_frame, jassCoroutineframe_t);
@@ -37,7 +38,7 @@ struct jass_var {
         bool break_pending;  /* set by an exitwhen inside a nested block; cleared by eval_LOOP */
         bool lane_frame;     /* function slot: called in one player's context, so its locals are that player's alone */
     } env;
-    jassArray_t *_array;
+    jassArrayTable_t *_array;
     /* Per-player value (JASS_LANES entries, lane k for player number k) when the value differs per local player, as
      * GetLocalPlayer() and what is computed from it do; value is then NULL. NULL for a shared value. Owned. */
     jassVar_t *lanes;
@@ -77,10 +78,21 @@ struct jass_function {
     bool constant, native;
 };
 
+/* One element of a JASS array (jassArrayTable_t). Owned by its table; its address stays put while the table grows. */
 struct jass_array {
-    jassArray_t *next;
+    jassArray_t *next;      /* the table's next element, newest first: the order copies and snapshots walk */
+    jassArray_t *hash_next; /* the next element in the same bucket */
     uint32_t index;
     jassVar_t value;
+};
+
+/* A JASS array's elements (jassVar_t._array, jarray.c), allocated with its first element. The elements were a bare
+ * list, so `a[i]` walked every element: DotA 6.83c's terrain scan appends to eight arrays by a counter and spent 50-65
+ * ms a tick in that walk (#1268). The buckets find an index in one step; `items` keeps the list order. */
+struct jass_arraytable {
+    jassArray_t *items;
+    jassArray_t **buckets; /* 1 << bits chains */
+    uint32_t count, bits;
 };
 
 struct jass_dict {
@@ -177,6 +189,10 @@ struct jass_s {
      * Root-owned, allocated on the first H2I, saved in the snapshot after the globals. */
     jassVar_t *handle_ids;
 };
+
+/* jarray.c: an array's element at index, NULL when it has none; and the element, made when missing. */
+jassVar_t *jass_arrayfind(jassArrayTable_t const *table, uint32_t index);
+jassVar_t *jass_arrayensure(jassVar_t *array, uint32_t index);
 
 /* Primitive type table — indexed by JASSTYPEID. Defined in jdo.c. */
 extern jassType_t jass_types[];

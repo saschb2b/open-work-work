@@ -1680,11 +1680,14 @@ static void jass_deletedict(jassdict_t *dict) {
     jass_free(dict);
 }
 
-static void jass_deletearray(jassArray_t *array) {
-    if (!array) return;
-    jass_deletearray(array->next);
-    jass_setnull(&array->value);
-    jass_free(array);
+static void jass_deletearray(jassArrayTable_t *table) {
+    for (jassArray_t *item = table->items, *next; item; item = next) {
+        next = item->next;
+        jass_setnull(&item->value);
+        jass_free(item);
+    }
+    jass_free(table->buckets);
+    jass_free(table);
 }
 
 void jass_setnull(jassVar_t *var) {
@@ -1739,22 +1742,11 @@ bool is_handle_convertible(jassType_t const *from, jassType_t const *to) {
 
 static jassVar_t *ensure_array_value(jass_t *j, jassVar_t *dest, uint32_t index) {
     (void)j;
-    FOR_EACH_LIST(jassArray_t, var, dest->_array) {
-        if (var->index == index) {
-            return &var->value;
-        }
-    }
-    jassArray_t *jv = JASSALLOC(jassArray_t);
-    jv->value.type = dest->type;
-    jv->index = index;
-    ADD_TO_LIST(jv, dest->_array);
-    return &jv->value;
+    return jass_arrayensure(dest, index);
 }
 
 static jassVar_t const *find_array_value(jassVar_t const *array, uint32_t index) {
-    for (jassArray_t const *item = array->_array; item; item = item->next)
-        if (item->index == index) return &item->value;
-    return NULL;
+    return jass_arrayfind(array->_array, index);
 }
 
 void jass_copy(jass_t *j, jassVar_t *var, jassVar_t const *other) {
@@ -1762,7 +1754,7 @@ void jass_copy(jass_t *j, jassVar_t *var, jassVar_t const *other) {
     jass_setnull(var);
     if (other->_array) {
         var->type = other->type;
-        FOR_EACH_LIST(jassArray_t, srcar, other->_array) {
+        FOR_EACH_LIST(jassArray_t, srcar, other->_array->items) {
             jass_copy(j, ensure_array_value(j, var, srcar->index), &srcar->value);
         }
         return;
@@ -3051,11 +3043,7 @@ static bool jass_snapshot_readstr(jassSnapshot_t *snapshot, string_t *text) {
     return true;
 }
 
-static uint32_t jass_snapshot_arraycount(jassArray_t const *array) {
-    uint32_t count = 0;
-    FOR_EACH_LIST(jassArray_t const, item, array) count++;
-    return count;
-}
+static uint32_t jass_snapshot_arraycount(jassArrayTable_t const *table) { return table ? table->count : 0; }
 
 typedef enum {
     JASS_SNAPSHOT_HANDLE_NULL = 0,
@@ -3225,7 +3213,7 @@ static bool jass_snapshot_writevar(jass_t *j, jassSnapshot_t *snapshot, jassVar_
     if (!jass_snapshot_writestr(snapshot, var->type ? var->type->name : NULL) ||
         !jass_snapshot_io(snapshot, &present, sizeof(present)) ||
         !jass_snapshot_io(snapshot, &count, sizeof(count))) return false;
-    FOR_EACH_LIST(jassArray_t const, item, var->_array)
+    if (var->_array) FOR_EACH_LIST(jassArray_t const, item, var->_array->items)
         if (!jass_snapshot_io(snapshot, (void *)&item->index, sizeof(item->index)) ||
             !jass_snapshot_writevar(j, snapshot, &item->value)) return false;
     if (present == BZ_JASS_SNAPSHOT_PERPLAYER) {

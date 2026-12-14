@@ -96,7 +96,10 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
 
 - [#1267](https://github.com/saschb2b/open-work-work/issues/1267): a computer player's AI script takes up to 280 ms
   once a game second
-- [#1268](https://github.com/saschb2b/open-work-work/issues/1268): DotA set-up triggers hitch for 0.3–0.6 s
+- [#1268](https://github.com/saschb2b/open-work-work/issues/1268): DotA set-up triggers hitch for 0.3–0.6 s. In the
+  first second its terrain scan (`VP2`, a trigger condition) appends to eight global arrays by a counter;
+  each `a[i]` walked a linked list, 40–230 ms of `scripts` a tick in ticks 3–7. Arrays now find an index in one step
+  (`jarray.c`): 7–40 ms in the same runs.
 - [#1269](https://github.com/saschb2b/open-work-work/issues/1269): snapshots, 4–12 ms a tick per client, two thirds
   of it after the frame is built. `SV_BuildClientFrame` runs three times a tick per human player (its own snapshot
   and the replay recorder's fogged and full views), so `send_ms` and `snapshots` hold the recorder too: on Divide and
