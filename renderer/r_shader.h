@@ -164,6 +164,14 @@ static inline void R_PackModelLighting(mat4_t *out, modelLighting_t const *in) {
 }
 
 
+/* An omni light's share at `point`, as BZ_OMNI_ATTEN_GLSL lights it: what decides whether the light reaches a model. */
+static inline float R_OmniLightShare(rModelLight_t const *light, vec3_t const *point) {
+    vec3_t const d = Vector3_sub(&light->pos, point);
+    float const share = (float)BZ_OMNI_GAIN * light->intensity * light->atten_start * light->atten_start;
+    return MIN(1.0f, share / MAX(Vector3_lengthsq(&d), 1.0f));
+}
+
+
 static inline environLight_t R_EnvironLightFromModel(rModelLight_t const *in) {
     if (!in) return (environLight_t){0};
     return (environLight_t){

@@ -969,7 +969,6 @@ typedef enum {
 #define AB_UPDATE       (1u << 7)  // bit 7; persistent behavior procedure; receives per-unit update messages
 #define AB_ITEM         (1u << 8)  // bit 8; inventory behavior procedure; receives item-use messages
 #define AB_INNATE       (1u << 9)  // bit 9; unit-data behavior; receives lifecycle messages without a command-card slot
-#define AB_COOLDOWN_ON_STATUS_REMOVE (1u << 10) // bit 10; defer spell cooldown until its owned status ends
 #define AB_STATUS_EVENTS (1u << 11) // bit 11; active statuses from this ability accept generic status policy events
 #define AB_ENGINE_EVENTS (1u << 12) // bit 12; engine-wide lifecycle/order notifications reach this ability
 #define AB_QUEUEABLE    (1u << 13) // bit 13; the command button accepts the generic Shift queue modifier
@@ -2595,6 +2594,8 @@ typedef struct {
     uint32_t war_club_attacks_remaining; /* committed Attack 2 swings left */
     uint16_t war_club_previous_image; /* entity texture override to restore on unequip */
     uint32_t weaps_on; /* renw research: WC3_WEAPS_ON_SET | weapsOn mask replacing UnitWeapons'; 0 = the type's own */
+    uint32_t arrow_cast; /* the arrow ability a target order's swing casts (s_arrow_cast.c), 0 when none is begun */
+    uint32_t arrow_launched; /* nonzero once that swing reached its damage point and fired SPELL_EFFECT */
     unitAttack_t attack1;
     unitAttack_t attack2;
     uint32_t defense_type;   /* WC3 defType index: small/medium/large/fort/normal/hero/divine/none */
@@ -3782,6 +3783,8 @@ bool G_UnitCanSleep(edict_t const *);
 bool G_UnitIsSleeping(edict_t const *);
 void G_UnitSetCanSleep(edict_t *, bool);
 void G_UnitWakeUp(edict_t *);
+void G_UnitSleepIfNight(edict_t *);
+void G_WakeCreepsIfDay(void);
 
 // g_spawn.c
 bool WriteGame(cstring_t filename);
