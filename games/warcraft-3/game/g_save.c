@@ -214,7 +214,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 80: a running doodad's entityState_t.flags carry EF_FRAME_CLOCK (native 220). */
 /* Browser version 81: unitState_t.arrow_cast and arrow_launched, an arrow cast its attack carries (native 221). */
 /* Browser version 82: gmultiboard_s.title_color, MultiboardSetTitleTextColor's colour (native 222). */
-static uint32_t const save_version = 82;
+/* Browser version 83: unitState_t.arrow_order, the order an arrow's FINISH ends (native 223). */
+static uint32_t const save_version = 83;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -336,7 +337,9 @@ static uint32_t const save_version = 82;
 /* Version 221 adds unitState_t.arrow_cast and arrow_launched: the arrow cast an attack carries until its cooldown
  * ends, so a save between the swing and the cooldown still fires the arrow's SPELL_FINISH (#1380). */
 /* Version 222 adds gmultiboard_s.title_color, the colour MultiboardSetTitleTextColor gave the board's title (#1408). */
-static uint32_t const save_version = 222;
+/* Version 223 adds unitState_t.arrow_order: the order an arrow's swing was taken under, which its FINISH ends
+ * while it still holds (#1457). */
+static uint32_t const save_version = 223;
 
 #endif
 
@@ -1362,6 +1365,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, weaps_on, F_INT),
     TF(unitState_t, arrow_cast, F_INT),
     TF(unitState_t, arrow_launched, F_INT),
+    TF(unitState_t, arrow_order, F_INT),
 
     TF(unitState_t, score_level_xp, F_INT),
     TF(unitState_t, shortcut_alert_until, F_IGNORE, 0, FIELD_RUNTIME),
