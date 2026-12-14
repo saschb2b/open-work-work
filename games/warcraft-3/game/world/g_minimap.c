@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/player_colors.h"
@@ -11,17 +12,22 @@
 #define WC3_ATTACK_PING_DURATION 2.8f  // seconds; an attacked Footman's showed 2.95, twice
 #define WC3_SIGNAL_PING_DURATION 5.0f  // seconds; an Alt-click's showed 5.13
 
+/* The ping indicator model, war3skins.txt [Default] MinimapIndicator, published once at map load (G_LoadMap).
+ * Fix (#2207, docs/architecture/fog-leaks.md): each ping wrote CS_MINIMAP with its recipient's race skin, and a
+ * configstring goes to every client, so every player saw the moment anyone got a ping. 1.29.2's skins set it only in
+ * [Default]; the configstring is one for all clients, so a race section's own value could not apply per player. */
+void G_PublishMinimapIndicator(void) {
+    cstring_t model = Theme_PlayerString(NULL, "MinimapIndicator", WC3_DEFAULT_MINIMAP_INDICATOR);
+    gi.configstring(CS_MINIMAP, model && model[0] ? model : WC3_DEFAULT_MINIMAP_INDICATOR);
+}
+
 /* Serialize transient minimap presentation for one connected client. */
 void G_SendMinimapPing(gameClient_t *client, vec2_t const *position, float duration, color32_t color, uint32_t flags) {
     edict_t *clent;
-    cstring_t model;
 
     if (!client || !position || duration <= 0.0f || !client->connected || !gi.MinimapPing) return;
     clent = G_GetPlayerEntityByNumber(client->ps.number);
     if (!clent || !clent->client) return;
-
-    model = Theme_PlayerString(client, "MinimapIndicator", WC3_DEFAULT_MINIMAP_INDICATOR);
-    gi.configstring(CS_MINIMAP, model && model[0] ? model : WC3_DEFAULT_MINIMAP_INDICATOR);
     gi.MinimapPing(clent, position, duration, color.a ? color : COLOR32_WHITE, flags);
 }
 

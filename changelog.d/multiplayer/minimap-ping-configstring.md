@@ -1,0 +1,1 @@
+- **Minimap pings no longer tell every player that someone pinged.** The ping model is now sent once when the map loads instead of with each ping, so an enemy's ping is not announced to players who should not see it.

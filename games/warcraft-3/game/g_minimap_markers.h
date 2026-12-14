@@ -32,4 +32,7 @@ bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent);
 void G_SetCreepCampMarkersShown(int32_t player, bool shown); /* player < 0: every player */
 bool G_CreepCampMarkersShown(uint32_t player);
 
+/* CS_MINIMAP, the ping indicator model, published once at map load (world/g_minimap.c, #2207). */
+void G_PublishMinimapIndicator(void);
+
 #endif

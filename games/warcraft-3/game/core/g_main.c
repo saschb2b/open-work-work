@@ -899,6 +899,7 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     cstring_t marker = Stb_IniCacheFind(&game.config.theme, "Default", "TargetPointConfirm");
     if (!marker || !*marker) fprintf(stderr, "G_LoadMap: missing skin field TargetPointConfirm\n");
     gi.configstring(CS_ORDER_MARKER, marker ? marker : "");
+    G_PublishMinimapIndicator();
     yield();
     G_MusicResetState();
     G_ResetAttackAlerts();
