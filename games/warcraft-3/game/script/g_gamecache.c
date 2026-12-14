@@ -305,7 +305,7 @@ static bool G_GameCacheWriteUnit(FILE *f, gameCacheUnit_t const *unit) {
         !G_GameCacheWriteU32(f, unit->unit_color)) {
         return false;
     }
-    FOR_LOOP(i, MAX_INVENTORY) {
+    FOR_LOOP(i, CLASSIC_INVENTORY) {
         if (!G_GameCacheWriteU32(f, unit->inventory[i].item_id) ||
             !G_GameCacheWriteU32(f, unit->inventory[i].charges)) {
             return false;
@@ -345,7 +345,7 @@ static bool G_GameCacheReadUnit(FILE *f, gameCacheUnit_t *unit) {
         !G_GameCacheReadU32(f, &unit->unit_color)) {
         return false;
     }
-    FOR_LOOP(i, MAX_INVENTORY) {
+    FOR_LOOP(i, CLASSIC_INVENTORY) {
         if (!G_GameCacheReadU32(f, &unit->inventory[i].item_id) ||
             !G_GameCacheReadU32(f, &unit->inventory[i].charges)) {
             return false;
@@ -651,11 +651,17 @@ bool G_GameCacheStoreUnit(gameCache_t *cache, cstring_t mission, cstring_t key, 
     saved->health = unit->health;
     saved->mana = unit->mana;
     saved->unit_color = unit->unit_color;
-    FOR_LOOP(i, MAX_INVENTORY) {
+    FOR_LOOP(i, CLASSIC_INVENTORY) {
         edict_t const *item = G_InventoryItem(unit, i);
         if (!item) continue;
         saved->inventory[i].item_id = item->class_id;
         saved->inventory[i].charges = G_GetItem(item)->charges;
+    }
+    /* TODO: the cache file holds retail's six slots; a custom map's larger inventory (#2141) loses the rest here. */
+    for (uint32_t i = CLASSIC_INVENTORY; i < MAX_INVENTORY; i++) {
+        edict_t const *item = G_InventoryItem(unit, i);
+        if (item) fprintf(stderr, "Game cache '%s': %.4s's item %.4s in slot %u is not stored (six slots kept)\n",
+                          key, (char const *)&unit->class_id, (char const *)&item->class_id, (unsigned)i + 1);
     }
     cache->dirty = true;
     return true;
@@ -721,7 +727,7 @@ edict_t *G_GameCacheRestoreUnit(gameCache_t const *cache, cstring_t mission, cst
         else G_InitializeUnitTeamColor(unit);
     }
 
-    FOR_LOOP(i, MAX_INVENTORY) {
+    FOR_LOOP(i, CLASSIC_INVENTORY) {
         gameCacheItem_t const *saved_item = saved->inventory + i;
         edict_t *item;
         if (!saved_item->item_id) continue;

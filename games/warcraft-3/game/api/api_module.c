@@ -24,6 +24,7 @@
 #include "api_reforged_helpers.h"
 #include "api_frame.h"
 #include "api_rawcode.h"
+#include "api_inventory_size.h"
 
 jassModule_t jass_funcs[] = {
     { "DisplayText", DisplayText },
@@ -1291,6 +1292,7 @@ jassModule_t jass_funcs[] = {
     { "UnitRemoveType", UnitRemoveType },
     { "UnitCountBuffsEx", UnitCountBuffsEx },
     { "UnitInventorySize", UnitInventorySize },
+    { "OwwSetUnitInventorySize", OwwSetUnitInventorySize },
     { "UnitPauseTimedLife", UnitPauseTimedLife },
     { "GetHeroStr", GetHeroStr },
     { "GetHeroAgi", GetHeroAgi },

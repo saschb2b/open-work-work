@@ -143,7 +143,11 @@ Version 259 (browser 119) grows `unitOrder_t.order` from 20 to 24 bytes (`UNIT_O
 `carrionscarabsinstant`, have 21 characters and were refused as order names. Kept by the raw component record;
 `wc3_ancestral_spirit_order.a_save_keeps_the_whole_order_name`.
 
-Version 260 (browser 120) adds `impaleLift_t.source`, `source_spawn_time` and `damage` (#1811,
+Version 260 (browser 120) grows `inventory_t` to `MAX_INVENTORY` 12 slots and adds its `size`, the slots
+`OwwSetUnitInventorySize` gave a unit on a custom map (#2141, [inventory size](inventory-size.md)). The slots keep their
+edict fixups, `size` rides in the raw pool record; `wc3_inventory_size.size_and_slot_eight_round_trip`.
+
+Version 261 (browser 121) adds `impaleLift_t.source`, `source_spawn_time` and `damage` (#1811,
 [Impale](impale.md)): the damage waits in the victim's lift and lands with it. `source` is an `F_EDICT` fixup;
 `wc3_impale_landing.pending_damage_survives_save`.
 

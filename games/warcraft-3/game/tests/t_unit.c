@@ -2804,7 +2804,7 @@ TEST(wc3_unit, additem_fills_first_free_slot) {
 TEST(wc3_unit, additem_fails_when_inventory_full) {
     reset_test_entities();
     edict_t *ent = make_inventory_unit(0, 0);
-    for (int i = 0; i < MAX_INVENTORY; i++) {
+    for (int i = 0; i < CLASSIC_INVENTORY; i++) {
         edict_t *item = make_world_item(MAKEFOURCC('r','a','t','f'));
         unit_additemtoslot(ent, item, i);
     }

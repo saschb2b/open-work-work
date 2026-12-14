@@ -65,7 +65,8 @@
 #define EVENT_HANDLE_GENERATION_MAX ((1u << EVENT_HANDLE_ID_GENERATION_BITS) - 1)
 #define REGION_HANDLE_ID_BASE 0x10000000u
 #define REGION_EVENT_HANDLE_ID_BASE 0x20000000u
-#define MAX_INVENTORY 6
+#define MAX_INVENTORY 12 // item slots a unit can hold; OwwSetUnitInventorySize's ceiling for custom maps (#2141), three columns of four in the HUD
+#define CLASSIC_INVENTORY 6 // item slots; retail's most, and the cap of every unit no script resized (melee always)
 #define MAX_ITEM_ABILITIES 4 // abilities; UnitMetaData.slk iabi maxVal: World Editor 1.29.2 lists at most 4 per item
 #define ITEM_PICKUP_RANGE 150.0f // world units; MiscGame.txt 1.29.2's PickupItemRange; pickup reach when the data has no key
 #ifdef WC3_DEBUG_TIMERDIALOG
@@ -1687,7 +1688,7 @@ typedef struct {
     edictStat_t health;
     edictStat_t mana;
     uint32_t unit_color;
-    gameCacheItem_t inventory[MAX_INVENTORY];
+    gameCacheItem_t inventory[CLASSIC_INVENTORY]; /* retail's six: the cache file keeps no larger inventory (#2141) */
 } gameCacheUnit_t;
 
 /* Mission/key/value entry retained in the campaign game-cache registry. */
@@ -2704,6 +2705,7 @@ typedef struct {
 /* Physical item slots; attach on first ownership, retain until teardown independently of ability capacity. */
 typedef struct {
     edict_t *slots[MAX_INVENTORY];
+    uint8_t size; /* OwwSetUnitInventorySize's slots (units/inventory_size.c); 0 = the inventory ability's capacity */
 } inventory_t;
 /* Basic-attack launch snapshot and one-time Defend reflection state; launch to projectile teardown. */
 typedef struct {

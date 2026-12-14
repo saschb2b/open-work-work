@@ -248,8 +248,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 117: clientCamera_t.target_mode may hold CAMERA_TARGET_SELECTION (native 257). */
 /* Browser version 118: Sleep's grace status is BUsp, not BUst (native 258). */
 /* Browser version 119: unitOrder_t.order holds 24 bytes (native 259). */
-/* Browser version 120: impaleLift_t.source, source_spawn_time and damage, Impale's damage on landing (native 260). */
-static uint32_t const save_version = 120;
+/* Browser version 120: inventory_t holds MAX_INVENTORY 12 slots and a script's size (native 260). */
+/* Browser version 121: impaleLift_t.source, source_spawn_time and damage, Impale's damage on landing (native 261). */
+static uint32_t const save_version = 121;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -441,9 +442,11 @@ static uint32_t const save_version = 120;
  * now (#2156); a saved BUst would load with no state. Kept by the raw status record. */
 /* Version 259 grows unitOrder_t.order to UNIT_ORDER_NAME_SIZE 24, room for the 21-byte "ancestralspirittarget" (#1765).
  * Kept by the raw component record. */
-/* Version 260 adds impaleLift_t.source, source_spawn_time and damage: Impale's damage waits in the victim's lift and
+/* Version 260 grows inventory_t to MAX_INVENTORY 12 slots and adds its size, OwwSetUnitInventorySize's slots on a
+ * custom map (#2141). The slots keep their edict fixups; size rides in the raw pool record. */
+/* Version 261 adds impaleLift_t.source, source_spawn_time and damage: Impale's damage waits in the victim's lift and
  * lands with it, as in 1.29.2 (#1811). */
-static uint32_t const save_version = 260;
+static uint32_t const save_version = 261;
 
 #endif
 
