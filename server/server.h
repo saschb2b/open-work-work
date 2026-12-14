@@ -7,6 +7,7 @@
 
 #include "../common/mpq.h"
 #include "../common/replay.h"
+#include "sv_snapshot_memo.h"
 
 #define EDICT_NUM(n) ((edict_t *)((string_t)ge->edicts + ge->edict_size*(n)))
 #define NUM_FOR_EDICT(e) (uint32_t)(((string_t)(e)-(string_t)ge->edicts) / ge->edict_size)
@@ -128,6 +129,7 @@ extern struct server_static {
     uint32_t num_client_entities;
     uint32_t next_client_entities;
     uint32_t realtime;
+    uint32_t send_pass;           /* SV_SendClientMessages calls so far: what a snapshotMemo_t is valid for */
 } svs;
 
 typedef enum {
@@ -290,6 +292,7 @@ void SV_LobbyPickClient_f(client_t *cl, int argc, cstring_t *argv);
 bool SV_LobbySeat(uint32_t clientnum, uint32_t team);
 void SV_LobbySeatClient_f(client_t *cl, int argc, cstring_t *argv);
 void SV_BuildClientFrame(client_t *client);
+void SV_BuildClientFrameFrom(client_t *client, snapshotMemo_t const *memo);
 void SV_SendClientDatagram(client_t *client);
 void SV_QueueFrameForClient(client_t *client);
 void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t size);
@@ -382,6 +385,7 @@ void SV_SaveNamed(cstring_t name, bool multiplayer);
 void SV_ReplayArm(void);
 void SV_ReplayFrame(void);
 void SV_ReplayDatagram(client_t const *client, uint8_t const *data, uint32_t size);
+snapshotMemo_t *SV_ReplayMemo(client_t const *client);
 void SV_ReplayDropClient(client_t const *client);
 bool SV_ReplayComputerEvents(edict_t const *ent, uint8_t const *data, uint32_t size);
 void SV_ReplayConfigString(uint32_t index);

@@ -20,6 +20,18 @@ every player who plays from a client, and adds a second view:
   vision (`REPLAY_VIEW_FULL`, `client_t.full_vision`, which asks the game's `CanSeeEntity` for
   `BZ_REPLAY_OBSERVER` = `MAX_PLAYERS`). Each view deltas against its own previous snapshot, never against what a
   lossy link acknowledged, and every `BZ_REPLAY_KEYFRAME_MSEC` (10 s of game time) both are written in full.
+- **The views reuse the player's own snapshot** (#1269): building the player's snapshot fills a `snapshotMemo_t`
+  (`server/sv_snapshot_memo.h`): the edicts it holds, each one's priority and its frame before off-screen scenery froze it;
+  the customized states stay in `svs.client_entities`. `SV_BuildClientFrameFrom` builds the fog view from that list
+  without asking `CanSeeEntity`, `IsSnapshotPriorityEntity` or `CustomizeEntity` again, and the full view asks
+  `CustomizeEntity` only for what the player does not see. Each view still freezes scenery against its own previous
+  snapshot, so the bytes are those of a build of its own (`test_server_replay_views.c` compares every snapshot record
+  with one). A memo counts only in the send pass that built it (`svs.send_pass`), for the same entity, and while the
+  ring still holds its states; a shared seat keeps none (each machine builds in its own view, the views at rest), and
+  a computer's perspective has no client to take one from. On Divide and Conquer this took the recorder from 4.9 to
+  2.0 ms of CPU a tick, from 42% of snapshot CPU to 23% (see [server tick](../games/warcraft-3/server-tick.md)). It relies on nothing between a client's
+  snapshot and `SV_ReplayFrame` changing what snapshots show: other clients' builds and every `WriteClientDatagram`
+  only read edicts and fog.
 
 The game datagram inside each snapshot (blight, terrain masks, weather) is the bytes the player's client got that
 frame, kept by `SV_ReplayDatagram`: `ge->WriteClientDatagram` changes per-player state (dirty rows, sweep cursors), so
