@@ -210,9 +210,15 @@ void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event) {
  * its connection gave (game_import.ViewName). NULL for the client's own machine and for the game's own work, which
  * speak as the player, whose name a script may set. */
 cstring_t G_ClientViewName(edict_t *ent) {
-    gameClient_t const *c = ent ? ent->client : NULL;
-    uint8_t const slot = G_ClientInRange(c) && views[G_ClientIndex(c)].acting ? views[G_ClientIndex(c)].resident : 0;
-    return slot ? gi.ViewName(ent, (int32_t)extra[slot - 1].view) : NULL;
+    int32_t const view = ent ? G_ClientActingView(ent->client) : -1;
+    return view > 0 ? gi.ViewName(ent, view) : NULL;
+}
+
+/* The view a machine of a shared seat acts in for c now (what gi.UnicastView addresses), -1 while none does: the
+ * game's own work, which reaches every machine. A client one machine plays never acts in a view. */
+int32_t G_ClientActingView(gameClient_t const *c) {
+    clientViews_t const *cv = G_ClientInRange(c) ? &views[G_ClientIndex(c)] : NULL;
+    return !cv || !cv->acting ? -1 : cv->resident ? (int32_t)extra[cv->resident - 1].view : 0;
 }
 
 /* FOR_CLIENT_VIEWS: start the client's view pass in its own view; VIEW_PASS_DONE when it has no other. */

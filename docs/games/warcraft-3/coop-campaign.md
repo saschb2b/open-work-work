@@ -18,7 +18,7 @@ would change what the script sees.
 | Host | LAN, Create Game, a map with one User player (every campaign mission; `Maps\Campaign\*.w3m` from the data), Play |
 | Lobby | the map's rows, then one Open row on the User player's map number: team "Share Units", N/A handicap, the player's race and colour, nothing to pick |
 | Guest | LAN, the game in the list, Join: the guest takes the Share Units row (the computers fill every other row) |
-| In game | one player, played from two machines: either orders its units, trains from its buildings and spends its gold and lumber; both see its vision, HUD, cinematics, transmissions, dialogs, quests, music and sounds; each machine has its own camera and selection; a chat line names who typed it |
+| In game | one player, played from two machines: either orders its units, trains from its buildings and spends its gold and lumber; both see its vision, HUD, cinematics, transmissions, dialogs, quests, music and sounds; each machine has its own camera and selection, and hears its own units' replies to its clicks and orders; a chat line names who typed it |
 | A guest leaves | the player stays: no "waiting for player", no defeat; the host plays on |
 | The next mission | the guest follows the host into it on the same player, through the loading screen, with its own camera and selection again |
 | The host leaves or the game ends | the guest is told at once (svc_disconnect) and returns to the menu |
@@ -67,10 +67,11 @@ Made with the `game-design` skill (`references/interface/interface.md`, consiste
 | A joining guest takes the first Open row, the Share Units row, and plays its map player (`client_t.playernum`) | `SV_LobbyAssignClient` in `server/sv_lobby.c` |
 | The load leaves the map player to the row that plays it | `SV_ApplyLobbySettings` in `sv_lobby.c` |
 | Signon seats every connection of a player on the game's one client entity for it, so the game sees one client | `SV_ClientEdict` in `server/sv_user.c` (`ge->ClientEntity`) |
-| What the game sends that player (svc_layout, svc_window, console prints, fog, owner sounds, minimap pings) goes to every spawned connection on the entity | `FOR_SEAT_CLIENTS` in `server/server.h`; `PF_Unicast`, `SV_StartSoundPolicy` in `server/sv_send.c`; `SV_MinimapPing` in `server/sv_minimap.c` |
+| What the game sends that player (svc_layout, svc_window, console prints, fog, owner sounds, minimap pings) goes to every spawned connection on the entity, unless the game addressed one view | `FOR_SEAT_CLIENTS` in `server/server.h`; `PF_Unicast`, `SV_StartSoundPolicy` in `server/sv_send.c`; `SV_MinimapPing` in `server/sv_minimap.c` |
 | Each connection's snapshot is that entity's player state and that player's vision | `SV_BuildClientFrame` in `server/sv_ents.c` |
 | Each connection's input and commands reach the entity | `SV_ParseClientMessage` in `server/sv_parse.c` |
 | A connection leaving tells the game only when it was the player's last (`SV_SeatShared`); a shared seat's guest gets no rejoin token, and its drop neither holds nor gives up the slot | `SV_DropClientNotify` in `server/sv_init.c`; `SV_RejoinBegin`, `SV_RejoinDrop` in `server/sv_lan.c` |
+| A unit's reply to a click or an order (its What?/Yes? response) remembers the view that queued it and plays, a frame later, addressed to that machine; an owner sound follows the addressed view as a unicast does, so an error sound of one machine's command is that machine's too. A sound the game makes on its own (a unit trained, the mission's sounds) still reaches both (#1391) | `unitResponse_t.view`, `G_UnitResponseView` in `g_commands.c`; `G_PlaySound` in `g_sound.c`; `G_ClientActingView` in `g_views.c`; `SV_StartSoundPolicy` in `server/sv_send.c` |
 | A chat line names the person at the machine that typed it: the guest's connection name (`game_import.ViewName`, the name `client_t.name` of the connection playing that view), in the player's colour; the host's machine speaks as the player, whose name a script may set (#1322) | `PF_ViewName` in `server/sv_send.c`; `G_ClientViewName` in `g_views.c`; `G_ChatDeliver` in `g_chat.c` |
 | A level change from a running game (a campaign's ChangeLevel, the `map` command) saves the guests that share the host's player (`SV_SeatGuest`) and, after the reset, asks each to connect again (`client_connect`, Q2's reconnect) on the player the host gets in the next map; the client answers with `new` and loads the next map as at a lobby's start. Any other remote client is told the game is over before it is forgotten | `SV_Map`, `SV_SaveClient`, `SV_RestoreClient`, `SV_RestoreSeatGuests` in `sv_init.c`; `client_connect` in `CL_ConnectionlessPacket`, `client/cl_main.c` |
 | Each connection of a player is a view, numbered at begin (`client_t.view`, the first is 0); the server names it to the game around that connection's input, commands, begin, snapshot and datagram, and when it leaves while the player stays | `SV_FreeView` in `server/sv_user.c`; `SV_ClientView` in `server/sv_send.c`; `game_export.ClientView`, `clientViewEvent_t` in `server/game_connection.h` |
@@ -95,8 +96,6 @@ Follow-up issues (labels `enhancement`, `network`, `beyond-retail`):
   mission with its campaign session (difficulty, progress, the game cache), so winning advances the host's campaign
   as a single-player mission does.
 - [#1321](https://github.com/saschb2b/open-work-work/issues/1321) Rejoin for a Share Units guest.
-- [#1391](https://github.com/saschb2b/open-work-work/issues/1391) A unit's responses to a click or an order play on
-  both machines, not only the one that clicked.
 - [#1392](https://github.com/saschb2b/open-work-work/issues/1392) A unit swap (Brewmaster's split, Possession, Devour)
   reselects the new unit on the acting machine only.
 
@@ -109,6 +108,8 @@ Follow-up issues (labels `enhancement`, `network`, `beyond-retail`):
 | `games/warcraft-3/tests/test_server_shared_seat_view.c` | each machine on a seat begins as its own view, pans and gets snapshots in it, gets the unicasts addressed to its view only, and gives up its view when it leaves |
 | `games/warcraft-3/tests/test_server_shared_seat_carry.c` | a level change from a running game reconnects the Share Units guest on the host's player and sends it the next map's loading screen; a player of a seat of its own is let go |
 | `games/warcraft-3/tests/test_server_shared_seat_name.c` | each view of a seat answers its connection's name; a view no machine plays, another seat's machine and a guest still loading answer none |
+| `games/warcraft-3/tests/test_server_shared_seat_sound.c` | an owner sound reaches only the view the game addressed, and both machines when it addressed none |
+| `games/warcraft-3/game/tests/t_shared_responses.c` | a reply queued in the guest's command plays addressed to the guest's machine, the host's to the host's, one the game queued to every machine |
 | `games/warcraft-3/game/tests/t_shared_chat.c` | a line the guest types names the guest in the player's colour; the host's names the player |
 | `games/warcraft-3/game/tests/t_shared_views.c` | each machine selects on its own (the snapshot's selection circle included), pans its own camera, a script's camera reaches every machine (a camera shake moves no one's view), and the frame's camera pass runs each machine's camera |
 | `python3 tools/lan_pair.py --guest native --coop-campaign` | Human01 on LAN: the guest joins Share Units, the host skips the intro, each machine orders one of the player's units and both move, each pans elsewhere and `status` from each shows its own camera and selection, each says a line (named by who typed it), screenshots from both, then the host changes level to Human02 (`map`), both begin on one player and the guest's order moves a unit there, screenshots from both, then the guest leaves and the host plays on |
