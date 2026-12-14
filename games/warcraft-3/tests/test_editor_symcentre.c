@@ -6,6 +6,7 @@
  * Reset Symmetry Centre goes back to the map's. The eyedropper takes a press on the map and keeps the armed mode.
  */
 #include <math.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,7 +25,11 @@ static cstring_t const sc_editions[][2] = { { "0", TE_PATHING }, { "1", TE_PATHI
  * the copy's reach, and one whose copy would land off the map. */
 static float const sc_feet[][2] = { { -448, -64 }, { -128, 64 }, { 300, 64 }, { -320, 200 } };
 
-static uint16_t *SC_Height(uint32_t x, uint32_t y) { return &((w3eVertex_t *)Ed_Verts())[y * SC_SIDE + x].height; }
+/* A vertex's height through memcpy: war3map.w3e's vertices follow its header unaligned, and a uint16_t read in place
+ * was UBSan's "load of misaligned address" whenever the buffer landed on an odd address (docs/sanitizers.md). */
+static uint8_t *SC_Field(uint32_t x, uint32_t y) { return Ed_Vert(Ed_Verts(), x, y) + offsetof(w3eVertex_t, height); }
+static uint16_t SC_Height(uint32_t x, uint32_t y) { uint16_t h; memcpy(&h, SC_Field(x, y), sizeof(h)); return h; }
+static uint16_t SC_SetHeight(uint32_t x, uint32_t y, uint16_t h) { memcpy(SC_Field(x, y), &h, sizeof(h)); return h; }
 
 static int32_t SC_FootAt(float x, float y) {
     edList_t const *list = Ed_List(LAYER_UNITS);
@@ -41,7 +46,7 @@ static int32_t SC_FootAt(float x, float y) {
 static void SC_Mirror(void) {
     int32_t half[2];
     uint16_t before[SC_SIDE][SC_SIDE];
-    FOR_LOOP(y, SC_SIDE) FOR_LOOP(x, SC_SIDE) *SC_Height(x, y) = before[y][x] = (uint16_t)(SC_HEIGHT + 16 * x + y);
+    FOR_LOOP(y, SC_SIDE) FOR_LOOP(x, SC_SIDE) before[y][x] = SC_SetHeight(x, y, (uint16_t)(SC_HEIGHT + 16 * x + y));
     T_ASSERT(Ed_UnitChoose(FS_SLKKey("hXft"), 0));
     FOR_LOOP(i, sizeof(sc_feet) / sizeof(*sc_feet)) T_ASSERT(Ed_UnitPlaceTurned(sc_feet[i][0], sc_feet[i][1], &(float){ 0 }));
     edu.object = -1;
@@ -50,8 +55,8 @@ static void SC_Mirror(void) {
     T_ASSERT(Ed_SymCentreHalf(half) && half[0] == 4 && half[1] == 8);
     T_ASSERT(Ed_SymApply(SYM_MIRROR_X, -400, 0));
     FOR_LOOP(y, SC_SIDE) {
-        FOR_LOOP(x, 3) T_EQ(*SC_Height(4 - x, y), before[y][x]);
-        for (uint32_t x = 5; x < SC_SIDE; x++) T_EQ(*SC_Height(x, y), before[y][x]);
+        FOR_LOOP(x, 3) T_EQ(SC_Height(4 - x, y), before[y][x]);
+        for (uint32_t x = 5; x < SC_SIDE; x++) T_EQ(SC_Height(x, y), before[y][x]);
     }
     T_ASSERT(SC_FootAt(-448, -64) >= 0 && SC_FootAt(-64, -64) >= 0);   /* in the part, and its copy */
     T_ASSERT(SC_FootAt(-320, 200) >= 0 && SC_FootAt(-192, 200) >= 0);  /* -320's copy is -192: on the map */
@@ -63,9 +68,9 @@ static void SC_Mirror(void) {
  * columns 2 to -4, so columns 0 and 1 take columns 4 and 3, and the copy of 300 (at -812) is left out. */
 static void SC_Wide(void) {
     uint16_t before[SC_SIDE][SC_SIDE];
-    FOR_LOOP(y, SC_SIDE) FOR_LOOP(x, SC_SIDE) before[y][x] = *SC_Height(x, y);
+    FOR_LOOP(y, SC_SIDE) FOR_LOOP(x, SC_SIDE) before[y][x] = SC_Height(x, y);
     T_ASSERT(Ed_SymApply(SYM_MIRROR_X, 300, 0));
-    FOR_LOOP(y, SC_SIDE) T_ASSERT(*SC_Height(0, y) == before[y][4] && *SC_Height(1, y) == before[y][3]);
+    FOR_LOOP(y, SC_SIDE) T_ASSERT(SC_Height(0, y) == before[y][4] && SC_Height(1, y) == before[y][3]);
     T_ASSERT(SC_FootAt(300, 64) >= 0 && SC_FootAt(-812, 64) < 0);
 }
 
