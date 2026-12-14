@@ -71,12 +71,12 @@ Fog of war and high-ground misses keep the direct, floored query because their b
 - **Pile C**, on flat level 4 ground, took the rings in order.
 - One Shade made on (5072,-592) or (5104,-592) with no other unit there stayed on its point.
 
-The rule is `G_UnitFitsAt` (`games/warcraft-3/game/g_spawn.c`), and its test `t_free_spot_cliff_level.c` stacks piles
+The rule is `G_UnitFitsAt` (`games/warcraft-3/game/core/g_spawn.c`), and its test `t_free_spot_cliff_level.c` stacks piles
 A and B on a test map with a cliff edge.
 
 ## In the engine
 
-`G_CanRepositionUnitAt` (`games/warcraft-3/game/g_spawn.c`) asks `gi.BoxEdicts` for the units near a spot, three
+`G_CanRepositionUnitAt` (`games/warcraft-3/game/core/g_spawn.c`) asks `gi.BoxEdicts` for the units near a spot, three
 cells wider than the mover's circle, since units link by their circles. For two units, `G_UnitSquaresOverlap`
 compares `G_FootprintBox` squares built from `CM_FootprintCells` (`server/sv_routing.c`), the same classes static
 pathing uses. Cells are counted from the map's minimum corner.

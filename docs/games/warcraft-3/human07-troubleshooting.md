@@ -58,7 +58,7 @@ map-placed entities.
 
 ## Implementation locations
 
-- [`g_spawn.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_spawn.c) owns the post-spawn link
+- [`g_spawn.c`](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/game/core/g_spawn.c) owns the post-spawn link
   ordering and the Birth/no-Birth spawn entry points.
 - [`m_unit.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/units/m_unit.c) owns the JASS `CreateUnit`
   immediate-ready path.
