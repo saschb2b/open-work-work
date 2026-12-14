@@ -325,6 +325,7 @@ test-lint:
 .PHONY: test-lan-pair
 test-lan-pair:
 	python3 tests/test_lan_pair.py
+	python3 tests/test_lan_pair_rejoin_button.py
 	python3 tests/test_broadcast.py
 
 .PHONY: test-update-manifest
@@ -544,6 +545,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_summary.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_team_popup.c \
 	$(WC3_TEST_DIR)/test_menu_oracle.c \
+	$(WC3_TEST_DIR)/test_menu_rejoin.c \
 	$(WC3_TEST_DIR)/test_menu_trigstr_lines.c \
 	$(WC3_TEST_DIR)/test_menu_view_replay.c \
 	$(WC3_TEST_DIR)/test_menu_view_replay_folders.c \
