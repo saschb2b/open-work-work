@@ -103,7 +103,7 @@ TEST(wc3_move_start_update, a_walker_turned_away_starts_on_the_fifth_update) {
     T_FEQ(unit->s.origin2.x, 0, 0.01f);
     msu_tick();
     T_FEQ(unit->s.origin2.x, MSU_SPEED * 0.06f, 0.01f);
-    T_FEQ(unit->s.angle, 0, 0.001f);
+    T_FEQ(unit->facing, 0, 0.001f); /* the gameplay facing; m_facing.c turns the drawn s.angle after it */
     msu_end();
 }
 
