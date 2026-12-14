@@ -250,17 +250,15 @@ void tinker_rockets_think(edict_t *pulse) {
         FILTER_EDICTS(target, tinker_rocket_target(caster, target, code, &pulse->s.origin2, pulse->collision))
             total += amount * (G_UnitIsStructure(target) ? building_factor : 1.0f);
         { float const scale = max_damage > 0.0f && total > max_damage ? max_damage / total : 1.0f;
-          uint32_t budget = max_damage > 0.0f ? (uint32_t)floorf(max_damage + 0.5f) : UINT32_MAX;
+          float budget = max_damage > 0.0f ? max_damage : FLT_MAX;
           FILTER_EDICTS(target, tinker_rocket_target(caster, target, code, &pulse->s.origin2, pulse->collision)) {
-              /* Preserve per-cast fractional damage. Four 11.25 pulses must
-               * total 45, not 44 after truncating each pulse separately. */
-              float const cumulative = floorf(amount * (float)(index + 1) + 0.5f) -
-                                       floorf(amount * (float)index + 0.5f);
-              float const raw = cumulative *
-                  (G_UnitIsStructure(target) ? building_factor : 1.0f) * scale;
-              if (raw > 0.0f && budget) {
-                  uint32_t const hit = MIN(budget, (uint32_t)MAX(1.0f, floorf(raw + 0.5f)));
-                  S_SpellDamage(target, caster, (int)hit);
+              /* Fix (#1991): every wave deals DataA itself, fractions included: 1.29.2 logged 11.25 / 18.75 / 27.50
+               * on each unit and wave. The engine rounded each wave to whole points so the cast still summed right
+               * (11, 12, 11, 11). */
+              float const raw = amount * (G_UnitIsStructure(target) ? building_factor : 1.0f) * scale;
+              if (raw > 0.0f && budget > 0.0f) {
+                  float const hit = MIN(budget, raw);
+                  S_SpellDamage(target, caster, hit);
                   budget -= hit;
               }
               /* Fix (#1832): one stun a volley, Dur from the first rocket that hits the unit; 1.29.2 let the later
