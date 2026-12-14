@@ -65,7 +65,7 @@ TEST(wc3_fog_effect_leak, art_on_an_invisible_enemy_hides_with_it) {
     G_FowShutdown();
 }
 
-/* The mark is in the raw edict record (save version 253): a loaded game's art stays nobody's. */
+/* The mark is in the raw edict record (save version 256): a loaded game's art stays nobody's. */
 TEST(wc3_fog_effect_leak, effects_stay_unowned_through_a_save) {
     cstring_t filename = Test_TempPath("wc3-fog-effect-leak.bin");
     vec2_t const far = { FEL_FAR, 0 };

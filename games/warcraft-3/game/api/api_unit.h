@@ -639,7 +639,9 @@ uint32_t SelectHeroSkill(jass_t *j) {
  * UnitRemoveAbility(u, 'BPSE') remove nothing, where 1.29.2 frees the unit (#1785, stun-bpse.j). */
 static heroabilitystatus_t *api_unit_buff(edict_t *unit, uint32_t buff) {
     heroabilitystatus_t *status = unit_findstatus(unit, buff);
-    FOR_LOOP(i, !status && unit->unit_state ? MAX_UNIT_STATUSES : 0)
+    /* Fix: rawcode 0 names no buff; a status that shows none (G_UnitStatusBuffCode 0) matched it, so
+     * GetUnitAbilityLevel(u, 0) read 1 and UnitRemoveAbility(u, 0) took that status off (hero-morphs.j). */
+    FOR_LOOP(i, !status && buff && unit->unit_state ? MAX_UNIT_STATUSES : 0)
         if (G_UnitStatusBuffCode(unit->unit_state->statuses + i) == buff) return unit->unit_state->statuses + i;
     return status;
 }

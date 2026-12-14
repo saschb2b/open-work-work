@@ -48,26 +48,14 @@ unverified; the game module currently commits it on confirmed hit.
 
 ## Volcano (`ANvc`)
 
-The existing eight damage-wave logic is authoritative: `DataB` count and
-`DataC` interval, full damage `DataE` within half `Area`, reduced damage by
-`DataF` in the outer ring, structure factor `DataD`, and stun from `Dur` and
-`HeroDur`. `DataA` is used **only for visual rock missiles**. New projectiles
-use authored MissileArt/Missilespeed and independent impact visuals; they
-never apply damage a second time. The channel's area effect and loop sound
-remain owned by its thinker and are cleaned up on interruption or completion.
-Already-launched visual rocks can finish their flight independently.
-Precise random rock trajectories, whether individual rocks cause retail
-impact damage, and exact audio cadence still require retail verification.
+[volcano.md](volcano.md) has the measured rock model (#1833): every `DataC` a centre rock and `DataA` rings of rocks,
+each a small blast of `DataE` near it and `DataE` x `DataF` farther, one rock per unit a wave, the channel lasting
+`DataB` x `DataC`.
 
-The damage is spell damage that pierces spell immunity (`S_SpellDamageUltimate`,
-#1833). 1.29.2, measured by `tools/parity/probes/hero-effects-neutral2.j` (round
-Volcano): an Archmage took 70 or 35 (`DataE` 100 or its `DataF` half, times the
-0.70 Spells-on-Hero factor), a Footman and a spell-immune Footman 100 or 50, a
-Scout Tower 200 (`DataD` 2). Which of full or half a unit takes depends on how
-near a rock lands, not on the unit's kind: 1.29.2 drops scattered rocks, each
-hitting near itself at its own time (first hits 2.13 to 3.01 s), where ours
-strikes the whole area at once every `DataC`. That part of #1833 needs the rock
-impact points measured.
+The damage is spell damage that pierces spell immunity (`S_SpellDamageUltimate`, #1833). 1.29.2, measured by
+`tools/parity/probes/hero-effects-neutral2.j` (round Volcano): an Archmage took 70 or 35 (`DataE` 100 or its `DataF`
+half, times the 0.70 Spells-on-Hero factor), a Footman and a spell-immune Footman 100 or 50, a Scout Tower 200
+(`DataD` 2). Whether a unit takes full or half depends on how near its rock lands, not on the unit's kind.
 
 ## Testing expectations
 

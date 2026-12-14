@@ -163,6 +163,8 @@ void S_AttributeBonusStats(edict_t const *unit, int32_t *agi, int32_t *intel, in
 float S_TinkerDemolishMultiplier(edict_t const *attacker, edict_t const *target);
 void S_TinkerOnEngineeringLearned(edict_t *unit, uint32_t previous_rank);
 void tinker_rockets_think(edict_t *pulse);
+void volcano_rock_launch(edict_t *rock); /* a Volcano rock waiting to leave (s_volcano.c) */
+void volcano_rock_land_wait(edict_t *rock); /* a Volcano rock in flight, landing on its own clock */
 BZ_ABILITY_PROC(CAbilityEngineeringUpgrade);
 BZ_ABILITY_PROC(CAbilityDemolish);
 BZ_ABILITY_PROC(CAbilityFactory);

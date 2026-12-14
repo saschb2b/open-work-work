@@ -1359,7 +1359,9 @@ static bool SP_CanPlaceUnitAt(edict_t *unit, vec2_t const *point) {
             continue;
         }
         delta = Vector2_sub(&other->s.origin2, point);
-        if (Vector2_len(&delta) < unit->collision + other->collision) {
+        /* Fix (#1775): a spot that only touches a unit is taken too. 1.29.2's Footmen left a Barracks 64 apart, not
+         * 32, and Heroes 96 apart, not 64; this used to accept a touching spot. */
+        if (Vector2_len(&delta) <= unit->collision + other->collision) {
             return false;
         }
     }
@@ -1500,65 +1502,32 @@ bool G_WalkFreeSpotRings(vec2_t const *centre, float step, int rings, freeSpotFi
     return false;
 }
 
-typedef struct {
-    edict_t *producer;
-    edict_t *unit;
-    float     spacing;
-    vec2_t *out;
-    float    *angle;
-} unitExitCtx_t;
-
-static bool SP_TryUnitExitCandidate(unitExitCtx_t const *ctx, int grid_x, int grid_y) {
-    vec2_t const candidate = {
-        ctx->producer->s.origin2.x + (float)grid_x * ctx->spacing,
-        ctx->producer->s.origin2.y + (float)grid_y * ctx->spacing,
-    };
-
-    /* MOVETYPE_NONE buildings are omitted from the dynamic collision scan;
-     * their authored pathing footprint still owns the space the new unit
-     * must clear before it becomes visible. */
-    if (CM_DistanceToPathingFootprint(ctx->producer, &candidate) < ctx->unit->collision)
-        return false;
-    if (!SP_CanPlaceUnitAt(ctx->unit, &candidate)) {
-        return false;
+/* A spot the unit CTX may leave a producer to: outside every cell of each building's pathing texture, the unbuildable
+ * border included (a 12x12 Barracks or Tavern lets out on ring 6, a 16x16 Castle on ring 8; a Mercenary Camp's
+ * Troll passed over the spots on the Tavern's border beside it, #1775), on pathable ground for the unit's radius and
+ * farther from each unit than their collisions together. */
+static bool SP_UnitExitFits(void *ctx, vec2_t const *spot) {
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *ent = &globals.edicts[i];
+        pathTex_t const *tex = ent->inuse ? ent->pathtex : NULL;
+        if (tex && fabsf(spot->x - ent->s.origin2.x) < tex->width * UNSTUCK_CELL * 0.5f &&
+            fabsf(spot->y - ent->s.origin2.y) < tex->height * UNSTUCK_CELL * 0.5f)
+            return false;
     }
-    *ctx->out = candidate;
-    *ctx->angle = atan2f(candidate.y - ctx->producer->s.origin2.y,
-                         candidate.x - ctx->producer->s.origin2.x);
-    return true;
+    return SP_CanPlaceUnitAt(ctx, spot);
 }
 
-/* Trained units are created at their producer and remain hidden until a legal
- * exit point is found. Search deterministic 64-world-unit square rings, using
- * the trained unit's real collision radius against both the baked static
- * pathmap and dynamic unit circles. */
+/* Where a trained, sold or awakened unit appears beside its producer, as 1.29.2 puts it (#1775, probe
+ * unit-exit-spot.j): the free-spot ring walk of G_WalkFreeSpotRings in 32-unit steps around the centre of the pathing
+ * cell south-west of the producer's origin (a building's origin is a cell corner), the first fitting spot taken.
+ * Two Footmen from a Barracks left 64 apart, three Heroes from a Tavern 96 apart, along the south row from (-176,
+ * -208). This replaced 64-unit rings around the origin itself, which put every unit 16 off and Heroes 64 apart. */
 bool SP_FindUnitExitPosition(edict_t *producer, edict_t *unit, vec2_t *out, float *angle) {
-    uint32_t const max_candidates = 300;
-    uint32_t tested = 0;
-    unitExitCtx_t ctx;
-
-    if (!producer || !unit || !out || !angle) {
+    vec2_t const min = CM_GetWorldBounds().min, o = producer ? producer->s.origin2 : (vec2_t){ 0 };
+    vec2_t const cell = { min.x + (ceilf((o.x - min.x) / UNSTUCK_CELL) - 0.5f) * UNSTUCK_CELL,
+                          min.y + (ceilf((o.y - min.y) / UNSTUCK_CELL) - 0.5f) * UNSTUCK_CELL };
+    if (!producer || !unit || !out || !angle || !G_WalkFreeSpotRings(&cell, UNSTUCK_CELL, UNSTUCK_RINGS, SP_UnitExitFits, unit, out))
         return false;
-    }
-
-    ctx = (unitExitCtx_t){ producer, unit, 64.0f, out, angle };
-
-    for (int ring = 1; tested < max_candidates; ring++) {
-        int const lo = -ring;
-        int const hi = ring;
-
-        for (int x = lo; x <= hi && tested < max_candidates; x++, tested++) {
-            if (SP_TryUnitExitCandidate(&ctx, x, lo)) return true;
-        }
-        for (int y = lo + 1; y <= hi && tested < max_candidates; y++, tested++) {
-            if (SP_TryUnitExitCandidate(&ctx, hi, y)) return true;
-        }
-        for (int x = hi - 1; x >= lo && tested < max_candidates; x--, tested++) {
-            if (SP_TryUnitExitCandidate(&ctx, x, hi)) return true;
-        }
-        for (int y = hi - 1; y > lo && tested < max_candidates; y--, tested++) {
-            if (SP_TryUnitExitCandidate(&ctx, lo, y)) return true;
-        }
-    }
-    return false;
+    *angle = atan2f(out->y - o.y, out->x - o.x);
+    return true;
 }
