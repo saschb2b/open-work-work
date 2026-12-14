@@ -1494,8 +1494,6 @@ struct gleaderboard_s {
     uint32_t displayed_clients;
     uint32_t laid_out_clients; /* client slots it was laid out for; displayed but not laid out = not drawn (#485) */
     bool show_label, show_names, show_values, show_icons;
-    bool label_color_set, value_color_set;
-    color32_t label_color, value_color;
     int32_t size_by_item_count;
     uint32_t item_count;
     char label[MAX_TRIGSTR_LENGTH];

@@ -235,7 +235,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 104: unitOrders_t.attack_ordered, an attack that is an Attack order on its target (native 244). */
 /* Browser version 105: goldMine_t.pace and paced_at, a harvesting worker's gold-trip pace (native 245). */
 /* Browser version 106: gameEvent_t.amount and the JASS context's eventAmount, fractional damage (native 246). */
-static uint32_t const save_version = 106;
+/* Browser version 107: gleaderboard_s loses its board label and value colours, kept per row (native 247). */
+static uint32_t const save_version = 107;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -399,7 +400,9 @@ static uint32_t const save_version = 106;
  * trip it is timing (harvest-timing.md, #1674). Kept by the raw component record. */
 /* Version 246 adds gameEvent_t.amount and the JASS context's eventAmount (snapshot v15): a queued damaged event keeps
  * the fraction of the damage it landed for GetEventDamage (#1663). */
-static uint32_t const save_version = 246;
+/* Version 247 drops gleaderboard_s's label and value colours: LeaderboardSetLabelColor and LeaderboardSetValueColor
+ * colour the rows the board has, as 1.29.2 does, so only each row's colour is kept. */
+static uint32_t const save_version = 247;
 
 #endif
 
@@ -742,10 +745,6 @@ static field_t const leaderboard_fields[] = {
     F(gleaderboard_s, show_names, F_INT),
     F(gleaderboard_s, show_values, F_INT),
     F(gleaderboard_s, show_icons, F_INT),
-    F(gleaderboard_s, label_color_set, F_INT),
-    F(gleaderboard_s, value_color_set, F_INT),
-    F(gleaderboard_s, label_color, F_INT),
-    F(gleaderboard_s, value_color, F_INT),
     F(gleaderboard_s, size_by_item_count, F_INT),
     F(gleaderboard_s, item_count, F_INT),
     F(gleaderboard_s, label, F_INT),
