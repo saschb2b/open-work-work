@@ -93,6 +93,12 @@ Version 248 (browser 108) adds `unitOrders_t.build_paid` (#1704, [paying for a b
 a worker's pending build order took the building's cost when it was given, and gives it back if the worker never
 starts the site. Kept by the raw orders record; `wc3_build_cost.a_paid_order_stays_paid_through_a_save`.
 
+Version 249 (browser 109) gives a `morph_end` thinker's `freetime` a meaning (#1830,
+[when a Hero morph changes type](spell-cast-phases.md#when-a-hero-morph-changes-type)): a timed Hero morph's way back
+has two steps, the free EFFECT at the thinker's `spawn_time` and the turn back at `freetime`, which is 0 before the
+first step. Kept by the raw edict record;
+`wc3_hero_morph_revert.metamorphosis_turns_back_a_dur_after_its_effect_through_a_save` saves between the two steps.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
@@ -587,7 +593,7 @@ Saving is allowed only at a VM safe point. `jass_writesnapshot()` rejects a requ
 
 ## Field Table
 
-`games/warcraft-3/game/g_save.c` keeps `edict_fields[]`, `client_fields[]` and
+`games/warcraft-3/game/session/g_save.c` keeps `edict_fields[]`, `client_fields[]` and
 per-pool schemas synchronized with their declarations. Fixed edict/client records
 and each owned pool record are copied as blocks; `field_t` describes pointer fixups,
 content serialization and process-owned exclusions. Unit statuses, cooldowns, Hero
@@ -1060,9 +1066,6 @@ timed Metamorphosis reversion snapshots the transformed unit before using delaye
 restore the live callback rather than failing on an unrecognized process pointer. This
 does not make those abilities channels and adds no save-schema fields: the existing `owner`/`goalentity` `F_EDICT` links
 and `channel->owner_spawn_time` / `channel->target_spawn_time` scalars carry the contract.
-`morph_end`'s way back has two steps since #1830. The thinker's `freetime` (in the raw edict record) is the second
-step's time, and 0 before the first, which is all an earlier save can hold. So no version was taken.
-
 Save format version 39 adds the launch-time attack type for basic projectiles.
 Version 38 added the launch-time artillery attack type, target masks, splash
 radii, and damage factors so in-flight shots retain their impact profile across

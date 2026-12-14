@@ -72,7 +72,10 @@ static void hmr_end(hmrFix_t *fix) {
     FOR_LOOP(i, HMR_TABLES) G_SetSLKRows(hmr_tables[i], fix->old[i]), free_slk_rows(fix->rows[i]);
 }
 
-static void hmr_morph(hmrCase_t const *c) {
+/* With `save`, the game is saved between the way back's EFFECT and the turn back, played on past the turn back and
+ * loaded: the second step's time (morph_end's freetime, save version 249) must come back with it. */
+static void hmr_morph(hmrCase_t const *c, bool save) {
+    cstring_t const path = Test_TempPath("hmr-save.bin");
     hmrFix_t fix;
     edict_t *hero = hmr_begin(&fix, c);
     uint32_t const from = level.events.write, form = S_SpellUnitId(c->code, 1);
@@ -96,6 +99,14 @@ static void hmr_morph(hmrCase_t const *c) {
     T_ASSERT(!S_UnitHasStatus(hero, c->buff));
     T_ASSERT(hero->mana.value >= mana); /* nothing paid */
     T_EQ(hero->class_id, form);
+    if (save) {
+        T_ASSERT(WriteGame(path));
+        hmr_run(c->dur);
+        T_EQ(hero->class_id, c->unit);
+        T_ASSERT(ReadGame(path));
+        remove(path);
+        T_EQ(hero->class_id, form);
+    }
     hmr_run(c->dur - 1);
     T_EQ(hero->class_id, form);
     hmr_run(1);
@@ -106,13 +117,18 @@ static void hmr_morph(hmrCase_t const *c) {
 
 TEST(wc3_hero_morph_revert, metamorphosis_takes_hold_after_its_dur_and_ends_with_an_effect) {
     hmr_morph(&(hmrCase_t){ MAKEFOURCC('E','d','e','m'), MAKEFOURCC('A','E','m','e'), MAKEFOURCC('B','E','m','e'),
-                            "metamorphosis", 15, 600 });
+                            "metamorphosis", 15, 600 }, false);
+}
+
+TEST(wc3_hero_morph_revert, metamorphosis_turns_back_a_dur_after_its_effect_through_a_save) {
+    hmr_morph(&(hmrCase_t){ MAKEFOURCC('E','d','e','m'), MAKEFOURCC('A','E','m','e'), MAKEFOURCC('B','E','m','e'),
+                            "metamorphosis", 15, 600 }, true);
 }
 
 TEST(wc3_hero_morph_revert, chemical_rage_takes_hold_after_its_dur_and_ends_with_an_effect) {
     /* Dur 0.35 s: the hold ends on the fourth frame (spell_hold_end runs at or after it). */
     hmr_morph(&(hmrCase_t){ MAKEFOURCC('N','a','l','c'), MAKEFOURCC('A','N','c','r'), MAKEFOURCC('B','N','c','r'),
-                            "chemicalrage", 4, 150 });
+                            "chemicalrage", 4, 150 }, false);
 }
 
 #endif
