@@ -93,6 +93,14 @@ Starfall and Tranquility used to pulse at the very end of their duration as well
 second. Lasts `<AEtq,Dur1>` seconds"), which is duration / interval pulses; they now check the end before the pulse,
 as Death and Decay always did. This count is inferred from the tooltips; retail's pulse times are not traced.
 
+**Starfall pierces spell immunity** (#1815). `tools/parity/probes/hero-effects-nelf.j`, round "Starfall" (level 1,
+2000-life units of 0 armor): a magic-immune Footman (`hfoo` + `ACmi`) took 28 to 30 stars of 50 as the plain Footman
+did, an Archmage 35 a star (the armor table's Hero 0.70), a Scout Tower 17.5 (`DataC` 0.35). `starfall_think` deals
+each star through `S_SpellDamageUltimate(..., false)`: immunity pierced, armor table kept. 1.29.2 also drops each
+star on its own random delay (first star 2.1 to 3.5 s after the cast, then about every 1.5 s, jittered per unit),
+so it lands 5-10% less than the engine's common beat; that part is not reproduced (#1815). Test:
+`t_starfall_spell_immune.c`.
+
 Earthquake's second is not a field either, but its `DataB` label and tooltip ("`<AOeq,DataB1>` damage per second to
 buildings ... Lasts `<AOeq,Dur1>` seconds") give it, as `Udd1` does Death and Decay's; the engine already pulsed so,
 and `earthquake_pulses_once_a_second_after_its_delay` holds it.
