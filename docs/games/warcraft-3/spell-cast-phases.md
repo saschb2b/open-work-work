@@ -272,6 +272,28 @@ reads Bear Form and Burrow 0.1 s after 1.29.2 (t=26 against 25); Stone Form and 
 Form became a cast for this ([Raven Form orders](unit-animation-properties.md#raven-form-orders)). The computer's Druids of the Claw count a
 mate on its `bearform` order as already turning (`ai_cast_bear`). Test: `games/warcraft-3/game/tests/t_morph_time.c`.
 
+#### When a Hero morph changes type
+
+The Hero morphs do the same (#1830). `tools/parity/probes/hero-morphs.j` records level 10 Heroes ordered at 1 s,
+read every 0.1 s, with `--record`:
+
+| Morph | Form, buff and bonuses | Way back |
+|---|---|---|
+| Metamorphosis (`AEme`) | `Dur` 1.5 s after the effect (t=26) | `HeroDur` 60 s after the form: `EFFECT` (t=625), buff gone; type back `Dur` later (t=641) |
+| Chemical Rage (`ANcr`) | `Dur` 0.35 s (t=14) | `HeroDur` 15 s after the form: `EFFECT` (t=163), buff gone |
+| Robo-Goblin (`ANrg`) | `Dur` 1.5 s (t=26) | by order (`unrobogoblin`, #2023) |
+
+The way back's `EFFECT` is free: mana and cooldown are untouched, and no `CHANNEL`, `CAST`, `FINISH` or `ENDCAST`
+comes with it. `spell_hero_morph` (`s_spell.c`) has `spell_hold_end` send these `A_MORPH_END` too.
+- `metamorphosis_take` (`s_requested_abilities.c`) and `tinker_robo_toggle` (`s_tinker.c`) turn the Hero there.
+- `morph_end` runs the way back in two steps. At `HeroDur` it publishes `S_SpellPublishEffect` and drops the buff.
+  At `freetime` (`Dur` later) it turns the Hero back.
+- With 100 ms frames, Chemical Rage's 0.35 s ends on the 0.4 s frame, a tick after retail.
+- Whether orders wait during the way back's `Dur` is not measured; they don't here.
+
+What the Hero keeps across the morph (its own armor and life, plus the ability's bonus) and `Aatk` are the rest of
+#1830. Test: `games/warcraft-3/game/tests/t_hero_morph_revert.c`.
+
 ### Hex and Polymorph
 
 Hex (`CAbilityHex`: `AOhx`, `ANhx`, `AChx`) and Polymorph (`CAbilityPolymorph`: `Aply`, `ACpy`) have no cast point

@@ -1056,6 +1056,8 @@ timed Metamorphosis reversion snapshots the transformed unit before using delaye
 restore the live callback rather than failing on an unrecognized process pointer. This
 does not make those abilities channels and adds no save-schema fields: the existing `owner`/`goalentity` `F_EDICT` links
 and `channel->owner_spawn_time` / `channel->target_spawn_time` scalars carry the contract.
+`morph_end`'s way back has two steps since #1830. The thinker's `freetime` (in the raw edict record) is the second
+step's time, and 0 before the first, which is all an earlier save can hold. So no version was taken.
 
 Save format version 39 adds the launch-time attack type for basic projectiles.
 Version 38 added the launch-time artillery attack type, target masks, splash
