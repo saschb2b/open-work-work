@@ -4,8 +4,10 @@
   python3 tools/sanitizer_report.py build/logs/asan.log            # fail on a finding the baseline does not hold
   python3 tools/sanitizer_report.py build/logs/asan.log --update   # rewrite the baseline to the run's findings
 
-A finding is one line: the AddressSanitizer error kind or the UndefinedBehaviorSanitizer check, then the function and
-file of the first frame in this repository, without line numbers so an unrelated edit does not move it. A test that
+A finding is one line: the AddressSanitizer error kind with the function and file of the first frame in this
+repository, or the UndefinedBehaviorSanitizer check with the file it fired in; no line numbers, so an unrelated edit
+does not move it. Read per-process reports (ASAN_OPTIONS/UBSAN_OPTIONS log_path=) where suites run in parallel:
+their output interleaves in one log. The baseline is CI's (its compiler attributes frames its own way). A test that
 fails only under the sanitizers is a finding too (`test-failure suite.name`). The baseline only shrinks: a new finding
 fails; one that no longer occurs is printed so the next `--update` drops it.
 """
@@ -68,11 +70,8 @@ def findings(text: str) -> set[str]:
             found.add(f"{asan.group(1)} {own_frame(lines, i + 1)}")
             continue
         ubsan = UBSAN_ERROR.search(line)
-        if ubsan:
-            where = own_frame(lines, i + 1)
-            if where == "unknown":  # print_stacktrace=0: name the file of the report itself
-                where = ubsan.group(1).removeprefix("./")
-            found.add(f"ubsan {ubsan_check(ubsan.group(2))} in {where}")
+        if ubsan:  # the file the check fired in; callers differ between compilers and the tests that reach it
+            found.add(f"ubsan {ubsan_check(ubsan.group(2))} in {ubsan.group(1).removeprefix('./')}")
             continue
         failed = TEST_FAIL.match(line)
         if failed:
@@ -93,7 +92,8 @@ def read_baseline(path: Path) -> set[str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("logs", nargs="+", type=Path, help="output of a SANITIZE=1 test run")
+    ap.add_argument("logs", nargs="+", type=Path,
+                    help="output of a SANITIZE=1 test run, or a folder of per-process reports (log_path=)")
     ap.add_argument("--baseline", type=Path, default=BASELINE)
     ap.add_argument("--update", action="store_true", help="rewrite the baseline to this run's findings")
     ap.add_argument("--min-tests", type=int, default=0, help="fail when the logs report fewer tests run")
@@ -101,7 +101,8 @@ def main(argv: list[str] | None = None) -> int:
 
     found: set[str] = set()
     ran = 0
-    for log in args.logs:
+    paths = [p for log in args.logs for p in (sorted(log.iterdir()) if log.is_dir() else [log])]
+    for log in paths:
         text = log.read_text(encoding="utf-8", errors="replace")
         found |= findings(text)
         ran += tests_run(text)

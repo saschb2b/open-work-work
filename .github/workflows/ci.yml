@@ -206,9 +206,10 @@ jobs:
       CCACHE_MAXSIZE: 256M
       CCACHE_COMPILERCHECK: content
       # Report every finding and go on, so one run names them all; ODR reports are the shared w3_*/hotkeys tables
-      # linked into several libraries (docs/sanitizers.md#what-the-run-leaves-out).
-      ASAN_OPTIONS: halt_on_error=0:detect_leaks=0:detect_odr_violation=0
-      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=0
+      # linked into several libraries (docs/sanitizers.md#what-the-run-leaves-out). Each process writes its reports
+      # to a file of its own, since the suites run in parallel and their output would interleave.
+      ASAN_OPTIONS: halt_on_error=0:detect_leaks=0:detect_odr_violation=0:log_path=${{ github.workspace }}/build/sanitizers/asan
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=0:log_path=${{ github.workspace }}/build/sanitizers/ubsan
     steps:
       - uses: actions/checkout@v7
         with:
@@ -227,9 +228,11 @@ jobs:
         run: make -j"$(nproc)" SANITIZE=1 build
       # A failing test is a finding like a sanitizer report: the report below decides, not make's status.
       - name: Test
-        run: make -k SANITIZE=1 test > build/sanitizers.log 2>&1 || true
+        run: |
+          mkdir -p build/sanitizers
+          make -k SANITIZE=1 test > build/sanitizers.log 2>&1 || true
       - name: New findings
-        run: python3 tools/sanitizer_report.py build/sanitizers.log --min-tests 3000
+        run: python3 tools/sanitizer_report.py build/sanitizers.log build/sanitizers --min-tests 3000
       - name: Share the default branch cache with future PRs
         if: github.event_name == 'push' && steps.objects.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -241,7 +244,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: sanitizers-log
-          path: build/sanitizers.log
+          path: |
+            build/sanitizers.log
+            build/sanitizers/
           if-no-files-found: ignore
 
   release-linux:
