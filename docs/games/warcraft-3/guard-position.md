@@ -75,7 +75,9 @@ Who answers:
 - **Able to attack by itself**: an enabled weapon (`unit_has_attack`, so the `renw` weapon mask and transports
   count), not `AI_IMMOBILE` (a tower acquires what is in its range by itself), not a worker (classified
   `UNIT_TYPE_PEON`, the Peasant's UnitBalance `type`, or given it by `UnitAddType`), and no ability vetoing with
-  `A_NO_ACQUIRE` or `A_NO_RETALIATE` (Shadowmeld, Wander). The helper's acquisition range does not limit it: a
+  `A_NO_ACQUIRE`, `A_NO_RETALIATE` or `A_NO_SELF_ACQUIRE` (Shadowmeld, Wander, Wind Walk). A wind-walking
+  Blademaster left two Footmen of his own fighting a creep 250 from him alone for 8 s in 1.29.2
+  (`build/retail/windwalk3.j`, issue #1378); the engine used to send him in. The helper's acquisition range does not limit it: a
   script's `SetUnitAcquireRange(u, 0)` keeps a unit from acquiring by itself, not from answering.
 - **The attacker is a target its idle scan would take**: `filter_sight`, the same filter `G_FindNearestEnemy` uses:
   an enemy of the unit's player, visible to it, not invulnerable, and legal for its weapons

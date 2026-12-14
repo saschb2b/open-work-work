@@ -516,7 +516,10 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
             M_IsDead(ally) || (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
             G_UnitHasClassification(ally, WC3_UNIT_TYPE_PEON) ||
             Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
-            S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE)) continue;
+            S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE) ||
+            S_UnitAbilityEvent(ally, A_NO_SELF_ACQUIRE)) continue;
+        /* Fix (#1378): a unit that picks no target itself (Wind Walk) answers no call either. 1.29.2's wind-walking
+         * Blademaster left his Footmen's fight alone for 8 s (build/retail/windwalk3.j); he used to join it. */
         /* The attacker must be a target this unit's own idle scan would take: filter_sight asks for `ally`. */
         ai_current_entity = ally;
         if (!filter_sight(attacker)) continue;
