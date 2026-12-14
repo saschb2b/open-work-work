@@ -89,6 +89,7 @@ cstring_t R_ShaderDefines(bool instancing);
 
 typedef struct { uint32_t requests, binds; } shaderBindStats_t;
 void R_ResetShaderBinding(bool cache);
+void R_ForgetGLBindings(void);
 shaderBindStats_t R_GetShaderBindStats(void);
 
 #define R_GLSL_STR(x) #x

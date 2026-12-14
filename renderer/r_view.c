@@ -244,6 +244,8 @@ static void R_FillScissor(viewDef_t *view) {
 
 void R_RenderFrame(viewDef_t const *viewDef) {
     viewDef_t view = *viewDef;
+    /* Fix: the binding caches were only reset per frame, so a view after another owner's GL drew with its state */
+    R_ForgetGLBindings();
     if (!(view.rdflags & RDF_NOWORLDMODEL)) tr.view_image = view.viewport;
     if (view.rdflags & RDF_FILL_SCISSOR) R_FillScissor(&view);
     R_ProfileStage(RP_SCALE);
