@@ -58,7 +58,7 @@ static void re_run_frame_at(edict_t *unit, uint32_t time) {
 }
 static edict_t *re_equip(retailEffectFixture_t *f, cstring_t item_id, uint32_t slot) {
     edict_t *item = alloc_test_unit(FS_SLKKey(item_id), 16 + slot, 0);
-    T_ASSERT(G_InventoryCapacity(f->hero) >= MAX_INVENTORY);
+    T_ASSERT(G_InventoryCapacity(f->hero) >= CLASSIC_INVENTORY);
     T_ASSERT(G_InventoryCanUseItems(f->hero));
     item->targtype = TARG_ITEM;
     G_AddItem(item);

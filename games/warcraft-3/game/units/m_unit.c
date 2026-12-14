@@ -4,6 +4,7 @@
 #include "units/hero_death.h"
 #include "units/hero_morph.h"
 #include "units/upgrade_effect.h"
+#include "core/g_event_order.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
 #endif
@@ -1946,12 +1947,16 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
             unit_spell_code_for_order(self, order) : 0;
         abilityitem_t item = MAKE(abilityitem_t, .code = code, .ability = ability);
         abilityCall_t call = MAKE(abilityCall_t, .item = &item, .order = order);
+        uint32_t const mark = level.events.write; /* where 1.29.2 fires the order's own event: before the ability acts */
         bool const accepted = S_AbilityMessage(self, A_ORDER, &call);
         if (accepted) {
+            uint32_t own;
             G_CreepGuardExplicitOrder(self);
             S_UnitAbilityOrderAccepted(self, order);
             unit_set_active_order(self, order, UNIT_ORDER_TARGET_NONE, NULL, NULL, self->s.player, 0.0f);
+            own = level.events.write;
             G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
+            G_RaiseQueuedEvents(mark, own); /* ahead of the events the ability queued for others (#2158) */
             return true;
         }
     }

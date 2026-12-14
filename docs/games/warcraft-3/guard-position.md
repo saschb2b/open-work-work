@@ -78,7 +78,9 @@ Who answers:
   `A_NO_ACQUIRE`, `A_NO_RETALIATE` or `A_NO_SELF_ACQUIRE` (Shadowmeld, Wander, Wind Walk). A wind-walking
   Blademaster left two Footmen of his own fighting a creep 250 from him alone for 8 s in 1.29.2
   (`build/retail/windwalk3.j`, issue #1378); the engine used to send him in. The helper's acquisition range does not limit it: a
-  script's `SetUnitAcquireRange(u, 0)` keeps a unit from acquiring by itself, not from answering.
+  range of 0 keeps a unit from acquiring by itself, not from answering. (A script cannot set one: 1.29.2 refuses a
+  `SetUnitAcquireRange` of 50 or less, see [neutral creep guard](neutral-creep-guard.md), so the measured row below
+  is a Footman that kept its 500.)
 - **The attacker is a target its idle scan would take**: `filter_sight`, the same filter `G_FindNearestEnemy` uses:
   an enemy of the unit's player, visible to it, not invulnerable, and legal for its weapons
   (`S_AttackCanAutoAcquire`: target flags, the Magic-attack and spell-immunity rule of

@@ -507,9 +507,10 @@ uint32_t ForceClear(jass_t *j) {
     if (whichForce) *whichForce = 0;
     return 0;
 }
+/* A destroyed force is dead for every variable holding it, as a removed location is: ForceAddPlayer and
+ * IsPlayerInForce read it as null. Emptying it alone left a force that took players again. */
 uint32_t DestroyForce(jass_t *j) {
-    uint32_t *whichForce = jass_checkhandle(j, 1, "force");
-    if (whichForce) *whichForce = 0;
+    jass_invalidateownedhandle(j, 1, "force");
     return 0;
 }
 /* PLAYER_SLOT_STATE_EMPTY, _PLAYING or _LEFT: humans, computers and the four built-in neutrals play.
@@ -561,11 +562,14 @@ uint32_t ForceEnumAllies(jass_t *j) {
     jassFunc_t const *filter = jass_checkhandle(j, 3, "boolexpr");
     if (!whichForce || !whichPlayer) return 0;
     /* A player is its own ally (G_PlayerTreatsPlayerAsAlly, as IsPlayerAlly); the alliance table has no entry for a
-     * player and itself, so GetPlayersAllies(Player(0)) left Player 0 out (Cube Defense's host got no gold). */
+     * player and itself, so GetPlayersAllies(Player(0)) left Player 0 out (Cube Defense's host got no gold).
+     * 1.29.2 walks ForceEnumPlayers' players and runs the filter before the alliance test (probe
+     * force-enum-empty-slots.j: both filters ran twice with two players in the game). Every player of the map was
+     * walked, so BattleShips PRO counted its empty user slots as human allies and paid a lone captain 2 gold, not 5. */
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (G_PlayerInMap(player->number) && G_PlayerTreatsPlayerAsAlly(whichPlayer->number, player->number) &&
-            jass_evaluateplayerexpr(j, filter, player))
+        if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, player) &&
+            G_PlayerTreatsPlayerAsAlly(whichPlayer->number, player->number))
             *whichForce |= 1u << player->number;
     }
     return 0;
@@ -575,10 +579,10 @@ uint32_t ForceEnumEnemies(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
     jassFunc_t const *filter = jass_checkhandle(j, 3, "boolexpr");
     if (!whichForce || !whichPlayer) return 0;
-    FOR_LOOP(i, game.max_clients) {
+    FOR_LOOP(i, game.max_clients) { /* the walk of ForceEnumAllies: an empty slot or a neutral is no enemy either */
         player_t *player = &game.clients[i].ps;
-        if (G_PlayerInMap(player->number) && !G_PlayerTreatsPlayerAsAlly(whichPlayer->number, player->number) &&
-            jass_evaluateplayerexpr(j, filter, player))
+        if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, player) &&
+            !G_PlayerTreatsPlayerAsAlly(whichPlayer->number, player->number))
             *whichForce |= 1u << player->number;
     }
     return 0;

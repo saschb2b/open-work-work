@@ -4221,7 +4221,7 @@ TEST(wc3_api, owner_ghost_and_spirit_walker_get_presentation_alpha) {
     memcpy(&color, data + offset, sizeof(color));
     T_EQ(number, (uint16_t)unit->s.number);
     T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 255);
-    T_EQ(color.a, 89); /* round(255 * 0.35) */
+    T_EQ(color.a, 148); /* round(255 * 0.58), 1.29.2's owner alpha (#2216) */
     T_EQ(size, sizeof(header) + sizeof(count) + sizeof(number) + sizeof(color));
 
     unit->runtime.flags &= ~UNIT_BALANCE_GHOST_INVISIBLE;
@@ -9225,10 +9225,10 @@ TEST(wc3_api, rexxar_stash_cache_survives_hidden_carrier_removal) {
     T_NOT_NULL(carrier);
     if (carrier) {
         T_ASSERT(G_IsDeferredFree(carrier));
-        FOR_LOOP(slot, MAX_INVENTORY) T_NOT_NULL(held[slot]);
+        FOR_LOOP(slot, CLASSIC_INVENTORY) T_NOT_NULL(held[slot]);
         G_RunDeferredFrees();
         T_ASSERT(!carrier->inuse);
-        FOR_LOOP(slot, MAX_INVENTORY) {
+        FOR_LOOP(slot, CLASSIC_INVENTORY) {
             T_NOT_NULL(held[slot]);
             if (held[slot]) T_ASSERT(!held[slot]->inuse);
         }

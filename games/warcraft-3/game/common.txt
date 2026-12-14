@@ -4224,3 +4224,11 @@ native BlzGetUnitOrderCount takes unit whichUnit returns integer
 native BlzUnitClearOrders takes unit whichUnit, boolean onlyQueued returns nothing
 // stops the current order and optionally clears the queue
 native BlzUnitForceStopOrder takes unit whichUnit, boolean clearQueue returns nothing
+
+//============================================================================
+// Open Work Work extensions: beyond retail, no Warcraft III release has them
+// (docs/games/warcraft-3/inventory-size.md)
+//
+// gives the unit an inventory of `slots` items (up to 12; 0 = its inventory ability's own count) and returns the
+// slots it now has; a melee map refuses it, a unit without an inventory ability gets 0
+native OwwSetUnitInventorySize takes unit whichUnit, integer slots returns integer

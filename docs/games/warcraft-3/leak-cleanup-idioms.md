@@ -1,0 +1,84 @@
+# Leak cleanup idioms
+
+Nearly every custom map cleans up after itself the way emjlr3's tutorial "Triggers - Memory Leaks and Custom Scripts"
+teaches: `DestroyGroup` after a pick, `RemoveLocation` after a point, `DestroyTrigger(GetTriggeringTrigger())` in a
+run-once trigger, `DestroyEffect(AddSpecialEffect(...))`, a dummy caster with an expiration timer, text tags that
+fade by themselves. Many other maps never clean up at all. 1.29.2 plays both kinds without an error; this page holds
+what it does for each idiom, what this engine does and the test that pins it.
+
+The rule behind every row: **a destroyed handle is dead.** Natives given it do nothing and return zero, `false` or
+`null`; it stays equal to every variable that holds it and unequal to every handle made after it, even one that
+takes its slot. 1.29.2 gives the next object of the same kind a new `GetHandleId` (5 higher on Lost Temple with
+nothing in between), so a stale variable can never reach a new object.
+
+## The idioms
+
+Measured on 1.29.2 with `tools/parity/probes/leak-cleanup.j` (see [Measuring](#measuring)). Tests are in
+`games/warcraft-3/game/tests/t_leak_cleanup.c` (`wc3_leak_cleanup.*`) unless named otherwise.
+
+| Idiom | 1.29.2 | Here | Test |
+|---|---|---|---|
+| `DestroyGroup` after `ForGroup` / GUI "Pick every unit", `RemoveLocation` of the point | both dead; `ForGroup` on the dead group picks nothing, the point reads 0, 0 | the same | `picked_group_and_point_are_destroyed_after_forgroup` |
+| A destroyed group, then `CreateGroup` | the new group is not equal to the old handle, its id is old + 5, a dead group picks 0 units | the same; before group lifetimes (December 2026) the new group took the old slot and the old variable named it (adds and picks reached the new group) | `destroyed_group_is_not_the_group_made_after_it`, `group_lifetimes_survive_a_save` |
+| `GroupAddUnit` on a destroyed group | **ends 1.29.2 with an error dialog** (found by bisecting the probe) | does nothing | `destroyed_group_is_not_the_group_made_after_it` |
+| `RemoveLocation` on a location another variable still holds | both read 0; a new location is not equal to it | the same | `removed_location_is_removed_for_every_variable` |
+| `DestroyForce` | the force holds no player and takes none | the same; before, the force kept its players | `every_destroy_native_takes_a_dead_or_null_handle` |
+| `RemoveRect` | center and corners read 0 | the same; before, the rect kept its bounds | `every_destroy_native_takes_a_dead_or_null_handle` |
+| `DestroyLightning`, `DestroyTextTag`, a second destroy, a `null` handle | nothing happens, no error | the same | `every_destroy_native_takes_a_dead_or_null_handle` |
+| `DestroyTimer` on a running timer, and from its own callback | the callback never runs again; a self-destroying periodic timer fires once | the same | `timer_destroyed_running_or_from_its_callback_fires_no_more` |
+| `DestroyGroup` of the group `ForGroup` is walking, from its callback | the walk visits all 3 units | the same: `ForGroup` walks a copy | `group_destroyed_inside_its_own_forgroup` |
+| Run-once trigger: `DestroyTrigger(GetTriggeringTrigger())`, actions after it | runs once, the actions after it run | the same | `run_once_trigger_destroys_itself_while_it_runs` |
+| `DestroyEffect(AddSpecialEffect(...))`; an array of effects destroyed after 2 s | the effect plays its death animation; which models show anything when destroyed at once is not measured (#2257) | a model with a Death sequence plays it and is then freed, one without is freed at once; the handle is dead at once | `effect_destroyed_at_once_plays_its_death_and_is_freed` |
+| Dummy caster: `UnitApplyTimedLife(u, 'BTLF', 2.00)` then a cast order in the same run | a Sorceress dummy (`hsor`) casts Slow and is dead at 4 s; with 0.01 s the order is accepted and no cast happens | the dummy casts and dies at its timer; the 0.01 s case is not comparable (#2258) | `dummy_caster_casts_before_its_expiration_timer` |
+| Text tags: `SetTextTagPermanent(false)` + lifespan versus `DestroyTextTag` | both free the tag's slot of 100; a full pool returns `null` | the same since #2260 | `wc3_texttag_expiry.*` ("Text tag lifetime" in [multiboard and texttag](multiboard-and-texttag.md)) |
+| A map that never cleans up | plays on, no cap | plays on; 100,000 locations and 10,000 groups leaked at once | `leaked_locations_and_groups_keep_playing` |
+
+## How a dead handle is told apart
+
+`jass_checkhandle` returns NULL for a dead handle, so a native given one does what it does with `null`. Each kind of
+handle ends its own way (`games/warcraft-3/jass/jdo.c`):
+
+- **Handles the VM owns** (locations, rects, forces, ...: `API_ALLOC`) are marked `invalid` by
+  `jass_invalidateownedhandle`. `RemoveRect` and `DestroyForce` did not mark theirs and only emptied the object.
+- **Light handles** (groups, units, timers, text tags) record the host's serial when pushed
+  (`G_JassHandleSerial` in `script/handle_serial.c`, given the type the handle was pushed with: only a `group` is looked up as a group, since some light handles are encoded values, not pointers), and `jass_handleended` compares it with the object's current
+  one. Handle equality compares the pointer and the serial. A group's serial is `ggroup_t.serial`: 1 for a new slot,
+  one more each time `G_AllocJassGroup` gives the slot out again, `~serial` while the slot is free
+  (`core/g_utils.c`). It is not saved: a load rebuilds the groups and the script's handles together, so both start
+  over at the same lifetime.
+
+`GetHandleId` is not yet retail's counter: groups are numbered by slot (a reused slot gives the old id again) and
+other kinds by pointer hash; see #1917.
+
+## Leaking costs
+
+Measured with `tools/oww.py tick` (debug build, 2,650 ticks, two runs each) on Lost Temple with a probe spliced in
+whose periodic 0.1 s timer makes 200 locations and 20 groups (each enumerating the units within 512 of the last
+location) and then leaks them, removes and destroys them, or does nothing. By the last tick the leaking run holds
+530,000 locations and 53,000 groups.
+
+| Script | JASS ms per tick, p50 of the first sixth | p50 of the last sixth |
+|---|---:|---:|
+| none | 0.00 | 0.00 |
+| leaks every handle | 1.15, 1.44 | 1.27, 1.32 |
+| cleans up | 1.14, 1.39 | 1.17, 1.22 |
+
+Leaking costs no time: the script's share of the tick stays flat while the handles pile up, and is the same as the
+cleaning script's. Leaked handles cost memory only (a `jassref_t` and the object). `--profile` on the leaking run
+puts no handle-table function in the top of the tick (`group_enum_matches`, the enumeration itself, is 4 %
+self time). The whole tick was noisy in these runs (the machine's load was 37 on 16 CPUs), so compare only the JASS
+column. To repeat, pack a probe with `prepare` in `tools/oww_parity.py` into a map under `HOME/warcraft-3/Maps` and run:
+
+```bash
+python3 tools/oww.py tick Maps/leak-leak.w3m --home build/tickleak/home --debug --runs 2 [--profile]
+```
+
+## Measuring
+
+```bash
+python3 tools/oww.py parity tools/parity/probes/leak-cleanup.j --record   # 1.29.2 through tools/oww.py retail, and ours
+```
+
+The probe writes `PROBE ...` lines with `Preload`. A probe that touches a destroyed group with `GroupAddUnit` stops
+1.29.2 before the first line is written; bisecting the probe's functions (halving the calls `Probe_Start` makes)
+found it.

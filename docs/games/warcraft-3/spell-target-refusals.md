@@ -58,6 +58,12 @@ that probe ([#2291](https://github.com/saschb2b/open-work-work/issues/2291)) and
 ([#2292](https://github.com/saschb2b/open-work-work/issues/2292)). Test: `python3 tools/oww.py test wc3-engine
 'wc3_neutral_passive_targets.*'`.
 
+A unit of an empty slot (a player nobody plays, `kPlayerTypeNone`) is an enemy (#2220,
+`tools/parity/probes/possession-order.j`): a script's Possession and Storm Bolt at player 2's Footman were both
+taken and `IsUnitEnemy` said enemy. `S_SpellIsEnemy` called such units nobody's enemy and refused both, the only
+case where Possession was refused. Acquisition keeps its own rule (`m_unit.c`), which that probe does not settle.
+Tests: `games/warcraft-3/game/tests/t_spell_empty_slot_target.c`.
+
 A building is refused as a building before its owner is checked: Storm Bolt on your own Farm says "Unable to target
 buildings.", not "your own units". The valid click casts in silence.
 

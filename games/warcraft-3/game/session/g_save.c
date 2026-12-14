@@ -248,7 +248,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 117: clientCamera_t.target_mode may hold CAMERA_TARGET_SELECTION (native 257). */
 /* Browser version 118: Sleep's grace status is BUsp, not BUst (native 258). */
 /* Browser version 119: unitOrder_t.order holds 24 bytes (native 259). */
-static uint32_t const save_version = 119;
+/* Browser version 120: inventory_t holds MAX_INVENTORY 12 slots and a script's size (native 260). */
+/* Browser version 121: impaleLift_t.source, source_spawn_time and damage, Impale's damage on landing (native 261). */
+static uint32_t const save_version = 121;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -440,7 +442,11 @@ static uint32_t const save_version = 119;
  * now (#2156); a saved BUst would load with no state. Kept by the raw status record. */
 /* Version 259 grows unitOrder_t.order to UNIT_ORDER_NAME_SIZE 24, room for the 21-byte "ancestralspirittarget" (#1765).
  * Kept by the raw component record. */
-static uint32_t const save_version = 259;
+/* Version 260 grows inventory_t to MAX_INVENTORY 12 slots and adds its size, OwwSetUnitInventorySize's slots on a
+ * custom map (#2141). The slots keep their edict fixups; size rides in the raw pool record. */
+/* Version 261 adds impaleLift_t.source, source_spawn_time and damage: Impale's damage waits in the victim's lift and
+ * lands with it, as in 1.29.2 (#1811). */
+static uint32_t const save_version = 261;
 
 #endif
 
@@ -1352,6 +1358,9 @@ static field_t const impale_lift_fields[] = {
     TF(impaleLift_t, peak_height, F_FLOAT),
     TF(impaleLift_t, start_offset, F_FLOAT),
     TF(impaleLift_t, vulnerable, F_INT),
+    TF(impaleLift_t, source, F_EDICT, 0, FIELD_NONE),
+    TF(impaleLift_t, source_spawn_time, F_INT),
+    TF(impaleLift_t, damage, F_FLOAT),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -2570,7 +2579,7 @@ static bool WriteHashtableEntry(FILE *f, hashtableEntry_t const *e) {
         if (!SaveBytes(f, e->handle_type, sizeof(e->handle_type))) return false;
         /* A removed unit's entry is null like a variable holding it: its slot's next occupant would have been written
          * as the entry's id and handed to the entry after the load. */
-        if (e->value.handle && e->handle_type[0] && G_JassHandleSerial(e->value.handle) == e->serial) {
+        if (e->value.handle && e->handle_type[0] && G_JassHandleSerial(e->value.handle, e->handle_type) == e->serial) {
             uint32_t id = 0;
             if (G_SaveJassHandle(e->handle_type, e->value.handle, &id)) handle_id = (int)id;
             /* Stale or unsupported nested handles become null; keep the type string. */
@@ -2606,7 +2615,7 @@ static bool ReadHashtableEntry(FILE *f, hashtableEntry_t *e) {
             return true;
         }
         e->value.handle = G_LoadJassHandle(e->handle_type, (uint32_t)handle_id);
-        e->serial = G_JassHandleSerial(e->value.handle); /* the restored edict's lifetime, saved with it */
+        e->serial = G_JassHandleSerial(e->value.handle, e->handle_type); /* the restored edict's lifetime, saved with it */
         return true;
     }
     default:

@@ -41,12 +41,14 @@ float S_ImpaleLiftOffset(edict_t const *unit) {
                 lift->peak_height * sinf((float)M_PI * t));
 }
 
-static void impale_begin_lift(edict_t *target, float air_seconds, bool vulnerable) {
+/* Lifts `target` for the air time; `damage` from `source` waits in the lift and lands with it (#1811). False when
+ * there is no air time or no lift record, and the caller deals the damage at once. */
+static bool impale_begin_lift(edict_t *target, float air_seconds, bool vulnerable, edict_t *source, float damage) {
     impaleLift_t *lift;
     uint32_t duration_ms;
     float previous;
     if (!target || !target->inuse || M_IsDead(target) ||
-        !isfinite(air_seconds) || air_seconds <= 0.0f) return;
+        !isfinite(air_seconds) || air_seconds <= 0.0f) return false;
     /* Bound milliseconds and preserve a nonzero lifetime for short custom
      * values; never allow the end deadline to wrap past UINT32_MAX. */
     duration_ms = (uint32_t)MIN(air_seconds * 1000.0f, (float)(UINT32_MAX / 2));
@@ -54,7 +56,11 @@ static void impale_begin_lift(edict_t *target, float air_seconds, bool vulnerabl
     previous = S_ImpaleLiftOffset(target);
     lift = G_GetImpaleLift(target);
     if (!lift) lift = G_AddImpaleLift(target);
-    if (!lift) return;
+    if (!lift) return false;
+    /* A second wave in mid-air adds its damage to the one still falling. */
+    lift->damage += damage;
+    lift->source = source;
+    lift->source_spawn_time = source ? source->spawn_time : 0;
     lift->start_ms = G_Time();
     lift->end_ms = G_Time() + MIN(duration_ms, UINT32_MAX - G_Time());
     lift->start_offset = previous;
@@ -64,17 +70,26 @@ static void impale_begin_lift(edict_t *target, float air_seconds, bool vulnerabl
     lift->vulnerable = vulnerable;
     M_CheckGround(target);
     gi.LinkEntity(target);
+    return true;
 }
 
+/* Ends a finished lift and lands its damage (#1811): 1.29.2's victim took Impale's damage as it fell back, 1 s
+ * (DataD) after the spikes. A source whose slot was reused deals it without an attacker. */
 void S_ImpaleLiftUpdate(edict_t *unit) {
     impaleLift_t *lift = unit ? G_GetImpaleLift(unit) : NULL;
+    edict_t *source = NULL;
+    float damage = 0.0f;
     if (!lift) return;
     if (M_IsDead(unit) || G_Time() >= lift->end_ms ||
         lift->end_ms <= lift->start_ms) {
+        if (!M_IsDead(unit)) damage = lift->damage;
+        if (lift->source && lift->source->inuse && lift->source->spawn_time == lift->source_spawn_time)
+            source = lift->source;
         G_FreeImpaleLift(unit);
     }
     M_CheckGround(unit);
     gi.LinkEntity(unit);
+    if (damage > 0.0f) S_SpellDamage(unit, source, damage);
 }
 
 
@@ -144,8 +159,7 @@ static bool impale_hit(edict_t *wave, impaleWave_t const *state, edict_t *target
     edict_t *caster = wave->owner;
     cstring_t buff;
     heroabilitystatus_t *status;
-    uint32_t target_spawn_time = target->spawn_time;
-    float stun_duration;
+    float stun_duration, air;
     if (!S_SpellIsAliveTarget(target) || !S_SpellIsEnemy(caster, target) ||
         !S_SpellAllowsAreaTarget(state->ability, caster, target) ||
         G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
@@ -174,9 +188,11 @@ static bool impale_hit(edict_t *wave, impaleWave_t const *state, edict_t *target
                                                       &target->s.origin2, true);
         if (effect) effect->facing = atan2f(state->direction.y, state->direction.x);
     }
-    S_SpellDamage(target, caster, (int)state->damage);
-    if (!target->inuse || target->spawn_time != target_spawn_time || M_IsDead(target)) return true;
-    stun_duration = S_SpellResistantDuration(state->ability, state->level, target);
+    /* Fix (#1811): the stun runs the air time (DataD) plus Dur/HeroDur from the hit, and the damage lands with the
+     * victim; 1.29.2's Footman was stunned from 0.6 to 3.6 s (air 1 + Dur 2) and hurt at 1.41 s. The engine hurt it
+     * on contact and stunned it for Dur alone. */
+    air = S_SpellData(state->ability, state->level, 4);
+    stun_duration = MAX(0.0f, air) + S_SpellResistantDuration(state->ability, state->level, target);
     /* The shared timed-status API uses zero duration for permanent status.
      * An authored zero stun must never create an indefinite BUim lock. */
     if (isfinite(stun_duration) && stun_duration > 0.0f) {
@@ -189,9 +205,10 @@ static bool impale_hit(edict_t *wave, impaleWave_t const *state, edict_t *target
         (void)G_SpawnAbilityEffectTarget(buff_code, WC3_EFFECT_EFFECT, 0, target, "sprite", true);
     }
     /* The authored airborne motion is independent of the stun duration and
-     * survives a failed status allocation (or a custom zero-duration stun). */
-    impale_begin_lift(target, S_SpellData(state->ability, state->level, 4),
-                      S_SpellData(state->ability, state->level, 6) > 0.0f);
+     * survives a failed status allocation (or a custom zero-duration stun).
+     * Without air time the damage lands on contact. */
+    if (!impale_begin_lift(target, air, S_SpellData(state->ability, state->level, 6) > 0.0f, caster, state->damage))
+        S_SpellDamage(target, caster, state->damage);
     return true;
 }
 

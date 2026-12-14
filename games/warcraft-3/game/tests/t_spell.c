@@ -9576,12 +9576,12 @@ TEST(wc3_spell, control_magic_costs_current_health_and_transfers_summon) {
 	T_FEQ(S_SpellRange(code, 1), 70.0f, 0.001f);
 	T_FEQ(S_SpellNumber(code, ABILITY_NUMBER_COOLDOWN, 1), 5.0f, 0.001f);
 	T_FEQ(S_SpellDuration(code, 1, false), 60.0f, 0.001f);
-	/* Without a summoner owner, an ordinary enemy unit is not controllable. */
-	summon->owner = NULL;
+	/* An ordinary enemy unit, with no summoner and no summoning ability, is not controllable (S_UnitIsSummoned). */
+	summon->owner = NULL; summon->summon_ability = 0;
 	T_ASSERT(!S_CastUnitTargetSpell(caster, code, summon));
 	T_FEQ(caster->mana.value, 100.0f, 0.001f);
 	T_EQ(summon->s.player, 1u);
-	summon->owner = enemy_summoner;
+	summon->owner = enemy_summoner; summon->summon_ability = MAKEFOURCC('A','s','u','m');
 
 	/* Insufficient mana and out-of-range attempts must be side-effect-free. */
 	caster->mana.value = 89.0f;

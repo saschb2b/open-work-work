@@ -242,7 +242,7 @@ static bool aerial_shackles_validate(edict_t *caster, spellTarget_t st, abilityi
 
 static bool control_magic_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
-    return st.entity && st.entity->owner && S_SpellIsEnemy(caster, st.entity) &&
+    return S_UnitIsSummoned(st.entity) && S_SpellIsEnemy(caster, st.entity) &&
            caster->mana.value >= st.entity->health.value * S_SpellData(spell->code, level, 2);
 }
 
@@ -829,8 +829,15 @@ BZ_HUMAN_AUTOCAST_SPELL(AbilityInnerFire, inner_fire_validate(ent, target, call 
 /* Dispel Magic family (Adis/Adch/Advm): area timed-status clear; Advm also heals per buff.
  * Adis/Adch author summoned damage in DataB; Advm authors heals in DataA/DataB and damage in DataE.
  * Summons are marked with owner (S_SummonAt), and optionally summon_ability / AI_ILLUSION. */
+/* Fix (#1741): a summon to every spell is one an ability summoned (owner, summon_ability) or one a script made
+ * summoned, by UnitAddType(u, UNIT_TYPE_SUMMONED) or UnitApplyTimedLife (unit-buff-timers-3.j); Purge, Dispel Magic,
+ * Devour Magic and Control Magic passed over the script's, which most custom maps' summons are. */
+bool S_UnitIsSummoned(edict_t const *unit) {
+    return unit && (unit->owner || unit->summon_ability || (unit->script_unit_types & (1u << WC3_UNIT_TYPE_SUMMONED)));
+}
+
 bool S_DispelIsSummoned(edict_t const *unit) {
-    return unit && (unit->owner || unit->summon_ability || (unit->aiflags & AI_ILLUSION) ||
+    return unit && (S_UnitIsSummoned(unit) || (unit->aiflags & AI_ILLUSION) ||
                     unit->targtype == TARG_WARD);
 }
 

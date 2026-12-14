@@ -89,7 +89,7 @@ static bool abolish_removes(heroabilitystatus_t const *status, bool friendly) {
 /* DataB (Summoned Unit Damage) is dealt to a unit of another side that was summoned. */
 static bool abolish_hurts(edict_t *caster, uint32_t code, edict_t *target) {
     return S_SpellData(code, S_SpellLevel(caster, code), 2) > 0.0f && !S_SpellIsFriend(caster, target) &&
-        (target->owner || target->summon_ability || (target->aiflags & AI_ILLUSION)) &&
+        (S_UnitIsSummoned(target) || (target->aiflags & AI_ILLUSION)) && /* a script's summons too (#1741) */
         !S_SummonIsDispelImmune(target);
 }
 

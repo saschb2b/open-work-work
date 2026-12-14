@@ -377,7 +377,7 @@ TEST(wc3_shadowmeld, timed_invisibility_uses_owner_ghost_alpha) {
     unit_addtimedstatus(fix.unit, "Binv", 1, 120.0f);
 
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));
-    T_EQ(color.a, 89);
+    T_EQ(color.a, 148); /* round(255 * 0.58), 1.29.2's owner alpha for Invisibility (#2216) */
 
     shadowmeld_done(&fix);
 }
@@ -400,13 +400,13 @@ TEST(wc3_shadowmeld, persistent_invisibility_uses_owner_ghost_alpha) {
     G_InitVisibility(fix.unit);
     fix.unit->vision->reveal_until = 0;
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));
-    T_EQ(color.a, 70);
+    T_EQ(color.a, 116); /* round(200 * 0.58) (#2216) */
 
     fix.unit->runtime.flags &= ~UNIT_BALANCE_PERMANENT_INVISIBLE;
     T_ASSERT(S_AbilityMessage(fix.unit, A_ENABLE, &call));
     T_ASSERT(S_GhostActive(fix.unit));
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));
-    T_EQ(color.a, 70);
+    T_EQ(color.a, 116); /* round(200 * 0.58) (#2216) */
 
     T_ASSERT(S_AbilityMessage(fix.unit, A_DISABLE, &call));
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));
