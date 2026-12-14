@@ -551,12 +551,16 @@ void G_UnitPositionChanged(edict_t *ent, vec2_t const *old_position) {
 }
 
 /* Scripts set X and Y separately and may land on a doodad. Retail units walk out of that; here they
- * could not path at all, so once the script is done move them to the nearest legal point. */
+ * could not path at all, so once the script is done move them to the nearest legal point.
+ * Fix (#1828): only ground the script left blocked settles. A unit put onto other units stays there, as 1.29.2's
+ * raw SetUnitX/Y leave it (pathfinding.md); the free-spot search here also counted units and spread
+ * move-u-pocket.j's wall of paused Footmen 32 apart onto a 64-unit grid. */
 static void G_SettleRepositionedUnit(edict_t *ent) {
     vec2_t position;
     ent->reposition_pending = false;
     if (!(ent->svflags & SVF_MONSTER) || (ent->svflags & SVF_DEADMONSTER) ||
-        G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) || !G_UnitIsWorldActive(ent)) return;
+        G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) || !G_UnitIsWorldActive(ent) ||
+        CM_PointIsPathableForRadiusFlags(&ent->s.origin2, ent->collision, M_UnitStaticPathingFlags(ent))) return;
     if (!G_FindUnitUnstuckPosition(ent, &ent->s.origin2, &position) ||
         !memcmp(&position, &ent->s.origin2, sizeof(position))) return;
     ent->s.origin2 = position;
