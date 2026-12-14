@@ -158,7 +158,11 @@ BZ_ABILITY_PROC(CAbilityRoboGoblin) {
     case A_VALIDATE:
         return ent && (ent->class_id == TINKER_NORMAL || ent->class_id == TINKER_ROBOT) &&
             G_UnitUI(ent->class_id == TINKER_NORMAL ? TINKER_ROBOT : TINKER_NORMAL)->modelFile != NULL;
+    /* Fix (#1830): the cast's form comes at the end of its hold, Dur 1.5 s after the effect, as 1.29.2's did
+     * (hero-morphs.j: armor and life at 2.5 s for an order at 1 s); the engine turned the Tinker at the effect. */
     case A_EXECUTE:
+        return S_SpellMorphMs(ent, call && call->item ? call->item->code : TINKER_ROBO_FORM) || tinker_robo_toggle(ent);
+    case A_MORPH_END:
         return tinker_robo_toggle(ent);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }

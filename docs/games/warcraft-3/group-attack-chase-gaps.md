@@ -201,7 +201,7 @@ Relevant code and tests:
 - `games/warcraft-3/game/skills/s_move.c`
 - `games/warcraft-3/game/g_local.h` (`edict_s.movement`, active target pointers,
   and `unitOrder_t`)
-- `games/warcraft-3/game/g_save.c` (`edict_fields` and order queue persistence)
+- `games/warcraft-3/game/session/g_save.c` (`edict_fields` and order queue persistence)
 - `games/warcraft-3/game/tests/t_combat.c`
 - `games/warcraft-3/game/tests/t_attack_facing.c`
 - `games/warcraft-3/game/tests/t_movement.c`
