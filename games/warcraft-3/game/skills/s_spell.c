@@ -40,8 +40,9 @@ typedef struct {
 #define SPELL_CAST_FACING 0.2042f // radians, 11.7 degrees; retail 1.29.2's cast facing (spell-cast-phases.md)
 
 /* A cast thinker's phase (channel_t.phase), from its order to the end of the cast: S_SpellTargetApproachThink walks
- * the caster into range, turns it to its target, waits out its cast point, then holds its backswing. */
-typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING } castPhase_t;
+ * the caster into range, turns it to its target, waits out its cast point, then holds its backswing, or a morph's
+ * order for its Dur whatever the caster does meanwhile (CAST_HOLD, spell_morph_ms). */
+typedef enum { CAST_APPROACH, CAST_TURN, CAST_POINT, CAST_BACKSWING, CAST_HOLD } castPhase_t;
 
 /* How a cast's effect went (the spell_execute_* functions): refused (an item whose use failed, which takes no order),
  * cut by its EFFECT triggers (spell_effect_due: the order stands, the cast ends with ENDCAST alone) or taken. */
@@ -1311,6 +1312,19 @@ static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint3
     return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
+/* A morph's hold in ms, its row's Dur; 0 for any other spell. Fix (#1382, #1383): 1.29.2's Metamorphosis, Robo-Goblin,
+ * Chemical Rage and Bear Form took effect at the order, their caster's castpt skipped, and kept the order to the end of
+ * their Dur (1.5, 1.5, 0.35 and 1.45 s; build/retail/morph.j); a move ordered meanwhile waited. The engine waited the
+ * castpt and ended the cast at the effect. Destroyer Form (Aave) is left out: unmeasured, the probe could not cast it. */
+static uint32_t spell_morph_ms(edict_t const *caster, uint32_t code) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    if (!spell || (spell->proc != CAbilityRoboGoblin && spell->proc != CAbilityMetamorphosis) ||
+        G_AbilityCode(code) == MAKEFOURCC('A','a','v','e')) return 0;
+    /* After the effect the caster is its new form, which need not list the ability (level 0); every stock morph has
+     * one Dur at all its levels. */
+    return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, MAX(1u, S_SpellLevel(caster, code)))) * 1000.0f + 0.5f);
+}
+
 /* The caster's cast point or backswing in ms: its UnitWeapons castpt or castbsw (The Frozen Throne), else its
  * UnitData's (Reign of Chaos). Measured in 1.29.2 (spell-cast-phases.md): an item's use has neither; an instant
  * spell has no cast point, and a backswing only when its profile names a cast animation (Fan of Knives' spell,slam,
@@ -1322,8 +1336,10 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     float sec = w ? (backswing ? w->castBackSwing : w->castPoint) : 0.0f;
     char name[5] = { 0 };
     cstring_t anim;
+    uint32_t hold;
 
     if (item) return 0;
+    if ((hold = spell_morph_ms(caster, code))) return backswing ? hold : 0;
     if (spell && (spell->flags & AB_INSTANT)) {
         S_SpellCodeString(code, name);
         anim = FindConfigValue(name, "Animnames");
@@ -1342,8 +1358,15 @@ static bool spell_cast_holds(edict_t const *caster) {
     return caster->currentmove == &spell_turn_move || caster->currentmove == &spell_cast_move;
 }
 
-/* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing. */
-bool S_SpellIsCasting(edict_t const *unit) { return spell_cast_holds(unit); }
+/* Whether a morph holds `unit`'s order (CAST_HOLD), whatever move it is in. */
+bool S_SpellIsHeld(edict_t const *unit) {
+    FILTER_EDICTS(thinker, thinker->inuse && thinker->owner == unit && thinker->think == S_SpellTargetApproachThink)
+        if (G_GetChannel(thinker)->phase == CAST_HOLD) return true;
+    return false;
+}
+
+/* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing, or held by a morph. */
+bool S_SpellIsCasting(edict_t const *unit) { return spell_cast_holds(unit) || S_SpellIsHeld(unit); }
 
 /* Whether the caster faces `at`, its cast's target, closely enough to start its cast point. A cast at nothing (NULL)
  * or at itself, an item's or an instant spell's, a structure's and a unit's without turnRate face anything
@@ -1381,15 +1404,37 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     else if (unit_stand(caster), caster->currentmove && caster->currentmove->think == ai_stand) G_UnitAcquire(caster);
 }
 
+/* The end of a morph's hold (CAST_HOLD): FINISH and ENDCAST, and the order is over. A caster still in its cast pose
+ * (Metamorphosis takes no Morph move) leaves it as after a backswing. 1.29.2's Chemical Rage fired ENDCAST alone. */
+static void spell_hold_end(edict_t *thinker, edict_t *caster) {
+    uint32_t const code = thinker->class_id;
+    spellTarget_t const none = { .type = SPELL_TARGET_NONE };
+    bool const alive = caster && caster->inuse && !M_IsDead(caster);
+    uint32_t const order = alive ? G_OrderId(S_AbilityOrder(caster, code)) : 0;
+
+    if (alive && spell_cast_holds(caster)) spell_cast_end(thinker, caster);
+    else {
+        if (caster && caster->inuse)
+            spell_publish_end(caster, code, G_AbilityCode(code) == MAKEFOURCC('A','N','c','r') ? &none : NULL);
+        G_FreeEdict(thinker);
+    }
+    if (alive && order && G_GetCurrentOrderId(caster) == order) G_EndCurrentOrder(caster);
+}
+
 /* After the effect: an ability that took the caster over (a channel stands it, a morph or Devour's walk moves it)
  * owns it from here, as retail ends a channel with no backswing; otherwise the caster holds its backswing. */
 static void spell_cast_after(edict_t *thinker, edict_t *caster) {
     channel_t *cast = G_GetChannel(thinker);
     ability_t const *spell = S_SpellAbilityForCode(thinker->class_id);
+    uint32_t hold;
 
     if (!thinker->inuse) return; /* a cast the effect started replaced this one */
     if (spell && (spell->flags & AB_CHANNEL)) {
         G_FreeEdict(thinker); /* the channel's end fires FINISH and ENDCAST (spell_channel_close) */
+        return;
+    }
+    if (caster->inuse && !M_IsDead(caster) && (hold = spell_morph_ms(caster, thinker->class_id))) {
+        cast->phase = CAST_HOLD, cast->phase_end = G_Time() + hold;
         return;
     }
     /* Fix (#1376): an effect that ended its caster's order cut the cast, ENDCAST alone: 1.29.2's Mirror Image, which
@@ -1417,6 +1462,10 @@ static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
     channel_t *cast = G_GetChannel(thinker);
     spellTarget_t st;
 
+    if (cast->phase == CAST_HOLD) {
+        if (!caster || M_IsDead(caster) || G_Time() >= cast->phase_end) spell_hold_end(thinker, caster);
+        return false;
+    }
     if (!caster || M_IsDead(caster) || unit_hasstatusstate(caster, WC3_STATUS_STATE_STUNNED) ||
         !spell_cast_holds(caster) || caster->goalentity != spell_cast_goal(thinker)) {
         if (caster && !M_IsDead(caster) && spell_cast_holds(caster)) unit_stand(caster);

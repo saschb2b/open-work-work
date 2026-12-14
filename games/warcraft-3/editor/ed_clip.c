@@ -14,6 +14,7 @@
 #include "ed_group.h"
 #include "ed_region.h"
 #include "ed_select.h"
+#include "ed_sym.h"
 #include "ed_unit.h"
 #include "games/warcraft-3/common/w3_models.h"
 #include "games/warcraft-3/common/w3_placing.h"
@@ -95,6 +96,25 @@ void Ed_CmdPaste(void) {
     ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
     edc.pasting = true;
 }
+
+/* The clipboard mirrored or turned about its main object by the transform (m0 x + m1 y, m2 x + m3 y), each object's
+ * place from the main one and its facing, but a building's, item's or start location's (Ed_UnitFixedFacing), and the
+ * pointer carrying it. It stays so for the pastes after, and the next mirror or turn adds to it. TODO: whether World
+ * Editor 1.29.2 keeps the clipboard turned, and how it previews it, is its code's; not measured. */
+static void Ed_ClipTurn(int8_t const m[4]) {
+    FOR_EACH_ARRAY(edClip_t, it, edc.items) {
+        float const x = it->at[0], y = it->at[1];
+        it->at[0] = m[0] * x + m[1] * y, it->at[1] = m[2] * x + m[3] * y;
+        if (it->layer == LAYER_DOODADS) it->rec.doodad.angle = Ed_TurnFacing(m, it->rec.doodad.angle);
+        else if (!Ed_UnitFixedFacing(it->rec.unit.id)) it->rec.unit.angle = Ed_TurnFacing(m, it->rec.unit.angle);
+    }
+    if (!Ed_ClipPasting()) Ed_CmdPaste();
+}
+
+void Ed_CmdPasteFlipH(void) { Ed_ClipTurn((int8_t[]){ -1, 0, 0, 1 }); }
+void Ed_CmdPasteFlipV(void) { Ed_ClipTurn((int8_t[]){ 1, 0, 0, -1 }); }
+void Ed_CmdPasteRotCW(void) { Ed_ClipTurn((int8_t[]){ 0, 1, -1, 0 }); }
+void Ed_CmdPasteRotCCW(void) { Ed_ClipTurn((int8_t[]){ 0, -1, 1, 0 }); }
 
 /* Whether the map has a start location of a clipboard record's player: a player has one start, so a paste leaves a
  * second one out. */

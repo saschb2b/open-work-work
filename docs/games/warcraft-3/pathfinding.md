@@ -103,6 +103,15 @@ previously blocked movement order can recover without a second click.
 The detour and retry throttle are transient movement state, cleared on
 order reset and save/load; the pool layout change bumps save format to 125.
 
+**Cost.** In a crowd this search is the entity pass: at 2,000 units it was four fifths of `G_RunEntities` (#1270,
+a sampling profile of `tools/oww.py tick` on the stress map). A search that cannot get through the crowd expands
+all 2,048 nodes, and each expansion asks the predicate for eight neighbour centres, the two side cells of each
+diagonal and four to six samples along every edge, each against up to 64 snapshot bodies. Two rules keep it cheap
+without changing a route: the search keeps the predicate's answer per cell centre for its own duration
+(`pathNode_t.veto`, stamped with the search), and an edge's last sample is not asked again when it lands exactly
+on the neighbour centre already answered. `move_idle_blocked` writes out `Vector2_distance`'s arithmetic, because
+the call into `libshared` (three PLT hops per body) cost more than the test.
+
 ### WC3 mover-owned retained routes (Patch 2)
 
 `movement_t.local_route` retains up to 16 collision-validated turns produced by

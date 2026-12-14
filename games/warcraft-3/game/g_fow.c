@@ -68,6 +68,13 @@ typedef struct {
     uint64_t sources, radius_sum, casts, cells;
 } fowPerfType_t;
 static fowPerfType_t g_fow_perf_types[FOW_PERF_TYPES];
+/* 1.29.2's radius fog modifiers of one and two whole tiles (#1401, tools/parity/probes/fog-modifier-radius.j), as
+ * measured: rows from two tiles south of the centre tile to two north, bit 0 the tile two west, bit 4 two east. They
+ * do not follow the circle larger modifiers write; two tiles light the 2x2 block of one tile plus four tips. */
+static uint8_t const g_fow_small_modifier[2][5] = {
+    { 0x00, 0x06, 0x06, 0x00, 0x00 },
+    { 0x04, 0x06, 0x17, 0x00, 0x04 },
+};
 static uint32_t g_fow_perf_active_type = UINT32_MAX;
 static uint8_t g_fow_perf_kind;
 #ifdef BZ_TESTS
@@ -1219,6 +1226,13 @@ static void G_FowSightRow(uint32_t viewers, int x, int y, int left, int right, f
     }
 }
 
+/* The midpoint circle's half-width in tiles at row dy, stepping down from the previous row's width. */
+static int G_FowCircleWidth(int width, int dy, int r) {
+    while (width > 0 && width * width + dy * dy >= r * r + MAX(width, dy))
+        width--;
+    return width;
+}
+
 /* The open-ground footprint advances in whole terrain tiles (#1152, open-disk.j).
  * A midpoint circle includes (x,y) when the nearer half-step along the major axis
  * falls inside the radius. Ground sight omits the trailing tile of each octant
@@ -1229,8 +1243,7 @@ static void G_FowSightFootprint(uint32_t viewers, int cx, int cy, int r, bool fl
     int width = r;
     G_FowSightRow(viewers, x, y, r, r, mask);
     for (int dy = 1; dy <= r; dy++) {
-        while (width > 0 && width * width + dy * dy >= r * r + MAX(width, dy))
-            width--;
+        width = G_FowCircleWidth(width, dy, r);
         int east = width, west = width;
         if (!flying) {
             if (width > 0 && width < dy) east--;
@@ -1491,6 +1504,41 @@ void G_FowSetStateRadius(fogWrite_t const *fog, vec2_t const *center, float radi
     }
 }
 
+/* A row of whole terrain tiles, tile indices x0..x1 at y (inclusive), clipped to the fog grid. */
+static void G_FowSetTileRow(fowPlayerGrid_t *grid, box2_t const *tiles, uint32_t state) {
+    box2_t const box = {
+        .min = { MAX(tiles->min.x * TILE_SIZE, level.fow.bounds.min.x),
+                 MAX(tiles->min.y * TILE_SIZE, level.fow.bounds.min.y) },
+        .max = { MIN((tiles->max.x + 1) * TILE_SIZE, level.fow.bounds.max.x) - FOW_CELL_SIZE,
+                 MIN((tiles->max.y + 1) * TILE_SIZE, level.fow.bounds.max.y) - FOW_CELL_SIZE },
+    };
+    if (box.min.x <= box.max.x && box.min.y <= box.max.y)
+        G_FowSetBoxState(grid, &box, state);
+}
+
+/* 1.29.2 writes a radius modifier in whole terrain tiles around the tile holding its centre, the radius rounded
+ * down to tiles (#1401, tools/parity/probes/fog-modifier-radius.j): nothing under one tile, the measured shapes of
+ * g_fow_small_modifier for one and two, and from three on the flying sight circle without its northmost row. We
+ * wrote a disc of fine cells around the exact centre, which reached other tiles at every radius. */
+static void G_FowSetModifierTiles(fowPlayerGrid_t *grid, fogModifier_t const *mod) {
+    int const r = (int)floorf(mod->radius / TILE_SIZE);
+    float const x = floorf(mod->center.x / TILE_SIZE), y = floorf(mod->center.y / TILE_SIZE);
+    if (r == 1 || r == 2) {
+        for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++)
+                if (g_fow_small_modifier[r - 1][dy + 2] >> (dx + 2) & 1)
+                    G_FowSetTileRow(grid, &(box2_t){ { x + dx, y + dy }, { x + dx, y + dy } }, mod->state);
+        return;
+    }
+    for (int dy = 0, width = r; dy <= r && r >= 3; dy++) {
+        width = G_FowCircleWidth(width, dy, r);
+        if (dy < r)
+            G_FowSetTileRow(grid, &(box2_t){ { x - width, y + dy }, { x + width, y + dy } }, mod->state);
+        if (dy)
+            G_FowSetTileRow(grid, &(box2_t){ { x - width, y - dy }, { x + width, y - dy } }, mod->state);
+    }
+}
+
 static void G_FowApplyModifierForPlayer(uint32_t player, fogModifier_t const *mod) {
     fowPlayerGrid_t *grid = &level.fow.players[player];
     if (mod->is_rect) {
@@ -1505,17 +1553,7 @@ static void G_FowApplyModifierForPlayer(uint32_t player, fogModifier_t const *mo
         if (box.min.x <= box.max.x && box.min.y <= box.max.y)
             G_FowSetBoxState(grid, &box, mod->state);
     } else {
-        uint32_t cx = G_FowWorldToCellX(mod->center.x);
-        uint32_t cy = G_FowWorldToCellY(mod->center.y);
-        if (cx == FOW_INVALID_CELL || cy == FOW_INVALID_CELL) {
-            return;
-        }
-#ifdef WC3_FOW_PACKED_MASK
-        if (g_fow_fast && mod->state == WC3_FOG_STATE_VISIBLE)
-            G_FowRevealPacked(grid, cx, cy, G_FowRadiusCells(mod->radius));
-        else
-#endif
-            G_FowSetDiskState(grid, &(fogDisk_t){ cx, cy, mod->state, G_FowRadiusCells(mod->radius) });
+        G_FowSetModifierTiles(grid, mod);
     }
 }
 

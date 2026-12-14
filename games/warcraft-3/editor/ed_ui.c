@@ -106,6 +106,10 @@ static edItem_t const ed_edit_items[] = {
     { S_MENU_CUT, SDLK_x, Ed_CmdCut, Ed_CanCopy },
     { S_MENU_COPY, SDLK_c, Ed_CmdCopy, Ed_CanCopy },
     { S_MENU_PASTE, SDLK_v, Ed_CmdPaste, Ed_CanPaste },
+    { S_MENU_PASTE_FLIPH, 0, Ed_CmdPasteFlipH, Ed_CanPaste }, /* TODO: World Editor's keys for these four are its */
+    { S_MENU_PASTE_FLIPV, 0, Ed_CmdPasteFlipV, Ed_CanPaste }, /* accelerator table's, not in its data: none here */
+    { S_MENU_PASTE_ROTCW, 0, Ed_CmdPasteRotCW, Ed_CanPaste },
+    { S_MENU_PASTE_ROTCCW, 0, Ed_CmdPasteRotCCW, Ed_CanPaste },
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
     { S_MENU_SELECTALL, SDLK_a, Ed_CmdSelectAll, Ed_CanSelectAll },
     { S_MENU_EDITPROPS, 0, Ed_CmdObjectProps, Ed_HasObjectProps },

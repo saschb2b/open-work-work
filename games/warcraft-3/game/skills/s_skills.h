@@ -578,6 +578,8 @@ void S_SummonUnits(edict_t *caster, uint32_t unit_id, uint32_t count, float dura
 void S_SummonAbilityUnits(edict_t *caster, uint32_t code, spellTarget_t const *target);
 edict_t *S_SummonAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration);
 edict_t *S_SummonAbilityAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration);
+edict_t *S_SummonQuietAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration);
+edict_t *S_SummonAbilityQuietAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration);
 uint32_t S_EnforceSummonedUnitTypeLimit(edict_t *caster, uint32_t unit_id, uint32_t max_count);
 bool S_UnitHasStatus(edict_t const *unit, uint32_t code);
 bool S_UnitPolymorphed(edict_t const *unit);
@@ -822,6 +824,7 @@ void S_SpellCodeString(uint32_t code, string_t out);
 bool S_SpellIsChanneling(edict_t *caster);
 void unit_stand_channel(edict_t *self); /* m_unit.c: the stand a channel holds its caster in */
 bool S_SpellIsCasting(edict_t const *unit);
+bool S_SpellIsHeld(edict_t const *unit); /* a morph holds its order to the end of its Dur */
 void S_SpellCancelChannel(edict_t *caster);
 edict_t *S_SpellIdentityThinker(edict_t *owner, uint32_t code, edict_t *target);
 edict_t *S_SpellChannelThinker(edict_t *caster, uint32_t code);

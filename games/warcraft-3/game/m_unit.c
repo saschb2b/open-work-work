@@ -229,8 +229,10 @@ static void unit_install_stand_move(edict_t *self) {
         !strcasecmp(self->animation_request, "stand second"))
         return;
     /* The stand loop of a channelling caster keeps the channel's order current (unit_stand_channel); the channel's own
-     * end stands the caster again with the channel gone (S_SpellEndChannel). */
-    if (!S_SpellIsChanneling(self)) G_EndCurrentOrder(self);
+     * end stands the caster again with the channel gone (S_SpellEndChannel). A caster that stands inside a morph's hold
+     * (its Morph animation ran out) keeps the morph's order too, as 1.29.2 kept it to the end of Dur (#1382); the hold's
+     * end ends it (spell_hold_end). */
+    if (!S_SpellIsChanneling(self) && !(G_GetCurrentOrderId(self) && S_SpellIsHeld(self))) G_EndCurrentOrder(self);
     unit_setmove(self, unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
 }
 

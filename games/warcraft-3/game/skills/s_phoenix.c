@@ -58,6 +58,7 @@ void S_SummonPhoenix(edict_t *caster, uint32_t code) {
     created->phoenix_owner_spawn_time = caster->spawn_time;
     G_ActivateUnitFood(created);
     if (created->stand) created->stand(created);
+    G_PublishSummonEvents(caster, created); /* 1.29.2 fires SUMMON for the Phoenix at EFFECT (#1379) */
 }
 
 BZ_ABILITY_PROC(CAbilityPhoenixMorphing) {
