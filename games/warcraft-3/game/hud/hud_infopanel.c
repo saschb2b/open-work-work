@@ -347,7 +347,7 @@ static void WriteLegacyUnitStats(edict_t *ent, uint32_t const slots[2], uint32_t
         FOR_LOOP(f, 4) UI_SetHidden(blocks[i][f], i >= count);
     }
     UI_SetText(hud.unit.DefenseLabel, "Armor:");
-    if (S_UnitInvulnerable(ent)) UI_SetText(hud.unit.DefenseValue, "%s", "|cffff0000Invulnerable|r");
+    if (S_UnitInvulnerable(ent)) UI_SetText(hud.unit.DefenseValue, "%s", UI_GetString("INVULNERABLE"));
     else {
         FormatArmorValue(buffer, sizeof(buffer), ent);
         UI_SetText(hud.unit.DefenseValue, "%s", buffer);
@@ -1322,7 +1322,9 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     SetArmorTooltip(hud.simple.InfoPanelIconBackdrop_2, ent,
                     ent->unit_state->defense_type, G_UnitArmorValue(ent),
                     S_UnitMoveSpeed(ent), armor_upgrade);
-    if (S_UnitInvulnerable(ent)) UI_SetText(hud.simple.InfoPanelIconValue_2, "%s", "|cffff0000Invulnerable|r");
+    /* Fix (#1880): InfoPanelStrings.fdf's INVULNERABLE, red in its own colour codes ("Unbesiegbar" in German
+     * 1.29.2); an English "Invulnerable" was written here in every language. */
+    if (S_UnitInvulnerable(ent)) UI_SetText(hud.simple.InfoPanelIconValue_2, "%s", UI_GetString("INVULNERABLE"));
     else {
         FormatArmorValue(value, sizeof(value), ent);
         UI_SetText(hud.simple.InfoPanelIconValue_2, "%s", value);
