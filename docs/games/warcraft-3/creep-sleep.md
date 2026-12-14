@@ -72,33 +72,34 @@ true:
 - the unit is alive;
 - its mutable `can_sleep` flag is true;
 - it is not currently affecting combat;
+- no enemy it could attack stands within its acquisition range;
 - `PLAYER_STATE_NO_CREEP_SLEEP` (playerstate 25) is zero for Neutral Hostile.
 
-The existing authoritative time-of-day clock owns the night decision through
-`G_IsNight()`.  There is no second creep-only clock.
+### When a creep falls asleep
 
-While naturally sleeping:
+`tools/parity/probes/creep-sleep-enemy.j` makes a Forest Troll Berserker (`nftb`, acquisition 500) at (0, 0) on a
+flat map at 0:00. A paused Peasant of Player 0 stands `dist` east of it, made just before the troll or `appear`
+seconds after it. Run it with `tools/oww.py retail MAP --result creep-sleep.txt` ([#1328](https://github.com/saschb2b/open-work-work/issues/1328)):
 
-- the unit's active move requests the `Sleep` model sequence;
-- one persistent `ACsp` TARGET effect is attached at `overhead`; the existing
-  target-effect edict follows the unit, remains non-selectable, and owns its
-  own model animation/lifetime;
-- ordinary automatic enemy acquisition ignores it, so player units do not
-  auto-attack a camp merely because it is in acquisition range;
-- a direct attack order remains valid;
-- positive damage wakes it before normal combat/counterattack handling;
-- a building started within `[Misc] BuildingPlacementNotifyRadius` (600) wakes it and it attacks the building;
-  a unit hired at a neutral building within `UnitSaleAggroRange` (600) and an ally's call for help within
-  `CreepCallForHelp` (600) wake it the same way
-  ([camp notices](neutral-creep-guard.md#camp-assistance-and-target-eligibility));
-- dawn wakes it;
-- `UnitWakeUp` wakes it;
-- `UnitAddSleep(unit, false)` disables future natural sleep and wakes it now.
+| Scene | 1.29.2 | Open Work Work before |
+| --- | --- | --- |
+| No Peasant | asleep at once (`UnitIsSleeping` 1 right after `CreateUnit`) | asleep at 0.2 s |
+| Peasant made first, 140 or 450 away | awake, first hit at 0.9 s; asleep 0.2 s after the kill at 15.3 s | asleep at 0.2 s, never attacks |
+| Peasant made first, 600 away | asleep at once | asleep at 0.2 s |
+| Peasant made after the troll, 140 away, at 0 s or 8 s | asleep, never attacks | asleep at 0.2 s, never attacks |
+| No Peasant, clock set to 17.8 | asleep at 4.3 s, as the clock passes 18:00 | asleep at 4.2 s |
 
-Any other runtime behavior that replaces the special creep-sleep move also
-leaves natural sleep through the same cleanup path. This clears the sleeping
-flag and destroys the `ACsp` overlay, preventing an ordered/moving unit from
-remaining logically asleep or retaining an orphaned `Zzz` effect.
+So the creep checks for an enemy only as it falls asleep. One that is already asleep does not wake for an enemy that
+appears beside it later. `creep_sleep_enter()` now refuses sleep while `G_FindNearestEnemy()` finds an enemy within
+the acquisition range, and the idle scan in `ai_stand` then takes it on: with the Peasant made first, 140 or 450
+away, ours hits at 0.9 and 1.1 s and sleeps after the kill, and at 600 it sleeps. `wc3_creep_sleep_enemy` in
+`t_creep_sleep_enemy.c` covers those rows.
+
+Still different: 1.29.2's creep is asleep when `CreateUnit` returns, ours on its first idle think, 0.2 s later. So
+a Peasant made in the same instant just after the troll is attacked here and left alone in 1.29.2. Sleeping in the
+stand that `CreateUnit` runs (`A_UNIT_STAND`) closed that gap. But it also put melee maps' camps to sleep as `main()`
+made them, at 0:00 before `MeleeStartingVisibility` sets 8:00, and it moved Lost Temple's midnight camp
+(`shore-attack.j`) 0.1 s later, so it is not in.
 
 ## JASS natives
 
