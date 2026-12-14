@@ -66,13 +66,17 @@ draws and hit-tests there.
 
 - Save version 260 (browser 120) carries the 12 slots and `size` ([save/load](save-load.md)); older saves are rejected,
   as every save version change is.
-- The game cache file (`GAMECACHE_FILE_VERSION` 3, [campaign game cache](campaign-game-cache.md)) keeps retail's six
-  slots: `StoreUnit` stores slots 1 to 6, logs each item past them, and `RestoreUnit` gives back a six-slot unit.
-  Follow-up: #2214.
+- The game cache file (`GAMECACHE_FILE_VERSION` 4, [campaign game cache](campaign-game-cache.md)) keeps the unit's
+  `size` and all 12 slots (#2214): `StoreUnit` stores them, `RestoreUnit` sets the size before it puts the items back,
+  so a custom campaign carries an eight-slot Hero between missions whole. A unit no script resized stores size 0 and
+  comes back with its ability's six. A version-3 file (written before) still loads, as six slots and no size.
+- Save version 261 (browser 121): the cache's stored unit grew, and a `gamecache` handle's bytes ride in the save.
 
 ## Tests
 
 `tools/oww.py test wc3-engine 'wc3_inventory_size.*'` (and `--roc`): an unmodified map keeps six (`H009`'s `inv1` 9
 included), an eight-slot Hero picks up, holds and drops items in slots 7 and 8, a melee map refuses the native,
-clamping and the no-inventory case, shrinking drops, the save round trip, the game cache's six, the HUD's buttons for
+clamping and the no-inventory case, shrinking drops, the save round trip, the HUD's buttons for
 every slot and the grid's geometry. The retail six stays pinned in `wc3_items.*` (`CLASSIC_INVENTORY`).
+The game cache: `tools/oww.py test wc3-engine 'wc3_gamecache_inventory.*'` (an eight-slot Hero through the cache file,
+a retail-size Hero, a version-3 file).

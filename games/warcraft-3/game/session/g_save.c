@@ -249,7 +249,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 118: Sleep's grace status is BUsp, not BUst (native 258). */
 /* Browser version 119: unitOrder_t.order holds 24 bytes (native 259). */
 /* Browser version 120: inventory_t holds MAX_INVENTORY 12 slots and a script's size (native 260). */
-static uint32_t const save_version = 120;
+/* Browser version 121: a game cache's stored unit holds every inventory slot and the size (native 261). */
+static uint32_t const save_version = 121;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -443,7 +444,9 @@ static uint32_t const save_version = 120;
  * Kept by the raw component record. */
 /* Version 260 grows inventory_t to MAX_INVENTORY 12 slots and adds its size, OwwSetUnitInventorySize's slots on a
  * custom map (#2141). The slots keep their edict fixups; size rides in the raw pool record. */
-static uint32_t const save_version = 260;
+/* Version 261 grows gameCacheUnit_t to MAX_INVENTORY slots and adds inv_size (#2214): a gamecache handle's bytes ride
+ * in the JASS snapshot as a VM-owned payload. */
+static uint32_t const save_version = 261;
 
 #endif
 
