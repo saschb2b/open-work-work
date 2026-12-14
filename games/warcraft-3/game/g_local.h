@@ -3564,6 +3564,13 @@ edict_t *G_BotTown(player_t *, int32_t);
 int32_t G_BotTownUnitCount(player_t *, uint32_t, int32_t, bool);
 bool G_BotUnitCountsAs(edict_t const *, uint32_t, bool);
 edict_t *G_BotTownMine(player_t *, int32_t);
+/* A computer's build-site search (g_bot_site.c, #1414): where the rings start and what keeps its own distance. */
+typedef struct {
+    vec2_t center; /* halfway between the town's hall and its mine, or the town's spot */
+    edict_t const *hall, *mine; /* the town's hall and gold mine, NULL where it has none */
+    uint32_t class_id; /* the structure to place */
+} botSiteQuery_t;
+vec2_t const *G_BotBuildSites(botSiteQuery_t const *, uint32_t *);
 edict_t *G_BotTownTree(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
