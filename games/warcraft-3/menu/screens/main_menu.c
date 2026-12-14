@@ -64,7 +64,7 @@ static void MainMenu_ShowQuitDialog(void) {
 /* Retail prints its build number in the bottom-right corner of the 4:3 menu. No FDF defines that text (MainMenu.fdf
  * and its templates have no such frame; the game draws it itself), so it is built here from the white
  * StandardTitleTextTemplate of StandardTemplates.fdf and carries Open Work Work's own version. It hangs on
- * MainMenuFrame, so it sits in the pillarboxed 4:3 box and leaves with the right-hand glue panel. In the retail 1.29.2
+ * MainMenuFrame, so it follows the right edge and leaves with the right-hand glue panel. In the retail 1.29.2
  * captures (1024x768 and 2560x1440) the digits end 0.014 left of the box's right edge with their baseline 0.003 above
  * its bottom; the offsets below put our glyphs' ink there once the font's side bearing and descent are taken off. */
 static void MainMenu_InitVersionText(void) {
