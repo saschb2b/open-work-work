@@ -1427,8 +1427,10 @@ static bool spell_cast_thinker_faces(edict_t *thinker, edict_t const *caster) {
 static void spell_cast_end(edict_t *thinker, edict_t *caster) {
     channel_t const *cast = G_GetChannel(thinker);
     umove_t *move = cast->resume;
-    edict_t *goal = cast->resume_goal;
-    uint32_t const spawn = cast->resume_goal_spawn_time, order = G_GetCurrentOrderId(caster);
+    edict_t *goal = cast->resume_goal, *target = thinker->goalentity;
+    uint32_t const spawn = cast->resume_goal_spawn_time, order = G_GetCurrentOrderId(caster), code = thinker->class_id;
+    uint32_t const tspawn = cast->target_spawn_time;
+    ability_t const *spell = S_SpellAbilityForCode(code);
     bool back;
 
     spell_publish_end(caster, thinker->class_id, NULL);
@@ -1438,6 +1440,13 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
      * trigger that gave the caster another order, killed or removed it, owns it from there. */
     G_RunEventsNow();
     if (!caster->inuse || M_IsDead(caster) || G_IsDeferredFree(caster) || G_GetCurrentOrderId(caster) != order) return;
+    /* Fix (#1247): an ordered Heal repeats. Its caster, still under Heal's own order as the cooldown is ready (the
+     * backswing held to it, spell_cast_after), heals the target again while it is short of life, and ends the order
+     * once it is full, dead or gone. 1.29.2's Priest healed every 1.51 s; the engine healed once. An autocast Heal
+     * holds no Heal order: its order ends here and the next autocast picks again, as 1.29.2's did 20 ms later. */
+    if (spell && spell->proc == CAbilityHeal && order && order == G_OrderId(S_AbilityOrder(caster, code)) && target &&
+        target->inuse && target->spawn_time == tspawn && !M_IsDead(target) &&
+        target->health.value < target->health.max_value && S_CastUnitTargetSpell(caster, code, target)) return;
     /* Fix (#1247): only a unit goal dies. An attack-move's goal is its waypoint, which has no life, so M_IsDead said
      * dead and the caster stood; 1.29.2's Priest went on with its attack-move after an autocast Heal. */
     back = move && (!goal || (goal->inuse && goal->spawn_time == spawn && !((goal->svflags & SVF_MONSTER) && M_IsDead(goal))));
@@ -1475,6 +1484,7 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
 static void spell_cast_after(edict_t *thinker, edict_t *caster) {
     channel_t *cast = G_GetChannel(thinker);
     ability_t const *spell = S_SpellAbilityForCode(thinker->class_id);
+    abilityCooldownWindow_t cool;
     uint32_t hold;
 
     /* Fix (#1496): what the effect published (Resurrection's and Animate Dead's SUMMON) runs its triggers now, in the
@@ -1503,6 +1513,10 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
     }
     cast->phase = CAST_BACKSWING;
     cast->phase_end = G_Time() + spell_cast_ms(caster, thinker->class_id, cast->source_item, true);
+    /* Fix (#1247): Heal holds its order to its cooldown's end, where it heals again or ends (spell_cast_end); 1.29.2's
+     * Priest ended it at effect + 1.02 s, past its 0.67 s backswing, where every other cast's order ends. */
+    if (spell && spell->proc == CAbilityHeal && S_SpellCooldownWindow(caster, thinker->class_id, &cool))
+        cast->phase_end = MAX(cast->phase_end, cool.end_time);
     if (cast->phase_end <= G_Time()) spell_cast_end(thinker, caster);
 }
 

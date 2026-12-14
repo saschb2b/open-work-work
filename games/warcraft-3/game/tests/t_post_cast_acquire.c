@@ -18,7 +18,8 @@
 #define PCA_FAR 800.0f    // world units; caster to an enemy past its 500 acquisition reach, the golem's 550/600 case
 #define PCA_ACQUIRE 500.0f // world units; the caster's acquisition range, the Rock Golem's and the Polar Furbolg's
 #define PCA_LIFE 1000.0f  // hit points; every unit's
-#define PCA_HURT 100.0f   // hit points; what the wounded ally is left with, so Heal is cast
+#define PCA_HURT 980.0f   // hit points; the wounded ally's, 20 short: Heal is cast and its 37 fill it, so its order
+                          // ends at the cooldown with no next autocast at once (heal-repeat.j: 20 ms later in 1.29.2)
 #define PCA_POINT 0.5f    // seconds; the caster's castpt, the Priest's
 #define PCA_SWING 0.67f   // seconds; the caster's castbsw, the Priest's
 #define PCA_LIMIT 40      // frames; the bound of every wait loop
