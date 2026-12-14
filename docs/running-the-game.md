@@ -20,6 +20,12 @@ next one only after that, since replacing a file it has not read yet drops those
 over a second is enough). On Windows a built program finds its DLLs through `PATH`; start it from Python with
 `env=oww.tool_env()`. Prefer `tools/oww.py shot` to hand-rolled launches. Read the picture before saying a visual change works.
 
+`tools/oww.py shot START --base [REF]` shoots the scene twice, with this checkout's build and with REF's (default:
+the merge-base with `origin/dev`), built in a detached worktree kept at `build/baseline/src`, so only the first
+baseline build is a full one. `tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]` puts pictures side by side
+and prints where and how much they differ, in place of a throwaway Pillow script; `tools/oww.py media PR FILE...`
+puts them on `pr-media` ([pull requests](pull-requests.md#the-pr-media-branch)).
+
 ## A script owns the games it starts
 
 A script that starts the game, the editor or `openwarcraft3-tests` ends them on every way out: a normal end, an
