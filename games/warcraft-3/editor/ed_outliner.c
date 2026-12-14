@@ -33,12 +33,18 @@ static struct {
     uint32_t room;         /* rows allocated */
     uint32_t total;        /* records of the shown layers, matched or not */
     int32_t anchor;        /* the row Shift selects from, the last one clicked; -1: none */
+    float head;            /* pixels from the window's top to the list's, as the last frame laid them out */
 } edo;
 
 void Ed_OutlinerInit(void) { free(edo.rows), memset(&edo, 0, sizeof(edo)), edo.filter = edo.anchor = -1; }
 void Ed_OutlinerSetQuery(cstring_t query) { snprintf(edo.query, sizeof(edo.query), "%s", query ? query : ""); }
 void Ed_OutlinerSetFilter(int32_t layer_filter) { edo.filter = layer_filter; }
 uint32_t Ed_OutlinerCount(void) { return ARRAY_COUNT(edo.rows); }
+
+float Ed_OutlinerMinHeight(void) {
+    struct nk_style_window const *s = &ed.nk->style.window;
+    return edo.head + ED_OUT_MIN_ROWS * (ED_OUT_ROW_H + s->spacing.y) + 2 * s->group_padding.y + s->padding.y;
+}
 
 bool Ed_OutlinerRow(uint32_t i, edPick_t *pick) {
     if (i >= ARRAY_COUNT(edo.rows)) return false;
@@ -226,7 +232,13 @@ void Ed_OutlinerPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_re
         else snprintf(hdr, sizeof(hdr), "%u items", edo.total); /* the records: a camp's row is none */
         nk_layout_row_dynamic(nk, 18.0f, 1);
         nk_label_colored(nk, hdr, NK_TEXT_LEFT, t->text_muted);
-        float const list_h = MAX(48.0f, bounds.h - 90.0f), pitch = ED_OUT_ROW_H + nk->style.window.spacing.y;
+        /* whole rows in the room the window has left below the header: a height guessed from the dock's once ran
+         * past the window's end, so the last row was cut and a list scrolled to its end showed none (#1343) */
+        struct nk_panel const *l = nk->current->layout;
+        float const pitch = ED_OUT_ROW_H + nk->style.window.spacing.y, chrome = 2 * nk->style.window.group_padding.y;
+        float const top = l->at_y + l->row.height, room = l->bounds.y + l->bounds.h - nk->style.window.padding.y - top;
+        float const list_h = MAX(1.0f, floorf((room - chrome) / pitch)) * pitch + chrome;
+        edo.head = top - bounds.y;
         nk_layout_row_dynamic(nk, list_h, 1);
         if (nk_group_begin(nk, "ed_out_list", 0)) {
             struct nk_window const *g = nk->current;

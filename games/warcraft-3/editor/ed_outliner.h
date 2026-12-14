@@ -10,11 +10,16 @@
 #include "ed_local.h"
 
 #define ED_OUTLINER_QUERY 96  // bytes; live outliner search filter buffer
+#define ED_OUT_MIN_ROWS 3     // rows; the fewest whole rows the list keeps: the Minimap shrinks, then folds, before
+                              // the list drops below them (a list of one or two rows is a scroll for every click)
 
 void Ed_OutlinerInit(void);
 void Ed_OutlinerSetQuery(cstring_t query);
 void Ed_OutlinerSetFilter(int32_t layer_filter); /* -1: all layers, else edLayer_t */
 uint32_t Ed_OutlinerCount(void);                 /* the rows the last frame listed */
+/* The panel's height with its header (as the last frame laid it out) and ED_OUT_MIN_ROWS whole rows: what the Left
+ * Dock keeps for it before the Minimap (ed_miniwin.c's Ed_MiniSide). */
+float Ed_OutlinerMinHeight(void);
 bool Ed_OutlinerRow(uint32_t i, edPick_t *pick); /* row i's record; false past the last row */
 /* A placed record's badge (a unit's owner's, "P1" or "NP", ed_names.c; "D", "R", "C") and name ("Footman (hfoo)"),
  * as its row shows them: Ctrl+K's search names placed things the same way (ed_search.c). */

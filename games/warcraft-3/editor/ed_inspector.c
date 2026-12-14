@@ -133,7 +133,9 @@ static void Ed_InspectOverview(struct nk_context *nk) {
 
 void Ed_InspectorPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds) {
     (void)panel;
-    nk_flags const fl = Ed_BarFlags(); /* flush in its dock, as every docked panel */
+    /* flush in its dock, as every docked panel, but with a scrollbar: a unit's sections are taller than a 720-pixel
+     * window's dock, and without one Items Dropped's buttons stayed under the status bar (#1343) */
+    nk_flags const fl = Ed_BarFlags() & ~(nk_flags)NK_WINDOW_NO_SCROLLBAR;
     if (nk_begin(nk, "ed_inspector", bounds, fl)) {
         if (!ed.doc.open || ed.sel.index < 0) Ed_InspectOverview(nk);
         else if (ed.sel.layer == LAYER_UNITS) Ed_InspectUnit(nk, (uint32_t)ed.sel.index);

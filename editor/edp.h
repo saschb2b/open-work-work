@@ -16,5 +16,6 @@
 #include "editor/edp_field.h"
 #include "editor/edp_ui.h"
 #include "editor/edp_chrome.h"
+#include "editor/edp_elide.h"
 
 #endif

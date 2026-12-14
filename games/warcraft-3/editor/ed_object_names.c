@@ -7,6 +7,7 @@
  */
 #include "ed_object_names.h"
 #include "ed_fit.h"
+#include "editor/edp_elide.h"
 #include <string.h>
 
 #define ED_OBJ_ID_KINDS 3 // kinds a type's ids can be of: a techList holds units, upgrades and (rarely) items
@@ -96,6 +97,10 @@ void Ed_ObjDrawValue(w3ObjField_t const *f, cstring_t value, struct nk_color col
     r.w -= icons.x - r.x, r.x = icons.x;
     if (hover && Ed_TextWidth(shown) > r.w) Ed_Tooltip(shown);
     struct nk_user_font const *font = ed.nk->style.font;
+    char cut[W3O_MAX_VALUE];
+    /* cut with "..." where the column ends: the scissor once cut a long list mid-letter ("Defend, Unit Inventory (Hu",
+     * #1343); the tooltip above holds the whole value */
+    cstring_t const drawn = Edp_Elide(font, shown, r.w, cut, sizeof(cut));
     r.y += (r.h - font->height) / 2;
-    nk_draw_text(nk_window_get_canvas(ed.nk), r, shown, (int)strlen(shown), font, nk_rgba(0, 0, 0, 0), color);
+    nk_draw_text(nk_window_get_canvas(ed.nk), r, drawn, (int)strlen(drawn), font, nk_rgba(0, 0, 0, 0), color);
 }
