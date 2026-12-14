@@ -14,6 +14,9 @@
 bool G_MultiplayerSaveAllowed(gameClient_t const *client) {
     if (G_IsSinglePlayer() || client->ps.number >= MAX_PLAYERS) return false;
     if (client->ps.stats[PLAYERSTATE_OBSERVER] && !G_PauseReferee(client)) return false;
+    /* Host Keeps Saves (#2209, beyond 1.29.2): a save is the whole world, fog or not, so the host alone saves. */
+    if ((level.setup.map_flags & WC3_MAP_HOST_SAVES) && !gi.ClientIsLocal(G_GetPlayerEntityByNumber(client->ps.number)))
+        return false;
     return !(level.mp_save.saved & (1u << client->ps.number));
 }
 
@@ -54,7 +57,8 @@ void G_MultiplayerSave(edict_t *ent, cstring_t name) {
 }
 
 /* The host wrote the save `name`: the host's own goes to every other machine, a guest's to that guest's and leaves
- * the host's folder. A save no player asked for (the console's) stays here. */
+ * the host's folder. A save no player asked for (the console's) stays here, and so does every save under Host Keeps
+ * Saves, where only the host may save (G_MultiplayerSaveAllowed). */
 void G_MultiplayerSaveWritten(cstring_t name) {
     edict_t *ent = NULL;
     uint32_t clients = 0;
@@ -67,6 +71,7 @@ void G_MultiplayerSaveWritten(cstring_t name) {
     }
     if (!ent || !ent->client) return;
     bool const local = gi.ClientIsLocal(ent);
+    if (local && (level.setup.map_flags & WC3_MAP_HOST_SAVES)) return; /* Host Keeps Saves: no copy leaves this machine */
     FOR_LOOP(i, game.max_clients)
         if (game.clients[i].connected && (local || game.clients + i == ent->client)) clients |= 1u << i;
     if (gi.SendStorage(GAME_STORAGE_MULTIPLAYER_SAVE, name, clients) && !local &&
