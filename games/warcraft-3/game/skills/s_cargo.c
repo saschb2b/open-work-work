@@ -268,27 +268,43 @@ static uint32_t cargo_unload_interval_ms(edict_t *transport) {
 /* Unloading is the active order, so Stop/Move/death replace it and the
  * normal monster scheduler suspends it during pause/stun. An independent
  * thinker used to keep ejecting passengers after the order was cancelled. */
+/* Fix (#2178): each unit let out gets a stop event, and the order lasts the hold's Dur past the last one, as 1.29.2's
+ * did (unloadall-point.j: stops at 3.01 and 3.51, the order read none at 4.05). It ended with the last unit. */
 static void cargo_unload_all(edict_t *transport) {
     cargo_t *hold = G_GetCargo(transport);
-    if (M_IsDead(transport)) return;
-    if (hold->count == 0) { unit_stand(transport); return; }
-    if (G_Time() < transport->freetime) return;
+    edict_t *unit;
+    if (M_IsDead(transport) || G_Time() < transport->freetime) return;
+    if (!hold || hold->count == 0) { unit_stand(transport); return; }
+    unit = hold->units[0];
+    if (unit && !S_CorpseCargoIsStored(unit)) G_PublishIssuedImmediateOrder(unit, G_OrderId("stop"), unit->s.player, "stop");
     S_CargoUnloadAt(transport, 0);
-    if (hold->count == 0) unit_stand(transport);
-    else transport->freetime = G_Time() + cargo_unload_interval_ms(transport);
+    transport->freetime = G_Time() + cargo_unload_interval_ms(transport);
 }
 
-bool S_CargoBeginUnloadAll(edict_t *transport) {
+static bool cargo_unload_valid(edict_t *transport) {
     cargo_t *hold = G_GetCargo(transport);
-    if (!transport || !transport->inuse || !hold || !hold->count || M_IsDead(transport) ||
-        G_UnitHasFlag(transport, UNIT_FLAG_PAUSED) || unit_hasstatusstate(transport, WC3_STATUS_STATE_STUNNED) || !cargo_living_hold_alias(transport)) return false;
-    if (transport->currentmove == &cargo_move_unload) return true;
-    order_stop_cleanup(transport);
+    return transport && transport->inuse && hold && hold->count && !M_IsDead(transport) &&
+        !G_UnitHasFlag(transport, UNIT_FLAG_PAUSED) && !unit_hasstatusstate(transport, WC3_STATUS_STATE_STUNNED) && cargo_living_hold_alias(transport);
+}
+
+/* The hold's timed unload as the current move; `now` lets the first unit out in this call, else on the next think
+ * (a script's order: 1.29.2's first stop came a step after the transport's event). */
+static void cargo_unload_start(edict_t *transport, bool now) {
     unit_setmove(transport, &cargo_move_unload);
     transport->freetime = 0;
-    cargo_unload_all(transport);
+    if (now) cargo_unload_all(transport);
+}
+
+/* The timed unload as a new order: whatever the transport did before stops first. */
+static bool cargo_begin_unload_all(edict_t *transport, bool now) {
+    if (!cargo_unload_valid(transport)) return false;
+    if (transport->currentmove == &cargo_move_unload) return true;
+    order_stop_cleanup(transport);
+    cargo_unload_start(transport, now);
     return true;
 }
+
+bool S_CargoBeginUnloadAll(edict_t *transport) { return cargo_begin_unload_all(transport, true); }
 
 static void cargo_clear_pending_unload(edict_t *transport) {
     if (!transport) return;
@@ -319,6 +335,18 @@ static bool cargo_begin_unload_at(edict_t *transport, vec2_t const *point, uint3
     return true;
 }
 
+/* A script's unloadall at a point (#2178): the transport's Drop lets everyone out there. 1.29.2 (unloadall-point.j)
+ * refused it on an empty transport; within Drop's range of the point (a Zeppelin's Adro 80: it stopped 77 short of
+ * a point 400 away) the units come out where it is, farther it flies there first (TODO: ours flies onto the point,
+ * 1.29.2's stopped at the range and put the unit on the point, #2179). */
+bool S_CargoOrderUnloadAll(edict_t *transport, vec2_t const *point) {
+    uint32_t const drop = cargo_actor_ability_alias(transport, MAKEFOURCC('A','d','r','o'));
+    float const range = drop ? MAX(0.0f, G_AbilityLevel(drop, 1)->range) : 0.0f;
+    if (!drop || !point) return false;
+    if (Vector2_distance(&transport->s.origin2, point) <= range) return cargo_begin_unload_all(transport, false);
+    return cargo_begin_unload_at(transport, point, drop);
+}
+
 static bool cargo_unload_move_arrive(edict_t *transport, abilityCall_t const *call) {
     if (!transport || !transport->orders || !transport->orders->cargo_unload_pending || !call || !call->item ||
         call->item->code != transport->orders->cargo_unload_ability) return false;
@@ -329,7 +357,9 @@ static bool cargo_unload_move_arrive(edict_t *transport, abilityCall_t const *ca
         return false;
     }
     cargo_clear_pending_unload(transport);
-    S_CargoBeginUnloadAll(transport);
+    /* Arrived under its unload order: no Stop, whose stand ended the order (#2178; 1.29.2 kept it current until Dur
+     * after the last unit). */
+    if (cargo_unload_valid(transport)) cargo_unload_start(transport, true);
     return true;
 }
 
@@ -934,52 +964,5 @@ BZ_ABILITY_PROC(CAbilityCargoDrop) {
     if (msg == A_ISSUED_TARGET_ORDER) return drop_order_unit(ent, call);
     if (msg != A_COMMAND) return 0;
     drop_command(call && call->entity ? call->entity : ent);
-    return true;
-}
-
-/* ---- Drop Instant (Adri): unload every occupant immediately ------------- */
-BZ_COMMAND_PROC(AbilityCargoDropInstant) {
-    edict_t *caster = G_GetMainSelectedUnit(clent->client);
-    cargo_t *hold = G_GetCargo(caster);
-    if (!caster || !hold || hold->count == 0) return;
-    /* Retire timed unloading before a new passenger can board this frame. */
-    order_stop_cleanup(caster);
-    cargo_drop_all(caster);
-    Get_Commands_f(clent);
-}
-
-/* ---- Stand Down (Astd): stop combat, then unload all Burrow occupants --- */
-void S_CargoStandDown(edict_t *caster) {
-    if (!caster || !S_CargoIsBurrow(caster)) return;
-
-    /* Stand Down is also the authoritative exit from the occupied Burrow
-     * combat state.  Disable the live attack/order before cargo removal so an
-     * in-progress repeating attack cannot keep driving after the Peons leave.
-     * Reuse normal Stop semantics so attack-move/patrol/follow state and queued
-     * orders are retired consistently with the command-card Stop button. */
-    order_stop_cleanup(caster);
-    caster->goalentity = NULL;
-    /* 1.29.2 fired two stop orders for each Peon that Stand Down let out (burrow-stations.j). */
-    cargo_t const *hold = G_GetCargo(caster);
-    FOR_LOOP(i, hold ? hold->count * 2 : 0) {
-        edict_t *peon = S_CargoUnitAt(caster, i / 2);
-        if (peon) G_PublishIssuedImmediateOrder(peon, G_OrderId("stop"), peon->s.player, "stop");
-    }
-    cargo_drop_all(caster);
-}
-
-/* Fix (#1764): Stand Down answered only the command card; 1.29.2 takes a script's standdown too (burrow-stations.j). */
-BZ_ABILITY_PROC(CAbilityStandDown) {
-    bool issued = false;
-
-    if (msg == A_ORDER) return S_CargoIsBurrow(ent) && (S_CargoStandDown(ent), true);
-    if (msg != A_COMMAND) return false;
-    edict_t *clent = call && call->entity ? call->entity : ent;
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, caster) {
-        if (!S_CargoIsBurrow(caster)) continue;
-        S_CargoStandDown(caster);
-        issued = true;
-    }
-    if (issued) Get_Commands_f(clent);
     return true;
 }
