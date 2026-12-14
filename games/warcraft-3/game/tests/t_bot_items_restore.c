@@ -204,16 +204,18 @@ TEST(wc3_bot_items_restore, mana_items_are_kept) {
  * a Mountain King drank it at 87.5 life and kept it at 105, an Archmage at 90 and 101. */
 TEST(wc3_bot_items_restore, restoration_potion_under_a_hundred_life) {
     birFix_t f = bir_install();
-    edict_t *hero = bir_hero(), *potion = bir_give(hero, &bir_restore);
+    edict_t *hero = bir_hero(), *potion = bir_give(hero, &bir_restore), *foe = bir_fight(hero);
 
-    bir_fight(hero);
+    foe->unit_state->attack1.type = ATK_NORMAL;
     hero->health.value = 105.0f;
     T_ASSERT(bir_run(BIR_WAIT));
+    S_ResolveAttackHit(foe, hero, 1); /* it goes as an enemy's weapon hit lands (t_bot_items_heal_hit.c) */
     T_EQ(bir_charges(hero, potion), 1);
     hero->health.value = 90.0f;
     T_ASSERT(bir_run(BIR_WAIT));
+    S_ResolveAttackHit(foe, hero, 1);
     T_EQ(bir_charges(hero, potion), 0);
-    T_FEQ(hero->health.value, 90.0f + BIR_RESTORE, 0.001f);
+    T_FEQ(hero->health.value, 90.0f + BIR_RESTORE - 1, 0.001f);
     bir_restore_world(f);
 }
 
@@ -232,16 +234,18 @@ TEST(wc3_bot_items_restore, scroll_of_healing_waits_for_a_fight) {
 /* In a fight it is read for the Hero alone once it misses the whole heal: a Mountain King at 75%, not 80%. */
 TEST(wc3_bot_items_restore, scroll_of_healing_in_a_fight_for_the_hero) {
     birFix_t f = bir_install();
-    edict_t *hero = bir_hero(), *scroll = bir_give(hero, &bir_scroll);
+    edict_t *hero = bir_hero(), *scroll = bir_give(hero, &bir_scroll), *foe = bir_fight(hero);
 
-    bir_fight(hero);
+    foe->unit_state->attack1.type = ATK_NORMAL;
     hero->health.value = BIR_LIFE - BIR_SCROLL + 10;
     T_ASSERT(bir_run(BIR_WAIT));
+    S_ResolveAttackHit(foe, hero, 1); /* it is read as an enemy's weapon hit lands (t_bot_items_heal_hit.c) */
     T_EQ(bir_charges(hero, scroll), 1);
     hero->health.value = BIR_LIFE - BIR_SCROLL - 10;
     T_ASSERT(bir_run(BIR_WAIT));
+    S_ResolveAttackHit(foe, hero, 1);
     T_EQ(bir_charges(hero, scroll), 0);
-    T_FEQ(hero->health.value, BIR_LIFE - 10, 0.001f);
+    T_FEQ(hero->health.value, BIR_LIFE - 10 - 1, 0.001f);
     bir_restore_world(f);
 }
 
