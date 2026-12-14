@@ -46,7 +46,24 @@ The pixels a pair gets beyond its kern are game data, not renderer code. `re.Set
 `ui_kern_pairs` in `games/warcraft-3/menu/menu_fonts.c`, handed over by `UI_SetKernPairs` from `M_Init`; the only row
 is `{ '1', '1', 1 }`. Test: `games/warcraft-3/tests/test_menu_kern_pairs.c`.
 
-The renderer uses this rule for text tags, frames, tooltips and chat. The retail measurements below use
+### Text tags
+
+A text tag does not step at its own size. `UI_SetKernPairs` also calls `re.SetTextStepReference` with the 0.05 tag's
+font size (30, `UI_TEXTTAG_STEP_HEIGHT` in `menu_fonts.c`), and `CL_FloatingTextLayout` draws each tag with
+`DRAW_REFERENCE_STEPS` and `drawText_t.stepEm`, the tag's exact em (height × 600), which `TE_TEXT_TAG` carries since
+protocol 70 because the font size rounds it (size 20 is height 0.046: font 28, 33.6 px at 720 lines, where 1.29.2 uses
+0.046 × 720 = 33). `R_RunStep` takes each glyph's combined step (`R_RunAdvance`: box rounded out, truncated kern, the game's
+pair) from the reference font at the screen's pixels, then scales it by the tag's em in whole screen pixels over the
+reference em in whole screen pixels and rounds. A glyph from a fallback font, and the pair across it, steps by the
+plain rule. Measuring, wrapping and drawing all step through `R_RunStep`. Tests:
+`tests/test_renderer_font_reference_steps.c`, `client_tent.a_texttag_steps_from_the_reference_size`,
+`menu_kern_pairs.text_tags_step_from_the_005_tag`.
+
+The reference em is round(0.05 × screen lines): 30, 36, 38, 40 and 54 px at 600, 720, 768, 800 and 1080 lines. The
+kern triples measured at those five heights all follow from it, so the reference height scales with the screen and is
+not 36 px fixed.
+
+The renderer uses the plain rule for frames, tooltips and chat. The retail measurements below use
 FRIZQT except for the synthetic font control.
 
 ## Measured in 1.29.2
@@ -79,7 +96,7 @@ Kerned pairs, as one period of the pair repeated, with the steps rounded out:
 | `11` `11` | 12 | 20 | 9.4 | 0.75 |
 
 A kern of one or two pixels lands as anything from none to twice it: these are tags, which scale whole steps from a
-reference height ([below](#separating-the-base-step-from-the-kern), #1403). #905's size 15 steps from `A` to `I` (20 14 17 17 13 9 19 18) are the ink boxes at one
+reference height ([below](#separating-the-base-step-from-the-kern), [in the engine](#text-tags)). #905's size 15 steps from `A` to `I` (20 14 17 17 13 9 19 18) are the ink boxes at one
 scale (20.0 14.2 16.3 17.2 12.9 10.3 18.1 18.1), each within 1.3 pixels.
 
 The engine's size 20 tags at 1280x720 step `H` 24, `o` 19, `I` 8 and `H H` 32, as 1.29.2's; stepped by the box
@@ -135,8 +152,6 @@ The extra pixel follows the character pair even with no font kern. A global kern
 
 ## Differences that remain
 
-- A text tag steps by the label rule at its own size. It does not scale whole steps from the 36 px reference
-  height, so some tag sizes differ from the table above by a pixel ([#1403](https://github.com/saschb2b/open-work-work/issues/1403)).
 - A glyph draws its ink from the pen, where 1.29.2 draws its bitmap there, so the ink sits up to a pixel left of
   1.29.2's; the steps, and so a line's width, are the same.
 

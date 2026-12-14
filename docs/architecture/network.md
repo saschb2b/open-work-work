@@ -158,6 +158,11 @@ presentation relationships; when neither is set, game-specific renderers may tre
 packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDeltaEntity` round-trip test; WC3 snapshot flag tests live in
 `games/warcraft-3/tests/test_server_net.c`.
 
+Protocol version 70 adds a float after a `TE_TEXT_TAG`'s font: the tag's exact em in UI pixels at 600 lines
+(height × 600, before the font size rounds it). The client takes the tag's whole-pixel glyph steps at the 0.05 tag's
+size and scales them to that em, as 1.29.2 spaces every text tag
+([text glyph spacing](../text-glyph-spacing.md)). A v69 client would misread the message.
+
 Protocol version 69 adds `UILABEL_CLIP` to `uiLabel_t.flags`: the client clips the text at its frame's left and right
 edges, and a cut line (`UILABEL_CUT_AT_WRAP`) keeps the letter across the edge for the clip to cut, as 1.29.2 cuts a
 multiboard cell ([multiboard cells](../games/warcraft-3/multiboard-and-texttag.md#hud)). A v68 client would drop that
