@@ -2866,7 +2866,9 @@ static bool follow_target_is_valid(edict_t const *self, edict_t const *target) {
         level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
         return false;
     }
-    return G_PlayerTreatsPlayerAsAlly(self->s.player, owner);
+    /* #1602: a unit without a weapon follows an enemy it is sent at (1.29.2, disarm-orders.j: a Footman without Aatk
+     * given smart on an enemy Footman kept order 851971 and stopped 129 from it). Only allies could be followed. */
+    return G_PlayerTreatsPlayerAsAlly(self->s.player, owner) || !S_UnitWeaponsOn(self);
 }
 
 static bool follow_can_auto_attack(edict_t const *self) {
