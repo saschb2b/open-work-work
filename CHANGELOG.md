@@ -24,6 +24,8 @@ Set Quick Cast spell by spell, explore widescreen menus and carry more items in 
 
 ### LAN, internet and replays
 
+- **Only the host can save when Host Keeps Saves is enabled.** Turn it on under Advanced Options to keep the whole map off guests’ computers. It starts off.
+- **Hidden units stay hidden when you join a match.** Starting positions, lightning beams and private minimap pings no longer give away unseen activity.
 - **Games stay on the LAN list while their hosts are available.** A slow reply no longer makes a game disappear as you click Join.
 - **The fog of war hides enemy movements.** The camera and rally flags stop tracking enemies you lose sight of. Clicks and Alt-click signals only target visible units.
 - **In a co-op campaign only the host skips a cinematic.** A guest's Escape no longer ends a scene the host is
@@ -49,6 +51,15 @@ Set Quick Cast spell by spell, explore widescreen menus and carry more items in 
 
 ### Units, combat and sight
 
+- **Computer allies send help when your buildings come under attack.** Idle troops and nearby units returning home can join the defence.
+- **Area scrolls and runes reach units touching the edge of the effect.** This includes healing, mana, regeneration, restoration, speed, resurrection and shielding.
+- **Dryads wait for your order to damage summons with Abolish Magic.** Autocast still removes buffs.
+- **Summons taken by Control Magic expire again.** A timed summon gets its full lifetime from the cast. Other summons last 60 seconds.
+- **Devour digests swallowed units again.** Kodo Beasts and devouring creeps drain five life per second while their prey keeps regenerating.
+- **Neutral shops wait two seconds before opening.** Sold-out items and mercenaries return just after their restock interval.
+- **Taunt accounts for the size of the Mountain Giant and its targets.** It also skips enemies the player cannot see.
+- **Wards can’t be placed on impassable terrain.** A refused cast on a rock or cliff costs no mana.
+- **Spells that allow neutral targets can hit Neutral Passive units.** This includes Polymorph, Cripple, Curse, Faerie Fire, Cyclone, Ensnare and Web.
 - **A unit a map gives Cargo Hold (Orc Burrow) is unarmed.**
   It flees when hit, never strikes on Hold Position and walks to an enemy it is ordered to attack, as in 1.29.2;
   it used to hit back.
@@ -151,6 +162,13 @@ Set Quick Cast spell by spell, explore widescreen menus and carry more items in 
 
 ### Custom maps and scripts
 
+- **DotA creep waves cause shorter pauses, especially at night.** Large maps spend less time checking auras and Shadow Meld.
+- **BattleShips PRO keeps Player 12 on the kill board.** Changes sent to the old vote board no longer affect the next scoreboard.
+- **Buildings placed by script on blocked ground stay on the requested cliff level.** A Barracks on high ground no longer slides down the cliff.
+- **Scripts can order Devour Magic at a point.** A Destroyer now accepts the order and casts it.
+- **Instant spells trigger their order event before their cast events.** This includes Wind Walk, Avatar and War Stomp.
+- **A Peon leaving a completed Burrow issues an immediate order before harvesting.** Map triggers now see both events.
+- **Scripts can set a unit’s total armor.** The value includes active bonuses. Losing a bonus later reduces the total.
 - **Large custom maps run more smoothly.** The game spends less time looking up abilities and active effects each tick.
 - **A unit's base damage read by map scripts includes damage upgrades.**
   `BlzGetUnitBaseDamage` of an Archer reads 18 after Marksmanship, as in 1.29.2, instead of the unupgraded 15.
@@ -211,6 +229,10 @@ Set Quick Cast spell by spell, explore widescreen menus and carry more items in 
 
 ### Looks and sound
 
+- **Wisp portraits show drifting cyan particles again.** Other portraits with particle effects animate them too.
+- **Invisible units cast lighter shadows for their owner.** The shadow fades along with the unit.
+- **Force walls show separate streaks of light.** Each streak fades from white at the base to blue at the top.
+- **Trees beyond the playable area appear in silhouette.** Trees right at the boundary keep their colour.
 - **Icons, the minimap and menu art stay smooth in small windows.** Pictures drawn below their size, such as command
   and inventory icons, minimap icons, button art and the launcher's emblem, no longer look jagged or shimmer at
   1280x720 and below.

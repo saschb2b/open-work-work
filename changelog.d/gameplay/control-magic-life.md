@@ -1,1 +1,0 @@
-- **Control Magic's summons run out.** A summon taken by a Spell Breaker dies after 60 seconds, or after its whole timed life again, as in 1.29.2; it used to stay forever or keep its old timer.
