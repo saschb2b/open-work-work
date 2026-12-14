@@ -28,7 +28,7 @@ is put down, and what of it is World Editor's data and what is not measured. It 
   highest of its list and one more, counting up through the paste, so no two objects share one.
 - **Mirrored and turned.** The offsets from the main object go through the same 2x2 matrix Symmetry uses
   ([symmetry](symmetry.md)), and so do the facings (`Ed_TurnFacing`): a footman facing east, turned 90 CW, faces
-  south. A building keeps its facing (`Ed_UnitFixedFacing`: a unit whose type has a fixed facing, as at placement).
+  south. A building, item or start location keeps its facing (`Ed_UnitFixedFacing`, as Symmetry's copies do).
   A mirrored doodad is the same model with its angle mirrored, not a mirror image: a model has no mirrored form. The
   main object's own place does not move, so the paste still lands under the pointer.
 - **A start location** is pasted only while its player has none on the map (after a cut, that is); a second one
