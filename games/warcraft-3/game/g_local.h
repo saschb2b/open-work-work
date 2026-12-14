@@ -41,6 +41,7 @@
 #define MAX_JASS_DIALOGS 512 // dialogs; bounds live handles, freed slots are reused; was 64, Footmen Frenzy makes 256 at init (10 per-slot arrays over 25 slots)
 #define MAX_JASS_DIALOG_BUTTONS 2048 // buttons; bounds live handles, freed slots are reused; was 256, raised with the dialogs for per-slot dialog arrays
 #define JASS_DIALOG_SLOT_BITS 16 // bits; low id bits hold slot+1 (fits 65535 buttons), high bits the reuse generation
+#define BOT_TOWN_TREES 8 // trees; 1.29.2's woodcutting list of a computer town held 8 in every probe (#1226); bounds botTown_t.trees
 #define MAX_JASS_DIALOG_TEXT 512 // bytes; bounds retained dialog messages; used by save and UI serialization
 #define MAX_JASS_DIALOG_BUTTON_TEXT 192 // bytes; bounds retained choice labels; used by save and UI serialization
 #define MAX_JASS_DIALOG_UI_BUTTONS 12 // buttons; stock template has no scrolling container; excess choices are logged
@@ -3092,6 +3093,11 @@ typedef struct {
     vec2_t origin; /* the hall's position, as last seen standing */
     edict_t *hall; /* the standing hall; NULL once it is lost, until a hall stands at the site again */
     uint32_t spawn_time; /* the hall's, so a recycled edict is not taken for it */
+    /* The woodcutting list (G_BotNextTree): filled at the town's first wood pass and kept, its woodcutters sent to
+     * its slots in turn. tree_spawn holds each tree's spawn_time, so a freed and reused edict is not taken for it. */
+    edict_t *trees[BOT_TOWN_TREES];
+    uint32_t tree_spawn[BOT_TOWN_TREES];
+    uint32_t ntrees, nexttree; /* slots in use; the slot the next woodcutter goes to */
 } botTown_t;
 
 /* AI policy switches queried by acquisition, economy and captain decisions. */
