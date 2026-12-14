@@ -133,7 +133,7 @@ Some spells take effect inside the order call, with no turn and no cast point, w
 |---|---|---|
 | Divine Shield, Wind Walk, Berserk, Avatar, Bladestorm | none | none |
 | Fan of Knives | none | the Warden's `castbsw`, 0.83 s |
-| Every item use (potions, scrolls, wands, targeted or not) | none | none |
+| Every item use (potions, scrolls, wands, targeted or not); one at a point or a unit turns first ([item turn](#an-items-turn)) | none | none |
 | Immolation, Mana Shield, Defend (toggles) | none | none |
 
 Nothing in the data marks a spell instant: it belongs to the ability class. Of the instant spells, only Fan of
@@ -145,7 +145,31 @@ effect hides the Blademaster and ends his order, which cuts the cast, `ENDCAST` 
 ([Mirror Image timing](illusions.md#mirror-image-timing)).
 
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
-every instant caster measured.
+every instant caster measured. Afterwards the caster acquires nothing until its next ordinary order
+([the hold after an instant cast](instant-cast-acquire-hold.md)).
+
+### An item's turn
+
+An item's use at a point or a unit has no cast point, but its caster turns to the target first
+(`tools/parity/probes/item-use-order.j`, issue #1563). A Paladin facing east, ordered by `UnitUseItemPoint` and
+`UnitUseItemTarget`, fired its use's CAST, EFFECT and ENDCAST on one frame:
+
+| Use | 1.29.2 | Engine |
+|---|---|---|
+| Flare Gun at a point 300 south (90 degrees off), slot 1 or 3 | 0.11 s | 0.10 s |
+| Goblin Land Mines at a point 200 south, a walk into range | 0.41 s | 0.30 s |
+| Wand of Illusion on a Footman ahead | 0.00 s | 0.00 s |
+| Potion of Healing | 0.00 s | 0.00 s |
+
+The mine's walk takes its first step in the order's frame, where 1.29.2 turns as it starts
+([#1491](https://github.com/saschb2b/open-work-work/issues/1491)). Not measured: the turn's tolerance for an item
+(the engine takes the spell's 11.7 degrees) and a unit target behind the caster.
+
+How the engine does it: `spell_cast_faces` (`s_spell.c`) no longer lets an item's cast face anything, so the cast
+thinker turns the caster as it turns a spell's caster. A turn starts the frame after it begins: `spell_cast_start`
+keeps the turn's first frame in `channel_t.phase_end`, and `spell_cast_think` turns only after it. A script's order
+runs before `G_RunEntities`, so the thinker turned a whole frame in the order's frame, and a 90 degree turn cost
+nothing. Test: `wc3_item_cast_turn.*`.
 
 Lighting Immolation or Mana Shield is such a cast (issue #1381; `build/retail/heroprobe.py nightelf` round 7 and
 `neutral` round 9). `immolation` and `manashieldon` fired CHANNEL, CAST, EFFECT, FINISH and ENDCAST inside the order
@@ -468,8 +492,8 @@ weapon's reach is untested; the larger-of rule is a guess there. Test: `games/wa
 ## How the engine casts
 
 Every accepted cast goes through `spell_cast_begin`, or through `spell_begin_target_approach` when the target is
-out of range. A cast with nothing to wait for (an instant spell, an item, or a caster facing its target with no
-cast point and no backswing) takes effect at once in `spell_cast_now`. Any other cast gets a thinker,
+out of range. A cast with nothing to wait for (an instant spell, an item's use facing its target, or a caster facing
+its target with no cast point and no backswing) takes effect at once in `spell_cast_now`. Any other cast gets a thinker,
 `S_SpellTargetApproachThink`, whose `channel_t.phase` (`castPhase_t`) walks through the phases:
 
 1. `CAST_APPROACH`: the Move order brings the caster into range.

@@ -55,6 +55,7 @@ static umove_t attack_move_ranged_cooldown;
 #define ID_POISON_ORB_ABILITY MAKEFOURCC('A','p','o','2')
 #define ID_ORB_OF_SLOW MAKEFOURCC('o','s','l','o')
 #define ID_ORB_SLOW_ABILITY MAKEFOURCC('A','I','s','b')
+#define ATTACK_HELD_HIT_BACK 300.0f // world units; 299-300 in tsc5.j/tsc9.j, 300 in flee-distance.j; how far a held or unarmed unit's hit attack-moves it (S_AttackHitBack)
 
 /* Any carried orb whose AbilityData DataE1 == 2 (Enabled Attack Index = 2,
  * retail Iob5 on AIfb/AIcb/AIll/AIob/AIpb/AIzb/AIsb/AIdf) or legacy oven/oslo
@@ -837,6 +838,38 @@ static void attack_survived_hit(edict_t *target, edict_t *attacker, int damage) 
     S_TryUnitAIHitCast(target, attacker, life_before_hit);
 }
 
+/* The Attack order 1.29.2 gives a hit unit that does not retaliate: to the point ATTACK_HELD_HIT_BACK straight away
+ * from its attacker (a held unit, attack_answer_hit; one that cannot fight back, S_AttackFleeHit). An attacker on the
+ * unit's own spot leaves no direction: it attack-moves where it stands (not measured). True when the order is taken. */
+bool S_AttackHitBack(edict_t *target, edict_t const *attacker) {
+    vec2_t const away = Vector2_sub(&target->s.origin2, &attacker->s.origin2);
+    float const len = Vector2_len(&away);
+    vec2_t const point = len > 0.0f ? Vector2_mad(&target->s.origin2, ATTACK_HELD_HIT_BACK / len, &away)
+                                    : target->s.origin2;
+    return unit_issueorder(target, "attack", &point);
+}
+
+/* A unit that can fight back answers a hit: retaliation, or an issued "attack" while an instant cast holds it. TURN is
+ * a creep walking home that turns on the hit; HELD is the hold as it stood before the hit's own reactions. */
+static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, bool held) {
+    if (S_UnitAbilityEvent(target, A_NO_RETALIATE)) return;
+    /* Fix (#1521): a unit an instant cast holds answers its first hit with an attack-move to the point 300 behind it,
+     * away from its attacker: 1.29.2's Demon Hunter fired the ISSUED point event with no target unit and read
+     * GetUnitCurrentOrder = attack (imr3.j, tsc5.j); attackers east, north, west 400 and north 900 gave points 300
+     * west, south, east and south (tsc9.j). It took on the enemy beside it on the way. Retaliation issues nothing. An
+     * attacker on the unit's own spot leaves no direction: it attack-moves where it stands (not measured). */
+    if (held && target->orders->acquire_held) {
+        S_AttackHitBack(target, attacker);
+        return;
+    }
+    S_UnitAbilityEvent(target, A_AUTO_COMBAT_START);
+    order_attack_internal(target, attacker, ATTACK_RETALIATION);
+    if (target->goalentity == attacker && target->currentmove && target->currentmove->proc == CAbilityAttack) {
+        if (turn) G_CreepGuardExplicitOrder(target);
+        G_CreepGuardAutoCombat(target);
+    }
+}
+
 static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, bool primary_attack,
                              bool is_attack, uint32_t arrow_code, uint32_t arrow_level,
                              uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type) {
@@ -933,6 +966,10 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
             attack_finish_after_combat(attacker, target, "target_killed");
         return true;
     }
+    /* Read before the hit's own reactions: a hold that a cast answering this hit sets (an AI's Mana Shield, through
+     * S_TryUnitAIHitCast in attack_survived_hit) is for the next hit, not this one (#1521). Read after it, the AI's
+     * own hit cast turned this hit into an issued "attack" (wc3_ai_cast_forms.mana_shield_checks_life_before_the_hit). */
+    bool const held = target->orders && target->orders->acquire_held;
     attack_survived_hit(target, attacker, damage);
     G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
     if (is_attack) G_BotFleeHit(target, attacker, target->health.value + damage); /* steps back (#868, #1372) */
@@ -945,15 +982,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     if (idle && S_SpellIsEnemy(target, attacker) && !attack_can_retaliate(target, attacker) &&
         (!target->currentmove || target->currentmove->proc != CAbilityAttack) && S_AttackFleeHit(target, attacker)) {
     } else if (can_attack(target) && idle && S_SpellIsEnemy(target, attacker)) {
-        if (!S_UnitAbilityEvent(target, A_NO_RETALIATE)) {
-            S_UnitAbilityEvent(target, A_AUTO_COMBAT_START);
-            order_attack_internal(target, attacker, ATTACK_RETALIATION);
-            if (target->goalentity == attacker && target->currentmove &&
-                target->currentmove->proc == CAbilityAttack) {
-                if (turn) G_CreepGuardExplicitOrder(target);
-                G_CreepGuardAutoCombat(target);
-            }
-        }
+        attack_answer_hit(target, attacker, turn, held);
     } else if (target->pain) {
         target->pain(target);
     }
@@ -1673,6 +1702,8 @@ static bool attack_target_out_of_swing_range(edict_t *ent) {
  * disable-chase lifecycle. */
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     if (S_UnitIsDisarmed(attacker) || !S_AttackCanTarget(attacker, target)) return false;
+    /* An instant cast's hold: the unit acquires nothing itself until its next ordinary order (#1521). */
+    if (attacker->orders && attacker->orders->acquire_held) return false;
     /* Fix (#1384): nobody acquires a unit Sleep holds; 1.29.2's idle Dreadlord and Footman left a slept Footman alone
      * for the 13 s logged (build/retail/sleep.j). The engine acquired it once the 2 s grace ended and woke it. */
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_SLEEPING)) return false;
@@ -1928,9 +1959,12 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
         self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0;
     self->goalentity = target;
     self->unit_state->attack_target_spawn_time = target->spawn_time;
-    /* Birth and other non-attack moves can leave a long wait on the unit.
-     * Preserve waits only while an authored weapon cooldown is still active. */
-    if (!attack_is_cooling_down(self)) self->wait = 0.0f;
+    /* Birth and other non-attack moves can leave a long wait on the unit. Fix (#1558): the weapon cooldown is a
+     * deadline of its own, which the walk waits for (ai_attack_walk), so the order clears the wait during it too. A
+     * swing stopped before its hit left its damage-point wait (0.5 s for a Footman), which the order kept while the
+     * cooldown ran: re-ordered 0.2 s before the cooldown's end, a Footman swung 0.5 s after the order, where 1.29.2's
+     * swung at the cooldown's end (tools/parity/probes/attack-cooldown-order.j). */
+    self->wait = 0.0f;
     attack_walk(self);
 }
 

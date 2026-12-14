@@ -21,9 +21,11 @@ When they hold, `T_Damage` calls `S_AttackFleeHit` (`skills/s_attack_flee.c`). T
 - It is channelling or casting.
 - Its owner cannot see the attacker (`S_UnitIsHiddenFromPlayer`, `G_FowPlayerCanHoverEntity`).
 
-Otherwise it gives the unit an Attack order (`G_IssuePointOrderById`, 851983) to the point `FLEE_DISTANCE` (300)
-straight away from the attacker. That is the ordinary point Attack, so it raises `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER`
-and `GetUnitCurrentOrder` reads 851983 until the unit stands. An armed unit that does hit back retaliates as before:
+Otherwise `S_AttackHitBack` (`skills/s_attack.c`) gives the unit an Attack order (851983) to the point
+`ATTACK_HELD_HIT_BACK` (300) straight away from the attacker. A unit an instant cast holds answers its hit with the
+same order ([The hold after an instant cast](instant-cast-acquire-hold.md), #1594). That is the ordinary point
+Attack, so it raises `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `GetUnitCurrentOrder` reads 851983 until the unit
+stands. An armed unit that does hit back retaliates as before:
 no event, and its current order reads 0. Both games agree on that.
 
 ## Measured
@@ -47,8 +49,7 @@ Player 1 unit hits it once for 10 (`UnitDamageTarget`, attack true).
 | `unarmed-flee.j` | hit by its own player's unit | stands |
 
 `flee-sight.j` also hit units 900 and 1500 away just after setting the time of day to 12. Neither ran. That may be
-cliffs between them, or the day sight only applying later. #1594 measured the same Attack order, 300 away, for units
-that an instant cast holds. Those units take it even though they are armed.
+cliffs between them, or the day sight only applying later.
 
 ## Differences that remain
 
