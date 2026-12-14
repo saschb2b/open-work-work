@@ -233,7 +233,11 @@ static void unit_install_stand_move(edict_t *self) {
      * (its Morph animation ran out) keeps the morph's order too, as 1.29.2 kept it to the end of Dur (#1382); the hold's
      * end ends it (spell_hold_end). */
     if (!S_SpellIsChanneling(self) && !(G_GetCurrentOrderId(self) && S_SpellIsHeld(self))) G_EndCurrentOrder(self);
-    unit_setmove(self, unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
+    /* Fix (#1486): a channelling caster's stand loop keeps the stand it has. Life Drain's first pulse put its caster in
+     * combat, so the loop's end swapped stand for stand ready, and that move change (A_MOVE_LEAVE) cut the channel 1.3 s
+     * after EFFECT; 1.29.2's Dark Ranger drained on. */
+    unit_setmove(self, S_SpellIsChanneling(self) && self->currentmove && self->currentmove->think == ai_stand
+                 ? self->currentmove : unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
 }
 
 void unit_stand_no_queue(edict_t *self) {
