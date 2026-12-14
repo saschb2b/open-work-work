@@ -1,18 +1,32 @@
 #include "s_skills.h"
 
-#define LOCUST_SEEKING 1u // state ID; member is flying toward an eligible target
-#define LOCUST_ATTACKING 2u // state ID; member is applying swarm attacks to its target
-#define LOCUST_RETURNING 3u // state ID; member has left combat and is returning to its host
-#define LOCUST_REACQUIRE_MS 250u // milliseconds; bounds idle target scans while allowing prompt retargeting
+/* A locust's trip, measured in 1.29.2 (tools/parity/probes/locust-swarm.j, #1810, locust-swarm.md): it flies to a
+ * point within Area of the caster, takes the nearest enemy there, bites it once and flies to the next point; after a
+ * bite fired with DataE credit it flies home first and heals DataD times its credit. */
+#define LOCUST_SEEKING 1u // state ID; member is flying to its roam point, where it picks a target
+#define LOCUST_ATTACKING 2u // state ID; member is flying to its target for one bite
+#define LOCUST_RETURNING 3u // state ID; member is flying home to turn its credit into the caster's life
 #define LOCUST_MAX_ATTACKERS_PER_TARGET 256u // members; avoids assigning the full swarm to one target
 #define LOCUST_RECALL_GRACE_MS 8000u // milliseconds; lets idle swarm members disperse before retirement
-/* Idle flight is a loose, continually changing cloud, not a fixed ring.
- * Fractions are presentation approximations; Area remains the authored limit. */
-#define LOCUST_IDLE_RADIUS_FRACTION 0.78f
+#define LOCUST_ARRIVAL 1.0f // world units; a member this near its roam point has reached it
 /* The locust's real model has Walk and Death but no Attack sequence. */
 static umove_t locust_walk_move = { .animation = "walk" };
 
 static void locust_begin_return(edict_t *member, locustMember_t *state, edict_t *caster);
+
+/* The next roam point: within Area of the caster, uniform in angle and in radius, as 1.29.2's turnaround points (13
+ * to 754 from the Crypt Lord for Area 800). A hash of the member's release index and the time keeps it deterministic
+ * across save/load and network peers. */
+static void locust_roam(locustMember_t *state, locustSwarm_t const *swarm, edict_t const *caster) {
+    uint32_t h = (state->release_index + 1u) * 0x9E3779B1u ^ G_Time() * 0x85EBCA77u;
+    h ^= h >> 15, h *= 0x2C1B3C6Du, h ^= h >> 12, h *= 0x297A2D39u, h ^= h >> 15;
+    float const angle = (float)(h & 0xFFFFu) / 65536.0f * 2.0f * (float)M_PI;
+    float const radius = (float)(h >> 16) / 65536.0f * swarm->area;
+    state->roam = (vec2_t){ caster->s.origin2.x + cosf(angle) * radius, caster->s.origin2.y + sinf(angle) * radius };
+    state->state = LOCUST_SEEKING;
+    state->target = NULL;
+    state->target_spawn_time = 0;
+}
 
 static bool locust_reference_valid(edict_t *ent, uint32_t spawn_time) {
     return ent && ent->inuse && ent->spawn_time == spawn_time;
@@ -78,8 +92,7 @@ static void locust_spawn_one(edict_t *controller, locustSwarm_t *swarm) {
     member->controller = controller;
     member->controller_spawn_time = controller->spawn_time;
     member->release_index = swarm->released;
-    member->state = LOCUST_SEEKING;
-    member->next_acquire_ms = G_Time();
+    locust_roam(member, swarm, caster);
     locust->owner = caster;
     locust->summon_ability = swarm->ability;
     locust->think = locust_member_think;
@@ -255,8 +268,7 @@ void locust_member_think(edict_t *member) {
                 S_SpellHeal(caster, state->damage_credit * swarm->heal_factor);
             state->damage_credit = 0.0f;
             if (swarm->recalling) { locust_member_retire(member); return; }
-            state->state = LOCUST_SEEKING;
-            state->next_acquire_ms = now;
+            locust_roam(state, swarm, caster);
         }
         return;
     }
@@ -269,51 +281,31 @@ void locust_member_think(edict_t *member) {
          !S_SpellIsAliveTarget(target) || !S_SpellIsEnemy(caster, target) ||
          !S_AttackCanTarget(member, target) ||
          Vector2_distance(&target->s.origin2, &caster->s.origin2) > swarm->area)) {
-        state->target = NULL;
-        state->target_spawn_time = 0;
-        state->state = LOCUST_SEEKING;
         if (state->damage_credit >= swarm->return_threshold && state->damage_credit > 0.0f) {
             locust_begin_return(member, state, caster);
             return;
         }
+        locust_roam(state, swarm, caster);
     }
-    if (state->state == LOCUST_SEEKING && now >= state->next_acquire_ms) {
+    /* Fix (#1810): a target is taken only at the roam point; the engine scanned every 250 ms from anywhere. */
+    if (state->state == LOCUST_SEEKING) {
+        if (locust_steer(member, &state->roam) > LOCUST_ARRIVAL) return;
         target = locust_find_target(member, swarm);
-        state->next_acquire_ms = now + LOCUST_REACQUIRE_MS;
-        if (target && S_AttackCanTarget(member, target) && S_LocustAttackWeapon(member, target)) {
-            state->state = LOCUST_ATTACKING;
-            state->target = target;
-            state->target_spawn_time = target->spawn_time;
-            state->next_attack_ms = now;
+        if (!target || !S_AttackCanTarget(member, target) || !S_LocustAttackWeapon(member, target)) {
+            locust_roam(state, swarm, caster);
+            return;
         }
-    }
-    if (state->state != LOCUST_ATTACKING || !state->target) {
-        /* Retail locusts continuously range around the caster rather than
-         * occupying equally spaced points on a small, fixed-radius ring.
-         * Two incommensurate oscillations provide independent, deterministic
-         * heading/range changes per release index, with no new save state. */
-        float const phase = (float)state->release_index * 2.39996323f;
-        float const seconds = (float)(now - swarm->start_ms) * 0.001f;
-        float const max_radius = MAX(0.0f, swarm->area * LOCUST_IDLE_RADIUS_FRACTION);
-        float const min_radius = MIN(max_radius, MAX(48.0f, caster->collision + 40.0f));
-        float const range_fraction = 0.1f + 0.75f *
-            (0.5f + 0.5f * sinf(seconds * 0.43f + phase * 0.73f));
-        float const radius = min_radius + (max_radius - min_radius) * range_fraction;
-        float const angle = phase + seconds * (0.50f + 0.12f * sinf(phase * 1.31f)) +
-            0.5f * sinf(seconds * 0.27f + phase * 1.7f);
-        vec2_t const roaming = { caster->s.origin2.x + cosf(angle) * radius,
-                                 caster->s.origin2.y + sinf(angle) * radius };
-        locust_steer(member, &roaming);
-        return;
+        state->state = LOCUST_ATTACKING;
+        state->target = target;
+        state->target_spawn_time = target->spawn_time;
+        state->next_attack_ms = now;
     }
 
     target = state->target;
     if (!locust_reference_valid(target, state->target_spawn_time)) return;
     unitAttack_t const *weapon = S_LocustAttackWeapon(member, target);
     if (!weapon || !S_AttackCanTarget(member, target)) {
-        state->target = NULL;
-        state->target_spawn_time = 0;
-        state->state = LOCUST_SEEKING;
+        locust_roam(state, swarm, caster);
         return;
     }
     reach = MAX(32.0f, weapon->range + target->collision);
@@ -324,8 +316,11 @@ void locust_member_think(edict_t *member) {
     }
     if (now >= state->next_attack_ms) {
         uint32_t const member_generation = member->spawn_time;
-        uint32_t const target_generation = target->spawn_time;
         float const cooldown = MAX(0.1f, weapon->cooldown);
+        /* Fix (#1810): one bite, then away; home if the credit before this bite reached DataE. 1.29.2's locust fires
+         * a missile and has chosen its next flight before it lands: it went home after its third bite (credit 0, 14,
+         * 27 when firing), the engine after the second (27 once the bite had landed) and stayed for more bites. */
+        bool const home = state->damage_credit >= swarm->return_threshold && state->damage_credit > 0.0f;
         float actual = S_LocustAttackHit(member, target);
         /* Combat callbacks may synchronously retire an attacker or victim. */
         if (!member->inuse || member->spawn_time != member_generation || M_IsDead(member)) return;
@@ -333,26 +328,9 @@ void locust_member_think(edict_t *member) {
         if (!state) return;
         state->next_attack_ms = now + (uint32_t)MAX(100.0f, cooldown * 1000.0f);
         state->damage_credit += actual;
-        if (state->damage_credit >= swarm->return_threshold && state->damage_credit > 0.0f)
-            locust_begin_return(member, state, caster);
-        else if (!target->inuse || target->spawn_time != target_generation || M_IsDead(target)) {
-            state->target = NULL;
-            state->target_spawn_time = 0;
-            state->state = LOCUST_SEEKING;
-        }
+        if (home) locust_begin_return(member, state, caster);
+        else locust_roam(state, swarm, caster);
     }
-}
-
-void S_LocustSwarmAttackLanded(edict_t *attacker, edict_t *target, float actual_damage) {
-    locustMember_t *member = G_GetLocustMember(attacker);
-    locustSwarm_t *swarm;
-    if (!member || member->state != LOCUST_ATTACKING || actual_damage <= 0.0f ||
-        !locust_reference_valid(member->target, member->target_spawn_time) || member->target != target ||
-        !locust_reference_valid(member->controller, member->controller_spawn_time) ||
-        !(swarm = G_GetLocustSwarm(member->controller)) || !swarm->active) return;
-    member->damage_credit += actual_damage;
-    if (member->damage_credit >= swarm->return_threshold)
-        locust_begin_return(attacker, member, attacker->owner);
 }
 
 static bool locust_swarm_validate(edict_t *caster, abilityitem_t const *spell) {

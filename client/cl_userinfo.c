@@ -4,7 +4,7 @@
  * The client names none of them: the flag on the cvar decides what is sent, the game what each means. */
 #include "client.h"
 
-#define CL_USERINFO_MAX 8 // cvars; CVAR_USERINFO preferences whose last sent value is kept (one is registered)
+#define CL_USERINFO_MAX 8 // cvars; CVAR_USERINFO preferences whose last sent value is kept (three are registered)
 
 static struct {
     char name[64], value[64];
@@ -61,6 +61,7 @@ TEST(client_userinfo, preferences_go_before_begin_and_on_change) {
     char saved[16];
 
     T_ASSERT(Cvar_Flags("cl_game_timer") & CVAR_USERINFO);
+    T_ASSERT(Cvar_Flags("cl_quick_cast") & CVAR_USERINFO); /* the game's default for spells without their own (#2136) */
     strlcpy(saved, Cvar_String("cl_game_timer", "0"), sizeof(saved));
     Cvar_Set("cl_game_timer", "0");
     SZ_Init(&cls.netchan.message, data, sizeof(data));

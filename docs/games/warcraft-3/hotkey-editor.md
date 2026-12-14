@@ -9,8 +9,10 @@ Cancel both lead back to Gameplay: every change is already written. The page edi
 Code: `games/warcraft-3/common/hotkeys.c` (game knowledge: which files hold the buttons, the Grid, a unit's cards,
 edits of the file's text; pure, shared by the menu and the tests), `games/warcraft-3/menu/screens/options_hotkeys.c`
 (the page). Tests: `games/warcraft-3/tests/test_hotkeys.c` (`tools/oww.py test core 'hotkeys.*'`),
-`test_menu_hotkeys.c` (`tools/oww.py test menu 'menu_hotkeys.*'`), `games/warcraft-3/game/tests/t_hotkeys_grid.c`
-(`tools/oww.py test wc3-engine 'wc3_hotkeys_grid.*'`: the game's own card under a Grid file).
+`test_menu_hotkeys.c` (`tools/oww.py test menu 'menu_hotkeys.*'`), `test_menu_hotkeys_quick_cast.c`
+(`tools/oww.py test menu 'menu_hotkeys_quick_cast.*'`: [Quick Cast of one ability](#quick-cast-of-one-ability)),
+`games/warcraft-3/game/tests/t_hotkeys_grid.c` (`tools/oww.py test wc3-engine 'wc3_hotkeys_grid.*'`: the game's
+own card under a Grid file).
 
 ## The page
 
@@ -21,6 +23,7 @@ edits of the file's text; pure, shared by the menu and the tests), `games/warcra
 | Units | Heroes (`SCORESCREEN_TAB2`), Units (`SCORESCREEN_TAB1`), Buildings | a hero's rawcode starts with a capital; a building has `isbldg` in `UnitBalance.slk` (TFT) or `UnitUI.slk` (RoC). The split keeps each popup under its 32 items (`UI_MAX_MENU_ITEMS`; a race file has 40 to 45 units) |
 | Unit | the race's units of that kind, by `Name` | |
 | Card | the unit (its command card), the Build button's name (build menu), Hero Abilities (learn menu) | only the cards the unit has |
+| Quick Cast | Default (On) or Default (Off), On, Off | only while an ability's button of the card is chosen: [Quick Cast of one ability](#quick-cast-of-one-ability) |
 
 Below the rows the card is drawn as the 4 by 3 command card: each button's icon (`Art`, `Researchart` on the learn
 menu; the commands' `Art` is a `war3skins.txt` key such as `CommandMove`) and its key in the corner, on a black
@@ -47,6 +50,46 @@ OK's, shorter to fit the row (`HK_BuildButton`, `options_hotkeys.c`); glue page 
 card-shaped view, since the Grid's point is that a key is where the
 button sits; act-then-warn on conflicts and a backup instead of a confirm dialog (`guidance-and-feedback.md`, undo
 beats confirm); a conflict is marked by colour and named in text, not by colour alone (`accessibility.md`).
+
+## Quick Cast of one ability
+
+The button last clicked stays chosen after its key is set or kept (Esc), until another card is shown. When it is an
+ability's own button with a key (`Hotkeys_HasQuickCast`: a rawcode starting with `A`, the card's `Buttonpos` keys),
+the sixth row, Quick Cast, shows its choice (issue [#2136](https://github.com/saschb2b/open-work-work/issues/2136)):
+
+| Item | In the file | The spell's hotkey |
+|---|---|---|
+| Default (On) / Default (Off) | no `QuickCast` line | follows the Interface page's [Quick Cast](quick-cast.md) (`cl_quick_cast`), named in the item |
+| On | `QuickCast=1` in the ability's section | casts at the cursor even with the option off |
+| Off | `QuickCast=0` | waits for the click even with the option on |
+
+The pick is written at once (`menu_hotkeys quickcast <0|1|2>`, `Hotkeys_Set`; a NULL value takes the line away) on
+the same base as a rebind ([A rebind](#a-rebind)), so it turns Custom Keyboard Shortcuts on and a Classic page becomes
+Custom: the game only reads the file with that option on. A file written before the toggle has no `QuickCast` line
+and loads as Default. The note right of the card says what the choice does for the named button.
+
+Space cycles Default, On, Off for the chosen ability, while it waits for its key or after; the waiting note says so.
+
+Design calls (the `game-design` skill; retail has no such toggle, Reforged has one per ability):
+
+- **A popup row above the card, shown only for an ability** (`menus-and-screens.md`, "chunk by frequency and depth",
+  and `guidance-and-feedback.md`, signifiers only where an action exists): the row is the page's existing control,
+  in the slot below Card, so it reads as one more step of choosing; commands, training and research never quick cast,
+  so their buttons get no row. Whether an ability asks for a target is the game's code (`spell_cmd`'s target modes),
+  not the data's, so a no-target spell has the row as well and On reads "casts at the cursor when it needs a target".
+- **Three states, Default naming its value** (`interface.md`, visibility of system state): Default (Off) tells what
+  the key does now without a trip to the Interface page, and a player's change of that option moves every button
+  left at Default.
+- **The state in words, not on the card** (`accessibility.md`, never on colour alone): the row and the note name the
+  button and its choice; the card stays a map of keys, the Grid's point. The note moved right of the card, beside the
+  button it talks about, since the sixth row took the room below the card.
+- **Space for the keyboard** (`accessibility.md`, every action from one input): the page has no keyboard focus to
+  move to a popup, Space is no button's key, and the waiting note names it.
+- **Kept in CustomKeys.txt** (`QuickCast` in the ability's section): the choice travels with the player's hotkeys, to
+  another machine and to a guest's game, as the keys do ([custom keys](custom-keys.md#where-it-is-read)), and a
+  third file was not needed. TODO: 1.29.2's reader with a `QuickCast` line is unmeasured; its profile files carry
+  keys the game does not ask for, so an unknown key is expected to be skipped, issue
+  [#2159](https://github.com/saschb2b/open-work-work/issues/2159).
 
 ## The Grid
 
@@ -97,6 +140,4 @@ map adds.
 
 ## Not yet
 
-- A per-ability Quick Cast toggle (the rest of #570) waits on Quick Cast itself
-  ([PR #1224](https://github.com/saschb2b/open-work-work/pull/1224)).
 - The in-game Esc dialog has no Hotkeys page: the file is the client's, and the server authors that dialog.

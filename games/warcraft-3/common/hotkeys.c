@@ -212,8 +212,9 @@ static bool HK_Assigns(cstring_t line, cstring_t key) {
 }
 
 /* A CustomKeys.txt text with one key set: every assignment of it in the section is replaced (the game's reader
- * answers with any of them), else it is added below the section's header, else the section is added at the end. The
- * player's other lines and comments stay as they are. */
+ * answers with any of them), else it is added below the section's header, else the section is added at the end. A NULL
+ * value takes every assignment of the key away (a button's Quick Cast back to Default). The player's other lines and
+ * comments stay as they are. */
 char *Hotkeys_Set(cstring_t text, cstring_t section, cstring_t key, cstring_t value) {
     hotkeysText_t t = { 0 };
     cstring_t first = NULL;
@@ -227,15 +228,24 @@ char *Hotkeys_Set(cstring_t text, cstring_t section, cstring_t key, cstring_t va
         next = HK_NextLine(line);
         if (HK_Header(line, NULL)) inside = HK_Header(line, section);
         if (inside && HK_Assigns(line, key)) {
-            HK_Append(&t, "%.*s=%s\n", (int)(strchr(line, '=') - line), line, value);
+            if (value) HK_Append(&t, "%.*s=%s\n", (int)(strchr(line, '=') - line), line, value);
             continue;
         }
         HK_Append(&t, "%.*s", (int)(next - line), line);
-        if (line == first && !set) HK_Append(&t, "%s%s=%s\n", next[-1] == '\n' ? "" : "\n", key, value);
+        if (line == first && !set && value) HK_Append(&t, "%s%s=%s\n", next[-1] == '\n' ? "" : "\n", key, value);
     }
-    if (!first) HK_Append(&t, "%s%s[%s]\n%s=%s\n", t.at && t.text[t.at - 1] != '\n' ? "\n" : "", t.at ? "\n" : "",
+    if (!first && value) HK_Append(&t, "%s%s[%s]\n%s=%s\n", t.at && t.text[t.at - 1] != '\n' ? "\n" : "", t.at ? "\n" : "",
                           section, key, value);
     return t.text ? t.text : calloc(1, 1);
+}
+
+/* Whether a card's button has a Quick Cast of its own: an ability's (the rawcode's A) own button, with a key to press.
+ * The commands, training, building and research keep their click (docs/games/warcraft-3/quick-cast.md); whether the
+ * ability asks for a target is the game's code, not the data's, so a no-target spell has the row too and the row says
+ * Quick Cast only acts on a target (docs/games/warcraft-3/hotkey-editor.md). */
+bool Hotkeys_HasQuickCast(hotkeysUnit_t const *in, hotkeysButton_t const *b) {
+    return b->keys == &hotkeys_keys[0] && b->section[0] == 'A' && strlen(b->section) == 4 &&
+           Hotkeys_Value(in->data, in->custom, b->section, b->keys->hotkey);
 }
 
 /* A CustomKeys.txt text with one button's key set to letter, every level of it, and its tooltip made from the

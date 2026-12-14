@@ -105,7 +105,12 @@ Version 251 (browser 111) gives a `morph_end` thinker's `freetime` a meaning (#1
 has two steps, the free EFFECT at the thinker's `spawn_time` and the turn back at `freetime`, which is 0 before the
 first step. Kept by the raw edict record;
 `wc3_hero_morph_revert.metamorphosis_turns_back_a_dur_after_its_effect_through_a_save` saves between the two steps.
-Version 252 (browser 112) reads a `Bam2` status's `data` word as `heroabilitystatus_t.pool`, Anti-magic Shell's
+
+Version 252 (browser 112) replaces `locustMember_t.next_acquire_ms` with `roam` (#1810, [Locust Swarm](locust-swarm.md#measured-in-1292)):
+a locust picks its target at a roam point within `Area` of the caster, as 1.29.2 does, instead of scanning on a
+timer. Kept by the raw component record; `wc3_save.locust_swarm_member_target_and_return_credit_survive_save_load`.
+
+Version 253 (browser 113) reads a `Bam2` status's `data` word as `heroabilitystatus_t.pool`, Anti-magic Shell's
 absorb pool as a float (#1829, [Anti-Magic Shell](anti-magic-shell.md#data-flow)). Same bytes, new meaning;
 `wc3_ams_real_pool.a_save_keeps_a_fractional_pool`.
 

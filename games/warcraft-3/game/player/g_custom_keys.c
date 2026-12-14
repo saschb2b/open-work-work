@@ -19,6 +19,7 @@ typedef enum {
     CUSTOM_KEY_HOTKEY, /* one character, or a comma list of one per level; 512 is Esc */
     CUSTOM_KEY_POS,    /* x,y with x 0..3 and y 0..2 */
     CUSTOM_KEY_TIP,    /* any text */
+    CUSTOM_KEY_FLAG,   /* 0 or 1 */
 } customKeyKind_t;
 
 /* The keys CustomKeyInfo.txt lists; the profile files spell some with another case (UnButtonpos), and lookups ignore
@@ -50,6 +51,7 @@ static customKeyField_t const custom_key_fields[] = {
     { "Researchtip", CUSTOM_KEY_TIP },
     { "Revivetip", CUSTOM_KEY_TIP },
     { "Awakentip", CUSTOM_KEY_TIP },
+    { "QuickCast", CUSTOM_KEY_FLAG }, /* beyond 1.29.2: the Hotkeys page's per-ability Quick Cast (g_quick_cast.c) */
 };
 
 /* One player's CustomKeys.txt, as its client sent it before begin (G_ClientUserText); forgotten at each map load, so
@@ -74,6 +76,7 @@ static cstring_t CustomKeyProblem(customKeyField_t const *field, cstring_t value
     if (field->kind == CUSTOM_KEY_POS)
         return sscanf(value, "%d,%d%n", &x, &y, &end) == 2 && !value[end] && x >= 0 && x < COMMAND_CARD_COLUMNS &&
                y >= 0 && y < COMMAND_CARD_ROWS ? NULL : "is no x,y on the 4 by 3 card";
+    if (field->kind == CUSTOM_KEY_FLAG) return strcmp(value, "0") && strcmp(value, "1") ? "is neither 0 nor 1" : NULL;
     if (field->kind != CUSTOM_KEY_HOTKEY || !strcmp(value, CUSTOM_KEYS_ESCAPE)) return NULL;
     for (cstring_t p = value; *p; p++)
         if (*p != ',' && p[1] && p[1] != ',') return "is a key code a command button cannot carry";
