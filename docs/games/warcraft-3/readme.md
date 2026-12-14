@@ -148,6 +148,8 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
   gate, and how a chase onto a destructable reaches its outer face.
+- [Attack reach](attack-reach.md): a building is reached at its collision circle, or with the attacker's pathing square
+  pressed against its footprint; where 1.29.2's swings start and land.
 - [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not
   at the attack animation's end.
 - [How long an attack's missile flies](missile-flight.md): from `launchY` ahead of the unit at `Missilespeed`; a near
