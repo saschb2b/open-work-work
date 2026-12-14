@@ -47,7 +47,8 @@ void stampede_blast_think(edict_t *beast) {
     G_SpawnAbilityEffectAtPoint(beast->class_id, WC3_EFFECT_SPECIAL, 0, &point, true);
     FILTER_EDICTS(target, stampede_can_hit(caster, beast->class_id, target) &&
                   Vector2_distance(&point, &target->s.origin2) <= beast->wait)
-        S_SpellDamage(target, caster, (int)beast->damage);
+        /* Fix (#1826): a beast tramples spell-immune units, as 1.29.2 measured; S_SpellDamage refused them. */
+        S_SpellDamageUltimate(target, caster, (int)beast->damage, false);
     FILTER_EDICTS(target, stampede_can_hit_debris(beast->class_id, beast->resources, target) &&
                   Vector2_distance(&point, &target->s.origin2) <= beast->wait)
         G_DestructableApplyDamage(target, caster, (float)beast->damage);
