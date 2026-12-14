@@ -80,8 +80,26 @@ construction starts 1.2 to 5 s later, when the Peasant arrives. The run on Plund
 - **fbFar.** 1.29.2 filled the top row of a ring before its bottom row. Its first Farm went to the ring's top-left
   corner. In this run the Peasants walked toward the far mine through the bottom row.
 
-Both fit a search that also refuses a site with a unit standing on it: an idle builder next to the Farm it finished,
-or Peasants walking past. This is not measured and not implemented (#1480).
+Units on a site do not explain them (#1480). Two runs of fbB parked a paused unit on the first site, (-576,64):
+
+| Run | Unit at (-576,64) | 1.29.2's sites in order |
+|---|---|---|
+| fbBparkN | a neutral Sheep | (-128,-576) (-704,64) (128,-576) (-832,320) (-576,320) |
+| fbBpark | a Footman of the computer's own | (-576,64), ordered again every second; the Footman never moved and no Farm started in 40 s |
+
+A unit that is not the computer's own refuses a site. The next Farm then went to (-704,64), the next grid point
+after (-576,64) once no Farm stood there. The computer's own units do not refuse a site: a builder shoves its own
+mobile units off the footprint, as a player's build order does. fbA's and fbFar's sites had only the computer's own
+Peasants near them.
+
+Open Work Work gives the same answers without a rule of the search's own. `G_BotBuildSites` ignores units. The build
+order's placement check, `G_EvaluateBuildPlacement` (`G_LiveUnitBlocksBuild` in `g_building.c`), refuses a footprint
+with another player's unit on it and lets the builder displace its own mobile units. The search then goes on to the
+next site. Tests: `t_bot_build_site.c` (`a_neutral_unit_on_a_site_keeps_the_farm_off_it`,
+`its_own_unit_on_a_site_does_not`). Whether Open Work Work's displacement also shoves a paused own unit, where 1.29.2
+waited on it, is not tested (#1512).
+
+fbA's and fbFar's picks stay unexplained (#1513).
 
 1.29.2 also gave each order to the newest free Peasant (handles 1048701, 1048700, ... in creation order 1048697 up).
 `G_BotBuildNearTown` gives it to the newest free worker that can reach the site, by `serial` (#1481; it took the

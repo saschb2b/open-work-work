@@ -206,6 +206,28 @@ TEST(wc3_bot_build_site, the_bottom_row_comes_before_the_top_row) {
     bbs_restore(f);
 }
 
+/* fbBparkN (#1480): a paused neutral Sheep on the first site. 1.29.2 passed that site and, with no Farm there to keep
+ * clear of, took (-704,64) next. */
+TEST(wc3_bot_build_site, a_neutral_unit_on_a_site_keeps_the_farm_off_it) {
+    static vec2_t const sites[] = { { -128, -576 }, { -704, 64 }, { 128, -576 }, { -832, 320 }, { -576, 320 } };
+    bbsFix_t f = bbs_install();
+    bbs_town(-640, -448);
+    bbs_unit(BBS_PEASANT, -576, 64, PLAYER_NEUTRAL_PASSIVE)->collision = 8.0f;
+    BBS_SEQUENCE(f, BBS_FARM, sites);
+    bbs_restore(f);
+}
+
+/* fbBpark: a paused Footman of the computer's own on that site. 1.29.2 kept ordering the Farm there: a builder
+ * shoves its own mobile units off the footprint, so they do not refuse the site. */
+TEST(wc3_bot_build_site, its_own_unit_on_a_site_does_not) {
+    static vec2_t const sites[] = { { -576, 64 } };
+    bbsFix_t f = bbs_install();
+    bbs_town(-640, -448);
+    bbs_unit(BBS_PEASANT, -576, 64, BBS_PLAYER)->movetype = MOVETYPE_STEP; /* walks, as SP_monster_unit makes it */
+    BBS_SEQUENCE(f, BBS_FARM, sites);
+    bbs_restore(f);
+}
+
 /* fbE, fbBbar, fbBalt, fbFar (#1481): each Farm order went to the newest free Peasant, the five in turn from the last
  * made to the first. A builder here leaves with its order, as 1.29.2's went off to build. */
 TEST(wc3_bot_build_site, the_newest_free_peasant_builds) {
