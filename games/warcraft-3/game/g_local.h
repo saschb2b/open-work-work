@@ -3607,6 +3607,7 @@ bool G_BotCaptainRetreating(player_t *);
 void G_BotUpdateGroupFlee(player_t *);
 void G_BotRefreshPeonsRepair(player_t *);
 void G_BotUpdateIndividualFlee(player_t *);
+void G_BotFleeHit(edict_t *, edict_t *attacker, float life);
 void G_BotUpdateHeroItems(player_t *);
 void G_BotUpdateDefendPlayer(player_t *);
 void G_BotRemoveInjuries(player_t *);

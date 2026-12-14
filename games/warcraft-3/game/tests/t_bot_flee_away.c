@@ -37,23 +37,25 @@ static edict_t *bf_unit(uint32_t class_id, float x, uint32_t player) {
     return unit;
 }
 
-/* The computer's hall at the origin, its `class_id` BF_X east of it at a fifth of its life, and an enemy BF_GAP west
- * of the unit; one flee scan. Returns where the unit was sent, or BF_NOWHERE when it was sent nowhere. */
+/* The computer's hall at the origin, its `class_id` BF_X east of it at 140 of its 1000 life, and an enemy BF_GAP west
+ * of the unit; one hit from the enemy for a unit, one flee scan for a Hero (G_BotFleeHit, G_BotUpdateIndividualFlee).
+ * Returns where the unit was sent, or BF_NOWHERE when it was sent nowhere. */
 static vec2_t bf_flee(uint32_t class_id, uint32_t flags) {
     player_t *player = &game.clients[BF_BOT].ps;
-    edict_t *hall, *unit;
+    edict_t *hall, *unit, *foe;
     reset_entities();
     memset(level.bots + BF_BOT, 0, sizeof(level.bots[BF_BOT]));
     hall = bf_unit(BF('h', 't', 'o', 'w'), 0, BF_BOT);
     hall->data.UnitAbilities = &bf_hall_abilities, hall->data.UnitBalance = &bf_hall_balance;
     unit = bf_unit(class_id, BF_X, BF_BOT);
-    unit->health.value = 200;
+    unit->health.value = 140;
     if (flags & BOT_HEROES_FLEE) unit->data.UnitBalance = &bf_hero_balance;
-    bf_unit(BF('h', 'p', 'e', 'a'), BF_X - BF_GAP, BF_FOE);
+    foe = bf_unit(BF('h', 'p', 'e', 'a'), BF_X - BF_GAP, BF_FOE);
     G_SetPlayerAlliance(player, &game.clients[BF_FOE].ps, ALLIANCE_PASSIVE, false);
     level.bots[BF_BOT].flags = flags;
     level.time = 1000;
-    G_BotUpdateIndividualFlee(player);
+    if (flags & BOT_UNITS_FLEE) T_DamageEx(unit, foe, 5, true);
+    else G_BotUpdateIndividualFlee(player);
     if (!unit->currentmove || unit->currentmove->proc != CAbilityMove || !unit->goalentity) return BF_NOWHERE;
     return unit->goalentity->s.origin2;
 }

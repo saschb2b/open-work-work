@@ -383,9 +383,8 @@ autocast path, so authored target categories, alliances, acquisition range, reso
 rules remain authoritative. Existing dirty-policy reconciliation applies changes to current units, and unit-ready handling
 applies the policy to newly trained or created workers.
 
-`SetHeroesFlee` and `SetUnitsFlee` step qualifying low-health combat units straight away from the enemy hitting them
-(the nearest one attacking them, else the nearest) when a hostile is nearby: 189 for a unit, 1200 for a Hero
-(`G_BotUpdateIndividualFlee`, `BOT_FLEE_*_STEP`; measured below). `SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by
+`SetUnitsFlee` steps a unit 189 straight away from the enemy whose attack lands on it under 150 life, and
+`SetHeroesFlee` moves a Hero under a third of its life 1200 away ([when a computer's unit steps back](ai-unit-flee.md)). `SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by
 `ItemData.prio`; `SetHeroesBuyItems` attempts the highest-priority affordable, stocked item only when its Hero is already
 within an accessible shop's activation range. A Hero uses the potions and the Town Portal scroll it carries whatever
 these two settings say ([Heroes Use Their Items](#heroes-use-their-items)). `SetDefendPlayer` redirects only the defense captain to an actively
@@ -411,11 +410,8 @@ through `tools/oww.py retail`; #584) settles part of the guesses above:
   and a Rifleman's first flee order was a move 189 straight away from the Peasant (cosine 0.99) at 35%, 37% and 39%;
   a Mountain King's at 44% the same, and from 33% down a move 1200 away at each life step. From about 29% each move
   was followed in the same frame by an attack-move, and no unit left the Peasant. Some were also sent toward their
-  start (a Rifleman 2751, a Mountain King 1809). `G_BotUpdateIndividualFlee` gives the first part: under 30% with an
-  enemy within 800, a move `BOT_FLEE_UNIT_STEP` (189) or `BOT_FLEE_HERO_STEP` (1200) straight away from the nearest
-  enemy that attacks the unit (else the nearest), renewed once the unit stops walking away. Not settled
-  ([#868](https://github.com/saschb2b/open-work-work/issues/868)): the per-type thresholds, the attack-move's point,
-  why some were sent home. Tests: `t_bot_flee_away.c`, `t_bot.c` (`individual_flee_policy_steps_damaged_combat_unit_away`).
+  start (a Rifleman 2751, a Mountain King 1809). The per-type thresholds are one absolute life, 150, measured with
+  held life on every hit ([when a computer's unit steps back](ai-unit-flee.md)).
 - **Item pickup.** A Potion of Healing created 1000, 800, 500 and 350 from an idle Mountain King near its start was
   ordered taken 0.008 s after it appeared. That is the AI's 1 s tick, not a reaction to the item: the probe's timers
   fire on whole seconds and the tick at x.008, and a Hero that could not reach an item was sent again at x.008 every
