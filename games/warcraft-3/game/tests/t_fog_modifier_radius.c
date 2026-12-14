@@ -67,32 +67,44 @@ static char fmr_letter(float x, float y) {
     return state == WC3_FOG_STATE_VISIBLE ? 'V' : state == WC3_FOG_STATE_FOGGED ? 'F' : 'M';
 }
 
-static void fmr_expect(char const *const rows[16], float radius) {
+/* Compares the 16x16 tile centres with the rows, each 'V' of them read as lit. */
+static void fmr_expect(char const *const rows[16], float radius, char lit) {
     FOR_LOOP(index, 16) {
-        char got[17] = { 0 };
-        char const *want = rows[index] ? rows[index] : "MMMMMMMMMMMMMMMM";
-        FOR_LOOP(i, 16) got[i] = fmr_letter(-960.0f + 128.0f * (float)i, 960.0f - 128.0f * (float)index);
+        char got[17] = { 0 }, want[17] = { 0 };
+        FOR_LOOP(i, 16) {
+            want[i] = rows[index] ? (rows[index][i] == 'V' ? lit : rows[index][i]) : 'M';
+            got[i] = fmr_letter(-960.0f + 128.0f * (float)i, 960.0f - 128.0f * (float)index);
+        }
         if (strcmp(got, want))
             printf("radius %g row %d: got %s, 1.29.2 %s\n", radius, 7 - (int)index, got, want);
         T_STREQ(got, want);
     }
 }
 
-TEST(wc3_fog_modifier_radius, a_started_visible_radius_lights_whole_tiles_as_in_1_29_2) {
+/* Writes every case with one native call, head + "x, y, radius" + tail, runs one fog update and compares. */
+static void fmr_run_cases(cstring_t head, cstring_t tail, char lit) {
     FOR_LOOP(n, sizeof(fmr_cases) / sizeof(fmr_cases[0])) {
         fmrCase_t const *c = &fmr_cases[n];
         char script[384];
         fmr_world();
-        snprintf(script, sizeof(script),
-                 "function main takes nothing returns nothing\n"
-                 "  call FogModifierStart(CreateFogModifierRadius(Player(0), FOG_OF_WAR_VISIBLE, %g, %g, %g, true, false))\n"
-                 "endfunction\n", c->x, c->y, c->radius);
+        snprintf(script, sizeof(script), "function main takes nothing returns nothing\n  call %s, %g, %g, %g%s\nendfunction\n", head, c->x, c->y, c->radius, tail);
         T_ASSERT(run_test_jass(script));
         G_FowUpdate();
-        fmr_expect(c->rows, c->radius);
+        fmr_expect(c->rows, c->radius, lit);
         G_FowShutdown();
     }
     reset_entities();
+}
+
+TEST(wc3_fog_modifier_radius, a_started_visible_radius_lights_whole_tiles_as_in_1_29_2) {
+    fmr_run_cases("FogModifierStart(CreateFogModifierRadius(Player(0), FOG_OF_WAR_VISIBLE", ", true, false))", 'V');
+}
+
+/* tools/parity/probes/fog-state-radius.j: direct SetFogStateRadius writes the same tiles, and by the next fog update
+ * a visible write has turned fogged. */
+TEST(wc3_fog_modifier_radius, set_fog_state_radius_writes_the_same_tiles) {
+    fmr_run_cases("SetFogStateRadius(Player(0), FOG_OF_WAR_VISIBLE", ", true)", 'F');
+    fmr_run_cases("SetFogStateRadius(Player(0), FOG_OF_WAR_FOGGED", ", true)", 'F');
 }
 
 TEST(wc3_fog_modifier_radius, a_replaced_radius_leaves_the_old_tiles_fogged) {
@@ -109,7 +121,7 @@ TEST(wc3_fog_modifier_radius, a_replaced_radius_leaves_the_old_tiles_fogged) {
     G_FowUpdate();
     jass_callbyname(level.vm, "fmr_swap", false);
     G_FowUpdate();
-    fmr_expect(fmr_swap_rows, 256);
+    fmr_expect(fmr_swap_rows, 256, 'V');
     T_ASSERT(!jass_rterror_pending(level.vm));
     G_FowShutdown();
     reset_entities();

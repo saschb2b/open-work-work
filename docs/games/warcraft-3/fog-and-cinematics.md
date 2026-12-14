@@ -261,11 +261,14 @@ predecessor was stopped and destroyed leaves that one's tiles fogged around its 
 
 Probe: `python3 tools/oww.py parity tools/parity/probes/fog-modifier-radius.j --record` splices 25 circles
 (radius 64 to 896, centres on tile corners and offset by (37, 45), (64, 64), (100, 20) and (-37, -45)) into
-`(4)LostTemple.w3m`, measures retail through `tools/oww.py retail` and compares all 400 rows with ours. Open Work
-Work: `G_FowSetModifierTiles()` (`g_fow.c`) writes those tiles into the 32-unit grid, with the one- and two-tile
-shapes as the measured `g_fow_small_modifier` table (`wc3_fog_modifier_radius.*`). Not measured: the location form,
-`FOGGED` and `MASKED` modifiers (they use the same writer here) and direct `SetFogStateRadius`, which still writes a
-disc of fine cells.
+`(4)LostTemple.w3m`, measures retail through `tools/oww.py retail` and compares all 400 rows with ours.
+`tools/parity/probes/fog-state-radius.j` does the same for direct `SetFogStateRadius` (visible and fogged),
+`CreateFogModifierRadiusLoc` and started `FOGGED` modifiers: all write the same tiles, and a direct visible write
+has turned fogged by the next fog update. Open Work Work: `G_FowSetModifierTiles()` (`g_fow.c`) writes those tiles
+into the 32-unit grid for modifiers and, through `G_FowApplyModifierImmediately()`, for the two `SetFogStateRadius`
+natives, with the one- and two-tile shapes as the measured `g_fow_small_modifier` table
+(`wc3_fog_modifier_radius.*`). Not measured: `MASKED` radius writes (same writer here) and the reveals of Far Sight
+and the Flare Gun, which still write a disc of fine cells through `G_FowSetStateRadius()`.
 
 ## Camera And Consumers
 
