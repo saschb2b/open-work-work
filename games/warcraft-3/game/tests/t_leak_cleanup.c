@@ -430,4 +430,58 @@ TEST(wc3_leak_cleanup, leaked_locations_and_groups_keep_playing) {
     lc_frames(LC_FRAMES_PER_S);
     T_ASSERT(!jass_rterror_pending(level.vm));
 }
+
+static uint32_t lc_effects(int model) {
+    uint32_t n = 0;
+    FOR_LOOP(i, globals.num_edicts) n += globals.edicts[i].inuse && globals.edicts[i].s.model == model;
+    return n;
+}
+
+/* DestroyEffect(AddSpecialEffect(...)) in one line, the tutorial's way to show a one-shot effect without leaking it:
+ * a model with a Death sequence plays it out and is then gone, one without is gone at once. An array of effects
+ * destroyed after a 2 s wait goes the same way. The handle is dead at once in both cases. */
+TEST(wc3_leak_cleanup, effect_destroyed_at_once_plays_its_death_and_is_freed) {
+    int dying, plain;
+
+    reset_entities();
+    setup_test_world();
+    dying = G_RegisterModel("TestUI\\Models\\anim_projectile.mdx"); /* Stand, Birth, Death of 1 s each */
+    plain = G_RegisterModel("TestUI\\Models\\anim_pulse.mdx"); /* Stand and Birth, no Death */
+    T_ASSERT(dying > 0 && plain > 0);
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  effect array udg_fx\n"
+        "endglobals\n"
+        "function DestroyAll takes nothing returns nothing\n"
+        "  local integer i = 0\n"
+        "  loop\n"
+        "    exitwhen i >= 5\n"
+        "    call DestroyEffect(udg_fx[i])\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "  call DestroyTimer(GetExpiredTimer())\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local integer i = 0\n"
+        "  call DestroyEffect(AddSpecialEffect(\"TestUI\\\\Models\\\\anim_projectile.mdx\", 0.0, 0.0))\n"
+        "  call DestroyEffect(AddSpecialEffect(\"TestUI\\\\Models\\\\anim_pulse.mdx\", 0.0, 0.0))\n"
+        "  loop\n"
+        "    exitwhen i >= 5\n"
+        "    set udg_fx[i] = AddSpecialEffect(\"TestUI\\\\Models\\\\anim_pulse.mdx\", 64.0 * i, 0.0)\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "  call TimerStart(CreateTimer(), 2.0, false, function DestroyAll)\n"
+        "endfunction\n"
+        "function Check takes nothing returns nothing\n"
+        "  call BJassAssert(udg_fx[0] != null, \"the array still holds its (dead) effects\")\n"
+        "endfunction\n"));
+    T_EQ(lc_effects(dying), 1); /* playing its Death */
+    T_EQ(lc_effects(plain), 5); /* the one destroyed at once is gone; the array's five wait */
+    lc_frames(15);
+    T_EQ(lc_effects(dying), 0);
+    T_EQ(lc_effects(plain), 5);
+    lc_frames(10);
+    T_EQ(lc_effects(plain), 0);
+    T_ASSERT(lc_call("Check"));
+}
 #endif
