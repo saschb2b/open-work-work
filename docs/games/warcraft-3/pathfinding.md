@@ -242,7 +242,7 @@ The WPM remains authoritative for horizontal movement: water cells with the no-w
 
 Human01's river bridge confirms the split. Map object `LT05` (`WoodBridgeLarge45`) is `walkable=1`, `onWater=1`, has a 32x32 pathing texture, and is placed at `(1216, -960, -114)`. W3E terrain at its centre is `-170.8`, so terrain-only ground snapping puts a unit 56.8 world units below the deck even though WPM routing correctly accepts the crossing. Walkable surfaces are registered at map/runtime destructable spawn and unregistered on edict free; ground checks iterate bridges rather than every map entity.
 
-Attack range against a building is measured from the attacker's collision edge to the building's authored no-walk footprint when `pathtex` is available. `skills/s_attack.c` therefore uses `CM_DistanceToPathingFootprint()` for building targets instead of requiring the attacker to enter weapon range of the blocked building centre. This is especially important for explicit force-fire on owned/friendly large buildings: centre-distance range checks make a melee unit orbit the footprint forever even though it is already beside a valid attack surface. Non-building targets retain the existing centre-distance attack check.
+Attack range against a building is measured from the attacker's collision edge to the building's collision circle (`ucol`), as in 1.29.2, and an attacker whose pathing square is pressed against the authored no-walk footprint is in range too, so a corner that stands out past the circle's reach never leaves a melee unit orbiting the building ([reach on a building](attack-reach.md#reach-on-a-building)). Destructables are reached at their footprint (`CM_DistanceToPathingFootprint()`); non-building units at their collision circle.
 
 Lumber's unreachable-interior-tree detection is the narrower exception: `unit_changeangle_for_radius()` uses the Peasant's collision radius so Harvest can identify when the best legal approach to a blocked tree has genuinely been exhausted outside `HARVEST_RANGE`. Do not use that route-end signal for building interactions unless the route request also carries the behavior's interaction range.
 
@@ -565,7 +565,11 @@ candidate is checked against the mover's `M_UnitStaticPathingFlags()` policy (gr
 blockers in the mover's overlapping collision domain(s). Authored building/destructable
 pathing is already baked into the static pathmap, so a script that requests a point inside a structure is displaced to the first
 legal nearby candidate instead of being left occluded inside the structure. `SetUnitX` and `SetUnitY` intentionally remain raw
-coordinate setters; do not route them through the unstuck search.
+coordinate setters; do not route them through the unstuck search. After the script, the next simulation step settles a
+unit they left on statically blocked ground, a doodad or a cliff, which our routing could not walk out of
+(`G_SettleRepositionedUnit` in `g_events.c`). A unit they put onto other units stays there, as in 1.29.2: settling those
+too spread `move-u-pocket.j`'s wall of overlapping paused Footmen onto a 64-unit grid
+([#1828](https://github.com/saschb2b/open-work-work/issues/1828), `t_set_unit_x_overlap.c`).
 
 This distinction matters for campaign scripts. The Prologue01 Thrall investigation showed `Othr` alive and renderer-visible at the
 scripted destination while a no-depth/white diagnostic exposed his geometry through a nearby structure. The old native assigned X/Y

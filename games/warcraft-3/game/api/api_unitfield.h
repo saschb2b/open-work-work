@@ -23,11 +23,21 @@ static edict_t *JassCheckUnit(jass_t *j, int arg) {
     return unit && unit->unit_state && (unit->s.flags & EF_UNIT) ? unit : NULL;
 }
 
-/* Weapon slots are 0-based (attack 1, attack 2) in the 1.29 natives and the Reforged weapon fields. */
+/* Weapon slots are 0-based (attack 1, attack 2) in the Reforged weapon fields. */
 static unitAttack_t *JassUnitAttack(edict_t *unit, int32_t index) {
     if (!unit || index < 0 || index > 1) return NULL;
     return index ? &unit->unit_state->attack2 : &unit->unit_state->attack1;
 }
+
+/* A map saved by a Reforged World Editor (w3i format 28 and later) was written for the Blz natives as Reforged
+ * answers them, where 1.29.2 answers some differently; such a map keeps Reforged's answer. */
+static bool JassReforgedMap(void) { return level.mapinfo && level.mapinfo->fileFormat >= MAP_WIDE_INFO_FORMAT; }
+
+/* The slot a 1.29 weapon native's index names (BlzGet/SetUnitBaseDamage, DiceNumber, DiceSides, AttackCooldown).
+ * 1.29.2 counts from 1: a Footman's attack is index 1, index 0 reads 0 and sets nothing
+ * (tools/parity/probes/blz-weapon-index.j). They counted from 0 here (#1683). Reforged counts from 0, and Footmen
+ * Frenzy passes 0. */
+static int32_t JassWeaponSlot(int32_t index) { return JassReforgedMap() ? index : index - 1; }
 
 /* Max life and mana keep the current fraction, as SetUnitState(UNIT_STATE_MAX_LIFE) does. A Hero's recompute
  * rebuilds the maximum from its attributes, so the change also lands in the bonus that recompute keeps. */
@@ -270,20 +280,22 @@ uint32_t BlzSetUnitArmor(jass_t *j) {
     if (unit) unit->unit_state->armor_value = jass_checknumber(j, 2) + unit->unit_state->temporary_armor_bonus;
     return 0;
 }
+/* The whole armor, buffs and auras included, as combat and the info panel count it: 1.29.2 read 7.0 for a Footman
+ * of 2.0 under Inner Fire, and counts Frost Armor and Devotion Aura. Ours read the stored armor alone (#1665). */
 uint32_t BlzGetUnitArmor(jass_t *j) {
     edict_t *unit = JassCheckUnit(j, 1);
-    return jass_pushnumber(j, unit ? unit->unit_state->armor_value : 0.0f);
+    return jass_pushnumber(j, unit ? G_UnitArmorValue(unit) : 0.0f);
 }
 static uint32_t JassSetUnitWeaponInteger(jass_t *j, uint32_t field) {
     edict_t *unit = JassCheckUnit(j, 1);
     int32_t value = jass_checkinteger(j, 2);
-    if (unit) JassUnitWeaponIntegerField(unit, field, jass_checkinteger(j, 3), &value, true);
+    if (unit) JassUnitWeaponIntegerField(unit, field, JassWeaponSlot(jass_checkinteger(j, 3)), &value, true);
     return 0;
 }
 static uint32_t JassGetUnitWeaponInteger(jass_t *j, uint32_t field) {
     edict_t *unit = JassCheckUnit(j, 1);
     int32_t value = 0;
-    if (unit) JassUnitWeaponIntegerField(unit, field, jass_checkinteger(j, 2), &value, false);
+    if (unit) JassUnitWeaponIntegerField(unit, field, JassWeaponSlot(jass_checkinteger(j, 2)), &value, false);
     return jass_pushinteger(j, value);
 }
 uint32_t BlzSetUnitBaseDamage(jass_t *j) { return JassSetUnitWeaponInteger(j, MAKEFOURCC('u','a','1','b')); }
@@ -294,21 +306,24 @@ uint32_t BlzSetUnitDiceSides(jass_t *j) { return JassSetUnitWeaponInteger(j, MAK
 uint32_t BlzGetUnitDiceSides(jass_t *j) { return JassGetUnitWeaponInteger(j, MAKEFOURCC('u','a','1','s')); }
 uint32_t BlzSetUnitAttackCooldown(jass_t *j) {
     edict_t *unit = JassCheckUnit(j, 1);
-    unitAttack_t *attack = JassUnitAttack(unit, jass_checkinteger(j, 3));
+    unitAttack_t *attack = JassUnitAttack(unit, JassWeaponSlot(jass_checkinteger(j, 3)));
     if (attack) attack->cooldown = MAX(0.0f, jass_checknumber(j, 2));
     return 0;
 }
 uint32_t BlzGetUnitAttackCooldown(jass_t *j) {
-    unitAttack_t *attack = JassUnitAttack(JassCheckUnit(j, 1), jass_checkinteger(j, 2));
+    unitAttack_t *attack = JassUnitAttack(JassCheckUnit(j, 1), JassWeaponSlot(jass_checkinteger(j, 2)));
     return jass_pushnumber(j, attack ? attack->cooldown : 0.0f);
 }
 uint32_t BlzGetUnitCollisionSize(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
     return jass_pushnumber(j, unit ? G_UnitCollision(unit->class_id) : 0.0f);
 }
+/* 1.29.2 answers the inverse of the unit's state: true for every vulnerable unit, false after
+ * SetUnitInvulnerable(u, true) (hero-effect probes), and 1.29 scripts test "not BlzIsUnitInvulnerable(u)" for
+ * invulnerable. Ours answered the state (#1658). Blizzard fixed the native later; a Reforged map keeps the fix. */
 uint32_t BlzIsUnitInvulnerable(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
-    return jass_pushboolean(j, unit && G_UnitHasFlag(unit, UNIT_FLAG_INVULNERABLE));
+    return jass_pushboolean(j, unit && G_UnitHasFlag(unit, UNIT_FLAG_INVULNERABLE) == JassReforgedMap());
 }
 uint32_t BlzSetUnitFacingEx(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");

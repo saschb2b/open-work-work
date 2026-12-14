@@ -25,9 +25,21 @@ The construction record stores the payer and exact base gold/lumber charge at sp
 A script cancels the same way: `IssueImmediateOrderById(site, 851976)`, the Cancel button's order, returns true,
 refunds and removes the site, as 1.29.2 does for every Barracks and Altar site of
 `tools/parity/probes/construct-refund.j` (issue #700). 851976 has no name in 1.29.2's order table (`OrderId("cancel")`
-is 0), so `G_IssueImmediateOrderById` answers the id itself (`ORDER_ID_CANCEL`) before the production orders; it fell
-through to them and was refused. On anything but a site the id is refused, as before; whether 1.29.2 cancels a
-training queue, a research or an upgrade by it is not measured. Tests: `wc3_construction_cancel_order.*`.
+is 0), so `G_IssueImmediateOrderById` answers the id itself (`ORDER_ID_CANCEL`) before the production orders, through
+`G_IssueCancelOrder` (`g_cancel_order.c`); it fell through to them and was refused.
+
+On a finished structure the same order cancels what the button would, as `tools/parity/probes/econ-production.j`
+measured on 1.29.2 (issue #1677):
+
+- An upgrade (Town Hall to Keep) gets `UPGRADE_CANCEL` and 75% of its cost back.
+- A training or researching building drops the **last** item of its queue with a full refund (`TRAIN_CANCEL
+  rifleman`, +205 gold +30 lumber).
+- An idle building (a Lumber Mill) answers true and changes nothing.
+
+Units other than structures still refuse the id; 1.29.2 is unmeasured there. The command card shows the same Cancel (`CmdCancel`, its
+`ButtonPos` 3,2) while a structure trains or researches, and `CMD_CancelCommand` sends it through `G_IssueCancelOrder`
+(issue #1874). Tests: `wc3_construction_cancel_order.*`,
+`wc3_cancel_order.*`.
 
 `G_StopConstruction()` is also called when any race-specific unfinished structure dies to combat or is directly removed. That path releases builders and the construction HUD self-link but does **not** publish construct-cancel events or refund resources. Cancellation therefore remains distinct from enemy destruction while still sharing the normal death, food, selection, and pathing lifecycle.
 

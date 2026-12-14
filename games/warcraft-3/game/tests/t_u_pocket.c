@@ -9,6 +9,7 @@
  *
  * Covered (real G_RunFrame scheduler, move point order):
  *   - side 8: the first steps head away from the wall, and the walker is past it within retail's time
+ *   - side 4: it goes round the U's end without standing there (#1828)
  *   - side 0 (a plain wall): it still goes round
  */
 
@@ -22,7 +23,7 @@ edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
 void setup_test_world(void);
 
-#define UPK_RADIUS 16.0f // world units; Footman collision size, every unit here
+#define UPK_RADIUS 31.0f // world units; Footman collision size in 1.29.2's data, every unit here: the wall's units overlap, as in the probe (16 left them apart and hid #1828)
 #define UPK_SPEED 270.0f // world units/s; Footman move speed
 #define UPK_TURN 0.6f // radians per 0.03 s movement update; Footman turnRate (the fixture row has none)
 #define UPK_WALL 21 // units; the probe's wall, 32 apart, 640 wide
@@ -96,6 +97,15 @@ TEST(wc3_u_pocket, walker_leaves_a_deep_pocket_through_its_opening) {
     int const ticks = upk_ticks_past(walker, 60);
     T_ASSERT(ticks > 0);
     T_ASSERT(ticks <= 35); /* 4.5 s at most, with the 5 ticks above */
+}
+
+/* 1.29.2, side 4: past the wall at 3.8 s, 2.8 s after the order. Open Work Work's walker reached the U's east end
+ * and stood there for 2.4 s: each tick it stood at the end unit and asked for a path again (#1828). */
+TEST(wc3_u_pocket, walker_rounds_a_shallow_pocket_without_standing_at_its_end) {
+    edict_t *walker = upk_scene(4);
+    int const ticks = upk_ticks_past(walker, 100);
+    T_ASSERT(ticks > 0);
+    T_ASSERT(ticks <= 30); /* 3.0 s at most */
 }
 
 /* A plain wall (side 0): 1.29.2 was past it at 2.8 s, 1.8 s after the order. */

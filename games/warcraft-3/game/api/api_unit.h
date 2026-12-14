@@ -77,9 +77,11 @@ uint32_t SetUnitMoveSpeed(jass_t *j) {
     if (whichUnit) whichUnit->unitinfo.MoveSpeed = S_UnitSetMoveSpeed(whichUnit, jass_checknumber(j, 2));
     return 0;
 }
+/* Fix (#1664, #1693): the speed the unit moves at, modifiers and limits included, as 1.29.2 answers (a slowed Footman
+ * 150, a Paladin with Boots of Speed 350). It answered the base SetUnitMoveSpeed stores, 270 and 290. */
 uint32_t GetUnitMoveSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.MoveSpeed : 0);
+    return jass_pushnumber(j, whichUnit ? S_UnitMoveSpeed(whichUnit) : 0);
 }
 
 uint32_t SetUnitFlyHeight(jass_t *j) {
@@ -1223,9 +1225,11 @@ uint32_t IsUnitInRangeLoc(jass_t *j) {
     if (!whichUnit || !whichLocation) return jass_pushboolean(j, 0);
     return jass_pushboolean(j, Vector2_distance(&whichUnit->s.origin2, whichLocation) <= distance);
 }
+/* Hidden is ShowUnit(u, false), cargo and the like, never invisibility, which shares RF_HIDDEN: 1.29.2 answers false
+ * for a unit under Invisibility or in Wind Walk, so scripts that skip hidden units skipped every invisible one (#1686). */
 uint32_t IsUnitHidden(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushboolean(j, whichUnit && (whichUnit->s.renderfx & RF_HIDDEN));
+    return jass_pushboolean(j, whichUnit && (whichUnit->s.renderfx & RF_HIDDEN) && !S_UnitUsesInvisibilityRenderFlag(whichUnit));
 }
 uint32_t IsUnitIllusion(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

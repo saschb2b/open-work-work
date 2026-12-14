@@ -767,7 +767,7 @@ edict_t *S_CoupleApproach(edict_t const *unit);
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range);
 /* An ability's own reason to autocast on `target`; s_spell.c's acquisition asks it before the ordinary validation. */
 typedef bool (*autocastSense_t)(edict_t *caster, uint32_t code, edict_t *target);
-/* Which of the units an autocast may go on it takes first (s_spell.c autocast_acquire). */
+/* Which of the units an autocast may go on it takes first (s_spell.c S_AutocastAcquire). */
 typedef enum {
     AUTOCAST_NEAREST, /* the nearest; every autocast but those below */
     AUTOCAST_FACING,  /* the smallest angle off the caster's facing, the nearer on a tie (Inner Fire, #1856) */
@@ -780,7 +780,7 @@ typedef struct {
     autocastSense_t sense; /* the ability's own reason to cast on a unit; NULL selects the side filter */
     bool friendly, wounded; /* the side filter: which side, and only units below full life */
     autocastOrder_t order; /* which unit first */
-    bool self_last; /* the caster after every other unit, whatever the order (Inner Fire, #1856) */
+    bool caster_last; /* the caster only when no other unit qualifies, whatever the order (Heal #1864, Inner Fire #1856) */
 } autocastPick_t;
 bool S_AutocastAcquire(autocastPick_t const *pick);
 bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense);

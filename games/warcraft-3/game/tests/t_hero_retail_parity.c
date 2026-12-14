@@ -164,6 +164,7 @@ TEST(wc3_hero_parity, bladestorm_moves_freely_grants_caster_immunity_and_pierces
         "C;Y2;X1;K\"AOww\"\nC;Y2;X2;K\"AOww\"\nC;Y2;X3;K\"1\"\n"
         "C;Y2;X4;K\"110\"\nC;Y2;X5;K\"200\"\nC;Y2;X6;K\"7\"\nC;Y2;X7;K\"5\"\nE\n";
     static UnitAbilities_t const abilities = { .abilList = "AOww" };
+    static UnitBalance_t still; /* the Footmen without regeneration, which would refill between 0.2 s ticks */
     slkTestData_t *rows = parse_slk_string(slk), *old;
     hp_setup_players();
     old = G_SetSLKRows("AbilityData", rows);
@@ -177,17 +178,21 @@ TEST(wc3_hero_parity, bladestorm_moves_freely_grants_caster_immunity_and_pierces
     bm->data.UnitAbilities = &abilities;
     bm->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','O','w','w'), .level = 1);
     unit_addstatus(immune, "Bams", 1);
+    still = *immune->data.UnitBalance, still.healthRegen = 0.0f;
+    immune->data.UnitBalance = far_enemy->data.UnitBalance = &still;
 
     T_ASSERT(S_CastNoTargetSpell(bm, MAKEFOURCC('A','O','w','w')));
     T_ASSERT(S_UnitSpellImmune(bm));
     T_NULL(unit_findstatus(immune, MAKEFOURCC('B','O','w','w')));
-    T_FEQ(immune->health.value, 390.0f, 0.01f); /* Bladestorm pierces Spell Immunity */
+    /* The first of five ticks a second lands 0.2 s after the cast (#1789). */
+    T_FEQ(immune->health.value, 500.0f, 0.01f);
+    FOR_LOOP(i, 2) level.time += FRAMETIME, G_RunEntities();
+    T_FEQ(immune->health.value, 478.0f, 0.01f); /* Bladestorm pierces Spell Immunity */
     T_FEQ(far_enemy->health.value, 500.0f, 0.01f);
 
-    /* Moving Blademaster does NOT cancel Bladestorm; next pulse hits new area. */
+    /* Moving Blademaster does NOT cancel Bladestorm; the next second's ticks hit the new area. */
     bm->s.origin2.x = 380.0f;
-    level.time += 1000;
-    G_RunEntities();
+    FOR_LOOP(i, 10) level.time += FRAMETIME, G_RunEntities();
     T_ASSERT(S_UnitSpellImmune(bm));
     T_FEQ(far_enemy->health.value, 390.0f, 0.01f);
 

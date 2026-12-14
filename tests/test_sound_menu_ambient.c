@@ -11,7 +11,6 @@ static bool mat_movie;
 
 bool CL_MovieActive(void) { return mat_movie; }
 cstring_t Cvar_String(cstring_t name, cstring_t fallback) { (void)name; return fallback; }
-int Cvar_Integer(cstring_t name, int fallback) { (void)name; return fallback; }
 float Cvar_Value(cstring_t name, float fallback) { (void)name; return fallback; }
 
 /* The mixer's looping channel of the menu's sound, NULL without one. */

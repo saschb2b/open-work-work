@@ -161,8 +161,8 @@ ours, before:      1 2 3 | 4 | 5 | 6 A B E    (A was disabled during its kill; C
 
 Battleships Crossfire depends on this. When nobody plays the Goblins, it kills their castle with its victory trigger
 disabled. Ours queued the death for the frame's pass, after the trigger was enabled again, so the South Alliance won
-at the start. A death in the simulation (combat, spells) still queues for the frame's pass. Test:
-`wc3_kill_unit_events_now.*`.
+at the start. A death in the simulation (combat, spells) queues and reaches its triggers at the end of its frame
+([Events from the entity pass](#events-from-the-entity-pass)). Test: `wc3_kill_unit_events_now.*`.
 
 `CreateUnit`, `CreateUnitAtLoc`, `CreateUnitByName`, `CreateUnitAtLocByName` and `BlzCreateUnitWithSkin` run the new
 unit's order triggers the same way (`api_create_unit` in `api_unit.h`). In 1.29.2 a computer's new unit logged `stop`
@@ -257,6 +257,18 @@ that `jass_callbyname(..., true)` queued before an event still runs at the next 
 actions; tests that need it first run `jass_runevents` in between. Where a wait of 0 wakes in 1.29.2 is not settled:
 two retail runs of the probe with such a trigger logged its wake at different points. Test:
 `wc3_event_pass_cond_act.*`.
+
+### Events from the entity pass
+
+`G_RunFrame` drains the queue twice: after the timers, and again right after `G_RunEntities` (then
+`jass_runevents` and `G_DrainPausedResultEvents`, as after the first). A swing, damage, death or spell the
+simulation raises reaches its triggers in the frame it happens, as in 1.29.2, which runs a trigger at its event
+(#1848). With one drain only, every such event waited for the next frame's start: a swing on the 2.2 s tick fired
+`EVENT_PLAYER_UNIT_ATTACKED` at 2.3 s, and every native timestamp in a probe log sat 0.1 s behind retail (#1732,
+`tools/parity/probes/attack-first-swing.j`: new units swung 0.2 to 0.4 s after the order, 0.04 to 0.25 s in
+retail; 0.1 to 0.3 s with the second drain, the rest being the 0.1 s tick). Both drains read the one FIFO queue,
+so the order within a frame is the order the events were raised: attacked, damaged, death. Tests:
+`wc3_event_same_frame.*`, `wc3_attack_new_unit_swing.*`.
 
 ## Spell events
 

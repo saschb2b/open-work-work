@@ -55,6 +55,7 @@ static umove_t attack_move_ranged_cooldown;
 #define ID_POISON_ORB_ABILITY MAKEFOURCC('A','p','o','2')
 #define ID_ORB_OF_SLOW MAKEFOURCC('o','s','l','o')
 #define ID_ORB_SLOW_ABILITY MAKEFOURCC('A','I','s','b')
+#define ATTACK_STRUCTURE_CONTACT_SLACK 16.0f // world units, half a pathing cell past the attacker's pathing square touching a building's footprint, where a step or the square's cell snap leaves it; 1.29.2's attackers at a Town Hall's corner stood 24 to 55 off it on each axis, a square of 32 or 48 half-size (melee-reach-building.j); attack_target_distance
 #define ATTACK_HELD_HIT_BACK 300.0f // world units; 299-300 in tsc5.j/tsc9.j, 300 in flee-distance.j; how far a held or unarmed unit's hit attack-moves it (S_AttackHitBack)
 
 /* Any carried orb whose AbilityData DataE1 == 2 (Enabled Attack Index = 2,
@@ -1611,18 +1612,28 @@ static float attack_minimum_range(edict_t const *ent) {
     return ent && ent->data.UnitWeapons ? MAX(0.0f, ent->data.UnitWeapons->minimumAttackRange) : 0.0f;
 }
 
-/* Distance from the attacker's collision edge to the target's collision edge
- * or authored pathing footprint. */
+/* Distance from the attacker's collision edge to the target's collision edge, or to a destructable's authored
+ * pathing footprint. Fix: a building is reached at its collision circle (ucol), as in 1.29.2, where a Footman swung
+ * at a Barracks (collision 144, an 8x8-cell core) from 260 between centres on its axis and its diagonal alike, at a
+ * Town Hall (176, a 12x12 core) from 293, and a Rifleman fired at the Barracks from 576 both ways
+ * (tools/parity/probes/melee-reach-building.j). The engine measured buildings to the footprint too, so on a diagonal
+ * it swung from up to 50 farther than retail and on a Barracks' axis walked closer. A footprint corner can stand out
+ * past the circle's reach (a Town Hall's at 271): an attacker whose pathing square is pressed against the footprint
+ * is in reach, as retail's swung there. */
 static float attack_target_distance(edict_t const *ent, edict_t const *target) {
-    float footprint;
+    float const edge = MAX(0.0f, ent ? ent->collision : 0.0f);
+    float footprint, circle;
     if (!ent || !target) return FLT_MAX;
-    if ((G_UnitIsStructure(target) || G_IsDestructable(target)) && target->pathtex) {
-        footprint = CM_DistanceToPathingFootprint(target, &ent->s.origin2);
-        if (footprint < FLT_MAX)
-            return MAX(0.0f, footprint - MAX(0.0f, ent->collision));
+    circle = MAX(0.0f, Vector2_distance(&target->s.origin2, &ent->s.origin2) - edge - MAX(0.0f, target->collision));
+    if ((G_UnitIsStructure(target) || G_IsDestructable(target)) && target->pathtex &&
+        (footprint = CM_DistanceToPathingFootprint(target, &ent->s.origin2)) < FLT_MAX) {
+        footprint = MAX(0.0f, footprint - edge);
+        if (!G_UnitIsStructure(target)) return footprint;
+        if (CM_SquareGapToPathingFootprint(target, &ent->s.origin2) <=
+            CM_FootprintCells(edge) * CM_PathCellWorldSize() * 0.5f + ATTACK_STRUCTURE_CONTACT_SLACK)
+            return MIN(footprint, circle);
     }
-    return MAX(0.0f, Vector2_distance(&target->s.origin2, &ent->s.origin2) -
-                      MAX(0.0f, ent->collision) - MAX(0.0f, target->collision));
+    return circle;
 }
 
 static bool attack_target_too_close_for(edict_t const *ent, edict_t const *target) {

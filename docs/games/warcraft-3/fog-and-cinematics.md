@@ -364,6 +364,11 @@ request both actions explicitly.
 
 The server's existing `G_FowPlayerCanSeeEntity()` remains the foreign-entity visibility gate. Known gameplay invisibility is evaluated there per viewer: owners/shared-vision allies keep access to their invisible units, while hostile viewers need a detector covering the target. Permanent Invisibility (`Apiv`) and Shadow Meld (`Ashm`/`Ahid`) have dedicated saved state; Sorceress Invisibility/Wind Walk and hidden wards retain `RF_HIDDEN`, but only those recognized invisibility states participate in this visibility policy. Snapshot customization clears `RF_HIDDEN` only for a viewer who is allowed to see that invisible entity, leaving the authoritative entity flag untouched. This deliberately avoids treating cargo, mine workers, revival/training placeholders, and other non-invisibility uses of `RF_HIDDEN` as revealable. The same viewer-specific predicate gates selection, automatic hostile acquisition, attack continuation, and unit-target spell validation. Far Sight's saved timed thinker and passive detector abilities contribute true sight through the shared query.
 
+`IsUnitHidden` follows the same split: it is true for `RF_HIDDEN` only when `S_UnitUsesInvisibilityRenderFlag` says
+the flag is not invisibility (`api_unit.h`). 1.29.2 answers false for a Footman under Invisibility and for a
+Blademaster in Wind Walk, true after `ShowUnit(u, false)` and for a unit loaded into a Zeppelin
+(`tools/parity/probes/unit-stealth-cargo.j`, #1686). Test: `wc3_hidden_not_invisible.*`.
+
 Its questions are ordered cheapest first, and every one only reads. When the viewer sees the cell (or sees all units), the answer is
 "not invisible to this viewer"; only a fogged unit asks the Faerie Fire scan (`G_FowFaerieFireRevealsUnit`) and then whether it is
 hidden. Snapshot building asks this about every edict for every client, and three times per human player with the replay recorder's

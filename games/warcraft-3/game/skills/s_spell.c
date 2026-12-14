@@ -885,12 +885,12 @@ bool S_SummonIsDispelImmune(edict_t const *unit) {
     return item.ability && item.ability->proc == CAbilityAnimateDead;
 }
 
-/* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A Channel
- * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does; other spells
- * without one (Divine Shield) name none. */
+/* The response data of `caster`'s cast of `code` at `st`: the target unit or the point; NULL names none. A spell
+ * with no target names its caster as the target unit on every event, its end's too, as 1.29.2 does for Thunder Clap
+ * and a no-target Channel. Only a Channel did before; Thunder Clap named null (#1657). */
 static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     ability_t const *spell = S_SpellAbilityForCode(code);
-    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell && spell->proc == CAbilityChannel &&
+    bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell &&
         S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
     return MAKE(gameEventPointParams_t, .edict = caster, .value = (int32_t)code,
                 .source = self ? caster : st && st->type == SPELL_TARGET_UNIT ? st->entity : NULL,
@@ -2477,12 +2477,14 @@ bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code) {
 }
 
 /* Where `target` comes in the pick's order, lower first: the angle off the caster's facing for AUTOCAST_FACING (0 to
- * 2, as 1 - cos), 0 for AUTOCAST_NEAREST, whose distance alone decides; the caster after all others with self_last. */
+ * 2, as 1 - cos), 0 for AUTOCAST_NEAREST, whose distance alone decides; the caster after all others with caster_last.
+ * Fix (#1864): Heal takes the caster last. 1.29.2's Priest at 150/290 healed a Footman at 300/420 first and every
+ * 1.53 s after; at distance 0 the caster always won and healed itself. */
 static float autocast_rank(autocastPick_t const *pick, edict_t const *target) {
     vec2_t const dir = Vector2_sub(&target->s.origin2, &pick->caster->s.origin2);
     float const turn = pick->order == AUTOCAST_FACING && target != pick->caster ?
         1.0f - cosf(atan2f(dir.y, dir.x) - pick->caster->facing) : 0.0f;
-    return (pick->self_last && target == pick->caster ? 4.0f : 0.0f) + turn;
+    return (pick->caster_last && target == pick->caster ? 4.0f : 0.0f) + turn;
 }
 
 /* Shared acquisition for ordinary unit-target autocast abilities.
@@ -2543,7 +2545,9 @@ bool S_AutocastAcquire(autocastPick_t const *pick) {
 }
 
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range) {
-    return S_AutocastAcquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded));
+    ability_t const *spell = S_AbilityItem(code).ability;
+    bool const heal = spell && spell->proc == CAbilityHeal;
+    return S_AutocastAcquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded, .caster_last = heal));
 }
 
 /* The unit `unit` is attacking now, chasing or swinging, by an order or an acquisition; NULL otherwise: an
@@ -2569,7 +2573,7 @@ bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target) {
 
 /* Inner Fire's: a friend that is attacking, the caster too; a Priest passed over a Footman walking by. Fix (#1856):
  * 1.29.2's Priest attacking put it on itself, after the Footman fighting beside it (autocast-friend-pick.j i2, i4,
- * i5); the caster was never one, as the side filter this replaced. Inner Fire's pick puts it last (self_last).
+ * i5); the caster was never one, as the side filter this replaced. Inner Fire's pick puts it last (caster_last).
  * BZ_COMPAT_GUESS: a friend still walking to its target counts; not measured. */
 bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target) {
     (void)code;

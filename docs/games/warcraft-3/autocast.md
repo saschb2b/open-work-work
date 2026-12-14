@@ -423,20 +423,29 @@ every attack had it. Test: `t_autocast_attack_order.c`.
 | `S_AutocastAcquire(&pick)` | as the pick says | Inner Fire |
 
 `autocastPick_t` (`s_skills.h`) says which unit goes first: `.order` is `AUTOCAST_NEAREST` (the default) or
-`AUTOCAST_FACING` (the smallest angle off the caster's facing, the nearer on a tie), and `.self_last` puts the caster
-after every other unit whatever the order. They are independent: an ability that should take the nearest unit and
-itself last sets `.self_last` alone ([who Inner Fire goes to](#who-inner-fire-goes-to)).
+`AUTOCAST_FACING` (the smallest angle off the caster's facing, the nearer on a tie), and `.caster_last` puts the
+caster after every other unit whatever the order. They are independent: Heal takes the nearest unit and itself last
+with `.caster_last` alone, Inner Fire sets both ([who Inner Fire goes to](#who-inner-fire-goes-to)).
 
 A sense is the ability's reason to cast by itself, and only autocast asks it: "a unit with something to dispel", "a friendly unit". A player's cast is not held to it.
 
 **Heal looks as far as the caster's acquire** (#1697). 1.29.2's Priest (Heal range 250), with Footman A wounded 150
 away and Footman B wounded 400 away, healed A at 0.6, 2.1, 3.6, 5.2 and 6.7 s until it was full, then B at 8.7 s
 and every 1.5 s after (probe `unit-autocast-idle.j`, rows `heal`, `heal-far100`, `heal-near300`). The engine
-searched only the cast range and left B wounded. For `CAbilityHeal` (Ahea and its creep rows) `autocast_acquire`
+searched only the cast range and left B wounded. For `CAbilityHeal` (Ahea and its creep rows) `S_AutocastAcquire`
 searches out to `max(Rng, UnitWeapons acquire)`, still nearest first, and a target beyond the cast range is given
 through `S_IssueUnitTargetSpell`, which walks into range as a player's order does. Only 400 is measured: the rule
 that the reach is the type's `acquire` measured centre to centre is borrowed from [Raise Dead](raise-dead.md), whose
 search is the acquire. The other autocasts still search their cast range. Test: `t_autocast_heal_reach.c`.
+
+**Heal takes the caster last** (#1864). 1.29.2's Priest at 150/290 life beside a Footman at 300/420 healed the
+Footman first, at 0.02 s, then every 1.53 s (case `h2` of the probe in PR #1857). The nearest-first pick put the
+caster, at distance 0, ahead of every friend, so the engine's Priest healed itself each time. `S_AutocastAcquire` now
+ranks the caster behind every other qualifying unit when the pick sets `caster_last` (`autocastPick_t`, which
+`S_AutocastAcquireUnit` sets for `CAbilityHeal`); with no other friend wounded it still heals
+itself. Inner Fire sets it too ([who Inner Fire goes to](#who-inner-fire-goes-to)); the other self-targeting autocasts
+are unchanged and unmeasured. Test:
+`t_autocast_heal_self_last.c`.
 
 ### The order of an autocast cast
 
@@ -548,7 +557,7 @@ Footmen attacking paused enemies):
 | i5: the Priest alone, attacking | the Priest | none |
 | i2, i4: one Footman fighting, the Priest attacking | the Footman, then the Priest | the Footman only |
 
-Inner Fire's procedure (`s_human_abilities.c`) calls `S_AutocastAcquire` with `AUTOCAST_FACING` and `.self_last`;
+Inner Fire's procedure (`s_human_abilities.c`) calls `S_AutocastAcquire` with `AUTOCAST_FACING` and `.caster_last`;
 `S_AutocastFighterSense` takes the caster when it attacks; and Inner Fire searches as far as the caster's acquire, as
 Heal does (#1697). In i4 the Priest's second cast also needed its `innerfireon` order to end ([script
 orders](#script-orders)). The first cast came at 3.02 s in 1.29.2 and 3.20 s in the engine, the second at 4.54 s
@@ -566,7 +575,7 @@ In retail an autocast buff is not cast on a unit that already has it: a Sorceres
 - Only the ability's own buff counts: a map's Slow that applies its own buff still goes on a unit slowed by a stock Sorceress.
 - A row without `BuffID` has nothing to ask. In 1.29.2 every autocast buff row has one in both the Reign of Chaos and The Frozen Throne tables (checked with `mpqtool cat 'Units\AbilityData.slk'`); the per-file fallbacks for older data where it is blank (`human_buff`, `melee_buff`, `frost_armor_buff`) are not consulted here.
 - Heal's row names `Bhea`, but Heal applies no status, so it keeps going on a wounded unit; the `wounded` filter keeps it off a unit at full life.
-- A buff about to run out is never refreshed by autocast. Retail may refresh one shortly before it expires; when is not known (`BZ_COMPAT_GUESS` at the check in `autocast_acquire`).
+- A buff about to run out is never refreshed by autocast. Retail may refresh one shortly before it expires; when is not known (`BZ_COMPAT_GUESS` at the check in `S_AutocastAcquire`).
 
 The abilities with their own acquisition follow the same rule: Bloodlust asks `S_SpellTargetHasOwnBuff` among its attacking friends (it knew only the stock `Bblo` before), Barkskin still checks `Bbar` itself. Web used its own pick of the first enemy flyer in entity order, webbed or not, and now goes through `S_AutocastAcquireUnit`. Frost Armor's and Parasite's senses asked the same question through `S_SpellStatusIsNew`, which is gone; they keep only the side.
 

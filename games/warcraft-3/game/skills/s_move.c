@@ -1269,6 +1269,8 @@ static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle) {
  *   unit_changeangle_policy waits on), as 1.29.2's walker did at a paused Footman (path-requeue.j,
  *   unit-placement-cells.md#path-requests); served, the detour search round the standing bodies is due at once
  *   (move_idle_detour_steer). One request per MOVE_DETOUR_RETRY_MS: blocked again on its new way, it slides.
+ *   A walker counts the window from its request, as 1.29.2's went round the end of a U of paused units
+ *   (move-u-pocket.j); an attack from the detour search the request makes due.
  * - A chaser stands behind a walker going its way (headings less than 90 degrees apart) while that one moves and is
  *   not pinned: the Footman behind its block's front rank, which stops to fight, steps on as the rank does.
  * Zero-collision walkers keep #969's lanes. */
@@ -1283,8 +1285,18 @@ static bool move_wait_at_blocker(edict_t *self, edict_t const *b) {
     /* The crowd standing on a walker's own point settles it instead (move_at_goal_crowd, #681). */
     if (!move_chasing(self) && Vector2_distance(&self->s.origin2, &self->goalentity->s.origin2) <= MOVE_CROWD_REACH)
         return false;
-    if (m->dynamic_retry_valid && (uint32_t)(level.time - m->dynamic_retry_time) < MOVE_DETOUR_RETRY_MS) return false;
+    /* Fix (#1828): a walker's request starts the window too. Only a detour search started it, and a walker following
+     * its detour route (move_idle_detour_steer steers it here before it searches again) asked every tick and stood:
+     * 2.4 s at the end unit of move-u-pocket.j's U, where 1.29.2's walked round it. An attack, chasing or
+     * attack-moving, still asks again each tick until a search has run, as 1.29.2's blocks queued behind their
+     * fighting fronts; with the walker's window the clash's Footmen paced behind them, 64 to 70 reversals against
+     * 1.29.2's 35, and fewer joined the fight (crowd-melee-all.j). */
+    bool const walker = !(self->currentmove && self->currentmove->proc == CAbilityAttack);
+    if ((m->dynamic_retry_valid || (walker && m->dynamic_retry_time)) &&
+        (uint32_t)(level.time - m->dynamic_retry_time) < MOVE_DETOUR_RETRY_MS)
+        return false;
     m->path_request = ++level.paths.seq, m->dynamic_retry_valid = false;
+    if (walker) m->dynamic_retry_time = level.time;
     return move_chase_hold(self);
 }
 
@@ -2693,34 +2705,32 @@ static float unit_clamp_speed(edict_t const *ent, float speed) {
 /* Effective current move speed of a unit (runtime override, else data table). */
 static float unit_effective_speed(edict_t *ent) {
     float const base = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
-    float speed = base;
+    float const human = S_HumanMoveFactor(ent);
+    float speed = base, pct;
     /* MiscGame.txt `AgiMoveBonus`: flat movement speed per point of Hero Agility (stock 0; custom maps set >0). */
     if (G_UnitIsHero(ent) && ent->unit_state && game.constants.agiMoveBonus != 0.0f)
         speed += (float)ent->unit_state->hero.agi * game.constants.agiMoveBonus;
     /* Flat bonuses (Boots of Speed) add to the base before the percentage modifiers scale it. */
     speed += unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_FLAT);
-    /* Wind Walk's DataB and a speed item's DataA are percentages: Wind Walk read DataA (a time) times 0.01, and a speed
-     * item returned MaxUnitSpeed here whatever the unit's other modifiers. */
-    speed *= 1.0f + S_WindWalkMoveBonus(ent);
-    speed *= 1.0f + S_ItemSpeedBonus(ent);
-    speed *= 1.0f + S_TinkerEngineeringMoveBonus(ent);
-    speed *= 1.0f + S_UnholyMoveBonus(ent);
-    /* Status-owned movement contributions are resolved once, not per spell. */
-    speed *= S_HumanMoveFactor(ent);
-    speed *= MAX(0.0f, 1.0f + unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_PERCENT));
-    speed = unit_apply_earthquake_speed(ent, speed);
-    speed *= 1.0f - S_PurgeMoveReduction(ent);
-    /* Slow Poison is included in the shared modifier total above. */
+    /* Fix (#1713): the percentages add into one factor, as 1.29.2's do: a Footman (270) under Bloodlust (+25%) and Slow
+     * (-60%) walked at 175, not the 135 their product made, and 364 with Endurance Aura's +10%, not 371. Wind Walk's
+     * DataB and a speed item's DataA are percentages too: Wind Walk read DataA (a time) times 0.01, and a speed item
+     * returned MaxUnitSpeed here whatever the unit's other modifiers. Slow Poison is in the shared status total. */
+    pct = unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_PERCENT) + S_WindWalkMoveBonus(ent) +
+          S_ItemSpeedBonus(ent) + S_TinkerEngineeringMoveBonus(ent) + S_UnholyMoveBonus(ent) +
+          S_EnduranceMoveBonus(ent) - S_PurgeMoveReduction(ent);
     /* Retail Banish slows movement by authored DataA (stock 50%); other ethereal sources need not. */
     {
         heroabilitystatus_t const *banish = unit_findstatus(ent, MAKEFOURCC('B','H','b','n'));
         if (banish && (!banish->timestamp || banish->timestamp > G_Time())) {
             uint32_t const code = banish->source_ability ? banish->source_ability : MAKEFOURCC('A','H','b','n');
             float const slow = S_SpellData(code, banish->level ? banish->level : 1, 1);
-            speed *= 1.0f - (slow > 0.0f ? MIN(1.0f, slow) : 0.5f);
+            pct -= slow > 0.0f ? MIN(1.0f, slow) : 0.5f;
         }
     }
-    speed *= 1.0f + S_EnduranceMoveBonus(ent);
+    /* Aerial Shackles (a human factor of 0) and Purge's pause hold the unit whatever else it carries. */
+    speed *= human > 0.0f && !S_PurgeIsImmobilized(ent) ? MAX(0.0f, human + pct) : 0.0f;
+    speed = unit_apply_earthquake_speed(ent, speed);
     /* The product used to be returned as it came: a Slowed Footman walked at 108 and a Blademaster under Endurance
      * Aura ran at 416, where retail stops at 150 and 400. The limits are for a unit that can move: one without a
      * speed keeps 0, and so does one an effect holds through its speed (Aerial Shackles, Purge's pause). */

@@ -1208,11 +1208,9 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
     if (!strcmp(order, "harvest")) {
         if (S_HarvestCanGold(self) && S_GoldMineCanHarvest(target))
             return harvest_gold_order(self, target);
-        if (S_HarvestCanLumber(self) && target->targtype == TARG_TREE && !M_IsDead(target)) {
-            harvest_start(self, target);
-            return true;
-        }
-        return false;
+        /* Fix (#1675): a tree goes to the worker's own gathering, a Wisp's Awha as well as Harvest. Only Harvest's
+         * trees were taken, so 1.29.2's IssueTargetOrder(wisp, "harvest", tree) was refused. */
+        return target->targtype == TARG_TREE && !M_IsDead(target) && S_HarvestGather(self, target);
     }
     if (!strcmp(order, "repair")) {
         return S_OrderRepair(self, target, 0);
@@ -1377,7 +1375,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
         bool const valid = (G_ActorHasSkill(self, "Awha") && G_ActorHasSkill(target, "Aegm")) ||
             (G_ActorHasSkill(self, "Aaha") && G_ActorHasSkill(target, "Abgm")) ||
             (S_HarvestCanGold(self) && S_GoldMineCanHarvest(target)) ||
-            (S_HarvestCanLumber(self) && target->targtype == TARG_TREE && !M_IsDead(target));
+            (S_HarvestGathers(self, RETURN_RESOURCE_LUMBER) && target->targtype == TARG_TREE && !M_IsDead(target));
         if (!valid) return false;
         if (queue && G_UnitHasActiveOrder(self) &&
             (S_HarvestCanGold(self) || S_HarvestCanLumber(self))) {
@@ -1393,10 +1391,8 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
             accepted = S_AcolyteHarvestOrder(self, target);
         else if (S_HarvestCanGold(self) && S_GoldMineCanHarvest(target))
             accepted = harvest_gold_order(self, target);
-        else if (S_HarvestCanLumber(self) && target->targtype == TARG_TREE && !M_IsDead(target)) {
-            harvest_start(self, target);
-            accepted = true;
-        }
+        else if (target->targtype == TARG_TREE && !M_IsDead(target))
+            accepted = S_HarvestGather(self, target); /* a Wisp's Awha as well as Harvest (#1675) */
         if (accepted) {
             if (!queue) G_ClearUnitOrderQueue(self);
             G_CreepGuardExplicitOrder(self);
@@ -1746,6 +1742,9 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     unit->unit_state->permanent_armor_bonus = 0.0f;
     unit->unit_state->permanent_health_bonus = 0.0f;
     unit->unit_state->weaps_on = 0; /* the source type's renw research; SP_SpawnUnit applies the target's */
+    /* Fix (#1716): only rmnr research writes this, and SP_SpawnUnit adds the target type's; kept, every morph added
+     * it again (Bear Form regenerated 0.333 + 2 x 0.65 a second, retail 0.333 + 0.65). */
+    unit->unit_state->mana_regen_bonus = 0.0f;
     unit->unit_state->temporary_armor_bonus = 0.0f;
     unit->unit_state->temporary_health_bonus = 0.0f;
     unit->unit_state->temporary_mana_bonus = 0.0f;
@@ -2031,9 +2030,9 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
 
     if (order) return !unit_script_order_refused(self, order) && unit_issueimmediateorder(self, order);
     if (!self || M_IsDead(self)) return false;
-    /* The Cancel button's order has an id but no name in 1.29.2's table. A building under construction takes it as
-     * the button: refunded and removed; it was refused and the site kept building (issue #700). */
-    if (id == ORDER_ID_CANCEL) return G_CancelStructureConstruction(self);
+    /* The Cancel button's order has an id but no name in 1.29.2's table; a structure takes it as the button (#700,
+     * #1677). */
+    if (id == ORDER_ID_CANCEL) return G_IssueCancelOrder(self);
     accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
         G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
         G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :

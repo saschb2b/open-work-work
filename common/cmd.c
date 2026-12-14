@@ -218,7 +218,7 @@ void Cbuf_AddEarlyCommands(bool clear) {
         cstring_t arg = COM_Argv(i);
 
         if (!strcmp(arg, "+set") && i + 2 < argc) {
-            Cvar_Set(COM_Argv(i + 1), COM_Argv(i + 2));
+            Cvar_SetCommandLine(COM_Argv(i + 1), COM_Argv(i + 2));
             if (clear) {
                 COM_ClearArgv(i);
                 COM_ClearArgv(i + 1);
@@ -247,7 +247,7 @@ void Cbuf_AddEarlyCommands(bool clear) {
                 }
                 i++;
             }
-            Cvar_Set(arg + 1, value);
+            Cvar_SetCommandLine(arg + 1, value);
             if (clear) {
                 COM_ClearArgv(cmd_index);
             }

@@ -2124,6 +2124,12 @@ void G_RunFrame(void) {
 
     G_PerfMark(G_PERF_ENTITIES);
     G_RunEntities();
+    /* Fix (#1848, #1732): 1.29.2 runs a trigger at its event, so the swing, damage and death the entity pass raises
+     * reach their triggers in this frame. The queue ran only at the next frame's start, 0.1 s late: a swing on the
+     * 2.2 s tick fired EVENT_PLAYER_UNIT_ATTACKED at 2.3 s. One FIFO queue drained once more keeps the order. */
+    G_RunEvents();
+    jass_runevents(level.vm);
+    G_DrainPausedResultEvents(); /* a death trigger here may end the game and pause, as the scripts above may */
     M_RunFacings(); /* #1493: the drawn facing follows this tick's gameplay facing */
     G_UpdateLoopVolumes();
 
