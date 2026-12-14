@@ -1943,9 +1943,13 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
 }
 
 /* An arrow's one-shot: a WC3_STATUS_BUFF_ONE_SHOT_ATTACK status of `ability` that its next launch or hit consumes,
- * and an Attack order on `target`; the status is taken back when the attack is refused. */
+ * and an Attack order on `target`; the status is taken back when the attack is refused. An arrow at a unit its
+ * player cannot see is refused, though a plain Attack there is taken (tools/parity/probes/arrow-out-of-range.j,
+ * #1436); the order walked to it. */
 bool S_AttackArmOneShot(edict_t *attacker, edict_t *target, uint32_t ability) {
     uint32_t const level = G_UnitAbilityLevel(attacker, ability);
+    if (S_UnitIsHiddenFromPlayer(target, attacker->s.player) || !G_FowPlayerCanHoverEntity(attacker->s.player, target))
+        return false;
     heroabilitystatus_t *status = unit_applystatus(attacker, &(status_application_t){ .buff = GetClassName(ability), .level = level, .source_ability = ability, .rank = level, .buff_flags = WC3_STATUS_BUFF_ONE_SHOT_ATTACK });
     if (!status) return false;
     status->buff_flags |= WC3_STATUS_BUFF_ONE_SHOT_ATTACK;
