@@ -327,6 +327,7 @@ test-changelog:
 test-lint:
 	python3 tests/test_lint.py
 	python3 tests/test_pr_description_check.py
+	python3 tests/test_sanitizer_report.py
 
 .PHONY: test-lan-pair
 test-lan-pair:

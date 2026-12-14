@@ -187,6 +187,18 @@ else
     endif
 endif
 
+# SANITIZE=1 builds with AddressSanitizer and UndefinedBehaviorSanitizer (docs/sanitizers.md). Use a tree of its own
+# (tools/oww.py build asan): every object and library must carry the instrumentation, or the loader refuses them.
+SANITIZE ?= 0
+ifeq ($(filter $(SANITIZE),0 1),)
+	$(error SANITIZE must be 0 or 1)
+endif
+ifeq ($(SANITIZE),1)
+	SANITIZE_FLAGS := -fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer
+	CFLAGS  += $(SANITIZE_FLAGS)
+	LDFLAGS += $(SANITIZE_FLAGS)
+endif
+
 SHARED_LIB := $(LIB_DIR)/libshared$(LIB_EXT)
 
 TOOL_SRCS := $(shell find tools -maxdepth 1 -name '*.c' ! -name 'jass.c' | sort)

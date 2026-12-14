@@ -1,0 +1,93 @@
+"""tools/sanitizer_report.py: findings parsed from sanitizer output, and the baseline ratchet."""
+
+import io
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+import sanitizer_report  # noqa: E402
+
+ASAN = """\
+=================================================================
+==12==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x502 at pc 0x7f bp 0x7f sp 0x7f
+READ of size 1 at 0x502 thread T0
+    #0 0x7f12 in __interceptor_strlen ../../../../src/libsanitizer/sanitizer_common/sanitizer_common_interceptors.inc:391
+    #1 0x7f13 in SCR_GetDrawText client/cl_layout.c:450
+    #2 0x7f14 in SCR_LayoutRect client/cl_layout.c:590
+
+0x502 is located 0 bytes after 2-byte region
+"""
+UBSAN = """\
+client/cl_scrn.c:1659:20: runtime error: member access within misaligned address 0x7c3d for type 'const struct \
+uiLabel_t', which requires 2 byte alignment
+    #0 0x55 in layout_text ./client/cl_scrn.c:1659
+    #1 0x56 in main tests/test_runner.c:10
+games/warcraft-3/game/g_save.c:88:9: runtime error: left shift of 1 by 31 places cannot be represented in type 'int'
+"""
+ODR = """\
+==9==ERROR: AddressSanitizer: odr-violation (0x7f):
+  [1] size=24 'hotkeys_layout_names' ./games/warcraft-3/common/hotkeys.c:85:17 in /x/libgame.so
+  [2] size=24 'hotkeys_layout_names' ./games/warcraft-3/common/hotkeys.c:85:17 in /x/libmenu.so
+"""
+TESTS = "  wc3_save.round_trip FAIL\n  wc3_save.other ok\n"
+
+
+class FindingsTest(unittest.TestCase):
+    def test_asan_names_the_first_frame_of_the_repository(self):
+        self.assertEqual(sanitizer_report.findings(ASAN),
+                         {"heap-buffer-overflow SCR_GetDrawText client/cl_layout.c"})
+
+    def test_ubsan_drops_values_and_takes_the_stack_or_the_reported_file(self):
+        self.assertEqual(sanitizer_report.findings(UBSAN), {
+            "ubsan member access within misaligned address for type 'const struct uiLabel_t' in layout_text "
+            "client/cl_scrn.c",
+            "ubsan left shift of N by N places cannot be represented in type 'int' in games/warcraft-3/game/g_save.c",
+        })
+
+    def test_odr_violation_names_the_symbol(self):
+        self.assertEqual(sanitizer_report.findings(ODR),
+                         {"odr-violation hotkeys_layout_names games/warcraft-3/common/hotkeys.c"})
+
+    def test_failed_test_is_a_finding(self):
+        self.assertEqual(sanitizer_report.findings(TESTS), {"test-failure wc3_save.round_trip"})
+
+
+class BaselineTest(unittest.TestCase):
+    def run_report(self, log_text, baseline_text, *extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            log, baseline = Path(tmp) / "run.log", Path(tmp) / "sanitizers.txt"
+            log.write_text(log_text, encoding="utf-8")
+            baseline.write_text(baseline_text, encoding="utf-8")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = sanitizer_report.main([str(log), "--baseline", str(baseline), *extra])
+            return code, out.getvalue(), baseline.read_text(encoding="utf-8")
+
+    def test_new_finding_fails(self):
+        code, out, _ = self.run_report(ASAN + TESTS, "test-failure wc3_save.round_trip\n")
+        self.assertEqual(code, 1)
+        self.assertIn("new: heap-buffer-overflow SCR_GetDrawText client/cl_layout.c", out)
+
+    def test_baselined_findings_pass_and_fixed_ones_are_listed(self):
+        code, out, _ = self.run_report(TESTS, "# header\ntest-failure wc3_save.round_trip\nubsan gone in x.c\n")
+        self.assertEqual(code, 0)
+        self.assertIn("ubsan gone in x.c", out)
+
+    def test_too_few_tests_fails_even_without_findings(self):
+        summary = "=== 3/3 assertions passed in 2 test(s) ===\n"
+        self.assertEqual(self.run_report(summary, "", "--min-tests", "2")[0], 0)
+        code, out, _ = self.run_report(summary, "", "--min-tests", "3")
+        self.assertEqual(code, 1)
+        self.assertIn("2 tests run, fewer than 3", out)
+
+    def test_update_rewrites_the_baseline(self):
+        code, _, baseline = self.run_report(TESTS, "ubsan gone in x.c\n", "--update")
+        self.assertEqual(code, 0)
+        self.assertEqual(baseline.splitlines()[1:], ["test-failure wc3_save.round_trip"])
+
+
+if __name__ == "__main__":
+    unittest.main()
