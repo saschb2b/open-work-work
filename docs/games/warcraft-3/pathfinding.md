@@ -310,6 +310,12 @@ unbuildable, the last only for placement, never for routing
 advances `CM_GetPathRevision()` and discards old flow fields, queued field
 requests and retained mover routes through the existing revision checks.
 
+A non-unit edict without a path texture stamps its `collision` circle only if
+it is a destructable (the game's `PathingEntityIsIgnored`). Spell thinkers and
+missiles keep an Area or a hit radius in `collision`. When any bake ran during
+Stampede, its emitter closed a square twice its Area wide, and `CreateUnit`
+placed the next units up to 1100 from the point it was asked for (#1543).
+
 The Warcraft III game publishes static changes at the authoritative lifecycle
 boundary: map-spawn completion, runtime structure creation, construction
 start/finish, destructable creation/death/restore/remove, Ancient root/unroot,

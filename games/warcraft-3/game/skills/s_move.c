@@ -1027,16 +1027,18 @@ static void unit_turn_toward(edict_t *self, float target) {
     }
 }
 
-/* How long ago (ms) the update fell, in the tick that just turned `self`, that brought it from `off` radians off a
- * heading to within `tol` of it: 0 when it was within already, or turns by the tick (a row without turnRate). A swing
- * that waited for that facing starts there, as in retail, not at the end of the tick. */
-uint32_t unit_turn_lag(edict_t const *self, float off, float tol) {
+/* How long ago (ms) the update fell, in the tick that just turned `self`, on which a swing waiting for `off` radians
+ * of turn to come within `tol` starts: the update after the one that turned it there, as 1.29.2 checks the facing
+ * before it turns (t_attack_turn_gate.c, #1560); 0 when it was within already, or turns by the tick (a row without
+ * turnRate); below 0 when that update falls after this tick. Fix (#1560): it was the update that turned it within
+ * `tol`, one update before 1.29.2's swing. */
+int32_t unit_turn_lag(edict_t const *self, float off, float tol) {
     float const rate = self->unitinfo.TurnSpeed;
     uint32_t steps;
 
     if (off <= tol || rate <= 0.0f) return 0;
-    steps = MIN((uint32_t)ceilf((off - tol) / rate), move_turn_updates());
-    return level.time + MOVE_TURN_EPOCH - (move_turn_base() + steps) * MOVE_TURN_STEP;
+    steps = (uint32_t)ceilf((off - tol) / rate) + 1;
+    return (int32_t)(level.time + MOVE_TURN_EPOCH) - (int32_t)((move_turn_base() + steps) * MOVE_TURN_STEP);
 }
 
 /* A structure keeps its facing; a rooted Ancient follows a target only when its Root ability says so. The attack's

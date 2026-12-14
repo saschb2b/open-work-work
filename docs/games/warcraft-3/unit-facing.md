@@ -4,7 +4,7 @@ A unit has two headings, as 1.29.2's mover does (#1493):
 
 | Angle | Engine | 1.29.2 (`Warcraft III.exe`) | Who reads it |
 |---|---|---|---|
-| Gameplay facing | `edict_t.facing` | mover + 0x8c | movement (turns at `turnRate`), the prop window, the attack half angle, spells' cast facing |
+| Gameplay facing | `edict_t.facing` | mover + 0x8c | movement (turns at `turnRate`), the prop window, the 0.2 rad swing gate, spells' cast facing |
 | Drawn facing | `entityState_t.angle` (`s.angle`) | mover + 0xc8 | the model, `GetUnitFacing`, the camera that follows a unit |
 
 Game code turns and tests `facing`. `M_RunFacings()` (`games/warcraft-3/game/m_facing.c`), run by `G_RunFrame` after

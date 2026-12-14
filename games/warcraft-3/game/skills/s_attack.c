@@ -1681,11 +1681,12 @@ bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
  * (g_ai.c), which lets a creep leave a target it cannot hit for one it can. */
 bool S_AttackTargetOutOfRange(edict_t *ent) { return attack_target_out_of_range(ent); }
 
-/* Units\MiscData.txt AttackHalfAngle ("half angle in radians that a unit must meet to be facing his target", 0.5 in
- * 1.29.2) gates the start of a swing. The key was loaded and never read, so a unit hit or shot a target behind it
- * on its first think while its model still turned. A structure, and a row without UnitData turnRate (towers, wards),
- * never turns and attacks in any direction, as in retail. */
-static float attack_half_angle(void) { return MIN(game.constants.attackHalfAngle, (float)M_PI); }
+/* Fix (#1560): a swing starts once the attacker faces its target within 0.2 rad, on the update its turn (turnRate a
+ * 0.03 s update) brings it there. 1.29.2's arrows fired on update 1 + ceil((angle - 0.2) / turnRate) for turnRate 0.3
+ * to 1.0 and 30 to 180 degrees, and in the order call within 0.2 (tools/parity/probes/attack-turn-gate.j). No data key
+ * holds it: a war3mapMisc.txt AttackHalfAngle=1.0 changed nothing while its ReactionDelay=0 took effect. The gate read
+ * AttackHalfAngle (0.5), so a turning attacker swung one or two updates early. Towers and wards never turn. */
+#define ATTACK_FACE_ANGLE 0.2f // radians; 1.29.2's facing gate for a swing, between 11.37 and 11.49 degrees and fitted on 92 orders
 
 /* How far (radians) the attacker turns before it faces its target; 0 for one that never turns. */
 static float attack_target_off(edict_t const *ent) {
@@ -1695,19 +1696,20 @@ static float attack_target_off(edict_t const *ent) {
     return Vector2_len(&dir) <= 0.001f ? 0.0f : acosf(cosf(atan2f(dir.y, dir.x) - ent->facing));
 }
 
-static bool attack_faces_target(edict_t const *ent) { return attack_target_off(ent) <= attack_half_angle(); }
+static bool attack_faces_target(edict_t const *ent) { return attack_target_off(ent) <= ATTACK_FACE_ANGLE; }
 
 static int32_t attack_since(uint32_t when) { return MAX(0, (int32_t)(G_Time() - when)); }
 
-/* Turn toward the target for this tick (unit_facegoal) and say how long ago (ms) the swing or shot could start: at
- * the 30 ms movement update that brought the attacker within the half angle (unit_turn_lag), never before its
- * cooldown and backswing ran out; 0 when it faced the target already, -1 while it does not yet. */
+/* Turn toward the target for this tick (unit_facegoal) and say how long ago (ms) the swing or shot could start: on
+ * the 30 ms movement update after the one that brought the attacker within ATTACK_FACE_ANGLE (unit_turn_lag), or at
+ * the tick's end when that update falls in the next tick, never before its cooldown and backswing ran out; 0 when it
+ * faced the target already, -1 while it does not yet. */
 static int32_t attack_turn(edict_t *ent) {
     float const off = attack_target_off(ent);
     unitState_t const *st = ent->unit_state;
     unit_facegoal(ent);
     if (!attack_faces_target(ent)) return -1;
-    return MIN((int32_t)unit_turn_lag(ent, off, attack_half_angle()),
+    return MIN(MAX(0, unit_turn_lag(ent, off, ATTACK_FACE_ANGLE)),
                MIN(attack_since(st->attack_cooldown_end_time), attack_since(st->attack_backswing_end_time)));
 }
 
@@ -1976,20 +1978,13 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     return true;
 }
 
-/* Fix (#1539): an arrow's one-shot order fires in the order call only within 0.2 rad of its target. 1.29.2's Naga Sea
- * Witch and Priestess of the Moon fired at 0.00 s up to 11.37 degrees off and turned first from 11.49 degrees, firing on
- * the next movement updates (tools/parity/probes/arrow-turn.j). Later updates use AttackHalfAngle (0.5). No data key
- * holds it. The call used AttackHalfAngle, so a Naga 12 to 28 degrees off fired at once. */
-#define ATTACK_CALL_HALF_ANGLE 0.2f // radians; 1.29.2's in-call facing gate for an arrow order, between 11.37 and 11.49 degrees
-
 /* Fix (#1437): a unit given an attack order in range, facing its target and ready swings inside the order call, as
  * 1.29.2's did (an arrow's CHANNEL at 0.00 s); the swing waited for the move's think on the next frame, 0.10 s later.
  * A unit that must turn, walk or cool down still starts on a later frame. The order issuer calls this once the order
  * is the unit's current one, which the swing's arrow cast records (S_ArrowCastSwing). */
 void S_AttackSwingNow(edict_t *self) {
     if (self->currentmove == &attack_move_walk && attack_faces_target(self) && !attack_is_cooling_down(self) &&
-        self->wait <= 0.0f && !attack_target_out_of_base_range(self) && !attack_target_too_close(self) &&
-        (!attack_one_shot_armed(self) || attack_target_off(self) <= ATTACK_CALL_HALF_ANGLE))
+        self->wait <= 0.0f && !attack_target_out_of_base_range(self) && !attack_target_too_close(self))
         ai_attack_walk(self);
 }
 
