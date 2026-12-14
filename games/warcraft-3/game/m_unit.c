@@ -1738,6 +1738,9 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     unit->unit_state->permanent_armor_bonus = 0.0f;
     unit->unit_state->permanent_health_bonus = 0.0f;
     unit->unit_state->weaps_on = 0; /* the source type's renw research; SP_SpawnUnit applies the target's */
+    /* Fix (#1716): only rmnr research writes this, and SP_SpawnUnit adds the target type's; kept, every morph added
+     * it again (Bear Form regenerated 0.333 + 2 x 0.65 a second, retail 0.333 + 0.65). */
+    unit->unit_state->mana_regen_bonus = 0.0f;
     unit->unit_state->temporary_armor_bonus = 0.0f;
     unit->unit_state->temporary_health_bonus = 0.0f;
     unit->unit_state->temporary_mana_bonus = 0.0f;

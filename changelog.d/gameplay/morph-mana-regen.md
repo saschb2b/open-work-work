@@ -1,0 +1,1 @@
+- **Morphed casters no longer regenerate mana too fast.** A Druid of the Claw in Bear Form, a Druid of the Talon as a Storm Crow and an ethereal Spirit Walker add their caster training's mana regeneration once, as in 1.29.2, instead of once more with every change of form.
