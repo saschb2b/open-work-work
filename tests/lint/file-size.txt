@@ -20,7 +20,6 @@ games/warcraft-3/game/api/api_trigger.h: over 400 lines
 games/warcraft-3/game/api/api_unit.h: over 400 lines
 games/warcraft-3/game/core/g_spawn.c: over 1000 lines
 games/warcraft-3/game/g_fow.c: over 1000 lines
-games/warcraft-3/game/g_items.c: over 1000 lines
 games/warcraft-3/game/g_local.h: over 400 lines
 games/warcraft-3/game/core/g_main.c: over 1000 lines
 games/warcraft-3/game/g_metadata.c: over 1000 lines
@@ -61,6 +60,7 @@ games/warcraft-3/game/tests/t_spell.c: over 1000 lines
 games/warcraft-3/game/tests/t_unit.c: over 1000 lines
 games/warcraft-3/game/tests/t_wards.c: over 1000 lines
 games/warcraft-3/game/units/g_building.c: over 1000 lines
+games/warcraft-3/game/units/g_items.c: over 1000 lines
 games/warcraft-3/game/units/g_stock.c: over 1000 lines
 games/warcraft-3/game/units/m_unit.c: over 1000 lines
 games/warcraft-3/jass/jdo.c: over 1000 lines

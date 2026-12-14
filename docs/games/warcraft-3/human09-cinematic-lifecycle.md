@@ -11,7 +11,7 @@ The relevant production paths are:
 - `games/warcraft-3/game/api/api_player.h`: JASS selection changes;
 - `games/warcraft-3/game/player/g_commands.c`: deferred client selection packets;
 - `games/warcraft-3/game/g_events.c`: movement-driven region entry;
-- `games/warcraft-3/game/g_gamecache.c`: campaign Hero restoration;
+- `games/warcraft-3/game/script/g_gamecache.c`: campaign Hero restoration;
 - `games/warcraft-3/game/api/api_item.h`: item recreation from empty inventory slots.
 
 ## Confirmed Failure Evidence

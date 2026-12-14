@@ -9225,10 +9225,10 @@ TEST(wc3_api, rexxar_stash_cache_survives_hidden_carrier_removal) {
     T_NOT_NULL(carrier);
     if (carrier) {
         T_ASSERT(G_IsDeferredFree(carrier));
-        FOR_LOOP(slot, MAX_INVENTORY) T_NOT_NULL(held[slot]);
+        FOR_LOOP(slot, CLASSIC_INVENTORY) T_NOT_NULL(held[slot]);
         G_RunDeferredFrees();
         T_ASSERT(!carrier->inuse);
-        FOR_LOOP(slot, MAX_INVENTORY) {
+        FOR_LOOP(slot, CLASSIC_INVENTORY) {
             T_NOT_NULL(held[slot]);
             if (held[slot]) T_ASSERT(!held[slot]->inuse);
         }

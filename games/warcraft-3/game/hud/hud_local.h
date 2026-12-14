@@ -196,6 +196,12 @@ void UI_WriteProxyFrameToParent(uiFrame_t *frame, handle_t data, uint32_t data_s
 void UI_SetFramePointRelative(uiFramePoint_t *point, uiFramePointPos_t target, uint32_t relative, float offset, bool y_axis);
 void UI_WriteTextFrame(float x, float y, float w, float h, cstring_t text, color32_t color, uiFontJustificationH_t align);
 void UI_WriteTextureFrame(float x, float y, float w, float h, cstring_t art);
+/* One inventory button's square on the console, in UI units from the top left (hud_inventory_grid.c); the panel
+ * (hud_infopanel.c) draws and hit-tests slot `slot` of a `capacity`-slot inventory there. */
+typedef struct {
+    float x, y, size;
+} invSlotRect_t;
+invSlotRect_t HUD_InventorySlotRect(uint32_t slot, uint32_t capacity);
 void UI_WriteTextFrameSized(float x, float y, float w, float h, cstring_t text, color32_t color, uiFontJustificationH_t align, uint32_t font_size);
 void UI_WriteCommandTextFrame(float x, float y, float w, float h, cstring_t text, cstring_t command, color32_t color, uiFontJustificationH_t align, uint32_t font_size);
 void UI_WriteBackdropFrame(float x, float y, float w, float h, cstring_t background, cstring_t edge);

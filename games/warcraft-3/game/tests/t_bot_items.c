@@ -284,7 +284,7 @@ TEST(wc3_bot_items, hero_with_six_items_still_takes_a_tome) {
     edict_t *hero = bi_hero(0, BI_BOT), *tome, *ring;
     uint32_t frames = 0;
 
-    FOR_LOOP(i, MAX_INVENTORY) T_NOT_NULL(bi_give(hero, &bi_ring));
+    FOR_LOOP(i, CLASSIC_INVENTORY) T_NOT_NULL(bi_give(hero, &bi_ring));
     T_ASSERT(G_FindFreeInventorySlot(hero) < 0);
     ring = bi_item(&bi_ring, 100);
     T_ASSERT(bi_run(12));

@@ -143,6 +143,10 @@ Version 259 (browser 119) grows `unitOrder_t.order` from 20 to 24 bytes (`UNIT_O
 `carrionscarabsinstant`, have 21 characters and were refused as order names. Kept by the raw component record;
 `wc3_ancestral_spirit_order.a_save_keeps_the_whole_order_name`.
 
+Version 260 (browser 120) grows `inventory_t` to `MAX_INVENTORY` 12 slots and adds its `size`, the slots
+`OwwSetUnitInventorySize` gave a unit on a custom map (#2141, [inventory size](inventory-size.md)). The slots keep their
+edict fixups, `size` rides in the raw pool record; `wc3_inventory_size.size_and_slot_eight_round_trip`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
