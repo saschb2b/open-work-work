@@ -121,7 +121,8 @@ TEST(wc3_area_collision, frost_nova_splash_reaches_collision) {
 TEST(wc3_area_collision, point_area_spells_reach_collision) {
     static char const *const codes[] = { "AHbz", "AHfs", "ANrf", "AUdd", "ANvc" };
     static float const areas[] = { 200.0f, 200.0f, 200.0f, 300.0f, 500.0f };
-    static uint32_t const steps[] = { 2, 1, 0, 0, 0 }; /* Rain of Fire, Death and Decay, Volcano hit as cast */
+    /* Blizzard and Rain of Fire hit after their fall (#1821), Death and Decay and Volcano as cast */
+    static uint32_t const steps[] = { 2, 1, 2, 0, 0 };
     FOR_LOOP(s, 5) {
         slkTestData_t *rows, *old;
         edict_t *caster = aspc_setup(&rows, &old), *ring[ACS_RING_COUNT];
