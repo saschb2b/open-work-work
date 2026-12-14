@@ -8731,6 +8731,7 @@ TEST(wc3_spell, polymorph_validates_creep_limit_summons_and_restores_runtime_sta
     game.clients[0].ps.number = 0;
     target->data.UnitData = &ground; target->data.UnitBalance = &creep;
     target->s.player = PLAYER_NEUTRAL_AGGRESSIVE; target->svflags |= SVF_MONSTER;
+    target->targtype = TARG_GROUND; /* Polymorph reads its targs mask (#1660); the fixture's Footman has no targType */
     memset(level.alliances, 0, sizeof(level.alliances));
 
     G_SetPlayerAbilityAvailable(&game.clients[0], FS_SLKKey("Aply"), false);

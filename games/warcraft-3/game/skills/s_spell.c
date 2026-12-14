@@ -489,6 +489,15 @@ bool S_SpellIsAliveTarget(edict_t *target) {
     return G_UnitIsWorldActive(target) && (target->svflags & SVF_MONSTER) && !M_IsDead(target);
 }
 
+/* Fix (#1660): whether a player's units answer a spell's `neutral` token: Neutral Passive's, or a slot the map makes
+ * neutral. Only the slot was read, and a melee map describes none of the four neutral slots (24-27), so 1.29.2's
+ * Polymorph, Cripple, Curse, Faerie Fire, Cyclone, Ensnare and Web at a Neutral Passive unit were refused
+ * (tools/parity/probes/unit-buff-timers.j). */
+static bool spell_player_is_neutral(uint32_t player) {
+    return player == PLAYER_NEUTRAL_PASSIVE ||
+        (player < MAX_PLAYERS && level.mapinfo && level.mapinfo->players[player].playerType == kPlayerTypeNeutral);
+}
+
 bool S_SpellIsEnemy(edict_t *caster, edict_t *target) {
     uint32_t owner;
 
@@ -677,7 +686,7 @@ static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *targ
         return "Notowned";
     if (S_SpellIsEnemy(caster, target) && !strstr(targs, "enemy")) return "Notenemy";
     /* Neutral Passive is passive towards every player (G_InitPlayerAlliances) but is refused as neutral, not friendly. */
-    if (target->s.player < MAX_PLAYERS && level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral)
+    if (spell_player_is_neutral(target->s.player))
         return S_SpellIsEnemy(caster, target) || strstr(targs, "neutral") ? NULL : "Notneutral";
     return caster && target->s.player != caster->s.player && S_SpellIsFriend(caster, target) && !strstr(targs, "friend") &&
            !strstr(targs, "ally") ? "Notfriendly" : NULL;
@@ -739,8 +748,7 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     /* Fix (#1259): Neutral Passive is passive towards every player, so it passed as a friend; 1.29.2 refused Healing
      * Wave on it as neutral ("Unable to target neutral units."). */
     if (strstr(targets, "friend") && S_SpellIsFriend(caster, target) &&
-        !(target->s.player != caster->s.player && target->s.player < MAX_PLAYERS && level.mapinfo &&
-          level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral)) {
+        !(target->s.player != caster->s.player && spell_player_is_neutral(target->s.player))) {
         return true;
     }
     if (strstr(targets, "player") && caster && target->s.player == caster->s.player) {
@@ -754,8 +762,7 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     if (strstr(targets, "enemy") && S_SpellIsEnemy(caster, target)) {
         return true;
     }
-    if (strstr(targets, "neutral") && target->s.player < MAX_PLAYERS && level.mapinfo &&
-        level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral) {
+    if (strstr(targets, "neutral") && spell_player_is_neutral(target->s.player)) {
         return true;
     }
     return !spell_targets_side(targets);
@@ -783,8 +790,7 @@ static bool spell_allows_corpse_target(uint32_t code, edict_t *caster, edict_t *
     if (strstr(targets, "player") && target->s.player == caster->s.player) return true;
     if (strstr(targets, "friend") && S_SpellIsFriend(caster, target)) return true;
     if (strstr(targets, "enemy") && S_SpellIsEnemy(caster, target)) return true;
-    if (strstr(targets, "neutral") && target->s.player < MAX_PLAYERS && level.mapinfo &&
-        level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral) return true;
+    if (strstr(targets, "neutral") && spell_player_is_neutral(target->s.player)) return true;
     return !strstr(targets, "player") && !strstr(targets, "friend") &&
         !strstr(targets, "enemy") && !strstr(targets, "neutral");
 }

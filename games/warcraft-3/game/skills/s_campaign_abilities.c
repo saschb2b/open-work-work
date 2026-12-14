@@ -528,8 +528,9 @@ BZ_ABILITY_PROC(CAbilityWeb) {
     if (msg == A_AUTOCAST_ON || msg == A_AUTOCAST_SET) return CAbilityModalSpell(ent, msg, call);
     if (msg == A_VALIDATE) {
         edict_t *target = call && call->target ? call->target->entity : NULL;
-        return target && target != ent && target->targtype == TARG_AIR &&
-            S_SpellIsAliveTarget(target) && S_SpellIsEnemy(ent, target);
+        /* Fix (#1660): the targs mask decides the side, so a Neutral Passive flyer is taken as in 1.29.2. */
+        return call && call->item && target && target != ent && target->targtype == TARG_AIR &&
+            S_SpellIsAliveTarget(target) && S_SpellAllowsTarget(call->item->code, ent, target);
     }
     /* The shared acquisition: the nearest enemy flyer A_VALIDATE accepts that is not webbed yet. This took the
      * first enemy flyer in entity order, webbed or not. */

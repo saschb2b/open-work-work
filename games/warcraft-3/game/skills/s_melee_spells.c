@@ -123,8 +123,10 @@ static bool bloodlust_autocast_acquire(edict_t *caster, uint32_t code) {
     return best && S_CastUnitTargetSpell(caster, code, best);
 }
 
+/* Fix (#1660): the targs mask decides the side; an enemy test refused 1.29.2's cast at a Neutral Passive unit, which
+ * its `neutral` token takes (unit-buff-timers.j). */
 static bool faerie_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    return spell && st.entity && S_SpellIsAliveTarget(st.entity) && S_SpellIsEnemy(caster, st.entity) &&
+    return spell && st.entity && S_SpellIsAliveTarget(st.entity) && S_SpellAllowsTarget(spell->code, caster, st.entity) &&
         melee_status_capacity(caster, st.entity, spell);
 }
 
