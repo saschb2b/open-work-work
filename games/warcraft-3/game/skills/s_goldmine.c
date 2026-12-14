@@ -282,7 +282,7 @@ static void goldmine_register_miner(edict_t *worker, edict_t *mine) {
     goldMine_t *mine_gmine;
     goldMine_t *gmine = G_AddGoldMine(worker);
     gmine->mine = mine;
-    gmine->mine_spawn_time = mine->spawn_time;
+    gmine->mine_spawn_time = mine->spawn_time, gmine->entered = G_Time();
     gmine->restore_invulnerable = G_UnitHasFlag(worker, UNIT_FLAG_INVULNERABLE);
     G_SetUnitFlag(worker, UNIT_FLAG_INVULNERABLE, true);
     worker->s.renderfx |= RF_HIDDEN;
@@ -518,8 +518,13 @@ static void ai_goldmine_walkback(edict_t *ent) {
     }
 }
 
+/* Fix (#1900): a worker leaves Agld's mining duration after it entered, by level time. A countdown of ent->wait lost
+ * 100 ms whenever the leaving worker let in a waiter that came later in the frame's edict order, which then ticked
+ * in the frame it entered: Peons left a full mine every 0.92 s where 1.29.2's left it once a second. */
 static void ai_minegold(edict_t *ent) {
-    unit_runwait(ent, harvestgold_walkback);
+    goldMine_t const *gmine = G_GetGoldMine(ent);
+    uint32_t const ms = gmine && gmine->mine ? (uint32_t)lroundf(S_GoldMineMiningDuration(gmine->mine) * 1000.0f) : 0;
+    if (!gmine || G_Time() - gmine->entered >= ms) harvestgold_walkback(ent);
 }
 
 static void ai_waittoenter(edict_t *ent) {
@@ -613,7 +618,6 @@ void harvestgold_minegold(edict_t *ent) {
         G_PublishMessage(ent, GAME_MSG_HARVEST_ENTER_MINE, mine);
         goldmine_pace_trip(ent);
         unit_setmove(ent, &harvestgold_move_minegold);
-        ent->wait = S_GoldMineMiningDuration(mine);
         goldmine_register_miner(ent, mine);
     } else {
         if (goldmine_path_debug_level() >= 1)

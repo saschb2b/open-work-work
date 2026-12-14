@@ -202,8 +202,14 @@ armor, the Medium and Hero targets and immunity (#1711).
 
 A paused unit (`PauseUnit`, `UNIT_FLAG_PAUSED`) never evades. 1.29.2 (`tools/parity/probes/combat-procs.j`, Footmen on
 Demon Hunters with Evasion 3) landed 165 of 170 swings on paused ones, the rest still in the air at the end, and 126
-on ones on hold position. Whether pausing also turns off a unit's other passive defences (Hardened Skin, Thorns,
-Spiked Carapace) was not measured (#2088). `wc3_paused_evasion.*` covers it (#1712).
+on ones on hold position. `wc3_paused_evasion.*` covers it (#1712).
+
+A paused unit loses Hardened Skin too (`S_HardenedSkinDamage`), but Thorns Aura and Spiked Carapace keep returning
+damage. 1.29.2 (`tools/parity/probes/paused-defences.j`, a Footman's 12-13 on armor 0): a paused Mountain Giant with
+Hardened Skin researched took 18.0-19.5 (Medium, 1.5) and the unpaused one 1.5-4.5. A Footman attacking a paused
+Keeper of the Grove (Thorns Aura 3) or Crypt Lord (Spiked Carapace 3) took back 3.6-3.9 or 4.2-4.55 of each hit, as
+from the unpaused ones. `wc3_paused_hardened_skin.*` covers it (#2088). The same probe shows Hardened Skin taking its
+12 from the raw roll before the attack type (12 -> 3, 13 -> 1, then 1.5), where ours takes it after (#2186).
 
 `S_AttackHitAllowed(attacker, primary, victim)` applies the Ethereal gate to primary hits, Moon Glaive bounce candidates,
 Cleave victims, and Human weapon splash victims. Secondary effects carry the weapon selected for the primary target;
