@@ -211,6 +211,7 @@ at the same place conflict.
 | [The Doodad palette's first category and its tileset list](editor/doodad-palette.md) | The palette opens on `DefaultDoodadCategory`; a drop-down of `[TileSets]` lists another tileset's doodads |
 | [Cut, copy and paste](editor/clipboard.md) | Edit > Cut, Copy and Paste of placed doodads and units, the toolbar's three buttons, a paste put down at the pointer as one edit; what of it is World Editor's data |
 | [Symmetry and brush size keys](editor/symmetry.md) | The Symmetry tool: a half or a quarter mirrored or turned over the rest of a melee map, terrain, doodads and units, owners by start location, one edit; `[` and `]` for the brush size; `ed_symmetry` |
+| [Map Check](editor/map-check.md) | Advanced > Map Check: a melee map's missing start locations, starts a town hall cannot be built on, unequal gold mine distances, starts cut off from each other and gold mines without a mirrored counterpart, as Console rows that go to their object; `ed_mapcheck` |
 | [Units and items](editor/units-and-items.md) | The Unit palette: units, buildings, heroes, items and start locations for a player |
 | [Click helpers](editor/click-helpers.md) | World Editor's helper model on the types too small or too high to click; the View menu's switch |
 | [Exact positions](editor/exact-placement.md) | Where a placement lands, what World Editor 1.29.2 offers for an exact position (no snapping for units, no position field), a script's `ed_place x y` |
