@@ -8,7 +8,12 @@ cooldown are in [attack damage](attack-damage.md#chase-range-and-attack-timing).
 
 An attack on a building reaches the building's collision circle (`ucol` in `UnitBalance.slk`), not its pathing
 footprint: the attacker is in range when its collision edge is within weapon range of that circle
-(`attack_target_distance`, `s_attack.c`). Where a footprint corner stands out past the circle's reach, as a Town
+(`attack_target_distance`, `s_attack.c`). The circle is read from the building's own rows
+(`G_UnitRowsCollision(target->data.UnitBalance, target->data.UnitData)`), not from `edict_t.collision`: a spawned
+building's edict collision is half its pathing core (`get_unit_collision`, `g_monster.c`: a Barracks' 8x8 cells 128,
+a Town Hall's 12x12 192, a Farm's 64), which routing and separation use. Until this was fixed the attack measured to
+that core circle, so a Tauren swung at a Barracks' diagonal from 256 instead of 284 and a Footman at its axis from
+240 instead of 260 (`t_structure_reach_ucol.c`). Where a footprint corner stands out past the circle's reach, as a Town
 Hall's 12x12-cell core does (corner 271 from its centre, circle 176), an attacker whose square of pathing cells
 (`CM_FootprintCells`) is pressed against the footprint is in range too: its larger axis gap to the footprint
 (`CM_SquareGapToPathingFootprint`) is at most half that square plus 16 (`ATTACK_STRUCTURE_CONTACT_SLACK`).
@@ -35,9 +40,26 @@ square met the corner: the Peasant and Footman at (-216, -216) from the centre, 
 24 to 55 off the corner on each axis. The Rifleman fired from exactly the circle's reach, so a ranged weapon measures
 the same way. `t_structure_reach.c` covers it.
 
-Open Work Work's own run of the probe still differs on a Town Hall's axis (Footman 308, Tauren 346): its chase of a
-building follows the flow field to the nearest goal cell, a corner of the footprint, where 1.29.2's attacker walks
-straight at the building and meets its circle first.
+Open Work Work's own run of the probe (2026-12-14, after the `ucol` fix), centre distance at the first swing:
+
+| Attacker | Barracks axis / diagonal | Town Hall axis / diagonal | Farm axis / diagonal |
+|---|---:|---:|---:|
+| Footman | 260 / 246 | 298 / 290 | 182 / 181 |
+| Tauren | 291 / 279 | 346 / 305 | 218 / 213 |
+| Abomination | 320 / 303 | | 235 / 238 |
+| Peasant | | 303 / 268 | |
+| Grunt | | / 305 | |
+| Rifleman | 575 / 559 | / 585 | |
+
+Most rows stop within a 0.1 s tick's walk (27 at speed 270) short of retail's. The Town Hall rows differ for another
+reason: the chase follows the flow field (issue #1865), which from the axis runs to the hall's south-west corner and
+from the diagonal to its south face, where 1.29.2's attacker walks straight at the building. From the axis it then
+meets the circle late (Tauren 346, retail 317); from the diagonal it reaches the circle on the face (Tauren 305) where
+retail's was stopped by the corner (349). Before the fix the 192 core circle hid the second case (Footman 312, retail
+308). Fixing #1865 will not finish the corner rows either: a unit's pathing square here (`CM_FootprintCells`: 2
+cells for collision 16 and 31, 3 for 32, 4 for 48) is wider than retail's, whose Peasant and Footman stopped 24 to 26
+off the corner and whose Grunt and Tauren 55, so with `ATTACK_STRUCTURE_CONTACT_SLACK` a Footman would swing 48 off
+it and a Tauren 80 (issue #1940).
 
 ## Reach of a melee swing
 

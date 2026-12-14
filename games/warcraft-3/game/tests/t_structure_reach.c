@@ -21,10 +21,13 @@ static cstring_t sr_reach(srCase_t const *rc) {
     edict_t *a = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420, rc->x, rc->y);
     edict_t *b = make_combat_unit(MAKEFOURCC('h','b','a','r'), 1500, 0, 0);
     unitAttack_t *atk = &a->unit_state->attack1;
+    UnitBalance_t row = *b->data.UnitBalance; /* ucol lives in the building's row; its edict collision is the core's */
     pathTex_t *pt = gi.MemAlloc(sizeof(*pt) + rc->cells * rc->cells * sizeof(color32_t));
     cstring_t anim;
     b->s.player = a->s.player;
-    b->collision = rc->bcol;
+    b->collision = rc->cells * 16.0f;
+    row.collision = rc->bcol;
+    b->data.UnitBalance = &row;
     b->targtype = TARG_STRUCTURE;
     a->collision = rc->acol;
     a->facing = atan2f(-rc->y, -rc->x);
@@ -38,6 +41,7 @@ static cstring_t sr_reach(srCase_t const *rc) {
     a->currentmove->think(a);
     anim = a->currentmove->animation;
     b->pathtex = NULL;
+    b->data.UnitBalance = G_UnitBalance(b->class_id); /* the row on the stack dies here */
     gi.MemFree(pt);
     return anim;
 }
