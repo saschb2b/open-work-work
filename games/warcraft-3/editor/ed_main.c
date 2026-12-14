@@ -16,6 +16,7 @@
 #include "ed_workspace.h"
 #include "ed_console.h"
 #include "ed_agent.h"
+#include "ed_agent_input.h"
 #include "ed_assets.h"
 #include "ed_playlog.h"
 #include <stdarg.h>
@@ -166,7 +167,11 @@ static void Ed_Event(SDL_Event const *in) {
     else if (e->type == SDL_MOUSEMOTION) ed.over_map = false; /* no brush drawn under a window part */
 }
 
+/* An event, with whose it is (the user's or a script's) known while it is handled (ed_agent_input.c) */
+static void Ed_EventFrom(SDL_Event const *in) { Ed_AgentInput(in, true), Ed_Event(in), Ed_AgentInput(in, false); }
+
 static bool Ed_Frame(uint32_t msec) {
+    Ed_AgentFrame(true); /* what the frame does on a gesture is the gesture's source's (ed_agent_input.c) */
     ed.time += msec;
     if (!ed.input) nk_input_begin(ed.nk), Ed_ToastSettle();
     nk_input_end(ed.nk);
@@ -180,6 +185,7 @@ static bool Ed_Frame(uint32_t msec) {
     Ed_PlayLogPump(); /* every frame, the Play tab shown or not: the test game's pipe must not fill */
     Ed_UIFrame();
     EdGL_Render();
+    Ed_AgentFrame(false);
     return !ed.quit;
 }
 
@@ -258,7 +264,7 @@ editorExport_t GetEditorAPI(editorImport_t const *import) {
         .version = EDITOR_API_VERSION,
         .Init = Ed_Init,
         .Shutdown = Ed_Shutdown,
-        .Event = Ed_Event,
+        .Event = Ed_EventFrom,
         .Frame = Ed_Frame,
         .BridgeBegin = Ed_AgentBegin,
         .BridgeEnd = Ed_AgentEnd,

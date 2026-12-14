@@ -310,8 +310,9 @@ TEST(wc3_wave_spell_timing, stock_death_and_decay_pulses_once_a_second) {
 }
 
 /* Death and Decay "damages everything in its area of effect" (its tooltip) and its target list names no side: an
- * ally and a neutral take the pulse as the enemy does. The caster standing in it is spared, as by Blizzard. */
-TEST(wc3_wave_spell_timing, death_and_decay_damages_every_side_but_its_caster) {
+ * ally and a neutral take the pulse as the enemy does, and so does the caster standing in it: 1.29.2's Lich took his
+ * own Death and Decay until he died (hero-effects-undead.j, #1803). */
+TEST(wc3_wave_spell_timing, death_and_decay_damages_every_side_and_its_caster) {
     slkTestData_t *rows = parse_slk_string(wv_decay), *old = G_SetSLKRows("AbilityData", rows);
     edict_t *caster, *enemy, *ally, *neutral;
     reset_entities(); setup_test_world(); level.time = WV_START;
@@ -327,7 +328,7 @@ TEST(wc3_wave_spell_timing, death_and_decay_damages_every_side_but_its_caster) {
     T_FEQ(enemy->health.value, WV_LIFE - 40, .1f);
     T_FEQ(ally->health.value, WV_LIFE - 40, .1f);
     T_FEQ(neutral->health.value, WV_LIFE - 40, .1f);
-    T_FEQ(caster->health.value, WV_LIFE, .1f);
+    T_FEQ(caster->health.value, WV_LIFE - 40, .1f);
     S_SpellCancelChannel(caster);
     G_RunEntities();
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);

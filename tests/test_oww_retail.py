@@ -411,7 +411,8 @@ class RetailRunTest(unittest.TestCase):
                                  str(self.prefix), str(self.tmp / "run.mkv"), str(self.tmp / "run.wav")])
         try:
             deadline = time.monotonic() + 30
-            while not (self.desktop_pids() and self.capture_lines("ffmpeg")) and time.monotonic() < deadline:
+            # Each fake writes its line once its interpreter is up, so ffmpeg's can come before pw-record's.
+            while not (self.desktop_pids() and len(self.recorder_pids()) == 3) and time.monotonic() < deadline:
                 time.sleep(0.05)
             self.assertEqual(len(self.recorder_pids()), 3, "ffmpeg, pw-record and the sink's pw-cli")
             tool.kill()  # SIGKILL: no finally runs
