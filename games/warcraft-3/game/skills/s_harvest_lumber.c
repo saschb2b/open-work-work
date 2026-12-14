@@ -497,6 +497,7 @@ bool G_ActorSkillRemoved(edict_t const *ent, uint32_t code) {
 
 static bool actor_has_skill(edict_t const *ent, uint32_t code) {
     cstring_t abilities;
+    char name[5] = {0};
     if (!ent || !code) return false;
     if (G_ActorSkillRemoved(ent, code)) return false;
     if (ent->unit_state && skill_index(ent->unit_state->overrides.added, ARRAY_COUNT(ent->unit_state->overrides.added), code) >= 0) return true;
@@ -506,7 +507,10 @@ static bool actor_has_skill(edict_t const *ent, uint32_t code) {
     if (code == BZ_AATK) return ent->data.UnitWeapons && ent->data.UnitWeapons->attacksEnabled;
     if (!ent->data.UnitAbilities) return false;
     abilities = ent->data.UnitAbilities->abilList;
-    if (abilities) {
+    /* A token is a run of the list's own characters, so a list without the rawcode's four bytes has no token equal to
+     * it: skip the token walk, which a night's Shadow Meld check ran for every unit an aura looked at (#1268). */
+    memcpy(name, &code, sizeof(code));
+    if (abilities && strlen(name) == sizeof(code) && strstr(abilities, name)) {
         PARSE_LIST(abilities, abil, parse_segment) {
             uint32_t static_code = 0;
             if (strlen(abil) == 4) memcpy(&static_code, abil, sizeof(static_code));

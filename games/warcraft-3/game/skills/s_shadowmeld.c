@@ -11,7 +11,9 @@ static uint32_t shadowmeld_fade_ms(edict_t const *unit);
 static bool shadowmeld_eligible(edict_t const *unit);
 
 static bool shadowmeld_has_carried_ability(edict_t const *unit, uint32_t code) {
-    if (!unit || !G_InventoryCanUseItems((edict_t *)unit)) return false;
+    /* No inventory holds no item (G_InventoryItem): answer before G_InventoryCanUseItems parses the unit's abilities,
+     * which every creep an aura looked at paid at night (#1268). */
+    if (!unit || !unit->inventory || !G_InventoryCanUseItems((edict_t *)unit)) return false;
     FOR_LOOP(slot, G_InventoryCapacity(unit)) {
         edict_t *item = G_InventoryItem((edict_t *)unit, slot);
         cstring_t abilities = item ? G_ItemAbilityList(item) : NULL;
