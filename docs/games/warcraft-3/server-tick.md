@@ -1,0 +1,112 @@
+# Server tick
+
+The server tick is one game frame (`G_RunFrame`: scripts, computer players, unit thinks and movement, pathing, fog,
+HUD) plus the snapshots built and sent after it (`SV_SendClientMessages`). A slow tick shows as hitches and late
+orders, not as low FPS: with the server thread ([threads](../../architecture/threads.md)) the host keeps drawing.
+The renderer's numbers are on [performance](performance.md).
+
+## Budget
+
+| Limit | Value | Why |
+|---|---|---|
+| Hard limit | the tick interval: 100 ms at Fast, 125 ms at Normal, 167 ms at Slow (`g_game_speed.c`) | a longer tick slows game time for every player |
+| Budget | **p99 tick at or under 20 ms** on the reference machine (Intel Core Ultra X7 358H, release build, idle) | a fifth of a Fast tick: room for the renderer, for handhelds three to four times slower, and for a LAN host building one snapshot per player |
+
+`tools/oww.py tick MAP` exits 1 when a run's p99 is over `--budget-ms` (default 20). It is a **local check**: CI has
+no game data, and a timing assertion on shared runners fails by noise (two identical runs below differ by up to
+4.7× in p99 under load). CI tests the parts that do not depend on timing: the tool's parsing, percentiles and verdict
+(`make test-oww-tick`) and the VM's clock bracketing (`wc3_jass_profile.*` in `make test-wc3-engine`).
+
+## Measuring a map
+
+```bash
+tools/oww.py build release                     # numbers come from build/release/bin
+tools/oww.py tick 'Maps/(12)DivideAndConquer.w3m' --runs 2
+tools/oww.py tick 'Maps/dota683c.w3x' --ticks 1800 --warmup 600 --home build/tickhome
+```
+
+- The run is hidden and fast-forwarded (`-com_fast_forward`): each main-loop pass is one tick with no waiting, so
+  3,000 ticks are five minutes of game time. The tick's own work does not depend on game speed; only the interval
+  it must fit in does.
+- `--home DIR` uses `DIR/warcraft-3` as the user folder. Copy downloaded maps into `DIR/warcraft-3/Maps/` (never into
+  the repository) and name them `Maps/<file>`.
+- Nobody gives orders. The map's triggers and computer players play; a map that waits for a player (a mode vote, a
+  builder) measures the waiting. A melee map started with `+map` gets one computer player (player 1, with its
+  race's `Scripts\<race>.ai`; the log says `WC3 AI: player 1 started ...`); the other slots stay empty.
+- It prints mean, p50, p95, p99 and max per part after `--warmup` ticks, the load average, and keeps the whole log
+  and a CSV of every tick (`build/logs/tick-<map>-<run>.csv`) for finding *when* a part spikes.
+- Other programs on the machine change the numbers more than anything else. The p50 is steadier than the p99; repeat
+  with `--runs` and report the spread and the load with every number.
+
+### What each part covers
+
+The engine prints two lines a tick: `wc3_frame_profile` set below one tick (`0.000001`) prints the frame's sections
+(`g_perf.c`), and `com_profile 2` prints `[SV_TICK] frame= game_ms= send_ms= build_ms=` (`server/sv_main.c`).
+
+| Part | What runs in it |
+|---|---|
+| `tick` | the frame's sections plus `snapshots` |
+| `scripts` | map timers, events, JASS coroutines (`jass_runevents`), boards and dialogs |
+| `ai` | `G_BotRunFrame`: every computer player's AI script and the C that serves it |
+| `clients` | `G_RunClients` |
+| `entities` | `G_RunEntities`: unit thinks, abilities, movement, attacks, and triggers they fire |
+| `path` | `CM_ProcessPathJobs`: resumable flow-field work (`wc3_path_work_budget`) |
+| `ui` | command cards, info panels, resource bars, multiboards, leaderboards |
+| `collide`, `frees` | `G_SolveCollisions`; deferred frees and minimap markers |
+| `fow`, `select` | fog of war; selections and fog deltas to clients |
+| `jass` | the JASS VM wherever it ran (overlaps `scripts`, `ai`, `entities`): outermost `jass_call` and `jass_resume` only, natives included (`jass_profile`) |
+| `snapshots` | `SV_SendClientMessages` for every client: frame building, delta encoding, game datagrams, sending |
+| `snap_build` | the part of `snapshots` in `SV_BuildClientFrame` (the scan of every edict per client) |
+
+## Measurements (December 2026)
+
+Release build, reference machine, one local client, `--warmup 600`, two runs each and a third for DotA and Divide
+and Conquer with `snap_build`, with other work loading the machine (load average 12–53 on 16 CPUs). Ranges are over
+the runs; the lowest numbers come from the least loaded run.
+
+| Map | Kind | Units | Tick p50 | Tick p99 | Largest parts (p99) |
+|---|---|---:|---:|---:|---|
+| `(4)FrenzyStress2000.w3m` ([stress map](long-spawn-games.md#measuring-it)) | spawn, 2,000 units | 2,029 | 178–245 ms | 474–650 ms | entities 431–538, snapshots 28–50, fow 18–41 |
+| DotA Allstars 6.83c | hero arena, creep waves | 222 | 16–28 ms | 37–246 ms | entities 14–119, snapshots 11–99, ui 7–43, fow 2–31 |
+| `(12)DivideAndConquer.w3m` | large melee, creeps, one computer (`orc.ai`) | 295 | 11–17 ms | 93–158 ms | ai 81–124, entities 10–35, snapshots 8–28 |
+| Legion TD Mega 3.44 | tower defence, no builders | 38 | 4–5 ms | 20–49 ms | entities 10–24, snapshots 10–24, scripts 9–16 |
+| `(4)LostTemple.w3m` (300 ticks, before the `ai` part) | melee, creeps, one computer (`human.ai`) | 126 | 18 ms | 119 ms | scripts/jass 87, entities 22, snapshots 21 |
+
+Read the table as where time goes, not as final numbers: every map is over the budget, by spikes more than by its
+median. What the CSVs show:
+
+- **One computer player's AI script costs up to a tenth of a second, once a game second.** On Divide and Conquer
+  273 of the 275 ticks with over 20 ms of `ai` fall on frames ending in 2: the script wakes once a game second and
+  takes 81–124 ms at p99 (`jass` is the same number: the time is in the script and the natives it calls), and almost
+  nothing in between. Lost Temple's `human.ai` shows the same rhythm, up to 280 ms. A game with several computers
+  adds one such load per computer.
+- **DotA's own triggers hitch once each**: 330–590 ms of `scripts` at tick 750 and 180–280 ms at tick 1060 in each
+  run, the map's one-time set-up, which a player feels as a freeze 75 and 106 seconds in.
+- **Snapshots cost 4–12 ms a tick for one client** (p50) on maps with 6,500–8,500 edicts, and a host pays that per
+  player. Only a third of it is `snap_build` (1.3 ms on Divide and Conquer, 2.2 ms on DotA, in the least loaded
+  runs); the rest is `SV_WriteFrameToClient`: delta encoding, the game's datagrams (`G_WriteClientDatagram`) and
+  sending.
+- **2,000 units spend 156–209 ms (p50) in `entities`**, where [threads](../../architecture/threads.md#measurements)
+  recorded 46–57 ms for the whole tick on the same CPU on 2 December; the load explains part of it, not obviously
+  four times.
+
+## Hotspots
+
+Each is an issue labelled `performance`; fix one per pull request with a Before | After table from this tool.
+
+- [#1267](https://github.com/saschb2b/open-work-work/issues/1267): a computer player's AI script takes up to 280 ms
+  once a game second
+- [#1268](https://github.com/saschb2b/open-work-work/issues/1268): DotA set-up triggers hitch for 0.3–0.6 s
+- [#1269](https://github.com/saschb2b/open-work-work/issues/1269): snapshots, 4–12 ms a tick per client, two thirds
+  of it after the frame is built
+- [#1270](https://github.com/saschb2b/open-work-work/issues/1270): the entity pass at 2,000 units, against the
+  December measurement
+- No function-level profile yet: `perf` needs `kernel.perf_event_paranoid` at 2 or lower (it was 4 on the reference
+  machine) and Valgrind is not installed there. The `jass` part and the CSVs say *where in the frame*; a profile says
+  *which function*.
+
+## See also
+
+- [Long spawn games](long-spawn-games.md): the stress map, unit limits and `wc3_frame_profile` per interval.
+- [Threads](../../architecture/threads.md): what runs on the server thread and `com_profile 1`.
+- [Performance](performance.md): the renderer.

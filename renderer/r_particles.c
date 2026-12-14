@@ -302,18 +302,19 @@ particleVertex_t *R_AddParticle(particleVertex_t *buffer,
     return R_AddParticleQuad(buffer, &quad, PARTICLE_UV_BILLBOARD);
 }
 
-/* Authored draw priority: a lower value draws first, under a higher one, and equal values keep the list's order, as
- * BloodElfBall's FireBack (-10) and FireFront (100) name it. Fix (#940): the list was drawn in spawn order, so each
- * frame's spawns landed over the frames before whatever their priority. One scene holds few distinct values: one
- * stable pass each. */
+/* Authored draw priority: a lower value draws first, under a higher one, as BloodElfBall's FireBack (-10) and
+ * FireFront (100) name it. Fix (#940): the list was drawn in spawn order, so each frame's spawns landed over the
+ * frames before whatever their priority. The list holds the reverse of the draw order (highest priority first, newest
+ * first within one, as R_SpawnParticle links them) and R_DrawParticleRun walks it backwards. One scene holds few
+ * distinct values: one stable pass each. */
 static cparticle_t *R_SortParticlesByPriority(cparticle_t *list) {
     cparticle_t *out = NULL, **tail = &out;
     while (list) {
-        int32_t lo = list->priority;
-        FOR_EACH_LIST(cparticle_t const, p, list) lo = MIN(lo, p->priority);
+        int32_t hi = list->priority;
+        FOR_EACH_LIST(cparticle_t const, p, list) hi = MAX(hi, p->priority);
         for (cparticle_t **link = &list; *link;) {
             cparticle_t *p = *link;
-            if (p->priority != lo) {
+            if (p->priority != hi) {
                 link = &p->next;
                 continue;
             }
@@ -517,18 +518,25 @@ static color32_t FX_GetFrame(cparticle_t const *p) {
 }
 
 static particleBatch_t particle_batches[MAX_PARTICLES];
+static cparticle_t const *particle_order[MAX_PARTICLES];
 
-/* Draw the aged list's particles of one side, behind (a negative priority) or not, or all of them: one upload. */
+/* Draw the aged list's particles of one side, behind (a negative priority) or not, or all of them: one upload.
+ * Fix (#1184): equal priorities drew newest first, so the oldest, faded puff of a smoke trail covered the fresh ones
+ * and a Shade's trail read brighter than 1.29.2's; retail puts the newest on top (one puff every 0.5 s shows a
+ * sawtooth of that period). The list is walked backwards: priority ascending, oldest first. */
 static void R_DrawParticleRun(bool all, bool behind) {
     mat4_t matrix;
     particleVertex_t *pv = particles_resources.vertices;
     particlePerf_t stats = {0};
-    uint32_t num_batches = 0;
+    uint32_t num_batches = 0, num = 0;
 
     Matrix4_identity(&matrix);
     particleBatch_t batch = {0};
     FOR_EACH_LIST(cparticle_t const, p, active_particles) {
-        if (!all && (p->priority < 0) != behind) continue;
+        if (all || (p->priority < 0) == behind) particle_order[num++] = p;
+    }
+    while (num) {
+        cparticle_t const *p = particle_order[--num];
         uint32_t slot = R_ParticleTextureSlot(&batch, p);
         if (slot == BZ_PARTICLE_TEXTURES) {
             stats.blends += batch.blend_mode != p->blend_mode;

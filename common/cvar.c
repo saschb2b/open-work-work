@@ -666,7 +666,7 @@ void Cvar_Init(void) {
     Cvar_GetD("com_frame_limit",  "0",                 0,            "exit after N main-loop iterations; 0=disabled");
     Cvar_GetD("sv_lobby_waiting", "0",                 0,            "LAN lobby players still without the map (the host's Start stays disabled)");
     Cvar_GetD("com_cmdfile",      "",                  0,            "run this file's lines as console commands once, then delete it (scripted control)");
-    Cvar_GetD("com_profile",      "0",                 0,            "log one-second client/server stage timings and gameplay FPS samples");
+    Cvar_GetD("com_profile",      "0",                 0,            "log one-second client/server stage timings and gameplay FPS samples; 2 adds one [SV_TICK] line per server tick");
     Cvar_GetD("com_server_worker",BZ_SERVER_THREAD_DEFAULT, CVAR_ARCHIVE, "run the local server on its own thread while the client draws; 0=one thread");
 #ifdef WC3
     Cvar_GetD("com_maxfps",       "64",                CVAR_ARCHIVE | CVAR_UI, "maximum client frame rate; 0=unlimited");
