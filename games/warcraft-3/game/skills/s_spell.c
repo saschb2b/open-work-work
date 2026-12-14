@@ -1438,7 +1438,9 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
      * trigger that gave the caster another order, killed or removed it, owns it from there. */
     G_RunEventsNow();
     if (!caster->inuse || M_IsDead(caster) || G_IsDeferredFree(caster) || G_GetCurrentOrderId(caster) != order) return;
-    back = move && (!goal || (goal->inuse && goal->spawn_time == spawn && !M_IsDead(goal)));
+    /* Fix (#1247): only a unit goal dies. An attack-move's goal is its waypoint, which has no life, so M_IsDead said
+     * dead and the caster stood; 1.29.2's Priest went on with its attack-move after an autocast Heal. */
+    back = move && (!goal || (goal->inuse && goal->spawn_time == spawn && !((goal->svflags & SVF_MONSTER) && M_IsDead(goal))));
     if (back) unit_setmove(caster, move), caster->goalentity = goal;
     else if (unit_stand(caster), caster->currentmove && caster->currentmove->think == ai_stand) G_UnitAcquire(caster);
 }
@@ -1574,8 +1576,9 @@ static edict_t *spell_cast_thinker(spellCast_t const *c) {
     cast->target_spawn_time = c->target ? c->target->spawn_time : 0;
     cast->source_item = c->item;
     cast->source_item_spawn_time = c->item_spawn;
-    /* Fix (#1247): 1.29.2 took up no acquired attack after the cast; its caster acquired afresh (spell_cast_end).
-     * TODO: an ordered attack and an attack-move still resume, unmeasured. */
+    /* Fix (#1247): 1.29.2 took up no acquired attack after the cast; its caster acquired afresh (spell_cast_end). An
+     * ordered attack and an attack-move an autocast interrupted went on (cast-resume-auto.j); an ordered cast replaces
+     * the order, after which retail's Paladins stood (cast-resume.j). */
     if (spell_interrupter == caster && spell_interrupt_ordered && !spell_cast_holds(caster)) {
         cast->resume = caster->currentmove;
         cast->resume_goal = caster->goalentity;
