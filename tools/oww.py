@@ -25,7 +25,7 @@
   tools/oww.py retail [MAP] --lan --driver CMD      a host and a guest on one LAN, both at the main menu
   tools/oww.py retail MAP --video F.mkv --audio F.wav  record its screen (ffmpeg) and its sound (PipeWire)
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
-  tools/oww.py parity PROBE [--record] [--import PATH=FILE]  check a deterministic probe against retail
+  tools/oww.py parity PROBE [--record] [--timeout S] [--import PATH=FILE]  check a deterministic probe against retail
   tools/oww.py queue [--claim AREA | --release]     coordinate parity and bug work across worktrees
   tools/oww.py data cat|ls|find|grep|slk|str|img ...  read retail files as the engine loads them (tools/oww_data.py)
 
@@ -781,6 +781,8 @@ def main() -> int:
     p.add_argument("probe", type=Path, help="JASS probe, e.g. tools/parity/probes/handicap.j")
     p.add_argument("--stock", default="Maps/(4)LostTemple.w3m", help="stock map relative to WC3DATA")
     p.add_argument("--record", action="store_true", help="measure twice on retail before comparing")
+    p.add_argument("--timeout", type=float, default=120.0,
+                   help="seconds a retail run may take; raise it for a probe that writes its file later than ~115 s")
     p.add_argument("--import", dest="imports", action="append", default=[], metavar="PATH=FILE",
                    help="also write FILE into the probe map as PATH, e.g. war3mapMisc.txt=misc.txt; repeatable")
     q = sub.add_parser("queue", help="list or claim a group of related GitHub issues")

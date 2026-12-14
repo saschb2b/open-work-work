@@ -162,7 +162,7 @@ def run(args):
 
         def measure():
             path = work / result
-            ok, message = oww_retail.run(str(target), result=result, out=str(path))
+            ok, message = oww_retail.run(str(target), result=result, out=str(path), timeout=args.timeout)
             if not ok:
                 raise ValueError(message)
             return rows(path.read_text(encoding="utf-8"))
