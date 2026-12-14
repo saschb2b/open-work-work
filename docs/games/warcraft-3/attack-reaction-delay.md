@@ -11,8 +11,8 @@ into `game.constants.reactionDelay` (`g_main.c`).
   callback gave the order (`g_timer.c` sets it around each expiry), else `level.time`.
 - While `react_end` is ahead, the unit stands in `attack_move_react` (the stand pose, the Attack ability's proc). Its
   think hands over to `attack_move_walk` on the first tick at or after `react_end`.
-- `ai_attack_walk` keeps a swing from being backdated before `react_end`. The turn of the hand-over tick may start up
-  to 100 ms before it.
+- `ai_attack_walk` keeps a swing from being backdated before `react_end`, and the turn of the hand-over tick counts
+  only the movement updates after it (`unit_facefrom`, #1560).
 - A zero draw, or one that ends within the order's tick, leaves the unit in `attack_move_walk`, and
   `S_AttackSwingNow` swings in the order call as before.
 - No draw when `ReactionDelay` is 0 (the test fixture has no MiscData), so seeded tests keep their random stream.
@@ -51,10 +51,9 @@ into `game.constants.reactionDelay` (`g_main.c`).
 
 - A swing in the order's own tick: the draw ended inside the 0.1 s tick that ran the order's timer, so the unit
   swings in the order call; the engine has no finer moment, and the probe reads it as 0.00.
-- Turning attackers still swing early: the engine's turn before a swing was short of 1.29.2's before this change
-  (mean 0.08 s against about 0.13 s). The 0.2 rad gate and the update after the turn now close part of it
-  ([turn before a swing](attack-swing-rate.md#turn-before-a-swing)); the turn of the hand-over tick still starts
-  before `react_end` (#1560).
+- Turning attackers swung early here: the engine's turn before a swing was short of 1.29.2's (mean 0.08 s against
+  about 0.13 s). The 0.2 rad gate, the update after the turn and a turn counted from `react_end` closed it (#1560,
+  [turn before a swing](attack-swing-rate.md#turn-before-a-swing)).
 - 3 orders per row is 3 draws; the facing rows differ from 1.29.2 by draw noise (a uniform 0 to 0.25 s draw has a
   mean of 0.125 s).
 - In the native repeat run some Footmen later fell into a 1.6 s cycle, swinging 0.5 to 0.8 s after each order. That
