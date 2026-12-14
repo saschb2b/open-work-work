@@ -22,6 +22,7 @@ Retail's own description is `CustomKeyInfo.txt` in the Warcraft III folder, with
 | `Buttonpos`, `Unbuttonpos`, `Researchbuttonpos` | `x,y`, x 0 to 3 from the left, y 0 to 2 from the top | same |
 | `Tip`, `Untip`, `Researchtip` | any text, colour codes included | same |
 | `Revivetip`, `Awakentip` | any text | `G_BuildHeroReturnButton` (Altar and Tavern) |
+| `QuickCast` | `0` or `1`; beyond 1.29.2, written by the [Hotkeys page](hotkey-editor.md#quick-cast-of-one-ability) | `G_QuickCastWanted` (`player/g_quick_cast.c`): the spell's own [Quick Cast](quick-cast.md), before the player's option |
 
 A section the data does not know (`G_ProfileKnows`: a profile-file section, or a unit, ability or upgrade rawcode,
 the map's custom ones included) and a key outside this table are logged on stderr (`CustomKeys.txt: [zzzz] ...`)

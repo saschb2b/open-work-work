@@ -1,7 +1,8 @@
-/* test_net_quick_cast.c — Quick Cast's client half (cl_quick_cast.c, issue #569): with cl_quick_cast on, a command
- * button's hotkey goes as "quickcast <entity> <x> <y> <command>", the cursor's target first, and letting the key go
- * sends "-quickcast <entity> <x> <y>". Off, the hotkey sends its command alone and the release nothing. The game
- * decides what to finish (games/warcraft-3/game/tests/t_quick_cast.c). */
+/* test_net_quick_cast.c — Quick Cast's client half (cl_quick_cast.c, issues #569 and #2136): a command button's
+ * hotkey goes as "quickcast <entity> <x> <y> <command>", the cursor's target first, and letting the key go sends
+ * "-quickcast <entity> <x> <y>", whatever cl_quick_cast says: the option reaches the game as userinfo, and the game
+ * decides what to finish from it and the spell's own QuickCast (games/warcraft-3/game/tests/t_quick_cast.c,
+ * t_quick_cast_per_ability.c). */
 #include <SDL2/SDL.h>
 #include "test.h"
 #include "../client/client.h"
@@ -67,20 +68,21 @@ static void qct_release(uint8_t *buf, size_t size, int key, uint32_t mods) {
     CL_QuickCastRelease(key, mods);
 }
 
-TEST(client_screen, quick_cast_hotkey_carries_the_cursor_target_only_when_on) {
+TEST(client_screen, quick_cast_hotkey_always_carries_the_cursor_target) {
     uint8_t buf[256];
     test_client_stubs_init();
     re.TraceEntity = qct_trace_entity, re.TraceLocation = qct_trace_location;
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
     qct_install("button AHtb");
 
-    /* Off: the command alone, and the release sends nothing. */
+    /* The option off: the cursor goes anyway, since a button of the player's own may quick cast (#2136); the game
+     * hears the option as userinfo (client_userinfo.*). */
     test_client_stubs_set_cvar("cl_quick_cast", "0");
     qct_entity = 42, qct_ground = (vec3_t){ 300, 40, 0 };
     qct_press(buf, sizeof(buf), 700, 500);
-    T_STREQ(qct_sent(), "button AHtb");
+    T_STREQ(qct_sent(), "quickcast 42 300 40 button AHtb");
     qct_release(buf, sizeof(buf), 'S', 0);
-    T_STREQ(qct_sent(), "");
+    T_STREQ(qct_sent(), "-quickcast 42 320 60");
 
     /* On over the world: the unit and the ground under the cursor; the release the cursor again, Shift's word. */
     test_client_stubs_set_cvar("cl_quick_cast", "1");
