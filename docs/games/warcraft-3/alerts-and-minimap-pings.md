@@ -22,7 +22,7 @@ Ordinary minimap unit/building contacts are not pings. Warcraft III assigns its 
 
 ## Producers
 
-`G_SendMinimapPing()` in `game/world/g_minimap.c` resolves `MinimapIndicator` from the recipient's active `war3skins.txt` section and publishes the model path through `CS_MINIMAP` before sending the generic ping packet. An empty model path leaves the client with its generic colored marker.
+`G_SendMinimapPing()` in `game/world/g_minimap.c` sends only the generic ping packet. The ping model is `MinimapIndicator` from `war3skins.txt`, which retail sets only in `[Default]` (`UI\Minimap\Minimap-Ping.mdl`); `G_PublishMinimapIndicator()` writes it to `CS_MINIMAP` once, from `G_LoadMap`. Writing it per ping broadcast every ping, enemy pings too, to every client ([#2207](https://github.com/saschb2b/open-work-work/issues/2207)). An empty model path leaves the client with its generic colored marker.
 
 The following high-confidence gameplay completions also call `G_SendOwnerMinimapAlert()` and therefore enter recent-alert history:
 
