@@ -624,8 +624,11 @@ as it does with the permanent armor and health bonuses. Before #1716 the bonus w
 more: a Bear Form Druid of the Claw with Redc 2 regenerated 0.333 + 2 × 0.65 a second, against retail's 0.333 + 0.65.
 1.29.2's rates after the turn (`unit-mana-regen.j`): Bear 0.985/s, ethereal Spirit Walker 1.84/s, Storm Crow with
 Redt 2 1.315/s. `wc3_morph_mana_regen.*` tests it. `health_regen_bonus` can't be zeroed the same way, because items
-(`Arel`) and JASS (`uhpr`) write to it too. A morph between two types that both list `Rotr` (Headhunter to Berserker)
-still adds Troll Regeneration twice (#1891). Mana changes at the turn itself are #1890.
+(`Arel`) and JASS (`uhpr`) write to it too: the morph subtracts the source type's `rhpr` research
+(`G_UnitUpgradeEffectBonus`) before it rebinds the type, and `SP_SpawnUnit` adds the target type's. Before #1891 a
+Headhunter turned Berserker, both listing `Rotr`, added Troll Regeneration twice: 0.25 + 2 × 0.8 = 1.85/s, against
+1.29.2's 1.05/s (`berserker-regen.j`). `wc3_morph_health_regen.*` tests it, also there and back. Mana changes at the
+turn itself are #1890.
 
 What 1.29.2 does to current mana at the turn (#1890, not modelled; `tools/parity/probes/morph-mana-landing.j`, ordered
 at 0.2 s, logged every 0.1 s): without the trainings the landing tick gains only its regeneration, as here. With Redc 2
