@@ -59,7 +59,7 @@ TEST(nested_map_lookup, reads_members_of_a_loose_map_and_sees_it_rewritten) {
     /* The same time and size is the kept file: its archive answers until FS_SetMapContainer frees it. */
     T_ASSERT(stat(path, &st) == 0);
     T_ASSERT(nml_write_map(path, "third, longer!"));
-    struct utimbuf const times = { st.st_atime, st.st_mtime };
+    struct utimbuf times = { st.st_atime, st.st_mtime }; /* not const: MinGW's utime takes a mutable one */
     T_ASSERT(utime(path, &times) == 0);
     T_ASSERT(stat(path, &now) == 0);
     T_EQ((int64_t)now.st_size, (int64_t)st.st_size);
