@@ -1206,6 +1206,9 @@ void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
 
         if (succeeded) {
             if (ability->flags & AB_ITEM) {
+                /* #1552: a potion's drink is its slot's immediate order, done at once (1.29.2: 852008, then 0) */
+                G_PublishItemSlotOrder(unit, (int32_t)slot, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
+                G_EndCurrentOrder(unit);
                 G_StartItemCooldown(unit, item, ability_item.code, 1);
                 /* An instant item use is no cast either: it plays its Effectsound here, as a pickup does (#756). */
                 G_CastEffectSound(unit, ability_item.code, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
