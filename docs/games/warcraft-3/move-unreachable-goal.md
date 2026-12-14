@@ -4,7 +4,7 @@ Where a unit ordered to a point it cannot reach stops, measured in 1.29.2 on a f
 [#685](https://github.com/saschb2b/open-work-work/issues/685)), and [the rule](#the-rule) Open Work Work follows
 from it: 43 of the probe's 51 scenes end within 16 units of 1.29.2, and the five bars of part 3 that 1.29.2 kept south
 in sequence match its fresh-map runs ([the walk is not capped](#the-walk-is-not-capped)). Into the walled pit on (4)LostTemple the unit
-walks round to the pit's far side as 1.29.2's does ([the walled pit](#the-walled-pit)). Three squares
+walks round to the pit's far side as 1.29.2's does ([the walled pit](#the-walled-pit)). Squares whose faces tie
 still differ ([open](#open)). The early pit and shore endpoints in the original [route traces](route-traces.md)
 were deaths.
 
@@ -224,6 +224,20 @@ about 17 s in `tools/oww.py retail MAP --result walkcap.txt`. December 2026, a K
 | 32-cell bar, Peasant to (0, 96) | (0, -1000) | north, (30.8, 176.0) | |
 | 32-cell bar, Peasant to (0, 96) | (0, -1200) | north, (31.1, 176.0) | |
 
+**Gaps and sizes, December 2026** (one fresh map each through `move-walk-cap.j`, Knight to (0, 0)). The 48-cell
+square from gaps 752, 784, 816, 848, 880, 944 and 1072 went east every time, to (816.0, 22 to 29), after 10.3 to
+11.7 s; Open Work Work goes north to (16, 816) in 5.5 to 5.7 s. From gap 816 the sizes give:
+
+| Square (cells) | 32 | 40 | 44 | 48 | 52 | 56 | 64 |
+|---|---|---|---|---|---|---|---|
+| 1.29.2 | north | north | north, (10.2, 752.5) | east, (816.0, 25.1) | north, (8.8, 880.7) | north, (2.7, 944.0) | east, (1072.0, 29.0) |
+| Open Work Work | north | north | north, (16, 752) | north, (16, 816) | north, (16, 880) | north, (16, 944) | north, (16, 1072) |
+
+The north and east stand cells tie exactly from the goal cell's centre at every size, and neither the size's parity
+nor an alignment of the faces to 128 or 256 units splits 48 and 64 from the others. The earlier first order that
+stopped west at (-827, 22) came from `move-square-offset.j`'s fresh mode ([offsetting the
+square](#offsetting-the-square)); this probe never stopped west.
+
 The 40-cell scene and the 48-cell scene from gap 688 share the start and the goal, yet one ends north
 and the other walks on round to the east. The east walk is about 2700 units, so no cap on the walk, on
 the straight distance to the stand cell, or on an A* search's expanded cells fits both. The bars rule
@@ -232,11 +246,9 @@ out a cap of about 1860 units on the walk: they walk 1946 and 2138 and still go 
 Read with the earlier endpoints, **the faces 1.29.2 chooses between are near ties**. On the 40-cell square
 the west end is 688.1 from the goal and the north end 688.0. On the 56- and 64-cell squares the west ends
 are 945 and 1072 against 943 and 1071 north. On the 48-cell square the east end is 816.4 against
-816 north. Only the 48-cell square from gap 816 stops clearly short, at (-827, 22), 11 units farther than
-the north face, where its search did not reach the + faces. Which tied face wins depends on detail below
-a cell that the probe cannot see, and an earlier search changes it
-([offsetting the square](#offsetting-the-square)). Open Work Work goes north in all of these, within 2
-units of 1.29.2's distance except that one scene.
+816 north. Which tied face wins depends on detail below a cell that the probe cannot see, and an earlier
+search changes it ([offsetting the square](#offsetting-the-square)). Open Work Work goes north in all of these,
+within 2 units of 1.29.2's distance.
 
 ### The walk is not capped
 
@@ -289,6 +301,12 @@ without life. "Before" is Open Work Work with the capped search, from a 13.5 s r
   reaches (-2704, 624), where 1.29.2 ends, within its cap of 2490, so its static map has a shorter way there than
   the walk round the tree line's west end that 1.29.2 takes (3626 units, 2.9 times the straight distance, beyond
   the flat map's cap of 2). The old trace stayed at (-1632, 1000) from 3 s on.
+
+Recorded again with `tools/oww.py parity tools/parity/probes/move-into-pit.j --record` (December 2026, the parity
+harness's midnight, camps asleep), q1 walked round with 220 life to (-2592, 1456) at 20 s in both 1.29.2 runs, where
+Open Work Work stops at (-2576, 1456) at 19 s; q2 and q3 match as well. The three earlier q1 ends at (-2952, 560) are
+not reproduced. q4 ends at (-2712, 624) at 23 s in 1.29.2 and at (-2704, 624) at 11 s here: the same stand point by a
+shorter way.
 
 With the camp removed and a one-second wait before each order, the Peasant from the east ended q1 at
 (-2589, 1455) in 1.29.2 and (-2576, 1456) here. On q4 the endpoints were (-2714, 624) and (-2704, 624).
@@ -376,5 +394,6 @@ parts 1 to 3 except the three squares below; `t_move_unreachable_region.c` a poc
   [layout controls](#offsetting-the-square) also reverse c49. Those faces are near ties, within 2 units
   of the goal distance ([one fresh order per map](#one-fresh-order-per-map)), and earlier searches decide
   them. A cap or a tie rule of the current grid alone cannot reproduce them.
-- **The 48-cell square from gap 816 stops on the west face** in 1.29.2, 11 units farther than the north
-  face Open Work Work reaches, while the same square from gaps 304 to 688 walks round to the east.
+- **On a fresh map the 48- and 64-cell squares end east** in 1.29.2 and north here, an exact tie of the stand
+  cells ([gaps and sizes](#one-fresh-order-per-map)); the other sizes from 32 to 56 end north in both.
+- **q4 into the pit** ends where 1.29.2's does, 12 s sooner, by a shorter way than its walk round the tree line.
