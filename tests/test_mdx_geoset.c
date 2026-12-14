@@ -35,6 +35,9 @@ void R_StatsDraw(GLenum mode, uint32_t count, uint32_t instances) {
     drawn_instances[draw_count] = instances; drawn[draw_count++] = count;
 }
 void MDLX_SetViewState(modelProg_t *shader) { (void)shader; }
+#define MDX_TEST_BOUNDARY_X -5000.0f // world x; the stub's playable edge lies west of every other test's units
+/* r_war3map_bounds.c's rule needs a map; the instancing test needs only one model outside and one in. */
+float R_W3BoundaryObject(renderEntity_t const *entity) { return entity->origin.x <= MDX_TEST_BOUNDARY_X ? 1.0f : 0.0f; }
 void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw) { (void)shader; T_NULL(draw); }
 bool MDLX_SceneLightsReach(mat4_t const *transform) { (void)transform; return false; }
 void R_ActiveTexture(GLenum unit) { (void)unit; }
@@ -340,3 +343,4 @@ TEST(mdx_instance, ineligible_entities_and_a_full_texture_draw_one_by_one) {
 #include "test_mdx_layer_alpha.inc"
 #include "test_mdx_layer_cull.inc"
 #include "test_mdx_additive.inc"
+#include "test_mdx_instance_boundary.inc"

@@ -744,6 +744,7 @@ void MDLX_DrawRibbonVerts(mdxModel_t const *model, vertex_t *verts, uint32_t nve
     MDLX_EnsureRibbonBuffer();
     Matrix4_identity(&identity);
     shader->state.model = identity;
+    shader->state.boundary = 0.0f; /* trails keep their colour outside the playable area, as particles: not measured */
     shader->state.bones[0] = identity;
     shader->state.boneCount = 1;
     shader->state.geosetColor = (vec4_t){ 1, 1, 1, 1 };
@@ -784,6 +785,7 @@ void MDLX_RenderRibbonEmitters(renderEntity_t const *entity, mdxModel_t const *m
     modelProg_t *shader;
     mat4_t saved_model;
     int saved_unshaded, saved_fog;
+    float saved_boundary;
 
     if (!entity || !model || !model->ribbons || !model_matrix) return;
     if ((entity->flags & RF_NOT_SELECTABLE) && MDLX_FrameHeld(entity)) return;
@@ -792,6 +794,7 @@ void MDLX_RenderRibbonEmitters(renderEntity_t const *entity, mdxModel_t const *m
     saved_model = shader->state.model;
     saved_unshaded = shader->state.unshaded;
     saved_fog = shader->state.fogEnable;
+    saved_boundary = shader->state.boundary;
     FOR_EACH_LIST(mdxRibbonEmitter_t, ribbon, model->ribbons) {
         uint32_t nverts = MDLX_EmitRibbonVertices((mdxModel_t *)model, entity, model_matrix, ribbon,
                                                ribbon_verts, TRAIL_MAX_EDGES * 6);
@@ -801,6 +804,7 @@ void MDLX_RenderRibbonEmitters(renderEntity_t const *entity, mdxModel_t const *m
     shader->state.model = saved_model;
     shader->state.unshaded = saved_unshaded;
     shader->state.fogEnable = saved_fog;
+    shader->state.boundary = saved_boundary;
     shader->state.layerAlpha = 1.0f;
     shader->state.geosetColor = (vec4_t){ 1, 1, 1, 1 };
     R_Call(glEnable, GL_CULL_FACE);
@@ -894,6 +898,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
 
     shader->state.model = *transform;
     shader->state.normalMatrix = normalMatrix;
+    shader->state.boundary = R_W3BoundaryObject(entity);
     shader->state.unshaded = (entity->flags & RF_NO_LIGHTING) != 0;
 
     /* uViewProjection/uTextureMatrix/uLightMatrix/fog uniforms are the

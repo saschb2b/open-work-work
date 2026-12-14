@@ -7,6 +7,8 @@
 #include "r_war3map.h"
 #include "renderer/r_game.h"
 
+#define W3_BOUNDARY_OBJECT_DEPTH 64.0f // world units outside the playable edge; 1.29.2 draws a model there black (#1766)
+
 static w3MapInfo_t w3_map_info; /* the drawn map's; zero (no shore waves, the whole terrain) without a usable w3i */
 
 uint32_t R_W3MapFlags(void) { return w3_map_info.flags; }
@@ -46,6 +48,19 @@ rect_t R_MinimapWorld(void) {
     if (!tr.world) return (rect_t){ 0 };
     if (tr.viewDef.minimapWorld.w > 0 && tr.viewDef.minimapWorld.h > 0) return tr.viewDef.minimapWorld;
     return R_W3PlayableWorld();
+}
+
+/* 1.29.2's BoundaryObject tint is one weight per model, from where it stands (#1766). Measured on the west edge with
+ * tools/parity/probes/boundary-models.j: trees 60 units outside lit, 64 outside black, at scales 0.5, 1 and 2 alike. The
+ * other edges are taken to follow the same rule, as the ground's tint does. Zero wherever the ground has no tint
+ * (tr.scene.fogBounds, RDF_NOFOGBOUNDARY) and for models drawn without the fog. Units never stand there: 1.29.2 moves a
+ * ground unit created outside 48 inside the edge, and a flyer onto it. */
+float R_W3BoundaryObject(renderEntity_t const *entity) {
+    if (tr.scene.fogBounds.z <= tr.scene.fogBounds.x || (entity->flags & RF_NO_FOGOFWAR)) return 0.0f;
+    rect_t const a = R_W3PlayableWorld();
+    vec3_t const o = entity->origin;
+    float const out = MAX(MAX(a.x - o.x, o.x - (a.x + a.w)), MAX(a.y - o.y, o.y - (a.y + a.h)));
+    return out >= W3_BOUNDARY_OBJECT_DEPTH ? 1.0f : 0.0f;
 }
 
 /* Where 1.29.2's boundary tint begins (#1676): the playable area in the fog texture's coordinates, (world - origin) /

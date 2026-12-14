@@ -1,7 +1,8 @@
 /* 1.29.2's boundary tint (issue #1676): ground outside a map's playable area draws at 25/255 where it would draw
  * visible (UI\MiscData.txt [FogOfWar] BoundaryTerrain=230,0,0,0); fogged or never explored it keeps the fog's colours
  * (FoggedBoundaryTerrain = FoggedTerrain). The edge is war3map.w3i's margins, handed to the ground's program in the fog
- * texture's coordinates; it ramps over one fog cell, as 1.29.2's does. Models keep their colour until #1766 is measured.
+ * texture's coordinates; it ramps over one fog cell, as 1.29.2's does. Models take one weight each instead (#1766,
+ * test_renderer_boundary_models.c).
  * docs/games/warcraft-3/fog-and-cinematics.md#the-boundary-tint. */
 #include "test.h"
 #include "renderer/r_local.h"
@@ -58,5 +59,5 @@ TEST(renderer_fog_boundary, ground_program_tints_outside_the_edge) {
     T_ASSERT(gs_declarations(decl, sizeof(decl), &sd_default, false, GLSL_DIALECT_ES3) > 0);
     T_NOT_NULL(strstr(decl, "vec4 u_fogBounds;"));
     T_NOT_NULL(strstr(decl, "vec2 u_fogTexels;"));
-    T_NULL(strstr(sd_model.FragmentBody, "fow_boundary")); /* models: #1766 */
+    T_NULL(strstr(sd_model.FragmentBody, "fow_boundary")); /* models: one weight per model, not per pixel (#1766) */
 }

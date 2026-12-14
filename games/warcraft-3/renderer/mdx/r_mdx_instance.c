@@ -1,6 +1,7 @@
 #include "r_mdx.h"
 #include "renderer/r_local.h"
 #include "renderer/r_shader.h"
+#include "../w3m/r_war3map.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,7 +12,7 @@
  *   instance  = model matrix (3 texels)
  *   palette   = bone palette (palette_size matrices, 3 texels each), one per instance or shared by every
  *               instance of a pose sample (MDLX_BindPoseSample)
- *   record    = colour multiplier, then (instance texel, palette texel) (MDX_INSTANCE_RECORD_TEXELS)
+ *   record    = colour multiplier, then (instance texel, palette texel, boundary weight) (MDX_INSTANCE_RECORD_TEXELS)
  * Instances and palettes are written while entities are submitted; records are appended, in batch order,
  * when the queued draws flush. A batch passes the index of its first record and its geoset's palette
  * offset. The instanced vertex shader (BZ_USE_INSTANCING in sd_model) does the rest.
@@ -34,6 +35,7 @@ typedef struct mdxInstanceDraw_s {
     texture_t const *texture;
     uint32_t layer, base, palette, seq;
     bool unshaded;
+    float boundary; /* R_W3BoundaryObject: the record's second texel carries it to v_boundary */
     vec4_t color;
 } mdxInstanceDraw_t;
 
@@ -267,6 +269,7 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
 
     texture_t const *skin = MDLX_EntitySkin(entity, model, &skin_slot);
     bool const force_unshaded = (entity->flags & RF_NO_LIGHTING) != 0;
+    float const boundary = R_W3BoundaryObject(entity);
     vec4_t const tint = { BYTE2FLOAT(color.r), BYTE2FLOAT(color.g), BYTE2FLOAT(color.b), 1.0f };
     FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
         mdxMaterial_t const *material = MDLX_GetMaterialAtIndex(geoset, model);
@@ -294,7 +297,7 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
             mdxTexture_t const *modeltex = &model->textures[layer->textureId];
             if (!MDLX_InstanceQueue(&MAKE(mdxInstanceDraw_t, .model = model, .geoset = geoset,
                     .material = material, .layer = layerID, .base = base, .palette = palette, .seq = inst.seq++,
-                    .unshaded = force_unshaded || (layer->flags & MODEL_GEO_UNSHADED),
+                    .unshaded = force_unshaded || (layer->flags & MODEL_GEO_UNSHADED), .boundary = boundary,
                     .texture = MDLX_GetTexture(model, TEAM_INDEX(entity->team), layer->textureId,
                                                modeltex->replaceableID, skin, skin_slot),
                     .color = { geoset_color.x * fade, geoset_color.y * fade, geoset_color.z * fade,
@@ -418,14 +421,14 @@ void MDLX_InstanceFlush(void) {
         FOR_LOOP(bi, nbatches) {
             for (uint32_t d = batches[bi].head; d != UINT32_MAX; d = inst.draw_next[d]) {
                 inst.texels[inst.count++] = inst.draws[d].color;
-                inst.texels[inst.count++] = (vec4_t){ (float)inst.draws[d].base, (float)inst.draws[d].palette, 0.0f, 0.0f };
+                inst.texels[inst.count++] = (vec4_t){ (float)inst.draws[d].base, (float)inst.draws[d].palette, inst.draws[d].boundary, 0.0f };
             }
         }
     } else {
         if (inst.ndraws > 1) qsort(inst.draws, inst.ndraws, sizeof(*inst.draws), MDLX_CompareInstanceDraws);
         FOR_LOOP(i, inst.ndraws) {
             inst.texels[inst.count++] = inst.draws[i].color;
-            inst.texels[inst.count++] = (vec4_t){ (float)inst.draws[i].base, (float)inst.draws[i].palette, 0.0f, 0.0f };
+            inst.texels[inst.count++] = (vec4_t){ (float)inst.draws[i].base, (float)inst.draws[i].palette, inst.draws[i].boundary, 0.0f };
         }
     }
     inst.reserved = 0;
