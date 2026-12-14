@@ -244,6 +244,7 @@ void Ed_WorkspaceDrawDocks(void) {
 
 void Ed_WorkspaceDrawOverlays(void) {
     if (ed.dialog == DLG_NONE) Edp_ToastDraw(ed.nk, (float)ed.window.width, (float)ed.window.height);
+    else Edp_ToastSettle(ed.nk); /* a dialog made over the toasts: the window under them stops typing (edp_ui.c) */
     Edp_PaletteDraw(ed.nk, (float)ed.window.width, (float)ed.window.height);
 }
 

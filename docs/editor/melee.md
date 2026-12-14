@@ -82,8 +82,9 @@ maps, 175 with the melee flag, 0 the rule does not predict.**
 
 **TODO**
 
-- World Editor shows the warning in a message box listing every reason; the editor has no message box that a script
-  would not have to answer, and uses the status bar.
+- World Editor shows the warning in a message box listing every reason; the editor shows it in a toast with Undo
+  that no script has to answer, and lists every reason behind its What changes?
+  ([when an edit ends the melee map](melee-toast.md)).
 - `INVALIDSTARTLOCS` is never set (above).
 - A map with `war3map.wtg` is judged by it alone, so a script pasted over a new map's generated one does not end
   the melee map until the GUI Trigger Editor (M6) keeps the two together; a map without one is judged by whether it

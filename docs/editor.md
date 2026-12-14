@@ -244,6 +244,7 @@ at the same place conflict.
 | [Object Editor: colour codes previewed](editor/object-tooltip-preview.md) | A text with the game's colour and line codes drawn under the value dialog as the game draws it |
 | [Object Editor: the asset picker](editor/asset-picker.md) | An icon or a model field chosen from the map's imports or the game data: tabs, filter, icon grid, the path field |
 | [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
+| [When an edit ends the melee map](editor/melee-toast.md) | A toast with What changes? and Undo, World Editor's list of reasons with what the game does differently, the Inspector's "Melee Map: No, because ..." |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
 | [Test Map options and the Play tab](editor/test-map-options.md) | The slots, speed, fog and victory options of a test run, as the AI Editor's Test Configuration has them, and the test game's log in the bottom dock |
 | [M6: The generated script](editor/map-script.md) | `war3map.j` written from the map's files and default triggers as World Editor writes it; `maptool -jassgen` |

@@ -41,6 +41,7 @@
 #include "ed_unit.h"
 #include "ed_viewsel.h"
 #include "ed_melee.h"
+#include "ed_meleetoast.h"
 #include "ed_filecmd.h"
 #include "ed_import.h"
 #include "ed_sound.h"
@@ -954,6 +955,7 @@ void Ed_UIFrame(void) {
     Ed_WorkspaceDrawDocks();
     Ed_StartFrame(); /* the centre while no map is open (ed_start.c) */
     Ed_TestMapFrame(); /* the options' pop-over, over the docks it hangs across */
+    Ed_MeleeFrame(); /* the melee toast goes once the map moved on from its edit (ed_meleetoast.c) */
     Ed_Palette();
     Ed_MiniWindow();
     Ed_MenuBar();
@@ -972,6 +974,7 @@ void Ed_UIFrame(void) {
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
     else if (ed.dialog == DLG_TABLES) Ed_TablesFrame();
+    else if (ed.dialog == DLG_MELEE) Ed_MeleeWhyFrame(); /* the melee toast's What changes? (ed_meleetoast.c) */
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
     else if (ed.dialog == DLG_MODULE) ed.dialog = Ed_ImportDialog() || Ed_SoundDialog() ? ed.dialog : DLG_NONE;
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
