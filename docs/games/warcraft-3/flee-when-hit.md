@@ -57,7 +57,7 @@ cliffs between them, or the day sight only applying later.
   ([Where a move ends](move-end-point.md), #1601).
 - Our walks start about 0.1 s before 1.29.2's after the order, on the flee and on a plain move alike.
 - In `flee-cases.j` a Footman without Aatk that took `holdposition` read order 0 in 1.29.2. The engine reads 851993.
-  1.29.2's unit still held, so it did not run.
+  1.29.2's unit still held, so it did not run. Every unit on Hold Position reads 0 in 1.29.2 (#1624).
 
 ## Tests and probes
 
