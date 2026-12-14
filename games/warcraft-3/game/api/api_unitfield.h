@@ -280,9 +280,11 @@ uint32_t BlzSetUnitArmor(jass_t *j) {
     if (unit) unit->unit_state->armor_value = jass_checknumber(j, 2) + unit->unit_state->temporary_armor_bonus;
     return 0;
 }
+/* The whole armor, buffs and auras included, as combat and the info panel count it: 1.29.2 read 7.0 for a Footman
+ * of 2.0 under Inner Fire, and counts Frost Armor and Devotion Aura. Ours read the stored armor alone (#1665). */
 uint32_t BlzGetUnitArmor(jass_t *j) {
     edict_t *unit = JassCheckUnit(j, 1);
-    return jass_pushnumber(j, unit ? unit->unit_state->armor_value : 0.0f);
+    return jass_pushnumber(j, unit ? G_UnitArmorValue(unit) : 0.0f);
 }
 static uint32_t JassSetUnitWeaponInteger(jass_t *j, uint32_t field) {
     edict_t *unit = JassCheckUnit(j, 1);
