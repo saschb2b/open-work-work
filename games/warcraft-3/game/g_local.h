@@ -2963,6 +2963,7 @@ typedef struct {
     uint32_t packed_stride;
 #endif
     bool client_connected;
+    bool recorded; /* the replay recorder records this computer: its fog goes to its entity (G_FowRecordPlayer) */
 } fowPlayerGrid_t;
 
 /* Map visibility grid dimensions, sharing and player-owned visibility storage. */
@@ -3661,6 +3662,8 @@ bool G_FowPlayerSeesMasked(uint32_t player, edict_t const *ent);
 void G_FowMarkBlockersDirty(void);
 void G_FowSendDeltas(void);
 void G_FowSendFull(edict_t *ent);
+void G_FowRecordPlayer(edict_t *ent, bool recorded);
+void G_FowWritePlane(edict_t *ent);
 bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent);
 bool G_FowFaerieFireRevealsUnit(uint32_t player, edict_t const *ent);
 bool G_FowPlayerCanHoverEntity(uint32_t player, edict_t const *ent);
@@ -3733,6 +3736,7 @@ gameClient_t *G_ResourceBarClient(gameClient_t *client);
 void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
 void G_ObserversAfterConfig(void);
+bool G_ObserverSeat(uint32_t playernum, cstring_t name);
 
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
@@ -4505,6 +4509,7 @@ void UI_ShowGameMenuOptions(edict_t *);
 void UI_ShowGameMenuOptionsGameplay(edict_t *);
 void UI_ShowGameMenuOptionsVideo(edict_t *);
 void UI_ShowGameMenuOptionsGraphics(edict_t *);
+void UI_ShowGameMenuOptionsInterface(edict_t *);
 void UI_ShowGameMenuOptionsSound(edict_t *);
 void UI_ShowGameMenuEndGame(edict_t *);
 void UI_ShowGameMenuConfirmExit(edict_t *);
@@ -5411,7 +5416,7 @@ void G_PoolsDescribe(string_t out, size_t out_size);
 
 /* Game-frame sections timed by wc3_frame_profile (g_perf.c), in G_RunFrame order. */
 typedef enum {
-    G_PERF_SCRIPTS, G_PERF_CLIENTS, G_PERF_ENTITIES, G_PERF_PATH, G_PERF_UI, G_PERF_COLLIDE, G_PERF_FREES,
+    G_PERF_SCRIPTS, G_PERF_AI, G_PERF_CLIENTS, G_PERF_ENTITIES, G_PERF_PATH, G_PERF_UI, G_PERF_COLLIDE, G_PERF_FREES,
     G_PERF_FOW, G_PERF_SELECT, G_PERF_COUNT
 } gPerfSection_t;
 void G_PerfBeginFrame(void);

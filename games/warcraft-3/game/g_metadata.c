@@ -2134,6 +2134,12 @@ static void AddMapAbilityOverride(unitData_t const *ability, uint32_t target_id,
             : SLKAbilityLevelForInheritance(base, i + 5);
         if (level) override->extra_levels[i] = *level;
     }
+    /* Fix (#1301): a level the map adds inside the row's four slots kept the base's empty column, so Footman Frenzy's
+     * Summon Lava Spawn raised from three levels to six had no cooldown, cost or unit at its fourth level (it summoned
+     * nothing, then again at once) while its fifth and sixth repeated the third. Every added level repeats the last. */
+    for (uint32_t lv = base ? MAX(1, base->levels) + 1 : 5; base && lv <= MIN(num_levels, 4); lv++)
+        override->row.level[lv - 1] = *(base_override ? MapAbilityLevelForInheritance(base_override, lv) :
+                                        SLKAbilityLevelForInheritance(base, lv));
     override->row.id = target_id;
 
     FOR_LOOP(i, ability->numbeOfModifications)

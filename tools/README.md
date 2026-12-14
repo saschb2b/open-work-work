@@ -26,13 +26,19 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `build [build|check|check-<module>|test|lint|release|<any make arguments>]`: `check` runs every module through
     the compiler's front end only (seconds), `release` is CI's `-O2 -Werror` build in `build/release/`, which leaves
     the debug tree as it is;
-  - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN;
+  - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN, after
+    building every prerequisite make's database names for that target (the tools its tests start included;
+    `tests/test_oww_test.py`);
   - `linux [--reset] <make arguments>`: the same make in CI's Linux image (Docker), incremental in a volume of this
     checkout, for the suites that need Linux on a Windows machine;
   - `docs`: CI's `mkdocs build --strict`, with mkdocs from `PATH` or in a Python container where it is not installed;
   - `shot [menu|menu_<scene>|Maps/...]`: a frame with your own data (`.wc3data` or `WC3DATA`); `--home DIR` runs it
     with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
     (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
+  - `tick Maps/... [--ticks N] [--runs N] [--budget-ms MS]`: the server tick of one map, tick by tick, in the release
+    build with `-com_fast_forward`: mean, p50, p95, p99 and max of the tick and of each part (JASS, entities,
+    pathing, fog, snapshots, ...), a CSV in `build/logs/`, exit 1 over the budget (`oww_tick.py`,
+    [server tick](../docs/games/warcraft-3/server-tick.md)). `tests/test_oww_tick.py`.
   - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data, with the data's
     archives so `war3map.wtg` and `war3map.wct` decode; its last line counts the maps whose triggers came back byte
     for byte and their variables, triggers, functions and parameters (`build/logs/roundtrip-triggers.log`).

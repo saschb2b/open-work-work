@@ -1,26 +1,40 @@
 /*
- * menu/screens/options_graphics.c — the Video page's rows below Display and the Graphics page
+ * menu/screens/options_graphics.c — the Video page's rows below Display and the Graphics and Interface pages
  * (docs/video-and-graphics-options.md#options-rows).
  *
  * Retail Video's seven popup rows (Model Detail to Occlusion) set nothing a modern renderer has, so their frames
  * carry settings that do: Video holds the display settings (frame rate, VSync, render scale, upscaling), Graphics
- * the image settings (particles, shadows, anti-aliasing, texture filtering, sharpening). OptionsMenu.fdf has no
- * Graphics page, so its parts are copies of retail frames: the tab is SoundBackdrop placed where Sound was, with
- * Sound moved one step down, and the page is VideoPanel with its rows moved up into the Display row's slot. Every
- * position and spacing still comes from the FDF.
+ * the image settings (particles, shadows, anti-aliasing, texture filtering, sharpening), Interface the client's
+ * Gameplay popups (gameplay_rows). OptionsMenu.fdf has neither page, so their parts are copies of retail frames: each
+ * tab is SoundBackdrop placed where Sound was, with Sound moved one step down, and each page is VideoPanel with its
+ * rows moved up into the Display row's slot. Every position and spacing still comes from the FDF.
  */
 #include "../menu_screen.h"
 #include "options_local.h"
 
-#define OPTIONS_COPY "Graphics" // frame-name prefix; the Graphics page's copies of retail frames are Graphics<name>
+/* A page made of a copy of VideoPanel behind a copy of the Sound tab: its frames are <prefix><name>, its tab
+ * <prefix>Backdrop and <prefix>Button. Owned by this file; OptionsMenu_InitRows builds and fills each. */
+typedef struct {
+    cstring_t prefix, title, tab, key, command;
+    optionsRow_t const *rows;
+    uint32_t count;
+} optionsGfxPage_t;
 
 /* VideoPanel's popup rows from the top; row N of a page goes into slot N. */
 cstring_t const opt_slots[OPT_SLOTS] = {
     "ModelDetail", "AnimQuality", "TextureQuality", "Particles", "Lights", "Shadows", "Occlusion",
 };
 
+/* The copied pages, their tabs in this order between Video and Sound (docs/video-and-graphics-options.md#options-rows).
+ * Interface carries the client's Gameplay popups (gameplay_rows): below Game Port they ran past the panel (#1214). */
+static optionsGfxPage_t const opt_pages[] = {
+    { "Graphics", "Graphics Options", "Graphics", "R", "menu_options_graphics", graphics_rows, GRAPHICS_ROW_COUNT },
+    { "Interface", "Interface Options", "Interface", "I", "menu_options_interface", gameplay_rows, GAMEPLAY_ROW_COUNT },
+};
+
 _Static_assert(VIDEO_ROW_COUNT <= OPT_SLOTS, "the Video page has seven popup rows");
 _Static_assert(GRAPHICS_ROW_COUNT <= OPT_SLOTS, "the Graphics page has seven rows");
+_Static_assert(GAMEPLAY_ROW_COUNT <= OPT_SLOTS, "the Interface page has seven rows: an eighth needs a page of its own");
 
 /* <prefix><name> in place: a copy's name for a retail frame name. */
 static void OptionsGfx_Prefix(char *name, size_t size, cstring_t prefix) {
@@ -100,23 +114,24 @@ void OptionsGfx_PlaceRows(frameDef_t *panel, cstring_t prefix) {
     }
 }
 
-/* The Graphics tab sits where Sound was, below Video, and Sound one step further down; keyboard focus follows. */
-static frameDef_t *OptionsGfx_BuildTab(OptionsMenu_t const *m) {
+/* A page's tab sits where Sound was, below `above` (Video's tab, then the page before), and Sound one step further
+ * down; keyboard focus runs above, the tab, Sound. */
+static frameDef_t *OptionsGfx_BuildTab(OptionsMenu_t const *m, optionsGfxPage_t const *page, frameDef_t *above) {
     frameDef_t *tab = UI_CloneFrameTree(m->SoundBackdrop, (frameDef_t *)m->SoundBackdrop->Parent), *button, *text;
+    frameDef_t *prev = UI_FindChildFrameType(above, FT_GLUETEXTBUTTON);
     if (!tab) return NULL;
-    snprintf(tab->Name, sizeof(tab->Name), "GraphicsBackdrop");
+    snprintf(tab->Name, sizeof(tab->Name), "%sBackdrop", page->prefix);
     UI_TakePlace(tab, m->SoundBackdrop, NULL, NULL);
-    UI_TakePlace(m->SoundBackdrop, m->SoundBackdrop, m->VideoBackdrop, tab);
+    UI_TakePlace(m->SoundBackdrop, m->SoundBackdrop, above, tab);
     if ((button = UI_FindChildFrame(tab, "SoundButton"))) {
-        snprintf(button->Name, sizeof(button->Name), "GraphicsButton");
-        snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "R");
+        snprintf(button->Name, sizeof(button->Name), "%sButton", page->prefix);
+        snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "%s", page->key);
         snprintf(button->Control.TabFocusNext, sizeof(button->Control.TabFocusNext), "SoundButton");
-        UI_SetOnClick(button, "menu_options_graphics");
+        UI_SetOnClick(button, "%s", page->command);
         if (button->TextStorage[0] && (text = UI_FindChildFrame(button, button->TextStorage)))
-            UI_SetText(text, "Graphics");
+            UI_SetText(text, "%s", page->tab);
+        if (prev) snprintf(prev->Control.TabFocusNext, sizeof(prev->Control.TabFocusNext), "%s", button->Name);
     }
-    if (m->VideoButton)
-        snprintf(m->VideoButton->Control.TabFocusNext, sizeof(m->VideoButton->Control.TabFocusNext), "GraphicsButton");
     return tab;
 }
 
@@ -141,19 +156,20 @@ frameDef_t *OptionsGfx_CopyVideoPanel(OptionsMenu_t const *m, cstring_t prefix, 
     return panel;
 }
 
-/* The Graphics tab and page, made once per load of the options FDF: a copy found by name means this load has them. */
-static frameDef_t *OptionsGfx_Build(OptionsMenu_t const *m) {
-    frameDef_t *panel = UI_FindFrame("GraphicsPanel"), *title;
-
-    if (panel) return panel;
-    if (!m->VideoPanel || !m->SoundBackdrop || !m->VideoBackdrop ||
-        !(panel = OptionsGfx_CopyVideoPanel(m, OPTIONS_COPY, (frameDef_t *)m->VideoPanel->Parent)) ||
-        !OptionsGfx_BuildTab(m)) {
-        mi.Printf("Options: no VideoPanel and SoundBackdrop to make the Graphics page from\n");
+/* A page's tab and panel, made once per load of the options FDF: a copy found by name means this load has them. */
+static frameDef_t *OptionsGfx_Build(OptionsMenu_t const *m, optionsGfxPage_t const *page, frameDef_t *above) {
+    char name[sizeof(((frameDef_t *)0)->Name)];
+    frameDef_t *panel, *title;
+    snprintf(name, sizeof(name), "%sPanel", page->prefix);
+    if ((panel = UI_FindFrame(name))) return panel;
+    if (!m->VideoPanel || !m->SoundBackdrop || !above ||
+        !(panel = OptionsGfx_CopyVideoPanel(m, page->prefix, (frameDef_t *)m->VideoPanel->Parent)) ||
+        !OptionsGfx_BuildTab(m, page, above)) {
+        mi.Printf("Options: no VideoPanel and SoundBackdrop to make the %s page from\n", page->prefix);
         return NULL;
     }
-    OptionsGfx_PlaceRows(panel, OPTIONS_COPY);
-    if ((title = OptionsGfx_Find(panel, OPTIONS_COPY, "VideoOptionsTitle", ""))) UI_SetText(title, "Graphics Options");
+    OptionsGfx_PlaceRows(panel, page->prefix);
+    if ((title = OptionsGfx_Find(panel, page->prefix, "VideoOptionsTitle", ""))) UI_SetText(title, "%s", page->title);
     return panel;
 }
 
@@ -191,11 +207,16 @@ void OptionsMenu_RefreshGamma(OptionsMenu_t const *m) {
     mi.Cvar_Set("r_gamma", text);
 }
 
-/* Video's gamma and rows below Display, the Graphics page (built if this load has none), and each setting's value. */
+/* Video's gamma and rows below Display, the copied pages (built if this load has none), and each setting's value. */
 void OptionsMenu_InitRows(OptionsMenu_t const *m) {
-    frameDef_t *panel;
+    char name[sizeof(((frameDef_t *)0)->Name)];
+    frameDef_t *above = m->VideoBackdrop, *panel;
     OptionsGfx_InitGamma(m);
     OptionsGfx_FillRows(m->VideoPanel, "", video_rows, VIDEO_ROW_COUNT);
-    if ((panel = OptionsGfx_Build(m)))
-        OptionsGfx_FillRows(panel, OPTIONS_COPY, graphics_rows, GRAPHICS_ROW_COUNT);
+    FOR_LOOP(i, sizeof(opt_pages) / sizeof(*opt_pages)) {
+        if (!(panel = OptionsGfx_Build(m, &opt_pages[i], above))) return;
+        OptionsGfx_FillRows(panel, opt_pages[i].prefix, opt_pages[i].rows, opt_pages[i].count);
+        snprintf(name, sizeof(name), "%sBackdrop", opt_pages[i].prefix);
+        above = UI_FindFrame(name);
+    }
 }
