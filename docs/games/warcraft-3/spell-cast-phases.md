@@ -266,6 +266,22 @@ fire from `G_RunEntity` once `attack_cooldown_end_time` has passed. Our swing st
 (#1437). A swing cut before its damage point ends with ENDCAST alone; retail's behaviour there is not measured.
 Test: `games/warcraft-3/game/tests/t_arrow_spell_events.c`.
 
+The arrow is shot from its ability's `Rng`, not the weapon's range. `tools/parity/probes/arrow-cast-range.j` (#1445)
+ran with the fog off, center-to-center distances:
+
+| Hero, arrow | Rng, weapon | Footman | Shot from |
+|---|---|---|---|
+| Priestess of the Moon, Searing level 2 | 700, 600 | 715 | 715, without a step (CHANNEL 0.01 s) |
+| Priestess of the Moon, Searing level 1 | 600, 600 | 715 | 659 after walking (0.42 s) |
+| Dark Ranger, Black Arrow level 2 | 700, 600 | 779 | 761 after walking (0.65 s) |
+
+At FINISH the order is still the arrow's; 0.4 s later it is 0 and the hero idles where it stood (#1457: the engine
+attacks on). While an arrow is armed, `attack_target_out_of_range_for_mode` uses the larger of the weapon's range
+and `S_ArrowCastRange` (the armed ability's `Rng` at its rank), edge to edge like every attack range. Every stock
+arrow's `Rng` is at least its hero's weapon range (ANba and AHfa 600/700/700 against 600, ANfa 600 against 600, ANia
+550 against 550), and 1.29.2 has no native that changes either. So whether a smaller `Rng` would shorten the
+weapon's reach is untested; the larger-of rule is a guess there. Test: `games/warcraft-3/game/tests/t_arrow_cast_range.c`.
+
 ### Not yet modelled
 
 - During the turn the caster plays its stand animation, and its cast pose is always `spell`, not the ability's
