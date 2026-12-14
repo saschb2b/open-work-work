@@ -68,7 +68,7 @@ cache miss by design; the map's own fallback remains authoritative in that case.
 
 The implementation lives in:
 
-- `games/warcraft-3/game/g_gamecache.c` — cache storage, persistence, unit snapshots;
+- `games/warcraft-3/game/script/g_gamecache.c` — cache storage, persistence, unit snapshots;
 - `games/warcraft-3/game/api/api_misc.h` — JASS native adapters;
 - `games/warcraft-3/game/g_local.h` — bounded runtime representation.
 
