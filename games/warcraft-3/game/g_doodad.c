@@ -36,6 +36,7 @@ void G_DoodadAnimationEnd(edict_t *ent) {
     if (anim->interval[1] > anim->interval[0])
         ent->s.frame = anim->interval[1] - 1;
     ent->aiflags |= AI_HOLD_FRAME;
+    ent->s.flags &= ~EF_FRAME_CLOCK; /* held, not looping: the renderer must not run it on */
 }
 
 /* Apply a named scripted animation without changing the doodad footprint. */
@@ -63,6 +64,9 @@ bool G_DoodadSetAnimation(edict_t *ent, cstring_t anim_name, bool random_animati
     ent->animation = anim;
     ent->currentmove = &doodad_scripted_move;
     ent->aiflags &= ~AI_HOLD_FRAME;
+    /* The renderer advances a running doodad's frame between snapshots (issue #1317): 10 Hz samples of Tree Tag's
+     * 300 ms bolt Stand drew its transparent first frame for a whole tick of every three. */
+    ent->s.flags |= EF_FRAME_CLOCK;
     ent->s.frame = anim->interval[0];
     ent->think = monster_think;
     return true;
