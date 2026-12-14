@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
+#include "core/g_state_hash.h"
 
 typedef struct {
     edict_t *ent;
@@ -20,6 +21,7 @@ int G_Rand(void) {
 }
 
 void G_SeedRandom(uint32_t seed) { g_random_state = seed; }
+uint64_t G_RandomState(void) { return g_random_state; }
 
 bool G_UnitIsWorldActive(edict_t const *ent) {
     return ent && ent->inuse && !(ent->aiflags & (AI_SOUL_TRAPPED | AI_DEVOURED));
