@@ -213,6 +213,24 @@ direct/scripted damage. Artillery splash already resolves each victim through `a
 `wc3_spell.ethereal_secondary_targets_reject_physical_attacks` covers all three secondary paths, status removal restoring physical
 damage, and a magic primary weapon accepting Ethereal victims. It runs with both Classic and TFT fixtures.
 
+### Cleaving Attack area
+
+Cleaving Attack (`ANca`, creep `ACce`; `attack_hit_cleave`) hits every other unit its targets field allows within a
+circle of the ability's Area whose centre lies Area ahead of the attacker, toward its target; a unit counts when its
+collision circle reaches the circle (centre distance minus collision at most Area, as for weapon splash). The circle
+reaches far past the target and not beside the attacker. 1.29.2, three grids of paused Footmen (collision 31), each
+cleaved on every swing or never, 229 of 229 fitting the rule:
+
+| Probe | Attacker | Area | Footmen, cleaved |
+|---|---|---|---|
+| `tools/parity/probes/cleave-shape.j` | Pit Lord 120 from its target | 200 | 83, 23 |
+| `tools/parity/probes/cleave-offset.j` | Pit Lord 80 from its target | 200 | 63, 26 |
+| `tools/parity/probes/cleave-creep.j` | Overlord (`ACce`) 120 from its target | 150 | 83, 10 |
+
+Moving the Pit Lord in moved the circle away from the target by as much, so the centre follows the attacker; the
+Overlord's smaller Area shrank both the step and the radius. An attacker on its target's spot uses its facing
+(not measured). `wc3_cleave_reach.*` covers it (#1729).
+
 ### High-ground miss
 
 After Evasion, Drunken Haze and Curse (each an independent roll that cancels the hit), `S_ResolveAttackHitWithArrow`

@@ -1158,10 +1158,21 @@ static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_
     }
     /* Stock ANca/ACce use chest; custom rows can override this socket. */
     if (!attachment || !*attachment) attachment = "chest";
+    /* Fix (#1729): the area is a circle of Area centred Area ahead of the attacker toward the target, and it reaches
+     * a unit whose collision circle touches it. 1.29.2 (cleave-shape.j, cleave-offset.j, cleave-creep.j: Pit Lords
+     * 120 and 80 from their target with Area 200, an Overlord with Area 150, 229 Footmen on grids) fits this with no
+     * exception; the centre moves with the attacker, not the target. Ours took centres within Area of the target. */
+    vec2_t ahead = Vector2_sub(&target->s.origin2, &attacker->s.origin2);
+    /* An attacker standing on its target has no direction to it; its facing stands in (not measured). */
+    if (Vector2_len(&ahead) > 0.001f)
+        Vector2_normalize(&ahead);
+    else
+        ahead = MAKE(vec2_t, .x = cosf(attacker->facing), .y = sinf(attacker->facing));
+    vec2_t const centre = Vector2_mad(&attacker->s.origin2, radius, &ahead);
     FILTER_EDICTS(other, other != target && other != attacker && S_SpellIsAliveTarget(other) &&
                   S_AttackHitAllowed(attacker, target, other) &&
                   S_SpellAllowsAreaTarget(cleave_code, attacker, other) &&
-                  Vector2_distance(&other->s.origin2, &target->s.origin2) <= radius) {
+                  Vector2_distance(&other->s.origin2, &centre) - MAX(0.0f, other->collision) <= radius) {
         G_SpawnAbilityEffectTarget(cleave_code, WC3_EFFECT_SPECIAL, 0, other, attachment, true);
         T_Damage(other, attacker, (int)MAX(1.0f, (float)pre_armor_damage * fraction));
     }
