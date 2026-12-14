@@ -60,7 +60,8 @@ How the engine keeps it:
   its order.
 - `spell_begin_channel` keeps it in `channel_t.point`, with `has_point` still false.
 
-Arrows (`s_arrow_cast.c`) name no point; retail's is not measured. Test: `wc3_spell_target_xy.*`.
+Arrows (`s_arrow_cast.c`) name no point; retail's is not measured. A spell ordered at a tree names the tree's position
+(`spell_cast_target`), inferred and not measured. Test: `wc3_spell_target_xy.*`.
 
 ### Summon events
 
