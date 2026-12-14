@@ -24,9 +24,9 @@ Movement applies the window in the shared steering step; zero prevents
 translation while turning. Move, Follow, and Build leave the Walk/Stand
 transition to that shared steering decision so blocked turns do not restart
 the Stand animation each tick. The selected
-weapon's `rangeBuffer` is used while its saved simulation-time cooldown
-deadline is active, and by a melee hit still pending; a swing starts only
-within true range. See
+weapon's `rangeBuffer` is used by a melee hit still pending; a cooling attacker
+chases to true range once its backswing ends, and a swing starts only within
+true range. See
 [Attack Damage](attack-damage.md) for weapon timing, legality, and projectile
 contracts, [Pathfinding](pathfinding.md) for shared route behavior, and
 [Shift Order Queue](order-queue.md) for queued-target identity.
