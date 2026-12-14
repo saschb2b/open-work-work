@@ -29,6 +29,7 @@
 #include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
 #include "core/g_state_hash.h"
+#include "script/texttag.h"
 #include "skills/s_skills.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -2111,6 +2112,7 @@ void G_RunFrame(void) {
     G_LayOutDisplayedBoards(); /* after the frame's scripts: a dialog shown with the board still hides it (#485) */
     G_UpdateTimerDialogs();
     G_UpdateLeaderboards();
+    G_RunTextTags();
 
     /* A result action may call RemovePlayer() and then PauseGame(true) from
      * the JASS work above.  The pause takes effect immediately at the server
