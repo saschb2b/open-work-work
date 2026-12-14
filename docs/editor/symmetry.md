@@ -32,7 +32,17 @@ step the brush size, and `1` to `8` set it.
   `W3_FixedFacing`): World Editor places them at `Units\MiscData.txt`'s `BuildingAngle` and the game draws a
   building at it, so a mirrored gold mine faced 90 where every placed one faces 270. The kind is the Unit palette's
   (a custom object's base's); an id it lacks turns like a unit. Doodads and destructables turn.
-- **What is removed.** Every doodad and unit outside the part. Regions and cameras are left as they are.
+- **Regions and cameras.** Each region whose centre, and each camera whose target, is in the part is copied whole
+  (`W3_CopyRegion`, `W3_CopyCamera`: colour, weather, ambient sound, the camera's distance, angle and field of view):
+  a region's corners mirrored or turned (a quarter turn swaps its width and height), a camera's target moved and its
+  rotation mirrored or turned. A copy is named "<name> 2", or the first number no other region (camera) or copy has,
+  since the script's `gg_rct_` and `gg_cam_` globals are made from the names; a region copy takes the next index.
+- **What is removed.** Every doodad, unit, region and camera outside the part, but a region or camera the map's
+  triggers name (`gg_rct_<name>`, `gg_cam_<name>` in a GUI parameter, a custom-text trigger or the custom script code,
+  found as [Find References](trigger-references.md) finds them): removing it would leave the script naming a region
+  the map no longer has. What stays is counted on the status bar ("Symmetry kept N regions and cameras outside the
+  part: the triggers use them") and in the log. A removed one's name is free for a copy, so a symmetry made again
+  names its copies as the last did.
 - **The centre** is the middle of the vertex grid, the boundary included: on an odd side the middle column of vertices
   is the axis. A mirror keeps what stands on its axis and makes no copy of it; a turn keeps what stands on its centre.
 - **Owners.** A copy of a player's unit belongs to the player whose start location the copy of the first player's
@@ -59,10 +69,12 @@ From its data (`UI\WorldEditStrings.txt` 1.29.2): the undo names `WESTRING_UNDO_
 commits; one click, one undo step). World Editor has no whole-map symmetry: a maker copies a selection and pastes it
 mirrored, terrain and objects apart, and sets owners by hand. The menu rows' qualifiers ("left | right", "180") and
 the toast are English, World Editor having no strings for them. `[` and `]` are Photoshop's and Unreal Editor's brush
-keys, not World Editor's.
+keys, not World Editor's. Keeping a region or camera the triggers name, and saying so instead of asking first,
+follows the same page's *error prevention* (the script is not broken behind the maker's back) and *undo beats
+confirm* (one undo step takes the whole symmetry back, so no dialog stands before it).
 
 **Not built** (issue #550): an axis or point other than the centre (by eyedropper), the mirrored and turned pastes
-of a selection with terrain on the clipboard ([cut, copy and paste](clipboard.md)), regions and cameras.
+of a selection with terrain on the clipboard ([cut, copy and paste](clipboard.md)).
 
 ## Brush size
 
@@ -81,7 +93,7 @@ choice: World Editor's accelerator table, which binds these commands, is not in 
 ## Scripts
 
 `ed_symmetry <mirror_x | mirror_y | mirror_4 | point | rotate_4> [x y]`: with a world point, that mode applied with
-the part holding the point as the one copied; the answer is `symmetry <mode> removed=N placed=N history=done/count`.
+the part holding the point as the one copied; the answer is `symmetry <mode> removed=N placed=N kept=N history=done/count`.
 Without a point the tool is armed, as from the menu. `rotate_4` on a map that is not square is an error.
 
 | Code | What it holds |
@@ -103,6 +115,11 @@ Without a point the tool is armed, as from the menu. `rotate_4` on a map that is
   `editor_symfacing.symmetry_keeps_building_item_facings_and_turns_units` (`test_editor_symfacing.c`), in both
   editions (`BuildingAngle` 270 and 180): Mirror top | bottom and the half turn keep a building's and an item's
   facing in the copy and mirror or turn a unit's.
+  `editor_symmarks.symmetry_copies_regions_and_cameras_and_keeps_those_the_script_names` (`test_editor_symmarks.c`),
+  in both editions, with the map's own regions and cameras deleted and the custom script code naming `gg_rct_Used`:
+  the half turn copies Base and its camera turned (the camera's rotation 30 made 210) as "Base 2" and "Cam 2" (the
+  name of a removed region freed), keeps Used, removes the unused region and camera and says so on the status bar;
+  one Undo restores them; the quarter turns name Base's copies 2 to 4, a quarter turn's as high as Base is wide.
   `editor_brushkeys.one_to_eight_set_the_brush_size_as_world_editor_names_them` (`test_editor_brushkeys.c`), in both
   editions (fixture shapes of four and three rows in Reign of Chaos, five and two in The Frozen Throne): a digit
   picks its row, the digit past the last row leaves the size, the entries carry the edition's Set Brush Size names
