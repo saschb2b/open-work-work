@@ -56,4 +56,11 @@ The same, except:
   is written.
 - The record belongs to the map: `SpawnEntities` and game shutdown clear it. Whether 1.29.2's record outlives the
   map was not measured.
+- The record and the file stand for the host machine's. `Preload` and `PreloadGen*` in one player's context (a
+  `GetLocalPlayer()` branch, or a run per player because the string differs per player) reach them only from the
+  host's context, as the game-cache stores do ([game-cache stores](jass-local-player.md#game-cache-stores-and-syncstored)).
+  A probe's `"local=" + I2S(GetPlayerId(GetLocalPlayer()))` in a timer writes one line, `local=0`, as 1.29.2's file
+  on the host machine has; ours wrote one line per lane, 28 on a two-player map, and a guest's save-code branch wrote
+  the host's file (#1402). Test: `wc3_preload_local.*`. A guest's own file is not written: the guest machine runs no
+  script.
 - `Preloader(file)`, which runs such a file back as a script, does nothing yet, and `Preload` loads no asset.

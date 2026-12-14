@@ -85,9 +85,12 @@ In 1.29.2 a `Store*` into a game cache made in one player's context reaches only
 `SyncStored*` then gives every machine the host's value. The server's one cache stands in for the host machine's, so
 `StoreInteger`, `StoreReal`, `StoreBoolean`, `StoreString` and `StoreUnit` in a player's context land only when that
 player's client is the server's own (`gi.ClientIsLocal`, the loopback client); a guest's store is left out, and
-`StoreString`/`StoreUnit` still answer true for it (`G_GameCacheStoreLands`, `api_misc.h`). `SyncStored*` and
+`StoreString`/`StoreUnit` still answer true for it (`G_ReachesHostMachine`, `api_misc.h`). `SyncStored*` and
 `TriggerSync*` stay no-ops. A store in the shared context lands as before. A dedicated server has no host machine,
 so there a store made in a player's context lands nowhere.
+
+`Preload` and `PreloadGen*` follow the same rule: the server's one record is the host machine's file
+([preload files](preload-files.md#what-open-work-work-does)).
 
 This is the GetHost idiom many custom maps use: store `GetPlayerId(GetLocalPlayer()) + 1`, sync it, read it back,
 and every machine has the host's player. Troll And Elves 9.0 VN picks its map chooser that way. Retail named the host
