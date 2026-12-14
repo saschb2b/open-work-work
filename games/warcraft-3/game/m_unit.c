@@ -230,7 +230,9 @@ static void unit_install_stand_move(edict_t *self) {
         self->currentmove->think == ai_stand && self->animation_request &&
         !strcasecmp(self->animation_request, "stand second"))
         return;
-    G_EndCurrentOrder(self);
+    /* The stand loop of a channelling caster keeps the channel's order current (unit_stand_channel); the channel's own
+     * end stands the caster again with the channel gone (S_SpellEndChannel). */
+    if (!S_SpellIsChanneling(self)) G_EndCurrentOrder(self);
     unit_setmove(self, unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
 }
 
@@ -238,6 +240,13 @@ void unit_stand_no_queue(edict_t *self) {
     if (!self) return;
     unit_prepare_stand(self);
     unit_install_stand_move(self);
+}
+
+/* A channel's caster stands under the order it carries out (spell_begin_channel): the order stays current and no queued
+ * order starts, as 1.29.2's GetUnitCurrentOrder read the channel's order to its end (#1361). */
+void unit_stand_channel(edict_t *self) {
+    unit_prepare_stand(self);
+    unit_setmove(self, unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
 }
 
 void unit_stand(edict_t *self) {

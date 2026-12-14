@@ -82,6 +82,7 @@ import hashlib
 import io
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -124,6 +125,11 @@ MAKE_TARGETS = {
     "lint": ["lint"],
     "release": [*RELEASE_TREE, "build"],
 }
+
+# Every compile through make goes through one ccache, shared by all worktrees of the repository, when ccache is
+# installed (docs/build-and-renderer-platforms.md#compiler-cache); OWW_CCACHE=0 builds without it.
+CCACHE_WRAPPER = ROOT / "tools" / "ccache_cc.py"
+CCACHE_HIT = {"direct_cache_hit", "preprocessed_cache_hit"}
 
 # `test SUITE PATTERN`: the program a suite builds (its make target is that path) and how it takes a pattern.
 # Suites outside this table run whole, through `make test-<suite>`.
@@ -207,6 +213,35 @@ def tool_env() -> dict[str, str]:
     return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ.get("PATH", "")])}
 
 
+def ccache_make_args(python: str, ccache: str, wrapper: str, compiler: str = "gcc") -> list[str]:
+    """make's CC: tools/ccache_cc.py, which turns the Makefile's unity builds (standard input) and compile-and-link
+    calls into the one-source compiles ccache caches. CCACHE= keeps commands.mk from putting ccache in front of it."""
+    return [f"CC={shlex.join([python, '-I', '-S', wrapper, ccache, compiler])}", "CCACHE="]
+
+
+def ccache_setup(which=shutil.which, os_name: str = os.name, platform: str = sys.platform,
+                 environ=os.environ, root: Path = ROOT) -> tuple[list[str], dict[str, str]]:
+    """The make arguments and environment that put ccache under every compile: nothing without ccache, with
+    OWW_CCACHE=0, or on Windows (MSYS2's make and a native Python disagree on paths). CCACHE_BASEDIR at the checkout
+    makes its paths relative, so every worktree hashes the same and a fresh one is a cache hit. `root` is the checkout
+    make runs in."""
+    ccache = which("ccache")
+    if not ccache or os_name == "nt" or environ.get("OWW_CCACHE", "1") == "0":
+        return [], {}
+    compiler = "clang" if platform.startswith("openbsd") else "gcc"  # the Makefile's own choice of CC
+    return ccache_make_args(sys.executable, ccache, str(CCACHE_WRAPPER), compiler), {"CCACHE_BASEDIR": str(root)}
+
+
+def ccache_summary(stats: Path) -> str:
+    """'; ccache H hits, M misses' from a CCACHE_STATSLOG file (one line per counter per compile), then deleted."""
+    if not stats.exists():
+        return ""
+    lines = stats.read_text(encoding="utf-8", errors="replace").splitlines()
+    stats.unlink()
+    hits, misses = sum(line in CCACHE_HIT for line in lines), lines.count("cache_miss")
+    return f"; ccache {hits} hits, {misses} misses" if hits or misses else ""
+
+
 class Stopped(BaseException):
     """SIGTERM or SIGHUP reached the tool (a closed terminal or agent session, a killed `timeout`). It unwinds like
     Ctrl-C, so run_owned stops the tool's children on the way out; a caller catching SystemExit does not catch it."""
@@ -286,13 +321,19 @@ def run_make(kind: str = "build", *more: str) -> tuple[bool, str]:
     args = [*MAKE_TARGETS[kind], *more] if kind in MAKE_TARGETS else [kind, *more]
     # The umbrella `test` runs its suites through its own parallel sub-make.
     jobs = [] if kind == "test" else [f"-j{os.cpu_count() or 4}"]
-    cmd, env = make_command([*jobs, *args])
+    cc_args, cc_env = ccache_setup()
+    cmd, env = make_command([*jobs, *cc_args, *args])
+    stats = LOGS / f"ccache-{os.getpid()}.log"
+    if cc_args:
+        LOGS.mkdir(parents=True, exist_ok=True)
+        stats.unlink(missing_ok=True)
+        env.update(cc_env, CCACHE_STATSLOG=str(stats))
     started = time.time()
     proc = run_owned(cmd, cwd=ROOT, env=env)
     out = proc.stdout + proc.stderr
     log = keep_log("make-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
     head = f"make {' '.join(args)}: {'ok' if proc.returncode == 0 else f'exit {proc.returncode}'} " \
-           f"in {time.time() - started:.0f}s; log {log}"
+           f"in {time.time() - started:.0f}s{ccache_summary(stats)}; log {log}"
     return proc.returncode == 0, "\n".join([head, *complaints_of(out.splitlines(), kind)])
 
 
@@ -395,7 +436,8 @@ def source_tar(out, pictures: bool = True) -> int:
 # container's own time: unchanged files keep theirs, so make rebuilds only what changed, and a changed file is newer
 # than everything the last run built. The checkout's own times would not do: a file edited while a run was still
 # compiling is older than the object that run made from its old content, and make would keep the stale program.
-# The umbrella `test` runs its suites through its own parallel sub-make.
+# The umbrella `test` runs its suites through its own parallel sub-make. OWW_CCACHE_CC, when set, is the CC that puts
+# the volume oww-ccache's cache under every compile, one cache for every checkout's volume (each has its tree at /src).
 LINUX_SCRIPT = r"""set -e
 mkdir -p /tmp/in /src
 tar -xf - -C /tmp/in
@@ -409,6 +451,11 @@ cd /src
 find . -path ./build -prune -o -type f -print | sort > /tmp/have
 sort /tmp/in/.oww-files > /tmp/want
 comm -23 /tmp/have /tmp/want | xargs -r -d '\n' rm -f
+if [ -n "${OWW_CCACHE_CC:-}" ]; then
+    if command -v ccache >/dev/null; then set -- "CC=$OWW_CCACHE_CC" CCACHE= "$@"
+    else echo "warning: the image has no ccache (built before tools/ci/apt-packages.txt named it); compiling without" \
+        "the cache. docker rmi open-work-work-ci rebuilds it on the next run"; fi
+fi
 case " $* " in *" test "*) exec make "$@" ;; *) exec make -j"$(nproc)" "$@" ;; esac
 """
 
@@ -452,7 +499,11 @@ def run_linux(kind: str = "build", *more: str, reset: bool = False) -> tuple[boo
             return False, "docker build failed:\n" + built.stderr.decode(errors="replace")[-2000:]
     args = [*MAKE_TARGETS[kind], *more] if kind in MAKE_TARGETS else [kind, *more]
     started = time.time()
-    code, out = in_container(LINUX_IMAGE, LINUX_SCRIPT, *args, options=["-v", f"{volume}:/src", "--tmpfs", "/tmp/in"],
+    cache = [] if os.environ.get("OWW_CCACHE", "1") == "0" else [
+        "-v", "oww-ccache:/ccache", "-e", "CCACHE_DIR=/ccache", "-e", "CCACHE_BASEDIR=/src",
+        "-e", "OWW_CCACHE_CC=" + ccache_make_args("python3", "ccache", "/src/tools/ccache_cc.py")[0].removeprefix("CC=")]
+    code, out = in_container(LINUX_IMAGE, LINUX_SCRIPT, *args,
+                             options=["-v", f"{volume}:/src", "--tmpfs", "/tmp/in", *cache],
                              pictures=any(arg in ("test", "test-site") for arg in args))
     log = keep_log("linux-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
     head = f"linux make {' '.join(args)}: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; " \
@@ -510,6 +561,7 @@ def doctor() -> tuple[bool, str]:
         make = shutil.which("make")
         ok = ok and bool(make)
         lines.append(f"make: {make}" if make else "make: MISSING")
+    lines.append(ccache_line())
     value, source = data_marker()
     if not value:
         lines.append("game data: none named. Shots and retail checks need $WC3DATA or .wc3data (tests do not)")
@@ -533,6 +585,17 @@ def doctor() -> tuple[bool, str]:
     lines.extend(oww_clean.doctor_lines())
     lines.append(f"logs: {LOGS}; shots: {SHOTS}")
     return ok, "\n".join(lines)
+
+
+def ccache_line(which=shutil.which, os_name: str = os.name, environ=os.environ) -> str:
+    """doctor's line: whether builds go through ccache and where its cache lives."""
+    if not ccache_setup(which, os_name, environ=environ)[0]:
+        why = ("not installed" if not which("ccache") else "not used on Windows" if os_name == "nt"
+               else "off (OWW_CCACHE=0)")
+        return f"ccache: {why}; every worktree compiles from scratch"
+    ccache = which("ccache")
+    where = subprocess.run([ccache, "-k", "cache_dir"], capture_output=True, text=True).stdout.strip() or "?"
+    return f"ccache: {ccache}, one cache for every worktree in {where} (OWW_CCACHE=0 builds without it)"
 
 
 def start_args(start: str) -> list[str]:

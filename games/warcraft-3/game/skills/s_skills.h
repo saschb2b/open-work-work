@@ -797,6 +797,7 @@ void S_SpellHeal(edict_t *target, float amount);
 void S_SpellCursorSplat(edict_t *clent, float radius);
 void S_SpellCodeString(uint32_t code, string_t out);
 bool S_SpellIsChanneling(edict_t *caster);
+void unit_stand_channel(edict_t *self); /* m_unit.c: the stand a channel holds its caster in */
 bool S_SpellIsCasting(edict_t const *unit);
 void S_SpellCancelChannel(edict_t *caster);
 edict_t *S_SpellIdentityThinker(edict_t *owner, uint32_t code, edict_t *target);

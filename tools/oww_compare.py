@@ -186,7 +186,9 @@ def baseline_checkout(sha: str, src: Path) -> None:
 
 
 def baseline_build(src: Path) -> tuple[Path | None, str]:
-    cmd, env = oww.make_command([f"-j{os.cpu_count() or 4}", "build"])
+    cc_args, cc_env = oww.ccache_setup(root=src)  # an older commit is mostly a cache hit
+    cmd, env = oww.make_command([f"-j{os.cpu_count() or 4}", *cc_args, "build"])
+    env.update(cc_env)
     started = time.time()
     proc = oww.run_owned(cmd, cwd=src, env=env)
     out = proc.stdout + proc.stderr

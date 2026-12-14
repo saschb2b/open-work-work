@@ -10,6 +10,9 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `site_parity.py`: builds the [parity evidence](../docs/website.md#parity-evidence) for both the homepage and report.
 - `site_history.py`: combines [reviewed cases and GitHub reports](../docs/website.md#parity-history) into the history chart.
 
+- `ccache_cc.py`: the CC `oww.py` gives make when ccache is installed. It turns the Makefile's unity builds (sources
+  on standard input) and compile-and-link calls into the one-source compiles ccache caches
+  ([compiler cache](../docs/build-and-renderer-platforms.md#compiler-cache)). `tests/test_oww_ccache.py`.
 - `changelog.py`: prints the unreleased changelog entries (`changelog.d/<area>/`, one file per pull request) by area,
   `check`s their form and area (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md` under one
   `### ` heading per area. `make test-changelog`.
@@ -26,7 +29,9 @@ Warcraft III assets and game data, plus the repository's own checks.
     late LAN viewers. See [Tournament and Cinema](../docs/games/warcraft-3/observers.md#tournament-and-cinema).
   - `build [build|check|check-<module>|test|lint|release|<any make arguments>]`: `check` runs every module through
     the compiler's front end only (seconds), `release` is CI's `-O2 -Werror` build in `build/release/`, which leaves
-    the debug tree as it is;
+    the debug tree as it is, and every compile goes through one ccache shared by all worktrees when ccache is installed
+    (`ccache_cc.py`; the summary line counts its hits and misses; `OWW_CCACHE=0` builds without it;
+    [compiler cache](../docs/build-and-renderer-platforms.md#compiler-cache));
   - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN, after
     building every prerequisite make's database names for that target (the tools its tests start included;
     `tests/test_oww_test.py`);
