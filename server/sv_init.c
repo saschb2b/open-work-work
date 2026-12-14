@@ -395,7 +395,9 @@ static void SV_DropClientNotify(client_t *cl, bool notify) {
         cl->state == cs_free || cl->state == cs_zombie)
         return;
     clientnum = (uint32_t)(cl - svs.clients); /* after the range check: the subtraction is undefined for a foreign pointer */
-    if (cl->state == cs_spawned && cl->edict) ge->ClientDisconnect(cl->edict);
+    /* A shared seat's player stays in the game while another of its connections plays it: the game, which knows one
+     * client, would have its player leave (a campaign's defeat) when the second machine quit. */
+    if (cl->state == cs_spawned && cl->edict && !SV_SeatShared(cl)) ge->ClientDisconnect(cl->edict);
     SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
     SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
     SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
@@ -778,6 +780,14 @@ void SV_Map(cstring_t mapFilename) {
     SV_ReplayStop(); /* the game being left is LastReplay.owr now */
     had_lobby = sv.state == ss_lobby && svs.lobby.active;
     num_lobby_clients = SV_SaveLobbyClients(lobby_clients, MAX_CLIENTS);
+    /* TODO: a game's next level (a campaign's ChangeLevel) carries only this machine's client (#1319). The
+     * others were forgotten without a word and waited for a timeout; they are told the game is over. */
+    FOR_LOOP(i, had_lobby ? 0 : svs.num_clients) {
+        client_t *cl = &svs.clients[i];
+        if (cl->state < cs_connected || cl->netchan.remote_address.type == NA_LOOPBACK) continue;
+        MSG_WriteByte(&cl->netchan.message, svc_disconnect);
+        Netchan_Transmit(NS_SERVER, &cl->netchan);
+    }
     SV_ClearLobbyClients();
     SV_InitGame();
     SV_RejoinReset(true); /* a new game id: tokens of an earlier game cannot claim a slot in this one */

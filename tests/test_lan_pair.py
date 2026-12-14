@@ -264,5 +264,22 @@ class ReplayEvents(unittest.TestCase):
             self.assertEqual(lan_pair.replay_events(path), {"Host": b"to-host", "Guest2": b"to-guest+more"})
 
 
+class CoopUnits(unittest.TestCase):
+    LOG = ("UNIT 40 hfoo player=0 x=100 y=5 hp=420/420\nUNITS 1\nnoise\n"
+           "UNIT 40 hfoo player=0 x=900 y=5 hp=420/420\nUNIT 41 ogru player=1 x=7 y=7 hp=700/700\n"
+           "UNIT 42 Hart player=0 x=-300 y=-20 hp=650/650\nUNIT 43 hbar player=0 x=0 y=0 hp=1500/1500\nUNITS 4\n")
+
+    def test_reads_the_newest_answer_for_the_player(self):
+        """--coop-campaign compares `units` answers before and after the orders: only the newest counts, and only
+        the campaign player's units."""
+        self.assertEqual(lan_pair.player_units(self.LOG, 0),
+                         {40: ("hfoo", 900, 5), 42: ("Hart", -300, -20), 43: ("hbar", 0, 0)})
+        self.assertEqual(lan_pair.player_units("UNITS 0\n", 0), {})
+        self.assertEqual(lan_pair.player_units("", 0), {})
+
+    def test_orders_the_hero_and_a_footman_never_a_building(self):
+        self.assertEqual(lan_pair.coop_units(lan_pair.player_units(self.LOG, 0)), [42, 40])
+
+
 if __name__ == "__main__":
     unittest.main()

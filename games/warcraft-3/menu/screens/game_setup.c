@@ -341,6 +341,12 @@ static cstring_t GameSetup_WatcherName(void) {
  * lobby made, not from the map's players, so a lobby without map info has none. */
 static bool GameSetup_WatchRow(uint32_t slot) { return setup.watch_at && slot >= setup.watch_at; }
 
+/* A row that plays another row's map player with it (LOBBY_TEAM_SHARED, co-op campaign #558): it has no race, team,
+ * colour or handicap of its own, and its team button reads retail's Allies column "Share Units". */
+static bool GameSetup_SharedRow(uint32_t slot) {
+    return slot < MAX_PLAYERS && setup.configs[slot].team == LOBBY_TEAM_SHARED;
+}
+
 /* 1.29.2 draws a popup the player cannot change as a plain box, without its arrow (measured, #827): its own name, the
  * other players' rows and the Open rows on a guest's screen, every row of a saved game's lobby; and a race under
  * Random Races or an observer's. `arrow` is the popup's own (PopupArrowFrame) when NULL. */
@@ -735,7 +741,7 @@ static bool GameSetup_FixedComputer(uint32_t slot) {
 static uint32_t GameSetup_PlayerRowCount(void) {
     uint32_t count = 0;
 
-    FOR_LOOP(i, MAX_PLAYERS) count += setup.configs[i].visible && !GameSetup_WatchRow(i);
+    FOR_LOOP(i, MAX_PLAYERS) count += setup.configs[i].visible && !GameSetup_WatchRow(i) && !GameSetup_SharedRow(i);
     return count;
 }
 
@@ -812,7 +818,7 @@ static uint32_t GameSetup_SlotPicks(uint32_t slot) {
     bool const team = !fixed && !seat;
 
     if (!GameSetup_IsHost()) return config->picks;
-    if (setload.name[0]) return 0; /* 1.29.2's load lobby locks every row */
+    if (setload.name[0] || GameSetup_SharedRow(slot)) return 0; /* 1.29.2's load lobby locks every row */
     if (GameSetup_WatchRow(slot)) return seat ? LOBBY_PICK_TEAM | LOBBY_PICK_SEAT | LOBBY_PICK_OBSERVE : 0;
     if (GameSetup_FixedComputer(slot)) return race ? LOBBY_PICK_RACE : 0;
     return LOBBY_PICK_HANDICAP | (race ? LOBBY_PICK_RACE : 0) | (fixed ? 0 : LOBBY_PICK_COLOR) |
@@ -855,6 +861,7 @@ static bool GameSetup_ColorHeld(uint32_t slot, uint32_t color) {
     FOR_LOOP(i, MAX_PLAYERS) {
         gameSetupSlotConfig_t const *other = &setup.configs[i];
         if (i != slot && other->visible && other->color == color && other->team != LOBBY_TEAM_OBSERVER &&
+            !GameSetup_SharedRow(i) &&
             (other->type == GAME_SETUP_SLOT_HUMAN || other->type == GAME_SETUP_SLOT_COMPUTER))
             return true;
     }
@@ -970,10 +977,12 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
 
     /* An observer's row, as 1.29.2 draws it: Observer (Referee under Referees) for race and team, the eye for its
      * colour, N/A for its handicap. */
-    bool const watcher = config->team == LOBBY_TEAM_OBSERVER;
+    bool const watcher = config->team == LOBBY_TEAM_OBSERVER, shared = GameSetup_SharedRow(row_index);
 
     if (watcher)
         snprintf(team, sizeof(team), "%s", GameSetup_WatcherName());
+    else if (shared)
+        snprintf(team, sizeof(team), "%s", UI_GetString("SHARE_UNITS"));
     else
         snprintf(team, sizeof(team), UI_GetString("TEAM_FORMAT"), (int)config->team + 1);
     GameSetup_SetTextIfPresent(row->name_text,
@@ -982,7 +991,7 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
     GameSetup_SetTextIfPresent(row->race_text, "%s", watcher ? GameSetup_WatcherName() :
                                GameSetup_RaceName(row, GameSetup_RandomRaces() ? kPlayerRaceNone : config->race));
     GameSetup_SetTextIfPresent(row->handicap_text, "%s",
-                               watcher ? UI_GetString("NA") : GameSetup_HandicapName(row, config->handicap));
+                               watcher || shared ? UI_GetString("NA") : GameSetup_HandicapName(row, config->handicap));
     GameSetup_SetTextIfPresent(row->frames.TeamButtonTitle, "%s", team);
     if (row->frames.ColorButtonValue) {
         snprintf(color_path, sizeof(color_path),
@@ -1065,7 +1074,7 @@ static void GameSetup_PopulateSavedSlots(void) {
 }
 
 static void GameSetup_PopulateSlots(void) {
-    uint32_t visible = 0;
+    uint32_t visible = 0, humans = 0;
     bool first_human = true;
 
     GameSetup_ClearSlots();
@@ -1094,6 +1103,7 @@ static void GameSetup_PopulateSlots(void) {
 
         /* The first User slot is this player's own. The others stay Open for LAN players to join; a single-player
          * game has nobody to join them, so retail fills them with Computer (Normal). */
+        humans += player->playerType == kPlayerTypeHuman;
         if (player->playerType == kPlayerTypeHuman && first_human) {
             type = GAME_SETUP_SLOT_HUMAN;
             setup.local_slot = visible;
@@ -1115,6 +1125,14 @@ static void GameSetup_PopulateSlots(void) {
         GameSetup_CopyString(setup.configs[visible].name, sizeof(setup.configs[visible].name), name);
         visible++;
     }
+    /* A network lobby on a map with one User player (a campaign mission) offers a row that shares it: whoever takes it
+     * plays that player with the host (co-op campaign, #558), its colour and race the player's. */
+    if (!setup.skirmish && humans == 1 && setup.local_slot < visible && visible < MAX_PLAYERS)
+        setup.configs[visible++] = MAKE(gameSetupSlotConfig_t, .visible = true, .type = GAME_SETUP_SLOT_OPEN,
+                                        .map_player = setup.configs[setup.local_slot].map_player,
+                                        .race = setup.configs[setup.local_slot].race, .team = LOBBY_TEAM_SHARED,
+                                        .color = setup.configs[setup.local_slot].color,
+                                        .difficulty = WC3_AI_DIFFICULTY_NORMAL, .handicap = GAME_SETUP_HANDICAP_NONE);
     /* Then the observer rows, open, each on a map player the map does not use, up to GAME_SETUP_WATCH_ROWS rows. */
     if (GameSetup_Watches() && visible < GAME_SETUP_WATCH_ROWS) setup.watch_at = visible;
     for (uint32_t p = 0; GameSetup_Watches() && visible < GAME_SETUP_WATCH_ROWS && p < MAP_WIDE_PLAYER_SLOTS; p++) {
