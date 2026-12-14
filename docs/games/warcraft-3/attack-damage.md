@@ -98,6 +98,19 @@ consumes the missile rather than reflecting it into the structure. The flag and
 projectile target/owner references cross save/load, so a return flight remains
 semantically the same after loading.
 
+Defend rolls Data F twice for an arrow (#1763). Once at the missile's impact (`defend_projectile_reaction`), and a
+success sends the arrow back. Once more as a Piercing or Magic hit lands (`S_DefendDeflectsHit` from
+`attack_hit_lands`, instant and melee hits too), and a success blocks the hit without a return. A deflected hit
+deals its Data G/H share as non-attack damage. With the stock 0 it fires `EVENT_UNIT_DAMAGED` with 0 from the
+attacker, and the victim answers as it would any hit (`T_DamageDeflected`). 1.29.2, six Archers on Footmen with
+Defend (`tools/parity/probes/defend-deflect.j`, 122 arrows): 52% read 0 and 28% came back, which is
+0.3 + 0.7 × 0.3. A Footman took 3.63 a hit, against 15.18 for a plain one. Before the fix ours rolled only at the
+missile, fired nothing for a deflected arrow and took 7.51 a hit. Tests: `wc3_defend_deflect.*`.
+
+A returned arrow differs from 1.29.2 in two ways (#1939). Its damage there was the arrow's dice × 0.4875
+(7.80, 8.29 and 8.77 for 16, 17 and 18), with the Footman as the damage source; ours deals dice × 0.75, Piercing
+against the Archer's Medium armor, with the Archer as the source.
+
 Basic projectiles snapshot `missile->owner_spawn_time` at launch. Validate the
 owner's incarnation before dispatching `S_UnitProjectileHit` or resolving an
 artillery blast: Defend can apply partial damage inside its reaction, before

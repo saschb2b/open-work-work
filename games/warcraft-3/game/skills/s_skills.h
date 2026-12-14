@@ -630,6 +630,7 @@ float S_HumanMoveFactor(edict_t const *unit);
 float S_DefendAttackReduction(edict_t const *unit);
 float S_HumanArmorBonus(edict_t const *unit);
 float S_HumanAttackDamage(edict_t *attacker, edict_t *target, float damage);
+bool S_DefendDeflectsHit(edict_t *attacker, edict_t *target, uint32_t attack_type, float damage);
 float S_FeedbackDamage(edict_t *attacker, edict_t *target, float damage);
 float S_HardenedSkinDamage(edict_t *target, float damage);
 float S_OrbAnnihilationDamage(edict_t *attacker, float damage);

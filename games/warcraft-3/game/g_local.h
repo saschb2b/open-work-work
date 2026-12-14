@@ -5035,6 +5035,7 @@ void G_RunDamagedHandlersNow(edict_t *target);
 float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation);
 jassDamageEvent_t *G_CurrentDamageEvent(void);
 void T_DamageEx(edict_t *target, edict_t *attacker, float damage, bool is_attack);
+void T_DamageDeflected(edict_t *target, edict_t *attacker); /* a hit Defend deflects: the event with 0 and the answer */
 void T_DamageTyped(edict_t *target, edict_t *attacker, float damage, bool is_attack,
                    uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type);
 cstring_t G_MapItemText(cstring_t category, cstring_t field);
