@@ -4537,7 +4537,9 @@ static void test_single_player_campaign_profile(bool tft) {
     Cmd_ExecuteString("menu_single_player_difficulty 2");
     T_STREQ(captured_cvar_name, "wc3_campaign_difficulty");
     T_STREQ(captured_cvar_value, "2");
-    difficulty_title = UI_FindFrame("CampaignPopupMenuTitleTextTemplate");
+    /* The Difficulty pop-up's own title: the mission screen's play pop-up is a clone with a title of the same name. */
+    difficulty_title = UI_FindChildFrame(UI_FindChildFrame(UI_FindFrame("CampaignDifficultyBackdrop"), "DifficultySelect"),
+                                         "CampaignPopupMenuTitleTextTemplate");
     if (difficulty_title) {
         T_STREQ(difficulty_title->Text, UI_GetString("HARD"));
     }

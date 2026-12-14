@@ -72,7 +72,9 @@ class Instance:
     # -- process
     def start(self, data_maps: Path | None = None, fresh: bool = True, extra: list[str] | None = None) -> None:
         """fresh=False keeps the user folder (rejoin tokens, downloaded maps) of an earlier start."""
-        engine = ["-tft", *WINDOW, "+set", "name", self.name, *(extra or [])]
+        # --from-campaign plays Reign of Chaos, whose campaign screen's Human campaign opens with Human01
+        roc = getattr(self.args, "from_campaign", False)
+        engine = [*([] if roc else ["-tft"]), *WINDOW, "+set", "name", self.name, *(extra or [])]
         if not fresh and (self.dir / "log.txt").exists():
             os.replace(self.dir / "log.txt", self.dir / f"log-{int(time.time())}.txt")
         if self.name != "Host" and self.args.slow_guest:
@@ -915,6 +917,22 @@ def coop_rejoin(host: Instance, guest: Instance, player: int, units, run_dir: Pa
         print(f"     screenshot {inst.name} after the rejoin: {inst.screenshot(run_dir, '-coop-rejoin') or 'none'}")
 
 
+def host_from_campaign(host: Instance, run_dir: Path, check) -> bool:
+    """--from-campaign (#1320), in Reign of Chaos: the host opens Single Player, Campaign, the Human campaign, sets the
+    mission screen's play pop-up to Local Area Network and clicks the first mission, which opens its LAN lobby on
+    Human01 with the campaign session in the lobby's options."""
+    host.command("menu_game")
+    time.sleep(3)
+    host.command("menu_single_player_campaign")
+    time.sleep(2)
+    host.command("menu_single_player_campaign_human", "menu_single_player_play 1")
+    time.sleep(3)
+    print(f"     screenshot host's campaign screen: {host.screenshot(run_dir, '-campaign') or 'none'}")
+    host.command("menu_single_player_mission_select 0")
+    return check("host lobby on Maps\\Campaign\\Human01.w3m from the campaign screen",
+                 host.wait(re.escape('map="Maps\\Campaign\\Human01.w3m"'), 20))
+
+
 def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, check) -> None:
     """Both machines play the one campaign player, map player `player` (docs/games/warcraft-3/coop-campaign.md):
     the host skips the intro
@@ -925,6 +943,10 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
     (#1319). Then the guest leaves, and the host's player stays in the game."""
     host.command("cmd cinematic stop")
     time.sleep(6)
+    if host.args.from_campaign:  # the mission plays as the host's campaign (#1320): progress on a win, Difficulty row
+        host.command("cmd status")
+        check("the mission hosted from the campaign screen is a campaign session",
+              host.wait(r"STATUS map=\S*Human01\.w3m .* campaign=1 ", 15))
 
     def units() -> dict[int, tuple[str, int, int]]:
         answers = host.log().count("\nUNITS ")
@@ -1067,6 +1089,10 @@ def main() -> int:
     ap.add_argument("--forces", action="store_true",
                     help="a map with custom forces: the first guest picks the other force in its team popup and "
                          "moves to its first open slot, then that force again and moves to its next open slot")
+    ap.add_argument("--from-campaign", action="store_true",
+                    help="with --coop-campaign: the host opens the lobby from the campaign screen (Single Player, "
+                         "Campaign, Human, the play pop-up on Local Area Network, the first mission, #1320) instead "
+                         "of LAN, Create, and the mission must play as the host's campaign; both play Reign of Chaos")
     ap.add_argument("--coop-campaign", action="store_true",
                     help="co-op campaign (issue #558): the host serves Human01 (taken from the data unless --map), "
                          "the first guest joins its Share Units row, both order the one campaign player's units, "
@@ -1084,6 +1110,8 @@ def main() -> int:
     forces_map = maps / "FrozenThrone" / "Scenario" / "(10)ExtremeCandyWar2004.w3x"
     if args.rejoin_pause:
         args.rejoin = True
+    if args.from_campaign:
+        args.coop_campaign = True
     if args.projector:
         args.observer = True
         args.map = args.map or str(maps / "(8)GardenOfWar.w3m")
@@ -1122,7 +1150,11 @@ def main() -> int:
             extra += ["+set", "sv_rejoin_pause", "1"]
         host.start(lan_map, extra=extra)
         check("host at the main menu", host.wait(r"UI_SetScreen: \(null\) -> main", 60))
-        check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
+        if args.from_campaign:
+            if not host_from_campaign(host, run_dir, check):
+                return 1
+        else:
+            check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
         if args.observer:  # the create screen's Advanced Options, Observers popup row 0: Full Observers
             host.command("menu_lan_advanced 1", "menu_advanced_observers 0", "menu_lan_advanced 0")
         if late:  # Full Observers, then Join In Progress under it (a click: the command reads the checkbox it toggled)
@@ -1136,12 +1168,13 @@ def main() -> int:
             host.command("menu_lan_advanced 1", "menu_advanced_observers 1", "menu_lan_advanced 0")
         # Pick the map by path: rows depend on the data folder's own Maps folders, and one sorting ahead of
         # Download (an install's "compat") once made the tool open the wrong folder and wait at a disabled Play.
-        host.command(f'menu_lan_pick "Maps\\Download\\{lan_map.name}"', "menu_lan_refresh")
-        time.sleep(1)
-        host.click("PlayButton")
-        if not check(f"host lobby on Maps\\Download\\{lan_map.name}",
-                     host.wait(re.escape(f'map="Maps\\Download\\{lan_map.name}"'), 20)):
-            return 1
+        if not args.from_campaign:
+            host.command(f'menu_lan_pick "Maps\\Download\\{lan_map.name}"', "menu_lan_refresh")
+            time.sleep(1)
+            host.click("PlayButton")
+            if not check(f"host lobby on Maps\\Download\\{lan_map.name}",
+                         host.wait(re.escape(f'map="Maps\\Download\\{lan_map.name}"'), 20)):
+                return 1
         if args.host_blue:  # the host's colour button steps red to blue, the open slot's colour (issue #635)
             host.command("menu_game_setup_slot_color_next 0")
             check("the host took blue", host.wait(r'client lobby slot 0 local: .* color=1 .*name="Host"', 15))
