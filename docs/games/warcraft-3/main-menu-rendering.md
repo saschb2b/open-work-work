@@ -123,8 +123,8 @@ test also fails if its alpha-pass traversal is removed.
 ```sh
 make test-renderer-view test-renderer-model test-menu
 make openwarcraft3
-build/bin/mpqtool -mpq 'data/Warcraft III/War3.mpq' cat UI/MiscData.txt
-build/bin/mpqtool -mpq 'data/Warcraft III/Frozen Throne/War3x.mpq' cat UI/MiscData.txt
+tools/oww.py data cat UI/MiscData.txt --roc
+tools/oww.py data cat UI/MiscData.txt
 build/bin/openwarcraft3 -data 'data/Warcraft III' -roc +vid_hidden 1 +screenshot 100 +com_frame_limit 600
 build/bin/openwarcraft3 -data 'data/Warcraft III' -tft +vid_hidden 1 +screenshot 100 +com_frame_limit 600
 ```

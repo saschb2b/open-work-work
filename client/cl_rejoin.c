@@ -111,9 +111,9 @@ void CL_RejoinStore(clRejoin_t const *entry) {
     if (CL_RejoinHexId(entry->game) && CL_RejoinHexId(entry->token)) CL_RejoinWrite(entry, entry->game);
 }
 
-/* An Internet rejoin the host refused or never answered forgets its game: the Internet list offers a kept game
- * without asking its host first (CL_RejoinOnline), so one that ended leaves the list this way. A LAN game keeps its
- * token: the LAN list only shows it while its host answers. */
+/* An Internet rejoin the host refused or never answered forgets its game: the Internet list asks only the newest kept
+ * Internet game's host (CL_RejoinOnline, CL_OnlineRefresh), so forgetting it lets the next search ask about an older
+ * one. A LAN game keeps its token: the LAN list asks every host that answers. */
 void CL_RejoinFailed(void) {
     if (!cl_rejoin.game[0] || cls.netchan.remote_address.type != NA_EOS) return;
     fprintf(stderr, "CL_Rejoin: the Internet game %s is not there any more; forgetting it\n", cl_rejoin.game);
@@ -153,9 +153,12 @@ void CL_RejoinOffer(void) {
     Cvar_Set("cl_rejoin_game", same && CL_RejoinFind(cl_rejoin.game, NULL) ? cl_rejoin.game : "");
 }
 
-/* The connect request's userinfo. A rejoin sends the game and token with the name the host knew it by. */
+/* The connect request's userinfo. A rejoin sends the game and token with the name the host knew it by; a game joined
+ * without a token is one the host lets people watch (CL_LANConnectServer), and the connect asks to observe it. */
 void CL_RejoinUserinfo(cstring_t name, string_t out, uint32_t size) {
-    if (cl_rejoin.game[0])
+    if (cl_rejoin.game[0] && !cl_rejoin.token[0])
+        snprintf(out, size, "\\name\\%s\\game\\%s\\observe\\1", name, cl_rejoin.game);
+    else if (cl_rejoin.game[0])
         snprintf(out, size, "\\name\\%s\\game\\%s\\rejoin\\%s", cl_rejoin.name, cl_rejoin.game, cl_rejoin.token);
     else
         snprintf(out, size, "\\name\\%s", name);
@@ -266,7 +269,7 @@ TEST(client_rejoin, svc_rejoin_is_kept_with_host_and_map) {
 }
 
 /* The Internet list's game is the newest kept Internet one, even behind a newer LAN game. A failed rejoin forgets an
- * Internet game (its list does not ask the host first) but keeps a LAN one (its list only shows answering hosts). */
+ * Internet game (its list asks only the newest one's host) but keeps a LAN one (its list asks every host). */
 TEST(client_rejoin, a_failed_internet_rejoin_forgets_its_game_and_a_lan_one_keeps_it) {
     struct client_static const old_cls = cls;
     PATHSTR old_home;
@@ -306,5 +309,17 @@ TEST(client_rejoin, connect_userinfo_carries_the_token_only_for_a_rejoin) {
     CL_RejoinSelect(NULL);
     CL_RejoinUserinfo("Renamed", info, sizeof(info));
     T_STREQ(info, "\\name\\Renamed");
+}
+
+/* A running game joined without a token (the host lets people watch it, issue #557) asks to observe it under the
+ * current name; with the map here it asks for the game at once, as a rejoin does. */
+TEST(client_rejoin, a_game_joined_without_a_token_asks_to_observe) {
+    clRejoin_t const watch = { .game = "00112233aabbccdd", .map = "Maps\\Watch.w3m" };
+    char info[256];
+
+    CL_RejoinSelect(&watch);
+    CL_RejoinUserinfo("Caster", info, sizeof(info));
+    T_STREQ(info, "\\name\\Caster\\game\\00112233aabbccdd\\observe\\1");
+    CL_RejoinSelect(NULL);
 }
 #endif

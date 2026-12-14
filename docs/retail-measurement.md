@@ -15,7 +15,7 @@ The game log is `build/logs/retail.log`.
 ## Rules
 
 - **Look in the data before measuring.** A colour, a size or a threshold retail draws is often a key of its text
-  files or a value in its models: `build/bin/mpqtool -mpq War3x.mpq grep Color "UI\MiscData.txt"` lists the
+  files or a value in its models: `tools/oww.py data grep Color "UI\MiscData.txt"` lists the
   game's colours (`[FogOfWar]` holds the minimap's, `[SelectionCircle]` the rings', `[PingColor]` the pings'),
   `UI\war3skins.txt` names the minimap's models, and a UI model's GEOS vertices are its size in UI units
   ([camp discs](games/warcraft-3/minimap-markers.md#camp-discs-take-their-models-size)). Measure a shot only for what

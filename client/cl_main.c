@@ -534,6 +534,14 @@ static void CL_LANConnectServer(uint32_t index) {
         CL_ConnectRejoin(game->address, port, &rejoin);
         return;
     }
+    /* Or when it takes a late observer: a rejoin without a token, which watches (CL_RejoinUserinfo, issue #557). */
+    if (game->observe) {
+        rejoin = (clRejoin_t){ 0 };
+        snprintf(rejoin.game, sizeof(rejoin.game), "%s", game->game);
+        snprintf(rejoin.map, sizeof(rejoin.map), "%s", game->mapname);
+        CL_ConnectRejoin(game->address, port, &rejoin);
+        return;
+    }
     CL_Connect(game->address, port);
 }
 
@@ -545,31 +553,64 @@ static uint8_t const cl_online_maps[] = {
     [ONLINE_MAP_UNSAFE] = MENU_GAME_MAP_UNSAFE,
 };
 
-/* The Internet list's rejoin row: the newest Internet game this player holds a token for (CL_RejoinOnline), read at
- * each search and listed after the service's rooms. A game in progress is private, so no search finds it; a stored
- * game that ended is forgotten when its rejoin fails (CL_RejoinFailed). game[0] is empty for none. */
+/* The Internet list's rejoin row: the newest Internet game this player holds a token for (CL_RejoinOnline), listed
+ * after the service's rooms. A game in progress is private, so no search finds it: each search asks its host instead
+ * ("info" over Online_Probe), and the row is listed only while the answer names that game, as the LAN list lists a
+ * running game (#1236). It used to be listed until a rejoin of a game that had ended failed. cl_online_rejoin.game[0]
+ * is empty for no kept game; cl_online_live.rejoin is set while the row is listed. */
 static clRejoin_t cl_online_rejoin;
+static menuLanGame_t cl_online_live;
+static bool cl_online_answered; /* the kept game's host answered since the last search asked it */
 
+/* A search keeps a listed row while it asks again, so the row does not blink at each refresh (15 s); a question
+ * left unanswered until the next search (the game ended, or its host holds this player no more) drops it. */
 static void CL_OnlineRefresh(bool full, bool rescan) {
+    netadr_t host;
     if (!CL_RejoinOnline(&cl_online_rejoin)) memset(&cl_online_rejoin, 0, sizeof(cl_online_rejoin));
+    if (!cl_online_answered || strcmp(cl_online_live.game, cl_online_rejoin.game))
+        memset(&cl_online_live, 0, sizeof(cl_online_live));
+    cl_online_answered = false;
+    if (cl_online_rejoin.game[0] && NET_StringToAdr(cl_online_rejoin.host, 0, &host) && Online_Probe(&host))
+        Netchan_OutOfBandPrint(NS_CLIENT, host, "info");
     Online_Refresh(full, rescan);
 }
 
-static uint32_t CL_OnlineNumGames(void) { return Online_NumGames() + (cl_online_rejoin.game[0] != '\0'); }
+static uint32_t CL_OnlineNumGames(void) { return Online_NumGames() + cl_online_live.rejoin; }
 
-/* The rejoin row as the menu's game: its map, which downloads on rejoining when it is not here (CL_RejoinSignon). */
-static bool CL_OnlineRejoinGame(menuLanGame_t *out) {
+/* Whether from is the kept Internet game's host, whom CL_OnlineRefresh asked. */
+static bool CL_OnlineProbed(netadr_t const *from) {
+    netadr_t host;
+    return cl_online_rejoin.game[0] && NET_StringToAdr(cl_online_rejoin.host, 0, &host) && NET_CompareAdr(from, &host);
+}
+
+/* The asked host's "info" answer. A running game ("game" key) that is the kept one lists the rejoin row with the
+ * answer's game name, host and players, and the kept map, which downloads on rejoining when it is not here
+ * (CL_RejoinSignon). Any other answer (another game, a lobby) leaves the row out. */
+static void CL_OnlineRejoinInfo(cstring_t info) {
+    char id[sizeof(cl_online_live.game)], value[16];
     cstring_t const map = cl_online_rejoin.map;
-    *out = (menuLanGame_t){ .rejoin = true, .map = FS_FileExists(map) ? MENU_GAME_MAP_SAME :
-                            FS_UserMapPathValid(map) ? MENU_GAME_MAP_MISSING : MENU_GAME_MAP_UNSAFE };
-    snprintf(out->address, sizeof(out->address), "%s", cl_online_rejoin.host);
-    snprintf(out->game, sizeof(out->game), "%s", cl_online_rejoin.game);
+    menuLanGame_t *row = &cl_online_live;
+
+    CL_InfoValue(info, "game", id, sizeof(id));
+    memset(row, 0, sizeof(*row));
+    cl_online_answered = true;
     /* an Internet host's map path is under 80 bytes (Online_Host refuses longer ones); refuse rather than cut one */
-    return snprintf(out->mapname, sizeof(out->mapname), "%s", map) < (int)sizeof(out->mapname);
+    if (strcmp(id, cl_online_rejoin.game) || strlen(map) >= sizeof(row->mapname)) return;
+    *row = (menuLanGame_t){ .rejoin = true, .map = FS_FileExists(map) ? MENU_GAME_MAP_SAME :
+                            FS_UserMapPathValid(map) ? MENU_GAME_MAP_MISSING : MENU_GAME_MAP_UNSAFE };
+    snprintf(row->address, sizeof(row->address), "%s", cl_online_rejoin.host);
+    snprintf(row->game, sizeof(row->game), "%s", id);
+    memcpy(row->mapname, map, strlen(map) + 1); /* fits: checked above; snprintf here trips -Wformat-truncation */
+    CL_InfoValue(info, "hostname", row->hostname, sizeof(row->hostname));
+    CL_InfoValue(info, "host", row->host, sizeof(row->host));
+    CL_InfoValue(info, "players", value, sizeof(value));
+    row->players = (uint32_t)atoi(value);
+    CL_InfoValue(info, "slots", value, sizeof(value));
+    row->slots = (uint32_t)atoi(value);
 }
 
 static void CL_OnlineJoin(uint32_t index) {
-    if (index != Online_NumGames() || !cl_online_rejoin.game[0]) {
+    if (index != Online_NumGames() || !cl_online_live.rejoin) {
         Online_Join(index);
         return;
     }
@@ -579,7 +620,7 @@ static void CL_OnlineJoin(uint32_t index) {
 
 static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out) {
     onlineGame_t game;
-    if (out && index == Online_NumGames() && cl_online_rejoin.game[0]) return CL_OnlineRejoinGame(out);
+    if (out && index == Online_NumGames() && cl_online_live.rejoin) return *out = cl_online_live, true;
     if (!out || !Online_Game(index, &game)) return false;
     /* The menu API owns its public structure; copy fields across that boundary. */
     snprintf(out->address, sizeof(out->address), "%s", game.address);
@@ -602,13 +643,13 @@ static void CL_OnlineLeave(void) {
 }
 
 /* A LAN host answered "info". A lobby is listed for everyone. A running game ("game" key, protocol 29) is listed only
- * when this player holds a token for it (client/cl_rejoin.c), as a rejoin: like the original, nobody else can join a
- * game in progress. */
+ * when this player holds a token for it (client/cl_rejoin.c), as a rejoin, or when it says "observe": its host lets
+ * anyone join it to watch (issue #557). Otherwise, like the original, nobody can join a game in progress. */
 static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
     menuLanGame_t *game;
     char value[128], id[sizeof(((menuLanGame_t *)0)->game)];
     cstring_t address;
-    bool running, rejoin;
+    bool running, rejoin, observe;
 
     if (!from || !info) {
         return;
@@ -617,10 +658,12 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
     CL_InfoValue(info, "game", id, sizeof(id));
     running = id[0] != '\0';
     rejoin = running && CL_RejoinFind(id, NULL);
+    CL_InfoValue(info, "observe", value, sizeof(value));
+    observe = running && atoi(value) != 0;
     FOR_LOOP(i, cl_num_lan_servers) {
         if (!strcmp(cl_lan_servers[i].address, address)) {
             game = &cl_lan_servers[i];
-            if (running && !rejoin) { /* its lobby started without us: it leaves the list */
+            if (running && !rejoin && !observe) { /* its lobby started without us: it leaves the list */
                 CL_LANRemoveServer(i);
                 return;
             }
@@ -628,7 +671,7 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
             goto update;
         }
     }
-    if (running && !rejoin) {
+    if (running && !rejoin && !observe) {
         return;
     }
     if (cl_num_lan_servers >= CL_MAX_LAN_SERVERS) {
@@ -643,6 +686,7 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
 update:
     snprintf(game->game, sizeof(game->game), "%s", running ? id : "");
     game->rejoin = rejoin;
+    game->observe = observe && !rejoin;
     CL_InfoValue(info, "hostname", game->hostname, sizeof(game->hostname));
     CL_InfoValue(info, "mapname", game->mapname, sizeof(game->mapname));
     CL_InfoValue(info, "host", game->host, sizeof(game->host));
@@ -1942,6 +1986,7 @@ void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
     if (!strcmp(command, "info")) {
         info = strchr(payload, '\n');
         if (from->type == NA_IP) CL_AddLANServer(from, info ? info + 1 : "");
+        else if (CL_OnlineProbed(from)) CL_OnlineRejoinInfo(info ? info + 1 : "");
         return;
     }
     /* The host refused this connect (a rejoin it does not accept): say why instead of timing out. */
@@ -2062,7 +2107,11 @@ TEST(client_session, connection_reply_restarts_sequenced_netchan) {
 static void CL_ReadPacketMessage(netadr_t const *from, sizeBuf_t *msg, int length) {
     if ((from->type == NA_EOS || (cls.state != ca_disconnected && cls.netchan.remote_address.type == NA_EOS)) &&
         !NET_CompareAdr(from, &cls.netchan.remote_address)) {
-        fprintf(stderr, "CL_ReadPackets: rejected packet outside the connected Internet host\n");
+        int32_t hdr = 0;
+        if (length >= 4) memcpy(&hdr, msg->data, sizeof(hdr));
+        /* the Internet rejoin row's host answering "info" (CL_OnlineRefresh), only out of band and only outside a game */
+        if (cls.state == ca_disconnected && hdr == -1 && CL_OnlineProbed(from)) CL_ConnectionlessPacket(from, msg);
+        else fprintf(stderr, "CL_ReadPackets: rejected packet outside the connected Internet host\n");
         return;
     }
     cl_last_packet_time = cl_realtime;
@@ -2145,6 +2194,27 @@ TEST(client_session, lan_list_shows_running_games_only_as_rejoins) {
     T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].hostname, "Ours");
     T_ASSERT(cl_lan_servers[0].rejoin); T_STREQ(cl_lan_servers[0].game, "00000000000000aa");
     FS_SetHomeDirectory(old_home);
+    cls = old_cls; cl_num_lan_servers = old_count;
+    memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
+}
+
+/* A running game whose host takes a late observer ("observe", issue #557) is listed to everyone as one to watch, and
+ * leaves the list when it stops taking one; a game this player can rejoin stays a rejoin. */
+TEST(client_session, lan_list_shows_a_running_game_that_takes_observers) {
+    struct client_static old_cls = cls;
+    uint32_t old_count = cl_num_lan_servers;
+    menuLanGame_t *saved = malloc(sizeof(cl_lan_servers));
+    netadr_t a = { .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28102) };
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, cl_lan_servers, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+    cls.state = ca_disconnected;
+    CL_TestLanInfo(&a, "info\n\\hostname\\Cast\\mapname\\Maps/Test.w3m\\game\\00000000000000ee\\away\\0\\observe\\1");
+    T_EQ(cl_num_lan_servers, 1);
+    T_ASSERT(cl_lan_servers[0].observe && !cl_lan_servers[0].rejoin);
+    T_STREQ(cl_lan_servers[0].game, "00000000000000ee"); T_STREQ(cl_lan_servers[0].mapname, "Maps/Test.w3m");
+    CL_TestLanInfo(&a, "info\n\\hostname\\Cast\\mapname\\Maps/Test.w3m\\game\\00000000000000ee\\away\\0");
+    T_EQ(cl_num_lan_servers, 0); /* no seat left, or the host's game stopped taking observers */
     cls = old_cls; cl_num_lan_servers = old_count;
     memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
 }
@@ -2309,6 +2379,57 @@ TEST(client_session, a_lost_game_is_offered_and_rejoin_reconnects_with_its_token
 /* The Internet list offers the newest kept Internet game as a rejoin row after the service's rooms, and Join on it
  * rejoins. Its host's refusal over EOS (attempt 0: an EOS connect carries none) ends the connect with the reason and
  * forgets the game, so the row goes. */
+/* An out-of-band "info" answer from host through the client's real packet entry, while disconnected. */
+static void CL_TestOnlineInfo(cstring_t host, cstring_t info) {
+    netadr_t from;
+    uint8_t bytes[512]; sizeBuf_t msg;
+    SZ_Init(&msg, bytes, sizeof(bytes)); MSG_WriteLong(&msg, -1); MSG_WriteString(&msg, info);
+    T_ASSERT(NET_StringToAdr(host, 0, &from));
+    cls.state = ca_disconnected;
+    CL_ReadPacketMessage(&from, &msg, msg.cursize);
+}
+
+/* The Internet list asks the kept game's host ("info" over P2P, Online_Probe) and lists the rejoin row only while
+ * the answer names that game, with the answer's game name, host and players. An answer naming another game, one
+ * from another host, or none (a game that ended, a slot given up) leaves it out; each search asks again (#1236). */
+TEST(client_session, internet_rejoin_row_is_listed_only_while_its_host_runs_the_game) {
+    struct client_static const old_cls = cls;
+    clRejoin_t entry = { .game = "00000000000000f1", .token = "00000000000000f2", .name = "Fay",
+                         .host = "eos:0002ffffffffffffffffffffffffffff", .map = "Maps\\Download\\Frenzy.w3x" };
+    PATHSTR old_home;
+    menuLanGame_t row;
+
+    strlcpy(old_home, FS_HomePath(), sizeof(old_home));
+    FS_SetHomeDirectory(Test_TempPath("online-rejoin-live-home"));
+    T_ASSERT(NET_StringToAdr("eos:0002eeeeeeeeeeeeeeeeeeeeeeeeeeee", 0, &cls.netchan.remote_address)); /* a past host */
+    CL_RejoinStore(&entry);
+    cl_online_answered = false; /* no search asked before this one */
+    CL_OnlineRefresh(false, false);
+    T_EQ(CL_OnlineNumGames(), Online_NumGames()); /* not before the host answers */
+    CL_TestOnlineInfo("eos:0002eeeeeeeeeeeeeeeeeeeeeeeeeeee", "info\n\\hostname\\Other\\game\\00000000000000f1");
+    T_EQ(CL_OnlineNumGames(), Online_NumGames());
+    CL_TestOnlineInfo(entry.host, "info\n\\hostname\\Frenzy\\game\\00000000000000a9"); /* another game of that host */
+    T_EQ(CL_OnlineNumGames(), Online_NumGames());
+    CL_TestOnlineInfo(entry.host, "info\n\\hostname\\Footmen Frenzy\\host\\Ann\\players\\3\\slots\\8"
+                                  "\\game\\00000000000000f1\\away\\1");
+    T_EQ(CL_OnlineNumGames(), Online_NumGames() + 1);
+    T_ASSERT(CL_OnlineGame(Online_NumGames(), &row));
+    T_ASSERT(row.rejoin); T_STREQ(row.address, entry.host); T_STREQ(row.game, entry.game);
+    T_STREQ(row.hostname, "Footmen Frenzy"); T_STREQ(row.host, "Ann"); T_EQ(row.players, 3); T_EQ(row.slots, 8);
+    T_STREQ(row.mapname, entry.map); T_EQ(row.map, MENU_GAME_MAP_MISSING);
+    CL_TestOnlineInfo(entry.host, "info\n\\hostname\\Footmen Frenzy\\players\\3\\slots\\8"); /* back in a lobby */
+    T_EQ(CL_OnlineNumGames(), Online_NumGames());
+    CL_TestOnlineInfo(entry.host, "info\n\\hostname\\Footmen Frenzy\\game\\00000000000000f1");
+    CL_OnlineRefresh(false, false); /* the next search keeps the row while it asks again */
+    T_EQ(CL_OnlineNumGames(), Online_NumGames() + 1);
+    CL_OnlineRefresh(false, false); /* that question went unanswered: the game ended or holds this player no more */
+    T_EQ(CL_OnlineNumGames(), Online_NumGames());
+
+    FS_SetHomeDirectory(old_home);
+    CL_OnlineRefresh(false, false);
+    cls = old_cls;
+}
+
 TEST(client_session, internet_list_offers_a_rejoin_and_a_refusal_forgets_it) {
     struct client_state *old_cl = MemAlloc(sizeof(cl));
     struct client_static old_cls = cls;
@@ -2326,6 +2447,7 @@ TEST(client_session, internet_list_offers_a_rejoin_and_a_refusal_forgets_it) {
     FS_SetHomeDirectory(Test_TempPath("online-rejoin-home"));
     CL_RejoinStore(&entry);
     CL_OnlineRefresh(false, false);
+    CL_TestOnlineInfo(entry.host, "info\n\\hostname\\Rejoin\\game\\00000000000000e1"); /* its host still runs it */
     T_EQ(CL_OnlineNumGames(), Online_NumGames() + 1);
     T_ASSERT(CL_OnlineGame(Online_NumGames(), &row));
     T_ASSERT(row.rejoin); T_STREQ(row.address, entry.host); T_STREQ(row.game, entry.game);
@@ -2555,7 +2677,8 @@ static bool CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t con
     if (adr.type == NA_LOOPBACK)
         fprintf(stderr, "CL_Connect: connecting to local server via loopback\n");
     else
-        fprintf(stderr, "CL_Connect: %s %s\n", rejoin ? "rejoining the game at" : "connecting to", NET_AdrToString(&adr));
+        fprintf(stderr, "CL_Connect: %s %s\n", !rejoin ? "connecting to" : rejoin->token[0] ? "rejoining the game at" :
+                "joining the game to watch it at", NET_AdrToString(&adr));
     return true;
 }
 

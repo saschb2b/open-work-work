@@ -289,6 +289,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 loading-screen title, subtitle and text: `Loading.fdf` layout, 1.29.2 measurements, wrapping, capturing the loading screen | [docs/games/warcraft-3/loading-screen.md](games/warcraft-3/loading-screen.md) |
 | WC3 perf hot spots: MDX bone/geoset setup, shadow batching, client/server entity scans | [docs/games/warcraft-3/performance.md](games/warcraft-3/performance.md) |
 | Long spawn games (Footmen Frenzy, Line Tower Wars): limits, area grid, `wc3_frame_profile`, stress map | [docs/games/warcraft-3/long-spawn-games.md](games/warcraft-3/long-spawn-games.md) |
+| Server tick budget: `tools/oww.py tick`, per-tick p95/p99 by part (JASS, AI, entities, fog, snapshots), heavy custom map measurements | [docs/games/warcraft-3/server-tick.md](games/warcraft-3/server-tick.md) |
 | ARM render-culling worker experiment and threading boundaries | [docs/games/warcraft-3/parallel-work-investigation.md](games/warcraft-3/parallel-work-investigation.md) |
 | WC3 RAM profiling: MDX buffer overhead, FDF pools, texture residency, loopback budgets | [docs/games/warcraft-3/memory.md](games/warcraft-3/memory.md) |
 | FS / VFS / MPQ loading stack, config/share dir resolution | [docs/fs-loading-architecture.md](fs-loading-architecture.md) |
@@ -299,6 +300,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | The disconnect notice's Rejoin button: when a lost game is offered (`cl_rejoin_game`), the `rejoin` command, the relabelled dialog, the design decision | [docs/architecture/rejoin-button.md](architecture/rejoin-button.md) |
 | LAN lobby picks: which slot popups each player gets in retail 1.29.2, `lobby_picks` and `lobby_pick`, what `sv_lobby_picks.c` refuses, two retail instances in network namespaces | [docs/architecture/lobby-picks.md](architecture/lobby-picks.md) |
 | WC3 observers and referees: the lobby's observer rows and team 255, an observer's vision, orders, "Game over." and score screen in 1.29.2 (measured), what is not done | [docs/games/warcraft-3/observers.md](games/warcraft-3/observers.md) |
+| WC3 co-op campaign: a second LAN machine shares the one campaign player (owner decision 2026-12-14), the lobby's Share Units row and team 254, one game client played from several connections, saves, what is left | [docs/games/warcraft-3/coop-campaign.md](games/warcraft-3/coop-campaign.md) |
 | WC3 chat targets: Enter, Shift+Enter and the Messaging dialog in 1.29.2 (measured), `say`, `say_all` and `chatto`, who receives each line, the two prompt frames | [docs/games/warcraft-3/chat.md](games/warcraft-3/chat.md) |
 | WC3 chat cheat codes in a single-player game (`greedisgood`, `daylightsavings`, ...) as 1.29.2 measured them, their message, the codes still to come | [docs/games/warcraft-3/chat-cheats.md](games/warcraft-3/chat-cheats.md) |
 | WC3 lobby Advanced Options: the map flags each control sets in 1.29.2 (measured), `lobby_options`, lobby teams, drawn and Teams Together start locations, visibility, Lock Teams in the Allies dialog | [docs/games/warcraft-3/lobby-options.md](games/warcraft-3/lobby-options.md) |

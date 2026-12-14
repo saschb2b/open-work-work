@@ -166,6 +166,41 @@ was not measured. Tests: `games/warcraft-3/game/tests/t_observers_on_defeat.c`; 
 The observer's game menu greys Pause, Save and Load; a referee's Pause is unlimited and it saves
 ([multiplayer saves](multiplayer-save-load.md)).
 
+## Joining a game in progress
+
+Beyond 1.29.2, where observers sit down in the lobby or not at all (issue #557). With server-authored snapshots a
+client can watch a running game without simulating anything, so the host may let people join it to watch.
+
+| What | Open Work Work |
+|---|---|
+| The host's option | Advanced Options, **Join In Progress**, right under the Observers popup (Visibility one row lower); off by default |
+| When it is offered | only under Full Observers; greyed and off otherwise: Referees would hand a late joiner a referee's unlimited pause, and the other rows have no observers at all |
+| The LAN list | everyone sees the running game as `Local Game (hosty) (in progress - observe)`; a player holding a rejoin token for it still sees `(in progress - rejoin)` |
+| Joining it | the map downloads first when it is not here, then the ordinary loading screen and signon; no lobby |
+| In game | a lobby observer's view: every player's sight over an explored map, nothing to order, the observer HUD, Tournament and Cinema |
+| Refused | the main menu's box shows the host's reason: "The host does not let observers join this game." (option off, or no empty map player left) or "This game has ended." |
+
+The choices are the game-design skill's (`references/interface/menus-and-screens.md`, the dependent-control rule): a
+checkbox, not two more Observers rows, because it is one yes or no that depends on the popup; greyed rather than
+hidden so a host sees it exists and what turns it on. The label is ours; GlobalStrings has no key for it.
+
+| Step | Where |
+|---|---|
+| The checkbox is a copy of the Random Hero row, made once per pane load; `menu_advanced_check 5` toggles `WC3_MAP_OBSERVERS_JOIN`, which `AdvancedOptions_Bits` keeps only under Full Observers | `AdvancedOptions_AddJoin` in `menu/screens/advanced_options.c`, `common/game_options.h` |
+| The bit travels in the options word into `level.setup.map_flags`, as every option does; no 1.29.2 map flag uses `0x40000000` | `G_GameOptionsInitMap` |
+| The game decides who may watch from which map player: one below the neutrals that the lobby and the map left empty (`!used` or type none, not a lobby observer), with no client and no unit of its own (a custom map's script may give an empty player units) | `G_ObserverSeat` in `g_observers.c`, the game export `ObserverSeat` |
+| Seated, it is an observer under the name it joined with, in no team, its map explored | `G_ObserverSeat` |
+| The server offers a number no client holds and no LAN player was given a rejoin token for, says `observe` in the LAN reply while one is free, and seats a connect whose userinfo has `\observe\1` and this game's id | `server/sv_observe.c`, `SV_LanInfoText` |
+| The client lists the game, and joins it as a rejoin without a token: `CL_RejoinUserinfo` sends `\name\<name>\game\<id>\observe\1`, `CL_RejoinSignon` downloads the map or sends `new` | `CL_AddLANServer`, `CL_LANConnectServer`, `client/cl_rejoin.c` |
+| The LAN row's text | `LAN_CopyGame` in `menu/screens/lan_join.c` |
+
+From its begin on, a late observer is a LAN player like any other: it gets a rejoin token (`SV_RejoinBegin`), its
+number stays its own for the game, and a lost connection is held for `sv_rejoin_minutes` as a player's.
+
+Not done yet: joining from the Internet list ([#1260](https://github.com/saschb2b/open-work-work/issues/1260)), a
+broadcast delay for observers ([#1261](https://github.com/saschb2b/open-work-work/issues/1261)), and upkeep and keys
+for the observer panels ([#1262](https://github.com/saschb2b/open-work-work/issues/1262)).
+
 ## Tests
 
 | Test | What |
@@ -182,3 +217,7 @@ The observer's game menu greys Pause, Save and Load; a referee's Pause is unlimi
 | `games/warcraft-3/game/tests/t_observers_on_defeat.c` | Observers on Defeat: who becomes an observer for each Observers choice, what JASS answers, the defeated observer's own bar and score row |
 | `tools/lan_pair.py --guest native --on-defeat` | a LAN game whose guest destroys its own town hall, presses Continue Observing, observes and sees the host's base |
 | `tools/lan_pair.py --guest native --observer` | a LAN game whose guest watches the host and a computer to the end; the guest's LAN list with the tag |
+| `games/warcraft-3/game/tests/t_observer_join.c` | Join In Progress: a late observer's seat, name, explored map and sight, no control; refused without the option, on a number with units or a client, on a neutral |
+| `games/warcraft-3/tests/test_server_observer_join.c` | the LAN reply's `observe`, a seat no client or token holds, the refusals and their reasons |
+| `games/warcraft-3/tests/test_menu_join_in_progress.c`, `client_session.lan_list_shows_a_running_game_that_takes_observers`, `client_rejoin.a_game_joined_without_a_token_asks_to_observe` | the checkbox under Full Observers only, the published bit, the LAN row, the list and the connect's userinfo |
+| `tools/lan_pair.py --guest native --observe-late` | a 1v1 LAN game that a third instance joins from the LAN list as an observer; its LAN list and its view |

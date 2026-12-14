@@ -28,30 +28,50 @@ static void SV_DebugLayoutMessage(sizeBuf_t const *source) {
 
 void PF_Unicast(edict_t *ent) {
     if (Cvar_Integer("sv_debug_layout", 0)) SV_DebugLayoutMessage(&sv.multicast);
-    if (!ent) {
-        SZ_Clear(&sv.multicast);
+    if (!ent || SV_ReplayCapture(ent, sv.multicast.data, sv.multicast.cursize)) {
+        SZ_Clear(&sv.multicast); /* or the replay recorder's STATE took it (game_export.WritePlayerState) */
         return;
     }
     /* Only the exact spawned client edict may receive this message. The old
      * sole-client fallback routed AI/player-slot UI clears to the human client. */
     client_t *client = SV_ClientForEdictRecipient(ent);
+    /* Image/font/model indices may have been allocated while authoring this
+     * payload. Publish those configstrings first so a client never parses a
+     * layout that references a resource slot it has not registered yet; a recorded computer's perspective gets them
+     * the same way (SV_ReplayConfigString). */
+    SV_QueuePendingConfigStrings();
+    if (!client && SV_ReplayComputerEvents(ent, sv.multicast.data, sv.multicast.cursize)) {
+        SZ_Clear(&sv.multicast); /* a computer's entity, recorded: what its own client would have received */
+        return;
+    }
     if (!client) {
         fprintf(stderr, "PF_Unicast: recipient unavailable payload=%u\n", (unsigned)sv.multicast.cursize);
         SZ_Clear(&sv.multicast);
         return;
     }
-    /* Image/font/model indices may have been allocated while authoring this
-     * payload. Publish those configstrings first so a client never parses a
-     * layout that references a resource slot it has not registered yet. */
-    SV_QueuePendingConfigStrings();
-    /* Coalesce per-tick / ClientBegin unicasts into one packet (flushing before half-buffer so reliable configstrings
-     * and the trailing svc_frame still share the same compressed transmission). */
-    if (sv.defer_unicast && client->netchan.message.cursize &&
-        client->netchan.message.cursize + sv.multicast.cursize > MAX_MSGLEN / 2)
-        Netchan_Transmit(NS_SERVER, &client->netchan);
-    SZ_Write(&client->netchan.message, sv.multicast.data, sv.multicast.cursize);
+    /* Every connection on the seat gets it: only the first did, so a shared seat's second player missed its HUD. */
+    FOR_SEAT_CLIENTS(ent, cl) {
+        /* Coalesce per-tick / ClientBegin unicasts into one packet (flushing before half-buffer so reliable
+         * configstrings and the trailing svc_frame still share the same compressed transmission). */
+        if (sv.defer_unicast && cl->netchan.message.cursize &&
+            cl->netchan.message.cursize + sv.multicast.cursize > MAX_MSGLEN / 2)
+            Netchan_Transmit(NS_SERVER, &cl->netchan);
+        SV_ReplayKeep(cl, sv.multicast.data, sv.multicast.cursize);
+        SZ_Write(&cl->netchan.message, sv.multicast.data, sv.multicast.cursize);
+        if (!sv.defer_unicast) Netchan_Transmit(NS_SERVER, &cl->netchan);
+    }
     SZ_Clear(&sv.multicast);
-    if (!sv.defer_unicast) Netchan_Transmit(NS_SERVER, &client->netchan);
+}
+
+/* Whether another live connection plays this client's player: a shared seat (LOBBY_TEAM_SHARED), whose game client
+ * stays while one of its connections remains. */
+bool SV_SeatShared(client_t const *cl) {
+    FOR_LOOP(i, svs.num_clients) {
+        client_t const *other = &svs.clients[i];
+        if (other != cl && other->state >= cs_connected && SV_ClientPlayerNumber(other) == SV_ClientPlayerNumber(cl))
+            return true;
+    }
+    return false;
 }
 
 void SV_WritePayload(sizeBuf_t *msg, uint8_t opcode, sizeBuf_t const *payload) {
@@ -61,6 +81,7 @@ void SV_WritePayload(sizeBuf_t *msg, uint8_t opcode, sizeBuf_t const *payload) {
 }
 
 void SV_Multicast(vec3_t const *origin, multicast_t to) {
+    SV_ReplayComputerEvents(NULL, sv.multicast.data, sv.multicast.cursize);
     FOR_LOOP(i, svs.num_clients) {
         client_t *client = &svs.clients[i];
         /* num_clients spans reusable holes; disconnected slots must not retain later multicast payloads. */
@@ -178,8 +199,10 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
             fprintf(stderr, "SV_StartSound: recipient unavailable for player=%u sound=%d\n",
                     ent ? (unsigned)ent->s.player : 0u, sound_index);
         } else {
-            SZ_Write(&target->netchan.message, data, sv.multicast.cursize);
-            if (reliable) Netchan_Transmit(NS_SERVER, &target->netchan);
+            FOR_SEAT_CLIENTS(target->edict, cl) { /* each connection of a shared seat hears its player's sounds */
+                SZ_Write(&cl->netchan.message, data, sv.multicast.cursize);
+                if (reliable) Netchan_Transmit(NS_SERVER, &cl->netchan);
+            }
         }
     } else {
         FOR_LOOP(i, svs.num_clients)

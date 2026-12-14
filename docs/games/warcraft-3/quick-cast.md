@@ -1,8 +1,8 @@
 # Quick Cast
 
-Quick Cast is a Gameplay option beyond 1.29.2 (Reforged added it): a targeted spell's hotkey casts at the mouse
-cursor without the confirming click. It is off by default (`cl_quick_cast 0`), in both Options screens below Player
-Colors ([Gameplay and Sound options](../../gameplay-and-sound-options.md)). Per-ability toggles belong to the hotkey
+Quick Cast is an Interface option beyond 1.29.2 (Reforged added it): a targeted spell's hotkey casts at the mouse
+cursor without the confirming click. It is off by default (`cl_quick_cast 0`), on both Options screens' Interface
+page ([Gameplay and Sound options](../../gameplay-and-sound-options.md)). Per-ability toggles belong to the hotkey
 editor (issue [#570](https://github.com/saschb2b/open-work-work/issues/570)). Issue
 [#569](https://github.com/saschb2b/open-work-work/issues/569).
 

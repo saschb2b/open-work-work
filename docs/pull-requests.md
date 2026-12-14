@@ -55,8 +55,8 @@ first `##` heading; 80–220 words target total (300-word hard cap); keep paragr
   `pr-media`; performance/memory work gets a measured Before | After | Delta table with the exact run command; backend
   or tool changes get a compact Before/After behavior table or command snippet. Only trivial doc/chore PRs omit
   `## Proof` (`--no-proof`).
-- **Changelog:** a change a player sees adds one new file, `changelog.d/<topic>.md`, holding its entry (a bold lead
-  sentence, then a line or two; the folder's `README.md` has the format). Never edit `CHANGELOG.md`: a list every
+- **Changelog:** a change a player sees adds one new file, `changelog.d/<area>/<topic>.md`, holding its entry (a bold
+  lead sentence, then a line or two; the folder's `README.md` has the format and the areas). Never edit `CHANGELOG.md`: a list every
   pull request appends to conflicts with every other open pull request, and a file of one's own never does.
 
 ## Pictures
@@ -68,8 +68,12 @@ first `##` heading; 80–220 words target total (300-word hard cap); keep paragr
   `maptool ... -save build/pr-home/warcraft-3/Maps/Rebuilt/x.w3m`, then `tools/oww.py shot --home build/pr-home ...`
   (or `APPDATA`/`XDG_DATA_HOME=build/pr-home` on a hand-rolled launch). #58's shots saved theirs into the player's
   own folder by hand and left `Maps\Minimap` and `Maps\Retail` in `%APPDATA%\warcraft-3`.
-- **Before** is the base branch's build, not a guess: build `dev` (or the commit before the fix) into a separate
-  `BIN_DIR`, or shoot before changing the code.
+- **Before** is the base branch's build, not a guess: `tools/oww.py shot ... --base` shoots the same scene with
+  the build of the merge-base with `origin/dev` (or `--base REF`), kept in `build/baseline/src` and rebuilt
+  incrementally, and prints both pictures with a Before | After compare.
+- **Side by side and measured:** `tools/oww.py compare before.jpg after.jpg [retail.jpg] [--crop x,y,w,h --zoom N]`
+  writes one labelled JPEG and prints the mean and largest difference and the box of the pixels that changed, so a
+  claim like "only the minimap moved" is checked rather than eyeballed.
 - **Retail 1.29.2** column when the change makes the game match retail: a capture of the owner's own install, same
   screen and resolution ([main-menu-rendering.md](games/warcraft-3/main-menu-rendering.md#camera-field-of-view-issue-41)
   says how to capture it and restore the registry).
@@ -84,18 +88,16 @@ Pictures live on the orphan branch `pr-media`, one folder per pull request (`pr-
 skill takes its notes' pictures from there (`git show origin/pr-media:pr-N/NAME.jpg`).
 
 ```sh
-git fetch origin pr-media
-git worktree add build/pr-media pr-media        # or: git worktree add -B pr-media build/pr-media origin/pr-media
-mkdir -p build/pr-media/pr-49 && cp shots/*.jpg build/pr-media/pr-49/
-git -C build/pr-media add pr-49 && git -C build/pr-media commit -m "pr-49: before, after and retail shots"
-git -C build/pr-media push origin pr-media
-git -C build/pr-media rev-parse HEAD              # the <pr-media sha> in the picture URLs
+tools/oww.py media 49 before.jpg after.jpg retail.jpg --prefix minimap   # Before, After, Retail 1.29.2
 ```
 
-Embed by the raw URL at that commit,
-`https://raw.githubusercontent.com/saschb2b/open-work-work/<sha>/pr-N/<name>.jpg`, so a later push to `pr-media`
-never changes an old description. The pull request number is known once it is opened: open it, push the pictures,
-then `gh pr edit N --body-file …`.
+`media` shrinks each picture to a JPEG 1280 px wide (a GIF goes up as it is), commits it into `pr-N/` in a private
+detached worktree (`build/pr-media-upload`, so no local `pr-media` branch is touched), pushes, starts again from
+the new tip when another push won the race, and prints each picture's raw URL pinned to that commit,
+`https://raw.githubusercontent.com/saschb2b/open-work-work/<sha>/pr-N/<name>.jpg`, plus the Markdown table for
+`## Proof`. A pinned URL never changes when `pr-media` moves on. It refuses files of the game's data folder and of
+archive types. More rows: pass the files row by row (`--labels Before,After` for two columns). The pull request
+number is known once it is opened: open it, run `media`, then `gh pr edit N --body-file …`.
 
 ## Merging
 
@@ -104,7 +106,7 @@ rebase and re-test. Nearly all of those conflicts were two shared lines: the ent
 top of `CHANGELOG.md`, and the save version every save-changing pull request raised by one. The rules below remove
 the first and settle the second once per pull request.
 
-- **The changelog entry is its own file**, `changelog.d/<topic>.md`
+- **The changelog entry is its own file**, `changelog.d/<area>/<topic>.md`
   ([changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md)).
 - **`dev` moving is not an event.** Do not update, re-test or re-review an open branch because another pull request
   merged, and do not tell working agents that `dev` moved. A red `X` on someone else's merge is not yours either.

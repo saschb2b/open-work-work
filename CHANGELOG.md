@@ -7,6 +7,294 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.11.0 (2026-12-14)
+
+Rejoin a LAN or Internet game after your connection drops, replays for every LAN player and from each computer's view,
+a hotkey editor, Quick Cast and Reforged 2.0's game timer, mine worker counts and Deny Indicator as options, and a
+map editor that mirrors melee maps, shows creep camps and imports files dropped onto it. Computer players gather,
+harvest and guard as 1.29.2's do, zero-collision crowds walk as on Wintermaul, and sight, the minimap, the camera and
+many map scripts behave more like the original. Every player in a LAN or online game needs 0.11.0, and saves and
+replays from earlier versions do not load.
+
+### Highlights
+
+- **Rejoin a LAN or Internet game after your connection drops.** The "You were disconnected" box has a Rejoin button
+  that puts you back in your own slot, with your units, in one press. Internet games now hold a lost player's slot as
+  LAN games do: while the game still runs, the Internet list shows it as "(in progress - rejoin)" with its name and
+  players, and asks the host before you join. A LAN host can set `sv_rejoin_pause 1` to pause until missing players
+  return or their slots expire; Resume Game plays on sooner.
+- **Every LAN player keeps the game's replay.** A LAN guest records its own replay of its view, with its fog, even
+  when the host leaves or the guest drops out before the score screen; the host's full replay replaces it when it
+  arrives, so every player can watch the game as Last Replay from View Replay, as in Warcraft III. Guests can name,
+  overwrite and delete replays in their own folder from the score screen.
+- **Replays let you watch each computer player with its own fog.** Each computer in the lobby is a player you can
+  pick in the replay, showing what it saw from its base. Seeking late in a long replay is as fast as seeking early,
+  and a replay that ends without a score screen holds its last frame for about a second and returns to Single
+  Player, as in Warcraft III.
+- **A hotkey editor in Options.** The Hotkeys button beside Custom Keyboard Shortcuts on the Gameplay page offers
+  Classic (the game's keys), Grid (QWER, ASDF and ZXCV on the command card's rows) and Custom, shows each unit's
+  command card and rebinds a button with a click and a key, warning when two buttons of one card share a key. It
+  writes your CustomKeys.txt and keeps your own as CustomKeys.bak.txt.
+- **Quick Cast: a targeted spell's hotkey can cast at the mouse cursor.** Turn it on under Options, Interface. Storm
+  Bolt's key over an enemy casts at once; an area spell such as Blizzard shows its target circle while the key is
+  held and casts where you let go. Off by default.
+- **Reforged 2.0's game timer, gold mine worker count and Deny Indicator, as options.** All three are off by
+  default under Options, Interface. Game Timer shows the elapsed game time as h:mm:ss under the day/night clock; it
+  follows game speed, stops while paused and is right after loading a save, and `/time` in chat turns it on or off
+  for the current game. Mine Workers shows over each of your mines how many of your workers harvest it, Wisps on an
+  Entangled Gold Mine and Acolytes on a Haunted Gold Mine included. Deny Indicator shows a short "Denied" over a
+  unit killed by its own side or an ally whenever you can see it die; each player chooses for themselves.
+- **Crowds of zero-collision units walk as in Warcraft III.** On maps such as Wintermaul, waves of Shades crowd each
+  other down the lane instead of walking through one another, close up behind the unit ahead, step round a leader
+  stuck at a turn, let faster units pass, spread out at their destination and turn to face it when they stop; two
+  such walkers meeting head-on make one stand aside, as in 1.29.2.
+- **The map editor mirrors or turns half a melee map over the other half in one step.** Advanced > Mirror Terrain or
+  Rotate Terrain, then a click on the half or quarter you built: terrain, doodads and units are copied over the rest,
+  each copy owned by the player whose start location it lands on, and one Undo takes it back. `[` and `]` change the
+  brush size.
+- **The editor imports files dropped onto its window, and draws and plays them.** Dropped files join the map at once,
+  the whole drop one Undo. An imported model shows in the viewport, an imported texture on the models that use it,
+  and the Sound Editor plays an imported sound before the map is saved. An Object Editor icon or model field opens a
+  picker with the map's imports and the game's files, a filter and the icons as pictures.
+- **The editor's Test Map has options and a Play tab.** The arrow beside Test Map sets who plays each slot and as
+  which race, the game speed, and turns off fog of war or victory and defeat for the test; the Play tab shows the
+  test game's log, its JASS errors and its on-screen texts, and a line naming a trigger opens it.
+
+### LAN, internet and replays
+
+- **Save Replay opens folders.** Double-click Autosaved or a folder inside it to browse, save or delete replays
+  there, with icons for folders, replays and the way back up. As in 1.29.2, Save waits for a name and Delete for a
+  picked replay, and Enter in the name box saves. A map started from the command line, such as WarChasers, offers
+  Save Replay too.
+- **The LAN list shows how full each game is, and what it plays with before you join.** After a game's name, in
+  gold, the taken slots and all slots, as in 1.29.2: "(1/2)" with the host alone on a two-player map, "(13/24)" under
+  Full Observers. Selecting a game shows its advanced options and waits for your choice; the arrows switch games and
+  Enter joins. A map you still need to download shows its file name and a question mark in the preview.
+- **A LAN guest sees the map as soon as its download finishes.** The preview, map details, force headings and the
+  fixed picks of open seats appear in the lobby without starting or rejoining.
+- **The lobby shows all seven Advanced Options below the map, and the places a map can host.** Maps that conceal
+  their terrain, including WarChasers, show the question-mark preview, and WarChasers' badge shows four places.
+- **The lobby's team button opens the list of teams, and a player can pick its own force.** As in 1.29.2, picking
+  another force seats you in its first open slot, and picking your own force moves you to its next open slot
+  (WarChasers' The Heroes included), for the host and for LAN guests alike.
+- **An Open or Closed lobby row looks as in Warcraft III 1.29.2.** On a free map it shows only its name; on a map
+  with fixed player settings its race, team, colour and handicap show without arrows, and the host can no longer
+  change an empty slot's handicap or race.
+- **Fixed Player Settings lock computer handicaps in the lobby, and the WarChasers host picks the Dungeon Denizens'
+  race.** The Dungeon Denizens computer stays on its own team at Normal difficulty and 100% handicap. You can still
+  change the difficulty of a computer you added to The Heroes and pick your own handicap.
+- **The lobby keeps race choices set by a map's startup script.** A race setting inside a skipped branch can no
+  longer undo the choice the map gives a player.
+
+### Interface, options and minimap
+
+- **The Allies dialog shows each player's race beside the name, as Reforged 2.0 does.** Allies show the race they
+  play. An enemy who picked Random keeps the Random icon all game, so the dialog never gives away what scouting
+  would find out.
+- **Options has an Interface page, so every Gameplay option fits again.** HUD Layout, Player Colors, Game Timer,
+  Deny Indicator, Mine Workers and Quick Cast moved to a new Interface tab in the main menu and in game; before, they
+  ran off the main menu's panel and pushed the in-game dialog off the top of a 1280x720 screen.
+- **Player colours are 1.29.2's by default.** New installs start with the Classic palette, the colours of Warcraft
+  III's own team colour files; Reforged's brighter colours stay one click away in Options, Interface, Player Colors.
+- **Jump to a campaign mission with `motherland` in single-player chat.** Try `motherland human 4` in The Frozen
+  Throne to reach The Crossing. You can also play Power of the Horde with `tenthleveltaurenchieftain`.
+- **The game camera frames the battlefield as in 1.29.2 and glides over cliffs.** Units appear at the intended size
+  after a camera reset, distance fog reaches the foreground at the right depth, and the camera's target stands on
+  Warcraft III's smoothed ground, so it no longer jumps by a cliff's height.
+- **Creep camps on the minimap are ranked and remembered as in 1.29.2.** A camp keeps the colour it had when the map
+  began, green and orange camps draw at the small disc's size, and a camp cleared out of your sight keeps its disc
+  until you look at the spot, also after loading a save. DotA's camps show green before their first creeps arrive.
+- **The minimap fits the console opening and draws as in 1.29.2.** The picture, unit markers and click targets line
+  up at classic and widescreen resolutions; a map that does not fill the minimap gets retail's thin grey edge; the
+  ally, enemy and neutral colours are the game's own with the Classic player colours; gold mines and neutral
+  buildings are no longer a fifth too large, and only Neutral Passive's shops show the neutral-building icon.
+- **The minimap's camera outline follows the camera as in 1.29.2.** It centres on the camera target with its size
+  following zoom, tilt and rotation, reaches the picture's edges on narrow maps, and no longer draws a line along the
+  minimap's rim at the map's edge.
+- **Minimap pings fade out at their end.** A ping's ring, and the "!" of a ping with extra effects, shrink and fade
+  over about 0.2 s after its duration, as in Warcraft III 1.29.2, instead of vanishing at once.
+- **Map dialogs look as in 1.29.2.** A dialog's box grows in retail's steps, its choices sit as closely together and a
+  title is centred with its choices; a dialog with no title starts its choices near the top with the first one
+  highlighted, and the buttons above the map grey out until you answer. The world behind a dialog is lit as at noon,
+  as in 1.29.2, so a vote opened at night shows the dimmed world in daylight colours.
+- **Multiboards fit their text as in 1.29.2.** A label wider than its cell shows the words that fit instead of
+  running over the next column, icons and text have retail's room inside the gold border, and a label with a colour
+  code on every letter, such as Battleships X's Vote-Board, shows in full.
+- **The score screen shows each player's team number, and Overview ranks the highest total first.** The team number
+  sits in gold beside each name, and score bars line up with the table's left edge. Each score tab remembers its own
+  column; Teams groups players across all tabs until you choose a score column again.
+- **Quit Game opens the score screen after a single-player melee defeat.** Custom maps can still send you straight
+  back to the menu when their quit button skips scores.
+- **The Message Log keeps to the game's messages.** A map's startup messages and cheat confirmations still show on
+  screen but stay out of the single-player Message Log; F12 keeps messages sent during play.
+- **Gameplay Options hides Difficulty when you open a campaign map directly.** Start from Campaign and the row stays
+  visible through mission changes and saved games.
+- **Letters and line breaks match Warcraft III 1.29.2 to the pixel.** Each letter takes whole screen pixels, as 1.29.2
+  sets them, and a word too long for its line breaks where 1.29.2 breaks it, so text tags and messages line up
+  letter for letter with the original's.
+- **The hit points under the portrait are as large as in Warcraft III 1.29.2.** Five-digit values such as
+  `20000 / 20000` no longer show where 1.29.2 leaves the bar empty, and 65535 / 65535 fits at 1024x768.
+
+### Computer players and creeps
+
+- **A computer's new units gather at its town, as in 1.29.2.** A unit a computer gets from a script, a Barracks or a
+  finished building issues "stop" and order 851974 and, with its AI running, walks to the middle of its main hall
+  and gold mine. Once a second the AI orders each new unit that came near its town to that spot, once per unit; a
+  unit a script moved walks back once its next order ends, and units blocked by trees resume their walk. When a
+  building or workers stand on the spot, the units gather beside it, while the army still meets between the hall and
+  the mine.
+- **Computer guards return to their posts as in 1.29.2.** After a blocked move they head back, attacking on the way,
+  even without a melee AI script, and a Paladin heads back after healing an ally on its own. Recycling a guard
+  position sends a Footman home with Defend lowered even if a script stopped it; removing the guard position leaves
+  the unit where it stopped.
+- **A computer's workers go straight to work and spread over several trees.** A new Peasant or Peon heads for the
+  town's Gold Mine and a new Wisp for the trees as soon as it is made, with or without the melee AI script. Each town
+  lists its eight nearest trees and sends each woodcutter to the next one in turn, instead of crowding one tree, and
+  a recycled worker goes back to the mine or the trees on the AI's next pass.
+- **A computer player's AI starts on the spot and keeps whole-second time.** Its first orders come as the game
+  starts and its regular passes land on whole seconds, 0.2 s earlier than before, as in 1.29.2.
+- **Computer casters change form and use their abilities as 1.29.2's do.** Druids of the Claw leave a caster behind
+  when the group takes Bear Form, wounded Gargoyles use Stone Form, Ghouls and Abominations eat corpses to recover,
+  wounded Sea Witches raise Mana Shield when hit and Demon Hunters turn off Immolation after five seconds without
+  taking damage. Spirit Walkers return to Corporeal Form after two seconds, switch back to Ethereal Form when a
+  physical attacker hits them at 100 life or less, and revive fallen Tauren at the edge of Ancestral Spirit's range
+  when there is food, checking every two seconds even during an attack.
+- **Computer Heroes place Healing Wards and use summoning items.** A Hero carrying Healing Wards places one where it
+  stands once it falls under four fifths of its life in a fight. In close fights against three or more enemies, when
+  their side has no advantage in numbers, Heroes spend a Demonic Figurine, Spiked Collar, Red Drake Egg or Book of
+  the Dead.
+- **Rock Golems open more fights with a punch, as in 1.29.2.** A lone golem waits for an enemy to hit it before
+  throwing Hurl Boulder, stopping or holding position no longer makes it throw, and a camp mate ordered onto a
+  passing Peasant no longer makes it open with one, so the Peasant gets farther past Lost Temple's shore camp at
+  night. A golem with help can still throw first, and a passing Hero can still draw an immediate boulder.
+- **An awake guard wakes sleeping creeps when it spots a passing unit.** A lone Peasant can no longer slip past the
+  Lost Temple shore camp at night just because the trolls are asleep.
+- **Neutral creeps space out Hurl Boulder and Firebolt across separate fights.** A second creep waits at least a
+  second after the first AI order. Scripted casts stay independent.
+- **A creep's or a computer's Holy Light out of a fight comes on a 3 s beat.** Its Paladin lights a wounded ally 3 s
+  after it was made, or 3 s after a script unpaused it, then on 3 s multiples, as in 1.29.2.
+- **Casters pick their target again after a spell.** A creep or unit that casts mid-fight looks for the nearest enemy
+  in reach when the spell ends, as in 1.29.2, instead of chasing a unit that has walked out of range.
+
+### Units, combat and sight
+
+- **A melee swing lands on a target that steps a little away, as in Warcraft III.** A hit connects while its target
+  stays within the weapon's range buffer, so a Rock Golem no longer whiffs its first swing at a passing Peasant.
+- **Crowds ordered at once start walking in batches, as in Warcraft III.** A large group, or many units ordered at the
+  same moment, gets its paths a batch at a time with the most recent order first.
+- **Units take the shorter way around the pit on Lost Temple.** A Peasant heading for the far side walks straight
+  toward the southern opening, saving about four seconds of backtracking.
+- **Human buildings no longer eat Undead Blight, and Blight clears as in 1.29.2.** A Farm, Lumber Mill, Barracks or
+  Town Hall standing in a living Ziggurat's or Necropolis's Blight leaves it in place; only Blight no living source
+  keeps is dispelled. Where a building or a map's script removes Blight, a 256 by 256 hole opens round each corner,
+  where before a hole showed only once every corner of a tile was gone.
+- **More refused spell targets say why.** Clicking a unit a spell cannot take, such as Storm Bolt on your own
+  Footman, Holy Light on a living enemy, Charm on a Hero, Web on a ground unit or Death Coil on a full-health undead,
+  shows 1.29.2's message and error sound and keeps the targeting cursor, with Quick Cast too. Healing Wave no longer
+  heals neutral passive units.
+- **Sight around trees and in open ground is as in 1.29.2.** A Peasant can no longer see through a whole grove on
+  Lost Temple, trees no longer shorten clear sight to the sides of a grove, and units reveal open ground in whole
+  terrain tiles, so a short step no longer shifts the edge of sight; flying units keep their wider view.
+- **Exploring ground no longer gives away enemy buildings.** A Barracks you have seen stays on the map in fog, even
+  after saving and loading, and a new building on the same spot stays hidden until you scout it.
+
+### Custom maps and scripts
+
+- **Opening a map directly sets it up as Custom Game would.** A melee map started directly, or tested from the
+  editor, gives you a Normal computer opponent that plays from the start and shows on the score screen; a custom map
+  with adjustable player settings seats one Normal computer on the map's teams and fixed maps keep their own. Random
+  players get a playable race, empty slots are unassigned for the map's script, and races, start locations and the
+  script's random rolls repeat each time and continue where a save left them.
+- **Map scripts see units and players as 1.29.2 shows them.** Maps made before Warcraft III 1.29 have their neutral
+  players back at 12 to 15 (Map Tong Hop's waygate rings are neutral again instead of violet), all 28 players exist
+  on a classic map, and all four neutral players count as playing. Scripts can read what neutral and computer players
+  see, and allies without a connected player remember explored ground.
+- **Map triggers fire when and in the order 1.29.2 fires them.** "Unit acquires a target" and "Unit's target comes
+  within range" run, with the target as the event's target unit. Order triggers for a unit a map creates, such as a
+  computer unit's first orders, a creep's "stop" and a Priest's autocast, run inside `CreateUnit`; region triggers
+  for it pass their filters there but run their conditions and actions after the script's following lines. A unit
+  given several orders at once reports each order and destination in turn, a Hero's Smart order on a ground item
+  raises one order event and its pickup none, and blocked moves by creeps and computer units fire their events even
+  after a script removes the guard position.
+- **Map scripts get Warcraft III 1.29.2's answers.** `GetDestructableName` returns the tree's or gate's name,
+  `GetOrderTargetItem` keeps the item a Hero was ordered to pick up, `S2R` reads `-speed 1.5` as 1.5 and odd strings
+  as 1.29.2 does, `GetRandomInt(10,0)` gives 10 to 20 and uses one draw, and numbers past the integer range keep
+  their sign. A trigger checking terrain near a ramp sees the nearest cliff level, and the lumber total and creep
+  sleep setting a script reads stay correct.
+- **A map ability raised past its stock levels keeps its values at level 4.** A map that adds levels to an ability
+  without new values, as Footman Frenzy does with the Firelord's Summon Lava Spawn, repeats the last stock level;
+  before, that level summoned nothing and could be cast again at once.
+- **Units a map places stay where 1.29.2 puts them.** A unit made where another stands keeps to its cliff level, so
+  Wintermaul's waves spawn exactly where retail puts them, and a scripted Ziggurat stays put when the only patch of
+  Blight lies beyond its placement search.
+- **Sight is ready as soon as a map makes a unit.** A new unit reveals nearby ground at once for its owner and allies
+  with shared vision. A brief glimpse a map reveals at startup stays explored on the minimap, with enemy buildings
+  dimmed under fog, and small rectangular fog modifiers reveal the tiles 1.29.2 reveals.
+- **Minimap markers follow a map's camera limits.** When a map shifts or resizes the playable view, the fog, camera
+  outline, pings and clicks move with it, and unit dots stay separate on maps that skip camera setup.
+- **Custom Channel spells show the targeting circle when the map asks for it.** Their visual effects repeat at the
+  map's Art Duration interval while the caster channels.
+- **Cinematic filters fit above the console and follow the time of day.** A trigger's fade or picture filter covers
+  the world between the top bar and the console, so a map's full-screen picture is no longer cut off at the bottom,
+  and the day/night light tints it: a white fade at night turns blue.
+
+### Looks and sound
+
+- **Maps whose script sets no day/night light are lit as in Warcraft III.** DotA's trees and taverns are dark at night
+  instead of a flat bright green.
+- **Exponential terrain fog is drawn.** Maps and custom campaigns that use fog styles 1 and 2 thicken their fog with
+  distance as Warcraft III does.
+- **Doodads keep playing their stand animation.** Tree Tag's lightning bolts keep striking the obelisks and bubble
+  geysers keep bubbling, as in 1.29.2.
+- **Fading glow layers keep their brightness, as in Warcraft III 1.29.2.** A Circle of Power's rune star shows at
+  every phase of its pulse instead of fading to a faint haze.
+- **Shade smoke looks as in Warcraft III.** It follows the day and night light, dark blue at night, its fresh puffs
+  cover the faded old ones, and groups of Shades no longer make the ground flash black.
+- **More sounds play as in Warcraft III 1.29.2.** Sleeping creep camps snore until they wake, powerups jingle and
+  clatter at the Hero who takes them, transports and Burrows sound each unit they take in or let out, Acolytes
+  sound as they start mining and a Haunted Gold Mine hums, Renew, Restore, Aerial Shackles and fountains sound while
+  they work, and custom campaigns play their ambient sound on the mission screen.
+- **Mal'Ganis can cast Soul Preservation on a living Zombie.** The spell sounds once and the Zombie dies when it
+  ends.
+
+### Map editor
+
+- **The editor shows creep camps and what units drop.** The Outliner groups Neutral Hostile units into the camps the
+  minimap shows, each labelled on the map with its level and drop level in the camp's difficulty colour; a click on a
+  camp selects it, and the Inspector lists a unit's Items Dropped by name.
+- **The editor opens on a Start panel and keeps a downloaded map's original.** With no map open, the centre lists
+  your recent maps beside New Map, Open Map and Open Map File; a map file dropped onto the window opens as a copy in
+  your Maps folder. The first save over a map the editor did not write keeps it once as `<name>.orig.w3x`.
+- **Ctrl+K opens Object Editor fields directly.** Try `footman gold` to edit Gold Cost; it also finds and copies map
+  text, opens map settings, chooses a terrain brush and changes the grid. The Object Editor puts common fields
+  first, shows icons beside names and reveals a clipped value's text on hover.
+- **The editor has a History tab that lists every undo step, with an AI or You badge on each.** Click a step to undo
+  or redo to it. An AI request that fails part way is one undo step as soon as it ends, and its Revert button works
+  straight away.
+
+### Launcher and website
+
+- **The launcher fits a small window, and AppImage tools can update the AppImage.** Down to its 800 by 450 minimum,
+  the launcher's text shrinks with the page instead of running out of its boxes. Play shows "Starting…" at once and
+  ignores a second click. The AppImage carries update information, so AppImageUpdate, AppImageLauncher and Gear
+  Lever can update it as the game does.
+- **Lightning lights up the homepage battlefield, and RecompLauncher sits beside the download.** The background cycles
+  between The Frozen Throne and Reign of Chaos; pause it or use your device's reduced motion setting for a still
+  image.
+
+### Fixes
+
+- **Mac: game windows and HUD frames no longer pick up stray flags.** On Apple Silicon a window's buttons are no
+  longer greyed out and skipped by controller navigation at random.
+- **Windows: the editor's Open Map File lists only maps.** The file dialog offers .w3m and .w3x files under Maps.
+- **Text ending in a cut-off colour code no longer draws garbage after it.** A map string ending in `|c` or a colour
+  code shorter than eight hex digits shows those characters as written.
+- **Map messages show literal text like `<Icon,1>` again.** Quest and loading text keep the characters, while command
+  tooltips still show resource icons next to their costs.
+- **In-game messages show their full bottom line.** The tails of letters like "p" and "g" in "paused the game" are
+  visible again.
+- **Custom Campaigns shows the list in one panel.** The riveted border no longer runs through the campaign rows.
+
 ## 0.10.0 (2026-12-13)
 
 LAN games with observers, referees and a projector view, which can be paused, saved and loaded; custom campaigns from

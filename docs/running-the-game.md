@@ -7,7 +7,7 @@ screenshot workflow is in [rendering-scene-workflow.md](rendering-scene-workflow
 
 ## The short way
 
-`tools/oww.py shot [START] [--roc] [--frame N]` (or the `shot` tool of the project's MCP server) does everything
+`tools/oww.py shot [START] [--roc] [--frame N]` does everything
 below: hidden window, your data, one captured frame, the log lines that matter. `tools/oww.py doctor` says where
 the data comes from. To click, type, cheat and take several shots, give it an [input script](#input-scripts)
 instead of writing a driver of your own.
@@ -19,9 +19,13 @@ the world looks black (oww and lan_pair set it). A running game takes console co
 `com_cmdfile` (`click <Frame>` works with `OWW_UI_TEST=1`). The game deletes the file once it has run it: write the
 next one only after that, since replacing a file it has not read yet drops those commands (a map list that loads for
 over a second is enough). On Windows a built program finds its DLLs through `PATH`; start it from Python with
-`env=oww.tool_env()`. The project MCP
-server in [.mcp.json](https://github.com/saschb2b/open-work-work/blob/dev/.mcp.json) (`tools/oww_mcp.py`) offers `doctor`, `build`, `test` and `shot` as tools and returns the picture
-inline; prefer it to hand-rolled launches. Read the picture before saying a visual change works.
+`env=oww.tool_env()`. Prefer `tools/oww.py shot` to hand-rolled launches. Read the picture before saying a visual change works.
+
+`tools/oww.py shot START --base [REF]` shoots the scene twice, with this checkout's build and with REF's (default:
+the merge-base with `origin/dev`), built in a detached worktree kept at `build/baseline/src`, so only the first
+baseline build is a full one. `tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]` puts pictures side by side
+and prints where and how much they differ, in place of a throwaway Pillow script; `tools/oww.py media PR FILE...`
+puts them on `pr-media` ([pull requests](pull-requests.md#the-pr-media-branch)).
 
 ## Input scripts
 

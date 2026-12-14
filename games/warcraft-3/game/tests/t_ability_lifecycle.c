@@ -1543,7 +1543,7 @@ TEST(wc3_ability_lifecycle, starfall_does_not_auto_acquire_until_manual_right_cl
     starfallChannelFix_t fix = starfall_channel_setup();
     edict_t *enemy = review_unit(1, 50);
     T_ASSERT(fix.cast);
-    level.time = 300 - (uint32_t)(fix.caster - g_edicts) % 300;
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(fix.caster);
     T_ASSERT(!G_ShouldAcquireThisFrame(fix.caster));
     G_RunEntity(fix.caster);
     T_ASSERT(fix.caster->goalentity != enemy);

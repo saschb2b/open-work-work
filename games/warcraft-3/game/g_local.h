@@ -2963,6 +2963,7 @@ typedef struct {
     uint32_t packed_stride;
 #endif
     bool client_connected;
+    bool recorded; /* the replay recorder records this computer: its fog goes to its entity (G_FowRecordPlayer) */
 } fowPlayerGrid_t;
 
 /* Map visibility grid dimensions, sharing and player-owned visibility storage. */
@@ -3661,6 +3662,8 @@ bool G_FowPlayerSeesMasked(uint32_t player, edict_t const *ent);
 void G_FowMarkBlockersDirty(void);
 void G_FowSendDeltas(void);
 void G_FowSendFull(edict_t *ent);
+void G_FowRecordPlayer(edict_t *ent, bool recorded);
+void G_FowWritePlane(edict_t *ent);
 bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent);
 bool G_FowFaerieFireRevealsUnit(uint32_t player, edict_t const *ent);
 bool G_FowPlayerCanHoverEntity(uint32_t player, edict_t const *ent);
@@ -3733,6 +3736,7 @@ gameClient_t *G_ResourceBarClient(gameClient_t *client);
 void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
 void G_ObserversAfterConfig(void);
+bool G_ObserverSeat(uint32_t playernum, cstring_t name);
 
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
@@ -4505,6 +4509,7 @@ void UI_ShowGameMenuOptions(edict_t *);
 void UI_ShowGameMenuOptionsGameplay(edict_t *);
 void UI_ShowGameMenuOptionsVideo(edict_t *);
 void UI_ShowGameMenuOptionsGraphics(edict_t *);
+void UI_ShowGameMenuOptionsInterface(edict_t *);
 void UI_ShowGameMenuOptionsSound(edict_t *);
 void UI_ShowGameMenuEndGame(edict_t *);
 void UI_ShowGameMenuConfirmExit(edict_t *);
@@ -4672,7 +4677,6 @@ soundPolicy_t const *G_SoundIndexPolicy(int index);
 void G_PlaySound(vec3_t const *origin, edict_t *ent, int channel, int index, float volume, float attenuation, float timeofs);
 float G_SoundIndexVolume(int);
 void G_UpdateLoopVolumes(void); /* g_sound.c: each loop's s.sound_damp from its row, once per frame */
-uint32_t G_SoundIndexDuration(int);
 int G_UISoundIndex(cstring_t);
 void G_PlayUISoundForPlayer(edict_t *, cstring_t);
 int G_AbilityEffectSoundIndex(uint32_t ability_id, bool looped);
@@ -5234,9 +5238,9 @@ void move_reset_progress(edict_t *);
 edict_t *G_FindNearestEnemy(edict_t *, float);
 float G_AcquisitionRange(edict_t const *);
 float G_FollowStopRange(edict_t const *follower, edict_t const *target);
-/* Throttle target re-acquisition: units scan only a few times per second, staggered by entity index, instead of
- * every sim tick. */
-#define AI_ACQUIRE_INTERVAL 300 // ms; three 100 ms frames, so one acquisition frame in any three in a row
+/* Target acquisition scans: every unit scans once per interval, at a phase of its own (G_ShouldAcquireThisFrame). */
+#define AI_ACQUIRE_INTERVAL 500 // ms; 1.29.2's units acquired on a 0.50 s cycle (#1201, scan2: 40 scans each); was 300
+uint32_t G_AcquirePhase(edict_t const *);
 bool G_ShouldAcquireThisFrame(edict_t const *);
 void G_PauseUnit(edict_t *, bool);
 
@@ -5411,7 +5415,7 @@ void G_PoolsDescribe(string_t out, size_t out_size);
 
 /* Game-frame sections timed by wc3_frame_profile (g_perf.c), in G_RunFrame order. */
 typedef enum {
-    G_PERF_SCRIPTS, G_PERF_CLIENTS, G_PERF_ENTITIES, G_PERF_PATH, G_PERF_UI, G_PERF_COLLIDE, G_PERF_FREES,
+    G_PERF_SCRIPTS, G_PERF_AI, G_PERF_CLIENTS, G_PERF_ENTITIES, G_PERF_PATH, G_PERF_UI, G_PERF_COLLIDE, G_PERF_FREES,
     G_PERF_FOW, G_PERF_SELECT, G_PERF_COUNT
 } gPerfSection_t;
 void G_PerfBeginFrame(void);

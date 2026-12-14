@@ -5,10 +5,15 @@
   tools/oww.py build [build|check|test|lint|release]  run make; print only the complaints
   tools/oww.py build TARGET|VAR=VALUE ...           any other make arguments, e.g. `build test-commands test-menu`
   tools/oww.py test SUITE [PATTERN] [--roc]         build one suite and run it (or its tests matching PATTERN)
+  tools/oww.py trace SUITE [PATTERN] --at FILE:LINE [FORMAT] EXPR ...  print values at a line under gdb (oww_trace.py)
   tools/oww.py linux [TARGET|VAR=VALUE ...]         the same make in CI's Linux image (Docker); --reset drops its tree
   tools/oww.py docs                                 CI's strict docs build (mkdocs, or a Python container without it)
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
   tools/oww.py shot [START] --do "wait 2; click 640 400; key Escape; shot a"  an input script; its shots by name
+  tools/oww.py shot [START] ... --base [REF]        also the same scene with REF's build (oww_compare.py)
+  tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]  labelled side by side, and how A and B differ
+  tools/oww.py media PR FILE... [--labels L,L,L]    pictures onto pr-media; pinned URLs and the PR table
+  tools/oww.py tick MAP [--ticks N] [--runs N] [--budget-ms MS]  server tick per tick against a budget (oww_tick.py)
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
   tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
@@ -21,6 +26,7 @@
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
   tools/oww.py parity PROBE [--record]              check a deterministic probe against retail
   tools/oww.py queue [--claim AREA | --release]     coordinate parity and bug work across worktrees
+  tools/oww.py data cat|ls|find|grep|slk|str|img ...  read retail files as the engine loads them (tools/oww_data.py)
 
 It runs from any shell on any platform (`python tools/oww.py ...` where there is no `python3`). On Windows it
 finds MSYS2 by itself ($MSYS2_ROOT, else C:/msys64), runs make in its MINGW64 environment and starts the built
@@ -65,8 +71,6 @@ build/logs/jassgen.log.
 Retail data is never in the repository. The data directory comes from $WC3DATA, else the first line of the
 git-ignored file `.wc3data` at the root of this checkout, else the same file in the repository's main checkout
 (so one file serves every git worktree). It is the folder holding War3.mpq and War3x.mpq.
-
-tools/oww_mcp.py serves build, test and shot as MCP tools (.mcp.json).
 """
 
 from __future__ import annotations
@@ -204,7 +208,7 @@ def tool_env() -> dict[str, str]:
 
 class Stopped(BaseException):
     """SIGTERM or SIGHUP reached the tool (a closed terminal or agent session, a killed `timeout`). It unwinds like
-    Ctrl-C, so run_owned stops the tool's children on the way out; MCP's tool errors (SystemExit) do not catch it."""
+    Ctrl-C, so run_owned stops the tool's children on the way out; a caller catching SystemExit does not catch it."""
 
 
 def stop_on_signals() -> None:
@@ -300,6 +304,26 @@ def test_suites() -> list[str]:
     return sorted(found)
 
 
+def make_prerequisites(target: str) -> list[str]:
+    """What make builds before it runs `target`, read from make's own database (`make -pq`): its prerequisites, with
+    each shard (a prerequisite named `target-*`, which runs tests itself) replaced by the shard's own."""
+    cmd, env = make_command(["-pq", target])
+    proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    rules: dict[str, list[str]] = {}
+    for line in proc.stdout.splitlines():
+        rule = re.match(r"([^\s:#=$]+):(?![:=])(.*)", line)
+        if rule and "$" not in rule[2]:  # the variables section prints unexpanded recipes; the files section, rules
+            rules.setdefault(rule[1], rule[2].split("|")[0].split())  # what follows | is order-only
+    if target not in rules:
+        raise SystemExit(f"make -pq {target} names no rule for {target}:\n{proc.stderr.strip()}")
+    found: list[str] = []
+    for name in rules[target]:
+        for dep in rules.get(name, []) if name.startswith(f"{target}-") else [name]:
+            if dep not in found:
+                found.append(dep)
+    return found
+
+
 def run_test(suite: str, pattern: str = "", roc: bool = False) -> tuple[bool, str]:
     """One suite of `make test-<suite>`; with a pattern, only its matching tests."""
     suite = suite.removeprefix("test-")
@@ -310,8 +334,8 @@ def run_test(suite: str, pattern: str = "", roc: bool = False) -> tuple[bool, st
         raise SystemExit(f"{suite} takes no pattern (it is not one test program): run it whole, or one of "
                          f"{', '.join(sorted(TEST_PROGRAMS))}")
     binary = f"build/bin/{program}{EXE}"
-    # test-assets packs build/tests/tests.mpq, the fixture archive most suites read; it is quick when current.
-    ok, text = run_make(binary, "test-assets")
+    # Everything make test-<suite> builds first: the program, and the fixture archive or tools its tests start.
+    ok, text = run_make(*make_prerequisites(f"test-{suite}"))
     if not ok:
         return False, text
     cmd = [str(ROOT / binary), pattern]
@@ -521,8 +545,8 @@ def start_args(start: str) -> list[str]:
 
 def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "1920x1080",
          extra: list[str] | None = None, hidden: bool | None = None,
-         home: str | None = None, do: str = "") -> tuple[Path | None, str]:
-    if not BINARY.exists():
+         home: str | None = None, binary: Path = BINARY, do: str = "") -> tuple[Path | None, str]:
+    if not binary.exists():
         ok, text = run_make("build")
         if not ok:
             return None, text
@@ -534,7 +558,7 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
         raise SystemExit(f"size {size} is not a video mode: {', '.join(VIDEO_MODES)}")
     out_dir = SHOTS / time.strftime("%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True, exist_ok=True)
-    cmd = [str(BINARY), "-data", str(data), "-roc" if roc else "-tft",
+    cmd = [str(binary), "-data", str(data), "-roc" if roc else "-tft",
            "+set", "vid_hidden", "1" if hidden else "0", "+set", "vid_native", "0", "+set", "vid_fullscreen", "0",
            "+set", "vid_mode", str(VIDEO_MODES.index(size.lower())),
            "+set", "com_maxfps", "60", "+set", "r_vsync", "0",  # 60 frames ≈ one second
@@ -544,6 +568,7 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
     # --home: the game's user folder is <home>/warcraft-3 (maps in its Maps/), not the player's own.
     root = str(Path(home).resolve()) if home else ""
     env = {**tool_env(), **({"XDG_DATA_HOME": root, "APPDATA": root} if home else {})}
+    env["PATH"] = os.pathsep.join([str(binary.parent.parent / "lib"), env["PATH"]])  # --base: its own DLLs
     if do:  # an input script (tools/oww_input.py) instead of one frame
         import oww_input
         return oww_input.shot(do, cmd, out_dir, env, f"{start} ({'RoC' if roc else 'TFT'})")
@@ -690,6 +715,8 @@ def main() -> int:
     action = q.add_mutually_exclusive_group()
     action.add_argument("--claim", choices="auto ui jass ai gameplay measure network tools other".split())
     action.add_argument("--release", action="store_true", help="return this worktree's group")
+    sub.add_parser("data", add_help=False, help="read retail files as the engine loads them: cat, ls, find, grep, slk, "
+                   "str, img (tools/oww.py data -h)")
     b = sub.add_parser("build", help="run make and print only the complaints")
     b.add_argument("what", nargs="*", default=["build"],
                    help=f"one of {', '.join(sorted(MAKE_TARGETS))}, or any make arguments (targets, VAR=VALUE)")
@@ -700,6 +727,8 @@ def main() -> int:
     t.add_argument("suite", help="a suite of make test-<suite>: " + ", ".join(sorted(TEST_PROGRAMS)) + ", ...")
     t.add_argument("pattern", nargs="?", default="", help="tests to run, e.g. 'editor.*' (default: the whole suite)")
     t.add_argument("--roc", action="store_true", help="engine tests in Reign of Chaos data instead of TFT")
+    import oww_trace
+    oww_trace.add_arguments(sub.add_parser("trace", help="print values at source lines under gdb, no code edit"))
     s = sub.add_parser("shot", help="headless capture of a menu scene or map")
     s.add_argument("start", nargs="?", default="menu")
     s.add_argument("--roc", action="store_true", help="Reign of Chaos instead of The Frozen Throne")
@@ -710,6 +739,33 @@ def main() -> int:
     s.add_argument("--do", default="", help="input script instead of one frame: \"wait 2; click 640 400; shot a\" "
                                             "(tools/oww_input.py, docs/running-the-game.md#input-scripts)")
     s.add_argument("--do-file", default="", help="the input script from a file")
+    s.add_argument("--base", nargs="?", const="", metavar="REF",
+                   help="also shoot with REF's build (default: merge-base with origin/dev) in build/baseline/")
+    cmp = sub.add_parser("compare", help="labelled side-by-side JPEG of 2-3 pictures, and how A and B differ")
+    cmp.add_argument("pictures", nargs="+", help="A B [C]")
+    cmp.add_argument("--labels", default="", help="comma-separated (default Before,After,Retail 1.29.2)")
+    cmp.add_argument("--crop", default="", help="x,y,w,h in A's pixels, cut from every picture")
+    cmp.add_argument("--zoom", type=int, default=1, help="enlarge the crop N times without smoothing")
+    cmp.add_argument("--width", type=int, default=1280, help="largest width of the result")
+    cmp.add_argument("--threshold", type=int, default=16, help="channel difference that counts as changed")
+    cmp.add_argument("-o", "--out", default="", help="the JPEG to write (default build/shots/compare/)")
+    med = sub.add_parser("media", help="pictures onto the pr-media branch; print pinned URLs and the PR table")
+    med.add_argument("pr", type=int, help="pull request number")
+    med.add_argument("files", nargs="+", help="pictures in table order (Before, After, Retail, ...)")
+    med.add_argument("--labels", default="", help="the table's columns, comma-separated")
+    med.add_argument("--as", default="", help="names in pr-N/, comma-separated (default: the files' own)")
+    med.add_argument("--prefix", default="", help="TOPIC- in front of every default name")
+    med.add_argument("--remote", default="origin")
+    med.add_argument("--repo", default="", help="OWNER/NAME for the URLs (default: from the remote's URL)")
+    k = sub.add_parser("tick", help="server tick per tick on one map (mean/p95/p99 by part) against a budget")
+    k.add_argument("map", help="Maps/... path of a map in the data or user folder")
+    k.add_argument("--ticks", type=int, default=3000, help="ticks measured after the warm-up (10 per game second)")
+    k.add_argument("--warmup", type=int, default=300, help="ticks left out first")
+    k.add_argument("--budget-ms", type=float, default=20.0, help="exit 1 when a run's p99 tick is over this")
+    k.add_argument("--runs", type=int, default=1, help="repeat the run and print the spread")
+    k.add_argument("--roc", action="store_true", help="Reign of Chaos instead of The Frozen Throne")
+    k.add_argument("--debug", action="store_true", help="the debug build instead of build/release")
+    k.add_argument("--home", help="scratch user folder: the game reads and writes HOME/warcraft-3, not yours")
     r = sub.add_parser("roundtrip", help="read and write maps through the map-file codecs")
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     m = sub.add_parser("melee", help="World Editor's melee rule against the maps' melee flag")
@@ -758,6 +814,9 @@ def main() -> int:
     w.add_argument("--audio", default="",
                    help="record the (host's) game sound to this WAV file from a PipeWire sink of the run's own")
     argv = sys.argv[1:]
+    if argv[:1] == ["data"]:  # its own parser: tools/oww_data.py
+        import oww_data
+        return oww_data.main(argv[1:])
     if argv[:1] in (["build"], ["linux"]) and not {"-h", "--help"} & set(argv):  # make's flags (-n, -k, -B) pass through
         more = [arg for arg in argv[1:] if arg != "--reset"] or ["build"]
         ok, text = run_make(*more) if argv[0] == "build" else run_linux(*more, reset="--reset" in argv)
@@ -781,6 +840,16 @@ def main() -> int:
     if args.cmd in ("doctor", "build", "test", "docs"):
         ok, text = (doctor() if args.cmd == "doctor" else run_make(*args.what) if args.cmd == "build"
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
+        print(text)
+        return 0 if ok else 1
+    if args.cmd == "trace":
+        ok, text = oww_trace.run(args, extra)
+        print(text)
+        return 0 if ok else 1
+    if args.cmd == "tick":
+        import oww_tick
+        ok, text = oww_tick.run(args.map, args.ticks, args.warmup, args.budget_ms, args.runs, args.roc, args.debug,
+                                args.home, extra)
         print(text)
         return 0 if ok else 1
     if args.cmd in ("roundtrip", "melee", "jassgen", "misc"):
@@ -827,9 +896,18 @@ def main() -> int:
                                               batch=not args.no_batch, intent=args.intent)
         print(text)
         return 0 if ok else 1
+    if args.cmd == "compare":
+        import oww_compare
+        return oww_compare.run(args)
+    if args.cmd == "media":
+        import oww_media
+        return oww_media.run(args)
+    if args.base is not None:
+        import oww_compare
+        return oww_compare.shot_with_base(args, extra)
     import oww_input
     picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home,
-                         oww_input.read_script(args.do, args.do_file))
+                         do=oww_input.read_script(args.do, args.do_file))
     print(text)
     return 0 if picture else 1
 

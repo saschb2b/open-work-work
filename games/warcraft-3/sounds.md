@@ -126,12 +126,13 @@ small presentation-only counter per player/unit: the first three responses use
 selection or issuing an order resets that sequence. Selecting an active
 construction site uses the owner's `ConstructingBuilding` skin alias instead.
 
-Each registered Warcraft response also caches its decoded-file duration. A unit
-with an accepted response still inside that duration rejects another
-selection/order acknowledgement, matching Warsmash's per-unit response lock.
-The focused selected unit uses `Portrait Talk` for the same lifetime and returns
-to `Portrait` when the response expires. This timing is presentation-only state
-and does not extend the saved/networked unit contract.
+`G_RegisterSoundRowVariant` publishes the path and alias and keeps the row,
+volume and playback policy. The client reads and decodes each distinct path.
+[Mixer events](#authored-admission-and-response-timing) drive `Portrait Talk`
+and response admission. The server used to read each file twice at registration
+because `MAX(0, G_SoundFileDuration(path))` evaluated the query twice for
+nonnegative durations. Only an explicit JASS `GetSoundFileDuration` needs
+that [server-side file read](../../docs/games/warcraft-3/music.md#sound-file-duration-query).
 
 Attack commands resolve a random `{label}YesAttack` response. They no longer
 reuse that voice line as a weapon-swing sound; ordinary `Yes` remains the

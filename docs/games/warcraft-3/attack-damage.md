@@ -117,13 +117,24 @@ For each `unitAttack_t`:
 - `permanentDamageBonus`: permanent modifier ledger used to survive Hero stat recomputation (for example `ratx`).
 - `temporaryDamageBonus`: item/temporary modifier added to each roll but not folded into the base range.
 - `cooldown`, `damagePoint`, `backswingPoint`: attack-cycle timing.
-- `range`, `rangeBuffer`: true weapon range, and the hysteresis that both a cooling weapon and a pending melee hit
-  use.
+- `range`, `rangeBuffer`: true weapon range, and how far a pending melee hit still reaches. The creep guard's
+  target switch and a structure's acquisition while cooling also read the buffer (not measured).
 - splash metadata (`Farea`/`Harea`/`Qarea`, `Hfact`/`Qfact`, `splashTargs`) is consumed by fixed `WPN_ARTILLERY` and homing `WPN_MSPLASH` paths; `WPN_MBOUNCE` chains secondary hits immediately and currently lacks secondary missile presentation, while line attacks remain a gap.
 
 ### Chase range and attack timing
 
-Direct Attack continues to use the compatible runtime Attack 1/Attack 2 profile selected for the current target. The weapon cooldown starts with the swing; while it remains active, that selected profile's `RngBuff1`/`RngBuff2` runtime copy (`rangeBuffer`) extends only the range at which the attacker may remain stationary while moving or recovering. A melee windup keeps its hit while the target stays within range plus `rangeBuffer`, and cancels only past that ([#1149](https://github.com/saschb2b/open-work-work/issues/1149)). In 1.29.2 a target moved away after `EVENT_UNIT_ATTACKED` still took the hit at 380 between centres with the stock buffer of 250, and not at 400. With a buffer of 100 the edge was 240 and 260, and with 0 it was 140 and 160 (collisions 32 and 16, range 100; `t_melee_reach.c`). A swing still starts only within true range, the backswing after the hit keeps true range, and a ranged windup rechecks true range before it fires. Cooldown state and its remaining timer survive a chase transition, including a canceled windup; the attacker can stop again inside buffered range, and when cooldown expires it rechecks unbuffered range before beginning another swing. The later attack-animation end callback preserves the swing-start deadline instead of restarting `cooldown - damagePoint`, so a long animation tail does not extend either the cooldown or its range buffer. Thus `RngBuff` never lets a swing or a shot start farther away. Ensnare's forced melee-range rule remains authoritative and does not receive the normal range buffer.
+Direct Attack continues to use the compatible runtime Attack 1/Attack 2 profile selected for the current target. The weapon cooldown starts with the swing. A melee windup keeps its hit while the target stays within range plus `rangeBuffer`, and cancels only past that ([#1149](https://github.com/saschb2b/open-work-work/issues/1149)). In 1.29.2 a target moved away after `EVENT_UNIT_ATTACKED` still took the hit at 380 between centres with the stock buffer of 250, and not at 400. With a buffer of 100 the edge was 240 and 260, and with 0 it was 140 and 160 (collisions 32 and 16, range 100; `t_melee_reach.c`). A swing still starts only within true range, and a ranged windup rechecks true range before it fires.
+
+After the hit or the shot the attacker stands out its backswing, then chases a target beyond true range at once,
+during the cooldown, and stops inside true range (`tools/parity/probes/attack-cooldown-chase.j`, `t_cooldown_chase.c`).
+In 1.29.2 a Rock Golem (range 100, RngBuff 250, cooldown 1.35, damage point and backswing 0.3) whose Peasant was
+put 200 beyond its edge at the hit walked from 0.3 to 0.35 s after it, stopped 95 away and swung on cooldown at
+1.05 s. A ranged troll (range 500, RngBuff 250) put 600 away stopped at 494. Open Work Work used to count the buffer
+as range while the weapon cooled, so the Golem stood out its cooldown, and on Lost Temple the fleeing Peasant lived
+until 7.7 s (1.29.2: 5.3 s; now 5.6 to 5.9 s, the rest is the Golem's later first swing). A long attack animation
+does not cut the backswing short. Cooldown state and its remaining timer survive a chase transition, including a
+canceled windup. The later attack-animation end callback preserves the swing-start deadline instead of restarting
+`cooldown - damagePoint`, so a long animation tail does not extend the cooldown. Ensnare's forced melee-range rule remains authoritative and does not receive the normal range buffer.
 
 A swing starts only once the attacker faces its target within `Units\MiscData.txt` `AttackHalfAngle` (0.5 radians in 1.29.2); until then it turns on the spot at its `turnRate` while the cooldown keeps running. Structures and rows without `turnRate` (wards) attack in any direction. [The facing gate](group-attack-chase-gaps.md#attack-facing-gate-and-turn-animation) has the transitions.
 

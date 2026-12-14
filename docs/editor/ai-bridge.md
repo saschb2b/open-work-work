@@ -81,21 +81,19 @@ All commands log to `stderr` (`editor: ...`) and emit structured lines to `edito
 | `ed_trig_header` | `<jass_file>` | Sets the map's custom script code, functions every trigger can call, as one undoable edit ([variables](ai-trigger-vars.md)) |
 | `ed_validate` | | Writes `war3map.j` from changed triggers, as a save does, then runs `jass_check` on it and returns pass or the first error line and message |
 | `ed_undo`, `ed_redo` | `[count]`, `ed_undo` also `[force]` | Steps the undo or redo history; `ed_undo` from the bridge stops at an edit the user made unless its last word is `force` ([the Agent panel](agent-panel.md#who-made-an-edit)) |
-| `ed_begin`, `ed_end` | `ed_begin ["label"]` | The edits between them one step of the undo history, named by the label; the CLI and MCP wrap every request in them ([one undo step per request](ai-batch.md)); a batch the request leaves open ends with the request |
+| `ed_begin`, `ed_end` | `ed_begin ["label"]` | The edits between them one step of the undo history, named by the label; the CLI wraps every request in them ([one undo step per request](ai-batch.md)); a batch the request leaves open ends with the request |
 | `ed_context` | | The user's selection by creation number and the view's middle, or what the user pinned ([pointing the AI at things](agent-panel.md#pointing-the-ai-at-things)) |
 | `ed_changes` | `[since]` | What the user and the AI changed after a revision, records named by creation number ([working beside the user](ai-changes.md)) |
 | `ed_expect` | `<rev>` | The rest of the request runs only while the map is at `rev` ([working beside the user](ai-changes.md)) |
 | `ed_newmap` | `<w> <h> <tileset> [layer] [none\|shallow\|deep]` | Creates and opens a new map programmatically |
 | `ed_open`, `ed_save`, `ed_saveas` | `[path]` | Opens a map, saves in place, or saves to a user map path under `Maps\` |
 
-## CLI and MCP tools
+## CLI
 
-- **CLI:** `tools/oww.py editor [--launch] [--map MAP] [--shot] CMD ...` drives a live editor window (or launches one
-  first) through `tools/oww_editor.py`.
-- **MCP:** `tools/oww_mcp.py` exposes `editor_launch` and `editor_run` (with optional inline `screenshot: true`) so
-  MCP-capable AI clients can inspect, sculpt, populate and visually verify maps in the user's open editor window.
-  `intent` (MCP) or `--intent` (CLI) says in a few words what a call does; it names the call's undo step and its card
-  in the [Agent panel](agent-panel.md).
+`tools/oww.py editor [--launch] [--map MAP] [--shot] CMD ...` drives a live editor window (or launches one first)
+through `tools/oww_editor.py`, so an AI assistant with a shell can inspect, sculpt, populate and visually verify maps
+in the user's open editor window. `--intent` says in a few words what a call does; it names the call's undo step and
+its card in the [Agent panel](agent-panel.md).
 
 ```bash
 # Connect to your already-open editor window and inspect the map:
@@ -116,11 +114,11 @@ python3 tools/oww.py editor \
 | `games/warcraft-3/editor/ed_ai.h`, `ed_ai.c` | Map inspection, placement/edit, region/camera and lifecycle commands |
 | `games/warcraft-3/editor/ed_ai_terrain.c` | `ed_terrain_query`, `ed_terrain` (circle/rect sculpting and painting), `ed_newmap` |
 | `games/warcraft-3/editor/ed_ai_obj.c` | Object Editor (`ed_obj_*`), Trigger Editor (`ed_trig_*`) and `ed_validate` commands |
-| `tools/oww_editor.py`, `tools/oww.py`, `tools/oww_mcp.py` | Cross-platform Python client, `oww.py editor` subcommand and MCP tools |
+| `tools/oww_editor.py`, `tools/oww.py` | Cross-platform Python client and the `oww.py editor` subcommand |
 
 - **Checks:** `editor_ai.bridge_and_commands_build_and_save_maps_in_both_editions` (`games/warcraft-3/tests/test_editor_ai.c`,
   run via `make test-commands`) drives the real `CL_EditorRun` loop and mailbox in both Reign of Chaos and The Frozen
-  Throne; `tests/test_oww_editor.py` checks session discovery, atomic round-trips and the MCP tool handlers.
+  Throne; `tests/test_oww_editor.py` checks session discovery, atomic round-trips, batching and intents.
 - **Water over water.** `ed_terrain ... water` lowers the ground one layer (shallow) or two (deep) under a surface
   at the layer of the shape's centre; a centre already under water counts from its surface's layer
   (`Ed_AIBase`), so a river painted as overlapping circles keeps one depth and one surface. Each circle took the

@@ -1,6 +1,6 @@
 /*
  * test_editor_ai_changes.c - the map's revision, ed_changes, ed_expect and #N creation numbers (ed_changes.c, ed_ai.c,
- * docs/editor/ai-changes.md), through the live bridge's mailbox as tools/oww.py editor and the MCP tool send every
+ * docs/editor/ai-changes.md), through the live bridge's mailbox as tools/oww.py editor sends every
  * request. The AI places two doodads; the user, in the window, deletes the first, which moves the second one down
  * its list. ed_changes names the user's delete by the doodad's creation number; ed_expect at the revision before
  * the user's edit refuses the rest of its request, so the AI's move never lands; at the current revision it does, and

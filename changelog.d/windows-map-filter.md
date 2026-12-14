@@ -1,1 +1,0 @@
-- **Windows: Open Map File lists only maps.** The editor's file dialog offers .w3m and .w3x files under Maps.
