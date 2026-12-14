@@ -2503,6 +2503,11 @@ static bool autocast_acquire(autocastPick_t const *pick) {
     if (!item.ability) return false;
     range = S_SpellRange(code, S_SpellLevel(caster, code));
     if (range <= 0.0f) range = pick->fallback;
+    /* Fix (#1697): Heal looks as far as the caster type's acquire and walks into its cast range. 1.29.2's Priest
+     * (Heal range 250) healed a Footman 400 away once nearer friends were full; only the cast range was searched.
+     * BZ_COMPAT_GUESS: centre to centre and the type's acquire, as Raise Dead's measured search is the acquire. */
+    if (item.ability->proc == CAbilityHeal && caster->data.UnitWeapons)
+        range = MAX(range, caster->data.UnitWeapons->acquisitionRange);
     targs = G_AbilityLevel(code, S_SpellLevel(caster, code))->targs;
     /* A list naming `self` allows the caster to autocast on itself when the
      * ability is self-only (Frenzy), sensed (Frost Armor), or friendly (Heal,
@@ -2532,6 +2537,8 @@ static bool autocast_acquire(autocastPick_t const *pick) {
             best_distance = distance;
         }
     }
+    if (best && !S_SpellTargetInRange(caster, best, S_SpellRange(code, S_SpellLevel(caster, code))))
+        return S_IssueUnitTargetSpell(caster, code, best); /* walks into range first, as a player's order does */
     return best && S_CastUnitTargetSpell(caster, code, best);
 }
 
