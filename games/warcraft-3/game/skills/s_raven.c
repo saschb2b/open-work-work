@@ -2,6 +2,7 @@
 
 static void raven_forward_end(edict_t *unit);
 static void raven_reverse_end(edict_t *unit);
+static bool raven_is_on(edict_t *unit);
 
 static umove_t raven_morph = { "morph", NULL, raven_forward_end, CAbilityRavenForm };
 static umove_t raven_morph_alt = { "morph alternate", NULL, raven_reverse_end, CAbilityRavenForm };
@@ -18,18 +19,20 @@ static uint32_t const raven_codes[] = {
     MAKEFOURCC('A','r','a','v'), /* Druid Storm Crow Form */
 };
 
-/* Play the authored morph sequence after a form rebind; the reverse transform
- * uses the source form's Alternate sequence before returning to ordinary stand. */
+/* Play the authored morph sequence: Morph into the crow after its rebind, Morph Alternate out of it, on the crow
+ * through the landing's hold (#1670) or on the normal form after an immediate rebind. The sequences are untagged, so
+ * a crow plays them with its form tag lifted and keeps the tag for whatever it does next. */
 static void raven_play_morph(edict_t *unit, bool raven_form) {
+    bool const crow = raven_is_on(unit);
     animation_t const *morph;
 
-    if (raven_form) G_AddUnitAnimationProperties(unit, "alternate,alternateex", false);
+    if (crow) G_AddUnitAnimationProperties(unit, "alternate,alternateex", false);
     /* Keep the morph as the active move, rather than only replacing the
      * animation pointer; the ordinary stand move can otherwise reassert its
      * animation while the geoset alpha track is revealing the new form. */
     unit_setmove(unit, raven_form ? &raven_morph : &raven_morph_alt);
     morph = unit->animation;
-    if (raven_form) {
+    if (crow) {
         G_AddUnitAnimationProperties(unit, "alternateex", true);
         /* Keep the untagged Morph selected after restoring the form tag;
          * later cinematic orders must immediately use crow animations. */
@@ -88,8 +91,9 @@ static void raven_update(edict_t *unit) {
     gi.LinkEntity(unit);
 }
 
+/* The landing's clip may end before the crow turns (its hold); it keeps standing as a crow until then. */
 static void raven_reverse_end(edict_t *unit) {
-    G_AddUnitAnimationProperties(unit, "alternate,alternateex", false);
+    if (!raven_is_on(unit)) G_AddUnitAnimationProperties(unit, "alternate,alternateex", false);
     unit_stand(unit);
 }
 
@@ -120,7 +124,7 @@ static bool raven_form_data(edict_t *unit, ravenForm_t *out) {
 }
 
 /* Rebind in place so script handles and selection survive both morph directions. */
-static bool raven_form_order(edict_t *unit, bool raven_form) {
+static bool raven_form_turn(edict_t *unit, bool raven_form) {
     ravenForm_t form = {0};
     uint32_t target_type;
 
@@ -137,7 +141,8 @@ static bool raven_form_order(edict_t *unit, bool raven_form) {
         return false;
     }
 
-    G_ClearUnitOrderQueue(unit);
+    /* Fix (#1670): the turn kept the old immediate order path's G_ClearUnitOrderQueue. A cast's queued orders wait
+     * for its hold and run after it (#1474); the landing turns at the hold's end and must not drop them. */
     if (!G_TransformUnitType(unit, target_type)) {
         fprintf(stderr, "Raven Form: cannot transform %.4s to %.4s\n", (cstring_t)&unit->class_id, (cstring_t)&target_type);
         return false;
@@ -158,13 +163,7 @@ static bool raven_form_order(edict_t *unit, bool raven_form) {
     unit->orders->resource_goal = NULL;
     move_reset_progress(unit);
     unit_stand(unit);
-    raven_play_morph(unit, raven_form);
     return true;
-}
-
-/* Orders and the command card share the same ability-owned form transition. */
-static bool raven_order(edict_t *unit, cstring_t order) {
-    return raven_form_order(unit, !strcmp(order, raven_orders[0]));
 }
 
 static bool raven_is_on(edict_t *unit) {
@@ -172,16 +171,37 @@ static bool raven_is_on(edict_t *unit) {
     return raven_form_data(unit, &form) && unit->class_id == form.raven_type;
 }
 
+/* An order for the form the unit is in changes nothing and is taken; the other goes on to the shared cast, which
+ * turns the unit to the form it is not in. */
+static bool raven_order_done(edict_t *unit, cstring_t order) {
+    ravenForm_t form;
+    return raven_form_data(unit, &form) &&
+           unit->class_id == (!strcmp(order, raven_orders[0]) ? form.raven_type : form.base_type);
+}
+
 static void raven_command(edict_t *ent) {
     FOR_CONTROLLABLE_SELECTED_UNITS(ent->client, unit)
         unit_issueimmediateorder(unit, raven_orders[raven_is_on(unit) ? 1 : 0]);
 }
 
+/* Fix (#1689, #1718, #1670): Storm Crow Form is a cast. Its orders took the immediate path, so 1.29.2's Cost1 (50
+ * each way) was never taken, a Druid without Redt turned anyway, and the landing (DataD + Dur, 1.6 s) turned at once.
+ * The shared cast now pays, validates and holds; the takeoff turns at its effect, the landing at A_MORPH_END. */
 BZ_ABILITY_PROC(CAbilityRavenForm) {
+    uint32_t const code = call && call->item ? call->item->code : 0;
+    ravenForm_t form;
     switch (msg) {
     case A_COMMAND: raven_command(call && call->entity ? call->entity : ent); return true;
     case A_TOGGLE_ON: return raven_is_on(ent);
-    case A_ORDER: return call && call->order && raven_order(ent, call->order);
+    case A_ORDER: return call && call->order && raven_order_done(ent, call->order);
+    case A_VALIDATE: return code && raven_form_data(ent, &form) && G_UnitAbilityResearchAvailable(ent, code);
+    case A_EXECUTE: {
+        bool const into = code && !raven_is_on(ent);
+        if (!code || (!S_SpellMorphMs(ent, code) && !raven_form_turn(ent, into))) return false;
+        raven_play_morph(ent, into);
+        return true;
+    }
+    case A_MORPH_END: return code && raven_form_turn(ent, !raven_is_on(ent));
     case A_UPDATE: raven_update(ent); return true;
     default: return false;
     }

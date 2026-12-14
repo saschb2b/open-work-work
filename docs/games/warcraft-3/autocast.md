@@ -404,6 +404,15 @@ every attack had it. Test: `t_autocast_attack_order.c`.
 
 A sense is the ability's reason to cast by itself, and only autocast asks it: "a unit with something to dispel", "a friendly unit". A player's cast is not held to it.
 
+**Heal looks as far as the caster's acquire** (#1697). 1.29.2's Priest (Heal range 250), with Footman A wounded 150
+away and Footman B wounded 400 away, healed A at 0.6, 2.1, 3.6, 5.2 and 6.7 s until it was full, then B at 8.7 s
+and every 1.5 s after (probe `unit-autocast-idle.j`, rows `heal`, `heal-far100`, `heal-near300`). The engine
+searched only the cast range and left B wounded. For `CAbilityHeal` (Ahea and its creep rows) `autocast_acquire`
+searches out to `max(Rng, UnitWeapons acquire)`, still nearest first, and a target beyond the cast range is given
+through `S_IssueUnitTargetSpell`, which walks into range as a player's order does. Only 400 is measured: the rule
+that the reach is the type's `acquire` measured centre to centre is borrowed from [Raise Dead](raise-dead.md), whose
+search is the acquire. The other autocasts still search their cast range. Test: `t_autocast_heal_reach.c`.
+
 ### The order of an autocast cast
 
 **An autocast cast issues its spell's target order first, as a click does** (#1610). 1.29.2 measured with
@@ -436,8 +445,8 @@ cast there. The cast thinker keeps `channel_t.issued` (save 242), and:
 - an autocast Heal is no ordered Heal: its order ends at the cooldown and the next autocast picks and issues `heal`
   again, where an ordered Heal repeats under its one order ([heal-repeat.j](#the-idle-scan), #1247).
 
-Not settled: the Lich put Frost Armor on its attacked Footman, while the engine's Frost Armor goes on the caster
-first (#1631); a Patrol or Follow whose acquired attack a cast interrupted issues nothing on resuming (`/* TODO: */`).
+The Lich's Frost Armor on its attacked Footman is [an attack's damage point](#when-frost-armor-is-cast) (#1631). Not
+settled: a Patrol or Follow whose acquired attack a cast interrupted issues nothing on resuming (`/* TODO: */`).
 Tests: `t_autocast_order_event.c`, `wc3_save.autocast_cast_issued_round_trip`.
 
 ### Who a debuff goes to
@@ -536,13 +545,48 @@ These are the default of eleven stock units and could not be switched on: their 
 | Ability | Rows | Default of | Autocast goes on |
 | --- | --- | --- | --- |
 | Abolish Magic | `Aadm`, `ACdm`, `ACd2`, `Andm` | Dryad `edry`, `ners` (`ACdm`), `nwgs` (`Andm`) | an ally with a negative buff, an enemy with a positive buff, an enemy summon |
-| Frost Armor | `AUfu`, `ACfu`, `ACf2` | `nfps`, `nlrv`, `nvdg`, `nwzr` (all `ACf2`); the Lich learns `AUfu` (`undead.ai`, levels 2, 7 and 9) | a friendly unit, the caster included, without Frost Armor |
+| Frost Armor | `AUfu`, `ACfu`, `ACf2` | `nfps`, `nlrv`, `nvdg`, `nwzr` (all `ACf2`); the Lich learns `AUfu` (`undead.ai`, levels 2, 7 and 9) | a friend an enemy attack reaches, the caster included, without Frost Armor ([when](#when-frost-armor-is-cast)) |
 | Parasite | `ANpa`, `ACpa` | `nnsu`, `nnsw`, `nerd` (`ACpa`) | an enemy without the parasite |
 | Frenzy | `Afzy` | Quilbeasts `nqb2`, `nqb3`, `nqb4` | the Quilbeast itself |
 
 `AUfa` and `ACfa`, the Frost Armor rows without "(Autocast)" in their name, stay manual.
 
-Which unit goes first where several qualify is not in the data: the nearest does, as for the other autocast spells (`BZ_COMPAT_GUESS` in the three senses). Nothing in the rows or tooltips prefers a hero or a unit under attack, so an idle camp's shaman armors its camp mates before a fight starts.
+Which unit goes first where several qualify is not in the data: for Abolish Magic and Parasite the nearest does, as for the other autocast spells (`BZ_COMPAT_GUESS` in their senses). Frost Armor was measured and waits for an attack ([when Frost Armor is cast](#when-frost-armor-is-cast)).
+
+### When Frost Armor is cast
+
+**Frost Armor goes on a friend at the instant an enemy attack on it reaches its damage point** (#1631). Measured in
+1.29.2 with `tools/parity/probes/autocast-friend-pick.j`: Liches of player 0 that learned `AUfu` and switched it on
+with `frostarmoron`, one scene each, player 1's units attacking whom the scene says; times from the attack's start:
+
+| Scene | 1.29.2 orders `frostarmor` |
+| --- | --- |
+| a Footman swings at the Lich's Footman (f2) | at the Footman, 0.50 s in |
+| a Grunt swings (f9) | at the Footman, 0.33 s in |
+| a Rifleman shoots from 400 off (f10) | at the Footman, 0.17 s in: the shot's launch, not its landing |
+| a Footman swings at the Lich (f3) | at the Lich itself |
+| two Footmen attacked (f5, f7, f8) | at the one hit first; at the other at a hit after the 2 s cooldown |
+| an idle Footman nearer than the attacked one (f6) | at the attacked one only |
+| an idle Footman (f1); one attacking a paused enemy (f4) | none in 12 s |
+
+A Lich that had taken on the enemy itself cast as well (f2, f9, f10). `damage_target` and `throw_missile`
+(`s_attack.c`) call `S_AttackDamagePoint` (`s_skills.c`) where the swing hits or the missile leaves. Every friend of
+the victim with its autocast on, the victim included, gets `A_FRIEND_ATTACKED` with the victim, under
+`S_SpellIssues`, when it stands or fights a unit it acquired, and is not winding up a cast. A fight its player
+ordered keeps its swings ([on an attack order](#on-an-attack-order)). `CAbilityFrostArmor` answers it through
+`S_AutocastAcquireSensed`, with the victim the only unit its sense accepts, so the target list, range, mana, cooldown
+and the buff rule stay the cast's. It no longer answers `A_AUTOCAST_ACQUIRE`. The engine cast it on the idle scan at
+the nearest friend without the buff, so the Lich armored itself at 0.10 s and an idle friend at 3.3 s.
+
+Only Frost Armor answers the message. Other autocasts may follow the same event where 1.29.2 shows them waiting for
+an attack. The current order is no test of a caster's state here: `frostarmoron` stays the Lich's current order until
+it next stands, and a Lich fighting from birth never stands. A caster walking under an order is not told
+(`BZ_COMPAT_GUESS`, not measured).
+
+`frostarmoron` itself was refused before: the order table binds the `AUfu` class to `frostarmor` alone, and the rule
+that keeps a creep Heal on `creephealon` (#873) threw the profile's `Orderon` away too. `ability_profile_order` keeps
+a profile's `Orderon` and `Orderoff` when the order table binds the class to one order. Tests:
+`t_frost_armor_autocast.c`.
 
 ### Abolish Magic is cast on one unit
 
@@ -554,7 +598,7 @@ What it removes depends on each buff's side, which is not a column of `AbilityBu
 
 ### Not covered
 
-- The `...on` and `...off` order strings (`autodispelon`, `frostarmoron`, `parasiteon`, `frenzyon`) are in the order table but, as for `healon`, no procedure answers them; the command card and `G_SetUnitAutocast` are the ways in.
+- The `...on` and `...off` order strings `autodispelon`, `parasiteon` and `frenzyon` are in the order table but, as for `healon`, no procedure answers them; the command card and `G_SetUnitAutocast` are the ways in. `frostarmoron` and `frostarmoroff` switch the Lich's `AUfu` ([when Frost Armor is cast](#when-frost-armor-is-cast)).
 - Frenzy's `DataB` (Movement Speed Increase) is applied as movement speed by `status_apply_authored_modifiers` ([Which field holds a movement-speed bonus](unit-stat-modifiers.md#which-field-holds-a-movement-speed-bonus)); `S_FrenzyArmorDelta` returns 0.
 
 ## Auto Repair target policy
@@ -640,7 +684,7 @@ with Auto Repair stays in its attack beside a damaged building.
 `games/warcraft-3/game/tests/t_autocast_handlers.c` covers the four abilities above, each cast by the idle thinker
 in simulation frames: the stock units' defaults on at spawn through the alias they carry; a Dryad taking a
 Sorceress's Slow off an ally and not casting again; an enemy's buff and an enemy summon; Abolish Magic refusing a
-point and reaching one unit; a creep shaman's Frost Armor on itself and an ally, once each; a Lich with two points
+point and reaching one unit; a creep shaman's Frost Armor on itself and an ally, each attacked, once each; a Lich with two points
 in `AUfu`; Parasite on each enemy once; and a Quilbeast's Frenzy on itself, which a player cannot put on its
 neighbour.
 
