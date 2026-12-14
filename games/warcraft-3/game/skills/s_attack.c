@@ -924,9 +924,9 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
      * have already been resolved. Award before death can free this edict. */
     if (primary_attack && attacker)
         S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, (float)damage));
-    /* A computer hero drinks its healing potion as a weapon hit lands, before the damage event and the damage: 1.29.2's
-     * damage event read the life the potion gave (#580). */
-    if (primary_attack) G_BotHeroHit(target, attacker);
+    /* A computer's unit drinks its healing potion as a weapon hit lands, before the damage event and the damage:
+     * 1.29.2's damage event read the life the potion gave (#580). */
+    if (primary_attack) G_BotUnitHit(target, attacker);
     /* GetEventDamage / BlzSetEventDamage / BlzGetEventIsAttack / BlzGetEventDamageTarget / *Type. */
     if (!t_damage_dispatch_hook(&dmg_ev, &attacker, &damage, false))
         return !target->inuse || M_IsDead(target);

@@ -1,8 +1,8 @@
 #ifdef BZ_TESTS
 
 /* Issue #580: when a computer Hero drinks its healing potion. 1.29.2 measured with build/retail pot1-pot4.j (eight
- * computer Paladins of 1000 life under StartMeleeAI, three Potions of Healing each, life held at 500): every one of the
- * 48 drinks fell in the frame an enemy's weapon hit landed on the Hero, a Footman's or a Rifleman's missile, and the
+ * computer Paladins of 1000 life under StartMeleeAI, three Potions of Healing each, life held at 500): every one of
+ * pot4's 24 drinks fell in the frame an enemy's weapon hit landed on the Hero, a Footman's or a Rifleman's missile, the
  * damage event of that hit already read the potion's life; each next one on the first hit after the 20 s cooldown. A
  * Hero that only attacked an enemy kept it at half its life for 30 s, as it did after UnitDamageTarget or
  * SetWidgetLife. The engine drank it on its item scan of once a second, in a fight or with an enemy within 800. Each
@@ -119,6 +119,14 @@ static edict_t *bhh_hero_with(uint32_t player, float life, float gap, unitAttack
 
 static edict_t *bhh_hero(uint32_t player, float life, float gap, unitAttack_t const *attack) {
     return bhh_hero_with(player, life, gap, attack, &bhh_potion);
+}
+
+/* `unit` made a Peasant, no Hero, that keeps its inventory: pot6 and pot7 gave their Peasants AInv by UnitAddAbility. */
+static edict_t *bhh_peasant(edict_t *unit) {
+    unit->class_id = MAKEFOURCC('h','p','e','a');
+    unit->data.UnitBalance = NULL;
+    T_ASSERT(!G_UnitIsHero(unit) && G_InventoryCapacity(unit) > 0);
+    return unit;
 }
 
 /* The enemy unit of the test, the one bhh_hero_with put beside the Hero. */
@@ -308,6 +316,33 @@ TEST(wc3_bot_items_heal_hit, restoration_on_a_hit_under_a_hundred_life) {
     S_ResolveAttackHit(foe, hero, 1);
     T_EQ(bhh_left(hero), 0);
     T_FEQ(hero->health.value, 90 + BHH_RESTORE - 1, 0.5f);
+    bhh_restore(abil, old);
+}
+
+/* pot6, pot7: a computer Peasant given an inventory drank its potion, read its Scroll of Healing and drank its
+ * Restoration at 90 in the frame of the Footman's hit, as the Heroes did; the engine left a non-Hero's items alone. */
+TEST(wc3_bot_items_heal_hit, non_hero_with_an_inventory_uses_them_on_a_hit) {
+    slkTestData_t *abil = parse_slk_string(bhh_ability_slk), *old = bhh_install(abil);
+    edict_t *peasant = bhh_peasant(bhh_hero_with(BHH_BOT, BHH_LIFE / 2, 80, &bhh_sword, &bhh_scroll));
+
+    T_ASSERT(bhh_drinks_on_hit(peasant, 0, 50));
+    T_EQ(bhh_left(peasant), 0);
+    bhh_restore(abil, old);
+    abil = parse_slk_string(bhh_ability_slk), old = bhh_install(abil);
+    peasant = bhh_peasant(bhh_hero_with(BHH_BOT, 90, 80, &bhh_sword, &bhh_resto));
+    T_ASSERT(bhh_drinks_on_hit(peasant, 90, 50));
+    T_EQ(bhh_left(peasant), 0);
+    bhh_restore(abil, old);
+}
+
+/* pot7: such a Peasant kept its potion at half its life while it only attacked a paused enemy, and at 90 with its
+ * Restoration and no enemy near. */
+TEST(wc3_bot_items_heal_hit, non_hero_keeps_them_without_a_hit) {
+    slkTestData_t *abil = parse_slk_string(bhh_ability_slk), *old = bhh_install(abil);
+    edict_t *peasant = bhh_peasant(bhh_hero(BHH_BOT, BHH_LIFE / 2, 80, NULL));
+
+    FOR_LOOP(i, 30) T_ASSERT(bhh_frame(peasant, BHH_LIFE / 2));
+    T_EQ(bhh_left(peasant), 3);
     bhh_restore(abil, old);
 }
 
