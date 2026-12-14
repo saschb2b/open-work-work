@@ -4873,7 +4873,8 @@ static pathTex_t *make_fow_pathtex(uint32_t width, uint32_t height, uint8_t bloc
     return tex;
 }
 
-TEST(wc3_game, fow_tree_pathtex_closes_gap_behind_canopy) {
+/* A tree shades from the tile holding its origin (#1189), so its pathing footprint stays out of the fine cells. */
+TEST(wc3_game, fow_tree_tile_closes_gap_behind_canopy) {
     reset_entities();
     G_FowInit();
     G_FowConnectPlayer(0);
@@ -4896,7 +4897,7 @@ TEST(wc3_game, fow_tree_pathtex_closes_gap_behind_canopy) {
 
     uint32_t canopy_index = G_FowWorldToCellY(128.0f) * level.fow.width + G_FowWorldToCellX(192.0f);
     uint32_t behind_index = G_FowWorldToCellY(128.0f) * level.fow.width + G_FowWorldToCellX(256.0f);
-    T_ASSERT(level.fow.blocked[canopy_index]);
+    T_ASSERT(!level.fow.blocked[canopy_index]);
     T_ASSERT(level.fow.players[0].visible[canopy_index]);
     T_ASSERT(!level.fow.players[0].visible[behind_index]);
     G_FowShutdown();
