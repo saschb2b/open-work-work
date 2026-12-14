@@ -108,6 +108,12 @@ static bool creep_sleep_enter(edict_t *unit, uint32_t code) {
         unit_affectingcombat(unit) || !G_IsNight() || neutral_hostile_sleep_disabled()) {
         return false;
     }
+    /* Fix (#1328): an enemy in acquisition range keeps the creep awake to take it on, as in 1.29.2, where a troll made
+     * at midnight beside a paused Peasant 140 or 450 away attacked it and slept 0.2 s after the kill
+     * (creep-sleep-enemy.j). It fell asleep here on its first idle think whatever stood beside it. A creep already
+     * asleep does not look: one appearing beside it later leaves it asleep in both games. */
+    if (unit_has_attack(unit) && G_FindNearestEnemy(unit, G_AcquisitionRange(unit)))
+        return false;
 
     unit_setmove(unit, &creep_sleep_move);
     G_GetSleep(unit)->sleeping = true; /* G_UnitCanSleep established the record above. */
