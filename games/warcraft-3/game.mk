@@ -906,7 +906,9 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	done; \
 	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_MPQ) pack "$$@"
 
-test-assets:
+# install-share first: the editor's tests read build/share/warcraft-3 (UI\OpenWorkWorkEditStrings.txt), so a test run
+# after a pull that added strings must not read the copy an older build installed (CI builds fresh and never saw it).
+test-assets: install-share
 	@echo "[test-assets] verifying archive"
 	@$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_MPQ) ls | grep -q "TestUI/" && echo "  ls OK"
 	@$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_MPQ) cat Maps/Campaign/Human02.w3m | grep -q "Human02" && echo "  cat map OK"
