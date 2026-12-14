@@ -1296,6 +1296,7 @@ typedef struct {
 #define UILABEL_HIDE_OVERFLOW (1u << 1) // label flag; a text wider than its frame is not drawn at all (#732)
 #define UILABEL_ICONS (1u << 2) // label flag; allow inline <Icon,N> images only in text authored for them (#534)
 #define UILABEL_CLIP (1u << 3) // label flag; the text is cut pixel by pixel at its frame's left and right edges (#1345)
+#define UILABEL_ELLIPSIS (1u << 4) // label flag; a text wider than its frame ends in "..." after what fits (timer titles)
 #define UILABEL_LINES_SHIFT 8 // bits; the high byte of uiLabel_t.flags is the most lines drawn, 0 = all (#516)
 #define UILABEL_MAX_LINES(n) ((uint16_t)((n) << UILABEL_LINES_SHIFT)) /* flags for at most n lines, wrapped counted */
 
