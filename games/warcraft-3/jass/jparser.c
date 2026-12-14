@@ -361,17 +361,19 @@ wordExtractor_t(parse_comparison_expression) {
     return left;
 }
 
-/* An and/or chain, grouped from the right. Its right operand is another chain, never the rest of an argument list:
- * it used to be parse_logical_expression, which took the commas, so `f(a and b, c)` passed c to the and, not to f. */
+/* `and` and `or` share a precedence in retail and group from the left. Parse one comparison at a time so commas
+ * stay with parse_logical_expression, which owns the surrounding argument list. */
 wordExtractor_t(parse_logic_chain) {
     token_t *left = parse_comparison_expression(p);
-    if (!is_logic_operator(p, peek_token(p)))
-        return left;
-    token_t *oper = parse_operator_token(p), *right = parse_logic_chain(p);
-    oper->type = TT_LOGIC;
-    PUSH_BACK(token_t, left, oper->args);
-    PUSH_BACK(token_t, right, oper->args);
-    return oper;
+    while (is_logic_operator(p, peek_token(p))) {
+        token_t *oper = parse_operator_token(p);
+        token_t *right = parse_comparison_expression(p);
+        oper->type = TT_LOGIC;
+        PUSH_BACK(token_t, left, oper->args);
+        PUSH_BACK(token_t, right, oper->args);
+        left = oper;
+    }
+    return left;
 }
 
 /* An expression with the rest of its argument list and the `)` or `]` that closes it. */
