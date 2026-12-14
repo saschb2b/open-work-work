@@ -1076,6 +1076,8 @@ bool S_HumanCanAttack(edict_t const *unit) {
            !human_has_status(unit, MAKEFOURCC('B','c','l','f')) && !S_UnitPolymorphed(unit);
 }
 
+/* 1 less the movement reductions of Slow, Defend, Magic Defense and Slow Aura, added as 1.29.2 adds speed modifiers
+ * (#1713); 0 while Aerial Shackles hold the unit. */
 float S_HumanMoveFactor(edict_t const *unit) {
     uint32_t level;
     float factor = 1.0f;
@@ -1083,13 +1085,13 @@ float S_HumanMoveFactor(edict_t const *unit) {
         heroabilitystatus_t const *status = unit_findstatus((edict_t *)unit, MAKEFOURCC('B','s','l','o'));
         uint32_t const ability = status->source_ability ? status->source_ability : MAKEFOURCC('A','s','l','o');
         uint32_t const rank = status->rank ? status->rank : level;
-        factor *= 1.0f - S_SpellData(ability, rank, 1);
+        factor -= S_SpellData(ability, rank, 1);
     }
-    if ((level = G_UnitStatusLevel(unit, MAKEFOURCC('A','d','e','f')))) factor *= 1.0f - S_SpellData(MAKEFOURCC('A','d','e','f'), level, 3);
-    if ((level = G_UnitStatusLevel(unit, MAKEFOURCC('A','m','d','f')))) factor *= 1.0f - S_SpellData(MAKEFOURCC('A','m','d','f'), level, 3);
-    factor *= 1.0f - S_SlowAuraMoveReduction(unit);
+    if ((level = G_UnitStatusLevel(unit, MAKEFOURCC('A','d','e','f')))) factor -= S_SpellData(MAKEFOURCC('A','d','e','f'), level, 3);
+    if ((level = G_UnitStatusLevel(unit, MAKEFOURCC('A','m','d','f')))) factor -= S_SpellData(MAKEFOURCC('A','m','d','f'), level, 3);
+    factor -= S_SlowAuraMoveReduction(unit);
     if (human_has_status(unit, MAKEFOURCC('B','m','l','t'))) return 0.0f;
-    return factor;
+    return MAX(0.0f, factor);
 }
 
 float S_DefendAttackReduction(edict_t const *unit) {

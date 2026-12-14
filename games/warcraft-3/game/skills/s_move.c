@@ -2696,34 +2696,32 @@ static float unit_clamp_speed(edict_t const *ent, float speed, bool roc) {
 /* Effective current move speed of a unit (runtime override, else data table). */
 static float unit_effective_speed(edict_t *ent) {
     float const base = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
-    float speed = base;
+    float const human = S_HumanMoveFactor(ent);
+    float speed = base, pct;
     /* MiscGame.txt `AgiMoveBonus`: flat movement speed per point of Hero Agility (stock 0; custom maps set >0). */
     if (G_UnitIsHero(ent) && ent->unit_state && game.constants.agiMoveBonus != 0.0f)
         speed += (float)ent->unit_state->hero.agi * game.constants.agiMoveBonus;
     /* Flat bonuses (Boots of Speed) add to the base before the percentage modifiers scale it. */
     speed += unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_FLAT);
-    /* Wind Walk's DataB and a speed item's DataA are percentages: Wind Walk read DataA (a time) times 0.01, and a speed
-     * item returned MaxUnitSpeed here whatever the unit's other modifiers. */
-    speed *= 1.0f + S_WindWalkMoveBonus(ent);
-    speed *= 1.0f + S_ItemSpeedBonus(ent);
-    speed *= 1.0f + S_TinkerEngineeringMoveBonus(ent);
-    speed *= 1.0f + S_UnholyMoveBonus(ent);
-    /* Status-owned movement contributions are resolved once, not per spell. */
-    speed *= S_HumanMoveFactor(ent);
-    speed *= MAX(0.0f, 1.0f + unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_PERCENT));
-    speed = unit_apply_earthquake_speed(ent, speed);
-    speed *= 1.0f - S_PurgeMoveReduction(ent);
-    /* Slow Poison is included in the shared modifier total above. */
+    /* Fix (#1713): the percentages add into one factor, as 1.29.2's do: a Footman (270) under Bloodlust (+25%) and Slow
+     * (-60%) walked at 175, not the 135 their product made, and 364 with Endurance Aura's +10%, not 371. Wind Walk's
+     * DataB and a speed item's DataA are percentages too: Wind Walk read DataA (a time) times 0.01, and a speed item
+     * returned MaxUnitSpeed here whatever the unit's other modifiers. Slow Poison is in the shared status total. */
+    pct = unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_PERCENT) + S_WindWalkMoveBonus(ent) +
+          S_ItemSpeedBonus(ent) + S_TinkerEngineeringMoveBonus(ent) + S_UnholyMoveBonus(ent) +
+          S_EnduranceMoveBonus(ent) - S_PurgeMoveReduction(ent);
     /* Retail Banish slows movement by authored DataA (stock 50%); other ethereal sources need not. */
     {
         heroabilitystatus_t const *banish = unit_findstatus(ent, MAKEFOURCC('B','H','b','n'));
         if (banish && (!banish->timestamp || banish->timestamp > G_Time())) {
             uint32_t const code = banish->source_ability ? banish->source_ability : MAKEFOURCC('A','H','b','n');
             float const slow = S_SpellData(code, banish->level ? banish->level : 1, 1);
-            speed *= 1.0f - (slow > 0.0f ? MIN(1.0f, slow) : 0.5f);
+            pct -= slow > 0.0f ? MIN(1.0f, slow) : 0.5f;
         }
     }
-    speed *= 1.0f + S_EnduranceMoveBonus(ent);
+    /* Aerial Shackles (a human factor of 0) and Purge's pause hold the unit whatever else it carries. */
+    speed *= human > 0.0f && !S_PurgeIsImmobilized(ent) ? MAX(0.0f, human + pct) : 0.0f;
+    speed = unit_apply_earthquake_speed(ent, speed);
     /* The product used to be returned as it came: a Slowed Footman walked at 108 and a Blademaster under Endurance
      * Aura ran at 416, where retail stops at 150 and 400. The limits are for a unit that can move: one without a
      * speed keeps 0, and so does one an effect holds through its speed (Aerial Shackles, Purge's pause). */
