@@ -8,9 +8,11 @@ textured overlay over the world, under the HUD.
 - **Game.** `games/warcraft-3/game/g_main.c` interpolates the filter's colour and UV box at the server tick
   (`G_CineFilterColor`, `G_CineFilterUV`) and writes the results into `player_t`: `cinefilter_image`,
   `cinefilter_color`, `cinefilter_blendmode`, `cinefilter_uv`, `cinefilter_texmapflags`.
-- **Client.** `SCR_SetupViewBlend` (`client/cl_scrn.c`) copies them into the view's `blend` (`viewBlend_t`, `client/tr_view_blend.h`), and
-  `SCR_ViewBlendRect` gives the rectangle it covers: the canvas scene's whole width, from `UI_VIEW_BLEND_TOP` to
-  `UI_VIEW_BLEND_BOTTOM` (`games/warcraft-3/common/ui_constants.h`) of its height.
+- **Client.** `SCR_SetupViewBlend` (`client/cl_scrn.c`) copies them into the view's `blend` (`viewBlend_t`, `client/tr_view_blend.h`).
+  `SCR_ViewBlendRect` gives the band the picture spans: the canvas scene's whole width, from `UI_VIEW_BLEND_TOP` to
+  `UI_VIEW_BLEND_BOTTOM` (`games/warcraft-3/common/ui_constants.h`) of its height. The quad itself covers the whole
+  scene, with the texture coordinates carried on past the band's edges, so the picture keeps the band and its edge
+  rows clamp (or repeat, as the filter's wrap says) above and below it ([beside the bars](#beside-the-bars)).
 - **Renderer.** `R_DrawViewBlend` (`renderer/r_draw.c`) draws one quad over `viewDef.blend.rect` after the world and
   before the 2D UI; an empty rectangle covers the whole UI scene.
 - **Game renderer.** `R_SetupEnvironmentLighting` (`games/warcraft-3/renderer/r_game.c`) lights the view's copy of
@@ -30,6 +32,17 @@ width, from under the top bar (0.02 of the 0.6 canvas) to the console's top (0.4
 Open Work Work covered the whole window until then, so a picture's lower part lay behind the console. A uniform mask
 looks the same either way at 4:3 (the console's art hides the overhang); a picture shows the difference, as the
 probe does with `Panda-n-Cub.blp` in place of `White_mask.blp`.
+
+### Beside the bars
+
+On a window wider than 4:3 1.29.2 draws console side art beside the console and the upper bar; ours shows the world
+there ([the owner's choice](../../architecture/ui-canvas.md#the-world-shows-beside-the-console)). A quad over the
+band alone left those four corners lit under a dialog's dim or a fade to black
+([#1349](https://github.com/saschb2b/open-work-work/issues/1349)): at 1280x720 with a script dialog shown
+(a flat map, noon, Footmen along the window's top and bottom) the corners read 114 and 139 of 255 beside the dimmed
+world's 54, where retail's dimmed world read 55. The quad now covers the whole scene, and the corners read 43 and 53.
+Inside the HUD root nothing changes: the console and the upper bar cover the rows outside the band, and
+`SCR_DrawWorldMask` blacks out the rest. Test: `test core 'client_canvas_dim_corners.*'`.
 
 Commands, with the probe packed onto a flat map (`maptool -script FLAT.w3x ... -j cinefilter-rect.j -save cine.w3x`):
 

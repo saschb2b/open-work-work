@@ -1383,9 +1383,10 @@ static void R_SetWindowChrome(windowChrome_t const *chrome) {
     if (r_framed) SDL_SetWindowMinimumSize(window, 320, 200);
     else {
         uint32_t const s = MAX(1u, r_chrome.border / 6u);
-        SDL_Rect area = { 0, 0, (int)(800 * s), (int)(450 * s) };
+        int const mw = (int)(WINDOW_CHROME_MIN_W * s), mh = (int)(WINDOW_CHROME_MIN_H * s);
+        SDL_Rect area = { 0, 0, mw, mh };
         SDL_GetDisplayUsableBounds(0, &area);
-        SDL_SetWindowMinimumSize(window, MIN((int)(800 * s), area.w), MIN((int)(450 * s), area.h));
+        SDL_SetWindowMinimumSize(window, MIN(mw, area.w), MIN(mh, area.h));
     }
     if (SDL_SetWindowHitTest(window, r_framed ? NULL : R_WindowHit, NULL))
         fprintf(stderr, "Video: no hit test for the window's own title bar: %s\n", SDL_GetError());

@@ -44,5 +44,9 @@
 #define WC3_CAMERA_DEFAULT_YAW 0.0f // Euler degrees; JASS rotation 90 stores as 90-rotation; spawn, ResetToGameCamera
 #define WC3_CAMERA_DEFAULT_NEAR_Z 100.0f // world units; retail default near clip; spawn, ResetToGameCamera, CameraSetupCreate
 #define WC3_CAMERA_DEFAULT_FAR_Z 5000.0f // world units; retail default far clip; spawn, ResetToGameCamera, CameraSetupCreate
+#define WC3_GOLD_MINE_MIN_DISTANCE 768.0f // world units, centre to centre; a building that takes gold back closer to a
+                                          // Gold Mine is "too close to the gold mine". 1.29.2 refused a Town Hall 749
+                                          // from one ((704,256)) and took it 770.7 away ((576,512)) (#1605); 512 was
+                                          // a guess. The server's placement and the client's build cursor both read it
 
 #endif

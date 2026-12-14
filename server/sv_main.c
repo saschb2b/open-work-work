@@ -286,6 +286,7 @@ void SV_SendClientDatagram(client_t *client) {
 /* Flush any un-synced config strings to all clients, then send a per-frame
  * datagram to every spawned client containing the current entity snapshot. */
 static void SV_SendClientMessages(void) {
+    svs.send_pass++;
     SV_QueuePendingConfigStrings();
     FOR_LOOP(i, svs.num_clients) {
         client_t *client = &svs.clients[i];

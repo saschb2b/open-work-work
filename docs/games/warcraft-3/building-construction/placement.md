@@ -5,10 +5,13 @@ Part of [Building construction](../building-construction.md).
 `G_SnapBuildingPoint()` implements the WC3 pathing-grid alignment used by both authoritative placement and the client ghost:
 
 ```text
-base lattice = 64 world units
-odd half-pathing-map dimension -> +32 on that axis
-no authored pathing texture -> 32-unit fallback grid
+base lattice = 64 world units, truncated toward zero
+odd half-pathing-map dimension -> 32 further from zero on that axis (0 counts as positive)
+no authored pathing texture -> 32-unit fallback grid (floored; unmeasured)
 ```
+
+This is `CreateUnit`'s snap ([measured for build orders](../create-structure-snap.md#build-orders), #1645): an order
+at (-2696,-5672) builds a Farm at (-2688,-5632).
 
 The placement cursor carries its authored pathing-texture width/height in dedicated `entityState_t.pathing_width` / `pathing_height` fields. `client/cl_view.c:CL_AddBuilding()` uses those dimensions for the same visual snap. Cursor metadata also carries the authoritative prevented/required pathing-bit masks and the builder entity number to exclude from live-occupancy preview checks. These fields are delta-serialized and have an explicit network round-trip test; world-position fields remain world position only.
 
@@ -19,7 +22,7 @@ The placement cursor carries its authored pathing-texture width/height in dedica
 - `UNBUILDABLE` and `UNWALKABLE` static pathing;
 - normalized `preventPlace` predicates (`unwalkable`, `unbuildable`, `unflyable`, `blockvision`, `blighted`, `unfloat`, `unamph`);
 - normalized `requirePlace` for the same predicates; `unamph` is the compound `UNWALKABLE && UNSWIMMABLE` condition rather than a raw terrain bit;
-- the WC3 Gold Mine exclusion rule: a building whose unit abilities accept returned gold (`Argd`, `Argl`, or `Artn` data with gold enabled) must be at least 512 world units centre-to-centre from every live `Agld`-class Gold Mine;
+- the WC3 Gold Mine exclusion rule: a building whose unit abilities accept returned gold (`Argd`, `Argl`, or `Artn` data with gold enabled) must be at least 768 world units centre-to-centre from every live `Agld`-class Gold Mine (`WC3_GOLD_MINE_MIN_DISTANCE`, shared with the build cursor; 1.29.2 took a Town Hall 768 and 770.7 away and refused one 749.1 away, [measured](../ai-expansion-site.md#measurements));
 - static building/destructable footprints already baked into `pathmap.original`;
 - live unit-circle occupancy, excluding the builder and non-blocking Construction Site Indicators;
 - exact build-on-target presence when `isBuildOn` requires a `canBuildOn` structure.

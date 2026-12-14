@@ -74,6 +74,13 @@ void UI_LoadHudTimerDialogs(void) {
         memset(&hud.timer_dialog.TimerDialog->Points, 0, sizeof(hud.timer_dialog.TimerDialog->Points));
         hud.timer_dialog.TimerDialog->AnyPointsSet = false;
     }
+    /* 1.29.2 ends the title where the time's box begins and cuts a longer one with "...": "Next Payload Spawning:"
+     * drew "Next Payload ..." (probe timer-dialog-title.j). The file's own title box reaches 0.01 inside the time's
+     * right edge, and a whole title drawn there ran into the time (Footmen Frenzy FFA). */
+    if (hud.timer_dialog.TimerDialogTitle && hud.timer_dialog.TimerDialogValue) {
+        UI_SetPoint(hud.timer_dialog.TimerDialogTitle, FRAMEPOINT_RIGHT, hud.timer_dialog.TimerDialogValue, FRAMEPOINT_LEFT, 0.0f, 0.0f);
+        hud.timer_dialog.TimerDialogTitle->Font.LabelFlags |= UILABEL_ELLIPSIS;
+    }
     if (hud.timer_dialog.TimerDialogTitle) {
         strlcpy(hud.timer_dialog_default_title,
                 hud.timer_dialog.TimerDialogTitle->Text ? hud.timer_dialog.TimerDialogTitle->Text : "",

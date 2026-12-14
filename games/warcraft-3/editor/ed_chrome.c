@@ -77,6 +77,10 @@ void Ed_ChromeDocks(edpDock_t *dock) {
     float w[3], all = 2 * nk->style.window.spacing.x;
     FOR_LOOP(i, 3) w[i] = Ed_TextWidth(names[i]) + ED_DOCK_PAD, all += w[i];
     struct nk_rect const area = nk_window_get_content_region(nk);
+    /* toggles that do not fit after Test Map are left out, all three: they once ran past the window's edge
+     * ("Insp", #1343); the Command Palette's View commands toggle the same docks */
+    nk_layout_row_push(nk, 1.0f);
+    if (nk_widget_bounds(nk).x + all > area.x + area.w + 1.0f) return;
     Ed_ChromeSkipTo(area.x + area.w - all);
     nk_layout_row_push(nk, w[0]);
     if (Edp_ButtonPill(nk, names[0], dock->left_open)) Edp_DockToggle(dock, EDP_SLOT_LEFT);

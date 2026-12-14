@@ -6,10 +6,15 @@ cstring_t const crypt_fiend_burrow_orders[] = { "burrow", "unburrow", NULL };
 #define FIEND_BURROWED MAKEFOURCC('u','c','r','m')
 #define FIEND_BURROW_ABILITY MAKEFOURCC('A','b','u','r')
 
+/* The end of a morph clip stands the fiend in the form it is becoming: buried (Alternate) after Burrow, risen after
+ * Unburrow. The clips (1.0 s) end before the type changes (1.45 s, #1670), so the unit's type cannot tell. */
 static void crypt_fiend_burrow_morph_end(edict_t *unit) {
-    if (!unit) return;
-    if (unit->class_id == FIEND_NORMAL)
-        G_AddUnitAnimationProperties(unit, "alternate", false);
+    G_AddUnitAnimationProperties(unit, "alternate", true);
+    unit_stand(unit);
+}
+
+static void crypt_fiend_unburrow_morph_end(edict_t *unit) {
+    G_AddUnitAnimationProperties(unit, "alternate", false);
     unit_stand(unit);
 }
 
@@ -18,7 +23,7 @@ static umove_t crypt_fiend_burrow_morph = {
 };
 
 static umove_t crypt_fiend_unburrow_morph = {
-    "morph alternate", NULL, crypt_fiend_burrow_morph_end, CAbilityCryptFiendBurrow
+    "morph alternate", NULL, crypt_fiend_unburrow_morph_end, CAbilityCryptFiendBurrow
 };
 
 static void crypt_fiend_burrow_play_morph(edict_t *unit, bool burrowed) {
@@ -36,8 +41,16 @@ static void crypt_fiend_burrow_play_morph(edict_t *unit, bool burrowed) {
     } else {
         /* Custom models may omit morph clips; retain the correct form and
          * immediately settle into its matching stand animation. */
-        crypt_fiend_burrow_morph_end(unit);
+        (burrowed ? crypt_fiend_burrow_morph_end : crypt_fiend_unburrow_morph_end)(unit);
     }
+}
+
+/* The fiend takes its other type at the morph's end (A_MORPH_END, #1670), in place, standing in that form. */
+static bool crypt_fiend_burrow_turn(edict_t *unit) {
+    uint32_t const target = unit->class_id == FIEND_NORMAL ? FIEND_BURROWED : FIEND_NORMAL;
+    if (!G_TransformUnitType(unit, target)) return false;
+    (target == FIEND_BURROWED ? crypt_fiend_burrow_morph_end : crypt_fiend_unburrow_morph_end)(unit);
+    return true;
 }
 
 static bool crypt_fiend_burrow_can_cast(edict_t const *unit) {
@@ -71,18 +84,18 @@ BZ_ABILITY_PROC(CAbilityCryptFiendBurrow) {
     case A_VALIDATE:
         return crypt_fiend_burrow_can_cast(ent);
     case A_EXECUTE: {
-        uint32_t target;
+        bool const burrowed = ent && ent->class_id == FIEND_NORMAL;
         if (!crypt_fiend_burrow_can_cast(ent)) return false;
-        target = ent->class_id == FIEND_NORMAL ? FIEND_BURROWED : FIEND_NORMAL;
-        bool const burrowed = target == FIEND_BURROWED;
-        if (!G_TransformUnitType(ent, target)) return false;
-        G_AddUnitAnimationProperties(ent, "alternate", true);
         ent->goalentity = NULL;
         if (ent->orders) ent->orders->resource_goal = NULL;
         move_reset_progress(ent);
+        /* The fiend keeps its type through the morph's hold (S_SpellMorphMs, #1670); a row without a Dur turns it now. */
+        if (!S_SpellMorphMs(ent, FIEND_BURROW_ABILITY) && !crypt_fiend_burrow_turn(ent)) return false;
         crypt_fiend_burrow_play_morph(ent, burrowed);
         return true;
     }
+    case A_MORPH_END:
+        return crypt_fiend_burrow_turn(ent);
     default:
         return CAbilitySimpleSpell(ent, msg, call);
     }

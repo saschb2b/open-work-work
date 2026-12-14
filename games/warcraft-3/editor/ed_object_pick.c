@@ -9,6 +9,7 @@
  * and named by their strings. Design: docs/editor/asset-picker.md names the game-design references it follows.
  */
 #include "ed_object_pick.h"
+#include "ed_object_pickcat.h"
 #include "ed_model_view.h"
 #include "ed_mapscript.h"
 #include "ed_ownstr.h"
@@ -21,6 +22,7 @@
 #define ED_PICK_H 480.0f    // pixels; its height: about ten rows of icons under the tabs and the filter
 #define ED_PICK_PAD 8.0f    // pixels; the margin around and between the dialog's parts
 #define ED_PICK_TAB 160.0f  // pixels; a tab's width, room for "Imported" and "Internal" in German
+#define ED_PICK_CAT 200.0f  // pixels; the icon categories' drop-down at the tabs' row's end: "Upgrades Type" in German
 #define ED_PICK_LABEL 64.0f // pixels; the filter's label before its field
 #define ED_PICK_CELL 196.0f // pixels; a grid cell's width: a 32-pixel icon and a name of about 20 characters
 #define ED_PICK_ICON 32.0f  // pixels; an icon's side: World Editor's ButtonSize_Medium, which the palettes draw
@@ -94,7 +96,8 @@ static struct {
     ARRAY(edPickHit_t, hits);              /* Ed_PickList's answer */
     uint32_t cap;                          /* hits' room */
     bool imported, focus;                  /* the tab: the map's files; the filter takes the keyboard next frame */
-    char query[ED_MAX_STRING], shown[ED_MAX_STRING + 2]; /* the filter; the filter and tab the list last showed */
+    char query[ED_MAX_STRING], shown[ED_MAX_STRING + 3]; /* the filter; the filter, tab and category the list last
+                                                          * showed */
 } edpk;
 
 static int32_t Ed_PickKind(cstring_t type) {
@@ -136,7 +139,7 @@ void Ed_PickFree(void) {
         Ed_PickClear(&edpk.extra[k]);
         Ed_PickClear(&edpk.files[k]), edpk.listed[k] = false;
     }
-    Ed_PickClear(&edpk.imports);
+    Ed_PickClear(&edpk.imports), Ed_PickCatFree();
     W3_FreeJassData(&edpk.sounds);
     free(edpk.hits), edpk.hits = NULL, ARRAY_COUNT(edpk.hits) = 0, edpk.cap = 0;
 }
@@ -150,6 +153,7 @@ void Ed_PickLoad(stbIniCache_t const *data, stbIniCache_t const *strings) {
     Ed_PickFree();
     FOR_LOOP(t, PX_SOUND) Ed_Resolve(strings, ed_pick_keys[t], edpk.text[t]);
     Ed_OwnStrings(&ed_pick_keys[PX_SOUND], 1, &edpk.text[PX_SOUND]);
+    Ed_PickCatLoad(strings);
     edpk.sounds = (w3JassData_t){ .read = Ed_MapRead, .release = Ed_MapRelease };
     FOR_LOOP(k, data ? PK_KINDS : 0) {
         cstring_t value;
@@ -301,8 +305,9 @@ uint32_t Ed_PickList(cstring_t type, bool imported, cstring_t query) {
         Ed_PickImports((edPickKind_t)k);
         FOR_LOOP(i, ARRAY_COUNT(edpk.imports.e)) Ed_PickKeep(&edpk.imports.e[i], query);
     } else {
-        FOR_LOOP(i, ARRAY_COUNT(edpk.extra[k].e)) Ed_PickKeep(&edpk.extra[k].e[i], query);
-        FOR_LOOP(i, ARRAY_COUNT(edpk.files[k].e)) Ed_PickKeep(&edpk.files[k].e[i], query);
+        /* an icon of the game data shows under the category chosen (ed_object_pickcat.c) */
+        FOR_LOOP(i, ARRAY_COUNT(edpk.extra[k].e)) if (k != PK_ICON || Ed_PickCatKeeps(edpk.extra[k].e[i].path)) Ed_PickKeep(&edpk.extra[k].e[i], query);
+        FOR_LOOP(i, ARRAY_COUNT(edpk.files[k].e)) if (k != PK_ICON || Ed_PickCatKeeps(edpk.files[k].e[i].path)) Ed_PickKeep(&edpk.files[k].e[i], query);
     }
     if (query && *query) qsort(edpk.hits, ARRAY_COUNT(edpk.hits), sizeof(*edpk.hits), Ed_PickOrder);
     return ARRAY_COUNT(edpk.hits);
@@ -318,6 +323,7 @@ cstring_t Ed_PickName(uint32_t i) {
 
 void Ed_PickOpen(void) {
     edpk.query[0] = edpk.shown[0] = edpk.last[0] = '\0', edpk.focus = true;
+    Ed_PickCatSet(0); /* Any: nothing hidden as it opens */
     cstring_t const value = Ed_PickShown(edoe.value); /* a model list's first entry */
     edpk.imported = ed.doc.open && value[0] && W3Map_Find(&ed.doc.map, value); /* the value's own tab */
 }
@@ -336,8 +342,8 @@ static bool Ed_PickRows(edPickKind_t k, w3ObjField_t const *f, float x, float y,
     float const rh = grid ? ED_PICK_ICON + 4 : EDP_ROW_H;
     char shown[sizeof(edpk.shown)];
     bool twice = false;
-    /* a new filter or tab shows its list from the top */
-    snprintf(shown, sizeof(shown), "%c%s", edpk.imported ? 'I' : 'G', edpk.query);
+    /* a new filter, tab or category shows its list from the top */
+    snprintf(shown, sizeof(shown), "%c%c%s", edpk.imported ? 'I' : 'G', 'a' + (char)Ed_PickCat(), edpk.query);
     if (strcmp(shown, edpk.shown)) nk_group_set_scroll(nk, "objpicklist", 0, 0), memcpy(edpk.shown, shown, sizeof(shown));
     Ed_Put(x, y, w, h);
     if (!nk_list_view_begin(nk, &v, "objpicklist", NK_WINDOW_BORDER, (int)rh, (int)((n + cols - 1) / cols))) return false;
@@ -390,6 +396,8 @@ void Ed_PickDialog(w3ObjField_t const *f) {
             } else if (!labels && nk_select_label(nk, edpk.text[t ? PX_INTERNAL : PX_IMPORTED], NK_TEXT_CENTERED, edpk.imported == !t))
                 edpk.imported = !t;
         }
+        /* the game data's icons by category, at the tabs' row's end; the map's imports have none */
+        if (grid && !edpk.imported) Ed_PickCatCombo(w - ED_PICK_PAD - ED_PICK_CAT, ED_PICK_PAD, ED_PICK_CAT);
         Ed_Put(ED_PICK_PAD, 2 * ED_PICK_PAD + EDP_ROW_H, ED_PICK_LABEL, EDP_ROW_H), nk_label(nk, edpk.text[PX_FILTER], NK_TEXT_LEFT);
         /* the filter takes the keyboard as the dialog opens, not in the frame of the press that opened it */
         if (edpk.focus && !(left->clicked && left->down)) nk_edit_focus(nk, NK_EDIT_FIELD), edpk.focus = edoe.focus = false;

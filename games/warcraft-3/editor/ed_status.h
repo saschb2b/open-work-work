@@ -1,6 +1,6 @@
 /*
  * ed_status.h - what the status bar says about the pointer, the tool and the selection (ed_status.c,
- * docs/editor/shell.md). ed_we.c hands it the strings, ed_ui.c draws its line left of the last error.
+ * docs/editor/shell.md) and the bar itself. ed_we.c hands it the strings, ed_ui.c calls the bar each frame.
  */
 #ifndef ed_status_h
 #define ed_status_h
@@ -16,5 +16,8 @@ void Ed_LoadStatus(stbIniCache_t const *ini);
  * map, the chosen brush or the object a click places, the selected object's name; empty without a map or with none
  * of them. */
 void Ed_StatusInfo(char *out, size_t size);
+/* The status bar along the window's foot: the line above and the last error left, the map's own line right, each
+ * cut to its cell with an ellipsis. */
+void Ed_StatusBar(void);
 
 #endif

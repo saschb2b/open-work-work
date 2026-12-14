@@ -232,7 +232,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 101: unitOrders_t.follow_gap replaces follow_far, the edge gap a follow stops on (native 241). */
 /* Browser version 102: channel_t.issued, a cast that published its own order (native 242). */
 /* Browser version 103: unitOrders_t.follow_goal and follow_since, a follow's last look (native 243). */
-static uint32_t const save_version = 103;
+/* Browser version 104: unitOrders_t.attack_ordered, an attack that is an Attack order on its target (native 244). */
+static uint32_t const save_version = 104;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -390,7 +391,9 @@ static uint32_t const save_version = 103;
  * record. */
 /* Version 243 adds unitOrders_t.follow_goal and follow_since: where the followed unit stood at the follow's last look,
  * and when the follow began, which sets its looks every 0.5 s (#1571). */
-static uint32_t const save_version = 243;
+/* Version 244 adds unitOrders_t.attack_ordered: whether the attack is an Attack order on its target, which keeps it,
+ * or a chase the unit began itself, which may take an enemy clearly nearer (crowd-melee.md). */
+static uint32_t const save_version = 244;
 
 #endif
 

@@ -9,7 +9,7 @@ COMMAND_SRCS := tests/test_runner.c tests/test_home.c tests/test_sys_log.c tests
 	$(WC3_TEST_DIR)/test_wc3data.c $(TEST_LAUNCHER_SRCS) $(TEST_EDITOR_SRCS) \
 	$(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c common/wc3prepare.c \
 	client/cl_screenshot.c client/cl_launcher.c client/cl_launcher_draw.c client/cl_launcher_pad.c \
-	client/cl_launcher_skin.c client/cl_editor.c client/cl_editor_input.c client/cl_editor_bridge.c \
+	client/cl_launcher_size.c client/cl_launcher_skin.c client/cl_editor.c client/cl_editor_input.c client/cl_editor_bridge.c \
 	common/sys_parent.c common/sys_log.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) \
 	client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c \
 	common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c

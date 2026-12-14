@@ -126,7 +126,6 @@ static bool launcher_active;   /* the launcher loop runs: its commands answer */
 #define LN_FRAME_MS 16     // milliseconds; a frame with the window in front, about 60 a second
 #define LN_IDLE_MS 100     // milliseconds; a frame while another window (the game it started) has the focus
 #define LN_BG_MS 250       // milliseconds; poll interval while paused behind a running child in Steam Deck Game Mode
-#define LN_WINDOW_H 720    // screen points; the window's least height: the page's own 720-pixel grid (SETUP_PX)
 #define LN_HOVER_IN 9.5f   // per second; hover ramp-up speed (~105 ms to full glow)
 #define LN_HOVER_OUT 6.5f  // per second; hover fade-out speed (~150 ms to rest)
 #define LN_PRESS_DECAY 7.5f // per second; click recoil decay speed (~130 ms)
@@ -811,20 +810,6 @@ static void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out) {
         out->editor |= !strcmp(argv[i], "-editor");
         out->direct |= CL_LauncherDirectArg(argv[i]);
     }
-}
-
-size2_t CL_LauncherWindowSizeScaled(size2_t area, float scale, bool fill) {
-    float const s = MAX(1.0f, MIN(4.0f, scale));
-    uint32_t const base_h = (uint32_t)roundf(LN_WINDOW_H * s);
-    uint32_t h = MAX(base_h, area.height / 2), w = h * 16 / 9;
-    if (fill) return area;
-    if (w * 10 > area.width * 9) w = area.width * 9 / 10, h = w * 9 / 16;
-    if (h * 10 > area.height * 9) h = area.height * 9 / 10, w = h * 16 / 9;
-    return (size2_t){ w, h };
-}
-
-size2_t CL_LauncherWindowSize(size2_t area, bool fill) {
-    return CL_LauncherWindowSizeScaled(area, 1.0f, fill);
 }
 
 static float CL_LauncherScale(void) {

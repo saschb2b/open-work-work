@@ -239,10 +239,12 @@ static uint32_t ai_bot_target_priority(edict_t const *self, edict_t const *targe
 /* The nearest enemy, or with skip the nearest that skip leaves: it is asked only of a candidate that would beat the
  * best so far, so an expensive test (G_FindOpenEnemy's) runs a few times, not once per enemy in range. */
 static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t *, edict_t *)) {
-    /* A standing guard in 1.29.2 acquires on contact between the two collision edges (#1114).
-     * BoxEdicts already includes the target's bounds. The old centre test missed passing workers. */
-    bool const guard = self->orders && self->orders->creep_guard_enabled && self->currentmove &&
-        self->currentmove->think == ai_stand && radius > 0;
+    /* A standing unit in 1.29.2 acquires on contact between the two collision edges (#1114).
+     * BoxEdicts already includes the target's bounds. The old centre test missed passing workers. Fix: only a camp's
+     * creep took the edges; a player's standing Footman measured centres, 491 at most where 1.29.2's took Peasants
+     * walking in up to 536 away (acquire-walk-in-player.j), so a crowd's back rank stood out of the fight
+     * (crowd-melee.md). */
+    bool const guard = self->currentmove && self->currentmove->think == ai_stand && radius > 0;
     float const reach = guard ? radius + self->collision : radius;
     ai_current_entity = self;
     box2_t const sightbox = {
@@ -283,6 +285,16 @@ static bool ai_enemy_shut(edict_t *self, edict_t *ent) { return ent == self->goa
 /* The nearest enemy in range other than the current target whose straight way is not shut by standing bodies: where
  * a chaser stalled behind the crowd round its target turns (attack_retarget_in_crowd, crowd-melee.md). */
 edict_t *G_FindOpenEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, ai_enemy_shut); }
+
+#define AI_RETARGET_MARGIN 100.0f // world units; BZ_COMPAT_GUESS: how much closer a new target must be than the chase's
+
+/* The nearest enemy in acquisition range at least AI_RETARGET_MARGIN closer than the chase's target, or NULL: the
+ * margin keeps two enemies at about the same distance from swapping the chase on every acquisition interval. A
+ * creep's chase (creep_guard_retarget) and an attack-move's (attack_retarget_nearer, crowd-melee.md) take it. */
+edict_t *G_FindNearerEnemy(edict_t *self, float limit) {
+    limit = MIN(G_AcquisitionRange(self), limit - AI_RETARGET_MARGIN);
+    return limit > 0.0f ? G_FindNearestEnemy(self, limit) : NULL;
+}
 
 void ai_stand(edict_t *self) {
     if (!(self->svflags & SVF_MONSTER))
@@ -733,7 +745,6 @@ static bool creep_guard_reacquire(edict_t *unit) {
  * order; an explicit order leaves the combat phase, so the tick never gets here. The leash timers stay as they are.
  * BZ_COMPAT_GUESS: the rule and its margin are not in any data file; they keep two enemies at about the same
  * distance from swapping the chase on every acquisition interval. */
-#define CREEP_RETARGET_MARGIN 100.0f // world units; BZ_COMPAT_GUESS: how much closer a new target must be
 static void creep_guard_retarget(edict_t *unit) {
     float const radius = creep_guard_misc("CreepCallForHelp", 600.0f);
     edict_t *cur = unit->goalentity, *best = NULL;
@@ -741,7 +752,7 @@ static void creep_guard_retarget(edict_t *unit) {
     if (!cur || !unit->currentmove->travel || !G_ShouldAcquireThisFrame(unit) || (unit->aiflags & AI_IMMOBILE) ||
         G_UnitQueuedOrderCount(unit) || creep_guard_lured(unit) || !S_AttackTargetOutOfRange(unit) ||
         S_UnitAbilityEvent(unit, A_NO_ACQUIRE)) return;
-    limit = Vector2_distance(&cur->s.origin2, &unit->s.origin2) - CREEP_RETARGET_MARGIN;
+    limit = Vector2_distance(&cur->s.origin2, &unit->s.origin2) - AI_RETARGET_MARGIN;
     FOR_LOOP(i, S_UnitAbilityEvent(unit, A_NO_RETALIATE) ? 0 : globals.num_edicts) {
         if (g_edicts + i == cur || !creep_guard_is_assailant(unit, g_edicts + i, radius)) continue;
         dist = Vector2_distance(&g_edicts[i].s.origin2, &unit->s.origin2);

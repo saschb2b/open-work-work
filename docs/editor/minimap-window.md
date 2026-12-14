@@ -24,6 +24,9 @@ World Editor's `WESTRING_MENU_MINIMAP`, now shows the open map's minimap with th
   the map), and holding the button drags it along, also when the pointer leaves the picture. A press that began
   elsewhere does nothing here, and a press here does not reach the map under the window.
 - **Folding it away.** The title bar's button folds the window to its title.
+- **Sharing the left dock.** The Outliner above keeps room for `ED_OUT_MIN_ROWS` whole rows (`Ed_MiniSide`): in a
+  short window the picture shrinks below 192 pixels, down to `ED_MINI_MIN` (96), and below that the window folds
+  to its title by itself, opening again when the window grows ([small windows](fit.md#small-windows)).
 
 **TODO, not compared with World Editor 1.29.2:** its minimap window floats, is sized by hand and is switched in the
 Window menu, which this editor does not have yet; here the window has a fixed place and a picture 192 pixels a

@@ -13,7 +13,9 @@ the data comes from. To click, type, cheat and take several shots, give it an [i
 instead of writing a driver of your own.
 
 `tools/oww.py shot` takes `menu`, any `menu_<scene>` command, or a map path (`Maps/(4)LostTemple.w3m`,
-`Maps/Campaign/Human01.w3m`); 60 frames are about one second (menus settle by 360, maps by 900). Any scripted run
+`Maps/Campaign/Human01.w3m`), or `editor:<map path>` for the map editor on that map (a copy in `--home`'s `Maps/`:
+the editor saves in place; its input verbs are the [editor's scripted control](editor/scripted-control.md));
+60 frames are about one second (menus settle by 360, maps by 900). Any scripted run
 needs `+set cl_camera_edge_scroll 0`: with the mouse outside the window the camera scrolls into the fog of war and
 the world looks black (oww and lan_pair set it). A running game takes console commands from the file named by
 `com_cmdfile` (`click <Frame>` works with `OWW_UI_TEST=1`). The game deletes the file once it has run it: write the
@@ -24,7 +26,7 @@ over a second is enough). On Windows a built program finds its DLLs through `PAT
 `tools/oww.py shot START --base [REF]` shoots the scene twice, with this checkout's build and with REF's (default:
 the merge-base with `origin/dev`), built in one detached worktree that every worktree shares, the main checkout's
 `build/baseline/src`, so only the first baseline build on the machine is a full one; a lock lets one session check
-it out, build and shoot at a time, and another waits. `tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]` puts pictures side by side
+it out, build and shoot at a time, and another waits. With `--do` the script runs on both builds. `tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]` puts pictures side by side
 and prints where and how much they differ, in place of a throwaway Pillow script; `tools/oww.py media PR FILE...`
 puts them on `pr-media` ([pull requests](pull-requests.md#the-pr-media-branch)).
 

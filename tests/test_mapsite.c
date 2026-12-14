@@ -450,3 +450,85 @@ TEST(mapsite, browser_downloads_a_map_larger_than_128_mib) {
     snprintf(path, sizeof(path), "%s/DotA_Allstars_7.07b1.w3x", feed), remove(path);
     free(search), free(page), free(huge);
 }
+
+/* =========================================================================
+ * The info pane of a map not on disk: its description as it fits a text box, and its preview without FFmpeg.
+ * ========================================================================= */
+
+/* The description keeps one empty line between paragraphs and writes the site's typography in ASCII, which
+ * Warcraft III's font has. Every blank line an author typed used to stay (pushing the text out of its box), an
+ * entity such as &#8217; became a space ("Don t") and a UTF-8 apostrophe drew as a box. */
+TEST(mapsite, description_cleaned_for_the_glue_font) {
+    static char const html[] = "<h1 class=\"x\">Gloam</h1><div>by <span class=\"font-bold\">Theo</span></div>"
+                               "<div class=\"mt-1\">\r\n\r\nDon&#8217;t wait &#8211; \xe2\x80\x9cplay\xe2\x80\x9d\xe2\x80\xa6"
+                               "\r\n\r\n\r\n\r\n  www.example.org  \r\n\xc3\xa9t\xc3\xa9\xe2\x80\x99s &#233;<br/>end</div>";
+    mapSiteMap_t *m = calloc(1, sizeof(*m));
+    T_ASSERT(MS_ParseMap(html, sizeof(html) - 1, m));
+    T_STREQ(m->desc, "Don't wait - \"play\"...\n\nwww.example.org\n\xc3\xa9t\xc3\xa9's\nend");
+    T_STREQ(m->author, "Theo");
+    free(m);
+}
+
+static bool row_preview_known(uint32_t row) {
+    menuMapSiteRow_t r;
+    for (uint32_t waited = 0; waited < TEST_MAPSITE_WAIT_MS; waited += 10)
+        if (CL_MapSiteRow(row, &r) && (r.preview[0] || r.no_preview)) return true;
+        else SDL_Delay(10);
+    return false;
+}
+
+/* The selected map's preview arrives in a build without FFmpeg (this suite's), through the system's libwebp, as a
+ * TGA of the picture's size in the user folder's cache; the row says no preview for one that cannot be decoded and
+ * does not ask the site for it again. Without FFmpeg every preview used to fail ("could not be decoded"), and a
+ * failed one was fetched again on each selection. */
+TEST(mapsite, preview_without_ffmpeg_and_not_asked_twice) {
+    size_t len = 0;
+    char *search = read_page("search-footmen.html", &len), *page = read_page("map-354818.html", &len);
+    char *webp = read_page("preview-16x8.webp", &len);
+    size_t const webp_len = len;
+    char feed[MAX_PATHLEN], path[2 * MAX_PATHLEN + 8];
+    uint8_t tga[18 + 16 * 8 * 4];
+    menuMapSiteRow_t row;
+    FILE *f;
+
+    T_ASSERT(search && page && webp);
+    snprintf(feed, sizeof(feed), "%s", Test_TempPath("mapsite-preview-feed"));
+    snprintf(engine.home, sizeof(engine.home), "%s", Test_TempPath("mapsite-preview-home"));
+    mkdir(feed, 0755), mkdir(engine.home, 0755);
+    snprintf(path, sizeof(path), "%s/search-1.html", feed), put_bytes(path, search ? search : "");
+    snprintf(path, sizeof(path), "%s/map-358240.html", feed), put_bytes(path, page ? page : "");
+    snprintf(path, sizeof(path), "%s/map-358239.html", feed), put_bytes(path, page ? page : "");
+    snprintf(path, sizeof(path), "%s/map-358240.webp", feed);
+    if ((f = fopen(path, "wb"))) fwrite(webp, 1, webp ? webp_len : 0, f), fclose(f);
+    snprintf(path, sizeof(path), "%s/map-358239.webp", feed), put_bytes(path, "RIFF\x20\0\0\0WEBPVP8 broken");
+    setenv("OWW_MAPSITE_FEED", feed, 1);
+    CL_MapSiteInit();
+
+    run_command("mapsite_search");
+    T_EQ(wait_browser(rows_loaded).count, 3u);
+    T_ASSERT(CL_MapSiteRow(0, &row) && !row.preview[0] && !row.no_preview); /* the screen says it is loading */
+    run_command("mapsite_select 0");
+    T_ASSERT(row_preview_known(0));
+    T_ASSERT(CL_MapSiteRow(0, &row) && !row.no_preview);
+    T_STREQ(row.preview, "cache\\mapsite\\358240.tga");
+    snprintf(path, sizeof(path), "%s/cache/mapsite/358240.tga", engine.home);
+    T_ASSERT((f = fopen(path, "rb")) != NULL);
+    T_EQ(f ? fread(tga, 1, sizeof(tga), f) : 0, sizeof(tga));
+    if (f) fclose(f);
+    T_EQ(tga[12] | tga[13] << 8, 16);
+    T_EQ(tga[14] | tga[15] << 8, 8);
+    T_EQ(tga[16], 32);
+    T_ASSERT(tga[18 + 2] > 150 && tga[18 + 0] < 90);             /* the left half's top-left pixel is red (BGRA) */
+    T_ASSERT(tga[18 + 15 * 4 + 0] > 150 && tga[18 + 15 * 4 + 2] < 90); /* the right half's is blue */
+
+    run_command("mapsite_select 1");
+    T_ASSERT(row_preview_known(1));
+    T_ASSERT(CL_MapSiteRow(1, &row) && row.no_preview && !row.preview[0]);
+    snprintf(path, sizeof(path), "%s/map-358239.webp", feed);
+    if ((f = fopen(path, "wb"))) fwrite(webp, 1, webp ? webp_len : 0, f), fclose(f);
+    run_command("mapsite_select 1"); /* the row's page and its failed preview are known: nothing is asked */
+    SDL_Delay(1500);
+    T_ASSERT(CL_MapSiteRow(1, &row) && row.no_preview && !row.preview[0]);
+    CL_MapSiteShutdown();
+    free(search), free(page), free(webp);
+}

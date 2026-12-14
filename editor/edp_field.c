@@ -2,6 +2,7 @@
  * edp_field.c - the Inspector's header, swatch drop-down and number with a Default toggle (editor/edp_field.h).
  */
 #include "editor/edp_field.h"
+#include "editor/edp_elide.h"
 #include "editor/edp_inspect.h"
 #include "editor/edp_theme.h"
 #include <stdio.h>
@@ -28,7 +29,7 @@ static float Edp_TextW(struct nk_context *nk, cstring_t text) {
 static void Edp_FieldLabel(struct nk_context *nk, cstring_t label, bool stack) {
     if (stack) nk_layout_row_dynamic(nk, EDP_ROW_H, 1);
     else nk_layout_row(nk, NK_DYNAMIC, EDP_ROW_H, 2, edp_columns);
-    nk_label_colored(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
+    Edp_LabelElided(nk, label, NK_TEXT_LEFT, Edp_Theme()->text_muted);
 }
 
 /* The object's icon at the left, two rows high, its name over a muted line beside it; without an icon the texts take

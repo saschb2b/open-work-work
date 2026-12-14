@@ -18,6 +18,7 @@ static struct {
 } runtimes[MAX_LAYOUT_OBJECTS];
 
 #define UI_LISTBOX_FRAME_ROWS "FRAME_ROWS"
+#define MAX_UI_TEXT_ELLIPSIS 512 // bytes; the longest cut SCR_EllipsisText builds, past a JASS title's 256 with codes
 
 static bool SCR_IsFrameRowsList(uiFrame_t const *frame) {
     uiListBox_t const *list;
@@ -462,6 +463,31 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                 .flags = label->flags & UILABEL_CUT_AT_WRAP ? DRAW_CUT_AT_WRAP : 0,
                 .maxLines = (uint8_t)(label->flags >> UILABEL_LINES_SHIFT),
                 .textWidth = avl_width);
+}
+
+/* Bytes of the token at `p` a cut must not split: a |cAARRGGBB colour code, a |r or |n, or one UTF-8 character. */
+static size_t SCR_TextTokenLength(cstring_t p) {
+    uint8_t const c = (uint8_t)*p;
+    if (c == '|' && (p[1] == 'c' || p[1] == 'C') && strspn(p + 2, "0123456789abcdefABCDEF") >= 8) return 10;
+    if (c == '|' && p[1] && strchr("rRnN", p[1])) return 2;
+    return c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+}
+
+/* A UILABEL_ELLIPSIS text wider than `width`: the most whole characters that fit with "..." after them, as 1.29.2
+ * cuts a timer dialog's long title before its time ("Next Payload ..."); the text itself when it fits. Measured on
+ * one line with the label's font, so a colour code takes no room. The result lives until the next call. */
+cstring_t SCR_EllipsisText(uiFrame_t const *frame, float width, cstring_t text, uiLabel_t const *label) {
+    static char cut[MAX_UI_TEXT_ELLIPSIS];
+    drawText_t dt = SCR_GetDrawText(frame, width, text, label);
+    size_t fit = 0, len = 0;
+    if (!text || re.GetTextSize(&dt).x <= width) return text;
+    for (dt.text = cut; text[len] && len + 4 < sizeof(cut); fit = len) {
+        len += SCR_TextTokenLength(text + len);
+        snprintf(cut, sizeof(cut), "%.*s...", (int)len, text);
+        if (re.GetTextSize(&dt).x > width) break;
+    }
+    snprintf(cut, sizeof(cut), "%.*s...", (int)fit, text);
+    return cut;
 }
 
 /* A UIFLAG_SIZE_TO_CONTENT text frame keeps its authored height as the box of its first line: every further line,

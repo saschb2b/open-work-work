@@ -23,7 +23,11 @@ edits of the file's text; pure, shared by the menu and the tests), `games/warcra
 | Card | the unit (its command card), the Build button's name (build menu), Hero Abilities (learn menu) | only the cards the unit has |
 
 Below the rows the card is drawn as the 4 by 3 command card: each button's icon (`Art`, `Researchart` on the learn
-menu; the commands' `Art` is a `war3skins.txt` key such as `CommandMove`) and its key in the corner. A click on a
+menu; the commands' `Art` is a `war3skins.txt` key such as `CommandMove`) and its key in the corner, on a black
+square at 88% opacity (`HotkeysPlate<N>`, `Textures\Black32.blp`). The plate keeps the yellow letter above 10:1 and
+a conflict's red above 4.5:1 even over white art; drawn straight on the icon, the letter vanished on Flame Strike's
+orange or Repair's yellow corners (#1348, `test_menu_hotkeys_plate.c`). The menu's text draw ignores FDF
+`FontShadowOffset`, so a shadow was not an option. A click on a
 button shows `?` and waits for a key: a letter or a digit binds it, Esc keeps the old one (`menu_hotkeys cell N`,
 then `OptionsMenu_HotkeysKey`). A key that another button of the same card also has is shown red on both and the note
 below the card names the other button: CustomKeyInfo.txt says only one of them works. The binding is kept anyway

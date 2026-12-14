@@ -13,12 +13,13 @@ static inline void Tool_CloseFile(handle_t file);
 static inline bool Tool_ExtractFile(handle_t const *archives, size_t count, cstring_t toExtract, cstring_t extracted);
 static inline bool Tool_FileExists(handle_t const *archives, size_t count, cstring_t fileName);
 static inline void Tool_CloseArchives(handle_t *archives, size_t count);
+static inline int Tool_ReadArchiveFile(handle_t const *archives, size_t count, cstring_t fileName, void **buf);
 #endif
 
 static inline handle_t Tool_MemAlloc(long size);
 static inline void Tool_MemFree(handle_t mem);
-void *Tool_XMalloc(size_t size);
-void *Tool_XRealloc(void *ptr, size_t size);
+static inline void *Tool_XMalloc(size_t size);
+static inline void *Tool_XRealloc(void *ptr, size_t size);
 static inline char *Tool_XStrdup(char const *s);
 
 static inline void Tool_NormalizeSlashes(char *path, char slash);
@@ -120,6 +121,22 @@ static inline void Tool_CloseArchives(handle_t *archives, size_t count) {
         }
     }
 }
+
+/* A file of the archives read whole into a malloc'd buffer (free it) that ends in a NUL after the file's last byte,
+ * so a text table (INI, SLK) goes straight to a parser that measures it with strlen; binary readers ignore the byte.
+ * maptool read exactly the file's size and the INI parser's strlen ran past it (#1463). Returns the file's size,
+ * or -1 with *buf NULL when no archive has the file or the read comes up short. */
+static inline int Tool_ReadArchiveFile(handle_t const *archives, size_t count, cstring_t fileName, void **buf) {
+    handle_t file = Tool_OpenFile(archives, count, fileName);
+    uint32_t got = 0;
+    *buf = NULL;
+    if (!file) return -1;
+    uint32_t const size = SFileGetFileSize(file, NULL);
+    bool const ok = (*buf = malloc((size_t)size + 1)) && SFileReadFile(file, *buf, size, &got, NULL) && got == size;
+    Tool_CloseFile(file);
+    if (!ok) return free(*buf), *buf = NULL, -1;
+    return ((char *)*buf)[size] = '\0', (int)size;
+}
 #endif
 
 static inline handle_t Tool_MemAlloc(long size) {
@@ -135,7 +152,8 @@ static inline void Tool_MemFree(handle_t mem) {
     free(mem);
 }
 
-void *Tool_XMalloc(size_t size) {
+/* static inline as every helper here: two test files of one program include this header (test-core). */
+static inline void *Tool_XMalloc(size_t size) {
     void *ptr = calloc(1, size ? size : 1);
     if (!ptr) {
         fprintf(stderr, "Out of memory\n");
@@ -144,7 +162,7 @@ void *Tool_XMalloc(size_t size) {
     return ptr;
 }
 
-void *Tool_XRealloc(void *ptr, size_t size) {
+static inline void *Tool_XRealloc(void *ptr, size_t size) {
     void *next = realloc(ptr, size ? size : 1);
     if (!next) {
         fprintf(stderr, "Out of memory\n");

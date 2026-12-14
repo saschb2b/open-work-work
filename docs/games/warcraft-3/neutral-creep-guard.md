@@ -69,11 +69,12 @@ weapon's reach (`S_AttackTargetOutOfRange`, range buffer included), it takes a n
 1. the nearest enemy with a live Attack order on the creep or its camp;
 2. else the nearest enemy its own acquisition scan finds (`G_FindNearestEnemy` at `G_AcquisitionRange`).
 
-Either must be at least `CREEP_RETARGET_MARGIN` (100) closer than the current target. The rule and the margin are a
+Either must be at least `AI_RETARGET_MARGIN` (100) closer than the current target. The rule and the margin are a
 guess (`BZ_COMPAT_GUESS`): no data file states them, and the margin only keeps two enemies at about the same
 distance from swapping the chase every interval. A creep mid-swing, an immobile creep, one with a queued order and
 a lured creep keep their target. An explicit or scripted Attack puts the creep out of the combat phase, so it never
-switches; a player's unit never runs the creep guard. The leash timers are not reset by the new target, so with
+switches; a player's unit never runs the creep guard. A player's chase takes a nearer enemy by a rule of its own
+with the same margin ([crowd melee](crowd-melee.md#the-front)), which leaves a camp's creeps to this one. The leash timers are not reset by the new target, so with
 nobody else to take the creep chases until the leash sends it home.
 
 ### When a returning creep is hit
@@ -339,8 +340,9 @@ walking in from 700 every few seconds, the step no multiple of 0.5 s:
   distance at the first scan falls anywhere from the range down by that much. The engine's delays sat a frame
   later until the event ran at the scan; its 0.01 s `in` timer still fires on 100 ms frames, so its "after within
   500" is a frame's skew, not the scan's ([#1338](https://github.com/saschb2b/open-work-work/issues/1338)).
-- **The range reaches the edge of the target.** A Peasant was acquired up to 541 from a creep of 500 acquisition
-  range, centre to centre. The engine's farthest is 548, 500 plus both collision radii as `guard-range.j` measured
+- **The range reaches the edge of the target**, for every standing unit, not only a creep
+  (`acquire-walk-in-player.j`, [crowd melee](crowd-melee.md#the-front)). A Peasant was acquired up to 541 from a
+  creep of 500 acquisition range, centre to centre. The engine's farthest is 548, 500 plus both collision radii as `guard-range.j` measured
   above (529 while the event came a frame, 19 of a Peasant's walk, late).
 - **1.29.2's phase drifts slowly**, by 0.008 to 0.009 s per round in both probes. Its scans fall on its own game
   steps, not on an exact 0.5 s grid. The engine's are exact.

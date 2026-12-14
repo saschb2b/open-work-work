@@ -24,9 +24,12 @@ Retail ran through `python3 tools/oww.py retail MAP --result NAME.txt`; ours ran
 
 ## Group retreat
 
-1.29.2 orders every member of the attack captain to move to its home at once, without a script call, when the hit
-points of the enemies near it reach about 1.5 times its own. That happens on contact, at or before the first hit, or
-mid-fight once losses tip the sums. There is no persistence delay.
+1.29.2 orders every member of the attack captain to move to its home at once, without a script call, in the tick one
+of them takes a hit while the hit points of the enemies near it are over 1.5 times its own. Picking targets is not
+enough: against 12, U0 got its attack order at 7.51 s and turned at the first hit it took, 8.31 s. Against 6 (exactly
+1.5) U1's own first hit at 7.758 s changed nothing, and the hit it took at 7.789 s turned the group in that tick. The
+same happens mid-fight once losses tip the sums. There is no persistence delay. Two idle Murlocs 1080 to 1320 from the fight did not
+count: against 5 they would have tipped the sums on contact, and retail fought on.
 
 | Foes | 1.29.2 | Own / enemy hit points then |
 |---|---|---|
@@ -37,25 +40,32 @@ mid-fight once losses tip the sums. There is no persistence delay.
 | 8, 12, 16 | retreat at 8.2 to 8.3 s, at the first hit | 1680 / 3360 to 6720 |
 
 When the enemy chases, the group turns and attack-moves at it, then retreats again every 2 to 3 s while the ratio
-holds. Ours never retreated in any of the eight scenes (#1621).
+holds. Ours retreated to map (0, 0), 2.5 s after its Footmen picked targets: `InitAssault` cleared the home
+`SetCaptainHome` had set, and the turn waited on a persistence guess counted from target pick-up. Both are fixed (#1621; `t_captain_retreat.c`); the chase-and-turn is not (#1633).
 
 ## Home after a cleared goal
 
 When the last enemy at the goal dies, 1.29.2 orders every member to move to the attack captain's home in the same frame
 (after 1, 3 and 4 foes alike), although the script never calls `CaptainGoHome`. While enemies remain, each kill
-re-issues an attack-move (851983) at the remaining enemies. Ours leaves the group at the goal (#1622).
+re-issues an attack-move (851983) at the remaining enemies. Ours left the group at the goal; it now walks home in
+the frame of the last kill (#1622, `G_BotCaptainKilled`, `t_captain_goal_cleared.c`). The re-issued attack-move is
+not done.
 
 ## Order events
 
 A trigger on `EVENT_PLAYER_UNIT_ISSUED_*_ORDER` sees each captain order in 1.29.2:
 
-- the 851974 before each order;
-- `move` to gather;
-- `AImove` (851988) to the `CaptainAttack` goal;
-- `attack` (851983) at the enemy;
-- `move` home.
+- at `AddAssault`, the nameless immediate order 851974, then `move` (851986) as a target order on a widget near the
+  members (scene of 3 foes: members' centre -1002,192, widget -991,233);
+- `AImove` (851988) to the `CaptainAttack` goal, which then reads as the current order;
+- `attack` (851983) at one enemy's position, 3 s after the AImove and at kills (#1734);
+- `move` home, at a retreat or a cleared goal.
 
-Ours fires none of them for captain orders, and its captain units read `move` (851986) as their current order (#1623).
+A unit also fires 851974 in the frame its own attack target dies, killers only (#1737).
+
+Ours now fires `AImove` at `CaptainAttack` and `move` home at a retreat, a cleared goal and `CaptainGoHome`
+(`t_captain_order_events.c`). It does not gather at `AddAssault` (no order, no event) and does not re-target (#1623,
+#1734).
 
 ## Allied defence
 
