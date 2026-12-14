@@ -221,7 +221,18 @@ The World Editor can set a placed creep's acquisition range in `war3map.j` with
 
 `SetUnitAcquireRange` and `GetUnitAcquireRange` write and read `runtime.acquisition_range`, the same value the
 Reforged unit field `uacq` reaches. `GetUnitDefaultAcquireRange` returns the unit type's `UnitWeapons.acquire`,
-whatever the setter stored. The setter stores the script's value as given, without the spawn-time sight clamp.
+whatever the setter stored. The setter stores the script's value as given, without the spawn-time sight clamp,
+except a value of 50 or less, which 1.29.2 refuses: the unit keeps the range it had, the type's or one set before
+(#1740, `tools/parity/probes/acquire-zero.j`, `wc3_acquire_floor.*`).
+
+| Set (Footman, type 500) | `GetUnitAcquireRange` after | Walked by 4 s to a held enemy at 300 |
+|---|---|---|
+| 0, 1, 50 | 500 | 153 |
+| 300, then 0 or 50 | 300 | 153 |
+| 51, 60, 88, 90, 100, 199 | the value set | 0 |
+
+A Rifleman (type 600) takes 80, 100 and 300 and refuses 50 alike: the floor is one constant, not the weapon range.
+Before, a script's `SetUnitAcquireRange(u, 0)` left a unit that never acquired anything.
 
 The range limits only what an idle creep picks by itself. Retaliation (`T_Damage`), the camp's call for help, a
 started construction and Monster Lure do not go through acquisition, so a creep hit from 300 away answers although
