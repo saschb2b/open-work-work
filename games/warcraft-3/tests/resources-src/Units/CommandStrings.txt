@@ -45,6 +45,7 @@ Targetair=Must target an air unit.
 Targethero=Must target a Hero.
 Resistantskin=This unit has Resistant Skin.
 TestTrigstr=TRIGSTR_0
+Herodeath=%s the %s (level %d) has fallen.,%s the %s (level %d) has been slain.,%s the %s (level %d) has been killed.,%s the %s (level %d) has fallen.
 [Acan]
 Art=TestUI\\CommandButtons\\BTN-Acan.blp
 

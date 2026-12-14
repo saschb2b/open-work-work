@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/hero_death.h"
 #include "units/hero_morph.h"
 #include "units/upgrade_effect.h"
 #ifdef WC3_SC2API
@@ -154,6 +155,7 @@ void unit_begin_decay(edict_t *self) {
         ((self->aiflags & AI_CORPSE_NO_DECAY) || !data || !(data->deathType & UNIT_DEATH_TYPE_DECAY));
 
     if (hero) {
+        G_HeroDeathMessage(self); /* 1.29.2 printed Herodeath here, at the death time's end; Open Work Work printed none */
         unit_set_decay_move(self, &unit_move_dissipate);
         self->wait = unit_decay_wait(game.constants.dissipateTime);
         return;
