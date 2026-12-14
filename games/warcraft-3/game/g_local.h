@@ -5441,6 +5441,8 @@ void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller);
 uint32_t G_ItemUseCode(edict_t const *item);
 bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim);
 bool G_ScriptUseItem(edict_t *unit, edict_t *item);
+#define ORDER_ID_USESLOT1 852008 // order id; 1.29.2's useslot1, an item's use in inventory slot 1 (2..6 follow); not in this engine's order table
+void G_PublishItemSlotOrder(edict_t *unit, int32_t slot, spellTarget_t const *st);
 uint32_t G_ItemTypeFromClass(cstring_t cls);
 
 // g_stock.c / neutral shops

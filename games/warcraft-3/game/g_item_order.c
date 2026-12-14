@@ -95,6 +95,17 @@ bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim) {
     return taken;
 }
 
+/* The issued-order events of an item's use: its inventory slot's order, useslot1..6, at the use's target (#1552).
+ * 1.29.2 issued them for a script's UnitUseItemPoint (point), UnitUseItemTarget (target) and UnitUseItem of a potion
+ * (immediate), 852010 for a Flare Gun in slot 3 (tools/parity/probes/item-use-order.j), and the order was the unit's
+ * current order until the use's effect. An item's click and a script's use share the click path, which issued none. */
+void G_PublishItemSlotOrder(edict_t *unit, int32_t slot, spellTarget_t const *st) {
+    uint32_t const id = ORDER_ID_USESLOT1 + (uint32_t)slot;
+    if (st->type == SPELL_TARGET_UNIT) G_PublishIssuedTargetOrder(unit, id, st->entity, unit->s.player, NULL);
+    else if (st->type == SPELL_TARGET_POINT) G_PublishIssuedPointOrder(unit, id, &st->point, unit->s.player, NULL);
+    else G_PublishIssuedImmediateOrder(unit, id, unit->s.player, NULL);
+}
+
 /* What common.j's UnitUseItem answers (#1525, tools/parity/probes/unit-use-item-salve.j): whether the use was taken for
  * an item whose ability takes nothing, and true without using it for one that takes a unit or a point (a Healing
  * Salve, a Wand of Lightning Shield, a Flare Gun), as 1.29.2 does. It answered false for those. An item the unit does
