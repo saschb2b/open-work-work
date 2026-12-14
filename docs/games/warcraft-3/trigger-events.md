@@ -165,9 +165,28 @@ at the start. A death in the simulation (combat, spells) still queues for the fr
 `CreateUnit`, `CreateUnitAtLoc`, `CreateUnitByName`, `CreateUnitAtLocByName` and `BlzCreateUnitWithSkin` run the new
 unit's order triggers the same way (`api_create_unit` in `api_unit.h`). In 1.29.2 a computer's new unit logged `stop`
 and 851974, a Priest `healon`, before the script's next line (#1256). The global the script assigns the result to is
-still null while those triggers run, as in retail. The region-enter trigger for the same unit ran on the next tick in
-retail, but ours runs it inside the call (#1275). A script's `Issue*` order still runs its trigger after the native
+still null while those triggers run, as in retail. Its region-enter triggers wait for the frame's pass
+([Region enter from CreateUnit](#region-enter-from-createunit)). A script's `Issue*` order still runs its trigger after the native
 returns (#1274). Test: `wc3_create_unit_orders_now.*`.
+
+## Region enter from CreateUnit
+
+A unit made by `CreateUnit` enters the regions it appears in. 1.29.2 evaluates each `TriggerRegisterEnterRegion`
+filter inside `CreateUnit`, so a UnitIndexer's filter has set `GetUnitUserData` by the script's next line. The
+trigger's condition and actions run on the event pass after the script. Probe `tools/parity/probes/create-unit-enter.j`
+(Lost Temple): one trigger with a passing filter, a condition and an action, and a second trigger whose filter refuses:
+
+```text
+1.29.2:  make footman, filter footman, refuse footman, made footman, make peasant, filter peasant, refuse peasant,
+         made peasant, cond footman, act footman, cond peasant, act peasant
+```
+
+`G_UnitEnteredWorldNow` (`g_events.c`) runs the filters and queues an `EVENT_GAME_ENTER_REGION` for each that
+passes. The `G_RunEventsNow` in `api_create_unit` runs the new unit's order triggers, but it holds region-enter
+events back and queues them again when it ends (`events_hold`). Ours ran condition and actions inside `CreateUnit`
+until #1275. Ours still evaluates every queued trigger's condition before any action on the pass (#1315). Whether a
+computer unit's order triggers run before or after its enter filters is not measured. Tests:
+`wc3_create_unit_enter_deferred.*`, `wc3_sync_enter_region.*`.
 
 ## Spell events
 
