@@ -364,8 +364,14 @@ before the order to a paused hero. Every arrow at an unseen Footman 650 to 948 a
 900 was taken. Searing Arrows at level 2 (`Rng2` 700) at a seen Footman 715 away was cast from where the hero
 stood (the engine walks into weapon range first, #1445). `S_AttackArmOneShot` refuses the order when
 `S_UnitIsHiddenFromPlayer` or `!G_FowPlayerCanHoverEntity`, the test `IsUnitVisible` makes; test:
-`games/warcraft-3/game/tests/t_arrow_fogged_target.c`. Ordinary unit-target spells at a unit in fog are not
-measured (#1446).
+`games/warcraft-3/game/tests/t_arrow_fogged_target.c`.
+
+Ordinary unit-target spells at a unit in fog are refused the same way (#1446).
+`tools/parity/probes/spell-fogged-target.j` ran Storm Bolt, Holy Light (at a Ghoul) and Life Drain by script at a
+unit 900 away with `IsUnitVisible` false: each `IssueTargetOrder` returned false, the order was kept and the hero
+stayed where it stood. All three at a seen unit 156 to 187 away were cast, and an Attack at the unseen Footman was
+taken. `S_IssueUnitTargetSpell`, the script's and the AI's order path, makes the arrows' test; a player's click
+cannot reach a fogged unit. Test: `games/warcraft-3/game/tests/t_spell_fogged_target.c`.
 
 The engine (`skills/s_arrow_cast.c`) begins the cast in `attack_melee` and `attack_ranged` when the swing carries
 an armed arrow (`S_AttackArmOneShot`'s one-shot status). It keeps the cast in `unitState_t.arrow_cast` (save 221).

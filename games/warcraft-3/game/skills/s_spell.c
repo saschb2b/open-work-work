@@ -2879,6 +2879,10 @@ bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
     range = S_SpellRange(code, level);
     if (!spell_validate(NULL, caster, code, level, unit, 0.0f, NULL) ||
         !S_SpellAllowsTarget(code, caster, unit)) return false;
+    /* Fix (#1446): an order at a unit its player cannot see was taken and walked to it. 1.29.2 refuses it, as it
+     * refuses an arrow there (tools/parity/probes/spell-fogged-target.j). */
+    if (S_UnitIsHiddenFromPlayer(unit, caster->s.player) || !G_FowPlayerCanHoverEntity(caster->s.player, unit))
+        return false;
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
     if (!S_SpellTargetInRange(caster, unit, range))
         return spell_begin_target_approach(caster, code, unit, NULL, NULL, 0);
