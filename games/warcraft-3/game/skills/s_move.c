@@ -48,6 +48,7 @@
 #define MOVE_TURN_STEP 30 // ms; retail's movement update period ("0.03" s, Warcraft III.exe 0x40d030): one global timer turns every mover by at most its turnRate once per update, 3 or 4 updates a 100 ms tick
 #define MOVE_TURN_EPOCH 3000 // ms; a common multiple of FRAMETIME and MOVE_TURN_STEP added to game time, so counting the updates of a tick that starts before time 0 needs no negative division
 #define MOVE_PATH_SERVICE 60 // ms; 1.29.2 serves path requests every two movement updates: 100 to 400 Shades ordered at once took their first steps in batches 0.06 s apart (path-queue.j, #1228)
+#define MOVE_PILE_HOP 18.0f // world units; 1.29.2's walker in a pile with its square ahead held first stepped this far out by a free side, for collision 0 and 16 alike (path-cost.j with gap 0, #1228)
 #define MOVE_PATH_BATCH 29 // requests; one service hands out this many paths, newest request first: 1.29.2's batches of Shades ordered 1200 away were 29 (path-queue.j, #1228); TODO: ordered 3400 away they were 33 to 41, so the real budget is a search cost not modelled yet
 #define BZ_MOVE_FALLBACK_RETRY_MS 500 // milliseconds; bounds repeated unreachable floods; used as the retry interval
 
@@ -1628,19 +1629,41 @@ static int move_path_newest(void const *a, void const *b) {
     return x < y ? 1 : x > y ? -1 : 0;
 }
 
-/* #1228: 1.29.2's walker made in a pile, with a unit's square on each of its four sides, leaves only once one of those
- * squares is free: the first of 10 or 20 units made on one point left at 0.22 or 0.34 s, after a neighbour had walked
- * out of its square, where the units beside a free square left at 0.04 to 0.16 s. This held for collision 0 (squares
- * of one cell) and 16 (two cells), so the sides are one square away (path-cost.j with gap 0, unit-placement-cells.md
- * "Leaving a pile"). A boxed walker's request waits and is asked again each tick. */
-static bool move_boxed_in(edict_t *self) {
-    static vec2_t const sides[4] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-    float const step = (float)CM_FootprintCells(self->collision) * CM_PathCellWorldSize();
+/* #1228: 1.29.2 leaves a pile square by square (path-cost.j with gap 0, unit-placement-cells.md "Leaving a pile",
+ * #1608). A walker whose square, moved one cell to any of its four sides, meets another unit's square waits: the first of 10 or 20 units
+ * made on one point left at 0.22 or 0.34 s, once a neighbour had stepped out of its square. A walker whose square
+ * towards its goal is held steps MOVE_PILE_HOP out to the free side that points most towards its goal first: the
+ * pile's top row north, its bottom row south, its west column west, for squares of one cell (collision 0) and two
+ * (collision 16) alike, and south before west for a goal east. Returns the side to leave by, -1 when boxed in;
+ * `ahead` is the side towards the goal and `dir` the picked side's direction. TODO: 1.29.2's walkers then go on stop and go, square by square (#1608);
+ * here they route as before once out. Two free sides at the same angle (north and south for a goal east) take the
+ * first in `sides`, not measured. */
+static int move_free_side(edict_t *self, int *ahead, vec2_t *dir) {
+    static vec2_t const sides[4] = { { 1, 0 }, { 0, -1 }, { -1, 0 }, { 0, 1 } };
+    float const step = CM_PathCellWorldSize();
+    vec2_t const to = self->goalentity ? Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2) : MAKE(vec2_t, 1, 0);
+    float top = -FLT_MAX, best = -FLT_MAX;
+    int pick = -1;
+    *ahead = 0;
     FOR_LOOP(i, 4) {
+        float const dot = Vector2_dot(&sides[i], &to);
         vec2_t const side = Vector2_mad(&self->s.origin2, step, &sides[i]);
-        if (G_CanRepositionUnitAt(self, &side)) return false;
+        if (dot > top) top = dot, *ahead = (int)i;
+        if (dot > best && G_CanRepositionUnitAt(self, &side)) best = dot, pick = (int)i, *dir = sides[i];
     }
-    return true;
+    return pick;
+}
+static bool move_boxed_in(edict_t *self) { int ahead; vec2_t dir; return move_free_side(self, &ahead, &dir) < 0; }
+
+/* Serves a walker's path request, first stepping it out of a pile by the free side when its way ahead is held. */
+static void move_grant_path(edict_t *self) {
+    int ahead;
+    vec2_t dir;
+    int const side = move_free_side(self, &ahead, &dir);
+    self->movement->path_request = 0;
+    if (side < 0 || side == ahead) return;
+    self->movement->displacement_target = Vector2_mad(&self->s.origin2, MOVE_PILE_HOP, &dir);
+    self->movement->displacement_active = true;
 }
 
 static void move_serve_paths(void) {
@@ -1655,7 +1678,7 @@ static void move_serve_paths(void) {
         if (ent->inuse && ent->movement && ent->movement->path_request && !move_boxed_in(ent)) wait[n++] = ent;
     }
     if (n > level.paths.left) qsort(wait, n, sizeof(*wait), move_path_newest);
-    for (uint32_t i = 0; i < n && level.paths.left; i++, level.paths.left--) wait[i]->movement->path_request = 0;
+    for (uint32_t i = 0; i < n && level.paths.left; i++, level.paths.left--) move_grant_path(wait[i]);
 }
 
 /* True once this walker's path request has been served; one asked after the tick's pass takes what budget is left,
@@ -1665,7 +1688,7 @@ static bool move_path_granted(edict_t *self) {
     move_serve_paths();
     if (!self->movement->path_request) return true;
     if (!level.paths.left || move_boxed_in(self)) return false;
-    level.paths.left--, self->movement->path_request = 0;
+    level.paths.left--, move_grant_path(self);
     return true;
 }
 

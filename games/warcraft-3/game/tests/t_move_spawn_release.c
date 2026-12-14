@@ -83,9 +83,10 @@ static void msr_check(int n, float collision, int lo, int hi) {
 TEST(wc3_move_spawn_release, a_boxed_unit_of_collision_0_waits_for_a_free_square) { msr_check(10, 0, 3, 3); }
 TEST(wc3_move_spawn_release, a_boxed_unit_of_collision_16_waits_for_a_free_square) { msr_check(10, 16, 3, 3); }
 
-/* 1.29.2: 0.34 s behind a second ring, in the fourth tick. */
+/* 1.29.2: 0.34 s behind a second ring, the update after its retry at 0.31 s; the engine steps in the tick that serves
+ * the request, an update sooner (#1491), so the third or fourth tick. */
 TEST(wc3_move_spawn_release, a_unit_behind_two_rings_waits_longer) {
-    msr_check(20, 0, 4, 5);
-    msr_check(20, 16, 4, 5);
+    msr_check(20, 0, 3, 4);
+    msr_check(20, 16, 3, 4);
 }
 #endif
