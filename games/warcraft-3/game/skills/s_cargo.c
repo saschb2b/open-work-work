@@ -415,7 +415,7 @@ static float cargo_load_range(edict_t *transport) {
 
 static bool cargo_target_in_range(edict_t *transport, edict_t *target) {
     float const range = cargo_load_range(transport);
-    float footprint;
+    float tcol;
 
     if (!transport || !target) return false;
     /* Fix (#1680): a Wisp boards an Entangled Mine once its pathing cell (its place floored to 32) lies within the
@@ -428,12 +428,12 @@ static bool cargo_target_in_range(edict_t *transport, edict_t *target) {
         float const dy = floorf((target->s.origin2.y - transport->s.origin2.y) / WC3_BUILD_CELL) * WC3_BUILD_CELL;
         return fabsf(dx) <= reach && fabsf(dy) <= reach;
     }
-    if (G_UnitIsStructure(transport) && transport->pathtex) {
-        footprint = CM_DistanceToPathingFootprint(transport, &target->s.origin2);
-        if (footprint < FLT_MAX) return footprint <= target->collision + range;
-    }
-    return Vector2_distance(&transport->s.origin2, &target->s.origin2) <=
-           range + transport->collision + target->collision;
+    /* Fix (#2158): any other building, a Burrow, is boarded from a circle of the hold's range plus its authored
+     * collision and the boarder's: a Peon went in at 203 from a Burrow's centre on the axes and 202 to 214 on the
+     * diagonals (wisp-board-range.j; 120 + 72 + 16 = 208). Measured 136 from the 6x6 footprint it went in at 225 and on
+     * the diagonals at (179, 179); a building's edict collision is its pathing core (g_monster.c), not this size. */
+    tcol = G_UnitIsStructure(transport) ? G_UnitRowsCollision(transport->data.UnitBalance, transport->data.UnitData) : transport->collision;
+    return Vector2_distance(&transport->s.origin2, &target->s.origin2) <= range + tcol + target->collision;
 }
 
 static bool corpse_cargo_target_valid(edict_t *transport, edict_t *target) {
@@ -698,11 +698,11 @@ static bool cargo_prepare_board_approach(edict_t *unit, edict_t *transport) {
     vec2_t approach;
     /* An Entangled Mine's reach is a box round its centre (cargo_target_in_range) that holds its no-walk core: walk up
      * to the core and board on the way, where the box begins. Walking at the mine itself routed Wisps round to one
-     * side, up to 1.5 s later than 1.29.2's. */
-    float const interaction_range = unit->collision + (cargo_is_entangled_mine(transport) ? 0.0f : cargo_load_range(transport));
+     * side, up to 1.5 s later than 1.29.2's. Any other transport is walked at, and boarded on entering its circle. */
+    float const interaction_range = unit->collision;
 
     if (!unit || !transport) return false;
-    if (G_UnitIsStructure(transport) && transport->pathtex &&
+    if (cargo_is_entangled_mine(transport) && transport->pathtex &&
         CM_FindApproachPointToFootprintForRadius(transport, &unit->s.origin2,
                                                  interaction_range, unit->collision, &approach)) {
         unit->goalentity = Waypoint_add(&approach);
