@@ -801,6 +801,9 @@ void jass_sleep(jass_t *j, uint32_t msec) {
         return;
     }
     co->wake_time = jass_gettime() + msec;
+    /* A trigger's actions start inside the event pass, before the frame's jass_runevents (#1315). A sleep, even of 0,
+     * still waits for the next call, as when the actions first ran inside jass_runevents. */
+    co->wake_run = root->runs + 1;
     co->yielded = true;
 }
 
@@ -1157,7 +1160,7 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
     bool restore_loop_index = co && co->loop_a_index_valid && loop_index && loop_index->value &&
         jass_getvarbasetype(loop_index) == jasstype_integer;
 
-    if (!co || co->done || co->wake_time > now) {
+    if (!co || co->done || co->wake_time > now || co->wake_run > root->runs) {
         return false;
     }
 
@@ -1263,6 +1266,7 @@ void jass_runevents(jass_t *j) {
         if (root->halt_events) break;
         co = next;
     }
+    root->runs++;
 }
 
 /* =========================================================================

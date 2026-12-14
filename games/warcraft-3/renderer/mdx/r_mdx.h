@@ -547,6 +547,11 @@ typedef struct mdxEventSpan_s {
 } mdxEventSpan_t;
 
 mdxSequence_t const *R_FindSequenceAtTime(mdxModel_t const *model, uint32_t time);
+/* The game holds this entity's animation: both samples are one frame. R_AdvanceFrameClocks writes one frame to both
+ * of an RF_FRAME_CLOCK entity, which the game marks only while its animation runs, so that one is never held. */
+static inline bool MDLX_FrameHeld(renderEntity_t const *ent) {
+    return ent->oldframe == ent->frame && !(ent->flags & RF_FRAME_CLOCK);
+}
 mdxEventSpan_t MDLX_EventSpan(mdxModel_t const *model, uint32_t const frames[2], uint32_t const times[2]);
 bool MDLX_EventKeyCrossedSpan(mdxEventSpan_t const *span, mdxEvent_t const *event, uint32_t key);
 void MDLX_BindNodeChains(mdxPose_t const *pose, mdxNode_t const *const *nodes, uint32_t count);

@@ -88,6 +88,9 @@ static edict_t *ally_first_step(float facing) {
     edict_t *walker = ally_unit(0.0f, 0.0f);
     walker->s.angle = DEG2RAD(facing);
     T_ASSERT(unit_issueorder(walker, "attack", &goal));
+    /* These tests measure the slide fan of a walker already under way: the leg's first route, which goes round idle
+     * bodies at once (#1307, t_u_pocket.c), is taken, and the next waits for a stall. */
+    walker->movement->dynamic_retry_valid = true, walker->movement->dynamic_retry_time = level.time;
     ally_run_frame();
     return walker;
 }

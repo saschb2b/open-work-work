@@ -135,7 +135,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Map scripts,Slot state and controller of neutral players,I1089,1089,2026-12-13,2026-12-13,1103,2026-12-13,1103
 2026-12-13,Gameplay,Centre taverns in Map Tong Hop,I1090,1090,2026-12-13,,,,
 2026-12-13,Map scripts,Neutral player numbers on pre-1.29 maps,P1091,,2026-12-13,2026-12-13,1091,2026-12-13,1091
-2026-12-13,Interface,DotA minimap at the start,I1096,1096,2026-12-13,,,,
+2026-12-13,Interface,DotA minimap at the start,I1096,1096,2026-12-13,2026-12-14,1352,,
 2026-12-13,Map scripts,CreateUnit placement beside a shore camp,I1098,1098,,,,2026-12-13,1120
 2026-12-13,Gameplay,Zero-collision walker yielding to a faster one,P1105,,2026-12-13,2026-12-13,1105,2026-12-13,1105
 2026-12-13,Interface,Minimap under scripted camera bounds,I1106,1106,2026-12-13,2026-12-13,1128,2026-12-13,1128
@@ -197,7 +197,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Interface,Remembered camp discs after loading,I1197,1197,,2026-12-13,1246,,
 2026-12-13,Map scripts,GetRandomInt with reversed bounds,I1198,1198,2026-12-13,2026-12-13,1273,2026-12-13,1273
 2026-12-13,Interface,Minimap outline on narrow maps,I1199,1199,2026-12-13,2026-12-13,1212,2026-12-13,1212
-2026-12-13,Computer players,Creeps acquiring a unit walking away,I1201,1201,2026-12-13,,,,
+2026-12-13,Computer players,Creeps acquiring a unit walking away,I1201,1201,2026-12-13,2026-12-14,1340,2026-12-14,1340
 2026-12-13,Multiplayer,LAN guest's map panel after the download,I1203,1203,2026-12-13,2026-12-13,1229,,
 2026-12-13,Multiplayer,Seat changes through the lobby team popup,I1204,1204,2026-12-13,2026-12-13,1253,,
 2026-12-13,Interface,Minimap border on a letterboxed map,I1205,1205,2026-12-13,2026-12-13,1266,2026-12-13,1266
@@ -219,9 +219,10 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Interface,Minimap contact colours,P1255,,2026-12-13,2026-12-13,1255,2026-12-13,1255
 2026-12-13,Map scripts,Order triggers inside CreateUnit,I1256,1256,2026-12-13,2026-12-13,1278,2026-12-13,1278
 2026-12-13,Interface,Creep camp rank at map start,P1264,,2026-12-13,2026-12-13,1264,2026-12-13,1264
-2026-12-13,Map scripts,Issued-order events inside Issue natives,I1274,1274,2026-12-13,,,,
+2026-12-13,Interface,Minimap edge lines on a near-square map,I1265,1265,2026-12-14,2026-12-14,1325,2026-12-14,1325
+2026-12-13,Map scripts,Issued-order events inside Issue natives,I1274,1274,2026-12-13,2026-12-14,1306,2026-12-14,1306
 2026-12-13,Map scripts,Region-enter trigger of a created unit,I1275,1275,2026-12-13,2026-12-14,1324,2026-12-14,1324
-2026-12-13,Multiplayer,Advanced Options summary with default options,I1277,1277,2026-12-13,,,,
+2026-12-13,Multiplayer,Advanced Options summary with default options,I1277,1277,2026-12-13,2026-12-14,1280,2026-12-14,1280
 2026-12-13,Gameplay,Target acquisition when a cast ends,P1281,,2026-12-13,2026-12-13,1281,2026-12-13,1281
 2026-12-13,Gameplay,Paths for many units ordered at once,P1283,,2026-12-13,2026-12-13,1283,,
 2026-12-13,Interface,Gold mine and neutral building minimap size,P1285,,2026-12-13,2026-12-13,1285,2026-12-13,1285
@@ -233,7 +234,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Rendering,Draw order of same-priority particles,P1299,,2026-12-14,2026-12-14,1299,,
 2026-12-14,Gameplay,Summon ordered during an attack,I1300,1300,2026-12-14,,,,
 2026-12-14,Gameplay,Cooldown of a map-added fourth ability level,I1301,1301,2026-12-14,2026-12-14,1323,,
-2026-12-14,Map scripts,SetCameraField distance cap,I1305,1305,2026-12-14,,,,
+2026-12-14,Map scripts,SetCameraField distance cap,I1305,1305,2026-12-14,2026-12-14,1333,2026-12-14,1333
 2026-12-14,Gameplay,Walking out of a U of idle units,I1307,1307,2026-12-14,,,,
 2026-12-14,Computer players,Computer Hero Healing Ward placement,P1308,,2026-12-14,2026-12-14,1308,2026-12-14,1308
 2026-12-14,Map scripts,CreateUnit Farm beside the AI home,I1310,1310,2026-12-14,,,,
@@ -242,3 +243,6 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Rendering,Doodads hidden in fog,I1316,1316,2026-12-14,,,,
 2026-12-14,Rendering,Short doodad stand sampling,I1317,1317,2026-12-14,,,,
 2026-12-14,Computer players,Script-made creep falling asleep beside an enemy,I1328,1328,2026-12-14,,,,
+2026-12-14,Gameplay,Attacker chasing a fleeing target between swings,P1334,,2026-12-14,2026-12-14,1334,2026-12-14,1334
+2026-12-14,Gameplay,Cast of a hero struck during its cast point,I1335,1335,2026-12-14,2026-12-14,1339,2026-12-14,1339
+2026-12-14,Interface,Creep camp disc pulse on the minimap,P1352,,2026-12-14,2026-12-14,1352,2026-12-14,1352

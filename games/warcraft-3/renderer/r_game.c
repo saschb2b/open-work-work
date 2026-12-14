@@ -1342,6 +1342,17 @@ static float R_MinimapModelSize(model_t const *model) {
     return quad ? quad->default_bounds.box.max.x - quad->default_bounds.box.min.x : 0.0f;
 }
 
+/* A camp disc pulses with its model: MiniMap-CreepLoc-*.mdx blends its one layer with a KMTA of 1, 0.5, 1 over the
+ * 2 s Stand loop, and 1.29.2's camps dim and brighten together, so the loop runs on presentation time. We drew the disc
+ * at full alpha, half again as bright as retail's on average (#1096). */
+static float R_MinimapModelAlpha(model_t const *model) {
+    mdxModel_t const *mdx = model->mdx;
+    if (!mdx->num_sequences || !mdx->materials || mdx->materials->num_layers < 1) return 1.0f;
+    uint32_t const *in = mdx->sequences[0].interval, span = in[1] > in[0] ? in[1] - in[0] : 0;
+    return MDLX_EvaluateLayerAlpha(mdx, mdx->materials, mdx->materials->layers,
+                                   in[0] + (span ? tr.viewDef.time % span : 0));
+}
+
 /* Draw one automatic WC3 contact from recipient-authored snapshot metadata.
  * Shared/client code carries the game variant opaquely; only this WC3 renderer
  * assigns minimap semantics to it. The game publishes no contact for a unit hidden
@@ -1369,6 +1380,7 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
         texture = R_MinimapModelTexture(entity->model);
         if (entity->tint_valid) color = entity->tint;
         size = texture ? R_MinimapModelSize(entity->model) * entity->scale : 0.0f;
+        if (texture) color.a = (uint8_t)(color.a * R_MinimapModelAlpha(entity->model) + 0.5f);
         break;
     case WC3_MINIMAP_CONTACT_HERO: {
         vec2_t const span = R_WorldSize(); /* the whole terrain: the probe's playable area did not change the size */

@@ -13,6 +13,8 @@
 
 #define ED_COMBO_ROWS 12 // rows an open drop-down shows before it scrolls
 #define ED_COMBO_PAD 8.0f // pixels; an open drop-down's room above and below its rows
+#define ED_COMBO_TEXT_PAD 16.0f // pixels; a drop-down's room beside its text and its arrow (as wide as the menu is
+                                // high): Nuklear's combo padding at both ends, so the text is not cut
 #define ED_RED_LINE 2.0f // pixels; the outline of a cliff tile's button
 #define ED_COUNT_TEXT 12 // bytes; a count as Modify Tileset shows it, in decimal
 
@@ -328,6 +330,11 @@ static bool Ed_PartButton(edPart_t p, edString_t text, bool can) {
     bool const hit = nk_button_label(ed.nk, Ed_Text(text));
     if (!can) Ed_Grey(false);
     return hit && can;
+}
+
+float Ed_ComboWidth(float w, float h, cstring_t const *names, uint32_t count) {
+    FOR_LOOP(i, count) w = MAX(w, Ed_TextWidth(names[i]) + h + ED_COMBO_TEXT_PAD);
+    return w;
 }
 
 /* A drop-down at r showing names[chosen], the names while it is open; the one picked, else -1. Map Properties' menus

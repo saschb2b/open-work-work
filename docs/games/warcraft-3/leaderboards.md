@@ -55,7 +55,9 @@ The stock title/backdrop/container provide the board chrome, and the board keeps
 whatever its text, as 1.29.2 does ([#496](https://github.com/saschb2b/open-work-work/issues/496)). Runtime rows are
 text frames parented to `LeaderboardListContainer`, written value first: the value right-aligned at its own
 client-measured width, then the label, which runs from the board's left inset to just before that value and carries
-`UILABEL_CUT_AT_WRAP`, so the client draws only the first line it would wrap to there. Row height follows the title
+`UILABEL_CUT_AT_WRAP`, so the client draws only the first line it would wrap to there. A value hidden by the row's or
+the board's style is not written, and its label runs to 0.005 in from the board's right edge instead; a value hidden
+by a transparent colour is still laid out, as a blank. Row height follows the title
 font (`Font.Size * 1.25`) with a fallback. The title is the script's label as written, never a `GlobalStrings.fdf` key
 lookup: 1.29.2 draws `CreateLeaderboardBJ(..., "HARD")` as "HARD" though GlobalStrings has HARD "Hard" (probe map,
 test `wc3_script_text_literal.*`), as it does script dialog texts ([JASS dialogs](jass-dialogs.md)).
@@ -70,6 +72,7 @@ The geometry, measured in retail on probe maps at 960 px per UI unit (constants 
 | Bottom | 0.015 below the last row, as the title's top inset |
 | Long label | "This is a really long leaderboard label for width" with 12345 draws "This is a really", then 12345: cut 0.004-0.009 before the value's text |
 | Word wider than the column | cut at its first letter that does not fit ("WWWW...") |
+| Value hidden | the label runs to the backdrop's 0.005 inset from the right edge: Sheep Tag 8.0's rows, styled `true, false, false` on a board about 0.0365 wide, are cut about 0.0057 from its right edge to "She", "Wo", "Spi", "Wo" |
 | `\|n` in a label | both lines draw, centred on the row, over the neighbouring rows |
 | Below a timer dialog, no multiboard | left edge at the dialog row's left end, right edge on the board column's without its 0.006 inset: at 16:9 about 36 px wide at 720 px, the title's first letters, each row's value and no letter of its label ([Boards and timer dialogs](multiboard-and-texttag.md#boards-and-timer-dialogs)) |
 
@@ -78,7 +81,8 @@ The probes are copies of `Maps/(2)BootyBay.w3m` whose `main` starts a 0.5 s time
 [text line breaking](../../text-line-breaking.md#how-1292-was-measured).
 
 `wc3_leaderboard_layout.*` holds the board to the FDF's width (a 0.165 fixture), the title to its inset and the
-label to its value; `renderer_font_cut_at_wrap.*` holds the cut.
+label to its value; `wc3_leaderboard_hidden_value.*` holds a label with its value hidden to the backdrop inset;
+`renderer_font_cut_at_wrap.*` holds the cut.
 
 The common campaign-counter case therefore renders as a stock leaderboard title plus a changing value without rebuilding the leaderboard handle.
 When a board has a title but no items, the title remains visible and the empty list container is hidden; no placeholder row is reserved.
@@ -116,10 +120,10 @@ Save format version 162 persists the leaderboard registry as a count and that ma
 - The title spans from its 0.02 inset to the board's right edge, left-justified, and is cut where it would wrap.
   1.29.2 centres an over-long title's first line in that span ("This is a very long" of a 47-character title); a title
   that fits starts at the inset in both. The client has no text frame that is as wide as its text up to a limit.
-- Retail Sheep Tag 8.0 draws a far narrower board (about 36 px) that cuts even its title to "Shee", its rows to "She",
-  "Wo" and "Spi". Not explained: probe boards stayed 0.17 wide with every row's value hidden, with
-  `LeaderboardSetPlayerItemStyleBJ` or `LeaderboardSetPlayerItemValueBJ` on a player not on the board (Sheep Tag does
-  both). Untried: its timer dialog, shown before the board is made. We draw it at 0.17.
+- Sheep Tag 8.0's board is about 36 px wide because it hangs from its timer dialog's row (the table's last row), not
+  because its values are hidden: probe boards stayed 0.17 wide with every value hidden. Its title differs by one
+  letter: 1.29.2 draws "Shee", whose last letter runs over the board's right border, and we cut it to "She" at the
+  edge (measured 2026-12-14 at 1280x800, the game in a 1024x576 window).
 - Only the player's assigned leaderboard is presented, matching the `PlayerSetLeaderboard` ownership model. Multiboard is a separate widget; see [multiboard-and-texttag.md](multiboard-and-texttag.md).
 
 These limits do not block the counted-objective path where a campaign script creates a board, assigns it to the player, adds one numeric row, and updates that row from 0 through a target value.

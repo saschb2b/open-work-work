@@ -95,6 +95,21 @@ positions with the full grove, then a single tree and cleared ground. Snap the c
 before looking up the cached spans. Cast far enough to include the last tile, then intersect
 the shadow mask with the same footprint used on an empty map.
 
+**A tree's shadow depends only on the tile that holds its origin** (#1189, measured 2026-12-14).
+`tools/parity/probes/grove-pair.j` clears the grove around (1600, −6400) and plants one or two
+trees diagonally behind each other, at (+256, +256) and (+384, +384) from (1536, −6400), then
+the same pair moved half a tile east, north and both. In 1.29.2 all four pairs, and each near
+tree alone, cast exactly the same shadow at midnight and at noon, and the far tree adds nothing.
+Ours matches the unshifted pair and lights 8 to 16 points behind each shifted one, because our
+blocker is the tree's pathing footprint centred on its origin, dilated by one fine cell. Snapping a tree to its tile's
+lower-left corner before that footprint matches all 18 scenes, but `grove-grid.j` then differs in 38
+points instead of 18, and the east ray of `sight-range.j` closes at +320 instead of +576.
+Lost Temple's grove has every tree on a tile centre in y and alternately on a corner and a centre in
+x, so neither footprint fits both. Offline segment tests on the tile grid (from the viewer's point,
+tile centre or tile corners, to the target point, tile centre or tile corners, with tree squares from
+−48 to +32 units of margin) fit none of the three probes either; the closest misses 32, 14 and 66
+points. Retail's rule is still open; keep all three probes green when changing it.
+
 The shadowcast lights the near face of an obstacle. The pass that lights the rest of the rim
 used to treat each newly lit cell as another source. That let neighboring trees carry light
 to the sight limit in scan order. A rim cell now looks back toward the viewer for direct sight

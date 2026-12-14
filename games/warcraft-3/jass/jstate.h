@@ -115,6 +115,7 @@ struct jass_coroutine {
     jass_t *state;
     jassCoroutineframe_t *frames;
     uint32_t wake_time;
+    uint32_t wake_run; /* the root's jass_runevents count it may resume at: a sleep never wakes in the call it began in */
     bool yielded;
     bool done;
     int32_t loop_a_index;
@@ -162,6 +163,7 @@ struct jass_s {
     jasscoroutine_t *coroutine_tail;
     jasscoroutine_t *current_coroutine;
     bool halt_events;
+    uint32_t runs; /* jass_runevents calls completed on this root; see jass_coroutine.wake_run */
     /* Runtime error state — owned by root, written by jass_rterror(). */
     jassmissing_t *missing;
     bool rterror_pending;
