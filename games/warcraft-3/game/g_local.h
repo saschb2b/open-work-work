@@ -2274,6 +2274,7 @@ typedef struct {
      * (its own speed), and the level time in ms it last left the mine with gold, 0 while no trip is being timed. */
     float pace;
     uint32_t paced_at;
+    uint32_t entered; /* worker-owned: the level time in ms it entered the mine, which it leaves Agld's duration later */
 } goldMine_t;
 
 /* Haunted/Entangled mine overlay state; the original mine remains the gold reservoir. */

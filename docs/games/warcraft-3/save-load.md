@@ -93,6 +93,10 @@ Version 248 (browser 108) adds `unitOrders_t.build_paid` (#1704, [paying for a b
 a worker's pending build order took the building's cost when it was given, and gives it back if the worker never
 starts the site. Kept by the raw orders record; `wc3_build_cost.a_paid_order_stays_paid_through_a_save`.
 
+Version 249 (browser 109) adds `goldMine_t.entered` (#1900, [mining gold](harvest-timing.md#how-open-work-work-paces-a-trip)):
+the level time a worker went into the mine, which it leaves the mining duration later; it replaces the worker's
+`ent->wait` countdown. A plain value in the raw component record; `wc3_mine_stay.a_save_keeps_the_entry_time`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

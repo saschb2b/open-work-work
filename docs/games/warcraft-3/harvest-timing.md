@@ -87,6 +87,14 @@ The time counts a wait outside a full mine. Workers sharing the one-worker mine 
 own 1.0 s slot. If the wait were left out, a worker held up there would keep its pace and its trip would last more
 than 5.0 s.
 
+A worker leaves the mine `Agld`'s mining duration after `goldMine_t.entered`, the level time it went in (#1900).
+Counting `ent->wait` down a frame at a time lost 100 ms whenever the worker leaving a full mine let in a waiter that
+came later in the frame's edict order: that waiter ticked in the frame it entered and left after 0.9 s. Five or more
+Peons then took 920 gold out of a mine in 84 s where 1.29.2's took 840, one worker out a second
+(`tools/parity/probes/econ-harvest.j`, Player 1). `games/warcraft-3/game/tests/t_mine_stay.c` holds every stay to
+1.0 s. The waiter let in is the lowest-numbered one, so a sixth Peon on a near mine never gets in; what 1.29.2 does
+with its queue is not measured ([#2042](https://github.com/saschb2b/open-work-work/issues/2042)).
+
 Feedback on the measured trip gets there within one or two trips. The first paced trip can overshoot: 5.8 s once in
 the two-Peasant scene, against 1.29.2's 4.84. The tests are in `games/warcraft-3/game/tests/t_gold_trip_pace.c`. The
 pace is saved with the record (save version 245).
