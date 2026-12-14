@@ -45,7 +45,8 @@ static UnitWeapons_t const acf_weapons = { .attacksEnabled = 1 };
 /* Tables owned by one test. */
 typedef struct { slkTestData_t *data, *ui, *old, *old_ui; } acfWorld_t;
 
-static acfWorld_t acf_begin(void) {
+/* static inline: a file that includes this header for acf_actor alone (t_ai_cast_pair.c) leaves the rest unused. */
+static inline acfWorld_t acf_begin(void) {
     acfWorld_t w = { .data = parse_slk_string(acf_data), .ui = parse_slk_string(acf_ui) };
     reset_entities();
     setup_test_world();
@@ -61,7 +62,7 @@ static acfWorld_t acf_begin(void) {
     return w;
 }
 
-static void acf_end(acfWorld_t w) {
+static inline void acf_end(acfWorld_t w) {
     reset_entities();
     G_TestPopAbilityConfig();
     G_SetSLKRows("UnitUI", w.old_ui);
@@ -71,7 +72,7 @@ static void acf_end(acfWorld_t w) {
 }
 
 /* Casters acquire the inert enemy on their own. */
-static edict_t *acf_actor(cstring_t type, UnitAbilities_t const *skills, float x) {
+static inline edict_t *acf_actor(cstring_t type, UnitAbilities_t const *skills, float x) {
     edict_t *u = alloc_test_unit(FS_SLKKey(type), x, 0);
     u->s.player = skills ? ACF_CREEP : 1;
     u->spawn_time = level.time;
@@ -96,7 +97,7 @@ static edict_t *acf_actor(cstring_t type, UnitAbilities_t const *skills, float x
     return u;
 }
 
-static void acf_run(uint32_t frames) {
+static inline void acf_run(uint32_t frames) {
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
         level.framenum++;

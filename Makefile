@@ -259,9 +259,11 @@ $(if $(filter $(OBJ_DIR)/$(1)/x/%,$($(1)_OBJS)),$(filter $(OBJ_DIR)/$(1)/x/%,$($
 -include $(patsubst %.o,%.d,$($(1)_OBJS))
 endef
 
-# $(call standalone_check,NAME,DIRS,FIND-FILTERS): `make check-standalone` puts each of NAME's sources through
-# the front end alone, with the module's shard flags. A file that leans on a declaration, macro or static of another
-# file builds in the one-unit check and in any shard that happens to hold both, and breaks when the split moves.
+# $(call standalone_check,NAME,DIRS,FIND-FILTERS): `make check-standalone` compiles each of NAME's sources alone,
+# with the module's shard flags and -Werror, into /dev/null. A file that leans on a declaration, macro or static of
+# another file builds in the one-unit check and in any shard that happens to hold both, and breaks when the split
+# moves. It compiles rather than stopping at the front end because "defined but not used" (a header's static function
+# a shard does not call) is only reported with code generation; a shard of clean files is then clean too.
 # The rules exist only when check-standalone is asked for, so other builds pay nothing for them.
 define standalone_check
 $(if $(filter check-standalone,$(MAKECMDGOALS)),
@@ -269,7 +271,7 @@ $(1)_STANDALONE := $(patsubst %.c,$(OBJ_DIR)/standalone/$(1)/%.ok,$(shell find $
 CHECK_STANDALONE += $$($(1)_STANDALONE)
 $$($(1)_STANDALONE): $(OBJ_DIR)/standalone/$(1)/%.ok: %.c $(OBJ_DIR)/$(1)/flags | $$(CHECK_DEPS_$(1))
 	@mkdir -p $$(@D)
-	@$$(CC) $$($(1)_SHARD_FLAGS) -Werror -fsyntax-only $$(SHARD_CFLAGS) -MT $$@ -MF $$(@:.ok=.d) $$< && touch $$@
+	@$$(CC) $$($(1)_SHARD_FLAGS) -Werror -c -o /dev/null $$(SHARD_CFLAGS) -MT $$@ -MF $$(@:.ok=.d) $$< && touch $$@
 -include $$($(1)_STANDALONE:.ok=.d))
 endef
 

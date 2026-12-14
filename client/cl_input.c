@@ -3501,6 +3501,9 @@ TEST(client_input, message_mode_two_has_its_own_prompt_and_command) {
     uiFrame_t const shift = { .stat = UI_STAT_CLIENT_MESSAGE_TEXT, .text = "To All: ", .value = 1 };
 
     strlcpy(old_binding, Key_GetBinding(K_ENTER, KEY_MOD_SHIFT), sizeof(old_binding));
+    /* The send executes the command buffer, so a line an earlier test queued (CL_RebuildMenu's menu_main, a rejoin's
+     * connect) went to the server ahead of say_all; it showed once the parallel unity shards changed the test order. */
+    Cbuf_Clear();
     if (add_command) Cmd_AddCommand("messagemode2", CL_ChatOpen2_f);
     cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
     input.focus = true;
