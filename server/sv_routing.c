@@ -1859,7 +1859,6 @@ bool CM_FindInnerApproachPointToFootprintForRadius(struct edict_s const *target,
 
 static vec2_t compute_flow_at(int const *prices_field, uint32_t x, uint32_t y, int radius_cells, uint8_t blocked_flags) {
     int prices[8];
-    int min_price = INT_MAX;
     int current_price;
     vec2_t direction = { 0, 0 };
 
@@ -1897,20 +1896,22 @@ static vec2_t compute_flow_at(int const *prices_field, uint32_t x, uint32_t y, i
               is_pathable_node_original_for_radius_cells_flags((int)x, (int)y + dy[dir], radius_cells, blocked_flags)))
             continue;
         prices[dir] = new_price;
-        min_price = MIN(new_price, min_price);
     }
 
+    /* Fix (#1430): follow the steepest descent per unit of length, a straight step winning a tie. Where the straight
+     * and the diagonal step both lie on a shortest path (10 per cell against 14 per 1.414), 1.29.2 walks straight
+     * along its column and turns for the corner late: a Shade on Wintermaul kept x -3600 for 4000 of the 5640 to the
+     * lane's gap. Blending every descending neighbour headed about 24° off the axis at once, so a crowd narrowed into
+     * one file. */
+    float best_rate = 0;
     FOR_LOOP(dir, 8) {
-        vec2_t dirvec;
-        float k;
-        if (prices[dir] == INT_MAX)
-            continue;
-        k = 10.f / MAX(1, 10 + (prices[dir] - min_price));
-        dirvec = (vec2_t){ dx[dir], dy[dir] };
-        Vector2_normalize(&dirvec);
-        direction.x += dirvec.x * k;
-        direction.y += dirvec.y * k;
+        float const rate = prices[dir] == INT_MAX ? 0 : (current_price - prices[dir]) / (dir < 4 ? 1.0f : 1.41421356f);
+        if (rate > best_rate + 0.001f) {
+            best_rate = rate;
+            direction = (vec2_t){ dx[dir], dy[dir] };
+        }
     }
+    Vector2_normalize(&direction);
     return direction;
 }
 
