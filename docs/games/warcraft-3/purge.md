@@ -16,7 +16,8 @@ unregistered here. Orb/totem `AIpg` / `AIps` are out of scope.
 | `ACpu` | ROC and TFT | creep Purge — unregistered |
 
 Casting strips every timed status from the target and deals `DataC` damage when
-`target->owner` is set (summoned). The movement slow/pause is applied only to
+the target is a summon (`S_UnitIsSummoned`: an ability's or a script's, see
+[the summoned predicate](dispel-magic.md#summoned-predicate)). The movement slow/pause is applied only to
 hostile targets. A friendly cast still performs its dispel without adding
 `Bprg` or stopping movement. Retail JASS verification of stock TFT `Apg2`
 confirmed the distinction: at 1.5 seconds the friendly target moved 382.881
@@ -31,7 +32,7 @@ WorldEdit `AbilityMetaData` labels (`WESTRING_AEVAL_PRG*`):
 | --- | ---: | ---: | --- | --- |
 | `DataA` | 5 | 5 | Movement Update Frequency | initial slow; see below |
 | `DataB` | 0 | 0 | Attack Update Frequency | unused |
-| `DataC` | 400 | 400 | Summoned Unit Damage | `S_SpellDamage` when `owner` set |
+| `DataC` | 400 | 400 | Summoned Unit Damage | `S_SpellDamage` when `S_UnitIsSummoned` |
 | `DataD` | 0 | 3 | Unit Pause Duration | non-hero immobilize window (seconds) |
 | `DataE` | 0 | 1 | Hero Pause Duration | hero immobilize window (seconds) |
 | `DataF` | — | — | Mana Loss | unused |
@@ -63,7 +64,7 @@ CAbilityPurge
   -> clear timed statuses (skip S_StatusIsUndispellable; Cyclone DataA==0)
   -> hostile target only: unit_addtimedstatus(BuffID or Bprg); store spell->code in status.data
   -> friendly target: dispel only; no Purge movement status
-  -> S_SpellDamage(DataC) when target->owner
+  -> S_SpellDamage(DataC) when S_UnitIsSummoned(target)
 S_PurgeMoveReduction / S_PurgeIsImmobilized
   -> read DataA/D/E from status.data (casting rawcode), not hardcoded Aprg
   -> after pause: initial slow * (1 - elapsed_after_pause / slow_window)
