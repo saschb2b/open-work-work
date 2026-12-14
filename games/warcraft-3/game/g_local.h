@@ -4810,6 +4810,13 @@ uint32_t *G_SelectionFocusSlot(gameClient_t *);
 void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event);
 cstring_t G_ClientViewName(edict_t *ent);
 int32_t G_ClientActingView(gameClient_t const *c);
+/* Run the statement once in each view of client whose selection bit is in mask (a replaced unit's `selected` before it
+ * left), that view in place, and put back the view in place before: each machine that had the unit selected gets
+ * what replaces it (#1392). */
+#define FOR_SELECTING_VIEWS(client, mask) \
+    for (uint32_t sel_ = G_FirstSelectingView(client, mask); sel_ != VIEW_PASS_DONE; sel_ = G_NextSelectingView(client, mask, sel_))
+uint32_t G_FirstSelectingView(gameClient_t *c, uint32_t mask);
+uint32_t G_NextSelectingView(gameClient_t *c, uint32_t mask, uint32_t cursor);
 uint32_t G_FirstView(gameClient_t *);
 uint32_t G_NextView(gameClient_t *, uint32_t slot);
 uint32_t G_ClientViewBit(gameClient_t const *);

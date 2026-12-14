@@ -42,8 +42,8 @@ typedef struct {
 /* Per client index: which view is in place (0 its own, else extra[n - 1]), whether a machine acts in it now, the dirty
  * flags a view pass hands every view, and the own view's camera as its machine last left it. */
 typedef struct {
-    uint8_t resident;
-    bool acting;
+    uint8_t resident, home; /* home: the view in place before FOR_SELECTING_VIEWS, put back after it */
+    bool acting, resync;    /* resync: a view not in place had its selection changed; the next view pass syncs all */
     bool commands, selection, presentation;
     clientCamera_t rest;
 } clientViews_t;
@@ -227,7 +227,8 @@ uint32_t G_FirstView(gameClient_t *c) {
     clientViews_t *cv = &views[G_ClientIndex(c)];
     G_PutView(c, 0);
     G_SpreadRestCamera(c);
-    cv->commands = c->commands_dirty, cv->selection = c->selection_dirty, cv->presentation = c->presentation_dirty;
+    cv->commands = c->commands_dirty, cv->selection = c->selection_dirty || cv->resync, cv->presentation = c->presentation_dirty;
+    cv->resync = false;
     cv->acting = true;
     gi.UnicastView(G_ViewEdict(c), 0);
     return 0;
@@ -248,6 +249,34 @@ uint32_t G_NextView(gameClient_t *c, uint32_t slot) {
     G_PutView(c, 0);
     cv->acting = false;
     gi.UnicastView(G_ViewEdict(c), -1);
+    return VIEW_PASS_DONE;
+}
+
+/* The selection bit of view `slot` (0 the client's own, else extra[slot - 1]), 0 when no machine plays it. */
+static uint32_t G_SlotBit(gameClient_t const *c, uint32_t slot) {
+    if (!slot) return 1u << c->ps.number;
+    return extra[slot - 1].client == c ? 1u << (MAX_PLAYERS + slot - 1) : 0;
+}
+
+/* FOR_SELECTING_VIEWS: remember the view in place and start at the client's first view whose bit is in `mask`. */
+uint32_t G_FirstSelectingView(gameClient_t *c, uint32_t mask) {
+    if (!G_ClientInRange(c)) return VIEW_PASS_DONE;
+    views[G_ClientIndex(c)].home = views[G_ClientIndex(c)].resident;
+    return G_NextSelectingView(c, mask, 0);
+}
+
+/* The next view after `cursor` (the last one's slot + 1) whose selection bit is in `mask`, put in place; after the
+ * last, the view that was in place before comes back. A swap made while a machine acts in a command syncs that
+ * machine's selection at once; the views it changed besides are synced in the next frame's view pass. */
+uint32_t G_NextSelectingView(gameClient_t *c, uint32_t mask, uint32_t cursor) {
+    clientViews_t *cv = &views[G_ClientIndex(c)];
+    for (uint32_t slot = cursor; slot <= MAX_EXTRA_VIEWS; slot++) {
+        if (!(mask & G_SlotBit(c, slot))) continue;
+        G_PutView(c, (uint8_t)slot);
+        cv->resync |= slot != cv->home;
+        return slot + 1;
+    }
+    G_PutView(c, cv->home);
     return VIEW_PASS_DONE;
 }
 
