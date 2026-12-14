@@ -448,6 +448,7 @@ const shader_desc_t sd_model = {
         UNIFORM(fogOfWar,                  UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(layerAlpha,                UT_FLOAT,      PRECISION_LOW),
         UNIFORM(geosetColor,               UT_FLOAT_VEC4, PRECISION_LOW),
+        UNIFORM(boundary,                  UT_FLOAT,      PRECISION_LOW),
         UNIFORM(uvMatrix,                  UT_FLOAT_MAT3, PRECISION_HIGH),
         UNIFORM(alphaKey,                  UT_BOOL,       PRECISION_LOW),
         UNIFORM(alphaCutoff,               UT_FLOAT,      PRECISION_LOW),
@@ -474,7 +475,7 @@ const shader_desc_t sd_model = {
         SHARED(shadow,      UT_FLOAT_VEC4),
         SHARED(shadowlight, UT_FLOAT_VEC3),
         SHARED(texcoord,    UT_FLOAT_VEC2),
-        SHARED(texcoord2,   UT_FLOAT_VEC2),
+        SHARED(texcoord2,   UT_FLOAT_VEC3), /* the fog texture's coordinate; z the boundary weight (u_boundary) */
         SHARED(lighting,    UT_FLOAT_VEC3),
         SHARED(normal,      UT_FLOAT_VEC3),
         SHARED(worldPos,    UT_FLOAT_VEC3),
@@ -536,12 +537,12 @@ const shader_desc_t sd_model = {
         "  vec4 position = vec4(0.0);\n"
         "  vec4 normal = vec4(0.0);\n"
         /* A draw record is two texels: colour multiplier, then the texel indices of the instance's model matrix
-         * and of its bone palette (shared by instances of one pose); u_firstBoneLookupIndex is the geoset's
-         * first palette entry. */
+         * and of its bone palette (shared by instances of one pose) and its boundary weight (u_boundary's value);
+         * u_firstBoneLookupIndex is the geoset's first palette entry. */
         "#ifdef BZ_USE_INSTANCING\n"
         "  int record = u_instanceBase + gl_InstanceID * 2;\n"
         "  vec4 tint = instance_texel(record);\n"
-        "  vec2 where = instance_texel(record + 1).xy;\n"
+        "  vec3 where = instance_texel(record + 1).xyz;\n"
         "  int base = int(where.x);\n"
         "  int palette = int(where.y) + int(u_firstBoneLookupIndex) * 3;\n"
         "  if (a_boneWeight1.x >= 0.999) {\n"
@@ -564,7 +565,7 @@ const shader_desc_t sd_model = {
         "  vec4 worldPos4 = model * position;\n"
         "  v_color = a_color * tint;\n"
         "  v_texcoord = a_texcoord;\n"
-        "  v_texcoord2 = (u_textureMatrix * worldPos4).xy;\n"
+        "  v_texcoord2 = vec3((u_textureMatrix * worldPos4).xy, where.z);\n"
         "  v_lighting = vertex_lighting(normalize(normalMatrix * normal.xyz), worldPos4.xyz);\n"
         "#ifndef BZ_CLASSIC_ONLY\n"
         "  v_shadow = u_lightMatrix * worldPos4;\n"
@@ -587,7 +588,7 @@ const shader_desc_t sd_model = {
         "  vec4 worldPos4 = u_model * position;\n"
         "  v_color = a_color;\n"
         "  v_texcoord = a_texcoord;\n"
-        "  v_texcoord2 = (u_textureMatrix * worldPos4).xy;\n"
+        "  v_texcoord2 = vec3((u_textureMatrix * worldPos4).xy, u_boundary);\n"
         "  vec3 worldNormal = normalize(u_normalMatrix * normal.xyz);\n"
         "  v_lighting = vertex_lighting(worldNormal, worldPos4.xyz);\n"
         "#ifndef BZ_CLASSIC_ONLY\n"
@@ -599,7 +600,7 @@ const shader_desc_t sd_model = {
     .FragmentBody =
         "#ifdef USE_FOGOFWAR\n"
         "float get_fogofwar() {\n"
-        "  return texture(u_fogOfWar, v_texcoord2).r;\n"
+        "  return texture(u_fogOfWar, v_texcoord2.xy).r;\n"
         "}\n"
         "#endif\n"
         BZ_FOW_OBJECT_GLSL
@@ -641,7 +642,7 @@ const shader_desc_t sd_model = {
         "#ifdef USE_FOGOFWAR\n"
         "  float fog = get_fogofwar();\n"
         "  if (fog <= 0.0 && u_fogMask == 1) discard;\n"
-        "  col.rgb = apply_fow_object(col.rgb, fog);\n"
+        "  col.rgb = apply_fow_object(col.rgb, fog, v_texcoord2.z);\n"
         "#endif\n"
         BZ_SCENE_FOG_GLSL
         "  if (u_alphaKey) {\n"

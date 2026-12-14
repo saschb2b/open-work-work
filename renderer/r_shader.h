@@ -70,15 +70,16 @@
     "}\n" \
     "#endif\n"
 
-/* TODO: 1.29.2 draws models outside the playable area black (BoundaryObject=255,0,0,0), but by a rule not measured
- * yet: a tree 32 units outside the ground's edge stays lit (issue #1766), so they keep their colour here. */
+/* edge is the model's boundary weight, one per model (R_W3BoundaryObject): 1.29.2 draws a model standing 64 or more
+ * outside the playable area black where it would draw visible (UI\MiscData.txt [FogOfWar] BoundaryObject=255,0,0,0)
+ * and fogged as inside (FoggedBoundaryObject = FoggedObject), issue #1766. Particles pass 0: not measured. */
 #define BZ_FOW_OBJECT_GLSL \
     "#ifdef USE_FOGOFWAR\n" \
-    "vec3 apply_fow_object(vec3 rgb, float fog) {\n" \
+    "vec3 apply_fow_object(vec3 rgb, float fog, float edge) {\n" \
     "  float f = clamp(fog, 0.0, 1.0);\n" \
     "  vec3 explored = rgb * (vec3(64.0, 64.0, 96.0) / 255.0);\n" \
     "  vec3 masked = u_fogMask == 1 ? vec3(0.0) : u_fogMask == 2 ? rgb * (vec3(32.0, 32.0, 48.0) / 255.0) : explored;\n" \
-    "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, rgb, f * 2.0 - 1.0);\n" \
+    "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, rgb * (1.0 - edge), f * 2.0 - 1.0);\n" \
     "}\n" \
     "#endif\n"
 

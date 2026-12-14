@@ -64,6 +64,7 @@ typedef struct {
 bool R_W3ParseMapInfo(uint8_t const *data, size_t size, w3MapInfo_t *info);
 bool R_W3LoadMapInfo(uint8_t const *data, size_t size);
 uint32_t R_W3MapFlags(void);
+float R_W3BoundaryObject(renderEntity_t const *entity);
 rect_t R_W3MinimapFogUV(void);
 bool R_W3ShoreWavePlacement(float const depth[4], w3ShoreKind_t *kind, float *angle);
 void R_W3BuildShoreWaves(war3map_t const *map, uint32_t map_flags);

@@ -86,11 +86,28 @@ Open Work Work:
   map's own: `SetCameraBounds` moves the minimap's area, not this one. `BZ_FOW_BOUNDARY_GLSL` ramps the weight over
   one fog cell centred on the edge, and `apply_fow_terrain` scales the visible colour by `1 - weight x 230/255`. The
   ground's program draws cliffs and water too, so they are tinted with it.
-- **Not done.** Models keep their colour (issue #1766): on Lost Temple the boundary's trees draw black in 1.29.2, but
-  a tree 32 units outside the edge stays lit, trunk included, so the rule is not this per-pixel edge. Particles keep
-  theirs too.
+- **Models.** 1.29.2 tints a model as a whole, by where it stands (issue #1766). Measured with
+  `tools/parity/probes/boundary-models.j` on the probe map's west edge, fog off at noon:
+
+  | Tree outside the edge | 32 | 56 | 60 | 64 | 96 to 512 |
+  |---|---|---|---|---|---|
+  | Scale 1 | lit | lit | lit | black | black |
+  | Scale 0.5 | lit (16 to 56) | lit | | black | |
+  | Scale 2 | | | | black | black |
+
+  The size of the model does not matter, so the rule is the origin, not its bounds. `R_W3BoundaryObject`
+  (`r_war3map_bounds.c`) gives 1 to a model 64 or more outside on either axis (`W3_BOUNDARY_OBJECT_DEPTH`), 0
+  otherwise, and 0 wherever the ground has no tint. `apply_fow_object` draws the visible colour times `1 - weight`:
+  black, as `BoundaryObject=255,0,0,0`. Fogged and masked keep the fog's colours, as `FoggedBoundaryObject` =
+  `FoggedObject`. Single draws pass the weight as `u_boundary`. Instanced units carry it in their draw record's
+  second texel, z. Both reach the fragment as `v_texcoord2.z`, beside the fog coordinate, because the model program
+  has no varying to spare (`gl_shader` allows 8). Only the west edge was measured; the others are taken to follow it.
+- **Units never stand there.** 1.29.2's `CreateUnit` outside the playable area puts a ground unit 48 inside the edge
+  and a flyer on it (same probe).
+- **Not done.** Particles and ribbon trails keep their colour; retail is not measured for them.
 - Tests: `games/warcraft-3/game/tests/t_world_fog_boundary.c`, `tests/test_renderer_fog_boundary.c`,
-  `tests/test_renderer_view_fog_boundary.c`.
+  `tests/test_renderer_view_fog_boundary.c`, `tests/test_renderer_boundary_models.c`,
+  `tests/test_mdx_instance_boundary.inc`.
 
 ## Doodads hidden in fog
 

@@ -233,7 +233,7 @@ static const shader_desc_t sd_particle = {
         "    col.rgb = enh_particle_light(col.rgb, normalize(v_worldPos - u_eye), u_toSun, u_sunColor, u_ambient,\n"
         "                                 col.a, 1.0);\n"
         "#ifdef USE_FOGOFWAR\n"
-        "  col.rgb = apply_fow_object(col.rgb, texture(u_fogOfWar, v_texcoord2).r);\n"
+        "  col.rgb = apply_fow_object(col.rgb, texture(u_fogOfWar, v_texcoord2).r, 0.0);\n"
         "#endif\n"
         "  if (u_alphaKey) {\n"
         "#ifndef BZ_USE_MSAA\n"
