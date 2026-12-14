@@ -48,12 +48,12 @@ class MachineView(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             host = instance(Path(tmp))
             guest = lan_pair.Instance("Guest1", "native", Path(tmp), argparse.Namespace(slow_guest=0, keep=False))
-            line = "STATUS map=x t=1.0 player=1 ui=game control=1 paused=0 result=-1 score=0 observer=0 "
-            (host.dir / "log.txt").write_text(line + "camera=0,0 selected=-\n", encoding="utf-8", newline="\n")
+            line = "STATUS map=x t=1.0 player=1 ui=game control=1 paused=0 result=-1 score=0 "
+            (host.dir / "log.txt").write_text(line + "camera=0,0 selected=- observer=0\n", encoding="utf-8", newline="\n")
             def game_answers():
                 time.sleep(0.6)
                 with open(host.dir / "log.txt", "a", encoding="utf-8", newline="\n") as log:
-                    log.write(line + "camera=-1536,2048 selected=402,77\n")
+                    log.write(line + "camera=-1536,2048 selected=402,77 observer=0\n")
             thread = threading.Thread(target=game_answers)
             thread.start()
             self.assertEqual(lan_pair.machine_view(host, guest), (-1536, 2048, {402, 77}))
