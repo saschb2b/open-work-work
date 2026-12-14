@@ -30,7 +30,9 @@ viewport immediately, so the user can watch edits happen and undo any AI step wi
 {"id":"req-1","ok":true,"lines":["info map=\"Maps\\MyMap.w3x\" ..."]}
 ```
 
-If any command emits an `error:` line, `ok` is `false`. The editor learns where each request begins and ends
+If any command emits an `error:` line, `ok` is `false`. With [Ask first](agent-review.md) on, a request that edited is
+held for the user's review: an interim `response.json` carries `"pending":"review"`, and the final one follows on
+Accept or Reject. The editor learns where each request begins and ends
 (`editorExport_t.BridgeBegin`, `BridgeEnd`) and shows it as a card in its [Agent panel](agent-panel.md), with
 "AI working..." in the status bar while it runs.
 

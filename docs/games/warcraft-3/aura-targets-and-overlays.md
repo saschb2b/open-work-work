@@ -138,6 +138,13 @@ supplies `BHab` for stock `AHab`. Endurance, Vampiric, Thorns, and Command Aura
 do not use these world-space overlay slots. Vampiric's extra buff `SpecialArt`
 is a separate contract.
 
+Scripts see the same virtual buffs. `GetUnitAbilityLevel(u, buff)` (and so `UnitHasBuffBJ`) answers 1 for a
+recipient's aura buff through `S_UnitHasAuraBuff` (`skills/s_aura_buffs.c`), as 1.29.2 does for every unit inside
+Devotion, Unholy, Endurance, Brilliance, Trueshot, Vampiric and Thorns Aura, the Hero included, and for the Crypt
+Lord's own Spiked Carapace (`BUts`) (hero-effect kit, #1840). No status is applied, so `UnitHasBuffsEx`, dispels and
+`UnitRemoveBuffs` still do not see aura buffs. The recipient buffs carry the edict lifetime they were written for
+(`recipient_buff_serial`): a unit in a recycled slot read the freed unit's aura buff until its own first update.
+
 The scenery bug made recipient art appear under crates and trees. The recipient
 regression runs `monster_think` on a friendly unit and two static destructables,
 then checks the buff state and attached effect edicts.

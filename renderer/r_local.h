@@ -430,7 +430,6 @@ void R_RenderFrame(viewDef_t const *viewDef);
 texture_t *R_AllocateTexture(uint32_t width, uint32_t height);
 void R_DrawCinematicFrame(drawCinematicFrame_t const *frame);
 texture_t *R_MakeSysFontTexture(void);
-texture_t *R_MakeLoadingIndicatorTexture(void);
 texture_t *R_MakeSelectionCircleTexture(void);
 bool R_IsTexturePCX(handle_t data, uint32_t filesize);
 texture_t *R_LoadTexturePCX(handle_t data, uint32_t filesize);

@@ -1,7 +1,7 @@
 #include "s_skills.h"
 #include <float.h>
 
-void repair_build_primary(edict_t *ent, edict_t *building);
+bool repair_build_primary(edict_t *ent, edict_t *building);
 void repair_build_legacy(edict_t *ent, edict_t *building);
 
 static umove_t repair_move_walk;
@@ -791,16 +791,17 @@ static bool repair_begin(edict_t *ent, edict_t *building, uint32_t code, bool pr
     return true;
 }
 
-void repair_build_primary(edict_t *ent, edict_t *building) {
+/* Starts the Human builder's Repair on its placed site; false when it has no Repair and stands idle instead. */
+bool repair_build_primary(edict_t *ent, edict_t *building) {
     construction_t *site = G_GetConstruction(building);
     uint32_t code = repair_find_code(ent, CAbilityRepair, 0);
-    if (!code || !repair_begin(ent, building, code, true)) {
-        /* A builder without Repair places the foundation and stands idle beside
-         * it (order 0 in retail); the site waits for a Repair worker. */
-        if (building && site && site->primary_builder == ent)
-            site->primary_builder = NULL;
-        ent->stand(ent);
-    }
+    if (code && repair_begin(ent, building, code, true)) return true;
+    /* A builder without Repair places the foundation and stands idle beside
+     * it (order 0 in retail); the site waits for a Repair worker. */
+    if (building && site && site->primary_builder == ent)
+        site->primary_builder = NULL;
+    ent->stand(ent);
+    return false;
 }
 
 void repair_build_legacy(edict_t *ent, edict_t *building) {

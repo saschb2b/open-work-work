@@ -11,10 +11,12 @@
 #include "ed_dropfile.h"
 #include "ed_minimap.h"
 #include "ed_scale.h"
+#include "ed_font.h"
 #include "ed_newmap.h"
 #include "ed_workspace.h"
 #include "ed_console.h"
 #include "ed_agent.h"
+#include "ed_agent_input.h"
 #include "ed_assets.h"
 #include "ed_playlog.h"
 #include <stdarg.h>
@@ -67,13 +69,6 @@ static struct {
     { SDL_BUTTON_MIDDLE, NK_BUTTON_MIDDLE },
     { SDL_BUTTON_RIGHT, NK_BUTTON_RIGHT },
 };
-
-/* The characters the European editions' World Editor strings use, all in NotoSans: Latin with its accents (Polish,
- * Czech), Greek, Cyrillic (Russian) and general punctuation. And the carriage return, NotoSans' empty glyph: the
- * script window shows war3map.j as its bytes are, and World Editor ends many of its lines with CR LF; without it the
- * font's fallback drew a '?' at the end of each. */
-static nk_rune const ed_glyphs[] = { 0x000D, 0x000D, 0x0020, 0x024F, 0x0370, 0x03FF, 0x0400, 0x052F, 0x2000, 0x206F,
-                                     0 };
 
 /* The status bar shows World Editor's own error and the path; the console drawer, toast and log keep the detail. */
 void Ed_Fail(edString_t error, cstring_t path, cstring_t fmt, ...) {
@@ -172,19 +167,25 @@ static void Ed_Event(SDL_Event const *in) {
     else if (e->type == SDL_MOUSEMOTION) ed.over_map = false; /* no brush drawn under a window part */
 }
 
+/* An event, with whose it is (the user's or a script's) known while it is handled (ed_agent_input.c) */
+static void Ed_EventFrom(SDL_Event const *in) { Ed_AgentInput(in, true), Ed_Event(in), Ed_AgentInput(in, false); }
+
 static bool Ed_Frame(uint32_t msec) {
+    Ed_AgentFrame(true); /* what the frame does on a gesture is the gesture's source's (ed_agent_input.c) */
     ed.time += msec;
     if (!ed.input) nk_input_begin(ed.nk), Ed_ToastSettle();
     nk_input_end(ed.nk);
     ed.input = false;
     size2_t const px = ed.re->GetWindowSize();
     ed.window = (size2_t){ (uint32_t)(px.width / ed.scale), (uint32_t)(px.height / ed.scale) };
+    Ed_FontFrame(); /* baked again when the window moved to a screen of another density */
     Ed_WorkspaceBeginFrame(msec);
     Ed_KeyPanFrame(msec);
     Ed_ViewFrame(msec);
     Ed_PlayLogPump(); /* every frame, the Play tab shown or not: the test game's pipe must not fill */
     Ed_UIFrame();
     EdGL_Render();
+    Ed_AgentFrame(false);
     return !ed.quit;
 }
 
@@ -220,28 +221,10 @@ static void Ed_ClipCopy(nk_handle user, char const *text, int len) {
     (void)user;
 }
 
-/* NotoSans from the engine's share/fonts, as the launcher uses; Nuklear's own font, logged, when it is missing. Its
- * glyphs are baked at the window's pixels and laid out at ED_FONT_SIZE editor pixels, so text stays sharp at 200%. */
-static struct nk_font *Ed_Font(struct nk_font_atlas *atlas) {
-    void *ttf;
-    float const px = ED_FONT_SIZE * ed.scale;
-    struct nk_font_config cfg = nk_font_config(px);
-    int const size = ed.ei.FS_ReadFile("fonts/NotoSans-Regular.ttf", &ttf);
-    cfg.range = ed_glyphs;
-    struct nk_font *font = size > 0 ? nk_font_atlas_add_from_memory(atlas, ttf, (nk_size)size, px, &cfg) : NULL;
-    if (size > 0) ed.ei.FS_FreeFile(ttf);
-    if (!font) fprintf(stderr, "editor: fonts/NotoSans-Regular.ttf does not load; Nuklear's own font instead\n");
-    return font ? font : nk_font_atlas_add_default(atlas, px, NULL);
-}
-
 static bool Ed_Init(cstring_t map) {
-    struct nk_font_atlas *atlas;
     ed.scale = Ed_Scale();
-    ed.nk = EdGL_Init(&atlas);
-    struct nk_font *font = Ed_Font(atlas);
-    EdGL_FontDone();
-    font->handle.height = ED_FONT_SIZE; /* after the bake, which sets the baked height; glyphs scale by the ratio */
-    nk_style_set_font(ed.nk, &font->handle);
+    ed.nk = EdGL_Init();
+    Ed_FontInit();
     ed.nk->clip = (struct nk_clipboard){ .paste = Ed_ClipPaste, .copy = Ed_ClipCopy };
     Ed_WorkspaceInit();
     Ed_AgentInit(); /* its bottom-dock tab beside the Console */
@@ -281,9 +264,10 @@ editorExport_t GetEditorAPI(editorImport_t const *import) {
         .version = EDITOR_API_VERSION,
         .Init = Ed_Init,
         .Shutdown = Ed_Shutdown,
-        .Event = Ed_Event,
+        .Event = Ed_EventFrom,
         .Frame = Ed_Frame,
         .BridgeBegin = Ed_AgentBegin,
         .BridgeEnd = Ed_AgentEnd,
+        .BridgeHold = Ed_AgentHold,
     };
 }

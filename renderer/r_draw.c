@@ -586,25 +586,6 @@ void R_DrawPic(texture_t const *texture, float x, float y) {
     R_DrawImage(texture, &screen, NULL, COLOR32_WHITE);
 }
 
-void R_DrawLoadingIndicator(rect_t const *rect, uint32_t time, color32_t color) {
-    float const cx = rect->x + rect->w * 0.5f;
-    float const cy = rect->y + rect->h * 0.5f;
-    float const size = MAX(MIN(rect->w, rect->h) * 0.11f, 0.006f);
-    rect_t const screen = { cx - size * 0.5f, cy - size * 0.5f, size, size };
-
-    if (!color.a) {
-        color = MAKE(color32_t, 235, 220, 180, 255);
-    }
-
-    R_DrawImageEx(&MAKE(drawImage_t,
-                        .texture = tr.texture[TEX_LOADING_INDICATOR],
-                        .screen = screen,
-                        .uv = MAKE(rect_t, 0, 0, 1, 1),
-                        .color = color,
-                        .shader = SHADER_UI,
-                        .angle = -360.0f * (float)(time % 900) / 900.0f));
-}
-
 void R_DrawWireRect(rect_t const *rect, color32_t color) {
     static vertex_t simp[5];
     R_AddStrip(simp, rect, color);

@@ -147,6 +147,14 @@ When the Burrow transition completes, enter `BURROWED` atomically:
 - expose the Unburrow command instead of Burrow;
 - remain burrowed if detected: detection reveals the burrowed presentation but never cancels the state.
 
+**Detectors reveal burrowed units (measured, #1813).** In 1.29.2 a Sentry Ward reveals Crypt Fiends burrowed 300,
+600, 850 and 1000 away from it, just as it reveals invisible Shades at those distances: `IsUnitInvisible` false,
+`IsUnitVisible` and `IsUnitDetected` true for the ward's owner. A Shade's True Sight reveals burrowed Fiends 300 and 600
+away (probe `tools/parity/probes/unit-detection-reach.j` for the reach, `tools/parity/probes/unit-ward-burrow.j` for
+burrowed units). The engine does the same through `S_UnitIsDetectedByPlayer`; only the reveal comes 0.5 s later in
+1.29.2 (#1725). In `unit-stealth-cargo.j` the ward never reveals the Fiends because 1.29.2 refused its `evileye` target
+point (#1813), not because detection skips burrowed units.
+
 On entry to `UNBURROWING`, retain the full `BURROWED` gameplay state for the duration of the transition. The unit therefore remains stationary, non-attacking, Burrow-regenerating, aura-ineligible, and detector-gated until Unburrow completes. When the transition completes, remove all Burrow gameplay modifiers atomically and return to `NORMAL`.
 
 This deliberately chooses a conservative inverse contract: Burrow properties start only after Burrow finishes and end only after Unburrow finishes. It avoids a half-burrowed unit being simultaneously visible but using hidden-unit combat/regen rules, and it avoids frame-specific constants that are not supported by current evidence.

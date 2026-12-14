@@ -120,8 +120,11 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   scans on DotA. The recorder's two views now reuse the player's own snapshot
   ([how](../../architecture/replays.md#what-is-recorded)): on Divide and Conquer (seeded, 1 kHz CPU samples over
   the same 2,468-tick game, byte-identical replays) snapshot CPU went from 11.5 to 8.8 ms a tick and the recorder
-  from 4.9 to 2.0. Still open: the full view's `CanSeeEntity` for every edict, deflate (0.2 ms), and `G_StageTints`,
-  which asks every edict's statuses for every client (2.0 ms, 29% of the player's own snapshot).
+  from 4.9 to 2.0. `G_StageTints`, the game datagram's tints, asked every edict for Banish and Phase Shift for each
+  recipient; 6,000 of Divide and Conquer's 8,500 edicts are destructables with an empty `unit_state`, and reading
+  each one's status index is a cache miss, so only units are asked now: 1.6–2.4 ms a tick of tint pass became
+  0.4–0.5 (interleaved seeded runs, byte-identical replays). Still open: the full view's `CanSeeEntity` for every
+  edict and deflate (0.2 ms).
 - [#1270](https://github.com/saschb2b/open-work-work/issues/1270), fixed: the entity pass at 2,000 units was four
   fifths the crowd detour search ([its cost](pathfinding.md#local-stationary-body-detours-patch-5)). Side by side
   on one loaded machine (250 ticks after 500), `entities` p50 went from 90–129 ms to 32–51 ms; the 2 December
