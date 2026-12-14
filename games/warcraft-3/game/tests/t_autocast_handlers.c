@@ -213,7 +213,7 @@ TEST(wc3_autocast_handlers, dryad_dispels_an_enemy_buff_and_hurts_a_summon) {
     T_FEQ(dryad->mana.value, AH_MANA - 50.0f, 0.001f);
 
     summon->summon_ability = AH('A', 'H', 'w', 'e');
-    ah_run(2);
+    ah_run(AUTOCAST_SCAN_PERIOD / FRAMETIME + 1); /* a summon made since the last idle scan waits for the next (#1247) */
     T_ASSERT(summon->health.value < AH_LIFE);
     T_FEQ(enemy->health.value, AH_LIFE, 0.001f);
     T_FEQ(slowed->health.value, AH_LIFE, 0.001f);

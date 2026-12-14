@@ -1537,7 +1537,31 @@ bool G_TryUnitAutocast(edict_t *ent) {
         G_UnitAbilityResearchAvailable(ent, code)) && S_AbilityMessage(ent, A_AUTOCAST_ACQUIRE, &call);
 }
 
-/* The autocast turn of a unit that is attacking or attack-moving, at ai_stand's staggered acquisition cadence.
+/* The idle autocast turn, on a scan of its own (#1247). 1.29.2 tried an idle unit's autocast once every
+ * AUTOCAST_SCAN_PERIOD from its creation, the first right after it, apart from the 500 ms acquisition slot: Priests
+ * whose Footmen were wounded 0 to 1.75 s apart all healed at once, 3.52 s after creation (autocast-cadence*.j), and
+ * attackless Sorceresses and Banshees ordered Slow and Curse at 6.03 s for enemies arriving 3.5 to 5.75 s after
+ * creation, at 9.03 s for later ones (autocast-foe-cadence.j). An order moves the scan (unit_restart_autocast_scan). The
+ * engine tried at every acquisition slot, 0.25 to 0.8 s after the need arose. */
+bool G_TryUnitIdleAutocast(edict_t *ent) {
+    unitState_t *st = ent ? ent->unit_state : NULL;
+    uint32_t const at = st ? (st->autocast_scan ? st->autocast_scan : ent->spawn_time) : 0;
+    abilityCooldownWindow_t cool;
+    if (!st || level.time < at || S_UnitAbilityEvent(ent, A_NO_ACQUIRE) || S_UnitAbilityEvent(ent, A_NO_SELF_ACQUIRE))
+        return false;
+    st->autocast_scan = at + ((level.time - at) / AUTOCAST_SCAN_PERIOD + 1) * AUTOCAST_SCAN_PERIOD;
+    if (!G_TryUnitAutocast(ent)) return false;
+    /* A cast is followed by a scan as soon as its cooldown is over, whether or not it published an order (a creep's
+     * Heal does not, nor does it hold to its cooldown): 1.29.2's Priest and creep healers healed again 20 ms after
+     * Heal's hold to its cooldown ended, every 1.53 s. */
+    st->autocast_scan = MAX(level.time + FRAMETIME, S_SpellCooldownWindow(ent, G_UnitAutocastCode(ent), &cool) ? cool.end_time : 0);
+    return true;
+}
+
+/* The autocast turn of a unit that is attacking or attack-moving, on the idle turn's 3 s scan (G_TryUnitIdleAutocast,
+ * #1247): 1.29.2's Priest attack-moving from 0 healed an ally hurt at 1.0 s at 3.1 s, the order's restart and one
+ * period, and fighting Sorceresses made 0.5 to 3 s in ordered Slow 3.03 to 3.07 s after they were made
+ * (autocast.md#the-idle-scan). It was tried at ai_stand's 500 ms acquisition slot before; S_TryUnitAICast keeps that.
  * Autocast used to be tried only from ai_stand, so a caster that had acquired a target cast nothing until it died,
  * and an army travelling by attack-move never did. Only abilities on the shared cast processor take this turn:
  * their cast interrupts the attack or the attack-move, which the caster takes up again after its backswing
@@ -1546,19 +1570,19 @@ bool G_TryUnitAutocast(edict_t *ent) {
  * unit. The same turn then goes to the spells without an autocast of a computer player's or a creep's unit
  * (S_TryUnitAICast): they were never cast by anyone. */
 bool G_TryUnitCombatAutocast(edict_t *ent) {
-    if (!ent || !G_ShouldAcquireThisFrame(ent)) return false;
+    if (!ent || S_SpellIsChanneling(ent)) return false;
     uint32_t const code = G_UnitAutocastCode(ent);
     if (code) {
         abilityitem_t item = S_AbilityItem(code);
         bool cast = false;
         if (item.ability && (item.ability->flags & AB_SPELL)) {
             S_SpellInterrupt(ent);
-            cast = G_TryUnitAutocast(ent);
+            cast = G_TryUnitIdleAutocast(ent);
             S_SpellInterrupt(NULL);
         }
         if (cast) return true;
     }
-    return S_TryUnitAICast(ent);
+    return G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent);
 }
 
 /* The turn between two swings or shots (ai_melee_cooldown, ai_ranged_cooldown). 1.29.2 casts no autocast there while

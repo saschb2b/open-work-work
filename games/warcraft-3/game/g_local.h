@@ -2624,6 +2624,7 @@ typedef struct {
     float mana_regen_bonus; /* research/permanent mana regeneration modifiers */
     uint32_t pause_count; /* nested BlzPauseUnitEx stuns; UNIT_FLAG_PAUSED holds while any remain */
     uint32_t unpaused; /* level.time PauseUnit last let the unit go, 0 never: its idle beat counts from there (#946) */
+    uint32_t autocast_scan; /* ms; the idle autocast's next scan, 0 for its spawn_time; an order sets it (#1247) */
     doodadHero_t hero; /* authored/native Hero progression; zero for ordinary units */
     cstring_t proper_name; /* selected runtime Hero name; persists independently of the unit type's name list */
     cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
@@ -4095,7 +4096,8 @@ bool M_MoveStandPoint(edict_t const *ent, vec2_t const *point, vec2_t *out);
 bool M_CheckAttack(edict_t *);
 bool unit_is_walking(edict_t const *);
 void unit_facegoal(edict_t *self);
-int32_t unit_turn_lag(edict_t const *self, float off, float tol);
+void unit_facefrom(edict_t *self, uint32_t from); /* unit_facegoal on this tick's updates after `from` only (ms) */
+int32_t unit_turn_lag(edict_t const *self, float off, float tol, uint32_t from);
 uint32_t move_turn_updates(void); /* the 0.03 s movement updates in the tick ending at level.time: 3 or 4 */
 void M_RunFacings(void);
 bool unit_canface(edict_t const *self);
@@ -4310,6 +4312,8 @@ bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code);
 bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled);
 void G_ApplyDefaultAutocast(edict_t *ent);
 bool G_TryUnitAutocast(edict_t *ent);
+#define AUTOCAST_SCAN_PERIOD 3000 // ms; 1.29.2's idle Heal, Slow and Curse came on a 3.0 s scan from creation (#1247)
+bool G_TryUnitIdleAutocast(edict_t *ent);
 bool G_TryUnitCombatAutocast(edict_t *ent);
 bool G_TryUnitSwingAutocast(edict_t *ent);
 

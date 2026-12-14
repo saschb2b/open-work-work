@@ -992,15 +992,20 @@ bool unit_snap_to_point_ignore_units(edict_t *self, vec2_t const *point) {
 
 /* Retail's global movement updates fall at whole multiples of MOVE_TURN_STEP of game time, and the tick ending at
  * level.time holds those in (level.time - FRAMETIME, level.time]: the count of updates before them since the epoch,
- * and how many fall in the tick (3 or 4). */
-static uint32_t move_turn_base(void) { return (level.time + MOVE_TURN_EPOCH - FRAMETIME) / MOVE_TURN_STEP; }
-uint32_t move_turn_updates(void) { return (level.time + MOVE_TURN_EPOCH) / MOVE_TURN_STEP - move_turn_base(); }
+ * or before `from` when a turn starts later inside the tick (an order's moment; 0 for none, which a tick ending
+ * before FRAMETIME must not read as a moment after its start), and how many fall in the tick (3 or 4). */
+static uint32_t move_turn_base(uint32_t from) {
+    uint32_t const at = from ? MIN(from, level.time) + MOVE_TURN_EPOCH : 0;
+    return MAX(level.time + MOVE_TURN_EPOCH - FRAMETIME, at) / MOVE_TURN_STEP;
+}
+static uint32_t move_turn_count(uint32_t from) { return (level.time + MOVE_TURN_EPOCH) / MOVE_TURN_STEP - move_turn_base(from); }
+uint32_t move_turn_updates(void) { return move_turn_count(0); }
 
 /* Turn the facing vector toward a target heading by at most what the unit's
  * turn rate ('umvr') allows in one simulation tick.  Pure 2-D vector math (cross =
  * signed sin of the angle to turn, dot = cos); atan2 only writes the gameplay
  * facing; m_facing.c turns the drawn s.angle after it. */
-static void unit_turn_toward(edict_t *self, float target) {
+static void unit_turn_toward(edict_t *self, float target, uint32_t from) {
     vec2_t const facing = { cosf(self->facing), sinf(self->facing) };
     vec2_t const goal   = { cosf(target), sinf(target) };
     float const cross = facing.x * goal.y - facing.y * goal.x;
@@ -1013,7 +1018,7 @@ static void unit_turn_toward(edict_t *self, float target) {
      * (unit_turn_lag); it turned 100/30 of a turnRate every tick, which ended every turn on a tick boundary.
      * TODO: a row without turnRate (structures, wards) keeps the half radian a tick it had; whether such a unit turns
      * at all in retail was not read. */
-    turn = turn > 0.0f ? turn * move_turn_updates() : 0.5f;
+    turn = turn > 0.0f ? turn * move_turn_count(from) : 0.5f;
 
     /* Past half a circle a tick every heading is in reach; cos() would stop saying so. */
     if (turn >= (float)M_PI || dot >= cosf(turn)) {
@@ -1031,14 +1036,14 @@ static void unit_turn_toward(edict_t *self, float target) {
  * of turn to come within `tol` starts: the update after the one that turned it there, as 1.29.2 checks the facing
  * before it turns (t_attack_turn_gate.c, #1560); 0 when it was within already, or turns by the tick (a row without
  * turnRate); below 0 when that update falls after this tick. Fix (#1560): it was the update that turned it within
- * `tol`, one update before 1.29.2's swing. */
-int32_t unit_turn_lag(edict_t const *self, float off, float tol) {
+ * `tol`, one update before 1.29.2's swing. The updates count from `from`, as unit_facefrom turned. */
+int32_t unit_turn_lag(edict_t const *self, float off, float tol, uint32_t from) {
     float const rate = self->unitinfo.TurnSpeed;
     uint32_t steps;
 
     if (off <= tol || rate <= 0.0f) return 0;
     steps = (uint32_t)ceilf((off - tol) / rate) + 1;
-    return (int32_t)(level.time + MOVE_TURN_EPOCH) - (int32_t)((move_turn_base() + steps) * MOVE_TURN_STEP);
+    return (int32_t)(level.time + MOVE_TURN_EPOCH) - (int32_t)((move_turn_base(from) + steps) * MOVE_TURN_STEP);
 }
 
 /* A structure keeps its facing; a rooted Ancient follows a target only when its Root ability says so. The attack's
@@ -1047,12 +1052,15 @@ bool unit_canface(edict_t const *self) {
     return !(self->aiflags & AI_IMMOBILE) || (S_AncientIsRooted(self) && G_GetAncientRoot(self)->rooted_turning);
 }
 
-/* Stationary attacks/work can face their target without owning route scratch. */
-void unit_facegoal(edict_t *self) {
+/* Stationary attacks/work can face their target without owning route scratch, turning on this tick's updates after
+ * `from` only: an order given inside the tick (a script timer's moment) or acting after its ReactionDelay draw does not
+ * turn on the updates before it (#1560). */
+void unit_facefrom(edict_t *self, uint32_t from) {
     if (!self || !self->goalentity || !unit_canface(self)) return;
     vec2_t delta = Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2);
-    if (Vector2_len(&delta) > 0.001f) unit_turn_toward(self, atan2f(delta.y, delta.x));
+    if (Vector2_len(&delta) > 0.001f) unit_turn_toward(self, atan2f(delta.y, delta.x), from);
 }
+void unit_facegoal(edict_t *self) { unit_facefrom(self, 0); }
 
 /* Walk straight out of a blocked footprint before requesting any route.  The
  * nearest legal point is cached on the mover so the escape stays local and the
@@ -1071,7 +1079,7 @@ static bool move_steer_egress(edict_t *self) {
     self->movement->flow_generation = 0;
     self->movement->flow_goal_reached = false;
     self->movement->flow_unreachable = false;
-    unit_turn_toward(self, self->movement->heading);
+    unit_turn_toward(self, self->movement->heading, 0);
     return true;
 }
 
@@ -1371,7 +1379,7 @@ static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy
     float const desired = unit_desired_heading(self, goal_angle,
                                                 unit_movedistance(self), policy);
     self->movement->heading = desired;
-    unit_turn_toward(self, desired);
+    unit_turn_toward(self, desired, 0);
 }
 
 static bool move_displacement_steer(edict_t *self, moveAvoidPolicy_t policy) {

@@ -308,6 +308,7 @@ void ai_stand(edict_t *self) {
             self->aiflags &= ~AI_SLEEPING;
         }
     }
+    if (G_TryUnitIdleAutocast(self)) return; /* on its own 3 s scan, not the acquisition slot (#1247) */
     if (!G_ShouldAcquireThisFrame(self))
         return;
     G_UnitAcquire(self);
@@ -348,7 +349,7 @@ void G_UnitAcquire(edict_t *self) {
     /* Autocast gets the first acquisition opportunity. Its ability owns target
      * policy and emits an ordinary order; only if no autocast action starts do
      * we fall through to the existing automatic attack scan. */
-    if (G_TryUnitAutocast(self))
+    if (G_TryUnitIdleAutocast(self))
         return;
 
     /* Idle units auto-engage the nearest enemy within acquisition range — for

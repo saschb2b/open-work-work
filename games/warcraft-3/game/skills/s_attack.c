@@ -1725,9 +1725,9 @@ static int32_t attack_since(uint32_t when) { return MAX(0, (int32_t)(G_Time() - 
 static int32_t attack_turn(edict_t *ent) {
     float const off = attack_target_off(ent);
     unitState_t const *st = ent->unit_state;
-    unit_facegoal(ent);
+    unit_facefrom(ent, ent->orders->react_end);
     if (!attack_faces_target(ent)) return -1;
-    return MIN(MAX(0, unit_turn_lag(ent, off, ATTACK_FACE_ANGLE)),
+    return MIN(MAX(0, unit_turn_lag(ent, off, ATTACK_FACE_ANGLE, ent->orders->react_end)),
                MIN(attack_since(st->attack_cooldown_end_time), attack_since(st->attack_backswing_end_time)));
 }
 
@@ -1962,8 +1962,8 @@ static bool attack_one_shot_armed(edict_t const *self) {
  * Units\MiscData.txt ReactionDelay (0.25 s, "max random reaction delay") in the stand pose before it walks, turns or
  * swings. 1.29.2's Footmen already facing their target swung 0.045 to 0.24 s after the order, spread evenly over 0 to
  * 8 movement updates, and a chase started as late; ours swung in the order call (attack-reaction-delay.md). An arrow's
- * one-shot order fired at 0.00 s and waits for nothing. The wait ends on a tick, so the turn of that tick may begin
- * up to 100 ms before react_end; ai_attack_walk keeps the swing itself from starting before it. */
+ * one-shot order fired at 0.00 s and waits for nothing. The wait ends on a tick; the turn of that tick counts only
+ * the updates after react_end (attack_turn), and ai_attack_walk keeps the swing itself from starting before it. */
 static void ai_attack_react(edict_t *ent) {
     if (level.time < ent->orders->react_end) return;
     attack_walk(ent);
@@ -1987,10 +1987,13 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     self->orders->holding_position = false;
     order_attack_internal(self, target, ATTACK_ORDERED);
     self->orders->explicit_allied_attack = G_PlayerTreatsPlayerAsAlly(self->s.player, target->s.player);
-    if (self->goalentity == target && !G_IsDestructable(target) && !attack_one_shot_armed(self) &&
-        game.constants.reactionDelay > 0.0f) {
+    /* Fix (#1560): react_end is also where the turn toward the target starts (attack_turn), so an arrow's or a zero
+     * draw's order sets it to the order's moment. It stayed at an older order's, and the order's tick turned the
+     * attacker on its updates before a script timer gave the order. */
+    if (self->goalentity == target && !G_IsDestructable(target)) {
         uint32_t const from = level.timer_at ? level.timer_at : level.time; /* a script timer's order: its moment */
-        self->orders->react_end = from + (uint32_t)G_Rand() % ((uint32_t)(game.constants.reactionDelay * 1000.0f) + 1);
+        bool const draw = !attack_one_shot_armed(self) && game.constants.reactionDelay > 0.0f;
+        self->orders->react_end = from + (draw ? (uint32_t)G_Rand() % ((uint32_t)(game.constants.reactionDelay * 1000.0f) + 1) : 0);
         if (self->orders->react_end > level.time) unit_setmove(self, &attack_move_react);
     }
     return true;

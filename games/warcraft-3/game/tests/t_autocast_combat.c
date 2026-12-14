@@ -129,7 +129,7 @@ static void ac_priest_heals(weaponType_t weapon) {
     T_FEQ(ally->health.value, AC_LIFE, 0.001f);
 
     ally->health.value = AC_HURT;
-    ac_run(AC_WAIT);
+    ac_run(AUTOCAST_SCAN_PERIOD / FRAMETIME + AC_WAIT); /* the heal comes at her next 3 s autocast scan (#1247) */
     T_ASSERT(ally->health.value >= AC_HURT + AC_HEALED - 0.001f);
     T_ASSERT(priest->mana.value <= 495.001f);
     T_EQ(priest->goalentity, enemy);
