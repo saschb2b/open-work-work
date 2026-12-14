@@ -87,7 +87,7 @@ static void contract_extended_slk(char *out, size_t len, cstring_t alias,
         strcpy(data_a, "3"); strcpy(data_b, "17");
     }
     snprintf(out, len,
-        "ID;PWXL;N;EBB;Y2;X20\n"
+        "ID;PWXL;N;EBB;Y%d;X20\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
         "C;Y1;X4;K\"targs\"\nC;Y1;X5;K\"Cost1\"\nC;Y1;X6;K\"Cool1\"\n"
         "C;Y1;X7;K\"Rng1\"\nC;Y1;X8;K\"Dur1\"\nC;Y1;X9;K\"HeroDur1\"\n"
@@ -102,8 +102,10 @@ static void contract_extended_slk(char *out, size_t len, cstring_t alias,
         "C;Y2;X13;K\"%g\"\nC;Y2;X14;K\"%g\"\n"
         "C;Y2;X15;K\"hfoo\"\nC;Y2;X16;K\"%s\"\n"
         "C;Y2;X17;K\"240\"\nC;Y2;X18;K\"0\"\n"
-        "C;Y2;X19;K\"\"\nC;Y2;X20;K\"creep test fixture\"\nE\n",
-        alias, parent, targets, data_a, data_b, data_c, d, e, buff ? buff : "");
+        "C;Y2;X19;K\"\"\nC;Y2;X20;K\"creep test fixture\"\n%sE\n",
+        kind == CE_UNIT_DEVOUR ? 3 : 2, alias, parent, targets, data_a, data_b, data_c, d, e, buff ? buff : "",
+        /* Devour digests by the caster's Devour Cargo DataB, stock 5 (#1753). */
+        kind == CE_UNIT_DEVOUR ? "C;Y3;X1;K\"Advc\"\nC;Y3;X2;K\"Advc\"\nC;Y3;X3;K\"1\"\nC;Y3;X11;K\"5\"\n" : "");
 }
 
 static uint32_t contract_ext_count_summons(edict_t const *caster) {
@@ -204,6 +206,8 @@ static void contract_extended(creepExtendedCase_t const *c) {
     }
     contract_setup(&f, code, slk);
     f.caster->unit_state->ranks[0] = MAKE(heroability_t, .code = id, .level = 1);
+    if (k == CE_UNIT_DEVOUR) /* every stock devourer carries Devour Cargo, the source of its drain (#1753) */
+        f.abilities.abilList = !strcmp(code, "ACdv") ? "ACdv,Advc" : "Adev,Advc";
     if (k == CE_SELF_IMMOLATION && strcmp(c->ability, "Permanent Immolation") == 0)
         f.abilities.abilList = "ANpi";
     T_ASSERT(G_ActorHasSkill(f.caster, code));
