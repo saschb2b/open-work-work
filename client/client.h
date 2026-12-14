@@ -329,6 +329,7 @@ vec2_t SCR_SolveAxisPosition(uiFrame_t const *frame,
 cstring_t SCR_GetStringValue(uiFrame_t const *frame);
 cstring_t SCR_GetTooltipText(uiFrame_t const *frame);
 cstring_t SCR_EllipsisText(uiFrame_t const *frame, float width, cstring_t text, uiLabel_t const *label);
+uiLabel_t SCR_FrameLabel(uiFrame_t const *frame);
 drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                          float avl_width,
                          cstring_t text,

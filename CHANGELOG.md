@@ -11,8 +11,8 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 Host a campaign mission for a friend from the campaign screen and play on together into the next one, find any map
 on disk from a scrap of its name, browse Online Maps with each map's preview and description, let observers watch a
-minute or more behind the game, and cancel training from the command card. Torches and lightning bolts light the
-ground and the units around them, and the map editor copies terrain, pastes it mirrored or turned, paints doodads,
+minute or more behind the game, and cancel training from the command card. Text is sharp at every resolution,
+torches and lightning bolts light the ground and the units around them, and the map editor copies terrain, pastes it mirrored or turned, paints doodads,
 checks a melee map and previews what you import. Units swing, gather, follow and meet in a front line at 1.29.2's
 pace, the computer builds and uses its items when 1.29.2's does, creeps drop their items again, many spells keep
 1.29.2's rhythm, and maps load in about half the time. Every player in a LAN or online game needs 0.12.0, and saves
@@ -47,6 +47,9 @@ and replays from earlier versions do not load.
 - **Torches, braziers and lightning bolts light the ground and everything around them.** Doodads with a light now
   light the terrain, units and doodads near them as in 1.29.2, and their light fades with distance as 1.29.2's does,
   so Sheep Tag's pen glows orange at night and its crates catch the light instead of lying grey.
+- **Text is sharp and easier to read at every resolution.** Glyphs are rasterized at the screen's own size and
+  drawn pixel for pixel instead of being scaled from a fixed size, small text keeps the weight of its strokes,
+  and Chinese, Japanese and Korean characters keep their spacing, so `，` and `。` no longer shrink to dots.
 - **The map editor copies terrain, and pastes it mirrored or turned.** Under the Terrain palette a selection
   rectangle takes the ground with its doodads and units, and Paste puts it down on the grid as one undo step. The
   Edit menu's Mirror Paste Horizontally and Vertically and Rotate Paste 90 CW and CCW put a paste down mirrored or
@@ -323,6 +326,9 @@ and replays from earlier versions do not load.
   cooldown from level 4, not 32 s.
 - **Creating a unit of an unknown type gives no unit.** A map script that asks for a misspelled unit type gets nothing
   back as in 1.29.2, instead of an invisible unit with no life that never died and kept counting in unit groups.
+- **Map scripts see Hero aura buffs.** A unit inside Devotion, Unholy, Endurance or another Hero aura now has the
+  aura's buff for triggers, as in 1.29.2, so "is this unit under the aura" checks work. A new unit no longer briefly
+  shows the aura buff of a unit that died before it.
 - **Invisible units no longer count as hidden for map scripts.** A unit under Invisibility or in Wind Walk is not
   hidden to triggers, as in 1.29.2, so scripts that skip hidden units treat it as the ordinary unit it is.
 - **Removing a unit's Attack ability disarms it, as in Warcraft III.** Maps that take `Aatk` from dummies, wisps or

@@ -234,6 +234,9 @@ uint32_t SetUnitState(jass_t *j) {
     was_dead = M_IsDead(whichUnit);
     oldLife = whichUnit->health.value;
     if (*whichUnitState == WC3_UNIT_STATE_LIFE) {
+        /* Life stops at the maximum, as the mana branch does: 1.29.2 reads 430 back from a Druid of the Claw set to
+         * 10000; ours kept 10000 (#1795). */
+        newVal = MIN(newVal, whichUnit->health.max_value);
         G_SetHealth(whichUnit, newVal);
         /* A JASS life write to zero is a death transition. G_SetHealth updates
          * the value and state-limit events; unit_die owns death events,
@@ -625,7 +628,7 @@ uint32_t GetUnitAbilityLevel(jass_t *j) {
     /* A buff rawcode answers 1 while the unit has it, a common map test for "is this unit affected". 1.29.2 read 1
      * for buffs of rank 2 and 3 abilities (auras, Wind Walk, Frost Armor; #886); this returned the rank. */
     if (whichUnit && whichUnit->unit_state && !G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) &&
-        unit_findstatus(whichUnit, (uint32_t)abilcode))
+        (unit_findstatus(whichUnit, (uint32_t)abilcode) || S_UnitHasAuraBuff(whichUnit, (uint32_t)abilcode)))
         return jass_pushinteger(j, 1);
     return jass_pushinteger(j, whichUnit ? (int32_t)G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) : 0);
 }

@@ -393,6 +393,9 @@ The buttons' states follow retail 1.29.2. Quests is disabled (an empty `OnClick`
 `DisabledText` colour) while the quest log holds no quest, and lights up when the first one is created:
 `G_UpdateClientResourceBars` notices `UI_QuestsAvailable()` change and rewrites every console. Allies is disabled in
 a single-player game (`G_IsSinglePlayer`), and F12 reads Log (`KEY_LOG`) there instead of Chat (`KEY_CHAT`).
+F11 follows the button: `UI_ShowAllies` opens nothing in a single-player game or for an observer, as 1.29.2's F11
+does nothing there; the command opened the Alliances dialog under the greyed button
+([#1873](https://github.com/saschb2b/open-work-work/issues/1873), `wc3_allies_single_player.*`).
 
 Hovering a button shows GlobalStrings' `UPPER_BUTTON_<QUEST|MENU|ALLY>_TIP` over its `_UBER` line; the fourth button
 uses `UPPER_BUTTON_LOG_*` alone and `UPPER_BUTTON_CHAT_*` otherwise, matching its label. They are set as the

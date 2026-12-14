@@ -3,7 +3,7 @@
 void build_walk(edict_t *ent);
 void build_build(edict_t *ent);
 void repair_build_legacy(edict_t *ent, edict_t *building);
-void repair_build_primary(edict_t *ent, edict_t *building);
+bool repair_build_primary(edict_t *ent, edict_t *building);
 
 bool build_actor_has_base_ability(edict_t *ent, uint32_t base_code) {
     char alias[5] = { 0 };
@@ -290,8 +290,7 @@ bool G_IssueUnitBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const 
             G_RefundBuilding(client, building_id);
             return false;
         }
-        G_PublishIssuedPointOrder(builder, building_id, &snapped, issuer_player, "build");
-        return true;
+        return true; /* its issued-order event fires as the entry starts (CAbilityBuild, #1988) */
     }
     if (!queue) G_ClearUnitOrderQueue(builder);
     if (!G_ExecuteBuildOrder(builder, building_id, &snapped)) return false;
@@ -381,7 +380,7 @@ void build_build(edict_t *ent) {
     edict_t *build_on = NULL;
     uint32_t building_id;
     char reason[128];
-    bool construction_started = false;
+    bool construction_started = false, repairing = false;
     unitRace_t race;
 
     if (!ent || !ent->orders || !ent->goalentity || !ent->orders->build_project) {
@@ -544,7 +543,7 @@ void build_build(edict_t *ent) {
             building_site->lumber = MAX(0, building->data.UnitBalance->lumberCost);
         }
         if (building_site->type == CONSTRUCTION_HUMAN)
-            repair_build_primary(ent, building);
+            repairing = repair_build_primary(ent, building);
         else if (building_site->type == CONSTRUCTION_UNDEAD)
             unit_setmove(ent, &build_move_summon);
     } else {
@@ -566,6 +565,11 @@ void build_build(edict_t *ent) {
     }
     G_CreepGuardConstructionStarted(building);
     G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_START);
+    /* Fix (#1706): 1.29.2's Peasant took the target order repair on its placed site right after construct-start, with
+     * the issued-order events, and read it until the building was done; here it read 0, as if idle
+     * (econ-build-order.j). */
+    if (repairing)
+        G_PublishIssuedTargetOrder(ent, G_OrderId("repair"), building, ent->s.player, "repair");
     G_RefreshResourceBar(G_GetPlayerEntityByNumber(ent->s.player));
     Get_Portrait_f(G_GetPlayerEntityByNumber(ent->s.player));
 }
@@ -761,8 +765,10 @@ BZ_ABILITY_PROC(CAbilityBuild) {
         build_clear_queued_indicator(queued);
         G_RefundBuilding(G_GetPlayerClientByNumber(ent->s.player), queued->order_id);
         if (msg == A_QUEUE_ORDER_CANCEL) return true;
-        return call->item && call->item->code &&
-               G_ExecuteBuildOrder(ent, call->item->code, &queued->point);
+        if (!call->item || !call->item->code || !G_ExecuteBuildOrder(ent, call->item->code, &queued->point)) return false;
+        /* 1.29.2 fired a Shift-queued build's point-order event as the entry started, not at the click (#1988). */
+        G_PublishIssuedPointOrder(ent, queued->order_id, &queued->point, queued->issuer_player, "build");
+        return true;
     }
     return false;
 }

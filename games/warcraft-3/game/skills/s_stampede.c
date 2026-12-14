@@ -2,11 +2,11 @@
 
 /* ANst and Rexxar's Arsp are the same channelled projectile spell with
  * different authored level data. DataA..E: beasts/sec, collision radius,
- * blast damage, blast radius, and post-collision damage delay. The authored
- * Area is the width of the spawn line AND the distance a beast travels; the
- * point-target Range only limits where the player may start the stampede.
- * Source: TFT AbilityData/NeutralAbilityFunc and the WC3 ability-editor
- * behaviour notes. Exact retail random distribution remains unverified. */
+ * blast damage, blast radius, and post-collision damage delay. A beast starts
+ * Area behind the caster, uniformly within Area to either side of the cast
+ * line, and runs 2 x Area toward the cast point; the point-target Range only
+ * gives the direction. Measured in 1.29.2 by tools/parity/probes/stampede-rate.j
+ * and stampede-reach.j (#1826, stampede.md). */
 #define STAMPEDE_MAX_SPAWNS_PER_TICK 4 // beasts; bounds catch-up work when a frame misses multiple spawn intervals
 #define STAMPEDE_DEFAULT_MISSILE_SPEED 500.0f // world units per second; fallback when authored missile speed is absent
 
@@ -45,9 +45,12 @@ void stampede_blast_think(edict_t *beast) {
     if (!caster) { G_FreeEdict(beast); return; }
     point = beast->s.origin2;
     G_SpawnAbilityEffectAtPoint(beast->class_id, WC3_EFFECT_SPECIAL, 0, &point, true);
+    /* Fix (#1826): the blast takes a unit whose collision reaches into DataD (S_SpellInArea, #1751); 1.29.2's blasts
+     * covered 11 to 13 of a row of Footmen 50 apart, the engine's centre test 9 to 11. */
     FILTER_EDICTS(target, stampede_can_hit(caster, beast->class_id, target) &&
-                  Vector2_distance(&point, &target->s.origin2) <= beast->wait)
-        S_SpellDamage(target, caster, (int)beast->damage);
+                  S_SpellInArea(target, &point, beast->wait))
+        /* Fix (#1826): a beast tramples spell-immune units, as 1.29.2 measured; S_SpellDamage refused them. */
+        S_SpellDamageUltimate(target, caster, (int)beast->damage, false);
     FILTER_EDICTS(target, stampede_can_hit_debris(beast->class_id, beast->resources, target) &&
                   Vector2_distance(&point, &target->s.origin2) <= beast->wait)
         G_DestructableApplyDamage(target, caster, (float)beast->damage);
@@ -120,11 +123,15 @@ static void stampede_spawn_beast(edict_t *emitter, edict_t *caster) {
     cstring_t speed_text = S_SpellString(code, "Missilespeed", 0);
     float speed = speed_text ? (float)atof(speed_text) : 0.0f;
     float const area = MAX(0.0f, emitter->collision);
-    float const lateral = ((float)stampede_random(&emitter->variation) / (float)UINT32_MAX - 0.5f) * area;
+    /* Fix (#1826): 1.29.2 starts a beast Area behind the caster, within Area of the cast line, and runs it 2 x Area;
+     * the engine started it on the cast point's line within Area/2 and ran it Area, so it met units near the point
+     * at once and twice as often. */
+    float const lateral = ((float)stampede_random(&emitter->variation) / (float)UINT32_MAX * 2.0f - 1.0f) * area;
     vec2_t forward = { cosf(emitter->facing), sinf(emitter->facing) };
     vec2_t side = { -forward.y, forward.x };
-    vec2_t start = Vector2_mad(&emitter->s.origin2, lateral, &side);
-    vec2_t end = Vector2_mad(&start, area, &forward);
+    vec2_t behind = Vector2_mad(&emitter->s.origin2, -area, &forward);
+    vec2_t start = Vector2_mad(&behind, lateral, &side);
+    vec2_t end = Vector2_mad(&start, 2.0f * area, &forward);
     edict_t *beast;
     channel_t *flight;
     if (!art || !*art || area <= 0.0f) return;
@@ -177,8 +184,8 @@ void stampede_channel_think(edict_t *emitter) {
 }
 
 /* The spell pipeline has already committed mana, cooldown and the channel.
- * Preserve the cast point (relative to the caster) as the forward direction;
- * the actual lizard spawn line is centred on the clicked point. */
+ * The cast point (relative to the caster) gives the forward direction; the
+ * beasts' runs are centred on the caster (stampede_spawn_beast). */
 BZ_SIMPLE_SPELL_PROC(AbilityStampede) {
     uint32_t const rank = S_SpellLevel(caster, spell->code);
     float const rate = S_SpellData(spell->code, rank, 1);
@@ -190,7 +197,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityStampede) {
     if (!(rate > 0.0f) || !(duration > 0.0f)) return;
     emitter = S_SpellChannelThinker(caster, spell->code);
     if (!emitter) return;
-    emitter->s.origin2 = st.point;
+    emitter->s.origin2 = caster->s.origin2;
     emitter->facing = Vector2_len(&facing) > 0.001f ? atan2f(facing.y, facing.x) : caster->facing;
     emitter->resources = rank;
     emitter->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, rank);

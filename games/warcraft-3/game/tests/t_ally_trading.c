@@ -19,9 +19,8 @@ TEST(wc3_ally_trading, stages_and_transfers_resources_honoring_trading_inc_and_a
     reset_entities();
     setup_test_world();
     old_mapinfo = level.mapinfo;
-    fake_mapinfo.players[0].used = true;
-    fake_mapinfo.players[1].used = true;
-    fake_mapinfo.players[2].used = true;
+    /* Three humans: the Allies dialog is a multiplayer game's (#1873). */
+    FOR_LOOP(i, 3) fake_mapinfo.players[i].used = true, fake_mapinfo.players[i].playerType = kPlayerTypeHuman;
     level.mapinfo = &fake_mapinfo;
     p0 = G_GetPlayerEntityByNumber(0);
     p1 = G_GetPlayerEntityByNumber(1);

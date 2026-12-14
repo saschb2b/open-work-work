@@ -252,11 +252,14 @@ static bool Ed_TuiItem(edTrigString_t text, bool can) {
     return hit && can;
 }
 
-/* World Editor's menu of the trigger list, with Rename and Convert to Custom Text of its Edit menu.
+/* World Editor's menu of the trigger list, with Rename and Convert to Custom Text of its Edit menu. New Trigger and
+ * Delete reallocate or shift the triggers g points into, so g is read only before the items and by the item that was
+ * chosen (one a frame); the items after them read their flags from here and Find References the selection again
+ * (they read g after New Trigger freed it).
  * TODO: Cut, Copy and Paste are not built. */
 static void Ed_TuiMenu(void) {
     wtgTrigger_t *g = Ed_TrigSel();
-    bool const row = g || Ed_TrigSelCategory(), trig = g && !g->comment;
+    bool const row = g || Ed_TrigSelCategory(), trig = g && !g->comment, init = trig && !g->custom;
     float const h = (float)ed.lay[LAY_LABEL].height + ed.nk->style.window.spacing.y;
     if (!nk_contextual_begin(ed.nk, 0, nk_vec2(ED_TUI_MENU_W, 9 * h + 2 * ed.nk->style.window.padding.y), tui.tree)) return;
     Ed_EscapePopup();
@@ -266,9 +269,9 @@ static void Ed_TuiMenu(void) {
     if (Ed_TuiItem(TS_RENAME, row)) Ed_TrigAskRename();
     if (Ed_TuiItem(TS_CM_DELETE, row)) Ed_TrigDelete();
     if (Ed_TuiItem(TS_CM_ENABLED, trig)) Ed_TrigToggle(&g->enabled);
-    if (Ed_TuiItem(TS_CM_INIT_ON, trig && !g->custom)) Ed_TrigToggle(&g->off);
+    if (Ed_TuiItem(TS_CM_INIT_ON, init)) Ed_TrigToggle(&g->off);
     if (Ed_TuiItem(TS_TO_TEXT, Ed_TrigCanConvert())) Ed_TrigConvert();
-    Ed_TrigRefsMenuItem(g);
+    Ed_TrigRefsMenuItem(Ed_TrigSel());
     nk_contextual_end(ed.nk);
 }
 

@@ -309,6 +309,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 perf hot spots: MDX bone/geoset setup, shadow batching, client/server entity scans | [docs/games/warcraft-3/performance.md](games/warcraft-3/performance.md) |
 | Long spawn games (Footmen Frenzy, Line Tower Wars): limits, area grid, `wc3_frame_profile`, stress map | [docs/games/warcraft-3/long-spawn-games.md](games/warcraft-3/long-spawn-games.md) |
 | Server tick budget: `tools/oww.py tick`, per-tick p95/p99 by part (JASS, AI, entities, fog, snapshots), heavy custom map measurements | [docs/games/warcraft-3/server-tick.md](games/warcraft-3/server-tick.md) |
+| Snapshot cost per player: per-edict cache misses, what scenery skips, measuring with a SIGPROF sampler and byte-identical seeded replays | [docs/games/warcraft-3/snapshot-cost.md](games/warcraft-3/snapshot-cost.md) |
 | ARM render-culling worker experiment and threading boundaries | [docs/games/warcraft-3/parallel-work-investigation.md](games/warcraft-3/parallel-work-investigation.md) |
 | WC3 RAM profiling: MDX buffer overhead, FDF pools, texture residency, loopback budgets | [docs/games/warcraft-3/memory.md](games/warcraft-3/memory.md) |
 | FS / VFS / MPQ loading stack, config/share dir resolution | [docs/fs-loading-architecture.md](fs-loading-architecture.md) |

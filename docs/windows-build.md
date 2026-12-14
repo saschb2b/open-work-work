@@ -219,6 +219,37 @@ Linux `.png`, and shipped `share/open-work-work-icon.png` (needs Pillow) and com
 python3 tools/make_app_icon.py
 ```
 
+## Display scaling
+
+At 125 to 200% Windows display scaling (the default on 1440p and 4K laptops) Windows renders a program that declares
+no DPI awareness at a reduced size and stretches the finished frame, so everything looks soft.
+`SDL_WINDOW_ALLOW_HIGHDPI` on the window (`R_CreateWindow`) does nothing on Windows by itself, and the installer's
+`ManifestDPIAware` covers only the installer.
+
+`common/main.c` sets `SDL_HINT_WINDOWS_DPI_SCALING` to `1` before the first `SDL_InitSubSystem(SDL_INIT_VIDEO)`
+(the launcher's `CL_QueryDisplayBounds` is the earliest), so the game, the launcher and the editor, which are all
+`openwarcraft3.exe`, become per-monitor DPI aware (v2, falling back to v1 or system awareness on older Windows) when
+SDL's video starts. SDL 2.24 and later read it; MSYS2 ships 2.32.
+
+With that hint SDL keeps every window size, display bound and mouse position in scaled points (a 1280x720 window
+is 2560x1440 pixels at 200%) and `SDL_GL_GetDrawableSize` gives the real pixels, the way macOS behaves. Layout,
+pointer mapping and the window's own title bar hit test stay in window coordinates and the renderer draws into the
+drawable, so nothing changes size on screen. Two things work differently:
+
+- **The desktop mode is in pixels, the window in points.** `SDL_GetDesktopDisplayMode` reports 3840x2160 for a 4K
+  screen at 200%, which as a window size is twice the screen. `R_GetDesktopMode` (`renderer/r_main.c`) therefore
+  takes the native window's size from `SDL_GetDisplayBounds`; `tests/test_renderer_window.c` holds it.
+- **The editor's scale stays 1 on Windows**: its window is already in points, and its backend maps Nuklear's
+  geometry to the larger drawable ([UI scale](editor/ui-scale.md)).
+
+Why the hint and not a manifest with `<dpiAwareness>PerMonitorV2</dpiAwareness>` in `openwarcraft3.rc`: a manifest
+alone makes SDL work in raw pixels, so every window size, the launcher's and the editor's layout would shrink to half
+at 200% unless each read a scale of its own; the hint is needed for points either way, and with it a manifest adds
+only awareness for the moments before SDL's video starts, when no window exists.
+
+Confirming it needs a Windows machine: at 150% the log's `Drawable size` is 1.5 times the window's, text is sharp,
+and clicks land on buttons in the launcher, the game's menus and the editor.
+
 ## Graphics and networking
 
 The Windows renderer uses libepoxy for runtime OpenGL dispatch because the

@@ -178,9 +178,11 @@ static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t
     vec2_t offset;
     float along, across, width;
 
+    /* Fix (#1809): the row's target list decides mechanical units (AUcs `ground,air` takes them); every mechanical
+     * unit was dropped on top of it, where 1.29.2's wave hit a Siege Engine as it hit a Footman. */
     if (!S_SpellIsAliveTarget(target) || target == caster ||
         !S_SpellAllowsAreaTarget(state->ability, caster, target) ||
-        !S_SpellIsEnemy(caster, target) || G_UnitIsMechanical(target) ||
+        !S_SpellIsEnemy(caster, target) ||
         G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
         (!visited_cached && carrion_wave_visited(wave, target))) return false;
 
@@ -886,15 +888,16 @@ void death_and_decay_think(edict_t *ent) {
     if (ent->freetime && now < ent->freetime) return;
     death_and_decay_spawn_area_effects(ent, ent->class_id, S_SpellLevel(caster, ent->class_id),
                                       &ent->s.origin2, ent->collision);
-    /* "Damages everything in its area of effect" (its tooltip), and the row's
-     * target list names no side: allies and neutrals too, the caster spared as
-     * by Blizzard. Only enemies were hit before. */
-    FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
+    /* "Damages everything in its area of effect" (its tooltip), and the row's target list names no side: allies,
+     * neutrals and the caster himself. Fix (#1803): the Lich was spared and a hero took the full share; 1.29.2's
+     * Lich took 4% of 925 x 0.7 = 25.9 a tick and an Archmage 56 where a Footman took 80. Spell immunity is
+     * pierced (80 to a magic-immune Footman), so only the armor table's spell multiplier applies. */
+    FILTER_EDICTS(target, target->inuse && S_SpellIsAliveTarget(target) &&
                   S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
                   S_SpellInArea(target, &ent->s.origin2, ent->collision)) {
         float const scale = G_UnitIsStructure(target) ? reduction : 1.0f;
-        S_SpellDamageUltimate(target, caster,
-                              (int)MAX(1.0f, target->health.max_value * ent->wait * scale), true);
+        float const armor = G_AttackTypeDamageMultiplier(ATK_SPELLS, target->unit_state ? target->unit_state->defense_type : 0);
+        S_SpellDamageUltimate(target, caster, MAX(1.0f, target->health.max_value * ent->wait * scale) * armor, true);
     }
     FILTER_EDICTS(target, death_and_decay_hits_tree(target, &ent->s.origin2, ent->collision))
         G_DestructableApplyDamage(target, caster, MAX(1.0f, target->health.max_value * ent->wait));

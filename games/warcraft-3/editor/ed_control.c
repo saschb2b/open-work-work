@@ -33,6 +33,7 @@ static void Ed_Point_f(void);
 static void Ed_Stroke_f(void);
 static void Ed_Place_f(void);
 static void Ed_State_f(void);
+static void Ed_Quit_f(void);
 
 static struct {
     cstring_t name;
@@ -44,6 +45,7 @@ static struct {
     { "ed_place", Ed_Place_f },
     { "ed_choose", Ed_Choose_f },
     { "ed_state", Ed_State_f },
+    { "quit", Ed_Quit_f },
 };
 
 /* ed_state's names, which a script compares: identifiers, not World Editor's texts, which follow the install's
@@ -314,6 +316,14 @@ static void Ed_State_f(void) {
     Ed_StateLine(line, sizeof(line));
     fprintf(stderr, "editor: state %s\n", line);
     ed.ei.Reply(line);
+}
+
+/* quit: the editor ends, as the game's quit ends a game: without the save-changes question, the changes dropped and
+ * logged. A script's last line (tools/oww.py shot editor:MAP --do) works on a copy of the map; before, the editor had
+ * no quit, the run waited out its timeout and reported a failure (#1781). Closing the window still asks. */
+static void Ed_Quit_f(void) {
+    if (Ed_Dirty()) fprintf(stderr, "editor: quit: the unsaved changes to %s are dropped\n", ed.doc.path);
+    ed.quit = true;
 }
 
 void Ed_ControlInit(void) {

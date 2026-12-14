@@ -28,8 +28,8 @@ games/warcraft-3/game/g_spawn.c: G_SpawnEntities() over 120 lines
 games/warcraft-3/game/hud/hud.c: UI_BuildFrameForWrite() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_BuildCommandButtonState() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_GetCommandButtons() over 120 lines
-games/warcraft-3/game/m_unit.c: G_GrantKillXP() over 120 lines
-games/warcraft-3/game/m_unit.c: unit_die() over 120 lines
+games/warcraft-3/game/units/m_unit.c: G_GrantKillXP() over 120 lines
+games/warcraft-3/game/units/m_unit.c: unit_die() over 120 lines
 games/warcraft-3/game/sc2api/sc2api_raw.c: WC3_SC2API_FillRawUnit() over 120 lines
 games/warcraft-3/game/skills/s_attack.c: fire_rocket() over 120 lines
 games/warcraft-3/game/skills/s_build.c: build_build() over 120 lines
