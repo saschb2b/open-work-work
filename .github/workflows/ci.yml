@@ -169,10 +169,11 @@ jobs:
         if: env.RUN_TESTS == 'true'
         run: make -j"$(nproc)" WERROR=1 FFMPEG=1 WC3_DEBUG_AI=1 WC3_TRACE_AI=1 check-game check-jass
       # The build compiles modules in parallel shards; each source must also compile alone, whatever shard it lands
-      # in (docs/build-and-renderer-platforms.md#parallel-unity-shards).
+      # in (docs/build-and-renderer-platforms.md#parallel-unity-shards). check-game-wc3-test reads every t_*.c as
+      # one file scope, so two test files' statics of the same name fail here, whichever shards they land in.
       - name: Every source compiles on its own (front end only)
         if: env.RUN_TESTS == 'true'
-        run: make -j"$(nproc)" WERROR=1 FFMPEG=1 check-standalone
+        run: make -j"$(nproc)" WERROR=1 FFMPEG=1 check-standalone check-game-wc3-test
       - name: Test
         if: env.RUN_TESTS == 'true'
         run: make WERROR=1 FFMPEG=1 test
@@ -206,9 +207,10 @@ jobs:
       CCACHE_MAXSIZE: 256M
       CCACHE_COMPILERCHECK: content
       # Report every finding and go on, so one run names them all; ODR reports are the shared w3_*/hotkeys tables
-      # linked into several libraries (docs/sanitizers.md#what-the-run-leaves-out).
-      ASAN_OPTIONS: halt_on_error=0:detect_leaks=0:detect_odr_violation=0
-      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=0
+      # linked into several libraries (docs/sanitizers.md#what-the-run-leaves-out). Each process writes its reports
+      # to a file of its own, since the suites run in parallel and their output would interleave.
+      ASAN_OPTIONS: halt_on_error=0:detect_leaks=0:detect_odr_violation=0:log_path=${{ github.workspace }}/build/sanitizers/asan
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=0:log_path=${{ github.workspace }}/build/sanitizers/ubsan
     steps:
       - uses: actions/checkout@v7
         with:
@@ -227,9 +229,11 @@ jobs:
         run: make -j"$(nproc)" SANITIZE=1 build
       # A failing test is a finding like a sanitizer report: the report below decides, not make's status.
       - name: Test
-        run: make -k SANITIZE=1 test > build/sanitizers.log 2>&1 || true
+        run: |
+          mkdir -p build/sanitizers
+          make -k SANITIZE=1 test > build/sanitizers.log 2>&1 || true
       - name: New findings
-        run: python3 tools/sanitizer_report.py build/sanitizers.log --min-tests 3000
+        run: python3 tools/sanitizer_report.py build/sanitizers.log build/sanitizers --min-tests 3000
       - name: Share the default branch cache with future PRs
         if: github.event_name == 'push' && steps.objects.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -241,7 +245,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: sanitizers-log
-          path: build/sanitizers.log
+          path: |
+            build/sanitizers.log
+            build/sanitizers/
           if-no-files-found: ignore
 
   release-linux:

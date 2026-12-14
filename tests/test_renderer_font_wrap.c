@@ -11,7 +11,9 @@ extern rect_t font_test_quads[64]; /* test_renderer_font.c's R_AddQuad records e
 extern uint32_t font_test_quad_count;
 
 static fbFont_t wrap_fonts[] = {
-    { "wrap.ttf", { 'A', 0x3042, 0x4E2D, 0x6587 }, 1000, 800 }, /* A, あ, 中, 文: one 1000-unit box; space .notdef */
+    /* A, あ, 中, 文: one box with its ink as wide as its advance, 1000 units, so Latin, which steps by its ink, and the
+     * wide glyphs, which step by their advance (test_renderer_font_wide.c), step alike; space .notdef */
+    { "wrap.ttf", { 'A', 0x3042, 0x4E2D, 0x6587 }, 1000, 800, .left = 0, .width = 1000 },
 };
 
 static font_t *wrap_font(void) {

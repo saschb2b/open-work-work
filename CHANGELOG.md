@@ -7,6 +7,414 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.12.0 (2026-12-14)
+
+Host a campaign mission for a friend from the campaign screen and play on together into the next one, find any map
+on disk from a scrap of its name, browse Online Maps with each map's preview and description, let observers watch a
+minute or more behind the game, and cancel training from the command card. Torches and lightning bolts light the
+ground and the units around them, and the map editor copies terrain, pastes it mirrored or turned, paints doodads,
+checks a melee map and previews what you import. Units swing, gather, follow and meet in a front line at 1.29.2's
+pace, the computer builds and uses its items when 1.29.2's does, creeps drop their items again, many spells keep
+1.29.2's rhythm, and maps load in about half the time. Every player in a LAN or online game needs 0.12.0, and saves
+and replays from earlier versions do not load.
+
+### Highlights
+
+- **Host a campaign mission for a friend from the campaign screen, and play on together into the next one.** A new
+  pop-up above Back on the mission list switches between Single Player and Local Area Network; on Local Area Network
+  a mission opens a LAN lobby that plays as your campaign, with your difficulty, and a win advances your campaign.
+  The friend sharing your player follows you through the loading screen into the next mission, keeps their own
+  camera, selection and unit replies, chats under their own name, and can rejoin the mission after a dropped
+  connection while you play on ([docs/games/warcraft-3/coop-campaign.md](docs/games/warcraft-3/coop-campaign.md)).
+- **Find any map on disk from a scrap of its name.** The LAN Create Game and Custom Game map lists have a search box:
+  a word of the name, the author, a folder or the description finds the map in every folder, typos included
+  ("tmple" finds Lost Temple), with the folder shown beside each result. On the LAN screen, Sort and Players popups
+  order and filter the list. Lists of hundreds of maps open fast, and collections of up to 8192 maps in deep folder
+  trees are listed ([finding a map](docs/map-browser.md#finding-a-map-on-disk)).
+- **Online Maps shows each map's preview picture and description.** The picture of a map not yet downloaded appears
+  on systems without FFmpeg too, the box says *Loading preview...* or *No preview* instead of staying empty, and a
+  long description wraps and scrolls in its panel. Downloads go to `Maps\epicwar\<category>\<map>\`, so hundreds of
+  them stay browsable.
+- **Observers can watch a minute or more behind the game, and join a running Internet game.** Advanced Options' new
+  Observer Delay, under Join In Progress, shows people who join a running LAN game to watch it 1, 2 or 5 minutes
+  late, chat included, so they cannot tell a player what the others are doing. A Join In Progress game stays in the
+  Internet list as "(in progress - observe)" after it starts. The Tournament Stats board names each player's upkeep,
+  and S, H, P, A, T and C open its pages ([observers](docs/games/warcraft-3/observers.md#tournament-and-cinema)).
+- **A training or researching building shows its Cancel button.** As in Warcraft III, the bottom right of the
+  command card holds Cancel while a building trains or researches, and pressing it takes back the last queued item.
+  A map script's Cancel order now also cancels the last unit or research in the queue, or the building's upgrade,
+  and refunds it.
+- **Torches, braziers and lightning bolts light the ground and everything around them.** Doodads with a light now
+  light the terrain, units and doodads near them as in 1.29.2, and their light fades with distance as 1.29.2's does,
+  so Sheep Tag's pen glows orange at night and its crates catch the light instead of lying grey.
+- **The map editor copies terrain, and pastes it mirrored or turned.** Under the Terrain palette a selection
+  rectangle takes the ground with its doodads and units, and Paste puts it down on the grid as one undo step. The
+  Edit menu's Mirror Paste Horizontally and Vertically and Rotate Paste 90 CW and CCW put a paste down mirrored or
+  turned about its main object, facings included, so one melee base can become the others
+  ([docs/editor/clipboard.md](docs/editor/clipboard.md)).
+- **The map editor checks a melee map and the files it uses.** Advanced > Map Check lists in the Console the players
+  without a start location, starts a town hall cannot be built on, unequal gold mine distances, starts that cannot
+  reach each other and gold mines without a mirrored counterpart ([docs/editor/map-check.md](docs/editor/map-check.md)).
+  Advanced > Check Map Assets lists every model and icon path that leads nowhere, which the Object Editor shows red
+  with "(not found)" ([docs/editor/asset-check.md](docs/editor/asset-check.md)), and a toast says when an edit turns
+  a melee map into a custom one, with Undo ([docs/editor/melee-toast.md](docs/editor/melee-toast.md)).
+- **The map editor paints doodads.** The Doodad palette's Paint Mode strews the chosen doodad while the left button
+  is held, with Brush Size and Density, on ground that takes it and spaced apart; a stroke is one edit
+  ([docs/editor/doodad-paint.md](docs/editor/doodad-paint.md)).
+- **The Import Manager previews files, imports whole folders and says where each file is used.** An image shows as a
+  thumbnail with its size, a sound has Play and Stop, and a model turns in its Stand animation, there and in the
+  Object Editor's model picker ([docs/editor/import-preview.md](docs/editor/import-preview.md)). Import Files and a
+  folder dropped onto the editor bring in every file with its subfolder's path as one undoable step, Export All
+  Files writes every import out, and Replace File gives a file new contents
+  ([docs/editor/import-manager.md](docs/editor/import-manager.md)). The Used count takes the object data and the map
+  script into account, and Edit > Find Uses lists each use ([docs/editor/import-uses.md](docs/editor/import-uses.md)).
+
+### LAN, internet and replays
+
+- **Watching a replay through a computer player no longer leaves black boxes.** The strips above and below the view
+  where the console would be now show the map, as the rest of the window does.
+- **Hosting a game costs the host less time each tick.** The replay's two views of each player reuse what the
+  player's own snapshot already worked out, and deciding what each player sees no longer checks for Faerie Fire on
+  units already in plain sight or re-sorts a list that is already in order; the replay file is the same.
+
+### Interface, options and minimap
+
+- **The day/night clock shows the sun at noon and the moon at midnight.** The dial in the top bar was split into half
+  sun and half night sky at both hours; it now shows one picture, as in Warcraft III 1.29.2.
+- **Creep camps' minimap discs draw over gold mines and neutral buildings.** A mine or shop guarded by a camp now
+  takes the camp's pulsing colour on the minimap, as in 1.29.2, so guarded mines can be told apart from free ones.
+- **A multiboard draws over the top bar's day clock.** Its title row used to hide behind the clock's dial; it now
+  covers the dial's lower half as in Warcraft III, while tooltips still draw over the board.
+- **A dialog's dim and a fade darken the world beside the console on wide windows.** At 16:9 the corners beside the
+  console and the upper bar stayed bright while the rest of the world dimmed under a script dialog or a fade.
+- **Two more refused spell targets explain themselves.** Clicking a non-Hero with a hero-only spell now says "Must
+  target a Hero.", and a non-Hero spell on a creep with Resistant Skin says "This unit has Resistant Skin.", as in
+  1.29.2.
+- **A timer dialog's long title ends in "..." before its time.** Titles such as Footmen Frenzy's "Next Payload
+  Spawning:" no longer run into the countdown; they are cut short with dots, as 1.29.2 draws them.
+- **A script's leaderboard label and value colours apply to the rows the board has, as in 1.29.2.** Gem TD's
+  "Current Gems" rows are white again instead of in player colours, and the board's title keeps its gold.
+- **Digits and floating text sit where 1.29.2 puts them.** A kerned pair moves by whole pixels, so hit points such as
+  111111 in the portrait and multiboard titles are as wide as retail's at every resolution, and a text tag's letter
+  steps scale from the 0.05 tag's, so sizes such as 20 and 30 no longer sit a pixel off per pair.
+- **Key letters on the Hotkeys page are readable on every icon.** Each letter now sits on a small dark square, so it
+  no longer disappears on bright or yellow art such as Flame Strike or Repair.
+- **The Allies dialog's race icons show at full brightness.** They were drawn under the dialog's dark backdrop and
+  looked greyed out, like a disabled control.
+
+### Computer players and creeps
+
+- **The computer builds at Warcraft III 1.29.2's pace and where 1.29.2's do.** Each of its buildings trains one unit
+  at a time and its build order waits for each unit to start, so its Farms, Barracks and Blacksmith go up when
+  1.29.2's do instead of several times as early. Its buildings go round the point between its Town Hall and its Gold
+  Mine, clear of both and of its workers' path, its expansion hall goes to the site nearest the mine, and its gold,
+  wood and build orders take its newest free worker first. Auto Repair no longer helps build, so its buildings take
+  their full build time; your own Repair order still speeds construction up.
+- **Computer attack waves walk home when they win and fall back when they are outnumbered, as in Warcraft III.** A
+  wave that has beaten the enemy at its goal walks home instead of standing around, and one the enemy outweighs turns
+  home at the first blow, or mid-fight once losses tip the odds, instead of walking off toward the map's corner.
+- **Computer Heroes use potions, scrolls and Healing Wards when 1.29.2's do.** A computer's Hero, and any unit of its
+  that carries items, drinks a healing potion or a Potion of Restoration or reads a Scroll of Healing as an enemy's
+  blow lands, never while it is only attacking. Its Healing Wards go down only on the game clock's 3-second marks,
+  never while it runs or while another of its wards still heals it, and a Paladin out of mana reads a Scroll of
+  Restoration or drinks a mana potion to cast Holy Light on a friend under attack.
+- **Computer Heroes keep their mana for friends under attack.** A computer Paladin heals a wounded friend nobody is
+  hitting only at full mana, and a Death Knight keeps Death Coil for such a friend even at full mana, as in 1.29.2;
+  creeps still heal at any mana.
+- **Computer units step back from a fight as 1.29.2's do.** A wounded unit steps back from the enemy that hits it once
+  its life is under 150, and also at 200 to 209, 300 to 309 and so on up to 600 to 609, whatever its maximum life,
+  and stays in the fight; its Heroes fall back from a third of their life.
+- **A computer's new unit fights back when attacked on its way to town.** It turns on the attacker as in 1.29.2, and
+  once the attacker is dead or gone it goes home again; before, it took the hits and walked on.
+- **A computer player no longer makes the game hitch once a second.** Its script searched every unit and doodad on
+  the map again for every gold mine; it now searches once per question, so a melee game against a computer stays
+  smooth on large maps and with several computers.
+- **Creeps a script makes at night sleep and wake as in 1.29.2.** A Neutral Hostile unit created at night is asleep
+  the moment it appears unless an enemy is within its acquisition range, in which case it stays awake and attacks.
+  Setting the clock to day wakes the camps at once, and the script reads the new hour back straight away.
+- **Creeps no longer put a lone attacker to sleep the moment they spot it, as in Warcraft III 1.29.2.** A Harpy
+  Storm-hag and other creeps with Sleep now cast it as an enemy's blow lands on them, or on an enemy their camp mates
+  are already fighting.
+- **Creep casters cast Slow and Curse on time.** A Kobold Geomancer or Satyr Shadowdancer in a fight now casts 3 s
+  after it was made, as in Warcraft III, even mid-swing; it used to wait up to 0.7 s longer.
+- **A creep a script makes later goes for an enemy building it can reach.** A Neutral Hostile unit created after the
+  map started walks at the nearest enemy structure within 1470 and attacks it, as in Warcraft III 1.29.2. The map's
+  own camp creeps still leave bases alone.
+
+### Units, combat and sight
+
+- **Big melee fights meet in a front line, as in Warcraft III.** A soldier blocked by the unit ahead waits a moment
+  and takes one way round, a group's units queue behind the groupmate ahead and march out row by row, a unit chasing
+  an enemy it picked takes a clearly nearer one on its way, and one that cannot get through waits for a gap, walks
+  round the end of the line or picks an enemy it can reach. A script's group attack-move spreads out in formation
+  too. In a 24 against 24 Footman fight the back-and-forth steps fell to 20 (1.29.2: 17), 31 Footmen get to swing
+  instead of 22 (1.29.2: 33), and two melee armies meet on a front 830 long instead of 600 (1.29.2: 1100). See
+  `docs/games/warcraft-3/crowd-melee.md`.
+- **Big crowds start moving at once and no longer slow the game down.** A hundred units ordered round a wall 2560
+  wide are all off within a quarter of a second instead of 5 seconds, and a spawn map with 2,000 units spends a
+  fraction of the time finding ways round the units standing in its path.
+- **Units swing as often and as soon as in Warcraft III 1.29.2.** Attack cooldowns no longer round up to a tenth of a
+  second (a Footman swung every 1.40 s instead of 1.35, and Heroes lost up to 4 % of their damage). An attack or
+  right-click on a unit waits a random moment of up to a quarter second, a unit already in range then swings at once,
+  and one that has to turn strikes once it faces its target within about 11 degrees. A swing stopped before it
+  lands, or an attack order given during the cooldown, strikes again without waiting extra, a unit a script orders
+  to attack turns from the moment of the order, and after a kill a unit stands out its backswing before moving on.
+- **Ranged units fire from in front and play their whole attack animation.** A missile starts where the unit's weapon
+  data puts it, ahead of the unit, so the Firelord's, the Archer's and other ranged units' shots land as soon as they
+  do in 1.29.2, and missile throwers finish their attack animation until the next shot or a new order cuts it.
+- **Units attack buildings from as close as in Warcraft III 1.29.2.** Melee units measured their reach to a building's
+  pathing footprint; it is now measured to the building's collision size, as retail does, so a Tauren swings at a
+  Barracks' corner and a Footman at its side from retail's distance, and ranged units fire from where retail's do.
+- **Workers gather at Warcraft III 1.29.2's pace.** Peasants, Peons and Ghouls chop once per their Harvest ability's
+  duration instead of waiting that long after each swing, so a lumber trip takes about 14 s instead of 23 and early
+  Human and Undead lumber income is no longer cut nearly in half. After their first trip, gold workers walk at the
+  pace that makes every trip last 5 s, up to 1.2 times their speed, so a mine close to the hall no longer pays about a
+  quarter more, and a new Acolyte's or Wisp's first gold comes 4 to 5 s after it starts, not 1 to 2 s early.
+- **A Peon goes back to mining when its building is finished.** As in Warcraft III 1.29.2, a Peon that comes out of
+  a finished Burrow, War Mill or other Orc building walks to the nearest Gold Mine and harvests, instead of standing
+  idle beside it.
+- **Units take their full training time, as in Warcraft III 1.29.2.** A unit in training no longer regenerates life,
+  which made it appear early: a Paladin took 49 seconds instead of 55, and every other unit a little less than its
+  build time.
+- **Buildings are paid for when you order them.** The gold and lumber leave the purse at the order, as in Warcraft
+  III, not when the worker reaches the site; stopping the worker, ordering it elsewhere or losing it before the site
+  starts gives all of it back.
+- **Damage keeps its fractions, as in 1.29.2.** Armor-reduced hits and reduced spell damage no longer drop the part
+  after the point (a Footman's 12 against 2 armor lands 10.7, Thunder Clap on a Hero 45.5), so units die on the hit
+  that adds up to their life, and `GetEventDamage` answers the fraction too.
+- **Negative armor counts in whole points and stops at -20.** Units under armor-reducing spells take what they take
+  in Warcraft III 1.29.2: -2.5 armor counts as -2, and armor below -20 adds no more damage; the armor tooltip shows
+  the same.
+- **Speed buffs and slows add up instead of multiplying, and slows stop at 150 on every map.** A Footman under
+  Bloodlust and Slow walks at 175, not 150, Bloodlust with Endurance Aura gives 364, not 371, and on Reign of Chaos
+  maps such as Lost Temple a Footman under Slow and Cripple walks at 150 instead of crawling at 25.
+- **Fountains heal the way Warcraft III 1.29.2 does.** A Fountain of Health or of Mana, a Healing Ward or any other
+  non-hero regeneration aura heals in 4-second pulses on a half-second check, a fountain restores 2% per second
+  instead of 1%, the pulses run on after the unit leaves, and two fountains add up.
+- **Area spells reach units at their edge.** Thunder Clap, War Stomp, Blizzard, Rain of Fire, Flame Strike, Frost
+  Nova, Death and Decay, Healing Spray and Volcano now hit a unit whose body overlaps the area, as in 1.29.2, instead
+  of only units whose centre is inside it.
+- **Volcano hurts Heroes less, as in 1.29.2.** Its rocks deal spell damage, so a Hero takes 70 of a 100 hit instead
+  of the full 100.
+- **Lightning Shield hits whom it hits in Warcraft III, and its damage comes from the shielded unit.** It reaches
+  units whose body touches its area, leaves sleeping creeps alone, deals its damage every half second, and damage
+  triggers and kill credit name the unit wearing it; a map's own Lightning Shield values now apply.
+- **Arrow spells ordered at a unit behave as in 1.29.2.** Searing, Black, Frost and Incinerate arrows are shot from
+  their own range (700 for a level 2 Searing or Black Arrow, not the hero's 600), turn first when the hero is more
+  than about 11 degrees off, end their order once shot, and are refused at a unit hidden in the fog, while a plain
+  attack on it is still taken.
+- **Priests heal as Warcraft III 1.29.2's do.** With Heal on autocast a Priest walks to a wounded friend as far off as
+  it notices units, heals friends before itself, and goes on with an attack-move after a Heal; an ordered Heal
+  repeats on its target every cooldown until it is at full life. Heal, Slow, Curse and the other autocasts come on a
+  3-second scan from the unit's creation, and an order restarts it.
+- **Frost Armor, Inner Fire, Spell Steal and Phase Shift go off by autocast as in 1.29.2.** A Lich's or Furbolg
+  Shaman's Frost Armor goes on a friend, or the caster, as an enemy's swing lands or its shot leaves, a Priest's
+  Inner Fire goes to the fighting friend it faces first and to itself last, Spell Breakers take an enemy's renewed
+  buff again each cooldown, and a Faerie Dragon shifts out on a hit for 20 mana; before, it never shifted. A
+  script's autocast on or off order now stops a unit that was walking or attacking, as Defend does.
+- **Your Necromancers start with Raise Dead autocast off.** As in 1.29.2, a Necromancer raises skeletons by itself
+  only once you switch Raise Dead on; before, it raised from the start and refused a script's `raisedeadon`.
+- **Bear Form, Stone Form, Burrow and Storm Crow Form take their time and cost, as in 1.29.2.** A Druid of the Claw
+  and a Crypt Fiend keep their old form for 1.45 s, a Gargoyle lands for 1.0 s before it turns to stone and leaves it
+  at once, and a Druid of the Talon lands for 1.6 s before it turns back; Storm Crow Form costs 50 mana each way and
+  needs its training. A Gargoyle in Stone Form heals 8 life a second on any ground, its 30 s cooldown starts when it
+  leaves stone form, and morphed casters add their training's mana regeneration once.
+- **Morphs start on the click and hold their order.** Metamorphosis, Robo-Goblin, Chemical Rage and Bear Form start
+  without waiting for the cast point and keep their order until the change ends; a move, attack-move or patrol given
+  meanwhile starts when it ends, and "unbearform" and "unstoneform" turn the unit back.
+- **A burrowed Crypt Fiend is invisible to its enemies, as in Warcraft III 1.29.2.** Enemies need detection to see or
+  attack it once it finishes burrowing, and a Fiend placed burrowed starts hidden.
+- **True Sight reaches as far as in 1.29.2.** A Shade, Sentry Ward or Magic Sentry now reveals an invisible unit up
+  to its range plus the target's size, so a Shade spots an invisible Footman 925 away instead of stopping at 900.
+- **Spells keep 1.29.2's rhythm.** Bladestorm cuts in five times a second from 0.2 s after the cast, Rejuvenation
+  heals in one-second steps from a second after the cast, Healing Spray's first wave comes a moment after the cast
+  and the Alchemist channels past the last one, Cluster Rockets keep the Tinker casting while they fall, Impale holds
+  the Crypt Lord only while its spikes travel, and Hex and Polymorph strike the moment they are cast. Stopping the
+  Tinker or the Crypt Lord calls off the rest.
+- **Rain of Fire burns as in 1.29.2.** Its meteors now fall before they hit, and a unit carries one burn that every
+  wave renews instead of a burn per wave, so it deals 190 at level 1 instead of 240. The burn shows its buffs.
+- **Cluster Rockets stuns for 1 second, not 1.8.** A volley stuns each unit once from its first rocket, as in 1.29.2,
+  instead of restarting the stun with every rocket.
+- **An aura's bonus stays a few seconds after its source loses it.** When a hero drops an aura item or loses an aura
+  ability, nearby units keep the bonus for about three seconds, as in Warcraft III 1.29.2, instead of losing it at
+  once.
+- **Life Drain drains for its whole duration.** It no longer breaks after the first pulse, and the Dark Ranger keeps
+  draining after she is fully healed, for all 8 seconds, as in 1.29.2.
+- **Mirror Image lands as in 1.29.2.** The cast ends at once and the Blademaster disappears; the images and the hero
+  land half a second later on a circle beside him, each when its missile arrives, and you see each missile fly out.
+- **Wind Walk stays hidden when allies are attacked, and its cooldown starts at the cast.** A wind-walking
+  Blademaster no longer rushes to help nearby units under attack, and can Wind Walk again 5 seconds after casting
+  it, as in 1.29.2.
+- **Units stand still after an instant spell or a toggle, as in Warcraft III.** After Immolation, Mana Shield, Divine
+  Shield, Wind Walk, Berserk or Defend, a unit waits for your next order instead of going back to attacking nearby
+  enemies. Turning on Immolation or Mana Shield is a spell cast again: it fires the spell events, and Mana Shield
+  costs its mana and starts its cooldown.
+- **Defend deflects arrows as often as in Warcraft III.** A Footman with Defend now blocks about half the arrows aimed
+  at it and sends some back, taking a fifth of a plain hit instead of half; a deflected arrow still counts as a hit
+  for map triggers.
+- **A slept unit stays asleep.** When the Dreadlord's Sleep lands, units attacking its victim stop, and none of them
+  attacks it on their own afterwards; only an order to attack wakes it, as in 1.29.2.
+- **Force of Nature works with fewer trees.** The Keeper of the Grove can cast it on an area with fewer trees than
+  Treants, and gets one Treant per tree, as in 1.29.2; it used to be refused.
+- **Following units keep 1.29.2's distance and trail.** A unit told to follow a nearby one walks in to half the gap
+  between them, one sent from farther off stops about 360 away instead of 300, a follower looks again every half
+  second and walks to where its unit stood, and one that cannot reach its unit walks as close as it can.
+- **Units walk round standing units and obstacles as in 1.29.2.** A unit that bumps into a standing unit steps round
+  it instead of waiting there for seconds, one routed round a tree or a building heads straight for the corner it
+  passes, one ordered to a spot it cannot stand on walks round to the nearest side however far, and an attack-move
+  ends on its point instead of a step short. Units a script places with `SetUnitX`/`SetUnitY` stay where it put them.
+- **Units without a weapon take Attack and right-click orders, and units that cannot fight back run.** An unarmed unit
+  walks to an enemy it is told to attack and follows one it is right-clicked on, and a wisp, a disarmed dummy or a
+  Footman hit by a flyer it cannot reach runs 300 straight away instead of standing in the hits.
+- **Standing units notice an enemy as far off as in Warcraft III.** A player's idle unit now measures its acquisition
+  range from the edges of the two bodies, as creeps already did, instead of letting an enemy come about 45 closer.
+- **A hero turns to the point or unit an item aims at before using it.** A Flare Gun fired to the side now comes after
+  the hero's turn, as in Warcraft III 1.29.2, not at once.
+- **Buildings, rocks and trees stand on the grid spot 1.29.2 picks.** In the half of a map below or left of its
+  origin a building often went up one grid step away from where 1.29.2 puts it, and the build cursor shows that same
+  spot now; a destructable a trigger creates or a map places off the grid moves onto the 64-unit grid.
+- **Town Halls keep Warcraft III 1.29.2's distance from a gold mine and from unbuildable ground.** A Town Hall, Great
+  Hall or other building that takes gold back now needs 768 from a Gold Mine's centre, not 512, and its whole
+  footprint, outer ring included, has to stand on buildable ground, for you too: the build cursor turns red as it
+  does in 1.29.2, and the computer's expansion search follows the same rules.
+- **A paused unit keeps a building off its spot, as in 1.29.2.** A build order over a paused unit of your own is
+  refused instead of shoving it aside, and a computer whose chosen spot is held that way waits for it.
+- **Trees, rocks and gates block sight by terrain tile, as in Warcraft III.** A tree darkens everything behind its
+  whole tile, so groves such as Lost Temple's hide what 1.29.2 hides, and a rock, column or gate shades the one tile
+  it stands in instead of a shadow cut from its footprint.
+- **Far Sight, the Flare Gun and map-made circles of sight reveal the ground 1.29.2 reveals.** They light whole
+  terrain tiles in 1.29.2's shape, a script's radius rounded down to tiles, instead of a round patch a tile wider.
+
+### Custom maps and scripts
+
+- **Maps load in about half the time, and the game starts faster.** Unit, ability and sound tables are read about ten
+  times faster, Warcraft III's compressed audio unpacks twice as fast, and a map's sounds load side by side.
+- **DotA and other large maps stall less.** Filling a large array no longer walks every element written before
+  (DotA 6.83c's terrain scan took up to a quarter of a second a tick), placing and removing buildings rebuilds the
+  pathing tables once instead of for each one, and the aura scan skips objects that cannot carry an aura.
+- **Map triggers fire in the frame and the order 1.29.2 fires them.** "Acquires a target", attack, damage, death,
+  spell-end and summon triggers no longer run a tenth of a second late, a queued unit or research fires its start
+  event when it starts, removing a channelling hero runs its "stops casting" triggers before `RemoveUnit` returns, and
+  when an event reaches several triggers each runs its conditions and then its actions before the next is checked.
+- **Map triggers see the orders and spells 1.29.2 shows them.** An autocast issues its spell's order first, a
+  computer's refused build orders fire "issues an order targeting a point", arrows ordered at a unit fire their spell
+  events through the attack, Resurrection, Phoenix and Animate Dead fire unit-summoned events where Locust Swarm and
+  the Pocket Factory no longer do, using an item issues its slot's order (`useslot1` to `useslot6`), a computer attack
+  wave reports `AImove`, and ordering a unit to attack what it already attacks fires nothing again. Event unit
+  getters are empty outside their own events.
+- **Scripts read a unit's current order as 1.29.2 reports it.** A channel reports its order until it ends, Avatar,
+  Wind Walk and Bladestorm leave none, a patrolling unit reads 851991, a paused unit 851973, units on Hold Position or
+  just stopped read none, and a unit walking or patrolling keeps its order through a saved game.
+- **Scripts can give the orders 1.29.2 takes.** The Dreadlord's Inferno answers "dreadlordinferno" and refuses
+  "inferno", Summon Lava Spawn answers "lavamonster", a Wisp takes a harvest order on a tree, a patrol at a unit
+  follows it, and a smart order at a point, or 851991 issued by id, answers false as in 1.29.2.
+- **Map scripts read and set units' numbers as in 1.29.2.** The Blz ability natives count levels from 1,
+  `BlzGetUnitArmor` counts armor buffs, `BlzSetUnitAbilityManaCost` changes one unit's cost, and `GetUnitMoveSpeed`
+  includes slows, auras and items. Maps made for 1.29 read `BlzIsUnitInvulnerable` inverted and count weapon indexes
+  from 1, as that patch did; maps saved by the Reforged editor keep the corrected answers.
+- **Spells and items a script uses get 1.29.2's targets and answers.** Unit-target spells at units hidden in fog are
+  refused, spells without a target name their caster, spells cast at a unit report where it stood, a tome keeps its
+  charge when a Hero uses it up, and `UnitUseItemPoint` and `UnitUseItem` answer as 1.29.2 does.
+- **Damage from map scripts meets Anti-magic Shell, Defend and Hardened Skin.** A trigger's spell damage is soaked up
+  by Anti-magic Shell, and its attacks are halved by Defend and blunted by Hardened Skin, as in Warcraft III 1.29.2;
+  they used to go straight through.
+- **Ability levels a map adds take the game's own values.** A stock ability raised past its levels by a map now reads
+  each added level from the game data as 1.29.2 does: Footman Frenzy's Firelord summons Lava Spawn on a 35 s
+  cooldown from level 4, not 32 s.
+- **Creating a unit of an unknown type gives no unit.** A map script that asks for a misspelled unit type gets nothing
+  back as in 1.29.2, instead of an invisible unit with no life that never died and kept counting in unit groups.
+- **Invisible units no longer count as hidden for map scripts.** A unit under Invisibility or in Wind Walk is not
+  hidden to triggers, as in 1.29.2, so scripts that skip hidden units treat it as the ordinary unit it is.
+- **Removing a unit's Attack ability disarms it, as in Warcraft III.** Maps that take `Aatk` from dummies, wisps or
+  builders no longer have those units fight.
+- **Maps read the gold left in a Haunted or Entangled Gold Mine.** `GetResourceAmount` on an Undead or Night Elf mine
+  now returns the gold in the mine, as in Warcraft III 1.29.2, instead of 0.
+- **Save codes a map writes hold only your own code.** Maps that write each player's code under `GetLocalPlayer()`,
+  with `Preload` or otherwise, keep the host's line in the host's file instead of clearing it or writing one line for
+  every player slot.
+- **Multiboards take their script's title colour and cut long words at the edge.** `MultiboardSetTitleTextColor` now
+  colours the title, and a word a little too wide for its column shows the letter across the edge in part, as
+  Warcraft III does, so Tree Tag's Status column reads "Inactive" again.
+- **SetUnitFacingTimed turns the unit over the duration.** Map scripts that turn a unit slowly now see it turn
+  instead of snapping, and stop just short of the angle as in Warcraft III.
+
+### Looks and sound
+
+- **The ground outside a map's playable area is darkened as in Warcraft III.** The unplayable margin at the map's
+  edges no longer looks like ground you can walk on, and cinematics show it lit again, as the original does.
+- **Fires, lightning bolts, birds and fish vanish in the fog of war, and braziers stand still there.** Doodads that
+  Warcraft III shows only in sight, such as Tree Tag's burning obelisks and Sheep Tag's lightning bolts, no longer
+  draw on fogged or never-explored ground, and braziers stand unlit in fog and burn only where you can see.
+- **Doodads animate every rendered frame.** Short looping doodad animations, such as Tree Tag's lightning bolts at
+  the centre obelisks, no longer skip or run backwards between the game's 10 updates a second.
+- **Units turn round smoothly instead of snapping.** A unit's model swings round to a new heading at the speed its
+  type's `orientInterp` gives, and `GetUnitFacing` reports that turning facing, as in 1.29.2.
+
+### Map editor
+
+- **Symmetry turns about a centre you pick, copies regions and cameras, and keeps buildings facing as placed.** Pick
+  Symmetry Centre takes any vertex with the eyedropper and draws the axes on the map, what a copy would put past the
+  map's edge is left out, regions and cameras are copied with names of their own, and buildings, items and start
+  locations keep World Editor's one angle while units face the mirrored way
+  ([docs/editor/symmetry.md](docs/editor/symmetry.md)).
+- **The editor edits what a creep drops.** Unit Properties > Items Dropped adds and removes item sets and items of a
+  unit's own table, random items by level and class included, and Edit Map Item Tables opens the map's item tables
+  over the dialog ([docs/editor/creep-drops.md](docs/editor/creep-drops.md)).
+- **Creep levels show in the Unit palette.** Neutral Hostile and Naga creeps carry their level on their icon, and a
+  level menu lists only the creeps of one level, for building camps of a set strength
+  ([docs/editor/creep-levels.md](docs/editor/creep-levels.md)).
+- **Test Map seats every slot as you set it, and Preferences has World Editor's Test Map page.** The pop-over beside
+  Test Map sets each slot's Team, Color, Handicap and AI Difficulty
+  ([docs/editor/test-map-options.md](docs/editor/test-map-options.md)), and File > Preferences... picks the test game's difficulty, your player name, a fixed or free random seed and the
+  test copy's name ([docs/editor/preferences.md](docs/editor/preferences.md)).
+- **The number keys set the terrain brush's size.** `1` to `8` pick the chosen brush shape's first to eighth size, as
+  World Editor's Set Brush Size commands do ([docs/editor/symmetry.md](docs/editor/symmetry.md#brush-size)).
+- **The pathing view covers the whole map.** View > Pathing tints every cell of the map, not only those near the
+  camera, and a legend names each colour in World Editor's words
+  ([docs/editor/pathing-view.md](docs/editor/pathing-view.md)).
+- **The Object Editor picks sound labels, model lists and icons by category.** A sound field opens a list of the
+  game's sound labels with Play and Stop, a model list such as Special Art adds or removes a model with a click, and
+  the icon picker narrows the game's icons to units, items, abilities, buffs, upgrades or the others
+  ([docs/editor/asset-picker.md](docs/editor/asset-picker.md)).
+- **Disabled icons for imported buttons.** After importing a `BTN` icon, the editor offers to make its disabled
+  version, darkened the way the game's own icons are ([docs/editor/disabled-icons.md](docs/editor/disabled-icons.md)).
+- **Unit Properties without the empty band.** The unit and doodad dialogs show the object's icon and name over the
+  page tabs, and a hero's Use Default Attributes checkbox no longer sits under the Owner menu
+  ([docs/editor/object-properties.md](docs/editor/object-properties.md)).
+- **The editor fits a 1280x720 window at 150% and 200%.** The top bar folds its search field, theme toggle and
+  workspace pills into the Command Palette, the Outliner always shows whole rows above a Minimap that shrinks or
+  folds, the Inspector scrolls, and cut texts end in "...".
+- **An Outliner tooltip no longer shows through the Import Manager or the Sound Editor.** Pointing at a row of a
+  module window over the Outliner no longer pops up a unit owner's name such as "Neutral Passive".
+- **`maptool -trigtext` prints a map's triggers as text, for diffs.** Every GUI trigger, one Trigger Editor row a
+  line in World Editor's words, with variables, comments, custom text and the custom script code
+  ([docs/editor/trigger-text.md](docs/editor/trigger-text.md)).
+
+### Launcher and website
+
+- **The launcher fits small screens.** On an 800x600 screen its window opened partly off the right edge, hiding the
+  close button; it now opens whole, centred.
+
+### Fixes
+
+- **Creeps drop their items again.** Killed creeps left nothing behind on any map, because the item drop of every
+  World Editor map read the death as a change of owner. Lost Temple now drops the same 40 items, by level and kind,
+  as Warcraft III 1.29.2.
+- **Settings given on the command line no longer overwrite your saved ones.** A `+set` on the command line now lasts
+  for that run only, so a shortcut start with, say, a window or the edge scroll turned off no longer leaves your next
+  game windowed or unable to scroll at the screen edge.
+- **The camera no longer scrolls by itself while the mouse is outside the window.** Edge scrolling now waits for the
+  pointer to be in the window, as in Warcraft III.
+- **The Flare Gun and the Crystal Ball show what is in their area again.** Their area stayed fogged, showing the
+  ground but no units; it now stays lit for the whole duration, as Far Sight's does.
+- **Area spells no longer block the ground they cover.** While Stampede, Blizzard, Healing Spray or another area
+  spell ran, a tree falling or a building going up could make its whole area unwalkable, and units a map created
+  there appeared up to 1100 away from their spot.
+- **Games against the computer no longer log "recipient unavailable".** Messages and owner-only sounds meant for a
+  computer player are dropped quietly, so the editor's Play tab no longer lists them as failures.
+- **maptool no longer reads past World Editor's string and data tables.** Its `-scenario` and `-jassgen` runs end each
+  table before parsing it, and an empty map search sorts nothing.
+
 ## 0.11.0 (2026-12-14)
 
 Play a campaign mission together on LAN, rejoin a LAN or Internet game after your connection drops, watch a running

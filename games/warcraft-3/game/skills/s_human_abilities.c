@@ -1128,6 +1128,11 @@ static float defend_damage_taken(edict_t *target, uint32_t attack_type, float da
     return damage * MAX(0.0f, factor);
 }
 
+/* Defend's damage taken for a script's attack damage (G_ScriptDamageAmount), as for a weapon's hit. */
+float S_DefendDamageTaken(edict_t *target, uint32_t attack_type, float damage) {
+    return defend_damage_taken(target, attack_type, damage);
+}
+
 /* Defend rolls its DataF chance (0..100, unlike the usual 0..1 percentages) against a Piercing or Magic hit; FACTOR
  * gets the deflected damage taken, Data G for Piercing, Data H for Magic/Spells, where 1 or more never deflects. */
 static bool defend_deflects(edict_t const *target, uint32_t attack_type, float *factor) {
