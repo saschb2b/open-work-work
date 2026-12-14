@@ -229,6 +229,7 @@ BZ_ABILITY_PROC(CAbilityStandDown);
 BZ_ABILITY_PROC(CAbilityCargoLoad);
 BZ_ABILITY_PROC(CAbilityCargoDrop);
 BZ_ABILITY_PROC(CAbilityCargoDropInstant);
+bool S_CargoOrderUnloadAll(edict_t *transport, vec2_t const *point);
 BZ_ABILITY_PROC(CAbilityInventory);
 BZ_ABILITY_PROC(CAbilityPurchaseItem);
 BZ_ABILITY_PROC(CAbilityCoupleInstant);

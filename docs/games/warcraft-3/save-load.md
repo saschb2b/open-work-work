@@ -123,7 +123,12 @@ Version 255 (browser 115) appends `volcano_rock_launch` and `volcano_rock_land_w
 until it leaves, `freetime` is its launch and then its landing, and `damage` is the spell level. The wave thinker no
 longer keeps DataD/DataE/DataF in `velocity`, `damage` and `health`. `wc3_volcano_rocks.a_save_keeps_the_rocks`.
 
-Version 256 (browser 116) grows `inventory_t` to `MAX_INVENTORY` 12 slots and adds its `size`, the slots
+Version 256 (browser 116) gives `edict_t.unit_flags` the bit `UNIT_FLAG_SPECIAL_EFFECT` (#2138,
+[fog leaks](../../architecture/fog-leaks.md)): `G_SpawnModelEffect` sets it, and a snapshot asks `G_EffectInSnapshot`
+for such art instead of treating G_Spawn's player 0 as its owner. An older save's effects lack the bit and would go to
+Player 0 through fog again. Kept by the raw edict record; `wc3_fog_effect_leak.*`.
+
+Version 257 (browser 117) grows `inventory_t` to `MAX_INVENTORY` 12 slots and adds its `size`, the slots
 `OwwSetUnitInventorySize` gave a unit on a custom map (#2141, [inventory size](inventory-size.md)). The slots keep their
 edict fixups, `size` rides in the raw pool record; `wc3_inventory_size.size_and_slot_eight_round_trip`.
 

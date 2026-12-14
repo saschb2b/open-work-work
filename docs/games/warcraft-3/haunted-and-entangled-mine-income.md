@@ -46,6 +46,36 @@ The rest is not the pay rule:
 
 - **Acolyte.** Here it takes its ring slot about 0.3 s earlier
   ([#1817](https://github.com/saschb2b/open-work-work/issues/1817)), and both engines pay about 4.9 s after that.
-- **Wisp.** The probe's lumber Wisp is refused its tree here
-  ([#1675](https://github.com/saschb2b/open-work-work/issues/1675)), boards the mine at 1.1 s and is paid 4.1 s
-  later. 1.29.2's gold Wisp enters at 2.0 s.
+- **Wisp.** The probe's gold Wisp boarded at 1.1 s here, without moving, and was paid 4.1 s later. 1.29.2's
+  enters between 1.5 and 2.0 s. The boarding reach was the cause; see [Where a Wisp boards](#where-a-wisp-boards).
+
+## Where a Wisp boards
+
+A Wisp ordered to harvest an Entangled Gold Mine boards once its pathing cell (its place floored to 32) lies within
+160 of the mine's centre on both axes: -160 <= dx < 192, and the same for dy. That is a box, not a circle, and it
+reaches further north and east than south and west. `tools/parity/probes/wisp-board-range.j` measured it in 1.29.2:
+each Wisp is made facing the mine at an offset, ordered in, and sampled every 0.05 s.
+
+| Wisp made at | 1.29.2 boards it at | Before #1680 |
+|---|---|---|
+| (0, 170) | (0, 170), at once | at once |
+| (0, -170) | (8, -156), after 0.10 s | at once |
+| (250, 0) | (187, 14), after 0.25 s | at once |
+| (-260, -260) | (-151, -151), after 0.60 s | at once |
+
+`cargo_target_in_range` in `games/warcraft-3/game/skills/s_cargo.c` takes the reach as Aenc's range plus the mine's
+data collision (120 + 50 = 170). Cell corners are multiples of 32, so this is the measured ±160. Only stock data was
+measured, so any reach from 160 to 191 fits as well. The Wisp walks toward the edge of the mine's 8x8 no-walk core
+(`cargo_prepare_board_approach`), which lies inside the box, and boards where the box begins.
+
+Before, the reach was 136 (range 120 and the Wisp's collision 16) from the core's footprint, 264 from the centre on
+an axis, so a Wisp up to 264 away went in on the order. `econ-trip.j`'s Wisp now enters at about 1.2 s and is paid at
+6.20 s (1.29.2: 7.00 s). Two gaps remain:
+
+- 1.29.2's Wisp, made facing south by `MeleeStartingUnitsNightElf`, takes about 0.5 s turning toward the mine before
+  it moves. Ours turns faster.
+- Inside the mine, 1.29.2 keeps `harvest` as its order; ours has none
+  ([#2195](https://github.com/saschb2b/open-work-work/issues/2195)).
+
+A Peon boarding an Orc Burrow is different: a circle of range + both collisions (about 208), centre to centre. Ours
+boards from 225 ([#2158](https://github.com/saschb2b/open-work-work/issues/2158)).
