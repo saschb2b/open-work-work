@@ -635,9 +635,9 @@ static bool spell_immunity_blocks(uint32_t code, edict_t *caster, edict_t *targe
 }
 
 /* The CommandStrings [Errors] key 1.29.2 shows when a click on `target` is refused by `code`'s targs (#1211, #1259,
- * spell-target-refusals.md): self before the mask, a building before its owner, a ward as no unit at all. TODO: NULL
- * for a hero-only spell on a non-Hero and a nonhero spell on a resistant creep, not measured (no stock Hero spell
- * takes Heroes only). */
+ * spell-target-refusals.md): self before the mask, a building before its owner, a ward as no unit at all. A resistant
+ * creep counts as a Hero for the hero tokens (S_SpellAllowsTarget): a nonhero spell names its Resistant Skin, a
+ * hero-only one takes it (refuse5: a custom hero-only Storm Bolt, Charm on Misha). */
 static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *target) {
     abilityLevel_t const *row = G_AbilityLevel(code, S_SpellLevel(caster, code));
     cstring_t const targs = row ? row->targs : NULL;
@@ -651,6 +651,10 @@ static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *targ
     if (G_UnitTargetType(target) != TARG_AIR && strstr(targs, "air") && !strstr(targs, "ground")) return "Targetair";
     if (G_UnitIsHero(target) && S_SpellTargetHasToken(targs, "nonhero", "nonh") && !S_SpellTargetHasToken(targs, "hero", NULL))
         return "Nohero";
+    if (S_UnitIsResistant(target) && S_SpellTargetHasToken(targs, "nonhero", "nonh") &&
+        !S_SpellTargetHasToken(targs, "hero", NULL)) return "Resistantskin";
+    if (!S_UnitIsResistant(target) && S_SpellTargetHasToken(targs, "hero", NULL) &&
+        !S_SpellTargetHasToken(targs, "nonhero", "nonh")) return "Targethero";
     if (strstr(targs, "organic") && G_UnitIsMechanical(target)) return "Notmechanical";
     if (caster && target->s.player == caster->s.player && !strstr(targs, "player") && !strstr(targs, "friend"))
         return "Notowned";
