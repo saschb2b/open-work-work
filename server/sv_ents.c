@@ -91,7 +91,7 @@ static entityState_t const *SV_MemoState(snapshotMemo_t const *memo, uint32_t i)
 
 /* Put an overflowed list, which the heap left in any order, back into edict order, the wire order the walk collects
  * in: mark each survivor's edict number and read the marks in order. qsort's merge sort, with its scratch allocation,
- * copies and a call per comparison, was a tenth of the live build on Divide and Conquer (#1269). Every number the wire
+ * copies and a call per comparison, was a fifth of the live build on Divide and Conquer (#1269). Every number the wire
  * carries is below MAX_GAME_ENTITIES. */
 static void SV_SortCandidatesByNumber(visibleEntityList_t *list) {
     static uint64_t marks[MAX_GAME_ENTITIES / 64];
