@@ -43,9 +43,10 @@ def ubsan_check(message: str) -> str:
 
 def repo_path(path: str) -> str:
     """The path from its first repository directory on. Parallel test programs share one log, and another program's
-    output sticks to the front of a line: "...common/mpq.c" and ".common/mpq.c" are common/mpq.c."""
+    output sticks to the front of a line: "...common/mpq.c", ".common/mpq.c" and "World Editor'sgames/..." (an
+    editor message cut off by the report) are the repository's paths."""
     for start in range(len(path)):
-        if OWN.match(path[start:]) and (start == 0 or not path[start - 1].isalnum()):
+        if OWN.match(path[start:]):
             return path[start:]
     return path.removeprefix("./")
 

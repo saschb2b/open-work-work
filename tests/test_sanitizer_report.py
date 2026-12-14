@@ -50,10 +50,16 @@ class FindingsTest(unittest.TestCase):
         # Parallel test programs write one log: another program's dots stick to the path ("...common/mpq.c"), which
         # made a baselined finding read as new on #2046's run and as fixed under its own name.
         log = ("...common/mpq.c:1351:30: runtime error: shift exponent 40 is too large for 32-bit type 'int'\n"
-               ".common/mpq.c:12:5: runtime error: load of misaligned address 0x1 for type 'uint32_t'\n")
+               ".common/mpq.c:12:5: runtime error: load of misaligned address 0x1 for type 'uint32_t'\n"
+               "editor: its script is not in World Editor'sgames/warcraft-3/game/m_unit.c:2774:10: runtime error: "
+               "load of misaligned address 0x5 for type 'const uint32_t', which requires 4 byte alignment\n"
+               "editor: Diese Karte wird ngames/warcraft-3/tests/test_editor_symcentre.c:53:24: runtime error: "
+               "load of misaligned address 0x5 for type 'uint16_t', which requires 2 byte alignment\n")
         self.assertEqual(sanitizer_report.findings(log), {
             "ubsan shift exponent N is too large for N-bit type 'int' in common/mpq.c",
             "ubsan load of misaligned address for type 'uint32_t' in common/mpq.c",
+            "ubsan load of misaligned address for type 'const uint32_t' in games/warcraft-3/game/m_unit.c",
+            "ubsan load of misaligned address for type 'uint16_t' in games/warcraft-3/tests/test_editor_symcentre.c",
         })
 
     def test_odr_violation_names_the_symbol(self):
