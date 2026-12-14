@@ -24,6 +24,7 @@
 #include "ed_playlog.h"
 #include "ed_props.h"
 #include "ed_testmap.h"
+#include "ed_prefs.h"
 #include "ed_newmap.h"
 #include "ed_nudge.h"
 #include "ed_object.h"
@@ -93,6 +94,7 @@ static edItem_t const ed_file_items[] = {
     { S_MENU_OPEN, SDLK_o, Ed_CmdOpen },
     { S_MENU_SAVE, SDLK_s, Ed_CmdSave, Ed_HasMap },
     { S_MENU_SAVEAS, 0, Ed_CmdSaveAs, Ed_HasMap },
+    { S_MENU_EDITPREFS, 0, Ed_PrefsOpen },
     { S_MENU_TESTMAP, SDLK_F9, Ed_TestPlay, Ed_HasMap },
     { S_MENU_VALIDATE, 0, Ed_CmdValidate, Ed_HasScript }, /* TODO: World Editor's menu for it is its code's */
     { S_MENU_EXIT, SDLK_q, Ed_CmdQuit },
@@ -401,16 +403,18 @@ void Ed_Shortcut(SDL_Event const *e) {
     Ed_ObjFilterCtrlF(e); /* Ctrl+F no window took: the Object Editor's filter while it is open */
 }
 
-/* Test-play: the document as it is now, written as Maps\Test\<name> in the user's folder, started in the game as a
- * process of its own. The document keeps its own path and its unsaved state. */
+/* Test-play: the document as it is now, written as Maps\Test\<name> in the user's folder (<name> Preferences' Copied
+ * Map File when one is set), started in the game as a process of its own. The document keeps its own path and its
+ * unsaved state. */
 void Ed_TestPlay(void) {
-    PATHSTR test;
+    PATHSTR test, name;
     cstring_t const *args;
     uint32_t count;
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
     cstring_t const base = back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path;
     if (!Ed_ScriptReady(true)) return;
-    if (snprintf(test, sizeof(test), "Maps\\Test\\%s", base) >= (int)sizeof(test)) {
+    bool const fits = Ed_PrefsTestName(base, name, sizeof(name));
+    if (!fits || snprintf(test, sizeof(test), "Maps\\Test\\%s", name) >= (int)sizeof(test)) {
         Ed_Fail(S_ERROR_CANTEXECUTE, base, "the name is too long for a test copy");
         return;
     }
@@ -978,6 +982,7 @@ void Ed_UIFrame(void) {
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
     else if (ed.dialog == DLG_TABLES) Ed_TablesFrame();
+    else if (ed.dialog == DLG_PREFS) Ed_PrefsFrame(); /* File > Preferences... (ed_prefs.c) */
     else if (ed.dialog == DLG_MELEE) Ed_MeleeWhyFrame(); /* the melee toast's What changes? (ed_meleetoast.c) */
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
     else if (ed.dialog == DLG_MODULE) ed.dialog = Ed_ImportDialog() || Ed_SoundDialog() ? ed.dialog : DLG_NONE;

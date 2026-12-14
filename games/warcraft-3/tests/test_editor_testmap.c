@@ -34,6 +34,7 @@ static cstring_t const tm_args[] = {
     "+set", W3_TEST_SPEED, "0",
     "+set", W3_TEST_REVEAL, "1",
     "+set", W3_TEST_NOVICDEF, "1",
+    "+set", W3_TEST_DIFFICULTY, "1", /* Preferences > Test Map's, always (ed_prefs.c) */
     "+set", W3_TEST_LOG, "1",
 };
 
@@ -66,8 +67,9 @@ static void TM_StepOptions(void) {
         T_ASSERT(TE_Grey("Benutzer-R"));                  /* the user's own Control does not step */
         T_ASSERT(TE_Find("Computer-R") && TE_Find("Keine-R"));
         T_ASSERT(Ed_TestPlayArgs("Maps\\Test\\F.w3m", &args, &count));
-        T_EQ(count, 8u);                                   /* untouched: only the log's switch */
-        T_STREQ(args[6], W3_TEST_LOG);
+        T_EQ(count, 11u);                                  /* untouched: the difficulty's and the log's switches */
+        T_STREQ(args[6], W3_TEST_DIFFICULTY);
+        T_STREQ(args[9], W3_TEST_LOG);
         T_ASSERT(TE_Click("Computer-R"));
         te.stage++;
         break;
@@ -91,7 +93,7 @@ static void TM_StepOptions(void) {
         break;
     case 6:
         T_ASSERT(Ed_TestPlayArgs("Maps\\Test\\F.w3m", &args, &count));
-        T_EQ(count, 20u);
+        T_EQ(count, 23u);
         FOR_LOOP(i, sizeof(tm_args) / sizeof(*tm_args)) T_STREQ(args[3 + i], tm_args[i]);
         TE_Key(SDLK_ESCAPE, 0), te.stage++;
         break;

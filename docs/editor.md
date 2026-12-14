@@ -249,6 +249,7 @@ at the same place conflict.
 | [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
 | [When an edit ends the melee map](editor/melee-toast.md) | A toast with What changes? and Undo, World Editor's list of reasons with what the game does differently, the Inspector's "Melee Map: No, because ..." |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
+| [Preferences](editor/preferences.md) | File > Preferences... with its Test Map page: difficulty, player profile, fixed random seed and the copy's name for a test run |
 | [Test Map options and the Play tab](editor/test-map-options.md) | The slots, speed, fog and victory options of a test run, as the AI Editor's Test Configuration has them, and the test game's log in the bottom dock |
 | [M6: The generated script](editor/map-script.md) | `war3map.j` written from the map's files and default triggers as World Editor writes it; `maptool -jassgen` |
 | [M6: The Trigger Editor](editor/triggers.md) | `war3map.wtg` and `war3map.wct`, the Trigger Editor's window and tree, its edits, the script written from the triggers |

@@ -18,6 +18,11 @@
 #define W3_TEST_LOG "wc3_test_log"           /* "1": the map script's DisplayText lines go to stderr as well */
 #define W3_TEST_SPEED "sv_game_speed"        /* the game's speed, 0 Slow to 2 Fast (g_game_speed.c) */
 #define W3_TEST_TEXT "DisplayText: "         /* a DisplayText line's start on stderr: the text, then " (in <function>)" */
+/* Preferences > Test Map (docs/editor/preferences.md): the difficulty as gamedifficulty's number (0 Easy to 2 Hard),
+ * "0" for a seed of its own instead of the direct launch's fixed one, and the name the user plays under. */
+#define W3_TEST_DIFFICULTY "wc3_test_difficulty"
+#define W3_TEST_FIXEDSEED "wc3_test_fixedseed"
+#define W3_TEST_PROFILE "wc3_test_profile"
 
 /* A word's control letter, by index: the slot left out, a computer opponent, the one user. */
 typedef enum { W3_TEST_NONE, W3_TEST_COMPUTER, W3_TEST_USER, W3_TEST_CONTROL_COUNT } w3TestControl_t;

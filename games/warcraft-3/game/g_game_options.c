@@ -9,6 +9,7 @@
  */
 
 #include "g_local.h"
+#include "games/warcraft-3/common/w3_testmap.h"
 #include "common/game_options.h"
 
 #define G_TEAM_ALLIANCES ((1u << (ALLIANCE_SHARED_VISION + 1)) - 1) // alliance bits 0-5: passive, help request and
@@ -24,10 +25,16 @@ void G_GameOptionsInitMap(mapInfo_t const *mapinfo) {
     level.setup.direct_random = false;
     if (!mapinfo || level.setup.campaign_session || (globals.ExternalActive && globals.ExternalActive())) return;
     FOR_LOOP(i, MAX_PLAYERS) if (mapinfo->players[i].lobbyResolved) return;
-    /* A direct launch locks the sequence before race selection. An external session owns its seed. */
+    /* A direct launch locks the sequence before race selection. An external session owns its seed. The editor's
+     * Use Fixed Random Seed off (W3_TEST_FIXEDSEED "0") keeps the one stream but seeds it from this run's G_Rand,
+     * without the lock flag, so each test plays other races and starts; the seed is logged to tell runs apart. */
+    cstring_t const keep = gi.CvarString(W3_TEST_FIXEDSEED, "");
+    bool const fixed = !*keep || atoi(keep) != 0;
+    uint32_t const seed = fixed ? 0x77617233u : ((uint32_t)G_Rand() << 1) ^ (uint32_t)G_Rand(); /* 'war3', 1.29.2's */
     level.setup.direct_random = true;
-    level.setup.map_flags |= WC3_MAP_LOCK_RANDOM_SEED;
-    G_DirectSeed(0x77617233u); /* 'war3', recovered from the 1.29.2 launch stream */
+    if (fixed) level.setup.map_flags |= WC3_MAP_LOCK_RANDOM_SEED;
+    else fprintf(stderr, "WC3: %s 0: Test Map plays random seed %08x\n", W3_TEST_FIXEDSEED, (unsigned)seed);
+    G_DirectSeed(seed);
 }
 
 /* A player the lobby seated (a human or a computer slot) on this map; a campaign or a direct +map seats nobody. Test

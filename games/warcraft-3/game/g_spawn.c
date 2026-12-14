@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "games/warcraft-3/common/w3_testmap.h"
 #include "common/map_load_debug.h"
 #include "games/warcraft-3/common/difficulty.h"
 #include "jass/jass.h"
@@ -785,10 +786,12 @@ void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernu
     clent->client->jass.handicap_revive = 1.0f;
     /* Single-player retail displays the profile name for the local human
      * slot, rather than the W3I placeholder (often "Player 1"). JASS
-     * SetPlayerName runs later and can intentionally override this value. */
+     * SetPlayerName runs later and can intentionally override this value.
+     * The editor's Preferences > Test Map profile (W3_TEST_PROFILE) comes first. */
     if (player && player->playerType == kPlayerTypeHuman &&
         G_IsSinglePlayer() && gi.CvarString) {
-        cstring_t profile_name = gi.CvarString("name", "");
+        cstring_t const test = gi.CvarString(W3_TEST_PROFILE, "");
+        cstring_t profile_name = *test ? test : gi.CvarString("name", "");
         if (profile_name && *profile_name) name = profile_name;
     }
     G_PlayerSlotName(clent->client, player, name);
