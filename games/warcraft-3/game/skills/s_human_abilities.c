@@ -695,17 +695,24 @@ static bool spell_steal_select(edict_t *caster, spellTarget_t st, abilityitem_t 
         source_positive = (status->buff_flags & WC3_STATUS_BUFF_POSITIVE) != 0;
         if (source_positive != positive) continue;
         memcpy(buff, &status->code, 4); buff[4] = '\0';
-        FILTER_EDICTS(unit, unit != st.entity && S_SpellIsAliveTarget(unit) &&
-                      (positive ? S_SpellIsFriend(caster, unit) : S_SpellIsEnemy(caster, unit)) &&
-                      Vector2_distance(&unit->s.origin2, &st.entity->s.origin2) <= area) {
-            if (unit_status_checkapplication(unit, &(status_application_t){
-                .buff = buff, .level = status->level
-            }) == WC3_STATUS_APPLY_FREE_SLOT) { receiver = unit; break; }
+        /* Fix (#1698): a unit that has the buff already receives it too, refreshed, after every unit with a free
+         * slot. 1.29.2's Spell Breaker stole a renewed Bloodlust every 3.3 s although it carried the one it stole
+         * first; only a free slot was accepted, so the engine stole once. */
+        FOR_LOOP(pass, 2) {
+            wc3_status_apply_check_t const want = pass ? WC3_STATUS_APPLY_REUSE : WC3_STATUS_APPLY_FREE_SLOT;
+            FILTER_EDICTS(unit, unit != st.entity && S_SpellIsAliveTarget(unit) &&
+                          (positive ? S_SpellIsFriend(caster, unit) : S_SpellIsEnemy(caster, unit)) &&
+                          Vector2_distance(&unit->s.origin2, &st.entity->s.origin2) <= area) {
+                if (unit_status_checkapplication(unit, &(status_application_t){
+                    .buff = buff, .level = status->level
+                }) == want) { receiver = unit; break; }
+            }
+            if (!receiver && positive && caster != st.entity && S_SpellIsAliveTarget(caster) &&
+                unit_status_checkapplication(caster, &(status_application_t){
+                    .buff = buff, .level = status->level
+                }) == want) receiver = caster;
+            if (receiver) break;
         }
-        if (!receiver && positive && caster != st.entity && S_SpellIsAliveTarget(caster) &&
-            unit_status_checkapplication(caster, &(status_application_t){
-                .buff = buff, .level = status->level
-            }) == WC3_STATUS_APPLY_FREE_SLOT) receiver = caster;
         if (!receiver) continue;
         if (selected) *selected = status;
         if (recipient) *recipient = receiver;
@@ -729,10 +736,11 @@ static void spell_steal_execute(edict_t *caster, spellTarget_t st, abilityitem_t
     snapshot = *source;
     if (snapshot.timestamp <= now) return;
     memcpy(buff, &snapshot.code, 4); buff[4] = '\0';
-    /* This is an exact, fresh allocation: never replace recipient ownership. */
-    if (unit_status_checkapplication(receiver, &(status_application_t){
+    /* A fresh slot, or the receiver's own copy of the buff refreshed with the stolen one (#1698). */
+    wc3_status_apply_check_t const fit = unit_status_checkapplication(receiver, &(status_application_t){
         .buff = buff, .level = snapshot.level
-    }) != WC3_STATUS_APPLY_FREE_SLOT) return;
+    });
+    if (fit != WC3_STATUS_APPLY_FREE_SLOT && fit != WC3_STATUS_APPLY_REUSE) return;
     app = (status_application_t){
         .buff = buff, .level = snapshot.level,
         .duration = (snapshot.timestamp - now) / 1000.0f,

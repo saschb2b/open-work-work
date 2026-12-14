@@ -1105,6 +1105,7 @@ typedef enum {
     A_BASE_ORDER,        /* Order query: return the order name (cstring_t) the item's authored data gives it at ent's level, 0 when its order is the stock profile's (S_AbilityOrder). */
     A_MORPH_END,         /* A unit morph's hold ended (spell_hold_end): the owning ability turns ent into its other form. */
     A_LIFE_REGEN,        /* Ability query: the additive life regeneration (milli-HP per second) the ability gives ent now; summed by S_UnitAbilityLifeRegen. */
+    A_FRIEND_ATTACKED,   /* ent's autocast: an enemy attack on entity, a friend of ent or ent, reached its damage point (S_AttackDamagePoint); return whether it cast. */
 } abilityMsg_t;
 
 #define BZ_ABILITY_PROC(NAME) intptr_t NAME(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call)
@@ -4356,6 +4357,7 @@ bool G_TryUnitIdleAutocast(edict_t *ent);
 bool G_TryUnitCombatAutocast(edict_t *ent);
 bool G_TryUnitSwingAutocast(edict_t *ent);
 bool G_TryUnitWindupAutocast(edict_t *ent);
+void S_AttackDamagePoint(edict_t *attacker, edict_t *victim);
 
 uint32_t FindEnumValue(cstring_t value, cstring_t values[]); /* g_monster.c */
 // g_metadata.c

@@ -231,6 +231,22 @@ static void ShowResearchComplete(edict_t *producer, uint32_t upgrade_id, int32_t
     G_SendOwnerMinimapAlert(producer);
 }
 
+/* TRAIN_START or RESEARCH_START for the producer's head item, the one that starts now. 1.29.2 fires them when an
+ * item starts, not when it is queued: three Footmen queued at 1 s give train-start at 1, 21 and 41 s
+ * (tools/parity/probes/econ-production.j, #1678). The trainee is the event source (GetTrainedUnitType) and the
+ * upgrade the value (GetResearched). Sacrifice results and revivals keep their own events. */
+static void ProductionStarted(edict_t *producer) {
+    edict_t *item = producer->build;
+    if (!item || !G_UnitHasFlag(item, UNIT_FLAG_TRAINING) || G_HeroIsReviving(item) || G_GetSacrifice(item)) return;
+    if (G_UnitIsResearching(item)) {
+        G_PublishEventWithValue(producer, EVENT_PLAYER_UNIT_RESEARCH_START, NULL, (int32_t)G_GetResearch(item)->upgrade);
+        G_PublishEventWithValue(producer, EVENT_UNIT_RESEARCH_START, NULL, (int32_t)G_GetResearch(item)->upgrade);
+        return;
+    }
+    G_PublishEventWithSource(producer, EVENT_PLAYER_UNIT_TRAIN_START, item);
+    G_PublishEventWithSource(producer, EVENT_UNIT_TRAIN_START, item);
+}
+
 static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refund, bool activate_next) {
     edict_t *prev = NULL;
     edict_t *item;
@@ -294,6 +310,7 @@ static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refu
          * and revival do not reserve Food Used. */
         ReserveTrainingFood(producer, producer->build);
     }
+    if (producer->build && !prev && activate_next) ProductionStarted(producer); /* the next item starts now */
     return true;
 }
 
@@ -579,6 +596,7 @@ static bool CompleteHeroRevive(edict_t *altar, edict_t *hero) {
     G_ApplyRallyOrder(altar, hero);
     RefreshReviveUI(altar);
     if (!altar->build) altar->stand(altar);
+    else ProductionStarted(altar);
     return true;
 }
 
@@ -607,6 +625,7 @@ static bool CompleteResearch(edict_t *producer, edict_t *item) {
                (cstring_t)&upgrade_id, level_value);
     ShowResearchComplete(producer, upgrade_id, level_value);
     G_FreeEdict(item);
+    ProductionStarted(producer);
 
     if (producer->build && G_UnitHasFlag(producer->build, UNIT_FLAG_TRAINING) &&
         !G_UnitIsResearching(producer->build) && !G_HeroIsReviving(producer->build)) {
@@ -700,6 +719,7 @@ void ai_train_build(edict_t *ent) {
              * fired. */
             G_PublishEventWithSource(ent, EVENT_PLAYER_UNIT_TRAIN_FINISH, completed);
             G_PublishEventWithSource(ent, EVENT_UNIT_TRAIN_FINISH, completed);
+            if (ent->build) ProductionStarted(ent);
             G_BotUnitReady(completed);
             G_ApplyRallyOrder(ent, completed);
 #ifdef WC3_DEBUG_AI
@@ -794,6 +814,7 @@ bool G_CancelHeroRevive(edict_t *altar, edict_t *hero) {
     G_PublishEventWithSource(hero, EVENT_UNIT_HERO_REVIVE_CANCEL, altar);
     RefreshReviveUI(altar);
     if (!altar->build && !M_IsDead(altar) && altar->stand) altar->stand(altar);
+    else if (!prev) ProductionStarted(altar);
     return true;
 }
 
@@ -840,12 +861,8 @@ void unit_build(edict_t *self, uint32_t class_id) {
     /* SP_SpawnAtLocation already ran birth; calling it twice reset the trained unit and crashed sparse fixtures. */
     ent->s.renderfx |= RF_HIDDEN;
     unit_add_build_queue(self, ent);
-    /* Warcraft publishes TRAIN_START when an accepted trainee enters the
-     * producer queue.  The producer is the triggering unit; the hidden queued
-     * trainee is carried as event source so GetTrainedUnitType/GetTrainedUnit
-     * can expose the trainee without changing GetTriggerUnit semantics. */
-    G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_TRAIN_START, ent);
-    G_PublishEventWithSource(self, EVENT_UNIT_TRAIN_START, ent);
+    /* Only a trainee that starts at once fires TRAIN_START here; a queued one fires it when it starts (#1678). */
+    if (was_empty) ProductionStarted(self);
     G_BOT_TRACE(self->s.player, NULL, "unit_queued",
                "producer=%ld unit=%ld type=%.4s queue=%u",
                (long)(self - g_edicts), (long)(ent - g_edicts),
@@ -902,11 +919,9 @@ bool G_QueueResearch(edict_t *producer, uint32_t upgrade_id) {
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold;
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber;
     G_AddPlayerTechInProgress(client, upgrade_id, 1);
-    /* Warcraft research callbacks identify the producer through
-     * GetResearchingUnit() and the upgrade through GetResearched().  Publish
-     * at command acceptance, matching the existing TRAIN_START queue contract. */
-    G_PublishEventWithValue(producer, EVENT_PLAYER_UNIT_RESEARCH_START, NULL, (int32_t)upgrade_id);
-    G_PublishEventWithValue(producer, EVENT_UNIT_RESEARCH_START, NULL, (int32_t)upgrade_id);
+    /* GetResearchingUnit is the producer and GetResearched the upgrade; a queued research fires RESEARCH_START when
+     * it starts (#1678). */
+    if (producer->build == item) ProductionStarted(producer);
     G_BOT_TRACE(producer->s.player, NULL, "upgrade_queued",
                "producer=%ld upgrade=%.4s level=%d", (long)(producer - g_edicts),
                (cstring_t)&upgrade_id, level_value);

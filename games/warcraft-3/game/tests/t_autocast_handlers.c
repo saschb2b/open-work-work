@@ -238,13 +238,23 @@ TEST(wc3_autocast_handlers, abolish_magic_is_cast_on_one_unit) {
     ah_end(w);
 }
 
+/* `unit` swings at `victim` in melee: Frost Armor is for a friend an enemy attack reaches (#1631). */
+static void ah_fight(edict_t *unit, edict_t *victim) {
+    unit->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .cooldown = 1.0f,
+        .damagePoint = 0.3f, .range = 100.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
+    unit->unit_state->weaps_on = WC3_WEAPS_ON_SET | 1u;
+    order_attack(unit, victim);
+}
+
 /* A Polar Furbolg Shaman (`auto=AUfu`, carrying ACf2) puts Frost Armor on itself and on the ally beside it, each
- * once: two casts of 40 mana, and none while both still carry the buff. */
+ * attacked by an enemy, each once: two casts of 40 mana, and none while both still carry the buff. */
 TEST(wc3_autocast_handlers, creep_frost_armor_goes_on_an_unbuffed_ally_once) {
     ahWorld_t w = ah_begin();
     edict_t *shaman = ah_unit(0, 0, &ah_shaman), *ally = ah_unit(-120, 0, NULL), *enemy = ah_unit(200, 1, NULL);
     heroabilitystatus_t const *status;
 
+    ah_fight(ah_unit(50, 1, NULL), shaman);
+    ah_fight(ah_unit(-170, 1, NULL), ally);
     T_ASSERT(G_SetUnitAutocast(shaman, AH_ACF2, true));
     ah_run(AH_LONG);
     T_ASSERT(S_UnitHasStatus(shaman, AH_BUFA));
@@ -260,10 +270,14 @@ TEST(wc3_autocast_handlers, creep_frost_armor_goes_on_an_unbuffed_ally_once) {
     ah_end(w);
 }
 
-/* A Lich that learned Frost Armor (Autocast), as undead.ai picks it, casts it at the level it has. */
+/* A Lich that learned Frost Armor (Autocast), as undead.ai picks it, casts it at the level it has, on itself and an
+ * ally, each attacked by an enemy. */
 TEST(wc3_autocast_handlers, lich_autocasts_the_frost_armor_it_learned) {
     ahWorld_t w = ah_begin();
     edict_t *lich = ah_unit(0, 0, NULL), *ally = ah_unit(-120, 0, NULL);
+
+    ah_fight(ah_unit(50, 1, NULL), lich);
+    ah_fight(ah_unit(-170, 1, NULL), ally);
 
     T_ASSERT(!G_SetUnitAutocast(lich, AH_AUFU, true));
     lich->unit_state->ranks[0] = MAKE(heroability_t, .code = AH_AUFU, .level = 2);
