@@ -773,9 +773,13 @@ float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg) {
     if (dmg->dtype == SCRIPT_DAMAGE_NORMAL) amount *= attack_armor_factor(target);
     amount *= G_AttackTypeDamageMultiplier(atk, target->unit_state->defense_type);
     if (dmg->attack) amount = S_DefendDamageTaken(target, atk, amount);
+    /* Fix (#1761): an ethereal bonus of 0 leaves nothing, and the 1-point floor does not lift it. 1.29.2
+     * (combat-ethereal.j) took 0.000 from a Banished enemy for every weapon attack type with DAMAGE_TYPE_MAGIC or FIRE,
+     * which pass the ethereal gate, and 100 from a Banished own unit, which takes no bonus; ours floored them to 1. */
     if (ethereal && !(dmg->source && !game.constants.etherealBonusAlly &&
-                      G_PlayerTreatsPlayerAsAlly(target->s.player, dmg->source->s.player)))
-        amount *= attack_ethereal_bonus(atk);
+                      G_PlayerTreatsPlayerAsAlly(target->s.player, dmg->source->s.player)) &&
+        (amount *= attack_ethereal_bonus(atk)) <= 0.0f)
+        return 0.0f;
     return MAX(amount, least);
 }
 
