@@ -60,8 +60,8 @@ Dispel Magic (`Adis`) and Devour Magic (`Advm`) are registered `SPELL_TARGET_UNI
 casts on the area around it. Devour Magic's profile names no `Order`, so `devourmagic` is bound to `Advm` in the
 order table (`units/g_orders.c`). Unbound, the name refused the point order as well: 1.29.2 casts a script's
 `IssuePointOrder(destroyer, "devourmagic", x, y)` at a Footman's point 250 away (#1700, `unit-dispel.j`), and
-`t_devour_magic_point_order.c` holds that form. Known gap: the Dryad autocasts Abolish at summons at acquisition
-range 0 ([#2270](https://github.com/saschb2b/open-work-work/issues/2270)).
+`t_devour_magic_point_order.c` holds that form. Abolish Magic's autocast leaves a hostile summon alone; only an order
+casts it there ([autocast.md](autocast.md#abolish-magic-is-cast-on-one-unit), #2270).
 
 ### Control Magic's summon lives on a clock
 

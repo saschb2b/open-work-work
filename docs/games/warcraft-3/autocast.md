@@ -606,7 +606,7 @@ These are the default of eleven stock units and could not be switched on: their 
 
 | Ability | Rows | Default of | Autocast goes on |
 | --- | --- | --- | --- |
-| Abolish Magic | `Aadm`, `ACdm`, `ACd2`, `Andm` | Dryad `edry`, `ners` (`ACdm`), `nwgs` (`Andm`) | an ally with a negative buff, an enemy with a positive buff, an enemy summon |
+| Abolish Magic | `Aadm`, `ACdm`, `ACd2`, `Andm` | Dryad `edry`, `ners` (`ACdm`), `nwgs` (`Andm`) | an ally with a negative buff, an enemy with a positive buff; never an enemy summon for being one (#2270) |
 | Frost Armor | `AUfu`, `ACfu`, `ACf2` | `nfps`, `nlrv`, `nvdg`, `nwzr` (all `ACf2`); the Lich learns `AUfu` (`undead.ai`, levels 2, 7 and 9) | a friend an enemy attack reaches, the caster included, without Frost Armor ([when](#when-frost-armor-is-cast)) |
 | Parasite | `ANpa`, `ACpa` | `nnsu`, `nnsw`, `nerd` (`ACpa`) | an enemy without the parasite |
 | Frenzy | `Afzy` | Quilbeasts `nqb2`, `nqb3`, `nqb4` | the Quilbeast itself |
@@ -654,7 +654,9 @@ a profile's `Orderon` and `Orderoff` when the order table binds the class to one
 
 The rows have `Rng1=500` and no `Area1`, and `DataA` is Mana Loss (0 in every stock row), `DataB` Summoned Unit Damage. The registry rows were point-target and the effect searched `Area1` around the point and read `DataA` as a target count, so with stock data it reached only a unit standing exactly on the point. The rows are `SPELL_TARGET_UNIT` now and the effect is applied to the target: a friendly unit loses its negative buffs, any other its positive ones, and a summoned unit of another side takes `DataB`. `DataA` is not applied.
 
-Abolish Magic has no cooldown (`Cool1=0`), so a Dryad with mana casts it at every acquisition slot (500 ms) while a unit qualifies, which is what wears a summon down, and not at all when none does.
+Abolish Magic has no cooldown (`Cool1=0`), so a Dryad with mana casts it at every acquisition slot (500 ms) while a unit qualifies, and not at all when none does.
+
+A hostile summon is no reason to autocast (#2270, `tools/parity/probes/abolish-autocast.j`, Dryads with Abolish researched and 1000 mana). 1.29.2's Dryad never autocast at a Water Elemental 250 to 300 away, whether a script marked it summoned (`UnitAddType`), gave it a timed life or an Archmage summoned it, and an ordered cast landed once and was not repeated. On its 3 s scan it took Inner Fire off an enemy and Slow off a friend. Ours cast at the summon until it died. `abolish_autocast_sense` asks only for a buff to take off; `S_DispelSense`, which the computer's Purge and Dispel Magic ask (`s_ai_cast.c`), still counts the summon. The research matters for a probe: without `Resi` every Abolish order is refused, in both games.
 
 What it removes depends on each buff's side, which is not a column of `AbilityBuffData.slk`: a status has the side its producer set, else its buff's side from the target lists of the abilities that apply it ([Buff sides](dispel-magic.md#buff-sides)). A buff with neither, such as the engine's stun `Bstu`, is left alone by Abolish Magic, by hand or by autocast.
 
@@ -745,7 +747,7 @@ with Auto Repair stays in its attack beside a damaged building.
 
 `games/warcraft-3/game/tests/t_autocast_handlers.c` covers the four abilities above, each cast by the idle thinker
 in simulation frames: the stock units' defaults on at spawn through the alias they carry; a Dryad taking a
-Sorceress's Slow off an ally and not casting again; an enemy's buff and an enemy summon; Abolish Magic refusing a
+Sorceress's Slow off an ally and not casting again; an enemy's buff, and an enemy summon left alone until ordered; Abolish Magic refusing a
 point and reaching one unit; a creep shaman's Frost Armor on itself and an ally, each attacked, once each; a Lich with two points
 in `AUfu`; Parasite on each enemy once; and a Quilbeast's Frenzy on itself, which a player cannot put on its
 neighbour.

@@ -1,0 +1,1 @@
+- **Dryads stop wearing down summons by themselves.** Abolish Magic's autocast now takes buffs off as in 1.29.2 and no longer fires at enemy summons on its own; ordering it at a summon still deals its damage.
