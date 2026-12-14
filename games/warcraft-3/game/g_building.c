@@ -1,6 +1,14 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
 
+/* Which live units a placement check (G_EvaluateBuildPlacementPolicy) lets stand on the footprint: none (rooting),
+ * the builder's own it can shove off (a build order), or all its own but structures (the computer's site search). */
+typedef enum {
+    PLACE_UNITS_NONE,
+    PLACE_UNITS_DISPLACEABLE,
+    PLACE_UNITS_OWN,
+} placeUnits_t;
+
 #define WC3_BUILD_CELL_SIZE 32.0f
 #define WC3_BUILD_GRID_SIZE 64.0f
 #define WC3_BUILD_START_LIFE 0.10f
@@ -1870,13 +1878,16 @@ bool G_FindBuildOnTarget(uint32_t building_id, vec2_t const *point, edict_t * *o
     return false;
 }
 
+/* Fix (#1512): a paused unit on the map is not shoved; 1.29.2 refused a Farm order over a paused Footman of the
+ * builder's own (IssueBuildOrderById false) and took it over one that walks. Cargo and a worker inside its site are
+ * paused and hidden, and keep out of this. */
 static bool G_BuildUnitCanDisplace(edict_t *builder, edict_t *ent) {
     return builder && ent && ent->s.player == builder->s.player && !G_UnitIsStructure(ent) &&
-           ent->movetype != MOVETYPE_NONE && ent->collision > 0.0f;
+           ent->movetype != MOVETYPE_NONE && ent->collision > 0.0f &&
+           !(G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) && !(ent->s.renderfx & RF_HIDDEN));
 }
 
-static bool G_LiveUnitBlocksBuild(edict_t *builder, edict_t *build_on, box2_t const *footprint,
-                                  bool allow_friendly_displacement) {
+static bool G_LiveUnitBlocksBuild(edict_t *builder, edict_t *build_on, box2_t const *footprint, placeUnits_t units) {
     FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && !(ent->svflags & SVF_DEADMONSTER)) {
         float x, y;
         /* Construction can later displace friendly mobile units; mode changes can require a strict clear footprint. */
@@ -1887,7 +1898,8 @@ static bool G_LiveUnitBlocksBuild(edict_t *builder, edict_t *build_on, box2_t co
         y = MAX(footprint->min.y, MIN(footprint->max.y, ent->s.origin2.y));
         vec2_t nearest = { x, y };
         if (Vector2_distance(&nearest, &ent->s.origin2) < ent->collision &&
-            !(allow_friendly_displacement && G_BuildUnitCanDisplace(builder, ent))) return true;
+            !(units == PLACE_UNITS_OWN ? ent->s.player == builder->s.player && !G_UnitIsStructure(ent) :
+              units == PLACE_UNITS_DISPLACEABLE && G_BuildUnitCanDisplace(builder, ent))) return true;
     }
     return false;
 }
@@ -2002,7 +2014,7 @@ static void G_TeleportBuildingOccupants(edict_t *building, edict_t *excluded_uni
 
 static buildPlacementResult_t G_EvaluateBuildPlacementPolicy(edict_t *builder, uint32_t building_id,
                                                               vec2_t const *requested, vec2_t *snapped,
-                                                              bool allow_friendly_displacement) {
+                                                              placeUnits_t units) {
     UnitData_t const *data = G_UnitData(building_id);
     uint8_t prevented = 0;
     uint8_t required = 0;
@@ -2101,7 +2113,7 @@ static buildPlacementResult_t G_EvaluateBuildPlacementPolicy(edict_t *builder, u
         }
     }
     if (pathtex) gi.MemFree(pathtex);
-    if (G_LiveUnitBlocksBuild(builder, build_on, &footprint, allow_friendly_displacement)) {
+    if (G_LiveUnitBlocksBuild(builder, build_on, &footprint, units)) {
 #ifdef WC3_DEBUG_MINING
         fprintf(stderr, "WC3_MINING placement result=%d reason=unit-blocked building=%.4s point=(%.1f,%.1f) parent=%ld\n",
                 PLACE_UNIT_BLOCKED, (cstring_t)&building_id, point.x, point.y,
@@ -2119,11 +2131,17 @@ static buildPlacementResult_t G_EvaluateBuildPlacementPolicy(edict_t *builder, u
 
 buildPlacementResult_t G_EvaluateBuildPlacement(edict_t *builder, uint32_t building_id,
                                                 vec2_t const *requested, vec2_t *snapped) {
-    return G_EvaluateBuildPlacementPolicy(builder, building_id, requested, snapped, true);
+    return G_EvaluateBuildPlacementPolicy(builder, building_id, requested, snapped, PLACE_UNITS_DISPLACEABLE);
+}
+
+/* The computer's site search (G_BotBuildNearTown): 1.29.2's passed a site another player's unit stood on but not one
+ * its own did, even one that could not be shoved off, whose order was then refused (#1480, #1512). */
+buildPlacementResult_t G_EvaluateBotSitePlacement(edict_t *builder, uint32_t building_id, vec2_t const *requested) {
+    return G_EvaluateBuildPlacementPolicy(builder, building_id, requested, NULL, PLACE_UNITS_OWN);
 }
 
 buildPlacementResult_t G_EvaluateRootPlacement(edict_t *unit, vec2_t const *requested, vec2_t *snapped) {
-    return unit ? G_EvaluateBuildPlacementPolicy(unit, unit->class_id, requested, snapped, false) :
+    return unit ? G_EvaluateBuildPlacementPolicy(unit, unit->class_id, requested, snapped, PLACE_UNITS_NONE) :
         PLACE_INVALID_BUILDING;
 }
 

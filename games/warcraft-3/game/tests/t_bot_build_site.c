@@ -217,13 +217,47 @@ TEST(wc3_bot_build_site, a_neutral_unit_on_a_site_keeps_the_farm_off_it) {
     bbs_restore(f);
 }
 
-/* fbBpark: a paused Footman of the computer's own on that site. 1.29.2 kept ordering the Farm there: a builder
- * shoves its own mobile units off the footprint, so they do not refuse the site. */
+/* fbBparkM: a Footman of the computer's own on the first site does not keep its search off it. 1.29.2 built the Farm
+ * there at 1.5 s; foM: the Footman is ordered off the footprint when the order is taken. */
 TEST(wc3_bot_build_site, its_own_unit_on_a_site_does_not) {
     static vec2_t const sites[] = { { -576, 64 } };
     bbsFix_t f = bbs_install();
     bbs_town(-640, -448);
     bbs_unit(BBS_PEASANT, -576, 64, BBS_PLAYER)->movetype = MOVETYPE_STEP; /* walks, as SP_monster_unit makes it */
+    BBS_SEQUENCE(f, BBS_FARM, sites);
+    bbs_restore(f);
+}
+
+/* foP, foM (#1512): IssueBuildOrderById for a Farm on a Footman of the builder's own. 1.29.2 took the order over a
+ * Footman that walks and refused it, false, over a paused one. */
+TEST(wc3_bot_build_site, a_paused_own_unit_refuses_a_build_order) {
+    vec2_t const at = { -576, 64 };
+    bbsFix_t f = bbs_install();
+    edict_t *peasant = bbs_unit(BBS_PEASANT, -272, -80, BBS_PLAYER), *foot = bbs_unit(BBS_PEASANT, -576, 64, BBS_PLAYER);
+    peasant->data.UnitProfile = &bbs_peasant_profile;
+    peasant->movetype = foot->movetype = MOVETYPE_STEP;
+    G_PauseUnit(foot, true);
+    T_ASSERT(!G_IssueBuildOrder(peasant, BBS_FARM, &at));
+    G_PauseUnit(foot, false);
+    T_ASSERT(G_IssueBuildOrder(peasant, BBS_FARM, &at));
+    bbs_restore(f);
+}
+
+/* fbBpark (#1512): a paused Footman of the computer's own on the first site. 1.29.2's AI asked for that site again
+ * each second for 40 s, every order refused, and built nothing; the Peasants kept harvesting. Let go, the Footman is
+ * shoved off and the Farm goes there. */
+TEST(wc3_bot_build_site, a_paused_own_unit_holds_the_site) {
+    static vec2_t const sites[] = { { -576, 64 } };
+    bbsFix_t f = bbs_install();
+    bbs_town(-640, -448);
+    edict_t *foot = bbs_unit(BBS_PEASANT, -576, 64, BBS_PLAYER);
+    foot->movetype = MOVETYPE_STEP;
+    G_PauseUnit(foot, true);
+    FOR_LOOP(i, 2) {
+        T_ASSERT(!G_BotProduce(f.player, 1, BBS_FARM, -1));
+        FILTER_EDICTS(ent, ent->inuse && ent->orders) T_EQ(ent->orders->build_project, 0u);
+    }
+    G_PauseUnit(foot, false);
     BBS_SEQUENCE(f, BBS_FARM, sites);
     bbs_restore(f);
 }

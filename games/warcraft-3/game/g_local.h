@@ -4428,6 +4428,7 @@ uint32_t G_CsvToken(cstring_t list, uint32_t index, string_t out, uint32_t out_s
 bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool shallow_water);
 bool G_PlacementPathingRequired(uint8_t pathing, uint8_t required);
 buildPlacementResult_t G_EvaluateBuildPlacement(edict_t *builder, uint32_t building_id, vec2_t const *requested, vec2_t *snapped);
+buildPlacementResult_t G_EvaluateBotSitePlacement(edict_t *builder, uint32_t building_id, vec2_t const *requested);
 buildPlacementResult_t G_EvaluateRootPlacement(edict_t *unit, vec2_t const *requested, vec2_t *snapped);
 bool G_DisplaceBuildOccupants(edict_t *builder, edict_t *building);
 bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *location);

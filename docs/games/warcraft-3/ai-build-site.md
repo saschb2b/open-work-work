@@ -80,24 +80,33 @@ construction starts 1.2 to 5 s later, when the Peasant arrives. The run on Plund
 - **fbFar.** 1.29.2 filled the top row of a ring before its bottom row. Its first Farm went to the ring's top-left
   corner. In this run the Peasants walked toward the far mine through the bottom row.
 
-Units on a site do not explain them (#1480). Two runs of fbB parked a paused unit on the first site, (-576,64):
+Units on a site do not explain them (#1480, #1512). Three runs of fbB parked a unit on the first site, (-576,64).
+Two more (foP, foM) had one Peasant at (-272,-80) and called `IssueBuildOrderById` for a Farm there over a Footman
+of its own, logging the Peasant's order every 0.25 s:
 
-| Run | Unit at (-576,64) | 1.29.2's sites in order |
+| Run | Unit at (-576,64) | 1.29.2 |
 |---|---|---|
-| fbBparkN | a neutral Sheep | (-128,-576) (-704,64) (128,-576) (-832,320) (-576,320) |
-| fbBpark | a Footman of the computer's own | (-576,64), ordered again every second; the Footman never moved and no Farm started in 40 s |
+| fbBparkN | a neutral Sheep, paused | sites (-128,-576) (-704,64) (128,-576) (-832,320) (-576,320) |
+| fbBparkM | a Footman of the computer's own | sites (-576,64) at 1.5 s, then as fbB: (-128,-576) (128,-576) (-832,320) (-576,320) |
+| fbBpark | a Footman of the computer's own, paused | (-576,64) asked for 12 times every second for 40 s; no Farm started, the Peasants kept harvesting |
+| foM | a Footman of the Peasant's own | the order taken; the Footman ordered to (-573,298) in the same call; the Farm started at 1.9 s |
+| foP | the same Footman, paused | `IssueBuildOrderById` false; the Peasant went on harvesting |
 
-A unit that is not the computer's own refuses a site. The next Farm then went to (-704,64), the next grid point
-after (-576,64) once no Farm stood there. The computer's own units do not refuse a site: a builder shoves its own
-mobile units off the footprint, as a player's build order does. fbA's and fbFar's sites had only the computer's own
-Peasants near them.
+So the search passes over a site another player's unit stands on, and the next Farm went to (-704,64), the next grid
+point after (-576,64) once no Farm stood there. It does not pass over a site the computer's own unit stands on. A
+build order shoves its own units that can move off the footprint when it is given, and is refused over one that is
+paused; the computer then asks for the same site again and builds nothing while the unit stays. fbBpark's
+`EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` fired for each refused AI order, foP's refused order fired none. fbA's and
+fbFar's sites had only the computer's own Peasants near them, which can move.
 
-Open Work Work gives the same answers without a rule of the search's own. `G_BotBuildSites` ignores units. The build
-order's placement check, `G_EvaluateBuildPlacement` (`G_LiveUnitBlocksBuild` in `g_building.c`), refuses a footprint
-with another player's unit on it and lets the builder displace its own mobile units. The search then goes on to the
-next site. Tests: `t_bot_build_site.c` (`a_neutral_unit_on_a_site_keeps_the_farm_off_it`,
-`its_own_unit_on_a_site_does_not`). Whether Open Work Work's displacement also shoves a paused own unit, where 1.29.2
-waited on it, is not tested (#1512).
+In Open Work Work, `G_BotBuildNearTown` checks each site with `G_EvaluateBotSitePlacement`, the build placement check
+with every own unit but structures let through, and goes on to the next site if it fails. It gives the order at the
+first site that passes. If the order's own check, `G_EvaluateBuildPlacement`, refuses it for a unit on the footprint,
+the request ends there and the next one asks for the same site. `G_BuildUnitCanDisplace` (`g_building.c`) lets a
+builder shove only its own mobile units that are not paused; a paused unit hidden in a transport or inside its site is
+off the map and does not count. Open Work Work fires no issued-order event for a refused AI order (#1522). Tests:
+`t_bot_build_site.c` (`a_neutral_unit_on_a_site_keeps_the_farm_off_it`, `its_own_unit_on_a_site_does_not`,
+`a_paused_own_unit_refuses_a_build_order`, `a_paused_own_unit_holds_the_site`).
 
 fbA's and fbFar's picks stay unexplained (#1513).
 
