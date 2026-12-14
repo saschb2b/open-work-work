@@ -24,10 +24,9 @@ it. The code is `ai_melee`, `attack_swing_again`, `attack_melee_cooldown` and `a
   first hit came a frame late. `G_IssueUnitTargetOrder` (`m_unit.c`) calls `S_AttackSwingNow` once the order is the
   unit's current one, which an arrow's swing records; it runs the attack's think (`ai_attack_walk`) at once. A unit
   that must turn, walk or cool down starts on a later tick. Test: `games/warcraft-3/game/tests/t_attack_order_swing.c`.
-- **An arrow fires in the order call only within 0.2 rad (11.46 degrees) of its target** (#1539). Later swings, and a
-  plain Attack's swing after its draw, wait for `AttackHalfAngle` (0.5 rad) instead. No data key holds the 0.2:
-  `ATTACK_CALL_HALF_ANGLE` in `S_AttackSwingNow` (`skills/s_attack.c`). Before, the call used `AttackHalfAngle`, so a
-  Naga 12 to 28 degrees off fired at once. Test: `games/warcraft-3/game/tests/t_arrow_order_turn.c`.
+- **An arrow fires in the order call only within 0.2 rad (11.46 degrees) of its target** (#1539), the gate of every
+  swing ([turn before a swing](#turn-before-a-swing)). Before, the call used `AttackHalfAngle` (0.5 rad), so a Naga 12
+  to 28 degrees off fired at once. Test: `games/warcraft-3/game/tests/t_arrow_order_turn.c`.
 
 ### Arrow orders off their target
 
@@ -42,12 +41,47 @@ corrected by one frame for the [event pass](trigger-events.md#the-event-pass)).
 | 35 to 90 degrees | 0.06 to 0.085 | 0.06 to 0.095 | 0.045 to 0.14 |
 
 - Past 11.46 degrees, 1.29.2 fired after about 2.9 degrees of drawn turn (`GetUnitFacing`), on the next movement
-  updates; from 35 degrees the wait grows with the angle, the Priestess one update behind the Naga. That fits
-  `AttackHalfAngle` on each update after the call.
-- A `war3mapMisc.txt` with `AttackHalfAngle=1.0` imported into the map changed none of 1.29.2's times. That is
-  unexplained: retail may not have read the file, or neither gate may follow the key.
+  updates; from 35 degrees the wait grows with the angle, the Priestess one update behind the Naga
+  ([turn before a swing](#turn-before-a-swing) has the rule).
+- A `war3mapMisc.txt` with `AttackHalfAngle=1.0` imported into the map changed none of 1.29.2's times, while the same
+  file's `ReactionDelay=0` took effect: the gate does not read the key (#1560).
 - `arrow-spell-events.j` first showed this (the Naga at 0.06 s, the other heroes at 0.00). It did not log her facing or
   the angle to her Footman.
+
+### Turn before a swing
+
+`tools/parity/probes/attack-turn-gate.j` (#1560): arrows, which wait no `ReactionDelay`, ordered 30 to 180 degrees off
+at six moments through the 0.03 s update; other turn rates through the Naga's object data (`umvr`). Every CHANNEL fell
+on a whole update, update N = 1 + ceil((angle - 0.2 rad) / turnRate) counted from the first update after the order,
+on all 92 orders (a gate of 0.195 or of 0.205 misses some). The gameplay facing turns `turnRate` an update; the unit
+checks before it turns and swings on the update after the one that faced it. `orientInterp` (`uori`) changed nothing.
+
+| turnRate | 30 | 60 | 90 | 120 | 150 | 180 degrees |
+|---|---|---|---|---|---|---|
+| 0.3 | 3 | 4 | 6 | 8 | 10 | 11 |
+| 0.4 | 2 | 4 | 5 | 6 | 8 | 9 |
+| 0.6 | 2 | 3 | 4 | 5 | 6 | 6 |
+| 0.8 | 2 | 3 | 3 | 4 | 5 | 5 |
+| 1.0 | 2 | 2 | 3 | 3 | 4 | 4 |
+
+The engine gates on `ATTACK_FACE_ANGLE` (0.2) and starts the swing on that update (`unit_turn_lag`), or at the end of
+the turn's tick when the update falls in the next one (`t_attack_turn_gate.c`). Before, it gated on `AttackHalfAngle`
+(0.5) and swung on the update that faced it, one or two updates early. Casts use the same tolerance
+([spell cast phases](spell-cast-phases.md)).
+
+Melee with `ReactionDelay=0` in a `war3mapMisc.txt`, so no draw (`attack-reaction-turn.j`, seconds from the order to
+the swing, the engine's corrected by one frame):
+
+| Unit, angle | Before | After | 1.29.2 |
+|---|---|---|---|
+| Footman 120 degrees | 0.038 | 0.138 | 0.135 |
+| Footman 30 to 180 degrees, mean | 0.080 | 0.096 | 0.118 |
+| Forest Troll 45 degrees | 0.027 | 0.047 | 0.060 |
+| Forest Troll 45 to 180 degrees, mean | 0.093 | 0.098 | 0.130 |
+
+- Still early: an order a script timer gives inside a tick is run at the tick's end, and its turn counts the tick's
+  updates before the order (Footman 90 degrees: 0.043 against 0.110). Part of #1560.
+- A plain Attack with `ReactionDelay=0` swung on the next update in 1.29.2 (0.002 to 0.03 s), never in the call.
 
 ## Measured
 

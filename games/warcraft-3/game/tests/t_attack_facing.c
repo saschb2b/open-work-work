@@ -2,11 +2,11 @@
 /*
  * t_attack_facing.c — a unit faces its target before it starts a swing.
  *
- * Retail 1.29.2's Units\MiscData.txt sets AttackHalfAngle=0.5 ("half angle in radians that a unit must meet to be
- * facing his target"). The engine loaded the key and never read it, so a unit ordered onto, or acquiring, a target
- * behind it swung or fired on its first think while its model was still turning. Covered, through the real attack
- * thinkers: a unit facing away turns at UnitData turnRate and starts its swing on the tick its facing comes within
- * the half angle (the stock 0.5 and a map's 1.0, a fast and a slow turner, a melee and a missile weapon); one already
+ * A unit ordered onto, or acquiring, a target behind it swung or fired on its first think while its model was still
+ * turning. 1.29.2 swings once the attacker faces its target within 0.2 rad (t_attack_turn_gate.c, #1560; not MiscData
+ * AttackHalfAngle, which its gate does not read). Covered, through the real attack thinkers: a unit facing away turns
+ * at UnitData turnRate and starts its swing on the tick its facing comes within 0.2 rad (a fast and a slow turner, a
+ * melee and a missile weapon); one already
  * inside the angle swings on the first think as before; a weapon cooldown runs out during the turn; a swing that has
  * started lands on a target that stepped behind; the next swing waits for the turn again; a tower and a row without
  * turnRate (a ward) attack in any direction at once; and Attack Ground turns the same way.
@@ -27,25 +27,25 @@ void attack_melee_cooldown(edict_t *self);
 #define AF_NEAR 64.0f // world units; attacker to an adjacent target, inside the 90 melee range
 #define AF_FAR 300.0f // world units; attacker to a ranged target, inside the 500 missile range
 #define AF_LIMIT 64 // thinks; the bound of every wait loop, above the 9 the slowest turn takes
+#define AF_FACE 0.2f // radians; 1.29.2's facing gate for a swing (s_attack.c ATTACK_FACE_ANGLE, #1560)
 #define AF_STEP 30.0f // ms; retail's movement update period, the time one turnRate of turning takes (t_turn_rate.c)
 
 /* Player 1 attacks player 0 and they are at war. A unit's turn rate lives in its UnitData row, so each attacker gets
- * a row of its own here; af_end puts the test binary's half angle back. */
-typedef struct { float half; UnitData_t rows[2]; uint32_t used; } afFix_t;
+ * a row of its own here. */
+typedef struct { UnitData_t rows[2]; uint32_t used; } afFix_t;
 
 /* The turn begins at game time 0 and the first think runs at the end of the first tick, 100 ms, so each think turns
  * the 30 ms movement updates of the tick it ends (t_turn_rate.c). */
-static void af_begin(afFix_t *fix, float half) {
+static void af_begin(afFix_t *fix) {
     reset_entities(); setup_test_world(); level.time = FRAMETIME;
     memset(level.alliances, 0, sizeof(level.alliances));
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
-    *fix = MAKE(afFix_t, .half = game.constants.attackHalfAngle);
-    game.constants.attackHalfAngle = half;
+    *fix = MAKE(afFix_t, .used = 0);
 }
 
 static void af_end(afFix_t const *fix) {
-    game.constants.attackHalfAngle = fix->half;
+    (void)fix;
     reset_entities(); setup_test_world();
 }
 
@@ -99,10 +99,10 @@ static uint32_t af_attack_tick(edict_t *ent, edict_t *target) {
     return af_swing_tick(ent);
 }
 
-/* Ticks a unit of turnRate `rate` needs from facing straight away until it is within `half` of its target: `rate` in
- * each of retail's 30 ms updates, the turn ending on the tick its last update falls in. */
-static uint32_t af_turn_ticks(float rate, float half) {
-    return (uint32_t)ceilf(ceilf(((float)M_PI - half) / rate) * AF_STEP / FRAMETIME);
+/* Ticks a unit of turnRate `rate` needs from facing straight away until it is within AF_FACE of its target: `rate`
+ * in each of retail's 30 ms updates, the turn ending on the tick its last update falls in. */
+static uint32_t af_turn_ticks(float rate) {
+    return (uint32_t)ceilf(ceilf(((float)M_PI - AF_FACE) / rate) * AF_STEP / FRAMETIME);
 }
 
 static float af_off(edict_t const *ent, edict_t const *target) {
@@ -116,7 +116,7 @@ TEST(wc3_attack_facing, a_unit_facing_away_turns_before_its_swing) {
     afFix_t fix;
     edict_t *foot, *enemy;
 
-    af_begin(&fix, 0.5f);
+    af_begin(&fix);
     foot = af_attacker(&fix, AF('h','f','o','o'), 0.6f, (float)M_PI, false);
     enemy = af_unit(AF('h','f','o','o'), 0, AF_X + AF_NEAR);
     order_attack(foot, enemy);
@@ -127,40 +127,42 @@ TEST(wc3_attack_facing, a_unit_facing_away_turns_before_its_swing) {
     af_think(foot);
     T_ASSERT(af_swinging(foot));
     T_STREQ(foot->currentmove->animation, "attack");
-    T_ASSERT(af_off(foot, enemy) <= 0.5f);
+    T_ASSERT(af_off(foot, enemy) <= AF_FACE);
     T_FEQ(enemy->health.value, AF_LIFE, 0.001f);
     af_end(&fix);
 }
 
-/* The wait is the turn: 5 updates, 2 ticks, at 0.6; 27 updates, 9 ticks, at a slow unit's 0.1; 22, 7 ticks, at 0.1
- * when a map widens the angle to 1; 14, 5 ticks, at 0.2. */
-TEST(wc3_attack_facing, the_turn_takes_what_the_turn_rate_and_the_half_angle_say) {
-    static struct { float rate, half; uint32_t ticks; } const cases[] = {
-        { 0.6f, 0.5f, 2 },
-        { 0.1f, 0.5f, 9 },
-        { 0.1f, 1.0f, 7 },
-        { 0.2f, 0.5f, 5 },
+/* The wait is the turn: 5 updates, 2 ticks, at 0.6; 30 updates, 9 ticks, at a slow unit's 0.1; 10, 3 ticks, at 0.3
+ * (1.29.2's Naga at turnRate 0.3 fired 180 degrees off on its 11th update, #1560); 15, 5 ticks, at 0.2. The case of a
+ * map widening AttackHalfAngle to 1 (22 updates, 7 ticks) is gone: 1.29.2's gate does not read the key. */
+TEST(wc3_attack_facing, the_turn_takes_what_the_turn_rate_says) {
+    static struct { float rate; uint32_t ticks; } const cases[] = {
+        { 0.6f, 2 },
+        { 0.1f, 9 },
+        { 0.3f, 3 },
+        { 0.2f, 5 },
     };
     FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
         afFix_t fix;
         edict_t *foot;
 
-        af_begin(&fix, cases[i].half);
-        T_EQ(af_turn_ticks(cases[i].rate, cases[i].half), cases[i].ticks);
+        af_begin(&fix);
+        T_EQ(af_turn_ticks(cases[i].rate), cases[i].ticks);
         foot = af_attacker(&fix, AF('h','f','o','o'), cases[i].rate, (float)M_PI, false);
         T_EQ(af_attack_tick(foot, af_unit(AF('h','f','o','o'), 0, AF_X + AF_NEAR)), cases[i].ticks);
         af_end(&fix);
     }
 }
 
-/* Looking at the target, or anywhere within the half angle of it, the swing starts on the first think. */
+/* Looking at the target, or 0.45 rad off at turnRate 0.1 (the first tick's three updates bring it within 0.2 rad),
+ * the swing starts on the first think. */
 TEST(wc3_attack_facing, a_unit_facing_its_target_swings_on_the_same_tick) {
     static float const angles[] = { 0.0f, 0.45f, -0.45f };
     FOR_LOOP(i, sizeof(angles) / sizeof(*angles)) {
         afFix_t fix;
         edict_t *foot;
 
-        af_begin(&fix, 0.5f);
+        af_begin(&fix);
         foot = af_attacker(&fix, AF('h','f','o','o'), 0.1f, angles[i], false);
         T_EQ(af_attack_tick(foot, af_unit(AF('h','f','o','o'), 0, AF_X + AF_NEAR)), 1);
         af_end(&fix);
@@ -172,12 +174,12 @@ TEST(wc3_attack_facing, a_ranged_unit_turns_before_it_fires) {
     afFix_t fix;
     edict_t *archer;
 
-    af_begin(&fix, 0.5f);
+    af_begin(&fix);
     archer = af_attacker(&fix, AF('e','a','r','c'), 0.6f, 0.0f, true);
     T_EQ(af_attack_tick(archer, af_unit(AF('h','f','o','o'), 0, AF_X - AF_FAR)), 2);
     T_STREQ(archer->currentmove->animation, "attack range");
     af_end(&fix);
-    af_begin(&fix, 0.5f);
+    af_begin(&fix);
     archer = af_attacker(&fix, AF('e','a','r','c'), 0.6f, (float)M_PI, true);
     T_EQ(af_attack_tick(archer, af_unit(AF('h','f','o','o'), 0, AF_X - AF_FAR)), 1);
     af_end(&fix);
@@ -194,7 +196,7 @@ TEST(wc3_attack_facing, the_cooldown_runs_while_the_unit_turns) {
         afFix_t fix;
         edict_t *foot;
 
-        af_begin(&fix, 0.5f);
+        af_begin(&fix);
         foot = af_attacker(&fix, AF('h','f','o','o'), 0.6f, (float)M_PI, false);
         foot->unit_state->attack_cooldown_end_time = G_Time() + cases[i].cooldown;
         T_EQ(af_attack_tick(foot, af_unit(AF('h','f','o','o'), 0, AF_X + AF_NEAR)), cases[i].ticks);
@@ -207,7 +209,7 @@ TEST(wc3_attack_facing, a_started_swing_lands_on_a_target_that_moved_behind) {
     afFix_t fix;
     edict_t *foot, *enemy;
 
-    af_begin(&fix, 0.5f);
+    af_begin(&fix);
     foot = af_attacker(&fix, AF('h','f','o','o'), 0.1f, 0.0f, false);
     enemy = af_unit(AF('h','f','o','o'), 0, AF_X + AF_NEAR);
     T_EQ(af_attack_tick(foot, enemy), 1);
@@ -227,7 +229,7 @@ TEST(wc3_attack_facing, the_next_swing_waits_for_the_turn_too) {
     afFix_t fix;
     edict_t *foot, *enemy;
 
-    af_begin(&fix, 0.5f);
+    af_begin(&fix);
     foot = af_attacker(&fix, AF('h','f','o','o'), 0.6f, 0.0f, false);
     foot->unit_state->attack1.cooldown = 0.0f; /* ready the moment the swing ends */
     foot->unit_state->attack1.damagePoint = 0.0f;
@@ -237,7 +239,7 @@ TEST(wc3_attack_facing, the_next_swing_waits_for_the_turn_too) {
     attack_melee_cooldown(foot); /* the swing's animation ends */
     T_STREQ(foot->currentmove->animation, "stand ready");
     T_EQ(af_swing_tick(foot), 2);
-    T_ASSERT(af_off(foot, enemy) <= 0.5f);
+    T_ASSERT(af_off(foot, enemy) <= AF_FACE);
     af_end(&fix);
 }
 
@@ -247,13 +249,13 @@ TEST(wc3_attack_facing, a_tower_and_a_ward_attack_behind_them_at_once) {
     afFix_t fix;
     edict_t *tower, *ward;
 
-    af_begin(&fix, 0.5f);
+    af_begin(&fix);
     tower = af_attacker(&fix, AF('h','t','o','w'), 0.0f, 0.0f, true);
     T_ASSERT(tower->aiflags & AI_IMMOBILE);
     T_EQ(af_attack_tick(tower, af_unit(AF('h','f','o','o'), 0, AF_X - AF_FAR)), 1);
     T_FEQ(tower->facing, 0.0f, 0.001f);
     af_end(&fix);
-    af_begin(&fix, 0.5f);
+    af_begin(&fix);
     tower = af_attacker(&fix, AF('h','t','o','w'), 0.6f, 0.0f, true); /* a structure does not turn whatever its row says */
     T_EQ(af_attack_tick(tower, af_unit(AF('h','f','o','o'), 0, AF_X - AF_FAR)), 1);
     T_FEQ(tower->facing, 0.0f, 0.001f);
@@ -274,7 +276,7 @@ TEST(wc3_attack_facing, attack_ground_turns_to_the_point_first) {
         edict_t *mortar;
         vec2_t const point = { cases[i].x, AF_Y };
 
-        af_begin(&fix, 0.5f);
+        af_begin(&fix);
         mortar = af_attacker(&fix, AF('h','m','t','m'), 0.6f, 0.0f, true);
         mortar->unit_state->attack1.weapon = WPN_ARTILLERY;
         T_ASSERT(S_OrderAttackGround(mortar, &point));

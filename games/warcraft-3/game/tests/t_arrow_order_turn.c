@@ -5,7 +5,7 @@
  * 1.29.2 (tools/parity/probes/arrow-turn.j): the Naga Sea Witch's Frost Arrows and the Priestess of the Moon's Searing
  * Arrows fired CHANNEL at 0.00 s up to 11.37 degrees off their target and turned first from 11.49 degrees, firing on
  * the next movement updates. The engine fired in the call anywhere within AttackHalfAngle (0.5 rad, 28.6 degrees).
- * A plain Attack's swing comes on an update (after its ReactionDelay draw), where AttackHalfAngle is the gate.
+ * The same 0.2 rad gates every swing (#1560): a plain Attack with no draw left turns first too.
  */
 #include "test.h"
 #include "../g_local.h"
@@ -18,14 +18,13 @@ void G_RunEntities(void);
 
 #define AOT_FRAMES 6 // frames; past the 0.3 s damage point of the first swing
 
-typedef struct { edict_t *archer, *foe; float delay, half; UnitData_t data; } aotWorld_t;
+typedef struct { edict_t *archer, *foe; float delay; UnitData_t data; } aotWorld_t;
 
 /* Player 0's Rifleman with a turn rate, 300 from player 1's Footman (at -pi/2), facing `off` radians away from it;
- * ReactionDelay 0, the draw an arrow order always has, and the stock AttackHalfAngle (the fixture has no MiscData). */
+ * ReactionDelay 0, the draw an arrow order always has. */
 static void aot_begin(aotWorld_t *w, float off) {
     reset_entities(); setup_test_world(); level.time = 1000;
-    w->delay = game.constants.reactionDelay, game.constants.reactionDelay = 0.0f; /* both restored by aot_end */
-    w->half = game.constants.attackHalfAngle, game.constants.attackHalfAngle = 0.5f;
+    w->delay = game.constants.reactionDelay, game.constants.reactionDelay = 0.0f; /* restored by aot_end */
     memset(level.alliances, 0, sizeof(level.alliances));
     FOR_LOOP(i, 2) {
         edict_t *unit = alloc_test_unit(i ? MAKEFOURCC('h','f','o','o') : MAKEFOURCC('h','r','i','f'), 0, -300.0f * i);
@@ -47,7 +46,7 @@ static void aot_begin(aotWorld_t *w, float off) {
 }
 
 static void aot_end(aotWorld_t const *w) {
-    game.constants.reactionDelay = w->delay, game.constants.attackHalfAngle = w->half;
+    game.constants.reactionDelay = w->delay;
     reset_entities();
 }
 
@@ -78,7 +77,7 @@ TEST(wc3_arrow_order_turn, an_arrow_ten_degrees_off_fires_in_the_call) {
     }
 }
 
-/* 20 degrees off, inside AttackHalfAngle but past 11.46: no arrow in the call; it turns and fires on the next tick. */
+/* 20 degrees off, past 11.46: no arrow in the call; it turns and fires on the next tick. */
 TEST(wc3_arrow_order_turn, an_arrow_twenty_degrees_off_turns_first) {
     aotWorld_t w;
     FOR_LOOP(side, 2) {
@@ -88,11 +87,13 @@ TEST(wc3_arrow_order_turn, an_arrow_twenty_degrees_off_turns_first) {
     }
 }
 
-/* A plain Attack 20 degrees off keeps AttackHalfAngle: with no draw left it swings in the call, as before. */
-TEST(wc3_arrow_order_turn, a_plain_attack_twenty_degrees_off_keeps_the_half_angle) {
+/* A plain Attack 20 degrees off with no draw left turns first as well: 1.29.2's gate is 0.2 rad for every swing
+ * (#1560), and its plain Attack with ReactionDelay 0 swung on the next update, never in the call. It swung in the
+ * call while the gate was AttackHalfAngle. */
+TEST(wc3_arrow_order_turn, a_plain_attack_twenty_degrees_off_turns_first) {
     aotWorld_t w;
     aot_begin(&w, 20.0f * (float)M_PI / 180.0f);
-    T_EQ(aot_swing_frame(&w, false), 0);
+    T_EQ(aot_swing_frame(&w, false), 1);
     aot_end(&w);
 }
 #endif
