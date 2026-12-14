@@ -356,7 +356,17 @@ static bool mm_remember(mmMarker_t *marker, uint32_t wanted) {
 
 /* The creeps standing when main() ends rank their camps for good (mm_want_camps). G_StartScripts calls this as main()
  * returns, before the first timer: a 0 s timer's creeps are already later ones. */
-void G_StampInitialCreepCamps(void) { mm_want_camps(mm_load(), 0, true); }
+void G_StampInitialCreepCamps(void) {
+    mm_want_camps(mm_load(), 0, true);
+    /* Every creep standing now is a camp creep, which never walks at a structure (creep_structure_walk, #1181): rank
+     * the ones mm_want_camps left out (no minimap camp data, past its creep cap) weak, as their camp would be. */
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ent = g_edicts + i;
+        if (mm_alive_unit(ent) && ent->s.player == PLAYER_NEUTRAL_AGGRESSIVE &&
+            !(ent->runtime.flags & UNIT_BALANCE_BUILDING) && !ent->camp_tier)
+            ent->camp_tier = 1;
+    }
+}
 
 /* A creep made since the last rebuild has no marker yet, and 1.29.2 still drew the disc of one made and removed at once
  * (DotA 6.83c's main() does so at each camp): rebuild while it is here, so the next rebuild remembers its camp. */
