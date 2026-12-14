@@ -208,7 +208,7 @@ void R_DrawImageBatchEx(drawImageBatchParams_t const *params)
     R_BindTexture(params->texture, 0);
     bool const repeatS = params->repeat || (params->wrap & TEXMAP_FLAG_WRAP_U);
     bool const repeatT = params->repeat || (params->wrap & TEXMAP_FLAG_WRAP_V);
-    R_SetTextureClampLinear(params->texture ? params->texture : tr.texture[TEX_WHITE], repeatS, repeatT);
+    R_SetTextureSampling(params->texture ? params->texture : tr.texture[TEX_WHITE], repeatS, repeatT, !params->atlas);
     R_Call(glDisable, GL_CULL_FACE);
     if (params->hasClip) {
         R_SetUIClipScissor(params->clip);
