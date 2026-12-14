@@ -39,6 +39,14 @@ answers the same for a unit with no `shadowMeld_t` yet, so a script's read strai
 unit that gains Shadow Meld at night by `UnitAddAbility` or by picking up Cloak of Shadows also hides at once: this
 is the same path, and it was not measured. Tests: `t_shadowmeld_start.c`.
 
+That answer for a unit with no `shadowMeld_t` is what nearly every unit gets, and `S_AuraUnitActive` asks it about
+every source and target an aura looks at. At night it asks `G_UnitAbilityLevel` for `Ashm` and `Ahid` and walks the
+inventory's abilities; on DotA 6.83c that was 8.2% of the server tick's CPU (#1268). Three shortcuts give the same
+answers cheaper: `actor_has_skill` walks an ability list only when it holds the rawcode's four bytes (a token is a
+run of the list's characters), `G_HeroSkillLevel` looks up the base code only for a learned rank, and
+`shadowmeld_has_carried_ability` stops at a unit without an inventory component. Over 3,800 DotA ticks the check fell
+to 2.9% and the seeded state hashes stayed the same on every frame. Tests: `t_skill_lookup_shortcuts.c`.
+
 ## Visibility
 
 Shadow Meld does not set authoritative `RF_HIDDEN`. Instead, `S_UnitIsInvisibleToPlayer()` recognizes `S_ShadowMeldActive()` alongside the existing invisibility sources. This keeps visibility player-relative:

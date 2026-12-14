@@ -2930,7 +2930,7 @@ static heroability_t *G_FindRuntimeAbility(edict_t *ent, uint32_t abilcode) {
 }
 
 static uint32_t G_HeroSkillLevel(edict_t const *ent, uint32_t abilcode) {
-    uint32_t const base_code = G_AbilityCode(abilcode);
+    uint32_t base_code = 0;
     if (!ent || !abilcode) {
         return 0;
     }
@@ -2939,9 +2939,13 @@ static uint32_t G_HeroSkillLevel(edict_t const *ent, uint32_t abilcode) {
         heroability_t const *ha = ent->unit_state->ranks + i;
         if (ha->level && ha->code == abilcode) return ha->level;
     }
+    /* The base code is looked up only for a learned rank to compare: a unit with none (every non-Hero) paid an
+     * AbilityData lookup per query, as every unit an aura looked at did for Shadow Meld at night (#1268). */
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *ha = ent->unit_state->ranks + i;
-        if (ha->level && G_AbilityCode(ha->code) == base_code) {
+        if (!ha->level) continue;
+        if (!base_code) base_code = G_AbilityCode(abilcode);
+        if (G_AbilityCode(ha->code) == base_code) {
             return ha->level;
         }
     }
