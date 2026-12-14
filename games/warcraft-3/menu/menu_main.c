@@ -533,6 +533,7 @@ void UI_RegisterMenuCommands(void) {
         mi.Cmd_AddCommand(menu_commands[i].name, menu_commands[i].func);
     ViewReplay_RegisterCommands();
     CustomCampaign_RegisterCommands();
+    MapFilter_RegisterCommands();
     MainMenu_RegisterCommands();
     ui_menu_commands_registered = true;
 }
