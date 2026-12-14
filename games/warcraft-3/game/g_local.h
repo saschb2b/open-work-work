@@ -2005,12 +2005,17 @@ typedef struct {
 } impaleWave_t;
 
 /* Temporary vertical arc for an Impale victim; does not replace authored
- * FlyHeight, so flight and other height owners remain independent. */
+ * FlyHeight, so flight and other height owners remain independent. `damage`
+ * from `source` lands with the victim at end_ms (#1811); source_spawn_time
+ * tells a reused source slot apart. */
 typedef struct {
     component_t component;
     uint32_t start_ms, end_ms;
     float start_offset, peak_height;
     bool vulnerable;
+    edict_t *source;
+    uint32_t source_spawn_time;
+    float damage;
 } impaleLift_t;
 
 typedef struct {
