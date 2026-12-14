@@ -534,6 +534,14 @@ static void CL_LANConnectServer(uint32_t index) {
         CL_ConnectRejoin(game->address, port, &rejoin);
         return;
     }
+    /* Or when it takes a late observer: a rejoin without a token, which watches (CL_RejoinUserinfo, issue #557). */
+    if (game->observe) {
+        rejoin = (clRejoin_t){ 0 };
+        snprintf(rejoin.game, sizeof(rejoin.game), "%s", game->game);
+        snprintf(rejoin.map, sizeof(rejoin.map), "%s", game->mapname);
+        CL_ConnectRejoin(game->address, port, &rejoin);
+        return;
+    }
     CL_Connect(game->address, port);
 }
 
@@ -635,13 +643,13 @@ static void CL_OnlineLeave(void) {
 }
 
 /* A LAN host answered "info". A lobby is listed for everyone. A running game ("game" key, protocol 29) is listed only
- * when this player holds a token for it (client/cl_rejoin.c), as a rejoin: like the original, nobody else can join a
- * game in progress. */
+ * when this player holds a token for it (client/cl_rejoin.c), as a rejoin, or when it says "observe": its host lets
+ * anyone join it to watch (issue #557). Otherwise, like the original, nobody can join a game in progress. */
 static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
     menuLanGame_t *game;
     char value[128], id[sizeof(((menuLanGame_t *)0)->game)];
     cstring_t address;
-    bool running, rejoin;
+    bool running, rejoin, observe;
 
     if (!from || !info) {
         return;
@@ -650,10 +658,12 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
     CL_InfoValue(info, "game", id, sizeof(id));
     running = id[0] != '\0';
     rejoin = running && CL_RejoinFind(id, NULL);
+    CL_InfoValue(info, "observe", value, sizeof(value));
+    observe = running && atoi(value) != 0;
     FOR_LOOP(i, cl_num_lan_servers) {
         if (!strcmp(cl_lan_servers[i].address, address)) {
             game = &cl_lan_servers[i];
-            if (running && !rejoin) { /* its lobby started without us: it leaves the list */
+            if (running && !rejoin && !observe) { /* its lobby started without us: it leaves the list */
                 CL_LANRemoveServer(i);
                 return;
             }
@@ -661,7 +671,7 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
             goto update;
         }
     }
-    if (running && !rejoin) {
+    if (running && !rejoin && !observe) {
         return;
     }
     if (cl_num_lan_servers >= CL_MAX_LAN_SERVERS) {
@@ -676,6 +686,7 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
 update:
     snprintf(game->game, sizeof(game->game), "%s", running ? id : "");
     game->rejoin = rejoin;
+    game->observe = observe && !rejoin;
     CL_InfoValue(info, "hostname", game->hostname, sizeof(game->hostname));
     CL_InfoValue(info, "mapname", game->mapname, sizeof(game->mapname));
     CL_InfoValue(info, "host", game->host, sizeof(game->host));
@@ -2187,6 +2198,27 @@ TEST(client_session, lan_list_shows_running_games_only_as_rejoins) {
     memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
 }
 
+/* A running game whose host takes a late observer ("observe", issue #557) is listed to everyone as one to watch, and
+ * leaves the list when it stops taking one; a game this player can rejoin stays a rejoin. */
+TEST(client_session, lan_list_shows_a_running_game_that_takes_observers) {
+    struct client_static old_cls = cls;
+    uint32_t old_count = cl_num_lan_servers;
+    menuLanGame_t *saved = malloc(sizeof(cl_lan_servers));
+    netadr_t a = { .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28102) };
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, cl_lan_servers, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+    cls.state = ca_disconnected;
+    CL_TestLanInfo(&a, "info\n\\hostname\\Cast\\mapname\\Maps/Test.w3m\\game\\00000000000000ee\\away\\0\\observe\\1");
+    T_EQ(cl_num_lan_servers, 1);
+    T_ASSERT(cl_lan_servers[0].observe && !cl_lan_servers[0].rejoin);
+    T_STREQ(cl_lan_servers[0].game, "00000000000000ee"); T_STREQ(cl_lan_servers[0].mapname, "Maps/Test.w3m");
+    CL_TestLanInfo(&a, "info\n\\hostname\\Cast\\mapname\\Maps/Test.w3m\\game\\00000000000000ee\\away\\0");
+    T_EQ(cl_num_lan_servers, 0); /* no seat left, or the host's game stopped taking observers */
+    cls = old_cls; cl_num_lan_servers = old_count;
+    memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
+}
+
 /* A LAN reply names its host player ("host", issue #730), after whom the game's browser names the game; a reply
  * without the key, from a host before it, names no one. */
 TEST(client_session, lan_reply_names_its_host_player) {
@@ -2645,7 +2677,8 @@ static bool CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t con
     if (adr.type == NA_LOOPBACK)
         fprintf(stderr, "CL_Connect: connecting to local server via loopback\n");
     else
-        fprintf(stderr, "CL_Connect: %s %s\n", rejoin ? "rejoining the game at" : "connecting to", NET_AdrToString(&adr));
+        fprintf(stderr, "CL_Connect: %s %s\n", !rejoin ? "connecting to" : rejoin->token[0] ? "rejoining the game at" :
+                "joining the game to watch it at", NET_AdrToString(&adr));
     return true;
 }
 
