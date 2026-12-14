@@ -13,6 +13,10 @@
 #define ED_OUT_MIN_ROWS 3     // rows; the fewest whole rows the list keeps: the Minimap shrinks, then folds, before
                               // the list drops below them (a list of one or two rows is a scroll for every click)
 
+#define ED_OUT_LAST_AI -2               /* Ed_OutlinerSetFilter: the records the last AI request touched */
+#define ED_OUT_AI_PILL "AI"             /* its pill beside the layers' */
+#define ED_OUT_AI_NONE "No AI request has touched this map's records" /* the line over its empty list */
+
 void Ed_OutlinerInit(void);
 void Ed_OutlinerSetQuery(cstring_t query);
 void Ed_OutlinerSetFilter(int32_t layer_filter); /* -1: all layers, else edLayer_t */

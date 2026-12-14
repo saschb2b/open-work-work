@@ -219,9 +219,20 @@ bool Ed_AgentHold(void) {
 bool Ed_AgentPending(edAgentMarks_t *out) {
     edAgentCard_t const *c = &eda.cards[0];
     if (!eda.busy || c->state != AGENT_PENDING || !Ed_AgentHere(c)) return false;
-    *out = (edAgentMarks_t){ .refs = c->refs, .count = ARRAY_COUNT(c->refs), .area = c->area };
+    *out = (edAgentMarks_t){ .name = c->name, .refs = c->refs, .count = ARRAY_COUNT(c->refs), .area = c->area };
     memcpy(out->rect, c->rect, sizeof(out->rect));
     return true;
+}
+
+bool Ed_AgentLast(edAgentMarks_t *out) {
+    FOR_LOOP(i, eda.count) {
+        edAgentCard_t const *c = &eda.cards[i];
+        if (IS_ARRAY_EMPTY(c->refs) || c->state == AGENT_REVERTED || c->state == AGENT_REJECTED || !Ed_AgentHere(c)) continue;
+        *out = (edAgentMarks_t){ .name = c->name, .refs = c->refs, .count = ARRAY_COUNT(c->refs), .area = c->area };
+        memcpy(out->rect, c->rect, sizeof(out->rect));
+        return true;
+    }
+    return false;
 }
 
 /* Accept keeps the waiting request's edits, Reject takes them back (as Revert, only while they are on top); either

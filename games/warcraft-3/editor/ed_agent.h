@@ -19,9 +19,11 @@
 /* A placed record a request touched, by creation number (a camera by index: ed_changes.c's Ed_ChangeRef). */
 typedef struct { edLayer_t layer; uint32_t ref; } edAgentRef_t;
 
-/* What a request waiting for review touched, for ed_agent_review.c's outline: its first records and, when area, the
- * world rectangle of terrain it changed. Points into its card, valid until the next frame. */
+/* What a request touched, for ed_agent_review.c's outline of one waiting for review and the Outliner's Last AI request
+ * filter: its name, its first records and, when area, the world rectangle of terrain it changed. Points into its card,
+ * valid until the next frame. */
 typedef struct {
+    cstring_t name;
     edAgentRef_t const *refs;
     uint32_t count;
     bool area;
@@ -38,6 +40,9 @@ void Ed_AgentEnd(bool ok);
  * commands ran (ed_agent_review.h); true while it waits. Ed_AgentPending: what it touched, false while none waits. */
 bool Ed_AgentHold(void);
 bool Ed_AgentPending(edAgentMarks_t *out);
+/* ed_outliner.c's Last AI request: the newest request on the open map whose edits stand (not reverted or rejected) and
+ * that touched a placed record; false when there is none. */
+bool Ed_AgentLast(edAgentMarks_t *out);
 /* A record a card remembers, its index on the map now; -1 when it was taken out since */
 int32_t Ed_AgentFind(edAgentRef_t const *it);
 /* The running request's number, which Ed_Push stamps on each edit (edCmd_t.req); 0 while none runs: the user's */

@@ -41,6 +41,8 @@ Multi-User activity feed and Unity's AI Assistant: one card per request, reviewe
   which drops every finished card. The header is one row: the drawer opens 180 pixels tall, and each header row is a
   row of cards less. Its counts no longer say `(1 running)`: the pill and the card's badge say it, and Ask first
   needed the room.
+- **The Outliner's AI pill** lists the records of the newest request whose edits stand
+  ([Last AI request](outliner.md#last-ai-request)).
 
 ## Named undo steps
 
@@ -127,5 +129,4 @@ errors from its own `Ed_ReplyError`, and an `ok:false` with none of them, such a
 
 ## Not built yet
 
-- **An Outliner filter "Last AI request"** (the Outliner's own work; the cards' records are there to hook it to).
 - **Splitting a batch on a hand edit while its request runs** (see [who made an edit](#who-made-an-edit)).
