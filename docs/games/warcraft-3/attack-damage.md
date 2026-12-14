@@ -192,6 +192,14 @@ instead of only base `AEev`/`AHbh`. Critical Strike keeps its explicit
 `ACct` fallback. Tests use 0/100 chances; low-percentage rolls are not
 asserted probabilistically.
 
+Bash's bonus is not part of the attack: it is spell damage of its own (`ATTACK_TYPE_NORMAL`, a magical damage type,
+through `G_ScriptDamageAmount`), dealt just before the attack's, so a damage trigger sees two events. 1.29.2
+(`tools/parity/probes/bash-types.j`, Mountain Kings with Bash 3) read the bonus as 25.000 on a Footman at armor 0
+and at armor 10 and on a Medium Rifleman, 17.500 on a Paladin (Spells against Hero, 0.7), and fired no bonus event
+on a spell-immune Dryad; the attack's event followed at the same time. Which magical damage type it carries, and
+whether the stun still lands on a spell-immune unit, were not measured. `wc3_bash_own_event.*` covers the order,
+armor, the Medium and Hero targets and immunity (#1711).
+
 `S_AttackHitAllowed(attacker, primary, victim)` applies the Ethereal gate to primary hits, Moon Glaive bounce candidates,
 Cleave victims, and Human weapon splash victims. Secondary effects carry the weapon selected for the primary target;
 do not select a different magic weapon for an Ethereal secondary victim. These effects already receive mitigated primary damage,

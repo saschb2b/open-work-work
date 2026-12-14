@@ -1188,7 +1188,14 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, float damage, u
         abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
         if (!bash.alias) bash = item_bash_ability(attacker);
         if (bash.alias && bash.level && (float)(G_Rand() % 100) < S_SpellData(bash.alias, bash.level, 1)) {
-            damage += S_SpellData(bash.alias, bash.level, 3);
+            /* Fix (#1711): the bonus is spell damage of its own, dealt just before the attack's. 1.29.2 (bash-types.j)
+             * fired a 25.000 event first on a Footman at armor 0 and 10 and on a Medium Rifleman, 17.500 on a Paladin
+             * (Spells against Hero) and none on a spell-immune Dryad. It was added to the attack: one bigger event
+             * that took the attack's armor and attack type. Which magical damage type it carries is not known. */
+            scriptDamage_t const bonus = { .source = attacker, .amount = S_SpellData(bash.alias, bash.level, 3),
+                                           .atk = 0 /* ATTACK_TYPE_NORMAL */, .dtype = 14 /* DAMAGE_TYPE_MAGIC */ };
+            T_DamageTyped(target, attacker, G_ScriptDamageAmount(target, &bonus), false, bonus.atk, bonus.dtype, 0);
+            if (!target->inuse || M_IsDead(target) || !attacker->inuse) return;
             S_SpellApplyStun(target, S_SpellResistantDuration(bash.alias, bash.level, target));
         }
     }
