@@ -9,7 +9,7 @@ It runs the program `tools/oww.py test SUITE PATTERN` runs (the same suites, pro
 game itself, started as `shot` starts it) under gdb in batch mode against the debug build (-O0 -g), so a trace costs
 one run instead of the edit, rebuild, run and edit-again of a temporary fprintf.
 
-LOC is anything gdb's `break` takes: `games/warcraft-3/game/g_save.c:120`, `g_save.c:120`, a function name, and
+LOC is anything gdb's `break` takes: `games/warcraft-3/game/session/g_save.c:120`, `g_save.c:120`, a function name, and
 `LOC if COND` for a condition. With a FORMAT (it holds a `%`), each hit prints `printf FORMAT, EXPR...`; without one
 each EXPR prints as `EXPR=value`, whatever its type (structs too). A LOC alone prints that it was hit. Each
 location stops printing after --max hits (gdb disables it, so the rest of the run is not slowed). A line's probe

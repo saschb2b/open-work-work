@@ -97,13 +97,19 @@ Version 249 (browser 109) adds `research_t.started` (#1720, [completion](researc
 the frame a research was queued or an in-place upgrade began. It gains its first step on the tick after, so it ends
 exactly its time later. Kept by the raw component record; `wc3_production_tick.an_upgrades_start_survives_a_save`.
 
-Version 251 (browser 111) appends `volcano_rock_launch` and `volcano_rock_land_wait` to the callback roster (#1833,
+Version 252 (browser 112) appends `volcano_rock_launch` and `volcano_rock_land_wait` to the callback roster (#1833,
 [Volcano](volcano.md)). Each rock is a thinker: its `goalentity` and `resources` name the wave thinker (by `serial`)
 until it leaves, `freetime` is its launch and then its landing, and `damage` is the spell level. The wave thinker no
 longer keeps DataD/DataE/DataF in `velocity`, `damage` and `health`. `wc3_volcano_rocks.a_save_keeps_the_rocks`.
 
 Version 250 (browser 110) grows a texttag's `text` from 96 to 1024 bytes (`MAX_TEXTTAG_TEXT`,
 [size and storage](multiboard-and-texttag.md#size-and-storage)); `wc3_texttag_long_text.*`.
+
+Version 251 (browser 111) gives a `morph_end` thinker's `freetime` a meaning (#1830,
+[when a Hero morph changes type](spell-cast-phases.md#when-a-hero-morph-changes-type)): a timed Hero morph's way back
+has two steps, the free EFFECT at the thinker's `spawn_time` and the turn back at `freetime`, which is 0 before the
+first step. Kept by the raw edict record;
+`wc3_hero_morph_revert.metamorphosis_turns_back_a_dur_after_its_effect_through_a_save` saves between the two steps.
 
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
@@ -599,7 +605,7 @@ Saving is allowed only at a VM safe point. `jass_writesnapshot()` rejects a requ
 
 ## Field Table
 
-`games/warcraft-3/game/g_save.c` keeps `edict_fields[]`, `client_fields[]` and
+`games/warcraft-3/game/session/g_save.c` keeps `edict_fields[]`, `client_fields[]` and
 per-pool schemas synchronized with their declarations. Fixed edict/client records
 and each owned pool record are copied as blocks; `field_t` describes pointer fixups,
 content serialization and process-owned exclusions. Unit statuses, cooldowns, Hero
@@ -1072,7 +1078,6 @@ timed Metamorphosis reversion snapshots the transformed unit before using delaye
 restore the live callback rather than failing on an unrecognized process pointer. This
 does not make those abilities channels and adds no save-schema fields: the existing `owner`/`goalentity` `F_EDICT` links
 and `channel->owner_spawn_time` / `channel->target_spawn_time` scalars carry the contract.
-
 Save format version 39 adds the launch-time attack type for basic projectiles.
 Version 38 added the launch-time artillery attack type, target masks, splash
 radii, and damage factors so in-flight shots retain their impact profile across

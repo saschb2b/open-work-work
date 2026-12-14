@@ -2215,6 +2215,7 @@ static keyCode_t CL_SDLKeyToKeyCode(int sym) {
         { SDLK_END, K_END },
         { SDLK_KP_ENTER, K_ENTER },
         { SDLK_LALT, K_LALT }, { SDLK_RALT, K_RALT },
+        { SDLK_PRINTSCREEN, K_PRINTSCREEN },
     };
     if (sym >= SDLK_F1 && sym <= SDLK_F12)
         return (keyCode_t)(K_F1 + (sym - SDLK_F1));
@@ -3500,6 +3501,30 @@ TEST(client_input, message_mode_is_opened_by_game_binding) {
     if (add_command) Cmd_RemoveCommand("messagemode");
     cls.state = old_state; cls.key_dest = old_dest; cl.playerstate.client_ui_state = old_ui;
     input.focus = old_focus;
+}
+
+/* 1.29.2's F12 opens the Message Log ("Log (F12)" on the top bar) and Print Screen takes the screenshot (#1872). The
+ * shipped config.cfg bound F12 to "screenshot", and Print Screen had no key code: SDL's key fell outside keyCode_t. */
+TEST(client_input, f12_opens_the_log_and_print_screen_takes_the_screenshot) {
+    char path[MAX_PATHLEN], line[256], old_binding[80];
+    bool f12 = false, print = false;
+    FILE *cfg;
+
+    T_EQ(CL_SDLKeyToKeyCode(SDLK_PRINTSCREEN), K_PRINTSCREEN);
+    strlcpy(old_binding, Key_GetBinding(K_PRINTSCREEN, 0), sizeof(old_binding));
+    Cmd_ExecuteString("bind PRINTSCREEN \"screenshot\"");
+    T_STREQ(Key_GetBinding(K_PRINTSCREEN, 0), "screenshot");
+    Key_SetBinding(K_PRINTSCREEN, 0, old_binding);
+    snprintf(path, sizeof(path), "%s/%s/config.cfg", FS_BasePath(), BZ_GAME);
+    cfg = fopen(path, "r");
+    T_NOT_NULL(cfg);
+    while (cfg && fgets(line, sizeof(line), cfg)) {
+        f12 |= !strcmp(line, "bind F12 \"cmd log\"\n");
+        print |= !strcmp(line, "bind PRINTSCREEN \"screenshot\"\n");
+    }
+    if (cfg) fclose(cfg);
+    T_ASSERT(f12);
+    T_ASSERT(print);
 }
 
 /* Shift+Enter opens the second editor (messagemode2): only the prompt the game authored for it (value 1) shows, and
