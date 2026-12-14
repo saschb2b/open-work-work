@@ -52,7 +52,8 @@ into `game.constants.reactionDelay` (`g_main.c`).
 - A swing in the order's own tick: the draw ended inside the 0.1 s tick that ran the order's timer, so the unit
   swings in the order call; the engine has no finer moment, and the probe reads it as 0.00.
 - Turning attackers still swing about 0.07 s early: the engine's turn before a swing was already short of 1.29.2's
-  before this change (mean 0.08 s against about 0.13 s), and the turn of the hand-over tick starts before `react_end`.
+  before this change (mean 0.08 s against about 0.13 s), and the turn of the hand-over tick starts before `react_end`
+  (#1560).
 - 3 orders per row is 3 draws; the facing rows differ from 1.29.2 by draw noise (a uniform 0 to 0.25 s draw has a
   mean of 0.125 s).
 - In the native repeat run some Footmen later fell into a 1.6 s cycle, swinging 0.5 to 0.8 s after each order. That
