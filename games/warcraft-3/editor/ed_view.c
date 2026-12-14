@@ -18,6 +18,7 @@
 #include "ed_eyedrop.h"
 #include "ed_pan.h"
 #include "ed_camps.h"
+#include "ed_pathview.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -28,27 +29,16 @@
 #define ED_CAM_FOV 50.0f      // degrees; vertical field of view, maptool's
 #define ED_CAM_PITCH 326.0f   // degrees; the view angle about x, maptool's: 34 degrees down from the horizon
 #define ED_CAM_NEAR 100.0f    // world units; near plane, maptool's
-#define ED_CAM_FAR 5000.0f    // world units; a camera's far clipping (bj_CAMERA_DEFAULT_FARZ), the pathing view's reach
+#define ED_CAM_FAR 5000.0f    // world units; a camera's far clipping (bj_CAMERA_DEFAULT_FARZ), given to a camera made from the view
 #define ED_FAR_PAD 2048.0f    // world units; added to the view's far plane: the 16 cliff levels of 128 a map may rise
 #define ED_TARGET_DROP 128.0f // world units; the camera target sits this far below the ground, maptool's
 #define ED_SHADOW_SCALE 0.65f // of the map's longer side; half the sun's shadow square, maptool's
 #define ED_SHADOW_PAD 600.0f  // world units; added to that half side, maptool's
 #define ED_PICK_RADIUS 10.0f  // pixels; how near a click must be to a marker to pick it
 #define ED_MARKER 4.0f        // pixels; half the side of a doodad or unit marker
-#define ED_PATH_MIN_PX 12.0f  // pixels; the smallest pathing run the overlay draws: zoomed out, runs step over cells
 #define ED_REGION_LINE 2.0f   // pixels; region outline thickness
 
 static vec3_t const ed_sun = { -40, 0, 60 }; /* maptool's sun angles, degrees */
-
-/* Pathing tints over war3map.wpm cells, first match wins; the bits are the game's (common/terrain.h). */
-static struct {
-    uint8_t mask;
-    struct nk_color color;
-} const ed_path_tints[] = {
-    { WC3_PATH_UNWALKABLE, { 230, 40, 40, 110 } },
-    { WC3_PATH_UNBUILDABLE, { 40, 90, 230, 90 } },
-    { WC3_PATH_BLIGHTED, { 160, 60, 200, 90 } },
-};
 
 /* Marker colours of the placement layers and the cameras' targets. */
 static struct nk_color const ed_marker_colors[LAYER_COUNT] = {
@@ -177,45 +167,6 @@ bool Ed_GroundQuad(struct nk_command_buffer *out, float const rect[4], struct nk
     if (hi[0] < 0 || hi[1] < 0 || lo[0] > ed.window.width || lo[1] > ed.window.height) return false;
     nk_fill_polygon(out, pts, 4, color);
     return true;
-}
-
-static int Ed_PathTint(uint8_t cell) {
-    FOR_LOOP(i, sizeof(ed_path_tints) / sizeof(*ed_path_tints)) if (cell & ed_path_tints[i].mask) return (int)i;
-    return -1;
-}
-
-/* war3map.wpm as tinted runs on the ground: cell (x, y) is row y from the map's south edge. Cells within ED_CAM_FAR
- * of the camera's target are visited; zoomed out, a run steps over several cells (the step keeps a cell at least
- * ED_PATH_MIN_PX wide at the target) and takes the tint of the first cell of each step. */
-static void Ed_DrawPathing(struct nk_command_buffer *out) {
-    wpmFile_t const *wpm = ed.doc.wpm;
-    if (!wpm || !ed.layers[LAYER_PATHING] || !wpm->width || !wpm->height) return;
-    vec2_t const origin = Ed_MapOrigin(), size = Ed_MapSize();
-    float const cw = size.x / wpm->width, ch = size.y / wpm->height;
-    float const px = ed.window.height / (2 * ed.cam.dist * tanf(ed.cam.fov * (float)M_PI / 360.0f)); /* per unit */
-    int32_t step = 1, budget = ED_MAX_PATH_RUNS;
-    while (cw * step * px < ED_PATH_MIN_PX) step *= 2;
-    int32_t const reach = (int32_t)(ED_CAM_FAR / cw) / step * step;
-    int32_t const cx = (int32_t)((ed.cam.pos.x - origin.x) / cw) / step * step;
-    int32_t const cy = (int32_t)((ed.cam.pos.y - origin.y) / ch) / step * step;
-    int32_t const x0 = MAX(0, cx - reach), x1 = MIN((int32_t)wpm->width, cx + reach);
-    int32_t const y0 = MAX(0, cy - reach), y1 = MIN((int32_t)wpm->height, cy + reach);
-    for (int32_t y = y0; y < y1; y += step) {
-        float const wy0 = origin.y + y * ch, wy1 = origin.y + MIN(y + step, y1) * ch;
-        int run = -1, start = x0;
-        for (int32_t x = x0; x <= x1; x += step) {
-            int const tint = x < x1 ? Ed_PathTint(wpm->cells[(size_t)y * wpm->width + x]) : -1;
-            if (tint == run) continue;
-            if (run >= 0 && !budget) {
-                ed.crowded = true;
-                return;
-            }
-            struct nk_color const color = run >= 0 ? ed_path_tints[run].color : nk_rgba(0, 0, 0, 0);
-            float const rect[4] = { origin.x + start * cw, wy0, origin.x + MIN(x, x1) * cw, wy1 };
-            if (run >= 0 && Ed_GroundQuad(out, rect, color)) budget--;
-            run = tint, start = x;
-        }
-    }
 }
 
 /* The regions in their colours, each with its name; the selected one's outline white and twice as thick. */
