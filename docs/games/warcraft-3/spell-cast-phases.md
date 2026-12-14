@@ -415,8 +415,17 @@ A channelling caster's current order is its channel's to the end (issue #1361; t
 one, and does so before the channel is set, since leaving the cast move (`A_MOVE_LEAVE`) cuts a set channel. The
 stand loop leaves a channelling unit's order alone (`unit_install_stand_move`), and a channel that runs out stands its
 caster (`S_SpellEndChannel`), which ends the order and starts the next queued one. Before this, the stand at the
-channel's start ended the order, and scripts read 0. Retail also fires `ENDCAST` when a channelling unit is removed
-(`RemoveUnit`, 5 s into the probe's rounds); the engine does not (not modelled).
+channel's start ended the order, and scripts read 0. A removed channelling unit fires `ENDCAST`
+([A channelling caster removed](#a-channelling-caster-removed)).
+
+The stand loop also keeps a channelling caster's stand move: `stand` stays `stand` when combat starts, and `stand
+ready` stays when it ends (issue #1486). Any move change sends `A_MOVE_LEAVE`, and `CAbilitySimpleSpell` cuts the
+channel on it. Life Drain's first pulse calls `unit_entercombat` on its caster, so at the next loop of its Stand
+clip the caster swapped to `stand ready`. That cut the drain 1.3 s after EFFECT, 0.2 s after the pulse
+(`remove-channel-endcast.j`, round 2), while 1.29.2's Dark Ranger kept draining. A unit that channels nothing still
+takes `stand ready` in combat. Test: `wc3_channel_combat_stand.*`. A test unit needs a model with a Stand clip
+(`TestUI\Models\anim_pulse.mdx`) and `monster_think` for its stand to loop at all. Without one, `M_MoveFrame` never
+reaches the move's end and this path never runs.
 
 A computer's cast or an autocast in the middle of an attack interrupts it: `S_TryUnitAICast` and
 `G_TryUnitCombatAutocast` wrap the cast in `S_SpellInterrupt`, and the thinker keeps the caster's move and goal in
