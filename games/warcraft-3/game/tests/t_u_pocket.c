@@ -71,7 +71,7 @@ static edict_t *upk_scene(int side) {
     for (int i = 1; i <= side; i++)
         upk_block(-half, UPK_AHEAD - 32.0f * i), upk_block(half, UPK_AHEAD - 32.0f * i);
     edict_t *walker = upk_unit(0.0f, 0.0f);
-    walker->s.angle = DEG2RAD(90.0f);
+    walker->facing = DEG2RAD(90.0f);
     T_ASSERT(unit_issueorder(walker, "move", &goal));
     return walker;
 }

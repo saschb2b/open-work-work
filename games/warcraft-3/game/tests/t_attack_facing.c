@@ -70,7 +70,7 @@ static edict_t *af_attacker(afFix_t *fix, uint32_t class_id, float rate, float a
     row->turnRate = rate;
     ent->data.UnitData = row;
     ent->unitinfo.TurnSpeed = rate; /* what spawn takes from the row */
-    ent->s.angle = angle;
+    ent->facing = angle;
     ent->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = ranged ? WPN_MISSILE : WPN_NORMAL, .range = ranged ? 500.0f : 90.0f, .damageBase = AF_HIT, .damagePoint = 0.3f, .cooldown = 1.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
     return ent;
 }
@@ -107,7 +107,7 @@ static uint32_t af_turn_ticks(float rate, float half) {
 
 static float af_off(edict_t const *ent, edict_t const *target) {
     vec2_t const d = Vector2_sub(&target->s.origin2, &ent->s.origin2);
-    return acosf(cosf(atan2f(d.y, d.x) - ent->s.angle));
+    return acosf(cosf(atan2f(d.y, d.x) - ent->facing));
 }
 
 /* A Footman (0.6) with its back to an adjacent enemy turns 1.8 radians in the first tick's three updates: one tick
@@ -251,12 +251,12 @@ TEST(wc3_attack_facing, a_tower_and_a_ward_attack_behind_them_at_once) {
     tower = af_attacker(&fix, AF('h','t','o','w'), 0.0f, 0.0f, true);
     T_ASSERT(tower->aiflags & AI_IMMOBILE);
     T_EQ(af_attack_tick(tower, af_unit(AF('h','f','o','o'), 0, AF_X - AF_FAR)), 1);
-    T_FEQ(tower->s.angle, 0.0f, 0.001f);
+    T_FEQ(tower->facing, 0.0f, 0.001f);
     af_end(&fix);
     af_begin(&fix, 0.5f);
     tower = af_attacker(&fix, AF('h','t','o','w'), 0.6f, 0.0f, true); /* a structure does not turn whatever its row says */
     T_EQ(af_attack_tick(tower, af_unit(AF('h','f','o','o'), 0, AF_X - AF_FAR)), 1);
-    T_FEQ(tower->s.angle, 0.0f, 0.001f);
+    T_FEQ(tower->facing, 0.0f, 0.001f);
     ward = af_attacker(&fix, AF('o','s','p','1'), 0.0f, 0.0f, true);
     T_ASSERT(!(ward->aiflags & AI_IMMOBILE));
     T_EQ(af_attack_tick(ward, af_unit(AF('h','f','o','o'), 0, AF_X - AF_FAR)), 1);

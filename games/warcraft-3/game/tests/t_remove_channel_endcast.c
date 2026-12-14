@@ -89,7 +89,7 @@ static void rce_begin(rceWorld_t *w) {
     w->old = G_SetSLKRows("AbilityData", w->rows);
     ent = w->caster = alloc_test_unit(MAKEFOURCC('h', 'f', 'o', 'o'), RCE_X, RCE_Y);
     ent->spawn_time = G_Time(); ent->s.player = 0; ent->svflags |= SVF_MONSTER; ent->targtype = TARG_GROUND;
-    ent->stand = unit_stand; ent->collision = 16.0f; ent->s.angle = 0.0f;
+    ent->stand = unit_stand; ent->collision = 16.0f; ent->facing = 0.0f;
     ent->health.value = ent->health.max_value = 1000.0f;
     w->data = *ent->data.UnitData, w->data.castPoint = 0.4f, w->data.castBackSwing = 0.5f;
     ent->data.UnitData = &w->data, ent->data.UnitAbilities = &rce_spells;

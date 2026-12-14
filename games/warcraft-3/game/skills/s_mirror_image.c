@@ -77,7 +77,7 @@ static edict_t *illusion_spawn(illusionParams_t const *p) {
     image->mana = p->of->mana;
     image->unit_color = p->of->unit_color;
     image->s.effect_flags = (image->s.effect_flags & ~EFX_TEAM_COLOR_MASK) | (p->of->s.effect_flags & EFX_TEAM_COLOR_MASK);
-    image->s.angle = p->of->s.angle;
+    image->s.angle = image->facing = p->of->facing;
     if (image->stand) image->stand(image);
     if (duration > 0.0f) S_SpellApplyTimedLife(image, 1, duration);
     status = buff && strlen(buff) >= 4 ? S_SpellApplyTimedStatusFromAbility(image, p->code, p->level, buff, duration) : NULL;
@@ -208,7 +208,7 @@ void mirror_image_think(edict_t *self) {
     }
     self->think = NULL;
     self->s.origin = hero->s.origin, self->s.origin2 = hero->s.origin2, self->s.player = hero->s.player;
-    self->s.angle = atan2f(spot.y - hero->s.origin2.y, spot.x - hero->s.origin2.x);
+    self->s.angle = self->facing = atan2f(spot.y - hero->s.origin2.y, spot.x - hero->s.origin2.x);
     self->s.model = art && *art ? G_RegisterModel(art) : 0;
     self->svflags &= ~SVF_NOCLIENT;
     self->velocity = speed / 1000.0f, self->movetype = MOVETYPE_FLYMISSILE;
@@ -281,7 +281,7 @@ BZ_ABILITY_PROC(CAbilityItemIllusion) {
     if (msg != A_EXECUTE || !call || !call->item || !st || st->type != SPELL_TARGET_UNIT || !st->entity)
         return CAbilitySimpleSpell(ent, msg, call);
     level = S_SpellLevel(ent, call->item->code);
-    loc = st->entity->s.origin2, angle = st->entity->s.angle;
+    loc = st->entity->s.origin2, angle = st->entity->facing;
     SP_FindEmptySpaceAround(st->entity, st->entity->class_id, &loc, &angle);
     return illusion_spawn(&MAKE(illusionParams_t, .of = st->entity, .caster = ent, .code = call->item->code, .level = level, .loc = loc, .dealt = S_SpellData(call->item->code, level, 1), .taken = S_SpellData(call->item->code, level, 2))) != NULL;
 }

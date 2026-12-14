@@ -125,7 +125,7 @@ TEST(wc3_game_speed, normal_vs_fast_timer_and_unit_travel_over_real_time) {
         unit->movetype = MOVETYPE_STEP;
         unit->collision = 16.0f;
         unit->unitinfo.MoveSpeed = 270.0f;
-        unit->s.angle = 0.0f;
+        unit->facing = 0.0f;
         unit->s.player = 0;
         order_move(unit, Waypoint_add(&goal));
 

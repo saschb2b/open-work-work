@@ -204,7 +204,7 @@ static void tinker_spawn_rocket(edict_t *pulse, edict_t *caster, uint32_t code) 
     if (!rocket->s.model) { G_FreeEdict(rocket); return; }
     rocket->s.origin = caster->s.origin;
     rocket->s.origin2 = caster->s.origin2;
-    rocket->s.angle = atan2f(destination.y - caster->s.origin2.y,
+    rocket->facing = atan2f(destination.y - caster->s.origin2.y,
                              destination.x - caster->s.origin2.x);
     flight = G_GetChannel(rocket);
     flight->origin = destination;

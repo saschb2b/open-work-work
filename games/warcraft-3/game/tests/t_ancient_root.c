@@ -94,23 +94,23 @@ TEST(wc3_ancient_root, rooted_turning_faces_target_without_travel) {
     edict_t *target = alloc_test_unit(TEST_HBAR, 64, 164);
     G_GetAncientRoot(unit)->rooted_turning = true;
     unit->goalentity = target;
-    unit->s.angle = 0;
+    unit->facing = 0;
     T_ASSERT(S_AncientIsRooted(unit));
     unit_facegoal(unit);
-    T_ASSERT(unit->s.angle > 0);
+    T_ASSERT(unit->facing > 0);
     T_NULL(unit->movement);
-    unit->s.angle = 0;
+    unit->facing = 0;
     unit_changeangle(unit);
-    T_ASSERT(unit->s.angle > 0);
+    T_ASSERT(unit->facing > 0);
     T_NULL(unit->movement);
-    unit->s.angle = 0;
+    unit->facing = 0;
     unit_changeangle_for_radius(unit, unit->collision);
-    T_ASSERT(unit->s.angle > 0);
+    T_ASSERT(unit->facing > 0);
     T_NULL(unit->movement);
     G_GetAncientRoot(unit)->rooted_turning = false;
-    unit->s.angle = 0;
+    unit->facing = 0;
     unit_facegoal(unit);
-    T_FEQ(unit->s.angle, 0, 0.001f);
+    T_FEQ(unit->facing, 0, 0.001f);
     T_NULL(unit->movement);
 }
 

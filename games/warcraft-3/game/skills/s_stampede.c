@@ -121,7 +121,7 @@ static void stampede_spawn_beast(edict_t *emitter, edict_t *caster) {
     float speed = speed_text ? (float)atof(speed_text) : 0.0f;
     float const area = MAX(0.0f, emitter->collision);
     float const lateral = ((float)stampede_random(&emitter->variation) / (float)UINT32_MAX - 0.5f) * area;
-    vec2_t forward = { cosf(emitter->s.angle), sinf(emitter->s.angle) };
+    vec2_t forward = { cosf(emitter->facing), sinf(emitter->facing) };
     vec2_t side = { -forward.y, forward.x };
     vec2_t start = Vector2_mad(&emitter->s.origin2, lateral, &side);
     vec2_t end = Vector2_mad(&start, area, &forward);
@@ -142,7 +142,7 @@ static void stampede_spawn_beast(edict_t *emitter, edict_t *caster) {
     if (!beast->s.model) { G_FreeEdict(beast); return; }
     beast->s.origin2 = start;
     beast->s.origin = (vec3_t){ start.x, start.y, CM_GetHeightAtPoint(start.x, start.y) };
-    beast->s.angle = emitter->s.angle;
+    beast->facing = emitter->facing;
     G_InheritUnitTeamColor(beast, caster);
     beast->velocity = speed / 1000.0f;
     beast->collision = MAX(0.0f, S_SpellData(code, rank, 2)); /* DataB */
@@ -191,7 +191,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityStampede) {
     emitter = S_SpellChannelThinker(caster, spell->code);
     if (!emitter) return;
     emitter->s.origin2 = st.point;
-    emitter->s.angle = Vector2_len(&facing) > 0.001f ? atan2f(facing.y, facing.x) : caster->s.angle;
+    emitter->facing = Vector2_len(&facing) > 0.001f ? atan2f(facing.y, facing.x) : caster->facing;
     emitter->resources = rank;
     emitter->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, rank);
     emitter->wait = MAX(1.0f, 1000.0f / rate); /* milliseconds between beasts */

@@ -486,10 +486,10 @@ BZ_SIMPLE_SPELL_PROC(AbilityWaterElemental) {
     }
 #endif
     if (!caster || !unit_id || !count) return;
-    loc.x += cosf(caster->s.angle) * distance;
-    loc.y += sinf(caster->s.angle) * distance;
+    loc.x += cosf(caster->facing) * distance;
+    loc.y += sinf(caster->facing) * distance;
     FOR_LOOP(i, count) {
-        float const angle = caster->s.angle + 2.0f * (float)M_PI * (float)i / (float)count;
+        float const angle = caster->facing + 2.0f * (float)M_PI * (float)i / (float)count;
         vec2_t spawn = { loc.x + cosf(angle) * MAX(32.0f, caster->collision),
                           loc.y + sinf(angle) * MAX(32.0f, caster->collision) };
         edict_t *summon = S_SummonAbilityAt(caster, spell->code, unit_id, &spawn, duration);
@@ -501,7 +501,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityWaterElemental) {
         /* Warsmash creates the Elemental using the caster's facing. Relink
          * after collision-safe displacement so the server broad phase follows
          * the authoritative position rather than the original spawn point. */
-        summon->s.angle = caster->s.angle;
+        summon->s.angle = summon->facing = caster->facing;
         gi.LinkEntity(summon);
         /* Warsmash's CBuffTimedLife uses the ability's authored BuffID.
          * Open Work Work keeps BTLF as the authoritative timed-life clock (needed
@@ -551,8 +551,8 @@ BZ_SIMPLE_SPELL_PROC(AbilitySpiritWolf) {
     }
 
     loc = caster->s.origin2;
-    loc.x += cosf(caster->s.angle) * distance;
-    loc.y += sinf(caster->s.angle) * distance;
+    loc.x += cosf(caster->facing) * distance;
+    loc.y += sinf(caster->facing) * distance;
     FOR_LOOP(i, count) {
         (void)S_SummonAbilityAt(caster, spell->code, unit_id, &loc, duration);
     }

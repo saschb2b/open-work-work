@@ -46,7 +46,7 @@ static void brewmaster_breath_projectile(edict_t *caster, uint32_t code, vec2_t 
     missile->s.player = caster->s.player;
     missile->s.origin = caster->s.origin;
     missile->s.origin2 = caster->s.origin2;
-    missile->s.angle = atan2f(direction.y, direction.x);
+    missile->facing = atan2f(direction.y, direction.x);
     missile->s.model = G_RegisterModel(art);
     if (!missile->s.model) { G_FreeEdict(missile); return; }
     G_InheritUnitTeamColor(missile, caster);
@@ -209,7 +209,7 @@ void S_BrewmasterDrunkenHaze(edict_t *caster, edict_t *target, uint32_t code) {
     missile->s.model = G_RegisterModel(art);
     missile->s.origin = caster->s.origin;
     missile->s.origin2 = caster->s.origin2;
-    missile->s.angle = atan2f(target->s.origin2.y - caster->s.origin2.y,
+    missile->facing = atan2f(target->s.origin2.y - caster->s.origin2.y,
                               target->s.origin2.x - caster->s.origin2.x);
     G_InheritUnitTeamColor(missile, caster);
     flight->origin = target->s.origin2;

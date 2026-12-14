@@ -1068,7 +1068,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
         G_InitMapPlacementUnitState(ent, doodad);
         ent->s.player = owner;
         ent->s.origin = doodad->position;
-        ent->s.angle = doodad->angle;
+        ent->facing = doodad->angle;
         ent->s.scale = doodad->scale.x;
         if (doodad->specialDoodad) {
             Doodads_t const *row = G_Doodad(doodad->doodID);
@@ -1079,7 +1079,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
             ent->s.origin = G_CenterSpecialDoodad(ent->s.origin, footprint,
                                                    CM_GetWorldBounds(), CM_GetHeightAtPoint);
             if (footprint) gi.MemFree(footprint);
-            ent->s.angle = DEG2RAD(row->fixedRot);
+            ent->facing = DEG2RAD(row->fixedRot);
             ent->s.scale = row->defScale > 0.0f ? row->defScale : 1.0f;
         }
         SP_CallSpawn(ent);
@@ -1177,7 +1177,7 @@ static edict_t *SP_SpawnAtLocationInternal(uint32_t class_id, uint32_t player, v
     ent->s.origin.y = location->y;
     ent->s.origin.z = CM_GetHeightAtPoint(location->x, location->y);
     ent->s.scale = 1;
-    ent->s.angle = -M_PI / 2;
+    ent->s.angle = ent->facing = -M_PI / 2;
     ent->s.player = player;
     SP_CallSpawn(ent);
     /* SP_SpawnUnit fills collision and the server broad-phase bounds depend on
@@ -1293,7 +1293,7 @@ edict_t *G_CreateDestructable(uint32_t class_id, float x, float y, float z, floa
     ent->variation = variation;
     ent->s.player = PLAYER_NEUTRAL_PASSIVE;
     ent->s.origin = MAKE(vec3_t, x, y, z);
-    ent->s.angle = facing;
+    ent->facing = facing;
     ent->s.scale = scale;
     ent->spawn_time = G_Time();
     SP_CallSpawn(ent);

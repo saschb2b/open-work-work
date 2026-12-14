@@ -37,7 +37,7 @@ TEST(wc3_zero_collision_gather, walkers_fill_both_sides_then_face_the_click) {
         max.x = MAX(max.x, p.x);
         max.y = MAX(max.y, p.y);
         if (distance <= 100) inside++;
-        if (distance < 1 || cosf(units[i]->s.angle - atan2f(delta.y, delta.x)) > 0.9f) facing++;
+        if (distance < 1 || cosf(units[i]->facing - atan2f(delta.y, delta.x)) > 0.9f) facing++;
         T_NULL(units[i]->movement);
     }
     fprintf(stderr, "wc3_zero_collision_gather: short steps %d of %d, moving %d, within 100 %d, facing %d, span %.1f x %.1f\n",

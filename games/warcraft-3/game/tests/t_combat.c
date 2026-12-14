@@ -242,7 +242,7 @@ TEST(wc3_combat, flymissile_advances_animation_and_tracks_homing_yaw) {
 
     G_RunEntity(missile);
 
-    T_FEQ(missile->s.angle, (float)(M_PI / 4.0), 0.001f);
+    T_FEQ(missile->facing, (float)(M_PI / 4.0), 0.001f);
     T_ASSERT(missile->s.frame >= stand.interval[0]);
     T_ASSERT(missile->s.frame < stand.interval[1]);
     T_NE(missile->s.frame, 1250);

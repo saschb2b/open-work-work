@@ -372,7 +372,7 @@ static void carrion_swarm_spawn_missile(edict_t *caster, uint32_t code, uint32_t
     missile->s.player = caster->s.player;
     missile->s.origin = caster->s.origin;
     missile->s.origin2 = caster->s.origin2;
-    missile->s.angle = atan2f(direction.y, direction.x);
+    missile->facing = atan2f(direction.y, direction.x);
     /* A zero model is an invisible wave, not a gameplay failure. */
     missile->s.model = (art && *art) ? G_RegisterModel(art) : 0;
     /* The authored Crushing Wave missile needs about 3x its default size in
@@ -760,7 +760,7 @@ void S_ShockwaveExecute(edict_t *caster, spellTarget_t st, abilityitem_t const *
     wave->s.player = caster->s.player;
     wave->s.origin2 = state->previous_position;
     wave->s.origin = MAKE(vec3_t, wave->s.origin2.x, wave->s.origin2.y, CM_GetHeightAtPoint(wave->s.origin2.x, wave->s.origin2.y));
-    wave->s.angle = atan2f(state->direction.y, state->direction.x);
+    wave->facing = atan2f(state->direction.y, state->direction.x);
     wave->s.model = art && *art ? G_RegisterModel(art) : 0; /* a zero model is an invisible wave */
     G_InheritUnitTeamColor(wave, caster);
     if (!carrion_wave_launch(wave, caster)) { G_FreeEdict(wave); return; }

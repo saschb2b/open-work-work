@@ -86,7 +86,7 @@ static edict_t *scp_begin(scpFix_t *fix, float angle) {
     caster->unitinfo.TurnSpeed = SCP_RATE; /* what spawn takes from the row */
     caster->data.UnitAbilities = &scp_spells;
     caster->mana.value = SCP_MANA; caster->mana.max_value = 1000;
-    caster->s.angle = angle;
+    caster->facing = angle;
     return caster;
 }
 

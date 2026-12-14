@@ -650,7 +650,7 @@ TEST(wc3_destructable, alive_walkable_bridge_preserves_clear_padding_outside_rai
     G_GetDestructable(bridge)->alive_pathtex = (pathTex_t *)&destructable_bridge_band_pathtex;
     bridge->pathtex = G_GetDestructable(bridge)->alive_pathtex;
     bridge->targtype = TARG_BRIDGE;
-    bridge->s.angle = (float)M_PI / 2.0f;
+    bridge->facing = (float)M_PI / 2.0f;
 
     CM_BakeStaticObstacles();
 
@@ -755,7 +755,7 @@ TEST(wc3_destructable, bridge_path_texture_rotation_covers_all_quarter_turns) {
         CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-1024.0f, -1024.0f}, .max = {1024.0f, 1024.0f}));
         bridge = make_test_destructable(2500.0f, 0.0f, 0.0f);
         bridge->class_id = MAKEFOURCC('Y', 'T', '2', '0'); bridge->s.class_id = bridge->class_id;
-        bridge->s.origin2 = (vec2_t){ 0.0f, 0.0f }; bridge->s.angle = angle * (float)M_PI / 2.0f;
+        bridge->s.origin2 = (vec2_t){ 0.0f, 0.0f }; bridge->facing = angle * (float)M_PI / 2.0f;
         bridge->data.DestructableData = &bridge_data;
         G_AddDestructable(bridge);
         G_GetDestructable(bridge)->alive_pathtex = (pathTex_t *)&pathtex; bridge->pathtex = (pathTex_t *)&pathtex;
@@ -783,7 +783,7 @@ TEST(wc3_destructable, gate_path_texture_rotation_covers_all_quarter_turns) {
         gate = make_test_destructable(2500.0f, 0.0f, 0.0f);
         gate->class_id = MAKEFOURCC('D', 'T', 'g', '3');
         gate->s.class_id = gate->class_id;
-        gate->s.angle = angle * (float)M_PI / 2.0f;
+        gate->facing = angle * (float)M_PI / 2.0f;
         G_AddDestructable(gate);
         G_GetDestructable(gate)->alive_pathtex = (pathTex_t *)&pathtex;
         gate->pathtex = (pathTex_t *)&pathtex;
@@ -822,7 +822,7 @@ TEST(wc3_destructable, non_gate_path_texture_orientation_follows_facing_in_pathi
         elevator->class_id = MAKEFOURCC('D', 'T', 'e', 'p');
         elevator->s.class_id = elevator->class_id;
         elevator->s.origin2 = center;
-        elevator->s.angle = angle * (float)M_PI / 2.0f;
+        elevator->facing = angle * (float)M_PI / 2.0f;
         G_AddDestructable(elevator);
         G_GetDestructable(elevator)->alive_pathtex = (pathTex_t *)&pathtex;
         elevator->pathtex = (pathTex_t *)&pathtex;
@@ -851,7 +851,7 @@ TEST(wc3_destructable, non_destructable_path_texture_keeps_axis_aligned_contract
     building->s.class_id = building->class_id;
     G_InitUnitOrders(building);
     building->svflags |= SVF_MONSTER;
-    building->s.angle = (float)M_PI / 2.0f;
+    building->facing = (float)M_PI / 2.0f;
     building->pathtex = (pathTex_t *)&pathtex;
 
     transform = CM_GetPathTexTransform(building);

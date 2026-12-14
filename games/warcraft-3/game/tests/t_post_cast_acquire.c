@@ -81,7 +81,7 @@ static edict_t *pca_begin(pcaFix_t *fix) {
                                        .numberOfDice = 1, .sidesPerDie = 1, .cooldown = 1.5f, .damagePoint = 0.3f,
                                        .range = 100.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
     caster->mana.value = caster->mana.max_value = 500;
-    caster->s.angle = 0;
+    caster->facing = 0;
     return caster;
 }
 

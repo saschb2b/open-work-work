@@ -86,7 +86,7 @@ static void ally_reset(void) {
 static edict_t *ally_first_step(float facing) {
     vec2_t const goal = { ALLY_GOAL_X, 0.0f };
     edict_t *walker = ally_unit(0.0f, 0.0f);
-    walker->s.angle = DEG2RAD(facing);
+    walker->facing = DEG2RAD(facing);
     T_ASSERT(unit_issueorder(walker, "attack", &goal));
     /* These tests measure the slide fan of a walker already under way: the leg's first route, which goes round idle
      * bodies at once (#1307, t_u_pocket.c), is taken, and the next waits for a stall. */
@@ -115,7 +115,7 @@ TEST(wc3_ally_avoidance, walker_picks_one_side_around_standing_allies) {
         if (walker->s.origin2.x > ALLY_LINE_X)
             break;
         vec2_t const step = Vector2_sub(&walker->s.origin2, &from);
-        ally_count_flip(ally_side(&walker->s.origin2, walker->s.angle, &goal), &face_last, &face_flips);
+        ally_count_flip(ally_side(&walker->s.origin2, walker->facing, &goal), &face_last, &face_flips);
         if (Vector2_len(&step) > 0.5f)
             ally_count_flip(ally_side(&from, atan2f(step.y, step.x), &goal), &step_last, &step_flips);
     }

@@ -321,7 +321,7 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
     if (!rocket) return;
     aim = desc->fixed_target ? *desc->fixed_target : desc->target->s.origin2;
     rocket->s.origin = desc->start;
-    rocket->s.angle = atan2f(aim.y - desc->start.y, aim.x - desc->start.x);
+    rocket->facing = atan2f(aim.y - desc->start.y, aim.x - desc->start.x);
     rocket->s.model = desc->model;
     rocket->s.player = ent->s.player;
     G_InheritUnitTeamColor(rocket, ent);
@@ -1594,11 +1594,11 @@ static void attack_retreat_from_target(edict_t *ent) {
     if (!ent || !ent->goalentity) return;
     dir = Vector2_sub(&ent->s.origin2, &ent->goalentity->s.origin2);
     len = Vector2_len(&dir);
-    if (len <= 0.001f) dir = MAKE(vec2_t, cosf(ent->s.angle + (float)M_PI), sinf(ent->s.angle + (float)M_PI));
+    if (len <= 0.001f) dir = MAKE(vec2_t, cosf(ent->facing + (float)M_PI), sinf(ent->facing + (float)M_PI));
     else { dir.x /= len; dir.y /= len; }
-    ent->s.angle = atan2f(dir.y, dir.x);
+    ent->facing = atan2f(dir.y, dir.x);
     G_BeginMovement(ent);
-    ent->movement->heading = ent->s.angle;
+    ent->movement->heading = ent->facing;
     ent->movement->flow_direct = true;
     ent->movement->flow_generation = 0;
     unit_moveindirection(ent);
@@ -1689,7 +1689,7 @@ static float attack_target_off(edict_t const *ent) {
     edict_t const *target = ent->goalentity;
     if (!target || !unit_canface(ent) || ent->data.UnitData->turnRate <= 0.0f) return 0.0f;
     vec2_t const dir = Vector2_sub(&target->s.origin2, &ent->s.origin2);
-    return Vector2_len(&dir) <= 0.001f ? 0.0f : acosf(cosf(atan2f(dir.y, dir.x) - ent->s.angle));
+    return Vector2_len(&dir) <= 0.001f ? 0.0f : acosf(cosf(atan2f(dir.y, dir.x) - ent->facing));
 }
 
 static bool attack_faces_target(edict_t const *ent) { return attack_target_off(ent) <= attack_half_angle(); }
