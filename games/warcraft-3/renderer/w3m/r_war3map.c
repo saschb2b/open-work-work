@@ -11,11 +11,9 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-#define WC3_CAMERA_HEIGHT_RADIUS 4 // terrain cells; half-width of the client camera blur footprint
 #define R_W3_SHADOW_CELLS 4 // war3map.shd cells along a tile's side: one per 32-unit pathing cell
 mapsegment_t *g_mapSegments = NULL;
 maplayer_t *g_groundLayers = NULL;
-static cameraHeightMap_t w3_camera_height;
 
 #define WC3_TERRAIN_DEFORM_MAX 32
 #define WC3_TERRAIN_DEFORM_UPDATE_MS 33
@@ -38,8 +36,6 @@ static int w3_deform_x0, w3_deform_y0, w3_deform_x1, w3_deform_y1;
 static bool w3_deform_bounds_valid;
 bool w3_terrain_offsets_active;
 static bool w3_warn_deform_unavailable, w3_warn_deform_type, w3_warn_deform_pool;
-static float r_w3_camera_grid_height(void const *data, uint32_t x, uint32_t y);
-static void R_W3RebuildCameraHeightMap(void);
 static void R_W3ResetTerrainDeformations(void);
 static void R_W3KeepAuthoredGround(war3map_t const *map);
 static mapsegment_t *R_BuildMapSegment(war3map_t const *map, uint32_t sx, uint32_t sy);
@@ -48,19 +44,6 @@ static void R_LoadMapSegments(war3map_t const *map);
 static bool R_W3GetGridBounds(war3map_t const *map, wc3TerrainDeformation_t const *deform,
                               int *x0, int *y0, int *x1, int *y1);
 
-/* The camera's blurred heights from the map's vertices: all of them, or, after a map editor's edit, those whose
- * kernel reaches the vertices of cells (columns [0] to [2], rows [1] to [3]). */
-static void R_W3UpdateCameraHeightMap(uint32_t const *cells) {
-    if (!tr.world) return;
-    cameraHeightBuild_t const build = { .map = &w3_camera_height, .data = tr.world,
-        .width = tr.world->width, .height_count = tr.world->height, .radius = WC3_CAMERA_HEIGHT_RADIUS,
-        .samples = BZ_BROAD_HEIGHT_SAMPLES, .origin = tr.world->center, .cell_size = TILE_SIZE,
-        .get_height = r_w3_camera_grid_height };
-    if (cells) R_UpdateCameraHeightMap(&build, cells);
-    else R_BuildCameraHeightMap(&build);
-}
-
-static void R_W3RebuildCameraHeightMap(void) { R_W3UpdateCameraHeightMap(NULL); }
 
 static float R_W3SmoothStep(float t) {
     t = MAX(0.0f, MIN(1.0f, t));
@@ -310,11 +293,6 @@ float R_W3TerrainOffsetAtPoint(float x, float y) {
     c = w3_terrain_offsets[x0 + y1 * map->width]; d = w3_terrain_offsets[x1 + y1 * map->width];
     ab = LerpNumber(a, b, gx - fx); cd = LerpNumber(c, d, gx - fx);
     return LerpNumber(ab, cd, gy - fy);
-}
-
-static float r_w3_camera_grid_height(void const *data, uint32_t x, uint32_t y) {
-    war3map_t const *map = data;
-    return GetWar3MapVertexHeight(GetWar3MapVertex(map, x, y));
 }
 
 static void R_FreeMapLayers(maplayer_t * *layers) {
@@ -669,7 +647,6 @@ void _W3M_ClearMap(void) {
     R_W3ClearShoreWaves();
     R_W3LoadMapInfo(NULL, 0);
     R_ResetBlightCache();
-    R_FreeCameraHeightMap(&w3_camera_height);
     R_W3CloseTilesetArchive();
     R_ShutdownFogOfWar();
     SAFE_DELETE(tr.minimap, R_ReleaseTexture);
@@ -890,7 +867,7 @@ static void R_W3Retile(war3map_t *map, war3map_t *to) {
     R_ResetCliffSplatIndex(), R_FreeMapSegments(), R_FreeMapLayers(&g_groundLayers);
     R_ResetGroundTextures(), R_ResetCliffCache(), R_W3InvalidateSpecialModels();
     R_W3BuildShoreWaves(map, R_W3MapFlags());
-    R_W3RebuildCameraHeightMap(), R_W3KeepAuthoredGround(map);
+    R_W3KeepAuthoredGround(map);
     R_LoadMapSegments(map), R_FinishCliffs(), R_BuildGroundLayers(map), R_InvalidateBlightLayer();
     /* a resized terrain of incomplete segments has none to mark (R_W3SetMapTerrainOffsets logged it) */
     if (w3_terrain_dirty_segments) memset(w3_terrain_dirty_segments, 0, w3_terrain_segment_count);
@@ -935,7 +912,6 @@ static bool R_W3ReadVertices(war3map_t *map, uint8_t const *block, uint32_t stri
     if (!changed) return true;
     R_InvalidateSplatGeometryCache(); /* splats lie on the old heights */
     w3_terrain_rebuild_pending = true;
-    R_W3UpdateCameraHeightMap(ring);
     /* A tile shows a wave when one of its corners is water: the tiles at a changed vertex have theirs within one
      * vertex of the ring, so a stroke on dry land leaves the map's waves as they are. */
     for (uint32_t y = ring[1] ? ring[1] - 1 : 0; !water && y <= MIN(ring[3] + 1, map->height - 1); y++)
@@ -1093,8 +1069,7 @@ void _W3M_RegisterMap(char const *mapFilename) {
                      mapFilename, R_W3ShoreWaveCount(), MAP_LOAD_NOW() - stage_start);
     stage_start = MAP_LOAD_NOW();
     R_W3SetMapTerrainOffsets(map);
-    R_W3RebuildCameraHeightMap();
-    MAP_LOAD_LOG("map=%s phase=renderer-world-camera-height ms=%.3f\n",
+    MAP_LOAD_LOG("map=%s phase=renderer-world-terrain-offsets ms=%.3f\n",
                      mapFilename, MAP_LOAD_NOW() - stage_start);
 
     stage_start = MAP_LOAD_NOW();
@@ -1116,9 +1091,12 @@ void _W3M_RegisterMap(char const *mapFilename) {
 #endif
 }
 
+/* The game's camera ground (w3_camera_height.h, the same function CM_GetCameraHeightAtPoint reads) read from the drawn
+ * vertices at each call, so an editor stroke moves it at once; terrain deformations lift it at the point.
+ * TODO: whether 1.29.2's camera follows a terrain deformation is not measured. */
 float R_W3CameraHeightAtPoint(float x, float y) {
     R_W3UpdateTerrainDeformations();
-    return R_SampleCameraHeightMap(&w3_camera_height, x, y) + R_W3TerrainOffsetAtPoint(x, y);
+    return W3_CameraHeight(tr.world, x, y) + R_W3TerrainOffsetAtPoint(x, y);
 }
 
 /* Sample the exact world terrain source used to build the client camera height map. */

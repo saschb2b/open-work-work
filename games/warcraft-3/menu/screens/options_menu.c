@@ -27,6 +27,7 @@ typedef enum {
     OPTIONS_PANEL_GRAPHICS,
     OPTIONS_PANEL_SOUND,
     OPTIONS_PANEL_INTERFACE,
+    OPTIONS_PANEL_HOTKEYS,
 } optionsPanel_t;
 
 static cstring_t const opts_lft[] = {
@@ -35,6 +36,7 @@ static cstring_t const opts_lft[] = {
     "SoundPanel",
     "GraphicsPanel",
     "InterfacePanel",
+    "HotkeysPanel",
     NULL,
 };
 
@@ -251,6 +253,7 @@ static void OptionsMenu_InitPopupMenus(void) {
     OptionsMenu_InitVideoMenus();
     OptionsMenu_InitPages(&options_menu);
     OptionsMenu_InitSound(&options_menu);
+    OptionsMenu_InitHotkeys(&options_menu);
 }
 
 static void OptionsMenu_SetPanel(optionsPanel_t panel) {
@@ -261,6 +264,7 @@ static void OptionsMenu_SetPanel(optionsPanel_t panel) {
     OptionsMenu_SetHidden(options_menu.SoundPanel, panel != OPTIONS_PANEL_SOUND);
     OptionsMenu_SetHidden(UI_FindFrame("GraphicsPanel"), panel != OPTIONS_PANEL_GRAPHICS);
     OptionsMenu_SetHidden(UI_FindFrame("InterfacePanel"), panel != OPTIONS_PANEL_INTERFACE);
+    OptionsMenu_SetHidden(UI_FindFrame("HotkeysPanel"), panel != OPTIONS_PANEL_HOTKEYS);
 }
 
 static void OptionsMenu_Init(void) {
@@ -300,6 +304,7 @@ static void OptionsMenu_KeyEvent(int key, bool down) {
     if (!down) {
         return;
     }
+    if (current_panel == OPTIONS_PANEL_HOTKEYS && OptionsMenu_HotkeysKey(key)) return;
     if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) &&
         UI_EditHasFocus(options_menu.GamePortEditBox)) {
         OptionsMenu_ApplyGamePort();
@@ -327,10 +332,15 @@ void OptionsMenu_ShowInterface(void) {
     OptionsMenu_SetPanel(OPTIONS_PANEL_INTERFACE);
 }
 
-/* menu_options_interface: the page of the client's Gameplay popups (gameplay_rows, issue #1214); glue page 4 gives it
- * its own transition, as page 3 does Graphics. It lives here because menu_main.c is at its size limit. */
+/* menu_options_interface: the page of the client's Gameplay popups (gameplay_rows, issue #1214); glue page 5 gives it
+ * its own transition, as page 3 does Graphics and 4 Hotkeys. It lives here because menu_main.c is at its size limit. */
 void M_ShowOptionsInterface(void) {
-    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 4, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowInterface);
+    UI_RequestScreen(&optionsMenuScreen, (glueDest_t){ .panel = UI_GLUE_OPTIONS, .tab = 1, .page = 5, .right = UI_GLUE_OPTIONS_TALL }, OptionsMenu_ShowInterface);
+}
+
+void OptionsMenu_ShowHotkeys(void) {
+    OptionsMenu_SetPanel(OPTIONS_PANEL_HOTKEYS);
+    OptionsMenu_OpenHotkeys();
 }
 
 void OptionsMenu_ShowKeys(void) {

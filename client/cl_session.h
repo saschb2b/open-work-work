@@ -37,8 +37,11 @@ typedef struct {
 bool CL_RejoinParseLine(cstring_t line, clRejoin_t *out);
 bool CL_RejoinFind(cstring_t game, clRejoin_t *out);
 void CL_RejoinStore(clRejoin_t const *entry);
+bool CL_RejoinOnline(clRejoin_t *out);
+void CL_RejoinFailed(void);
 void CL_ParseRejoin(sizeBuf_t *msg);
 void CL_RejoinSelect(clRejoin_t const *entry);
+void CL_RejoinOffer(void);
 void CL_RejoinUserinfo(cstring_t name, string_t out, uint32_t size);
 void CL_RejoinSignon(void);
 void CL_RejoinMapReady(void);

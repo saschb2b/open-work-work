@@ -1,0 +1,7 @@
+function main takes nothing returns nothing
+    loop
+        call ClearHarvestAI()
+        call HarvestGold(0, 5)
+        call Sleep(1.0)
+    endloop
+endfunction

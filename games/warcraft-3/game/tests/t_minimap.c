@@ -26,16 +26,18 @@ TEST(wc3_minimap, marker_sizes_match_retail_capture_calibration) {
     T_FEQ(unit.y, 0.002f, 0.000001f);
     T_FEQ(building.x, 0.005f, 0.000001f);
     T_FEQ(building.y, 0.005f, 0.000001f);
-    T_FEQ(special.x, 0.0105f, 0.000001f);
-    T_FEQ(special.y, 0.0105f, 0.000001f);
+    /* A mine's or neutral building's 16-texel icon at 1:1 on the 256-texel map picture across the 0.139375 frame:
+     * 1.29.2 drew both about 8.4 of its 134 px on maps of 64 to 192 tiles (#1096). It was 0.0105. */
+    T_FEQ(special.x, 0.139375f / 16.0f, 0.000001f);
+    T_FEQ(special.y, 0.139375f / 16.0f, 0.000001f);
     /* A camp's is its model's quad: renderer_game.minimap_camp_discs_take_their_models_size. The Hero's follows the
      * map's size: t_minimap_hero_size.c. */
 
     rect_t const marker = wc3_minimap_marker_rect(&(vec2_t){ 0.5f, 0.25f }, WC3_MINIMAP_CONTACT_GOLD_MINE);
-    T_FEQ(marker.x, 0.49475f, 0.000001f);
-    T_FEQ(marker.y, 0.24475f, 0.000001f);
-    T_FEQ(marker.w, 0.0105f, 0.000001f);
-    T_FEQ(marker.h, 0.0105f, 0.000001f);
+    T_FEQ(marker.x, 0.5f - 0.139375f / 32.0f, 0.000001f);
+    T_FEQ(marker.y, 0.25f - 0.139375f / 32.0f, 0.000001f);
+    T_FEQ(marker.w, 0.139375f / 16.0f, 0.000001f);
+    T_FEQ(marker.h, 0.139375f / 16.0f, 0.000001f);
 }
 
 TEST(wc3_minimap, ordinary_color_policy_keeps_self_white) {

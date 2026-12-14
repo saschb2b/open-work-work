@@ -283,7 +283,13 @@ void ai_stand(edict_t *self) {
     }
     if (!G_ShouldAcquireThisFrame(self))
         return;
+    G_UnitAcquire(self);
+}
 
+/* An idle unit's acquisition turn: autocast, else the nearest enemy within acquisition range, else an idle cast.
+ * ai_stand takes it at the staggered cadence; a cast's end takes it at once, as 1.29.2 acquired 2 to 10 ms after a
+ * cast's order ended (spell_cast_end, #1247). */
+void G_UnitAcquire(edict_t *self) {
     /* A_NO_ACQUIRE applies both to this unit as an acquisition candidate and
      * to its own voluntary acquisition. Explicit Hide must hold fire after the
      * stop order leaves the unit in its ordinary idle stand behavior.

@@ -1,0 +1,175 @@
+/* test_menu_hotkeys.c — the Options' Hotkeys page (games/warcraft-3/menu/screens/options_hotkeys.c,
+ * docs/games/warcraft-3/hotkey-editor.md) through its commands and key presses: Grid writes the player's
+ * CustomKeys.txt and turns Custom Keyboard Shortcuts on, a player's own file is kept aside first, a click on a card
+ * button and a key rebind it with the conflict named, and what was written is what the page shows when it opens
+ * again, as after a restart. The data is the fixture archive's; the player's folder is files under build/tests/. */
+#include <stdio.h>
+#include <string.h>
+
+#include "test.h"
+#include "../menu/menu_local.h"
+#include "../menu/menu_screen.h"
+#include "games/warcraft-3/common/hotkeys.h"
+
+void test_glue_setup(void);
+void test_glue_tick(uint32_t msec);
+
+static int (*mhk_glue_read)(cstring_t, void **);
+static char mhk_custom_keys[8] = "0";
+
+/* <home>/<rel> as one file of build/tests: the folder's slashes become underscores, so no folder has to be made. */
+static void mhk_user_path(cstring_t rel, string_t out, uint32_t size) {
+    snprintf(out, size, "build/tests/mhk_%s", rel);
+    for (string_t p = out + strlen("build/tests/"); *p; p++) *p = *p == '/' ? '_' : *p;
+}
+
+static int mhk_read(cstring_t name, void **buf) {
+    FILE *f = strncmp(name, "build/tests/mhk_", 16) ? NULL : fopen(name, "rb");
+    long len;
+    if (strncmp(name, "build/tests/mhk_", 16)) return mhk_glue_read(name, buf);
+    *buf = NULL;
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END), len = ftell(f), fseek(f, 0, SEEK_SET);
+    if ((*buf = malloc((size_t)len + 1))) ((char *)*buf)[fread(*buf, 1, (size_t)len, f)] = '\0';
+    fclose(f);
+    return *buf ? (int)len : -1;
+}
+
+static bool mhk_write(cstring_t path, void const *data, int size) {
+    FILE *f = fopen(path, "wb");
+    bool const ok = f && fwrite(data, 1, (size_t)size, f) == (size_t)size;
+    if (f) fclose(f);
+    return ok;
+}
+
+static cstring_t mhk_cvar(cstring_t name, cstring_t fallback) { return !strcmp(name, "cl_custom_keys") ? mhk_custom_keys : fallback; }
+static void mhk_set(cstring_t name, cstring_t value) {
+    if (!strcmp(name, "cl_custom_keys")) snprintf(mhk_custom_keys, sizeof(mhk_custom_keys), "%s", value);
+}
+
+/* A file of the player's folder, "" when there is none. */
+static cstring_t mhk_file(cstring_t rel) {
+    static char text[65536];
+    PATHSTR path;
+    FILE *f;
+    mhk_user_path(rel, path, sizeof(path));
+    text[0] = '\0';
+    if ((f = fopen(path, "rb"))) text[fread(text, 1, sizeof(text) - 1, f)] = '\0', fclose(f);
+    return text;
+}
+
+static void mhk_put(cstring_t rel, cstring_t text) {
+    PATHSTR path;
+    mhk_user_path(rel, path, sizeof(path));
+    if (text) mhk_write(path, text, (int)strlen(text));
+    else remove(path);
+}
+
+/* The Options screen on its Hotkeys page, with the fixture data and a player's folder holding `file` (NULL: none). */
+static void mhk_open(cstring_t file, cstring_t option) {
+    test_glue_setup();
+    mhk_glue_read = mi.FS_ReadFile;
+    mi.FS_ReadFile = mhk_read, mi.UserPath = mhk_user_path, mi.FS_WriteFile = mhk_write;
+    mi.Cvar_String = mhk_cvar, mi.Cvar_Set = mhk_set;
+    snprintf(mhk_custom_keys, sizeof(mhk_custom_keys), "%s", option);
+    mhk_put(HOTKEYS_FILE, file), mhk_put(HOTKEYS_BACKUP, NULL);
+    Cmd_ExecuteString("menu_options");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_options_hotkeys");
+    test_glue_tick(1000);
+}
+
+/* The Peasant's command card: Human, Units, then the Peasant in the Unit popup (the fixture names no unit, so the
+ * popup shows rawcodes). */
+static void mhk_peasant(void) {
+    frameDef_t const *units = UI_FindFrame("HotkeysParticlesPopupMenuMenu");
+    char command[64];
+    Cmd_ExecuteString("menu_hotkeys race 0");
+    Cmd_ExecuteString("menu_hotkeys kind 1");
+    T_NOT_NULL(units);
+    FOR_LOOP(i, units ? units->Menu.ItemCount : 0) {
+        if (strcmp(units->Menu.Items[i].text, "hpea")) continue;
+        snprintf(command, sizeof(command), "menu_hotkeys unit %u", (unsigned)i);
+        Cmd_ExecuteString(command);
+        return;
+    }
+    T_ASSERT(!"the Unit popup lists the Peasant");
+}
+
+static cstring_t mhk_key(uint32_t cell) {
+    char name[32];
+    frameDef_t const *key;
+    snprintf(name, sizeof(name), "HotkeysKey%u", (unsigned)cell);
+    key = UI_FindFrame(name);
+    return key && key->Text ? key->Text : "";
+}
+
+static void mhk_close(menuImport_t const *saved) {
+    mhk_put(HOTKEYS_FILE, NULL), mhk_put(HOTKEYS_BACKUP, NULL);
+    Cmd_ExecuteString("menu_main");
+    test_glue_tick(1000);
+    mi = *saved;
+}
+
+/* The tab sits below Sound and opens the page; Grid writes the file with every button on its cell's letter and turns
+ * the option on; the Peasant's card shows Gather (0,1) as A and Repair (1,1) as S. Classic turns it off again and
+ * leaves the file alone. */
+TEST(menu_hotkeys, grid_writes_the_file_and_shows_the_card) {
+    menuImport_t const saved = mi;
+    mhk_open(NULL, "0");
+    T_STREQ(UI_FindFrame("HotkeysButton")->OnClick, "menu_options_hotkeys");
+    T_ASSERT(!UI_FindFrame("HotkeysPanel")->hidden && UI_FindFrame("VideoPanel")->hidden);
+    Cmd_ExecuteString("menu_hotkeys layout 1");
+    T_STREQ(mhk_custom_keys, "1");
+    T_ASSERT(!strncmp(mhk_file(HOTKEYS_FILE), HOTKEYS_MARK "Grid\n", strlen(HOTKEYS_MARK "Grid\n")));
+    T_ASSERT(strstr(mhk_file(HOTKEYS_FILE), "[Ahar]\nHotkey=A\n") != NULL);
+    mhk_peasant();
+    T_STREQ(mhk_key(4), "A");
+    T_STREQ(mhk_key(5), "S");
+    T_ASSERT(!UI_FindFrame("HotkeysKey4")->hidden && !UI_FindFrame("HotkeysCell4")->hidden);
+    Cmd_ExecuteString("menu_hotkeys layout 0");
+    T_STREQ(mhk_custom_keys, "0");
+    T_STREQ(mhk_key(4), "G"); /* the data's again */
+    T_ASSERT(strstr(mhk_file(HOTKEYS_FILE), "[Ahar]\nHotkey=A\n") != NULL);
+    mhk_close(&saved);
+}
+
+/* A player's own CustomKeys.txt is kept as CustomKeys.bak.txt before Grid replaces it, and the page says so. */
+TEST(menu_hotkeys, grid_keeps_the_players_own_file) {
+    menuImport_t const saved = mi;
+    mhk_open("[hpea]\nHotkey=P\n", "1");
+    Cmd_ExecuteString("menu_hotkeys layout 1");
+    T_STREQ(mhk_file(HOTKEYS_BACKUP), "[hpea]\nHotkey=P\n");
+    T_ASSERT(strstr(UI_FindFrame("HotkeysNote")->Text, "CustomKeys.bak.txt") != NULL);
+    mhk_close(&saved);
+}
+
+/* A click on Repair and the A key: Repair takes A, the file says so and becomes Custom, both buttons show their key
+ * marked and the note names the conflict; Esc while waiting keeps the key. Opened again, as after a restart, the page
+ * shows what the file holds. */
+TEST(menu_hotkeys, a_rebound_button_warns_of_a_conflict_and_is_kept) {
+    menuImport_t const saved = mi;
+    mhk_open(NULL, "0");
+    Cmd_ExecuteString("menu_hotkeys layout 1");
+    mhk_peasant();
+    Cmd_ExecuteString("menu_hotkeys cell 5");
+    T_STREQ(mhk_key(5), "?");
+    optionsMenuScreen.key_event(27, true);
+    T_STREQ(mhk_key(5), "S");
+    Cmd_ExecuteString("menu_hotkeys cell 5");
+    optionsMenuScreen.key_event('a', true);
+    T_ASSERT(!strncmp(mhk_file(HOTKEYS_FILE), HOTKEYS_MARK "Custom\n", strlen(HOTKEYS_MARK "Custom\n")));
+    T_ASSERT(strstr(mhk_file(HOTKEYS_FILE), "[Arep]\nHotkey=A\n") != NULL);
+    T_STREQ(mhk_key(5), "|cffff4040A|r");
+    T_STREQ(mhk_key(4), "|cffff4040A|r");
+    T_ASSERT(strstr(UI_FindFrame("HotkeysNote")->Text, "Conflict") != NULL);
+    Cmd_ExecuteString("menu_main");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_options");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_options_hotkeys");
+    test_glue_tick(1000);
+    mhk_peasant();
+    T_STREQ(mhk_key(5), "|cffff4040A|r");
+    mhk_close(&saved);
+}

@@ -232,7 +232,8 @@ TEST(wc3_spell_cast_point, a_save_during_the_cast_point_resumes_it) {
 }
 
 /* A Priest attacking an enemy autocasts Heal on an ally behind it: the cast interrupts the attack, the Priest turns,
- * waits out its cast point and holds its backswing, then attacks its target again. The attack used to be put back by
+ * waits out its cast point and holds its backswing, then attacks its target again, acquired afresh at the backswing's
+ * end (t_post_cast_acquire.c, #1247). The attack used to be put back by
  * hand over the cast, which had no phases (S_TryUnitAICast's HACK, issue #587). */
 TEST(wc3_spell_cast_point, an_autocast_during_an_attack_resumes_it_after_the_backswing) {
     scpFix_t fix;
@@ -248,7 +249,8 @@ TEST(wc3_spell_cast_point, an_autocast_during_an_attack_resumes_it_after_the_bac
     gi.LinkEntity(priest); gi.LinkEntity(enemy); gi.LinkEntity(ally);
     ally->health.value = SCP_HURT;
     T_ASSERT(G_SetUnitAutocast(priest, SCP_HEAL, true));
-    T_ASSERT(S_OrderAttack(priest, enemy));
+    priest->runtime.acquisition_range = 600.0f; /* the Priest's */
+    T_ASSERT(S_OrderAttack(priest, enemy)); /* no issued order: an attack the Priest took up itself */
     FOR_LOOP(i, SCP_LIMIT) {
         if (ally->health.value > SCP_HURT + SCP_HEALED) break;
         scp_run(1);

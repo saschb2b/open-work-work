@@ -906,7 +906,7 @@ a manual or scripted pause. The table describes the default setting.
 
 | Report | What the players see | Game state |
 |---|---|---|
-| `LOST` | "X has lost the connection. Their slot is held for N minutes; they can rejoin from the Local Area Network game list." (a player already defeated or victorious: "X has left the game.") | The slot stays a playing slot. Units keep their orders and keep fighting; nothing is handed to allies; `GetPlayerSlotState` stays `PLAYER_SLOT_STATE_PLAYING`; no `EVENT_PLAYER_LEAVE` |
+| `LOST` | "X has lost the connection. Their slot is held for N minutes; they can rejoin from the game list." (a player already defeated or victorious: "X has left the game.") | The slot stays a playing slot. Units keep their orders and keep fighting; nothing is handed to allies; `GetPlayerSlotState` stays `PLAYER_SLOT_STATE_PLAYING`; no `EVENT_PLAYER_LEAVE` |
 | `RETURNED` | "X has rejoined the game." | The returning player's camera goes to its start location |
 | `GONE` | "X has left the game." | `playerScript_t.left`: `GetPlayerSlotState` says `PLAYER_SLOT_STATE_LEFT`, and `EVENT_PLAYER_LEAVE` runs the map's own leave rules (Blizzard.j melee shares units with allies or defeats the player; Footmen Frenzy and the like do their own thing) |
 
@@ -916,9 +916,10 @@ counts players by slot state sees a player who is away as still playing. `player
 version 157).
 
 **Not covered.** A host crash ends the game for everyone (the host runs the simulation); a rejoin needs the host that
-started the game. Saved multiplayer games do not keep tokens: a loaded game starts a new game id. Internet (EOS)
-games do not hold slots. A player cannot rejoin from a different player name, and a token file lost with the user
-folder cannot be recovered.
+started the game. Saved multiplayer games do not keep tokens: a loaded game starts a new game id. A player cannot
+rejoin from a different player name, and a token file lost with the user folder cannot be recovered. Internet (EOS)
+games hold slots the same way since December 2026; what differs for them is in [Internet rejoin](internet-rejoin.md).
+A player whose connection was lost can also rejoin from the disconnect notice ([Rejoin button](rejoin-button.md)).
 
 Tests: `server_net.silent_playing_guest_times_out_and_its_slot_is_held`,
 `server_net.rejoin_with_token_restores_slot_netchan_and_full_frame`,

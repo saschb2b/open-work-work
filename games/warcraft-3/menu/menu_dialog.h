@@ -27,6 +27,7 @@ typedef struct {
     cstring_t ok_command;
     cstring_t yes_command;
     cstring_t no_command;
+    cstring_t ok_text, yes_text, no_text; /* a button's label (string-table keys work) beyond retail; NULL: the FDF's */
 } uiDialogWar3Config_t;
 
 typedef struct {
@@ -43,6 +44,7 @@ typedef struct {
     frameDef_t *yes_button;
     DialogWar3_t frames;
     float default_height;
+    char labels[3][32]; /* the FDF's own OK, Yes and No labels, put back when a config names none */
 } uiDialogWar3_t;
 
 bool UI_DialogWar3Init(uiDialogWar3_t *dialog,

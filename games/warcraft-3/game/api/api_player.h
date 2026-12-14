@@ -794,13 +794,13 @@ uint32_t ClearTextMessages(jass_t *j) {
 uint32_t StartMeleeAI(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
     cstring_t script = jass_checkstring(j, 2);
-    G_BotStart(player, script, BOT_MELEE);
+    if (G_BotStart(player, script, BOT_MELEE)) G_BotRunNow(player);
     return 0;
 }
 uint32_t StartCampaignAI(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
     cstring_t script = jass_checkstring(j, 2);
-    G_BotStart(player, script, BOT_CAMPAIGN);
+    if (G_BotStart(player, script, BOT_CAMPAIGN)) G_BotRunNow(player);
     return 0;
 }
 uint32_t CommandAI(jass_t *j) {

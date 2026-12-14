@@ -5758,13 +5758,13 @@ TEST(menu_fdf, lobby_lists_slots_under_their_force_names) {
     T_STREQ(test_slot_team_title("CreateGamePlayerSlot2"), "Fixture Team 2");
     T_STREQ(test_slot_popup_text("CreateGamePlayerSlot2", "NameMenu"), "Fixture Computer (Normal)");
     T_ASSERT(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot2"), "TeamButton")->disabled);
-    GameSetup_CycleSlotTeam(2);
+    GameSetup_SetSlotTeam(2, 0);
     T_STREQ(test_slot_team_title("CreateGamePlayerSlot2"), "Fixture Team 2");
     bar = UI_FindFrame("TeamSetupScrollBar");
     T_NOT_NULL(bar);
     T_FEQ(bar ? bar->Slider.MaxValue : -1.0f, 0.0f, 0.0001f);
 
-    /* No custom forces: the two slots start the list, no name shows, and the host steps slot 1 to the other team. */
+    /* No custom forces: the two slots start the list, no name shows, and the host puts slot 1 on the other team. */
     Cmd_ExecuteString("menu_game_setup_map \"Maps\\SlotList-plain.w3m\"");
     UI_DrawFrame(UI_FindFrame("GameChatroom"));
     T_ASSERT(UI_FindFrame("CreateGameForce0")->hidden && UI_FindFrame("CreateGameForce1")->hidden);
@@ -5773,7 +5773,7 @@ TEST(menu_fdf, lobby_lists_slots_under_their_force_names) {
     T_ASSERT(test_slot_row_hidden(2));
     T_ASSERT(!UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "TeamButton")->disabled);
     T_STREQ(test_slot_team_title("CreateGamePlayerSlot1"), "Fixture Team 2");
-    GameSetup_CycleSlotTeam(1);
+    GameSetup_SetSlotTeam(1, 0);
     T_STREQ(test_slot_team_title("CreateGamePlayerSlot1"), "Fixture Team 1");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
@@ -6907,7 +6907,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     T_ASSERT(!UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
     char const *commands[] = {
         "menu_game_setup_slot_type 0 1", "menu_game_setup_slot_race 0 1",
-        "menu_game_setup_slot_team_next 0", "menu_game_setup_slot_color_next 0",
+        "menu_game_setup_slot_team 0 1", "menu_game_setup_slot_color_next 0",
     };
     FOR_LOOP(i, sizeof(commands) / sizeof(commands[0])) {
         captured_command[0] = 0;

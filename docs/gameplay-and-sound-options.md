@@ -18,7 +18,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Automatically Save Replays | `sv_replay_autosave` | checkbox, off by default: each finished game is also kept as `replays/Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr` (`Multiplayer` for a LAN game), as 1.29.2 ([Replays](architecture/replays.md#the-replay-list)) |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
 | Interface | HUD Layout | `ui_hud_mode` | Classic (0, the default) or Modern (1) |
-| Interface | Player Colors | `r_player_colors` | Classic (0, 1.29.2's colours) or Reforged (1, the default); below HUD Layout ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
+| Interface | Player Colors | `r_player_colors` | Classic (0, the default, 1.29.2's colours) or Reforged (1); below HUD Layout ([Player color setting](games/warcraft-3/team-colors.md#player-color-setting)) |
 | Interface | Game Timer | `cl_game_timer` | OFF (0, the default, 1.29.2's HUD) or ON (1): the elapsed game time under the day/night clock, as Reforged 2.0 added; below Player Colors; `/time` in chat flips it for one game ([game timer](games/warcraft-3/time-of-day.md#game-timer)) |
 | Interface | Deny Indicator | `cl_deny_indicator` | Off (0, the default) or On (1): a floating "Denied" over a unit killed by its own side, each player's own; below Game Timer ([Deny Indicator](games/warcraft-3/deny-indicator.md)) |
 | Interface | Mine Workers | `cl_mine_workers` | OFF (0, the default, 1.29.2's HUD) or ON (1): the number of your workers harvesting each of your mines, over the mine, as Reforged 2.0 added; below Deny Indicator ([Gold Mine Workers](games/warcraft-3/economy-and-unit-presentation.md#gold-mine-workers)) |

@@ -124,6 +124,14 @@ Before adding roots, fix and test ownership:
 - retain one ordered command/data collection per AI player for `CommandAI` and the `CommandsWaiting` family, with removal order verified before implementation;
 - stop AI on restart, player removal, victory/defeat, and map unload.
 
+**When the script runs.** `StartMeleeAI` and `StartCampaignAI` run the new script's `main` up to its first wait
+before the native returns (`G_BotRunNow`). After that, `G_BotRunFrame` resumes it each frame through `G_BotStep`.
+Both dispatch the triggers of the orders the script gave in that same step (`G_RunEventsNow`). On Plunder Isle,
+1.29.2 logged the first `HarvestWood` pass before the map script's next line, then passes at 1.000 and 2.000 s from a
+`Sleep(1.0)` loop. Before this, ours ran `main` a frame later and its orders' triggers a frame after that, so every
+pass came 0.2 s late (#1230, `t_ai_pass_phase.c`). A C caller of `G_BotStart` (tests, a replacement inside the AI)
+still leaves the first step to the next frame.
+
 Do not allocate active AI merely because W3I says `MAP_CONTROL_COMPUTER`. Human02 has several computer slots, but only the player passed to `StartCampaignAI` owns this script. The native call starts or replaces the player's AI; `PauseCompAI` controls it.
 
 ## Gameplay Boundary
@@ -279,7 +287,7 @@ Human02's allied Uther patrol is map-trigger driven rather than an engine Patrol
 
 `CommandAI` appends to a per-player command stack; `CommandsWaiting`, `GetLastCommand`, `GetLastData`, and `PopLastCommand` expose Blizzard's newest-command consumer contract to the bound bot VM. Empty reads return zero, commands remain isolated by player, and pending storage is released on bot replacement or shutdown.
 
-`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned worker at most once across that pass. A worker is a unit whose abilities gather the resource, for every race ([gathering](player-ai-gathering.md)). Town IDs are the player's towns in the order their halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) were first seen finished, and a town keeps its ID when its hall is lost ([Towns Outlive Their Halls](#towns-outlive-their-halls)). Workers and legal mines/trees are selected by geometric distance to that town; workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
+`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned worker at most once across that pass. A worker is a unit whose abilities gather the resource, for every race ([gathering](player-ai-gathering.md)). Town IDs are the player's towns in the order their halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) were first seen finished, and a town keeps its ID when its hall is lost ([Towns Outlive Their Halls](#towns-outlive-their-halls)). Workers and mines are selected by geometric distance to that town, trees from the town's woodcutting list in turn ([gathering](player-ai-gathering.md#the-woodcutting-list)); workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
 
 TFT `Blizzard.j` calls `SetAllItemTypeSlots(11)` and `SetAllUnitTypeSlots(11)` during neutral-building initialization before either campaign map starts. Stock capacities are level defaults propagated to existing units; `SetItemTypeSlots` and `SetUnitTypeSlots` provide per-unit overrides, and later spawns inherit the current defaults. Neutral shops consume `Sellitems` or non-Hero `Sellunits` plus their authored stock fields for shared purchase/restock behavior; Tavern/Hero sales remain separate work. See [Neutral Shops And Mercenary Camps](neutral-shops.md).
 

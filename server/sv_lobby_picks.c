@@ -70,12 +70,16 @@ static cstring_t SV_LobbyPickRefusal(uint32_t clientnum, uint32_t slotnum, lobby
 }
 
 /* A team that belongs to its slots (LOBBY_PICK_SEAT, a map's custom forces): the player moves to the team's first open
- * slot and leaves its own open, as 1.29.2 does on WarChasers (issue #634); a team without an open slot is refused, and
- * so is any move once Start locked the lobby. The new slot keeps the race, colour and handicap the host set for it. */
+ * slot and leaves its own open, as 1.29.2 does on WarChasers (issue #634); its own team gives the next open slot after
+ * its own, wrapping (1.29.2's Team popup, WarChasers 1->2->3->4->1, issue #1204). Closed, computer and taken slots are
+ * never open. A team without an open slot is refused, and so is any move once Start locked the lobby. The new slot
+ * keeps the race, colour and handicap the host set for it. */
 static bool SV_LobbyMoveSeat(uint32_t clientnum, uint32_t from, uint32_t team) {
     lobbySlot_t *own = &svs.lobby.slots[from];
+    uint32_t const start = team == own->team ? from + 1 : 0;
 
-    FOR_LOOP(i, svs.lobby.starting ? 0 : svs.lobby.slot_count) {
+    FOR_LOOP(step, svs.lobby.starting ? 0 : svs.lobby.slot_count) {
+        uint32_t const i = (start + step) % svs.lobby.slot_count;
         if (!svs.lobby.slots[i].visible || svs.lobby.slots[i].type != LOBBY_SLOT_OPEN || svs.lobby.slots[i].team != team)
             continue;
         own->occupied = false, own->client = MAX_CLIENTS, own->type = LOBBY_SLOT_OPEN;
@@ -109,6 +113,23 @@ bool SV_LobbyPick(uint32_t clientnum, lobbySlot_t const *pick) {
            config.handicap == pick->handicap;
 }
 
+/* A player's move within the map's forces (lobby_seat): to `team`'s first open slot, or for its own team the next one.
+ * A move is its own command so that a lobby_pick of the slot's own team (a race, a handicap, the same settings again)
+ * never moves anyone. Only a seated player whose slot has LOBBY_PICK_SEAT moves: a saved game's lobby has no picks. */
+bool SV_LobbySeat(uint32_t clientnum, uint32_t team) {
+    uint32_t const slotnum = clientnum < svs.num_clients ? svs.clients[clientnum].lobby_slot : MAX_PLAYERS;
+    lobbySlot_t pick = svs.lobby.slots[slotnum < MAX_PLAYERS ? slotnum : 0];
+    cstring_t refusal = (pick.team = team, SV_LobbyPickRefusal(clientnum, slotnum, &pick));
+
+    if (!refusal && (!(pick.picks & LOBBY_PICK_SEAT) || !SV_LobbyMayJoinTeam(&pick, team)))
+        refusal = "the slot's team is not a seat to move between";
+    if (refusal) {
+        fprintf(stderr, "SV_LobbySeat: client %u's move refused: %s\n", (unsigned)clientnum, refusal);
+        return false;
+    }
+    return SV_LobbyMoveSeat(clientnum, slotnum, team);
+}
+
 #ifndef TOOL_COMMON_NO_MPQ
 /* lobby_picks <teams> <picks of slot 0> <picks of slot 1> ...: the host's game, after its lobby_slot lines. */
 void SV_LobbyPicks_f(void) {
@@ -138,4 +159,13 @@ void SV_LobbyPickClient_f(client_t *cl, int argc, cstring_t *argv) {
     pick.color = (uint32_t)strtoul(argv[3], NULL, 10);
     pick.handicap = (uint32_t)strtoul(argv[4], NULL, 10);
     if (SV_LobbyPick((uint32_t)(cl - svs.clients), &pick)) SV_LobbyBroadcastSetup();
+}
+
+/* lobby_seat <team>, a player's command to move within the map's forces (sv_user.c's ucmds). */
+void SV_LobbySeatClient_f(client_t *cl, int argc, cstring_t *argv) {
+    if (argc < 2 || !argv || !cl) {
+        fprintf(stderr, "SV_LobbySeatClient_f: lobby_seat needs <team>\n");
+        return;
+    }
+    if (SV_LobbySeat((uint32_t)(cl - svs.clients), (uint32_t)strtoul(argv[1], NULL, 10))) SV_LobbyBroadcastSetup();
 }

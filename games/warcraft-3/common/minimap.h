@@ -28,6 +28,10 @@ static inline wc3MinimapContact_t wc3_minimap_contact_get(uint16_t flags) {
 }
 
 #define WC3_MINIMAP_BUILDING_SIZE 0.005f // UI canvas units; an ordinary contact that is a building
+/* A mine's or neutral building's 16-texel icon at 1:1 on the 256-texel map picture, across the 0.139375-wide frame
+ * (hud_console.c, retail's 223 of 1280 px); 1.29.2 drew both about 8.4 of its 134 px on maps of 64 to 192 tiles
+ * (#1096), the same 16 on 256 as the map preview's icons. Not their models' 0.006 and 0.012 quads, which camps use. */
+#define WC3_MINIMAP_SPECIAL_SIZE (0.139375f / 16.0f) // UI canvas units; was 0.0105, about 1.2x retail's
 
 /* Capture-calibrated UI-canvas footprint shared by minimap contacts and their alerts. A creep camp's is its model's
  * quad times the entity's scale (r_game.c R_MinimapModelSize). The Hero's follows the map's size:
@@ -38,7 +42,7 @@ static inline float wc3_minimap_contact_size(wc3MinimapContact_t contact) {
     case WC3_MINIMAP_CONTACT_GOLD_MINE:
     case WC3_MINIMAP_CONTACT_GOLD_ENTANGLED:
     case WC3_MINIMAP_CONTACT_GOLD_HAUNTED:
-    case WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING: return 0.0105f;
+    case WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING: return WC3_MINIMAP_SPECIAL_SIZE;
     default: return 0.0f;
     }
 }

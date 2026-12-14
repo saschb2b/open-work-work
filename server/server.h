@@ -109,6 +109,7 @@ typedef struct {
     uint32_t lobby_slot;        // restored on the rejoining client_t
     uint32_t client;            // index of the client_t holding the slot (playing or rejoining), MAX_CLIENTS if none
     uint32_t since;             // svs.realtime when lost or last claimed by a rejoin; the hold counts from it
+    netadr_t address;           // where it last began from; an Internet (NA_EOS) player's transport admits it while held
     bool away, gone;            // away: the slot waits for its player; gone: given up, rejoins are refused
 } rejoinSlot_t;
 
@@ -215,7 +216,9 @@ bool SV_LobbyMapsReady(void);
 void SV_LobbyUpdateWaiting(void);
 void SV_MapReady_f(client_t *client, int argc, cstring_t *argv);
 void SV_MapProgress_f(client_t *client, int argc, cstring_t *argv);
-/* LAN rejoin (sv_lan.c): slots held for players whose game crashed, and the tokens that take them back. */
+/* LAN and Internet rejoin (sv_lan.c): slots held for players whose game crashed, and the tokens that take them back.
+ * A remote player on UDP (LAN) or EOS P2P (Internet) holds a slot; loopback is the host's own player. */
+static inline bool SV_RejoinRemote(netadr_t const *a) { return a->type == NA_IP || a->type == NA_EOS; }
 void SV_RejoinReset(bool new_game);
 bool SV_RejoinRequested(cstring_t userinfo);
 uint32_t SV_RejoinFind(cstring_t userinfo, cstring_t *reason);
@@ -253,6 +256,8 @@ bool SV_LobbyPick(uint32_t clientnum, lobbySlot_t const *pick);
 uint32_t SV_LobbyFreeColor(uint32_t slotnum);
 void SV_LobbyPicks_f(void);
 void SV_LobbyPickClient_f(client_t *cl, int argc, cstring_t *argv);
+bool SV_LobbySeat(uint32_t clientnum, uint32_t team);
+void SV_LobbySeatClient_f(client_t *cl, int argc, cstring_t *argv);
 void SV_BuildClientFrame(client_t *client);
 void SV_SendClientDatagram(client_t *client);
 void SV_QueueFrameForClient(client_t *client);
@@ -294,6 +299,7 @@ void SV_InitGameProgs(void);
 void PF_error(cstring_t fmt, ...) __attribute__((noreturn, format(printf, 1, 2))); /* the game module's gi.error */
 
 // sv_main.c
+cstring_t SV_ConfigStringValue(uint32_t index);
 uint32_t SV_ConfigStringWireSize(uint32_t index);
 void SV_WriteConfigString(sizeBuf_t *msg, uint32_t i);
 void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i);

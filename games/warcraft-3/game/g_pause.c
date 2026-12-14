@@ -51,7 +51,8 @@ bool G_PauseReferee(gameClient_t const *client) {
 
 /* The name in the colour `viewer` sees its player in (G_ViewedTeamColor; its player colour without a viewer), as
  * 1.29.2 drew it in chat and in the pause lines; an observer's stays plain.
- * TODO: the colour is the default palette's, so a player on r_player_colors Classic sees Reforged's shade of it. */
+ * TODO: the colour is the default (Classic) palette's, so a player on r_player_colors Reforged sees 1.29.2's shade of
+ * it. */
 void G_PlayerColorName(gameClient_t const *client, gameClient_t const *viewer, char out[G_COLOR_NAME_LEN]) {
     cstring_t const name = client->ps.name && *client->ps.name ? client->ps.name : "Player";
     uint32_t const color = viewer ? G_ViewedTeamColor(viewer, client->ps.number, client->ps.color) : client->ps.color;

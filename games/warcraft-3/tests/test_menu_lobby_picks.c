@@ -76,16 +76,18 @@ TEST(menu_lobby_picks, a_guest_picks_for_its_own_slot_through_the_server) {
 
     /* Each pick is a request with the slot's other choices as they are; the screen waits for the echo. */
     T_STREQ(mlp_click("menu_game_setup_slot_race 1 2"), "lobby_pick 2 0 1 100\n");
-    T_STREQ(mlp_click("menu_game_setup_slot_team_next 1"), "lobby_pick 1 1 1 100\n");
+    T_STREQ(mlp_click("menu_game_setup_slot_team 1 1"), "lobby_pick 1 1 1 100\n");
     /* The host holds colour 0 and colour 2 is free: the colour steps to 2, then past the host's to 3. */
     T_STREQ(mlp_click("menu_game_setup_slot_color_next 1"), "lobby_pick 1 0 2 100\n");
     state.slots[0].color = 2;
     api.UpdateLobbySetup(&state);
     T_STREQ(mlp_click("menu_game_setup_slot_color_next 1"), "lobby_pick 1 0 3 100\n");
-    /* The echo of an accepted pick redraws the slot; the team cycles within the host's teams. */
+    /* The echo of an accepted pick redraws the slot; the popup lists the host's teams only. */
     state.slots[1].team = 1;
     api.UpdateLobbySetup(&state);
-    T_STREQ(mlp_click("menu_game_setup_slot_team_next 1"), "lobby_pick 1 0 1 100\n");
+    T_STREQ(mlp_click("menu_game_setup_slot_team 1 0"), "lobby_pick 1 0 1 100\n");
+    T_STREQ(mlp_click("menu_game_setup_slot_team 1 1"), ""); /* its own team again: nothing to change */
+    T_STREQ(mlp_click("menu_game_setup_slot_team 1 2"), ""); /* the host has two teams */
     /* Another player's slot is not this guest's to change. */
     T_STREQ(mlp_click("menu_game_setup_slot_race 0 2"), "");
     T_STREQ(mlp_click("menu_game_setup_slot_color_next 0"), "");
@@ -96,14 +98,14 @@ TEST(menu_lobby_picks, a_guest_picks_for_its_own_slot_through_the_server) {
     T_ASSERT(mlp_disabled(1, "RaceMenu") && mlp_disabled(1, "TeamButton") && mlp_disabled(1, "ColorButton"));
     T_ASSERT(!mlp_disabled(1, "HandicapMenu"));
     T_STREQ(mlp_click("menu_game_setup_slot_race 1 2"), "");
-    T_STREQ(mlp_click("menu_game_setup_slot_team_next 1"), "");
+    T_STREQ(mlp_click("menu_game_setup_slot_team 1 0"), "");
 
     /* Start locks everything but the race, which the countdown locks later. */
     state.slots[1].picks = MLP_ALL, state.starting = true;
     api.UpdateLobbySetup(&state);
     T_ASSERT(mlp_disabled(1, "TeamButton") && mlp_disabled(1, "ColorButton") && mlp_disabled(1, "HandicapMenu"));
     T_ASSERT(!mlp_disabled(1, "RaceMenu"));
-    T_STREQ(mlp_click("menu_game_setup_slot_team_next 1"), "");
+    T_STREQ(mlp_click("menu_game_setup_slot_team 1 0"), "");
     T_STREQ(mlp_click("menu_game_setup_slot_race 1 3"), "lobby_pick 3 1 1 100\n");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;

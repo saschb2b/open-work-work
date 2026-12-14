@@ -8,13 +8,14 @@
 #include "ed_height.h"
 #include "ed_keypan.h"
 #include "ed_recent.h"
-#include "ed_start.h"
+#include "ed_dropfile.h"
 #include "ed_minimap.h"
 #include "ed_scale.h"
 #include "ed_newmap.h"
 #include "ed_workspace.h"
 #include "ed_console.h"
 #include "ed_agent.h"
+#include "ed_assets.h"
 #include "ed_playlog.h"
 #include <stdarg.h>
 
@@ -156,13 +157,11 @@ static void Ed_Event(SDL_Event const *in) {
         Ed_Ask(AFTER_QUIT);
         return;
     }
+    if (Ed_DropEvent(e)) return; /* a dropped map opens, other files are imported (ed_dropfile.c) */
     if (Ed_WorkspaceEvent(e)) return;
     if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE && Ed_EscapeKey()) return;
-    if (e->type == SDL_DROPFILE && ed.dialog != DLG_NONE)
-        fprintf(stderr, "editor: %s was dropped while a dialog is open; close it and drop the map again\n", e->drop.file);
     if (ed.dialog != DLG_NONE) return;
-    if (e->type == SDL_DROPFILE) Ed_StartFile(e->drop.file); /* a map file dropped onto the window opens */
-    else if (e->type == SDL_KEYDOWN && !Ed_HeightShortcut(e)) Ed_Shortcut(e);
+    if (e->type == SDL_KEYDOWN && !Ed_HeightShortcut(e)) Ed_Shortcut(e);
     else if (ed.drag != DRAG_NONE || !(Ed_OverUI() || Ed_DropDownTakes(e))) Ed_ViewEvent(e);
     else if (e->type == SDL_MOUSEMOTION) ed.over_map = false; /* no brush drawn under a window part */
 }
@@ -248,6 +247,7 @@ static bool Ed_Init(cstring_t map) {
     Ed_UIInit();
     Ed_ControlInit();
     Ed_RecentLoad();
+    Ed_AssetsInit();
     if (map) Ed_Open(map);
     else Ed_NewMapStart();
     return true;
@@ -258,6 +258,7 @@ static void Ed_Shutdown(void) {
     Ed_AgentShutdown();
     Ed_WorkspaceShutdown();
     Ed_Close();
+    Ed_AssetsShutdown();
     Ed_FreeWorldEdit();
     Ed_FreeMinimap();
     Ed_FreePathing();

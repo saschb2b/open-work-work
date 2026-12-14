@@ -14,6 +14,7 @@
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/asset_names.h"
 #include "games/warcraft-3/common/difficulty.h"
+#include "games/warcraft-3/common/command_card.h"
 #include "games/warcraft-3/common/w3_models.h"
 #include "common/stb_fdf.h"
 #include "common/stb_slk.h"
@@ -40,6 +41,7 @@
 #define MAX_JASS_DIALOGS 512 // dialogs; bounds live handles, freed slots are reused; was 64, Footmen Frenzy makes 256 at init (10 per-slot arrays over 25 slots)
 #define MAX_JASS_DIALOG_BUTTONS 2048 // buttons; bounds live handles, freed slots are reused; was 256, raised with the dialogs for per-slot dialog arrays
 #define JASS_DIALOG_SLOT_BITS 16 // bits; low id bits hold slot+1 (fits 65535 buttons), high bits the reuse generation
+#define BOT_TOWN_TREES 8 // trees; 1.29.2's woodcutting list of a computer town held 8 in every probe (#1226); bounds botTown_t.trees
 #define MAX_JASS_DIALOG_TEXT 512 // bytes; bounds retained dialog messages; used by save and UI serialization
 #define MAX_JASS_DIALOG_BUTTON_TEXT 192 // bytes; bounds retained choice labels; used by save and UI serialization
 #define MAX_JASS_DIALOG_UI_BUTTONS 12 // buttons; stock template has no scrolling container; excess choices are logged
@@ -2478,6 +2480,7 @@ typedef struct {
     bool egress_valid;           /* mover stands inside blocked static pathing and must step out first */
     uint32_t yield_until;        /* level.time (ms) a walker stands until while another steps round it (#718) */
     uint32_t leg_started;        /* level.time (ms) the leg began; a group waits for a straggler 3.5 s in (#718) */
+    uint32_t path_request;       /* level.paths.seq of this walker's unserved path request, 0 once served (#1228) */
 } movement_t;
 
 /* Orders survive stationary pauses and combat detours; consumed by Move, Patrol, guard and interaction abilities. */
@@ -2693,6 +2696,9 @@ struct edict_s {
      * Unlike spawn_time (0 for every map-init unit and queue entry) it is unique, so a JASS handle records it
      * (jassref_t.serial) and stops naming the slot once it changed. */
     uint32_t serial;
+    /* 1 + the minimap tier of the creep camp this creep stood in when main() ended (G_StampInitialCreepCamps), 0 for
+     * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). */
+    uint8_t camp_tier;
     wander_t *wander;
     routeCache_t *route;
     visibility_t *vision; /* optional forced/shared sight and invisibility reveal deadline */
@@ -3087,6 +3093,11 @@ typedef struct {
     vec2_t origin; /* the hall's position, as last seen standing */
     edict_t *hall; /* the standing hall; NULL once it is lost, until a hall stands at the site again */
     uint32_t spawn_time; /* the hall's, so a recycled edict is not taken for it */
+    /* The woodcutting list (G_BotNextTree): filled at the town's first wood pass and kept, its woodcutters sent to
+     * its slots in turn. tree_spawn holds each tree's spawn_time, so a freed and reused edict is not taken for it. */
+    edict_t *trees[BOT_TOWN_TREES];
+    uint32_t tree_spawn[BOT_TOWN_TREES];
+    uint32_t ntrees, nexttree; /* slots in use; the slot the next woodcutter goes to */
 } botTown_t;
 
 /* AI policy switches queried by acquisition, economy and captain decisions. */
@@ -3323,6 +3334,10 @@ struct level_locals {
     blightGrid_t blight;
     ARRAY(terrainPathEdit_t, terrain_paths); /* SetTerrainPathable edits; G_SetTerrainPathable */
     cineFilter_t cinefilter;
+    /* Move's shared path-request budget (s_move.c, #1228): seq numbers requests, served is the level.time of the last
+     * service pass and left what that pass's budget still hands out. Not saved: requests pending at a save are served
+     * at once after loading. */
+    struct { uint32_t seq, served, left; } paths;
     uint32_t framenum;
     uint32_t time;
     bool script_paused;
@@ -3506,6 +3521,7 @@ void G_PublishMessage(edict_t *, GAMEMSGTYPE, edict_t *);
 
 // g_bot.c
 bool G_BotStart(player_t *, cstring_t, botMode_t);
+void G_BotRunNow(player_t *);
 void G_BotStop(uint32_t);
 void G_BotRequestStop(uint32_t);
 void G_BotShutdown(void);
@@ -3542,6 +3558,7 @@ edict_t *G_BotTown(player_t *, int32_t);
 int32_t G_BotTownUnitCount(player_t *, uint32_t, int32_t, bool);
 bool G_BotUnitCountsAs(edict_t const *, uint32_t, bool);
 edict_t *G_BotTownMine(player_t *, int32_t);
+edict_t *G_BotTownTree(player_t *, int32_t);
 int32_t G_BotTownWithMine(player_t *);
 int32_t G_BotNextExpansion(player_t *);
 edict_t *G_BotExpansionMine(player_t *);
@@ -4318,9 +4335,6 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
 bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t level, gameCommandButton_t *button);
 void G_DisableCommandButton(gameCommandButton_t *button, gameClient_t *client, cstring_t reason);
 bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slot, gameCommandButton_t *button);
-#define COMMAND_CARD_COLUMNS 4 // cells; the command card's width, Buttonpos x 0-3
-#define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
-#define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
 uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button);
 uint8_t G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
 uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
@@ -4558,6 +4572,7 @@ jassDialogButton_t *G_JassDialogButton(handle_t);
 jassDialog_t *G_JassDialogById(uint32_t);
 jassDialogButton_t *G_JassDialogButtonById(uint32_t);
 jassDialog_t *G_JassDialogCreate(void);
+float G_DialogBoxHeight(float block);
 void G_JassDialogSetMessage(jassDialog_t *, cstring_t);
 jassDialogButton_t *G_JassDialogAddButton(jassDialog_t *, cstring_t, jassDialogButtonOptions_t const *);
 void G_JassDialogDestroy(jassDialog_t *);
@@ -4900,7 +4915,7 @@ typedef enum {
     CHAT_CHEAT_NO_VICTORY = 1u << 7, /* itvexesme: IsNoVictoryCheat, which Blizzard.j's AllowVictoryDefeat reads */
     CHAT_CHEAT_NO_DEFEAT = 1u << 8, /* strengthandhonor: IsNoDefeatCheat, read the same way */
     CHAT_CHEAT_DECAY = 1u << 9, /* iocainepowder: a corpse that begins to decay gets AI_CORPSE_FAST_DECAY (m_unit.c) */
-    CHAT_CHEAT_JOHN_GALT = 1u << 10, /* whoisjohngalt: only the toggle itself is measured (#623) */
+    CHAT_CHEAT_JOHN_GALT = 1u << 10, /* whoisjohngalt: a toggle; 1.29.2 showed no effect beyond it (#623) */
 } chatCheatFlag_t;
 #define CHAT_CHEAT_RATE 16.0f // times; 1.29.2's warpten (production) and iocainepowder (corpse decay), both measured
 bool G_PlayerChatCheat(uint32_t player, chatCheatFlag_t flag);
@@ -5466,6 +5481,10 @@ void G_SeedRandom(uint32_t seed);
 void G_DirectSeed(uint32_t seed);
 uint32_t G_DirectDraw(void);
 int32_t G_DirectInteger(int32_t low, int32_t high);
+/* How many integers GetRandomInt(low, high) picks from: |high - low| + 1, reversed bounds too (1.29.2, #1198). */
+static inline uint64_t G_RandomWidth(int32_t low, int32_t high) {
+    return (uint64_t)(high >= low ? (int64_t)high - low : (int64_t)low - high) + 1;
+}
 
 extern unitMeta_t const UnitsMetaData[];
 

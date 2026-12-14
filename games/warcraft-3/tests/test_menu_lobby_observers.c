@@ -107,9 +107,9 @@ TEST(menu_lobby_observers, full_observers_add_observer_rows_and_the_observer_tea
     T_STREQ(mlo_title(5, "RaceMenu"), "Fixture Observer");
     T_STREQ(mlo_title(5, "HandicapMenu"), "Fixture N/A");
 
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 0");
+    Cmd_ExecuteString("menu_game_setup_slot_team 0 1");
     T_ASSERT(mlo_slot(0, v) && v[4] == 1);
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 0");
+    Cmd_ExecuteString("menu_game_setup_slot_team 0 255");
     T_ASSERT(mlo_slot(0, v) && v[4] == LOBBY_TEAM_OBSERVER);
     T_STREQ(mlo_title(0, "RaceMenu"), "Fixture Observer");
     T_STREQ(mlo_title(0, "HandicapMenu"), "Fixture N/A");
@@ -118,10 +118,12 @@ TEST(menu_lobby_observers, full_observers_add_observer_rows_and_the_observer_tea
     T_ASSERT(mlo_disabled(0, "RaceMenu") && mlo_disabled(0, "ColorButton") && mlo_disabled(0, "HandicapMenu"));
     T_ASSERT(!mlo_disabled(0, "TeamButton"));
 
-    /* A computer never watches: its team button cycles the map's teams only, and an observer row takes none. */
+    /* A computer never watches: its team popup lists the map's teams only, and an observer row takes none. */
     Cmd_ExecuteString("menu_game_setup_slot_type 1 2");
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 1");
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 1");
+    Cmd_ExecuteString("menu_game_setup_slot_team 1 255");
+    T_ASSERT(mlo_slot(1, v) && v[4] == 1);
+    Cmd_ExecuteString("menu_game_setup_slot_team 1 0");
+    Cmd_ExecuteString("menu_game_setup_slot_team 1 1");
     T_ASSERT(mlo_slot(1, v) && v[4] == 1);
     T_EQ(v[5], 0u); /* seated on the first free colour: the observing host's red (issue #635) */
     captured_command[0] = '\0';
@@ -132,7 +134,7 @@ TEST(menu_lobby_observers, full_observers_add_observer_rows_and_the_observer_tea
      * Team 1 takes the next free colour. */
     FOR_LOOP(step, 24) Cmd_ExecuteString("menu_game_setup_slot_color_next 1");
     T_ASSERT(mlo_slot(1, v) && v[5] == 0);
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 0");
+    Cmd_ExecuteString("menu_game_setup_slot_team 0 0");
     T_ASSERT(mlo_slot(0, v) && v[4] == 0 && v[5] == 1);
     mlo_end(&saved);
 }
@@ -181,12 +183,12 @@ TEST(menu_lobby_observers, a_guest_watches_through_the_server) {
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
     T_STREQ(mlo_title(2, "RaceMenu"), "Fixture Observer");
     mlo_sent[0] = '\0';
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 1");
+    Cmd_ExecuteString("menu_game_setup_slot_team 1 255");
     T_STREQ(mlo_sent, "lobby_pick 1 255 1 100\n");
     state.slots[1].team = LOBBY_TEAM_OBSERVER;
     api.UpdateLobbySetup(&state);
     T_ASSERT(mlo_disabled(1, "RaceMenu") && mlo_disabled(1, "ColorButton") && !mlo_disabled(1, "TeamButton"));
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 1");
+    Cmd_ExecuteString("menu_game_setup_slot_team 1 0");
     T_STREQ(mlo_sent, "lobby_pick 1 0 1 100\n");
 
     /* Seated on the observer row, the guest has nothing to pick. */
@@ -196,7 +198,7 @@ TEST(menu_lobby_observers, a_guest_watches_through_the_server) {
     api.UpdateLobbySetup(&state);
     T_ASSERT(mlo_disabled(2, "TeamButton") && mlo_disabled(2, "RaceMenu"));
     mlo_sent[0] = '\0';
-    Cmd_ExecuteString("menu_game_setup_slot_team_next 2");
+    Cmd_ExecuteString("menu_game_setup_slot_team 2 0");
     T_STREQ(mlo_sent, "");
     Cmd_ExecuteString("menu_ingame");
     mlo_end(&saved);

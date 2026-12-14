@@ -97,7 +97,7 @@ static void OptionsGfx_Rename(frameDef_t *panel, cstring_t prefix) {
 /* Row 0 takes Display's slot, row N the place AnimQuality has below ModelDetail; both models are read before their
  * own frames move, and moving AnimQuality onto its own place changes nothing. Row 0's popup stays on the hidden
  * Display label, as Display's own does, so the column lines up with the Video page's whatever the labels say. */
-static void OptionsGfx_PlaceRows(frameDef_t *panel, cstring_t prefix) {
+void OptionsGfx_PlaceRows(frameDef_t *panel, cstring_t prefix) {
     frameDef_t *label[OPT_SLOTS], *back[OPT_SLOTS];
     frameDef_t const *res_label = OptionsGfx_Find(panel, prefix, "Resolution", "Label");
     frameDef_t const *res_back = OptionsGfx_Find(panel, prefix, "Resolution", "Backdrop");

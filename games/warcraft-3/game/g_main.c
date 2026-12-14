@@ -1365,12 +1365,14 @@ bool G_SkipCutscene(void) {
 }
 
 vec3_t G_MakeServerOrigin(float x, float y, float z_offset) {
-    return (vec3_t){ x, y, CM_GetHeightAtPoint(x, y) + CM_GetCameraHeightOffset() + z_offset };
+    return (vec3_t){ x, y, CM_GetCameraHeightAtPoint(x, y) + CM_GetCameraHeightOffset() + z_offset };
 }
 
-/* Compose an exact server camera sample; the client replaces only its terrain base with the blurred render sample. */
+/* Compose a server camera sample on the camera's smoothed ground, the one 1.29.2's GetCameraTargetPositionZ reports and
+ * the client's renderer draws on; it was the exact ground under the target, which a cliff or a bump moved by its whole
+ * height (#1233). */
 static vec3_t G_MakeCameraOrigin(gameClient_t *client, float x, float y, float z_offset) {
-    float const base = CM_GetHeightAtPoint(x, y) + CM_GetCameraHeightOffset();
+    float const base = CM_GetCameraHeightAtPoint(x, y) + CM_GetCameraHeightOffset();
     client->camera.target_height = base;
     return (vec3_t){ x, y, base + z_offset };
 }
@@ -1525,7 +1527,7 @@ static void G_UpdateCameraOrientTarget(gameClient_t *client, edict_t *target) {
     camera_target = Vector3_add(&client->camera.orient_eye,
         &(vec3_t){ direction.x * distance / length, direction.y * distance / length,
                    direction.z * distance / length });
-    base = CM_GetHeightAtPoint(camera_target.x, camera_target.y) + CM_GetCameraHeightOffset();
+    base = CM_GetCameraHeightAtPoint(camera_target.x, camera_target.y) + CM_GetCameraHeightOffset();
 
     client->camera.state.position = (vec2_t){ camera_target.x, camera_target.y };
     client->camera.state.z_offset = camera_target.z - base;
@@ -1819,6 +1821,7 @@ static void G_StartScripts(void) {
     level.scriptsStarted = true;
     jass_runevents(level.vm);
     g_running_main = false;
+    G_StampInitialCreepCamps();
     G_TestMapStart(); /* after main(): a script's own FogEnable there would turn the test's reveal back */
 
     /* Optional offline capture for map-runtime research. The game module opens
@@ -2538,10 +2541,11 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
         case PLAYER_CONNECTION_LOST:
             /* A player whose game was already decided only leaves; there is nothing to come back to. */
             if (client->jass.removed) snprintf(line, sizeof(line), "%s has left the game.", name);
-            else if (waiting) snprintf(line, sizeof(line), "Paused for %s to rejoin from Local Area Network. "
+            /* "the game list": LAN and Internet games hold slots alike (the LAN list or the Internet list) */
+            else if (waiting) snprintf(line, sizeof(line), "Paused for %s to rejoin from the game list. "
                                        "Waiting up to %u min. Choose Resume Game to play on.", name, (unsigned)hold_minutes);
             else snprintf(line, sizeof(line), "%s has lost the connection. Their slot is held for %u minutes; they can "
-                          "rejoin from the Local Area Network game list.", name, (unsigned)hold_minutes);
+                          "rejoin from the game list.", name, (unsigned)hold_minutes);
             break;
         case PLAYER_CONNECTION_RETURNED:
             G_CameraToStartLocation(client);

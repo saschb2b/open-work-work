@@ -1,4 +1,5 @@
 #include "server.h"
+#include "common/online.h"
 
 #include <stdlib.h>
 #include <time.h>
@@ -365,6 +366,7 @@ static uint64_t SV_RejoinRandom(void) {
 
 /* A new game gets a new id and forgets every token; SV_Shutdown clears it to "no LAN game". */
 void SV_RejoinReset(bool new_game) {
+    FOR_LOOP(i, MAX_PLAYERS) if (svs.rejoin.players[i].token) Online_HoldPeer(&svs.rejoin.players[i].address, false);
     memset(&svs.rejoin, 0, sizeof(svs.rejoin));
     FOR_LOOP(i, MAX_PLAYERS) svs.rejoin.players[i].client = MAX_CLIENTS;
     if (new_game) svs.rejoin.game = SV_RejoinRandom();
@@ -418,6 +420,7 @@ static void SV_RejoinGiveUp(uint32_t player) {
     slot->client = MAX_CLIENTS; /* a rejoin still loading comes too late; SV_RejoinDrop must not hold the slot again */
     slot->away = false;
     slot->gone = true;
+    Online_HoldPeer(&slot->address, false); /* an Internet player is no longer admitted once it left the room */
     if (clientnum < MAX_CLIENTS) SV_DropClient(&svs.clients[clientnum]);
     fprintf(stderr, "SV_Rejoin: player %u (%s) did not come back; the slot is given up\n", (unsigned)player, slot->name);
     ge->PlayerConnection(player, PLAYER_CONNECTION_GONE, 0);
@@ -432,7 +435,7 @@ void SV_RejoinBegin(client_t *cl) {
     char text[24];
     bool returned;
 
-    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || cl->netchan.remote_address.type != NA_IP)
+    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || !SV_RejoinRemote(&cl->netchan.remote_address))
         return;
     slot = &svs.rejoin.players[player];
     if (slot->gone) return;
@@ -442,6 +445,10 @@ void SV_RejoinBegin(client_t *cl) {
         slot->lobby_slot = cl->lobby_slot;
         snprintf(slot->name, sizeof(slot->name), "%s", cl->name);
     }
+    /* An Internet player that crashes leaves the EOS room; the host's transport keeps admitting its Product User ID
+     * while the slot is held, so the restarted game can reach the host without the (now private) room. */
+    slot->address = cl->netchan.remote_address;
+    Online_HoldPeer(&slot->address, true);
     slot->client = (uint32_t)(cl - svs.clients);
     slot->away = false;
     reliable = Netchan_Reliable(&cl->netchan);
@@ -462,7 +469,7 @@ void SV_RejoinDrop(client_t *cl) {
     uint32_t const player = cl->playernum, clientnum = (uint32_t)(cl - svs.clients), minutes = SV_RejoinMinutes();
     rejoinSlot_t *slot;
 
-    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || cl->netchan.remote_address.type != NA_IP)
+    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || !SV_RejoinRemote(&cl->netchan.remote_address))
         return;
     slot = &svs.rejoin.players[player];
     if (slot->gone) return;

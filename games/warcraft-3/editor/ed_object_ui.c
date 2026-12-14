@@ -15,6 +15,7 @@
 #include "ed_object_filter.h"
 #include "ed_object_mark.h"
 #include "ed_object_names.h"
+#include "ed_object_pick.h"
 
 /* TODO: World Editor 1.29.2's Object Editor is a window of its own code: its tree's indent, the share of the tree and
  * the field list (ED_OBJ_TREE), the colour of a changed value and its keys are not in its data, and these are not
@@ -174,6 +175,7 @@ static void Ed_ObjEdited(char *out, size_t size) {
 static void Ed_ObjCmdModify(void) {
     Ed_ObjEdited(edoe.value, sizeof(edoe.value));
     edoe.dialog = OD_FIELD, ed.dialog = DLG_OBJECT, edoe.focus = true, edoe.free = false;
+    if (Ed_PickTakes(Ed_ObjSelField()->type)) Ed_PickOpen(); /* an icon or a model: the asset picker */
 }
 
 /* The chosen field is a number with a limit: the edit without limits has something to lift. */
@@ -634,7 +636,8 @@ static void Ed_ObjNewDialog(void) {
 }
 
 void Ed_ObjDialogFrame(void) {
-    if (edoe.dialog == OD_FIELD && Ed_ObjHasField()) Ed_ObjFieldDialog();
+    if (edoe.dialog == OD_FIELD && Ed_ObjHasField() && Ed_PickTakes(Ed_ObjSelField()->type)) Ed_PickDialog(Ed_ObjSelField());
+    else if (edoe.dialog == OD_FIELD && Ed_ObjHasField()) Ed_ObjFieldDialog();
     else if (edoe.dialog == OD_NEW && ARRAY_COUNT(edoe.objs)) Ed_ObjNewDialog();
     else if (edoe.dialog == OD_FIND) Ed_ObjFindDialog();
     else Ed_ObjClose();

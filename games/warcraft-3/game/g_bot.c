@@ -894,6 +894,52 @@ edict_t *G_BotTownMine(player_t *player, int32_t town) {
     return G_BotHarvestTarget(player, town, RETURN_RESOURCE_GOLD);
 }
 
+/* The tree nearest a town: a new Wisp's job. A harvest pass's woodcutters go to G_BotNextTree's list instead. */
+edict_t *G_BotTownTree(player_t *player, int32_t town) { return G_BotHarvestTarget(player, town, RETURN_RESOURCE_LUMBER); }
+
+static bool G_BotTreeLive(botTown_t const *town, uint32_t slot) {
+    edict_t const *tree = town->trees[slot];
+    return tree->inuse && tree->spawn_time == town->tree_spawn[slot] && tree->targtype == TARG_TREE && !M_IsDead(tree);
+}
+
+/* Fills a town's woodcutting list with the BOT_TOWN_TREES live trees nearest it, nearest first. TODO(#1296):
+ * 1.29.2's list is a binary min-heap's array (each slot nearer than its children) built from an enumeration not
+ * yet known, so it can differ in order and, where trees crowd at the cut-off, in the farthest trees. */
+static void G_BotListTrees(botTown_t *town) {
+    town->ntrees = 0;
+    FILTER_EDICTS(ent, ent->inuse && ent->targtype == TARG_TREE && !M_IsDead(ent)) {
+        float dist = Vector2_distance(&town->origin, &ent->s.origin2);
+        uint32_t slot = MIN(town->ntrees, BOT_TOWN_TREES - 1);
+        if (town->ntrees == BOT_TOWN_TREES && dist >= Vector2_distance(&town->origin, &town->trees[slot]->s.origin2))
+            continue;
+        for (; slot > 0 && Vector2_distance(&town->origin, &town->trees[slot - 1]->s.origin2) > dist; slot--)
+            town->trees[slot] = town->trees[slot - 1], town->tree_spawn[slot] = town->tree_spawn[slot - 1];
+        town->trees[slot] = ent; town->tree_spawn[slot] = ent->spawn_time;
+        town->ntrees = MIN(town->ntrees + 1, BOT_TOWN_TREES);
+    }
+}
+
+/* The tree the next woodcutter of a town goes to. 1.29.2 lists the town's trees once, at its first wood pass, and
+ * sends its woodcutters to the slots in turn across passes, wrapping: five Peasants at the start took slots 1-5 and
+ * the eight of the next pass 6, 7, 8, 1, ..., 5, though the first five still cut 1-5. Trees standing up later are not
+ * listed. A dead tree's slot is passed over while no live tree is left out of the list; with one left out the list
+ * is made afresh and the turn goes on at the same slot number. Every woodcutter went to the nearest tree before. */
+static edict_t *G_BotNextTree(botTown_t *town) {
+    uint32_t live = 0;
+    for (uint32_t slot = 0; slot < town->ntrees; slot++) live += G_BotTreeLive(town, slot);
+    if (live < town->ntrees || !town->ntrees) {
+        botTown_t fresh = *town;
+        G_BotListTrees(&fresh);
+        if (fresh.ntrees > live) *town = fresh;
+    }
+    for (uint32_t tries = 0; tries < town->ntrees; tries++) {
+        uint32_t slot = town->nexttree++ % town->ntrees;
+        town->nexttree %= town->ntrees;
+        if (G_BotTreeLive(town, slot)) return town->trees[slot];
+    }
+    return NULL;
+}
+
 int32_t G_BotTownWithMine(player_t *player) {
     for (int32_t town = 0, count = G_BotTownCount(player); town < count; town++)
         if (G_BotTownMine(player, town)) return town;
@@ -1421,6 +1467,9 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
         }
         if (!best) return;
         G_BotReserveHarvester(bot, best);
+        /* A woodcutter carrying nothing takes the town's next listed tree (#1226); one carrying goes home first. */
+        if (!gold && !(best->harvest && (best->harvest->gold || best->harvest->lumber)) &&
+            !(target = G_BotNextTree(&bot->towns[town_id]))) return;
         if (G_BotGatherer(best, target)) continue;
         if ((best->harvest ? best->harvest->gold : 0))
             harvest_gold_return_to(best, town ? town : S_FindNearestResourceDropoff(best, RETURN_RESOURCE_GOLD));
@@ -3164,6 +3213,42 @@ void G_BotPause(uint32_t player, bool paused) {
     if (bot && bot->vm) bot->paused = paused;
 }
 
+/* Runs the player's script up to its next wait and the triggers of the orders it gave, then a stop, replacement or
+ * error it asked for. False when the bot is gone or replaced. */
+static bool G_BotStep(uint32_t player) {
+    bot_t *bot = level.bots + player;
+    jass_runevents(bot->vm);
+    G_RunEventsNow(); /* the script's orders reach their triggers in the frame it gave them, as in 1.29.2 (#1230) */
+#ifdef WC3_TRACE_AI
+    G_BotTraceAssaultMovement(bot);
+#endif
+    G_BOT_TRACE_WAITS(player);
+    if (bot->stop_requested) { G_BotStop(player); return false; }
+    if (bot->restart_requested) {
+        player_t *owner = bot->player;
+        botMode_t mode = bot->pending_mode;
+        char script[MAX_PATHLEN];
+        strlcpy(script, bot->pending_script, sizeof(script));
+        G_BotStop(player);
+        G_BotStart(owner, script, mode);
+        return false;
+    }
+    if (jass_rterror_pending(bot->vm)) {
+        fprintf(stderr, "WC3 AI: player %u script %s stopped: %s\n", player, bot->script, jass_rterror_message(bot->vm));
+        G_BotStop(player);
+        return false;
+    }
+    return true;
+}
+
+/* StartMeleeAI and StartCampaignAI: 1.29.2 ran the new script's main inside the native up to its first wait, the
+ * triggers of its orders too; the first harvest pass logged before the map script's next line, and a Sleep(1.0) loop
+ * came back at whole seconds after it. Ours ran main on the next frame and the triggers on the one after (#1230). */
+void G_BotRunNow(player_t *player) {
+    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
+    if (bot && bot->vm && !bot->paused && !bot->restart_requested && !jass_isrunning(bot->vm)) G_BotStep(PLAYER_NUM(player));
+}
+
 void G_BotRunFrame(void) {
     FOR_LOOP(player, MAX_PLAYERS) {
         bot_t *bot = level.bots + player;
@@ -3173,30 +3258,11 @@ void G_BotRunFrame(void) {
         if (bot->paused) continue;
         G_BotApplyRepairPolicy(bot);
         G_BotUpdateGroupFlee(bot->player);
-        jass_runevents(bot->vm);
-#ifdef WC3_TRACE_AI
-        G_BotTraceAssaultMovement(bot);
-#endif
-        G_BOT_TRACE_WAITS(player);
-        if (bot->stop_requested) { G_BotStop(player); continue; }
-        if (bot->restart_requested) {
-            player_t *owner = bot->player;
-            botMode_t mode = bot->pending_mode;
-            char script[MAX_PATHLEN];
-            strlcpy(script, bot->pending_script, sizeof(script));
-            G_BotStop(player);
-            G_BotStart(owner, script, mode);
-            continue;
-        }
-        if (jass_rterror_pending(bot->vm)) {
-            fprintf(stderr, "WC3 AI: player %u script %s stopped: %s\n", player, bot->script,
-                jass_rterror_message(bot->vm));
-            G_BotStop(player);
-            continue;
-        }
+        if (!G_BotStep(player)) continue;
         G_BotUpdateDefendPlayer(bot->player);
         G_BotUpdateIndividualFlee(bot->player);
         G_BotUpdateHeroItems(bot->player);
         G_BotGatherHome(bot);
+        G_RunEventsNow(); /* AImove at the whole second reached its triggers then in 1.29.2 (5.008 s), ours at 5.1 (#1006) */
     }
 }
