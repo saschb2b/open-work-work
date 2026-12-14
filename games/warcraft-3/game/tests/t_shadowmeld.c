@@ -59,6 +59,10 @@ static void shadowmeld_setup_as(shadowmeldFix_t *fix, uint32_t class_id) {
     ARRAY_COUNT(fix->unit->unit_state->overrides.added) = 1;
     fix->unit->stand = unit_stand;
     unit_stand(fix->unit);
+    /* The unit exists from daylight, so nightfall fades it in: one made at night hides at once (#1688). */
+    G_SetTimeOfDay(12.0f);
+    G_UpdateTimeOfDay();
+    S_RunAbilityUpdates(fix->unit);
 }
 
 static void shadowmeld_setup(shadowmeldFix_t *fix) {
@@ -174,13 +178,13 @@ TEST(wc3_shadowmeld, availability_is_scoped_to_each_shadowmeld_class) {
     akama_call = MAKE(abilityCall_t, .item = &akama);
 
     G_SetPlayerAbilityAvailable(client, ID_ASHM, false);
+    G_SetTimeOfDay(game.constants.duskTimeGameHours); /* Hide validates only at night */
+    G_UpdateTimeOfDay();
     T_ASSERT(!S_AbilityMessage(fix.unit, A_VALIDATE, &standard_call));
     T_ASSERT(S_AbilityMessage(fix.unit, A_VALIDATE, &akama_call));
     T_ASSERT(!CAbilityShadowMeld(fix.unit, A_NO_ACQUIRE, &standard_call));
     T_ASSERT(CAbilityShadowMeldAkama(fix.unit, A_NO_ACQUIRE, &akama_call));
 
-    G_SetTimeOfDay(game.constants.duskTimeGameHours);
-    G_UpdateTimeOfDay();
     T_ASSERT(!S_AbilityMessage(fix.unit, A_EXECUTE, &standard_call));
     T_ASSERT(S_AbilityMessage(fix.unit, A_EXECUTE, &akama_call));
     shadowmeld_tick(fix.unit, 1);
@@ -443,7 +447,7 @@ TEST(wc3_shadowmeld, hide_ambush_suppresses_acquisition_and_uses_same_fade) {
     shadowmeld_tick(fix.unit, 1500);
     T_ASSERT(S_ShadowMeldActive(fix.unit));
 
-    S_UnitAbilityEvent(fix.unit, A_MOVE_LEAVE);
+    S_UnitAbilityMoveLeave(fix.unit, CAbilityMove); /* it walks off; a stand or hold move keeps it (#1688) */
     T_ASSERT(!G_GetShadowMeld(fix.unit) || !G_GetShadowMeld(fix.unit)->hide_order_active);
     T_ASSERT(!S_ShadowMeldActive(fix.unit));
 
@@ -571,7 +575,8 @@ TEST(wc3_shadowmeld, hide_state_changes_invalidate_command_card) {
     shadowmeld_done(&fix);
 }
 
-TEST(wc3_shadowmeld, stop_retires_explicit_hide_then_allows_passive_refade) {
+/* 1.29.2's hidden Archer ordered to Hide and then to stop stayed hidden (probe unit-shadowmeld.j, F, #1688). */
+TEST(wc3_shadowmeld, stop_retires_explicit_hide_and_keeps_the_meld) {
     shadowmeldFix_t fix;
     shadowmeld_setup(&fix);
     G_SetTimeOfDay(game.constants.duskTimeGameHours);
@@ -585,12 +590,10 @@ TEST(wc3_shadowmeld, stop_retires_explicit_hide_then_allows_passive_refade) {
 
     T_ASSERT(unit_issueimmediateorder(fix.unit, "stop"));
     T_ASSERT(!G_GetShadowMeld(fix.unit) || !G_GetShadowMeld(fix.unit)->hide_order_active);
-    T_ASSERT(!S_ShadowMeldActive(fix.unit));
-    S_RunAbilityUpdates(fix.unit);
-    T_ASSERT(G_GetShadowMeld(fix.unit)->fading);
-    shadowmeld_tick(fix.unit, 1500);
     T_ASSERT(S_ShadowMeldActive(fix.unit));
-    T_ASSERT(!G_GetShadowMeld(fix.unit) || !G_GetShadowMeld(fix.unit)->hide_order_active);
+    S_RunAbilityUpdates(fix.unit);
+    T_ASSERT(S_ShadowMeldActive(fix.unit));
+    T_ASSERT(!S_UnitAbilityEvent(fix.unit, A_NO_ACQUIRE));
 
     shadowmeld_done(&fix);
 }

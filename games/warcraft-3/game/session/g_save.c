@@ -237,8 +237,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 106: gameEvent_t.amount and the JASS context's eventAmount, fractional damage (native 246). */
 /* Browser version 107: gleaderboard_s loses its board label and value colours, kept per row (native 247). */
 /* Browser version 108: unitOrders_t.build_paid, a build order's cost taken at the order (native 248). */
-/* Browser version 109: a morph_end thinker's freetime, a Hero morph's turn back (native 249). */
-static uint32_t const save_version = 109;
+/* Browser version 109: research_t.started, the frame a research or upgrade began (native 249). */
+/* Browser version 110: a morph_end thinker's freetime, a Hero morph's turn back (native 250). */
+static uint32_t const save_version = 110;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -406,9 +407,12 @@ static uint32_t const save_version = 109;
  * colour the rows the board has, as 1.29.2 does, so only each row's colour is kept. */
 /* Version 248 adds unitOrders_t.build_paid: the pending build order took its cost when it was given, as 1.29.2
  * does, and gives it back if the worker never starts the site (#1704). Kept by the raw orders record. */
-/* Version 249 gives a morph_end thinker's freetime a meaning: the time of a timed Hero morph's turn back, after the
+/* Version 249 adds research_t.started: the frame a research was queued or an in-place upgrade began, which gains
+ * its first step on the tick after, so it ends exactly its time later as in 1.29.2 (#1720). Kept by the raw
+ * component record. */
+/* Version 250 gives a morph_end thinker's freetime a meaning: the time of a timed Hero morph's turn back, after the
  * way back's EFFECT, or 0 before it (#1830). Kept by the raw edict record. */
-static uint32_t const save_version = 249;
+static uint32_t const save_version = 250;
 
 #endif
 

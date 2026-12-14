@@ -625,7 +625,7 @@ uint32_t GetUnitAbilityLevel(jass_t *j) {
     /* A buff rawcode answers 1 while the unit has it, a common map test for "is this unit affected". 1.29.2 read 1
      * for buffs of rank 2 and 3 abilities (auras, Wind Walk, Frost Armor; #886); this returned the rank. */
     if (whichUnit && whichUnit->unit_state && !G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) &&
-        unit_findstatus(whichUnit, (uint32_t)abilcode))
+        (unit_findstatus(whichUnit, (uint32_t)abilcode) || S_UnitHasAuraBuff(whichUnit, (uint32_t)abilcode)))
         return jass_pushinteger(j, 1);
     return jass_pushinteger(j, whichUnit ? (int32_t)G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) : 0);
 }

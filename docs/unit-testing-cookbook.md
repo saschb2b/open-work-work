@@ -89,6 +89,7 @@ State that outlived a test and broke another, and where it is reset now:
 | A queued `menu_main` or `menu_disconnected` command | ran inside a later client test's key event | the client test that sends keys drops what is queued |
 | The client canvas (window size and policy) | pixel hit tests missed the HUD | the client tests that click resolve their own |
 | `gamepad_unready_reset`, spent by an earlier frame that was not ready | the release frame was skipped | the test that needs it sets it |
+| The selected rejoin (`cl_rejoin` in `cl_rejoin.c`), set by `CL_ParseRejoin` in `client_rejoin.svc_rejoin_is_kept_with_host_and_map` | in every reverse run, `client_session.connection_reply_restarts_sequenced_netchan`'s `client_connect` downloaded `FF.w3x` instead of sending `new` (issue #1797) | the test that parses it ends with `CL_RejoinSelect(NULL)` |
 | A 2.5 s minimap ping from `net.minimap_ping_packet_reaches_generic_client_state` | the loading-minimap test drew it through a NULL `re.WorldToMinimap` and crashed | test-core's `test_client_reset` (`CL_ClearMinimap`) |
 | Layout layers and open client windows | layout draws called renderer imports the next test never set; console hit tests and `net.screen_layout_draws_client_windows` miscounted | test-core's `test_client_reset` |
 | Decoded frames in `cl_layout.c` | In reverse order, `edit_art_ignores_selection_colour` found a text child from the wrapped text test after its layer was freed | `SCR_Clear(NULL)` in `test_client_reset` after the stub canvas is ready |

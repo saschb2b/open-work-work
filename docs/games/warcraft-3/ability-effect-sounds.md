@@ -7,7 +7,7 @@ as `SND` events are in [MDX event objects](mdx-event-objects.md).
 
 ## Lookup
 
-`G_AbilitySoundAlias` (`games/warcraft-3/game/g_sound.c`) resolves a rawcode's field in this order:
+`G_AbilitySoundAlias` (`games/warcraft-3/game/audio/g_sound.c`) resolves a rawcode's field in this order:
 
 1. the rawcode's section (`FindConfigValue`: map object text, then `Units\*AbilityFunc.txt`);
 2. the section of its `AbilityData` `code`, when that differs;

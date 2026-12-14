@@ -44,6 +44,15 @@ plays in 1.29.2, so retail lets the allies buy there; until this was read, `G_Ca
 shops and selecting one of these showed an empty command card. An enemy of the owner is still refused: whether
 retail serves enemies from a player-owned `Aneu` shop is not measured (`BZ_COMPAT_GUESS`).
 
+**Everyone sees the merchandise** ([#1875](https://github.com/saschb2b/open-work-work/issues/1875)). 1.29.2 lists an
+open shop's stock on the card of whoever selects it: `tools/parity/probes/shop-card-owner.j` (Lost Temple) shows the
+same twelve cells with counts for Goblin Merchants of `Player(1)` (an enemy), `Player(15)` (an empty slot since 1.29's
+24 players, not Neutral Passive) and Neutral Passive, though `GetPlayerAlliance(..., ALLIANCE_PASSIVE)` is false both
+ways for the first two. `G_ShopShowsMerchandise` (`units/g_stock.c`, declared in `units/stock.h`) gates the card,
+its buttons and its restock refresh; `G_CanUseShop` still gates buying and the patron. The card used to follow
+`G_CanUseShop`, so input-hud.j's `Player(15)` merchant had an empty card. A unit under the black mask cannot be
+selected in 1.29.2; the probe turns fog and mask off.
+
 **DataB is a flag set.** `UI\UnitEditorData.txt [interactionFlags]` lists bits 0 (Any Unit w/Inventory), 1 (Any
 Non-Building) and 2 (Any); retail's own Ane2 row uses 16, also any unit. A unit qualifies through any flag that is
 set; a map's 3 (inventory or non-building) was read as one unknown value before, and its `Sellunits` found no buyer.
