@@ -17,6 +17,8 @@ Warcraft III assets and game data, plus the repository's own checks.
   `check`s their form and area (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md` under one
   `### ` heading per area. `make test-changelog`.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
+- `sanitizer_report.py`: the findings of a `SANITIZE=1` test log against `tests/lint/sanitizers.txt`; CI's
+  `sanitizers` job fails on a new one ([sanitizers](../docs/sanitizers.md)).
 - `oww.py`: the one front door, from any shell on Linux, macOS and Windows (it finds MSYS2 MINGW64 and the game
   data by itself; where there is no `python3`, `python tools/oww.py`). Each command prints only the complaints and
   keeps its whole output in `build/logs/`. What it starts (make, the game, a test program) it stops on every way

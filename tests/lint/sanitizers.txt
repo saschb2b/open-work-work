@@ -1,0 +1,60 @@
+# sanitizers: known findings of `SANITIZE=1 make test` (docs/sanitizers.md); this list only shrinks.
+heap-buffer-overflow SCR_GetDrawText client/cl_layout.c
+heap-buffer-overflow SCR_LayoutDrawString client/cl_scrn.c
+heap-use-after-free Ed_TrigRefsMenuItem games/warcraft-3/editor/ed_trigrefs.c
+heap-use-after-free MapTool_ObjPlace tools/maptool_objects.inc
+heap-use-after-free unknown
+odr-violation w3_misc_kinds games/warcraft-3/common/w3_misc.c
+stack-use-after-return FS_ParseSLK_Buffer games/warcraft-3/sheet/sheet.c
+stack-use-after-return SCR_MeasureSizeToContent client/cl_layout.c
+stack-use-after-return ScanSLKField games/warcraft-3/sheet/sheet.c
+stack-use-after-return Test_StringsEqual shared/test.h
+stack-use-after-return nk_layout_widget_space vendor/nuklear/src/nuklear_layout.c
+stack-use-after-return unknown
+ubsan left shift of N by N places cannot be represented in type 'int' in DDS_ParsePixelFormat renderer/r_dds.c
+ubsan left shift of negative value N in sound/s_sound.c
+ubsan load of address with insufficient space for an object of type 'const char *' in ReadField games/warcraft-3/game/g_save.c
+ubsan load of address with insufficient space for an object of type 'const char *' in games/warcraft-3/game/g_save.c
+ubsan load of misaligned address for type 'const struct uiLabel_t' in SCR_LayoutEditCaretAt client/cl_scrn.c
+ubsan load of misaligned address for type 'const uint32_t' in CMD_Button games/warcraft-3/game/g_commands.c
+ubsan load of misaligned address for type 'const uint32_t' in MSG_Write common/msg.c
+ubsan load of misaligned address for type 'const uint32_t' in games/warcraft-3/game/m_unit.c
+ubsan load of misaligned address for type 'const uint32_t' in unit_applystatus games/warcraft-3/game/m_unit.c
+ubsan load of misaligned address for type 'int' in ReadField games/warcraft-3/game/g_save.c
+ubsan load of misaligned address for type 'uint16_t' in SC_Mirror games/warcraft-3/tests/test_editor_symcentre.c
+ubsan load of misaligned address for type 'uint16_t' in SC_Wide games/warcraft-3/tests/test_editor_symcentre.c
+ubsan load of misaligned address for type 'uint32_t' in DecryptBlock common/mpq.c
+ubsan load of misaligned address for type 'uint32_t' in EncryptBlock common/mpq.c
+ubsan load of misaligned address for type 'uint32_t' in PlaceHashEntries tests/test_mpq_compression.c
+ubsan load of misaligned address for type 'uint32_t' in mpq_compression_hash_probe_stops_at_free_slot_fn tests/test_mpq_compression.c
+ubsan load of misaligned address for type 'uint32_t' in mpq_compression_protected_map_decoy_entries_fn tests/test_mpq_compression.c
+ubsan member access within misaligned address for type 'const struct uiBackdrop_t' in SCR_LayoutDrawBackdrop2 client/cl_scrn.c
+ubsan member access within misaligned address for type 'const struct uiEditBox_t' in CL_WindowApplyGates client/cl_window.c
+ubsan member access within misaligned address for type 'const struct uiEditBox_t' in CL_WindowEditValue client/cl_window.c
+ubsan member access within misaligned address for type 'const struct uiEditBox_t' in SCR_GetDrawText client/cl_layout.c
+ubsan member access within misaligned address for type 'const struct uiEditBox_t' in SCR_LayoutDrawEditBox client/cl_scrn.c
+ubsan member access within misaligned address for type 'const struct uiGlueTextButton_t' in CL_WindowGreyLabel client/cl_window.c
+ubsan member access within misaligned address for type 'const struct uiGlueTextButton_t' in SCR_LayoutGlueTextButton client/cl_scrn.c
+ubsan member access within misaligned address for type 'const struct uiLabel_t' in SCR_GetDrawText client/cl_layout.c
+ubsan member access within misaligned address for type 'const struct uiLabel_t' in SCR_LayoutDrawString client/cl_scrn.c
+ubsan member access within misaligned address for type 'const struct uiLabel_t' in layout_text client/cl_scrn.c
+ubsan member access within misaligned address for type 'const struct uiListBox_t' in CL_WindowPopupPick client/cl_window.c
+ubsan member access within misaligned address for type 'const struct uiListBox_t' in SCR_FrameRowsScroll client/cl_layout.c
+ubsan member access within misaligned address for type 'const struct uiListBox_t' in SCR_IsFrameRowsList client/cl_layout.c
+ubsan member access within misaligned address for type 'const struct uiMultiselect_t' in SCR_LayoutMultiselectEntityAt client/cl_scrn.c
+ubsan member access within misaligned address for type 'const struct uiNameTag_t' in SCR_MeasureSizeToContent client/cl_layout.c
+ubsan member access within misaligned address for type 'const struct uiNameTag_t' in client/cl_layout.c
+ubsan member access within misaligned address for type 'struct uiListBox_t' in CL_WindowApplyPopups client/cl_window.c
+ubsan null pointer passed as argument N in Ed_ScriptCopy games/warcraft-3/editor/ed_script.c
+ubsan null pointer passed as argument N in MSG_Write common/msg.c
+ubsan null pointer passed as argument N in common/msg.c
+ubsan null pointer passed as argument N in games/warcraft-3/renderer/mdx/r_mdx_buffer.c
+ubsan shift exponent N is too large for N-bit type 'int' in Mpq_AdpcmDecode common/mpq.c
+ubsan signed integer overflow: N * N cannot be represented in type 'int' in R_DrawParticles tests/test_renderer_view.c
+ubsan signed integer overflow: N * N cannot be represented in type 'int' in R_EndParticleScene tests/test_renderer_view.c
+ubsan signed integer overflow: N * N cannot be represented in type 'int' in R_RenderFrameNative renderer/r_view.c
+ubsan store to misaligned address for type 'uint16_t' in games/warcraft-3/tests/test_editor_symcentre.c
+ubsan store to misaligned address for type 'uint32_t' in DecryptBlock common/mpq.c
+ubsan store to misaligned address for type 'uint32_t' in EncryptBlock common/mpq.c
+ubsan store to misaligned address for type 'uint32_t' in PlaceHashEntries tests/test_mpq_compression.c
+ubsan store to misaligned address for type 'uint32_t' in mpq_compression_protected_map_decoy_entries_fn tests/test_mpq_compression.c

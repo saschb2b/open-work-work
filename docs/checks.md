@@ -29,6 +29,7 @@ Run the narrow check for what you touched, and the reproducer test first (the te
 | Process lifetime: `com_exit_with_parent`, how tools start and stop the game | `make test-exit-with-parent test-lan-pair` | no `openwarcraft3` of yours left running ([runtime](architecture/runtime.md#runs-that-end-with-their-parent)) |
 | What sessions leave behind: `tools/oww.py clean`, the test programs' temp folders, the shared pr-media and baseline checkouts | `make test-oww-clean test-oww-media`, `tools/oww.py test core 'test_temp_sweep.*'`, then `tools/oww.py clean` without `--yes` | the report lists only finished worktrees, ended runs' folders and idle scratch ([what sessions leave behind](running-the-game.md#what-sessions-leave-behind)) |
 | Build rules, flags, platform code, dependencies, packaging or release changes | `tools/oww.py build` (use a separate tree for different flags), then `tools/oww.py build release` (CI's `-O2 -Werror` in `build/release/`), `make lint` | no warnings, including those only emitted with optimization |
+| Buffers, parsers, byte streams, pointer lifetimes; a `sanitizers` CI finding | `tools/oww.py test SUITE PATTERN --asan` ([sanitizers](sanitizers.md)) | no `sanitizer:` line; the fixed finding deleted from `tests/lint/sanitizers.txt` |
 | A source moved, renamed or given a new shared helper | `make -j check-standalone` ([parallel unity shards](build-and-renderer-platforms.md#parallel-unity-shards)) | every source compiles on its own |
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
 | The [compiler cache](build-and-renderer-platforms.md#compiler-cache) (`tools/ccache_cc.py`) | `make test-oww-ccache`, then `tools/oww.py build` in a fresh worktree | the summary line's ccache counts: no misses on a warm cache |
@@ -55,6 +56,7 @@ ratchet down: a new finding fails, and a fixed one fails until `make lint-update
 | `function-size.txt` | C functions over 120 lines |
 | `headers.txt` | Headers that don't compile on their own |
 | `large-files.txt` | Tracked files over 1 MiB |
+| `sanitizers.txt` | ASan and UBSan findings of `SANITIZE=1 make test`, checked by CI's `sanitizers` job, not `make lint` ([sanitizers](sanitizers.md)) |
 
 Don't add to a baseline to get a change through. Split the function, include what the header uses, fix the link.
 
@@ -70,7 +72,7 @@ packing lines: put the new code in a new file, or split the function.
 | Event | Checks |
 |---|---|
 | Draft PR or documentation or website only PR | File classification, shellcheck, actionlint, lint, strict docs and site tests |
-| Ordinary code PR | Same checks plus the Linux debug build and tests |
+| Ordinary code PR | Same checks plus the Linux debug build and tests, and the [sanitizers](sanitizers.md) run |
 | Build, platform or packaging PR | Full matrix |
 | Push to `dev` | Linux debug build and tests on the integrated tree |
 | Nightly at 02:37 UTC on the default branch (`dev`) or manual CI | Full matrix |
