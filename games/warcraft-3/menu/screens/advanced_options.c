@@ -42,10 +42,10 @@ static void AdvancedOptions_AddJoin(void) {
     strlcpy(label->Name, "JoinInProgressLabel", sizeof(label->Name));
     strlcpy(adv.join->Name, "JoinInProgressCheckBox", sizeof(adv.join->Name));
     UI_SetText(label, "Join In Progress:");
-    UI_SetPoint(label, FRAMEPOINT_TOPLEFT, adv.pane.ObserversLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
-    UI_SetPoint(adv.pane.MapVisibilityLabel, FRAMEPOINT_TOPLEFT, label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
-    UI_SetPoint(adv.join, FRAMEPOINT_TOPRIGHT, adv.pane.ObserversMenu, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
-    UI_SetPoint(adv.pane.MapVisibilityMenu, FRAMEPOINT_TOPRIGHT, adv.join, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
+    UI_SetPoint(label, FRAMEPOINT_TOPLEFT, adv.pane.ObserversLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.004f);
+    UI_SetPoint(adv.pane.MapVisibilityLabel, FRAMEPOINT_TOPLEFT, label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.004f);
+    UI_SetPoint(adv.join, FRAMEPOINT_TOPRIGHT, adv.pane.ObserversMenu, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.004f);
+    UI_SetPoint(adv.pane.MapVisibilityMenu, FRAMEPOINT_TOPRIGHT, adv.join, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.004f);
 }
 
 /* Observer Delay (issue #1261, beyond 1.29.2): how far behind the game a late observer watches, so that it cannot
@@ -72,11 +72,14 @@ static void AdvancedOptions_AddDelay(void) {
     UI_MenuClearItems(menu);
     FOR_LOOP(i, sizeof(wc3_option_observer_delay) / sizeof(*wc3_option_observer_delay))
         UI_MenuAddItem(menu, wc3_option_observer_delay[i].label, (int32_t)i);
-    UI_SetPoint(label, FRAMEPOINT_TOPLEFT, above, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
-    UI_SetPoint(adv.pane.MapVisibilityLabel, FRAMEPOINT_TOPLEFT, label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
-    UI_SetPoint(adv.delay, FRAMEPOINT_TOPRIGHT, adv.join, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
-    UI_SetPoint(adv.pane.MapVisibilityMenu, FRAMEPOINT_TOPRIGHT, adv.delay, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
+    UI_SetPoint(label, FRAMEPOINT_TOPLEFT, above, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.004f);
+    UI_SetPoint(adv.pane.MapVisibilityLabel, FRAMEPOINT_TOPLEFT, label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.004f);
+    UI_SetPoint(adv.delay, FRAMEPOINT_TOPRIGHT, adv.join, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.004f);
+    UI_SetPoint(adv.pane.MapVisibilityMenu, FRAMEPOINT_TOPRIGHT, adv.delay, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.004f);
 }
+
+/* The three rows Open Work Work adds stand 0.004 apart (was 0.008 with two): the pane's Map Info button sits right under
+ * Visibility, and a third row at 0.008 overlapped it at every resolution (#2209). */
 
 /* Host Keeps Saves (#2209, beyond 1.29.2): every multiplayer save stays on the host's machine and only the host may
  * save, for games that want the fog to hold (a save is the whole world; docs/architecture/fog-leaks.md). A host rule
@@ -95,8 +98,8 @@ static void AdvancedOptions_AddSaves(void) {
     strlcpy(label->Name, "HostKeepsSavesLabel", sizeof(label->Name));
     strlcpy(adv.saves->Name, "HostKeepsSavesCheckBox", sizeof(adv.saves->Name));
     UI_SetText(label, "Host Keeps Saves:");
-    UI_SetPoint(label, FRAMEPOINT_TOPLEFT, adv.pane.MapVisibilityLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.008f);
-    UI_SetPoint(adv.saves, FRAMEPOINT_TOPRIGHT, adv.pane.MapVisibilityMenu, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.008f);
+    UI_SetPoint(label, FRAMEPOINT_TOPLEFT, adv.pane.MapVisibilityLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.004f);
+    UI_SetPoint(adv.saves, FRAMEPOINT_TOPRIGHT, adv.pane.MapVisibilityMenu, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.004f);
 }
 
 bool AdvancedOptions_Load(void) {
