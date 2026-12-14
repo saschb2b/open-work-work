@@ -54,7 +54,7 @@ The `fdfbindgen` tool (built at `build/bin/fdfbindgen`) reads one or more FDF fi
 
 **How to run — glue/menu header from MPQ:**
 ```
-mpqtool -mpq War3.mpq cat UI/FrameDef/Glue/MainMenu.fdf \
+tools/oww.py data cat --roc UI/FrameDef/Glue/MainMenu.fdf \
   | build/bin/fdfbindgen -prefix MainMenu -root MainMenuFrame \
       -load UI\\FrameDef\\Glue\\MainMenu.fdf - \
   > games/warcraft-3/menu/generated/main_menu.h
@@ -62,13 +62,13 @@ mpqtool -mpq War3.mpq cat UI/FrameDef/Glue/MainMenu.fdf \
 
 **How to run — in-game HUD header from MPQ:**
 ```
-mpqtool -mpq War3.mpq cat UI/FrameDef/UI/InfoPanelBuildingDetail.fdf \
+tools/oww.py data cat --roc UI/FrameDef/UI/InfoPanelBuildingDetail.fdf \
   | build/bin/fdfbindgen -prefix InfoPanelBuildingDetail -root InfoPanelBuildingDetail \
       -load UI\\FrameDef\\UI\\InfoPanelTemplates.fdf \
       -load UI\\FrameDef\\UI\\InfoPanelBuildingDetail.fdf - \
   > games/warcraft-3/game/generated/info_panel_building_detail.h
 ```
 
-All generated headers bind directly to frames parsed from War3.mpq FDF files. Do not generate headers from project-owned FDF files — there are none; use C code instead for frames that have no MPQ equivalent.
+All generated headers bind directly to frames parsed from War3.mpq FDF files (`--roc` reads the copy Reign of Chaos loads). Do not generate headers from project-owned FDF files — there are none; use C code instead for frames that have no MPQ equivalent.
 
 Key flags: `-prefix <Name>` sets the struct and function prefix; `-root <FrameName>` selects which top-level frame becomes the binding root; `-optional-root <FrameName>` adds an additional root that is allowed to be absent; `-optional-children` suppresses missing-child errors for frames that may not appear in all archive variants (e.g. TFT-only frames).

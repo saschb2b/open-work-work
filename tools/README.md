@@ -10,8 +10,9 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `site_parity.py`: builds the [parity evidence](../docs/website.md#parity-evidence) for both the homepage and report.
 - `site_history.py`: combines [reviewed cases and GitHub reports](../docs/website.md#parity-history) into the history chart.
 
-- `changelog.py`: prints the unreleased changelog entries (`changelog.d/`, one file per pull request), `check`s
-  their form (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md`. `make test-changelog`.
+- `changelog.py`: prints the unreleased changelog entries (`changelog.d/<area>/`, one file per pull request) by area,
+  `check`s their form and area (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md` under one
+  `### ` heading per area. `make test-changelog`.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
 - `oww.py`: the one front door, from any shell on Linux, macOS and Windows (it finds MSYS2 MINGW64 and the game
   data by itself; where there is no `python3`, `python tools/oww.py`). Each command prints only the complaints and
@@ -26,13 +27,25 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `build [build|check|check-<module>|test|lint|release|<any make arguments>]`: `check` runs every module through
     the compiler's front end only (seconds), `release` is CI's `-O2 -Werror` build in `build/release/`, which leaves
     the debug tree as it is;
-  - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN;
+  - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN, after
+    building every prerequisite make's database names for that target (the tools its tests start included;
+    `tests/test_oww_test.py`);
+  - `data cat|ls|find|grep|slk|str|img` (`oww_data.py`): any retail file as the engine loads it, in its archive order
+    for TFT or `--roc`, a map first with `--map`; an SLK row with its profile section, a string key, a BLP as PNG
+    ([diagnostic tools](../docs/diagnostic-tools.md#retail-data)). `tests/test_oww_data.py`;
   - `linux [--reset] <make arguments>`: the same make in CI's Linux image (Docker), incremental in a volume of this
     checkout, for the suites that need Linux on a Windows machine;
   - `docs`: CI's `mkdocs build --strict`, with mkdocs from `PATH` or in a Python container where it is not installed;
   - `shot [menu|menu_<scene>|Maps/...]`: a frame with your own data (`.wc3data` or `WC3DATA`); `--home DIR` runs it
     with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
     (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
+    `--base [REF]` also shoots it with REF's build (default: the merge-base with `origin/dev`) from a detached
+    worktree kept in `build/baseline/src` (`oww_compare.py`);
+  - `compare A B [C] [--labels ...] [--crop x,y,w,h] [--zoom N]`: one labelled side-by-side JPEG and A's and B's
+    mean and largest difference and changed box (`oww_compare.py`, Pillow);
+  - `media PR FILE...`: pictures onto the `pr-media` branch under `pr-PR/`, printing the SHA-pinned URLs and the
+    PR's table (`oww_media.py`, [pull requests](../docs/pull-requests.md#the-pr-media-branch)).
+    `tests/test_oww_compare.py` and `tests/test_oww_media.py`, `make test-oww-media`;
   - `tick Maps/... [--ticks N] [--runs N] [--budget-ms MS]`: the server tick of one map, tick by tick, in the release
     build with `-com_fast_forward`: mean, p50, p95, p99 and max of the tick and of each part (JASS, entities,
     pathing, fog, snapshots, ...), a CSV in `build/logs/`, exit 1 over the budget (`oww_tick.py`,
@@ -48,6 +61,10 @@ Warcraft III assets and game data, plus the repository's own checks.
     not predict.
   - `misc [map ...]`: `maptool -misc` over the same maps; sums the keys of their `war3mapMisc.txt` and
     `war3mapSkin.txt` and prints the maps with a key the editor's text edit would lose.
+  - `trace SUITE|game [PATTERN] --at LOC [FORMAT] EXPR ... | --break LOC | --watch EXPR`: values at source lines
+    of a test or a game run under gdb, without editing or rebuilding code (`oww_trace.py`,
+    [print values without editing code](../docs/diagnostic-tools.md#print-values-without-editing-code)).
+    `tests/test_oww_trace.py`.
   - `editor [--launch] [--shot] CMD ...`: drives a live map editor window over its atomic AI bridge mailbox
     (`oww_editor.py`, [AI bridge](../docs/editor/ai-bridge.md)).
   - `queue [--claim auto|AREA | --release]`: group GitHub bugs and parity work, reserve a batch across local
@@ -64,10 +81,9 @@ Warcraft III assets and game data, plus the repository's own checks.
     record the screen (ffmpeg) and the game's sound (a PipeWire sink of the run's own)
     ([recording](../docs/retail-measurement.md#recording-the-screen-and-the-sound)).
 - `oww_editor.py`: cross-platform client for the map editor's live AI bridge (`session.json`, `request.cmd` ->
-  `response.json`), used by `oww.py editor` and `oww_mcp.py`. `tests/test_oww_editor.py`.
+  `response.json`), used by `oww.py editor`. `tests/test_oww_editor.py`.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
   starts `gcc`, `make` or `git`.
-- `oww_mcp.py`: `doctor`, `build`, `test`, `shot`, `editor_launch` and `editor_run` as MCP tools, registered in `.mcp.json`.
 - `pr_merge.py`: `pr_merge.py --arm N` turns on auto-merge for pull request N (GitHub merges it once the CI jobs
   that `dev`'s ruleset requires pass); `pr_merge.py N` makes the checks of [Merging](../docs/pull-requests.md#merging) and merges pull
   request N into `dev`: no conflict and no file both sides changed, every check of the head commit finished and
@@ -98,7 +114,7 @@ below this index.
 | Tool | What it is for |
 |---|---|
 | `ability_map` | Ability rawcodes to Game.dll C++ class names ([diagnostic tools](../docs/diagnostic-tools.md)) |
-| `blp2jpg` | BLP textures, loose or from MPQs, to JPEG, to look at them |
+| `blp2jpg` | BLP (BLP1 JPEG and paletted, BLP2) and TGA, loose or from MPQs, to JPEG or (`-o x.png`) PNG; `oww.py data img` calls it |
 | `blpgen`, `mdxgen` | Deterministic BLP and MDX fixtures for `build/tests/tests.mpq` (`make test-assets`) |
 | `imgdiff` | Image compare for the golden renders ([parity harness](parity/README.md)) |
 | `jass.c` | The standalone JASS interpreter, built as `build/bin/jass` |
@@ -162,7 +178,8 @@ demo and TFT 1.29.2.9231 builds by SHA-256. See the
 Archive utility for MPQ files.
 
 Use it to list contents, dump files, inspect image headers, or create and
-pack test archives.
+pack test archives. To read a retail file as the game loads it (the right archive of several, the edition filter, a
+map first), use `tools/oww.py data` instead; it runs this tool on each archive.
 
 Syntax:
 
@@ -173,6 +190,8 @@ build/bin/mpqtool -mpq "<archive.mpq>" <command> [args...]
 Commands:
 
 - `ls [path]` list archive entries under a path
+- `list` every listed file's whole name, one a line
+- `size <file>` the file's size through the hash table, as the engine opens it; exit 1 when the archive lacks it
 - `cat <file>` print a file to stdout
 - `info <file>` show file size, flags, and compression state
 - `imginfo <file>` inspect texture metadata

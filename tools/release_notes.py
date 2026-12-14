@@ -52,6 +52,8 @@ def main():
     found = source(tag)
     if not found:
         sys.exit(f"CHANGELOG.md has no section for {tag[1:]}")
+    if found[0] == "page" and "TODO" in found[1]:
+        sys.exit(f"docs/releases/{tag}.md still holds a TODO from `tools/changelog.py notes`: fill it in first")
     print(at_tag(found[1], tag) if found[0] == "page" else found[1])
 
 

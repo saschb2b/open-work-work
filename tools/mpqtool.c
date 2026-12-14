@@ -34,6 +34,8 @@ static void usage(void) {
     fprintf(stderr,
         "Usage:\n"
         "  mpqtool -mpq <archive.mpq> ls [path]\n"
+        "  mpqtool -mpq <archive.mpq> list\n"
+        "  mpqtool -mpq <archive.mpq> size <file>\n"
         "  mpqtool -mpq <archive.mpq> cat <file>\n"
         "  mpqtool -mpq <archive.mpq> info <file>\n"
         "  mpqtool -mpq <archive.mpq> imginfo <file>\n"
@@ -287,6 +289,29 @@ static int entry_cmp(void const *a, void const *b) {
 #else
     return strcasecmp(ea->name, eb->name);
 #endif
+}
+
+/* Every listed file's whole name, one a line: tools/oww.py data builds its merged view of the archives from it. */
+static int cmd_list(handle_t archive) {
+    sfileFindData_t fd;
+    handle_t hfind = SFileFindFirstFile(archive, "*", &fd, NULL);
+
+    if (!hfind) return 0;
+    do printf("%s\n", fd.cFileName);
+    while (SFileFindNextFile(hfind, &fd));
+    SFileFindClose(hfind);
+    return 0;
+}
+
+/* The file's size through the hash table, as the engine opens a file (a name the listfile lacks is found too);
+ * exit 1 when the archive does not hold it. */
+static int cmd_size(handle_t archive, char const *file_path) {
+    handle_t file;
+
+    if (!SFileOpenFileEx(archive, file_path, SFILE_OPEN_FROM_MPQ, &file)) return 1;
+    printf("%u\n", (unsigned)SFileGetFileSize(file, NULL));
+    SFileCloseFile(file);
+    return 0;
 }
 
 static int cmd_cat(handle_t archive, char const *file_path) {
@@ -588,8 +613,11 @@ static void data_collect_archive(cstring_t path, void *ud) {
     data_archive_count++;
 }
 
+/* FS_ComparePaths: by file name, then by path. This compared whole paths, so Movies\*.mpq sorted before War3.mpq by
+ * the folder's name rather than by their own. */
 static int data_path_cmp(void const *a, void const *b) {
-    return strcasecmp((char const *)a, (char const *)b);
+    int cmp = strcasecmp(Tool_PathBasename((char const *)a), Tool_PathBasename((char const *)b));
+    return cmp ? cmp : strcasecmp((char const *)a, (char const *)b);
 }
 
 static bool data_open_archives(char const *data_dir) {
@@ -828,6 +856,14 @@ int main(int argc, char **argv) {
         rc = cmd_grep(archive, arg, extra && extra_count > 0 ? extra[0] : NULL);
     } else if (strcmp(cmd, "ls") == 0) {
         rc = cmd_ls(archive, arg ? arg : "");
+    } else if (strcmp(cmd, "list") == 0) {
+        rc = cmd_list(archive);
+    } else if (strcmp(cmd, "size") == 0 && arg) {
+        char path[512];
+        snprintf(path, sizeof(path), "%s", arg);
+        Tool_NormalizeSlashes(path, '\\');
+        Tool_TrimEdgeSlashes(path);
+        rc = cmd_size(archive, path);
     } else if (strcmp(cmd, "cat") == 0) {
         char path[512];
         if (!arg) {

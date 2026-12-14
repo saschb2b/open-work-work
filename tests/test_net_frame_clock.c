@@ -1,5 +1,5 @@
 /* test_net_frame_clock.c — entityState_t.flags EF_FRAME_CLOCK, a running animation the renderer advances between two
- * snapshots, crosses the wire and leaves it again (protocol 67, docs/games/warcraft-3/doodad-animation.md). */
+ * snapshots, crosses the wire and leaves it again (protocol 68, docs/games/warcraft-3/doodad-animation.md). */
 #include "test.h"
 #include "../common/common.h"
 

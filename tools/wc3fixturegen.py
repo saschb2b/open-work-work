@@ -6,6 +6,7 @@
     wc3fixturegen.py <dir> forces          four players in two named forces, two users and two computers
     wc3fixturegen.py <dir> fixedcpu        two users against two computers under Fixed Player Settings
     wc3fixturegen.py <dir> plain           the transport map without Use Custom Forces
+    wc3fixturegen.py <dir> solo            one user against a computer under Fixed Player Settings, a mission's shape
     wc3fixturegen.py <dir> lobby|direct|adjustable    five-player map launch fixture
     wc3fixturegen.py <dir> scenario        two-player map whose war3map.j is in World Editor's form, for maptool -scenario
     wc3fixturegen.py <dir> regions         the direct launch map with an empty war3map.w3r and war3map.w3c
@@ -670,6 +671,10 @@ if __name__ == "__main__":
                   "    call SetPlayerRaceSelectable(Player(3), true)\nendfunction\n")
         generate(target, "Fixed computer", (1, 1, 2, 2), script, 0x60, (1, 2, 4, 3),
                  teams=(("Heroes", 3), ("Denizens", 12)), player_flags=(1, 1, 1, 3))
+    elif kind == "solo":
+        # A campaign mission's shape: one User slot and a computer under Fixed Player Settings, so a network lobby
+        # offers the row that shares the User player (co-op campaign, docs/games/warcraft-3/coop-campaign.md).
+        generate(target, "One user fixture", (1, 2), TRANSPORT_SCRIPT, 0x60, (1, 2), teams=(("Alliance", 1), ("Horde", 2)))
     elif kind == "forces":
         # Two User slots in the force "Defenders" and two Computer slots (W3I type 2) in "Spawns", for the lobby's
         # slot list, which names each force over its slots.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for tools/oww_editor.py and the MCP editor tools in tools/oww_mcp.py."""
+"""Unit tests for tools/oww_editor.py, the live editor bridge client behind tools/oww.py editor."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import oww_editor  # noqa: E402
-import oww_mcp  # noqa: E402
 
 
 class FakeBridge:
@@ -103,7 +102,7 @@ class EditorBridgeClientTest(unittest.TestCase):
             finally:
                 fake.close()
 
-    def test_send_and_mcp_editor_run_roundtrip(self):
+    def test_send_and_run_commands_roundtrip(self):
         with tempfile.TemporaryDirectory() as td:
             bdir = Path(td) / "bridge"
             seen = []
@@ -122,13 +121,13 @@ class EditorBridgeClientTest(unittest.TestCase):
                 self.assertEqual(len(lines), 2)
                 self.assertIn("id", data)
 
-                content, is_err = oww_mcp.call("editor_run", {"commands": ["ed_info"], "bridge": str(bdir)})
-                self.assertFalse(is_err)
-                self.assertIn("info map=", content[0]["text"])
+                ok, text, _ = oww_editor.run_commands(["ed_info"], bdir, timeout=3.0)
+                self.assertTrue(ok)
+                self.assertIn("info map=", text)
 
-                content, is_err = oww_mcp.call("editor_run", {"commands": ["ed_bad"], "bridge": str(bdir)})
-                self.assertTrue(is_err)
-                self.assertIn("error: bad command", content[0]["text"])
+                ok, text, _ = oww_editor.run_commands(["ed_bad"], bdir, timeout=3.0)
+                self.assertFalse(ok)
+                self.assertIn("error: bad command", text)
             finally:
                 fake.close()
 
@@ -142,9 +141,8 @@ class EditorBridgeClientTest(unittest.TestCase):
                 ok, _, _ = oww_editor.run_commands(["ed_doodad LTlt 0 0", "ed_doodad LTlt 64 0"], bdir, timeout=3.0)
                 self.assertTrue(ok)
                 self.assertEqual(seen[-1], ["ed_begin", "ed_doodad LTlt 0 0", "ed_doodad LTlt 64 0", "ed_end"])
-                content, is_err = oww_mcp.call("editor_run", {"commands": ["ed_info"], "bridge": str(bdir),
-                                                              "batch": False})
-                self.assertFalse(is_err)
+                ok, _, _ = oww_editor.run_commands(["ed_info"], bdir, timeout=3.0, batch=False)
+                self.assertTrue(ok)
                 self.assertEqual(seen[-1], ["ed_info"])
             finally:
                 fake.close()
@@ -162,23 +160,14 @@ class EditorBridgeClientTest(unittest.TestCase):
                 ok, _, _ = oww_editor.run_commands(["ed_doodad LTlt 0 0"], bdir, timeout=3.0, intent="Shop area")
                 self.assertTrue(ok)
                 self.assertEqual(seen[-1], ['ed_begin "Shop area"', "ed_doodad LTlt 0 0", "ed_end"])
-                content, is_err = oww_mcp.call("editor_run", {"commands": ["ed_info"], "bridge": str(bdir),
-                                                              "intent": 'Say "hi"\nnow'})
-                self.assertFalse(is_err)
+                ok, _, _ = oww_editor.run_commands(["ed_info"], bdir, timeout=3.0, intent='Say "hi"\nnow')
+                self.assertTrue(ok)
                 self.assertEqual(seen[-1], ["ed_begin \"Say 'hi' now\"", "ed_info", "ed_end"])
-                content, is_err = oww_mcp.call("editor_run", {"commands": ["ed_info"], "bridge": str(bdir),
-                                                              "intent": "ignored", "batch": False})
+                oww_editor.run_commands(["ed_info"], bdir, timeout=3.0, intent="ignored", batch=False)
                 self.assertEqual(seen[-1], ["ed_info"])
             finally:
                 fake.close()
         self.assertEqual(oww_editor.batched("ed_info", "x" * 100), f'ed_begin "{"x" * 63}"\ned_info\ned_end')
-        schema = next(t for t in oww_mcp.TOOLS if t["name"] == "editor_run")["inputSchema"]["properties"]
-        self.assertIn("intent", schema)
-
-    def test_mcp_lists_editor_tools(self):
-        names = {t["name"] for t in oww_mcp.TOOLS}
-        self.assertIn("editor_launch", names)
-        self.assertIn("editor_run", names)
 
 
 if __name__ == "__main__":

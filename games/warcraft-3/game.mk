@@ -350,10 +350,27 @@ test-oww-retail:
 test-oww-clicks:
 	python3 tests/test_oww_clicks.py
 
+# tools/oww.py data reads retail files in the engine's archive order, over made-up archives (tools/oww_data.py).
+.PHONY: test-oww-data
+test-oww-data: mpqtool blp2jpg
+	python3 tests/test_oww_data.py
+
+# `oww.py compare` measures and composes made-up pictures; `oww.py media` pushes them to pr-media in a local bare
+# repository standing in for origin (tools/oww_compare.py, tools/oww_media.py).
+.PHONY: test-oww-media
+test-oww-media:
+	python3 tests/test_oww_compare.py
+	python3 tests/test_oww_media.py
+
 # The server tick benchmark's parsing, percentiles and budget (tools/oww_tick.py), on made-up engine lines.
 .PHONY: test-oww-tick
 test-oww-tick:
 	python3 tests/test_oww_tick.py
+
+# tools/oww.py test SUITE PATTERN builds what make test-<suite> builds first (tools/oww.py make_prerequisites).
+.PHONY: test-oww-test
+test-oww-test:
+	python3 tests/test_oww_test.py
 
 # The docs site's editor section, filled from docs/editor.md's Pages table (tools/mkdocs_editor_nav.py).
 .PHONY: test-mkdocs-editor-nav
@@ -468,6 +485,7 @@ test-exit-with-parent: $(BINARY) $(WC3_TEST_BINARY) test-assets
 	python3 tests/test_exit_with_parent.py --binary $(BINARY) --tests-binary $(WC3_TEST_BINARY) --data $(TESTS_DIR)
 	python3 tests/test_oww_owned.py
 	python3 tests/test_oww_editor.py
+	python3 tests/test_oww_trace.py
 
 # process_ suites load whole maps through SV_Map and own their process, so a
 # `*` run skips them; each launch path runs in its own process here.
@@ -533,6 +551,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_fdf.c \
 	$(WC3_TEST_DIR)/test_menu_fonts.c \
 	$(WC3_TEST_DIR)/test_menu_hotkeys.c \
+	$(WC3_TEST_DIR)/test_menu_join_in_progress.c \
 	$(WC3_TEST_DIR)/test_menu_lan_after_game.c $(WC3_TEST_DIR)/test_menu_lan_count.c $(WC3_TEST_DIR)/test_menu_lan_game_name.c $(WC3_TEST_DIR)/test_menu_lan_options.c $(WC3_TEST_DIR)/test_menu_lobby_chat.c $(WC3_TEST_DIR)/test_menu_lobby_open_rows.c \
 	$(WC3_TEST_DIR)/test_menu_lan_details.c \
 	$(WC3_TEST_DIR)/test_menu_lan_load.c \
@@ -549,8 +568,10 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_picks.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_races.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_seats.c \
+	$(WC3_TEST_DIR)/test_menu_lobby_shared.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_start.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_summary.c \
+	$(WC3_TEST_DIR)/test_menu_lobby_summary_defaults.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_team_popup.c \
 	$(WC3_TEST_DIR)/test_menu_options_layout.c \
 	$(WC3_TEST_DIR)/test_menu_oracle.c \
@@ -574,7 +595,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-oww-retail test-oww-clicks test-oww-tick test-mkdocs-editor-nav test-wc3-map-audit test-wc3-campaign-complete test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-menu-boundary test-game-abi-boundary test-wire-abi test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lint test-lan-pair test-pr-merge test-oww-retail test-oww-clicks test-oww-media test-oww-tick test-oww-test test-oww-data test-mkdocs-editor-nav test-wc3-map-audit test-wc3-campaign-complete test-eos-release test-linux-media-release test-windows-bundle test-macos-packaging test-menu-boundary test-game-abi-boundary test-wire-abi test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		test-site $(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas test-renderer-fow \
 		test-menu test-wc3-engine test-wc3-map-launch test-exit-with-parent test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
@@ -608,7 +629,7 @@ include $(WC3_DIR)/commands.mk
 $(eval $(call test_schema,test-sound,$(CLIENT_HEADERS) $(COMMON_HEADERS) sound/s_local.h vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(CFLAGS) -I$(WC3_DIR) -DBZ_TESTS -DTRUE=1 -DFALSE=0,$(BIN_DIR)/test_sound$(EXE_EXT),tests/test_runner.c tests/test_sound.c tests/test_sound_menu_ambient.c tests/test_sound_mix.c client/cl_sound.c sound/s_sound.c sound/s_mp3.c shared/test.c,$(LIBS) -lm,))
 # The MP3 fallback decoder is what this suite tests, so it builds without BZ_FFMPEG even when FFMPEG=1.
 $(eval $(call test_schema,test-music-mp3,client/cl_music.c vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS -ffunction-sections -fdata-sections,$(BIN_DIR)/test_music_mp3$(EXE_EXT),tests/test_runner.c tests/test_music_mp3.c sound/s_mp3.c shared/test.c,$(TEST_GC_SECTIONS) $(LIBS) -lm,))
-$(eval $(call test_schema,test-server-net,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_server_net$(EXE_EXT),tests/test_runner.c $(WC3_TEST_DIR)/test_server_net.c $(WC3_TEST_DIR)/test_server_net_traffic.c $(WC3_TEST_DIR)/test_server_paused_frame.c $(WC3_TEST_DIR)/test_server_scenery_frame.c $(WC3_TEST_DIR)/test_server_sound_index.c $(WC3_TEST_DIR)/test_server_lobby_countdown.c $(WC3_TEST_DIR)/test_server_lobby_join.c $(WC3_TEST_DIR)/test_server_lobby_picks.c $(WC3_TEST_DIR)/test_server_lobby_seats.c $(WC3_TEST_DIR)/test_server_lobby_seat_cycle.c $(WC3_TEST_DIR)/test_server_lobby_observer_seats.c $(WC3_TEST_DIR)/test_server_lan_count.c $(WC3_TEST_DIR)/test_server_lan_host.c $(WC3_TEST_DIR)/test_server_lan_options.c $(WC3_TEST_DIR)/test_server_rejoin_eos.c $(wildcard $(WC3_TEST_DIR)/test_server_replay*.c) $(WC3_TEST_DIR)/test_server_save_transfer.c $(WC3_TEST_DIR)/test_server_user_text.c $(wildcard $(WC3_TEST_DIR)/test_server_client_local*.c) $(WC3_TEST_DIR)/test_client_stubs.c client/cl_canvas.c client/cl_mapxfer.c server/sv_init.c server/sv_lan.c server/sv_savexfer.c server/sv_lobby_load.c $(WC3_TEST_DIR)/test_server_lobby_load.c server/sv_main.c server/sv_lobby.c server/sv_lobby_countdown.c server/sv_lobby_picks.c server/sv_replay.c server/sv_send.c server/sv_ents.c server/sv_parse.c server/sv_user.c common/net.c common/msg.c common/online_packet.c common/replay.c common/replay_record.c client/cl_parse.c client/cl_replay_record.c client/cl_replay.c client/cl_replay_bar.c client/cl_layout.c client/cl_quick_cast.c client/cl_scrn.c client/cl_window.c client/cl_minimap.c client/cl_scene_fog.c client/cl_fps.c client/keys.c client/cl_control_groups.c,-lsheet -lshared -lm -lz $(NET_LIBS),,test-assets))
+$(eval $(call test_schema,test-server-net,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_server_net$(EXE_EXT),tests/test_runner.c $(WC3_TEST_DIR)/test_server_net.c $(WC3_TEST_DIR)/test_server_net_traffic.c $(WC3_TEST_DIR)/test_server_paused_frame.c $(WC3_TEST_DIR)/test_server_scenery_frame.c $(WC3_TEST_DIR)/test_server_sound_index.c $(WC3_TEST_DIR)/test_server_lobby_countdown.c $(WC3_TEST_DIR)/test_server_lobby_join.c $(WC3_TEST_DIR)/test_server_lobby_picks.c $(WC3_TEST_DIR)/test_server_lobby_seats.c $(WC3_TEST_DIR)/test_server_lobby_seat_cycle.c $(WC3_TEST_DIR)/test_server_lobby_observer_seats.c $(WC3_TEST_DIR)/test_server_lan_count.c $(WC3_TEST_DIR)/test_server_lan_host.c $(WC3_TEST_DIR)/test_server_lan_options.c $(WC3_TEST_DIR)/test_server_observer_join.c $(WC3_TEST_DIR)/test_server_rejoin_eos.c $(wildcard $(WC3_TEST_DIR)/test_server_replay*.c) $(WC3_TEST_DIR)/test_server_save_transfer.c $(WC3_TEST_DIR)/test_server_user_text.c $(wildcard $(WC3_TEST_DIR)/test_server_client_local*.c) $(wildcard $(WC3_TEST_DIR)/test_server_shared_seat*.c) $(WC3_TEST_DIR)/test_client_stubs.c client/cl_canvas.c client/cl_mapxfer.c server/sv_init.c server/sv_lan.c server/sv_observe.c server/sv_savexfer.c server/sv_lobby_load.c $(WC3_TEST_DIR)/test_server_lobby_load.c server/sv_main.c server/sv_lobby.c server/sv_lobby_countdown.c server/sv_lobby_picks.c server/sv_replay.c server/sv_send.c server/sv_ents.c server/sv_parse.c server/sv_user.c common/net.c common/msg.c common/online_packet.c common/replay.c common/replay_record.c client/cl_parse.c client/cl_replay_record.c client/cl_replay.c client/cl_replay_bar.c client/cl_layout.c client/cl_quick_cast.c client/cl_scrn.c client/cl_window.c client/cl_minimap.c client/cl_scene_fog.c client/cl_fps.c client/keys.c client/cl_control_groups.c,-lsheet -lshared -lm -lz $(NET_LIBS),,test-assets))
 $(eval $(call test_schema,test-renderer-model,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS) -Wno-unused-function -DBZ_TESTS -DBZ_MDX_RIBBON_HEADLESS -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_model$(EXE_EXT),tests/test_runner.c tests/test_renderer_model.c tests/test_renderer_forget.c tests/test_renderer_frame_clock.c tests/test_renderer_game.c tests/test_renderer_player_colors.c tests/test_renderer_prem.c tests/test_renderer_tile_layers.c tests/test_renderer_view_blend_light.c common/mpq.c renderer/r_model.c renderer/r_trail.c $(WC3_DIR)/renderer/mdx/r_mdx_anim.c $(WC3_DIR)/renderer/mdx/r_mdx_clock.c $(WC3_DIR)/renderer/mdx/r_mdx_interpolation.c $(WC3_DIR)/renderer/mdx/r_mdx_light.c $(WC3_DIR)/renderer/mdx/r_mdx_particles.c $(WC3_DIR)/renderer/mdx/r_mdx_prem.c $(WC3_DIR)/renderer/mdx/r_mdx_ribbons.c $(WC3_DIR)/renderer/w3m/r_war3map_special.c,$(TEST_GC_SECTIONS) -lsheet -lshared -lm -lz $(LIBS),,test-assets))
 $(eval $(call test_schema,test-mdx-geoset,$(SHARED_LIB) $(WC3_DIR)/renderer/mdx/r_mdx_geoset.c $(WC3_DIR)/renderer/mdx/r_mdx_instance.c $(WC3_DIR)/renderer/mdx/r_mdx.h tests/test_mdx_layer_alpha.inc,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_mdx_geoset$(EXE_EXT),tests/test_runner.c tests/test_mdx_geoset.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-mdx-texture,$(RENDERER_LIB) $(SHARED_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_mdx_texture$(EXE_EXT),tests/test_runner.c tests/test_mdx_texture.c,-lrenderer -lshared -lm $(LIBS),))
@@ -709,7 +730,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/TestUI/RaceConfig.w3m pack \
 		$(TESTS_RES_DIR)/FixedMap/war3map.w3i war3map.w3i $(TESTS_SRC_DIR)/TestUI/RaceConfig.j war3map.j
 	@# The lobby's slot list: Forces.w3m names two forces over their slots, Plain.w3m has none (wc3fixturegen.py).
-	@for kind in forces fixedcpu plain; do \
+	@for kind in forces fixedcpu plain solo; do \
 		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/SlotListMap-$$kind $$kind || exit 1; \
 		set --; for f in $(TESTS_RES_DIR)/SlotListMap-$$kind/*; do \
 			set -- "$$@" "$$f" "$${f##*/}"; done; \

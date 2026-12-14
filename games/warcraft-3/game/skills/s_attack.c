@@ -1399,6 +1399,13 @@ static float attack_backswing_remaining(edict_t const *ent) {
     return remaining > 0 ? remaining / 1000.0f : 0.0f;
 }
 
+/* Fix (#1149): between two swings the attacker stands through its backswing, then chases a target beyond its weapon's
+ * range at once, during the cooldown, and stops within that range, as in 1.29.2
+ * (tools/parity/probes/attack-cooldown-chase.j): a Rock Golem whose Peasant was put 200 beyond its edge at the hit
+ * walked 0.3 to 0.35 s after it and stopped 95 away, a ranged troll at 494 of its 500. Here the cooldown and the
+ * chase counted RngBuff as range, so the Golem stood out its 1.35 s cooldown and a fleeing Peasant got away. */
+static bool attack_holds_backswing(edict_t const *ent) { return attack_backswing_remaining(ent) > 0.0f; }
+
 static void damage_target(edict_t *ent) {
     if (S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) return;
@@ -1502,6 +1509,7 @@ static void ai_melee(edict_t *ent) {
      * still starts only within the base range, and the backswing after the hit keeps it. */
     if ((ent->wait > 0.0f ? attack_target_out_of_swing_range(ent) : attack_target_out_of_base_range(ent)) ||
         attack_target_too_close(ent)) {
+        if (ent->wait <= 0.0f && attack_holds_backswing(ent)) return; /* the hit is dealt: stand out the backswing */
         ent->wait = 0.0f;
         attack_walk(ent);
         return;
@@ -1723,17 +1731,11 @@ static void ai_melee_cooldown(edict_t *ent) {
     if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn(ent); /* follow the target between swings; the next one waits for the turn */
-    if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
+    if (attack_holds_backswing(ent)) return;
+    if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
         attack_walk(ent);
-    } else if (ready && lag >= 0) {
-        /* RngBuff disappears exactly when the weapon becomes ready.  Recheck
-         * true range before starting the next swing so the buffer cannot turn
-         * into extra firing range. */
-        if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
-            attack_walk(ent);
-        else
-            attack_swing(ent, attack_melee, lag);
-    }
+    else if (ready && lag >= 0)
+        attack_swing(ent, attack_melee, lag);
 }
 
 static void ai_ranged_cooldown(edict_t *ent) {
@@ -1747,14 +1749,11 @@ static void ai_ranged_cooldown(edict_t *ent) {
     if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn(ent); /* as ai_melee_cooldown: turn between shots, fire only when facing */
-    if (attack_target_out_of_range(ent) || attack_target_too_close(ent)) {
+    if (attack_holds_backswing(ent)) return;
+    if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
         attack_walk(ent);
-    } else if (ready && lag >= 0) {
-        if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
-            attack_walk(ent);
-        else
-            attack_swing(ent, attack_ranged, lag);
-    }
+    else if (ready && lag >= 0)
+        attack_swing(ent, attack_ranged, lag);
 }
 
 static void ai_attack_walk(edict_t *ent) {
@@ -1768,8 +1767,8 @@ static void ai_attack_walk(edict_t *ent) {
      * throwing the Storm Bolt he could have thrown from 600 away, and a player's Priest swung before she healed. On
      * the chase it now gets the combat turn of the swings, autocast first, at the same 300 ms cadence, while the
      * target is beyond its weapon's reach (issue #593): 1.29.2's Priest heals on the order's first tick. */
-    if (attack_target_out_of_range(ent) && G_TryUnitCombatAutocast(ent)) return;
-    if (attack_target_out_of_range(ent)) {
+    if (attack_target_out_of_base_range(ent) && G_TryUnitCombatAutocast(ent)) return;
+    if (attack_target_out_of_base_range(ent)) {
         /* Hold Position and movement-disabled structures cannot chase an
          * out-of-range target.  Finish the attack behavior instead of leaving
          * an immobile tower stuck forever in attack_walk. */
@@ -1860,6 +1859,10 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
      * live channel, or walk to it and lose the channel. A player's or a script's Attack cancels the channel first
      * (S_OrderAttack); stun, death and silence end it as before (spell_run_frame). */
     if (S_SpellIsChanneling(self)) return;
+    /* Fix (#1335): an automatic attack also leaves a cast alone, from its turn to the end of its backswing. A caster
+     * struck in its cast point answered the blow and lost its cast, effect and cooldown with it; one struck in its
+     * backswing cut it short. 1.29.2's Paladin, struck all through Holy Light, held its whole 1.67 s castbsw. */
+    if (origin != ATTACK_ORDERED && S_SpellIsCasting(self)) return;
     /* Beginning an attack is incompatible with Shadow Meld. This path is used
      * by explicit attacks, ordinary acquisition, and the automatic retaliation
      * issued by T_Damage(), so clear both invisibility and the explicit Hide

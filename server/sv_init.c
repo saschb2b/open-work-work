@@ -395,7 +395,9 @@ static void SV_DropClientNotify(client_t *cl, bool notify) {
         cl->state == cs_free || cl->state == cs_zombie)
         return;
     clientnum = (uint32_t)(cl - svs.clients); /* after the range check: the subtraction is undefined for a foreign pointer */
-    if (cl->state == cs_spawned && cl->edict) ge->ClientDisconnect(cl->edict);
+    /* A shared seat's player stays in the game while another of its connections plays it: the game, which knows one
+     * client, would have its player leave (a campaign's defeat) when the second machine quit. */
+    if (cl->state == cs_spawned && cl->edict && !SV_SeatShared(cl)) ge->ClientDisconnect(cl->edict);
     SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
     SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
     SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
@@ -539,7 +541,25 @@ client_t *SV_FindClientByAddr(netadr_t const *from) {
     return NULL;
 }
 
-static void SV_ReplyConnect(client_t const *cl) {
+/* A new remote client_t for a connect from `from`, before its lobby seat or map player is known (MAX_PLAYERS); NULL
+ * when every connection is taken. */
+client_t *SV_RemoteClient(netadr_t const *from, cstring_t userinfo, uint32_t attempt) {
+    uint32_t clientnum;
+    client_t *cl = SV_AllocClientSlot(&clientnum);
+    if (!cl) return NULL;
+    memset(cl, 0, sizeof(*cl));
+    cl->state = cs_connected;
+    cl->lastframe = (uint32_t)-1;
+    cl->lastmessage = svs.realtime;
+    cl->connect_attempt = attempt;
+    SV_LobbyClientInit(cl, userinfo);
+    cl->netchan.remote_address = *from;
+    SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
+    SV_InitMulticast();
+    return cl;
+}
+
+void SV_ReplyConnect(client_t const *cl) {
     if (cl->connect_attempt)
         Netchan_OutOfBandPrint(NS_SERVER, cl->netchan.remote_address, "client_connect %d %u",
                               BZ_PROTOCOL_VERSION, cl->connect_attempt);
@@ -575,21 +595,13 @@ static void SV_RejoinConnect(netadr_t const *from, cstring_t userinfo, uint32_t 
         memset(cl, 0, sizeof(*cl));
     }
     SV_TrimClientSlots();
-    if (!(cl = SV_AllocClientSlot(&clientnum))) {
+    if (!(cl = SV_RemoteClient(from, userinfo, attempt))) {
         SV_RejoinRefuse(from, attempt, "The game has no free connection.");
         return;
     }
-    memset(cl, 0, sizeof(*cl));
-    cl->state = cs_connected;
-    cl->lastframe = (uint32_t)-1;
-    cl->lastmessage = svs.realtime;
-    cl->connect_attempt = attempt;
-    SV_LobbyClientInit(cl, userinfo);
+    clientnum = (uint32_t)(cl - svs.clients);
     cl->playernum = player;
     cl->lobby_slot = svs.rejoin.players[player].lobby_slot;
-    cl->netchan.remote_address = *from;
-    SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
-    SV_InitMulticast();
     SV_RejoinClaim(player, clientnum);
     fprintf(stderr, "SV_DirectConnect: %s rejoins as player %u from %s\n", cl->name, (unsigned)player, NET_AdrToString(from));
     SV_ReplyConnect(cl);
@@ -637,20 +649,15 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
         SV_RejoinRefuse(from, attempt, "The game is starting.");
         return;
     }
-    cl = SV_AllocClientSlot(&clientnum);
-    if (!cl) {
+    if (SV_ObserveRequested(userinfo)) {
+        SV_ObserveConnect(from, userinfo, attempt);
+        return;
+    }
+    if (!(cl = SV_RemoteClient(from, userinfo, attempt))) {
         fprintf(stderr, "SV_DirectConnect: server full\n");
         return;
     }
-    memset(cl, 0, sizeof(*cl));
-    cl->state = cs_connected;
-    cl->lastframe = (uint32_t)-1;
-    cl->lastmessage = svs.realtime;
-    cl->connect_attempt = attempt;
-    SV_LobbyClientInit(cl, userinfo);
-    SV_InitMulticast();
-    cl->netchan.remote_address = *from;
-    SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
+    clientnum = (uint32_t)(cl - svs.clients);
     if (sv.state == ss_lobby && !SV_LobbyAssignClient(clientnum, false)) {
         fprintf(stderr, "SV_DirectConnect: no open lobby slot for %s\n", NET_AdrToString(from));
         memset(cl, 0, sizeof(*cl));
@@ -778,6 +785,14 @@ void SV_Map(cstring_t mapFilename) {
     SV_ReplayStop(); /* the game being left is LastReplay.owr now */
     had_lobby = sv.state == ss_lobby && svs.lobby.active;
     num_lobby_clients = SV_SaveLobbyClients(lobby_clients, MAX_CLIENTS);
+    /* TODO: a game's next level (a campaign's ChangeLevel) carries only this machine's client (#1319). The
+     * others were forgotten without a word and waited for a timeout; they are told the game is over. */
+    FOR_LOOP(i, had_lobby ? 0 : svs.num_clients) {
+        client_t *cl = &svs.clients[i];
+        if (cl->state < cs_connected || cl->netchan.remote_address.type == NA_LOOPBACK) continue;
+        MSG_WriteByte(&cl->netchan.message, svc_disconnect);
+        Netchan_Transmit(NS_SERVER, &cl->netchan);
+    }
     SV_ClearLobbyClients();
     SV_InitGame();
     SV_RejoinReset(true); /* a new game id: tokens of an earlier game cannot claim a slot in this one */

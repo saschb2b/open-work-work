@@ -18,6 +18,10 @@ through the LAN list (LAN, Join) and checks that the guest is back in its own sl
 (a host cheat, "unit health", answers only for a selected unit the guest may control). See docs/architecture/
 network.md, "LAN rejoin".
 
+With --observe-late the host checks Full Observers and Join In Progress, and once the game runs a third instance
+(Watcher, native, never in the lobby) joins it from the LAN list as an observer: the host seats it on an empty map
+player, it enters as an observer and orders nothing (docs/games/warcraft-3/observers.md, "Joining a game in progress").
+
 Instances are driven through com_cmdfile (menu clicks need OWW_UI_TEST=1) and checked through their logs.
   native            build/bin/openwarcraft3 with the data in .wc3data / $WC3DATA
   wine              a Windows build (--win-dir, default ~/Games/open-work-work-win) run by --wine
@@ -387,6 +391,28 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
     time.sleep(6)
     print(f"     screenshot {guest.name} at the end: {guest.screenshot(run_dir, '-end') or 'none'}")
     print(f"     screenshot {host.name} at the end: {host.screenshot(run_dir, '-end') or 'none'}")
+
+
+def observe_late(host: Instance, late: Instance, run_dir: Path, check) -> None:
+    """--observe-late (issue #557): the host checked Join In Progress, so a player who was never in the lobby joins
+    the running game from the LAN list. The host seats it on an empty map player; it enters as an observer, sees the
+    game (its screenshot) and orders nothing."""
+    name = re.escape(late.name)
+    late.start()
+    check(f"{late.name} at the main menu", late.wait(r"UI_SetScreen: \(null\) -> main", 90))
+    late.click("LocalAreaNetworkButton")
+    # Discovery: a fixed wait once selected before the row was listed, and Join said no game was chosen.
+    check(f"{late.name}'s LAN list shows the running game", late.wait(r"LAN_LoadGames: 1 games", 30))
+    late.command("menu_lan_select 0")
+    print(f"     screenshot {late.name}'s LAN list: {late.screenshot(run_dir, '-lan-list') or 'none'}")
+    late.click("JoinButton")
+    check(f"{late.name} asked to watch it", late.wait(r"CL_Connect: joining the game to watch it at", 20))
+    check(f"the host seated {late.name} as an observer",
+          host.wait(rf"SV_DirectConnect: {name} joins as an observer on player \d+", 30))
+    check(f"{late.name} entered as an observer", host.wait(rf'G_ClientBegin: .* observer=1 name="{name}"', 180))
+    check(f"{late.name} entered the game", late.wait(r"CL_SendBegin: sending begin", 60))
+    check(f"{late.name} has no unit to order", not controls_units(host, late))
+    print(f"     screenshot {late.name} watching: {late.screenshot(run_dir, '-watching') or 'none'}")
 
 
 def replay_to_guest(host: Instance, guest: Instance, check) -> None:
@@ -780,6 +806,64 @@ def load_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
         print(f"     screenshot {inst.name} loaded: {inst.screenshot(run_dir, '-loaded') or 'none'}")
 
 
+COOP_UNIT_TYPES = ("Hart", "hfoo", "hpea", "hkni", "hrif", "Hpal", "Huth")  # Human01's own units, a hero first
+
+
+def player_units(log: str, player: int) -> dict[int, tuple[str, int, int]]:
+    """The units of `player` in the newest `units` answer (UNIT <number> <code> player=<p> x= y= ..., then UNITS
+    <count>), keyed by entity number: (code, x, y)."""
+    blocks = log.split("\nUNITS ")
+    if len(blocks) < 2:
+        return {}
+    last = blocks[-2].rsplit("UNITS ", 1)[-1]  # the lines after the answer before it
+    found = re.findall(r"^UNIT (\d+) (\S{4}) player=(\d+) x=(-?\d+) y=(-?\d+) ", last, re.M)
+    return {int(n): (code, int(x), int(y)) for n, code, p, x, y in found if int(p) == player}
+
+
+def coop_units(units: dict[int, tuple[str, int, int]], count: int = 2) -> list[int]:
+    """`count` of the campaign player's own units to order, of COOP_UNIT_TYPES, in that order."""
+    order = sorted((COOP_UNIT_TYPES.index(c), n) for n, (c, _, _) in units.items() if c in COOP_UNIT_TYPES)
+    return [n for _, n in order[:count]]
+
+
+def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, check) -> None:
+    """Both machines play the one campaign player, map player `player` (docs/games/warcraft-3/coop-campaign.md):
+    the host skips the intro
+    cinematic, each machine selects one of the player's units and orders it 384 units east, and the host's `units`
+    shows both moved. Then the guest leaves, and the host's player stays in the game."""
+    host.command("cmd cinematic stop")
+    time.sleep(6)
+
+    def units() -> dict[int, tuple[str, int, int]]:
+        answers = host.log().count("\nUNITS ")
+        host.command("cmd units")
+        wait_until(lambda: host.log().count("\nUNITS ") > answers, 15)
+        return player_units(host.log(), player)
+
+    before = units()
+    picked = coop_units(before)
+    if not check("the campaign player has two units to order", len(picked) == 2):
+        return
+    for inst, number in zip((guest, host), picked):
+        _, x, y = before[number]
+        inst.command(f"cmd select {number}", f"cmd smartpoint {x + 384} {y}")
+        time.sleep(2)
+    time.sleep(6)
+    after = units()
+    for inst, number in zip((guest, host), picked):
+        code, x, _ = before[number]
+        check(f"{inst.name}'s order moved the player's {code} ({number})",
+              number in after and after[number][1] - x > 128)
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} co-op: {inst.screenshot(run_dir, '-coop') or 'none'}")
+    guest.stop()
+    time.sleep(4)
+    log = host.log()
+    check("the guest leaving neither holds nor removes the player",
+          f"SV_Rejoin: player {player}" not in log and "lost connection" not in log)
+    check("the host still plays the player", len(units()) >= len(before) - 1)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--guest", action="append", default=[], help="native, wine or ssh:USER@HOST (repeatable)")
@@ -809,6 +893,9 @@ def main() -> int:
     ap.add_argument("--observer", action="store_true",
                     help="Full Observers: the first guest watches the host and a computer, and the host's defeat "
                          "ends the game, which shows the guest Game over")
+    ap.add_argument("--observe-late", action="store_true",
+                    help="Full Observers with Join In Progress: once the game runs, a third player (Watcher, native) "
+                         "joins it from the LAN list as an observer, sees it and orders nothing")
     ap.add_argument("--projector", action="store_true",
                     help="fill eight seats first, then join as Projector and check the recorded observer feed")
     ap.add_argument("--on-defeat", action="store_true",
@@ -839,6 +926,10 @@ def main() -> int:
     ap.add_argument("--forces", action="store_true",
                     help="a map with custom forces: the first guest picks the other force in its team popup and "
                          "moves to its first open slot, then that force again and moves to its next open slot")
+    ap.add_argument("--coop-campaign", action="store_true",
+                    help="co-op campaign (issue #558): the host serves Human01 (taken from the data unless --map), "
+                         "the first guest joins its Share Units row, both order the one campaign player's units, "
+                         "then the guest leaves and the host plays on")
     args = ap.parse_args()
     args.save = args.save or args.load
     if (args.slow_host or args.rejoin_button) and not hasattr(signal, "SIGSTOP"):
@@ -860,12 +951,18 @@ def main() -> int:
 
     run_dir = ROOT / "build" / "lan" / time.strftime("%Y%m%d-%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
+    if args.coop_campaign and args.map == str(maps / "(4)LostTemple.w3m"):  # no --map: the first mission
+        args.map = str(run_dir / "Human01.w3m")
+        with open(args.map, "wb") as out:
+            subprocess.run([str(oww.MPQTOOL), "-data", str(oww.data_dir()), "cat", "Maps\\Campaign\\Human01.w3m"],
+                           stdout=out, check=True, env=oww.tool_env())  # War3Local.mpq holds the missions
     source = Path(args.map).expanduser()
     lan_map = run_dir / f"LAN-{source.stem.replace('(', '').replace(')', '')}{source.suffix}"
     shutil.copy(source, lan_map)
     host = Instance("Host", "native", run_dir, args)
     guests = [Instance("Projector" if args.projector and not i else f"Guest{i + 1}", kind, run_dir, args)
               for i, kind in enumerate(args.guest)]
+    late = [Instance("Watcher", "native", run_dir, args)] if args.observe_late else []
     results: list[tuple[str, bool]] = []
 
     def check(label: str, ok: bool) -> bool:
@@ -875,7 +972,7 @@ def main() -> int:
 
     try:
         cheats = args.rejoin or args.rejoin_without_map or args.rejoin_button or args.observer or args.on_defeat or \
-            args.pause
+            args.pause or late or args.coop_campaign
         extra = ["+set", "sv_cheats", "1"] if cheats else []
         if args.rejoin_pause:
             extra += ["+set", "sv_rejoin_pause", "1"]
@@ -884,6 +981,10 @@ def main() -> int:
         check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
         if args.observer:  # the create screen's Advanced Options, Observers popup row 0: Full Observers
             host.command("menu_lan_advanced 1", "menu_advanced_observers 0", "menu_lan_advanced 0")
+        if late:  # Full Observers, then Join In Progress under it (a click: the command reads the checkbox it toggled)
+            host.command("menu_lan_advanced 1", "menu_advanced_observers 0")
+            check("host checked Join In Progress", host.click("JoinInProgressCheckBox"))
+            host.command("menu_lan_advanced 0")
         if args.on_defeat:  # row 1: Observers on Defeat
             host.command("menu_lan_advanced 1", "menu_advanced_observers 1", "menu_lan_advanced 0")
         # Pick the map by path: rows depend on the data folder's own Maps folders, and one sorting ahead of
@@ -943,6 +1044,12 @@ def main() -> int:
             team_up(host, guests[0], guests[1], check)
         elif args.on_defeat and guests:
             seat_computer(host, check)
+        elif args.coop_campaign and guests:  # a mission's computers fill every other row: the guest is on Share Units
+            row = re.findall(r"client lobby slot \d+ local: occupied=1 \S+ map_player=(\d+) ", host.log())
+            coop_player = int(row[-1]) if row else -1  # Human01's user is map player 1, not 0
+            seat = (rf"client lobby slot \d+: occupied=1 \S+ map_player={coop_player} .* team=254 "
+                    rf'.*name="{guests[0].name}"')
+            check(f"{guests[0].name} sits on the row that shares the host's player", host.wait(seat, 15))
         elif guests and not args.projector:
             (watch_own_slot if args.observer else move_force if args.forces else pick_own_slot)(host, guests[0], check)
         host.click("StartGameButton")
@@ -992,6 +1099,8 @@ def main() -> int:
             save_game(host, guests[0], run_dir, check)
         if args.load and guests and guests[0].kind == "native":
             load_game(host, guests[0], run_dir, check)
+        if args.coop_campaign and guests:
+            coop_campaign(host, guests[0], coop_player, run_dir, check)
         if args.projector and guests:
             check_projector(host, guests[0], run_dir, check)
         elif args.observer and guests:
@@ -1006,9 +1115,11 @@ def main() -> int:
             rejoin(host, guests[0], run_dir, check, lan_map.name if args.rejoin_without_map else "")
         if args.rejoin_button:
             rejoin_button(host, guests[0], run_dir, check)
+        if late:
+            observe_late(host, late[0], run_dir, check)
     finally:
         if not args.keep:
-            for inst in [*guests, host]:
+            for inst in [*late, *guests, host]:
                 inst.stop()
     failed = [label for label, ok in results if not ok]
     print(f"{len(results) - len(failed)}/{len(results)} checks passed; logs in {run_dir}")

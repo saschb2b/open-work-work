@@ -292,7 +292,7 @@ Hold Position has stable persistent no-chase state, channel interruption, queue 
 
 A unit that is fighting gets the same opportunity as an idle one. Until this was added, a caster that had acquired a target attacked until the target died and only then had one autocast turn, and an army that travelled by attack-move, as every computer army does (`g_bot.c`), cast nothing on the way.
 
-`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 300 ms, staggered by entity) and is called from five thinkers in `s_attack.c`:
+`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 500 ms at the unit's own phase, [acquisition timing](neutral-creep-guard.md#acquisition-timing)) and is called from five thinkers in `s_attack.c`:
 
 | Thinker | When | After a cast |
 | --- | --- | --- |
@@ -454,7 +454,7 @@ Which unit goes first where several qualify is not in the data: the nearest does
 
 The rows have `Rng1=500` and no `Area1`, and `DataA` is Mana Loss (0 in every stock row), `DataB` Summoned Unit Damage. The registry rows were point-target and the effect searched `Area1` around the point and read `DataA` as a target count, so with stock data it reached only a unit standing exactly on the point. The rows are `SPELL_TARGET_UNIT` now and the effect is applied to the target: a friendly unit loses its negative buffs, any other its positive ones, and a summoned unit of another side takes `DataB`. `DataA` is not applied.
 
-Abolish Magic has no cooldown (`Cool1=0`), so a Dryad with mana casts it at every acquisition slot (300 ms) while a unit qualifies, which is what wears a summon down, and not at all when none does.
+Abolish Magic has no cooldown (`Cool1=0`), so a Dryad with mana casts it at every acquisition slot (500 ms) while a unit qualifies, which is what wears a summon down, and not at all when none does.
 
 What it removes depends on each buff's side, which is not a column of `AbilityBuffData.slk`: a status has the side its producer set, else its buff's side from the target lists of the abilities that apply it ([Buff sides](dispel-magic.md#buff-sides)). A buff with neither, such as the engine's stun `Bstu`, is left alone by Abolish Magic, by hand or by autocast.
 

@@ -1,7 +1,7 @@
 /*
  * ed_agent.h - the Agent panel (ed_agent.c, docs/editor/agent-panel.md): the user watches, reviews and steers what an
  * AI does through the live bridge. Each bridge request is a card in a bottom-dock tab beside the Console, with its
- * name (ed_begin "<label>", the MCP tool's intent), whether it works, is done or failed, chips counting what it
+ * name (ed_begin "<label>", the CLI's --intent), whether it works, is done or failed, chips counting what it
  * touched, and Show, Revert (Restore) and Keep; the status bar shows "AI working..." while one runs. The host tells
  * the module where a request begins and ends (editorExport_t.BridgeBegin, BridgeEnd); Ed_Push stamps each edit with
  * the running request (edCmd_t.req), which Revert and ed_undo's guard read.

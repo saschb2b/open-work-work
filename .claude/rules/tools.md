@@ -9,9 +9,9 @@ paths:
 For `tools/` (Python and shell scripts, the C tools' sources) and the Python tests in `tests/`. What each tool does
 is in [tools/README.md](../../tools/README.md).
 
-- **One front door.** An agent builds, tests and captures through `tools/oww.py` (or the project's MCP server, which
-  serves the same functions). A new workflow becomes a subcommand or a function there before it becomes a recipe in
-  a doc or a brief: a recipe is retyped, mistyped and forgotten; a command is not.
+- **One front door.** An agent builds, tests and captures through `tools/oww.py`. A new workflow becomes a subcommand or a
+  function there before it becomes a recipe in a doc or a brief: a recipe is retyped, mistyped and forgotten; a
+  command is not.
 - **Answer with the complaints, keep the rest.** A tool prints what needs a reader (errors, failing assertions with
   `file:line`, a summary line, the path of the full log) and writes the whole output under `build/logs/`. It exits
   non-zero when something failed.

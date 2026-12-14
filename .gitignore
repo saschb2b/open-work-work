@@ -23,7 +23,7 @@ eos.cfg
 dist-scripts/flathub/eos-release.yml
 /reference
 
-# Agent-local state: personal Claude settings and worktrees stay out of git; skills and .mcp.json are shared.
+# Agent-local state: personal Claude settings and worktrees stay out of git; skills are shared.
 .claude/settings.local.json
 .claude/worktrees/
 # Path to your own Warcraft III data folder for tools/oww.py (never commit game data).

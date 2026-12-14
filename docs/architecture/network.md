@@ -158,7 +158,7 @@ presentation relationships; when neither is set, game-specific renderers may tre
 packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDeltaEntity` round-trip test; WC3 snapshot flag tests live in
 `games/warcraft-3/tests/test_server_net.c`.
 
-Protocol version 67 adds `EF_FRAME_CLOCK`: the entity's `frame` runs forward and loops within its sequence, so the
+Protocol version 68 adds `EF_FRAME_CLOCK`: the entity's `frame` runs forward and loops within its sequence, so the
 renderer advances it between two snapshots and reads a smaller newer sample in the same sequence as a loop, not a step
 back. The game sets it only while the animation runs ([doodad animation](../games/warcraft-3/doodad-animation.md#render-rate-frames));
 `tests/test_net_frame_clock.c` holds the round trip.
@@ -688,6 +688,25 @@ Under Full Observers or Referees a slot's team byte may be `LOBBY_TEAM_OBSERVER`
 `LOBBY_PICK_OBSERVE`: the observer and referee rows. The load seats such a player on its map player in no team, and
 the game makes it an observer. Retail's behaviour and the flow are in
 [observers and referees](../games/warcraft-3/observers.md).
+
+## Shared seats (protocol 67)
+
+A lobby slot's team byte may be `LOBBY_TEAM_SHARED` (254): the row plays the map player of the row that plays it.
+Every connection of one player is seated on the game's one client entity for it; `PF_Unicast`, owner sounds and
+minimap pings go to each (`FOR_SEAT_CLIENTS`), and a connection's drop reaches the game (`ClientDisconnect`, rejoin
+holds) only when it was the player's last (`SV_SeatShared`). The co-op campaign uses it:
+[co-op campaign](../games/warcraft-3/coop-campaign.md).
+
+## Observers joining a running game
+
+A running LAN game whose game takes a late observer (`ge->ObserverSeat`, the host's Join In Progress) appends
+`\observe\1` to its `info` reply, and every client lists it. Joining sends the ordinary connect with
+`\name\<name>\game\<id>\observe\1`; `SV_DirectConnect` hands it to `SV_ObserveConnect` (`server/sv_observe.c`), which
+refuses with `client_reject` and a reason, or gives a new `client_t` the map player the game seated the observer on,
+and the client goes through the rejoin's signon (map download if needed, `new`, loading screen, `begin`). The server
+never offers a number a client holds or a rejoin token names. No message and no field changed, so no protocol bump:
+an older client skips the key, and an older host never sends it. The game's side and the tests are in
+[observers and referees](../games/warcraft-3/observers.md#joining-a-game-in-progress).
 
 ## Chat targets (protocol 48)
 

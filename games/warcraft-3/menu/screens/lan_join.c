@@ -723,14 +723,16 @@ static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint3
         }
     }
 
-    /* A running game is only listed to a player who can rejoin it (client/cl_rejoin.c); the row says so. */
+    /* A running game is only listed to a player who can rejoin it (client/cl_rejoin.c), or to everyone when its host
+     * lets people join it to watch (Join In Progress, issue #557); the row says which. */
     LAN_CountText(game, tag, sizeof(tag));
     if (key) snprintf(tag + strlen(tag), sizeof(tag) - strlen(tag), LAN_TAG_GOLD "%s|r", UI_GetString(key));
     /* 1.29.2 names a LAN game after its host, GlobalStrings' GAMENAME ("Local Game (hosty)", measured, issue #730); a
      * host that does not say its name (before the LAN reply's "host" key) keeps the game's own. */
     if (game->host[0]) snprintf(name, sizeof(name), UI_GetString("GAMENAME"), game->host);
     else snprintf(name, sizeof(name), "%s", game->hostname[0] ? game->hostname : game->address);
-    snprintf(item->name, sizeof(item->name), game->rejoin ? "%s (in progress - rejoin)%s" : "%s%s", name, tag);
+    snprintf(item->name, sizeof(item->name), game->rejoin ? "%s (in progress - rejoin)%s" :
+             game->observe ? "%s (in progress - observe)%s" : "%s%s", name, tag);
     item->kind = UI_MAP_ITEM_TEXT;
     item->flags = index;
 }
@@ -755,6 +757,8 @@ static void LAN_LoadGames(void) {
 
     count = MIN(mi.LAN_NumServers(), UI_MAX_MAP_LIST_ITEMS);
     changed = lan.games.count != count;
+    /* once per change, so a driver (tools/lan_pair.py) selects a row only after discovery listed it */
+    if (changed) fprintf(stderr, "LAN_LoadGames: %u games\n", (unsigned)count);
     FOR_LOOP(i, count) {
         menuLanGame_t game;
         uiMapListItem_t *item;

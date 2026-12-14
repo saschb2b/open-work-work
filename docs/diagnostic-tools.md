@@ -47,8 +47,48 @@ that store a unit or ability fourcc (`ncgb`, `ANin`) print as fourcc, not `0`.
 Do not write a new SLK walker for this. `ability_audit` uses the same DDX
 schema as `g_metadata.c`.
 
+## Retail data
+
+`tools/oww.py data` reads any retail file the way the engine loads it, from the data folder `oww.py doctor` names
+(`$WC3DATA` or `.wc3data`; never written). It walks the archives in `common/common.c`'s order: every `.mpq` below the
+data folder, sorted by file name and searched last-mounted first (War3xLocal, War3x, War3Patch, War3Local, War3,
+then the movie and other archives), each filtered as `FS_ArchiveFileVisible` filters it. `--roc` hides the `War3x`
+archives (all but War3xLocal's fonts) and War3Local's `Scripts\*.ai`, as `fs_expansion 0` does; a `.blp` the edition
+hides still loads; loose files of `games/warcraft-3/share` and the data folder come last. `--map MAP` searches a map
+first, as the game mounts it over the archives (a path on disk, below the data folder, or inside an archive such as
+`Maps\Campaign\Human01.w3m`).
+
+```bash
+tools/oww.py data cat 'Units\UnitData.slk'            # the file; "Units\UnitData.slk: War3x.mpq, 309954 bytes" on stderr
+tools/oww.py data cat 'Units\UnitData.slk' --all --roc  # every archive holding it: which is read, which hidden
+tools/oww.py data cat war3map.j --map 'Maps/(4)LostTemple.w3m' -o build/lt.j
+tools/oww.py data ls Units                            # subfolders, then files with the archive that wins
+tools/oww.py data find 'BTNFootman*'                  # a glob without a slash matches file names
+tools/oww.py data grep Color 'UI\MiscData.txt'        # one line per hit in the copy the engine reads
+tools/oww.py data slk UnitBalance hfoo HP goldcost Name  # an SLK row and its section of the profile .txt files
+tools/oww.py data str GAMEOVER_VICTORY_MSG             # FDF StringLists and KEY= tables below UI\
+tools/oww.py data str TRIGSTR_009 --map 'Maps\Campaign\Human01.w3m'
+tools/oww.py data img 'Environment\Sky\DalaranSky\DalaranSky.blp'  # PNG in build/shots/data/, path printed
+```
+
+- `slk TABLE` takes a table name (`UnitData`: the listed `UnitData.slk` nearest the root, so `Units\UnitBalance.slk`
+  wins over `Custom_V1\Units\UnitBalance.slk`) or a path. It reads the row as `games/warcraft-3/sheet/sheet.c` does
+  (row 1 names the columns, column 1 the row; a repeated row only fills the columns the first lacks), then the row
+  id's section in the profile files in `FindConfigValue`'s order, read from `config_files[]` and `profile_files[]` of
+  `games/warcraft-3/game/g_metadata.c`: the first file whose section has a key wins, and in a section the last
+  assignment wins. A map's object data (`war3map.w3u` and kin), which the game reads before both, is not applied.
+- `str KEY` shows every definition below `UI\` (each FDF `StringList` and `KEY=value` tables such as
+  `WorldEditStrings.txt`), since the screen asking decides which file it loaded; `TRIGSTR_n` or `n` reads the map's
+  `war3map.wts`.
+- `img` decodes through `build/bin/blp2jpg -o out.png`, which reads BLP1 JPEG with the engine's band order
+  (`STBI_WARCRAFT3_BLP_JPEG_RGBA_BANDS`, as `renderer/r_blp1.c`), BLP1 paletted, BLP2 and TGA. It used to refuse BLP1
+  JPEG and wrote JPEG on macOS only.
+- Output past 200 lines goes whole to `build/logs/data-<command>.log`; a file or row not found exits 1 with the
+  archives searched.
+
 ## MPQ Inspection (mpqtool)
 
+- To read retail data as the game does, use [`tools/oww.py data`](#retail-data); `mpqtool` works on one archive.
 - When investigating Warcraft III assets, prefer using the local CLI utility `build/bin/mpqtool` instead of guessing file paths.
 - Use `ls` mode to browse archive structure incrementally:
 	- `build/bin/mpqtool -mpq <path-to-mpq> ls`
@@ -112,6 +152,34 @@ When investigating animation crop/truncation bugs, the relevant source files are
 - `data/WarsmashModEngine/.../mdx/SdSequence.java`
 - `data/WarsmashModEngine/.../mdx/Sd.java`
 - `data/WarsmashModEngine/.../mdx/MdxComplexInstance.java` (updateAnimations method)
+
+## Print values without editing code
+
+`tools/oww.py trace` prints values at source lines of a test or a game run under gdb, against the debug build: no
+temporary `fprintf`, no rebuild, nothing to remove afterwards. It runs what `tools/oww.py test SUITE PATTERN` runs
+(`game` runs the game hidden and bounded, as `shot` does) and answers with one line per hit, the test summary or the
+exit code, and a crash's backtrace; gdb's whole output is in `build/logs/trace-SUITE.log` (`tools/oww_trace.py`).
+
+```sh
+# printf-style: a FORMAT (it holds a %) and its expressions; the 10 first hits of each location (--max N)
+tools/oww.py trace wc3-engine 'wc3_save.*' --at games/warcraft-3/game/g_save.c:1592 'sum=%#x' footer.checksum
+# any type, structs too: EXPR=value per expression; `LOC if COND` filters; --bt adds a backtrace per hit
+tools/oww.py trace wc3-engine 'wc3_save.*' --at 'g_save.c:1590 if payload < 100000' size payload --bt
+# backtrace, arguments and locals at a location's first hit
+tools/oww.py trace wc3-engine 'wc3_save.*' --break games/warcraft-3/game/g_save.c:1586
+# each change of a value and the line that made it; set where --watch-from is first reached (default main)
+tools/oww.py trace wc3-engine 'wc3_save.sacrifice*' --watch level.time --max 3
+# a hidden game run of N frames
+tools/oww.py trace game 'Maps/(4)LostTemple.w3m' --frames 300 --at G_RunFrame level.time --max 3
+```
+
+- A location is anything gdb's `break` takes: `path:line` (a path with a folder is checked before the build),
+  `file.c:line`, a function name. A line's probe runs **before** that line does.
+- A location gdb does not know when the run starts stays pending until its library loads; one that never ran is
+  answered `never hit`, with the line's text so a stale line number shows.
+- gdb is required: Linux, and MSYS2's `mingw-w64-x86_64-gdb` on Windows. lldb (macOS) is not supported; trace on
+  Linux there.
+- Attaching to a game that is already running is the [stutter](#stutter-in-a-running-game-windows-gdb) recipe.
 
 ## Scripted play
 

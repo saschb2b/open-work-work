@@ -21,11 +21,11 @@ void SV_LobbySetPicks(uint32_t teams, uint32_t const *picks, uint32_t count) {
 }
 
 /* Whether another slot plays in this colour: a computer, or a human slot a player holds. An open slot holds none, and
- * neither does an observer's. */
+ * neither does an observer's or a shared row's (its colour is the row's it shares). */
 static bool SV_LobbyColorHeld(uint32_t slotnum, uint32_t color) {
     FOR_LOOP(i, svs.lobby.slot_count) {
         lobbySlot_t const *slot = &svs.lobby.slots[i];
-        bool const plays = slot->team != LOBBY_TEAM_OBSERVER &&
+        bool const plays = slot->team != LOBBY_TEAM_OBSERVER && slot->team != LOBBY_TEAM_SHARED &&
                            (slot->type == LOBBY_SLOT_COMPUTER || (slot->type == LOBBY_SLOT_HUMAN && slot->occupied));
         if (i != slotnum && slot->visible && plays && slot->color == color) return true;
     }
