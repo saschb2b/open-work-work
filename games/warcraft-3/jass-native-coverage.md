@@ -12,8 +12,9 @@ same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldow
 `MAX_UNIT_COOLDOWN_SETS` entries of rawcode, 1-based level and seconds (`S_SpellSetUnitCooldown` in `s_spell.c`).
 The rank's next cooldown (`S_SpellStartCooldown` through `S_SpellUnitCooldown`) and `BlzGetUnitAbilityCooldown`
 read the entry, and `UnitRemoveAbility` forgets the ability's entries, as retail drops the ability object with its
-fields. A unit that does not have the ability is ignored. Other per-unit ability fields (`BlzSetUnitAbilityManaCost`, #1509,
-and the 1.31 `BlzSetAbility*Field` natives) are not registered. See
+fields. A unit that does not have the ability is ignored. `BlzSetUnitAbilityManaCost` sets one rank's mana cost in the
+same entry (`S_SpellSetUnitCost`), which every cost read of that unit's ability takes (`S_SpellUnitCost`) and
+`BlzGetUnitAbilityManaCost` reads. The 1.31 `BlzSetAbility*Field` natives are not registered. See
 [ability identity and cooldown ownership](../../docs/games/warcraft-3/ability-system.md#rawcode-and-procedure-identity).
 
 `SetUnitUseFood(unit, false)` holds the unit's food used at zero (`food_t.nofood` in `g_food.c`) through revival,

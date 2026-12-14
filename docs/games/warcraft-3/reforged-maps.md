@@ -140,14 +140,14 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 | 1.29 unit stats | `BlzSet/GetUnitMaxHP`, `MaxMana`, `Armor`, `BaseDamage`, `DiceNumber`, `DiceSides`, `AttackCooldown`; `BlzGetUnitCollisionSize`, `BlzGetUnitZ`, `BlzIsUnitInvulnerable`, `BlzSetUnitFacingEx`, `BlzPauseUnitEx` | implemented (`api_unitfield.h`, `api_unit.h`) |
 | 1.29 names, research | `BlzSetUnitName`, `BlzSetHeroProperName`, `BlzDecPlayerTechResearched` | implemented: per-unit names ([coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#unit-and-hero-names)), [lowering research](research-and-upgrades.md#lowering-research) |
 | Unit fields | `BlzGet/SetUnitIntegerField`, `RealField`, `WeaponIntegerField`, `WeaponRealField` | implemented for the fields below |
-| Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetItemAbility`, `GetSpellAbility`, `BlzGetAbilityIntegerLevelField`, `BlzGetAbilityRealLevelField`, `BlzGetAbilityStringLevelField`, `BlzGetAbilityPosX/Y`, `BlzGetAbility[Activated\|Research][Extended]Tooltip`, `BlzGetItemExtendedTooltip` | implemented (read the shared ability/item data; [levels](#ability-levels)) |
+| Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzSetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetItemAbility`, `GetSpellAbility`, `BlzGetAbilityIntegerLevelField`, `BlzGetAbilityRealLevelField`, `BlzGetAbilityStringLevelField`, `BlzGetAbilityPosX/Y`, `BlzGetAbility[Activated\|Research][Extended]Tooltip`, `BlzGetItemExtendedTooltip` | implemented (read the shared ability/item data; [levels](#ability-levels)) |
 | Effects | `BlzSetSpecialEffectPosition/X/Y/Z/Height/Scale/Yaw/Orientation/TimeScale/Color/Alpha/ColorByPlayer`, `BlzGetLocalSpecialEffectX/Y/Z`, `BlzPlaySpecialEffect` | implemented (`api_effect.h`); pitch and roll are dropped |
 | Groups, misc | `BlzGroupGetSize`, `BlzGroupUnitAt`, `GetTerrainCliffLevel`, `IsItemIdSellable`, `BlzGetAbilityTooltip`, `BlzGetAbilityIcon`, `BlzChangeMinimapTerrainTex`, `BlzCreate[Dead]Destructable[Z]WithSkin`, `GetAbilityEffect[ById]`, `SetTextTagAge`, `Set/GetPlayerHandicapReviveTime`, every `Convert*` of the Reforged handle types | implemented |
 | Damage events | `EVENT_UNIT_DAMAGING`, `EVENT_PLAYER_UNIT_DAMAGING`, `EVENT_PLAYER_UNIT_DAMAGED`, `BlzSetEventDamage`, `BlzGetEventIsAttack`, `BlzGetEventDamageTarget`, `BlzGet/SetEventAttackType`, `DamageType`, `WeaponType` | implemented (`g_events.c`, `s_attack.c`, `api_misc.h`); dispatched synchronously with nested-damage stack (`wc3_blz_damage_event.*`, `wc3_blz_event_types.*`) |
 | Frame UI | `BlzLoadTOCFile`, `BlzGetOriginFrame`, `BlzCreateFrame*`, `BlzGetFrameByName`, `BlzDestroyFrame`, `BlzFrameSet/Get*` | server-side registry (`g_jass_frame.c`, `api_frame.h`): parses TOC/FDF templates, tracks frame hierarchy, layout points, text/value/visibility/alpha/texture (`wc3_blz_frame_registry.*`); frame events and HUD rendering follow in dedicated PRs |
 | Sync events | `BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncData/Prefix` | implemented (`g_events.c`, `api_trigger.h`): per-player lanes sync into shared trigger state with nested-sync stack (`wc3_blz_sync_data.*`) |
 | OS keys | `BlzTriggerRegisterPlayerKeyEvent` | placeholder: registrations never fire |
-| Not yet | `BlzSetUnitAbilityManaCost` ([#1509](https://github.com/saschb2b/open-work-work/issues/1509)), `BlzSetAbility*LevelField`, `BlzUnitDisableAbility`, `BlzUnitHideAbility`, `BlzSetAbilityTooltip`, `BlzSetAbilityExtendedTooltip`, `BlzSetItemExtendedTooltip`, `UnitSetUpgradeProgress` | logged once, no effect |
+| Not yet | `BlzSetAbility*LevelField`, `BlzUnitDisableAbility`, `BlzUnitHideAbility`, `BlzSetAbilityTooltip`, `BlzSetAbilityExtendedTooltip`, `BlzSetItemExtendedTooltip`, `UnitSetUpgradeProgress` | logged once, no effect |
 
 ### Ability levels
 
@@ -161,7 +161,11 @@ column of 35, Earth Shock costs 75, 75, 75 and 65.
   fourth data column holds (`JassAbilityLevel`, `api_abilitylevel.h`).
 - A tooltip reads the **last entry** outside its list, fills in its `<code,field>` tags ("5 seconds") and keeps a
   Researchtip's `%d` (`G_ScriptTooltipString`, `hud_unit.c`; the command card formats `%d` on top).
-- A setter at level 0 writes nothing; one at level 1 sets what a rank 1 cast waits.
+- A setter at level 0 writes nothing; one at level 1 sets what a rank 1 cast waits or pays.
+- `BlzSetUnitAbilityManaCost` sets one rank of one unit's ability, as `BlzSetUnitAbilityCooldown` does, in the same
+  `unitState_t.cooldown_sets` entry (`fields` says which of the two were set). Every cost read for that unit goes
+  through `S_SpellUnitCost` (`s_spell.c`): whether the cast can pay, what it pays, the command card's cost, autocast,
+  Mana Flare. Removing the ability forgets the cost.
 
 The engine read every level as 0-based (level + 1), gave a tooltip's whole list past its last entry and left the tags
 raw (#1462). Test: `wc3_blz_ability_levels.*`.

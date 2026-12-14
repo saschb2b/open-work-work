@@ -350,31 +350,51 @@ void S_SpellStartCooldown(edict_t *caster, uint32_t code, uint32_t level) {
 float S_SpellUnitCooldown(edict_t const *caster, uint32_t code, uint32_t level) {
     FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0) {
         abilityCooldownSet_t const *set = caster->unit_state->cooldown_sets + i;
-        if (set->code == code && set->level == level) return set->seconds;
+        if (set->code == code && set->level == level && (set->fields & ABILITY_SET_COOLDOWN)) return set->seconds;
     }
     return S_SpellNumber(code, ABILITY_NUMBER_COOLDOWN, level);
 }
 
-/* Retunes one rank of one unit's ability; a unit past MAX_UNIT_COOLDOWN_SETS keeps the data value, and says so. */
-bool S_SpellSetUnitCooldown(edict_t *caster, uint32_t code, uint32_t level, float seconds) {
+/* The mana this unit's rank costs: a script's BlzSetUnitAbilityManaCost, else the authored Cost (#1509). */
+float S_SpellUnitCost(edict_t const *caster, uint32_t code, uint32_t level) {
+    FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0) {
+        abilityCooldownSet_t const *set = caster->unit_state->cooldown_sets + i;
+        if (set->code == code && set->level == level && (set->fields & ABILITY_SET_COST)) return (float)set->cost;
+    }
+    return S_SpellNumber(code, ABILITY_NUMBER_COST, level);
+}
+
+/* The set of one rank of one unit's ability, made when there is none; a unit past MAX_UNIT_COOLDOWN_SETS keeps the
+ * data value, and says so. */
+static abilityCooldownSet_t *spell_unit_set(edict_t *caster, uint32_t code, uint32_t level) {
     abilityCooldownSet_t *free_set = NULL;
-    if (!caster || !code || !level) return false;
+    if (!caster || !code || !level) return NULL;
     G_InitUnitState(caster);
     FOR_LOOP(i, MAX_UNIT_COOLDOWN_SETS) {
         abilityCooldownSet_t *set = caster->unit_state->cooldown_sets + i;
-        if (set->code == code && set->level == level) return set->seconds = seconds, true;
+        if (set->code == code && set->level == level) return set;
         if (!set->code && !free_set) free_set = set;
     }
     if (!free_set) {
-        fprintf(stderr, "S_SpellSetUnitCooldown: %.4s has %d set cooldowns, %.4s level %u keeps its data\n",
+        fprintf(stderr, "spell_unit_set: %.4s has %d set ranks, %.4s level %u keeps its data\n",
                 (cstring_t)&caster->class_id, MAX_UNIT_COOLDOWN_SETS, (cstring_t)&code, level);
-        return false;
+        return NULL;
     }
-    *free_set = MAKE(abilityCooldownSet_t, .code = code, .level = level, .seconds = seconds);
-    return true;
+    *free_set = MAKE(abilityCooldownSet_t, .code = code, .level = level);
+    return free_set;
 }
 
-/* Every rank's set cooldown leaves with the ability (UnitRemoveAbility). */
+/* Retunes one rank of one unit's ability: its cooldown, or its mana cost. */
+bool S_SpellSetUnitCooldown(edict_t *caster, uint32_t code, uint32_t level, float seconds) {
+    abilityCooldownSet_t *set = spell_unit_set(caster, code, level);
+    return set && (set->seconds = seconds, set->fields |= ABILITY_SET_COOLDOWN, true);
+}
+bool S_SpellSetUnitCost(edict_t *caster, uint32_t code, uint32_t level, int32_t cost) {
+    abilityCooldownSet_t *set = spell_unit_set(caster, code, level);
+    return set && (set->cost = cost, set->fields |= ABILITY_SET_COST, true);
+}
+
+/* Every rank's set cooldown and cost leave with the ability (UnitRemoveAbility). */
 void S_SpellForgetUnitCooldowns(edict_t *caster, uint32_t code) {
     FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0)
         if (caster->unit_state->cooldown_sets[i].code == code) memset(caster->unit_state->cooldown_sets + i, 0,
@@ -402,7 +422,7 @@ bool S_SpellSpendMana(edict_t *caster, uint32_t code, uint32_t level) {
     if (!caster) {
         return false;
     }
-    cost = S_SpellNumber(code, ABILITY_NUMBER_COST, level);
+    cost = S_SpellUnitCost(caster, code, level);
     if (cost <= 0) {
         return true;
     }
@@ -420,7 +440,7 @@ bool S_SpellCanPay(edict_t *caster, uint32_t code, uint32_t level) {
     if (!caster) {
         return false;
     }
-    cost = S_SpellNumber(code, ABILITY_NUMBER_COST, level);
+    cost = S_SpellUnitCost(caster, code, level);
     return cost <= 0 || caster->mana.value >= cost;
 }
 
@@ -1141,7 +1161,7 @@ void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level) {
  * it 0 and take effect; the caster it killed or stopped paid too. */
 static void spell_pay(edict_t *caster, uint32_t code, uint32_t level) {
     if (G_PlayerChatCheat(caster->s.player, CHAT_CHEAT_NO_MANA)) return; /* thereisnospoon (issue #623) */
-    caster->mana.value = MAX(0.0f, caster->mana.value - MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_COST, level)));
+    caster->mana.value = MAX(0.0f, caster->mana.value - MAX(0.0f, S_SpellUnitCost(caster, code, level)));
 }
 
 /* Warcraft exposes spell response data only while dispatching the spell event.
@@ -2283,7 +2303,7 @@ bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) {
                     (unsigned)unit_hasstatusstate(caster, WC3_STATUS_STATE_STUNNED), (unsigned)S_UnitIsSilenced(caster),
                     (unsigned)S_SpellCooldownReady(caster, code),
                     (unsigned)S_SpellCanPay(caster, code, level), caster->mana.value,
-                    caster->mana.max_value, S_SpellNumber(code, ABILITY_NUMBER_COST, level));
+                    caster->mana.max_value, S_SpellUnitCost(caster, code, level));
         return false;
     }
     if (!spell_message(caster, A_VALIDATE, &item, &target)) {
@@ -2296,7 +2316,7 @@ bool S_CastNoTargetSpell(edict_t *caster, uint32_t code) {
     if (WC3_MISHA_DEBUG_ENABLED() && code == MAKEFOURCC('A','r','s','g'))
         fprintf(stderr, "WC3_MISHA cast-accepted ability=Arsg caster=%u level=%u mana_before=%.1f cost=%.1f cooldown_ready=%u\n",
                 (unsigned)caster->s.number, level, caster->mana.value,
-                S_SpellNumber(code, ABILITY_NUMBER_COST, level), (unsigned)S_SpellCooldownReady(caster, code));
+                S_SpellUnitCost(caster, code, level), (unsigned)S_SpellCooldownReady(caster, code));
 
     return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code));
 }

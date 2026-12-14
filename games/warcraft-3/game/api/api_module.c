@@ -1426,6 +1426,7 @@ jassModule_t jass_funcs[] = {
     { "BlzGetAbilityCooldown", BlzGetAbilityCooldown },
     { "BlzGetUnitAbilityCooldown", BlzGetUnitAbilityCooldown },
     { "BlzGetUnitAbilityManaCost", BlzGetUnitAbilityManaCost },
+    { "BlzSetUnitAbilityManaCost", BlzSetUnitAbilityManaCost },
     { "BlzGetUnitAbility", BlzGetUnitAbility },
     { "BlzGetItemAbility", BlzGetItemAbility },
     { "BlzGetAbilityIntegerLevelField", BlzGetAbilityIntegerLevelField },
