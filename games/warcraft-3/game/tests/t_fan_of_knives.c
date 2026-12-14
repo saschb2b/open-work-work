@@ -277,10 +277,10 @@ TEST(wc3_spell, fan_of_knives_physical_damage_bypasses_magic_absorb_pool) {
         .buff = "Bam2", .level = 1, .duration = 30.0f
     });
     T_NOT_NULL(shield);
-    shield->data = 300; /* Bam2 absorbs S_SpellDamage, not physical damage */
+    shield->pool = 300.0f; /* Bam2 absorbs S_SpellDamage, not physical damage */
     T_ASSERT(S_CastNoTargetSpell(f.caster, FAN_OF_KNIVES));
     T_FEQ(f.enemy[0]->health.value, 430.0f, 0.001f);
-    T_EQ(shield->data, 300);
+    T_FEQ(shield->pool, 300.0f, 0.001f);
     fok_done(f);
 }
 

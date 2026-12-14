@@ -104,7 +104,7 @@ Frost Armor, Roar, Rejuvenation, Heal, Anti-magic Shell, Spirit Link, the auras,
 positive; Slow, Curse, Cripple, Faerie Fire, Entangling Roots, Hex, Polymorph, Sleep, Silence, Parasite, Soul Burn,
 Drunken Haze, Acid Bomb, Black Arrow, Shadow Strike, Ensnare, Web, Cyclone, Frost (`Bfro`), Impale and Stasis Trap
 negative. No side, so Abolish Magic leaves them: Berserk `Bbsk`, Purge's `Bprg`, the runtime stun `Bstu` of Storm
-Bolt and the other stuns (in no row; Storm Bolt's `BPSE` too, which the engine never applies), Slow Poison `Bspo`,
+Bolt and the other stuns (in no row; scripts read it as Storm Bolt's `BPSE`, which is no status of its own), Slow Poison `Bspo`,
 poisons (`Bpoi`, `Bpsd`, physical by their producers), and other rows whose lists name no side. Auras stay anyway:
 they have no end, and only timed statuses are dispelled.
 
