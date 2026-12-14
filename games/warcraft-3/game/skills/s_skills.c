@@ -22,10 +22,11 @@ static cstring_t const replenish_mana_orders[] = { "replenishmanaon", "replenish
  * `code`, so the creep alias ACrd and a map's own aliases are covered. Warcraft III 1.29.2 does this in its ability
  * classes: `auto=_` for the Necromancer (unec, uktn) and the Moon Well (emow, ncmw), and neither AbilityData.slk,
  * AbilityMetaData.slk nor the abilities' Func profiles have a field for it, yet both cast from the start. Read by
- * G_ApplyDefaultAutocast. Carrion Beetles, Essence of Blight and Spirit Touch are deliberately not here. */
+ * G_ApplyDefaultAutocast. Carrion Beetles, Essence of Blight and Spirit Touch are deliberately not here.
+ * Raise Dead is last: a user's unit stops before it (#1696, see G_ApplyDefaultAutocast). */
 static uint32_t const autocast_on_codes[] = {
-    MAKEFOURCC('A', 'r', 'a', 'i'), /* Raise Dead */
     MAKEFOURCC('A', 'm', 'b', 't'), /* Replenish Mana and Life */
+    MAKEFOURCC('A', 'r', 'a', 'i'), /* Raise Dead */
 };
 static cstring_t const build_orders[] = { "build", NULL };
 static cstring_t const hide_orders[] = { "ambush", NULL };
@@ -1078,6 +1079,14 @@ bool S_UnitAbilityEventWithCall(edict_t *ent, abilityMsg_t msg, abilityCall_t co
                 event_call.status.ability = status->source_ability ? status->source_ability : status->data;
                 S_AbilityMessage(ent, msg, &event_call);
             }
+            /* Fix (#1752): the switched-on autocast hears the hit, as Phase Shift casts on one. Only engine-event,
+             * status and innate abilities heard it, so a Faerie Dragon never shifted where 1.29.2's did every ~7 s. */
+            if (ent->unit_state->autocast) {
+                abilityitem_t const owner = S_AbilityItem(ent->unit_state->autocast);
+                abilityCall_t event_call = payload ? *payload : MAKE(abilityCall_t, 0);
+                event_call.item = &owner;
+                S_AbilityMessage(ent, msg, &event_call);
+            }
         }
     }
     if (msg == A_UNIT_INIT)
@@ -1497,7 +1506,12 @@ void G_ApplyDefaultAutocast(edict_t *ent) {
     uint32_t code = G_UnitAutoAbility(ent);
     /* Raise Dead and Replenish used to start off, as only `auto` was read. A unit has one autocast slot, so an
      * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
-    FOR_LOOP(i, code ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes))
+    /* Fix (#1696): a user's Necromancer starts with Raise Dead off. 1.29.2's raised nothing until the script's
+     * `raisedeadon` at 1 s (true), first at 4.5 s; the engine raised at 0.6 s and refused the order.
+     * TODO: a computer player's keeps it on, unmeasured (#1841): S_TryUnitAICast casts no autocast spell. */
+    bool const user = level.mapinfo && ent->s.player < MAX_PLAYERS &&
+                      level.mapinfo->players[ent->s.player].playerType == kPlayerTypeHuman;
+    FOR_LOOP(i, code ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes) - user)
         if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
     if (!code || !G_SetUnitAutocast(ent, code, true)) return;
     /* Fix (#938): the unit is made issuing its autocast's on order, which it does not carry out. 1.29.2's Shadow

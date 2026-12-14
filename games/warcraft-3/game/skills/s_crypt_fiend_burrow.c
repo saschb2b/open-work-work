@@ -96,6 +96,18 @@ BZ_ABILITY_PROC(CAbilityCryptFiendBurrow) {
     }
     case A_MORPH_END:
         return crypt_fiend_burrow_turn(ent);
+    /* Fix (#1685): the burrowed form is invisible to enemies from the moment it is that type, at the burrow's end and
+     * when placed so. 1.29.2's Fiends turned invisible at 1.5 s and stayed so; neither form's data lists Permanent
+     * Invisibility, and the engine's stayed visible. SP_SpawnUnit clears runtime.flags and sends A_UNIT_INIT on every
+     * type rebind, so rising clears it. It shares Permanent Invisibility's flag; with no Apiv, a cast (unburrow) ends it
+     * (S_PermanentInvisibilityReveal). */
+    case A_UNIT_INIT: {
+        uint32_t const code = call && call->item ? call->item->code : 0;
+        if (!ent || !code || ent->class_id != S_SpellUnitId(code, MAX(1u, S_SpellLevel(ent, code)))) return false;
+        ent->runtime.flags |= UNIT_BALANCE_PERMANENT_INVISIBLE;
+        if (ent->vision) ent->vision->reveal_until = 0;
+        return true;
+    }
     default:
         return CAbilitySimpleSpell(ent, msg, call);
     }

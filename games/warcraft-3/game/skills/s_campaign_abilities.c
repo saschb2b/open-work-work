@@ -68,7 +68,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityWarStompCampaign) {
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     uint32_t damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
-    FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) && G_UnitTargetType(target) == TARG_GROUND && Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area) {
+    FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) && G_UnitTargetType(target) == TARG_GROUND && S_SpellInArea(target, &caster->s.origin2, area)) {
         S_SpellDamage(target, caster, damage);
         if (!M_IsDead(target))
             S_SpellApplyStun(target, S_SpellResistantDuration(spell->code, level, target));

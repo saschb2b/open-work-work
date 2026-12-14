@@ -1469,20 +1469,22 @@ uint32_t IssueBuildOrderById(jass_t *j) {
     accepted = G_IssueBuildOrder(whichPeon, unitId, &point);
     return api_order_result(j, accepted);
 }
+/* The three natives work on the Gold Mine under a Haunted or Entangled mine (#1679). Get read the overlay's own
+ * resources, always 0, where 1.29.2 reads the mine's gold; Add added there, where nothing reads it (not measured). */
 uint32_t SetResourceAmount(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
     int32_t amount = jass_checkinteger(j, 2);
-    if (whichUnit) S_GoldMineSetResourceAmount(whichUnit, MAX(0, amount));
+    if (whichUnit) whichUnit->resources = MAX(0, amount);
     return 0;
 }
 uint32_t AddResourceAmount(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
     int32_t amount = jass_checkinteger(j, 2);
     if (whichUnit) whichUnit->resources += amount;
     return 0;
 }
 uint32_t GetResourceAmount(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    edict_t *whichUnit = S_GoldMineReservoir(jass_checkhandle(j, 1, "unit"));
     return jass_pushinteger(j, whichUnit ? whichUnit->resources : 0);
 }
 uint32_t WaygateGetDestinationX(jass_t *j) {
@@ -1547,8 +1549,11 @@ uint32_t RecycleGuardPosition(jass_t *j) {
 }
 /* 1.29.2 runs the order triggers of the unit a script creates before the native returns: a computer's unit logged
  * stop and 851974, a Priest healon, ahead of the script's next line (#1256). Queued for the frame's pass, they ran
- * after it, so a trigger saw the script's later state. Earlier queued events go first, as with KillUnit. */
+ * after it, so a trigger saw the script's later state. Earlier queued events go first, as with KillUnit.
+ * A rawcode no unit table names (a typo, a unit the map's object data lost) gives null in 1.29.2; ours made a
+ * ghost unit with no life or weapon that never died (#1746). */
 static edict_t *api_create_unit(uint32_t player, uint32_t type, vec2_t const *at, float facing) {
+    if (!G_UnitTypeExists(type)) return NULL;
     edict_t *unit = unit_create(player, type, at, facing);
     G_RunEventsNow();
     return unit;

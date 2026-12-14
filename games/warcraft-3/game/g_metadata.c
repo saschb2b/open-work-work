@@ -2331,6 +2331,11 @@ UnitData_t const *G_UnitData(uint32_t id) {
     row = FS_SLKLookup(&data_idx, ResolveUnitID(id));
     return row ? row : &zero;
 }
+/* A unit type some unit table, profile (or the map's object data) names. CreateUnit gives null for any other rawcode, as
+ * 1.29.2 does (#1746); any one table counts, since the test fixture's tables do not all list every unit. */
+bool G_UnitTypeExists(uint32_t id) {
+    return id && (G_UnitData(id)->id || G_UnitBalance(id)->id || G_UnitUI(id)->id || G_UnitProfile(id)->id);
+}
 UnitUI_t const *G_UnitUI(uint32_t id) {
     static UnitUI_t zero;
     UnitUI_t const *override = FindMapUnitUIOverride(id);

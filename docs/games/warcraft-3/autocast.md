@@ -27,6 +27,12 @@ change, the old policy is restored. Disabling a nonselected alias leaves the
 selection intact. Removal disables a selected ability; acquisition accepts
 runtime-added abilities and does not require a static UnitAbilities entry.
 
+A hit (`A_DAMAGED`, from `attack_survived_hit` in `s_attack.c`) reaches the unit's selected autocast, besides the
+engine-event, status and innate abilities (`S_UnitAbilityEventWithCall`). Phase Shift (`CAbilityPhaseShift`) casts
+on it: 1.29.2's Faerie Dragon with 77 mana, attacked by two Archers, shifted at 2.6 s (77 to 57 mana), 9.7 s and
+17.2 s, each shift 1.5 s, the 6.5 s cooldown plus the next hit apart (probe `unit-misc-abilities.j`, "phase", #1752).
+Before, the hit reached no autocast and the Dragon never shifted. Test: `t_phase_shift_autocast.c`.
+
 `abilityCall_t` is a message-tagged union: boolean messages must not decode
 `call->target`. See [ability verification](ability-verification-review.md) for
 alias, switching, removal and crash regression coverage.
@@ -89,6 +95,15 @@ is a table too: `autocast_on_codes` in `s_skills.c`, by AbilityData `code`.
 2. Only if that names nothing the unit carries, the first table entry the unit
    carries is selected, through `S_ResolveAbilityAlias`, so the creep alias
    `ACrd` and a map's own alias of either `code` are covered.
+
+**A user's Necromancer starts with Raise Dead off** (#1696). 1.29.2's Necromancer of player 0, created by a script
+beside two fresh corpses, raised nothing until the script's `raisedeadon` at 1.0 s (which returned true, so it was
+off), then raised at 4.5 s and 13.1 s (probe `unit-autocast-idle.j`, rows `raise`). The engine raised at 0.6 s and
+refused the order. Raise Dead is therefore the table's last entry and a unit whose owner's slot is
+`kPlayerTypeHuman` stops before it. A computer player's (and a creep's carrying `ACrd` without `auto`) still starts
+with it on: that is not measured (#1841), and the computer's spell policy (`S_TryUnitAICast`) casts no autocast
+spell, so off would leave its Necromancers idle. The Moon Well's Replenish is measured off in 1.29.2 too (#1793)
+and is still on here for every owner.
 
 Everything after the selection is the ordinary contract: the player's toggle
 clears it and nothing brings it back, a morph or an illusion goes through the

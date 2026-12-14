@@ -6087,7 +6087,7 @@ TEST(wc3_movement, replaced_goldmine_restores_after_haunted_mine_dies) {
     restored = G_GetMineOverlay(haunted)->parent;
     T_NOT_NULL(restored);
     T_ASSERT(restored != old_mine);
-    S_GoldMineSetResourceAmount(haunted, gold);
+    S_GoldMineReservoir(haunted)->resources = gold;
     T_EQ(restored->resources, gold);
     T_ASSERT(G_IsDeferredFree(old_mine));
     G_RunDeferredFrees();

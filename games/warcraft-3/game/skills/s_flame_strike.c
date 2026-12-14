@@ -81,7 +81,7 @@ void flame_strike_tick(edict_t *ent) {
             G_DestroyOwnedEffects(ent); G_FreeEdict(ent); return;
         }
 #define BZ_FLAME_HITS(t) (S_SpellAllowsAreaTarget(code, ent->owner, t) && \
-    Vector2_distance(&(t)->s.origin2, &ent->s.origin2) <= ent->collision)
+    S_SpellInArea(t, &ent->s.origin2, ent->collision))
         FILTER_EDICTS(target, BZ_FLAME_HITS(target))
             total += damage * (G_UnitIsStructure(target) ? S_SpellData(code, rank, 5) : 1);
         FILTER_EDICTS(target, BZ_FLAME_HITS(target)) {
