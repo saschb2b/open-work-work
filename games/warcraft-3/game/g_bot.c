@@ -44,10 +44,6 @@
  * 101, a Mountain King with 700 and an Archmage with 450 alike (player-ai.md#heroes-use-their-items): a number of hit
  * points, not a fraction or what the hero misses. BZ_COMPAT_GUESS: the cut between 90 and 101 is not measured closer. */
 #define BOT_HERO_LAST_LIFE 100.0f // hit points; under them a hero in a fight drinks its Potion of Restoration
-/* 1.29.2's lone computer Paladin (1000 life) placed Healing Wards in a fight at 780, 776, 775, 600, 588, 500 and 300,
- * 3 to 32 s after it went under, and kept them at 800 held for 14 s (#580, player-ai.md#heroes-use-their-items).
- * BZ_COMPAT_GUESS: the cut between 780 and 800, and the wait, which varied, are not measured closer. */
-#define BOT_HERO_WARD_LIFE 0.8f // fraction of max life; under it a hero in a fight places a Healing Ward
 /* BZ_COMPAT_GUESS: how many wounded friends retail's computer hero wants inside an area restore item's reach is in
  * no data file or script; three is the smallest group the area spells' own rule (AI_CAST_AREA_UNITS) beats. */
 #define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
@@ -2728,7 +2724,7 @@ static bool G_BotIndividualFleeCandidate(edict_t *unit, bool hero_policy) {
 
 /* Is an enemy within BOT_INDIVIDUAL_FLEE_DANGER_RADIUS of `unit`; with `seen`, one that can see it (not an invisible
  * unit it has not detected)? */
-static bool G_BotHostileNear(player_t *player, edict_t *unit, bool seen) {
+bool G_BotHostileNear(player_t *player, edict_t *unit, bool seen) {
     FILTER_EDICTS(enemy, G_BotUnitAlive(enemy) && (enemy->svflags & SVF_MONSTER) &&
         G_BotIsHostile(player, enemy) &&
         Vector2_distance(&unit->s.origin2, &enemy->s.origin2) <= BOT_INDIVIDUAL_FLEE_DANGER_RADIUS &&
@@ -2917,14 +2913,6 @@ static bool G_BotNeedsSummon(player_t *player, edict_t *hero) {
     return enemies >= BOT_FIGURINE_ENEMIES && enemies >= friends;
 }
 
-/* Does a ward `hero` placed with the item ability `code` live? The item has no cooldown, so it spaces the next one.
- * BZ_COMPAT_GUESS: retail's Paladin placed its wards 15 to 21 s apart in one fight (the ward lives 30 s), so its
- * spacing is not this; a second ward on top of a live one is the waste this rule keeps from the guess. */
-static bool G_BotWardOut(edict_t const *hero, uint32_t code) {
-    FILTER_EDICTS(unit, unit->owner == hero && unit->summon_ability == code && G_BotUnitAlive(unit)) return true;
-    return false;
-}
-
 /* The hero uses the first carried item, in slot order, of a class that restores nothing whose moment has come; one
  * item a scan. Fix: these items stayed in the pack. 1.29.2's computer Paladin read its Scrolls of the Beast,
  * Protection and Speed and the Wands of Lightning Shield and the Wind within 0.2 to 9 s of a fight's start, at full
@@ -2962,9 +2950,7 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
         case BOT_ITEM_LAST:
             if (fight && hero->health.value < BOT_HERO_LAST_LIFE && G_BotUseItem(hero, slot, NULL)) return true;
             break;
-        case BOT_ITEM_WARD:
-            if (fight && hero->health.value < hero->health.max_value * BOT_HERO_WARD_LIFE &&
-                !G_BotWardOut(hero, code) && G_BotUseItemAt(hero, slot, hero)) return true;
+        case BOT_ITEM_WARD: /* on 1.29.2's 3 s grid instead of this scan's 1 s one (G_BotUpdateHealingWards, #580) */
             break;
         case BOT_ITEM_RESTORE:
             break;
@@ -3340,6 +3326,7 @@ void G_BotRunFrame(void) {
         G_BotUpdateDefendPlayer(bot->player);
         G_BotUpdateIndividualFlee(bot->player);
         G_BotUpdateHeroItems(bot->player);
+        G_BotUpdateHealingWards(bot->player);
         G_BotGatherHome(bot);
         G_RunEventsNow(); /* AImove at the whole second reached its triggers then in 1.29.2 (5.008 s), ours at 5.1 (#1006) */
     }

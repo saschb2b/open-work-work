@@ -511,6 +511,7 @@ bool S_RegenAuraReaches(edict_t *source, edict_t *unit, abilityLevel_t const *ro
 /* s_regen_grid.c: a non-hero source's Aoar/Aarm auras apply as 4 s instances on 1.29.2's 0.5 s check grid (#1579) */
 bool S_RegenGridSource(edict_t const *source);
 float S_RegenGridAmount(edict_t const *unit, bool mana);
+bool S_RegenGridNamedRunning(edict_t const *unit);
 void S_UpdateRegenGrid(edict_t *unit);
 void S_UpdateRegenerationAuraEffects(edict_t *unit);
 void S_UpdateHeroAuraEffects(edict_t *unit);

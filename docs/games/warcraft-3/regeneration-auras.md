@@ -69,9 +69,12 @@ evaluated live from its row, and up to 8 source families whose last check found 
 (edict number + `spawn_time`). It is freed once nothing runs and no source holds the unit.
 `S_RegenerationHealthAura`/`ManaAura` return `max(live strongest, instance sum)`. The recipient
 art and its loop sound stay on the live two-second path, whatever the instances do.
+`S_RegenGridNamedRunning` says whether a named life instance runs on a unit: a computer Hero
+places no Healing Ward while it has the ward's Boar ([Healing Ward timing](player-ai.md#heroes-use-their-items), #580).
 
 Not measured, and kept as they were: hero-carried `Aoar`/`Aarm` (Brilliance-style hero rows
-stay live), every `Aabr`, how long a named row's single instance lingers (4 s here), 1.29.2's
+stay live), every `Aabr`, how long a named row's single instance lingers (4 s here; a Healing
+Ward's Boar stayed on a Paladin 2.8 to 4.1 s after it left reach, hwd1-4), 1.29.2's
 cap on stacked instances (a ninth replaces the earliest-ending one, logged), and the buff art's
 timing against the instances.
 

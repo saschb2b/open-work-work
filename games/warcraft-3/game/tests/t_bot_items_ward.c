@@ -31,15 +31,24 @@ enum {
 };
 
 /* The rows as 1.29.2's AbilityData.slk has them (AIhw, an item alias of Healing Ward: no target list, no cooldown,
- * 500 range, a 30 s ward), except the ward's unit: a Footman, a unit type the fixture data has (it has no ohwd). */
+ * 500 range, a 30 s ward; Aoar, the ward's aura), except the ward's unit: a Footman, a unit type the fixture data has
+ * (it has no ohwd), which UnitAbilities below gives the ward's Aoar so that the live ward reaches the Hero. */
 static const char bw_ability_slk[] =
-    "ID;PWXL;N;E\nB;X14;Y3;D0\n"
+    "ID;PWXL;N;E\nB;X15;Y4;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cool1\"\nC;X5;K\"Rng1\"\nC;X6;K\"DataA1\"\n"
     "C;X7;K\"Dur1\"\nC;X8;K\"HeroDur1\"\nC;X9;K\"BuffID1\"\nC;X10;K\"UnitID1\"\nC;X11;K\"DataB1\"\nC;X12;K\"DataC1\"\n"
-    "C;X13;K\"DataD1\"\nC;X14;K\"DataE1\"\n"
+    "C;X13;K\"DataD1\"\nC;X14;K\"DataE1\"\nC;X15;K\"Area1\"\n"
     "C;X1;Y2;K\"AInv\"\nC;X2;K\"AInv\"\nC;X3;K\"_\"\nC;X6;K6\nC;X11;K0\nC;X12;K1\nC;X13;K1\nC;X14;K1\n"
     "C;X1;Y3;K\"AIhw\"\nC;X2;K\"Ahwd\"\nC;X3;K\"_\"\nC;X4;K0\nC;X5;K500\nC;X7;K30\nC;X8;K30\nC;X9;K\"Bhwd\"\n"
     "C;X10;K\"hfoo\"\n"
+    "C;X1;Y4;K\"Aoar\"\nC;X2;K\"Aoar\"\nC;X3;K\"ground,air,organic,vuln,invu,friend,neutral\"\nC;X6;K0.02\n"
+    "C;X9;K\"Boar\"\nC;X11;K1\nC;X15;K500\n"
+    "E\n";
+
+static const char bw_unit_slk[] =
+    "ID;PWXL;N;E\nB;X3;Y2;D0\n"
+    "C;X1;Y1;K\"unitAbilID\"\nC;X2;K\"auto\"\nC;X3;K\"abilList\"\n"
+    "C;X1;Y2;K\"hfoo\"\nC;X2;K\"_\"\nC;X3;K\"Aoar\"\n"
     "E\n";
 
 /* Healing Wards as ItemData.slk has them: three charges, cooldown group Ahwd. */
@@ -48,10 +57,10 @@ static ItemData_t bw_wards = { .abilList = "AIhw", .cooldownID = "Ahwd", .uses =
 static UnitWeapons_t const bw_weapons = { .attacksEnabled = 1 };
 
 /* The swapped-in table of one test and what it replaced. */
-typedef struct { slkTestData_t *abil, *old_abil; } bwFix_t;
+typedef struct { slkTestData_t *abil, *units, *old_abil, *old_units; } bwFix_t;
 
 static bwFix_t bw_install(void) {
-    bwFix_t f = { parse_slk_string(bw_ability_slk) };
+    bwFix_t f = { parse_slk_string(bw_ability_slk), parse_slk_string(bw_unit_slk) };
     mapInfo_t *info;
     reset_entities();
     setup_test_world();
@@ -60,6 +69,7 @@ static bwFix_t bw_install(void) {
     info->players[BW_BOT].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     f.old_abil = G_SetSLKRows("AbilityData", f.abil);
+    f.old_units = G_SetSLKRows("UnitAbilities", f.units);
     level.time = 5000;
     return f;
 }
@@ -67,7 +77,9 @@ static bwFix_t bw_install(void) {
 static void bw_restore(bwFix_t f) {
     G_BotStop(BW_BOT);
     reset_entities();
+    G_SetSLKRows("UnitAbilities", f.old_units);
     G_SetSLKRows("AbilityData", f.old_abil);
+    free_slk_rows(f.units);
     free_slk_rows(f.abil);
 }
 
@@ -154,7 +166,7 @@ TEST(wc3_bot_items_ward, hurt_fighting_hero_places_one_ward) {
     T_EQ(bw_wards_out(hero), 1);
     hero->health.value = BW_LIFE * 0.5f;
     T_ASSERT(bw_run(BW_WAIT));
-    T_EQ(bw_left(hero), 2); /* the live ward holds the next one back */
+    T_EQ(bw_left(hero), 2); /* the live ward, reaching the Hero, holds the next one back */
     bw_restore(f);
 }
 
