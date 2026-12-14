@@ -23,7 +23,7 @@ line; without it the rule would be plain bilinear between block centres, which a
 |---|---|
 | `games/warcraft-3/common/w3_camera_height.h` | `W3_CameraHeight(map, x, y)`: the rule above, header-only, read from the vertices at each call (about 900 vertex reads) |
 | `games/warcraft-3/common/world_w3.c` | `CM_GetCameraHeightAtPoint`: the game's copy, on `world.map` |
-| `games/warcraft-3/game/g_main.c`, `api/api_camera.h` | `G_MakeServerOrigin`, `G_MakeCameraOrigin`, the orient and `CameraSetupApply` paths compose the target from it; `GetCameraTargetPositionZ` reports it |
+| `games/warcraft-3/game/core/g_main.c`, `api/api_camera.h` | `G_MakeServerOrigin`, `G_MakeCameraOrigin`, the orient and `CameraSetupApply` paths compose the target from it; `GetCameraTargetPositionZ` reports it |
 | `games/warcraft-3/renderer/w3m/r_war3map.c` | `R_W3CameraHeightAtPoint`: the client draws the camera on the same function of the drawn vertices, plus terrain deformation offsets |
 
 `CM_GetHeightAtPoint` stays the exact ground: units, items, effects and `GetLocationZ` stand on it.
