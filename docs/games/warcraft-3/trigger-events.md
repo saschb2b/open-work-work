@@ -201,6 +201,21 @@ returns true and fires nothing, by `"attack"`, by 851983 or by `"smart"` on a ho
 target (`unit_attack_order`). An attack the unit acquired by itself, with no current order, is not measured. Test:
 `wc3_repeat_attack_order.*`.
 
+### What the order natives return
+
+`tools/parity/probes/order-returns.j` (Lost Temple) gave one Paladin each order. `IssuePointOrder(ById)(Loc)` with
+`smart` at a ground point returns false in 1.29.2, yet the unit takes it: `ISSUED_POINT_ORDER` fires, its current
+order is `smart` and it walks there (#1532). Every other form it was given returns true. `api_point_order_result`
+(`api_unit.h`) answers so.
+
+| Order | 1.29.2 returns |
+|---|---|
+| smart at a ground point | false, taken |
+| smart at an enemy, an ally or an item; move, attack or patrol at a point | true |
+
+The group point orders (`GroupPointOrder` with `smart`) and smart at a point with a building on it are not measured
+and still answer whether the order was taken. Test: `wc3_smart_point_order_result.*`.
+
 ## Region enter from CreateUnit
 
 A unit made by `CreateUnit` enters the regions it appears in. 1.29.2 evaluates each `TriggerRegisterEnterRegion`
