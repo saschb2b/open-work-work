@@ -832,6 +832,12 @@ static uint32_t unit_order_event_id(cstring_t order) {
     return G_OrderId(order);
 }
 
+/* An order id that attacks target: "attack", or "smart" on a hostile unit (unit_issuetargetorder_now's choice). */
+static bool unit_attack_order(edict_t *self, uint32_t order_id, edict_t *target) {
+    return order_id && (order_id == G_OrderId("attack") ||
+                        (order_id == G_OrderId("smart") && unit_smart_target_is_enemy(self, target)));
+}
+
 #ifdef WC3_SC2API
 static unitOrder_t active_unit_orders[MAX_ENTITIES];
 static uint32_t active_order_source_spawn_times[MAX_ENTITIES];
@@ -1347,6 +1353,12 @@ bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target,
             return accepted;
         }
     }
+    /* 1.29.2 ignores a second attack on the unit this one already attacks: the native returns true and no
+     * ISSUED_TARGET_ORDER fires (#1302, probe repeat-order-events.j), by "attack", by its id or by "smart" on a hostile
+     * unit. A follow, a move on a unit and every repeated point or immediate order fire again. */
+    if (!queue && G_GetIssuedOrderTarget(self) == target && unit_attack_order(self, G_OrderId(order), target) &&
+        unit_attack_order(self, G_GetCurrentOrderId(self), target))
+        return true;
     if (queue && strcmp(order, "smart") && strcmp(order, "move") && strcmp(order, "attack") &&
         strcmp(order, "repair") && strcmp(order, "harvest") && strcmp(order, "militia") && strcmp(order, "militiaoff")) {
         /* Only orders with an owning ability may enter the FIFO. Generic

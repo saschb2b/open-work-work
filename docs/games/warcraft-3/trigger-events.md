@@ -182,9 +182,22 @@ refused, with no trigger, in both.
 ours, before:     call point / back point 1 / ... / trig footman 851986   (on the frame's pass)
 ```
 
-One row still differs. A second attack order identical to the unit's current one fired no trigger in 1.29.2, while
-ours fires it again (#1302). The neutral (`IssueNeutral*`), queued (`BlzQueue*`) and instant natives are not measured
-and still queue. Test: `wc3_issue_order_events_now.*`.
+The neutral (`IssueNeutral*`), queued (`BlzQueue*`) and instant natives are not measured and still queue. Test:
+`wc3_issue_order_events_now.*`.
+
+A repeated order fires its trigger again, except a second attack on the unit the unit already attacks: 1.29.2
+returns true and fires nothing, by `"attack"`, by 851983 or by `"smart"` on a hostile unit (#1302). Probe
+`tools/parity/probes/repeat-order-events.j` (Lost Temple) gave each order twice after a fresh move:
+
+| Repeated | 1.29.2 |
+|---|---|
+| stop, holdposition, move or attack-move to the same point, patrol | fires again |
+| smart on a friendly unit (follow), move on a unit | fires again |
+| attack on the same unit (string or id), smart on the same hostile unit | no trigger, returns true |
+
+`G_IssueUnitTargetOrder` (`m_unit.c`) returns true without reissuing when the unit's current order attacks the same
+target (`unit_attack_order`). An attack the unit acquired by itself, with no current order, is not measured. Test:
+`wc3_repeat_attack_order.*`.
 
 ## Region enter from CreateUnit
 
