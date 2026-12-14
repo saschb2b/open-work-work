@@ -931,6 +931,14 @@ static float G_GiveItemReach(edict_t const *source, edict_t const *recipient) {
     return G_ItemReach(ITEM_REACH_GIVE) + MAX(0.0f, source->collision) + MAX(0.0f, recipient->collision);
 }
 
+/* A sale's walk ends at a handoff's reach, measured to the shop's authored collision (ucol): 1.29.2 sold at 226 to 231
+ * from a Goblin Merchant's centre, GiveItemRange 150 plus a Paladin's 32 and the merchant's 50 (drop-item-pawn.j,
+ * #1715). A building's edict collision is its pathing core (g_monster.c), which put the reach at about 300. */
+static float G_PawnWalkReach(edict_t const *source, edict_t const *shop) {
+    float const ucol = G_UnitRowsCollision(shop->data.UnitBalance, shop->data.UnitData);
+    return G_ItemReach(ITEM_REACH_GIVE) + MAX(0.0f, source->collision) + MAX(0.0f, ucol);
+}
+
 static bool G_CanGiveItemTarget(edict_t *source, edict_t *item, edict_t *recipient) {
     item_t *rec = G_ItemState(item);
     int32_t slot;
@@ -1016,8 +1024,10 @@ static bool G_PawnOrderValid(edict_t *source, edict_t *item, edict_t *shop, shop
     return G_ShopCanPawnItem(sale);
 }
 
-/* The approach of a sale: walk to the shop as a give walks to its recipient, and sell on entering PawnItemRange.
- * The sale is decided here, on arrival, so an item or a shop that changed on the way is refused. */
+/* The approach of a sale: walk to the shop as a give walks to its recipient, and sell on entering its reach.
+ * The sale is decided here, on arrival, so an item or a shop that changed on the way is refused. Fix (#1715): the
+ * reach is the handoff's (G_PawnWalkReach): 1.29.2 walked a Paladin in from 306, inside PawnItemRange, and sold at 226
+ * to 231 from a Goblin Merchant's centre from every side (drop-item-pawn.j). It sold on entering PawnItemRange. */
 static void G_PawnItemThink(edict_t *source) {
     edict_t *item = source->orders ? source->orders->item_drop : NULL;
     shopPawnItemParams_t sale;
@@ -1028,7 +1038,7 @@ static void G_PawnItemThink(edict_t *source) {
         return;
     }
     distance = M_DistanceToGoal(source);
-    if (distance <= G_ShopPawnReach(source, sale.shop)) {
+    if (distance <= G_PawnWalkReach(source, sale.shop)) {
         G_ShopPawnItem(&sale);
         G_StopDropItemOrder(source);
         return;
@@ -1046,13 +1056,13 @@ static umove_t item_move_pawn = {
     .animation = "walk", .think = G_PawnItemThink, .endfunc = NULL, .proc = CAbilityInventory, .travel = true
 };
 
-/* Sells a carried item to a shop: at once from within PawnItemRange, as before, and otherwise by walking there
- * first. The order used to fail from outside the range, which retail answers by sending the Hero over. */
+/* Sells a carried item to a shop: at once from within the handoff reach and otherwise by walking there first
+ * (G_PawnItemThink). The order used to fail from outside the range, which retail answers by sending the Hero over. */
 bool G_OrderPawnItem(edict_t *source, edict_t *item, edict_t *shop) {
     shopPawnItemParams_t sale;
 
     if (!G_PawnOrderValid(source, item, shop, &sale)) return false;
-    if (Vector2_distance(&source->s.origin2, &shop->s.origin2) <= G_ShopPawnReach(source, shop))
+    if (Vector2_distance(&source->s.origin2, &shop->s.origin2) <= G_PawnWalkReach(source, shop))
         return G_ShopPawnItem(&sale);
     if (source->aiflags & AI_IMMOBILE) return false;
     source->goalentity = shop;

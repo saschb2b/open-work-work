@@ -25,6 +25,7 @@ typedef struct {
     void (*write)(pfWriteType_t, void const *);
     void (*unicast)(edict_t *);
     int32_t price;
+    UnitBalance_t bal;
 } irFix_t;
 
 static void ir_noop_write(pfWriteType_t type, void const *value) { (void)type; (void)value; }
@@ -44,6 +45,7 @@ static void ir_setup(irFix_t *f, cstring_t misc, float hero_x) {
     f->shop = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
     f->shop->data.UnitProfile = &wares; f->shop->data.UnitAbilities = &pawnshop;
     f->shop->s.player = PLAYER_NEUTRAL_PASSIVE; f->shop->collision = 32.0f; f->shop->spawn_time = G_Time();
+    f->bal = *f->shop->data.UnitBalance; f->bal.collision = 32.0f; f->shop->data.UnitBalance = &f->bal; /* ucol, which a sale's walk reaches */
     gi.LinkEntity(f->shop);
     /* A Footman with an inventory stands in for the Hero: the test world has no Hero info panel to refresh. */
     f->hero = alloc_test_unit(MAKEFOURCC('h','f','o','o'), hero_x, 0);
@@ -98,7 +100,7 @@ TEST(wc3_item_ranges, pawn_reaches_pawn_item_range_plus_radii) {
     T_ASSERT(f.price > 0);
     T_ASSERT(ir_pawn(&f));
     T_NULL(G_InventoryItem(f.hero, 0));
-    T_EQ(ir_gold(&f), (int32_t)ceilf(f.price * 0.5f));
+    T_EQ(ir_gold(&f), (int32_t)floorf(f.price * 0.5f));
     ir_done(&f);
 }
 
@@ -123,17 +125,20 @@ TEST(wc3_item_ranges, pawn_range_is_the_authored_misc_value) {
     ir_done(&f);
 }
 
+/* Within the handoff reach the sale is made where the Hero stands. 1.29.2 walked a Hero in from 306, inside
+ * PawnItemRange, and sold within GiveItemRange plus both radii (drop-item-pawn.j, #1715). */
 TEST(wc3_item_ranges, sell_order_in_range_sells_at_once) {
     irFix_t f;
-    ir_setup(&f, IR_STOCK, 250.0f + IR_RADII);
+    ir_setup(&f, IR_STOCK, 140.0f + IR_RADII);
     ir_drag_onto(&f, f.shop);
     T_NULL(G_InventoryItem(f.hero, 0));
-    T_EQ(ir_gold(&f), (int32_t)ceilf(f.price * 0.5f));
+    T_EQ(ir_gold(&f), (int32_t)floorf(f.price * 0.5f));
     T_NULL(f.clent->client->menu.dragged_item);
     ir_done(&f);
 }
 
-/* From outside the reach the Hero walks over and sells the moment the shop is within PawnItemRange. */
+/* From outside the reach the Hero walks over and sells the moment the shop is within GiveItemRange plus both radii:
+ * from 350, inside PawnItemRange, too (#1715). */
 TEST(wc3_item_ranges, sell_order_out_of_range_walks_to_the_shop_and_sells) {
     irFix_t f;
     uint32_t frames;
@@ -147,9 +152,9 @@ TEST(wc3_item_ranges, sell_order_out_of_range_walks_to_the_shop_and_sells) {
     T_ASSERT(frames < IR_FRAMES);
     T_NULL(G_InventoryItem(f.hero, 0));
     T_ASSERT(!f.item->inuse || G_IsDeferredFree(f.item));
-    T_EQ(ir_gold(&f), (int32_t)ceilf(f.price * 0.5f));
-    T_ASSERT(ir_gap(&f) <= 300.0f + IR_RADII);
-    T_ASSERT(ir_gap(&f) > 150.0f + IR_RADII); /* sold from the pawn reach, not walked on into give reach */
+    T_EQ(ir_gold(&f), (int32_t)floorf(f.price * 0.5f));
+    T_ASSERT(ir_gap(&f) <= 150.0f + IR_RADII);
+    T_ASSERT(ir_gap(&f) > 120.0f + IR_RADII); /* sold on entering the reach, not walked on to the shop */
     T_NULL(f.hero->goalentity);
     T_NULL(f.hero->orders->item_drop);
     T_STREQ(f.hero->currentmove->animation, "stand");

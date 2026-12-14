@@ -32,8 +32,8 @@ selected neutral unit shop
 availability, tier/limit, and neutral-Hero purchase rules; treating those as ordinary mercenaries would be incorrect.
 
 Pawn/sell-back reuses inventory drag target mode. Dropping a pawnable carried item on an item shop removes the item and refunds
-its owner using `Misc.PawnItemRate` once the carrier is within the authored `PawnItemRange`; from farther away the carrier walks
-there first.
+its owner using `Misc.PawnItemRate` once the carrier is within a handoff's reach (`GiveItemRange` plus both radii); from
+farther away the carrier walks there first. A script's `UnitDropItemTarget` onto the shop is the same sale.
 
 ### Team shops owned by a computer player
 
@@ -74,7 +74,7 @@ Whether retail requires every set flag instead of any is not measured; a Hero sa
 | Unit maximum / replenish / start | `UnitBalance.stockMax`, `stockRegen`, `stockStart` |
 | Pawn permission | `Apit` marker on the shop plus `ItemData.pawnable` |
 | Pawn refund factor | `Misc.PawnItemRate` |
-| Pawn range | `Misc.PawnItemRange` (300 in 1.29.2) plus both collision radii |
+| Pawn range | the walk ends at `Misc.GiveItemRange` (150) plus both collision radii; the sale itself checks `Misc.PawnItemRange` (300) plus both |
 | Neutral-shop activation range | Aneu/Aall `DataA`; 450 world-unit fallback for minimal/custom data |
 
 A zero `stockStart` begins at `stockMax`. For `Sellitems`, a positive start delay begins at zero stock; the first copy becomes available when the delay expires, and further copies replenish every `stockRegen` until `stockMax`. Racial `Makeitems` merchandise skips `stockStart` and starts at `stockMax` upon completion so newly built racial shops immediately stock Town Portals and potions. Item and unit runtime stock are separate arrays on the shop
@@ -176,8 +176,8 @@ counterparts still bound how many runtime entries each shop can carry.
 
 ## Pawn / Sell Back
 
-`ItemDrag` already owns right-click inventory drag target mode. Its entity callback now recognizes neutral item shops and
-issues `G_OrderPawnItem`. A sale succeeds only when:
+`ItemDrag` already owns right-click inventory drag target mode. Its entity callback recognizes neutral item shops and
+issues `G_OrderPawnItem`, and so does the `UnitDropItemTarget` native before it tries a handoff. A sale succeeds only when:
 
 - the dragged item is still carried by a local-player-controlled inventory unit;
 - the target shop carries the `Apit` purchase-item marker ability;
@@ -185,14 +185,22 @@ issues `G_OrderPawnItem`. A sale succeeds only when:
 - carrier and shop are within `Misc.PawnItemRange` plus collision radii (`G_ShopPawnReach`; 300 in 1.29.2, twice the
   `GiveItemRange` of a handoff between units).
 
+The order's own reach is a handoff's, `GiveItemRange` plus the carrier's collision and the shop's authored `ucol`
+(`G_PawnWalkReach`; a building's edict collision is its pathing core, about 190 for a 12x12 shop). 1.29.2 measured it
+(`tools/parity/probes/drop-item-pawn.j`, #1715): `UnitDropItemTarget` answered true, and Paladins (collision 32) 306, 400
+and 900 from a Goblin Merchant (collision 50) walked in and sold 226 to 231 from its centre, from the south, west, east
+and south-west alike. Only a Hero 45 degrees off, which caught on the merchant's footprint corner, sold from 262. The
+engine sold at once inside `PawnItemRange` plus radii until then, and the native tried only a handoff and answered false.
+
 From within that reach the sale is immediate and the carrier's current order is left alone. From outside it the carrier
 takes the sale as an order: it walks toward the shop with the approach move of a unit handoff (`G_PawnItemThink`,
 `orders->item_drop` holding the item), checks the first three conditions again every tick (`G_ShopCanPawnItem`) and sells
-on the tick it enters the reach, so it stops 300 from the shop's edge instead of walking up to it. Any other order
+on the tick it enters the reach. Any other order
 replaces the sale; an item that stopped being pawnable, a shop that died or a blocked path ends it with the item kept. A
 carrier that cannot move (`AI_IMMOBILE`) sells only from where it stands. The gold goes to the carrier's owner.
 
-The refund is `ceil(authored cost * PawnItemRate)` (scaled by `charges / uses` on charged items) independently for gold and lumber. The removed item
+The refund is `floor(authored cost * PawnItemRate)` (scaled by `charges / uses` on charged items) independently for gold and lumber:
+1.29.2 paid 87 for a Circlet of Nobility (175) and 16 for a Healing Salve (100) at 1 of 3 charges. The removed item
 is not inserted into the shop's authored merchandise or stock.
 
 ## Known Gaps
