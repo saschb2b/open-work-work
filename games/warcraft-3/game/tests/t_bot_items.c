@@ -152,19 +152,22 @@ static bool bi_carries(edict_t *hero, edict_t *item) {
     return false;
 }
 
-/* A hero at a fifth of its life drinks the potion it carries, in the middle of a fight (the take and buy policies
- * wait for the fight to end); the amount is the ability row's. */
+/* A hero at a fifth of its life drinks the potion it carries in the middle of a fight, as an enemy's weapon hit lands
+ * (1.29.2's moment, t_bot_items_heal_hit.c; the take and buy policies wait for the fight to end); the amount is the
+ * ability row's, given before the hit's damage of 1. */
 TEST(wc3_bot_items, hurt_hero_drinks_its_healing_potion) {
     biFix_t f = bi_install();
-    edict_t *hero = bi_hero(0, BI_BOT), *potion = bi_give(hero, &bi_heal);
+    edict_t *hero = bi_hero(0, BI_BOT), *potion = bi_give(hero, &bi_heal), *foe = bi_unit(BI_FOE, 100, BI_ENEMY);
 
     T_NOT_NULL(potion);
     hero->health.value = BI_LIFE * 0.2f;
-    hero->combatentity = bi_unit(BI_FOE, 100, BI_ENEMY);
+    hero->combatentity = foe;
     T_ASSERT(unit_affectingcombat(hero));
     T_ASSERT(bi_run(12));
+    T_ASSERT(bi_carries(hero, potion));
+    S_ResolveAttackHit(foe, hero, 1);
     T_ASSERT(!bi_carries(hero, potion));
-    T_FEQ(hero->health.value, BI_LIFE * 0.2f + BI_HEAL, 0.001f);
+    T_FEQ(hero->health.value, BI_LIFE * 0.2f + BI_HEAL - 1, 0.001f);
     bi_restore(f);
 }
 
@@ -200,17 +203,22 @@ TEST(wc3_bot_items, hero_low_on_mana_keeps_its_mana_potion) {
     bi_restore(f);
 }
 
-/* Two potions of one cooldown group are not emptied in one go in a fight: the second waits for the group's cooldown. */
+/* Two potions of one cooldown group are not emptied in one go in a fight: the second waits for the group's cooldown,
+ * through a hit three seconds after the first of the row's twenty. */
 TEST(wc3_bot_items, second_potion_waits_for_the_cooldown_group) {
     biFix_t f = bi_install();
     edict_t *hero = bi_hero(0, BI_BOT), *first = bi_give(hero, &bi_heal), *second = bi_give(hero, &bi_heal);
+    edict_t *foe = bi_unit(BI_FOE, 100, BI_ENEMY);
 
     hero->health.value = BI_LIFE * 0.1f;
-    hero->combatentity = bi_unit(BI_FOE, 100, BI_ENEMY);
+    hero->combatentity = foe;
     T_ASSERT(unit_affectingcombat(hero));
-    T_ASSERT(bi_run(30)); /* three seconds of the row's twenty */
+    T_ASSERT(bi_run(1));
+    S_ResolveAttackHit(foe, hero, 1);
+    T_ASSERT(bi_run(30));
+    S_ResolveAttackHit(foe, hero, 1);
     T_ASSERT(bi_carries(hero, first) != bi_carries(hero, second));
-    T_FEQ(hero->health.value, BI_LIFE * 0.1f + BI_HEAL, 0.001f);
+    T_FEQ(hero->health.value, BI_LIFE * 0.1f + BI_HEAL - 2, 0.001f);
     bi_restore(f);
 }
 
