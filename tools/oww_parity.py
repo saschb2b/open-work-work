@@ -68,13 +68,31 @@ def invoke(name, command, timeout, env=None):
     return run.stdout
 
 
-def prepare(work, data, stock, probe):
+def import_specs(specs):
+    """The (archive path, file) pairs of --import PATH=FILE, each file one that exists."""
+    pairs = []
+    for spec in specs or ():
+        path, sep, file = spec.partition("=")
+        if not sep or not path or not Path(file).is_file():
+            raise ValueError(f"--import {spec!r}: need ARCHIVEPATH=FILE naming an existing file")
+        pairs.append((path, Path(file).resolve()))
+    return pairs
+
+
+def prepare(work, data, stock, probe, imports=()):
     script = invoke("parity-extract", [oww.MPQTOOL, "-mpq", stock, "cat", "war3map.j"], 60)
     source = work / "probe.j"
     source.write_text(splice(script, probe), encoding="utf-8", newline="\n")
     target = work / ("probe" + stock.suffix)
     invoke("parity-map", [oww.MAPTOOL, "-script", stock, "-data", data / "War3.mpq",
                           "-data", data / "War3x.mpq", "-j", source, "-save", target], 120)
+    # Each import is written into the map under its archive path, e.g. a war3mapMisc.txt with other gameplay
+    # constants, which both engines read over MiscData. The map's hash, the reference's key, covers them.
+    for n, (path, file) in enumerate(imports):
+        out = work / f"import{n}{stock.suffix}"
+        invoke("parity-import", [oww.MAPTOOL, "-imports", target, "-set", f"file={file}", "-set", f"path={path}",
+                                 "-save", out], 60)
+        out.replace(target)
     return target
 
 
@@ -131,11 +149,12 @@ def run(args):
     if len(names) != 1 or "function Probe_Start takes nothing" not in probe:
         raise ValueError("need Probe_Start and one literal PreloadGenEnd filename")
     result = names[0]
-    root = oww.ROOT / "build" / "parity" / args.probe.stem
+    imports = import_specs(args.imports)
+    root =oww.ROOT / "build" / "parity" / args.probe.stem
     root.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         work = Path(tmp)
-        target = prepare(work, data, stock, probe)
+        target = prepare(work, data, stock, probe, imports)
         key = identity(target, data)
         store = (oww.main_checkout() or oww.ROOT) / "build" / "parity" / "references"
         store.mkdir(exist_ok=True, parents=True)

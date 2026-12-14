@@ -42,7 +42,7 @@ class Compare(unittest.TestCase):
             script = root / "probe.j"
             script.write_text('// globals\n// endglobals\nfunction Probe_Start takes nothing returns nothing\n'
                               '    call PreloadGenEnd("result.txt")\nendfunction\n', encoding="utf-8")
-            args = Mock(probe=script, stock="map.w3m", record=True)
+            args = Mock(probe=script, stock="map.w3m", record=True, imports=[])
 
             def invoke(name, command, timeout):
                 if name == "parity-extract":
@@ -69,6 +69,44 @@ class Compare(unittest.TestCase):
                 (root / "War3Patch.mpq").touch()
                 with self.assertRaisesRegex(ValueError, "record"):
                     parity.run(args)
+
+    def test_imports_go_into_the_generated_map_in_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            misc, ui = work / "misc.txt", work / "ui.txt"
+            misc.write_text("[Misc]\nFollowRange=200\n", encoding="utf-8")
+            ui.write_text("x\n", encoding="utf-8")
+            pairs = parity.import_specs([f"war3mapMisc.txt={misc}", f"UI\\x.txt={ui}"])
+            self.assertEqual(pairs, [("war3mapMisc.txt", misc.resolve()), ("UI\\x.txt", ui.resolve())])
+            calls = []
+
+            def invoke(name, command, timeout):
+                calls.append((name, command))
+                if name == "parity-extract":
+                    return "globals\nendglobals\nfunction main takes nothing returns nothing\nendfunction\n"
+                command[-1].write_bytes(name.encode())
+
+            probe = ('// globals\n// endglobals\nfunction Probe_Start takes nothing returns nothing\n'
+                     '    call PreloadGenEnd("r.txt")\nendfunction\n')
+            with patch.object(parity, "invoke", side_effect=invoke):
+                target = parity.prepare(work, work, work / "stock.w3m", probe, pairs)
+            self.assertEqual([name for name, _ in calls], ["parity-extract", "parity-map", "parity-import", "parity-import"])
+            first, second = calls[2][1], calls[3][1]
+            self.assertEqual(first[1:3], ["-imports", target])
+            self.assertIn(f"file={misc.resolve()}", first)
+            self.assertIn("path=war3mapMisc.txt", first)
+            self.assertIn("path=UI\\x.txt", second)
+            self.assertEqual(target.read_bytes(), b"parity-import")
+            self.assertEqual(sorted(p.name for p in work.glob("import*")), [])
+
+    def test_import_needs_a_path_and_an_existing_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            real = Path(tmp) / "misc.txt"
+            real.touch()
+            for bad in ("war3mapMisc.txt", f"={real}", f"war3mapMisc.txt={real}.missing"):
+                with self.assertRaisesRegex(ValueError, "ARCHIVEPATH=FILE"):
+                    parity.import_specs([bad])
+            self.assertEqual(parity.import_specs([]), [])
 
     def test_numeric_fields_ignore_only_extra_zeroes(self):
         retail = ["base p0 max=325.000 life=0.010", "name 1.000"]
