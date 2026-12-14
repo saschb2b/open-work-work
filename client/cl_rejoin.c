@@ -111,9 +111,9 @@ void CL_RejoinStore(clRejoin_t const *entry) {
     if (CL_RejoinHexId(entry->game) && CL_RejoinHexId(entry->token)) CL_RejoinWrite(entry, entry->game);
 }
 
-/* An Internet rejoin the host refused or never answered forgets its game: the Internet list offers a kept game
- * without asking its host first (CL_RejoinOnline), so one that ended leaves the list this way. A LAN game keeps its
- * token: the LAN list only shows it while its host answers. */
+/* An Internet rejoin the host refused or never answered forgets its game: the Internet list asks only the newest kept
+ * Internet game's host (CL_RejoinOnline, CL_OnlineRefresh), so forgetting it lets the next search ask about an older
+ * one. A LAN game keeps its token: the LAN list asks every host that answers. */
 void CL_RejoinFailed(void) {
     if (!cl_rejoin.game[0] || cls.netchan.remote_address.type != NA_EOS) return;
     fprintf(stderr, "CL_Rejoin: the Internet game %s is not there any more; forgetting it\n", cl_rejoin.game);
@@ -269,7 +269,7 @@ TEST(client_rejoin, svc_rejoin_is_kept_with_host_and_map) {
 }
 
 /* The Internet list's game is the newest kept Internet one, even behind a newer LAN game. A failed rejoin forgets an
- * Internet game (its list does not ask the host first) but keeps a LAN one (its list only shows answering hosts). */
+ * Internet game (its list asks only the newest one's host) but keeps a LAN one (its list asks every host). */
 TEST(client_rejoin, a_failed_internet_rejoin_forgets_its_game_and_a_lan_one_keeps_it) {
     struct client_static const old_cls = cls;
     PATHSTR old_home;

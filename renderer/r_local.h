@@ -579,6 +579,7 @@ void R_DrawMinimapScene(rect_t const *screen, cstring_t map, texture_t const *te
 bool R_TraceMinimap(float x, float y, vec2_t *outWorld);
 bool R_WorldToMinimap(vec2_t const *world, vec2_t *outScreen);
 bool R_MinimapCameraBounds(rect_t const *screen, line3_t const rays[4], rect_t *box);
+uint32_t R_MinimapOutlineEdges(rect_t const *screen, rect_t const *box, vec2_t ends[8]);
 void R_DrawUILineStrip(vertex_t const *vertices, uint32_t count); /* one-pixel lines in UI units: minimap outlines */
 void R_DrawMinimapCameraRect(rect_t const *screen);
 void R_DrawLoadingIndicator(rect_t const *rect, uint32_t time, color32_t color);
