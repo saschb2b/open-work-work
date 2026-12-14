@@ -61,6 +61,10 @@ inventory pointers.
 The item edict also owns its mutable charge count. `SP_SpawnItem` initializes
 `item.charges` from ItemData `uses` (`iuse`); pickup and drop preserve it.
 `GetItemCharges` and `SetItemCharges` read and update that same runtime state.
+A power-up used up on pickup keeps its charge too (`G_CompletePowerupUse`): every 1.29.2 tome is authored with
+`uses` 1 and reads `GetItemCharges` 1 after the pickup (`tools/parity/probes/item-effects.j`, #1759). "Used up" is
+`pending_use_removal`, never a zero charge. 1.29.2 still reads 1 thirty seconds later through a script's variable;
+ours frees the item once no event or trigger context holds it, and a removed item's handle reads 0.
 
 For a carried item, the carrier's matching inventory slot must point back to
 the item. `G_AddItemToSlot`, `G_PickupItem`, `G_DropItemAt`, `G_DropItem`, and

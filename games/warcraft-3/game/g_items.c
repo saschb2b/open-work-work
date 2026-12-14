@@ -659,7 +659,8 @@ static void G_CompletePowerupUse(edict_t *unit, edict_t *item) {
     G_PublishEventWithSource(unit, EVENT_UNIT_PICKUP_ITEM, item);
     G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_USE_ITEM, item);
     G_PublishEventWithSource(unit, EVENT_UNIT_USE_ITEM, item);
-    G_GetItem(item)->charges = 0;
+    /* The used-up power-up keeps its authored charge: 1.29.2 reads GetItemCharges 1 for every tome after the pickup.
+     * Ours set it to 0 here, so pickup and use triggers read 0 (#1759). */
     G_RetainConsumedItemForUseEvent(item);
 }
 
