@@ -41,7 +41,7 @@ handle ends its own way (`games/warcraft-3/jass/jdo.c`):
 - **Handles the VM owns** (locations, rects, forces, ...: `API_ALLOC`) are marked `invalid` by
   `jass_invalidateownedhandle`. `RemoveRect` and `DestroyForce` did not mark theirs and only emptied the object.
 - **Light handles** (groups, units, timers, text tags) record the host's serial when pushed
-  (`G_JassHandleSerial` in `api/api_hashtable.h`), and `jass_handleended` compares it with the object's current
+  (`G_JassHandleSerial` in `script/handle_serial.c`, given the type the handle was pushed with: only a `group` is looked up as a group, since some light handles are encoded values, not pointers), and `jass_handleended` compares it with the object's current
   one. Handle equality compares the pointer and the serial. A group's serial is `ggroup_t.serial`: 1 for a new slot,
   one more each time `G_AllocJassGroup` gives the slot out again, `~serial` while the slot is free
   (`core/g_utils.c`). It is not saved: a load rebuilds the groups and the script's handles together, so both start

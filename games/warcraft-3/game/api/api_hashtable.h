@@ -55,25 +55,13 @@ static uint32_t hashtable_sstrhash2(cstring_t text) {
     return c;
 }
 
-static bool hashtable_is_edict(handle_t h, uint32_t *out_id) {
-    edict_t *ent = h;
-    uintptr_t ptr, base;
-    if (!h || !g_edicts || globals.num_edicts == 0) return false;
-    ptr = (uintptr_t)ent;
-    base = (uintptr_t)g_edicts;
-    if (ptr < base || ptr >= base + sizeof(*g_edicts) * globals.num_edicts) return false;
-    if ((ptr - base) % sizeof(*g_edicts)) return false;
-    if (out_id) *out_id = (uint32_t)(ent - g_edicts);
-    return true;
-}
-
 /* Prefer stable registry ordinals over pointer hashes so GetHandleId survives save/load. */
 static uint32_t hashtable_handle_id(handle_t h) {
     uint32_t id;
     uintptr_t p;
     uint32_t slot, generation;
     if (!h) return 0;
-    if (hashtable_is_edict(h, &id)) return id;
+    if (G_HandleIsEdict(h, &id)) return id;
     if (G_HashtableIndex(h, &id)) return HASHTABLE_HANDLE_ID_BASE + 0x3000u + id;
     FOR_LOOP(i, game.max_clients)
         if (h == &game.clients[i].ps) return HASHTABLE_HANDLE_ID_BASE + (uint32_t)i;
@@ -146,19 +134,6 @@ uint32_t InitHashtable(jass_t *j) {
 }
 
 int32_t G_JassHandleId(handle_t value) { return (int32_t)hashtable_handle_id(value); }
-
-/* A freed slot answers its last serial complemented: a handle to the removed occupant ends at once, not only when
- * G_InitEdict gives the slot out again. Until then natives were handed the zeroed slot (GetOwningPlayer: Player 0). */
-uint32_t G_JassHandleSerial(handle_t value, cstring_t type) {
-    edict_t const *ent = value;
-    ggroup_t const *group = value;
-    if (hashtable_is_edict(value, NULL)) return ent->inuse ? ent->serial : ~ent->serial;
-    /* G_AllocJassGroup gives a destroyed group's slot to the next CreateGroup at once; a handle that kept only the
-     * pointer then added units to, and compared equal to, that next group (a trigger's stale udg_TempGroup).
-     * Only a handle pushed as a group is read as one: an event id or a region token is no pointer. */
-    if (!type || strcmp(type, "group") || !G_JassGroupIndex(value, NULL)) return 0;
-    return group->inuse ? group->serial : ~group->serial;
-}
 
 /* A removed unit keeps its id, as in 1.29.2: read through the handle's identity, not jass_checkhandle's NULL. An enum
  * answers its integer, as 1.29.2 does: GetHandleId(GetGameSpeed()) is 2 at Fast. It answered a handle number made
