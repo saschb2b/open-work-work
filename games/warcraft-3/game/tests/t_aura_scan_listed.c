@@ -19,6 +19,7 @@ edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 bool S_TestAuraScanMatchesFull(void);
 uint32_t S_TestAuraProviderCount(void);
 uint32_t S_TestAuraScanVisits(void);
+void S_TestUseAuraOwnershipCache(bool enabled);
 
 #define ASL_FILLER 300 // edicts; scenery with no unit data, as a map's destructables, that only a full walk visits
 
@@ -46,10 +47,12 @@ static edict_t *asl_footman(float x) {
     return unit;
 }
 
-/* A Paladin among scenery and two Footmen with their recipient art, scanned in full in a new frame. */
+/* A Paladin among scenery and two Footmen with their recipient art, scanned in full in a new frame, with the
+ * owned-ability cache in use as outside tests, so units owning no aura are carried over unvisited. */
 static edict_t *asl_world(edict_t **foot1, edict_t **foot2) {
     edict_t *src;
     reset_entities(); setup_test_world();
+    S_TestUseAuraOwnershipCache(true);
     src = asl_paladin(0);
     FOR_LOOP(i, ASL_FILLER) T_NOT_NULL(G_Spawn());
     *foot1 = asl_footman(40), *foot2 = asl_footman(80);
@@ -79,6 +82,7 @@ TEST(wc3_aura_scan_listed, a_spawned_provider_rescans_only_the_units) {
     T_ASSERT(visits > 0 && visits < 16);
     T_EQ(S_TestAuraProviderCount(), 2);
     T_ASSERT(S_TestAuraScanMatchesFull());
+    S_TestUseAuraOwnershipCache(false);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
@@ -99,6 +103,7 @@ TEST(wc3_aura_scan_listed, removals_and_an_inactive_provider_match_a_full_walk) 
     T_ASSERT(asl_rescan_visits(late) < 16);
     T_EQ(S_TestAuraProviderCount(), 2);
     T_ASSERT(S_TestAuraScanMatchesFull());
+    S_TestUseAuraOwnershipCache(false);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
@@ -124,6 +129,31 @@ TEST(wc3_aura_scan_listed, a_new_frame_rescans_the_units_and_a_reset_or_a_flood_
     G_ResetHeroPassiveCaches();
     T_ASSERT(asl_frame_visits() > ASL_FILLER + 1100);
     T_ASSERT(asl_frame_visits() < 16);
+    S_TestUseAuraOwnershipCache(false);
+    G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
+}
+
+#define ASL_CROWD 40 // Footmen owning no aura, which a scan carries over unvisited once it has seen them
+
+TEST(wc3_aura_scan_listed, units_owning_no_aura_are_skipped_until_one_gains_an_aura) {
+    slkTestData_t *rows = parse_slk_string(asl_slk), *old = G_SetSLKRows("AbilityData", rows);
+    edict_t *foot1, *foot2, *crowd[ASL_CROWD];
+    asl_world(&foot1, &foot2);
+    FOR_LOOP(i, ASL_CROWD) crowd[i] = asl_footman(200 + 10 * (float)i);
+    T_ASSERT(asl_frame_visits() > ASL_CROWD); /* each one seen once */
+    T_ASSERT(asl_frame_visits() < 16);
+    /* One learns Devotion Aura: its ownership report brings it back into the scan, as a provider. */
+    crowd[7]->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','H','a','d'), .level = 3);
+    T_ASSERT(asl_rescan_visits(crowd[7]) < 16);
+    T_EQ(S_TestAuraProviderCount(), 2);
+    T_ASSERT(S_TestAuraScanMatchesFull());
+    T_ASSERT(asl_frame_visits() < 16);
+    T_EQ(S_TestAuraProviderCount(), 2);
+    /* Without the cache (the tests' default) a unit's auras are resolved afresh, so every unit is visited. */
+    S_TestUseAuraOwnershipCache(false);
+    S_TestAuraProviderCount();
+    T_ASSERT(asl_frame_visits() > ASL_CROWD);
+    T_ASSERT(S_TestAuraScanMatchesFull());
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 #endif

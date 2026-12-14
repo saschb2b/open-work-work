@@ -331,7 +331,7 @@ void S_TestResetAuraClassificationCache(void) {
 }
 uint32_t S_TestAuraClassResolves(void) { return test_aura_class_resolves; }
 uint32_t S_TestAuraOwnershipChecks(void) { return test_aura_ownership_checks; }
-void S_TestUseAuraOwnershipCache(bool enabled) { test_aura_owned_cache_enabled = enabled; }
+void S_TestUseAuraOwnershipCache(bool enabled) { test_aura_owned_cache_enabled = enabled, S_AuraScanReset(); }
 #endif
 
 static uint32_t aura_owned_family_mask(uint32_t alias) {
@@ -668,6 +668,7 @@ void S_AuraProviderOwnershipChanged(edict_t *unit) {
             memset(aura_owned_ability_generation, 0, sizeof(aura_owned_ability_generation));
             memset(aura_owned_ability_cache, 0, sizeof(aura_owned_ability_cache));
             aura_owned_ability_generation[unit->s.number] = 1;
+            S_AuraScanReset(); /* every unit's resolved auras are stale: walk them all */
         }
         /* Rescanned with the edicts that may provide (s_aura_scan.c), not with all of them: a full walk per spawned
          * creep was a quarter of a DotA wave tick (#2166). It used to set regen_cache_frame as below. */
@@ -677,7 +678,8 @@ void S_AuraProviderOwnershipChanged(edict_t *unit) {
             memset(aura_owned_ability_cache, 0, sizeof(aura_owned_ability_cache));
             aura_owned_ability_global_generation = 1;
         }
-        regen_cache_frame = UINT_MAX; /* every unit's resolved auras are stale: walk them all */
+        regen_cache_frame = UINT_MAX;
+        S_AuraScanReset(); /* every unit's resolved auras are stale: walk them all */
     }
     aura_cache_owner_generation++;
     memset(regen_value_next_update, 0, sizeof(regen_value_next_update));
@@ -845,16 +847,18 @@ static void regen_aura_record_effect(edict_t *effect) {
 }
 
 /* One in-use edict of the scan (s_aura_scan.c). Only unit ability metadata or unit state (regen_aura_record_source)
- * and an aura art rawcode (regen_aura_record_effect) give it a part in the scan: false, and nothing done, without. */
-static bool regen_aura_visit(edict_t *ent) {
-    uint32_t const art = ent->summon_ability;
-    if (!ent->data.UnitAbilities && !ent->unit_state && art != ID_BRILLIANCE && art != ID_DEVOTION_AURA &&
-        art != ID_UNHOLY_AURA && art != ID_ENDURANCE_AURA && art != ID_VAMPIRIC_AURA && art != ID_THORNS_AURA &&
-        art != ID_TRUESHOT_AURA && art != ID_REGEN_LIFE_ORC && art != ID_REGEN_LIFE_BLIGHT && art != ID_REGEN_MANA)
-        return false;
+ * and an aura art rawcode (regen_aura_record_effect) give it a part in the scan: none, and nothing done, without. A
+ * provider, or an aura effect whose binding may change, is hot; a unit owning no aura is cold. */
+static auraScanClass_t regen_aura_visit(edict_t *ent) {
+    uint32_t const art = ent->summon_ability, count = regen_source_count;
+    bool const effect = art == ID_BRILLIANCE || art == ID_DEVOTION_AURA || art == ID_UNHOLY_AURA ||
+        art == ID_ENDURANCE_AURA || art == ID_VAMPIRIC_AURA || art == ID_THORNS_AURA || art == ID_TRUESHOT_AURA ||
+        art == ID_REGEN_LIFE_ORC || art == ID_REGEN_LIFE_BLIGHT || art == ID_REGEN_MANA;
+    if (!ent->data.UnitAbilities && !ent->unit_state && !effect)
+        return AURA_SCAN_NONE;
     regen_aura_record_source(ent);
     regen_aura_record_effect(ent);
-    return true;
+    return effect || regen_source_count != count ? AURA_SCAN_HOT : AURA_SCAN_COLD;
 }
 
 /* Discover aura providers once per simulation frame; target checks still run
@@ -888,7 +892,11 @@ static void regen_aura_cache_update(void) {
     CLEAR_ROWS(unholy_source_fx);
     CLEAR_ROWS(endurance_source_fx);
 #undef CLEAR_ROWS
-    S_AuraScanWalk(listed, regen_aura_visit);
+#ifdef BZ_TESTS
+    S_AuraScanWalk(listed, test_aura_owned_cache_enabled, regen_aura_visit);
+#else
+    S_AuraScanWalk(listed, true, regen_aura_visit); /* a cold unit changes only through a touch (s_aura_scan.c) */
+#endif
 }
 
 #ifdef BZ_TESTS
