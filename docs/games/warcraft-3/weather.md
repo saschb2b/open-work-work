@@ -466,6 +466,10 @@ then any pending terrain/blight mask in that order. Tint entries are six-byte
 entity do not receive its colour. For owner/shared-vision recipients, the same
 path also transmits Shadow Meld, permanent/ghost invisibility, and hero
 dissipation presentation alpha without mutating authoritative vertex colours.
+A lightning beam goes to a recipient who sees one of its ends: its attached unit as the snapshot sees it, or its point
+(`G_LightningInDatagram`, `world/g_effect_sight.c`); a beam between units in fog is left out (#2204,
+[fog leaks](../../architecture/fog-leaks.md)). Each datagram lists every beam it sends, so a left-out beam is gone on
+the client and comes back with the next datagram that carries it.
 
 The server evaluates each entity's presentation tint **once** per datagram,
 staging eligible entries directly into the outgoing buffer after the weather

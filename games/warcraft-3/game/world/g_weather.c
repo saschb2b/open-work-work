@@ -2,6 +2,8 @@
 #include "g_minimap_markers.h"
 #include "games/warcraft-3/common/weather.h"
 #include "skills/s_skills.h"
+#include "world/effect_sight.h"
+#include "common/replay.h"
 
 #define WC3_BANISH_PRESENTATION_ALPHA 0.5f
 #define WC3_PHASE_SHIFT_PRESENTATION_ALPHA 0.0f
@@ -151,6 +153,8 @@ uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
     uint16_t wire_count;
     bool emit_lightning, emit_tints, emit_terrain_mask;
     uint32_t now = G_Time();
+    uint32_t const viewer = ent && ent->client ? ent->client->ps.number : BZ_REPLAY_OBSERVER;
+    bool beam_sent[MAX_LIGHTNING_EFFECTS] = { 0 };
 
     if (!data || size < sizeof(wire_count)) return 0;
     FOR_LOOP(i, MAX_WEATHER_EFFECTS) if (level.weather_effects[i].inuse) weather_count++;
@@ -162,7 +166,7 @@ uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
             G_LightningRemove(effect);
             continue;
         }
-        lightning_count++;
+        if ((beam_sent[i] = G_LightningInDatagram(viewer, effect))) lightning_count++;
     }
     base = sizeof(wire_count) + weather_count * sizeof(wc3WeatherEffect_t);
     lightning_need = lightning_header_size + lightning_count * sizeof(lightningEffect_t);
@@ -218,7 +222,7 @@ uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
         out += sizeof(wire_lightning_count);
         FOR_LOOP(i, MAX_LIGHTNING_EFFECTS) {
             gLightning_t const *effect = level.lightning_effects + i;
-            if (!effect->inuse) continue;
+            if (!beam_sent[i]) continue;
             memcpy(out, &effect->state, sizeof(effect->state));
             out += sizeof(effect->state);
         }
