@@ -9,6 +9,7 @@
  */
 #include "test.h"
 #include "../g_local.h"
+#include "jass/jass.h"
 
 void reset_entities(void);
 void setup_test_world(void);
