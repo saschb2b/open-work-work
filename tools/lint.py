@@ -20,6 +20,7 @@ import functools
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -250,14 +251,17 @@ def check_header_self_contained(files):
     """A header compiles on its own (it includes what it uses)."""
     headers = [p for p in c_sources(files, (".h",)) if not p.startswith(("port/", "packaging/"))]
     flags = header_include_flags()
-    cc = os.environ.get("CC", "gcc")
-    if not shutil.which(cc):
+    # CC may be a command with arguments: `ccache gcc`, or tools/ccache_cc.py when tools/oww.py runs make.
+    # A Windows path's backslashes are not shell escapes, and oww.py puts no wrapper in CC there.
+    value = os.environ.get("CC", "gcc")
+    cc = (shlex.split(value) if os.name != "nt" else [value]) or ["gcc"]
+    if not shutil.which(cc[0]):
         # Say so instead of a traceback: on Windows the compiler lives in MSYS2 (tools/oww.py build lint finds it).
-        yield f"no C compiler ({cc}) on PATH: the header check did not run"
+        yield f"no C compiler ({cc[0]}) on PATH: the header check did not run"
         return
 
     def compile_one(path):
-        proc = subprocess.run([cc, "-fsyntax-only", "-x", "c", *flags, "-"], cwd=ROOT,
+        proc = subprocess.run([*cc, "-fsyntax-only", "-x", "c", *flags, "-"], cwd=ROOT,
                               input=f'#include "{path}"\n', capture_output=True, text=True)
         return None if proc.returncode == 0 else f"{path}: does not compile on its own"
 
