@@ -742,24 +742,37 @@ static uint32_t battlestations_collect(edict_t *transport, edict_t * *out, uint3
     return count;
 }
 
-BZ_COMMAND_PROC(AbilityBattlestations) {
+/* Battle Stations on one Burrow: the nearest Peons fill its free slots. 1.29.2 gave each a stop and a board target
+ * order on the Burrow, with their issued-order events, and they read board while they ran in (burrow-stations.j). */
+static bool battlestations_call(edict_t *transport) {
+    cargo_t *hold;
+    edict_t *candidates[MAX_CARGO];
+    uint32_t capacity, count;
+
+    if (!S_CargoIsBurrow(transport)) return false;
+    hold = G_AddCargo(transport);
+    capacity = S_CargoCapacity(transport);
+    if (capacity <= hold->count) return false;
+    count = battlestations_collect(transport, candidates, MIN(capacity - hold->count, (uint32_t)MAX_CARGO));
+    FOR_LOOP(i, count) {
+        G_PublishIssuedImmediateOrder(candidates[i], G_OrderId("stop"), candidates[i]->s.player, "stop");
+        G_PublishIssuedTargetOrder(candidates[i], G_OrderId("board"), transport, candidates[i]->s.player, "board");
+        S_CargoOrderBoard(candidates[i], transport);
+    }
+    return true;
+}
+
+/* Fix (#1764): the Burrow took Battle Stations only from the command card; 1.29.2 takes a script's battlestations too
+ * (IssueImmediateOrder returned true and the Peons ran in, burrow-stations.j). */
+BZ_ABILITY_PROC(CAbilityBattlestations) {
     bool issued = false;
 
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, transport) {
-        cargo_t *hold;
-        edict_t *candidates[MAX_CARGO];
-        uint32_t capacity, free_slots, count;
-
-        if (!S_CargoIsBurrow(transport)) continue;
-        hold = G_AddCargo(transport);
-        capacity = S_CargoCapacity(transport);
-        if (capacity <= hold->count) continue;
-        free_slots = MIN(capacity - hold->count, (uint32_t)MAX_CARGO);
-        count = battlestations_collect(transport, candidates, free_slots);
-        FOR_LOOP(i, count) S_CargoOrderBoard(candidates[i], transport);
-        issued = true;
-    }
+    if (msg == A_ORDER) return battlestations_call(ent);
+    if (msg != A_COMMAND) return false;
+    edict_t *clent = call && call->entity ? call->entity : ent;
+    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, transport) issued |= battlestations_call(transport);
     if (issued) Get_Commands_f(clent);
+    return true;
 }
 
 /* ---- Drop (Adro): drop cargo at a point --------------------------------- */
@@ -821,16 +834,27 @@ void S_CargoStandDown(edict_t *caster) {
      * orders are retired consistently with the command-card Stop button. */
     order_stop_cleanup(caster);
     caster->goalentity = NULL;
+    /* 1.29.2 fired two stop orders for each Peon that Stand Down let out (burrow-stations.j). */
+    cargo_t const *hold = G_GetCargo(caster);
+    FOR_LOOP(i, hold ? hold->count * 2 : 0) {
+        edict_t *peon = S_CargoUnitAt(caster, i / 2);
+        if (peon) G_PublishIssuedImmediateOrder(peon, G_OrderId("stop"), peon->s.player, "stop");
+    }
     cargo_drop_all(caster);
 }
 
-BZ_COMMAND_PROC(AbilityStandDown) {
+/* Fix (#1764): Stand Down answered only the command card; 1.29.2 takes a script's standdown too (burrow-stations.j). */
+BZ_ABILITY_PROC(CAbilityStandDown) {
     bool issued = false;
 
+    if (msg == A_ORDER) return S_CargoIsBurrow(ent) && (S_CargoStandDown(ent), true);
+    if (msg != A_COMMAND) return false;
+    edict_t *clent = call && call->entity ? call->entity : ent;
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, caster) {
         if (!S_CargoIsBurrow(caster)) continue;
         S_CargoStandDown(caster);
         issued = true;
     }
     if (issued) Get_Commands_f(clent);
+    return true;
 }

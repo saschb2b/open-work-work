@@ -31,6 +31,8 @@ static uint32_t const autocast_on_codes[] = {
 static cstring_t const build_orders[] = { "build", NULL };
 static cstring_t const hide_orders[] = { "ambush", NULL };
 static cstring_t const grabtree_orders[] = { "grabtree", NULL };
+static cstring_t const battlestations_orders[] = { "battlestations", NULL }; /* a script's order too (#1764) */
+static cstring_t const standdown_orders[] = { "standdown", NULL };
 static cstring_t const entangle_orders[] = {
     "entangle", "entangleinstant", "autoentangle", "autoentangleinstant", NULL
 };
@@ -292,8 +294,8 @@ static ability_t abilitylist[] = {
     { "AOhw", CAbilityHealingWave, AB_SPELL, SPELL_TARGET_UNIT },  /* Healing Wave */
     { "AOhx", CAbilityHex, AB_SPELL, SPELL_TARGET_UNIT },  /* Hex */
     { "AOvd", CAbilityVoodoo, AB_SPELL | AB_CHANNEL },  /* Big Bad Voodoo */
-    { "Astd", CAbilityStandDown, AB_COMMAND },  /* Stand Down */
-    { "Abtl", CAbilityBattlestations, AB_COMMAND },  /* Battle Stations */
+    { "Astd", CAbilityStandDown, AB_COMMAND, SPELL_TARGET_NONE, standdown_orders },  /* Stand Down */
+    { "Abtl", CAbilityBattlestations, AB_COMMAND, SPELL_TARGET_NONE, battlestations_orders },  /* Battle Stations */
     { "AOwk", CAbilityWindWalk, AB_SPELL | AB_INSTANT | AB_STATUS_EVENTS },  /* Wind Walk */
     { "AOmi", CAbilityMirrorImage, AB_SPELL },  /* Mirror Image */
     { "AOcr", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike */
@@ -759,7 +761,7 @@ static ability_t abilitylist[] = {
     { "Stpm", CAbilityCargoLoad, AB_COMMAND },  /* Pilot Tank (Mortar Team) */
     { "Stpr", CAbilityCargoLoad, AB_COMMAND },  /* Pilot Tank (Rifleman) */
     { "Suhf", CAbilityUnholyFrenzy, AB_SPELL, SPELL_TARGET_UNIT },  /* Unholy Frenzy (Warlock) */
-    { "Sbtl", CAbilityBattlestations, AB_COMMAND },  /* Battlestations (Chaos) */
+    { "Sbtl", CAbilityBattlestations, AB_COMMAND, SPELL_TARGET_NONE, battlestations_orders },  /* Battlestations (Chaos) */
     { "Sbsk", CAbilityPassive, AB_PASSIVE },  /* Berserker Upgrade */
     { "AIcy", CAbilityCyclone, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Item Cyclone */
     { "AIsw", CAbilityEvilEye, AB_SPELL, SPELL_TARGET_POINT },  /* Sentry Ward (item; code=Aeye) */
