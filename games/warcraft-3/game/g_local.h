@@ -5201,6 +5201,7 @@ void order_attack(edict_t *, edict_t *);
 bool S_OrderAttack(edict_t *self, edict_t *target);
 void S_AttackSwingNow(edict_t *self);
 bool S_AttackCanTarget(edict_t const *attacker, edict_t const *target);
+bool S_AttackFleeHit(edict_t *unit, edict_t *attacker);
 bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot);
 uint32_t S_UnitWeaponsOn(edict_t const *attacker);
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target);

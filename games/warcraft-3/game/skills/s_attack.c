@@ -939,9 +939,12 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
-    if (can_attack(target) && (turn || (!unit_is_walking(target) &&
-        target->orders->creep_guard_phase != CREEP_GUARD_RETURNING)) &&
-        S_SpellIsEnemy(target, attacker)) {
+    bool const idle = turn || (!unit_is_walking(target) && target->orders->creep_guard_phase != CREEP_GUARD_RETURNING);
+    /* Fix (#1580): a unit with no weapon that can reach its attacker, not already fighting, runs from it
+     * (S_AttackFleeHit); it stood and took the hits. */
+    if (idle && S_SpellIsEnemy(target, attacker) && !attack_can_retaliate(target, attacker) &&
+        (!target->currentmove || target->currentmove->proc != CAbilityAttack) && S_AttackFleeHit(target, attacker)) {
+    } else if (can_attack(target) && idle && S_SpellIsEnemy(target, attacker)) {
         if (!S_UnitAbilityEvent(target, A_NO_RETALIATE)) {
             S_UnitAbilityEvent(target, A_AUTO_COMBAT_START);
             order_attack_internal(target, attacker, ATTACK_RETALIATION);
