@@ -151,13 +151,7 @@ int32_t G_JassHandleId(handle_t value) { return (int32_t)hashtable_handle_id(val
  * G_InitEdict gives the slot out again. Until then natives were handed the zeroed slot (GetOwningPlayer: Player 0). */
 uint32_t G_JassHandleSerial(handle_t value) {
     edict_t const *ent = value;
-    uintptr_t const ptr = (uintptr_t)value, base = (uintptr_t)level.multiboards;
-    if (hashtable_is_edict(value, NULL)) return ent->inuse ? ent->serial : ~ent->serial;
-    /* A board's lifetime (0 once G_FreeMultiboard clears the slot), so a destroyed board's handle no longer names the
-     * board created in its slot. BattleShips PRO's vote countdown shrank the new kill board to 10 rows through it. */
-    if (ptr >= base && ptr < base + sizeof(level.multiboards) && !((ptr - base) % sizeof(multiboard_t)))
-        return ((multiboard_t const *)value)->serial;
-    return 0;
+    return hashtable_is_edict(value, NULL) ? (ent->inuse ? ent->serial : ~ent->serial) : G_MultiboardSerial(value);
 }
 
 /* A removed unit keeps its id, as in 1.29.2: read through the handle's identity, not jass_checkhandle's NULL. An enum

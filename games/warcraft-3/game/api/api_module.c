@@ -1,4 +1,5 @@
 #include "jass/jass.h"
+#include "script/multiboard.h"
 
 #include "api_ai.h"
 #include "api_test.h"

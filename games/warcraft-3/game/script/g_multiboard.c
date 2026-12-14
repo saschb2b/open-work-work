@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "common/ui_constants.h"
 #include "script/texttag.h"
+#include "script/multiboard.h"
 
 /* One TE_TEXT_TAG's values, worked out once by G_SendTextTag and written again for each client that a tag shown to
  * only some players goes to (gi.unicast drains the message buffer). */
@@ -74,6 +75,15 @@ multiboard_t *G_AllocMultiboard(void) {
         return board;
     }
     return NULL;
+}
+
+/* A board's lifetime for G_JassHandleSerial (jassHost_t.HandleSerial): 0 once G_FreeMultiboard clears the slot, so
+ * a destroyed board's handle no longer names the board created in its slot, as in 1.29.2. BattleShips PRO's vote
+ * countdown cut its new kill board's 11th row (Player 12) through the old handle. 0 for anything but a board slot. */
+uint32_t G_MultiboardSerial(handle_t value) {
+    uintptr_t const ptr = (uintptr_t)value, base = (uintptr_t)level.multiboards;
+    bool const slot = ptr >= base && ptr < base + sizeof(level.multiboards) && !((ptr - base) % sizeof(multiboard_t));
+    return slot ? ((multiboard_t const *)value)->serial : 0;
 }
 
 void G_FreeMultiboard(multiboard_t *board) {
