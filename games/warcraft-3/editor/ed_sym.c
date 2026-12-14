@@ -2,7 +2,8 @@
  * ed_sym.c - the Symmetry tool (docs/editor/symmetry.md): a melee map's fairness is its symmetry, and World Editor
  * 1.29.2 only mirrors a pasted selection. A mode is chosen (the Advanced menu, the Command Palette, ed_symmetry), the
  * part of the map a click would copy is tinted under the pointer, and the click copies that half or quarter over the
- * rest, mirrored or turned about the centre of war3map.w3e's vertices: the vertices as they are (heights, tiles,
+ * rest, mirrored or turned about the centre of war3map.w3e's vertices or a vertex picked with the eyedropper
+ * (ed_symcentre.c): the vertices as they are (heights, tiles,
  * cliffs, water, flags), the doodads and units, each copy facing the mirrored or turned way but a building, item or
  * start location, which keeps BuildingAngle's facing (Ed_SymKeepsFacing), and the regions and cameras, each copy
  * named "<name> N" (Ed_SymMark). What stood in the rest is removed, but a region or camera the triggers name, which
@@ -12,7 +13,9 @@
  *
  * A vertex is a point (dx, dy) from the centre in half vertices, so the centre column of an odd side is 0 and every
  * transform maps vertices onto vertices. The part copied is the one holding the clicked point; each mode's test
- * (Ed_SymIn) keeps it apart from its copies, so no copy writes over the part or over another copy.
+ * (Ed_SymIn) keeps it apart from its copies, so no copy writes over the part or over another copy. About a picked
+ * centre a copy can run past the map's edge: what lands off it is left out, and what stands where no copy lands
+ * (Ed_SymCovered) stays.
  */
 #include "ed_sym.h"
 #include "ed_ai.h"
@@ -44,6 +47,9 @@
 #define ED_SYM_GUARD 2.0f  // the tint is cut this many half windows from the centre: past the window, and well inside
                            // the shorts Nuklear keeps a polygon's points in
 #define ED_SYM_CLIP 9      // points a cut quad can have: four and one more for each of the five cuts
+#define ED_SYM_AXIS 160    // alpha of 255; an axis line through the centre, more solid than the part's tint
+#define ED_SYM_LINE 16.0f  // world units; an axis line's width, an eighth of a cell: thin, still seen from far
+#define ED_SYM_EDGE 0.5f   // world units; how far past the map's last vertex a copy still counts as on the map
 
 /* The cuts of the tinted part in clip space, a x + b y + c w + d >= 0 kept: the near one, then the guard band's four. */
 static float const ed_sym_cuts[5][4] = {
@@ -75,12 +81,13 @@ static struct {
                        { { 0, -1, 1, 0 }, { -1, 0, 0, -1 }, { 0, 1, -1, 0 } }, true },
 };
 
-/* A symmetry under way: its mode, the centre in world units, and which way the copied part lies from it (+1: the
- * side below the centre, -1: above), along x and y. */
+/* A symmetry under way: its mode, the centre in world units and in half vertices from the first vertex, and which way
+ * the copied part lies from it (+1: the side below the centre, -1: above), along x and y. */
 typedef struct {
     edSymMode_t mode;
     float c[2];
     float s[2];
+    int32_t h[2];
 } edSymPart_t;
 
 /* The armed mode, the menu's and the palette's labels, and what the last symmetry removed, placed and kept outside
@@ -104,13 +111,22 @@ static bool Ed_SymIn(edSymPart_t const *p, float dx, float dy) {
     }
 }
 
-/* The part holding world point x, y. */
+/* The part holding world point x, y, about the centre (Ed_SymCentreHalf: the picked vertex or the map's middle). */
 static edSymPart_t Ed_SymPartAt(edSymMode_t mode, float x, float y) {
     w3eFile_t const *w3e = ed.doc.w3e;
-    float const cx = w3e->center[0] + (w3e->width - 1) * TILE_SIZE / 2, cy = w3e->center[1] + (w3e->height - 1) * TILE_SIZE / 2;
-    edSymPart_t p = { mode, { cx, cy } };
+    edSymPart_t p = { mode };
+    Ed_SymCentreHalf(p.h);
+    FOR_LOOP(i, 2) p.c[i] = w3e->center[i] + (float)p.h[i] * TILE_SIZE / 2;
     p.s[0] = x > p.c[0] ? -1 : 1, p.s[1] = y > p.c[1] ? -1 : 1;
     return p;
+}
+
+/* Whether a world point lies on the map: within war3map.w3e's vertices. */
+static bool Ed_SymOnMap(float const pos[2]) {
+    w3eFile_t const *w3e = ed.doc.w3e;
+    float const hi[2] = { w3e->center[0] + (w3e->width - 1) * TILE_SIZE, w3e->center[1] + (w3e->height - 1) * TILE_SIZE };
+    FOR_LOOP(i, 2) if (pos[i] < w3e->center[i] - ED_SYM_EDGE || pos[i] > hi[i] + ED_SYM_EDGE) return false;
+    return true;
 }
 
 /* Copy k of a world point, and of a facing in radians, within [0, 2 pi). */
@@ -125,10 +141,24 @@ static float Ed_SymFacing(edSymPart_t const *p, uint32_t k, float a) {
     return t < 0 ? t + 2 * (float)M_PI : t;
 }
 
-/* Whether an object stays: in the part, or on a turn's centre, which every copy maps onto itself. */
+/* Whether a copy lands on a point outside the part: one of the part's points on the map that a copy takes there (the
+ * inverse of a mode's transform is its transpose). About the map's centre every point is; about a picked one the
+ * far side can reach past the part's mirror image. */
+static bool Ed_SymCovered(edSymPart_t const *p, float const pos[2]) {
+    float const dx = pos[0] - p->c[0], dy = pos[1] - p->c[1];
+    FOR_LOOP(k, ed_sym_modes[p->mode].count) {
+        int8_t const *m = ed_sym_modes[p->mode].m[k];
+        float const from[2] = { p->c[0] + m[0] * dx + m[2] * dy, p->c[1] + m[1] * dx + m[3] * dy };
+        if (Ed_SymOnMap(from) && Ed_SymIn(p, from[0] - p->c[0], from[1] - p->c[1])) return true;
+    }
+    return false;
+}
+
+/* Whether an object stays: in the part, on a turn's centre, which every copy maps onto itself, or where no copy
+ * lands. */
 static bool Ed_SymKeeps(edSymPart_t const *p, float const pos[2]) {
     float const dx = pos[0] - p->c[0], dy = pos[1] - p->c[1];
-    return Ed_SymIn(p, dx, dy) || hypotf(dx, dy) < ED_SYM_SAME;
+    return Ed_SymIn(p, dx, dy) || hypotf(dx, dy) < ED_SYM_SAME || !Ed_SymCovered(p, pos);
 }
 
 /* Whether copy k of a point stands where the point or an earlier copy stands: a mirror's axis, a turn's centre. */
@@ -143,19 +173,20 @@ static bool Ed_SymRepeats(edSymPart_t const *p, uint32_t k, float const pos[2]) 
     return false;
 }
 
-/* The vertices of the part copied onto each copy's, as one terrain edit (ed_terrain.c's, with its lifts and pathing).
- * The vertices are read from the copy taken before, so no write is read again. */
+/* The vertices of the part copied onto each copy's that is on the map, as one terrain edit (ed_terrain.c's, with its
+ * lifts and pathing). The vertices are read from the copy taken before, so no write is read again. */
 static void Ed_SymTerrain(edSymPart_t const *p) {
     int32_t const w = (int32_t)ed.doc.w3e->width, h = (int32_t)ed.doc.w3e->height;
     uint8_t *before = malloc(Ed_VertBytes());
     if (!before) return (void)Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for the symmetry's terrain");
     memcpy(before, Ed_Verts(), Ed_VertBytes());
     FOR_LOOP(y, h) FOR_LOOP(x, w) {
-        int32_t const dx = 2 * x - (w - 1), dy = 2 * y - (h - 1);
+        int32_t const dx = 2 * x - p->h[0], dy = 2 * y - p->h[1];
         if (!Ed_SymIn(p, (float)dx, (float)dy)) continue;
         FOR_LOOP(k, ed_sym_modes[p->mode].count) {
             int8_t const *m = ed_sym_modes[p->mode].m[k];
-            int32_t const tx = (m[0] * dx + m[1] * dy + w - 1) / 2, ty = (m[2] * dx + m[3] * dy + h - 1) / 2;
+            int32_t const tx = (m[0] * dx + m[1] * dy + p->h[0]) / 2, ty = (m[2] * dx + m[3] * dy + p->h[1]) / 2;
+            if (tx < 0 || tx >= w || ty < 0 || ty >= h) continue; /* off the map: a picked centre's far side */
             memcpy(Ed_Vert(Ed_Verts(), (uint32_t)tx, (uint32_t)ty), Ed_Vert(before, (uint32_t)x, (uint32_t)y), Ed_VertSize());
         }
     }
@@ -298,7 +329,10 @@ static bool Ed_SymMark(edSymPart_t const *p, uint32_t k, uint32_t i, edCmd_t *cm
     if (l == LAYER_REGIONS) {
         float *r = c->rec.region.rect, a[2], b[2];
         Ed_SymPoint(p, k, r, a), Ed_SymPoint(p, k, r + 2, b);
-        r[0] = MIN(a[0], b[0]), r[1] = MIN(a[1], b[1]), r[2] = MAX(a[0], b[0]), r[3] = MAX(a[1], b[1]);
+        w3eFile_t const *w3e = ed.doc.w3e; /* about a picked centre a copy can run past the edge: cut there */
+        float const hi[2] = { w3e->center[0] + (w3e->width - 1) * TILE_SIZE, w3e->center[1] + (w3e->height - 1) * TILE_SIZE };
+        r[0] = MAX(MIN(a[0], b[0]), w3e->center[0]), r[1] = MAX(MIN(a[1], b[1]), w3e->center[1]);
+        r[2] = MIN(MAX(a[0], b[0]), hi[0]), r[3] = MIN(MAX(a[1], b[1]), hi[1]);
     } else {
         w3cCamera_t *cam = &c->rec.camera;
         Ed_SymPoint(p, k, cam->target, cam->target);
@@ -352,7 +386,9 @@ static void Ed_SymObjects(edSymPart_t const *p, uint32_t *removed, uint32_t *pla
         if (!Ed_SymIn(p, at[0] - p->c[0], at[1] - p->c[1])) continue;
         FOR_LOOP(k, ed_sym_modes[p->mode].count) {
             edCmd_t *c = &cmds[n];
-            if (Ed_SymRepeats(p, k, at)) continue;
+            float to[2];
+            Ed_SymPoint(p, k, at, to);
+            if (Ed_SymRepeats(p, k, at) || !Ed_SymOnMap(to)) continue;
             *c = (edCmd_t){ .kind = CMD_PLACE, .layer = l, .index = tail[l] };
             if (!(l >= LAYER_REGIONS ? Ed_SymMark(p, k, i, cmds, n) : Ed_SymCopy(p, k, l, i, owners[k], c))) continue;
             uint32_t *num = Ed_SymNumber(l, &c->rec);
@@ -387,24 +423,30 @@ bool Ed_SymApply(edSymMode_t mode, float x, float y) {
     return true;
 }
 
+bool Ed_SymOthers(void) { return ed.brush.tool >= 0 || edd.object >= 0 || edu.object >= 0 || edr.add || Ed_ClipPasting(); }
+
+void Ed_SymTakePointer(void) {
+    Ed_EndDrag(), Ed_ClipCancel();
+    ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
+}
+
 /* Armed while no other tool took the pointer since. */
 bool Ed_SymArmed(void) {
-    bool const other = ed.brush.tool >= 0 || edd.object >= 0 || edu.object >= 0 || edr.add || Ed_ClipPasting();
-    if (!ed.doc.open || other) edsym.armed = SYM_NONE;
+    if (!ed.doc.open || Ed_SymOthers()) edsym.armed = SYM_NONE;
     return edsym.armed != SYM_NONE && Ed_SymCan(edsym.armed);
 }
 
-/* The pointer picks the part to copy, with no other tool in its way. */
+/* The pointer picks the part to copy, with no other tool in its way (the eyedropper put away). */
 void Ed_SymArm(edSymMode_t mode) {
     if (!Ed_SymCan(mode)) return;
-    Ed_EndDrag(), Ed_ClipCancel();
-    ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
+    Ed_SymTakePointer(), Ed_SymCentreCancel();
     edsym.armed = mode;
     Edp_Toast(EDP_TOAST_INFO, "Click the part of the map to copy; Esc cancels");
 }
 
 bool Ed_SymPress(SDL_Event const *e) {
     vec3_t hit;
+    if (Ed_SymCentrePress(e)) return true; /* the eyedropper first: it keeps the armed mode for the press after */
     if (e->button.button != SDL_BUTTON_LEFT || !Ed_SymArmed()) return false;
     edSymMode_t const mode = edsym.armed;
     if (!Ed_Trace(e->button.x, e->button.y, &hit)) return true;
@@ -414,7 +456,7 @@ bool Ed_SymPress(SDL_Event const *e) {
 }
 
 bool Ed_SymKey(SDL_Event const *e) {
-    if (e->key.keysym.sym == SDLK_ESCAPE) edsym.armed = SYM_NONE;
+    if (e->key.keysym.sym == SDLK_ESCAPE) edsym.armed = SYM_NONE, Ed_SymCentreCancel();
     return false;
 }
 
@@ -453,28 +495,62 @@ static void Ed_SymFill(struct nk_command_buffer *out, float const rect[4], struc
     if (n >= 3) nk_fill_polygon(out, pts, (int)n, color);
 }
 
-/* The part a click would copy, tinted on the ground: the half or the quarter the pointer is over. */
+/* The axes through centre c, across the map: the vertical one but for Mirror top | bottom, the horizontal one but for
+ * Mirror left | right; both cross at a turn's point (and while picking with no mode armed). */
+static void Ed_SymAxes(struct nk_command_buffer *out, edSymMode_t mode, float const c[2], float const lo[2], float const hi[2]) {
+    struct nk_color const color = nk_rgba(ed.picked.r, ed.picked.g, ed.picked.b, ED_SYM_AXIS);
+    float const w = ED_SYM_LINE / 2;
+    if (mode != SYM_MIRROR_Y) Ed_SymFill(out, (float[]){ c[0] - w, lo[1], c[0] + w, hi[1] }, color);
+    if (mode != SYM_MIRROR_X) Ed_SymFill(out, (float[]){ lo[0], c[1] - w, hi[0], c[1] + w }, color);
+}
+
+/* The part a click would copy, tinted on the ground (the half or the quarter the pointer is over), and the axes it is
+ * copied about; while picking the centre, the axes through the vertex under the pointer, where a press puts them. */
 void Ed_DrawSymmetry(struct nk_command_buffer *out) {
     vec3_t hit;
-    if (!Ed_SymArmed() || !ed.over_map || ed.drag != DRAG_NONE || !Ed_Trace(ed.pointer.x, ed.pointer.y, &hit)) return;
+    int32_t vert[2];
+    bool const picking = Ed_SymPicking();
+    if ((!picking && !Ed_SymArmed()) || !ed.over_map || ed.drag != DRAG_NONE || !Ed_Trace(ed.pointer.x, ed.pointer.y, &hit))
+        return;
     w3eFile_t const *w3e = ed.doc.w3e;
-    edSymPart_t const p = Ed_SymPartAt(edsym.armed, hit.x, hit.y);
     float const lo[2] = { w3e->center[0], w3e->center[1] };
     float const hi[2] = { lo[0] + (w3e->width - 1) * TILE_SIZE, lo[1] + (w3e->height - 1) * TILE_SIZE };
+    if (picking) {
+        if (Ed_SymSnap(hit.x, hit.y, vert))
+            Ed_SymAxes(out, edsym.armed, (float[]){ lo[0] + vert[0] * TILE_SIZE, lo[1] + vert[1] * TILE_SIZE }, lo, hi);
+        return;
+    }
+    edSymPart_t const p = Ed_SymPartAt(edsym.armed, hit.x, hit.y);
     bool const xs = p.mode != SYM_MIRROR_Y, ys = p.mode != SYM_MIRROR_X && p.mode != SYM_POINT;
     float const rect[4] = { xs && p.s[0] < 0 ? p.c[0] : lo[0], ys && p.s[1] < 0 ? p.c[1] : lo[1],
                             xs && p.s[0] > 0 ? p.c[0] : hi[0], ys && p.s[1] > 0 ? p.c[1] : hi[1] };
     Ed_SymFill(out, rect, nk_rgba(ed.picked.r, ed.picked.g, ed.picked.b, ED_SYM_TINT));
+    Ed_SymAxes(out, p.mode, p.c, lo, hi);
 }
 
 void Ed_SymMenu(void) {
     for (int m = SYM_NONE + 1; m < SYM_COUNT; m++) {
         if (Ed_MenuRow(edsym.labels[m], "", Ed_SymCan((edSymMode_t)m))) Ed_SymArm((edSymMode_t)m);
     }
+    Ed_SymCentreMenu();
 }
 
 static void Ed_SymCmdArm(void *user) { Ed_SymArm((edSymMode_t)(intptr_t)user); }
 static bool Ed_SymCmdCan(void *user) { return Ed_SymCan((edSymMode_t)(intptr_t)user); }
+
+/* ed_symmetry centre <x y | reset>: the centre at the vertex nearest world point x, y, or back at the map's. */
+static void Ed_SymCentre_f(void) {
+    int const argc = ed.ei.Argc();
+    float x = 0, y = 0;
+    int32_t half[2];
+    if (argc == 3 && !strcmp(ed.ei.Argv(2), "reset")) Ed_SymCentreReset();
+    else if (argc != 4 || !Ed_AIFloat(ed.ei.Argv(2), &x) || !Ed_AIFloat(ed.ei.Argv(3), &y))
+        return Ed_ReplyError("usage: ed_symmetry centre <x y | reset>");
+    else if (!Ed_SymCentre(x, y)) return Ed_ReplyError("ed_symmetry centre: %.0f %.0f is off the map", x, y);
+    bool const picked = Ed_SymCentreHalf(half);
+    Ed_Reply("symmetry centre %.0f %.0f%s", ed.doc.w3e->center[0] + half[0] * TILE_SIZE / 2,
+             ed.doc.w3e->center[1] + half[1] * TILE_SIZE / 2, picked ? "" : " (the map's)");
+}
 
 /* ed_symmetry <mode> [x y]: the mode applied with the part holding world point x, y; without a point the pointer
  * picks it, as from the menu. */
@@ -483,10 +559,11 @@ static void Ed_Symmetry_f(void) {
     float x = 0, y = 0;
     edSymMode_t mode = SYM_NONE;
     if (!Ed_AINeedMap("ed_symmetry")) return;
+    if (argc > 1 && !strcmp(ed.ei.Argv(1), "centre")) return Ed_SymCentre_f();
     for (int m = SYM_NONE + 1; m < SYM_COUNT && argc > 1; m++) mode = strcmp(ed.ei.Argv(1), ed_sym_modes[m].word) ? mode : m;
     bool const point = argc == 4 && Ed_AIFloat(ed.ei.Argv(2), &x) && Ed_AIFloat(ed.ei.Argv(3), &y);
     if (!mode || (argc != 2 && !point))
-        return Ed_ReplyError("usage: ed_symmetry <mirror_x | mirror_y | mirror_4 | point | rotate_4> [x y]");
+        return Ed_ReplyError("usage: ed_symmetry <mirror_x | mirror_y | mirror_4 | point | rotate_4> [x y] | centre <x y | reset>");
     if (!Ed_SymCan(mode)) return Ed_ReplyError("ed_symmetry: %s needs a square map", ed_sym_modes[mode].word);
     if (argc == 2) return Ed_SymArm(mode), Ed_Reply("symmetry armed %s", ed_sym_modes[mode].word);
     Ed_SymApply(mode, x, y);
@@ -506,6 +583,7 @@ void Ed_SymInit(void) {
         snprintf(cmd.label, sizeof(cmd.label), "%s", edsym.labels[m]);
         Edp_CmdRegister(&cmd);
     }
+    Ed_SymCentreInit();
     ed.ei.AddCommand("ed_symmetry", Ed_Symmetry_f);
 }
 
