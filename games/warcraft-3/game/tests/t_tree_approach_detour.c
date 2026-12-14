@@ -22,6 +22,8 @@ void SP_monster_tree(edict_t *self);
 
 #define TAD_RADIUS 16.0f // world units; Wisp collision size in 1.29.2's UnitBalance.slk, every Wisp here
 #define TAD_SPEED 270.0f // world units/s; Wisp move speed in UnitBalance.slk
+#define TAD_TURN 0.6f // radians per 0.03 s movement update; Wisp turnRate in UnitData.slk
+#define TAD_PROPWIN 60.0f // degrees; Wisp propWin in UnitData.slk: it walks only within this of its heading
 #define TAD_CELLS 96 // pathmap cells per side, 32 world units each; 3072 wide holds the scene round the origin
 #define TAD_ROW 836.0f // world units; y halfway between the two rows of standing Wisps (873 and 800)
 #define TAD_EAST -88.0f // world units; the east Wisps' x (-120) plus two collision radii: east of this is round them
@@ -33,6 +35,7 @@ static edict_t *tad_unit(float x, float y) {
     ent->movetype = MOVETYPE_STEP;
     ent->collision = TAD_RADIUS;
     ent->unitinfo.MoveSpeed = TAD_SPEED;
+    ent->unitinfo.TurnSpeed = TAD_TURN, ent->unitinfo.PropWindow = DEG2RAD(TAD_PROPWIN);
     ent->s.model = 1; /* IS_HOLLOW requires a model */
     ent->stand = unit_stand;
     ent->think = monster_think;
