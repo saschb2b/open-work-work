@@ -62,8 +62,13 @@ Retail 1.29.2 on the Plunder Isle probe kit (`buildlogq`: stock `human.ai`, 5000
   it asked for, and `OneBuildLoop` ended its pass there.
 - A request that started everything it asked for went on in the same pass: the first Farm was placed 3 s after the
   seventh Peasant started, as fast as a worker walks there.
+- Measured directly with an AI script that runs `if SetProduce(1, 'hfoo', -1) then call SetProduce(1, 'hhou', -1)`
+  every 2 s beside a finished Barracks (`buildaiq`, `buildaiqc`): while the Barracks trained, no Farm followed, and one
+  did on each pass a Footman started (s1 15.8, 35.5, 58.7). With the Barracks **idle but the player out of food**
+  (12 of 12) the answer was **true**: a Farm on every pass from 4.1 s, and the Footman only once the first Farm was
+  finished. A missing price on an idle producer is no refusal.
 - Not measured: a Hero, a building or upgrade, a unit no producer can train yet (its building unfinished), an idle
-  producer that lacks the price. Those keep the accepted answer of [What the engine does](#what-the-engine-does).
+  producer short of gold or lumber. Those keep the accepted answer of [What the engine does](#what-the-engine-does).
 
 Before this, the engine filled producer queues up to `MAX_BUILD_QUEUE` and answered true for every known unit: at
 0.1 s it queued seven Peasants and seven Footmen, `StartUnit` counted them all, and the build order ran several times
@@ -76,10 +81,26 @@ researches before a worker had begun one, and they were queued in the indicator;
 `G_BotUnitAlive` and `GetUnitCount`/`GetUnitCountDone` now skip owner-only edicts (every one is a marker).
 
 With both, the native timeline on the same kit (start of each Peasant and building, s1 seconds) matches 1.29.2:
-Peasants to the frame, Farms at 42.7, 74.8 and 122 against 42.8, 76.0 and 125.9. Still apart: the Barracks
-finishes about 4 s early, so the first Footman starts at 70.1 against 74.1, and each Footman takes 20 s to the next
-against 22 (training ends 0.2 s early because trainees regenerate life, #1612, and the pass catches it); the
-Blacksmith follows the fifth Footman at about 154 against 166.3.
+Peasants to the frame, Farms at 42.7, 74.8 and 122 against 42.8, 76.0 and 125.9.
+
+Two more accelerators, fixed after: trainees regenerated life and finished early (#1612), and **Auto Repair power-built
+the computer's constructions** (`SetPeonsRepair(true)` turns Repair autocast on): an idle Peasant joined the Barracks
+as a helper and it took 55.7 s. In 1.29.2 (`buildlogrep`, no AI) a Peasant with `repairon` stood idle 300 units from a
+Barracks another Peasant built and got no order for its whole 60.07 s; Auto Repair now never joins a construction its
+builder works on (`skills/s_repair.c`, `t_autorepair_construction.c`), while the player's own Repair order still
+power-builds. With these the first Footman starts at 76.1 against 74.1 (the Barracks began 0.5 s later).
+
+Still apart: **the next Footman starts on the frame the last one finishes** (76.1, 96.1, 116.1, 136.1 against 74.1,
+96.1, 118.1, 140.1, 162.1). 1.29.2 did that in `buildaiqc` (finish and start both at s1 33.000) but not under
+`human.ai` in `buildlogq` (finish 94.102, start 96.102), so the order of the AI pass against training completion
+within a tick is not pinned yet. Two variants of `buildaiqc` do not settle it: with the passes moved to x.102 like
+`human.ai`'s (`buildaiqd`) and with a rally point on the Barracks (`buildaiqe`), retail's Footmen took 20.000 s or
+20.007 s at random (finish at 33.102 and 75.102, but 53.109 and 11.109). On a finish exactly on the pass time the
+next one started at once; 7 ms later it waited 2 s. Under `human.ai` all four finishes fell exactly on a pass and all
+four waited. It also explains the **Defend research at 156 s** natively: the Barracks finished its
+fourth Footman on a pass while the player was out of food, the Footman request answered true (an idle producer, as
+measured above), and the pass reached `SetBuildUpgr(1, UPG_DEFEND)`, which the idle Barracks took; in 1.29.2 the
+Barracks was still busy on that pass and the fifth Footman started once Farm four finished.
 
 **Measuring.** `python3 build/probe/run.py buildlogq` (the local retail probe kit; results in
 `build/probe/buildlogq.log`) and the same map natively: `lobby_start_local "Maps/buildlogq.w3m"`, `lobby_config 2 2
