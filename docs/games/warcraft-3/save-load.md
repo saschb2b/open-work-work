@@ -114,6 +114,10 @@ Version 253 (browser 113) reads a `Bam2` status's `data` word as `heroabilitysta
 absorb pool as a float (#1829, [Anti-Magic Shell](anti-magic-shell.md#data-flow)). Same bytes, new meaning;
 `wc3_ams_real_pool.a_save_keeps_a_fractional_pool`.
 
+Version 254 (browser 114) adds `goldMine_t.entered` (#1900, [mining gold](harvest-timing.md#how-open-work-work-paces-a-trip)):
+the level time a worker went into the mine, which it leaves the mining duration later; it replaces the worker's
+`ent->wait` countdown. A plain value in the raw component record; `wc3_mine_stay.a_save_keeps_the_entry_time`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
