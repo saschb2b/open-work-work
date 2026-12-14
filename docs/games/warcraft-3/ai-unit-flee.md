@@ -104,11 +104,15 @@ step was ended by one of three orders, not by a fixed delay:
 - **At a whole AI second.** A single attack-move at 3.008, 4.008, 5.008 or 9.008 reaches a unit mid-walk. These are
   the AI script's tick, and the 4.008 of the walking Footman in `fight` (#1372) is one of them, 94 into its 189.
 - **At the end of the walk.** The unit stops at the step point (or short of it, blocked by another unit), issues
-  851974 on the start location (as a computer unit does when an order ends,
+  the immediate order 851974 (as a computer unit does when an order ends,
   [When an order ends](player-ai-unit-homing.md#when-an-order-ends)), and in that frame gets the next order. 197 of
   the 218 were an attack-move on **one enemy's current position**, the same enemy for every unit of the scene at that
-  time (fleebandA s1: Peasant E4 to 6.4 s, then E3). The other 21 were a `move` to the start location, the long move
-  home.
+  time (fleebandA s1: Peasant E4 to 6.4 s, then E3). The other 21 were a target `move` on a widget that is no unit
+  and no destructable, the kind of target the [walk home](player-ai-unit-homing.md#units-and-their-orders-on-the-walk)
+  has. This widget was not at the start: it walked from about (85, 291) from the hall toward the fight at about 260
+  a second (fightfleeA s1: (-159, 296) at 2.188 s, (-586, 272) at 3.836 s, (-633, 263) at 4.016 s), as the AI's
+  captain walking out to the fight would. The probes log the order point relative to the hall, so the
+  `to=-3776,-4928` beside 851974 and the target `move` is the map's (0, 0): no point.
 
 So `fight2` s4's 2.992 was no AI tick and no walk end: it came 138 into the 190 walk, with no hit in that frame, as an
 attack-move on the second attacker F's current position.
@@ -120,11 +124,16 @@ The engine does not give the walk-end orders yet: when `G_BotFleeStep`'s move en
 
 These are tracked in [#1372](https://github.com/saschb2b/open-work-work/issues/1372).
 
-- **When the walk ends in a move home.** All 21 came between 1.98 s and 4.25 s of the scene, in the first two AI
-  seconds; attack-moves at the end of a walk came that early too (fightfleeA s1 U3 at 1.914). The unit's history does
-  not decide it: every unit sent home had had an attack order and had fired. #868's long moves (a Rifleman sent 2751,
-  a Mountain King 1809, a Knight 1400 to 1550) look like the same move to the start location.
-- **Which enemy the walk's attack-move is on.** It is one enemy for the whole scene and changes during it, as a
-  captain's target would; the scenes did not log the AI's captain.
+- **When the walk ends in a move on the walking widget.** All 21 came between 1.98 s and 4.25 s of the scene, in the
+  first two AI seconds, while that widget was still on its way; attack-moves at the end of a walk came that early too
+  (fightfleeA s1 U3 at 1.914). The unit's history does not decide it: every unit given the move had had an attack order
+  and had fired. Whether #868's long moves (a Rifleman sent 2751, a Mountain King 1809, a Knight 1400 to 1550) are the
+  same target order is not known.
+- **Which enemy the walk's attack-move is on.** It is one enemy for the whole scene and changes during it. It is not the
+  attack captain's goal: in fleebandC (fleebandA's Footman row three times, `run.py` of the homing kit) s2's AI script
+  called `CaptainAttack` on (-1250, 700) from the hall every 0.1 s, and no order of the scene went there; the walk-end
+  attack-moves went to points among the Peasants, such as (-956, 230) and (-907, 278), as in s1 and s3 without the call.
+  The defence captain's target has no native to read it, and a `Preload` from the AI script to log the captains' state
+  crashed 1.29.2 (ACCESS_VIOLATION); without it the same map ran.
 - **Which units share the hit frame's attack-move.** Pairs such as U3 and U1, or U5 and U4, stayed the same through a
   scene.
