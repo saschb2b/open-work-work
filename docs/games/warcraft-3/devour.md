@@ -13,10 +13,22 @@ The requested alias is retained in the normal unit-target spell pipeline:
 | Field | Meaning |
 |---|---|
 | `DataA` (`Dev1`) | Maximum level of a neutral-aggressive creep that may be swallowed |
-| `DataB` (`Dev2`) | HP per second drained from the swallowed victim (stock 5) |
+| Caster's `Advc` `DataB` (`Dev2`) | HP per second drained from the swallowed victim (stock 5); see below |
 | `Rng` | Unit-target acquisition/cast range |
 | `Cost`, `Cool` | Shared mana/cooldown handling |
 | `targs` | Target-mask handling, combined with Devour-specific ground/non-Hero/organic/enemy checks |
+
+**The drain is not Devour's own data.** `Adev` and `ACdv` author only `Dev1`
+(the metadata lists `Dev2` for `Advc` alone). 1.29.2 digests by the `DataB`
+of the caster's Devour Cargo, `Advc` or any alias whose `code` is `Advc`,
+which every stock devourer carries (`okod`, `nckb`, `nadr`, `nahy`, `nbwm`,
+`nbzd`, `ngrd`, `nhyc`, `nrwm`, `nsll`, `nstw`, `ntrd`). Measured with
+`tools/parity/probes/devour-digest.j` (#1753): a stock Kodo takes a Ghoul
+340, 330, 320 (5/s); `Adev` `Dev1` set to 2 refuses a level-3 Ogre but still
+drains 5/s; `Advc` `Dev2` set to 2 drains 2/s. `devour_drain` reads it once
+at the swallow into the thinker's `wait`; a caster without `Advc` holds its
+victim without hurting it and says so on stderr. Before the fix the drain
+was read from `Adev`'s absent `DataB`, so a stock Kodo never hurt its meal.
 
 Unlike a normal magic spell, Devour is physical and does not trigger Spell
 Shield or rely on spell-immunity rejection. A second Devour is not allowed
@@ -30,9 +42,13 @@ while the caster already contains a living victim. Units that themselves have
    `S_SpellIdentityThinker` (`devour_think`), including both edict generations.
 2. The victim retains its entity identity, player, life and mana, but is
    paused, hidden, nonselectable and removed from world interaction. Attacks
-   and ordinary spell damage cannot hit it; movement, status update, natural
-   regeneration and other simulation on it are suspended during digestion.
-3. The thinker ticks at **1-second** intervals and deducts `Dev2` directly
+   and ordinary spell damage cannot hit it; movement, status update and other
+   simulation on it are suspended during digestion. Life regeneration is not:
+   `G_RunEntity` still runs `G_RunHealthRegen` on it, so a 1.29.2 Footman
+   (uhpr 0.25) nets 4.75/s against the drain of 5 and a Ghoul (Blight regen
+   only) exactly 5 (#1753).
+3. The thinker ticks at the swallow and then at **1-second** intervals (1.29.2:
+   a Ghoul is at 330 two seconds after the order) and deducts `Advc`'s `Dev2` directly
    from life, without physical attack armor or retaliation. Caster movement,
    combat, and ordinary orders do not cancel an ongoing digestion.
 4. On lethal digestion, normal unit death processing attributes the kill to
@@ -53,14 +69,15 @@ external pointer map is used.
 
 The existing **Cargo Hold** system is intentionally independent: Dragon
 Turtle Devour is not an allied Load order or Meat Wagon corpse cargo.
-`Advc` (Devour Cargo), which has separate capacity/eligibility behavior, is
-not covered by this implementation.
+`Advc` (Devour Cargo) supplies only the digestion rate here; its own
+capacity/eligibility behavior is not covered by this implementation.
 
 ## Regression checks
 
 Automated `wc3_devour.*` fixtures exercise the real ability dispatch and
 scheduler entry point, ordinary unit-target casting, a mid-digestion save/load
-round-trip, different `Dev1`/`Dev2` values, outside-damage blocking,
+round-trip, different `Dev1` values, the drain from `Advc` and a custom
+`Advc` alias (`wc3_devour_digest.*`), outside-damage blocking,
 ejection after caster death/removal, final digestion, and forced victim
 removal. To run them on a developer build:
 

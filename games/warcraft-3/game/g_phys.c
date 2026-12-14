@@ -237,6 +237,34 @@ static bool G_UnitRegeneratesHP(edict_t const *ent) {
     return true; /* "always" */
 }
 
+/* Hit-point regeneration (WC3 'uhpr', HP/second), plus a hero's Strength
+ * regen bonus (MiscGame StrRegenBonus = 0.05 HP/sec per Strength). Only base
+ * healthRegen ('uhpr') is gated by 'uhrt' regenType; Strength, Unholy Aura,
+ * and item HP regeneration always tick on living, wounded units (retail 1.29.2).
+ * Fix (#1612): a unit in a training queue is skipped. Its life is its training progress (skills/s_train.c), so
+ * regeneration, auras and the regeneration grid finished it early: the Paladin in 49.4 s against 1.29.2's 55. */
+static void G_RunHealthRegen(edict_t *ent) {
+    if (ent->data.UnitBalance && ent->health.max_value > 0 && ent->health.value > 0 &&
+        !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
+        (ent->health.value < ent->health.max_value ||
+         (G_UnitRegeneratesHP(ent) && ent->data.UnitBalance->healthRegen < 0.0f))) {
+        float const str_regen = game.constants.combatConstantsLoaded ? game.constants.strRegenBonus : STR_REGEN_BONUS;
+        float const aura = S_RegenerationHealthAura(ent);
+        float rate = aura +
+                     (float)(ent->unit_state ? ent->unit_state->hero.str : 0) * str_regen +
+                     S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f) +
+                     S_UnitAbilityLifeRegen(ent);
+        if (G_UnitRegeneratesHP(ent)) rate += ent->data.UnitBalance->healthRegen;
+        if (rate != 0.0f) {
+            G_AddHealth(ent, rate * (FRAMETIME / 1000.0f));
+            /* Negative authored regen (Phoenix: -25 HP/sec) must be lethal;
+             * G_AddHealth intentionally has no generic death side effects. */
+            if (ent->health.value <= 0.0f && ent->die && !(ent->svflags & SVF_DEADMONSTER))
+                ent->die(ent, NULL);
+        }
+    }
+}
+
 /* Per-entity update called every game frame.  Runs physics based on movetype,
  * then calls the entity's think function, and finally compresses health/mana
  * into the 8-bit stat fields that are sent to clients. */
@@ -253,8 +281,13 @@ void G_RunEntity(edict_t *ent) {
         }
     }
     /* Swallowed units retain their handle and HP but do not move, cast,
-     * regenerate, expire statuses or run ordinary world simulation. */
-    if (ent->aiflags & AI_DEVOURED) return;
+     * expire statuses or run ordinary world simulation.
+     * Fix (#1753): they regenerate. A 1.29.2 Footman (uhpr 0.25) nets 4.75/s against Devour's 5, a Ghoul, regenerating
+     * only on Blight, exactly 5 (devour-digest.j); this returned before regeneration. */
+    if (ent->aiflags & AI_DEVOURED) {
+        G_RunHealthRegen(ent);
+        return;
+    }
     bool const world_active = G_UnitIsWorldActive(ent);
     spell_run_frame(ent);
     S_ArrowCastFrame(ent);
@@ -303,31 +336,7 @@ void G_RunEntity(edict_t *ent) {
                  + S_RegenerationManaAura(ent);
         ent->mana.value = MIN(ent->mana.max_value, ent->mana.value + rate * (FRAMETIME / 1000.0f));
     }
-    /* Hit-point regeneration (WC3 'uhpr', HP/second), plus a hero's Strength
-     * regen bonus (MiscGame StrRegenBonus = 0.05 HP/sec per Strength). Only base
-     * healthRegen ('uhpr') is gated by 'uhrt' regenType; Strength, Unholy Aura,
-     * and item HP regeneration always tick on living, wounded units (retail 1.29.2).
-     * Fix (#1612): a unit in a training queue is skipped. Its life is its training progress (skills/s_train.c), so
-     * regeneration, auras and the regeneration grid finished it early: the Paladin in 49.4 s against 1.29.2's 55. */
-    if (ent->data.UnitBalance && ent->health.max_value > 0 && ent->health.value > 0 &&
-        !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
-        (ent->health.value < ent->health.max_value ||
-         (G_UnitRegeneratesHP(ent) && ent->data.UnitBalance->healthRegen < 0.0f))) {
-        float const str_regen = game.constants.combatConstantsLoaded ? game.constants.strRegenBonus : STR_REGEN_BONUS;
-        float const aura = S_RegenerationHealthAura(ent);
-        float rate = aura +
-                     (float)(ent->unit_state ? ent->unit_state->hero.str : 0) * str_regen +
-                     S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f) +
-                     S_UnitAbilityLifeRegen(ent);
-        if (G_UnitRegeneratesHP(ent)) rate += ent->data.UnitBalance->healthRegen;
-        if (rate != 0.0f) {
-            G_AddHealth(ent, rate * (FRAMETIME / 1000.0f));
-            /* Negative authored regen (Phoenix: -25 HP/sec) must be lethal;
-             * G_AddHealth intentionally has no generic death side effects. */
-            if (ent->health.value <= 0.0f && ent->die && !(ent->svflags & SVF_DEADMONSTER))
-                ent->die(ent, NULL);
-        }
-    }
+    G_RunHealthRegen(ent);
     /* Unholy Frenzy drains HP at DataB HP/sec regardless of current health. */
     { float const drain = S_UnholyFrenzyLifeDrain(ent); if (drain > 0.0f && ent->health.value > 0) G_AddHealth(ent, -drain * (FRAMETIME / 1000.0f)); }
     /* Soul Burn deals DataA lethal spell damage per second credited to its caster. */
