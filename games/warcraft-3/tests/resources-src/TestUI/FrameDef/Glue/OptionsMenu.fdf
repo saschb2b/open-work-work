@@ -1,6 +1,5 @@
 Frame "FRAME" "OptionsMenu" {
-    Width 0.8,
-    Height 0.6,
+    SetAllPoints,
 
     Frame "FRAME" "OptionsControlLayer" {
         SetAllPoints,

@@ -27,6 +27,12 @@ small proxy frame in C. Warsmash ships a project-owned `UI\FrameDef\SmashUI\Unit
 that file is not a retail MPQ source and must not be introduced as an Open Work Work data dependency. Open Work Work's portrait remains a runtime
 proxy, with its coordinates kept in parity with the reference runtime layout.
 
+### Menu text shadows
+
+`UI_FrameText` passes the FDF template's `FontShadowColor` and `FontShadowOffset` to the renderer. As with
+`FontJustificationOffset`, negate Y to convert upward FDF offsets to downward screen coordinates. This keeps
+campaign titles legible when the right edge of a wide window places them over bright scenery.
+
 ### Passive FDF tooltips
 
 `uiFrame_t.tooltip` is a generic hover contract, not a command-button-only field. Persistent HUD hit testing treats a frame with non-empty tooltip text as hoverable even when `onclick` is empty; this is required for passive FDF labels such as the WC3 resource bar. Do not add fake click commands merely to make a frame hoverable. `FT_TOOLTIPTEXT` remains the shared presentation proxy. When multiple visible HUD layers serialize that presentation frame, the client draws it only in the layer/window that owns the current hovered source.
@@ -185,12 +191,12 @@ the only "Version" frames are the replay dialog's `ReplayNetVersion`/`GameNetVer
 | Property | Value | From |
 |---|---|---|
 | Font, size, colour | `StandardTitleTextTemplate`: MasterFont `0.015`, white | `UI_InheritFrom`; the digits are 25 px tall at 1440p in both |
-| Anchor | `BOTTOMRIGHT` of `MainMenuFrame`, offset `-0.01, -0.0007`, right/bottom justified | ink 0.014 from the 4:3 box's right edge, baseline 0.003 above its bottom |
+| Anchor | `BOTTOMRIGHT` of `MainMenuFrame`, offset `-0.01, -0.0007`, right/bottom justified | ink 0.014 from the menu's right edge, baseline 0.003 above its bottom |
 | Text | `mi.version`, the executable's `BZ_VERSION` ([updates](updates.md#the-version)) | `dev` in a local build |
 
-It hangs on `MainMenuFrame`, so it stays inside the pillarboxed 4:3 box and leaves with the right-hand glue panel.
+It hangs on `MainMenuFrame`, so it follows the window's right edge and leaves with the right-hand glue panel.
 Our MasterFont sets digits wider than retail's (`1.29.2.9231` is 190 px against 152 px at 2560x1440), so the text
-starts further left; the right edge and baseline match. To compare against the retail capture, build with
+starts further left. The edge inset and baseline match retail. To compare against the retail capture, build with
 `OWW_VERSION=1.29.2.9231`. `menu_fdf.main_menu_prints_version_in_bottom_right_corner` covers the frame, and
 retail's captures show it on the main menu only.
 

@@ -88,7 +88,7 @@ Destroying or explicitly removing a producer runs the same queue-cancellation ow
 No text table of retail 1.29.2 sets `FoodCeiling`, `UpkeepUsage`, `UpkeepGoldTax` or `UpkeepLumberTax`:
 `Units\MiscMetaData.slk` names them (`fcap`, `upku`, `upkg`, `upkw`, section `Misc`) and nothing else in the archives
 has them (`mpqtool -data <dir> grep UpkeepUsage`). The game falls back to values in its executable, by game version, and
-only a map's `war3mapMisc.txt` sets them. `G_InitFoodConstants()` (`games/warcraft-3/game/g_main.c`, called by
+only a map's `war3mapMisc.txt` sets them. `G_InitFoodConstants()` (`games/warcraft-3/game/core/g_main.c`, called by
 `InitConstants()`) does the same, each key by itself: a key the Misc tables have wins, a missing one takes the stock
 value for `fs_expansion`.
 

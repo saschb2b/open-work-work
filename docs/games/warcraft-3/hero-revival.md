@@ -23,7 +23,8 @@ end of that timer the Hero is hidden and marked `revival.awaiting` instead of
 being freed. While the `Dissipate` presentation runs, its temporary render alpha
 falls linearly from fully opaque to transparent across `DissipateTime`. This
 multiplies the Hero's authored/JASS vertex alpha only in the client datagram; it
-does not mutate persistent `vertex_color` state. `EVENT_PLAYER_HERO_REVIVABLE`
+does not mutate persistent `vertex_color` state. The dissipating Hero is drawn
+additive, as 1.29.2 does ([ghost draw](ghost-draw.md)). `EVENT_PLAYER_HERO_REVIVABLE`
 and `EVENT_UNIT_HERO_REVIVABLE` are published at the final transition.
 
 A dead Hero remains counted by `G_GetPlayerTechCountValue()`. This preserves

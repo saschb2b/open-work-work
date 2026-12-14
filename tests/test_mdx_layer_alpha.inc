@@ -28,7 +28,7 @@ TEST(mdx_geoset, layer_alpha_weighs_the_colour_once) {
         geoset = (mdxGeoset_t){ .material = &material, .num_triangles = 3, .num_texcoordChannels = 1, .vaos = &vao,
                                 .vaos_count = 1 };
         draw_count = 0;
-        MDLX_RenderGeoset(&model, &geoset, &material, 0, NULL, 0, false, 0, &(vec4_t){ 1, 1, 1, 1 }, true, -1);
+        MDLX_RenderGeoset(&model, &geoset, &material, 0, NULL, 0, false, 0, &(vec4_t){ 1, 1, 1, 1 }, true, false, -1);
         T_EQ(draw_count, 1u);
         T_FEQ(test_layer_weight(modes[i], shader.state.geosetColor, shader.state.layerAlpha), 0.13f, 0.0001f);
     }

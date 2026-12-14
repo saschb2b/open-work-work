@@ -511,7 +511,7 @@ marker for this map: the map is not marked melee, the retail score values match
 `Custom_V1`, and the Open Work Work log shows the incorrect `Melee_V1` lookup. The
 code path to audit is `G_MapGameDataSet()` in
 `games/warcraft-3/game/g_metadata.c`, followed by
-`G_ReadGameDataFile()` in `games/warcraft-3/game/g_main.c`. The latter tries
+`G_ReadGameDataFile()` in `games/warcraft-3/game/core/g_main.c`. The latter tries
 the chosen versioned prefix and then root; the regular filesystem lookup checks
 the map-priority archive before the mounted game archives. Thus a logged
 `Melee_V1` miss is evidence of the selected prefix, not proof that the MPQ

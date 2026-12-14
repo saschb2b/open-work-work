@@ -946,7 +946,7 @@ started without us drops off the list.
 `sv_rejoin_minutes`; a rejoin still loading at that moment is dropped. `sv_rejoin_minutes 0` gives up at once, as the
 original did. The game hears `PLAYER_CONNECTION_GONE` once, and later rejoins are refused.
 
-**What the game does** (`G_PlayerConnection`, `games/warcraft-3/game/g_main.c`):
+**What the game does** (`G_PlayerConnection`, `games/warcraft-3/game/core/g_main.c`):
 
 By default the match keeps running. Set `sv_rejoin_pause 1` in the host console before a disconnect to
 wait for active players. The game pauses when the host detects the loss. Observers and players whose
