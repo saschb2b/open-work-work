@@ -414,8 +414,12 @@ static bool ai_cast_heal_if(edict_t *caster, abilityitem_t const *item, uint32_t
         if (!hurt || unit->hurt_time > hurt->hurt_time) hurt = unit;
     if (hurt && need(hurt, item, level) && ai_cast_target_valid(caster, item, level, hurt, false))
         best = hurt;
-    else FILTER_EDICTS(target, need(target, item, level) && ai_cast_target_valid(caster, item, level, target, false))
-        if (!best || ai_heal_first(caster, target, best)) best = target;
+    /* Fix (#1548): a computer player's caster heals a friend nobody hit only at its full mana. 1.29.2's computer
+     * Paladin lit such a Knight at 155 of 155 and never at 70 to 145 of 155 or 125 to 200 of 310; a creep Paladin lit it
+     * at 70 of 255 (ai-hero-restoration.j #1548 runs, ai-heal-unhit-creep.j). Measured with Holy Light only. */
+    else if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE || caster->mana.value >= caster->mana.max_value)
+        FILTER_EDICTS(target, need(target, item, level) && ai_cast_target_valid(caster, item, level, target, false))
+            if (!best || ai_heal_first(caster, target, best)) best = target;
     if (!best && !ai_targs_name_side(G_AbilityLevel(item->code, level)->targs) &&
         ai_cast_target_valid(caster, item, level, goal, true)) best = goal;
     /* #580: short of the mana, the heal goes only on the friend an enemy hit, paid with an item (ai_cast_pay) */
