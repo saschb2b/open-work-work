@@ -2998,7 +2998,9 @@ void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level) {
     unit_addstatus(unit, GetClassName(code), level);
 }
 
-bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
+/* A unit-target order: validate, walk into range or cast. `aimed` takes a spell whose button names no target, for the
+ * one order of its own that does name one (S_IssueAimedSpell). */
+static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *unit, bool aimed) {
     uint32_t level;
     float range;
     ability_t const *spell;
@@ -3020,7 +3022,8 @@ bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
             return spell_begin_target_approach(caster, code, unit, NULL, NULL, 0);
         return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .target = unit));
     }
-    if (S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT && S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT_OR_POINT)
+    if (!aimed && S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT &&
+        S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT_OR_POINT)
         return false;
     range = S_SpellRange(code, level);
     if (!spell_validate(NULL, caster, code, level, unit, 0.0f, NULL) ||
@@ -3033,6 +3036,17 @@ bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
     if (!S_SpellTargetInRange(caster, unit, range))
         return spell_begin_target_approach(caster, code, unit, NULL, NULL, 0);
     return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .target = unit));
+}
+
+bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
+    return spell_issue_unit_target(caster, code, unit, false);
+}
+
+/* The target order of a spell whose button takes no target, called by its procedure once it knows the order is that
+ * one (Ancestral Spirit's "ancestralspirittarget" at a corpse, #1765), so the spell's own order stays refused at a
+ * unit (S_IssueUnitTargetSpell). Validation, the walk into range and the cast are a unit-target spell's. */
+bool S_IssueAimedSpell(edict_t *caster, uint32_t code, edict_t *unit) {
+    return spell_issue_unit_target(caster, code, unit, true);
 }
 
 bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point) {

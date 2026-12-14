@@ -1401,8 +1401,10 @@ bool G_ShopPawnItem(shopPawnItemParams_t *params) {
         int32_t const charges = rec ? MAX(0, rec->charges) : 0;
         rate *= (float)charges / (float)data->uses;
     }
-    gold = (uint32_t)ceilf((float)MAX(0, data->goldcost) * rate);
-    lumber = (uint32_t)ceilf((float)MAX(0, data->lumbercost) * rate);
+    /* Fix (#1715): rounded down. 1.29.2 paid 87 for a Circlet of Nobility (175) and 16 for a Healing Salve (100) with
+     * 1 of 3 charges (drop-item-pawn.j); rounding up paid 88 and 17. */
+    gold = (uint32_t)floorf((float)MAX(0, data->goldcost) * rate);
+    lumber = (uint32_t)floorf((float)MAX(0, data->lumbercost) * rate);
     G_RemoveItem(item);
     G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, gold);
     G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, lumber);

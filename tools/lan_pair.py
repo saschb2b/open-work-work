@@ -940,7 +940,24 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
     shows both moved. Each machine then pans elsewhere, and `status` from each shows its own camera and selection
     (#1318), and each says a line, which names the person who typed it (#1322). With --rejoin the guest's game is then
     killed and rejoins the mission (#1321). The host then changes level to Human02: the guest follows onto the same player and orders a unit there
-    (#1319). Then the guest leaves, and the host's player stays in the game."""
+    (#1319). Then the guest leaves, and the host's player stays in the game. First of all only the host's Escape skips
+    the intro (#2137): the guest's leaves it running and shows the guest that only the host can skip."""
+
+    def ui() -> str:
+        answers = host.log().count("\nSTATUS ")
+        host.command("cmd status")
+        wait_until(lambda: host.log().count("\nSTATUS ") > answers, 15)
+        found = re.findall(r"^STATUS .* ui=(\w+) ", host.log(), re.M)
+        return found[-1] if found else "none"
+
+    guest.command("cmd button CmdCancel")
+    time.sleep(2)
+    print(f"     screenshot {guest.name} skip refused: {guest.screenshot(run_dir, '-skip-refused') or 'none'}")
+    print(f"     screenshot {host.name} meanwhile: {host.screenshot(run_dir, '-skip-refused') or 'none'}")
+    check(f"{guest.name}'s Escape leaves the intro cinematic running", ui() == "cinematic")
+    host.command("cmd button CmdCancel")
+    time.sleep(3)
+    check(f"{host.name}'s Escape skips it", ui() == "game")
     host.command("cmd cinematic stop")
     time.sleep(6)
     if host.args.from_campaign:  # the mission plays as the host's campaign (#1320): progress on a win, Difficulty row

@@ -24,7 +24,8 @@ The 30 remaining calls are:
 - Lifecycle, configuration and time (8): session/external requests, map resolve, lobby application, cvar lookup, simulation clock read/write and pause.
 - Network publication (5): multicast, unicast, typed write and configstring read/write.
 - VFS and save storage (6): asset access, priority archive, storage path/edit, catalog visit and script-scope identity. The archive a map is stored
-  in (a custom campaign's `.w3n`) is the asset access's `GAME_ASSET_CONTAINER` mode, not a slot of its own.
+  in (a custom campaign's `.w3n`) is the asset access's `GAME_ASSET_CONTAINER` mode, not a slot of its own, and so is
+  `GAME_ASSET_READ_HEAD`, the first bytes of a file (the server's model sequences, #2167).
 
 ## Checkpoints and preventing renewed growth
 

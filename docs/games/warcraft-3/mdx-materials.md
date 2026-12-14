@@ -83,12 +83,33 @@ the core layers. Now:
 - `cparticle_t.priority` carries the emitter's plane; `R_AgeParticles` keeps the list ordered by it, stably.
 - A view that draws particles opens its pass (`R_OpenParticlePass`, `renderer/r_main.c` and `renderer/r_view.c`).
 - The game's alpha pass (`R_DrawAlphaSurfaces`) calls `R_DrawParticlesBehind` after water, lightning and weather and
-  before the models' blended layers. It draws the negative planes.
-- `R_DrawParticles` draws the rest afterwards and closes the pass. The list ages once per view.
+  before the models' blended layers. It draws the planes of 0 and below ([plane 0](#plane-0-under-the-blended-layers)).
+- `R_DrawParticles` draws the positive planes afterwards and closes the pass. The list ages once per view.
 
-Not matched: retail sorts per model, against each layer's own material priority. Here every negative-plane particle
-of the view draws under every model's blended layers, and planes of 0 or more draw over them. `RIBB` ribbons keep
-their own pass.
+Not matched: retail sorts per model, against each layer's own material priority. Here every particle of plane 0 or
+below draws under every model's blended layers, and positive planes draw over them. `RIBB` ribbons keep their own
+pass.
+
+### Plane 0 under the blended layers
+
+Issue #2218. The Banshee (`units\undead\Banshee\Banshee.mdx`, and the creep Ghost's `BansheeGhost.mdx`) glows from
+`BlizParticle03Stand`: Additive, `Textures\Dust5A.blp`, plane 0, 30 a second for 0.7 s at speed 80 in every direction
+(latitude 180), colours (0.61, 0.44, 0.87) to (0.33, 0.17, 0.73), alpha 185/255/0. Its robe is two Blend layers at
+alpha 0.66, also plane 0. In 1.29.2 the robe covers the glow: a pink haze shows round the body and dimly through the
+robe. Drawn after the robe, ours lit the whole body lavender to white.
+
+Measured on `ghost-units.j` (#2177) frames at T 3 to 14, the mean change from the ground of the pixels within 18 px of
+the unit's centre (the ring 30 to 50 px out stayed alike):
+
+| Core, R G B | Banshee | Ghost |
+|---|---|---|
+| Ours, glow over the robe | -43, -1, +82 | +3, +39, +114 |
+| Ours, glow under the robe | -90, -32, +25 | -55, -4, +67 |
+| Retail 1.29.2 | -130, -54, +11 | -61, +18, +106 |
+
+Two other readings were ruled out on the same frames. Segment colours are RGB: read as BGR, the Phoenix's fire
+(1.0, 0.87, 0.0) would be cyan, and it is orange in both. Blend layers writing depth moved the cores only part of the way (Banshee -46, -11, +75; Ghost -21, +10, +86).
+The emitter is the only one visible in Stand (`KP2V` hides `BlizParticle03Walk` and `BlizParticle02death`).
 
 The pictures come from `tools/parity/probes/wisp-shot.j` (two Wisps and a Footman at night), packed onto a flat map
 with `maptool -script FLAT.w3x ... -j wisp-shot.j -save wisp-shot.w3x`. Ours: `tools/oww.py shot Maps/wisp-shot.w3x

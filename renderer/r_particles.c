@@ -70,12 +70,12 @@ int cl_numparticles = MAX_PARTICLES;
 static uint32_t particle_generation;
 
 /* Where one view's particle draws stand. A view that draws particles opens its alpha pass with R_OpenParticlePass;
- * R_DrawParticlesBehind may then draw the negative priorities under the models' blended layers, and R_DrawParticles
- * draws the rest over them and closes the pass (#940). */
+ * R_DrawParticlesBehind may then draw the priorities of 0 and below under the models' blended layers, and
+ * R_DrawParticles draws the positive ones over them and closes the pass (#940, #2218). */
 typedef enum {
     PARTICLE_PASS_CLOSED, /* R_DrawParticles ages and draws every particle */
     PARTICLE_PASS_OPEN,   /* the view draws particles and has drawn none yet */
-    PARTICLE_PASS_BEHIND, /* aged, and the negative priorities drawn: R_DrawParticles draws the rest */
+    PARTICLE_PASS_BEHIND, /* aged, and priorities of 0 and below drawn: R_DrawParticles draws the rest */
 } particlePass_t;
 static particlePass_t particle_pass;
 /* Standalone billboards can run between models; retain their shadow and fog bindings on units 1 and 2. */
@@ -532,8 +532,10 @@ static void R_DrawParticleRun(bool all, bool behind) {
 
     Matrix4_identity(&matrix);
     particleBatch_t batch = {0};
+    /* Fix (#2218): plane 0 joins the behind run. 1.29.2 draws the Banshee's robe (Blend, plane 0) over its glow
+     * (plane 0); drawn after the robe, the glow lit the whole body lavender to white. */
     FOR_EACH_LIST(cparticle_t const, p, active_particles) {
-        if (all || (p->priority < 0) == behind) particle_order[num++] = p;
+        if (all || (p->priority <= 0) == behind) particle_order[num++] = p;
     }
     while (num) {
         cparticle_t const *p = particle_order[--num];
@@ -604,7 +606,8 @@ static void R_DrawParticleRun(bool all, bool behind) {
 void R_OpenParticlePass(void) { particle_pass = PARTICLE_PASS_OPEN; }
 
 /* 1.29.2 draws an emitter of a negative PriorityPlane before its model's blended layers of plane 0: the Wisp's black
- * backdrop (-100) darkens the ground under its additive glow instead of covering it (#940). The game's alpha pass
+ * backdrop (-100) darkens the ground under its additive glow instead of covering it (#940). An emitter of plane 0
+ * draws there too: the Banshee's robe covers its glow (#2218). The game's alpha pass
  * calls this between water and those layers; it ages the list, so R_DrawParticles then only draws the rest. */
 void R_DrawParticlesBehind(void) {
     if (particle_pass != PARTICLE_PASS_OPEN || !active_particles) return;

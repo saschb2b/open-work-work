@@ -5,8 +5,10 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
+#include "player/smart_tree.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
+#include "player/cinematic_skip.h"
 
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
 /* Server authority and HUD share the same WC3-only selection policy. Only the
@@ -821,8 +823,9 @@ CLIENTCOMMAND(IdleWorker) {
 void CMD_CancelCommand(edict_t *ent) {
     edict_t *producer;
     if (ent && ent->client && ent->client->ps.client_ui_state == CLIENT_UI_CINEMATIC) {
-        /* Escape skips the cinematic before it can cancel unrelated gameplay work. */
-        G_PublishEndCinematicForHumans(ent, false);
+        /* Escape skips the cinematic before it can cancel unrelated gameplay work. On a co-op seat only the host's
+         * does: a guest's skipped the scene the host was watching (#2137). */
+        if (!G_CinematicSkipRefused(ent)) G_PublishEndCinematicForHumans(ent, false);
         return;
     }
     if (ent && ent->client && (producer = G_GetMainSelectedUnit(ent->client)) &&
@@ -1189,6 +1192,8 @@ CLIENTCOMMAND(Smart) {
             if (G_UnitHasRally(ent)) rallied = true;
             issued = targeted = true;
         }
+        else if (G_SmartTreeWalk(ent, target, queued, client->ps.number)) /* a Footman walks up to a tree (#1973) */
+            issued = true;
     }
     /* A live walkable destructable is also traversable ground. If its entity
      * Smart action was rejected, preserve the world point under the cursor and
@@ -2368,7 +2373,7 @@ CLIENTCOMMAND(Cancel) {
     if (G_CancelTargetMode(clent)) {
         return;
     }
-    G_PublishEndCinematicForHumans(clent, true);
+    if (!G_CinematicSkipRefused(clent)) G_PublishEndCinematicForHumans(clent, true); /* the host's alone (#2137) */
 }
 
 void UI_ShowQuest(edict_t *ent, quest_t const *quest);

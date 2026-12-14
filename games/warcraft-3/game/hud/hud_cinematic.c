@@ -11,6 +11,7 @@
 #include "hud_local.h"
 #include "hud_parts.h"
 #include "hud_utils.h"
+#include "player/cinematic_skip.h"
 
 /* DisplayTextToPlayer is DisplayTimedTextToPlayer for StringLength(message) * 0.1 + 3.0 seconds
  * (lep.duckdns.org/jassbot/doc/DisplayTextToPlayer). It was length / 6 + 5 here, so short notices stayed longer
@@ -374,6 +375,24 @@ void UI_ClearTextMessages(edict_t *ent) {
     UI_InvalidateDialoguePresentation(ent);
 }
 
+/* A co-op guest's refused skip (player/g_cinematic_skip.c, #2137): one centred line in the message font just above
+ * the bottom letterbox (CinematicPanel.fdf's 0.14-high CinematicBottomBorder). Retail has no co-op campaign, so no
+ * FDF frame for it. Cinematic mode hides every layer but this one, so the hint is written here, to the guest's view. */
+static void WriteCinematicSkipHint(cstring_t hint) {
+    FRAMEDEF frame;
+
+    if (!hint) return;
+    if (!hud.msg_text.Name[0]) UI_LoadHudMessage();
+    frame = hud.msg_text;
+    snprintf(frame.Name, sizeof(frame.Name), "OpenWarcraftCinematicSkipHint");
+    frame.Parent = hud.cinematic.CinematicPanel;
+    frame.Text = (string_t)hint;
+    frame.TextLength = strlen(hint);
+    frame.Font.Justification.Horizontal = FONT_JUSTIFYCENTER;
+    UI_SetPoint(&frame, FRAMEPOINT_BOTTOM, hud.cinematic.CinematicPanel, FRAMEPOINT_BOTTOM, 0.0f, 0.145f);
+    UI_WriteFrame(&frame);
+}
+
 void UI_WriteCinematicLayer(edict_t *ent) {
     gameClient_t *client;
     gameClient_t *previous_client;
@@ -424,6 +443,9 @@ void UI_WriteCinematicLayer(edict_t *ent) {
 
     previous_client = ui_current_client;
     UI_SetCurrentClient(client);
-    UI_WriteLayout(ent, hud.cinematic.CinematicPanel, LAYER_CINEMATIC);
+    UI_WriteStart(LAYER_CINEMATIC);
+    UI_WriteFrameWithChildren(hud.cinematic.CinematicPanel, NULL);
+    WriteCinematicSkipHint(G_CinematicSkipHint(client));
+    UI_WriteEnd(ent);
     UI_SetCurrentClient(previous_client);
 }

@@ -11,6 +11,7 @@ typedef enum {
     GAME_ASSET_PROBE,
     GAME_ASSET_LAYERS,
     GAME_ASSET_CONTAINER,
+    GAME_ASSET_READ_HEAD, /* READ's file, only its first io->size bytes (fewer at its end); the rest is not read */
 } gameAssetMode_t;
 
 typedef void (*gameAssetLayer_t)(handle_t bytes, uint32_t size, void *context);

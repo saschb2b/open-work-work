@@ -3389,7 +3389,7 @@ TEST(wc3_items, neutral_shop_pawns_pawnable_item_at_misc_rate) {
         .clent = player, .shop = shop, .carrier = hero, .item = item }));
     T_NULL(G_InventoryItem(hero, 0));
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 425);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 88);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 87); /* half of 25 rounded down, as gold (#1715) */
 }
 
 TEST(wc3_items, carried_charge_change_refreshes_inventory_and_same_value_is_noop) {

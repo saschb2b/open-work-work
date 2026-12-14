@@ -247,8 +247,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 116: UNIT_FLAG_SPECIAL_EFFECT marks G_SpawnModelEffect's art (native 256). */
 /* Browser version 117: clientCamera_t.target_mode may hold CAMERA_TARGET_SELECTION (native 257). */
 /* Browser version 118: Sleep's grace status is BUsp, not BUst (native 258). */
-/* Browser version 119: inventory_t holds MAX_INVENTORY 12 slots and a script's size (native 259). */
-static uint32_t const save_version = 119;
+/* Browser version 119: unitOrder_t.order holds 24 bytes (native 259). */
+/* Browser version 120: inventory_t holds MAX_INVENTORY 12 slots and a script's size (native 260). */
+static uint32_t const save_version = 120;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -438,9 +439,11 @@ static uint32_t const save_version = 119;
  * selection of a unit it does not control (#2201). Kept by the raw client record. */
 /* Version 258 renames Sleep's grace status from BUst to BUsp, its BuffID's second buff, which alone is invulnerable
  * now (#2156); a saved BUst would load with no state. Kept by the raw status record. */
-/* Version 259 grows inventory_t to MAX_INVENTORY 12 slots and adds its size, OwwSetUnitInventorySize's slots on a
+/* Version 259 grows unitOrder_t.order to UNIT_ORDER_NAME_SIZE 24, room for the 21-byte "ancestralspirittarget" (#1765).
+ * Kept by the raw component record. */
+/* Version 260 grows inventory_t to MAX_INVENTORY 12 slots and adds its size, OwwSetUnitInventorySize's slots on a
  * custom map (#2141). The slots keep their edict fixups; size rides in the raw pool record. */
-static uint32_t const save_version = 259;
+static uint32_t const save_version = 260;
 
 #endif
 

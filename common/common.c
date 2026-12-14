@@ -1590,6 +1590,31 @@ handle_t FS_ReadFile(cstring_t filename, uint32_t *size) {
     return buffer;
 }
 
+/* The first max bytes of what FS_ReadFile would answer (the overlay, then FS_OpenStream's search), without reading
+ * or inflating the rest: the server needs only the chunks at the front of a model (#2167). *size is what came, less
+ * than max only at the end of the file. */
+handle_t FS_ReadFileHead(cstring_t filename, uint32_t max, uint32_t *size) {
+    void const *data;
+    fsStream_t file;
+    string_t buffer;
+    if (fs_overlay.read && fs_overlay.read(filename, &data, size, fs_overlay.user)) {
+        *size = MIN(max, *size);
+        if ((buffer = MemAlloc(*size + 1))) memcpy(buffer, data, *size), buffer[*size] = '\0';
+        return buffer;
+    }
+    if (!FS_OpenStream(filename, &file)) return *size = 0, NULL;
+    *size = MIN(max, file.size);
+    if ((buffer = MemAlloc(*size + 1)) && FS_ReadStream(&file, 0, buffer, *size)) {
+        buffer[*size] = '\0';
+    } else {
+        fprintf(stderr, "FS_ReadFileHead: cannot read the first %u bytes of %s\n", *size, filename);
+        if (buffer) MemFree(buffer);
+        buffer = NULL, *size = 0;
+    }
+    FS_CloseStream(&file);
+    return buffer;
+}
+
 void FS_FreeFile(void *buf) {
     MemFree(buf);
 }

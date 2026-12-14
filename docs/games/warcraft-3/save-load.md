@@ -138,7 +138,12 @@ BuffID, as 1.29.2 names it (#2156, `sleep-spell.j`). Only `BUsp` makes the targe
 would load as a status with no state. Kept by the raw status record;
 `wc3_sleep_spell.the_grace_survives_a_save` saves inside the grace.
 
-Version 259 (browser 119) grows `inventory_t` to `MAX_INVENTORY` 12 slots and adds its `size`, the slots
+Version 259 (browser 119) grows `unitOrder_t.order` from 20 to 24 bytes (`UNIT_ORDER_NAME_SIZE`, #1765,
+[Ancestral Spirit](ancestral-spirit.md)): the longest stock order names, `ancestralspirittarget` and
+`carrionscarabsinstant`, have 21 characters and were refused as order names. Kept by the raw component record;
+`wc3_ancestral_spirit_order.a_save_keeps_the_whole_order_name`.
+
+Version 260 (browser 120) grows `inventory_t` to `MAX_INVENTORY` 12 slots and adds its `size`, the slots
 `OwwSetUnitInventorySize` gave a unit on a custom map (#2141, [inventory size](inventory-size.md)). The slots keep their
 edict fixups, `size` rides in the raw pool record; `wc3_inventory_size.size_and_slot_eight_round_trip`.
 

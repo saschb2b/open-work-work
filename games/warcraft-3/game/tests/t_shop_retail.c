@@ -89,7 +89,8 @@ TEST(wc3_shop_retail, aall_shares_racial_shop_with_allies_and_uses_owner_tech) {
     T_EQ(game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 250);
 
     /* Charged item pawn refund scales by remaining charges / authored uses:
-     * hslv costs 100g with 3 uses; with 1 charge left at 0.5 rate -> ceil(100 * 0.5 * 1/3) = 17g. */
+     * hslv costs 100g with 3 uses; with 1 charge left at 0.5 rate -> floor(100 * 0.5 * 1/3) = 16g, as 1.29.2 paid
+     * (drop-item-pawn.j, #1715). */
     {
         edict_t *salve = G_InventoryItem(ally_hero, 0);
         T_NOT_NULL(salve);
@@ -97,7 +98,7 @@ TEST(wc3_shop_retail, aall_shares_racial_shop_with_allies_and_uses_owner_tech) {
             G_ItemState(salve)->charges = 1;
             T_ASSERT(G_ShopPawnItem(&(shopPawnItemParams_t){
                 .clent = ally_ent, .shop = shop, .carrier = ally_hero, .item = salve }));
-            T_EQ(game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 267);
+            T_EQ(game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 266);
         }
     }
 

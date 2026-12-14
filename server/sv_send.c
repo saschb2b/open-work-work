@@ -252,7 +252,7 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
         }
     } else {
         FOR_LOOP(i, svs.num_clients)
-            if (svs.clients[i].state == cs_spawned) {
+            if (svs.clients[i].state == cs_spawned && SV_ClientHearsSound(&svs.clients[i], ent, origin)) {
                 SZ_Write(SV_ClientMessage(&svs.clients[i]), data, sv.multicast.cursize);
                 if (reliable) Netchan_Transmit(NS_SERVER, &svs.clients[i].netchan);
             }
