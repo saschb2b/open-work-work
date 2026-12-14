@@ -769,7 +769,9 @@ float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg) {
      * armor (6.5, 2.4); Defend halved a 100-point pierce attack (44.6 against 89.3). Only attacks were measured for
      * the last two. */
     if (magic && (amount = S_AntiMagicShellAbsorb(target, amount)) <= 0.0f) return 0.0f;
-    if (dmg->attack) amount = S_HardenedSkinDamage(target, amount);
+    /* Fix (#2186): the 1-point floor does not lift what Hardened Skin left: 1.29.2 (hardened-skin-floor.j) dealt 0.5
+     * of a 12.5-point attack to a Mountain Giant with 12 off; ours lifted it to 1. */
+    if (dmg->attack) amount = S_HardenedSkinDamage(target, amount), least = MIN(least, amount);
     /* TODO: retail reads the defense type as "normal" and skips armor for a unit in one flag state (0x2000000 set
      * without 0x80; seemingly a building under construction); which engine state that is has not been traced. */
     if (dmg->dtype == SCRIPT_DAMAGE_NORMAL) amount *= attack_armor_factor(target);
@@ -1234,6 +1236,8 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, float damage, u
         float const armor_factor = armor > 0.0f ? attack_armor_factor(target) : 1.0f;
         pre_armor_damage = armor_factor > 0.01f ? damage / armor_factor : damage;
     }
+    /* TODO: 1.29.2 reduces the raw roll plus the flat bonuses, before armor, the attack type and crit (bonus-order.j,
+     * #2217); this hit already carries armor and the attack type, and the flat bonuses are added after them. */
     damage = S_HardenedSkinDamage(target, damage);
     if (damage <= 0.0f) return;
     G_WC3_AttackAlert(target, attacker);

@@ -255,7 +255,10 @@ bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     } else if (!strcmp(argv[0], "select") && argc >= 2) {
         char *end;
         unsigned long number = strtoul(argv[1], &end, 10);
-        if (*end || !number || number >= globals.num_edicts || !g_edicts[number].inuse) return true;
+        /* Only a unit the sender sees, as a click can select (#2199): a forged number pinged any unit's spot in fog. */
+        if (*end || !number || number >= globals.num_edicts || !g_edicts[number].inuse ||
+            !G_FowPlayerCanHoverEntity(client->ps.number, &g_edicts[number]))
+            return true;
         position = g_edicts[number].s.origin2;
     } else return false;
     client->cursor_signal = false;

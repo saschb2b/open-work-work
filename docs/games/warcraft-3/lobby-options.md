@@ -11,6 +11,8 @@ Test Map sets `MAP_LOCK_RANDOM_SEED`. Opening Monolith twice in 1.29.2 gave race
 four slots. At the first instruction of `main`, `GetRandomInt(0,9999)` returned 8185. A probe inserted with
 `oww_parity.prepare` runs after the nine `RandomDistChoose` calls in `InitRandomGroups` and saw 8704, 7940,
 452, 7275 instead. The direct stream covers race draws, placement and the integer and real JASS natives.
+The simulation's own draws (`G_Rand`: damage dice, misses, reaction delays) are seeded from the same seed at that
+point, so a direct launch plays the same game in every run ([same game every run](server-tick.md#same-game-every-run)).
 The lobby, campaign sessions and external agents retain their existing random source. Replays play recorded
 messages and snapshots. They do not repeat these draws.
 

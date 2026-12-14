@@ -866,6 +866,8 @@ def main() -> int:
     k.add_argument("--debug", action="store_true", help="the debug build instead of build/release")
     k.add_argument("--home", help="scratch user folder: the game reads and writes HOME/warcraft-3, not yours")
     k.add_argument("--profile", action="store_true", help="also sample the tick's CPU by function (Linux, no perf)")
+    k.add_argument("--hash", action="store_true", help="play at least two runs and name the first frame and edicts "
+                                                       "where their per-tick state hashes differ")
     k.add_argument("--under", help="--profile: only stacks through one of these functions, comma-separated "
                                    "(default: the server tick's; '' for every thread)")
     k.add_argument("--top", type=int, default=20, help="--profile: functions printed of each ranking")
@@ -954,7 +956,7 @@ def main() -> int:
         import oww_tick
         ok, text = oww_tick.run(args.map, args.ticks, args.warmup, args.budget_ms, args.runs, args.roc, args.debug,
                                 args.home, extra, {"under": args.under, "top": args.top, "us": args.profile_us}
-                                if args.profile else None)
+                                if args.profile else None, args.hash)
         print(text)
         return 0 if ok else 1
     if args.cmd in ("roundtrip", "melee", "jassgen", "misc"):
