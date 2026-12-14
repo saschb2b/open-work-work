@@ -3,13 +3,14 @@
 A melee computer (`SetUnitsFlee`, `SetHeroesFlee`, both on in `Scripts\human.ai` and the other race scripts) pulls a
 wounded unit out of the attack it takes. It does not send it home. This page has the rule 1.29.2 follows, the
 measurements behind it and what is still open. The code is `G_BotFleeHit`, `G_BotUpdateIndividualFlee` and
-`G_BotFleeStep` in `games/warcraft-3/game/g_bot.c`. Tests: `t_bot_flee_hit.c`, `t_bot_flee_away.c` and `t_bot.c`
-(`individual_flee_policy_steps_damaged_combat_unit_away`).
+`G_BotFleeStep` in `games/warcraft-3/game/g_bot.c`. Tests: `t_bot_flee_hit.c`, `t_bot_flee_band.c`,
+`t_bot_flee_away.c` and `t_bot.c` (`individual_flee_policy_steps_damaged_combat_unit_away`).
 
 ## The rule
 
 - **A unit** (not a Hero, armed and not a worker) steps back **in the frame of each attack that lands on it** while its
-  life *before that hit* is **under 150**. Its maximum life does not matter. It steps **189 straight away from the
+  life *before that hit* is **under 150**, or **in the first 10 above 200, 300, 400, 500 or 600** (200 to 209.9,
+  400 to 409.9, ...). Its maximum life does not matter. It steps **189 straight away from the
   enemy that hit it**, whichever way its hall lies. Between hits nothing is ordered, so a unit hit every 2 s steps
   every 2 s. Its captain's next attack-move brings it back into the fight.
 - **A Hero** under **a third of its maximum life** with an enemy within 800 moves **1200 straight away** from the
@@ -20,6 +21,8 @@ measurements behind it and what is still open. The code is `G_BotFleeHit`, `G_Bo
 | Constant | Value | Source |
 |---|---|---|
 | `BOT_FLEE_UNIT_LIFE` | 150 life before the hit | steps at 148, never at 150 or 152 (fightfleeB) |
+| `BOT_FLEE_BAND_FIRST`, `BOT_FLEE_BAND_LAST` | the hundreds 200 to 600 | steps at 600 and 605, never at 700, 709, 800, 809 or 1000 to 1909 (fleebandB) |
+| `BOT_FLEE_BAND_WIDTH` | 10 above the hundred | steps at 409.9 and 605, never at 410, 410.1 or 610 (fleebandB) |
 | `BOT_FLEE_UNIT_STEP` | 189 | every unit step, 188 to 190 measured |
 | `BOT_FLEE_HERO_FRACTION` | 1/3 of maximum life | Mountain King and Paladin flee at 32%, not at 34% (#868) |
 | `BOT_FLEE_HERO_STEP` | 1200 | Mountain King and Paladin |
@@ -59,17 +62,34 @@ Each cell lists the units' step moves in that scene; "-" means no step.
 
 - `tools/parity/probes/ai-flee-pickup.j` (#584). A second sweep and a held-fraction run followed (#868 comments).
 - The Hero numbers come from these: the 1200 step starts between 32% and 34%.
-- They also showed the scattered high-life steps listed under [Not settled](#not-settled).
+- They also showed the scattered high-life steps explained under [The bands above 150](#the-bands-above-150).
+
+### The bands above 150
+
+Probes `fleebandA` and `fleebandB` (2026-12-14, the same kit, `build/probe/run.py`) hold each unit at one life,
+14 s a scene, a hit every 2 s. A star marks a life that stepped on every hit:
+
+| Units | Lives held |
+|---|---|
+| Footman (420) | 398, 399.9, 400\*, 401\*, 403\*, 406\*, 409\*, 409.5\*, 409.9\*, 410, 410.1, 410.5, 412, 420 |
+| Rifleman (535) | 500\*, 503\*, 506\*, 509\*, 512, 515 |
+| Footman (420) | 199.9, 209.5\*, 209.9\*, 210 (2 of 7 hits), 210.1, 210.5 |
+| Footman, maximum set to the life held | 175, 190, 200\*, 210\*, 220, 250, 300\*, 350, 400\*, 420 |
+| Footman (200) | 196, 197, 198, 199, 199.5, 200\* |
+| Knight, Rifleman, Mortar Team (maximum 200) | 200\* |
+| Knight (835) | 200\*, 205\*, 300.5\*, 400\*, 405\*, 500\*, 505\*, 600\*, 605\*, 610, 699, 700, 709, 750, 799, 800, 809, 810 |
+| Footman (2000) | 1000, 1005, 1009, 1010, 1050, 1100, 1105, 1200, 1500, 1900, 1909, 2000 |
+
+Free from full life, six Footmen stepped at 400.2 to 408.1 and at no other life, and three Riflemen at 501.1 to
+509.5. So every high step seen before falls in a band: the walking Footman's 409 of 420 (#1372), the free scene's
+406, 401 and 509, the 200 Footman at full life, and #868's Knight at 60% (501 of 835) and Footman of 1000 at 60%,
+50% and 40%. Why 1.29.2 tests those lives is not known; the rule only reproduces it. `t_bot_flee_band.c` checks the
+edges.
 
 ## Not settled
 
 These are tracked in [#1372](https://github.com/saschb2b/open-work-work/issues/1372).
 
-- **Steps at high life.** Some units stepped 189 from a hit far above 150 life:
-  - The Footman with 200 maximum life stepped on every hit while held at full life, but not at 154, 160 or 180.
-  - In the free scene, a Footman of 420 stepped at 406 and 401, and a Rifleman at 509.
-  - A Footman walking home stepped on its second hit at 409 of 420 (#1372).
-  - #868's held run saw a Knight step at 60% and a Footman of 1000 at 60%, 50% and 40%.
 - **Long moves toward the start.** A Rifleman was sent 2751 and a Mountain King 1809, and a Knight at 30% or less moved
   1400 to 1550 (#868). None of this repeated in fightfleeA or fightfleeB.
 - **The attack-move after a step.** It looks like the captain's attack-move (`G_BotAttackMove`): it is one point for
