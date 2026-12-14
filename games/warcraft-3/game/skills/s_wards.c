@@ -543,7 +543,10 @@ bool S_UnitIsDetectedByPlayer(edict_t const *unit, uint32_t player) {
 	              S_SpellIsEnemy(detector, (edict_t *)unit)) {
 		float range = (ward_is_sentry(detector) || detector->think == sentinel_owl_think) ?
 			detector->wait : unit_detector_range(detector);
-		if (range > 0.0f && Vector2_distance(&detector->s.origin2, &unit->s.origin2) <= range) return true;
+		/* Fix (#1725): the reach is the range plus the target's collision, and a target at it is outside. 1.29.2's
+		 * Shade (Rng 900) revealed Shades (collision 16) at 912 but not 916, Footmen (31) at 926 but not 932; the
+		 * engine stopped at 900 and missed both (probe unit-detection-reach.j). */
+		if (range > 0.0f && Vector2_distance(&detector->s.origin2, &unit->s.origin2) < range + unit->collision) return true;
 	}
 	return false;
 }
