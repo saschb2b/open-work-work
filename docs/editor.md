@@ -260,6 +260,7 @@ at the same place conflict.
 | [Trigger Editor: search and trigger text](editor/trigger-search.md) | The tree's filter, the function picker's ranked search, a new function after the chosen row, strings and `<gen>` names in the trigger text |
 | [Triggers as text](editor/trigger-text.md) | `maptool -trigtext`: a map's GUI triggers one Trigger Editor row a line, in World Editor's words, for readable diffs |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
+| [Import Manager: Find Uses](editor/import-uses.md) | What names an imported file (sounds, loading screen, object data, script) as Console rows that open the object; the Used count as a link |
 | [Dropping files onto the editor](editor/drop-import.md) | Files dragged onto the window imported into the open map as one undoable edit; a dropped map opens |
 | [Imported assets](editor/imported-assets.md) | The open map's files read before the game data: an imported model, texture or sound draws and plays at once after an import, a move, a delete, an undo |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |

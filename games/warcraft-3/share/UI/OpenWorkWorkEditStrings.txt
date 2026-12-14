@@ -62,6 +62,15 @@ OWWSTRING_OE_NOMATCH=No field matches the filter.
 // and after) and a whole object's (the Edit menu item, the object). The editor's font has no arrow, hence "->".
 OWWSTRING_OE_UNDO_FIELD=%s: %s %s -> %s
 OWWSTRING_OE_UNDO_OBJECT=%s: %s
+// The Import Manager's Edit > Find Uses: what names the chosen file, a Console row each (docs/editor/import-uses.md).
+// %s is the file's path, an object's name and its field, a sound's name; %d the count or a line of the script.
+OWWSTRING_IMPORTUSES=Find Uses
+OWWSTRING_IMPORTUSES_HEAD=%s is used %d times.
+OWWSTRING_IMPORTUSES_NONE=Nothing in the map uses %s.
+OWWSTRING_IMPORTUSES_OBJECT=%s: %s
+OWWSTRING_IMPORTUSES_SOUND=Sound %s
+OWWSTRING_IMPORTUSES_LOAD=The loading screen's model
+OWWSTRING_IMPORTUSES_SCRIPT=The map script, line %d
 // Palette search box placeholder (ed_filter.c).
 OWWSTRING_PALETTE_FILTER=Filter by name or ID...
 // Status bar confirmation when Alt+Click picks from the viewport (ed_eyedrop.c).
