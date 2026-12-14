@@ -19,6 +19,16 @@ it in `stone_form_order` and the cast back starts it. Before, the order back was
 only the computer's Gargoyles cleared it, in `ai_cast_stone`. Not measured: whether 1.29.2 lets a Gargoyle that just
 left turn to stone again inside the 30 s. Test: `wc3_morph_back.stone_form_takes_unstoneform`.
 
+## Regeneration
+
+In 1.29.2 the statue regains `DataE1` (Life Regeneration Rate, 8) life a second (#1672). The probe's Gargoyle, at
+205/410 on normal ground at day, read 228, 268 and 308 at 5, 10 and 15 s. Both forms' own `regenHP` 2 is
+`regenType` blight, so it doesn't count there. `CAbilityStoneForm` answers the `A_LIFE_REGEN` query with `DataE` (in
+milli-HP) while the unit is the `UnitID` form. `S_UnitAbilityLifeRegen` (`s_skills.c`) sums every authored ability's
+answer, and `g_phys.c` adds it to the HP regeneration rate like item regeneration, on any ground. That covers a unit
+placed or created as `ugrm` too. Whether retail adds the blight 2 on blight is #1784. Test:
+`games/warcraft-3/game/tests/t_stone_form_regen.c`.
+
 ## Verification
 
 `wc3_unit.stoneform_order_requires_authored_ability_ownership` checks an unowned request is rejected. `wc3_unit.stoneform_uses_authored_transform_endpoints_in_both_directions` supplies non-stock rawcodes in the Astn AbilityData fixture, checks both rebindings, verifies the stone form gains the runtime `alternate` presentation tag, and verifies the ordinary form restores its authored animation properties. `wc3_unit.stoneform_command_applies_to_focused_unit_type_subgroup` checks command-card propagation reaches every selected member of the focused form without crossing into another selected type subgroup. Run them with:
