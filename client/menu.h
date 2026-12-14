@@ -74,9 +74,10 @@ typedef struct {
     bool newer;           /* the site has a newer version of this map */
     bool on_disk;         /* this map and version is on disk at path */
     bool too_big;         /* the site states more than any map (BZ_MAPXFER_MAX_SIZE): garbage, not downloaded */
+    bool no_preview;      /* the site has no preview, or it could not be fetched or decoded; else it is on its way */
     char name[128], author[64], file[128], size[24], category[48], date[24];
     char version[32], suggested[48];
-    char desc[512];
+    char desc[1024];      /* mapSiteMap_t's whole description: 512 cut the longer ones */
     char path[MAX_PATHLEN]; /* "Maps\epicwar\<folder>\<file>" or wherever the same file already was */
     char preview[MAX_PATHLEN]; /* the site's preview picture once decoded: cache\mapsite\<id>.tga */
 } menuMapSiteRow_t;

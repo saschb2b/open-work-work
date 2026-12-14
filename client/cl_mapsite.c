@@ -14,6 +14,7 @@
 #include "client.h"
 #include "client/cl_http.h"
 #include "client/cl_mapsite.h"
+#include "client/cl_webp.h"
 
 #include <SDL2/SDL.h>
 #include <sys/stat.h>
@@ -51,6 +52,7 @@ typedef struct {
     bool on_disk;
     PATHSTR path;
     PATHSTR preview;           /* the preview's path for the renderer once it is in the cache, else empty */
+    bool no_preview;           /* the site has none, or it could not be fetched or decoded: not asked for again */
 } clMapSiteRow_t;
 
 /* A page kept for MS_CACHE_S: the worker thread's alone. */
@@ -281,9 +283,9 @@ static bool CL_MapSiteRunDetail(uint32_t id, mapSiteMap_t *out, string_t err, si
     return true;
 }
 
-/* A picture (the site's WebP, or a JPEG) as a 32-bit TGA, which the renderer reads: FFmpeg's own decoders, as the
- * movies use them. Builds without FFmpeg show no site previews (a stored map still shows its own). */
-static bool CL_MapSiteWriteTga(uint8_t const *data, size_t len, cstring_t path) {
+/* A picture (the site's WebP, or a JPEG) as rows of BGRA from the top, in memory the caller frees: FFmpeg's own
+ * decoders, as the movies use them; NULL in a build without FFmpeg. */
+static uint8_t *CL_MapSiteDecodeFFmpeg(uint8_t const *data, size_t len, int *w, int *h) {
 #ifdef BZ_FFMPEG
     enum AVCodecID const id = data[0] == 0xff && data[1] == 0xd8 ? AV_CODEC_ID_MJPEG : AV_CODEC_ID_WEBP;
     AVCodec const *codec = avcodec_find_decoder(id);
@@ -293,34 +295,50 @@ static bool CL_MapSiteWriteTga(uint8_t const *data, size_t len, cstring_t path) 
     uint8_t *padded = av_mallocz(len + AV_INPUT_BUFFER_PADDING_SIZE), *bgra = NULL;
     struct SwsContext *sws = NULL;
     bool ok = false;
-    FILE *f;
     if (ctx && pkt && frame && padded && avcodec_open2(ctx, codec, NULL) >= 0) {
         memcpy(padded, data, len);
         pkt->data = padded, pkt->size = (int)len;
         ok = avcodec_send_packet(ctx, pkt) >= 0 && (avcodec_receive_frame(ctx, frame) >= 0 ||
              (avcodec_send_packet(ctx, NULL) >= 0 && avcodec_receive_frame(ctx, frame) >= 0));
     }
-    int const w = ok ? frame->width : 0, h = ok ? frame->height : 0;
-    ok = ok && w > 0 && h > 0 && w <= MS_PREVIEW_SIDE && h <= MS_PREVIEW_SIDE && (bgra = malloc((size_t)w * h * 4)) &&
-         (sws = sws_getContext(w, h, (enum AVPixelFormat)frame->format, w, h, AV_PIX_FMT_BGRA, SWS_BILINEAR, NULL, NULL, NULL));
+    *w = ok ? frame->width : 0, *h = ok ? frame->height : 0;
+    ok = ok && *w > 0 && *h > 0 && *w <= MS_PREVIEW_SIDE && *h <= MS_PREVIEW_SIDE && (bgra = malloc((size_t)*w * *h * 4)) &&
+         (sws = sws_getContext(*w, *h, (enum AVPixelFormat)frame->format, *w, *h, AV_PIX_FMT_BGRA, SWS_BILINEAR, NULL, NULL, NULL));
     if (ok) {
         uint8_t *dst[4] = { bgra };
-        int stride[4] = { w * 4 };
+        int stride[4] = { *w * 4 };
+        sws_scale(sws, (uint8_t const *const *)frame->data, frame->linesize, 0, *h, dst, stride);
+    } else {
+        free(bgra), bgra = NULL;
+    }
+    sws_freeContext(sws), av_free(padded), av_frame_free(&frame), av_packet_free(&pkt), avcodec_free_context(&ctx);
+    return bgra;
+#else
+    (void)data, (void)len, (void)w, (void)h;
+    return NULL;
+#endif
+}
+
+/* A picture as a 32-bit TGA, which the renderer reads. FFmpeg decodes it when the build has it; otherwise, or when
+ * FFmpeg could not, the system's libwebp (client/cl_webp.c). A build without FFmpeg, the Linux debug build's
+ * default, used to leave every site preview's box empty. */
+static bool CL_MapSiteWriteTga(uint8_t const *data, size_t len, cstring_t path) {
+    int w = 0, h = 0;
+    uint8_t *bgra = CL_MapSiteDecodeFFmpeg(data, len, &w, &h);
+    bool ok;
+    FILE *f;
+    if (!bgra) bgra = WEBP_DecodeBGRA(data, len, &w, &h);
+    if ((ok = bgra && w <= MS_PREVIEW_SIDE && h <= MS_PREVIEW_SIDE)) {
         /* uncompressed true colour, 32 bits with 8 of alpha, rows from the top */
         uint8_t const header[18] = { 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, (uint8_t)w, (uint8_t)(w >> 8), (uint8_t)h,
                                      (uint8_t)(h >> 8), 32, 0x28 };
-        sws_scale(sws, (uint8_t const *const *)frame->data, frame->linesize, 0, h, dst, stride);
         ok = (f = fopen(path, "wb")) && fwrite(header, 1, sizeof(header), f) == sizeof(header) &&
              fwrite(bgra, 4, (size_t)w * h, f) == (size_t)w * h;
         ok = f && !fclose(f) && ok;
         if (!ok) remove(path);
     }
-    sws_freeContext(sws), free(bgra), av_free(padded), av_frame_free(&frame), av_packet_free(&pkt), avcodec_free_context(&ctx);
+    free(bgra);
     return ok;
-#else
-    (void)data, (void)len, (void)path;
-    return false;
-#endif
 }
 
 /* The selected map's preview picture into the cache, once: one more request, made only for a selection that
@@ -355,7 +373,8 @@ static void CL_MapSiteRunPreview(uint32_t id, cstring_t image) {
 publish:
     SDL_LockMutex(ms.lock);
     FOR_LOOP(i, ms.count)
-        if (ms.rows[i].map.id == id) snprintf(ms.rows[i].preview, sizeof(ms.rows[i].preview), "%s", shown);
+        if (ms.rows[i].map.id == id)
+            snprintf(ms.rows[i].preview, sizeof(ms.rows[i].preview), "%s", shown), ms.rows[i].no_preview = !shown[0];
     ms.serial++;
     SDL_UnlockMutex(ms.lock);
 }
@@ -593,7 +612,7 @@ static void CL_MapSiteSelect_f(void) {
     uint32_t const row = (uint32_t)atoi(Cmd_Argv(1));
     if (!CL_MapSiteStart()) return;
     SDL_LockMutex(ms.lock);
-    if (row < ms.count && (!ms.rows[row].map.detailed || (!ms.rows[row].preview[0] && ms.rows[row].map.image[0])))
+    if (row < ms.count && (!ms.rows[row].map.detailed || (!ms.rows[row].preview[0] && !ms.rows[row].no_preview)))
         ms.want_detail = ms.rows[row].map.id, ms.detail_at = SDL_GetTicks(), SDL_CondSignal(ms.wake);
     SDL_UnlockMutex(ms.lock);
 }
@@ -648,6 +667,7 @@ bool CL_MapSiteRow(uint32_t index, menuMapSiteRow_t *out) {
         *out = (menuMapSiteRow_t){ .id = m->id, .players = m->players, .downloads = m->downloads, .width = m->width,
                                    .height = m->height, .tileset = m->tileset, .detailed = m->detailed,
                                    .newer = m->newer, .on_disk = ms.rows[index].on_disk,
+                                   .no_preview = ms.rows[index].no_preview,
                                    .too_big = m->bytes > BZ_MAPXFER_MAX_SIZE };
 #define MS_COPY(field, from) snprintf(out->field, sizeof(out->field), "%.*s", (int)sizeof(out->field) - 1, from)
         MS_COPY(name, m->name), MS_COPY(author, m->author), MS_COPY(file, m->file), MS_COPY(size, m->size);
@@ -673,9 +693,15 @@ void CL_MapSiteInit(void) {
     Cmd_AddCommand("mapsite_status", CL_MapSiteStatus_f);
 }
 
-/* At exit: stop a running request (libcurl checks every second), waiting at most MS_SHUTDOWN_WAIT_MS. */
+/* At exit: stop a running request (libcurl checks every second), waiting at most MS_SHUTDOWN_WAIT_MS. Once the thread
+ * has ended, everything is freed and CL_MapSiteInit may start the browser afresh (each test does); a thread still in
+ * a request keeps its state, which the process's end takes. */
 void CL_MapSiteShutdown(void) {
     SDL_AtomicSet(&ms.cancel, 1), SDL_AtomicSet(&ms.abort_get, 1);
     if (ms.lock) SDL_LockMutex(ms.lock), SDL_CondSignal(ms.wake), SDL_UnlockMutex(ms.lock);
     for (uint32_t waited = 0; SDL_AtomicGet(&ms.running) && waited < MS_SHUTDOWN_WAIT_MS; waited += 10) SDL_Delay(10);
+    if (SDL_AtomicGet(&ms.running)) return;
+    FOR_LOOP(i, MS_CACHED) free(ms.cache[i].html);
+    free(ms.rows), free(ms.index), SDL_DestroyCond(ms.wake), SDL_DestroyMutex(ms.lock);
+    memset(&ms, 0, sizeof(ms));
 }
