@@ -3364,6 +3364,9 @@ struct level_locals {
      * service pass and left what that pass's budget still hands out. Not saved: requests pending at a save are served
      * at once after loading. */
     struct { uint32_t seq, served, left; } paths;
+    /* The game time (ms) of the timer expiry G_RunTimers is running, 0 outside one: an Attack order its callback gives
+     * waits its ReactionDelay draw from that moment, not from the tick's end (s_attack.c, #1511). Not saved. */
+    uint32_t timer_at;
     uint32_t framenum;
     uint32_t time;
     bool script_paused;

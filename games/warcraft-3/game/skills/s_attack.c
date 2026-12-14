@@ -1855,7 +1855,7 @@ static void ai_attack_walk(edict_t *ent) {
     } else {
         /* In range: turn on the spot, and wait in the recovery move (a standing pose, where the turn continues)
          * until the weapon is ready and the unit faces its target. Before, only the cooldown was waited for. */
-        int32_t const lag = MIN(attack_turn(ent), (int32_t)(level.time - ent->orders->react_end)); /* #1511 */
+        int32_t const turn = attack_turn(ent), lag = MIN(turn, (int32_t)(level.time - ent->orders->react_end)); /* #1511 */
         if (!cooldown_ready || lag < 0) {
             ent->wait = MAX(ent->wait, attack_cooldown_remaining(ent));
             if (ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE || ACTIVE_ATTACK(ent)->weapon == WPN_ARTILLERY ||
@@ -1966,7 +1966,8 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     self->orders->explicit_allied_attack = G_PlayerTreatsPlayerAsAlly(self->s.player, target->s.player);
     if (self->goalentity == target && !G_IsDestructable(target) && !attack_one_shot_armed(self) &&
         game.constants.reactionDelay > 0.0f) {
-        self->orders->react_end = level.time + (uint32_t)G_Rand() % ((uint32_t)(game.constants.reactionDelay * 1000.0f) + 1);
+        uint32_t const from = level.timer_at ? level.timer_at : level.time; /* a script timer's order: its moment */
+        self->orders->react_end = from + (uint32_t)G_Rand() % ((uint32_t)(game.constants.reactionDelay * 1000.0f) + 1);
         if (self->orders->react_end > level.time) unit_setmove(self, &attack_move_react);
     }
     return true;

@@ -2,7 +2,7 @@
 /*
  * t_attack_reaction_delay.c - an Attack order waits a random part of Units\MiscData.txt ReactionDelay (#1511).
  *
- * 1.29.2 (build/swingturn, swingphase, swingsmart and chasestart probes, attack-reaction-delay.md): a Footman already
+ * 1.29.2 (tools/parity/probes/attack-reaction-*.j, attack-reaction-delay.md): a Footman already
  * facing its target swung 0.045 to 0.24 s after IssueTargetOrder "attack" or "smart", spread evenly over 0 to 8
  * movement updates, and one 400 away started walking as late. ReactionDelay=0.25 is "max random reaction delay
  * (seconds)". The engine swung in the order call and walked on the first tick. An arrow's one-shot order still
@@ -124,7 +124,7 @@ TEST(wc3_attack_reaction_delay, the_chase_waits_for_the_draw) {
     ard_end(&w);
 }
 
-/* A right-click on an enemy waits as "attack" does (build/swingsmart probe). */
+/* A right-click on an enemy waits as "attack" does (attack-reaction-repeat.j with "smart"). */
 TEST(wc3_attack_reaction_delay, smart_on_an_enemy_waits) {
     ardWorld_t w = ard_begin(300.0f, 0.25f);
     uint32_t const start = level.time, seen = level.events.write;

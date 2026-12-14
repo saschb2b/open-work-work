@@ -78,6 +78,10 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 229 (browser 89) adds `unitOrders_t.react_end` (#1511, [attack reaction delay](attack-reaction-delay.md)):
+the moment an Attack order on a unit acts after its random `ReactionDelay` wait, with the `attack_move_react` move
+the unit stands in until then.
+
 Version 228 (browser 88) makes Cluster Rockets a channel (#1386, [Goblin Tinker](goblin-tinker.md#cluster-rockets)):
 a `tinker_rockets_think` thinker carries its caster's channel serial, its `class_id` is the cast's code (`ANcs`)
 rather than the Engineering variant, and with no waves left its `freetime` is the channel's end.

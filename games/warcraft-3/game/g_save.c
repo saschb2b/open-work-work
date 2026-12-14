@@ -220,7 +220,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 86: abilityCooldownSet_t.cost and fields, a rank's set mana cost (native 226). */
 /* Browser version 87: edict_t.facing and turnvel, the gameplay facing and the drawn facing's turn speed (native 227). */
 /* Browser version 88: a Cluster Rockets thinker is its caster's channel and carries its code (native 228). */
-static uint32_t const save_version = 88;
+/* Browser version 89: unitOrders_t.react_end, an Attack order's ReactionDelay wait, and its wait move (native 229). */
+static uint32_t const save_version = 89;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -354,7 +355,9 @@ static uint32_t const save_version = 88;
  * drawn s.angle follows it by the UnitData orientInterp curve (#1493). Both are kept by the raw edict record. */
 /* Version 228: a tinker_rockets_think thinker is its caster's channel (its channel_t.serial), its class_id the cast's
  * code (ANcs) instead of the Engineering variant, and its freetime the channel's end after the last wave (#1386). */
-static uint32_t const save_version = 228;
+/* Version 229 adds unitOrders_t.react_end, the moment an Attack order on a unit acts after its ReactionDelay
+ * draw, and the attack_move_react move it waits in (#1511). */
+static uint32_t const save_version = 229;
 
 #endif
 
