@@ -228,7 +228,7 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
     uint32_t index, base, palette, worst, skin_slot;
     color32_t const color = (entity->tint_valid || entity->tint.a) ? entity->tint : COLOR32_WHITE;
 
-    if (!inst.active || !model->instanced || color.a != 255 ||
+    if (!inst.active || !model->instanced || color.a != 255 || (entity->flags & RF_ADDITIVE) ||
         (entity->flags & (RF_NO_FOGOFWAR | RF_PORTRAIT_LIGHTING)) ||
         !draw->scene->model || draw->scene->model->mdx != model || MDLX_SceneLightsReach(draw->transform) ||
         (index = MDLX_SceneIndex(draw->scene)) == UINT32_MAX)

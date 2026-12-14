@@ -28,7 +28,9 @@
 #include "g_tournament.h"
 #include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
+#include "world/effect_sight.h"
 #include "core/g_state_hash.h"
+#include "script/texttag.h"
 #include "skills/s_skills.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -40,6 +42,7 @@
 #include "common/map_load_debug.h"
 #include "jass/jass.h"
 #include "hud/score_screen_table.h"
+#include "units/ghost_draw.h"
 #include <stdarg.h>
 #include <time.h>
 
@@ -2081,6 +2084,27 @@ void G_RequestCampaignSelect(void) {
  * Skipped until the first map has been started; on the very first frame after
  * a map loads, the JASS "main" function is invoked to run map initialization
  * triggers. */
+/* The client needs only this recipient-safe activity bit for the gamepad
+ * bulk-select filter; do not replicate a unit's target or order details. */
+static void G_UpdateGatheringFlags(void) {
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *unit = g_edicts + i;
+        edict_t *goal;
+        bool gathering = false;
+        if (!unit->inuse || !(unit->s.flags & EF_UNIT)) continue;
+        unit->s.flags &= ~EF_GATHERING;
+        goal = unit->orders ? unit->orders->resource_goal : NULL;
+        if (goal && goal->inuse &&
+            (!(goal->s.flags & EF_UNIT) || (goal->s.flags & EF_RESOURCE_SOURCE)))
+            gathering = true;
+        /* Wisps remain attached to a tree and intentionally have no
+         * resource_goal; their move procedure is the authoritative work state. */
+        if (unit->currentmove && unit->currentmove->proc == CAbilityWispHarvest)
+            gathering = true;
+        if (gathering) unit->s.flags |= EF_GATHERING;
+    }
+}
+
 void G_RunFrame(void) {
     int path_work_budget = WC3_PATH_WORK_BUDGET;
     cstring_t path_work_value;
@@ -2111,6 +2135,7 @@ void G_RunFrame(void) {
     G_LayOutDisplayedBoards(); /* after the frame's scripts: a dialog shown with the board still hides it (#485) */
     G_UpdateTimerDialogs();
     G_UpdateLeaderboards();
+    G_RunTextTags();
 
     /* A result action may call RemovePlayer() and then PauseGame(true) from
      * the JASS work above.  The pause takes effect immediately at the server
@@ -2134,24 +2159,7 @@ void G_RunFrame(void) {
     M_RunFacings(); /* #1493: the drawn facing follows this tick's gameplay facing */
     G_UpdateLoopVolumes();
 
-    /* The client needs only this recipient-safe activity bit for the gamepad
-     * bulk-select filter; do not replicate a unit's target or order details. */
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *unit = g_edicts + i;
-        edict_t *goal;
-        bool gathering = false;
-        if (!unit->inuse || !(unit->s.flags & EF_UNIT)) continue;
-        unit->s.flags &= ~EF_GATHERING;
-        goal = unit->orders ? unit->orders->resource_goal : NULL;
-        if (goal && goal->inuse &&
-            (!(goal->s.flags & EF_UNIT) || (goal->s.flags & EF_RESOURCE_SOURCE)))
-            gathering = true;
-        /* Wisps remain attached to a tree and intentionally have no
-         * resource_goal; their move procedure is the authoritative work state. */
-        if (unit->currentmove && unit->currentmove->proc == CAbilityWispHarvest)
-            gathering = true;
-        if (gathering) unit->s.flags |= EF_GATHERING;
-    }
+    G_UpdateGatheringFlags();
 
     /* Flow-field cache misses are resumable so arbitrary reachable move orders
      * never depend on a lifetime quota of synchronous whole-map floods.  Keep
@@ -2856,6 +2864,7 @@ cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size) {
 static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t *state) {
     gameClient_t const *viewer = G_GetPlayerClientByNumber(player);
     state->flags &= ~EF_SELECTION_CIRCLE_ON_WATER;
+    SET_FLAG(state->flags, EF_ADDITIVE, (ent->svflags & SVF_MONSTER) && G_UnitDrawsAdditive(ent));
     /* The selection circle is the viewing machine's: the server builds each machine's snapshot in its own view
      * (g_views.c). The server marked the player's selection itself, the same on every machine of a shared seat. */
     if (player < MAX_PLAYERS && viewer->ps.number == player && (ent->selected & G_ClientViewBit(viewer)))
@@ -3979,6 +3988,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.PlayerConnection = G_PlayerConnection;
     globals.ObserverSeat = G_ObserverSeat;
     globals.CanSeeEntity = G_SnapshotCanSeeEntity;
+    globals.CanSeePoint = G_SnapshotCanSeePoint;
     globals.IsSnapshotPriorityEntity = G_IsSnapshotPriorityEntity;
     globals.CustomizeEntity = G_CustomizeEntity;
     globals.WriteClientDatagram = G_WriteClientDatagram;

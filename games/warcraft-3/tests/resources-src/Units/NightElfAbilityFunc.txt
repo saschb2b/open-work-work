@@ -50,6 +50,8 @@ Targetart=TestUI\Models\anim_pulse.mdx
 Targetattach=origin
 
 [Abrf]
+Requires=Redc
+Requiresamount=2
 Art=ReplaceableTextures\CommandButtons\BTNBearForm.blp
 Unart=ReplaceableTextures\CommandButtons\BTNDruidOfTheClaw.blp
 Buttonpos=3,2
@@ -75,3 +77,28 @@ Specialattach=head
 [A0fk]
 Casterart=TestUI\Models\anim_oneshot.mdx
 Missileart=TestUI\Models\anim_pulse.mdx
+
+// Research requirements as the 1.29.2 profiles author them (the research gate reads Requires, #2224).
+[Arej]
+Requires=Redc
+[Acyc]
+Requires=Redt
+Requiresamount=2
+[Aadm]
+Requires=Resi
+[Aesn]
+Requires=Resc
+[Acoa]
+Requires=Reht
+[Acoh]
+Requires=Reht
+[Aco2]
+Requires=Reht
+[Aco3]
+Requires=Reht
+[Assk]
+Requires=Rehs
+[Arsk]
+Requires=Rers
+[Arav]
+Requires=Redt

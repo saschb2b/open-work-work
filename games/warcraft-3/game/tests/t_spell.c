@@ -11894,6 +11894,7 @@ TEST(wc3_spell, ancestral_spirit_revives_nearest_owned_nonhero_tauren) {
 	((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
 	level.alliances[0][1] |= 1 << ALLIANCE_PASSIVE;
     G_SetPlayerTechResearched(&game.clients[0], MAKEFOURCC('R','o','w','t'), 2);
+    game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100; /* a raise needs the Tauren's food (#1765) */
     nearest->mana.max_value = 200.0f;
     nearest->mana.value = 0.0f;
 

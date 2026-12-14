@@ -265,13 +265,15 @@ uint32_t MultiboardSetItemsIcon(jass_t *j) {
     return 0;
 }
 
+/* 1.29.2 keeps 100 text tags. Once all are taken CreateTextTag returns null and the script runs on: a floating
+ * text spam that outruns the fades loses texts, never the thread. This used to raise a runtime error that ended
+ * the calling thread; now the full pool is logged once and null comes back. */
 uint32_t CreateTextTag(jass_t *j) {
+    static bool warned;
     texttag_t *tag = G_AllocTextTag();
-    if (!tag) {
-        jass_rterror(j, "CreateTextTag: texttag registry is full");
-        return jass_pushnullhandle(j, "texttag");
-    }
-    return jass_pushlighthandle(j, tag, "texttag");
+    if (!tag && !warned)
+        warned = true, fprintf(stderr, "CreateTextTag: all %d text tags are in use; returning null\n", MAX_TEXTTAGS);
+    return tag ? jass_pushlighthandle(j, tag, "texttag") : jass_pushnullhandle(j, "texttag");
 }
 
 uint32_t DestroyTextTag(jass_t *j) {

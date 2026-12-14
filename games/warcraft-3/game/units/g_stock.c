@@ -557,9 +557,11 @@ static void G_InitItemStock(edict_t *shop) {
     wares->items_initialized = true;
     wares->item_count = 0;
     memset(wares->items, 0, sizeof(wares->items));
-    if (!G_IsItemShop(shop) || !wares->item_slots) return;
+    if (!G_IsItemShop(shop)) return;
 
-    limit = MIN(wares->item_slots, (uint32_t)MAX_SHOP_STOCK);
+    /* The slots bound only stock added at run time (G_AddItemStock): 1.29.2 showed a Goblin Merchant's 12 Sellitems
+     * under InitBlizzard's 11 slots and after SetAllItemTypeSlots(4); the engine cut the list at the slots. */
+    limit = MAX_SHOP_STOCK;
     if (shop->data.UnitProfile) {
         G_AddShopItemList(shop, wares, shop->data.UnitProfile->sellItems, limit, true);
         G_AddShopItemList(shop, wares, shop->data.UnitProfile->makeItems, limit, false);
@@ -727,10 +729,10 @@ static void G_InitUnitStock(edict_t *shop) {
     wares->units_initialized = true;
     wares->unit_count = 0;
     memset(wares->units, 0, sizeof(wares->units));
-    if (!G_IsUnitShop(shop) || !wares->unit_slots) return;
+    if (!G_IsUnitShop(shop)) return;
 
     units = shop->data.UnitProfile->sellUnits;
-    limit = MIN(wares->unit_slots, (uint32_t)MAX_SHOP_STOCK);
+    limit = MAX_SHOP_STOCK; /* as G_InitItemStock: a Tavern's 12 Heroes all showed under 11 and 4 unit slots */
     PARSE_LIST(units, unit_name, parse_segment) {
         uint32_t unit_id;
         UnitBalance_t const *unit;
@@ -970,9 +972,7 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
         if (count >= max_buttons) break;
         memcpy(code, &wares->items[i].id, 4);
         button = &buttons[count];
-        if (!G_BuildCommandButton(shop, code, false, 0, button)) continue;
-        button->x = count % 4;
-        button->y = count / 4;
+        if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
         item = G_ItemData(wares->items[i].id);
         if (wares->items[i].maximum > 0) button->number = (uint32_t)MAX(0, wares->items[i].current);
 
@@ -1032,9 +1032,7 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
         G_UpdateUnitStockEntry(shop, i);
         memcpy(code, &wares->units[i].id, 4);
         button = &buttons[count];
-        if (!G_BuildCommandButton(shop, code, false, 0, button)) continue;
-        button->x = count % 4;
-        button->y = count / 4;
+        if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
         unit = G_UnitBalance(wares->units[i].id);
         if (wares->units[i].maximum > 0) button->number = (uint32_t)MAX(0, wares->units[i].current);
 
@@ -1069,10 +1067,15 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
     return count;
 }
 
+/* The shop's card as 1.29.2 lays it out (command-card-layout.md#a-shops-card): the items in list order, one with no
+ * Buttonpos at 0,0; then the sold units, first each one whose cell no earlier unit names, then the others in list
+ * order; then a Tavern's dead Heroes. G_ResolveCommandButtonCollisions moves the clashing ones in that order. The
+ * engine filled the cells in list order instead, so Poke War's Tavern showed its Pokemon out of place. */
 uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
     gameCommandButton_t temp[12];
     shopItemButtonsParams_t sub;
     uint8_t count = 0, added;
+    uint32_t named = 0, first = 0;
 
     if (!params || !params->buttons || !params->max_buttons) return 0;
     memset(params->buttons, 0, sizeof(*params->buttons) * params->max_buttons);
@@ -1084,8 +1087,7 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
         added = G_GetShopItemButtons(&sub);
         FOR_LOOP(i, added) {
             params->buttons[count] = temp[i];
-            params->buttons[count].x = count % 4;
-            params->buttons[count].y = count / 4;
+            if (!G_CommandButtonCellBit(&temp[i])) params->buttons[count].x = params->buttons[count].y = 0; /* pinv's */
             count++;
         }
     }
@@ -1093,22 +1095,17 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
         sub.max_buttons = (uint8_t)MIN((uint32_t)(sizeof(temp) / sizeof(temp[0])), (uint32_t)(params->max_buttons - count));
         added = G_GetShopUnitButtons(&sub);
         FOR_LOOP(i, added) {
-            params->buttons[count] = temp[i];
-            params->buttons[count].x = count % 4;
-            params->buttons[count].y = count / 4;
-            count++;
+            uint32_t const bit = G_CommandButtonCellBit(&temp[i]);
+            if (bit && !(named & bit)) named |= bit, first |= 1u << i;
         }
+        FOR_LOOP(pass, 2) FOR_LOOP(i, added) if ((first >> i & 1) != pass) params->buttons[count++] = temp[i];
     }
     /* A Tavern's dead Heroes follow its merchandise (Awaken, s_awaken.c); they were not on the card at all. */
     sub.buttons = params->buttons + count;
     sub.max_buttons = (uint8_t)(params->max_buttons - count);
     added = G_GetAwakenButtons(&sub);
-    FOR_LOOP(i, added) {
-        params->buttons[count].x = count % 4;
-        params->buttons[count].y = count / 4;
-        count++;
-    }
-    return count;
+    FOR_LOOP(i, added) params->buttons[count].x = params->buttons[count].y = UINT8_MAX, count++; /* first free cell */
+    return G_ResolveCommandButtonCollisions(params->buttons, count, 0);
 }
 
 bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
@@ -1404,8 +1401,10 @@ bool G_ShopPawnItem(shopPawnItemParams_t *params) {
         int32_t const charges = rec ? MAX(0, rec->charges) : 0;
         rate *= (float)charges / (float)data->uses;
     }
-    gold = (uint32_t)ceilf((float)MAX(0, data->goldcost) * rate);
-    lumber = (uint32_t)ceilf((float)MAX(0, data->lumbercost) * rate);
+    /* Fix (#1715): rounded down. 1.29.2 paid 87 for a Circlet of Nobility (175) and 16 for a Healing Salve (100) with
+     * 1 of 3 charges (drop-item-pawn.j); rounding up paid 88 and 17. */
+    gold = (uint32_t)floorf((float)MAX(0, data->goldcost) * rate);
+    lumber = (uint32_t)floorf((float)MAX(0, data->lumbercost) * rate);
     G_RemoveItem(item);
     G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, gold);
     G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, lumber);

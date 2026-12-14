@@ -27,6 +27,7 @@ Art=ReplaceableTextures\CommandButtons\BTNExhumeCorpses.blp
 Buttonpos=1,2
 
 [Auhf]
+Requires=Rune
 Art=ReplaceableTextures\CommandButtons\BTNUnholyFrenzy.blp
 Buttonpos=0,2
 
@@ -41,6 +42,8 @@ TargetArt=TestUI\Models\anim_pulse.mdx
 TargetArt=TestUI\Models\ui_panel.mdx
 
 [Apos]
+Requires=Ruba
+Requiresamount=2
 MissileArt=TestUI\Models\anim_projectile.mdx
 Missilespeed=1500
 MissileHoming=1
@@ -66,3 +69,19 @@ Missilespeed=1500
 MissileArt=TestUI\Models\anim_projectile.mdx
 Missilespeed=1200
 SpecialArt=TestUI\Models\anim_oneshot.mdx
+
+// Research requirements as the 1.29.2 profiles author them (the research gate reads Requires, #2224).
+[Acan]
+Requires=Ruac
+[Acri]
+Requires=Rune
+Requiresamount=2
+[Aams]
+Requires=Ruba
+[Aam2]
+Requires=Ruba
+[Aps2]
+Requires=Ruba
+Requiresamount=2
+[Aave]
+Requires=Rusp

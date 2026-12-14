@@ -183,7 +183,8 @@ static void contract_extended(creepExtendedCase_t const *c) {
                               ? "AEim" :
                           (k == CE_HIT_SPLASH && strcmp(c->ability, "Pulverize") == 0)
                               ? "Awar" : c->base_code,
-                          contract_ext_buff(k),
+                          /* Sleep's stock BuffID: BUsl, then BUsp, its DataA grace (#2156). */
+                          k == CE_UNIT_SLEEP ? "BUsl,BUsp,Bust" : contract_ext_buff(k),
                           (k == CE_AURA_TRUESHOT || k == CE_AURA_COMMAND ||
                            k == CE_AURA_UNHOLY || k == CE_AURA_ENDURANCE ||
                            k == CE_AURA_THORNS || k == CE_AURA_DEVOTION ||

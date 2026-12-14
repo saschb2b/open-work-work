@@ -962,6 +962,8 @@ BZ_ABILITY_PROC(CAbilityCargoDrop) {
         return true;
     }
     if (msg == A_ISSUED_TARGET_ORDER) return drop_order_unit(ent, call);
+    if (msg == A_POINT_ORDER) /* unloadall, its one point order */
+        return S_CargoOrderUnloadAll(ent, call->point) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
     if (msg != A_COMMAND) return 0;
     drop_command(call && call->entity ? call->entity : ent);
     return true;

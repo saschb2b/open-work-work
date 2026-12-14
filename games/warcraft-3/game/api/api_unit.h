@@ -727,7 +727,9 @@ uint32_t UnitDropItemTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     edict_t *whichItem = jass_checkhandle(j, 2, "item");
     edict_t *target = jass_checkhandle(j, 3, "widget");
-    return jass_pushboolean(j, G_OrderGiveItemTarget(whichUnit, whichItem, target));
+    /* Fix (#1715): onto a shop the drop is a sale, as a player's drag makes it; 1.29.2 answered true and sold
+     * (drop-item-pawn.j). The engine only tried a handoff, which a shop refuses, and answered false. */
+    return jass_pushboolean(j, G_OrderPawnItem(whichUnit, whichItem, target) || G_OrderGiveItemTarget(whichUnit, whichItem, target));
 }
 /* 1.29.2 (0x4aef70) refuses an attack type above 7, then hands the damage to the target's damage method, whose
  * attack/damage-type rules G_ScriptDamageAmount follows. A null attacktype or damagetype handle reads as 0. */
@@ -1209,8 +1211,9 @@ uint32_t IsUnitType(jass_t *j) {
         return jass_pushboolean(j, M_IsDead(whichUnit));
     if (*whichUnitType == WC3_UNIT_TYPE_POLYMORPHED)
         return jass_pushboolean(j, S_UnitPolymorphed(whichUnit));
+    /* Fix (#2156): Sleep's target reads SLEEPING too, as 1.29.2's did (sleep-spell.j); only night sleep did. */
     if (*whichUnitType == 23) /* UNIT_TYPE_SLEEPING */
-        return jass_pushboolean(j, G_UnitIsSleeping(whichUnit));
+        return jass_pushboolean(j, G_UnitIsSleeping(whichUnit) || unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_SLEEPING));
     /* Fix (#1785): UNIT_TYPE_STUNNED answered the engine's stun state; 1.29.2 answers false through Storm Bolt, War
      * Stomp and Sleep (stun-bpse.j), so only UnitAddType sets it, through script_unit_types above. Scripts see a stun
      * as the BPSE buff. */

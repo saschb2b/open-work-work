@@ -556,6 +556,7 @@ TEST(server_net, entity_sound_carries_every_entity_number) {
     reset_server_state(1);
     svs.num_clients = 1;
     svs.clients[0].state = cs_spawned;
+    svs.clients[0].full_vision = true; /* a full view hears every world sound (SV_ClientHearsSound) */
     SZ_Init(msg, svs.clients[0].netchan.message_buf, MAX_MSGLEN);
     FOR_LOOP(i, sizeof(numbers) / sizeof(*numbers)) {
         SZ_Clear(msg);

@@ -5,8 +5,10 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
+#include "player/smart_tree.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
+#include "player/cinematic_skip.h"
 
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
 /* Server authority and HUD share the same WC3-only selection policy. Only the
@@ -538,6 +540,12 @@ void G_UpdateClientSelections(void) {
                 changed = true;
             }
         }
+        /* The player's own follow of a unit it does not control ends with its selection (#2201): it ran until released,
+         * and ps.vieworigin carried the unit through the fog after the pass above had dropped it. */
+        edict_t *const follow = client->camera.target_controller;
+        if (follow && client->camera.target_mode == CAMERA_TARGET_SELECTION && !(follow->selected & bit) &&
+            !G_UnitCanControl(client, follow))
+            G_ClearCameraTarget(client, __func__);
         if (!changed && !client->selection_dirty) {
             continue;
         }
@@ -815,8 +823,9 @@ CLIENTCOMMAND(IdleWorker) {
 void CMD_CancelCommand(edict_t *ent) {
     edict_t *producer;
     if (ent && ent->client && ent->client->ps.client_ui_state == CLIENT_UI_CINEMATIC) {
-        /* Escape skips the cinematic before it can cancel unrelated gameplay work. */
-        G_PublishEndCinematicForHumans(ent, false);
+        /* Escape skips the cinematic before it can cancel unrelated gameplay work. On a co-op seat only the host's
+         * does: a guest's skipped the scene the host was watching (#2137). */
+        if (!G_CinematicSkipRefused(ent)) G_PublishEndCinematicForHumans(ent, false);
         return;
     }
     if (ent && ent->client && (producer = G_GetMainSelectedUnit(ent->client)) &&
@@ -1183,6 +1192,8 @@ CLIENTCOMMAND(Smart) {
             if (G_UnitHasRally(ent)) rallied = true;
             issued = targeted = true;
         }
+        else if (G_SmartTreeWalk(ent, target, queued, client->ps.number)) /* a Footman walks up to a tree (#1973) */
+            issued = true;
     }
     /* A live walkable destructable is also traversable ground. If its entity
      * Smart action was rejected, preserve the world point under the cursor and
@@ -1325,7 +1336,9 @@ CLIENTCOMMAND(Button) {
         client->menu.ability_item = NULL;
         client->menu.ability_item_spawn_time = 0;
         bool const old_queued = client->menu.order_queued;
-        client->menu.ability_code = *((uint32_t const *)classname);
+        /* Fix: the command word sits at any byte of the argument buffer; a uint32_t load through a cast was
+         * misaligned there (UBSan, t_subgroup_orders.c). memcpy reads the same four bytes. */
+        memcpy(&client->menu.ability_code, classname, sizeof(client->menu.ability_code));
         client->menu.ability_off = ability_off;
         client->menu.order_queued = queued;
         S_AbilityCommand(clent, ability);
@@ -2360,7 +2373,7 @@ CLIENTCOMMAND(Cancel) {
     if (G_CancelTargetMode(clent)) {
         return;
     }
-    G_PublishEndCinematicForHumans(clent, true);
+    if (!G_CinematicSkipRefused(clent)) G_PublishEndCinematicForHumans(clent, true); /* the host's alone (#2137) */
 }
 
 void UI_ShowQuest(edict_t *ent, quest_t const *quest);
@@ -3237,7 +3250,7 @@ static void CMD_PortraitCameraDown(edict_t *clent, uint32_t argc, cstring_t argv
     G_ClientSetCameraPosition(clent, &target->s.origin2);
     clent->client->camera.target_controller = target;
     clent->client->camera.target_offset = (vec2_t){ 0, 0 };
-    clent->client->camera.target_mode = CAMERA_TARGET_FOLLOW;
+    clent->client->camera.target_mode = CAMERA_TARGET_SELECTION;
 }
 
 /* Gamepad shortcuts are server commands, not client-side selection/order hacks.
@@ -3408,7 +3421,7 @@ CLIENTCOMMAND(Camera) {
         G_ClientSetCameraPosition(clent, &target->s.origin2);
         client->camera.target_controller = target;
         client->camera.target_offset = (vec2_t){ 0, 0 };
-        client->camera.target_mode = CAMERA_TARGET_FOLLOW;
+        client->camera.target_mode = CAMERA_TARGET_SELECTION;
         return;
     }
     fprintf(stderr, "usage: camera <move <x> <y>|selected|key <dir> <1|0>>\n");

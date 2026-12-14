@@ -33,9 +33,9 @@ The runtime reads upgrade metadata from `Units\UpgradeData.slk`:
   stored as FOURCCs)
 
 Orc Pillage uses stock research `Ropg` to unlock the passive `Asal` ability
-for units listing `Ropg` under Upgrades Used. This gate is handled by the
-stock compatibility requirement table; direct `Asal`-family custom aliases
-without a corresponding research dependency remain independently usable.
+for units listing `Ropg` under Upgrades Used. This gate comes from the
+ability profile (`[Asal] Requires=Ropg`, [below](#ability-research-gates)); direct
+`Asal`-family custom aliases whose profile names no research remain independently usable.
 See [Pillage](pillage.md) for damage and income behaviour.
 
 Buildings expose upgrades through the `Researches` (`ures`) field already parsed
@@ -479,17 +479,33 @@ researched the matching upgrade. Human Footman Defend
 (`Rhde` targeting `Adef`) uses this path; custom unit/upgrade pairs using the
 same data contract inherit it without rawcode-specific code.
 
-Some stock dependencies are authored as gate-only upgrade rows with no effect
-or target code. `checkDep` indicates that an ability checks dependencies, but
-it does not identify the governing upgrade. Comments are descriptive text, so
-Open Work Work does not infer links from overlapping words. These retail-only facts
-are held in `stock_ability_requirements` in `g_building.c`, separately from the
-generic `rlev` data path. This is a deliberate, narrow hardcoded compatibility
-exception: retail rows contain no structured link to parse, comments are not
-authoritative identifiers, and `reqLevel` has Hero-skill meaning. Undead Ghoul
-Cannibalize (`Ruac` / `Acan`) uses this
-table; it has the same command-card and direct-execution gate as an `rlev`
-dependency, but the ability does not gain a level from the research.
+#### Ability research gates
+
+Most stock dependencies are authored as gate-only upgrade rows with no effect
+or target code. `checkDep` in AbilityData says that an ability checks dependencies,
+but not which upgrade governs it. The link is in the ability's profile
+(`Units\*AbilityFunc.txt`): `Requires` lists the techs, `Requiresamount` the level
+of each by position, a missing or empty level being 1. A map edits the same pair
+through the ability's `areq` / `arqa` fields (`g_ability_map.c`).
+`G_AbilityRequiresUpgrade` (`units/ability_requires.c`) reads it, and
+`G_UnitAbilityResearchState` (`g_building.c`) asks it for every upgrade in the
+unit's `Upgrades Used` when the ability is `checkDep` (or `Asal`, `Aesn`, `Aave`,
+which retail gates without the flag). Only those upgrades count: `[Afsh] Requires=hcas,Rhfs`
+would gate the Mortar Team on `Rhfs` alone, as a unit type in `Requires` is a
+build requirement, not a research.
+
+1.29.2 links 76 `checkDep` abilities this way. Until #2224 a hardcoded table
+in `g_building.c` held 29 of them and the other 47 were free from the start, among
+them Fragmentation Shards (`Afsh` / `Rhfs`), Ensnare (`Aens` / `Roen`), Web
+(`Aweb` / `Ruwb`), Stone Form (`Astn` / `Rusf`) and Corrosive Breath (`Acor` / `Recb`).
+Undead Ghoul Cannibalize (`Ruac` / `Acan`) has the same command-card and
+direct-execution gate as an `rlev` dependency, but the ability does not gain a
+level from the research. Fragmentation Shards' attack bonus checks
+`G_UnitAbilityResearchAvailable`, as 1.29.2's unresearched Mortar Team dealt its
+plain 52-64 to a Footman (#2169). The test fixture profiles in
+`games/warcraft-3/tests/resources-src/Units/*AbilityFunc.txt` carry the retail
+`Requires` of the abilities the tests gate; `t_frag_shards_research.c` covers a
+non-stock link and its level.
 
 Retail Sorceress training (`Rhst`) is an explicit stock relation that the SLKs
 do not encode as an effect/code pair: `hsor` lists `Rhst` in `UnitBalance` and
@@ -508,14 +524,12 @@ Hero level at which each skill rank can be learned. It is unrelated to caster
 training, and map ability edits can change it through `arlv` without changing
 the meaning.
 
-Open Work Work therefore uses one small stock compatibility table in
-`g_building.c` for the links that retail omits: Invisibility (`Aivs`) requires
-`Rhst` level 1, Polymorph (`Aply`) level 2, Dispel Magic (`Adis`) requires
-`Rhpt` level 1, Inner Fire
-(`Ainf`) level 2, and Cannibalize (`Acan`) is gated by `Ruac`. Custom
-dependencies use the parsed `UpgradeData.effect` / `effectCode` pair when it
-contains `rlev`; descriptive comments alone do not create a dependency. The
-generic `rlev` path doesn't recognize these stock spell rawcodes specially.
+The tier is in the profile instead: `[Aivs] Requires=Rhst`, `[Aply] Requires=Rhst`
+with `Requiresamount=2`, `[Adis] Requires=Rhpt`, `[Ainf] Requires=Rhpt` with
+`Requiresamount=2`, `[Acan] Requires=Ruac`. Dependencies also come from the parsed
+`UpgradeData.effect` / `effectCode` pair when it contains `rlev`, which is read first;
+descriptive comments alone do not create a dependency, and no stock rawcode is
+special-cased.
 
 `UnitBalance.upgrades` links a unit to the upgrade; `Upgrades Used` alone
 doesn't name which ability each caster-training level unlocks. Human05's
@@ -538,12 +552,10 @@ Map object overrides can edit a unit's `UnitBalance.upgrades` and map ability
 data is parsed from `war3map.w3a`. The ability override path applies fields
 such as `alev`, `arlv`, and DataA-I, but `arlv` retains its Hero-level meaning.
 A map's `war3map.w3q` gives an upgrade its own effect and code
-([map upgrades](#map-upgrades-war3mapw3q)), but the `rlev` path below still takes its
-upgrade-to-ability tiers from the stock table, so a custom map cannot yet supply a new
-relation through that file. Unit object edits can change which upgrades a unit uses, but cannot
-author the missing spell-to-upgrade tier. The stock table remains necessary
-until a supported authoritative source exposes those links and tiers. Do not
-infer them from text fields or repurpose `reqLevel`.
+([map upgrades](#map-upgrades-war3mapw3q)), and its `war3map.w3a` gives an ability its
+own `Requires` / `Requiresamount` (`areq` / `arqa`), so a custom map authors a new
+spell-to-upgrade link and its tier the way World Editor does. Do not infer links
+from text fields or repurpose `reqLevel`.
 
 ### `Rosp` / `Aspi` — Orc Spiked Barricades
 
