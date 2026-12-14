@@ -218,6 +218,9 @@ static bool AlliesEnsureLoaded(void) {
         UI_SetSize(alliance_races[i], 0.020f, 0.020f);
         UI_SetPoint(alliance_races[i], FRAMEPOINT_RIGHT, alliance_slots[i].AllyCheckBox, FRAMEPOINT_LEFT, -0.008f, 0.0f);
         alliance_races[i]->Texture.TexCoord = (box2_t){ { 0.0f, 0.21875f }, { 0.5625f, 0.78125f } };
+        /* The client paints a plain texture before every backdrop, so the icon sat under AllianceBackdrop's
+         * translucent fill at a third of its brightness and read as a disabled control (#1347): paint it over. */
+        alliance_races[i]->ui_flags |= UIFLAG_TEXTURE_OVERLAY;
         AlliesSetSlotPosition(&alliance_slots[i], i);
         UI_SetHidden(root, true);
     }

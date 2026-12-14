@@ -30,7 +30,9 @@ operation with map-flag and balance validation.
 
 Beside each name, before the Ally checkbox, a row shows the player's race, as Reforged 2.0 does (#567; 1.29.2 shows
 none). `AllianceSlot.fdf` has no frame for it, so `hud_allies.c` spawns one texture per row, anchored to the row's
-`AllyCheckBox`.
+`AllyCheckBox`. The texture carries `UIFLAG_TEXTURE_OVERLAY`: the client paints a plain texture in its background
+pass, before every backdrop, so without it the icon sat under `AllianceBackdrop`'s translucent fill at a third of its
+brightness and read as a disabled control (#1347).
 
 - **What it shows.** A player allied toward the viewer (`ALLIANCE_PASSIVE` from that player to the viewer) shows the
   race it plays. A player who picked Random (`RACE_PREF_RANDOM`, which `jass.race_pref` keeps after the start draws a
