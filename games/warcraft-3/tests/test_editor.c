@@ -18,6 +18,8 @@
 #include "editor/edp_theme.h"
 #include "games/warcraft-3/common/player_colors.h"
 
+#define TE_HEIGHT 100.0f // world units; a model's height in the stand-in renderer, which the model views frame
+
 void test_commands_setup(void);
 
 teState_t te;
@@ -95,6 +97,11 @@ static void TE_ReleaseModel(model_t *model) { te.refs[TE_ModelIndex(model)]--; }
 static bool TE_GetModelInfo(model_t *model, modelInfo_t *info) {
     memset(info, 0, sizeof(*info));
     return te.loadable[TE_ModelIndex(model)];
+}
+/* A model's top, as the renderer's bounds give it (R_EntityHeight): TE_HEIGHT above its origin. */
+static bool TE_GetEntityOverheadPosition(renderEntity_t const *entity, vec3_t *out) {
+    *out = entity->origin, out->z += TE_HEIGHT * entity->scale;
+    return true;
 }
 static bool TE_SetEntityAnimFrame(model_t const *model, cstring_t anim, renderEntity_t *entity) {
     entity->frame = entity->oldframe = !strcmp(anim, "stand") && te.loadable[TE_ModelIndex(model)] ? TE_STAND : 0;
@@ -411,7 +418,7 @@ void TE_Begin(teStep_t step) {
                         .SetEntityAnimFrame = TE_SetEntityAnimFrame, .TraceEntity = TE_TraceEntity,
                         .UpdateMapFile = TE_UpdateMapFile, .UpdateMapFilePart = TE_UpdateMapFilePart,
                         .SetWindowState = TE_SetWindowState, .TeamColor = TE_TeamColor,
-                        .ForgetFile = TE_ForgetFile };
+                        .ForgetFile = TE_ForgetFile, .GetEntityOverheadPosition = TE_GetEntityOverheadPosition };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
     te.desktop = 0;
     te.frames = te.stage = te.renders = te.maximized = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;

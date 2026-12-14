@@ -8,6 +8,7 @@
  * and named by their strings. Design: docs/editor/asset-picker.md names the game-design references it follows.
  */
 #include "ed_object_pick.h"
+#include "ed_model_view.h"
 #include "editor/edp.h"
 #include "games/warcraft-3/common/w3_imports.h"
 #include <stdlib.h>
@@ -22,6 +23,8 @@
 #define ED_PICK_BAR 16.0f   // pixels; room the list keeps for its scroll bar when it counts its columns
 #define ED_PICK_MASKS 2     // folders (or ends) one kind lists from the game data: command and passive buttons
 #define ED_PICK_EXTS 2      // file ends one kind takes: .blp and .tga, .mdx and .mdl
+#define ED_PICK_VIEW 240.0f // pixels; the model preview's side beside the list, at most the list's height: a third of
+                            // the dialog's width, the names keep the rest
 #define ED_PICK_GROW 256u   // entries an array starts with and doubles from
 #define ED_PICK_ROW 520     // bytes; a row of [ExtraIcons] or [ExtraModels]: "1,<path of 259>,<key of 159>"
 
@@ -294,7 +297,12 @@ void Ed_PickDialog(w3ObjField_t const *f) {
         if (edpk.focus && !(left->clicked && left->down)) nk_edit_focus(nk, NK_EDIT_FIELD), edpk.focus = edoe.focus = false;
         Ed_Put(ED_PICK_PAD + ED_PICK_LABEL, 2 * ED_PICK_PAD + EDP_ROW_H, fw - ED_PICK_LABEL, EDP_ROW_H);
         nk_edit_string_zero_terminated(nk, NK_EDIT_FIELD, edpk.query, sizeof(edpk.query), NULL);
-        bool const twice = Ed_PickRows(k, f, ED_PICK_PAD, top, fw, py - ED_PICK_PAD - top);
+        /* a model turns beside the list, the value as it stands (ed_model_view.c) */
+        float const lh = py - ED_PICK_PAD - top, side = k == PK_MODEL ? MIN(ED_PICK_VIEW, lh) : 0;
+        bool const twice = Ed_PickRows(k, f, ED_PICK_PAD, top, side ? fw - side - ED_PICK_PAD : fw, lh);
+        struct nk_rect view;
+        if (side) Ed_Put(w - ED_PICK_PAD - side, top, side, side);
+        if (side && nk_widget(&view, nk)) Ed_ModelView(ED_MV_PICKER, edoe.value, view);
         /* the value as it stands, its picture beside it, and its field, which takes any path */
         float const tx = ed_pick_kinds[k].grid ? ED_PICK_ICON + ED_PICK_PAD : 0;
         if (ed_pick_kinds[k].grid) Ed_Put(ED_PICK_PAD, py, ED_PICK_ICON, ED_PICK_ICON), nk_image(nk, nk_image_id((int)Ed_PickIcon(edoe.value)));
