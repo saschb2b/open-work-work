@@ -200,6 +200,11 @@ on a spell-immune Dryad; the attack's event followed at the same time. Which mag
 whether the stun still lands on a spell-immune unit, were not measured. `wc3_bash_own_event.*` covers the order,
 armor, the Medium and Hero targets and immunity (#1711).
 
+A paused unit (`PauseUnit`, `UNIT_FLAG_PAUSED`) never evades. 1.29.2 (`tools/parity/probes/combat-procs.j`, Footmen on
+Demon Hunters with Evasion 3) landed 165 of 170 swings on paused ones, the rest still in the air at the end, and 126
+on ones on hold position. Whether pausing also turns off a unit's other passive defences (Hardened Skin, Thorns,
+Spiked Carapace) was not measured (#2088). `wc3_paused_evasion.*` covers it (#1712).
+
 `S_AttackHitAllowed(attacker, primary, victim)` applies the Ethereal gate to primary hits, Moon Glaive bounce candidates,
 Cleave victims, and Human weapon splash victims. Secondary effects carry the weapon selected for the primary target;
 do not select a different magic weapon for an Ethereal secondary victim. These effects already receive mitigated primary damage,
