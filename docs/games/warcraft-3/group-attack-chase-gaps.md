@@ -165,7 +165,9 @@ tests do not establish the full specification contract:
   unit based on its own range, with no global surround-slot allocator. Add
   4/12/24/50 melee attackers around a moving unit and a large building. Assert
   no overlap or target-center deadlock, legal pathing, individual range stops,
-  and continued approach by blocked units.
+  and continued approach by blocked units. Two blobs of 24 melee units against
+  each other are covered, measured against 1.29.2: blocked chasers stand, go
+  round or turn to an open enemy instead of pacing ([crowd melee](crowd-melee.md)).
 - **Moving target chase:** test live direct-target following through an obstacle,
   target reversal, target crossing behind the attacker, and target death. Check
   that the explicit order never switches to a nearer enemy.
