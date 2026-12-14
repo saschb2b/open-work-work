@@ -29,7 +29,7 @@ placement check ([building construction](building-construction.md)).
    toward zero to a multiple of 64. It must be within 1024 of the snapped request. A structure with no fitting
    spot inside this limit keeps its snapped centre. Walking units still search 31 rings of 32.
 
-`G_PlaceCreatedStructure` (`games/warcraft-3/game/g_create_structure.c`) does this in `unit_create` before the
+`G_PlaceCreatedStructure` (`games/warcraft-3/game/units/g_create_structure.c`) does this in `unit_create` before the
 structure spawns, so its own footprint is not baked under the search. The ring walk is `G_WalkFreeSpotRings`
 (`games/warcraft-3/game/g_spawn.c`), shared with the unit search. The test is
 `games/warcraft-3/game/tests/t_create_structure_snap.c`, with the boundary cases in `t_create_structure_spot_limit.c`.
