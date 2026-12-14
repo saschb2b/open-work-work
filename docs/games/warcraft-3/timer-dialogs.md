@@ -107,6 +107,26 @@ Hours are not capped at two digits. The formatter uses the timer's remaining mil
 A timer dialog displayed while the map's `main()` runs stays hidden, as in 1.29.2; see
 [Map Initialization](leaderboards.md#map-initialization).
 
+### Title and time
+
+1.29.2 ends the title where the time's box begins and cuts a longer title with "...". Measured 2026-12-14 at
+1280x720 with `tools/parity/probes/timer-dialog-title.j` (its header has the commands):
+
+| Title | 1.29.2 drew |
+|---|---|
+| `Next Payload Spawning:` (Footmen Frenzy FFA) | `Next Payload ...` |
+| `A much longer title than the dialog has room for:` | `A much longer ti...` |
+
+The cut falls between characters, a space before the dots kept. The kept text ended 0.078 and 0.093 right of the
+title's start. The time's `0.06` box begins 0.09 from it (`0.17 - 0.01 - 0.07`), so the title's right edge is about
+that box's left edge, not `TimerDialog.fdf`'s `RIGHT, "TimerDialogValue", RIGHT, -0.01`. That anchor reaches over
+the time. Drawn there whole, Footmen Frenzy FFA's title ran into its countdown (`Spawning:00:04:59` overlapping).
+
+`UI_LoadHudTimerDialogs` sets the title's `RIGHT` on the value's `LEFT` and `UILABEL_ELLIPSIS` in its label. The
+client (`SCR_EllipsisText`, `cl_layout.c`) draws a text wider than its frame as the longest prefix that fits with
+`...` after it. A cut never splits a `|c` colour code, a `|r` or a UTF-8 character (protocol 71). Tests:
+`wc3_timer_dialog_title.*`, `client_layout.an_ellipsis_label_*`.
+
 ## Reconnect And Save/Load
 
 `G_ClientBegin()` writes the current timer-dialog layer so a connecting/reconnecting client receives the authoritative presentation state.
@@ -127,7 +147,8 @@ The `svc_layout` payload itself is not serialized. After `ReadGame()`, timer-dia
 
 `TimerDialogSetRealTimeRemaining` remains unregistered/unimplemented for the same reason. Ordinary campaign countdowns do not require it.
 
-A dialog's width is the file's `0.17`, as in retail; a title too long for it is not widened. More dialogs than fit
+A dialog's width is the file's `0.17`, as in retail; a title too long for it is not widened but cut with "..."
+([title and time](#title-and-time)). More dialogs than fit
 across the screen run off its left edge: the probe showed two, and retail behaviour past the screen width was not
 measured. Row order follows slot order, so a dialog created into a destroyed dialog's slot takes that slot's place
 in the row; whether retail orders by creation or by display was not separated (the probe did both in the same order).
@@ -150,6 +171,8 @@ The WC3 engine tests cover:
 - zero-padded `HH:MM:SS` countdown formatting (`wc3_timer_dialog_hours.*`);
 - the row of several dialogs, its order, pitch and shared top edge, and a resend when any of them ticks
   (`wc3_timer_dialog_row.*`, against a fixture `TimerDialog.fdf` 0.163 wide); and
+- a long title cut with "..." where the time's box begins (`wc3_timer_dialog_title.*`, and the client's cut in
+  `client_layout.an_ellipsis_label_*`); and
 - save/load restoration of timer-dialog state and JASS alias identity.
 
 See [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md), [Save/Load](save-load.md), and the engine-wide [UI System](../../architecture/ui-system.md).

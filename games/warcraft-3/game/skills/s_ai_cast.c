@@ -514,10 +514,8 @@ static bool ai_cast_stone(edict_t *unit, abilityitem_t const *item, uint32_t lev
     if (unit->class_id != S_SpellDataId(item->code, level, 1)) return false;
     if (S_UnitAttackTarget(unit) ? unit->health.value > AI_STONE_LIFE :
         unit->health.max_value - unit->health.value < AI_STONE_WOUND) return false;
-    if (!S_CastNoTargetSpell(unit, item->code)) return false;
-    /* A heal to full let a statue turn back after three seconds. The 30 s cooldown belongs to leaving. */
-    S_SpellEndCooldown(unit, item->code);
-    return true;
+    /* A heal to full let a statue turn back after three seconds: Stone Form leaves no cooldown on entering. */
+    return S_CastNoTargetSpell(unit, item->code);
 }
 
 /* Bear Form shares a procedure with unrelated transformations. As each Druid changes type it stops counting

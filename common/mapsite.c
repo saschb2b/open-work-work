@@ -79,6 +79,20 @@ static struct { cstring_t name; char c; } const ms_entities[] = {
     { "nbsp;", ' ' },
 };
 
+/* Typographic characters the site's text brings, as an entity or in UTF-8, in the ASCII Warcraft III's font has:
+ * the font draws a box for each of them ("Don't" read "Don[]t"), and an entity of them used to become a space. */
+static struct { uint32_t code; cstring_t ascii; } const ms_typography[] = {
+    { 0x00a0, " " },   /* no-break space */
+    { 0x2013, "-" },   /* en dash */
+    { 0x2014, "-" },   /* em dash */
+    { 0x2018, "'" },   /* left single quote */
+    { 0x2019, "'" },   /* right single quote, the apostrophe of "don't" */
+    { 0x201c, "\"" },  /* left double quote */
+    { 0x201d, "\"" },  /* right double quote */
+    { 0x2022, "*" },   /* bullet */
+    { 0x2026, "..." }, /* ellipsis */
+};
+
 /* Units of a stated size. */
 static struct { cstring_t unit; uint64_t scale; } const ms_units[] = {
     { "GB", 1024ull * 1024 * 1024 },
@@ -97,41 +111,62 @@ static char const *ms_find(char const *s, char const *e, cstring_t needle) {
     return NULL;
 }
 
-/* The text of s..e: tags and comments dropped, entities decoded, spaces collapsed, line breaks kept with lines. */
+/* One character of ms_text's output: a run of spaces is one, a line has none at its ends, and with lines at most
+ * one empty line parts two (the site keeps every blank line its authors typed, which pushed the text out of view). */
+static void ms_put(char *out, size_t *n, size_t size, char c, bool lines) {
+    if (c == '\r' || c == '\t' || (c == '\n' && !lines)) c = ' ';
+    if (*n + 1 >= size || (c == ' ' && (!*n || out[*n - 1] == ' ' || out[*n - 1] == '\n'))) return;
+    if (c == '\n' && *n && out[*n - 1] == ' ') (*n)--;
+    if (c == '\n' && (!*n || (*n >= 2 && out[*n - 1] == '\n' && out[*n - 2] == '\n'))) return;
+    out[(*n)++] = c;
+}
+
+/* The code point of the UTF-8 sequence at p and its length; 0 when p starts none. */
+static int ms_utf8(char const *p, char const *e, uint32_t *code) {
+    uint8_t const *u = (uint8_t const *)p;
+    int const len = u[0] >= 0xf0 ? 4 : u[0] >= 0xe0 ? 3 : u[0] >= 0xc0 ? 2 : 0;
+    if (!len || p + len > e) return 0;
+    *code = u[0] & (0x7fu >> len);
+    for (int i = 1; i < len; i++)
+        if ((u[i] & 0xc0) != 0x80) return 0;
+        else *code = *code << 6 | (u[i] & 0x3fu);
+    return len;
+}
+
+static cstring_t ms_ascii(uint32_t code) {
+    FOR_LOOP(i, sizeof(ms_typography) / sizeof(*ms_typography))
+        if (ms_typography[i].code == code) return ms_typography[i].ascii;
+    return NULL;
+}
+
+/* The text of s..e: tags and comments dropped, entities decoded, typography in ASCII, spaces collapsed, line breaks
+ * kept with lines. */
 static void ms_text(char const *s, char const *e, char *out, size_t size, bool lines) {
     size_t n = 0;
-    bool space = false;
     for (char const *p = s; p < e && n + 1 < size; p++) {
         char c = *p;
+        uint32_t code = 0;
+        int used = 0;
+        cstring_t ascii = NULL;
         if (c == '<') {
             char const *close = ms_find(p, e, ">");
             if (!close) break;
-            if (!strncasecmp(p, "<br", 3)) c = '\n';
-            else {
-                p = close;
-                continue;
-            }
-            p = close;
+            c = strncasecmp(p, "<br", 3) ? '\0' : '\n', p = close;
         } else if (c == '&') {
-            unsigned code = 0;
-            int used = 0;
             if ((sscanf(p, "&#x%x;%n", &code, &used) == 1 || sscanf(p, "&#%u;%n", &code, &used) == 1) && used)
-                c = code >= 32 && code < 127 ? (char)code : code == 10 ? '\n' : ' ', p += used - 1;
+                ascii = ms_ascii(code), c = code >= 32 && code < 127 ? (char)code : code == 10 ? '\n' : ' ', p += used - 1;
             FOR_LOOP(i, sizeof(ms_entities) / sizeof(*ms_entities))
                 if (!used && !strncmp(p + 1, ms_entities[i].name, strlen(ms_entities[i].name))) {
                     c = ms_entities[i].c, p += strlen(ms_entities[i].name);
                     break;
                 }
+        } else if ((used = ms_utf8(p, e, &code)) && (ascii = ms_ascii(code))) {
+            p += used - 1;
         }
-        if (c == '\r' || c == '\t' || (c == '\n' && !lines)) c = ' ';
-        if (c == ' ' || c == '\n') {
-            if (c == '\n' && n && out[n - 1] == ' ') n--;
-            if (c == ' ' && (space || !n || out[n - 1] == '\n')) continue;
-            space = c == ' ';
-        } else {
-            space = false;
-        }
-        out[n++] = c;
+        if (ascii)
+            for (; *ascii; ascii++) ms_put(out, &n, size, *ascii, lines);
+        else if (c)
+            ms_put(out, &n, size, c, lines);
     }
     while (n && (out[n - 1] == ' ' || out[n - 1] == '\n')) n--;
     out[n] = '\0';

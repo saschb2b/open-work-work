@@ -11,6 +11,9 @@ int G_AutocastDebugLevel(void) {
 
 cstring_t const raven_orders[] = { "ravenform", "unravenform", NULL };
 cstring_t const ancient_root_orders[] = { "root", "unroot", NULL };
+/* Bear Form's way back has an order of its own: 1.29.2 took "unbearform" from a bear (#1671), which the row named
+ * none of, so a script's order back was refused. */
+static cstring_t const bear_form_orders[] = { "bearform", "unbearform", NULL };
 static cstring_t const mana_shield_orders[] = { "manashieldon", "manashieldoff", NULL };
 static cstring_t const mana_flare_orders[] = { "manaflareon", "manaflareoff", NULL };
 static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenishlifeoff", NULL };
@@ -511,7 +514,7 @@ static ability_t abilitylist[] = {
     { "Ahid", CAbilityShadowMeldAkama, AB_PASSIVE | AB_UPDATE | AB_INNATE | AB_SPELL, SPELL_TARGET_NONE, hide_orders },  /* Shadow Meld (Akama) */
     { "Aesn", CAbilitySentinel, AB_SPELL, SPELL_TARGET_POINT },  /* Sentinel: one owl per Huntress, on a tree */
     { "Adtn", CAbilityDetonate, AB_SPELL, SPELL_TARGET_POINT },  /* Detonate */
-    { "Abrf", CAbilityMetamorphosis, AB_SPELL },  /* Bear Form */
+    { "Abrf", CAbilityMetamorphosis, AB_SPELL, SPELL_TARGET_NONE, bear_form_orders },  /* Bear Form */
 
     { "Aadm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic */
     { "Amim", CAbilityPassive, AB_PASSIVE },  /* Spell Immunity */

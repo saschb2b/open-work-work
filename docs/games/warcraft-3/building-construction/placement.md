@@ -5,10 +5,13 @@ Part of [Building construction](../building-construction.md).
 `G_SnapBuildingPoint()` implements the WC3 pathing-grid alignment used by both authoritative placement and the client ghost:
 
 ```text
-base lattice = 64 world units
-odd half-pathing-map dimension -> +32 on that axis
-no authored pathing texture -> 32-unit fallback grid
+base lattice = 64 world units, truncated toward zero
+odd half-pathing-map dimension -> 32 further from zero on that axis (0 counts as positive)
+no authored pathing texture -> 32-unit fallback grid (floored; unmeasured)
 ```
+
+This is `CreateUnit`'s snap ([measured for build orders](../create-structure-snap.md#build-orders), #1645): an order
+at (-2696,-5672) builds a Farm at (-2688,-5632).
 
 The placement cursor carries its authored pathing-texture width/height in dedicated `entityState_t.pathing_width` / `pathing_height` fields. `client/cl_view.c:CL_AddBuilding()` uses those dimensions for the same visual snap. Cursor metadata also carries the authoritative prevented/required pathing-bit masks and the builder entity number to exclude from live-occupancy preview checks. These fields are delta-serialized and have an explicit network round-trip test; world-position fields remain world position only.
 
