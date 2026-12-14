@@ -225,7 +225,9 @@ void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i) { MSG_WriteConfigString(m
 
 static bool SV_QueueConfigString(client_t *client, uint32_t i) {
     uint32_t size = SV_ConfigStringWireSize(i);
-    sizeBuf_t *reliable = Netchan_Reliable(&client->netchan);
+    sizeBuf_t *reliable = Netchan_Reliable(&client->netchan), *delayed = SV_DelayConfigStrings(client);
+    /* Fix (#2210): a delayed observer got configstrings live, a delay ahead of the snapshots that use them. */
+    if (delayed) return SV_AppendConfigString(delayed, i), true;
     /* One reliable batch shares a datagram with at most a startup reply, which SV_SignonLimit shrinks to make room. */
     uint32_t limit = MIN(SV_DatagramLimit(&client->netchan), reliable->maxsize);
 

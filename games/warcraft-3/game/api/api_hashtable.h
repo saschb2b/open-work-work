@@ -55,25 +55,13 @@ static uint32_t hashtable_sstrhash2(cstring_t text) {
     return c;
 }
 
-static bool hashtable_is_edict(handle_t h, uint32_t *out_id) {
-    edict_t *ent = h;
-    uintptr_t ptr, base;
-    if (!h || !g_edicts || globals.num_edicts == 0) return false;
-    ptr = (uintptr_t)ent;
-    base = (uintptr_t)g_edicts;
-    if (ptr < base || ptr >= base + sizeof(*g_edicts) * globals.num_edicts) return false;
-    if ((ptr - base) % sizeof(*g_edicts)) return false;
-    if (out_id) *out_id = (uint32_t)(ent - g_edicts);
-    return true;
-}
-
 /* Prefer stable registry ordinals over pointer hashes so GetHandleId survives save/load. */
 static uint32_t hashtable_handle_id(handle_t h) {
     uint32_t id;
     uintptr_t p;
     uint32_t slot, generation;
     if (!h) return 0;
-    if (hashtable_is_edict(h, &id)) return id;
+    if (G_HandleIsEdict(h, &id)) return id;
     if (G_HashtableIndex(h, &id)) return HASHTABLE_HANDLE_ID_BASE + 0x3000u + id;
     FOR_LOOP(i, game.max_clients)
         if (h == &game.clients[i].ps) return HASHTABLE_HANDLE_ID_BASE + (uint32_t)i;
@@ -147,13 +135,6 @@ uint32_t InitHashtable(jass_t *j) {
 
 int32_t G_JassHandleId(handle_t value) { return (int32_t)hashtable_handle_id(value); }
 
-/* A freed slot answers its last serial complemented: a handle to the removed occupant ends at once, not only when
- * G_InitEdict gives the slot out again. Until then natives were handed the zeroed slot (GetOwningPlayer: Player 0). */
-uint32_t G_JassHandleSerial(handle_t value) {
-    edict_t const *ent = value;
-    return hashtable_is_edict(value, NULL) ? (ent->inuse ? ent->serial : ~ent->serial) : 0;
-}
-
 /* A removed unit keeps its id, as in 1.29.2: read through the handle's identity, not jass_checkhandle's NULL. An enum
  * answers its integer, as 1.29.2 does: GetHandleId(GetGameSpeed()) is 2 at Fast. It answered a handle number made
  * from the payload's address (issue #836). */
@@ -204,7 +185,7 @@ static bool hashtable_save_handle(hashtable_t *table, int32_t parent, int32_t ch
     e = hashtable_ensure(table, parent, child, HT_HANDLE);
     if (!e) return false;
     e->value.handle = value;
-    e->serial = G_JassHandleSerial(value); /* the raw pointer alone named whatever took a removed unit's slot */
+    e->serial = G_JassHandleSerial(value, type); /* the raw pointer alone named whatever took a removed unit's slot */
     snprintf(e->handle_type, sizeof(e->handle_type), "%s", type);
     return true;
 }

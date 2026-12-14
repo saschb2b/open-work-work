@@ -15,23 +15,27 @@
  * state against the one before), so a minute costs the bytes that changed. Coming out, the deltas are applied to the
  * delayed world (world[], in[]), from which the observer's frame is written into its client's own frame ring.
  *
- * Not delayed: configstrings (the reliable stream; they register assets a later message names and arrive before it),
- * the rejoin token, and the observer's own camera: its view origin, angles and distance come from its live player
- * state, or its client's camera prediction would jump back by the delay each time it lapsed. Where it looks is its
- * own input, not the game's.
+ * Configstrings set during the game are delayed too, in a part of the record of their own that comes out onto the
+ * reliable stream, ahead of the messages and snapshot of their frame, which may name them: sent live, a model, icon or
+ * hero name registered now told the observer a delay early what a player had just queued (#2210,
+ * docs/architecture/fog-leaks.md). A multiplayer save, the world as it is now, is not offered to it (sv_savexfer.c).
+ *
+ * Not delayed: the rejoin token, and the observer's own camera: its view origin, angles and distance come from its
+ * live player state, or its client's camera prediction would jump back by the delay each time it lapsed. Where it
+ * looks is its own input, not the game's.
  */
 #include "server.h"
 
 #define SV_DELAY_MAX_BYTES (256u * 1024u * 1024u) // bytes; a line past this drops the observer rather than the host's
                                                    // memory; a busy 12-player game's 5 minutes take tens of MiB
 
-/* One frame of what the observer would have been sent, in the order it would have gone: the game's messages, then the
- * snapshot (game datagram, player state, entities). MemAlloc'd with its data. */
+/* One frame of what the observer would have been sent, in the order it would have gone: the configstrings set, the
+ * game's messages, then the snapshot (game datagram, player state, entities). MemAlloc'd with its data. */
 typedef struct svDelayRecord_s {
     struct svDelayRecord_s *next;
     uint32_t realtime;                    /* svs.realtime it was taken at */
     uint32_t framenum, time;              /* sv.framenum and sv.time its snapshot names */
-    uint32_t stream, dgram, ps, ents;     /* the sizes of data's parts, in this order */
+    uint32_t strings, stream, dgram, ps, ents; /* the sizes of data's parts, in this order */
     bool full;                            /* ents is a whole snapshot, not a delta against the record before */
     uint8_t data[];
 } svDelayRecord_t;
@@ -50,6 +54,8 @@ typedef struct {
     uint8_t *in;                          /* whether each is in it */
     sizeBuf_t stream;                     /* what the game sent the observer since the newest record */
     uint8_t stream_buf[MAX_MSGLEN];
+    sizeBuf_t strings;                    /* the configstrings set since the newest record (svc_configstring) */
+    uint8_t strings_buf[NETCHAN_RELIABLE_MAX];
 } svDelay_t;
 
 /* The player state's texts (NFT_DUPTEXT): a decoded one is a copy the line owns. */
@@ -74,6 +80,12 @@ bool SV_Delayed(client_t const *cl) { return SV_DelayOf(cl) != NULL; }
 sizeBuf_t *SV_ClientMessage(client_t *cl) {
     svDelay_t *d = SV_DelayOf(cl);
     return d ? &d->stream : &cl->netchan.message;
+}
+
+/* Where a configstring set during the game goes for this client: its delay line's, or NULL for its reliable stream. */
+sizeBuf_t *SV_DelayConfigStrings(client_t *cl) {
+    svDelay_t *d = SV_DelayOf(cl);
+    return d ? &d->strings : NULL;
 }
 
 static entityState_t const *SV_DelayBaseline(uint32_t number) { (void)number; return NULL; }
@@ -114,6 +126,7 @@ void SV_DelayBegin(client_t *cl) {
     d->in = MemAlloc(ge->max_edicts);
     memset(d->in, 0, (size_t)ge->max_edicts);
     SZ_Init(&d->stream, d->stream_buf, sizeof(d->stream_buf));
+    SZ_Init(&d->strings, d->strings_buf, sizeof(d->strings_buf));
     sv_delay[cl - svs.clients] = d;
     fprintf(stderr, "SV_Delay: %s watches player %u's seat %u s behind the game from game time %u ms\n", cl->name,
             (unsigned)player, (unsigned)(msec / 1000), (unsigned)sv.time);
@@ -150,20 +163,22 @@ static bool SV_DelayCapture(client_t *cl, svDelay_t *d) {
         .from = { svs.client_entities, svs.num_client_entities, full ? 0 : prev->first_entity, full ? 0 : prev->num_entities },
         .to = { svs.client_entities, svs.num_client_entities, frame->first_entity, frame->num_entities },
         .baseline = SV_DelayBaseline, .frame = sv.framenum, .tag = "SV_Delay" });
-    if (msg.overflowed || d->stream.overflowed)
+    if (msg.overflowed || d->stream.overflowed || d->strings.overflowed)
         fprintf(stderr, "SV_Delay: %s's frame %u overflowed (%s)\n", cl->name, (unsigned)sv.framenum,
-                msg.overflowed ? "snapshot" : "messages");
+                msg.overflowed ? "snapshot" : d->stream.overflowed ? "messages" : "configstrings");
     d->last = frame->ps;
-    rec = MemAlloc((long)(sizeof(*rec) + d->stream.cursize + size + msg.cursize));
+    rec = MemAlloc((long)(sizeof(*rec) + d->strings.cursize + d->stream.cursize + size + msg.cursize));
     *rec = (svDelayRecord_t){ .realtime = svs.realtime, .framenum = sv.framenum, .time = sv.time,
-                              .stream = d->stream.cursize, .dgram = size, .ps = ps, .ents = msg.cursize - ps, .full = full };
-    memcpy(rec->data, d->stream.data, rec->stream);
-    memcpy(rec->data + rec->stream, dgram, size);
-    memcpy(rec->data + rec->stream + size, msg.data, msg.cursize);
-    SZ_Clear(&d->stream);
-    d->stream.overflowed = false;
+                              .strings = d->strings.cursize, .stream = d->stream.cursize, .dgram = size, .ps = ps,
+                              .ents = msg.cursize - ps, .full = full };
+    memcpy(rec->data, d->strings.data, rec->strings);
+    memcpy(rec->data + rec->strings, d->stream.data, rec->stream);
+    memcpy(rec->data + rec->strings + rec->stream, dgram, size);
+    memcpy(rec->data + rec->strings + rec->stream + size, msg.data, msg.cursize);
+    SZ_Clear(&d->stream), SZ_Clear(&d->strings);
+    d->stream.overflowed = d->strings.overflowed = false;
     d->tail ? (d->tail->next = rec) : (d->head = rec), d->tail = rec;
-    d->bytes += (uint32_t)sizeof(*rec) + rec->stream + rec->dgram + msg.cursize;
+    d->bytes += (uint32_t)sizeof(*rec) + rec->strings + rec->stream + rec->dgram + msg.cursize;
     if (d->bytes <= SV_DELAY_MAX_BYTES) return true;
     fprintf(stderr, "SV_Delay: %s's delay line passed %u MiB; the observer is dropped\n", cl->name,
             SV_DELAY_MAX_BYTES >> 20);
@@ -218,16 +233,23 @@ static void SV_DelayReadEntities(svDelay_t *d, sizeBuf_t *msg, bool full) {
     }
 }
 
-/* The oldest record comes out: its messages go onto the client's netchan, and with `snapshot` its frame goes into the
- * client's frame ring and is queued, under the frame number and time it was built for. */
+/* The oldest record comes out: its configstrings go onto the client's reliable stream and its messages onto its
+ * netchan, and with `snapshot` its frame goes into the client's frame ring and is queued, under the frame number and
+ * time it was built for. */
 static void SV_DelayRelease(client_t *cl, svDelay_t *d, bool snapshot) {
     svDelayRecord_t *rec = d->head;
-    uint8_t const *dgram = rec->data + rec->stream;
-    sizeBuf_t msg = { .data = rec->data + rec->stream + rec->dgram, .maxsize = rec->ps + rec->ents,
+    uint8_t const *stream = rec->data + rec->strings, *dgram = stream + rec->stream;
+    sizeBuf_t msg = { .data = (uint8_t *)dgram + rec->dgram, .maxsize = rec->ps + rec->ents,
                       .cursize = rec->ps + rec->ents };
+    sizeBuf_t *reliable = Netchan_Reliable(&cl->netchan);
     player_t const *live = &cl->edict->client->ps;
 
-    SZ_Write(&cl->netchan.message, rec->data, rec->stream);
+    if (reliable->cursize + rec->strings > reliable->maxsize) Netchan_Transmit(NS_SERVER, &cl->netchan);
+    if (reliable->cursize + rec->strings > reliable->maxsize)
+        fprintf(stderr, "SV_Delay: %s's reliable stream has no room for %u bytes of configstrings\n", cl->name,
+                (unsigned)rec->strings);
+    SZ_Write(reliable, rec->data, rec->strings);
+    SZ_Write(&cl->netchan.message, stream, rec->stream);
     SV_DelayReadState(d, &msg);
     SV_DelayReadEntities(d, &msg, rec->full);
     if (snapshot) {
@@ -242,7 +264,7 @@ static void SV_DelayRelease(client_t *cl, svDelay_t *d, bool snapshot) {
     }
     d->head = rec->next;
     if (!d->head) d->tail = NULL;
-    d->bytes -= (uint32_t)sizeof(*rec) + rec->stream + rec->dgram + rec->ps + rec->ents;
+    d->bytes -= (uint32_t)sizeof(*rec) + rec->strings + rec->stream + rec->dgram + rec->ps + rec->ents;
     MemFree(rec);
 }
 

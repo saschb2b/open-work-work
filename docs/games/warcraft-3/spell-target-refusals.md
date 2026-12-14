@@ -46,6 +46,12 @@ The last two rows are from `refuse5` (#1259): a click probe on a map with the cu
 Charm cast on a level-1 Gnoll, and Misha's level is under Charm's cap of 5, so her Resistant Skin is what refused.
 Hex (no Hero tokens) took Misha.
 
+A unit of an empty slot (a player nobody plays, `kPlayerTypeNone`) is an enemy (#2220,
+`tools/parity/probes/possession-order.j`): a script's Possession and Storm Bolt at player 2's Footman were both
+taken and `IsUnitEnemy` said enemy. `S_SpellIsEnemy` called such units nobody's enemy and refused both, the only
+case where Possession was refused. Acquisition keeps its own rule (`m_unit.c`), which that probe does not settle.
+Tests: `games/warcraft-3/game/tests/t_spell_empty_slot_target.c`.
+
 A building is refused as a building before its owner is checked: Storm Bolt on your own Farm says "Unable to target
 buildings.", not "your own units". The valid click casts in silence.
 
