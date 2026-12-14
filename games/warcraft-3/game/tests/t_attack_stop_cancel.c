@@ -21,7 +21,10 @@ void G_RunEntities(void);
 
 #define STC_FRAMES 30 // ticks; past any swing here
 
+typedef struct { bool ranged, nostop, save; uint32_t delay, gap; } stcCase_t;
+
 static edict_t *stc_unit, *stc_foe;
+static float stc_dealt; /* the target's life lost by the second swing's start */
 
 /* Run ticks until the attacker's cooldown deadline changes (a new swing): says its start (ms), 0 for none. */
 static uint32_t stc_next_swing(uint32_t cool) {
@@ -34,10 +37,13 @@ static uint32_t stc_next_swing(uint32_t cool) {
 }
 
 /* A Footman-like melee attacker (damage point 0.5, cooldown 1.35) or a Rifleman-like ranged one (0.17, 1.5) facing a
- * target, with no ReactionDelay draw: ordered to attack, stopped on the tick of its swing, ordered again on the first
- * tick at or after `delay` ms past it. Says the second swing's start minus the first's (ms), and the target's life
- * lost before the second order. */
-static uint32_t stc_reorder(bool ranged, uint32_t delay, float *lost, bool save) {
+ * target, with no ReactionDelay draw: ordered to attack, stopped on the tick of its swing (unless `nostop`: a player
+ * clicking the same target again), ordered again on the first tick at or after `delay` ms past it, saved and loaded
+ * before that order if `save`. Says the second swing's start minus the first's (ms), and the target's life lost
+ * before the second order. */
+static uint32_t stc_reorder(stcCase_t const *c, float *lost) {
+    bool const ranged = c->ranged;
+    uint32_t const delay = c->delay;
     float const react = game.constants.reactionDelay;
     uint32_t const cool = ranged ? 1500 : 1350;
     uint32_t first, second, cd;
@@ -63,10 +69,11 @@ static uint32_t stc_reorder(bool ranged, uint32_t delay, float *lost, bool save)
     T_ASSERT(unit_issuetargetorder(stc_unit, "attack", stc_foe));
     first = stc_unit->unit_state->attack_cooldown_end_time ? stc_unit->unit_state->attack_cooldown_end_time - cool : stc_next_swing(cool);
     T_ASSERT(first != 0);
-    T_ASSERT(unit_issueimmediateorder(stc_unit, "stop"));
+    if (!c->nostop)
+        T_ASSERT(unit_issueimmediateorder(stc_unit, "stop"));
     while (level.time < first + delay) level.time += FRAMETIME, level.framenum++, G_RunEntities();
     *lost = stc_foe->health.max_value - stc_foe->health.value;
-    if (save) {
+    if (c->save) {
         cstring_t const filename = Test_TempPath("wc3-attack-stop-cancel.bin");
         uint32_t const index = (uint32_t)(stc_unit - g_edicts), foe = (uint32_t)(stc_foe - g_edicts);
         T_ASSERT(WriteGame(filename));
@@ -78,6 +85,7 @@ static uint32_t stc_reorder(bool ranged, uint32_t delay, float *lost, bool save)
     cd = stc_unit->unit_state->attack_cooldown_end_time;
     T_ASSERT(unit_issuetargetorder(stc_unit, "attack", stc_foe));
     second = stc_unit->unit_state->attack_cooldown_end_time != cd ? stc_unit->unit_state->attack_cooldown_end_time - cool : stc_next_swing(cool);
+    stc_dealt = stc_foe->health.max_value - stc_foe->health.value;
     game.constants.reactionDelay = react;
     reset_entities();
     return second ? second - first : 0;
@@ -86,24 +94,41 @@ static uint32_t stc_reorder(bool ranged, uint32_t delay, float *lost, bool save)
 /* Re-ordered before the stopped swing's damage point, it swings in the order call; at or after it, on the first tick
  * at or after the cooldown's end. The stopped swing never hit. */
 TEST(wc3_attack_stop_cancel, an_order_before_the_damage_point_swings_without_the_cooldown) {
-    static struct { bool ranged; uint32_t delay, gap; } const cases[] = {
-        { false, 200, 200 },
-        { false, 400, 400 },
-        { false, 500, 1400 },
-        { false, 600, 1400 },
-        { true, 100, 100 },
-        { true, 200, 1500 },
+    static stcCase_t const cases[] = {
+        { .delay = 200, .gap = 200 },
+        { .delay = 400, .gap = 400 },
+        { .delay = 500, .gap = 1400 },
+        { .delay = 600, .gap = 1400 },
+        { .ranged = true, .delay = 100, .gap = 100 },
+        { .ranged = true, .delay = 200, .gap = 1500 },
     };
     FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
         float lost = -1.0f;
-        T_EQ(stc_reorder(cases[i].ranged, cases[i].delay, &lost, false), cases[i].gap);
+        T_EQ(stc_reorder(&cases[i], &lost), cases[i].gap);
         T_FEQ(lost, 0.0f, 0.001f);
     }
 }
 
 /* A save between the stop and the order keeps the stopped swing's damage point (save 239). */
 TEST(wc3_attack_stop_cancel, a_save_keeps_the_damage_point) {
+    static stcCase_t const c = { .save = true, .delay = 200, .gap = 200 };
     float lost = -1.0f;
-    T_EQ(stc_reorder(false, 200, &lost, true), 200u);
+    T_EQ(stc_reorder(&c, &lost), c.gap);
+}
+
+/* A player clicking the target it is swinging at again changes nothing, as in 1.29.2 (attack-reorder-windup.j: a
+ * Footman ordered to attack its Peasant again 0.25 s into each swing hit it every 1.35 s like one left alone): the
+ * swing goes on and hits at its damage point, and the next starts on the first tick at or after the cooldown. */
+TEST(wc3_attack_stop_cancel, clicking_the_same_target_again_keeps_the_swing) {
+    static stcCase_t const cases[] = {
+        { .nostop = true, .delay = 200, .gap = 1400 },
+        { .nostop = true, .delay = 400, .gap = 1400 },
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        float lost = -1.0f;
+        uint32_t const gap = stc_reorder(&cases[i], &lost);
+        T_EQ(gap, cases[i].gap);
+        T_ASSERT(stc_dealt > 0.0f); /* the first swing hit */
+    }
 }
 #endif

@@ -86,6 +86,12 @@ each swing and ordered to attack again 0.15 to 1.55 s after it. Seconds from one
   ordered again. The engine sets the cooldown at the swing's start and records the damage point in
   `unitState_t.attack_hit_time` (`attack_melee`, `attack_ranged`, moved back with a backdated swing);
   `order_attack_internal` drops the cooldown when the order's moment is before it. Test: `t_attack_stop_cancel.c`.
+- Without a stop (`tools/parity/probes/attack-reorder-windup.j`, orders 0.25 s into each swing): an attack order on
+  the target already attacked changes nothing in 1.29.2, the swing hits and the next comes 1.35 s later like a
+  Footman left alone. The engine drops that order before it reaches the attack (#1302, `G_IssueUnitTargetOrder`),
+  so a player clicking the same target again keeps every hit. An attack on another target, a move and then an
+  attack, or a right-click that follows undo the swing (no damage) and leave no cooldown: Peasant B was struck 0.36 s
+  after the swing on A began, and move and attack swung again 0.39 s after it.
 
 The engine's swing times are the probe's `EVENT_PLAYER_UNIT_ATTACKED` times less one frame: a swing in the entity
 pass reaches its trigger on the next frame's event pass ([trigger events](trigger-events.md#the-event-pass)).
