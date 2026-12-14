@@ -16,8 +16,11 @@ float Edp_SegmentedWidth(struct nk_context *nk, cstring_t const *labels, uint32_
 /* One recessed well holding count segments in the current static row, the active one raised onto it; the caller has
  * room for count widgets in the row. Returns the segment clicked this frame, or -1. */
 int Edp_Segmented(struct nk_context *nk, cstring_t const *labels, uint32_t count, int active);
-/* A field-shaped button with a magnifier, a muted hint and a key chip at its right end; true when clicked. */
+/* A field-shaped button with a magnifier, a muted hint and a key chip at its right end; true when clicked. Narrower
+ * than the hint, the hint is cut with "..." (Edp_Elide), down to none at Edp_SearchTriggerMinWidth. */
 bool Edp_SearchTrigger(struct nk_context *nk, cstring_t hint, cstring_t keys);
+/* The narrowest search trigger: its magnifier and its key chip, no hint. */
+float Edp_SearchTriggerMinWidth(struct nk_context *nk, cstring_t keys);
 /* A one-pixel vertical rule centred in the next widget of the row, between two toolbar groups. */
 void Edp_ToolbarSeparator(struct nk_context *nk);
 
