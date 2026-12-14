@@ -1145,7 +1145,8 @@ TEST(wc3_unit, follow_stop_range_uses_misc_data_not_acquisition_range) {
     game.constants.structureFollowRange = 100.0f;
 
     T_FEQ(G_AcquisitionRange(follower), 600.0f, 0.001f);
-    T_FEQ(G_FollowStopRange(follower, target), 300.0f, 0.001f);
+    /* FollowRange + 64 at a unit, the line 1.29.2's followers stopped on (follow-stop.j, #1571; t_follow_stop.c) */
+    T_FEQ(G_FollowStopRange(follower, target), 364.0f, 0.001f);
 
     target->s.flags |= EF_BUILDING;
     T_FEQ(G_FollowStopRange(follower, target), 100.0f, 0.001f);
