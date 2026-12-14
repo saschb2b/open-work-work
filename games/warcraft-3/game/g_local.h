@@ -3654,6 +3654,7 @@ void G_BotUpdateGroupFlee(player_t *);
 void G_BotRefreshPeonsRepair(player_t *);
 void G_BotUpdateIndividualFlee(player_t *);
 void G_BotFleeHit(edict_t *, edict_t *attacker, float life);
+void G_BotHeroHit(edict_t *hero, edict_t *attacker); /* a computer hero's healing potion on a weapon hit (#580) */
 void G_BotUpdateHeroItems(player_t *);
 void G_BotUpdateHealingWards(player_t *); /* g_bot_ward.c */
 bool G_BotHostileNear(player_t *, edict_t *unit, bool seen);

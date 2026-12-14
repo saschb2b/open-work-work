@@ -166,19 +166,23 @@ TEST(wc3_bot_items_restore, healing_potion_waits_for_a_fight) {
 }
 
 /* In a fight it is drunk once the Hero misses the whole heal, not before: a Mountain King with 700 life drank a
- * Potion of Healing (250) at 60% and kept it at 65%, an Archmage with 450 at 40% and 45%. */
+ * Potion of Healing (250) at 60% and kept it at 65%, an Archmage with 450 at 40% and 45%. It goes as an enemy's weapon
+ * hit lands, on the life before the hit's damage of 1 (t_bot_items_heal_hit.c). */
 TEST(wc3_bot_items_restore, healing_potion_in_a_fight_once_missing_its_whole_heal) {
     birFix_t f = bir_install();
-    edict_t *hero = bir_hero(), *potion = bir_give(hero, &bir_heal);
+    edict_t *hero = bir_hero(), *potion = bir_give(hero, &bir_heal), *foe = bir_fight(hero);
 
-    bir_fight(hero);
+    foe->unit_state->attack1.type = ATK_NORMAL;
     hero->health.value = BIR_LIFE - BIR_HEAL + 10;
     T_ASSERT(bir_run(BIR_WAIT));
+    S_ResolveAttackHit(foe, hero, 1);
     T_EQ(bir_charges(hero, potion), 1);
     hero->health.value = BIR_LIFE - BIR_HEAL - 10;
     T_ASSERT(bir_run(BIR_WAIT));
+    T_EQ(bir_charges(hero, potion), 1);
+    S_ResolveAttackHit(foe, hero, 1);
     T_EQ(bir_charges(hero, potion), 0);
-    T_FEQ(hero->health.value, BIR_LIFE - 10, 0.001f);
+    T_FEQ(hero->health.value, BIR_LIFE - 10 - 1, 0.001f);
     bir_restore_world(f);
 }
 

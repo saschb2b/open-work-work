@@ -816,7 +816,7 @@ script are never touched.
 
   | Class | Stock items | Read from the item's own row |
   |---|---|---|
-  | `AIhe` ItemHeal | Potion of Healing, Potion of Greater Healing, Health Stone | `DataA`: hit points |
+  | `AIhe` ItemHeal | Potion of Healing, Potion of Greater Healing, Health Stone | `DataA`: hit points; drunk as an enemy's weapon hit lands ([measured](ai-hero-potion-hit.md)) |
   | `AIre` ItemRestore | Potion of Restoration | in a fight under `BOT_HERO_LAST_LIFE` (100) hit points |
   | `AItp` ItemTownPortal | Scroll of Town Portal | unit target: a friendly town hall |
   | `AIrg` ItemRegenerate | Healing Salve (`AIrl`), Clarity Potion (`AIpr`), Lesser Clarity Potion (`AIpl`), the Replenishment potions (`AIp1`-`AIp4`), the Replenishment scrolls (`AIp5`, `AIp6`), Scroll of Regeneration (`AIsl`) | `DataA`: life over the duration, `DataB`: mana, `DataE`: Dispel On Attack, `Area`: the scrolls' reach |
@@ -837,9 +837,11 @@ script are never touched.
   a carried restore item's row that it misses whole (`G_BotRestoreGain`): a Potion of Healing's `DataA` of life,
   Clarity's `DataB` of mana. It uses the item that gives back the most, the lower slot on a tie, one item a scan; an
   item whose cooldown group runs is passed over, so two healing potions are 20 seconds apart as for a player. When
-  an item may go is its row's (`G_BotRestoreValue`), as measured: one a hit does not end (the dispel field 0: the
-  healing potions, Scroll of Healing) waits for a fight, that is the Hero in combat (`unit_affectingcombat`) or an
-  enemy within the flee policy's danger radius (`G_BotHostileNear`, 800); one a hit ends (`AIrg`'s `DataE`, Dispel
+  an item may go is its row's (`G_BotRestoreValue`), as measured: a healing potion (`BOT_ITEM_HIT`) goes not on
+  the scan but in the frame an enemy's weapon hit lands on the Hero ([measured](ai-hero-potion-hit.md),
+  `G_BotHeroHit`); one a hit does not end (the dispel field 0: Scroll of Healing) waits for a fight, that is the
+  Hero in combat (`unit_affectingcombat`) or an enemy within the flee policy's danger radius (`G_BotHostileNear`,
+  800); one a hit ends (`AIrg`'s `DataE`, Dispel
   On Attack, 1 for every stock regeneration item) waits for the quiet after it if it gives life, while one that only
   gives mana (Clarity) goes either way. Healing Salve, the one-target healing item a hit ends, goes on at any wound.
   While a regeneration item runs on the Hero (a status whose `source_ability` is of a dispel class,
