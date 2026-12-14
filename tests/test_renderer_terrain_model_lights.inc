@@ -1,7 +1,7 @@
 /* #1351: 1.29.2 lights the ground with the omni lights of the models around it; Sheep Tag's five YOlb lightning bolts
  * turn its dark night dirt orange. MDLX_SetLighting keeps each world model's omni lights for the next view's terrain
- * (MDLX_TerrainLights). A model sets its lights once per geoset and pass, and every copy used to light the ground again;
- * portraits and the shadow pass light no ground. */
+ * (MDLX_SceneLightsNear). A model sets its lights once per geoset and pass, and every copy used to light the ground
+ * again; portraits and the shadow pass light no ground. */
 static void rtml_draw(mdxModel_t const *mdx, float x, uint32_t flags) {
     mat4_t transform;
     renderEntity_t const entity = { .number = 1, .flags = flags, .scale = 1.0f };
@@ -34,15 +34,15 @@ TEST(renderer_model, terrain_takes_each_model_light_once_nearest_first) {
     rtml_draw(&mdx, 20.0f, 0);
     MDLX_SceneLightsBegin();
 
-    T_EQ(MDLX_TerrainLights(&target, out, BZ_MODEL_LIGHT_MAX), 2);
+    T_EQ(MDLX_SceneLightsNear(&target, 0.0f, out, BZ_MODEL_LIGHT_MAX), 2);
     T_FEQ(out[0].pos.x, 100.0f, 0.001f);
     T_FEQ(out[1].pos.x, 1000.0f, 0.001f);
     T_FEQ(out[0].atten_start, 80.0f, 0.001f);
     T_FEQ(out[0].intensity, 30.0f, 0.001f);
-    T_EQ(MDLX_TerrainLights(&target, out, 1), 1);
+    T_EQ(MDLX_SceneLightsNear(&target, 0.0f, out, 1), 1);
     T_FEQ(out[0].pos.x, 100.0f, 0.001f);
     /* A view that drew no models leaves the next terrain only the day/night light. */
     MDLX_SceneLightsBegin();
-    T_EQ(MDLX_TerrainLights(&target, out, BZ_MODEL_LIGHT_MAX), 0);
+    T_EQ(MDLX_SceneLightsNear(&target, 0.0f, out, BZ_MODEL_LIGHT_MAX), 0);
     tr = saved;
 }
