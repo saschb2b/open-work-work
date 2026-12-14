@@ -608,6 +608,7 @@ int S_SpiritLinkRedirect(edict_t *target, edict_t *attacker, int damage);
 bool S_PossessionSpellImmune(edict_t const *unit);
 int S_PossessionDamageTaken(edict_t *target, int damage);
 bool S_SpellDamage(edict_t *target, edict_t *caster, int damage);
+void S_AttackDropTarget(edict_t *target);
 bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, int damage, bool pure);
 void S_AvatarExpire(edict_t *unit);
 float S_BloodlustAttackBonus(edict_t const *unit);

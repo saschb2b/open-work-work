@@ -117,6 +117,15 @@ Dreadlord Sleep buff (`BUsL`).  Spell sleep still wakes from damage through its
 existing timed-status cleanup, and the camp notices (call for help, sale, construction) leave a creep under it
 asleep and without an order.
 
+Nobody attacks a unit under spell sleep (`WC3_STATUS_STATE_SLEEPING`) unless ordered to (#1384). When Sleep lands,
+`S_AttackDropTarget` ends every attack under way on its victim, ordered or acquired; afterwards
+`S_AttackCanAutoAcquire` refuses the sleeper, so idle, patrolling and attack-moving units leave it alone. An Attack
+ordered after the Sleep is carried out once the 2 s invulnerable grace (`DataA`) is over, and its blow wakes the
+victim. Measured with `build/retail/sleep.j` and `sleep3.j`: a level 10 Dreadlord and Footmen of its own left a slept
+Neutral Hostile Footman 250 away untouched for the 13 s logged, whether idle, ordered to attack it before the Sleep
+or already fighting it. The engine kept those attacks through the grace and acquired the sleeper after it.
+Regression: `t_sleep_not_acquired.c`.
+
 `UnitAddSleepPerm` remains conservative.  Warcraft's editor metadata ties this
 native to `Sleep Always` (`Asla`), whose `Sleep Once` and `Allow On Any Player
 Slot` activation fields still need an authoritative behavioral contract. Aliasing
