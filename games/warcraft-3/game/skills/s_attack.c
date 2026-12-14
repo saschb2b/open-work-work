@@ -872,6 +872,14 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
     }
 }
 
+static void attack_hit_reacts(edict_t *target, edict_t *attacker, float damage, bool is_attack);
+
+/* A hit cannot touch the unit: out of the world, invulnerable, cycloned or dead. */
+static bool damage_target_closed(edict_t *target) {
+    return !G_UnitIsWorldActive(target) || G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
+        unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) || S_UnitIsCycloned(target) || M_IsDead(target);
+}
+
 static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, bool primary_attack,
                              bool is_attack, uint32_t arrow_code, uint32_t arrow_level,
                              uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type) {
@@ -881,11 +889,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, b
         .attack_type = attack_type, .damage_type = damage_type, .weapon_type = weapon_type,
     };
 
-    if (!G_UnitIsWorldActive(target) || G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
-        unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) ||
-        S_UnitIsCycloned(target) || M_IsDead(target)) {
-        return false;
-    }
+    if (damage_target_closed(target)) return false;
     /* whosyourdaddy: an attack on the player's unit does nothing (1.29.2, issue #623). */
     if (is_attack && G_PlayerChatCheat(target->s.player, CHAT_CHEAT_GOD)) return false;
     /* Instant-kill follows the same combat path for units and attackable destructables; the old
@@ -957,6 +961,12 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, b
         S_BlackArrowMarkHit(attacker, target, arrow_code, arrow_level);
     else if (primary_attack && attacker && !arrow_code)
         S_BlackArrowOrbOnHit(attacker, target);
+    attack_hit_reacts(target, attacker, damage, is_attack);
+    return true;
+}
+
+/* What follows a hit's damage event: combat state, the call for help, death or the survivor's answer. */
+static void attack_hit_reacts(edict_t *target, edict_t *attacker, float damage, bool is_attack) {
     unit_entercombat(attacker, target);
     unit_entercombat(target, attacker);
 
@@ -971,7 +981,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, b
         /* The killer stands out its backswing first; attack_stop_if_target_invalid ends the order after it (#1006). */
         if (!attacker || !attack_holds_backswing(attacker))
             attack_finish_after_combat(attacker, target, "target_killed");
-        return true;
+        return;
     }
     /* Read before the hit's own reactions: a hold that a cast answering this hit sets (an AI's Mana Shield, through
      * S_TryUnitAIHitCast in attack_survived_hit) is for the next hit, not this one (#1521). Read after it, the AI's
@@ -993,7 +1003,6 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, b
     } else if (target->pain) {
         target->pain(target);
     }
-    return true;
 }
 
 static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, float damage, bool primary_attack,
@@ -1003,6 +1012,23 @@ static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, float d
     uint32_t const dtype = (primary_attack || is_attack) ? 4u /* DAMAGE_TYPE_NORMAL */ : 14u /* DAMAGE_TYPE_MAGIC */;
     return T_DamageInternal(target, attacker, damage, primary_attack, is_attack,
                             arrow_code, arrow_level, atk, dtype, 0u);
+}
+
+/* Fix (#1763): a hit Defend deflects lands for nothing. 1.29.2 fires the damage event with 0 from the attacker and
+ * the victim answers it as any hit (tools/parity/probes/defend-deflect.j: 64 of 122 arrows on Footmen with Defend
+ * read 0, and a Footman that had only deflected walked up to its Archer and struck it). T_DamageInternal ends at no
+ * damage, so a deflected hit fired nothing and left the victim standing. */
+void T_DamageDeflected(edict_t *target, edict_t *attacker) {
+    uint32_t const atk = attacker && attacker->unit_state ? attack_profile(attacker, target)->type : ATK_NONE;
+    jassDamageEvent_t ev = { .target = target, .source = attacker, .is_attack = true, .damage_type = 4u /* NORMAL */,
+        .attack_type = atk != ATK_NONE ? jass_attack_type_from_atk(atk) : 0u };
+    gameEvent_t *pub;
+    if (damage_target_closed(target)) return;
+    G_DispatchDamageEvent(&ev, false); /* the player-unit event; a trigger's BlzSetEventDamage has nothing to change */
+    if (!target->inuse || M_IsDead(target)) return;
+    if (attacker && !attacker->inuse) attacker = NULL;
+    if ((pub = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, 0))) pub->is_attack = true;
+    attack_hit_reacts(target, attacker, 0.0f, true);
 }
 
 void T_DamageTyped(edict_t *target, edict_t *attacker, float damage, bool is_attack,
@@ -1147,6 +1173,8 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, float damage, u
     damage = S_HumanAttackDamage(attacker, target, damage);
     damage += unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
     if (damage <= 0.0f) return;
+    /* Defend deflects a Piercing hit as it lands, once more after the missile's own roll (#1763). */
+    if (S_DefendDeflectsHit(attacker, target, attack_profile(attacker, target)->type, damage)) return;
     if (non_struct_enemy && !(attacker->aiflags & AI_ILLUSION) && !S_UnitPolymorphed(attacker)) {
         abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
         if (!bash.alias) bash = item_bash_ability(attacker);

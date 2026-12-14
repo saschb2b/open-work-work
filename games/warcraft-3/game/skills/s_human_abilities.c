@@ -1127,10 +1127,45 @@ static float defend_damage_taken(edict_t *target, uint32_t attack_type, float da
     return damage * MAX(0.0f, factor);
 }
 
+/* Defend rolls its DataF chance (0..100, unlike the usual 0..1 percentages) against a Piercing or Magic hit; FACTOR
+ * gets the deflected damage taken, Data G for Piercing, Data H for Magic/Spells, where 1 or more never deflects. */
+static bool defend_deflects(edict_t const *target, uint32_t attack_type, float *factor) {
+    uint32_t const level = G_UnitStatusLevel(target, MAKEFOURCC('A','d','e','f'));
+    float chance;
+    if (!level || (game.constants.combatConstantsLoaded && !game.constants.defendDeflection)) return false;
+    if (attack_type == ATK_PIERCE)
+        *factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 7);
+    else if (attack_type == ATK_MAGIC || attack_type == ATK_SPELLS)
+        *factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 8);
+    else
+        return false;
+    chance = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 6);
+    return *factor < 1.0f && chance > 0.0f && (chance >= 100.0f || ((float)G_Rand() / (float)G_RAND_MAX) * 100.0f < chance);
+}
+
+/* A deflected hit deals its authored Data G/H share as ordinary non-attack damage (no on-hit passives; stock Footman
+ * Defend has Data G=0), or, with nothing to deal, fires the damage event with 0 (T_DamageDeflected). */
+static void defend_deflected_hit(edict_t *attacker, edict_t *target, float damage) {
+    if (damage > 0.0f) T_Damage(target, attacker, damage);
+    else T_DamageDeflected(target, attacker);
+}
+
+/* Fix (#1763): Defend rolls again as a Piercing or Magic hit lands, besides the missile's roll that sends an arrow back
+ * (defend_projectile_reaction). 1.29.2 zeroed 64 of 122 arrows on Footmen with Defend (52%) and sent back 34 (28%):
+ * 0.3 + 0.7 * 0.3 (tools/parity/probes/defend-deflect.j). Ours rolled only at the missile, fired nothing for it and
+ * never blocked a landing hit: 7.51 a hit against 1.29.2's 3.63. DAMAGE is the hit after Defend's damage taken. True
+ * when the hit was deflected and dealt. */
+bool S_DefendDeflectsHit(edict_t *attacker, edict_t *target, uint32_t attack_type, float damage) {
+    float factor;
+    if (!defend_deflects(target, attack_type, &factor)) return false;
+    defend_deflected_hit(attacker, target, damage * factor);
+    return true;
+}
+
 /* Reflect a basic attack missile while the target's Defend ability owns the reaction. */
 static bool defend_projectile_reaction(edict_t *projectile) {
-    uint32_t level, attack_type;
-    float chance, deflect_factor;
+    uint32_t attack_type;
+    float deflect_factor;
     edict_t *attacker, *target;
     vec3_t dir;
 
@@ -1139,35 +1174,13 @@ static bool defend_projectile_reaction(edict_t *projectile) {
      * hit its source, but cannot be reflected recursively. */
     if (!projectile || projectile->movetype != MOVETYPE_FLYMISSILE || projectile->currentmove ||
         !projectile->missile || projectile->missile->reflected || !(attacker = projectile->owner) || !attacker->inuse ||
-        !(target = projectile->goalentity) || !target->inuse ||
-        !(level = G_UnitStatusLevel(target, MAKEFOURCC('A','d','e','f')))) return false;
-    if (game.constants.combatConstantsLoaded && !game.constants.defendDeflection) return false;
-
+        !(target = projectile->goalentity) || !target->inuse) return false;
     attack_type = projectile->missile->attack_type;
-    if (attack_type == ATK_PIERCE)
-        deflect_factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 7);
-    else if (attack_type == ATK_MAGIC || attack_type == ATK_SPELLS)
-        deflect_factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 8);
-    else
-        return false;
-
-    /* Warsmash/WC3 stores Defend Data F on a 0..100 scale, unlike normal
-     * percentage multipliers. Data G/H >= 1 disables deflection for the
-     * corresponding attack class. */
-    if (deflect_factor >= 1.0f) return false;
-    chance = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 6);
-    if (chance <= 0.0f || (chance < 100.0f && ((float)G_Rand() / (float)G_RAND_MAX) * 100.0f >= chance))
-        return false;
-
-    /* A deflected hit can still leak authored damage through Data G/H. It is
-     * ordinary non-attack damage with the original attack type, so apply the
-     * target's Defend damage-taken multiplier and armor/type table but do not
-     * replay attack on-hit passives. Stock Footman Defend has Data G=0. */
-    if (deflect_factor > 0.0f) {
-        float damage = G_AttackDamageWithType(attacker, target, (float)projectile->damage * deflect_factor, attack_type);
-        damage = defend_damage_taken(target, attack_type, damage);
-        if (damage > 0.0f) T_Damage(target, attacker, damage);
-    }
+    if (!defend_deflects(target, attack_type, &deflect_factor)) return false;
+    /* The returned arrow hits its target first: the damage event with 0 from the Archer (1.29.2, #1763). */
+    defend_deflected_hit(attacker, target, deflect_factor > 0.0f ? defend_damage_taken(target, attack_type,
+        G_AttackDamageWithType(attacker, target, (float)projectile->damage * deflect_factor, attack_type)) : 0.0f);
+    if (!attacker->inuse) { G_FreeEdict(projectile); return true; } /* a trigger on the event removed the Archer */
 
     projectile->missile->reflected = true;
     if (G_UnitIsStructure(attacker)) {
