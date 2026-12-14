@@ -1078,6 +1078,14 @@ bool S_UnitAbilityEventWithCall(edict_t *ent, abilityMsg_t msg, abilityCall_t co
                 event_call.status.ability = status->source_ability ? status->source_ability : status->data;
                 S_AbilityMessage(ent, msg, &event_call);
             }
+            /* Fix (#1752): the switched-on autocast hears the hit, as Phase Shift casts on one. Only engine-event,
+             * status and innate abilities heard it, so a Faerie Dragon never shifted where 1.29.2's did every ~7 s. */
+            if (ent->unit_state->autocast) {
+                abilityitem_t const owner = S_AbilityItem(ent->unit_state->autocast);
+                abilityCall_t event_call = payload ? *payload : MAKE(abilityCall_t, 0);
+                event_call.item = &owner;
+                S_AbilityMessage(ent, msg, &event_call);
+            }
         }
     }
     if (msg == A_UNIT_INIT)

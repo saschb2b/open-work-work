@@ -27,6 +27,12 @@ change, the old policy is restored. Disabling a nonselected alias leaves the
 selection intact. Removal disables a selected ability; acquisition accepts
 runtime-added abilities and does not require a static UnitAbilities entry.
 
+A hit (`A_DAMAGED`, from `attack_survived_hit` in `s_attack.c`) reaches the unit's selected autocast, besides the
+engine-event, status and innate abilities (`S_UnitAbilityEventWithCall`). Phase Shift (`CAbilityPhaseShift`) casts
+on it: 1.29.2's Faerie Dragon with 77 mana, attacked by two Archers, shifted at 2.6 s (77 to 57 mana), 9.7 s and
+17.2 s, each shift 1.5 s, the 6.5 s cooldown plus the next hit apart (probe `unit-misc-abilities.j`, "phase", #1752).
+Before, the hit reached no autocast and the Dragon never shifted. Test: `t_phase_shift_autocast.c`.
+
 `abilityCall_t` is a message-tagged union: boolean messages must not decode
 `call->target`. See [ability verification](ability-verification-review.md) for
 alias, switching, removal and crash regression coverage.
