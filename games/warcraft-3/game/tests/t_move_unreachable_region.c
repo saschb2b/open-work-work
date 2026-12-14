@@ -7,7 +7,7 @@
  * walks the long way round to the pit's far side and stops at the cell nearest the point, from the north-east after
  * 4100 units. Open Work Work's first walked on for good (the order kept the walkable point and the move chased it back
  * and forth), then, once orders knew regions, stopped at the near wall: the search for a stand point was capped at
- * twice the straight distance, as it is for a point inside a solid shape.
+ * twice the straight distance, as it then was for a point inside a solid shape too.
  *
  * Covered (IssuePointOrder through the JASS native, then the real G_RunFrame scheduler) on a flat map with a pocket of
  * the pit's shape: a thick wall toward the unit, a thin one on the far side, and a barrier on from the thick wall that
