@@ -109,6 +109,26 @@ and one at 995 while listing one at 1049. Building a heap capped at 8 from the t
 enumeration retail uses is still unknown. `G_BotListTrees` keeps the 8 nearest, nearest first: it gives the same
 list as retail on open ground with distinct distances, the case `t_ai_tree_list.c` covers.
 
+Three more runs (`treectlring`, `treectlring8a`, `treectlring8b` in `build/probe/run.py`) placed trees exactly 640
+from the hall, where a min-heap built by insertion never swaps:
+
+| Probe | Trees, in creation order | Retail's list |
+|---|---|---|
+| `treectlring8a` | (0,640) (512,-384) (-640,0) (384,512) (0,-640) (-512,384) (640,0) (-384,-512) | (384,512) (-384,-512) (512,-384) (-640,0) (640,0) (-512,384) (0,640) (0,-640) |
+| `treectlring8b` | the same 8, made in another order | the same list |
+| `treectlring` | 12 at 640: (384,512) (-640,0) (512,-384) (0,640) (-384,-512) (640,0) (-512,384) (384,-512) (0,-640) (-512,-384) (512,384) (-384,512) | (384,512) (-512,-384) (-384,-512) (384,-512) (512,-384) (-640,0) (640,0) (-512,384) |
+
+What these settle and rule out:
+
+- The order comes from the trees' positions, not their creation order: 8a and 8b agree.
+- The hall's centre is the only measuring point for which all the lists are valid heaps (`ring8` holds only with exact
+  ties there).
+- No insertion order that looks like a spatial scan reproduces the 8-tree list:
+  - not one of the three heap builds tried (sift-up and Floyd's heapify, equal keys swapping or not), each inverted;
+  - not cell rows or columns of 32 to 1024 units with either sign and creation order inside a cell;
+  - not those same scans with Plunder Isle's own trees beyond the cleared square in the heap (radius 1024 to 4096),
+    taking its first 8 slots.
+
 ### Which worker a pass sends
 
 A pass sends its idle workers **newest first**, whatever their distance from the hall: `G_BotHarvest` takes the free
