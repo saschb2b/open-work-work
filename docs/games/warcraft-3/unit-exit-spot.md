@@ -43,7 +43,9 @@ Probe: `tools/parity/probes/unit-exit-spot.j`. It needs `--import war3map.w3u=FI
 
 - In `tavern-hire-view.j`, 1.29.2 lets the Mercenary Camp's Troll out at (1680,-720), on the camp's north side. The
   camp is at (1792,-960), beside the Tavern. Ours uses (1776,-1200), on the south row. That cell is walkable and
-  buildable in both games (`IsTerrainPathable`), and no unit stands within 700 of the camp. What makes 1.29.2 pass
-  over the camp's south rows is not measured yet (#1775).
+  buildable in both games (`IsTerrainPathable`), and no unit stands within 700 of the camp. The site causes it, not
+  the Tavern. `unit-exit-camp.j` gives the same miss with the Camp alone there, and matches retail with a Camp alone
+  on open ground and with a Camp next to a Tavern. 1.29.2 probably also refuses spots inside the doodads' pathing
+  textures near the site (#2191, not measured yet).
 - `CreateUnit` puts some buildings elsewhere than 1.29.2 (#2125), so a unit leaving such a building lands elsewhere
   too, even when its offset is right.
