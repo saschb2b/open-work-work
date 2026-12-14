@@ -191,7 +191,9 @@ trial exactly 85 ticks, [#685](https://github.com/saschb2b/open-work-work/issues
 | 2 to 5 blocked orders 1 s apart (`firstOrders`) | (0.8 to 9.6, 560.0) | north, (2.6, 688.0) at tick 89 |
 | No order (`skipOrder = 0`, `idleTicks = 85`) | its start | north, (2.6, 688.0) |
 
-So one search toward a blocked point inside the square sends the next Knight west. A reachable walk,
+Holding the single-order Knight 60 ticks, still walking at (-191, 560) when removed, or 120 or 160 ticks
+gave west as well, at tick 57, 54 and 54. So one search toward a blocked point inside the square sends
+the next Knight west, whenever the searcher is removed. A reachable walk,
 or a second blocked order, leaves it north. Every first Knight with a blocked order ends on the north
 face, so its end point does not decide either. Open Work Work ends north, (16, 688), in all of these.
 
