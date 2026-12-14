@@ -58,6 +58,7 @@ TEST(wc3_unrobogoblin, the_way_back_is_a_cast_that_pays_and_holds_its_dur) {
     T_ASSERT(unit_issueimmediateorder(tinker, "robogoblin"));
     urg_run(URG_HOLD_FRAMES + 2);
     T_EQ(tinker->class_id, MAKEFOURCC('N','r','o','b'));
+    T_EQ(G_GetCurrentOrderId(tinker), 0u); /* the cast is over: 1.29.2 reads no order a second later */
 
     from = level.events.write, mana = tinker->mana.value;
     T_ASSERT(unit_issueimmediateorder(tinker, "unrobogoblin"));
@@ -69,6 +70,8 @@ TEST(wc3_unrobogoblin, the_way_back_is_a_cast_that_pays_and_holds_its_dur) {
     urg_run(1);
     T_EQ(tinker->class_id, MAKEFOURCC('N','t','i','n'));
     T_EQ(urg_count(tinker, from, EVENT_PLAYER_UNIT_SPELL_ENDCAST), 1u);
+    urg_run(2);
+    T_EQ(G_GetCurrentOrderId(tinker), 0u); /* as after the way out (hero-morphs.j, t=216) */
 
     G_TestPopAbilityConfig();
     reset_entities();
