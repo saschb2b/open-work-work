@@ -594,26 +594,19 @@ uint32_t SetFogStateRadiusLoc(jass_t *j) {
         G_FowSetStateRadius(&(fogWrite_t){ PLAYER_NUM(forWhichPlayer), *whichState, useSharedVision }, center, radius);
     return 0;
 }
-uint32_t FogMaskEnable(jass_t *j) {
-    bool enable = jass_checkboolean(j, 1);
+/* A view switch from a script: the local player's view under GetLocalPlayer, else every player's. */
+static uint32_t api_set_view_flag(uint32_t flag, bool set) {
     if (currentplayer) {
-        gameClient_t *client = PLAYER_CLIENT(currentplayer);
-        SET_FLAG(client->ps.rdflags, RDF_NOFOGMASK, !enable);
+        SET_FLAG(PLAYER_CLIENT(currentplayer)->ps.rdflags, flag, set);
     } else FOR_LOOP(i, game.max_clients) {
-        SET_FLAG(game.clients[i].ps.rdflags, RDF_NOFOGMASK, !enable);
+        SET_FLAG(game.clients[i].ps.rdflags, flag, set);
     }
     return 0;
 }
-uint32_t FogEnable(jass_t *j) {
-    bool enable = jass_checkboolean(j, 1);
-    if (currentplayer) {
-        gameClient_t *client = PLAYER_CLIENT(currentplayer);
-        SET_FLAG(client->ps.rdflags, RDF_NOFOG, !enable);
-    } else FOR_LOOP(i, game.max_clients) {
-        SET_FLAG(game.clients[i].ps.rdflags, RDF_NOFOG, !enable);
-    }
-    return 0;
-}
+uint32_t FogMaskEnable(jass_t *j) { return api_set_view_flag(RDF_NOFOGMASK, !jass_checkboolean(j, 1)); }
+uint32_t FogEnable(jass_t *j) { return api_set_view_flag(RDF_NOFOG, !jass_checkboolean(j, 1)); }
+/* The boundary tint: ground outside the playable area drawn dark (#1676); CinematicModeBJ turns it off. */
+uint32_t EnableWorldFogBoundary(jass_t *j) { return api_set_view_flag(RDF_NOFOGBOUNDARY, !jass_checkboolean(j, 1)); }
 uint32_t IsFogMaskEnabled(jass_t *j) {
     API_EACH_PLAYER(IsFogMaskEnabled);
     return jass_pushboolean(j, !(PLAYER_CLIENT(currentplayer)->ps.rdflags & RDF_NOFOGMASK));

@@ -291,6 +291,9 @@ enum {
     /* The minimap draws no fog though the world view keeps it; the game sets it where its rules say the minimap is
      * clear (Warcraft III: a see-all cheat that outlasts a script turning fog back on). */
     FLAG(RDF_NOMINIMAPFOG, 10),
+    /* Ground and models outside the map's playable area draw as in its inside: the game's script turned the boundary
+     * tint off (Warcraft III: EnableWorldFogBoundary(false), as CinematicModeBJ does; issue #1676). */
+    FLAG(RDF_NOFOGBOUNDARY, 11),
 };
 
 #define MAX_COMMANDS 12

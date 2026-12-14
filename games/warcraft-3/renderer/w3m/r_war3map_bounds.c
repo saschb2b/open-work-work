@@ -33,14 +33,29 @@ bool R_W3LoadMapInfo(uint8_t const *data, size_t size) {
     return fits;
 }
 
-/* The playable area in world units: the minimap frame's content, where contacts, the camera box and clicks map. */
-rect_t R_MinimapWorld(void) {
+/* The map's playable area in world units: the terrain less war3map.w3i's four margins. */
+static rect_t R_W3PlayableWorld(void) {
     int32_t const *m = w3_map_info.margins;
     vec2_t const at = R_WorldOrigin(), size = R_WorldSize();
-    if (!tr.world) return (rect_t){ 0 };
-    if (tr.viewDef.minimapWorld.w > 0 && tr.viewDef.minimapWorld.h > 0) return tr.viewDef.minimapWorld;
     return MAKE(rect_t, at.x + m[0] * TILE_SIZE, at.y + m[2] * TILE_SIZE, size.x - (m[0] + m[1]) * TILE_SIZE,
                 size.y - (m[2] + m[3]) * TILE_SIZE);
+}
+
+/* The playable area in world units: the minimap frame's content, where contacts, the camera box and clicks map. */
+rect_t R_MinimapWorld(void) {
+    if (!tr.world) return (rect_t){ 0 };
+    if (tr.viewDef.minimapWorld.w > 0 && tr.viewDef.minimapWorld.h > 0) return tr.viewDef.minimapWorld;
+    return R_W3PlayableWorld();
+}
+
+/* Where 1.29.2's boundary tint begins (#1676): the playable area in the fog texture's coordinates, (world - origin) /
+ * size as R_SetupTextureMatrix maps v_texcoord2. The map's own edge: SetCameraBounds moves the minimap's area only. */
+vec4_t R_FogBoundary(void) {
+    rect_t const area = R_W3PlayableWorld();
+    vec2_t const at = R_WorldOrigin(), size = R_WorldSize();
+    if (!tr.world || size.x <= 0 || size.y <= 0) return (vec4_t){ 0 };
+    return (vec4_t){ (area.x - at.x) / size.x, (area.y - at.y) / size.y, (area.x + area.w - at.x) / size.x,
+                     (area.y + area.h - at.y) / size.y };
 }
 
 /* The playable part of the fog grid, which spans the whole terrain. The minimap fog shader flips v, so uv's top is
