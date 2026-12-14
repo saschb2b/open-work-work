@@ -507,6 +507,7 @@ static const char slk_racial_goldmine_test_data[] =
     "C;Y5;X5;K1\n"
     "C;Y6;X1;K\"Aenc\"\n"
     "C;Y6;X2;K\"Aenc\"\n"
+    "C;Y6;X3;K120\n" /* Rng1 as 1.29.2 authors it: a Wisp boards within it plus the mine's collision (#1680) */
     "C;Y6;X4;K5\n"
     "C;Y7;X1;K\"Agl2\"\n"
     "C;Y7;X2;K\"Agl2\"\n"
