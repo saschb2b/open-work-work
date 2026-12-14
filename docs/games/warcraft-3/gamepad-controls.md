@@ -249,7 +249,7 @@ string and ordinary validation/targeting logic.
 * `renderer/r_draw.c`: pixel-space selection circle and radial-sector outlines.
 * `games/warcraft-3/game/hud/hud_commands.c` and `skills/s_build.c`: explicit
   construction-command metadata, sent in a shared UI flag.
-* `games/warcraft-3/game/g_commands.c`: permission-checked global rally,
+* `games/warcraft-3/game/player/g_commands.c`: permission-checked global rally,
   ranked town hall camera cycle and active attacker-cluster camera cycle.
 * `games/warcraft-3/share/config.cfg`: per-game defaults.
 
