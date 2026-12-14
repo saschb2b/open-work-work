@@ -12,7 +12,9 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 66 // v66: lobby_seat <team> moves a player within the map's forces, its own force to
+#define BZ_PROTOCOL_VERSION 67 // v67: entityState_t.flags EF_FRAME_CLOCK, a running animation the renderer advances
+                               // between snapshots (issue #1317); a v66 client would draw it from 10 Hz samples.
+                               // v66: lobby_seat <team> moves a player within the map's forces, its own force to
                                // the next open slot (issue #1204); a v65 server would not know the command.
                                // v65: local replay chooser actions. v64 would forward them instead of editing local files.
                                // v64: chooser fetchCommand opens directory rows on double click. v63 edits them as files.

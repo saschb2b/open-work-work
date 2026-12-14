@@ -19,10 +19,11 @@ Changing a doodad animation is presentation state only.  It does not turn the do
 JASS SetDoodadAnimation*
     -> match map doodads by rawcode and radius/rect
     -> resolve requested sequence from the registered MDX model
-    -> assign the sequence and begin at its authored first frame
+    -> assign the sequence and begin at its authored first frame, set EF_FRAME_CLOCK
     -> advance it through the normal server animation clock
     -> looping sequence, or any stand: wrap to the authored start
-    -> other non-looping sequence: hold the authored final frame and stop spawning new PRE2 particles (existing particles drain normally)
+    -> other non-looping sequence: hold the authored final frame, clear EF_FRAME_CLOCK and stop spawning new PRE2 particles (existing particles drain normally)
+    -> renderer: an EF_FRAME_CLOCK doodad's frame advances at render rate between two snapshots
 ```
 
 `animRandom=false` uses the ordinary first matching sequence.  `animRandom=true` chooses among numbered MDX variants that share the same logical animation sync point.
@@ -42,6 +43,47 @@ banner's terminal Death pose. 22 stock doodads have a non-looping stand, among t
 (`Stand` 136667..144667), `JZif`, `ZZcd` and the `stand hit` sequences of `BPtw`, `GPsh` and the `YP*` props. Only
 `YZef` and `YOlb` are measured against retail; the rest follow the same primary-tag rule. To list them, extract each
 `Doodads\Doodads.slk` model and read `SEQS` (name, interval, flags bit 0 = non-looping).
+
+## Render-rate frames
+
+The server advances `s.frame` once per tick, 100 ms of game time, and the renderer draws between the two latest
+samples. That sampled a 300 ms stand at three points: Tree Tag's `YOlb` bolt went 333, 433, 533 and back to 333,
+its layer alpha (read at the newer sample alone) sat on the transparent first frame for a whole tick of every three,
+and the pose lerped backwards from 533 to 333. 1.29.2 shows the bolt in every frame (#1317).
+
+1.29.2 plays animations every rendered frame, so the game marks a running doodad with `EF_FRAME_CLOCK` and the renderer
+advances its frame between the samples (owner decision, 2026-12-14). The server stays authoritative for which
+sequence plays, when it starts or changes and when it holds:
+
+| Owner | Does |
+|---|---|
+| `G_DoodadSetAnimation` (spawn's Stand, `SetDoodadAnimation*`) | sets `EF_FRAME_CLOCK` with the sequence |
+| `G_DoodadAnimationEnd` | clears it when a non-looping sequence holds its last frame (a stand replays and keeps it) |
+| client `V_AddClientEntity` | copies it to `RF_FRAME_CLOCK`, as every other `EF_` bit |
+| client `CL_AddEntities` | puts a clock entity on the moving list, so `CL_UpdateMovingEntity` copies both samples back every frame: the scene entity is reused between snapshots and the renderer writes the drawn frame into it |
+| `R_AdvanceFrameClocks` (`games/warcraft-3/renderer/mdx/r_mdx_clock.c`) | when both samples lie in one MDX sequence, draws `oldframe + lerpfrac * step`, the step forward across the loop when the newer sample is smaller; writes it to `frame` and `oldframe` so every track reads one frame |
+
+- **Pure interpolation of two samples**, so pause (the scene is not rebuilt, and a second render of the same frames
+  stays put), game speed (`lerpfrac` is scaled by `CS_TICK_MSEC`), save/load (the bit rides the raw edict record, save
+  220) and a late-joining LAN client (a first snapshot has `prev == current`) need nothing more. No new field: the
+  speed is in the samples.
+- **Samples in two sequences** (a script changed the animation) are drawn as before, the poses lerped by value.
+- **`MDLX_FrameHeld`** replaces the renderer's `oldframe == frame` "held" test: an `RF_FRAME_CLOCK` entity is never
+  held, so particles and ribbons keep emitting although both frames are equal.
+- **Doodads only.** Units, effects and destructables keep the sampled frames: their orders restart and blend
+  sequences mid-play, where a step back inside one sequence is a restart, not a loop, and their long sequences
+  interpolate well enough by pose. A script that restarts the very sequence a doodad already plays is drawn as running
+  forward to the end and over the loop within one 100 ms tick instead of cutting to the start.
+- **Known limit:** the server's wrap drops the overshoot (`M_MoveFrame` resets to `interval[0]`), so a sequence that
+  is not a multiple of 100 ms loops in whole ticks (250 ms plays in 300 ms) and the last stretch of each loop is drawn
+  slower. The `YOlb` stand is exactly 300 ms.
+
+Tests: `frame_clock.*` (`tools/oww.py test renderer-model 'frame_clock.*'`), `wc3_doodad_frame_clock.*` and
+`net.entity_delta_carries_the_frame_clock_flag_on_and_off` and
+`client_entities.a_frame_clock_entity_gets_its_two_samples_every_frame`. In a game, a probe copy of a stock map with
+three `YOlb` placed by the editor's [scripted control](../../editor/scripted-control.md) (`ed_choose YOlb`,
+`ed_place x y`, `ed_save`) shows the bolt in a burst of `screenshot N` shots spread over the tick; a plain
+`screenshot` lands right as a snapshot arrives (`lerpfrac` near 0) and biases a burst towards one phase.
 
 The special animation names `show` and `hide` toggle doodad presentation without changing pathing.  The retail `soundon`/`soundoff` special names are still outside the current doodad-audio implementation.
 
@@ -72,7 +114,8 @@ Automated coverage should verify:
 - `nearestOnly` changes one nearest matching doodad inside the radius;
 - `show`/`hide` are presentation-only;
 - non-looping sequences hold their final authored frame, except stands, which replay;
-- looping sequences wrap to their authored start.
+- looping sequences wrap to their authored start;
+- a running doodad carries `EF_FRAME_CLOCK` and a held one does not.
 
 Runtime verification for `Maps\Campaign\Prologue01.w3m` is to reach `gg_rct_Spot01`: the centre banner should play its death transition and smoke, while the Circle of Power ground marker remains.
 
