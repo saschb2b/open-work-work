@@ -237,7 +237,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 106: gameEvent_t.amount and the JASS context's eventAmount, fractional damage (native 246). */
 /* Browser version 107: gleaderboard_s loses its board label and value colours, kept per row (native 247). */
 /* Browser version 108: unitOrders_t.build_paid, a build order's cost taken at the order (native 248). */
-static uint32_t const save_version = 108;
+/* Browser version 109: a texttag's text holds 1024 bytes (native 249). */
+static uint32_t const save_version = 109;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -405,7 +406,8 @@ static uint32_t const save_version = 108;
  * colour the rows the board has, as 1.29.2 does, so only each row's colour is kept. */
 /* Version 248 adds unitOrders_t.build_paid: the pending build order took its cost when it was given, as 1.29.2
  * does, and gives it back if the worker never starts the site (#1704). Kept by the raw orders record. */
-static uint32_t const save_version = 248;
+/* Version 249 grows gtexttag_s.text to 1024 bytes (MAX_TEXTTAG_TEXT), as long as a multiboard cell's value. */
+static uint32_t const save_version = 249;
 
 #endif
 
