@@ -2520,6 +2520,7 @@ typedef struct {
     edict_t *failed_chase_target;
     uint32_t failed_chase_target_spawn, failed_chase_retry_at;
     uint32_t chase_unreachable_since; /* temporary unreachable child, not parent completion */
+    uint32_t react_end; /* ms; an Attack order on a unit acts from here, a ReactionDelay draw after it (#1511) */
 
     bool holding_position;
     /* Stop establishes a WC3 guard point. Automatic idle combat may leave
@@ -2843,6 +2844,7 @@ struct game_locals {
     /* Resolved MiscData gameplay constants; table defaults are applied once during initialization. */
     struct {
         float attackHalfAngle;
+        float reactionDelay; /* seconds; the most an Attack order waits before it acts (s_attack.c, #1511) */
         float maxCollisionRadius;
         /* The limits unit_effective_speed holds a speed to: a unit's, and a building type's (an uprooted Ancient). */
         float minUnitSpeed, maxUnitSpeed, minBldgSpeed, maxBldgSpeed;
@@ -3363,6 +3365,9 @@ struct level_locals {
      * service pass and left what that pass's budget still hands out. Not saved: requests pending at a save are served
      * at once after loading. */
     struct { uint32_t seq, served, left; } paths;
+    /* The game time (ms) of the timer expiry G_RunTimers is running, 0 outside one: an Attack order its callback gives
+     * waits its ReactionDelay draw from that moment, not from the tick's end (s_attack.c, #1511). Not saved. */
+    uint32_t timer_at;
     uint32_t framenum;
     uint32_t time;
     bool script_paused;

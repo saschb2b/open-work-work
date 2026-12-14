@@ -1004,6 +1004,7 @@ static void InitConstants(void) {
     float defend_deflection, guard_return_seconds, ethereal_ally, immune_resist, ethereal[8];
     Stb_IniCacheLoadFiles(&game.config.misc, miscdata_files);
     InitMiscValue("AttackHalfAngle", &game.constants.attackHalfAngle);
+    InitMiscValue("ReactionDelay", &game.constants.reactionDelay);
     InitMiscValue("MaxCollisionRadius", &game.constants.maxCollisionRadius);
     G_InitSpeedConstants();
     InitMiscValue("DecayTime", &game.constants.decayTime);
