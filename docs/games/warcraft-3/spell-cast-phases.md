@@ -408,8 +408,8 @@ The engine (`skills/s_arrow_cast.c`) begins the cast in `attack_melee` and `atta
 an armed arrow (`S_AttackArmOneShot`'s one-shot status). It keeps the cast in `unitState_t.arrow_cast` (save 221).
 EFFECT fires at the damage point in `damage_target` and `throw_missile`, with its triggers run at once through
 `G_RunEventsNow`. Black Arrow pays right after that; Searing and Cold pay when the arrow hits. FINISH and ENDCAST
-fire from `G_RunEntity` once `attack_cooldown_end_time` has passed. Our swing starts a frame after the order
-(#1437). A swing cut before its damage point ends with ENDCAST alone; retail's behaviour there is not measured.
+fire from `G_RunEntity` once `attack_cooldown_end_time` has passed. The swing of a ready unit in range and facing its
+target starts in the order call ([swing rate](attack-swing-rate.md), #1437). A swing cut before its damage point ends with ENDCAST alone; retail's behaviour there is not measured.
 Test: `games/warcraft-3/game/tests/t_arrow_spell_events.c`.
 
 The arrow is shot from its ability's `Rng`, not the weapon's range. `tools/parity/probes/arrow-cast-range.j` (#1445)
