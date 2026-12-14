@@ -230,22 +230,14 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
     }
     {
         uint32_t const level = MAX(1u, S_SpellLevel(ent, code));
-        float const cost = S_SpellNumber(code, ABILITY_NUMBER_COST, level);
         status_application_t application = {
             .buff = "BEim", .level = 1, .data = code,
             .source_ability = code, .source = ent, .rank = level,
             .buff_flags = WC3_STATUS_BUFF_TARGET_ART
         };
-        if (ent->mana.value < cost) return true;
-        status = unit_applystatus(ent, &application);
-        if (!status) return true;
-        /* Reserve the status slot before charging. A full status table must
-         * not consume the activation cost without enabling Immolation. */
-        if (!S_SpellSpendMana(ent, code, level)) {
-            status = unit_findstatus(ent, ID_IMMOLATION_STATUS);
-            if (status) unit_removestatus(ent, status, STATUS_REMOVE_SCRIPT);
-            return true;
-        }
+        /* Lighting it is an instant cast (AB_INSTANT, #1381): the cast paid the cost before this effect, as 1.29.2's
+         * FINISH read it spent. It paid here before, which the cast would now charge twice. */
+        if (!unit_applystatus(ent, &application)) return true;
         status = unit_findstatus(ent, ID_IMMOLATION_STATUS);
         if (status) {
             status->data = code;

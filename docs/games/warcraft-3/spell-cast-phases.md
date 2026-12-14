@@ -147,6 +147,18 @@ effect hides the Blademaster and ends his order, which cuts the cast, `ENDCAST` 
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
 every instant caster measured.
 
+Lighting Immolation or Mana Shield is such a cast (issue #1381; `build/retail/heroprobe.py nightelf` round 7 and
+`neutral` round 9). `immolation` and `manashieldon` fired CHANNEL, CAST, EFFECT, FINISH and ENDCAST inside the order
+call. FINISH already read the cost spent and Mana Shield's 10 s cooldown running; Immolation has none. A walking
+hero stopped, the order read nothing right after the call, and a hero still in another spell's cast point lost that
+cast (its ENDCAST before the toggle's events). Before, the engine turned the toggle on with no cast: no event, no
+cooldown, Mana Shield for free, and the order stayed current. Now both rows carry `AB_INSTANT`. Their on order, while
+the toggle is off, goes to `unit_immediate_spell_order` (`unit_instant_toggle_on` in `m_unit.c`), and so does the
+button's click (`spell_cmd`). Immolation's effect no longer pays its own cost. Off orders, an on order while the toggle
+is on, and Defend's orders stay plain toggles (unmeasured). Test: `wc3_instant_toggle_events.*`. heroprobe's round 6
+(`fire ok=0`) is Mana Burn's, whose order failed. Its mid-cast hero lit Immolation as its other spell, with the
+same five events.
+
 Its order is also over when the order call returns: `GetUnitCurrentOrder` read nothing right after
 `IssueImmediateOrder` for Avatar, Wind Walk and Bladestorm, and nothing 3 s later, though Bladestorm spins on for 5 s
 (hero probes, issue #1378). The engine publishes a targetless cast's order after the cast ran, so
