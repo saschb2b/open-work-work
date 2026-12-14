@@ -2999,7 +2999,12 @@ static void ai_follow_walk(edict_t *ent) {
         return;
     }
 
-    if (!ent->movement || standing) move_reset_progress(ent);
+    /* Fix (#1620): a walk starts afresh only when the follow has no movement record, as after it stood on its line.
+     * It also restarted on every tick its unit played stand, which since the walk stopped setting its animation
+     * here (7b47f3303) is every tick it waits for its route: each reset dropped the route and the closest-reachable
+     * approach worked out the tick before, so a follower of a unit it cannot reach stood in its pocket, 481 from
+     * the mate where 1.29.2's walked out to 358 (follow-stop.j f450). */
+    if (!ent->movement) move_reset_progress(ent);
     unit_changeangle(ent);
     if (ent->movement->flow_unreachable) {
         unit_setanimation(ent, "stand");

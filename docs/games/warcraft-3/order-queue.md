@@ -220,10 +220,17 @@ FollowRange 200 the gap 258 is wider and the far rule stops it at 262. `order_fo
 the line on it, as 1.29.2's 0.03 s updates stop within one update. Before, a follow begun beyond FollowRange + 64
 stopped at 364 (`FOLLOW_STOP_SLACK`) and one begun closer at FollowRange: 293 from 320, standing from 200.
 
-`follow-stop.j` f450 has an obstacle between the two: 1.29.2's follower walked round and stood 358, the engine's
-stands at 481, because its radius-31 flow field from the mate does not reach the follower's start
-([#1620](https://github.com/saschb2b/open-work-work/issues/1620)). Not measured: `StructureFollowRange` (100, a
-structure's footprint distance, unchanged). Test: `wc3_follow_stop.*`.
+`follow-stop.j` f450 cannot reach its mate at all ([#1620](https://github.com/saschb2b/open-work-work/issues/1620)):
+the radius-31 placement grid (the same in 1.29.2 and the engine) shuts the
+follower's pocket and its corridor (x 1888 to 1904, a dead end at y -1632) off from the mate's ground (from y -1680).
+1.29.2's follower walked east to (1892, -1231) in 0.4 s, down the corridor, and stood 358 off at (1899, -1344) at
+0.9 s, its order still `move`. The engine's walks the same way to 362 at (1894, -1337) at 0.95 s: the partial local
+route and then the closest-reachable approach (`flow_fallback_approach`) lead it, and the follow line stops it.
+Before, it stood at 481: `ai_follow_walk` called `move_reset_progress` on every tick its unit played stand, which
+since 7b47f3303 (the walk no longer set its animation there) is every tick it waits for a route. Each reset dropped
+the route and the approach of the tick before. A follow walk now restarts only without a movement record, as after
+it stood on its line. Not measured: `StructureFollowRange` (100, a structure's footprint distance, unchanged).
+Tests: `wc3_follow_stop.*`, `wc3_follow_unreachable.*`.
 
 ### How a follow trails a unit that moves
 
