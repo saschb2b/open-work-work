@@ -576,6 +576,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_fdf.c \
 	$(WC3_TEST_DIR)/test_menu_fonts.c \
 	$(WC3_TEST_DIR)/test_menu_hotkeys.c \
+	$(WC3_TEST_DIR)/test_menu_hotkeys_plate.c \
 	$(WC3_TEST_DIR)/test_menu_join_in_progress.c \
 	$(WC3_TEST_DIR)/test_menu_kern_pairs.c \
 	$(WC3_TEST_DIR)/test_menu_observer_delay.c \
