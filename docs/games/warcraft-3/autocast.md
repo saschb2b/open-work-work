@@ -389,6 +389,15 @@ every attack had it. Test: `t_autocast_attack_order.c`.
 
 A sense is the ability's reason to cast by itself, and only autocast asks it: "a unit with something to dispel", "a friendly unit". A player's cast is not held to it.
 
+**Heal looks as far as the caster's acquire** (#1697). 1.29.2's Priest (Heal range 250), with Footman A wounded 150
+away and Footman B wounded 400 away, healed A at 0.6, 2.1, 3.6, 5.2 and 6.7 s until it was full, then B at 8.7 s
+and every 1.5 s after (probe `unit-autocast-idle.j`, rows `heal`, `heal-far100`, `heal-near300`). The engine
+searched only the cast range and left B wounded. For `CAbilityHeal` (Ahea and its creep rows) `autocast_acquire`
+searches out to `max(Rng, UnitWeapons acquire)`, still nearest first, and a target beyond the cast range is given
+through `S_IssueUnitTargetSpell`, which walks into range as a player's order does. Only 400 is measured: the rule
+that the reach is the type's `acquire` measured centre to centre is borrowed from [Raise Dead](raise-dead.md), whose
+search is the acquire. The other autocasts still search their cast range. Test: `t_autocast_heal_reach.c`.
+
 ### The order of an autocast cast
 
 **An autocast cast issues its spell's target order first, as a click does** (#1610). 1.29.2 measured with
