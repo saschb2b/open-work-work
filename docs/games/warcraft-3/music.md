@@ -232,6 +232,13 @@ sound on, after `StartSound` too, and `SetSoundDuration` changes nothing readabl
 `gsound_t.duration` and still times `TriggerWaitForSound`, and a sound whose file has no length answers it (not
 measured; 1.29.2 read 0 for a missing file that set nothing).
 
+`GetSoundIsPlaying(s)` is the game's own answer from the handle (`G_JassSoundIsPlaying`, `audio/g_sound.c`), not
+the mixer's: true from `StartSound` until that length has passed, for a looping sound until `StopSound`, never for a
+file without a length. `StopSound` clears `gsound_t.started`, so it reads false at once, as 1.29.2 does (#1836);
+a stopped sound's `TriggerWaitForSound` then waits as for one never started. Not modelled: 1.29.2 kept reading true
+about 0.3 s past the length (GoodJob.wav, 2548 ms, false at +2.85 s), and `GetSoundIsLoading` reads true for 50 to
+200 ms after the first `StartSound` of a file while 1.29.2 loads it; ours always answers false.
+
 ## Playlist Behavior
 
 The generic client stores at most 32 resolved paths for one active playlist. `random=true` affects only the initial selection. After the client reports the chosen track with `music_selected`, retained server state records that exact index and marks the current session sequential while leaving the stored map policy unchanged.
