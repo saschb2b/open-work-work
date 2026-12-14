@@ -78,6 +78,10 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 231 (browser 91) adds `unitState_t.autocast_scan` (#1247, [the idle scan](autocast.md#the-idle-scan)): the
+time of an idle unit's next autocast scan, every 3 s from its creation and moved by each order. 0 reads as the
+unit's `spawn_time`.
+
 Version 230 (browser 90) adds `unitOrders_t.react_end` (#1511, [attack reaction delay](attack-reaction-delay.md)):
 the moment an Attack order on a unit acts after its random `ReactionDelay` wait, with the `attack_move_react` move
 the unit stands in until then.

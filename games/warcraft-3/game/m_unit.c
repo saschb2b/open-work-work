@@ -987,12 +987,19 @@ edict_t *G_GetIssuedOrderTarget(edict_t const *self) {
     return target;
 }
 
+/* A published order restarts the unit's idle autocast scan a frame later: 1.29.2's Priest given healon at 1.00 s
+ * ordered its Heal at about 1.14 s, off its 3 s scan (autocast-cadence.j, #1247). The scan ran on regardless before. */
+static void unit_restart_autocast_scan(edict_t *self) {
+    if (self->unit_state) self->unit_state->autocast_scan = level.time + FRAMETIME;
+}
+
 void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *point,
                                uint32_t issuer_player, cstring_t debug_order) {
     if (!self || self->s.number >= MAX_ENTITIES || !point) return;
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
     issued_order_ended[self->s.number] = false;
+    unit_restart_autocast_scan(self);
     issued_order_target_valid[self->s.number] = false;
     issued_order_points[self->s.number] = *point;
     issued_order_point_valid[self->s.number] = true;
@@ -1017,6 +1024,7 @@ void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
     issued_order_ended[self->s.number] = false;
+    unit_restart_autocast_scan(self);
     issued_order_target_valid[self->s.number] = false;
     issued_order_point_valid[self->s.number] = false;
     G_PublishEventWithValue(self, EVENT_PLAYER_UNIT_ISSUED_ORDER, NULL, (int32_t)order_id);
@@ -1029,6 +1037,7 @@ void G_PublishIssuedTargetOrder(edict_t *self, uint32_t order_id, edict_t *targe
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
     issued_order_ended[self->s.number] = false;
+    unit_restart_autocast_scan(self);
     issued_order_point_valid[self->s.number] = false;
     issued_order_target_valid[self->s.number] = false;
     if (target && target->s.number < globals.num_edicts &&

@@ -2621,6 +2621,7 @@ typedef struct {
     float mana_regen_bonus; /* research/permanent mana regeneration modifiers */
     uint32_t pause_count; /* nested BlzPauseUnitEx stuns; UNIT_FLAG_PAUSED holds while any remain */
     uint32_t unpaused; /* level.time PauseUnit last let the unit go, 0 never: its idle beat counts from there (#946) */
+    uint32_t autocast_scan; /* ms; the idle autocast's next scan, 0 for its spawn_time; an order sets it (#1247) */
     doodadHero_t hero; /* authored/native Hero progression; zero for ordinary units */
     cstring_t proper_name; /* selected runtime Hero name; persists independently of the unit type's name list */
     cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
@@ -4308,6 +4309,8 @@ bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code);
 bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled);
 void G_ApplyDefaultAutocast(edict_t *ent);
 bool G_TryUnitAutocast(edict_t *ent);
+#define AUTOCAST_SCAN_PERIOD 3000 // ms; 1.29.2's idle Heal, Slow and Curse came on a 3.0 s scan from creation (#1247)
+bool G_TryUnitIdleAutocast(edict_t *ent);
 bool G_TryUnitCombatAutocast(edict_t *ent);
 bool G_TryUnitSwingAutocast(edict_t *ent);
 

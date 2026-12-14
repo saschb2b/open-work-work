@@ -275,16 +275,49 @@ Test: `t_creep_autocast_off.c`.
 
 ## Acquisition ordering
 
-`ai_stand()` retains the existing staggered acquisition cadence. At an acquisition slot it now performs:
+`ai_stand()` tries the unit's autocast first, on the idle scan below, and its attack acquisition at the staggered
+acquisition slot (every 500 ms at the unit's phase):
 
 ```text
-try enabled autocast abilities
+idle scan due: try enabled autocast abilities
     -> if one starts an order, stop
-otherwise
-try normal automatic attack acquisition
+acquisition slot: try enabled autocast abilities if the scan is due, then normal automatic attack acquisition
 ```
 
 This lets a worker with an attack prefer a valid Auto Repair target over an enemy when both are available. Units with no attack can still autocast because the autocast pass occurs before the attack-capability early return.
+
+### The idle scan
+
+**An idle unit's autocast comes on a scan every 3.0 s from its creation, not at every acquisition slot**
+([#1247](https://github.com/saschb2b/open-work-work/issues/1247)). 1.29.2 measured with
+`tools/parity/probes/autocast-cadence.j`, `autocast-cadence-2.j` and `autocast-foe-cadence.j` (December 2026; the
+cast's order comes about 0.5 s before its effect, the cast point):
+
+| Case | Heal or debuff effect |
+| --- | --- |
+| eight idle Priests, their paused Footmen wounded 0 to 1.75 s after creation, and two wounded under Heal's 25 | all at 3.52 s after creation |
+| Priests made at 0, Footmen wounded at 3.0, 4.0 to 6.0, 7.0 and 8.0 s | 3.52, 6.52, 9.52 s |
+| a Priest made at t beside a Footman already wounded | t + 0.52 s (0.57 and 0.62 for t = 5 and 6 s) |
+| attackless Sorceresses (Slow) and Banshees (Curse), an enemy attacking their Peasant from 3.5 to 5.75 s | ordered at 6.03 s |
+| the same, the enemy from 7.25 s | ordered at 9.03 s |
+| a Priest with Heal off, healon at 1.00 s, its Footman wounded at 0 | 1.63 s |
+| a Priest ordered to move 20 at 0.5 s, its Footman wounded then | 1.39 s |
+
+`unitState_t.autocast_scan` (saved, version 231) holds the next scan, 0 for the unit's `spawn_time`.
+`G_TryUnitIdleAutocast` (`s_skills.c`) tries the autocast once the time is past it, then moves it on by whole 3 s
+periods (`AUTOCAST_SCAN_PERIOD`). Every published order (`unit_restart_autocast_scan`, `m_unit.c`) moves it to the next
+frame. So does a cast, to its cooldown's end if that is later, which keeps 1.29.2's heal every 1.53 s: the Priest's
+and the creep's Heal heals again as its 1 s cooldown is ready. `ai_stand` calls it every frame before the acquisition
+slot, and `G_UnitAcquire` calls it in place of `G_TryUnitAutocast`. The engine tried at every slot before, 0.25 to
+0.8 s after the need arose.
+
+The combat turn below is on the same scan. In 1.29.2 a Priest attack-moving from 0 healed an ally hurt at 1.0 s at
+3.1 s (`heal-repeat.j`): the order's restart at 0.1 s and one period. One ordered to attack-move as the ally was hurt
+healed 0.02 s after the order. The engine healed at its next 500 ms slot. The 3 s a debuff caster waits after it was made
+([Not in the caster's first 3 s](#not-in-the-casters-first-3-s)) is this scan: the Footmen of `aq2.j` arrived 0.3 to
+0.5 s after the casters, past the scan at their creation, and were slowed at the next one, 3.03 s; a caster made
+beside a foe already attacking casts at once. Not measured: a unit on Hold Position, which does not call the generic
+autocast, and what 1.29.2 does at a scan that falls in a cooldown. Test: `t_autocast_scan.c`.
 
 Hold Position has stable persistent no-chase state, channel interruption, queue replay, and command-card engagement, but its own stand still does **not** call generic autocast: the `A_AUTOCAST_ACQUIRE` contract has no movement-policy input and several ability implementations own their own approach/order behavior. The walk thinkers of Patrol and Follow do not call it either. What every one of them shares is the attack loop, which has the combat turn below.
 
@@ -292,7 +325,7 @@ Hold Position has stable persistent no-chase state, channel interruption, queue 
 
 A unit that is fighting gets the same opportunity as an idle one. Until this was added, a caster that had acquired a target attacked until the target died and only then had one autocast turn, and an army that travelled by attack-move, as every computer army does (`g_bot.c`), cast nothing on the way.
 
-`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 500 ms at the unit's own phase, [acquisition timing](neutral-creep-guard.md#acquisition-timing)) and is called from five thinkers in `s_attack.c`:
+`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. Its autocast runs on [the idle scan](#the-idle-scan), checked every frame; the spells of a computer's or a creep's unit (`S_TryUnitAICast`) keep `ai_stand`'s acquisition slot (`G_ShouldAcquireThisFrame`: every 500 ms at the unit's own phase, [acquisition timing](neutral-creep-guard.md#acquisition-timing)). It is called from five thinkers in `s_attack.c`:
 
 | Thinker | When | After a cast |
 | --- | --- | --- |
@@ -389,7 +422,15 @@ than the caster with an attack target. The engine took any unit of the side in r
 
 #### Not in the caster's first 3 s
 
-A caster orders no Slow, Curse or Faerie Fire autocast in its first 3 s. Measured with probe maps `aq2.j` and
+**The wait is the autocast scan, not an age** ([#1247](https://github.com/saschb2b/open-work-work/issues/1247)). A
+caster made beside an enemy already attacking its side casts at its first scan, right after it is made
+(`tools/parity/probes/autocast-birth-foe.j`): Sorceresses made at 1.0, 1.5 and 2.0 s, with their attack or without
+it, ordered Slow 0.03 s after they were made, and Priests made beside a wounded Peasant ordered Heal 0.03 s after. The
+casters below met their foes 0.3 to 0.5 s after they were made, past that first scan, and so cast at the next, 3 s
+on ([the idle scan](#the-idle-scan)). `AUTOCAST_FOE_AGE`, a 3000 ms age before `S_AutocastFoeSense` took a target,
+is gone. Not explained: the Shaman's Bloodlust at 1.67 s below, off the scan.
+
+A caster whose foes came after it was made ordered its first Slow, Curse or Faerie Fire 3 s after. Measured with probe maps `aq2.j` and
 `aq4.j` (run through `tools/oww.py retail`): each caster of player 0 had two enemy Footmen made 0.3 or 0.5 s after it,
 which it fought from then on, and the effect time minus the caster's cast point (`castpt`) is when the cast was ordered:
 
@@ -401,10 +442,8 @@ which it fought from then on, and the effect time minus the caster's cast point 
 | Sorceress at 0.5, 1, 2, 3 s | 3.98, 4.48, 5.52, 6.52 s | 0.45 s | 3.03-3.07 s |
 
 Friendly autocasts were not held: a Priest made at initialization healed at 0.52 s, a Shaman's Bloodlust went out at
-1.67 s, and the units fought from 0.4-1.0 s on. `S_AutocastFoeSense` (`s_spell.c`) takes no target before
-`AUTOCAST_FOE_AGE` (3000 ms) after the caster's `spawn_time`; units placed with the map are made at 0. Before issue
-#737 the first acquisition slot cast. Not measured: Frost Armor, Abolish Magic, Parasite and Web, which keep no wait.
-Test: `t_autocast_birth_delay.c`.
+1.67 s, and the units fought from 0.4-1.0 s on. Before issue #737 the first acquisition slot cast. Tests:
+`t_autocast_birth_delay.c` (a caster made beside a foe), `t_autocast_scan.c` (foes made after it).
 
 ### Not on a unit that has the buff
 
