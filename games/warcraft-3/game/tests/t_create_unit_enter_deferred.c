@@ -1,8 +1,7 @@
 #ifdef BZ_TESTS
 /* 1.29.2 evaluates a region-enter filter inside CreateUnit but runs the trigger's condition and actions on the event
  * pass after the script (#1275, probe create-unit-enter.j: make, filter, refuse, made for both units, then cond and act
- * for each). Ours ran condition and actions inside CreateUnit too. The tail is only counted: 1.29.2 runs each
- * condition with its actions, ours every condition first (#1315). */
+ * for each). Ours ran condition and actions inside CreateUnit too. */
 #include "test.h"
 #include "../g_local.h"
 
@@ -42,10 +41,9 @@ TEST(wc3_create_unit_enter_deferred, filter_runs_inside_create_unit_and_actions_
         "  set g_log = g_log + \"act \" + cued_name(GetTriggerUnit()) + \"|\"\n"
         "endfunction\n"
         "function cued_verify takes nothing returns nothing\n"
-        "  local string head = \"make foot|filter foot|refuse foot|made foot|make pea|filter pea|refuse pea|made pea|\"\n"
-        "  local integer n = StringLength(head)\n"
-        "  call BJassAssert(SubString(g_log, 0, n) == head, \"[\" + g_log + \"]\")\n"
-        "  call BJassAssert(StringLength(g_log) == n + StringLength(\"cond foot|act foot|cond pea|act pea|\"), \"[\" + g_log + \"]\")\n"
+        "  local string want = \"make foot|filter foot|refuse foot|made foot|make pea|filter pea|refuse pea|made pea|\"\n"
+        "  set want = want + \"cond foot|act foot|cond pea|act pea|\"\n"
+        "  call BJassAssert(g_log == want, \"[\" + g_log + \"]\")\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  local region r = CreateRegion()\n"

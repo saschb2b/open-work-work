@@ -1,7 +1,6 @@
 #include <float.h>
 #include "g_local.h"
 
-bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *event);
 bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit);
 bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit);
 
@@ -9,12 +8,14 @@ bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit);
  * operation, not a physical filesystem path or a script-selectable scope. */
 static char save_basic_filename[MAX_PATHLEN];
 static bool save_event_dispatching;
-static bool events_now; /* G_RunEventsNow: a trigger's actions run inside the dispatch, not on the frame's pass */
+static bool events_now; /* inside G_RunEventsNow, from a native: region-enter events wait for the frame's pass */
 
-/* A queued event reaches one of its triggers: the actions run on the frame's jass_runevents pass, or at once from
- * G_RunEventsNow, as retail runs them inside the call that caused them. */
+/* A queued event reaches one of its triggers: its condition and then its actions run before the next trigger's turn,
+ * on the frame's pass as from G_RunEventsNow. 1.29.2 did so: an action that disabled a later trigger kept that
+ * trigger's condition from running (#1315, probe event-pass-order.j). The pass used to evaluate every condition first
+ * and run the actions afterwards from jass_runevents. */
 static bool event_call(trigger_t *trigger, gameEvent_t const *evt) {
-    return events_now ? jass_calltriggerevent_now(level.vm, trigger, evt) : jass_calltriggerevent(level.vm, trigger, evt);
+    return jass_calltriggerevent_now(level.vm, trigger, evt);
 }
 
 cstring_t G_GetSaveBasicFilename(void) { return save_basic_filename; }
