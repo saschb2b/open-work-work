@@ -1357,35 +1357,35 @@ uint32_t SaveGameCache(jass_t *j) {
  * player whose client is the server's own; a guest's store stays on the guest's machine. Every lane's store used to
  * land and the last, Player(27)'s, won: the GetHost idiom (store GetPlayerId(GetLocalPlayer()) + 1, sync, read) named
  * "Player 28" Troll And Elves' map chooser where retail named the host. A dedicated server has no host machine.
- * The Preload record is the host machine's file in the same way (Preload below). */
-static bool G_ReachesHostMachine(void) {
+ * Preload's file is the host machine's too. */
+static bool G_OnHostMachine(void) {
     edict_t *ent = currentplayer ? PLAYER_ENT(currentplayer) : NULL;
     return !currentplayer || (ent && gi.ClientIsLocal(ent));
 }
 uint32_t StoreInteger(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    if (G_ReachesHostMachine()) G_GameCacheStoreInteger(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkinteger(j, 4));
+    if (G_OnHostMachine()) G_GameCacheStoreInteger(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkinteger(j, 4));
     return 0;
 }
 uint32_t StoreReal(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    if (G_ReachesHostMachine()) G_GameCacheStoreReal(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checknumber(j, 4));
+    if (G_OnHostMachine()) G_GameCacheStoreReal(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checknumber(j, 4));
     return 0;
 }
 uint32_t StoreBoolean(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    if (G_ReachesHostMachine()) G_GameCacheStoreBoolean(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkboolean(j, 4));
+    if (G_OnHostMachine()) G_GameCacheStoreBoolean(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkboolean(j, 4));
     return 0;
 }
 /* StoreUnit and StoreString answer whether the store succeeded; a guest's store succeeds on the guest's machine. */
 uint32_t StoreUnit(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
     edict_t *unit = jass_checkhandle(j, 4, "unit");
-    return jass_pushboolean(j, !G_ReachesHostMachine() || G_GameCacheStoreUnit(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), unit));
+    return jass_pushboolean(j, !G_OnHostMachine() || G_GameCacheStoreUnit(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), unit));
 }
 uint32_t StoreString(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    return jass_pushboolean(j, !G_ReachesHostMachine() || G_GameCacheStoreString(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkstring(j, 4)));
+    return jass_pushboolean(j, !G_OnHostMachine() || G_GameCacheStoreString(cache, jass_checkstring(j, 2), jass_checkstring(j, 3), jass_checkstring(j, 4)));
 }
 uint32_t SyncStoredInteger(jass_t *j) {
     (void)jass_checkhandle(j, 1, "gamecache");
@@ -2192,31 +2192,34 @@ uint32_t Cheat(jass_t *j) {
 /* itvexesme and strengthandhonor typed into single-player chat (g_chat_cheats.c). */
 uint32_t IsNoVictoryCheat(jass_t *j) { return jass_pushboolean(j, G_ChatCheatOn(CHAT_CHEAT_NO_VICTORY)); }
 uint32_t IsNoDefeatCheat(jass_t *j) { return jass_pushboolean(j, G_ChatCheatOn(CHAT_CHEAT_NO_DEFEAT)); }
-/* Native asset preloading is not modeled; the call is recorded for PreloadGenEnd (g_preload.c). The record and the
- * file stand for the host machine's, so a call in one player's context (a GetLocalPlayer() branch, or a run per
- * player for a per-player string) reaches them only from the host's (G_ReachesHostMachine). Every lane's line used to
- * be recorded: a probe's "local=" + I2S(GetPlayerId(GetLocalPlayer())) wrote 28 lines where 1.29.2 writes one, and a
- * guest's save-code branch wrote the host's file (#1402). */
+/* Native asset preloading is not modeled; the call is recorded for PreloadGenEnd (g_preload.c). */
 uint32_t Preload(jass_t *j) {
-    if (G_ReachesHostMachine()) G_PreloadRecord(jass_checkstring(j, 1));
+    /* Every 1.29.2 machine writes its own Preload file, so the host's holds only the host's line of a per-player
+     * string (#1402); the server's one record stands in for the host machine's, as the game cache does. A per-player
+     * argument runs this once per lane, and every lane's line used to go into the record. */
+    if (G_OnHostMachine())
+        G_PreloadRecord(jass_checkstring(j, 1));
     return 0;
 }
 uint32_t PreloadEnd(jass_t *j) {
     //float timeout = jass_checknumber(j, 1);
     return 0;
 }
+/* PreloadGen* in one player's context touch the record only from the host's too: a guest's save-code branch
+ * (PreloadGenClear, Preload, PreloadGenEnd under GetLocalPlayer()) cleared the host's record and wrote the host's
+ * file under the guest's name, without its lines. */
 uint32_t PreloadGenClear(jass_t *j) {
     (void)j;
-    if (G_ReachesHostMachine()) G_PreloadGenClear();
+    if (G_OnHostMachine()) G_PreloadGenClear();
     return 0;
 }
 uint32_t PreloadGenStart(jass_t *j) {
     (void)j;
-    if (G_ReachesHostMachine()) G_PreloadGenStart();
+    if (G_OnHostMachine()) G_PreloadGenStart();
     return 0;
 }
 uint32_t PreloadGenEnd(jass_t *j) {
-    if (G_ReachesHostMachine()) G_PreloadGenEnd(jass_checkstring(j, 1));
+    if (G_OnHostMachine()) G_PreloadGenEnd(jass_checkstring(j, 1));
     return 0;
 }
 uint32_t PreloadRefresh(jass_t *j) {

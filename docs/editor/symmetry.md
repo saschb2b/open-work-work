@@ -85,8 +85,8 @@ confirm* (one undo step takes the whole symmetry back, so no dialog stands befor
 *feedforward* too: the axes follow the pointer before the press commits them. Its rows, entries and toasts are English
 for the same reason as the qualifiers.
 
-**Not built** (issue #550): the mirrored and turned pastes of a selection with terrain on the clipboard
-([cut, copy and paste](clipboard.md)).
+For one part of a map rather than the whole, copy it with its terrain under the Terrain palette and use the Edit
+menu's Mirror Paste and Rotate Paste ([cut, copy and paste](clipboard.md#what-a-map-maker-does)).
 
 ## Brush size
 

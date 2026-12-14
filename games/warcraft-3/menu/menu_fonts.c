@@ -5,13 +5,15 @@
  * the Options screen's Chat Support menu, where the player picks one face for all text. This engine gives every one
  * of them to the renderer as a per-glyph fallback instead, so a Korean or Chinese map reads without a setting
  * (docs/font-fallback.md). It also hands the renderer the character pairs 1.29.2's text engine sets apart by whole
- * pixels in every font (docs/text-glyph-spacing.md).
+ * pixels in every font, and the size a text tag scales its steps from (docs/text-glyph-spacing.md).
  */
 
 #include "menu_local.h"
 
 #define MAX_CHAT_FONTS 8 // fonts; the renderer's fallback limit; 1.29.2 lists four besides the default
 #define CHAT_FONT_SECTION "[ChatFonts]" // MiscUI.txt section that names the faces
+#define UI_TEXTTAG_STEP_HEIGHT 0.05f // tag height; 1.29.2 scales every tag's whole-pixel steps from this tag's, 36 px
+                                     // high at 720 lines; its kerns at 600 to 1080 lines fit this at each (#1403)
 
 /* The pairs 1.29.2 moves past their truncated font kern, by code point. Its "11" covers a pixel more than "17" or
  * "00" with every pair kerned alike, and with no kerns and the cmap entries of 1 and B swapped, so the pixel follows
@@ -60,8 +62,11 @@ void UI_LoadFontFallbacks(void) {
     renderer->SetFontFallbacks(names, count);
 }
 
-/* Hand the renderer ui_kern_pairs, for every font it draws. */
+/* Hand the renderer ui_kern_pairs, for every font it draws, and the font size of a UI_TEXTTAG_STEP_HEIGHT tag, the
+ * font a text tag of that height draws with (g_multiboard.c), whose steps every tag scales. */
 void UI_SetKernPairs(void) {
     refExport_t *renderer = mi.GetRenderer ? mi.GetRenderer() : NULL;
-    if (renderer) renderer->SetKernPairs(ui_kern_pairs, sizeof(ui_kern_pairs) / sizeof(*ui_kern_pairs));
+    if (!renderer) return;
+    renderer->SetKernPairs(ui_kern_pairs, sizeof(ui_kern_pairs) / sizeof(*ui_kern_pairs));
+    renderer->SetTextStepReference((uint32_t)(UI_TEXTTAG_STEP_HEIGHT * UI_BASE_HEIGHT * UI_FONT_COORD_SCALE + 0.5f));
 }

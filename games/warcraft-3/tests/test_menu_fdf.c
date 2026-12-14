@@ -359,6 +359,7 @@ static font_t *test_load_font(cstring_t name, uint32_t size) {
 }
 static void test_set_font_fallbacks(cstring_t const *files, uint32_t count) { (void)files, (void)count; }
 static void test_set_kern_pairs(kernPair_t const *pairs, uint32_t count) { (void)pairs, (void)count; }
+static void test_set_step_reference(uint32_t size) { (void)size; }
 
 static vec2_t test_get_text_size(drawText_t const *draw_text) {
     if (fake_wide_text && draw_text && draw_text->text && !strcmp(draw_text->text, fake_wide_text) &&
@@ -474,6 +475,7 @@ refExport_t *test_get_renderer(void) {
         .LoadFont = test_load_font,
         .SetFontFallbacks = test_set_font_fallbacks,
         .SetKernPairs = test_set_kern_pairs,
+        .SetTextStepReference = test_set_step_reference,
         .GetWindowSize = test_get_window_size,
         .GetUISceneRect = test_get_scene_rect,
         .DrawImageEx = test_draw_image_ex,
