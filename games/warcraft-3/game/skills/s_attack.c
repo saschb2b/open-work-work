@@ -1859,6 +1859,10 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
      * live channel, or walk to it and lose the channel. A player's or a script's Attack cancels the channel first
      * (S_OrderAttack); stun, death and silence end it as before (spell_run_frame). */
     if (S_SpellIsChanneling(self)) return;
+    /* Fix (#1335): an automatic attack also leaves a cast alone, from its turn to the end of its backswing. A caster
+     * struck in its cast point answered the blow and lost its cast, effect and cooldown with it; one struck in its
+     * backswing cut it short. 1.29.2's Paladin, struck all through Holy Light, held its whole 1.67 s castbsw. */
+    if (origin != ATTACK_ORDERED && S_SpellIsCasting(self)) return;
     /* Beginning an attack is incompatible with Shadow Meld. This path is used
      * by explicit attacks, ordinary acquisition, and the automatic retaliation
      * issued by T_Damage(), so clear both invisibility and the explicit Hide

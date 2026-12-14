@@ -213,6 +213,17 @@ order fell on the swing, the backswing and the pause between swings:
 
 The engine takes the order in every phase as well (`wc3_summon_from_attack.*`).
 
+### A caster struck during its cast
+
+A blow does not end a cast. The hero probe (`build/retail/heroprobe.py human`, issue #1335) had an enemy Footman
+strike a Paladin all through Holy Light. The Paladin held its whole cast, EFFECT 0.59 s and ENDCAST 2.25 s after
+the order (castpt 0.5, castbsw 1.67), whether it had stood, walked, attacked or cast before the order. The engine's
+caster answered the first blow with its retaliation attack, which replaced `spell_cast_move`. A blow in the cast
+point lost the cast (no effect, no mana, no cooldown), and a blow in the backswing ended it there (ENDCAST at
+0.80 s). `order_attack_internal` now takes no automatic attack (retaliation, acquisition, a call for help) while
+`S_SpellIsCasting` holds, from the turn to the end of the backswing, as it already took none during a channel. An
+Attack the player or a script orders still cuts the cast. The caster answers the next blow once its cast is over.
+
 ### Not yet modelled
 
 - During the turn the caster plays its stand animation, and its cast pose is always `spell`, not the ability's
