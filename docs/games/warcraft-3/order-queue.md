@@ -157,6 +157,14 @@ clears the mark. Trigger responses read their [own event](trigger-events.md#the-
 order of an idle unit that auto-acquires a target (Open Work Work: 0). The mark is not saved; neither is the issued
 record, so a loaded game reads 0 for every unit.
 
+**A paused unit reads 851973** ([#1454](https://github.com/saschb2b/open-work-work/issues/1454),
+`tools/parity/probes/pause-current-order.j`). In 1.29.2, `GetUnitCurrentOrder` read 851973 for an idle Footman and
+for a moving one from the `PauseUnit(u, true)` call on, and still in the call that unpaused them. At the next
+0.05 s tick it read 0 and the move (851986) again: the move went on. The `GetUnitCurrentOrder` native returns
+`ORDER_ID_PAUSED` while `UNIT_FLAG_SCRIPT_PAUSED` is set and in the frame `unitState_t.unpaused` names. The game's own
+reads (`G_GetCurrentOrderId`) see the real order. Not measured: what a stunned unit reads, or one paused by an ability
+rather than `PauseUnit`. Test: `wc3_pause_current_order.*`.
+
 ## Replacement, Stop, Hold, and death
 
 A normal queue-aware Move/Attack/Smart order clears the pending FIFO before starting. This gives the expected replacement behavior:
