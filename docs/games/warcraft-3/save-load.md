@@ -118,6 +118,11 @@ Version 254 (browser 114) adds `goldMine_t.entered` (#1900, [mining gold](harves
 the level time a worker went into the mine, which it leaves the mining duration later; it replaces the worker's
 `ent->wait` countdown. A plain value in the raw component record; `wc3_mine_stay.a_save_keeps_the_entry_time`.
 
+Version 255 (browser 115) appends `volcano_rock_launch` and `volcano_rock_land_wait` to the callback roster (#1833,
+[Volcano](volcano.md)). Each rock is a thinker: its `goalentity` and `resources` name the wave thinker (by `serial`)
+until it leaves, `freetime` is its launch and then its landing, and `damage` is the spell level. The wave thinker no
+longer keeps DataD/DataE/DataF in `velocity`, `damage` and `health`. `wc3_volcano_rocks.a_save_keeps_the_rocks`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
