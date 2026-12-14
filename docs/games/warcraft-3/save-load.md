@@ -85,6 +85,10 @@ Version 236 (browser 96) adds `edict_t.facegoal`, `facestep` and `facefrom` (#15
 a unit's timed turn, its goal, the radians each 0.03 s update turns and the call's moment. A `facestep` of 0 is no
 turn.
 
+Version 237 (browser 97) adds `unitOrders_t.acquire_held` (#1521, [the hold after an instant
+cast](instant-cast-acquire-hold.md)): an instant cast or a toggle ended the unit's order, and it acquires nothing by
+itself until its next ordinary order. The raw `unitOrders_t` record keeps it.
+
 Version 234 (browser 94) adds `unitState_t.autocast_scan` (#1247, [the idle scan](autocast.md#the-idle-scan)): the
 time of an idle unit's next autocast scan, every 3 s from its creation and moved by each order. 0 reads as the
 unit's `spawn_time`.

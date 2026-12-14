@@ -315,6 +315,21 @@ it is a destructable (the game's `PathingEntityIsIgnored`). Spell thinkers and
 missiles keep an Area or a hit radius in `collision`. When any bake ran during
 Stampede, its emitter closed a square twice its Area wide, and `CreateUnit`
 placed the next units up to 1100 from the point it was asked for (#1543).
+The edicts that lost their stamp, found with `git grep -n "collision = " games/warcraft-3/game`:
+
+- **Spell thinkers keeping an Area:** Stampede and its lizards, Blizzard and the other
+  `s_area_spell.c` spells, Volcano, Monsoon, Flame Strike, Healing Spray, Cluster
+  Rockets, Siphon Mana, Rain of Chaos, Cloud, Burning Oil's ground fire, and Pocket
+  Factory.
+- **Reveal thinkers keeping their radius:** Flare, the Flare Gun and Crystal Ball,
+  and Far Sight.
+- **A Goblin Land Mine's thinker:** it takes the mine's collision, while the mine unit
+  holds 0.
+
+None of these is a footprint in 1.29.2. Units walk through a spell's area and onto a
+mine. Items and doodads never set `collision`: a doodad's pathing is in the WPM.
+Wards and other units are monsters, so their `collision` is dynamic occupancy, which
+this bake never stamps.
 
 The Warcraft III game publishes static changes at the authoritative lifecycle
 boundary: map-spawn completion, runtime structure creation, construction

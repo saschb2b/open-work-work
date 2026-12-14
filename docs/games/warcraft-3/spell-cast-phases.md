@@ -145,7 +145,8 @@ effect hides the Blademaster and ends his order, which cuts the cast, `ENDCAST` 
 ([Mirror Image timing](illusions.md#mirror-image-timing)).
 
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
-every instant caster measured.
+every instant caster measured. Afterwards the caster acquires nothing until its next ordinary order
+([the hold after an instant cast](instant-cast-acquire-hold.md)).
 
 ### An item's turn
 
