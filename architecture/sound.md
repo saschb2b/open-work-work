@@ -122,7 +122,7 @@ number, not a sign. See the [unit-sound regression notes](../games/warcraft-3/so
 | File | Role |
 |------|------|
 | `games/warcraft-3/game/g_monster.c` | `G_RegisterUnitSounds` — sound index registration at spawn |
-| `games/warcraft-3/game/g_sound.c` | WC3 keyed sound tables, owner-only UI sounds, ability/effect and combat-impact sounds, JASS label resolution, and command-error dispatch |
+| `games/warcraft-3/game/audio/g_sound.c` | WC3 keyed sound tables, owner-only UI sounds, ability/effect and combat-impact sounds, JASS label resolution, and command-error dispatch |
 | `client/cl_view.c` | reconciles persistent snapshot `entityState_t.sound` loops by entity number |
 | `sound/s_sound.c` | one-shot packet playback plus generic persistent loop mixing |
 | `sound/s_mp3.c` | MP3 frame decoding and conversion to the one-shot mono PCM cache |

@@ -8,6 +8,7 @@
 #define WC3_SHADOWMELD_FRIENDLY_ALPHA 0.35f
 
 static uint32_t shadowmeld_fade_ms(edict_t const *unit);
+static bool shadowmeld_eligible(edict_t const *unit);
 
 static bool shadowmeld_has_carried_ability(edict_t const *unit, uint32_t code) {
     if (!unit || !G_InventoryCanUseItems((edict_t *)unit)) return false;
@@ -52,7 +53,10 @@ static bool shadowmeld_any_ability_available(edict_t const *unit) {
  * colliding with RF_HIDDEN uses such as cargo, mines, training, or revival. */
 bool S_ShadowMeldActive(edict_t const *unit) {
     shadowMeld_t const *meld = G_GetShadowMeld(unit);
-    return meld && unit->inuse && meld->active && shadowmeld_any_ability_available(unit);
+    /* A unit its first update has not reached yet is melded if that update will meld it at once (#1688): 1.29.2
+     * read an Archer made at night invisible right after CreateUnit, before any frame ran. */
+    if (!meld) return unit && unit->inuse && shadowmeld_eligible(unit) && shadowmeld_fade_ms(unit);
+    return unit->inuse && meld->active && shadowmeld_any_ability_available(unit);
 }
 
 /* Presentation-only opacity for a viewer that is allowed to perceive the unit.
@@ -131,11 +135,12 @@ static bool shadowmeld_eligible(edict_t const *unit) {
 
 static void shadowmeld_update(edict_t *unit) {
     uint32_t now, fade_ms;
-    bool eligible;
+    bool eligible, first;
     shadowMeld_t *meld;
 
     if (!unit || !unit->inuse) return;
     if (!G_GetShadowMeld(unit) && !shadowmeld_has_ability(unit)) return;
+    first = !G_GetShadowMeld(unit);
     meld = G_AddShadowMeld(unit);
     if (!shadowmeld_any_ability_available(unit)) {
         S_ShadowMeldBreak(unit);
@@ -150,6 +155,13 @@ static void shadowmeld_update(edict_t *unit) {
         return;
     }
     if (meld->active) return;
+    /* Fix (#1688): a unit that is eligible from its first update (made standing at night) hides at once. 1.29.2's
+     * Archers made at night read invisible right after CreateUnit, at map start and at 4.0 s; the engine faded them
+     * in over Shm1 (1.5 s). One standing at nightfall, or stopping after a walk, still fades (probe unit-shadowmeld.j). */
+    if (first) {
+        meld->fading = false, meld->active = true;
+        return;
+    }
 
     now = G_Time();
     if (!meld->fading) {
@@ -181,15 +193,22 @@ static intptr_t shadowmeld_common(edict_t *ent, abilityMsg_t msg, abilityCall_t 
     case A_TOGGLE_ON:
         return ent && shadowmeld_ability_available(ent, akama) && meld && meld->hide_order_active;
     case A_MOVE_LEAVE:
+        /* Fix (#1688): a stand or hold move (no procedure) replacing the stand keeps the unit melded, as stop and hold
+         * position did in 1.29.2; only a behaviour with a procedure (walk, attack, cast) or an unknown one breaks it. */
+        if (call && !call->next_move_proc) return false;
         if (meld && (meld->active || meld->fading || meld->hide_order_active)) {
             S_ShadowMeldBreak(ent);
             return true;
         }
         return false;
     case A_ORDER_ACCEPTED:
-        if (ent && call && call->order && strcmp(call->order, "ambush")) {
-            S_ShadowMeldBreak(ent);
-        }
+        /* Fix (#1688): stop and hold position leave the unit where it is, so 1.29.2 kept a hidden Archer hidden
+         * through them and through Hide (probe unit-shadowmeld.j, D, E and F); the engine broke it and faded it in
+         * again. They still end an explicit Hide. Any other order shows the unit. */
+        if (!ent || !call || !call->order || !strcmp(call->order, "ambush")) return false;
+        if (!strcmp(call->order, "stop") || !strcmp(call->order, "holdposition")) {
+            if (meld) shadowmeld_set_hide_order(ent, false);
+        } else S_ShadowMeldBreak(ent);
         return false;
     case A_DISABLE:
     case A_DEATH:

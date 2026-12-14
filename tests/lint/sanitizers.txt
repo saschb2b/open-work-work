@@ -1,5 +1,4 @@
 # sanitizers: known findings of `SANITIZE=1 make test` (docs/sanitizers.md); this list only shrinks.
-heap-use-after-free MapTool_ObjPlace tools/maptool_objects.inc
 odr-violation w3_misc_kinds games/warcraft-3/common/w3_misc.c
 stack-use-after-return Test_StringsEqual shared/test.h
 stack-use-after-return nk_layout_widget_space vendor/nuklear/src/nuklear_layout.c

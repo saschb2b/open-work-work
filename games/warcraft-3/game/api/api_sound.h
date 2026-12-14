@@ -1,3 +1,5 @@
+#include "audio/sound_handle.h"
+
 extern player_t *currentplayer;
 
 uint32_t CreateSound(jass_t *j) {
@@ -283,8 +285,7 @@ uint32_t SetSoundDuration(jass_t *j) {
     return 0;
 }
 uint32_t GetSoundDuration(jass_t *j) {
-    gsound_t *soundHandle = jass_checkhandle(j, 1, "sound");
-    return jass_pushinteger(j, soundHandle ? soundHandle->duration : 0);
+    return jass_pushinteger(j, G_JassSoundLength(jass_checkhandle(j, 1, "sound")));
 }
 uint32_t GetSoundFileDuration(jass_t *j) {
     return jass_pushinteger(j, G_SoundFileDuration(jass_checkstring(j, 1)));
