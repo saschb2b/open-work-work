@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "games/warcraft-3/common/w3_campaign.h"
 
 /* war3campaign.w3f as World Editor 1.29.2 writes it, assembled field by field so the layout is pinned by the bytes,

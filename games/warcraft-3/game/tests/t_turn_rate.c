@@ -14,6 +14,7 @@
  * (structures, wards) turning as before; and a rate above half a circle a tick facing its target at once.
  */
 #include "test.h"
+#include "t_utils.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);

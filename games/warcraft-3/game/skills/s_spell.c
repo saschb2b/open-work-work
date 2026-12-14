@@ -1333,6 +1333,9 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     }
     if (spell && spell->proc == CAbilityBlink && !backswing)
         return (uint32_t)(MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_DURATION, S_SpellLevel(caster, code))) * 1000.0f + 0.5f);
+    /* Fix (#1377): Hex and Polymorph skip the caster's castpt and keep its castbsw. 1.29.2's Shadow Hunter and
+     * Sorceress hit at the order and ended 1.07 s and 1.08 s later (build/retail/hexpoly.j); the engine waited. */
+    if (spell && (spell->proc == CAbilityHex || spell->proc == CAbilityPolymorph) && !backswing) return 0;
     if (sec == 0.0f && d) sec = backswing ? d->castBackSwing : d->castPoint;
     return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
 }

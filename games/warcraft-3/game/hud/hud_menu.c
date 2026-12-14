@@ -1,6 +1,7 @@
 /* hud_menu.c — Server-authored in-game pause menu using Blizzard's Esc FDF. */
 
 #include "hud_local.h"
+#include "hud_parts.h"
 #include <time.h>
 #include <stddef.h>
 
@@ -71,7 +72,7 @@ static void MenuSetBack(gameClient_t const *client, frameDef_t const *button) {
         back[0] = '\0';
 }
 
-static frameDef_t *MenuSaveListBox(void) {
+frameDef_t *MenuSaveListBox(void) {
     return hud.save_list.inuse && hud.save_list.Parent == hud.save_list_art.MapListBox ? &hud.save_list : NULL;
 }
 
@@ -106,7 +107,7 @@ static void MenuDefaultSaveName(string_t out, uint32_t out_size) {
     MenuFormatSaveName(out, out_size, level.map_path, localtime(&now));
 }
 
-static bool MenuSavePanelReady(void) {
+bool MenuSavePanelReady(void) {
     return hud.save_menu.EscMenuSaveGamePanel && hud.save_menu.EscMenuSaveLoadContainer && MenuSaveListBox() &&
            hud.save_list_art.MapListBoxBackdrop && hud.save_list_art.MapListScrollBar &&
            hud.save_menu.SaveOnly && hud.save_menu.LoadOnly &&

@@ -6,6 +6,7 @@
  * explored or with the black mask off, visible when known and in sight or with fog off, else masked.
  */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);

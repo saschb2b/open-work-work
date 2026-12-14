@@ -547,6 +547,8 @@ frameDef_t *UI_PopupTitleTextFrame(frameDef_t const *popup);
 void UI_PlacePopupParts(frameDef_t *popup, float menu_height);
 void UI_TakePlace(frameDef_t *row, frameDef_t const *slot, frameDef_t const *from, frameDef_t const *to);
 void UI_MenuAddItem(frameDef_t *frame, cstring_t text, int32_t value);
+bool UI_IsEmbeddedControlPart(frameDef_t const *parent, frameDef_t const *child);
+bool UI_IsEmbeddedControlArtPart(frameDef_t const *parent, frameDef_t const *child);
 #endif /* !STB_FDF_IMPLEMENTATION */
 
 #ifdef STB_FDF_IMPLEMENTATION
@@ -588,7 +590,9 @@ static void parser_rtrim(string_t s) {
     while (end > s && isspace((unsigned char)end[-1])) *--end = '\0';
 }
 
-static inline cstring_t parse_token(wordExtractor_t *p) {
+/* The tokenizer is extern (hidden), not static inline: the build's parallel shards compile the implementation in one
+ * unit of the module and call it from the others (docs/build-and-renderer-platforms.md#parallel-unity-shards). */
+cstring_t parse_token(wordExtractor_t *p) {
     static char word[PARSER_MAX_SEGMENT];
     parser_skip_ws(p);
     if (*p->buffer == '"') {
@@ -614,19 +618,19 @@ static inline cstring_t parse_token(wordExtractor_t *p) {
     }
 }
 
-static inline cstring_t peek_token(wordExtractor_t *p) {
+cstring_t peek_token(wordExtractor_t *p) {
     wordExtractor_t tmp = *p;
     cstring_t tok = parse_token(p);
     *p = tmp;
     return tok;
 }
 
-static inline bool eat_token(wordExtractor_t *p, cstring_t value) {
+bool eat_token(wordExtractor_t *p, cstring_t value) {
     if (!strcmp(peek_token(p), value)) { parse_token(p); return true; }
     return false;
 }
 
-static inline cstring_t parse_segment(wordExtractor_t *p) {
+cstring_t parse_segment(wordExtractor_t *p) {
     static char seg[PARSER_MAX_SEGMENT];
     memset(seg, 0, PARSER_MAX_SEGMENT);
     if (*p->buffer == '\0') return NULL;
@@ -667,7 +671,7 @@ static inline cstring_t parse_segment(wordExtractor_t *p) {
     return seg;
 }
 
-static inline cstring_t parse_segment2(wordExtractor_t *p) {
+cstring_t parse_segment2(wordExtractor_t *p) {
     static char seg[PARSER_MAX_SEGMENT];
     string_t out = seg;
     bool quoted = false, have = false;
@@ -699,7 +703,7 @@ static inline cstring_t parse_segment2(wordExtractor_t *p) {
     return seg;
 }
 
-static inline void parser_error(wordExtractor_t *parser) { parser->error = true; }
+void parser_error(wordExtractor_t *parser) { parser->error = true; }
 
 static inline void *find_in_array(void const *array, long sizeofelem, cstring_t name) {
     string_t str = (string_t)array;
@@ -920,7 +924,7 @@ void UI_SetOnClick(frameDef_t *frame, cstring_t format, ...) {
 
 /* ---- Embedded control detection ------------------------------------------- */
 
-static inline bool UI_IsEmbeddedControlPart(frameDef_t const *parent, frameDef_t const *child) {
+bool UI_IsEmbeddedControlPart(frameDef_t const *parent, frameDef_t const *child) {
     if (!parent || !child) return false;
     if (child->Type == FT_BACKDROP || child->Type == FT_TEXTURE) {
         if (UI_FrameNameEquals(child, parent->Control.Backdrop.Normal) ||
@@ -963,7 +967,7 @@ static inline bool UI_IsEmbeddedControlPart(frameDef_t const *parent, frameDef_t
 /* Server-authored control payloads fold state artwork into their typed parent
  * frame.  The text child of a GLUETEXTBUTTON remains a separately serialized
  * frame because the generic layout client draws that label independently. */
-static inline bool UI_IsEmbeddedControlArtPart(frameDef_t const *parent, frameDef_t const *child) {
+bool UI_IsEmbeddedControlArtPart(frameDef_t const *parent, frameDef_t const *child) {
     return child && child->Type != FT_TEXT && UI_IsEmbeddedControlPart(parent, child);
 }
 

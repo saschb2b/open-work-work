@@ -122,8 +122,6 @@ void order_attack(edict_t *self, edict_t *target);
 static edict_t *ai_current_entity = NULL;
 static edict_t *sight_entities[MAX_SIGHT_ENTITIES];
 
-static bool unit_has_attack(edict_t const *self);
-
 static bool filter_sight(edict_t const *ent) {
     if (!(ent->svflags & SVF_MONSTER) || !ai_current_entity ||
         ai_current_entity->s.player >= MAX_PLAYERS || ent->s.player >= MAX_PLAYERS ||
@@ -169,7 +167,7 @@ static bool filter_sight(edict_t const *ent) {
 }
 
 /* Does this unit have an attack to acquire targets with? */
-static bool unit_has_attack(edict_t const *self) {
+bool unit_has_attack(edict_t const *self) {
     return S_CargoAttacksEnabled(self) &&
            ((S_UnitAttackSlotEnabled(self, 0) && self->unit_state->attack1.cooldown > 0.0f && (self->unit_state->attack1.damageBase > 0 || self->unit_state->attack1.numberOfDice > 0)) ||
             (S_UnitAttackSlotEnabled(self, 1) && self->unit_state->attack2.cooldown > 0.0f && (self->unit_state->attack2.damageBase > 0 || self->unit_state->attack2.numberOfDice > 0)));

@@ -30,10 +30,12 @@ void G_GameOptionsInitMap(mapInfo_t const *mapinfo) {
     G_DirectSeed(0x77617233u); /* 'war3', recovered from the 1.29.2 launch stream */
 }
 
-/* A player the lobby seated (a human or a computer slot) on this map; a campaign or a direct +map seats nobody. */
+/* A player the lobby seated (a human or a computer slot) on this map; a campaign or a direct +map seats nobody. Test
+ * Map's long words seat a slot as the lobby does: its handicap, which no other start without a lobby sets (mapinfo.h),
+ * makes its team its own (g_test_map.c). */
 static bool G_LobbySeated(gameClient_t const *client) {
     mapPlayer_t const *player = client->mapplayer;
-    return player && player->lobbyResolved &&
+    return player && (player->lobbyResolved || player->handicap) &&
            (player->playerType == kPlayerTypeHuman || player->playerType == kPlayerTypeComputer);
 }
 

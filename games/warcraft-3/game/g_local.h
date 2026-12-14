@@ -3534,6 +3534,11 @@ void G_BotRequestStop(uint32_t);
 void G_BotShutdown(void);
 void G_BotPause(uint32_t, bool);
 void G_BotRunFrame(void);
+bot_t *G_BotState(uint32_t player);
+bool G_BotWorkerStart(edict_t *worker, vec2_t *from);
+bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *point);
+/* api/api_ai.h: an AI script's DisplayText format with its %d arguments substituted */
+void BotDisplayFormat(string_t dst, size_t size, cstring_t format, int32_t const *values, uint32_t count);
 void G_BotTrace(uint32_t player, jass_t *vm, cstring_t event, cstring_t format, ...);
 void G_BotTraceAssaultUnit(edict_t *, cstring_t event, cstring_t format, ...);
 void G_BotTraceCoroutine(jass_t *vm, handle_t coroutine, cstring_t function,
@@ -3827,6 +3832,7 @@ ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);
 bool G_JassGroupValid(ggroup_t const *group);
+bool group_add_entity(ggroup_t *group, edict_t *ent); /* api/api_group.h: false when already a member */
 bool G_JassGroupIndex(ggroup_t const *group, uint32_t *index);
 ggroup_t *G_JassGroupByIndex(uint32_t index);
 bool G_QuestValid(quest_t const *quest);
@@ -3964,6 +3970,11 @@ void G_UnregisterGroundSurface(edict_t *);
 void G_ClearGroundSurfaces(void);
 void monster_start(edict_t *);
 void monster_think(edict_t *);
+void G_RegisterUnitSounds(edict_t *self); /* g_monster.c */
+bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point); /* g_spawn.c */
+bool entity_is_pathing_ignored(edict_t const *ent); /* g_world.c: a construction-site indicator blocks no one */
+void SV_Physics_Toss(edict_t *ent); /* g_phys.c */
+void tree_decay1(edict_t *self); /* m_tree.c */
 
 // g_model.c
 int          G_RegisterModel(cstring_t filename);
@@ -3984,6 +3995,7 @@ void         G_AddUnitAnimationProperties(edict_t *unit, cstring_t properties, b
 void         G_FreeModels(void);
 
 // g_ai.c
+bool unit_has_attack(edict_t const *self); /* an attack to acquire targets with (s_creep_sleep.c asks it too) */
 void ai_birth(edict_t *);
 void ai_stand(edict_t *);
 void ai_pain(edict_t *);
@@ -4263,6 +4275,7 @@ bool G_TryUnitAutocast(edict_t *ent);
 bool G_TryUnitCombatAutocast(edict_t *ent);
 bool G_TryUnitSwingAutocast(edict_t *ent);
 
+uint32_t FindEnumValue(cstring_t value, cstring_t values[]); /* g_monster.c */
 // g_metadata.c
 cstring_t FindConfigValue(cstring_t, cstring_t);
 /* FindConfigValue without the player's CustomKeys.txt: what a map's composed texts start from, kept for every player */
@@ -4390,7 +4403,13 @@ bool G_ChargeBuilding(gameClient_t *client, uint32_t building_id);
 void G_RefundBuilding(gameClient_t *client, uint32_t building_id);
 void G_SnapBuildingPoint(uint32_t building_id, vec2_t *point);
 void G_GetBuildPlacementPathingFlags(uint32_t building_id, uint8_t *prevented, uint8_t *required);
+/* G_PlacementFlags' bits beyond terrain.h's pathing flags (g_building.c and its tests). */
+#define WC3_PATH_BLOCKVISION 0x10 // pathing flag; WPM blight/vision bit a "blockvision" placement predicate names
+#define WC3_PATH_UNFLOAT     CM_PATHING_UNSWIMMABLE
+#define WC3_PATH_UNAMPH      0x80 // placement predicate bit; UNWALKABLE && UNSWIMMABLE, no WPM bit of its own
+#define WC3_PATH_NAGA_SHALLOW 0x01 // preview policy bit; allows shallow-water UNBUILDABLE for Naga builders
 uint8_t G_PlacementFlags(cstring_t list);
+uint32_t G_CsvToken(cstring_t list, uint32_t index, string_t out, uint32_t out_size);
 bool G_PlacementPathingPrevented(uint8_t pathing, uint8_t prevented, bool shallow_water);
 bool G_PlacementPathingRequired(uint8_t pathing, uint8_t required);
 buildPlacementResult_t G_EvaluateBuildPlacement(edict_t *builder, uint32_t building_id, vec2_t const *requested, vec2_t *snapped);
@@ -4679,6 +4698,13 @@ slkTestData_t *G_SetSLKRows(cstring_t, slkTestData_t *);
 slkTestData_t *G_SetProfileRows(slkTestData_t *);
 #endif
 void G_RegisterSelectSounds(edict_t *, cstring_t);
+/* The last selected unit of a player and how many selection sounds it has played (g_commands.c, its tests). */
+typedef struct {
+    int32_t entity;
+    uint32_t spawn_time, selected_sound_count, generation;
+    bool valid;
+} selectionSoundState_t;
+extern selectionSoundState_t selection_sound_state[MAX_PLAYERS];
 void G_RegisterGlobalSounds(void);  /* register world sounds (tree fall, etc.) at map init */
 void G_ResetSoundPresentationState(void);
 soundPolicy_t const *G_SoundIndexPolicy(int index);
@@ -4809,6 +4835,14 @@ uint32_t *G_SelectionFocusSlot(gameClient_t *);
     for (uint32_t view_ = G_FirstView(client); view_ != VIEW_PASS_DONE; view_ = G_NextView(client, view_))
 void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event);
 cstring_t G_ClientViewName(edict_t *ent);
+int32_t G_ClientActingView(gameClient_t const *c);
+/* Run the statement once in each view of client whose selection bit is in mask (a replaced unit's `selected` before it
+ * left), that view in place, and put back the view in place before: each machine that had the unit selected gets
+ * what replaces it (#1392). */
+#define FOR_SELECTING_VIEWS(client, mask) \
+    for (uint32_t sel_ = G_FirstSelectingView(client, mask); sel_ != VIEW_PASS_DONE; sel_ = G_NextSelectingView(client, mask, sel_))
+uint32_t G_FirstSelectingView(gameClient_t *c, uint32_t mask);
+uint32_t G_NextSelectingView(gameClient_t *c, uint32_t mask, uint32_t cursor);
 uint32_t G_FirstView(gameClient_t *);
 uint32_t G_NextView(gameClient_t *, uint32_t slot);
 uint32_t G_ClientViewBit(gameClient_t const *);
@@ -4820,6 +4854,7 @@ void G_ResetClientViews(void);
 void G_ResetSelectionSoundState(void);
 void G_ClearUnitResponses(edict_t const *);
 uint32_t G_UnitResponseRequest(edict_t const *, int);
+int32_t G_UnitResponseView(uint32_t request);
 void G_AcceptSoundVariant(int, uint32_t);
 bool G_SoundVariantIsLast(int, uint32_t);
 bool G_QueueUnitResponseSound(edict_t *, int);
@@ -5024,6 +5059,9 @@ void unit_birth(edict_t *);
 void unit_die(edict_t *, edict_t *);
 void G_SpawnSummonMagicalEffect(edict_t *);
 void unit_begin_decay(edict_t *);
+void unit_decay_think(edict_t *self);
+#define UNIT_DEATH_TYPE_RAISE (1 << 0) // UnitData deathType bit; the corpse can be raised (m_unit.c)
+#define UNIT_DEATH_TYPE_DECAY (1 << 1) // UnitData deathType bit; the corpse decays and is removed (m_unit.c)
 void G_RestartCorpseBoneDecayAfterCargo(edict_t *);
 edict_t *unit_create(uint32_t, uint32_t, vec2_t const *, float);
 edict_t *unit_createorfind(uint32_t, uint32_t, vec2_t const *, float);
@@ -5284,6 +5322,20 @@ void jass_executetrigger(jass_t *, trigger_t *, edict_t *);
 bool jass_dobuffer(jass_t *, string_t);
 void jass_runevents(jass_t *);
 
+// g_main.c: one server frame (G_RunFrame) and the camera step it ends with (G_RunClients)
+void G_RunFrame(void);
+void G_RunClients(void);
+bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent);
+/* api/api_camera.h: an authored camera angle (JASS degrees) as the view's pitch and yaw */
+float G_CameraAuthoredToPitch(float value);
+float G_CameraAuthoredToYaw(float value, float pitch);
+// g_main.c: one server frame (G_RunFrame) and the camera step it ends with (G_RunClients)
+void G_RunFrame(void);
+void G_RunClients(void);
+bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent);
+/* api/api_camera.h: an authored camera angle (JASS degrees) as the view's pitch and yaw */
+float G_CameraAuthoredToPitch(float value);
+float G_CameraAuthoredToYaw(float value, float pitch);
 // g_events.c
 void G_RunEntities(void);
 void G_RunEvents(void);

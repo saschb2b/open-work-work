@@ -4,6 +4,7 @@
  * rows of the four neutral players (24-27) drew black, invisible on the board. We drew every row in the title's gold.
  * A player's colour goes out as its index with UIFLAG_TEAM_COLOR, for the viewer's palette (r_player_colors). */
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
 

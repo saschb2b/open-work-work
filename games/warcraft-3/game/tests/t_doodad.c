@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "../g_local.h"
+#include "t_utils.h"
 #include "shared/test.h"
 #include "common/stb_slk.h"
 

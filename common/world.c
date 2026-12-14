@@ -101,7 +101,7 @@ static bool CM_ReadBoundedCount(handle_t file, uint32_t elem_size, uint32_t *cou
     return true;
 }
 
-static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) {
+bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) {
     handle_t file;
 
     if (!archive || !info) {
@@ -305,7 +305,7 @@ invalid:
     return false;
 }
 
-static void __attribute__((unused)) CM_ReadInfo(handle_t archive) {
+void CM_ReadInfo(handle_t archive) {
     CM_ReadInfoInto(archive, &world.info, false);
 }
 
@@ -452,7 +452,7 @@ static void CM_FreeDroppedItemSets(uint32_t num_sets, droppableItemSet_t *sets) 
     MemFree(sets);
 }
 
-static void CM_FreeDoodadPlacementData(doodad_t *doodad) {
+void CM_FreeDoodadPlacementData(doodad_t *doodad) {
     if (!doodad) {
         return;
     }
@@ -784,7 +784,7 @@ static bool CM_ReadUnit(handle_t file, struct Doodad *unit, cmPlacementHeader_t 
     return true;
 }
 
-static void __attribute__((unused)) CM_ReadUnitDoodads(handle_t archive) {
+void CM_ReadUnitDoodads(handle_t archive) {
     handle_t file;
     cmPlacementHeader_t header;
 

@@ -814,7 +814,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityRainOfFire) {
 #define DEATH_AND_DECAY_AREA_EFFECT_COUNT 10
 #define DEATH_AND_DECAY_PULSE_MS 1000u // milliseconds; AUdd authors no interval, Udd1 is "Max Life Drained per Second (%)"
 
-static umove_t death_and_decay_area_effect_move = { "stand", NULL, G_FreeEdict, NULL };
+umove_t death_and_decay_area_effect_move = { "stand", NULL, G_FreeEdict, NULL };
 
 static bool death_and_decay_hits_tree(edict_t const *target, vec2_t const *origin, float radius) {
     return target && target->inuse && target->targtype == TARG_TREE && G_IsDestructable(target) &&

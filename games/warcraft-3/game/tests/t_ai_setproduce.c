@@ -9,6 +9,7 @@
  * order was skipped for the pass.
  */
 #include "../g_local.h"
+#include "t_utils.h"
 #include "jass/jass.h"
 #include "shared/test.h"
 

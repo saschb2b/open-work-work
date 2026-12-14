@@ -5,18 +5,10 @@
  * Wind Walk and Bladestorm, and still nothing 3 s later, standing, moving and attacking alike. The engine took the
  * spell's order as the unit's current order after the cast had already ended, and kept it. */
 
-#include "test.h"
-#include "../skills/s_skills.h"
+#include "t_utils.h"
 
 #define IOE_START 1000u // milliseconds; level.time when every test orders
 #define IOE_FRAMES 30u // frames; 3 s, when the probe read the order again
-
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
-void G_RunEntities(void);
-slkTestData_t *parse_slk_string(char const *text);
-void free_slk_rows(slkTestData_t *rows);
 
 /* Avatar rank 1 as 1.29.2 has it: 25 mana, 180 s cooldown, 15 s, +5 armor, +500 life, +20 damage. */
 static char const ioe_abilities[] =

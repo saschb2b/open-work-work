@@ -3,6 +3,7 @@
  * plane and then what changes each frame, and nothing once the recording ends. */
 #ifdef BZ_TESTS
 #include "test.h"
+#include "t_utils.h"
 #include "../g_local.h"
 
 static uint32_t rcf_fog_to[MAX_CLIENTS]; /* svc_fogofwar messages unicast to each client entity */

@@ -43,7 +43,7 @@ Issue [#553](https://github.com/saschb2b/open-work-work/issues/553).
    P2P takes the direct path when it can and a relay when not; the guest's status line says which.
 6. **Host.** `SV_DirectConnect` hands a connect with a `rejoin` key from `NA_IP` or `NA_EOS` to `SV_RejoinConnect`
    before its Internet admission rule ("Internet games admit lobby members before match start"), which still drops
-   every other connect over EOS after Start. EOS resends the connect every second until answered; each copy is a new
+   every other connect over EOS after Start but a watcher's ([Internet observers](internet-observers.md)). EOS resends the connect every second until answered; each copy is a new
    claim on the same map player, in order, before the guest's `new` (`server_rejoin_eos.*` checks one holder).
 7. **Refusal.** The client takes `client_reject` with attempt 0 from an EOS host. A refused or unanswered Internet
    rejoin forgets its game (`CL_RejoinFailed`), so the next search asks about an older kept Internet game (the list

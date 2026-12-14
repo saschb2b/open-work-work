@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 
 #include "../g_local.h"
+#include "t_utils.h"
 #include "jass/jass.h"
 #include "../skills/s_skills.h"
 #include "shared/test.h"
