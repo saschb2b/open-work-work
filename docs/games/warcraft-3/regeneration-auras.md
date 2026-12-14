@@ -128,6 +128,14 @@ allows it.
 This matters for units whose authored natural regeneration is `none`, `night`, or (until
 blight exists) `blight`: an eligible Fountain of Health can still restore them.
 
+**A unit in a training queue gets no HP regeneration at all** (`UNIT_FLAG_TRAINING`, #1612).
+Its life is its training progress: `skills/s_train.c` raises it to full over `bldtm` and the
+unit appears at full life. Natural regeneration, Strength, auras, Rejuvenation and the check
+grid's amount all ran on it before, so units finished early by their regeneration: on the
+Plunder Isle kit the Paladin took 49.4 s against 1.29.2's 55.0, Peasants 14.8 s against 15.0,
+Footmen 19.8 s against 20.0 (`t_trainee_regen.c`). Its mana still regenerates; 1.29.2's mana
+for a trained unit is unmeasured.
+
 Mana regeneration remains the existing per-second path plus the new `Aarm` contribution.
 All values are multiplied by `FRAMETIME / 1000.0f`, so the authored rates remain per-second
 rather than per-frame.
