@@ -291,7 +291,7 @@ tools/oww.py tick 'Maps/(4)LostTemple.w3m' --profile --under G_RunEntities --top
 tools/oww.py tick 'Maps/(4)LostTemple.w3m' --profile --under ''                       # every thread, loading too
 ```
 
-- **How:** `tools/tickprof.c`, built into `build/tickprof/libtickprof.so` on first use, is preloaded into the release
+- **How:** `tools/tickprof/tickprof.c` (a folder of its own: make builds every `tools/*.c` as a program), built into `build/tickprof/libtickprof.so` on first use, is preloaded into the release
   game (`LD_PRELOAD`). `setitimer(ITIMER_PROF)` raises `SIGPROF` every `--profile-us` (2,000) microseconds of the
   process's CPU time in the thread that used it; the handler keeps that thread's stack (glibc's `backtrace`, the
   handler's and the signal trampoline's frames dropped) in a buffer mapped at start. At exit it writes the samples

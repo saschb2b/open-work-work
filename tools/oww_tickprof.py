@@ -5,7 +5,7 @@
   tools/oww.py tick 'Maps/FrozenThrone/(12)DivideAndConquer.w3x' --ticks 1200 --profile
   tools/oww.py tick 'Maps/(4)LostTemple.w3m' --profile --under G_RunEntities --top 25
 
-tools/tickprof.c, built here into build/tickprof/, is preloaded into the release game (LD_PRELOAD): it samples the
+tools/tickprof/tickprof.c, built here into build/tickprof/, is preloaded into the release game (LD_PRELOAD): it samples the
 stack of whichever thread runs every --profile-us microseconds of CPU time and writes the samples and the mappings at
 exit. This module resolves the addresses with addr2line (the symbol table: a release build has no debug lines, and
 an inlined static function counts as the function it was inlined into) and prints each function's self share (the
@@ -26,7 +26,8 @@ from pathlib import Path
 
 import oww
 
-SOURCE = oww.ROOT / "tools" / "tickprof.c"
+# in a folder of its own: make builds every tools/*.c as a program, and this one is a Linux-only preload library
+SOURCE = oww.ROOT / "tools" / "tickprof" / "tickprof.c"
 LIBRARY = oww.ROOT / "build" / "tickprof" / "libtickprof.so"
 MAGIC = b"OWWPROF1"  # tickprof.c's TP_MAGIC
 # the server tick's roots (server/sv_main.c): SV_FrameInternal under both entries; a release build inlines the entries
@@ -43,12 +44,12 @@ def unsupported() -> str | None:
     if not shutil.which("addr2line"):
         return "tick --profile resolves addresses with addr2line: install binutils"
     if not (shutil.which("cc") or shutil.which("gcc")):
-        return "tick --profile builds tools/tickprof.c: no cc or gcc on PATH"
+        return "tick --profile builds tools/tickprof/tickprof.c: no cc or gcc on PATH"
     return None
 
 
 def build(library: Path = LIBRARY) -> tuple[Path | None, str]:
-    """tools/tickprof.c as a preloadable library, rebuilt when the source is newer; (None, why) when it fails."""
+    """tools/tickprof/tickprof.c as a preloadable library, rebuilt when the source is newer; (None, why) when it fails."""
     if library.exists() and library.stat().st_mtime >= SOURCE.stat().st_mtime:
         return library, ""
     library.parent.mkdir(parents=True, exist_ok=True)
@@ -145,7 +146,7 @@ def report(funcs: list[list[str]], interval_us: int, lost: int, under: str = UND
         return False, [head, f"no sample {where}: is the function inlined or named differently? "
                              f"most sampled: {', '.join(n for n, _ in Counter(f[0] for f in funcs if f).most_common(5))}"]
     self_n = Counter(f[0] for f in kept if f)
-    incl_n = Counter(name for f in kept for name in set(f))
+    incl_n = Counter(name for f in kept for name in dict.fromkeys(f))  # each once, in order: ties rank leaf first
     pct = lambda n: f"{100 * n / len(kept):6.1f}"  # noqa: E731
     lines = [head, f"by self time:      {'self%':>6} {'incl%':>6}  function"]
     lines += [f"{'':18} {pct(n)} {pct(incl_n[name])}  {name}" for name, n in self_n.most_common(top)]

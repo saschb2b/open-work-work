@@ -384,7 +384,7 @@ test-oww-clean:
 	python3 tests/test_oww_clean.py
 
 # The server tick benchmark's parsing, percentiles and budget (tools/oww_tick.py), on made-up engine lines, and its
-# --profile's samples and report (tools/oww_tickprof.py), with one real run of tools/tickprof.c on Linux.
+# --profile's samples and report (tools/oww_tickprof.py), with one real run of tools/tickprof/tickprof.c on Linux.
 .PHONY: test-oww-tick
 test-oww-tick:
 	python3 tests/test_oww_tick.py
