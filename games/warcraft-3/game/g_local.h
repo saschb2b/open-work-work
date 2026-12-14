@@ -2597,6 +2597,7 @@ typedef struct {
     uint32_t weaps_on; /* renw research: WC3_WEAPS_ON_SET | weapsOn mask replacing UnitWeapons'; 0 = the type's own */
     uint32_t arrow_cast; /* the arrow ability a target order's swing casts (s_arrow_cast.c), 0 when none is begun */
     uint32_t arrow_launched; /* nonzero once that swing reached its damage point and fired SPELL_EFFECT */
+    uint32_t arrow_order; /* the order the hero held at that swing; ended at FINISH while it still holds (#1457) */
     unitAttack_t attack1;
     unitAttack_t attack2;
     uint32_t defense_type;   /* WC3 defType index: small/medium/large/fort/normal/hero/divine/none */

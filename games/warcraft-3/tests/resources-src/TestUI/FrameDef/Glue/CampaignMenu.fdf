@@ -13,7 +13,16 @@ Frame "FRAME" "CampaignMenu" {
     Frame "FRAME" "CampaignSelectFrame" {
         Frame "SPRITE" "WarCraftIIILogo" {}
         Frame "BACKDROP" "CampaignDifficultyBackdrop" {
-            Frame "POPUPMENU" "DifficultySelect" {}
+            Frame "POPUPMENU" "DifficultySelect" {
+                Frame "BACKDROP" "CampaignPopupMenuBackdropTemplate" {}
+                Frame "BACKDROP" "CampaignPopupMenuDisabledBackdropTemplate" {}
+                Frame "TEXTBUTTON" "CampaignPopupMenuTitle" {
+                    ButtonText "CampaignPopupMenuTitleTextTemplate",
+                    Frame "TEXT" "CampaignPopupMenuTitleTextTemplate" {}
+                }
+                Frame "BUTTON" "CampaignPopupMenuArrow" {}
+                Frame "MENU" "CampaignPopupMenuMenu" {}
+            }
             Frame "TEXT" "DifficultySelectLabel" {}
             Frame "TEXT" "DifficultyDescriptionText" {}
         }

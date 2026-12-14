@@ -98,6 +98,7 @@ void SinglePlayerMenu_LaunchCampaign(cstring_t name);
 void SinglePlayerMenu_LaunchCampaignIndex(uint32_t index);
 void SinglePlayerMenu_LaunchMissionIndex(uint32_t index);
 void SinglePlayerMenu_SetDifficulty(uint32_t difficulty);
+void SinglePlayerMenu_SetPlayMode(uint32_t mode); /* how a mission's button plays: 0 alone, 1 hosted on LAN */
 void SinglePlayerMenu_SetCustomCampaign(cstring_t campaign); /* the .w3n ShowCustomCampaign opens */
 void SinglePlayerMenu_ShowCustomCampaign(void);
 void SinglePlayerMenu_BindDifficulty(frameDef_t *select, cstring_t command, uint32_t difficulty); /* items, title */
@@ -132,6 +133,7 @@ bool LAN_MapListKeyEvent(int key);
 void LAN_AnimateMapList(int msec);
 void LAN_StartSelectedMap(void);
 void LAN_HostSavedGame(void);
+void LAN_HostCampaignMission(cstring_t map_path);
 void LAN_JoinSelectedGame(void);
 void LAN_ApplyPlayerName(void);
 bool LAN_IsSinglePlayerCreate(void);
@@ -196,6 +198,7 @@ bool GameSetup_IsLanGuest(void);
 void GameSetup_MapSelectionChanged(void);
 void GameSetup_LoadMap(cstring_t map_path);
 void GameSetup_SetLoad(cstring_t name, saveLobby_t const *lobby);
+void GameSetup_SetCampaign(cstring_t map_path); /* the next host's lobby plays this mission as its campaign */
 void GameSetup_UpdateLobbySetup(lobbyState_t const *state);
 void GameSetup_AddChatMessage(cstring_t text, bool own);
 void GameSetup_SetSlotType(uint32_t slot, uint32_t row);

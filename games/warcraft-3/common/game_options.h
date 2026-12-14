@@ -29,6 +29,8 @@
 #define WC3_MAP_OBSERVERS_DELAY 0x30000000u // Open Work Work's own, bits 28-29 (1.29.2's mapflags end at 2^23): the
                                             // Observer Delay row (wc3_option_observer_delay) of a late observer
 #define WC3_MAP_OBSERVERS_DELAY_SHIFT 28 // bits; where the Observer Delay row's index starts in the options word
+#define WC3_MAP_CAMPAIGN_SESSION 0x80000000u // Open Work Work's own, bit 31: the host opened the lobby from the
+                                             // campaign screen, so the mission plays as its campaign (coop-campaign.md)
 
 #define WC3_MAP_FOG_MASK (WC3_MAP_FOG_HIDE_TERRAIN | WC3_MAP_FOG_MAP_EXPLORED | WC3_MAP_FOG_ALWAYS_VISIBLE | \
                           WC3_MAP_FOG_DEFAULT) // the Visibility popup's bits; exactly one is set in a lobby's options

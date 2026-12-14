@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 223 (browser 83) adds `unitState_t.arrow_order` (#1457, [an arrow ordered at a
+unit](spell-cast-phases.md#an-arrow-ordered-at-a-unit)): the order the hero held when the arrow's swing began, which
+the arrow's FINISH ends while it still holds, so a game saved between the swing and FINISH still ends it.
+
 Version 222 (browser 82) adds `gmultiboard_s.title_color` (#1408,
 [multiboard HUD](multiboard-and-texttag.md#hud)): the colour `MultiboardSetTitleTextColor` gave a
 board's title, so a loaded board keeps its white or teal title instead of MultiBoard.fdf's gold.

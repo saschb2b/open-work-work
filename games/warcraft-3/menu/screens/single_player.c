@@ -173,6 +173,12 @@ static wc3CampaignProgress_t campaign_progress;
 /* Stable text storage for completion suffixes; visible rows bind to these
  * rather than altering the authored CampaignStrings mission names. */
 static char mission_completion_names[UI_MAX_MAP_LIST_ITEMS][256];
+/* How a mission's button plays it (#1320): alone, or hosted as the campaign in a LAN lobby a second machine joins on
+ * Share Units. The mission screen's pop-up (a clone of the Difficulty pop-up) shows it; it lasts until the game quits. */
+typedef enum { SINGLE_PLAYER_PLAY_ALONE, SINGLE_PLAYER_PLAY_LAN, SINGLE_PLAYER_PLAY_COUNT } singlePlayerPlay_t;
+static cstring_t const play_keys[SINGLE_PLAYER_PLAY_COUNT] = { "KEY_SINGLE_PLAYER", "KEY_LOCAL_AREA_NETWORK" };
+static singlePlayerPlay_t mission_play_mode;
+static frameDef_t *mission_play;
 
 /* A frontend-only save chooser using the same engine-owned basenames as the F10 chooser.
  * A map is restored later by the client, never from a menu render/input callback. */
@@ -879,6 +885,10 @@ static void SinglePlayer_LaunchMission(singlePlayerCampaign_t const *campaign, u
     if (!campaign || mission_index >= campaign->num_missions) return;
     map_path = campaign->missions[mission_index].map_path;
     if (!map_path[0]) return;
+    if (mission_play_mode == SINGLE_PLAYER_PLAY_LAN && campaign != &custom_campaign) {
+        LAN_HostCampaignMission(map_path);
+        return;
+    }
     snprintf(command, sizeof(command), campaign == &custom_campaign ? "map \"%s\"" : launch, map_path);
     UI_QueueCommand(command);
 }
@@ -1141,6 +1151,7 @@ static void SinglePlayer_SelectCampaign(singlePlayerCampaign_t const *campaign) 
     SinglePlayer_SetCampaignBackdrop(campaign);
     SinglePlayer_BeginCampaignBackdropBirth(campaign);
     SinglePlayer_PopulateMissionSelect(campaign);
+    UI_SetHidden(mission_play, campaign == &custom_campaign); /* a .w3n's mission is inside it: no guest can load it */
     SinglePlayer_SetView(SINGLE_PLAYER_VIEW_MISSION_SELECT);
 }
 
@@ -1645,6 +1656,52 @@ static void SinglePlayer_BindCampaignMenu(void) {
     SinglePlayerMenu_BindDifficulty(single_player.DifficultySelect, "menu_single_player_difficulty %u", WC3_CampaignDifficultyOrNormal(mi.Cvar_String(WC3_CAMPAIGN_DIFFICULTY_CVAR, WC3_CAMPAIGN_DIFFICULTY_DEFAULT)));
 }
 
+/* A GlobalStrings main-menu label without its hotkey colour (|Cffffffff...|R), for a pop-up row. */
+static cstring_t SinglePlayer_PlayLabel(singlePlayerPlay_t mode) {
+    static UINAME out[SINGLE_PLAYER_PLAY_COUNT];
+    char *o = out[mode];
+
+    for (cstring_t in = UI_GetString(play_keys[mode]); *in && o < out[mode] + sizeof(UINAME) - 1; in++) {
+        if (in[0] == '|' && (in[1] == 'C' || in[1] == 'c') && strlen(in) >= 10) in += 9;
+        else if (in[0] == '|' && (in[1] == 'R' || in[1] == 'r')) in++;
+        else *o++ = *in;
+    }
+    *o = '\0';
+    return out[mode];
+}
+
+/* The mission screen's play pop-up: Single Player or Local Area Network, the main menu's own words, in the Difficulty
+ * pop-up's look; its title says what a mission's button does now (menu_single_player_play). */
+static void SinglePlayer_CreatePlayMenu(void) {
+    frameDef_t *menu;
+
+    if (!single_player.MissionSelectFrame || !single_player.DifficultySelect || !single_player.BackButton) return;
+    mission_play = UI_FindChildFrame(single_player.MissionSelectFrame, "MissionPlaySelect");
+    if (!mission_play && (mission_play = UI_CloneFrameTree(single_player.DifficultySelect, single_player.MissionSelectFrame))) {
+        snprintf(mission_play->Name, sizeof(mission_play->Name), "MissionPlaySelect");
+        mission_play->AnyPointsSet = false; /* the clone kept the Difficulty backdrop's anchor */
+        UI_SetSize(mission_play, 0.19f, 0.036f); /* the Difficulty pop-up's height, wide enough for Local Area Network */
+        UI_SetPoint(mission_play, FRAMEPOINT_BOTTOMRIGHT, single_player.BackButton, FRAMEPOINT_TOPRIGHT, 0, 0.008f);
+    }
+    if (!mission_play || !(menu = UI_FindChildFrame(mission_play, "CampaignPopupMenuMenu"))) {
+        SinglePlayer_Warn("campaign screen: the play pop-up could not be built from DifficultySelect");
+        return;
+    }
+    UI_MenuClearItems(menu);
+    FOR_LOOP(i, SINGLE_PLAYER_PLAY_COUNT) UI_MenuAddItem(menu, SinglePlayer_PlayLabel(i), i);
+    UI_SetOnClick(menu, "%s", "menu_single_player_play %u");
+    UI_SetHidden(menu, true);
+    SinglePlayerMenu_SetPlayMode(mission_play_mode);
+}
+
+void SinglePlayerMenu_SetPlayMode(uint32_t mode) {
+    frameDef_t *title = mission_play ? UI_FindChildFrame(mission_play, "CampaignPopupMenuTitleTextTemplate") : NULL;
+
+    if (mode >= SINGLE_PLAYER_PLAY_COUNT) return;
+    mission_play_mode = (singlePlayerPlay_t)mode;
+    if (title) UI_SetText(title, "%s", SinglePlayer_PlayLabel(mission_play_mode));
+}
+
 static void SinglePlayerMenu_Init(void) {
     mi.Printf("SinglePlayerMenu_Init\n");
     SinglePlayer_LoadCampaignData();
@@ -1665,6 +1722,7 @@ static void SinglePlayerMenu_Init(void) {
     SinglePlayer_BindCampaignMenu();
     SinglePlayer_CreateList(&campaign_rows, single_player.CampaignSelectFrame, "CampaignListBox");
     SinglePlayer_CreateList(&mission_rows, single_player.MissionSelectFrame, "MissionListBox");
+    SinglePlayer_CreatePlayMenu();
     SinglePlayer_CreateSavedGamePanel();
     SinglePlayer_CreateProfilePanel();
     SinglePlayer_SetCampaignBackdrop(SinglePlayer_DefaultCampaign());
