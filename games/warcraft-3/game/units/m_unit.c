@@ -1316,7 +1316,6 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     /* Attack Ground is an artillery firing order, not movement. Keep the exact
      * clicked point and allow immobile artillery to accept it. */
     if (!strcmp(order, "attackground")) return S_OrderAttackGround(self, point);
-    if (!strcmp(order, "unloadall")) return S_CargoOrderUnloadAll(self, point); /* the transport's Drop (#2178) */
     if (self->aiflags & AI_IMMOBILE) return false;
     if ((!strcmp(order, "smart") || !strcmp(order, "move")) && !S_UnitCanTranslate(self)) return false;
     if (!strcmp(order, "attack") && S_UnitPolymorphed(self)) return false;
@@ -1510,24 +1509,25 @@ static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const 
     }
     {
         uint32_t const spell_code = unit_spell_code_for_order(self, order);
-        if (spell_code) {
+        abilityitem_t const owner = MAKE(abilityitem_t, .ability = spell_code || queue ? NULL : FindAbilityByOrder(order));
+        intptr_t const owned = owner.ability ? S_AbilityMessage(self, A_POINT_ORDER, &MAKE(abilityCall_t, .item = &owner, .point = point, .order = order)) : ABILITY_ORDER_UNHANDLED; /* an ability's own point order, e.g. Drop's unloadall (#2178) */
+        if (spell_code || owned != ABILITY_ORDER_UNHANDLED) {
             bool accepted;
             if (queue) return false;
             G_ClearUnitOrderQueue(self);
-            accepted = S_IssuePointTargetSpell(self, spell_code, point);
+            accepted = spell_code ? S_IssuePointTargetSpell(self, spell_code, point) : owned == ABILITY_ORDER_ACCEPTED;
             if (accepted) {
                 G_CreepGuardExplicitOrder(self);
                 S_UnitAbilityOrderAccepted(self, order);
                 unit_set_active_order(self, order, UNIT_ORDER_TARGET_POINT, point, NULL, issuer_player, group_speed);
-                G_PublishIssuedPointOrder(self, unit_order_event_id(order), point,
-                                          issuer_player, order);
+                G_PublishIssuedPointOrder(self, unit_order_event_id(order), point, issuer_player, order);
             }
             return accepted;
         }
     }
     if ((self->aiflags & AI_IMMOBILE) && strcmp(order, "attackground")) return false;
     if (strcmp(order, "smart") && strcmp(order, "move") && strcmp(order, "attack") &&
-        strcmp(order, "patrol") && strcmp(order, "unloadall") &&
+        strcmp(order, "patrol") &&
         strcmp(order, "attackground")) return false;
 
     /* Fix (#1474): a move given during a morph's hold was carried out at once. 1.29.2 issued a move, smart, attack-move

@@ -40,7 +40,8 @@ transport's current order then reads none. `CAbilityCargoDrop` answers it (`drop
   transport flies to the point first;
 - the transport's current order reads `unloadall` until `Dur` after the last unit, then none.
 
-`unit_issueorder_now` (`units/m_unit.c`) hands the order to `S_CargoOrderUnloadAll`, which starts the hold's timed
+The Adro and Sdro registry rows name `unloadall`, so `unit_issue_point_order` (`units/m_unit.c`) sends it to
+`CAbilityCargoDrop` as `A_POINT_ORDER`, which calls `S_CargoOrderUnloadAll`. That starts the hold's timed
 unload (`cargo_begin_unload_all`, its first unit on the next think) or the move to the point
 (`cargo_begin_unload_at`, the same as the Drop button's). On arrival `cargo_unload_move_arrive` starts the unload
 without a Stop, whose stand would end the order. `cargo_unload_all` fires each unit's `stop` and stands the
