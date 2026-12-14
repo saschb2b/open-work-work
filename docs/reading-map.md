@@ -104,6 +104,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 custom campaigns: the `.w3n` file, war3campaign.w3f, its object data, button unlocks | [docs/games/warcraft-3/file-docs/w3n.md](games/warcraft-3/file-docs/w3n.md) |
 | WC3 difficulty preference, fresh-map initialization and JASS difficulty state | [docs/games/warcraft-3/game-difficulty.md](games/warcraft-3/game-difficulty.md) |
 | WC3 optional travel/waypoints, retained orders, player records, interned animation strings and ability payload | [docs/games/warcraft-3/state-review.md](games/warcraft-3/state-review.md) |
+| WC3 game module layout: domain folders, which source goes where, moving a source, hubs that grow no further | [docs/games/warcraft-3/game-module-layout.md](games/warcraft-3/game-module-layout.md) |
 | WC3 sparse edict state and components: lookup, allocation, release and persistence | [docs/games/warcraft-3/pooled-entity-state.md](games/warcraft-3/pooled-entity-state.md) |
 | WC3 game save/load format, Hero walk diagnostic, `F_CFUNCTION` C callbacks, and `field_t` synchronization | [docs/games/warcraft-3/save-load.md](games/warcraft-3/save-load.md) |
 | WC3 `Preload`/`PreloadGenEnd` files in CustomMapData: the record, retail's text (1.29.2 measured), probe traces | [docs/games/warcraft-3/preload-files.md](games/warcraft-3/preload-files.md) |

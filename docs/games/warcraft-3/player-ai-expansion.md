@@ -31,7 +31,7 @@ Life's Entangle Gold Mine (`Aent`).
 
 ## What The Engine Does
 
-All in `games/warcraft-3/game/g_bot.c`; the natives in `api/api_ai.h` call these.
+All in `games/warcraft-3/game/ai/g_bot.c`; the natives in `api/api_ai.h` call these.
 
 - **A free mine** (`G_BotFreeMine`) is a Gold Mine with gold that no Haunted or Entangled mine stands on:
   `!S_GoldMineIsOverlay(mine) && S_GoldMineGoldFor(player, mine) > 0`. `S_GoldMineCanHarvest`, used before, passed the

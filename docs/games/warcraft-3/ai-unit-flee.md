@@ -3,7 +3,7 @@
 A melee computer (`SetUnitsFlee`, `SetHeroesFlee`, both on in `Scripts\human.ai` and the other race scripts) pulls a
 wounded unit out of the attack it takes. It does not send it home. This page has the rule 1.29.2 follows, the
 measurements behind it and what is still open. The code is `G_BotFleeHit`, `G_BotUpdateIndividualFlee` and
-`G_BotFleeStep` in `games/warcraft-3/game/g_bot.c`. Tests: `t_bot_flee_hit.c`, `t_bot_flee_band.c`,
+`G_BotFleeStep` in `games/warcraft-3/game/ai/g_bot.c`. Tests: `t_bot_flee_hit.c`, `t_bot_flee_band.c`,
 `t_bot_flee_away.c` and `t_bot.c` (`individual_flee_policy_steps_damaged_combat_unit_away`).
 
 ## The rule

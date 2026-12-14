@@ -109,5 +109,38 @@ class DocPathsVendoredSkillTest(unittest.TestCase):
         self.assertEqual(findings, ["docs/page.md: broken link gone.md"])
 
 
+class GameLayoutTest(unittest.TestCase):
+    MAP = ("| Folder | Owns | Sources |\n|---|---|---|\n"
+           "| `ai/` | Computer players | `g_bot.c`, `g_bot_site.c` |\n"
+           "| `core/` | The frame loop | `g_main.c` |\n")
+
+    def findings(self, sources):
+        with tempfile.TemporaryDirectory() as tmp:
+            files = [lint.GAME_LAYOUT_DOC, *(lint.GAME_DIR + s for s in sources)]
+            for rel in files:
+                p = Path(tmp) / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(self.MAP if rel == lint.GAME_LAYOUT_DOC else "", encoding="utf-8", newline="\n")
+            old_root, lint.ROOT = lint.ROOT, Path(tmp)
+            lint.read_text.cache_clear()
+            try:
+                return list(lint.check_game_layout(files))
+            finally:
+                lint.ROOT = old_root
+                lint.read_text.cache_clear()
+
+    def test_mapped_sources_pass_at_top_level_or_in_their_folder(self):
+        self.assertEqual(self.findings(["g_main.c", "ai/g_bot.c", "g_bot_site.c", "ai/g_new_ai.c",
+                                        "skills/s_move.c", "tests/t_x.c"]), [])
+
+    def test_new_top_level_source_is_reported(self):
+        self.assertEqual(self.findings(["g_new.c"]),
+                         [f"{lint.GAME_DIR}g_new.c: new top-level source; put it in its domain folder"])
+
+    def test_source_in_the_wrong_folder_is_reported(self):
+        self.assertEqual(self.findings(["core/g_bot.c"]),
+                         [f"{lint.GAME_DIR}core/g_bot.c: the domain map puts g_bot.c in ai/"])
+
+
 if __name__ == "__main__":
     unittest.main()
