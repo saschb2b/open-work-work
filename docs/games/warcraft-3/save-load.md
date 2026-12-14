@@ -78,6 +78,11 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 244 (browser 104) adds `unitOrders_t.attack_ordered` ([crowd melee](crowd-melee.md#the-front)): whether a
+unit's attack is an Attack order on its target, which keeps it, or a chase the unit began itself, which may take an
+enemy clearly nearer. A plain value in the raw edict record. `wc3_crowd_melee.an_attack_order_stays_an_order_through_a_save`
+saves an ordered chase and checks the flag comes back.
+
 Version 243 (browser 103) adds `unitOrders_t.follow_goal` and `follow_since` (#1571, [how a follow
 trails](order-queue.md#how-a-follow-trails-a-unit-that-moves)): where the followed unit stood at the follow's last
 look, and when the follow began, from which its looks come every 0.5 s. `wc3_follow_trail.the_last_look_round_trips_a_save`

@@ -2558,6 +2558,7 @@ typedef struct {
     bool creep_guard_enabled;
     creepGuardPhase_t creep_guard_phase;
     bool explicit_allied_attack;
+    bool attack_ordered; /* the attack is an Attack order on its target; a chase the unit began may change target */
     bool cargo_unload_pending; /* Drop ability: unload after point-move arrival */
     uint32_t cargo_unload_ability; /* initiating concrete AbilityData rawcode */
     edict_t *cargo_unload_goal; /* prevents a replacement point order from inheriting unload */
@@ -5387,6 +5388,7 @@ bool move_is_blocked(edict_t *, float, float);
 bool move_chase_blocked(edict_t *);
 bool M_ChaseCrowded(edict_t *, edict_t *);
 edict_t *G_FindOpenEnemy(edict_t *, float);
+edict_t *G_FindNearerEnemy(edict_t *, float);
 bool move_is_settled_near_goal(edict_t *, float, float);
 bool move_is_terminal_hold(edict_t const *);
 void move_reset_progress(edict_t *);
