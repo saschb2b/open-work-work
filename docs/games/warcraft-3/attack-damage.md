@@ -211,7 +211,7 @@ rolls the high-ground miss (`attack_misses`, `attack_high_ground_miss`) with the
 | The damage factor, `MissDamageReduction=0.5` | Data: `Units\MiscData.txt` and `Units\MiscGame.txt`; World Editor's "Combat - Missed Attacks Damage Factor" |
 | Only the high-ground half is active; a moving target is not harder to hit | Established retail behavior |
 | High ground is the terrain's cliff level (`CM_GetCliffLevelAtPoint`), the target's above the attacker's; a hill raised without a cliff gives none | Established retail behavior |
-| Only ranged weapons roll: anything `S_AttackProfileIsMelee` does not call melee, so missiles and the Rifleman's ranged `instant` | Established retail behavior |
+| Only ranged weapons that are not `instant` roll: an Archer's missile does, a Rifleman's `instant` shot never misses uphill (#1728) | 1.29.2, `tools/parity/probes/combat-attacks-2.j`: 124 of 124 Rifleman shots up a cliff landed, 82 of 116 Archer arrows; `msplash` and `artillery` were not measured |
 | A flying unit on either side (`TARG_AIR`) counts as level ground | Established retail behavior |
 | A miss deals nothing; an area weapon lands anyway and deals the factor's share ([Missed area attacks](#missed-area-attacks)) | Established retail behavior |
 
@@ -227,7 +227,7 @@ Open Work Work's own choices, not retail evidence:
   hit inside the resolver, so a missed hit has none of them.
 
 `wc3_high_ground_miss.*` (`games/warcraft-3/game/tests/t_high_ground_miss.c`) covers it on a two-level test map with
-Misc tables of its own: chance 1 uphill, level and downhill, a ranged instant weapon, melee, a flying attacker and
+Misc tables of its own: chance 1 uphill, level and downhill, a ranged instant weapon that never misses, melee, a flying attacker and
 target, a missed artillery hit at factor 0.5 and 0.3, absent keys, and 2000 seeded shots at the stock 0.25.
 
 ### Missed area attacks

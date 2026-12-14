@@ -5,9 +5,9 @@
  * Retail 1.29.2's Units\MiscData.txt sets ChanceToMiss=0.25 ("missile chance to miss if target is moving or on high
  * ground") and MissDamageReduction=0.5 (World Editor: "Combat - Missed Attacks Damage Factor"). The engine read
  * neither, so an Archer, a Rifleman or a tower shooting up a cliff landed every shot. Covered, through the real hit
- * resolver on a map whose east half is two cliff levels up: with ChanceToMiss=1 from a Misc table a missile and a
- * ranged instant weapon deal nothing uphill and everything on level ground and downhill; a melee weapon, a flying
- * attacker and a flying target are untouched; an artillery shell that misses deals the factor's share; without the
+ * resolver on a map whose east half is two cliff levels up: with ChanceToMiss=1 from a Misc table a missile deals
+ * nothing uphill and everything on level ground and downhill; a ranged instant weapon (a Rifleman's), a melee weapon,
+ * a flying attacker and a flying target are untouched (#1728: 1.29.2's Riflemen landed 124 of 124 shots uphill); an artillery shell that misses deals the factor's share; without the
  * keys nothing misses; and at the stock 0.25 a seeded series misses about a quarter.
  */
 #include "test.h"
@@ -87,7 +87,9 @@ TEST(wc3_high_ground_miss, the_terrain_fixture_has_two_levels) {
     hg_end(&fix);
 }
 
-/* An Archer's missile and a Rifleman's instant shot (range 400) miss uphill, and only uphill. */
+/* An Archer's missile misses uphill, and only uphill; a Rifleman's instant shot (range 400) never does. This asserted
+ * a miss uphill for the instant shot until #1728: 1.29.2 (tools/parity/probes/combat-attacks-2.j) landed 124 of 124
+ * Rifleman shots up a cliff and 82 of 116 Archer arrows. */
 TEST(wc3_high_ground_miss, a_ranged_hit_on_higher_ground_deals_nothing) {
     hgFix_t fix;
     edict_t *low, *high;
@@ -101,7 +103,7 @@ TEST(wc3_high_ground_miss, a_ranged_hit_on_higher_ground_deals_nothing) {
     T_FEQ(hg_hit(high, HG_HIGH - 128.0f, TARG_GROUND), (float)HG_HIT, 0.001f);
     T_FEQ(hg_hit(high, HG_LOW, TARG_GROUND), (float)HG_HIT, 0.001f); /* downhill */
     low->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_PIERCE, .weapon = WPN_INSTANT, .range = 400.0f);
-    T_FEQ(hg_hit(low, HG_HIGH, TARG_GROUND), 0.0f, 0.001f);
+    T_FEQ(hg_hit(low, HG_HIGH, TARG_GROUND), (float)HG_HIT, 0.001f);
     T_FEQ(hg_hit(low, HG_LOW + 128.0f, TARG_GROUND), (float)HG_HIT, 0.001f);
     hg_end(&fix);
 }
