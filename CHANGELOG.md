@@ -93,6 +93,8 @@ replays from earlier versions do not load.
   change the difficulty of a computer you added to The Heroes and pick your own handicap.
 - **The lobby keeps race choices set by a map's startup script.** A race setting inside a skipped branch can no
   longer undo the choice the map gives a player.
+- **A replay's camera stays with the watched player.** Moving the mouse to the window's edge while a replay plays no
+  longer scrolls the camera away from the recorded view of the player you watch, and shows no scroll cursor.
 
 ### Interface, options and minimap
 
@@ -201,6 +203,8 @@ replays from earlier versions do not load.
   same moment, gets its paths a batch at a time with the most recent order first.
 - **Units take the shorter way around the pit on Lost Temple.** A Peasant heading for the far side walks straight
   toward the southern opening, saving about four seconds of backtracking.
+- **A unit walks out of a pocket of standing units.** Ordered away from a U of idle or paused units, a unit now
+  heads for the opening at once and goes round, as in 1.29.2, instead of sliding along the closed side for good.
 - **Human buildings no longer eat Undead Blight, and Blight clears as in 1.29.2.** A Farm, Lumber Mill, Barracks or
   Town Hall standing in a living Ziggurat's or Necropolis's Blight leaves it in place; only Blight no living source
   keeps is dispelled. Where a building or a map's script removes Blight, a 256 by 256 hole opens round each corner,
@@ -260,6 +264,8 @@ replays from earlier versions do not load.
   4096, so maps that ask for more show what retail shows.
 - **Maps load faster in single player and when hosting multiplayer games.** The host skips redundant audio reads
   while setting up the map; players still hear the same sounds.
+- **Leaderboard rows with hidden values show their names.** A board that hides its values, such as Sheep Tag's
+  "Sheep Status", lists its rows again instead of drawing an empty box, cut to its width as in 1.29.2.
 
 ### Looks and sound
 
