@@ -99,7 +99,20 @@ Rally changes remain producer metadata, not unit behavior. Smart/set-rally chang
 
 Stop guard return sits below the explicit FIFO. If a stopped unit temporarily auto-acquires an enemy, combat completion starts the next queued player order first; only an empty queue permits the internal return Move to the remembered Stop point. The return itself is not inserted into the FIFO. A newer explicit point/target order clears the old player Stop guard point so it cannot reassert after that order later completes.
 
-Issued-order trigger events describe command submission rather than delayed execution. An accepted point order publishes `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` / `EVENT_UNIT_ISSUED_POINT_ORDER` immediately, including when Shift causes the order to be appended to the FIFO; an accepted entity target similarly publishes the target-order family. Construction follows the same rule: `G_IssueUnitBuildOrder()` publishes the building rawcode and snapped point when the click is accepted, while delayed execution calls `G_ExecuteBuildOrder()` and does not publish a second event. See [Issued Target and Point Order Events](issued-target-order-events.md).
+### Queued orders fire their event when they start
+
+An order that starts at once publishes its issued-order events when it is accepted. A Shift-queued point or target
+order publishes them when it leaves the FIFO and starts, not at the click
+([#1988](https://github.com/saschb2b/open-work-work/issues/1988), `tools/parity/probes/issue-queue.j` with
+`issue-queue-driver.py`). In 1.29.2 a Peasant's second Farm, Shift-clicked at 4.2 s while it walked to the first,
+fired `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` at 47.01, when the first Farm was done and it set off. A Footman's two
+Shift-queued moves fired at 32.64 and 35.85, as each leg began. Until then `GetUnitCurrentOrder` read the running order.
+`unit_start_next_queued_order` publishes a point entry's event (the group's point for a group move) and a target
+entry's event; `CAbilityBuild` publishes a queued build's (the building rawcode, the snapped point) once
+`G_ExecuteBuildOrder` takes it at `A_QUEUE_ORDER_START`. An entry that is dropped before it starts fires nothing.
+Measured for point orders (Smart on the ground, build); target orders go through the same FIFO and are not measured
+separately. Immediate orders queued with Shift (Stop, Hold Position) still publish at the click and are not measured.
+See [Issued Target and Point Order Events](issued-target-order-events.md).
 
 ## Move and formation behavior
 
