@@ -1038,6 +1038,17 @@ void LAN_HostSavedGame(void) {
     M_ShowGameSetupMenu();
 }
 
+/* Host a LAN lobby on a campaign mission from the campaign screen (#1320): no map list, the mission is the map, and
+ * the lobby plays it as the host's campaign (GameSetup_SetCampaign). */
+void LAN_HostCampaignMission(cstring_t map_path) {
+    if (mi.Online_Leave) mi.Online_Leave();
+    if (mi.Cvar_Set) mi.Cvar_Set("online_mode", "0");
+    lan.mode = LAN_MODE_CREATE; /* a network lobby, not the single-player Custom Game it may have been last */
+    LAN_ClearConnectTarget();
+    GameSetup_SetCampaign(map_path);
+    M_ShowGameSetupMenu();
+}
+
 void LAN_StartSelectedMap(void) {
     if (!LAN_SelectedMapPath() || (LAN_Internet() && (!mi.Online_Ready || !mi.Online_Ready()))) {
         return;

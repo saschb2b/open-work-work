@@ -1917,9 +1917,12 @@ static bool G_IsCustomCampaignMap(cstring_t path) {
 void G_InitMapDifficulty(cstring_t map) {
     if (G_TakeDifficultyTransition(map, &level.setup.difficulty, &level.setup.default_difficulty)) return;
     level.setup.difficulty = level.setup.default_difficulty = G_StartDifficulty(map);
-    /* Direct stock maps keep their script difficulty but have no campaign row (#1014). Keep W3N behaviour. */
+    /* Direct stock maps keep their script difficulty but have no campaign row (#1014). Keep W3N behaviour. A mission
+     * the host opened a LAN lobby for from the campaign screen says so in the lobby's options (#1320): before, a LAN
+     * game on a campaign map was never a campaign session, so its win advanced nobody's campaign. */
     level.setup.campaign_session = G_IsCustomCampaignMap(map) ||
-        (WC3_IsCampaignMap(map) && atoi(gi.CvarString(WC3_CAMPAIGN_LAUNCH_CVAR, "0")) != 0);
+        (WC3_IsCampaignMap(map) && (atoi(gi.CvarString(WC3_CAMPAIGN_LAUNCH_CVAR, "0")) != 0 ||
+                                    (level.mapinfo && level.mapinfo->lobbyOptions & WC3_MAP_CAMPAIGN_SESSION)));
 }
 
 /* SetCampaignMenuRace is the legacy map-selected destination after a campaign

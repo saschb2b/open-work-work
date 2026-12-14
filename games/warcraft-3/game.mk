@@ -560,6 +560,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_advanced_options.c \
 	$(WC3_TEST_DIR)/test_menu_after_game.c \
 	$(WC3_TEST_DIR)/test_menu_campaign_ambient.c \
+	$(WC3_TEST_DIR)/test_menu_campaign_host.c \
 	$(WC3_TEST_DIR)/test_menu_custom_campaign.c \
 	$(WC3_TEST_DIR)/test_menu_custom_campaign_ambient.c \
 	$(WC3_TEST_DIR)/test_menu_custom_campaign_fog.c \
