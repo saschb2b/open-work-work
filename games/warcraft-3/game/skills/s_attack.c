@@ -1182,31 +1182,50 @@ static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_
     }
 }
 
-/* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made. */
-static void attack_hit_lands(edict_t *attacker, edict_t *target, float damage, uint32_t arrow_code,
-                             uint32_t arrow_level) {
+/* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made.
+ * Fix (#2217): 1.29.2 builds the hit from the raw roll: the percent bonuses on the roll, the flat bonuses added, then
+ * Hardened Skin, critical strike, and last the attack type and armor (flat-bonus-armor.j, armor 10 = x0.625: Searing
+ * Arrows 3 dealt 0.625 x (roll + 30), Trueshot 2 with it 0.625 x (1.2 roll + 30) as near as its share of the roll
+ * reads, a Wind Walk backstab 0.625 x (roll + 100), Black Arrow 3 and Cold Arrows 3 0.625 x (roll + 20 / 15); a
+ * Critical Strike x4 on a Hardened Skin giant 4 x (roll - 12)). Every caller mitigated the roll first and the bonuses
+ * were added after armor, crit before Hardened Skin. */
+static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t const *hit) {
     float const initial_health = target->health.value;
     bool const non_struct_enemy = !G_UnitIsStructure(target) && !S_SpellIsFriend(attacker, target);
-    float pre_armor_damage;
+    float damage = hit->raw, pre_armor_damage;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
-    if (non_struct_enemy && target->targtype != TARG_WARD)
-        damage = S_CriticalStrikeDamage(attacker, damage);
-    damage = S_BlackArrowDamageForShot(arrow_code, arrow_level, damage);
-    /* Only one arrow modifier owns an empowered attack. A Black Arrow
-     * snapshot must not pick up a new Searing/Frost autocast mid-flight. */
-    if (!arrow_code) {
-        float const after_searing = !S_UnitIsSilenced(attacker) && !S_SpellIsFriend(attacker, target)
-            ? S_SearingArrowDamage(attacker, damage) : damage;
-        damage = S_ColdArrowsDamage(attacker, target, after_searing);
-    }
-    /* ANak is independent of the mana-paid Afak missile modifier: only the
-     * former belongs in this generic on-hit path. */
-    damage = S_OrbAnnihilationDamage(attacker, damage);
+    /* TODO (#2265): only Trueshot Aura was measured; Command Aura, War Drums, Roar, the status percent and Soul Burn
+     * share its sum, and only its place against the flat bonuses: multiplied, the roll alone meets armor the same
+     * either way. */
     damage *= (1.0f + S_TrueshotAttackBonus(attacker) + S_CommandAuraAttackBonus(attacker) +
                                          S_WarDrumsAttackBonus(attacker) + S_RoarDamageBonus(attacker)
                                          + unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT)
                                          - S_SoulBurnDamageReduction(attacker));
+    damage = S_BlackArrowDamageForShot(hit->arrow_code, hit->arrow_level, damage);
+    /* Only one arrow modifier owns an empowered attack. A Black Arrow
+     * snapshot must not pick up a new Searing/Frost autocast mid-flight. */
+    if (!hit->arrow_code) {
+        float const after_searing = !S_UnitIsSilenced(attacker) && !S_SpellIsFriend(attacker, target)
+            ? S_SearingArrowDamage(attacker, damage) : damage;
+        damage = S_ColdArrowsDamage(attacker, target, after_searing);
+    }
+    /* The bonus an ability adds to this attack (Wind Walk's backstab). */
+    if (non_struct_enemy)
+        damage += (float)S_UnitStatusAbilityEvent(attacker, A_ATTACK_DAMAGE_BONUS, NULL);
+    damage = S_HardenedSkinDamage(target, damage);
+    if (non_struct_enemy && target->targtype != TARG_WARD)
+        damage = S_CriticalStrikeDamage(attacker, damage);
+    /* Thorns Aura, Spiked Carapace and Cleave take the hit before the attack type and armor.
+     * TODO (#2266): not measured whether that is with Hardened Skin and the flat bonuses, as here, or the roll alone. */
+    pre_armor_damage = damage * hit->share;
+    damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;
+    /* TODO (#2263, #2169): these still come after the attack type and armor, unmeasured: Orb of Annihilation (ANak;
+     * 1.29.2 added nothing when a script gave a Paladin the ability, ours 15), a timed item's flat bonus (AIpv), and
+     * Fragmentation Shards (its splash-ring amounts, #2169). */
+    /* ANak is independent of the mana-paid Afak missile modifier: only the
+     * former belongs in this generic on-hit path. */
+    damage = S_OrbAnnihilationDamage(attacker, damage);
     damage = S_HumanAttackDamage(attacker, target, damage);
     damage += unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
     if (damage <= 0.0f) return;
@@ -1227,23 +1246,13 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, float damage, u
             S_SpellApplyStun(target, S_SpellResistantDuration(bash.alias, bash.level, target));
         }
     }
-    if (non_struct_enemy)
-        damage += (float)S_UnitStatusAbilityEvent(attacker, A_ATTACK_DAMAGE_BONUS, NULL);
     S_UnitStatusAbilityEvent(attacker, A_ATTACK_LANDED, NULL);
     damage = S_PossessionDamageTaken(target, damage);
-    {
-        float const armor = G_UnitArmorValue(target);
-        float const armor_factor = armor > 0.0f ? attack_armor_factor(target) : 1.0f;
-        pre_armor_damage = armor_factor > 0.01f ? damage / armor_factor : damage;
-    }
-    /* TODO: 1.29.2 reduces the raw roll plus the flat bonuses, before armor, the attack type and crit (bonus-order.j,
-     * #2217); this hit already carries armor and the attack type, and the flat bonuses are added after them. */
-    damage = S_HardenedSkinDamage(target, damage);
     if (damage <= 0.0f) return;
     G_WC3_AttackAlert(target, attacker);
     G_PlayCombatImpactSound(attacker, target);
     /* No procs or Lava Spawn replication on invulnerable/fully shielded hits. */
-    if (!T_DamageWithDefaultTypes(target, attacker, damage, true, true, arrow_code, arrow_level)) return;
+    if (!T_DamageWithDefaultTypes(target, attacker, damage, true, true, hit->arrow_code, hit->arrow_level)) return;
     attack_lightning_effect(attacker, target);
     if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
     if (!attacker->inuse || !target->inuse) return;
@@ -1299,12 +1308,16 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, float damage, u
     }
 }
 
+void S_ResolveAttackHitTyped(edict_t *attacker, edict_t *target, attackHit_t hit) {
+    if (!attack_hit_valid(attacker, target)) return;
+    hit.share = attack_hit_share(attacker, target, false);
+    if (hit.share > 0.0f) attack_hit_lands(attacker, target, &hit);
+}
+
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, float damage,
                                  uint32_t arrow_code, uint32_t arrow_level) {
-    float share;
-    if (!attack_hit_valid(attacker, target)) return;
-    share = attack_hit_share(attacker, target, false);
-    if (share > 0.0f) attack_hit_lands(attacker, target, damage * share, arrow_code, arrow_level);
+    uint32_t const atk = attacker && attacker->unit_state && target ? attack_profile(attacker, target)->type : 0;
+    S_ResolveAttackHitTyped(attacker, target, MAKE(attackHit_t, .raw = damage, .atk = atk, .arrow_code = arrow_code, .arrow_level = arrow_level));
 }
 
 void S_ResolveAttackHit(edict_t *attacker, edict_t *target, float damage) {
@@ -1333,8 +1346,8 @@ float S_LocustAttackHit(edict_t *locust, edict_t *target) {
         unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE)) return 0.0f;
     spawn_time = target->spawn_time;
     health_before = MAX(0.0f, target->health.value);
-    damage = G_AttackDamage(locust, target, (int)ai_rolldamage1(locust, 1));
-    if (damage <= 0.0f) return 0.0f;
+    damage = (float)(int)ai_rolldamage1(locust, 1);
+    if (G_AttackDamage(locust, target, damage) <= 0.0f) return 0.0f;
     S_ResolveAttackHit(locust, target, damage);
     if (!target->inuse || target->spawn_time != spawn_time) return 0.0f;
     health_after = MAX(0.0f, target->health.value);
@@ -1371,6 +1384,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     float max_radius, share = 1.0f;
     bool primary_hit = false;
     uint32_t mask, aimed;
+    attackHit_t hit;
 
     if (!attacker || !impact || raw_damage <= 0 || !profile) return;
     mask = profile->area_targets;
@@ -1397,6 +1411,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     if (primary && primary != attacker && attack_hit_valid(attacker, primary))
         share = attack_hit_share(attacker, primary, true);
     if (share <= 0.0f) return;
+    hit = MAKE(attackHit_t, .share = share, .atk = profile->attack_type, .arrow_code = arrow_code, .arrow_level = arrow_level);
 
     FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, other == primary ? aimed : mask)) {
         float const distance = MAX(0.0f, Vector2_distance(&other->s.origin2, impact) - MAX(0.0f, other->collision));
@@ -1407,25 +1422,26 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
         else if (distance <= profile->area_small) factor = profile->factor_small;
         else continue;
         if (factor <= 0.0f) continue;
-        damage = attack_damage_type(attacker, other, MAX(1.0f, (float)raw_damage * factor), profile->attack_type) * share;
+        damage = MAX(1.0f, (float)raw_damage * factor);
         if (other == primary) {
             primary_hit = true;
-            if (attack_hit_valid(attacker, other)) attack_hit_lands(attacker, other, damage, arrow_code, arrow_level);
+            if (attack_hit_valid(attacker, other)) hit.raw = damage, attack_hit_lands(attacker, other, &hit);
         } else {
+            damage = attack_damage_type(attacker, other, damage, profile->attack_type) * share;
             T_Damage(other, attacker, damage);
         }
     }
     if (missile_splash && !primary_hit && primary && primary->inuse && primary != attacker &&
         attack_hit_valid(attacker, primary)) {
-        float const damage = attack_damage_type(attacker, primary, raw_damage, profile->attack_type);
-        attack_hit_lands(attacker, primary, damage * share, arrow_code, arrow_level);
+        hit.raw = (float)raw_damage;
+        attack_hit_lands(attacker, primary, &hit);
     }
     /* A direct, researched tree attack is legal even if the weapon's splash
      * target mask omits TREE. Follow-through never damages trees. */
     if (!primary_hit && primary && G_DestructableIsAttackable(primary) &&
         primary->targtype == TARG_TREE && profile->tree_attack_allowed && attack_hit_valid(attacker, primary)) {
-        float const damage = attack_damage_type(attacker, primary, raw_damage, profile->attack_type);
-        attack_hit_lands(attacker, primary, damage * share, arrow_code, arrow_level);
+        hit.raw = (float)raw_damage;
+        attack_hit_lands(attacker, primary, &hit);
     }
     /* A line weapon (Impaling Bolt, Storm Hammers) has a separate band extending *behind* the original unit
      * target, along the projectile's captured launch direction. Do not apply
@@ -1548,8 +1564,7 @@ static void damage_target(edict_t *ent) {
     uint32_t arrow_code = 0, arrow_level = 0;
     S_ArrowCastLaunch(ent);
     S_BlackArrowPrepareAttack(ent, target, &arrow_code, &arrow_level);
-    S_ResolveAttackHitWithArrow(ent, target,
-        G_AttackDamage(ent, target, ai_rolldamage1(ent, 1)), arrow_code, arrow_level);
+    S_ResolveAttackHitWithArrow(ent, target, ai_rolldamage1(ent, 1), arrow_code, arrow_level);
     /* Count committed weapon swings, not issued orders or approach frames.
      * Damage (including the final Siege strike) has been resolved before the
      * club expires and changes the effective profile. */

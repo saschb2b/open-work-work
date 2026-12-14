@@ -608,9 +608,19 @@ bool S_BlackArrowPrepareAttack(edict_t *attacker, edict_t *target, uint32_t *abi
 float S_BlackArrowDamageForShot(uint32_t ability, uint32_t level, float damage);
 void S_BlackArrowMarkHit(edict_t *attacker, edict_t *target, uint32_t ability, uint32_t level);
 void S_BlackArrowOrbOnHit(edict_t *attacker, edict_t *target);
+/* A weapon hit as it lands (s_attack.c): its roll before armor and the attack type (raw, atk; a missile's attack type
+ * is the one snapshotted at its launch), the share a miss leaves, and the arrow it carries. The hit adds its bonuses
+ * to the roll and takes Hardened Skin, critical strike, the attack type and armor itself (#2217). */
+typedef struct {
+    float raw, share;
+    uint32_t atk, arrow_code, arrow_level;
+} attackHit_t;
+/* S_ResolveAttackHit* take the raw roll, before armor and the attack type: the attacker's own type against the target,
+ * or hit.atk for S_ResolveAttackHitTyped. */
 void S_ResolveAttackHit(edict_t *attacker, edict_t *target, float damage);
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, float damage,
                                  uint32_t arrow_code, uint32_t arrow_level);
+void S_ResolveAttackHitTyped(edict_t *attacker, edict_t *target, attackHit_t hit);
 /* Primary attack damage only; secondary/spell/retaliation damage must not Pillage. */
 void S_PillageOnAttackDamage(edict_t *attacker, edict_t *target, float health_removed);
 bool S_AttackHitAllowed(edict_t const *attacker, edict_t const *primary, edict_t const *target);

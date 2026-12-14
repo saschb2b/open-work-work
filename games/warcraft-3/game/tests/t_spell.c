@@ -1249,6 +1249,7 @@ TEST(wc3_spell, dragon_turtle_hardened_skin_reduces_all_attacks_but_keeps_three_
 	memset(level.alliances, 0, sizeof(level.alliances));
 	dragon_turtle->targtype = TARG_GROUND;
 	attacker->unit_state->armor_value = dragon_turtle->unit_state->armor_value = 0;
+	dragon_turtle->unit_state->defense_type = 2; /* Large: Normal and Pierce 1.0, so the roll meets Hardened Skin whole */
 
 	attacker->unit_state->attack1.type = ATK_NORMAL;
 	attacker->unit_state->attack1.weapon = WPN_NORMAL;
@@ -3182,8 +3183,8 @@ TEST(wc3_spell, trueshot_aura_shows_recipient_status_art_and_ranged_bonus) {
 	T_EQ(S_TrueshotAuraBuff(melee), 0u);
 	T_FEQ(S_TrueshotAttackBonus(melee), 0.0f, 0.001f);
 	/* Exercise the landed-hit damage path: a 100 damage ranged hit gains 10%.
-	 * The victim has no armor, so its health delta is the resolved damage. */
-	victim->unit_state->armor_value = 0.0f;
+	 * The victim has no armor and Large defense (Pierce and Normal 1.0), so its health delta is the resolved damage. */
+	victim->unit_state->armor_value = 0.0f, victim->unit_state->defense_type = 2;
 	{
 		float const health_before = victim->health.value;
 		S_ResolveAttackHit(target, victim, 100);
@@ -11268,6 +11269,9 @@ TEST(wc3_spell, ethereal_secondary_targets_reject_physical_attacks) {
         attacker->unit_state->attack1.areaFull = attacker->unit_state->attack1.areaMedium = attacker->unit_state->attack1.areaSmall = 200;
         primary->svflags |= SVF_MONSTER; nearby->svflags |= SVF_MONSTER;
         primary->targtype = nearby->targtype = TARG_GROUND;
+        /* The hit takes the attack type and armor itself: defType "normal" (4) at armor 0 lets Normal and Magic
+         * land the roll whole, so the 50 below is what the primary loses either way. */
+        primary->unit_state->defense_type = 4, primary->unit_state->armor_value = 0;
         ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
         ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
         memset(level.alliances, 0, sizeof(level.alliances));
