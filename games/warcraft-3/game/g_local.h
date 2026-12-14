@@ -1801,7 +1801,9 @@ typedef enum {
     /* Opt-in persistent TargetArt owned by the status lifecycle, not the caster. */
     WC3_STATUS_BUFF_TARGET_ART = 1u << 6,
     /* Runtime-only armed manual attack modifier; consumed by the next ranged shot. */
-    WC3_STATUS_BUFF_ONE_SHOT_ATTACK = 1u << 7
+    WC3_STATUS_BUFF_ONE_SHOT_ATTACK = 1u << 7,
+    /* Its expiry kills the unit, as BTLF's does: Control Magic's Bcmg on a summon with no timed life (#2271). */
+    WC3_STATUS_BUFF_TIMED_LIFE = 1u << 8
 } wc3_status_buff_flag_t;
 
 /* Active buff/debuff instance retaining source identity, timing, modifiers and owning procedure. */

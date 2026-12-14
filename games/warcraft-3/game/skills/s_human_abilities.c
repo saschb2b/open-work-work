@@ -246,11 +246,23 @@ static bool control_magic_validate(edict_t *caster, spellTarget_t st, abilityite
            caster->mana.value >= st.entity->health.value * S_SpellData(spell->code, level, 2);
 }
 
+/* Fix (#2271): the taken summon's life ends as in 1.29.2 (control-magic-life.j). Its timed life starts again whole
+ * from the cast (30, 70 and 100 s timed lives each ran out that long after the effect, also for a cast at 20 s), and
+ * one with no timed life carries BuffID (Bcmg) and dies when Dur runs out. Ours only changed the owner: the first
+ * kept its old timer and the second lived forever. */
 static void control_magic_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
+    heroabilitystatus_t *life = unit_findstatus(st.entity, MAKEFOURCC('B','T','L','F'));
+    cstring_t buff = human_buff(spell, level);
     caster->mana.value -= st.entity->health.value * S_SpellData(spell->code, level, 2);
     G_SetUnitPlayer(st.entity, caster->s.player); st.entity->owner = caster; st.entity->combatentity = NULL;
     if (st.entity->stand) st.entity->stand(st.entity);
+    if (life && life->duration_ms)
+        life->timestamp = G_Time() + life->duration_ms, unit_status_invalidate_update_mask(st.entity);
+    else if (!life && buff && (life = S_SpellApplyTimedStatusFromAbility(st.entity, spell->code, level, buff, S_SpellDuration(spell->code, level, false))))
+        life->buff_flags |= WC3_STATUS_BUFF_TIMED_LIFE;
+    else if (!life)
+        fprintf(stderr, "WC3 Control Magic: no %s status for %.4s, the taken summon lives on\n", buff ? buff : "BuffID", (cstring_t)&spell->code);
 }
 
 static bool cloud_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
