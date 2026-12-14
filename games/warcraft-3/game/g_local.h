@@ -4809,6 +4809,7 @@ uint32_t *G_SelectionFocusSlot(gameClient_t *);
     for (uint32_t view_ = G_FirstView(client); view_ != VIEW_PASS_DONE; view_ = G_NextView(client, view_))
 void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event);
 cstring_t G_ClientViewName(edict_t *ent);
+int32_t G_ClientActingView(gameClient_t const *c);
 uint32_t G_FirstView(gameClient_t *);
 uint32_t G_NextView(gameClient_t *, uint32_t slot);
 uint32_t G_ClientViewBit(gameClient_t const *);
@@ -4820,6 +4821,7 @@ void G_ResetClientViews(void);
 void G_ResetSelectionSoundState(void);
 void G_ClearUnitResponses(edict_t const *);
 uint32_t G_UnitResponseRequest(edict_t const *, int);
+int32_t G_UnitResponseView(uint32_t request);
 void G_AcceptSoundVariant(int, uint32_t);
 bool G_SoundVariantIsLast(int, uint32_t);
 bool G_QueueUnitResponseSound(edict_t *, int);

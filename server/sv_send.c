@@ -221,6 +221,8 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
                     ent ? (unsigned)ent->s.player : 0u, sound_index);
         } else {
             FOR_SEAT_CLIENTS(target->edict, cl) { /* each connection of a shared seat hears its player's sounds */
+                /* ...but a reply to one machine's click is that machine's, as its unicasts are (#1391): both heard it */
+                if (target->edict == sv.unicast_view.ent && cl->view != (uint32_t)sv.unicast_view.view) continue;
                 SZ_Write(SV_ClientMessage(cl), data, sv.multicast.cursize);
                 if (reliable) Netchan_Transmit(NS_SERVER, &cl->netchan);
             }
