@@ -505,7 +505,9 @@ void SV_ApplyLobbySettings(mapInfo_t *info) {
         mapPlayer_t *player;
         playerType_t type;
 
-        if (!slot->visible || slot->map_player >= MAX_PLAYERS) {
+        /* A shared row's player is the row's that plays the map player; its own name, race and type are not the
+         * map's. */
+        if (!slot->visible || slot->map_player >= MAX_PLAYERS || slot->team == LOBBY_TEAM_SHARED) {
             continue;
         }
         player = &info->players[slot->map_player];

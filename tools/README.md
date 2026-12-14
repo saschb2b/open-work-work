@@ -26,7 +26,9 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `build [build|check|check-<module>|test|lint|release|<any make arguments>]`: `check` runs every module through
     the compiler's front end only (seconds), `release` is CI's `-O2 -Werror` build in `build/release/`, which leaves
     the debug tree as it is;
-  - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN;
+  - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN, after
+    building every prerequisite make's database names for that target (the tools its tests start included;
+    `tests/test_oww_test.py`);
   - `linux [--reset] <make arguments>`: the same make in CI's Linux image (Docker), incremental in a volume of this
     checkout, for the suites that need Linux on a Windows machine;
   - `docs`: CI's `mkdocs build --strict`, with mkdocs from `PATH` or in a Python container where it is not installed;
@@ -48,6 +50,10 @@ Warcraft III assets and game data, plus the repository's own checks.
     not predict.
   - `misc [map ...]`: `maptool -misc` over the same maps; sums the keys of their `war3mapMisc.txt` and
     `war3mapSkin.txt` and prints the maps with a key the editor's text edit would lose.
+  - `trace SUITE|game [PATTERN] --at LOC [FORMAT] EXPR ... | --break LOC | --watch EXPR`: values at source lines
+    of a test or a game run under gdb, without editing or rebuilding code (`oww_trace.py`,
+    [print values without editing code](../docs/diagnostic-tools.md#print-values-without-editing-code)).
+    `tests/test_oww_trace.py`.
   - `editor [--launch] [--shot] CMD ...`: drives a live map editor window over its atomic AI bridge mailbox
     (`oww_editor.py`, [AI bridge](../docs/editor/ai-bridge.md)).
   - `queue [--claim auto|AREA | --release]`: group GitHub bugs and parity work, reserve a batch across local
@@ -64,10 +70,9 @@ Warcraft III assets and game data, plus the repository's own checks.
     record the screen (ffmpeg) and the game's sound (a PipeWire sink of the run's own)
     ([recording](../docs/retail-measurement.md#recording-the-screen-and-the-sound)).
 - `oww_editor.py`: cross-platform client for the map editor's live AI bridge (`session.json`, `request.cmd` ->
-  `response.json`), used by `oww.py editor` and `oww_mcp.py`. `tests/test_oww_editor.py`.
+  `response.json`), used by `oww.py editor`. `tests/test_oww_editor.py`.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
   starts `gcc`, `make` or `git`.
-- `oww_mcp.py`: `doctor`, `build`, `test`, `shot`, `editor_launch` and `editor_run` as MCP tools, registered in `.mcp.json`.
 - `pr_merge.py`: `pr_merge.py --arm N` turns on auto-merge for pull request N (GitHub merges it once the CI jobs
   that `dev`'s ruleset requires pass); `pr_merge.py N` makes the checks of [Merging](../docs/pull-requests.md#merging) and merges pull
   request N into `dev`: no conflict and no file both sides changed, every check of the head commit finished and

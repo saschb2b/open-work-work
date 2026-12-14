@@ -57,8 +57,25 @@ F5
     -> effective default
 
 JASS camera fields
-    -> authored value, no player-zoom clamp
+    -> authored value, no player-zoom clamp, 1.29.2's engine limits
 ```
+
+### Engine limits on scripted fields
+
+1.29.2 has fixed limits of its own, apart from the player's zoom range. A camera takes a field within them, whether it
+comes through `SetCameraField`, `AdjustCameraField` or `CameraSetupApply`. A camerasetup keeps what it was given.
+Measured with `tools/parity/probes/camera-field-caps.j` (#1305). `GetCameraField` reads angles back in radians.
+
+| Field | A camera takes | A camerasetup keeps |
+|---|---|---|
+| Target distance | 100..10000 (12000 reads 10000, 50 reads 100) | the value; a negative one as 0 |
+| Far Z | 100..10000 | the value |
+| Field of view | 20..120 degrees | the value |
+| Z offset | -4096..4096 | the value; a negative one as 0 |
+| Angle of attack, rotation, roll | wrapped, not capped (AoA 400 reads 40 degrees) | the value |
+
+`G_CameraCapTaken` in `games/warcraft-3/game/api/api_camera.h` applies them; `wc3_camera_field_caps` tests every
+row. Before, a map's 12000 distance drew a wider view and minimap outline than retail's.
 
 ## Startup coverage
 

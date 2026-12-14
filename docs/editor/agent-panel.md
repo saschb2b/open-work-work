@@ -19,7 +19,7 @@ Multi-User activity feed and Unity's AI Assistant: one card per request, reviewe
   within a frame flickered. Each card shows, in rows, as the bottom dock is about a third of the window wide (one
   row of everything overflowed into a scrollbar at 1600x900):
   - its **badge**: `Working...`, `Done`, `N errors`, `Reverted` or `Kept`;
-  - its **name**: the label of `ed_begin "<label>"` (the MCP tool's `intent`, the CLI's `--intent`), else the
+  - its **name**: the label of `ed_begin "<label>"` (the CLI's `--intent`), else the
     request's first command that is not `ed_begin`, `ed_end`, `wait` or a comment;
   - its **chips** on the next rows, as many to a row as fit, what it touched: `+2 doodads`, `-1 unit`,
     `3 units changed`, `terrain`, `tileset`, `triggers`, `objects`, `map properties`;
@@ -104,7 +104,7 @@ errors from its own `Ed_ReplyError`, and an `ok:false` with none of them, such a
 | `games/warcraft-3/editor/ed_ai.c` | `ed_undo ... force`; `Ed_ReplyError` counts on the card |
 | `games/warcraft-3/editor/ed_viewsel.c` | `Ed_ViewRect`: Show frames a rectangle as a region's View Selection does |
 | `client/cl_editor_bridge.c`, `client/editor.h` | `BridgeBegin`, `BridgeEnd` |
-| `tools/oww_editor.py`, `tools/oww_mcp.py`, `tools/oww.py` | `intent` (MCP), `--intent` (CLI): `ed_begin "<intent>"`, its quotes and line breaks made harmless, 63 characters at most |
+| `tools/oww_editor.py`, `tools/oww.py` | `--intent`: `ed_begin "<intent>"`, its quotes and line breaks made harmless, 63 characters at most |
 
 - `editor_agent.the_agent_panel_shows_names_reverts_and_keeps_ai_requests`
   (`games/warcraft-3/tests/test_editor_agent.c`, `make test-commands`) sends requests through the real mailbox in
@@ -119,8 +119,8 @@ errors from its own `Ed_ReplyError`, and an `ok:false` with none of them, such a
   (`games/warcraft-3/tests/test_editor_agent_history.c`): a named request of 3 edits is one step with its label; a
   hand edit after it keeps World Editor's name; a request that fails after 2 edits without `ed_end` is `1 error`, its
   2 edits one step, and Revert takes back exactly those. The [History panel](history-panel.md) then lists them.
-- `tests/test_oww_editor.py`: `intent` reaches `ed_begin` from the CLI function and the MCP tool, made harmless and
-  cut, and not with `batch: false`.
+- `tests/test_oww_editor.py`: `intent` reaches `ed_begin` from the CLI function, made harmless and cut, and is
+  dropped with `batch=False`.
 
 ## Not built yet
 

@@ -1,7 +1,7 @@
 /*
  * test_editor_ai_redo_batch.c - ed_redo in a request between ed_begin and ed_end (games/warcraft-3/editor/ed_ai.c,
- * docs/editor/ai-batch.md), through the live bridge's mailbox (client/cl_editor_bridge.c) as tools/oww.py editor and
- * the MCP tool send every request: a placement undone, then redone by a request of its own, is back and the history
+ * docs/editor/ai-batch.md), through the live bridge's mailbox (client/cl_editor_bridge.c) as tools/oww.py editor
+ * sends every request: a placement undone, then redone by a request of its own, is back and the history
  * moved; a request whose edit comes before its ed_redo ends the redo branch, as an edit does. Before the fix ed_redo
  * replied "redone 0" in every wrapped request: Ed_CanRedo refuses while a batch is open, and the batch ed_begin opened
  * was still open. On the pathing maps in both editions.

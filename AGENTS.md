@@ -39,8 +39,7 @@ Warcraft III is the only game: the boundary is what keeps game rules testable an
 
 `tools/oww.py` is the one front door. It finds the toolchain and the game data by itself on Linux, macOS and Windows
 (from PowerShell, Git Bash or MSYS2; where there is no `python3`, run `python tools/oww.py`), prints only what needs
-reading and keeps each run's whole output in `build/logs/`. The project's MCP server ([.mcp.json](.mcp.json)) serves
-the same commands as tools and returns pictures inline.
+reading and keeps each run's whole output in `build/logs/`.
 
 1. **`tools/oww.py doctor` first.** It says what this machine has: toolchain, game data, what is built. Do not probe
    for compilers, paths or data by hand.
@@ -105,7 +104,7 @@ skills through `.agents/skills.json`), and any other agent reads the file before
 | `games/warcraft-3/sheet/` | SLK/profile data tables | c-style | [docs/wc3-data-model.md](docs/wc3-data-model.md) |
 | `games/warcraft-3/share/` | Shipped defaults (`config.cfg`), installed to `build/share/warcraft-3/` | | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
 | `games/warcraft-3/tests/`, `games/warcraft-3/game/tests/`, `tests/` | Test suites and fixture sources | [testing](.claude/rules/testing.md) | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| `tools/` | Archive/model tools, `lint.py`, `oww.py`, `oww_mcp.py`, parity harness | [tools](.claude/rules/tools.md) | [tools/README.md](tools/README.md) |
+| `tools/` | Archive/model tools, `lint.py`, `oww.py`, parity harness | [tools](.claude/rules/tools.md) | [tools/README.md](tools/README.md) |
 | `tests/lint/` | Lint baselines (only shrink) | | [docs/checks.md](docs/checks.md#lint) |
 | `changelog.d/` | The unreleased changelog entries, one file per pull request | | [changelog.d/README.md](changelog.d/README.md) |
 | `vendor/` | Vendored third-party code | | [docs/vendored-dependencies.md](docs/vendored-dependencies.md) |

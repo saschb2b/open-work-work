@@ -198,6 +198,21 @@ Heal holds its order for its 1 s cooldown rather than its castbsw (0.67 and 0.5)
 heals; the engine ends it at the backswing (not modelled). An attack the player or a script ordered, and an
 attack-move, are not measured.
 
+### A cast ordered out of an attack
+
+`lava.j` (#1300; not committed, run with `tools/oww.py retail`) ordered eight Firelords, each attacking a Footman
+with an ordered attack, to Summon Lava Spawn (`lavamonster`) 1.2 to 2.25 s into the attack, 0.15 s apart, so the
+order fell on the swing, the backswing and the pause between swings:
+
+| What | When |
+|---|---|
+| CHANNEL and CAST, current order `lavamonster` | the frame of the order, in every phase of the attack |
+| EFFECT, the Lava Spawn | 0.67 s later (the Firelord's cast point) |
+| the 32 s cooldown | from EFFECT (31.95 s left 0.05 s after it); the same order then returned false |
+| FINISH and ENDCAST | 0.4 s after EFFECT (its backswing); then the attack went on |
+
+The engine takes the order in every phase as well (`wc3_summon_from_attack.*`).
+
 ### A caster struck during its cast
 
 A blow does not end a cast. The hero probe (`build/retail/heroprobe.py human`, issue #1335) had an enemy Footman

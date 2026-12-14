@@ -1,6 +1,6 @@
 /*
- * test_editor_ai_batch_spawn.c - ed_spawn inside ed_begin (ed_ai.c, ed_batch.c, docs/editor/ai-batch.md), the way the
- * MCP server and tools/oww_editor.py always send a request: the edit waits in the batch, so the last edit Undo would
+ * test_editor_ai_batch_spawn.c - ed_spawn inside ed_begin (ed_ai.c, ed_batch.c, docs/editor/ai-batch.md), the way
+ * tools/oww_editor.py always sends a request: the edit waits in the batch, so the last edit Undo would
  * take back is the batch's, not the history's. Before, Ed_UndoCmd read history[done - 1] with the batch open: on a
  * map with no edit yet that was history[-1] (the editor crashed), and on one with edits ed_spawn named the unit of an
  * older edit. The user's chosen palette and brush are theirs again after the request, as Unity's and Unreal's

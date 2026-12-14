@@ -1,7 +1,7 @@
 #ifdef BZ_TESTS
-/* Retail Warcraft III evaluates TriggerRegisterEnterRegion filters and triggers
- * synchronously inside CreateUnit so UnitIndexer-style scripts can read
- * GetUnitUserData(u) immediately on the line after CreateUnit. */
+/* Retail Warcraft III evaluates TriggerRegisterEnterRegion filters synchronously inside CreateUnit so
+ * UnitIndexer-style scripts can read GetUnitUserData(u) immediately on the line after CreateUnit. The trigger's
+ * actions run on the event pass after the script (#1275, probe create-unit-enter.j). */
 #include "test.h"
 #include "../g_local.h"
 
@@ -9,7 +9,7 @@ bool run_test_jass(cstring_t src);
 void reset_entities(void);
 void setup_test_world(void);
 
-TEST(wc3_sync_enter_region, create_unit_runs_enter_region_filter_and_action_synchronously) {
+TEST(wc3_sync_enter_region, create_unit_runs_enter_region_filter_synchronously) {
     player_t *saved_currentplayer = currentplayer;
     reset_entities();
     setup_test_world();
@@ -35,7 +35,7 @@ TEST(wc3_sync_enter_region, create_unit_runs_enter_region_filter_and_action_sync
         "endfunction\n"
         "function verify_no_double_fire takes nothing returns nothing\n"
         "  call BJassAssert(g_next_id == 2, \"expected 2 indexed units\")\n"
-        "  call BJassAssert(g_action_count == 2, \"expected 2 enter actions, no double fire\")\n"
+        "  call BJassAssert(g_action_count == 2 and g_last_entered != null, \"expected 2 enter actions, no double fire\")\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  local region r = CreateRegion()\n"
@@ -49,10 +49,10 @@ TEST(wc3_sync_enter_region, create_unit_runs_enter_region_filter_and_action_sync
         "  call TriggerAddAction(act, function on_enter_action)\n"
         "  set u1 = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
         "  call BJassAssert(GetUnitUserData(u1) == 1, \"u1 must be indexed before CreateUnit returns\")\n"
-        "  call BJassAssert(g_action_count == 1 and g_last_entered == u1, \"enter action must run synchronously\")\n"
+        "  call BJassAssert(g_action_count == 0, \"enter action must wait for the event pass\")\n"
         "  set u2 = CreateUnit(Player(0), 'hfoo', 128.0, 0.0, 0.0)\n"
         "  call BJassAssert(GetUnitUserData(u2) == 2, \"u2 must be indexed before CreateUnit returns\")\n"
-        "  call BJassAssert(g_action_count == 2 and g_last_entered == u2, \"u2 enter action must run synchronously\")\n"
+        "  call BJassAssert(g_action_count == 0, \"u2 enter action must wait for the event pass\")\n"
         "endfunction\n"));
     G_RunEntities();
     G_RunEvents();

@@ -181,7 +181,7 @@ TEST(menu_advanced_options, popup_rows_out_of_range_are_refused) {
     before = AdvancedOptions_Bits();
     Cmd_ExecuteString("menu_advanced_observers 4");
     Cmd_ExecuteString("menu_advanced_visibility 9");
-    Cmd_ExecuteString("menu_advanced_check 5");
+    Cmd_ExecuteString("menu_advanced_check 6"); /* past the five checkboxes and Join In Progress */
     T_EQ(AdvancedOptions_Bits(), before);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
