@@ -216,6 +216,9 @@ void mirror_image_think(edict_t *self) {
     self->currentmove = &mirror_image_missile_move;
     G_InheritUnitTeamColor(self, hero);
     G_StartProjectilePresentation(self);
+    /* This frame's physics ran before this think (G_RunEntity): the missile takes its first step now, else it idles a
+     * frame and lands a frame after 1.29.2, which landed the spot 72 away at DataD itself. It may land and free here. */
+    SV_Physics_Toss(self);
 }
 
 /* Send one missile out to `loc`: one with nothing to wait for (no DataD, no Missilespeed) lands now. True when it

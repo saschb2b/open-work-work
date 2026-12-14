@@ -102,11 +102,11 @@ TEST(wc3_mirror_image_timing, the_cast_ends_at_the_effect_and_the_images_land_af
     T_EQ(mit_images(caster), 2u);
     T_EQ(mit_count(caster, from, EVENT_PLAYER_UNIT_SUMMON, 0), 3u); /* two images, and the hero's with no unit */
     FOR_LOOP(i, 2) T_ASSERT(landed[i] >= effect + MIT_DELAY);
-    /* Each landed when its missile, flying from the hero at Missilespeed after DataD, reached it. */
+    /* Each landed when its missile, flying from the hero at Missilespeed after DataD, reached it, to the frame. */
     FILTER_EDICTS(u, u->inuse && (u->aiflags & AI_ILLUSION) && u->owner == caster) {
         float const flight = Vector2_distance(&origin, &u->s.origin2) / MIT_SPEED * 1000.0f;
-        T_ASSERT(u->spawn_time >= effect + MIT_DELAY + (uint32_t)flight);
-        T_ASSERT(u->spawn_time < effect + MIT_DELAY + (uint32_t)flight + 2 * FRAMETIME);
+        T_ASSERT(u->spawn_time + FRAMETIME >= effect + MIT_DELAY + (uint32_t)flight);
+        T_ASSERT(u->spawn_time < effect + MIT_DELAY + (uint32_t)flight + FRAMETIME);
     }
     /* No two of the three share a spot: each lands where the ones before it left room. */
     FILTER_EDICTS(a, a->inuse && (a == caster || ((a->aiflags & AI_ILLUSION) && a->owner == caster)))
@@ -141,10 +141,10 @@ TEST(wc3_mirror_image_timing, images_land_on_retails_circle_after_visible_missil
         mit_run(1);
         if (mit_count(caster, from, EVENT_PLAYER_UNIT_SPELL_EFFECT, 0)) effect = G_Time();
     }
-    mit_run(MIT_DELAY / FRAMETIME); /* DataD over: all three just took off */
+    mit_run(MIT_DELAY / FRAMETIME); /* DataD over: the spot 51 away was reached at once, the two farther are flown to */
     FILTER_EDICTS(e, e->inuse && e->owner == caster && e->movetype == MOVETYPE_FLYMISSILE)
         flying += e->s.model && !(e->svflags & SVF_NOCLIENT);
-    T_EQ(flying, 3u);
+    T_EQ(flying, 2u);
     mit_run(10);
     FILTER_EDICTS(u, u->inuse && (u == caster || ((u->aiflags & AI_ILLUSION) && u->owner == caster)))
         FOR_LOOP(i, 3) found += Vector2_distance(&u->s.origin2, spots + i) < 0.5f;
@@ -178,13 +178,14 @@ TEST(wc3_mirror_image_timing, missiles_in_flight_survive_save_load) {
         T_ASSERT(self->think == mirror_image_think);
         T_ASSERT(S_SpellChannelOwner(self) == caster);
         T_ASSERT(caster->s.renderfx & RF_HIDDEN);
-        mit_run(MIT_DELAY / FRAMETIME); /* and again with the missiles in the air (#1483) */
-        T_ASSERT(self->inuse && self->movetype == MOVETYPE_FLYMISSILE);
+        mit_run(MIT_DELAY / FRAMETIME); /* and again with missiles in the air (#1483) */
+        self = NULL;
+        FILTER_EDICTS(e, e->inuse && e->owner == caster && e->movetype == MOVETYPE_FLYMISSILE) self = e;
+        T_NOT_NULL(self);
         T_ASSERT(WriteGame(file));
-        self->currentmove = NULL, self->owner = NULL;
+        if (self) self->currentmove = NULL, self->owner = NULL;
         T_ASSERT(ReadGame(file));
-        T_NOT_NULL(self->currentmove);
-        T_ASSERT(S_SpellChannelOwner(self) == caster);
+        T_ASSERT(self && self->currentmove && S_SpellChannelOwner(self) == caster);
         mit_run(10);
         T_EQ(mit_images(caster), 2u);
         T_ASSERT(!(caster->s.renderfx & RF_HIDDEN));

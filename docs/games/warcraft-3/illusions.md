@@ -77,8 +77,9 @@ computes them; each lands on the free spot nearest its own (`G_FindUnitUnstuckPo
 ## Not modelled
 
 - Mirror Image's spots past 8 (a `DataA` above 7) follow the same circle unmeasured.
-- Mirror Image's landing times are `DataD` plus the straight flight: 1.29.2 landed the spot nearest the hero (72
-  away) at `DataD` itself, where the engine adds its 0.07 s flight.
+- Mirror Image's landing times are `DataD` plus the straight flight, to the 100 ms frame: a missile takes its first
+  step on the frame it leaves (`SV_Physics_Toss` from `mirror_image_think`), so the spot 72 away lands at `DataD`
+  as in 1.29.2, and the farther ones 0.1 s later, where 1.29.2 spread them over 0.60 to 0.71 s.
 - Effects that run before the damage lands (Bash's stun roll, `A_ATTACK_LANDED` listeners) still run for an
   illusion's hit.
 - `UnitPauseTimedLife` on an illusion stops BTLF but not the buff, which then expires and takes the damage factors
