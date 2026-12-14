@@ -137,7 +137,9 @@ TEST(wc3_script_damage, unit_damage_target_applies_attack_and_damage_types) {
 
 /* A map's Misc values replace the stock ones: a non-stock pierce/medium cell and Spells ethereal bonus, and
  * MagicImmunesResistDamage=0, where immunity stops all but NORMAL, ENHANCED, DEMOLITION and UNIVERSAL damage and
- * ethereal stops nothing by itself (a melee hit's 0 ethereal bonus then leaves the 1-point floor). */
+ * ethereal stops nothing by itself, but a melee hit's ethereal bonus of 0 still leaves nothing. This asserted the
+ * 1-point floor (1.0) for that hit until #1761; 1.29.2 with MagicImmunesResistDamage=0 in war3mapMisc.txt
+ * (combat-ethereal.j) took 0.000 from a Banished enemy for every weapon attack type. */
 TEST(wc3_script_damage, unit_damage_target_reads_map_misc_values) {
     scriptDamageFix_t fix;
     __typeof__(game.constants) const old = game.constants;
@@ -157,7 +159,7 @@ TEST(wc3_script_damage, unit_damage_target_reads_map_misc_values) {
     game.constants.magicImmuneResist = false;
     T_FEQ(script_damage_hit(fix.im, "hit_immune_magic"), 0.0f, 0.001f);
     T_FEQ(script_damage_hit(fix.im, "hit_immune_universal"), 100.0f, 0.001f);
-    T_FEQ(script_damage_hit(fix.et, "hit_ethereal_melee_universal"), 1.0f, 0.001f);
+    T_FEQ(script_damage_hit(fix.et, "hit_ethereal_melee_universal"), 0.0f, 0.001f);
     game.constants = old;
 }
 

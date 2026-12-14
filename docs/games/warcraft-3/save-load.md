@@ -100,7 +100,12 @@ exactly its time later. Kept by the raw component record; `wc3_production_tick.a
 Version 250 (browser 110) grows a texttag's `text` from 96 to 1024 bytes (`MAX_TEXTTAG_TEXT`,
 [size and storage](multiboard-and-texttag.md#size-and-storage)); `wc3_texttag_long_text.*`.
 
-Version 251 (browser 111) adds `impaleLift_t.source`, `source_spawn_time` and `damage` (#1811,
+Version 251 (browser 111) gives a `morph_end` thinker's `freetime` a meaning (#1830,
+[when a Hero morph changes type](spell-cast-phases.md#when-a-hero-morph-changes-type)): a timed Hero morph's way back
+has two steps, the free EFFECT at the thinker's `spawn_time` and the turn back at `freetime`, which is 0 before the
+first step. Kept by the raw edict record;
+`wc3_hero_morph_revert.metamorphosis_turns_back_a_dur_after_its_effect_through_a_save` saves between the two steps.
+Version 252 (browser 112) adds `impaleLift_t.source`, `source_spawn_time` and `damage` (#1811,
 [Impale](impale.md)): the damage waits in the victim's lift and lands with it. `source` is an `F_EDICT` fixup;
 `wc3_impale_landing.pending_damage_survives_save`.
 
@@ -1071,7 +1076,6 @@ timed Metamorphosis reversion snapshots the transformed unit before using delaye
 restore the live callback rather than failing on an unrecognized process pointer. This
 does not make those abilities channels and adds no save-schema fields: the existing `owner`/`goalentity` `F_EDICT` links
 and `channel->owner_spawn_time` / `channel->target_spawn_time` scalars carry the contract.
-
 Save format version 39 adds the launch-time attack type for basic projectiles.
 Version 38 added the launch-time artillery attack type, target masks, splash
 radii, and damage factors so in-flight shots retain their impact profile across

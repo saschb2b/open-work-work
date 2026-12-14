@@ -239,8 +239,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 108: unitOrders_t.build_paid, a build order's cost taken at the order (native 248). */
 /* Browser version 109: research_t.started, the frame a research or upgrade began (native 249). */
 /* Browser version 110: a texttag's text holds 1024 bytes (native 250). */
-/* Browser version 111: impaleLift_t.source, source_spawn_time and damage, Impale's damage on landing (native 251). */
-static uint32_t const save_version = 111;
+/* Browser version 111: a morph_end thinker's freetime, a Hero morph's turn back (native 251). */
+/* Browser version 112: impaleLift_t.source, source_spawn_time and damage, Impale's damage on landing (native 252). */
+static uint32_t const save_version = 112;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -412,9 +413,11 @@ static uint32_t const save_version = 111;
  * its first step on the tick after, so it ends exactly its time later as in 1.29.2 (#1720). Kept by the raw
  * component record. */
 /* Version 250 grows gtexttag_s.text to 1024 bytes (MAX_TEXTTAG_TEXT), as long as a multiboard cell's value. */
-/* Version 251 adds impaleLift_t.source, source_spawn_time and damage: Impale's damage waits in the victim's lift and
+/* Version 251 gives a morph_end thinker's freetime a meaning: the time of a timed Hero morph's turn back, after the
+ * way back's EFFECT, or 0 before it (#1830). Kept by the raw edict record. */
+/* Version 252 adds impaleLift_t.source, source_spawn_time and damage: Impale's damage waits in the victim's lift and
  * lands with it, as in 1.29.2 (#1811). */
-static uint32_t const save_version = 251;
+static uint32_t const save_version = 252;
 
 #endif
 

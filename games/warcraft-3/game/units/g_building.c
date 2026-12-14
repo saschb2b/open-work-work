@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
 #include "units/production_tick.h"
+#include "units/upgrade_effect.h"
 
 /* Which live units a placement check (G_EvaluateBuildPlacementPolicy) lets stand on the footprint: none (rooting),
  * the builder's own it can shove off (a build order), or all its own but structures (the computer's site search). */
@@ -100,20 +101,6 @@ void G_ClearBuildPreview(edict_t *builder) {
 #define WC3_UNDEAD_BUILD_WORK_MS 2267 // milliseconds; Warsmash CBehaviorUndeadBuild summon-work window
 #define ID_SPIKED_BARRICADES_UPGRADE MAKEFOURCC('R', 'o', 's', 'p')
 #define ID_SPIKED_BARRICADES_ABILITY MAKEFOURCC('A', 's', 'p', 'i')
-#define ID_UPGRADE_EFFECT_ATTACK_DAMAGE MAKEFOURCC('r', 'a', 't', 'x')
-#define ID_UPGRADE_EFFECT_ATTACK_DICE   MAKEFOURCC('r', 'a', 't', 'd')
-#define ID_UPGRADE_EFFECT_ATTACK_RANGE  MAKEFOURCC('r', 'a', 't', 'r')
-#define ID_UPGRADE_EFFECT_ARMOR         MAKEFOURCC('r', 'a', 'r', 'm')
-#define ID_UPGRADE_EFFECT_MOVE_SPEED    MAKEFOURCC('r', 'm', 'v', 'x')
-#define ID_UPGRADE_EFFECT_MOVE_PERCENT  MAKEFOURCC('r', 'm', 'o', 'v')
-#define ID_UPGRADE_EFFECT_HIT_POINTS    MAKEFOURCC('r', 'h', 'p', 'x')
-#define ID_UPGRADE_EFFECT_HIT_POINT_PERCENT MAKEFOURCC('r', 'h', 'p', 'o') // fourcc; CUpgradeHitPoints, a share of HP
-#define ID_UPGRADE_EFFECT_HEALTH_REGEN  MAKEFOURCC('r', 'h', 'p', 'r')
-#define ID_UPGRADE_EFFECT_UNIT_TRANSFORM MAKEFOURCC('r', 't', 'm', 'a')
-#define ID_UPGRADE_EFFECT_SPELL_LEVEL   MAKEFOURCC('r', 'l', 'e', 'v')
-#define ID_UPGRADE_EFFECT_MANA_REGEN    MAKEFOURCC('r', 'm', 'n', 'r') // fourcc; mana-regeneration upgrade effect
-#define ID_UPGRADE_EFFECT_ENABLE_WEAPONS MAKEFOURCC('r', 'e', 'n', 'w') // fourcc; "Enable Weapons", a weapsOn mask
-#define ID_UPGRADE_EFFECT_ARMOR_TYPE MAKEFOURCC('r', 'a', 'r', 't') // fourcc; "Armor Type", steps up the defType order
 #define WC3_DEFENSE_TYPES 8 // count; small, medium, large, fort, normal, hero, divine, none; bounds a researched type
 
 uint8_t G_PlacementFlags(cstring_t list) {
@@ -2373,7 +2360,8 @@ static void G_ReleaseConstructionWorker(edict_t *building, bool completed) {
     if (worker->goalentity == building) worker->goalentity = NULL;
     /* Fix (#1705): 1.29.2 sent a Peon out of its finished Burrow to the nearest mine with the current order harvest,
      * 1162 away; it stood idle here. Peasants stay idle after a Farm (econ-build-return.j); one that cannot mine or
-     * finds no mine stands as before. TODO: a Wisp's and a Mur'gul's way out is not measured yet (#1960). */
+     * finds no mine stands as before. A Wisp out of its Moon Well and a Mur'gul Slave out of its Coral Bed stand idle
+     * in 1.29.2 too, order 0 (econ-build-return-inside.j, #1960). */
     if (completed && site->type == CONSTRUCTION_ORC && harvest_auto_start_gold(worker)) {
         G_PublishIssuedTargetOrder(worker, G_OrderId("harvest"), worker->goalentity, worker->s.player, "harvest");
         return;

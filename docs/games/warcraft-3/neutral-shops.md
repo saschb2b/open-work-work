@@ -143,8 +143,12 @@ camera at the base has to do it in its own trigger. Ours does the same. Three th
   camp; loop to `bj_MAX_PLAYER_SLOTS`, as `TriggerRegisterAnyUnitEventBJ` does.
 - A Tavern (`Ane2,Avul,Aawa`) and a camp carry no `Asud`, so `AddUnitToStock` does nothing on them; their Heroes open at
   `stockStart` 135 s, past a 120 s retail run, so the probe imports a `war3map.w3u` that sets `usst` to 0.
-- 1.29.2 runs the SELL triggers inside `IssueNeutralImmediateOrderById`, ours a frame later (#1774), and its exit spots
-  differ from ours by 16 to 48 units (#1775).
+- 1.29.2 runs a unit sale's SELL triggers, actions included, inside `IssueNeutralImmediateOrderById` (and
+  `IssueImmediateOrderById` on an owned shop): the trigger's row comes before the row logging the order's result. Ours
+  does too (#1774): `G_ShopSell` drains the queue with `G_RunEventsNow` after a sale, so a script reads the sold unit
+  where its trigger put it. An item sale's `SELL_ITEM` triggers and a sale clicked in the UI still run on the frame's
+  event pass; their timing is not measured. Test: `t_sell_trigger_inside.c`.
+- 1.29.2's exit spots differ from ours by 16 to 48 units (#1775).
 
 ## Tavern Awaken
 

@@ -213,6 +213,7 @@ uint32_t StopSound(jass_t *j) {
     //bool killWhenDone = jass_checkboolean(j, 2);
     //bool fadeOut = jass_checkboolean(j, 3);
     if (sound && sound->ambient) G_SetAmbientLoop(sound->soundIndex, false);
+    if (sound) sound->started = false; /* GetSoundIsPlaying reads false at once, as 1.29.2 does (#1836) */
     return 0;
 }
 uint32_t KillSoundWhenDone(jass_t *j) {
@@ -299,9 +300,10 @@ uint32_t VolumeGroupReset(jass_t *j) {
     return 0;
 }
 uint32_t GetSoundIsPlaying(jass_t *j) {
-    //handle_t soundHandle = jass_checkhandle(j, 1, "sound");
-    return jass_pushboolean(j, 0);
+    return jass_pushboolean(j, G_JassSoundIsPlaying(jass_checkhandle(j, 1, "sound")));
 }
+/* TODO: 1.29.2 reads true for 50 to 200 ms after the first StartSound of a file while it loads it (#1836); the game
+ * reads no sound file to play it, so it answers false. */
 uint32_t GetSoundIsLoading(jass_t *j) {
     //handle_t soundHandle = jass_checkhandle(j, 1, "sound");
     return jass_pushboolean(j, 0);
