@@ -10,8 +10,9 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `site_parity.py`: builds the [parity evidence](../docs/website.md#parity-evidence) for both the homepage and report.
 - `site_history.py`: combines [reviewed cases and GitHub reports](../docs/website.md#parity-history) into the history chart.
 
-- `changelog.py`: prints the unreleased changelog entries (`changelog.d/`, one file per pull request), `check`s
-  their form (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md`. `make test-changelog`.
+- `changelog.py`: prints the unreleased changelog entries (`changelog.d/<area>/`, one file per pull request) by area,
+  `check`s their form and area (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md` under one
+  `### ` heading per area. `make test-changelog`.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
 - `oww.py`: the one front door, from any shell on Linux, macOS and Windows (it finds MSYS2 MINGW64 and the game
   data by itself; where there is no `python3`, `python tools/oww.py`). Each command prints only the complaints and

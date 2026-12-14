@@ -93,7 +93,8 @@ starts for an hour.
 ### What's New
 
 `title` and `entries` (since 0.3.0) are the launcher's news: plain text, no markup. `tools/update_manifest.py` takes
-them from the release's notes page `docs/releases/<tag>.md` (the centred `<h2>` and every `### ` heading), else from
+them from the release's notes page `docs/releases/<tag>.md` (the centred `<h2>` and every `### ` heading: since
+0.11.0 only the Highlights, [release notes](releases/overview.md)), else from
 its `CHANGELOG.md` section (the first sentence and each entry's bold lead sentence), with HTML, links' addresses,
 backticks, `*`, `<`, `>` and a closing full stop removed. A tag with neither gets no news and a warning on stderr.
 The build also writes `share/warcraft-3/release-notes.json` (`tools/update_manifest.py --notes $(OWW_VERSION)`) so

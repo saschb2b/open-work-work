@@ -14,9 +14,11 @@ behave differently.
 - Custom maps, including maps saved by the Reforged World Editor, played on 1.29.2 data
   ([Reforged maps](reforged-maps.md)).
 - LAN games between Linux, Windows, macOS and the Steam Deck, with map download in the lobby, observers and
-  referees, pause, save and load, and [rejoin after a crash](../../architecture/network.md#lan-rejoin-protocol-29).
+  referees, pause, save and load, a replay for every player, and
+  [rejoin after a crash or a dropped connection](../../architecture/network.md#lan-rejoin-protocol-29).
 - Internet games through [Epic Online Services](../../architecture/epic-online-services.md), with the
-  [internet game list](../../internet-game-list.md) and map download from the host; no Epic account is needed.
+  [internet game list](../../internet-game-list.md), map download from the host and
+  [rejoin](../../architecture/internet-rejoin.md); no Epic account is needed.
 - Single-player save and load, cinematics, music, unit voices and the score screen.
 
 ## What differs

@@ -58,7 +58,7 @@ reading and keeps each run's whole output in `build/logs/`.
 
 - **Add, don't append.** Open pull requests conflict wherever they all add to the same file, and every conflict
   costs a merge and a CI run on each of them. Put new work in a new file that a wildcard or an index picks up: the
-  changelog entry in `changelog.d/`, a test in a new `t_<topic>.c` or `test_editor_<topic>.c`, a feature in its own
+  changelog entry in `changelog.d/<area>/`, a test in a new `t_<topic>.c` or `test_editor_<topic>.c`, a feature in its own
   `.c` and `.h`, a doc page of its own. Where a shared table must grow, add one row, in order where it is ordered.
 - **A lint size limit means a new file or a split function**, never packed lines, joined statements or dropped
   comments.
@@ -181,8 +181,8 @@ Read a failing job's log and fix forward, never silence a warning with a flag.
   moves by fast-forward from `dev` at a release, and each release is an annotated tag `vX.Y.Z` on `main`.
 - **Commits** carry only the author (no Co-Authored-By). A commit message is one plain sentence saying what changed
   and why, e.g. "lan_join.c: check snprintf's result so long folder paths are dropped instead of truncated".
-- **Each pull request** adds its entry as its own file, `changelog.d/<topic>.md`
-  ([changelog.d/README.md](changelog.d/README.md)): a bold lead sentence, then a player-facing line or two. Never
+- **Each pull request** adds its entry as its own file, `changelog.d/<area>/<topic>.md` (areas in
+  [changelog.d/README.md](changelog.d/README.md)): a bold lead sentence, then a player-facing line or two. Never
   into `CHANGELOG.md`: one shared file put every open pull request into conflict at every merge.
 - **Description** follows the `pr-description` skill ([docs/pull-requests.md](docs/pull-requests.md); checked with
   `.claude/skills/pr-description/scripts/check_pr_description.py`): a 1–2 sentence upfront TL;DR (<= 50 words) with
