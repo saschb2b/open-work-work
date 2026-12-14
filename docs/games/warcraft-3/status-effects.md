@@ -376,6 +376,24 @@ retain per-target partial-success semantics, and Purge may dispel even if its
 subsequent slow status cannot be allocated; these have separate ability-level
 failure semantics.
 
+## Lightning Shield damage
+
+`lsh_think` (`skills/s_orc_abilities.c`) deals the shield as retail 1.29.2 does, measured with the Wand of Lightning
+Shield (AIls, Area 160, DataA 20) in `tools/parity/probes/lightning-shield-area.j`, `lightning-shield-reach.j` and
+`lightning-shield-sleep.j` (#1546):
+
+| What | Retail | Read from |
+|---|---|---|
+| Tick | half of DataA every 0.5 s (7 on a Paladin, 10 on a 0-armour gnoll), the first as the buff lands | the cast's own alias (`thinker->class_id`), not Alsh |
+| Reach | Area plus the target's collision: a Paladin (32) at 186 and 188 is hit, at 196 not | `Area1` + `collision` |
+| Sleeping creep | never hit, so a shield beside a camp does not wake it | `G_UnitIsSleeping` |
+| Damage source | the shielded unit (`GetEventDamageSource` is the Footman, not the caster) | the thinker's owner |
+
+What looked like damage beyond the area in the issue was the camp the shield had woken: the engine hit the sleeping
+Gnoll Assassin 99 from the Footman, and the gnolls then attacked the Paladins further out. Retail's script
+`UnitUseItemTarget` lands the wand between 0.53 and 0.58 s after a call at 0.5 s (ticks 0.55, 1.05, ...); the engine
+lands it on the call's frame. Whether other area damage also spares sleeping creeps is not measured.
+
 ## Area status partial-success regression coverage
 
 Roar remains a best-effort area cast: when one friendly target has no status

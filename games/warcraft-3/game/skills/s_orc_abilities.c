@@ -252,25 +252,31 @@ float S_PurgeMoveReduction(edict_t const *unit) {
  *          <Alsh,DataA1> damage per second to units around it. |nLasts
  *          <Alsh,Dur1> seconds."
  *
- * Applies the Blsh buff to the target and spawns a periodic thinker that
- * damages all other living units within Area of the carrier each second.
- * Attribution uses the original caster for damage and resistance calculations.
+ * Applies the Blsh buff to the target and spawns a periodic thinker that damages the units around the carrier.
+ * Retail 1.29.2 (#1546, probes lightning-shield-reach.j and -sleep.j): half of DataA every 0.5 s, the first tick
+ * as the buff lands; it reaches a unit whose collision circle enters Area (a 32-collision Paladin at 188 from a
+ * 160 shield is hit, at 196 not); a sleeping creep is never hit, so the shield does not wake a camp; and the damage
+ * source is the shielded unit. The engine dealt all of DataA each second from the cast on, centre to centre, to
+ * sleepers too, from the caster, and read Alsh's row whatever alias (the wand's AIls) was cast. Retail's script
+ * UnitUseItemTarget lands the wand about 0.05 s after the call, so its ticks read 0.55, 1.05, ... there; ours land on
+ * the call's frame (0.5, 1.0, ...), the nearest a 100 ms frame gets.
  */
+#define LSH_TICK_MS 500 // ms; retail's measured tick, each dealing half of DataA (DataA is per second)
+
 void lsh_think(edict_t *thinker) {
     edict_t *carrier = S_SpellChannelOwner(thinker);
-    edict_t *caster = S_SpellChannelTarget(thinker);
     uint32_t level;
     float area, damage;
-    if (!carrier || !caster) { G_FreeEdict(thinker); return; }
+    if (!carrier || !S_SpellChannelTarget(thinker)) { G_FreeEdict(thinker); return; }
     level = G_UnitStatusLevel(carrier, MAKEFOURCC('B', 'l', 's', 'h'));
     if (!level || G_Time() >= thinker->spawn_time) { G_FreeEdict(thinker); return; }
     if (thinker->freetime && G_Time() < thinker->freetime) return;
-    area = S_SpellNumber(MAKEFOURCC('A', 'l', 's', 'h'), ABILITY_NUMBER_AREA, level);
-    damage = S_SpellData(MAKEFOURCC('A', 'l', 's', 'h'), level, 1);
-    FILTER_EDICTS(target, target != carrier && S_SpellIsAliveTarget(target) &&
-                  Vector2_distance(&target->s.origin2, &carrier->s.origin2) <= area)
-        S_SpellDamage(target, caster, (int)MAX(1.0f, damage));
-    thinker->freetime = G_Time() + 1000;
+    area = S_SpellNumber(thinker->class_id, ABILITY_NUMBER_AREA, level);
+    damage = S_SpellData(thinker->class_id, level, 1) * LSH_TICK_MS / 1000.0f;
+    FILTER_EDICTS(target, target != carrier && S_SpellIsAliveTarget(target) && !G_UnitIsSleeping(target) &&
+                  Vector2_distance(&target->s.origin2, &carrier->s.origin2) <= area + target->collision)
+        S_SpellDamage(target, carrier, (int)MAX(1.0f, damage));
+    thinker->freetime = G_Time() + LSH_TICK_MS;
 }
 
 /* Lightning Shield owns a periodic thinker. Reject capacity failures before
