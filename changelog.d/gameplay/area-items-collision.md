@@ -1,1 +1,0 @@
-- **Area scrolls and runes reach as far as in 1.29.2.** Scrolls of Regeneration, Restoration, Speed and Resurrection and the Rune of Shielding now take in a unit whose edge reaches into their area, not only one whose centre does.

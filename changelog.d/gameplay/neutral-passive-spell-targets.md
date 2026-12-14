@@ -1,1 +1,0 @@
-- **Spells reach Neutral Passive units.** Polymorph, Cripple, Curse, Faerie Fire, Cyclone, Ensnare and Web, whose targets include neutral units, now take a Neutral Passive unit as in 1.29.2; they used to refuse it.

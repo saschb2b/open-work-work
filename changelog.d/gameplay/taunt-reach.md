@@ -1,1 +1,0 @@
-- **Taunt reaches as in 1.29.2.** The Mountain Giant's Taunt now turns enemies whose edge is within its area, counting the Giant's own size too, and leaves out enemies its player cannot see.

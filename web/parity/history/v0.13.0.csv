@@ -35,7 +35,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Carrion Swarm damage to mechanical targets,I1809,1809,2026-12-14,2026-12-14,2110,2026-12-14,2110
 2026-12-14,Gameplay,Locust bites before returning to heal,I1810,1810,2026-12-14,2026-12-14,2087,2026-12-14,2087
 2026-12-14,Gameplay,Impale damage relative to landing,I1811,1811,2026-12-14,2026-12-14,2149,2026-12-14,2149
-2026-12-14,Gameplay,Refusal of the Sentry Ward target point,I1813,1813,2026-12-14,,,,
+2026-12-14,Gameplay,Refusal of the Sentry Ward target point,I1813,1813,2026-12-14,2026-12-14,2333,2026-12-14,2333
 2026-12-14,Gameplay,Starfall damage per star on spell-immune targets,I1815,1815,2026-12-14,2026-12-14,2131,2026-12-14,2131
 2026-12-14,Gameplay,Delay to the first Entangling Roots damage tick,I1816,1816,2026-12-14,2026-12-14,2226,,
 2026-12-14,Gameplay,Stampede hit count and arrival time,I1826,1826,2026-12-14,2026-12-14,2009,,
@@ -109,9 +109,9 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Interface,Double-click selection on other players’ units,I2105,2105,2026-12-14,,,,
 2026-12-14,Interface,Shift-double-click group selection,I2106,2106,2026-12-14,,,,
 2026-12-14,Interface,Transmission under a single-player dialog,I2108,2108,2026-12-14,,,,
-2026-12-14,Gameplay,First Peon order after Burrow construction,I2123,2123,2026-12-14,,,,
-2026-12-14,Gameplay,Barracks displacement on creation,I2125,2125,2026-12-14,,,,
-2026-12-14,Gameplay,Gold Mine displacement at Lost Temple start zero,I2150,2150,2026-12-14,,,,
+2026-12-14,Gameplay,First Peon order after Burrow construction,I2123,2123,2026-12-14,2026-12-14,2343,2026-12-14,2343
+2026-12-14,Gameplay,Barracks displacement on creation,I2125,2125,2026-12-14,2026-12-14,2301,2026-12-14,2301
+2026-12-14,Gameplay,Gold Mine displacement at Lost Temple start zero,I2150,2150,2026-12-14,2026-12-14,2301,2026-12-14,2301
 2026-12-14,Gameplay,Volcano ring density with custom data,I2152,2152,,,,,
 2026-12-14,Gameplay,Storm Bolt stun onset,I2157,2157,2026-12-14,,,,
 2026-12-14,Gameplay,Volcano buff length in later waves,I2165,2165,2026-12-14,,,,
@@ -122,15 +122,15 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Zeppelin passenger placement at a point 50 west,I2179,2179,2026-12-14,2026-12-14,2290,2026-12-14,2290
 2026-12-14,Gameplay,Zeppelin turn before loading,I2180,2180,2026-12-14,,,,
 2026-12-14,Gameplay,Delay between Replenish casts,I2181,2181,2026-12-14,,,,
-2026-12-14,Map scripts,Instant spell effect relative to order event,I2184,2184,2026-12-14,,,,
-2026-12-14,Gameplay,Spiked Carapace after setting armor to zero,I2187,2187,2026-12-14,,,,
+2026-12-14,Map scripts,Instant spell effect relative to order event,I2184,2184,2026-12-14,2026-12-14,2327,2026-12-14,2327
+2026-12-14,Gameplay,Spiked Carapace after setting armor to zero,I2187,2187,2026-12-14,2026-12-14,2332,2026-12-14,2332
 2026-12-14,Gameplay,Footman hit count against idle unarmed units,I2188,2188,2026-12-14,,,,
 2026-12-14,Gameplay,Camp exits near doodads,I2191,2191,2026-12-14,,,,
 2026-12-14,Gameplay,Chemical Rage hold length,I2193,2193,2026-12-14,,,,
 2026-12-14,Gameplay,Robo-Goblin reversion with trigger armor,I2194,2194,2026-12-14,,,,
 2026-12-14,Gameplay,Wisp harvest order inside an Entangled Mine,I2195,2195,2026-12-14,,,,
 2026-12-14,Gameplay,Retaliation on waking from Sleep,I2198,2198,2026-12-14,,,,
-2026-12-14,Gameplay,Taunt victim selection,I2213,2213,2026-12-14,,,,
+2026-12-14,Gameplay,Taunt victim selection,I2213,2213,2026-12-14,2026-12-14,2322,,
 2026-12-14,Map scripts,Initial scripted camera position,I2221,2221,2026-12-14,,,,
 2026-12-14,Interface,Shop count frame and zero display,I2236,2236,2026-12-14,,,,
 2026-12-14,Gameplay,Faerie Fire order in crow form,I2244,2244,2026-12-14,,,,
@@ -148,13 +148,24 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Damage basis for reflected and cleaved hits,I2266,2266,,,,,
 2026-12-14,Gameplay,Shadow Priest automatic Sleep,I2267,2267,2026-12-14,,,,
 2026-12-14,Gameplay,Idle Sorceress first hit time,I2269,2269,2026-12-14,,,,
-2026-12-14,Gameplay,Dryad automatic Abolish at zero acquisition,I2270,2270,2026-12-14,,,,
-2026-12-14,Gameplay,Control Magic buff and expiry,I2271,2271,2026-12-14,,,,
+2026-12-14,Gameplay,Dryad automatic Abolish at zero acquisition,I2270,2270,2026-12-14,2026-12-14,2344,2026-12-14,2344
+2026-12-14,Gameplay,Control Magic buff and expiry,I2271,2271,2026-12-14,2026-12-14,2311,2026-12-14,2311
 2026-12-14,Gameplay,Peon boarding times after a second call,I2273,2273,2026-12-14,,,,
 2026-12-14,Interface,Single-player dialog pause timing,I2275,2275,2026-12-14,,,,
-2026-12-14,Rendering,Owner view of invisible unit shadows,I2278,2278,2026-12-14,,,,
+2026-12-14,Rendering,Owner view of invisible unit shadows,I2278,2278,2026-12-14,2026-12-14,2304,,
 2026-12-14,Gameplay,Attack after scripted Storm Bolt,I2285,2285,2026-12-14,,,,
 2026-12-14,Gameplay,Armor after Spiked Carapace removal,I2289,2289,2026-12-14,,,,
 2026-12-14,Gameplay,Banshee automatic Curse timing,I2291,2291,2026-12-14,,,,
 2026-12-14,Gameplay,Ensnare buff start and end,I2292,2292,2026-12-14,,,,
 2026-12-14,Map scripts,Slow order at a distance of 800,I2268,2268,2026-12-14,,,,
+2026-12-14,Computer players,Response to an attack on an allied building,I1627,1627,2026-12-14,2026-12-14,2314,,
+2026-12-14,Gameplay,Neutral Passive spell target acceptance,I1660,1660,2026-12-14,2026-12-14,2297,,
+2026-12-14,Gameplay,Healing and mana scrolls at the edge of their radius,I1694,1694,2026-12-14,2026-12-14,2306,2026-12-14,2306
+2026-12-14,Map scripts,Devour Magic point order acceptance,I1700,1700,2026-12-14,2026-12-14,2272,2026-12-14,2296
+2026-12-14,Gameplay,Devour digestion rate from Devour Cargo,I1753,1753,2026-12-14,2026-12-14,2312,2026-12-14,2312
+2026-12-14,Rendering,Trees beyond the western playable boundary,I1766,1766,2026-12-14,2026-12-14,2330,2026-12-14,2330
+2026-12-14,Gameplay,Neutral shop opening and restock times,I1767,1767,2026-12-14,2026-12-14,2331,2026-12-14,2331
+2026-12-14,Rendering,Force wall streaks over the Pudge Wars river,I1943,1943,2026-12-14,2026-12-14,2321,,
+2026-12-14,Rendering,Wisp portrait particles and face brightness,I2034,2034,2026-12-14,2026-12-14,2310,,
+2026-12-14,Gameplay,Area item collision at the edge of the effect,I2302,2302,2026-12-14,2026-12-14,2326,,
+2026-12-14,Map scripts,Player 12 row after destruction of the BattleShips vote board,P2284,,2026-12-14,2026-12-14,2284,2026-12-14,2284
