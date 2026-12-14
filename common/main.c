@@ -719,6 +719,12 @@ int main(int argc, string_t argv[]) {
     SDL_setenv("SDL_VIDEO_X11_WMCLASS", flatpak_id && *flatpak_id ? flatpak_id : "open-work-work", 0);
 #endif
     SDL_SetHint(SDL_HINT_APP_NAME, "Open Work Work");
+    /* Windows: the process declares itself per-monitor DPI aware (v2) when SDL's video starts, so the game, the
+     * launcher and the editor draw at the screen's real pixels instead of Windows stretching a smaller frame at
+     * 125-200% display scaling. SDL then keeps window sizes and mouse positions in scaled points and hands a larger
+     * drawable, as macOS does, which every window-to-drawable mapping here already handles. Set before the first
+     * SDL_InitSubSystem(SDL_INIT_VIDEO), which reads it; other platforms ignore it (docs/windows-build.md). */
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "1");
     fprintf(stderr,
             "\nOpen Work Work %s\n"
             "Platform: %s\n"
