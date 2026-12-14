@@ -5112,6 +5112,7 @@ uint32_t G_GetCurrentOrderId(edict_t const *);
 #define ORDER_ID_PATROLLING 851991 // order id; what 1.29.2's GetUnitCurrentOrder reads for a point patrol (#1553); no name
 uint32_t G_ScriptCurrentOrderId(edict_t const *);
 void G_EndCurrentOrder(edict_t *);
+void G_IssuedOrderEventRan(edict_t *, uint32_t order_id);
 bool G_GetIssuedOrderPoint(edict_t const *, vec2_t *);
 edict_t *G_GetIssuedOrderTarget(edict_t const *);
 void G_ClearIssuedOrderState(edict_t *);
