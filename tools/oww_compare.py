@@ -203,8 +203,10 @@ def baseline_build(src: Path) -> tuple[Path | None, str]:
 
 def shot_with_base(args: argparse.Namespace, extra: list[str]) -> int:
     """`shot ... --base [REF]`: the scene with this checkout's build (After) and with REF's (Before)."""
+    import oww_input
     sha = baseline_commit(args.base or None)
-    after, text = oww.shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)
+    do = oww_input.read_script(args.do, args.do_file)  # an input script runs on both builds: its last shot each
+    after, text = oww.shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home, do=do)
     print("after: " + text)
     src = baseline_dir()
     with oww_shared.locked(src.parent / "src.lock", "the shared baseline build"):  # held until its shot is taken
@@ -213,7 +215,8 @@ def shot_with_base(args: argparse.Namespace, extra: list[str]) -> int:
         print(f"baseline {sha[:12]} in {src}: {text}")
         if binary is None:
             return 1
-        before, text = oww.shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home, binary)
+        before, text = oww.shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home, binary,
+                                do=do)
     print("before: " + text)
     if not (before and after):
         return 1
