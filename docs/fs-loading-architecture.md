@@ -40,6 +40,10 @@ second layer: `SV_Map` calls `FS_SetMapContainer(map)`, which opens the loose ou
 archive file and `SESSION_MENU` close it again (the game asks for the handle with `gi.AccessAsset(map,
 `GAME_ASSET_CONTAINER)`, a mode of the asset service rather than an import of its own,
 [w3n](games/warcraft-3/file-docs/w3n.md#how-open-work-work-plays-it)).
+`GAME_ASSET_READ_HEAD` reads only a file's first `io->size` bytes (`FS_ReadFileHead`: the overlay, then
+`FS_OpenStream`'s search, so an MPQ member inflates only the sectors it needs). The server's `GetModel`
+(`g_model.c`) uses it for an MDX's `SEQS` chunk, the only part it parses: 4 KB first, doubled until the chunk or
+the file is whole. A whole read of each new unit type's model was 28 ms of DotA 6.83c's 1:15 tick (#2167).
 `SFileOpenFileEx` also recognizes an archive component inside the requested path and can open
 that file as a nested MPQ. Renderer textures and models resolve through `R_AssetCandidates` in this order: the
 generic map-asset scope `<map/archive path>\<asset>`, then the game's optional archive layer

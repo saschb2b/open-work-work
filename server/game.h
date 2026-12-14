@@ -246,6 +246,12 @@ static inline handle_t Game_ReadFile(cstring_t path, uint32_t *size) {
 static inline handle_t Game_ReadMapFile(cstring_t path, uint32_t *size) {
     return Game_ReadAsset(&gi, path, GAME_ASSET_READ_MAP, size);
 }
+static inline handle_t Game_ReadFileHead(cstring_t path, uint32_t max, uint32_t *size) {
+    gameAssetIO_t io = { .size = max };
+    bool const found = gi.AccessAsset && gi.AccessAsset(path, GAME_ASSET_READ_HEAD, &io);
+    *size = found ? io.size : 0;
+    return found ? io.bytes : NULL;
+}
 static inline bool Game_FileExists(cstring_t path) { return Game_HasAsset(&gi, path); }
 static inline void Game_ReadLayers(cstring_t path, gameAssetLayer_t visit, void *context) {
     gameAssetIO_t io = { .visit = visit, .context = context };
