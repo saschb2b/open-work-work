@@ -2710,7 +2710,8 @@ struct edict_s {
      * (jassref_t.serial) and stops naming the slot once it changed. */
     uint32_t serial;
     /* 1 + the minimap tier of the creep camp this creep stood in when main() ended (G_StampInitialCreepCamps), 0 for
-     * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). */
+     * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). Only a
+     * creep made later walks at enemy structures (creep_structure_walk, #1181). */
     uint8_t camp_tier;
     wander_t *wander;
     routeCache_t *route;
