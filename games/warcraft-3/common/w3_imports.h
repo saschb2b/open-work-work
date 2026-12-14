@@ -35,6 +35,9 @@ impFile_t *W3_Imports(w3MapDoc_t *doc);
 w3ImpResult_t W3_ImportAdd(w3MapDoc_t *doc, cstring_t path, bool custom, uint8_t const *bytes, uint32_t size);
 /* Entry index gets another path: the archive's file is renamed with it. Without custom, path is the file's name. */
 w3ImpResult_t W3_ImportMove(w3MapDoc_t *doc, uint32_t index, cstring_t path, bool custom);
+/* Entry index's file gets other bytes (copied) under its path and flag, as World Editor's Replace File; a file the
+ * archive lacks though war3map.imp lists it joins again. */
+w3ImpResult_t W3_ImportReplace(w3MapDoc_t *doc, uint32_t index, uint8_t const *bytes, uint32_t size);
 /* Entry index and its file leave the map. */
 void W3_ImportRemove(w3MapDoc_t *doc, uint32_t index);
 /* What names an archive path in a map (W3_ImportUsers), one use each; the editor's Find Uses lists them. */

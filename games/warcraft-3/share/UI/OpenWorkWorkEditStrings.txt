@@ -71,6 +71,10 @@ OWWSTRING_IMPORTUSES_OBJECT=%s: %s
 OWWSTRING_IMPORTUSES_SOUND=Sound %s
 OWWSTRING_IMPORTUSES_LOAD=The loading screen's model
 OWWSTRING_IMPORTUSES_SCRIPT=The map script, line %d
+// The Import Manager's Import Files and Export All Files (docs/editor/import-manager.md): %d the files that joined or
+// were written, %d the files tried, %s the folder.
+OWWSTRING_IM_FOLDERDONE=Imported %d of %d files of %s
+OWWSTRING_IM_EXPORTDONE=Exported %d of %d files to %s
 // The Import Manager's preview under its list (docs/editor/import-preview.md): with nothing chosen, for a file it
 // cannot show, and an image's width and height (%d %d). A model preview's line when the model does not load (here
 // and in the model picker).

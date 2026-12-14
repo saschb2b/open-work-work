@@ -14,7 +14,7 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 12 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 13 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
@@ -26,7 +26,8 @@
                              // editorImport_t gained PickMapFile and ImportMap, for the Start panel; 11:
                              // editorImport_t gained GameLog, the test game's output for the Play tab; 12:
                              // editorImport_t gained FS_SetOverlay and FS_Changed, refExport_t ForgetFile, for a
-                             // map's imported files (docs/editor/imported-assets.md)
+                             // map's imported files (docs/editor/imported-assets.md); 13: editorImport_t gained
+                             // FS_ForEachDiskEntry and FS_CreateDirectoryPath, for the Import Manager's folders
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {
@@ -81,6 +82,11 @@ typedef struct {
      * let go and the next use reads it again. */
     void (*FS_SetOverlay)(bool (*read)(cstring_t name, void const **data, uint32_t *size, void *user), void *user);
     void (*FS_Changed)(cstring_t name);
+    /* Each entry of a disk folder, not below it: its name, its disk path, whether it is a folder or a file; false
+     * when the path opens as no folder (a file, or nothing there). FS_CreateDirectoryPath: a disk folder and the
+     * folders above it made; whether it can be written to. */
+    bool (*FS_ForEachDiskEntry)(cstring_t dir, void (*func)(cstring_t name, cstring_t path, bool dir, bool file, void *user), void *user);
+    bool (*FS_CreateDirectoryPath)(cstring_t dir);
 } editorImport_t;
 
 /* What the editor gives the engine. Init and Shutdown pair once; Event and Frame run in between. */

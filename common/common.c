@@ -848,11 +848,11 @@ static void FS_MakeDiskPath(cstring_t root, cstring_t filename, string_t out, ui
     }
 }
 
-/* Each entry of one folder on disk, not below it. Also the map browser's duplicate check (client/cl_mapsite.c),
+/* Each entry of one folder on disk, not below it; false when dirname opens as no folder. Also the map browser's duplicate check (client/cl_mapsite.c),
  * which walks the Maps folders on its own thread: nothing here touches the file system's state. */
-void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userData) {
+bool FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userData) {
     if (!dirname || !*dirname || !func) {
-        return;
+        return false;
     }
 
 #ifdef _WIN32
@@ -863,7 +863,7 @@ void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userDa
     snprintf(pattern, sizeof(pattern), "%s/*", dirname);
     handle = _findfirst(pattern, &entry);
     if (handle == -1) {
-        return;
+        return false;
     }
     do {
         char path[MAX_PATHLEN * 2];
@@ -877,12 +877,13 @@ void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userDa
         func(entry.name, path, isDirectory, !isDirectory, userData);
     } while (_findnext(handle, &entry) == 0);
     _findclose(handle);
+    return true;
 #else
     DIR *dir = opendir(dirname);
     struct dirent *entry;
 
     if (!dir) {
-        return;
+        return false;
     }
     while ((entry = readdir(dir)) != NULL) {
         char path[MAX_PATHLEN * 2];
@@ -899,6 +900,7 @@ void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userDa
         func(entry->d_name, path, isDirectory, isFile, userData);
     }
     closedir(dir);
+    return true;
 #endif
 }
 

@@ -259,7 +259,7 @@ at the same place conflict.
 | [Trigger Editor: Find References](editor/trigger-references.md) | Every use of a variable, generated global, object id or function in the triggers; the References tab; a variable's uses counted, renamed and asked about on delete |
 | [Trigger Editor: search and trigger text](editor/trigger-search.md) | The tree's filter, the function picker's ranked search, a new function after the chosen row, strings and `<gen>` names in the trigger text |
 | [Triggers as text](editor/trigger-text.md) | `maptool -trigtext`: a map's GUI triggers one Trigger Editor row a line, in World Editor's words, for readable diffs |
-| [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
+| [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import a file or a folder, export one or all, replace, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
 | [Import Manager: Find Uses](editor/import-uses.md) | What names an imported file (sounds, loading screen, object data, script) as Console rows that open the object; the Used count as a link |
 | [Import Manager: preview](editor/import-preview.md) | The chosen file under the list: an image's thumbnail and size, a sound's Play, format and length, a model turning (also in the model picker); icons imported over a data path draw at once |
 | [Broken asset paths and Check Map Assets](editor/asset-check.md) | A model or icon path nobody has drawn red with "(not found)"; Check Map Assets lists them; InvalidModel stand-ins as Console rows that open the object |
