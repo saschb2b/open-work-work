@@ -1976,13 +1976,20 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     return true;
 }
 
+/* Fix (#1539): an arrow's one-shot order fires in the order call only within 0.2 rad of its target. 1.29.2's Naga Sea
+ * Witch and Priestess of the Moon fired at 0.00 s up to 11.37 degrees off and turned first from 11.49 degrees, firing on
+ * the next movement updates (tools/parity/probes/arrow-turn.j). Later updates use AttackHalfAngle (0.5). No data key
+ * holds it. The call used AttackHalfAngle, so a Naga 12 to 28 degrees off fired at once. */
+#define ATTACK_CALL_HALF_ANGLE 0.2f // radians; 1.29.2's in-call facing gate for an arrow order, between 11.37 and 11.49 degrees
+
 /* Fix (#1437): a unit given an attack order in range, facing its target and ready swings inside the order call, as
  * 1.29.2's did (an arrow's CHANNEL at 0.00 s); the swing waited for the move's think on the next frame, 0.10 s later.
  * A unit that must turn, walk or cool down still starts on a later frame. The order issuer calls this once the order
  * is the unit's current one, which the swing's arrow cast records (S_ArrowCastSwing). */
 void S_AttackSwingNow(edict_t *self) {
     if (self->currentmove == &attack_move_walk && attack_faces_target(self) && !attack_is_cooling_down(self) &&
-        self->wait <= 0.0f && !attack_target_out_of_base_range(self) && !attack_target_too_close(self))
+        self->wait <= 0.0f && !attack_target_out_of_base_range(self) && !attack_target_too_close(self) &&
+        (!attack_one_shot_armed(self) || attack_target_off(self) <= ATTACK_CALL_HALF_ANGLE))
         ai_attack_walk(self);
 }
 
