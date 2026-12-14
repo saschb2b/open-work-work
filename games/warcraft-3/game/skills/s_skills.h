@@ -515,6 +515,10 @@ cstring_t S_SearingArrowsMissileArt(edict_t *attacker);
 bool S_SearingArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability);
 bool S_ColdArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability);
 bool S_AttackArmOneShot(edict_t *attacker, edict_t *target, uint32_t ability);
+/* s_arrow_cast.c: the spell events an armed arrow's swing fires (#1380). */
+void S_ArrowCastSwing(edict_t *self);
+void S_ArrowCastLaunch(edict_t *self);
+void S_ArrowCastFrame(edict_t *ent);
 /* An arrow's one-shot attack at a target (S_BlackArrowIssueOrder, S_SearingArrowsIssueOrder, ...). */
 typedef bool (*arrowFire_t)(edict_t *attacker, edict_t *target, uint32_t ability);
 abilityOrderResult_t S_SpellArrowOrder(edict_t *ent, abilityCall_t const *call, arrowFire_t fire);

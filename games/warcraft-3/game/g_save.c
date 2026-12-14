@@ -251,7 +251,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 78: edict_t.camp_tier, the creep camp rank a creep kept from map start (native 218). */
 /* Browser version 79: movement_t.path_request, a walker's unserved path request, cleared on load (native 219). */
 /* Browser version 80: a running doodad's entityState_t.flags carry EF_FRAME_CLOCK (native 220). */
-static uint32_t const save_version = 80;
+/* Browser version 81: unitState_t.arrow_cast and arrow_launched, an arrow cast its attack carries (native 221). */
+static uint32_t const save_version = 81;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -370,7 +371,9 @@ static uint32_t const save_version = 80;
 /* Version 219 adds movement_t.path_request, a walker's unserved path request; it is cleared on load, so a request
  * pending at the save is served at once (#1228). */
 /* Version 220: a running doodad's s.flags carry EF_FRAME_CLOCK in the raw edict record (#1317). */
-static uint32_t const save_version = 220;
+/* Version 221 adds unitState_t.arrow_cast and arrow_launched: the arrow cast an attack carries until its cooldown
+ * ends, so a save between the swing and the cooldown still fires the arrow's SPELL_FINISH (#1380). */
+static uint32_t const save_version = 221;
 
 #endif
 
@@ -1393,6 +1396,8 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, war_club_attacks_remaining, F_INT),
     TF(unitState_t, war_club_previous_image, F_INT),
     TF(unitState_t, weaps_on, F_INT),
+    TF(unitState_t, arrow_cast, F_INT),
+    TF(unitState_t, arrow_launched, F_INT),
 
     TF(unitState_t, score_level_xp, F_INT),
     TF(unitState_t, shortcut_alert_until, F_IGNORE, 0, FIELD_RUNTIME),
