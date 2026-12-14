@@ -416,7 +416,8 @@ search is the acquire. The other autocasts still search their cast range. Test: 
 **Heal takes the caster last** (#1864). 1.29.2's Priest at 150/290 life beside a Footman at 300/420 healed the
 Footman first, at 0.02 s, then every 1.53 s (case `h2` of the probe in PR #1857). The nearest-first pick put the
 caster, at distance 0, ahead of every friend, so the engine's Priest healed itself each time. `autocast_acquire` now
-ranks the caster behind every other wounded friend for `CAbilityHeal`; with no other friend wounded it still heals
+ranks the caster behind every other qualifying unit when the pick sets `caster_last` (`autocastPick_t`, which
+`S_AutocastAcquireUnit` sets for `CAbilityHeal`); with no other friend wounded it still heals
 itself. Inner Fire and the other self-targeting autocasts are unchanged and unmeasured. Test:
 `t_autocast_heal_self_last.c`.
 
