@@ -1,0 +1,7 @@
+wait 2
+console s1; wait 0.4; shot al1a; wait 0.8; shot al1b; wait 1.5; shot al1c; wait 3.5; shot al1d; key space; wait 0.8; shot al1space
+console s2; wait 0.4; shot al2a; wait 0.8; shot al2b; wait 1.5; shot al2c; wait 3.5; shot al2d; key space; wait 0.8; shot al2space
+console s3; wait 0.4; shot al3a; wait 0.8; shot al3b; wait 1.5; shot al3c; wait 3.5; shot al3d; key space; wait 0.8; shot al3space
+console s4; wait 0.4; shot al4a; wait 0.8; shot al4b; wait 1.5; shot al4c; wait 3.5; shot al4d; key space; wait 0.8; shot al4space
+console s5; wait 0.4; shot al5a; wait 0.8; shot al5b; wait 1.5; shot al5c; wait 3.5; shot al5d; key space; wait 0.8; shot al5space
+console s6; wait 0.4; shot al6a; wait 0.8; shot al6b; wait 1.5; shot al6c; wait 3.5; shot al6d; key space; wait 0.8; shot al6space

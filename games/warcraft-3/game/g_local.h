@@ -1340,7 +1340,9 @@ typedef struct {
 #define MAX_MULTIBOARD_VALUE 1024 // bytes; a cell's text with its colour codes. Was 96: Battleships X's per-letter
                                   // gradient "Accelerated" (119) drew "Accelerat"; 1.29.2 drew 1015 whole (probe mbv3),
                                   // and a map with 2047-byte literals did not load there
-#define MAX_TEXTTAG_TEXT 96 // bytes; a texttag's text, the size it shared with multiboard cells until they grew
+#define MAX_TEXTTAG_TEXT 1024 // bytes; a texttag's text, as long as a multiboard cell's. Was 96: Troll And Elves'
+                              // 150-byte map description stopped mid-sentence; 1.29.2 drew 4000 bytes whole
+                              // (probe texttag-length.j), but no script literal is longer than this
 #define MAX_MULTIBOARD_ITEMS 256 // views; MultiboardGetItem refcounted cell handles
 #define MAX_TEXTTAGS 100 // handles; retail-ish floating-text pool
 #define MAX_HASHTABLES 256 // handles; DotA uses many tables but not thousands; overflow logs to stderr
@@ -2117,6 +2119,7 @@ typedef struct {
     int32_t gold, lumber; /* exact charged cost, retained for cancellation */
     float duration;    /* seconds */
     float progress;    /* seconds elapsed for the active queue head */
+    uint32_t started;  /* level.time (ms) it was queued or the upgrade began; it first advances the tick after (#1720) */
 } research_t;
 
 /* Producer-owned rally point/entity identity retained for newly completed units. */
@@ -5146,8 +5149,7 @@ uint32_t G_OrderDefinitionCount(void);
 bool G_OrderDefinitionInfo(uint32_t index, uint32_t *id, cstring_t  *name, uint32_t *ability);
 bool G_UnitStartNextQueuedOrder(edict_t *);
 /* A morph hold's end issues the order given during it (#1474): the queue's first and its count, read before the end. */
-uint32_t G_UnitHeldOrder(edict_t const *, unitOrder_t *);
-void G_UnitIssueHeldOrder(edict_t *, unitOrder_t const *held, uint32_t waiting);
+void G_UnitIssueHeldOrder(edict_t *, uint32_t waiting);
 /* A user successor wins over internal gold/lumber auto-return and resume. */
 bool S_HarvestYieldQueuedOrder(edict_t *);
 void S_HarvestRememberGoal(edict_t *, edict_t *);

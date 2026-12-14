@@ -284,6 +284,7 @@ at the same place conflict.
 | [One undo step per AI request](editor/ai-batch.md) | `ed_begin` and `ed_end`: the edits of a bridge request are one entry of the undo history |
 | [Working beside the user](editor/ai-changes.md) | `ed_changes`, `ed_expect` and `#N`: the map's revision, what the user and the AI changed since one, and placed records named by creation number |
 | [The Agent panel](editor/agent-panel.md) | Watching, reviewing and steering AI requests: a card per request with chips, Show, Revert, Restore and Keep; the "AI working..." pill; named undo steps; `ed_undo` sparing the user's edits; `ed_context` and Pin selection |
+| [Ask before applying](editor/agent-review.md) | Ask first in the Agent panel: an AI request's edits wait, outlined on the map, until Accept or Reject; the host answers pending meanwhile |
 | [The History panel](editor/history-panel.md) | Every undo step newest first with an AI or You badge, the undone ones marked; a click undoes or redoes to a step |
 
 ## Testing

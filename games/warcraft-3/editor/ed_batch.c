@@ -25,6 +25,8 @@ static struct {
     edString_t name; /* Ed_BatchName's: the Edit menu's name of the group, S_COUNT for its first edit's */
 } edb;
 
+static void Ed_BatchPut(void);
+
 bool Ed_BatchOpen(void) { return edb.depth && edb.owner == ed.doc.w3e; }
 edCmd_t const *Ed_BatchLast(void) {
     return Ed_BatchOpen() && ARRAY_COUNT(edb.cmds) ? &edb.cmds[ARRAY_COUNT(edb.cmds) - 1] : NULL;
@@ -32,9 +34,11 @@ edCmd_t const *Ed_BatchLast(void) {
 
 bool Ed_BatchTake(edCmd_t const *cmd) {
     if (!Ed_BatchOpen()) return false;
-    /* An edit of someone else ends the batch and lands after it alone: a hand edit after an AI request that left its
-     * batch open joined it, so Ctrl+Z or the Agent panel's Revert took the user's edit back with the AI's. TODO: an
-     * edit by hand while a request runs (its wait, ed_stroke) is the request's: scripted input is SDL's as a hand's. */
+    /* An edit of someone else lands after the batch alone: a hand edit after an AI request that left its batch open
+     * joined it, so Ctrl+Z or the Agent panel's Revert took the user's edit back with the AI's. While the batch's
+     * request still runs (the user's edit came in its wait or ed_stroke, ed_agent_input.c), the batch splits: what it
+     * holds goes into the history, and it stays open for the request's next edits, a second step under its label. */
+    if (cmd->req != edb.req && edb.req && edb.req == Ed_AgentRunningReq()) return Ed_BatchPut(), false;
     if (cmd->req != edb.req) return Ed_BatchEnd(), false;
     if (ARRAY_COUNT(edb.cmds) == edb.cap) {
         uint32_t const cap = edb.cap ? edb.cap * 2 : ED_BATCH_GROW;
@@ -49,14 +53,20 @@ bool Ed_BatchTake(edCmd_t const *cmd) {
 
 void Ed_BatchEnd(void) {
     if (!Ed_BatchOpen()) return;
+    Ed_BatchPut();
+    edb.depth = edb.req = 0, edb.owner = NULL, edb.label[0] = '\0';
+}
+
+/* The open batch's edits so far into the history as one entry; the batch, its label and its maker stay (Ed_BatchEnd
+ * closes it after). An empty batch puts nothing. */
+static void Ed_BatchPut(void) {
     uint32_t const n = ARRAY_COUNT(edb.cmds), req = edb.req;
     edCmd_t *cmds = edb.cmds;
     edString_t const name = edb.name;
     bool const named = edb.label[0] || name != S_COUNT, group = n > 1 || (n && named); /* keeps its name */
     edCmdGroup_t *g = group ? calloc(1, sizeof(*g)) : NULL;
     if (g) memcpy(g->label, edb.label, sizeof(g->label));
-    edb.cmds = NULL, ARRAY_COUNT(edb.cmds) = 0, edb.cap = edb.depth = edb.req = 0, edb.owner = NULL; /* the history takes them now */
-    edb.label[0] = '\0';
+    edb.cmds = NULL, ARRAY_COUNT(edb.cmds) = 0, edb.cap = 0; /* the history takes them now */
     /* Ed_History, not Ed_Push: each edit got its revision when it was made (ed_changes.c), joining adds none */
     if (g) {
         g->cmds = cmds, ARRAY_COUNT(g->cmds) = n, g->name = name; /* S_COUNT: named after its first edit */

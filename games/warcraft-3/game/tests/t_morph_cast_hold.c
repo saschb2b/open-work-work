@@ -121,8 +121,8 @@ static void mch_cast(mchCase_t const *c) {
 
     T_ASSERT(unit_issueimmediateorder(caster, c->order));
     T_EQ(mch_count(caster, from, EVENT_PLAYER_UNIT_SPELL_EFFECT), 1u); /* no castpt waited */
-    /* A Hero turns at once; a Druid keeps its type until the hold ends (#1670). */
-    T_EQ(caster->class_id, c->code == MAKEFOURCC('A','b','r','f') ? c->unit : S_SpellUnitId(c->code, 1));
+    /* A Druid (#1670) and a Hero (#1830, hero-morphs.j) keep their type until the hold ends. */
+    T_EQ(caster->class_id, c->unit);
     T_EQ(G_GetCurrentOrderId(caster), G_OrderId(c->order));
     mch_run(frames - 1);
     T_EQ(mch_count(caster, from, EVENT_PLAYER_UNIT_SPELL_ENDCAST), 0u);

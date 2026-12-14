@@ -44,6 +44,8 @@ def run(text):
             os.makedirs("screenshots", exist_ok=True)
             open(f"screenshots/shot{shots:04d}.jpg", "w").write("JPG")
             shots += 1
+        elif verb == "quit" and os.path.exists(f"{fake}/noquit"):
+            print('Unknown command "quit"', flush=True)
         elif verb == "quit" and not os.path.exists(f"{fake}/deaf"):
             sys.exit(0)
         elif verb in ("uidump", "click"):
@@ -232,6 +234,13 @@ class OurRunTest(unittest.TestCase):
         (self.fake / "deaf").touch()
         _, error, _ = self.run_script("shot a")
         self.assertIn("did not quit", error)
+
+    def test_a_program_without_quit_is_named(self):
+        """The map editor before #1781 answered quit with Unknown command; a --base build of it still does."""
+        (self.fake / "noquit").touch()
+        shots, error, _ = self.run_script("shot a")
+        self.assertIn("no quit command", error)
+        self.assertEqual([p.name for p in shots], ["a.jpg"])
 
     def test_signals_stop_the_game(self):
         (self.fake / "deaf").touch()

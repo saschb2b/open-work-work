@@ -51,6 +51,24 @@ the pointer is inside its rectangle: a module window (Import Manager, Sound Edit
 band (`Ed_WorkspaceCenterRect` is the window's width), so it lies over the Outliner, and the bare rectangle test once
 opened "Neutral Passive" over the module's list (#1497). A panel's tooltip uses the widget test for that reason.
 
+## Last AI request
+
+The pills over the list filter it by layer: All, Unit, Dood, Reg, Cam. The sixth, **AI**, lists only the records the
+newest AI request touched (the [Agent panel](agent-panel.md)'s newest card on the open map whose edits stand, so a
+card taken back by Revert or Reject gives the list to the request before it). Each record is listed once, in the order
+the request touched it, while it is still on the map: a request that placed a doodad and then moved it has one row,
+and a record it deleted has none. A read-only request leaves no card, so the list stays as it was.
+
+- The line over the list names the request: `Last AI request: Two trees (2 items)`, or `M of N` in the brackets while
+  the search filters. With no such request it says `No AI request has touched this map's records`.
+- The rows come from the card's records (`ED_AGENT_REFS`, the first 512 it touched; `Ed_AgentLast` and
+  `Ed_AgentFind` in `ed_agent.c`), found by creation number each frame, so a record another edit moved or renumbered
+  is still found.
+- Clicks select as on any row: the AI pill, a click on the first row and Shift+click on the last select all the
+  request touched.
+- A pill's tooltip says what it filters. Each pill is its label's width and an equal share of the rest: six equal
+  cells elided `Dood` to `Doo` in the left dock's 420 pixels at 1600x900. The pill says `AI`, as `Last AI` did not fit.
+
 ## Selecting from the list
 
 | Action | Does |
@@ -76,6 +94,10 @@ viewport toggles one object ([selection](selection.md)): a list has an order to 
   last one last, `M of N` and nothing past the end; the badges and their tooltips from the fixture's player names
   (`Spieler 1-R` gives `S1`; The Frozen Throne's fixture strings lack `WESTRING_PLAYER_15`, whose key gives `WE`);
   click, Ctrl, Shift and Ctrl on a selected row, in Reign of Chaos and The Frozen Throne.
+- `games/warcraft-3/tests/test_editor_agent_outliner.c`: the AI pill lists no rows before any request and says so,
+  then a named request's two placed doodads (one also moved) and not the user's hand placement after it, a later
+  request's one moved doodad, and the first request's again once the later one is reverted from its card; a search
+  still filters it. Both editions, requests through the bridge's real mailbox.
 - `games/warcraft-3/tests/test_editor_tip_under_window.c`: with the Import Manager over the badge the pointer there
   opens no tooltip; with the window closed the same point opens it.
 

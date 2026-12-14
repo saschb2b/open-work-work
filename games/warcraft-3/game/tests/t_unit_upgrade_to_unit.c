@@ -51,7 +51,7 @@ TEST(wc3_unit_upgrade_to_unit, a_unit_upgrades_into_a_unit) {
     T_ASSERT(G_ProducerCanUpgrade(picker, UTU_BUILDER));
     T_ASSERT(G_StartBuildingUpgrade(picker, UTU_BUILDER));
     T_ASSERT(G_BuildingUpgradeActive(picker));
-    FOR_LOOP(frame, 1000 / FRAMETIME + 2) G_RunBuildingUpgradeFrame(picker);
+    FOR_LOOP(frame, 1000 / FRAMETIME + 2) level.time += FRAMETIME, G_RunBuildingUpgradeFrame(picker);
     T_EQ(picker->class_id, UTU_BUILDER);
     T_ASSERT(!G_BuildingUpgradeActive(picker));
 

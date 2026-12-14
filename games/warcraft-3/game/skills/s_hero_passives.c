@@ -186,6 +186,9 @@ static uint32_t endurance_recipient_buff[MAX_ENTITIES];
 static uint32_t vampiric_recipient_buff[MAX_ENTITIES];
 static uint32_t thorns_recipient_buff[MAX_ENTITIES];
 static uint32_t trueshot_recipient_buff[MAX_ENTITIES];
+/* The edict lifetime (edict_t.serial) the recipient buffs above were written for: a unit in a recycled slot read the
+ * freed unit's aura buffs until its own first update, which scripts now see (#1840). */
+static uint32_t recipient_buff_serial[MAX_ENTITIES];
 static uint32_t regen_value_next_update[MAX_ENTITIES];
 static uint32_t regen_visual_next_update[MAX_ENTITIES];
 static void const *regen_value_ability_data[MAX_ENTITIES];
@@ -706,6 +709,7 @@ void G_ResetHeroPassiveCaches(void) {
     memset(vampiric_recipient_buff, 0, sizeof(vampiric_recipient_buff));
     memset(thorns_recipient_buff, 0, sizeof(thorns_recipient_buff));
     memset(trueshot_recipient_buff, 0, sizeof(trueshot_recipient_buff));
+    memset(recipient_buff_serial, 0, sizeof(recipient_buff_serial));
     memset(regen_value_cache, 0, sizeof(regen_value_cache));
     memset(regen_value_next_update, 0, sizeof(regen_value_next_update));
     memset(regen_visual_next_update, 0, sizeof(regen_visual_next_update));
@@ -1383,6 +1387,7 @@ void S_UpdateHeroAuraEffects(edict_t *unit) {
     old_vampiric = vampiric_recipient_buff[unit->s.number];
     old_thorns = thorns_recipient_buff[unit->s.number];
     old_trueshot = trueshot_recipient_buff[unit->s.number];
+    recipient_buff_serial[unit->s.number] = unit->serial;
     brilliance = hero_aura_presentation(unit, ID_BRILLIANCE);
     brilliance_recipient_buff[unit->s.number] = brilliance.alias ? brilliance.buff : 0;
     hero_aura_sync_overlay(unit, ID_BRILLIANCE, brilliance_overlays, brilliance.alias ? &brilliance : NULL);
@@ -1426,40 +1431,19 @@ void S_UpdateHeroAuraEffects(edict_t *unit) {
         G_InvalidateUnitInfoPanel(unit);
 }
 
-uint32_t S_BrillianceAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return brilliance_recipient_buff[unit->s.number];
+/* One recipient buff of `unit`, only when it was written for this unit's lifetime. */
+static uint32_t recipient_buff(uint32_t const *buffs, edict_t const *unit) {
+    if (!unit || unit->s.number >= MAX_ENTITIES || recipient_buff_serial[unit->s.number] != unit->serial) return 0;
+    return buffs[unit->s.number];
 }
 
-uint32_t S_DevotionAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return devotion_recipient_buff[unit->s.number];
-}
-
-uint32_t S_UnholyAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return unholy_recipient_buff[unit->s.number];
-}
-
-uint32_t S_EnduranceAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return endurance_recipient_buff[unit->s.number];
-}
-
-uint32_t S_VampiricAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return vampiric_recipient_buff[unit->s.number];
-}
-
-uint32_t S_ThornsAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return thorns_recipient_buff[unit->s.number];
-}
-
-uint32_t S_TrueshotAuraBuff(edict_t *unit) {
-    if (!unit || unit->s.number >= MAX_ENTITIES) return 0;
-    return trueshot_recipient_buff[unit->s.number];
-}
+uint32_t S_BrillianceAuraBuff(edict_t *unit) { return recipient_buff(brilliance_recipient_buff, unit); }
+uint32_t S_DevotionAuraBuff(edict_t *unit) { return recipient_buff(devotion_recipient_buff, unit); }
+uint32_t S_UnholyAuraBuff(edict_t *unit) { return recipient_buff(unholy_recipient_buff, unit); }
+uint32_t S_EnduranceAuraBuff(edict_t *unit) { return recipient_buff(endurance_recipient_buff, unit); }
+uint32_t S_VampiricAuraBuff(edict_t *unit) { return recipient_buff(vampiric_recipient_buff, unit); }
+uint32_t S_ThornsAuraBuff(edict_t *unit) { return recipient_buff(thorns_recipient_buff, unit); }
+uint32_t S_TrueshotAuraBuff(edict_t *unit) { return recipient_buff(trueshot_recipient_buff, unit); }
 
 float S_BrillianceManaRegen(edict_t *unit) { return hero_aura_bonus(unit, ID_BRILLIANCE, 1); }
 float S_DevotionArmorBonus(edict_t *unit) { return hero_aura_bonus(unit, ID_DEVOTION_AURA, 1); }
@@ -1765,7 +1749,9 @@ bool S_EvasionRoll(edict_t *target) {
     abilityAliasRef_t ev;
     uint32_t level;
     float chance;
-    if (!target || S_UnitPolymorphed(target)) return false;
+    /* Fix (#1712): a paused unit never evades. 1.29.2 (combat-procs.j): paused Demon Hunters with Evasion 3 took
+     * 165 of 170 swings, the rest still in the air at the end; ours kept rolling for them and they took 112. */
+    if (!target || S_UnitPolymorphed(target) || G_UnitHasFlag(target, UNIT_FLAG_PAUSED)) return false;
     ev = S_ResolveAbilityAlias(target, ID_EVASION);
     chance = ev.alias && ev.level ? S_SpellData(ev.alias, ev.level, 1) : 0.0f;
     if (G_InventoryCanUseItems(target)) {

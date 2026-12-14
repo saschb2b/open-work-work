@@ -192,6 +192,19 @@ instead of only base `AEev`/`AHbh`. Critical Strike keeps its explicit
 `ACct` fallback. Tests use 0/100 chances; low-percentage rolls are not
 asserted probabilistically.
 
+Bash's bonus is not part of the attack: it is spell damage of its own (`ATTACK_TYPE_NORMAL`, a magical damage type,
+through `G_ScriptDamageAmount`), dealt just before the attack's, so a damage trigger sees two events. 1.29.2
+(`tools/parity/probes/bash-types.j`, Mountain Kings with Bash 3) read the bonus as 25.000 on a Footman at armor 0
+and at armor 10 and on a Medium Rifleman, 17.500 on a Paladin (Spells against Hero, 0.7), and fired no bonus event
+on a spell-immune Dryad; the attack's event followed at the same time. Which magical damage type it carries, and
+whether the stun still lands on a spell-immune unit, were not measured. `wc3_bash_own_event.*` covers the order,
+armor, the Medium and Hero targets and immunity (#1711).
+
+A paused unit (`PauseUnit`, `UNIT_FLAG_PAUSED`) never evades. 1.29.2 (`tools/parity/probes/combat-procs.j`, Footmen on
+Demon Hunters with Evasion 3) landed 165 of 170 swings on paused ones, the rest still in the air at the end, and 126
+on ones on hold position. Whether pausing also turns off a unit's other passive defences (Hardened Skin, Thorns,
+Spiked Carapace) was not measured (#2088). `wc3_paused_evasion.*` covers it (#1712).
+
 `S_AttackHitAllowed(attacker, primary, victim)` applies the Ethereal gate to primary hits, Moon Glaive bounce candidates,
 Cleave victims, and Human weapon splash victims. Secondary effects carry the weapon selected for the primary target;
 do not select a different magic weapon for an Ethereal secondary victim. These effects already receive mitigated primary damage,
@@ -199,6 +212,24 @@ so calling `G_AttackDamage` again would apply armor/type scaling twice. Keep the
 direct/scripted damage. Artillery splash already resolves each victim through `attack_damage_type` with its snapshotted attack type.
 `wc3_spell.ethereal_secondary_targets_reject_physical_attacks` covers all three secondary paths, status removal restoring physical
 damage, and a magic primary weapon accepting Ethereal victims. It runs with both Classic and TFT fixtures.
+
+### Cleaving Attack area
+
+Cleaving Attack (`ANca`, creep `ACce`; `attack_hit_cleave`) hits every other unit its targets field allows within a
+circle of the ability's Area whose centre lies Area ahead of the attacker, toward its target; a unit counts when its
+collision circle reaches the circle (centre distance minus collision at most Area, as for weapon splash). The circle
+reaches far past the target and not beside the attacker. 1.29.2, three grids of paused Footmen (collision 31), each
+cleaved on every swing or never, 229 of 229 fitting the rule:
+
+| Probe | Attacker | Area | Footmen, cleaved |
+|---|---|---|---|
+| `tools/parity/probes/cleave-shape.j` | Pit Lord 120 from its target | 200 | 83, 23 |
+| `tools/parity/probes/cleave-offset.j` | Pit Lord 80 from its target | 200 | 63, 26 |
+| `tools/parity/probes/cleave-creep.j` | Overlord (`ACce`) 120 from its target | 150 | 83, 10 |
+
+Moving the Pit Lord in moved the circle away from the target by as much, so the centre follows the attacker; the
+Overlord's smaller Area shrank both the step and the radius. An attacker on its target's spot uses its facing
+(not measured). `wc3_cleave_reach.*` covers it (#1729).
 
 ### High-ground miss
 
@@ -211,7 +242,7 @@ rolls the high-ground miss (`attack_misses`, `attack_high_ground_miss`) with the
 | The damage factor, `MissDamageReduction=0.5` | Data: `Units\MiscData.txt` and `Units\MiscGame.txt`; World Editor's "Combat - Missed Attacks Damage Factor" |
 | Only the high-ground half is active; a moving target is not harder to hit | Established retail behavior |
 | High ground is the terrain's cliff level (`CM_GetCliffLevelAtPoint`), the target's above the attacker's; a hill raised without a cliff gives none | Established retail behavior |
-| Only ranged weapons roll: anything `S_AttackProfileIsMelee` does not call melee, so missiles and the Rifleman's ranged `instant` | Established retail behavior |
+| Only ranged weapons that are not `instant` roll: an Archer's missile does, a Rifleman's `instant` shot never misses uphill (#1728) | 1.29.2, `tools/parity/probes/combat-attacks-2.j`: 124 of 124 Rifleman shots up a cliff landed, 82 of 116 Archer arrows; other ranged weapon types were not measured (#2102) |
 | A flying unit on either side (`TARG_AIR`) counts as level ground | Established retail behavior |
 | A miss deals nothing; an area weapon lands anyway and deals the factor's share ([Missed area attacks](#missed-area-attacks)) | Established retail behavior |
 
@@ -227,7 +258,7 @@ Open Work Work's own choices, not retail evidence:
   hit inside the resolver, so a missed hit has none of them.
 
 `wc3_high_ground_miss.*` (`games/warcraft-3/game/tests/t_high_ground_miss.c`) covers it on a two-level test map with
-Misc tables of its own: chance 1 uphill, level and downhill, a ranged instant weapon, melee, a flying attacker and
+Misc tables of its own: chance 1 uphill, level and downhill, a ranged instant weapon that never misses, melee, a flying attacker and
 target, a missed artillery hit at factor 0.5 and 0.3, absent keys, and 2000 seeded shots at the stock 0.25.
 
 ### Missed area attacks
@@ -684,7 +715,9 @@ ordinary weapon one, then `PIERCE`, `SIEGE`, `MAGIC`, `CHAOS`, `HERO`; 7 has no 
    Hardened Skin and Defend were measured for attacks only, so a hit without the flag skips both.
 6. An ethereal target multiplies by `EtherealDamageBonus` of the attack type, unless the source is an ally and
    `EtherealDamageBonusAlly` is 0. So `MELEE` + UNIVERSAL on a banished unit does nothing (physical by attack type).
-7. A hit that gets through never falls below `min(amount, 1)`.
+7. A hit that gets through never falls below `min(amount, 1)`, except one an ethereal bonus of 0 zeroed: a weapon
+   attack type with a magical damage type passes the ethereal gate, then does nothing to a Banished enemy (#1761;
+   1.29.2 in `tools/parity/probes/combat-ethereal.j`, with stock Misc and with `MagicImmunesResistDamage=0`).
 
 `UnitDamagePoint` (`0x4aeea0`) refuses an attack type above 7 or a weapon type above 24 and otherwise returns true.
 `G_ScriptDamagePoint` deals the same per-target damage to every unit whose collision circle reaches `radius` of the
@@ -726,7 +759,7 @@ Relevant source/tests:
 
 - `games/warcraft-3/game/skills/s_attack.c`
 - `games/warcraft-3/game/g_phys.c`
-- `games/warcraft-3/game/m_unit.c`
+- `games/warcraft-3/game/units/m_unit.c`
 - `games/warcraft-3/game/units/g_building.c`
 - `games/warcraft-3/game/skills/s_item_stats.c`
 - `games/warcraft-3/game/tests/t_combat.c`

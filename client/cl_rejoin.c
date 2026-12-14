@@ -264,6 +264,9 @@ TEST(client_rejoin, svc_rejoin_is_kept_with_host_and_map) {
     T_ASSERT(CL_RejoinFind("0123456789abcdef", &found));
     T_STREQ(found.token, "fedcba9876543210"); T_STREQ(found.name, "Frank 'the tank'");
     T_STREQ(found.host, "192.168.1.20:27910"); T_STREQ(found.map, "Maps\\Download\\FF.w3x");
+    /* CL_ParseRejoin selected the game for the next connect too. Left selected, a later test's client_connect took the
+     * rejoin path and downloaded FF.w3x instead of sending "new" (#1797, every TEST_ORDER=reverse run). */
+    CL_RejoinSelect(NULL);
     strlcpy(cl.configstrings[CS_WORLD], old_world, sizeof(cl.configstrings[CS_WORLD]));
     FS_SetHomeDirectory(old_home);
     cls = old_cls;

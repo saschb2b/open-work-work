@@ -11,6 +11,7 @@
 #include "ed_trigvaruse.h"
 #include "ed_chrome.h"
 #include "ed_escape.h"
+#include "ed_fit.h"
 #include "ed_object.h"
 #include <ctype.h>
 #include <stdlib.h>
@@ -294,7 +295,7 @@ static bool Ed_TvToolBtn(edTvIcon_t icon, edTvString_t tip, bool can) {
     if (!can) Ed_Grey(true);
     bool const hit = edtv.icons[icon] ? nk_button_image(nk, nk_image_id((int)edtv.icons[icon])) : nk_button_label(nk, edtv.text[tip]);
     if (!can) Ed_Grey(false);
-    if (nk_input_is_mouse_hovering_rect(&nk->input, b)) nk_tooltip(nk, edtv.text[tip]);
+    if (nk_input_is_mouse_hovering_rect(&nk->input, b)) Ed_Tooltip(edtv.text[tip]);
     return hit && can;
 }
 

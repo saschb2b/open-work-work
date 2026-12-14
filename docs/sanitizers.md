@@ -23,7 +23,21 @@ comes and goes between runs of the same code.
 **The baseline is CI's.** GCC 13 on CI attributes some frames differently than a newer local compiler, so a local
 full run may list findings CI does not, and the reverse. Reproduce locally; rewrite the baseline from CI's artifact.
 The suites run in parallel, so CI has each process write its reports to a file of its own (`log_path`): in one log
-they interleave and lose their stack traces.
+they interleave and lose their stack traces. GCC links ASan and UBSan as two runtimes (`libasan.so`, `libubsan.so`),
+each with its own report file, and UBSan's call that sets its path binds to ASan's copy: on its own, every UBSan
+`runtime error` stays on stderr and ASan switches to `ubsan.<pid>` at UBSan's first report. `shared/sanitizer_logs.c`,
+a constructor in libshared, sets libubsan's own copy through `dlsym`, so a GCC run leaves per process:
+
+| File | Holds |
+|---|---|
+| `asan.<pid>` | ASan's reports before UBSan's first |
+| `ubsan.<pid>` | ASan's reports after it |
+| `ubsan.runtime-error.<pid>` | UBSan's reports (not `ubsan.<pid>`: two runtimes opening one file overwrite each other) |
+
+Clang's single runtime writes both to the file and needs none of it (`tests/test_sanitizer_logs.py`, #2116). The
+report reads the shared log too, where another program's output can stick to the front of a UBSan line from a
+program without libshared; it names the file from its first repository directory on
+(`repo_path`), so `...common/mpq.c` and `.common/mpq.c` are the baseline's `common/mpq.c` and not a new finding.
 
 Sanitizers need GCC or Clang on Linux or macOS; MinGW has no ASan. The run is about twice as slow as the debug
 build. `SANITIZE=1` compiles with `-fsanitize=address,undefined -fsanitize-recover=address,undefined

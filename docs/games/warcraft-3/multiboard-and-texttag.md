@@ -43,6 +43,18 @@ Read a map's sizes with `mpqtool -mpq <map> cat war3map.j` (or `scripts\war3map.
   colours every letter of its Vote-Board labels (`|c00rrggbbX|r`, 13 bytes a letter), so "Accelerated" is 119 bytes;
   ours stored 95 and drew "Accelerat". Test: `wc3_multiboard_long_value.*`.
 - An item view stores its row and column; after a shrink it resolves to no cell (`G_MultiboardCell` bounds-checks).
+- A text tag's text holds 1023 bytes (`MAX_TEXTTAG_TEXT`), and the client's `FLOATING_TEXT_CAPACITY` as many; a
+  longer one keeps its first bytes and is logged. Probe `tools/parity/probes/texttag-length.j` (2026-12-14): 1.29.2
+  drew texts of 1100, 2000 and 4000 bytes in full, built by concatenation, since a script literal is never that
+  long. Troll And Elves 9.0 VN shows the chosen map's description (about 150 bytes) as a text tag; ours kept 95
+  bytes in the game and 127 in the client and stopped at "The bases are on the". Tests:
+  `wc3_texttag_long_text.*`, `client_tent.a_texttag_keeps_a_long_text`. To measure again:
+
+  ```bash
+  build/bin/maptool -script "$WC3DATA/Maps/(4)LostTemple.w3m" -data "$WC3DATA/War3.mpq" -data "$WC3DATA/War3x.mpq" \
+      -j tools/parity/probes/texttag-length.j -save build/ttlen.w3x
+  python3 tools/oww.py retail build/ttlen.w3x --do "wait 26; shot a; wait 10; shot b" --timeout 120
+  ```
 
 ### HUD budget
 

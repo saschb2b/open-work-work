@@ -44,6 +44,15 @@ plays in 1.29.2, so retail lets the allies buy there; until this was read, `G_Ca
 shops and selecting one of these showed an empty command card. An enemy of the owner is still refused: whether
 retail serves enemies from a player-owned `Aneu` shop is not measured (`BZ_COMPAT_GUESS`).
 
+**Everyone sees the merchandise** ([#1875](https://github.com/saschb2b/open-work-work/issues/1875)). 1.29.2 lists an
+open shop's stock on the card of whoever selects it: `tools/parity/probes/shop-card-owner.j` (Lost Temple) shows the
+same twelve cells with counts for Goblin Merchants of `Player(1)` (an enemy), `Player(15)` (an empty slot since 1.29's
+24 players, not Neutral Passive) and Neutral Passive, though `GetPlayerAlliance(..., ALLIANCE_PASSIVE)` is false both
+ways for the first two. `G_ShopShowsMerchandise` (`units/g_stock.c`, declared in `units/stock.h`) gates the card,
+its buttons and its restock refresh; `G_CanUseShop` still gates buying and the patron. The card used to follow
+`G_CanUseShop`, so input-hud.j's `Player(15)` merchant had an empty card. A unit under the black mask cannot be
+selected in 1.29.2; the probe turns fog and mask off.
+
 **DataB is a flag set.** `UI\UnitEditorData.txt [interactionFlags]` lists bits 0 (Any Unit w/Inventory), 1 (Any
 Non-Building) and 2 (Any); retail's own Ane2 row uses 16, also any unit. A unit qualifies through any flag that is
 set; a map's 3 (inventory or non-building) was read as one unknown value before, and its `Sellunits` found no buyer.
@@ -134,8 +143,12 @@ camera at the base has to do it in its own trigger. Ours does the same. Three th
   camp; loop to `bj_MAX_PLAYER_SLOTS`, as `TriggerRegisterAnyUnitEventBJ` does.
 - A Tavern (`Ane2,Avul,Aawa`) and a camp carry no `Asud`, so `AddUnitToStock` does nothing on them; their Heroes open at
   `stockStart` 135 s, past a 120 s retail run, so the probe imports a `war3map.w3u` that sets `usst` to 0.
-- 1.29.2 runs the SELL triggers inside `IssueNeutralImmediateOrderById`, ours a frame later (#1774), and its exit spots
-  differ from ours by 16 to 48 units (#1775).
+- 1.29.2 runs a unit sale's SELL triggers, actions included, inside `IssueNeutralImmediateOrderById` (and
+  `IssueImmediateOrderById` on an owned shop): the trigger's row comes before the row logging the order's result. Ours
+  does too (#1774): `G_ShopSell` drains the queue with `G_RunEventsNow` after a sale, so a script reads the sold unit
+  where its trigger put it. An item sale's `SELL_ITEM` triggers and a sale clicked in the UI still run on the frame's
+  event pass; their timing is not measured. Test: `t_sell_trigger_inside.c`.
+- 1.29.2's exit spots differ from ours by 16 to 48 units (#1775).
 
 ## Tavern Awaken
 

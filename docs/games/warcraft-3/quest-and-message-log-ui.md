@@ -380,6 +380,11 @@ F12 -> cmd log
 `hud_console.c` assigns the same four command names to the authored upper
 system buttons. F10 therefore no longer defaults to the engine screenshot
 command: the retail `(F10)` Menu label and the default key action now agree.
+The screenshot is on Print Screen (`bind PRINTSCREEN "screenshot"`, the client's `K_PRINTSCREEN`), as in 1.29.2.
+The shipped `games/warcraft-3/share/config.cfg` bound F12 to `screenshot` until
+[#1872](https://github.com/saschb2b/open-work-work/issues/1872), so F12 took a picture under a "Log (F12)" button
+(`client_input.f12_opens_the_log_and_print_screen_takes_the_screenshot`). A player's own `config.cfg` keeps the
+binds it saved.
 The `menu` and `allies` command routes are present for mouse/key parity. The
 Menu route opens the separate modal Esc-menu window documented in
 [in-game-menu.md](in-game-menu.md); Allies rendering is implemented separately.
@@ -388,6 +393,9 @@ The buttons' states follow retail 1.29.2. Quests is disabled (an empty `OnClick`
 `DisabledText` colour) while the quest log holds no quest, and lights up when the first one is created:
 `G_UpdateClientResourceBars` notices `UI_QuestsAvailable()` change and rewrites every console. Allies is disabled in
 a single-player game (`G_IsSinglePlayer`), and F12 reads Log (`KEY_LOG`) there instead of Chat (`KEY_CHAT`).
+F11 follows the button: `UI_ShowAllies` opens nothing in a single-player game or for an observer, as 1.29.2's F11
+does nothing there; the command opened the Alliances dialog under the greyed button
+([#1873](https://github.com/saschb2b/open-work-work/issues/1873), `wc3_allies_single_player.*`).
 
 Hovering a button shows GlobalStrings' `UPPER_BUTTON_<QUEST|MENU|ALLY>_TIP` over its `_UBER` line; the fourth button
 uses `UPPER_BUTTON_LOG_*` alone and `UPPER_BUTTON_CHAT_*` otherwise, matching its label. They are set as the

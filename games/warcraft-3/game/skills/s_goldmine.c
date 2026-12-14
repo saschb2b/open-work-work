@@ -443,8 +443,11 @@ static void goldmine_finish_deposit(edict_t *ent, edict_t *dropoff, int debug) {
     ent->goalentity = S_HarvestRememberedGoalValid(ent, mine) ? mine : NULL;
     if (S_GoldMineCanHarvest(ent->goalentity)) {
         G_PublishMessage(ent, GAME_MSG_HARVEST_RESUME_GOLD, ent->goalentity);
-        if (ent->inuse && ent->spawn_time == owner_spawn && ent->currentmove == return_move)
+        if (ent->inuse && ent->spawn_time == owner_spawn && ent->currentmove == return_move) {
+            /* Fix (#1721): 1.29.2 gave the worker the target order harvest on its mine again at the deposit. */
+            G_PublishIssuedTargetOrder(ent, G_OrderId("harvest"), ent->goalentity, ent->s.player, "harvest");
             harvestgold_walk(ent);
+        }
     } else {
         ent->stand(ent);
     }
@@ -673,6 +676,9 @@ void harvestgold_walkback(edict_t *ent) {
         move_reset_progress(ent);
         unit_setmove(ent, &harvestgold_move_walkback);
         gmine->paced_at = G_Time(); /* the trip goldmine_pace_trip times */
+        /* Fix (#1721): 1.29.2's worker leaving the mine takes the target order resumeharvesting (852017) on its
+         * drop-off, where it kept harvest here; scripts checking the current order on the way back saw no return. */
+        G_PublishIssuedTargetOrder(ent, G_OrderId("resumeharvesting"), dropoff, ent->s.player, "resumeharvesting");
     } else {
         ent->stand(ent);
     }

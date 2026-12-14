@@ -348,7 +348,7 @@ with the resume/start target equal to the next live tree rather than the felled 
 
 ## Unit Death And Corpse Interaction
 
-`games/warcraft-3/game/m_unit.c:unit_die()` owns the live-unit to corpse transition. It
+`games/warcraft-3/game/units/m_unit.c:unit_die()` owns the live-unit to corpse transition. It
 sets authoritative life to zero so `M_IsDead()` is true even when a direct/scripted caller
 enters the death function without first applying lethal damage. A dead unit is no longer an
 orderable actor even though its edict remains present while the death/decay presentation
@@ -485,6 +485,11 @@ made Divine and a Wisp made None showed the skinned icons; invulnerability chang
 Divine Builder shows the map's own purple `InfoPanelIconArmorDivine`. Damage icons were not measured. Code:
 `InfoPanelArmorUpgradeArt` in `hud/hud_infopanel.c`; test: `wc3_armor_icon_neutral.*`.
 
+An invulnerable unit's armor value is `UI\FrameDef\InfoPanelStrings.fdf`'s `INVULNERABLE`, which carries its own
+red (`|Cffff0000Unbesiegbar|R` in the German `War3xLocal.mpq`), through `UI_GetString`, so a map's
+`war3mapSkin.txt [FrameDef]` renames it too. The panel wrote an English "Invulnerable" in every language
+([#1880](https://github.com/saschb2b/open-work-work/issues/1880), `wc3_invulnerable_label.*`).
+
 ### Selected unit damage blocks
 
 The panel shows **one damage block per attack the unit can use now**, in attack order: `InfoPanelAttacks`
@@ -526,6 +531,13 @@ and armour only); the structure and attack-type conditions follow Warsmash's `CU
 same test, commit `94d5d51f` "Update with attack ground aoe UI") and are not yet checked against retail captures.
 `wc3_game.hud_second_attack_hides_attack1_reaching_trees_or_structures` loads stock-shaped and non-stock rows through the
 `UnitWeapons.slk` schema and spawns a Peasant and a Gryphon Rider.
+
+A structure's panel has no `Status:` line: 1.29.2 ends a Town Hall's and a Goblin Merchant's panel after the stat
+lines and shows the label under units and Heroes only, buff or none ([#1879](https://github.com/saschb2b/open-work-work/issues/1879),
+`wc3_structure_status_line.*`). `WriteBuffStatusFrames` still writes the label, with no text, because the buff icons
+anchor on it and the layout wire carries no hidden flag (a hidden frame that is written still draws; only
+`UI_WriteFrameWithChildren` skips hidden children). Whether 1.29.2 shows a buff icon on a structure is not measured
+(`tools/parity/probes/structure-status.j`'s Faerie Fire never landed).
 
 Buff/status presentation is a separate runtime strip at the bottom of `SimpleInfoPanelUnitDetail`. The `Status:` frame is
 `0.035 x 0.010` at `BOTTOMLEFT + (0.030, 0.003)`; visible buff icons are `0.015 x 0.015`, with the first icon attached to the
@@ -576,7 +588,9 @@ If neither the requested Neutral texture nor its ordinary fallback can load, cle
 selected unit's icon. The resolver caches each attack/defense-family result; a missing Neutral asset or final missing icon is therefore
 reported once when that cache entry is first resolved rather than on every info-panel refresh. Buildings with `foodMade > 0` use the
 retail `SimpleInfoPanelIconFood` tree, `InfoPanelIconFood` skin
-texture, `COLON_FOOD_PROVIDED` label, and the authored Food Provided value layout. Resource-bearing units such as Gold Mines use the
+texture, `COLON_FOOD` label (the text `SimpleInfoPanel.fdf` authors there; "Essen:" in German, where
+`COLON_FOOD_PROVIDED`, which the panel used until [#1878](https://github.com/saschb2b/open-work-work/issues/1878), is
+"Essen prod.:"; `wc3_food_label.*`), and the authored Food Provided value layout. Resource-bearing units such as Gold Mines use the
 parallel `SimpleInfoPanelIconGold` tree, `InfoPanelIconGold` skin texture, `COLON_GOLD`, and the current resource amount.
 
 `SimpleNameValue` owns the selected-unit title typography and anchor. Do not synthesize `Level 1 Peasant`-style class strings. Heroes
