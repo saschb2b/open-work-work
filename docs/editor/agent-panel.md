@@ -18,7 +18,7 @@ Multi-User activity feed and Unity's AI Assistant: one card per request, reviewe
   working. An AI reads far more often than it edits: a card for each buried the edits, and a card that came and went
   within a frame flickered. Each card shows, in rows, as the bottom dock is about a third of the window wide (one
   row of everything overflowed into a scrollbar at 1600x900):
-  - its **badge**: `Working...`, `Done`, `N errors`, `Reverted` or `Kept`;
+  - its **badge**: `Working...`, `Done`, `N errors`, `Reverted`, `Kept`, or with Ask first `Review` and `Rejected`;
   - its **name**: the label of `ed_begin "<label>"` (the CLI's `--intent`), else the
     request's first command that is not `ed_begin`, `ed_end`, `wait` or a comment;
   - its **chips** on the next rows, as many to a row as fit, what it touched: `+2 doodads`, `-1 unit`,
@@ -33,11 +33,16 @@ Multi-User activity feed and Unity's AI Assistant: one card per request, reviewe
 | Revert | Undoes the request's history entries while they are what Ctrl+Z takes back next | A later change sits on top, a request is running, or a batch is open |
 | Restore | After Revert: redoes them | An edit since ended the redo history |
 | Keep | Accepts the request: the card offers no Revert any more | |
+| Accept, Reject | With Ask first on, a request waiting for review: keeps its edits, or takes them back ([Ask before applying](agent-review.md)) | Reject: a later change is on top |
 
   Revert, Restore and Keep show only on a card whose request made edits. Undoing an edit of the user's in between
   makes the request's entries top again, so Revert comes back.
-- **Pin selection / Unpin** in the panel's header, and **Clear**, which drops every finished card. The header is
-  one row: the drawer opens 180 pixels tall, and each header row is a row of cards less.
+- **Ask first** in the panel's header ([Ask before applying](agent-review.md)), **Pin selection / Unpin**, and **Clear**,
+  which drops every finished card. The header is one row: the drawer opens 180 pixels tall, and each header row is a
+  row of cards less. Its counts no longer say `(1 running)`: the pill and the card's badge say it, and Ask first
+  needed the room.
+- **The Outliner's AI pill** lists the records of the newest request whose edits stand
+  ([Last AI request](outliner.md#last-ai-request)).
 
 ## Named undo steps
 
@@ -63,10 +68,20 @@ user's edits keep World Editor's names. A named batch is a group even with one e
 - **A hand edit ends an AI batch left open** (by a command file, or a request of an older host). An edit by someone other than the batch's maker (`req` differs) closes
   the batch first and lands after it alone (`Ed_BatchTake`). Before, a request that left its batch open swallowed
   the user's next edit, and Ctrl+Z or Revert took it back with the AI's.
-- **Still the request's: hand edits while it runs.** During a request's `wait`, `ed_stroke` or `ed_click` frames, an
-  edit by hand counts as the request's (as `by=ai` in `ed_changes`). Scripted-control input comes in as SDL events
-  exactly as a hand's, so the editor cannot tell them apart. Telling them apart needs the host to mark its queued
-  events (`cl_editor_input.c`), for example through a flag `editorExport_t.Event` is given (TODO in `ed_batch.c`).
+- **A hand edit while a request runs is the user's, and splits its batch.** During a request's `wait`, `ed_stroke`
+  or `ed_click` frames the user can still click and type. The host marks the input it queued itself
+  (`editorImport_t.EventScripted`, `EDITOR_API_VERSION` 15, `cl_editor_input.c`), and `ed_agent_input.c` keeps whose
+  gesture an edit belongs to: the event that started it (a press, a key, typed text, the wheel), also for the frames
+  after it, in which Nuklear acts on a click or a brush paints while its button is held. A pointer's move belongs to
+  the gesture it moves in, so the user's mouse over a request's `ed_stroke` leaves the stroke the request's. Edits
+  made while commands run are the request's, as before. An edit by hand is stamped `req` 0 (`by=user` in
+  `ed_changes`) and leaves the card's chips alone. The request's open batch splits around it (`Ed_BatchPut`,
+  `ed_batch.c`): what the request did before is one undo step, the user's edit one of its own, and what the request
+  does after it a second step under the same label (`AI: Shop area (2 edits)`, `Delete`, `AI: Shop area (1 edit)`).
+  Revert takes back the request's last step and stops at the user's edit, as for any edit of the user's on top.
+  Before, the host's scripted events came in as SDL events exactly as a hand's, so the user's edit joined the AI's
+  batch and Ctrl+Z or Revert took it back with the AI's. A Ctrl+Z by hand during the request still closes its batch,
+  as undo always does.
 
 ## Pointing the AI at things
 
@@ -115,6 +130,10 @@ errors from its own `Ed_ReplyError`, and an `ok:false` with none of them, such a
 - `editor_agent_context.ed_context_tells_the_selection_and_pin_keeps_it`
   (`games/warcraft-3/tests/test_editor_agent_context.c`): two selected doodads by creation number and the view's
   middle; pinned, they stay after the user selects nothing; unpinned, they go.
+- `editor_agent_split.a_hand_edit_while_a_request_runs_splits_its_batch`
+  (`games/warcraft-3/tests/test_editor_agent_split.c`): a request's scripted `ed_key delete` joins its batch, the
+  user's Delete pressed during its `wait` (through SDL's own queue) is the user's, and the request's batch is two steps
+  around it; `ed_changes` says `by=user` and `by=ai`.
 - `editor_agent_history.a_failed_request_is_one_step_and_the_history_panel_jumps`
   (`games/warcraft-3/tests/test_editor_agent_history.c`): a named request of 3 edits is one step with its label; a
   hand edit after it keeps World Editor's name; a request that fails after 2 edits without `ed_end` is `1 error`, its
@@ -124,6 +143,3 @@ errors from its own `Ed_ReplyError`, and an `ok:false` with none of them, such a
 
 ## Not built yet
 
-- **Ask before applying:** a request's edits pending, outlined on the map, until Accept or Reject.
-- **An Outliner filter "Last AI request"** (the Outliner's own work; the cards' records are there to hook it to).
-- **Splitting a batch on a hand edit while its request runs** (see [who made an edit](#who-made-an-edit)).

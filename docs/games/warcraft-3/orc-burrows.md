@@ -79,7 +79,7 @@ Warsmash `Abtl` class.
 - `games/warcraft-3/game/hud/hud_unit.c`
 - `games/warcraft-3/game/hud/hud_infopanel.c`
 - `games/warcraft-3/game/skills/s_stop.c`
-- `games/warcraft-3/game/m_unit.c`
+- `games/warcraft-3/game/units/m_unit.c`
 
 ## Shared transport unloading
 

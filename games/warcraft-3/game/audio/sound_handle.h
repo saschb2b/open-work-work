@@ -10,4 +10,7 @@
  * (#1838); a sound whose file has no length answers the duration the script set. */
 int32_t G_JassSoundLength(handle_t sound);
 
+/* Whether GetSoundIsPlaying answers true: started and not stopped, and looping or within its length (#1836). */
+bool G_JassSoundIsPlaying(handle_t sound);
+
 #endif

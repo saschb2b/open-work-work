@@ -1,0 +1,98 @@
+wait 2
+console s1; wait 1.5; hold shift
+rclick 80 315; wait 0.1
+rclick 100 315; wait 0.1
+rclick 120 315; wait 0.1
+rclick 140 315; wait 0.1
+rclick 160 315; wait 0.1
+rclick 180 315; wait 0.1
+rclick 200 315; wait 0.1
+rclick 220 315; wait 0.1
+rclick 240 315; wait 0.1
+rclick 260 315; wait 0.1
+rclick 280 315; wait 0.1
+rclick 300 315; wait 0.1
+rclick 320 315; wait 0.1
+rclick 340 315; wait 0.1
+rclick 360 315; wait 0.1
+rclick 380 315; wait 0.1
+rclick 400 315; wait 0.1
+rclick 420 315; wait 0.1
+rclick 440 315; wait 0.1
+rclick 460 315; wait 0.1
+rclick 480 315; wait 0.1
+rclick 500 315; wait 0.1
+rclick 520 315; wait 0.1
+rclick 540 315; wait 0.1
+rclick 560 315; wait 0.1
+rclick 580 315; wait 0.1
+rclick 600 315; wait 0.1
+rclick 620 315; wait 0.1
+rclick 640 315; wait 0.1
+rclick 660 315; wait 0.1
+rclick 680 315; wait 0.1
+rclick 700 315; wait 0.1
+rclick 720 315; wait 0.1
+rclick 740 315; wait 0.1
+rclick 760 315; wait 0.1
+rclick 780 315; wait 0.1
+rclick 800 315; wait 0.1
+rclick 820 315; wait 0.1
+rclick 840 315; wait 0.1
+rclick 860 315; wait 0.1
+rclick 880 315; wait 0.1
+rclick 900 315; wait 0.1
+rclick 920 315; wait 0.1
+rclick 940 315; wait 0.1
+release shift; wait 20; shot queue-moves
+console s2; wait 1.5; key a; hold shift; click 80 315; wait 0.1
+click 100 315; wait 0.1
+click 120 315; wait 0.1
+click 140 315; wait 0.1
+click 160 315; wait 0.1
+click 180 315; wait 0.1
+click 200 315; wait 0.1
+click 220 315; wait 0.1
+click 240 315; wait 0.1
+click 260 315; wait 0.1
+click 280 315; wait 0.1
+click 300 315; wait 0.1
+click 320 315; wait 0.1
+click 340 315; wait 0.1
+click 360 315; wait 0.1
+click 380 315; wait 0.1
+click 400 315; wait 0.1
+click 420 315; wait 0.1
+click 440 315; wait 0.1
+click 460 315; wait 0.1
+click 480 315; wait 0.1
+click 500 315; wait 0.1
+click 520 315; wait 0.1
+click 540 315; wait 0.1
+click 560 315; wait 0.1
+click 580 315; wait 0.1
+click 600 315; wait 0.1
+click 620 315; wait 0.1
+click 640 315; wait 0.1
+click 660 315; wait 0.1
+click 680 315; wait 0.1
+click 700 315; wait 0.1
+click 720 315; wait 0.1
+click 740 315; wait 0.1
+click 760 315; wait 0.1
+click 780 315; wait 0.1
+click 800 315; wait 0.1
+click 820 315; wait 0.1
+click 840 315; wait 0.1
+click 860 315; wait 0.1
+click 880 315; wait 0.1
+click 900 315; wait 0.1
+click 920 315; wait 0.1
+click 940 315; wait 0.1
+release shift; wait 20; shot queue-attackmove
+console s3; wait 1.5; click 815 620; wait 0.5; hold shift; click 815 620; release shift; wait 0.5; hold ctrl; click 815 620; release ctrl; wait 0.5; hold ctrl; hold shift; click 815 620; release shift; release ctrl; wait 1; shot queue-barracks-1
+click 815 620; wait 0.3; click 815 620; wait 0.3; click 815 620; wait 0.3; click 815 620; wait 0.3; click 815 620; wait 0.3; click 815 620; wait 0.3; click 815 620; wait 1; shot queue-barracks-2
+key escape; wait 0.4; key escape; wait 0.4; key escape; wait 1; shot queue-barracks-esc
+console s4; wait 1.5; click 815 620; wait 0.5; hold shift; click 815 620; release shift; wait 0.5; hold ctrl; click 815 620; release ctrl; wait 0.5; hold ctrl; hold shift; click 815 620; release shift; release ctrl; wait 1; shot queue-hall-1
+console s5; wait 1.5; key b; wait 0.5; key f; wait 0.3; hold shift; click 300 250; click 420 250; click 540 250; click 660 250; release shift; wait 10; shot queue-build
+shot end

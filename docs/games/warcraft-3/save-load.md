@@ -97,7 +97,10 @@ Version 249 (browser 109) adds `research_t.started` (#1720, [completion](researc
 the frame a research was queued or an in-place upgrade began. It gains its first step on the tick after, so it ends
 exactly its time later. Kept by the raw component record; `wc3_production_tick.an_upgrades_start_survives_a_save`.
 
-Version 250 (browser 110) gives a `morph_end` thinker's `freetime` a meaning (#1830,
+Version 250 (browser 110) grows a texttag's `text` from 96 to 1024 bytes (`MAX_TEXTTAG_TEXT`,
+[size and storage](multiboard-and-texttag.md#size-and-storage)); `wc3_texttag_long_text.*`.
+
+Version 251 (browser 111) gives a `morph_end` thinker's `freetime` a meaning (#1830,
 [when a Hero morph changes type](spell-cast-phases.md#when-a-hero-morph-changes-type)): a timed Hero morph's way back
 has two steps, the free EFFECT at the thinker's `spawn_time` and the turn back at `freetime`, which is 0 before the
 first step. Kept by the raw edict record;

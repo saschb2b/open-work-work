@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/upgrade_effect.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
 #endif
@@ -579,6 +580,9 @@ void unit_die(edict_t *self, edict_t *attacker) {
     G_FreePolymorph(self);
     G_ClearUnitOrderQueue(self);
     G_SetHealth(self, 0.0f);
+    /* Fix (#1989): 1.29.2 read GetUnitCurrentOrder 0 on a killed unit, already inside its death event (dead-order.j);
+     * the unit kept the order it died with, so a dead Peasant read its build order's rawcode. */
+    G_EndCurrentOrder(self);
     G_BotCaptainKilled(self); /* an attack captain whose goal this death cleared walks home in this frame (#1622) */
     /* Marks belong to their applying abilities, even when another unit lands the killing blow. */
     unit_statusdeath(self);
@@ -988,8 +992,8 @@ void G_EndCurrentOrder(edict_t *self) {
     if (!unit_issued_order_lifetime_valid(self) || issued_order_ended[self->s.number]) return;
     uint32_t const number = self->s.number;
     issued_order_ended[number] = true;
-    if (issued_order_point_valid[number] && issued_order_ids[number] == G_OrderId("move"))
-        G_BotMoveEnded(self);
+    if (issued_order_point_valid[number] && issued_order_ids[number] == G_OrderId("move") && !M_IsDead(self))
+        G_BotMoveEnded(self); /* a walk cut short by death sends nobody home */
 }
 
 /* Stop and Hold Position are done once their issued order event has run (#1624): 1.29.2's GetUnitCurrentOrder read the
@@ -1379,10 +1383,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
         if (!valid) return false;
         if (queue && G_UnitHasActiveOrder(self) &&
             (S_HarvestCanGold(self) || S_HarvestCanLumber(self))) {
-            bool const accepted = G_QueueUnitOrder(self, order, UNIT_ORDER_TARGET_ENTITY,
-                                                   NULL, target, issuer_player, 0.0f, 0);
-            if (accepted) unit_publish_target_order(self, order, target, issuer_player);
-            return accepted;
+            return G_QueueUnitOrder(self, order, UNIT_ORDER_TARGET_ENTITY, NULL, target, issuer_player, 0.0f, 0);
         }
         bool accepted = false;
         if (G_ActorHasSkill(self, "Awha") && G_ActorHasSkill(target, "Aegm"))
@@ -1434,14 +1435,9 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
         if (!FindAbilityByOrder(order)) return false;
     }
 
-    if (queue && G_UnitHasActiveOrder(self)) {
-        bool const accepted = G_QueueUnitOrder(self, order, UNIT_ORDER_TARGET_ENTITY, NULL, target,
-                                               issuer_player, 0.0f, 0);
-        if (accepted) {
-            unit_publish_target_order(self, order, target, issuer_player);
-        }
-        return accepted;
-    }
+    /* A Shift-queued order fires its issued-order event when it starts (unit_start_next_queued_order, #1988). */
+    if (queue && G_UnitHasActiveOrder(self))
+        return G_QueueUnitOrder(self, order, UNIT_ORDER_TARGET_ENTITY, NULL, target, issuer_player, 0.0f, 0);
     if (!queue) G_ClearUnitOrderQueue(self);
     {
         bool const accepted = unit_issuetargetorder_now(self, order, target);
@@ -1544,11 +1540,7 @@ static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const 
     if (queue && G_UnitHasActiveOrder(self)) {
         bool const accepted = G_QueueUnitOrder(self, order, UNIT_ORDER_TARGET_POINT, point, NULL,
                                                issuer_player, group_speed, 0);
-        if (accepted) {
-            unit_set_queued_group_move(self, group_move_id, group_goal);
-            G_PublishIssuedPointOrder(self, unit_order_event_id(order), issued,
-                                      issuer_player, order);
-        }
+        if (accepted) unit_set_queued_group_move(self, group_move_id, group_goal); /* its event fires as it starts */
         return accepted;
     }
     if (!queue) G_ClearUnitOrderQueue(self);
@@ -1583,6 +1575,8 @@ bool G_IssueGroupPointOrder(edict_t *self, cstring_t order, vec2_t const *slot, 
                                                group_speed, group_move_id, group_goal);
 }
 
+/* Fix (#1988): a Shift-queued point or target order fires its issued-order event here, as it starts; 1.29.2 fired a
+ * queued move's and a queued build's when each began (issue-queue.j), and the engine fired them at the click. */
 static bool unit_start_next_queued_order(edict_t *self) {
     unitOrder_t queued;
 
@@ -1599,6 +1593,9 @@ static bool unit_start_next_queued_order(edict_t *self) {
                 unit_set_active_order(self, queued.order, queued.target_type, &queued.point,
                                       queued.target_type == UNIT_ORDER_TARGET_ENTITY ? globals.edicts + queued.target_number : NULL,
                                       queued.issuer_player, queued.group_speed);
+                G_PublishIssuedPointOrder(self, unit_order_event_id(queued.order),
+                                          queued.group_move_id ? &queued.group_goal : &queued.point,
+                                          queued.issuer_player, queued.order);
                 return true;
             }
         } else if (queued.target_type == UNIT_ORDER_TARGET_ENTITY) {
@@ -1611,6 +1608,7 @@ static bool unit_start_next_queued_order(edict_t *self) {
                 unit_set_active_order(self, queued.order, queued.target_type, &queued.point,
                                       queued.target_type == UNIT_ORDER_TARGET_ENTITY ? globals.edicts + queued.target_number : NULL,
                                       queued.issuer_player, queued.group_speed);
+                unit_publish_target_order(self, queued.order, target, queued.issuer_player);
                 return true;
             }
         } else if (queued.target_type == UNIT_ORDER_TARGET_NONE) {
@@ -1646,22 +1644,11 @@ bool G_UnitStartNextQueuedOrder(edict_t *self) {
     return started;
 }
 
-/* How many orders wait in the queue and the first of them, which unit_issue_point_order queued during a morph's hold:
- * spell_hold_end reads them before the hold ends, since the stand at its end may start that order. */
-uint32_t G_UnitHeldOrder(edict_t const *self, unitOrder_t *out) {
-    if (!self->orders || !self->orders->queue.count) return 0;
-    *out = self->orders->queue.entries[self->orders->queue.head];
-    return self->orders->queue.count;
-}
-
-/* The end of a morph's hold with `waiting` orders queued during it, `held` the first: it starts, unless the stand at
- * the hold's end already started it, and is issued now, on the frame of the morph's ENDCAST, as 1.29.2 issued it
- * (#1474). A FINISH or ENDCAST trigger that gave its own order owns the unit. */
-void G_UnitIssueHeldOrder(edict_t *self, unitOrder_t const *held, uint32_t waiting) {
-    if (G_GetCurrentOrderId(self)) return;
-    if (G_UnitQueuedOrderCount(self) == waiting && !G_UnitStartNextQueuedOrder(self)) return;
-    if (held->target_type == UNIT_ORDER_TARGET_POINT)
-        G_PublishIssuedPointOrder(self, unit_order_event_id(held->order), &held->point, held->issuer_player, held->order);
+/* The end of a morph's hold with `waiting` orders queued during it (unit_issue_point_order): the first starts now, on
+ * the frame of the morph's ENDCAST, as 1.29.2 issued it (#1474), unless the stand at the hold's end already started
+ * it. Starting fires its issued-order event (#1988). A FINISH or ENDCAST trigger that gave its own order owns the unit. */
+void G_UnitIssueHeldOrder(edict_t *self, uint32_t waiting) {
+    if (!G_GetCurrentOrderId(self) && G_UnitQueuedOrderCount(self) == waiting) G_UnitStartNextQueuedOrder(self);
 }
 
 bool unit_issuetargetorder(edict_t *self, cstring_t order, edict_t *target) {
@@ -1725,6 +1712,9 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     creep_guard_retry_at_ms = unit->orders->creep_guard_retry_at_ms;
     creep_guard_enabled = unit->orders->creep_guard_enabled;
     creep_guard_phase = unit->orders->creep_guard_phase;
+    /* Fix (#1891): SP_SpawnUnit adds the target type's rhpr research; the source type's stayed, so a Headhunter
+     * turned Berserker regenerated 0.25 + 2 x 0.8 a second (retail 1.05). Items and uhpr keep theirs. */
+    unit->unit_state->health_regen_bonus -= G_UnitUpgradeEffectBonus(unit, ID_UPGRADE_EFFECT_HEALTH_REGEN);
 
     G_ClearUnitFood(unit);
     if (source_building && unit->pathtex) {

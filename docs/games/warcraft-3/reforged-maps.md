@@ -180,6 +180,11 @@ format 28 (`MAP_WIDE_INFO_FORMAT`), the index itself from 28 on (`JassWeaponSlot
 fields (`BlzGet/SetUnitWeapon*Field`) are Reforged natives and count from 0 on every map. The ability level natives
 above stay 1-based on every map. Test: `wc3_blz_weapon_index.*`.
 
+The base damage (`BlzGet/SetUnitBaseDamage`, the `ua1b` field) is the attack's whole stored `damageBase`: the
+player's damage upgrades (`permanentDamageBonus`, research and damage tomes) and a Hero's primary attribute
+included. 1.29.2 reads an Archer's 15 as 18 after Marksmanship (`tools/parity/probes/combat-upgrades.j`, #1804);
+the read left the upgrade out and a write added it on top. Test: `wc3_base_damage_upgrades.*`.
+
 ### Invulnerability
 
 1.29.2's `BlzIsUnitInvulnerable` answers the **inverse** of the unit's state (hero-effect probes, 40 units polled

@@ -201,7 +201,8 @@ with `+set r_lighting 0` against `+set r_lighting 1`.
 
 - `r_anisotropy`: `R_InitTextureFormats` reads the driver's maximum (`GL_EXT/ARB_texture_filter_anisotropic`, 0
   without it). `R_UpdateAnisotropy`, every `R_BeginFrame`, re-applies a changed value to every cached texture;
-  `R_SetBoundAnisotropy` gives each new mipmap chain (BLP, DDS) the current value.
+  `R_SetBoundAnisotropy` gives each new mipmap chain (BLP, DDS, and PNG/TGA through
+  [UI image filtering](renderer-backend.md#ui-image-filtering)) the current value.
 - `r_particles`: `R_BeginFrame` sets `tr.particle_cut` (3/4, 1/2, 0), and `R_EmitParticles` and
   `R_EmitParticlesAtTime` scale every rate emitter's rate by `1 - cut`. Burst (squirt) emitters fire whole: thinning
   ThunderClap's ring would break its shape. `r_particles 0` no longer turns particles off.

@@ -284,7 +284,10 @@ uint32_t SetTextTagText(jass_t *j) {
     cstring_t text = jass_checkstring(j, 2);
     float height = jass_checknumber(j, 3);
     if (tag && tag->inuse) {
-        strlcpy(tag->text, G_LevelString(text ? text : ""), sizeof(tag->text));
+        /* A text past MAX_TEXTTAG_TEXT keeps its first bytes, and says so: 1.29.2 drew all of it. */
+        size_t const len = strlcpy(tag->text, G_LevelString(text ? text : ""), sizeof(tag->text));
+        if (len >= sizeof(tag->text))
+            fprintf(stderr, "WC3 texttag: a %zu-byte text keeps its first %zu bytes\n", len, sizeof(tag->text) - 1);
         tag->height = height;
         tag->has_text = true;
         G_TextTagPresentation(tag, false);

@@ -20,6 +20,12 @@ turns them back for `TimerGetElapsed`, `TimerGetRemaining` and `TimerGetTimeout`
 stores the countdown as it is, so a loaded timer resumes with exactly the time it had left; there is no
 clock-absolute deadline to rebase.
 
+`G_TimerExpire` re-arms a periodic timer before its callback and expiry triggers run, so `duration - remaining` is 0
+there. 1.29.2 reads the whole timeout instead: 0.500 in a 0.5 s periodic callback on all 82 expiries
+(`tools/parity/probes/moon-well.j`, #1796). `TimerGetElapsed` answers the timeout when the timer is the one whose
+expiry runs (`jass_getcontext(j)->timer`) and no time has passed since the re-arm; later in the period, or after a
+wait in the callback, it counts up from 0 as before.
+
 ## Periods shorter than a frame
 
 The server frame is `FRAMETIME`, 100 ms. `G_RunTimers` runs once a frame and plays that 100 ms through the timers

@@ -85,13 +85,28 @@ at each pulse, so no saved field changed meaning.
 
 Death and Decay hits every side: its tooltip says it "damages everything in its area of effect" and its target list
 (`air,ground,structure,ward`) names none, so allies and neutrals take the pulse as enemies do (through
-`S_SpellAllowsTarget`, like Blizzard). The caster is spared, as by Blizzard; whether retail's Lich takes his own
-Death and Decay is not in the data. Until December 2026 only enemies were hit.
+`S_SpellAllowsTarget`, like Blizzard). Until December 2026 only enemies were hit.
+
+**The Lich takes his own Death and Decay, and a hero takes 70%** (#1803). Measured with
+`tools/parity/probes/hero-effects-undead.j`, round "Death And Decay" (Lich level 6, level 1, 2000-life units of 0
+armor): a Footman, a Siege Engine, a magic-immune Footman, a Gryphon and a Scout Tower took 80 a tick (4%), an
+Archmage 56, and the Lich himself 25.9 (4% of 925 x 0.7) until he died at 24.2 s, which ended the channel without
+`FINISH`. So the pulse pierces spell immunity but goes through the armor table's spell multiplier
+(`G_AttackTypeDamageMultiplier(ATK_SPELLS, ...)`, Hero 0.70); the engine spared the caster and gave a hero the full
+4%. Test: `t_death_and_decay_everyone.c`.
 
 Starfall and Tranquility used to pulse at the very end of their duration as well, one more than duration / interval
 (Tranquility healed 16 times in 15 s). Their tooltips give a rate and a length ("`<AEtq,DataA1>` hit points per
 second. Lasts `<AEtq,Dur1>` seconds"), which is duration / interval pulses; they now check the end before the pulse,
 as Death and Decay always did. This count is inferred from the tooltips; retail's pulse times are not traced.
+
+**Starfall pierces spell immunity** (#1815). `tools/parity/probes/hero-effects-nelf.j`, round "Starfall" (level 1,
+2000-life units of 0 armor): a magic-immune Footman (`hfoo` + `ACmi`) took 28 to 30 stars of 50 as the plain Footman
+did, an Archmage 35 a star (the armor table's Hero 0.70), a Scout Tower 17.5 (`DataC` 0.35). `starfall_think` deals
+each star through `S_SpellDamageUltimate(..., false)`: immunity pierced, armor table kept. 1.29.2 also drops each
+star on its own random delay (first star 2.1 to 3.5 s after the cast, then about every 1.5 s, jittered per unit),
+so it lands 5-10% less than the engine's common beat; that part is not reproduced (#1815). Test:
+`t_starfall_spell_immune.c`.
 
 Earthquake's second is not a field either, but its `DataB` label and tooltip ("`<AOeq,DataB1>` damage per second to
 buildings ... Lasts `<AOeq,Dur1>` seconds") give it, as `Udd1` does Death and Decay's; the engine already pulsed so,
