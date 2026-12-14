@@ -1527,14 +1527,22 @@ bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled) {
     return true;
 }
 
-/* Dispatch the selected alias directly, including runtime-added abilities absent from UnitAbilities. */
+/* Dispatch the selected alias directly, including runtime-added abilities absent from UnitAbilities. Fix (#1610): an
+ * autocast cast published its spell's events alone; 1.29.2 issued its target order first, `slow`, `curse`, `heal`,
+ * `innerfire` and `frostarmor` at the target as the cast began (autocast.md#the-order-of-an-autocast-cast), so the
+ * cast issues it as a computer's own does (S_SpellIssues). An autocast that answers with an order of its own
+ * (Repair) publishes that order and starts no cast here. */
 bool G_TryUnitAutocast(edict_t *ent) {
     uint32_t const code = ent ? G_UnitAutocastCode(ent) : 0;
     abilityitem_t item = S_AbilityItem(code);
     abilityCall_t call = MAKE(abilityCall_t, .item = &item);
-    if (!code || !item.ability) return false;
-    return (code == ent->unit_state->autocast ? G_UnitAutocastIsOn(ent, code) : (item.ability->flags & AB_AUTOCAST) &&
-        G_UnitAbilityResearchAvailable(ent, code)) && S_AbilityMessage(ent, A_AUTOCAST_ACQUIRE, &call);
+    bool cast;
+    if (!code || !item.ability || !(code == ent->unit_state->autocast ? G_UnitAutocastIsOn(ent, code) :
+        (item.ability->flags & AB_AUTOCAST) && G_UnitAbilityResearchAvailable(ent, code))) return false;
+    S_SpellIssues(ent);
+    cast = S_AbilityMessage(ent, A_AUTOCAST_ACQUIRE, &call);
+    S_SpellIssues(NULL);
+    return cast;
 }
 
 /* The idle autocast turn, on a scan of its own (#1247). 1.29.2 tried an idle unit's autocast once every

@@ -230,7 +230,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 99: unitState_t.attack_hit_time, the last swing's damage point (native 239). */
 /* Browser version 100: the regenGrid_t component, a unit's regeneration aura instances (native 240). */
 /* Browser version 101: unitOrders_t.follow_gap replaces follow_far, the edge gap a follow stops on (native 241). */
-static uint32_t const save_version = 101;
+/* Browser version 102: channel_t.issued, a cast that published its own order (native 242). */
+static uint32_t const save_version = 102;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -383,7 +384,10 @@ static uint32_t const save_version = 101;
  * their check grid, and the sources whose last check found it in reach (#1579). */
 /* Version 241 replaces unitOrders_t.follow_far with follow_gap: the gap between the collision edges a follow of a
  * unit stops on, FollowRange or half the gap it began at (#1595). */
-static uint32_t const save_version = 241;
+/* Version 242 adds channel_t.issued: a cast thinker whose cast published its own order (an autocast, a computer's
+ * cast) ends that order at its cooldown instead of repeating as an ordered Heal (#1610). Kept by the raw component
+ * record. */
+static uint32_t const save_version = 242;
 
 #endif
 
