@@ -80,22 +80,21 @@ Until this design the client reported a presentation class (`UI_CANVAS_STANDARD`
 settle-gated `ui_canvas` client command, and the game sent the extension tiles to wide clients only. Once no client
 received them, the class changed nothing and was removed ([what is left](#no-client-command)).
 
-### Glue screens are pillarboxed
+### Glue screens fill the window
 
-The widened canvas is for the in-game console. Retail 1.29.2 shows every glue (main-menu) screen as a 4:3 picture
-centred in a wider window, black beside it, and the WC3 menu module does the same without a separate canvas policy:
-`UI_PillarboxRect(scene)` (`games/warcraft-3/menu/menu_local.h`) is the centred `UI_BASE_WIDTH` box of the pushed
-scene, and
+Retail 1.29.2 centres a 4:3 menu between black bars. Open Work Work uses the full window for all pre-game
+screens in both editions, independently of `ui_hud_mode`. The console keeps its own layout policy.
 
-- the menu's layout root (`root_rect` in `menu_render.c`) is that box; unanchored frames start at its top-left;
-- `UI_DrawGlueScene` gives the background camera that box as normalized viewport and scissor (its aspect is then
-  4:3) and draws both authored sprite layers at its left edge;
-- `UI_DrawPillarbox`, last in `M_Refresh`, fills the two side bands black, cropping the sprite layers' outer chains;
-- pointer mapping (`UI_GetSceneRect`, `SCR_ScreenToUI`) keeps the whole scene, so clicks need no translation.
-
-Under `STRETCH` the scene is already the 4:3 box and nothing changes. Before this, the glue was widened with the
-canvas: the right sprite layer moved by the extra width and the panel chains reached the window edges (commit
-`2539339e`); captures of retail at 2560x1440 show the pillarbox instead.
+- `UI_DrawGlueScene` in `games/warcraft-3/menu/menu_glue_scene.c` shows more scenery on either side until
+  the camera reaches the [limits of the background model](../games/warcraft-3/main-menu-rendering.md#camera-field-of-view-issue-41).
+  Only the background crops on wider displays. The UI always uses the full scene.
+- The two panel models contain 4:3 coordinates. Leave the left sprite at the scene origin and move the right
+  sprite by `scene.w - UI_BASE_WIDTH`. This preserves button and chain proportions throughout each transition.
+- `UI_DrawFramesInScene` in `menu_render.c` solves anchors against the whole scene on each draw. The stock
+  `MainMenuFrame` and `OptionsMenu` roots use `SetAllPoints`. Keep that in test fixtures too. A fixed width
+  on either root would leave right-anchored controls behind when their panel moves.
+- Modal dimming covers the root and the dialog stays centred. Mouse, gamepad and `uidump` share the same
+  scene and solved rectangles. No additional pointer offset is needed after a resize.
 
 ## Data Flow
 
@@ -105,7 +104,7 @@ SDL window event ──► CL_WindowEvent ──► re.WindowChanged (drawable r
 CL_Frame ──► CL_CanvasWindowChanged: resample (vid_apply, silent resizes)
 SCR_ClearLayer / CL_WindowRoot / SCR_DrawLoadingLayout ──► SCR_LayoutSceneRect() == canvas.root
 SCR_ScreenToUI, SCR_ProjectWorldPoint, cinematic fade, SCR_UICanvasWidth ──► canvas.scene
-menu UI_GetSceneRect, glue sprite layers ──► renderer->GetUISceneRect() (the pushed scene) ──► UI_PillarboxRect (4:3 glue box)
+menu UI_GetSceneRect, glue sprite layers ──► renderer->GetUISceneRect() (the full pushed scene)
 UI_LoadHudConsole ──► UI_HideConsoleWideChrome (05/06 hidden once) ──► every UI_WriteConsoleBackdrop skips them
 ```
 
@@ -199,7 +198,8 @@ separately rather than changing UI art filtering.
   the full width at 4:3, waits for a `RDF_FILL_SCISSOR` view, and a marquee beside the console is not clamped.
 - `tests/test_renderer_fill_scissor.c`: a `RDF_FILL_SCISSOR` view lands every world point on the client's pixel and
   keeps `tr.view_image`; a plain view is drawn as given.
-- `games/warcraft-3/tests/test_menu_fdf.c::glue_is_pillarboxed_to_four_by_three`: glue background viewport, sprite layers, layout root and black side bands under both WC3 policies.
+- `menu_fdf.glue_fills_the_canvas_and_docks_each_panel_to_its_edge` checks the viewport, scissor, sprite layers,
+  root and absence of side fills. `tools/oww.py test menu 'menu_widescreen.*'` covers live resizing, clicks and dialogs.
 - `tests/test_net.c` cinematic fade and `UIFLAG_EXTEND_WIDESCREEN_X` under the centered policy.
 - `games/warcraft-3/game/tests/t_canvas.c`: the 05/06 tiles deferred and hidden at load, console writes that never
   send them against the fixture `TestUI/FrameDef/UI/ConsoleUI.fdf` (retail 1.30 layout) with per-race skin tiles,

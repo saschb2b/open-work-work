@@ -246,7 +246,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 115: Volcano rock thinkers and their two callbacks (native 255). */
 /* Browser version 116: UNIT_FLAG_SPECIAL_EFFECT marks G_SpawnModelEffect's art (native 256). */
 /* Browser version 117: clientCamera_t.target_mode may hold CAMERA_TARGET_SELECTION (native 257). */
-static uint32_t const save_version = 117;
+/* Browser version 118: Sleep's grace status is BUsp, not BUst (native 258). */
+static uint32_t const save_version = 118;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -434,7 +435,9 @@ static uint32_t const save_version = 117;
  * longer treat as Player 0's (#2138). Kept by the raw edict record. */
 /* Version 257 lets clientCamera_t.target_mode hold CAMERA_TARGET_SELECTION, the player's own follow that ends with the
  * selection of a unit it does not control (#2201). Kept by the raw client record. */
-static uint32_t const save_version = 257;
+/* Version 258 renames Sleep's grace status from BUst to BUsp, its BuffID's second buff, which alone is invulnerable
+ * now (#2156); a saved BUst would load with no state. Kept by the raw status record. */
+static uint32_t const save_version = 258;
 
 #endif
 

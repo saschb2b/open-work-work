@@ -75,7 +75,7 @@ Paused world submission must set `viewDef.deltaTime = 0`. Otherwise an emitter h
 
 ## Warcraft Pause Sources
 
-`games/warcraft-3/game/g_main.c` currently combines two sources:
+`games/warcraft-3/game/core/g_main.c` currently combines two sources:
 
 | Source | State | Behavior |
 |---|---|---|

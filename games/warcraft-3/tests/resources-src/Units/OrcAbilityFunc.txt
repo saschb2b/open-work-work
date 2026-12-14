@@ -7,3 +7,17 @@ Targetattach=chest
 // A summon's expiry art: EffectArt is a one-shot, so a buff that names only EffectArt shows no lasting model.
 [BOsf]
 Effectart=TestUI\Models\anim_pulse.mdx
+
+// Research requirements as the 1.29.2 profiles author them (the research gate reads Requires, #2224).
+[Asal]
+Requires=Ropg
+[Alsh]
+Requires=Rost
+[Ablo]
+Requires=Rost
+Requiresamount=2
+[Asta]
+Requires=Rowd
+[Ahwd]
+Requires=Rowd
+Requiresamount=2

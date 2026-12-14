@@ -34,6 +34,7 @@ static cstring_t const hide_orders[] = { "ambush", NULL };
 static cstring_t const grabtree_orders[] = { "grabtree", NULL };
 static cstring_t const battlestations_orders[] = { "battlestations", NULL }; /* a script's order too (#1764) */
 static cstring_t const standdown_orders[] = { "standdown", NULL };
+static cstring_t const unloadall_orders[] = { "unloadall", NULL }; /* a point order (A_POINT_ORDER, #2178) */
 static cstring_t const entangle_orders[] = {
     "entangle", "entangleinstant", "autoentangle", "autoentangleinstant", NULL
 };
@@ -248,7 +249,7 @@ static ability_t abilitylist[] = {
     { "Abgm", CAbilityBlightedGoldMine, 0 },  /* Blighted Gold Mine Ability */
     { "Aegm", CAbilityEntangledGoldMine, AB_PASSIVE | AB_UPDATE },  /* Entangled Gold Mine Ability */
     { "Aloa", CAbilityCargoLoad, AB_COMMAND },  /* Load */
-    { "Adro", CAbilityCargoDrop, AB_COMMAND },  /* Unload */
+    { "Adro", CAbilityCargoDrop, AB_COMMAND, SPELL_TARGET_POINT, unloadall_orders },  /* Unload */
     { "Adri", CAbilityCargoDropInstant, AB_COMMAND },  /* Unload Instant */
     { "Abun", CAbilityPassive, AB_PASSIVE },  /* Cargo Hold (Orc Burrow) */
     { "Acar", CAbilityPassive, AB_PASSIVE },  /* Cargo Hold */
@@ -755,7 +756,7 @@ static ability_t abilitylist[] = {
     { "Sch4", CAbilityCargoHold, AB_PASSIVE },  /* Cargo Hold (Tank) */
     { "Sch5", CAbilityCargoHold, AB_PASSIVE },  /* Cargo Hold (Ship) */
     { "Scri", CAbilityCripple, AB_SPELL, SPELL_TARGET_UNIT },  /* Cripple (Warlock) */
-    { "Sdro", CAbilityCargoDrop, AB_COMMAND },  /* Drop */
+    { "Sdro", CAbilityCargoDrop, AB_COMMAND, SPELL_TARGET_POINT, unloadall_orders },  /* Drop */
     { "Slo2", CAbilityCargoLoad, AB_COMMAND },  /* Load (Entangled Gold Mine) */
     { "Slo3", CAbilityCargoLoad, AB_COMMAND },  /* Load (Navies) */
     { "Sloa", CAbilityCargoLoad, AB_COMMAND },  /* Load (Burrow) */
@@ -1406,7 +1407,7 @@ abilityitem_t S_AbilityItem(uint32_t code) {
 /* Dispatch is synchronous and retains the concrete row and authored rawcode in the typed payload. */
 BZ_ABILITY_PROC(S_AbilityMessage) {
     ability_t const *ability = call && call->item ? call->item->ability : NULL;
-    bool activating = msg == A_COMMAND || msg == A_ORDER || msg == A_VALIDATE || msg == A_EXECUTE ||
+    bool activating = msg == A_COMMAND || msg == A_ORDER || msg == A_POINT_ORDER || msg == A_VALIDATE || msg == A_EXECUTE ||
                       msg == A_AUTOCAST_ACQUIRE || (msg == A_AUTOCAST_SET && call && call->enabled);
     if (activating && ability && (ability->flags & (AB_COMMAND | AB_SPELL | AB_AUTOCAST | AB_ITEM))) {
         uint32_t const code = call && call->item ? call->item->code : 0;

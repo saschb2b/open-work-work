@@ -196,6 +196,7 @@ enum {
     FLAG(RF_HOVERED, 14),
     FLAG(RF_ORTHO_CAMERA, 15), /* HUD model: use orthographic camera (console chrome) */
     FLAG(RF_GROUND_EFFECT, 15),
+    FLAG(RF_ADDITIVE, 16),     /* renderer: add every model layer onto the scene, alpha-weighted (EF_ADDITIVE) */
     FLAG(RF_HAS_QUEST, 17),    /* show overhead "?" sprite */
     FLAG(RF_QUEST_COMPLETE, 18), /* tint "?" sprite yellow */
     FLAG(RF_NOT_SELECTABLE, 19), /* render normally but exclude from world hit/box selection */
@@ -246,6 +247,9 @@ enum {
     /* The frame runs forward at 1 ms per ms of game time and loops within its sequence, so a frame that steps back
      * inside one sequence looped; set only while the animation runs. The renderer advances it between snapshots. */
     FLAG(EF_FRAME_CLOCK, 29),
+    /* The game asks for the model drawn as light added onto the scene: every layer blends GL_SRC_ALPHA, GL_ONE,
+     * unfogged, without depth writes, weighted by the entity tint's alpha. Dark texels add nothing; the shadow stays. */
+    FLAG(EF_ADDITIVE, 30),
 };
 
 enum {
