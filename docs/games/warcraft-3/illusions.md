@@ -47,9 +47,27 @@ statuses. A buff that simply expires does nothing more; BTLF, with the same dura
 
 Hostile dispels also deal their summoned damage (Dispel Magic DataB) to illusions, as to other summons.
 
+## Mirror Image timing
+
+Measured with `build/retail/mirror.j` (not committed; three Blademasters at levels 1 to 3, ordered by script from
+standing, issue #1376). Times are from the order:
+
+| When | 1.29.2 | Engine |
+|---|---|---|
+| End of the `castpt` (0.3 s) | `EFFECT` and `ENDCAST`, no `FINISH`; no current order from then on; the Blademaster hidden | same, from `spell_cast_after` (an effect that ended its caster's order cut the cast) |
+| `DataD` (0.5 s) after the effect, plus the missile's flight | each image's `SUMMON`: 51 to 93 away at 0.81 s, 142 and 152 away at 0.92 and 0.99 s | each image at `DataD` + distance / `Missilespeed` (profile, 1000), on the first frame past it |
+| About 0.68 s after the effect | the Blademaster shown at its spot (176 to 179 away), issued `stop` | the Blademaster's own missile lands the same way: shown, unpaused, issued `stop` |
+
+`CAbilityMirrorImage` sends one `mirror_image_think` thinker per image and one for the Blademaster
+(`goalentity`), each landing at its `freetime`; while the Blademaster's flies, the Blademaster is hidden
+(`RF_HIDDEN`) and paused. A row with neither `DataD` nor `Missilespeed` lands everything at the effect.
+
 ## Not modelled
 
-- Mirror Image's shuffle: the caster stays in place and the images appear around it.
+- Mirror Image's spots: 1.29.2 put the Blademaster 176 to 179 from where it stood and the images 51 to 152 away; the
+  engine puts all of them on one ring (`max(64, collision + 32)`) and swaps the Blademaster into a random spot (#1483).
+- Mirror Image's missiles (`Missileart`) are not drawn while they fly, and the `SUMMON` with no summoned unit that
+  1.29.2 fired when the Blademaster came back is not fired (both #1483).
 - Effects that run before the damage lands (Bash's stun roll, `A_ATTACK_LANDED` listeners) still run for an
   illusion's hit.
 - `UnitPauseTimedLife` on an illusion stops BTLF but not the buff, which then expires and takes the damage factors

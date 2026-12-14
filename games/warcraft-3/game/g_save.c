@@ -215,7 +215,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 81: unitState_t.arrow_cast and arrow_launched, an arrow cast its attack carries (native 221). */
 /* Browser version 82: gmultiboard_s.title_color, MultiboardSetTitleTextColor's colour (native 222). */
 /* Browser version 83: unitState_t.arrow_order, the order an arrow's FINISH ends (native 223). */
-static uint32_t const save_version = 83;
+/* Browser version 84: mirror_image_think, a Mirror Image missile in flight (native 224). */
+static uint32_t const save_version = 84;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -339,7 +340,9 @@ static uint32_t const save_version = 83;
 /* Version 222 adds gmultiboard_s.title_color, the colour MultiboardSetTitleTextColor gave the board's title (#1408). */
 /* Version 223 adds unitState_t.arrow_order: the order an arrow's swing was taken under, which its FINISH ends
  * while it still holds (#1457). */
-static uint32_t const save_version = 223;
+/* Version 224 rosters mirror_image_think, a Mirror Image missile that lands its image or the hidden Blademaster
+ * DataD and its flight after the effect (#1376). */
+static uint32_t const save_version = 224;
 
 #endif
 
@@ -445,6 +448,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(S_ChannelThink),
     SAVE_CFUNCTION(damage_point_think),
     SAVE_CFUNCTION(voodoo_think),
+    SAVE_CFUNCTION(mirror_image_think),
 };
 
 static int SaveCFunctionIndex(void *func) {

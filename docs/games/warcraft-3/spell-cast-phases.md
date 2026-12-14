@@ -89,7 +89,9 @@ Nothing in the data marks a spell instant: it belongs to the ability class. Of t
 Knives names a cast animation in its profile (`Animnames=spell,slam`), and it is the one with a backswing; this
 engine takes that as the rule for the backswing of an instant spell. Thunder Clap, War Stomp, Mirror Image, Feral
 Spirit, Water Elemental, Blink, Impale, Breath of Fire, Roar, Silence, Sleep and Holy Light all had their cast point.
-Taunt has one of 0 s from the Mountain Giant's `castpt` and a 3 s backswing.
+Taunt has one of 0 s from the Mountain Giant's `castpt` and a 3 s backswing. Mirror Image has no backswing: its
+effect hides the Blademaster and ends his order, which cuts the cast, `ENDCAST` alone with no `FINISH`
+([Mirror Image timing](illusions.md#mirror-image-timing)).
 
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
 every instant caster measured.

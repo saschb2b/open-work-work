@@ -121,6 +121,78 @@ static void mirror_image_kill_previous(edict_t const *caster, uint32_t code) {
     }
 }
 
+/* When an image, or the Blademaster, lands at `loc`, in ms after the effect: DataD, then its missile's flight out from the
+ * hero at the profile's Missilespeed. 1.29.2 (build/retail/mirror.j; stock DataD 0.5, Missilespeed 1000): images 51 to
+ * 152 away landed 0.51 to 0.69 s after the effect, the Blademaster 177 away 0.68 to 0.70 s after it. */
+static uint32_t mirror_image_due(edict_t const *hero, uint32_t code, uint32_t level, vec2_t const *loc) {
+    cstring_t const text = S_SpellString(code, "Missilespeed", 0);
+    float const speed = text ? (float)atof(text) : 0.0f;
+    float const flight = speed > 0.0f ? Vector2_distance(&hero->s.origin2, loc) / speed : 0.0f;
+    return (uint32_t)((MAX(0.0f, S_SpellData(code, level, 4)) + flight) * 1000.0f + 0.5f);
+}
+
+/* An image lands on the free spot nearest its own, found when it lands: what landed before it (the other images, the
+ * Blademaster) is in the way by then, as it was not when the missiles left. */
+static void mirror_image_land(edict_t *hero, uint32_t code, vec2_t const *loc) {
+    uint32_t const level = S_SpellLevel(hero, code);
+    vec2_t spot;
+    G_FindUnitUnstuckPosition(hero, loc, &spot);
+    illusion_spawn(&MAKE(illusionParams_t, .of = hero, .caster = hero, .code = code, .level = level, .loc = spot, .dealt = S_SpellData(code, level, 2), .taken = S_SpellData(code, level, 3)));
+}
+
+/* The Blademaster takes its spot. One the cast hid comes back as 1.29.2's did: shown, free to act, and issued `stop`,
+ * which the player's ISSUED_ORDER triggers see, which drops any queued order and which is over at once (no current
+ * order after it), as G_PublishGuardOrders' stop. */
+static void mirror_image_show(edict_t *hero, vec2_t const *loc) {
+    bool const hidden = hero->s.renderfx & RF_HIDDEN;
+    vec2_t spot;
+    G_FindUnitUnstuckPosition(hero, loc, &spot);
+    hero->s.origin2 = spot, hero->s.origin.x = spot.x, hero->s.origin.y = spot.y;
+    hero->s.origin.z = CM_GetHeightAtPoint(spot.x, spot.y);
+    gi.LinkEntity(hero);
+    if (!hidden) return;
+    hero->s.renderfx &= ~RF_HIDDEN;
+    G_SetUnitFlag(hero, UNIT_FLAG_PAUSED, G_UnitHasFlag(hero, UNIT_FLAG_SCRIPT_PAUSED));
+    G_InvalidateUnitShortcutsForUnit(hero);
+    G_ClearUnitOrderQueue(hero);
+    G_PublishIssuedImmediateOrder(hero, G_OrderId("stop"), hero->s.player, "stop");
+    G_EndCurrentOrder(hero);
+}
+
+/* One missile of a Mirror Image in flight: an image, or the Blademaster (goalentity), lands at s.origin2 at freetime. */
+void mirror_image_think(edict_t *self) {
+    edict_t *hero = S_SpellChannelOwner(self);
+    if (hero && G_Time() < self->freetime) return;
+    if (hero && !M_IsDead(hero) && self->goalentity) mirror_image_show(hero, &self->s.origin2);
+    else if (hero && !M_IsDead(hero)) mirror_image_land(hero, self->class_id, &self->s.origin2);
+    G_FreeEdict(self);
+}
+
+/* Send one missile out to `loc`: one with nothing to wait for (no DataD, no Missilespeed) lands now. True when it flies. */
+static bool mirror_image_send(edict_t *hero, uint32_t code, uint32_t level, vec2_t const *loc, bool self) {
+    uint32_t const due = mirror_image_due(hero, code, level, loc);
+    edict_t *missile = due ? S_SpellIdentityThinker(hero, code, self ? hero : NULL) : NULL;
+    if (!missile) {
+        if (self) mirror_image_show(hero, loc);
+        else mirror_image_land(hero, code, loc);
+        return false;
+    }
+    missile->s.origin2 = *loc, missile->freetime = G_Time() + due;
+    missile->svflags |= SVF_NOCLIENT, missile->think = mirror_image_think;
+    return true;
+}
+
+/* The Blademaster vanishes at the effect until its own missile lands: its order ends (1.29.2's GetUnitCurrentOrder read
+ * none from then, and the cast fired ENDCAST alone), and hidden and paused it neither acts nor is a target. */
+static void mirror_image_hide(edict_t *hero) {
+    unit_stand_no_queue(hero);
+    G_SetUnitFlag(hero, UNIT_FLAG_PAUSED, true);
+    hero->s.renderfx |= RF_HIDDEN;
+    G_InvalidateUnitShortcutsForUnit(hero);
+}
+
+/* Fix (#1376): the images and the Blademaster land DataD after the effect and their missiles' flight, the Blademaster
+ * hidden till then; the engine made the images at the effect, moved the hero at once and held the castbsw. */
 BZ_ABILITY_PROC(CAbilityMirrorImage) {
     uint32_t level, count, total, caster_slot;
     vec2_t slots[16];
@@ -135,29 +207,19 @@ BZ_ABILITY_PROC(CAbilityMirrorImage) {
     mirror_image_kill_previous(ent, call->item->code);
     total = count + 1u;
     slots[0] = ent->s.origin2;
+    /* Planned spots on a ring; each lands on the free spot nearest its own (mirror_image_land, mirror_image_show). */
     FOR_LOOP(i, count) {
-        float angle = (2.0f * (float)M_PI * (float)i) / (float)count;
-        vec2_t loc = { ent->s.origin2.x + cosf(angle) * reach, ent->s.origin2.y + sinf(angle) * reach };
-        SP_FindEmptySpaceAround(ent, ent->class_id, &loc, &angle);
-        slots[i + 1u] = loc;
+        float const angle = (2.0f * (float)M_PI * (float)i) / (float)count;
+        slots[i + 1u] = MAKE(vec2_t, ent->s.origin2.x + cosf(angle) * reach, ent->s.origin2.y + sinf(angle) * reach);
     }
     caster_slot = (uint32_t)(G_Rand() % total);
     if (caster_slot != 0) {
         vec2_t const tmp = slots[0];
         slots[0] = slots[caster_slot];
         slots[caster_slot] = tmp;
-        ent->s.origin2 = slots[0];
-        ent->s.origin.x = slots[0].x;
-        ent->s.origin.y = slots[0].y;
-        ent->s.origin.z = CM_GetHeightAtPoint(slots[0].x, slots[0].y);
-        gi.LinkEntity(ent);
     }
-    FOR_LOOP(i, count) {
-        illusion_spawn(&MAKE(illusionParams_t, .of = ent, .caster = ent, .code = call->item->code,
-            .level = level, .loc = slots[i + 1u],
-            .dealt = S_SpellData(call->item->code, level, 2),
-            .taken = S_SpellData(call->item->code, level, 3)));
-    }
+    FOR_LOOP(i, count) mirror_image_send(ent, call->item->code, level, slots + i + 1u, false);
+    if (mirror_image_send(ent, call->item->code, level, slots, true)) mirror_image_hide(ent);
     return true;
 }
 
