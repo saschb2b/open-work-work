@@ -187,3 +187,7 @@ inspection.
   trace with ours per scene and unit: arrival, path length, end point, the widest gap between the paths and a group's
   spread ([route-traces.md](../../docs/games/warcraft-3/route-traces.md);
   `tests/test_route_probe.py`).
+- `crowd_metrics.py` — reads the trace of `probes/crowd-melee.j` (two blobs of 24 Footmen fighting on Lost Temple) from
+  `build/parity/crowd-melee/comparison.json` and prints, for retail and Open Work Work, how often the units reverse,
+  how far they walk and how many get to swing ([crowd-melee.md](../../docs/games/warcraft-3/crowd-melee.md);
+  `tests/test_crowd_metrics.py`).

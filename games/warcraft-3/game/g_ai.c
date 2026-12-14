@@ -234,7 +234,9 @@ static uint32_t ai_bot_target_priority(edict_t const *self, edict_t const *targe
     return 0;
 }
 
-edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
+/* The nearest enemy, or with skip the nearest that skip leaves: it is asked only of a candidate that would beat the
+ * best so far, so an expensive test (G_FindOpenEnemy's) runs a few times, not once per enemy in range. */
+static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t *, edict_t *)) {
     /* A standing guard in 1.29.2 acquires on contact between the two collision edges (#1114).
      * BoxEdicts already includes the target's bounds. The old centre test missed passing workers. */
     bool const guard = self->orders && self->orders->creep_guard_enabled && self->currentmove &&
@@ -262,7 +264,7 @@ edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
             self->s.player == PLAYER_NEUTRAL_AGGRESSIVE ?
             ai_creep_target_priority(self, ent) : ai_bot_target_priority(self, ent);
         if (guard ? d > reach + ent->collision : d >= radius) continue;
-        if (priority < best_priority || (priority == best_priority && d < best_dist)) {
+        if ((priority < best_priority || (priority == best_priority && d < best_dist)) && !(skip && skip(self, ent))) {
             best_priority = priority;
             best_dist = d;
             best = ent;
@@ -270,6 +272,15 @@ edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
     }
     return best;
 }
+
+edict_t *G_FindNearestEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, NULL); }
+
+/* Not the chase's own target, and not one whose way is shut by standing bodies. */
+static bool ai_enemy_shut(edict_t *self, edict_t *ent) { return ent == self->goalentity || M_ChaseCrowded(self, ent); }
+
+/* The nearest enemy in range other than the current target whose straight way is not shut by standing bodies: where
+ * a chaser stalled behind the crowd round its target turns (attack_retarget_in_crowd, crowd-melee.md). */
+edict_t *G_FindOpenEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, ai_enemy_shut); }
 
 void ai_stand(edict_t *self) {
     if (!(self->svflags & SVF_MONSTER))

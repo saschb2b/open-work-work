@@ -1,0 +1,180 @@
+#ifdef BZ_TESTS
+/*
+ * t_crowd_melee.c — a blob of Footmen meeting a blob of Footmen packs behind its front line without rocking back and
+ * forth, and a chaser walled off from its target turns to an enemy it can reach (docs/games/warcraft-3/crowd-melee.md).
+ *
+ * The blob scene is tools/parity/probes/crowd-melee.j's on a flat map: 24 Footmen of Player 0 (6 deep, 4 wide, 72
+ * apart) at (-900, 0) and 24 of Player 1 at (900, 0), enemies, each block attack-moved by GroupPointOrder to the
+ * other's start; every unit's life is topped up every tick, so nobody dies and the rest pile up behind the front. A
+ * reversal is a 0.1 s step more than 120 degrees off the unit's previous moving step (both at least CM_MOVING long).
+ * In 1.29.2 on Lost Temple no Footman reversed more than 8 times in 25 s; Open Work Work's worst paced along its own
+ * front line 85 times there and 40 times here.
+ */
+
+#include <math.h>
+#include <string.h>
+#include "test.h"
+#include "../g_local.h"
+
+bool run_test_jass(cstring_t src);
+void reset_entities(void);
+void setup_test_world(void);
+
+#define CM_CELLS 160 // pathmap cells per side; 5120 world units, room for both blocks and the fight
+#define CM_TICKS 250 // ticks of 100 ms; 25 s, the probe's length
+#define CM_COUNT 48 // Footmen, both blocks
+#define CM_MOVING 3.0f // world units a tick; a shorter step stands (a Footman walks 27)
+#define CM_REVERSE (-0.5f) // cosine; consecutive moving steps more than 120 degrees apart reverse
+#define CM_RETAIL_WORST 8u // reversals; the most any of 1.29.2's 48 Footmen made in the probe's 25 s
+#define CM_COLLISION 31.0f // world units; hfoo's UnitBalance collision
+#define CM_SPEED 270.0f // world units a second; hfoo's spd
+#define CM_ACQUIRE 500.0f // world units; hfoo's UnitWeapons acquire
+#define CM_TURN 0.6f // radians a 0.03 s update; hfoo's turnRate
+#define CM_PROPWIN 60.0f // degrees; hfoo's propWin
+#define CM_RING_TICKS 60 // ticks of 100 ms; 6 s for the walled-off chaser to reach the ring, stall and turn
+
+static uint8_t cm_cells[CM_CELLS * CM_CELLS];
+
+/* 1.29.2's Footman rows (UnitBalance, UnitData, UnitWeapons): the fixture's hfoo carries no weapon, so a test that
+ * left these to it would walk two blocks through each other. */
+static void cm_footman(edict_t *ent) {
+    ent->collision = CM_COLLISION, ent->unitinfo.MoveSpeed = CM_SPEED, ent->unitinfo.AcquireRange = CM_ACQUIRE;
+    ent->runtime.acquisition_range = CM_ACQUIRE;
+    ent->unitinfo.TurnSpeed = CM_TURN, ent->unitinfo.PropWindow = CM_PROPWIN * (float)M_PI / 180.0f;
+    ent->unit_state->weaps_on = WC3_WEAPS_ON_SET | 1u;
+    ent->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .damageBase = 11,
+        .numberOfDice = 1, .sidesPerDie = 2, .damagePoint = 0.5f, .backswingPoint = 0.5f, .cooldown = 1.35f,
+        .range = 90.0f, .rangeBuffer = 250.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
+    ent->targtype = TARG_GROUND;
+}
+
+/* A flat open map, Players 0 and 1 enemies, the units made by setup's main, each given cm_footman's rows; returns
+ * how many Footmen it made, in creation order. */
+static uint32_t cm_world(cstring_t setup, edict_t **units, uint32_t max) {
+    uint32_t n = 0;
+    reset_entities();
+    setup_test_world();
+    memset(cm_cells, 0, sizeof(cm_cells));
+    CM_SetupTestPathmap(CM_CELLS, CM_CELLS, cm_cells);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-CM_CELLS * 16.0f, -CM_CELLS * 16.0f},
+                                          .max = {CM_CELLS * 16.0f, CM_CELLS * 16.0f}));
+    gi.ClearWorld();
+    level.time = 1000;
+    memset(level.alliances, 0, sizeof(level.alliances));
+    FOR_LOOP(p, 2) ((mapInfo_t *)level.mapinfo)->players[p].playerType = kPlayerTypeHuman;
+    T_ASSERT(run_test_jass(setup));
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ent = g_edicts + i;
+        if (!ent->inuse || ent->class_id != MAKEFOURCC('h','f','o','o') || n >= max) continue;
+        cm_footman(ent);
+        units[n++] = ent;
+    }
+    return n;
+}
+
+/* One tick of the real scheduler. */
+static void cm_tick(void) {
+    level.started = level.scriptsStarted = true;
+    level.time += FRAMETIME;
+    globals.RunFrame();
+}
+
+TEST(wc3_crowd_melee, a_packed_blob_does_not_rock_back_and_forth) {
+    edict_t *units[CM_COUNT];
+    vec2_t last[CM_COUNT], step[CM_COUNT] = { { 0 } };
+    uint32_t rev[CM_COUNT] = { 0 }, total = 0, worst = 0;
+    uint32_t const n = cm_world(
+        "function main takes nothing returns nothing\n"
+        "  local integer i = 0\n"
+        "  loop\n"
+        "    exitwhen i > 23\n"
+        "    call CreateUnit(Player(0), 'hfoo', -900.0 + (i / 4 - 2.5) * 72.0, (i - i / 4 * 4 - 1.5) * 72.0, 0.0)\n"
+        "    call CreateUnit(Player(1), 'hfoo', 900.0 - (i / 4 - 2.5) * 72.0, (i - i / 4 * 4 - 1.5) * 72.0, 180.0)\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "endfunction\n", units, CM_COUNT);
+    T_EQ(n, (uint32_t)CM_COUNT);
+    FOR_LOOP(i, n) last[i] = units[i]->s.origin2;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  local group a = CreateGroup()\n"
+        "  local group b = CreateGroup()\n"
+        "  call GroupEnumUnitsOfPlayer(a, Player(0), null)\n"
+        "  call GroupEnumUnitsOfPlayer(b, Player(1), null)\n"
+        "  call BJassAssert(GroupPointOrder(a, \"attack\", 900.0, 0.0), \"ordered a\")\n"
+        "  call BJassAssert(GroupPointOrder(b, \"attack\", -900.0, 0.0), \"ordered b\")\n"
+        "endfunction\n"));
+    FOR_LOOP(tick, CM_TICKS) {
+        cm_tick();
+        FOR_LOOP(i, n) {
+            vec2_t const d = Vector2_sub(&units[i]->s.origin2, &last[i]);
+            float const len = Vector2_len(&d), prev = Vector2_len(&step[i]);
+            units[i]->health.value = units[i]->health.max_value;
+            if (len >= CM_MOVING) {
+                rev[i] += prev >= CM_MOVING && Vector2_dot(&d, &step[i]) < CM_REVERSE * len * prev;
+                step[i] = d;
+            }
+            last[i] = units[i]->s.origin2;
+        }
+    }
+    FOR_LOOP(i, n) total += rev[i], worst = MAX(worst, rev[i]);
+    fprintf(stderr, "wc3_crowd_melee: %u reversals, worst unit %u (1.29.2's worst %u)\n", total, worst,
+            CM_RETAIL_WORST);
+    T_ASSERT(worst <= CM_RETAIL_WORST);
+}
+
+/* Footman a of Player 0 at (-400, 0), enemies e1 at (0, 0) and e2 at (-300, 450), both paused, and a closed ring of
+ * twelve paused Footmen of Player 0, 130 from e1, gaps of 5 between them: a reaches the ring and can never come within
+ * its 90 range of e1, while e2's way is open from there. e1 is the nearer at the start, e2 beyond a's acquisition range until it nears the ring. */
+static cstring_t const cm_ring =
+    "globals\n"
+    "  unit a = null\n"
+    "  unit e1 = null\n"
+    "  unit e2 = null\n"
+    "endglobals\n"
+    "function main takes nothing returns nothing\n"
+    "  local integer i = 0\n"
+    "  set a = CreateUnit(Player(0), 'hfoo', -400.0, 0.0, 0.0)\n"
+    "  set e1 = CreateUnit(Player(1), 'hfoo', 0.0, 0.0, 180.0)\n"
+    "  set e2 = CreateUnit(Player(1), 'hfoo', -300.0, 450.0, 270.0)\n"
+    "  call PauseUnit(e1, true)\n"
+    "  call PauseUnit(e2, true)\n"
+    "  loop\n"
+    "    exitwhen i > 11\n"
+    "    call PauseUnit(CreateUnit(Player(0), 'hfoo', 130.0 * Cos(i * 0.5236), 130.0 * Sin(i * 0.5236), 0.0), true)\n"
+    "    set i = i + 1\n"
+    "  endloop\n"
+    "endfunction\n"
+    "function attackmove takes nothing returns nothing\n"
+    "  call BJassAssert(IssuePointOrder(a, \"attack\", 800.0, 0.0), \"attack-moved\")\n"
+    "endfunction\n"
+    "function attack takes nothing returns nothing\n"
+    "  call BJassAssert(IssueTargetOrder(a, \"attack\", e1), \"ordered to attack e1\")\n"
+    "endfunction\n";
+
+/* Plays the ring scene after cm_ring's function order issues its order; returns a, e1 and e2. */
+static bool cm_ring_play(cstring_t order, edict_t **out) {
+    edict_t *units[15];
+    if (cm_world(cm_ring, units, 15) != 15) return false;
+    FOR_LOOP(i, 3) out[i] = units[i];
+    jass_callbyname(level.vm, order, false);
+    FOR_LOOP(tick, CM_RING_TICKS) {
+        cm_tick();
+        if (out[0]->goalentity == out[2]) break;
+    }
+    return true;
+}
+
+TEST(wc3_crowd_melee, an_attack_moving_chaser_walled_off_from_its_target_turns_to_an_open_enemy) {
+    edict_t *u[3];
+    T_ASSERT(cm_ring_play("attackmove", u));
+    T_ASSERT(u[0]->goalentity == u[2]);
+    T_ASSERT(u[0]->orders->attackmove_waypoint != NULL);
+}
+
+TEST(wc3_crowd_melee, an_attack_order_stays_on_its_walled_off_target) {
+    edict_t *u[3];
+    T_ASSERT(cm_ring_play("attack", u));
+    T_ASSERT(u[0]->goalentity == u[1]);
+}
+#endif

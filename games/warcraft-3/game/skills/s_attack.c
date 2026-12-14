@@ -1757,6 +1757,19 @@ static void ai_ranged_cooldown(edict_t *ent) {
         attack_swing(ent, attack_ranged, lag);
 }
 
+/* A chase stalled behind the crowd round its target (move_chase_blocked, M_ChaseCrowded) turns to the nearest enemy
+ * whose way is open. Measured on Lost Temple (tools/parity/probes/crowd-melee.j, crowd-melee.md): 1.29.2's back ranks
+ * spread along the front until 33 of 48 Footmen swung; Open Work Work's kept to the target they first took, walled
+ * off behind their own fighters, and 22 swung. Only an automatic chase, one an attack-move, patrol or follow started
+ * and keeps as its parent order; an Attack order stays on its target. */
+static bool attack_retarget_in_crowd(edict_t *ent) {
+    edict_t *alt;
+    if (!ent->orders->attackmove_waypoint && !ent->orders->patrol_a && !ent->orders->follow_target) return false;
+    if (!M_ChaseCrowded(ent, ent->goalentity) || !(alt = G_FindOpenEnemy(ent, G_AcquisitionRange(ent)))) return false;
+    order_attack_internal(ent, alt, ATTACK_ACQUIRED);
+    return true;
+}
+
 static void ai_attack_walk(edict_t *ent) {
     bool cooldown_ready = false;
     if (S_UnitIsDisarmed(ent)) return;
@@ -1783,10 +1796,13 @@ static void ai_attack_walk(edict_t *ent) {
          * Rifleman outside read the gate as unreachable and stood for good; only walls took the path below, which
          * then walks to the reachable point nearest the target. Every destructable sits on its own blocked
          * footprint and takes it now; a unit across water still waits on its side. */
-        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity))
+        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity)) {
             unit_changeangle(ent);
-        else
+        } else {
+            /* The stall count also feeds the detour round the crowd before the target (crowd-melee.md). */
+            if (move_chase_blocked(ent) && attack_retarget_in_crowd(ent)) return;
             unit_changeangle_for_radius(ent, ent->collision);
+        }
         /* A pending shared field is not a failed chase. For a confirmed
          * unreachable automatic child, retry for a bounded interval, then
          * return to the still-owned Patrol/Follow/Attack Move destination. */
@@ -1874,6 +1890,10 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
      * attack-move, a camp's alert, a hit from 900 away), before the attack order; an Attack order never fires it. */
     if (origin != ATTACK_ORDERED) G_PublishEventWithSource(self, EVENT_UNIT_ACQUIRED_TARGET, target);
     unit_entercombat(self, target);
+    /* A new target starts the chase's stall count afresh (move_chase_blocked): the closest it came to the last one
+     * says nothing about this one. */
+    if (self->goalentity != target && self->movement)
+        self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0;
     self->goalentity = target;
     self->unit_state->attack_target_spawn_time = target->spawn_time;
     /* Birth and other non-attack moves can leave a long wait on the unit.
