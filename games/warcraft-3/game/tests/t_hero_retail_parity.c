@@ -498,8 +498,7 @@ TEST(wc3_hero_parity, tavern_heroes_fixes_engineering_rockets_alchemist_doom_and
     T_ASSERT(!S_CastUnitTargetSpell(alch, MAKEFOURCC('A','N','d','o'), summon));
     unit_addstatus(enemy, "Bams", 1);
     T_ASSERT(S_CastUnitTargetSpell(alch, MAKEFOURCC('A','N','d','o'), enemy));
-    level.time += 1000;
-    unit_updatestatuses(enemy);
+    unit_updatestatuses(enemy); /* Doom's first tick as it lands (1.29.2, #1816) */
     T_FEQ(enemy->health.value, 360.0f, 0.01f);
 
     /* Summon Bear (ANsg) replaces previous Bear on recast (1-bear cap). */

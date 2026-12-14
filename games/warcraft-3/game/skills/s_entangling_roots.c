@@ -63,7 +63,9 @@ BZ_ABILITY_PROC(CAbilityEntanglingRoots) {
         slot->rank = level;
         slot->source = ent;
         slot->source_spawn_time = ent->spawn_time;
-        slot->next_tick = G_Time() + ENTANGLING_ROOTS_TICK_MS;
+        /* Fix (#1816): the first tick falls as the roots take hold. 1.29.2's level 1 ticked at 0.71, 1.71 ... nine
+         * times for 135; one interval later, the engine dealt eight for 120. */
+        slot->next_tick = G_Time();
         /* Roots interrupt active channels but are not a stun/silence: the
          * victim may still issue otherwise legal spell casts afterwards. */
         S_SpellCancelChannel(target);

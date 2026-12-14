@@ -144,6 +144,14 @@ retail. The sweep expires a status before the pulse due at its expiry, so the tw
 `A_STATUS_REMOVE` of an expiry when `next_tick <= timestamp`. A recast restarts the count. Tests:
 `wc3_rejuvenation_ticks.*`.
 
+Damage over time ticks the other way round: **the first tick falls as it takes hold**, then one a second, and none at
+the expiry (#1816). 1.29.2 (hero-effects probes): Entangling Roots level 1 (15/s, 9 s) ticked at 0.71, 1.71 ... nine
+times for 135; Doom dealt its first 40 at 0.77 s as it landed; Soul Burn level 1 (7.81/s, 16 s) dealt 16 ticks for
+125, each keeping its fraction. Entangling Roots (`s_entangling_roots.c`) and Doom (`doom_execute`) set `next_tick` to
+the cast time; Soul Burn's own schedule in `status->data` starts at the cast (`status_execute`, `S_SoulBurnTick`),
+and its tick deals `DataA x DataB` unrounded. Each used to wait an interval for the first tick (Soul Burn also
+rounded every tick to a whole number). Tests: `wc3_dot_first_tick.*`.
+
 ## Dispel and transfer policy
 
 `buff_flags` explicitly classifies positive/negative, magical/physical,

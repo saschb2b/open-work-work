@@ -34,13 +34,10 @@ static void status_execute(edict_t *caster, spellTarget_t st, abilityitem_t cons
         unit_status_enabletargetart(st.entity, status, "origin");
     }
     else if (status && status->code == MAKEFOURCC('B','N','s','o')) {
-        float const raw_period = S_SpellData(spell->code, level, 2);
-        uint32_t const interval_ms = raw_period > 0.0f
-            ? MAX(FRAMETIME, (uint32_t)lroundf(raw_period * 1000.0f)) : 1000u;
         status->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
         status->source = caster;
         status->source_spawn_time = caster ? caster->spawn_time : 0;
-        status->data = (int32_t)(G_Time() + interval_ms);
+        status->data = (int32_t)G_Time(); /* the first tick as it takes hold (#1816, S_SoulBurnTick) */
     }
 }
 
@@ -108,22 +105,20 @@ float S_SoulBurnDamageReduction(edict_t const *unit) {
 void S_SoulBurnTick(edict_t *unit) {
     heroabilitystatus_t *slot = unit ? unit_findstatus(unit, BZ_SOUL_BURN_BUFF) : NULL;
     uint32_t code, interval_ms;
-    float rate;
-    int damage;
+    float rate, damage;
     if (!slot || !slot->level) return;
     code = slot->source_ability ? slot->source_ability : MAKEFOURCC('A', 'N', 's', 'o');
     rate = S_SpellData(code, slot->level, 1);
     if (rate <= 0.0f) return;
     { float const raw_period = S_SpellData(code, slot->level, 2);
       interval_ms = raw_period > 0.0f ? MAX(FRAMETIME, (uint32_t)lroundf(raw_period * 1000.0f)) : 1000u; }
-    if (!slot->data) {
-        slot->data = (int32_t)(G_Time() + interval_ms);
-        return;
-    }
+    /* Fix (#1816): the first tick falls as the burn takes hold, and each keeps its fraction. 1.29.2's level 1 (7.81
+     * a second, 16 s) dealt 16 x 7.81 = 125; the engine waited an interval and rounded each tick to 8, 15 x 8 = 120. */
+    if (!slot->data) slot->data = (int32_t)G_Time();
     if ((int32_t)(G_Time() - (uint32_t)slot->data) < 0) return;
     slot->data = (int32_t)(G_Time() + interval_ms);
-    damage = (int)lroundf(rate * ((float)interval_ms / 1000.0f));
-    if (damage > 0) S_SpellDamage(unit, S_SpellStatusSource(slot), damage);
+    damage = rate * ((float)interval_ms / 1000.0f);
+    if (damage > 0.0f) S_SpellDamage(unit, S_SpellStatusSource(slot), damage);
 }
 
 /* ---- Taunt (Atau/ANta) ------------------------------------------------------
