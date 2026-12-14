@@ -4681,6 +4681,9 @@ TEST(wc3_items, soul_gem_target_capture_keeps_live_hero_until_carrier_death) {
     G_UseItem(carrier, 1);
     T_NOT_NULL(client->menu.on_entity_selected);
     snprintf(number, sizeof(number), "%u", (unsigned)target->s.number);
+    carrier->runtime.sight_radius.day = carrier->runtime.sight_radius.night = 600.0f; /* sees the target beside it */
+    G_FowUpdate(); /* a click takes only a unit the player sees (#2208) */
+    T_ASSERT(globals.CanSeeEntity(0, target));
     G_ClientCommand(clent, 2, select);
 
     T_NULL(client->menu.on_entity_selected);
@@ -4917,6 +4920,8 @@ TEST(wc3_items, soul_gem_pending_approach_round_trips_save) {
     T_NOT_NULL(client->menu.on_entity_selected);
     if (!client->menu.on_entity_selected) goto cleanup_soul_approach_save;
     snprintf(number, sizeof(number), "%u", (unsigned)target->s.number);
+    carrier->runtime.sight_radius.day = carrier->runtime.sight_radius.night = 600.0f; /* sees the target 448 away */
+    G_FowUpdate(); /* a click takes only a unit the player sees (#2208) */
     thinker_slot = globals.num_edicts;
     G_ClientCommand(clent, 2, select);
     thinker = &globals.edicts[thinker_slot];
