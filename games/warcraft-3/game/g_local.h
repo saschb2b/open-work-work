@@ -2268,6 +2268,10 @@ typedef struct {
     uint32_t mine_spawn_time;
     uint32_t occupants; /* mine-owned admission count; worker-owned records use mine instead */
     bool restore_invulnerable;
+    /* Worker-owned gold-trip pace (#1674): the factor on its speed for its gold walks, 0 before its first full trip
+     * (its own speed), and the level time in ms it last left the mine with gold, 0 while no trip is being timed. */
+    float pace;
+    uint32_t paced_at;
 } goldMine_t;
 
 /* Haunted/Entangled mine overlay state; the original mine remains the gold reservoir. */
@@ -5298,6 +5302,7 @@ uint32_t S_GoldMineCapacity(edict_t const *);
 bool S_GoldMineCanHarvest(edict_t const *);
 bool S_GoldMineWorkerIsInside(edict_t const *);
 edict_t *S_GoldMineOfWorker(edict_t const *);
+float S_GoldTripPace(edict_t const *); /* factor on a worker's speed on its gold walks, 1 otherwise (#1674) */
 bool S_MilitiaTargetOrder(edict_t *, cstring_t, edict_t *);
 void S_CancelMilitiaPairing(edict_t *);
 void S_MilitiaExpire(edict_t *);
