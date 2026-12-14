@@ -599,6 +599,14 @@ void S_StopAllSounds(void) {
 #define S_FULL_DIST   400.0f
 #define S_CUTOFF_DIST 3000.0f
 
+/* Use the spatializer's cutoff for loop admission. An everywhere loop has no origin. */
+static bool S_LoopInRange(vec2_t const *origin) {
+    if (!origin) return true;
+    float const dx = origin->x - s.listener.origin.x;
+    float const dy = origin->y - s.listener.origin.y;
+    return dx * dx + dy * dy < S_CUTOFF_DIST * S_CUTOFF_DIST;
+}
+
 static void S_SpatializeChannel(int ch) {
     if (!s.channels[ch].is_positional) {
         s.channels[ch].leftvol = s.channels[ch].rightvol = s.channels[ch].master_vol;
@@ -932,7 +940,7 @@ static int S_AdmitSound(sfxcache_t *sc, soundPolicy_t const *p) {
 
 static bool S_StartSound(sfxcache_t *sc, float volume, vec2_t const *origin, bool is_positional, int channel,
                          float attenuation, float timeofs, soundPolicy_t const *policy, soundBus_t bus) {
-    int selected = -1;
+    int selected = -1, loop_slot = -1;
     unsigned priority = policy ? policy->priority : SOUND_PRIORITY(channel);
     if (!sc) return false;
     S_Lock();
@@ -946,7 +954,10 @@ static bool S_StartSound(sfxcache_t *sc, float volume, vec2_t const *origin, boo
         if (!s.channels[ch].active) { selected = ch; break; }
         if (s.channels[ch].priority < priority &&
             (selected < 0 || s.channels[ch].priority < s.channels[selected].priority)) selected = ch;
+        /* Idle loops may occupy every slot at priority zero. The next snapshot can restore a displaced loop. */
+        if (loop_slot < 0 && s.channels[ch].looping) loop_slot = ch;
     }
+    if (selected < 0) selected = loop_slot;
     if (selected >= 0) {
         int ch = selected;
         S_EndChannel(ch);
@@ -1097,8 +1108,15 @@ void S_UpdateLoopingSound(uint32_t entity, cstring_t path, vec2_t const *origin,
     if (!sc) return;
 
     S_Lock();
+    bool const in_range = S_LoopInRange(origin);
     FOR_LOOP(ch, S_MAX_CHANNELS) {
         if (s.channels[ch].active && s.channels[ch].looping && s.channels[ch].entity == entity) {
+            /* A moving emitter can go silent before the end of this snapshot's loop pass. Free its slot now. */
+            if (!in_range) {
+                S_EndChannel(ch);
+                S_Unlock();
+                return;
+            }
             if (s.channels[ch].sc != sc) {
                 s.channels[ch].sc = sc;
                 s.channels[ch].pos = 0;
@@ -1114,7 +1132,7 @@ void S_UpdateLoopingSound(uint32_t entity, cstring_t path, vec2_t const *origin,
         }
         if (!s.channels[ch].active && free_channel < 0) free_channel = ch;
     }
-    if (free_channel >= 0) {
+    if (in_range && free_channel >= 0) {
         int ch = free_channel;
         memset(&s.channels[ch], 0, sizeof(s.channels[ch]));
         s.channels[ch].sc = sc;
@@ -1228,6 +1246,10 @@ void S_SetListener(vec2_t const *origin, vec2_t const *right) {
     S_Lock();
     s.listener.origin = *origin;
     s.listener.right  = *right;
+    /* Release loops left behind by a camera move before the snapshot submits its newly audible sources. */
+    FOR_LOOP(ch, S_MAX_CHANNELS)
+        if (s.channels[ch].active && s.channels[ch].looping && s.channels[ch].is_positional &&
+            !S_LoopInRange(&s.channels[ch].origin)) S_EndChannel(ch);
     S_Unlock();
 }
 
