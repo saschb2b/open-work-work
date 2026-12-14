@@ -40,6 +40,7 @@ static bool attack_swing_again(edict_t *ent);
 static float attack_speed_divisor(edict_t *self);
 static void attack_set_backswing_deadline(edict_t *ent);
 static float attack_backswing_remaining(edict_t const *ent);
+static bool attack_holds_backswing(edict_t const *ent);
 static umove_t attack_move_melee_cooldown;
 static umove_t attack_move_ranged_cooldown;
 
@@ -611,8 +612,20 @@ static bool attack_stop_if_target_invalid(edict_t *attacker) {
         attacker->unit_state->attack_target_spawn_time == target->spawn_time) {
         return false;
     }
+    /* Fix (#1006): a target dead or gone during the backswing of a hit leaves the attack order to the backswing's end,
+     * as in 1.29.2 (fightkill, fightkill2: the order stayed `attack` 0.5 s after the hit, even with the target
+     * removed). It ended at once, so units moved on, acquired and walked home 0.5 s early. */
+    if (attacker && attack_holds_backswing(attacker)) return true;
     if (attacker) attack_finish_after_combat(attacker, attacker->goalentity, "target_invalid");
     return true;
+}
+
+/* Sleep ends every attack on its victim when it lands, ordered or acquired (#1384): 1.29.2's Footmen attacking a
+ * Footman the Dreadlord slept stopped and never came back (build/retail/sleep3.j). An Attack ordered later still
+ * carries on and wakes the sleeper; only the attacks under way when the Sleep lands are dropped. */
+void S_AttackDropTarget(edict_t *target) {
+    FILTER_EDICTS(attacker, attacker->inuse && attacker->goalentity == target)
+        attack_finish_after_combat(attacker, target, "target_slept");
 }
 
 /* Stock fallback for attack-type × defense-type values. Production games load
@@ -910,7 +923,9 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         G_SetHealth(target, 0);
         unit_leavecombat(target);
         target->die(target, attacker);
-        attack_finish_after_combat(attacker, target, "target_killed");
+        /* The killer stands out its backswing first; attack_stop_if_target_invalid ends the order after it (#1006). */
+        if (!attacker || !attack_holds_backswing(attacker))
+            attack_finish_after_combat(attacker, target, "target_killed");
         return true;
     }
     attack_survived_hit(target, attacker, damage);
@@ -1646,6 +1661,9 @@ static bool attack_target_out_of_swing_range(edict_t *ent) {
  * disable-chase lifecycle. */
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     if (S_UnitIsDisarmed(attacker) || !S_AttackCanTarget(attacker, target)) return false;
+    /* Fix (#1384): nobody acquires a unit Sleep holds; 1.29.2's idle Dreadlord and Footman left a slept Footman alone
+     * for the 13 s logged (build/retail/sleep.j). The engine acquired it once the 2 s grace ended and woke it. */
+    if (unit_hasstatusstate(target, WC3_STATUS_STATE_SLEEPING)) return false;
     if ((attacker->aiflags & AI_IMMOBILE) &&
         (attack_target_out_of_range_for(attacker, target) || attack_target_too_close_for(attacker, target)))
         return false;
@@ -1757,6 +1775,19 @@ static void ai_ranged_cooldown(edict_t *ent) {
         attack_swing(ent, attack_ranged, lag);
 }
 
+/* A chase stalled behind the crowd round its target (move_chase_blocked, M_ChaseCrowded) turns to the nearest enemy
+ * whose way is open. Measured on Lost Temple (tools/parity/probes/crowd-melee.j, crowd-melee.md): 1.29.2's back ranks
+ * spread along the front until 33 of 48 Footmen swung; Open Work Work's kept to the target they first took, walled
+ * off behind their own fighters, and 22 swung. Only an automatic chase, one an attack-move, patrol or follow started
+ * and keeps as its parent order; an Attack order stays on its target. */
+static bool attack_retarget_in_crowd(edict_t *ent) {
+    edict_t *alt;
+    if (!ent->orders->attackmove_waypoint && !ent->orders->patrol_a && !ent->orders->follow_target) return false;
+    if (!M_ChaseCrowded(ent, ent->goalentity) || !(alt = G_FindOpenEnemy(ent, G_AcquisitionRange(ent)))) return false;
+    order_attack_internal(ent, alt, ATTACK_ACQUIRED);
+    return true;
+}
+
 static void ai_attack_walk(edict_t *ent) {
     bool cooldown_ready = false;
     if (S_UnitIsDisarmed(ent)) return;
@@ -1783,10 +1814,13 @@ static void ai_attack_walk(edict_t *ent) {
          * Rifleman outside read the gate as unreachable and stood for good; only walls took the path below, which
          * then walks to the reachable point nearest the target. Every destructable sits on its own blocked
          * footprint and takes it now; a unit across water still waits on its side. */
-        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity))
+        if (ent->goalentity->targtype == TARG_WALL || G_IsDestructable(ent->goalentity)) {
             unit_changeangle(ent);
-        else
+        } else {
+            /* The stall count also feeds the detour round the crowd before the target (crowd-melee.md). */
+            if (move_chase_blocked(ent) && attack_retarget_in_crowd(ent)) return;
             unit_changeangle_for_radius(ent, ent->collision);
+        }
         /* A pending shared field is not a failed chase. For a confirmed
          * unreachable automatic child, retry for a bounded interval, then
          * return to the still-owned Patrol/Follow/Attack Move destination. */
@@ -1874,6 +1908,10 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
      * attack-move, a camp's alert, a hit from 900 away), before the attack order; an Attack order never fires it. */
     if (origin != ATTACK_ORDERED) G_PublishEventWithSource(self, EVENT_UNIT_ACQUIRED_TARGET, target);
     unit_entercombat(self, target);
+    /* A new target starts the chase's stall count afresh (move_chase_blocked): the closest it came to the last one
+     * says nothing about this one. */
+    if (self->goalentity != target && self->movement)
+        self->movement->last_distance = -1.0f, self->movement->blocked_frames = 0;
     self->goalentity = target;
     self->unit_state->attack_target_spawn_time = target->spawn_time;
     /* Birth and other non-attack moves can leave a long wait on the unit.

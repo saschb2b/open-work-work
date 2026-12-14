@@ -209,6 +209,7 @@ at the same place conflict.
 | [Selection](editor/selection.md) | Selecting one object or several (Shift, the rectangle, Select All), moving and deleting a selection as one edit, the box over a selected doodad or unit |
 | [Variation and scale in the Doodad palette](editor/palette-variation.md) | Place Random Variation with the list of variations, Random Scale |
 | [The Doodad palette's first category and its tileset list](editor/doodad-palette.md) | The palette opens on `DefaultDoodadCategory`; a drop-down of `[TileSets]` lists another tileset's doodads |
+| [Doodad Paint mode](editor/doodad-paint.md) | The Doodad palette's Paint Mode: holding the left button strews the chosen doodad inside Brush Size, Density at each step, where the ground takes it; one stroke is one edit |
 | [Cut, copy and paste](editor/clipboard.md) | Edit > Cut, Copy and Paste of placed doodads and units, the toolbar's three buttons, a paste put down at the pointer as one edit; what of it is World Editor's data |
 | [Symmetry and brush size keys](editor/symmetry.md) | The Symmetry tool: a half or a quarter mirrored or turned over the rest of a melee map, terrain, doodads and units, owners by start location, one edit; `[` and `]` for the brush size; `ed_symmetry` |
 | [Map Check](editor/map-check.md) | Advanced > Map Check: a melee map's missing start locations, starts a town hall cannot be built on, unequal gold mine distances, starts cut off from each other and gold mines without a mirrored counterpart, as Console rows that go to their object; `ed_mapcheck` |
@@ -257,6 +258,7 @@ at the same place conflict.
 | [Trigger Editor: triggers the script cannot be written from](editor/trigger-check.md) | The tree's mark, Console rows that open the function, the question before Save and Test Map, Validate's answer, a script error's trigger and line |
 | [Trigger Editor: Find References](editor/trigger-references.md) | Every use of a variable, generated global, object id or function in the triggers; the References tab; a variable's uses counted, renamed and asked about on delete |
 | [Trigger Editor: search and trigger text](editor/trigger-search.md) | The tree's filter, the function picker's ranked search, a new function after the chosen row, strings and `<gen>` names in the trigger text |
+| [Triggers as text](editor/trigger-text.md) | `maptool -trigtext`: a map's GUI triggers one Trigger Editor row a line, in World Editor's words, for readable diffs |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
 | [Dropping files onto the editor](editor/drop-import.md) | Files dragged onto the window imported into the open map as one undoable edit; a dropped map opens |
 | [Imported assets](editor/imported-assets.md) | The open map's files read before the game data: an imported model, texture or sound draws and plays at once after an import, a move, a delete, an undo |

@@ -3743,7 +3743,7 @@ gameClient_t *G_ResourceBarClient(gameClient_t *client);
 void G_PlayerSlotName(gameClient_t *client, mapPlayer_t const *player, cstring_t name);
 bool G_ObserverSharesVision(uint32_t viewer, uint32_t owner);
 void G_ObserversAfterConfig(void);
-bool G_ObserverSeat(uint32_t playernum, cstring_t name);
+bool G_ObserverSeat(uint32_t playernum, cstring_t name, uint32_t *delay);
 
 // g_pause.c
 #define G_COLOR_NAME_LEN 96 // bytes; a player name inside |cffRRGGBB...|r (12 bytes); snprintf cuts a longer name
@@ -5260,6 +5260,9 @@ bool move_should_arrive(edict_t *, float);
 uint32_t move_goal_generation(edict_t const *);
 float move_settle_distance(edict_t *);
 bool move_is_blocked(edict_t *, float, float);
+bool move_chase_blocked(edict_t *);
+bool M_ChaseCrowded(edict_t *, edict_t *);
+edict_t *G_FindOpenEnemy(edict_t *, float);
 bool move_is_settled_near_goal(edict_t *, float, float);
 bool move_is_terminal_hold(edict_t const *);
 void move_reset_progress(edict_t *);

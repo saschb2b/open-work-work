@@ -19,6 +19,8 @@ ed_scatter LPlp,LPfp circle -800 1400 650 18 70          // lily pads: on the po
 
 ## Where a point is taken (`games/warcraft-3/editor/ed_ai_scatter.c`)
 
+The ground and spacing rules are shared through `ed_scatter.h` with the Doodad palette's [Paint mode](doodad-paint.md).
+
 - **As a click places it:** each object is a `W3_NewPlacement` of the Doodad palette's site, so its variation,
   facing and scale are drawn at random within its row's (`Doodads.slk`, `DestructableData.slk`), it stands on the
   ground and an object with a pathing texture is put on the 64 grid ([placement](placement.md)).

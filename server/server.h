@@ -72,7 +72,8 @@ struct client_frame {
     player_t ps;
     uint32_t num_entities;
     uint32_t first_entity;        // into the circular sv_packet_entities[]
-    uint32_t framenum;            // sv.framenum this snapshot was built for
+    uint32_t framenum;            // sv.framenum this snapshot was built for (a delayed observer's: then, sv_delay.c)
+    uint32_t time;                // sv.time of that frame, which its svc_frame header names
     bool valid;
 };
 
@@ -112,6 +113,7 @@ typedef struct {
     uint32_t client;            // index of the client_t holding the slot (playing or rejoining), MAX_CLIENTS if none
     uint32_t since;             // svs.realtime when lost or last claimed by a rejoin; the hold counts from it
     netadr_t address;           // where it last began from; an Internet (NA_EOS) player's transport admits it while held
+    uint32_t delay;             // milliseconds a late observer on this map player watches behind the game (sv_delay.c)
     bool away, gone;            // away: the slot waits for its player; gone: given up, rejoins are refused
 } rejoinSlot_t;
 
@@ -289,6 +291,14 @@ void SV_SendClientDatagram(client_t *client);
 void SV_QueueFrameForClient(client_t *client);
 void SV_QueueFrameWithDatagram(client_t *client, uint8_t const *data, uint32_t size);
 uint32_t SV_WriteFrameToClient(client_t *client);
+uint32_t SV_TransmitFrame(client_t *client, uint32_t sequence);
+entityState_t *SV_NextClientEntity(void);
+/* The broadcast delay of a late observer (sv_delay.c): its line, where the game's messages to a client go, its turn. */
+void SV_DelayBegin(client_t *cl);
+void SV_DelayStop(client_t const *cl);
+bool SV_Delayed(client_t const *cl);
+sizeBuf_t *SV_ClientMessage(client_t *cl);
+uint32_t SV_DelaySend(client_t *cl);
 bool SV_ClientLinkBusy(client_t const *client);
 void SV_AcknowledgeFrames(client_t *client);
 void SV_ResetDeltaBase(client_t *client);

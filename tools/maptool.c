@@ -30,6 +30,7 @@
 #include "games/warcraft-3/common/w3_jassgen_whole.c"
 #include "games/warcraft-3/common/w3_triggers.c"
 #include "games/warcraft-3/common/w3_jassgen_trig.c"
+#include "games/warcraft-3/common/w3_trigtext.c"
 #include "games/warcraft-3/common/w3_jassgen_units.c"
 #include "games/warcraft-3/common/w3_scenario.c"
 #include "games/warcraft-3/jass/jass_api.h"
@@ -684,6 +685,7 @@ static int MapTool_View(char const *mpq, char const *mapPath) {
 #include "tools/maptool_roundtrip.inc"
 #include "tools/maptool_imports.inc"
 #include "tools/maptool_misc.inc"
+#include "tools/maptool_trigtext.inc"
 
 int main(int argc, char **argv) {
     char const *mpq = NULL, *mapPath = NULL, *save = NULL, *script = NULL, *data[8];
@@ -691,7 +693,7 @@ int main(int argc, char **argv) {
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
     bool minimap = false, props = false, models = false, regions = false, cameras = false, check = false;
     bool jassgen = false, scenario = false, verbose = false, add = false, rected = false, aimed = false;
-    bool newmap = false, objects = false, melee = false, imports = false, misc = false;
+    bool newmap = false, objects = false, melee = false, imports = false, misc = false, trigtext = false;
     float rect[4], at[2];
     mapToolProps_t p = { 0 };
     mapToolScen_t sc = { 0 };
@@ -705,7 +707,7 @@ int main(int argc, char **argv) {
         { "-models", &models }, { "-props", &props }, { "-regions", &regions }, { "-cameras", &cameras },
         { "-add", &add }, { "-jassgen", &jassgen }, { "-scenario", &scenario }, { "-newmap", &newmap },
         { "-objects", &objects }, { "-melee", &melee }, { "-imports", &imports }, { "-misc", &misc },
-        { "-v", &verbose },
+        { "-trigtext", &trigtext }, { "-v", &verbose },
     };
 
     for (int i = 1; i < argc; i++) {
@@ -763,7 +765,7 @@ int main(int argc, char **argv) {
     if (add && mapPath && rected && aimed && save) return MapTool_Add(mpq, mapPath, rect, at, save);
     bool const making = newmap && !mapPath && save;
     if ((((pathing || tileset || doodads || units || shadows || minimap || models || regions || check || jassgen ||
-           scenario || objects || melee || misc || props || roundtrip) && mapPath) || making) && (num_data || scenario)) {
+           scenario || objects || melee || misc || props || roundtrip || trigtext) && mapPath) || making) && (num_data || scenario)) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -775,6 +777,7 @@ int main(int argc, char **argv) {
         jass_sethost(&(jassHost_t){ .MemAlloc = Tool_MemAlloc, .MemFree = Tool_MemFree });
         int const status = making ? MapTool_NewMapSave(save) : objects ? MapTool_Objects(&o) :
                            melee ? MapTool_Melee(mpq, mapPath, verbose) :
+                           trigtext ? MapTool_TrigText(mpq, mapPath) :
                            roundtrip ? MapTool_RoundTrip(mpq, mapPath, save, verbose) :
                            misc ? (p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Misc(&p, verbose)) :
                            check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
@@ -792,7 +795,7 @@ int main(int argc, char **argv) {
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
         models || regions || cameras || add || check || jassgen || scenario || newmap || objects || melee || imports ||
-        misc) {
+        misc || trigtext) {
         usage();
         return 1;
     }
