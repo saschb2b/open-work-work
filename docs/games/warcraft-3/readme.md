@@ -182,6 +182,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Illusions](illusions.md): Mirror Image and Wand of Illusion; damage dealt/taken factors on the illusion's buff, timed life, dispel death.
 - [Entangling Roots](entangling-roots.md): BEer root/disarm, channel interruption, authored Eer1 DPS, dispel/save lifecycle.
 - [Volcano](volcano.md): channeled molten-rock waves; Dur is stun length, DataB×DataC is channel length.
+- [Taunt](taunt.md): Mountain Giant Atau/ANta; closest ten enemies in Area get a real Attack order on the caster.
 - [Pocket Factory](pocket-factory.md): timed factory producer; DataB is Clockwerk unitCode via `S_SpellDataId`.
 - [Stasis Trap](stasis-trap.md): Asta ward arm/detect/detonate; DataD/HeroDur stun, BuffID `Bsta`.
 - [Sentry Ward](sentry-ward.md): Aeye/AIsw summon; detect radius from Adt1 Rng via `S_UnitIsDetected`.

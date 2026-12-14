@@ -264,6 +264,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 Soul Burn BNso drain/reduction and cast silence shared with BNsi | [docs/games/warcraft-3/soul-burn.md](games/warcraft-3/soul-burn.md) |
 | WC3 Ensnare Bena/Beng/Bens lock, flyer land-and-restore, ANen alias | [docs/games/warcraft-3/ensnare.md](games/warcraft-3/ensnare.md) |
 | WC3 Volcano channeled waves, DataB/C/D/E mapping, stun vs channel duration | [docs/games/warcraft-3/volcano.md](games/warcraft-3/volcano.md) |
+| WC3 Taunt (Atau/ANta) picks, the Attack order and its event, retail reach gap | [docs/games/warcraft-3/taunt.md](games/warcraft-3/taunt.md) |
 | WC3 Pocket Factory timed producer, DataB Clockwerk unitCode, ANs1–ANs3 aliases | [docs/games/warcraft-3/pocket-factory.md](games/warcraft-3/pocket-factory.md) |
 | WC3 Self Destruct Asdg/Asd2/Asd3 death blast, DataF Explodes on Death, Asds code= | [docs/games/warcraft-3/self-destruct.md](games/warcraft-3/self-destruct.md) |
 | WC3 Rain of Chaos Inferno landings, DataA abilCode, not a Rain of Fire alias | [docs/games/warcraft-3/rain-of-chaos.md](games/warcraft-3/rain-of-chaos.md) |
