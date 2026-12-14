@@ -7,8 +7,9 @@
  * record with the copy as one edit (CMD_MODIFY) unless the two write the same bytes, Cancel drops the copy. The
  * viewport draws the record as it then is (ed_models.c), and a doodad's edit rebuilds the pathing and shadows under it
  * as it was and as it is (ed_path.c).
+ * Items Dropped edits the record's own sets as an item table (ed_tables_items.c's list, docs/editor/creep-drops.md).
  * TODO: which areas and pages World Editor 1.29.2 shows for each kind of object is its code's, as are its Random Unit,
- * Abilities and Description pages, choosing an inventory item and editing a custom item table; not compared.
+ * Abilities and Description pages and choosing an inventory item; not compared.
  */
 #include "ed_objprops.h"
 #include "ed_dialogkeys.h"
@@ -16,6 +17,7 @@
 #include "ed_names.h"
 #include "ed_props.h"
 #include "ed_region.h"
+#include "ed_tables.h"
 #include "ed_unit.h"
 #include <math.h>
 #include <stdlib.h>
@@ -69,6 +71,8 @@ static struct {
     edObject_t const *object;         /* a doodad's or destructable's palette entry */
     edObjTab_t tab;
     bool custom;                      /* Items Dropped: Use Custom Item Table is chosen */
+    w3iItemTable_t sets;              /* the custom sets as edited, written into the copy at OK (Ed_ObjKeepSets) */
+    int32_t srow, sitem;              /* their chosen set and item (ed_tables_items.c's list); -1 none */
     nk_bool defatts;                  /* Use Default Attributes */
     char text[OF_COUNT][ED_OBJ_NUMBER], shown[OF_COUNT][ED_OBJ_NUMBER];
     bool enter;                       /* Enter was pressed in a field: the dialog's default button, OK */
@@ -95,11 +99,50 @@ static bool Ed_HasTableField(void) {
                        : ((dooFile_t const *)Ed_ObjFile())->version >= 8;
 }
 
-static void Ed_ClearDrops(void) {
-    dooDropSet_t *sets = *Ed_DropSets();
-    FOR_LOOP(i, *Ed_DropCount()) free(sets[i].items);
+static void Ed_FreeDrops(dooDropSet_t *sets, uint32_t n) {
+    FOR_LOOP(i, n) free(sets[i].items);
     free(sets);
+}
+
+/* No custom sets: none in the copy and none being edited. */
+static void Ed_ClearDrops(void) {
+    Ed_FreeDrops(*Ed_DropSets(), *Ed_DropCount());
     *Ed_DropSets() = NULL, *Ed_DropCount() = 0;
+    Ed_TbFreeSets(&ed_op.sets), ed_op.srow = ed_op.sitem = -1;
+}
+
+/* The copy's sets as the item table list edits them (war3map.w3i's item, chance then id); none when memory runs out
+ * (logged), so OK keeps the record's. */
+static void Ed_ObjEditSets(void) {
+    uint32_t const n = *Ed_DropCount();
+    dooDropSet_t const *from = *Ed_DropSets();
+    ed_op.srow = ed_op.sitem = -1;
+    if (!n || !(ed_op.sets.sets = Ed_TbGrow(NULL, 0, n, sizeof(w3iItemSet_t)))) return;
+    ARRAY_COUNT(ed_op.sets.sets) = n;
+    FOR_LOOP(s, n) {
+        uint32_t const k = ARRAY_COUNT(from[s].items);
+        w3iItemSet_t *to = &ed_op.sets.sets[s];
+        if (k && !(to->items = Ed_TbGrow(NULL, 0, k, sizeof(w3iItem_t)))) return Ed_TbFreeSets(&ed_op.sets);
+        FOR_LOOP(i, k) to->items[i] = (w3iItem_t){ from[s].items[i].chance, from[s].items[i].id };
+        ARRAY_COUNT(to->items) = k;
+    }
+}
+
+/* OK with Use Custom Item Table: the edited sets become the copy's, as its file keeps them (id, then chance). Out of
+ * memory (logged) the copy keeps its sets. */
+static void Ed_ObjKeepSets(void) {
+    uint32_t const n = ARRAY_COUNT(ed_op.sets.sets);
+    dooDropSet_t *sets = n ? Ed_TbGrow(NULL, 0, n, sizeof(*sets)) : NULL;
+    if (n && !sets) return;
+    FOR_LOOP(s, n) {
+        w3iItemSet_t const *from = &ed_op.sets.sets[s];
+        uint32_t const k = ARRAY_COUNT(from->items);
+        if (k && !(sets[s].items = Ed_TbGrow(NULL, 0, k, sizeof(dooDrop_t)))) return Ed_FreeDrops(sets, n);
+        FOR_LOOP(i, k) sets[s].items[i] = (dooDrop_t){ from->items[i].id, from->items[i].chance };
+        ARRAY_COUNT(sets[s].items) = k;
+    }
+    Ed_FreeDrops(*Ed_DropSets(), *Ed_DropCount());
+    *Ed_DropSets() = sets, *Ed_DropCount() = n;
 }
 
 static bool Ed_HasObject(void) {
@@ -116,6 +159,7 @@ static bool Ed_HasRegionOrCamera(void) {
 bool Ed_HasObjectProps(void) { return (Ed_HasObject() || Ed_HasRegionOrCamera()) && ed.dialog == DLG_NONE; }
 
 static void Ed_ObjClose(void) {
+    Ed_TbFreeSets(&ed_op.sets);
     if (ed_op.held) W3_ReleaseRecord(Ed_ObjKind(), &ed_op.rec);
     ed_op.held = false, ed.dialog = DLG_NONE;
 }
@@ -173,6 +217,7 @@ static void Ed_ObjWrite(void) {
 /* OK: the copy becomes the record as one edit, unless it writes the record's bytes: then nothing changed. */
 static void Ed_ObjOK(void) {
     Ed_ObjWrite();
+    if (ed_op.custom) Ed_ObjKeepSets();
     if (W3_SameRecord(Ed_ObjKind(), Ed_ObjFile(), &ed_op.rec, Ed_ObjOriginal())) return Ed_ObjClose();
     Ed_Modify(ed_op.layer, ed_op.index, &ed_op.rec);
     ed_op.held = false;
@@ -197,7 +242,8 @@ void Ed_CmdObjectProps(void) {
     } else {
         FOR_EACH_ARRAY(edObject_t, o, edd.objects) if (o->row->id == id) ed_op.object = o;
     }
-    ed_op.custom = *Ed_DropCount() > 0;
+    ed_op.custom = *Ed_DropCount() > 0, edtb.sub = TBS_NONE;
+    Ed_ObjEditSets();
     Ed_ObjFields();
     ed.dialog = DLG_OBJPROPS;
 }
@@ -250,11 +296,13 @@ static void Ed_ObjInfo(edObjPart_t p, float x, float y, edObjString_t text, uint
     Ed_ObjLabel(p, x, y, info);
 }
 
-/* A drop-down at part p, greyed while it cannot be used; the entry picked, else -1. */
+/* A drop-down at part p, at least its widest entry wide, greyed while it cannot be used; the entry picked, else -1. */
 static int32_t Ed_ObjMenu(edObjPart_t p, float x, float y, cstring_t const *names, uint32_t n, uint32_t chosen,
                           bool can) {
+    struct nk_rect r = Ed_At(p, x, y);
+    r.w = Ed_ComboWidth(r.w, r.h, names, n);
     if (!can) Ed_Grey(true);
-    int32_t const hit = Ed_Combo(Ed_At(p, x, y), names, n, chosen);
+    int32_t const hit = Ed_Combo(r, names, n, chosen);
     if (!can) Ed_Grey(false);
     return can ? hit : -1;
 }
@@ -447,8 +495,9 @@ static void Ed_ObjInventory(float x, float y) {
 }
 
 /* Items Dropped On Death: none (no table, no sets), an item table of war3map.w3i (Use Item Table From Map, which
- * only files with the table's number have), or the record's own sets (Use Custom Item Table), listed.
- * TODO: Edit Map Item Tables and editing the sets are World Editor's own dialogs; greyed, and the sets kept. */
+ * only files with the table's number have; Edit Map Item Tables opens Advanced > Item Tables over the dialog), or the
+ * record's own sets (Use Custom Item Table), edited as an item table at DropTable ([ItemTable]'s list and buttons with
+ * the dialog's own texts). A table number war3map.w3i no longer has (Item Tables deleted it) becomes its first. */
 static void Ed_ObjDrops(float x, float y) {
     bool const u = Ed_IsUnit();
     edObjPart_t const check = u ? OU_DROP_CHECK : OD_DROP_CHECK, type = u ? OU_DROP_TYPE : OD_DROP_TYPE;
@@ -459,10 +508,12 @@ static void Ed_ObjDrops(float x, float y) {
     uint32_t *table = Ed_DropTable(), chosen = 0;
     cstring_t names[ED_MAX_CHOICES], types[2] = { edo.text[O_DROPS_FROMMAP], edo.text[O_DROPS_CUSTOM] };
     nk_bool on = (Ed_HasTableField() && *table != (uint32_t)W3_NO_INDEX) || ed_op.custom;
+    bool found = false;
     FOR_LOOP(i, ntab) {
         names[i] = w3i->itemTables[i].name ? w3i->itemTables[i].name : "";
-        chosen = w3i->itemTables[i].number == *table ? i : chosen;
+        if (w3i->itemTables[i].number == *table) chosen = i, found = true;
     }
+    if (on && !ed_op.custom && ntab && !found) *table = w3i->itemTables[0].number;
     Ed_PutAt(Ed_Box(check, x, y, edo.text[O_DROPS]));
     if (nk_checkbox_label(ed.nk, edo.text[O_DROPS], &on)) {
         if (Ed_HasTableField()) *table = on && ntab ? w3i->itemTables[0].number : (uint32_t)W3_NO_INDEX;
@@ -476,21 +527,10 @@ static void Ed_ObjDrops(float x, float y) {
         if (!ed_op.custom) Ed_ClearDrops();
     }
     if (on && ed_op.custom) {
-        struct nk_rect const list = Ed_At(u ? OU_DROP_LIST : OD_DROP_LIST, x, y);
-        float ly = list.y + ED_OBJ_EDIT_H, h = (float)ed.lay[LAY_LABEL].height;
-        FOR_LOOP(s, *Ed_DropCount()) {
-            char line[2 * ED_MAX_STRING];
-            dooDropSet_t const *set = &(*Ed_DropSets())[s];
-            snprintf(line, sizeof(line), "%s %u", edo.text[O_DROPS_SET], s + 1);
-            Ed_Put(list.x, ly, list.w, h), nk_label(ed.nk, line, NK_TEXT_LEFT), ly += h;
-            FOR_EACH_ARRAY(dooDrop_t, d, set->items) {
-                snprintf(line, sizeof(line), "%.4s %u%%", (char const *)&d->id, d->chance);
-                FOR_EACH_ARRAY(edUnitObj_t, o, edu.objects)
-                    if (o->b.value == d->id) snprintf(line, sizeof(line), "%s %u%%", o->b.text, d->chance);
-                Ed_Put(list.x + ED_CHECK_W, ly, list.w - ED_CHECK_W, h), nk_label(ed.nk, line, NK_TEXT_LEFT), ly += h;
-            }
-        }
-        return;
+        edItemList_t const list = { &ed_op.sets, &ed_op.srow, &ed_op.sitem,
+                                    { edo.text[O_DROPS_NEWSET], edo.text[O_DROPS_DELSET], edo.text[O_DROPS_NEWITEM],
+                                      edo.text[O_DROPS_DELITEM], edo.text[O_DROPS_EDITITEM] }, edo.text[O_DROPS_SET] };
+        return Ed_TbItemList(Ed_At(u ? OU_DROP_LIST : OD_DROP_LIST, x, y), &list);
     }
     if (!on) Ed_Grey(true);
     Ed_ObjLabel(label, x, y, edo.text[O_DROPS_TABLE]);
@@ -498,10 +538,9 @@ static void Ed_ObjDrops(float x, float y) {
     if (!ntab) names[0] = edo.text[O_DROPS_NOTABLES];
     int32_t const hit = Ed_ObjMenu(menu, x, y, names, MAX(ntab, 1), chosen, on && ntab);
     if (hit >= 0) *table = w3i->itemTables[hit].number;
-    Ed_PutAt(Ed_At(edit, x, y));
-    Ed_Grey(true);
-    nk_button_label(ed.nk, edo.text[O_DROPS_EDIT]);
-    Ed_Grey(false);
+    struct nk_rect r = Ed_At(edit, x, y);
+    r.w = MAX(r.w, Ed_TextWidth(edo.text[O_DROPS_EDIT]) + ED_BUTTON_TEXT_PAD);
+    if (Ed_SCButton(r, edo.text[O_DROPS_EDIT], on && Ed_CanItemTables())) Ed_ItemTablesOver();
 }
 
 /* The pages this object has, in World Editor's order. */
@@ -541,6 +580,7 @@ static void Ed_ObjTabStrip(edObjPart_t tabs_part, edObjPart_t pane_part, float g
  * as a click on whatever of the dialog lies under it, so the dialog takes no click until that button is let go. */
 void Ed_ObjPropsFrame(void) {
     struct nk_mouse_button *left = &ed.nk->input.mouse.buttons[NK_BUTTON_LEFT];
+    if (edtb.sub != TBS_NONE) return Ed_TbSubFrame(); /* the item chooser of New Item and Edit Item */
     if (ed_op.mute) left->clicked = 0, ed_op.mute = left->down;
     bool const u = Ed_IsUnit();
     edRect_t const *dlg = &edo.parts[u ? OU_DLG : OD_DLG];
