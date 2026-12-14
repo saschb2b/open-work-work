@@ -217,7 +217,8 @@ enum {
     FLAG(EF_GROUND_ANCHOR, 0),
     FLAG(EF_FOW_BLOCKER, 1),
     FLAG(EF_FOW_REVEALER, 2),
-    FLAG(EF_HAS_QUEST, 4),      /* entity has a quest in progress — show "?" sprite */
+    FLAG(EF_FADE_SHADOW, 3),    /* the entity tint's alpha also weighs its ground shadow (renderEntity_t.fade_shadow) */
+    FLAG(EF_HAS_QUEST, 4),     /* entity has a quest in progress — show "?" sprite */
     FLAG(EF_QUEST_COMPLETE, 5), /* quest is ready to turn in — tint "?" yellow */
     FLAG(EF_HOSTILE, 6),        /* hostile relationship to this snapshot recipient */
     FLAG(EF_NOT_SELECTABLE, 7), /* render entity, but exclude it from world/box selection */

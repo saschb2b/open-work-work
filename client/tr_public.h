@@ -93,6 +93,7 @@ typedef struct {
     rect_t shadow_rect;
     color32_t tint;  /* optional per-instance model RGBA */
     bool tint_valid; /* distinguishes explicit alpha 0 from an unset tint */
+    bool fade_shadow; /* EF_FADE_SHADOW: the tint's alpha also weighs the ground shadow; otherwise only the model */
     color32_t indicator; /* optional transient entity ground-ring RGBA; alpha 0 = none */
 } renderEntity_t;
 
