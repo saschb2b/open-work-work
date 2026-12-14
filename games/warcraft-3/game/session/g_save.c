@@ -241,7 +241,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 110: a texttag's text holds 1024 bytes (native 250). */
 /* Browser version 111: a morph_end thinker's freetime, a Hero morph's turn back (native 251). */
 /* Browser version 112: locustMember_t.roam replaces next_acquire_ms, a locust's roam point (native 252). */
-static uint32_t const save_version = 112;
+/* Browser version 113: inventory_t holds MAX_INVENTORY 12 slots and a script's size (native 253). */
+static uint32_t const save_version = 113;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -417,7 +418,9 @@ static uint32_t const save_version = 112;
  * way back's EFFECT, or 0 before it (#1830). Kept by the raw edict record. */
 /* Version 252 replaces locustMember_t.next_acquire_ms with roam: a locust picks its target at a roam point within Area
  * of the caster, as 1.29.2 does, instead of scanning on a timer (#1810). Kept by the raw component record. */
-static uint32_t const save_version = 252;
+/* Version 253 grows inventory_t to MAX_INVENTORY 12 slots and adds its size, OwwSetUnitInventorySize's slots on a
+ * custom map (#2141). The slots keep their edict fixups; size rides in the raw pool record. */
+static uint32_t const save_version = 253;
 
 #endif
 

@@ -167,6 +167,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
+- [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
 - [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)

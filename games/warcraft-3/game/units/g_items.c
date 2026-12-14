@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
+#include "units/inventory_size.h"
 
 /* Keep the native itemtype mapping in one table shared by GetItemType and the
  * random-item selectors. */
@@ -49,7 +50,7 @@ static float G_MiscVectorValue(cstring_t name, uint32_t index) {
     return atof(value);
 }
 
-static void G_RefreshInventoryUI(edict_t *unit) {
+void G_RefreshInventoryUI(edict_t *unit) {
     bool refresh_status = false;
     if (!unit) {
         return;
@@ -375,16 +376,18 @@ static uint32_t G_InventoryAbilityCapacity(edict_t const *unit, cstring_t abilit
 
     if (!unit || !ability || strlen(ability) != 4) return 0;
     capacity = (int32_t)AB_Data(ability, 1, 1); /* inv1 / Item Capacity */
-    if (G_UsesClassicHeroInventory(unit, ability)) return MAX_INVENTORY;
+    if (G_UsesClassicHeroInventory(unit, ability)) return CLASSIC_INVENTORY;
     if (capacity < 0 || !G_AbilityDataName(ability)->id) {
         fprintf(stderr, "G_InventoryCapacity: %.4s inventory ability %.4s has invalid inv1=%ld\n",
                 (char *)&unit->class_id, ability, (long)capacity);
         return 0;
     }
-    return (uint32_t)MIN(capacity, MAX_INVENTORY);
+    /* Retail's six, whatever inv1 says: only OwwSetUnitInventorySize opens the slots past it (#2141). */
+    return (uint32_t)MIN(capacity, CLASSIC_INVENTORY);
 }
 
-uint32_t G_InventoryCapacity(edict_t const *unit) {
+/* The slots the unit's inventory ability gives it; G_InventoryCapacity puts a script's size over it. */
+uint32_t G_InventoryAbilitySlots(edict_t const *unit) {
     cstring_t abilities = NULL;
     bool has_inventory_ability = false;
 

@@ -1967,10 +1967,30 @@ static void WriteInventoryCover(edict_t *player) {
     UI_WriteFrame(&frame);
 }
 
-static void WriteInventoryNoCapacitySlot(uint8_t slot, cstring_t art) {
-    float bx = UI_BASE_WIDTH * 0.5f + 0.1315f + (float)(slot % 2) * 0.0394f;
-    float by = UI_BASE_HEIGHT - 0.0971f + (float)(slot / 2) * 0.0384f;
-    UI_WriteTextureFrame(bx - 0.0165f, by - 0.0165f, 0.033f, 0.033f, art);
+/* The slots a unit has no capacity for show the race's slot filler over their bays, as in 1.29.2. A custom map's
+ * larger inventory (#2141) covers the console's six painted bays with that filler and draws an empty socket, the
+ * transport slot's frame, under each of its slots. */
+static void WriteInventorySlots(uint32_t capacity) {
+    cstring_t const filler = "ConsoleInventoryNoCapacity", socket = Theme_String("CargoBackdrop", NULL);
+    invSlotRect_t const first = HUD_InventorySlotRect(0, CLASSIC_INVENTORY);
+    invSlotRect_t const last = HUD_InventorySlotRect(CLASSIC_INVENTORY - 1, CLASSIC_INVENTORY);
+
+    if (capacity <= CLASSIC_INVENTORY) {
+        for (uint32_t slot = capacity; slot < CLASSIC_INVENTORY; slot++) {
+            invSlotRect_t const r = HUD_InventorySlotRect(slot, capacity);
+            UI_WriteTextureFrame(r.x, r.y, r.size, r.size, filler);
+        }
+        return;
+    }
+    UI_WriteTextureFrame(first.x, first.y, last.x + last.size - first.x, last.y + last.size - first.y, filler);
+    if (!socket || !*socket) {
+        fprintf(stderr, "WriteInventory: missing CargoBackdrop texture for the inventory's sockets\n");
+        return;
+    }
+    FOR_LOOP(slot, capacity) {
+        invSlotRect_t const r = HUD_InventorySlotRect(slot, capacity);
+        UI_WriteTextureFrame(r.x, r.y, r.size, r.size, socket);
+    }
 }
 
 static void WriteInventoryTitle(void) {
@@ -1994,19 +2014,11 @@ static void WriteInventory(edict_t *player, edict_t *ent, bool disabled) {
 
     if (!capacity) { WriteInventoryCover(player); return; }
     WriteInventoryTitle();
-    if (capacity < MAX_INVENTORY) {
-        cstring_t art = "ConsoleInventoryNoCapacity";
-        if (!art || !*art) {
-            fprintf(stderr, "WriteInventory: missing ConsoleInventoryNoCapacity for player skin\n");
-            return;
-        }
-        for (uint32_t slot = capacity; slot < MAX_INVENTORY; slot++) WriteInventoryNoCapacitySlot((uint8_t)slot, art);
-    }
+    WriteInventorySlots(capacity);
 
     count = G_GetInventory(ent, items, MAX_INVENTORY);
     FOR_LOOP(i, count) {
-        float bx = UI_BASE_WIDTH * 0.5f + 0.1315f + (float)(items[i].slot % 2) * 0.0394f;
-        float by = UI_BASE_HEIGHT - 0.0971f + (float)(items[i].slot / 2) * 0.0384f;
+        invSlotRect_t const r = HUD_InventorySlotRect(items[i].slot, capacity);
         uiFrame_t frame;
         uiCommandButton_t state = {0};
         char onclick[128];
@@ -2032,9 +2044,9 @@ static void WriteInventory(edict_t *player, edict_t *ent, bool disabled) {
          * channel (also used by autocast). Inventory items use it to begin the
          * Warsmash-style hold-item cursor interaction. */
         frame.text = disabled ? NULL : onrightclick;
-        UI_SetFrameRect(&frame, bx - 0.0165f, by - 0.0165f, 0.033f, 0.033f);
+        UI_SetFrameRect(&frame, r.x, r.y, r.size, r.size);
         UI_WriteProxyFrame(&frame, &state, sizeof(state));
-        WriteInventoryCharge(bx - 0.0165f, by - 0.0165f, 0.033f, 0.033f, items[i].charges);
+        WriteInventoryCharge(r.x, r.y, r.size, r.size, items[i].charges);
     }
     if (count) UI_WriteTooltipFrame();
 }

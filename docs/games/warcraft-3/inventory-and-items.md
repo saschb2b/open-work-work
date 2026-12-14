@@ -3,8 +3,9 @@
 The inventory subsystem keeps one server-authoritative item entity as it moves
 between the world and an ability-defined unit inventory. The same edict is
 retained across pickup and drop; normal transitions do not destroy and recreate
-it. `MAX_INVENTORY` remains the six-slot storage/UI ceiling, while gameplay
-capacity comes from the unit's inventory ability.
+it. Gameplay capacity comes from the unit's inventory ability, capped at retail's
+six (`CLASSIC_INVENTORY`); `MAX_INVENTORY` (12) is the storage a custom map can
+open with `OwwSetUnitInventorySize` ([inventory size](inventory-size.md)).
 
 ## Inventory ownership on forced unit removal
 
