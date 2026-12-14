@@ -232,7 +232,7 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
     only War3x.mpq holds it. Whether retail ROC finds it some other way has not been checked.
   - `Sound\Units\Combat\`, an empty file name (Footmen Frenzy, Kodo Tag, Pyramid Escape, Run Kitty Run, Sheep Tag,
     Vampirism Fire, X Hero Siege, JDay): retail `UnitCombatSounds.slk` ends the `Metal*Heavy*` rows' `FileNames`
-    with a comma, and `G_SoundRowVariantCount` in `games/warcraft-3/game/g_sound.c` counts the empty fourth
+    with a comma, and `G_SoundRowVariantCount` in `games/warcraft-3/game/audio/g_sound.c` counts the empty fourth
     variant, so one hit in four asks for the directory.
 - **Other fixed script registries (not hit in the sweep).** `level_locals_t` still holds these as fixed arrays
   saved by index, the shape the leaderboards had: timer dialogs (`MAX_TIMERDIALOGS` 64), multiboards
