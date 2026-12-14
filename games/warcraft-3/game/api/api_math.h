@@ -1,9 +1,24 @@
+/* Retail orders each axis independently. Storing both corners as supplied could leave an inverted rectangle. */
+static void rect_order_corners(box2_t *rect) {
+    if (rect->min.x > rect->max.x) {
+        float const x = rect->min.x;
+        rect->min.x = rect->max.x;
+        rect->max.x = x;
+    }
+    if (rect->min.y > rect->max.y) {
+        float const y = rect->min.y;
+        rect->min.y = rect->max.y;
+        rect->max.y = y;
+    }
+}
+
 uint32_t Rect(jass_t *j) {
     API_ALLOC(box2_t, rect);
     rect->min.x = jass_checknumber(j, 1);
     rect->min.y = jass_checknumber(j, 2);
     rect->max.x = jass_checknumber(j, 3);
     rect->max.y = jass_checknumber(j, 4);
+    rect_order_corners(rect);
     return 1;
 }
 uint32_t RectFromLoc(jass_t *j) {
@@ -12,6 +27,7 @@ uint32_t RectFromLoc(jass_t *j) {
     API_ALLOC(box2_t, rect);
     if (min) rect->min = *min;
     if (max) rect->max = *max;
+    if (min && max) rect_order_corners(rect);
     return 1;
 }
 /* As RemoveLocation: every variable holding the rect holds a removed one, read as null (GetRectCenterX 0). It was a
@@ -31,6 +47,7 @@ uint32_t SetRect(jass_t *j) {
         whichRect->min.y = miny;
         whichRect->max.x = maxx;
         whichRect->max.y = maxy;
+        rect_order_corners(whichRect);
     }
     return 0;
 }
@@ -40,6 +57,7 @@ uint32_t SetRectFromLoc(jass_t *j) {
     vec2_t const *max = jass_checkhandle(j, 3, "location");
     if (whichRect && min) whichRect->min = *min;
     if (whichRect && max) whichRect->max = *max;
+    if (whichRect && min && max) rect_order_corners(whichRect);
     return 0;
 }
 uint32_t MoveRectTo(jass_t *j) {
