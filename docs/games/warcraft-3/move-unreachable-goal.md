@@ -208,6 +208,35 @@ In reverse scene 5 it started towards negative y but ended north. Read the order
 together. Tick 10 samples immediately before the order, ticks 11 to 13 sample the turn, and the last
 column is `GetUnitFacing`, which lags the change in travel direction.
 
+### One fresh order per map
+
+`tools/parity/probes/move-walk-cap.j` paints one square or bar and gives one order on a fresh map (globals
+`shape`, `h`, `utype`, `sx`, `sy`, `gx`, `gy`), so no earlier search can change the answer. Each run takes
+about 17 s in `tools/oww.py retail MAP --result walkcap.txt`. December 2026, a Knight unless noted:
+
+| Scene | Start | 1.29.2 | Distance to (0, 0) |
+|---|---|---|---|
+| 40-cell square | (-1456, 0), gap 816 | north, (6.2, 688.0) | 688.0 |
+| 48-cell square | (-1072, 0), gap 304 | east, (816.0, 29.2), round the north face | 816.5 |
+| 48-cell square | (-1328, 0), gap 560 | east, (816.0, 25.2) | 816.4 |
+| 48-cell square | (-1456, 0), gap 688 | east, (816.0, 25.4) | 816.4 |
+| 32-cell bar, Peasant to (0, 96) | (0, -1000) | north, (30.8, 176.0) | |
+| 32-cell bar, Peasant to (0, 96) | (0, -1200) | north, (31.1, 176.0) | |
+
+The 40-cell scene and the 48-cell scene from gap 688 share the start and the goal, yet one ends north
+and the other walks on round to the east. The east walk is about 2700 units, so no cap on the walk, on
+the straight distance to the stand cell, or on an A* search's expanded cells fits both. The bars rule
+out a cap of about 1860 units on the walk: they walk 1946 and 2138 and still go north.
+
+Read with the earlier endpoints, **the faces 1.29.2 chooses between are near ties**. On the 40-cell square
+the west end is 688.1 from the goal and the north end 688.0. On the 56- and 64-cell squares the west ends
+are 945 and 1072 against 943 and 1071 north. On the 48-cell square the east end is 816.4 against
+816 north. Only the 48-cell square from gap 816 stops clearly short, at (-827, 22), 11 units farther than
+the north face, where its search did not reach the + faces. Which tied face wins depends on detail below
+a cell that the probe cannot see, and an earlier search changes it
+([offsetting the square](#offsetting-the-square)). Open Work Work goes north in all of these, within 2
+units of 1.29.2's distance except that one scene.
+
 ### The walled pit
 
 `tools/parity/probes/move-into-pit.j` (December 2026) orders one Peasant at a time into the pit on (4)LostTemple: x
@@ -302,7 +331,8 @@ parts 1 to 3 except the three squares below; `t_move_unreachable_region.c` a poc
 ## Open
 
 - **Squares of 40, 56 and 64 cells** (c48, c50, c51) differ in the original sequence. The
-  [layout controls](#offsetting-the-square) also reverse c49. A distance cap or a function of the current
-  grid alone gives the same answer in both orders and would break measured controls. To separate a
-  previous route from the act of moving, keep scene 0's duration fixed and vary its destination
-  between a reachable point, the same unreachable point and an unrelated blocked point.
+  [layout controls](#offsetting-the-square) also reverse c49. Those faces are near ties, within 2 units
+  of the goal distance ([one fresh order per map](#one-fresh-order-per-map)), and earlier searches decide
+  them. A cap or a tie rule of the current grid alone cannot reproduce them.
+- **The 48-cell square from gap 816 stops on the west face** in 1.29.2, 11 units farther than the north
+  face Open Work Work reaches, while the same square from gaps 304 to 688 walks round to the east.
