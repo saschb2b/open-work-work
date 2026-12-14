@@ -125,7 +125,7 @@ therefore remains render-only; generic passive-frame hover handling owns the sta
 An optional elapsed-game timer, h:mm:ss, centred under the clock dial (issue #564). 1.29.2 has none; Reforged 2.0
 added one, toggled in Options or with `/time`. It is off by default, so the HUD stays retail's, and each player's own:
 
-- **The choice.** Options, Gameplay, Game Timer sets the client's `cl_game_timer` (`gameplay_rows`, both Options
+- **The choice.** Options, Interface, Game Timer sets the client's `cl_game_timer` (`gameplay_rows`, both Options
   screens). The cvar is `CVAR_USERINFO`, so the client sends `userinfo cl_game_timer "<0|1>"` before `begin` and at
   each change ([runtime flags](../../architecture/runtime.md#flags)). `/time` typed into chat (any case, alone) flips
   it for the rest of the game and is no chat: no one gets the line and no `EVENT_PLAYER_CHAT` trigger fires. The

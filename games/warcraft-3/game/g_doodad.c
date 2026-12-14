@@ -18,15 +18,16 @@ bool G_IsDoodad(edict_t const *ent) {
         ent->data.Doodads && ent->data.Doodads->id == ent->class_id;
 }
 
-/* Hold a non-looping scripted doodad animation on its authored final frame. */
+/* Hold a non-looping doodad animation on its authored final frame, except a stand, which replays. */
 void G_DoodadAnimationEnd(edict_t *ent) {
     animation_t const *anim;
 
     if (!ent || !(anim = ent->animation)) return;
-    /* Retail keeps Undead07's Energy Field active after its authored Stand
-     * sequence ends, even though that sequence carries the non-looping flag. */
-    if (ent->class_id == MAKEFOURCC('Y', 'Z', 'e', 'f') && !strcasecmp(anim->name, "Stand"))
-        return;
+    /* 1.29.2 replays a doodad's stand when it ends, also one whose MDX marks it non-looping: Undead07's YZef Energy
+     * Field stays up, and Tree Tag's YOlb Lightning Bolt keeps flashing although each 300 ms Stand fades every layer
+     * to alpha 0 on its last frame. This used to hold any non-looping sequence, so the bolt flashed once and was
+     * gone, and only YZef was let through by its rawcode. Returning here lets M_MoveFrame wrap to the start. */
+    if (G_AnimationHasPrimary(anim, "stand")) return;
     if (!(anim->flags & 1)) return;
 
     /* Non-looping doodad animations persist on their authored last frame.

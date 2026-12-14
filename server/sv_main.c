@@ -29,6 +29,9 @@ static bool SV_ProcessExternalMap(void);
  * save or cinematic cannot replace a pending destination. Only the host
  * drains presentation, after the server tick (and any worker) has finished. */
 #define SV_SESSION_PRESENTATION_MAX 16
+/* com_profile 2's per-tick snapshot split (SV_FrameInternal's [SV_TICK] line): `on` for the tick being sent, and the
+ * milliseconds SV_BuildClientFrame took for all clients, the visibility scan apart from encoding and sending. */
+static struct { bool on; double build; } sv_tick;
 static sessionRequest_t sv_session_transition;
 static sessionRequest_t sv_session_presentation[SV_SESSION_PRESENTATION_MAX];
 static uint32_t sv_session_presentation_count;
@@ -256,7 +259,7 @@ void SV_QueuePendingConfigStrings(void) {
             if (client->state == cs_free || client->state == cs_zombie) continue;
             if (!SV_QueueConfigString(client, i)) queued = false;
         }
-        if (queued) sv.syncstrings[i] = true;
+        if (queued) sv.syncstrings[i] = true, SV_ReplayConfigString(i);
     }
 }
 
@@ -266,7 +269,9 @@ void SV_SendClientDatagram(client_t *client) {
     if (SV_ClientLinkBusy(client)) {
         bytes = Netchan_Transmit(NS_SERVER, &client->netchan);
     } else {
+        double const start = sv_tick.on ? Com_MonotonicMilliseconds() : 0.0;
         SV_BuildClientFrame(client);
+        if (sv_tick.on) sv_tick.build += Com_MonotonicMilliseconds() - start;
         bytes = SV_WriteFrameToClient(client);
     }
     /* Q2 "rate": the link stays busy until everything sent has drained at the client's modem speed, reliable stream
@@ -558,13 +563,22 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
         return;
     }
 
+    bool const profile = Cvar_Integer("com_profile", 0) > 1;
+    double const start = profile ? Com_MonotonicMilliseconds() : 0.0;
     sv.next_frame_msec = SV_ClampSimulationDeadlineStep(svs.realtime, sv.next_frame_msec, SV_TickMsec());
     sv.defer_unicast = true;
     SV_RunGameFrame();
     sv.defer_unicast = false;
     /* Re-read CS_TICK_MSEC after RunFrame so mid-game speed changes take effect on the very next tick. */
     sv.next_frame_msec += SV_TickMsec();
+    double const ran = profile ? Com_MonotonicMilliseconds() : 0.0;
+    sv_tick.on = profile, sv_tick.build = 0.0;
     SV_SendClientMessages();
+    sv_tick.on = false;
+    /* com_profile 2: one line per tick, the game's frame and the snapshots built (build_ms, inside send_ms) and sent
+     * after it (tools/oww_tick.py, docs/games/warcraft-3/server-tick.md). */
+    if (profile)
+        fprintf(stderr, "[SV_TICK] frame=%u game_ms=%.3f send_ms=%.3f build_ms=%.3f\n", sv.framenum, ran - start, Com_MonotonicMilliseconds() - ran, sv_tick.build);
 }
 
 /* Like the original, a multiplayer game starts for everyone at once: while any player is still loading (connected,

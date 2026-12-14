@@ -51,7 +51,7 @@ prints only the complaints and keeps its whole output in `build/logs/`):
 
 ```sh
 tools/oww.py build check-game-wc3-test            # does it compile: the compiler's front end only, seconds
-tools/oww.py test wc3-engine 'wc3_save.rejects*'  # build the test program, run only the matching tests
+tools/oww.py test wc3-engine 'wc3_save.rejects*'  # build what make test-wc3-engine needs, run only the matching tests
 tools/oww.py test commands 'editor_terrain.*'     # the same for a unit suite
 ```
 

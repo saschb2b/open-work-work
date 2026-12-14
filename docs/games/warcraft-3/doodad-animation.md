@@ -21,15 +21,27 @@ JASS SetDoodadAnimation*
     -> resolve requested sequence from the registered MDX model
     -> assign the sequence and begin at its authored first frame
     -> advance it through the normal server animation clock
-    -> looping sequence: wrap to the authored start
-    -> non-looping sequence: hold the authored final frame and stop spawning new PRE2 particles (existing particles drain normally)
+    -> looping sequence, or any stand: wrap to the authored start
+    -> other non-looping sequence: hold the authored final frame and stop spawning new PRE2 particles (existing particles drain normally)
 ```
 
 `animRandom=false` uses the ordinary first matching sequence.  `animRandom=true` chooses among numbered MDX variants that share the same logical animation sync point.
 
-## Undead07 Energy Field
+## Stands replay
 
-Undead07's `YZef` Energy Field uses a `Stand` sequence marked non-looping in its MDX, but retail keeps that shield effect active after the sequence ends. Open Work Work treats only `YZef` `Stand` as looping; its other sequences, including one-shot `Death` animations, keep the normal MDX non-looping behavior. This narrow exception preserves the Prologue01 banner's terminal Death pose.
+1.29.2 replays a doodad's stand when it ends, also when its MDX marks the sequence non-looping (`G_DoodadAnimationEnd`
+returns before the hold for any sequence whose primary tag is `stand`). Two measured cases:
+
+- Undead07's `YZef` Energy Field (`Stand` 267..567, non-looping) stays up.
+- Tree Tag 6.94's four `YOlb` Lightning Bolts (`Doodads\Cinematic\Lightningbolt`) keep flashing at the obelisks. Both
+  stands are non-looping and 300 ms long (`Stand` 333..633, `Stand Alternate` 833..1133), and all three material
+  layers' `KMTA` alpha reaches 0 on the last frame, so holding that frame showed one flash and then nothing.
+
+Other sequences, including one-shot `Death` animations, still hold their last frame; this keeps the Prologue01
+banner's terminal Death pose. 22 stock doodads have a non-looping stand, among them `ZWbg`/`IWbg` bubble geysers
+(`Stand` 136667..144667), `JZif`, `ZZcd` and the `stand hit` sequences of `BPtw`, `GPsh` and the `YP*` props. Only
+`YZef` and `YOlb` are measured against retail; the rest follow the same primary-tag rule. To list them, extract each
+`Doodads\Doodads.slk` model and read `SEQS` (name, interval, flags bit 0 = non-looping).
 
 The special animation names `show` and `hide` toggle doodad presentation without changing pathing.  The retail `soundon`/`soundoff` special names are still outside the current doodad-audio implementation.
 
@@ -59,7 +71,7 @@ Automated coverage should verify:
 - rectangle filtering changes only matching doodad rawcodes inside the rect;
 - `nearestOnly` changes one nearest matching doodad inside the radius;
 - `show`/`hide` are presentation-only;
-- non-looping sequences hold their final authored frame;
+- non-looping sequences hold their final authored frame, except stands, which replay;
 - looping sequences wrap to their authored start.
 
 Runtime verification for `Maps\Campaign\Prologue01.w3m` is to reach `gg_rct_Spot01`: the centre banner should play its death transition and smoke, while the Circle of Power ground marker remains.

@@ -9,7 +9,7 @@
  * file is kept as CustomKeys.bak.txt before the page first replaces it.
  *
  * OptionsMenu.fdf has no such page, so, as the Graphics page, it is a copy of VideoPanel with its popup rows moved up
- * (options_graphics.c), and its tab a copy of Sound's below Sound. The card is native command buttons, which no glue
+ * (options_graphics.c), opened by a button beside the Gameplay page's Custom Keyboard Shortcuts. The card is native command buttons, which no glue
  * FDF defines, so its cells are made here (.claude/rules/ui.md).
  */
 #include "../menu_screen.h"
@@ -345,22 +345,27 @@ bool OptionsMenu_HotkeysKey(int key) {
     return true;
 }
 
-/* The tab, a copy of Sound's below Sound, as far below it as Sound is below Graphics; Sound's keyboard focus moves on
- * to it. */
-static void HK_BuildTab(OptionsMenu_t const *m) {
-    frameDef_t *tab, *button, *text;
-    if (UI_FindFrame(HK_PREFIX "Backdrop") || !m->SoundBackdrop || !(tab = UI_CloneFrameTree(m->SoundBackdrop, (frameDef_t *)m->SoundBackdrop->Parent))) return;
-    snprintf(tab->Name, sizeof(tab->Name), HK_PREFIX "Backdrop");
-    UI_TakePlace(tab, m->SoundBackdrop, UI_FindFrame("GraphicsBackdrop"), m->SoundBackdrop);
-    if ((button = UI_FindChildFrame(tab, "SoundButton"))) {
-        snprintf(button->Name, sizeof(button->Name), HK_PREFIX "Button");
-        snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "H");
-        UI_SetOnClick(button, "menu_options_hotkeys");
-        if (button->TextStorage[0] && (text = UI_FindChildFrame(button, button->TextStorage))) UI_SetText(text, HK_PREFIX);
-        if (m->SoundButton) {
-            snprintf(button->Control.TabFocusNext, sizeof(button->Control.TabFocusNext), "%s", m->SoundButton->Control.TabFocusNext);
-            snprintf(m->SoundButton->Control.TabFocusNext, sizeof(m->SoundButton->Control.TabFocusNext), HK_PREFIX "Button");
-        }
+/* The way in: a button on the Gameplay page beside Custom Keyboard Shortcuts, the option the page edits and where
+ * 1.29.2 keeps hotkeys. The right box holds five tabs, Interface took the fifth, so the page has no tab (owner
+ * decision, PR #1279). A copy of OK's button, shorter to fit the row, in a column of its own right of the label. */
+static void HK_BuildButton(OptionsMenu_t const *m) {
+    frameDef_t *button, *text;
+    if (UI_FindFrame(HK_PREFIX "EditButton") || !m->OKButton || !m->CustomKeysCheckBox || !m->GameplayPanel ||
+        !(button = UI_CloneFrameTree(m->OKButton, (frameDef_t *)m->GameplayPanel))) {
+        mi.Printf("Options: no OKButton and Custom Keyboard Shortcuts row for the Hotkeys button\n");
+        return;
+    }
+    snprintf(button->Name, sizeof(button->Name), HK_PREFIX "EditButton");
+    snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "H");
+    button->Control.TabFocusNext[0] = '\0';
+    memset(&button->Points, 0, sizeof(button->Points));
+    UI_SetSize(button, 0.11f, 0.026f);
+    UI_SetPoint(button, FRAMEPOINT_LEFT, m->CustomKeysCheckBox, FRAMEPOINT_RIGHT, 0.24f, 0.0f);
+    UI_SetOnClick(button, "menu_options_hotkeys");
+    if (button->TextStorage[0] && (text = UI_FindChildFrame(button, button->TextStorage))) {
+        snprintf(text->Name, sizeof(text->Name), HK_PREFIX "EditButtonText");
+        snprintf(button->TextStorage, sizeof(button->TextStorage), "%s", text->Name);
+        UI_SetText(text, HK_PREFIX);
     }
 }
 
@@ -410,7 +415,7 @@ void OptionsMenu_InitHotkeys(OptionsMenu_t const *m) {
     if (!panel) {
         if (!m->VideoPanel || !(panel = OptionsGfx_CopyVideoPanel(m, HK_PREFIX, (frameDef_t *)m->VideoPanel->Parent))) return;
         OptionsGfx_PlaceRows(panel, HK_PREFIX);
-        HK_BuildTab(m);
+        HK_BuildButton(m);
         FOR_LOOP(i, OPT_SLOTS - HK_ROWS) {
             frameDef_t *label = OptionsGfx_Find(panel, HK_PREFIX, opt_slots[HK_ROWS + i], "Label");
             frameDef_t *back = OptionsGfx_Find(panel, HK_PREFIX, opt_slots[HK_ROWS + i], "Backdrop");

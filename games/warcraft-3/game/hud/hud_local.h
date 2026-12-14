@@ -111,7 +111,6 @@ typedef struct {
     char log_text[WC3_MESSAGE_LOG_TEXT_SIZE]; /* the Log's text, or the Messaging dialog's history (hud_log.c) */
     EscMenuMainPanelGame_t menu;
     EscMenuOptionsPanel_t options;
-    uint32_t options_gameplay_rows; /* popup rows the Gameplay page has below Difficulty (UI_ConfigureGameMenuGameplay) */
     float options_sound_grow; /* FDF units the Sound page's Mono and Background rows add below retail's dialog */
     bool client_modern[MAX_CLIENTS]; /* runtime-only per-client Modern HUD flag (ui_hud command; not saved) */
     /* Runtime-only, by player number: the player whose economy that client's resource bar last showed (an observer's
@@ -341,10 +340,12 @@ typedef enum {
     MENU_OPTIONS_VIDEO,
     MENU_OPTIONS_GRAPHICS,
     MENU_OPTIONS_SOUND,
+    MENU_OPTIONS_INTERFACE,
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
-void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options); /* hud_menu_video.c: Video and Graphics pages */
-/* hud_menu_gameplay.c: the Gameplay page, its rows and the popup rows below Difficulty; hud.options_gameplay_rows */
+/* hud_menu_video.c: Video, Graphics and Interface pages */
+void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options);
+/* hud_menu_gameplay.c: the Gameplay page's sliders, checkboxes and read-only rows */
 void UI_ConfigureGameMenuGameplay(EscMenuOptionsPanel_t *options);
 void UI_ShowGameMenuCustomKeys(EscMenuOptionsPanel_t *options, gameClient_t const *client);
 void UI_ShowGameMenuDifficulty(EscMenuOptionsPanel_t *options);
@@ -355,11 +356,12 @@ void UI_SetGameMenuOptionsControl(frameDef_t *frame, struct optionsControl_s con
 struct optionsRow_s; /* common/video_options.h */
 /* hud_menu_video.c: an Options popup row's label, items and the cvar its popup sets on the client. */
 void UI_SetGameMenuOptionsRow(frameDef_t *label, frameDef_t *popup, struct optionsRow_s const *row);
-frameDef_t *UI_GameMenuGraphicsPanel(EscMenuOptionsPanel_t *options);
+frameDef_t *UI_GameMenuCopiedPanel(EscMenuOptionsPanel_t *options, cstring_t name); /* hud_menu_video.c */
 void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *options); /* hud_menu_sound.c: the Sound page */
 void UI_ShowGameMenuOptionsGameplay(edict_t *ent);
 void UI_ShowGameMenuOptionsVideo(edict_t *ent);
 void UI_ShowGameMenuOptionsGraphics(edict_t *ent);
+void UI_ShowGameMenuOptionsInterface(edict_t *ent);
 void UI_ShowGameMenuOptionsSound(edict_t *ent);
 void UI_ShowGameMenuEndGame(edict_t *ent);
 void UI_ShowGameMenuConfirmExit(edict_t *ent);
