@@ -1386,6 +1386,7 @@ bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target,
             S_UnitAbilityOrderAccepted(self, order);
             unit_set_active_order(self, order, UNIT_ORDER_TARGET_ENTITY, NULL, target, issuer_player, 0.0f);
             unit_publish_target_order(self, order, target, issuer_player);
+            S_AttackSwingNow(self); /* a ready attacker swings in the order call (#1437) */
         }
         return accepted;
     }

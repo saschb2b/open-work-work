@@ -16,6 +16,13 @@ it. The code is `ai_melee`, `attack_swing_again`, `attack_melee_cooldown` and `a
 - An animation shorter than the cooldown ends first: the unit stands in the "stand ready" move until the cooldown
   runs out, as before.
 - A shot (missile, artillery) already entered recovery at release, so it never waited for its animation.
+- **The first swing of an Attack order starts in the order call** when the unit is in range, faces its target and is
+  off cooldown (#1437). 1.29.2's arrows fired CHANNEL, which comes with the swing, at 0.00 s after
+  `IssueTargetOrder` for the Priestess of the Moon, the Dark Ranger and the Firelord
+  (`tools/parity/probes/arrow-spell-events.j`). Open Work Work started it on the next frame, 0.10 s later, so every
+  first hit came a frame late. `G_IssueUnitTargetOrder` (`m_unit.c`) calls `S_AttackSwingNow` once the order is the
+  unit's current one, which an arrow's swing records; it runs the attack's think (`ai_attack_walk`) at once. A unit
+  that must turn, walk or cool down starts on a later tick. Test: `games/warcraft-3/game/tests/t_attack_order_swing.c`.
 
 ## Measured
 
@@ -100,6 +107,8 @@ moved on 0.5 s early, so a computer's unit walked home at 2.300 instead of 2.656
 
 ## Not matched yet
 
+- **A turn before the first swing ends on a tick.** 1.29.2's Naga Sea Witch turned and fired her Frost Arrow at
+  0.06 s; ours fires at the next tick, 0.10 s (#1437).
 - **Swings start on a tick.** 1.29.2's Blademaster swings every 0.994 s, ours on every tenth tick, 1.0 s.
 - **Damage points round up to a tick**: a Grunt's 0.33 s hit lands at 0.4 s, 1.29.2's at 0.33 s
   ([whole ticks](#whole-ticks)).

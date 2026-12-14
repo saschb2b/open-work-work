@@ -1944,6 +1944,16 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     return true;
 }
 
+/* Fix (#1437): a unit given an attack order in range, facing its target and ready swings inside the order call, as
+ * 1.29.2's did (an arrow's CHANNEL at 0.00 s); the swing waited for the move's think on the next frame, 0.10 s later.
+ * A unit that must turn, walk or cool down still starts on a later frame. The order issuer calls this once the order
+ * is the unit's current one, which the swing's arrow cast records (S_ArrowCastSwing). */
+void S_AttackSwingNow(edict_t *self) {
+    if (self->currentmove == &attack_move_walk && attack_faces_target(self) && !attack_is_cooling_down(self) &&
+        self->wait <= 0.0f && !attack_target_out_of_base_range(self) && !attack_target_too_close(self))
+        ai_attack_walk(self);
+}
+
 /* An arrow's one-shot: a WC3_STATUS_BUFF_ONE_SHOT_ATTACK status of `ability` that its next launch or hit consumes,
  * and an Attack order on `target`; the status is taken back when the attack is refused. An arrow at a unit its
  * player cannot see is refused, though a plain Attack there is taken (tools/parity/probes/arrow-out-of-range.j,
