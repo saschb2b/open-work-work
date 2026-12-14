@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 import oww
+import oww_tickhash
 import oww_tickprof
 
 RELEASE_BINARY = oww.ROOT / "build" / "release" / "bin" / f"openwarcraft3{oww.EXE}"
@@ -93,8 +94,9 @@ def command(binary: Path, map_path: str, ticks: int, warmup: int, roc: bool, ext
 
 def run(map_path: str, ticks: int = 3000, warmup: int = 300, budget: float = 20.0, runs: int = 1, roc: bool = False,
         debug: bool = False, home: str | None = None, extra: list[str] | None = None,
-        profile: dict | None = None) -> tuple[bool, str]:
-    """profile ({"under", "top", "us"}, tools/oww_tickprof.py) adds each run's function-level CPU profile."""
+        profile: dict | None = None, same: bool = False) -> tuple[bool, str]:
+    """profile ({"under", "top", "us"}, tools/oww_tickprof.py) adds each run's function-level CPU profile. same
+    (--hash) plays at least two runs with wc3_state_hash 2 and compares each with the first (tools/oww_tickhash.py)."""
     binary = oww.BINARY if debug else RELEASE_BINARY
     if not binary.exists():
         return False, f"{binary} is not built: tools/oww.py {'build' if debug else 'build release'}"
@@ -107,7 +109,9 @@ def run(map_path: str, ticks: int = 3000, warmup: int = 300, budget: float = 20.
         if not library:
             return False, failed
         env.update(LD_PRELOAD=str(library), OWW_PROF_US=str(profile.get("us", 2000)))
-    lines, ok, p99s, p50s = [], True, [], []
+    lines, ok, p99s, p50s, hashed = [], True, [], [], []
+    if same:
+        runs, extra = max(runs, 2), [*(extra or []), "+set", "wc3_state_hash", "2"]
     for n in range(1, runs + 1):
         started = time.time()
         cmd = command(binary, map_path, ticks, warmup, roc, extra or [])
@@ -123,6 +127,8 @@ def run(map_path: str, ticks: int = 3000, warmup: int = 300, budget: float = 20.
             continue
         log = oww.keep_log(f"tick-{name}-{n}", proc.stdout + proc.stderr)
         all_ticks = ticks_of((proc.stdout + proc.stderr).splitlines())
+        if same:
+            hashed.append((n, oww_tickhash.parse((proc.stdout + proc.stderr).splitlines())))
         kept = all_ticks[warmup:warmup + ticks]
         csv = log.with_suffix(".csv")
         write_csv(csv, all_ticks)
@@ -144,6 +150,10 @@ def run(map_path: str, ticks: int = 3000, warmup: int = 300, budget: float = 20.
         if profile is not None:
             under = profile.get("under")
             lines += oww_tickprof.summarize(samples, oww_tickprof.UNDER if under is None else under, profile.get("top", 20))
+    for n, state in hashed[1:]:
+        matched, report = oww_tickhash.compare(hashed[0][1], state, (f"run {hashed[0][0]}", f"run {n}"))
+        ok &= matched
+        lines += report
     if len(p99s) > 1:
         lines.append(f"spread over {len(p99s)} runs: p50 {min(p50s):.2f}-{max(p50s):.2f} ms, "
                      f"p99 {min(p99s):.2f}-{max(p99s):.2f} ms")
