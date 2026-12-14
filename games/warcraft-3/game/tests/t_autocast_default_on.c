@@ -4,7 +4,8 @@
 
 /* Raise Dead and the Moon Well's Replenish Mana and Life start with autocast on although UnitAbilities.slk leaves
  * the `auto` cell of the Necromancer and the Moon Well blank. Before, only `auto` switched an autocast on, so a
- * computer player's Necromancers raised nothing and its wells healed nobody. */
+ * computer player's Necromancers raised nothing and its wells healed nobody. Player 0 is a computer here: a user's
+ * Necromancer starts with Raise Dead off, as 1.29.2's did (#1696, the last test). */
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -68,7 +69,7 @@ static doRows_t do_install(void) {
     reset_entities();
     setup_test_world();
     level.time = 1000;
-    ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
+    ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeComputer;
     memset(level.alliances, 0, sizeof(level.alliances));
     game.clients[0].ps.number = 0;
     r.old_units = G_SetSLKRows("UnitAbilities", r.units);
@@ -262,5 +263,27 @@ TEST(wc3_autocast_default_on, illusion_follows_illusions_get_autocast) {
         do_restore(rows);
     }
     game.config.misc = misc;
+}
+
+/* A user's Necromancer starts with Raise Dead off (#1696): 1.29.2's left two corpses alone until the script's
+ * `raisedeadon` at 1 s, then raised at 4.5 s; the engine raised at 0.6 s. Switched on, it raises. The Moon Well's
+ * Replenish is not part of the measurement and stays on. */
+TEST(wc3_autocast_default_on, a_users_necromancer_starts_with_raise_dead_off) {
+    uint32_t const arai = DO('A','r','a','i');
+    doRows_t rows = do_install();
+    ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
+    edict_t *necro = do_spawn(DO('u','n','e','c'), 0), *corpse = do_corpse(150);
+    edict_t *well = do_spawn(DO('e','m','o','w'), 600);
+    T_EQ(necro->unit_state ? necro->unit_state->autocast : 0u, 0u);
+    T_ASSERT(!G_UnitAutocastIsOn(necro, arai));
+    T_ASSERT(G_UnitAutocastIsOn(well, DO('A','m','b','t')));
+    do_run(DO_WAIT * 2);
+    T_ASSERT(corpse->inuse);
+    T_FEQ(necro->mana.value, 200.0f, 1.0f);
+    T_ASSERT(G_SetUnitAutocast(necro, arai, true));
+    do_run(DO_WAIT * 3); /* raised 2.6 s after it was switched on; 1.29.2 3.5 s after `raisedeadon` */
+    T_ASSERT(!corpse->inuse);
+    T_EQ(do_count(DO('u','s','k','e'), arai), (uint32_t)DO_SKELETONS);
+    do_restore(rows);
 }
 #endif
