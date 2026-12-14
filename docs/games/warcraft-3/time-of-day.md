@@ -2,7 +2,7 @@
 
 ## Contract
 
-Warcraft III gameplay owns one authoritative daily clock in `level.timeofday`. `games/warcraft-3/game/g_main.c` advances that
+Warcraft III gameplay owns one authoritative daily clock in `level.timeofday`. `games/warcraft-3/game/core/g_main.c` advances that
 clock from the active `Misc` data (`Dawn`, `Dusk`, `DayHours`, and `DayLength`); JASS, sight, regeneration, and presentation consume
 the same value rather than maintaining independent wall-clock timers.
 

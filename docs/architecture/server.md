@@ -64,7 +64,7 @@ void SV_RunGameFrame(void) {
 }
 ```
 
-`G_RunFrame` (in `games/warcraft-3/game/g_main.c`) iterates every live entity and calls `G_RunEntity`, which dispatches on `movetype` and calls the entity's `think` or `update` callback.
+`G_RunFrame` (in `games/warcraft-3/game/core/g_main.c`) iterates every live entity and calls `G_RunEntity`, which dispatches on `movetype` and calls the entity's `think` or `update` callback.
 
 ### 3. SV_SendClientMessages
 
@@ -162,7 +162,7 @@ replay recorder's fogged and full views are counted).
 | `server/sv_main.c` | `SV_Frame`, `SV_Init`, `SV_ReadPackets` |
 | `server/sv_ents.c` | `SV_BuildClientFrame`, `SV_WriteFrameToClient`, delta encoding |
 | `server/sv_replay.c` | The replay recorder ([replays](replays.md)) |
-| `games/warcraft-3/game/g_main.c` | `G_RunFrame`, `G_ClientBegin`, entity-per-frame dispatch |
+| `games/warcraft-3/game/core/g_main.c` | `G_RunFrame`, `G_ClientBegin`, entity-per-frame dispatch |
 | `games/warcraft-3/game/g_phys.c` | Entity movement, collision response |
 | `games/warcraft-3/game/player/g_commands.c` | Player command handlers (move, attack, ability) |
 | `games/warcraft-3/game/g_monster.c` | Unit lifecycle, animation state machine |

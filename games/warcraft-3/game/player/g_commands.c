@@ -1334,7 +1334,9 @@ CLIENTCOMMAND(Button) {
         client->menu.ability_item = NULL;
         client->menu.ability_item_spawn_time = 0;
         bool const old_queued = client->menu.order_queued;
-        client->menu.ability_code = *((uint32_t const *)classname);
+        /* Fix: the command word sits at any byte of the argument buffer; a uint32_t load through a cast was
+         * misaligned there (UBSan, t_subgroup_orders.c). memcpy reads the same four bytes. */
+        memcpy(&client->menu.ability_code, classname, sizeof(client->menu.ability_code));
         client->menu.ability_off = ability_off;
         client->menu.order_queued = queued;
         S_AbilityCommand(clent, ability);

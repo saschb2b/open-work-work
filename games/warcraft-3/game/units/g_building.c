@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/ability_requires.h"
 #include "units/production_tick.h"
 #include "units/upgrade_effect.h"
 
@@ -307,46 +308,6 @@ typedef struct {
     int32_t required_level;
 } abilityUpgradeRequirement_t;
 
-typedef struct {
-    uint32_t upgrade_id;
-    uint32_t ability_id;
-    int32_t required_level;
-} stockAbilityUpgradeRequirement_t;
-
-/* HACK: RoC/TFT SLKs omit these stock spell-to-training links and tiers.
- * Keep the compatibility facts and version-specific spell aliases explicit. */
-static stockAbilityUpgradeRequirement_t const stock_ability_requirements[] = {
-    { MAKEFOURCC('R', 'h', 's', 't'), MAKEFOURCC('A', 'i', 'v', 's'), 1 },
-    { MAKEFOURCC('R', 'h', 's', 't'), MAKEFOURCC('A', 'p', 'l', 'y'), 2 },
-    { MAKEFOURCC('R', 'h', 'p', 't'), MAKEFOURCC('A', 'd', 'i', 's'), 1 },
-    { MAKEFOURCC('R', 'h', 'p', 't'), MAKEFOURCC('A', 'i', 'n', 'f'), 2 },
-    { MAKEFOURCC('R', 'u', 'a', 'c'), MAKEFOURCC('A', 'c', 'a', 'n'), 1 },
-    { MAKEFOURCC('R', 'o', 'p', 'g'), MAKEFOURCC('A', 's', 'a', 'l'), 1 },
-    { MAKEFOURCC('R', 'u', 'n', 'e'), MAKEFOURCC('A', 'u', 'h', 'f'), 1 },
-    { MAKEFOURCC('R', 'u', 'n', 'e'), MAKEFOURCC('A', 'c', 'r', 'i'), 2 },
-    { MAKEFOURCC('R', 'u', 'b', 'a'), MAKEFOURCC('A', 'a', 'm', 's'), 1 },
-    { MAKEFOURCC('R', 'u', 'b', 'a'), MAKEFOURCC('A', 'a', 'm', '2'), 1 },
-    { MAKEFOURCC('R', 'u', 'b', 'a'), MAKEFOURCC('A', 'p', 'o', 's'), 2 },
-    { MAKEFOURCC('R', 'u', 'b', 'a'), MAKEFOURCC('A', 'p', 's', '2'), 2 },
-    { MAKEFOURCC('R', 'o', 's', 't'), MAKEFOURCC('A', 'l', 's', 'h'), 1 },
-    { MAKEFOURCC('R', 'o', 's', 't'), MAKEFOURCC('A', 'b', 'l', 'o'), 2 },
-    { MAKEFOURCC('R', 'o', 'w', 'd'), MAKEFOURCC('A', 's', 't', 'a'), 1 },
-    { MAKEFOURCC('R', 'o', 'w', 'd'), MAKEFOURCC('A', 'h', 'w', 'd'), 2 },
-    { MAKEFOURCC('R', 'e', 'd', 'c'), MAKEFOURCC('A', 'r', 'e', 'j'), 1 },
-    { MAKEFOURCC('R', 'e', 'd', 'c'), MAKEFOURCC('A', 'b', 'r', 'f'), 2 },
-    { MAKEFOURCC('R', 'e', 'd', 't'), MAKEFOURCC('A', 'c', 'y', 'c'), 2 }, /* Cyclone: Master Training */
-    { MAKEFOURCC('R', 'e', 's', 'i'), MAKEFOURCC('A', 'a', 'd', 'm'), 1 },
-    { MAKEFOURCC('R', 'e', 's', 'c'), MAKEFOURCC('A', 'e', 's', 'n'), 1 }, /* Sentinel */
-    { MAKEFOURCC('R', 'e', 'h', 't'), MAKEFOURCC('A', 'c', 'o', 'a'), 1 }, /* Hippogryph Taming */
-    { MAKEFOURCC('R', 'e', 'h', 't'), MAKEFOURCC('A', 'c', 'o', 'h'), 1 },
-    { MAKEFOURCC('R', 'e', 'h', 't'), MAKEFOURCC('A', 'c', 'o', '2'), 1 },
-    { MAKEFOURCC('R', 'e', 'h', 't'), MAKEFOURCC('A', 'c', 'o', '3'), 1 },
-    { MAKEFOURCC('R', 'e', 'h', 's'), MAKEFOURCC('A', 's', 's', 'k'), 1 }, /* Mountain Giant Hardened Skin */
-    { MAKEFOURCC('R', 'e', 'r', 's'), MAKEFOURCC('A', 'r', 's', 'k'), 1 }, /* Mountain Giant Resistant Skin */
-    { MAKEFOURCC('R', 'e', 'd', 't'), MAKEFOURCC('A', 'r', 'a', 'v'), 1 }, /* Storm Crow Form */
-    { MAKEFOURCC('R', 'u', 's', 'p'), MAKEFOURCC('A', 'a', 'v', 'e'), 1 }, /* Destroyer Form */
-};
-
 static abilityUpgradeRequirement_t G_GetAbilityUpgradeRequirement(
     UpgradeData_t const *upgrade, AbilityData_t const *ability) {
     abilityUpgradeRequirement_t result = { false, 0 };
@@ -369,13 +330,10 @@ static abilityUpgradeRequirement_t G_GetAbilityUpgradeRequirement(
         ability->id == MAKEFOURCC('A', 's', 'a', 'l') ||
         ability->id == MAKEFOURCC('A', 'e', 's', 'n') ||
         ability->id == MAKEFOURCC('A', 'a', 'v', 'e')) {
-        FOR_LOOP(i, (uint32_t)(sizeof(stock_ability_requirements) / sizeof(stock_ability_requirements[0]))) {
-            stockAbilityUpgradeRequirement_t const *stock = stock_ability_requirements + i;
-            if (upgrade->id != stock->upgrade_id || ability->id != stock->ability_id) continue;
-            result.matched = true;
-            result.required_level = stock->required_level;
-            return result;
-        }
+        /* Fix (#2224, #2169): the link is the ability profile's Requires (Units\*AbilityFunc.txt); a hardcoded
+         * table held 29 of them (each as the profiles author it) and missed 47, Fragmentation Shards' Rhfs among them,
+         * so an unresearched Mortar Team added the shards' bonus. */
+        result.matched = G_AbilityRequiresUpgrade(ability->id, upgrade->id, &result.required_level);
     }
     return result;
 }

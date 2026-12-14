@@ -197,6 +197,9 @@ static bool rally_selecttarget(edict_t *clent, edict_t *target) {
     bool any = false;
 
     if (!clent || !clent->client || !target) return false;
+    /* The click names an entity number, and any in-use one was taken, seen or not (#2200): a player rallies on what
+     * its cursor may hover, as the signal ping does. Scripts' rallies (G_SetRallyEntity) are the map's own. */
+    if (!G_FowPlayerCanHoverEntity(clent->client->ps.number, target)) return false;
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, producer) {
         if (G_SetRallyEntity(producer, target)) any = true;
     }

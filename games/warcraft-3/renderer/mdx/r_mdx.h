@@ -672,6 +672,7 @@ typedef struct mdxLayerState_s {
     mdxMaterialLayer_t const *layer;
     uint32_t layerID;
     bool translucent; /* instance tint alpha below one: opaque layers blend */
+    bool additive; /* RF_ADDITIVE: every layer adds onto the scene, weighted by its alpha */
     bool unshaded;
 } mdxLayerState_t;
 /* One entity's draw: the scene-array entry (cache identity), the entity actually drawn (an animation
