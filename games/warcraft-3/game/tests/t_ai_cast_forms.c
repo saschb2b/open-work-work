@@ -23,6 +23,8 @@ TEST(wc3_ai_cast_forms, stone_form_idle_needs_a_hundred_missing) {
 
 TEST(wc3_ai_cast_forms, stone_form_lasts_until_full_life) {
     acfWorld_t w = acf_begin();
+    uint32_t from;
+    bool took = false;
     edict_t *g = acf_actor("ugar", &acf_gargoyle, 0);
     g->health.value = 300;
     acf_run(15);
@@ -37,9 +39,16 @@ TEST(wc3_ai_cast_forms, stone_form_lasts_until_full_life) {
     T_EQ(g->class_id, ACF_STONE);
     g->health.value = g->health.max_value;
     T_ASSERT(S_SpellCanActivate(g, FS_SLKKey("Astn"), 1, false));
+    from = level.events.write;
     acf_run(12);
     T_EQ(g->class_id, FS_SLKKey("ugar"));
-    T_EQ(G_GetIssuedOrderId(g), G_OrderId("unstoneform"));
+    /* The computer orders the way back: its issued-order event names unstoneform. Read from the queue, not from
+     * GetIssuedOrderId: the morph's SP_SpawnUnit issues a creep's guard orders after it, now that the order comes ahead
+     * of the cast (#2184), and whether 1.29.2 issues those on a morph is not measured (#2325). */
+    for (uint32_t i = from; i < level.events.write; i++)
+        took |= G_QueuedEvent(i)->edict == g && G_QueuedEvent(i)->type == EVENT_PLAYER_UNIT_ISSUED_ORDER &&
+            (uint32_t)G_QueuedEvent(i)->value == G_OrderId("unstoneform");
+    T_ASSERT(took);
     acf_end(w);
 }
 

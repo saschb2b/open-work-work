@@ -1848,7 +1848,7 @@ static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t 
     }
     if (S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
         return unit_targetless_spell_order(self, spell_code, order);
-    accepted = S_CastNoTargetSpell(self, spell_code);
+    accepted = S_CastOrderedNoTargetSpell(self, spell_code, order); /* issues the order as the cast starts (#2184) */
     if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))
         fprintf(stderr, "WC3_MISHA order-result unit=%u ability=%.4s accepted=%u mana=%.1f/%.1f\n",
                 (unsigned)self->s.number, (cstring_t)&spell_code,
@@ -1857,7 +1857,6 @@ static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t 
     G_CreepGuardExplicitOrder(self);
     S_UnitAbilityOrderAccepted(self, order);
     unit_set_active_order(self, order, UNIT_ORDER_TARGET_NONE, NULL, NULL, self->s.player, 0.0f);
-    G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     /* Fix (#1378): a targetless cast's order ends with it. 1.29.2 read no current order right after Avatar, Wind Walk
      * and Bladestorm, whose ENDCAST fires inside the order; the engine published the order after the cast had ended,
      * and kept it. A cast still in its cast point, backswing or channel keeps its order until that ends. */
