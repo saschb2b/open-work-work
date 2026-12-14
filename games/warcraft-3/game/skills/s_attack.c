@@ -201,7 +201,9 @@ typedef struct {
  * the panel read the type's static row, so a Flying Machine showed one attack after Flying Machine Bombs. */
 uint32_t S_UnitWeaponsOn(edict_t const *attacker) {
     uint32_t enabled;
-    if (!attacker || !attacker->unit_state) return 0;
+    /* A unit whose Aatk a script removed has no weapon at all (tools/parity/probes/remove-attack.j): it neither
+     * acquires, retaliates nor attacks on order. */
+    if (!attacker || !attacker->unit_state || G_ActorSkillRemoved(attacker, BZ_AATK)) return 0;
     enabled = attacker->data.UnitWeapons ? attacker->data.UnitWeapons->attacksEnabled : 0;
     /* A researched renw upgrade (Flying Machine Bombs, Corrosive Breath) replaces the type's weapsOn for this unit;
      * only the static row was read, so the research changed nothing. */

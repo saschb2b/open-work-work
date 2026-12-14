@@ -186,7 +186,7 @@ TEST(wc3_autocast_scan, a_fighting_sorceress_slows_on_the_scan) {
     acs_end(w);
 }
 
-/* The next scan is the unit's own and survives a save (version 231). */
+/* The next scan is the unit's own and survives a save (version 234). */
 TEST(wc3_autocast_scan, the_next_scan_round_trips_a_save) {
     cstring_t filename = Test_TempPath("wc3-autocast-scan-save.bin");
     acsWorld_t w = acs_begin();

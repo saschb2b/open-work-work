@@ -303,7 +303,7 @@ cast's order comes about 0.5 s before its effect, the cast point):
 | a Priest with Heal off, healon at 1.00 s, its Footman wounded at 0 | 1.63 s |
 | a Priest ordered to move 20 at 0.5 s, its Footman wounded then | 1.39 s |
 
-`unitState_t.autocast_scan` (saved, version 231) holds the next scan, 0 for the unit's `spawn_time`.
+`unitState_t.autocast_scan` (saved, version 234) holds the next scan, 0 for the unit's `spawn_time`.
 `G_TryUnitIdleAutocast` (`s_skills.c`) tries the autocast once the time is past it, then moves it on by whole 3 s
 periods (`AUTOCAST_SCAN_PERIOD`). Every published order (`unit_restart_autocast_scan`, `m_unit.c`) moves it to the next
 frame. So does a cast, to its cooldown's end if that is later, which keeps 1.29.2's heal every 1.53 s: the Priest's
