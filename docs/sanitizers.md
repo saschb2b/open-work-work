@@ -23,7 +23,9 @@ comes and goes between runs of the same code.
 **The baseline is CI's.** GCC 13 on CI attributes some frames differently than a newer local compiler, so a local
 full run may list findings CI does not, and the reverse. Reproduce locally; rewrite the baseline from CI's artifact.
 The suites run in parallel, so CI has each process write its reports to a file of its own (`log_path`): in one log
-they interleave and lose their stack traces.
+they interleave and lose their stack traces. The report still reads the shared log too, where another program's
+output can stick to the front of a UBSan line; it names the file from its first repository directory on
+(`repo_path`), so `...common/mpq.c` and `.common/mpq.c` are the baseline's `common/mpq.c` and not a new finding.
 
 Sanitizers need GCC or Clang on Linux or macOS; MinGW has no ASan. The run is about twice as slow as the debug
 build. `SANITIZE=1` compiles with `-fsanitize=address,undefined -fsanitize-recover=address,undefined
