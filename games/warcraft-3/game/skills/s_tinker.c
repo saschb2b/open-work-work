@@ -263,9 +263,11 @@ void tinker_rockets_think(edict_t *pulse) {
                   S_SpellDamage(target, caster, (int)hit);
                   budget -= hit;
               }
-              if (!M_IsDead(target) && !G_UnitIsStructure(target)) {
-                  cstring_t buff = S_SpellBuffId(code, level);
-                  if (!buff || strlen(buff) < 4) buff = "BNcs";
+              /* Fix (#1832): one stun a volley, Dur from the first rocket that hits the unit; 1.29.2 let the later
+               * rockets land on a stunned unit without renewing it. The engine restarted it with every rocket. */
+              cstring_t buff = S_SpellBuffId(code, level);
+              if (!buff || strlen(buff) < 4) buff = "BNcs";
+              if (!M_IsDead(target) && !G_UnitIsStructure(target) && !unit_findstatus(target, FS_SLKKey(buff))) {
                   unit_applystatus(target, &(status_application_t){
                       .buff = buff, .level = level,
                       .duration = S_SpellResistantDuration(code, level, target),

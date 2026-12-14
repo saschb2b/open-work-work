@@ -148,8 +148,9 @@ TEST(wc3_ai_setproduce, a_building_behind_a_pending_footprint_is_accepted_and_qu
     projects[1] = second->orders ? second->orders->build_project : 0;
     T_ASSERT((projects[0] == SPR_ALTAR && !projects[1]) || (projects[1] == SPR_ALTAR && !projects[0]));
     T_EQ(G_ProductionQueueCount(hall), 1);
-    /* One Peasant was paid for; a building is charged when its builder arrives, and no Farm was ordered at all. */
-    T_EQ(f.player->stats[PLAYERSTATE_RESOURCE_GOLD], 5000 - 75);
+    /* One Peasant and the one Altar order were paid for (a building is charged at its order, #1704); no Farm was
+     * ordered at all. */
+    T_EQ(f.player->stats[PLAYERSTATE_RESOURCE_GOLD], 5000 - 75 - G_UnitBalance(SPR_ALTAR)->goldCost);
     T_EQ(spr_count(SPR_FARM), 0);
     spr_restore(f);
 }

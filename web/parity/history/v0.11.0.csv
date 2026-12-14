@@ -40,7 +40,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Sound,Ambient sound on custom campaign screens,I857,857,2026-12-13,2026-12-13,1131,2026-12-13,1131
 2026-12-13,Gameplay,Difficulty of custom campaign missions,I859,859,2026-12-13,2026-12-13,976,2026-12-13,976
 2026-12-13,Map scripts,Arrow key events,I865,865,2026-12-13,2026-12-13,925,2026-12-13,925
-2026-12-13,Computer players,Retreat of a wounded computer unit,I868,868,2026-12-13,2026-12-13,956,,
+2026-12-13,Computer players,Retreat of a wounded computer unit,I868,868,2026-12-13,2026-12-13,956,2026-12-14,1499
 2026-12-13,Computer players,Computer Hero item pickup range,I869,869,2026-12-13,2026-12-13,918,2026-12-13,918
 2026-12-13,Computer players,Issued-order events for AI casts,I872,872,2026-12-13,2026-12-13,926,2026-12-13,926
 2026-12-13,Computer players,Heal orders of creeps at the start,I873,873,2026-12-13,2026-12-13,944,2026-12-13,944
@@ -93,13 +93,13 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Rendering,Exponential terrain fog,I991,991,2026-12-13,2026-12-13,1064,2026-12-13,1064
 2026-12-13,Map scripts,Order target item of a Smart order,I997,997,2026-12-13,2026-12-13,1015,2026-12-13,1037
 2026-12-13,Rendering,Cine filter lit by the time of day,I1005,1005,2026-12-13,2026-12-13,1043,2026-12-13,1043
-2026-12-13,Map scripts,Order 851974 when a computer's move ends,I1006,1006,2026-12-13,,,,
+2026-12-13,Map scripts,Order 851974 when a computer's move ends,I1006,1006,2026-12-13,2026-12-13,1078,2026-12-14,1404
 2026-12-13,Interface,Save Replay in a game started by map,I1007,1007,2026-12-13,2026-12-13,1081,2026-12-13,1081
 2026-12-13,Computer players,Walk home after a recycled guard position,I1008,1008,2026-12-13,2026-12-13,1172,2026-12-13,1172
 2026-12-13,Multiplayer,Lobby controls of a map's computer player,I1010,1010,2026-12-13,2026-12-13,1030,2026-12-13,1030
 2026-12-13,Multiplayer,Hidden preview and Advanced Options in a map's lobby,I1011,1011,2026-12-13,2026-12-13,1033,2026-12-13,1033
 2026-12-13,Interface,Difficulty row for a campaign map opened directly,I1014,1014,2026-12-13,2026-12-13,1040,2026-12-13,1040
-2026-12-13,Interface,Kerning of FRIZQT digits,I1016,1016,2026-12-13,,,,
+2026-12-13,Interface,Kerning of FRIZQT digits,I1016,1016,2026-12-13,2026-12-14,1417,2026-12-14,1417
 2026-12-13,Multiplayer,Race selection under fixed player settings,I1019,1019,2026-12-13,2026-12-13,1036,2026-12-13,1036
 2026-12-13,Multiplayer,Player count badge with a map computer,I1024,1024,2026-12-13,2026-12-13,1047,2026-12-13,1047
 2026-12-13,Multiplayer,Computer handicap under fixed player settings,I1028,1028,2026-12-13,2026-12-13,1059,2026-12-13,1059
@@ -168,7 +168,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Gameplay,Ground sight through a grove,I1142,1142,2026-12-13,2026-12-13,1160,2026-12-13,1160
 2026-12-13,Map scripts,Terrain sight of computers and absent allies,I1143,1143,2026-12-13,2026-12-13,1153,2026-12-13,1153
 2026-12-13,Interface,Score rows and team badges,I1148,1148,2026-12-13,2026-12-13,1168,2026-12-13,1168
-2026-12-13,Computer players,Rock Golem's first swing at a passing Peasant,I1149,1149,2026-12-13,,,,
+2026-12-13,Computer players,Rock Golem's first swing at a passing Peasant,I1149,1149,2026-12-13,2026-12-14,1637,,
 2026-12-13,Computer players,Rock Golem's opener by time of day,P1150,,2026-12-13,2026-12-13,1150,2026-12-13,1150
 2026-12-13,Map scripts,Team of an empty player slot,I1151,1151,2026-12-13,2026-12-13,1163,2026-12-13,1163
 2026-12-13,Gameplay,Open-ground sight in whole tiles,I1152,1152,2026-12-13,2026-12-13,1175,2026-12-13,1175
@@ -185,12 +185,12 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Gameplay,Ground sight beside a grove while walking,I1171,1171,2026-12-13,2026-12-13,1194,2026-12-13,1194
 2026-12-13,Computer players,Shared Hurl Boulder and Firebolt interval,I1174,1174,2026-12-13,2026-12-13,1193,2026-12-13,1193
 2026-12-13,Gameplay,Random seed of a direct map launch,I1176,1176,2026-12-13,2026-12-13,1220,2026-12-13,1220
-2026-12-13,Computer players,Attack orders after a move without a melee AI,I1181,1181,2026-12-13,,,,
+2026-12-13,Computer players,Attack orders after a move without a melee AI,I1181,1181,2026-12-13,2026-12-14,1555,2026-12-14,1555
 2026-12-13,Rendering,Shaded smoke highlights at night,I1184,1184,2026-12-13,,,,
 2026-12-13,Computer players,Computer walk target at startup,P1186,,2026-12-13,2026-12-13,1186,2026-12-13,1186
 2026-12-13,Interface,Initial minimap scale without camera bounds,I1187,1187,2026-12-13,2026-12-13,1202,2026-12-13,1202
 2026-12-13,Computer players,Lone Rock Golem's throw after a counterhit,P1188,,2026-12-13,2026-12-13,1188,2026-12-13,1188
-2026-12-13,Rendering,Grove shadow on Lost Temple,I1189,1189,2026-12-13,,,,
+2026-12-13,Rendering,Grove shadow on Lost Temple,I1189,1189,2026-12-13,2026-12-14,1613,2026-12-14,1613
 2026-12-13,Gameplay,Start locations in a direct map launch,I1190,1190,2026-12-13,2026-12-13,1220,2026-12-13,1220
 2026-12-13,Computer players,Initial orders of a computer's new worker,I1191,1191,2026-12-13,2026-12-13,1254,2026-12-13,1254
 2026-12-13,Computer players,Computer gold workers after a guard recycle,P1192,,2026-12-13,2026-12-13,1192,2026-12-13,1192
@@ -229,20 +229,20 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Interface,Error lines for more refused spell targets,P1287,,2026-12-13,2026-12-13,1287,2026-12-13,1287
 2026-12-13,Gameplay,Melee hit inside the range buffer,P1288,,2026-12-13,2026-12-13,1288,2026-12-13,1288
 2026-12-13,Interface,Script dialog heights,P1290,,2026-12-13,2026-12-14,1290,2026-12-14,1290
-2026-12-14,Computer players,Order of workers in an AI harvest pass,I1295,1295,2026-12-14,,,,
+2026-12-14,Computer players,Order of workers in an AI harvest pass,I1295,1295,2026-12-14,2026-12-14,1503,2026-12-14,1503
 2026-12-14,Computer players,Tree list order of AI woodcutting,I1296,1296,2026-12-14,,,,
 2026-12-14,Rendering,Draw order of same-priority particles,P1299,,2026-12-14,2026-12-14,1299,,
 2026-12-14,Gameplay,Summon ordered during an attack,I1300,1300,2026-12-14,,,,
-2026-12-14,Gameplay,Cooldown of a map-added fourth ability level,I1301,1301,2026-12-14,2026-12-14,1323,,
+2026-12-14,Gameplay,Cooldown of a map-added fourth ability level,I1301,1301,2026-12-14,2026-12-14,1323,2026-12-14,1468
 2026-12-14,Map scripts,SetCameraField distance cap,I1305,1305,2026-12-14,2026-12-14,1333,2026-12-14,1333
 2026-12-14,Gameplay,Walking out of a U of idle units,I1307,1307,2026-12-14,2026-12-14,1358,2026-12-14,1358
 2026-12-14,Computer players,Computer Hero Healing Ward placement,P1308,,2026-12-14,2026-12-14,1308,2026-12-14,1308
 2026-12-14,Map scripts,CreateUnit Farm beside the AI home,I1310,1310,2026-12-14,,,,
 2026-12-14,Rendering,Doodad stand replays,P1313,,2026-12-14,2026-12-14,1313,2026-12-14,1313
-2026-12-14,Map scripts,Condition and action order in an event pass,I1315,1315,2026-12-14,,,,
-2026-12-14,Rendering,Doodads hidden in fog,I1316,1316,2026-12-14,,,,
-2026-12-14,Rendering,Short doodad stand sampling,I1317,1317,2026-12-14,,,,
-2026-12-14,Computer players,Script-made creep falling asleep beside an enemy,I1328,1328,2026-12-14,,,,
+2026-12-14,Map scripts,Condition and action order in an event pass,I1315,1315,2026-12-14,2026-12-14,1370,2026-12-14,1370
+2026-12-14,Rendering,Doodads hidden in fog,I1316,1316,2026-12-14,2026-12-14,1405,2026-12-14,1405
+2026-12-14,Rendering,Short doodad stand sampling,I1317,1317,2026-12-14,2026-12-14,1356,,
+2026-12-14,Computer players,Script-made creep falling asleep beside an enemy,I1328,1328,2026-12-14,2026-12-14,1407,2026-12-14,1407
 2026-12-14,Gameplay,Attacker chasing a fleeing target between swings,P1334,,2026-12-14,2026-12-14,1334,2026-12-14,1334
 2026-12-14,Gameplay,Cast of a hero struck during its cast point,I1335,1335,2026-12-14,2026-12-14,1339,2026-12-14,1339
 2026-12-14,Interface,Creep camp disc pulse on the minimap,P1352,,2026-12-14,2026-12-14,1352,2026-12-14,1352
