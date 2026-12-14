@@ -143,7 +143,7 @@ It also does what the original never did:
   the next mission ([co-op campaign](docs/games/warcraft-3/coop-campaign.md)).
 - Every LAN player keeps the game's replay, and a replay can be watched from each computer player's view.
 - Reforged 2.0's optional game timer, gold mine worker counts and Deny Indicator, Quick Cast, and a hotkey editor
-  with a Grid layout ([hotkey editor](docs/games/warcraft-3/hotkey-editor.md)).
+  with a Grid layout and per-ability Quick Cast settings ([hotkey editor](docs/games/warcraft-3/hotkey-editor.md)).
 - It plays with mouse and keyboard or a controller; on the Steam Deck in Game Mode no keyboard is needed.
 - An observer who joins a LAN game as Projector directs it on a big screen: Cinema follows the fighting, and
   Tournament shows live statistics, production and armies. A host can hold observers who join late a minute or more

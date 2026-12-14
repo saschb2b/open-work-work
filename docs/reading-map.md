@@ -23,6 +23,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Building, serving, importing game data, and running the experimental browser engine | [docs/platform/browser-run.md](platform/browser-run.md) |
 | Browser static hosting on GitHub Pages, Service Worker isolation and example | [docs/platform/browser-github-pages.md](platform/browser-github-pages.md) |
 | Product pages, downloads and wiki redirects on GitHub Pages | [docs/website.md](website.md) |
+| Player highlights and compatibility for 0.13.0 | [Release notes](releases/v0.13.0.md) |
 | GitHub release publication, contributor notes, platform artifacts (archives, `update.json`, `SHA256SUMS.txt`) and verification | [docs/releasing.md](releasing.md) |
 | Pull request descriptions: Before/After/Retail pictures on `pr-media`, the Checked list | [docs/pull-requests.md](pull-requests.md) |
 | The map editor: goal, World Editor's own data files (`WorldEditLayout.txt`, `WorldEditStrings.txt`, `WorldEditData.txt`, the metadata SLKs, `WorldEditUI` icons), design, the launcher, milestones, testing, decisions, and the table of its pages | [docs/editor.md](editor.md) |

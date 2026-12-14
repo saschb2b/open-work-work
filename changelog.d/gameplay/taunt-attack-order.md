@@ -1,1 +1,0 @@
-- **Taunt gives a real Attack order.** The enemies a Mountain Giant taunts now get an Attack order on it, as in 1.29.2. Scripts see the order event and read the attack as the unit's current order, where they used to read none.

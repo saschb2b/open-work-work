@@ -12,7 +12,7 @@ behave differently.
 - Custom campaigns (`.w3n`) from your Campaigns folder, through Single Player's Custom Campaign.
 - Skirmish against computer players, with all four races.
 - Custom maps, including maps saved by the Reforged World Editor, played on 1.29.2 data
-  ([Reforged maps](reforged-maps.md)).
+  ([Reforged maps](reforged-maps.md)). Custom maps can opt into [up to twelve inventory slots](inventory-size.md).
 - LAN games between Linux, Windows, macOS and the Steam Deck, with map download in the lobby, observers and
   referees (who can also join a running game, held a minute or more behind if the host likes),
   [campaign missions played together](coop-campaign.md) from the campaign screen, pause, save
