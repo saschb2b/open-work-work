@@ -44,15 +44,22 @@ Downloads go to the user folder's `Maps` (`~/.local/share/warcraft-3/Maps` on Li
 Maps/
   epicwar/
     index.txt                                 what the browser downloaded or found
-    Footmen Frenzy Forever/                   the map's name without its trailing version
-      FootmenFrenzyForever-v7.18.w3x          the site's file name
-      FootmenFrenzyForever-v7.14.w3x          another version of the same map
-    Lost Temple LV/
-      4LostTemple_LV.w3x
-      4LostTemple_LV (352913).w3x             a different file with the same name gets the site's id
+    Footmen Wars/                             the site's category
+      Footmen Frenzy Forever/                 the map's name without its trailing version
+        FootmenFrenzyForever-v7.18.w3x        the site's file name
+        FootmenFrenzyForever-v7.14.w3x        another version of the same map
+    Melee/
+      Lost Temple LV/
+        4LostTemple_LV.w3x
+        4LostTemple_LV (352913).w3x           a different file with the same name gets the site's id
 cache/mapsite/<id>.tga                        preview pictures, decoded once
+cache/maplist.txt                             the local map catalog (see Finding a map on disk)
 ```
 
+- **The category folder** is the site's category for the map (*Tower Defense*, *AoS / MOBA* as `AoS MOBA`), cleaned
+  like a name and cut to 32 characters (`MS_CATEGORY_MAX`); a map without one goes to `Uncategorized`. A few dozen
+  categories keep the top level short after hundreds of downloads, and the map list shows them as folders. Maps
+  downloaded before 0.2 stay in `Maps\epicwar\<Map>\`: `index.txt` still points there, and the search finds them.
 - **The folder** is the site's map name with a trailing version (`7.18`, `v1.14b`; a bare number such as
   *Footmen Frenzy 2* stays) taken off, so a map's versions share one folder. Names are cut to 48 characters.
 - **Names** keep printable ASCII only: `\/:*?"<>|`, control characters and Warcraft's `|c` colour codes go,
@@ -104,6 +111,45 @@ site would plug in, once its operator allows a client like this one.
 
 **Hive Workshop** disallows `/resources/*/download` in its `robots.txt` and is not used.
 
+## Finding a map on disk
+
+After years of LAN parties a `Maps` folder holds hundreds of maps, and a player remembers a scrap of the one they
+want: half its name, its author, a word from its description. The LAN **Create Game** list has a search row above
+its maps: a **Search maps...** box, a **Sort** popup (*By Players*, *By Name*, *Newest First*) and a **Players**
+popup (*Any Players*, *2+* ... *12+* slots). The single-player custom game has the search box only, at the top of
+its left column; its list keeps the original order.
+
+- **Typing searches every folder.** The list shows the matching maps of all folders at once, without folder rows,
+  each with its folder in grey at the row's right (three *Lost Temple*s are told apart by it); emptying the box opens the selected map's folder. Return leaves the box, Escape empties it
+  (a second Escape leaves it), Up and Down move the list's selection while typing.
+- **What is searched:** the map's name (colour codes dropped), its path without `Maps\` and the extension (so the
+  epicwar category and map folders count), author, suggested players, tileset, size (`128x128`) and description.
+- **How words match.** Every word of the search must be found, in any order, any case. In the name, path and
+  author it may sit inside a word or across words (`losttemple` finds *Lost Temple*, `frenz` finds *Frenzy*); in
+  the description, suggested players, tileset and size it must start a word (`anchor` finds *anchored*, while `td`
+  does not find *light dims*). Names written together are split at case and
+  digits (`ElementTD-v5` reads as *element td v 5*).
+- **Typos.** A word of 4 to 7 letters may be one edit off, 8 or more two, in the name, path and author only (a
+  description has too many words for that): `tempel`, `hreo`, `footman frenzy`. Edits are inserts, deletes,
+  substitutions and swaps of neighbours (`MapSearch_Distance`, optimal string alignment).
+- **Order.** Maps found by their name come first, then maps found in their other fields, then maps found only
+  with a typo; the Sort popup orders each group. *By Players* is the list's original order (fewest slots first,
+  then the name byte by byte); *Newest First* uses the file's time. The Players popup leaves out maps with fewer
+  slots.
+
+### The catalog
+
+The map list was a full read of every map on each scan, and each scan ran on every return of the window's focus.
+The catalog (`menu_map_catalog.c`) keeps what the list and the search need of each map in
+`<home>/cache/maplist.txt`, one tab-separated line per map: file time, flags, players, size, tileset, path, name,
+author, suggested players and description (tabs, line breaks and backslashes escaped). A scan lists the `Maps`
+folders and reads only a map whose file time differs from its line, so a second scan, or the next start, reads
+none (`map catalog: 812 maps, 0 read from their files`). A cache written by another version is ignored and
+rebuilt. Maps inside an archive have no file time: they are read on every scan and not cached.
+
+Limits: 8192 maps (`MAP_CATALOG_MAX`; a longer listing is logged and cut), a 1 MB file list per extension, and 1024
+rows on screen (`UI_MAX_MAP_LIST_ITEMS`; refine the search to see the rest).
+
 ## Local maps folder and drag-and-drop
 
 To add maps you already have on disk without hunting for the user data folder:
@@ -131,6 +177,9 @@ To add maps you already have on disk without hunting for the user data folder:
 | `mapsite_status` | Prints the search, the rows and where each is on disk |
 | `open_maps_folder [subdir]` | Opens `<home>/Maps` (or `<home>/Maps/<subdir>`) in the system file manager |
 | `import_map <path>` | Validates and copies an external `.w3m`/`.w3x` file into `<home>/Maps` and selects it |
+| `menu_maps_search [words]` | Searches the local map list; no words lists folders again |
+| `menu_maps_sort <0-2>` | The local list's sort: by players, by name, newest first |
+| `menu_maps_players <0-11>` | The local list's players filter: any, then at least 2 ... 12 slots |
 
 The screen runs these same commands; `menu_map_browser` opens the online browser, `menu_open_maps_folder` opens the
 current map list's folder, and `menu_maps_refresh` rescans local maps.
@@ -143,6 +192,9 @@ current map list's folder, and `menu_maps_refresh` rescans local maps.
 | [client/cl_mapsite.c](https://github.com/saschb2b/open-work-work/blob/dev/client/cl_mapsite.c) | The commands, the request thread, pacing, the page cache, previews, downloads and duplicates |
 | [client/cl_http.c](https://github.com/saschb2b/open-work-work/blob/dev/client/cl_http.c) | HTTPS GET shared with the [updater](updates.md); each request names its allowed hosts |
 | [games/warcraft-3/menu/screens/map_browser.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/screens/map_browser.c) | The glue screen and the Online Maps button |
+| [games/warcraft-3/menu/menu_map_catalog.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/menu_map_catalog.c) | The local map catalog: the scan, reading map headers, `cache/maplist.txt` |
+| [games/warcraft-3/menu/map_search.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/map_search.c) | Matching a search against a map, typos, the order of the results |
+| [games/warcraft-3/menu/screens/map_filter.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/screens/map_filter.c) | The search box and the Sort and Players popups, shared popup helpers |
 
 ## Testing
 
@@ -158,6 +210,9 @@ current map list's folder, and `menu_maps_refresh` rescans local maps.
   and `OWW_UI_TEST=1`, `com_cmdfile` drives the screen: `menu_map_browser`, `click PlayerNameEditBox`, `type lost
   temple`, `click LoadButton`, `menu_mapsite_select 2`, `click JoinButton` (Download, then Use Map). `type <text>`
   types into the focused edit box. Give each run its own `XDG_DATA_HOME`.
+- `make test-menu` (`tools/oww.py test menu 'menu_map_search*'`): matching and typos, the order of the tiers and
+  sorts, cache lines with escapes and malformed lines, the catalog reading each map once until its time changes or
+  it comes back after deletion, and the LAN and custom game lists through their commands and search boxes.
 - **Live.** The same commands without the feed reach the site; keep such runs to a few requests.
 
 ## Not covered yet

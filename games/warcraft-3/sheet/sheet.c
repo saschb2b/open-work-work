@@ -28,6 +28,12 @@ typedef struct sheet_row_s {
     struct sheet_row_s *next;
 } sheetRow_t;
 
+/* One named row and its place in the sheet (tables in order, rows in order), for FS_LoadSheetTyped's grouping. */
+typedef struct {
+    sheetRow_t const *row;
+    uint32_t seq;
+} sheetRef_t;
+
 typedef struct sheet_table_s {
     sheetRow_t *rows;
     sheetRow_t *tail;
@@ -408,10 +414,36 @@ static cstring_t SheetListElement(cstring_t value, uint32_t index, char *buf, si
     return buf;
 }
 
+/* Sort rows by name, then by their place in the sheet, so a name's rows sit together in FS_FindSheetCell's order. */
+static int FS_CompareSheetRefs(void const *a, void const *b)
+{
+    sheetRef_t const *x = a, *y = b;
+    int order = strcmp(x->row->name, y->row->name);
+    return order ? order : (x->seq > y->seq) - (x->seq < y->seq);
+}
+
+/* Order groups by their name's first row in the sheet: the decoded rows keep the authored order. */
+static int FS_CompareSheetGroups(void const *a, void const *b)
+{
+    sheetRef_t const *x = *(sheetRef_t const *const *)a, *y = *(sheetRef_t const *const *)b;
+    return (x->seq > y->seq) - (x->seq < y->seq);
+}
+
+/* FS_FindSheetCell over one name's rows only: the first of them, in sheet order, that has the column. */
+static cstring_t FS_FindGroupCell(sheetRef_t const *group, uint32_t count, cstring_t column)
+{
+    FOR_LOOP(i, count) FOR_EACH_LIST(sheetField_t const, f, group[i].row->fields) if (!strcasecmp(f->name, column))
+        return f->value;
+    return NULL;
+}
+
+/* Decode each distinct row name once, its cells looked up as FS_FindSheetCell finds them (first table, first row,
+ * first field). The rows are grouped by name with one sort: the decoder used to scan every earlier name for each row
+ * and the whole sheet for each cell, which made DialogSounds.slk (2438 rows) take 0.3 s of every map load. */
 static void *FS_LoadSheetTyped(sheetTable_t const *sheet, slkField_t const *schema, size_t row_size, uint32_t *count_out)
 {
-    uint32_t capacity = 0, out_count = 0;
-    cstring_t *seen_names;
+    uint32_t capacity = 0, groups = 0;
+    sheetRef_t *refs, **starts;
     uint8_t *rows_out;
 
     if (count_out)
@@ -424,61 +456,43 @@ static void *FS_LoadSheetTyped(sheetTable_t const *sheet, slkField_t const *sche
     if (!capacity)
         return NULL;
 
-    seen_names = (cstring_t *)calloc(capacity, sizeof(*seen_names));
+    refs = (sheetRef_t *)malloc(capacity * sizeof(*refs));
+    starts = (sheetRef_t **)malloc(capacity * sizeof(*starts));
     rows_out = (uint8_t *)calloc(capacity, row_size);
-    if (!seen_names || !rows_out) {
+    if (!refs || !starts || !rows_out) {
         fprintf(stderr, "SLK: out of memory allocating %u decoded rows\n", capacity);
-        free(seen_names);
-        free(rows_out);
+        free(refs), free(starts), free(rows_out);
         return NULL;
     }
+    capacity = 0;
+    for (sheetTable_t const *table = sheet; table; table = table->next)
+        FOR_EACH_LIST(sheetRow_t const, row, table->rows) if (row->name && row->name[0])
+            refs[capacity] = (sheetRef_t){ .row = row, .seq = capacity }, capacity++;
+    qsort(refs, capacity, sizeof(*refs), FS_CompareSheetRefs);
+    FOR_LOOP(i, capacity) if (!i || strcmp(refs[i - 1].row->name, refs[i].row->name)) starts[groups++] = refs + i;
+    qsort(starts, groups, sizeof(*starts), FS_CompareSheetGroups);
 
-    for (sheetTable_t const *table = sheet; table; table = table->next) {
-        FOR_EACH_LIST(sheetRow_t const, row, table->rows) {
-            uint8_t *dst;
-            bool seen = false;
+    FOR_LOOP(g, groups) {
+        sheetRef_t const *group = starts[g];
+        cstring_t name = group->row->name;
+        uint32_t count = 1;
+        uint8_t *dst = rows_out + g * row_size;
 
-            if (!row->name || !row->name[0])
+        while (group + count < refs + capacity && !strcmp(group[count].row->name, name)) count++;
+        for (slkField_t const *field = schema; field->column; field++) {
+            char element[MAX_PATHLEN];
+            cstring_t value = field->column[0] ? FS_FindGroupCell(group, count, field->column) : name;
+            if (!value) value = field->default_value;
+            if (!value)
                 continue;
-            FOR_LOOP(i, out_count) {
-                if (!strcmp(seen_names[i], row->name)) {
-                    seen = true;
-                    break;
-                }
-            }
-            if (seen)
-                continue;
-
-            seen_names[out_count] = row->name;
-            dst = rows_out + out_count * row_size;
-
-            for (slkField_t const *field = schema; field->column; field++) {
-                cstring_t value;
-                char element[MAX_PATHLEN];
-                uint8_t *field_dst = dst + field->offset;
-
-                if (!field->column[0]) {
-                    SheetSetTypedField(field_dst, field->type, row->name, field->column);
-                    continue;
-                }
-                value = FS_FindSheetCell(sheet, row->name, field->column);
-                if (!value) value = field->default_value;
-                if (!value)
-                    continue;
-                if (field->list) value = SheetListElement(value, field->list, element, sizeof(element));
-                SheetSetTypedField(field_dst, field->type, value, field->column);
-            }
-            out_count++;
+            if (field->column[0] && field->list) value = SheetListElement(value, field->list, element, sizeof(element));
+            SheetSetTypedField(dst + field->offset, field->type, value, field->column);
         }
     }
 
-    free(seen_names);
-    if (!out_count) {
-        free(rows_out);
-        return NULL;
-    }
+    free(refs), free(starts);
     if (count_out)
-        *count_out = out_count;
+        *count_out = groups;
     return rows_out;
 }
 

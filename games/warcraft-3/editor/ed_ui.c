@@ -37,10 +37,12 @@
 #include "ed_select.h"
 #include "ed_clip.h"
 #include "ed_sym.h"
+#include "ed_mapcheck.h"
 #include "ed_group.h"
 #include "ed_unit.h"
 #include "ed_viewsel.h"
 #include "ed_melee.h"
+#include "ed_meleetoast.h"
 #include "ed_filecmd.h"
 #include "ed_import.h"
 #include "ed_sound.h"
@@ -161,6 +163,9 @@ static edItem_t const ed_module_items[] = {
     { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
 };
 
+/* The Advanced menu's rows after its items: the Symmetry modes, then Map Check. */
+static void Ed_AdvancedMore(void) { Ed_SymMenu(), Ed_MapCheckMenu(); }
+
 #define ED_MENUS 7 // File, Edit, View, Layer, Scenario, Advanced, Module: World Editor's order, as far as it goes
 static struct {
     edString_t title;
@@ -174,7 +179,7 @@ static struct {
     { S_MENU_VIEW, NULL, LAYER_COUNT + 3 + ED_GRID_ROWS }, /* and click helpers, Snap to Game Camera, View Entire Map, grid */
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
-    { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items), Ed_SymMenu, ED_SYM_ROWS },
+    { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items), Ed_AdvancedMore, ED_SYM_ROWS + ED_MAPCHECK_ROWS },
     { S_MENU_MODULE, ed_module_items, sizeof(ed_module_items) / sizeof(*ed_module_items) },
 };
 
@@ -954,6 +959,7 @@ void Ed_UIFrame(void) {
     Ed_WorkspaceDrawDocks();
     Ed_StartFrame(); /* the centre while no map is open (ed_start.c) */
     Ed_TestMapFrame(); /* the options' pop-over, over the docks it hangs across */
+    Ed_MeleeFrame(); /* the melee toast goes once the map moved on from its edit (ed_meleetoast.c) */
     Ed_Palette();
     Ed_MiniWindow();
     Ed_MenuBar();
@@ -972,6 +978,7 @@ void Ed_UIFrame(void) {
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
     else if (ed.dialog == DLG_TABLES) Ed_TablesFrame();
+    else if (ed.dialog == DLG_MELEE) Ed_MeleeWhyFrame(); /* the melee toast's What changes? (ed_meleetoast.c) */
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
     else if (ed.dialog == DLG_MODULE) ed.dialog = Ed_ImportDialog() || Ed_SoundDialog() ? ed.dialog : DLG_NONE;
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();

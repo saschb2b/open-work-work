@@ -365,7 +365,7 @@ static bool brewmaster_split_start(edict_t *hero, uint32_t code) {
     if (hero->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
-        if (!client->connected || !(hero->selected & (1u << client->ps.number))) continue;
+        if (!client->connected || !(hero->selected & G_ClientSelectionMask(client))) continue;
         G_DeselectEntity(client, hero);
         FOR_LOOP(j, 3) G_SelectEntity(client, spawned[j]);
         G_SyncClientSelection(client);

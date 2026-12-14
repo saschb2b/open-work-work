@@ -6918,9 +6918,9 @@ TEST(wc3_spell, force_of_nature_consumes_required_area_trees_for_treants) {
 		caster->unit_state->ranks[0] = MAKE(heroability_t,
 			.code = MAKEFOURCC('A','E','f','n'), .level = rank);
 
+		T_ASSERT(!S_AbilityMessage(caster, A_VALIDATE, &call)); /* no tree; fewer is enough (#1374) */
 		for (i = 0; i + 1 < counts[rank - 1]; i++)
 			trees[i] = force_nature_test_tree(center_x + ((float)i - 1.0f) * spacing, 0.0f);
-		T_ASSERT(!S_AbilityMessage(caster, A_VALIDATE, &call));
 		trees[counts[rank - 1] - 1] = force_nature_test_tree(center_x + areas[rank - 1] * 0.5f, 0.0f);
 		outside = force_nature_test_tree(center_x + areas[rank - 1] + 32.0f, 0.0f);
 #if !BZ_COMPAT_WORKAROUNDS

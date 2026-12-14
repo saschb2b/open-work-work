@@ -371,7 +371,7 @@ void SV_ReapZombieClients(void) {
 }
 
 /* Reuse free holes before extending the client array's high-water bound. */
-static client_t *SV_AllocClientSlot(uint32_t *clientnum) {
+client_t *SV_AllocClientSlot(uint32_t *clientnum) {
     uint32_t limit = MIN(ge->max_clients, MAX_CLIENTS);
     SV_ReapZombieClients();
     FOR_LOOP(i, svs.num_clients) {
@@ -398,8 +398,10 @@ static void SV_DropClientNotify(client_t *cl, bool notify) {
     /* A shared seat's player stays in the game while another of its connections plays it: the game, which knows one
      * client, would have its player leave (a campaign's defeat) when the second machine quit. */
     if (cl->state == cs_spawned && cl->edict && !SV_SeatShared(cl)) ge->ClientDisconnect(cl->edict);
+    else if (cl->state == cs_spawned) SV_ClientView(cl, CLIENT_VIEW_GONE); /* its camera and selection go with it */
     SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
     SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
+    SV_DelayStop(cl);
     SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
     if (notify) {
         MSG_WriteByte(&cl->netchan.message, svc_disconnect);
@@ -424,70 +426,6 @@ static void SV_ClearLobbyClients(void) {
         memset(&svs.clients[i], 0, sizeof(svs.clients[i]));
     }
     svs.num_clients = 0;
-}
-
-typedef struct {
-    netadr_t addr;
-    uint32_t clientnum;
-    uint32_t playernum;
-    uint32_t lobby_slot;
-    uint32_t connect_attempt;
-    char userinfo[256];
-    UINAME name;
-} savedLobbyClient_t;
-
-static uint32_t SV_SaveLobbyClients(savedLobbyClient_t *saved, uint32_t max_saved) {
-    uint32_t count = 0;
-
-    if (sv.state != ss_lobby || !saved || max_saved == 0) {
-        return 0;
-    }
-    FOR_LOOP(i, svs.num_clients) {
-        client_t *cl = &svs.clients[i];
-
-        if (cl->state != cs_connected && cl->state != cs_spawned) {
-            continue;
-        }
-        if (count >= max_saved) {
-            break;
-        }
-        saved[count].addr = cl->netchan.remote_address;
-        saved[count].clientnum = i;
-        saved[count].playernum = cl->playernum;
-        saved[count].lobby_slot = cl->lobby_slot;
-        saved[count].connect_attempt = cl->connect_attempt;
-        snprintf(saved[count].userinfo, sizeof(saved[count].userinfo), "%s", cl->userinfo);
-        snprintf(saved[count].name, sizeof(saved[count].name), "%s", cl->name);
-        count++;
-    }
-    return count;
-}
-
-static void SV_RestoreLobbyClients(savedLobbyClient_t const *saved, uint32_t count) {
-    if (!saved || count == 0) {
-        SV_ClientConnect();
-        return;
-    }
-    uint32_t client_limit = MIN(ge->max_clients, MAX_CLIENTS);
-    FOR_LOOP(i, count) {
-        client_t *cl;
-        uint32_t clientnum = saved[i].clientnum;
-
-        if (clientnum >= client_limit) continue;
-        cl = &svs.clients[clientnum];
-        memset(cl, 0, sizeof(*cl));
-        cl->state = cs_connected;
-        cl->lastframe = (uint32_t)-1;
-        cl->netchan.remote_address = saved[i].addr;
-        cl->playernum = saved[i].playernum;
-        cl->lobby_slot = saved[i].lobby_slot;
-        cl->connect_attempt = saved[i].connect_attempt;
-        snprintf(cl->userinfo, sizeof(cl->userinfo), "%s", saved[i].userinfo);
-        snprintf(cl->name, sizeof(cl->name), "%s", saved[i].name);
-        SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
-        Netchan_OutOfBandPrint(NS_SERVER, saved[i].addr, "client_connect %d", BZ_PROTOCOL_VERSION);
-        svs.num_clients = MAX(svs.num_clients, clientnum + 1);
-    }
 }
 
 void SV_ClientConnect(void) {
@@ -768,8 +706,8 @@ bool SV_ExecuteSessionTransition(sessionRequest_t const *request, void (*before_
 }
 
 void SV_Map(cstring_t mapFilename) {
-    savedLobbyClient_t lobby_clients[MAX_CLIENTS];
-    uint32_t num_lobby_clients;
+    savedLobbyClient_t lobby_clients[MAX_CLIENTS], seat_guests[MAX_CLIENTS];
+    uint32_t num_lobby_clients, num_guests = 0;
     bool had_lobby;
     Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
 
@@ -785,11 +723,17 @@ void SV_Map(cstring_t mapFilename) {
     SV_ReplayStop(); /* the game being left is LastReplay.owr now */
     had_lobby = sv.state == ss_lobby && svs.lobby.active;
     num_lobby_clients = SV_SaveLobbyClients(lobby_clients, MAX_CLIENTS);
-    /* TODO: a game's next level (a campaign's ChangeLevel) carries only this machine's client (#1319). The
-     * others were forgotten without a word and waited for a timeout; they are told the game is over. */
+    /* A game's next level (a campaign's ChangeLevel) carries this machine's client and the guests that share its
+     * player, as Q2 reconnects its clients at a map change: the co-op campaign's guest got svc_disconnect after the
+     * first mission (#1319). A player of a seat of its own has no place in a campaign's next level; it was forgotten
+     * without a word and waited for a timeout, and is told the game is over. */
     FOR_LOOP(i, had_lobby ? 0 : svs.num_clients) {
         client_t *cl = &svs.clients[i];
         if (cl->state < cs_connected || cl->netchan.remote_address.type == NA_LOOPBACK) continue;
+        if (SV_SeatGuest(cl)) {
+            SV_SaveClient(&seat_guests[num_guests++], i);
+            continue;
+        }
         MSG_WriteByte(&cl->netchan.message, svc_disconnect);
         Netchan_Transmit(NS_SERVER, &cl->netchan);
     }
@@ -805,6 +749,7 @@ void SV_Map(cstring_t mapFilename) {
     SZ_Init(&sv.multicast, sv.multicast_buf, MAX_MSGLEN);
     SV_SetConfigString(CS_MAXCLIENTS, "", 1);
     SV_RestoreLobbyClients(lobby_clients, num_lobby_clients);
+    SV_RestoreSeatGuests(seat_guests, num_guests);
     /* Loading resources must be indexed and presented before synchronous world loading, not after it. */
     if (!ge->PrepareMap(mapFilename)) {
         fprintf(stderr, "SV_Map: loading presentation failed for %s\n", mapFilename);

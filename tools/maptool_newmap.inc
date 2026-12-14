@@ -132,7 +132,8 @@ static void MapTool_String(stbIniCache_t const *ini, cstring_t key, char *out) {
         if (!(next = Stb_IniCacheFind(ini, "WorldEditStrings", value))) break;
         value = next;
     }
-    if (!value) printf("newmap: World Editor's strings have no %s; the map takes the key\n", key), value = key;
+    /* on stderr: -trigtext's stdout is the triggers' text (it was "newmap:" on stdout when only -newmap asked) */
+    if (!value) fprintf(stderr, "maptool: World Editor's strings have no %s; the key stands for it\n", key), value = key;
     size_t const len = strlen(value), quoted = len >= 2 && value[0] == '"' && value[len - 1] == '"';
     snprintf(out, MAPTOOL_TEXT, "%.*s", (int)(len - 2 * quoted), value + quoted);
 }

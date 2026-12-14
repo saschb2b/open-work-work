@@ -17,6 +17,7 @@ bool Com_ServerWorkerBusy(void) { return false; }
 #include "../renderer/mdx/r_mdx.h"
 #include "../menu/menu_dialog.h"
 #include "../menu/menu_screen.h"
+#include "../menu/map_search.h"
 #include "../common/minimap_render.h"
 #include "../common/campaign_progress.h"
 #include "../common/difficulty.h"
@@ -78,6 +79,7 @@ static int test_vid_native = -1;
 static cstring_t test_campaign_visibility;
 #define test_campaign_progress_path Test_TempPath("campaign-progress-menu-test.orcp")
 #define test_profile_path Test_TempPath("profiles-menu-test.txt")
+#define test_map_catalog_path Test_TempPath("maplist-menu-test.txt")
 static char test_player_name[64] = "Player"; // the `name` cvar: the chosen single-player profile
 static vec2_t test_mouse_pos;
 static cstring_t test_map = "";
@@ -125,6 +127,17 @@ void Sys_Quit(void) {}
 /* Test files are not on disk, so nothing keys a per-map cache: the map pane verifies each read anew. */
 static bool test_fs_file_time(cstring_t file_name, int64_t *mtime) { (void)file_name, (void)mtime; return false; }
 
+/* The client's FS_WriteFile, on a real file (the map catalog's cache in the test's temporary folder). */
+static bool test_fs_write_file(cstring_t path, void const *data, int size) {
+    FILE *f = fopen(path, "wb");
+    bool const ok = f && fwrite(data, 1, (size_t)size, f) == (size_t)size;
+    if (f) fclose(f);
+    return ok;
+}
+
+/* No maps on disk unless a test lists its own: the map catalog scans on every map screen. */
+static int test_fs_no_maps(cstring_t path, cstring_t ext, string_t out, int size) { (void)path, (void)ext; if (size > 0) *out = '\0'; return 0; }
+
 static int test_font_index(cstring_t name, uint32_t size) { (void)name; (void)size; return 1; }
 
 /* Two output devices, as a machine with speakers and a headset has. */
@@ -144,6 +157,8 @@ static void test_command_imports(void) {
     mi.PlayAmbient = test_play_ambient;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
     mi.FS_FileTime = test_fs_file_time;
+    mi.FS_WriteFile = test_fs_write_file;
+    mi.FS_GetFileList = test_fs_no_maps;
     mi.MapHeaderName = FS_MapHeaderName;
     mi.FontIndex = test_font_index;
     mi.AudioDevice = test_audio_device;
@@ -839,7 +854,8 @@ TEST(menu_fdf, single_player_profile_list_reads_the_user_file) {
 
 static void test_user_path(cstring_t rel, string_t out, uint32_t out_size) {
     if (!out || !out_size) return;
-    snprintf(out, out_size, "%s", rel && !strcmp(rel, "profiles.txt") ? test_profile_path : test_campaign_progress_path);
+    snprintf(out, out_size, "%s", rel && !strcmp(rel, "profiles.txt") ? test_profile_path
+                                : rel && !strcmp(rel, MAP_CATALOG_CACHE) ? test_map_catalog_path : test_campaign_progress_path);
 }
 
 /* Glue tests start with the default `name` already a profile, so Single Player opens on its main panel. */
@@ -872,6 +888,7 @@ static void load_ui_files(cstring_t const *file_names, size_t count) {
 static void reset_ui_state(void) {
     UI_ClearTemplates();
     UI_ClearTextures();
+    MapCatalog_Reset(), remove(test_map_catalog_path); /* each test lists its own maps, none from an earlier one */
     captured_image_path = NULL;
     captured_model_path = NULL;
     captured_command[0] = '\0';

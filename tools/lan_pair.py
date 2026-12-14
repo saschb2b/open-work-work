@@ -21,6 +21,8 @@ network.md, "LAN rejoin".
 With --observe-late the host checks Full Observers and Join In Progress, and once the game runs a third instance
 (Watcher, native, never in the lobby) joins it from the LAN list as an observer: the host seats it on an empty map
 player, it enters as an observer and orders nothing (docs/games/warcraft-3/observers.md, "Joining a game in progress").
+With --observe-delay MINUTES the host also picks that Observer Delay, and the run checks that the observer's first
+snapshot comes that long after its begin and names the host's game time of its begin ("Broadcast delay").
 
 Instances are driven through com_cmdfile (menu clicks need OWW_UI_TEST=1) and checked through their logs.
   native            build/bin/openwarcraft3 with the data in .wc3data / $WC3DATA
@@ -256,6 +258,13 @@ def move_within_force(host: Instance, guest: Instance, slot: str, team: str, che
         shoot_pair(host, guest, "-moved", "after the move")
 
 
+def other_team(own: str, host_team: str, teams: int) -> str:
+    """The team the guest moves to: neither its own nor the host's, or the host refuses Start with every player on
+    one team (a 1v1 moved the guest onto the host's team); a map of two teams leaves only the host's."""
+    free = [str(t) for t in range(max(teams, 2)) if str(t) not in (own, host_team)]
+    return free[0] if free else ("1" if own == "0" else "0")
+
+
 def pick_own_slot(host: Instance, guest: Instance, check) -> None:
     """The guest picks Orc, then a team, on its own slot, and the host's lobby shows each (issue #572): another team
     on a free map; on a map's custom forces (WarChasers) its own force, which moves it to the force's next open slot
@@ -273,7 +282,10 @@ def pick_own_slot(host: Instance, guest: Instance, check) -> None:
         shoot_team_popup(guest, slot)
         move_within_force(host, guest, slot, team, check)
         return
-    guest.command(f"menu_game_setup_slot_team {slot} {1 if team == '0' else 0}")
+    host_team = re.findall(r'client lobby slot \d+ local: .* team=(\d+) ', host.log())
+    teams = re.findall(r"CL_ParseLobbySetup: .* teams=(\d+)", guest.log())
+    guest.command(f"menu_game_setup_slot_team {slot} "
+                  f"{other_team(team, host_team[-1] if host_team else '0', int(teams[-1]) if teams else 0)}")
     check(f"the host sees {guest.name} move from team {int(team) + 1}",
           host.wait(rf'client lobby slot {slot}: .* race=orc team=(?!{team}\b)\d+ .*name="{guest.name}"', 15))
 
@@ -394,10 +406,14 @@ def watch_to_the_end(host: Instance, guest: Instance, run_dir: Path, check) -> N
     print(f"     screenshot {host.name} at the end: {host.screenshot(run_dir, '-end') or 'none'}")
 
 
-def observe_late(host: Instance, late: Instance, run_dir: Path, check) -> None:
+OBSERVER_DELAY_ROWS = {0: 0, 1: 1, 2: 2, 5: 3}  # --observe-delay minutes -> Observer Delay popup row
+
+
+def observe_late(host: Instance, late: Instance, run_dir: Path, check, delay_minutes: int = 0) -> None:
     """--observe-late (issue #557): the host checked Join In Progress, so a player who was never in the lobby joins
     the running game from the LAN list. The host seats it on an empty map player; it enters as an observer, sees the
-    game (its screenshot) and orders nothing."""
+    game (its screenshot) and orders nothing. Under the host's Observer Delay (issue #1261) its first snapshot comes
+    that long after its begin and shows the game as it was then: its game time is the host's at the begin."""
     name = re.escape(late.name)
     late.start()
     check(f"{late.name} at the main menu", late.wait(r"UI_SetScreen: \(null\) -> main", 90))
@@ -412,8 +428,27 @@ def observe_late(host: Instance, late: Instance, run_dir: Path, check) -> None:
           host.wait(rf"SV_DirectConnect: {name} joins as an observer on player \d+", 30))
     check(f"{late.name} entered as an observer", host.wait(rf'G_ClientBegin: .* observer=1 name="{name}"', 180))
     check(f"{late.name} entered the game", late.wait(r"CL_SendBegin: sending begin", 60))
+    if delay_minutes:
+        observe_delayed(host, late, delay_minutes * 60, check)
     check(f"{late.name} has no unit to order", not controls_units(host, late))
     print(f"     screenshot {late.name} watching: {late.screenshot(run_dir, '-watching') or 'none'}")
+
+
+def observe_delayed(host: Instance, late: Instance, seconds: int, check) -> None:
+    """The delayed observer's first snapshot: none before `seconds` of real time since its begin, then one whose game
+    time is the host's at the begin (within a second's frames), so it shows the game as it was `seconds` ago."""
+    begun = time.time()
+    seated = re.search(rf"SV_Delay: {re.escape(late.name)} watches player \d+'s seat {seconds} s behind the game "
+                       r"from game time (\d+) ms", host.log())
+    if not check(f"the host delays {late.name} by {seconds} s", seated is not None):
+        return
+    first = r"CL_ParseFrame: first snapshot, frame -?\d+ at game time (\d+) ms"
+    check(f"{late.name} sees nothing before the delay", not late.wait(first, max(seconds - 5, 1)))
+    shown = late.wait(first, 30) and re.search(first, late.log())
+    if not check(f"{late.name}'s first snapshot came after {time.time() - begun:.0f} s", bool(shown)):
+        return
+    check(f"its game time {shown.group(1)} ms is the host's at the begin, {seated.group(1)} ms",
+          abs(int(shown.group(1)) - int(seated.group(1))) <= 1000)
 
 
 def replay_to_guest(host: Instance, guest: Instance, check) -> None:
@@ -687,6 +722,20 @@ def game_status(host: Instance, asker: Instance) -> tuple[float, bool] | None:
     return None
 
 
+MACHINE_VIEW = re.compile(r"STATUS .* camera=(-?\d+),(-?\d+) selected=(\S+)")
+
+
+def machine_view(host: Instance, asker: Instance) -> tuple[int, int, set[int]] | None:
+    """`asker`'s own camera point and selected unit numbers, from `status` in the host's log: on a shared seat each
+    machine has its own (g_views.c)."""
+    done = len(MACHINE_VIEW.findall(host.log()))
+    asker.command("cmd status")
+    if not wait_until(lambda: len(MACHINE_VIEW.findall(host.log())) > done, 15):
+        return None
+    x, y, picked = MACHINE_VIEW.findall(host.log())[-1]
+    return int(x), int(y), set() if picked == "-" else {int(n) for n in picked.split(",")}
+
+
 def pause_and_resume(host: Instance, guest: Instance, run_dir: Path, check) -> None:
     """The guest pauses from its game menu, the game time stops for everyone, the host resumes and it runs again
     (issue #554)."""
@@ -808,6 +857,7 @@ def load_game(host: Instance, guest: Instance, run_dir: Path, check) -> None:
 
 
 COOP_UNIT_TYPES = ("Hart", "hfoo", "hpea", "hkni", "hrif", "Hpal", "Huth")  # Human01's own units, a hero first
+COOP_NEXT_MISSION = "Maps\\Campaign\\Human02.w3m"  # what Human01's victory leads to; in War3.mpq, so no download
 
 
 def player_units(log: str, player: int) -> dict[int, tuple[str, int, int]]:
@@ -831,7 +881,9 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
     """Both machines play the one campaign player, map player `player` (docs/games/warcraft-3/coop-campaign.md):
     the host skips the intro
     cinematic, each machine selects one of the player's units and orders it 384 units east, and the host's `units`
-    shows both moved. Then the guest leaves, and the host's player stays in the game."""
+    shows both moved. Each machine then pans elsewhere, and `status` from each shows its own camera and selection
+    (#1318), and each says a line, which names the person who typed it (#1322). The host then changes level to Human02: the guest follows onto the same player and orders a unit there
+    (#1319). Then the guest leaves, and the host's player stays in the game."""
     host.command("cmd cinematic stop")
     time.sleep(6)
 
@@ -855,8 +907,52 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
         code, x, _ = before[number]
         check(f"{inst.name}'s order moved the player's {code} ({number})",
               number in after and after[number][1] - x > 128)
+    # Each machine keeps its own camera and selection (#1318): the guest looks at its unit, the host 1024 west of its.
+    goals = {}
+    for inst, number, dx in ((guest, picked[0], 0), (host, picked[1], -1024)):
+        _, x, y = after.get(number, before[number])
+        goals[inst.name] = (x + dx, y)
+        inst.command(f"cmd camera move {x + dx} {y}")
+    time.sleep(3)
+    for inst, mine, other in ((guest, picked[0], picked[1]), (host, picked[1], picked[0])):
+        view = machine_view(host, inst)
+        print(f"     {inst.name}'s view: {view}")
+        check(f"{inst.name} keeps its own selection ({mine}, not {other})",
+              view is not None and mine in view[2] and other not in view[2])
+        gx, gy = goals[inst.name]
+        check(f"{inst.name} keeps its own camera ({gx}, {gy})",
+              view is not None and abs(view[0] - gx) <= 64 and abs(view[1] - gy) <= 64)
+    # Chat (#1322): a line typed on either machine names the person at it, the guest's too, in the player's colour;
+    # the screenshots show both lines on both machines.
+    guest.command("cmd say lanpair-guest-line")
+    host.command("cmd say lanpair-host-line")
+    time.sleep(2)
     for inst in (host, guest):
         print(f"     screenshot {inst.name} co-op: {inst.screenshot(run_dir, '-coop') or 'none'}")
+    # The next mission (#1319): the host changes level, as a campaign's ChangeLevel does, and the guest follows it onto
+    # the one player the next map gives the host.
+    spawned, begun = host.log().count("G_ClientBegin: "), guest.log().count("CL_SendBegin: sending begin")
+    host.command(f"map {COOP_NEXT_MISSION}")
+    if not check("both machines began the next mission", host.wait(r"G_ClientBegin: ", 180, count=spawned + 2)):
+        return
+    check(f"{guest.name} followed the host into it", guest.wait(r"CL_SendBegin: sending begin", 60, count=begun + 1))
+    seats = re.findall(r"^G_ClientBegin: edict=\d+ player=(\d+)", host.log(), re.M)[-2:]
+    if not check(f"both began on one player ({', '.join(seats)})", len(set(seats)) == 1):
+        return
+    player = int(seats[-1])  # units() reads it
+    host.command("cmd cinematic stop")
+    time.sleep(6)
+    before = units()
+    picked = coop_units(before, 1)
+    if check("the next mission's player has a unit to order", len(picked) == 1):
+        code, x, y = before[picked[0]]
+        guest.command(f"cmd select {picked[0]}", f"cmd smartpoint {x + 384} {y}")
+        time.sleep(8)
+        after = units()
+        check(f"{guest.name}'s order moved the player's {code} ({picked[0]}) in the next mission",
+              picked[0] in after and after[picked[0]][1] - x > 128)
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} next mission: {inst.screenshot(run_dir, '-next') or 'none'}")
     guest.stop()
     time.sleep(4)
     log = host.log()
@@ -897,6 +993,9 @@ def main() -> int:
     ap.add_argument("--observe-late", action="store_true",
                     help="Full Observers with Join In Progress: once the game runs, a third player (Watcher, native) "
                          "joins it from the LAN list as an observer, sees it and orders nothing")
+    ap.add_argument("--observe-delay", type=int, choices=sorted(OBSERVER_DELAY_ROWS), default=0, metavar="MINUTES",
+                    help="with --observe-late: the host's Observer Delay (0, 1, 2 or 5 minutes); the observer's first "
+                         "snapshot comes that long after its begin and shows the host's game time of then")
     ap.add_argument("--projector", action="store_true",
                     help="fill eight seats first, then join as Projector and check the recorded observer feed")
     ap.add_argument("--on-defeat", action="store_true",
@@ -930,8 +1029,11 @@ def main() -> int:
     ap.add_argument("--coop-campaign", action="store_true",
                     help="co-op campaign (issue #558): the host serves Human01 (taken from the data unless --map), "
                          "the first guest joins its Share Units row, both order the one campaign player's units, "
-                         "then the guest leaves and the host plays on")
+                         "the host changes level to Human02 and the guest follows, then the guest leaves and the "
+                         "host plays on")
     args = ap.parse_args()
+    if args.observe_delay and not args.observe_late:
+        ap.error("--observe-delay is the Observer Delay of --observe-late")
     args.save = args.save or args.load
     if (args.slow_host or args.rejoin_button) and not hasattr(signal, "SIGSTOP"):
         ap.error("--slow-host and --rejoin-button freeze the host with SIGSTOP, which Windows does not have")
@@ -985,6 +1087,9 @@ def main() -> int:
         if late:  # Full Observers, then Join In Progress under it (a click: the command reads the checkbox it toggled)
             host.command("menu_lan_advanced 1", "menu_advanced_observers 0")
             check("host checked Join In Progress", host.click("JoinInProgressCheckBox"))
+            if args.observe_delay:
+                host.command(f"menu_advanced_delay {OBSERVER_DELAY_ROWS[args.observe_delay]}")
+                print(f"     screenshot host's Advanced Options: {host.screenshot(run_dir, '-advanced') or 'none'}")
             host.command("menu_lan_advanced 0")
         if args.on_defeat:  # row 1: Observers on Defeat
             host.command("menu_lan_advanced 1", "menu_advanced_observers 1", "menu_lan_advanced 0")
@@ -1117,7 +1222,7 @@ def main() -> int:
         if args.rejoin_button:
             rejoin_button(host, guests[0], run_dir, check)
         if late:
-            observe_late(host, late[0], run_dir, check)
+            observe_late(host, late[0], run_dir, check, args.observe_delay)
     finally:
         if not args.keep:
             for inst in [*late, *guests, host]:

@@ -188,7 +188,8 @@ it overflowed). The rest of this section applies to `NA_IP`.
   stale, duplicated or overtaken packets, and acknowledgements for packets never sent, so the game never parses the same
   unreliable data twice or out of order. Out-of-band packets (`-1` marker) are untouched.
 - **Sessions.** Every `client_connect` starts a new netchan session on both ends: the server rebuilds or resets the slot
-  (`SV_Map` -> `SV_RestoreLobbyClients` when a lobby starts its game, `SV_DirectConnect` for a repeated connect from the same
+  (`SV_Map` -> `SV_RestoreLobbyClients` when a lobby starts its game, `SV_RestoreSeatGuests` for a shared seat's guests at
+  a running game's level change, `SV_DirectConnect` for a repeated connect from the same
   address, which also forgets the old session's delta bases via `SV_ResetDeltaBase`), and the client resets in
   `CL_ClearState`, which `CL_ConnectionlessPacket` runs on that reply. Before this the client kept its lobby sequence
   numbers, so after a UDP lobby started the game each side dropped the other's packets as stale and startup deadlocked
@@ -694,8 +695,14 @@ the game makes it an observer. Retail's behaviour and the flow are in
 A lobby slot's team byte may be `LOBBY_TEAM_SHARED` (254): the row plays the map player of the row that plays it.
 Every connection of one player is seated on the game's one client entity for it; `PF_Unicast`, owner sounds and
 minimap pings go to each (`FOR_SEAT_CLIENTS`), and a connection's drop reaches the game (`ClientDisconnect`, rejoin
-holds) only when it was the player's last (`SV_SeatShared`). The co-op campaign uses it:
-[co-op campaign](../games/warcraft-3/coop-campaign.md).
+holds) only when it was the player's last (`SV_SeatShared`). Each connection of a shared seat is a view of the client
+(`client_t.view`, the first to begin is 0): the server names it to the game around that connection's input, commands,
+begin, snapshot and game datagram (`game_export.ClientView`, `SV_ClientView` in `server/sv_send.c`), and the game sends
+what follows one machine's selection or camera to that machine alone (`game_import.UnicastView`); the wire is unchanged.
+A running game's level change (`SV_Map` from `ss_game`) carries the remote connections on the local client's player
+(`SV_SeatGuest`): each is asked to connect again on the player the local client gets in the next map, as a lobby's
+clients are at its start; any other remote connection gets `svc_disconnect`.
+The co-op campaign uses it: [co-op campaign](../games/warcraft-3/coop-campaign.md).
 
 ## Observers joining a running game
 
@@ -707,6 +714,14 @@ and the client goes through the rejoin's signon (map download if needed, `new`, 
 never offers a number a client holds or a rejoin token names. No message and no field changed, so no protocol bump:
 an older client skips the key, and an older host never sends it. The game's side and the tests are in
 [observers and referees](../games/warcraft-3/observers.md#joining-a-game-in-progress).
+
+Under the host's Observer Delay such an observer is a delayed client (`server/sv_delay.c`): from its `begin` on, what
+the game unicasts and multicasts it goes into a delay line (`SV_ClientMessage`) with the game datagram and a snapshot
+a builder client makes of the world now, and the record comes out `delay` of real time later through
+`SV_QueueFrameWithDatagram`, under the frame number and game time it was built for (`clientFrame_t.time`). Its
+acknowledgements and delta bases are the ordinary ones over the released frames. Configstrings and its own camera stay
+live. The wire did not change, so no protocol bump: the delay is two more bits of the lobby's options word
+([broadcast delay](../games/warcraft-3/observers.md#broadcast-delay)).
 
 ## Chat targets (protocol 48)
 

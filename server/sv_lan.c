@@ -369,6 +369,7 @@ static uint64_t SV_RejoinRandom(void) {
 /* A new game gets a new id and forgets every token; SV_Shutdown clears it to "no LAN game". */
 void SV_RejoinReset(bool new_game) {
     FOR_LOOP(i, MAX_PLAYERS) if (svs.rejoin.players[i].token) Online_HoldPeer(&svs.rejoin.players[i].address, false);
+    FOR_LOOP(i, MAX_CLIENTS) SV_DelayStop(&svs.clients[i]); /* a delayed observer watches no other game */
     memset(&svs.rejoin, 0, sizeof(svs.rejoin));
     FOR_LOOP(i, MAX_PLAYERS) svs.rejoin.players[i].client = MAX_CLIENTS;
     if (new_game) svs.rejoin.game = SV_RejoinRandom();

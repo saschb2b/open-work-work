@@ -103,6 +103,7 @@ typedef struct {
     frameDef_t *settings_label;
     frameDef_t *browse_button; /* Online Maps (screens/map_browser.c), below Game Settings */
     frameDef_t *folder_button; /* Maps Folder (screens/lan_join.c), below Online Maps */
+    frameDef_t *search_box;    /* the map list's search (screens/map_filter.c), below Game Settings */
     /* Skirmish.fdf's MapInfoPanel/AdvancedOptionsPanel: the button under the map description swaps the map info for
      * AdvancedOptionsPane.fdf (advanced_options.c) in the same place; drawn beside GameChatroom on the custom game. */
     Skirmish_t skirmish_frames;
@@ -1326,6 +1327,11 @@ static void GameSetup_EnsureSkirmishFrames(void) {
         UI_SetPoint(setup.browse_button, FRAMEPOINT_TOPLEFT, setup.root, FRAMEPOINT_TOPLEFT, 0.015f, -0.078f);
     if (!setup.folder_button && (setup.folder_button = LAN_MapsFolderButton(setup.root)))
         UI_SetPoint(setup.folder_button, FRAMEPOINT_TOPLEFT, setup.root, FRAMEPOINT_TOPLEFT, 0.015f, -0.115f);
+    /* the five rows leave no room above the list: the search sits in the column beside it, under Game Settings */
+    if (!setup.search_box && (setup.search_box = MapFilter_SearchBox(setup.root, "SkirmishMapSearchBox"))) {
+        UI_SetSize(setup.search_box, 0.14f, 0.028f);
+        UI_SetPoint(setup.search_box, FRAMEPOINT_TOPLEFT, setup.root, FRAMEPOINT_TOPLEFT, 0.015f, -0.047f);
+    }
     if (!setup.settings_label) {
         setup.settings_label = UI_Spawn(FT_TEXT, setup.root);
         if (setup.settings_label) {
@@ -1403,6 +1409,7 @@ static void GameSetup_ApplyLayout(void) {
     UI_SetHidden(setup.settings_label, !skirmish);
     UI_SetHidden(setup.browse_button, !skirmish);
     UI_SetHidden(setup.folder_button, !skirmish);
+    UI_SetHidden(setup.search_box, !skirmish);
     UI_SetHidden(setup.frames.ChatTextArea, skirmish);
     UI_SetHidden(setup.frames.ChatEditBox, skirmish);
     UI_SetHidden(setup.frames.ChatScrollBar, skirmish);
@@ -1495,7 +1502,7 @@ static void GameSetup_Shutdown(void) {
 }
 
 static void GameSetup_Refresh(int msec) {
-    if (setup.skirmish) LAN_AnimateMapList(msec);
+    if (setup.skirmish) LAN_AnimateMapList(msec), MapFilter_Follow(setup.search_box);
     GameSetup_FollowScrollBar();
     GameSetup_UpdateStartButton();
     if (!strcmp(mi.Cvar_String("online_mode", "0"), "1") && mi.Online_Status)
@@ -1517,7 +1524,7 @@ static void GameSetup_KeyEvent(int key, bool down) {
     if (!down) {
         return;
     }
-    if (setup.skirmish && LAN_MapListKeyEvent(key)) {
+    if (setup.skirmish && (MapFilter_KeyEvent(key) || LAN_MapListKeyEvent(key))) {
         return;
     }
     if (key == 27 && !GameSetup_CountdownLocks(BZ_LOBBY_COUNTDOWN_CANCEL_LOCK)) { /* Escape is Cancel, also its lock */

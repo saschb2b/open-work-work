@@ -232,8 +232,8 @@ typedef struct {
 } edDoc_t;
 
 typedef struct { edLayer_t layer; int32_t index; } edPick_t;
-/* DRAG_OBJECT: ed_region.c's; DRAG_SELECT: ed_select.c's rectangle */
-typedef enum { DRAG_NONE, DRAG_PAN, DRAG_MOVE, DRAG_BRUSH, DRAG_OBJECT, DRAG_SELECT } edDrag_t;
+/* DRAG_OBJECT: ed_region.c's; DRAG_SELECT: ed_select.c's rectangle; DRAG_PAINT: ed_paint.c's stroke */
+typedef enum { DRAG_NONE, DRAG_PAN, DRAG_MOVE, DRAG_BRUSH, DRAG_OBJECT, DRAG_SELECT, DRAG_PAINT } edDrag_t;
 
 /* The terrain palette's choice and the stroke under way (ed_terrain.c). */
 typedef struct {
@@ -253,7 +253,7 @@ typedef struct {
 typedef enum {
     DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_OVERWRITE, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_OBJECT, DLG_MISC, DLG_REGION,
     DLG_CAMERA, DLG_COLOR, DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS,
-    DLG_MODULE, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI, DLG_TRIGGER, DLG_TABLES /* DLG_MODULE: the Import Manager's and Sound Editor's */
+    DLG_MODULE, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI, DLG_TRIGGER, DLG_TABLES, DLG_MELEE /* DLG_MODULE: the Import Manager's and Sound Editor's */
 } edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_NEW, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 

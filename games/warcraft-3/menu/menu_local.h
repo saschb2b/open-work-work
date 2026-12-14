@@ -205,6 +205,7 @@ color32_t Theme_ListBoxSelectionColor(void);
 color32_t Theme_ListBoxTextColor(void);
 color32_t Theme_ListBoxSelectedTextColor(void);
 color32_t Theme_ListBoxIconTextColor(void);
+color32_t Theme_HintTextColor(void);
 
 /* ui_frame.c — Frame tree manipulation (to be created) */
 // Additional frame management functions will be declared here

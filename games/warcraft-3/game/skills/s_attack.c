@@ -40,6 +40,7 @@ static bool attack_swing_again(edict_t *ent);
 static float attack_speed_divisor(edict_t *self);
 static void attack_set_backswing_deadline(edict_t *ent);
 static float attack_backswing_remaining(edict_t const *ent);
+static bool attack_holds_backswing(edict_t const *ent);
 static umove_t attack_move_melee_cooldown;
 static umove_t attack_move_ranged_cooldown;
 
@@ -611,8 +612,20 @@ static bool attack_stop_if_target_invalid(edict_t *attacker) {
         attacker->unit_state->attack_target_spawn_time == target->spawn_time) {
         return false;
     }
+    /* Fix (#1006): a target dead or gone during the backswing of a hit leaves the attack order to the backswing's end,
+     * as in 1.29.2 (fightkill, fightkill2: the order stayed `attack` 0.5 s after the hit, even with the target
+     * removed). It ended at once, so units moved on, acquired and walked home 0.5 s early. */
+    if (attacker && attack_holds_backswing(attacker)) return true;
     if (attacker) attack_finish_after_combat(attacker, attacker->goalentity, "target_invalid");
     return true;
+}
+
+/* Sleep ends every attack on its victim when it lands, ordered or acquired (#1384): 1.29.2's Footmen attacking a
+ * Footman the Dreadlord slept stopped and never came back (build/retail/sleep3.j). An Attack ordered later still
+ * carries on and wakes the sleeper; only the attacks under way when the Sleep lands are dropped. */
+void S_AttackDropTarget(edict_t *target) {
+    FILTER_EDICTS(attacker, attacker->inuse && attacker->goalentity == target)
+        attack_finish_after_combat(attacker, target, "target_slept");
 }
 
 /* Stock fallback for attack-type × defense-type values. Production games load
@@ -910,7 +923,9 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
         G_SetHealth(target, 0);
         unit_leavecombat(target);
         target->die(target, attacker);
-        attack_finish_after_combat(attacker, target, "target_killed");
+        /* The killer stands out its backswing first; attack_stop_if_target_invalid ends the order after it (#1006). */
+        if (!attacker || !attack_holds_backswing(attacker))
+            attack_finish_after_combat(attacker, target, "target_killed");
         return true;
     }
     attack_survived_hit(target, attacker, damage);
@@ -1646,6 +1661,9 @@ static bool attack_target_out_of_swing_range(edict_t *ent) {
  * disable-chase lifecycle. */
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     if (S_UnitIsDisarmed(attacker) || !S_AttackCanTarget(attacker, target)) return false;
+    /* Fix (#1384): nobody acquires a unit Sleep holds; 1.29.2's idle Dreadlord and Footman left a slept Footman alone
+     * for the 13 s logged (build/retail/sleep.j). The engine acquired it once the 2 s grace ended and woke it. */
+    if (unit_hasstatusstate(target, WC3_STATUS_STATE_SLEEPING)) return false;
     if ((attacker->aiflags & AI_IMMOBILE) &&
         (attack_target_out_of_range_for(attacker, target) || attack_target_too_close_for(attacker, target)))
         return false;
