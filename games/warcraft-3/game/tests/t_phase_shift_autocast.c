@@ -9,7 +9,7 @@
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 
-#define PS(a, b, c, d) MAKEFOURCC(a, b, c, d)
+#define PSA(a, b, c, d) MAKEFOURCC(a, b, c, d)
 
 edict_t *alloc_test_unit(uint32_t code, float x, float y);
 void reset_entities(void);
@@ -28,7 +28,7 @@ static char const ps_abilities[] =
 
 static char const ps_profile[] = "[Apsh]\nOrder=phaseshift\nOrderon=phaseshifton\nOrderoff=phaseshiftoff\n";
 
-static UnitAbilities_t const ps_dragon_spells = { .abilList = "Apsh", .defaultActiveAbility = PS('A', 'p', 's', 'h') };
+static UnitAbilities_t const ps_dragon_spells = { .abilList = "Apsh", .defaultActiveAbility = PSA('A', 'p', 's', 'h') };
 
 typedef struct { slkTestData_t *rows, *old; edict_t *dragon, *archer; } psWorld_t;
 
@@ -39,7 +39,7 @@ static psWorld_t ps_begin(void) {
     reset_entities(); setup_test_world(); level.time = 1000;
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
-    w.dragon = alloc_test_unit(PS('e', 'f', 'd', 'r'), 0, 0);
+    w.dragon = alloc_test_unit(PSA('e', 'f', 'd', 'r'), 0, 0);
     w.dragon->svflags |= SVF_MONSTER, w.dragon->die = unit_die, w.dragon->stand = unit_stand;
     w.dragon->s.player = 0;
     w.dragon->health.value = w.dragon->health.max_value = 450.0f;
@@ -47,7 +47,7 @@ static psWorld_t ps_begin(void) {
     w.dragon->data.UnitAbilities = &ps_dragon_spells;
     G_ApplyDefaultAutocast(w.dragon);
     w.dragon->stand(w.dragon);
-    w.archer = alloc_test_unit(PS('e', 'a', 'r', 'c'), 300, 0);
+    w.archer = alloc_test_unit(PSA('e', 'a', 'r', 'c'), 300, 0);
     w.archer->svflags |= SVF_MONSTER, w.archer->s.player = 1;
     return w;
 }
@@ -61,10 +61,10 @@ static void ps_end(psWorld_t *w) {
 /* The first hit shifts the Dragon out for 1.5 s and spends 20 mana. */
 TEST(wc3_phase_shift_autocast, a_hit_shifts_the_dragon) {
     psWorld_t w = ps_begin();
-    T_ASSERT(G_UnitAutocastIsOn(w.dragon, PS('A', 'p', 's', 'h')));
-    T_NULL(unit_findstatus(w.dragon, PS('B', 'p', 's', 'h')));
+    T_ASSERT(G_UnitAutocastIsOn(w.dragon, PSA('A', 'p', 's', 'h')));
+    T_NULL(unit_findstatus(w.dragon, PSA('B', 'p', 's', 'h')));
     T_Damage(w.dragon, w.archer, 16);
-    T_NOT_NULL(unit_findstatus(w.dragon, PS('B', 'p', 's', 'h')));
+    T_NOT_NULL(unit_findstatus(w.dragon, PSA('B', 'p', 's', 'h')));
     T_FEQ(w.dragon->mana.value, 57.0f, 0.01f);
     ps_end(&w);
 }
@@ -74,13 +74,13 @@ TEST(wc3_phase_shift_autocast, the_cooldown_spaces_the_shifts) {
     psWorld_t w = ps_begin();
     T_Damage(w.dragon, w.archer, 16);
     level.time += 2000; G_RunEntities();
-    T_NULL(unit_findstatus(w.dragon, PS('B', 'p', 's', 'h')));
+    T_NULL(unit_findstatus(w.dragon, PSA('B', 'p', 's', 'h')));
     T_Damage(w.dragon, w.archer, 16);
-    T_NULL(unit_findstatus(w.dragon, PS('B', 'p', 's', 'h')));
+    T_NULL(unit_findstatus(w.dragon, PSA('B', 'p', 's', 'h')));
     T_FEQ(w.dragon->mana.value, 57.0f, 0.01f);
     level.time += 5000; G_RunEntities();
     T_Damage(w.dragon, w.archer, 16);
-    T_NOT_NULL(unit_findstatus(w.dragon, PS('B', 'p', 's', 'h')));
+    T_NOT_NULL(unit_findstatus(w.dragon, PSA('B', 'p', 's', 'h')));
     T_FEQ(w.dragon->mana.value, 37.0f, 0.01f);
     ps_end(&w);
 }
