@@ -339,7 +339,21 @@ uint32_t __unm(jass_t *j) {
 
 JASS_NUMOP(__sub, -);
 JASS_NUMOP(__mul, *);
-JASS_NUMOP(__div, /);
+
+/* End the JASS thread before either invalid integer quotient reaches the CPU divide. */
+uint32_t __div(jass_t *j) {
+    if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer) {
+        int32_t dividend = jass_checkinteger(j, 1);
+        int32_t divisor = jass_checkinteger(j, 2);
+        if (divisor == 0)
+            jass_rterror(j, "integer division by zero");
+        if (dividend == INT32_MIN && divisor == -1)
+            jass_rterror(j, "integer division overflow");
+        return jass_pushinteger(j, dividend / divisor);
+    }
+    return jass_pushnumber(j, jass_checknumber(j, 1) / jass_checknumber(j, 2));
+}
+
 JASS_CMPOP(__le, <=);
 JASS_CMPOP(__ge, >=);
 JASS_CMPOP(__gt, >);
