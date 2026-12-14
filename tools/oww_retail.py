@@ -18,8 +18,9 @@ running for hours after the scripts that started them were gone):
 With `--lan` a second instance, the guest, runs beside the host in a prefix and on an Xvfb of its own (see
 lan_namespaces): both start at the main menu, with MAP in their Maps/Download folder, for a LAN game between them.
 
-With `--video FILE` and `--audio FILE` (a Capture) the run records the host's screen with ffmpeg and its sound from a
-PipeWire null sink of the run's own (see start_video and start_audio); both stop, and the sink goes, on every way out.
+Every run plays its sound into a PipeWire null sink of its own, so it is silent on the desktop (see start_audio). With
+`--video FILE` and `--audio FILE` (a Capture) the run records the host's screen with ffmpeg and that sink's sound;
+both stop, and the sink goes, on every way out.
 
 Linux only for now: on Windows `Warcraft III.exe` runs as it is, and macOS has neither Xvfb nor PR_SET_PDEATHSIG.
 """
@@ -352,19 +353,23 @@ def sink_exists(name: str) -> bool:
     return f'node.name = "{name}"' in listing
 
 
-def start_audio(cap: Capture, recorders: list[Recorder]) -> dict[str, str]:
-    """A null sink of the run's own, which pw-record records: an interactive pw-cli makes it without object.linger, so
-    PipeWire removes it when that client goes, at the end of its input or when the kernel kills it with the tool
-    (SIGKILL). The game's Wine is a libpulse client (winepulse) and plays into the sink named by PULSE_SINK, never the
-    desktop's speakers. Returns what the game's environment needs."""
-    name, out = f"oww-retail-{os.getpid()}", Path(cap.audio).resolve()
-    out.parent.mkdir(parents=True, exist_ok=True)
+def start_audio(cap: Capture | None, recorders: list[Recorder]) -> dict[str, str]:
+    """A null sink of the run's own, on every run: an interactive pw-cli makes it without object.linger, so PipeWire
+    removes it when that client goes, at the end of its input or when the kernel kills it with the tool (SIGKILL). The
+    game's Wine is a libpulse client (winepulse) and plays into the sink named by PULSE_SINK, never the desktop's
+    speakers, so a run in the background is silent. With --audio, pw-record records that sink. Returns what the game's
+    environment needs."""
+    record = bool(cap and cap.audio)
+    name = f"oww-retail-{os.getpid()}"
     with open(oww.LOGS / "retail-audio.log", "w", encoding="utf-8") as log:
         try:
             cli = owned([os.environ.get("OWW_PW_CLI", "pw-cli")], stdin=subprocess.PIPE, stdout=log,
                         stderr=subprocess.STDOUT, text=True)
         except FileNotFoundError:
-            raise SystemExit("retail: --audio needs PipeWire's pw-cli and pw-record")
+            if record:
+                raise SystemExit("retail: --audio needs PipeWire's pw-cli and pw-record")
+            print("retail: no PipeWire pw-cli, so the game's sound plays on the desktop", file=sys.stderr)
+            return {}
         recorders.append(Recorder("sink", cli))
         cli.stdin.write(f"create-node adapter {{ factory.name=support.null-audio-sink node.name={name} "
                         "media.class=Audio/Sink object.linger=false audio.position=[FL FR] }\n")
@@ -374,9 +379,13 @@ def start_audio(cap: Capture, recorders: list[Recorder]) -> dict[str, str]:
             if cli.poll() is not None or time.monotonic() > deadline:
                 raise SystemExit(f"retail: PipeWire made no sink {name}; see {log.name}")
             time.sleep(0.05)
-        recorders.append(Recorder("audio", owned([os.environ.get("OWW_PW_RECORD", "pw-record"), "--target", name, "-P",
-                                                  "{ stream.capture.sink=true }", str(out)],
-                                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT), out))
+        if record:
+            out = Path(cap.audio).resolve()
+            out.parent.mkdir(parents=True, exist_ok=True)
+            recorders.append(Recorder("audio", owned([os.environ.get("OWW_PW_RECORD", "pw-record"), "--target", name,
+                                                      "-P", "{ stream.capture.sink=true }", str(out)],
+                                                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT),
+                                      out))
     return {"PULSE_SINK": name}
 
 
@@ -467,8 +476,9 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
             old.unlink()
         if lan:  # the driver reaches the guest through these
             envs[0].update(OWW_RETAIL_GUEST_DISPLAY=envs[1]["DISPLAY"], OWW_RETAIL_GUEST_PREFIX=str(pfxs[1]))
-        if capture and capture.audio:  # before the game, whose Wine takes the sink from its environment
-            envs[0].update(start_audio(capture, recorders))
+        sink = start_audio(capture, recorders)  # before the games, whose Wine takes the sink from its environment
+        for env in envs:
+            env.update(sink)
         if capture and capture.video:
             start_video(capture, envs[0]["DISPLAY"], size, recorders)
         for n, env in enumerate(envs):
