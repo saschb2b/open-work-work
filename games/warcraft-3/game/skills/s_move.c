@@ -2881,11 +2881,13 @@ float G_FollowStopRange(edict_t const *follower, edict_t const *target) {
     float collision_range;
 
     if (!follower || !target) return 0.0f;
-    /* Fix (#1571): a unit target's line is FollowRange + FOLLOW_STOP_SLACK; the follower stopped at FollowRange, 292
-     * from a paused Footman where 1.29.2's stood 359 (follow-stop.j). StructureFollowRange is not measured. */
+    /* Fix (#1571): a follow begun beyond FollowRange + FOLLOW_STOP_SLACK of a unit stops on that line; it stopped at
+     * FollowRange, 292 from a paused Footman where 1.29.2's stood 359 (follow-stop.j). StructureFollowRange is not
+     * measured. TODO (#1595): a follow begun closer keeps FollowRange for now; 1.29.2 walks in to about half the gap
+     * (190 from 320) for a reason not yet known, and standing at the start would leave it further off. */
     configured = G_UnitIsStructure(target)
         ? game.constants.structureFollowRange
-        : game.constants.followRange + FOLLOW_STOP_SLACK;
+        : game.constants.followRange + (follower->orders && follower->orders->follow_far ? FOLLOW_STOP_SLACK : 0.0f);
     /* A pathing-footprint distance already includes the building extent, so
      * only the follower radius remains as its no-overlap lower bound. */
     collision_range = follower->collision;
@@ -2962,9 +2964,10 @@ static void ai_follow_walk(edict_t *ent) {
         return;
     }
     /* The step that would cross the line lands on it (#1571): 1.29.2's 0.03 s updates stopped its follower within
-     * one of them, 356 to 362 from a paused Footman, where a whole 100 ms step stood 346. A unit target only: a
-     * structure's footprint distance is not along the line to its centre. */
-    if (!footprint && distance - unit_movedistance(ent) < follow_range) {
+     * one of them, 356 to 362 from a paused Footman, where a whole 100 ms step stood 346. The far line only: a close
+     * follow keeps its old stop until #1595, and landing on FollowRange would stand it further from 1.29.2's. A unit
+     * target only: a structure's footprint distance is not along the line to its centre. */
+    if (!footprint && ent->orders->follow_far && distance - unit_movedistance(ent) < follow_range) {
         vec2_t const dir = Vector2_sub(&target->s.origin2, &ent->s.origin2);
         vec2_t const to = Vector2_mad(&ent->s.origin2, (distance - follow_range) / distance, &dir);
         if (move_is_valid_policy(ent, &to, MOVE_COLLIDE_UNITS, true)) {
@@ -2994,6 +2997,9 @@ void order_follow_resume(edict_t *self) {
     }
     self->goalentity = target;
     self->orders->holding_position = false;
+    /* Which line the follow stops on is set where it begins (G_FollowStopRange, #1571). */
+    self->orders->follow_far = !G_UnitIsStructure(target) &&
+        Vector2_distance(&self->s.origin2, &target->s.origin2) > game.constants.followRange + FOLLOW_STOP_SLACK;
     move_reset_progress(self);
     unit_setmove(self, &follow_move_walk);
 }
