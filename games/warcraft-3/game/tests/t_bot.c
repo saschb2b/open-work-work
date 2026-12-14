@@ -872,7 +872,8 @@ TEST(wc3_bot, stop_gathering_stops_only_owned_harvesters_and_releases_mines) {
     T_EQ(fighter->currentmove->proc, CAbilityAttack);
 }
 
-TEST(wc3_bot, harvest_gold_assigns_nearest_owned_workers_up_to_quota) {
+/* The newest free worker of the player goes, not the one nearest the town (#1295): `far` was made after `near`. */
+TEST(wc3_bot, harvest_gold_assigns_newest_owned_workers_up_to_quota) {
     bot_t *bot = level.bots + 2;
     reset_entities();
     edict_t *hall = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
@@ -887,9 +888,9 @@ TEST(wc3_bot, harvest_gold_assigns_nearest_owned_workers_up_to_quota) {
 
     G_BotClearHarvest(&game.clients[2].ps);
     G_BotHarvest(&game.clients[2].ps, 0, 1, true);
-    T_EQ(ARRAY_COUNT(bot->harvesters), 1); T_EQ(bot->harvesters[0], near);
-    T_EQ(near->goalentity, mine); T_EQ(near->currentmove->proc, CAbilityGoldMine);
-    T_NULL(trainee->currentmove); T_NULL(builder->currentmove); T_NULL(far->currentmove);
+    T_EQ(ARRAY_COUNT(bot->harvesters), 1); T_EQ(bot->harvesters[0], far);
+    T_EQ(far->goalentity, mine); T_EQ(far->currentmove->proc, CAbilityGoldMine);
+    T_NULL(trainee->currentmove); T_NULL(builder->currentmove); T_NULL(near->currentmove);
     T_NULL(other->currentmove); T_EQ(hall->s.player, 2);
 }
 
@@ -898,8 +899,9 @@ TEST(wc3_bot, harvest_pass_reserves_workers_across_gold_and_wood_then_clears) {
     bot_t *bot = level.bots + 2;
     reset_entities();
     make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
-    edict_t *first = make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 32, 0, 2, &bot_harvester_abilities);
+    /* second is made first: a pass takes the newest worker first (#1295). */
     edict_t *second = make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 64, 0, 2, &bot_harvester_abilities);
+    edict_t *first = make_bot_harvest_unit(MAKEFOURCC('h','p','e','a'), 32, 0, 2, &bot_harvester_abilities);
     edict_t *mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 256, 0, MAX_PLAYERS, &bot_mine_abilities);
     edict_t *tree = make_bot_harvest_unit(MAKEFOURCC('L','T','l','t'), 0, 256, MAX_PLAYERS, NULL);
     mine->resources = 1000; tree->targtype = TARG_TREE;
