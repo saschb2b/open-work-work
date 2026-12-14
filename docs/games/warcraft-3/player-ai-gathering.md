@@ -102,8 +102,8 @@ starting Peasants, then new ones. The probe names are those of #1226's measureme
 | `treectlrefill` | Same kill as two nearer trees stand up | List made afresh, the turn going on at slot 6 |
 | `treeorder` | Plunder Isle's own forest | Same turn pattern; the list is the order below, not the 8 nearest |
 
-**Not reproduced: the list's own order (#1296).** In every probe the list is a valid binary min-heap array (each slot nearer
-than its children), not always sorted: `treectl12` had T6 (832) before T3 (815). Plunder Isle left out a tree at 960
+**Not reproduced: the list's own order (#1296).** In the probes with trees on the map's 64 grid the list is a valid binary min-heap
+array (each slot nearer than its children), not always sorted; the trees moved onto that grid below break it: `treectl12` had T6 (832) before T3 (815). Plunder Isle left out a tree at 960
 and one at 995 while listing one at 1049. Building a heap capped at 8 from the trees in the order
 `EnumDestructablesInRect` returns them, in the doo file's order or in sorted grid scans, matched none of those. The
 enumeration retail uses is still unknown. `G_BotListTrees` keeps the 8 nearest, nearest first: it gives the same
@@ -128,6 +128,27 @@ What these settle and rule out:
   - not cell rows or columns of 32 to 1024 units with either sign and creation order inside a cell;
   - not those same scans with Plunder Isle's own trees beyond the cleared square in the heap (radius 1024 to 4096),
     taking its first 8 slots.
+
+Five more runs (2026-12-14, `treectlxq1` to `treectlxq4` and `treectlxmix`; `run.py` takes the trees from `TREES`)
+asked `CreateDestructable` for 8 trees exactly 650 from the hall each: one quadrant's 8 lattice points per run, then a
+mix. 1.29.2 moved every tree down onto the 64 grid of the map, so `GetDestructableX/Y` of (160,630) was (128,576), 64
+below and left; trees made exactly on that grid, as in every earlier probe, stay where they were asked for. The
+distances below are from the hall to the moved trees:
+
+| Probe | Retail's list (moved positions) | Their distances |
+|---|---|---|
+| `treectlxq1` | (576,128) (512,320) (576,192) (192,576) (128,576) (320,512) (384,512) (512,384) | 590 604 607 607 590 604 640 640 |
+| `treectlxq2` | (-192,576) (-640,192) (-384,512) (-256,576) (-640,128) (-576,320) (-576,384) (-448,512) | 607 668 640 630 653 659 692 680 |
+| `treectlxq3` | (-192,-640) (-256,-640) (-384,-576) (-640,-192) (-640,-256) (-576,-384) (-576,-448) (-448,-576) | 668 689 692 668 689 692 730 730 |
+| `treectlxq4` | (576,-192) (576,-256) (512,-384) (512,-448) (192,-640) (128,-640) (320,-576) (384,-576) | 607 630 640 680 668 653 659 692 |
+| `treectlxmix` | (576,-192) (128,576) (-192,-640) (-640,128) (640,0) (0,640) (-704,0) (0,-704) | 607 590 668 653 640 640 704 704 |
+
+Only `treectlxq4` is a valid min-heap of those distances; in the other four a slot is nearer than its parent
+(`treectlxq1`'s fifth, 590 under 604). No measuring point within 96 of the hall's centre makes all ten lists valid
+heaps, and neither does the distance to the hall's footprint, the larger axis or the sum of both. So the list is not
+always a heap of the trees' distances. One reading keeps it: if the AI measured the position each tree was asked for,
+all 8 of a run were exactly 650 away, and a heap built by insertion keeps equal keys in their order, so each list would
+be the order the trees were enumerated in. The probes cannot tell the two apart: JASS reads only the moved position.
 
 ### Which worker a pass sends
 
