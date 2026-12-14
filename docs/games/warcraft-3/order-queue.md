@@ -154,6 +154,13 @@ calls `G_EndCurrentOrder`, and `move_hold` does for a Move stopped short of an u
 stopped and for a builder after Build or Repair. The issued record stays until the next published order, which
 clears the mark. Trigger responses read their [own event](trigger-events.md#the-event-queue-grows).
 
+**Death ends the current order** ([#1989](https://github.com/saschb2b/open-work-work/issues/1989),
+`tools/parity/probes/dead-order.j`). In 1.29.2, `GetUnitCurrentOrder` read 0 on a unit killed while it moved, built,
+patrolled or attacked: right after `KillUnit`, inside the death event and 1.5 s later. `unit_die` calls
+`G_EndCurrentOrder` once the health is 0, before the death events, and `G_EndCurrentOrder` sends a dead unit's cut-off
+Move to no AI homing (`G_BotMoveEnded`). Before, a dead Peasant read its build order's rawcode. A Hero that will
+reincarnate goes the same way; retail's answer for it is not measured.
+
 **Stop and Hold Position end once their event has run** ([#1624](https://github.com/saschb2b/open-work-work/issues/1624),
 `tools/parity/probes/hold-stop-order.j`). In 1.29.2, `GetUnitCurrentOrder` read 851972 or 851993 inside the order's
 own issued-order trigger and 0 as soon as `IssueImmediateOrder` returned: for an idle Footman put on hold, and for
