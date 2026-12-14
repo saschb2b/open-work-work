@@ -113,8 +113,9 @@ typedef struct {
  * (AIsp), Wands of Negation (AIdi) and Illusion (AIil), Staff of Sanctuary (ANsa); the Potions of Mana and Mana Stone
  * (AIma) and Scroll of Mana (AImr), kept by lone Mountain Kings and Paladins at 5% mana, in a fight and out of one
  * (the engine drank them under a quarter of its mana until #580's measurement). Scroll of Restoration (AIra) too: a
- * lone Paladin kept it in 21 measured scenes at any life and mana, quiet or fighting one to six Footmen, beside its own
- * wounded army or with fifteen wounded Heroes elsewhere, though Paladins on Plunder Isle read it; open in #580. */
+ * lone Paladin kept it in 21 measured scenes at any life and mana. These items and the Potion of Restoration only pay
+ * a heal the Hero has chosen and cannot afford (ai_cast_pay in skills/s_ai_cast.c), as 1.29.2's Paladins read and
+ * drank them for a Holy Light on a friend under attack (#580). */
 static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','h','e'), BOT_ITEM_RESTORE, 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
     { MAKEFOURCC('A','I','r','e'), BOT_ITEM_LAST }, /* ItemRestore: Potion of Restoration */

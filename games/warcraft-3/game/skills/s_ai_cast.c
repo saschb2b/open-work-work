@@ -99,6 +99,22 @@ typedef struct {
     bool (*on)(edict_t *unit, abilityitem_t const *item, uint32_t level);
 } aiToggleClass_t;
 
+/* An item class (AbilityData's `code`) whose one use gives mana at once, and the Data field of the item's own row
+ * holding it (1 = DataA), read by ai_cast_pay when a heal's mana is short. */
+typedef struct {
+    uint32_t code;
+    uint8_t mana;
+} aiManaItem_t;
+
+/* 1.29.2's computer Paladin used each of these with its order already Holy Light and lit its friend 0.54-0.6 s later
+ * (#580, tools/parity/probes/ai-hero-restoration.j); it kept Clarity (AIrg, mana over time). */
+static aiManaItem_t const ai_mana_items[] = {
+    { MAKEFOURCC('A','I','m','a'), 1 }, /* Potions of Mana and Greater Mana, Mana Stone */
+    { MAKEFOURCC('A','I','m','r'), 1 }, /* Scroll of Mana */
+    { MAKEFOURCC('A','I','r','a'), 2 }, /* Scroll of Restoration */
+    { MAKEFOURCC('A','I','r','e'), 2 }, /* Potion of Restoration */
+};
+
 static aiAreaClass_t const ai_area_classes[] = {
     { CAbilityStomp, AI_AREA_CASTER, false, AI_CAST_STOMP_UNITS },
     { CAbilityWarStompCampaign, AI_AREA_CASTER, false, AI_CAST_STOMP_UNITS },
@@ -367,6 +383,23 @@ static bool ai_heal_first(edict_t const *caster, edict_t const *a, edict_t const
     return (a == caster) != (b == caster) ? b == caster : a->serial < b->serial;
 }
 
+/* Uses the first carried item of ai_mana_items whose one use gives the mana `item` lacks: true when it was used and
+ * the spell can be paid. Fix (#580): a heal short of its mana was never cast and these items stayed in the pack;
+ * 1.29.2's computer Paladin at 5 mana read a Scroll of Restoration (or drank a mana potion) for a Holy Light on its
+ * Knight under attack, and with 70 mana, more than the cost, lit it and kept the scroll. */
+static bool ai_cast_pay(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    float const lack = S_SpellUnitCost(caster, item->code, level) - caster->mana.value;
+    spellTarget_t const none = { .type = SPELL_TARGET_NONE };
+    FOR_LOOP(slot, MAX_INVENTORY) {
+        edict_t *it = G_InventoryItem(caster, slot);
+        uint32_t const code = it ? G_ItemUseCode(it) : 0;
+        FOR_LOOP(i, code ? sizeof(ai_mana_items) / sizeof(*ai_mana_items) : 0)
+            if (ai_mana_items[i].code == G_AbilityCode(code) && S_SpellData(code, 1, ai_mana_items[i].mana) >= lack)
+                return G_OrderUseItem(caster, it, &none) && S_SpellCanPay(caster, item->code, level);
+    }
+    return false;
+}
+
 /* Heals, 1.29.2's pick (#804, tools/parity/probes/ai-heal-pick*.j): the friend in range an enemy hit last while in a
  * fight, the caster among them, when `need` says it is worth the heal and the spell can take it; otherwise the friend
  * created first that is, the caster after every other. Fix: the friend with the least life took it; 1.29.2's
@@ -385,7 +418,9 @@ static bool ai_cast_heal_if(edict_t *caster, abilityitem_t const *item, uint32_t
         if (!best || ai_heal_first(caster, target, best)) best = target;
     if (!best && !ai_targs_name_side(G_AbilityLevel(item->code, level)->targs) &&
         ai_cast_target_valid(caster, item, level, goal, true)) best = goal;
-    return best && S_CastUnitTargetSpell(caster, item->code, best);
+    /* #580: short of the mana, the heal goes only on the friend an enemy hit, paid with an item (ai_cast_pay) */
+    return best && (S_SpellCanPay(caster, item->code, level) || (best == hurt && ai_cast_pay(caster, item, level))) &&
+        S_CastUnitTargetSpell(caster, item->code, best);
 }
 
 static bool ai_cast_heal(edict_t *caster, abilityitem_t const *item, uint32_t level) {
@@ -680,11 +715,27 @@ static aiCastClass_t const ai_cast_classes[] = {
  * player's or the unit's default) nor a toggle. A channel puts its caster to stand (spell_begin_channel); while it
  * lasts the unit neither acquires (G_ShouldAcquireThisFrame), strikes back nor answers a call for help
  * (order_attack_internal), nor is it re-tasked by its computer's army (G_BotAttackMove) or its creep camp's leash
- * (G_CreepGuardTick), and it fights again from its stand once the channel ends. */
-static bool ai_cast_usable(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+ * (G_CreepGuardTick), and it fights again from its stand once the channel ends. ai_cast_owned is all of it but the
+ * activation (alive, able to act, not silenced, cooldown, mana). */
+static bool ai_cast_owned(edict_t *unit, abilityitem_t const *item, uint32_t level) {
     return level && item->ability && (item->ability->flags & AB_SPELL) && item->ability->proc &&
-        !(item->ability->flags & (AB_AUTOCAST | AB_TOGGLE | AB_PASSIVE)) &&
-        G_UnitAbilityResearchAvailable(unit, item->code) && S_SpellCanActivate(unit, item->code, level, false);
+        !(item->ability->flags & (AB_AUTOCAST | AB_TOGGLE | AB_PASSIVE)) && G_UnitAbilityResearchAvailable(unit, item->code);
+}
+
+static bool ai_cast_usable(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    return ai_cast_owned(unit, item, level) && S_SpellCanActivate(unit, item->code, level, false);
+}
+
+/* Is the spell a heal of ai_cast_heal_if that the unit owns as ai_cast_usable says, ready and not silenced, and only
+ * short of its mana? It is still tried in a fight, where the heal pays with an item (ai_cast_pay, #580). A stunned,
+ * hexed or cycloned unit has no attack target, so no fight turn. */
+static bool ai_cast_short(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+    bool heal = false;
+    FOR_LOOP(i, sizeof(ai_support_classes) / sizeof(*ai_support_classes))
+        heal |= ai_support_classes[i].proc == item->ability->proc && (ai_support_classes[i].cast == ai_cast_heal ||
+            ai_support_classes[i].cast == ai_cast_holy_light || ai_support_classes[i].cast == ai_cast_healing_wave);
+    return heal && ai_cast_owned(unit, item, level) && !S_SpellCanPay(unit, item->code, level) &&
+        S_SpellCooldownReady(unit, item->code) && !S_UnitIsSilenced(unit);
 }
 
 /* Is a live unit attacking `unit` with a Piercing weapon? 1.29.2's creep Footman switched Defend on at a Rifleman's
@@ -767,7 +818,8 @@ static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const level = G_UnitAbilityLevel(unit, code);
     if (item.ability && (item.ability->flags & AB_TOGGLE)) return ai_cast_toggle(unit, &item, level, idle);
-    if ((idle && !ai_cast_idle(unit, item.ability)) || !ai_cast_usable(unit, &item, level)) return false;
+    if (idle && !ai_cast_idle(unit, item.ability)) return false;
+    if (!ai_cast_usable(unit, &item, level)) return !idle && ai_cast_short(unit, &item, level) && ai_cast_support(unit, &item, level);
     if (idle) return ai_cast_support(unit, &item, level);
     FOR_LOOP(i, sizeof(ai_cast_classes) / sizeof(*ai_cast_classes))
         if (ai_cast_classes[i].cast(unit, &item, level)) return true;
