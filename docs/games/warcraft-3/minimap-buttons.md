@@ -59,7 +59,7 @@ Inactive art. Ours took Inactive for player colours and started in mode 0 until 
 state is not measured (XTest's Alt+A does not reach the game). The score screen's ally button
 (`hud_score_screen.c`) is a different control and keeps its Inactive and Active art.
 
-`G_SetMinimapAllyColor` (game/g_minimap.c) is the one writer of the filter: the `allycolors` command and the JASS
+`G_SetMinimapAllyColor` (game/world/g_minimap.c) is the one writer of the filter: the `allycolors` command and the JASS
 native `SetAllyColorFilterState` both go through it. It drops the console cache (`resourcebar.gold = -1`), so the
 next `G_UpdateClientResourceBars` pass re-sends the console layer with the new icon; the command re-sends it at
 once. Nothing new is saved: the filter is a `playerState_t` stat that was already part of the client record.
