@@ -372,6 +372,9 @@ typedef struct {
     bool present;
 } gamepadRadialTooltip_t;
 static gamepadRadialTooltip_t gamepad_radial_tooltip;
+/* A HUD layer's tooltip frame, copied (SCR_Frame decodes into scratch the next layer reuses) and drawn after every
+ * layer, so a script panel drawn over that layer cannot cover it. */
+static gamepadRadialTooltip_t layer_tooltip;
 static gamepadRadialItem_t gamepad_radial[GAMEPAD_RADIAL_PAGES][GAMEPAD_RADIAL_SLOTS];
 static struct { vec2_t center; bool modal; } gamepad_nav[GAMEPAD_NAV_MAX];
 static uint32_t gamepad_nav_count;
@@ -1975,6 +1978,12 @@ void SCR_LayoutDrawTooltip(uiFrame_t const *frame, rect_t const *scrn) {
         if (!layout_current_window || layout_current != layout_hovered) return;
     } else if (layout_current_window || layout_current_layer != layout_hovered_layer) {
         return;
+    } else {
+        if (!frame->buffer.data || frame->buffer.size < sizeof(uiTooltip_t)) return;
+        layer_tooltip = (gamepadRadialTooltip_t){ .frame = *frame, .rect = *scrn, .present = true };
+        memcpy(&layer_tooltip.payload, frame->buffer.data, sizeof(uiTooltip_t));
+        layer_tooltip.frame.buffer.data = &layer_tooltip.payload; /* SCR_DrawLayout draws it last */
+        return;
     }
     SCR_DrawAuthoredTooltip(frame, scrn, &active_tooltip_source, active_tooltip);
 }
@@ -2554,16 +2563,23 @@ static void SCR_DrawEntityOverlays(void) {
     SCR_SetEntityOverlayContext(false);
 }
 
+/* Which pass draws a layer: the HUD's frames, then the script panels (LAYER_GAME_*: multiboard, leaderboard,
+ * timers) over them, then messages, dialogs and the rest. 1.29.2 drew a multiboard's title over the top bar's day
+ * clock (kern-pairs.j, #1409); ours drew every panel under every HUD layer, to keep the command card's tooltip
+ * above a multiboard, which layer_tooltip now does for every HUD tooltip. */
+static uint32_t SCR_LayerPass(uint32_t layer) {
+    return layer >= LAYER_GAME_0 && layer <= LAYER_GAME_3 ? 1 : layer < LAYER_MESSAGE ? 0 : 2;
+}
+
 void SCR_DrawLayout(void) {
     active_tooltip = NULL;
+    layer_tooltip.present = false;
     SCR_BeginSelectedEntityDraw();
     SCR_DrawEntityOverlays();
 
-    /* Script panels (multiboard, leaderboard, timers) go under the HUD layers: the command card's
-     * tooltip is drawn in its own layer and has to stay readable above a multiboard. */
-    FOR_LOOP(pass, 2) FOR_LOOP(layer, MAX_LAYOUT_LAYERS) {
+    FOR_LOOP(pass, 3) FOR_LOOP(layer, MAX_LAYOUT_LAYERS) {
         uint32_t flags = cl.playerstate.uiflags;
-        if ((layer >= LAYER_GAME_0) != (pass == 0)) continue;
+        if (SCR_LayerPass(layer) != pass) continue;
         if (layer == LAYER_LOADING) continue;
         if (layer == LAYER_WORLD_HOVER && CL_EntityOverlayAllHeld()) continue;
         if (layer == LAYER_CLIENT_MESSAGE && !CL_ChatActive()) continue;
@@ -2582,6 +2598,8 @@ void SCR_DrawLayout(void) {
             SCR_LayoutDrawOverlay(layout);
         }
     }
+    if (layer_tooltip.present)
+        SCR_DrawAuthoredTooltip(&layer_tooltip.frame, &layer_tooltip.rect, &active_tooltip_source, active_tooltip);
     /* Transient windows are frontmost gameplay UI. The window manager already
      * preserves server-authored z-order, but previously had no screen caller. */
     CL_WindowDraw();
