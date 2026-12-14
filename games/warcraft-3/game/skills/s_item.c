@@ -1061,7 +1061,10 @@ static bool item_speed_apply(edict_t *caster, uint32_t code, bool area_effect) {
     return true;
 }
 
-/* Item Area Healing (AIha): use the acquiring unit as the AoE origin, including
+/* Fix (#1694): Area Healing and Mana Regain take a unit whose collision circle reaches into Area (S_SpellInArea), as
+ * 1.29.2's Scrolls reached a Priest 609 from the user with Area 600 (item-aura.j); the centre alone stopped short.
+ *
+ * Item Area Healing (AIha): use the acquiring unit as the AoE origin, including
  * when activated by a world powerup without an inventory slot.  All recipients
  * use the authored ability target mask and heal independently.  Full-health
  * recipients do not prevent a rune from being consumed. */
@@ -1083,7 +1086,7 @@ BZ_ABILITY_PROC(CAbilityItemHealAoe) {
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) &&
                  S_SpellAllowsAreaTarget(code, caster, target) &&
                  S_SpellIsFriend(caster, target) &&
-                 Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area) {
+                 S_SpellInArea(target, &caster->s.origin2, area)) {
         if (target->health.value >= target->health.max_value) continue;
         S_SpellHeal(target, amount);
         G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
@@ -1112,7 +1115,7 @@ BZ_ABILITY_PROC(CAbilityItemManaAoe) {
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) &&
                  S_SpellAllowsAreaTarget(code, caster, target) &&
                  S_SpellIsFriend(caster, target) &&
-                 Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area) {
+                 S_SpellInArea(target, &caster->s.origin2, area)) {
         if (target->mana.value >= target->mana.max_value) continue;
         target->mana.value = MIN(target->mana.max_value, target->mana.value + amount);
         G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
