@@ -33,7 +33,8 @@ of its callers are.
 
 A pull request that changes a top-level source listed above moves it into its folder first:
 
-1. `git mv games/warcraft-3/game/<file>.c games/warcraft-3/game/<folder>/`, in a commit of its own that changes
+1. `mkdir -p games/warcraft-3/game/<folder>` (the first move into a folder makes it), then
+   `git mv games/warcraft-3/game/<file>.c games/warcraft-3/game/<folder>/`, in a commit of its own that changes
    nothing else, so git and reviewers see a pure rename and open pull requests that edit the file merge across it.
 2. Fix the paths that named the file: docs (`make lint`, doc-paths, lists them) and the baselines
    (`make lint-update` renames its entries in `file-size.txt` and `function-size.txt`).

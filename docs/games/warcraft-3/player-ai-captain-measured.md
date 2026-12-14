@@ -1,7 +1,7 @@
 # Attack captain and allied defence, measured
 
 What 1.29.2's engine does with a computer's attack captain and with `SetDefendPlayer`, measured on 2026-12-14 (#584).
-The engine side lives in `games/warcraft-3/game/g_bot.c`; the script side is in [Player AI](player-ai.md#captain-group-flee-lifecycle).
+The engine side lives in `games/warcraft-3/game/ai/g_bot.c`; the script side is in [Player AI](player-ai.md#captain-group-flee-lifecycle).
 
 ## How it was measured
 

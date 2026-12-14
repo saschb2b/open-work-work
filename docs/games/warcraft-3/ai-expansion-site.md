@@ -2,7 +2,7 @@
 
 Where 1.29.2 lets a Town Hall stand by a Gold Mine, and where its AI puts the hall of an expansion
 (`StartExpansion`'s `SetExpansion(peon, hall)`), measured on Plunder Isle (#1605). The code is
-`G_BotExpansionSites` in `games/warcraft-3/game/g_bot_expansion_site.c`, used by `G_BotSetExpansion` in `g_bot.c`,
+`G_BotExpansionSites` in `games/warcraft-3/game/ai/g_bot_expansion_site.c`, used by `G_BotSetExpansion` in `g_bot.c`,
 and `WC3_GOLD_MINE_MIN_DISTANCE` in `games/warcraft-3/common/ui_constants.h`. The tests are in
 `games/warcraft-3/game/tests/t_bot_expansion_site.c`. The rest of expansion (which mine, which worker, the build
 loop) is in [Computer Player Expansion](player-ai-expansion.md).

@@ -114,7 +114,7 @@ probe's 240 s are up (a shorter run writes nothing). Its s1 times start about 10
 - `SetProduce` (`games/warcraft-3/game/api/api_ai.h`) answers true when `qty > 0`, the id is a unit the data knows
   (`G_UnitBalance(id)->id`), and either `G_BotProduce` started all `qty` or `G_BotTrainBusy` is false. It answers
   false for an id that names no unit and for a quantity below one.
-- `G_BotTrainBusy` (`games/warcraft-3/game/g_bot.c`) is the measured case: a trained unit (no building, no Hero)
+- `G_BotTrainBusy` (`games/warcraft-3/game/ai/g_bot.c`) is the measured case: a trained unit (no building, no Hero)
   that at least one finished producer of the town could train (`G_GetTrainCommandState` AVAILABLE or UNAFFORDABLE),
   every one of them training or with a queue.
 - `G_BotProduce` answers how many of `qty` started; the engine's own caller (`G_BotFillGuardPosts`) spends a guard
@@ -179,7 +179,7 @@ and nothing is built. Putting both slots on one team in `lobby_slot` did not kee
 ## A Builder Inside A Mine
 
 Fixed (#583). A computer whose every building request ends in `stop=no_worker_or_build_site` while it has workers
-and money is waiting on `G_BotBuildPending` (`games/warcraft-3/game/g_bot.c`): building orders go out one at a time,
+and money is waiting on `G_BotBuildPending` (`games/warcraft-3/game/ai/g_bot.c`): building orders go out one at a time,
 and one worker still holds a `build_project` it never carries out.
 
 - **What happened.** `G_BotBuilder` took any living worker that builds the type, also one inside a gold mine: a Wisp
@@ -216,7 +216,7 @@ Farms happen to land, not a cure. Fixed in the route finder: the Farms do not se
 the one side of it they could not reach.
 
 - **What happens.** On PlunderIsle's south-west start the hall stands at (-3520, -5632) and its mine at
-  (-4160, -6080). `G_BotBuildNearTown` (`games/warcraft-3/game/g_bot.c`) searches rings of 64-unit cells around the
+  (-4160, -6080). `G_BotBuildNearTown` (`games/warcraft-3/game/ai/g_bot.c`) searches rings of 64-unit cells around the
   hall and takes the first cell the worker reaches in a straight line. In the stalled runs the four Farms came to
   (-3776, -5888), (-3648, -5888) or (-3648, -5952), (-3456, -6016) and (-3328, -5888): a row along the hall's south
   side that closes when the fourth one starts (gold income ends within a second of its `building_started`, 223 s
