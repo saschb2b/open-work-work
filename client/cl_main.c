@@ -589,7 +589,7 @@ static void CL_OnlineRejoinInfo(cstring_t info) {
                             FS_UserMapPathValid(map) ? MENU_GAME_MAP_MISSING : MENU_GAME_MAP_UNSAFE };
     snprintf(row->address, sizeof(row->address), "%s", cl_online_rejoin.host);
     snprintf(row->game, sizeof(row->game), "%s", id);
-    snprintf(row->mapname, sizeof(row->mapname), "%s", map);
+    memcpy(row->mapname, map, strlen(map) + 1); /* fits: checked above; snprintf here trips -Wformat-truncation */
     CL_InfoValue(info, "hostname", row->hostname, sizeof(row->hostname));
     CL_InfoValue(info, "host", row->host, sizeof(row->host));
     CL_InfoValue(info, "players", value, sizeof(value));
