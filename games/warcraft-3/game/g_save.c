@@ -233,7 +233,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 102: channel_t.issued, a cast that published its own order (native 242). */
 /* Browser version 103: unitOrders_t.follow_goal and follow_since, a follow's last look (native 243). */
 /* Browser version 104: unitOrders_t.attack_ordered, an attack that is an Attack order on its target (native 244). */
-static uint32_t const save_version = 104;
+/* Browser version 105: goldMine_t.pace and paced_at, a harvesting worker's gold-trip pace (native 245). */
+static uint32_t const save_version = 105;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -393,7 +394,9 @@ static uint32_t const save_version = 104;
  * and when the follow began, which sets its looks every 0.5 s (#1571). */
 /* Version 244 adds unitOrders_t.attack_ordered: whether the attack is an Attack order on its target, which keeps it,
  * or a chase the unit began itself, which may take an enemy clearly nearer (crowd-melee.md). */
-static uint32_t const save_version = 244;
+/* Version 245 adds goldMine_t.pace and paced_at: a harvesting worker's factor on its speed for its gold walks and the
+ * trip it is timing (harvest-timing.md, #1674). Kept by the raw component record. */
+static uint32_t const save_version = 245;
 
 #endif
 
