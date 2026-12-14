@@ -337,6 +337,8 @@ void SV_ReplayDatagram(client_t const *client, uint8_t const *data, uint32_t siz
 void SV_ReplayDropClient(client_t const *client);
 bool SV_ReplayComputerEvents(edict_t const *ent, uint8_t const *data, uint32_t size);
 void SV_ReplayConfigString(uint32_t index);
+void SV_ReplayKeep(client_t const *client, uint8_t const *data, uint32_t size);
+bool SV_ReplayCapture(edict_t const *ent, uint8_t const *data, uint32_t size);
 void SV_ReplayStop(void);
 bool SV_ReplayRecording(void);
 bool SV_ReplayFinish(void);

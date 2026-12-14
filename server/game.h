@@ -355,6 +355,10 @@ struct game_export {
      * sends ent what it sends a client of its own about the world it sees (WC3: its fog of war, whole, then what
      * changes), and the recorder keeps what reaches ent as that player's events (docs/architecture/replays.md). */
     void (*RecordPlayer)(edict_t *ent, bool recorded);
+    /* Write to ent, again, what the game sent its client that lasts and is neither a HUD layer nor a window (WC3: the
+     * whole fog plane and the music), changing nothing; the replay recorder keeps it in a STATE record, where a seek
+     * starts, instead of sending it (docs/architecture/replays.md). */
+    void (*WritePlayerState)(edict_t *ent);
     uint32_t (*PlayerCreateMap)(void);
     bool (*LoadMap)(cstring_t mapFilename, mapLoadYield_t yield);
     bool (*SaveGame)(cstring_t filename);
