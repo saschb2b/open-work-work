@@ -1727,7 +1727,7 @@ static void attack_backdate(edict_t *ent, int32_t lag) {
 /* Start the next swing or shot with `start` (attack_melee, attack_ranged) `lag` ms ago: its cooldown too. */
 static void attack_swing(edict_t *ent, void (*start)(edict_t *), int32_t lag) {
     start(ent);
-    if (lag > 0) ent->unit_state->attack_cooldown_end_time -= (uint32_t)lag;
+    if (lag > 0) ent->unit_state->attack_cooldown_end_time -= (uint32_t)lag, ent->unit_state->attack_hit_time -= (uint32_t)lag;
     attack_backdate(ent, lag);
 }
 
@@ -1931,6 +1931,12 @@ static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t
      * cooldown ran: re-ordered 0.2 s before the cooldown's end, a Footman swung 0.5 s after the order, where 1.29.2's
      * swung at the cooldown's end (tools/parity/probes/attack-cooldown-order.j). */
     self->wait = 0.0f;
+    /* Fix (#1589): a swing that has not reached its damage point is undone by the order, cooldown and all, as 1.29.2's
+     * was: Footmen stopped at a swing and ordered again before its 0.5 s damage point swung on the next update, from
+     * 0.5 s on they waited out the 1.35 s cooldown from the stopped swing; a Rifleman's edge was its 0.17 s damage
+     * point (tools/parity/probes/attack-cooldown-order.j). The cooldown was set at the swing's start and kept. */
+    if ((int32_t)(self->unit_state->attack_hit_time - (level.timer_at ? level.timer_at : level.time)) > 0)
+        self->unit_state->attack_cooldown_end_time = self->unit_state->attack_hit_time = 0;
     attack_walk(self);
 }
 
@@ -2088,6 +2094,7 @@ void attack_melee(edict_t *self) {
     if (self->animation && self->animation->interval[1] > self->animation->interval[0])
         self->s.frame = self->animation->interval[0];
     self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
+    self->unit_state->attack_hit_time = G_Time() + (uint32_t)ceilf(self->wait * 1000.0f);
 }
 
 void attack_ranged_cooldown(edict_t *self) {
@@ -2109,6 +2116,7 @@ void attack_ranged(edict_t *self) {
     S_ArrowCastSwing(self);
     unit_setmove(self, &attack_move_ranged);
     self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
+    self->unit_state->attack_hit_time = G_Time() + (uint32_t)ceilf(self->wait * 1000.0f);
 }
 
 /* ---- Attack Ground --------------------------------------------------------

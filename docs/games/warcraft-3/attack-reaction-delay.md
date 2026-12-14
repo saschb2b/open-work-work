@@ -67,7 +67,7 @@ each swing and ordered to attack again 0.15 to 1.55 s after it. Seconds from one
 
 | Re-order after the swing | 1.29.2, `ReactionDelay=0` | 1.29.2, stock | Before | After |
 |---|---|---|---|---|
-| 0.15, 0.35 s | 0.18, 0.36 | 0.18 to 0.57 | 1.40 | 1.40 (#1589) |
+| 0.15, 0.35 s | 0.18, 0.36 | 0.18 to 0.57 | 1.40 | 1.40; 0.20, 0.40 after #1589 |
 | 0.55 to 0.95 s | 1.35 | 1.35 | 1.40 to 1.50 | 1.35 to 1.45 |
 | 1.15 s | 1.35 | 1.35 (0.20 to 0.26 after the order) | 1.60 to 1.70 | 1.35 to 1.45 |
 | 1.35 s | 1.38 | 1.38 to 1.59 | 1.35 or 1.85 | 1.35 to 1.55 |
@@ -79,9 +79,13 @@ each swing and ordered to attack again 0.15 to 1.55 s after it. Seconds from one
   cooldown deadline (`attack_cooldown_end_time`) itself. Test: `t_attack_cooldown_order.c`.
 - The engine's swing still falls on the first tick at or after the cooldown's end (1.40 for 1.35), as every swing
   after a cooldown ([how often a unit swings](attack-swing-rate.md)).
-- Re-ordered before the stopped swing's damage point, 1.29.2 swings at once with no cooldown (0.40 to 0.475 s: the
-  next update; from 0.50 s: 1.35; with `hfoo.udp1=0.3` the edge moves to 0.30 s): the stopped swing commits its
-  cooldown at its damage point. The engine sets it at the swing's start (#1589).
+- **A swing stopped before its damage point** (#1589). Re-ordered before that point, 1.29.2 swings at once with no
+  cooldown (0.40 to 0.475 s: the next update; from 0.50 s: 1.35). With `hfoo.udp1=0.3` the edge moved to 0.30 s, and
+  a Rifleman's (damage point 0.17, cooldown 1.5) fell between 0.15 and 0.20 s. A stopped swing deals no damage: the
+  Peasant kept its 220 life on all 77 reads of `tools/parity/probes/attack-stop-cancel.j`, also for Footmen never
+  ordered again. The engine sets the cooldown at the swing's start and records the damage point in
+  `unitState_t.attack_hit_time` (`attack_melee`, `attack_ranged`, moved back with a backdated swing);
+  `order_attack_internal` drops the cooldown when the order's moment is before it. Test: `t_attack_stop_cancel.c`.
 
 The engine's swing times are the probe's `EVENT_PLAYER_UNIT_ATTACKED` times less one frame: a swing in the entity
 pass reaches its trigger on the next frame's event pass ([trigger events](trigger-events.md#the-event-pass)).

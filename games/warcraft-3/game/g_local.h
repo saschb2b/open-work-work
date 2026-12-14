@@ -2600,6 +2600,7 @@ typedef struct edictData_s {
  * Retained after first use so status incarnation IDs and callback slot addresses remain stable. */
 typedef struct {
     uint32_t attack_cooldown_end_time, attack_backswing_end_time; /* independent weapon/hit gates, simulation ms */
+    uint32_t attack_hit_time; /* ms; the last swing's damage point: an attack order before it drops its cooldown (#1589) */
     uint32_t attack_target_spawn_time; /* active Attack target incarnation */
     uint32_t war_club_ability; /* equipped War Club ability alias, zero when unequipped */
     uint32_t war_club_attacks_remaining; /* committed Attack 2 swings left */

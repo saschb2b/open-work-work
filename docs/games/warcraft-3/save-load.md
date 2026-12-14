@@ -78,6 +78,10 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 237 (browser 97) adds `unitState_t.attack_hit_time` (#1589, [attack reaction
+delay](attack-reaction-delay.md#an-order-during-the-cooldown)): the moment the last swing reaches its damage point.
+An attack order before it drops the swing's cooldown.
+
 Version 234 (browser 94) adds `unitState_t.autocast_scan` (#1247, [the idle scan](autocast.md#the-idle-scan)): the
 time of an idle unit's next autocast scan, every 3 s from its creation and moved by each order. 0 reads as the
 unit's `spawn_time`.
