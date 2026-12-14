@@ -53,7 +53,8 @@ cliffs between them, or the day sight only applying later.
 
 ## Differences that remain
 
-- The engine's attack-move stops 270 on, where 1.29.2's stops 291 on (#1600). The flee inherits that.
+- The run ends 300 on, 1.29.2's 291 on: 1.29.2 ends every move a little short of its point
+  ([Where a move ends](move-end-point.md), #1601).
 - Our walks start about 0.1 s before 1.29.2's after the order, on the flee and on a plain move alike.
 - In `flee-cases.j` a Footman without Aatk that took `holdposition` read order 0 in 1.29.2. The engine reads 851993.
   1.29.2's unit still held, so it did not run.

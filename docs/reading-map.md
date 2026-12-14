@@ -209,6 +209,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | How many free pathing cells a mover of a given collision needs, where a blocked point order stops (1.29.2 measured) | [docs/games/warcraft-3/pathing-footprint.md](games/warcraft-3/pathing-footprint.md) |
 | Routes, arrival, group spread, gaps and structure snapping traced against 1.29.2 with `route_probe.py`, and what differs | [docs/games/warcraft-3/route-traces.md](games/warcraft-3/route-traces.md) |
 | How a point Move ends at the crowd already standing on its point (1.29.2 measured) | [docs/games/warcraft-3/move-crowd-arrival.md](games/warcraft-3/move-crowd-arrival.md) |
+| Where a Move or an Attack order to a point ends in open ground: the arrival snap, 1.29.2 measured | [docs/games/warcraft-3/move-end-point.md](games/warcraft-3/move-end-point.md) |
 | Which of two walkers of one player stands aside while the other steps round it, and for how long (1.29.2 measured) | [docs/games/warcraft-3/move-yield.md](games/warcraft-3/move-yield.md) |
 | Melee blobs: how a chaser behind its own fighting front stops pacing, goes round, or turns to an enemy it can reach (1.29.2 measured) | [docs/games/warcraft-3/crowd-melee.md](games/warcraft-3/crowd-melee.md) |
 | Where a unit ordered to an unreachable point stops, measured in 1.29.2 on a flat map, and what is open | [docs/games/warcraft-3/move-unreachable-goal.md](games/warcraft-3/move-unreachable-goal.md) |

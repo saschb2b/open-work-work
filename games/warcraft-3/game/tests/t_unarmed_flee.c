@@ -4,8 +4,8 @@
  * (tools/parity/probes/flee-distance.j, flee-cases.j): a Footman without Aatk, hit once by an enemy 100 to 700 away,
  * took an Attack order (851983) to the point 300 straight away from it, ran there at its full speed and stood (291 on,
  * where every 300 move of a Footman ended); one walking under a move order kept its move, one on Hold Position stood,
- * and one hit by its own player's unit stood. The engine stood every one of them. Where an attack-move stops is the
- * Attack order's own contract, not the flee's. */
+ * and one hit by its own player's unit stood. The engine stood every one of them. The run ends on its point, as every
+ * attack-move does (t_attackmove_arrival.c, #1600). */
 
 #include "../g_local.h"
 #include "../skills/s_skills.h"
@@ -102,7 +102,7 @@ TEST(wc3_unarmed_flee, a_unit_that_cannot_fight_back_runs_from_its_hitter) {
         T_ASSERT(G_GetIssuedOrderPoint(f, &fpt) && fabsf(fpt.x - 300.0f) < 1.0f && fabsf(fpt.y - UFL_RUN) < 1.0f);
         ufl_run(UFL_FRAMES - UFL_FRAMES / 3);
         T_EQ(G_GetCurrentOrderId(f), 0u); /* ended where it ran to */
-        T_ASSERT(fabsf(f->s.origin2.x - 300.0f) < UFL_TOL && f->s.origin2.y > UFL_RUN - 3.0f * UFL_TOL);
+        T_ASSERT(fabsf(f->s.origin2.x - 300.0f) < UFL_TOL && fabsf(f->s.origin2.y - UFL_RUN) < UFL_TOL);
         T_ASSERT(m->s.origin2.x > mpos.x + 500.0f && fabsf(m->s.origin2.y) < UFL_TOL); /* kept its move east */
         T_ASSERT(fabsf(h->s.origin2.x - 1000.0f) < 1.0f && fabsf(h->s.origin2.y) < 1.0f);
         T_ASSERT(fabsf(o->s.origin2.x - 650.0f) < 1.0f && fabsf(o->s.origin2.y) < 1.0f);
