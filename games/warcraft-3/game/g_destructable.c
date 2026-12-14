@@ -6,6 +6,26 @@
 #define DESTRUCTABLE_DROP_RADIUS 32.0f // world units; separates multiple drops around one destroyed object
 #define NO_RANDOM_ITEM_TABLE ((uint32_t)-1) // table index; war3map.doo sentinel meaning no random-item table
 #define RANDOM_ITEM_PREFIX_MASK 0x00ffffff // bits; compare the YYI prefix while ignoring its encoded selector byte
+#define DESTRUCTABLE_GRID 64.0f // world units; 1.29.2 truncates a destructable's point to this grid (#1639)
+
+/* One axis of G_PutDestructableOnGrid: toward 0 to a multiple of 64, then 32 away from 0 when the turned pathing
+ * texture is 2 cells past a multiple of 4 across, so that its edge lies on the 64 grid. */
+static float G_DestructableGridAxis(float v, int cells) {
+    /* TODO: #1639: no stock pathing texture is an odd number of cells across, so where retail puts one is unmeasured;
+     * it gets the 64 grid of a 4x4. */
+    return truncf(v / DESTRUCTABLE_GRID) * DESTRUCTABLE_GRID + (cells % 4 == 2 ? copysignf(DESTRUCTABLE_GRID / 2, v) : 0);
+}
+
+/* #1639: 1.29.2 moves every destructable with a pathing texture, map-placed or created by script, onto the pathing
+ * grid (destructable-snap.j: 704 created and 10 off-grid war3map.doo placements). The grid is world-absolute, its
+ * ties go toward 0, and the texture's extent counts as it is turned by the facing (CM_GetPathTexTransform). One with
+ * no texture stays where it was put. Was: every destructable stood at the point it was given. */
+void G_PutDestructableOnGrid(edict_t *ent) {
+    pathTexTransform_t const turned = CM_GetPathTexTransform(ent);
+    if (!ent->pathtex) return;
+    ent->s.origin.x = G_DestructableGridAxis(ent->s.origin.x, turned.width);
+    ent->s.origin.y = G_DestructableGridAxis(ent->s.origin.y, turned.height);
+}
 
 static void G_ApplyDestructableAlivePathing(edict_t *ent) {
     destructable_t *dstr = G_GetDestructable(ent);
@@ -104,6 +124,7 @@ void G_ActivateScriptedDestructable(edict_t *ent,
     ent->health.value = ent->health.max_value;
 
     G_ApplyDestructableAlivePathing(ent);
+    G_PutDestructableOnGrid(ent);
     G_DestructableStartAliveAnimation(ent, false);
     if (ent->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
 
