@@ -225,7 +225,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 93: each unit's issued and current order, m_unit.c's issued-order arrays (native 233). */
 /* Browser version 94: unitState_t.autocast_scan, the idle autocast's next 3 s scan (native 234). */
 /* Browser version 96: edict_t.facegoal, facestep and facefrom, a SetUnitFacingTimed turn (native 236). */
-static uint32_t const save_version = 96;
+/* Browser version 97: unitOrders_t.acquire_held, the hold an instant cast or a toggle leaves (native 237). */
+static uint32_t const save_version = 97;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -368,7 +369,9 @@ static uint32_t const save_version = 96;
 /* Version 234 adds unitState_t.autocast_scan, the time of an idle unit's next autocast scan: every 3 s from its
  * creation, moved by each order (#1247). */
 /* Version 236 adds edict_t.facegoal, facestep and facefrom, the SetUnitFacingTimed turn of a unit's facing (#1568). */
-static uint32_t const save_version = 236;
+/* Version 237 adds unitOrders_t.acquire_held: an instant cast or a toggle ended the unit's order, and it acquires
+ * nothing itself until its next ordinary order (#1521). Kept by the raw unitOrders_t record. */
+static uint32_t const save_version = 237;
 
 #endif
 

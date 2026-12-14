@@ -51,6 +51,10 @@ afterwards and hit nothing for the 16 s left; one that cast it idle left a creep
 alone for 18 s; a creep Blademaster that cast it mid-fight stood invisible for the 33 s left. The engine used to take
 the attack up again (an AI cast resumes the order it interrupts) or acquire at once, and break the Wind Walk at the
 first hit. Whether he hits back at an enemy that sees him is not measured. Test: `t_wind_walk_hold.c`.
+Cast during an order (an attack, a move), it also leaves the hold every such instant cast leaves, which outlasts
+`BOwk`: with the buff removed by script he still attacked nothing until an ordinary order or a hit
+(`build/retail/tsc5.j`,
+[the hold after an instant cast](instant-cast-acquire-hold.md)).
 
 While `BOwk` is active, both steering and final movement commits ignore dynamic unit collision but retain static terrain/building pathing. `S_StatusIsUndispellable()` treats `BOwk` as non-dispellable. The breaking attack reads Data C from the rawcode saved in `BOwk.data`, rather than assuming `AOwk`. Wind Walk and temporary Invisibility share `RF_HIDDEN`; removing either effect preserves the flag while the other remains active.
 

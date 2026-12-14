@@ -2523,6 +2523,9 @@ typedef struct {
     uint32_t react_end; /* ms; an Attack order on a unit acts from here, a ReactionDelay draw after it (#1511) */
 
     bool holding_position;
+    /* An instant cast or a toggle ended the unit's order: it acquires nothing itself until its next ordinary order,
+     * and a hit makes it issue "attack" (#1521). Cleared by every other published order. */
+    bool acquire_held;
     /* Stop establishes a WC3 guard point. Automatic idle combat may leave
      * that point temporarily, then returns once the combat detour ends. */
     vec2_t guard_position;
