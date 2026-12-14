@@ -3,6 +3,7 @@
 #define ID_EARTHQUAKE MAKEFOURCC('A', 'O', 'e', 'q')
 #define ID_EARTHQUAKE_BUFF MAKEFOURCC('B', 'O', 'e', 'q')
 #define EARTHQUAKE_PULSE_MS 1000u // milliseconds; AOeq names no interval, its DataB is "Damage per Second to Buildings"
+#define EARTHQUAKE_SLOW_SECS 2.0f // seconds; BOeq per pulse: 1.29.2's ended 2.0-2.2 s after the last pulse (0.2 s poll, #1790), was 1.5
 /* HACK: retail Earthquake's ground shake has not been traced, so these are visual guesses chosen only to make
  * the deformation path observable in game. Replace them once the retail effect is measured. */
 #define EARTHQUAKE_DEFORM_DURATION_MS 1000 // ms; one pulse spans the 1 s damage tick so pulses join without a gap
@@ -141,12 +142,15 @@ void earthquake_think(edict_t *ent) {
                     .min_delta = EARTHQUAKE_DEFORM_MIN_DELTA, .max_delta = EARTHQUAKE_DEFORM_MAX_DELTA },
         .duration_ms = EARTHQUAKE_DEFORM_DURATION_MS,
         .update_ms = EARTHQUAKE_DEFORM_UPDATE_MS });
-    FILTER_EDICTS(target, earthquake_allows_unit(ent->class_id, targets, ent->owner, target) &&
-                  Vector2_distance(&target->s.origin2, &ent->s.origin2) <= radius) {
+    /* Fix (#1790): the patched side rule spares the caster's buildings only; the slow takes every ground unit the
+     * mask allows. 1.29.2 put BOeq on the Far Seer and his own Footman as on the enemies; only enemies were slowed. */
+    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(ent->class_id, ent->owner, target) &&
+                  S_SpellInArea(target, &ent->s.origin2, radius)) {
         if (G_UnitIsStructure(target)) {
-            S_SpellDamage(target, ent->owner, (int)damage);
+            if (earthquake_allows_unit(ent->class_id, targets, ent->owner, target))
+                S_SpellDamage(target, ent->owner, (int)damage);
         } else if (G_UnitTargetType(target) == TARG_GROUND && buff) {
-            (void)S_SpellApplyTimedStatus(target, buff, level, 1.5f);
+            (void)S_SpellApplyTimedStatus(target, buff, level, EARTHQUAKE_SLOW_SECS);
         }
     }
     FILTER_EDICTS(target, earthquake_hits_destructable(target, targets, radius, &ent->s.origin2))

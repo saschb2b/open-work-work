@@ -192,6 +192,19 @@ instead of only base `AEev`/`AHbh`. Critical Strike keeps its explicit
 `ACct` fallback. Tests use 0/100 chances; low-percentage rolls are not
 asserted probabilistically.
 
+Bash's bonus is not part of the attack: it is spell damage of its own (`ATTACK_TYPE_NORMAL`, a magical damage type,
+through `G_ScriptDamageAmount`), dealt just before the attack's, so a damage trigger sees two events. 1.29.2
+(`tools/parity/probes/bash-types.j`, Mountain Kings with Bash 3) read the bonus as 25.000 on a Footman at armor 0
+and at armor 10 and on a Medium Rifleman, 17.500 on a Paladin (Spells against Hero, 0.7), and fired no bonus event
+on a spell-immune Dryad; the attack's event followed at the same time. Which magical damage type it carries, and
+whether the stun still lands on a spell-immune unit, were not measured. `wc3_bash_own_event.*` covers the order,
+armor, the Medium and Hero targets and immunity (#1711).
+
+A paused unit (`PauseUnit`, `UNIT_FLAG_PAUSED`) never evades. 1.29.2 (`tools/parity/probes/combat-procs.j`, Footmen on
+Demon Hunters with Evasion 3) landed 165 of 170 swings on paused ones, the rest still in the air at the end, and 126
+on ones on hold position. Whether pausing also turns off a unit's other passive defences (Hardened Skin, Thorns,
+Spiked Carapace) was not measured (#2088). `wc3_paused_evasion.*` covers it (#1712).
+
 `S_AttackHitAllowed(attacker, primary, victim)` applies the Ethereal gate to primary hits, Moon Glaive bounce candidates,
 Cleave victims, and Human weapon splash victims. Secondary effects carry the weapon selected for the primary target;
 do not select a different magic weapon for an Ethereal secondary victim. These effects already receive mitigated primary damage,
@@ -211,7 +224,7 @@ rolls the high-ground miss (`attack_misses`, `attack_high_ground_miss`) with the
 | The damage factor, `MissDamageReduction=0.5` | Data: `Units\MiscData.txt` and `Units\MiscGame.txt`; World Editor's "Combat - Missed Attacks Damage Factor" |
 | Only the high-ground half is active; a moving target is not harder to hit | Established retail behavior |
 | High ground is the terrain's cliff level (`CM_GetCliffLevelAtPoint`), the target's above the attacker's; a hill raised without a cliff gives none | Established retail behavior |
-| Only ranged weapons roll: anything `S_AttackProfileIsMelee` does not call melee, so missiles and the Rifleman's ranged `instant` | Established retail behavior |
+| Only ranged weapons that are not `instant` roll: an Archer's missile does, a Rifleman's `instant` shot never misses uphill (#1728) | 1.29.2, `tools/parity/probes/combat-attacks-2.j`: 124 of 124 Rifleman shots up a cliff landed, 82 of 116 Archer arrows; other ranged weapon types were not measured (#2102) |
 | A flying unit on either side (`TARG_AIR`) counts as level ground | Established retail behavior |
 | A miss deals nothing; an area weapon lands anyway and deals the factor's share ([Missed area attacks](#missed-area-attacks)) | Established retail behavior |
 
@@ -227,7 +240,7 @@ Open Work Work's own choices, not retail evidence:
   hit inside the resolver, so a missed hit has none of them.
 
 `wc3_high_ground_miss.*` (`games/warcraft-3/game/tests/t_high_ground_miss.c`) covers it on a two-level test map with
-Misc tables of its own: chance 1 uphill, level and downhill, a ranged instant weapon, melee, a flying attacker and
+Misc tables of its own: chance 1 uphill, level and downhill, a ranged instant weapon that never misses, melee, a flying attacker and
 target, a missed artillery hit at factor 0.5 and 0.3, absent keys, and 2000 seeded shots at the stock 0.25.
 
 ### Missed area attacks
@@ -409,11 +422,17 @@ For `A >= 0`:
 multiplier = 1 / (1 + K*A)
 ```
 
-For `A < 0`:
+For `A < 0`, with `n = min(trunc(-A), 20)`:
 
 ```text
-multiplier = 2 - (1 - K)^(-A)
+multiplier = 2 - (1 - K)^n
 ```
+
+1.29.2 counts negative armor in whole points toward zero and stops at 20 (#1669,
+`tools/parity/probes/combat-damage-table.j`, 100 Melee Normal damage from a script): -2.5 armor took 111.641 (`n` = 2),
+and -30 took 170.989, the same as -20. Positive armor keeps its fraction (0.5 armor: 97.088). `S_ArmorDamageFactor`
+(`s_attack.c`) is the one formula, for hits and for the armor tooltip's damage reduction. Test:
+`wc3_negative_armor.*`.
 
 `G_AttackDamage()` applies:
 
@@ -720,8 +739,8 @@ Relevant source/tests:
 
 - `games/warcraft-3/game/skills/s_attack.c`
 - `games/warcraft-3/game/g_phys.c`
-- `games/warcraft-3/game/m_unit.c`
-- `games/warcraft-3/game/g_building.c`
+- `games/warcraft-3/game/units/m_unit.c`
+- `games/warcraft-3/game/units/g_building.c`
 - `games/warcraft-3/game/skills/s_item_stats.c`
 - `games/warcraft-3/game/tests/t_combat.c`
 - `games/warcraft-3/game/tests/t_line_weapons.c`

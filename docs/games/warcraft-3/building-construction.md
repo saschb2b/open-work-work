@@ -1,6 +1,6 @@
 # Warcraft III Building Construction
 
-Construction is server-authoritative: `games/warcraft-3/game/g_building.c` owns the shared technology/requirement
+Construction is server-authoritative: `games/warcraft-3/game/units/g_building.c` owns the shared technology/requirement
 checks, building resource availability, the structure-upgrade lifecycle and placement validation. Each topic has a
 page of its own in the `building-construction/` folder; a new construction feature adds a
 page there and a row here.

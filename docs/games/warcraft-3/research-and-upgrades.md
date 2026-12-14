@@ -112,6 +112,23 @@ research is cancelled/refunded while completed research remains on the player.
 
 ## Completion and player state
 
+Research, training and a structure upgrade finish exactly their time after they start, as in 1.29.2 (#1720):
+started at 1.00, a 60 s research ends at 61.00, a Town Hall's 15 s Peasant at 16.00, Town Hall -> Keep (140 s) at
+141.00 and Barracks Footmen at 21.00, 41.00 and 61.00. Two things made them a tick off:
+
+- **The start frame.** An order (a player's click, a JASS timer) runs before the producer's think in the same frame,
+  so the first item of an empty queue gained a step in the frame it was queued and finished one tick early. It now
+  gains its first step on the tick after: a trainee while its `spawn_time` is the current time, a research or an
+  in-place upgrade while `research_t.started` is (set when queued or begun; save version 249). An item that follows
+  another starts inside the producer's think, after that tick's step, so it needs no check.
+- **Float rounding.** Each tick adds a float step, and 600 x 0.1f sums to just under 60. `G_ProductionDue`
+  (`games/warcraft-3/game/units/production_tick.h`) allows half a step of slack.
+
+Both live in `ai_train_build` (`skills/s_train.c`) and `G_RunBuildingUpgradeFrame` (`units/g_building.c`); tests in
+`games/warcraft-3/game/tests/t_production_finish_tick.c` run each case on advancing time. A test that calls the think
+directly advances `level.time` between calls, as the frame loop does. Hero revival (`revival->progress`) still
+compares plainly; its finish time is not measured.
+
 Completion clears the in-progress marker and sets the player's researched level
 to the level carried by the queue item. The command card is invalidated so the
 next level (or no button at maximum level) becomes visible immediately.

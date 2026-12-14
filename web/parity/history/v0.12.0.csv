@@ -104,12 +104,14 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Target of autocast Frost Armor,I1631,1631,2026-12-14,2026-12-14,1857,2026-12-14,1857
 2026-12-14,Gameplay,Destructable positions on the pathing grid,I1639,1639,2026-12-14,2026-12-14,1655,2026-12-14,1655
 2026-12-14,Gameplay,Build order snap at negative coordinates,I1645,1645,2026-12-14,2026-12-14,1707,2026-12-14,1707
+2026-12-14,Gameplay,Town Hall footprint ring on unbuildable ground,I1646,1646,2026-12-14,2026-12-14,2012,2026-12-14,2012
 2026-12-14,Map scripts,Spell target of a no-target spell,I1657,1657,2026-12-14,2026-12-14,1868,2026-12-14,1868
 2026-12-14,Map scripts,BlzIsUnitInvulnerable on classic maps,I1658,1658,2026-12-14,2026-12-14,1899,2026-12-14,1899
 2026-12-14,Gameplay,Rejuvenation heal steps,I1662,1662,2026-12-14,2026-12-14,1965,2026-12-14,1965
 2026-12-14,Gameplay,Fractional damage,I1663,1663,2026-12-14,2026-12-14,1818,2026-12-14,1818
 2026-12-14,Map scripts,GetUnitMoveSpeed of a slowed unit,I1664,1664,2026-12-14,2026-12-14,1888,2026-12-14,1888
 2026-12-14,Map scripts,BlzGetUnitArmor with armor buffs,I1665,1665,2026-12-14,2026-12-14,1918,2026-12-14,1918
+2026-12-14,Gameplay,Negative armor rounding and floor,I1669,1669,2026-12-14,2026-12-14,2018,2026-12-14,2018
 2026-12-14,Gameplay,Time a unit morph takes,I1670,1670,2026-12-14,2026-12-14,1853,,
 2026-12-14,Gameplay,Orders back out of Bear Form and Stone Form,I1671,1671,2026-12-14,2026-12-14,1733,2026-12-14,1733
 2026-12-14,Gameplay,Life regeneration in Stone Form,I1672,1672,2026-12-14,2026-12-14,1799,2026-12-14,1799
@@ -133,10 +135,12 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Repeated autocast Spell Steal,I1698,1698,2026-12-14,2026-12-14,1858,2026-12-14,1858
 2026-12-14,Interface,Camera and selection after a Tavern sale,I1699,1699,,,,2026-12-14,1779
 2026-12-14,Gameplay,Attack cooldown rounding,I1702,1702,2026-12-14,2026-12-14,1772,2026-12-14,1772
+2026-12-14,Gameplay,Payment of a building at its order,I1704,1704,2026-12-14,2026-12-14,2004,2026-12-14,2004
 2026-12-14,Gameplay,Peon returning to mine after its building,I1705,1705,2026-12-14,2026-12-14,1986,,
 2026-12-14,Gameplay,Speed buffs and slows together,I1713,1713,2026-12-14,2026-12-14,1860,2026-12-14,1860
 2026-12-14,Gameplay,Mana regeneration of morphed casters,I1716,1716,2026-12-14,2026-12-14,1902,2026-12-14,1902
 2026-12-14,Gameplay,Storm Crow Form without its research,I1718,1718,2026-12-14,2026-12-14,1853,2026-12-14,1853
+2026-12-14,Map scripts,Script damage against damage-reducing abilities,I1723,1723,2026-12-14,2026-12-14,2003,2026-12-14,2003
 2026-12-14,Gameplay,Item drops of killed creeps,I1727,1727,2026-12-14,2026-12-14,1750,2026-12-14,1750
 2026-12-14,Gameplay,First swing of a unit made by CreateUnit,I1732,1732,2026-12-14,2026-12-14,1863,,
 2026-12-14,Map scripts,Event unit getters outside their events,I1736,1736,2026-12-14,2026-12-14,1847,2026-12-14,1847
@@ -150,6 +154,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Rain of Fire waves and burn,I1821,1821,2026-12-14,2026-12-14,1987,2026-12-14,1987
 2026-12-14,Gameplay,Escape from a U of paused units,I1828,1828,2026-12-14,2026-12-14,1901,,
 2026-12-14,Gameplay,Stun length of a Cluster Rockets volley,I1832,1832,2026-12-14,2026-12-14,1996,2026-12-14,1996
+2026-12-14,Map scripts,Hero aura buffs for GetUnitAbilityLevel,I1840,1840,2026-12-14,2026-12-14,2046,2026-12-14,2046
 2026-12-14,Map scripts,Frame in which triggers hear simulation events,I1848,1848,2026-12-14,2026-12-14,1863,2026-12-14,1863
 2026-12-14,Map scripts,Order name of Inferno,I1851,1851,2026-12-14,2026-12-14,1894,2026-12-14,1894
 2026-12-14,Gameplay,Autocast Inner Fire target choice,I1856,1856,2026-12-14,2026-12-14,1942,2026-12-14,1942
@@ -179,3 +184,5 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Rendering,Attack animation of a ranged attacker after its shot,P1825,,2026-12-14,2026-12-14,1825,2026-12-14,1825
 2026-12-14,Interface,Leaderboard colours set by a script,P1844,,2026-12-14,2026-12-14,1844,2026-12-14,1844
 2026-12-14,Gameplay,Melee reach to a building,P1869,,2026-12-14,2026-12-14,1950,,
+2026-12-14,Gameplay,True Sight reach to an invisible unit,P2011,,2026-12-14,2026-12-14,2011,2026-12-14,2011
+2026-12-14,Gameplay,Volcano damage to Heroes,P2013,,2026-12-14,2026-12-14,2013,,

@@ -30,6 +30,9 @@ void Ed_SelPress(SDL_Event const *e);
 void Ed_SelDragTo(float x, float y);
 void Ed_SelRelease(edDrag_t drag);
 void Ed_DrawSelection(struct nk_command_buffer *out);
+/* A placement's box drawn as its model, as a selected one's; false without a model or behind the camera. The Agent
+ * panel's outline of a request waiting for review (ed_agent_review.c) draws the same box. */
+bool Ed_SelBox(edLayer_t layer, uint32_t index, struct nk_rect *box);
 
 /* the Edit menu's commands */
 bool Ed_CanSelectAll(void);

@@ -348,7 +348,7 @@ with the resume/start target equal to the next live tree rather than the felled 
 
 ## Unit Death And Corpse Interaction
 
-`games/warcraft-3/game/m_unit.c:unit_die()` owns the live-unit to corpse transition. It
+`games/warcraft-3/game/units/m_unit.c:unit_die()` owns the live-unit to corpse transition. It
 sets authoritative life to zero so `M_IsDead()` is true even when a direct/scripted caller
 enters the death function without first applying lethal damage. A dead unit is no longer an
 orderable actor even though its edict remains present while the death/decay presentation
@@ -484,6 +484,11 @@ made Divine and a Wisp made None showed the skinned icons; invulnerability chang
 `InfoPanelIconArmorDivineNeutral` (`infocard-armor-divine.blp`) is not used for these units, and Element TD 3.0's
 Divine Builder shows the map's own purple `InfoPanelIconArmorDivine`. Damage icons were not measured. Code:
 `InfoPanelArmorUpgradeArt` in `hud/hud_infopanel.c`; test: `wc3_armor_icon_neutral.*`.
+
+An invulnerable unit's armor value is `UI\FrameDef\InfoPanelStrings.fdf`'s `INVULNERABLE`, which carries its own
+red (`|Cffff0000Unbesiegbar|R` in the German `War3xLocal.mpq`), through `UI_GetString`, so a map's
+`war3mapSkin.txt [FrameDef]` renames it too. The panel wrote an English "Invulnerable" in every language
+([#1880](https://github.com/saschb2b/open-work-work/issues/1880), `wc3_invulnerable_label.*`).
 
 ### Selected unit damage blocks
 

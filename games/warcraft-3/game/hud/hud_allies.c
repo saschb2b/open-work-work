@@ -409,8 +409,11 @@ static void AlliesWriteDraft(edict_t *ent) {
     UI_SetCurrentClient(NULL);
 }
 
+/* Fix (#1873): the dialog opens only where the top bar's Allies button is live (hud_console.c): 1.29.2's F11 does
+ * nothing in a single-player game, whose button is greyed, and opened the dialog here all the same. */
 void UI_ShowAllies(edict_t *ent) {
     if (!ent || !ent->client || !ent->client->connected) return;
+    if (G_IsSinglePlayer() || ent->client->ps.stats[PLAYERSTATE_OBSERVER]) return;
     AlliesBeginDraft(ent);
     UI_SetCurrentClient(ent->client);
     if (!AlliesEnsureLoaded()) { UI_SetCurrentClient(NULL); return; }

@@ -526,6 +526,7 @@ uint32_t S_EnduranceAuraBuff(edict_t *unit);
 uint32_t S_VampiricAuraBuff(edict_t *unit);
 uint32_t S_ThornsAuraBuff(edict_t *unit);
 uint32_t S_TrueshotAuraBuff(edict_t *unit);
+bool S_UnitHasAuraBuff(edict_t *unit, uint32_t buff); /* s_aura_buffs.c: a passive aura's buff on unit (#1840) */
 bool S_RegenerationAuraUpdateDue(edict_t *unit);
 float S_BrillianceManaRegen(edict_t *unit);
 float S_DevotionArmorBonus(edict_t *unit);
@@ -635,6 +636,7 @@ float S_HumanAttackDamage(edict_t *attacker, edict_t *target, float damage);
 bool S_DefendDeflectsHit(edict_t *attacker, edict_t *target, uint32_t attack_type, float damage);
 float S_FeedbackDamage(edict_t *attacker, edict_t *target, float damage);
 float S_HardenedSkinDamage(edict_t *target, float damage);
+float S_ArmorDamageFactor(float armor);
 float S_OrbAnnihilationDamage(edict_t *attacker, float damage);
 bool S_UnitIsResistant(edict_t const *unit);
 void S_HumanAttackSplash(edict_t *attacker, edict_t *target, float damage);

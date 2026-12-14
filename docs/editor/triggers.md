@@ -96,6 +96,11 @@ While a text is typed into, Delete and F2 are the text's. F4 and Escape close th
 [script window](script.md); Escape while a row is renamed only drops the name. **TODO:** Escape with the tree's menu
 open closes the window, not the menu.
 
+New Trigger reallocates `edt.t.triggers` and Delete shifts it, in the middle of the frame that draws the menu: a
+`wtgTrigger_t *` taken before the items is stale for every item drawn after the chosen one. `Ed_TuiMenu` reads the
+items' flags before drawing them and takes `Ed_TrigSel()` again for Find References (issue #1980, found by the
+[sanitizers](../sanitizers.md) run).
+
 ## The script from the triggers
 
 At a save, when the triggers changed, the whole of `war3map.j` is written from the map's files

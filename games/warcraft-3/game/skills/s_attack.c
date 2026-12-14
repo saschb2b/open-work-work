@@ -51,6 +51,7 @@ static umove_t attack_move_ranged_cooldown;
 #define MEAT_WAGON_PLAGUE_CLOUD_MS 10000u
 #define LIGHTNING_ATTACK_ABILITY MAKEFOURCC('A','l','i','t')
 #define LIGHTNING_ATTACK_BOLT_MS 250u
+#define NEGATIVE_ARMOR_CAP 20.0f // armor points; 1.29.2 counted -30 armor as -20 (#1669); caps the damage bonus
 #define ID_ORB_OF_VENOM MAKEFOURCC('o','v','e','n')
 #define ID_POISON_ORB_ABILITY MAKEFOURCC('A','p','o','2')
 #define ID_ORB_OF_SLOW MAKEFOURCC('o','s','l','o')
@@ -706,12 +707,16 @@ float G_AttackDamageWithType(edict_t *attacker, edict_t *target, float base, uin
     return attack_damage_type(attacker, target, base, type);
 }
 
-/* Numeric armor's damage factor: positive armor 1/(1+K*A), negative armor 2-(1-K)^(-A), K = Misc.DefenseArmor. */
-static float attack_armor_factor(edict_t const *target) {
+/* Numeric armor's damage factor: positive armor 1/(1+K*A), negative armor 2-(1-K)^(-A), K = Misc.DefenseArmor. Hits
+ * and the armor tooltip (hud_infopanel.c) share it. */
+float S_ArmorDamageFactor(float armor) {
     float const k = game.constants.combatConstantsLoaded ? game.constants.defenseArmor : 0.06f;
-    float const armor = G_UnitArmorValue(target);
-    return armor >= 0.0f ? 1.0f / (1.0f + armor * k) : 2.0f - powf(1.0f - k, -armor);
+    /* Fix (#1669): negative armor counts in whole points toward zero and stops at NEGATIVE_ARMOR_CAP, as in 1.29.2
+     * (combat-damage-table.j: -2.5 took 2 - 0.94^2, -30 as -20); the raw value took 2% more at -2.5, 13% at -30. */
+    return armor >= 0.0f ? 1.0f / (1.0f + armor * k) : 2.0f - powf(1.0f - k, MIN(truncf(-armor), NEGATIVE_ARMOR_CAP));
 }
+
+static float attack_armor_factor(edict_t const *target) { return S_ArmorDamageFactor(G_UnitArmorValue(target)); }
 
 /* Misc.EtherealDamageBonus for one attack type: what an ethereal target's damage is multiplied by. */
 static float attack_ethereal_bonus(uint32_t atk) {
@@ -1089,7 +1094,11 @@ static abilityAliasRef_t item_bash_ability(edict_t *attacker) {
  * as level ground. Both places are read when the hit resolves, a missile's on its arrival. */
 static bool attack_high_ground_miss(edict_t const *attacker, edict_t const *target, unitAttack_t const *atk) {
     vec2_t const *from = &attacker->s.origin2, *to = &target->s.origin2;
-    if (game.constants.missChance <= 0.0f || !atk || atk->type == ATK_NONE || S_AttackProfileIsMelee(atk)) return false;
+    /* Fix (#1728): an instant weapon never misses uphill. 1.29.2 (combat-attacks-2.j) landed 124 of 124 Rifleman shots
+     * up a cliff and 82 of 116 Archer arrows; every ranged weapon rolled here and Riflemen missed 22%. */
+    if (game.constants.missChance <= 0.0f || !atk || atk->type == ATK_NONE || atk->weapon == WPN_INSTANT ||
+        S_AttackProfileIsMelee(atk))
+        return false;
     if (G_UnitTargetType(attacker) == TARG_AIR || G_UnitTargetType(target) == TARG_AIR) return false;
     if (CM_GetCliffLevelAtPoint(to->x, to->y) <= CM_GetCliffLevelAtPoint(from->x, from->y)) return false;
     return (float)(G_Rand() % 10000) / 10000.0f < game.constants.missChance;
@@ -1188,7 +1197,14 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, float damage, u
         abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
         if (!bash.alias) bash = item_bash_ability(attacker);
         if (bash.alias && bash.level && (float)(G_Rand() % 100) < S_SpellData(bash.alias, bash.level, 1)) {
-            damage += S_SpellData(bash.alias, bash.level, 3);
+            /* Fix (#1711): the bonus is spell damage of its own, dealt just before the attack's. 1.29.2 (bash-types.j)
+             * fired a 25.000 event first on a Footman at armor 0 and 10 and on a Medium Rifleman, 17.500 on a Paladin
+             * (Spells against Hero) and none on a spell-immune Dryad. It was added to the attack: one bigger event
+             * that took the attack's armor and attack type. Which magical damage type it carries is not known. */
+            scriptDamage_t const bonus = { .source = attacker, .amount = S_SpellData(bash.alias, bash.level, 3),
+                                           .atk = 0 /* ATTACK_TYPE_NORMAL */, .dtype = 14 /* DAMAGE_TYPE_MAGIC */ };
+            T_DamageTyped(target, attacker, G_ScriptDamageAmount(target, &bonus), false, bonus.atk, bonus.dtype, 0);
+            if (!target->inuse || M_IsDead(target) || !attacker->inuse) return;
             S_SpellApplyStun(target, S_SpellResistantDuration(bash.alias, bash.level, target));
         }
     }
