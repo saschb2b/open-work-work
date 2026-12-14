@@ -496,6 +496,7 @@ UpgradeData_t const *G_StandardUpgradeData(uint32_t id);
 UpgradeData_t const *G_MapUpgradeData(uint32_t id);
 UnitProfile_t const *G_UnitProfile(uint32_t id);
 UnitData_t    const *G_UnitData(uint32_t id);
+bool G_UnitTypeExists(uint32_t id);
 UnitUI_t      const *G_UnitUI(uint32_t id);
 UnitWeapons_t const *G_UnitWeapons(uint32_t id);
 UnitAbilities_t    const *G_UnitAbil(uint32_t id);
