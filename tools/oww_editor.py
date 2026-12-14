@@ -75,9 +75,14 @@ def find_session(bridge_dir: Path | None = None) -> dict | None:
     return data
 
 
+REVIEW_TIMEOUT = 1800.0  # seconds; how long a request held for the user's review (Ask first) is waited for
+
+
 def send(commands: str | list[str], bridge_dir: Path | None = None,
-         timeout: float = 15.0) -> tuple[bool, list[str], dict]:
-    """Atomically send commands to the live editor bridge and wait for the matching response.json."""
+         timeout: float = 15.0, review_timeout: float = REVIEW_TIMEOUT) -> tuple[bool, list[str], dict]:
+    """Atomically send commands to the live editor bridge and wait for the matching response.json. An interim answer
+    marked "pending" (the user reviews the request's edits in the Agent panel, docs/editor/agent-review.md) gives
+    the user review_timeout to press Accept or Reject before the request times out."""
     bdir = Path(bridge_dir) if bridge_dir else default_bridge_dir()
     if not bdir.exists():
         return False, [f"error: editor bridge directory does not exist: {bdir}"], {}
@@ -90,16 +95,22 @@ def send(commands: str | list[str], bridge_dir: Path | None = None,
     tmp.write_text(payload, encoding="utf-8", newline="\n")
     os.replace(tmp, dst)
     deadline = time.monotonic() + timeout
+    reviewing = False
     while time.monotonic() < deadline:
         if res.exists():
             try:
                 data = json.loads(res.read_text(encoding="utf-8"))
-                if data.get("id") == req_id:
+                if data.get("id") == req_id and data.get("pending") and not reviewing:
+                    reviewing, deadline = True, time.monotonic() + max(timeout, review_timeout)
+                    print("editor: the user reviews this request in the Agent panel (Ask first); waiting for Accept "
+                          "or Reject", file=sys.stderr)
+                elif data.get("id") == req_id and not data.get("pending"):
                     return bool(data.get("ok")), list(data.get("lines") or []), data
             except (OSError, json.JSONDecodeError):
                 pass
         time.sleep(0.02)
-    return False, [f"error: timed out after {timeout:.1f}s waiting for editor bridge at {bdir}"], {}
+    what, limit = ("the user's review", max(timeout, review_timeout)) if reviewing else ("editor bridge", timeout)
+    return False, [f"error: timed out after {limit:.1f}s waiting for {what} at {bdir}"], {}
 
 
 def shot_dir(sess: dict) -> Path | None:

@@ -920,9 +920,16 @@ bool G_ShopSellsUnit(edict_t *shop, uint32_t unit_id) {
 /* A script's sale order, IssueImmediateOrderById on a shop or IssueNeutralImmediateOrderById: the command button's
  * purchase for the buying player's client edict, so stock, customer range, cost and food are checked alike. */
 bool G_ShopSell(edict_t *clent, edict_t *shop, uint32_t id) {
+    bool sold;
     if (!clent) return false;
-    return G_ShopSellsItem(shop, id) ? G_ShopPurchaseItem(clent, shop, id) :
-        G_ShopSellsUnit(shop, id) && G_ShopPurchaseUnit(clent, shop, id);
+    if (G_ShopSellsItem(shop, id)) return G_ShopPurchaseItem(clent, shop, id);
+    /* Fix (#1774): a unit sale's SELL triggers run before the order native returns. 1.29.2's SELL trigger row came
+     * before the row logging IssueNeutralImmediateOrderById's result in all four Tavern and camp sales (probe
+     * tavern-hire-view.j); the engine queued them, so a script read the sold unit before its trigger moved it.
+     * TODO: an item sale's SELL_ITEM triggers keep the frame's pass; their order is not measured. */
+    sold = G_ShopSellsUnit(shop, id) && G_ShopPurchaseUnit(clent, shop, id);
+    if (sold) G_RunEventsNow();
+    return sold;
 }
 
 void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason) {

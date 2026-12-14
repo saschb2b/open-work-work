@@ -10,8 +10,10 @@
  * its difficulty colour, its text its level and the level of what it drops; a click selects every creep of it.
  */
 #include "ed_outliner.h"
+#include "ed_agent.h"
 #include "ed_camps.h"
 #include "ed_doodad.h"
+#include "ed_fit.h"
 #include "ed_names.h"
 #include "ed_select.h"
 #include "ed_unit.h"
@@ -28,7 +30,8 @@
 
 static struct {
     char query[ED_OUTLINER_QUERY];
-    int32_t filter;        /* -1: all, else edLayer_t */
+    int32_t filter;        /* -1: all, ED_OUT_LAST_AI, else edLayer_t */
+    char last[ED_AGENT_TEXT]; /* ED_OUT_LAST_AI: the request's name, empty when there is none */
     ARRAY(edPick_t, rows); /* the rows, the matched records' layers and indices in the list's order */
     uint32_t room;         /* rows allocated */
     uint32_t total;        /* records of the shown layers, matched or not */
@@ -112,9 +115,30 @@ static uint32_t Ed_OutPush(uint32_t n, edLayer_t layer, uint32_t index) {
     return n + 1;
 }
 
+/* Last AI request: the records the newest AI request whose edits stand touched (ed_agent.c's card) that are still on
+ * the map, each once, in the order it touched them; with a search only those whose text matches. A request that placed
+ * a record and then moved it touched it twice; a record it deleted, or one deleted since, has no row. */
+static void Ed_OutLastAI(void) {
+    edAgentMarks_t m;
+    uint32_t n = 0;
+    edo.total = 0, ARRAY_COUNT(edo.rows) = 0, edo.last[0] = '\0';
+    if (!ed.doc.open || !Ed_AgentLast(&m) || !Ed_OutRoom(m.count)) return;
+    snprintf(edo.last, sizeof(edo.last), "%s", m.name);
+    FOR_LOOP(i, m.count) {
+        int32_t const at = Ed_AgentFind(&m.refs[i]);
+        bool dup = at < 0;
+        FOR_LOOP(k, n) dup = dup || (edo.rows[k].layer == m.refs[i].layer && edo.rows[k].index == at);
+        if (!dup) edo.rows[n++] = (edPick_t){ m.refs[i].layer, at };
+    }
+    edo.total = n, n = 0;
+    FOR_LOOP(i, edo.total) n = Ed_OutPush(n, edo.rows[i].layer, (uint32_t)edo.rows[i].index); /* n <= i: in place */
+    ARRAY_COUNT(edo.rows) = n;
+}
+
 /* The rows of the shown layers, units first and doodads, the most numerous, last; with a search only the records
  * whose text matches it. The units that are no creep come first, then each camp's row and its creeps. */
 static void Ed_OutRebuild(void) {
+    if (edo.filter == ED_OUT_LAST_AI) return Ed_OutLastAI();
     static edLayer_t const order[4] = { LAYER_UNITS, LAYER_REGIONS, LAYER_CAMERAS, LAYER_DOODADS };
     edList_t const *lists[4] = { NULL };
     uint32_t n = 0;
@@ -223,16 +247,31 @@ void Ed_OutlinerPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_re
     nk_flags const fl = NK_WINDOW_NO_SCROLLBAR | Ed_BarFlags(); /* flush in its dock, as every docked panel */
     if (nk_begin(nk, "ed_outliner", bounds, fl)) {
         Edp_SearchBox(nk, edo.query, sizeof(edo.query), "Filter scene...");
-        static struct { cstring_t name; int32_t f; } const tabs[5] = {
-            { "All", -1 }, { "Unit", LAYER_UNITS }, { "Dood", LAYER_DOODADS },
-            { "Reg", LAYER_REGIONS }, { "Cam", LAYER_CAMERAS },
+        /* AI: the Last AI request filter (docs/editor/outliner.md), what the Agent panel's newest standing card touched */
+        static struct { cstring_t name, tip; int32_t f; } const tabs[6] = {
+            { "All", "Every shown layer", -1 }, { "Unit", "Units", LAYER_UNITS }, { "Dood", "Doodads", LAYER_DOODADS },
+            { "Reg", "Regions", LAYER_REGIONS }, { "Cam", "Cameras", LAYER_CAMERAS },
+            { ED_OUT_AI_PILL, "Last AI request: the records it touched", ED_OUT_LAST_AI },
         };
-        nk_layout_row_dynamic(nk, 22.0f, 5);
-        FOR_LOOP(i, 5) if (Edp_ButtonPill(nk, tabs[i].name, edo.filter == tabs[i].f)) edo.filter = tabs[i].f;
-        char hdr[64];
+        /* each pill its text's width and an equal share of the rest: six equal cells elided "Dood" to "Doo" */
+        float const gap = nk->style.window.spacing.x;
+        float text = 0;
+        FOR_LOOP(i, 6) text += Ed_TextWidth(tabs[i].name);
+        float const spare = MAX(0.0f, nk_window_get_content_region(nk).w - text - 5 * gap) / 6;
+        nk_layout_row_begin(nk, NK_STATIC, 22.0f, 6);
+        FOR_LOOP(i, 6) {
+            nk_layout_row_push(nk, Ed_TextWidth(tabs[i].name) + spare);
+            if (nk_widget_is_hovered(nk)) Ed_Tooltip(tabs[i].tip);
+            if (Edp_ButtonPill(nk, tabs[i].name, edo.filter == tabs[i].f)) edo.filter = tabs[i].f;
+        }
+        nk_layout_row_end(nk);
+        char num[32], hdr[ED_AGENT_TEXT + 64];
         uint32_t const count = ARRAY_COUNT(edo.rows);
-        if (edo.query[0]) snprintf(hdr, sizeof(hdr), "%u of %u", count, edo.total); /* the rows shown, camps' too */
-        else snprintf(hdr, sizeof(hdr), "%u items", edo.total); /* the records: a camp's row is none */
+        if (edo.query[0]) snprintf(num, sizeof(num), "%u of %u", count, edo.total); /* the rows shown, camps' too */
+        else snprintf(num, sizeof(num), "%u items", edo.total); /* the records: a camp's row is none */
+        if (edo.filter != ED_OUT_LAST_AI) snprintf(hdr, sizeof(hdr), "%s", num);
+        else if (!edo.last[0]) snprintf(hdr, sizeof(hdr), "%s", ED_OUT_AI_NONE);
+        else snprintf(hdr, sizeof(hdr), "Last AI request: %s (%s)", edo.last, num);
         nk_layout_row_dynamic(nk, 18.0f, 1);
         nk_label_colored(nk, hdr, NK_TEXT_LEFT, t->text_muted);
         /* whole rows in the room the window has left below the header: a height guessed from the dock's once ran

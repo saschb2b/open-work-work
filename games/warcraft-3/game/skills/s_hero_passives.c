@@ -1749,7 +1749,9 @@ bool S_EvasionRoll(edict_t *target) {
     abilityAliasRef_t ev;
     uint32_t level;
     float chance;
-    if (!target || S_UnitPolymorphed(target)) return false;
+    /* Fix (#1712): a paused unit never evades. 1.29.2 (combat-procs.j): paused Demon Hunters with Evasion 3 took
+     * 165 of 170 swings, the rest still in the air at the end; ours kept rolling for them and they took 112. */
+    if (!target || S_UnitPolymorphed(target) || G_UnitHasFlag(target, UNIT_FLAG_PAUSED)) return false;
     ev = S_ResolveAbilityAlias(target, ID_EVASION);
     chance = ev.alias && ev.level ? S_SpellData(ev.alias, ev.level, 1) : 0.0f;
     if (G_InventoryCanUseItems(target)) {

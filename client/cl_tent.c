@@ -4,7 +4,8 @@
 #define MAX_FLOATING_TEXTS 128     /* entries; fits 100 WC3 tags plus transient labels without dropping script text */
 #define MAX_ENTITY_INDICATORS 32     /* entries; repeated calls for one entity reuse its slot */
 #define ENTITY_INDICATOR_LOOKUP_SIZE 64 /* power-of-two, at most half filled */
-#define FLOATING_TEXT_CAPACITY 128 /* bytes including terminator; JASS texttags can contain full labels */
+#define FLOATING_TEXT_CAPACITY 1024 /* bytes including terminator; as long as the longest text the game sends. Was 128,
+                                     * which cut a 150-byte map description a script showed as a text tag */
 
 typedef struct  {
     vec3_t origin;
@@ -610,6 +611,39 @@ TEST(client_tent, a_texttag_steps_from_the_reference_size) {
     T_FEQ(CL_FloatingTextLayout(&text, (vec2_t){ 0.3f, 0.2f }).stepEm, 0.0276f, 0.00001f);
     text.is_texttag = false;
     T_ASSERT(!(CL_FloatingTextLayout(&text, (vec2_t){ 0.3f, 0.2f }).flags & DRAW_REFERENCE_STEPS));
+}
+
+/* A text tag keeps the whole text the game sent: Troll And Elves' 150-byte map description lost all past 127 bytes,
+ * where 1.29.2 drew texts of up to 4000 bytes whole (probe texttag-length.j). */
+TEST(client_tent, a_texttag_keeps_a_long_text) {
+    static uint8_t buf[2048];
+    static char text[1016];
+    sizeBuf_t sb = { .data = buf, .maxsize = sizeof(buf) };
+    static floatingText_t saved_texts[MAX_FLOATING_TEXTS];
+    memset(text, 'x', sizeof(text) - 3), strlcpy(text + sizeof(text) - 3, "OK", 3);
+    memcpy(saved_texts, tents.texts, sizeof(saved_texts));
+    memset(tents.texts, 0, sizeof(tents.texts));
+    MSG_WriteByte(&sb, TE_TEXT_TAG);
+    MSG_WriteShort(&sb, 1);
+    MSG_WriteLong(&sb, 1);
+    MSG_WriteByte(&sb, 1);
+    MSG_WriteLong(&sb, 1);
+    MSG_WritePos(&sb, &(vec3_t){ 0 });
+    MSG_WriteLong(&sb, -1);
+    MSG_WriteFloat(&sb, 0.0f);
+    MSG_WriteString(&sb, text);
+    MSG_WriteLong(&sb, -1);
+    MSG_WriteShort(&sb, 1);
+    MSG_WriteFloat(&sb, 0.0138f);
+    MSG_WriteLong(&sb, 0);
+    MSG_WriteLong(&sb, 0);
+    MSG_WriteFloat(&sb, 0.0f);
+    MSG_WriteFloat(&sb, 0.0f);
+    MSG_WriteByte(&sb, 1);
+    CL_ParseTEnt(&sb);
+    T_EQ(sb.readcount, sb.cursize);
+    T_STREQ(tents.texts[0].text, text);
+    memcpy(tents.texts, saved_texts, sizeof(saved_texts));
 }
 
 /* The client is a pure courier for terrain-deformation events: it decodes the game's field order and hands

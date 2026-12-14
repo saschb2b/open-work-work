@@ -117,6 +117,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         .StopSounds = S_StopAllSounds,
         .Reply = CL_EditorBridgeReply,
         .BridgeBusy = CL_EditorBridgeBusy,
+        .EventScripted = CL_EditorEventScripted,
         .ClearText = Cbuf_Clear,
         .PickMapFile = CL_EditorPickMap,
         .ImportMap = CL_EditorImportMap,

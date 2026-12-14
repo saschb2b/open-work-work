@@ -18,7 +18,26 @@ The 1.29.2 Cloak of Shadows (`clsd`) carries `Ashm` as an item ability. Carried 
 
 Player-wide ability availability is checked per class for `ambush` validation/execution and class-specific acquisition/retaliation policy. If a unit has both classes, disabling one does not make that class inherit the other class's command or policy; the remaining available class can still provide passive Shadow Meld.
 
-The `ambush` command is registered on both effect classes. Issuing it stops the unit and sets `hide_order_active`; while that explicit Hide state is set, `A_NO_ACQUIRE` suppresses voluntary hostile acquisition and `A_NO_RETALIATE` suppresses automatic counter-attacks after damage. Damage can still land during the fade, but it no longer makes the unit attack and restart its Hide fade. `Ahid` additionally owns the Akama-class no-auto-acquire rule even before `ambush` is issued. Explicit attacks and ordinary passive acquisition use the same `order_attack()` transition, so no attack can retain stale Shadow Meld state. Accepted `Stop` and `Hold Position` orders pass through the shared `A_ORDER_ACCEPTED` lifecycle hook: Stop retires explicit Hide but, because the unit remains stationary, passive Shadow Meld may begin a fresh fade; Hold Position likewise permits passive Shadow Meld but does not gain stock `Ashm`'s explicit-Hide hold-fire policy. Movement/order lifecycle messages and spell commits also break Shadow Meld; the `ambush` command itself is the spell-commit exception.
+The `ambush` command is registered on both effect classes. Issuing it stops the unit and sets `hide_order_active`; while that explicit Hide state is set, `A_NO_ACQUIRE` suppresses voluntary hostile acquisition and `A_NO_RETALIATE` suppresses automatic counter-attacks after damage. Damage can still land during the fade, but it no longer makes the unit attack and restart its Hide fade. `Ahid` additionally owns the Akama-class no-auto-acquire rule even before `ambush` is issued. Explicit attacks and ordinary passive acquisition use the same `order_attack()` transition, so no attack can retain stale Shadow Meld state. Accepted `Stop` and `Hold Position` orders pass through the shared `A_ORDER_ACCEPTED` lifecycle hook: Stop retires explicit Hide, and neither breaks the meld or a running fade (below); Hold Position does not gain stock `Ashm`'s explicit-Hide hold-fire policy. Any other accepted order, a spell commit, and leaving the stand for a move with a procedure (`A_MOVE_LEAVE` whose `next_move_proc` is set: walk, attack, cast) break Shadow Meld; the `ambush` command itself is the spell-commit exception.
+
+## When it hides
+
+Measured in 1.29.2 with probe `tools/parity/probes/unit-shadowmeld.j` (Archers, `Shm1` 1.5 s, time of day 17.9 and
+running; night begins at 18.0, 2.0 s in) and `unit-stealth-cargo.j` (row `archer`), #1688:
+
+| Case | 1.29.2 | Engine |
+| --- | --- | --- |
+| Made standing at night (map start at 0:00; `CreateUnit` at 2.5–4.0 s) | invisible at once, read right after `CreateUnit` | the same |
+| Standing at nightfall (made in daylight) | invisible at 4.7 s, all together | 3.65 s (18.0 plus `Shm1`), #2039 |
+| Made at 2.1 s (18.005), just after nightfall | not at once; with the others at 4.7 s | at once, #2039 |
+| Stops after a 300 walk | `Shm1` after the stop | the same |
+| Hidden, then ordered to stop, hold position, or Hide and then stop | stays hidden | the same |
+| Hidden, then ordered to walk | visible at its first step | visible at the order, one 0.05 s read earlier |
+
+A unit eligible from its first update is melded at once (`first` in `shadowmeld_update`), and `S_ShadowMeldActive`
+answers the same for a unit with no `shadowMeld_t` yet, so a script's read straight after `CreateUnit` matches. A
+unit that gains Shadow Meld at night by `UnitAddAbility` or by picking up Cloak of Shadows also hides at once: this
+is the same path, and it was not measured. Tests: `t_shadowmeld_start.c`.
 
 ## Visibility
 
@@ -53,7 +72,7 @@ Owner/shared-vision Shadow Meld presentation now reuses the WC3 per-client verte
 - owner/shared-vision presentation alpha using the documented smoothstep approximation without mutating authoritative vertex colour;
 - daylight cancellation/reveal;
 - Hide suppressing automatic acquisition;
-- Stop retiring explicit Hide while allowing a new passive fade;
+- Stop retiring explicit Hide while the unit stays melded (#1688);
 - Hold Position allowing passive Shadow Meld without Hide's hold-fire policy;
 - movement lifecycle breaking Hide/Shadow Meld;
 - any attack order immediately breaking Shadow Meld/Hide;

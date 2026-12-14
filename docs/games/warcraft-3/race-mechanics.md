@@ -64,8 +64,11 @@ whose Farms finished 450 from the mine stood idle (`tools/parity/probes/econ-bui
 therefore starts `harvest_auto_start_gold` for a completed `CONSTRUCTION_ORC` worker and publishes a `harvest` target
 order on the mine it picked, so `GetUnitCurrentOrder` reads it. A worker without Harvest, or with no mine to go to,
 stands as before. Human builders keep their own rule in `repair_stop_reason`: only a finished Town Hall sends its
-Repair workers to `autoharvestgold`. Whether a Wisp or a Mur'gul does the same is not measured (#1960), so they still
-stand.
+Repair workers to `autoharvestgold`. A Wisp and a Mur'gul Slave, which also build from inside, stand idle with order 0
+when their building is done: in 1.29.2 a Wisp left its Moon Well 52.55 s in, with its Tree of Life's mine entangled
+1591 away, and a Mur'gul Slave its Coral Bed 48.15 s in, 1237 from a mine beside its Temple of Tides
+(`tools/parity/probes/econ-build-return-inside.j`, #1960). Open Work Work does the same; each comes out within about
+50 of where 1.29.2 put it.
 
 The probe also showed a Peon whose build order 1.29.2 refused (`IssueBuildOrderById` false) taking `harvest` at once,
 while a refused Peasant stayed idle. Open Work Work already does the same.

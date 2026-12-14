@@ -42,6 +42,7 @@ static struct {
     int x, y;        /* the pointer in window pixels, where the last ed_move put it */
     uint32_t buttons; /* SDL_BUTTON(b) of the buttons held */
     uint16_t mods;    /* KMOD_* of the modifiers held */
+    bool handing;     /* CL_EditorInputFrame hands the editor a queued event now (editorImport_t.EventScripted) */
 } cl_edin;
 
 static clEdButton_t const cl_edin_buttons[] = {
@@ -335,15 +336,19 @@ void CL_EditorInputInit(void) {
 }
 
 /* The events scripts queued, to the editor in order; a key event's modifiers become SDL's, which the editor reads
- * (Shift reverses a brush) and which a hidden window's keyboard never sets. */
+ * (Shift reverses a brush) and which a hidden window's keyboard never sets. While it hands one, EventScripted says so:
+ * the event is the same SDL_Event a hand makes, and the editor tells an AI request's input from the user's by it. */
 void CL_EditorInputFrame(void (*event)(SDL_Event const *e)) {
+    cl_edin.handing = true;
     FOR_LOOP(i, cl_edin.count) {
         SDL_Event const *e = &cl_edin.queue[i];
         if (e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) SDL_SetModState((SDL_Keymod)e->key.keysym.mod);
         event(e);
     }
-    cl_edin.count = 0;
+    cl_edin.count = 0, cl_edin.handing = false;
 }
+
+bool CL_EditorEventScripted(void) { return cl_edin.handing; }
 
 bool CL_EditorInputIdle(void) { return cl_edin.count == 0; }
 

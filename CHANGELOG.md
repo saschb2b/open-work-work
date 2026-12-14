@@ -326,6 +326,9 @@ and replays from earlier versions do not load.
   cooldown from level 4, not 32 s.
 - **Creating a unit of an unknown type gives no unit.** A map script that asks for a misspelled unit type gets nothing
   back as in 1.29.2, instead of an invisible unit with no life that never died and kept counting in unit groups.
+- **Map scripts see Hero aura buffs.** A unit inside Devotion, Unholy, Endurance or another Hero aura now has the
+  aura's buff for triggers, as in 1.29.2, so "is this unit under the aura" checks work. A new unit no longer briefly
+  shows the aura buff of a unit that died before it.
 - **Invisible units no longer count as hidden for map scripts.** A unit under Invisibility or in Wind Walk is not
   hidden to triggers, as in 1.29.2, so scripts that skip hidden units treat it as the ordinary unit it is.
 - **Removing a unit's Attack ability disarms it, as in Warcraft III.** Maps that take `Aatk` from dummies, wisps or

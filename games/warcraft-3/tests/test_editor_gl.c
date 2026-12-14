@@ -1,7 +1,8 @@
 /*
  * test_editor_gl.c - the editor's Nuklear device in the test build (games/warcraft-3/editor/ed_gl.c's stand-in): no GL;
- * the font is baked without a context, and each frame's texts, squares, outlines, images and shapes are kept in te
- * for the hand to read (test_editor.h), then cleared. The desktop's UI scale is the one a test sets.
+ * the font is baked without a context (again when te.density changes), and each frame's texts, squares, outlines,
+ * images and shapes are kept in te for the hand to read (test_editor.h), then cleared. The desktop's UI scale and the
+ * drawable's density are the ones a test sets.
  */
 #include <stdio.h>
 #include <string.h>
@@ -13,12 +14,17 @@ struct nk_context te_nk;
 static struct nk_font_atlas te_atlas;
 
 /* ed_gl.c's device: no GL, the frame's commands are kept for the hand to read. */
-struct nk_context *EdGL_Init(struct nk_font_atlas **atlas) {
+struct nk_context *EdGL_Init(void) {
     nk_init_default(&te_nk, NULL);
     nk_font_atlas_init_default(&te_atlas);
-    nk_font_atlas_begin(&te_atlas);
-    *atlas = &te_atlas;
     return &te_nk;
+}
+
+struct nk_font_atlas *EdGL_FontBegin(void) {
+    nk_font_atlas_clear(&te_atlas);
+    nk_font_atlas_init_default(&te_atlas);
+    nk_font_atlas_begin(&te_atlas);
+    return &te_atlas;
 }
 
 void EdGL_FontDone(void) {
@@ -73,3 +79,6 @@ void EdGL_Shutdown(void) {
 
 /* ed_gl.c's EdGL_Scale: the desktop's scale the test sets (te.desktop), 1 when it sets none. */
 float EdGL_Scale(void) { return te.desktop > 0 ? te.desktop : 1.0f; }
+
+/* ed_gl.c's EdGL_Density: the drawable's pixels per window pixel the test sets (te.density), 1 when it sets none. */
+float EdGL_Density(void) { return te.density > 0 ? te.density : 1.0f; }

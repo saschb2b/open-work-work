@@ -30,7 +30,7 @@ Current examples:
 | --- | --- | --- |
 | Attack damage | `unitAttack_t.permanentDamageBonus` / `temporaryDamageBonus`; primary Hero attribute is rebuilt from `UnitWeapons` | `ai_rolldamage1`, then attack-resolution modifiers; use `G_Apply*AttackDamageBonus` |
 | Armor | `permanent_armor_bonus` / `temporary_armor_bonus`; `armor_value` is rebuilt from base armor and Agility | `G_UnitArmorValue`, shared by physical damage, HUD and `BlzGetUnitArmor` (1.29.2 counts buffs and auras there, #1665); use `G_Apply*ArmorBonus` |
-| Maximum health | `permanent_health_bonus` / `temporary_health_bonus`; use `G_Apply*MaxHealthBonus` | Hero recomputation and health cap |
+| Maximum health | `permanent_health_bonus` / `temporary_health_bonus`; use `G_Apply*MaxHealthBonus` | Hero recomputation and health cap; `SetUnitState(u, UNIT_STATE_LIFE, v)` stores at most the maximum, as 1.29.2 does (#1795) |
 | Maximum mana | Hero Intelligence, player-owned `rmnx` research via `G_UnitUpgradeEffectBonus`, plus `temporary_mana_bonus`; temporary changes use `G_ApplyTemporaryMaxManaBonus` | Hero recomputation and mana cap |
 
 Add another ledger only when the stat needs a separately owned contribution

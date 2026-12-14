@@ -121,7 +121,19 @@ uint32_t GetUnitTurnSpeed(jass_t *j) {
 /* The range the idle scan acquires with (G_AcquisitionRange). The natives used to write and read
  * unitinfo.AcquireRange, which nothing consumed, so a melee map's SetUnitAcquireRange(u, 200.0) on each creep
  * did nothing and camps attacked from their UnitWeapons acquire of 500 or 600. */
-UNIT_ACCESS(AcquireRange, runtime.acquisition_range);
+uint32_t SetUnitAcquireRange(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    if (whichUnit) whichUnit->runtime.acquisition_range = jass_checknumber(j, 2);
+    return 0;
+}
+/* An unarmed structure reads 0, as 1.29.2 answers for a Scout Tower and a Farm (tools/parity/probes/combat-upgrades.j);
+ * ours read their authored 800 or the half-sight fallback, 450 (#1806). The scan keeps its range: such a structure
+ * acquires nothing anyway. Unarmed units that are not structures were not measured and read as before. */
+uint32_t GetUnitAcquireRange(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    bool const unarmed = whichUnit && G_UnitIsStructure(whichUnit) && !S_UnitWeaponsOn(whichUnit);
+    return jass_pushnumber(j, whichUnit && !unarmed ? whichUnit->runtime.acquisition_range : 0);
+}
 
 /* UnitData.uprw is authored in degrees, while the native setter/getter use
  * radians. Keep the runtime value in native units for movement and JASS. */
@@ -234,6 +246,9 @@ uint32_t SetUnitState(jass_t *j) {
     was_dead = M_IsDead(whichUnit);
     oldLife = whichUnit->health.value;
     if (*whichUnitState == WC3_UNIT_STATE_LIFE) {
+        /* Life stops at the maximum, as the mana branch does: 1.29.2 reads 430 back from a Druid of the Claw set to
+         * 10000; ours kept 10000 (#1795). */
+        newVal = MIN(newVal, whichUnit->health.max_value);
         G_SetHealth(whichUnit, newVal);
         /* A JASS life write to zero is a death transition. G_SetHealth updates
          * the value and state-limit events; unit_die owns death events,

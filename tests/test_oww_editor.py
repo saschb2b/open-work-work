@@ -169,6 +169,33 @@ class EditorBridgeClientTest(unittest.TestCase):
                 fake.close()
         self.assertEqual(oww_editor.batched("ed_info", "x" * 100), f'ed_begin "{"x" * 63}"\ned_info\ned_end')
 
+    def test_a_request_held_for_review_is_waited_for_past_the_timeout(self):
+        """Ask first (docs/editor/agent-review.md): the host answers pending while the user reviews, then finally."""
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / "bridge"
+            bdir.mkdir()
+
+            def host(final: bool):
+                req, res = bdir / "request.cmd", bdir / "response.json"
+                while not req.exists():
+                    time.sleep(0.01)
+                req_id = req.read_text(encoding="utf-8").splitlines()[0][6:].strip()
+                req.unlink()
+                res.write_text(json.dumps({"id": req_id, "ok": True, "pending": "review", "lines": []}),
+                               encoding="utf-8")
+                time.sleep(0.6)  # longer than the request's timeout: only the review's keeps the client waiting
+                if final:
+                    res.write_text(json.dumps({"id": req_id, "ok": False, "lines": ["error: review: rejected"]}),
+                                   encoding="utf-8")
+
+            for final, review, want in ((True, 5.0, "rejected"), (False, 0.3, "the user's review")):
+                t = threading.Thread(target=host, args=(final,), daemon=True)
+                t.start()
+                ok, lines, _ = oww_editor.send(["ed_doodad XNon 0 0"], bdir, timeout=0.3, review_timeout=review)
+                t.join(timeout=3.0)
+                self.assertFalse(ok)
+                self.assertIn(want, lines[0])
+
 
 if __name__ == "__main__":
     unittest.main()

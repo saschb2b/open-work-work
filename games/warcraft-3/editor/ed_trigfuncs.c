@@ -10,6 +10,7 @@
 #include "ed_trigsearch.h"
 #include "ed_chrome.h"
 #include "ed_escape.h"
+#include "ed_fit.h"
 #include "ed_object.h"
 #include <stdlib.h>
 #include <string.h>
@@ -391,7 +392,7 @@ static bool Ed_TfToolBtn(edTfIcon_t icon, edTfStr_t tip, bool can) {
     if (!can) Ed_Grey(true);
     bool const hit = edtf.icons[icon] ? nk_button_image(nk, nk_image_id((int)edtf.icons[icon])) : nk_button_label(nk, edtf.text[tip]);
     if (!can) Ed_Grey(false);
-    if (nk_input_is_mouse_hovering_rect(&nk->input, b)) nk_tooltip(nk, edtf.text[tip]);
+    if (nk_input_is_mouse_hovering_rect(&nk->input, b)) Ed_Tooltip(edtf.text[tip]);
     return hit && can;
 }
 
