@@ -489,11 +489,20 @@ static void skill_remove(uint32_t *skills, uint32_t *count, uint32_t index) {
     memmove(skills + index, skills + index + 1, (--*count - index) * sizeof(*skills));
 }
 
+/* Whether a script or the game took this ability from the unit (UnitRemoveAbility), whatever its type authors. */
+bool G_ActorSkillRemoved(edict_t const *ent, uint32_t code) {
+    return ent && ent->unit_state && skill_index(ent->unit_state->overrides.removed, ARRAY_COUNT(ent->unit_state->overrides.removed), code) >= 0;
+}
+
 static bool actor_has_skill(edict_t const *ent, uint32_t code) {
     cstring_t abilities;
     if (!ent || !code) return false;
-    if (ent->unit_state && skill_index(ent->unit_state->overrides.removed, ARRAY_COUNT(ent->unit_state->overrides.removed), code) >= 0) return false;
+    if (G_ActorSkillRemoved(ent, code)) return false;
     if (ent->unit_state && skill_index(ent->unit_state->overrides.added, ARRAY_COUNT(ent->unit_state->overrides.added), code) >= 0) return true;
+    /* Fix: 1.29.2 gives Attack to every unit whose type enables a weapon (an armed Footman reads Aatk at level 1,
+     * tools/parity/probes/remove-attack.j), though no abilList names it. The engine's units had none, so
+     * UnitRemoveAbility(u, 'Aatk'), the custom maps' way to disarm a unit, answered false and changed nothing. */
+    if (code == BZ_AATK) return ent->data.UnitWeapons && ent->data.UnitWeapons->attacksEnabled;
     if (!ent->data.UnitAbilities) return false;
     abilities = ent->data.UnitAbilities->abilList;
     if (abilities) {
@@ -569,6 +578,9 @@ bool harvest_auto_start_lumber(edict_t *self) {
 bool G_ActorAddSkill(edict_t *ent, uint32_t code) {
     int32_t index;
     if (!ent || !code || actor_has_skill(ent, code)) return false;
+    /* 1.29.2 never gives Attack back: UnitAddAbility(u, 'Aatk') after its removal answered false and the unit stayed
+     * unarmed (tools/parity/probes/remove-attack.j). */
+    if (code == BZ_AATK && G_ActorSkillRemoved(ent, code)) return false;
     G_InitUnitState(ent);
     index = skill_index(ent->unit_state->overrides.removed, ARRAY_COUNT(ent->unit_state->overrides.removed), code);
     if (index >= 0) skill_remove(ent->unit_state->overrides.removed, &ARRAY_COUNT(ent->unit_state->overrides.removed), index);

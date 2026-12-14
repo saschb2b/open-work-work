@@ -154,8 +154,11 @@ calls `G_EndCurrentOrder`, and `move_hold` does for a Move stopped short of an u
 stopped and for a builder after Build or Repair. The issued record stays until the next published order, which
 clears the mark. Trigger responses read their [own event](trigger-events.md#the-event-queue-grows). Not measured: whether 1.29.2 reads
 `stop` or 0 right after a Stop (Open Work Work: `stop`, as the order is published after the unit stands), and the
-order of an idle unit that auto-acquires a target (Open Work Work: 0). The mark is not saved; neither is the issued
-record, so a loaded game reads 0 for every unit ([#1567](https://github.com/saschb2b/open-work-work/issues/1567)).
+order of an idle unit that auto-acquires a target (Open Work Work: 0). The issued record and the mark ride the save
+(version 233, [#1567](https://github.com/saschb2b/open-work-work/issues/1567)): 1.29.2's Footmen under a move and a
+patrol read 851986 and 851991 before `SaveGame` and after `LoadGame`, and walked on; hold position and stop read 0
+both times (`build/probe/savebuild.py`, run saveord2). Before, a loaded game read 0 for every unit. Test:
+`t_current_order_save.c`.
 
 **A paused unit reads 851973** ([#1454](https://github.com/saschb2b/open-work-work/issues/1454),
 `tools/parity/probes/pause-current-order.j`). In 1.29.2, `GetUnitCurrentOrder` read 851973 for an idle Footman and

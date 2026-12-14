@@ -40,23 +40,25 @@ place.
 
 The shared movement step switches to a stable Stand pose when propulsion is
 blocked by the facing window. A swing has its own gate, separate from
-`propWin`: `Units\MiscData.txt` `AttackHalfAngle` ("half angle in radians that a
-unit must meet to be facing his target", 0.5 in 1.29.2, a map's
-`war3mapMisc.txt` can change it). `attack_faces_target()` in `s_attack.c` reads
-it wherever a swing starts:
+`propWin`: 0.2 rad (`ATTACK_FACE_ANGLE`, measured, #1560; not MiscData
+`AttackHalfAngle`, which 1.29.2's gate does not read). `attack_faces_target()`
+in `s_attack.c` tests it wherever a swing starts:
 
 - **In range, not facing.** `ai_attack_walk` turns the unit one step
   (`unit_facegoal`, the turning code movement uses, at UnitData `turnRate`) and
   parks it in the recovery move ("stand ready"), whose thinker keeps turning
-  and starts the swing on the tick the facing comes inside the half angle. A
+  and starts the swing on the tick the facing comes inside the gate. A
   unit already inside it swings on the same think as before.
 - **The swing starts at the update, not the tick.** The swing that waited for
-  the turn begins at the 30 ms movement update that brought the unit inside the
-  half angle (`attack_turn()`, `unit_turn_lag()`), never before its cooldown and
-  backswing deadlines: its cooldown, damage point and animation count from
-  there (`attack_swing()`, `attack_backdate()`). A Footman with its back to its
-  target swings 150 ms after its turn began, on the tick ending at 200 ms, and a
-  0.33 s damage point lands at 480 ms (`t_turn_substep.c`). A swing that waited
+  the turn begins on the 30 ms movement update after the one that brought the
+  unit inside the gate, as 1.29.2 checks the facing before it turns
+  (`attack_turn()`, `unit_turn_lag()`), never before its cooldown and backswing
+  deadlines: its cooldown, damage point and animation count from there
+  (`attack_swing()`, `attack_backdate()`). When that update falls in the next
+  tick, the swing starts at the end of the turn's tick, at most 30 ms early. A
+  Footman with its back to its target swings 180 ms after its turn began, on the
+  tick ending at 200 ms, and a 0.33 s damage point lands at 510 ms
+  (`t_turn_substep.c`). A swing that waited
   only for its cooldown still starts on the tick.
 - **Between swings.** The recovery thinkers turn toward the target every tick,
   so a target circling its attacker is followed during the cooldown, and the

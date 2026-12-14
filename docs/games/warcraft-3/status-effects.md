@@ -387,6 +387,9 @@ Lightning Shield (`AIls`: Area1 160, DataA1 20) on a Footman at Lost Temple's sl
   call for help from the hurt awake Gnoll), and was hit from the next tick on.
 - **Ticks:** DataA1 is per second, dealt as two halves 0.5 s apart (10, 10, ...), the first when the buff lands.
 - Every other unit is hit: own, allied, enemy and Neutral Hostile, never the carrier.
+- **Source:** the shielded unit deals the damage: `GetEventDamageSource` named the Footman, not the Paladin who used
+  the wand (`tools/parity/probes/lightning-shield-sleep.j`, which also places Paladins 188 and 196 from the Footman:
+  188 hit, 196 not). Area1 and DataA1 come from the cast's own alias (`AIls`, `ACls`), not Alsh's row.
 
 `lsh_think` (`skills/s_orc_abilities.c`) applies these. The tests are in `t_lightning_shield_reach.c`.
 

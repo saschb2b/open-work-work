@@ -47,7 +47,7 @@ An ordinary retaliation issues no order. A Footman never ordered (`ret.j`), or a
 
 ## How the engine does it
 
-- **The flag:** `unitOrders_t.acquire_held`, kept by the raw unitOrders_t record in saves (version 232).
+- **The flag:** `unitOrders_t.acquire_held`, kept by the raw unitOrders_t record in saves (version 235).
 - **What sets it:** `unit_immediate_spell_order` sets it when the cast ended inside the order. A cast with a cast point
   ends in `spell_cast_end`, which acquires at once ([after the cast](spell-cast-phases.md#after-the-cast)).
   `unit_toggle_order` also sets it for a plain `AB_TOGGLE`, after stopping the unit and ending its order.

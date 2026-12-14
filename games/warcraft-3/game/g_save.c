@@ -222,8 +222,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 88: a Cluster Rockets thinker is its caster's channel and carries its code (native 228). */
 /* Browser version 89: an Impale wave is its caster's channel and holds it after its sweep (native 229). */
 /* Browser version 90: unitOrders_t.react_end, an Attack order's ReactionDelay wait, and its wait move (native 230). */
-/* Browser version 92: unitOrders_t.acquire_held, the hold an instant cast or a toggle leaves (native 232). */
-static uint32_t const save_version = 92;
+/* Browser version 93: each unit's issued and current order, m_unit.c's issued-order arrays (native 233). */
+/* Browser version 95: unitOrders_t.acquire_held, the hold an instant cast or a toggle leaves (native 235). */
+static uint32_t const save_version = 95;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -361,9 +362,11 @@ static uint32_t const save_version = 92;
  * previous_distance reached its distance holds that channel until DataB + 0.09 s after it began (#1387). */
 /* Version 230 adds unitOrders_t.react_end, the moment an Attack order on a unit acts after its ReactionDelay
  * draw, and the attack_move_react move it waits in (#1511). */
-/* Version 232 adds unitOrders_t.acquire_held: an instant cast or a toggle ended the unit's order, and it acquires
+/* Version 233 writes m_unit.c's issued-order arrays after the remembered creep camps: each unit's last issued order,
+ * its point or target and whether it has ended, so GetUnitCurrentOrder reads the same after a load (#1567). */
+/* Version 235 adds unitOrders_t.acquire_held: an instant cast or a toggle ended the unit's order, and it acquires
  * nothing itself until its next ordinary order (#1521). Kept by the raw unitOrders_t record. */
-static uint32_t const save_version = 232;
+static uint32_t const save_version = 235;
 
 #endif
 
@@ -3031,6 +3034,7 @@ bool WriteGame(cstring_t filename) {
     if (!WriteTerrainPaths(f)) { fprintf(stderr, "WC3 SaveGame: failed at terrain pathing edits\n"); goto done; }
     if (!WriteFow(f)) { fprintf(stderr, "WC3 SaveGame: failed at FOW exploration state\n"); goto done; }
     if (!WriteCampMemory(f)) { fprintf(stderr, "WC3 SaveGame: failed at remembered creep camps\n"); goto done; }
+    if (!G_WriteIssuedOrders(f, globals.num_edicts)) { fprintf(stderr, "WC3 SaveGame: failed at issued orders\n"); goto done; }
     if (!WriteGroups(f)) goto done;
     FOR_LOOP(i, game.max_clients) {
         if (!WriteClient(f, game.clients + i)) { fprintf(stderr, "WC3 SaveGame: failed at client %d\n", i); goto done; }
@@ -3206,6 +3210,7 @@ bool ReadGame(cstring_t filename) {
     if (!ReadCampMemory(f, camps, &camp_count)) {
         fprintf(stderr, "WC3 LoadGame: failed at remembered creep camps\n"); fclose(f); return false;
     }
+    if (!G_ReadIssuedOrders(f)) { fprintf(stderr, "WC3 LoadGame: failed at issued orders\n"); fclose(f); return false; }
     G_ResetJassGroupDebug();
     if (!ReadGroups(f, header.groups)) { fclose(f); return false; }
     /* Restore the Q2-style server tick before the next frame; all persisted deadlines use it. */

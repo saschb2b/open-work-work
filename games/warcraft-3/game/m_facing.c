@@ -2,7 +2,7 @@
  * m_facing.c — the drawn facing, entityState_t.angle, follows the gameplay facing as 1.29.2's mover does (#1493).
  *
  * 1.29.2 keeps two angles in a unit's mover. The facing (mover + 0x8c) turns at turnRate an update, and the prop window
- * and the attack half angle test it; game code keeps it in edict_t.facing. The visual facing (mover + 0xc8) is what
+ * and the swing's facing gate test it; game code keeps it in edict_t.facing. The visual facing (mover + 0xc8) is what
  * the model shows and what GetUnitFacing reads (0x497650). Once per 0.03 s movement update, 0x8b0900 accelerates it
  * toward the facing by the curve UnitData orientInterp names, with a top speed that eases off near the end. Every other
  * entity shows its facing as it is. Doc: docs/games/warcraft-3/unit-facing.md.
