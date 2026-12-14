@@ -110,6 +110,11 @@ Version 252 (browser 112) replaces `locustMember_t.next_acquire_ms` with `roam` 
 a locust picks its target at a roam point within `Area` of the caster, as 1.29.2 does, instead of scanning on a
 timer. Kept by the raw component record; `wc3_save.locust_swarm_member_target_and_return_credit_survive_save_load`.
 
+Version 253 (browser 113) gives `edict_t.unit_flags` the bit `UNIT_FLAG_SPECIAL_EFFECT` (#2138,
+[fog leaks](../../architecture/fog-leaks.md)): `G_SpawnModelEffect` sets it, and a snapshot asks `G_EffectInSnapshot`
+for such art instead of treating G_Spawn's player 0 as its owner. An older save's effects lack the bit and would go to
+Player 0 through fog again. Kept by the raw edict record; `wc3_fog_effect_leak.*`.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

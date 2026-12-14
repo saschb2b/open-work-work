@@ -701,6 +701,8 @@ edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *targe
      * snapshot bit to RF_NOT_SELECTABLE, so the model still renders normally
      * while TraceEntity/rectangle selection pass through it. */
     effect->s.flags |= EF_NOT_SELECTABLE;
+    /* Its edict's player 0 is G_Spawn's, no owner: the snapshot asks G_EffectInSnapshot, not who owns it (#2138). */
+    effect->unit_flags |= UNIT_FLAG_SPECIAL_EFFECT;
     if (asset && !(effect->s.model = G_RegisterModel(asset))) {
         G_FreeEdict(effect);
         return NULL;
