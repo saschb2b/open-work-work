@@ -50,6 +50,12 @@ ability's maximum-gold field; map/JASS `SetResourceAmount` can then override tha
 therefore possible. When the remaining amount reaches zero, the mine enters its death/depleted state before waiting workers are
 woken, so none can enter an empty mine. A worker that deposits the final trip does not resume walking back to the depleted mine.
 
+A Haunted or Entangled Gold Mine holds no gold of its own: the Gold Mine hidden under it does. `GetResourceAmount`,
+`SetResourceAmount` and `AddResourceAmount` on the overlay work on that mine through `S_GoldMineReservoir`. 1.29.2's
+`GetResourceAmount` of a start's ugol or egol reads 12500, then 11950 after 90 s of mining (`econ-harvest.j`). Before
+[#1679](https://github.com/saschb2b/open-work-work/issues/1679) we read the overlay's own 0. `AddResourceAmount` on an
+overlay is not measured: it follows Set. The test is `games/warcraft-3/game/tests/t_overlay_resource_amount.c`.
+
 ### Race-Specific Gold Mining
 
 Human and Orc workers use the conventional carry/return state machine above. Entering the mine increments `peonsinside`, hides and
