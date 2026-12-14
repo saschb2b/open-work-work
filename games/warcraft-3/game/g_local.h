@@ -2727,7 +2727,7 @@ struct edict_s {
     edict_t *ground_next;
     float velocity;
     /* The gameplay heading, radians: 1.29.2's mover facing (mover + 0x8c), what turns at turnRate and what the prop
-     * window and the attack half angle test. Game code turns and reads this; s.angle is the drawn and reported facing
+     * window and the swing's facing gate test. Game code turns and reads this; s.angle is the drawn and reported facing
      * that m_facing.c derives from it each frame (#1493). */
     float facing;
     float turnvel; /* radians per 0.03 s update; the drawn facing's turn speed toward facing (m_facing.c) */
