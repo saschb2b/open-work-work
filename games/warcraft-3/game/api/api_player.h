@@ -459,6 +459,10 @@ uint32_t SetPlayerTechResearched(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t techid = jass_checkinteger(j, 2);
     int32_t setToLevel = jass_checkinteger(j, 3);
+    int32_t const maxLevel = G_UpgradeData((uint32_t)techid)->maxLevel;
+    /* An upgrade holds at its maximum: 1.29.2 left a Sorceress at Adept Training 2's 405 life when a script set the
+     * two-level upgrade to 3; the extra level applied here (#1805). A tech with no levels (a unit type) is kept. */
+    if (maxLevel > 0) setToLevel = MIN(setToLevel, maxLevel);
     if (whichPlayer) G_SetPlayerTechResearched(PLAYER_CLIENT(whichPlayer), (uint32_t)techid, setToLevel);
     return 0;
 }

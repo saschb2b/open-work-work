@@ -141,6 +141,11 @@ available.
 path as normal completion. Scripted tech changes therefore update live unit
 stats rather than only changing the integer queried by JASS/AI.
 
+`SetPlayerTechResearched` holds an upgrade at its `maxlevel` (`api_player.h`): 1.29.2 left a Sorceress at Sorceress
+Adept Training 2's 405 life and 400 mana when a script set the two-level upgrade to 3, and Marksmanship at level 1
+for 2 and 3 (`tools/parity/probes/combat-upgrades.j`, #1805). A tech without levels (a unit type) is set as given.
+`AddPlayerTechResearched` past the maximum was not measured and is not held.
+
 ## Lowering research
 
 `BlzDecPlayerTechResearched(p, techid, n)` (1.29.2) is `G_AddPlayerTechResearched(client, techid, -n)` in
