@@ -2,6 +2,7 @@
 # but compile each translation unit once and let make schedule the work across its existing slots.
 COMMAND_SRCS := tests/test_runner.c tests/test_home.c tests/test_sys_log.c tests/test_wc3prepare.c \
 	tests/test_map_data_path.c tests/test_ui_clock.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_cbuf_now.c \
+	$(WC3_TEST_DIR)/test_cmdline_session.c \
 	$(WC3_TEST_DIR)/test_startup.c $(WC3_TEST_DIR)/test_gameplay_options_cvars.c \
 	$(WC3_TEST_DIR)/test_argv_limit.c $(WC3_TEST_DIR)/test_com_error.c $(WC3_TEST_DIR)/test_threads.c \
 	$(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_replay_list.c $(WC3_TEST_DIR)/test_replay_folders.c \
