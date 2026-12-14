@@ -1,7 +1,7 @@
 # Area spell ticks
 
 How often a periodic area spell deals its damage, and when its first and last tick land. 1.29.2 is measured with
-the hero-effects probe kit (`tools/parity/probes/hero-effects-*.j`, run by `hero-effects-run.py`, compared by
+the hero-effects probe kit (`tools/parity/probes/hero-effects-<set>.j`, run by `hero-effects-run.py`, compared by
 `hero-effects-cmp.py`). Each spell has its own thinker in `games/warcraft-3/game/skills/`, so none of them share one
 periodic damage path. A cadence that is not in the spell's data is a constant beside its thinker. Which units the
 area takes in is a separate page: [area spell reach](area-spell-reach.md).
