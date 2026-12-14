@@ -64,7 +64,8 @@ def main():
         # 31: ClientIsLocal, whether a player plays at this machine (a multiplayer save's copy on it).
         # 32: SendStorage, a multiplayer save copied to the guests' machines, as 1.29.2 wrote the host's on each.
         # 33: FinishReplay, the replay ended once the score screen is sent, so Save Replay keeps it whole as 1.29.2's.
-        ("game_import", 33, (), FORBIDDEN_IMPORTS),
+        # 34: UnicastView, what follows one machine's selection or camera sent to that machine of a shared seat (#1318).
+        ("game_import", 34, (), FORBIDDEN_IMPORTS),
         # 29: PlayerConnection (LAN rejoin), one export for the lost/returned/gone family, as Checkpoint is for saves.
         # 30: GetSaveLobby, a multiplayer save's players read for the lobby that loads it, as 1.29.2's load lobby.
         # 31: ClientUserText, a player's own CustomKeys.txt from its client, as 1.29.2 read each machine's own.
@@ -73,7 +74,8 @@ def main():
         # 34: RecordPlayer, a computer's fog sent to its entity while a replay records its perspective (#638).
         # 35: WritePlayerState, what a player's view holds written again into a replay's STATE record (#639).
         # 36: ObserverSeat, whether a free map player may take a late observer, and seating it (server/sv_observe.c).
-        ("game_export", 36, EXPORT_DATA, ()),
+        # 37: ClientView, which machine of a shared seat the server acts for, each with its own camera and selection.
+        ("game_export", 37, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")

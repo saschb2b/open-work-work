@@ -1657,7 +1657,8 @@ static vec3_t G_CameraNoiseOffset(gameClient_t const *client, cameraNoiseSlot_t 
 
 static void G_RunClients(void) {
     G_UpdateUnitResponsePresentation();
-    FOR_LOOP(i, game.max_clients) {
+    /* Each machine's own camera moves on, and its cursor and portrait reach it (g_views.c). */
+    FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) {
         gameClient_t *client = game.clients+i;
         edict_t *client_ent = G_GetPlayerEntityByNumber(client->ps.number);
         uint32_t duration;
@@ -1768,12 +1769,13 @@ void G_InvalidateUnitCommands(edict_t *unit) {
     if (!unit) return;
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
-        if (client->connected && G_IsEntitySelected(client, unit)) client->commands_dirty = true;
+        /* Any machine of the client may have it selected (g_views.c); the view pass rebuilds each one's card. */
+        if (client->connected && (unit->selected & G_ClientSelectionMask(client))) client->commands_dirty = true;
     }
 }
 
 static void G_UpdateClientCommandCards(void) {
-    FOR_LOOP(i, game.max_clients) {
+    FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) { /* each machine's card shows its selection */
         gameClient_t *client = game.clients + i;
         edict_t *clent;
 
@@ -2830,6 +2832,10 @@ cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size) {
 static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t *state) {
     gameClient_t const *viewer = G_GetPlayerClientByNumber(player);
     state->flags &= ~EF_SELECTION_CIRCLE_ON_WATER;
+    /* The selection circle is the viewing machine's: the server builds each machine's snapshot in its own view
+     * (g_views.c). The server marked the player's selection itself, the same on every machine of a shared seat. */
+    if (player < MAX_PLAYERS && viewer->ps.number == player && (ent->selected & G_ClientViewBit(viewer)))
+        state->renderfx |= RF_SELECTED;
     /* Ally Color Mode in the world (mode 2) draws units and buildings in the filter's colours for the viewer that chose
      * it, as 1.29.2 did (measured, #785), its own even after SetUnitColor; every unit kept its colour before. */
     if ((ent->svflags & SVF_MONSTER) && (state->effect_flags & EFX_TEAM_COLOR_MASK))
@@ -3938,6 +3944,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.ClientStorageReady = G_ClientStorageReady;
     globals.PrepareMap = G_PrepareMap;
     globals.ClientBegin = G_ClientBegin;
+    globals.ClientView = G_ClientView;
     globals.ClientDisconnect = G_ClientDisconnect;
     globals.PlayerConnection = G_PlayerConnection;
     globals.ObserverSeat = G_ObserverSeat;

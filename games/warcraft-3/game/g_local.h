@@ -3124,11 +3124,13 @@ typedef enum {
 } botFlag_t;
 
 /* Where a computer's unit stands with its AI's gathering (g_bot_home.c): sent home and not yet gathered, gathered
- * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again. */
+ * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again; or
+ * answering a hit taken on its walk home until that attacker is gone (G_BotHomeHit). */
 typedef enum {
     BOT_HOMING_OUT,
     BOT_HOMING_GATHERED,
     BOT_HOMING_HOME,
+    BOT_HOMING_FIGHT,
 } botHomingState_t;
 
 /* A computer's unit that came into play while its AI ran (G_BotSendHome), until RemoveGuardPosition, its death or
@@ -3138,6 +3140,9 @@ typedef struct {
     uint32_t spawn_time; /* the unit's, so a reused edict is never taken for it */
     uint32_t idle_order; /* the Hero's own cast to resume from, cleared by a different order */
     botHomingState_t state;
+    edict_t *foe; /* BOT_HOMING_FIGHT: the attacker answered, NULL otherwise; held with foe_born as `unit` is */
+    uint32_t foe_born; /* the attacker's spawn_time, so a freed and reused edict is never taken for it */
+    vec2_t foe_at; /* where the attacker last stood, the point of the attack issued once it is gone */
 } botHoming_t;
 
 /* Per-player AI script/runtime ownership with captains, towns, production and queued commands. */
@@ -3605,6 +3610,7 @@ bool G_BotGatherer(edict_t *, edict_t *target);
 void G_BotMoveEnded(edict_t *);
 void G_BotReturnToSpawn(bot_t *);
 void G_BotIdleCast(edict_t *);
+void G_BotHomeHit(edict_t *, edict_t *attacker);
 void G_BotRemoveHome(edict_t *);
 void G_BotRecycleHome(edict_t *);
 void G_BotClearRemovedGuards(bot_t *);
@@ -4791,6 +4797,23 @@ selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent);
 edict_t *G_GetMainControllableUnit(gameClient_t *);
 void G_UpdateClientSelections(void);
 void G_SyncClientSelection(gameClient_t *);
+uint32_t *G_SelectionFocusSlot(gameClient_t *);
+
+// g_views.c: each machine's own camera and selection on a client several machines play (issue #1318)
+#define VIEW_PASS_DONE 0xFFFFFFFFu // G_NextView's answer after the client's last view
+/* Run the statement once for each machine's view of client, that view in place and what it writes addressed to that
+ * machine; once, as before, for a client one machine plays. */
+#define FOR_CLIENT_VIEWS(client) \
+    for (uint32_t view_ = G_FirstView(client); view_ != VIEW_PASS_DONE; view_ = G_NextView(client, view_))
+void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event);
+uint32_t G_FirstView(gameClient_t *);
+uint32_t G_NextView(gameClient_t *, uint32_t slot);
+uint32_t G_ClientViewBit(gameClient_t const *);
+uint32_t G_ClientSelectionMask(gameClient_t const *);
+uint32_t G_PlayerSelectionMask(uint32_t number);
+bool G_ClientViewsAtRest(gameClient_t const *);
+bool G_ViewRestLayer(edict_t *ent, uint32_t layer);
+void G_ResetClientViews(void);
 void G_ResetSelectionSoundState(void);
 void G_ClearUnitResponses(edict_t const *);
 uint32_t G_UnitResponseRequest(edict_t const *, int);

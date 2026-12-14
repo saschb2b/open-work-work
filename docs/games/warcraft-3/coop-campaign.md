@@ -18,18 +18,27 @@ would change what the script sees.
 | Host | LAN, Create Game, a map with one User player (every campaign mission; `Maps\Campaign\*.w3m` from the data), Play |
 | Lobby | the map's rows, then one Open row on the User player's map number: team "Share Units", N/A handicap, the player's race and colour, nothing to pick |
 | Guest | LAN, the game in the list, Join: the guest takes the Share Units row (the computers fill every other row) |
-| In game | one player, played from two machines: either orders its units, trains from its buildings and spends its gold and lumber; both see its vision, HUD, cinematics, transmissions, dialogs, quests, music and sounds |
+| In game | one player, played from two machines: either orders its units, trains from its buildings and spends its gold and lumber; both see its vision, HUD, cinematics, transmissions, dialogs, quests, music and sounds; each machine has its own camera and selection |
 | A guest leaves | the player stays: no "waiting for player", no defeat; the host plays on |
 | The host leaves or the game ends | the guest is told at once (svc_disconnect) and returns to the menu |
 
-Selection and camera are the player's, so they are shared too: what one machine selects, the other sees selected,
-and a pan on one moves the other's view ([what is left](#what-is-left)).
+Each machine keeps its own camera and selection (#1318): a click on one selects for that machine only, with its own
+command card, info panel, portrait and inventory, and a pan on one leaves the other's view alone. What the map's script
+does to the camera (a pan, a cinematic's camera, a target controller) reaches both machines; what it selects for the
+player is selected on both, and `IsUnitSelected` answers true when either machine has the unit selected.
 
 ## Design calls
 
 Made with the `game-design` skill (`references/interface/interface.md`, consistency with the screens players know;
 `references/interface/menus-and-screens.md`, respect the player's time):
 
+- **Each machine's own camera and selection, the script's for both** (#1318; `references/interface/guidance-and-feedback.md`,
+  wayfinding: the mission points the camera at what matters; `references/interface/onboarding.md`, a teaching step
+  must progress for whoever does it). A pan or click is one machine's. What the script does to the camera reaches both
+  machines, since a cinematic or a "look here" pan is the mission speaking to the player; a camera shake alone moves
+  no one's view. What the script selects is selected on both, and `IsUnitSelected` is true when either machine has the
+  unit selected, so a "select your hero" step goes on whichever machine does it. A guest's view starts where the
+  host's looks (the start location when the game begins).
 - **The host's lobby offers the row**, not a new screen: hosting stays LAN, Create Game, Play, as for every other
   multiplayer game. The row reads GlobalStrings' `SHARE_UNITS` ("Share Units"), the Allies dialog's own words for
   what the guest gets. A campaign-screen entry that hosts the selected mission with its campaign session is a
@@ -57,6 +66,13 @@ Made with the `game-design` skill (`references/interface/interface.md`, consiste
 | Each connection's input and commands reach the entity | `SV_ParseClientMessage` in `server/sv_parse.c` |
 | A connection leaving tells the game only when it was the player's last (`SV_SeatShared`); a shared seat's guest gets no rejoin token, and its drop neither holds nor gives up the slot | `SV_DropClientNotify` in `server/sv_init.c`; `SV_RejoinBegin`, `SV_RejoinDrop` in `server/sv_lan.c` |
 | A level change from a running game tells the remote clients the game is over before it forgets them | `SV_Map` in `sv_init.c` |
+| Each connection of a player is a view, numbered at begin (`client_t.view`, the first is 0); the server names it to the game around that connection's input, commands, begin, snapshot and datagram, and when it leaves while the player stays | `SV_FreeView` in `server/sv_user.c`; `SV_ClientView` in `server/sv_send.c`; `game_export.ClientView`, `clientViewEvent_t` in `server/game_connection.h` |
+| The game swaps the acting view's camera, camera outputs, selection HUD stats, command menu, info panel cache and selection focus into the one client, and back after; everything else (resources, tech, script state) stays the player's | `G_ClientView`, `G_ExchangeView` in `games/warcraft-3/game/g_views.c` |
+| An extra view selects with a `selected` bit above the players' (`MAX_PLAYERS`..31, four extra views in a game); script natives use every view's bit of the player | `G_ClientViewBit`, `G_PlayerSelectionMask` in `g_views.c`; `SelectUnit`, `ClearSelection`, `IsUnitSelected`, `GROUPENUM_SELECTED` |
+| A snapshot's selection circles are the viewing machine's: the game marks `RF_SELECTED` (the server used to, from the player number) | `G_CustomizeEntity` in `g_main.c` |
+| The frame's view pass runs the camera, cursor, dialogue, command card, info panel and selection sync once per view, each written to its machine only (`gi.UnicastView`) | `FOR_CLIENT_VIEWS` in `g_local.h`; `G_RunClients`, `G_UpdateClientCommandCards`, `G_UpdateClientInfoPanels`, `G_UpdateClientSelections` |
+| A selection layer written with no machine acting (a death, a script) goes to the own view's machine; the others rebuild theirs in that frame's pass | `G_ViewRestLayer` from `UI_WriteEnd` in `hud/hud_write.c`; `G_SyncClientSelection` |
+| A camera change made with no machine acting is copied to every view, by group (position and transition, quick position, target/pan/turn, noise), so a script's earthquake does not move a machine's view | `G_SpreadRestCamera` in `g_views.c` |
 
 The engine stays game-neutral: a "shared seat" is any player with more than one connection; nothing in `server/`
 knows about campaigns. The game module is unchanged; it never learns that two machines play one of its clients.
@@ -68,8 +84,6 @@ save format is unchanged.
 
 Follow-up issues (labels `enhancement`, `network`, `beyond-retail`):
 
-- [#1318](https://github.com/saschb2b/open-work-work/issues/1318) Each machine its own camera and selection: needs
-  a game client per connection bound to one player, the game answering for both.
 - [#1319](https://github.com/saschb2b/open-work-work/issues/1319) The next mission for both: a level change carries
   only the host's client (`SV_Map` keeps lobby clients only).
 - [#1320](https://github.com/saschb2b/open-work-work/issues/1320) A campaign-screen entry that hosts the selected
@@ -85,4 +99,6 @@ Follow-up issues (labels `enhancement`, `network`, `beyond-retail`):
 |---|---|
 | `games/warcraft-3/tests/test_server_shared_seat.c` | both connections get the player's unicasts and owner sounds, both machines' input reaches the one client and both snapshots carry its state, a guest leaving keeps the player, the lobby seats the guest on the host's map player |
 | `games/warcraft-3/tests/test_menu_lobby_shared.c` | the host's lobby on a one-User map (`Maps\SlotList-solo.w3m`, `tools/wc3fixturegen.py solo`) publishes the Share Units row; a two-User map gets none |
-| `python3 tools/lan_pair.py --guest native --coop-campaign` | Human01 on LAN: the guest joins Share Units, the host skips the intro, each machine orders one of the player's units and both move, screenshots from both, then the guest leaves and the host plays on |
+| `games/warcraft-3/tests/test_server_shared_seat_view.c` | each machine on a seat begins as its own view, pans and gets snapshots in it, gets the unicasts addressed to its view only, and gives up its view when it leaves |
+| `games/warcraft-3/game/tests/t_shared_views.c` | each machine selects on its own (the snapshot's selection circle included), pans its own camera, a script's camera reaches every machine (a camera shake moves no one's view), and the frame's camera pass runs each machine's camera |
+| `python3 tools/lan_pair.py --guest native --coop-campaign` | Human01 on LAN: the guest joins Share Units, the host skips the intro, each machine orders one of the player's units and both move, each pans elsewhere and `status` from each shows its own camera and selection, screenshots from both, then the guest leaves and the host plays on |
