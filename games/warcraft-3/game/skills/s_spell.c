@@ -26,17 +26,6 @@ typedef struct {
     edict_t *source_item;
 } spellPointValidateParams_t;
 
-/* What one autocast acquisition looks for. Built by S_AutocastAcquireUnit and S_AutocastAcquireSensed and read
- * only by autocast_acquire below. */
-typedef struct {
-    edict_t *caster;
-    uint32_t code;
-    float fallback; /* world units; the search radius of a spell without a range */
-    autocastSense_t sense; /* the ability's own reason to cast on a unit; NULL selects the side filter */
-    bool friendly, wounded; /* the side filter: which side, and only units below full life */
-    bool caster_last; /* the caster is taken only when no other unit qualifies (Heal, #1864) */
-} autocastPick_t;
-
 #define SPELL_CAST_FACING 0.2042f // radians, 11.7 degrees; retail 1.29.2's cast facing (spell-cast-phases.md)
 
 /* A cast thinker's phase (channel_t.phase), from its order to the end of the cast: S_SpellTargetApproachThink walks
@@ -2487,14 +2476,25 @@ bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code) {
     return false;
 }
 
-/* Shared nearest-unit acquisition for ordinary unit-target autocast abilities.
+/* Where `target` comes in the pick's order, lower first: the angle off the caster's facing for AUTOCAST_FACING (0 to
+ * 2, as 1 - cos), 0 for AUTOCAST_NEAREST, whose distance alone decides; the caster after all others with caster_last.
+ * Fix (#1864): Heal takes the caster last. 1.29.2's Priest at 150/290 healed a Footman at 300/420 first and every
+ * 1.53 s after; at distance 0 the caster always won and healed itself. */
+static float autocast_rank(autocastPick_t const *pick, edict_t const *target) {
+    vec2_t const dir = Vector2_sub(&target->s.origin2, &pick->caster->s.origin2);
+    float const turn = pick->order == AUTOCAST_FACING && target != pick->caster ?
+        1.0f - cosf(atan2f(dir.y, dir.x) - pick->caster->facing) : 0.0f;
+    return (pick->caster_last && target == pick->caster ? 4.0f : 0.0f) + turn;
+}
+
+/* Shared acquisition for ordinary unit-target autocast abilities.
  * Ability-specific procedures still own relation and wounded-only policy; this
- * helper centralizes authored range, target masks, nearest-target selection and
- * the normal cast path. */
-static bool autocast_acquire(autocastPick_t const *pick) {
+ * helper centralizes authored range, target masks, the pick's order (nearest, or
+ * facing for Inner Fire, #1856) and the normal cast path. */
+bool S_AutocastAcquire(autocastPick_t const *pick) {
     edict_t *caster = pick->caster, *best = NULL;
     uint32_t const code = pick->code;
-    float best_distance = FLT_MAX;
+    float best_distance = FLT_MAX, best_rank = FLT_MAX;
     float range;
     abilityitem_t item;
     cstring_t targs;
@@ -2507,9 +2507,9 @@ static bool autocast_acquire(autocastPick_t const *pick) {
     if (range <= 0.0f) range = pick->fallback;
     /* Fix (#1697): Heal looks as far as the caster type's acquire and walks into its cast range. 1.29.2's Priest
      * (Heal range 250) healed a Footman 400 away once nearer friends were full; only the cast range was searched.
-     * BZ_COMPAT_GUESS: centre to centre and the type's acquire, as Raise Dead's measured search is the acquire. */
-    bool const heal = item.ability->proc == CAbilityHeal;
-    if (heal && caster->data.UnitWeapons)
+     * BZ_COMPAT_GUESS: centre to centre and the type's acquire, as Raise Dead's measured search is the acquire.
+     * Fix (#1856): Inner Fire (range 500) too: the Priest put it on a Footman 541 away (autocast-friend-pick.j i8). */
+    if ((item.ability->proc == CAbilityHeal || item.ability->proc == CAbilityInnerFire) && caster->data.UnitWeapons)
         range = MAX(range, caster->data.UnitWeapons->acquisitionRange);
     targs = G_AbilityLevel(code, S_SpellLevel(caster, code))->targs;
     /* A list naming `self` allows the caster to autocast on itself when the
@@ -2518,7 +2518,7 @@ static bool autocast_acquire(autocastPick_t const *pick) {
     self = targs && S_SpellTargetHasToken(targs, "self", NULL) &&
            (pick->sense || pick->friendly || !spell_targets_side(targs));
     FILTER_EDICTS(target, (target != caster || self) && S_SpellIsAliveTarget(target)) {
-        float distance;
+        float distance, rank;
         if (pick->sense ? !pick->sense(caster, code, target) : pick->friendly != S_SpellIsFriend(caster, target))
             continue;
         if (pick->wounded && target->health.value >= target->health.max_value) continue;
@@ -2535,11 +2535,9 @@ static bool autocast_acquire(autocastPick_t const *pick) {
         abilityCall_t call = MAKE(abilityCall_t, .item = &item, .target = &spell_target);
         if (!S_AbilityMessage(caster, A_VALIDATE, &call)) continue;
         distance = Vector2_distance(&target->s.origin2, &caster->s.origin2);
-        if (range > 0.0f && distance > range) continue;
-        /* Fix (#1864): Heal takes the caster last. 1.29.2's Priest at 150/290 healed a Footman at 300/420 first and
-         * every 1.53 s after; at distance 0 the caster always won and healed itself. */
-        if (pick->caster_last && target == caster) distance = FLT_MAX / 2.0f;
-        if (distance < best_distance) best = target, best_distance = distance;
+        rank = autocast_rank(pick, target);
+        if ((range <= 0.0f || distance <= range) && (rank < best_rank || (rank == best_rank && distance < best_distance)))
+            best = target, best_distance = distance, best_rank = rank;
     }
     if (best && !S_SpellTargetInRange(caster, best, S_SpellRange(code, S_SpellLevel(caster, code))))
         return S_IssueUnitTargetSpell(caster, code, best); /* walks into range first, as a player's order does */
@@ -2549,7 +2547,7 @@ static bool autocast_acquire(autocastPick_t const *pick) {
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range) {
     ability_t const *spell = S_AbilityItem(code).ability;
     bool const heal = spell && spell->proc == CAbilityHeal;
-    return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded, .caster_last = heal));
+    return S_AutocastAcquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = fallback_range, .friendly = friendly, .wounded = wounded, .caster_last = heal));
 }
 
 /* The unit `unit` is attacking now, chasing or swinging, by an order or an acquisition; NULL otherwise: an
@@ -2573,11 +2571,13 @@ bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target) {
         S_SpellIsFriend(caster, victim);
 }
 
-/* Inner Fire's: a friend that is attacking; a Priest passed over a Footman walking by. Never the caster, as the side
- * filter it replaces did. BZ_COMPAT_GUESS: a friend still walking to its target counts; not measured. */
+/* Inner Fire's: a friend that is attacking, the caster too; a Priest passed over a Footman walking by. Fix (#1856):
+ * 1.29.2's Priest attacking put it on itself, after the Footman fighting beside it (autocast-friend-pick.j i2, i4,
+ * i5); the caster was never one, as the side filter this replaced. Inner Fire's pick puts it last (caster_last).
+ * BZ_COMPAT_GUESS: a friend still walking to its target counts; not measured. */
 bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target) {
     (void)code;
-    return target != caster && S_SpellIsFriend(caster, target) && S_UnitAttackTarget(target);
+    return S_SpellIsFriend(caster, target) && S_UnitAttackTarget(target);
 }
 
 /* The same acquisition for an ability whose reason to cast is not one side: `sense` says, for autocast only, which
@@ -2585,7 +2585,7 @@ bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target) {
  * cooldown and the ability's own validation are the player's cast's. A spell without a range looks as far as the
  * caster notices units. */
 bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense) {
-    return autocast_acquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = caster ? G_AcquisitionRange(caster) : 0.0f, .sense = sense));
+    return S_AutocastAcquire(&MAKE(autocastPick_t, .caster = caster, .code = code, .fallback = caster ? G_AcquisitionRange(caster) : 0.0f, .sense = sense));
 }
 
 /* Common homing spell-missile launch contract.  The ability owns payload and
