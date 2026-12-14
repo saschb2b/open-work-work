@@ -175,6 +175,29 @@ not the runs of newest on top.
 The container 1.29.2's emitter uses is not known. Reading it from `Game.dll` (a frida trace of the emitter's update,
 as `tools/frida/` does for sound) is the next step. Until then the age mix at higher rates stays open.
 
+## Tail texture direction (#1943)
+
+A `PRE2` tail (`HeadOrTail` 1 or 2) is a quad from the particle back along `velocity * TailLength`. 1.29.2 runs the
+texture's U along it: U0 at the particle (the head end), U1 at the tail's far end. V runs across the streak. Two
+textures show it:
+
+- `Forcewall.mdx` streaks with `Textures\ForceField.blp`: blue at U0, orange, white at U1, faded at both V edges. Its
+  tail emitter (`BlizParticle01`, Additive, speed 40, `TailLength` 10) rises from a pivot 383 high, so each tail
+  reaches down to the ground. Retail draws each streak white at the ground and blue, fading, at the top. Streaks
+  stand apart, with soft sides.
+- `ReplaceableTextures\Weather\rainTail.blp` (32x16) is a horizontal streak, brightest at low U, so a raindrop is
+  brightest at its head.
+
+Open Work Work ran U across the tail and V along it, so every Forcewall streak was blue on one side and white on the
+other, the whole height. Fifty of them added up to one white sheet. `R_DrawParticleRun` now maps a tail's U along it
+(test `mdx_ui.a_tail_maps_u_along_the_streak_from_its_head_and_v_across`). A head (a billboard), an XY quad and a
+ribbon keep their mapping.
+
+The probe is `tools/parity/probes/forcewall-streaks.j`: two `Forcewall.mdl` effects on flat ground, with a Footman
+beside each, seen nearly side-on. In Footman heights, a streak is 4.8 tall in retail and 4.5 in ours. In Pudge Wars
+1.25 the two `YOtf` walls (placed at z −128 in a river) still stand taller in ours than in retail. That comes from
+the doodad's height, not the particles, and is still to be measured (#1943).
+
 ## World ribbon lifetime (#1161)
 
 A ribbon gets its current timestamp when its owner draws in the alpha pass. Checking for missing

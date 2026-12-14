@@ -571,6 +571,10 @@ static void R_DrawParticleRun(bool all, bool behind) {
         static uint8_t const ax[6][2] = {{0,0}, {255,0}, {255,255}, {255,255}, {0,255}, {0,0}};
         float const us[6] = { u0, u1, u1, u1, u0, u0 };
         float const vs[6] = { v0, v0, v1, v1, v1, v0 };
+        /* Fix (#1943): a tail (the shader's path when it has no XY quad) runs its texture's U along the streak, U0 at
+         * the head (axis.y 1) and U1 at the tail end, with V across it. U across drew Forcewall's ForceField.blp
+         * (blue to white along U) as solid white sheets; 1.29.2 shows streaks white at the ground and blue at the top. */
+        bool const streak = Vector3_lengthsq(&tail) > 0 && Vector3_lengthsq(&qr) <= 0;
         /* Write directly to each output vertex to avoid stack store-to-load forwarding stalls. */
         FOR_LOOP(k, NUM_PARTICLE_VERTICES) {
             particleVertex_t *d = pv + k;
@@ -580,8 +584,8 @@ static void R_DrawParticleRun(bool all, bool behind) {
             d->tail = tail;
             d->quadRight = qr;
             d->quadUp = qu;
-            d->uv[0] = us[k];
-            d->uv[1] = vs[k];
+            d->uv[0] = streak ? (ax[k][1] ? u0 : u1) : us[k];
+            d->uv[1] = streak ? (ax[k][0] ? v1 : v0) : vs[k];
             d->uv[2] = fslot;
             d->axis[0] = ax[k][0];
             d->axis[1] = ax[k][1];
