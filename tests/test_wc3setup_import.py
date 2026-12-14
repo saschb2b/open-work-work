@@ -2,7 +2,7 @@
 """Synthetic import regression fixtures (user-run, no retail data required).
 
 Run the regression suite (also part of `make test`) with:
-    python3 tools/test_wc3setup_import.py build/bin/isoextract build/bin/wc3setup
+    python3 tests/test_wc3setup_import.py build/bin/isoextract build/bin/wc3setup
 """
 import pathlib
 import struct
@@ -252,5 +252,5 @@ class TestImporter(unittest.TestCase):
 
 if __name__ == '__main__':
     if len(sys.argv) != 3:
-        raise SystemExit('Usage: python3 tools/test_wc3setup_import.py <isoextract> <wc3setup>')
+        raise SystemExit('Usage: python3 tests/test_wc3setup_import.py <isoextract> <wc3setup>')
     unittest.main(argv=[sys.argv[0]])

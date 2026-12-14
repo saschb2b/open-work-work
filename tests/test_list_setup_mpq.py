@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Focused structural checks for list_setup_mpq.py."""
 
+from pathlib import Path
 import struct
+import sys
 import unittest
 
-from list_setup_mpq import validate_header
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from list_setup_mpq import validate_header  # noqa: E402
 
 
 def mpq_header(*, archive_size=64, version=0, hash_pos=32, block_pos=48,

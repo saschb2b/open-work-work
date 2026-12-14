@@ -66,4 +66,3 @@ tools/mdxtool.c: RenderModelFrame() over 120 lines
 tools/mdxtool.c: main() over 120 lines
 tools/mpqtool.c: cmd_imginfo() over 120 lines
 tools/mpqtool.c: main() over 120 lines
-tools/toolbox.c: main() over 120 lines

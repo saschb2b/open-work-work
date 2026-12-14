@@ -292,7 +292,8 @@ profile-map: $(BINARY) xctraceprof
 
 # Headless launcher, campaign catalog, and binding-generator checks.
 test-render-harness: fdfbindgen mpqtool
-	python3 tools/test_list_setup_mpq.py
+	python3 tests/test_list_setup_mpq.py
+	python3 tests/test_check_wc3_ability_registry.py
 	python3 tests/test_parity_launcher.py
 	python3 tests/test_parity_drive.py
 	python3 tests/test_parity_maps.py
@@ -301,6 +302,7 @@ test-render-harness: fdfbindgen mpqtool
 	python3 tests/test_parity_workflow.py
 	python3 tests/test_fdfbindgen.py
 	python3 tests/test_frida_weather_alpha.py
+	python3 tests/test_frida_audio_trace.py
 
 .PHONY: test-eos-release
 test-eos-release:
@@ -363,6 +365,7 @@ test-site:
 	python3 tests/test_site.py
 	python3 tests/test_site_parity.py
 	python3 tests/test_site_history.py
+	python3 tests/test_site_release.py
 
 .PHONY: test-windows-bundle
 test-windows-bundle:
@@ -934,7 +937,7 @@ test-wire-abi:
 
 .PHONY: test-wc3-iso-import
 test-wc3-iso-import: $(BIN_DIR)/isoextract$(EXE_EXT) $(BIN_DIR)/wc3setup$(EXE_EXT)
-	@python3 tools/test_wc3setup_import.py $(BIN_DIR)/isoextract$(EXE_EXT) $(BIN_DIR)/wc3setup$(EXE_EXT)
+	@python3 tests/test_wc3setup_import.py $(BIN_DIR)/isoextract$(EXE_EXT) $(BIN_DIR)/wc3setup$(EXE_EXT)
 
 .PHONY: test-browser
 test-browser:
