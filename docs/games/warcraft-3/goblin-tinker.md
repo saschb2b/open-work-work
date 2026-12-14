@@ -20,6 +20,10 @@ This implementation uses the active TFT ability rows and the Goblin Tinker MPQ r
 - `DataE`: structure damage multiplier, 1 in stock TFT.
 - `DataF`: 1.01-second damage-sequence window, yielding four 0.25-second pulses.
 - `BNcs`: 1.01-second stun applied to eligible **ground** victims; air targets can take damage when allowed by `targs` but are not stunned.
+  A volley stuns a unit once, for `Dur` from the first rocket that hits it: later rockets damage a stunned unit
+  without renewing the stun. Measured by `tools/parity/probes/hero-effects-neutral2.j` (round Cluster Rockets): the
+  Footman's first rocket at 1.27 s, its stun gone by the 2.40 poll, though rockets landed until 2.02. Before #1832
+  every rocket restarted it, 1.8 s in all (`wc3_cluster_rockets_stun.*`).
 
 Cluster Rockets is a **channel** (`AB_SPELL | AB_CHANNEL`). Its waves come on the schedule Healing Spray inherits from
 it. There are `DataF` / `DataB` waves, rounded down (4 in stock). Wave k lands at EFFECT + 0.79 s + k × `DataB`. The
