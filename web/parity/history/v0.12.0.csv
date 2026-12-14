@@ -154,6 +154,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Rain of Fire waves and burn,I1821,1821,2026-12-14,2026-12-14,1987,2026-12-14,1987
 2026-12-14,Gameplay,Escape from a U of paused units,I1828,1828,2026-12-14,2026-12-14,1901,,
 2026-12-14,Gameplay,Stun length of a Cluster Rockets volley,I1832,1832,2026-12-14,2026-12-14,1996,2026-12-14,1996
+2026-12-14,Map scripts,Hero aura buffs for GetUnitAbilityLevel,I1840,1840,2026-12-14,2026-12-14,2046,2026-12-14,2046
 2026-12-14,Map scripts,Frame in which triggers hear simulation events,I1848,1848,2026-12-14,2026-12-14,1863,2026-12-14,1863
 2026-12-14,Map scripts,Order name of Inferno,I1851,1851,2026-12-14,2026-12-14,1894,2026-12-14,1894
 2026-12-14,Gameplay,Autocast Inner Fire target choice,I1856,1856,2026-12-14,2026-12-14,1942,2026-12-14,1942
