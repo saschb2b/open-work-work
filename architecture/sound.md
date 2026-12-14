@@ -32,7 +32,18 @@ maps add 8-bit PCM and MP3-in-RIFF files (Castle Fight's `alarm4.wav`, Run Kitty
 
 `s.known_sfx`, the path-keyed table, grows (doubling) instead of Quake 2's fixed 512 slots: Legion TD Mega registers
 about 970 sound configstrings and Bleach vs One Piece about 670. Growth moves the table, so code keeps an `sfx_t *`
-only within one call. `sound/s_mp3.c` uses vendored minimp3, downmixes stereo frames, and resamples MP3 dialogue
+only within one call.
+
+**A map's sounds load together at the end of its registration.** Between `S_BeginRegistration` and
+`S_EndRegistration` (`CL_PrepRefresh`), `S_RegisterSound` only names a path; `S_EndRegistration` then loads every
+named sound on up to `S_LOAD_THREADS` (8) threads, the caller among them (`S_LoadRegistered`). Only reading the
+compressed bytes is serialized by each archive's lock; unpacking MPQ sectors (the tilesets' 22 MB ambient loops),
+MP3 dialogue, IMA ADPCM and resampling run side by side. One at a time, OrcX01's 427 files (149 MP3) took 1.6-2.4 s
+and Emerald Gardens' ambient loops about 1 s. A sound named outside a registration (a configstring that arrives
+mid-game) loads at once, as before. The table is safe without a lock because the caller waits for the threads, the
+mixer reads only its channels' caches, and the editor (whose FS overlay is single-threaded) never registers. With
+`DEBUG_MAP_LOAD`, `client-sound-detail`'s `read-ms` and `*-decode-ms` are summed thread time; `load-ms` is wall time
+(`sound.registration_loads_every_named_sound_at_its_end`). `sound/s_mp3.c` uses vendored minimp3, downmixes stereo frames, and resamples MP3 dialogue
 without an FFmpeg build dependency.
 The vendored Huffman bit reader bounds reads at the main-data buffer end; preserve this guard when updating minimp3
 because the upstream report [#145](https://github.com/lieff/minimp3/issues/145) identifies the same unchecked reads.
