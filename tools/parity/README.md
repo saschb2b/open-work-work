@@ -193,7 +193,8 @@ inspection.
   minutes to load, which `oww.py parity` does not wait for), shots of both go to `build/parity/<scene>/shots-*`.
   `probes/input-diff.py SCENE` lines the shots up by region. Scenes: `input-sel-grid` (what a click hits),
   `input-sel`, `input-groups`, `input-queue`, `input-smart` (right-click and rally resolution), `input-cards` (one
-  command card per unit type), `input-keys`, `input-tips`, `input-hud`, `input-stats`, `input-ground`.
+  command card per unit type), `input-keys` (`input-keychange.py` lists the keys that did something in one engine only), `input-tips`,
+  `input-hud`, `input-stats`, `input-alerts`, `input-cooldown`, `input-ground`.
   On a machine without GE-Proton set `OWW_FFMPEG` to an ffmpeg with x11grab and put wineserver on `PATH`.
 - `route_probe.py build|oww|compare` — splices `probes/routes.j` into your own stock melee maps
   (`build/parity/routes/`), plays them headless in Open Work Work with a private user folder, and compares a retail
