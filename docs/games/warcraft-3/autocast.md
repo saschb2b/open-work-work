@@ -96,6 +96,15 @@ is a table too: `autocast_on_codes` in `s_skills.c`, by AbilityData `code`.
    carries is selected, through `S_ResolveAbilityAlias`, so the creep alias
    `ACrd` and a map's own alias of either `code` are covered.
 
+**A user's Necromancer starts with Raise Dead off** (#1696). 1.29.2's Necromancer of player 0, created by a script
+beside two fresh corpses, raised nothing until the script's `raisedeadon` at 1.0 s (which returned true, so it was
+off), then raised at 4.5 s and 13.1 s (probe `unit-autocast-idle.j`, rows `raise`). The engine raised at 0.6 s and
+refused the order. Raise Dead is therefore the table's last entry and a unit whose owner's slot is
+`kPlayerTypeHuman` stops before it. A computer player's (and a creep's carrying `ACrd` without `auto`) still starts
+with it on: that is not measured (#1841), and the computer's spell policy (`S_TryUnitAICast`) casts no autocast
+spell, so off would leave its Necromancers idle. The Moon Well's Replenish is measured off in 1.29.2 too (#1793)
+and is still on here for every owner.
+
 Everything after the selection is the ordinary contract: the player's toggle
 clears it and nothing brings it back, a morph or an illusion goes through the
 same spawn ([Illusions](#illusions)), and a hero that learns such an ability
