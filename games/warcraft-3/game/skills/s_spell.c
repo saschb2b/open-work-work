@@ -1351,12 +1351,13 @@ static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint3
     return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
-/* A unit's own morph (Bear Form, Burrow, Stone Form) keeps the unit's type until the morph ends, where its ability
- * turns it (A_MORPH_END). Fix (#1670): 1.29.2's units changed type 1.5 s (Bear Form, Burrow) and 1.1 s (stoneform)
- * after the order (unit-morphs.j, GetUnitTypeId read every 0.1 s); the engine changed it at the order. The hero
- * morphs above took effect at the order (#1382) and are not these. */
+/* A unit's own morph (Bear Form, Burrow, Stone Form, Storm Crow Form) keeps the unit's type until the morph ends,
+ * where its ability turns it (A_MORPH_END). Fix (#1670): 1.29.2's units changed type 1.5 s (Bear Form, Burrow), 1.1 s
+ * (stoneform) and 1.7 s (unravenform) after the order (unit-morphs.j, GetUnitTypeId read every 0.1 s); the engine
+ * changed it at the order. The hero morphs above took effect at the order (#1382) and are not these. */
 static bool spell_unit_morph(ability_t const *spell, uint32_t code) {
     return spell && (spell->proc == CAbilityStoneForm || spell->proc == CAbilityCryptFiendBurrow ||
+        spell->proc == CAbilityRavenForm ||
         (spell->proc == CAbilityMetamorphosis && G_AbilityCode(code) == MAKEFOURCC('A','b','r','f')));
 }
 
