@@ -19,16 +19,16 @@ void reset_entities(void);
 void setup_test_world(void);
 void G_RunEntities(void);
 
-#define ASC_FRAMES 30 // ticks; past any swing here
+#define STC_FRAMES 30 // ticks; past any swing here
 
-static edict_t *asc_unit, *asc_foe;
+static edict_t *stc_unit, *stc_foe;
 
 /* Run ticks until the attacker's cooldown deadline changes (a new swing): says its start (ms), 0 for none. */
-static uint32_t asc_next_swing(uint32_t cool) {
-    uint32_t const old = asc_unit->unit_state->attack_cooldown_end_time;
-    FOR_LOOP(f, ASC_FRAMES) {
+static uint32_t stc_next_swing(uint32_t cool) {
+    uint32_t const old = stc_unit->unit_state->attack_cooldown_end_time;
+    FOR_LOOP(f, STC_FRAMES) {
         level.time += FRAMETIME, level.framenum++, G_RunEntities();
-        if (asc_unit->unit_state->attack_cooldown_end_time != old) return asc_unit->unit_state->attack_cooldown_end_time - cool;
+        if (stc_unit->unit_state->attack_cooldown_end_time != old) return stc_unit->unit_state->attack_cooldown_end_time - cool;
     }
     return 0;
 }
@@ -37,7 +37,7 @@ static uint32_t asc_next_swing(uint32_t cool) {
  * target, with no ReactionDelay draw: ordered to attack, stopped on the tick of its swing, ordered again on the first
  * tick at or after `delay` ms past it. Says the second swing's start minus the first's (ms), and the target's life
  * lost before the second order. */
-static uint32_t asc_reorder(bool ranged, uint32_t delay, float *lost, bool save) {
+static uint32_t stc_reorder(bool ranged, uint32_t delay, float *lost, bool save) {
     float const react = game.constants.reactionDelay;
     uint32_t const cool = ranged ? 1500 : 1350;
     uint32_t first, second, cd;
@@ -56,28 +56,28 @@ static uint32_t asc_reorder(bool ranged, uint32_t delay, float *lost, bool save)
         it->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = ranged ? WPN_MISSILE : WPN_NORMAL, .damageBase = 10, .numberOfDice = 1, .sidesPerDie = 1, .cooldown = cool / 1000.0f, .damagePoint = ranged ? 0.17f : 0.5f, .backswingPoint = 0.5f, .range = ranged ? 600.0f : 90.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND, .projectile.speed = 1500.0f);
         gi.LinkEntity(it);
         it->stand(it);
-        *(i ? &asc_foe : &asc_unit) = it;
+        *(i ? &stc_foe : &stc_unit) = it;
     }
-    asc_unit->s.angle = asc_unit->facing = 0.0f;
-    asc_foe->unit_state->attack1.type = ATK_NONE;
-    T_ASSERT(unit_issuetargetorder(asc_unit, "attack", asc_foe));
-    first = asc_unit->unit_state->attack_cooldown_end_time ? asc_unit->unit_state->attack_cooldown_end_time - cool : asc_next_swing(cool);
+    stc_unit->s.angle = stc_unit->facing = 0.0f;
+    stc_foe->unit_state->attack1.type = ATK_NONE;
+    T_ASSERT(unit_issuetargetorder(stc_unit, "attack", stc_foe));
+    first = stc_unit->unit_state->attack_cooldown_end_time ? stc_unit->unit_state->attack_cooldown_end_time - cool : stc_next_swing(cool);
     T_ASSERT(first != 0);
-    T_ASSERT(unit_issueimmediateorder(asc_unit, "stop"));
+    T_ASSERT(unit_issueimmediateorder(stc_unit, "stop"));
     while (level.time < first + delay) level.time += FRAMETIME, level.framenum++, G_RunEntities();
-    *lost = asc_foe->health.max_value - asc_foe->health.value;
+    *lost = stc_foe->health.max_value - stc_foe->health.value;
     if (save) {
         cstring_t const filename = Test_TempPath("wc3-attack-stop-cancel.bin");
-        uint32_t const index = (uint32_t)(asc_unit - g_edicts), foe = (uint32_t)(asc_foe - g_edicts);
+        uint32_t const index = (uint32_t)(stc_unit - g_edicts), foe = (uint32_t)(stc_foe - g_edicts);
         T_ASSERT(WriteGame(filename));
-        asc_unit->unit_state->attack_hit_time = 0;
+        stc_unit->unit_state->attack_hit_time = 0;
         T_ASSERT(ReadGame(filename));
-        asc_unit = g_edicts + index, asc_foe = g_edicts + foe;
+        stc_unit = g_edicts + index, stc_foe = g_edicts + foe;
         remove(filename);
     }
-    cd = asc_unit->unit_state->attack_cooldown_end_time;
-    T_ASSERT(unit_issuetargetorder(asc_unit, "attack", asc_foe));
-    second = asc_unit->unit_state->attack_cooldown_end_time != cd ? asc_unit->unit_state->attack_cooldown_end_time - cool : asc_next_swing(cool);
+    cd = stc_unit->unit_state->attack_cooldown_end_time;
+    T_ASSERT(unit_issuetargetorder(stc_unit, "attack", stc_foe));
+    second = stc_unit->unit_state->attack_cooldown_end_time != cd ? stc_unit->unit_state->attack_cooldown_end_time - cool : stc_next_swing(cool);
     game.constants.reactionDelay = react;
     reset_entities();
     return second ? second - first : 0;
@@ -96,14 +96,14 @@ TEST(wc3_attack_stop_cancel, an_order_before_the_damage_point_swings_without_the
     };
     FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
         float lost = -1.0f;
-        T_EQ(asc_reorder(cases[i].ranged, cases[i].delay, &lost, false), cases[i].gap);
+        T_EQ(stc_reorder(cases[i].ranged, cases[i].delay, &lost, false), cases[i].gap);
         T_FEQ(lost, 0.0f, 0.001f);
     }
 }
 
-/* A save between the stop and the order keeps the stopped swing's damage point (save 237). */
+/* A save between the stop and the order keeps the stopped swing's damage point (save 239). */
 TEST(wc3_attack_stop_cancel, a_save_keeps_the_damage_point) {
     float lost = -1.0f;
-    T_EQ(asc_reorder(false, 200, &lost, true), 200u);
+    T_EQ(stc_reorder(false, 200, &lost, true), 200u);
 }
 #endif
