@@ -30,6 +30,8 @@ void CL_EditorFileChanged(cstring_t name);
 void CL_EditorInputInit(void);
 void CL_EditorInputFrame(void (*event)(SDL_Event const *e));
 bool CL_EditorInputIdle(void);
+/* SDL_PollEvent for the game: the queued events first (tools/oww_input.py drives the game through the same commands). */
+int CL_ScriptedInputPoll(SDL_Event *e);
 /* Live AI bridge (cl_editor_bridge.c, docs/editor/ai-bridge.md): atomic request/reply mailbox over ed_bridge. Poll
  * and Frame tell the module a request's begin and end (editorExport_t.BridgeBegin, BridgeEnd). */
 void CL_EditorBridgeInit(void);

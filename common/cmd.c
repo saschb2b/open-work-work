@@ -80,11 +80,15 @@ void Cmd_Wait_f (void) {
     cmd_wait = n < 1 ? 1 : (uint32_t)n;
 }
 
+/* echo text: Quake 2's; a script learns how far the game ran it from the line (tools/oww_input.py's markers). */
+static void Cmd_Echo_f(void) { fprintf(stderr, "%s\n", Cmd_ArgsFrom(1)); }
+
 void Cbuf_Init(void) {
     cmd_wait = 0;
     cmd_defer_size = 0;
     SZ_Init (&cmd_text, cmd_text_buf, sizeof(cmd_text_buf));
     Cmd_AddCommand("wait", Cmd_Wait_f);
+    Cmd_AddCommand("echo", Cmd_Echo_f);
     Cmd_AddCommand("cmdlist", Cmd_List_f);
 }
 
@@ -380,35 +384,45 @@ void Cmd_ExecuteString(cstring_t text) {
     Cmd_ForwardToServer(text);
 }
 
+/* The end of the command line text starts with: a \n, or a ; outside quotes and before a // comment. */
+static uint32_t Cbuf_LineEnd(cstring_t text, uint32_t size) {
+    uint32_t i, quotes = 0;
+    bool comment = false;
+    for (i = 0; i < size; i++) {
+        if (!comment && i + 1 < size && text[i] == '/' && text[i + 1] == '/') comment = true;
+        if (!comment && text[i] == '"') quotes++;
+        if ((!comment && !(quotes & 1) && text[i] == ';') || text[i] == '\n') break;
+    }
+    return i;
+}
+
+/* Text's commands run now, ahead of the buffer and whatever wait holds it: a key's binding is the player's input
+ * (keys.c), and a script waiting in the buffer (tools/oww_input.py, docs/editor/scripted-control.md) held a click's
+ * +select behind its own later lines until it ended. Quake 2 queued bindings; its scripts never waited on input. */
+void Cbuf_ExecuteNow(cstring_t text) {
+    char line[MAX_CMD_LINE];
+    for (uint32_t len = (uint32_t)strlen(text), i; len; ) {
+        i = Cbuf_LineEnd(text, len);
+        if (i < sizeof(line)) memcpy(line, text, i), line[i] = 0, Cmd_ExecuteString(line);
+        else fprintf(stderr, "Cbuf_ExecuteNow: a line of %u bytes, more than %u, not run: %.48s\n", i,
+                     (unsigned)sizeof(line) - 1, text);
+        i += i < len, text += i, len -= i;
+    }
+}
+
 void Cbuf_Execute(void) {
     uint32_t i;
     string_t text;
     char line[MAX_CMD_LINE];
-    uint32_t quotes;
-    bool comment;
 
     while (cmd_text.cursize) {
         if (cmd_wait) { /* wait N: this frame is one of the N */
             cmd_wait--;
             break;
         }
-        // find a \n or ; line break
         text = (string_t)cmd_text.data;
-        text = (string_t)cmd_text.data;
-        quotes = 0;
-        comment = false;
-        for (i=0 ; i< cmd_text.cursize ; i++) {
-            if (!comment && i + 1 < cmd_text.cursize && text[i] == '/' && text[i + 1] == '/') {
-                comment = true;
-            }
-            if (!comment && text[i] == '"')
-                quotes++;
-            if (!comment && !(quotes&1) && text[i] == ';')
-                break; // don't break if inside a quoted string
-            if (text[i] == '\n')
-                break;
-        }
-                
+        i = Cbuf_LineEnd(text, cmd_text.cursize);
+
         /* Quake 2 copied any line into its 1024 bytes; a longer one (a script's ed_type) overran the stack */
         bool const fits = i < sizeof(line);
         if (fits) memcpy(line, text, i), line[i] = 0;

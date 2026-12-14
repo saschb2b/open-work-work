@@ -38,7 +38,8 @@ typedef struct {
 static struct {
     SDL_Event queue[CL_EDIN_QUEUE];
     uint32_t count;
-    int x, y;         /* the pointer in window pixels, where the last ed_move put it */
+    uint32_t next;    /* the next event the game's poll hands out (CL_ScriptedInputPoll) */
+    int x, y;        /* the pointer in window pixels, where the last ed_move put it */
     uint32_t buttons; /* SDL_BUTTON(b) of the buttons held */
     uint16_t mods;    /* KMOD_* of the modifiers held */
 } cl_edin;
@@ -345,3 +346,16 @@ void CL_EditorInputFrame(void (*event)(SDL_Event const *e)) {
 }
 
 bool CL_EditorInputIdle(void) { return cl_edin.count == 0; }
+
+/* The game's poll (cl_input.c): what scripts queued, in order, then SDL's own events. The game registers the same
+ * commands under OWW_UI_TEST=1, so one input script (tools/oww_input.py) drives the game as it drives the editor.
+ * Handed out directly, never through SDL_PushEvent, for ed_type's SDL_TEXTINPUT (see CL_EdInType_f). */
+int CL_ScriptedInputPoll(SDL_Event *e) {
+    if (cl_edin.next < cl_edin.count) {
+        *e = cl_edin.queue[cl_edin.next++];
+        if (e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) SDL_SetModState((SDL_Keymod)e->key.keysym.mod);
+        return 1;
+    }
+    cl_edin.next = cl_edin.count = 0;
+    return SDL_PollEvent(e);
+}

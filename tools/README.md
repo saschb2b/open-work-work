@@ -72,6 +72,9 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `parity PROBE.j [--record]`: run both engines on one generated map or replay the saved retail observations
     (`oww_parity.py`). [Comparison](../docs/retail-measurement.md#repeatable-comparisons).
     `tests/test_parity_workflow.py` covers both commands in `make test-render-harness`.
+  - `shot START --do "wait 2; click 640 400; key Escape; shot a"` (or `--do-file FILE`), `retail MAP --do "..."`:
+    one input script for both engines, with clicks, drags, keys, typed text, chat cheats and named shots
+    (`oww_input.py`, [input scripts](../docs/running-the-game.md#input-scripts)). `tests/test_oww_input.py`.
   - `retail MAP [--result NAME] [--driver CMD]`, `retail --cleanup`: retail 1.29.2 under Wine on an Xvfb and in a
     Wine prefix of its own, stopped on every way out (`oww_retail.py`,
     [retail measurement](../docs/retail-measurement.md)). `tests/test_oww_retail.py`. `--clicks NAME` clicks what
