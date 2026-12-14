@@ -4792,6 +4792,23 @@ selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent);
 edict_t *G_GetMainControllableUnit(gameClient_t *);
 void G_UpdateClientSelections(void);
 void G_SyncClientSelection(gameClient_t *);
+uint32_t *G_SelectionFocusSlot(gameClient_t *);
+
+// g_views.c: each machine's own camera and selection on a client several machines play (issue #1318)
+#define VIEW_PASS_DONE 0xFFFFFFFFu // G_NextView's answer after the client's last view
+/* Run the statement once for each machine's view of client, that view in place and what it writes addressed to that
+ * machine; once, as before, for a client one machine plays. */
+#define FOR_CLIENT_VIEWS(client) \
+    for (uint32_t view_ = G_FirstView(client); view_ != VIEW_PASS_DONE; view_ = G_NextView(client, view_))
+void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event);
+uint32_t G_FirstView(gameClient_t *);
+uint32_t G_NextView(gameClient_t *, uint32_t slot);
+uint32_t G_ClientViewBit(gameClient_t const *);
+uint32_t G_ClientSelectionMask(gameClient_t const *);
+uint32_t G_PlayerSelectionMask(uint32_t number);
+bool G_ClientViewsAtRest(gameClient_t const *);
+bool G_ViewRestLayer(edict_t *ent, uint32_t layer);
+void G_ResetClientViews(void);
 void G_ResetSelectionSoundState(void);
 void G_ClearUnitResponses(edict_t const *);
 uint32_t G_UnitResponseRequest(edict_t const *, int);

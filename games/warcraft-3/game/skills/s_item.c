@@ -198,7 +198,7 @@ static bool soul_trap_capture(edict_t *carrier, edict_t *target) {
     gi.UnlinkEntity(target);
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
-        if (!client->connected || !(target->selected & (1u << client->ps.number))) continue;
+        if (!client->connected || !(target->selected & G_ClientSelectionMask(client))) continue;
         G_DeselectEntity(client, target);
         G_SyncClientSelection(client);
     }

@@ -689,8 +689,11 @@ the game makes it an observer. Retail's behaviour and the flow are in
 A lobby slot's team byte may be `LOBBY_TEAM_SHARED` (254): the row plays the map player of the row that plays it.
 Every connection of one player is seated on the game's one client entity for it; `PF_Unicast`, owner sounds and
 minimap pings go to each (`FOR_SEAT_CLIENTS`), and a connection's drop reaches the game (`ClientDisconnect`, rejoin
-holds) only when it was the player's last (`SV_SeatShared`). The co-op campaign uses it:
-[co-op campaign](../games/warcraft-3/coop-campaign.md).
+holds) only when it was the player's last (`SV_SeatShared`). Each connection of a shared seat is a view of the client
+(`client_t.view`, the first to begin is 0): the server names it to the game around that connection's input, commands,
+begin, snapshot and game datagram (`game_export.ClientView`, `SV_ClientView` in `server/sv_send.c`), and the game sends
+what follows one machine's selection or camera to that machine alone (`game_import.UnicastView`); the wire is unchanged.
+The co-op campaign uses it: [co-op campaign](../games/warcraft-3/coop-campaign.md).
 
 ## Observers joining a running game
 

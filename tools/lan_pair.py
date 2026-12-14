@@ -686,6 +686,20 @@ def game_status(host: Instance, asker: Instance) -> tuple[float, bool] | None:
     return None
 
 
+MACHINE_VIEW = re.compile(r"STATUS .* camera=(-?\d+),(-?\d+) selected=(\S+)")
+
+
+def machine_view(host: Instance, asker: Instance) -> tuple[int, int, set[int]] | None:
+    """`asker`'s own camera point and selected unit numbers, from `status` in the host's log: on a shared seat each
+    machine has its own (g_views.c)."""
+    done = len(MACHINE_VIEW.findall(host.log()))
+    asker.command("cmd status")
+    if not wait_until(lambda: len(MACHINE_VIEW.findall(host.log())) > done, 15):
+        return None
+    x, y, picked = MACHINE_VIEW.findall(host.log())[-1]
+    return int(x), int(y), set() if picked == "-" else {int(n) for n in picked.split(",")}
+
+
 def pause_and_resume(host: Instance, guest: Instance, run_dir: Path, check) -> None:
     """The guest pauses from its game menu, the game time stops for everyone, the host resumes and it runs again
     (issue #554)."""
@@ -830,7 +844,8 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
     """Both machines play the one campaign player, map player `player` (docs/games/warcraft-3/coop-campaign.md):
     the host skips the intro
     cinematic, each machine selects one of the player's units and orders it 384 units east, and the host's `units`
-    shows both moved. Then the guest leaves, and the host's player stays in the game."""
+    shows both moved. Each machine then pans elsewhere, and `status` from each shows its own camera and selection
+    (#1318). Then the guest leaves, and the host's player stays in the game."""
     host.command("cmd cinematic stop")
     time.sleep(6)
 
@@ -854,6 +869,21 @@ def coop_campaign(host: Instance, guest: Instance, player: int, run_dir: Path, c
         code, x, _ = before[number]
         check(f"{inst.name}'s order moved the player's {code} ({number})",
               number in after and after[number][1] - x > 128)
+    # Each machine keeps its own camera and selection (#1318): the guest looks at its unit, the host 1024 west of its.
+    goals = {}
+    for inst, number, dx in ((guest, picked[0], 0), (host, picked[1], -1024)):
+        _, x, y = after.get(number, before[number])
+        goals[inst.name] = (x + dx, y)
+        inst.command(f"cmd camera move {x + dx} {y}")
+    time.sleep(3)
+    for inst, mine, other in ((guest, picked[0], picked[1]), (host, picked[1], picked[0])):
+        view = machine_view(host, inst)
+        print(f"     {inst.name}'s view: {view}")
+        check(f"{inst.name} keeps its own selection ({mine}, not {other})",
+              view is not None and mine in view[2] and other not in view[2])
+        gx, gy = goals[inst.name]
+        check(f"{inst.name} keeps its own camera ({gx}, {gy})",
+              view is not None and abs(view[0] - gx) <= 64 and abs(view[1] - gy) <= 64)
     for inst in (host, guest):
         print(f"     screenshot {inst.name} co-op: {inst.screenshot(run_dir, '-coop') or 'none'}")
     guest.stop()
