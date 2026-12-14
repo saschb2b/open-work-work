@@ -190,9 +190,11 @@ TEST(wc3_autocast_handlers, dryad_takes_slow_off_an_ally) {
     ah_end(w);
 }
 
-/* On the other side it takes a positive buff off an enemy and hurts an enemy summon by DataB, one unit a cast. An
- * ally's positive buff and an enemy's negative one are no reason to cast. */
-TEST(wc3_autocast_handlers, dryad_dispels_an_enemy_buff_and_hurts_a_summon) {
+/* On the other side it takes a positive buff off an enemy, one unit a cast. An ally's positive buff, an enemy's
+ * negative one and an enemy summon are no reason to cast: 1.29.2's Dryad never autocast at a hostile summon, made by
+ * UnitAddType, UnitApplyTimedLife or an Archmage's Summon Water Elemental, and cast at one only when ordered
+ * (abolish-autocast.j, #2270). Ours cast at it until it died. */
+TEST(wc3_autocast_handlers, dryad_dispels_an_enemy_buff_and_leaves_a_summon) {
     uint32_t const good = WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_MAGICAL;
     uint32_t const bad = WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
     ahWorld_t w = ah_begin();
@@ -213,12 +215,12 @@ TEST(wc3_autocast_handlers, dryad_dispels_an_enemy_buff_and_hurts_a_summon) {
     T_FEQ(dryad->mana.value, AH_MANA - 50.0f, 0.001f);
 
     summon->summon_ability = AH('A', 'H', 'w', 'e');
-    ah_run(AUTOCAST_SCAN_PERIOD / FRAMETIME + 1); /* a summon made since the last idle scan waits for the next (#1247) */
-    T_ASSERT(summon->health.value < AH_LIFE);
-    T_FEQ(enemy->health.value, AH_LIFE, 0.001f);
-    T_FEQ(slowed->health.value, AH_LIFE, 0.001f);
-    /* One cast of 50 mana for each AH_SUMMON; the summon's own life regeneration is the tolerance. */
-    T_FEQ(AH_LIFE - summon->health.value, AH_SUMMON * roundf((AH_MANA - 50.0f - dryad->mana.value) / 50.0f), 1.0f);
+    ah_run(2 * AUTOCAST_SCAN_PERIOD / FRAMETIME + 1); /* two idle scans after the summon was made (#1247) */
+    T_FEQ(summon->health.value, AH_LIFE, 0.001f);
+    T_FEQ(dryad->mana.value, AH_MANA - 50.0f, 0.001f);
+    /* An order still reaches it: DataB lands. */
+    T_ASSERT(S_CastUnitTargetSpell(dryad, AH_AADM, summon));
+    T_FEQ(summon->health.value, AH_LIFE - AH_SUMMON, 1.0f);
     ah_end(w);
 }
 

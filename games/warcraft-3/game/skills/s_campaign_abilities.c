@@ -93,18 +93,27 @@ static bool abolish_hurts(edict_t *caster, uint32_t code, edict_t *target) {
         !S_SummonIsDispelImmune(target);
 }
 
-/* Autocast's reason to cast: the unit is an ally or an enemy and the cast would do something to it. The Ubertip
- * names the three effects ("Dispels positive buffs from enemy units, and negative buffs from friendly units.
- * Deals <Aadm,DataB1> damage to summoned units."). BZ_COMPAT_GUESS: retail does not say which of several such
- * units goes first; the nearest does, as for the other autocast spells. The computer's and the creeps' Dispel Magic
- * (s_ai_cast.c) asks the same question of each unit its area would reach. */
-bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target) {
+/* Fix (#2270): Abolish Magic's own autocast casts for a buff to take off; a hostile summon is no reason. 1.29.2's
+ * Dryad left a summon made by UnitAddType, by UnitApplyTimedLife or by an Archmage alone, and cast at one only when
+ * ordered (abolish-autocast.j); it took Inner Fire off an enemy and Slow off a friend on its scan. Ours asked
+ * S_DispelSense, which the computer's Purge and Dispel Magic keep, and cast at the summon until it died.
+ * BZ_COMPAT_GUESS: which of several such units goes first is not measured; the nearest does. */
+static bool abolish_autocast_sense(edict_t *caster, uint32_t code, edict_t *target) {
     bool const friendly = S_SpellIsFriend(caster, target);
+    (void)code;
     if (!friendly && !S_SpellIsEnemy(caster, target)) return false;
-    if (abolish_hurts(caster, code, target)) return true;
     FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
         if (abolish_removes(target->unit_state->statuses + i, friendly)) return true;
     return false;
+}
+
+/* The computer's and the creeps' reason to cast Purge or Dispel Magic (s_ai_cast.c), asked of each unit the area
+ * would reach: the unit is an ally or an enemy and the cast would do something to it, the three effects the Ubertip
+ * names ("Dispels positive buffs from enemy units, and negative buffs from friendly units. Deals <Aadm,DataB1>
+ * damage to summoned units."). */
+bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target) {
+    return (S_SpellIsFriend(caster, target) || S_SpellIsEnemy(caster, target)) &&
+        (abolish_hurts(caster, code, target) || abolish_autocast_sense(caster, code, target));
 }
 
 /* Abolish Magic (Aadm, the creeps' ACdm and ACd2, the Naga's Andm) is cast on one unit: the rows have a range
@@ -140,7 +149,7 @@ BZ_ABILITY_PROC(CAbilityAbolishMagic) {
         return true;
     }
     if (msg == A_AUTOCAST_ACQUIRE && call && call->item)
-        return S_AutocastAcquireSensed(ent, call->item->code, S_DispelSense);
+        return S_AutocastAcquireSensed(ent, call->item->code, abolish_autocast_sense);
     return CAbilityModalSpell(ent, msg, call);
 }
 cstring_t const submerge_orders[] = { "submerge", "unsubmerge", NULL };
