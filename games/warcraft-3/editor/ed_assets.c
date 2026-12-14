@@ -8,6 +8,7 @@
  */
 #include "ed_assets.h"
 #include "ed_models.h"
+#include "ed_assetcheck.h"
 
 static struct {
     PATHSTR scope; /* the game path the renderer registered the map under: its loads try "<scope>\<file>" first */
@@ -36,16 +37,16 @@ static void Ed_AssetsForget(void) {
 
 void Ed_AssetsOpen(void) {
     snprintf(eda.scope, sizeof(eda.scope), "%s", ed.doc.path);
-    Ed_AssetsForget();
+    Ed_AssetsForget(), Ed_AssetCheckForget();
 }
 
 void Ed_AssetsClose(void) {
-    Ed_AssetsForget();
+    Ed_AssetsForget(), Ed_AssetCheckForget();
     eda.scope[0] = '\0';
 }
 
 void Ed_AssetChanged(cstring_t name) {
     if (W3_FileKind(name) != W3F_RAW) return; /* war3map.imp, war3map.w3s and the like: nothing draws them */
-    ed.ei.FS_Changed(name);
+    ed.ei.FS_Changed(name), Ed_AssetCheckForget(); /* found or not found, the path is looked for again */
     Ed_ModelsClose();
 }
