@@ -2,7 +2,7 @@
 
 When the waves of the channelled area spells land and how long their caster channels. The thinkers are in
 `games/warcraft-3/game/skills/s_area_spell.c` (Blizzard, Rain of Fire, Starfall, Tranquility, Death and Decay),
-`s_requested_abilities.c` (Earthquake), `s_monsoon.c` and `s_volcano.c`; the tests are
+`s_requested_abilities.c` (Earthquake, Bladestorm), `s_monsoon.c` and `s_volcano.c`; the tests are
 `games/warcraft-3/game/tests/t_wave_spell_timing.c`
 (`python3 tools/oww.py test wc3-engine 'wc3_wave_spell_timing.*'`).
 
@@ -47,6 +47,15 @@ Before December 2026 Blizzard waited `Cast` before its first shards and a full `
 wave, about 12 s for six, so a Blizzard channelled twice as long as its data says and did half its damage per
 second. Rain of Fire divided `Dur` by the waves: six waves 0.5 s apart in three seconds. Players' and computers'
 casts share these thinkers (`ai-spell-casting.md`).
+
+## Bladestorm
+
+Bladestorm (`AOww`) is not channelled, but it deals its damage in ticks. Its `DataA` is damage per second, and
+1.29.2 splits it into five ticks a second of `DataA` / 5 (22 at level 1). The first tick lands 0.2 s after the cast
+and the last on the expiry. For a Footman (`Dur` 7) that is 0.20 ... 7.00, 35 hits for 770, measured by
+`tools/parity/probes/hero-effects-orc.j` (round Bladestorm). The row has no interval cell, so the 0.2 s is
+`BLADESTORM_TICK_MS` beside `whirlwind_think`. Until December 2026 the engine dealt the whole `DataA` at the cast
+and then once a second, 7 hits from 0.0 to 6.1 (#1789; `wc3_bladestorm_ticks.*`).
 
 ## The other wave spells
 
