@@ -117,11 +117,15 @@ had only the computer's own Peasants near them, which can move.
 In Open Work Work, `G_BotBuildNearTown` checks each site with `G_EvaluateBotSitePlacement`, the build placement check
 with every own unit but structures let through, and goes on to the next site if it fails. It gives the order at the
 first site that passes. If the order's own check, `G_EvaluateBuildPlacement`, refuses it for a unit on the footprint,
-the request ends there and the next one asks for the same site. `G_BuildUnitCanDisplace` (`g_building.c`) lets a
-builder shove only its own mobile units that are not paused; a paused unit hidden in a transport or inside its site is
-off the map and does not count. Open Work Work fires no issued-order event for a refused AI order (#1522). Tests:
-`t_bot_build_site.c` (`a_neutral_unit_on_a_site_keeps_the_farm_off_it`, `its_own_unit_on_a_site_does_not`,
-`a_paused_own_unit_refuses_a_build_order`, `a_paused_own_unit_holds_the_site`).
+the search ends there and returns `BOT_BUILD_HELD`, and `G_BotProduce` searches again for each building the request
+still asks for, as 1.29.2 asked 12 times a second for SetProduce's 12 Farms. Each held attempt fires
+`EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` for the worker with the building's id and the site (#1522); a script's refused
+`IssueBuildOrderById` goes through `G_IssueBuildOrder`, which fires the event only for an accepted order.
+`G_BuildUnitCanDisplace` (`g_building.c`) lets a builder shove only its own mobile units that are not paused; a paused
+unit hidden in a transport or inside its site is off the map and does not count. Tests: `t_bot_build_site.c`
+(`a_neutral_unit_on_a_site_keeps_the_farm_off_it`, `its_own_unit_on_a_site_does_not`,
+`a_paused_own_unit_refuses_a_build_order`, `a_paused_own_unit_holds_the_site`,
+`a_held_site_reports_each_refused_ai_order`).
 
 fbA's picks 7 and 8 stay unexplained (#1513). Its centre (256,288) is off the grid on one axis, so the lean does not
 apply. 1.29.2 ordered (-320,1024) at 44 s and never ordered (-448,1024). The Farm at (-192,768) it touches

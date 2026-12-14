@@ -88,6 +88,14 @@ typedef enum {
     BOT_HERO_REFUSED, /* a dead Hero no Altar can take now, or a new Hero while SetNewHeroes is off */
 } botHeroRequest_t;
 
+/* What one building of a SetProduce request came to; G_BotProduce dispatches on it (G_BotBuildNearTown and
+ * G_BotBuildOnTownMine decide). */
+typedef enum {
+    BOT_BUILD_NONE, /* no worker or no site: the request stops */
+    BOT_BUILD_STARTED, /* a worker took the order */
+    BOT_BUILD_HELD, /* the order was refused over the computer's own unit on the site; the next unit asks again */
+} botBuild_t;
+
 /* When a computer hero uses an item of one class, read by the hero item policy. The moments of the classes that
  * restore nothing are 1.29.2's, measured (docs/games/warcraft-3/player-ai.md#heroes-use-their-items). */
 typedef enum {
@@ -1219,15 +1227,15 @@ static bool G_BotBuildPending(player_t *player) {
 /* A building made on a mine (isBuildOn: the Haunted Gold Mine) goes on the town's free mine, by the worker nearest
  * it. undead.ai's undead_mine(town) asks SecondaryTown(town, 1, UNDEAD_MINE) behind TownHasMine(town); the ring
  * search of other buildings never reaches a mine's centre, so an Undead expansion was never haunted. */
-static bool G_BotBuildOnTownMine(player_t *player, uint32_t class_id, int32_t town_id) {
+static botBuild_t G_BotBuildOnTownMine(player_t *player, uint32_t class_id, int32_t town_id) {
     edict_t *mine = G_BotTownMine(player, town_id < 0 ? 0 : town_id), *best = NULL;
     float best_dist = 0;
-    if (!mine || !G_BotFreeMine(player, mine) || G_BotBuildPending(player)) return false;
+    if (!mine || !G_BotFreeMine(player, mine) || G_BotBuildPending(player)) return BOT_BUILD_NONE;
     FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) {
         float dist = Vector2_distance(&mine->s.origin2, &worker->s.origin2);
         if (!best || dist < best_dist) { best = worker; best_dist = dist; }
     }
-    return best && G_IssueBuildOrder(best, class_id, &mine->s.origin2);
+    return best && G_IssueBuildOrder(best, class_id, &mine->s.origin2) ? BOT_BUILD_STARTED : BOT_BUILD_NONE;
 }
 
 /* qsort order of workers, the newest first: an edict's serial grows with each unit made (G_InitEdict). */
@@ -1236,7 +1244,7 @@ static int G_BotNewerFirst(void const *a, void const *b) {
     return (x < y) - (x > y);
 }
 
-static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town_id) {
+static botBuild_t G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town_id) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     /* The search is centred on the town, not on its hall: with the hall gone no building was ever ordered again,
      * the hall itself least of all. A request that names no town still goes to the first one. */
@@ -1246,7 +1254,7 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     edict_t **crew;
     uint32_t count, workers = 0;
     bool built = false, held = false;
-    if (!bot || !origin || G_BotBuildPending(player)) return false;
+    if (!bot || !origin || G_BotBuildPending(player)) return BOT_BUILD_NONE;
     /* Fix (#1414): 1.29.2 searches from halfway between the hall and its mine and keeps both clear (G_BotBuildSites);
      * the search ran round the hall and put the first Farms in the mine's path. */
     mine = G_BotTownMine(player, town);
@@ -1256,7 +1264,7 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     /* Fix (#1481): the order goes to the newest free worker that reaches the site. 1.29.2 gave a town's five
      * Peasants their Farms from the last made to the first; the oldest, first in edict order, was given each. */
     FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) workers++;
-    if (!workers) return false;
+    if (!workers) return BOT_BUILD_NONE;
     crew = gi.MemAlloc(workers * sizeof(*crew));
     workers = 0;
     FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) crew[workers++] = worker;
@@ -1269,9 +1277,12 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
         /* Fix (#1512): the search took the next site past one its own unit that cannot be shoved stood on. 1.29.2
          * asked for that site again each second, every order refused, and built nothing (fbBpark). */
         held = !built && G_EvaluateBuildPlacement(crew[w], class_id, &sites[i], NULL) == PLACE_UNIT_BLOCKED;
+        /* Fix (#1522): only an accepted order was reported. 1.29.2 fired the issued point order for each of the AI's
+         * refused ones too, with the building's id and the site (fbBpark); a script's refused order fires none. */
+        if (held) G_PublishIssuedPointOrder(crew[w], class_id, &sites[i], crew[w]->s.player, "build");
     }
     gi.MemFree(crew);
-    return built;
+    return built ? BOT_BUILD_STARTED : held ? BOT_BUILD_HELD : BOT_BUILD_NONE;
 }
 
 /* A Keep, a Guard Tower or a Spirit Tower is in no worker's Builds: it is the Upgrade of a building the player
@@ -1341,10 +1352,12 @@ bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town
                 made++;
                 continue;
             }
-            if (!(G_UnitData(class_id)->isBuildOn ? G_BotBuildOnTownMine : G_BotBuildNearTown)(player, class_id, town_id)) {
-                stop_reason = "no_worker_or_build_site";
-                break;
-            }
+            botBuild_t (*const site)(player_t *, uint32_t, int32_t) = G_UnitData(class_id)->isBuildOn ?
+                G_BotBuildOnTownMine : G_BotBuildNearTown;
+            botBuild_t const build = site(player, class_id, town_id);
+            stop_reason = build == BOT_BUILD_HELD ? "build_site_held" : "no_worker_or_build_site";
+            if (build == BOT_BUILD_HELD) continue; /* 1.29.2 asked again for each building of the request (#1522) */
+            if (build == BOT_BUILD_NONE) break;
             made++;
             stop_reason = "serialized_building_placement";
             break; /* common.ai retries deficits; one pending footprint at a time prevents overlapping reservations. */
