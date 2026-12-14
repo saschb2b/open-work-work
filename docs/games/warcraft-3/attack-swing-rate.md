@@ -68,6 +68,36 @@ dmgpt1 0.33) on a paused Footman 128 away, in hundredths of a second:
 `games/warcraft-3/game/tests/t_attack_tick_wait.c` asserts the hit on the third tick, a missile shot every tenth, and
 a short swing waiting out its recovery in six ticks.
 
+## After the last hit
+
+**When the target dies or is removed during the backswing of a hit, the attacker keeps its attack order and stands
+out that backswing; then the order ends.** The order's end is what moves the unit on: it goes to its next queued
+order, resumes an attack-move or patrol, returns to a creep camp, walks back to a computer player's guard home, or
+stands and acquires the next target at its scan phase ([acquisition timing](neutral-creep-guard.md#acquisition-timing)).
+A new order given during the held backswing takes over at once.
+
+Measured with the homing kit's `fightkill` and `fightkill2` scenes (December 2026, `build/probe/run.py`, a Footman of
+`backSw1` 0.5 ordered onto a paused Footman one hit from death):
+
+| Scene | Killing hit | Order ended |
+| --- | --- | --- |
+| player 0's Footman | 3.297 | 3.703 to 3.805 (`attack` until then) |
+| Neutral Hostile Footman | 3.344 | 3.844: 851974, then `attack` back to its camp |
+| attack-move past the target | 3.227 | moving again at 3.805 |
+| computer's Footman | 2.109 | 2.609: 851974 and the move home |
+| Rifleman (`backSw1` 0.7), shot at 2.047 | 2.047 | 2.742 to 2.805 |
+| hit at 3.344, target removed at 3.406 | 3.344 | 3.805 to 3.906 |
+| next enemy 150 away | 3.203 | 3.703; that enemy attacked at 4.055 |
+| `move` given 0.15 s after the kill | 3.352 | moving at once |
+
+The engine sets `attack_backswing_end_time` at the hit (`damage_target`, `throw_missile`). On a kill,
+`T_DamageInternal` leaves the order alone while `attack_holds_backswing` holds. `attack_stop_if_target_invalid`
+returns true without ending the order until the backswing has run out, then calls `attack_finish_after_combat`. A
+missile that lands after its backswing ended still ends the order on the frame of the kill. Before
+([#1006](https://github.com/saschb2b/open-work-work/issues/1006)), the order ended on the killing frame. Every unit
+moved on 0.5 s early, so a computer's unit walked home at 2.300 instead of 2.656. Tests:
+`games/warcraft-3/game/tests/t_attack_kill_backswing.c`.
+
 ## Not matched yet
 
 - **Swings start on a tick.** 1.29.2's Blademaster swings every 0.994 s, ours on every tenth tick, 1.0 s.

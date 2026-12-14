@@ -74,6 +74,19 @@ void SV_Baselines_f(client_t *cl, int argc, cstring_t *argv) {
     Netchan_Transmit(NS_SERVER, &cl->netchan);
 }
 
+/* The lowest view number no other spawned connection of this player holds: the first machine to begin is view 0. */
+static uint32_t SV_FreeView(client_t const *cl) {
+    uint32_t used = 0;
+    FOR_LOOP(i, svs.num_clients) {
+        client_t const *other = &svs.clients[i];
+        if (other != cl && other->state == cs_spawned && other->playernum == cl->playernum && other->view < 32)
+            used |= 1u << other->view;
+    }
+    uint32_t view = 0;
+    while (used & (1u << view)) view++;
+    return view;
+}
+
 void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     uint32_t playernum;
 
@@ -91,9 +104,12 @@ void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     cl->state = cs_spawned;
     cl->lastframe = (uint32_t)-1;
     cl->loading_percent = 100;
+    cl->view = SV_FreeView(cl);
     SV_DelayBegin(cl); /* before ClientBegin, whose HUD a delayed observer gets late too */
     sv.defer_unicast = true;
+    SV_ClientView(cl, CLIENT_VIEW_ENTER); /* a shared seat's second machine begins in a view of its own */
     ge->ClientBegin(cl->edict);
+    SV_ClientView(cl, CLIENT_VIEW_EXIT);
     sv.defer_unicast = false;
     SV_RejoinBegin(cl);
     SV_PublishLoadingProgress();
@@ -258,5 +274,7 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
     }
     /* Map restart can leave a stringcmd queued before playerinfo assigns the edict. */
     if (!client->edict) return;
+    SV_ClientView(client, CLIENT_VIEW_ENTER); /* a select or an order acts in this machine's selection */
     ge->ClientCommand(client->edict, argc, argv);
+    SV_ClientView(client, CLIENT_VIEW_EXIT);
 }

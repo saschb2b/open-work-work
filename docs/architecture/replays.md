@@ -226,12 +226,12 @@ console still opens.
 | Their fog or full vision | Their fog / Full vision | V | `replay_view <n> full` |
 | Leave | | Escape | `disconnect` |
 
-Edge scrolling still moves the camera: `CL_ScrollFrame` reads where the mouse is, not an input event. A hidden
-window's mouse sits in its corner, so a picture of a replay needs `cl_camera_edge_scroll 0`, or every perspective
-shows the map's top edge:
+The mouse at the window's edge does not scroll either: `CL_ScrollFrame` reads where the mouse is, not an input
+event, so `CL_MouseScroll` answers nothing while `CL_ReplayActive()` (issue #1326; before, a hidden window's mouse
+in its corner scrolled every perspective to the map's top edge). A picture of a replay needs no camera settings:
 
 ```sh
-build/bin/openwarcraft3 -data "$(cat .wc3data)" -tft +set vid_hidden 1 +set cl_camera_edge_scroll 0 +replay ai.owr \
+build/bin/openwarcraft3 -data "$(cat .wc3data)" -tft +set vid_hidden 1 +replay ai.owr \
   +wait 200 +replay_seek 240 +wait 5 +replay_view 2 +wait 5 +replay_pause +screenshot 20 +com_frame_limit 400
 ```
 
@@ -361,7 +361,9 @@ a folder that leaves the replays folder. `test_client_replay_score.c` (`test cor
 clicks the score screen's OK through the replay's input: in a replay it disconnects, in a game it tells the server.
 `test_client_replay_exit.c` (`test core 'replay_playback.*'`) plays a replay to its end at 8x and checks that it
 leaves `CL_REPLAY_EXIT_MSEC` later and not a millisecond before, that a seek back starts the hold again, and that a
-replay ending on its score screen stays.
+replay ending on its score screen stays. `test_replay_edge_scroll.c` (`tools/oww.py test wc3-engine
+'client_input.replay_playback*'`, the engine binary that links `client/cl_input.c`) puts the mouse in the window's
+corner: in a game it scrolls, in a replay it does not.
 
 `games/warcraft-3/tests/test_menu_view_replay.c` (`tools/oww.py test menu 'menu_view_replay.*'`) opens the View Replay
 screen from Single Player with two replays, checks the rows of the selected one, OK and double click, and that a

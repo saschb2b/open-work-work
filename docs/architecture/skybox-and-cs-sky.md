@@ -152,5 +152,5 @@ confirms the current asset/material path, not every detail of retail sky present
 
 The distant black fragments in the same scene disappear with `r_unit_shadows 0`; they are the separate
 [shadow-splat fog issue](../games/warcraft-3/environmental-fog.md#ground-shadow-composition), not failed sky coverage. Shadow splats now apply the terrain fog equation; see that document for bounded
-comparison commands. `blp2jpg` currently rejects this sky's BLP1 JPEG compression; that tool error does not mean the runtime BLP
-decoder fails. The texture was inspected through temporary `glGetTexImage` diagnostics, removed after investigation.
+comparison commands. `tools/oww.py data img <sky>.blp` shows the texture as a PNG (`blp2jpg` refused BLP1 JPEG
+until it decoded it as the renderer does). The texture was first inspected through temporary `glGetTexImage` diagnostics, removed after investigation.

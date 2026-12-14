@@ -132,8 +132,13 @@ own CPU core beside the drawing. The figures are this engine's own, before and a
 It also does what the original never did:
 
 - Linux, Windows and Steam Deck players join the same LAN game.
-- A player whose game crashes restarts and rejoins into their own slot, with their units, gold and buildings. The
-  host holds the slot for ten minutes ([LAN rejoin](docs/architecture/network.md#lan-rejoin-protocol-29)).
+- A player whose game crashes or whose connection drops rejoins into their own slot, with their units, gold and
+  buildings, in LAN and internet games alike; the disconnect notice has a Rejoin button, and the host holds the slot
+  for ten minutes ([LAN rejoin](docs/architecture/network.md#lan-rejoin-protocol-29),
+  [internet rejoin](docs/architecture/internet-rejoin.md)).
+- Every LAN player keeps the game's replay, and a replay can be watched from each computer player's view.
+- Reforged 2.0's optional game timer, gold mine worker counts and Deny Indicator, Quick Cast, and a hotkey editor
+  with a Grid layout ([hotkey editor](docs/games/warcraft-3/hotkey-editor.md)).
 - It plays with mouse and keyboard or a controller; on the Steam Deck in Game Mode no keyboard is needed.
 - An observer who joins a LAN game as Projector directs it on a big screen: Cinema follows the fighting, and
   Tournament shows live statistics, production and armies.

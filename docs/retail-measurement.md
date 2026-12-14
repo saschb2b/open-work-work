@@ -15,7 +15,7 @@ The game log is `build/logs/retail.log`.
 ## Rules
 
 - **Look in the data before measuring.** A colour, a size or a threshold retail draws is often a key of its text
-  files or a value in its models: `build/bin/mpqtool -mpq War3x.mpq grep Color "UI\MiscData.txt"` lists the
+  files or a value in its models: `tools/oww.py data grep Color "UI\MiscData.txt"` lists the
   game's colours (`[FogOfWar]` holds the minimap's, `[SelectionCircle]` the rings', `[PingColor]` the pings'),
   `UI\war3skins.txt` names the minimap's models, and a UI model's GEOS vertices are its size in UI units
   ([camp discs](games/warcraft-3/minimap-markers.md#camp-discs-take-their-models-size)). Measure a shot only for what
@@ -27,10 +27,16 @@ The game log is `build/logs/retail.log`.
   removes `WAYLAND_DISPLAY` from Wine's environment.
 - **Never `wineserver -k` a prefix you did not make.** The command's prefix is `build/retail/wine` (`build/` belongs
   to one checkout, so to one session), or `--prefix DIR`. One run at a time uses a prefix; a second is refused.
-- **A run that asks the player something** (a lobby, a dialog, clicks) passes the clicks as `--driver CMD`: a shell
-  command run beside the game with `DISPLAY` and `WINEPREFIX` set to the run's, for XTest clicks (`libXtst` through
-  `ctypes`) and screenshots (`ffmpeg -f x11grab -i $DISPLAY`). The run ends when the driver does, or at `--timeout`.
-  Use `--fullscreen` for clicks: in windowed mode 1.29.2 maps the mouse wrongly, and fullscreen clicks land 1:1.
+- **A run that needs the player's input** (clicks, keys, a chat cheat, screenshots) passes an input script, the
+  same one our engine takes: `--do "wait 25; console greedisgood 500; click 512 384; shot a"` or `--do-file FILE`
+  ([input scripts](running-the-game.md#input-scripts)). It runs as XTest input on the run's own Xvfb, fullscreen
+  (in windowed mode 1.29.2 maps the mouse wrongly; fullscreen clicks land 1:1), takes each `shot NAME` as
+  `build/retail/shots/<time>/NAME.png`, and the run ends when the script does, or at `--timeout`. Its waits count
+  from the game's launch, so the first one covers the map's loading (about 20 s for a melee map). Never write a
+  click script or a `shots.sh` of your own; a verb the language lacks becomes a verb of `tools/oww_input.py`.
+- **What the verbs cannot say** (wait for a probe's file, shoot every few seconds) goes into `--driver CMD`: a shell
+  command run beside the game with `DISPLAY` and `WINEPREFIX` set to the run's; `oww_clicks.Clicker` has the XTest
+  calls (`move`, `button`, `click`, `key`, `type`). The run ends when the driver does. Use `--fullscreen`.
   A probe that shows one scene every few seconds gets one frame of each from `tools/parity/probes/step-shots-driver.py`
   ([portrait hit points](games/warcraft-3/portrait-hit-points.md#how-it-was-measured) has the command).
 - **Clicks the map asks for** need no driver: with `--clicks NAME` the run reads the map's `PreloadGenEnd("NAME")`

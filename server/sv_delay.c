@@ -126,12 +126,15 @@ static bool SV_DelayCapture(client_t *cl, svDelay_t *d) {
     static uint8_t buf[MAX_MSGLEN];
     uint8_t dgram[MAX_GAME_DATAGRAM_SIZE];
     clientFrame_t const *prev = d->view->built_frames ? &d->view->frames[(d->view->built_frames - 1) & UPDATE_MASK] : NULL;
-    uint32_t size = ge->WriteClientDatagram(cl->edict, dgram, sizeof(dgram)), ps;
+    uint32_t size, ps;
     clientFrame_t const *frame;
     svDelayRecord_t *rec;
     sizeBuf_t msg;
     bool full;
 
+    SV_ClientView(cl, CLIENT_VIEW_ENTER); /* as SV_QueueFrameForClient asks it */
+    size = ge->WriteClientDatagram(cl->edict, dgram, sizeof(dgram));
+    SV_ClientView(cl, CLIENT_VIEW_EXIT);
     if (size > sizeof(dgram)) {
         fprintf(stderr, "SV_Delay: game datagram too large (%u)\n", (unsigned)size);
         size = 0;

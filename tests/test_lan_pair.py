@@ -41,6 +41,25 @@ class GameStatus(unittest.TestCase):
             thread.join()
 
 
+class MachineView(unittest.TestCase):
+    def test_reads_the_askers_camera_and_selection(self):
+        """--coop-campaign reads each machine's own camera and selection from `status` (g_cmd_status.c, #1318); only
+        an answer after the ask counts, and a machine with nothing selected reads an empty set."""
+        with tempfile.TemporaryDirectory() as tmp:
+            host = instance(Path(tmp))
+            guest = lan_pair.Instance("Guest1", "native", Path(tmp), argparse.Namespace(slow_guest=0, keep=False))
+            line = "STATUS map=x t=1.0 player=1 ui=game control=1 paused=0 result=-1 score=0 "
+            (host.dir / "log.txt").write_text(line + "camera=0,0 selected=- observer=0\n", encoding="utf-8", newline="\n")
+            def game_answers():
+                time.sleep(0.6)
+                with open(host.dir / "log.txt", "a", encoding="utf-8", newline="\n") as log:
+                    log.write(line + "camera=-1536,2048 selected=402,77 observer=0\n")
+            thread = threading.Thread(target=game_answers)
+            thread.start()
+            self.assertEqual(lan_pair.machine_view(host, guest), (-1536, 2048, {402, 77}))
+            thread.join()
+
+
 @unittest.skipUnless(sys.platform.startswith("linux"), "reads the stopped state from /proc")
 class StallHost(unittest.TestCase):
     def run_stall(self, guest_line: str) -> tuple[list[bool], str]:

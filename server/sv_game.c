@@ -250,7 +250,8 @@ void SV_InitGameProgs(void) {
     
     import.multicast = PF_Multicast;
     import.unicast = PF_Unicast;
-        
+    import.UnicastView = PF_UnicastView;
+
     import.MemAlloc = MemAlloc;
     import.MemFree = MemFree;
     import.RegisterMedia = PF_RegisterMedia;

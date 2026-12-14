@@ -5,8 +5,11 @@
 #include <stdio.h>
 
 /* Generated 0.5-s stereo sine fixture; no retail audio is used. */
-static uint32_t sound_test_reads, sound_test_ticks;
+/* S_EndRegistration's threads read side by side, so the read count is atomic and the last name is locked. */
+static _Atomic uint32_t sound_test_reads;
+static uint32_t sound_test_ticks;
 static char sound_test_last_read[256];
+static SDL_SpinLock sound_test_read_lock;
 Uint32 SDL_GetTicks(void) { return sound_test_ticks; }
 
 /* One generated file a test serves under any name, so a test can give content the "wrong" extension. */
@@ -44,7 +47,9 @@ handle_t FS_ReadFile(cstring_t filename, uint32_t * size) {
     static uint8_t const invalid[] = { 'n', 'o', 't', ' ', 'm', 'p', '3' };
 
     sound_test_reads++;
+    SDL_AtomicLock(&sound_test_read_lock);
     snprintf(sound_test_last_read, sizeof(sound_test_last_read), "%s", filename);
+    SDL_AtomicUnlock(&sound_test_read_lock);
     if (sound_test_file.name && !strcmp(filename, sound_test_file.name))
         return sound_test_copy(sound_test_file.data, sound_test_file.size, size);
     if (!strcmp(filename, "stereo.wav") || !strncmp(filename, "Sound\\Interface\\", 16))
@@ -126,6 +131,7 @@ TEST(sound, failed_load_is_cached_until_next_registration) {
     T_EQ(sound_test_reads, 1);
     S_BeginRegistration();
     S_RegisterSound("broken.mp3");
+    S_EndRegistration();
     T_EQ(sound_test_reads, 2);
     sound_test_reset();
 }
@@ -334,6 +340,34 @@ TEST(sound, sfx_table_grows_with_registered_paths) {
     S_EndRegistration();
     T_EQ(SOUND_TEST_SFX_COUNT, 1);
     T_ASSERT(sound_test_has_sfx("Sound\\Interface\\5.wav"));
+    sound_test_reset();
+}
+
+/* A map's registration names every sound first and S_EndRegistration loads them together on several threads (a
+ * campaign map decodes ~150 MP3 dialogue files); a sound named outside a registration still loads at once. */
+TEST(sound, registration_loads_every_named_sound_at_its_end) {
+    char path[64];
+
+    sound_test_reset();
+    S_BeginRegistration();
+    FOR_LOOP(i, 24) {
+        snprintf(path, sizeof(path), "voice%u.mp3", (unsigned)i);
+        S_RegisterSound(path);
+    }
+    S_RegisterSound("broken.mp3");
+    T_EQ(sound_test_reads, 0);
+    T_ASSERT(!sound_test_has_sfx("voice0.mp3"));
+    S_EndRegistration();
+    T_EQ(sound_test_reads, 25);
+    T_EQ(SOUND_TEST_SFX_COUNT, 25);
+    FOR_LOOP(i, 24) {
+        snprintf(path, sizeof(path), "voice%u.mp3", (unsigned)i);
+        T_ASSERT(sound_test_has_sfx(path));
+    }
+    T_ASSERT(!sound_test_has_sfx("broken.mp3"));
+    S_RegisterSound("dialogue.mp3");
+    T_EQ(sound_test_reads, 26);
+    T_ASSERT(sound_test_has_sfx("dialogue.mp3"));
     sound_test_reset();
 }
 

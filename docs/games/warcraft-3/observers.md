@@ -100,13 +100,23 @@ capacity. The map keeps its own timers and boards. Clicking the lower caption op
 regular HUD. Commands and camera choices apply to one viewer. The projector is live, so keep it out of the players'
 line of sight in a competitive match.
 
-| Observer control | What it shows |
-|---|---|
-| Tournament or `cmd tournament stats` | Race, gold, lumber, supply and actions per minute. Click a name for that player's shared sight and **Show all players' vision** to restore combined sight. The map remains explored. |
-| Heroes | Living heroes, levels, HP, mana and inventory icons. Click a portrait to follow and **Free camera** to release. |
-| Production | The producer's current item, progress and waiting icons, including research and upgrades. |
-| Army | Workers and live non-worker unit count with total gold and lumber costs. Click a player for counts by unit type. |
-| Trends | Gross resources gathered over the last minute and five-second samples of cumulative gold mined and current army gold cost. Each graph uses its own peak. |
+| Observer control | Key | What it shows |
+|---|---|---|
+| Tournament or `cmd tournament stats` | S | Race, gold, lumber, supply, upkeep (None, Low or High, from the player's food used and the map's `UpkeepUsage` thresholds, as the resource bar names it) and actions per minute. Click a name for that player's shared sight and **Show all players' vision** to restore combined sight. The map remains explored. |
+| Heroes | H | Living heroes, levels, HP, mana and inventory icons. Click a portrait to follow and **Free camera** to release. |
+| Production | P | The producer's current item, progress and waiting icons, including research and upgrades. |
+| Army | A | Workers and live non-worker unit count with total gold and lumber costs. Click a player for counts by unit type. |
+| Trends | T | Gross resources gathered over the last minute and five-second samples of cumulative gold mined and current army gold cost. Each graph uses its own peak. |
+| Cinema | C | The projector view above. |
+
+The keys (issue [#1262](https://github.com/saschb2b/open-work-work/issues/1262), a design call beyond retail, which
+has no observer boards): each board's key is its title's first letter, which its tab draws in gold, as retail marks a
+hotkey. The open board's key, or a click on its tab, closes it; another board's key switches to that board. The keys
+work from the collapsed bar and from Cinema too. The letters are ones no observer key binds (Q is Quests, digits are
+control groups, F1 to F12 are taken) and an observer orders nothing, so no command card claims them. They are
+frame hotkeys beside each tab's OnClick (`tv_label`, `tv_keys` in `hud_tournament.c`), which the client sends as a
+click (`SCR_LayoutKeyEvent`) for any key the player has not bound; where no tab is drawn, a frame of no size carries
+the key, out of reach of a click or the gamepad.
 | `cmd tournament series 5 2 1 "Club final"` | In Cinema, show the event name, best of three or five and the two scores. Set them manually for each game. |
 
 The shortcuts scheduler updates the open board once per game second. `game/g_tournament.c` counts dispatched
@@ -198,8 +208,7 @@ hidden so a host sees it exists and what turns it on. The label is ours; GlobalS
 From its begin on, a late observer is a LAN player like any other: it gets a rejoin token (`SV_RejoinBegin`), its
 number stays its own for the game, and a lost connection is held for `sv_rejoin_minutes` as a player's.
 
-Not done yet: joining from the Internet list ([#1260](https://github.com/saschb2b/open-work-work/issues/1260)), and
-upkeep and keys for the observer panels ([#1262](https://github.com/saschb2b/open-work-work/issues/1262)).
+Not done yet: joining from the Internet list ([#1260](https://github.com/saschb2b/open-work-work/issues/1260)).
 
 ### Broadcast delay
 
@@ -238,13 +247,14 @@ the delay later, as it was then; a unit that died since selects nothing.
 | `games/warcraft-3/tests/test_server_lobby_picks.c` (`a_guest_watches_where_the_host_lets_it`, `the_lobby_seats_observers_on_their_map_players`) | the server's checks and the seating at load |
 | `games/warcraft-3/game/tests/t_lobby_observers.c` | vision, the explored map, `IsPlayerObserver`, no control, "Game over." and the score screen |
 | `games/warcraft-3/game/tests/t_tournament.c` | Recipient isolation, tabs, vision, camera rotation, combat, and two lanes with neutral runners |
+| `games/warcraft-3/game/tests/t_tournament_keys.c` | Stats' upkeep per player against the map's thresholds and the next second's food; each board's key from the collapsed bar, from another board and on itself |
 | `python3 tools/lan_pair.py --guest native --projector` | Eight seats on Garden of War and a ninth observer, automatic camera shots and replay recipient checks |
 | `python3 tests/test_broadcast.py` | Delay, bounded buffering, late viewers and the separate local publisher URL |
 | `games/warcraft-3/game/tests/t_observer_resource_bar.c` | the observer's 0/0/0 and name, the selected unit's owner's economy through the per-frame refresh, Quests and Allies disabled, a player's bar still bound to its stats |
 | `games/warcraft-3/tests/test_server_lan_options.c`, `test_menu_lan_options.c` | the LAN reply's options word; the row's tag for each Observers popup row, Game Creator and the map pane without it |
 | `games/warcraft-3/game/tests/t_observers_on_defeat.c` | Observers on Defeat: who becomes an observer for each Observers choice, what JASS answers, the defeated observer's own bar and score row |
 | `tools/lan_pair.py --guest native --on-defeat` | a LAN game whose guest destroys its own town hall, presses Continue Observing, observes and sees the host's base |
-| `tools/lan_pair.py --guest native --observer` | a LAN game whose guest watches the host and a computer to the end; the guest's LAN list with the tag |
+| `tools/lan_pair.py --guest native --observer` | a LAN game whose guest watches the host and a computer to the end, opening Stats, Army and Cinema by their keys; the guest's LAN list with the tag |
 | `games/warcraft-3/game/tests/t_observer_join.c` | Join In Progress: a late observer's seat, name, explored map and sight, no control; refused without the option, on a number with units or a client, on a neutral |
 | `games/warcraft-3/tests/test_server_observer_join.c` | the LAN reply's `observe`, a seat no client or token holds, the refusals and their reasons |
 | `games/warcraft-3/tests/test_menu_join_in_progress.c`, `client_session.lan_list_shows_a_running_game_that_takes_observers`, `client_rejoin.a_game_joined_without_a_token_asks_to_observe` | the checkbox under Full Observers only, the published bit, the LAN row, the list and the connect's userinfo |

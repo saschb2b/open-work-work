@@ -5,6 +5,7 @@
 #include "../common/mpq.h"
 #include "../common/game_storage.h"
 #include "../common/session.h"
+#include "game_connection.h"
 
 #define SVF_NOCLIENT 0x00000001    // don't send entity to clients, even if it has effects
 #define SVF_DEADMONSTER 0x00000002    // treat as CONTENTS_DEADMONSTER for collision
@@ -94,6 +95,9 @@ struct game_import {
     bool (*RequestExternalTransition)(gameExternalAction_t action, cstring_t map);
     void (*multicast)(vec3_t const *origin, multicast_t to);
     void (*unicast)(edict_t *ent);
+    /* Unicasts to ent reach only the machine playing its view `view` (game_export.ClientView) until called again with
+     * -1, when they reach every machine that plays it: what follows one machine's selection or camera is its own. */
+    void (*UnicastView)(edict_t *ent, int32_t view);
     void (*Write)(pfWriteType_t type, void const *value);
 
     void (*configstring)(uint32_t index, cstring_t string);
@@ -299,13 +303,6 @@ typedef enum {
     GAME_CHECKPOINT_SCRIPT_RESTORED,
 } gameCheckpointPhase_t;
 
-/* Where a remote player's connection stands mid-game; the server reports each change through PlayerConnection. */
-typedef enum {
-    PLAYER_CONNECTION_LOST,     /* dropped or timed out; the slot waits for a rejoin, the game keeps running */
-    PLAYER_CONNECTION_RETURNED, /* the same player rejoined with its token and has begun again */
-    PLAYER_CONNECTION_GONE,     /* nobody reclaimed the slot in time (or rejoin is off): the player has left */
-} playerConnection_t;
-
 struct game_export {
     void (*Init)(void);
     void (*Shutdown)(void);
@@ -335,6 +332,8 @@ struct game_export {
     /* Read destination metadata and write the loading layout into the multicast buffer, before LoadMap. */
     bool (*PrepareMap)(cstring_t mapFilename);
     void (*ClientBegin)(edict_t *ent);
+    /* One machine's view of ent's client (clientViewEvent_t); a client one machine plays only ever has view 0. */
+    void (*ClientView)(edict_t *ent, uint32_t view, clientViewEvent_t event);
     /* Quake 2 ClientDisconnect: a client that completed ClientBegin has left; release what it owned. */
     void (*ClientDisconnect)(edict_t *ent);
     /* A LAN player's connection during a game (server/sv_lan.c, docs/architecture/network.md "LAN rejoin"). LOST
