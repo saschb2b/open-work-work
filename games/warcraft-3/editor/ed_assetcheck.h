@@ -17,6 +17,8 @@
  * element of its comma list, neither the map nor the game data holds. A model's .mdl or a model without an end is
  * looked for as the .mdx the engine reads. "" and "_" name nothing. */
 bool Ed_AssetBroken(cstring_t type, cstring_t value);
+/* The file n bytes of a path name as the engine reads it: a model's .mdl or a path without an end as the .mdx. */
+void Ed_AssetFile(cstring_t path, size_t n, char *out, size_t size);
 /* The colour a value draws in: the theme's danger colour when it is broken (with its tip under the pointer), else
  * color; out gets the value with the "(not found)" mark, so the state never rests on colour alone. */
 struct nk_color Ed_AssetTint(cstring_t type, cstring_t value, struct nk_color color, char *out, size_t size);

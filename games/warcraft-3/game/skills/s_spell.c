@@ -874,7 +874,7 @@ static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellT
         S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
     return MAKE(gameEventPointParams_t, .edict = caster, .value = (int32_t)code,
                 .source = self ? caster : st && st->type == SPELL_TARGET_UNIT ? st->entity : NULL,
-                .point = st && st->type == SPELL_TARGET_POINT ? &st->point : NULL);
+                .point = st && (st->type == SPELL_TARGET_POINT || st->type == SPELL_TARGET_UNIT) ? &st->point : NULL);
 }
 
 /* One spell lifecycle event, its player form then its unit form, as 1.29.2 dispatches them (spell-cast-phases.md). */
@@ -902,7 +902,7 @@ static void spell_publish_end(edict_t *caster, uint32_t code, spellTarget_t cons
 static spellTarget_t spell_channel_target(channel_t const *cast) {
     if (cast->has_point) return MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = cast->point);
     if (cast->target && cast->target->inuse && cast->target->spawn_time == cast->target_spawn_time)
-        return MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = cast->target);
+        return MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = cast->target, .point = cast->point);
     return MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
 }
 
@@ -1098,7 +1098,8 @@ static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t co
     cast->target = st->type == SPELL_TARGET_UNIT ? st->entity : NULL;
     cast->target_spawn_time = cast->target ? cast->target->spawn_time : 0;
     cast->has_point = st->type == SPELL_TARGET_POINT;
-    cast->point = cast->has_point ? st->point : MAKE(vec2_t, 0);
+    /* A unit target's place at the cast's begin too, which its cut ENDCAST names (#1485); has_point stays false. */
+    cast->point = st->type != SPELL_TARGET_NONE ? st->point : MAKE(vec2_t, 0);
 }
 
 /* Pre-execute common work at the cast point, once the mana is paid: start cooldown, then Mana Flare probes. The cast
@@ -1177,7 +1178,8 @@ static spellTarget_t spell_cast_target(edict_t *thinker) {
     edict_t *goal = spell_cast_goal(thinker);
     if (!goal) return MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
     if (goal == thinker) return MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = thinker->s.origin2);
-    return MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = goal);
+    return MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = goal,
+                .point = goal == thinker->goalentity ? thinker->s.origin2 : goal->s.origin2);
 }
 
 /* A cast thinker retires before its cast ran out: a cast that had begun (its cast point or backswing) fires ENDCAST
@@ -1216,10 +1218,14 @@ static bool spell_cast_holds(edict_t const *caster);
  * effect, issue #643). True when the effect still happens: not when a trigger killed or removed the caster, or cut a
  * cast-point cast (spell_effect_cast) with another order, which ends that cast with ENDCAST alone. 1.29.2 left no
  * effect and no cooldown in both cases; an instant spell's survive a stop. The caller pays the mana either way. */
-static bool spell_effect_due(edict_t *caster, uint32_t code, spellTarget_t const *st) {
+static bool spell_effect_due(edict_t *caster, uint32_t code, spellTarget_t *st) {
     edict_t *thinker = spell_effect_cast;
     bool alive, held;
 
+    /* A unit target's EFFECT names where it stood at the cast's begin: the cast thinker's snapshot (spell_cast_think),
+     * or, for a cast taking effect inside its order, where it stands now (#1485). A channel keeps it from here. */
+    if (st->type == SPELL_TARGET_UNIT && st->entity)
+        st->point = thinker && thinker->goalentity == st->entity ? thinker->s.origin2 : st->entity->s.origin2;
     spell_publish_effect(caster, code, *st);
     G_RunEventsNow();
     alive = caster->inuse && !M_IsDead(caster) && !G_IsDeferredFree(caster);
@@ -1437,6 +1443,12 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
         cast->phase = CAST_HOLD, cast->phase_end = G_Time() + hold;
         return;
     }
+    /* Fix (#1376): an effect that ended its caster's order cut the cast, ENDCAST alone: 1.29.2's Mirror Image, which
+     * hides the Blademaster, fired no FINISH (build/retail/mirror.j); the engine fired FINISH and ENDCAST. */
+    if (caster->inuse && !M_IsDead(caster) && caster->currentmove != &spell_cast_move && !G_GetCurrentOrderId(caster)) {
+        spell_cast_drop(thinker);
+        return;
+    }
     if (!caster->inuse || M_IsDead(caster) || caster->currentmove != &spell_cast_move) {
         /* TODO: measure 1.29.2 here; the effect ran, so the cast counts as run out, with no backswing. */
         if (caster->inuse) spell_publish_end(caster, thinker->class_id, NULL);
@@ -1477,6 +1489,10 @@ static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
         cast->phase_end = G_Time() + spell_cast_ms(caster, thinker->class_id, cast->source_item, false);
         unit_setmove(caster, &spell_cast_move);
         caster->goalentity = spell_cast_goal(thinker);
+        /* A unit target's events name where it stood now, as the cast begins, to its cut ENDCAST (#1485); a tree's
+         * thinker keeps its approach point in its origin. */
+        if (thinker->goalentity && thinker->goalentity != thinker && !thinker->build)
+            thinker->s.origin2 = thinker->goalentity->s.origin2;
         st = spell_cast_target(thinker);
         spell_publish_begin(caster, thinker->class_id, &st);
     }
@@ -1530,7 +1546,7 @@ static edict_t *spell_cast_thinker(spellCast_t const *c) {
 /* What a cast is aimed at: its point, its unit or tree, or nothing. */
 static spellTarget_t spell_cast_aim(spellCast_t const *c) {
     return c->point ? MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *c->point) :
-        c->target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = c->target) :
+        c->target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = c->target, .point = c->target->s.origin2) :
         MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
 }
 

@@ -27,7 +27,8 @@
 #define ED_CAM_MAX 4000.0f    // world units; the farthest zoom, maptool's, inside the far plane
 #define ED_CAM_ZOOM 0.85f     // distance factor per mouse wheel step, maptool's
 #define ED_CAM_FOV 50.0f      // degrees; vertical field of view, maptool's
-#define ED_CAM_PITCH 326.0f   // degrees; the view angle about x, maptool's: 34 degrees down from the horizon
+#define ED_CAM_PITCH 326.0f   // degrees; the view angle about x, maptool's: 270 - AoA 304, 34 degrees off the vertical
+                              // (56 down from the horizon); the identity view looks straight down
 #define ED_CAM_NEAR 100.0f    // world units; near plane, maptool's
 #define ED_CAM_FAR 5000.0f    // world units; a camera's far clipping (bj_CAMERA_DEFAULT_FARZ), given to a camera made from the view
 #define ED_FAR_PAD 2048.0f    // world units; added to the view's far plane: the 16 cliff levels of 128 a map may rise

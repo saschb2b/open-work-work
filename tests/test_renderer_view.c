@@ -7,6 +7,8 @@
  * lives in another target and is intentionally not linked here. */
 void R_ActiveTexture(GLenum texture) { (void)texture; }
 void R_BindGLTexture(GLenum target, GLuint texture) { (void)target; (void)texture; }
+static int forgotten_bindings;
+void R_ForgetGLBindings(void) { forgotten_bindings++; }
 
 TEST(renderer_view, render_scale_preserves_aspect_and_bounds) {
     size2_t size = R_RenderScaleSize((size2_t){1920, 1200}, 75);
@@ -90,6 +92,17 @@ static shadowMode_t test_shadow_mode = SHADOWS_CLASSIC;
 static int shadow_passes;
 shadowMode_t R_ShadowMode(void) { return test_shadow_mode; }
 void R_RenderShadowMap(void) { shadow_passes++; tr.shadow_ready = true; }
+
+/* Another GL owner, the editor's UI (ed_gl.c), binds its own program and textures between two views of one frame.
+ * A second model view that trusted the binding caches drew with the UI's program: a model a few pixels tall in the
+ * corner of its rectangle. Every view forgets them before it draws. */
+TEST(renderer_view, every_view_forgets_the_gl_bindings_another_owner_may_have_changed) {
+    viewDef_t view = { .time = 1, .rdflags = RDF_NOWORLDMODEL };
+    forgotten_bindings = 0;
+    R_RenderFrame(&view);
+    R_RenderFrame(&view);
+    T_EQ(forgotten_bindings, 2);
+}
 
 /* The depth map belongs to the world view that drew it: one pass per world view in real-time mode, read by that
  * view's colour pass only, and never drawn or read by portraits, entity cameras or the classic modes. */

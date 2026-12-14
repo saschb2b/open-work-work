@@ -40,11 +40,28 @@ run out and once stopped:
 | The cast point ends | `SPELL_EFFECT` | the unit or point |
 | The backswing ends, or the channel runs out (Blizzard 6 s after its effect, no backswing) | `SPELL_FINISH`, then `SPELL_ENDCAST` | none: `GetSpellTargetUnit` is null, the point is (0, 0) |
 | A stop, a new order or a stun after the cast began, in the cast point, the backswing or the channel | `SPELL_ENDCAST` alone, at once | still the unit or point |
+| `RemoveUnit` on a channelling caster | `SPELL_ENDCAST` alone, inside the call | still the unit or point |
 | An instant spell (Divine Shield) | all five inside its order | none |
 | A Channel (`ANcl`) with no target, ordered by its Base Order ID | all five on its phases, as above | its caster, on every event, the end's too |
 
 Each event fires in its player form (`EVENT_PLAYER_UNIT_SPELL_*`) and then its unit form (`EVENT_UNIT_SPELL_*`),
 whichever trigger was registered first. A cast cut before it began (while walking or turning) fires none.
+
+**A unit target names a point too** (`tools/parity/probes/spell-target-xy.j`, issue #1485). `GetSpellTargetX/Y` and
+`GetSpellTargetLoc` of a spell ordered at a unit read where that unit stood when the cast began, at CHANNEL. They
+keep reading it through CAST, EFFECT and a cut ENDCAST. Storm Bolt at a Footman walking east read (0, -400) at
+EFFECT while the Footman stood at (107, -397). The natural end's FINISH and ENDCAST read (0, 0).
+
+How the engine keeps it:
+
+- `spellTarget_t` carries `point` beside `entity`.
+- `spell_cast_think` copies the goal unit's position into the cast thinker's origin as the cast begins.
+- `spell_effect_due` hands that position to EFFECT, or the unit's current position for a cast that takes effect inside
+  its order.
+- `spell_begin_channel` keeps it in `channel_t.point`, with `has_point` still false.
+
+Arrows (`s_arrow_cast.c`) name no point; retail's is not measured. A spell ordered at a tree names the tree's position
+(`spell_cast_target`), inferred and not measured. Test: `wc3_spell_target_xy.*`.
 
 ### Summon events
 
@@ -107,7 +124,9 @@ Nothing in the data marks a spell instant: it belongs to the ability class. Of t
 Knives names a cast animation in its profile (`Animnames=spell,slam`), and it is the one with a backswing; this
 engine takes that as the rule for the backswing of an instant spell. Thunder Clap, War Stomp, Mirror Image, Feral
 Spirit, Water Elemental, Blink, Impale, Breath of Fire, Roar, Silence, Sleep and Holy Light all had their cast point.
-Taunt has one of 0 s from the Mountain Giant's `castpt` and a 3 s backswing.
+Taunt has one of 0 s from the Mountain Giant's `castpt` and a 3 s backswing. Mirror Image has no backswing: its
+effect hides the Blademaster and ends his order, which cuts the cast, `ENDCAST` alone with no `FINISH`
+([Mirror Image timing](illusions.md#mirror-image-timing)).
 
 An instant spell still replaces the caster's order: a walking Paladin stopped when he cast Divine Shield, as did
 every instant caster measured.
@@ -283,6 +302,18 @@ point lost the cast (no effect, no mana, no cooldown), and a blow in the backswi
 0.80 s). `order_attack_internal` now takes no automatic attack (retaliation, acquisition, a call for help) while
 `S_SpellIsCasting` holds, from the turn to the end of the backswing, as it already took none during a channel. An
 Attack the player or a script orders still cuts the cast. The caster answers the next blow once its cast is over.
+
+### A channelling caster removed
+
+`RemoveUnit` cuts a channel inside the call (`tools/parity/probes/remove-channel-endcast.j`, issue #1388). The
+probe removed an Archmage channelling Blizzard, a Dark Ranger channelling Life Drain and a Keeper channelling
+Tranquility, each 2 s after its order. Each fired `SPELL_ENDCAST` alone between the probe's line before the call
+and its line after it. The trigger still read the removed hero as `GetTriggerUnit`, the channel's order as its
+current order and the channel's target (Blizzard's point, Life Drain's Footman). No `SPELL_FINISH` came.
+
+The engine freed the channel with the unit and fired nothing. Now the `RemoveUnit` native (`api/api_unit.h`) calls
+`S_SpellCancelChannel` and `G_RunEventsNow` before `G_DeferFreeEdict`, because once the removal is queued
+(`G_IsDeferredFree`) the unit's handle reads as null in JASS. Test: `wc3_remove_channel_endcast.*`.
 
 ### An arrow ordered at a unit
 

@@ -9,6 +9,7 @@
  * map, so nothing hides it. A placement without a model keeps its larger white marker (ed_view.c).
  */
 #include "ed_select.h"
+#include "ed_clipterrain.h"
 #include "ed_doodad.h"
 #include "ed_group.h"
 #include "ed_height.h"
@@ -70,7 +71,7 @@ bool Ed_Selected(edLayer_t layer, uint32_t index) {
 /* The selected doodads and units; a selected region or camera is not counted. */
 uint32_t Ed_SelCount(void) { return Ed_SelSync(), eds.count; }
 
-void Ed_SelNone(void) { ed.sel.index = -1, eds.valid = false; }
+void Ed_SelNone(void) { ed.sel.index = -1, eds.valid = false, Ed_ClipTerrNone(); }
 
 /* One more doodad or unit in the set, which becomes its main object. */
 void Ed_SelAdd(edPick_t pick) {
@@ -178,6 +179,7 @@ static void Ed_SelSweep(void) {
         if (!Ed_Project(pos[0], pos[1], pos[2], &p) || p.x < r.x || p.y < r.y || p.x > r.x + r.w || p.y > r.y + r.h) continue;
         Ed_SelAdd((edPick_t){ (edLayer_t)l, (int32_t)i });
     }
+    Ed_ClipTerrSweep(r); /* after the objects: the first one added empties the selection */
 }
 
 /* A drag ended (ed_view.c's Ed_EndDrag). */
@@ -248,5 +250,6 @@ void Ed_DrawSelection(struct nk_command_buffer *out) {
     }
     if (over && !eds.crowded) fprintf(stderr, "editor: %u more selected objects in view than the %u boxes a frame draws\n", over, ED_SEL_BOXES);
     eds.crowded = over != 0;
+    Ed_DrawTerrSelection(out);
     if (ed.drag == DRAG_SELECT) nk_stroke_rect(out, Ed_SelRect(), 0, 1, ed_sel_color);
 }

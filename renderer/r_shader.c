@@ -692,6 +692,10 @@ void R_ResetShaderBinding(bool cache) {
     r_program_stats = (shaderBindStats_t){0};
 }
 
+/* Another GL owner, the editor's UI (games/warcraft-3/editor/ed_gl.c), binds its own program and textures between two
+ * views of one frame; R_BeginFrame's reset alone let the second view draw with that program. */
+void R_ForgetGLBindings(void) { r_program_known = false; R_InvalidateTextureBindingCache(); }
+
 shaderBindStats_t R_GetShaderBindStats(void) { return r_program_stats; }
 
 /* Uniform validation stays in gs_apply; only an unchanged context binding is elided. */

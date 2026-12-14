@@ -16,7 +16,7 @@ With no brush and no palette object chosen, the left button on the map selects (
 |---|---|
 | A click on an object | Selects it alone |
 | Shift and a click on an object | Adds it to the selection; on one that is selected, takes it out |
-| A drag from bare ground | Draws a rectangle; let go, every doodad and unit of the shown layers whose position is inside is selected. With Shift they join the selection, without it they replace it |
+| A drag from bare ground | Draws a rectangle; let go, every doodad and unit of the shown layers whose position is inside is selected. With Shift they join the selection, without it they replace it. Under the Terrain palette it also selects the vertices inside, outlined on the ground, for Copy ([clipboard](clipboard.md)) |
 | A click on bare ground | Selects nothing |
 | A drag on a selected object | Moves the whole selection ([below](#moving-and-deleting-several)) |
 | A double-click on an object | Its properties dialog ([object properties](object-properties.md)) |

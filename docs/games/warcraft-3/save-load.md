@@ -69,6 +69,15 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 225 (browser 85) changes what `channel_t.point` means (#1485, [trigger
+events](spell-cast-phases.md#trigger-events)): a channel at a unit now also keeps the unit's place when the cast
+began, with `has_point` still false, because its cut ENDCAST names that place. Before, `point` was 0 unless
+`has_point` was set.
+
+Version 224 (browser 84) rosters `mirror_image_think` (#1376, [Mirror Image timing](illusions.md#mirror-image-timing)):
+a Mirror Image missile that lands its image, or brings the hidden Blademaster back, `DataD` and its flight after the
+effect, so a game saved while the missiles fly still lands them.
+
 Version 223 (browser 83) adds `unitState_t.arrow_order` (#1457, [an arrow ordered at a
 unit](spell-cast-phases.md#an-arrow-ordered-at-a-unit)): the order the hero held when the arrow's swing began, which
 the arrow's FINISH ends while it still holds, so a game saved between the swing and FINISH still ends it.

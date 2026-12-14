@@ -43,7 +43,9 @@ destructables' and the minimap's icons) is in its code; every row is listed.
 - One modern dialog instead of `[IconDialog]`'s two drop-downs, and a picker for models, which World Editor types.
 - **Not built** (issue #544): `modelList` (a list of models, a comma list) and `soundLabel` (a label of
   `UI\SoundInfo\*.slk`) still open the value dialog; World Editor's icon categories (units, items, abilities ...) are a
-  filter here, not a drop-down; no model preview.
+  filter here, not a drop-down.
+- **A model preview** beside the list: the value as it stands turning in its Stand animation, a `.mdl` as the `.mdx`
+  the engine reads, or a line that it does not load ([model views](import-preview.md#model-views)).
 
 ## Code
 

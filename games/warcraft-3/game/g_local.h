@@ -996,13 +996,13 @@ typedef enum {
     RALLY_TARGET_ENTITY,
 } rallyTargetType_t;
 
-/* Resolved spell target snapshot passed synchronously through validation and execution. */
+/* Resolved spell target snapshot passed synchronously through validation and execution. A unit target carries a
+ * point too, where the unit stood when the cast began: what its spell events' GetSpellTargetX/Y read in 1.29.2
+ * (#1485, s_spell.c). It was a union, and a unit target's events named no point. */
 typedef struct spell_target_s {
     spellTargetType_t type;
-    union {
-        edict_t *entity;
-        vec2_t point;
-    };
+    edict_t *entity;
+    vec2_t point;
 } spellTarget_t;
 
 /* Game presentation effect category used to resolve authored attachment/art fields. */
