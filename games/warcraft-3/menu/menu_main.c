@@ -585,6 +585,7 @@ void M_Init(void) {
 
     UI_LoadTheme("UI\\war3skins.txt");
     UI_LoadFontFallbacks();
+    UI_SetKernPairs();
     UI_ParseFDF("UI\\FrameDef\\GlobalStrings.fdf");
     
     /* Load core menu FDF files */

@@ -1437,6 +1437,7 @@ refExport_t R_GetAPI(refImport_t imp) {
         .LoadModel = R_LoadRegisteredModel,
         .LoadFont = R_LoadFont,
         .SetFontFallbacks = R_SetFontFallbacks,
+        .SetKernPairs = R_SetKernPairs,
         .ReleaseTexture = R_ReleaseTexture,
         .ReleaseModel = R_ReleaseRegisteredModel,
         .RenderFrame = R_RenderFrame,
