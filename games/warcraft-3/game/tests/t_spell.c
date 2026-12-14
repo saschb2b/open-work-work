@@ -4984,7 +4984,8 @@ TEST(wc3_save, stampede_collision_delay_and_explosion_resume_from_save) {
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
-TEST(wc3_spell, bladestorm_deals_110_damage_to_nearby_enemy_ground_units) {
+/* One tick is a fifth of DataA (#1789: five ticks a second; t_bladestorm_ticks.c times them). */
+TEST(wc3_spell, bladestorm_tick_hits_nearby_enemy_ground_units) {
 	const char slk[] =
 		"ID;PWXL;N;EBB;Y2;X4\n"
 		"C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\n"
@@ -5024,7 +5025,7 @@ TEST(wc3_spell, bladestorm_deals_110_damage_to_nearby_enemy_ground_units) {
 	thinker->spawn_time = G_Time() + 5000;
 	whirlwind_think(thinker);
 
-	T_FEQ(ground_enemy->health.value, 190.0f, 0.001f);
+	T_FEQ(ground_enemy->health.value, 278.0f, 0.001f);
 	T_FEQ(air_enemy->health.value, 300.0f, 0.001f);
 	T_FEQ(ally->health.value, 300.0f, 0.001f);
 	T_FEQ(distant_enemy->health.value, 300.0f, 0.001f);
