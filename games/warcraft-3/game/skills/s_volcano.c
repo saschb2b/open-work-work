@@ -56,7 +56,7 @@ static void volcano_spawn_rock(edict_t *wave, edict_t *caster, uint32_t rank,
 /* Living ground/structure units in the blast, including spell-immune (DAMAGE_TYPE_NORMAL). */
 static bool volcano_hits(edict_t *caster, edict_t *target, float radius, vec2_t const *origin) {
     if (!target || target == caster || !S_SpellIsAliveTarget(target)) return false;
-    if (Vector2_distance(&target->s.origin2, origin) > radius) return false;
+    if (!S_SpellInArea(target, origin, radius)) return false;
     if (G_UnitTargetType(target) == TARG_AIR) return false;
     return G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_STRUCTURE;
 }

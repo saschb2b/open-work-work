@@ -14,7 +14,7 @@ static float alchemist_missile_speed(uint32_t code) {
 
 static bool healing_spray_hits(edict_t *caster, uint32_t code, edict_t *target, float radius, vec2_t const *origin) {
     if (!target || !S_SpellIsAliveTarget(target)) return false;
-    if (Vector2_distance(&target->s.origin2, origin) > radius) return false;
+    if (!S_SpellInArea(target, origin, radius)) return false;
     return S_SpellAllowsTarget(code, caster, target);
 }
 

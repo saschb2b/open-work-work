@@ -58,7 +58,7 @@ static bool blizzard_hits(edict_t *ent, edict_t *target) {
     return target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
            S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
            (G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_AIR || G_UnitIsStructure(target)) &&
-           Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision;
+           S_SpellInArea(target, &ent->s.origin2, ent->collision);
 }
 
 /* Blizzard counts every eligible target against DataF's per-wave cap, then
@@ -494,7 +494,7 @@ static bool rain_of_fire_hits(edict_t const *wave, edict_t *target) {
         (G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
          unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE)) ||
         S_UnitIsCycloned(target) || S_UnitSpellImmune(target) ||
-        Vector2_distance(&target->s.origin2, &wave->s.origin2) > wave->collision) return false;
+        !S_SpellInArea(target, &wave->s.origin2, wave->collision)) return false;
     structure = G_UnitIsStructure(target);
     type = G_UnitTargetType(target);
     /* Stock Rain of Fire deliberately deals friendly fire even if the ability
@@ -885,7 +885,7 @@ void death_and_decay_think(edict_t *ent) {
      * by Blizzard. Only enemies were hit before. */
     FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
                   S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
-                  Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
+                  S_SpellInArea(target, &ent->s.origin2, ent->collision)) {
         float const scale = G_UnitIsStructure(target) ? reduction : 1.0f;
         S_SpellDamageUltimate(target, caster,
                               (int)MAX(1.0f, target->health.max_value * ent->wait * scale), true);
@@ -938,7 +938,7 @@ static void area_damage_status_execute(edict_t *caster, spellTarget_t st, abilit
     FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
                   S_SpellIsEnemy(caster, target) && G_UnitTargetType(target) == TARG_GROUND &&
                   !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
-                  Vector2_distance(&target->s.origin2, &caster->s.origin2) <= radius) {
+                  S_SpellInArea(target, &caster->s.origin2, radius)) {
         if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && buff && strlen(buff) >= 4 && duration > 0.0f)
             S_SpellApplyTimedStatusFromAbility(target, spell->code, level, buff,
                                                S_SpellResistantDuration(spell->code, level, target));
@@ -968,7 +968,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
      * absorption must not suppress Frost Nova's visible burst. */
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_EFFECT, 0, st.entity, NULL, true);
     FILTER_EDICTS(target, S_SpellIsEnemy(caster, target) && S_SpellAllowsTarget(spell->code, caster, target) &&
-                  Vector2_distance(&target->s.origin2, &center) <= radius) {
+                  S_SpellInArea(target, &center, radius)) {
         float damage = S_SpellData(spell->code, rank, 1);
         if (target == st.entity) damage += S_SpellData(spell->code, rank, 2);
         if (S_SpellDamage(target, caster, (int)damage) && !M_IsDead(target)) {
