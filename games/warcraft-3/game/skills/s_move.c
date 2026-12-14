@@ -1628,6 +1628,21 @@ static int move_path_newest(void const *a, void const *b) {
     return x < y ? 1 : x > y ? -1 : 0;
 }
 
+/* #1228: 1.29.2's walker made in a pile, with a unit's square on each of its four sides, leaves only once one of those
+ * squares is free: the first of 10 or 20 units made on one point left at 0.22 or 0.34 s, after a neighbour had walked
+ * out of its square, where the units beside a free square left at 0.04 to 0.16 s. This held for collision 0 (squares
+ * of one cell) and 16 (two cells), so the sides are one square away (path-cost.j with gap 0, unit-placement-cells.md
+ * "Leaving a pile"). A boxed walker's request waits and is asked again each tick. */
+static bool move_boxed_in(edict_t *self) {
+    static vec2_t const sides[4] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    float const step = (float)CM_FootprintCells(self->collision) * CM_PathCellWorldSize();
+    FOR_LOOP(i, 4) {
+        vec2_t const side = Vector2_mad(&self->s.origin2, step, &sides[i]);
+        if (G_CanRepositionUnitAt(self, &side)) return false;
+    }
+    return true;
+}
+
 static void move_serve_paths(void) {
     static edict_t *wait[MAX_ENTITIES];
     uint32_t const t = level.time + MOVE_TURN_EPOCH;
@@ -1637,7 +1652,7 @@ static void move_serve_paths(void) {
     level.paths.left = (t / MOVE_PATH_SERVICE - (t - FRAMETIME) / MOVE_PATH_SERVICE) * MOVE_PATH_BATCH;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = &g_edicts[i];
-        if (ent->inuse && ent->movement && ent->movement->path_request) wait[n++] = ent;
+        if (ent->inuse && ent->movement && ent->movement->path_request && !move_boxed_in(ent)) wait[n++] = ent;
     }
     if (n > level.paths.left) qsort(wait, n, sizeof(*wait), move_path_newest);
     for (uint32_t i = 0; i < n && level.paths.left; i++, level.paths.left--) wait[i]->movement->path_request = 0;
@@ -1649,7 +1664,7 @@ static void move_serve_paths(void) {
 static bool move_path_granted(edict_t *self) {
     move_serve_paths();
     if (!self->movement->path_request) return true;
-    if (!level.paths.left) return false;
+    if (!level.paths.left || move_boxed_in(self)) return false;
     level.paths.left--, self->movement->path_request = 0;
     return true;
 }
