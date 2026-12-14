@@ -78,6 +78,10 @@ levels](reforged-maps.md#ability-levels)): a unit's per-rank entry now holds the
 `BlzSetUnitAbilityManaCost` set beside the cooldown `BlzSetUnitAbilityCooldown` set, and `fields` says which of the
 two were set.
 
+Version 239 (browser 99) adds `unitState_t.attack_hit_time` (#1589, [attack reaction
+delay](attack-reaction-delay.md#an-order-during-the-cooldown)): the moment the last swing reaches its damage point.
+An attack order before it drops the swing's cooldown.
+
 Version 238 (browser 98) adds `unitOrders_t.follow_far` (#1571, [where a follow stops](order-queue.md#where-a-follow-stops)):
 the follow began beyond FollowRange + 64 of its unit and stops on that line, not at FollowRange.
 

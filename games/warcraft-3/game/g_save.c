@@ -227,7 +227,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 96: edict_t.facegoal, facestep and facefrom, a SetUnitFacingTimed turn (native 236). */
 /* Browser version 97: unitOrders_t.acquire_held, the hold an instant cast or a toggle leaves (native 237). */
 /* Browser version 98: unitOrders_t.follow_far, a follow begun beyond FollowRange + 64 (native 238). */
-static uint32_t const save_version = 98;
+/* Browser version 99: unitState_t.attack_hit_time, the last swing's damage point (native 239). */
+static uint32_t const save_version = 99;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -374,7 +375,9 @@ static uint32_t const save_version = 98;
  * nothing itself until its next ordinary order (#1521). Kept by the raw unitOrders_t record. */
 /* Version 238 adds unitOrders_t.follow_far: the follow began beyond FollowRange + 64 of its unit and stops on that
  * line (#1571). */
-static uint32_t const save_version = 238;
+/* Version 239 adds unitState_t.attack_hit_time, the last swing's damage point, before which an attack order drops the
+ * swing's cooldown (#1589). */
+static uint32_t const save_version = 239;
 
 #endif
 
