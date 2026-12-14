@@ -394,11 +394,11 @@ static void Ed_AgentPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct n
     (void)panel;
     if (nk_begin(nk, "ed_agent_panel", bounds, NK_WINDOW_NO_SCROLLBAR | Ed_BarFlags())) {
         float const pin_w = Ed_ContextPinWidth(), ask_w = Ed_AgentAskWidth(), gap = nk->style.window.spacing.x;
-        cstring_t const run = !eda.busy ? "" : Ed_AgentRunning() ? " (1 running)" : " (1 waiting for review)";
         uint32_t shown = 0;
         FOR_LOOP(i, eda.count) shown += Ed_AgentSeen(&eda.cards[i]);
         Ed_ContextSummary(pin, sizeof(pin));
-        snprintf(head, sizeof(head), "%u request%s%s, %u read-only", shown, shown == 1 ? "" : "s", run, eda.queries);
+        /* no "(1 running)" any more: the pill and the card's badge say it, and the row has Ask first beside it now */
+        snprintf(head, sizeof(head), "%u request%s, %u read-only", shown, shown == 1 ? "" : "s", eda.queries);
         nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_HEAD, 4);
         nk_layout_row_push(nk, MAX(40.0f, bounds.w - ask_w - pin_w - ED_AGENT_CLEAR - 4 * gap - ED_AGENT_EDGE));
         nk_label_colored(nk, head, NK_TEXT_LEFT, t->text_muted);

@@ -12,8 +12,7 @@ until the user presses **Accept** or **Reject** on its card.
   `ed_agent_ask`, so it lasts into the next session.
 - **A request that waits** keeps its edits on the map, each doodad and unit boxed and its regions' and terrain's
   rectangles outlined in the theme's warning color. Its card's badge says **Review**, so the state is in words as
-  well as color. The header says `(1 waiting for review)`, the status bar's pill says **AI waiting for review**, and
-  the Agent tab comes to the front.
+  well as color. The status bar's pill says **AI waiting for review**, and the Agent tab comes to the front.
 - **Accept** keeps the edits. The card says `Kept` and the AI's answer is `ok:true` with
   `review accepted: the user kept its N edits`.
 - **Reject** takes the edits back, as Revert does. The card says `Rejected` and the AI's answer is `ok:false` with
