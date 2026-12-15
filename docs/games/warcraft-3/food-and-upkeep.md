@@ -54,6 +54,13 @@ Hero revival reactivates the revived hero's unit-data food contribution. Trigger
 
 ## Training Queue Reservation
 
+Lost Temple control (#1916, 1.29.2 and Open Work Work): start with a Town Hall, a Barracks, 5000 gold
+and 0/12 food. Three immediate `hfoo` orders in one frame leave 4865, 4730 and 4595 gold, each at 2/12.
+The panel shows the active Footman and two waiting. At 22 game seconds the first is out, the second is
+training and one waits (4/12). Order 851976 at 24 seconds drops the waiting unit (4730 gold, 4/12).
+Repeat at 26 seconds to cancel the active one (4865 gold, 2/12). Compare by game clock or completion
+event because map loading and playback speed change the wall time of those frames.
+
 The existing training queue stores hidden queued units as linked edicts through `edict.build`. Food reservation uses those same entities; no parallel queue structure is required.
 
 Only the active head may reserve food. The reservation is attempted immediately when an empty queue receives its first item, and immediately when completion/cancellation promotes a waiting item to the head; the per-frame retry remains authoritative while a head is food-blocked:

@@ -36,7 +36,7 @@ target check when the target turns invisible or is loaded, and from the guard ti
 target, in `creep_guard_reacquire`, and starts the return only when there is none:
 
 1. the nearest enemy the creep's own acquisition scan finds (`G_FindNearestEnemy` at `G_AcquisitionRange`, 200 on a
-   melee map), with the creep exceptions of that scan (no flyers, no finished structures);
+   melee map), excluding flying scouts and respecting the guard's attack target mask;
 2. else the nearest enemy with a live Attack order on the creep or on a member of its camp, at any distance. The
    camp is the call-for-help group: same owner, anchors and positions both within `[Misc] CreepCallForHelp`.
 
@@ -131,7 +131,10 @@ victim still exists. Eligible idle nearby Neutral Hostile creeps within
 can attack the assailant. One fan-out per hit prevents recursive chains.
 Naturally sleeping eligible units are woken through the existing sleep API.
 
-Autonomous idle creeps ignore flying scouts and finished structures. A newly
+Autonomous idle creeps ignore flying scouts. An awake guard can acquire a finished structure on its ordinary
+scan. On Lost Temple (#1916), the isolated Forest Troll Berserker at (-6788, -2780) left the Barracks at
+(-6272, -3072) alone at acquisition 200 and fired at 500. The centres are 592.8 apart. The scan counts
+collision radii (`wc3_camp_barracks`). A newly
 started construction provokes eligible nearby creeps, by day and by night, using
 `[Misc] BuildingPlacementNotifyRadius` (`Units\MiscData.txt`, "Radius of creep notification when a new building gets
 placed", 600 in 1.29.2 and the fallback), measured from the building to both the creep's anchor and its position.
@@ -277,7 +280,8 @@ back at 500, moving the sleeping troll west to x = -831 still wakes it. At -832 
 A Neutral Hostile unit made after `main()` with nobody in its acquisition range attack-moves at the nearest enemy
 structure within 1470, centre to centre, on its acquisition scan (`creep_structure_walk`, `CREEP_STRUCTURE_RANGE`).
 Once there, it takes the structure on. A camp creep, one standing when `main()` ended (`camp_tier` set by
-`G_StampInitialCreepCamps`), does neither. Measured on Plunder Isle with the homing kit (`build/probe/run.py`,
+`G_StampInitialCreepCamps`), skips that long walk but can still acquire a structure in range.
+Measured on Plunder Isle with the homing kit (`build/probe/run.py`,
 `attacknhA` to `attacknhF`, 2026-12-14). Footmen of Neutral Hostile were made by script 0.2 s into a scene, with a
 computer's Town Hall at S + (-320, 64):
 
