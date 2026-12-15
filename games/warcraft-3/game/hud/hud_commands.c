@@ -179,6 +179,18 @@ void UI_FormatCommandTooltip(gameCommandButton_t const *button, string_t out, ui
     UI_FormatTooltipLevel(&f, out, out_size);
 }
 
+/* The hint is part of the detail and follows the ability's description after a blank line. */
+void UI_AppendAutocastHint(gameCommandButton_t *button, cstring_t hint) {
+    if (!hint || !*hint) return;
+    size_t const used = strlen(button->ubertip);
+    size_t const room = sizeof(button->ubertip) - used;
+    int const n = snprintf(button->ubertip + used, room, "%s%s", used ? "|n|n" : "", hint);
+    if (n < 0 || (size_t)n >= room) {
+        button->ubertip[used] = '\0';
+        fprintf(stderr, "UI_AppendAutocastHint: %s's hint does not fit its tooltip\n", button->command);
+    }
+}
+
 static void UI_WriteCommandButtonNumber(uint32_t parent, float w, float h, uint32_t number) {
     uiFrame_t frame;
     uiLabel_t label;

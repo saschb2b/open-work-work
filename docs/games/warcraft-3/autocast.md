@@ -37,6 +37,15 @@ Before, the hit reached no autocast and the Dragon never shifted. Test: `t_phase
 `call->target`. See [ability verification](ability-verification-review.md) for
 alias, switching, removal and crash regression coverage.
 
+## Command tooltips
+
+In retail 1.29.2, Heal and Repair show a light-blue right-click hint below their description (#2056).
+Their ability profiles provide the enable hint in `Untip` and the disable hint in `Unubertip`, including
+the localized wording and color markup. The card picks the hint from the same autocast state that drives
+its glow, including the selected subgroup. An alias can inherit the hint from its base ability, as with
+Human Repair (`Ahrp` and `Arep`). The hint follows the tooltip detail display and leaves the title, cost
+and description intact. `wc3_autocast_tooltip.*` checks both directions with localized fixture text.
+
 ## Default active ability
 
 `UnitAbilities.slk:auto` and unit object field `udaa` are Warcraft's Default
