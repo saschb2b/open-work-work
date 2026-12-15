@@ -110,6 +110,9 @@ uint32_t InitHashtable(jass_t *j) {
 }
 
 uint32_t GetHandleId(jass_t *j) {
+    cstring_t type = jass_handletypename(j, 1);
+    if (type && !strcmp(type, "texttag"))
+        return jass_pushinteger(j, G_JassTextTagId(jass_checkidentity(j, 1, "handle")));
     return jass_pushinteger(j, jass_gethandleid(j, 1));
 }
 

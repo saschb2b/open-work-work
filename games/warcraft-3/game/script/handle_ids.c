@@ -22,9 +22,16 @@ uint32_t G_NewJassOwnedId(jass_t *j, cstring_t type) {
     return 0;
 }
 
-static bool slot_contains(handle_t value, void const *base, size_t size, uint32_t count) {
+static bool slot_contains(void const *value, void const *base, size_t size, uint32_t count) {
     uintptr_t const addr = (uintptr_t)value, start = (uintptr_t)base;
     return addr >= start && addr - start < size * count && (addr - start) % size == 0;
+}
+
+/* Retail numbers tags down from 99 instead of hashing their addresses. Keep this public pool
+ * out of the return-bug table, where zero loses the last tag and small keys can alias entities. */
+int32_t G_JassTextTagId(texttag_t const *tag) {
+    if (!slot_contains(tag, level.texttags, sizeof(*tag), MAX_TEXTTAGS)) return 0;
+    return MAX_TEXTTAGS - 1 - (int32_t)(tag - level.texttags);
 }
 
 static gtimer_t const *timer_handle(handle_t value, cstring_t type) {
