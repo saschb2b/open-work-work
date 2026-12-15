@@ -500,7 +500,8 @@ bool S_SpellIsAliveTarget(edict_t *target) {
  * Polymorph, Cripple, Curse, Faerie Fire, Cyclone, Ensnare and Web at a Neutral Passive unit were refused
  * (tools/parity/probes/unit-buff-timers.j). */
 static bool spell_player_is_neutral(uint32_t player) {
-    return player == PLAYER_NEUTRAL_PASSIVE ||
+    /* Mass Teleport accepts Neutral Hostile through "neutral" even on maps without a neutral slot row (#1710). */
+    return player == PLAYER_NEUTRAL_AGGRESSIVE || player == PLAYER_NEUTRAL_PASSIVE ||
         (player < MAX_PLAYERS && level.mapinfo && level.mapinfo->players[player].playerType == kPlayerTypeNeutral);
 }
 

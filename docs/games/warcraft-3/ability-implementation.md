@@ -119,9 +119,14 @@ Minimum coverage, taken from the brief:
 - save/load when new persistent state is added (`abilstatus.data`, edict fields,
   or a live `edict->think` round-trip).
 
-Enemy targeting tests must mark both players `kPlayerTypeHuman` and clear
-`level.alliances`. `setup_test_world()` leaves `kPlayerTypeNone`, which makes
-`S_SpellIsEnemy` false even when player ids differ.
+For enemy targeting tests, mark both players `kPlayerTypeHuman` and clear
+their passive alliance. `S_SpellIsEnemy` checks alliances even for empty slots.
+The `neutral` token separately accepts Neutral Hostile and Neutral Passive
+without requiring a map player row, plus slots marked `kPlayerTypeNeutral`.
+In round 5 of `tools/parity/probes/hero-effects-human.j`, 1.29.2 accepts a
+Neutral Hostile Footman as a Mass Teleport destination. The TFT `AHmt` row
+includes `neutral` and excludes `enemy`, so an ordinary enemy still fails
+(`wc3_mass_teleport.neutral_hostile_destination`).
 
 If edicts point at `UnitBalance` / `UnitData` stored in the fixture, fill the
 caller in place (`void setup(FIX *fix)`). Do not return the fixture by value
