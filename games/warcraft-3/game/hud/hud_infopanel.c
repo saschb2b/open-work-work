@@ -2010,6 +2010,24 @@ static void WriteInventoryTitle(void) {
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 
+/* Pawnable items show the sale quote before the localized instruction and item description. */
+static void FormatInventoryTooltip(gameInventoryItem_t const *icon, edict_t const *item, string_t out, uint32_t size) {
+    char brief[1024];
+    cstring_t tip = icon->tooltip;
+    if (G_ItemIsPawnable(item)) {
+        static char const hint_key[] = "ITEM_PAWN_TOOLTIP";
+        shopPawnValue_t const pawn = G_ShopPawnValue(item);
+        uint32_t const gold_icon = GI_ImageIndex(&gi, "ToolTipGoldIcon");
+        cstring_t const hint = UI_GetString(hint_key);
+        bool const has_hint = strcmp(hint, hint_key) && *hint;
+        /* Retail keeps the price and instruction in the short form too. */
+        snprintf(brief, sizeof(brief), "%s|n<Icon,%u> |cffffcc00%u|r%s%s",
+                 tip, gold_icon, pawn.gold, has_hint ? "|n" : "", has_hint ? hint : "");
+        tip = brief;
+    }
+    UI_FormatTooltip("", tip, icon->ubertip, 0, out, size);
+}
+
 static void WriteInventory(edict_t *player, edict_t *ent, bool disabled) {
     gameInventoryItem_t items[MAX_INVENTORY];
     uint32_t capacity = G_InventoryCapacity(ent);
@@ -2036,7 +2054,7 @@ static void WriteInventory(edict_t *player, edict_t *ent, bool disabled) {
         state.radialEndTime = items[i].cooldown_end_time;
         if (state.radialEndTime != state.radialStartTime) frame.flagsvalue |= UIFLAG_RADIAL_SHADE;
         if (disabled) frame.flagsvalue |= UIFRAME_DISABLED;
-        UI_FormatTooltip("", items[i].tooltip, items[i].ubertip, 0, tooltip, sizeof(tooltip));
+        FormatInventoryTooltip(&items[i], G_InventoryItem(ent, items[i].slot), tooltip, sizeof(tooltip));
         frame.tooltip = tooltip;
         if (!disabled) {
             snprintf(onclick, sizeof(onclick), "inventory %u", (unsigned)items[i].slot);

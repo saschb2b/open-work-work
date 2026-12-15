@@ -1387,23 +1387,10 @@ bool G_ShopCanPawnItem(shopPawnItemParams_t const *params) {
     return G_ItemIsPawnable(item);
 }
 
-/* Sells a carried pawnable item only after validating shop authority and authored range. */
-bool G_ShopPawnItem(shopPawnItemParams_t *params) {
-    edict_t *clent = params ? params->clent : NULL;
-    edict_t *shop = params ? params->shop : NULL;
-    edict_t *carrier = params ? params->carrier : NULL;
-    edict_t *item = params ? params->item : NULL;
-    gameClient_t *client = clent ? clent->client : NULL;
-    ItemData_t const *data;
-    float rate;
-    uint32_t gold;
-    uint32_t lumber;
-
-    if (!params || !G_ShopCanPawnItem(params) ||
-        Vector2_distance(&carrier->s.origin2, &shop->s.origin2) > G_ShopPawnReach(carrier, shop)) return false;
-    data = item->data.ItemData ? item->data.ItemData : G_ItemData(item->class_id);
-
-    rate = G_ShopPawnRate();
+/* The inventory quotes the same charge-scaled amount that a shop would pay. */
+shopPawnValue_t G_ShopPawnValue(edict_t const *item) {
+    ItemData_t const *data = item->data.ItemData ? item->data.ItemData : G_ItemData(item->class_id);
+    float rate = G_ShopPawnRate();
     /* Retail scales pawn refund proportionally to remaining charges on charged items. */
     if (data->uses > 0) {
         item_t const *rec = G_ItemState(item);
@@ -1412,11 +1399,26 @@ bool G_ShopPawnItem(shopPawnItemParams_t *params) {
     }
     /* Fix (#1715): rounded down. 1.29.2 paid 87 for a Circlet of Nobility (175) and 16 for a Healing Salve (100) with
      * 1 of 3 charges (drop-item-pawn.j); rounding up paid 88 and 17. */
-    gold = (uint32_t)floorf((float)MAX(0, data->goldcost) * rate);
-    lumber = (uint32_t)floorf((float)MAX(0, data->lumbercost) * rate);
+    return (shopPawnValue_t){
+        .gold = (uint32_t)floorf((float)MAX(0, data->goldcost) * rate),
+        .lumber = (uint32_t)floorf((float)MAX(0, data->lumbercost) * rate),
+    };
+}
+
+/* Sells a carried pawnable item only after validating shop authority and authored range. */
+bool G_ShopPawnItem(shopPawnItemParams_t *params) {
+    edict_t *clent = params ? params->clent : NULL;
+    edict_t *shop = params ? params->shop : NULL;
+    edict_t *carrier = params ? params->carrier : NULL;
+    edict_t *item = params ? params->item : NULL;
+    gameClient_t *client = clent ? clent->client : NULL;
+
+    if (!params || !G_ShopCanPawnItem(params) ||
+        Vector2_distance(&carrier->s.origin2, &shop->s.origin2) > G_ShopPawnReach(carrier, shop)) return false;
+    shopPawnValue_t const pawn = G_ShopPawnValue(item);
     G_RemoveItem(item);
-    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, gold);
-    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, lumber);
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, pawn.gold);
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, pawn.lumber);
     G_RefreshResourceBar(clent);
     G_InvalidateCommands(client);
     return true;
