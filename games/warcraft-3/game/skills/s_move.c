@@ -1263,6 +1263,12 @@ static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle) {
            Vector2_distance(&self->goalentity->s.origin2, &b->goalentity->s.origin2) < 1.0f;
 }
 
+/* A paused unit can retain a chase move when its neighbour is hit. It cannot
+ * advance or accumulate blocked frames, so nobody should queue behind it. */
+static bool move_body_travelling(edict_t const *body) {
+    return body->currentmove && body->currentmove->travel && !G_UnitHasFlag(body, UNIT_FLAG_PAUSED);
+}
+
 /* How a walker with a body waits at a unit in its way, before it slides round it (crowd-melee.md#the-clash). In
  * 1.29.2's clash of two blocks of 24 Footmen a blocked Footman stood, then walked one way round; Open Work Work's slid
  * round at once, a tick aside and the next back: 75 reversals where 1.29.2's made 35 (crowd-melee-all.j).
@@ -1278,7 +1284,7 @@ static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle) {
 static bool move_wait_at_blocker(edict_t *self, edict_t const *b) {
     movement_t *m = self->movement;
     if (!b || !self->collision || !(b->svflags & SVF_MONSTER) || !self->goalentity) return false;
-    if (b->currentmove && b->currentmove->travel)
+    if (move_body_travelling(b))
         return move_chasing(self) && b->movement && G_UnitIsMoving(b) &&
                b->movement->blocked_frames < MOVE_CLOSE_UP_PINNED &&
                cosf(angle_wrap(b->movement->heading - m->heading)) > 0 && move_chase_hold(self);
@@ -1668,7 +1674,7 @@ static void move_idle_snapshot(edict_t *self, edict_t const *goal, vec2_t const 
         edict_t const *body = trymove_colliders[i];
         if (!body->inuse || (body->s.renderfx & RF_HIDDEN) ||
             (!(body->svflags & SVF_MONSTER) && !G_UnitIsStructure(body)) ||
-            M_IsDead(body) || (body->currentmove && body->currentmove->travel) || body == goal)
+            M_IsDead(body) || move_body_travelling(body) || body == goal)
             continue;
         float const separation = radius + body->collision;
         /* Already overlapping bodies are resolved by move-time separation;
@@ -2871,7 +2877,7 @@ bool move_is_settled_near_goal(edict_t *ent, float distance, float move_distance
 /* A standing body a mover may count as part of the crowd on its goal: alive, shown, not walking. */
 static bool move_crowd_body(edict_t const *body) {
     return body->inuse && !(body->s.renderfx & RF_HIDDEN) && !M_IsDead((edict_t *)body) &&
-        ((body->svflags & SVF_MONSTER) || G_UnitIsStructure(body)) && !(body->currentmove && body->currentmove->travel);
+        ((body->svflags & SVF_MONSTER) || G_UnitIsStructure(body)) && !move_body_travelling(body);
 }
 
 /* Whether a body of radius `radius` at `at` touches `body`, within the slot margin Move settles by. */

@@ -11,6 +11,19 @@ forth. The code:
 
 The tests are in `games/warcraft-3/game/tests/t_crowd_melee.c`.
 
+## Approaching a stationary Hero
+
+`tools/parity/probes/hero-approach.j` sends a Paladin, Blademaster, Tauren Chieftain and Footman toward a Paladin
+on Hold Position. Each tries Attack and Attack Move, first in the open and then with three paused friendly Footmen
+in the way. All 16 land a hit in 1.29.2. The Blademaster comes around the south end of the line and lands at
+1.9 and 2.1 seconds. Open Work Work used to miss both hits and the Footman's direct attack for the full six seconds.
+
+The Footmen can retain an attack walk while paused. A travel move and movement record alone therefore cannot tell
+a follower whether the body ahead can advance. Waiting for that body's blocked frame count to grow can last forever.
+`move_body_travelling` counts paused walkers as standing for the detour, chase wait and crowd queries. The same
+Blademaster now lands at 1.8 and 2.0 seconds. The route and timing still differ. The engine regression in
+`t_melee_approach.c` also checks that the attacker reaches normal melee range.
+
 ## What 1.29.2 does
 
 `tools/parity/probes/crowd-melee.j` sets up two blocks of 24 Footmen on Lost Temple's open lane (y -2880), 6 deep, 4
