@@ -20,12 +20,15 @@ TEST(wc3_game, portrait_live_stats_keep_values_above_16_bits) {
     client->connected = true;
     shop = alloc_test_unit(MAKEFOURCC('h','b','a','r'), 0, 0);
     shop->s.player = 0;
-    shop->health.value = 99999.7f; /* truncated, as the portrait text always was */
+    shop->health.value = 99999.7f; /* 1.29.2 rounds current life up, including on buildings. */
     shop->health.max_value = 100000.0f;
     shop->mana.value = 70000.0f;
     shop->mana.max_value = 123456.0f;
     G_SelectEntity(client, shop);
 
+    G_RefreshInfoPanel(player);
+    T_EQ(client->ps.stats[UI_PLAYERSTAT_SELECTION_HEALTH], 100000);
+    shop->health.value = 99998.7f;
     G_RefreshInfoPanel(player);
     T_EQ(client->ps.stats[UI_PLAYERSTAT_SELECTION_HEALTH], 99999);
     T_EQ(client->ps.stats[UI_PLAYERSTAT_SELECTION_MAX_HEALTH], 100000);

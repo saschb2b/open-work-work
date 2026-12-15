@@ -1897,7 +1897,8 @@ static void WritePortraitStats(edict_t *ent) {
     int32_t max_mp;
 
     if (!ent) return;
-    hp = (int32_t)MAX(0.0f, ent->health.value);
+    /* Retail rounds current life up, even on a Farm with no regeneration. Mana still truncates (#2405). */
+    hp = (int32_t)ceilf(MAX(0.0f, ent->health.value));
     max_hp = (int32_t)MAX(0.0f, ent->health.max_value);
     mp = (int32_t)MAX(0.0f, ent->mana.value);
     max_mp = (int32_t)MAX(0.0f, ent->mana.max_value);
@@ -2211,7 +2212,8 @@ static void UpdateSelectedLiveStats(gameClient_t *client, edict_t *selected) {
         }
         return;
     }
-    client->ps.stats[UI_PLAYERSTAT_SELECTION_HEALTH] = SelectedPortraitStat(selected->health.value);
+    /* The live binding replaces the initial portrait text, so both need the same life rounding. */
+    client->ps.stats[UI_PLAYERSTAT_SELECTION_HEALTH] = SelectedPortraitStat(ceilf(selected->health.value));
     client->ps.stats[UI_PLAYERSTAT_SELECTION_MAX_HEALTH] = SelectedPortraitStat(selected->health.max_value);
     client->ps.stats[UI_PLAYERSTAT_SELECTION_MANA] = SelectedPortraitStat(selected->mana.value);
     client->ps.stats[UI_PLAYERSTAT_SELECTION_MAX_MANA] = SelectedPortraitStat(selected->mana.max_value);
