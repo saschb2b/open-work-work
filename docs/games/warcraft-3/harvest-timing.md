@@ -62,8 +62,14 @@ Ordinary Gold Mine warning voices follow extraction. In 1.29.2, a Peasant's load
 played the listener's race skin `GoldMineLowSound`. Setting an idle mine to 1,500 and further loads below the line
 were silent. A refill above 1,500 rearmed the next crossing. Taking the last gold played `GoldMineCollapseSound`
 for the worker's owner and players that owner grants `ALLIANCE_SHARED_ADVANCED_CONTROL`, even with the mine
-outside their camera's audible range. The mine's positional collapse effect plays independently. Haunted and
-Entangled mine extraction is a separate path. [Measured controls](https://github.com/saschb2b/open-work-work/issues/2028#issuecomment-7720824121)
+outside their camera's audible range. The mine's positional collapse effect plays independently.
+[Measured controls](https://github.com/saschb2b/open-work-work/issues/2028#issuecomment-7720824121)
+
+The Haunted and Entangled excavation ticks trigger the same warning keys when they take the crossing or final load
+from their gold reservoir. In 1.29.2 these overlays selected the Undead and Night Elf advisor voices even on a Human
+seat. The overlay's owner heard both cues. A remote owner granting the listener advanced control also made both
+audible, while passive alliance alone was silent. The notification follows the extraction and the overlay's world
+death sound retains its own path.
 
 In 1.29.2 a harvesting worker's gold trip takes 5.0 s wherever the mine stands, unless the mine is too far for that.
 The worker stays 1.0 s inside the mine and walks each way in 2.000 s. It walks its first trip at its own speed (190

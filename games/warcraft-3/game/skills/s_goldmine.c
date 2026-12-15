@@ -1381,7 +1381,9 @@ void blight_mine_think(edict_t *mine) {
     gold = MIN((int32_t)parent->resources, gold_per_interval);
     ovl->income_time = now;
     if (gold <= 0) return;
+    uint32_t const previous = parent->resources;
     parent->resources -= (uint32_t)gold;
+    G_PlayMineHarvestWarningForRace(mine->s.player, STR_UNDEAD, previous, parent->resources);
     G_CreditResourceIncome(player, mine, PLAYERSTATE_RESOURCE_GOLD, gold);
     if (parent->resources == 0 && mine->inuse && !M_IsDead(mine))
         unit_die(mine, NULL);
@@ -1717,7 +1719,9 @@ static void entangled_mine_update(edict_t *mine) {
     gold_per_interval = (int32_t)MAX(0.0f, G_AbilityLevel(alias, 1)->data[0].number);
     gold = MIN((int32_t)parent->resources, gold_per_interval);
     if (gold > 0) {
+        uint32_t const previous = parent->resources;
         parent->resources -= (uint32_t)gold;
+        G_PlayMineHarvestWarningForRace(mine->s.player, STR_NIGHTELF, previous, parent->resources);
         G_CreditResourceIncome(player, mine, PLAYERSTATE_RESOURCE_GOLD, gold);
     }
     if (parent->resources == 0 && mine->inuse && !M_IsDead(mine))
