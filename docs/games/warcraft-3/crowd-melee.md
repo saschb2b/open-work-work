@@ -45,11 +45,28 @@ take the Farm first. Retail N0 then takes the Footman at 4.304 s and hits it at 
 is missing here. The first Farm hit alone cannot diagnose the switch. With 5 retail logs no automatic pick
 before the scripted order at 10 s. Here N0 takes the Footman at 5 s.
 
+Logging positions every half second in scene 7 puts N0 at (−3918, −1287) at the retail switch,
+187 from the Farm and 305 from the Footman. Here N0 stays at (−3925, −1303) and swings at the
+Farm. The Footman is farther away in both games. A smaller distance margin cannot explain this switch.
+
 Check summon placement before changing priorities for #1834. In `hero-effects-human.j` round 4, register
 `EVENT_UNIT_ACQUIRED_TARGET` on the Water Elemental in `Sum`. In areas 0 and 1 it starts 272 ahead of the
 caster at Y −48 in retail and −16 here. Set `SetUnitY(u,-48)` in area 0 and `SetUnitY(u,-16)` in area 1
 in that callback. Both engines then take the Gryphon in area 0 and the Footman in area 1. In the unmodified
 `hero-effects-neutral2.j`, Bear and Quilbeast now each hit the ordinary Footman 41 times in area 0.
+
+For a switch after acquisition run `python3 tools/oww.py parity tools/parity/probes/acquire-swap.j --record`.
+The first target A moves from 200 to 450, 600, 750 or 900 at 1.5 s. B moves from 700 to 200.
+In both games the Witch Doctor and Berserker switch at 750 and 900, the Water Elemental switches
+at all four distances and an explicit Attack stays on A. The Water Elemental used to follow A at 450.
+The acquisition sequence matches on all 16 rows. Travel distances and some swing counts still differ.
+
+Set `sw_wind` to true to move A at the first attacked event and leave B alone. Read A's life at 2.3 s.
+The Witch Doctor hits through 750, the Water Elemental through 600 and the Berserker through 750.
+Both games miss at the next distance in each row. A mobile missile attack uses the weapon buffer
+while the shot is pending. Between shots it can reconsider an unreachable enemy at base range on its
+normal scan. Applying the windup change to stationary towers also cost two tower returns in
+`unit-detection.j`, so their existing range check stays separate.
 
 ## Approaching a stationary Hero
 

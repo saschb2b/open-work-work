@@ -76,21 +76,17 @@ and `EVENT_PLAYER_UNIT_ATTACKED` to separate the two attackers. The tower sends 
 to (−1935, −65), then the guard returns to (−2700, −300). The Witch Doctor hits the
 ward's neighbour, which flees to (−1700, −2696) and returns to (−2400, −2700).
 The old 300-unit Attack stranded the tower target at (−2427, −214) with 106 life.
-With [guard flight](flee-when-hit.md), both engines show five returns by 30 s at the tower.
-With periodic scans the first tower return matches at 6.1 s, but the first departure is
-2.6 s here and 2.1 s in retail. The ward's 700 target reappears once here at 9.9 s and
-three times in retail starting at 15.9 s. The attack and flight sequences still differ.
+With [guard flight](flee-when-hit.md) and periodic scans the first tower return matches at 6.1 s,
+but the first departure is 2.6 s here and 2.1 s in retail. In the 30 s replay the tower target
+returns four times here and five times in retail. The ward's 700 target now returns three times
+in both games, at 11.4, 21.9 and 28.9 s here versus 15.9, 22.9 and 29.9 s in retail.
 At the 2.0 s scan the tower target is at (−2599, −269) here and (−2504, −236) in retail,
-inside and outside the 916 boundary respectively. At 13.9, 20.9 and 27.9 s the ward
-target stays idle at (−2391, −2702) with unchanged life here. Retail shows Move with 116,
-105 and 96 life at those samples. A detector timer alone cannot reproduce those flights.
-Log the Witch Doctor's x alongside the attacked and point-order events. Both engines first
-attack the 400 Shade at 1.5 s and send it away at 2.8 s. At its first return order the
-Doctor has reached x −2768 here (5.2 s) and −3110 in retail (4.9 s). Here the Doctor
-attacks the 700 Shade at 5.3 s, which moves at 6.5 s and attacks back at 8.8 s. Its
-remaining attacks are on the 400 Shade. Retail attacks the 700 Shade at 11.3, 18.3 and
-25.3 s, with return orders at 14.6, 21.6 and 28.6 s. The missing cycles lack initiating
-hits, with no outstanding return order to resume.
+inside and outside the 916 boundary respectively. Log the Witch Doctor's x alongside the
+attacked events. Both engines begin a second shot at the fleeing 400 Shade around 3.2 s.
+Cancelling that shot at base range sent the Doctor walking at 3.6 s. With the
+[windup buffer](crowd-melee.md#choosing-the-first-target) the Doctor stays at −3200 until
+4.7 s here and 4.6 s in retail. The first switch to the 700 Shade is still early, at 5.7 s
+versus 10.8 s. The later attacks now send it out of sight again without changing detection.
 The native enter trigger misses the ward creation in this probe, so a null ward handle
 in that callback trace cannot establish that the ward died.
 

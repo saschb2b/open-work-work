@@ -1871,9 +1871,11 @@ static void ai_ranged(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
-    /* A projectile is committed only at damage point.  Until then, leaving
-     * true range cancels the windup and returns to chase just like melee. */
-    if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent)) {
+    /* A Witch Doctor still fires at 750 if the target moved during windup (#2014). Cancelling at
+     * base range skipped the shot and its backswing, sending the caster after the fleeing Shade. */
+    bool const pending = ent->wait > 0.0f && !(ent->aiflags & AI_IMMOBILE) && ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE;
+    if ((pending ? attack_target_out_of_swing_range(ent) : attack_target_out_of_base_range(ent)) ||
+        attack_target_too_close(ent)) {
         if (ent->wait <= 0.0f && attack_holds_backswing(ent)) return; /* the shot is gone: stand out the backswing */
         ent->wait = 0.0f;
         attack_walk(ent);
@@ -2192,7 +2194,10 @@ static bool attack_retarget_in_crowd(edict_t *ent) {
  * weapon's range and range buffer: the enemy it meets on the way, not one it would walk to instead of a fled target. */
 static bool attack_retarget_nearer(edict_t *ent) {
     edict_t *alt;
-    if (!attack_may_retarget(ent) || !G_ShouldAcquireThisFrame(ent) || !S_AttackTargetOutOfRange(ent)) return false;
+    if (!attack_may_retarget(ent) || !G_ShouldAcquireThisFrame(ent)) return false;
+    /* acquire-swap.j: a Water Elemental switches at 450 during cooldown. The range buffer kept it
+     * chasing until it could fire again. The caller already checked base range. */
+    if (ACTIVE_ATTACK(ent)->weapon != WPN_MISSILE && !S_AttackTargetOutOfRange(ent)) return false;
     alt = G_FindNearerEnemy(ent, Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2));
     if (!alt || attack_target_out_of_range_for_mode(ent, alt, ATTACK_REACH_SWING)) return false;
     order_attack_internal(ent, alt, ATTACK_ACQUIRED);

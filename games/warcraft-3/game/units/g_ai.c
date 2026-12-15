@@ -244,9 +244,11 @@ static uint32_t ai_acquire_priority(edict_t const *self, edict_t const *target) 
     return fortified || !S_AttackCanTarget(target, self) ? 1 : 0;
 }
 
+#define AI_RETARGET_MARGIN 100.0f // world units; BZ_COMPAT_GUESS: how much closer a new target must be than the chase's
+
 /* The nearest enemy, or with skip the nearest that skip leaves: it is asked only of a candidate that would beat the
  * best so far, so an expensive test (G_FindOpenEnemy's) runs a few times, not once per enemy in range. */
-static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t *, edict_t *)) {
+static edict_t *ai_find_enemy(edict_t *self, float radius, float limit, bool (*skip)(edict_t *, edict_t *)) {
     /* A standing unit in 1.29.2 acquires on contact between the two collision edges (#1114).
      * BoxEdicts already includes the target's bounds. The old centre test missed passing workers. Fix: only a camp's
      * creep took the edges; a player's standing Footman measured centres, 491 at most where 1.29.2's took Peasants
@@ -256,7 +258,11 @@ static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t 
     /* Attack-move used distance alone. Its first picks match all 25 standing pairs in acquire-fortified.j.
      * Keep the standing collision reach separate and leave an ongoing chase to its own retarget rules. */
     bool const acquiring = guard || S_AttackMoveWalking(self);
-    float const reach = guard ? radius + self->collision : radius;
+    /* A camp alert can send a guard past a building it can already attack (#1916). The chase used
+     * the smaller of two centre distances and missed the Barracks even with its edge in scan range.
+     * Keep the required improvement over the old target separate from the acquisition radius. */
+    bool const buildings = limit < FLT_MAX && radius > 0;
+    float const reach = guard || buildings ? radius + self->collision : radius;
     ai_current_entity = self;
     box2_t const sightbox = {
         { self->s.origin2.x - reach, self->s.origin2.y - reach },
@@ -275,7 +281,9 @@ static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t 
             (int32_t)(self->orders->failed_chase_retry_at - level.time) > 0)
             continue;
         float const d = Vector2_distance(&ent->s.origin2, &self->s.origin2);
-        if (guard ? d > reach + ent->collision : d >= radius) continue;
+        bool const edges = guard || (buildings && G_UnitIsStructure(ent));
+        if (edges ? d > reach + ent->collision : d >= radius) continue;
+        if (buildings && d >= (edges ? limit : limit - AI_RETARGET_MARGIN)) continue;
         uint32_t priority = self->orders && self->orders->creep_guard_enabled &&
             self->s.player == PLAYER_NEUTRAL_AGGRESSIVE ?
             ai_creep_target_priority(self, ent) : ai_bot_target_priority(self, ent);
@@ -289,16 +297,14 @@ static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t 
     return best;
 }
 
-edict_t *G_FindNearestEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, NULL); }
+edict_t *G_FindNearestEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, FLT_MAX, NULL); }
 
 /* Not the chase's own target, and not one whose way is shut by standing bodies. */
 static bool ai_enemy_shut(edict_t *self, edict_t *ent) { return ent == self->goalentity || M_ChaseCrowded(self, ent); }
 
 /* The nearest enemy in range other than the current target whose straight way is not shut by standing bodies: where
  * a chaser stalled behind the crowd round its target turns (attack_retarget_in_crowd, crowd-melee.md). */
-edict_t *G_FindOpenEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, ai_enemy_shut); }
-
-#define AI_RETARGET_MARGIN 100.0f // world units; BZ_COMPAT_GUESS: how much closer a new target must be than the chase's
+edict_t *G_FindOpenEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, FLT_MAX, ai_enemy_shut); }
 
 /* The nearest enemy in acquisition range at least AI_RETARGET_MARGIN closer than the chase's target, or NULL: the
  * margin keeps two enemies at about the same distance from swapping the chase on every acquisition interval. A
@@ -769,7 +775,8 @@ static void creep_guard_retarget(edict_t *unit) {
     if (!cur || !unit->currentmove->travel || !G_ShouldAcquireThisFrame(unit) || (unit->aiflags & AI_IMMOBILE) ||
         G_UnitQueuedOrderCount(unit) || creep_guard_lured(unit) || !S_AttackTargetOutOfRange(unit) ||
         S_UnitAbilityEvent(unit, A_NO_ACQUIRE)) return;
-    limit = Vector2_distance(&cur->s.origin2, &unit->s.origin2) - AI_RETARGET_MARGIN;
+    float const distance = Vector2_distance(&cur->s.origin2, &unit->s.origin2);
+    limit = distance - AI_RETARGET_MARGIN;
     FOR_LOOP(i, S_UnitAbilityEvent(unit, A_NO_RETALIATE) ? 0 : globals.num_edicts) {
         if (g_edicts + i == cur || !creep_guard_is_assailant(unit, g_edicts + i, radius)) continue;
         dist = Vector2_distance(&g_edicts[i].s.origin2, &unit->s.origin2);
@@ -777,7 +784,12 @@ static void creep_guard_retarget(edict_t *unit) {
         limit = dist;
         best = g_edicts + i;
     }
-    if (!best && limit > 0.0f) best = G_FindNearestEnemy(unit, MIN(G_AcquisitionRange(unit), limit));
+    /* The southern Berserker changes buildings with less than 100 between their distances.
+     * Stationary buildings cannot trade places as two moving chase targets can. */
+    if (!best && G_UnitIsStructure(cur))
+        best = ai_find_enemy(unit, G_AcquisitionRange(unit), distance, NULL);
+    else if (!best && limit > 0.0f)
+        best = G_FindNearestEnemy(unit, MIN(G_AcquisitionRange(unit), limit));
     if (best) order_attack(unit, best);
 }
 
