@@ -213,11 +213,18 @@ static void format_gameplay_transmission_message(gameClient_t *client, string_t 
     }
 }
 
-/* Retain a non-empty transmission in the player's bounded Message Log history. */
+void UI_ForceSubtitles(uint32_t player, bool force) {
+    if (player < MAX_CLIENTS) hud.subtitles[player].forced = force;
+}
+
+/* Sample the viewer's choice once. A hidden subtitle still belongs in the Message Log. */
 void UI_RecordTransmissionMessage(edict_t *ent) {
     char message[1200];
 
     if (!ent || !ent->client) return;
+    uint32_t const player = ent->client->ps.number;
+    if (player < MAX_CLIENTS)
+        hud.subtitles[player].line_hidden = hud.subtitles[player].hidden && !hud.subtitles[player].forced;
     format_gameplay_transmission_message(ent->client, message, sizeof(message));
     if (*message) UI_MessageLogAppend(ent, UI_FormatMessageText(message));
 }
@@ -225,6 +232,11 @@ void UI_RecordTransmissionMessage(edict_t *ent) {
 static void WriteGameplayTransmissionMessage(edict_t *ent) {
     char message[1200];
 
+    uint32_t const player = ent->client->ps.number;
+    if (player < MAX_CLIENTS && hud.subtitles[player].line_hidden) {
+        WriteStoredMessageLayer(ent);
+        return;
+    }
     format_gameplay_transmission_message(ent->client, message, sizeof(message));
     WriteMessageLayer(ent, *message ? UI_FormatMessageText(message) : NULL);
 }
