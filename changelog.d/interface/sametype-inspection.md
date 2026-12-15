@@ -1,0 +1,1 @@
+- **Ctrl-click and double-click keep the inspected unit selected.** Clicking an enemy or an ally you cannot control selects that unit on its own.
