@@ -12,7 +12,7 @@ worker ordered to `harvest` the haunted or entangled mine at 1.0 s:
 
 | Worker | First gold, 1.29.2 | Then |
 |---|---|---|
-| Acolyte | 6.35 to 6.40 s, about 4.9 s after it reaches the mine at about 1.5 s | every 5.0 s |
+| Acolyte | 6.35 to 6.40 s, about 5 s after taking its slot in the clustered start | every 5.0 s |
 | Wisp | 6.35 to 7.00 s, 4.35 to 5.0 s after it enters the mine at 2.0 s | every 5.0 s |
 
 Five workers bring one load a second. Rerun with `python3 tools/oww.py parity tools/parity/probes/econ-trip.j --record`.
@@ -23,6 +23,19 @@ Five workers bring one load a second. Rerun with `python3 tools/oww.py parity to
 seconds. With stock data that is 10 gold every 5 s for one Acolyte, down to every 1 s for five. `mineOverlay_t.income_time`
 is the last payment. While no Acolyte is active it follows the clock, so the first Acolyte is paid one whole interval
 after it starts.
+
+### Acolyte slot claim range
+
+The claim checks center-to-center distance against the worker's `Aaha` range plus both collision radii. The
+stock Haunted Mine's authored collision is 50. Its pathing footprint gives the edict collision of 128, which
+still applies to movement. 1.29.2 claimed a slot from 264 and walked first from 268 on both axis and diagonal
+approaches, matching the authored sum of 200 + 16 + 50. The visible ring position is a separate calculation.
+[#1817](https://github.com/saschb2b/open-work-work/issues/1817)
+
+In the clustered Lost Temple start, 1.29.2 first shows the Acolyte in its slot at 1.35 s and pays at 6.35 s.
+Open Work Work now shows the slot at 1.25 s and pays at 6.25 s. With neighbors removed and the worker facing
+the mine at the start, 1.29.2 still walks before claiming its slot and pays at 6.20 s. The separate slot position
+difference is tracked in [#2495](https://github.com/saschb2b/open-work-work/issues/2495).
 
 ## Entangled Gold Mine (`Aegm`)
 
@@ -42,12 +55,9 @@ into it was paid 2.7 s later, and a Wisp 1 to 5 s after it entered. The test is
 | Acolyte | 6.35 to 6.40 s | 5.05 to 5.10 s | 6.10 s |
 | Wisp | 6.35 to 7.00 s | 4.15 to 4.20 s | 5.20 s |
 
-The rest is not the pay rule:
-
-- **Acolyte.** Here it takes its ring slot about 0.3 s earlier
-  ([#1817](https://github.com/saschb2b/open-work-work/issues/1817)), and both engines pay about 4.9 s after that.
-- **Wisp.** The probe's gold Wisp boarded at 1.1 s here, without moving, and was paid 4.1 s later. 1.29.2's
-  enters between 1.5 and 2.0 s. The boarding reach was the cause; see [Where a Wisp boards](#where-a-wisp-boards).
+At this stage the Acolyte took its ring slot about 0.3 s earlier here, and both engines paid about 5 s after
+the slot claim. The gold Wisp boarded at 1.1 s here without moving and was paid 4.1 s later. The boarding reach
+subsequently changed as described below.
 
 ## Where a Wisp boards
 
@@ -69,11 +79,11 @@ measured, so any reach from 160 to 191 fits as well. The Wisp walks toward the e
 (`cargo_prepare_board_approach`), which lies inside the box, and boards where the box begins.
 
 Before, the reach was 136 (range 120 and the Wisp's collision 16) from the core's footprint, 264 from the centre on
-an axis, so a Wisp up to 264 away went in on the order. `econ-trip.j`'s Wisp now enters at about 1.2 s and is paid at
-6.20 s (1.29.2: 7.00 s). Two gaps remain:
-
-- 1.29.2's Wisp, made facing south by `MeleeStartingUnitsNightElf`, takes about 0.5 s turning toward the mine before
-  it moves. Ours turns faster.
+an axis, so a Wisp up to 264 away went in on the order. The gold Wisp in `econ-trip.j` now enters on the 1.45 s
+sample and is paid on the 6.15 s sample. In 1.29.2 the clustered worker first moves at 1.15 s, holds its position
+from 1.25 through 1.80 s even after its facing settles, and enters at 2.00 s. With the other Wisps removed and its
+starting position and facing preserved, it enters at 1.40 s and gets first gold at 6.40 s instead of 7.00 s.
+The same native control leaves its entry and first payment times unchanged. Later payments are 5 s apart in both.
 
 A Wisp inside the mine under its own Harvest order reads `harvest` (852018) from `GetUnitCurrentOrder`. The Wisp's
 remembered resource target and its issued Harvest target must still identify the same mine in whose cargo hold it
