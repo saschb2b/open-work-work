@@ -226,7 +226,7 @@ TEST(wc3_reforged, revive_time_handicap_scales_hero_revive_time) {
     game.config.misc = misc;
 }
 
-/* A numeric global write visits only the variable-event slots; one registered after a thousand other events still
+/* A real global write visits only the variable-event slots; one registered after a thousand other events still
  * fires (G_JassVariableChanged used to scan every handler on every write). */
 TEST(wc3_reforged, variable_event_found_among_many_registrations) {
     setup_test_world();
@@ -249,9 +249,10 @@ TEST(wc3_reforged, variable_event_found_among_many_registrations) {
         "  call TriggerRegisterVariableEvent(t, \"counter\", ConvertLimitOp(4), 2.0)\n"
         "  call TriggerAddAction(t, function Fire)\n"
         "  set counter = 3.0\n"
+        "  call BJassAssert(fired == 1, \"the real write finds its registered trigger\")\n"
         "endfunction\n"));
     T_ASSERT(level.events.registry_high_water > 1000);
-    T_EQ(level.events.write, 1u);
+    T_EQ(level.events.write, 0u);
 }
 
 /* BlzGroupGetSize / BlzGroupUnitAt index the group's members; out of range gives null. */

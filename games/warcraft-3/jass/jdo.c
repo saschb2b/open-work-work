@@ -2640,8 +2640,7 @@ static void jass_set_value(jass_t *j, jassAssign_t const *a) {
         float before = jass_numbervalue(a->dest);
         jass_assign(j, a->dest, j->stack + jass_top(j), a->lanewrite);
         jass_discard(j, stack);
-        if (a->name && jass_host.VariableChanged &&
-            (jass_getvarbasetype(a->dest) == jasstype_integer || jass_getvarbasetype(a->dest) == jasstype_real))
+        if (a->name && jass_host.VariableChanged && jass_getvarbasetype(a->dest) == jasstype_real)
             jass_host.VariableChanged(a->name, before, jass_numbervalue(a->dest));
     }
 }

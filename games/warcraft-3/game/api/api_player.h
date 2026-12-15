@@ -1,4 +1,5 @@
 #include "player/player_state.h"
+#include "script/player_state_events.h"
 
 extern player_t *currentplayer;
 
@@ -511,6 +512,7 @@ uint32_t SetPlayerState(jass_t *j) {
     int32_t value = jass_checkinteger(j, 3);
     gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
     uint32_t *slot = client && whichPlayerState ? G_PlayerStateSlot(client, *whichPlayerState) : NULL;
+    uint32_t changed = 0;
     bool resource;
 
     if (!slot) return 0;
@@ -525,8 +527,10 @@ uint32_t SetPlayerState(jass_t *j) {
     }
     /* Retail (0x4a9800) clamps gold and lumber to [0, RESOURCE_MAX] and stores the other states as given; these
      * stats are unsigned, so another state's negative value is 0. It was all cut at the 16-bit 65535 before. */
+    uint32_t const before = *slot;
     *slot = resource ? G_ClampResource(value) : (uint32_t)MAX(0, value);
     if (G_PlayerStateIsUpkeep(*whichPlayerState)) *slot = 100u - *slot;
+    if (before != *slot) changed |= UINT32_C(1) << *whichPlayerState;
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
         *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP) {
         G_PlayerScoreObserveFood(client);
@@ -534,7 +538,11 @@ uint32_t SetPlayerState(jass_t *j) {
     if (*whichPlayerState == PLAYERSTATE_GOLD_GATHERED)
         client->score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL] = *slot;
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED) {
+        uint32_t const gold = client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE];
+        uint32_t const lumber = client->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE];
         G_RecomputePlayerUpkeep(client);
+        if (gold != client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE]) changed |= UINT32_C(1) << PLAYERSTATE_GOLD_UPKEEP_RATE;
+        if (lumber != client->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE]) changed |= UINT32_C(1) << PLAYERSTATE_LUMBER_UPKEEP_RATE;
     }
     /* A hero token changes what a hero costs, so the card that shows the price is rebuilt with it. */
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
@@ -543,6 +551,7 @@ uint32_t SetPlayerState(jass_t *j) {
         *whichPlayerState == PLAYERSTATE_RESOURCE_HERO_TOKENS) {
         G_InvalidateCommands(client);
     }
+    G_RunPlayerStateEventsNow(PLAYER_NUM(whichPlayer), changed);
     return 0;
 }
 uint32_t RemovePlayer(jass_t *j) {
