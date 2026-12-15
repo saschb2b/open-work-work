@@ -119,15 +119,6 @@ uint32_t NAME(jass_t *j) { \
     return jass_pushboolean(j, jass_checknumber(j, 1) OP jass_checknumber(j, 2)); \
 }
 
-#define JASS_NUMOP(NAME, OP) \
-uint32_t NAME(jass_t *j) { \
-    if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer) { \
-        return jass_pushinteger(j, jass_checkinteger(j, 1) OP jass_checkinteger(j, 2)); \
-    } else { \
-        return jass_pushnumber(j, jass_checknumber(j, 1) OP jass_checknumber(j, 2)); \
-    } \
-}
-
 #ifdef TOKENFUNC
 #undef TOKENFUNC
 #endif
@@ -362,7 +353,14 @@ uint32_t __sub(jass_t *j) {
     }
     return jass_pushnumber(j, jass_real_add(jass_checknumber(j, 1), -jass_checknumber(j, 2)));
 }
-JASS_NUMOP(__mul, *);
+
+/* Retail gives a zero factor a positive zero product. Host multiplication kept the sign visible to !=. */
+uint32_t __mul(jass_t *j) {
+    if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer)
+        return jass_pushinteger(j, jass_checkinteger(j, 1) * jass_checkinteger(j, 2));
+    float a = jass_checknumber(j, 1), b = jass_checknumber(j, 2);
+    return jass_pushnumber(j, a == 0.0f || b == 0.0f ? 0.0f : a * b);
+}
 
 /* End the JASS thread before invalid integer or real quotients reach the host division. */
 uint32_t __div(jass_t *j) {
@@ -379,7 +377,8 @@ uint32_t __div(jass_t *j) {
     float divisor = jass_checknumber(j, 2);
     if (divisor == 0.0f)
         jass_rterror(j, "real division by zero");
-    return jass_pushnumber(j, dividend / divisor);
+    /* A zero numerator likewise yields positive zero even with a negative divisor. */
+    return jass_pushnumber(j, dividend == 0.0f ? 0.0f : dividend / divisor);
 }
 
 JASS_CMPOP(__le, <=);
@@ -409,9 +408,10 @@ static bool jass_eventid_family(cstring_t type) {
     return false;
 }
 
-/* Retail's real == accepts a strict absolute tolerance. Real != compares the promoted operands exactly. */
+/* Retail's != distinguishes opposite zero signs, which the host's numeric comparison loses. */
 static bool real_eq(float a, float b, bool approximate) {
-    return a == b || (approximate && fabsf(a - b) < 0.001f);
+    if (approximate) return a == b || fabsf(a - b) < 0.001f;
+    return a == b && signbit(a) == signbit(b);
 }
 
 static bool jass_samehandle(jassVar_t const *a, jassVar_t const *b) {
