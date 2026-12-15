@@ -272,7 +272,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 136 retains the Dreadlord's pending Infernal and both lifetime serials (native 276). */
 /* Browser version 137 stores when each worker reached a full Gold Mine (native 277). */
 /* Browser version 138 stores JASS object ids and JSVM 17 retired identities (native 278). */
-static uint32_t const save_version = 138;
+/* Browser version 140 retains the creation label for each catalog sound handle (native 280). */
+static uint32_t const save_version = 140;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -487,7 +488,8 @@ static uint32_t const save_version = 138;
 /* Version 276 retains the Dreadlord's pending Infernal and both lifetime serials (#1898). */
 /* Version 277 stores when each worker reached a full Gold Mine (#2042). */
 /* Version 278 stores JASS object ids and JSVM 17 retired identities (#1917). */
-static uint32_t const save_version = 278;
+/* Version 280 retains the creation label for each catalog sound handle (#1962). */
+static uint32_t const save_version = 280;
 
 #endif
 

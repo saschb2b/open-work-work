@@ -227,6 +227,11 @@ Version 277 (browser 137) stores `goldMine_t.waiting_since` with each waiting wo
 remembered mine already persist. The arrival time preserves the order of pending admissions after reload.
 `wc3_gold_mine_admission.crossed_arrival_stays_in_order_after_save` saves one worker mining and two waiting.
 
+Version 280 (browser 140) saves the creation label for each `CreateSoundFromLabel` sound handle (#1962).
+The label recovers the authored rate and asset registration after the sound registry is rebuilt. Two labels can
+name the same file with different rates. Explicit pitch overrides and active playback remain transient. The
+VM-owned handle payload grows while the JSVM 17 encoding remains unchanged.
+
 Version 278 (browser 138) retains the public JASS object ID counter and the public IDs of live groups,
 timers and triggers (#1917). The IDs of locations, forces and rects travel with their JSVM payload.
 JSVM 17 identifies these handles by public ID and concrete type, including aliases declared as `handle`.
@@ -722,7 +727,9 @@ The snapshot never writes parser pointers, dictionary links, refcount addresses,
 
 Handle encoding dispatches value handles, VM-owned payloads, and function handles before consulting the game host. A failed host lookup means null only for host-owned native domains, such as a removed unit; applying that rule to VM-owned handles would silently replace valid sounds, camera setups, rects, locations, forces, and game caches with null.
 
-JASS sound handle payloads remain part of the VM snapshot, but one-shot presentation parameters currently maintained by the game host (`SetSoundVolume`, `SetSoundPosition`, and `AttachSoundToUnit`) are transient. `ReadGame()` clears that host-side table before reconstructed sound handles can reuse an old pointer value. Scripts that need those presentation parameters after restore must set them again before the next `StartSound`; continuous playback state is not yet serialized.
+The VM snapshot saves each sound descriptor, including its file path and optional creation label. The first
+`StartSound` after reload resolves that source in the new registry. It recovers the authored base pitch for a
+labeled handle, while an explicit `SetSoundPitch` override and the active playback state are lost on reload.
 
 Point-order waypoints follow Quake II's body-queue/TRAIL pattern: 256 classless, collisionless, `SVF_NOCLIENT` edicts are reserved before map entities and recycled as a ring. Its base, count, and cursor live in serialized level state. Consequently `goalentity` and other waypoint references use the ordinary `F_EDICT` index relocation path; there is only one entity pointer address domain.
 

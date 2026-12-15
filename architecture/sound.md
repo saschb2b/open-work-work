@@ -122,6 +122,13 @@ start sequence, source rate, and repeat flag. The server allocates groups for it
 that group, including overlapping starts. A newer start remains eligible when an older control reaches the
 mixer. Admission policies and their receipt IDs are independent of these playback identifiers.
 
+`CreateSoundFromLabel` keeps the catalog key on the handle and uses that row's base Pitch on its first start and
+after a save/load. Two labels can point at one waveform and have different base rates. Runtime `SetSoundPitch`
+overrides the rate for that handle until reload. In the 1.29.2 control, attached normal and Avatar Mountain King
+warcry handles played the same clip at roughly 1.0 and 0.9. The Avatar handle kept its rate through restart and save
+restore. Applying `SetSoundParamsFromLabel` to an existing raw handle kept its rate. The label's PitchVariance and
+`RANDOMPITCH` behavior are still open under [#1962](https://github.com/saschb2b/open-work-work/issues/1962).
+
 A rate control keeps the PCM cursor and changes how far it advances per output frame. The mixer interpolates
 fractional source positions. A stop can end immediately or provide gain steps at a fixed interval; the game
 authors those gains and the mixer applies them in device time under the audio lock. Tagged repeats use the
