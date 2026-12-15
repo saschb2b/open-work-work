@@ -8,6 +8,7 @@
  */
 #include "test.h"
 #include "../g_local.h"
+#include "../hud/chat_lines.h"
 
 void setup_test_world(void);
 cstring_t UI_MessageLogText(gameClient_t const *client);
@@ -46,7 +47,7 @@ TEST(wc3_message_log_chat, single_player_log_keeps_game_text_not_chat) {
     MLC_Seat(1);
     T_ASSERT(G_IsSinglePlayer());
     MLC_SayAll("gg");
-    T_ASSERT(strstr(game.clients[0].message.lines[0].text, "gg") != NULL);
+    T_ASSERT(strstr(UI_TestChatLine(&game.clients[0], 0), "gg") != NULL);
     UI_ShowText(G_GetPlayerEntityByNumber(0), &MAKE(vec2_t, 0, 0), "Quest updated", 5.0f);
     MLC_SayAll("wp");
     T_STREQ(UI_MessageLogText(&game.clients[0]), "Quest updated");
@@ -59,6 +60,8 @@ TEST(wc3_message_log_chat, multiplayer_chat_history_keeps_chat_lines) {
     MLC_SayAll("gg");
     T_ASSERT(strstr(UI_MessageLogText(&game.clients[1]), "gg") != NULL);
     T_ASSERT(strstr(UI_MessageLogText(&game.clients[0]), "gg") != NULL);
+    T_EQ(game.clients[0].message_log.count, 1);
+    T_EQ(game.clients[1].message_log.count, 1);
     MLC_End();
 }
 

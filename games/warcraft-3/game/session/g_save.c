@@ -1,5 +1,6 @@
 #include "g_save.h"
 #include "core/g_timer.h"
+#include "hud/chat_lines.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
 #include "script/jass_item_text.h"
@@ -3407,6 +3408,7 @@ bool ReadGame(cstring_t filename) {
     }
     G_ResetSelectionSoundState();
     G_ResetClientViews(); /* a loaded game's machines get their views as the server names them */
+    UI_ResetChatLines();
     FOR_LOOP(i, MAX_PLAYERS) G_BotClearRemovedGuards(&level.bots[i]);
     G_CommandErrorReset();
     G_TournamentReset();

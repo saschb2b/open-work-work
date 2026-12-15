@@ -9,6 +9,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
+#include "../hud/chat_lines.h"
 #include "common/game_options.h"
 
 void setup_test_world(void);
@@ -160,7 +161,7 @@ TEST(wc3_lan_pause, a_paused_game_takes_no_selection_and_chat_goes_on) {
     G_ClientCommand(G_GetPlayerEntityByNumber(1), 2, (cstring_t[]){ "select", number });
     T_ASSERT(!G_IsEntitySelected(game.clients + 1, footman));
     G_ClientCommand(G_GetPlayerEntityByNumber(1), 2, (cstring_t[]){ "say", "still here" });
-    T_ASSERT(strstr(lp_last(0), "still here") != NULL);
+    T_ASSERT(strstr(UI_TestChatLine(game.clients, 0), "still here") != NULL);
     T_ASSERT(!game.clients[0].presentation_dirty);
     lp_command(1, "menu_resume_game");
     G_ClientCommand(G_GetPlayerEntityByNumber(1), 2, (cstring_t[]){ "select", number });

@@ -11,6 +11,7 @@
 #include "script/jass_ability_presentation.h"
 #include "t_utils.h"
 #include "../g_minimap_markers.h"
+#include "../hud/chat_lines.h"
 #include "../hud/hud_local.h"
 #include "jass/jass.h"
 #include "script/jass_item_text.h"
@@ -179,6 +180,7 @@ static void reset_test_state(void) {
      * in G_SpawnEntities. */
     G_ResetHeroPassiveCaches();
     G_ResetClientViews(); /* a test's extra machine on a client would make the next test's client a shared seat */
+    UI_ResetChatLines();
     UI_TestResetInfoPanelIconCache();
     /* The frame write list starts NULL and keeps the frames an earlier test wrote, stack frames included: a test that
      * built a frame without UI_WriteStart crashed when it ran alone and could match another test's dead pointer. */

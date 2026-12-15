@@ -8,6 +8,7 @@
  */
 #include "test.h"
 #include "../g_local.h"
+#include "../hud/chat_lines.h"
 
 void setup_test_world(void);
 
@@ -20,6 +21,7 @@ static char ct_names[CT_PLAYERS][16] = { "Host", "Ally", "Foe", "Computer", "Obs
 
 /* Two humans allied against a human and its computer ally, an observer watching: what a LAN lobby seats. */
 static void ct_seat(bool allied) {
+    UI_ResetChatLines();
     setup_test_world();
     ct_saved_mapinfo = level.mapinfo;
     memset(&ct_info, 0, sizeof(ct_info));
@@ -47,10 +49,9 @@ static void ct_end(void) {
     memset(level.alliances, 0, sizeof(level.alliances));
 }
 
-/* The newest game message the player's client was given, "" when none. */
+/* The newest chat line the player's client was given, "" when none. */
 static cstring_t ct_last(uint32_t player) {
-    messageLine_t const *line = &game.clients[player].message.lines[0];
-    return line->inuse ? line->text : "";
+    return UI_TestChatLine(game.clients + player, 0);
 }
 
 static void ct_command(uint32_t player, uint32_t argc, cstring_t argv[]) {

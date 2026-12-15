@@ -16,6 +16,7 @@
  */
 
 #include "hud_local.h"
+#include "chat_lines.h"
 #include "upkeep_notice.h"
 #include "hud_parts.h"
 #include "../g_tournament.h"
@@ -932,6 +933,7 @@ void UI_AddCreateGameSlot(uint32_t slot, cstring_t name, cstring_t race, cstring
 void UI_ResetHud(void) {
     G_TournamentReset();
     UI_ResetUpkeepNotices();
+    UI_ResetChatLines();
     memset(&hud, 0, sizeof(hud));
     UI_ClearTemplates();
 }
