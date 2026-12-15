@@ -183,9 +183,8 @@ void unit_begin_decay(edict_t *self) {
     /* Set or cleared at each decay: a unit raised from its corpse dies again with the code as it is then. A Hero's
      * dissipation under the code was not measured and keeps its time. */
     SET_FLAG(self->aiflags, AI_CORPSE_FAST_DECAY, G_PlayerChatCheat(self->s.player, CHAT_CHEAT_DECAY));
-    if (G_UnitIsStructure(self)) {
-        unit_set_decay_move(self, &unit_move_decay_bones);
-        self->wait = unit_decay_bone_duration(self);
+    if (G_UnitIsStructure(self) || !(data->deathType & UNIT_DEATH_TYPE_RAISE)) {
+        unit_begin_bone_decay(self);
         return;
     }
     unit_set_decay_move(self, &unit_move_decay_flesh);
