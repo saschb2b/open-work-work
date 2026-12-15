@@ -77,6 +77,12 @@ In one pass, Otch would have taken 3,2 and pushed Nalc to 1,2. Placing the units
 would have put pinv at 2,0 and cnob at 0,0. Before this, both kinds filled the cells in list order and stopped
 at the slots, so Poke War's Tavern showed 11 of its 12 Pokemon, out of place.
 
+## Naval transports
+
+An empty Orc Transport Ship (`obot`) shows Load (`Slo3`) at 0,2. Its naval Unload command (`Sdro`) appears at
+1,2 as soon as the first passenger boards and disappears when the last one leaves. The same selection shows
+both changes because the cargo paths already invalidate its command card.
+
 ## Not covered
 
 - The shop unit's own buttons are spread among themselves before they are added after the merchandise

@@ -895,6 +895,10 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
      * implementation pointer rather than rawcode so custom abilities derived
      * from Astd inherit the same visibility rule. */
     if (ability->proc == CAbilityStandDown && (!S_CargoIsBurrow(ent) || !G_GetCargo(ent) || G_GetCargo(ent)->count == 0)) return;
+    if (rawcode == MAKEFOURCC('S','d','r','o')) {
+        cargo_t const *hold = G_GetCargo(ent);
+        if (!hold || !hold->count) return;
+    }
     if (G_HasCommandRawcode(buttons, *count, rawcode)) {
         if (G_IsRepairDiagnosticRawcode(code)) G_RepairCommandTrace(ent, code, "filtered-duplicate", ability, true, false);
         return;
