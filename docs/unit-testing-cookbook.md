@@ -9,8 +9,11 @@ see [rendering-scene-workflow.md](rendering-scene-workflow.md).
 
 The in-engine tests of `build/bin/openwarcraft3-tests` share one game module: `g_edicts`, `level`, `game.constants`,
 the record pools, the registries and every `static` cache outlive a test. `reset_test_state` in
-`games/warcraft-3/game/tests/t_utils.c` runs before each test and returns that state to the fixture's starting point;
-`reset_entities` and `setup_test_world` do the same inside a test.
+`games/warcraft-3/game/tests/t_utils.c` runs before each test and returns that state to the fixture's starting point.
+`reset_entities` and `setup_test_world` rebuild the world inside a test but leave trigger registrations in `level`.
+When each case registers callbacks with its own `run_test_jass`, give each case a separate `TEST` so the harness
+clears the registrations between cases. A second `run_test_jass` closes the first VM, leaving any surviving
+registrations pointing at freed script functions. See `t_training_point_order.c` for cases sharing a setup helper.
 
 The build compiles the files in `games/warcraft-3/game/tests/` together as one translation unit. Give even
 `static` helpers names specific to their test, such as `CaptureDialogChoices`. Two files that both define

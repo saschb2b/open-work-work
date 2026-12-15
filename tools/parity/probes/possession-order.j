@@ -6,6 +6,8 @@
 // Banshee's Apos level, mana and max mana; 5 s later the Footman's owner and whether the Banshee still exists. The
 // controls for an empty slot as an enemy: a Mountain King's Storm Bolt ordered at player 2's Footman (with
 // IsUnitEnemy), and a Footman of player 0 with its own acquisition 200 from another of player 2's, logged 5 s later.
+// #2285: sample the King's order and x and the target's life every 0.5 s starting at 0.5 s. Setting acquisition
+// to zero leaves both units free to attack. An acquired attack reads as order 0.
 // Run: tools/oww.py parity tools/parity/probes/possession-order.j --record
 //
 // globals
@@ -30,6 +32,10 @@ function Pso_Add takes player owner, player foe returns nothing
     call SetUnitAcquireRange(pso_c[pso_n], 0.0)
     call SetUnitAcquireRange(pso_t[pso_n], 0.0)
     set pso_n = pso_n + 1
+endfunction
+
+function Pso_Sample takes nothing returns nothing
+    call Preload("PROBE sample order=" + I2S(GetUnitCurrentOrder(pso_mk)) + " life=" + I2S(R2I(GetWidgetLife(pso_bolt))) + " x=" + I2S(R2I(GetUnitX(pso_mk))))
 endfunction
 
 function Pso_Order takes nothing returns nothing
@@ -87,6 +93,7 @@ function Probe_Start takes nothing returns nothing
     set pso_guard = CreateUnit(Player(0), 'hfoo', 1500.0, -1200.0, 0.0)
     set pso_prey = CreateUnit(Player(2), 'hfoo', 1700.0, -1200.0, 180.0)
     call SetUnitAcquireRange(pso_prey, 0.0)
+    call TimerStart(CreateTimer(), 0.5, true, function Pso_Sample)
     call TimerStart(CreateTimer(), 1.0, false, function Pso_Order)
     call TimerStart(CreateTimer(), 6.0, false, function Pso_After)
 endfunction

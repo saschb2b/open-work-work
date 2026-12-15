@@ -754,7 +754,8 @@ static void Cvar_InitOptions(void) {
     Cvar_GetD("s_mono",           "0",                 CVAR_ARCHIVE | CVAR_UI, "1=both ears hear the same mono mix");
     Cvar_GetD("s_background",     "1",                 CVAR_ARCHIVE | CVAR_UI, "0=silence while the window is not focused");
     Cvar_GetD("s_device",         "",                  CVAR_ARCHIVE,           "output device name; empty is the system's default");
-    Cvar_GetD("cl_subtitles",     "1",                 CVAR_ARCHIVE | CVAR_UI, "show cinematic dialogue text");
+    Cvar_GetD("cl_subtitles",     "1",                 CVAR_ARCHIVE | CVAR_UI | CVAR_USERINFO,
+              "show cinematic and gameplay dialogue text");
     Cvar_GetD("sv_replay_autosave", "0",               CVAR_ARCHIVE | CVAR_UI,
               "keep a dated copy of every recorded game beside replays/LastReplay.owr");
     Cvar_GetD("ui_hud_mode",      "0",                 CVAR_ARCHIVE | CVAR_UI, "HUD layout: 0=classic, 1=modern (full-width edge-anchored)");

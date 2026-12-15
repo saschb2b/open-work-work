@@ -284,6 +284,11 @@ the multiboard by `UI_TimerDialogLeaderboardOffset` only for viewers in `boards_
 (`G_LayOutDisplayedBoards`), and alone it hangs from `UI_TimerDialogRowWidth` whenever a dialog shows; showing one
 re-sends it (`G_TimerDialogsShown`). Both masks are saved (version 187). Tests: `wc3_board_timer_dialog.*`.
 
+`wc3_board_local_timer` runs both viewers of [#521](https://github.com/saschb2b/open-work-work/issues/521)
+in one native game. A timer dialog shown to P0 at 0.5 s delays the multiboard (1 s) and leaderboard (2 s)
+for P0 alone. At 3 s only P1 has both layouts. After P0 hides the dialog at 5 s both have them at 6 s.
+This combines the two separately measured local branches. Simultaneous 1.29.2 LAN frames are still needed.
+
 How it was measured: timeline probes on `(2)BootyBay.w3m` as in [How the placement was measured](#hud), a 5 s
 periodic step function changing one thing per step and printing `PHASE n` with `DisplayTimedTextToPlayer`, and a
 frame read from the Xvfb `-fbdir` file every 3 s. Running several retail probes in one Wine prefix: stop your own

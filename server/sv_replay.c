@@ -44,6 +44,7 @@ typedef struct {
     uint32_t player;                       /* player number its snapshots are built for */
     uint32_t next_keyframe;                /* game time from which both views are written in full again */
     edict_t *computer;                     /* a computer player's entity (no client plays it), NULL for a client's */
+    svReplayHud_t computer_hud;            /* no connection slot owns these layers */
 } svReplayPerspective_t;
 
 /* The recorder's state; all of it belongs to the server thread. */
@@ -175,19 +176,18 @@ static void SV_ReplayBeginComputers(void) {
     }
 }
 
+static void SV_ReplayKeepMessage(svReplayHud_t *hud, uint32_t player, uint8_t const *data, uint32_t size);
+
 /* What the server sends every client (multicasts, configstrings once all clients have them) or the entity of a
  * computer player (ent; NULL for every computer) is that computer's perspective's events. False when no recorded
- * computer took it, and PF_Unicast drops it, quietly since no connection plays a computer (#1346). HUD layers and
- * windows are taken but not kept: the game authors a client's HUD when it begins and only refreshes selection panels
- * for a computer, which drew empty panels over its view; a computer's perspective has no HUD
- * (docs/architecture/replays.md). */
+ * computer took it, and PF_Unicast drops it, quietly since no connection plays a computer (#1346). */
 bool SV_ReplayComputerEvents(edict_t const *ent, uint8_t const *data, uint32_t size) {
-    bool const hud = size && (data[0] == svc_layout || data[0] == svc_window);
     bool taken = false;
     if (!sv_replay.active || !sv_replay.computers) return false;
     FOR_LOOP(p, sv_replay.rec.header.num_perspectives) {
         if (!sv_replay.persp[p].computer || (ent && sv_replay.persp[p].computer != ent)) continue;
-        if (hud) return true;
+        svReplayPerspective_t *persp = &sv_replay.persp[p];
+        SV_ReplayKeepMessage(&persp->computer_hud, persp->player, data, size);
         if (!taken) SV_ReplayTick();
         Replay_Write(&sv_replay.rec.writer, REPLAY_REC_EVENTS, p, 0, data, size);
         taken = true;
@@ -224,10 +224,14 @@ static uint64_t SV_ReplayKey(uint8_t const *data, uint32_t size) {
  * before its perspective begins, for that is when the game authors most of the HUD. */
 void SV_ReplayKeep(client_t const *client, uint8_t const *data, uint32_t size) {
     uint32_t const index = (uint32_t)(client - svs.clients);
+    if (!sv_replay.armed || index >= MAX_CLIENTS) return;
+    SV_ReplayKeepMessage(&sv_replay.hud[index], client->playernum, data, size);
+}
+
+static void SV_ReplayKeepMessage(svReplayHud_t *hud, uint32_t player, uint8_t const *data, uint32_t size) {
     uint64_t const key = SV_ReplayKey(data, size);
     uint32_t i = 0;
-    if (!sv_replay.armed || !key || index >= MAX_CLIENTS) return;
-    svReplayHud_t *hud = &sv_replay.hud[index];
+    if (!key) return;
     while (i < hud->count && hud->msg[i].key != key) i++;
     if (i < hud->count) SAFE_DELETE(hud->msg[i].data, MemFree);
     if (data[0] == svc_window && data[1] == UI_WINDOW_CLOSE) {
@@ -235,7 +239,7 @@ void SV_ReplayKeep(client_t const *client, uint8_t const *data, uint32_t size) {
         return;
     }
     if (i == SV_REPLAY_MAX_KEPT) {
-        fprintf(stderr, "SV_Replay: client %u keeps more than %d HUD messages; seeks miss message %u (%u)\n", index,
+        fprintf(stderr, "SV_Replay: player %u keeps more than %d HUD messages; seeks miss message %u (%u)\n", player,
                 SV_REPLAY_MAX_KEPT, data[0], (uint32_t)key);
         return;
     }
@@ -249,6 +253,11 @@ bool SV_ReplayCapture(edict_t const *ent, uint8_t const *data, uint32_t size) {
     if (!sv_replay.capture || ent != sv_replay.capture) return false;
     Replay_Write(&sv_replay.rec.writer, REPLAY_REC_STATE, sv_replay.capture_p, 0, data, size);
     return true;
+}
+
+static void SV_ReplayWriteHud(uint32_t p, svReplayHud_t const *hud) {
+    for (svReplayKept_t const *k = hud->msg; k < hud->msg + hud->count; k++)
+        Replay_Write(&sv_replay.rec.writer, REPLAY_REC_STATE, p, 0, k->data, k->size);
 }
 
 /* A perspective's STATE before its keyframes (#639): what a seek applies after the signon instead of the begin and
@@ -265,11 +274,9 @@ static void SV_ReplayWriteState(uint32_t p) {
         MSG_WriteConfigString(&rec->work, i, value);
     }
     if (rec->work.cursize) Replay_WriteWork(rec, REPLAY_REC_STATE, p);
+    if (persp->computer) SV_ReplayWriteHud(p, &persp->computer_hud);
     FOR_LOOP(c, MAX_CLIENTS) {
-        svReplayHud_t const *hud = &sv_replay.hud[c];
-        if (sv_replay.playing[c] != p + 1) continue; /* the client playing it; a computer's has none */
-        for (svReplayKept_t const *k = hud->msg; k < hud->msg + hud->count; k++)
-            Replay_Write(&rec->writer, REPLAY_REC_STATE, p, 0, k->data, k->size);
+        if (sv_replay.playing[c] == p + 1) SV_ReplayWriteHud(p, &sv_replay.hud[c]);
     }
     sv_replay.capture = persp->computer ? persp->computer : persp->view[REPLAY_VIEW_FOG]->edict;
     sv_replay.capture_p = p;
@@ -380,6 +387,7 @@ void SV_ReplayStop(void) {
     FOR_LOOP(p, BZ_REPLAY_MAX_PERSPECTIVES) {
         svReplayPerspective_t *persp = &sv_replay.persp[p];
         if (persp->computer) ge->RecordPlayer(persp->computer, false); /* its fog would reach nothing now */
+        SV_ReplayFreeHud(&persp->computer_hud);
         FOR_LOOP(v, REPLAY_NUM_VIEWS) SAFE_DELETE(persp->view[v], MemFree);
         SAFE_DELETE(persp->memo, MemFree);
         persp->computer = NULL;

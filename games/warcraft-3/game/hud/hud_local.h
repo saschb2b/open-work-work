@@ -3,6 +3,7 @@
 
 #include "../g_local.h"
 #include "common/ui_constants.h"
+#include "transmission_subtitles.h"
 
 /* One svc_layout message replaces one client layer, so every server-authored
  * HUD surface that may be visible at the same time needs its own layer. */
@@ -113,6 +114,7 @@ typedef struct {
     EscMenuOptionsPanel_t options;
     float options_sound_grow; /* FDF units the Sound page's Mono and Background rows add below retail's dialog */
     bool client_modern[MAX_CLIENTS]; /* runtime-only per-client Modern HUD flag (ui_hud command; not saved) */
+    transmissionSubtitles_t subtitles[MAX_CLIENTS];
     /* Runtime-only, by player number: the player whose economy that client's resource bar last showed (an observer's
      * selected unit's owner, MAX_PLAYERS for none), so selecting another player's unit re-authors the bar. A load
      * re-authors every bar anyway, so gameClient_t and the save stay as they are. */

@@ -46,6 +46,7 @@
 #include "hud/chat_lines.h"
 #include "hud/transmission_lifetime.h"
 #include "hud/command_card_refresh.h"
+#include "hud/replay_console.h"
 #include "hud/score_screen_table.h"
 #include "units/effect_draw.h"
 #include "units/ghost_draw.h"
@@ -3982,7 +3983,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.IsSnapshotPriorityEntity = G_IsSnapshotPriorityEntity;
     globals.CustomizeEntity = G_CustomizeEntity;
     globals.WriteClientDatagram = G_WriteClientDatagram;
-    globals.RecordPlayer = G_FowRecordPlayer;
+    globals.RecordPlayer = G_RecordPlayer;
     globals.WritePlayerState = G_WritePlayerState;
     globals.GetThemeValue = G_GetThemeValue;
     globals.LoadMap = G_LoadMap;
