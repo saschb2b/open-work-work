@@ -18,9 +18,12 @@ static bool hero_death_fill(char *out, size_t size, cstring_t format, cstring_t 
         format++;
         if (*format == '%')
             out[pos++] = '%';
-        else if (*format == 's' && used < 2)
-            written = snprintf(out + pos, size - pos, "%s", words[used++]);
-        else if (*format == 'd' && !number)
+        else if (*format == 's' && used < 2) {
+            /* The stock notice matches two spaces after the name. A scripted colour reset contributes
+             * no space itself (#2170). Leave a map's own formatting and unspaced languages alone. */
+            bool gap = !used && format[1] == ' ' && !G_MapSkinText("Errors", "Herodeath");
+            written = snprintf(out + pos, size - pos, "%s%s", words[used++], gap ? " " : "");
+        } else if (*format == 'd' && !number)
             number = true, written = snprintf(out + pos, size - pos, "%d", level);
         else
             return false;
