@@ -7,12 +7,17 @@ Every player cancel refunds through one function, `G_CancelRefund(key, stock, pa
 | Key | 1.29.2 | Comment in the file | Applied in |
 | --- | --- | --- | --- |
 | `ConstructionRefundRate` | 0.75 | for cancelled construction | `G_CancelStructureConstruction` |
-| `TrainRefundRate` | 1.0 | currently applied regardless of location in queue | `RefundTrainingCost` (`skills/s_train.c`), every queue slot |
+| `TrainRefundRate` | 1.0 | currently applied regardless of location in queue | `S_TrainingRefund` (`skills/s_train_refund.c`), every queue slot |
 | `ResearchRefundRate` | 1.0 | for cancelled research of spells or unit improvements | `RefundResearchCost` |
 | `ReviveRefundRate` | 1.0 | for cancelled hero revival | `RefundHeroRevive` |
 | `UpgradeRefundRate` | 0.75 | for a cancelled structure upgrade | `G_StopBuildingUpgrade` |
 
 A hero bought with a hero token gives the token back, not a share of it. Before these were read, the engine used constants equal to the stock rates, so only a map that changes one played differently. Tests: `wc3_refund_rates.*` (`t_refund_rates.c`).
+
+When a player cancels training paid in gold or lumber, the train-cancel callbacks see the purse before the refund. The cancelled
+entry has already left the queue, so issuing another Cancel inside the callback cannot refund it again. The refund
+adds to the balance left by the callbacks. In `econ-production.j` the Rifleman callback reads 18770 gold and 19635
+lumber, and the next sample adds 205 gold and 30 lumber. The Keep's upgrade-cancel callback reads the refunded purse.
 
 `ConstructionDamageRefundPenalty=1` (a `bool` in `Units\MiscMetaData.slk`, "Gameplay - Construction Damage Refund Penalty") makes a damaged site refund less. The data gives no formula; 1.29.2 measures it (`tools/parity/probes/construct-refund.j`, Barracks of 160 gold, 60 lumber and 1500 life, Altars of 180, 50 and 900):
 
