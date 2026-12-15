@@ -201,14 +201,26 @@ dropped, its ability removed) keeps the recipient's value until the second 2 s c
 | Ancient Janggo | 1.6 s | 4.6 s | 1.6 s | 4.0 s |
 | Devotion Aura (`UnitRemoveAbility`) | 1.0 s | 4.6 s | 1.0 s | 4.0 s |
 
-All four end at the same moment, whatever the removal time, so 1.29.2 checks on a fixed 2 s period and drops the aura
-at the second check without it. Its first check gave the bonus at 0.6 s; ours give it at once, so our checks fall
-0.6 s earlier. Still different and not modelled: a recipient that walks out of reach kept the Janggo's bonus in 1.29.2
-from leaving the 900 range at about 4.1 s until 8.1 s, the moment it stopped walking; ours drops it at the next check.
-A dead or inactive source or recipient still drops at once (not measured). The probe needs a key press on
-1.29.2's "Press any key" screen, which `tools/oww.py parity` does not give: run it with
-`tools/oww.py retail MAP --result item-aura-linger.txt --do "wait 30; key Space; wait 5; key Space; wait 60"` on
-the map `oww_parity.prepare` builds.
+The **Ancient Janggo's Endurance Aura** persists outside its range. **Devotion Aura** persists after its source unit
+is removed or killed. In both cases the first regular check without the source keeps the bonus and recipient buff.
+The second drops both. Returning into range at a check resets the missed-check count. The transient snapshot remembers
+the sending edict's serial and the authored ability, so slot reuse preserves the old Devotion buff for its remaining time.
+
+On (4)LostTemple, `tools/parity/probes/aura-source-expiry.j` found these timings in 1.29.2:
+
+| Change during the probe | First observed | Buff and bonus ended |
+| --- | ---: | ---: |
+| Janggo recipient walks 1,000 or 2,000 and crosses 900 | 4.2 or 4.1 s | 8.1 s |
+| Janggo recipient walks 3,000 and crosses 900 | 3.7 s | 6.1 s, still moving |
+| Janggo recipient crosses 900, turns, and returns | 4.1 and 6.7 s | Kept |
+| Devotion source removed before or after 2.1 s | 2.0 or 2.2 s | 4.6 or 6.1 s |
+| Devotion source removed before or after 4.1 s | 4.0 or 4.2 s | 6.1 or 8.1 s |
+| Devotion source killed or loses the learned ability | 3.1 s | 6.1 s |
+
+Retail first applied these buffs at 0.6 s. Later refresh boundaries in this probe were approximately 2.1 and 4.1 s,
+so elapsed time since the threshold crossing or removal varies. `ShowUnit(false)` at 3.1 s kept Devotion
+active until the source was separately removed at 7.5 s, and the buff and armor dropped at 10.1 s. The separate
+script-hidden provider rule remains to be implemented ([#2328](https://github.com/saschb2b/open-work-work/issues/2328)).
 
 ## Known Pitfalls
 
