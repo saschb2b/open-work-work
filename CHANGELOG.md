@@ -7,6 +7,51 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.16.0 (2026-12-16)
+
+Inspect enemy inventories, split construction orders among workers and get towers firing again in custom maps.
+Earlier saves won’t load in 0.16.0. Finish saved games before updating.
+
+### Highlights
+
+- **Inspect another Hero’s items.** Select a visible ally or enemy and hover over an item to read its tooltip. You can check what an opponent is carrying even without shared control.
+- **Spend several skill points in one visit.** Choose a skill and the menu stays open while you have points left. You can read the next rank’s effects before spending another point.
+- **Share building orders among selected workers.** Select several workers and place a row of Farms. Each new site goes to an available builder, even when you hold Shift.
+- **See where a building won’t fit.** The preview faces the right way as soon as you place it. Red squares show which parts of the site overlap another building.
+- **Send your tank through a gap in the trees.** Right-click a tree canopy in Battle Tanks and green arrows mark the point you clicked. Your tank starts moving sooner on long detours around the trees.
+- **Read small labels above your tank.** The letters in small floating labels now fit their spacing. Watch for the gold Overdrive text above your tank in Battle Tanks.
+- **Browse release highlights in the launcher.** Step through the highlights and click a screenshot to enlarge it. The installed version’s pictures and notes are available offline.
+- **Find changes by topic.** Open the list of changes and choose a topic to see its entries. You can return to the highlights from the same screen.
+
+### Computer players and creeps
+
+- **Computer Heroes can teleport home to defend a town under attack.**
+  They can use Town Portal or a Staff for defense. A Hero hit at 300 life or less can also escape
+  with the Staff, even against a distant attacker.
+- **Computer players now account for obstacles when choosing trees and Farm sites.** Woodcutters follow
+  the original opening orders at both Plunder Isle starts, and the seventh and eighth Farms at the
+  north-east start go to the same sites as in 1.29.2.
+
+### Units, combat and sight
+
+- **Starfall and Death and Decay now hit units at different times.** Each unit takes Death and Decay damage
+  once a second after its first hit. Stars fall at varying intervals, even after loading a saved game.
+- **Scripts can tell which spell a unit was casting when it stopped or died.** A spell's end trigger
+  now sees the interrupted order. The death trigger still sees no active order.
+- **Large groups take turns finding a way out.** Walkers on clear, straight routes can start together sooner than those
+  working around obstacles. Units leaving a crowded spawn step out along the sides and wait for room to turn.
+- **Trained Druids of the Claw and Spirit Walkers now get the right mana when changing form.**
+  Spirit Walkers also trigger spell effects just once and finish switching forms after 0.7 seconds.
+
+### Custom maps and scripts
+
+- **Custom map scripts can finish a pause and resume after a vote.** A map can wake its own script to
+  restart play. In single player, a choice lets the opening turn finish and leaves independent waits
+  intact. Repeated script waits also keep their pace at Normal and Slow game speeds.
+- **Custom towers and armored waves deal and take damage closer to the original game.** Wintermaul's Flare Towers now land splash shots where they aimed, Element TD creeps gain their difficulty armor and Legion TD Crabs die at the low-life threshold.
+- **Towers in Counter-Strike TD and other custom maps keep firing and finish selling during combat.**
+  Towers can use a scout's vision and switch targets after a kill. Idle workers leave passing enemies alone.
+
 ## 0.15.0 (2026-12-15)
 
 Ferry ten Grunts at once, check your Hero’s inventory while shopping and watch a replay through the computer’s eyes.
