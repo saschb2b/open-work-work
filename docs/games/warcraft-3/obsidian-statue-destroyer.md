@@ -72,8 +72,12 @@ still warrants an in-game visual check against retail.
 - **Orb damage ownership**: `Afak` is the mana-paid projectile modifier.
   `S_DestroyerOrbCommitAttack()` adds its `DataA` bonus to the missile only
   after payment; impacts use that snapshot and must not query `Afak` a second
-  time. `ANak` is a distinct neutral/creep passive handled by
-  `S_OrbAnnihilationDamage()` at hit time. These rawcodes must not be conflated.
+  time. Quill Spray (`ANak`) has code `Afak` in TFT AbilityData and uses the same
+  attack procedure with its own mana cost and damage. In 1.29.2 (#2263), copies
+  of a Destroyer with weapon 1 fixed at 40 attacking a paused armor-10 Footman
+  dealt 50 without an orb or with either orb off. Setting the unit's default
+  autocast (`udaa`) to the orb in its ability list (`uabi`) gave 75 for `Afak`
+  and 68.75 for `ANak`, including Magic against Large and armor.
 - **Normal weapon**: `AvengerMissile.mdx`, homing, authored weapon speed 900.
 - **`Afak` Orb of Annihilation**: manual one-shot and autocast use the same
   attack-modifier order, spend authored mana and add `DataA` damage on a

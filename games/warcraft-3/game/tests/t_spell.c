@@ -6405,12 +6405,24 @@ TEST(wc3_spell, creep_orb_of_annihilation_adds_authored_attack_damage) {
     const char slk[] =
         "ID;PWXL;N;EBB;Y2;X3\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\n"
-        "C;Y2;X1;K\"ANak\"\nC;Y2;X2;K\"ANak\"\nC;Y2;X3;K\"19\"\nE\n";
+        "C;Y2;X1;K\"ANak\"\nC;Y2;X2;K\"Afak\"\nC;Y2;X3;K\"19\"\nE\n";
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
-    edict_t *attacker = make_hero(MAKEFOURCC('o','g','r','u'), 100, 0, 0, 0);
+    edict_t *attacker = make_hero(MAKEFOURCC('u','b','s','p'), 100, 100, 0, 0);
+    edict_t *target = alloc_test_unit(FS_SLKKey("hfoo"), 64, 0);
     UnitAbilities_t abilities = { .abilList = "ANak" };
     attacker->data.UnitAbilities = &abilities;
-    T_EQ(S_OrbAnnihilationDamage(attacker, 23), 42);
+    attacker->unit_state->attack1.weapon = WPN_MISSILE;
+    attacker->s.player = 0;
+    target->s.player = 1;
+    target->svflags |= SVF_MONSTER;
+    target->targtype = TARG_GROUND;
+    target->health.value = target->health.max_value = 100;
+    FOR_LOOP(i, 2) ((mapInfo_t *)level.mapinfo)->players[i].playerType = kPlayerTypeHuman;
+    uint32_t code = 0, rank = 0;
+    int bonus = 0;
+    T_ASSERT(G_SetUnitAutocast(attacker, FS_SLKKey("ANak"), true));
+    T_ASSERT(S_DestroyerOrbCommitAttack(attacker, target, &code, &rank, &bonus));
+    T_EQ(23 + bonus, 42);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
@@ -6418,12 +6430,18 @@ TEST(wc3_spell, destroyer_afak_does_not_inherit_creep_anak_passive_bonus) {
     const char slk[] =
         "ID;PWXL;N;EBB;Y2;X3\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\n"
-        "C;Y2;X1;K\"ANak\"\nC;Y2;X2;K\"ANak\"\nC;Y2;X3;K\"19\"\nE\n";
+        "C;Y2;X1;K\"ANak\"\nC;Y2;X2;K\"Afak\"\nC;Y2;X3;K\"19\"\nE\n";
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
     edict_t *attacker = make_hero(MAKEFOURCC('o','g','r','u'), 100, 0, 0, 0);
     UnitAbilities_t abilities = { .abilList = "Afak" };
     attacker->data.UnitAbilities = &abilities;
-    T_EQ(S_OrbAnnihilationDamage(attacker, 23), 23);
+    edict_t *target = alloc_test_unit(FS_SLKKey("hfoo"), 64, 0);
+    target->s.player = 1;
+    target->health.value = target->health.max_value = 100;
+    target->unit_state->armor_value = 0;
+    attacker->unit_state->attack1.type = ATK_HERO;
+    S_ResolveAttackHit(attacker, target, 23);
+    T_FEQ(target->health.value, 77, 0.001f);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 

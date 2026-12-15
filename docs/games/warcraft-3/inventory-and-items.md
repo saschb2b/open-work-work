@@ -1009,10 +1009,11 @@ Gem of True Seeing (`gemt`) carries detector ability `Adt1`; its authored
 `retail_item_effect.gem_of_true_sight_detects_enemies_from_carrier` checks
 detection inside range, outside range, and after dropping the gem.
 
-Vampiric Potion (`pvam` / `AIpv`) and custom unit/hero spell aliases of `AIpv`
+Potion of Vampirism (`vamp` / `AIpv` in TFT ItemData) and custom unit/hero spell aliases of `AIpv`
 apply timed `BuffID` (stock `BIpv`) with `WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT`
 (`DataA`) and `WC3_STATUS_MOD_LIFE_STEAL_PERCENT` (`DataB`) gated by the
-ability's `targs` (`S_ItemLifeSteal`).
+ability's `targs` (`S_ItemLifeSteal`). Armor reduces the flat bonus with the hit.
+At armor 10 a 40-point roll with the potion deals 32.5 in 1.29.2 (#2263).
 
 Orb of Darkness (`odef` / `AIdf`, base `AIsb` with `UnitID1=ANbs`) and direct
 `ANbs` abilities mark enemy targets before lethal primary attack damage via
