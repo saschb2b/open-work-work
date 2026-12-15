@@ -284,6 +284,7 @@ static void goldmine_register_miner(edict_t *worker, edict_t *mine) {
     goldMine_t *gmine = G_AddGoldMine(worker);
     gmine->mine = mine;
     gmine->mine_spawn_time = mine->spawn_time, gmine->entered = G_Time();
+    gmine->waiting_since = 0;
     gmine->restore_invulnerable = G_UnitHasFlag(worker, UNIT_FLAG_INVULNERABLE);
     G_SetUnitFlag(worker, UNIT_FLAG_INVULNERABLE, true);
     worker->s.renderfx |= RF_HIDDEN;
@@ -321,15 +322,42 @@ static void goldmine_deplete(edict_t *mine) {
         mine->svflags |= SVF_DEADMONSTER;
 }
 
+static bool goldmine_waits_for(edict_t const *worker, edict_t const *mine) {
+    return worker->currentmove == &harvestgold_move_wait && worker->goalentity == mine &&
+        S_HarvestRememberedGoalValid(worker, mine);
+}
+
 static void goldmine_wake_waiters(edict_t *mine) {
+    goldMine_t const *membership;
+    uint32_t capacity;
     /* Called immediately after goldmine_deplete; checks mine->inuse so a
      * synchronous G_FreeEdict in die() does not iterate freed memory. */
     if (!mine || !mine->inuse)
         return;
-    FILTER_EDICTS(other, other->goalentity == mine &&
-                  other->currentmove == &harvestgold_move_wait)
-    {
-        harvestgold_minegold(other);
+
+    capacity = S_GoldMineCanHarvest(mine) ? S_GoldMineCapacity(mine) : 0;
+    if (!capacity) {
+        FILTER_EDICTS(worker, goldmine_waits_for(worker, mine))
+            harvestgold_minegold(worker); /* The mine is unavailable. Send each waiter back to stand. */
+        return;
+    }
+
+    membership = G_GetGoldMine(mine);
+    while (!membership || membership->occupants < capacity) {
+        edict_t *oldest = NULL;
+        uint32_t oldest_age = 0;
+        FILTER_EDICTS(worker, goldmine_waits_for(worker, mine)) {
+            goldMine_t const *waiting = G_GetGoldMine(worker);
+            if (!waiting) continue;
+            uint32_t const age = G_Time() - waiting->waiting_since;
+            if (!oldest || age > oldest_age) {
+                oldest = worker;
+                oldest_age = age;
+            }
+        }
+        if (!oldest) return;
+        harvestgold_minegold(oldest);
+        membership = G_GetGoldMine(mine);
     }
 }
 
@@ -688,7 +716,9 @@ void harvestgold_walkback(edict_t *ent) {
 }
 
 void harvestgold_wait(edict_t *ent) {
+    if (ent->currentmove == &harvestgold_move_wait) return;
     unit_setmove(ent, &harvestgold_move_wait);
+    G_AddGoldMine(ent)->waiting_since = G_Time();
 }
 
 void harvest_gold_start(edict_t *self, edict_t *target) {

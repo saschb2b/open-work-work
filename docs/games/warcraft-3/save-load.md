@@ -223,6 +223,10 @@ The Inferno thinker's `goalentity` points to the hidden Infernal and `damage` an
 caster lifetime serials. Reloading preserves the handle and landing deadline without firing SUMMON again.
 `wc3_spell.inferno_dreadlord_summon_precedes_impact_and_round_trips_save` checks that boundary.
 
+Version 277 (browser 137) stores `goldMine_t.waiting_since` with each waiting worker (#2042). The move state and
+remembered mine already persist. The arrival time preserves the order of pending admissions after reload.
+`wc3_gold_mine_admission.crossed_arrival_stays_in_order_after_save` saves one worker mining and two waiting.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

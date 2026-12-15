@@ -2299,6 +2299,7 @@ typedef struct {
     float pace;
     uint32_t paced_at;
     uint32_t entered; /* worker-owned: the level time in ms it entered the mine, which it leaves Agld's duration later */
+    uint32_t waiting_since; /* worker-owned: the level time in ms it reached a full mine */
 } goldMine_t;
 
 /* Haunted/Entangled mine overlay state; the original mine remains the gold reservoir. */
