@@ -730,14 +730,6 @@ float G_GetTimeOfDay(void) {
     return G_AppliedTimeOfDay();
 }
 
-/* The next clock step fires time-of-day events from the applied value. Creeps
- * wake inside the call (#1406, see G_WakeCreepsIfDay). */
-void G_SetTimeOfDay(float value) {
-    level.timeofday.pending = value;
-    level.timeofday.pending_valid = true;
-    G_WakeCreepsIfDay();
-}
-
 void G_SuspendTimeOfDay(bool suspended) {
     level.timeofday.suspended = suspended;
 }
@@ -839,7 +831,6 @@ void G_AdvanceDayClock(double seconds) {
         float const old = G_AppliedTimeOfDay();
         level.timeofday.elapsed = level.timeofday.pending * length / game.constants.gameDayHours;
         level.timeofday.pending_valid = false;
-        level.timeofday.advanced = false;
         G_CheckTimeOfDayEvents(old, G_GetTimeOfDay());
     }
     if (seconds <= 0 || level.timeofday.suspended) return;

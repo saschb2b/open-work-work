@@ -18,11 +18,12 @@ typedef struct {
     float scale; /* zero-initialized maps use the default rate of 1 */
     bool pending_valid;
     bool suspended;
-    bool advanced; /* apply running cutoffs after a natural tick outside a scripted boundary window */
+    bool advanced; /* select running cutoffs, including a jump that keeps the pre-transition phase */
     falseTimeofday_t false_time;
 } timeOfDay_t;
 
 bool G_IsNight(void);
+void G_SetScriptTimeOfDay(float value);
 void G_AdvanceDayNight(float before);
 void G_AdvanceDayClock(double seconds);
 void G_SetTimeOfDayScale(float scale);

@@ -1655,7 +1655,9 @@ static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
         if (turn && G_Time() > cast->phase_end && !spell_cast_thinker_faces(thinker, caster)) unit_facegoal(caster);
         if (!spell_cast_thinker_faces(thinker, caster)) return false;
         cast->phase = CAST_POINT;
-        cast->phase_end = G_Time() + spell_cast_ms(caster, thinker->class_id, cast->source_item, false);
+        /* #2172: already-facing Healing Ward orders 25 ms apart landed together at the frame's cast point. */
+        uint32_t const at = thinker->class_id == MAKEFOURCC('A','h','w','d') ? S_CastTime() : G_Time();
+        cast->phase_end = at + spell_cast_ms(caster, thinker->class_id, cast->source_item, false);
         unit_setmove(caster, &spell_cast_move);
         caster->goalentity = spell_cast_goal(thinker);
         /* A unit target's events name where it stood now, as the cast begins, to its cut ENDCAST (#1485); a tree's
