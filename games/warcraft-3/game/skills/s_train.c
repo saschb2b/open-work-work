@@ -1,7 +1,7 @@
 #include "s_skills.h"
+#include "s_train_refund.h"
 #include "units/production_tick.h"
 
-#define WC3_TRAIN_REFUND_RATE 1.0 // fraction; 1.29.2's Misc TrainRefundRate; used when the data has no key
 #define WC3_RESEARCH_REFUND_RATE 1.0 // fraction; 1.29.2's Misc ResearchRefundRate; used when the data has no key
 #define WC3_REVIVE_REFUND_RATE 1.0 // fraction; 1.29.2's Misc ReviveRefundRate; used when the data has no key
 #define WC3_MAX_REVIVE_GOLD 700 // gold; 1.29.2's Misc HeroMaxReviveCostGold; used when the data has no key
@@ -117,30 +117,6 @@ static intptr_t SacrificeQueueMessage(edict_t *producer, edict_t *item, abilityM
     return S_AbilityMessage(producer, msg, &call);
 }
 
-static void RefundTrainingCost(edict_t *item) {
-    player_t *player;
-    UnitBalance_t const *balance;
-    int32_t gold, lumber;
-
-    if (!item || !item->data.UnitBalance) return;
-    player = G_GetPlayerByNumber(item->s.player);
-    if (!player) return;
-    /* A hero bought with a token gives the token back, not the gold and lumber it never cost. */
-    if (G_UnitHasFlag(item, UNIT_FLAG_TRAINING_TOKEN)) {
-        player->stats[PLAYERSTATE_RESOURCE_HERO_TOKENS]++;
-        return;
-    }
-    balance = item->data.UnitBalance;
-    /* All of the cost came back whatever Misc said; TrainRefundRate ("currently applied regardless of location in
-     * queue") sets the share. */
-    gold = (int32_t)player->stats[PLAYERSTATE_RESOURCE_GOLD] +
-        G_CancelRefund("TrainRefundRate", WC3_TRAIN_REFUND_RATE, balance->goldCost);
-    lumber = (int32_t)player->stats[PLAYERSTATE_RESOURCE_LUMBER] +
-        G_CancelRefund("TrainRefundRate", WC3_TRAIN_REFUND_RATE, balance->lumberCost);
-    player->stats[PLAYERSTATE_RESOURCE_GOLD] = G_ClampResource(gold);
-    player->stats[PLAYERSTATE_RESOURCE_LUMBER] = G_ClampResource(lumber);
-}
-
 /* A hero trained from an altar receives one runtime name from the authored
  * Propernames list. Store the choice on the hero so simultaneous heroes of
  * the same type can keep different names for the duration of the game. */
@@ -253,6 +229,7 @@ static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refu
     edict_t *item;
     edict_t *next;
     gameClient_t *client;
+    trainingRefund_t deferred_refund = {0};
 
     if (!producer) return false;
     item = producer->build;
@@ -277,7 +254,7 @@ static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refu
         /* The input Acolyte was not charged and the owner restores it; Train
          * refunds only the resulting unit's authored cost, matching Warsmash. */
         SacrificeQueueMessage(producer, item, A_QUEUE_CANCEL);
-        if (refund) RefundTrainingCost(item);
+        if (refund) S_RefundTrainingCost(S_TrainingRefund(item));
         G_ClearUnitFood(item);
     } else if (G_UnitIsResearching(item)) {
         uint32_t const upgrade_id = G_GetResearch(item)->upgrade;
@@ -295,7 +272,11 @@ static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refu
          * event queue drop both events, so no train-cancel trigger ever ran. */
         G_PublishEventWithValue(producer, EVENT_PLAYER_UNIT_TRAIN_CANCEL, NULL, (int32_t)item->class_id);
         G_PublishEventWithValue(producer, EVENT_UNIT_TRAIN_CANCEL, NULL, (int32_t)item->class_id);
-        if (refund) RefundTrainingCost(item);
+        if (refund) {
+            trainingRefund_t const cost = S_TrainingRefund(item);
+            if (activate_next && (cost.gold || cost.lumber)) deferred_refund = cost;
+            else S_RefundTrainingCost(cost);
+        }
         G_ClearUnitFood(item);
     }
     G_FreeEdict(item);
@@ -310,6 +291,17 @@ static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refu
         /* A new ordinary-training head becomes active immediately. Research
          * and revival do not reserve Food Used. */
         ReserveTrainingFood(producer, producer->build);
+    }
+    if (deferred_refund.player) {
+        edict_t *head = producer->build;
+        uint32_t const producer_serial = producer->serial;
+        uint32_t const head_serial = head ? head->serial : 0;
+        /* Retail runs the train-cancel triggers before returning the paid resources (#1892). The removed item is
+         * already retired, so a trigger can cancel or enqueue an order without acting on that item again. */
+        G_RunEventsNow();
+        S_RefundTrainingCost(deferred_refund);
+        if (!producer->inuse || producer->serial != producer_serial || G_IsDeferredFree(producer) ||
+            producer->build != head || (head && head->serial != head_serial)) return true;
     }
     if (producer->build && !prev && activate_next) ProductionStarted(producer); /* the next item starts now */
     return true;
