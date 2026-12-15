@@ -5,6 +5,7 @@
 #include "s_shadowmeld.h"
 
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
+bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at);
 
 #define AURA_UPDATE_MS 2000 // milliseconds; retail aura refresh interval; used to throttle recipient recalculation
 

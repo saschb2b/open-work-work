@@ -2088,7 +2088,12 @@ static void unit_changeangle_for_radius_policy(edict_t *self, float radius,
     if (move_idle_detour_steer(self, &self->goalentity->s.origin2, radius, blocked_flags, policy))
         return;
 
-    if (CM_LineIsPathableForRadiusFlags(&self->s.origin2, &self->goalentity->s.origin2, radius, blocked_flags)) {
+    /* A building blocks its own centre. If the open part of the line reaches attack range, steering to a
+     * flow-field seed instead pulled an attacker off its approach and around to a corner (#1865). */
+    bool const building = move_chasing(self) && G_UnitIsStructure(self->goalentity);
+    vec2_t last;
+    if (CM_TracePathableLine(&self->s.origin2, &self->goalentity->s.origin2, radius, blocked_flags, building ? &last : NULL) ||
+        (building && S_AttackCanReachFrom(self, &last))) {
         move_local_route_clear(self);
         self->movement->flow_direct = true;
         dir = to_goal;

@@ -104,6 +104,7 @@ bool CM_TerrainPointIsWalkable(vec2_t const *location);
 bool CM_TerrainPointIsSwimmable(vec2_t const *location);
 bool CM_LineIsWalkableForRadius(vec2_t const *a, vec2_t const *b, float radius);
 bool CM_LineIsPathableForRadiusFlags(vec2_t const *a, vec2_t const *b, float radius, uint8_t blocked_flags);
+bool CM_TracePathableLine(vec2_t const *a, vec2_t const *b, float radius, uint8_t blocked_flags, vec2_t *last);
 /* A bounded local A* route. The caller owns the waypoint array and may
  * continue a PARTIAL prefix with another query or a shared flow field.
  * COMPLETE means A* reached the legal (possibly corrected) navigation goal,
