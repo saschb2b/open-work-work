@@ -214,6 +214,7 @@ static bool aura_cache_hard[MAX_ENTITIES]; /* the recipient or ability data chan
 static bool aura_cache_potion_hidden[MAX_ENTITIES]; /* only Brilliance is cached for this recipient */
 static uint32_t aura_cache_owner_seen[MAX_ENTITIES], aura_cache_owner_generation; /* ability/item ownership */
 static uint32_t aura_cache_next_update[MAX_ENTITIES];
+static uint32_t aura_removed[MAX_ENTITIES]; /* Cache columns cleared by script until the next regular check. */
 static uint32_t aura_cache_generation[MAX_ENTITIES];
 static uint32_t aura_cache_last_time = UINT_MAX;
 #ifdef BZ_TESTS
@@ -772,6 +773,7 @@ void G_ResetHeroPassiveCaches(void) {
     memset(regen_visual_next_update, 0, sizeof(regen_visual_next_update));
     memset(regen_value_ability_data, 0, sizeof(regen_value_ability_data));
     memset(aura_cache, 0, sizeof(aura_cache));
+    memset(aura_removed, 0, sizeof(aura_removed));
     memset(aura_cache_misses, 0, sizeof(aura_cache_misses));
     memset(aura_cache_src, 0, sizeof(aura_cache_src));
     memset(aura_cache_serial, 0, sizeof(aura_cache_serial));
@@ -1384,6 +1386,7 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
         aura_cache_owner_seen[unit->s.number] != aura_cache_owner_generation) {
         bool const due = level.time >= aura_cache_next_update[unit->s.number];
         bool const hard = aura_cache_hard[unit->s.number];
+        if (due || hard) aura_removed[unit->s.number] = 0;
         float old[sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
         memcpy(old, aura_cache[unit->s.number], sizeof(old));
         memset(aura_cache[unit->s.number], 0, sizeof(aura_cache[unit->s.number]));
@@ -1398,6 +1401,7 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
             FOR_LOOP(j, sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)) {
                 auraAbilityRef_t const ability = source->combat[j];
                 abilityLevel_t const *row;
+                if (aura_removed[unit->s.number] & (1u << j)) continue;
                 if (!ability.alias) continue;
                 if (hidden_devotion && ability.alias != ID_DEVOTION_AURA) continue;
                 if (S_TimedAuraSourceOwns(aura, ability.alias)) continue;
@@ -1460,6 +1464,7 @@ static uint32_t hero_aura_recipient_code(auraAbilityRef_t ability, uint32_t base
 static heroAuraPresentation_t hero_aura_presentation(edict_t *unit, uint32_t base_code) {
     heroAuraPresentation_t result = {0};
 
+    if (aura_removed[unit->s.number] & (1u << aura_cache_slot(base_code, 1))) return result;
     if (!hero_aura_recipient_active(unit, base_code)) return result;
     if (base_code == ID_BRILLIANCE && unit->mana.max_value <= 0.0f) return result;
     if (base_code == ID_VAMPIRIC_AURA && !aura_unit_has_melee_attack(unit)) return result;
@@ -1663,6 +1668,31 @@ uint32_t S_EnduranceAuraBuff(edict_t *unit) { return hero_timed_aura_buff(unit, 
 uint32_t S_VampiricAuraBuff(edict_t *unit) { return recipient_buff(vampiric_recipient_buff, unit); }
 uint32_t S_ThornsAuraBuff(edict_t *unit) { return recipient_buff(thorns_recipient_buff, unit); }
 uint32_t S_TrueshotAuraBuff(edict_t *unit) { return recipient_buff(trueshot_recipient_buff, unit); }
+
+/* #2044: removing just the icon left the stat bonus live. Clear every column of each visible family
+ * and keep presentation scans from restoring it before the recipient's regular aura check. */
+void S_RemoveAuraBuffs(edict_t *unit) {
+    if (!unit || !unit->inuse || !S_CountAuraBuffs(unit)) return;
+    uint32_t const n = unit->s.number;
+    S_RemoveTimedAuras(unit);
+    if (recipient_buff_serial[n] == unit->serial) {
+        FOR_LOOP(i, HERO_AURA_CACHE_KEYS) {
+            uint32_t const code = aura_cache_keys[i].code;
+            if (!((code == ID_BRILLIANCE && brilliance_recipient_buff[n]) ||
+                  (code == ID_DEVOTION_AURA && devotion_recipient_buff[n]) ||
+                  (code == ID_UNHOLY_AURA && unholy_recipient_buff[n]) ||
+                  (code == ID_ENDURANCE_AURA && endurance_recipient_buff[n]) ||
+                  (code == ID_VAMPIRIC_AURA && vampiric_recipient_buff[n]) ||
+                  (code == ID_THORNS_AURA && thorns_recipient_buff[n]) ||
+                  (code == ID_TRUESHOT_AURA && trueshot_recipient_buff[n]))) continue;
+            aura_cache[n][i] = 0;
+            aura_cache_misses[n][i] = 0;
+            aura_removed[n] |= 1u << i;
+        }
+    }
+    S_UpdateHeroAuraEffects(unit);
+    G_InvalidateUnitInfoPanel(unit);
+}
 
 float S_BrillianceManaRegen(edict_t *unit) { return hero_aura_bonus(unit, ID_BRILLIANCE, 1); }
 float S_DevotionArmorBonus(edict_t *unit) { return hero_timed_aura_bonus(unit, TIMED_AURA_DEVOTION, 1); }

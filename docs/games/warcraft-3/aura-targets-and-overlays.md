@@ -188,7 +188,17 @@ Fire counts as two with the positive aura filter and one with the positive magic
 the measured Devotion effect and armor in the calling callback. The provider keeps its established contact. In
 the 50 ms probe, a removal at 1.00 s reapplied at the 2.05 s provider refresh. The filtered removal also cleared
 Inner Fire when both were present. Dispel Magic removed Inner Fire and left Devotion active on both the mixed
-and aura-only recipients. This count and removal support covers the timed stock Devotion effect.
+and aura-only recipients.
+
+The daylight Lost Temple probe `tools/parity/probes/aura-buff-filters.j` checks all seven Hero auras and Ancient
+Janggo separately. In 1.29.2 each recipient had one positive aura buff, zero with the magical filter, zero
+immediately after filtered removal at 1 s and one again at 2.5 s. The three speed grants dropped from 297 to
+270 and returned to 297 (rounded). Use daylight so Shadowmeld does not hide the Trueshot provider.
+
+`S_CountAuraBuffs` reads the same family getters as the buff-level native. `S_RemoveAuraBuffs` releases the
+timed grants while preserving provider contacts. For cached grants it clears each affected data column and
+holds the icon and values off until the regular cache refresh. That temporary mask follows the cache lifetime
+and is rebuilt on load. Spiked Carapace is a personal passive outside the seven aura families.
 
 The scenery bug made recipient art appear under crates and trees. The recipient
 regression runs `monster_think` on a friendly unit and two static destructables,

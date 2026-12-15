@@ -128,10 +128,7 @@ timedAuraEffect_t const *S_TimedAuraEffect(edict_t *unit, timedAuraFamily_t fami
     return NULL;
 }
 
-void S_RemoveTimedDevotionAura(edict_t *unit) {
-    if (!S_TimedAuraEffect(unit, TIMED_AURA_DEVOTION)) return;
-    /* Keep the provider's established contact so the next refresh reapplies the effect. */
-    G_GetTimedAuraRecipient(unit)->effect[TIMED_AURA_DEVOTION].expires = 0;
-    S_UpdateHeroAuraEffects(unit);
-    G_InvalidateUnitInfoPanel(unit);
+/* Keep established contacts so the next provider refresh grants Devotion and Janggo again. */
+void S_RemoveTimedAuras(edict_t *unit) {
+    if (G_GetTimedAuraRecipient(unit)) G_FreeTimedAuraRecipient(unit);
 }

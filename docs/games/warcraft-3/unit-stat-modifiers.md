@@ -160,6 +160,11 @@ before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without 
   a format 18 map (`tools/parity/probes/set-unit-move-speed.j`): a Footman set to 0, 50, 100 or 149 reads 150 from
   `GetUnitMoveSpeed` and walks 150 a second; 450, 522 or 600 read and walk 400; 200, 270 and 400 stay. The setter
   stored the number as it came, so a Footman set to 0 read 0 and walked on at its type's 270. A type without a speed keeps the number it is given (not measured).
+- **Writing the current speed sets a new base** (#1877). In `tools/parity/probes/speed-round-trip.j` on Lost
+  Temple, both 1.29.2 and the engine read 297 for a Footman under Endurance Aura, 326.7 immediately after
+  `SetUnitMoveSpeed(u, GetUnitMoveSpeed(u))`, and 297 after the aura expired. Under Slow the three reads
+  were 150, 150 and 150. One-second eastward displacements with and without the modifiers were 327 and 288
+  for Endurance, 146 and 150 for Slow in retail. Native recorded 327 and 297, 137 and 150 respectively.
 - **A unit that cannot move keeps 0.** The minimum is not applied to a unit without a speed (a building), nor to one
   an effect holds through its speed: Aerial Shackles' `Bmlt` and Purge's pause make the speed 0 (any bonus aside) while
   `S_UnitCanTranslate` is false. A unit that is only slowed to nothing (modifiers of -100% or more) can still
