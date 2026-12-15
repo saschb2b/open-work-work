@@ -91,6 +91,17 @@ with those frames. Dynamic fields use replicated state bindings or updated serve
 In-game dialogs use `svc_window`. Do not create ConsoleUI controllers or player-state callbacks in the menu library.
 See [the exclusive menu/HUD boundary](architecture/ui-system.md).
 
+In a 1024×768 TFT run on 1.29.2, selecting an Archmage and calling `PauseUnit(u, true)` emptied the command
+grid while the portrait and inventory stayed visible. Selecting a Footman and then the paused Archmage gave
+the same empty grid. Resuming the selected Hero restored all six buttons. `G_PauseUnit` invalidates the
+viewers' cards on each transition and `Get_Commands_f` clears the layer for a script pause. This measurement
+says nothing about orders issued by scripts.
+
+The Footman had a blank line under its name. The Abomination showed the Undead classification there.
+`WriteSimpleUnitHeader` uses `SimpleClassValue` for this line after timed status and Hero text take precedence.
+Check `tools/oww.py data slk UnitBalance uabo type` and `tools/oww.py data cat Units/UnitGlobalStrings.txt`.
+Both editions provide `[Categories]` → `UndeadClass`. Run `tools/oww.py test wc3-engine 'wc3_selection_hud.*'`.
+
 ## stb_fdf.h Pattern
 
 - `stb_fdf.h` is the shared declarations-only header for FDF types (`FRAMEDEF`, enums, bind macros) and API declarations (`UI_ParseFDF`, `UI_DrawFrames`, etc.).

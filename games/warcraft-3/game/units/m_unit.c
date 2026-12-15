@@ -970,6 +970,8 @@ static bool unit_issued_order_lifetime_valid(edict_t const *self) {
  * idle beat again; 1.29.2's creep Paladin paused until 4 s lit its camp mate at 7.008 s, not on the beat from its
  * creation. */
 void G_PauseUnit(edict_t *unit, bool flag) {
+    /* A retained selection otherwise keeps the previous command card through pause or resume (#2401). */
+    if (G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED) != flag) G_InvalidateUnitCommands(unit);
     if (!flag && G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED) && unit->unit_state) unit->unit_state->unpaused = level.time;
     if (!flag) G_SetUnitFlag(unit, UNIT_FLAG_PAUSED_STRENGTH_REGEN | UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN, false);
     G_SetUnitFlag(unit, UNIT_FLAG_SCRIPT_PAUSED, flag);
