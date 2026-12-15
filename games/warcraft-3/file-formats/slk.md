@@ -92,7 +92,7 @@ The parser-owned row list remains the compatibility representation for INI files
 - `UberSplatData.slk`
 - `UnitAckSounds.slk`
 
-Every typed row contains its source FOURCC and every ROC/TFT column. Native column names exist only in the DDX schemas; C members use semantic names such as `agilityPerLevel`. Optional `slkField_t.id` object-data IDs are readable four-character strings rather than packed integer constants. `slk_stores[]` in `games/warcraft-3/game/g_metadata.c` initializes the public `g_UnitBalance`, `g_UnitWeapons`, and corresponding per-SLK arrays and indexes once. Production retains no raw source pointer in the registry. `ShutdownUnitData` frees the typed strings, arrays, and indexes.
+Every typed row contains its source FOURCC and every ROC/TFT column. Native column names exist only in the DDX schemas. C members use semantic names such as `agilityPerLevel`. Optional `slkField_t.id` object-data IDs are readable four-character strings. `slk_stores[]` in `games/warcraft-3/game/core/g_metadata.c` initializes the public `g_UnitBalance`, `g_UnitWeapons`, and corresponding per-SLK arrays and indexes once. Production retains no raw source pointer in the registry. `ShutdownUnitData` frees the typed strings, arrays, and indexes.
 
 Spawned entities bind immutable pointers to their rows once in `SP_CallSpawn`, so gameplay uses `unit->balance->agilityPerLevel`, `unit->ui->modelFile`, or `unit->weapons->attack2.damageBase`. The mutable values derived at spawn remain in `unit->runtime`; this is separate from the immutable `UnitBalance_t`. Code that only has a FOURCC uses `G_UnitBalance(id)` and the other indexed lookup functions. Typed passthrough `UNIT_*`, `ITEM_*`, and `DESTRUCTABLE_*` macros are not part of this path; only Profile/INI fields remain macro-backed.
 
@@ -177,5 +177,5 @@ E
 | `games/warcraft-3/sheet/parser.c` | Token parser helpers |
 | `games/warcraft-3/sheet/sheet.c` | SLK parser and row accessor |
 | `common/shared.h` | `sheetRow_t`, `sheetField_t` type definitions |
-| `games/warcraft-3/game/g_metadata.c` | Unit metadata lookups from SLK tables |
+| `games/warcraft-3/game/core/g_metadata.c` | Unit metadata lookups from SLK tables |
 | `games/warcraft-3/game/core/g_spawn.c` | Unit spawning using SLK data |

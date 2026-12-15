@@ -974,7 +974,7 @@ static intptr_t unit_dispatch_authored_abilities(edict_t *ent, abilityMsg_t msg,
     uint32_t seen[MAX_ABILITIES * 2 + MAX_HERO_ABILITIES] = {0}, count = 0;
     uint32_t const capacity = sizeof(seen) / sizeof(*seen);
     bool handled = false;
-    intptr_t sum = 0; /* a summed query's total (A_LIFE_REGEN) */
+    intptr_t sum = 0; /* a summed query's total */
 
     if (!ent) return ABILITY_ORDER_UNHANDLED;
     if (include_channel && msg == A_MOVE_LEAVE && G_GetChannel(ent) && G_GetChannel(ent)->code) {
@@ -1028,7 +1028,7 @@ static intptr_t unit_dispatch_authored_abilities(edict_t *ent, abilityMsg_t msg,
         if (ent->unit_state->ranks[i].level && ent->unit_state->ranks[i].code)
             DISPATCH_AUTHORED_ABILITY(ent->unit_state->ranks[i].code, false);
 #undef DISPATCH_AUTHORED_ABILITY
-    return msg == A_LIFE_REGEN ? sum : handled;
+    return msg == A_LIFE_REGEN || msg == A_ARMOR_BONUS ? sum : handled;
 }
 
 /* Engine-owned policies opt into generic lifecycle/order notifications on their registry row. */
@@ -1125,6 +1125,11 @@ void S_UnitAbilityMoveLeave(edict_t *ent, abilityProc_t next_move_proc) {
 /* The life a second ent's own abilities give it now (Stone Form's DataE), each answering A_LIFE_REGEN in milli-HP. */
 float S_UnitAbilityLifeRegen(edict_t *ent) {
     return ent ? (float)unit_dispatch_authored_abilities(ent, A_LIFE_REGEN, NULL, false, false, false) / 1000.0f : 0.0f;
+}
+
+/* A ranked ability can also appear on the unit's own list. Dispatch visits each owned alias once. */
+float S_UnitAbilityArmor(edict_t *ent) {
+    return (float)unit_dispatch_authored_abilities(ent, A_ARMOR_BONUS, NULL, false, false, false);
 }
 
 bool S_UnitAbilityMoveArrive(edict_t *ent) {

@@ -41,12 +41,25 @@ Priestess 19).
 - `G_UnitLaunchOrigin` (`games/warcraft-3/game/units/g_monster.c`) stores the launch point in model space: `launchY` on +X
   (ahead), `launchX` on -Y. `throw_missile` (`skills/s_attack.c`) carries it through `M_GetEntityMatrix`, the drawn
   model's matrix (turn, scale) on purpose.
-- `fire_rocket` ends with `G_LaunchMissile` (`g_phys.c`) for a homing missile: its first `SV_Physics_Toss` step runs
+- `fire_rocket` ends with `G_LaunchMissile` (`g_phys.c`) for homing and non-homing Missile Splash shots. The first `SV_Physics_Toss` step runs
   at the damage point. That step hits a target within one frame's flight (`Missilespeed` x 0.1 s) at once, and
   otherwise moves it one frame. `G_RunEntity` skips the missile on that frame (`spawn_time`), so it steps once a frame
   from then on. Flight is therefore whole frames, hit on the frame its remaining distance is under one step.
 - Artillery and line weapons aimed at a point (`AI_PROJECTILE_FIXED_TARGET`) still take their first step in
   `G_RunEntities`, on the launch frame or the next.
+
+For a non-homing Missile Splash attack, `splash_aim` stores the point reached on the first 5 ms
+flight step past the intercept. To measure it in [Wintermaul](tower-defense.md), put paused scouts
+one unit apart along the shot and record each damage band. With a speed of 1,800, aims at 396, 398,
+400, 402 and 404 all centred on 405 in 1.29.2. Aims at 405, 406 and 407 centred on 414. At 540 the
+centre was 549. A scout with zero collision six units from the centre still took full damage in
+the five-unit ring. Pausing a moving scout after release left the same bystanders in the blast.
+
+The simulation runs at 100 ms. At impact, `SV_Physics_Toss` passes the fraction of the last step
+to `S_ResolveSplashProjectile`. Read each walker's position along its move for that fraction.
+Using its end position could put it almost 20 units past the impact and turn a full hit into a
+quarter hit. The estimate uses the straight-line heading at release. The probes cover a level
+lane and leave precision on slopes and turns unmeasured.
 
 Before [#1538](https://github.com/saschb2b/open-work-work/issues/1538), `launchY` went to the unit's side, and a new
 missile was stepped on its launch frame or the next as its edict came after its shooter's or before. The Firelord's

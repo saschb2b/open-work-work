@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 292 (browser 152) stores `artillery_t.fixed_splash` on shots in flight. A non-homing
+Missile Splash shot shares the saved destination and target identity with artillery but retains
+its own damage rules if the target moves. `wc3_tower_splash.keeps_the_aim_point_across_a_save`
+checks impact after loading. The version guard rejects native 291, browser 151 and earlier saves.
+
 Version 291 (browser 151) registers `S_ChannelPulseThink` for Death and Decay and Starfall.
 Each private helper retains its area and recipient identities and its next simulation deadline
 in `freetime`. The area thinker keeps the random state in `variation`. Loading between hits

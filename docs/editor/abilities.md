@@ -31,7 +31,7 @@ dialogs, edits and undo are the Object Editor's own code, and the per-level rows
   type and 6 at a level their field does not have (a leveled field at level 0); 41 custom abilities are of a base
   no table lists. **`war3map.w3h`** in 30 maps: 3,721 modifications of 252 changed standard and 667 custom buffs
   (637 with World Editor's ids, `B` and three characters), all on a field, in its type.
-- **The game** plays what the tab writes (`G_SetMapAbilityOverrides`, `games/warcraft-3/game/g_metadata.c`): a
+- **The game** plays what the tab writes (`G_SetMapAbilityOverrides`, `games/warcraft-3/game/core/g_metadata.c`): a
   custom ability has its base's mechanics, `alev` levels, and at each level the map's Data fields (by data pointer),
   mana cost, cooldown and the like; a level the map leaves alone is its base's, and the base is the map's own
   changed standard ability when it changed one. A map's buffs are read there too (`war3map.w3h`, the custom buffs

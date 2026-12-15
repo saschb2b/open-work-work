@@ -2265,7 +2265,7 @@ float G_UnitArmorValue(edict_t const *ent) {
     return armor + unit_status_modifier_total(ent, WC3_STATUS_MOD_ARMOR_FLAT) +
         S_DevotionArmorBonus((edict_t *)ent) + S_SpikedArmorBonus(ent) +
         S_FrenzyArmorDelta(ent) + S_BarkskinArmorBonus(ent) +
-        S_ManaFlareArmorBonus(ent);
+        S_ManaFlareArmorBonus(ent) + S_UnitAbilityArmor((edict_t *)ent);
 }
 
 

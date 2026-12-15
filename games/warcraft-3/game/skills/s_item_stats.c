@@ -8,10 +8,6 @@ static void apply_attack(edict_t *unit, float amount) {
     G_ApplyTemporaryAttackDamageBonus(unit, amount);
 }
 
-static void apply_defense(edict_t *unit, float amount) {
-    G_ApplyTemporaryArmorBonus(unit, amount);
-}
-
 static void apply_life(edict_t *unit, float amount) {
     G_ApplyTemporaryMaxHealthBonus(unit, amount);
 }
@@ -60,10 +56,22 @@ static bool S_ItemBonusMessage(abilityMsg_t msg) {
     }
 
 BZ_ITEM_BONUS_PROC(AbilityAttackBonus, apply_attack)
-BZ_ITEM_BONUS_PROC(AbilityDefenseBonus, apply_defense)
 BZ_ITEM_BONUS_PROC(AbilityMaxLifeBonus, apply_life)
 BZ_ITEM_BONUS_PROC(AbilityMaxManaBonus, apply_mana)
 BZ_ITEM_BONUS_PROC(AbilityLifeRegenBonus, apply_life_regen)
+
+/* Element TD gives AIde directly to the creep. Applying rank one on enable missed spawn and rank changes,
+ * then subtracted armor the unit never received. Only items enter the pickup/drop ledger. */
+BZ_ABILITY_PROC(CAbilityDefenseBonus) {
+    if (msg != A_ARMOR_BONUS && msg != A_ITEM_ADD && msg != A_ITEM_REMOVE)
+        return CAbilityPassive(ent, msg, call);
+    if (!ent || !call || !call->item) return false;
+    uint32_t const code = call->item->code;
+    if (msg == A_ARMOR_BONUS) return (intptr_t)S_SpellData(code, S_SpellLevel(ent, code), 1);
+    float const amount = S_SpellData(code, 1, 1);
+    G_ApplyTemporaryArmorBonus(ent, msg == A_ITEM_ADD ? amount : -amount);
+    return true;
+}
 
 /* Held bonuses that a resolver combines rather than a ledger adds: DataA of the actual alias becomes a passive
  * modifier on the holder, in the family of the implementation code so a map's custom Boots compete with stock

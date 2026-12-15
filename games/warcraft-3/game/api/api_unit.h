@@ -1,4 +1,5 @@
 #include "units/acquisition.h"
+#include "units/death_timing.h"
 #include "units/hero_level.h"
 #include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
@@ -271,8 +272,6 @@ uint32_t ShowUnit(jass_t *j) {
     return 0;
 }
 
-#define JASS_UNIT_MIN_LIFE 0.405f // life points; retail SetUnitState kills a live unit at or below this value
-
 uint32_t SetUnitState(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     UNITSTATE *whichUnitState = jass_checkhandle(j, 2, "unitstate");
@@ -282,7 +281,7 @@ uint32_t SetUnitState(jass_t *j) {
     if (*whichUnitState == WC3_UNIT_STATE_LIFE) {
         bool const was_dead = M_IsDead(whichUnit);
         newVal = MIN(newVal, whichUnit->health.max_value);
-        if (!was_dead && newVal <= JASS_UNIT_MIN_LIFE && whichUnit->die) {
+        if (!was_dead && newVal <= UNIT_MIN_LIFE && whichUnit->die) {
             G_JassUnitStateDeath(whichUnit);
             return 0;
         }
