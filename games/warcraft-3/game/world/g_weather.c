@@ -116,25 +116,38 @@ static bool G_ClientVertexColor(edict_t *client_ent, edict_t const *unit, color3
     return true;
 }
 
+/* Most snapshots have no recent Smart target. Check the player's eight slots once before the edict walk. */
+static bool G_HasTargetTints(edict_t const *ent) {
+    uint32_t const player = ent && ent->client ? ent->client->ps.number : MAX_PLAYERS;
+    if (player >= MAX_PLAYERS) return false;
+    FOR_LOOP(i, WC3_TARGET_TINTS) {
+        targetTint_t const *t = &level.target_tints[player][i];
+        if (t->entity && G_Time() - t->start < ENTITY_INDICATOR_LIFETIME) return true;
+    }
+    return false;
+}
+
 /* Keep the whole set in edict order. If unit tints overflow, the camp-only pass skips unit colour and
- * detection queries. DotA 6.83c otherwise lost every camp's difficulty colour (#1096). */
+ * detection queries. DotA 6.83c otherwise lost every camp's difficulty colour (#1096). Both sets are
+ * all-or-nothing, so return capacity + 1 on overflow instead of evaluating thousands of discarded colours. */
 static uint32_t G_StageTints(edict_t *ent, uint8_t *data, uint32_t capacity, bool camps_only) {
     uint32_t count = 0;
+    bool const targets = !camps_only && G_HasTargetTints(ent);
     FOR_LOOP(i, globals.num_edicts) {
         edict_t const *unit = &g_edicts[i];
         color32_t color;
         if (G_MinimapMarkerTint(unit, &color)) {
             if (ent && ent->client && !G_SnapshotCanSeeEntity(ent->client->ps.number, unit)) continue;
-        } else if (camps_only || (!G_TargetTintColor(ent, unit, &color) && !G_ClientVertexColor(ent, unit, &color))) {
-            continue;
+        } else {
+            if (camps_only) continue;
+            if (!(targets && G_TargetTintColor(ent, unit, &color)) && !G_ClientVertexColor(ent, unit, &color)) continue;
         }
-        if (count < capacity) {
-            uint16_t number = (uint16_t)unit->s.number;
-            memcpy(data, &number, sizeof(number));
-            data += sizeof(number);
-            memcpy(data, &color, sizeof(color));
-            data += sizeof(color);
-        }
+        if (count == capacity) return count + 1;
+        uint16_t number = (uint16_t)unit->s.number;
+        memcpy(data, &number, sizeof(number));
+        data += sizeof(number);
+        memcpy(data, &color, sizeof(color));
+        data += sizeof(color);
         count++;
     }
     return count;
@@ -195,7 +208,7 @@ uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
     if (!emit_tints && tint_count) {
         tint_count = tint_capacity ? G_StageTints(ent, entries, tint_capacity, true) : 0;
         emit_tints = tint_count && tint_count <= tint_capacity;
-        fprintf(stderr, "G_WriteClientDatagram: tint snapshot needs %u bytes, buffer has %u; %s\n",
+        fprintf(stderr, "G_WriteClientDatagram: tint snapshot needs at least %u bytes, buffer has %u; %s\n",
             (unsigned)(tint_offset + tint_need), (unsigned)size, emit_tints ? "sending only camp tints" : "omitting tints");
     }
     wire_count = (uint16_t)weather_count |

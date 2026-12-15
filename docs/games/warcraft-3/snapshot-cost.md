@@ -33,6 +33,13 @@ No per-unit cache is needed. On Divide and Conquer (`--ticks 900 --warmup 300 --
 Total snapshot medians were 1.52 and 1.71 ms under different loads, so this measures less classification work
 without establishing a wall-time improvement.
 
+The tint datagram carries a complete list or, on overflow, a complete list of camp colours alone.
+DotA 6.83c overflowed the 8,192-byte buffer on every frame. `G_StageTints` stops at the first entry that
+doesn't fit and reports a lower bound. The camp retry starts from slot zero to preserve edict order.
+`mm_marker` checks the compact slot index before reading the edict's `inuse` flag. With no unexpired
+Smart target, the first pass also skips testing eight target slots per edict. A recent target still
+goes through `G_TargetTintColor` for the precise flash phase and colour.
+
 ## Measuring a change
 
 `perf` is refused on the reference machine (`kernel.perf_event_paranoid` 4), so CPU samples come from a preloaded
@@ -59,9 +66,30 @@ library ([#1475](https://github.com/saschb2b/open-work-work/issues/1475) puts it
 A process-wide `ITIMER_PROF` lands its signal on whichever thread it chooses, so absolute CPU per tick from these
 samples overstates the server thread; the tick report's `snapshots` (wall time) is the absolute figure.
 
+For a single long send, bracket `SV_SendClientMessages`, `SV_ReplayFrame` and `Netchan_Transmit` with both
+`Com_MonotonicMilliseconds()` and, on Linux, `CLOCK_THREAD_CPUTIME_ID`. The latter excludes time blocked or
+descheduled. The recorder also writes from the netchan tap, so a long transmit can include replay I/O. Time
+`fwrite` in `Replay_Deflate` and `fflush` in `Replay_Flush` separately before attributing a wait to disk.
+In a DotA 6.83c run on ec2e0e2de, frame 1492 spent 876.82 ms in send (2.06 ms thread CPU), including
+875.91 ms in the recorder (1.16 ms CPU). Two runs with file probes wrote replay bytes at frames 1492
+and 2226, the latter inside the transmit tap. Neither reproduced the long wait. Their slowest writes
+were 0.17 and 2.90 ms. A matching frame number alone cannot identify what blocked the original send.
+
+Fast-forward disables the server worker in `Com_ServerWorkerWanted`. Time the client's late
+`CL_RegisterModelConfigString` calls separately, after the corresponding `[SV_TICK]` line. The same run spent
+82 ms of client CPU loading models after frame 750 and 14 ms after 1060. DotA 6.83c's `Scripts\war3map.j`
+has no `Preload` calls. Its create/remove sequence registers new resources during play. The loading pass only
+knows the configstrings already sent, and `G_PreloadRecord` stores host script text for file generation.
+Registering speculative model indices there would change the resource table and the replay.
+
 ## Results
 
 | Change | Measured as | Effect |
 |---|---|---:|
 | Tint pass asks only units for fades | `G_StageTints` CPU a tick, interleaved runs | 1.6–2.4 ms to 0.4–0.5 ms |
 | `G_FowPlayerCanSeeEntity` asks scenery neither for invisibility nor marks | `snap_build` (odd/even median) | -17% to -27% |
+| Stop discarded tints early, check marker slots first and skip idle Smart targets | DotA 6.83c median thread CPU for both tint passes, frames 301–1400, load 20 on 16 CPUs | 0.972 to 0.613 ms (−37%) |
+
+The tint probe used the low two bits of the frame number to interleave four cases (275 frames each).
+Overflow and marker checks alone took 0.691 ms, the Smart target check alone 0.880 ms. The timer covered
+the first pass through the overflow diagnostic, including the camp retry.
