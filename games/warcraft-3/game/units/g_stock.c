@@ -948,7 +948,7 @@ void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason) {
              "%s|cffffcc00%s|r", used ? "|n" : "", reason);
 }
 
-/* Builds the visible merchandise card while revalidating patron, stock, and resources. */
+/* Builds merchandise for each view. The order handler owns affordability and inventory refusals. */
 uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
     gameClient_t *client = params ? params->client : NULL;
     edict_t *shop = params ? params->shop : NULL;
@@ -969,15 +969,16 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
         char code[5] = {0};
         char requirement_reason[128] = {0};
         gameCommandButton_t *button;
-        ItemData_t const *item;
         uint32_t now;
 
         if (count >= max_buttons) break;
         memcpy(code, &wares->items[i].id, 4);
         button = &buttons[count];
         if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
-        item = G_ItemData(wares->items[i].id);
-        if (wares->items[i].maximum > 0) button->number = (uint32_t)MAX(0, wares->items[i].current);
+        if (wares->items[i].maximum > 0) {
+            button->stock_count = 1;
+            button->number = (uint32_t)MAX(0, wares->items[i].current);
+        }
 
         if (!G_ShopItemRequirementsSatisfied(G_ShopRequirementsOwner(client, shop), wares->items[i].id,
                                               requirement_reason, sizeof(requirement_reason))) {
@@ -985,7 +986,8 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
         } else if (!patron) {
             G_DisableShopButton(button, "No eligible purchaser is nearby.");
         } else if (wares->items[i].current <= 0) {
-            G_DisableShopButton(button, "Out of stock.");
+            /* A grayed item with finite stock still takes clicks and reports the purchase refusal. */
+            if (!button->stock_count) G_DisableShopButton(button, "Out of stock.");
             if (wares->items[i].delay_end > wares->items[i].delay_start) {
                 now = G_Time();
                 button->cooldown_start_time = wares->items[i].delay_start;
@@ -995,13 +997,6 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
                         (float)(wares->items[i].delay_end - wares->items[i].delay_start);
                 }
             }
-        } else if (G_FindFreeInventorySlot(patron) < 0 && !G_ItemTypeUsedOnAcquire(patron, wares->items[i].id, item)) {
-            /* Tomes and other powerups are used up when bought; only items that need a slot are blocked. */
-            G_DisableShopButton(button, "Inventory is full.");
-        } else if (item && client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < (uint32_t)MAX(0, item->goldcost)) {
-            G_DisableShopButton(button, "Not enough gold.");
-        } else if (item && client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < (uint32_t)MAX(0, item->lumbercost)) {
-            G_DisableShopButton(button, "Not enough lumber.");
         }
         count++;
     }
@@ -1037,7 +1032,10 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
         button = &buttons[count];
         if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
         unit = G_UnitBalance(wares->units[i].id);
-        if (wares->units[i].maximum > 0) button->number = (uint32_t)MAX(0, wares->units[i].current);
+        if (wares->units[i].maximum > 0) {
+            button->stock_count = 1;
+            button->number = (uint32_t)MAX(0, wares->units[i].current);
+        }
 
         if (!patron) {
             G_DisableShopButton(button, "No eligible purchaser is nearby.");

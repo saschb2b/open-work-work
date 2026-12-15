@@ -2567,7 +2567,7 @@ TEST(wc3_items, full_inventory_hero_buys_tome_but_not_ordinary_item) {
     T_STREQ(buttons[0].command, "tstr");
     T_STREQ(buttons[1].command, "spro");
     T_ASSERT(!buttons[0].disabled);
-    T_ASSERT(buttons[1].disabled);
+    T_ASSERT(!buttons[1].disabled);
     T_ASSERT(!G_ShopPurchaseItem(player, shop, MAKEFOURCC('s','p','r','o')));
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 500);
     str = hero->unit_state->hero.str;
