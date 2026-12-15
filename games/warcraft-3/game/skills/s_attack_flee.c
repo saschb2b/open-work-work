@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "ai/bot_spawn_guard.h"
 
 /* A unit with nothing to answer a hit with runs from the enemy that hit it: the hit's retaliation, when T_Damage finds
  * no weapon that can reach the attacker (#1580). Measured in 1.29.2 (tools/parity/probes/flee-distance.j, flee-sight.j,
@@ -13,5 +14,5 @@ bool S_AttackFleeHit(edict_t *unit, edict_t *attacker) {
         unit->orders->holding_position || S_SpellIsChanneling(unit) || S_SpellIsCasting(unit) ||
         S_UnitIsHiddenFromPlayer(attacker, unit->s.player) || !G_FowPlayerCanHoverEntity(unit->s.player, attacker))
         return false;
-    return S_AttackHitBack(unit, attacker);
+    return G_BotFleeGuard(unit, attacker) || S_AttackHitBack(unit, attacker);
 }

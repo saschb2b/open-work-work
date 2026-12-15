@@ -5,5 +5,6 @@
 
 /* Resume an unscripted computer guard's attack-move after Sleep expires. */
 void G_BotWakeGuard(edict_t *unit);
+bool G_BotFleeGuard(edict_t *unit, edict_t const *attacker);
 
 #endif

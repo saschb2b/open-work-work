@@ -36,6 +36,21 @@ When they hold, `T_Damage` calls `S_AttackFleeHit` (`skills/s_attack_flee.c`). T
 - It is channelling or casting.
 - Its owner cannot see the attacker (`S_UnitIsHiddenFromPlayer`, `G_FowPlayerCanHoverEntity`).
 
+**Unarmed computer guards (#2014).** Before the ordinary response, `G_BotFleeGuard`
+in `ai/g_bot_home.c` checks for a non-Hero spawn guard without an AI script or enabled weapons.
+When the attacker has a matching primary weapon, the guard takes Move (851986) straight away
+by the weapon range plus 100. At the end of that move it attack-moves to its original post.
+`BOT_HOMING_STEP` records the flee destination so a replacement move cancels the return.
+`G_BotMoveEnded` passes the finished step to the existing spawn return. Removing the guard
+also removes that assignment.
+
+Run `python3 tools/oww.py parity tools/parity/probes/guard-flight.j --record` on Lost Temple.
+In 1.29.2 a Footman 100, 400 or 700 away sent a Shade 190 away (189 after integer truncation).
+A Rifleman sent it 500 and a Witch Doctor 700. Removing Ghost or using a disarmed Footman
+as defender kept the Move and return. Reversing owners or removing the guard gave only the
+ordinary 300-unit Attack. The Guard Tower in [unit-detection.j](invisibility.md#why-the-detection-rows-cycle-on-lost-temple)
+sent the Shade 800. These controls do not establish a rule for secondary weapons or Heroes.
+
 Otherwise `S_AttackHitBack` (`skills/s_attack.c`) gives the unit an Attack order (851983) to the point
 `ATTACK_HELD_HIT_BACK` (300) straight away from the attacker. A unit an instant cast holds answers its hit with the
 same order ([The hold after an instant cast](instant-cast-acquire-hold.md), #1594). That is the ordinary point
