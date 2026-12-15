@@ -34,11 +34,19 @@ typedef struct {
     uint32_t seq;
 } sheetRef_t;
 
+/* INI bucket i starts at head. Row i links to the next row in its own bucket through next. */
+typedef struct {
+    sheetRow_t *head, *next;
+} iniBucket_t;
+
+/* Parsed rows stay in source order for enumeration and decoding. Only INI tables own a section index. */
 typedef struct sheet_table_s {
     sheetRow_t *rows;
     sheetRow_t *tail;
     struct sheet_table_s *next;
     void *allocation;
+    iniBucket_t *index;
+    size_t buckets;
 } sheetTable_t;
 
 // TODO: allocate these as needed, this is only PoC and will only work for 1 level
@@ -66,6 +74,8 @@ static sheetTable_t *FS_MakeTable(sheetRow_t *rows, sheetRow_t *tail)
     table->tail = tail;
     table->next = NULL;
     table->allocation = NULL;
+    table->index = NULL;
+    table->buckets = 0;
     return table;
 }
 
@@ -254,9 +264,19 @@ static sheetTable_t *FS_ParseSLK(cstring_t fileName) {
     return sheet;
 }
 
+/* Section names are case-sensitive. Hash once even when a missing key searches several files. */
+static uint32_t FS_SectionHash(cstring_t name) {
+    uint32_t hash = 2166136261u;
+    while (*name) hash = (hash ^ (uint8_t)*name++) * 16777619u;
+    return hash;
+}
+
 static cstring_t FS_FindSheetCell(sheetTable_t const *sheet, cstring_t row, cstring_t column) {
+    if (!sheet) return NULL;
+    uint32_t const hash = FS_SectionHash(row);
     for (; sheet; sheet = sheet->next) {
-        FOR_EACH_LIST(sheetRow_t const, srow, sheet->rows) {
+        sheetRow_t const *first = sheet->index[hash % sheet->buckets].head;
+        for (sheetRow_t const *srow = first; srow; srow = sheet->index[srow - sheet->rows].next) {
             if (strcmp(srow->name, row))
                 continue;
             FOR_EACH_LIST(sheetField_t const, scolumn, srow->fields) {
@@ -293,15 +313,16 @@ static sheetTable_t *FS_ParseINI_Buffer(cstring_t buffer) {
     text_capacity = size + text_overhead;
     if (lines > (SIZE_MAX - sizeof(*table)) / sizeof(*fields)) return NULL;
     allocation_size = sizeof(*table) + lines * sizeof(*fields);
-    if (row_capacity > (SIZE_MAX - allocation_size) / sizeof(*rows)) return NULL;
-    allocation_size += row_capacity * sizeof(*rows);
+    if (row_capacity > (SIZE_MAX - allocation_size) / (sizeof(*rows) + sizeof(iniBucket_t))) return NULL;
+    allocation_size += row_capacity * (sizeof(*rows) + sizeof(iniBucket_t));
     if (text_capacity > SIZE_MAX - allocation_size) return NULL;
     allocation_size += text_capacity;
     table = calloc(1, allocation_size);
     if (!table) return NULL;
     rows = (sheetRow_t *)(table + 1);
     fields = (sheetField_t *)(rows + row_capacity);
-    text = (char *)(fields + lines);
+    table->index = (iniBucket_t *)(fields + lines);
+    text = (char *)(table->index + row_capacity);
     table->allocation = table;
     table->rows = rows;
 
@@ -349,7 +370,15 @@ static sheetTable_t *FS_ParseINI_Buffer(cstring_t buffer) {
             }
         }
     }
-    return row_count ? table : (free(table), NULL);
+    /* Prepend backwards so repeated sections and hash collisions retain file order. */
+    table->buckets = row_count;
+    while (row_count) {
+        size_t const i = --row_count;
+        iniBucket_t *bucket = &table->index[FS_SectionHash(rows[i].name) % table->buckets];
+        table->index[i].next = bucket->head;
+        bucket->head = &rows[i];
+    }
+    return table->buckets ? table : (free(table), NULL);
 }
 
 static sheetTable_t *FS_ParseINI(cstring_t fileName) {

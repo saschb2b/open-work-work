@@ -210,6 +210,7 @@ void SV_SetConfigString(uint32_t index, cstring_t value, uint32_t len) {
     memcpy(sv.configstrings[index], value, len);
     /* Q2 publishes loading-time values through signon, not a second bulk live update that overflows UDP. */
     sv.syncstrings[index] = sv.state == ss_loading;
+    sv.strings_synced = false;
 }
 
 /* What a client is sent for configstring i: the binary CS_STATUSBAR slot as it is, every other string themed. */
@@ -253,6 +254,10 @@ void SV_WriteConfigString(sizeBuf_t *msg, uint32_t i) {
  * syncstrings[] is global because the same update is appended to every current
  * client; clients that connect later receive the complete signon table. */
 void SV_QueuePendingConfigStrings(void) {
+    /* The zeroed server still needs its first scan (CS_WORLD is set directly). A blocked reliable
+     * batch or a later write must reopen the scan before the next dependent message. */
+    if (sv.state != ss_game || sv.strings_synced) return;
+    sv.strings_synced = true;
     for (uint32_t i = 0; sv.state == ss_game && i < MAX_CONFIGSTRINGS; i++) {
         if (!*sv.configstrings[i] || sv.syncstrings[i]) continue;
         bool queued = true;
@@ -262,6 +267,7 @@ void SV_QueuePendingConfigStrings(void) {
             if (!SV_QueueConfigString(client, i)) queued = false;
         }
         if (queued) sv.syncstrings[i] = true, SV_ReplayConfigString(i);
+        else sv.strings_synced = false;
     }
 }
 

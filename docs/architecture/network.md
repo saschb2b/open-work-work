@@ -224,6 +224,10 @@ it overflowed). The rest of this section applies to `NA_IP`.
   message that does not fit beside it waits, and `Netchan_Transmit` sends it in a second packet straight after. A message
   that overflowed (truncated) is dropped with a log, as Quake 2 does, and `netchan.unreliable_sequence` then does not name
   that packet.
+- **Live configstring scans.** The zeroed server starts with `strings_synced` false so the first scan includes the
+  directly assigned world name. After every nonempty slot has been queued, sends skip the table until
+  `SV_SetConfigString` writes again. A blocked recipient leaves the scan pending. This flag tracks queueing only,
+  independent of reliable delivery and acknowledgements.
 - **Datagram budget.** A startup reply plus whatever reliable message the same packet may carry (a new batch, or a resend of
   the one in flight) plus the 8-byte header stays within `BZ_SIGNON_SIZE`: `SV_SignonLimit` subtracts the pending reliable
   bytes from `SV_DatagramLimit`, and `SV_QueueConfigString` bounds a batch by `SV_DatagramLimit`

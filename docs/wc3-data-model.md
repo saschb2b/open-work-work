@@ -12,6 +12,10 @@ writes an implicit key into byte zero.
 
 INI files with fixed row layouts use `Stb_IniCacheDecode` into an `stbSlkCache_t`. Dynamic dictionaries such as skin,
 miscellaneous, command, and ability text files remain `stbIniCache_t` values queried through `Stb_IniCacheFind`.
+The parser builds a section index inside each INI allocation. It inserts rows in reverse so a lookup walks matching
+sections in file order, then continues to the next file if none supplies the key. Section names compare exactly,
+keys ignore case, and the last assignment within a section wins. Enumeration and typed decoding still follow the
+original row list. The index borrows those rows and disappears with the table on reload.
 `sheetRow_t`, fields, linked lists, and append operations are private implementation details of
 `games/warcraft-3/sheet/sheet.c` and must not cross the parser boundary.
 
