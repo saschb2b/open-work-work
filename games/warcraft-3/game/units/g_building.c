@@ -1,6 +1,8 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "script/construction_events.h"
 #include "units/ability_requires.h"
+#include "units/construction_finish.h"
 #include "units/production_tick.h"
 #include "units/upgrade_effect.h"
 #include "units/upgrade_progress.h"
@@ -2196,36 +2198,17 @@ static edict_t *G_ConstructionWorker(edict_t *building) {
     return worker;
 }
 
-static void G_ReleaseConstructionWorker(edict_t *building, bool completed) {
-    construction_t *site = G_GetConstruction(building);
-    edict_t *worker;
-    bool consumes, inside;
-
-    if (!building) return;
-    worker = G_ConstructionWorker(building);
-    consumes = site->consumes_worker;
-    inside = site->worker_inside;
-    site->worker = NULL;
-    site->worker_spawn_time = 0;
-    site->worker_inside = false;
-    site->worker_release_time = 0;
-    if (!worker) return;
-
-    if (completed && consumes) {
-        /* The Wisp was already removed from Food Used at construction start. */
-        G_FreeEdict(worker);
-        return;
-    }
-
+/* Restore the worker's pre-build flags and put an inside worker on a legal exit if its producer survives. */
+static void G_RestoreConstructionWorker(edict_t *worker, edict_t *building, construction_t const *site, bool use_exit) {
     G_SetUnitFlag(worker, UNIT_FLAG_PAUSED, site->restore_paused);
     G_SetUnitFlag(worker, UNIT_FLAG_INVULNERABLE, site->restore_invulnerable);
     if (site->restore_hidden) worker->s.renderfx |= RF_HIDDEN;
     else worker->s.renderfx &= ~RF_HIDDEN;
     G_InvalidateUnitShortcutsForUnit(worker);
-    if (consumes && worker->data.UnitBalance)
+    if (site->consumes_worker && worker->data.UnitBalance)
         G_SetUnitFoodUsed(worker, worker->data.UnitBalance->foodUsed);
 
-    if (inside) {
+    if (site->worker_inside && use_exit) {
         vec2_t origin;
         float angle;
         if (SP_FindUnitExitPosition(building, worker, &origin, &angle)) {
@@ -2236,17 +2219,50 @@ static void G_ReleaseConstructionWorker(edict_t *building, bool completed) {
     gi.LinkEntity(worker);
     worker->build = NULL;
     if (worker->goalentity == building) worker->goalentity = NULL;
+}
+
+static void G_ReleaseConstructionWorker(edict_t *building, bool completed) {
+    construction_t *site = G_GetConstruction(building);
+    if (!site) return;
+    edict_t *worker = G_ConstructionWorker(building);
+    construction_t const released = *site;
+    site->worker = NULL;
+    site->worker_spawn_time = 0;
+    site->worker_inside = false;
+    site->worker_release_time = 0;
+    if (!worker) return;
+    if (completed && released.consumes_worker) {
+        /* The Wisp was already removed from Food Used at construction start. */
+        G_FreeEdict(worker);
+        return;
+    }
+    G_RestoreConstructionWorker(worker, building, &released, true);
     /* Fix (#1705): 1.29.2 sent a Peon out of its finished Burrow to the nearest mine with the current order harvest,
      * 1162 away; it stood idle here. Peasants stay idle after a Farm (econ-build-return.j); one that cannot mine or
      * finds no mine stands as before. A Wisp out of its Moon Well and a Mur'gul Slave out of its Coral Bed stand idle
      * in 1.29.2 too, order 0 (econ-build-return-inside.j, #1960). */
-    if (completed && site->type == CONSTRUCTION_ORC && harvest_auto_start_gold(worker)) {
+    if (completed && released.type == CONSTRUCTION_ORC && harvest_auto_start_gold(worker)) {
         /* Fix (#2123): 1.29.2 fired the nameless immediate order 851974 for the Peon first (econ-build-order.j). */
         G_PublishIssuedImmediateOrder(worker, ORDER_ID_NAMELESS, worker->s.player, "");
         G_PublishIssuedTargetOrder(worker, G_OrderId("harvest"), worker->goalentity, worker->s.player, "harvest");
         return;
     }
     if (worker->stand) worker->stand(worker);
+}
+
+/* The completed structure has already given food and score, but workers stay in their build states
+ * until both finish scopes have run. The old construction record is stack-owned across callbacks. */
+static void G_FinishScriptConstruction(constructionFinish_t *finish, construction_t const *site) {
+    edict_t *worker = finish->worker;
+    uint32_t const before = G_GetCurrentOrderId(worker);
+    G_PushConstructionFinish(finish);
+    G_RunConstructionFinishEvents(finish->building);
+    G_PopConstructionFinish(finish);
+    if (!G_ConstructionUnitCurrent(worker, finish->worker_serial)) return;
+    bool const producer_live = G_ConstructionUnitCurrent(finish->building, finish->building_serial);
+    G_RestoreConstructionWorker(worker, finish->building, site, producer_live);
+    if (G_GetCurrentOrderId(worker) == before || finish->move_held)
+        G_ResumeConstructionWorker(finish, producer_live && !finish->move_held && site->type == CONSTRUCTION_ORC);
 }
 
 /* The Peasant's work move owns Human construction, not the building's timer.
@@ -2463,9 +2479,12 @@ void G_CompleteConstruction(edict_t *building) {
     construction_t *building_site = G_GetConstruction(building);
     gameClient_t *client;
     edict_t *hidden_construction_worker = NULL;
+    construction_t released = {0};
     bool legacy;
 
     if (!building) return;
+    constructionFinish_t finish = { .building = building, .building_serial = building->serial };
+    bool const scripted = level.vm != NULL;
     /* Human construction has explicit construction state.  The still-legacy
      * Orc/Night Elf/Undead build path marks an in-progress structure by
      * self-linking building->build.  Both lifecycles must converge here so
@@ -2484,9 +2503,19 @@ void G_CompleteConstruction(edict_t *building) {
     }
     client = G_GetPlayerClientByNumber(building->s.player);
     if (client && client->ps.number != building->s.player) client = NULL;
-    if (building_site && building_site->worker_inside)
-        hidden_construction_worker = G_ConstructionWorker(building);
-    if (building_site) G_ReleaseConstructionWorker(building, true);
+    if (building_site) {
+        edict_t *worker = G_ConstructionWorker(building);
+        if (building_site->worker_inside) hidden_construction_worker = worker;
+        /* Burrow and Moon Well workers are still inside when 1.29.2 calls the finish triggers.
+         * Keep the existing release path for summoners, consumed Wisps and other structures. */
+        if (scripted && hidden_construction_worker && !building_site->consumes_worker &&
+            (building_site->type == CONSTRUCTION_ORC || building_site->type == CONSTRUCTION_NIGHTELF)) {
+            released = *building_site;
+            finish.worker = worker;
+            finish.worker_serial = worker->serial;
+            finish.hold_move = released.type == CONSTRUCTION_ORC;
+        } else G_ReleaseConstructionWorker(building, true);
+    }
     G_SetConstructionLoopSound(building, false);
     G_FreeConstruction(building);
     building->aiflags &= ~AI_HOLD_FRAME;
@@ -2511,8 +2540,13 @@ void G_CompleteConstruction(edict_t *building) {
     G_QueueOwnerUISound(building, "JobDoneSound");
     G_SendOwnerMinimapAlert(building);
     G_PlayerScoreStructureBuilt(building);
-    G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_FINISH);
-    G_PublishEvent(building, EVENT_UNIT_CONSTRUCT_FINISH);
+    if (scripted) {
+        G_FinishScriptConstruction(&finish, &released);
+        if (!G_ConstructionUnitCurrent(building, finish.building_serial)) return;
+    } else {
+        G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_FINISH);
+        G_PublishEvent(building, EVENT_UNIT_CONSTRUCT_FINISH);
+    }
     G_BotUnitReady(building); /* a computer's Farm and Altar issued stop and 851974 here in 1.29.2 (#1008) */
     if (WC3_TUTORIAL_DEBUG_ENABLED()) {
         food_t const *ledger = G_GetFood(building); /* Buildings without food supply own no ledger. */

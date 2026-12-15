@@ -741,6 +741,7 @@ bool S_CanReturnResourceAt(edict_t *unit, edict_t *building, returnResource_t re
 edict_t *S_FindNearestResourceDropoff(edict_t *unit, returnResource_t resource);
 void S_SetCarriedResource(edict_t *unit, returnResource_t resource, uint32_t amount);
 bool S_HarvestGathers(edict_t const *unit, returnResource_t resource);
+edict_t *S_HarvestFindOrdinaryGoldTarget(edict_t *worker);
 bool S_HarvestGather(edict_t *worker, edict_t *target);
 uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine);
 uint32_t S_GoldMinesFor(uint32_t player, edict_t **mines);

@@ -1,5 +1,7 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "script/construction_events.h"
+#include "units/construction_finish.h"
 #include "units/death_timing.h"
 #include "units/ghost_draw.h"
 #include "units/hero_death.h"
@@ -1105,23 +1107,8 @@ void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *p
     unit_publish_point_events(self, order_id, point);
 }
 
-void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
-                                   uint32_t issuer_player, cstring_t debug_order) {
-    if (!self || self->s.number >= MAX_ENTITIES) return;
-    issued_order_ids[self->s.number] = order_id;
-    issued_order_source_spawn_times[self->s.number] = self->spawn_time;
-    issued_order_ended[self->s.number] = false;
-    if (self->orders) self->orders->acquire_held = false; /* an instant cast sets it again after publishing (#1521) */
-    unit_restart_autocast_scan(self);
-    issued_order_target_valid[self->s.number] = false;
-    issued_order_point_valid[self->s.number] = false;
-    G_PublishEventWithValue(self, EVENT_PLAYER_UNIT_ISSUED_ORDER, NULL, (int32_t)order_id);
-    G_PublishEventWithValue(self, EVENT_UNIT_ISSUED_ORDER, NULL, (int32_t)order_id);
-}
-
-void G_PublishIssuedTargetOrder(edict_t *self, uint32_t order_id, edict_t *target,
-                                uint32_t issuer_player, cstring_t order) {
-    if (!self || self->s.number >= MAX_ENTITIES) return;
+/* Store the actual order before either its queued or construction-scoped event sees it. */
+static void unit_record_nonpoint_order(edict_t *self, uint32_t order_id, edict_t *target) {
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
     issued_order_ended[self->s.number] = false;
@@ -1135,6 +1122,26 @@ void G_PublishIssuedTargetOrder(edict_t *self, uint32_t order_id, edict_t *targe
         issued_order_target_spawn_times[self->s.number] = target->spawn_time;
         issued_order_target_valid[self->s.number] = true;
     }
+}
+
+void G_PublishConstructionExitOrder(edict_t *worker, edict_t *mine) {
+    uint32_t const order_id = mine ? G_OrderId("harvest") : ORDER_ID_NAMELESS;
+    unit_record_nonpoint_order(worker, order_id, mine);
+    G_RunConstructionExitEvents(worker, order_id, mine);
+}
+
+void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
+                                   uint32_t issuer_player, cstring_t debug_order) {
+    if (!self || self->s.number >= MAX_ENTITIES) return;
+    unit_record_nonpoint_order(self, order_id, NULL);
+    G_PublishEventWithValue(self, EVENT_PLAYER_UNIT_ISSUED_ORDER, NULL, (int32_t)order_id);
+    G_PublishEventWithValue(self, EVENT_UNIT_ISSUED_ORDER, NULL, (int32_t)order_id);
+}
+
+void G_PublishIssuedTargetOrder(edict_t *self, uint32_t order_id, edict_t *target,
+                                uint32_t issuer_player, cstring_t order) {
+    if (!self || self->s.number >= MAX_ENTITIES) return;
+    unit_record_nonpoint_order(self, order_id, target);
     if (WC3_TUTORIAL_DEBUG_ENABLED()) {
         fprintf(stderr,
                 "WC3_QUEST_ORDER publish event=TARGET player=%u unit=%u id=%.4s order=\"%s\" order_id=%u target=%u target_id=%.4s\n",

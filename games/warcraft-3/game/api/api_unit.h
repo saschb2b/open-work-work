@@ -1457,6 +1457,13 @@ static uint32_t api_order_result(jass_t *j, bool accepted) {
 static uint32_t api_point_order_result(jass_t *j, uint32_t order, bool accepted) {
     return api_order_result(j, accepted && order != G_OrderId("smart"));
 }
+
+static uint32_t api_script_point_order(jass_t *j, edict_t *unit, uint32_t order, vec2_t const *point) {
+    bool held_for_construction;
+    bool const accepted = G_ScriptPointOrder(unit, order, point, &held_for_construction);
+    if (held_for_construction) return jass_pushboolean(j, accepted);
+    return api_point_order_result(j, order, accepted);
+}
 /* The string-order natives resolve their string as retail does (the order table, then a unit type's UnitUI name:
  * "footman" trains, "barracks" builds) and issue that id exactly as their ById sibling; a string that is neither
  * returns false, a rawcode string ("hfoo") included. */
@@ -1472,23 +1479,23 @@ uint32_t IssuePointOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
     vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, &point));
+    return api_script_point_order(j, whichUnit, order, &point);
 }
 uint32_t IssuePointOrderLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
-    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, jass_checkhandle(j, 3, "location")));
+    return api_script_point_order(j, whichUnit, order, jass_checkhandle(j, 3, "location"));
 }
 uint32_t IssuePointOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
     vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, &point));
+    return api_script_point_order(j, whichUnit, order, &point);
 }
 uint32_t IssuePointOrderByIdLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
-    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, jass_checkhandle(j, 3, "location")));
+    return api_script_point_order(j, whichUnit, order, jass_checkhandle(j, 3, "location"));
 }
 uint32_t IssueTargetOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

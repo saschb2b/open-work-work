@@ -5274,7 +5274,6 @@ TEST(wc3_api, issue_build_order_by_id_uses_authoritative_build_path) {
 
 TEST(wc3_api, construct_finish_fires_player_and_unit_events_with_structure_context) {
     edict_t *building;
-    gameClient_t *saved;
 
     setup_test_world();
     T_ASSERT(run_test_jass(
@@ -5309,10 +5308,17 @@ TEST(wc3_api, construct_finish_fires_player_and_unit_events_with_structure_conte
     T_NOT_NULL(building);
     building->stand = unit_stand;
     G_AddConstruction(building);
-    saved = g_edicts[0].client;
-    g_edicts[0].client = NULL;
+    /* Keep the owner available to JASS and capture the HUD refresh without a server buffer. */
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    uint32_t const old_write_count = presentation_write_count, old_unicast_count = presentation_unicast_count;
+    gi.Write = capture_presentation_write;
+    gi.unicast = capture_presentation_unicast;
     G_CompleteConstruction(building);
-    g_edicts[0].client = saved;
+    gi.Write = old_write;
+    gi.unicast = old_unicast;
+    presentation_write_count = old_write_count;
+    presentation_unicast_count = old_unicast_count;
 
     G_RunEvents();
     jass_runevents(level.vm);
