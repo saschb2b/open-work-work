@@ -2079,6 +2079,17 @@ bool S_SpellIsItemApproach(edict_t *goal) {
     return cast && cast->phase == CAST_APPROACH && cast->source_item;
 }
 
+/* Use the pending cast's rawcode so a custom Ancestral Spirit keeps its own range. */
+float S_SpellCorpseReach(edict_t *caster) {
+    if (!(caster->goalentity->svflags & SVF_DEADMONSTER)) return 0;
+    FILTER_EDICTS(t, t->inuse && t->owner == caster && t->think == S_SpellTargetApproachThink) {
+        ability_t const *spell = S_SpellAbilityForCode(t->class_id);
+        if (spell && spell->proc == CAbilityAncestralSpirit && S_SpellChannelTarget(t) == caster->goalentity)
+            return spell_unit_reach(spell, caster, caster->goalentity, spell_cast_range(caster, t->class_id));
+    }
+    return 0;
+}
+
 /* Start the ordinary walk order used to bring an out-of-range spell target into range. */
 static bool spell_begin_target_approach(edict_t *caster, uint32_t code, edict_t *target,
                                         vec2_t const *point, edict_t *source_item,

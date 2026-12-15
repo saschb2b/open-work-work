@@ -2467,21 +2467,23 @@ static void attack_publish_attacked(edict_t *self) {
     G_PublishEventWithSource(target, EVENT_PLAYER_UNIT_ATTACKED, self);
 }
 
-void attack_melee(edict_t *self) {
+static void attack_start_swing(edict_t *self, umove_t *move) {
     float divisor = attack_speed_divisor(self);
     S_PermanentInvisibilityReveal(self);
     attack_set_cooldown(self, ACTIVE_ATTACK(self)->cooldown / divisor);
     attack_publish_attacked(self);
     S_ArrowCastSwing(self);
-    unit_setmove(self, &attack_move_melee);
-    /* unit_setmove selects the new animation but M_MoveFrame would otherwise
-     * spend its first simulation tick snapping a stale frame from the prior
-     * sequence back to this one. Start the visible swing at its authored first
-     * frame immediately so its motion stays aligned with damagePoint. */
-    if (self->animation && self->animation->interval[1] > self->animation->interval[0])
+    unit_setmove(self, move);
+    /* #2309: a repeat shot can select the same sequence before it ends.
+     * Its old frame would enter recovery before the new damage point. */
+    if (attack_animation_can_finish(self))
         self->s.frame = self->animation->interval[0];
     self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
     self->unit_state->attack_hit_time = G_Time() + (uint32_t)ceilf(self->wait * 1000.0f);
+}
+
+void attack_melee(edict_t *self) {
+    attack_start_swing(self, &attack_move_melee);
 }
 
 void attack_ranged_cooldown(edict_t *self) {
@@ -2501,14 +2503,7 @@ void attack_ranged_cooldown(edict_t *self) {
 }
 
 void attack_ranged(edict_t *self) {
-    float divisor = attack_speed_divisor(self);
-    S_PermanentInvisibilityReveal(self);
-    attack_set_cooldown(self, ACTIVE_ATTACK(self)->cooldown / divisor);
-    attack_publish_attacked(self);
-    S_ArrowCastSwing(self);
-    unit_setmove(self, &attack_move_ranged);
-    self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
-    self->unit_state->attack_hit_time = G_Time() + (uint32_t)ceilf(self->wait * 1000.0f);
+    attack_start_swing(self, &attack_move_ranged);
 }
 
 /* ---- Attack Ground --------------------------------------------------------

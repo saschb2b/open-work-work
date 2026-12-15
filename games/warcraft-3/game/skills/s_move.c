@@ -3336,6 +3336,16 @@ void S_MoveToPawnRange(edict_t *self, float reach) {
     move_step_share(self, move_item_share(self, before));
 }
 
+/* #2249: end the approach on the first movement update in reach. The cast
+ * thinker still owns validation and the transition out of the walk. */
+static float move_reach_share(edict_t *ent, float reach) {
+    float const step = unit_movedistance(ent) * MOVE_TURN_STEP / FRAMETIME;
+    float const gap = Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2) - reach;
+    if (gap <= 0 || step <= 0) return 0;
+    float const updates = MIN(ceilf(gap / step), move_turn_count(ent->movement->leg_started));
+    return updates * MOVE_TURN_STEP / FRAMETIME;
+}
+
 static void ai_move_walk(edict_t *ent) {
     /* Move's destination may be a private waypoint or an interaction entity.
      * Reused edict slots must not silently become this order's destination. */
@@ -3560,7 +3570,8 @@ static void ai_move_walk(edict_t *ent) {
         }
         if (blocked)
             ent->movement->blocked_frames = 0;
-        move_step_share(ent, item ? move_item_share(ent, before) : 1.0f);
+        float const reach = S_SpellCorpseReach(ent);
+        move_step_share(ent, reach > 0 ? move_reach_share(ent, reach) : item ? move_item_share(ent, before) : 1.0f);
     }
 }
 

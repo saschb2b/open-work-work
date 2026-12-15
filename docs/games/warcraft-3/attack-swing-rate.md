@@ -266,6 +266,25 @@ event retires an unchanged attack. A unit still in backswing waits for its own c
 
 ## The attack animation after the hit
 
+In the Devour scene of `tools/parity/probes/unit-dispel.j` (#2309), log
+`EVENT_PLAYER_UNIT_ATTACKED` on `ud_s[4]` with `GetAttacker()`, and sample its life and
+`ud_d[4]` mana every 0.5 s. The Destroyer starts four swings before 5.5 s in both engines.
+Its 1.35 s cooldown expires inside its 1.667 s sequence. Reusing the frame on the second swing
+ended the sequence at 2.0 s, before the 2.223 s release deadline. The fourth shot failed the
+same way. `attack_start_swing` restarts the selected sequence for both ranged and melee attacks
+before applying cooldown carry. Four 25-mana charges now leave 883.8 mana versus retail's 883.5.
+
+Control on Lost Temple with a paused Water Elemental 350 east and 1000 starting mana, sampled
+at 5.5 s. Both engines kept acquisition 500 after `SetUnitAcquireRange(u, 0)` and started four
+attacks at 0.4, 1.8, 3.1 and 4.5 s. Setting 51 prevented all attacks. With that same 51 and an
+explicit attack order both started four attacks, 1.3 to 1.4 s apart. First acquisition with
+the untouched default varied between engines, so count releases separately from impacts.
+
+The full scene still differs. At 5.5 s the summon has 166 life (previously 330) versus 209 in
+1.29.2. Native also reports Necromancer swings at 0.6, 2.4 and 4.2 s. Retail reports only the
+Destroyer and shows a 25-point life gain between 2.5 and 3.0 s. The attack count alone cannot
+predict the remaining life in this scene.
+
 **An attacker plays its whole attack sequence after the hit or the shot, past `dmgpt` + `backSw`, until the
 sequence's own end; then it stands ready until the next swing.** What cuts it in 1.29.2: the next swing (cooldown and
 backswing both run out), a stop or any new order (at once), a chase of a target that left the weapon's range (after
