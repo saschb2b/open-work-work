@@ -249,6 +249,11 @@ After restoring a game, the client receives its own ambient gain with the existi
 its sound preferences still provide a separate multiplier. The scripted music and interface levels remain
 independently persisted.
 
+Version 282 (browser 142) keeps each inventory's newest-first item acquisition order in the raw inventory pool record
+(#1652). The order stores slot indices alongside the existing slots. Dropping and reacquiring an item or receiving
+it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
+weapon hit, a running AI uses the saved order to decide which potion to try first.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

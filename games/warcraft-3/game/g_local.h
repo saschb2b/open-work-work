@@ -2719,6 +2719,7 @@ typedef struct {
 typedef struct {
     edict_t *slots[MAX_INVENTORY];
     uint8_t size; /* OwwSetUnitInventorySize's slots (units/inventory_size.c); 0 = the inventory ability's capacity */
+    uint8_t pickup_order[MAX_INVENTORY]; /* newest first, slot + 1, zero for unused entries; empty slots can remain */
 } inventory_t;
 /* Basic-attack launch snapshot and one-time Defend reflection state; launch to projectile teardown. */
 typedef struct {

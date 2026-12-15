@@ -275,7 +275,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 139 persists a unit's authored Death move and deadline (native 279). */
 /* Browser version 140 retains the creation label for each catalog sound handle (native 280). */
 /* Browser version 141 persists each client's scripted ambient group attenuation (native 281). */
-static uint32_t const save_version = 141;
+/* Browser version 142 retains the newest-first pickup order of each inventory (native 282). */
+static uint32_t const save_version = 142;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -493,7 +494,8 @@ static uint32_t const save_version = 141;
 /* Version 279 stores unitState_t.death_deadline for the authored Death move (#1747). */
 /* Version 280 retains the creation label for each catalog sound handle (#1962). */
 /* Version 281 persists scripted ambient group attenuation in each raw client record (#1983). */
-static uint32_t const save_version = 281;
+/* Version 282 retains the newest-first pickup order in each raw inventory record (#1652). */
+static uint32_t const save_version = 282;
 
 #endif
 
