@@ -40,6 +40,7 @@ bool Replay_Begin(replayRecording_t *rec, replayHeader_t const *hdr) {
     rec->header.version = BZ_REPLAY_VERSION, rec->header.protocol = BZ_PROTOCOL_VERSION;
     rec->header.date = (int64_t)time(NULL);
     if (!Replay_Create(&rec->writer, rec->part, &rec->header)) return false;
+    if (!(hdr->flags & REPLAY_FLAG_GUEST)) Replay_StartOutput(&rec->writer);
     fprintf(stderr, "Replay: recording %s to %s\n", rec->header.map, rec->path);
     rec->ticked = false;
     SZ_Init(&rec->work, rec->work_buf, sizeof(rec->work_buf));

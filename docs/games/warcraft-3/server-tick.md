@@ -80,7 +80,7 @@ The engine prints two lines a tick: `wc3_frame_profile` set below one tick (`0.0
 | `collide`, `frees` | `G_SolveCollisions`; deferred frees and minimap markers |
 | `fow`, `select` | fog of war; selections and fog deltas to clients |
 | `jass` | the JASS VM wherever it ran (overlaps `scripts`, `ai`, `entities`): outermost `jass_call` and `jass_resume` only, natives included (`jass_profile`) |
-| `snapshots` | `SV_SendClientMessages` for every client: frame building, delta encoding, game datagrams, sending, and the replay recorder (`SV_ReplayFrame`), which builds two more frames per human player (fogged and full view) and deflates them |
+| `snapshots` | `SV_SendClientMessages` includes frame building, delta encoding, game datagrams and sending. The replay recorder (`SV_ReplayFrame`) builds two more frames per human player (fogged and full view), compresses them and queues [disk writes](../../architecture/threads.md#replay-output) |
 | `snap_build` | the part of `snapshots` in `SV_BuildClientFrame` (the scan of every edict per client) |
 
 ## Measurements (December 2026)
@@ -173,6 +173,15 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   [Skipping completed scans](../../architecture/network.md) took that share below 0.1%. Snapshot median fell
   from 1.87 to 1.67 ms, with load 32.5 then 24.8 on 16 CPUs. Only the replay timestamp differed. The recorder
   still walks the full view and compresses its output.
+- [#2714](https://github.com/saschb2b/open-work-work/issues/2714) exposed a delay that p99 missed. At DotA
+  frame 1989 a single replay `fwrite` took 378.754 ms of wall time and 0.164 ms of thread CPU. Inspect the
+  largest `snapshots` rows as well as `snap_build` in the CSV. A repeatable comparison used the two release
+  commands above with `--ticks 1800 --warmup 600` and recording on. A local Linux `fwrite` wrapper delayed the
+  first write crossing 1,310,720 bytes of `LastReplay.owr.part` by 379 ms. Before and after moving that write
+  to the worker, send took 381.43 and 12.42 ms at DotA frame 1329 (load 39.6 and 51.6 on 16 CPUs), 381.37 and
+  3.30 ms at Divide and Conquer frame 1873 (load 37.5 and 46.1). Both replay files matched their originals
+  outside the eight date bytes at offset 28. This isolates the disk wait. Shared-machine load still affects
+  the rest of the tick, including the setup scripts tracked in #1268.
 - [#1270](https://github.com/saschb2b/open-work-work/issues/1270), fixed: the entity pass at 2,000 units was four
   fifths the crowd detour search ([its cost](pathfinding.md#local-stationary-body-detours-patch-5)). Side by side
   on one loaded machine (250 ticks after 500), `entities` p50 went from 90–129 ms to 32–51 ms; the 2 December
