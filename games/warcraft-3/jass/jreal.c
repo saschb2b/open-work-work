@@ -53,17 +53,36 @@ float jass_real_mul(float a, float b) {
     return jass_truncate_real(product);
 }
 
-/* Retail divides by multiplying by a single-precision reciprocal. Direct host division
- * loses a bit on percentage round trips. Powers of two only shift the exponent.
- * TODO: The preceding significand fits the integer sweep, but some fractional divisors
- * differ by one reciprocal ULP in real-reciprocal.j (#1914). */
+/* Compute the reciprocal at a bucket boundary in units of 2^-23. The first
+ * boundary is exactly one, with no bias toward the preceding significand. */
+static uint32_t reciprocal_edge(uint32_t mant) {
+    if (mant == 1u << 23) return 1u << 24;
+    return (uint32_t)((UINT64_C(1) << 47) / (mant - 1));
+}
+
+/* Using the preceding float everywhere missed the neighbors of 10 and 100.
+ * The top ten fraction bits select a segment. Expand the low thirteen bits
+ * into a fraction of UINT32_MAX before truncating the drop between edges. */
+static float real_reciprocal(float b) {
+    int exp;
+    uint32_t const mant = (uint32_t)ldexpf(frexpf(fabsf(b), &exp), 24);
+    uint32_t const width = 1u << 13, offset = mant % width, base = mant - offset;
+    uint32_t value = reciprocal_edge(base);
+    if (offset) {
+        uint64_t const weight = (uint64_t)offset * UINT32_MAX / (width - 1);
+        value -= (uint32_t)((weight * (value - reciprocal_edge(base + width))) >> 32);
+    }
+    return copysignf(ldexpf((float)value, -23 - exp), b);
+}
+
+/* Retail multiplies by a single-precision reciprocal. Powers of two only shift the exponent. */
 float jass_real_div(float a, float b) {
     if (a == 0.0f) return 0.0f;
     int exp;
     if (!isnormal(a) || !isnormal(b) || frexpf(fabsf(b), &exp) == 0.5f) return a / b;
-    double const reciprocal = 1.0 / nextafterf(b, 0.0f);
-    if (fabs(reciprocal) < FLT_MIN || fabs(reciprocal) > FLT_MAX) return a / b;
-    return jass_real_mul(a, jass_truncate_real(reciprocal));
+    float const reciprocal = real_reciprocal(b);
+    if (!isnormal(reciprocal)) return a / b;
+    return jass_real_mul(a, reciprocal);
 }
 
 float jass_real_add(float a, float b) {
