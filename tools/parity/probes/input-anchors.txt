@@ -1,0 +1,7 @@
+wait 2; move 810 425
+console s1; wait 1.4; shot foot
+console s2; wait 1.4; shot footm
+console s3; wait 1.4; shot priest
+console s4; wait 1.4; shot priestm
+console s5; wait 1.4; shot archer
+console s6; wait 1.4; shot archerm
