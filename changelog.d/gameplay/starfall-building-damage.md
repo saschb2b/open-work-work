@@ -1,0 +1,1 @@
+- **Starfall keeps fractional damage against buildings.** A star deals 17.5 damage to an unarmored Scout Tower at the stock building reduction.

@@ -696,9 +696,10 @@ void starfall_think(edict_t *ent) {
                    G_UnitIsStructure(target)) &&
                   Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
         float const building_scale = S_SpellData(ent->class_id, level, 3);
-        uint32_t const dmg = G_UnitIsStructure(target) && building_scale > 0.0f
-            ? (uint32_t)MAX(1.0f, (float)ent->damage * building_scale)
-            : ent->damage;
+        /* 1.29.2 applies the authored building reduction as real damage (#1815). */
+        float const dmg = G_UnitIsStructure(target) && building_scale > 0.0f
+            ? MAX(1.0f, (float)ent->damage * building_scale)
+            : (float)ent->damage;
         /* Fix (#1815): the stars pierce spell immunity; 1.29.2's magic-immune Footman took them as the plain one
          * did, and the armor table still applies (an Archmage took 35 of 50). Ordinary spell damage spared it. */
         S_SpellDamageUltimate(target, caster, dmg, false);
