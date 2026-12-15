@@ -52,7 +52,7 @@ not seen; their units were ([team colours](team-colors.md#ally-color-mode-in-the
 |---|---|
 | Enter runs `messagemode`, Shift+Enter `messagemode2` (`bind SHIFT+ENTER`, `CTRL+ENTER` in `config.cfg`); each opens the client's line editor, which sends `say` or `say_all` | `CL_ChatOpen`, `CL_ChatClose` in `client/cl_input.c` |
 | The game authors one prompt per line editor: two `UI_STAT_CLIENT_MESSAGE_TEXT` strings, frame value 0 for `messagemode`, 1 for `messagemode2`; the client draws the open editor's | `UI_WriteMessageInputLayout` in `game/hud/hud_multiboard.c`, `SCR_GetStringValue` in `client/cl_layout.c` |
-| `say` goes to the player's target, `say_all` to everyone; an observer's both go to the observers | `CMD_Say`, `CMD_SayAll` in `g_commands.c`, `G_ChatTarget` in `g_chat.c` |
+| `say` goes to the player's target, `say_all` to everyone; an observer's both go to the observers | `CMD_Say`, `CMD_SayAll` in `player/g_commands.c`, `G_ChatTarget` in `player/g_chat.c` |
 | The target starts unset and resolves on use: Allies when another playing player is allied (passive), else All; All in a single-player game | `G_ChatDefault`, `G_ChatTarget` |
 | `chatto all\|allies\|observers\|player N` sets the target, as the Messaging dialog does, and authors the prompts and the open Messaging dialog again | `G_ChatToCommand` |
 | F12 and the Chat button run `log`: a single-player game's Message Log, a multiplayer game's Messaging dialog | `CMD_Log` in `g_commands.c` |
