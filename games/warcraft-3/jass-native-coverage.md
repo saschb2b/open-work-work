@@ -415,6 +415,9 @@ Automatic melee start assignment using these priorities remains unimplemented.
 
 ## Player Configuration Contract
 
+`SetPlayerUnitsOwner` returns without changing existing owners or firing change events in the
+[Lost Temple controls](../../docs/games/warcraft-3/trigger-events.md). Use `SetUnitOwner` for a direct transfer.
+
 - `SetPlayerRacePreference` updates a bitmask. `RACE_PREF_*` values can be
   combined; `IsPlayerRacePrefSet` tests membership rather than equality.
 - `SetPlayerRaceSelectable` and `GetPlayerSelectable` are a boolean round trip.

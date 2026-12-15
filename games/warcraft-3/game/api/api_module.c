@@ -740,6 +740,7 @@ jassModule_t jass_funcs[] = {
     { "BlzDecPlayerTechResearched", BlzDecPlayerTechResearched },
     { "GetPlayerTechResearched", GetPlayerTechResearched },
     { "GetPlayerTechCount", GetPlayerTechCount },
+    { "SetPlayerUnitsOwner", SetPlayerUnitsOwner },
     { "SetPlayerAbilityAvailable", SetPlayerAbilityAvailable },
     { "SetPlayerState", SetPlayerState },
     { "RemovePlayer", RemovePlayer },

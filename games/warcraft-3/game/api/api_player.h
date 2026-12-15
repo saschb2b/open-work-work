@@ -500,6 +500,13 @@ uint32_t GetPlayerTechCount(jass_t *j) {
     (void)specificonly;
     return jass_pushinteger(j, whichPlayer ? G_GetPlayerTechCountValue(PLAYER_CLIENT(whichPlayer), (uint32_t)techid) : 0);
 }
+/* #2020: 1.29.2 returns without transferring units, even after defeat (owner-control.j).
+ * Calling SetUnitOwner for each unit would change group membership and fire ownership triggers. */
+uint32_t SetPlayerUnitsOwner(jass_t *j) {
+    jass_checkhandle(j, 1, "player");
+    jass_checkinteger(j, 2);
+    return 0;
+}
 uint32_t SetPlayerAbilityAvailable(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t abilid = jass_checkinteger(j, 2);
