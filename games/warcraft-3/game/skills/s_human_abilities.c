@@ -116,8 +116,8 @@ bool S_UnitSpellImmune(edict_t const *unit) {
 /* Spell impacts recheck immunity because a missile may have launched before Avatar was cast.
  * Retail 1.29.2 applies DamageBonusSpells (0.70x vs DEF_HERO), item spell resistance (Runed Bracers),
  * Ethereal 1.66x, and Anti-Magic Shell absorption before T_Damage. */
-bool S_SpellDamage(edict_t *target, edict_t *caster, float damage) {
-    if (!target || S_UnitSpellImmune(target) || S_UnitInvulnerable(target)) return false;
+float S_ApplySpellDamage(edict_t *target, edict_t *caster, float damage) {
+    if (!target || S_UnitSpellImmune(target) || S_UnitInvulnerable(target)) return 0.0f;
     /* Fix (#1663): each factor keeps the fraction (Thunder Clap's 65 on a Hero lands 45.5 in 1.29.2); a cast to int
      * after each one landed 45. */
     { uint32_t const def = target->unit_state ? target->unit_state->defense_type : 0;
@@ -125,8 +125,13 @@ bool S_SpellDamage(edict_t *target, edict_t *caster, float damage) {
     damage *= 1.0f - S_ItemSpellDamageReduction(target);
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) damage *= 1.66f;
     damage = S_AntiMagicShellAbsorb(target, damage);
-    if (damage <= 0.0f) return false;
-    T_Damage(target, caster, damage); return true;
+    if (damage <= 0.0f) return 0.0f;
+    T_Damage(target, caster, damage);
+    return damage;
+}
+
+bool S_SpellDamage(edict_t *target, edict_t *caster, float damage) {
+    return S_ApplySpellDamage(target, caster, damage) > 0.0f;
 }
 
 /* Level 6 Hero Ultimate damage pierces Magic Immunity (Bladestorm, Doom, Death and Decay, Starfall).

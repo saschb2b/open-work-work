@@ -689,6 +689,8 @@ float S_AntiMagicShellAbsorb(edict_t *target, float damage);
 float S_SpiritLinkRedirect(edict_t *target, edict_t *attacker, float damage);
 bool S_PossessionSpellImmune(edict_t const *unit);
 float S_PossessionDamageTaken(edict_t *target, float damage);
+/* Return the amount passed to T_Damage after spell resistance and absorption. */
+float S_ApplySpellDamage(edict_t *target, edict_t *caster, float damage);
 bool S_SpellDamage(edict_t *target, edict_t *caster, float damage);
 void S_AttackDropTarget(edict_t *target);
 void S_AttackInterrupt(edict_t *attacker);
