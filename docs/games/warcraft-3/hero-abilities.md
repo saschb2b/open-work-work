@@ -140,7 +140,11 @@ Temporary models publish their initial animation frame on the tick they spawn. T
 at 33 ms, before the next 100 ms snapshot in the default configuration. Advancing the animation in its creation
 tick started the renderer at frame 100, past the key.
 
-Runtime ordinary-ability membership from `UnitAddAbility` / `UnitRemoveAbility` is stored separately from the four Hero skill slots, and `G_UnitAbilityLevel()` now reflects those additions/removals as level 1 so command and spell ownership checks agree. Runtime rank mutation (`IncUnitAbilityLevel`, `DecUnitAbilityLevel`, `SetUnitAbilityLevel`) remains incomplete; do not silently treat `heroabilities[]` as an unlimited generic ability store.
+Runtime ordinary-ability membership from `UnitAddAbility` / `UnitRemoveAbility` is stored separately from the rank slots.
+`G_UnitAbilityLevel()` reads level 1 for an owned ability without a stored rank. Rank setters share the existing
+bounded rank table. In 1.29.2, `DecUnitAbilityLevel` returns the new level with a floor of 1 for an owned ability
+and returns 0 for an absent ability. This holds for learned and script-added Blizzard, and rank-one Defend stays at
+1. Decreasing a rank above 1 reuses the ordinary setter, including its aura refresh. [#2020](https://github.com/saschb2b/open-work-work/issues/2020)
 
 ## Known Boundaries
 

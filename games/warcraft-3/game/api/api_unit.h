@@ -676,6 +676,13 @@ uint32_t IncUnitAbilityLevel(jass_t *j) {
     if (!cur) return jass_pushinteger(j, 0);
     return jass_pushinteger(j, (int32_t)G_UnitSetAbilityLevel(whichUnit, (uint32_t)abilcode, (int32_t)cur + 1));
 }
+uint32_t DecUnitAbilityLevel(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    uint32_t const ability = (uint32_t)jass_checkinteger(j, 2);
+    uint32_t const current = G_UnitAbilityLevel(unit, ability);
+    if (current <= 1) return jass_pushinteger(j, (int32_t)current);
+    return jass_pushinteger(j, (int32_t)G_UnitSetAbilityLevel(unit, ability, (int32_t)(current - 1)));
+}
 uint32_t GetHeroStr(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     bool includeBonuses = jass_checkboolean(j, 2);
