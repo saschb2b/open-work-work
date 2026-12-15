@@ -6,6 +6,7 @@
 
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
 bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at);
+void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon);
 
 #define AURA_UPDATE_MS 2000 // milliseconds; retail aura refresh interval; used to throttle recipient recalculation
 #define CHAIN_LIGHTNING_BOLT_MS 2000 // ms of bolt art per link for Chain Lightning and related spells
@@ -526,6 +527,7 @@ bool S_GhostActive(edict_t const *unit);
 void S_PermanentInvisibilityInitialize(edict_t *unit);
 void S_PermanentInvisibilityReveal(edict_t *unit);
 void S_InfernoLand(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
+bool S_UpdatePermanentImmolation(edict_t *ent, bool landing);
 bool S_HoldPosition(edict_t *unit);
 bool S_HoldPositionQueued(edict_t *unit);
 bool S_MilitiaEnsureHallAbility(edict_t *hall);

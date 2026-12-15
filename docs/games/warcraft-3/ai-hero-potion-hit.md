@@ -53,8 +53,17 @@ with `hit`):
 | `BOT_ITEM_HIT` | `AIhe` healing potions, `AIha` Scroll of Healing | the Hero misses the row's whole `DataA` (`G_BotRestoreGain`); the Scroll counts the Hero only | that `DataA` |
 | `BOT_ITEM_LAST` | `AIre` Potion of Restoration | under `BOT_HERO_LAST_LIFE` (100) hit points, whatever it gives | the life the Hero misses |
 
-The once-a-second item scan (`G_BotUpdateHeroItems`) no longer uses these. A script's damage (`T_DamageTyped`,
-`T_DamageEx`) is no weapon hit.
+The once-a-second item scan (`G_BotUpdateHeroItems`) no longer uses these. A hostile `UnitDamageTarget`
+also checks the pack before damage. `S_ScriptDamageTarget` carries this distinction through mitigation without
+changing the attack flag, point damage or weapon bonuses. See `t_bot_script_hit.c`.
+
+The #1652 seated TFT control equipped eight full-life Paladins (800 maximum) before wounding them at 2 s.
+At 4.3 s a paused hostile Footman dealt 32 normal damage to each of five victims at 403–514 life, including
+one with the attack flag clear. A sixth at 514 took 11 raw damage. In all six cases the damage callback saw
+250 extra life and an empty slot. The full-life target of 350 raw damage and a quiet control at 403 kept
+their potions. This distinguishes damage **to an already wounded unit** from pot2 and pot3, where the wound
+came from the hit or a later life change. Retail delivered the item-use event before the damage callback.
+The engine still delivers that notification afterward, although the callback sees the correct life and pack.
 
 For #1652, two Potions of Healing with the same cooldown group gave priority to the last acquired even when its
 visible slot was moved. This held with reversed creation order, transfer between carriers, and reacquisition of the
@@ -86,8 +95,7 @@ item pass. `G_BotRestoreValue` uses the authored mana amount, existing cooldown,
 
 ## Not settled
 
-- **Other damage.** The #1652 probes saw Healing before Storm Bolt and scripted damage.
-  Earlier scripted-damage rows gave a different answer. Those trigger conditions remain on
+- **Other damage.** The #1652 probes saw Healing before Storm Bolt. Spell damage remains on
   [#1652](https://github.com/saschb2b/open-work-work/issues/1652), along with buff and mana items.
 - **Non-Hero Salve selection and cadence.** In the #1654 probe, an authored Peasant used Salve with 56 or 80 life
   missing at 2.301 s. An authored Priest used it with 130 life missing at 4.301 s and kept it with 80 missing

@@ -1,4 +1,5 @@
 #include "units/hero_level.h"
+#include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
 #include "units/inventory_size.h"
 #include "units/script_order.h"
@@ -649,6 +650,8 @@ uint32_t SelectHeroSkill(jass_t *j) {
  * shows as BPSE; matching the code alone left GetUnitAbilityLevel(u, 'BPSE') at 0 on a stun and made
  * UnitRemoveAbility(u, 'BPSE') remove nothing, where 1.29.2 frees the unit (#1785, stun-bpse.j). */
 static heroabilitystatus_t *api_unit_buff(edict_t *unit, uint32_t buff) {
+    /* #2453: the internal stun is neither readable nor removable as Bstu. */
+    if (buff == MAKEFOURCC('B','s','t','u')) return NULL;
     heroabilitystatus_t *status = unit_findstatus(unit, buff);
     /* Fix: rawcode 0 names no buff; a status that shows none (G_UnitStatusBuffCode 0) matched it, so
      * GetUnitAbilityLevel(u, 0) read 1 and UnitRemoveAbility(u, 0) took that status off (hero-morphs.j). */
@@ -779,8 +782,7 @@ uint32_t UnitDamageTarget(jass_t *j) {
     if (S_UnitInvulnerable(target) || M_IsDead(target)) return jass_pushboolean(j, 0);
     scriptDamage_t const dmg = { .source = whichUnit, .amount = amount, .atk = atk ? *atk : 0,
                                  .dtype = dtype ? *dtype : 0, .attack = attack };
-    T_DamageTyped(target, whichUnit, G_ScriptDamageAmount(target, &dmg), attack,
-                  dmg.atk, dmg.dtype, wtype ? *wtype : 0u);
+    S_ScriptDamageTarget(target, &dmg, wtype ? *wtype : 0u);
     G_RunEventsNow(); /* a lethal hit's death triggers run before the native returns, as KillUnit's do */
     return jass_pushboolean(j, 1);
 }

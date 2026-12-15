@@ -5,17 +5,7 @@
  * (docs/games/warcraft-3/ai-build-site.md, runs fbB, fbBalt and fbE). Open Work Work searched 32-unit rings round the
  * hall and put the first Farm at (-320, -320), in the Peasants' path to the mine, where 1.29.2 took (-576, 64).
  */
-#include "test.h"
-#include "../g_local.h"
-
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void setup_test_world(void);
-void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);
-void CM_SetupTestWorldBounds(box2_t const *bounds);
-void reset_entities(void);
-void unit_stand(edict_t *self);
-slkTestData_t *parse_slk_string(char const *slk_text);
-void free_slk_rows(slkTestData_t *rows);
+#include "t_utils.h"
 
 enum {
     BBS_HALL = MAKEFOURCC('h','t','o','w'),
@@ -140,17 +130,19 @@ static edict_t *bbs_unit(uint32_t class_id, float x, float y, uint32_t player) {
     return unit;
 }
 
-/* The probe's town: the hall at (0, 0), the mine at (MX, MY), the Peasants 320 from the hall toward it, 48 apart. */
-static void bbs_town(float mx, float my) {
+/* Translate the whole town by y. The mine offset and the five Peasants' positions are relative to the hall. */
+static void bbs_layout(float mx, float my, float y) {
     float const len = sqrtf(mx * mx + my * my), ux = mx / len, uy = my / len;
-    edict_t *hall = bbs_unit(BBS_HALL, 0, 0, BBS_PLAYER), *mine = bbs_unit(BBS_MINE, mx, my, PLAYER_NEUTRAL_PASSIVE);
+    edict_t *hall = bbs_unit(BBS_HALL, 0, y, BBS_PLAYER), *mine = bbs_unit(BBS_MINE, mx, y + my, PLAYER_NEUTRAL_PASSIVE);
     hall->data.UnitBalance = &bbs_hall_balance;
     mine->data.UnitAbilities = &bbs_mine_abilities; mine->resources = 100000;
     FOR_LOOP(i, BBS_PEASANTS) {
         float const o = 48.0f * ((float)i - 2.0f);
-        bbs_unit(BBS_PEASANT, ux * 320 + uy * o, uy * 320 - ux * o, BBS_PLAYER)->data.UnitProfile = &bbs_peasant_profile;
+        bbs_unit(BBS_PEASANT, ux * 320 + uy * o, y + uy * 320 - ux * o, BBS_PLAYER)->data.UnitProfile = &bbs_peasant_profile;
     }
 }
+
+static void bbs_town(float mx, float my) { bbs_layout(mx, my, 0); }
 
 /* One SetProduce request: where the build order went. The order is then carried out at once, so the next request
  * sees the structure standing, as 1.29.2's next one saw it started. */
@@ -174,6 +166,17 @@ static vec2_t bbs_produce(bbsFix_t f, uint32_t class_id) {
 #define BBS_SEQUENCE(f, class_id, sites) FOR_LOOP(i_, sizeof(sites) / sizeof(*(sites))) { \
     vec2_t const at_ = bbs_produce(f, class_id); \
     T_FEQ(at_.x, (sites)[i_].x, BBS_EPS); T_FEQ(at_.y, (sites)[i_].y, BBS_EPS); \
+}
+
+/* The hall is at (0, block.y). A nonzero block.x adds a finished Farm on the same row. */
+void test_first_farm(vec2_t mine, vec2_t block, vec2_t want) {
+    bbsFix_t f = bbs_install();
+    bbs_layout(mine.x, mine.y - block.y, block.y);
+    if (block.x) bbs_unit(BBS_FARM, block.x, block.y, BBS_PLAYER);
+    vec2_t at = bbs_produce(f, BBS_FARM);
+    T_FEQ(at.x, want.x, BBS_EPS);
+    T_FEQ(at.y, want.y, BBS_EPS);
+    bbs_restore(f);
 }
 
 /* fbB: the mine to the south-west. Farms go round the point halfway between the hall and the mine in square rings,
