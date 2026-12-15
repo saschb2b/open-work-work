@@ -2351,8 +2351,24 @@ uint32_t VM_EvalInteger(jass_t *j, token_t const *token) {
     return jass_pushinteger(j, (int32_t)strtol(s, NULL, 0));
 }
 
+/* In a decimal point literal, retail wraps the whole part as signed 32-bit before adding its fraction. */
 uint32_t VM_EvalReal(jass_t *j, token_t const *token) {
-    return jass_pushnumber(j, atof(token->primary));
+    static char const digits[] = "0123456789";
+    cstring_t text = token->primary;
+    double value = atof(text);
+    if (value >= 0x1p31) {
+        cstring_t fraction = text + strspn(text, digits);
+        if (*fraction == '.' && !fraction[1 + strspn(fraction + 1, digits)]) {
+            uint32_t whole = 0;
+            for (cstring_t digit = text; digit < fraction; ++digit)
+                whole = whole * 10u + (uint32_t)(*digit - '0');
+            double signed_whole = whole;
+            if (whole > INT32_MAX)
+                signed_whole -= 0x1p32;
+            value = signed_whole + atof(fraction);
+        }
+    }
+    return jass_pushnumber(j, value);
 }
 
 uint32_t VM_EvalString(jass_t *j, token_t const *token) {
