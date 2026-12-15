@@ -179,6 +179,11 @@ It lets a reused slot keep its place when a write runs subscriptions newest firs
 registration's order from the live subscriptions. `wc3_jass_state_event_dispatch.*` covers reuse, nested writes,
 and callback timing across a reload.
 
+Version 268 (browser 128) persists whether a whole-table flush retired a JASS hashtable or game cache (#1919).
+The level schema records the hashtable flag and the VM snapshot records the flag in its game cache payload.
+The [campaign sidecar](campaign-game-cache.md) keeps its existing entry format.
+`wc3_jass_flush_tables.whole_flush_state_survives_a_save` checks both retired handles and writable empty handles.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

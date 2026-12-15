@@ -1,0 +1,1 @@
+- **Whole-table flushes now retire custom map hashtables and game caches.** Later writes through the same handle are ignored. Scripts can still clear a child or mission and keep using the table.
