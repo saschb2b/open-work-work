@@ -808,6 +808,7 @@ bool S_SpellCooldownReady(edict_t *caster, uint32_t code);
 bool S_SpellCanActivate(edict_t *caster, uint32_t code, uint32_t level, bool ignore_cooldown);
 void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellInterrupt(edict_t *unit); /* casts `unit` starts until S_SpellInterrupt(NULL) resume its order after */
+void S_AttackIdle(edict_t *self, edict_t *target);
 void G_UnitAcquire(edict_t *self); /* g_ai.c: an idle unit's acquisition turn, off ai_stand's stagger (#1247) */
 void S_SpellIssues(edict_t *unit); /* casts `unit` starts until S_SpellIssues(NULL) issue their spell's order first */
 float S_SpellCooldownRemaining(edict_t *caster, uint32_t code);

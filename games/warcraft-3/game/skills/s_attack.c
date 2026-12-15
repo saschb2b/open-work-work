@@ -2379,6 +2379,23 @@ void S_AttackInterrupt(edict_t *attacker) {
     attack_finish_after_combat(attacker, attacker->goalentity, "script_interrupt");
 }
 
+static void attack_react(edict_t *self, uint32_t from) {
+    self->orders->react_end = from;
+    if (game.constants.reactionDelay > 0.0f && !attack_one_shot_armed(self)) {
+        uint32_t const span = (uint32_t)(game.constants.reactionDelay * 1000.0f);
+        self->orders->react_end += (uint32_t)G_Rand() % (span + 1);
+    }
+    if (self->orders->react_end > level.time) unit_setmove(self, &attack_move_react);
+}
+
+/* idle-clock.j: ReactionDelay holds both the first swing and the turn into a chase.
+ * The scan owns this draw. Retargeting and attack-move children keep their existing timing. */
+void S_AttackIdle(edict_t *self, edict_t *target) {
+    order_attack(self, target);
+    if (self->currentmove == &attack_move_walk && self->goalentity == target && !G_IsDestructable(target))
+        attack_react(self, level.time);
+}
+
 /* Player orders replace retained movement; automatic acquisition keeps it so combat can resume Follow/Patrol. */
 bool S_OrderAttack(edict_t *self, edict_t *target) {
     if (!self || M_IsDead(self) || S_UnitIsCycloned(self) || S_GoldMineWorkerIsInside(self) ||
@@ -2397,12 +2414,8 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     /* Fix (#1560): react_end is also where the turn toward the target starts (attack_turn), so an arrow's or a zero
      * draw's order sets it to the order's moment. It stayed at an older order's, and the order's tick turned the
      * attacker on its updates before a script timer gave the order. */
-    if (self->goalentity == target && !G_IsDestructable(target)) {
-        uint32_t const from = level.timer_at ? level.timer_at : level.time; /* a script timer's order: its moment */
-        bool const draw = !attack_one_shot_armed(self) && game.constants.reactionDelay > 0.0f;
-        self->orders->react_end = from + (draw ? (uint32_t)G_Rand() % ((uint32_t)(game.constants.reactionDelay * 1000.0f) + 1) : 0);
-        if (self->orders->react_end > level.time) unit_setmove(self, &attack_move_react);
-    }
+    if (self->goalentity == target && !G_IsDestructable(target))
+        attack_react(self, level.timer_at ? level.timer_at : level.time);
     return true;
 }
 
