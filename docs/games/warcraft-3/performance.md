@@ -1221,6 +1221,9 @@ is available in this repository; regular builds compile the diagnostics out.
 The clock and logging macros live in `common/map_load_debug.h` so client and
 sound diagnostics do not depend on a game header or game-specific build flag.
 Disabled logging still type-checks its arguments without evaluating them.
+The map reader compiles into both the executable and the game library. In the game copy,
+`CM_W3LoadTime` uses the imported monotonic clock because the reader has hidden ELF visibility.
+Calling libc's clock there broke the Linux `DEBUG_MAP_LOAD=1` link (#2339).
 
 The client-load-cycle metric measures `CL_BeginLoadingMap` through client
 refresh completion; it includes the server load and must **not** be added to
