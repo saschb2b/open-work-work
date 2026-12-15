@@ -973,7 +973,16 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
      * adding to the percent auras; stock 0 deals nothing, so no on-hit effect follows either. */
     if (attacker && !instant_kill)
         damage *= MAX(0.0f, 1.0f + unit_status_modifier_total(attacker, WC3_STATUS_MOD_DAMAGE_DEALT_PERCENT));
-    if (damage <= 0.0f) return false;
+    if (damage <= 0.0f) {
+        /* #1788: the zero factor suppressed the image's hit notification too.
+         * Report the landed attack without running any positive-damage effects. */
+        if (primary_attack && attacker && (attacker->aiflags & AI_ILLUSION) &&
+            dmg_ev.damage > 0.0f && !G_IsDestructable(target)) {
+            dmg_ev.damage = 0.0f;
+            (void)G_DispatchDamageEvent(&dmg_ev, false, false);
+        }
+        return false;
+    }
     if (!G_IsDestructable(target) && !t_damage_dispatch_hook(&dmg_ev, &attacker, &damage, true))
         return !target->inuse || M_IsDead(target);
     damage = S_ManaShieldDamage(target, damage);
