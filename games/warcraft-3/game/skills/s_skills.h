@@ -542,6 +542,7 @@ bool S_RegenAuraReaches(edict_t *source, edict_t *unit, abilityLevel_t const *ro
 bool S_RegenGridSource(edict_t const *source);
 float S_RegenGridAmount(edict_t const *unit, bool mana);
 bool S_RegenGridNamedRunning(edict_t const *unit);
+bool S_RegenGridHasBuff(edict_t const *unit, uint32_t buff);
 void S_UpdateRegenGrid(edict_t *unit);
 void S_UpdateRegenerationAuraEffects(edict_t *unit);
 void S_UpdateHeroAuraEffects(edict_t *unit);

@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_hit_clock.h"
 
 #define IMPALE_HIT_ID MAKEFOURCC('I', 'm', 'p', 'H')
 
@@ -198,7 +199,10 @@ static bool impale_hit(edict_t *wave, impaleWave_t const *state, edict_t *target
     if (isfinite(stun_duration) && stun_duration > 0.0f) {
         status = S_SpellApplyTimedTargetStatus(target, state->ability, state->level,
             buff, stun_duration);
-        if (status) status->state_mask |= WC3_STATUS_STATE_STUNNED;
+        if (status) {
+            status->state_mask |= WC3_STATUS_STATE_STUNNED;
+            if (state->ability == MAKEFOURCC('A','U','i','m')) S_DisableSource(status, caster, state->ability);
+        }
     }
     {
         uint32_t const buff_code = FS_SLKKey(buff);
@@ -340,7 +344,36 @@ static void impale_sweep_targets(edict_t *wave, impaleWave_t const *state, float
     }
 }
 
+/* #1788: the ordinary expiry path sends the first zero after clearing BUim.
+ * The second belongs to the expired cast, independent of any replacement stun. */
+static void impale_echo(edict_t *target, heroabilitystatus_t const *slot) {
+    edict_t *caster = S_SpellStatusSource(slot);
+    if (!caster || G_IsDeferredFree(caster) || !S_SpellIsAliveTarget(target)) return;
+    edict_t *echo = G_Spawn();
+    if (!echo) {
+        fprintf(stderr, "Impale: no edict for second expiry event\n");
+        return;
+    }
+    echo->class_id = IMPALE_ECHO_ID;
+    echo->svflags |= SVF_NOCLIENT;
+    echo->owner = caster;
+    echo->resources = caster->serial;
+    echo->goalentity = target;
+    echo->damage = target->serial;
+    echo->freetime = G_Time() + 20u; /* ms between the two zeros in the 1.29.2 fine trace */
+    echo->think = impale_wave_think;
+}
+
 void impale_wave_think(edict_t *wave) {
+    if (wave->class_id == IMPALE_ECHO_ID) {
+        if (S_CastTime() < wave->freetime) return;
+        edict_t *source = wave->owner, *target = wave->goalentity;
+        bool const valid = source && source->inuse && source->serial == wave->resources &&
+            target && target->serial == wave->damage && !G_IsDeferredFree(source) && !G_IsDeferredFree(target);
+        G_FreeEdict(wave);
+        if (valid && S_SpellIsAliveTarget(target)) S_DisableEvent(target, source);
+        return;
+    }
     impaleWave_t *state = G_GetImpaleWave(wave);
     edict_t *caster = wave->owner;
     float elapsed, end, start;
@@ -388,6 +421,11 @@ static bool impale_validate(edict_t *caster, spellTarget_t target, abilityitem_t
 }
 
 BZ_ABILITY_PROC(CAbilityImpale) {
+    if (msg == A_STATUS_REMOVE && call && call->status.reason == STATUS_REMOVE_EXPIRE &&
+        call->status.slot && call->status.slot->source_ability == MAKEFOURCC('A','U','i','m')) {
+        impale_echo(ent, call->status.slot);
+        return true;
+    }
     /* The point-target order path queries custom approach distance with a
      * NULL caster. Impale uses its authored Rng unchanged, so accept the
      * query without entering the generic spell handler. */

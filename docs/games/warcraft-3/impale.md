@@ -19,6 +19,15 @@ Retail-accurate spike spacing and lift motion remain future work.
   round "Impale", level 1): contact at EFFECT (0.41 s), `BUim` first polled at 0.60 s,
   damage at 1.41 s, and `BUim` first polled off at 3.6 s on a Footman (Dur 2) and 2.6 s
   on an Archmage (HeroDur 1).
+- Stock `AUim` retains the Crypt Lord on the stun (#1788). Natural expiry sends
+  a zero after removing the status. The removal hook schedules a second zero
+  20 ms later on the [hit clock](ability-procedures.md). A hidden `ImpE` marker uses
+  the saved Impale thinker with owner and victim serials. Removing either participant
+  invalidates the follow-up. Neither callback removes a newly applied stun.
+  Run `python3 tools/oww.py parity tools/parity/probes/impale-expiry.j --record`.
+  Each line groups one victim's caster events in order, with time, damage and
+  `BUim` level per event. At all three ranks both zeros read level 0. No zero
+  accompanies contact or landing.
 - `Area` supplies the full width. Stock `AUim` uses circular impact samples with
   half that width plus the target collision radius. Other travel rows still use
   the half-width on either side of the swept line, extended by target collision radius.

@@ -45,6 +45,9 @@ TEST(wc3_inferno_impact, passive_pulses_on_landing_and_only_pause_is_public) {
         level.time += 1000;
         G_RunEntities();
         S_RunAbilityUpdates(summon);
+        T_FEQ(target->health.value, 459, 0.001f);
+        level.time += 10;
+        S_RunAbilityUpdates(summon);
         T_FEQ(target->health.value, 452, 0.001f);
         jass_callbyname(level.vm, "verify", false);
         if (jass_rterror_pending(level.vm)) fprintf(stderr, "%s\n", jass_rterror_message(level.vm));

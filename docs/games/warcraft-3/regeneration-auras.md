@@ -49,14 +49,21 @@ a Footman given `ACnr` and a Farm given `Aoar`, life logged every 0.05 s; #1579)
   orders at 1.000, 1.025, 1.050 and 1.075 s produced EFFECT at 1.350, 1.375, 1.400 and 1.425 s in both
   engines. Previously the last three all landed at 1.450 s. In retail the first Footman read 100.462 life
   without Boar at 1.850 s, then 100.679 with Boar at 1.875 s. Each later cast shifted this by 25 ms.
-  The engine still applies regeneration in whole entity frames after the timer pass. On TFT Lost Temple,
-  `tools/parity/probes/support-timing.j` first saw the ward at 1.40 s and the nearby Footman's first heal at
-  1.90 s in 1.29.2. The engine applies that heal at 1.90 s, visible to the next timer at 1.95 s. The former
-  extra frame delayed the first visible heal to 2.05 s. At 2 s the timer reads 101.315 life here and
-  101.760 in retail, which round to 101 and 102 in `unit-misc-abilities.j`. Both read 110 at 3 s and
-  188 at 12 s. The first 1.90 s sample also reads `Boar` level 1 in retail and 0 here.
+  The ward's spawn time now records EFFECT before spawn hooks capture its identity. The frame hit
+  clock checks the ward at placement + 500 ms, after any timer at the same instant. The grid's running
+  `Boar` instance supplies the script buff. In `unit-misc-abilities.j` the two nearby Footmen read
+  102 at 2 s, 110 at 3 s and 188 at 12 s in both engines. All eleven samples include a control out of range.
+  In `ward-phase.j` all four first buff samples match. Natural regeneration before contact still runs
+  in entity frames. After contact the 25 ms life samples differ by at most 0.001 HP.
   Match the concrete summon alias `Ahwd`. Resolving
   the base code also shifts the item `AIhw` and breaks its measured 33 s replacement interval.
+- `skills/s_regen_clock.c` rebuilds a list of wounded units with `Boar` or [Inferno](inferno.md)'s stun
+  from the saved grid and statuses each frame. It splits positive regeneration across the timer intervals,
+  retaining fractional HP within the frame. A 5 ms retail control around Inferno read 370.001221 and
+  360.002472 on successive samples. Rounding each addition to the nearest float raised the 50 ms
+  reading to 360.013. The clock rounds down to the accrued value and carries the remainder.
+  The entity pass skips a paid step only for the same serial and frame. Negative regeneration stays
+  on the entity pass. Run `python3 tools/oww.py test wc3-engine 'wc3_spell_hits.*'`.
 - Other sources check every 0.5 s on a grid one tick after spawn (in the engine one 100 ms
   frame). The first check is 0.5 s in: a Priest made beside a Fountain of Mana, short of mana
   from creation, got its first instance at 0.55 s, not 0.05 s (foh4).

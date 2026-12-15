@@ -10,6 +10,7 @@
 #include "script/jass_item_text.h"
 #include "units/hero_names.h"
 #include "skills/s_skills.h"
+#include "skills/s_hit_clock.h"
 #include "script/jass_ability_presentation.h"
 
 #define MAX_SPAWN_ITERATIONS 10
@@ -1194,7 +1195,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
 }
  
 /* Spawn a unit at a point while allowing map-restoration paths to skip presentation-only birth. */
-static edict_t *SP_SpawnAtLocationInternal(uint32_t class_id, uint32_t player, vec2_t const *location, bool play_birth) {
+static edict_t *SP_SpawnAtLocationInternal(uint32_t class_id, uint32_t player, vec2_t const *location, bool play_birth, uint32_t at) {
     edict_t *ent = G_Spawn();
     gameClient_t *client;
     if (!ent) {
@@ -1204,7 +1205,7 @@ static edict_t *SP_SpawnAtLocationInternal(uint32_t class_id, uint32_t player, v
     G_InitUnitState(ent);
     ent->class_id = class_id;
     ent->s.class_id = class_id;
-    ent->spawn_time = G_Time();
+    ent->spawn_time = at;
     ent->s.origin2 = *location;
     ent->s.origin.x = location->x;
     ent->s.origin.y = location->y;
@@ -1241,11 +1242,16 @@ static edict_t *SP_SpawnAtLocationInternal(uint32_t class_id, uint32_t player, v
 }
 
 edict_t *SP_SpawnAtLocation(uint32_t class_id, uint32_t player, vec2_t const *location) {
-    return SP_SpawnAtLocationInternal(class_id, player, location, true);
+    return SP_SpawnAtLocationInternal(class_id, player, location, true, G_Time());
+}
+
+/* Set the identity before spawn hooks or SUMMON can capture it. */
+edict_t *SP_SpawnAtCastTime(uint32_t id, uint32_t player, vec2_t const *loc) {
+    return SP_SpawnAtLocationInternal(id, player, loc, true, S_CastTime());
 }
 
 edict_t *SP_SpawnAtLocationNoBirth(uint32_t class_id, uint32_t player, vec2_t const *location) {
-    return SP_SpawnAtLocationInternal(class_id, player, location, false);
+    return SP_SpawnAtLocationInternal(class_id, player, location, false, G_Time());
 }
 
 static bool bind_map_destructables = false;
