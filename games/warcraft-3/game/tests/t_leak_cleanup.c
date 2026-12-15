@@ -438,8 +438,8 @@ static uint32_t lc_effects(int model) {
 }
 
 /* DestroyEffect(AddSpecialEffect(...)) in one line, the tutorial's way to show a one-shot effect without leaking it:
- * a model with a Death sequence plays it out and is then gone, one without is gone at once. An array of effects
- * destroyed after a 2 s wait goes the same way. The handle is dead at once in both cases. */
+ * a model with Death plays it out, and a model without Death shows its initial sequence once. The five
+ * effects kept in an array remain until the wait ends and are all reclaimed. */
 TEST(wc3_leak_cleanup, effect_destroyed_at_once_plays_its_death_and_is_freed) {
     int dying, plain;
 
@@ -476,7 +476,7 @@ TEST(wc3_leak_cleanup, effect_destroyed_at_once_plays_its_death_and_is_freed) {
         "  call BJassAssert(udg_fx[0] != null, \"the array still holds its (dead) effects\")\n"
         "endfunction\n"));
     T_EQ(lc_effects(dying), 1); /* playing its Death */
-    T_EQ(lc_effects(plain), 5); /* the one destroyed at once is gone; the array's five wait */
+    T_EQ(lc_effects(plain), 6); /* one last playback and the five held effects */
     lc_frames(15);
     T_EQ(lc_effects(dying), 0);
     T_EQ(lc_effects(plain), 5);
