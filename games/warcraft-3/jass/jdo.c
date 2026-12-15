@@ -2182,10 +2182,10 @@ bool jass_popboolean(jass_t *j) {
 
 /* Array indices. VM_EvalArrayAccess and jass_set_array_value split a per-player first index per player; a nested
  * dimension does not and reads it as 0. */
-static uint32_t jass_popinteger(jass_t *j) {
+static int32_t jass_popinteger(jass_t *j) {
     if (jass_topvalue(j)->lanes)
         jass_perplayerlimit("array index", "of a nested dimension differs per player; read as 0");
-    uint32_t value = jass_checkinteger(j, -1);
+    int32_t value = jass_checkinteger(j, -1);
     jass_discard(j, 1);
     return value;
 }
@@ -2464,7 +2464,8 @@ static jassVar_t *jass_array_value(jass_t *j, jassVar_t *var, token_t const *tok
         /* Evaluate before asserting: release builds must not erase the VM operation. */
         uint32_t count = jass_dotoken(j, token->index);
         if (count != 1) jass_pushnull(j);
-        var = ensure_array_value(j, var, jass_popinteger(j));
+        int32_t const index = jass_popinteger(j);
+        var = var && index >= 0 ? ensure_array_value(j, var, index) : NULL;
         token = token->body;
     }
     return var;
@@ -2479,12 +2480,12 @@ uint32_t VM_EvalArrayAccess(jass_t *j, token_t const *token) {
         jass_discard(j, 1);
         return jass_evalperplayer(j, access, VM_EvalArrayAccess);
     }
-    uint32_t index_val = jass_popinteger(j);
+    int32_t index_val = jass_popinteger(j);
     jassVar_t *var = find_dict(jass_stackvalue(j, 0)->env.locals, token->primary);
     if (!var) var = find_global(j, token->primary);
     if (!var) return jass_pushnull(j);
     jassVar_t null_value = { .type = var->type };
-    jassVar_t const *item = find_array_value(var, index_val);
+    jassVar_t const *item = index_val >= 0 ? find_array_value(var, index_val) : NULL;
     while (token->body) {
         count = jass_dotoken(j, token->body->index);
         if (count != 1) jass_pushnull(j);
@@ -2492,8 +2493,8 @@ uint32_t VM_EvalArrayAccess(jass_t *j, token_t const *token) {
             jass_discard(j, 1);
             return jass_evalperplayer(j, access, VM_EvalArrayAccess);
         }
-        uint32_t nested_index = jass_popinteger(j);
-        item = item ? find_array_value((jassVar_t *)item, nested_index) : NULL;
+        int32_t nested_index = jass_popinteger(j);
+        item = item && nested_index >= 0 ? find_array_value(item, nested_index) : NULL;
         token = token->body;
     }
     if (item) {
@@ -2714,13 +2715,18 @@ static void jass_set_array_value(jass_t *j, token_t const *token, jassAssign_t c
         currentplayer = previous;
         return;
     }
-    uint32_t index_val = jass_popinteger(j);
-    jassVar_t *index_dest = ensure_array_value(j, a->dest, index_val);
+    int32_t index_val = jass_popinteger(j);
+    jassVar_t *index_dest = index_val >= 0 ? ensure_array_value(j, a->dest, index_val) : NULL;
+    jassVar_t const default_value = { .type = a->dest->type };
     if (token->body) index_dest = jass_array_value(j, index_dest, token->body);
-    count = jass_assignment_value(j, index_dest, a->init, token->primary);
-    if (count != 1) { jass_pushnull(j); }
-    jass_assign(j, index_dest, j->stack + jass_top(j), a->lanewrite);
-    jass_discard(j, 1);
+    /* A negative key has no writable slot, but its assignment still evaluates the right-hand expression. */
+    count = jass_assignment_value(j, index_dest ? index_dest : &default_value, a->init, token->primary);
+    if (count != 1) {
+        jass_pushnull(j);
+        count++;
+    }
+    if (index_dest) jass_assign(j, index_dest, j->stack + jass_top(j), a->lanewrite);
+    jass_discard(j, count);
 }
 
 static jassdict_t *parse_dict(jass_t *j, token_t const *token) {
