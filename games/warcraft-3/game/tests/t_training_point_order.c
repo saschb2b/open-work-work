@@ -3,6 +3,16 @@
 
 extern void ai_train_build(edict_t *ent);
 
+/* Training refreshes the owner's portrait. The test has a player but no server message buffer. */
+static void tpo_write(pfWriteType_t type, void const *data) {
+    (void)type;
+    (void)data;
+}
+
+static void tpo_unicast(edict_t *client) {
+    (void)client;
+}
+
 static void tpo_check(cstring_t building, cstring_t trainee, bool remove_producer) {
     UnitProfile_t profile = { .trains = trainee };
     UnitBalance_t balance = { .buildTime = 1 };
@@ -46,7 +56,13 @@ static void tpo_check(cstring_t building, cstring_t trainee, bool remove_produce
     G_SetUnitFlag(unit, UNIT_FLAG_TRAINING, true);
     unit->s.renderfx |= RF_HIDDEN;
     T_ASSERT(G_SetRallyPoint(producer, &point));
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    gi.Write = tpo_write;
+    gi.unicast = tpo_unicast;
     ai_train_build(producer);
+    gi.Write = old_write;
+    gi.unicast = old_unicast;
     if (remove_producer) {
         T_ASSERT(!producer->inuse || G_IsDeferredFree(producer));
         T_EQ(G_GetCurrentOrderId(unit), 0u);
@@ -64,8 +80,11 @@ static void tpo_check(cstring_t building, cstring_t trainee, bool remove_produce
     T_EQ(G_GetCurrentOrderId(unit), G_OrderId("smart"));
 }
 
-TEST(wc3_training_point_order, trained_worker_and_footman_receive_one_unnamed_order) {
+TEST(wc3_training_point_order, trained_worker_receives_one_unnamed_order) {
     tpo_check("htow", "hpea", false);
+}
+
+TEST(wc3_training_point_order, trained_footman_receives_one_unnamed_order) {
     tpo_check("hbar", "hfoo", false);
 }
 
