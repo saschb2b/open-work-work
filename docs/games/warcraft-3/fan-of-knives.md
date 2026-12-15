@@ -28,8 +28,8 @@ Targets filtered out by the authored mask, spell immunity, invulnerability or
 Ethereal state do not consume cap capacity. For custom non-multiple caps, the
 remainder cannot purchase another full hit (e.g. 110/51 permits two hits).
 
-The current implementation visits targets in stable edict order to avoid adding
-unsynchronized random selection or a new persistent allocator. **Open retail
+The current implementation selects nearest targets first with edict order
+breaking ties. **Open retail
 question:** which specific eligible units are chosen in over-cap clusters, and
 whether custom fractional caps allow a partial final hit. Compare a controlled
 seven-/eight-unit retail cast before claiming exact victim-selection parity.
@@ -96,10 +96,14 @@ models. Exact counts, trajectory speed, birth-variant selection, and the MDX's
 own keyframe displacements still need comparison with level 1/2/3 retail
 captures; these settings are not claimed as recovered retail constants.
 
-The actual Fan of Knives hit and enhanced-physical damage are still committed
-immediately and independently in `CAbilityFanOfKnives`; reaching a visual
-flight destination must never damage a unit, consume DataB or fire another
-spell event. The authored `Effectsound` plays once per cast. The three
+The cast spends DataB when it selects victims. Each selected unit gets an invisible
+homing projectile at the row's `Missilespeed` (700 in 1.29.2). The retail
+`hero-effects-nelf.j` probe recorded a Footman 200 away taking damage at 0.27–0.28 s
+(#1814). A row without positive speed still hits immediately. The ordinary
+`MOVETYPE_FLYMISSILE` path saves the move and target identity and rechecks the
+victim's defenses on impact. The radial art never deals damage. The regression
+`wc3_spell.fan_of_knives_flight` saves between impacts and checks invulnerability
+gained mid-flight. The authored `Effectsound` plays once per cast. The three
 inspected `FanOfKnivesMissileHit{1,2,3}.wav` files are not automatically
 played per target: no reliable selection/timing contract was established.
 
