@@ -305,8 +305,9 @@ static void jass_perplayerlimit(cstring_t name, cstring_t what) {
 
 uint32_t __add(jass_t *j) {
     if (jass_gettype(j, 1) == jasstype_string && jass_gettype(j, 2) == jasstype_string) {
-        cstring_t a = jass_checkstring(j, 1);
-        cstring_t b = jass_checkstring(j, 2);
+        cstring_t a = jass_checknullablestring(j, 1);
+        cstring_t b = jass_checknullablestring(j, 2);
+        if (!a && !b) return jass_pushnullhandle(j, "string");
         uint32_t alen = a ? (uint32_t)strlen(a) : 0;
         uint32_t blen = b ? (uint32_t)strlen(b) : 0;
         string_t text = jass_alloc(alen + blen + 1);

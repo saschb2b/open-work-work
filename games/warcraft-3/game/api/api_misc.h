@@ -249,8 +249,9 @@ uint32_t SubString(jass_t *j) {
     cstring_t source = jass_checkstring(j, 1);
     int32_t start = jass_checkinteger(j, 2);
     int32_t end = jass_checkinteger(j, 3);
-    if (!source) return jass_pushstring(j, "");
     int32_t len = (int32_t)strlen(source);
+    /* A missing source or start past the string returns null. A valid zero-width slice is empty. */
+    if (!len || start > len) return jass_pushnullhandle(j, "string");
     if (start < 0) start = 0;
     if (end > len) end = len;
     if (start >= end) return jass_pushstring(j, "");
@@ -268,7 +269,7 @@ uint32_t SubString(jass_t *j) {
 uint32_t GetLocalizedString(jass_t *j) {
     static bool warned;
     cstring_t source = jass_checkstring(j, 1);
-    if (!source) return jass_pushstring(j, "");
+    if (!*source) return jass_pushnullhandle(j, "string");
     if (!UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf") && !warned)
         warned = true, fprintf(stderr, "GetLocalizedString: missing UI\\FrameDef\\GlobalStrings.fdf; keys stay raw\n");
     return jass_pushstring(j, UI_GetString(source));
@@ -1008,11 +1009,11 @@ uint32_t StringLength(jass_t *j) {
     return jass_pushinteger(j, s ? (int32_t)strlen(s) : 0);
 }
 uint32_t StringCase(jass_t *j) {
-    cstring_t source = jass_checkstring(j, 1);
+    cstring_t source = jass_checknullablestring(j, 1);
     bool upper = jass_checkboolean(j, 2);
     char buf[1024];
     uint32_t i, n;
-    if (!source) return jass_pushstring(j, "");
+    if (!source) return jass_pushnullhandle(j, "string");
     n = (uint32_t)strlen(source);
     if (n >= sizeof(buf)) n = sizeof(buf) - 1;
     for (i = 0; i < n; i++) {
