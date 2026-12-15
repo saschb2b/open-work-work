@@ -1,0 +1,1 @@
+- **Map scripts can remove learned abilities.** Removing Spiked Carapace also ends its armor bonus and damage return. Heroes can relearn a removed skill at rank one.
