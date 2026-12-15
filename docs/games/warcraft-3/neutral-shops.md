@@ -190,9 +190,10 @@ camera at the base has to do it in its own trigger. Ours does the same. Three th
   To isolate #1775, log the Footman's position in `Tv_View` with the stock delay import above.
   Pause the Footman immediately after creation and all three Tavern exits match at x = 1296, 1392
   and 1392. Leave it free and the approaches already differ 0.3 s after sale a. Retail has moved
-  to (1629.728,-1102.354) while the engine still reads (1648,-1104). By b the Footman stands
-  at (1411.659,-1219.516) in retail and (1366.654,-1212.673) here. The occupied row changes
-  before the next sale. Keep the buyer's walk separate from the exit search.
+  to (1629.728,-1102.354) while the engine still reads (1648,-1104). Move the first hire
+  away inside SELL as for b and retail still has that same first step. At 0.5 s it has
+  reached x = 1576 instead of 1586. The hire affects the detour around its square during
+  the Footman's chase. The buyer now clears the exit row in both games.
 
 ## Tavern Awaken
 
@@ -266,8 +267,18 @@ square touches it at (191.75,191.75) and (-191,-155), where aligned carriers sol
 moving. At (-192,192) and (193,-165) they walked. `G_FootprintTouches` tests those cells.
 `move_contact_share` caps the stride at the update after contact and the inventory checks
 the committed location after avoidance. The original nearer south-west callback now matches
-1.20 s at (-185,-185). The following Hero still takes a different route, selling at 1.90
-against 2.16 s. See `t_pawn_corner.c`.
+1.20 s at (-185,-185). See `t_pawn_corner.c`.
+
+In `drop-item-pawn.j`, move h2 away before creating h6 and skip h2's order. Both games
+start h6 at (-283,-283) and sell at (-184,-184), at 1.53 s in retail and 1.50 here.
+With h2 present, h6 starts at (-272,-304). Retail pauses near (-255,-302) and passes
+south of h2 along y = -271. A carrier used to plan with zero radius while h2 was still
+walking and slide through the occupied rows once it stopped. The carrier now rechecks
+the lane behind a moving seller and waits if its next step overlaps the seller's cells.
+The detour keeps its first waypoint as the radial handoff point shifts, until the direct
+line is clear. See `t_pawn_queue.c`. The second sale moved from 1.90 to 2.10 s against
+2.16 in retail. The exact tracks still differ. The six sales h2, h0, h4, h5, h6 and h7
+now fall within one 100 ms server tick of retail.
 
 The diagonal stop also occurs alone. Remove neutral hostiles and send one north-facing Paladin at a
 time to the same merchant with a Circlet. From offsets (-216,-216) and (-283,-283), retail pays at
