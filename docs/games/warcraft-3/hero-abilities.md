@@ -125,6 +125,16 @@ Implemented Hero-progression natives:
 - `SelectHeroSkill` uses normal candidate/point/level/max-rank validation.
 - `GetUnitAbilityLevel` reports the current learned Hero rank and treats an ordinary ability listed in `abilList` as level 1.
 
+An actual level gain with `showEyeCandy` enabled starts the `AHer` `Casterart` effect on the Hero. In the 1.29.2
+archives, that model's `SNDXAHER` key resolves through `AnimLookups.slk` and `AnimSounds.slk` to the positional
+`LevelUp` sound. The ordinary XP-award path also shows the effect. Each award plays the presentation once, even
+when it crosses several levels. `showEyeCandy=false`, a level reduction, and an XP gain below the next threshold
+produce no level-up presentation (#2025).
+
+Temporary models publish their initial animation frame on the tick they spawn. The level-up model's sound key is
+at 33 ms, before the next 100 ms snapshot in the default configuration. Advancing the animation in its creation
+tick started the renderer at frame 100, past the key.
+
 Runtime ordinary-ability membership from `UnitAddAbility` / `UnitRemoveAbility` is stored separately from the four Hero skill slots, and `G_UnitAbilityLevel()` now reflects those additions/removals as level 1 so command and spell ownership checks agree. Runtime rank mutation (`IncUnitAbilityLevel`, `DecUnitAbilityLevel`, `SetUnitAbilityLevel`) remains incomplete; do not silently treat `heroabilities[]` as an unlimited generic ability store.
 
 ## Known Boundaries

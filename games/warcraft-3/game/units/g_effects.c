@@ -605,6 +605,10 @@ void G_EffectThink(edict_t *effect) {
     } else if (effect->goalentity && effect->wait != 0.0f) {
         effect->s.origin.z += effect->wait;
     }
+    /* A temporary model can think on the tick that spawned it. Give the first snapshot its initial frame so
+     * the renderer can cross early animation keys on the next snapshot, including AHer's level-up cue at 33 ms. */
+    if (effect->spawn_time == G_Time() &&
+        (effect->currentmove == &wc3_effect_temp_birth || effect->currentmove == &wc3_effect_temp_stand)) return;
     M_MoveFrame(effect);
 }
 
@@ -640,6 +644,7 @@ static void G_EffectEnterStand(edict_t *effect) {
 }
 
 static void G_EffectStartAnimation(edict_t *effect, bool temporary) {
+    if (temporary) effect->spawn_time = G_Time();
     unit_setmove(effect, temporary ? &wc3_effect_temp_birth : &wc3_effect_birth);
     if (effect->animation) return;
 
