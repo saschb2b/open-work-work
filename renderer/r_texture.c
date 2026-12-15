@@ -517,7 +517,7 @@ void R_SetMipChain(texture_t *texture, uint32_t levels) {
     R_ForgetTexParams(texture->texid);
 }
 
-/* PNG and TGA images (launcher art, the app emblem, map imports) carry no mip chain, unlike BLP: GL builds one
+/* JPEG, PNG and TGA images (launcher art, the app emblem, map imports) carry no mip chain, unlike BLP: GL builds one
    (glGenerateMipmap is core in GL 3 and GLES 3, every context here) so an image drawn below its size samples it. */
 texture_t *R_LoadTextureSTB(handle_t data, uint32_t filesize) {
     int width, height;

@@ -148,16 +148,8 @@ typedef struct {
     float button_hover, button_press;
 } launcherFooter_t;
 
-/* What's New glass card parameters for CL_SetupNewsCard (cl_launcher_draw.c). */
-typedef struct {
-    float x, y, cw, max_y, art_h;
-    bool has_news;
-    updNews_t const *news;
-    updateStatus_t const *status;
-    uint32_t notes_state;
-    float notes_hover, notes_press;
-    rect_t *notes_rect;
-} launcherNewsCard_t;
+/* The launcher page and the release reader share the same directional input. */
+enum { MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT };
 
 extern launcherLook_t look;
 extern color32_t const SETUP_YELLOW, SETUP_WHITE, SETUP_GREY, SETUP_OFF, SETUP_RED, SETUP_BAR, SETUP_PAGE;
@@ -201,7 +193,7 @@ void CL_SetupToggle(float x, float y, bool on, color32_t accent);
 void CL_SetupProgressBar(rect_t const *r, float progress, color32_t accent, uint32_t time_ms);
 void CL_SetupIcon(launcherIcon_t icon, float cx, float cy, float size, color32_t color);
 void CL_SetupTip(rect_t const *r, cstring_t text, bool above);
-float CL_SetupBadge(cstring_t text, float x, float y, bool draw);
+float CL_SetupBadge(cstring_t text, float x, float y);
 void CL_SetupWindowMark(int wc, rect_t const *r, color32_t color);
 void CL_SetupTitleBar(launcherTitleBar_t const *tb);
 void CL_SetupSettingsModal(launcherSettingsDraw_t const *sd);
@@ -209,7 +201,18 @@ void CL_SetupEditionTile(launcherEditionTile_t const *tile);
 float CL_SetupPillIcon(launcherPill_t const *pill);
 void CL_SetupStageScrim(float art_w, float bar_h, float header_h, float W);
 void CL_SetupCardArt(rect_t const *card, float art_h);
-void CL_SetupNewsCard(launcherNewsCard_t const *nc);
+/* cl_launcher_news.c: the right stage, including its local navigation and screenshot viewer. */
+void CL_NewsReset(void);
+void CL_NewsDraw(rect_t const *card, updateStatus_t const *status, bool focus);
+bool CL_NewsMove(int dir);
+bool CL_NewsTab(int dir, bool entering);
+void CL_NewsActivate(void);
+void CL_NewsHover(float x, float y);
+bool CL_NewsPoint(void);
+bool CL_NewsHovering(void);
+bool CL_NewsBack(void);
+bool CL_NewsZoomed(void);
+void CL_NewsStep(int dir);
 void CL_SetupUpdateBanner(launcherUpdateBanner_t const *ub);
 void CL_SetupFooter(launcherFooter_t const *ft);
 void CL_SetupPanel(rect_t const *r, int panel);
