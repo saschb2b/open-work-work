@@ -4,7 +4,7 @@
  * (docs/games/warcraft-3/player-ai.md#heroes-use-their-items): Mountain Kings, Archmages and Paladins of a Human
  * computer, each with one item, their life or mana set lower every 4 s. A healing potion or a Scroll of Healing was
  * used only in a fight, once the Hero missed the whole amount; a Potion of Restoration in a fight under about 100
- * life; Healing Salve out of combat at any wound; Clarity Potion once the Hero missed its whole mana, also while it
+ * life; Healing Salve out of combat (recipient isolated in #1654); Clarity once the Hero missed its amount, even as it
  * attacked; a Scroll of Regeneration out of combat once the Hero and three Footmen each missed its whole amount.
  * Potions and Scrolls of Mana stayed in the pack at 5% mana. The engine used each below half its life or a quarter
  * of its mana, a fight or not, and an area item only for three friends. */
@@ -82,6 +82,7 @@ static birFix_t bir_install(void) {
     memset(level.alliances, 0, sizeof(level.alliances));
     f.old = G_SetSLKRows("AbilityData", f.abil);
     level.time = 5000;
+    level.framenum = level.time / FRAMETIME;
     return f;
 }
 
@@ -142,6 +143,7 @@ static bool bir_run(uint32_t frames) {
     if (!level.bots[BIR_BOT].vm && !G_BotStart(&game.clients[BIR_BOT].ps, "test_idle.ai", BOT_MELEE)) return false;
     FOR_LOOP(i, frames) {
         level.time += FRAMETIME;
+        level.framenum++;
         G_RunEntities();
         G_BotRunFrame();
     }
@@ -261,12 +263,18 @@ TEST(wc3_bot_items_restore, salve_waits_out_a_fight) {
     bir_restore_world(f);
 }
 
-/* Out of combat it goes on at any wound: a Mountain King at 95%. */
-TEST(wc3_bot_items_restore, salve_at_any_wound_out_of_combat) {
+/* #1654: isolated Mountain Kings kept Salve at 97% and 95%. Check both sides of the fixture's DataA. */
+TEST(wc3_bot_items_restore, salve_waits_for_a_whole_deficit_above_200_life) {
     birFix_t f = bir_install();
     edict_t *hero = bir_hero(), *salve = bir_give(hero, &bir_salve);
 
     hero->health.value = BIR_LIFE * 0.97f;
+    T_ASSERT(bir_run(BIR_WAIT));
+    T_EQ(bir_charges(hero, salve), 3);
+    hero->health.value = BIR_LIFE - 369;
+    T_ASSERT(bir_run(BIR_WAIT));
+    T_EQ(bir_charges(hero, salve), 3);
+    hero->health.value = BIR_LIFE - 370;
     T_ASSERT(bir_run(BIR_WAIT));
     T_EQ(bir_charges(hero, salve), 2);
     bir_restore_world(f);
