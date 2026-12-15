@@ -7,7 +7,7 @@
  * not been recovered; keep these presentation constants isolated from gameplay. */
 #define WC3_SHADOWMELD_FRIENDLY_ALPHA 0.35f
 
-static uint32_t shadowmeld_fade_ms(edict_t const *unit);
+static uint32_t shadowmeld_duration_ms(edict_t const *unit, uint32_t field);
 static bool shadowmeld_eligible(edict_t const *unit);
 
 static bool shadowmeld_has_carried_ability(edict_t const *unit, uint32_t code) {
@@ -57,24 +57,24 @@ bool S_ShadowMeldActive(edict_t const *unit) {
     shadowMeld_t const *meld = G_GetShadowMeld(unit);
     /* A unit its first update has not reached yet is melded if that update will meld it at once (#1688): 1.29.2
      * read an Archer made at night invisible right after CreateUnit, before any frame ran. */
-    if (!meld) return unit && unit->inuse && shadowmeld_eligible(unit) && shadowmeld_fade_ms(unit);
+    if (!meld) return unit && unit->inuse && shadowmeld_eligible(unit) && shadowmeld_duration_ms(unit, 1);
     return unit->inuse && meld->active && shadowmeld_any_ability_available(unit);
 }
 
 /* Presentation-only opacity for a viewer that is allowed to perceive the unit.
  * Smoothstep gives a gentle ease-in/ease-out fade instead of a visibly linear
- * alpha ramp. Gameplay still switches invisibility only when the 1.5s fade
- * completes; hostile/detector visibility remains owned by the shared query. */
+ * alpha ramp. Keep the final alpha if the fade completes before the night
+ * counter fills; hostile/detector visibility belongs to the shared query. */
 float S_ShadowMeldPresentationAlpha(edict_t const *unit) {
     float t, eased;
     uint32_t elapsed, fade_ms;
     shadowMeld_t const *meld = G_GetShadowMeld(unit);
 
     if (!meld || !unit->inuse || !shadowmeld_any_ability_available(unit)) return 1.0f;
-    if (meld->active) return WC3_SHADOWMELD_FRIENDLY_ALPHA;
+    if (meld->active || (meld->faded && G_IsNight())) return WC3_SHADOWMELD_FRIENDLY_ALPHA;
     if (!meld->fading) return 1.0f;
 
-    fade_ms = shadowmeld_fade_ms(unit);
+    fade_ms = shadowmeld_duration_ms(unit, 1);
     if (!fade_ms) return 1.0f;
     elapsed = G_Time() - meld->fade_start;
     t = MIN(1.0f, MAX(0.0f, (float)elapsed / (float)fade_ms));
@@ -97,28 +97,42 @@ void S_ShadowMeldBreak(edict_t *unit) {
     shadowMeld_t *meld = G_GetShadowMeld(unit);
     if (!meld) return;
     meld->fade_start = 0;
-    meld->fading = false;
-    meld->active = false;
+    meld->fading = meld->faded = meld->active = false;
     shadowmeld_set_hide_order(unit, false);
 }
 
-static uint32_t shadowmeld_fade_ms(edict_t const *unit) {
-    static uint32_t bad_code, bad_level;
+/* Shm1 (DataA) is the stationary fade. Zero Shm2 (DataB) gives no additional night wait. */
+static uint32_t shadowmeld_duration_ms(edict_t const *unit, uint32_t field) {
+    static uint32_t bad_code[2], bad_level[2];
     uint32_t code = shadowmeld_has_standard(unit) ? ID_ASHM :
                     shadowmeld_has_akama(unit) ? ID_AHID : 0;
     uint32_t level = code ? G_UnitAbilityLevel(unit, code) : 0;
     if (!level && code == ID_ASHM && shadowmeld_has_carried_ability(unit, code)) level = 1;
-    float duration = code && level ? S_SpellData(code, level, 1) : 0.0f; /* Shm1 / DataA */
-
-    if (!(duration > 0.0f) || !isfinite(duration)) {
-        if (code && (bad_code != code || bad_level != level)) {
-            fprintf(stderr, "WC3 Shadow Meld: invalid Shm1 duration for %08x level %u\n",
-                    (unsigned)code, (unsigned)level);
-            bad_code = code; bad_level = level;
-        }
-        return 0;
+    float const seconds = level ? S_SpellData(code, level, field) : 0.0f;
+    double const ms = (double)seconds * 1000.0 + 0.5;
+    if (ms >= 1.0 && ms < (double)UINT32_MAX + 1.0) return (uint32_t)ms;
+    if (code && (field == 1 || seconds != 0.0f) &&
+        (bad_code[field - 1] != code || bad_level[field - 1] != level)) {
+        fprintf(stderr, "WC3 Shadow Meld: invalid Shm%u duration for %08x level %u\n", field, code, level);
+        bad_code[field - 1] = code;
+        bad_level[field - 1] = level;
     }
-    return (uint32_t)(duration * 1000.0f + 0.5f);
+    return 0;
+}
+
+/* Night fills the Shm2 counter and daylight drains it at the same rate (#2039). A unit first updated at night
+ * starts with a full counter, including a unit whose Hide order allocated its record before this update. */
+static void shadowmeld_advance_night(shadowMeld_t *meld, uint32_t full, bool night) {
+    uint32_t const now = G_Time(), dt = now - meld->night_at;
+    if (!meld->night_started) {
+        meld->night_started = true;
+        meld->night_ms = night ? full : 0;
+    } else {
+        meld->night_ms = MIN(meld->night_ms, full);
+        if (night) meld->night_ms += MIN(full - meld->night_ms, dt);
+        else meld->night_ms -= MIN(meld->night_ms, dt);
+    }
+    meld->night_at = now;
 }
 
 static bool shadowmeld_stationary(edict_t const *unit) {
@@ -136,45 +150,39 @@ static bool shadowmeld_eligible(edict_t const *unit) {
 }
 
 static void shadowmeld_update(edict_t *unit) {
-    uint32_t now, fade_ms;
-    bool eligible, first;
-    shadowMeld_t *meld;
-
     if (!unit || !unit->inuse) return;
-    if (!G_GetShadowMeld(unit) && !shadowmeld_has_ability(unit)) return;
-    first = !G_GetShadowMeld(unit);
-    meld = G_AddShadowMeld(unit);
+    shadowMeld_t *meld = G_GetShadowMeld(unit);
+    bool const first = !meld;
+
+    if (first && !shadowmeld_has_ability(unit)) return;
+    if (first) meld = G_AddShadowMeld(unit);
+    uint32_t const night_ms = shadowmeld_duration_ms(unit, 2);
+    bool const night = G_IsNight();
+    shadowmeld_advance_night(meld, night_ms, night);
     if (!shadowmeld_any_ability_available(unit)) {
         S_ShadowMeldBreak(unit);
         return;
     }
-    fade_ms = shadowmeld_fade_ms(unit);
-    eligible = fade_ms && shadowmeld_eligible(unit);
-    if (!eligible) {
+    uint32_t const fade_ms = shadowmeld_duration_ms(unit, 1);
+    bool const stationary = shadowmeld_stationary(unit);
+    if (!fade_ms || !stationary || !night) {
+        meld->faded = meld->faded && fade_ms && stationary;
         meld->fade_start = 0;
-        meld->fading = false;
-        meld->active = false;
+        meld->fading = meld->active = false;
         return;
     }
-    if (meld->active) return;
-    /* Fix (#1688): a unit that is eligible from its first update (made standing at night) hides at once. 1.29.2's
-     * Archers made at night read invisible right after CreateUnit, at map start and at 4.0 s; the engine faded them
-     * in over Shm1 (1.5 s). One standing at nightfall, or stopping after a walk, still fades (probe unit-shadowmeld.j). */
-    if (first) {
-        meld->fading = false, meld->active = true;
-        return;
+    /* A unit made standing at night starts with a completed fade (#1688). */
+    if (first) meld->faded = true;
+    if (!meld->faded) {
+        if (!meld->fading) {
+            meld->fade_start = G_Time();
+            meld->fading = true;
+        } else if (G_Time() - meld->fade_start >= fade_ms) {
+            meld->fading = false;
+            meld->faded = true;
+        }
     }
-
-    now = G_Time();
-    if (!meld->fading) {
-        meld->fade_start = now;
-        meld->fading = true;
-        return;
-    }
-    if ((uint32_t)(now - meld->fade_start) >= fade_ms) {
-        meld->fading = false;
-        meld->active = true;
-    }
+    meld->active = meld->faded && meld->night_ms == night_ms;
 }
 
 /* Both stock Shadow Meld (Ashm) and Shadow Meld (Akama) (Ahid) own the
@@ -198,7 +206,7 @@ static intptr_t shadowmeld_common(edict_t *ent, abilityMsg_t msg, abilityCall_t 
         /* Fix (#1688): a stand or hold move (no procedure) replacing the stand keeps the unit melded, as stop and hold
          * position did in 1.29.2; only a behaviour with a procedure (walk, attack, cast) or an unknown one breaks it. */
         if (call && !call->next_move_proc) return false;
-        if (meld && (meld->active || meld->fading || meld->hide_order_active)) {
+        if (meld && (meld->active || meld->fading || meld->faded || meld->hide_order_active)) {
             S_ShadowMeldBreak(ent);
             return true;
         }
@@ -229,7 +237,7 @@ static intptr_t shadowmeld_common(edict_t *ent, abilityMsg_t msg, abilityCall_t 
         shadowmeld_set_hide_order(ent, true);
         if (!meld->active) {
             meld->fade_start = 0;
-            meld->fading = false;
+            meld->fading = meld->faded = false;
         }
         return true;
     default:

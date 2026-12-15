@@ -76,6 +76,12 @@ source are non-positional and are still delivered by the server packet path.
 4. **Client** (`cl_parse.c`) decodes the packet, resolves configstring path and entity-relative origin, then calls `S_PlaySoundPacket`.
 5. `S_PlaySoundPacket` loads and normalizes the WAV or MP3 from the MPQ, then mixes it with the packet's volume and attenuation.
 
+A sound created during gameplay can emit its first `svc_sound` before the frame queues its filename. If the
+configstring is still pending, or a sequenced UDP connection has reliable bytes that may hold it, the server
+puts the existing `svc_configstring` opcode ahead of `svc_sound` in the same recipient's payload. Delayed viewers
+use their existing delay stream. The ordinary configstring publication still reaches the rest of the clients
+(#1926).
+
 ### Explicit admission policy
 
 `gi.SoundIndexAlias(path, alias)` gives game-authored labels independent server

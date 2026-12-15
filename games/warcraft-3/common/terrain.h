@@ -52,6 +52,9 @@ static inline float W3_WaterSurfaceHeight(uint16_t waterlevel, float slk_height)
 void CM_W3SetWaterHeight(float slk_height);
 float CM_W3WaterHeight(void);
 
+uint32_t CM_W3GroundTypeAtPoint(vec2_t const *point);
+uint8_t CM_W3GroundVariationAtPoint(vec2_t const *point);
+
 static inline bool WC3_ParseBlightTilesetLine(cstring_t line, char *key_out, string_t path_out) {
     char key = 0;
     if (!line || !key_out || !path_out) return false;

@@ -240,14 +240,14 @@ plane, and another applies rectangular spans to both planes. This is consistent 
 exploration, and explains the retail implementation's low constant cost.
 
 `WC3_FOW_PACKED_MASK=1` currently enables an evidence-backed prototype of that row-mask representation in
-`games/warcraft-3/game/g_fow.c`. It remains opt-in because the compatibility byte plane and per-cell explored updates
+`games/warcraft-3/game/world/g_fow.c`. It remains opt-in because the compatibility byte plane and per-cell explored updates
 currently cost more than the existing path on the 256×256/160-revealer benchmark (`0.16 ms` versus `0.13 ms` in the
 release build). The next optimization is to make the packed history plane authoritative for queries and wire packing,
 then unpack only when a client publication actually requires bytes.
 
 ## Retail 1.29.2 Alignment and Optimizations
 
-The authoritative grid in `games/warcraft-3/game/g_fow.c` and presentation layer in `renderer/r_fogofwar.c`,
+The authoritative grid in `games/warcraft-3/game/world/g_fow.c` and presentation layer in `renderer/r_fogofwar.c`,
 `renderer/r_shader.h`, `renderer/r_shader.c`, and `renderer/r_particles.c` align with Warcraft III 1.29.2:
 
 - **Flying and cliff vision rules**:

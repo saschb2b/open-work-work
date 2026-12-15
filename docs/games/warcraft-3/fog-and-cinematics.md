@@ -472,7 +472,7 @@ The owner's `1111` becomes `1010` on hiding. Players 1 and 2 read `0000` through
 This exception belongs to the unit query. It gives no terrain sight or combat orders.
 
 `IsVisibleToPlayer`, `IsFoggedToPlayer`, `IsMaskedToPlayer` and their `IsLocation*` forms read
-`G_FowPointState` (`games/warcraft-3/game/g_fow.c`), which gives each point exactly one `WC3_FOG_STATE_*` for a
+`G_FowPointState` (`games/warcraft-3/game/world/g_fow.c`), which gives each point exactly one `WC3_FOG_STATE_*` for a
 player:
 
 - **Visible**: the cell is in the player's current sight; or the point is known and `FogEnable(false)` is on.

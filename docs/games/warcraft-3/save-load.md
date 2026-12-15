@@ -156,6 +156,15 @@ Version 262 (browser 122) grows a game cache's stored unit (`gameCacheUnit_t`) t
 JASS snapshot as a VM-owned payload, so the payload grew. The cache's own file is version 4
 ([campaign game cache](campaign-game-cache.md)); `wc3_gamecache_inventory.*`.
 
+Version 263 (browser 123) persists the per-unit Day/Night Duration counter, its last update, and the finished fade
+in the raw Shadow Meld pool record (#2039, [Shadow Meld](shadowmeld.md#when-it-hides)). It also stores elapsed time
+as a double and records whether the clock advanced naturally after the last scripted set (#2347,
+[time of day](time-of-day.md#simulation-data-flow)). Tests `wc3_save.shadowmeld*_round_trips` cover both records.
+
+Version 264 (browser 124) stores the signed clock scale in the level fields (#2346,
+[time of day](time-of-day.md#scripted-clock-scale)). The zero-initialized value denotes the default rate of 1.
+`wc3_save.clock_scale_round_trips` checks that the saved scale drives the clock again after loading.
+
 Version 265 (browser 125) gives each hashtable string entry a presence byte (#1910). An explicitly saved null
 has no string payload and still occupies its parent/child slot. Non-null strings, including empty strings, keep
 the fixed-size string payload. `wc3_jass_stored_strings.hashtable_null_empty_and_text_survive_a_save` clears the

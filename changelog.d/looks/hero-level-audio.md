@@ -1,0 +1,1 @@
+- **Hero level-ups play their authored sound.** Level changes with presentation enabled show the level-up effect and play its sound at the Hero.

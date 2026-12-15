@@ -669,11 +669,11 @@ uint32_t GetEnumPlayer(jass_t *j) {
     return jass_pushlighthandle(j, currentenumplayer, "player");
 }
 uint32_t ExecuteFunc(jass_t *j) {
-    cstring_t funcName = jass_checkstring(j, 1);
-    /* Retail runs the new thread right away, up to its first wait: scripts create state
-     * in ExecuteFunc and use it on the next line of the caller. */
-    jasscoroutine_t *co = jass_startcoroutinebyname(j, funcName);
-    if (co) jass_resume(j, co);
+    jassContext_t context = *jass_getcontext(j);
+    context.func = jass_functionbyname(j, jass_checkstring(j, 1));
+    /* Retail ignores a missing name and runs an exact match immediately, up to its first wait. */
+    if (context.func)
+        jass_resume(j, jass_startcoroutine(j, &context));
     return 0;
 }
 uint32_t newthread(jass_t *j) {
@@ -1150,8 +1150,15 @@ uint32_t RemoveSaveDirectory(jass_t *j) {
     cstring_t name = jass_checkstring(j, 1);
     return jass_pushboolean(j, gi.EditStorage(GAME_STORAGE_SCRIPT_SAVE, GAME_STORAGE_REMOVE, name, NULL));
 }
-uint32_t GetTerrainType(jass_t *j) { (void)jass_checknumber(j, 1); (void)jass_checknumber(j, 2); return jass_pushinteger(j, 0); }
-uint32_t GetTerrainVariance(jass_t *j) { (void)jass_checknumber(j, 1); (void)jass_checknumber(j, 2); return jass_pushinteger(j, 0); }
+/* The loaded W3E supplies the palette rawcode and ground variation where these natives returned zero. */
+uint32_t GetTerrainType(jass_t *j) {
+    vec2_t const point = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
+    return jass_pushinteger(j, CM_W3GroundTypeAtPoint(&point));
+}
+uint32_t GetTerrainVariance(jass_t *j) {
+    vec2_t const point = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
+    return jass_pushinteger(j, CM_W3GroundVariationAtPoint(&point));
+}
 uint32_t IsPointBlighted(jass_t *j) {
     vec2_t point = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
     return jass_pushboolean(j, G_IsPointBlighted(&point));
@@ -1898,11 +1905,11 @@ uint32_t SetFalseTimeOfDay(jass_t *j) {
     return 0;
 }
 uint32_t SetTimeOfDayScale(jass_t *j) {
-    //float r = jass_checknumber(j, 1);
+    G_SetTimeOfDayScale(jass_checknumber(j, 1));
     return 0;
 }
 uint32_t GetTimeOfDayScale(jass_t *j) {
-    return jass_pushnumber(j, 0);
+    return jass_pushnumber(j, G_GetTimeOfDayScale());
 }
 uint32_t ShowInterface(jass_t *j) {
     API_EACH_PLAYER(ShowInterface);

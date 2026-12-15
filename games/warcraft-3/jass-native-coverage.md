@@ -557,8 +557,8 @@ the client, and the WC3 renderer samples sequence 0 at the same normalized phase
 base world light. `AIct` (`itemchangetimeofday`) now follows Warsmash's false-time behavior: authored DataA/DataB/Dur install a
 temporary effective clock, the canonical cycle freezes underneath it, and the HUD selects the clock model's alternate sequence while
 the override is initialized. The Warsmash-extension host native `SetFalseTimeOfDay` is also registered, but is intentionally absent
-from the bundled retail `common.j`; extension scripts must declare it themselves. `SetTimeOfDayScale` and `GetTimeOfDayScale` remain
-placeholders because the inspected Warsmash source does not provide a behavior to mirror. See [time-of-day.md](../../docs/games/warcraft-3/time-of-day.md) for
+from the bundled retail `common.j`; extension scripts must declare it themselves. `SetTimeOfDayScale` and `GetTimeOfDayScale`
+set and read the map's clock multiplier, including retail's fractional and reverse rates. See [time-of-day.md](../../docs/games/warcraft-3/time-of-day.md) for
 ownership, false-time lifecycle, `Misc` fields, gameplay consumers, HUD synchronization, DNC rendering, and the remaining
 visual-lighting gaps.
 
@@ -692,6 +692,18 @@ The fix changes the wire format and waits for the owner's approval; its design:
 - **Tests.** A dropped datagram still converges after the sweep; two chunks parsed before a render both land; the
   cursor refuses a cell a script closed and accepts one it opened, with server and client agreeing at cell edges. Tests: `wc3_custom_maps.terrain_pathable_edits_the_cell_and_answers_true_where_blocked`,
 `wc3_save.terrain_pathing_edits_round_trip`.
+
+## Terrain Surface Queries
+
+`GetLocationZ` bilinearly interpolates the four loaded W3E corner heights. Each raw height step is a quarter of a
+world unit, so converting integer vertex samples before division preserves the fractions on flats and slopes.
+`GetTerrainType` resolves the nearest corner's ground index through the loaded ground palette and returns its
+JASS rawcode. `GetTerrainVariance` reads that corner's ground variation field.
+The closest corner changes at the midpoint of each 128-unit axis, as for `GetTerrainCliffLevel`.
+
+The Lost Temple `Probe_Terrain` grid in `tools/parity/probes/jass-state.j` gave Z values 127.500 at (0, 0)
+and 158.449 at (-4, -4). The nearest corner at (-4, -4) supplied `'Ysqd'` and variation 17.
+The walk, fly, build, and float flags still come from the separate 32-unit pathing grid.
 
 ## Global Pause
 

@@ -10,9 +10,9 @@ Open Work Work models Night Elf Shadow Meld as conditional gameplay invisibility
 
 ## State and lifecycle
 
-The `shadowMeld_t` component (`G_GetShadowMeld`, attached by the passive update or the Hide order) stores the uninterrupted fade start, fade/active state, and whether the explicit Hide order is active. Scalar state persists as a component payload in the typed pool section (see [pooled entity state](pooled-entity-state.md#optional-components)); load rejects older format versions.
+The `shadowMeld_t` component (`G_GetShadowMeld`, attached by the passive update or the Hide order) stores the stationary fade, the Day/Night Duration counter, and whether the explicit Hide order is active. Scalar state persists as a component payload in the typed pool section (see [pooled entity state](pooled-entity-state.md#optional-components)).
 
-Both `Ashm` and `Ahid` participate in passive Shadow Meld eligibility: effective night plus an idle/stationary unit. The passive fade duration comes from each effect's authored `Shm1` (`DataA`) value in seconds, including variant and custom rows; an absent or invalid value prevents activation and emits a bounded diagnostic. Losing eligibility resets the fade; daylight removes active Shadow Meld. Effective night comes from `G_IsNight()`, so normal and scripted/false time share the same authoritative clock.
+Both `Ashm` and `Ahid` use the shared [day/night phase](time-of-day.md#simulation-data-flow). `Shm1` (`DataA`) sets the stationary fade and `Shm2` (`DataB`) sets the Day/Night Duration, both in seconds. Night fills the counter and day drains it at the same rate. The unit hides once the counter is full and its stationary fade has completed. Daylight reveals the unit, cancels an unfinished fade, and preserves a completed fade until the unit moves.
 
 The 1.29.2 Cloak of Shadows (`clsd`) carries `Ashm` as an item ability. Carried `Ashm` participates in this same stationary/night update and fade lifecycle; removing the item clears its state at the next update. The later 1.31 daytime exception remains item/dataset-specific and is not applied to the shared `Ashm` behavior.
 
@@ -22,22 +22,27 @@ The `ambush` command is registered on both effect classes. Issuing it stops the 
 
 ## When it hides
 
-Measured in 1.29.2 with probe `tools/parity/probes/unit-shadowmeld.j` (Archers, `Shm1` 1.5 s, time of day 17.9 and
-running; night begins at 18.0, 2.0 s in) and `unit-stealth-cargo.j` (row `archer`), #1688:
+Measured on TFT Lost Temple in 1.29.2 with `tools/parity/probes/unit-shadowmeld.j`. The clock starts at 17.9 and
+runs through dusk. Stock Archer Shadow Meld has a 1.5 s stationary fade and a 2.5 s Day/Night Duration.
 
 | Case | 1.29.2 | Engine |
 | --- | --- | --- |
-| Made standing at night (map start at 0:00; `CreateUnit` at 2.5–4.0 s) | invisible at once, read right after `CreateUnit` | the same |
-| Standing at nightfall (made in daylight) | invisible at 4.7 s, all together | 3.65 s (18.0 plus `Shm1`), #2039 |
-| Made at 2.1 s (18.005), just after nightfall | not at once; with the others at 4.7 s | at once, #2039 |
+| Made standing at night (map start at 0:00 or `CreateUnit` at 2.5–4.0 s) | invisible at once, read right after `CreateUnit` | the same |
+| Standing at nightfall (made in daylight) | all invisible 2.5 s after dusk | all invisible 2.5 s after dusk |
+| Made at 2.1 s (18.005 in retail) | visible on creation, hides with the others | visible on creation, hides with the others |
 | Stops after a 300 walk | `Shm1` after the stop | the same |
 | Hidden, then ordered to stop, hold position, or Hide and then stop | stays hidden | the same |
 | Hidden, then ordered to walk | visible at its first step | visible at the order, one 0.05 s read earlier |
 
 A unit eligible from its first update is melded at once (`first` in `shadowmeld_update`), and `S_ShadowMeldActive`
 answers the same for a unit with no `shadowMeld_t` yet, so a script's read straight after `CreateUnit` matches. A
-unit that gains Shadow Meld at night by `UnitAddAbility` or by picking up Cloak of Shadows also hides at once: this
-is the same path, and it was not measured. Tests: `t_shadowmeld_start.c`.
+unit that gains Shadow Meld at night by `UnitAddAbility` or by picking up Cloak of Shadows follows the same engine
+path. `t_shadowmeld_night.c` exercises both dusk cohorts, partial and full daylight drains, and the save round trip.
+
+The 1.29.2 day/night cycling measurements for #2039 gave 0.65 s to hide after a 0.6 s day, 1.2 s after a 1.15 s day,
+1.55 s after a 1.5 s day, and 2.5 s after a 4 s day. Samples were taken every 0.05 s.
+The Lost Temple trace reads both cohorts hidden at sample 94 in retail and 95 in Open Work Work. The engine's clock
+reaches dusk one sample later after the initial scripted clock set (#2359).
 
 That answer for a unit with no `shadowMeld_t` is what nearly every unit gets, and `S_AuraUnitActive` asks it about
 every source and target an aura looks at. At night it asks `G_UnitAbilityLevel` for `Ashm` and `Ahid` and walks the

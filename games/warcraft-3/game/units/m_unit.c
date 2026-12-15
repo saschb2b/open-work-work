@@ -2,6 +2,7 @@
 #include "skills/s_skills.h"
 #include "units/ghost_draw.h"
 #include "units/hero_death.h"
+#include "units/hero_level.h"
 #include "units/hero_morph.h"
 #include "units/upgrade_effect.h"
 #include "core/g_event_order.h"
@@ -3463,8 +3464,9 @@ void G_HeroSetBaseAttribute(edict_t *ent, uint32_t attr_index, int32_t new_val, 
 
 /* Update a hero's accumulated XP, leveling it up if a threshold was crossed, or to `level` when a script set it
  * (0: the level the XP reaches). */
-static void G_HeroSetXPInternal(edict_t *ent, uint32_t xp, bool count_score, uint32_t level) {
+static bool G_HeroSetXPInternal(edict_t *ent, uint32_t xp, uint32_t level) {
     uint32_t const oldLevel = ent->unit_state->hero.level;
+    bool const count_score = !level;
     uint32_t newLevel;
 
     /* Retail/Warsmash SetHeroXP is raise-only: a lower requested XP value does
@@ -3472,7 +3474,7 @@ static void G_HeroSetXPInternal(edict_t *ent, uint32_t xp, bool count_score, uin
      * path also prevents internally inconsistent high-level/low-XP states. A
      * set level still rises when the XP is already saturated. */
     if (xp <= ent->unit_state->hero.xp && level <= oldLevel) {
-        return;
+        return false;
     }
     if (xp > ent->unit_state->hero.xp) {
         BZ_WC3_SCORE_LOG("score hero xp transition owner=%u rawcode=%08x entity=%u old=%u new=%u level=%u credited=%u",
@@ -3495,10 +3497,11 @@ static void G_HeroSetXPInternal(edict_t *ent, uint32_t xp, bool count_score, uin
             G_BotHeroLevelUp(ent);
         }
     }
+    return newLevel > oldLevel;
 }
 
-void G_HeroSetXP(edict_t *ent, uint32_t xp) {
-    G_HeroSetXPInternal(ent, xp, true, 0);
+void G_HeroSetXPWithPresentation(edict_t *ent, uint32_t xp, bool show) {
+    if (G_HeroSetXPInternal(ent, xp, 0) && show) G_HeroPresentLevelGain(ent);
 }
 
 /* SetHeroLevel is a scripted level assignment, not experience earned in play.
@@ -3510,7 +3513,7 @@ void G_HeroSetXP(edict_t *ent, uint32_t xp) {
 void G_HeroSetLevel(edict_t *ent, uint32_t level) {
     level = MIN(level, G_MaxHeroLevel());
     if (level > ent->unit_state->hero.level)
-        G_HeroSetXPInternal(ent, MAX(ent->unit_state->hero.xp, G_HeroXPForLevel(level)), false, level);
+        G_HeroSetXPInternal(ent, MAX(ent->unit_state->hero.xp, G_HeroXPForLevel(level)), level);
 }
 
 /* Adjust only the level-derived fraction of an attribute. The remaining
