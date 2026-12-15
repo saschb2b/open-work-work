@@ -150,11 +150,8 @@ static bool filter_sight(edict_t const *ent) {
      * the ordinary attack-target checks instead. A grounded (Ensnared) flyer
      * is no longer a flyover. */
     if (ai_current_entity->orders && ai_current_entity->orders->creep_guard_enabled &&
-        ai_current_entity->s.player == PLAYER_NEUTRAL_AGGRESSIVE) {
-        if (ent->aiflags & AI_FLYING) return false;
-        /* A creep made after main() takes structures on (creep_structure_walk, #1181); a camp creep does not. */
-        if ((ent->runtime.flags & UNIT_BALANCE_BUILDING) && ai_current_entity->camp_tier) return false;
-    }
+        ai_current_entity->s.player == PLAYER_NEUTRAL_AGGRESSIVE && (ent->aiflags & AI_FLYING))
+        return false;
     /* Attack-capable units filter acquisition through the Attack ability's
      * authored target mask.  Structures are ordinary unit targets here; the
      * attack data decides whether they are legal instead of AI excluding every
@@ -340,7 +337,8 @@ void ai_stand(edict_t *self) {
 
 /* Fix (#1181): 1.29.2's Neutral Hostile units made after main() (camp_tier 0), with nobody to acquire, attack-moved at
  * the nearest enemy structure within CREEP_STRUCTURE_RANGE on their acquisition scan, never at a unit that far; a creep
- * made inside main() never did (build/probe attacknhA to attacknhF). The engine's creeps let such structures be. */
+ * made inside main() never did (build/probe attacknhA to attacknhF). Only this walk excludes camps. Filtering
+ * buildings out of sight also stopped a Lost Temple guard taking a Barracks inside acquisition range (#1916). */
 static bool creep_structure_walk(edict_t *self) {
     edict_t *best = NULL;
     float best_dist = CREEP_STRUCTURE_RANGE;
