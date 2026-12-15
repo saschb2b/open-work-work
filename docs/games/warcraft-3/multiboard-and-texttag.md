@@ -19,7 +19,9 @@ Destroying a multiboard sets `item->board = -1` so outstanding item handles no l
 
 Multiboard (17): create/destroy, display, minimize/`IsMultiboardMinimized`, title, row/column count, get/release item, per-item style/value/color/width/icon, broadcast style/width.
 
-TextTag (11): create/destroy, text+height, color, `SetTextTagPos` (terrain-relative world coordinates), `PosUnit`, velocity (a share of the viewport's height a second, [measured](attack-damage.md#combat-text-velocity)), visibility, permanent, lifespan, fadepoint.
+TextTag (13) covers create/destroy, text and height, color, `SetTextTagPos` (terrain-relative world coordinates),
+`PosUnit`, velocity (a share of the viewport's height a second, [measured](attack-damage.md#combat-text-velocity)),
+visibility, suspension, permanence, age, lifespan and fadepoint.
 
 `IsMultiboardDisplayed`, `MultiboardSuppressDisplay`, `MultiboardGetTitleText` and `MultiboardClear` (row and column counts to 0) are registered, and so is `MultiboardSetTitleTextColor`. Boards take any size; see [Size and storage](#size-and-storage).
 
@@ -339,6 +341,21 @@ A multiboard displayed while the map's `main()` runs stays hidden, as in 1.29.2;
 [Map Initialization](leaderboards.md#map-initialization).
 
 ## Text tag lifetime
+
+`SetTextTagSuspended` stops both motion and aging. In `tools/parity/probes/texttag-suspend.j` on 1.29.2,
+two labels moved right for two seconds. HOLD stopped at about x=360 (800×600), remained visible, disappeared
+on request at 4 s and reappeared at the same spot at 6 s. CONTROL expired at 5 s. HOLD resumed at 8 s,
+faded at 10 s and disappeared at 11 s. Pack the probe as for text tag layout above, then run
+
+```sh
+STEP_SHOTS=build/steps STEP_COUNT=13 STEP_SECONDS=1 python3 tools/oww.py retail build/pause.w3x \
+    --fullscreen --size 800x600 --timeout 65 --driver 'python3 tools/parity/probes/step-shots-driver.py'
+```
+
+`G_RunTextTags` skips suspended tags. The game sends zero speed and no expiry at the current opacity.
+The client integrates the previous velocity until each update and times the remaining fade from that update.
+Hide sends a removal, so a matching generation can reuse its inactive slot's offset. A fresh client or a
+recycled slot starts at the anchor because the message has no screen displacement field.
 
 The leak tutorial custom maps learnt from ("Triggers - Memory Leaks and Custom Scripts") treats
 `SetTextTagPermanent(t, false)` with `SetTextTagLifespan` as just as clean as `DestroyTextTag`. Measured on 1.29.2 with

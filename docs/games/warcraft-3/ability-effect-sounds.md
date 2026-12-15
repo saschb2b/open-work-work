@@ -22,6 +22,10 @@ A map-authored label still came back when no sound table row had that name. Over
 field inherited. An explicit empty string came back empty, while an absent field or unknown rawcode returned null.
 The native shares the field lookup without registering a sound.
 
+The string overload remains unresolved (#2017). On 1.29.2, `GetAbilitySound(name, SOUND_TYPE_EFFECT)`
+returned null for `ANst`, `stampede`, `Stampede`, `neutralstampede` and `StampedeCast` while the same
+probe's `GetAbilitySoundById('ANst', SOUND_TYPE_EFFECT)` returned `StampedeCast`.
+
 To list the 1.29.2 sections that name a sound:
 
 ```sh

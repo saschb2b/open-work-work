@@ -1568,7 +1568,7 @@ struct gtexttag_s {
     bool has_text, has_position;
     uint32_t visible_clients;
     uint32_t generation;
-    bool permanent;
+    bool permanent, suspended;
     float height, height_offset;
     float x, y;
     float xvel, yvel;

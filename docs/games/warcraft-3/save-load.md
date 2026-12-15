@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 287 (browser 147) persists each text tag's suspension flag alongside permanence in `texttag_fields`.
+The tag retains its age and authored velocity while held. The exact-version guard rejects 286 and 146.
+Run `wc3_texttag_suspend.*` for script-driven reload and resume and `wc3_save.rejects_prior_save_versions`
+for rejection. [Text tag lifetime](multiboard-and-texttag.md#text-tag-lifetime) covers client displacement.
+
 Version 285 (browser 145) records the event queue's read ordinal before its count and appends player AI state
 after Hero names (#2541). Native 284 and browser 144 are incompatible. Even an empty queue needs its ordinal.
 On Lost Temple the load trigger registered at 424. Resetting the queue to zero made the dispatcher's
