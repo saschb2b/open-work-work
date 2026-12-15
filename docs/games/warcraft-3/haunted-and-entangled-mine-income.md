@@ -74,8 +74,12 @@ an axis, so a Wisp up to 264 away went in on the order. `econ-trip.j`'s Wisp now
 
 - 1.29.2's Wisp, made facing south by `MeleeStartingUnitsNightElf`, takes about 0.5 s turning toward the mine before
   it moves. Ours turns faster.
-- Inside the mine, 1.29.2 keeps `harvest` as its order; ours has none
-  ([#2195](https://github.com/saschb2b/open-work-work/issues/2195)).
+
+A Wisp inside the mine under its own Harvest order reads `harvest` (852018) from `GetUnitCurrentOrder`. The Wisp's
+remembered resource target and its issued Harvest target must still identify the same mine in whose cargo hold it
+sits. A Wisp explicitly loaded by the mine reads zero, as does a Zeppelin passenger with no current order.
+The existing cargo and order records preserve this distinction on reload.
+[#2195](https://github.com/saschb2b/open-work-work/issues/2195)
 
 A Peon boarding an Orc Burrow is different: a circle of range + both collisions (about 208), centre to centre. Ours
 boards from 225 ([#2158](https://github.com/saschb2b/open-work-work/issues/2158)).
