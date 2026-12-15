@@ -58,6 +58,25 @@ An explicit Return Resources order and a walk retargeted to another drop-off kee
 
 ## Mining gold
 
+On an ordinary mine the first worker **to enter** claims it (#2657). Two Peasants ordered before either enters
+both start `harvest`. The later arrival loses the order at contact unless **both** owners grant each other
+`ALLIANCE_SHARED_ADVANCED_CONTROL`. A second order issued during occupation is refused immediately under the
+same conditions. Neither direction alone suffices. Mutual advanced control works even with passive alliance off.
+
+On Lost Temple in 1.29.2, two Peasants with separate Town Halls each took 10 and returned on `resumeharvesting`
+under mutual control. Otherwise only the first entrant returned gold. Stop the second Peasant at creation to avoid
+automatic gathering, then issue its order when the first becomes hidden for the consecutive control. Retrying every
+50 ms after the first left at tick 24 succeeded at tick 64, even with that worker stopped or paused at tick 41.
+This matches `[Misc] GoldMineOwnDuration` in `Units\MiscData.txt` (2 seconds in both editions).
+`goldmine_can_share` reads current membership or the latest departure (`paced_at`) on a worker that still remembers
+this generation of the mine. Removing or reassigning that worker can erase the departure record early.
+
+For the warning control, let Player 2 take the first load and Player 1 the second from 1,520 or 20 gold. Keep
+their mutual grants and change Player 1's grant to a distant Player 0 while the second worker is hidden. In both
+cases the Human listener heard the warning with a standing or newly added grant, and heard nothing after revocation
+or with Player 2's grant alone. The stock Knight clips matched the recorded audio at 2 kHz. Both workers still
+deposited 10 apiece. The regression in `t_shared_mine.inc` also counts the positional death sound independently.
+
 Ordinary Gold Mine warning voices follow extraction. In 1.29.2, a Peasant's load crossing from above 1,500 to 1,500 gold
 played the listener's race skin `GoldMineLowSound`. Setting an idle mine to 1,500 and further loads below the line
 were silent. A refill above 1,500 rearmed the next crossing. Taking the last gold played `GoldMineCollapseSound`
