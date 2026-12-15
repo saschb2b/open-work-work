@@ -157,6 +157,9 @@ retries the same cargo load as soon as construction completes. `CAbilityEntangle
 for corpse decay. The movement regressions cover the real income scheduler, incomplete-mine Wisp wait/retry, and Tree-death
 restoration.
 
+`IssuePointOrder` refuses Move while a hidden Wisp is harvesting inside its Entangled Mine (#2488).
+The script still reads Harvest and receives no point-order event. Release restores normal Move handling.
+
 `Aent` has two distinct initiation paths. Normal `entangle`/`autoentangle` create the authored overlay and enter autonomous Night Elf
 construction. `entangleinstant`/`autoentangleinstant` bind the same overlay immediately without starting the construction clock
 and spawn it without Birth (`SP_SpawnAtLocationNoBirth`): `egol`'s Birth is 60 s of the plain Gold Mine growing its roots, so the

@@ -485,6 +485,9 @@ Slot 5 is the fourth group, between slot 2 and the neutrals. It reads MM for tho
 samples. Giving it a Peasant at the destination and sharing with player 0 changes its pair
 to MV and player 0's to FV. No connection is needed at either end of a shared sight grant.
 
+For a unit hidden by `ShowUnit`, `IsUnitVisible` reads the viewer's terrain visibility at the unit's origin
+(#2451). The unit remains hidden from rendering and targeting. Stealth still uses detection.
+
 `IsUnitVisible` has a special case for the four neutral viewers (#1117). Pack
 `tools/parity/probes/neutral-sight.j` onto `(4)LostTemple.w3m` and run
 `python3 tools/oww.py retail MAP --fullscreen --size 800x600 --result neutral-grid.txt`.

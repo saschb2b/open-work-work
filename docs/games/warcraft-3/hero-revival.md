@@ -97,6 +97,10 @@ Soul Trap; it returns true after restoring the Hero. JASS `ReviveHero` and
 reported as revived. Orc08's `Trig_Grom_Dead` can therefore revive Grom from
 its actual Player 1 death event when the Soul Gem was not used.
 
+After a successful scripted revival, the player’s `EVENT_PLAYER_HERO_REVIVE_FINISH` listener runs before
+the native returns. `GetRevivingUnit()` identifies the same live Hero. A refused attempt emits nothing.
+The Altar and Tavern publish their own events outside the script wrappers.
+
 The finish event is published after the Hero is alive and positioned. An active
 revival exposes the existing command-card Cancel action; cancellation refunds
 `Misc.ReviveRefundRate` (1.0 in 1.29.2, so all of it) of the gold/lumber charged, rounded down per resource
