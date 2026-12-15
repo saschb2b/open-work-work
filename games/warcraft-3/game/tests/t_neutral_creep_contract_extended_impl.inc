@@ -295,8 +295,15 @@ static void contract_extended(creepExtendedCase_t const *c) {
         break;
     case CE_UNIT_CHAIN:
         T_ASSERT(S_CastUnitTargetSpell(f.caster, id, f.enemy));
+        /* Forked Lightning hits both units at once. Chain Lightning waits for each strike. */
+        if (S_AbilityItem(id).ability->proc == CAbilityChainLightning) {
+            T_FEQ(f.enemy->health.value, 500, 0.001f);
+            contract_ext_tick(300, f.caster);
+            T_ASSERT(f.enemy->health.value < 500);
+            T_FEQ(f.summon->health.value, 500, 0.001f);
+            contract_ext_tick(300, f.caster);
+        }
         T_ASSERT(f.enemy->health.value < 500);
-        contract_ext_tick(600, f.caster); /* Next hop occurs 250 ms later. */
         T_ASSERT(f.summon->health.value < 500);
         T_FEQ(far->health.value, 500, 0.001f);
         break;
