@@ -2727,7 +2727,7 @@ static void CL_ResetSelectClickChain(void) {
     input.last_select_ms = 0;
 }
 
-static void CL_SendSameTypeSelection(uint32_t anchor) {
+static void CL_SendSameTypeSelection(uint32_t anchor, bool add) {
     static uint32_t visible[MAX_CLIENT_ENTITIES];
     size2_t const window = re.GetWindowSize();
     rect_t const viewport = {
@@ -2738,17 +2738,22 @@ static void CL_SendSameTypeSelection(uint32_t anchor) {
     };
     uint32_t const visible_count = re.EntitiesInRect(&cl.viewDef, &viewport, MAX_CLIENT_ENTITIES, visible);
     char command[1024];
+    /* "select ANCHOR sametype" takes three parser words. Reserve one more for an additive request. */
+    uint32_t const reserved = add ? 4 : 3;
+    cstring_t const tail = add ? " queue" : "";
 
     if (!CL_GameBuildSameTypeSelection(&(gameSameTypeSelection_t){
             .anchor = anchor, .visible = visible, .visible_count = visible_count,
-            .limit = CL_SelectionLimit(), .command = command, .command_size = sizeof(command) })) return;
+            .limit = MIN(CL_SelectionLimit(), MAX_CMDARGS - reserved), .command = command,
+            .command_size = sizeof(command) - strlen(tail) })) return;
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-    SZ_Printf(&cls.netchan.message, "%s", command);
+    SZ_Printf(&cls.netchan.message, "%s%s", command, tail);
 
-    /* Keep only the clicked unit as a local hint until svc_set_selection
-     * returns the authoritative same-type membership. */
-    cl.selection.num_selected = 1;
-    cl.selection.entity_nums[0] = anchor;
+    /* An additive gather keeps the current hint until the authoritative membership arrives. */
+    if (!add) {
+        cl.selection.num_selected = 1;
+        cl.selection.entity_nums[0] = anchor;
+    }
 }
 
 void IN_SelectDown(void) {
@@ -2827,12 +2832,12 @@ void IN_SelectUp(void) {
             bool const same_type_enabled = Cvar_Integer("cl_same_type_select", 0) != 0;
             bool const ctrl_same_type = same_type_enabled && !queue &&
                 (mods & (KMOD_LCTRL | KMOD_RCTRL));
-            bool const double_click_same_type = same_type_enabled && !queue &&
+            bool const double_click_same_type = same_type_enabled &&
                 input.last_select_entity == entnum &&
                 (uint32_t)(cl.time - input.last_select_ms) < BZ_SELECT_DOUBLE_CLICK_MS;
 
             if (ctrl_same_type || double_click_same_type) {
-                CL_SendSameTypeSelection(entnum);
+                CL_SendSameTypeSelection(entnum, queue);
             } else {
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
                 SZ_Printf(&cls.netchan.message, queue ? "select %d queue" : "select %d", entnum);
@@ -2843,12 +2848,8 @@ void IN_SelectUp(void) {
                 cl.selection.num_selected = 1;
                 cl.selection.entity_nums[0] = entnum;
             }
-            if (queue) {
-                CL_ResetSelectClickChain();
-            } else {
-                input.last_select_entity = entnum;
-                input.last_select_ms = cl.time;
-            }
+            input.last_select_entity = entnum;
+            input.last_select_ms = cl.time;
         } else if (re.TraceLocation(&cl.viewDef, r.x, r.y, &point)){
             CL_ResetSelectClickChain();
             MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
@@ -3333,15 +3334,14 @@ TEST(client_input, same_type_selection_click_paths_use_visible_matching_candidat
     MSG_ReadString(&cls.netchan.message, command); T_STREQ(command, "select 7 sametype 8");
     T_EQ(cl.selection.num_selected, 1); T_EQ(cl.selection.entity_nums[0], 7);
 
-    /* Shift keeps its existing queue/toggle path instead of inventing partial
-     * same-type Shift semantics in the shared client. */
+    /* A single Ctrl+Shift click keeps its ordinary toggle dispatch. */
     CL_ResetSelectClickChain(); SDL_SetModState(KMOD_LCTRL | KMOD_LSHIFT); cl.time = 2200;
     input.select = true; cl.selection.in_progress = true;
     cl.selection.rect = (rect_t){ .x = 200, .y = 200, .w = 0, .h = 0 };
     SZ_Init(&cls.netchan.message, data, sizeof(data)); IN_SelectUp();
     T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
     MSG_ReadString(&cls.netchan.message, command); T_STREQ(command, "select 7 queue");
-    T_EQ(input.last_select_entity, 0);
+    T_EQ(input.last_select_entity, 7);
 
     input = old_input; cl.selection = old_sel; cl.viewDef = old_view; cl.time = old_time; re = saved;
     cl.ents[7].current.class_id = old_class[0]; cl.ents[8].current.class_id = old_class[1];
@@ -3350,6 +3350,8 @@ TEST(client_input, same_type_selection_click_paths_use_visible_matching_candidat
     Cvar_SetValue("cl_selection_limit", old_limit); Cvar_SetValue("cl_same_type_select", old_same_type);
     SDL_SetModState(old_mod);
 }
+
+#include "cl_shift_double_select_test.inc"
 
 TEST(client_input, point_only_target_click_over_entity_sends_ground_point) {
     uint8_t data[128];

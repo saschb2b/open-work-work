@@ -1,7 +1,7 @@
 # Click And Box Selection Rules
 
 What a click, a Shift-click and a drag box select, as Warcraft III 1.29.2 decides it. The client sends the units it
-hit; `G_SelectRules` in `games/warcraft-3/game/g_select_rules.c` decides the new selection the way retail does.
+hit; `G_SelectRules` in `games/warcraft-3/game/units/g_select_rules.c` decides the new selection the way retail does.
 The relationship, control and visibility tests it uses are in [Unit Selection And Control](selection-and-control.md);
 the 12/24 limit is in [Selection Limit](selection-limit.md).
 
@@ -25,6 +25,7 @@ by script ([which unit acts](spell-cast-phases.md#channel-options)). A unit and 
 | Shift-drags a box holding controllable units | the selection plus what the box keeps, when the main unit is controllable and of the same kind; otherwise what the box keeps alone |
 | Shift-drags a box of structures while the main unit is a controllable structure | the selection plus the box's structures of the main unit's type |
 | Ctrl-clicks or double-clicks | the visible units of a controllable anchor's type, through the box rule. An enemy, uncontrolled ally or neutral anchor is selected alone |
+| Shift-double-clicks | The first click uses the ordinary Shift-click rule. The second adds the on-screen units of the clicked type, retaining a compatible selection. |
 | recalls a control group | the group's members the player can still select; a group of mixed buildings stays mixed |
 
 Neutral passive units (shops, critters) follow the rule for any unit the player does not control: one at a time, to
@@ -46,6 +47,7 @@ until an ally ticks Share Units for the player in the Allies dialog (`hud_allies
 | drag | `select N N ... box` (the hits, own units first) |
 | Shift-drag | `select N N ... box queue` (the hits only; the game adds them to the selection) |
 | Ctrl-click, double-click | `select ANCHOR sametype N N ...` |
+| Shift-double-click | `select ANCHOR sametype N N ... queue` on the second click |
 | control-group recall, gamepad add/remove | `select N N ...` (the whole new membership) |
 
 `box` tells a drag apart from a recall, which sends the same list of units: only a box narrows structures to one
@@ -56,6 +58,13 @@ For `sametype`, the game checks whether the anchor can be selected and controlle
 inspection anchor enters the ordinary single-click path, including the repeated selected event on a second click.
 In `input-sel` s16, retail publishes one selected event for the enemy Footman. In s17, retail publishes two
 selected events for the uncontrolled allied Footman without deselecting it.
+
+The second click's modifier decides whether to add the same-type group. Retail `input-sel` s22 with the clicks
+spaced 0.14 s apart shows F1, then F1 and R1, then F1 and all three on-screen Riflemen. With only R1 on screen,
+the second click keeps R1 and emits its selected event again. A repeated pair toggles R1 out on the first click and
+gathers the Riflemen on the second. Retained eligible Riflemen fire one selected event in the gather. Existing
+members of another type do not fire again. The engine publishes events in its normal selection traversal order,
+and `GroupEnumUnitsSelected`'s within-type order varied across retail stage resets.
 
 Before this, the client merged a Shift-drag into its own copy of the selection and the game kept every unit a box
 hit when none was controllable, so a box over an ally's army selected all of it. A box over a Barracks and a Farm

@@ -13,6 +13,13 @@
 #include "jass/jass.h"
 #include "player/cinematic_skip.h"
 
+typedef struct {
+    edict_t *const *previous;
+    uint32_t previous_count;
+    edict_t *const *repeat;
+    uint32_t repeat_count;
+} selectionDelta_t;
+
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
 /* Server authority and HUD share the same WC3-only selection policy. Only the
  * classic 12 and the Reforged 24 have HUD layouts; anything else falls back to
@@ -190,13 +197,19 @@ static void G_PublishSelectionEvent(gameClient_t *client, edict_t *ent, bool sel
     G_PublishEvent(ent, selected ? EVENT_UNIT_SELECTED : EVENT_UNIT_DESELECTED);
 }
 
-static void G_PublishSelectionDelta(gameClient_t *client, edict_t *const *old_selection, uint32_t old_count) {
+static void G_PublishSelectionDelta(gameClient_t *client, selectionDelta_t const *delta) {
     if (!client) return;
-    FOR_LOOP(i, old_count) {
-        if (!G_IsEntitySelected(client, old_selection[i])) G_PublishSelectionEvent(client, old_selection[i], false);
+    FOR_LOOP(i, delta->previous_count) {
+        edict_t *ent = delta->previous[i];
+        if (!G_IsEntitySelected(client, ent)) G_PublishSelectionEvent(client, ent, false);
     }
     FOR_SELECTED_UNITS(client, ent) {
-        if (!G_SelectionListContains(old_selection, old_count, ent)) G_PublishSelectionEvent(client, ent, true);
+        /* An additive same-type gather reselects its surviving hits, including the anchor.
+         * Walking the final membership keeps the normal event order and visits every unit once. */
+        if (!G_SelectionListContains(delta->previous, delta->previous_count, ent) ||
+            (G_SelectionListContains(delta->repeat, delta->repeat_count, ent) &&
+             (ent == delta->repeat[0] || G_UnitCanControl(client, ent))))
+            G_PublishSelectionEvent(client, ent, true);
     }
 }
 
@@ -997,7 +1010,9 @@ CLIENTCOMMAND(Select) {
         /* A click or box that hit nothing selectable leaves the selection alone. Otherwise retail's rules decide
          * the new membership: before, a box over units the player does not control selected all of them. */
         if (ncand) {
-            uint32_t const flags = (G_CommandQueueRequested(argc, argv, 2) ? SELECT_ADD : 0) | (box ? SELECT_BOX : 0);
+            uint32_t const flags = (G_CommandQueueRequested(argc, argv, 2) ? SELECT_ADD : 0) |
+                                   (box ? SELECT_BOX : 0) | (same_type ? SELECT_SAME_TYPE : 0);
+            bool const repeat_group = same_type && (flags & SELECT_ADD);
             nnext = G_SelectRules(client, cand, ncand, flags, next);
             FOR_SELECTED_UNITS(client, ent) G_DeselectEntity(client, ent);
             FOR_LOOP(i, nnext) G_SelectEntity(client, next[i]);
@@ -1023,14 +1038,17 @@ CLIENTCOMMAND(Select) {
             /* Publish JASS selection events from the final authoritative delta
              * instead of while the list is temporarily cleared/rebuilt, which
              * would emit false deselect/select pairs for unchanged members. */
-            G_PublishSelectionDelta(client, old_selection, old_count);
+            G_PublishSelectionDelta(client, &(selectionDelta_t){
+                .previous = old_selection, .previous_count = old_count,
+                .repeat = cand, .repeat_count = repeat_group ? ncand : 0,
+            });
             /* A click on a unit that was already selected selects it again on retail: X Hero Siege's "Double click
              * a hero" pick needs the second SELECTED event. A drag that resends the same members publishes nothing; a
              * drag over one unit is a click (0x5f9b40 hands one candidate to the click rule), "box" or not. */
             uint32_t number;
             edict_t *clicked = same_type ? same_type_anchor
                 : argc == 2u + box && G_ParseEntityNumber(argv[1], &number) ? &globals.edicts[number] : NULL;
-            if (clicked && G_IsEntitySelected(client, clicked) &&
+            if (!repeat_group && clicked && G_IsEntitySelected(client, clicked) &&
                 G_SelectionListContains(old_selection, old_count, clicked))
                 G_PublishSelectionEvent(client, clicked, true);
 
@@ -1120,7 +1138,7 @@ CLIENTCOMMAND(Focus) {
         } else if (target->s.player != PLAYER_NEUTRAL_PASSIVE) {
             G_PlayUISoundForPlayer(clent, "InterfaceClick");
         }
-        G_PublishSelectionDelta(client, old_selection, old_count);
+        G_PublishSelectionDelta(client, &(selectionDelta_t){ .previous = old_selection, .previous_count = old_count });
         G_SyncClientSelection(client);
         return;
     }
