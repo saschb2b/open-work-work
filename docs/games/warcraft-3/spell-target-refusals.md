@@ -62,7 +62,9 @@ A unit of an empty slot (a player nobody plays, `kPlayerTypeNone`) is an enemy (
 `tools/parity/probes/possession-order.j`): a script's Possession and Storm Bolt at player 2's Footman were both
 taken and `IsUnitEnemy` said enemy. `S_SpellIsEnemy` called such units nobody's enemy and refused both, the only
 case where Possession was refused. Acquisition keeps its own rule (`m_unit.c`), which that probe does not settle.
-Tests: `games/warcraft-3/game/tests/t_spell_empty_slot_target.c`.
+The same enemy check admits Thunder Clap against script-created units of an unlisted player (#1659).
+At distance 200, rank one deals 65 to the Footman and 45.5 to Hero defense, applying `BHtc` to both.
+Tests: `games/warcraft-3/game/tests/t_spell_empty_slot_target.c` and `t_empty_slot_clap.c`.
 
 The same probe samples the Mountain King every 0.5 s (#2285). Both games ignore a request for
 [zero acquisition range](neutral-creep-guard.md). By the order at 1 s he has moved east from x=300

@@ -1,6 +1,6 @@
 // Do a paused unit's passive defences work in 1.29.2 (#2088)? A paused unit never evades (#1712); this asks the same
 // of Hardened Skin, Thorns Aura and Spiked Carapace. Player 1 owns a paused and an unpaused copy of each defender,
-// 1200 apart so no aura reaches another group; their attack is removed so the unpaused ones stand still. A Footman of
+// 1200 apart so no aura reaches another group. Their attack is removed so they cannot strike back. A Footman of
 // player 0 attacks each for 40 s. Defenders and Footmen have armor 0 and 100000 life, topped up after each hit.
 //   giant    Mountain Giant, Hardened Skin researched (Assk: 12 off a hit, at least 3 left)
 //   keeper   Keeper of the Grove at level 5 with Thorns Aura 3 (AEah: a melee attacker takes back a share)
@@ -8,6 +8,7 @@
 // Lines:
 //   p <name> <x> <y> <cliff level>   where each unit stands at the start
 //   h <t> <defender> <damage>        a Footman's hit on its defender
+//   xy <defender> <x y> <x y> <order>   defender and Footman positions and defender order on each hit (#2188)
 //   r <t> <footman> <damage>         damage a Footman takes (the returned share)
 // Splice into (4)LostTemple.w3m: python3 tools/oww.py parity tools/parity/probes/paused-defences.j
 // globals
@@ -36,6 +37,7 @@ function PDF_OnHit takes nothing returns nothing
     local integer i = PDF_Idx(t)
     if i >= 0 and t == pdf_def[i] then
         call Preload("PROBE h " + R2S(TimerGetElapsed(pdf_clock)) + " " + pdf_name[i] + " " + R2S(GetEventDamage()))
+        call Preload("PROBE xy " + pdf_name[i] + " " + I2S(R2I(GetUnitX(t))) + " " + I2S(R2I(GetUnitY(t))) + " " + I2S(R2I(GetUnitX(pdf_foot[i]))) + " " + I2S(R2I(GetUnitY(pdf_foot[i]))) + " " + I2S(GetUnitCurrentOrder(t)))
     elseif i >= 0 then
         call Preload("PROBE r " + R2S(TimerGetElapsed(pdf_clock)) + " " + pdf_name[i] + "-f " + R2S(GetEventDamage()))
     endif

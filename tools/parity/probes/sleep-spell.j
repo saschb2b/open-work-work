@@ -91,6 +91,12 @@ function SL_Effect takes nothing returns nothing
     call Preload("PROBE caster t=" + SL_Time() + " effect")
 endfunction
 
+// Distinguish an issued attack-move from retaliation or a target order (#2198).
+function SL_Order takes nothing returns nothing
+    local unit u = GetTriggerUnit()
+    call Preload("PROBE order t=" + SL_Time() + " id=" + I2S(GetIssuedOrderId()) + " hitter=" + SL_B2S(GetOrderTargetUnit() == sl_h[2]) + " dx=" + I2S(R2I(GetOrderPointX() - GetUnitX(u))) + " dy=" + I2S(R2I(GetOrderPointY() - GetUnitY(u))))
+endfunction
+
 function SL_Remove takes nothing returns nothing
     call RemoveUnit(GetEnumUnit())
 endfunction
@@ -112,6 +118,10 @@ function Probe_Start takes nothing returns nothing
     set t = CreateTrigger()
     call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_SPELL_EFFECT, null)
     call TriggerAddAction(t, function SL_Effect)
+    set t = CreateTrigger()
+    call TriggerRegisterUnitEvent(t, sl_u[2], EVENT_UNIT_ISSUED_POINT_ORDER)
+    call TriggerRegisterUnitEvent(t, sl_u[2], EVENT_UNIT_ISSUED_TARGET_ORDER)
+    call TriggerAddAction(t, function SL_Order)
     set t = null
     call TimerStart(CreateTimer(), 0.05, true, function SL_Tick)
 endfunction

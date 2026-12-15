@@ -240,7 +240,13 @@ Skin left (0.5 of 12.5). `wc3_hardened_skin_order.*` covers the rule and the rem
 Armor and attack type also apply after the flat bonuses.
 
 - `tools/parity/probes/paused-defences.j`: a Footman's 12 and 13 (Normal) dealt 4.5 and 1.5 to a Medium Mountain
-  Giant, 3 and 1 times 1.5.
+  Giant, 3 and 1 times 1.5. The probe's `xy` rows sample both positions and the defender's current order
+  inside each damage event (#2188). All paused pairs took 30 hits in 40 s in both engines. In 1.29.2 the
+  unpaused Keeper and Crypt Lord had Move (851986) on all 25 hits each. The Mountain Giant had Move on 10,
+  Attack on 14 and Taunt on two. All three already had Move at the first hit. Native showed no order at
+  the first hit and recorded 29, 19 and 20 hits respectively. For example, the Keeper went from
+  (-800, -2500) to (-783, -2364) by the second hit in retail and to (-720, -2192) here.
+  Removing `Aatk` does not make these stationary cooldown controls.
 - `tools/parity/probes/bonus-order.j`: Searing Arrows 3 (+30) dealt (roll + 30) - 12 = 22-28 to the giant, so Hardened
   Skin reduces the bonus with the roll; on a Footman with armor 10 it dealt (roll + 30) x 0.625, so armor reduces the
   bonus. The 16 and 44 critical hits did not establish the order. The intended fixed rolls used weapon index 0,
