@@ -3,12 +3,14 @@
 //   flare1    UnitUseItemPoint, a Flare Gun in slot 1, a point 300 south
 //   flare3    the same with the Flare Gun in slot 3 (two Rings of Protection before it)
 //   mine1     UnitUseItemPoint, Goblin Land Mines in slot 1, a point 200 south
+//   straight  the same walk, already facing south
 //   wand1     UnitUseItemTarget, a Wand of Illusion in slot 1, at the Footman 300 east
 //   wandfar   the same at a Footman 900 east, beyond the wand's range
 //   potion1   UnitUseItem, a Potion of Healing in slot 1, the Paladin at 100 life
 // Logged per case: "NAME order N T" at every change of GetUnitCurrentOrder (10 ms samples, the first right after the
 // call), "NAME issued KIND N T" for each issued-order event (KIND imm, point or target, N GetIssuedOrderId) and
 // "NAME spell PHASE T" for SPELL_CAST, SPELL_EFFECT and SPELL_ENDCAST, T in hundredths of a second since the call.
+// Also log both walks south and facing in degrees through the first half second (#1563).
 // Run: tools/oww.py parity tools/parity/probes/item-use-order.j --record
 // globals
 //     unit array iu_unit
@@ -20,6 +22,7 @@
 //     timer iu_clock = null
 //     integer iu_ticks = 0
 //     boolean iu_started = false
+//     real array iu_start_y
 // endglobals
 
 function Iu_Time takes nothing returns string
@@ -43,6 +46,9 @@ function Iu_Sample takes nothing returns nothing
     local integer o
     loop
         exitwhen i >= iu_count
+        if iu_ticks <= 50 and (iu_name[i] == "mine1" or iu_name[i] == "straight") then
+            call Preload("PROBE " + iu_name[i] + " walk " + Iu_Time() + " " + R2S(iu_start_y[i] - GetUnitY(iu_unit[i])) + " " + R2S(GetUnitFacing(iu_unit[i])))
+        endif
         set o = GetUnitCurrentOrder(iu_unit[i])
         if o != iu_last[i] then
             set iu_last[i] = o
@@ -103,7 +109,9 @@ function Iu_Go takes nothing returns nothing
         exitwhen i >= iu_count
         set x = GetUnitX(iu_unit[i])
         set y = GetUnitY(iu_unit[i])
-        if iu_name[i] == "mine1" then
+        if iu_name[i] == "mine1" or iu_name[i] == "straight" then
+            set iu_start_y[i] = y
+            call Preload("PROBE " + iu_name[i] + " turn " + R2S(GetUnitTurnSpeed(iu_unit[i])) + " " + R2S(GetUnitPropWindow(iu_unit[i])))
             call UnitUseItemPoint(iu_unit[i], iu_item[i], x, y - 200.0)
         elseif iu_name[i] == "wand1" or iu_name[i] == "wandfar" then
             call UnitUseItemTarget(iu_unit[i], iu_item[i], iu_ally[i])
@@ -154,6 +162,8 @@ function Probe_Start takes nothing returns nothing
     call Iu_Case("wand1", 'will', 1, 300.0)
     call Iu_Case("wandfar", 'will', 1, 900.0)
     call Iu_Case("potion1", 'phea', 1, 300.0)
+    call Iu_Case("straight", 'gobm', 1, 300.0)
+    call SetUnitFacing(iu_unit[6], 270.0)
     call SetWidgetLife(iu_unit[5], 100.0)
     call TriggerRegisterPlayerUnitEvent(imm, Player(0), EVENT_PLAYER_UNIT_ISSUED_ORDER, null)
     call TriggerAddAction(imm, function Iu_OnImm)

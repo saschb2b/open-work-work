@@ -170,13 +170,23 @@ An item's use at a point or a unit has no cast point, but its caster turns to th
 | Use | 1.29.2 | Engine |
 |---|---|---|
 | Flare Gun at a point 300 south (90 degrees off), slot 1 or 3 | 0.11 s | 0.10 s |
-| Goblin Land Mines at a point 200 south, a walk into range | 0.41 s | 0.30 s |
+| Goblin Land Mines at a point 200 south, a walk into range | 0.41 s | 0.40 s |
+| Same walk starting facing south | 0.38 s | 0.40 s |
 | Wand of Illusion on a Footman ahead | 0.00 s | 0.00 s |
 | Potion of Healing | 0.00 s | 0.00 s |
 
-The mine's walk takes its first step in the order's frame, where 1.29.2 turns as it starts
-([#1491](https://github.com/saschb2b/open-work-work/issues/1491)). Not measured: the turn's tolerance for an item
-(the engine takes the spell's 11.7 degrees) and a unit target behind the caster.
+`python3 tools/oww.py parity tools/parity/probes/item-use-order.j --record` samples both walks every 10 ms.
+At 1.00 s the Paladin's turn rate is 0.6 radians per update and PropWindow is 1.047 radians. Facing
+south, the Paladin starts walking at 1.02 and covers 23.20 by 1.10. Facing east, the first update turns
+the Paladin into the window. Walking starts at 1.05 and covers 13.91 south by 1.10. The drawn facing
+lags the walk. The engine covers 23.20 and 14.50 in the first tick, down from 29 in the order frame.
+
+`S_SpellIsItemApproach` identifies the point item's own approach thinker. Move uses the same turn timing
+as [a transport approaching a passenger](transport-script-orders.md) and waits for the first movement
+update even when already facing the point. Unit targets and ordinary casts keep their own approach rules.
+The general first-step difference remains [#1491](https://github.com/saschb2b/open-work-work/issues/1491).
+The exact cast tolerance for an item and a unit target behind the caster remain unmeasured.
+Tests in `wc3_item_walk_turn.*` check first-step distance and the frame that spends a charge.
 
 How the engine does it: `spell_cast_faces` (`s_spell.c`) no longer lets an item's cast face anything, so the cast
 thinker turns the caster as it turns a spell's caster. A turn starts the frame after it begins: `spell_cast_start`
