@@ -1124,7 +1124,6 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
         return;
     }
 
-    co->resuming = co->yielded;
     co->yielded = false;
     while (co->frames && !co->yielded) {
         jassCoroutineframe_t *frame = co->frames;
@@ -1290,6 +1289,10 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
     previous_unit = currentunit;
     previous_enumunit = currentenumunit;
 
+    /* ExecuteFunc runs on behalf of the calling script until the first wait. Starting that slice in
+     * the initial phase made an exact wait wake one frame before the resumed caller's identical wait.
+     * Timer and event dispatch enter through the root, independently of any suspended caller. */
+    co->resuming = co->yielded || (previous_coroutine && j == previous_coroutine->state && previous_coroutine->resuming);
     root->current_coroutine = co;
     if (restore_loop_index) {
         previous_loop_index = *(int32_t *)loop_index->value;
@@ -1354,24 +1357,40 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
     return true;
 }
 
+/* Only inspect the children appended during this slice. A tied child went to sleep before its caller
+ * even though the caller was created first. Other deadlines keep their existing dispatch order. */
+static bool jass_childwait(jasscoroutine_t const *child, jasscoroutine_t const *co) {
+    for (; child; child = child->next)
+        if (child->yielded && child->wake_time == co->wake_time && child->wake_run == co->wake_run)
+            return true;
+    return false;
+}
+
 void jass_runevents(jass_t *j) {
     jass_t *root = jass_root(j);
     jasscoroutine_t *prev = NULL;
     jasscoroutine_t *co = root->coroutines;
 
     while (co) {
-        jasscoroutine_t *next;
+        jasscoroutine_t *next, *tail = root->coroutine_tail;
         jass_resume(root, co);
 
         next = co->next;
-        if (co->done) {
+        bool const defer = co->yielded && co->wake_run > root->runs && jass_childwait(tail->next, co);
+        if (co->done || defer) {
             if (prev) {
                 prev->next = next;
             } else {
                 root->coroutines = next;
             }
             if (root->coroutine_tail == co) root->coroutine_tail = prev;
-            jass_free_coroutine(co);
+            if (co->done) jass_free_coroutine(co);
+            else {
+                /* The next-run gate keeps this caller asleep when the walk reaches it again. */
+                root->coroutine_tail->next = co;
+                root->coroutine_tail = co;
+                co->next = NULL;
+            }
         } else {
             prev = co;
         }
