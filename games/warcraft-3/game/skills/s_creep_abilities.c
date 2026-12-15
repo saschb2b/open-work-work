@@ -17,7 +17,7 @@
 #define BURNING_OIL_GROUND_EFFECT_COUNT 12u /* patches per impact; matches retail's scattered ground fire presentation */
 #define BURNING_OIL_GROUND_EFFECT_ATTEMPTS 192u /* placement tries per impact; bounds deterministic non-overlap sampling */
 #define LIQUID_FIRE_TICK_MS 1000
-#define WAR_CLUB_HIT_RANGE 500.0f // world units to a tree center, confirmed through 500 on Lost Temple (#2345)
+#define WAR_CLUB_HIT_RANGE 800.0f // world units to tree center; 1.29.2 took 800 and skipped 801 (#2345)
 
 static uint32_t burning_oil_random(uint32_t *seed) {
     *seed = *seed * 1664525u + 1013904223u;
@@ -657,9 +657,8 @@ static bool war_club_tree(edict_t const *tree) {
     return state && !state->dead && tree->health.value > 0.0f;
 }
 
-/* A hit made both armed and disarmed computer Giants issue grabtree in the damage tick, without a running
- * AI script (#2345). TODO: resolve the longer grabs. Retail skipped 501 at one site but took 550 at another,
- * and changing the Giant's acquisition range did not set the search distance. */
+/* A hit made both armed and disarmed computer Giants issue grabtree in the damage tick, even without an AI
+ * script. The old 500 cutoff missed distant trees and let the Giant pick nearby ones through fog (#2345). */
 static bool war_club_hit(edict_t *unit, edict_t *attacker, uint32_t code) {
     if (!unit->unit_state || !attacker || !G_UnitAbilityLevel(unit, code) || S_WarClubActive(unit) ||
         (unit->aiflags & AI_ILLUSION) || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || S_SpellPendingCode(unit) ||
@@ -670,7 +669,7 @@ static bool war_club_hit(edict_t *unit, edict_t *attacker, uint32_t code) {
     edict_t *nearest = NULL;
     FILTER_EDICTS(tree, tree->targtype == TARG_TREE && war_club_tree(tree)) {
         float const distance = Vector2_distance(&unit->s.origin2, &tree->s.origin2);
-        if (distance > reach) continue;
+        if (distance > reach || !G_FowPointIsVisible(unit->s.player, &tree->s.origin2)) continue;
         nearest = tree;
         reach = distance;
     }
