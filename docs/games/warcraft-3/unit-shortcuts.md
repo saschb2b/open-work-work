@@ -25,7 +25,7 @@ is separate from this shortcut subsystem.
 
 ## Hero Roster
 
-`G_UnitShowsHeroShortcut()` in `games/warcraft-3/game/g_shortcuts.c` accepts a unit when it:
+`G_UnitShowsHeroShortcut()` in `games/warcraft-3/game/player/g_shortcuts.c` accepts a unit when it:
 
 - is an in-use `SVF_MONSTER`;
 - is controlled by the viewing player through `G_UnitCanControl()`;
@@ -36,7 +36,7 @@ is separate from this shortcut subsystem.
 
 Dead Heroes remain in the roster because Warcraft Hero identity survives death and Open Work Work keeps the Hero edict for revival. A dead Hero cannot become normal selection, but its shortcut can still center the camera on its current location.
 
-Hero slots follow the order the Heroes came into play, top first (`G_CompareHeroShortcutOrder` in `g_shortcuts.c`:
+Hero slots follow the order the Heroes came into play, top first (`G_CompareHeroShortcutOrder` in `player/g_shortcuts.c`:
 the edict's `spawn_time`, then its index, which in one frame follows creation). Measured 2026-12-13 in 1.29.2
 ([#797](https://github.com/saschb2b/open-work-work/issues/797)): a script created Paladin copies H002, H000, H003,
 H001, H004, a stock Paladin and H004 again, then set H003 to level 3, and the buttons stacked in exactly that order;
