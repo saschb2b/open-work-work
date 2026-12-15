@@ -2101,6 +2101,11 @@ uint32_t TimerDialogSetSpeed(jass_t *j) {
     (void)jass_checknumber(j, 2);
     return 0;
 }
+uint32_t TimerDialogSetRealTimeRemaining(jass_t *j) {
+    timerdialog_t *dialog = jass_checkhandle(j, 1, "timerdialog");
+    G_SetTimerDialogRealTime(dialog, jass_checknumber(j, 2));
+    return 0;
+}
 uint32_t TimerDialogDisplay(jass_t *j) {
     timerdialog_t *dialog = jass_checkhandle(j, 1, "timerdialog");
     bool display = jass_checkboolean(j, 2);

@@ -116,7 +116,7 @@ How it runs here:
 
 | Piece | Where |
 |---|---|
-| `menu_pause_game` / `menu_resume_game` (the button), the timeouts, the lines, the dim | `games/warcraft-3/game/g_pause.c` |
+| `menu_pause_game` / `menu_resume_game` (the button), the timeouts, the lines, the dim | `games/warcraft-3/game/core/g_pause.c` |
 | Who may press it (`G_PauseAllowed`): observers never, referees always, a player while it has timeouts | `g_pause.c` |
 | Orders and selection refused while paused (`G_PauseRefuses`, a list of commands) | `g_pause.c`, called first in `G_ClientCommand` |
 | Lines given while paused (the pause line, chat) written after the command, since the frame that writes messages does not run (`G_PauseFlushMessages`) | `g_pause.c`, called last in `G_ClientCommand` |

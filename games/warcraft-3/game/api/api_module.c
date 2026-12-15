@@ -940,6 +940,7 @@ jassModule_t jass_funcs[] = {
     { "TimerDialogSetTitleColor", TimerDialogSetTitleColor },
     { "TimerDialogSetTimeColor", TimerDialogSetTimeColor },
     { "TimerDialogSetSpeed", TimerDialogSetSpeed },
+    { "TimerDialogSetRealTimeRemaining", TimerDialogSetRealTimeRemaining },
     { "TimerDialogDisplay", TimerDialogDisplay },
     { "IsTimerDialogDisplayed", IsTimerDialogDisplayed },
     { "CreateLeaderboard", CreateLeaderboard },

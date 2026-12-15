@@ -1480,6 +1480,7 @@ struct gtimer_s {
 /* Script timer HUD record referencing its timer and per-player visibility/title. */
 struct gtimerdialog_s {
     gtimer_t *timer;
+    double real_time_end_ms; /* transient: zero uses the bound timer, negative hides digits */
     bool inuse;
     uint32_t serial; /* level.board_serial at creation: the later of a board and a dialog draws on top */
     bool title_set;
@@ -3966,7 +3967,7 @@ bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player)
 bool G_RunningMapMain(void);
 void G_MarkTimerDialogDirty(timerdialog_t const *dialog);
 void G_UpdateTimerDialogs(void);
-void G_FormatTimerDialogValue(gtimer_t const *timer, string_t out, size_t out_size);
+void G_FormatTimerDialogValue(timerdialog_t const *dialog, string_t out, size_t out_size);
 bool G_EnsureLeaderboards(uint32_t count);
 void G_ClearLeaderboardRegistry(void);
 int32_t G_LeaderboardIndex(leaderboard_t const *board);

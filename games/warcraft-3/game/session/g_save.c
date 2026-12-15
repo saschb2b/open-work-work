@@ -1,4 +1,5 @@
 #include "g_save.h"
+#include "core/g_timer.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
 #include "g_minimap_markers.h"
@@ -3434,6 +3435,7 @@ bool ReadGame(cstring_t filename) {
      * frame); sending here too published the window twice. */
     /* svc_layout layers are client presentation state and are not serialized.
      * Force the restored timer-dialog model to republish on the next frame. */
+    G_ClearTimerDialogRealTime();
     FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
         level.timer_dialog_dirty_clients |= 1u << i;
         level.leaderboard_dirty_clients |= 1u << i;

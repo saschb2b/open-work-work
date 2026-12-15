@@ -16,8 +16,13 @@ static uint32_t TimerDialogPlayerMask(void) {
     return mask;
 }
 
-static uint32_t TimerDialogDisplaySeconds(gtimer_t const *timer) {
-    uint64_t const ticks = G_TimerRemaining(timer), second = 1000u * TIMER_TICKS_PER_MS;
+static int64_t TimerDialogDisplaySeconds(timerdialog_t const *dialog) {
+    if (dialog->real_time_end_ms < 0.0) return -1;
+    if (dialog->real_time_end_ms > 0.0) {
+        double const remaining = (dialog->real_time_end_ms - gi.MonotonicMilliseconds()) / 1000.0;
+        return (uint32_t)MIN((double)UINT32_MAX, MAX(0.0, remaining));
+    }
+    uint64_t const ticks = G_TimerRemaining(dialog->timer), second = 1000u * TIMER_TICKS_PER_MS;
     return (uint32_t)(ticks / second + (ticks % second != 0));
 }
 
@@ -29,8 +34,8 @@ static uint32_t TimerDialogTickedPlayers(void) {
     FOR_LOOP(i, MAX_TIMERDIALOGS) {
         timerdialog_t const *dialog = &level.timer_dialogs[i];
         int32_t seconds;
-        if (!dialog->inuse || !dialog->visible_clients || !dialog->timer) continue;
-        seconds = (int32_t)TimerDialogDisplaySeconds(dialog->timer);
+        if (!dialog->inuse || !dialog->visible_clients) continue;
+        seconds = (int32_t)TimerDialogDisplaySeconds(dialog);
         if (seconds == level.timer_dialog_shown_seconds[i]) continue;
         level.timer_dialog_shown_seconds[i] = seconds;
         mask |= dialog->visible_clients;
@@ -123,13 +128,27 @@ void G_MarkTimerDialogDirty(timerdialog_t const *dialog) {
     if (dialog && dialog->inuse) level.timer_dialog_dirty_clients |= dialog->visible_clients;
 }
 
+void G_SetTimerDialogRealTime(timerdialog_t *dialog, float seconds) {
+    if (!dialog || !dialog->inuse) return;
+    dialog->real_time_end_ms = seconds > 0.0f ? gi.MonotonicMilliseconds() + 1000.0 * seconds : -1.0;
+    G_MarkTimerDialogDirty(dialog);
+}
+
+void G_ClearTimerDialogRealTime(void) {
+    FOR_LOOP(i, MAX_TIMERDIALOGS) level.timer_dialogs[i].real_time_end_ms = 0.0;
+}
+
 /* HH:MM:SS, hours shown at zero too: 1.29.2 drew a 90 s dialog as "00:00:39" and a 3725 s one as "01:01:14" on a probe
  * map, where we drew MM:SS ("62:05"). */
-void G_FormatTimerDialogValue(gtimer_t const *timer, string_t out, size_t out_size) {
-    uint32_t const seconds = TimerDialogDisplaySeconds(timer);
+void G_FormatTimerDialogValue(timerdialog_t const *dialog, string_t out, size_t out_size) {
     if (!out || !out_size) return;
-    snprintf(out, out_size, "%02u:%02u:%02u", (unsigned)(seconds / 3600u), (unsigned)(seconds / 60u % 60u),
-             (unsigned)(seconds % 60u));
+    int64_t const seconds = TimerDialogDisplaySeconds(dialog);
+    if (seconds < 0) {
+        *out = '\0';
+        return;
+    }
+    snprintf(out, out_size, "%02u:%02u:%02u", (unsigned)(seconds / 3600), (unsigned)(seconds / 60 % 60),
+             (unsigned)(seconds % 60));
 }
 
 uint64_t G_TimerRemaining(gtimer_t const *timer) { return timer ? timer->remaining : 0; }

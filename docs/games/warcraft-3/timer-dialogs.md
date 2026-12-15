@@ -34,6 +34,7 @@ The ordinary campaign path is implemented:
 - `TimerDialogSetTitle`
 - `TimerDialogSetTitleColor`
 - `TimerDialogSetTimeColor`
+- `TimerDialogSetRealTimeRemaining`
 - `TimerDialogDisplay`
 - `IsTimerDialogDisplayed`
 
@@ -42,6 +43,13 @@ The ordinary campaign path is implemented:
 Titles pass through `G_LevelString()` before being copied into dialog state, so ordinary `TRIGSTR_` mission strings use the existing map-string resolution path.
 
 RGBA arguments are clamped to byte range before they reach the FDF string frames.
+
+`TimerDialogSetRealTimeRemaining` replaces one dialog's displayed countdown with a wall-clock deadline. Other dialogs
+sharing its timer still read the simulation timer, and restarting or pausing that timer leaves the override alone.
+The override continues during `PauseGame` through the server's paused presentation callback. Positive overrides
+display whole seconds rounded down and settle at `00:00:00` on expiry. Passing zero or a negative value explicitly
+clears the digits until another positive value is set. Measured on 1.29.2 in
+[#2017](https://github.com/saschb2b/open-work-work/issues/2017#issuecomment-7720904305).
 
 ## HUD Presentation
 
@@ -139,13 +147,12 @@ Save format version 23 persists:
 - client visibility mask; and
 - JASS `timerdialog` handle identity through a stable slot-index codec.
 
-The `svc_layout` payload itself is not serialized. After `ReadGame()`, timer-dialog client caches are invalidated and the restored presentation is republished on the next frame.
+The `svc_layout` payload and real-time override are transient. After `ReadGame()`, each restored dialog shows its
+bound timer again, as measured in 1.29.2, and the game republishes the restored presentation on the next frame.
 
 ## Known Limits
 
 `TimerDialogSetSpeed` remains intentionally unsupported. It consumes its arguments but does not modify the gameplay timer or presentation until retail display-rate semantics are pinned down confidently.
-
-`TimerDialogSetRealTimeRemaining` remains unregistered/unimplemented for the same reason. Ordinary campaign countdowns do not require it.
 
 A dialog's width is the file's `0.17`, as in retail; a title too long for it is not widened but cut with "..."
 ([title and time](#title-and-time)). More dialogs than fit
@@ -166,6 +173,8 @@ The WC3 engine tests cover:
 
 - non-null timer-dialog allocation from JASS;
 - local visibility and `IsTimerDialogDisplayed`;
+- the real-time override continuing during pause, normal timer behavior, and restoration of the bound display
+  after reload (`wc3_timer_dialog_real_time.*`);
 - title and clamped/independent RGBA state;
 - destroying a dialog without destroying its timer;
 - zero-padded `HH:MM:SS` countdown formatting (`wc3_timer_dialog_hours.*`);
