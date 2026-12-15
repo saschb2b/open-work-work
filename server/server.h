@@ -7,6 +7,7 @@
 
 #include "../common/mpq.h"
 #include "../common/replay.h"
+#include "sv_configstrings.h"
 #include "sv_snapshot_memo.h"
 #include "sv_sound_playback.h"
 
@@ -146,6 +147,7 @@ extern struct server {
     PATHSTR configstrings[MAX_CONFIGSTRINGS];
     PATHSTR sound_aliases[MAX_SOUNDS];
     bool syncstrings[MAX_CONFIGSTRINGS];
+    bool strings_synced; /* Last live scan queued every nonempty slot, with no writes since. */
     uint32_t framenum;
     uint32_t time;
     bool paused;
@@ -351,14 +353,6 @@ void SV_WritePayload(sizeBuf_t *msg, uint8_t opcode, sizeBuf_t const *payload);
 void SV_Multicast(vec3_t const *origin, multicast_t to);
 void SV_InitGameProgs(void);
 void PF_error(cstring_t fmt, ...) __attribute__((noreturn, format(printf, 1, 2))); /* the game module's gi.error */
-
-// sv_main.c
-cstring_t SV_ConfigStringValue(uint32_t index);
-uint32_t SV_ConfigStringWireSize(uint32_t index);
-void SV_WriteConfigString(sizeBuf_t *msg, uint32_t i);
-void SV_AppendConfigString(sizeBuf_t *msg, uint32_t i);
-void SV_QueuePendingConfigStrings(void);
-void SV_SetConfigString(uint32_t index, cstring_t value, uint32_t len);
 
 // sv_user.c
 void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client);

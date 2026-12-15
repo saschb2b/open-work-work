@@ -145,6 +145,12 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   before the selection walk. Eligible viewers still use the same selected-unit and subgroup checks. Script time
   at frames 750 and 1060 fell from 23.38 and 20.96 ms to 9.39 and 14.40 ms in paired runs. Both whole ticks
   still exceeded 20 ms.
+  A later release capture on DotA 6.83c (`--ticks 850 --warmup 300 --profile --under '' --profile-us 500`
+  with `-- +set wc3_state_hash 2`) put 13.5% of all CPU samples in `Stb_IniCacheFind`, mostly section comparisons
+  for attacks and command cards. With the [section index](../../wc3-data-model.md#slk-and-ini-loading) and the
+  configstring change below, that share was 0.4%. Whole ticks 750 and 1060 went from 39.09 and 41.79 ms to
+  28.66 and 34.00 ms. UI work fell from 6.58 and 6.37 ms to 0.73 and 1.02 ms. All 3,150 frame hashes matched.
+  Load fell from 27.9 to 24.9 on 16 CPUs. These tick times exclude client model loads (`CL_UpdateConfigString`).
 - [#1269](https://github.com/saschb2b/open-work-work/issues/1269): snapshots, 4–12 ms a tick per client, two thirds
   of it after the frame is built. `SV_BuildClientFrame` runs three times a tick per human player (its own snapshot
   and the replay recorder's fogged and full views), so `send_ms` and `snapshots` hold the recorder too: on Divide and
@@ -162,7 +168,11 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   `MAX_PACKET_ENTITIES` (the player's explored trees, the recorder's full view), and glibc's `qsort` (a merge sort
   with a scratch allocation and a call per comparison) putting the survivors back in edict order was a fifth of each
   live build; marking their numbers in a bitmap and reading it in order took `snap_build` down 19–20% (odd and even
-  frames of one seeded run). Still open: the per-edict walk of the recorder's full view and deflate (0.2 ms).
+  frames of one seeded run). On a later release run of the same map (`--ticks 1800 --warmup 600 --profile
+  --under SV_SendClientMessages --profile-us 500`), scanning unchanged configstrings took 4.9% of send samples.
+  [Skipping completed scans](../../architecture/network.md) took that share below 0.1%. Snapshot median fell
+  from 1.87 to 1.67 ms, with load 32.5 then 24.8 on 16 CPUs. Only the replay timestamp differed. The recorder
+  still walks the full view and compresses its output.
 - [#1270](https://github.com/saschb2b/open-work-work/issues/1270), fixed: the entity pass at 2,000 units was four
   fifths the crowd detour search ([its cost](pathfinding.md#local-stationary-body-detours-patch-5)). Side by side
   on one loaded machine (250 ticks after 500), `entities` p50 went from 90–129 ms to 32–51 ms; the 2 December
