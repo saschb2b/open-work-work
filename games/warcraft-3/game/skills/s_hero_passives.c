@@ -1801,14 +1801,14 @@ bool S_ColdArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability
         attacker->unit_state->attack1.weapon == WPN_MISSILE && S_AttackArmOneShot(attacker, target, ability);
 }
 
-float S_ColdArrowsDamage(edict_t *attacker, edict_t *target, float damage) {
+float S_ColdArrowsBonus(edict_t *attacker, edict_t *target, abilityAliasRef_t *breath) {
     uint32_t code = 0, level = 0;
     heroabilitystatus_t *manual = NULL;
     cstring_t buff_list, buff;
 
     if (!attacker || !target || !attacker->unit_state ||
         (attacker->unit_state->attack1.weapon != WPN_MISSILE &&
-         attacker->unit_state->attack1.weapon != WPN_MSPLASH)) return damage;
+         attacker->unit_state->attack1.weapon != WPN_MSPLASH)) return 0;
     FOR_LOOP(i, MAX_UNIT_STATUSES) {
         heroabilitystatus_t *status = attacker->unit_state->statuses + i;
         uint32_t const source = status->source_ability ? status->source_ability : status->code;
@@ -1836,19 +1836,25 @@ float S_ColdArrowsDamage(edict_t *attacker, edict_t *target, float damage) {
         code = attacker->unit_state->autocast;
         level = G_UnitAbilityLevel(attacker, code);
     }
-    if (!code || !level) return damage;
+    if (!code || !level) return 0;
     bool const passive_frost = G_AbilityCode(code) == ID_FROST_ATTACK || G_AbilityCode(code) == MAKEFOURCC('A','f','r','b');
     if (!passive_frost) {
         if (S_UnitIsSilenced(attacker) || !S_SpellAllowsTarget(code, attacker, target)) {
             if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
-            return damage;
+            return 0;
         }
     }
     if (!S_SpellSpendMana(attacker, code, level)) {
         if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
-        return damage;
+        return 0;
     }
     if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
+    /* #1788: the first damage callback still sees no slow. Keep the paid
+     * ability and rank across that callback, including on refresh. */
+    if (code == MAKEFOURCC('A','f','r','b')) {
+        *breath = MAKE(abilityAliasRef_t, .alias = code, .level = level);
+        return S_SpellData(code, level, 1);
+    }
     buff_list = S_SpellBuffId(code, level);
     /* Afra/Afrb author only Bfro. Cold Arrows rows list their buffs by role:
      * non-stacking, stacking slow (Bcsd), stacking info. Stock 1.29.2 AHca and
@@ -1858,7 +1864,14 @@ float S_ColdArrowsDamage(edict_t *attacker, edict_t *target, float damage) {
     if (!buff) buff = passive_frost ? "Bfro" : "Bcsd";
     S_SpellApplyTimedTargetStatus(target, code, level, buff,
         S_SpellResistantDuration(code, level, target));
-    return damage + S_SpellData(code, level, 1);
+    return S_SpellData(code, level, 1);
+}
+
+bool S_FrostBreathHit(edict_t *attacker, edict_t *target, abilityAliasRef_t breath) {
+    cstring_t buff = S_SpellBuffToken(S_SpellBuffId(breath.alias, breath.level), 0);
+    if (!S_SpellApplyTimedTargetStatus(target, breath.alias, breath.level, buff ? buff : "Bfro",
+                                       S_SpellResistantDuration(breath.alias, breath.level, target))) return true;
+    return S_DisableEvent(target, attacker);
 }
 
 /* Authored AbilityFunc MissileArt normally supplies this value. Keep the

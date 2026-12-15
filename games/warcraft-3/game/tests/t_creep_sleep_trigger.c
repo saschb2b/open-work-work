@@ -50,6 +50,8 @@ static void cst_scene(cstring_t type, bool mate, bool hit, bool cast) {
         ai_stand(gnoll);
     }
     edict_t *enemy = boulder_unit(type, 0, 360);
+    edict_t *extra = boulder_unit("hfoo", 0, -750);
+    T_ASSERT(unit_issueimmediateorder(extra, "holdposition"));
     if (!strcmp(type, "Hpal")) enemy->data.UnitBalance = &hero;
     T_ASSERT(unit_issueimmediateorder(enemy, "holdposition"));
     cst_run(6);

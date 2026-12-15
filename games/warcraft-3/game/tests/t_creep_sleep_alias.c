@@ -28,6 +28,9 @@ static void csa_acquire(bool creep) {
     if (creep) {
         T_EQ(S_UnitAttackTarget(caster), foe);
         T_Damage(caster, foe, 10);
+        T_EQ(caster->mana.value, 600);
+        acf_actor("hfoo", NULL, -750);
+        T_Damage(caster, foe, 10);
         T_EQ(caster->mana.value, 475);
         T_EQ(G_GetIssuedOrderTarget(caster), foe);
     }

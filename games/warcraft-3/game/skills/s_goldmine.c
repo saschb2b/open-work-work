@@ -1246,12 +1246,11 @@ static bool haunted_mine_valid_for(edict_t *worker, edict_t *mine) {
 
 /* In 1.29.2 an Acolyte claims its slot from 264 units away and walks first at 268, on an axis or diagonal (#1817).
  * Aaha's range (200) plus the worker and mine's authored collision (16 and 50) gives the measured reach. */
-static bool acolyte_in_harvest_range(edict_t *worker, edict_t *mine) {
-    if (!worker || !mine) return false;
+static float acolyte_harvest_reach(edict_t *worker, edict_t *mine) {
     uint32_t const alias = goldmine_actor_ability_alias(worker, MAKEFOURCC('A','a','h','a'));
     float const range = alias ? MAX(0.0f, G_AbilityLevel(alias, 1)->range) : 0.0f;
     float const mine_collision = G_UnitRowsCollision(mine->data.UnitBalance, mine->data.UnitData);
-    return Vector2_distance(&worker->s.origin2, &mine->s.origin2) <= worker->collision + MAX(0.0f, mine_collision) + range;
+    return worker->collision + MAX(0.0f, mine_collision) + range;
 }
 
 /* Claim the nearest unoccupied authored ring slot for an Acolyte. */
@@ -1320,28 +1319,38 @@ static void ai_acolyte_harvest_walk(edict_t *worker) {
         if (worker) unit_stand(worker);
         return;
     }
-    if (acolyte_in_harvest_range(worker, mine)) {
-        if (!acolyte_claim_slot(worker, mine)) {
-            edict_t *clent = G_GetPlayerEntityByNumber(worker->s.player);
-            if (clent && clent->client)
-                G_ShowCommandErrorKey(clent, "Blightringfull",
-                                      "That gold mine can't support any more Acolytes.");
+    float const reach = acolyte_harvest_reach(worker, mine);
+    float const distance = M_DistanceToGoal(worker);
+    if (distance > reach) {
+        bool const departing = Vector2_distance(&worker->movement->last_origin, &worker->s.origin2) == 0;
+        if (move_is_blocked(worker, distance, unit_movedistance(worker))) {
             unit_stand(worker);
             return;
         }
-        acolyte_snap_to_slot(worker);
-        /* 1.29.2 plays Gather's Effectsound (AcolyteMining) once as the Acolyte takes its place (#756, measured);
-         * nothing played it before, as Gather is never cast. */
-        G_PlayAbilityEffectSound(goldmine_actor_ability_alias(worker, MAKEFOURCC('A','a','h','a')), &worker->s.origin2);
-        unit_setmove(worker, &acolyte_harvest_move_work);
-        return;
+        /* Like a sale, the approach ends at a circle outside a blocked building.
+         * Spend only the movement updates left after turning toward that circle. */
+        S_MoveToPawnRange(worker, reach);
+        if (worker->movement->flow_unreachable) {
+            unit_stand(worker);
+            return;
+        }
+        /* At 268 the first step is visible before the snap. On a longer
+         * approach take the slot on arrival, without another idle frame. */
+        if (departing || M_DistanceToGoal(worker) > reach) return;
     }
-    unit_changeangle_interaction_ignore_units(worker);
-    if (worker->movement->flow_unreachable) {
+    if (!acolyte_claim_slot(worker, mine)) {
+        edict_t *clent = G_GetPlayerEntityByNumber(worker->s.player);
+        if (clent && clent->client)
+            G_ShowCommandErrorKey(clent, "Blightringfull",
+                                  "That gold mine can't support any more Acolytes.");
         unit_stand(worker);
         return;
     }
-    unit_moveindirection_ignore_units(worker);
+    acolyte_snap_to_slot(worker);
+    /* 1.29.2 plays Gather's Effectsound (AcolyteMining) once as the Acolyte takes its place (#756, measured);
+     * nothing played it before, as Gather is never cast. */
+    G_PlayAbilityEffectSound(goldmine_actor_ability_alias(worker, MAKEFOURCC('A','a','h','a')), &worker->s.origin2);
+    unit_setmove(worker, &acolyte_harvest_move_work);
 }
 
 /* Maintain the Acolyte's position while it is working in the Haunted Mine ring. */

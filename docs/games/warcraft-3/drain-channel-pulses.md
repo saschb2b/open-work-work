@@ -54,6 +54,13 @@ Reference: [Blizzard patch 1.17](https://warcraft.wiki.gg/wiki/Warcraft_III/Patc
 
 ## Life Drain visual ownership
 
+`GetUnitAbilityLevel` reads `Bdcl` on the caster and `Bdtl` on the current target from that channel
+(second and fifth BuffID tokens). The target's spawn time excludes reused slots. Stop clears the
+markers even before the old thinker removes its art. No second status timer is needed.
+`python3 tools/oww.py parity tools/parity/probes/neutral-spell-markers.j --record --timeout 90`
+logs hundredths of a second, Breath, caster and target. Both Drain markers appear at 0.41 s
+and disappear at 8.41 s in 1.29.2, at 0.50 and 8.50 s here. Test: `wc3_neutral_spell_markers.*`.
+
 Dark Ranger `ANdr` now adds chest-attached `Bdcl`/`Bdtl` effect models,
 a linked ability lightning ribbon and the configured `DrainLoop` sound
 when the shared drain thinker begins. The thinker's persisted `variation`

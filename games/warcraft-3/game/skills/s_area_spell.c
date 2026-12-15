@@ -29,6 +29,20 @@ static bool carrion_wave_visited(edict_t *wave, edict_t *target) {
     return false;
 }
 
+/* #1786. Breath registers a hit even without Haze. Read the wave's saved hit record so this
+ * marker cannot start a burn, replace an ignition or outlive the wave that owns it. */
+bool S_BreathWaveHit(edict_t *target) {
+    FILTER_EDICTS(hit, hit->inuse && hit->class_id == ID_CARRION_WAVE_HIT && hit->goalentity == target &&
+                  hit->resources == target->spawn_time) {
+        edict_t *wave = hit->owner;
+        carrionWave_t const *state = G_GetCarrionWave(wave);
+        if (state && hit->damage == wave->spawn_time && hit->variation == state->identity &&
+            G_AbilityCode(state->ability) == ID_BREATH_OF_FIRE &&
+            S_SpellTargetHasToken(S_SpellBuffId(state->ability, state->level), "BNbf", NULL)) return true;
+    }
+    return false;
+}
+
 static bool carrion_wave_mark_visited(edict_t *wave, edict_t *target) {
     edict_t *marker = G_Spawn();
     carrionWave_t *wave_state = G_GetCarrionWave(wave);
@@ -702,7 +716,18 @@ static cstring_t starfall_target_art_code(uint32_t code, uint32_t level) {
     return buff;
 }
 
+/* A damage trigger can end or replace this cast between two recipients.
+ * Check identity without running the caster's per-frame AI for every hit. */
+static bool area_channel_continues(edict_t *thinker, uint32_t serial) {
+    if (!thinker->inuse || thinker->serial != serial || G_IsDeferredFree(thinker)) return false;
+    edict_t *caster = S_SpellChannelOwner(thinker);
+    if (!caster || G_IsDeferredFree(caster) || M_IsDead(caster)) return false;
+    channel_t const *cast = G_GetChannel(caster);
+    return cast && cast->code == thinker->class_id && cast->serial == G_GetChannel(thinker)->serial;
+}
+
 void starfall_think(edict_t *ent) {
+    uint32_t const serial = ent->serial;
     uint32_t now = G_Time();
     edict_t *caster = ent->owner;
     uint32_t level = S_SpellLevel(caster, ent->class_id);
@@ -734,8 +759,11 @@ void starfall_think(edict_t *ent) {
             : (float)ent->damage;
         /* Fix (#1815): the stars pierce spell immunity; 1.29.2's magic-immune Footman took them as the plain one
          * did, and the armor table still applies (an Archmage took 35 of 50). Ordinary spell damage spared it. */
+        uint32_t const victim = target->serial;
         S_SpellDamageUltimate(target, caster, dmg, false);
-        if (target_art_code && strlen(target_art_code) >= 4)
+        if (!area_channel_continues(ent, serial)) return;
+        if (target->inuse && target->serial == victim && !G_IsDeferredFree(target) &&
+            target_art_code && strlen(target_art_code) >= 4)
             G_SpawnAbilityEffectTarget(FS_SLKKey(target_art_code), WC3_EFFECT_TARGET, 0,
                                        target, "origin", true);
     }
@@ -972,6 +1000,7 @@ static void death_and_decay_update_markers(edict_t *thinker, edict_t *caster) {
  * saved fields keep their meaning. It used to be read as the pulse interval:
  * one second only because the stock reduction is 1, and no reduction. */
 void death_and_decay_think(edict_t *ent) {
+    uint32_t const serial = ent->serial;
     uint32_t now = G_Time();
     edict_t *caster = ent->owner;
     float const reduction = S_SpellData(ent->class_id, S_SpellLevel(caster, ent->class_id), 2);
@@ -1000,9 +1029,12 @@ void death_and_decay_think(edict_t *ent) {
         float const scale = G_UnitIsStructure(target) ? reduction : 1.0f;
         float const armor = G_AttackTypeDamageMultiplier(ATK_SPELLS, target->unit_state ? target->unit_state->defense_type : 0);
         S_SpellDamageUltimate(target, caster, MAX(1.0f, target->health.max_value * ent->wait * scale) * armor, true);
+        if (!area_channel_continues(ent, serial)) return;
     }
-    FILTER_EDICTS(target, death_and_decay_hits_tree(target, &ent->s.origin2, ent->collision))
+    FILTER_EDICTS(target, death_and_decay_hits_tree(target, &ent->s.origin2, ent->collision)) {
         G_DestructableApplyDamage(target, caster, MAX(1.0f, target->health.max_value * ent->wait));
+        if (!area_channel_continues(ent, serial)) return;
+    }
     ent->freetime = now + DEATH_AND_DECAY_PULSE_MS;
 }
 

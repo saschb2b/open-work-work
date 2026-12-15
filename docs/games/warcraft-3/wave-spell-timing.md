@@ -107,6 +107,13 @@ Damage has its own timing. In two identical target clusters ordered at 5.000 s, 
 at 5.435–6.408 s, depending on the victim, while Open Work Work first pulsed for everyone at 5.400 s.
 That timing difference also affects which targets receive a last hit when the Lich dies or is ordered to stop.
 
+For both spells, `tools/parity/probes/channel-lethal-callback.j` kills the caster inside the first
+Footman's damage callback. With two Footmen in range, 1.29.2 recorded one hit, one ENDCAST and
+no FINISH per cast. Checking the channel only at the start of the pulse allowed the second hit here.
+After each damage call, `area_channel_continues` checks the thinker, owner and cast serial before
+the loop can damage another unit or tree. The normal channel cleanup still owns ENDCAST and
+marker removal. This test counts hits independently of which Footman gets hit first.
+
 Starfall and Tranquility used to pulse at the very end of their duration as well, one more than duration / interval
 (Tranquility healed 16 times in 15 s). Their tooltips give a rate and a length ("`<AEtq,DataA1>` hit points per
 second. Lasts `<AEtq,Dur1>` seconds"), which is duration / interval pulses; they now check the end before the pulse,

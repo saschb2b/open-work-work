@@ -18,6 +18,11 @@ The wave records hits and the remaining budget across saves. At impact,
 `S_BrewmasterBreathHit` checks for `BNdh` and starts the `BNbf` burn without
 consuming Haze.
 
+Without Haze, the wave's saved hit record exposes `BNbf` to `GetUnitAbilityLevel` until the
+wave retires. This does not create an ignition or overwrite an existing burn. The Footman in
+`tools/parity/probes/neutral-spell-markers.j` first showed the marker at 0.94 s and lost it at
+1.26 s in 1.29.2, against 1.00 and 1.40 s here. Test: `wc3_neutral_spell_markers.*`.
+
 Ignition is owned by a dispellable `BNbf` status and a saveable one-second
 thinker keyed to the status instance. New applications replace the previous
 status: its old thinker retires without applying extra damage. Dispel, target
