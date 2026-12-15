@@ -116,6 +116,7 @@ static void gtp_restore(slkTestData_t *rows, slkTestData_t *old) {
 }
 
 #include "t_gold_first_entry.inc"
+#include "t_gold_departure.inc"
 
 /* A mine 430 from the hall, legs about 245 long as at 1.29.2's 45-degree site: the first trip walks at 190, every
  * later one settles at 5.0 s (1.29.2: 4.9 to 5.0 s; the walk at 190 took 1.45 to 1.5 s a leg). */

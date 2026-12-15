@@ -151,9 +151,10 @@ static footprintLeg_t gold_walk_to_footprint(edict_t *worker, edict_t *target) {
         return FOOTPRINT_LEG_NONE;
     if (unit_snap_to_point_ignore_units(worker, &at))
         return FOOTPRINT_LEG_ARRIVED;
+    float const before = worker->facing;
     if (!unit_changeangle_towards_point_ignore_units(worker, &at))
         return FOOTPRINT_LEG_NONE;
-    unit_moveindirection_ignore_units(worker);
+    S_MoveWorkerStep(worker, before, true);
     return FOOTPRINT_LEG_WALKING;
 }
 
@@ -469,11 +470,12 @@ static void ai_walkmine(edict_t *ent) {
         /* Warsmash's CBehaviorHarvest disables live-unit collision when its
          * target is a unit. Gold Mines are units, so retain authored/static
          * pathing while allowing miners to share the same approach space. */
+        float const before = ent->facing;
         unit_changeangle_interaction_ignore_units(ent);
         goldmine_debug_log_approach(ent, mine, dist, footprint_dist, contact, step);
         if (gold_route_pending(ent))
             return;
-        unit_moveindirection_ignore_units(ent);
+        S_MoveWorkerStep(ent, before, true);
     }
 }
 

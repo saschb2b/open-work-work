@@ -14,22 +14,28 @@ Harvest movement uses the Warsmash-style collision split directly:
   `unit_changeangle_towards_point_policy` asks `move_idle_detour_steer` for a detour
   toward the tree itself (the approach point turns with the worker's bearing, the tree
   does not). Before, the worker steered straight at its approach point and slid through
-  any gap its circle fitted. `wc3_tree_approach_detour.*` covers it. In `econ-trip.j`
-  the Wisp still goes east around the Tree of Life here and west in 1.29.2.
-  The samples show the Wisp at the tree by 5.0 s here and 7.0 s in
-  1.29.2. First lumber lands at 12.6 and 14.7 s respectively, then every 8 s in both.
+  any gap its circle fitted. `wc3_tree_approach_detour.*` covers it.
+  In `econ-trip.j` the eastern neighbour also starts Harvest, heading north to the mine.
+  Dropping every travelling body from the search opened a false lane to the east.
+  The tree walker now passes west of the Tree of Life and reaches the tree by 7.0 s.
+  The first four payments at 14.7, 22.7, 30.7 and 38.7 s match 1.29.2.
   `wc3_wisp_harvest_order.lumber_starts_one_interval_after_attachment` times from attachment.
   Reissuing Harvest on the same tree at 10 s in `econ-trip.j` succeeds and restarts the lumber
   interval in both engines (first lumber at 18.1 s). An Acolyte on its own mine rejects the repeat.
 - Resource-building routes use the worker collision radius for static pathing. A newly constructed Farm therefore invalidates/rebuilds the static route and the bounded mover-owned A* accelerator can detour around it without reintroducing worker-vs-worker blocking.
 - Return Resources targets the innermost collision-safe ring around the Town Hall/Lumber Mill footprint, choosing the worker's current side. Reaching that exact rasterized endpoint is a valid deposit handoff when the path grid leaves it just outside the continuous footprint+step threshold.
 
-In `econ-trip.j`, the Peasant enters at 1.9 s, leaves at 2.9 s, deposits at 4.5 s and re-enters at 6.0 s.
+In `econ-trip.j`, the Peasant enters at 2.0 s, leaves at 3.0 s, deposits at 4.6 s and re-enters at 6.2 s.
 The 1.29.2 times are 2.1, 3.1, 4.8 and 6.5 s. Both spend 1 s inside. The first entry and delivery have
 their own regression in `wc3_gold_trip_pace.first_entry_stops_the_walk_until_the_load_is_ready`.
+The approach used to spend a full step on the order frame (1.9 / 2.9 / 4.5 / 6.0 s).
+`S_MoveWorkerStep` uses the point walk's available time after the order and turn.
+`wc3_gold_trip_pace.order_frame_has_no_travel_budget` checks the aligned start.
 With 50 ms samples and the original south facing, removing the other Peasants after issuing orders
-changes retail entry / deposit from 2.05 / 4.75 to 1.75 / 4.20 s. Native stays at 1.85 / 4.45 s in
-both cases. A uniform extra wait would increase the isolated error.
+changes retail entry / deposit from 2.05 / 4.75 to 1.75 / 4.20 s. Native still takes the same
+ring approach in both starts. Isolated entry / deposit moved from 1.85 / 4.45 to 1.95 / 4.55 s.
+The isolated worker enters at (1744, -7184) here and (1702, -7174) in retail. A uniform extra
+wait would increase the isolated error. See #2024.
 
 For comparison, `burrow-stations.j` still boards the first two Peons at 3.25 and 3.35 s against 3.35 and
 3.75 s in 1.29.2. Both reach four at 4.55 s. After Stand Down, four are hidden here at 12.05 s against
@@ -70,6 +76,13 @@ For two-cell ground walkers on Move and tree approaches, the local detour checks
 the cells west, south and southwest, so the forbidden anchors extend one cell east and north of the square.
 The straight line and bounded search use the same half-open bounds. Starting overlaps remain escapable.
 Moving units still use step collision. The narrow Harvest detour still chooses the opposite side here.
+
+On a tree approach, `move_worker_crossing` also checks an adjacent friendly resource worker
+heading toward the walker on an opposing course. The detour includes the square that worker
+occupies and the sweep into its next cell. While following the detour the walker asks the
+other to [stand aside](move-yield.md) under the existing speed and recovery rules.
+`wc3_wisp_mining_order.crossing_harvests_leave_by_separate_lanes` includes the two building
+footprints. On open ground the route can instead go north over the occupied lane.
 
 Wisps use `ai_wisp_walktree`, separate from ordinary woodcutters. When the line reaches attachment range,
 the Wisp aims there and checks live collision on the last short step. Steering to the blocked tree centre
