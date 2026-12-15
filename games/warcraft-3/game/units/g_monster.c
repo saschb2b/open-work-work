@@ -9,6 +9,7 @@
  * which advances the current animation frame and calls the active umove_t *think callback each game tick.
  */
 #include "g_local.h"
+#include "units/death_timing.h"
 
 #define ORDER_ID_GUARD_MADE 851974 // order id; nameless in 1.29.2's order table, issued after "stop" by a new creep (#982) or computer's unit (#1008)
 
@@ -176,6 +177,7 @@ void monster_think(edict_t *self) {
         return;
     if (G_UnitHasFlag(self, UNIT_FLAG_PAUSED) || unit_hasstatusstate(self, WC3_STATUS_STATE_STUNNED)) {
         if (G_UnitHasFlag(self, UNIT_FLAG_PAUSED) && G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE)) M_MoveFrame(self);
+        if (self->inuse && G_UnitHasAuthoredDeath(self)) self->currentmove->think(self);
         return;
     }
     M_MoveFrame(self);
@@ -184,6 +186,11 @@ void monster_think(edict_t *self) {
      * callback; otherwise a completed one-shot move leaves a null dereference. */
     if (!self->inuse || !self->currentmove)
         return;
+    if (G_UnitHasAuthoredDeath(self)) {
+        self->currentmove->think(self);
+        /* As with an animation-driven death, run the new phase on the handoff frame. */
+        if (!self->inuse || !self->currentmove || G_UnitHasAuthoredDeath(self)) return;
+    }
     if (self->currentmove->think)
         self->currentmove->think(self);
 }

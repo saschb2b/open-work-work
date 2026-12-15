@@ -38,7 +38,7 @@ Priestess 19).
 
 ## In Open Work Work
 
-- `G_UnitLaunchOrigin` (`games/warcraft-3/game/g_monster.c`) stores the launch point in model space: `launchY` on +X
+- `G_UnitLaunchOrigin` (`games/warcraft-3/game/units/g_monster.c`) stores the launch point in model space: `launchY` on +X
   (ahead), `launchX` on -Y. `throw_missile` (`skills/s_attack.c`) carries it through `M_GetEntityMatrix`, the drawn
   model's matrix (turn, scale) on purpose.
 - `fire_rocket` ends with `G_LaunchMissile` (`g_phys.c`) for a homing missile: its first `SV_Physics_Toss` step runs

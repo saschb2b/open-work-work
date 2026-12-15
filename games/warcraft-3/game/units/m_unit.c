@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/death_timing.h"
 #include "units/ghost_draw.h"
 #include "units/hero_death.h"
 #include "units/hero_level.h"
@@ -175,9 +176,11 @@ void unit_begin_decay(edict_t *self) {
         return;
     }
     if (no_decay) {
+        bool const authored_death = G_UnitHasAuthoredDeath(self);
         unit_setmove(self, &unit_move_decay_remove);
         self->aiflags |= AI_HOLD_FRAME;
         self->wait = FRAMETIME / 1000.0f;
+        if (authored_death) unit_decay_think(self);
         return;
     }
     /* Set or cleared at each decay: a unit raised from its corpse dies again with the code as it is then. A Hero's
@@ -660,6 +663,7 @@ void unit_die(edict_t *self, edict_t *attacker) {
      * events (issue #493). It used to be asked read-only here and started after A_DEATH, crashing at the edict cap. */
     bool const will_reincarnate = S_ReincarnationOnDeath(self);
     if (!will_reincarnate) {
+        if (self->currentmove == &unit_move_death) G_StartAuthoredUnitDeath(self);
         G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
         G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
     }

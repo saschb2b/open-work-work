@@ -272,7 +272,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 136 retains the Dreadlord's pending Infernal and both lifetime serials (native 276). */
 /* Browser version 137 stores when each worker reached a full Gold Mine (native 277). */
 /* Browser version 138 stores JASS object ids and JSVM 17 retired identities (native 278). */
-static uint32_t const save_version = 138;
+/* Browser version 139 persists a unit's authored Death move and deadline (native 279). */
+static uint32_t const save_version = 139;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -487,7 +488,8 @@ static uint32_t const save_version = 138;
 /* Version 276 retains the Dreadlord's pending Infernal and both lifetime serials (#1898). */
 /* Version 277 stores when each worker reached a full Gold Mine (#2042). */
 /* Version 278 stores JASS object ids and JSVM 17 retired identities (#1917). */
-static uint32_t const save_version = 278;
+/* Version 279 stores unitState_t.death_deadline for the authored Death move (#1747). */
+static uint32_t const save_version = 279;
 
 #endif
 
@@ -1526,6 +1528,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, attack_cooldown_end_time, F_INT),
     TF(unitState_t, attack_backswing_end_time, F_INT),
     TF(unitState_t, attack_target_spawn_time, F_INT),
+    TF(unitState_t, death_deadline, F_INT),
     TF(unitState_t, war_club_ability, F_INT),
     TF(unitState_t, war_club_attacks_remaining, F_INT),
     TF(unitState_t, war_club_previous_image, F_INT),
