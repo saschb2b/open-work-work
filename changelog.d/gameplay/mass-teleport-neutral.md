@@ -1,0 +1,1 @@
+- **Mass Teleport can target Neutral Hostile units.** An Archmage can now teleport to a creep when a map script orders it.
