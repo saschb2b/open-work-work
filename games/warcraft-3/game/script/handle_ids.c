@@ -35,6 +35,9 @@ int32_t G_JassTextTagId(texttag_t const *tag) {
     return MAX_TEXTTAGS - 1 - (int32_t)(tag - level.texttags);
 }
 
+/* The last tag is usable even though its public ID compares equal to null (#1917). */
+bool G_JassIsZeroHandle(handle_t value) { return value == &level.texttags[MAX_TEXTTAGS - 1]; }
+
 static gtimer_t const *timer_handle(handle_t value, cstring_t type) {
     return type && !strcmp(type, "timer") &&
         slot_contains(value, level.timers, sizeof(gtimer_t), level.num_timers) ? value : NULL;

@@ -163,6 +163,7 @@ void G_InitJassHost(void) {
         .LoadHandle = G_LoadJassHandle,
         .HandleId = G_JassHandleId,
         .HostObjectId = G_JassHostObjectId,
+        .IsZeroHandle = G_JassIsZeroHandle,
         .NewOwnedObjectId = G_NewJassOwnedId,
         .ObjectIdValid = G_JassObjectIdValid,
         .HandleSerial = G_JassHandleSerial,

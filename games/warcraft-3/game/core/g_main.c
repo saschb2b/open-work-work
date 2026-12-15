@@ -1212,6 +1212,7 @@ static void G_RunJassTests(cstring_t script, cstring_t entry) {
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .HandleId           = G_JassHandleId,
         .HostObjectId       = G_JassHostObjectId,
+        .IsZeroHandle       = G_JassIsZeroHandle,
         .NewOwnedObjectId   = G_NewJassOwnedId,
         .ObjectIdValid      = G_JassObjectIdValid,
         .HandleSerial       = G_JassHandleSerial,

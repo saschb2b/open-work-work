@@ -398,13 +398,13 @@ TEST(wc3_leak_cleanup, leaked_locations_and_groups_keep_playing) {
         "  group udg_glast = null\n"
         "endglobals\n"
         "function LeakPoints takes nothing returns nothing\n"
-        "  local integer i = 0\n"
+        /* Allocate the first point separately. Testing i == 0 on every pass exhausted the
+         * thread's operation budget before the group checks, obscuring the handle stress test. */
+        "  local integer i = 1\n"
+        "  set udg_first = Location(0.0, 0.0)\n"
         "  loop\n"
         "    exitwhen i >= 100000\n"
         "    set udg_last = Location(I2R(i), 0.0)\n"
-        "    if i == 0 then\n"
-        "      set udg_first = udg_last\n"
-        "    endif\n"
         "    set i = i + 1\n"
         "  endloop\n"
         "endfunction\n"

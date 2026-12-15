@@ -67,6 +67,8 @@ typedef struct {
     handle_t (*LoadHandle)(cstring_t type, uint32_t id);
     /* The id GetHandleId gives; the return bug turns a handle returned from an integer function into it. */
     int32_t (*HandleId)(handle_t value);
+    /* A live host slot with public ID zero can compare equal to null without losing its identity. */
+    bool (*IsZeroHandle)(handle_t value);
     /* Public object IDs for the tracked native lifetimes and VM-owned objects, with save-time range validation. */
     uint32_t (*HostObjectId)(handle_t value, cstring_t type);
     uint32_t (*NewOwnedObjectId)(jass_t *j, cstring_t type);

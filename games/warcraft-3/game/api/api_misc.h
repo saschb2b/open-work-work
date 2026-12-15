@@ -222,13 +222,13 @@ uint32_t I2S(jass_t *j) {
 }
 /* A real as 1.29.2's R2S and R2SW print it, measured on probe r2s.w3m (2026-12-13, custom-map-script-contracts.md):
  * halves round away from zero (R2SW(2.5,0,0) is "3.0"), the decimals are counted in float (R2SW(1.2345678,0,9) is
- * "1.234567760"), at least one decimal is printed (R2SW(53,0,0) is "53.0", a negative precision counts as 0), and
+ * "1.234567760"), at least one decimal is printed (R2SW(53,0,0) is "53.0"), and
  * width pads with spaces after the sign until the integer digits and the requested decimals fill it
  * (R2SW(53.25,8,2) is "    53.25", R2SW(-0.5,5,0) is "-    1.0"). printf's "%*.*f" did none of that. */
 static void G_FormatReal(char *out, size_t size, float r, int32_t width, int32_t precision) {
     static uint32_t const scales[] = { 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000 };
     /* TODO: precisions past 9, infinities and NaN are not measured; 9 is the most decimals a uint32_t scale holds. */
-    int32_t const prec = precision < 0 ? 0 : MIN(precision, 9);
+    int32_t prec = precision < 0 ? 6 : MIN(precision, 9);
     char digits[48];
     if (!isfinite(r)) {
         snprintf(out, size, "%f", (double)r);
@@ -238,6 +238,13 @@ static void G_FormatReal(char *out, size_t size, float r, int32_t width, int32_t
     double whole = ipart;
     uint32_t frac = (uint32_t)(scaled + 0.5f);
     if (frac >= scales[prec]) whole += 1.0, frac -= scales[prec];
+    /* Negative precision selects automatic decimals. Treating it as zero rounded 1.5 to 2.0. */
+    if (precision < 0) {
+        while (prec > 1 && frac % 10 == 0) {
+            frac /= 10;
+            prec--;
+        }
+    }
     int const n = snprintf(digits, sizeof(digits), "%.0f", whole);
     snprintf(out, size, "%s%*s%s.%0*u", r < 0 ? "-" : "", MAX(width - n - prec, 0), "", digits, MAX(prec, 1), frac);
 }
