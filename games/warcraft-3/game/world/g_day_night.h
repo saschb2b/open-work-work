@@ -24,6 +24,7 @@ typedef struct {
 
 bool G_IsNight(void);
 void G_AdvanceDayNight(float before);
+void G_AdvanceDayClock(double seconds);
 void G_SetTimeOfDayScale(float scale);
 float G_GetTimeOfDayScale(void);
 

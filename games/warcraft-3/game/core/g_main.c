@@ -15,8 +15,8 @@
  *   ClientCommand — routes player commands to the skills system.
  *
  * G_RunFrame() is the inner loop:
- *   1. Sync level.time and advance the Warcraft time-of-day clock.
- *   2. G_RunTimers()      — publish expired timer events.
+ *   1. Sync level.time and start map scripts.
+ *   2. G_RunTimers()      — advance the day clock and run timers in expiry order.
  *   3. G_RunEvents()      — dispatch queued game events to triggers.
  *   4. G_RunClients()     — interpolate camera positions for smooth panning.
  *   5. G_RunEntities()    — call G_RunEntity() on every live entity.
@@ -724,7 +724,7 @@ float G_GetTimeOfDay(void) {
     return G_AppliedTimeOfDay();
 }
 
-/* The clock moves at the next G_UpdateTimeOfDay, which fires the time-of-day events from the applied value. Creeps
+/* The next clock step fires time-of-day events from the applied value. Creeps
  * wake inside the call (#1406, see G_WakeCreepsIfDay). */
 void G_SetTimeOfDay(float value) {
     level.timeofday.pending = value;
@@ -824,21 +824,40 @@ static void G_CheckTimeOfDayEvents(float before, float after) {
     }
 }
 
+/* #2359: an explicit set costs no simulation time. Advance from it to each timer expiry instead
+ * of letting both 50 ms callbacks read the same hour and losing the first frame after a set. */
+void G_AdvanceDayClock(double seconds) {
+    double const length = game.constants.gameDayLength;
+    if (level.timeofday.false_time.active || length <= 0 || game.constants.gameDayHours <= 0) return;
+    if (level.timeofday.pending_valid) {
+        float const old = G_AppliedTimeOfDay();
+        level.timeofday.elapsed = level.timeofday.pending * length / game.constants.gameDayHours;
+        level.timeofday.pending_valid = false;
+        level.timeofday.advanced = false;
+        G_CheckTimeOfDayEvents(old, G_GetTimeOfDay());
+    }
+    if (seconds <= 0 || level.timeofday.suspended) return;
+    float const before = G_GetTimeOfDay(), scale = G_GetTimeOfDayScale();
+    double const elapsed = level.timeofday.elapsed + scale * seconds;
+    level.timeofday.elapsed = scale < 0.0f ? MAX(0.0, elapsed) : fmod(elapsed, length);
+    G_AdvanceDayNight(before);
+    G_CheckTimeOfDayEvents(before, G_GetTimeOfDay());
+}
+
 /* Warcraft owns one simulation clock for gameplay time of day. Misc.Dawn,
  * Dusk, DayHours and DayLength define its scale; presentation systems should
  * consume G_GetTimeOfDay() rather than maintain an independent timer. */
 void G_UpdateTimeOfDay(void) {
     float const day_hours = game.constants.gameDayHours;
     float const day_length = game.constants.gameDayLength;
-    float before, after;
 
     if (day_hours <= 0.0f || day_length <= 0.0f) {
         G_PublishTimeOfDayPhase();
         return;
     }
 
-    before = G_AppliedTimeOfDay();
     if (level.timeofday.false_time.active) {
+        float const before = G_AppliedTimeOfDay();
         falseTimeofday_t *false_time = &level.timeofday.false_time;
 
         if (level.timeofday.pending_valid) {
@@ -849,21 +868,10 @@ void G_UpdateTimeOfDay(void) {
         false_time->ticks_remaining--;
         if (false_time->ticks_remaining <= 0)
             memset(false_time, 0, sizeof(*false_time));
+        G_CheckTimeOfDayEvents(before, G_GetTimeOfDay());
     } else {
-        if (level.timeofday.pending_valid) {
-            level.timeofday.elapsed =
-                ((double)level.timeofday.pending / day_hours) * day_length;
-            level.timeofday.pending_valid = false;
-            level.timeofday.advanced = false;
-        } else if (!level.timeofday.suspended) {
-            float const scale = G_GetTimeOfDayScale();
-            double const elapsed = level.timeofday.elapsed + scale * (FRAMETIME / 1000.0);
-            level.timeofday.elapsed = scale < 0.0f ? MAX(0.0, elapsed) : fmod(elapsed, day_length);
-            G_AdvanceDayNight(before);
-        }
+        G_AdvanceDayClock(level.timeofday.pending_valid ? 0 : FRAMETIME / 1000.0);
     }
-    after = G_GetTimeOfDay();
-    G_CheckTimeOfDayEvents(before, after);
     G_PublishTimeOfDayPhase();
 }
 
@@ -2106,10 +2114,10 @@ void G_RunFrame(void) {
 
     G_PerfBeginFrame();
     G_StartScripts();
-    G_UpdateTimeOfDay();
     UI_UpdateGameTimers();
     G_CheckPlayerStateEvents();
     G_RunTimers();
+    G_PublishTimeOfDayPhase();
     G_RunEvents();
     jass_runevents(level.vm);
     G_LayOutDisplayedBoards(); /* after the frame's scripts: a dialog shown with the board still hides it (#485) */

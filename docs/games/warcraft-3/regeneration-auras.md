@@ -44,7 +44,12 @@ instances' sum. `Aoar` and `Aabr` are distinct health-regeneration families and 
 Measured in 1.29.2 with `build/retail/foh1.j`-`foh7.j` (Footmen beside `nfoh`, `nmoo`, `ohwd`,
 a Footman given `ACnr` and a Farm given `Aoar`, life logged every 0.05 s; #1579):
 
-- Each source checks every 0.5 s on a grid one tick after it spawned (in the engine one 100 ms
+- A Witch Doctor's Healing Ward starts its 0.5 s grid at placement (#2172). On TFT Lost Temple,
+  `tools/parity/probes/support-timing.j` first saw the ward at 1.40 s and the nearby Footman's first heal at
+  1.90 s in 1.29.2. The engine applies that heal at 1.90 s, visible to the next timer at 1.95 s. The former
+  extra frame delayed the first visible heal to 2.05 s. Match the concrete summon alias `Ahwd`. Resolving
+  the base code also shifts the item `AIhw` and breaks its measured 33 s replacement interval.
+- Other sources check every 0.5 s on a grid one tick after spawn (in the engine one 100 ms
   frame). The first check is 0.5 s in: a Priest made beside a Fountain of Mana, short of mana
   from creation, got its first instance at 0.55 s, not 0.05 s (foh4).
 - Every fourth grid point (2.05 s, 4.05 s, ... after the spawn) gives every hurt unit in reach a

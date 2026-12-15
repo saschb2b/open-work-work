@@ -24,9 +24,16 @@ MiscGame data
      JASS    sight/regen  HUD phase stat
 ```
 
-`G_SetTimeOfDay()` queues an explicit value and `G_UpdateTimeOfDay()` applies it on the next simulation update. This matches the
-Warsmash ordering used by `SetFloatGameState(GAME_STATE_TIME_OF_DAY, ...)`. `G_SuspendTimeOfDay(true)` stops ordinary progression,
-but does not prevent a queued explicit set from applying.
+`G_SetTimeOfDay()` queues a value that scripts can read immediately. `G_RunTimers()` advances the canonical clock
+to each timer expiry and then to the frame end. `G_AdvanceDayClock()` applies a queued set before counting that
+interval. Previously the set consumed a whole frame and both 50 ms callbacks saw the same value (#2359).
+Suspension stops progression but still allows sets. A temporary clock consumes one tick per frame regardless of
+how many timers expire.
+
+On TFT Lost Temple, `tools/parity/probes/support-timing.j` reads 17.9 immediately and approximately 17.9025,
+17.9050, 17.9075, 17.9100 and 17.9125 in the first five callbacks in both engines. After setting 12 at 1 s,
+the next callback reads 12.0025. Limit triggers still dispatch through the frame event queue. For a threshold
+of 17.906, 1.29.2 ran the action between callbacks 2 and 3 at 17.905998 and the engine after callback 4 at 17.91.
 
 ### Scripted clock scale
 
@@ -97,7 +104,7 @@ night
 
 They target the middle of the map-authored day and night intervals rather than hard-coding clock values. With stock
 `Dawn=6`, `Dusk=18`, and `DayHours=24`, `day` selects 12:00 and `night` selects 00:00. Custom `Misc` data therefore keeps
-the cheats inside its own authored phases. The queued write is consumed by `G_UpdateTimeOfDay()`, so ordinary time-of-day
+the cheats inside its own authored phases. The next clock step consumes the queued write, so ordinary time-of-day
 game-state events, HUD phase, sight/regeneration rules, and DNC lighting see the same authoritative transition.
 
 The former `wc3_cheat_timeofday_scale` CVar had no runtime consumer and has been removed. Use `day`/`night`
@@ -108,7 +115,7 @@ clock-speed cheat.
 
 The in-game clock is server-authored through `svc_layout`; `ui.dll` does not construct it.
 
-`G_UpdateTimeOfDay()` publishes `G_GetTimeOfDay() / DayHours` into the generic numeric player-stat slot
+`G_PublishTimeOfDayPhase()` publishes `G_GetTimeOfDay() / DayHours` into the generic numeric player-stat slot
 `UI_PLAYERSTAT_ENV_PHASE` (`stats[16]`). The value is quantized to the existing `USHORT` `playerState_t.stats[]` representation, so no
 network struct is widened. `common/msg.c` already transports the `stats[16..17]` pair together. Slot 17 remains
 `UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR`; the two must not share a USHORT.
