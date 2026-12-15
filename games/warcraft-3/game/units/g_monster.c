@@ -189,8 +189,10 @@ void monster_think(edict_t *self) {
         return;
     if (G_UnitHasAuthoredDeath(self)) {
         self->currentmove->think(self);
-        /* As with an animation-driven death, run the new phase on the handoff frame. */
         if (!self->inuse || !self->currentmove || G_UnitHasAuthoredDeath(self)) return;
+        /* StructureDecayTime starts at the death deadline. Spending a tick here removed a Necropolis
+         * after 32.9 s instead of 33 s (#1747). Ordinary corpses keep their existing handoff. */
+        if (G_UnitIsStructure(self)) return;
     }
     if (self->currentmove->think)
         self->currentmove->think(self);

@@ -25,6 +25,16 @@ The fixed-model 1.29.2 control cloned one Flying Machine with death times 0, 0.0
 The first empty-handle polls were 0.010, 0.050, 0.370, 1.010 and 4.210 s after death, with 20 ms polls.
 The 4.2 s clone also read 4.210 while paused or at double animation speed.
 
+Buildings start `StructureDecayTime` when their authored death period ends.
+`monster_think` must not run the new decay callback on that same frame.
+Doing so spent 100 ms before any decay time elapsed. The Necropolis in
+`tools/parity/probes/combat-death.j` has 3 s of death and 30 s of decay.
+At 20 ms polls its handle first disappeared at 32.920 s before the fix and 33.020 s afterward,
+versus 33.018 s in 1.29.2. The normal 250 ms poll runs before the entity
+pass, so a deadline on the poll boundary can first appear one poll later.
+For example, the Frost Wyrm and Wisp read 2.250 and 3.250 s here but 2.000
+and 3.000 s in retail. With 20 ms polls both engines read 2.020 and 3.020 s.
+
 When the death period finishes:
 
 ```text
