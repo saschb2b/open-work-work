@@ -18,7 +18,21 @@ static char const ssu_profile[] =
     "TargetArt=TestUI\\Models\\anim_projectile.mdx\n"
     "[Ane2]\nArt=BTNSelectHeroOn.blp\nUnart=BTNSelectHeroOff.blp\nUnbuttonpos=3,2\n"
     "[Anei]\nArt=BTNSelectUnit.blp\nButtonpos=3,2\nTip=Select User\nHotkey=U\n"
-    "[spro]\nArt=BTNPotion.blp\n";
+    "[spro]\nArt=BTNPotion.blp\n"
+    "[Errors]\nNotinrange=Target is outside range.\n";
+
+static bool ssu_error_layer;
+static char ssu_error[80];
+
+static void ssu_write(pfWriteType_t type, void const *data) {
+    if (type == PF_BYTE) ssu_error_layer = *(int32_t const *)data == WC3_LAYER_COMMAND_ERROR;
+    if (type != PF_UIFRAME || !ssu_error_layer) return;
+    uiFrame_t const *frame = data;
+    if (frame->text && *frame->text) strlcpy(ssu_error, frame->text, sizeof(ssu_error));
+    ssu_error_layer = false;
+}
+
+static void ssu_unicast(edict_t *recipient) { (void)recipient; }
 
 static gameCommandButton_t const *ssu_find_button(gameClient_t *client, edict_t *shop, gameCommandButton_t buttons[12]) {
     uint8_t count = G_GetShopButtons(&(shopItemButtonsParams_t){
@@ -61,6 +75,13 @@ TEST(wc3_shop_select_user, selects_an_eligible_patron_per_machine_and_routes_pur
     T_ASSERT(G_TestPushAbilityConfig(ssu_profile));
     edict_t *player = G_GetPlayerEntityByNumber(0);
     gameClient_t *client = player->client;
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    bool const saved_connected = client->connected;
+    client->connected = true;
+    gi.Write = ssu_write;
+    gi.unicast = ssu_unicast;
+    ssu_error[0] = '\0';
     uint32_t const saved_gold = client->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 1000;
     edict_t *shop = alloc_test_unit(FS_SLKKey("ngme"), 0, 0);
@@ -99,6 +120,7 @@ TEST(wc3_shop_select_user, selects_an_eligible_patron_per_machine_and_routes_pur
     if (client->menu.on_entity_selected) {
         ssu_select(player, far);
         T_NOT_NULL(client->menu.on_entity_selected);
+        T_STREQ(ssu_error, "Target is outside range.");
         T_EQ(G_FindShopPatron(client, shop), nearest);
         ssu_select(player, preferred);
     }
@@ -156,6 +178,10 @@ TEST(wc3_shop_select_user, selects_an_eligible_patron_per_machine_and_routes_pur
     T_EQ(G_FindShopPatron(client, shop), nearest);
 
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = saved_gold;
+    client->connected = saved_connected;
+    gi.Write = old_write;
+    gi.unicast = old_unicast;
+    G_CommandErrorReset();
     G_ResetClientViews();
     reset_entities();
     G_TestPopAbilityConfig();
