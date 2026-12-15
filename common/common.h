@@ -91,6 +91,7 @@ enum svc_ops {
     svc_rejoin,                  // [string game] [string token] [string name] what a LAN player keeps to rejoin
     svc_save_offer,              // [byte gameStorageKind_t] [string name] a stored file to fetch with "getsave"
     svc_sound_bus_gain,          // [byte soundBus_t] [byte linear gain in 1/255 units]
+    svc_sound_control,           // [byte operation] [long group] [long sequence ceiling] [operation payload]
 };
 
 // client to server

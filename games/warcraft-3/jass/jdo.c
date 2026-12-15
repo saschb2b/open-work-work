@@ -1787,6 +1787,7 @@ void jass_setnull(jassVar_t *var) {
                 var->ref = NULL;
             } else {
                 SAFE_DELETE(var->value, jass_free);
+                if (var->ref) SAFE_DELETE(var->ref->transient, jass_free);
                 SAFE_DELETE(var->ref, jass_free);
             }
             break;
@@ -2153,6 +2154,18 @@ void jass_invalidateownedhandle(jass_t *j, int index, cstring_t type) {
     /* All copied variables share the same ref. Retain the payload until
      * the VM releases its owners, so saved aliases cannot become UAFs. */
     var->ref->invalid = true;
+}
+
+handle_t jass_ownedhandletransient(jass_t *j, int index, cstring_t type, uint32_t size) {
+    jassVar_t const *var = jass_stackvalue(j, index);
+    jassType_t const *expected = find_type(j, type);
+    if (!var || !var->value || !var->ref || !var->type || !expected ||
+        !is_handle_convertible(var->type, expected) || !var->ref->size || !var->ref->id || var->ref->invalid) return NULL;
+    if (!var->ref->transient && size) {
+        var->ref->transient = jass_alloc(size);
+        if (var->ref->transient) memset(var->ref->transient, 0, size);
+    }
+    return var->ref->transient;
 }
 
 handle_t jass_checkhandle(jass_t *j, int index, cstring_t type) {

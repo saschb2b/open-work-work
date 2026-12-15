@@ -7,6 +7,7 @@ static struct game_export sso_game;
 static uint8_t sso_packet[MAX_MSGLEN];
 static struct netchan sso_peer;
 extern uint32_t test_sound_packets;
+extern soundPlayback_t test_sound_playback;
 
 static cstring_t sso_theme(cstring_t text) { return text; }
 
@@ -66,6 +67,26 @@ TEST(server_sound_order, immediate_owner_sound_carries_its_new_aliased_path) {
     SV_StartSound(NULL, &sso_player, CHAN_OWNER | CHAN_RELIABLE, index, 1, 0, 0);
     T_ASSERT(NET_GetPacket(NS_CLIENT, &from, &msg) > 0);
     sso_expect_play(&msg, index, path);
+}
+
+TEST(server_sound_order, tagged_start_carries_its_file_and_control_identity) {
+    cstring_t const path = "Sound\\Test\\new-playback.wav";
+    sizeBuf_t msg = { .data = sso_packet, .maxsize = sizeof(sso_packet) };
+    netadr_t from;
+    sso_setup(NA_LOOPBACK);
+    NET_Config(false);
+    NET_ClearLoopPackets(NS_CLIENT);
+    uint32_t const index = SV_SoundIndex(path);
+    soundPlayback_t playback = { 0, 3, 0.5f, SOUND_PLAYBACK_LOOP };
+    T_ASSERT(index > 0);
+    SV_StartSoundPlayback(NULL, NULL, CHAN_RELIABLE, index, 1, 0, 0, NULL, &playback);
+    T_ASSERT(playback.group > 0);
+    T_ASSERT(NET_GetPacket(NS_CLIENT, &from, &msg) > 0);
+    sso_expect_play(&msg, index, path);
+    T_EQ(test_sound_playback.group, playback.group);
+    T_EQ(test_sound_playback.sequence, playback.sequence);
+    T_EQ(test_sound_playback.flags, playback.flags);
+    T_FEQ(test_sound_playback.rate, playback.rate, 0.0001f);
 }
 
 TEST(server_sound_order, queued_configstring_cannot_lag_its_udp_sound) {

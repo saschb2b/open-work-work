@@ -180,6 +180,8 @@ handle_t jass_checkidentity(jass_t *j, int index, cstring_t type);
 int32_t const *jass_tovaluehandle(jass_t *j, int index);
 /* Mark a VM-owned, correctly typed handle unusable across all aliases. */
 void jass_invalidateownedhandle(jass_t *j, int index, cstring_t type);
+/* Shared by aliases of an owned handle; allocate on first use when size is nonzero. */
+handle_t jass_ownedhandletransient(jass_t *j, int index, cstring_t type, uint32_t size);
 uint32_t  jass_pushnull(jass_t *j);
 uint32_t  jass_pushnullhandle(jass_t *j, cstring_t type);
 uint32_t  jass_pushinteger(jass_t *j, int32_t value);

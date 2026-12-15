@@ -53,6 +53,7 @@ struct jass_ref {
      * object's storage holds another lifetime the handle names a removed object (jass_handleended). 0: no lifetime. */
     uint32_t serial;
     jassType_t const *type; /* the type the handle was pushed with; a copy into a `handle` variable keeps it here */
+    handle_t transient; /* optional host playback or presentation state, omitted from VM saves */
 };
 
 struct jass_type {

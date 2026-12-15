@@ -259,7 +259,7 @@ void SV_InitGameProgs(void) {
     import.MemAlloc = MemAlloc;
     import.MemFree = MemFree;
     import.RegisterMedia = PF_RegisterMedia;
-    import.EmitSound = SV_StartSoundPolicy;
+    import.EmitSound = SV_StartSoundPlayback;
     import.MinimapPing = SV_MinimapPing;
     import.GetTime = SV_GetTime;
     import.MonotonicMilliseconds = Com_MonotonicMilliseconds;

@@ -95,7 +95,7 @@ typedef struct {
     /* Active playback channels */
     struct {
         sfxcache_t *sc;
-        int         pos;
+        double      pos;
         float       master_vol;
         float       leftvol;
         float       rightvol;
@@ -104,6 +104,12 @@ typedef struct {
         int         channel;
         unsigned    priority;
         soundPolicy_t policy;
+        soundPlayback_t playback;
+        struct {
+            unsigned step_frames, frames_left;
+            uint8_t count, step;
+            uint8_t gain[SOUND_MAX_FADE_STEPS];
+        } fade;
         uint64_t serial;
         uint32_t started;
         int         delay;
@@ -151,6 +157,11 @@ void S_PlaySoundPacket(cstring_t path, vec3_t const *origin, bool positioned, in
 bool S_PollSoundEvent(soundEvent_t *event);
 void S_ClearSoundEvents(void);
 bool S_PlaySoundPolicy(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume, float attenuation, float timeofs, soundPolicy_t const *policy);
+bool S_PlaySoundPlayback(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume,
+                         float attenuation, float timeofs, soundPolicy_t const *policy,
+                         soundPlayback_t const *playback);
+void S_StopPlayback(uint32_t group, uint32_t sequence, unsigned step_ms, uint8_t count, uint8_t const *gains);
+void S_SetPlaybackRate(uint32_t group, uint32_t sequence, float rate);
 #ifdef BZ_TESTS
 void S_TestMix(int16_t *out, uint32_t frames);
 #endif

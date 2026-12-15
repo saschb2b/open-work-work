@@ -12,7 +12,8 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 74 // v74: svc_sound_bus_gain carries a game-authored mixer bus gain (#1983).
+#define BZ_PROTOCOL_VERSION 75 // v75: tagged sound starts and reliable playback controls (#1961, #1962).
+                               // v74: svc_sound_bus_gain carries a game-authored mixer bus gain (#1983).
                                // v73: every command-button hotkey goes as "quickcast", the game decides from the
                                // player's userinfo cl_quick_cast and CustomKeys.txt QuickCast (issue #2136); a v72
                                // game would quick cast every spell of a v73 client whose option is off.

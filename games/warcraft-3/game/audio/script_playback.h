@@ -1,0 +1,12 @@
+#ifndef AUDIO_SCRIPT_PLAYBACK_H
+#define AUDIO_SCRIPT_PLAYBACK_H
+
+#include "jass/jass.h"
+
+void G_ResetScriptPlayback(void);
+void G_StartScriptSound(jass_t *j, gsound_t *sound);
+void G_StopScriptSound(jass_t *j, gsound_t *sound, bool kill_when_done, bool fade);
+void G_SetScriptSoundPitch(jass_t *j, gsound_t *sound, float pitch);
+bool G_ScriptSoundIsPlaying(jass_t *j, gsound_t *sound);
+
+#endif

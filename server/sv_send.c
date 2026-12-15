@@ -198,10 +198,19 @@ static void SV_SendSoundToClient(client_t *client, uint32_t sound_index, bool im
     if (immediate) Netchan_Transmit(NS_SERVER, chan);
 }
 
+static uint32_t SV_AllocSoundPlaybackGroup(void) {
+    static uint32_t next;
+    if (next == UINT32_MAX) {
+        fprintf(stderr, "SV_AllocSoundPlaybackGroup: exhausted playback identities\n");
+        return 0;
+    }
+    return ++next;
+}
+
 /* Encode one Quake 2-compatible sound event and deliver it to the selected
  * recipients.  CHAN_OWNER is a delivery policy and never crosses the wire. */
-void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume,
-                   float attenuation, float timeofs, soundPolicy_t const *policy) {
+void SV_StartSoundPlayback(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume,
+                           float attenuation, float timeofs, soundPolicy_t const *policy, soundPlayback_t *playback) {
     uint32_t flags = 0, ent_num = 0;
     vec3_t ent_origin;
     vec3_t const *pos = origin;
@@ -226,6 +235,11 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
     if (volume != DEFAULT_SOUND_PACKET_VOLUME) flags |= SND_VOLUME;
     if (attenuation != DEFAULT_SOUND_PACKET_ATTENUATION) flags |= SND_ATTENUATION;
     if (timeofs > 0.0f) flags |= SND_OFFSET;
+    if (playback) {
+        if (!playback->group) playback->group = SV_AllocSoundPlaybackGroup();
+        if (!playback->group) return;
+        flags |= SND_PLAYBACK;
+    }
 
     MSG_WriteByte(&sv.multicast, svc_sound);
     MSG_WriteByte(&sv.multicast, flags);
@@ -249,6 +263,12 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
      * above 8191 lost its top bits and the sound played at another entity. */
     if (flags & SND_ENT) MSG_WriteShort(&sv.multicast, (int)ent_num), MSG_WriteByte(&sv.multicast, channel & 7);
     if (flags & SND_POS) MSG_WritePos(&sv.multicast, pos);
+    if (flags & SND_PLAYBACK) {
+        MSG_WriteLong(&sv.multicast, playback->group);
+        MSG_WriteLong(&sv.multicast, playback->sequence);
+        MSG_WriteFloat(&sv.multicast, playback->rate);
+        MSG_WriteByte(&sv.multicast, playback->flags);
+    }
 
     if (owner_only) {
         client_t *target = SV_ClientForEntityRecipient(ent);
@@ -268,6 +288,11 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
                 SV_SendSoundToClient(&svs.clients[i], sound_index, reliable);
     }
     SZ_Clear(&sv.multicast);
+}
+
+void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume,
+                         float attenuation, float timeofs, soundPolicy_t const *policy) {
+    SV_StartSoundPlayback(origin, ent, channel, sound_index, volume, attenuation, timeofs, policy, NULL);
 }
 
 void SV_StartSound(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume,

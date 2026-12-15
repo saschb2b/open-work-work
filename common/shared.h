@@ -431,6 +431,17 @@ typedef enum {
 #define SND_OFFSET      0x10 // byte; start delay in milliseconds; used by svc_sound
 #define SND_PRIORITY    0x20 // ushort; playback importance, higher values win
 #define SND_POLICY      0x40 // explicit admission policy, independent of spatial source
+#define SND_PLAYBACK    0x80 // opaque playback group, sequence, rate and flags
+
+enum { SOUND_PLAYBACK_LOOP = 1 };
+enum { SOUND_CONTROL_STOP = 1, SOUND_CONTROL_RATE };
+#define SOUND_MAX_FADE_STEPS 127
+
+typedef struct {
+    uint32_t group, sequence;
+    float rate;
+    uint8_t flags;
+} soundPlayback_t;
 
 /* Reliable client music-control commands carried by svc_music.  The payload is
  * presentation-only state; game modules choose the command and the client owns

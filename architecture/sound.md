@@ -114,6 +114,19 @@ not physical speaker latency; ENDED also covers preemption and explicit stop.
 See [WC3 arbitration](../games/warcraft-3/sounds.md#authored-admission-and-response-timing)
 for rules, evidence, tests and remaining gaps.
 
+### Playback controls
+
+Protocol 75 adds optional `SND_PLAYBACK` metadata to `svc_sound`. The tail carries a server-allocated group,
+start sequence, source rate, and repeat flag. The server allocates groups for its process lifetime. Reliable
+`svc_sound_control` messages address a group through a start sequence. A stop reaches all earlier voices from
+that group, including overlapping starts. A newer start remains eligible when an older control reaches the
+mixer. Admission policies and their receipt IDs are independent of these playback identifiers.
+
+A rate control keeps the PCM cursor and changes how far it advances per output frame. The mixer interpolates
+fractional source positions. A stop can end immediately or provide gain steps at a fixed interval; the game
+authors those gains and the mixer applies them in device time under the audio lock. Tagged repeats use the
+one-shot channel pool and preserve the separate snapshot loop admission and lifetime.
+
 ### Legacy Entity Event Types (`entity_event_t` in `common/shared.h`)
 
 | Value | Name | Trigger |

@@ -334,7 +334,10 @@ faithfully apply authored volume here; pitch, channel, distance, cone, and fade
 parameters remain separate gaps. A missing label leaves `CreateSoundFromLabel`
 silent and leaves an existing filename handle otherwise unchanged.
 
-`CreateSound` now retains the JASS handle's 0..127 volume, optional fixed world position, and optional attached unit. `StartSound` samples that state into the existing generic `svc_sound` packet: fixed/attached one-shot sounds use `gi.PositionedSound`, local-player calls remain owner-only, and unscoped calls broadcast once rather than once per configured player slot. Attachment currently samples the unit position when playback starts; continuous moving-emitter tracking, stop/fade state, pitch/cone/distance controls, and volume-group mixing remain future work.
+`CreateSound` retains the handle's volume, optional fixed world position, and optional attached unit.
+`StartSound` samples that state for each voice. A fixed or attached sound uses its sampled position, a
+local-player call goes to that player, and an unscoped call is broadcast once. Continuous moving-emitter
+tracking remains separate.
 
 `SetSoundVolume` converts script levels to gain before filling `svc_sound`, using the relative peaks of the
 1.29.2 mono sweep (#1964). For example, 100, 64, and 16 play at approximately 49%, 23%, and 5% of the gain at
@@ -342,6 +345,26 @@ silent and leaves an existing filename handle otherwise unchanged.
 preceding probe row. Independent fresh-handle and reused-handle captures confirmed digital silence at level
 zero. The zero-gain handle still reported playing after 200 ms. The explicit `StopSound` control reported
 stopped at the same interval. SLK-authored volume uses its own gain path.
+
+### Scripted stop, pitch and simultaneous starts
+
+`StopSound` cuts the voices already started through the handle, including ordinary scripted loops (#1961).
+For a fade, 1.29.2 steps down the script volume by the authored fade-out rate. A synthetic steady tone at
+127 and rate 100 falls to about 8% gain for roughly 100 ms before ending. At rates 300 and higher the first
+step reaches silence. Rate zero leaves playback running. Abrupt stop reports false immediately, while fade
+readback can remain true briefly after the final audible step. The disposal flag invalidates the handle
+immediately. A positive-rate fade still plays its envelope and a zero-rate fade leaves the existing voice audible.
+
+Explicit `SetSoundPitch` advances the source cursor proportionally on current and subsequent starts (#1962).
+The 1.29.2 neutral setter leaves a previously applied nonneutral rate in place. `GetSoundDuration` still
+answers the original file length. In the save control, the same restored handle played its original length
+after a pre-save 0.5 rate. A separate comparison handle explicitly received 2 then 1 in each run. Pitch and
+playback identifiers therefore live with the VM handle and are omitted from saves. Label pitch and variance
+remain separate.
+
+For warm ordinary broadcast one-shots, only the first start of a file in a simulation frame is admitted
+(#1963). Later starts on the same handle can overlap. A stop followed immediately by a restart leaves the new
+voice eligible. The cold-load behavior and different-handle admission at a 150 ms stagger remain open.
 
 The client mixer currently decodes WAV PCM only. Campaign dialogue and thematic music assets authored as MP3 therefore remain unsupported even when registration and recipient routing are correct. Music/thematic-music natives should stay explicit gaps until a compressed-audio/music transport exists.
 
@@ -354,7 +377,7 @@ The following remain separate follow-up work:
   `CreateMIDISound` day/night ambience play as entity loops: docs/gameplay-and-sound-options.md, "Ambient and
   movement sounds");
 - broader ability/buff `EffectSoundLooped` ownership beyond the existing owned area/channel-effect lifecycle (one-shot `EffectSound` is implemented and current owned effects clear their snapshot loop on destruction);
-- remaining JASS sound-handle controls such as stop/fade, pitch, channel, cone, and distance parameters;
+- remaining JASS sound-handle controls such as `KillSoundWhenDone`, label pitch, channel, cone, and distance parameters;
 - volume-group mixing and music/thematic-music natives;
 - MP3 decoding for campaign speech/music assets;
 - warning triggers for Haunted and Entangled mines and unmeasured custom mining conditions. Ordinary mine low and
