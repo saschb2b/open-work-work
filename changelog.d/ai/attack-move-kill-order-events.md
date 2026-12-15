@@ -1,0 +1,1 @@
+- **AI attack orders reach custom-map listeners.** `AttackMoveKill` reports the point `AImove` for each assault member that takes the order.

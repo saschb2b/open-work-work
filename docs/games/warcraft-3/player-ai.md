@@ -1133,8 +1133,11 @@ direct capture; the state-machine boundary no longer depends on those guesses.
 
 ### Assault Captain Target Orders
 
-`AttackMoveKill(unit)` now activates the attack captain and issues ordinary WC3 attack-move orders to every live assault
-member toward the target's current position. This follows stock `common.ai`: `AttackMoveKillA` calls the native once, then
+`AttackMoveKill(unit)` activates the attack captain and issues a point `AImove` (851988) toward the target's current
+position for each member that takes the order. The point listeners run before the AI call returns and see 851988 as the
+current order, with the destination in the event point. In the seated 1.29.2 control, all three Footmen received the
+point at (100, -340) during the direct call ([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
+In stock `common.ai`, `AttackMoveKillA` calls the native once, then
 `CommonSleepUntilTargetDead` calls it again after each three-second `SuicideSleep`, so a moving target is refreshed by the
 script rather than by a second C-side pursuit scheduler. Null/dead targets and empty assault rosters are no-ops. The native
 does not form the captain; `InitAssault`/`AddAssault`/`FormGroup` remain responsible for roster formation.

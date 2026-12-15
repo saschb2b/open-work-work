@@ -1660,8 +1660,18 @@ void G_BotAttackMoveKill(player_t *player, edict_t *target) {
     captain->goal = target->s.origin2;
     captain->state = BOT_CAPTAIN_ACTIVE;
     waypoint = Waypoint_addShared(&captain->goal);
-    FOR_EACH_ARRAY(edict_t *, member, captain->units)
-        if (G_BotUnitAlive(*member)) G_BotAttackMove(*member, waypoint);
+    if (!waypoint) return;
+    uint32_t const order = G_OrderId("AImove");
+    bool published = false;
+    FOR_EACH_ARRAY(edict_t *, member, captain->units) {
+        edict_t *unit = *member;
+        if (!G_BotUnitAlive(unit) || S_SpellIsChanneling(unit) || S_GoldMineWorkerIsInside(unit)) continue;
+        order_attackmove(unit, waypoint);
+        G_PublishIssuedPointOrder(unit, order, &captain->goal, unit->s.player, "AImove");
+        published = true;
+    }
+    /* Retail runs the triggers before the AI call returns (#1734). Dispatch after walking the mutable roster. */
+    if (published) G_RunEventsNow();
 }
 
 static bool G_BotCaptainHasUnit(bot_t *bot, edict_t *unit) {
