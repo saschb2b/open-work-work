@@ -186,7 +186,11 @@ BZ_ABILITY_PROC(CAbilityFaerieFire) {
     case A_EXECUTE: melee_status_execute(ent, target, call ? call->item : NULL); return true;
     case A_AUTOCAST_ON: return ent && ent->unit_state->autocast == code;
     case A_AUTOCAST_SET: return true;
-    case A_AUTOCAST_ACQUIRE: return S_AutocastAcquireSensed(ent, code, S_AutocastFoeSense);
+    case A_AUTOCAST_ACQUIRE:
+        /* Fae2 (Always Autocast) lets the crow pick an idle enemy. Waiting for an attack missed it (#2244). */
+        if (S_SpellData(code, S_SpellLevel(ent, code), 2) != 0)
+            return S_AutocastAcquireUnit(ent, code, false, false, G_AcquisitionRange(ent));
+        return S_AutocastAcquireSensed(ent, code, S_AutocastFoeSense);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }

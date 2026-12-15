@@ -710,6 +710,11 @@ static void G_ApplyTechLevelToOwnedUnits(gameClient_t *client, uint32_t techid,
     }
     FILTER_EDICTS(unit, unit->inuse && unit->s.player == player && unit->data.UnitBalance) {
         G_ApplyUpgradeLevelDelta(unit, upgrade, old_level, new_level);
+        /* Enchanted Crows (#2244) unlocks the selected Faerie Fire before the next three-second scan.
+         * Let the normal scheduler check it next frame, keeping the player's off selection intact. */
+        if (techid == MAKEFOURCC('R','e','e','c') && !old_level && new_level > 0 && unit->unit_state &&
+            unit->unit_state->autocast == MAKEFOURCC('A','f','a','2'))
+            unit->unit_state->autocast_scan = level.time + FRAMETIME;
         if (techid == magic_sentry_upgrade && G_UnitAbilityLevel(unit, magic_sentry_ability))
             S_UpdateMagicSentryPresentation(unit);
     }
