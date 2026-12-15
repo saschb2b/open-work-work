@@ -821,16 +821,24 @@ bool jass_triggerdisabled(trigger_t *trigger) {
  * ========================================================================= */
 
 void jass_sleep(jass_t *j, uint32_t msec) {
+    /* A sleep, even of zero, waits for the next dispatch by default. */
+    jass_sleepuntil(j, jass_gettime() + msec, true);
+}
+
+void jass_sleepuntil(jass_t *j, uint32_t deadline, bool next_run) {
     jass_t *root = jass_root(j);
     jasscoroutine_t *co = root->current_coroutine;
     if (!co) {
         return;
     }
-    co->wake_time = jass_gettime() + msec;
-    /* A trigger's actions start inside the event pass, before the frame's jass_runevents (#1315). A sleep, even of 0,
-     * still waits for the next call, as when the actions first ran inside jass_runevents. */
-    co->wake_run = root->runs + 1;
+    co->wake_time = deadline;
+    co->wake_run = root->runs + next_run;
     co->yielded = true;
+}
+
+bool jass_resuming(jass_t *j) {
+    jasscoroutine_t const *co = jass_root(j)->current_coroutine;
+    return co && co->resuming;
 }
 
 static bool jass_yielded(jass_t *j) {
@@ -1052,6 +1060,7 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
         return;
     }
 
+    co->resuming = co->yielded;
     co->yielded = false;
     while (co->frames && !co->yielded) {
         jassCoroutineframe_t *frame = co->frames;

@@ -84,6 +84,27 @@ grep -o 'PR [^"]*' build/retail/timer-subframe.txt
 
 The same with `timer-subframe-order.j` and `--result timer-subframe2.txt`.
 
+## Script sleeps
+
+`TriggerSleepAction` issued inside a timer expiry counts from the expiry's position within the frame
+(`level.timer_at`). When that deadline falls before the frame ends, the thread can resume in the upcoming script
+pass. During a resumed slice outside a timer expiry, the native requests the first script frame strictly past its
+deadline. This gives another exact 1.0 s wait a cadence of 1.1 s. The VM saves the remaining delay as before.
+`PolledWait` in `Blizzard.j` checks a timer between sleeps and inherits the sleep cadence.
+
+The probe `tools/parity/probes/jass-sleep-phases.j` registers actions for three timed events and
+starts each group of sleeps together. These are elapsed seconds in 1.29.2, read from a reference timer.
+
+| Timer expiry | Sleep 0.020 | Sleep 0.033 | Sleep 0.050 | Sleep 0.099 / 0.100 / 0.101 |
+| --- | ---: | ---: | ---: | ---: |
+| 0.300 s | 0.100 | 0.100 | 0.100 | 0.100 |
+| 0.337 s | 0.063 | 0.063 | 0.063 | 0.163 |
+| 0.375 s | 0.025 | 0.125 | 0.125 | 0.125 |
+
+Eight consecutive 1.0 s sleeps from a resumed thread took 8.7985 s in retail and 8.8000 s here. Some sequential
+short waits still differ, including 0.050 s (0.200 s in the retail sequence and 0.100 s here). The matched rows
+and phase measurements are tracked in [#1946](https://github.com/saschb2b/open-work-work/issues/1946).
+
 ## Regression coverage
 
 `games/warcraft-3/game/tests/t_timer_subframe.c` (`wc3_timer_subframe.*`): expiries per period for 0.02, 0.03 and
@@ -91,3 +112,5 @@ The same with `timer-subframe-order.j` and `--result timer-subframe2.txt`.
 with a distinct elapsed time for every expiry, a 0.0 s period, and a callback that pauses its own timer.
 `wc3_jass.paused_timer_drops_queued_expiration_action` in `t_game.c` covers a timer paused by another timer's
 callback earlier in the same frame.
+`wc3_jass_script_sleep_timing.*` checks expiry offsets, repeated whole-frame waits, and zero and negative script
+sleeps.
