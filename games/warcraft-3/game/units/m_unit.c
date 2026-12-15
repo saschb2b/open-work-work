@@ -2155,11 +2155,6 @@ static void unit_timed_status_log(cstring_t stage, edict_t const *ent, heroabili
             unit_statusremainingfraction(status));
 }
 
-/* BTLF, or a status its ability marked as the unit's timed life (WC3_STATUS_BUFF_TIMED_LIFE): its expiry kills. */
-static bool unit_status_timedlife(heroabilitystatus_t const *status) {
-    return status->code == MAKEFOURCC('B', 'T', 'L', 'F') || (status->buff_flags & WC3_STATUS_BUFF_TIMED_LIFE);
-}
-
 bool unit_statusshowstimedbar(uint32_t code) {
     return code == MAKEFOURCC('B', 'T', 'L', 'F') ||
            code == MAKEFOURCC('B', 'm', 'i', 'l') ||
@@ -2672,7 +2667,7 @@ void unit_updatestatuses(edict_t *ent) {
             continue;
         }
         if (status->timestamp && now >= status->timestamp) {
-            if (unit_status_timedlife(status)) {
+            if (S_StatusIsTimedLife(status)) {
                 kill = true;
             }
             if (status->code == MAKEFOURCC('B', 'm', 'i', 'l')) {

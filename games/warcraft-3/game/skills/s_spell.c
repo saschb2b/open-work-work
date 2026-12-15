@@ -2955,6 +2955,22 @@ heroabilitystatus_t *S_SpellApplyTimedLife(edict_t *unit, uint32_t level, float 
     return S_SpellApplyTimedStatus(unit, "BTLF", level, duration);
 }
 
+bool S_StatusIsTimedLife(heroabilitystatus_t const *status) {
+    return status->code == MAKEFOURCC('B', 'T', 'L', 'F') || (status->buff_flags & WC3_STATUS_BUFF_TIMED_LIFE);
+}
+
+bool S_SpellRemoveTimedLife(edict_t *unit) {
+    bool removed = false;
+    if (!unit || !unit->unit_state || M_IsDead(unit)) return false;
+    FOR_LOOP(i, MAX_UNIT_STATUSES) {
+        heroabilitystatus_t *status = unit->unit_state->statuses + i;
+        if (!status->level || !status->duration_ms || !S_StatusIsTimedLife(status)) continue;
+        unit_removestatus(unit, status, STATUS_REMOVE_EXPIRE);
+        removed = true;
+    }
+    return removed;
+}
+
 /* Apply a timed status with its originating ability identity so authored
  * modifiers use the correct row even when several abilities share a buff. */
 heroabilitystatus_t *S_SpellApplyTimedStatusFromAbility(edict_t *target, uint32_t code, uint32_t level,

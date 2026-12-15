@@ -2153,6 +2153,20 @@ static void ai_attack_react(edict_t *ent) {
 
 static umove_t attack_move_react = { "stand", ai_attack_react, NULL, CAbilityAttack };
 
+/* Retail drops the active chase or uncommitted swing. After the hit, the attack and its cooldown carry on. */
+void S_AttackInterrupt(edict_t *attacker) {
+    if (!attacker || M_IsDead(attacker)) return;
+    umove_t const *move = attacker->currentmove;
+    if ((move == &attack_move_melee || move == &attack_move_ranged) && attacker->wait > 0.0f) {
+        attacker->wait = 0.0f;
+        attacker->unit_state->attack_cooldown_end_time = attacker->unit_state->attack_hit_time = 0;
+    } else if (move != &attack_move_walk && move != &attack_move_react) {
+        return;
+    }
+    G_ClearActiveUnitOrder(attacker);
+    attack_finish_after_combat(attacker, attacker->goalentity, "script_interrupt");
+}
+
 /* Player orders replace retained movement; automatic acquisition keeps it so combat can resume Follow/Patrol. */
 bool S_OrderAttack(edict_t *self, edict_t *target) {
     if (!self || M_IsDead(self) || S_UnitIsCycloned(self) || S_GoldMineWorkerIsInside(self) ||
