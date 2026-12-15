@@ -3,6 +3,7 @@
 #include "jass/jass.h"
 #include "pawn_item_events.h"
 #include "player_state_events.h"
+#include "region_walk.h"
 #include "player/player_state.h"
 
 /* GetSaveBasicFilename is a short-lived context provided by the host save/load
@@ -507,7 +508,7 @@ static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
     }
 }
 
-static void G_TouchTriggers(edict_t *ent) {
+static void G_TouchTriggers(edict_t *ent, regionWalk_t *walk) {
     uint32_t const registry_high_water = G_EventRegistryHighWater();
     for (uint32_t word = 0; word < (registry_high_water + 63) / 64; ++word) {
       uint64_t touch_events = level.events.touch_trigger_mask[word];
@@ -533,7 +534,7 @@ static void G_TouchTriggers(edict_t *ent) {
                     ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
                     G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
                 {
-                    G_PublishEventResponse(ent, EVENT_GAME_ENTER_REGION, evt);
+                    G_QueueWalkEnter(walk, ent, evt);
                 }
                 break;
             }
@@ -609,7 +610,7 @@ void G_UnitPositionChanged(edict_t *ent, vec2_t const *old_position) {
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f))))
         CM_BakeStaticObstacles();
     ent->old_origin = *old_position;
-    G_TouchTriggers(ent);
+    G_TouchTriggers(ent, NULL);
     ent->old_origin = ent->s.origin2;
     if (ent->inuse) ent->reposition_pending = true;
 }
@@ -712,14 +713,16 @@ void G_RunEntities(void) {
         if (!ent->inuse) continue;
         G_RunEntity(ent);
     }
+    regionWalk_t walk = {0};
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = globals.edicts+i;
         if (!ent->inuse) continue;
         if (!G_UnitIsWorldActive(ent)) continue;
         if (!memcmp(&ent->old_origin, &ent->s.origin2, sizeof(vec2_t)))
             continue;
-        G_TouchTriggers(ent);
+        G_TouchTriggers(ent, &walk);
     }
+    G_FinishWalkEnters(&walk);
 }
 
 /* A late-frame death must reach its actions before deferred removal clears the dying unit. */

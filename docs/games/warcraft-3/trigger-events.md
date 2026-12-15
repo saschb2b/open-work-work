@@ -252,6 +252,23 @@ order is `smart` and it walks there (#1532). Every other form it was given retur
 The group point orders (`GroupPointOrder` with `smart`) and smart at a point with a building on it are not measured
 and still answer whether the order was taken. Test: `wc3_smart_point_order_result.*`.
 
+## Simultaneous region crossings
+
+Run `python3 tools/oww.py parity tools/parity/probes/region-walk-order.j --record --timeout 45`.
+Two parallel Footmen enter one region with registrations A and B. Lowercase letters mark filters and
+uppercase letters mark actions. Two 1.29.2 runs gave `a2b2a1b1 A2A1B2B1`. Each registration handled
+both walkers in filter visit order before the next registration ran. The engine changed from
+`a1b1a2b2 A1B1A2B2` to `a1b1a2b2 A1A2B1B2`.
+
+`G_RunEntities` keeps filters synchronous and groups consecutive enter responses for the same region by
+registration before dispatch. A different region or an intervening event ends the run. The queue stays
+live so a filter retiring a registration can still clear its responses. Explicit position changes and
+`CreateUnit` take their own paths. Test `wc3_region_walk.simultaneous_enter_actions` also separates the
+walkers by five frames to check that actions do not wait for another crossing.
+
+The order of the walkers themselves and the position at which a movement step crosses the cell edge
+remain separate differences in [#2015](https://github.com/saschb2b/open-work-work/issues/2015).
+
 ## Region enter from CreateUnit
 
 A unit made by `CreateUnit` enters the regions it appears in. 1.29.2 evaluates each `TriggerRegisterEnterRegion`
