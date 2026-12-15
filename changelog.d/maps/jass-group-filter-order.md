@@ -1,0 +1,1 @@
+- **Custom map group filters visit newer units first in type and player queries.** This matches the measured callback order when a filter picks or updates units as it runs.

@@ -60,6 +60,11 @@ natives are registered at `0x0049CD20..0x0049CE30` as `push signature; push name
 - The filter is evaluated with each candidate as `GetFilterUnit()`; a null boolexpr accepts every candidate. It runs on
   the calling thread's own VM state, without a copy of the VM per candidate
   ([boolexpr filters](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/jass-native-coverage.md#boolexpr-filters)).
+- **Type and player filters visit the initial candidates newest first.** A unit keeps its creation rank after movement
+  and ownership transfer. The engine sorts by the edict lifetime serial so a newly reused slot takes its new rank.
+  An accepted unit enters the destination before the next callback. A unit a callback creates can enter the next
+  query. The [Lost Temple controls](https://github.com/saschb2b/open-work-work/issues/2035) distinguish callback
+  visitation from the resulting group order. Retail's area filter order and its final membership order remain open.
 
 No stock script relied on appending: Blizzard.j enumerates into fresh groups or calls `GroupClear` before reusing
 one (`PauseAllUnitsBJ`, `GetUnitsOfTypeIdAll`). `wc3_group_enum.*` in `games/warcraft-3/game/tests/t_group_enum.c`
