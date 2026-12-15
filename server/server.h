@@ -389,6 +389,6 @@ void SV_ReplayConfigString(uint32_t index);
 void SV_ReplayKeep(client_t const *client, uint8_t const *data, uint32_t size);
 bool SV_ReplayCapture(edict_t const *ent, uint8_t const *data, uint32_t size);
 void SV_ReplayStop(void);
-bool SV_ReplayRecording(void);
+replayWriter_t *SV_ReplayRecording(void);
 bool SV_ReplayFinish(void);
 #endif

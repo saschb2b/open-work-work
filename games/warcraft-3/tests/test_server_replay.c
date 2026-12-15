@@ -250,6 +250,10 @@ TEST(server_replay, recording_cut_off_by_a_crash_loads_to_its_last_keyframe) {
     srpWorld_t w;
     srp_setup();
     srp_play(150); /* keyframes at 0.3 s and 10.3 s, each followed by a flush */
+    /* A completed disk write defines the crash point. Join without flushing, finishing or closing the stream. */
+    replayWriter_t *writer = SV_ReplayRecording();
+    T_NOT_NULL(writer);
+    if (writer) Replay_DrainOutput(writer);
     FILE *in = fopen(srp_replay_path(BZ_REPLAY_LAST ".part"), "rb"), *out = fopen(srp_replay_path("Crashed.owr"), "wb");
     T_ASSERT(in && out);
     for (int c; in && out && (c = fgetc(in)) != EOF;) fputc(c, out);
@@ -260,6 +264,11 @@ TEST(server_replay, recording_cut_off_by_a_crash_loads_to_its_last_keyframe) {
     T_ASSERT(Replay_Load(&rp, srp_replay_path("Crashed.owr")));
     T_ASSERT(!(rp.header.flags & REPLAY_FLAG_COMPLETE));
     T_ASSERT(rp.header.duration >= BZ_REPLAY_KEYFRAME_MSEC);
+    uint32_t keys[REPLAY_NUM_VIEWS] = { 0 };
+    FOR_EACH_ARRAY(replayEntry_t, e, rp.entries)
+        if (e->type == REPLAY_REC_KEYFRAME && e->view < REPLAY_NUM_VIEWS) keys[e->view]++;
+    T_EQ(keys[REPLAY_VIEW_FOG], 2u);
+    T_EQ(keys[REPLAY_VIEW_FULL], 2u);
     memset(&w, 0, sizeof(w));
     T_ASSERT(Replay_Seek(&rp, 0, REPLAY_VIEW_FOG, srp_marks[0].time, srp_visit, &w) > 0);
     srp_expect_same(&w, &srp_marks[0]);

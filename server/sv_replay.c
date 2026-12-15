@@ -10,9 +10,9 @@
  * in full after a STATE of what the client keeps (configstrings, HUD, fog), so the viewer seeks by applying the
  * nearest STATE and keyframe without simulating anything or replaying older events.
  *
- * The recorder runs on the server thread. It writes <home>/replays/LastReplay.owr.part and renames it to
- * LastReplay.owr when the game ends (SV_ReplayStop from SV_Map and SV_Shutdown); common/replay_record.c writes the
- * file's parts a guest's client records alike (client/cl_replay_record.c).
+ * The server thread records and compresses the game. A worker writes <home>/replays/LastReplay.owr.part.
+ * SV_ReplayStop joins it before renaming the file to LastReplay.owr. The server and guest recorders share
+ * the file lifecycle in common/replay_record.c.
  */
 #include "server.h"
 
@@ -63,7 +63,8 @@ static struct {
     replayRecording_t rec;
 } sv_replay;
 
-bool SV_ReplayRecording(void) { return sv_replay.active; }
+/* Server thread only. The writer belongs to the current game until SV_ReplayStop. */
+replayWriter_t *SV_ReplayRecording(void) { return sv_replay.active ? &sv_replay.rec.writer : NULL; }
 
 static void SV_ReplayTap(struct netchan *chan, uint8_t const *data, uint32_t size, bool reliable);
 
@@ -352,7 +353,8 @@ void SV_ReplayFrame(void) {
         cl->netchan.tap = cl->state == cs_connected || cl->state == cs_spawned ? SV_ReplayTap : NULL;
         if (sv_replay.playing[i] && cl->state != cs_spawned) sv_replay.playing[i] = 0;
     }
-    if (!sv_replay.active || sv.loading_hold || sv.framenum == sv_replay.framed) return;
+    replayWriter_t *writer = SV_ReplayRecording();
+    if (!writer || sv.loading_hold || sv.framenum == sv_replay.framed) return;
     bool flush = false;
     SV_ReplayTick();
     if (!sv_replay.computers) SV_ReplayBeginComputers();
@@ -372,7 +374,7 @@ void SV_ReplayFrame(void) {
         flush |= SV_ReplayWriteViews(p);
     }
     sv_replay.framed = sv.framenum;
-    if (flush) Replay_Flush(&sv_replay.rec.writer); /* a crash keeps everything up to the last keyframe */
+    if (flush) Replay_Flush(writer); /* a crash keeps everything up to the last completed flush */
 }
 
 /* Close the recording and make it LastReplay.owr; called before the server tells its clients the game is over. Its
