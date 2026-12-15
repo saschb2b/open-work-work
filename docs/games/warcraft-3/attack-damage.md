@@ -16,7 +16,7 @@ The ordinary Attack 1 path is:
 ```text
 unit object data
   -> permanent runtime attack mutations (`ratx`, `ratd`, Hero primary attribute)
-  -> roll `damageBase + NdS + temporaryDamageBonus`
+  -> roll `damageBase + NdS`, add rounded source contributions, then temporaryDamageBonus
   -> attack-type x defense-type multiplier
   -> numeric armor
   -> `T_Damage`
@@ -173,17 +173,18 @@ How far an attack reaches a building, and how far a melee swing reaches in 1.29.
 
 ## Damage Roll
 
-`skills/s_attack.c:ai_rolldamage1()` performs one RNG draw per die:
+`attack_roll_dice` in `skills/s_attack.c` uses one `G_Rand()` draw per nonzero-sided die.
+`attack_launch_damage` builds the ordinary weapon hit at the damage point.
 
 ```text
-raw = damageBase
-    + sum(random(1..sidesPerDie))
-    + temporaryDamageBonus
+white = damageBase + sum(random(1..sidesPerDie))
+raw = white + sum(round(white * source)) + temporaryDamageBonus
 ```
 
 Malformed zero-sided dice contribute `+1` rather than taking modulo zero, matching the current Warsmash edge behavior.
 
-Open Work Work still uses the process C `rand()` stream. It does not yet have Warsmash's dedicated seeded simulation RNG contract for attack rolls.
+The physical projectile's saved `damage` carries this amount. A direct melee or instant attack passes it straight to
+`S_ResolveAttackHitTyped`. Neither path reads equipment or these five sources again at impact.
 
 ### Hit resolution order
 
@@ -268,8 +269,9 @@ Every weapon hit lands through `attack_hit_lands` (s_attack.c) with its raw roll
 `S_ResolveAttackHit*` take the roll, a missile its launch-time attack type through `S_ResolveAttackHitTyped`, the
 splash resolver the aimed unit's ring share of it). The engine uses these stages (#2217):
 
-1. the percent bonuses multiply the roll: Trueshot Aura, Command Aura, War Drums, Roar, the status percent, less Soul
-   Burn;
+1. the launch amount includes Trueshot Aura, Command Aura, War Drums, Roar and the Soul Burn deduction.
+   The separate `WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT` ledger still multiplies the incoming amount at impact.
+   Locust Swarm keeps its combined fractional multiplier;
 2. the flat bonuses are added: Black Arrow, Searing Arrows, Cold Arrows, an ability's attack bonus (Wind Walk's
    backstab);
 3. critical strike;
@@ -314,7 +316,17 @@ The fixed-roll controls in #2265 show that retail Trueshot counts the weapon bas
 Command Aura, War Drums, Roar and Soul Burn exclude Claws of Attack from their base. The positive terms also exclude
 Searing Arrows. The held and dropped Claws gave the same first missile hit in flight, as did no Claws and a pickup
 in flight. Roar added or removed mid-flight changed the next shot. Both terms belong to the launch snapshot in retail.
-The save currently stores the combined raw weapon roll, and the engine applies the live percent sum at impact.
+The former implementation used the live percent sum on a saved roll that already included equipment.
+
+On a white roll of 41, 26% Trueshot and 16% Roar give 41 + 11 + 7 = 59. Rounding their sum would give 58.
+Soul Burn I removes 21 for a 50% reduction. The implementation uses `roundf` for each source. Positive half ties
+and duplicate providers remain unmeasured. Roar uses the applying ability's DataA at the rank saved on `Broa`,
+with stock `Aroa` for a status with no source. The item test covers Claws. Other effects sharing
+`temporaryDamageBonus` also sit outside the percentage basis.
+
+Run `python3 tools/oww.py test wc3-engine 'wc3_attack_percent.*'` for fixed dice, changes in flight, a saved
+projectile, impact defenses and melee secondary damage. The random rolls and timestamps in
+`tools/parity/probes/flat-bonus-armor.j` cannot isolate rounding.
 
 Secondary hits use two stages of the weapon hit (#2266):
 

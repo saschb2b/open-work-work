@@ -285,8 +285,10 @@ float S_FaerieArmorDelta(edict_t const *unit) {
 
 /* DataA owns the damage bonus as a fraction (0.25 = +25%). */
 float S_RoarDamageBonus(edict_t const *unit) {
-    uint32_t level = G_UnitStatusLevel(unit, MAKEFOURCC('B', 'r', 'o', 'a'));
-    return level ? S_SpellData(MAKEFOURCC('A', 'r', 'o', 'a'), level, 1) : 0.0f;
+    heroabilitystatus_t const *slot = unit ? unit_findstatus((edict_t *)unit, MAKEFOURCC('B','r','o','a')) : NULL;
+    if (!slot || !slot->level) return 0.0f;
+    uint32_t const code = slot->source_ability ? slot->source_ability : MAKEFOURCC('A','r','o','a');
+    return S_SpellData(code, slot->level, 1);
 }
 
 /* Name=Frenzy

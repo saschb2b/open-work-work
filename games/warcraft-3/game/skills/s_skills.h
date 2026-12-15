@@ -645,8 +645,7 @@ typedef struct {
     float raw, share;
     uint32_t atk, arrow_code, arrow_level;
 } attackHit_t;
-/* S_ResolveAttackHit* take the raw roll, before armor and the attack type: the attacker's own type against the target,
- * or hit.atk for S_ResolveAttackHitTyped. */
+/* Direct hits take a white roll. Typed weapon hits already include launch bonuses and the selected attack type. */
 void S_ResolveAttackHit(edict_t *attacker, edict_t *target, float damage);
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, float damage,
                                  uint32_t arrow_code, uint32_t arrow_level);
