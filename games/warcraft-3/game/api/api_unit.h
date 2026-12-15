@@ -1,4 +1,5 @@
 #include "units/hero_level.h"
+#include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
 #include "units/inventory_size.h"
 #include "units/script_order.h"
@@ -779,8 +780,7 @@ uint32_t UnitDamageTarget(jass_t *j) {
     if (S_UnitInvulnerable(target) || M_IsDead(target)) return jass_pushboolean(j, 0);
     scriptDamage_t const dmg = { .source = whichUnit, .amount = amount, .atk = atk ? *atk : 0,
                                  .dtype = dtype ? *dtype : 0, .attack = attack };
-    T_DamageTyped(target, whichUnit, G_ScriptDamageAmount(target, &dmg), attack,
-                  dmg.atk, dmg.dtype, wtype ? *wtype : 0u);
+    S_ScriptDamageTarget(target, &dmg, wtype ? *wtype : 0u);
     G_RunEventsNow(); /* a lethal hit's death triggers run before the native returns, as KillUnit's do */
     return jass_pushboolean(j, 1);
 }

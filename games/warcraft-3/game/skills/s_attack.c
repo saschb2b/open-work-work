@@ -941,13 +941,15 @@ static bool damage_target_closed(edict_t *target) {
         unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) || S_UnitIsCycloned(target) || M_IsDead(target);
 }
 
+/* Damage sources that trigger a computer's items. Only the primary weapon hit applies attack effects. */
 typedef enum {
     HIT_OTHER,
     HIT_PRIMARY,
-    HIT_AREA
-} weaponHit_t;
+    HIT_AREA,
+    HIT_SCRIPT_TARGET
+} damageHit_t;
 
-static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, weaponHit_t hit,
+static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, damageHit_t hit,
                              bool is_attack, uint32_t arrow_code, uint32_t arrow_level,
                              uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type) {
     bool const primary_attack = hit == HIT_PRIMARY;
@@ -1000,8 +1002,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, w
      * have already been resolved. Award before death can free this edict. */
     if (primary_attack && attacker)
         S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, damage));
-    /* A computer's unit drinks its healing potion as a weapon hit lands, before the damage event and the damage:
-     * 1.29.2's damage event read the life the potion gave (#580). */
+    /* The damage event already reads the life the potion gave (#580, #1652). */
     if (hit != HIT_OTHER) G_BotUnitHit(target, attacker);
     /* GetEventDamage / BlzSetEventDamage / BlzGetEventIsAttack / BlzGetEventDamageTarget / *Type. */
     if (!t_damage_dispatch_hook(&dmg_ev, &attacker, &damage, false))
@@ -1071,7 +1072,7 @@ static void attack_hit_reacts(edict_t *target, edict_t *attacker, float damage, 
     }
 }
 
-static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, float damage, weaponHit_t hit,
+static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, float damage, damageHit_t hit,
                                      bool is_attack, uint32_t arrow_code, uint32_t arrow_level) {
     bool const primary_attack = hit == HIT_PRIMARY;
     uint32_t const atk = (primary_attack || is_attack) && attacker && attacker->unit_state && target
@@ -1096,6 +1097,13 @@ void T_DamageDeflected(edict_t *target, edict_t *attacker) {
     if (attacker && !attacker->inuse) attacker = NULL;
     if ((pub = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, 0))) pub->is_attack = true;
     attack_hit_reacts(target, attacker, 0.0f, true);
+}
+
+/* #1652: UnitDamageTarget used to lose its source in T_DamageTyped. Both attack flags trigger healing
+ * on an already wounded victim. Keep the script's damage types and leave point damage and bonus hits alone. */
+void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon) {
+    float const amount = G_ScriptDamageAmount(target, dmg);
+    T_DamageInternal(target, dmg->source, amount, HIT_SCRIPT_TARGET, dmg->attack, 0, 0, dmg->atk, dmg->dtype, weapon);
 }
 
 void T_DamageTyped(edict_t *target, edict_t *attacker, float damage, bool is_attack,
