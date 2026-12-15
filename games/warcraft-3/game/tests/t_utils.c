@@ -8,6 +8,7 @@
 #ifdef BZ_TESTS
 
 #include "../g_local.h"
+#include "script/jass_ability_text.h"
 #include "t_utils.h"
 #include "../g_minimap_markers.h"
 #include "../hud/hud_local.h"
@@ -242,6 +243,7 @@ static void reset_test_state(void) {
         g_edicts[i].client = &game.clients[i];
     }
     G_ClearJassGroupRegistry();
+    G_ClearAbilityTooltipOverrides();
     G_ClearJassFrames();
     G_ClearItemTextOverrides();
     G_ClearRegionRegistry();

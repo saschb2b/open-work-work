@@ -8,6 +8,7 @@
 #include "script/jass_item_text.h"
 #include "../skills/s_skills.h"
 #include "../world/g_day_night.h"
+#include "script/jass_ability_text.h"
 
 typedef struct {
     edict_t *ent;
@@ -445,8 +446,17 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     if (!research && !text_level && ability_code && G_UnitIsHero(ent)) {
         text_level = MAX(1u, G_UnitAbilityLevel(ent, ability_code));
     }
-    UI_CopyString(button->tooltip, sizeof(button->tooltip), G_CleanTooltipString(tip, text_level));
-    UI_CopyString(button->ubertip, sizeof(button->ubertip), G_CleanTooltipString(ubertip, text_level));
+    cstring_t tip_override = NULL, ubertip_override = NULL;
+    if (ability && !research && !toggle_on && !unit && strlen(code) == 4) {
+        uint32_t const rawcode = FS_SLKKey(code);
+        int32_t const rank = (int32_t)(level ? level : MAX(1u, G_UnitAbilityLevel(ent, rawcode)));
+        tip_override = G_AbilityTooltipOverride(rawcode, rank, false);
+        ubertip_override = G_AbilityTooltipOverride(rawcode, rank, true);
+    }
+    UI_CopyString(button->tooltip, sizeof(button->tooltip),
+                  tip_override ? tip_override : G_CleanTooltipString(tip, text_level));
+    UI_CopyString(button->ubertip, sizeof(button->ubertip),
+                  ubertip_override ? ubertip_override : G_CleanTooltipString(ubertip, text_level));
     UI_CopyString(button->command, sizeof(button->command), code);
     if (!research && ability && (ability->flags & AB_AUTOCAST)) {
         strlcpy(button->alternate, "autocast ", sizeof(button->alternate));

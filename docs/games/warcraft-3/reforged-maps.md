@@ -147,7 +147,8 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 | Frame UI | `BlzLoadTOCFile`, `BlzGetOriginFrame`, `BlzCreateFrame*`, `BlzGetFrameByName`, `BlzDestroyFrame`, `BlzFrameSet/Get*` | server-side registry (`g_jass_frame.c`, `api_frame.h`): parses TOC/FDF templates, tracks frame hierarchy, layout points, text/value/visibility/alpha/texture (`wc3_blz_frame_registry.*`); frame events and HUD rendering follow in dedicated PRs |
 | Sync events | `BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncData/Prefix` | implemented (`g_events.c`, `api_trigger.h`): per-player lanes sync into shared trigger state with nested-sync stack (`wc3_blz_sync_data.*`) |
 | OS keys | `BlzTriggerRegisterPlayerKeyEvent` | placeholder: registrations never fire |
-| Not yet | `BlzSetAbility*LevelField`, `BlzUnitDisableAbility`, `BlzUnitHideAbility`, `BlzSetAbilityTooltip`, `BlzSetAbilityExtendedTooltip`, `BlzSetItemExtendedTooltip`, `UnitSetUpgradeProgress` | logged once, no effect |
+| Ability tooltip overrides | `BlzSetAbilityTooltip`, `BlzSetAbilityExtendedTooltip` | ordinary command-card text by ability rawcode and rank (`wc3_jass_ability_text.*`) |
+| Not yet | `BlzSetAbility*LevelField`, `BlzUnitDisableAbility`, `BlzUnitHideAbility`, `BlzSetItemExtendedTooltip`, `UnitSetUpgradeProgress` | logged once, no effect |
 
 ### Ability levels
 
@@ -161,6 +162,10 @@ column of 35, Earth Shock costs 75, 75, 75 and 65.
   fourth data column holds (`JassAbilityLevel`, `api_abilitylevel.h`).
 - A tooltip reads the **last entry** outside its list, fills in its `<code,field>` tags ("5 seconds") and keeps a
   Researchtip's `%d` (`G_ScriptTooltipString`, `hud_unit.c`; the command card formats `%d` on top).
+- Ordinary tooltip setters keep a separate override for each ability rawcode and one-based rank. Empty text and
+  writes outside the ability's ranks leave the current value alone. An out-of-range getter can read the last
+  rank's override. A successful reload clears overrides before `EVENT_GAME_LOADED`, just as a new map clears them.
+  See the [1.29.2 rank and reload probes](https://github.com/saschb2b/open-work-work/issues/1992#issuecomment-7721519479).
 - A setter at level 0 writes nothing; one at level 1 sets what a rank 1 cast waits or pays.
 - `BlzSetUnitAbilityManaCost` sets one rank of one unit's ability, as `BlzSetUnitAbilityCooldown` does, in the same
   `unitState_t.cooldown_sets` entry (`fields` says which of the two were set). Every cost read for that unit goes

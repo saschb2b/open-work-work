@@ -5,6 +5,7 @@
 #include "jass/jass.h"
 #include "script/jass_item_text.h"
 #include "skills/s_skills.h"
+#include "script/jass_ability_text.h"
 
 #define MAX_SPAWN_ITERATIONS 10
 #define MAX_REPOSITION_BLOCKERS 256 // entities; bounded broad-phase results, any hit rejects the point
@@ -1000,6 +1001,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     G_ClearSaveRegistries();
     G_ClearJassGroupRegistry();
+    G_ClearAbilityTooltipOverrides();
     G_ClearJassFrames();
     G_ClearItemTextOverrides();
     G_FreeEventQueue();
