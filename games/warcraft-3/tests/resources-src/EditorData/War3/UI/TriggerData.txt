@@ -19,6 +19,7 @@ TestVictory=0,nothing
 _TestVictory_ScriptName=MeleeInitVictoryDefeat
 DoNothing=0,nothing
 DisplayTextToForce=0,force,StringExt
+_DisplayTextToForce_Defaults=ForceAll,_
 
 [DefaultTriggerCategories]
 NumCategories=1

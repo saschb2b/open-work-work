@@ -78,22 +78,22 @@ static void WTG_Func(mcIO_t *io, wtgFunc_t *f, bool nested, bool call) {
     wtg_ctx.depth--;
 }
 
-static void WTG_FreeFunc(wtgFunc_t *f);
-
-static void WTG_FreeParam(wtgParam_t *p) {
-    if (p->call) WTG_FreeFunc(p->call);
-    if (p->index) WTG_FreeParam(p->index);
+void W3_FreeTrigParam(wtgParam_t *p) {
+    if (p->call) W3_FreeTrigFunc(p->call);
+    if (p->index) W3_FreeTrigParam(p->index);
     free(p->call), free(p->index), free(p->value);
+    *p = (wtgParam_t){ 0 };
 }
 
-static void WTG_FreeFunc(wtgFunc_t *f) {
-    FOR_EACH_ARRAY(wtgParam_t, p, f->params) WTG_FreeParam(p);
-    FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) WTG_FreeFunc(s);
+void W3_FreeTrigFunc(wtgFunc_t *f) {
+    FOR_EACH_ARRAY(wtgParam_t, p, f->params) W3_FreeTrigParam(p);
+    FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) W3_FreeTrigFunc(s);
     free(f->params), free(f->subs), free(f->name);
+    *f = (wtgFunc_t){ 0 };
 }
 
 static bool WTG_TopFunc(mcIO_t *io, void *rec) { return WTG_Func(io, rec, false, false), io->ok; }
-static void WTG_ReleaseFunc(void *rec) { WTG_FreeFunc(rec), *(wtgFunc_t *)rec = (wtgFunc_t){ 0 }; }
+static void WTG_ReleaseFunc(void *rec) { W3_FreeTrigFunc(rec); }
 
 static bool WTG_Version(mcIO_t *io, void *rec) {
     w3Triggers_t const *t = rec;

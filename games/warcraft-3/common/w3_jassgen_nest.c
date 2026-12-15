@@ -107,6 +107,12 @@ static int32_t JN_Row(wtgFunc_t const *f) {
 static jnForm_t JN_Form(wtgFunc_t const *f) { return JN_Row(f) < 0 ? JN_CALL : jn_forms[JN_Row(f)].form; }
 static bool JN_Lists(wtgFunc_t const *f) { return JN_Row(f) >= 0 && jn_forms[JN_Row(f)].lists; }
 
+/* Some maps retain old subtrees on ordinary calls. Only offer insertion into actual control flow. */
+uint32_t W3_JassGuiGroups(wtgFunc_t const *f) {
+    int32_t const row = JN_Row(f);
+    return row < 0 || !jn_forms[row].lists ? 0 : jn_forms[row].form == JN_IF ? 3 : 1;
+}
+
 static bool JN_Loop(jnForm_t form) { return form == JN_LOOPA || form == JN_LOOPB || form == JN_LOOPVAR; }
 
 /* Parameter idx's declared type in UI\TriggerData.txt for function name of kind. */

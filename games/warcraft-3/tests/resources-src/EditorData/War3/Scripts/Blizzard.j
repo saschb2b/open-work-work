@@ -5,6 +5,8 @@
 // The game's camera, which Snap to Game Camera reads (docs/editor/game-camera.md): no value is retail's
 // (1650, 5000, 304, 70, 0, 90).
 globals
+    integer bj_forLoopAIndex = 0
+    integer bj_forLoopAIndexEnd = 0
     constant integer   bj_CAMERA_DEFAULT_DISTANCE       = 1500
     constant integer   bj_CAMERA_DEFAULT_FARZ           = 4000
     constant integer   bj_CAMERA_DEFAULT_AOA            = 310
@@ -17,6 +19,11 @@ endfunction
 function MeleeInitVictoryDefeat takes nothing returns nothing
 endfunction
 function DoNothing takes nothing returns nothing
+endfunction
+function GetPlayersAll takes nothing returns force
+    return null
+endfunction
+function DisplayTextToForce takes force audience, string message returns nothing
 endfunction
 function InitBlizzard takes nothing returns nothing
 endfunction
@@ -35,4 +42,10 @@ function ConditionalTriggerExecute takes trigger trig returns nothing
 endfunction
 function TriggerRegisterTimerEventSingle takes trigger trig, real timeout returns event
     return TriggerRegisterTimerEvent(trig, timeout, false)
+endfunction
+function TriggerRegisterTimerEventPeriodic takes trigger trig, real timeout returns event
+    return TriggerRegisterTimerEvent(trig, timeout, true)
+endfunction
+function AdjustPlayerStateBJ takes integer delta, player target, playerstate state returns nothing
+    call SetPlayerState(target, state, GetPlayerState(target, state) + delta)
 endfunction

@@ -11,5 +11,7 @@
 
 /* value in words into out; false when it is shown as it is. */
 bool Ed_TrigValueText(cstring_t value, char *out, size_t size);
+/* Named region, camera or trigger choices for the given slot, ending at the first NULL. */
+cstring_t Ed_TrigNamedValue(cstring_t type, uint32_t i, char *key);
 
 #endif

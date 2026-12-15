@@ -24,6 +24,7 @@ static cstring_t const ed_tt_prefix[TT_KINDS] = {
 };
 
 static cstring_t const ed_tt_placed[] = { "gg_unit_", "gg_dest_" };
+static cstring_t const ed_tt_types[TT_KINDS] = { "rect", "camerasetup", "trigger" };
 
 static void const *Ed_TtFile(cstring_t name) {
     w3MapFile_t const *f = W3Map_Find(&ed.doc.map, name);
@@ -37,6 +38,18 @@ static cstring_t Ed_TtName(edTtKind_t kind, uint32_t i) {
     if (w3r) return i < ARRAY_COUNT(w3r->regions) ? w3r->regions[i].name : NULL;
     if (w3c) return i < ARRAY_COUNT(w3c->cameras) ? w3c->cameras[i].name : NULL;
     if (kind == TT_TRIGGER) return i < ARRAY_COUNT(edt.t.triggers) ? edt.t.triggers[i].name : NULL;
+    return NULL;
+}
+
+/* Use the same names and prefixes to create a reference as to display it. Skip comment rows. */
+cstring_t Ed_TrigNamedValue(cstring_t type, uint32_t i, char *key) {
+    FOR_LOOP(k, TT_KINDS) if (!strcmp(type, ed_tt_types[k])) {
+        cstring_t const name = Ed_TtName((edTtKind_t)k, i);
+        if (!name) return NULL;
+        if (k == TT_TRIGGER && edt.t.triggers[i].comment) return "";
+        W3_VarName(ed_tt_prefix[k], name, key, ED_MAX_STRING);
+        return name;
+    }
     return NULL;
 }
 

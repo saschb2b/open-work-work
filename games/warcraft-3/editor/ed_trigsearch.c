@@ -12,7 +12,6 @@
 #include <ctype.h>
 
 #define ED_TS_QUERY 64      // bytes; the filter's and the picker's fields
-#define ED_TS_ROWS 1024     // functions the picker ranks; ed_trigfuncs.c's ED_TF_MAX_FUNCS
 #define ED_TS_FIELD 22.0f   // pixels; the picker's field, a row of the function dialog
 #define ED_TS_GAP 4.0f      // pixels; between the picker's field and its list
 #define ED_TS_NAME 0.45f    // of the picker list's width: the function's name, the rest its words
@@ -31,8 +30,8 @@ static struct {
     char filter[ED_TS_QUERY];
     bool typing;
     char query[ED_TS_QUERY], last[ED_TS_QUERY]; /* the picker's field, and what the order was ranked for */
-    uint32_t order[ED_TS_ROWS], shown, rows;    /* the matching rows best first, how many, of how many */
-    int32_t score[ED_TS_ROWS];
+    uint32_t *order, shown, rows;               /* matches best first, how many, of how many */
+    int32_t *score;                             /* the block value picker can include every unit in a map */
     bool focus;                                 /* the field takes the keyboard on its next frame */
     int32_t scroll;                             /* the place in the list it scrolls to this frame, -1 none */
     int32_t reveal;                             /* the row the dialog opened on, scrolled to once ranked */
@@ -73,7 +72,12 @@ nk_flags Ed_TrigSearchField(char *buf, size_t size, cstring_t hint) {
     return fl;
 }
 bool Ed_TrigFilterTyping(void) { return edts.typing; }
-void Ed_TrigFilterReset(void) { edts.filter[0] = '\0', edts.typing = false; }
+void Ed_TrigFilterReset(void) {
+    edts.filter[0] = '\0', edts.typing = false;
+    free(edts.order), free(edts.score), edts.order = NULL, edts.score = NULL;
+}
+
+bool Ed_TrigPickMatches(void) { return edts.shown > 0; }
 
 void Ed_TrigPickOpen(int32_t cur) {
     edts.query[0] = edts.last[0] = '\0', edts.rows = UINT32_MAX, edts.focus = true, edts.scroll = -1, edts.reveal = cur;
@@ -87,11 +91,17 @@ static int Ed_TsCmp(void const *a, void const *b) {
 /* The rows that match the field, best first; all of them in their order for an empty one. */
 static void Ed_TsRank(edTrigPickRow_t const *rows, uint32_t count) {
     edts.shown = 0;
-    FOR_LOOP(i, MIN(count, (uint32_t)ED_TS_ROWS)) {
+    if (edts.rows != count) {
+        free(edts.order), free(edts.score);
+        edts.order = calloc(count, sizeof(*edts.order)), edts.score = calloc(count, sizeof(*edts.score));
+        if (count && (!edts.order || !edts.score))
+            return Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory ranking %u trigger choices", count);
+    }
+    FOR_LOOP(i, count) {
         int32_t const s = MAX(Edp_FuzzyScore(edts.query, rows[i].name), MAX(Edp_FuzzyScore(edts.query, rows[i].words), Edp_FuzzyScore(edts.query, rows[i].key)));
         if (s >= 0) edts.score[i] = edts.query[0] ? s : 0, edts.order[edts.shown++] = i;
     }
-    qsort(edts.order, edts.shown, sizeof(*edts.order), Ed_TsCmp);
+    if (edts.shown) qsort(edts.order, edts.shown, sizeof(*edts.order), Ed_TsCmp);
     snprintf(edts.last, sizeof(edts.last), "%s", edts.query), edts.rows = count;
 }
 
@@ -113,7 +123,12 @@ int32_t Ed_TrigPickDraw(edTrigPickRow_t const *rows, uint32_t count, int32_t cur
     int32_t chose = -1;
     Ed_TsRead();
     Ed_Put(r.x, r.y, r.w, ED_TS_FIELD);
-    if (edts.focus && !(left->clicked && left->down)) nk_edit_focus(nk, NK_EDIT_FIELD), edts.focus = false;
+    if (edts.focus) {
+        /* A literal and the search field share the same Nuklear edit index. Its old selection would point
+         * outside the new empty search string when switching to the choice list. */
+        nk->current->edit.cursor = nk->current->edit.sel_start = nk->current->edit.sel_end = 0;
+        if (!(left->clicked && left->down)) nk_edit_focus(nk, NK_EDIT_FIELD), edts.focus = false;
+    }
     nk_flags const fl = Ed_TrigSearchField(edts.query, sizeof(edts.query), edts.text[TSS_PICK]);
     if (strcmp(edts.last, edts.query) || edts.rows != count) {
         bool const typed = strcmp(edts.last, edts.query) != 0;
@@ -132,9 +147,18 @@ int32_t Ed_TrigPickDraw(edTrigPickRow_t const *rows, uint32_t count, int32_t cur
         FOR_LOOP(k, edts.shown) {
             edTrigPickRow_t const *row = &rows[edts.order[k]];
             bool const on = (int32_t)edts.order[k] == cur;
+            /* A preset or a named map object has just a name. Nuklear requires a nonempty selectable. */
+            if (!*row->words) {
+                nk_layout_row_dynamic(nk, lab, 1);
+                if (nk_select_label(nk, row->name, NK_TEXT_LEFT, on) != on) chose = (int32_t)edts.order[k];
+                continue;
+            }
             nk_layout_row(nk, NK_STATIC, lab, 2, (float[]){ w * ED_TS_NAME, w * (1.0f - ED_TS_NAME) });
             if (nk_select_label(nk, row->name, NK_TEXT_LEFT, on) != on) chose = (int32_t)edts.order[k];
-            nk_label_colored(nk, row->words, NK_TEXT_LEFT, Edp_Theme()->text_muted);
+            /* The example sentence is often the only recognizable part. Both halves select the same row. */
+            nk_style_push_color(nk, &nk->style.selectable.text_normal, Edp_Theme()->text_muted);
+            if (nk_select_label(nk, row->words, NK_TEXT_LEFT, on) != on) chose = (int32_t)edts.order[k];
+            nk_style_pop_color(nk);
         }
         nk_group_end(nk);
     }

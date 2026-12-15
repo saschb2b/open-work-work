@@ -8,6 +8,10 @@
 MapInitializationEvent=0,nothing
 TriggerRegisterTimerEventSingle=0,real
 _TriggerRegisterTimerEventSingle_Defaults=5.00
+TriggerRegisterTimerEventPeriodic=0,real
+_TriggerRegisterTimerEventPeriodic_Defaults=3.00
+_TriggerRegisterTimerEventPeriodic_Limits=0,_
+TriggerRegisterEnterRectSimple=0,rect
 
 [TriggerConditions]
 OperatorCompareBoolean=0,boolexpr,EqualNotEqualOperator,boolexpr
@@ -21,6 +25,18 @@ TestVictory=0,nothing
 _TestVictory_ScriptName=MeleeInitVictoryDefeat
 DoNothing=0,nothing
 DisplayTextToForce=0,force,StringExt
+_DisplayTextToForce_Defaults=GetPlayersAll,_
+AdjustPlayerStateBJ=0,integer,player,playerstate
+_AdjustPlayerStateBJ_Defaults=275,PlayerTest,TestGold
+IfThenElseMultiple=1,nothing
+ForLoopAMultiple=1,integer,integer
+_ForLoopAMultiple_Defaults=1,4
+SetVariable=0,AnyGlobal,Null
+
+[TriggerCalls]
+GetPlayersAll=0,0,force
+GetPlayerState=0,1,integer,player,playerstate
+_GetPlayerState_Defaults=PlayerTest,TestGold
 
 [DefaultTriggerCategories]
 NumCategories=2
@@ -65,5 +81,7 @@ timer=CreateTimer(),WESTRING_TRIGDEFAULT_TIMER
 
 [TriggerParams]
 PlayerTest=0,player,Player(3),WESTRING_PLAYER_TEST
+TestGold=0,playerstate,PLAYER_STATE_RESOURCE_GOLD,WESTRING_TEST_GOLD
 ForceAll=0,force,GetPlayersAll(),WESTRING_FORCE_ALL
 OperatorIntEqual=0,ComparisonOperator,==,WESTRING_OP_EQUAL
+OperatorLess=0,ComparisonOperator,"<",WESTRING_OP_LESS

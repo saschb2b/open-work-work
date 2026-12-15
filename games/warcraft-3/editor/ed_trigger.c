@@ -5,12 +5,11 @@
  * decoded triggers, writes both files into the document and joins the history as one command holding the files'
  * bytes before and after (CMD_TRIGGERS), so Undo and Redo put a whole state back and read it again. A run of typing
  * in one of the window's texts is one edit, as the script window's.
- * TODO: World Editor's Trigger Editor edits a function's parameters and adds events, conditions and actions; here a
- * GUI trigger's functions are shown, not edited. Cut, Copy and Paste of triggers and the Variables dialog's editing
- * are not built either.
+ * The list and block views share these commands. See ed_trigfuncs.c and ed_trigblocks.c.
  */
 #include "ed_trigger_local.h"
 #include "ed_trigfuncs.h"
+#include "ed_trigblocks.h"
 #include "ed_trigvars.h"
 #include "ed_trigrefs.h"
 #include "ed_trigsearch.h"
@@ -114,6 +113,12 @@ static edTrigCat_t ed_trig_cats[ED_TRIG_CATS];
 static uint32_t ed_trig_num_cats;
 static int32_t ed_trig_was = ED_TRIG_NO_SEL; /* the row chosen before the edit under way moved the choice */
 
+static cstring_t Ed_TrigWord(void *ctx, cstring_t key);
+static bool Ed_TrigValue(void *ctx, cstring_t value, char *out, size_t size);
+static w3TrigWords_t const ed_trig_words = {
+    .words = &edt.words, .data = &edt.data, .text = Ed_TrigWord, .value = Ed_TrigValue
+};
+
 /* One of the data's text files as an ini; a file the data lacks leaves the cache empty (Ed_ReadText logged it). */
 static void Ed_TrigRead(cstring_t name, stbIniCache_t *ini, char **text) {
     Stb_IniCacheFree(ini), free(*text);
@@ -166,6 +171,7 @@ void Ed_TrigReset(void) {
     edt.have = edt.shown = edt.stale = edt.run = false, edt.sel = ED_TRIG_ROOT, edt.gen++;
     Ed_TrigVarsReset();
     Ed_TrigFuncsReset();
+    Ed_BlocksReset();
     Ed_TrigRefsReset(), Ed_TrigFilterReset(), Ed_TrigCheckReset();
     if (ed.dialog == DLG_TRIGGER) ed.dialog = DLG_NONE;
 }
@@ -450,10 +456,13 @@ static cstring_t Ed_TrigWord(void *ctx, cstring_t key) {
 /* A map string or a generated global by its object's name (ed_trigtext.c). */
 static bool Ed_TrigValue(void *ctx, cstring_t value, char *out, size_t size) { return (void)ctx, Ed_TrigValueText(value, out, size); }
 
-/* The row's words come from w3_trigtext.c, which maptool -trigtext writes with too. */
+/* The block view's individual slots and the list's sentences share map and preset name resolution. */
 void Ed_TrigFuncText(wtgFunc_t const *f, char *out, size_t size) {
-    w3TrigWords_t const w = { .words = &edt.words, .data = &edt.data, .text = Ed_TrigWord, .value = Ed_TrigValue };
-    W3_TrigFuncText(&w, f, out, size);
+    W3_TrigFuncText(&ed_trig_words, f, out, size);
+}
+
+void Ed_TrigParamText(wtgParam_t const *p, char *out, size_t size) {
+    W3_TrigParamText(&ed_trig_words, p, out, size);
 }
 
 /* The icon of a function's category ([TriggerCategories] through its _Name_Category key); 0 where the data names
