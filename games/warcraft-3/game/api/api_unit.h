@@ -1,4 +1,5 @@
 #include "units/hero_level.h"
+#include "units/inventory_size.h"
 #include "units/script_order.h"
 #include "../common/w3_pathing.h"
 #include "script/unit_state_death.h"
@@ -735,6 +736,12 @@ uint32_t UnitDropItemPoint(jass_t *j) {
     slot = rec->inventory_slot;
     if (slot < 0) return jass_pushboolean(j, 0);
     return jass_pushboolean(j, G_DropItemAtScripted(whichUnit, (uint32_t)slot, &MAKE(vec2_t, x, y)));
+}
+uint32_t UnitDropItemSlot(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    edict_t *item = jass_checkhandle(j, 2, "item");
+    uint32_t const slot = (uint32_t)jass_checkinteger(j, 3);
+    return jass_pushboolean(j, G_MoveItemInInventory(unit, item, slot));
 }
 uint32_t UnitDropItemTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

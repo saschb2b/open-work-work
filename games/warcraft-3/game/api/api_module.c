@@ -1319,6 +1319,7 @@ jassModule_t jass_funcs[] = {
     { "IsItemPawnable", IsItemPawnable },
     { "SetItemPawnable", SetItemPawnable },
     { "UnitDropItemPoint", UnitDropItemPoint },
+    { "UnitDropItemSlot", UnitDropItemSlot },
     { "UnitDropItemTarget", UnitDropItemTarget },
     { "StringCase", StringCase },
     { "StringLength", StringLength },

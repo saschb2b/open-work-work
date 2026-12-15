@@ -1,0 +1,1 @@
+- **Custom map scripts can rearrange a unit's inventory.** Moving an item to an occupied slot swaps the two carried items.
