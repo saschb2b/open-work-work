@@ -55,13 +55,15 @@ player number has a game client, `MAX_CLIENTS` = `MAX_PLAYERS`). The recorder gi
 | Events | what reaches the entity (`PF_Unicast`, which has no client for it, hands it to `SV_ReplayComputerEvents`), every multicast (`SV_Multicast`) and every configstring once all clients have it (`SV_QueuePendingConfigStrings`), so models registered later are known |
 | Camera | the game's player state of that player: WC3 starts every player's camera on its start location, and only a map script moves a computer's |
 
-A computer's perspective has no HUD, no sounds and no minimap pings, which go to clients. The game authors a
-client's HUD when it begins (`G_ClientBegin`) and only refreshes selection panels for a computer, so
-`SV_ReplayComputerEvents` drops `svc_layout` and `svc_window` for computers: kept, those panels drew empty over the
-computer's view. With no console the world fills the whole window, as it does beside the console on a wide window
-(`SCR_DrawWorldMask` backs a shown console only; [canvas](ui-canvas.md#the-world-shows-beside-the-console)). 1.29.2
-is believed to show every perspective with its HUD; that is not measured
-([#1722](https://github.com/saschb2b/open-work-work/issues/1722)). The viewer refuses its full vision (`Replay_HasView`), so Tab and 1..9 pass computers by while
+In 1.29.2 at 1280×720, an Echo Isles probe gave the human two heroes and the computer one Footman. After
+victory, loading `LastReplay.w3g` with `tools/oww.py retail` and choosing Computer (Normal) under Replay Vision
+showed the console, fogged minimap, empty selection and 2 food instead of the human's 10 (#1722).
+
+A computer has no `G_ClientBegin`. `G_RecordPlayer` sends its console and fog at recording start without
+connecting it. The usual resource comparison sends changes while recorded. `SV_ReplayComputerEvents` keeps
+the latest HUD messages per computer perspective for STATE because no connection slot owns them. Old files
+without those events still show only the world. Client-only sounds and pings remain absent.
+The viewer refuses its full vision (`Replay_HasView`), so Tab and 1..9 pass computers by while
 full vision is shown. Campaign computers are not in a lobby and are not recorded.
 
 It is on whenever the game is recorded (`sv_replay`, no option of its own): 1.29.2's replays let the viewer take any
@@ -429,6 +431,8 @@ client's, has the computer's camera, the fog the game sent its entity and a mode
 full view; the end tells the game to stop. `test_client_replay_computer.c` (`test core 'replay_playback.*'`) watches
 one, and `games/warcraft-3/game/tests/t_replay_computer_fog.c` (`test wc3-engine 'wc3_replay_computer_fog.*'`) checks
 the game sends a recorded computer's fog to its entity until the recording ends.
+`t_replay_computer_console.c` checks the first console and subsequent resource changes. The server test
+seeks past the second keyframe and checks the computer's layers stay out of the human view.
 
 `games/warcraft-3/tests/test_server_replay_state.c` (`test server-net 'server_replay_state.*'`) runs a game through
 `SV_Frame` whose HUD changes all game long (layers, one sent only before the recorder opened its file, a window opened and closed, another left open, the selection, a
