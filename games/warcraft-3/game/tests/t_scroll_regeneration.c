@@ -136,15 +136,18 @@ TEST(wc3_scroll_regeneration, a_scroll_cast_after_damage_starts_a_new_schedule) 
     srg_end(&f);
 }
 
-TEST(wc3_scroll_regeneration, targeted_salve_keeps_its_existing_behavior) {
+#include "salve_pulses.inc"
+
+TEST(wc3_scroll_regeneration, targeted_salve_buffs_only_the_patient) {
     srgFixture_t f = srg_begin();
     abilityitem_t salve = S_AbilityItem(MAKEFOURCC('A','I','r','l'));
     spellTarget_t target = { .type = SPELL_TARGET_UNIT, .entity = f.foot };
     abilityCall_t call = MAKE(abilityCall_t, .item = &salve, .target = &target);
     T_ASSERT(S_AbilityMessage(f.user, A_EXECUTE, &call));
-    T_NOT_NULL(unit_findstatus(f.foot, SRG_OLD));
+    srg_life_buff(f.foot);
+    T_NULL(unit_findstatus(f.user, SRG_LIFE));
     T_NULL(unit_findstatus(f.user, SRG_OLD));
-    T_FEQ(f.foot->health.value, 100 + 400.0f / 45.0f, 0.001f);
+    T_FEQ(f.foot->health.value, 100, 0.001f);
     srg_end(&f);
 }
 

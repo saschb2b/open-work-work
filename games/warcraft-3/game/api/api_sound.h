@@ -108,6 +108,9 @@ uint32_t SetSoundParamsFromLabel(jass_t *j) {
      * transports authored volume and the row's rules and bus (a DialogSounds
      * label is speech). Retail retained the rate of an existing file-based handle in the measured control. */
     if (sound && G_SoundLabelDescriptor(soundLabel, NULL, 0, NULL, &volume)) {
+        /* A restored file can move to a new slot before its first StartSound (#2526). */
+        if (sound->fileName[0] && !sound->creationLabel[0])
+            sound->soundIndex = GI_SoundIndex(&gi, sound->fileName);
         G_JassSoundSetVolume(sound, volume);
         G_SoundIndexTakeLabel(sound->soundIndex, soundLabel);
     }

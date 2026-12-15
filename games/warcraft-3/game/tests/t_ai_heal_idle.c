@@ -248,7 +248,8 @@ TEST(wc3_ai_heal_idle, computer_hero_uses_a_healing_salve_out_of_combat) {
     hero->health.value = HI_LOW;
     hi_run(HI_WAIT);
     T_EQ(hi_charges(hero, salve), HI_SALVE_USES - 1);
-    T_NOT_NULL(unit_findstatus(hero, HI('B', 'I', 'r', 'g')));
+    T_NOT_NULL(unit_findstatus(hero, HI('B', 'I', 'r', 'l')));
+    T_NULL(unit_findstatus(hero, HI('B', 'I', 'r', 'g')));
     T_ASSERT(hero->health.value > HI_LOW);
     hi_run(HI_WAIT);
     T_EQ(hi_charges(hero, salve), HI_SALVE_USES - 1);

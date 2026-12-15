@@ -27,8 +27,8 @@ restored unit state.
 
 In 1.29.2 the AI measures to the edge of the corpse (#581). At 350 range a Walker with collision
 32 ordered and raised a Tauren with collision 48 at 398 centre distance, but did nothing at 399.
-Swapping the two collision sizes moved the cutoff to 382 and 383. The manual command keeps its
-own centre-distance check.
+Swapping the two collision sizes moved the cutoff to 382 and 383. The immediate command searches by
+centre distance. For a scripted target order, the approach accounts for both collision radii.
 
 The AI checks every two seconds from spawn or unpause, including during an attack windup.
 With four food spare, a Walker that started attacking at 1.870 s issued immediate order 852490
@@ -54,10 +54,10 @@ Tauren killed at 0.5 s):
 
 | Order | 1.29.2 | OWW |
 |---|---|---|
-| Immediate `ancestralspirit`, corpse 200 away | taken; an issued-order event, then an issued-target-order event 852490 on the corpse | taken; only the first event ([#2250](https://github.com/saschb2b/open-work-work/issues/2250)) |
+| Immediate `ancestralspirit`, corpse 200 away | issued order 852490, then target order 852490 on the corpse | both events before channel, one cast |
 | Target `ancestralspirit` at the corpse | refused | refused |
 | Target `ancestralspirittarget`, corpse 200 away | taken, Tauren alive 0.9 s later | the same |
-| Target `ancestralspirittarget`, corpse 700 away | taken; walks 275, raises at 1.8 s | walks 350 (centre range), raises at 2.1 s ([#2249](https://github.com/saschb2b/open-work-work/issues/2249)) |
+| Target `ancestralspirittarget`, corpse 700 away | walks 275, raises at 1.8 s | walks 296, raises at 1.9 s ([#2249](https://github.com/saschb2b/open-work-work/issues/2249)) |
 | Any of them with food 15 of 0 | refused | refused |
 | `ancestralspirittarget` at (592, -816), where the map pushed both units apart | refused | taken ([#2251](https://github.com/saschb2b/open-work-work/issues/2251)) |
 

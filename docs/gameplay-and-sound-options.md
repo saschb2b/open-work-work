@@ -226,7 +226,9 @@ volume as `s.sound_damp` (protocol 36), and every one-shot's bus as a policy fla
   errors, "Not enough gold", quest and alert sounds, channel 8) `SOUND_INTERFACE`. Rows registered through the
   game's UI helpers and `CreateSoundFromLabel` get it directly; World Editor writes campaign lines as `CreateSound`
   of the file plus `SetSoundParamsFromLabel(label)`, so that native (and `CreateSoundFilenameWithLabel`) gives the
-  file's sound index its row's policy (`G_SoundIndexTakeLabel`). A custom map's imported speech without a
+  file's sound index its row's policy (`G_SoundIndexTakeLabel`). After loading a save, setting parameters
+  on a raw file resolves its path again because another sound may now occupy its old index.
+  A custom map's imported speech without a
   DialogSounds label stays on the effects bus.
 - **Volume.** A loop plays at its row's authored `Volume` (0..127, linear as one-shots use it: AmbientMusic's 5,
   HumanKnightMovement's 55). `G_UpdateLoopVolumes` (`g_sound.c`, every frame after `G_RunEntities`) sets each
