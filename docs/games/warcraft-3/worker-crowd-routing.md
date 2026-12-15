@@ -17,10 +17,24 @@ Harvest movement uses the Warsmash-style collision split directly:
   `wisp-tree-route.j`. `wc3_tree_approach_detour.*` covers it. 1.29.2 still takes longer:
   its Wisp got to the tree in 5.0 s, ours in 4.25 s (3.75 s before), and in `econ-trip.j`
   it went round the Tree of Life's west side in 6.0 s while ours goes east in 4.0 s (3.5 s
-  before). Its standing units take whole pathing cells (unit-placement-cells.md), so its
+  before). The latest `econ-trip.j` samples show the Wisp at the tree by 5.0 s here and 7.0 s in
+  1.29.2. First lumber lands at 12.6 and 14.7 s respectively, then every 8 s in both.
+  `wc3_wisp_harvest_order.lumber_starts_one_interval_after_attachment` times from attachment.
+  Reissuing Harvest on the same tree at 10 s in `econ-trip.j` succeeds and restarts the lumber
+  interval in both engines (first lumber at 18.1 s). An Acolyte on its own mine rejects the repeat.
+  Its standing units take whole pathing cells (unit-placement-cells.md), so its
   gaps are narrower than circles leave them; #2146 tracks that for moves.
 - Resource-building routes use the worker collision radius for static pathing. A newly constructed Farm therefore invalidates/rebuilds the static route and the bounded mover-owned A* accelerator can detour around it without reintroducing worker-vs-worker blocking.
 - Return Resources targets the innermost collision-safe ring around the Town Hall/Lumber Mill footprint, choosing the worker's current side. Reaching that exact rasterized endpoint is a valid deposit handoff when the path grid leaves it just outside the continuous footprint+step threshold.
+
+In `econ-trip.j`, the Peasant enters at 1.9 s, leaves at 2.9 s, deposits at 4.5 s and re-enters at 6.0 s.
+The 1.29.2 times are 2.1, 3.1, 4.8 and 6.5 s. Both spend 1 s inside. The first entry and delivery have
+their own regression in `wc3_gold_trip_pace.first_entry_stops_the_walk_until_the_load_is_ready`.
+
+For comparison, `burrow-stations.j` still boards the first two Peons at 3.25 and 3.35 s against 3.35 and
+3.75 s in 1.29.2. Both reach four at 4.55 s. After Stand Down, four are hidden here at 12.05 s against
+three in 1.29.2. Test in-range re-entry separately from the unload positions and approach paths with
+`wc3_burrow_board_order.in_range_calls_board_once_without_an_extra_step`.
 
 `games/warcraft-3/game/skills/s_move.c` owns both sides of that movement split:
 `MOVE_AVOID_STATIC_ONLY` / `unit_changeangle_interaction_ignore_units` for

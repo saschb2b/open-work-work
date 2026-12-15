@@ -32,6 +32,8 @@ static edict_t *who_worker(uint32_t class_id, UnitAbilities_t const *abilities) 
     return w;
 }
 
+#include "t_wisp_tree_income.inc"
+
 TEST(wc3_wisp_harvest_order, a_wisp_takes_the_harvest_order_on_a_tree) {
     static UnitAbilities_t const ab_wisp = { .abilList = "Awha" };
     edict_t *tree, *wisp;

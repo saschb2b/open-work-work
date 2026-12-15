@@ -64,6 +64,8 @@ static void fmi_wisp_start(edict_t *wisp) {
 
 static void fmi_entangled_run(edict_t *mine) { G_RunEntity(mine); }
 
+#include "t_mine_entry_clock.inc"
+
 /* An Acolyte that starts on a Haunted Gold Mine the mine's clock has run on for 2.3 s: its first 10 gold come about
  * 5 s later, as in 1.29.2, not at the clock's next 5 s mark 2.7 s later. */
 TEST(wc3_first_mine_income, an_acolytes_first_gold_comes_five_seconds_after_it_starts) {
