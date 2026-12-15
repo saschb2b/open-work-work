@@ -18,14 +18,17 @@ shopPawnValue_t G_ShopPawnValue(edict_t const *item);
 bool G_ShopItemBeingPawned(edict_t const *item);
 bool G_PawnItemOrderActive(edict_t const *carrier);
 
+/* One machine's shop presentation. The displayed buyer can be automatic or an explicit Select User patron. */
 typedef struct {
-    edict_t *shop, *patron, *arrow;
+    edict_t *shop, *patron, *arrow, *buyer;
     uint32_t shop_spawn, patron_spawn, arrow_spawn;
-    bool patron_left, can_select_user;
+    uint32_t buyer_spawn;
+    bool patron_left, can_select_user, inventory_dirty;
 } shopView_t;
 
 #define SHOP_SELECT_USER_COMMAND "shopselectuser"
 shopView_t *G_ViewShop(gameClient_t const *client);
+void G_InvalidateShopInventory(edict_t const *unit);
 bool G_ViewOwnsShopArrow(edict_t const *arrow);
 void G_ClearShopView(shopView_t *view);
 bool G_ShopArrowInView(uint32_t player, edict_t const *arrow);

@@ -102,6 +102,12 @@ The Footman had a blank line under its name. The Abomination showed the Undead c
 Check `tools/oww.py data slk UnitBalance uabo type` and `tools/oww.py data cat Units/UnitGlobalStrings.txt`.
 Both editions provide `[Categories]` → `UndeadClass`. Run `tools/oww.py test wc3-engine 'wc3_selection_hud.*'`.
 
+The idle Arcane Tower on Lost Temple (TFT 1.29.2, 1024×768) keeps Stop unlit and Feedback lit before and
+after `SetPlayerTechResearched(Player(0), 'Rhse', 1)`. The passive indicator list in `hud_unit.c` needs
+both Feedback profiles. `tools/oww.py data cat Units/HumanAbilityFunc.txt` gives the tower's `Afbt` its
+own art and `Buttonpos=3,2`. Reveal and Magic Sentry still follow research. Run
+`tools/oww.py test wc3-engine 'wc3_hud_matched.*'`.
+
 ## stb_fdf.h Pattern
 
 - `stb_fdf.h` is the shared declarations-only header for FDF types (`FRAMEDEF`, enums, bind macros) and API declarations (`UI_ParseFDF`, `UI_DrawFrames`, etc.).

@@ -122,6 +122,13 @@ the item does not exist yet) can be bought with a full inventory, and `G_PickupI
 inventory. The selected item shop's inventory panel borrows the resolved inventory patron's display while the shop remains the selected
 world entity.
 
+On Lost Temple (TFT 1.29.2, 1024×768), select an open Goblin Merchant, create a Paladin 224 units away,
+give him six Circlets of Nobility, then move him out of range. The cover gives way to empty slots, then six
+icons, then the cover again without reselection. The command card and inventory are separate layers.
+`G_UpdateShopPatronEffect` compares the resolved buyer and spawn time per view on the existing patron poll.
+The explicit Select User choice is stored separately. `G_RefreshInventoryUI` marks every view borrowing the
+carrier's bags so a pickup also updates the panel when the buyer stays the same.
+
 The neutral interaction ability's `DataC1` exposes the authored `Anei` Select User command. Selecting it leaves the
 shop selected and asks for a controlled, eligible unit in its interaction radius. A refused target leaves the cursor
 in targeting mode. The owning machine's live view keeps a valid explicit choice for the arrow, card, and purchase

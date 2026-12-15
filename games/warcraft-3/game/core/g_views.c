@@ -158,6 +158,14 @@ shopView_t *G_ViewShop(gameClient_t const *c) {
     return cv->resident ? &extra[cv->resident - 1].shop : &cv->shop;
 }
 
+/* A script can change a buyer's bags outside the view pass. Each machine refreshes its own shop on its next poll. */
+void G_InvalidateShopInventory(edict_t const *unit) {
+    FOR_LOOP(i, MAX_CLIENTS)
+        if (views[i].shop.buyer == unit) views[i].shop.inventory_dirty = true;
+    FOR_LOOP(i, MAX_EXTRA_VIEWS)
+        if (extra[i].client && extra[i].shop.buyer == unit) extra[i].shop.inventory_dirty = true;
+}
+
 bool G_ViewOwnsShopArrow(edict_t const *arrow) {
     FOR_LOOP(i, MAX_CLIENTS) {
         shopView_t const *shop = &views[i].shop;
