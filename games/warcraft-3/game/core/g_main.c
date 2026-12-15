@@ -45,7 +45,7 @@
 #include "hud/command_card_refresh.h"
 #include "hud/score_screen_table.h"
 #include "units/ghost_draw.h"
-#include "script/jass_ability_text.h"
+#include "script/jass_ability_presentation.h"
 #include <stdarg.h>
 #include <time.h>
 
@@ -1295,7 +1295,7 @@ static void G_ShutdownGame(void) {
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     G_ClearJassGroupRegistry();
-    G_ClearAbilityTooltipOverrides();
+    G_ClearAbilityPresentationOverrides();
     G_ClearJassFrames();
     G_ClearItemTextOverrides();
     G_FreeEventQueue();

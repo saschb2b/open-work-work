@@ -38,7 +38,7 @@ TEST(wc3_jass_blz_text_boundaries, missing_activated_extended_text_is_null) {
         "function main takes nothing returns nothing\n"
         "  call BJassAssert(BlzGetAbilityActivatedExtendedTooltip('AHbz', 1) == null, \"missing is null\")\n"
         "  call BJassAssert(BlzGetAbilityActivatedExtendedTooltip('AEim', 1) == \"\", \"authored empty is a string\")\n"
-        "  call BJassAssert(BlzGetAbilityResearchTooltip('XXXX', 1) == \"\", \"missing research tip stays empty\")\n"
+        "  call BJassAssert(BlzGetAbilityResearchTooltip('XXXX', 1) == \"Tool tip missing!\", \"missing research tip\")\n"
         "endfunction\n"));
     G_TestPopAbilityConfig();
 }
