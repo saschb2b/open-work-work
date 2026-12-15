@@ -202,7 +202,12 @@ void SV_Physics_Toss(edict_t *ent) {
  * new missile on its launch frame or the next, as its edict came after its shooter's or before: such a hit came a
  * frame late or not, and every flight varied by a frame. spawn_time marks the frame the step was taken. */
 void G_LaunchMissile(edict_t *ent) { ent->spawn_time = G_Time(), SV_Physics_Toss(ent); }
-static bool G_MissileLaunchedNow(edict_t const *ent) { return ent->missile && !(ent->aiflags & AI_PROJECTILE_FIXED_TARGET) && ent->spawn_time == G_Time(); }
+/* #2292: a homing spell can also take its first step in G_LaunchMissile.
+ * A reused slot later in this frame's entity pass must not move twice. */
+static bool G_MissileLaunchedNow(edict_t const *ent) {
+    return (ent->missile || ent->spawn_time) && !(ent->aiflags & AI_PROJECTILE_FIXED_TARGET) &&
+        ent->spawn_time == G_Time();
+}
 
 void SV_Physics_Link(edict_t *ent) {
     vec3_t const old = ent->s.origin;

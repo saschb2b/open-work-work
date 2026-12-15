@@ -491,19 +491,16 @@ static void ensnare_remove(edict_t *unit, heroabilitystatus_t const *expiring) {
     ensnare_restore_flight(unit);
 }
 
-static void ensnare_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    uint32_t level = S_SpellLevel(caster, spell->code);
+static void ensnare_bind(edict_t *target, abilityitem_t const *spell, uint32_t level) {
     cstring_t list, buff;
     heroabilitystatus_t *slot;
-    (void)caster;
-    if (!st.entity) return;
     list = G_AbilityLevel(spell->code, level)->buffID;
-    buff = S_SpellBuffToken(list, ensnare_is_flyer(st.entity) ? 0 : 1);
+    buff = S_SpellBuffToken(list, ensnare_is_flyer(target) ? 0 : 1);
     if (!buff || strlen(buff) < 4) buff = S_SpellBuffToken(list, 0);
     /* ROC omits BuffID. Use each family's authored TFT token, preserving Web's air bind. */
     if (!buff || strlen(buff) < 4) buff = spell->ability->proc == CAbilityWeb ? "Bwea" : "Bens";
-    slot = S_SpellApplyTimedTargetStatus(st.entity, spell->code, level, buff,
-                                         S_SpellResistantDuration(spell->code, level, st.entity));
+    float const duration = S_SpellResistantDuration(spell->code, level, target);
+    slot = S_SpellApplyTimedTargetStatus(target, spell->code, level, buff, duration);
     if (!slot) return; /* A failed allocation must not start a ground-bind transition. */
     slot->data = spell->code;
     /* Ensnare/Web are physical binds, not removable by magical dispels.
@@ -511,9 +508,38 @@ static void ensnare_execute(edict_t *caster, spellTarget_t st, abilityitem_t con
     if (S_StatusIsEnsnare(slot->code))
         slot->buff_flags = (slot->buff_flags & ~(WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_TRANSFERABLE)) |
                            WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_PHYSICAL;
-    ensnare_begin_land(st.entity, spell->code, level);
-    ensnare_refresh(st.entity);
-    st.entity->goalentity = NULL;
+    ensnare_begin_land(target, spell->code, level);
+    ensnare_refresh(target);
+    target->goalentity = NULL;
+}
+
+/* The casting rank travels with the net. Only the original target can catch it. */
+static void ensnare_hit(edict_t *net) {
+    edict_t *target = S_SpellProjectileTarget(net);
+    abilityitem_t spell = S_AbilityItem(net->class_id);
+    if (S_SpellIsAliveTarget(target)) ensnare_bind(target, &spell, net->resources);
+    G_FreeEdict(net);
+}
+
+static umove_t ensnare_move = { .animation = "stand", .endfunc = ensnare_hit };
+
+/* #2292: applying Ensnare at EFFECT started both the bind and its expiry clock
+ * before the net arrived. Web delegates here only for the bind itself. */
+static void ensnare_execute(edict_t *caster, edict_t *target, abilityitem_t const *spell) {
+    uint32_t const rank = S_SpellLevel(caster, spell->code);
+    cstring_t speed = spell->ability->proc == CAbilityEnsnare ? S_SpellString(spell->code, "Missilespeed", 0) : NULL;
+    float const velocity = speed ? (float)atof(speed) : 0;
+    if (velocity <= 0) {
+        ensnare_bind(target, spell, rank);
+        return;
+    }
+    edict_t *net = S_SpawnUnitTargetSpellMissile(caster, spell->code, target, velocity, &ensnare_move);
+    if (!net) {
+        fprintf(stderr, "ensnare_execute: no edict for the net, bind lost\n");
+        return;
+    }
+    net->resources = rank;
+    G_LaunchMissile(net);
 }
 
 /* Name=Ensnare — bind; air takes Bena and lands via DataA/B (AB_UPDATE advances height). */
@@ -525,8 +551,8 @@ BZ_ABILITY_PROC(CAbilityEnsnare) {
         return true;
     }
     if (msg == A_EXECUTE) {
-        spellTarget_t target = call && call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
-        ensnare_execute(ent, target, call ? call->item : NULL);
+        if (!call || !call->item || !call->target || !call->target->entity) return false;
+        ensnare_execute(ent, call->target->entity, call->item);
         return true;
     }
     return CAbilitySimpleSpell(ent, msg, call);
