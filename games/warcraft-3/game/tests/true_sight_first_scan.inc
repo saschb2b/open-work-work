@@ -4,13 +4,16 @@ static void tsr_first_scan(uint32_t code) {
     tsr_setup(&fix, 16);
     fix.shade->unit_state->ranks[0].code = code;
     fix.shade->spawn_time = level.time = 1150;
-    T_ASSERT(!tsr_seen_at(&fix, 400));
+    fix.target->s.origin2.x = 400;
+    T_ASSERT(!S_UnitIsDetectedByPlayer(fix.target, 0));
     level.time = 1500;
-    T_ASSERT(!tsr_seen_at(&fix, 400));
+    G_RunTimers();
+    T_ASSERT(!S_UnitIsDetectedByPlayer(fix.target, 0));
     level.time = 1650;
-    T_ASSERT(!tsr_seen_at(&fix, 400));
+    T_ASSERT(S_UnitIsInvisibleToPlayer(fix.target, 0));
+    G_RunTimers();
     level.time = 1700;
-    T_ASSERT(tsr_seen_at(&fix, 400));
+    T_ASSERT(S_UnitIsDetectedByPlayer(fix.target, 0));
     T_ASSERT(!tsr_seen_at(&fix, 918));
     tsr_done(&fix);
 }

@@ -50,10 +50,13 @@ static void tsr_done(tsrFix_t *fix) { G_SetSLKRows("AbilityData", fix->old); fre
 
 static bool tsr_seen_at(tsrFix_t *fix, float distance) {
     fix->target->s.origin2 = (vec2_t){ distance, 0 };
+    level.time += 500;
+    G_RunTimers();
     return S_UnitIsDetectedByPlayer(fix->target, 0);
 }
 
 #include "true_sight_first_scan.inc"
+#include "true_sight_refresh.inc"
 
 TEST(wc3_true_sight_reach, a_shade_target_counts_its_collision) {
     tsrFix_t fix;

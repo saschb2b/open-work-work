@@ -155,6 +155,7 @@ TEST(wc3_spell, human_tower_magic_sentry_requires_research_and_shares_detection_
 	T_ASSERT(!S_OrderAttack(tower, fix.enemy));
 
 	G_SetPlayerTechResearched(&game.clients[0], magic_sentry_upgrade, 1);
+	G_RunTimers();
 	T_ASSERT(S_UnitIsDetectedByPlayer(fix.enemy, 0));
 	T_ASSERT(!S_UnitIsInvisibleToPlayer(fix.enemy, 0));
 	T_ASSERT(S_AttackCanTarget(tower, fix.enemy));
@@ -605,6 +606,7 @@ TEST(wc3_spell, goblin_land_mine_arms_and_transitions_to_viewer_specific_invisib
 	T_ASSERT(!S_UnitIsInvisibleToPlayer(mine, 0)); T_ASSERT(S_UnitIsInvisibleToPlayer(mine, 1));
 	fix.enemy->unit_state->ranks[0] = MAKE(heroability_t, .code = BZ_ATRU, .level = 1);
 	fix.enemy->s.origin2 = (vec2_t){ 100, 0 };
+	G_RunTimers();
 	T_ASSERT(S_UnitIsDetectedByPlayer(mine, 1)); T_ASSERT(!S_UnitIsInvisibleToPlayer(mine, 1));
 	T_ASSERT(!M_IsDead(mine)); /* detection does not arm/trigger before DataA */
 	ward_done(&fix);
@@ -842,7 +844,9 @@ TEST(wc3_spell, sentry_ward_cast_creates_owned_timed_ward_and_detects_hidden) {
 	T_ASSERT(ward->s.renderfx & RF_HIDDEN);
 	T_EQ(G_UnitStatusLevel(ward, BZ_BTLF), 1);
 	T_FEQ(ward->wait, BZ_SIGHT, .001f);
-	level.time += 600;
+	level.time += 500;
+	G_RunTimers();
+	level.time += 100;
 	T_ASSERT(S_UnitIsDetected(fix.enemy));
 	T_ASSERT(S_UnitIsDetectedByPlayer(fix.enemy, 0));
 	T_ASSERT(!S_UnitIsDetectedByPlayer(fix.enemy, 2));
@@ -862,8 +866,11 @@ TEST(wc3_spell, undead_true_sight_uses_authored_range) {
 	fix.enemy->s.origin2 = (vec2_t){ 250, 0 };
 	fix.enemy->s.renderfx |= RF_HIDDEN;
 	unit_addtimedstatus(fix.enemy, "Binv", 1, 5.0f);
+	G_RunTimers();
 	T_ASSERT(S_UnitIsDetectedByPlayer(fix.enemy, 0));
 	fix.enemy->s.origin2 = (vec2_t){ 300, 0 };
+	level.time += 500;
+	G_RunTimers();
 	T_ASSERT(!S_UnitIsDetectedByPlayer(fix.enemy, 0));
 	ward_done(&fix);
 }
@@ -879,7 +886,9 @@ TEST(wc3_spell, sentry_true_sight_makes_known_rf_hidden_invisibility_selectable_
 	T_ASSERT(!G_UnitCanBeSelected(&game.clients[0], fix.enemy));
 	T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_AEYE, &point));
 	T_ASSERT(!G_UnitCanBeSelected(&game.clients[0], fix.enemy));
-	level.time += 600;
+	level.time += 500;
+	G_RunTimers();
+	level.time += 100;
 	T_ASSERT(S_UnitIsDetectedByPlayer(fix.enemy, 0));
 	T_ASSERT(G_UnitCanBeSelected(&game.clients[0], fix.enemy));
 	ward_done(&fix);
@@ -907,7 +916,9 @@ TEST(wc3_spell, true_sight_snapshot_and_selection_are_viewer_local) {
 	T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_AEYE, &point));
 	state = fix.enemy->s; globals.CustomizeEntity(0, fix.enemy, &state);
 	T_ASSERT(state.renderfx & RF_HIDDEN);
-	level.time += 600;
+	level.time += 500;
+	G_RunTimers();
+	level.time += 100;
 	state = fix.enemy->s; globals.CustomizeEntity(0, fix.enemy, &state);
 	T_ASSERT(!(state.renderfx & RF_HIDDEN));
 	T_ASSERT(G_UnitCanBeSelected(&game.clients[0], fix.enemy));
@@ -933,7 +944,9 @@ TEST(wc3_spell, permanent_invisibility_blocks_hostile_acquisition_and_spell_targ
 
 	T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_AEYE, &point));
 	T_NULL(G_FindNearestEnemy(fix.caster, 128.0f));
-	level.time += 600;
+	level.time += 500;
+	G_RunTimers();
+	level.time += 100;
 	T_ASSERT(S_UnitHasInvisibilityState(fix.enemy));
 	T_ASSERT(!S_UnitIsInvisibleToPlayer(fix.enemy, 0));
 	T_ASSERT(G_FindNearestEnemy(fix.caster, 128.0f) == fix.enemy);
