@@ -1457,6 +1457,7 @@ typedef struct gtriggercondition_s {
 struct gtrigger_s {
     gTriggerAction_t *actions;
     gTriggerCondition_t *conditions;
+    uint32_t eval_count, exec_count; /* runtime counters for trigger dispatch and ResetTrigger */
     bool disabled;
     bool destroyed;        /* runtime only: DestroyTrigger ran; the slot may be reused (G_AllocJassTrigger) */
     uint32_t destroyed_at; /* level.time of DestroyTrigger */

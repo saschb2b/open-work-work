@@ -601,21 +601,16 @@ static void jass_free_coroutine(jasscoroutine_t *co) {
     jass_free(co);
 }
 
-static jassCoroutineframe_t *jass_coroutine_pushframe(jasscoroutine_t *co,
-                                                     JASSFRAMETYPE type,
-                                                     jassFunc_t const *func,
-                                                     token_t const *body,
-                                                     jassdict_t *locals) {
+static jassCoroutineframe_t *jass_coroutine_newframe(JASSFRAMETYPE type, jassFunc_t const *func,
+                                                    token_t const *body, jassdict_t *locals) {
     jassCoroutineframe_t *frame = JASSALLOC(jassCoroutineframe_t);
-    frame->type = type;
-    frame->func = func;
-    frame->body = body;
-    frame->pc = body;
-    frame->locals = locals;
-    frame->loop_count = 0;
-    frame->return_boolean = false;
-    frame->negate_condition = false;
-    frame->condition_mask = 0;
+    *frame = (jassCoroutineframe_t){ .type = type, .func = func, .body = body, .pc = body, .locals = locals };
+    return frame;
+}
+
+static jassCoroutineframe_t *jass_coroutine_pushframe(jasscoroutine_t *co, JASSFRAMETYPE type,
+                                                     jassFunc_t const *func, token_t const *body, jassdict_t *locals) {
+    jassCoroutineframe_t *frame = jass_coroutine_newframe(type, func, body, locals);
     ADD_TO_LIST(frame, co->frames);
     return frame;
 }
@@ -1455,12 +1450,29 @@ bool jass_evaluateplayerinteger(jass_t *j, jassFunc_t const *expr, player_t *pla
     return returned;
 }
 
-static void jass_executetriggercontext(jass_t *j, jassTriggerContextParams_t const *params, bool immediate) {
+typedef enum {
+    TRIGGER_ACTIONS_QUEUED,
+    TRIGGER_ACTIONS_INLINE,
+    TRIGGER_ACTIONS_SEQUENTIAL,
+} jassTriggerActionMode_t;
+
+static void jass_executetriggercontext(jass_t *j, jassTriggerContextParams_t const *params,
+                                      jassTriggerActionMode_t mode) {
     jasscoroutine_t *first = NULL, *last = NULL;
+    jassCoroutineframe_t **tail = NULL;
     if (!params->trigger) {
         return;
     }
     FOR_EACH_LIST(gTriggerAction_t, action, params->trigger->actions) {
+        /* ExecuteWait returns to the caller but runs the trigger's actions as one saveable sequence. */
+        if (mode == TRIGGER_ACTIONS_SEQUENTIAL) {
+            if (!action->func) continue;
+            if (tail) {
+                *tail = jass_coroutine_newframe(JASS_FRAME_FUNCTION, action->func, action->func->code, NULL);
+                tail = &(*tail)->next;
+                continue;
+            }
+        }
         player_t *player = params->event_player ? params->event_player : jass_eventplayer(params->unit);
         jasscoroutine_t *co = jass_startcoroutine(j, &MAKE(jassContext_t,
                                   .trigger = params->trigger,
@@ -1493,11 +1505,12 @@ static void jass_executetriggercontext(jass_t *j, jassTriggerContextParams_t con
         if (co) {
             if (!first) first = co;
             last = co;
+            if (mode == TRIGGER_ACTIONS_SEQUENTIAL) tail = &co->frames->next;
         }
     }
     /* Run only the coroutines created for this dispatch. Callbacks can mutate
      * the trigger's action list or append coroutines through nested executes. */
-    if (immediate) {
+    if (mode != TRIGGER_ACTIONS_QUEUED) {
         jass_t *root = jass_root(j);
         for (jasscoroutine_t *co = first; co;) {
             jasscoroutine_t *next = co->next;
@@ -1508,8 +1521,20 @@ static void jass_executetriggercontext(jass_t *j, jassTriggerContextParams_t con
     }
 }
 
+static void jass_executetriggerdirect(jass_t *j, trigger_t *trigger, edict_t *unit, jassTriggerActionMode_t mode) {
+    if (!trigger || trigger->destroyed) return;
+    /* A direct execute counts as a dispatch even with an empty list. It bypasses conditions and the disabled flag. */
+    trigger->eval_count++;
+    trigger->exec_count++;
+    jass_executetriggercontext(j, &(jassTriggerContextParams_t){ .trigger = trigger, .unit = unit }, mode);
+}
+
 void jass_executetrigger(jass_t *j, trigger_t *trigger, edict_t *unit) {
-    jass_executetriggercontext(j, &(jassTriggerContextParams_t){ .trigger = trigger, .unit = unit }, true);
+    jass_executetriggerdirect(j, trigger, unit, TRIGGER_ACTIONS_INLINE);
+}
+
+void jass_executetriggerwait(jass_t *j, trigger_t *trigger, edict_t *unit) {
+    jass_executetriggerdirect(j, trigger, unit, TRIGGER_ACTIONS_SEQUENTIAL);
 }
 
 static bool jass_calltriggercontext_ex(jass_t *j, jassTriggerContextParams_t const *params, bool immediate) {
@@ -1517,11 +1542,13 @@ static bool jass_calltriggercontext_ex(jass_t *j, jassTriggerContextParams_t con
      * evaluation/execution is separate: Blizzard.j queue helpers evaluate a
      * trigger before executing it, and maps can intentionally queue disabled
      * triggers for later scripted execution. */
-    if (!params->trigger || params->trigger->disabled)
+    if (!params->trigger || params->trigger->disabled || params->trigger->destroyed)
         return false;
+    params->trigger->eval_count++;
     if (!jass_evaluatetriggercontext(j, params, true))
         return false;
-    jass_executetriggercontext(j, params, immediate);
+    params->trigger->exec_count++;
+    jass_executetriggercontext(j, params, immediate ? TRIGGER_ACTIONS_INLINE : TRIGGER_ACTIONS_QUEUED);
     return true;
 }
 
