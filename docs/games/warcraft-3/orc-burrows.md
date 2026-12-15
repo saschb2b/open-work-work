@@ -89,11 +89,22 @@ centre line has priority. Hiding a passenger releases its square. The first four
 admissions now match 3.35, 3.75, 3.85 and 4.55 s, in order 1, 0, 2, 3.
 The native hold is continuous where retail has two pauses.
 
-On the second call Peon 0 is already inside the 208-unit circle. With Move at 11.95 s,
-retail shows three hidden at 12.05 and four at 12.10. Here both samples show four.
-Without Move both engines show four at 12.05. The two samples are in the same
-[timer pass](jass-timers.md) before the next entity update. Changing the boarding
-radius or adding a whole walk frame cannot reproduce this handoff.
+On the second call Peon 0 is already inside the 208-unit circle. Sample the order,
+facing and position every 0.01 s from 11.90 in `burrow-stations.j`. Move at 11.95
+turns the Peon east on the 11.97 update. It stays at (-16,-112). The call at 12.00
+returns with all four still visible and reading Board. The moving Peon turns back
+and is visible at 12.06, hidden at 12.07. Both engines now show three hidden at
+12.05 and four at 12.10. Omit Move and all four are hidden at 12.05.
+
+To isolate the turn, place idle Peons 160 away on the four axes, facing 0, 15, 45
+and 180 degrees off the direction to the Burrow. Call at 1.00 s. The first hidden
+samples at 0.01 s intervals are 1.03, 1.06, 1.06 and 1.18 in retail. Board checks
+facing before turning with the Peon's 0.6 radian turn rate. The displayed facing
+lags the gameplay turn. `S_FinishPointTurn` accounts for a point order replaced in
+the same frame. `s_cargo_turn.h` uses the ordinary Board movement record until its
+first distance sample. The [timer pass](jass-timers.md) rechecks the order and
+capacity at admission, so Stop can cancel it. A walker already approaching the
+entrance keeps its existing turn and lane checks. See `t_burrow_turn.inc`.
 
 **Script orders** ([#1764](https://github.com/saschb2b/open-work-work/issues/1764),
 `tools/parity/probes/burrow-stations.j`). In 1.29.2, `IssueImmediateOrder(burrow, "battlestations")` returned true

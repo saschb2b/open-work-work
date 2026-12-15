@@ -53,6 +53,7 @@ static void bbo_begin(bboWorld_t *w, float x) {
 static void bbo_end(bboWorld_t *w) { G_SetSLKRows("AbilityData", w->old), free_slk_rows(w->rows); }
 
 #include "t_burrow_reentry.inc"
+#include "t_burrow_turn.inc"
 
 /* The Burrow's own issued-order event is the first one queued by its order. */
 static void bbo_burrow_event_first(bboWorld_t *w, cstring_t order) {
