@@ -7,9 +7,8 @@
 
 #define ATL_PLAYER 2 // Computer slot
 
-/* The probes' trees but T5, which stood at (-768,320), as far as T6: retail put T6 first, the tie of a list order
- * not yet known (G_BotListTrees). Nearest first: T2, T4, T3, T6, T5, T1, T8, T7. */
-static float const atl_spots[][2] = {{-896, 0}, {0, -640}, {-576, -576}, {704, -192}, {-800, 320}, {320, -768},
+/* The probes' trees, including T5 and T6 at the same distance. The southern T6 comes first. */
+static float const atl_spots[][2] = {{-896, 0}, {0, -640}, {-576, -576}, {704, -192}, {-768, 320}, {320, -768},
                                      {-1024, -320}, {896, -512}};
 static edict_t *atl_trees[8];
 
@@ -69,6 +68,16 @@ static void atl_pass(edict_t *const *extra, uint32_t const *want, uint32_t count
         ++next;
     }
     T_EQ(next, count);
+}
+
+/* A crowded first pass can choose trees beyond the first eight created. */
+void test_twelve_trees(float const spots[12][2], uint32_t const *want) {
+    edict_t *extra[4];
+    atl_layout(spots);
+    for (uint32_t i = 8; i < 12; i++) extra[i - 8] = atl_tree(spots[i][0], spots[i][1]);
+    atl_workers(10);
+    atl_pass(extra, want, 10);
+    atl_end();
 }
 
 /* The flat-map range probes send ten Peasants in one pass, recording every target in order. */

@@ -125,11 +125,26 @@ starting Peasants, then new ones. The probe names are those of #1226's measureme
 | `treectlrefill` | Same kill as two nearer trees stand up | List made afresh, the turn going on at slot 6 |
 | `treeorder` | Plunder Isle's own forest | Same turn pattern; the list is the order below, not the 8 nearest |
 
-**Not reproduced: the list's own order (#1296).** In the probes with trees on the map's 64 grid the list is a valid binary min-heap
+**Equal distances at startup (#1296).** On the flat map above, record `EnumDestructablesInRect` over
+the square from (-1200,-1200) to (1200,1200) before starting the AI. At time zero the first eight
+trees from the enumeration won both the eight-tree and twelve-tree rings below. `G_BotTreeBefore`
+breaks distance ties in that order, including at the eighth slot. Compare 256-unit rows south to north,
+then columns west to east, then newest creation first within a cell. Use floor on world coordinates.
+The positions (320,448) and (448,320) switched order when creation was reversed. Across the row
+boundary (512,384) preceded (384,512) in either creation order. The original `treectl` pair T6 and
+T5 now works at the measured coordinates. Tests are in `t_ai_tree_ties.c` and `t_ai_tree_list.c`.
+
+The time of the first pass matters. Number the twelve trees in `treectlring` below from 1 in creation
+order. Starting the computer immediately gave 9, 10, 5, 8, 3, 2, 6, 7. Delaying only `StartMeleeAI`
+by three seconds gave 9, 10, 5, 11, 3, 2, 6, 12. Replacing the trees and workers after the first pass
+also gave that second list once the cursor was accounted for. Both lists had the same enumeration
+at tree creation. What changes between creation and the delayed pass is still open.
+
+**Remaining differences (#1296).** In the original Plunder Isle probes with trees on the map's 64 grid the list is a valid binary min-heap
 array (each slot nearer than its children), not always sorted; the trees moved onto that grid below break it: `treectl12` had T6 (832) before T3 (815). Plunder Isle left out a tree at 960
 and one at 995 while listing one at 1049. Building a heap capped at 8 from the trees in the order
 `EnumDestructablesInRect` returns them, in the doo file's order or in sorted grid scans, matched none of those. The
-enumeration retail uses is still unknown. `G_BotListTrees` keeps the 8 nearest, nearest first: it gives the same
+selection in those cases is still unknown. `G_BotListTrees` keeps the 8 nearest, nearest first: it gives the same
 list as retail on open ground with distinct distances, the case `t_ai_tree_list.c` covers.
 
 Three more runs (`treectlring`, `treectlring8a`, `treectlring8b` in `build/probe/run.py`) placed trees exactly 640
