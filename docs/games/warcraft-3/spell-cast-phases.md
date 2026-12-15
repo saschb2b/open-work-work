@@ -31,6 +31,13 @@ degrees off; the 11.7 degree tolerance holds for the facing the unit turns, not 
 
 ### Trigger events
 
+Avatar and Mirror Image end at the effect with just `SPELL_ENDCAST`. In the 1.29.2
+`hero-effects-human.j` and `hero-effects-orc.j` probes (#1709), mana was spent but
+the cooldown still read zero there. For these two unit spells, `spell_commit`
+leaves the timer to `spell_end_before_cooldown`, which runs the triggers before
+starting it. Divine Shield keeps its usual FINISH and cooldown at ENDCAST.
+Test both cast paths with `python3 tools/oww.py test wc3-engine 'wc3_spell_end_state.*'`.
+
 Measured with Divine Shield (instant), Storm Bolt (cast point and backswing) and Blizzard (a channel), Blizzard once
 run out and once stopped:
 

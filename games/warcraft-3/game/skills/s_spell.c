@@ -1146,6 +1146,22 @@ static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t co
     cast->point = st->type != SPELL_TARGET_NONE ? st->point : MAKE(vec2_t, 0);
 }
 
+/* #1709: both effects end the cast without FINISH. Starting the cooldown at
+ * commit exposed it to ENDCAST triggers, which read zero in 1.29.2. */
+static bool spell_cools_after_end(ability_t const *spell) {
+    return spell && (spell->proc == CAbilityAvatar || spell->proc == CAbilityMirrorImage);
+}
+
+/* Retire any cast thinker before running triggers that may order another spell. */
+static void spell_end_before_cooldown(edict_t *caster, uint32_t code, uint32_t level) {
+    uint32_t const serial = caster->serial;
+    spellTarget_t const none = { .type = SPELL_TARGET_NONE };
+    spell_publish_end(caster, code, &none);
+    G_RunEventsNow();
+    if (caster->inuse && caster->serial == serial && !G_IsDeferredFree(caster))
+        S_SpellStartCooldown(caster, code, level);
+}
+
 /* Pre-execute common work at the cast point, once the mana is paid: start cooldown, then Mana Flare probes. The cast
  * replaced the caster's older pending casts when it was accepted (spell_cast_thinker, spell_cast_now), not here, so an
  * ability committing from inside its own effect (Couple Instant) cannot free the thinker running it. */
@@ -1160,7 +1176,7 @@ static void spell_commit(edict_t *caster, uint32_t code, uint32_t level, edict_t
     if (code != MAKEFOURCC('A', 's', 'h', 'm') && code != MAKEFOURCC('A', 'h', 'i', 'd'))
         S_ShadowMeldBreak(caster);
     if (source_item) G_StartItemCooldown(caster, source_item, code, level);
-    else S_SpellStartCooldown(caster, code, level);
+    else if (!spell_cools_after_end(committed.ability)) S_SpellStartCooldown(caster, code, level);
     S_ManaFlareOnCast(caster, code, level);
 }
 
@@ -1731,7 +1747,9 @@ static bool spell_cast_now(spellCast_t const *c) {
     /* A channel's end fires its own (spell_channel_close), unless its EFFECT triggers cut it before it began; an item
      * whose use failed, or a cast its EFFECT triggers cut, was cut. A cut cast's order stands: 1.29.2's
      * IssueImmediateOrder returned true for a caster its EFFECT trigger killed. */
-    if (caster->inuse && (!(spell->flags & AB_CHANNEL) || take == SPELL_CUT))
+    if (caster->inuse && take == SPELL_TOOK && !c->item && spell_cools_after_end(spell))
+        spell_end_before_cooldown(caster, c->code, level);
+    else if (caster->inuse && (!(spell->flags & AB_CHANNEL) || take == SPELL_CUT))
         spell_publish_end(caster, c->code, take == SPELL_TOOK ? NULL : &st);
     return take != SPELL_REFUSED;
 }
@@ -1856,7 +1874,12 @@ static void spell_cast_resolve_none(edict_t *thinker, edict_t *caster) {
         spell_cast_drop(thinker);
         return;
     }
-    spell_execute_no_target(caster, item.code, level, cast->source_item);
+    bool const late = !cast->source_item && spell_cools_after_end(spell);
+    if (spell_execute_no_target(caster, item.code, level, cast->source_item) == SPELL_TOOK && late) {
+        G_FreeEdict(thinker);
+        spell_end_before_cooldown(caster, item.code, level);
+        return;
+    }
     spell_cast_after(thinker, caster);
 }
 
