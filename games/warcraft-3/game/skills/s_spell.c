@@ -1773,8 +1773,17 @@ static bool spell_cast_begin(spellCast_t const *c) {
      * Avatar, Wind Walk, Divine Shield, War Stomp: hero-morphs.j, instant-cast-order.j); the order natives published it
      * after the cast returned, behind the events an instant cast had already run (spell_effect_due). An order given
      * through the natives is the one issued, also for a computer's cast: a Gargoyle's `unstoneform`, not `stoneform`. */
-    if (c->order) G_PublishIssuedImmediateOrder(c->caster, G_OrderId(c->order), c->caster->s.player, c->order);
-    else if (spell_issuer == c->caster) S_SpellPublishOrder(c->caster, c->code, S_AbilityOrder(c->caster, c->code), &aim);
+    if (c->order) {
+        uint32_t const id = G_OrderId(c->order);
+        G_PublishIssuedImmediateOrder(c->caster, id, c->caster->s.player, c->order);
+        if (spell->proc == CAbilityAncestralSpirit) {
+            abilityitem_t item = { .code = c->code, .ability = spell };
+            edict_t *corpse = S_AncestralSpiritTarget(c->caster, &item, false);
+            if (corpse) G_PublishIssuedTargetOrder(c->caster, id, corpse, c->caster->s.player, c->order);
+        }
+    } else if (spell_issuer == c->caster) {
+        S_SpellPublishOrder(c->caster, c->code, S_AbilityOrder(c->caster, c->code), &aim);
+    }
     if (!spell_cast_ms(c->caster, c->code, c->item, false) && !spell_cast_ms(c->caster, c->code, c->item, true) &&
         spell_cast_faces(c->caster, c->code, at))
         return spell_cast_now(c);
@@ -1817,6 +1826,13 @@ void S_SpellInterrupt(edict_t *unit) { spell_interrupter = unit, spell_interrupt
  * (spell_issue_order): every cast `unit` starts until S_SpellIssues(NULL) publishes it (#872). */
 void S_SpellIssues(edict_t *unit) { spell_issuer = unit; }
 
+/* Use the same reach when accepting an aimed order and when checking each step of the walk (#2249). */
+static float spell_unit_reach(ability_t const *spell, edict_t *caster, edict_t *target, float range) {
+    if (spell->proc == CAbilityAncestralSpirit && range > 0)
+        return range + MAX(0.0f, caster->collision) + MAX(0.0f, target->collision);
+    return range;
+}
+
 /* The range a cast must reach: the approach's, Eat Tree's to the tree's edge. Force of Nature has no custom
  * approach-range override. */
 static float spell_cast_range(edict_t *caster, uint32_t code) {
@@ -1852,7 +1868,7 @@ static void spell_cast_resolve_unit(edict_t *thinker, edict_t *target, bool appr
     edict_t *caster = S_SpellChannelOwner(thinker);
     uint32_t const code = thinker->class_id, level = S_SpellLevel(caster, code);
     ability_t const *spell = S_SpellAbilityForCode(code);
-    float const range = spell_cast_range(caster, code);
+    float const range = spell_unit_reach(spell, caster, target, spell_cast_range(caster, code));
     abilityitem_t item = { .code = code, .ability = spell };
     spellTarget_t st = { .type = SPELL_TARGET_UNIT, .entity = target };
 
@@ -3064,7 +3080,7 @@ static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *uni
     if (!aimed && S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT &&
         S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT_OR_POINT)
         return false;
-    range = S_SpellRange(code, level);
+    range = spell_unit_reach(spell, caster, unit, S_SpellRange(code, level));
     if (!spell_validate(NULL, caster, code, level, unit, 0.0f, NULL) ||
         !S_SpellAllowsTarget(code, caster, unit)) return false;
     /* Fix (#1446): an order at a unit its player cannot see was taken and walked to it. 1.29.2 refuses it, as it
