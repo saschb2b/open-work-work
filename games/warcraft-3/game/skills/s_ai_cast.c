@@ -897,6 +897,14 @@ static void ai_hit_reply(edict_t *unit, edict_t *attacker, uint32_t code) {
     S_SpellIssues(NULL);
 }
 
+/* #1247. A Rock Golem called by a camp mate throws from its acquisition position. Waiting for its
+ * own scan let it walk into acquisition range before throwing, then reacquire a Peasant 550 or 575 away. */
+void S_TryCampOpener(edict_t *unit, edict_t *target) {
+    if (unit->class_id != MAKEFOURCC('n','g','s','t') || !ai_cast_policy_unit(unit) ||
+        S_UnitAttackTarget(unit) != target || !ai_boulder_life(target) || !ai_camp_support(unit, target)) return;
+    ai_hit_reply(unit, target, MAKEFOURCC('A','C','t','b'));
+}
+
 /* #581. The Walker tries every two seconds, even in an attack windup. Acquisition turns can miss
  * the whole window, so take this turn in the ability update, before the attack advances. */
 void S_AIAncestralSpirit(edict_t *unit) {

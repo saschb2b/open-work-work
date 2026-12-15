@@ -184,6 +184,27 @@ From 585 east, walking northwest, west or southwest gave the same split at noon.
 each route drew a throw even with an explicit order on the troll. Both units walking east out of
 contact drew none; native creeps still acquire them (#1201). Prior alertness is still approximated from the hour and sleep permission.
 
+**Reacquisition after a camp alert (#1247).** Run
+`python3 tools/oww.py parity tools/parity/probes/golem-reacquire.j --record --timeout 120`.
+On Lost Temple at noon, the Berserker stands (100, −100) from the Rock Golem. Both have acquisition 500.
+A Peasant appears on Hold Position 0.5 s later. Count only the golem's acquisitions of that Peasant, target
+orders 852252 on it and attack starts against it over 3.5 s. Check the actual spawn offsets first.
+
+| Peasant offset east | Retail 1.29.2 acquisitions / orders / swings | Engine before | Engine after |
+| --- | --- | --- | --- |
+| 450, 500 | 1 / 0 / 2 | 2 / 1 / 1 | 2 / 1 / 1 |
+| 475, 525 | 2 / 1 / 1 | 2 / 1 / 1 | 2 / 1 / 1 |
+| 550, 575 | 1 / 1 / 0 | 2 / 1 / 1 | 1 / 1 / 0 |
+
+Two independent paths caused the distant chase. A golem alerted by a camp mate waited for its own scan
+and could walk into range before throwing. `S_TryCampOpener` gives Hurl Boulder its turn at first contact.
+Even without moving, the golem's next `G_CreepGuardTick` could treat the Peasant's unreachable Hold Position
+attack as an assault on its camp. `creep_guard_is_assailant` now checks weapon reach for held attackers.
+The ordinary post-cast acquisition scan still runs. See `t_camp_boulder_acquire.c`.
+
+The original report saw throws at 450 and 500 too. Both retail repeats here went straight to melee there.
+These rows do not establish a distance rule for choosing the opening spell.
+
 **A creep's Sleep (#1247, #1684).** Both ROC and TFT list `ACsl` with implementation code `AUsl`
 (`python3 tools/oww.py data slk AbilityData ACsl code`, repeat with `--roc`). The AI used to compare
 only that implementation with `ACsl`, so stock creeps bypassed the check and slept a lone enemy on
