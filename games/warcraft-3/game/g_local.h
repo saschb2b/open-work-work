@@ -5306,7 +5306,6 @@ bool G_ActorRemoveSkill(edict_t *, uint32_t);
 bool G_ActorSetSkillPermanent(edict_t *, uint32_t, bool);
 bool G_ActorSkillPermanent(edict_t *, uint32_t);
 bool G_ActorSkillRemoved(edict_t const *, uint32_t);
-void G_FreeActorSkills(edict_t *);
 bool S_GoldMineIsMine(edict_t const *);
 bool S_GoldMineIsOverlay(edict_t const *);
 bool S_UnitTypeIsGoldMine(uint32_t);
