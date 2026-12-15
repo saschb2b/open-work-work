@@ -116,7 +116,7 @@ static bool check_variable(jassCheck_t const *c, cstring_t name) {
 /* A function by name, called with args arguments, or referred to (function Name) when args is NULL. */
 static void check_function(jassCheck_t *c, token_t const *t, token_t const *args, bool call) {
     jassSym_t const *s = check_slot(c, t->primary);
-    /* VM_EvalCall also accepts the host's registered natives. A code reference needs a script declaration. */
+    /* A call also accepts the host's registered natives. A code reference needs a script declaration. */
     if (!s->name && c->vm && (jass_hasfunction(c->vm, t->primary) || (call && jass_hasnative(c->vm, t->primary))))
         return;
     if (!s->name || s->kind != SYM_FUNCTION) check_error(c, JASS_ERR_UNDECLARED, t->line, t->primary);

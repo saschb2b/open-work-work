@@ -9,7 +9,6 @@
 #include "jvm.h"
 #include "jparser.h"
 
-//#define DEBUG_JASS
 
 #define JASS_CONSTANT  "constant"
 #define JASS_ARRAY     "array"
@@ -30,6 +29,7 @@
 #define BZ_JASS_SNAPSHOT_UNINITIALIZED 3 // tag; an unassigned local, with no payload
 #define BZ_JASS_SNAPSHOT_MAX_COUNT (1u << 20) // records; bounds allocations and list walks from corrupt snapshots
 #define BZ_JASS_SNAPSHOT_MAX_STRING (1u << 20) // bytes; bounds strings from corrupt snapshots
+#define BZ_JASS_NATIVE_DEPTH_LIMIT 256u
 _Static_assert(BZ_JASS_LANES < 32, "lane masks are uint32_t");
 
 typedef struct {
@@ -91,15 +91,12 @@ typedef struct {
     jass_rterror(j, loop_message); \
 } while (0)
 #define JASSALLOC(type) jass_alloc(sizeof(type))
-#define BZ_JASS_REQUIRE_STACK(j) if (j->num_stack >= MAX_JASS_STACK) jass_rterror(j, "stack overflow")
 
 static void jass_setnull(jassVar_t *var);
 static void jass_deletedict(jassdict_t *dict);
 
 #define JASS_ADD_STACK(j, VAR, TYPE) \
-BZ_JASS_REQUIRE_STACK(j); \
-jassVar_t *VAR = &j->stack[j->num_stack++]; \
-memset(VAR, 0, sizeof(*VAR)); \
+jassVar_t *VAR = jass_stack_push(j); \
 VAR->type = &jass_types[TYPE];
 
 static void jass_store_value(jassVar_t *var, void const *value, uint32_t size) {
@@ -199,7 +196,7 @@ static jassFunc_t const *find_function(jass_t const *j, cstring_t name);
 static jassVar_t *find_global(jass_t const *j, cstring_t name);
 static void eval_SINGLETOKEN(jass_t *j, token_t const *token);
 static void eval_VARDECL(jass_t *j, token_t const *token);
-void eval_TOKENS(jass_t *j, token_t const *token);
+static void eval_TOKENS(jass_t *j, token_t const *token);
 static void jass_copy(jass_t *j, jassVar_t *var, jassVar_t const *other);
 void jass_setreturn(jass_t *j);
 static void jass_doreturn(jass_t *j, token_t const *body, jassFunc_t const *func);
@@ -213,6 +210,19 @@ static jassType_t const *get_base_type(jassType_t const *type);
 static jassVar_t *ensure_array_value(jass_t *j, jassVar_t *dest, uint32_t index);
 static void jass_discard(jass_t *j, uint32_t count);
 static float jass_numbervalue(jassVar_t const *var);
+static void jass_unwindeval(jass_t *j, uint32_t depth);
+static void jass_freeeval(jass_t *j);
+static uint32_t jass_execute_function(jass_t *j, uint32_t args, jassFunc_t const *func);
+static uint32_t jass_native_call(jass_t *j, uint32_t args);
+
+static uint32_t jass_finishcall(jass_t *j, uint32_t base, uint32_t previous, uint32_t ret) {
+    uint32_t const first = j->num_stack - ret;
+    for (uint32_t i = base; i < first; i++) jass_setnull(jass_slot(j, i));
+    if (first != base) FOR_LOOP(i, ret) *jass_slot(j, base + i) = *jass_slot(j, first + i);
+    j->num_stack = base + ret;
+    j->stack_base = previous;
+    return ret;
+}
 
 /* =========================================================================
  * Host interface
@@ -423,7 +433,7 @@ static bool var_eq(jassVar_t const *a, jassVar_t const *b, bool approximate) {
         case jasstype_string: return !strcmp(a->value, b->value);
         case jasstype_boolean: return !memcmp(a->value, b->value, sizeof(bool));
         case jasstype_code: return !memcmp(a->value, b->value, sizeof(handle_t));
-        case jasstype_cfunction: return !memcmp(a->value, b->value, sizeof(handle_t));
+        case jasstype_cfunction: return a->cfunction == b->cfunction;
         case jasstype_handle:
             /* One edict, two lifetimes: a removed unit is not the unit that took its slot. */
             if (a->value == b->value) return (a->ref ? a->ref->serial : 0) == (b->ref ? b->ref->serial : 0);
@@ -587,7 +597,7 @@ void jass_haltevents(jass_t *j)    { jass_root(j)->halt_events = true; }
 static void jass_free_frame(jasscoroutine_t *co, jassCoroutineframe_t *frame) {
     if (frame->locals) {
         FOR_LOOP(i, co->state->num_stack)
-            if (co->state->stack[i].env.locals == frame->locals) co->state->stack[i].env.locals = NULL;
+            if (jass_slot(co->state, i)->env.locals == frame->locals) jass_slot(co->state, i)->env.locals = NULL;
         jass_deletedict(frame->locals);
     }
     jass_free(frame);
@@ -599,7 +609,9 @@ static void jass_free_coroutine(jasscoroutine_t *co) {
         jass_free_frame(co, co->frames);
         co->frames = next;
     }
-    FOR_LOOP(i, co->state->num_stack) jass_setnull(co->state->stack + i);
+    FOR_LOOP(i, co->state->num_stack) jass_setnull(jass_slot(co->state, i));
+    jass_freeeval(co->state);
+    jass_stack_trim(co->state, 0);
     SAFE_DELETE(co->state, jass_free);
     jass_free(co);
 }
@@ -642,7 +654,7 @@ static jassCoroutineframe_t *jass_coroutine_functionframe(jasscoroutine_t *co) {
 static void jass_coroutine_useframe(jass_t *j, jasscoroutine_t *co) {
     jassCoroutineframe_t *frame = jass_coroutine_functionframe(co);
     if (j->num_stack && frame) {
-        j->stack[0].env.locals = frame->locals;
+        jass_slot(j, 0)->env.locals = frame->locals;
     }
 }
 
@@ -671,13 +683,22 @@ static jassdict_t *jass_coroutine_buildlocals(jass_t *j, jassFunc_t const *func,
  * Coroutine lifecycle
  * ========================================================================= */
 
+static void jass_reset_cloned_state(jass_t *state) {
+    state->stack_pages = NULL;
+    state->stack_pages_used = state->stack_pages_capacity = 0;
+    state->num_stack = state->stack_base = 0;
+    state->eval_page = NULL;
+    state->eval_depth = 0;
+    state->native_depth = 0;
+    state->coroutines = state->coroutine_tail = NULL;
+    state->current_coroutine = NULL;
+}
+
 jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context) {
     jass_t *root = jass_root(j);
     jass_t *co_state = JASSALLOC(jass_t);
     memcpy(co_state, root, sizeof(jass_t));
-    memset(co_state->stack, 0, sizeof(co_state->stack));
-    co_state->stack_pointer = co_state->stack;
-    co_state->num_stack = 0;
+    jass_reset_cloned_state(co_state);
     co_state->context = *context;
     /* Event-response state and GetLocalPlayer() selection are independent.
      * Nested TriggerExecute/ExecuteFunc calls inherit the event response from
@@ -699,8 +720,6 @@ jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context) {
         co_state->context.region = jass_getcontext(j)->region;
     }
     co_state->root = root;
-    co_state->coroutines = co_state->coroutine_tail = NULL;
-    co_state->current_coroutine = NULL;
 
     jasscoroutine_t *co = JASSALLOC(jasscoroutine_t);
     co->state = co_state;
@@ -900,8 +919,9 @@ static jmp_buf *jass_errorboundary(jass_t *root) {
 /* Put back what an evaluation (jass_evaluatecode) changed on its caller's state: the stack above the caller's frame
  * (already empty unless an error skipped the pops), the context and the current unit. */
 static void jass_leavefilter(jassfilterframe_t const *f) {
+    jass_unwindeval(f->state, f->eval_depth);
     jass_discard(f->state, f->state->num_stack - f->num_stack);
-    f->state->stack_pointer = f->stack_pointer, f->state->context = f->context, currentunit = f->unit;
+    f->state->stack_base = f->stack_base, f->state->context = f->context, currentunit = f->unit;
 }
 
 void jass_rterror(jass_t *j, cstring_t message) {
@@ -1039,15 +1059,17 @@ static void jass_coroutine_return(jasscoroutine_t *co) {
 
 static void jass_resumecoroutine(jasscoroutine_t *co) {
     jass_t *j = co->state;
+    jass_t *root = jass_root(j);
+    uint32_t const native_depth = root->native_depth;
 
     if (!j->num_stack) {
         jass_pushfunction(j, j->context.func);
-        j->stack_pointer = &j->stack[0];
-        j->stack[0].env.done = false;
-        j->stack[0].env.returnstack = -1;
+        j->stack_base = 0;
+        jass_slot(j, 0)->env.done = false;
+        jass_slot(j, 0)->env.returnstack = -1;
     }
     /* A thread started inside one player's branch (TriggerExecute there) runs for that player alone. */
-    j->stack[0].env.lane_frame = currentplayer != NULL;
+    jass_slot(j, 0)->env.lane_frame = currentplayer != NULL;
 
     /* Establish the runtime-error abort boundary for this resume. */
     co->rterror_jmp_set = true;
@@ -1055,6 +1077,9 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
         /* jass_rterror() jumped here — mark coroutine done and return. */
         co->rterror_jmp_set = false;
         co->done = true;
+        root->native_depth = native_depth;
+        jass_discard(j, j->num_stack - 1);
+        jass_freeeval(j);
         return;
     }
 
@@ -1159,7 +1184,7 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
                 {
                     jassCoroutineframe_t *fn_frame = jass_coroutine_functionframe(co);
                     if (fn_frame) {
-                        fn_frame->locals = j->stack[0].env.locals;
+                        fn_frame->locals = jass_slot(j, 0)->env.locals;
                     }
                 }
                 break;
@@ -1241,6 +1266,8 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
     }
     jass_busyenter();
     jass_resumecoroutine(co);
+    jass_freeeval(co->state);
+    jass_stack_trim(co->state, co->state->num_stack);
     jass_busyleave();
     /* A coroutine can change bj_forLoopAIndex after dispatch and before it
      * yields. Keep that live value as its resume state; the dispatch-time
@@ -1316,7 +1343,8 @@ void jass_runevents(jass_t *j) {
 static bool jass_evaluatecode(jass_t *j, jassFunc_t const *code, jassEvaluation_t *e) {
     jass_t *root = jass_root(j);
     jassfilterframe_t frame = { .prev = root->filters, .state = j, .boundary = jass_errorboundary(root),
-        .context = j->context, .stack_pointer = j->stack_pointer, .num_stack = j->num_stack, .unit = currentunit };
+        .context = j->context, .stack_base = j->stack_base, .eval_depth = j->eval_depth,
+        .num_stack = j->num_stack, .unit = currentunit };
     root->filters = &frame;
     j->context = e->context, currentunit = e->unit;
     jass_pushfunction(j, code);
@@ -1704,14 +1732,14 @@ uint32_t jass_top(jass_t *j) {
 }
 
 jassVar_t *jass_topvalue(jass_t *j) {
-    return j->stack + jass_top(j);
+    return jass_slot(j, jass_top(j));
 }
 
 jassVar_t *jass_stackvalue(jass_t *j, int index) {
     if (index < 0) {
-        return j->stack + (j->num_stack + index);
+        return jass_slot(j, j->num_stack + index);
     } else {
-        return j->stack_pointer + index;
+        return jass_slot(j, j->stack_base + index);
     }
 }
 
@@ -1844,6 +1872,8 @@ void jass_copy(jass_t *j, jassVar_t *var, jassVar_t const *other) {
             jass_copy(j, &var->lanes[k], &other->lanes[k]);
         }
         return;
+    } else if (jass_getvarbasetype(var) == jasstype_cfunction) {
+        var->cfunction = other->cfunction;
     } else if (!other->value) {
         return;
     } else switch (jass_getvarbasetype(var)) {
@@ -1881,7 +1911,6 @@ void jass_copy(jass_t *j, jassVar_t *var, jassVar_t const *other) {
             jass_store_value(var, other->value, strlen((char *)other->value)+1);
             break;
         case jasstype_code:
-        case jasstype_cfunction:
             var->value = other->value;
             break;
         default:
@@ -1978,7 +2007,7 @@ uint32_t jass_pushstring(jass_t *j, cstring_t value) {
 
 uint32_t jass_pushcfunction(jass_t *j, jassCFunction_t func) {
     JASS_ADD_STACK(j, var, jasstype_cfunction);
-    jass_store_value(var, &func, sizeof(jassCFunction_t));
+    var->cfunction = func;
     return 1;
 }
 
@@ -2005,9 +2034,7 @@ uint32_t jass_pushvalue(jass_t *j, jassVar_t const *other) {
         return jass_pushnull(j);
     }
     jassType_t const *type = other->type;
-    BZ_JASS_REQUIRE_STACK(j);
-    jassVar_t *var = &j->stack[j->num_stack++];
-    memset(var, 0, sizeof(*var));
+    jassVar_t *var = jass_stack_push(j);
     var->type = type;
     jass_copy(j, var, other);
     return 1;
@@ -2031,12 +2058,12 @@ static jassVar_t *jass_handlebucket(jass_t *root, int32_t id) {
  * group pool never got a group back. The id is the one GetHandleId gives, except for an enum.
  * TODO: H2I of an enum gives its handle number, not its integer as GetHandleId does (issue #836), so I2H finds the enum
  * again without colliding with a unit of that number; retail's I2H of an enum is not measured. */
-static void jass_doreturn(jass_t *j, token_t const *body, jassFunc_t const *func) {
+static void jass_finishreturn(jass_t *j, uint32_t count, jassFunc_t const *func) {
     jass_t *const root = jass_root(j);
     jassType_t const *want;
     jassVar_t *top, *slot;
     int32_t id;
-    if (jass_dotoken(j, body) != 1 || !func || !func->returns) return;
+    if (count != 1 || !func || !func->returns) return;
     want = get_base_type(func->returns), top = jass_topvalue(j);
     if (want == &jass_types[jasstype_integer] && jass_getvarbasetype(top) == jasstype_handle) {
         id = top->value ? jass_host.HandleId(top->value) : 0;
@@ -2056,6 +2083,10 @@ static void jass_doreturn(jass_t *j, token_t const *body, jassFunc_t const *func
         if (slot) jass_pushvalue(j, slot);
         else jass_pushnull(j);
     }
+}
+
+static void jass_doreturn(jass_t *j, token_t const *body, jassFunc_t const *func) {
+    jass_finishreturn(j, jass_dotoken(j, body), func);
 }
 
 int32_t jass_checkinteger(jass_t *j, int index) {
@@ -2209,8 +2240,7 @@ bool jass_popboolean(jass_t *j) {
     return value;
 }
 
-/* Array indices. VM_EvalArrayAccess and jass_set_array_value split a per-player first index per player; a nested
- * dimension does not and reads it as 0. */
+/* The evaluator splits a per-player index into separate reads or writes. A nested write index is read as zero. */
 static int32_t jass_popinteger(jass_t *j) {
     if (jass_topvalue(j)->lanes)
         jass_perplayerlimit("array index", "of a nested dimension differs per player; read as 0");
@@ -2303,20 +2333,6 @@ uint32_t jass_pushlocalplayer(jass_t *j) {
 }
 
 /* Evaluate an expression once in each player's context and gather the answers into one per-player value. */
-static uint32_t jass_evalperplayer(jass_t *j, token_t const *token, uint32_t (*eval)(jass_t *, token_t const *)) {
-    player_t *const previous = currentplayer;
-    jassVar_t built = { 0 };
-    FOR_LOOP(k, BZ_JASS_LANES) {
-        if (!jass_enterlane(k)) continue;
-        uint32_t const count = eval(j, token);
-        if (!count) jass_pushnull(j);
-        jass_poplane(j, &built, k);
-        if (count > 1) jass_discard(j, count - 1);
-    }
-    currentplayer = previous;
-    return jass_pushlanes(j, &built);
-}
-
 static uint32_t jass_popmask(jass_t *j) {
     uint32_t const mask = jass_truthmask(jass_topvalue(j));
     jass_discard(j, 1);
@@ -2359,7 +2375,7 @@ static void jass_assign(jass_t *j, jassVar_t *dest, jassVar_t const *src, bool l
 }
 
 static bool jass_hasperplayerargs(jass_t *j, uint32_t args) {
-    FOR_LOOP(i, args) if (j->stack[j->num_stack - args + i].lanes) return true;
+    FOR_LOOP(i, args) if (jass_slot(j, j->num_stack - args + i)->lanes) return true;
     return false;
 }
 
@@ -2373,12 +2389,12 @@ static uint32_t jass_callperplayer(jass_t *j, uint32_t args, cstring_t name) {
     jassVar_t built = { 0 };
     bool addressed = false;
     FOR_LOOP(i, args) {
-        jassVar_t const *arg = &j->stack[base + 1 + i];
+        jassVar_t const *arg = jass_slot(j, base + 1 + i);
         if (arg->lanes && arg->type && !strcmp(arg->type->name, "player")) addressed = true;
     }
     FOR_LOOP(k, BZ_JASS_LANES) {
         if (!jass_enterlane(k)) continue;
-        FOR_LOOP(i, args + 1) jass_pushvalue(j, &j->stack[base + i]);
+        FOR_LOOP(i, args + 1) jass_pushvalue(j, jass_slot(j, base + i));
         uint32_t const count = jass_call(j, args);
         if (!count) continue;
         jass_poplane(j, &built, k);
@@ -2491,53 +2507,13 @@ uint32_t VM_EvalIdentifier(jass_t *j, token_t const *token) {
 }
 
 /* Resolve every authored dimension through the VM's existing nested sparse-array representation. */
-static jassVar_t *jass_array_value(jass_t *j, jassVar_t *var, token_t const *token) {
-    while (token) {
-        /* Evaluate before asserting: release builds must not erase the VM operation. */
-        uint32_t count = jass_dotoken(j, token->index);
-        if (count != 1) jass_pushnull(j);
-        int32_t const index = jass_popinteger(j);
-        var = var && index >= 0 ? ensure_array_value(j, var, index) : NULL;
-        token = token->body;
-    }
-    return var;
-}
-
-/* An index that differs per player (players[GetPlayerId(GetLocalPlayer())]) reads each player's own element. */
-uint32_t VM_EvalArrayAccess(jass_t *j, token_t const *token) {
-    token_t const *const access = token;
-    uint32_t count = jass_dotoken(j, token->index);
-    if (count != 1) { jass_pushnull(j); }
-    if (jass_topvalue(j)->lanes) {
-        jass_discard(j, 1);
-        return jass_evalperplayer(j, access, VM_EvalArrayAccess);
-    }
-    int32_t index_val = jass_popinteger(j);
-    jassVar_t *var = find_dict(jass_stackvalue(j, 0)->env.locals, token->primary);
-    if (!var) var = find_global(j, token->primary);
-    if (!var) return jass_pushnull(j);
-    jassVar_t null_value = { .type = var->type };
-    jassVar_t const *item = index_val >= 0 ? find_array_value(var, index_val) : NULL;
-    while (token->body) {
-        count = jass_dotoken(j, token->body->index);
-        if (count != 1) jass_pushnull(j);
-        if (jass_topvalue(j)->lanes) {
-            jass_discard(j, 1);
-            return jass_evalperplayer(j, access, VM_EvalArrayAccess);
-        }
-        int32_t nested_index = jass_popinteger(j);
-        item = item && nested_index >= 0 ? find_array_value(item, nested_index) : NULL;
-        token = token->body;
-    }
-    if (item) {
-        jass_pushvalue(j, item);
-        return 1;
-    }
-    switch (jass_getvarbasetype(&null_value)) {
-        case jasstype_integer: return jass_pushinteger(j, 0);
-        case jasstype_real: return jass_pushnumber(j, 0.0f);
-        case jasstype_boolean: return jass_pushboolean(j, false);
-        default: jass_pushvalue(j, &null_value); return 1;
+static void jass_push_array_default(jass_t *j, jassType_t const *type) {
+    jassVar_t const value = { .type = type };
+    switch (jass_getvarbasetype(&value)) {
+        case jasstype_integer: jass_pushinteger(j, 0); break;
+        case jasstype_real: jass_pushnumber(j, 0.0f); break;
+        case jasstype_boolean: jass_pushboolean(j, false); break;
+        default: jass_pushvalue(j, &value); break;
     }
 }
 
@@ -2560,11 +2536,11 @@ static void jass_rawcode_swap_var(jassVar_t *var, bool order) {
     if (!order || value >= 0x01000000u) *(uint32_t *)var->value = jass_rawcode_swap(value);
 }
 
-static void jass_rawcode_swap_args(jass_t *j, jassVar_t *args, uint32_t mask, uint32_t order_mask) {
+static void jass_rawcode_swap_args(jass_t *j, uint32_t base, uint32_t mask, uint32_t order_mask) {
     for (uint32_t i = 0; i < 31; i++) {
         if (!((mask | order_mask) & (1u << i))) continue;
-        if (args + i >= j->stack + j->num_stack) break;
-        jass_rawcode_swap_var(args + i, !(mask & (1u << i)));
+        if (base + i >= j->num_stack) break;
+        jass_rawcode_swap_var(jass_slot(j, base + i), !(mask & (1u << i)));
     }
 }
 
@@ -2590,114 +2566,6 @@ uint32_t VM_EvalFourCC(jass_t *j, token_t const *token) {
  * `u != null and GetUnitTypeId(u) == 'hfoo'` never calls the native with null. They were __and/__or operator
  * calls before, which evaluated both operands first. A missing value reads as false, as a null argument did there.
  * Per-player operands combine per player; the right one runs once when any player's result is still open. */
-static uint32_t VM_EvalLogic(jass_t *j, token_t const *token) {
-    bool const is_or = !strcmp(token->primary, "__or");
-    uint32_t const decided = is_or ? BZ_JASS_ALL_LANES : 0;
-    uint32_t left, right;
-    if (!jass_dotoken(j, token->args)) jass_pushnull(j);
-    if ((left = jass_popmask(j)) == decided) return jass_pushboolean(j, is_or);
-    if (!jass_dotoken(j, token->args->next)) jass_pushnull(j);
-    right = jass_popmask(j);
-    return jass_pushmask(j, is_or ? left | right : left & right);
-}
-
-uint32_t VM_EvalCall(jass_t *j, token_t const *token) {
-    jassFunc_t const *f = NULL;
-    jassCFunction_t cf = NULL;
-    uint32_t stacksize = j->num_stack;
-    if (!strcmp(token->primary, "CommentString") && token->args) {
-        fprintf(stdout, "%s\n", token->args->primary);
-        return 0;
-    } else if ((f = find_function(j, token->primary))) {
-        /* An unresolved native used to execute as an empty JASS function, hiding missing engine behavior. */
-        if (f->native && !f->nativefunc) {
-            jass_missingcall(j, f->name, true);
-            return 0;
-        }
-        uint32_t args = 0;
-        jass_pushfunction(j, f);
-        FOR_EACH_LIST(token_t, arg, token->args) {
-            if (!jass_dotoken(j, arg)) {
-                jass_pushnull(j);
-            }
-            args++;
-        }
-#ifdef WC3_TRACE_AI
-        if (!strcmp(token->primary, "PrepSuicideOnPlayer") && jass_host.FunctionTrace)
-            jass_host.FunctionTrace(j, jass_root(j)->current_coroutine,
-                                    token->primary, "expression_enter");
-#endif
-        /* A script function takes per-player arguments into its locals and runs once. */
-        if (f->nativefunc && jass_hasperplayerargs(j, args)) jass_callperplayer(j, args, f->name);
-        else jass_call(j, args);
-#ifdef WC3_TRACE_AI
-        if (!strcmp(token->primary, "PrepSuicideOnPlayer") && jass_host.FunctionTrace) {
-            jasscoroutine_t *co = jass_root(j)->current_coroutine;
-            if (co && co->yielded) {
-                jass_host.FunctionTrace(j, co, token->primary, "expression_yielded");
-            } else {
-                bool result = j->num_stack > stacksize && jass_toboolean(j, -1);
-                jass_host.FunctionTrace(j, co, token->primary,
-                                        result ? "expression_return_true" : "expression_return_false");
-            }
-        }
-#endif
-        return j->num_stack - stacksize;
-    } else if ((cf = find_cfunction(j, token->primary))) {
-        uint32_t args = 0, mask = 0, order_mask = 0;
-        jass_pushcfunction(j, cf);
-        FOR_EACH_LIST(token_t, arg, token->args) {
-            if (!jass_dotoken(j, arg)) {
-                jass_pushnull(j);
-            }
-            args++;
-        }
-        /* A native the scripts do not declare is bound by name here; it needs the
-         * same rawcode conversion as a declared one. */
-        if (jass_rawcode_lookup(token->primary, &mask, &order_mask))
-            jass_rawcode_swap_args(j, &j->stack[j->num_stack - args], mask, order_mask);
-        if (jass_hasperplayerargs(j, args)) jass_callperplayer(j, args, token->primary);
-        else jass_call(j, args);
-        if ((mask | order_mask) & JASS_RAWCODE_RESULT && j->num_stack > stacksize)
-            jass_rawcode_swap_var(&j->stack[j->num_stack - 1], !(mask & JASS_RAWCODE_RESULT));
-        return j->num_stack - stacksize;
-    } else {
-        jass_missingcall(j, token->primary, false);
-        return 0;
-    }
-}
-
-static struct {
-    TOKENTYPE tokentype;
-    uint32_t (*func)(jass_t *j, token_t const *token);
-} vm_token_types[] = {
-    { TT_INTEGER,     VM_EvalInteger     },
-    { TT_REAL,        VM_EvalReal        },
-    { TT_STRING,      VM_EvalString      },
-    { TT_BOOLEAN,     VM_EvalBoolean     },
-    { TT_IDENTIFIER,  VM_EvalIdentifier  },
-    { TT_ARRAYACCESS, VM_EvalArrayAccess },
-    { TT_FOURCC,      VM_EvalFourCC      },
-    { TT_CALL,        VM_EvalCall        },
-    { TT_LOGIC,       VM_EvalLogic       },
-};
-
-uint32_t jass_dotoken(jass_t *j, token_t const *token) {
-    if (!token)
-        return 0;
-    FOR_LOOP(idx, sizeof(vm_token_types)/sizeof(*vm_token_types)) {
-        if (vm_token_types[idx].tokentype == token->type) {
-            return vm_token_types[idx].func(j, token);
-        }
-    }
-    fprintf(stderr, "Can't evaluate expression token of type %d\n", token->type); fflush(stderr);
-    return 0;
-}
-
-/* =========================================================================
- * Statement evaluators
- * ========================================================================= */
-
 static float jass_numbervalue(jassVar_t const *var) {
     if (!var || !var->value) return 0.0f;
     if (jass_getvarbasetype(var) == jasstype_real) return *(float *)var->value;
@@ -2705,131 +2573,28 @@ static float jass_numbervalue(jassVar_t const *var) {
     return 0.0f;
 }
 
-/* Compound assignments read the already-resolved lvalue, including multidimensional arrays. */
-static uint32_t jass_assignment_value(jass_t *j, jassVar_t const *dest, token_t const *init, cstring_t op) {
-    if (!op) return jass_dotoken(j, init);
-    jassCFunction_t func = find_cfunction(j, op);
-    assert(func);
-    jass_pushcfunction(j, func);
-    jass_pushvalue(j, dest);
-    if (!jass_dotoken(j, init)) jass_pushnull(j);
-    return jass_call(j, 2);
-}
-
-static void jass_set_value(jass_t *j, jassAssign_t const *a) {
-    uint32_t stack = jass_assignment_value(j, a->dest, a->init, a->op);
-    /* Normally an initializer expression yields exactly one value.  Tolerate
-     * other counts instead of aborting: a value-returning function whose body
-     * fell through, or an unimplemented/void native (returns 0), would
-     * otherwise crash the whole VM mid-map.  Assign the top value when one was
-     * produced and pop exactly what was pushed so the stack stays balanced. */
-    if (stack >= 1) {
-        float before = jass_numbervalue(a->dest);
-        jass_assign(j, a->dest, j->stack + jass_top(j), a->lanewrite);
-        jass_discard(j, stack);
-        if (a->name && jass_host.VariableChanged && jass_getvarbasetype(a->dest) == jasstype_real)
-            jass_host.VariableChanged(a->name, before, jass_numbervalue(a->dest));
-    }
-}
-
-static void jass_set_array_value(jass_t *j, token_t const *token, jassAssign_t const *a) {
-    /* Evaluate before asserting: NDEBUG previously skipped both expressions and copied an unrelated stack value. */
-    uint32_t count = jass_dotoken(j, token->index);
-    if (count != 1) { jass_pushnull(j); }
-    /* An index that differs per player (set seen[GetPlayerId(GetLocalPlayer())] = true) has each player write its
-     * own element, in its own context, as each machine does. */
-    if (jass_topvalue(j)->lanes) {
-        player_t *const previous = currentplayer;
-        jassAssign_t lane = *a;
-        lane.lanewrite = true;
-        jass_discard(j, 1);
-        FOR_LOOP(k, BZ_JASS_LANES) if (jass_enterlane(k)) jass_set_array_value(j, token, &lane);
-        currentplayer = previous;
-        return;
-    }
-    int32_t index_val = jass_popinteger(j);
-    jassVar_t *index_dest = index_val >= 0 ? ensure_array_value(j, a->dest, index_val) : NULL;
-    jassVar_t const default_value = { .type = a->dest->type };
-    if (token->body) index_dest = jass_array_value(j, index_dest, token->body);
-    /* A negative key has no writable slot, but its assignment still evaluates the right-hand expression. */
-    count = jass_assignment_value(j, index_dest ? index_dest : &default_value, a->init, token->primary);
-    if (count != 1) {
-        jass_pushnull(j);
-        count++;
-    }
-    if (index_dest) jass_assign(j, index_dest, j->stack + jass_top(j), a->lanewrite);
-    jass_discard(j, count);
-}
-
-static jassdict_t *parse_dict(jass_t *j, token_t const *token) {
+static jassdict_t *jass_declare(jass_t *j, token_t const *token) {
     jassdict_t *item = JASSALLOC(jassdict_t);
     item->value.constant = token->flags & TF_CONSTANT;
     item->value.array = token->flags & TF_ARRAY;
     item->value.uninitialized = token->type == TT_VARDECL && !item->value.array;
     item->value.type = find_type(j, token->primary);
     item->key = token->secondary;
-    if (token->init) {
-        jass_set_value(j, &(jassAssign_t){ .dest = &item->value, .init = token->init });
-    }
     return item;
 }
 
-TOKENFUNC(TOKENS);
-TOKENFUNC(SINGLETOKEN);
+static void jass_addglobal(jass_t *j, jassdict_t *global) {
+    jassdict_t **bucket = &j->global_hash[jass_hash(global->key)];
+    ADD_TO_LIST(global, j->globals);
+    global->hash_next = *bucket;
+    *bucket = global;
+}
 
 TOKENFUNC(TYPEDEF) {
     jassType_t *type = JASSALLOC(jassType_t);
     type->name = token->primary;
     type->inherit = find_type(j, token->secondary);
     ADD_TO_LIST(type, j->types);
-}
-
-/* A condition that differs per player (GetLocalPlayer(), or a value stored from it) runs the chain per player. */
-TOKENFUNC(IF) {
-    for (; token; token = token->elseblock) {
-        uint32_t mask;
-        if (!token->condition) {
-            eval_TOKENS(j, token->body);
-            return;
-        }
-        if (!jass_dotoken(j, token->condition)) jass_pushnull(j);
-        if ((mask = jass_popmask(j)) == BZ_JASS_ALL_LANES) {
-            eval_TOKENS(j, token->body);
-            return;
-        }
-        if (mask) {
-            jass_runperplayerif(j, token, mask);
-            return;
-        }
-    }
-}
-
-TOKENFUNC(SET) {
-    jassAssign_t a = { .init = token->init, .op = token->primary };
-    /* Locals first, matching VM_EvalIdentifier. A function called in one player's context owns its locals. */
-    if ((a.dest = find_dict(jass_stackvalue(j, 0)->env.locals, token->secondary))) {
-        a.lanewrite = !jass_stackvalue(j, 0)->env.lane_frame;
-    } else if ((a.dest = find_global(j, token->secondary))) {
-        a.name = token->secondary, a.lanewrite = true;
-    } else {
-        fprintf(stderr, "Can't find variable %s\n", token->secondary ? token->secondary : "(null)");
-        return;
-    }
-    if (token->index) jass_set_array_value(j, token, &a);
-    else jass_set_value(j, &a);
-}
-
-TOKENFUNC(VARDECL) {
-    jassdict_t *vardecl = parse_dict(j, token);
-    ADD_TO_LIST(vardecl, jass_stackvalue(j, 0)->env.locals);
-}
-
-TOKENFUNC(GLOBAL) {
-    jassdict_t *global = parse_dict(j, token);
-    jassdict_t * *bucket = &j->global_hash[jass_hash(global->key)];
-    ADD_TO_LIST(global, j->globals);
-    global->hash_next = *bucket;
-    *bucket = global;
 }
 
 TOKENFUNC(FUNCTION) {
@@ -2858,101 +2623,7 @@ TOKENFUNC(FUNCTION) {
     *bucket = func;
 }
 
-/* Blizzard's melee reveal timer passes GetLocalPlayer() directly, outside an IF: the native runs per player
- * (jass_callperplayer). */
-TOKENFUNC(CALL) {
-    jass_discard(j, jass_dotoken(j, token));
-}
-
-TOKENFUNC(LOOP) {
-    for (uint32_t i = 0;; i++) {
-        FOR_EACH_LIST(token_t const, tok, token->body) {
-            if (jass_mustreturn(j) || jass_yielded(j)) {
-                return;
-            }
-            /* An exitwhen inside a nested block bubbled up — consume it here. */
-            if (jass_stackvalue(j, 0)->env.break_pending) {
-                jass_stackvalue(j, 0)->env.break_pending = false;
-                return;
-            }
-            if (tok->type == TT_RETURN) {
-                jass_setreturn(j);
-                jass_doreturn(j, tok->body, jass_root(j)->calling_function);
-                return;
-            } else if (tok->type == TT_EXITWHEN) {
-                jass_dotoken(j, tok->condition);
-                if (jass_popboolean(j)) {
-                    return;
-                }
-            } else {
-                eval_SINGLETOKEN(j, tok);
-                if (jass_yielded(j)) {
-                    return;
-                }
-                /* break_pending set by a nested block — exit loop cleanly. */
-                if (jass_stackvalue(j, 0)->env.break_pending) {
-                    jass_stackvalue(j, 0)->env.break_pending = false;
-                    return;
-                }
-            }
-        }
-        if (i >= INF_LOOP_PROTECTION) {
-            jass_looplimit(j);
-            return;
-        }
-    }
-}
-
-static struct {
-    cstring_t name;
-    TOKENTYPE type;
-    void (*func)(jass_t *, token_t const *);
-} token_eval[] = {
-    TOKENEVAL(TYPEDEF),
-    TOKENEVAL(FUNCTION),
-    TOKENEVAL(VARDECL),
-    TOKENEVAL(GLOBAL),
-    TOKENEVAL(CALL),
-    TOKENEVAL(IF),
-    TOKENEVAL(SET),
-    TOKENEVAL(LOOP),
-};
-
-TOKENFUNC(SINGLETOKEN) {
-    FOR_LOOP(index, sizeof(token_eval) / sizeof(*token_eval)) {
-        if (token->type == token_eval[index].type) {
-            token_eval[index].func(j, token);
-            return;
-        }
-    }
-    fprintf(stderr, "Can't evaluate token of type %d\n", token->type); fflush(stderr);
-    /* Don't assert: TT_EXITWHEN can reach here from an exitwhen inside a nested block. */
-}
-
-TOKENFUNC(TOKENS) {
-    FOR_EACH_LIST(token_t const, tok, token) {
-        if (jass_mustreturn(j) || jass_yielded(j)) {
-            return;
-        } else if (jass_stackvalue(j, 0)->env.break_pending) {
-            return;
-        } else if (tok->type == TT_RETURN) {
-            jass_setreturn(j);
-            jass_doreturn(j, tok->body, jass_root(j)->calling_function);
-        } else if (tok->type == TT_EXITWHEN) {
-            /* exitwhen inside a nested block: if true, signal the enclosing loop to exit. */
-            jass_dotoken(j, tok->condition);
-            if (jass_popboolean(j)) {
-                jass_stackvalue(j, 0)->env.break_pending = true;
-                return;
-            }
-        } else {
-            eval_SINGLETOKEN(j, tok);
-        }
-        if (jass_yielded(j)) {
-            return;
-        }
-    }
-}
+#include "jexec.inc"
 
 /* =========================================================================
  * Buffer / file execution
@@ -3043,12 +2714,20 @@ bool jass_find_integer_call_constant(cstring_t source, uint32_t size, cstring_t 
 static void jass_evalprogram(jass_t *j, token_t const *program) {
     jass_t *root = jass_root(j);
     uint32_t base = j->num_stack;
-    jassVar_t *saved = j->stack_pointer;
+    uint32_t const saved = j->stack_base;
+    uint32_t const depth = j->eval_depth, native_depth = root->native_depth;
     jmp_buf jmp;
     if (root->current_coroutine || root->sync_rterror_jmp) { eval_TOKENS(j, program); return; }
     root->sync_rterror_jmp = &jmp;
     if (!setjmp(jmp)) eval_TOKENS(j, program);
-    else { jass_discard(j, j->num_stack - base); j->stack_pointer = saved; }
+    else {
+        jass_unwindeval(j, depth);
+        jass_discard(j, j->num_stack - base);
+        j->stack_base = saved;
+        root->native_depth = native_depth;
+    }
+    if (!j->eval_depth) jass_freeeval(j);
+    jass_stack_trim(j, MAX(1u, j->num_stack));
     root->sync_rterror_jmp = NULL;
 }
 
@@ -3613,10 +3292,9 @@ static bool jass_snapshot_readcoroutines(jass_t *j, jassSnapshot_t *snapshot, ja
         jassCoroutineframe_t * *tail = &co->frames;
         uint32_t remaining, frames;
         memcpy(state, j, sizeof(*state));
-        memset(state->stack, 0, sizeof(state->stack));
+        jass_reset_cloned_state(state);
         memset(&state->context, 0, sizeof(state->context));
-        state->stack_pointer = state->stack; state->num_stack = 0; state->root = j;
-        state->coroutines = state->coroutine_tail = NULL; state->current_coroutine = NULL;
+        state->root = j;
         co->state = state; co->wake_time = now; co->yielded = true;
         if (!jass_snapshot_readcontext(j, snapshot, &state->context) ||
             !jass_snapshot_io(snapshot, &remaining, sizeof(remaining)) ||
@@ -3736,7 +3414,8 @@ done:
 
 jass_t *jass_newstate(void) {
     jass_t *j = JASSALLOC(jass_t);
-    j->stack_pointer = j->stack;
+    jass_stack_push(j); /* Global declarations use the empty base environment, even before the first value. */
+    j->num_stack = 0;
     j->root = j;
     return j;
 }
@@ -3749,7 +3428,9 @@ void jass_close(jass_t *j) {
         jass_free_coroutine(co);
         co = next;
     }
-    FOR_LOOP(i, root->num_stack) jass_setnull(root->stack + i);
+    FOR_LOOP(i, root->num_stack) jass_setnull(jass_slot(root, i));
+    jass_freeeval(root);
+    jass_stack_trim(root, 0);
     SAFE_DELETE(root->globals, jass_deletedict);
     if (root->handle_ids) FOR_LOOP(i, BZ_JASS_HANDLE_ID_BUCKETS) jass_setnull(root->handle_ids + i);
     SAFE_DELETE(root->handle_ids, jass_free);
@@ -3794,89 +3475,45 @@ bool jass_dofile(jass_t *j, cstring_t fileName) {
  * jass_call — invoke function on stack
  * ========================================================================= */
 
-#ifdef DEBUG_JASS
-static int depth = 0, callnum = 0;
-#endif
+static uint32_t jass_native_call(jass_t *j, uint32_t args) {
+    uint32_t const base = j->num_stack - args - 1, previous = j->stack_base;
+    jassVar_t const *callable = jass_slot(j, base);
+    jass_t *root = jass_root(j);
+    uint32_t ret;
+    if (root->native_depth >= BZ_JASS_NATIVE_DEPTH_LIMIT) jass_rterror(j, "native call nesting limit reached");
+    root->native_depth++;
+    j->stack_base = base;
+    if (jass_getvarbasetype(callable) == jasstype_cfunction) {
+        ret = callable->cfunction(j);
+    } else {
+        jassFunc_t const *func = callable->value;
+        uint32_t const rawcodes = func->rawcode_mask | func->rawcode_order_mask;
+        if (rawcodes) jass_rawcode_swap_args(j, base + 1, func->rawcode_mask, func->rawcode_order_mask);
+        cstring_t const outer = root->calling_native;
+        root->calling_native = func->name;
+        ret = func->nativefunc(j);
+        root->calling_native = outer;
+        if ((rawcodes & JASS_RAWCODE_RESULT) && ret)
+            jass_rawcode_swap_var(jass_slot(j, j->num_stack - ret), !(func->rawcode_mask & JASS_RAWCODE_RESULT));
+    }
+    root->native_depth--;
+    return jass_finishcall(j, base, previous, ret);
+}
 
 static uint32_t jass_call_impl(jass_t *j, uint32_t args) {
-    jassVar_t *root = &j->stack[j->num_stack - args - 1];
-    jassVar_t *old_stack_pointer = j->stack_pointer;
-    uint32_t ret = 0;
-    j->stack_pointer = &j->stack[j->num_stack - args - 1];
-#ifdef DEBUG_JASS
-    callnum++;
-    depth++;
-    FOR_LOOP(i, depth) printf(" ");
-#endif
-    if (jass_getvarbasetype(root) == jasstype_cfunction) {
-        jassCFunction_t func = *(jassCFunction_t *)root->value;
-#ifdef DEBUG_JASS
-        for (uint32_t i = 0; jass_host.natives[i].name; i++) {
-            if (jass_host.natives[i].func == func) {
-                printf("%s (native)", jass_host.natives[i].name);
-                break;
-            }
-        }
-        for (uint32_t i = 0; jass_operators[i].name; i++) {
-            if (jass_operators[i].func == func) {
-                printf("%s (native)", jass_operators[i].name);
-                break;
-            }
-        }
-        printf("\n");
-#endif
-        ret = func(j);
-    } else {
-        jassFunc_t const *func = root->value;
-        jassdict_t *locals = NULL;
-        uint32_t argnum = 1;
-#ifdef DEBUG_JASS
-        printf("%s\n", func->name);
-#endif
-        if (func->nativefunc) {
-            uint32_t const rawcodes = func->rawcode_mask | func->rawcode_order_mask;
-            if (rawcodes) jass_rawcode_swap_args(j, &j->stack_pointer[1], func->rawcode_mask, func->rawcode_order_mask);
-            cstring_t const outer = jass_root(j)->calling_native;
-            jass_root(j)->calling_native = func->name;
-            ret = func->nativefunc(j);
-            jass_root(j)->calling_native = outer;
-            if ((rawcodes & JASS_RAWCODE_RESULT) && ret)
-                jass_rawcode_swap_var(&j->stack[j->num_stack - ret], !(func->rawcode_mask & JASS_RAWCODE_RESULT));
-        } else {
-            FOR_EACH_LIST(jassarg_t, arg, func->args) {
-                jassdict_t *local = JASSALLOC(jassdict_t);
-                local->key = arg->name;
-                local->value.type = arg->type;
-                jass_copy(j, &local->value, &j->stack_pointer[argnum]);
-                PUSH_BACK(jassdict_t, local, locals);
-                argnum++;
-            }
-            root->env.done = false;
-            root->env.returnstack = -1;
-            root->env.locals = locals;
-            root->env.lane_frame = currentplayer != NULL;
-            jassFunc_t const *outer = jass_root(j)->calling_function;
-            jass_root(j)->calling_function = func;
-            eval_TOKENS(j, func->code);
-            jass_root(j)->calling_function = outer;
-            if (root->env.returnstack != -1) ret = j->num_stack - root->env.returnstack;
-        }
-    }
-    jassVar_t *last = &j->stack[j->num_stack - ret];
-    for (jassVar_t *it = root; it < last; it++) jass_setnull(it);
-    memmove(root, last, ret * sizeof(jassVar_t));
-    j->num_stack -= last - root;
-    j->stack_pointer = old_stack_pointer;
-#ifdef DEBUG_JASS
-    depth--;
-#endif
-    return ret;
+    jassVar_t const *callable = jass_slot(j, j->num_stack - args - 1);
+    if (jass_getvarbasetype(callable) == jasstype_cfunction) return jass_native_call(j, args);
+    jassFunc_t const *func = callable->value;
+    if (func->nativefunc) return jass_native_call(j, args);
+    if (func->native) jass_missingcall(j, func->name, true);
+    return jass_execute_function(j, args, func);
 }
 
 /* Synchronous native failures unwind to the outer call instead of executing later script statements. */
 uint32_t jass_call(jass_t *j, uint32_t args) {
     jass_t *root = jass_root(j);
-    jassVar_t *stack_pointer = j->stack_pointer;
+    uint32_t const previous = j->stack_base;
+    uint32_t const depth = j->eval_depth, native_depth = root->native_depth;
     uint32_t stack_base = j->num_stack - args - 1;
     uint32_t ret;
     jmp_buf jmp;
@@ -3887,13 +3524,19 @@ uint32_t jass_call(jass_t *j, uint32_t args) {
     if (setjmp(jmp) != 0) {
         jass_busyleave();
         root->sync_rterror_jmp = NULL;
+        jass_unwindeval(j, depth);
         jass_discard(j, j->num_stack - stack_base);
-        j->stack_pointer = stack_pointer;
+        j->stack_base = previous;
+        root->native_depth = native_depth;
+        if (!j->eval_depth) jass_freeeval(j);
+        jass_stack_trim(j, MAX(1u, j->num_stack));
         return 0;
     }
     ret = jass_call_impl(j, args);
     jass_busyleave();
     root->sync_rterror_jmp = NULL;
+    if (!j->eval_depth) jass_freeeval(j);
+    jass_stack_trim(j, MAX(1u, j->num_stack));
     return ret;
 }
 

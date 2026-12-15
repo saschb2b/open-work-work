@@ -22,6 +22,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
+#include "../../jass/jstate.h"
 
 bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
@@ -29,7 +30,7 @@ void setup_test_world(void);
 void reset_entities(void);
 extern edict_t *currentunit;
 
-#define BOOLEXPR_REPEAT 300 // calls; past MAX_JASS_STACK (256), so a slot leaked per error would overflow the stack
+#define BOOLEXPR_REPEAT 300
 
 /* Shared script head: three Player(0) footmen a, b, c and a Player(1) peasant d inside r, a filter that fails with a
  * runtime error, and Count, which counts a group with ForGroup. */
@@ -83,6 +84,9 @@ static void boolexpr_root_clean(void) {
     jassContext_t const *ctx = jass_getcontext(level.vm);
     T_NULL(ctx->filter_unit);
     T_NULL(ctx->unit);
+    T_EQ(level.vm->num_stack, 0u);
+    T_EQ(level.vm->eval_depth, 0u);
+    T_EQ(level.vm->native_depth, 0u);
 }
 
 /* A filter enumerating through a composite, a ForGroup inside a filter, a filter and a ForGroup inside a ForGroup:
