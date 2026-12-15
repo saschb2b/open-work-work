@@ -1,1 +1,0 @@
-- **Empty Orc Transport Ships hide Unload.** Load stays available, and Unload appears as soon as a passenger boards.

@@ -1,1 +1,0 @@
-- **Liquid Fire and the Abomination's Cannibalize show when research is required.** Their icons stay dim and their tooltips name the required upgrade until it is researched.

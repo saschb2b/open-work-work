@@ -1,1 +1,0 @@
-- **Right-clicking a neutral Gold Mine or an enemy sets a fixed rally point.** Trained units go to the location the producer stored.

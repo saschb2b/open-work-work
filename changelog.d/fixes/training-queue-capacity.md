@@ -1,1 +1,0 @@
-- **Full training queues refuse extra orders without charging resources.** A Barracks can train one unit with six more waiting. Cancelling a queued unit frees a slot for a new order.

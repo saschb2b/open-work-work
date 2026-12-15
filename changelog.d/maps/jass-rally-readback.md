@@ -1,1 +1,0 @@
-- **Custom map scripts read the correct rally point and order.** An untouched rally reports the map origin, and right-clicking the ground to rally leaves the producer idle for scripts.

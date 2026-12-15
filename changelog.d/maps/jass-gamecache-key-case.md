@@ -1,1 +1,0 @@
-- **Custom map game cache keys now ignore letter case.** Scripts can read, replace or clear values using a different capitalization of the same mission name or key.

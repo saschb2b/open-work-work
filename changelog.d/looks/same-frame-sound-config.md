@@ -1,1 +1,0 @@
-- **A script can play a newly created sound immediately.** The client receives the filename before playback, so the first call is audible even when it happens in the same frame as creation.

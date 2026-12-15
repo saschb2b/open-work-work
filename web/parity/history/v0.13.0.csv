@@ -52,7 +52,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Interface,German Town Hall food label,I1878,1878,2026-12-14,2026-12-14,2114,2026-12-14,2114
 2026-12-14,Interface,Empty Status line on buildings,I1879,1879,2026-12-14,2026-12-14,2133,2026-12-14,2133
 2026-12-14,Interface,German armor label on an invulnerable shop,I1880,1880,2026-12-14,2026-12-14,2109,2026-12-14,2109
-2026-12-14,Interface,Footman queue limit on eleven clicks,I1885,1885,2026-12-14,,,,
+2026-12-14,Interface,Footman queue limit on eleven clicks,I1885,1885,2026-12-14,2026-12-14,2353,2026-12-14,2353
 2026-12-14,Interface,Escape cancellation of the newest queued unit,I1886,1886,2026-12-14,,,,
 2026-12-14,Gameplay,Mana adjustment when a morph lands,I1890,1890,2026-12-14,,,,
 2026-12-14,Gameplay,Troll Regeneration after the Berserker upgrade,I1891,1891,2026-12-14,2026-12-14,2151,2026-12-14,2151
@@ -89,26 +89,26 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Map scripts,Creating a text tag after a hundred tags expire,P2260,,2026-12-14,2026-12-14,2260,2026-12-14,2260
 2026-12-14,Map scripts,Empty player slots in ally and enemy lists,P2277,,2026-12-14,2026-12-14,2277,2026-12-14,2277
 2026-12-14,Map scripts,Removed rect centre and destroyed force membership,P2280,,2026-12-14,2026-12-14,2280,2026-12-14,2280
-2026-12-14,Interface,Goblin Merchant stock badges and Select User,I2053,2053,2026-12-14,,,,
-2026-12-14,Interface,Upkeep change announcement,I2054,2054,2026-12-14,,,,
-2026-12-14,Interface,Hero button mana bar and glow,I2055,2055,2026-12-14,,,,
-2026-12-14,Interface,Autocast tooltip hint,I2056,2056,2026-12-14,,,,
-2026-12-14,Interface,German item names,I2059,2059,2026-12-14,,,,
-2026-12-14,Interface,Item value and sell hint,I2060,2060,2026-12-14,,,,
-2026-12-14,Interface,Cumulative experience in the Hero tooltip,I2061,2061,2026-12-14,,,,
-2026-12-14,Gameplay,Earthquake building buff,I2064,2064,2026-12-14,,,,
+2026-12-14,Interface,Goblin Merchant stock badges and Select User,I2053,2053,2026-12-14,2026-12-15,2457,2026-12-15,2457
+2026-12-14,Interface,Upkeep change announcement,I2054,2054,2026-12-14,2026-12-15,2434,2026-12-15,2434
+2026-12-14,Interface,Hero button mana bar and glow,I2055,2055,2026-12-14,2026-12-15,2482,2026-12-15,2482
+2026-12-14,Interface,Autocast tooltip hint,I2056,2056,2026-12-14,2026-12-15,2392,2026-12-15,2392
+2026-12-14,Interface,German item names,I2059,2059,2026-12-14,2026-12-15,2397,2026-12-15,2397
+2026-12-14,Interface,Item value and sell hint,I2060,2060,2026-12-14,2026-12-15,2397,2026-12-15,2397
+2026-12-14,Interface,Cumulative experience in the Hero tooltip,I2061,2061,2026-12-14,2026-12-15,2485,2026-12-15,2485
+2026-12-14,Gameplay,Earthquake building buff,I2064,2064,2026-12-14,2026-12-15,2464,,
 2026-12-14,Gameplay,Hero revival completion tick,I2067,2067,,,,,
-2026-12-14,Interface,Text on attack alerts,I2073,2073,2026-12-14,,,,
-2026-12-14,Interface,Minimap attack flare,I2074,2074,2026-12-14,,,,
-2026-12-14,Interface,Minimap ping rings,I2075,2075,2026-12-14,,,,
-2026-12-14,Interface,Tooltip refresh after button changes,I2084,2084,2026-12-14,,,,
-2026-12-14,Interface,Disabled art for unaffordable spells,I2085,2085,2026-12-14,,,,
+2026-12-14,Interface,Text on attack alerts,I2073,2073,2026-12-14,2026-12-15,2477,2026-12-15,2477
+2026-12-14,Interface,Minimap attack flare,I2074,2074,2026-12-14,2026-12-15,2481,,
+2026-12-14,Interface,Minimap ping rings,I2075,2075,2026-12-14,2026-12-15,2481,2026-12-15,2481
+2026-12-14,Interface,Tooltip refresh after button changes,I2084,2084,2026-12-14,2026-12-15,2388,2026-12-15,2388
+2026-12-14,Interface,Disabled art for unaffordable spells,I2085,2085,2026-12-14,2026-12-15,2370,2026-12-15,2370
 2026-12-14,Gameplay,Locust bite missile timing,I2093,2093,2026-12-14,,,,
-2026-12-14,Rendering,Default camera viewport,I2096,2096,2026-12-14,,,,
+2026-12-14,Rendering,Default camera viewport,I2096,2096,2026-12-14,2026-12-15,2511,2026-12-15,2511
 2026-12-14,Gameplay,Huntress uphill miss chance,I2102,2102,,,,,
-2026-12-14,Interface,Double-click selection on other players’ units,I2105,2105,2026-12-14,,,,
-2026-12-14,Interface,Shift-double-click group selection,I2106,2106,2026-12-14,,,,
-2026-12-14,Interface,Transmission under a single-player dialog,I2108,2108,2026-12-14,,,,
+2026-12-14,Interface,Double-click selection on other players’ units,I2105,2105,2026-12-14,2026-12-15,2493,2026-12-15,2493
+2026-12-14,Interface,Shift-double-click group selection,I2106,2106,2026-12-14,2026-12-15,2498,2026-12-15,2498
+2026-12-14,Interface,Transmission under a single-player dialog,I2108,2108,2026-12-14,2026-12-15,2500,,
 2026-12-14,Gameplay,First Peon order after Burrow construction,I2123,2123,2026-12-14,2026-12-14,2343,2026-12-14,2343
 2026-12-14,Gameplay,Barracks displacement on creation,I2125,2125,2026-12-14,2026-12-14,2301,2026-12-14,2301
 2026-12-14,Gameplay,Gold Mine displacement at Lost Temple start zero,I2150,2150,2026-12-14,2026-12-14,2301,2026-12-14,2301
@@ -127,25 +127,25 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Footman hit count against idle unarmed units,I2188,2188,2026-12-14,,,,
 2026-12-14,Gameplay,Camp exits near doodads,I2191,2191,2026-12-14,,,,
 2026-12-14,Gameplay,Chemical Rage hold length,I2193,2193,2026-12-14,,,,
-2026-12-14,Gameplay,Robo-Goblin reversion with trigger armor,I2194,2194,2026-12-14,,,,
-2026-12-14,Gameplay,Wisp harvest order inside an Entangled Mine,I2195,2195,2026-12-14,,,,
+2026-12-14,Gameplay,Robo-Goblin reversion with trigger armor,I2194,2194,2026-12-14,2026-12-15,2531,2026-12-15,2531
+2026-12-14,Gameplay,Wisp harvest order inside an Entangled Mine,I2195,2195,2026-12-14,2026-12-15,2490,2026-12-15,2490
 2026-12-14,Gameplay,Retaliation on waking from Sleep,I2198,2198,2026-12-14,,,,
 2026-12-14,Gameplay,Taunt victim selection,I2213,2213,2026-12-14,2026-12-14,2322,,
 2026-12-14,Map scripts,Initial scripted camera position,I2221,2221,2026-12-14,,,,
-2026-12-14,Interface,Shop count frame and zero display,I2236,2236,2026-12-14,,,,
+2026-12-14,Interface,Shop count frame and zero display,I2236,2236,2026-12-14,2026-12-15,2448,2026-12-15,2448
 2026-12-14,Gameplay,Faerie Fire order in crow form,I2244,2244,2026-12-14,,,,
-2026-12-14,Map scripts,Item sale order and pawn events,I2248,2248,2026-12-14,,,,
+2026-12-14,Map scripts,Item sale order and pawn events,I2248,2248,2026-12-14,2026-12-15,2503,,
 2026-12-14,Gameplay,Ancestral Spirit approach distance,I2249,2249,2026-12-14,,,,
 2026-12-14,Gameplay,Ancestral Spirit target event,I2250,2250,2026-12-14,,,,
 2026-12-14,Gameplay,Ancestral Spirit refusal at the Lost Temple test point,I2251,2251,2026-12-14,,,,
-2026-12-14,Gameplay,Night sleep of script-created creeps,I2255,2255,2026-12-14,,,,
-2026-12-14,Map scripts,Immediate effect destruction,I2257,2257,,,,,
+2026-12-14,Gameplay,Night sleep of script-created creeps,I2255,2255,2026-12-14,2026-12-15,2380,2026-12-15,2380
+2026-12-14,Map scripts,Immediate effect destruction,I2257,2257,2026-12-15,2026-12-15,2539,,
 2026-12-14,Gameplay,Sub-tick dummy caster lifetime,I2258,2258,,,,,
-2026-12-14,Gameplay,Walking speed to a shop for item sale,I2259,2259,2026-12-14,,,,
+2026-12-14,Gameplay,Walking speed to a shop for item sale,I2259,2259,2026-12-14,2026-12-15,2508,,
 2026-12-14,Gameplay,Orb of Annihilation armor scaling,I2263,2263,,,,,
 2026-12-14,Gameplay,Script-enabled Black Arrow and Cold Arrows bonuses,I2264,2264,2026-12-14,,,,
 2026-12-14,Gameplay,Aura scaling of flat bonuses,I2265,2265,,,,,
-2026-12-14,Gameplay,Damage basis for reflected and cleaved hits,I2266,2266,,,,,
+2026-12-14,Gameplay,Damage basis for reflected and cleaved hits,I2266,2266,2026-12-15,2026-12-15,2542,2026-12-15,2542
 2026-12-14,Gameplay,Shadow Priest automatic Sleep,I2267,2267,2026-12-14,,,,
 2026-12-14,Gameplay,Idle Sorceress first hit time,I2269,2269,2026-12-14,,,,
 2026-12-14,Gameplay,Dryad automatic Abolish at zero acquisition,I2270,2270,2026-12-14,2026-12-14,2344,2026-12-14,2344
@@ -154,7 +154,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Interface,Single-player dialog pause timing,I2275,2275,2026-12-14,,,,
 2026-12-14,Rendering,Owner view of invisible unit shadows,I2278,2278,2026-12-14,2026-12-14,2304,,
 2026-12-14,Gameplay,Attack after scripted Storm Bolt,I2285,2285,2026-12-14,,,,
-2026-12-14,Gameplay,Armor after Spiked Carapace removal,I2289,2289,2026-12-14,,,,
+2026-12-14,Gameplay,Armor after Spiked Carapace removal,I2289,2289,2026-12-14,2026-12-15,2492,2026-12-15,2492
 2026-12-14,Gameplay,Banshee automatic Curse timing,I2291,2291,2026-12-14,,,,
 2026-12-14,Gameplay,Ensnare buff start and end,I2292,2292,2026-12-14,,,,
 2026-12-14,Map scripts,Slow order at a distance of 800,I2268,2268,2026-12-14,,,,

@@ -1,1 +1,0 @@
-- **Inventory tooltips show localized item names and sale values.** Items that can be sold show the gold a shop will pay and the instruction for selling them.

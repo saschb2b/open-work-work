@@ -1,1 +1,0 @@
-- **Custom map effects can move to a location at ground level.** Setting an effect's height now uses an absolute world coordinate.

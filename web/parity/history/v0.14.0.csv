@@ -1,0 +1,196 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-14,Computer players,Healing item acquisition priority on a weapon hit,I1652,1652,2026-12-15,2026-12-15,2544,,
+2026-12-14,Computer players,Clarity use by computer Priests with inventory,I1654,1654,2026-12-15,2026-12-15,2533,,
+2026-12-14,Gameplay,Hero mana regeneration with zero authored mana,I1691,1691,2026-12-14,2026-12-15,2502,2026-12-15,2502
+2026-12-14,Gameplay,Paused Hero life and mana regeneration,I1692,1692,2026-12-14,2026-12-15,2400,2026-12-15,2400
+2026-12-14,Computer players,Captain targeting and direct attack move orders,I1734,1734,2026-12-14,2026-12-15,2523,,
+2026-12-14,Computer players,Completion of computer direct attacks,I1737,1737,2026-12-14,2026-12-15,2518,,
+2026-12-14,Gameplay,Kill experience at the configured Hero level cap,I1738,1738,2026-12-14,2026-12-15,2507,2026-12-15,2507
+2026-12-14,Map scripts,Cyclone buff on a Talon target,I1742,1742,2026-12-14,2026-12-15,2439,2026-12-15,2439
+2026-12-14,Gameplay,Unit removal delay after death,I1747,1747,2026-12-14,2026-12-15,2520,,
+2026-12-14,Gameplay,Decay time for unraisable siege corpses,I1748,1748,2026-12-14,2026-12-15,2520,2026-12-15,2520
+2026-12-14,Gameplay,Destroyer mana drain at full and empty,I1755,1755,2026-12-14,2026-12-15,2463,2026-12-15,2463
+2026-12-14,Map scripts,Poison marker from Envenomed Spears,I1756,1756,2026-12-14,2026-12-15,2441,2026-12-15,2441
+2026-12-14,Gameplay,Brilliance Aura during potion invisibility,I1771,1771,2026-12-14,2026-12-15,2386,2026-12-15,2386
+2026-12-14,Gameplay,Spell buff membership on affected targets,I1786,1786,2026-12-14,2026-12-15,2479,,
+2026-12-14,Map scripts,Zero damage notifications for spells,I1788,1788,2026-12-14,2026-12-15,2467,,
+2026-12-14,Map scripts,Expired Spirit Wolves and split spirits,I1792,1792,2026-12-14,2026-12-15,2458,,
+2026-12-14,Gameplay,Frost Nova primary and area callback sequence,I1798,1798,2026-12-14,2026-12-15,2467,2026-12-15,2467
+2026-12-14,Gameplay,Acolyte approach to a Haunted Gold Mine,I1817,1817,2026-12-14,2026-12-15,2497,,
+2026-12-14,Gameplay,Charm and Transmute against immune units,I1822,1822,2026-12-14,2026-12-15,2499,,
+2026-12-14,Gameplay,Raise Dead on a newly created computer Necromancer,I1841,1841,2026-12-15,2026-12-15,2513,,
+2026-12-14,Gameplay,Defense type of Great Cleave victims,I1842,1842,2026-12-14,2026-12-15,2501,2026-12-15,2501
+2026-12-14,Gameplay,Silence targets with an empty mana pool,I1852,1852,2026-12-14,2026-12-15,2422,2026-12-15,2422
+2026-12-14,Gameplay,Howl of Terror targets without attacks,I1854,1854,2026-12-14,2026-12-15,2422,2026-12-15,2422
+2026-12-14,Map scripts,Summon event count on Lava Spawn split,I1855,1855,2026-12-14,2026-12-15,2444,2026-12-15,2444
+2026-12-14,Interface,Health bars and frames in multi-selection,I1887,1887,2026-12-14,2026-12-15,2462,2026-12-15,2462
+2026-12-14,Map scripts,Gold visible inside train cancellation,I1892,1892,2026-12-14,2026-12-15,2461,2026-12-15,2461
+2026-12-14,Map scripts,Infernal summon event at spell effect,I1898,1898,2026-12-14,2026-12-15,2452,2026-12-15,2452
+2026-12-14,Map scripts,Integer division by zero in JASS,I1903,1903,2026-12-14,2026-12-14,2349,,
+2026-12-14,Map scripts,Clearing trigger conditions,I1904,1904,2026-12-14,2026-12-15,2361,,
+2026-12-14,Map scripts,Deep recursive calls in map scripts,I1905,1905,2026-12-14,2026-12-15,2483,2026-12-15,2483
+2026-12-14,Map scripts,Evaluation order of mixed boolean chains,I1906,1906,2026-12-14,2026-12-14,2354,2026-12-14,2354
+2026-12-14,Map scripts,JASS real comparison boundaries,I1907,1907,2026-12-14,2026-12-15,2514,2026-12-15,2514
+2026-12-14,Map scripts,Script termination on real division by zero,I1908,1908,2026-12-14,2026-12-15,2357,2026-12-15,2357
+2026-12-14,Map scripts,Out-of-domain roots and inverse trigonometry,I1909,1909,2026-12-14,2026-12-14,2356,2026-12-14,2356
+2026-12-14,Map scripts,Missing strings in tables and game caches,I1910,1910,2026-12-14,2026-12-15,2374,,
+2026-12-14,Map scripts,Calling an absent function with ExecuteFunc,I1911,1911,2026-12-14,2026-12-15,2367,,
+2026-12-14,Map scripts,Game cache key case sensitivity,I1912,1912,2026-12-14,2026-12-15,2387,,
+2026-12-14,Map scripts,Object name and upgrade name lookup,I1913,1913,2026-12-14,2026-12-15,2371,,
+2026-12-14,Map scripts,Decimal literals and arithmetic near integer boundaries,I1914,1914,2026-12-14,2026-12-15,2514,,
+2026-12-14,Map scripts,Null string slices and joins,I1915,1915,2026-12-14,2026-12-15,2379,,
+2026-12-14,Map scripts,Handle identities after group retirement and reload,I1917,1917,2026-12-14,2026-12-15,2494,,
+2026-12-14,Map scripts,Writes after a whole-table flush,I1919,1919,2026-12-14,2026-12-15,2395,2026-12-15,2395
+2026-12-14,Map scripts,Typed loads of incompatible saved handles,I1920,1920,2026-12-14,2026-12-15,2390,,
+2026-12-14,Map scripts,Unassigned local variables during script execution,I1921,1921,2026-12-14,2026-12-15,2438,,
+2026-12-14,Map scripts,TriggerExecuteWait and action sequencing,I1923,1923,2026-12-14,2026-12-15,2408,,
+2026-12-14,Map scripts,Concatenation length and substring bounds,I1924,1924,2026-12-14,2026-12-15,2411,,
+2026-12-14,Sound,Scripted one-shot sounds among distant ambient loops,I1925,1925,2026-12-14,2026-12-14,2350,,
+2026-12-14,Sound,Starting a newly created sound in the same frame,I1926,1926,2026-12-14,2026-12-15,2366,,
+2026-12-14,Interface,Research gates for Liquid Fire and Cannibalize,I1927,1927,2026-12-14,2026-12-15,2360,2026-12-15,2360
+2026-12-14,Interface,Altar requirements after removal of the first Hero,I1928,1928,2026-12-14,2026-12-15,2384,2026-12-15,2384
+2026-12-14,Interface,Passive research icons before upgrades,I1929,1929,2026-12-14,2026-12-15,2423,2026-12-15,2423
+2026-12-14,Interface,Research Backpack on upgraded Undead town halls,I1930,1930,2026-12-14,2026-12-15,2435,2026-12-15,2435
+2026-12-14,Interface,Archer passive and day versus night Hide buttons,I1931,1931,2026-12-14,2026-12-15,2419,2026-12-15,2419
+2026-12-14,Interface,Worker commands while in Militia form,I1932,1932,2026-12-14,2026-12-15,2427,2026-12-15,2427
+2026-12-14,Interface,Unload button on empty Orc transports,I1933,1933,2026-12-14,2026-12-15,2429,2026-12-15,2429
+2026-12-14,Interface,Chat position and lifetime beside game text,I1938,1938,2026-12-14,2026-12-15,2522,,
+2026-12-14,Map scripts,Trigger action and condition registration order,I1944,1944,2026-12-14,2026-12-15,2394,,
+2026-12-14,Map scripts,Remaining conditions after a false predicate,I1945,1945,2026-12-14,2026-12-15,2394,,
+2026-12-14,Map scripts,Wait duration in timer callbacks,I1946,1946,2026-12-14,2026-12-15,2403,,
+2026-12-14,Map scripts,Start order of tied timers,I1947,1947,2026-12-14,2026-12-15,2425,,
+2026-12-14,Map scripts,Editing the current damage event,I1948,1948,2026-12-14,2026-12-15,2407,2026-12-15,2407
+2026-12-14,Map scripts,Death threshold after a scripted life change,I1949,1949,2026-12-14,2026-12-15,2402,2026-12-15,2402
+2026-12-14,Map scripts,Maximum state writes with SetUnitState,I1951,1951,2026-12-14,2026-12-15,2402,2026-12-15,2402
+2026-12-14,Map scripts,Upkeep percentage readback,I1952,1952,2026-12-14,2026-12-15,2375,2026-12-15,2375
+2026-12-14,Map scripts,Initial results for seated players,I1953,1953,2026-12-14,2026-12-15,2375,2026-12-15,2375
+2026-12-14,Map scripts,Player limits for resources and handicaps,I1954,1954,2026-12-14,2026-12-15,2393,2026-12-15,2393
+2026-12-14,Map scripts,Reversed rectangle corners,I1955,1955,2026-12-14,2026-12-14,2355,2026-12-14,2355
+2026-12-14,Map scripts,Region membership on 32-unit cells,I1956,1956,2026-12-14,2026-12-15,2358,2026-12-15,2358
+2026-12-14,Map scripts,Lost Temple terrain and height queries,I1957,1957,2026-12-14,2026-12-15,2368,2026-12-15,2368
+2026-12-14,Map scripts,Teleport bounds at map edges,I1958,1958,2026-12-14,2026-12-15,2382,2026-12-15,2382
+2026-12-14,Sound,Stopping and fading scripted one-shot sounds,I1961,1961,2026-12-14,2026-12-15,2466,2026-12-15,2466
+2026-12-14,Sound,Explicit and authored playback pitch,I1962,1962,2026-12-14,2026-12-15,2524,,
+2026-12-14,Sound,Repeated starts of the same sound file,I1963,1963,2026-12-14,2026-12-15,2466,,
+2026-12-14,Sound,Volume curve of mono script sounds,I1964,1964,2026-12-14,2026-12-15,2381,2026-12-15,2381
+2026-12-14,Map scripts,Locust exclusion from area groups,I1967,1967,2026-12-14,2026-12-14,2351,2026-12-14,2351
+2026-12-14,Map scripts,Removed units in groups during the current frame,I1968,1968,2026-12-14,2026-12-15,2445,2026-12-15,2445
+2026-12-14,Map scripts,Rectangle edge exclusion in unit groups,I1969,1969,2026-12-14,2026-12-14,2351,2026-12-14,2351
+2026-12-14,Map scripts,Devotion and Janggo bonuses after leaving range,I1971,1971,2026-12-14,2026-12-15,2418,2026-12-15,2418
+2026-12-14,Gameplay,Rally point on a mine or enemy click,I1975,1975,2026-12-14,2026-12-15,2468,2026-12-15,2468
+2026-12-14,Map scripts,Default rally position and order,I1976,1976,2026-12-14,2026-12-15,2447,2026-12-15,2447
+2026-12-14,Sound,Volume controls across scripted sound groups,I1983,1983,2026-12-14,2026-12-15,2534,,
+2026-12-14,Sound,Music fade duration after StopMusic,I1984,1984,2026-12-14,2026-12-15,2373,2026-12-15,2373
+2026-12-14,Sound,Scripted music volume relative to full level,I1985,1985,2026-12-14,2026-12-15,2385,2026-12-15,2385
+2026-12-14,Interface,Base armor rounding on the Paladin,I1990,1990,2026-12-14,2026-12-15,2412,2026-12-15,2412
+2026-12-14,Map scripts,Scripted ability tooltips by rank,I1992,1992,2026-12-14,2026-12-15,2459,2026-12-15,2459
+2026-12-14,Map scripts,Current life and mana after maximum changes,I1993,1993,2026-12-14,2026-12-15,2402,2026-12-15,2402
+2026-12-14,Map scripts,Empty names and missing tooltip readbacks,I1994,1994,2026-12-14,2026-12-15,2446,2026-12-15,2446
+2026-12-14,Map scripts,Scripted effect height and position updates,I1995,1995,2026-12-14,2026-12-15,2449,,
+2026-12-14,Map scripts,Ability button overrides and learned ability deletion,I1997,1997,2026-12-14,2026-12-15,2474,,
+2026-12-14,Map scripts,Item type description and tooltip writes,I1998,1998,2026-12-14,2026-12-15,2455,2026-12-15,2455
+2026-12-14,Map scripts,Effect transforms and location setters,I1999,1999,2026-12-14,2026-12-15,2449,,
+2026-12-14,Map scripts,Mouse coordinates outside mouse events,I2000,2000,2026-12-14,2026-12-15,2421,2026-12-15,2421
+2026-12-14,Map scripts,Local height and unit selection queries,I2001,2001,2026-12-14,2026-12-15,2417,2026-12-15,2417
+2026-12-14,Interface,Camera target on group double-tap,I2005,2005,2026-12-14,2026-12-15,2465,,
+2026-12-14,Interface,First idle worker from F8 and the HUD,I2006,2006,2026-12-14,2026-12-15,2472,2026-12-15,2472
+2026-12-14,Interface,Space recall before the first alert,I2007,2007,2026-12-14,2026-12-15,2473,2026-12-15,2473
+2026-12-14,Map scripts,Limit callbacks during player state writes,I2016,2016,2026-12-14,2026-12-15,2391,2026-12-15,2391
+2026-12-14,Map scripts,Scripted sound and timer dialog functions,I2017,2017,2026-12-14,2026-12-15,2529,,
+2026-12-14,Map scripts,Item and ability script operations,I2020,2020,2026-12-14,2026-12-15,2460,,
+2026-12-14,Sound,Hero level-up sound,I2025,2025,2026-12-14,2026-12-15,2365,2026-12-15,2365
+2026-12-14,Sound,Building upgrade completion voice,I2026,2026,2026-12-14,2026-12-15,2416,2026-12-15,2416
+2026-12-14,Sound,Upkeep transition sound,I2027,2027,2026-12-14,2026-12-15,2434,2026-12-15,2434
+2026-12-14,Sound,Race warnings for Hero deaths and mines,I2028,2028,2026-12-14,2026-12-15,2540,,
+2026-12-14,Sound,Audio feedback for refused script orders,I2029,2029,2026-12-14,2026-12-15,2413,2026-12-15,2413
+2026-12-14,Gameplay,Scripted building upgrade progress,I2030,2030,2026-12-14,2026-12-15,2416,2026-12-15,2416
+2026-12-14,Map scripts,Type and player group filter order,I2035,2035,2026-12-14,2026-12-15,2426,,
+2026-12-14,Gameplay,Shadow Meld at running nightfall,I2039,2039,2026-12-14,2026-12-15,2362,2026-12-15,2362
+2026-12-14,Gameplay,Mine queue admission with crossed arrival order,I2042,2042,2026-12-14,2026-12-15,2480,2026-12-15,2480
+2026-12-14,Map scripts,Devotion Aura presence in scripted buff queries,I2044,2044,2026-12-14,2026-12-15,2432,,
+2026-12-14,Gameplay,Scroll of Regeneration first pulse and total healing,I2323,2323,2026-12-14,2026-12-15,2517,2026-12-15,2517
+2026-12-14,Gameplay,Dust and Protection reach at collision edges,I2324,2324,2026-12-15,2026-12-15,2512,2026-12-15,2512
+2026-12-14,Gameplay,Aura expiry after provider removal,I2328,2328,2026-12-14,2026-12-15,2418,2026-12-15,2418
+2026-12-14,Gameplay,Opening delay at neutral merchants and unit shops,I2329,2329,2026-12-15,2026-12-15,2525,2026-12-15,2525
+2026-12-14,Rendering,Boundary tint for scenery and spell effects,I2334,2334,2026-12-14,2026-12-15,2536,,
+2026-12-14,Rendering,Friendly invisible unit and shadow opacity,I2335,2335,2026-12-14,2026-12-15,2519,,
+2026-12-14,Gameplay,Construction finish callbacks before worker release,I2340,2340,2026-12-14,2026-12-15,2543,2026-12-15,2543
+2026-12-14,Gameplay,Melee AI on human and empty seats,I2341,2341,2026-12-14,2026-12-15,2505,2026-12-15,2505
+2026-12-14,Map scripts,Day and night clock scaling,I2346,2346,2026-12-14,2026-12-15,2369,2026-12-15,2369
+2026-12-15,Gameplay,Move order after scripted teleport,I2378,2378,2026-12-15,2026-12-15,2382,2026-12-15,2382
+2026-12-15,Interface,Fractional armor bonus from Devotion Aura,I2398,2398,2026-12-15,2026-12-15,2412,2026-12-15,2412
+2026-12-15,Gameplay,Death callbacks from KillUnit and SetWidgetLife,I2399,2399,2026-12-15,2026-12-15,2409,2026-12-15,2409
+2026-12-14,Gameplay,Removing Attack from Sorceress and Banshee,I1576,1576,2026-12-14,,,,
+2026-12-14,Gameplay,Stone Form healing on verified blight,I1784,1784,,,,,
+2026-12-14,Interface,Noon jump on the running daylight dial,I1937,1937,,,,,
+2026-12-14,Map scripts,Life readback during a damage callback,I1959,1959,2026-12-14,2026-12-15,2407,,
+2026-12-14,Gameplay,Footman following an allied Peasant,I1974,1974,,,,,
+2026-12-14,Gameplay,Shadow Meld after a scripted dusk jump,I2347,2347,,,,,
+2026-12-14,Gameplay,Archer visibility north of the Lost Temple Giant,I2317,2317,2026-12-14,,,,
+2026-12-14,Gameplay,Guard retargeting at a Barracks and Town Hall,I1916,1916,2026-12-14,,,,
+2026-12-14,Gameplay,First Peasant mining trip and deposit,I2024,2024,2026-12-14,,,,
+2026-12-14,Gameplay,First movement after a Taunt order,I2319,2319,2026-12-14,,,,
+2026-12-14,Computer players,Training completion at an AI pass boundary,I2342,2342,,,,,
+2026-12-14,Computer players,Retreat changes on paired hits,I1633,1633,2026-12-14,,,,
+2026-12-14,Computer players,Summoning item timing on a first hit,I1651,1651,2026-12-14,,,,
+2026-12-14,Computer players,Timing of redirects during gathering,I1783,1783,2026-12-14,,,,
+2026-12-14,Gameplay,"Day clock starts one timer sample late after Lost Temple setup",I2359,2359,2026-12-14,,,,
+2026-12-14,Interface,"The Abomination’s info panel omits the Undead label",I2363,2363,2026-12-14,,,,
+2026-12-14,Interface,"Ability tooltips use wider line spacing and wrap differently from 1.29.2",I2364,2364,2026-12-14,,,,
+2026-12-15,Interface,"The low-mana error line is smaller and lower than in 1.29.2",I2372,2372,2026-12-15,,,,
+2026-12-15,Map scripts,"Scripted food changes update the maximum food score too early",I2389,2389,2026-12-15,,,,
+2026-12-15,Interface,"A paused Archmage keeps commands visible, 1.29.2 leaves the card empty",I2401,2401,2026-12-15,,,,
+2026-12-15,Interface,"Hero portrait shows 32 life where 1.29.2 shows 33 on a paused Archmage",I2405,2405,2026-12-15,,,,
+2026-12-15,Gameplay,"SubString returns 4096 bytes for a slice ending at 4095 in retail",I2410,2410,2026-12-15,,,,
+2026-12-15,Sound,"Human completion cues with authored volume 105 play about 3.6 dB too loud",I2415,2415,2026-12-15,,,,
+2026-12-15,Gameplay,"Rifleman damage follows the attack event after 0.20 s vs 0.17 s",I2420,2420,2026-12-15,,,,
+2026-12-15,Interface,"Arcane Tower lacks Feedback and highlights Stop while idle",I2424,2424,2026-12-15,,,,
+2026-12-15,Interface,"Militia lacks the blue status bar and highlights Back to Work while idle",I2430,2430,2026-12-15,,,,
+2026-12-15,Interface,"Orc Transport Ship shows six cargo slots instead of two rows of five",I2433,2433,2026-12-15,,,,
+2026-12-15,Gameplay,"Fresh group queries skip units awaiting RemoveUnit retirement",I2436,2436,2026-12-15,,,,
+2026-12-15,Sound,"The upkeep ring peaks 5.6 dB above the retail recording",I2437,2437,2026-12-15,,,,
+2026-12-15,Interface,"A selected Goblin Merchant omits the buyer’s inventory panel",I2450,2450,2026-12-15,,,,
+2026-12-15,Gameplay,"IsUnitVisible rejects script-hidden units on visible terrain",I2451,2451,2026-12-15,,,,
+2026-12-15,Map scripts,"Inferno landing gives different Footman life and Bstu readings",I2453,2453,2026-12-15,,,,
+2026-12-15,Gameplay,"The input-smart trace misses the last Smart order in stage 36",I2469,2469,2026-12-15,,,,
+2026-12-15,Map scripts,"Town Hall rally gives a trained Peasant order 851971 instead of 851970",I2471,2471,2026-12-15,,,,
+2026-12-15,Interface,"Space recalls an older attack alert over a newer quick position",I2475,2475,2026-12-15,,,,
+2026-12-15,Gameplay,"Carrion Swarm reverses damage callbacks for two targets hit together",I2478,2478,2026-12-15,,,,
+2026-12-15,Gameplay,"Entangled Mine targeted load and unload differ from 1.29.2",I2487,2487,2026-12-15,,,,
+2026-12-15,Gameplay,"A Wisp accepts a scripted Move while inside an Entangled Mine",I2488,2488,2026-12-15,,,,
+2026-12-15,Interface,"Shared-control same-type selection gathers Footmen from the wrong owner",I2491,2491,2026-12-15,,,,
+2026-12-15,Gameplay,"Haunted Mine ring slots sit 16 units southwest of their retail positions",I2495,2495,2026-12-15,,,,
+2026-12-15,Interface,"Ctrl+Shift-click adds only the clicked Footman",I2496,2496,2026-12-15,,,,
+2026-12-15,Gameplay,"SetHeroXP raises experience above the configured hero cap",I2504,2504,2026-12-15,,,,
+2026-12-15,Gameplay,"JASS real inequality distinguishes signed zero in 1.29.2",I2509,2509,2026-12-15,,,,
+2026-12-15,Gameplay,"Healing Salve uses BIrg and heals immediately on landing",I2510,2510,2026-12-15,,,,
+2026-12-15,Rendering,"Footman and Priest selection circles sit right and high on Lost Temple",I2516,2516,2026-12-15,,,,
+2026-12-15,Sound,"A restored sound can apply label policy to an unrelated sound slot",I2526,2526,2026-12-15,,,,
+2026-12-15,Gameplay,"ReviveHero omits the player hero revival-finish event",I2527,2527,2026-12-15,,,,
+2026-12-15,Gameplay,"UnitAddAbility(AInv) leaves a stock Peasant without inventory slots",I2530,2530,2026-12-15,,,,
+2026-12-15,Gameplay,"Raw X/Y setters relocate an idle Troll beside a Lost Temple tree",I2532,2532,2026-12-15,,,,
+2026-12-15,Gameplay,"Immediate potion order callbacks see an empty slot and current order 0",I2535,2535,2026-12-15,,,,
+2026-12-15,Sound,"Sleep loop 84 units right of the camera is silent on the left channel",I2537,2537,2026-12-15,,,,
+2026-12-15,Gameplay,"A fixed 99-point critical hit through Hardened Skin deals 186 in retail",I2538,2538,2026-12-15,,,,
+2026-12-15,Computer players,"Computer Heroes stop using healing potions on hits after LoadGame",I2541,2541,2026-12-15,,,,
+2026-12-15,Gameplay,Carrion Swarm first contact on nearby units,P2476,,2026-12-15,2026-12-15,2476,2026-12-15,2476
+2026-12-15,Gameplay,Death and Decay marker removal on Stop,P2479,,2026-12-15,2026-12-15,2479,2026-12-15,2479
+2026-12-15,Gameplay,Impale lift at spell effect for near targets,P2484,,2026-12-15,2026-12-15,2484,2026-12-15,2484
+2026-12-15,Gameplay,Fractional Starfall damage per Scout Tower hit,P2486,,2026-12-15,2026-12-15,2486,2026-12-15,2486
+2026-12-15,Gameplay,Acolyte claim at cardinal and diagonal range boundaries,P2497,,2026-12-15,2026-12-15,2497,2026-12-15,2497
+2026-12-15,Rendering,Terrain height for unfixed ordinary doodads,P2528,,2026-12-15,2026-12-15,2528,2026-12-15,2528
+2026-12-15,Rendering,Tree tint at four playable boundaries,P2521,,2026-12-15,2026-12-15,2521,2026-12-15,2521
+2026-12-15,Interface,Timer dialog countdown during pause,P2442,,2026-12-15,2026-12-15,2442,2026-12-15,2442
+2026-12-15,Sound,Ability effect sound lookup by ID,P2506,,2026-12-15,2026-12-15,2506,2026-12-15,2506
+2026-12-15,Map scripts,Pawnable and powerup item type queries,P2454,,2026-12-15,2026-12-15,2454,2026-12-15,2454
+2026-12-15,Map scripts,Ability rank decrease at rank one,P2456,,2026-12-15,2026-12-15,2456,2026-12-15,2456
+2026-12-15,Interface,Active Immolation icon and research tooltip,P2470,,2026-12-15,2026-12-15,2470,2026-12-15,2470
+2026-12-15,Map scripts,Frost Nova initial zero callback,P2467,,2026-12-15,2026-12-15,2467,2026-12-15,2467
+2026-12-15,Sound,Scripted music and interface group gain,P2406,,2026-12-15,2026-12-15,2406,2026-12-15,2406
+2026-12-15,Map scripts,Unassigned locals after a suspended script reload,P2438,,2026-12-15,2026-12-15,2438,,
+2026-12-15,Map scripts,Negative array index write,P2414,,2026-12-15,2026-12-15,2414,2026-12-15,2414
+2026-12-15,Map scripts,Wrapping large decimal literals,P2383,,2026-12-15,2026-12-15,2383,2026-12-15,2383
+2026-12-15,Sound,Simultaneous warm playback of one file,P2466,,2026-12-15,2026-12-15,2466,2026-12-15,2466
+2026-12-15,Sound,Offscreen Hero death warning,P2443,,2026-12-15,2026-12-15,2443,2026-12-15,2443
+2026-12-15,Interface,Chat retention across ClearTextMessages,P2489,,2026-12-15,2026-12-15,2489,2026-12-15,2489
+2026-12-15,Gameplay,Initial decay phase of a Demolisher,P2515,,2026-12-15,2026-12-15,2515,2026-12-15,2515

@@ -1,1 +1,0 @@
-- **Shift-double-click adds the visible units of the clicked type.** It keeps the compatible selection and adds matching units within the selection limit.

@@ -1,1 +1,0 @@
-- **Custom map scripts can check whether an item type is a powerup or can be pawned.** GUI item-type conditions use the map's authored item flags.

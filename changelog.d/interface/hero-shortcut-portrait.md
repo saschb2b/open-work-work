@@ -1,1 +1,0 @@
-- **Hero shortcuts match the classic portrait and bars.** The top-left portraits are larger, mana is dark blue, and the framed skill-point count glows while a hero has points to spend.

@@ -1,1 +1,0 @@
-- **Custom maps can safely clear a trigger's conditions.** The trigger evaluates true until the script adds conditions again, and its actions still run.

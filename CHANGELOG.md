@@ -7,6 +7,236 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.14.0 (2026-12-15)
+
+Build map rules with clickable blocks, add units to a group with Shift-double-click and check Hero progress at a
+  glance.
+Everyone in a LAN or online match needs 0.14.0. Saves and replays from earlier versions won’t load.
+
+### Highlights
+
+- **Build your first trigger with blocks.** Press F4 in the map editor and choose **+ New rule**. Try giving a player
+  100 gold every ten seconds while their treasury is below 900. Click the values to change them, add a condition or
+  rearrange the actions.
+- **Add every visible Rifleman to your group.** Hold Shift and double-click a Rifleman. The other Riflemen on screen
+  join your selection up to the group limit, and your selected Footman stays with them.
+- **Spot the wounded unit in a group.** Each portrait in the classic selection panel has its own health bar. The frame
+  around the active subgroup shows whose commands you are looking at.
+- **See who has a skill point to spend.** The larger Hero portraits show blue mana bars and a framed count of unspent
+  points. The glow stays on when you select a building and disappears when you spend the last point.
+- **Check your progress to the next level.** Hover over the experience bar to see the running total beside it, even
+  with Enhanced Tooltips off. A level three Paladin starts at 500 / 900.
+- **Find the first idle worker with F8.** F8 and the idle-worker button pick the same available worker. Give that
+  worker a job and press again to find the next one.
+- **Check the price before selling an item.** Hover over an item in your inventory to see its localized name and what
+  a shop will pay. Items you cannot sell leave out the price and the selling instructions.
+- **Keep chat in view on a widescreen display.** Chat lines stack at the left edge, beside the map’s own messages.
+  When a map clears its text, you can still read what other players said.
+- **Aim more accurately on uneven ground.** The view on sloped terrain now uses the intended camera height. On Lost
+  Temple, all eight comparable ground clicks landed within half a world unit per axis of the original game.
+- **See short spell effects in custom maps.** A map can create an effect and immediately destroy it to clean up.
+  Thunder Clap, Holy Bolt and Stampede still get to play once when the model has no death animation.
+
+### Interface, options and minimap
+
+- **Minimap flares and rings animate again while attack alerts leave chat clear.** Attack alerts, ordinary pings, and
+  pings with extra effects display their own animations from the first ping on a map. Own unit, own town, and allied
+  town alerts keep their sound and minimap cue while leaving existing chat and scripted messages visible.
+- **Choose who buys from a Goblin Merchant and see how many items remain.** Use Select User to direct your purchases
+  to an eligible unit nearby. The arrow shows which unit will receive them. At the Goblin Merchant, in-stock items
+  stay lit when you lack gold or inventory room, and clicking explains why the purchase cannot go through.
+- **Double-tap a group to find its first unit or press Space with no history to return home.** A single press still
+  recalls the group without moving the camera.
+- **Ctrl-click and double-click keep the inspected unit selected.** Clicking an enemy or an ally you cannot control
+  selects that unit on its own.
+- **Command cards show research requirements for passive abilities and upgrades.** Liquid Fire, Cannibalize and Human
+  passive upgrades show their prerequisites. Upgraded Undead town halls keep Research Backpack in the upper-right
+  slot.
+- **Archer, Transport Ship and Militia buttons follow the unit’s current state.** The Hide button lights up at night
+  while the Archer stays selected. Load stays available, and Unload appears as soon as a passenger boards. Repair,
+  Harvest, and Build return when the Militia becomes a Peasant again.
+- **Spell buttons show mana shortages and autocast tooltips explain right-clicking.** The normal colours return once
+  the unit has enough mana. Clicking the button or using its hotkey while short on mana shows the usual error without
+  opening targeting. Heal, Repair and other abilities with authored hints say whether right-clicking will turn
+  autocast on or off.
+- **Armor bonuses show fractions and tooltips refresh under a stationary cursor.** A level 1 Paladin shows 4 armor,
+  and a Footman under rank 1 Devotion Aura shows a green +1.5 bonus. Changing selection refreshes the tooltip for the
+  new command and clears it when the cell is empty.
+- **Gameplay transmissions finish during story choices.** The selected unit's portrait returns when the scene ends,
+even while a single-player choice is open. Game text and chat remain visible alongside the transmission.
+
+### Computer players and creeps
+
+- **Computer units use Clarity Potions and try their newest healing items first on a hit.** Units with an inventory
+  drink Clarity when they need the mana it restores. A Hero can drink Restoration followed by Healing if enough life
+  is still missing.
+- **Custom maps can follow computer attack orders and direct attack completion.** `AttackMoveKill` reports the point
+  `AImove` for each assault member that takes the order. Custom-map order triggers receive 851974 after the unit
+  finishes its swing against a target that died.
+- **Computer Necromancers start with Raise Dead autocast off.** Maps can still set an explicit starting autocast
+for the unit.
+
+### Units, combat and sight
+
+- **Workers enter busy mines in arrival order and Acolytes approach closer before mining.** A waiting worker keeps its
+  place through a save and reload. At a Haunted Gold Mine, an Acolyte walks into range before taking a slot.
+- **New neutral shops wait two seconds before selling units or items.** A fresh Goblin Merchant shows its stock with
+a Nearby Patron requirement until it opens and the buyer's inventory appears.
+- **Heroes show Drop Item on the walk to a shop and sell as soon as they reach it.** Custom maps receive the pawn and
+  drop callbacks when the Hero sells the item. They no longer wait for the next movement tick after arriving.
+- **Right-clicking a neutral Gold Mine or an enemy sets a fixed rally point.** Trained units go to the location the
+  producer stored.
+- **Altars remember removed Heroes and kill experience stops at the level cap.** The next hero's button and tooltip
+  show the required town hall tier, including after loading a save. A hero who reaches the map's maximum level earns
+  only enough experience to reach it. Capped heroes still reduce nearby allies' share when the map enables that rule.
+- **The Goblin Tinker revives in normal form.** Dying in Robo-Goblin form removes its bonus armor and life, and the
+  Tinker can cast Robo-Goblin again after revival.
+- **Unit death times and siege corpse decay follow the map’s settings.** Deaths follow the unit's Object Editor
+  setting even when the model's Death clip is shorter or longer. Remains such as Demolishers and Meat Wagons now skip
+  the flesh phase, matching Warcraft III 1.29.2.
+- **Destroyer mana drain starts at full mana and stops at zero.** A Destroyer can no longer build up negative mana.
+- **Stock Heroes regain mana at the correct rate and invisibility preserves Brilliance Aura.** These heroes gain mana
+  from Intelligence. Custom heroes with an authored base mana pool also use their configured regeneration rate. Allies
+  inside the aura's range keep its mana regeneration.
+- **Devotion Aura and the Ancient Janggo linger briefly after units move apart.** Their buffs and bonuses expire
+  together, and a Paladin hidden by a map script still supplies Devotion. The Janggo's speed bonus lingers outside its
+  range, and Devotion Aura lingers after losing its source.
+- **Dust of Appearance and Scroll of Protection reach units whose collision touches their area.**
+Near the edge, a unit can be revealed or gain armor while its center is outside the radius.
+- **Scroll of Regeneration applies the life regeneration buff and starts healing one second after use.**
+Reading another scroll refreshes the duration while the healing pulses keep their schedule.
+- **Carrion Swarm and Impale reach nearby enemies sooner.** The Dreadlord’s wave then reaches farther targets as it
+  travels, and victims report the Carrion Swarm buff during their hit. Later spikes reach enemies farther along the
+  wave. Damage still lands when each victim falls back down.
+- **Death and Decay and Earthquake apply their buffs, and Starfall keeps fractional damage.** The Death and Decay
+  marker clears on Stop. Earthquake marks buildings on each pulse, including friendly ones. A Starfall hit takes 17.5
+  life from an unarmored Scout Tower.
+- **Cleave respects armor type and uses a different damage calculation from Thorns.** A Pit Lord’s Cleave deals half
+  its normal splash damage to fortified units such as Siege Engines. Thorns Aura and Spiked Carapace keep their melee
+  damage return through armor and Hardened Skin. Cleave keeps its fractional damage and critical bonus against a
+  target with Hardened Skin.
+- **Charm, Transmute, Silence and Howl of Terror recognize more target restrictions.** The Dark Ranger and Alchemist
+  can use their ultimates on eligible units with Spell Immunity. Silence can catch a spellcaster with an empty mana
+  pool, and Howl skips enemies without a weapon.
+- **Scripts see Inferno summon events earlier and can track expired summons.** Map scripts can read the hidden
+  Infernal before it lands. The meteor still deals damage, stuns enemies and reveals the Infernal at impact. Water
+  Elementals drop their summon buff when their timer runs out. Spirit Wolves and Brewmaster split spirits remain
+  readable by map scripts as hidden, dead units.
+- **Shadow Meld follows the running day/night transition.** Archers standing at dusk hide together after their
+Day/Night Duration. Archers created once night has begun still hide right away.
+
+### Custom maps and scripts
+
+- **Deep recursion works and division by zero stops only the affected script.** A test map completed 20,000 nested
+  calls. Reading an unassigned local variable ends the affected thread. Explicit zero, false and null values remain
+  valid across saves.
+- **Script handles keep distinct IDs and stored handles respect their types.** Data keyed by a destroyed group stays
+  separate from its replacement. Flushing a whole table retires it. Clearing a single child or mission leaves the rest
+  usable.
+- **Tied timers fire in start order and timer dialogs can count down independently.** Restarting moves a timer behind
+  earlier starts at the same deadline. A dialog can count down during a pause, and loading a save restores its bound
+  timer display.
+- **Triggers run callbacks in registration order and can safely clear conditions.** Every condition runs even if an
+  earlier one returns false. Actions run only when all conditions pass. Clearing the conditions leaves the actions
+  intact.
+- **Construction finish triggers run before worker orders and train cancellations precede refunds.** A map can
+  redirect a Peon in its Burrow's finish callback before the Peon emerges and starts mining. The cancelled unit's cost
+  is returned once after the callbacks. Upgrade-cancel triggers still see the refunded balance. `GetUnitCurrentOrder`
+  keeps reporting Harvest for a Wisp that entered the Entangled Gold Mine under that order.
+- **Triggers can adjust damage and react during player-state and variable changes.** Target-unit callbacks can edit
+  the pending amount even during nested damage. Death callbacks run for the player before the unit when a script kills
+  it.
+- **Frost Nova reports separate hits and Lava Spawn splits avoid duplicate summon events.** The primary target
+  receives the zero-damage notification followed by the two damage callbacks, so map scripts can react to each hit
+  independently. The original Firelord cast still triggers the summon event, and all later copies split on their usual
+  schedule.
+- **Scripts read the correct Cyclone, Devotion Aura and Envenomed Spears buffs.** Cycloned targets report `Bcy2` for
+  the spell's usual duration. Both buff query natives see the aura, and a nearby Paladin restores it at the next
+  refresh after a script removes it. A Wind Rider's stock poison reports `Bpoi` even when two Wind Riders attack the
+  same unit.
+- **Custom maps can change ability icons, positions and tooltips by rank.** The command card shows the script's text
+  for the current rank. Other ranks keep their own text, and loading a save restores the map's authored tooltips.
+  Scripts can set the active and research tooltips and change ordinary and active ability icons and grid positions.
+- **Scripts can lower ability ranks and remove learned Hero abilities.** Lowering a rank stops at one. Removing Spiked
+  Carapace ends its armor bonus and damage return. The Hero keeps unspent points and can learn the ability again at
+  rank one.
+- **Maps can rearrange inventories, query item flags and change item names and icons.** Moving an item to an occupied
+  slot swaps the two carried items. GUI item-type conditions use the map's authored item flags. Existing and new items
+  of that type share the changes. Reloading a saved game restores the authored item text.
+- **Scripts can read localized names for items and upgrades.** An unknown object ID returns `Default string`. An empty
+  rename leaves a unit’s current name in place.
+- **Group searches handle Locust units, rectangle edges and recently removed units more accurately.** Custom map
+  scripts now match Warcraft III 1.29.2 when they gather units for area spells and triggers. This matches the measured
+  callback order when a filter picks or updates units as it runs. After the unit expires, its slot reads as null and
+  group callbacks still visit the remaining units.
+- **Maps can use reversed rectangle corners, full region cells and terrain queries.** Rectangle constructors and
+  setters sort each axis, including when a script supplies the corners as locations. Adding or clearing a rectangle
+  updates the cells containing its corners and every cell between them, matching Warcraft III 1.29.2. Terrain queries
+  use the loaded map's tile palette, and location heights retain the fractional terrain height.
+- **Scripted teleports stop movement at map boundaries and rally orders report the intended point.** Units teleported
+  with SetUnitPosition or SetUnitPositionLoc stay within the measured map limits and stop following their previous
+  Move order. An untouched rally reports the map origin, and right-clicking the ground to rally leaves the producer
+  idle for scripts.
+- **Maps can query selection and height, move effects, interrupt attacks and end timed life.** A map can move a
+  special effect to ground level at a location or set an absolute height in world coordinates.
+- **Optional functions can be absent and game cache keys ignore case.** A missing name leaves the caller running, and
+  an exact match runs immediately. Scripts can read, replace or clear values using a different capitalization of the
+  same mission name or key.
+- **Mixed boolean expressions, real comparisons and math functions handle more edge cases.** Mixed `and` and `or`
+  chains evaluate from the left. Invalid roots return zero. Real equality tolerates small differences while inequality
+  compares values directly.
+- **JASS decimal literals and real sums follow the measured rounding rules.** Actual real values passed to `R2I` still
+  clamp to the signed integer range. Custom maps get the measured results for small offsets, decimal boundaries and
+  expressions such as `R2I(1.1 * 10.0)`.
+- **Scripts ignore negative array writes and preserve null strings and long concatenations.** Hashtables preserve null
+  through a save and reload. Empty strings stay distinct and concatenation keeps the first 4,096 bytes.
+- **Scripts report starting player states, upkeep, resource limits and tournament defaults.** Upkeep queries report
+  the tax percentage. In an ordinary match, tournament finish time and rule return zero and the winning player returns
+  null.
+- **Life and mana setters and paused Hero regeneration follow the original game more closely.** The Blz setters change
+  maximums and clamp current values. Lethal life writes run death triggers immediately and leave a corpse. Base life
+  regeneration keeps running. Strength and Intelligence regeneration resume independently when the map reapplies those
+  attributes.
+- **Sleeping creeps refuse orders and melee AI leaves human and empty seats alone.** A scripted Stop leaves them
+  asleep, and scripts can wake them before issuing another order. Failed scripted training and item pickups keep their
+  result for the map, while mouse and hotkey orders still show and play their errors. A playing computer still starts
+  its AI script immediately.
+- **Custom maps can speed up, slow down, or reverse the day/night clock.** The current rate carries through save and
+  load.
+
+### Looks and sound
+
+- **Hero deaths, level-ups, mine warnings and building upgrades play their cues.** The advisor warns you when a
+  Haunted or Entangled Gold Mine runs low or runs out, even offscreen. A Hero level-up plays its sound at the Hero.
+- **Upkeep changes ring and show the new tier beneath the clock.** The notice uses the game's localized colors and
+  wording, and fades independently of ordinary messages.
+- **Trees darken at the map edge while visible point effects keep their color.** The east and north boundaries now
+  darken trees at the edge. Ordinary nonfloating doodads follow the ground or lake bed unless the map fixes their
+  height.
+- **Friendly invisible units are more translucent.** Permanent Invisibility, Ghost, Wind Walk and Invisibility use
+half opacity for the unit and its ground shadow.
+- **New sounds start immediately even on maps crowded with ambient loops.** Distant loops free their mixer channels,
+  and nearby sounds return as the camera moves into range. The client receives the filename before playback, so the
+  first call is audible even when it happens in the same frame as creation.
+- **Scripts can stop, fade, loop, pitch and seek sounds.** A label’s base pitch survives a save and reload. A script
+  can jump ahead in one playing sound without skipping ahead in another copy of the same file.
+- **Maps can adjust music, interface and ambient volume independently.** A map can quiet a looping sound as it plays.
+  Each player’s group settings survive a save and reload.
+- **Background music plays more quietly and fades out in about a second.** New music settings start closer to the
+  original music-to-effects balance, and saved slider values continue to control playback. `StopMusic(true)` reaches
+  silence sooner and preserves the track for `ResumeMusic`. Maps can quiet their music to match the original game
+  while your Music slider keeps its own gain.
+- **Scripts can read ability and buff sound labels by rawcode.** `GetAbilitySoundById` returns the map's authored
+effect or looping label, including explicit empty values.
+
+### Fixes
+
+- **Full training queues refuse extra orders without charging resources.** A Barracks can train one unit with six more
+  waiting. Cancelling a queued unit frees a slot for a new order.
+- **Custom map scripts can read trigger mouse coordinates outside mouse events.**
+The coordinates return zero and the mouse position returns null, so scripts that
+poll these getters can keep running.
+
 ## 0.13.0 (2026-12-14)
 
 Set Quick Cast spell by spell, explore widescreen menus and carry more items in custom maps. Everyone in a LAN or online match needs 0.13.0. Earlier saves and replays won’t load. Existing campaign caches still work.

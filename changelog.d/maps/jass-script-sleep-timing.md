@@ -1,1 +1,0 @@
-- **Custom map script waits more closely match Warcraft III timing.** Sleeps started by a timer count from its expiry, and repeated one-second sleeps in the same script thread take about 1.1 seconds each.

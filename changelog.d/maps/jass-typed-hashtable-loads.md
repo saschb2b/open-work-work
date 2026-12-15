@@ -1,1 +1,0 @@
-- **Custom map hashtables return null when a script requests the wrong handle type.** A stored timer still loads as a timer, and a stored unit can still load as a widget.

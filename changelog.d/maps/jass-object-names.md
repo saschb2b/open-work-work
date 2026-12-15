@@ -1,1 +1,0 @@
-- **Custom map scripts now get localized item names and the first upgrade name.** Unknown object IDs return Warcraft III's `Default string`.

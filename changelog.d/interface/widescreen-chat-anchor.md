@@ -1,1 +1,0 @@
-- **In-game chat stays at the left edge on widescreen displays.** The same anchor works in both HUD modes.
