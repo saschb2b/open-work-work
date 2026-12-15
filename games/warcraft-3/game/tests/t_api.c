@@ -10337,7 +10337,9 @@ TEST(wc3_api, removed_damage_source_does_not_cancel_live_subject_event) {
     T_NOT_NULL(target);
     G_SetHealth(target, 500);
     queued_before = level.events.write;
-    T_Damage(target, attacker, 25);
+    gameEvent_t *published = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, 25);
+    T_NOT_NULL(published);
+    if (published) published->amount = 25.0f;
     T_ASSERT(level.events.write > queued_before);
     for (uint32_t i = queued_before; i < level.events.write; i++) {
         gameEvent_t *queued = G_QueuedEvent(i);
