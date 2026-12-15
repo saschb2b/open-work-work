@@ -555,6 +555,12 @@ synchronous damage events run. `value` still holds the whole number for the inte
 `games/warcraft-3/game/tests/t_damage_fraction.c` covers the spell, the attack, a kill on a fractional sum, the
 queued event and both save paths.
 
+Stock Lich Frost Nova (`AUfn`) sends a zero notification to the primary target, then resolves the area hits, and
+then deals the separate target hit. At rank one the primary Footman reads 0, 50 and 100. A primary Paladin reads
+0, 35 and 70 after Hero spell mitigation. Area-only neighbors get one hit. The slow is present before the target
+hit, even if a callback cancels the preceding area damage. All three primary callbacks name the Lich, and a
+nested Frost Nova restores the enclosing damage callback's source and amount when it returns (#1798, #1788).
+
 The Anti-Magic Shell pool is still a whole number (the status's data word): a fractional hit takes a whole point
 off it.
 

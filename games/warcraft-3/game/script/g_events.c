@@ -847,7 +847,8 @@ static void damage_event_target_handlers(jassDamageEvent_t *frame) {
 }
 
 /* Target-unit damage callbacks run after the player phase and before HP is reduced. Each can change the pending hit
- * through BlzSetEventDamage. Defend's separate zero-damage notification stays on its existing event path. */
+ * through BlzSetEventDamage. Explicit zero notifications use the submitted amount, so editing a positive hit to zero
+ * in the player phase still suppresses the target phase. */
 float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation, bool deflected) {
     EVENTTYPE const player_ev = pre_mitigation ? EVENT_PLAYER_UNIT_DAMAGING : EVENT_PLAYER_UNIT_DAMAGED;
     edict_t *target = ev ? ev->target : NULL;
@@ -869,7 +870,8 @@ float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation, bool def
         damage_event_call(e, frame);
         if (!target->inuse || M_IsDead(target)) break;
     }
-    if (!pre_mitigation && !deflected && frame->damage > 0.0f && target->inuse && !M_IsDead(target))
+    if (!pre_mitigation && !deflected && (frame->damage > 0.0f || ev->damage == 0.0f) &&
+        target->inuse && !M_IsDead(target))
         damage_event_target_handlers(frame);
     *ev = *frame;
     g_damage_depth--;
