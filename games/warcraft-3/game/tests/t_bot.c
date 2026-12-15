@@ -4,6 +4,7 @@
 #include "t_utils.h"
 #include "jass/jass.h"
 #include "../skills/s_skills.h"
+#include "../units/stock.h"
 #include "shared/test.h"
 #include "common/mpq.h"
 
@@ -1938,7 +1939,7 @@ TEST(wc3_bot, purchase_zeppelin_requires_nearby_hero_and_uses_neutral_shop_purch
     lab->data.UnitAbilities = &lab_abilities;
     G_AddStock(lab);
     G_GetStock(lab)->unit_slots = 11;
-    lab->spawn_time = G_Time();
+    lab->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1;
     lab->collision = 32.0f;
     gi.LinkEntity(lab);
     G_GetStock(lab)->units_initialized = true;

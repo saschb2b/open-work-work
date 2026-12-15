@@ -7,6 +7,7 @@
 #include "test.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
+#include "../units/stock.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 bool run_test_jass(cstring_t src);
@@ -193,7 +194,7 @@ TEST(wc3_hero_token, tavern_hires_a_hero_for_the_token) {
     tavern->data.UnitAbilities = &abilities;
     tavern->s.player = PLAYER_NEUTRAL_PASSIVE;
     tavern->collision = 32.0f;
-    tavern->spawn_time = G_Time();
+    tavern->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1;
     G_SetStockSlots(tavern, false, 11);
     gi.LinkEntity(tavern);
     T_ASSERT(G_AddUnitStock(tavern, TOKEN_HERO, 2, 2));
