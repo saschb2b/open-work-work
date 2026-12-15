@@ -5042,8 +5042,7 @@ typedef struct {
     uint32_t weapon_type; /* common.j WEAPON_TYPE_* (0=WHOKNOWS) */
 } jassDamageEvent_t;
 
-void G_RunDamagedHandlersNow(edict_t *target);
-float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation);
+float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation, bool deflected);
 jassDamageEvent_t *G_CurrentDamageEvent(void);
 void T_DamageEx(edict_t *target, edict_t *attacker, float damage, bool is_attack);
 void T_DamageDeflected(edict_t *target, edict_t *attacker); /* a hit Defend deflects: the event with 0 and the answer */
