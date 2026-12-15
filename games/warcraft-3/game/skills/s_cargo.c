@@ -603,33 +603,19 @@ static umove_t cargo_load_move_walk;
  * and, with Defend, an undefend event, as 1.29.2's Footman did; the transport's load order then ends. */
 static void ai_cargo_load_walk(edict_t *transport) {
     edict_t *target = transport->orders->resource_goal;
-    float reach, distance;
 
     if (!cargo_board_target_valid(target, transport)) {
         cargo_order_end(transport);
         return;
     }
-    reach = cargo_load_reach(transport, target);
-    distance = Vector2_distance(&transport->s.origin2, &target->s.origin2);
-    /* The step that would cross the reach lands on it: 1.29.2's finer updates stopped the Zeppelin there, where a
-     * whole 100 ms step flew 25 short of it (as the follow's line, ai_follow_walk). */
-    if (distance > reach && distance - unit_movedistance(transport) <= reach) {
-        vec2_t const dir = Vector2_sub(&target->s.origin2, &transport->s.origin2);
-        vec2_t const to = Vector2_mad(&transport->s.origin2, (distance - reach) / distance, &dir);
-        if (unit_snap_to_point_ignore_units(transport, &to)) distance = reach;
-    }
-    if (distance <= reach) {
+    transport->goalentity = target;
+    if (S_MoveToLoadRange(transport, cargo_load_reach(transport, target))) {
         G_PublishIssuedImmediateOrder(target, G_OrderId("stop"), target->s.player, "stop");
         if (S_UnitAbilityForOrder(target, "undefend", true))
             G_PublishIssuedImmediateOrder(target, G_OrderId("undefend"), target->s.player, "undefend");
         S_CargoTryLoad(transport, target);
         cargo_order_end(transport);
-        return;
     }
-    transport->goalentity = target;
-    if (!transport->movement) move_reset_progress(transport);
-    unit_changeangle(transport);
-    unit_moveindirection(transport);
 }
 
 static umove_t cargo_load_move_walk = { "walk", ai_cargo_load_walk, NULL, CAbilityCargoLoad, .travel = true };

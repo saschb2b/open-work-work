@@ -234,9 +234,10 @@ static bool ai_cast_enemy_valid(edict_t *caster, abilityitem_t const *item, uint
     if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && caster->class_id == MAKEFOURCC('n','g','s','t') &&
         G_AbilityCode(item->code) == MAKEFOURCC('A','C','t','b'))
         return ai_boulder_life(target) && ai_camp_support(caster, target);
-    /* #1247: a creep sleeps an enemy it acquires only when a camp mate already fights it, or as the enemy's hit
-     * lands (ai_hit_reply, with the measured rates). Native slept every enemy at acquisition. */
-    if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && G_AbilityCode(item->code) == MAKEFOURCC('A','C','s','l'))
+    /* #1684: stock ACsl has code AUsl. Checking the implementation alone let lone hags cast on acquisition,
+     * before a hit (ai_hit_reply) or camp support. Keep the hero's own AUsl out of this rule. */
+    uint32_t const sleep = MAKEFOURCC('A','C','s','l');
+    if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && (item->code == sleep || G_AbilityCode(item->code) == sleep))
         return ai_camp_support(caster, target);
     return !hostile || !hostile->worth || hostile->worth(caster, item->code, target);
 }

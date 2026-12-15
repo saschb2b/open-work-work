@@ -90,6 +90,9 @@ function UB_Effect takes nothing returns nothing
         return
     endif
     set ub_eff[i] = ub_tick
+    if ub_abil[i] == 'Acrs' then
+        call UB_Log(i, "target owner=" + I2S(GetPlayerId(GetOwningPlayer(GetSpellTargetUnit()))) + " type=" + GetUnitName(GetSpellTargetUnit()))
+    endif
     call UB_Log(i, "effect cd=" + R2SW(BlzGetUnitAbilityCooldownRemaining(ub_c[i], ub_abil[i]), 1, 1) + " mana=" + I2S(R2I(1000.0 - GetUnitState(ub_c[i], UNIT_STATE_MANA) + 0.5)))
 endfunction
 
