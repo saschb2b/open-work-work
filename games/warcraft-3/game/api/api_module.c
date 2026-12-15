@@ -1295,6 +1295,7 @@ jassModule_t jass_funcs[] = {
     { "UnitAddType", UnitAddType },
     { "UnitRemoveType", UnitRemoveType },
     { "UnitCountBuffsEx", UnitCountBuffsEx },
+    { "UnitHasBuffsEx", UnitHasBuffsEx },
     { "UnitInventorySize", UnitInventorySize },
     { "OwwSetUnitInventorySize", OwwSetUnitInventorySize },
     { "UnitPauseTimedLife", UnitPauseTimedLife },
