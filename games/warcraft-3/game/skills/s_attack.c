@@ -16,6 +16,7 @@
  */
 #include "s_skills.h"
 #include "s_hit_clock.h"
+#include "../core/g_footprint.h"
 #include "../g_tournament.h"
 #include "../ai/bot_defend.h"
 #include "../core/g_event_order.h"
@@ -59,7 +60,6 @@ static umove_t attack_move_ranged_cooldown;
 #define ID_POISON_ORB_ABILITY MAKEFOURCC('A','p','o','2')
 #define ID_ORB_OF_SLOW MAKEFOURCC('o','s','l','o')
 #define ID_ORB_SLOW_ABILITY MAKEFOURCC('A','I','s','b')
-#define ATTACK_STRUCTURE_CONTACT_SLACK 16.0f // world units, half a pathing cell past the attacker's pathing square touching a building's footprint, where a step or the square's cell snap leaves it; 1.29.2's attackers at a Town Hall's corner stood 24 to 55 off it on each axis, a square of 32 or 48 half-size (melee-reach-building.j); attack_target_distance
 #define ATTACK_HELD_HIT_BACK 300.0f // world units; 299-300 in tsc5.j/tsc9.j, 300 in flee-distance.j; how far a held or unarmed unit's hit attack-moves it (S_AttackHitBack)
 
 /* Any carried orb whose AbilityData DataE1 == 2 (Enabled Attack Index = 2,
@@ -1778,18 +1778,21 @@ static float attack_minimum_range(edict_t const *ent) {
  * is in reach, as retail's swung there. Fix: the circle is the building's authored ucol, read from its own rows; its
  * edict collision is half its pathing core (a Barracks' 128, a Town Hall's 192), which a Tauren reached a Barracks'
  * diagonal at 256 instead of retail's 284 by (t_structure_reach_ucol.c). */
-static float attack_target_distance(edict_t const *ent, edict_t const *target) {
+static float attack_target_distance(edict_t const *ent, edict_t const *target, vec2_t const *at) {
     float const edge = MAX(0.0f, ent ? ent->collision : 0.0f);
     float footprint, circle, tcol;
     if (!ent || !target) return FLT_MAX;
     tcol = G_UnitIsStructure(target) ? G_UnitRowsCollision(target->data.UnitBalance, target->data.UnitData) : target->collision;
-    circle = MAX(0.0f, Vector2_distance(&target->s.origin2, &ent->s.origin2) - edge - MAX(0.0f, tcol));
+    circle = MAX(0.0f, Vector2_distance(&target->s.origin2, at) - edge - MAX(0.0f, tcol));
     if ((G_UnitIsStructure(target) || G_IsDestructable(target)) && target->pathtex &&
-        (footprint = CM_DistanceToPathingFootprint(target, &ent->s.origin2)) < FLT_MAX) {
+        (footprint = CM_DistanceToPathingFootprint(target, at)) < FLT_MAX) {
         footprint = MAX(0.0f, footprint - edge);
         if (!G_UnitIsStructure(target)) return footprint;
-        if (CM_SquareGapToPathingFootprint(target, &ent->s.origin2) <=
-            CM_FootprintCells(edge) * CM_PathCellWorldSize() * 0.5f + ATTACK_STRUCTURE_CONTACT_SLACK)
+        /* Even footprints extend one cell farther west and south. Measuring from the unit origin with
+         * symmetric slack made it swing early on one corner and walk around the opposite one (#1940). */
+        box2_t const box = G_FootprintBox(at, edge);
+        vec2_t const center = Box2_center(&box);
+        if (CM_SquareGapToPathingFootprint(target, &center) <= box.max.x - center.x)
             return MIN(footprint, circle);
     }
     return circle;
@@ -1798,7 +1801,7 @@ static float attack_target_distance(edict_t const *ent, edict_t const *target) {
 static bool attack_target_too_close_for(edict_t const *ent, edict_t const *target) {
     float const minimum = attack_minimum_range(ent);
     if (!ent || !target || minimum <= 0.0f) return false;
-    return attack_target_distance(ent, target) < minimum;
+    return attack_target_distance(ent, target, &ent->s.origin2) < minimum;
 }
 
 static bool attack_target_too_close(edict_t *ent) {
@@ -1845,7 +1848,7 @@ typedef enum { ATTACK_REACH_BASE, ATTACK_REACH_COOLDOWN, ATTACK_REACH_SWING } at
 
 /* Centralize attack-range geometry so buffered cooldown range and true firing
  * range share the same footprint/minimum-range-independent distance contract. */
-static bool attack_target_out_of_range_for_mode(edict_t const *ent, edict_t const *target, attackReach_t reach) {
+static bool attack_target_out_of_range_at(edict_t const *ent, edict_t const *target, attackReach_t reach, vec2_t const *at) {
     unitAttack_t const *attack;
     float range, ensnare_range;
 
@@ -1858,7 +1861,16 @@ static bool attack_target_out_of_range_for_mode(edict_t const *ent, edict_t cons
     range = ensnare_range > 0.0f ? ensnare_range : MAX(attack->range, S_ArrowCastRange(ent));
     if (ensnare_range <= 0.0f && (reach == ATTACK_REACH_SWING || (reach == ATTACK_REACH_COOLDOWN && attack_is_cooling_down(ent))))
         range += MAX(0.0f, attack->rangeBuffer);
-    return attack_target_distance(ent, target) > range;
+    return attack_target_distance(ent, target, at) > range;
+}
+
+static bool attack_target_out_of_range_for_mode(edict_t const *ent, edict_t const *target, attackReach_t reach) {
+    return !ent || attack_target_out_of_range_at(ent, target, reach, &ent->s.origin2);
+}
+
+/* Steering needs the same unbuffered range as the first swing, evaluated at the end of the open line. */
+bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at) {
+    return !attack_target_out_of_range_at(ent, ent->goalentity, ATTACK_REACH_BASE, at);
 }
 
 static bool attack_target_out_of_range_for(edict_t const *ent, edict_t const *target) {

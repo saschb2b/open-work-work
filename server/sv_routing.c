@@ -1138,7 +1138,12 @@ bool CM_TerrainPointIsSwimmable(vec2_t const *location) {
     return cell ? !cell->nowater : false;
 }
 
-bool CM_LineIsPathableForRadiusFlags(vec2_t const *a, vec2_t const *b, float radius, uint8_t blocked_flags) {
+static vec2_t path_cell_centre_xy(int x, int y) {
+    return CM_GetDenormalizedMapPosition(((float)x + 0.5f) / pathmap.width, ((float)y + 0.5f) / pathmap.height);
+}
+
+/* On obstruction, report the last open cell centre, or the start if the line never left its cell. */
+bool CM_TracePathableLine(vec2_t const *a, vec2_t const *b, float radius, uint8_t blocked_flags, vec2_t *last) {
     if (!a || !b)
         return false;
     if (pathmap.width == 0 || pathmap.height == 0)
@@ -1152,13 +1157,16 @@ bool CM_LineIsPathableForRadiusFlags(vec2_t const *a, vec2_t const *b, float rad
     int sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1;
     int err = dx - dy;
     int x = ax, y = ay;
+    int px = ax, py = ay;
     int guard = dx + dy + 2;
     while (guard-- > 0) {
         if (!is_pathable_node_original_for_radius_cells_flags(x, y, radius_cells, blocked_flags))
-            return false;
+            break;
         if (x == bx && y == by) {
             return true;
         }
+        px = x;
+        py = y;
         int e2 = 2 * err;
         bool const step_x = e2 > -dy;
         bool const step_y = e2 < dx;
@@ -1168,11 +1176,17 @@ bool CM_LineIsPathableForRadiusFlags(vec2_t const *a, vec2_t const *b, float rad
         if (step_x && step_y &&
             !(is_pathable_node_original_for_radius_cells_flags(x + sx, y, radius_cells, blocked_flags) &&
               is_pathable_node_original_for_radius_cells_flags(x, y + sy, radius_cells, blocked_flags)))
-            return false;
+            break;
         if (step_x) { err -= dy; x += sx; }
         if (step_y) { err += dx; y += sy; }
     }
-    return true;
+    if (last)
+        *last = px == ax && py == ay ? *a : path_cell_centre_xy(px, py);
+    return false;
+}
+
+bool CM_LineIsPathableForRadiusFlags(vec2_t const *a, vec2_t const *b, float radius, uint8_t blocked_flags) {
+    return CM_TracePathableLine(a, b, radius, blocked_flags, NULL);
 }
 
 bool CM_LineIsWalkableForRadius(vec2_t const *a, vec2_t const *b, float radius) {
@@ -1248,10 +1262,6 @@ static bool path_dynamic_segment_clear(vec2_t const *from, vec2_t const *to,
         if (blocked(&point, context)) return false;
     }
     return true;
-}
-
-static vec2_t path_cell_centre_xy(int x, int y) {
-    return CM_GetDenormalizedMapPosition(((float)x + 0.5f) / pathmap.width, ((float)y + 0.5f) / pathmap.height);
 }
 
 /* The optional veto is used only for a caller-owned local search. All

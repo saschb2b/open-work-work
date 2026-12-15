@@ -15,8 +15,10 @@ a Town Hall's 12x12 192, a Farm's 64), which routing and separation use. Until t
 that core circle, so a Tauren swung at a Barracks' diagonal from 256 instead of 284 and a Footman at its axis from
 240 instead of 260 (`t_structure_reach_ucol.c`). Where a footprint corner stands out past the circle's reach, as a Town
 Hall's 12x12-cell core does (corner 271 from its centre, circle 176), an attacker whose square of pathing cells
-(`CM_FootprintCells`) is pressed against the footprint is in range too: its larger axis gap to the footprint
-(`CM_SquareGapToPathingFootprint`) is at most half that square plus 16 (`ATTACK_STRUCTURE_CONTACT_SLACK`).
+touches the footprint can use its weapon range against the footprint too. Measure the larger axis gap
+(`CM_SquareGapToPathingFootprint`) from the **centre of the occupied cells** (`G_FootprintBox`), up to half
+the box width. An even box extends one cell farther west and south. Adding half a cell to the reach in all
+directions let units swing early from the southwest and sent them around the northeast corner (#1940).
 Destructables (gates, trees) are still reached at their footprint. Until this fix every building was reached at its
 footprint, so a melee unit swung at a Town Hall from up to 50 farther than retail and at a Barracks' diagonal
 from farther, while on a Barracks' axis it walked closer than retail did.
@@ -40,26 +42,40 @@ square met the corner: the Peasant and Footman at (-216, -216) from the centre, 
 24 to 55 off the corner on each axis. The Rifleman fired from exactly the circle's reach, so a ranged weapon measures
 the same way. `t_structure_reach.c` covers it.
 
-Open Work Work's own run of the probe (2026-12-14, after the `ucol` fix), centre distance at the first swing:
+For #1865, `unit_changeangle_for_radius_policy` keeps a building chase straight if the last open cell on the
+line to the centre is in unbuffered attack range. `CM_TracePathableLine` uses the ordinary footprint and diagonal
+corner checks. An intervening wall outside reach still requires a route, and standing units still get their
+usual detour check. Testing the centre alone always failed on the building itself and took the attacker to
+the flow field's seed. A Footman starting due west of the Town Hall swung 202 units south of the axis.
+It now swings on the axis (retail 13 north). See `t_structure_chase.c`.
+
+Open Work Work's run after the chase and contact fixes, centre distance at the first swing:
 
 | Attacker | Barracks axis / diagonal | Town Hall axis / diagonal | Farm axis / diagonal |
 |---|---:|---:|---:|
-| Footman | 260 / 246 | 298 / 290 | 182 / 181 |
-| Tauren | 291 / 279 | 346 / 305 | 218 / 213 |
-| Abomination | 320 / 303 | | 235 / 238 |
-| Peasant | | 303 / 268 | |
-| Grunt | | / 305 | |
-| Rifleman | 575 / 559 | / 585 | |
+| Footman | 249 / 257 | 276 / 311 | 168 / 176 |
+| Tauren | 276 / 284 | 303 / 338 | 195 / 203 |
+| Abomination | 303 / 311 | | 222 / 230 |
+| Peasant | | 277 / 304 | |
+| Grunt | | / 338 | |
+| Rifleman | 573 / 554 | / 581 | |
 
-Most rows stop within a 0.1 s tick's walk (27 at speed 270) short of retail's. The Town Hall rows differ for another
-reason: the chase follows the flow field (issue #1865), which from the axis runs to the hall's south-west corner and
-from the diagonal to its south face, where 1.29.2's attacker walks straight at the building. From the axis it then
-meets the circle late (Tauren 346, retail 317); from the diagonal it reaches the circle on the face (Tauren 305) where
-retail's was stopped by the corner (349). Before the fix the 192 core circle hid the second case (Footman 312, retail
-308). Fixing #1865 will not finish the corner rows either: a unit's pathing square here (`CM_FootprintCells`: 2
-cells for collision 16 and 31, 3 for 32, 4 for 48) is wider than retail's, whose Peasant and Footman stopped 24 to 26
-off the corner and whose Grunt and Tauren 55, so with `ATTACK_STRUCTURE_CONTACT_SLACK` a Footman would swing 48 off
-it and a Tauren 80 (issue #1940).
+All 22 distances are within one 0.1 s step of retail. For the directional control, run
+`python3 tools/oww.py parity tools/parity/probes/hall-corners.j --record --timeout 150`. Both 1.29.2 runs
+agreed. Absolute x and y offsets at the first swing, rounded, with a single number when both match:
+
+| Unit | Southwest | Southeast | Northeast | Northwest |
+|---|---:|---:|---:|---:|
+| Peasant | 216 | 216 | 249 | 216 |
+| Footman | 218 | 218 | 247 | 218 |
+| Grunt | 247 | 247 | 247 | 247 |
+| Tauren | 247 | 280, 249 | 281 | 249, 280 |
+
+These are the [placement classes](pathing-footprint.md) against a core of half-width 192. A Footman's
+southwest box touches at -224 and its northeast box first touches below +256. A Grunt's odd box has the
+same reach on both sides. `t_hall_corners.c` checks the measured contacts and points beyond them.
+The Tauren still approaches the southeast and northwest along the diagonal here (239 on both axes).
+Retail bends on those two approaches. The other 14 cases are within 8 units per axis.
 
 ## Reach of a melee swing
 

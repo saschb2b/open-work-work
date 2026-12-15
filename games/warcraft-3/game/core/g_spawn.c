@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "g_footprint.h"
 #include "audio/script_playback.h"
 #include "games/warcraft-3/common/w3_placing.h"
 #include "games/warcraft-3/common/w3_testmap.h"
@@ -1407,7 +1408,7 @@ static vec2_t G_UnstuckCellCenter(vec2_t const *point) {
 /* The pathing cells a unit standing on POINT takes in 1.29.2's placement: the square of CM_FootprintCells(collision)
  * cells round the cell holding POINT, one cell further west and south than east and north when even
  * (docs/games/warcraft-3/pathing-footprint.md). Collision 0 takes the unit's own cell. */
-static box2_t G_FootprintBox(vec2_t const *point, float collision) {
+box2_t G_FootprintBox(vec2_t const *point, float collision) {
     vec2_t const min = CM_GetWorldBounds().min;
     int const cells = CM_FootprintCells(collision);
     vec2_t const lo = { min.x + (floorf((point->x - min.x) / UNSTUCK_CELL) - (float)(cells / 2)) * UNSTUCK_CELL,
