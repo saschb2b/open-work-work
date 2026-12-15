@@ -207,6 +207,12 @@ These migrations are deliberately presentation-only. They do not change damage/h
 
 `AddSpecialEffect*` takes an explicit model path and does not consult ability data. `AddSpellEffect*` takes an ability rawcode/string plus a converted effect type and resolves the corresponding ability presentation field. A returned JASS `effect` handle points at the independent effect edict, not at the target unit. Destroying the effect therefore cannot overwrite or clear the target unit's `model2` state.
 
+For point effects, `BlzSetSpecialEffectPosition` and `BlzSetSpecialEffectHeight` accept absolute Z coordinates.
+`BlzSetSpecialEffectPositionLoc` uses the destination's X and Y and samples the same terrain height as `GetLocationZ`.
+Lost Temple's Holy Bolt art starts at (100, 200, 127.5), reads Z=90 after setting height to 90 from (10, 20, 30),
+and reads (70, 80, 127.5) after moving to `Location(70, 80)`. The per-call trace also tracks the remaining axis
+and retired-handle cases. [1.29.2 effect measurements](https://github.com/saschb2b/open-work-work/issues/1995#issuecomment-7721218328)
+
 The Undead01 intro trace showed two `MassTeleportCaster` effects being added, but cleanup called `DestroyEffect` only for the later handle. The earlier JASS handle was overwritten and lost. Its flagged non-looping `Stand` now stops rendering at the sequence boundary, while its edict remains live because no `DestroyEffect` can reach it.
 
 TODO: Decide whether the engine should diagnose or reclaim effects whose last JASS handle reference is overwritten. A variable reassignment alone does not prove the handle is lost; another JASS variable or array entry may still alias it. The JASS VM currently exposes global assignment names at its value-copy point, so an opt-in overwrite trace is feasible for globals; local and array assignments need additional instrumentation.
