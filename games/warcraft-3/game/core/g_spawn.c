@@ -1370,35 +1370,6 @@ bool SP_FindEmptySpaceAround(edict_t *townhall, uint32_t class_id, vec2_t *out, 
     return false;
 }
 
-static bool SP_CanPlaceUnitAt(edict_t *unit, vec2_t const *point) {
-    uint8_t const blocked_flags = M_UnitStaticPathingFlags(unit);
-    if (!unit || !point) {
-        return false;
-    }
-    if (!CM_PointIsPathableForRadiusFlags(point, unit->collision, blocked_flags)) {
-        return false;
-    }
-
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *other = &globals.edicts[i];
-        vec2_t delta;
-
-        if (other == unit || IS_HOLLOW(other) || other->movetype == MOVETYPE_NONE || other->collision <= 0.0f) {
-            continue;
-        }
-        if (!M_UnitsShareCollisionDomain(other, unit)) {
-            continue;
-        }
-        delta = Vector2_sub(&other->s.origin2, point);
-        /* Fix (#1775): a spot that only touches a unit is taken too. 1.29.2's Footmen left a Barracks 64 apart, not
-         * 32, and Heroes 96 apart, not 64; this used to accept a touching spot. */
-        if (Vector2_len(&delta) <= unit->collision + other->collision) {
-            return false;
-        }
-    }
-    return true;
-}
-
 /* The center of the 32-unit pathing cell holding POINT, cells counted from the map minimum as 1.29.2's free-spot
  * search counts them. */
 static vec2_t G_UnstuckCellCenter(vec2_t const *point) {
@@ -1536,16 +1507,22 @@ bool G_WalkFreeSpotRings(vec2_t const *centre, float step, int rings, freeSpotFi
 /* A spot the unit CTX may leave a producer to: outside every cell of each building's pathing texture, the unbuildable
  * border included (a 12x12 Barracks or Tavern lets out on ring 6, a 16x16 Castle on ring 8; a Mercenary Camp's
  * Troll passed over the spots on the Tavern's border beside it, #1775), on pathable ground for the unit's radius and
- * farther from each unit than their collisions together. */
+ * free of occupied cells. A Footman 20 east and 52 south of the first spot leaves it free despite
+ * overlapping circles, while one 23 east and 20 south holds three candidate spots (#1775). */
 static bool SP_UnitExitFits(void *ctx, vec2_t const *spot) {
+    edict_t *unit = ctx;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t const *ent = &globals.edicts[i];
         pathTex_t const *tex = ent->inuse ? ent->pathtex : NULL;
         if (tex && fabsf(spot->x - ent->s.origin2.x) < tex->width * UNSTUCK_CELL * 0.5f &&
             fabsf(spot->y - ent->s.origin2.y) < tex->height * UNSTUCK_CELL * 0.5f)
             return false;
+        if (ent == unit || IS_HOLLOW(ent) || ent->movetype == MOVETYPE_NONE || ent->collision <= 0.0f)
+            continue;
+        if (M_UnitsShareCollisionDomain(ent, unit) && G_UnitSquaresOverlap(ent, unit, spot))
+            return false;
     }
-    return SP_CanPlaceUnitAt(ctx, spot);
+    return CM_PointIsPathableForRadiusFlags(spot, unit->collision, M_UnitStaticPathingFlags(unit));
 }
 
 /* Where a trained, sold or awakened unit appears beside its producer, as 1.29.2 puts it (#1775, probe

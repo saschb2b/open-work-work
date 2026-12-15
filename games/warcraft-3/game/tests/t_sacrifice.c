@@ -257,11 +257,17 @@ TEST(wc3_spell, sacrifice_blocked_placement_preserves_worker) {
     result_balance.buildTime = 1;
     result_balance.foodUsed = 1;
     result->data.UnitBalance = &result_balance;
-    /* No exit fits, so placement must fail: the Ghoul standing in the pit is within 4000 + 16 of every spot of the
-     * exit walk's 992 reach. An exit only has to leave the pit's texture and clear the units, not stand off from the
-     * texture by the unit's collision (#1775). */
+    /* Leave one two-cell square south of the pit and occupy it with the Ghoul. A huge collision
+     * cannot seal the map because pathing footprints stop growing at four cells (#1775). */
+    enum { SIDE = 64 };
+    uint8_t cells[SIDE * SIDE];
+    memset(cells, CM_PATHING_UNWALKABLE, sizeof(cells));
+    for (int y = 22; y <= 23; y++) memset(cells + y * SIDE + 31, 0, 2);
+    CM_SetupTestPathmap(SIDE, SIDE, cells);
     fix.other->movetype = MOVETYPE_STEP, fix.other->collision = 16.0f, fix.other->s.model = 1;
-    result->collision = 4000.0f;
+    fix.other->s.origin2 = MAKE(vec2_t, 16, -272);
+    gi.LinkEntity(fix.other);
+    result->collision = 16.0f;
     FOR_LOOP(i, 20) {
         level.time += FRAMETIME; G_RunEntity(fix.pit);
         if (!result->inuse || !G_UnitHasFlag(result, UNIT_FLAG_TRAINING)) break;
@@ -269,13 +275,16 @@ TEST(wc3_spell, sacrifice_blocked_placement_preserves_worker) {
     T_ASSERT(G_UnitHasFlag(result, UNIT_FLAG_TRAINING));
     T_ASSERT(fix.acolyte->inuse);
     T_ASSERT(fix.acolyte->s.renderfx & RF_HIDDEN);
-    result->collision = 16.0f;
+    fix.other->s.origin2 = MAKE(vec2_t, 96, 0);
+    gi.LinkEntity(fix.other);
     FOR_LOOP(i, 40) {
         level.time += FRAMETIME; G_RunEntity(fix.pit);
         if (!result->inuse || !G_UnitHasFlag(result, UNIT_FLAG_TRAINING)) break;
     }
     T_ASSERT(!fix.acolyte->inuse);
     T_ASSERT(result->inuse && !G_UnitHasFlag(result, UNIT_FLAG_TRAINING));
+    T_FEQ(result->s.origin2.x, 16, 0.01f);
+    T_FEQ(result->s.origin2.y, -272, 0.01f);
     sac_done(&fix);
 }
 

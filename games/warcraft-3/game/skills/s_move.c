@@ -3484,6 +3484,15 @@ static float move_item_share(edict_t *ent, float before) {
     return (level.time + MOVE_TURN_EPOCH - first) / (float)FRAMETIME;
 }
 
+/* End a spell or sale approach on the first movement update in reach. Each order supplies
+ * its available share of the frame after turning and owns the transition out of the walk. */
+static float move_limit_reach(edict_t *ent, float reach, float share) {
+    float const step = unit_movedistance(ent) * MOVE_TURN_STEP / FRAMETIME;
+    float const gap = Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2) - reach;
+    if (gap <= 0 || step <= 0) return 0;
+    return MIN(ceilf(gap / step) * MOVE_TURN_STEP / FRAMETIME, share);
+}
+
 /* #2259: routing to a merchant's blocked centre pulled even a clear south approach sideways.
  * Aim at the handoff if the carrier fits all the way there. Keep the shop as the route goal
  * around obstacles and use ordinary idle-unit avoidance on the open approach. */
@@ -3496,17 +3505,14 @@ void S_MoveToPawnRange(edict_t *self, float reach) {
     uint8_t const flags = M_UnitStaticPathingFlags(self);
     bool const clear = CM_LineIsPathableForRadiusFlags(&self->s.origin2, &end, self->collision, flags);
     unit_changeangle_policy(self, MOVE_AVOID_GENERIC, clear ? &end : NULL);
-    move_step_share(self, move_item_share(self, before));
+    float const share = move_item_share(self, before);
+    move_step_share(self, clear ? move_limit_reach(self, reach, share) : share);
 }
 
-/* #2249: end the approach on the first movement update in reach. The cast
- * thinker still owns validation and the transition out of the walk. */
+/* #2249: corpse spells get the movement updates since this leg started. */
 static float move_reach_share(edict_t *ent, float reach) {
-    float const step = unit_movedistance(ent) * MOVE_TURN_STEP / FRAMETIME;
-    float const gap = Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2) - reach;
-    if (gap <= 0 || step <= 0) return 0;
-    float const updates = MIN(ceilf(gap / step), move_turn_count(ent->movement->leg_started));
-    return updates * MOVE_TURN_STEP / FRAMETIME;
+    float const updates = move_turn_count(ent->movement->leg_started);
+    return move_limit_reach(ent, reach, updates * MOVE_TURN_STEP / FRAMETIME);
 }
 
 static void ai_move_walk(edict_t *ent) {
