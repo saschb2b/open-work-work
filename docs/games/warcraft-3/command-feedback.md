@@ -9,6 +9,13 @@ Warcraft point-order acknowledgement uses `UI\Feedback\Confirmation\Confirmation
 - entity-target Smart clicks use the separate widget-indicator path described below;
 - the confirmation is independent of persistent Rally/waypoint presentation.
 
+In Battle Tanks AI Evolution (#2732), a right-click at screen (800, 440) on a 1280×960 view centred
+on (0, −768) picked a tree at (256, −1088). Retail 1.29.2 sent the light tank a Smart point order
+at (334.085, −887.688) and showed green arrows. We used to walk toward the trunk with no feedback.
+When the [tree click](order-queue.md) produces only point orders, `CMD_Smart` confirms the traced
+ground position once for the selection. A worker that accepts the tree still gets the widget indicator.
+`wc3_smart_canopy` checks the issued points and the recipient of the single confirmation.
+
 The generic temporary-event IDs append `TE_ATTACK_CONFIRMATION` after the pre-existing event values so existing missile/impact protocol numbers do not change.
 
 ## Entity-target Smart confirmation

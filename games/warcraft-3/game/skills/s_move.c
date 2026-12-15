@@ -1664,15 +1664,17 @@ static bool move_search_route(edict_t *self, vec2_t const *target, float radius,
     wc3LocalRoute_t *route = &self->movement->local_route;
     cmRoutePath_t result;
     uint8_t const flags = M_UnitStaticPathingFlags(self);
-    pathAccelParams_t const params = { &self->s.origin2, end, radius, flags };
+    /* A cell walker's long route needs the field's equal-cost straight step to keep its column (#1430). */
+    pathAccelParams_t const params = { .from = &self->s.origin2, .target = end, .radius = radius,
+                                       .blocked_flags = flags, .detour = end != target && !move_cell_walker(self) };
     if (!CM_FindBoundedPath(&params, route->points, WC3_LOCAL_ROUTE_CAPACITY, &result) ||
         result.status == CM_ROUTE_NONE || !result.count) return false;
     if (end != target) {
-        /* An incomplete prefix can lead into a dead end (#1119). Only
-         * append the clear final leg to a complete, verified detour. */
-        if (result.status != CM_ROUTE_COMPLETE || result.count == WC3_LOCAL_ROUTE_CAPACITY ||
+        /* An incomplete prefix can lead into a dead end (#1119). Check the final leg even when all
+         * slots hold turns (#2732). Direct steering takes over as soon as the goal comes into sight. */
+        if (result.status != CM_ROUTE_COMPLETE ||
             !CM_LineIsPathableForRadiusFlags(&result.endpoint, target, radius, flags)) return false;
-        route->points[result.count++] = *target;
+        if (result.count < WC3_LOCAL_ROUTE_CAPACITY) route->points[result.count++] = *target;
         result.navigation_goal = *target;
     }
     route->requested_goal = *target;
@@ -2287,7 +2289,8 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     float const max_leg = MOVE_DETOUR_REACH_CELLS * CM_PathCellWorldSize();
     vec2_t const local_target = distance > max_leg ?
         Vector2_mad(&self->s.origin2, max_leg / distance, &delta) : *target;
-    pathAccelParams_t const params = { &self->s.origin2, &local_target, radius, flags };
+    pathAccelParams_t const params = { .from = &self->s.origin2, .target = &local_target,
+                                       .radius = radius, .blocked_flags = flags };
     cmRoutePath_t result;
     if (!CM_FindBoundedPathWithBlockers(&params, route->points,
                                         WC3_LOCAL_ROUTE_CAPACITY, &result,

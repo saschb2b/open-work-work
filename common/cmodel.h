@@ -20,10 +20,12 @@ typedef mapLoadYield_t cmLoadYield_t;
  * the default any-selected-bit match. This is a routing policy bit, not WPM data. */
 #define CM_PATHING_REQUIRE_ALL  0x80
 
+/* A bounded point search. Only a scheduled detour may span distant obstacles. */
 typedef struct {
     vec2_t const *from, *target;
     float radius;
     uint8_t blocked_flags; /* channels + query modifiers; 0 preserves legacy UNWALKABLE */
+    bool detour; /* one complete search on grant, never a per-frame steering query */
 } pathAccelParams_t;
 
 struct War3MapVertex {

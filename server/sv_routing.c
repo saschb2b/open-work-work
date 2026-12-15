@@ -152,7 +152,7 @@ uint32_t CM_GetPathRevision(void) { return path_map_revision; }
 
 
 #define PATH_ACCEL_MAX_EXPANSIONS 4096 // nodes/request; bounds immediate point-route work before shared-field fallback. Was 2048: a route round a band 2560 wide ran out, so 100 walkers to points of their own waited for one flow field each, the last at 5.0 s (1.29.2: 0.76 s, path-cost.j, #1455). 3072 still left some waiting; at 6144 the #1119 dead-end search (t_move_partial_turn.c) no longer runs out
-#define PATH_ACCEL_MAX_DISTANCE 48 // pathing cells/axis; limits the accelerator to nearby obstacle detours
+#define PATH_ACCEL_MAX_DISTANCE 48 // cells per axis beyond which only a scheduled static detour can run
 
 static uint8_t normalize_blocked_flags(uint8_t blocked_flags) {
     return blocked_flags ? blocked_flags : CM_PATHING_UNWALKABLE;
@@ -1291,10 +1291,12 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
     blocked_flags = normalize_blocked_flags(params->blocked_flags);
     radius_cells = footprint_cells(params->radius);
     if (!closest_pathable_node_original_flags(params->from, params->radius, blocked_flags, &start) ||
-        !closest_pathable_node_original_flags(params->target, params->radius, blocked_flags, &target) ||
-        abs(start.x - target.x) > PATH_ACCEL_MAX_DISTANCE ||
-        abs(start.y - target.y) > PATH_ACCEL_MAX_DISTANCE)
+        !closest_pathable_node_original_flags(params->target, params->radius, blocked_flags, &target))
         return false;
+    /* A distant second obstruction used to force even a simple detour to wait for the full field (#2732).
+     * Keep the 48-cell gate on repeated steering queries and the expansion cap on every search. */
+    bool const far = MAX(abs(start.x - target.x), abs(start.y - target.y)) > PATH_ACCEL_MAX_DISTANCE;
+    if (far && (!params->detour || blocked)) return false;
 
     if (++path_search_stamp == 0) {
         FOR_LOOP(i, cells) pathmap.pathnodes[i].stamp = pathmap.pathnodes[i].veto_stamp = 0;
@@ -1354,14 +1356,17 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
                 *next_node = (pathNode_t){ .heap_pos = -1, .stamp = path_search_stamp,
                                            .veto_stamp = next_node->veto_stamp, .veto = next_node->veto };
             next_node->parent = (int)current; next_node->g = next_g;
-            next_node->f = next_g + path_octile(nx, ny, target.x, target.y);
+            /* Prefer progress on the long axis. Weighting both axes pulled the walk into the grove
+             * before it could reach the clear road around it. Local searches retain their cost ties. */
+            int const span = MAX(abs(nx - target.x), abs(ny - target.y));
+            next_node->f = next_g + (far ? 2 * gv[0] * span : path_octile(nx, ny, target.x, target.y));
             if (next_node->heap_pos < 0) {
                 next_node->heap_pos = (int)heap_count;
                 pathmap.pathheap[heap_count++] = next; path_heap_up(heap_count - 1);
             } else path_heap_up((uint32_t)next_node->heap_pos);
         }
     }
-    if (best_index == start_index)
+    if (params->detour || best_index == start_index)
         return false; /* A pending field may still find a route. No movement yet. */
     *end_index = best_index;
     return true;

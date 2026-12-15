@@ -1209,6 +1209,9 @@ CLIENTCOMMAND(Smart) {
         if (have_click_point) CMD_SmartPoint(clent, argc - 1, argv + 1);
         return;
     }
+    if (!have_click_point) click_point = target->s.origin2;
+    pointOrderParams_t const walk = { .point = &click_point, .issuer_player = client->ps.number, .queue = queued };
+    bool walked = false;
     FOR_CONTROLLABLE_SELECTED_UNITS(client, ent) {
         /* A queued Smart target is otherwise accepted into the FIFO before
          * its destructable semantics are evaluated, preventing the clicked
@@ -1219,8 +1222,8 @@ CLIENTCOMMAND(Smart) {
             if (G_UnitHasRally(ent)) rallied = true;
             issued = true;
         }
-        else if (G_SmartTreeWalk(ent, target, queued, client->ps.number)) /* a Footman walks up to a tree (#1973) */
-            issued = true;
+        else if (G_SmartTreeWalk(ent, target, &walk))
+            walked = issued = true;
     }
     /* A live walkable destructable is also traversable ground. If its entity
      * Smart action was rejected, preserve the world point under the cursor and
@@ -1243,7 +1246,8 @@ CLIENTCOMMAND(Smart) {
         if (targeted) {
             G_SendWidgetIndicator(target, G_SmartTargetIndicatorColor(client->ps.number, target), &client->ps);
             G_AddTargetTint(target, client->ps.number);
-        }
+        } else if (walked)
+            G_SendPointConfirmation(clent, &click_point, false);
         G_QueueOrderSound(G_GetMainControllableUnit(client));
         if (rallied) G_PlayUISoundForPlayer(clent, "RallyPointPlace");
         Get_Commands_f(clent);

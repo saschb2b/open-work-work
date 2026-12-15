@@ -91,6 +91,11 @@ plain rule. Measuring, wrapping and drawing all step through `R_RunStep`. Tests:
 `tests/test_renderer_font_reference_steps.c`, `client_tent.a_texttag_steps_from_the_reference_size`,
 `menu_kern_pairs.text_tags_step_from_the_005_tag`.
 
+The bitmap must fit the same small em. A Battle Tanks label at 0.0085 on a 960-line screen
+steps at 8 pixels. Its requested font size is 5, which `R_LoadFont` used to raise to 9, giving
+14-pixel glyphs that overlapped. Keep the requested size in the font cache and let the glyph
+loader enforce the one-pixel minimum. `renderer_font_small_tag` checks both the ink and the pen step.
+
 The reference em is round(0.05 × screen lines): 30, 36, 38, 40 and 54 px at 600, 720, 768, 800 and 1080 lines. The
 kern triples measured at those five heights all follow from it, so the reference height scales with the screen and is
 not 36 px fixed.
