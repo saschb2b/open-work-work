@@ -5,6 +5,7 @@
 #include "skills/s_skills.h"
 #include "jass/jass.h"
 #include "script/handle_ids.h"
+#include "script/effect_handle.h"
 #include "script/jass_item_text.h"
 #include "units/hero_names.h"
 #include "g_minimap_markers.h"
@@ -283,7 +284,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 145 restores player AI programs and policy (native 285). */
 /* Browser version 146 stores launch-adjusted weapon damage (native 286). */
 /* Browser version 147 saves suspended text tags and trigger counters and retirement (native 287). */
-static uint32_t const save_version = 147;
+/* Browser version 148 saves script effect handles independently of art (native 288). */
+static uint32_t const save_version = 148;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -507,7 +509,8 @@ static uint32_t const save_version = 147;
 /* Version 285 restores private player AI programs and policy (#2541). */
 /* Version 286 includes rounded weapon bonuses in the saved projectile damage (#2265). */
 /* Version 287 saves suspended text tags and trigger counters and retirement. */
-static uint32_t const save_version = 287;
+/* Version 288 saves script effect creation points and retired coordinates separately from visual edicts. */
+static uint32_t const save_version = 288;
 
 #endif
 
@@ -639,6 +642,7 @@ typedef struct { uint32_t checksum, commit; } saveFooter_t;
 
 typedef enum {
     JASS_HANDLE_ENTITY,
+    JASS_HANDLE_EFFECT,
     JASS_HANDLE_PLAYER,
     JASS_HANDLE_QUEST,
     JASS_HANDLE_QUESTITEM,
@@ -664,7 +668,7 @@ static struct { cstring_t type; jassHandleDomain_t domain; } const jass_handle_d
     { "widget", JASS_HANDLE_ENTITY },
     { "destructable", JASS_HANDLE_ENTITY },
     { "item", JASS_HANDLE_ENTITY },
-    { "effect", JASS_HANDLE_ENTITY },
+    { "effect", JASS_HANDLE_EFFECT },
     { "player", JASS_HANDLE_PLAYER },
     { "quest", JASS_HANDLE_QUEST },
     { "questitem", JASS_HANDLE_QUESTITEM },
@@ -824,6 +828,16 @@ static field_t const trigger_fields[] = {
     F(gtrigger_s, lifetime_serial, F_INT),
     F(gtrigger_s, actions, F_FUNCTION_LIST),
     F(gtrigger_s, conditions, F_FUNCTION_LIST),
+    { NULL, 0, 0, 0, 0, 0 }
+};
+
+static field_t const script_effect_fields[] = {
+    TF(scriptEffect_t, entity, F_INT),
+    TF(scriptEffect_t, serial, F_INT),
+    TF(scriptEffect_t, creation, F_VECTOR),
+    TF(scriptEffect_t, last, F_VECTOR),
+    TF(scriptEffect_t, destroyed_at, F_INT),
+    TF(scriptEffect_t, timer_order, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -1033,6 +1047,8 @@ static field_t const level_fields[] = {
     FC(level_locals, triggers, F_STRUCT, MAX_TRIGGERS, trigger_fields, num_triggers),
     F(level_locals, last_timer_start_order, F_INT),
     F(level_locals, last_jass_object_id, F_INT),
+    F(level_locals, num_effects, F_INT),
+    FC(level_locals, effects, F_STRUCT, MAX_ENTITIES, script_effect_fields, num_effects),
     FC(level_locals, timers, F_STRUCT, MAX_TIMERS, timer_fields, num_timers),
     F(level_locals, timer_dialogs, F_STRUCT, MAX_TIMERDIALOGS, timer_dialog_fields),
     F(level_locals, dialog_count, F_INT),
@@ -1960,6 +1976,7 @@ bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id) {
     jassHandleDomain_t domain;
     uint32_t index = 0;
     if (!JassHandleDomain(type, &domain) || !value) return false;
+    if (domain == JASS_HANDLE_EFFECT) return G_EffectHandleIndex(value, id);
     if (domain == JASS_HANDLE_ENTITY) {
         edict_t *ent = value;
         uintptr_t ptr = (uintptr_t)ent, base = (uintptr_t)g_edicts;
@@ -2081,6 +2098,7 @@ bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id) {
 handle_t G_LoadJassHandle(cstring_t type, uint32_t id) {
     jassHandleDomain_t domain;
     if (!JassHandleDomain(type, &domain)) return NULL;
+    if (domain == JASS_HANDLE_EFFECT) return id < level.num_effects ? &level.effects[id] : NULL;
     if (domain == JASS_HANDLE_ENTITY) return id < globals.num_edicts && g_edicts[id].inuse ? g_edicts + id : NULL;
     if (domain == JASS_HANDLE_PLAYER) return id < (uint32_t)game.max_clients ? &game.clients[id].ps : NULL;
     if (domain == JASS_HANDLE_GROUP) {
@@ -3363,6 +3381,13 @@ bool ReadGame(cstring_t filename) {
     }
     if (!ReadMappedFields(f, level_fields, (uint8_t *)&level)) {
         fprintf(stderr, "WC3 LoadGame: failed at level state\n"); fclose(f); return false;
+    }
+    FOR_LOOP(i, level.num_effects) {
+        scriptEffect_t const *slot = &level.effects[i];
+        if (slot->serial && (slot->entity == UINT32_MAX || slot->entity < header.num_edicts)) continue;
+        fprintf(stderr, "WC3 LoadGame: invalid effect handle at slot %u\n", (unsigned)i);
+        fclose(f);
+        return false;
     }
     if (level.last_jass_object_id && !G_JassObjectIdValid(level.last_jass_object_id)) {
         fprintf(stderr, "WC3 LoadGame: invalid JASS object id cursor\n"); fclose(f); return false;

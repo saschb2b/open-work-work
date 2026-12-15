@@ -3327,6 +3327,13 @@ typedef struct {
     char asked[MAX_PLAYERS][CMDARG_LEN]; /* the name each player number asked to save, until it is written */
 } playerSave_t;
 
+typedef struct {
+    uint32_t entity, serial; /* UINT32_MAX after DestroyEffect, serial stays with the handle */
+    vec3_t creation, last;
+    uint32_t destroyed_at;
+    uint64_t timer_order; /* timers started later see expiry first on a tie */
+} scriptEffect_t;
+
 struct level_locals {
     jass_t *vm;
     ggroup_t **groups;
@@ -3336,6 +3343,8 @@ struct level_locals {
     uint32_t last_jass_object_id;
     trigger_t triggers[MAX_TRIGGERS];
     uint32_t num_triggers;
+    scriptEffect_t effects[MAX_ENTITIES];
+    uint32_t num_effects;
     gtimer_t timers[MAX_TIMERS];
     uint32_t num_timers;
     uint64_t last_timer_start_order; /* last sequence assigned to a timer start, including before a save */
@@ -3410,6 +3419,7 @@ struct level_locals {
     /* The game time (ms) of the timer expiry G_RunTimers is running, 0 outside one: an Attack order its callback gives
      * waits its ReactionDelay draw from that moment, not from the tick's end (s_attack.c, #1511). Not saved. */
     uint32_t timer_at;
+    uint64_t timer_order; /* current callback's start order, zero outside G_RunTimers, not saved */
     uint32_t framenum;
     uint32_t time;
     bool script_paused;

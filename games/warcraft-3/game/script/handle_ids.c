@@ -1,4 +1,5 @@
 #include "script/handle_ids.h"
+#include "script/effect_handle.h"
 #include "script/handle_serial.h"
 #include "jass/jass.h"
 
@@ -72,6 +73,7 @@ int32_t G_JassHandleId(handle_t value) {
     uint32_t id, slot, generation;
     if (!value) return 0;
     if (G_HandleIsEdict(value, &id)) return (int32_t)id;
+    if (G_EffectHandleIndex(value, &id)) return (int32_t)(MAX_ENTITIES + id);
     if (G_HashtableIndex(value, &id)) return (int32_t)(JASS_HASHTABLE_ID_FIRST + id);
     FOR_LOOP(i, game.max_clients)
         if (value == &game.clients[i].ps) return (int32_t)(HASHTABLE_HANDLE_ID_BASE + (uint32_t)i);

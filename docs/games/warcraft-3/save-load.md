@@ -254,6 +254,13 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 288 (browser 148) saves the script effect slots used by globals and hashtables. Each slot
+records creation XYZ, the visual edict index and serial, and the final coordinates, time and timer
+order at destruction. A retired slot uses `UINT32_MAX` for the index. Loading rejects out-of-range
+indexes and previous versions including 287 and 147. Run `wc3_effect_readback.*` and
+`wc3_save.rejects_prior_save_versions`. [Effect handles](ability-and-item-effects.md#jass-effect-handles)
+explains when a script can still read the final coordinates.
+
 Version 287 (browser 147) persists each text tag's suspension flag alongside permanence in `texttag_fields`.
 The tag retains its age and authored velocity while held. The exact-version guard rejects 286 and 146.
 Run `wc3_texttag_suspend.*` for script-driven reload and resume and `wc3_save.rejects_prior_save_versions`

@@ -210,7 +210,9 @@ These migrations are deliberately presentation-only. They do not change damage/h
 - `AddSpellEffectTarget`
 - `AddSpellEffectTargetById`
 
-`AddSpecialEffect*` takes an explicit model path and does not consult ability data. `AddSpellEffect*` takes an ability rawcode/string plus a converted effect type and resolves the corresponding ability presentation field. A returned JASS `effect` handle points at the independent effect edict, not at the target unit. Destroying the effect therefore cannot overwrite or clear the target unit's `model2` state.
+`AddSpecialEffect*` takes an explicit model path. `AddSpellEffect*` resolves the ability's presentation field.
+Each JASS `effect` names a slot in `level.effects`. Its edict index and serial identify the art separately
+from the target unit. Destroying an effect leaves the target's `model2` alone.
 
 For point effects, `BlzSetSpecialEffectPosition` and `BlzSetSpecialEffectHeight` accept absolute Z coordinates.
 `AddSpecialEffect` and `AddSpecialEffectLoc` use `GetLocationZ` at creation. In 1.29.2 the nearest W3E
@@ -221,19 +223,21 @@ Raising only the wet vertex's water level by 64 gives 70.4 at −320 and −288.
 the bed rises from −192 at 256 to 128 at 384, both wet flags set. X 320 reads −32, the interpolated
 ground. See `wc3_jass_effect_water.*`. Explicit Z still permits submerged art.
 
-`BlzSetSpecialEffectPositionLoc` moves X and Y. This build samples destination ground for Z. In retail
-an effect created over water at Z 6.4 and then positioned at (50, 30, 88) read 6.4 after a location
-move to either dry bank. The flat-ground control below cannot distinguish these rules.
+Run `python3 tools/oww.py parity tools/parity/probes/effect-axes.j --record` on Lost Temple.
+Each single-axis move replaces one coordinate of the **creation point**. After Position (10, 20, 30),
+X = 310 gives (310, 200, 127.5). Height keeps the current XY. PositionLoc takes XY from the location
+and restores creation Z even at (−3000, 80), where the ground is −0.5. None changes the baseline,
+including across a timer tick. `s.origin2` aliases the current XY. The handle keeps the original XYZ.
 
-Two 1.29.2 runs of `python3 tools/oww.py parity tools/parity/probes/effect-axes.j --record` agreed on
-all 11 samples. X, Y and Z replace one coordinate of the **creation point**. Even after Position
-(10, 20, 30), setting X to 310 reads (310, 200, 127.5). Height preserves that XY. After PositionLoc,
-Z and X, a 0.25 s wait and Y = 777 give (100, 777, 127.5). The game currently retains only the live
-pose. `s.origin2` aliases its XY and cannot store the creation point.
-
-Lost Temple's Holy Bolt art starts at (100, 200, 127.5), reads Z=90 after setting height to 90 from (10, 20, 30),
-and reads (70, 80, 127.5) after moving to `Location(70, 80)`. The per-call trace also tracks the remaining axis
-and retired-handle cases. [1.29.2 effect measurements](https://github.com/saschb2b/open-work-work/issues/1995#issuecomment-7721218328)
+`DestroyEffect` snapshots XYZ once and detaches the handle before starting any final animation.
+The art can disappear immediately or keep playing past readback expiry. A frozen final sequence
+resumes at normal speed so its end callback can free the art. The next allocation can
+reuse an expired slot. The original serial keeps stale globals and hashtable entries isolated.
+`effect-clock.j` checks the [five-second boundary](https://github.com/saschb2b/open-work-work/issues/2257)
+on one clock. At exactly five seconds timers started before destruction still see the position.
+Timers started afterwards see zero. Use `level.timer_at` inside a callback to distinguish subframe times.
+In `effect-expiry.j` retail first reads zero at period 161 for all 16 start phases. Our timer rounds
+31.25 ms to 31.3 ms, so 160 periods already span 5008 ms. The 10 ms control avoids that rounding.
 
 `BlzSetSpecialEffectTime` seeks in seconds from the current sequence's start. The game writes the
 millisecond frame inside the sequence's half-open interval and leaves playback speed alone. A missing
