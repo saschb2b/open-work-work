@@ -258,7 +258,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 127 persists immediate limit event registration order (native 267). */
 /* Browser version 128 persists whole-flush retirement of hashtables and game caches (native 268). */
 /* Browser version 129: independently refreshed Strength and Intelligence regeneration during PauseUnit (native 269). */
-static uint32_t const save_version = 129;
+/* Browser version 132 persists timed Devotion/Janggo providers, recipient effects and script-hide ownership (native 272). */
+static uint32_t const save_version = 132;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -464,7 +465,8 @@ static uint32_t const save_version = 129;
 /* Version 267 persists event_t.limit_order so immediate limit events keep their order after slot reuse and load. */
 /* Version 268 persists whole-flush retirement in the hashtable schema and raw VM game cache payload (#1919). */
 /* Version 269 gives unit_flags two bits for independently refreshed Hero regeneration during PauseUnit (#1692). */
-static uint32_t const save_version = 269;
+/* Version 272 persists timed Devotion/Janggo activation and contact state, recipient expiry and ShowUnit ownership. */
+static uint32_t const save_version = 272;
 
 #endif
 
