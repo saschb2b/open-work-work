@@ -8,6 +8,7 @@
 #include "g_tournament.h"
 #include "player/smart_tree.h"
 #include "player/click_target.h"
+#include "skills/rally_click.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
 #include "player/cinematic_skip.h"
@@ -1200,9 +1201,9 @@ CLIENTCOMMAND(Smart) {
          * walkable surface from falling back to the queued ground move. */
         if (queued && have_click_point && G_DestructableIsWalkable(target) &&
             !G_DestructableAcceptsSmartAttack(ent, target)) continue;
-        if (G_IssueUnitTargetOrder(ent, "smart", target, queued, client->ps.number)) {
+        if (G_IssueSmartWidgetClick(ent, target, queued, client->ps.number, &targeted)) {
             if (G_UnitHasRally(ent)) rallied = true;
-            issued = targeted = true;
+            issued = true;
         }
         else if (G_SmartTreeWalk(ent, target, queued, client->ps.number)) /* a Footman walks up to a tree (#1973) */
             issued = true;

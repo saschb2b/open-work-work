@@ -36,6 +36,12 @@ This handling occurs before immobile-unit and gold-mine-worker movement guards b
 
 Right-click point handling preserves the existing formation-aware SmartPoint path for normal units. A selection containing only rally-capable production structures stores the clicked point instead of trying to move the structures.
 
+For a right-click on a plain neutral Gold Mine or an enemy unit, a producer stores a fixed point at the widget's
+origin. In the Lost Temple replay, different cursor positions across either widget kept the same coordinates.
+Barracks and Town Hall both reported a null rally unit on the ordinary mine. The Town Hall's trained Peasant
+walked to the point without gathering. Explicit script `setrally` can still store the mine widget and start a
+miner on production. [#1975](https://github.com/saschb2b/open-work-work/issues/1975)
+
 Rally is a control operation, not a consequence of selection. `SmartPoint` and the Rally point/entity target callbacks iterate `FOR_CONTROLLABLE_SELECTED_UNITS`, and `rally_command` validates the focused producer with `G_UnitCanControl`. Selecting an enemy or neutral producer for inspection must therefore never change its Rally target. See [selection-and-control.md](selection-and-control.md).
 
 An untouched producer uses `RALLY_TARGET_SELF`. Explicitly clicking the producer stores an entity target to preserve the Smart order selected by the player. Both states resolve to the producer for the marker and `GetUnitRallyUnit`.

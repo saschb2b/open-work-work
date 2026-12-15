@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "skills/rally_click.h"
 
 static void G_ClearRallyIndicator(gameClient_t *client) {
     if (!client || !client->rally_indicator) return;
@@ -49,6 +50,23 @@ bool G_SetRallyEntity(edict_t *producer, edict_t *target) {
     *rally = (rally_t){ .component = rally->component, .type = RALLY_TARGET_ENTITY, .entity = target,
                         .entity_spawn_time = target->spawn_time };
     G_RefreshRallyIndicatorForProducer(producer);
+    return true;
+}
+
+static bool rally_click_uses_point(edict_t const *unit, edict_t const *widget) {
+    if (!(widget->svflags & SVF_MONSTER) || G_IsDestructable(widget) || G_IsItem(widget)) return false;
+    if (widget->s.player == PLAYER_NEUTRAL_PASSIVE)
+        return S_GoldMineIsMine(widget) && !S_GoldMineIsOverlay(widget);
+    return widget->s.player <= PLAYER_NEUTRAL_AGGRESSIVE &&
+           !G_PlayerTreatsPlayerAsAlly(unit->s.player, widget->s.player);
+}
+
+bool G_IssueSmartWidgetClick(edict_t *unit, edict_t *widget, bool queued, uint32_t player, bool *targeted) {
+    /* A click on a plain neutral mine or an enemy rallies at the widget's origin (#1975). */
+    if (G_UnitHasRally(unit) && rally_click_uses_point(unit, widget))
+        return G_IssueUnitPointOrder(unit, "smart", &widget->s.origin2, queued, player, 0.0f);
+    if (!G_IssueUnitTargetOrder(unit, "smart", widget, queued, player)) return false;
+    *targeted = true;
     return true;
 }
 
