@@ -295,9 +295,12 @@ completion rules. `flow_goal_reached`, partial A* results and pending fields
 are navigation observations, **not** ability success. The active Follow target
 is guarded by `follow_target_spawn_time`, and an active point/transport Move
 checks `active_move_goal_generation` against the waypoint ring serial or the
-entity spawn time. Navigation resets preserve that identity. If a slot is
-recycled, the old order ends through `unit_stand()` and lets the next queued
-order begin.
+entity spawn time. Navigation resets preserve that identity. If other orders
+wrap the ring, a single unit's active Move or Smart point order can recover
+its waypoint from the issued click before the path pass or the walk. It keeps
+its place in the queue. A recycled entity, formation slot or internal waypoint
+without an issued point still ends the leg through `unit_stand()` and lets
+the next queued order begin.
 Navigation state (`MOVE_NAV_*`) is movement-owned; the original point and
 behavior target remain with the order. Patrol and Attack Move retain their
 leg while blocked and translate once a legal heading is available. A Move
@@ -390,16 +393,23 @@ the ones before them. `tools/parity/probes/path-cost.j` (`wall = 2560`) orders 1
 | --- | --- | --- |
 | 2,048 (before) | 5.0 s | 24 |
 | 3,072 | after 1 s | some |
-| 4,096 (now) | 0.22 s, in batches of 29 every 0.06 s | 0 |
+| 4,096 with a fixed request count | 0.22 s, in batches of 29 every 0.06 s | 0 |
 | 1.29.2 | 0.76 s, in batches of about 7 every 0.06 s | 0 |
 
 At 2,048 a route round the band ran out of nodes, and the walker waited for its own field (a partial route does not
 start, #1119). At 4,096 the search completes, so the path budget alone paces the crowd. At 6,144 the dead-end
 search of `t_move_partial_turn.c` (#1119) completes too, so that test would no longer reach the partial route it
 covers. The Wintermaul lane, Lost Temple's midnight camp, crowd-melee and the #1307 pockets are unchanged.
-`wc3_route_fields` in `t_route_fields.c` replays the band through `G_RunFrame`. Path costs in 1.29.2 depend on the
-route's shape rather than its length (#1228, a route round this band costs about four straight ones). They are
-not modelled, which is why the crowd here is off 0.54 s before 1.29.2's.
+`wc3_route_fields` in `t_route_fields.c` replays the band through `G_RunFrame`.
+
+The [path budget](unit-placement-cells.md#path-requests) now uses the first turn of a point Move
+to estimate search work. Extending the clear leg beyond the band from 1200 to 2400 gave the same
+13 batches in 1.29.2. The longer route used to fall outside the 48-cell search and wait for a
+field. Trace back from the goal to the band and search up to that point. Keep the route only
+when the search completed and the final segment from its actual endpoint passes the footprint
+check. Steering consumes those same points. A failed search leaves the regular field and
+partial-route handling intact. `t_move_path_band.c` checks both the grants and the first
+movement of all 100 walkers at both distances.
 
 While a resumable request is pending, `unit_changeangle*()` leaves both `movement->flow_generation == 0` and `movement->flow_direct == false`. `unit_moveindirection()` treats that pair as "no heading resolved this tick" and does not commit a step. This shared guard is important: a caller must never turn a pending route into movement along the unit's stale facing.
 
