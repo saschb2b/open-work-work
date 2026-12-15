@@ -46,6 +46,14 @@ card's first free cell from 0,0, and a full card left the rest overlapping. Ordi
 elemental, the Peasant under CustomKeys.txt or a map that moves one ability onto another's cell, kept the buttons
 on top of each other; the elementals had a special case of their own, which this rule replaces.
 
+## Research indicators
+
+TFT units can own passive abilities before the owner's research enables them. Storm Hammers (`Asth`), Flying
+Machine Bombs (`Agyb`), Flak Cannons (`Aflk`), Fragmentation Shards (`Afsh`) and Magic Sentry (`Adts`) occupy
+their authored cells in both states. The HUD uses the ability's research requirement for the disabled art and
+tooltip. Completed research lights the same passive icon. The separately authored Flare, Reveal, Cloud and
+Control Magic commands stay in their own cells and become usable when their own research completes.
+
 ## A shop's card
 
 A shop's `Sellitems`/`Makeitems` and `Sellunits` buttons take their own `Buttonpos` too, but each kind in its own
