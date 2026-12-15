@@ -9,9 +9,42 @@
  */
 
 #include "g_local.h"
+#include "../core/g_footprint.h"
+
+/* A diagonal opening beyond an isolated click used to pull the walker away from a clear approach
+ * to the facing wall. In stand-mirror.j only corners on the approach side win. Keep a nearer corner
+ * on that side and axial destinations (including a walk round to a thinner wall) unchanged. */
+static void move_stand_face(edict_t const *ent, vec2_t const *point, uint32_t here, vec2_t *out) {
+    box2_t const box = G_FootprintBox(point, 0);
+    vec2_t const goal = Box2_center(&box), from = ent->s.origin2;
+    vec2_t const delta = Vector2_sub(&from, &goal), corner = Vector2_sub(out, &goal);
+    if (!corner.x || !corner.y || Vector2_dot(&delta, &corner) >= 0)
+        return;
+
+    float const cell = CM_PathCellWorldSize(), radius = ent->collision;
+    bool const along_x = fabsf(delta.x) > fabsf(delta.y);
+    float const span = along_x ? delta.x : delta.y;
+    vec2_t const step = along_x ? MAKE(vec2_t, copysignf(cell, span), 0) : MAKE(vec2_t, 0, copysignf(cell, span));
+    /* Limit this to clicks on the facing edge of the isolated ground. Applying it inside a
+     * walkable pocket stopped move-into-pit.j q1 at the near wall instead of walking round. */
+    vec2_t const next = Vector2_add(&goal, &step);
+    if (CM_PointIsPathableForRadius(&next, radius))
+        return;
+
+    /* Check the first cell of our region along the approach axis. A second obstruction between
+     * the walker and that face still requires routing, so keep the ordinary destination there. */
+    for (int i = 2; i * cell <= fabsf(span); i++) {
+        vec2_t const face = Vector2_mad(&goal, i, &step);
+        if (!CM_PointIsPathableForRadius(&face, radius) || CM_StaticRegionForRadius(&face, radius) != here)
+            continue;
+        if (CM_LineIsWalkableForRadius(&from, &face, radius))
+            *out = face;
+        return;
+    }
+}
 
 /* The point a unit ordered to 'point' walks to: the point itself where the unit can stand on it and get there, else
- * the stand point of its own region nearest the point (CM_ClosestReachablePointForRadiusFlags), else (no legal cell
+ * the nearest stand point in its region, adjusted for an isolated edge above, else (no legal cell
  * round the unit) the closest pathable point, as every order took before. A walker's point in another walkable region
  * (a walled pit) is one it cannot get to and takes the same search; the region labels know walking only, so other
  * movers keep the point.
@@ -24,10 +57,13 @@ bool M_MoveStandPoint(edict_t const *ent, vec2_t const *point, vec2_t *out) {
     uint32_t const here = flags == CM_PATHING_UNWALKABLE ? CM_StaticRegionForRadius(&ent->s.origin2, ent->collision) : 0;
 
     *out = *point;
-    if (CM_PointIsPathableForRadiusFlags(point, ent->collision, flags) &&
-        (!here || CM_StaticRegionForRadius(point, ent->collision) == here))
+    bool const open = CM_PointIsPathableForRadiusFlags(point, ent->collision, flags);
+    if (open && (!here || CM_StaticRegionForRadius(point, ent->collision) == here))
         return true;
-    if (CM_ClosestReachablePointForRadiusFlags(&ent->s.origin2, point, ent->collision, flags, out))
+    if (CM_ClosestReachablePointForRadiusFlags(&ent->s.origin2, point, ent->collision, flags, out)) {
+        if (open && here)
+            move_stand_face(ent, point, here, out);
         return true;
+    }
     return CM_ClosestPathablePointForRadiusFlags(point, ent->collision, flags, out);
 }
