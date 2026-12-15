@@ -289,6 +289,36 @@ static bool goldmine_membership_valid(edict_t const *worker, edict_t const *mine
         gmine->mine_spawn_time == mine->spawn_time;
 }
 
+/* #2657: the first admission claims an ordinary mine. Approaching workers used to share it regardless
+ * of grants. The saved trip start dates the last exit even while the worker is still carrying gold. */
+static bool goldmine_can_share(edict_t const *worker, edict_t const *mine) {
+    goldMine_t const *membership = G_GetGoldMine(mine);
+    if (!membership) return true;
+    uint32_t const who = worker->s.player;
+    uint32_t owner = who, age = UINT32_MAX;
+    FILTER_EDICTS(other, other->inuse && other->orders && other->orders->resource_goal == mine) {
+        goldMine_t const *trip = G_GetGoldMine(other);
+        if (!trip || !S_HarvestRememberedGoalValid(other, mine)) continue;
+        if (goldmine_membership_valid(other, mine)) {
+            owner = other->s.player;
+            age = 0;
+            break;
+        }
+        if (trip->paced_at && G_Time() - trip->paced_at < age) {
+            owner = other->s.player;
+            age = G_Time() - trip->paced_at;
+        }
+    }
+    if (owner == who) return true;
+    if (!membership->occupants) {
+        cstring_t const value = Stb_IniCacheFind(&game.config.misc, "Misc", "GoldMineOwnDuration");
+        /* BZ_HARDCODED_DATA_FALLBACK: both editions specify two seconds in Units\MiscData.txt. */
+        if (age >= (value ? atof(value) : 2.0) * 1000.0) return true;
+    }
+    uint32_t const advanced = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
+    return level.alliances[owner][who] & level.alliances[who][owner] & advanced;
+}
+
 static void goldmine_register_miner(edict_t *worker, edict_t *mine) {
     goldMine_t *mine_gmine;
     goldMine_t *gmine = G_AddGoldMine(worker);
@@ -640,6 +670,11 @@ void harvestgold_minegold(edict_t *ent) {
         return;
     }
 
+    /* Two orders issued before entry can both start. Check again before joining the queue. */
+    if (!goldmine_can_share(ent, mine)) {
+        ent->stand(ent);
+        return;
+    }
     capacity = S_GoldMineCapacity(mine);
     if (capacity == 0) {
         if (goldmine_path_debug_level() >= 1)
@@ -691,6 +726,8 @@ void harvestgold_walkback(edict_t *ent) {
         G_PlayMineHarvestWarning(ent->s.player, previous, mine->resources);
     }
 
+    /* Date the exit before waking the queue, even when there is no Town Hall to walk to. */
+    if (amount) gmine->paced_at = G_Time();
     goldmine_unregister_miner(ent);
     if (mine->inuse && mine->resources == 0)
         goldmine_deplete(mine);
@@ -716,7 +753,6 @@ void harvestgold_walkback(edict_t *ent) {
         ent->goalentity = dropoff;
         move_reset_progress(ent);
         unit_setmove(ent, &harvestgold_move_walkback);
-        gmine->paced_at = G_Time(); /* the trip goldmine_pace_trip times */
         /* Fix (#1721): 1.29.2's worker leaving the mine takes the target order resumeharvesting (852017) on its
          * drop-off, where it kept harvest here; scripts checking the current order on the way back saw no return. */
         G_PublishIssuedTargetOrder(ent, G_OrderId("resumeharvesting"), dropoff, ent->s.player, "resumeharvesting");
@@ -753,7 +789,7 @@ void harvest_gold_start(edict_t *self, edict_t *target) {
 }
 
 bool harvest_gold_order(edict_t *self, edict_t *target) {
-    if (!self || !target || !S_GoldMineCanHarvest(target))
+    if (!self || !target || !S_GoldMineCanHarvest(target) || !goldmine_can_share(self, target))
         return false;
 
     /* Keep the clicked mine as the immediate goal regardless of carried

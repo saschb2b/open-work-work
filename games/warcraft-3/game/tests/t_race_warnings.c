@@ -210,4 +210,5 @@ TEST(wc3_race_warnings, ordinary_extraction_crosses_low_and_collapse_independent
     free_slk_rows(abilities);
     warning_test_end(&fixture);
 }
+#include "t_shared_mine.inc"
 #endif
