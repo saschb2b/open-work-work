@@ -339,8 +339,10 @@ void S_SummonPhoenix(edict_t *caster, uint32_t code);
 BZ_ABILITY_PROC(CAbilityCarrionScarabs);
 BZ_ABILITY_PROC(CAbilityImpale);
 BZ_ABILITY_PROC(CAbilityLocustSwarm);
+bool S_LocustAttacking(edict_t const *member);
 unitAttack_t const *S_LocustAttackWeapon(edict_t const *locust, edict_t const *target);
-float S_LocustAttackHit(edict_t *locust, edict_t *target);
+uint32_t S_LocustAttackPoint(edict_t *locust, unitAttack_t const *atk);
+void S_LocustAttackFire(edict_t *locust, edict_t *target, unitAttack_t const *atk);
 void locust_member_think(edict_t *member);
 BZ_ABILITY_PROC(CAbilityBlackArrow);
 BZ_ABILITY_PROC(CAbilityBlackArrowPassive);
@@ -642,7 +644,6 @@ void S_BlackArrowOrbOnHit(edict_t *attacker, edict_t *target);
 typedef struct {
     float raw, share;
     uint32_t atk, arrow_code, arrow_level;
-    bool swarm;
 } attackHit_t;
 /* Direct hits take a white roll. Typed weapon hits already include launch bonuses and the selected attack type. */
 void S_ResolveAttackHit(edict_t *attacker, edict_t *target, float damage);

@@ -14,6 +14,12 @@ static umove_t locust_walk_move = { .animation = "walk" };
 
 static void locust_begin_return(edict_t *member, locustMember_t *state, edict_t *caster);
 
+/* The probe reads attackonce during pursuit and windup, then idle while the shot is in flight. */
+bool S_LocustAttacking(edict_t const *member) {
+    locustMember_t const *state = member && member->think == locust_member_think ? G_GetLocustMember(member) : NULL;
+    return state && state->state == LOCUST_ATTACKING;
+}
+
 /* The next roam point: within Area of the caster, uniform in angle and in radius, as 1.29.2's turnaround points (13
  * to 754 from the Crypt Lord for Area 800). A hash of the member's release index and the time keeps it deterministic
  * across save/load and network peers. */
@@ -298,7 +304,7 @@ void locust_member_think(edict_t *member) {
         state->state = LOCUST_ATTACKING;
         state->target = target;
         state->target_spawn_time = target->spawn_time;
-        state->next_attack_ms = now;
+        state->next_attack_ms = 0;
     }
 
     target = state->target;
@@ -311,25 +317,21 @@ void locust_member_think(edict_t *member) {
     reach = MAX(32.0f, weapon->range + target->collision);
     distance = Vector2_distance(&member->s.origin2, &target->s.origin2);
     if (distance > reach) {
+        state->next_attack_ms = 0;
         locust_steer(member, &target->s.origin2);
         return;
     }
+    /* Start the attack point in reach, not on acquisition. Stock uloc has a zero point. */
+    if (!state->next_attack_ms) state->next_attack_ms = now + S_LocustAttackPoint(member, weapon);
     if (now >= state->next_attack_ms) {
-        uint32_t const member_generation = member->spawn_time;
-        float const cooldown = MAX(0.1f, weapon->cooldown);
         /* Fix (#1810): one bite, then away; home if the credit before this bite reached DataE. 1.29.2's locust fires
          * a missile and has chosen its next flight before it lands: it went home after its third bite (credit 0, 14,
          * 27 when firing), the engine after the second (27 once the bite had landed) and stayed for more bites. */
         bool const home = state->damage_credit >= swarm->return_threshold && state->damage_credit > 0.0f;
-        float actual = S_LocustAttackHit(member, target);
-        /* Combat callbacks may synchronously retire an attacker or victim. */
-        if (!member->inuse || member->spawn_time != member_generation || M_IsDead(member)) return;
-        state = G_GetLocustMember(member);
-        if (!state) return;
-        state->next_attack_ms = now + (uint32_t)MAX(100.0f, cooldown * 1000.0f);
-        state->damage_credit += actual;
         if (home) locust_begin_return(member, state, caster);
         else locust_roam(state, swarm, caster);
+        /* Launch can hit immediately and retire either unit. Do not touch the member afterwards. */
+        S_LocustAttackFire(member, target, weapon);
     }
 }
 

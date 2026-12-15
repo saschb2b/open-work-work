@@ -1013,6 +1013,7 @@ uint32_t G_GetCurrentOrderId(edict_t const *self) {
  * both. Only the script's answer changes: the engine compares its own orders with G_OrderId("patrol"). */
 uint32_t G_ScriptCurrentOrderId(edict_t const *self) {
     uint32_t const id = G_GetCurrentOrderId(self);
+    if (S_LocustAttacking(self)) return G_OrderId("attackonce");
     /* A shop pawn or point drop uses the inventory move without publishing an issued order (#2248, #2020). */
     if (G_DropItemOrderActive(self)) return G_OrderId("dropitem");
     if (id && G_ProductionHasNoScriptOrder(self)) return 0;

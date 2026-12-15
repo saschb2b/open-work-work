@@ -129,7 +129,7 @@ void SV_Physics_Toss(edict_t *ent) {
     float distance;
     vec3_t target, dir;
     bool const fixed_target = (ent->aiflags & AI_PROJECTILE_FIXED_TARGET) != 0;
-    /* Fixed-point shots keep their destination here. A reflected shot also records its new target's identity. */
+    /* Fixed shots store a destination. Reflected and swarm shots record the homing target's identity. */
     channel_t const *cast = fixed_target ? G_GetChannel(ent) : NULL;
 
     if (!fixed_target && (!ent->goalentity || !ent->goalentity->inuse)) { G_FreeEdict(ent); return; }
@@ -159,8 +159,9 @@ void SV_Physics_Toss(edict_t *ent) {
                 G_FreeEdict(ent);
                 return;
             }
-            if (ent->missile->reflected && G_GetChannel(ent) &&
-                ent->goalentity->spawn_time != G_GetChannel(ent)->target_spawn_time) {
+            if (!fixed_target && G_GetChannel(ent) &&
+                (ent->goalentity->spawn_time != G_GetChannel(ent)->target_spawn_time ||
+                 G_IsDeferredFree(attacker) || G_IsDeferredFree(ent->goalentity))) {
                 G_FreeEdict(ent);
                 return;
             }
