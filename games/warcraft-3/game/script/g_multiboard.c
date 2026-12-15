@@ -9,6 +9,7 @@ typedef struct {
     vec3_t origin;
     int32_t id, attached, font;
     uint32_t visible, life_ms, fade_ms;
+    color32_t color;
 } textTagMsg_t;
 
 static int32_t multiboard_index(multiboard_t const *board) {
@@ -255,7 +256,7 @@ void G_FreeTextTag(texttag_t *tag) {
 void G_RunTextTags(void) {
     FOR_LOOP(i, MAX_TEXTTAGS) {
         texttag_t *tag = &level.texttags[i];
-        if (!tag->inuse) continue;
+        if (!tag->inuse || tag->suspended) continue;
         tag->age += FRAMETIME / 1000.0f;
         if (!tag->permanent && tag->age >= tag->lifespan) G_FreeTextTag(tag);
     }
@@ -301,7 +302,7 @@ static void texttag_write(texttag_t const *tag, textTagMsg_t const *m, bool remo
         gi.Write(PF_LONG, &m->attached);
         gi.Write(PF_FLOAT, &tag->height_offset);
         gi.Write(PF_STRING, tag->text);
-        gi.Write(PF_LONG, &(int32_t){ (int32_t)texttag_color_bits(tag->color) });
+        gi.Write(PF_LONG, &(int32_t){ (int32_t)texttag_color_bits(m->color) });
         gi.Write(PF_SHORT, &m->font);
         /* The exact em, which the font's whole size rounds by up to 1.2 px at 720 lines: 1.29.2 scales a tag's steps
          * to its height rounded to the pixel, 33 px for size 20, where font size 28 is 33.6 (#1403). */
@@ -310,9 +311,9 @@ static void texttag_write(texttag_t const *tag, textTagMsg_t const *m, bool remo
         gi.Write(PF_LONG, &(int32_t){ (int32_t)m->fade_ms });
         /* The client draws these in canvas units a second; a JASS velocity is the share of the viewport's height a
          * second (1.29.2: 0.04 rose 35 px/s at 900 lines, issue #739). Sent as it stood, it rose 1/0.6 too fast. */
-        gi.Write(PF_FLOAT, &(float){ tag->xvel * UI_BASE_HEIGHT });
-        gi.Write(PF_FLOAT, &(float){ tag->yvel * UI_BASE_HEIGHT });
-        gi.Write(PF_BYTE, &(int32_t){ tag->permanent });
+        gi.Write(PF_FLOAT, &(float){ tag->suspended ? 0 : tag->xvel * UI_BASE_HEIGHT });
+        gi.Write(PF_FLOAT, &(float){ tag->suspended ? 0 : tag->yvel * UI_BASE_HEIGHT });
+        gi.Write(PF_BYTE, &(int32_t){ tag->permanent || tag->suspended });
     }
 }
 
@@ -341,6 +342,11 @@ void G_SendTextTag(texttag_t const *tag, int32_t id, uint32_t visible_players, b
     float const age = MAX(0.0f, tag->age);
     lifetime = MAX(0.0f, tag->lifespan - age);
     fadepoint = MAX(0.0f, MIN(tag->fadepoint - age, lifetime));
+    /* A hold sends a still label at its current opacity. Resume fades from that opacity over the time left. */
+    m.color = tag->color;
+    if (!tag->permanent && age > tag->fadepoint && tag->lifespan > tag->fadepoint)
+        m.color.a = (uint8_t)(tag->color.a * lifetime / (tag->lifespan - tag->fadepoint));
+    if (tag->suspended) lifetime = fadepoint = 0.0f;
     m.life_ms = (uint32_t)(lifetime * 1000.0f + 0.5f);
     m.fade_ms = (uint32_t)(fadepoint * 1000.0f + 0.5f);
     if (remove || texttag_shown_to_all(visible_players)) {

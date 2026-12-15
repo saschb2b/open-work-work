@@ -12,6 +12,7 @@
 #include "api_player.h"
 #include "api_leaderboard.h"
 #include "api_multiboard.h"
+#include "api_texttag.inc"
 #include "api_destructable.h"
 #include "api_sound.h"
 #include "api_trigger.h"
@@ -1011,6 +1012,7 @@ jassModule_t jass_funcs[] = {
     { "SetTextTagPosUnit", SetTextTagPosUnit },
     { "SetTextTagVelocity", SetTextTagVelocity },
     { "SetTextTagVisibility", SetTextTagVisibility },
+    { "SetTextTagSuspended", SetTextTagSuspended },
     { "SetTextTagPermanent", SetTextTagPermanent },
     { "SetTextTagAge", SetTextTagAge },
     { "SetTextTagLifespan", SetTextTagLifespan },

@@ -277,4 +277,5 @@ TEST(wc3_api, texttag_updates_and_removal_match_client_wire_contract) {
     game.max_clients = saved_max_clients;
     game.clients[0].ps.number = saved_player_number;
 }
+#include "texttag_hold_message.inc"
 #endif
