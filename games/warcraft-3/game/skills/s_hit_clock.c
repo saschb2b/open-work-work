@@ -6,16 +6,18 @@
 typedef struct {
     uint32_t index, serial;
     uint64_t remaining;
+    bool scan;
 } frameHit_t;
 
-static frameHit_t frame_hits[MAX_ENTITIES];
+static frameHit_t frame_hits[2 * MAX_ENTITIES]; /* a detector can also attack in the same frame */
 static uint32_t hit_count, next_hit;
 
 /* More time left in this frame means an earlier hit. Equal hits retain entity order. */
 static int hit_compare(void const *a, void const *b) {
     frameHit_t const *x = a, *y = b;
     if (x->remaining != y->remaining) return x->remaining > y->remaining ? -1 : 1;
-    return (int)x->index - (int)y->index;
+    if (x->index != y->index) return (int)x->index - (int)y->index;
+    return (int)x->scan - (int)y->scan;
 }
 
 static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
@@ -47,11 +49,13 @@ static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
 void S_CollectFrameHits(void) {
     hit_count = next_hit = 0;
     FILTER_EDICTS(ent, ent->inuse) {
+        uint64_t left;
+        if (S_DetectorDeadline(ent, &left))
+            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, true);
         if (!ent->currentmove && ent->think != S_SpellTargetApproachThink &&
             ent->think != morph_end && ent->think != chain_lightning_think) continue;
-        uint64_t left;
         if (hit_deadline(ent, &left))
-            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left);
+            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, false);
     }
     if (hit_count > 1) qsort(frame_hits, hit_count, sizeof(*frame_hits), hit_compare);
 }
@@ -66,8 +70,12 @@ void S_RunFrameHit(void) {
     frameHit_t const hit = frame_hits[next_hit++];
     edict_t *ent = globals.edicts + hit.index;
     uint64_t left;
-    if (!ent->inuse || ent->serial != hit.serial || G_IsDeferredFree(ent) ||
-        !hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;
+    if (!ent->inuse || ent->serial != hit.serial || G_IsDeferredFree(ent)) return;
+    if (hit.scan) {
+        if (S_DetectorDeadline(ent, &left) && left == hit.remaining) S_ScanDetector(ent);
+        return;
+    }
+    if (!hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;
     if (ent->think == chain_lightning_think) chain_lightning_think(ent);
     else if (ent->think == S_SpellTargetApproachThink) S_SpellTargetApproachThink(ent);
     else if (ent->think == morph_end) {

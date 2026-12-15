@@ -69,6 +69,7 @@ introduced; existing ability procedures and scheduling retain behavior ownership
 | Item | `g_items.c` | item spawn (`SP_SpawnItem`); every item edict carries it for its whole life | entity teardown; carrier, charges and overrides are rewritten in place |
 | Damage point | `s_attack.c` | `UnitDamagePoint` with a delay, on its own thinker edict (owner = source, `s.origin2` = point) | `damage_point_think` frees the thinker after the hit |
 | Regen grid | `s_regen_grid.c` | a non-hero `Aoar`/`Aarm` source's check finds the unit in reach ([check grid](regeneration-auras.md#check-grid)) | `S_UpdateRegenGrid` frees it once no instance runs and no source holds the unit; teardown |
+| Detection | `s_detection.c` | timer birth or first [True Sight scan](invisibility.md#why-the-detection-rows-cycle-on-lost-temple) | entity teardown |
 
 - `G_GetComponent` and the typed getters (`G_GetWaygate`, `G_GetAvatar`,
   `G_GetPolymorph`, `G_GetRaven`, `G_GetEnsnare`, `G_GetArtillery`, `G_GetSleep`,
