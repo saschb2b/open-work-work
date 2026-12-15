@@ -134,8 +134,15 @@ Naturally sleeping eligible units are woken through the existing sleep API.
 Autonomous idle creeps ignore flying scouts. An awake guard can acquire a finished structure on its ordinary
 scan. On Lost Temple (#1916), the isolated Forest Troll Berserker at (-6788, -2780) left the Barracks at
 (-6272, -3072) alone at acquisition 200 and fired at 500. The centres are 592.8 apart. The scan counts
-collision radii (`wc3_camp_barracks`). A newly
-started construction provokes eligible nearby creeps, by day and by night, using
+collision radii (`wc3_camp_barracks`).
+
+The full #1916 camp also has a Town Hall at (-6848, -2432). Register `EVENT_UNIT_ACQUIRED_TARGET` on
+all four guards at map initialization. Retail shares the Barracks at 0.297 s, then the Golem and western
+Berserker switch to the Hall at 0.375 and 0.383 s. Here the western Berserker shares the Hall at 0.300 s
+and the Barracks still has 1500 HP at 22 s. The four events in one frame describe one choice and its
+camp alert. They cannot establish four independent target preferences.
+
+A newly started construction provokes eligible nearby creeps, by day and by night, using
 `[Misc] BuildingPlacementNotifyRadius` (`Units\MiscData.txt`, "Radius of creep notification when a new building gets
 placed", 600 in 1.29.2 and the fallback), measured from the building to both the creep's anchor and its position.
 

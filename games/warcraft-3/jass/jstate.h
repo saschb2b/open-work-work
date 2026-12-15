@@ -18,6 +18,7 @@ KNOWN_AS(jass_arg, jassarg_t);
 KNOWN_AS(jass_coroutine_frame, jassCoroutineframe_t);
 KNOWN_AS(jass_program, jassprogram_t);
 KNOWN_AS(jass_ref, jassref_t);
+KNOWN_AS(jass_item_ref, jassItemRef_t);
 KNOWN_AS(jass_missing, jassmissing_t);
 KNOWN_AS(jass_filterframe, jassfilterframe_t);
 
@@ -53,6 +54,7 @@ struct jass_ref {
     uint32_t refs, size, id;
     uint32_t script_id;
     bool invalid; /* explicit removed-VM-handle state; size/id still track lifetime */
+    bool tracked_item;
     /* The host object's lifetime when the host pushed it (jassHost_t.HandleSerial): a unit's edict serial. Once the
      * object's storage holds another lifetime the handle names a removed object (jass_handleended). 0: no lifetime. */
     uint32_t serial;
@@ -200,7 +202,11 @@ struct jass_s {
     /* Return-bug table (jass_doreturn): BZ_JASS_HANDLE_ID_BUCKETS sparse arrays of handles indexed by handle id.
      * Root-owned, allocated on the first H2I, saved in the snapshot after the globals. */
     jassVar_t *handle_ids;
+    jassItemRef_t **items; /* root only, rebuilt by restoring light handles */
 };
+
+jassref_t *jass_lightref(jass_t *j, handle_t value, jassref_t ref);
+void jass_release_item(jassref_t *ref);
 
 static inline jassVar_t *jass_slot(jass_t const *j, uint32_t index) {
     return j->stack_pages[index / BZ_JASS_STACK_PAGE] + index % BZ_JASS_STACK_PAGE;

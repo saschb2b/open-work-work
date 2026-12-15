@@ -30,11 +30,26 @@ of `udty` to `large` for hmtt, hhou and hgtw and `fort` for ocat, hpea and hrif.
 and Demolisher swap outcomes. Both buildings keep theirs. The armed Demolisher now loses to the active
 Footman too. This rules out a fixed preference against mechanical units or a sort on UnitData.prio.
 
-`ai_idle_priority` models these choices within each existing bot or creep priority. Active ordinary units
+For attack-move, add `call IssuePointOrder(u,"attack",x+600,y)` immediately after registering the acquisition
+event in `PK_Test`. In 1.29.2 all 25 first choices stay the same. The old attack-move scan always chose the
+near unit, missing 13 pairs including the Farm beside a paused Footman (pair 21, zero-based).
+
+`ai_acquire_priority` models these choices within each existing bot or creep priority. Active ordinary units
 that can hit back come first. Unarmed or paused structures and Fortified targets come last. Distance decides
-within a group. This applies to standing scans only. Explicit orders, chase retargeting and the separate
-long-range creep walk toward structures keep their own rules. These pairs do not settle the full six-target
-summon scene in #1834 or the initial approach from outside acquisition range in #2313.
+within a group. Standing and attack-move scans share the ranking. Only standing scans add collision reach.
+Explicit target orders, chase retargeting and the choice of a distant structure to walk toward keep their own rules.
+
+In `ally-defend.j` (#2313), register `EVENT_UNIT_ACQUIRED_TARGET` on each N unit in `Ad_Scene` before
+comparing damage. With `ad_pick` 4 all three take the paused Footman first in both engines. With 7 all three
+take the Farm first. Retail N0 then takes the Footman at 4.304 s and hits it at 5.554 s. That second choice
+is missing here. The first Farm hit alone cannot diagnose the switch. With 5 retail logs no automatic pick
+before the scripted order at 10 s. Here N0 takes the Footman at 5 s.
+
+Check summon placement before changing priorities for #1834. In `hero-effects-human.j` round 4, register
+`EVENT_UNIT_ACQUIRED_TARGET` on the Water Elemental in `Sum`. In areas 0 and 1 it starts 272 ahead of the
+caster at Y −48 in retail and −16 here. Set `SetUnitY(u,-48)` in area 0 and `SetUnitY(u,-16)` in area 1
+in that callback. Both engines then take the Gryphon in area 0 and the Footman in area 1. In the unmodified
+`hero-effects-neutral2.j`, Bear and Quilbeast now each hit the ordinary Footman 41 times in area 0.
 
 ## Approaching a stationary Hero
 

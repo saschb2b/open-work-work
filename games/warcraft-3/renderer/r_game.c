@@ -2,6 +2,7 @@
 #include "games/warcraft-3/common/area_preview.h"
 #include "renderer/r_game.h"
 #include "games/warcraft-3/common/wc3_coords.h"
+#include "games/warcraft-3/common/effect_rotation.h"
 #include "r_lightning.h"
 #include "mdx/r_mdx.h"
 #include "w3m/r_war3map.h"
@@ -1564,7 +1565,7 @@ void R_SetupEnvironmentLighting(void) {
 /* Matrix reuse is independent of MDX pose reuse: opaque-only entities and
  * MDX pose-cache-budget misses can avoid rebuilding a transform three times in
  * the cull, solid and alpha passes. Only real view-array entries qualify.
- * Warcraft III's R_EntityPose basis is fixed; origin, yaw and scale are the
+ * Origin, heading, effect tilt and scale are the
  * complete inputs to R_GetEntityMatrix. Selection of terrain-fitted models
  * is intentionally NOT cached, and must still run for every draw. */
 #define WC3_VIEW_MATRIX_ENTRIES 4096
@@ -1572,6 +1573,7 @@ void R_SetupEnvironmentLighting(void) {
 typedef struct {
     vec3_t origin;
     float angle, scale;
+    uint32_t tilt;
 } wc3MatrixPoseKey_t;
 
 typedef struct {
@@ -1700,11 +1702,15 @@ static void R_W3ViewMatricesResetBuildCount(void) { test_wc3_view_matrix_builds 
 static uint32_t R_W3ViewMatricesBuildCount(void) { return test_wc3_view_matrix_builds; }
 #endif
 
+static uint32_t R_W3EffectTilt(renderEntity_t const *entity) {
+    return (entity->flags & RF_NOT_SELECTABLE) && !entity->attachment_name ? entity->hover_value : 0;
+}
+
 static void R_W3GetViewEntityMatrix(renderEntity_t const *entity, mat4_t *matrix) {
     if (R_W3ResolveAttachmentMatrix(entity, matrix)) return;
     uint32_t index = R_W3ViewMatrixSceneIndex(entity);
     wc3MatrixPoseKey_t key = { .origin = entity->origin,
-                               .angle = entity->angle, .scale = entity->scale };
+                               .angle = entity->angle, .scale = entity->scale, .tilt = R_W3EffectTilt(entity) };
     wc3ViewMatrixEntry_t *entry = NULL;
 
     if (index != UINT32_MAX) {
@@ -2801,7 +2807,14 @@ bool R_GetEntityBounds(renderEntity_t const *entity, box3_t *bounds) {
 }
 
 mat4_t const *R_EntityPose(renderEntity_t const *entity, modelPose_t *pose) {
-    (void)entity; (void)pose;
+    uint32_t const tilt = R_W3EffectTilt(entity);
+    if (tilt) {
+        vec3_t const angles = W3_EffectDegrees(tilt, entity->angle);
+        pose->angles.yaw = 0;
+        Matrix4_identity(&pose->basis);
+        Matrix4_rotate(&pose->basis, &angles, ROTATE_ZYX);
+        return &pose->basis;
+    }
     return &wc3_model_basis;
 }
 

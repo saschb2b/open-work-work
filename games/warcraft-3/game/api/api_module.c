@@ -1376,6 +1376,8 @@ jassModule_t jass_funcs[] = {
     { "BlzGetLocalSpecialEffectZ", BlzGetLocalSpecialEffectZ },
     { "BlzSetSpecialEffectScale", BlzSetSpecialEffectScale },
     { "BlzSetSpecialEffectYaw", BlzSetSpecialEffectYaw },
+    { "BlzSetSpecialEffectPitch", BlzSetSpecialEffectPitch },
+    { "BlzSetSpecialEffectRoll", BlzSetSpecialEffectRoll },
     { "BlzSetSpecialEffectOrientation", BlzSetSpecialEffectOrientation },
     { "BlzSetSpecialEffectTimeScale", BlzSetSpecialEffectTimeScale },
     { "BlzSetSpecialEffectTime", BlzSetSpecialEffectTime },

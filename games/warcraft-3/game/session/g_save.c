@@ -281,6 +281,7 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 143 stores ten passenger references per hold (native 283). */
 /* Browser version 144 saves Hero name cycles (native 284). */
 /* Browser version 145 restores player AI programs and policy (native 285). */
+/* Browser version 146 stores launch-adjusted weapon damage (native 286). */
 /* Browser version 147 saves suspended text tags (native 287). */
 static uint32_t const save_version = 147;
 #else
@@ -504,6 +505,7 @@ static uint32_t const save_version = 147;
 /* Version 283 expands cargo_t.units from eight to ten saved edict references (#2433). */
 /* Version 284 saves the entries drawn from each Hero type's name list. */
 /* Version 285 restores private player AI programs and policy (#2541). */
+/* Version 286 includes rounded weapon bonuses in the saved projectile damage (#2265). */
 /* Version 287 saves suspended text tags. */
 static uint32_t const save_version = 287;
 
