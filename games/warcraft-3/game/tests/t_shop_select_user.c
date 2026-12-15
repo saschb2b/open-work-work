@@ -63,6 +63,35 @@ static void ssu_select(edict_t *player, edict_t *target) {
     G_ClientCommand(player, 2, (cstring_t[]){ "select", argument });
 }
 
+static void ssu_check_departure(edict_t *player, edict_t *shop, edict_t *preferred, edict_t *nearest) {
+    gameClient_t *client = player->client;
+    gameCommandButton_t buttons[12];
+    preferred->s.origin2.x = 700;
+    level.time += 150;
+    G_UpdateSelectedShopStock(client);
+    T_NULL(G_FindShopPatron(client, shop));
+    T_NULL(ssu_visible_arrow(client));
+    gameCommandButton_t const *button = ssu_find_button(client, shop, buttons);
+    T_ASSERT(button && button->disabled && strstr(button->ubertip, "Nearby Patron"));
+    uint32_t const gold_before = client->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
+    T_ASSERT(!G_ShopPurchaseItem(player, shop, FS_SLKKey("spro")));
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], gold_before);
+    preferred->s.origin2.x = 110;
+    level.time += 150;
+    G_UpdateSelectedShopStock(client);
+    T_EQ(G_FindShopPatron(client, shop), nearest);
+    button = ssu_find_button(client, shop, buttons);
+    T_ASSERT(button && !button->disabled);
+    G_ClientCommand(player, 2, (cstring_t[]){ "button", "shopselectuser" });
+    if (client->menu.on_entity_selected) ssu_select(player, preferred);
+    ++preferred->spawn_time; /* the same edict now represents a different unit */
+    T_EQ(G_FindShopPatron(client, shop), nearest);
+    G_ClientCommand(player, 2, (cstring_t[]){ "button", "shopselectuser" });
+    if (client->menu.on_entity_selected) ssu_select(player, preferred);
+    G_ResetClientViews(); /* shared reset used by both new maps and successful loads */
+    T_EQ(G_FindShopPatron(client, shop), nearest);
+}
+
 TEST(wc3_shop_select_user, selects_an_eligible_patron_per_machine_and_routes_purchase) {
     static UnitProfile_t const merchandise = { .sellItems = "spro" };
     static UnitAbilities_t const merchant = { .abilList = "Aneu" };
@@ -152,30 +181,7 @@ TEST(wc3_shop_select_user, selects_an_eligible_patron_per_machine_and_routes_pur
     T_EQ(G_FindShopPatron(client, shop), preferred);
     if (guest_arrow) T_ASSERT(!G_SnapshotCanSeeEntity(client->ps.number, guest_arrow));
 
-    preferred->s.origin2.x = 700;
-    level.time += 150;
-    G_UpdateSelectedShopStock(client);
-    T_NULL(G_FindShopPatron(client, shop));
-    T_NULL(ssu_visible_arrow(client));
-    button = ssu_find_button(client, shop, buttons);
-    T_ASSERT(button && button->disabled && strstr(button->ubertip, "Nearby Patron"));
-    uint32_t const gold_before = client->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
-    T_ASSERT(!G_ShopPurchaseItem(player, shop, FS_SLKKey("spro")));
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], gold_before);
-    preferred->s.origin2.x = 110;
-    level.time += 150;
-    G_UpdateSelectedShopStock(client);
-    T_EQ(G_FindShopPatron(client, shop), nearest);
-    button = ssu_find_button(client, shop, buttons);
-    T_ASSERT(button && !button->disabled);
-    G_ClientCommand(player, 2, (cstring_t[]){ "button", "shopselectuser" });
-    if (client->menu.on_entity_selected) ssu_select(player, preferred);
-    ++preferred->spawn_time; /* the same edict now represents a different unit */
-    T_EQ(G_FindShopPatron(client, shop), nearest);
-    G_ClientCommand(player, 2, (cstring_t[]){ "button", "shopselectuser" });
-    if (client->menu.on_entity_selected) ssu_select(player, preferred);
-    G_ResetClientViews(); /* shared reset used by both new maps and successful loads */
-    T_EQ(G_FindShopPatron(client, shop), nearest);
+    ssu_check_departure(player, shop, preferred, nearest);
 
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = saved_gold;
     client->connected = saved_connected;
