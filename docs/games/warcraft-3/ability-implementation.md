@@ -262,6 +262,12 @@ point summons use `S_SummonAbilityAt()` instead of open-coding
 corpse handling, replacement and other summon policy. See
 [Ability Message Procedures](ability-procedures.md#shared-mechanic-families). The final authoritative position commit is shared through `S_SpellCommitRelocation()` so `s.origin2` and `s.origin.x/y` stay synchronized before FOW dirtiness, relinking and position-change events even when presentation differs; `S_SpellRelocateUnit()` is the standard `SpecialArt`-at-both-ends wrapper, while Blink keeps its own source/destination art.
 
+For Feral Spirit, Serpent Ward, Force of Nature, Scout and Storm, Earth, and Fire,
+`summon_mark_life` reads the concrete alias's first `BuffID` at the caster's rank.
+Animate Dead applies it on the revived corpse. As with Water Elemental, `BTLF`
+owns the countdown and the marker disappears on death. Keep this opt-in because
+other summons can name a victim's buff. Run `wc3_summon_buff.*` for #1786.
+
 ### Shared immediate-order names and campaign aliases
 
 An order string can identify more than one ability that shares a base order.
