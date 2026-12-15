@@ -1853,6 +1853,16 @@ static bool move_pile_blocker(edict_t const *other) {
         !G_ActorHasSkill(other, "Aloc");
 }
 
+/* Include the placement squares' overhang beyond the linked collision circles
+ * (G_CanRepositionUnitAt) and one cell for the proposed translation. */
+static uint32_t move_pile_neighbours(edict_t *self) {
+    float const reach = self->collision + 4 * CM_PathCellWorldSize();
+    vec2_t const p = self->s.origin2;
+    box2_t const area = { { p.x - reach, p.y - reach }, { p.x + reach, p.y + reach } };
+    trymove_self = self;
+    return gi.BoxEdicts(&area, trymove_colliders, MAX_MOVE_COLLIDERS, move_pile_blocker);
+}
+
 /* #1608. Check the four translations of the placement square together, before anyone
  * takes this tick's step. Overlapping placements have no square to release. */
 static bool move_boxed_start(edict_t *self) {
@@ -1863,12 +1873,8 @@ static bool move_boxed_start(edict_t *self) {
         S_UnitStatusAbilityEvent(self, A_MOVE_COLLISION_QUERY, NULL)) return false;
     box2_t const home = G_FootprintBox(&self->s.origin2, self->collision);
     float const cell = CM_PathCellWorldSize();
-    /* G_CanRepositionUnitAt's three cells of footprint overhang plus one step. */
-    float const reach = self->collision + 4 * cell;
     vec2_t const p = self->s.origin2;
-    box2_t const area = { { p.x - reach, p.y - reach }, { p.x + reach, p.y + reach } };
-    trymove_self = self;
-    uint32_t const n = gi.BoxEdicts(&area, trymove_colliders, MAX_MOVE_COLLIDERS, move_pile_blocker);
+    uint32_t const n = move_pile_neighbours(self);
     if (n < 2) return false;
     bool east = false, west = false, north = false, south = false, separate = false, queued = false;
     vec2_t const goal = Vector2_sub(&self->goalentity->s.origin2, &p);
@@ -1953,6 +1959,28 @@ static void move_serve_paths(void) {
     }
 }
 
+/* #1608. After stepping out, wait for the next square along the route.
+ * The walking circles can already be clear while the squares still touch.
+ * A pinned walker needs ordinary steering around it. */
+static bool move_departure_held(edict_t *self) {
+    vec2_t const goal = Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2);
+    vec2_t step = self->s.origin2;
+    float const cell = CM_PathCellWorldSize();
+    if (fabsf(goal.x) > fabsf(goal.y)) step.x += copysignf(cell, goal.x);
+    else step.y += copysignf(cell, goal.y);
+    box2_t const next = G_FootprintBox(&step, self->collision);
+    uint32_t const n = move_pile_neighbours(self);
+    FOR_LOOP(i, n) {
+        edict_t const *b = trymove_colliders[i];
+        if (!move_is_active_order_walk(b) || !b->movement || !b->goalentity ||
+            b->movement->blocked_frames >= MOVE_CLOSE_UP_PINNED) continue;
+        box2_t const held = G_FootprintBox(&b->s.origin2, b->collision);
+        vec2_t const along = Vector2_sub(&b->goalentity->s.origin2, &b->s.origin2);
+        if (Vector2_dot(&along, &goal) > 0 && Box2_intersects(&next, &held)) return true;
+    }
+    return false;
+}
+
 static bool move_take_departure(edict_t *ent) {
     if (!ent->movement->path_request) return false;
     move_serve_paths();
@@ -1962,12 +1990,17 @@ static bool move_take_departure(edict_t *ent) {
         vec2_t const start = ent->s.origin2;
         float const distance = unit_movedistance(ent);
         if (distance <= 0) return false;
-        ent->movement->path_request = 0;
         ent->movement->flow_direct = true;
         unit_apply_heading(ent, &hop, MOVE_AVOID_GENERIC);
+        /* A turn outside PropWindow spends the tick without taking the hop.
+         * Keep the request so the side is checked again before stepping. */
+        if (fabsf(angle_wrap(ent->movement->heading - ent->facing)) < ent->unitinfo.PropWindow)
+            ent->movement->path_request = 0;
         move_step_share(ent, MIN(1.0f, Vector2_len(&hop) / distance));
         if (Vector2_distance(&start, &ent->s.origin2) <= EPSILON)
             ent->movement->flow_direct = false;
+        else
+            ent->movement->nav_state = MOVE_NAV_SIDE_HOP;
         return true;
     }
     if (ent->movement->path_request && ent->movement->yield_until > ent->movement->leg_started) {
@@ -2217,7 +2250,11 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
             self->movement->nav_state = MOVE_NAV_APPROACH_REACHED;
             dir = to_goal;
         } else {
-            dir = get_flow_direction(heatmap, self->s.origin.x, self->s.origin.y);
+            /* #1430. Cell walkers keep their columns on long point orders.
+             * Applying this to body routes lengthened the Lost Temple approaches. */
+            if (!move_is_active_order_walk(self) || !self->goalentity->route || !move_cell_walker(self) ||
+                !CM_FlowStraightStep(heatmap, &self->s.origin2, &dir))
+                dir = get_flow_direction(heatmap, self->s.origin.x, self->s.origin.y);
             if (Vector2_len(&dir) <= 0.001f) {
                 self->movement->flow_unreachable = !CM_FlowCanReach(heatmap, self->s.origin.x, self->s.origin.y);
                 self->movement->nav_state = self->movement->flow_unreachable ?
@@ -3735,7 +3772,14 @@ static void ai_move_walk(edict_t *ent) {
         if (move_take_departure(ent)) return;
         /* A side step is direct, before the leg has a route. Charge the turn back to
          * the route to this step or a rear walker immediately refills its old cell. */
-        bool const departing = ent->movement->flow_direct && ent->movement->nav_state == MOVE_NAV_NONE;
+        bool const hop = ent->movement->nav_state == MOVE_NAV_SIDE_HOP;
+        bool const departing = hop || (ent->movement->flow_direct && ent->movement->nav_state == MOVE_NAV_NONE);
+        if (hop && move_departure_held(ent)) {
+            unit_facefrom(ent, ent->movement->leg_started);
+            move_stand_without_translation(ent);
+            return;
+        }
+        if (hop) ent->movement->nav_state = MOVE_NAV_NONE;
         float const before = ent->facing;
         unit_changeangle(ent);
 
