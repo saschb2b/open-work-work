@@ -17,7 +17,7 @@ same entry (`S_SpellSetUnitCost`), which every cost read of that unit's ability 
 `BlzGetUnitAbilityManaCost` reads. The 1.31 `BlzSetAbility*Field` natives are not registered. See
 [ability identity and cooldown ownership](../../docs/games/warcraft-3/ability-system.md#rawcode-and-procedure-identity).
 
-`SetUnitUseFood(unit, false)` holds the unit's food used at zero (`food_t.nofood` in `g_food.c`) through revival,
+`SetUnitUseFood(unit, false)` holds the unit's food used at zero (`food_t.nofood` in `units/g_food.c`) through revival,
 owner changes and upgrades; `true` charges the authored `fused` again. World Editor names the action "Enable/Disable
 Supply Usage" (`TriggerStrings.txt`), so food the unit provides (`fmade`) is left alone. Tests:
 `wc3_food.unit_use_food_off_holds_supply_usage_at_zero_until_turned_on`,

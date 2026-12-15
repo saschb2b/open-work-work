@@ -345,7 +345,7 @@ These runs support the following retail behavior with high confidence:
 
 Open Work Work currently represents this cell differently: `G_PlayerScoreUnitTrained`
 increments the scalar `client->score.heroes_used` for each hero creation in
-[`g_score.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_score.c), and
+[`session/g_score.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/session/g_score.c), and
 `WC3_ScoreCellValue` returns that scalar in
 [`score_screen_table.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/hud/score_screen_table.h).
 Thus Open Work Work's `2` for the campaign is two creation events, whereas retail's

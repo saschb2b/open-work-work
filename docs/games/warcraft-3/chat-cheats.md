@@ -143,7 +143,7 @@ a line whose first word is a code runs it and is consumed: no recipient, no trig
 | `thereisnospoon` | toggles `CHAT_CHEAT_NO_MANA`: `S_SpellSpendMana` and `spell_pay` (`s_spell.c`) take no mana; mana drains of other kinds still run |
 | `thedudeabides` | toggles `CHAT_CHEAT_COOLDOWNS`; on runs `S_SpellResetCooldowns` on each of the player's units |
 | `warpten` | toggles `CHAT_CHEAT_FAST`: `G_PlayerWorkRate` is 16, and training (`ai_train_build`), research, building upgrades (`G_RunBuildingUpgradeFrame`) and construction (`s_repair.c` for Human, `g_building.c` for the others) advance by it each frame; a hero's revival, not measured, keeps its time |
-| `pointbreak` | toggles `CHAT_CHEAT_FOOD`: `G_PlayerHasFoodFor` (`g_food.c`) answers yes, and the trained unit's food is still counted |
+| `pointbreak` | toggles `CHAT_CHEAT_FOOD`: `G_PlayerHasFoodFor` (`units/g_food.c`) answers yes, and the trained unit's food is still counted |
 | `synergy` | toggles `CHAT_CHEAT_TECH`: `G_RequirementsSatisfied` (`g_building.c`) skips the type's own `Requires`; the hero limit and hero tiers, not measured, still hold |
 | `allyourbasearebelongtous`, `somebodysetupusthebomb` | `G_PublishEvent` of the player's `EVENT_PLAYER_VICTORY` or `EVENT_PLAYER_DEFEAT`; the player is not removed, so a map's own triggers decide (melee's `MeleeTriggerActionPlayerDefeated`) |
 | `itvexesme`, `strengthandhonor` | toggle `CHAT_CHEAT_NO_VICTORY` and `CHAT_CHEAT_NO_DEFEAT`, which the natives `IsNoVictoryCheat` and `IsNoDefeatCheat` report (`G_ChatCheatOn`) to Blizzard.j's `AllowVictoryDefeat` |
