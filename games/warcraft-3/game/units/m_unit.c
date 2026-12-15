@@ -2755,7 +2755,7 @@ heroabilitystatus_t *unit_applystatus(edict_t *ent, status_application_t const *
     }
 
     G_InitUnitState(ent);
-    code = *((uint32_t const *)skill);
+    memcpy(&code, skill, sizeof(code));
     now = G_Time();
     duration_ms = duration > 0.0f ? (uint32_t)(duration * 1000.0f) : 0;
     stacktype = S_SpellString(code, "BuffStackType", 0);
