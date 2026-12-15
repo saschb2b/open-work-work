@@ -63,8 +63,20 @@ function Pso_After takes nothing returns nothing
     call PreloadGenEnd("possession2220.txt")
 endfunction
 
+// Separate an issued point or target order from a hit by the King himself.
+function Pso_Issued takes nothing returns nothing
+    call Preload("PROBE king issued=" + I2S(GetIssuedOrderId()))
+endfunction
+
+function Pso_Hit takes nothing returns nothing
+    if GetEventDamageSource() == pso_mk then
+        call Preload("PROBE king damage=" + R2SW(GetEventDamage(), 1, 1) + " current=" + I2S(GetUnitCurrentOrder(pso_mk)))
+    endif
+endfunction
+
 function Probe_Start takes nothing returns nothing
     local group g = CreateGroup()
+    local trigger t = CreateTrigger()
     local unit u
     call PreloadGenClear()
     call PreloadGenStart()
@@ -90,6 +102,12 @@ function Probe_Start takes nothing returns nothing
     call SetUnitAcquireRange(pso_mk, 0.0)
     set pso_bolt = CreateUnit(Player(2), 'hfoo', 500.0, -1200.0, 180.0)
     call SetUnitAcquireRange(pso_bolt, 0.0)
+    call TriggerRegisterUnitEvent(t, pso_mk, EVENT_UNIT_ISSUED_POINT_ORDER)
+    call TriggerRegisterUnitEvent(t, pso_mk, EVENT_UNIT_ISSUED_TARGET_ORDER)
+    call TriggerAddAction(t, function Pso_Issued)
+    set t = CreateTrigger()
+    call TriggerRegisterUnitEvent(t, pso_bolt, EVENT_UNIT_DAMAGED)
+    call TriggerAddAction(t, function Pso_Hit)
     set pso_guard = CreateUnit(Player(0), 'hfoo', 1500.0, -1200.0, 0.0)
     set pso_prey = CreateUnit(Player(2), 'hfoo', 1700.0, -1200.0, 180.0)
     call SetUnitAcquireRange(pso_prey, 0.0)

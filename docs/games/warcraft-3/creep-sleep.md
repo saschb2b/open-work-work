@@ -160,9 +160,21 @@ asleep and without an order.
 In `tools/parity/probes/sleep-spell.j` (#2198), the hit at 4.00 s leaves the Footman at 411 life with both
 `BUsl` and `UNIT_TYPE_SLEEPING` still set. Both clear by the 4.05 s sample in 1.29.2 and the engine.
 Damage shortens the status deadline to the next simulation update. A timer can run before the expired slot
-is swept, so the level query checks that deadline too. The 1.29.2 order event after the hit was Attack
-(851983) to a point 113 units north of the Footman with no unit target. The engine reports no issued order.
-The visible order alone cannot establish that the Footman was ordered to attack the Dreadlord directly.
+is swept, so the level query checks that deadline too.
+
+The Footman damages the Dreadlord five times by 10 s in both games. Its first reply lands at
+4.55 s in 1.29.2 and 4.30 s here. The Attack point event (851983) in retail goes to the Footman's
+actual spawn point (-1552, -1744), 113 units north of where it wakes. The engine Footman moves
+only 26 units before Sleep, so it fights without a return order. See #2336 for movement before a cast.
+
+`sleep-return.j` controls that displacement. With no AI script, a computer's Footman 81 units
+from its spawn fights in place. At 82 and 83 it issues Attack back to spawn. Removing the guard
+before Sleep gives no order at 84 or 85. On `BUsl` expiry, `CAbilitySleep` asks `G_BotWakeGuard`
+to resume that guard only if its last order is still 851974. The existing spawn-return list
+handles arrival. The distance was measured on Footmen only. Retail fires the point event after
+the tick 40 hit callback. Here the sweep follows the tick 41 timer, so tick 42 reads Attack
+in both games. Tests in `t_spell_combat_orders.c`
+check the point event, current order and damage to the attacker separately.
 
 Nobody attacks a unit under spell sleep (`WC3_STATUS_STATE_SLEEPING`) unless ordered to (#1384). When Sleep lands,
 `S_AttackDropTarget` ends every attack under way on its victim, ordered or acquired; afterwards

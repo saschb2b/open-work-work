@@ -5,6 +5,7 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
 #include "ai/bot_defend.h"
+#include "ai/bot_spawn_guard.h"
 #include "core/g_event_order.h"
 
 #define BOT_CONTROL_COMPUTER 1 // JASS mapcontrol; common.j's MAP_CONTROL_COMPUTER, as gameClient_t.jass.controller holds it
@@ -56,12 +57,13 @@ void G_BotHomeHit(edict_t *unit, edict_t *attacker) {
     it->foe_at = attacker->s.origin2;
 }
 
-static void G_BotTrackHome(edict_t *unit) {
+static botHoming_t *G_BotTrackHome(edict_t *unit) {
     bot_t *bot = &level.bots[unit->s.player];
     botHoming_t *list = gi.MemAlloc((ARRAY_COUNT(bot->homing) + 1) * sizeof(*list));
     if (bot->homing) memcpy(list, bot->homing, ARRAY_COUNT(bot->homing) * sizeof(*list)), gi.MemFree(bot->homing);
     bot->homing = list;
     bot->homing[ARRAY_COUNT(bot->homing)++] = MAKE(botHoming_t, .unit = unit, .spawn_time = unit->spawn_time);
+    return &bot->homing[ARRAY_COUNT(bot->homing) - 1];
 }
 
 static bool G_BotSpawnGuard(edict_t *unit) {
@@ -70,6 +72,20 @@ static bool G_BotSpawnGuard(edict_t *unit) {
         return false;
     gameClient_t const *client = G_GetPlayerClientByNumber(unit->s.player);
     return client && client->jass.controller == BOT_CONTROL_COMPUTER;
+}
+
+#define SLEEP_RETURN_RADIUS 81.0f // world units; sleep-return.j gives a Footman no order at 81, Attack at 82
+
+/* #2198: a displaced guard fights its way back on waking. Retaliation alone missed the issued
+ * point order. A newer order (including RemoveGuardPosition's Stop) supersedes the spawn guard. */
+void G_BotWakeGuard(edict_t *unit) {
+    if (!G_BotSpawnGuard(unit) || G_GetIssuedOrderId(unit) != ORDER_ID_NAMELESS ||
+        G_UnitQueuedOrderCount(unit) || !S_UnitCanTranslate(unit)) return;
+    vec2_t const start = unit->orders->creep_guard_origin;
+    if (Vector2_distance(&unit->s.origin2, &start) <= SLEEP_RETURN_RADIUS) return;
+    /* Issue at expiry. Waiting for the next bot pass leaves an extra update without an order. */
+    if (unit_issueorder(unit, "attack", &start))
+        G_BotTrackHome(unit)->state = BOT_HOMING_GATHERED;
 }
 
 static void G_BotArrived(edict_t *unit) {
