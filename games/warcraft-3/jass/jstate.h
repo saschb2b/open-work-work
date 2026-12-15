@@ -127,8 +127,9 @@ struct jass_coroutine {
     jass_t *state;
     jassCoroutineframe_t *frames;
     uint32_t wake_time;
-    uint32_t wake_run; /* the root's jass_runevents count it may resume at: a sleep never wakes in the call it began in */
+    uint32_t wake_run; /* first eligible dispatch at the root's jass_runevents count */
     bool yielded;
+    bool resuming; /* the current slice follows a yield, including a restored suspended coroutine */
     bool done;
     int32_t loop_a_index;
     bool loop_a_index_valid;

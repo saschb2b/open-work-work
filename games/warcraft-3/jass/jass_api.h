@@ -196,6 +196,9 @@ jasscoroutine_t *jass_startcoroutinebyname(jass_t *j, cstring_t name);
 jasscoroutine_t *jass_startcoroutinebynameforplayer(jass_t *j, cstring_t name, struct playerState_s *player);
 bool   jass_callcoroutinebyname(jass_t *j, cstring_t name);
 void   jass_sleep(jass_t *j, uint32_t msec);
+/* A timer expiry inside a frame can target that frame's upcoming script dispatch. */
+void   jass_sleepuntil(jass_t *j, uint32_t deadline, bool next_run);
+bool   jass_resuming(jass_t *j);
 void   jass_settimercontext(handle_t timer);
 
 #endif

@@ -607,20 +607,28 @@ uint32_t TriggerClearActions(jass_t *j) {
     return 0;
 }
 uint32_t TriggerSleepAction(jass_t *j) {
-    float timeout = jass_checknumber(j, 1);
+    float const timeout = jass_checknumber(j, 1);
     jassContext_t const *ctx = jass_getcontext(j);
-    if (G_SkipCutscene()) {
-        timeout = MIN(timeout, 0.001f);
-    }
+    bool const skip = G_SkipCutscene();
+    uint32_t const now = gi.GetTime();
+    uint32_t const timer_at = !skip && level.timer_at <= now ? level.timer_at : 0;
+    uint32_t const start = timer_at ? timer_at : now;
+    double msec = timeout > 0.0f ? timeout * 1000.0f : 0.0;
+    /* Timer sleeps count from the expiry. A resumed thread crosses its deadline, so another one-second wait
+     * reaches the following script frame at 1.1 s and a zero wait cannot resume again at the same time. */
+    if (skip) msec = MIN(msec, 1.0);
+    else if (timer_at) msec = MAX(ceil(msec), timer_at == now ? 1.0 : 0.0);
+    else if (jass_resuming(j)) msec = floor(msec) + 1.0;
+    uint32_t const delay = (uint32_t)MIN(msec, (double)(UINT32_MAX - start));
     if (QuestPeonStageDebugEnabled() && ctx && TutorialFlowDebugTrigger(ctx->trigger)) {
         char chain[256];
         jass_formatcallchain(j, chain, sizeof(chain));
         fprintf(stderr,
                 "WC3_TUTORIAL_FLOW sleep trigger=%ld native=TriggerSleepAction msec=%lu chain=\"%s\"\n",
                 (long)QuestPeonStageTriggerOrdinal(ctx->trigger),
-                (unsigned long)(timeout * 1000.0f), chain);
+                (unsigned long)delay, chain);
     }
-    jass_sleep(j, (uint32_t)(timeout * 1000.0f));
+    jass_sleepuntil(j, start + delay, !timer_at || timer_at == now);
     return 0;
 }
 uint32_t TriggerWaitForSound(jass_t *j) {
