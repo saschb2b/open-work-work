@@ -380,12 +380,29 @@ The bridge also provides:
 - successful item pickup/use context via `GetManipulatingUnit()` and
   `GetManipulatedItem()`; final-charge perishable uses retain the consumed item
   handle through queued event dispatch and sleeping trigger-action context so
-  the response remains valid while JASS is handling that use;
+  the response remains valid while JASS is handling that use. For charged
+  power-ups consumed on pickup, see the lifetime rule below;
 - successful Hero skill learning via `GetLearningUnit()`, `GetLearnedSkill()`
   and `GetLearnedSkillLevel()`;
 - region enter/leave with `GetTriggeringRegion()` and entering/leaving unit;
 - `TriggerRegisterUnitInRange` with the watched unit as trigger unit and the
   entering/other unit as filter source.
+
+**Tomes after pickup (#1759).** The nine tome and manual cases in
+`tools/parity/probes/item-effects.j` read one charge, no ownership and zero
+occupied slots in 1.29.2 at 1.5, 2.4, 2.9, 6, 12 and 30 seconds. To repeat the
+comparison, keep just the nine `Probe_Case` calls from `tstr` through `tgxp`
+in a copy at `build/tomes.j` and run `python3 tools/oww.py parity build/tomes.j --record`.
+
+`G_RunConsumedItemFrees` used to release the item after callback dispatch even
+when the script kept it in an array. A charged pending item stays unlinked and
+outside inventory until both event protections and the last VM value release it.
+`jitem.c` indexes independent light handles by lifetime serial on the VM root.
+Copies share the handle's reference count. Cleanup checks both slot and serial,
+so a stale alias after explicit removal cannot retain the next occupant.
+Loading the existing host handles rebuilds the index. The item, charges and
+pending cleanup flag already travel in the game save. Zero-charge uses keep
+their original callback lifetime. Test with `python3 tools/oww.py test wc3-engine 'wc3_tome_charges.*'`.
 
 Authored boolexpr filters run with the event-specific filter unit before trigger
 conditions/actions are scheduled.

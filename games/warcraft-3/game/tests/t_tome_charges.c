@@ -14,13 +14,13 @@ bool run_test_jass(cstring_t src);
 slkTestData_t *parse_slk_string(char const *text);
 void free_slk_rows(slkTestData_t *rows);
 
-static char const tc_items[] =
+char const tc_items[] =
     "ID;PWXL;N;EBB;Y2;X7\n"
     "C;Y1;X1;K\"itemID\"\nC;Y1;X2;K\"file\"\nC;Y1;X3;K\"abilList\"\nC;Y1;X4;K\"usable\"\n"
     "C;Y1;X5;K\"powerup\"\nC;Y1;X6;K\"perishable\"\nC;Y1;X7;K\"uses\"\n"
     "C;Y2;X1;K\"tstr\"\nC;Y2;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\nC;Y2;X3;K\"AIsm\"\nC;Y2;X4;K1\n"
     "C;Y2;X5;K1\nC;Y2;X6;K1\nC;Y2;X7;K1\nE\n";
-static char const tc_abilities[] =
+char const tc_abilities[] =
     "ID;PWXL;N;EBB;Y3;X5\n"
     "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\nC;Y1;X4;K\"DataB1\"\nC;Y1;X5;K\"DataC1\"\n"
     "C;Y2;X1;K\"AInv\"\nC;Y2;X2;K\"AInv\"\nC;Y2;X3;K6\nC;Y2;X4;K0\nC;Y2;X5;K1\n"
