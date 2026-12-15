@@ -1,0 +1,14 @@
+#ifndef S_HIT_CLOCK_H
+#define S_HIT_CLOCK_H
+
+#include "../g_local.h"
+
+/* Transient deadlines for the current timer pass, reconstructed from live moves each frame. */
+void S_CollectFrameHits(void);
+bool S_NextFrameHit(uint64_t *remaining);
+void S_RunFrameHit(void);
+bool S_IsTimedBolt(edict_t const *ent);
+bool S_InstantShotPending(edict_t *ent);
+void S_ReleaseInstantShot(edict_t *ent);
+
+#endif
