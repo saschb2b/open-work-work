@@ -12,7 +12,8 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 77 // v77: svc_sound_control can seek a tagged start in source milliseconds (#2017).
+#define BZ_PROTOCOL_VERSION 78 // v78: entityState_t.flags can exempt models from the playable boundary tint (#2334).
+                               // v77: svc_sound_control can seek a tagged start in source milliseconds (#2017).
                                // v76: tooltips may lead with UI_TOOLTIP_NEAR_SOURCE to anchor to the source (#2061).
                                // v75: tagged sound starts and reliable playback controls (#1961, #1962).
                                // v74: svc_sound_bus_gain carries a game-authored mixer bus gain (#1983).

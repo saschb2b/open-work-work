@@ -212,6 +212,7 @@ enum {
     FLAG(RF_MDX_ANIMATION_PAUSED, 29), /* renderer: freeze MDX global-sequence tracks for this entity */
     FLAG(RF_FRAME_CLOCK, 30), /* renderer: draw the frame advanced from oldframe at render rate, through a loop */
 };
+#define RF_NO_BOUNDARY_TINT (1u << 31) /* keeps normal fog and skips the playable-boundary model tint */
 
 enum {
     FLAG(EF_GROUND_ANCHOR, 0),
@@ -252,6 +253,7 @@ enum {
      * unfogged, without depth writes, weighted by the entity tint's alpha. Dark texels add nothing; the shadow stays. */
     FLAG(EF_ADDITIVE, 30),
 };
+#define EF_NO_BOUNDARY_TINT (1u << 31) /* per-view model presentation hint (RF_NO_BOUNDARY_TINT) */
 
 enum {
     EFX_MODEL = 1 << 0,

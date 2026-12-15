@@ -106,7 +106,8 @@ Open Work Work:
 
   `R_W3BoundaryObject` (`r_war3map_bounds.c`) gives those black models weight 1. West and south start half a
   tile outside the playable rectangle. East and north start at its maximum coordinates. A view with boundary
-  tint off gives weight 0. `apply_fow_object` multiplies visible colour by `1 - weight`, as
+  tint off or a model carrying `RF_NO_BOUNDARY_TINT` gives weight 0. `apply_fow_object` multiplies visible colour
+  by `1 - weight`, as
   `BoundaryObject=255,0,0,0` requires. Fogged and masked models keep the fog's colours. Single draws pass the weight
   as `u_boundary`. Instanced units carry it in their draw record's second texel, z. Both reach the fragment as
   `v_texcoord2.z` beside the fog coordinate.
@@ -114,13 +115,22 @@ Open Work Work:
   In a separate control, editing the W3I margins alone moved the native visible boundary and left the retail
   boundary at its original position. The threshold rows use the original map with its terrain and margins in
   agreement.
+- **Point effects.** At the south edge in #2334, a normal `LTcr` crate drew black outside. The same
+  `crates0.mdx` used as a point effect and the stock WheelBarrel effect each kept their colour. Inside the edge,
+  and outside with boundary tint disabled, both forms kept their colour. Under normal fog and the dark mask
+  the ordinary crate was dim and the effects were absent. Making the cells visible again restored the same
+  boundary behaviour. The game sets `EF_NO_BOUNDARY_TINT` in the recipient's snapshot for live persistent
+  point art in Birth or Stand. The client maps it to `RF_NO_BOUNDARY_TINT`, and the renderer applies it to the
+  same boundary weight on both model paths. Fog visibility stays with `G_EffectInSnapshot` (#2138). Attached
+  effects, detached Death sequences, and internally timed one-shots keep their existing treatment. Their
+  boundary appearance was outside the measured cases.
 - **Units never stand there.** 1.29.2's `CreateUnit` outside the playable area puts a ground unit 48 inside the edge
   and a flyer on it (same probe).
 - **Particles and ribbons.** At the south edge, the Dragonhawk missile's particle-only PRE2 effect kept its
   visible colour 150 units inside and outside in both engines. The moving Wyvern spear's RIBB tail stayed
   visible 240 units inside and outside, and stopped when the spear held still. These observations used fog
-  disabled in both engines and a boundary-off control with the same tracks. The spear's own geoset stays lit
-  outside in retail, including at rest. The follow-up on #2334 records that separate model result.
+  disabled in both engines and a boundary-off control with the same tracks. The spear's own geoset is point
+  effect geometry and stays lit outside, including at rest.
 - Tests: `games/warcraft-3/game/tests/t_world_fog_boundary.c`, `tests/test_renderer_fog_boundary.c`,
   `tests/test_renderer_view_fog_boundary.c`, `tests/test_renderer_boundary_models.c`,
   `tests/test_mdx_instance_boundary.inc`.

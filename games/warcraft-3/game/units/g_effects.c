@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "units/effect_draw.h"
 
 /* Warcraft III ability presentation art is selected by an effect-type enum.
  * Keep the renderer/content boundary on the game side: gameplay chooses an
@@ -21,6 +22,14 @@ static umove_t wc3_effect_temp_stand = { "stand", NULL, G_FreeEdict };
 static umove_t wc3_effect_birth = { "birth", NULL, G_EffectEnterStand };
 static umove_t wc3_effect_stand = { "stand", NULL, G_EffectLoopStand };
 static umove_t wc3_effect_death = { "death", NULL, G_FreeEdict };
+
+void G_CustomizeEffectBoundary(edict_t const *entity, entityState_t *state) {
+    /* A dying attachment loses its target. Only live persistent point art was measured (#2334). */
+    bool const exempt = (entity->unit_flags & UNIT_FLAG_SPECIAL_EFFECT) &&
+                        entity->movetype == MOVETYPE_NONE && !entity->goalentity &&
+                        (entity->currentmove == &wc3_effect_birth || entity->currentmove == &wc3_effect_stand);
+    SET_FLAG(state->flags, EF_NO_BOUNDARY_TINT, exempt);
+}
 
 /* Transient renderer command: one temp event per native call, never entity or save state. */
 uint32_t G_SendTerrainDeformation(terrainDeform_t const *deformation) {
