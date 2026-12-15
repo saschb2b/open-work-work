@@ -345,7 +345,7 @@ uint32_t __add(jass_t *j) {
     if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer) {
         return jass_pushinteger(j, jass_checkinteger(j, 1) + jass_checkinteger(j, 2));
     }
-    return jass_pushnumber(j, jass_checknumber(j, 1) + jass_checknumber(j, 2));
+    return jass_pushnumber(j, jass_real_add(jass_checknumber(j, 1), jass_checknumber(j, 2)));
 }
 
 uint32_t __unm(jass_t *j) {
@@ -356,7 +356,12 @@ uint32_t __unm(jass_t *j) {
     }
 }
 
-JASS_NUMOP(__sub, -);
+uint32_t __sub(jass_t *j) {
+    if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer) {
+        return jass_pushinteger(j, jass_checkinteger(j, 1) - jass_checkinteger(j, 2));
+    }
+    return jass_pushnumber(j, jass_real_add(jass_checknumber(j, 1), -jass_checknumber(j, 2)));
+}
 JASS_NUMOP(__mul, *);
 
 /* End the JASS thread before invalid integer or real quotients reach the host division. */
@@ -2485,24 +2490,8 @@ uint32_t VM_EvalInteger(jass_t *j, token_t const *token) {
     return jass_pushinteger(j, (int32_t)strtol(s, NULL, 0));
 }
 
-/* In a decimal point literal, retail wraps the whole part as signed 32-bit before adding its fraction. */
 uint32_t VM_EvalReal(jass_t *j, token_t const *token) {
-    static char const digits[] = "0123456789";
-    cstring_t text = token->primary;
-    double value = atof(text);
-    if (value >= 0x1p31) {
-        cstring_t fraction = text + strspn(text, digits);
-        if (*fraction == '.' && !fraction[1 + strspn(fraction + 1, digits)]) {
-            uint32_t whole = 0;
-            for (cstring_t digit = text; digit < fraction; ++digit)
-                whole = whole * 10u + (uint32_t)(*digit - '0');
-            double signed_whole = whole;
-            if (whole > INT32_MAX)
-                signed_whole -= 0x1p32;
-            value = signed_whole + atof(fraction);
-        }
-    }
-    return jass_pushnumber(j, value);
+    return jass_pushnumber(j, jass_real_literal(token->primary));
 }
 
 uint32_t VM_EvalString(jass_t *j, token_t const *token) {
